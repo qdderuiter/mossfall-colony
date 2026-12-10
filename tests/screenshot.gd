@@ -16,9 +16,41 @@ func _ready() -> void:
 	var z := float(args.get("zoom", "1.25"))
 	cam.zoom = Vector2(z, z)
 	cam.position_smoothing_enabled = false
-	Input.action_press("p1_use")
-	for i in 90:
+	if args.get("demo", "0") == "1":
+		_demo_base(main)
+	else:
+		Input.action_press("p1_use")
+	for i in int(args.get("frames", "90")):
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(args.get("out", "/tmp/shot.png"))
 	get_tree().quit()
+
+
+## Places a small working base next to the nearest iron deposit, for screenshots.
+func _demo_base(main: Node) -> void:
+	var world: World = main.world
+	var spawn := world.gen.spawn_cell
+	var iron := Vector2i(-1, -1)
+	var best := 1e9
+	for c in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and c.distance_to(spawn) < best:
+			best = c.distance_to(spawn)
+			iron = c
+	world.place_building("drill", iron)
+	var placed := 0
+	for id in ["drone_hub", "smelter", "crate", "crate"]:
+		for r in range(1, 6):
+			var done := false
+			for dx in range(-r, r + 1):
+				var c := iron + Vector2i(dx, r)
+				if world.placement_error(id, c) == "":
+					world.place_building(id, c)
+					done = true
+					break
+			if done:
+				break
+	var p: Player = main.get_node("Objects/Player1")
+	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	p.build_mode = true
+	GameClock.set_speed_index(4)

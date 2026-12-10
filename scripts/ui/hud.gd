@@ -8,6 +8,8 @@ var players: Array[Player] = []
 var _panel: Control
 var _msg_label: Label
 var _msg_time := 0.0
+var _speed_label: Label
+var _info_labels: Array[Label] = []
 
 
 func _ready() -> void:
@@ -24,16 +26,29 @@ func _ready() -> void:
 	_msg_label.add_theme_font_size_override("font_size", 22)
 	add_child(_msg_label)
 	var help := Label.new()
-	help.text = "WASD move   Space / E mine or collect water"
+	help.text = "WASD move   Space/E mine, collect, use   B build (Q/R switch, Space place, X remove)   P pause   [ ] speed"
 	help.position = Vector2(16, 12)
 	help.modulate = Color(1, 1, 1, 0.7)
 	add_child(help)
+	_speed_label = Label.new()
+	_speed_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_speed_label.position = Vector2(-140, 10)
+	_speed_label.size = Vector2(124, 30)
+	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_speed_label.add_theme_font_size_override("font_size", 22)
+	add_child(_speed_label)
 
 
 func add_player(p: Player) -> void:
 	players.append(p)
 	p.inventory.changed.connect(_panel.queue_redraw)
 	p.message.connect(show_message)
+	var info := Label.new()
+	info.add_theme_font_size_override("font_size", 17)
+	info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	info.add_theme_constant_override("outline_size", 5)
+	add_child(info)
+	_info_labels.append(info)
 	_panel.queue_redraw()
 
 
@@ -45,6 +60,32 @@ func show_message(text: String) -> void:
 func _process(delta: float) -> void:
 	_msg_time -= delta
 	_msg_label.modulate.a = clamp(_msg_time, 0.0, 1.0)
+	var sp := GameClock.speed()
+	_speed_label.text = "PAUSED" if sp == 0.0 else "%dx" % int(sp)
+	_speed_label.modulate = Color(1, 0.8, 0.4) if sp != 1.0 else Color(1, 1, 1, 0.7)
+	var view := _panel.get_viewport_rect().size
+	for i in players.size():
+		var p := players[i]
+		var l := _info_labels[i]
+		l.text = _info_for(p)
+		l.position = Vector2(16 if i == 0 else view.x - 520, view.y - SLOT - 16 - 52)
+		l.size = Vector2(504, 48)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_panel.queue_redraw()
+
+
+func _info_for(p: Player) -> String:
+	if p.build_mode:
+		var id := p.selected_building()
+		return "BUILD  %s  (%d/%d)\nCost: %s" % [Buildings.DEFS[id].name, p.build_index + 1,
+			Buildings.ORDER.size(), Buildings.cost_text(id, p.inventory)]
+	if p.world == null:
+		return ""
+	var b := p.world.building_at(p.target_cell)
+	if b:
+		return b.info_text()
+	return ""
 
 
 func _draw_panel() -> void:

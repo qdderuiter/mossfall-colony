@@ -6,6 +6,8 @@ extends Node2D
 
 signal deposit_mined(cell: Vector2i, item_id: String)
 signal deposit_depleted(cell: Vector2i)
+signal building_placed(b: Building)
+signal building_removed(b: Building)
 
 const TILE := 64
 const VARIANTS := 4
@@ -26,6 +28,7 @@ var gen: WorldGen
 var terrain: TileMapLayer
 var deposit_layer: TileMapLayer
 var _deposit_source_id := 0
+var buildings := {}  # Vector2i -> Building
 
 
 func build(p_gen: WorldGen) -> void:
@@ -84,6 +87,56 @@ func hit_deposit(cell: Vector2i) -> String:
 		deposit_layer.erase_cell(cell)
 		deposit_depleted.emit(cell)
 	return item
+
+
+func building_at(cell: Vector2i) -> Building:
+	return buildings.get(cell)
+
+
+## Returns "" if the building can go here, otherwise the reason it can't.
+func placement_error(id: String, cell: Vector2i) -> String:
+	if not gen.in_bounds(cell) or gen.is_water(cell):
+		return "Can't build on water"
+	if buildings.has(cell):
+		return "Something is already here"
+	var needs_deposit: bool = Buildings.DEFS[id].get("needs_deposit", false)
+	if needs_deposit and not gen.deposits.has(cell):
+		return "Place it on a deposit"
+	if not needs_deposit and gen.deposits.has(cell):
+		return "Clear the deposit first"
+	var rect := Rect2(center_of(cell) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
+	for p in get_tree().get_nodes_in_group("players"):
+		if rect.has_point(p.global_position):
+			return "Step out of the way"
+	return ""
+
+
+func place_building(id: String, cell: Vector2i) -> Building:
+	var b: Building = load(Buildings.DEFS[id].script).new()
+	b.position = (objects_parent if objects_parent else self).to_local(center_of(cell))
+	if Buildings.DEFS[id].get("needs_deposit", false):
+		b.set("deposit_type", gen.deposits[cell].type)
+		gen.deposits.erase(cell)
+		deposit_layer.erase_cell(cell)
+	b.setup(id, cell, self)
+	buildings[cell] = b
+	(objects_parent if objects_parent else self).add_child(b)
+	building_placed.emit(b)
+	return b
+
+
+func remove_building(cell: Vector2i) -> Building:
+	var b: Building = buildings.get(cell)
+	if b == null:
+		return null
+	buildings.erase(cell)
+	if "deposit_type" in b:
+		var t: String = b.get("deposit_type")
+		gen.deposits[cell] = {"type": t, "hits": Items.DEPOSITS[t].hits}
+		_set_deposit_tile(cell)
+	building_removed.emit(b)
+	b.queue_free()
+	return b
 
 
 func _set_deposit_tile(c: Vector2i) -> void:

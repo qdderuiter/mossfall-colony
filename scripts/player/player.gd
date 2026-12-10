@@ -18,6 +18,8 @@ var inventory := Inventory.new(8)
 var facing := Vector2.DOWN
 var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
+var build_mode := false
+var build_index := 0
 var _prefix := "p1_"
 var _bob := 0.0
 var _marker: Node2D
@@ -45,8 +47,51 @@ func _physics_process(delta: float) -> void:
 	if velocity.length() > 10:
 		_bob += delta * 12.0
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
-	_process_use(delta)
+	if Input.is_action_just_pressed(_prefix + "build"):
+		build_mode = not build_mode
+		mine_progress = 0.0
+	if build_mode:
+		_process_build()
+	elif world and world.building_at(target_cell) != null:
+		mine_progress = 0.0
+		if Input.is_action_just_pressed(_prefix + "use"):
+			var msg := world.building_at(target_cell).interact(self)
+			if msg != "":
+				message.emit(msg)
+	else:
+		_process_use(delta)
 	queue_redraw()
+
+
+func selected_building() -> String:
+	return Buildings.ORDER[build_index]
+
+
+func _process_build() -> void:
+	var n := Buildings.ORDER.size()
+	if Input.is_action_just_pressed(_prefix + "next"):
+		build_index = (build_index + 1) % n
+	if Input.is_action_just_pressed(_prefix + "prev"):
+		build_index = (build_index - 1 + n) % n
+	if Input.is_action_just_pressed(_prefix + "demolish"):
+		var b := world.building_at(target_cell)
+		if b:
+			var refund_left := 0
+			for item in Buildings.DEFS[b.id].cost:
+				refund_left += inventory.add(item, Buildings.DEFS[b.id].cost[item])
+			world.remove_building(target_cell)
+			message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund_left else ""])
+	if Input.is_action_just_pressed(_prefix + "use"):
+		var id := selected_building()
+		var err := world.placement_error(id, target_cell)
+		if err == "" and not Buildings.can_afford(id, inventory):
+			err = "Need " + Buildings.cost_text(id, inventory)
+		if err != "":
+			message.emit(err)
+			return
+		Buildings.pay(id, inventory)
+		world.place_building(id, target_cell)
+		message.emit("Built " + Buildings.DEFS[id].name)
 
 
 func _snap_facing(dir: Vector2) -> Vector2:
@@ -58,7 +103,8 @@ func _snap_facing(dir: Vector2) -> Vector2:
 func can_mine_target() -> bool:
 	if world == null:
 		return false
-	return not world.deposit_at(target_cell).is_empty() or world.is_water(target_cell)
+	return not world.deposit_at(target_cell).is_empty() or world.is_water(target_cell) \
+		or world.building_at(target_cell) != null
 
 
 func _process_use(delta: float) -> void:
