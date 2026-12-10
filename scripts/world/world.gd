@@ -26,6 +26,8 @@ const REGION_COLORS := {
 
 var gen: WorldGen
 var terrain: TileMapLayer
+var terrain_view: TerrainView
+var atmosphere: Atmosphere
 var deposit_layer: TileMapLayer
 var _deposit_source_id := 0
 var buildings := {}  # Vector2i -> Building
@@ -37,7 +39,13 @@ func build(p_gen: WorldGen) -> void:
 	terrain = TileMapLayer.new()
 	terrain.name = "Terrain"
 	terrain.tile_set = _make_terrain_tileset()
+	terrain.visible = false  # cells only; TerrainView paints the ground
 	add_child(terrain)
+	terrain_view = TerrainView.new()
+	terrain_view.setup(gen, TILE)
+	add_child(terrain_view)
+	atmosphere = Atmosphere.new()
+	add_child(atmosphere)
 
 	deposit_layer = TileMapLayer.new()
 	deposit_layer.name = "Deposits"
@@ -92,6 +100,10 @@ func hit_deposit(cell: Vector2i) -> String:
 
 func _process(delta: float) -> void:
 	power.update(buildings.values(), GameClock.scaled(delta))
+	if terrain_view:
+		var light := GameClock.daylight()
+		terrain_view.set_daylight(light)
+		atmosphere.set_daylight(light)
 
 
 func find_building(id: String) -> Building:
