@@ -1,0 +1,37 @@
+# Planet Colony Survivor
+
+A cozy 2D colony sim prototype made with **Godot 4.7**. You crash-land on a lush alien planet, mine resources and build a colony.
+
+Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
+
+## Play it
+
+1. Open Godot 4.7.
+2. Click **Import**, pick `project.godot` in this folder, then **Import & Edit**.
+3. Press **F5** (or the play button) to run.
+
+## Controls
+
+| Action | Player 1 | Player 2 (later) |
+| --- | --- | --- |
+| Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
+| Mine / collect water | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `scenes/main.tscn` | The game scene |
+| `scripts/core/` | Items, input setup, inventory |
+| `scripts/world/` | Map generator, map builder, item pickups |
+| `scripts/player/` | Player character |
+| `scripts/ui/` | HUD |
+| `tests/` | Automated checks and a screenshot tool |
+
+All art is placeholder, painted in code. It will be replaced with Blender renders.
+
+## Tests
+
+```
+godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
+```
