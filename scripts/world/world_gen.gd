@@ -67,7 +67,7 @@ func _make_regions() -> void:
 			var r: int
 			if d + coast.get_noise_2d(x, y) * 0.18 > 0.88:
 				r = Region.OCEAN
-			elif d > 0.12 and lakes.get_noise_2d(x, y) > 0.42:
+			elif d > 0.12 and lakes.get_noise_2d(x, y) > 0.37:
 				r = Region.LAKE
 			elif d < 0.16:
 				r = Region.RED_PLAINS  # safe, familiar start area
