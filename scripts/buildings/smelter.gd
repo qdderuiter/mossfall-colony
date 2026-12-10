@@ -22,7 +22,7 @@ func _tick(dt: float) -> void:
 	if not working():
 		_timer = 0.0
 		return
-	_timer += dt
+	_timer += dt * power_ratio()
 	if _timer >= INTERVAL:
 		_timer -= INTERVAL
 		ore -= 1

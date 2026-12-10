@@ -24,6 +24,10 @@ func interact(player: Player) -> String:
 	return "Took %d items" % moved if moved > 0 else "Crate is empty"
 
 
+func is_storage() -> bool:
+	return true
+
+
 func has_output() -> bool:
 	return false  # drones deliver to crates, they don't empty them
 

@@ -3,8 +3,10 @@ extends Node
 ##   godot --path . res://tests/screenshot.tscn -- out=/tmp/shot.png seed=42 zoom=1.25
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>.
 
+var args := {}
+
+
 func _ready() -> void:
-	var args := {}
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() == 2:
@@ -19,6 +21,7 @@ func _ready() -> void:
 	var z := float(args.get("zoom", "1.25"))
 	cam.zoom = Vector2(z, z)
 	cam.position_smoothing_enabled = false
+	GameClock.elapsed = float(args.get("elapsed", "0"))
 	if args.get("demo", "0") == "1":
 		_demo_base(main)
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
@@ -44,7 +47,7 @@ func _demo_base(main: Node) -> void:
 			iron = c
 	world.place_building("drill", iron)
 	var placed := 0
-	for id in ["drone_hub", "smelter", "crate", "crate"]:
+	for id in ["drone_hub", "smelter", "crate", "solar", "solar", "battery", "oxygen_gen"]:
 		for r in range(1, 6):
 			var done := false
 			for dx in range(-r, r + 1):
@@ -58,4 +61,4 @@ func _demo_base(main: Node) -> void:
 	var p: Player = main.get_node("Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
 	p.build_mode = true
-	GameClock.set_speed_index(4)
+	GameClock.set_speed_index(int(args.get("speed", "4")))

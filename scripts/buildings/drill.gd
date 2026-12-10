@@ -25,6 +25,7 @@ func is_full() -> bool:
 func _tick(dt: float) -> void:
 	if is_full():
 		return
+	dt *= power_ratio()
 	_spin += dt * 6.0
 	_timer += dt
 	if _timer >= INTERVAL:

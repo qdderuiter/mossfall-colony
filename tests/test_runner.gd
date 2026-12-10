@@ -82,6 +82,9 @@ func _ready() -> void:
 	print("Building and drones")
 	await _test_buildings(main)
 
+	print("Survival: day, power, oxygen")
+	await _test_survival(main)
+
 	main.queue_free()
 	await _test_menus()
 
@@ -160,7 +163,9 @@ func _test_buildings(main: Node) -> void:
 		await get_tree().process_frame
 	var smelter := world.building_at(smelter_cell)
 	print("    drill: ", drill.info_text(), " | smelter: ", smelter.info_text(), " | crate: ", crate.info_text())
-	check(crate.storage.count("iron_plate") > 0, "drones brought ore to the smelter and plates to the crate")
+	var pod := world.find_building("crash_pod")
+	var plates: int = crate.storage.count("iron_plate") + pod.storage.count("iron_plate")
+	check(plates > 0, "drones brought ore to the smelter and plates to storage (%d plates)" % plates)
 
 	# Pause stops machines.
 	GameClock.set_speed_index(0)
@@ -229,3 +234,63 @@ func _test_menus() -> void:
 	check(p.sprite.suit_color == Characters.PRESETS[2].suit and p.sprite.accent_color == Characters.PRESETS[2].accent, "player sprite is tinted with the chosen colors")
 	game.queue_free()
 	GameSession.character_ids.clear()
+
+
+func _test_survival(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Objects/Player1")
+	# Day cycle
+	GameClock.elapsed = 0.0
+	check(GameClock.clock_text().begins_with("Day 1  06:57") or GameClock.clock_text().begins_with("Day 1  06:5"), "run starts around 07:00 (%s)" % GameClock.clock_text())
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)
+	check(GameClock.daylight() == 1.0, "noon is full daylight")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (1.0 - GameClock.START_TIME)
+	check(GameClock.daylight() == 0.0 and GameClock.day_number() == 2, "midnight is dark and day 2")
+
+	# Power: a grid with only consumers runs at 0; solar fixes it by day, battery carries the night
+	var grid := PowerGrid.new()
+	var free := []
+	for c in world.buildings:
+		free.append(world.buildings[c])
+	var drill_like := free.filter(func(b): return is_instance_valid(b) and b.power_use() > 0)
+	grid.update(drill_like, 1.0)
+	check(grid.ratio == 0.0, "no power source: machines stop")
+	var taken: Array = []
+	var solar_cell := _free_cell_near(world, world.gen.spawn_cell + Vector2i(0, 4), taken)
+	taken.append(solar_cell)
+	var solar := world.place_building("solar", solar_cell)
+	var bat_cell := _free_cell_near(world, solar_cell, taken)
+	var battery := world.place_building("battery", bat_cell)
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon
+	grid.update([solar, battery], 10.0)
+	check(grid.supply == 8.0 and grid.stored == 80.0, "solar makes 8 at noon and charges the battery (%s)" % grid.summary())
+	GameClock.elapsed = GameClock.DAY_LENGTH * (1.0 - GameClock.START_TIME)  # midnight
+	grid.update([solar, battery] + drill_like, 10.0)
+	var need := 0.0
+	for b in drill_like:
+		need += b.power_use()
+	check(need > 0 and grid.supply == 0.0 and grid.ratio == 1.0 and is_equal_approx(grid.stored, 80.0 - need * 10.0), "battery covers the night (%s)" % grid.summary())
+
+	# Oxygen: drains away from the pod, refills near it
+	GameClock.elapsed = 0.0
+	GameClock.set_speed_index(4)
+	var pod := world.find_building("crash_pod")
+	p.global_position = pod.global_position + Vector2(World.TILE * 20, 0)
+	p.oxygen = 50.0
+	for i in 60:
+		await get_tree().physics_frame
+	check(p.oxygen < 50.0 and not p.refilling, "oxygen drains away from the pod (%.1f)" % p.oxygen)
+	p.global_position = pod.global_position + Vector2(0, World.TILE)
+	for i in 60:
+		await get_tree().physics_frame
+	check(p.refilling and p.oxygen > 50.0, "oxygen refills next to the pod (%.1f)" % p.oxygen)
+
+	# Pass out after 60 game seconds with an empty tank
+	p.inventory.add("regolith", 5)
+	p.global_position = pod.global_position + Vector2(World.TILE * 20, 0)
+	p.oxygen = 0.0
+	for i in 60 * 13:  # 13 s at 5x = 65 game seconds
+		await get_tree().physics_frame
+	check(p.oxygen == Player.TANK and p.inventory.count("regolith") == 0, "passing out empties the inventory and refills the tank")
+	check(p.global_position.distance_to(pod.global_position) < World.TILE * 2, "you wake up at the crash pod")
+	GameClock.set_speed_index(1)

@@ -33,9 +33,15 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `scripts/player/` | Player character, colonist sprite and its recolor shader |
 | `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
 | `tools/blender/` | Blender script that models and renders the colonist |
-| `scripts/buildings/` | Crate, smelter, drill, drone hub and drones |
+| `scripts/buildings/` | Crash pod, crate, smelter, drill, drone hub and drones, solar panel, battery, oxygen generator |
 | `scripts/ui/` | HUD, and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
+
+## Survival basics
+
+- **Oxygen:** your tank lasts 150 game seconds. It refills next to the crash pod or an oxygen generator. Run dry and you slow down; after 60 more seconds you pass out, lose what you carry and wake at the pod.
+- **Power:** the pod makes 6, solar panels up to 8 each in daylight. Batteries store the surplus for the night. Machines slow down when power runs short.
+- **Day and night:** a day lasts 10 minutes at 1x.
 
 The colonist is rendered in Blender; the rest of the art is still placeholder, painted in code.
 
