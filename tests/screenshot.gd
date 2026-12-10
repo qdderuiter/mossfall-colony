@@ -3,6 +3,7 @@ extends Node
 ##   godot --path . res://tests/screenshot.tscn -- out=/tmp/shot.png seed=42 zoom=1.25
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
+## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 
 var args := {}
 
@@ -23,6 +24,8 @@ func _ready() -> void:
 	cam.zoom = Vector2(z, z)
 	cam.position_smoothing_enabled = false
 	GameClock.elapsed = float(args.get("elapsed", "0"))
+	if args.has("region"):
+		_go_to_region(main, args.region)
 	if args.get("demo", "0") == "1":
 		_demo_base(main)
 	elif args.has("mine"):  # mine=right|left|up|down: stand next to the nearest deposit and mine it
@@ -83,3 +86,31 @@ func _stand_by_deposit(main: Node, side: String) -> void:
 			best = c
 	p.global_position = world.center_of(best - d)
 	p.facing = Vector2(d)
+
+
+## Moves player 1 to the open cell of a region with the most deposits around it.
+func _go_to_region(main: Node, region_name: String) -> void:
+	var regions := {"plains": WorldGen.Region.RED_PLAINS, "jungle": WorldGen.Region.JUNGLE,
+		"highlands": WorldGen.Region.HIGHLANDS, "shore": WorldGen.Region.SHORE}
+	var want: int = regions.get(region_name, WorldGen.Region.RED_PLAINS)
+	var world: World = main.world
+	var best := world.gen.spawn_cell
+	var best_score := -1
+	for y in range(8, WorldGen.SIZE - 8, 3):
+		for x in range(8, WorldGen.SIZE - 8, 3):
+			var c := Vector2i(x, y)
+			if world.gen.region_at(c) != want or not world.gen.is_walkable(c):
+				continue
+			var kinds := {}
+			var n := 0
+			for dy in range(-5, 6):
+				for dx in range(-7, 8):
+					var d: Dictionary = world.gen.deposits.get(c + Vector2i(dx, dy), {})
+					if not d.is_empty():
+						n += 1
+						kinds[d.type] = true
+			var score := n + kinds.size() * 6
+			if score > best_score:
+				best_score = score
+				best = c
+	main.get_node("Objects/Player1").global_position = world.center_of(best)

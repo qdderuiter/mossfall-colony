@@ -5,24 +5,55 @@ extends Node
 const ITEMS := {
 	"regolith": {"name": "Regolith", "color": Color(0.80, 0.45, 0.32)},
 	"iron_ore": {"name": "Iron ore", "color": Color(0.55, 0.36, 0.30)},
+	"copper_ore": {"name": "Copper ore", "color": Color(0.25, 0.70, 0.50)},
+	"titanium_ore": {"name": "Titanium ore", "color": Color(0.40, 0.38, 0.48)},
+	"coal": {"name": "Coal", "color": Color(0.16, 0.16, 0.18)},
+	"bauxite": {"name": "Bauxite", "color": Color(0.80, 0.45, 0.25)},
+	"sulfur": {"name": "Sulfur", "color": Color(0.95, 0.85, 0.20)},
+	"gold_ore": {"name": "Gold ore", "color": Color(1.00, 0.80, 0.30)},
+	"uranium_ore": {"name": "Uranium ore", "color": Color(0.60, 0.95, 0.20)},
+	"salt": {"name": "Salt", "color": Color(0.95, 0.90, 0.90)},
+	"lithium_ore": {"name": "Lithium ore", "color": Color(0.80, 0.55, 0.90)},
 	"water": {"name": "Water", "color": Color(0.30, 0.75, 0.90)},
 	"biomass": {"name": "Biomass", "color": Color(0.35, 0.80, 0.40)},
-	"crystal": {"name": "Crystal", "color": Color(1.00, 0.78, 0.30)},
+	"wood": {"name": "Wood", "color": Color(0.55, 0.38, 0.24)},
+	"crystal": {"name": "Crystal", "color": Color(1.00, 0.70, 0.30)},
 	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
 }
 
 ## Deposits sit on the map and drop items when mined.
 ## hits: how many hits until it is used up (one item per hit).
 ## hit_time: seconds of mining per hit, in game time.
+## tree: drawn from the tall tree sheet, and drills can't go on it.
 const DEPOSITS := {
+	# Red plains
 	"rock": {"item": "regolith", "hits": 4, "hit_time": 0.45, "color": Color(0.62, 0.36, 0.28)},
 	"iron": {"item": "iron_ore", "hits": 5, "hit_time": 0.8, "color": Color(0.40, 0.30, 0.30)},
+	"copper": {"item": "copper_ore", "hits": 5, "hit_time": 0.8, "color": Color(0.25, 0.60, 0.45)},
+	"titanium": {"item": "titanium_ore", "hits": 6, "hit_time": 1.1, "color": Color(0.30, 0.29, 0.36)},
+	# Jungle
+	"coal": {"item": "coal", "hits": 5, "hit_time": 0.6, "color": Color(0.12, 0.12, 0.14)},
+	"bauxite": {"item": "bauxite", "hits": 5, "hit_time": 0.7, "color": Color(0.75, 0.42, 0.25)},
 	"plant": {"item": "biomass", "hits": 3, "hit_time": 0.35, "color": Color(0.20, 0.65, 0.40)},
-	"crystal": {"item": "crystal", "hits": 4, "hit_time": 1.2, "color": Color(0.98, 0.72, 0.25)},
+	"tree_jungle": {"item": "wood", "hits": 5, "hit_time": 0.8, "color": Color(0.20, 0.45, 0.20), "tree": true},
+	# Golden highlands
+	"crystal": {"item": "crystal", "hits": 4, "hit_time": 1.2, "color": Color(0.98, 0.62, 0.25)},
+	"sulfur": {"item": "sulfur", "hits": 4, "hit_time": 0.6, "color": Color(0.85, 0.78, 0.30)},
+	"gold": {"item": "gold_ore", "hits": 4, "hit_time": 1.3, "color": Color(0.90, 0.85, 0.75)},
+	"uranium": {"item": "uranium_ore", "hits": 3, "hit_time": 1.5, "color": Color(0.20, 0.25, 0.15)},
+	"tree_golden": {"item": "wood", "hits": 5, "hit_time": 0.8, "color": Color(0.90, 0.60, 0.15), "tree": true},
+	# Shores
+	"salt": {"item": "salt", "hits": 4, "hit_time": 0.5, "color": Color(0.90, 0.85, 0.82)},
+	"lithium": {"item": "lithium_ore", "hits": 4, "hit_time": 1.0, "color": Color(0.75, 0.55, 0.85)},
+	"tree_palm": {"item": "wood", "hits": 4, "hit_time": 0.8, "color": Color(0.30, 0.50, 0.20), "tree": true},
 }
 
-## Order matters: index is used as the tile id in the deposit atlas.
-const DEPOSIT_ORDER := ["rock", "iron", "plant", "crystal"]
+## Column order of the two sprite sheets from tools/blender/resource_sprites.py.
+## Rows are the variants of each type.
+const DEPOSIT_SHEET := ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal",
+	"gold", "titanium", "salt", "lithium", "uranium", "plant"]
+const TREE_SHEET := ["tree_jungle", "tree_palm", "tree_golden"]
+const VARIANTS := 3
 
 ## Seconds to fill one unit of water from a water tile.
 const WATER_COLLECT_TIME := 0.9
@@ -34,3 +65,7 @@ func item_name(id: String) -> String:
 
 func item_color(id: String) -> Color:
 	return ITEMS.get(id, {}).get("color", Color.MAGENTA)
+
+
+func is_tree(deposit_type: String) -> bool:
+	return DEPOSITS.get(deposit_type, {}).get("tree", false)

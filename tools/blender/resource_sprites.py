@@ -1,0 +1,1127 @@
+"""Resource sprite generator (Blender 4.2+ / 5.x, Cycles).
+
+Builds realistic ore deposits, minerals, a jungle plant and three kinds of
+tree procedurally, then renders them with the same 3/4 camera, sun, rim and
+fill lights as the colonist (tools/blender/colonist_sprites.py), so everything
+on the map shares one look and one scale (256 px = 2.35 m in a render, drawn
+at 0.4x in game).
+
+Usage inside Blender (Scripting tab or the MCP add-on):
+    g = {}; exec(open(r"<path>/resource_sprites.py").read(), g)
+    g["setup"]()
+    g["render_one"]("copper", 0, r"C:/out/frames")      # one variant
+    g["render_preview"]("tree_jungle", 0, r"C:/out/p.png")
+Frames are written as frames/<type>_v<variant>.png; pack_resources.py turns
+them into assets/resources/deposits.png and trees.png.
+Rendering uses half the CPU threads so the PC stays usable.
+"""
+import bpy
+import bmesh
+import math
+import os
+import random
+from mathutils import Vector, Matrix, Euler, noise
+
+SCENE = "ResourceSprites"
+PPM = 256 / 2.35          # render pixels per metre, same as the colonist
+CAM_PITCH = 42.0          # degrees away from straight down
+SAMPLES = 160
+EXPOSURE = -0.3
+VARIANTS = 3
+
+# Cell size and where the ground point under the object lands (px).
+DEPOSIT_CELL = (224, 256)
+DEPOSIT_ANCHOR = (112, 196)
+TREE_CELL = (448, 640)
+TREE_ANCHOR = (224, 560)
+
+DEPOSIT_TYPES = ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal",
+                 "gold", "titanium", "salt", "lithium", "uranium", "plant"]
+TREE_TYPES = ["tree_jungle", "tree_palm", "tree_golden"]
+
+S = {}
+
+
+# ================================================================ node helpers
+
+def _lin(c):
+    """Colours in this file are written as sRGB (like a colour picker); Blender wants linear."""
+    def f(x):
+        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+    return tuple(f(x) for x in c[:3]) + tuple(c[3:])
+
+
+def _sock(sockets, ident):
+    for s in sockets:
+        if s.identifier == ident or s.name == ident:
+            return s
+    raise KeyError(ident)
+
+
+class NT:
+    """Tiny wrapper to build shader graphs with less noise."""
+
+    def __init__(self, mat):
+        mat.use_nodes = True
+        self.nt = mat.node_tree
+        self.nt.nodes.clear()
+        self.out = self.n("ShaderNodeOutputMaterial")
+
+    def n(self, kind, **props):
+        node = self.nt.nodes.new(kind)
+        for k, v in props.items():
+            setattr(node, k, v)
+        return node
+
+    def link(self, a, b):
+        self.nt.links.new(a, b)
+
+    def val(self, node, ident, v):
+        _sock(node.inputs, ident).default_value = v
+
+    def coord(self, seed, scale=(1, 1, 1)):
+        tc = self.n("ShaderNodeTexCoord")
+        mp = self.n("ShaderNodeMapping")
+        mp.inputs["Location"].default_value = (seed * 7.31, seed * 3.17, seed * 5.53)
+        mp.inputs["Scale"].default_value = scale
+        self.link(tc.outputs["Object"], mp.inputs["Vector"])
+        return mp.outputs["Vector"]
+
+    def noise(self, vec, scale, detail=8.0, rough=0.6, distort=0.0):
+        nz = self.n("ShaderNodeTexNoise")
+        self.link(vec, nz.inputs["Vector"])
+        nz.inputs["Scale"].default_value = scale
+        nz.inputs["Detail"].default_value = detail
+        nz.inputs["Roughness"].default_value = rough
+        nz.inputs["Distortion"].default_value = distort
+        return nz
+
+    def voronoi(self, vec, scale, feature="F1"):
+        vo = self.n("ShaderNodeTexVoronoi", feature=feature)
+        self.link(vec, vo.inputs["Vector"])
+        vo.inputs["Scale"].default_value = scale
+        return vo
+
+    def ramp(self, fac, stops):
+        r = self.n("ShaderNodeValToRGB")
+        els = r.color_ramp.elements
+        els[0].position, els[0].color = stops[0][0], (*_lin(stops[0][1]), 1)
+        els[1].position, els[1].color = stops[-1][0], (*_lin(stops[-1][1]), 1)
+        for pos, col in stops[1:-1]:
+            e = els.new(pos)
+            e.color = (*_lin(col), 1)
+        self.link(fac, r.inputs["Fac"])
+        return r.outputs["Color"]
+
+    def maprange(self, v, a, b, c=0.0, d=1.0, clamp=True):
+        m = self.n("ShaderNodeMapRange", clamp=clamp)
+        self.link(v, m.inputs["Value"])
+        m.inputs["From Min"].default_value = a
+        m.inputs["From Max"].default_value = b
+        m.inputs["To Min"].default_value = c
+        m.inputs["To Max"].default_value = d
+        return m.outputs["Result"]
+
+    def mix(self, fac, a, b, blend="MIX"):
+        m = self.n("ShaderNodeMix", data_type="RGBA", blend_type=blend)
+        for ident, v in (("Factor_Float", fac), ("A_Color", a), ("B_Color", b)):
+            s = _sock(m.inputs, ident)
+            if isinstance(v, (int, float)):
+                s.default_value = v
+            elif isinstance(v, tuple):
+                s.default_value = (*_lin(v), 1) if len(v) == 3 else v
+            else:
+                self.link(v, s)
+        return _sock(m.outputs, "Result_Color")
+
+    def math(self, op, a, b=0.0):
+        m = self.n("ShaderNodeMath", operation=op)
+        for i, v in enumerate((a, b)):
+            if isinstance(v, (int, float)):
+                m.inputs[i].default_value = v
+            else:
+                self.link(v, m.inputs[i])
+        return m.outputs[0]
+
+    def up_facing(self, lo=0.5, hi=0.95):
+        g = self.n("ShaderNodeNewGeometry")
+        sep = self.n("ShaderNodeSeparateXYZ")
+        self.link(g.outputs["Normal"], sep.inputs[0])
+        return self.maprange(sep.outputs["Z"], lo, hi)
+
+    def ao(self, dist=0.12):
+        a = self.n("ShaderNodeAmbientOcclusion")
+        a.inputs["Distance"].default_value = dist
+        return a.outputs["AO"]
+
+    def bump(self, height, strength, dist=0.02, normal=None):
+        b = self.n("ShaderNodeBump")
+        b.inputs["Strength"].default_value = strength
+        b.inputs["Distance"].default_value = dist
+        self.link(height, b.inputs["Height"])
+        if normal is not None:
+            self.link(normal, b.inputs["Normal"])
+        return b.outputs["Normal"]
+
+    def principled(self, **kw):
+        p = self.n("ShaderNodeBsdfPrincipled")
+        for k, v in kw.items():
+            s = _sock(p.inputs, k)
+            if isinstance(v, (int, float)):
+                s.default_value = v
+            elif isinstance(v, tuple):
+                s.default_value = (*_lin(v), 1) if len(v) == 3 and s.type == "RGBA" else v
+            else:
+                self.link(v, s)
+        return p
+
+    def output(self, shader):
+        self.link(shader.outputs[0], self.out.inputs[0])
+
+
+def _new_mat(name):
+    m = bpy.data.materials.get("res_" + name)
+    if m:
+        bpy.data.materials.remove(m)
+    return bpy.data.materials.new("res_" + name)
+
+
+# ================================================================ materials
+
+def mat_rock(name, c_dark, c_light, rough=0.82, dust=(0.62, 0.34, 0.22), dust_amt=0.55,
+             seed=0.0, crack=1.0, ore=None, strata=0.0, gloss=None):
+    """Weathered stone: two-tone noise, cracks, cavity darkening, settled dust on top.
+    ore: dict(color, color2, scale, cover, metal, rough, emit) paints mineral patches."""
+    m = _new_mat(name)
+    t = NT(m)
+    co = t.coord(seed)
+    big = t.noise(co, 2.2, 12, 0.62)
+    base = t.ramp(big.outputs["Fac"], [(0.3, c_dark), (0.7, c_light)])
+    if strata:
+        # Sedimentary banding, warped so it does not look ruled.
+        wco = t.coord(seed, (1, 1, 1))
+        wave = t.n("ShaderNodeTexWave", wave_type="BANDS", bands_direction="Z")
+        t.link(wco, wave.inputs["Vector"])
+        wave.inputs["Scale"].default_value = 3.0
+        wave.inputs["Distortion"].default_value = 6.0
+        wave.inputs["Detail"].default_value = 4.0
+        band = t.maprange(wave.outputs["Fac"], 0.2, 0.8, 1.0 - strata, 1.0)
+        base = _mul(t, base, band)
+    cracks = t.voronoi(t.coord(seed + 1.7), 5.0, "DISTANCE_TO_EDGE")
+    crack_m = t.maprange(cracks.outputs["Distance"], 0.0, 0.045)
+    base = _mul(t, base, t.maprange(crack_m, 0, 1, 1.0 - 0.55 * crack, 1.0))
+    fine = t.noise(co, 55.0, 14, 0.7)
+    # Lighter worn edges: makes fractured faces read crisp at small sizes.
+    geo = t.n("ShaderNodeNewGeometry")
+    edge = t.maprange(geo.outputs["Pointiness"], 0.52, 0.62, 0.0, 0.45)
+    base = t.mix(edge, base, tuple(min(1.0, c * 1.35 + 0.08) for c in c_light))
+    metal = 0.0
+    roughness = rough
+    if ore:
+        on = t.noise(t.coord(seed + 3.3), ore.get("scale", 4.0), 8, 0.65, ore.get("distort", 0.4))
+        cover = ore.get("cover", 0.5)
+        om = t.maprange(on.outputs["Fac"], 1.0 - cover, 1.0 - cover + 0.05)
+        ocol = t.ramp(t.noise(co, ore.get("detail_scale", 14.0), 6).outputs["Fac"],
+                      [(0.35, ore["color"]), (0.65, ore.get("color2", ore["color"]))])
+        base = t.mix(om, base, ocol)
+        metal = t.math("MULTIPLY", om, ore.get("metal", 0.0))
+        roughness = t.n("ShaderNodeMix", data_type="FLOAT")
+        _sock(roughness.inputs, "A_Float").default_value = rough
+        _sock(roughness.inputs, "B_Float").default_value = ore.get("rough", 0.4)
+        t.link(om, _sock(roughness.inputs, "Factor_Float"))
+        roughness = _sock(roughness.outputs, "Result_Float")
+        if ore.get("emit"):
+            S.setdefault("emit_masks", {})[name] = True
+    if dust_amt:
+        dn = t.noise(t.coord(seed + 9.1), 6.0, 6)
+        dm = t.math("MULTIPLY", t.up_facing(0.45, 0.92), t.maprange(dn.outputs["Fac"], 0.35, 0.65, 0.3, dust_amt))
+        base = t.mix(dm, base, dust)
+    base = _mul(t, base, t.maprange(t.ao(0.15), 0.0, 1.0, 0.45, 1.0))
+    height = t.math("ADD", t.math("MULTIPLY", fine.outputs["Fac"], 0.6), t.math("MULTIPLY", crack_m, 0.5 * crack))
+    nrm = t.bump(height, 0.4, 0.012)
+    kw = dict(**{"Base Color": base, "Roughness": roughness, "Metallic": metal, "Normal": nrm})
+    if gloss:
+        kw["Coat Weight"] = gloss
+        kw["Coat Roughness"] = 0.25
+    p = t.principled(**kw)
+    if ore and ore.get("emit"):
+        _sock(p.inputs, "Emission Color").default_value = (*_lin(ore["color2"]), 1)
+        em = t.math("MULTIPLY", om, ore["emit"])
+        t.link(em, _sock(p.inputs, "Emission Strength"))
+    t.output(p)
+    return m
+
+
+def _mul(t, col, fac):
+    return t.mix(1.0, col, fac, "MULTIPLY") if not isinstance(fac, (int, float)) else t.mix(1.0, col, (fac, fac, fac), "MULTIPLY")
+
+
+def mat_crystal(name, color, transmission=0.45, emit=0.0, rough=0.06, ior=1.55, cloud=0.35):
+    m = _new_mat(name)
+    t = NT(m)
+    co = t.coord(len(name))
+    n = t.noise(co, 9.0, 4)
+    col = t.mix(t.maprange(n.outputs["Fac"], 0.4, 0.7, 0, cloud), color, tuple(min(1, c * 1.6 + 0.15) for c in color))
+    g = t.n("ShaderNodeNewGeometry")
+    p = t.principled(**{"Base Color": col, "Roughness": rough, "IOR": ior,
+                        "Transmission Weight": transmission, "Coat Weight": 0.4, "Coat Roughness": 0.03,
+                        "Subsurface Weight": 0.15, "Subsurface Radius": (0.4, 0.4, 0.4)})
+    if emit:
+        _sock(p.inputs, "Emission Color").default_value = (*_lin(color), 1)
+        _sock(p.inputs, "Emission Strength").default_value = emit
+    t.output(p)
+    return m
+
+
+def mat_simple(name, color, rough=0.5, metal=0.0, bump=0.2, scale=30.0, coat=0.0, emit=0.0, var=0.25):
+    m = _new_mat(name)
+    t = NT(m)
+    co = t.coord(len(name) * 0.37)
+    n = t.noise(co, scale, 10, 0.65)
+    col = t.mix(t.maprange(n.outputs["Fac"], 0.3, 0.7), tuple(c * (1 - var) for c in color), tuple(min(1, c * (1 + var)) for c in color))
+    col = _mul(t, col, t.maprange(t.ao(0.06), 0, 1, 0.5, 1))
+    kw = {"Base Color": col, "Roughness": rough, "Metallic": metal, "Normal": t.bump(n.outputs["Fac"], bump, 0.01)}
+    if coat:
+        kw["Coat Weight"] = coat
+    p = t.principled(**kw)
+    if emit:
+        _sock(p.inputs, "Emission Color").default_value = (*_lin(color), 1)
+        _sock(p.inputs, "Emission Strength").default_value = emit
+    t.output(p)
+    return m
+
+
+def mat_bark(name, dark, light, stretch=6.0, seed=0.0, moss=None):
+    m = _new_mat(name)
+    t = NT(m)
+    co = t.coord(seed, (stretch, stretch, 1.0))
+    n = t.noise(co, 3.0, 10, 0.65, 0.6)
+    # Ridged noise: long, branching fissures instead of a cell pattern.
+    rn = t.noise(co, 2.2, 6, 0.55, 1.2)
+    groove = t.maprange(t.math("ABSOLUTE", t.math("SUBTRACT", rn.outputs["Fac"], 0.5)), 0.0, 0.07)
+    col = t.ramp(n.outputs["Fac"], [(0.35, dark), (0.65, light)])
+    col = _mul(t, col, t.maprange(groove, 0, 1, 0.35, 1))
+    if moss:
+        mn = t.noise(t.coord(seed + 4), 4.0, 8)
+        mm = t.math("MULTIPLY", t.maprange(mn.outputs["Fac"], 0.5, 0.62), t.up_facing(-0.2, 0.6))
+        col = t.mix(mm, col, moss)
+    col = _mul(t, col, t.maprange(t.ao(0.1), 0, 1, 0.45, 1))
+    h = t.math("ADD", groove, t.math("MULTIPLY", n.outputs["Fac"], 0.5))
+    p = t.principled(**{"Base Color": col, "Roughness": 0.85, "Normal": t.bump(h, 0.8, 0.02)})
+    t.output(p)
+    return m
+
+
+def mat_leaf(name, stops, translucency=0.35, rough=0.42, sheen=0.0):
+    """Leaves: per-leaf colour from the 'leafrand' attribute, vein texture, light shining through."""
+    m = _new_mat(name)
+    t = NT(m)
+    attr = t.n("ShaderNodeAttribute", attribute_name="leafrand", attribute_type="GEOMETRY")
+    col = t.ramp(attr.outputs["Fac"], stops)
+    uv = t.n("ShaderNodeAttribute", attribute_name="leafuv", attribute_type="GEOMETRY")
+    sep = t.n("ShaderNodeSeparateXYZ")
+    t.link(uv.outputs["Vector"], sep.inputs[0])
+    # midrib and side veins from the leaf's own u (across) / v (along) coords
+    mid = t.maprange(t.math("ABSOLUTE", sep.outputs["X"]), 0.0, 0.06, 1.0, 0.0)
+    side = t.math("SINE", t.math("MULTIPLY", t.math("ADD", sep.outputs["Y"], t.math("MULTIPLY", t.math("ABSOLUTE", sep.outputs["X"]), -0.9)), 60.0))
+    side = t.maprange(side, 0.9, 1.0, 0.0, 0.25)
+    vein = t.math("MAXIMUM", mid, side)
+    col_v = t.mix(t.math("MULTIPLY", vein, 0.22), col, tuple(1.0 for _ in range(3)), "SCREEN")
+    col_v = _mul(t, col_v, t.maprange(t.ao(0.25), 0, 1, 0.35, 1))
+    p = t.principled(**{"Base Color": col_v, "Roughness": rough, "Coat Weight": 0.1, "Coat Roughness": 0.3,
+                        "Normal": t.bump(vein, 0.25, 0.004), "Sheen Weight": sheen})
+    tr = t.n("ShaderNodeBsdfTranslucent")
+    t.link(col, tr.inputs["Color"])
+    mx = t.n("ShaderNodeMixShader")
+    mx.inputs["Fac"].default_value = translucency
+    t.link(p.outputs[0], mx.inputs[1])
+    t.link(tr.outputs[0], mx.inputs[2])
+    t.link(mx.outputs[0], t.out.inputs[0])
+    return m
+
+
+# ================================================================ geometry helpers
+
+def _link(ob):
+    S["scene"].collection.objects.link(ob)
+    return ob
+
+
+def _obj(name, bm, mats, smooth=True, attrs=None):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    for p in me.polygons:
+        p.use_smooth = smooth
+    for mt in mats:
+        me.materials.append(mt)
+    if attrs:
+        for an, (dom, typ, data) in attrs.items():
+            a = me.attributes.new(an, typ, dom)
+            if typ == "FLOAT_VECTOR":
+                a.data.foreach_set("vector", [c for v in data for c in v])
+            else:
+                a.data.foreach_set("value", data)
+    ob = _link(bpy.data.objects.new(name, me))
+    S["objs"].append(ob)
+    return ob
+
+
+def _fbm(p, octaves=5):
+    return noise.fractal(p, 0.5, 2.0, octaves, noise_basis="PERLIN_NEW")
+
+
+def rock_mesh(rng, size=(0.6, 0.5, 0.42), cuts=7, bumpy=0.22, sink=0.12, sub=7, flat_top=0.0):
+    """Fractured boulder: noisy ellipsoid, sliced by random planes for crisp faces."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    off = Vector((rng.uniform(-50, 50), rng.uniform(-50, 50), rng.uniform(-50, 50)))
+    planes = []
+    for _ in range(cuts):
+        n = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.3, 1.0))).normalized()
+        planes.append((n, rng.uniform(0.55, 0.85)))
+    if flat_top:
+        planes.append((Vector((0, 0, 1)), flat_top))
+    for v in bm.verts:
+        d = v.co.normalized()
+        r = 1.0 + bumpy * _fbm(d * 1.3 + off, 4)
+        p = d * r
+        for n, k in planes:
+            e = p.dot(n) - k
+            if e > 0:
+                p = p - n * e * 0.96
+        p += d * (0.02 * _fbm(d * 3.0 + off, 2) + 0.01 * _fbm(d * 11.0 + off, 2))
+        p = Vector((p.x * size[0], p.y * size[1], p.z * size[2]))
+        p.z = max(p.z, -sink * 0.5)
+        v.co = p
+    zmin = min(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co.z -= zmin + sink * 0.5
+    return bm
+
+
+def add_rock(name, mat, rng, loc=(0, 0, 0), rot_z=None, **kw):
+    bm = rock_mesh(rng, **kw)
+    ob = _obj(name, bm, [mat])
+    ob.location = loc
+    ob.rotation_euler.z = rng.uniform(0, math.tau) if rot_z is None else rot_z
+    return ob
+
+
+def crystal_bm(bm, base, axis, length, radius, sides=6, tip=0.35, rng=None, taper=0.9):
+    """Adds one prismatic crystal (hexagonal prism with pointed termination) into bm."""
+    axis = axis.normalized()
+    q = axis.to_track_quat("Z", "Y")
+    rot = q.to_matrix()
+    ring_a, ring_b = [], []
+    jit = [1.0 + (rng.uniform(-0.18, 0.18) if rng else 0.0) for _ in range(sides)]
+    tip_len = length * tip
+    body = length - tip_len
+    for i in range(sides):
+        a = math.tau * i / sides
+        lv = Vector((math.cos(a) * radius * jit[i], math.sin(a) * radius * jit[i], 0))
+        ring_a.append(bm.verts.new(base + rot @ (lv - Vector((0, 0, radius)))))
+        ring_b.append(bm.verts.new(base + rot @ (lv * taper + Vector((0, 0, body)))))
+    off = Vector((rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), 0)) * radius if rng else Vector()
+    apex = bm.verts.new(base + rot @ (Vector((0, 0, length)) + off))
+    for i in range(sides):
+        j = (i + 1) % sides
+        bm.faces.new((ring_a[i], ring_a[j], ring_b[j], ring_b[i]))
+        bm.faces.new((ring_b[i], ring_b[j], apex))
+    bm.faces.new(list(reversed(ring_a)))
+
+
+def crystal_cluster(name, mat, rng, center, count, length, radius, spread=0.25, tilt=0.55, sides=6, tip=0.35, up_bias=Vector((0, 0, 1))):
+    bm = bmesh.new()
+    for i in range(count):
+        a = rng.uniform(0, math.tau)
+        rr = spread * math.sqrt(rng.random())
+        base = Vector(center) + Vector((math.cos(a) * rr, math.sin(a) * rr, 0))
+        dirv = (up_bias + Vector((math.cos(a), math.sin(a), 0)) * (rr / max(spread, 1e-4)) * tilt
+                + Vector((rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), 0))).normalized()
+        k = rng.uniform(0.45, 1.0) * (1.0 - 0.45 * rr / max(spread, 1e-4))
+        crystal_bm(bm, base, dirv, length * k, radius * rng.uniform(0.6, 1.15) * (0.6 + 0.4 * k), sides, tip, rng)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = _obj(name, bm, [mat], smooth=False)
+    md = ob.modifiers.new("bevel", "BEVEL")
+    md.width = radius * 0.06
+    md.segments = 2
+    md.limit_method = "ANGLE"
+    md.harden_normals = False
+    return ob
+
+
+def scatter_on(target, rng, count, make, normal_min=0.3):
+    """Calls make(location, normal) for random points on the evaluated surface of target."""
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = target.evaluated_get(dg)
+    me = ev.to_mesh()
+    mw = target.matrix_world
+    faces = [p for p in me.polygons if (mw.to_3x3() @ p.normal).normalized().z > normal_min]
+    out = []
+    if not faces:
+        ev.to_mesh_clear()
+        return out
+    weights = [f.area for f in faces]
+    picks = rng.choices(faces, weights=weights, k=count)
+    for f in picks:
+        out.append((mw @ f.center, (mw.to_3x3() @ f.normal).normalized()))
+    ev.to_mesh_clear()
+    for loc, nrm in out:
+        make(loc, nrm)
+    return out
+
+
+def blob_bm(bm, center, r, rng, squash=0.8, lumpy=0.25, sub=2):
+    geo = bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
+    off = Vector((rng.uniform(-9, 9), rng.uniform(-9, 9), rng.uniform(-9, 9)))
+    for v in geo["verts"]:
+        d = v.co.normalized()
+        v.co = d * r * (1 + lumpy * _fbm(d * 2.0 + off, 3))
+        v.co.z *= squash
+        v.co += Vector(center)
+
+
+def cube_bm(bm, center, size, rot):
+    geo = bmesh.ops.create_cube(bm, size=size)
+    m = Euler(rot).to_matrix().to_4x4()
+    bmesh.ops.transform(bm, matrix=Matrix.Translation(Vector(center)) @ m, verts=geo["verts"])
+
+
+# ---------------------------------------------------------------- foliage helpers
+
+def tube_bm(bm, pts, radii, sides=14, radial=None):
+    """Tapered tube along pts. radial(t, angle) -> radius multiplier (for buttresses, rings)."""
+    rings = []
+    n = len(pts)
+    prev_side = None
+    for i, p in enumerate(pts):
+        tdir = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+        ref = prev_side if prev_side is not None else (Vector((1, 0, 0)) if abs(tdir.x) < 0.9 else Vector((0, 1, 0)))
+        side = (ref - tdir * ref.dot(tdir)).normalized()
+        prev_side = side
+        up = tdir.cross(side)
+        ring = []
+        t = i / (n - 1)
+        for k in range(sides):
+            a = math.tau * k / sides
+            r = radii[i] * (radial(t, a) if radial else 1.0)
+            ring.append(bm.verts.new(p + (side * math.cos(a) + up * math.sin(a)) * r))
+        rings.append(ring)
+    for i in range(n - 1):
+        for k in range(sides):
+            j = (k + 1) % sides
+            bm.faces.new((rings[i][k], rings[i][j], rings[i + 1][j], rings[i + 1][k]))
+    tip = bm.verts.new(pts[-1] + (pts[-1] - pts[-2]).normalized() * radii[-1] * 0.5)
+    for k in range(sides):
+        bm.faces.new((rings[-1][k], rings[-1][(k + 1) % sides], tip))
+
+
+def bezier_pts(p0, p1, p2, p3, n):
+    out = []
+    for i in range(n):
+        t = i / (n - 1)
+        a = (1 - t) ** 3
+        b = 3 * (1 - t) ** 2 * t
+        c = 3 * (1 - t) * t * t
+        d = t ** 3
+        out.append(p0 * a + p1 * b + p2 * c + p3 * d)
+    return out
+
+
+class LeafSet:
+    """Collects many leaves into one mesh, with per-leaf random value and leaf uv."""
+
+    def __init__(self):
+        self.bm = bmesh.new()
+        self.rand = []   # per vertex
+        self.uv = []     # per vertex (u across, v along, 0)
+
+    def leaf(self, base, direction, normal, length, width, rnd, droop=0.25, fold=0.2,
+             shape="ellipse", segs=7, heart=0.0, curl=0.0):
+        d = direction.normalized()
+        nrm = (normal - d * normal.dot(d)).normalized()
+        side = d.cross(nrm).normalized()
+        cols = (-1.0, -0.5, 0.0, 0.5, 1.0)
+        grid = []
+        for i in range(segs + 1):
+            v = i / segs
+            if shape == "ellipse":
+                w = math.sin(math.pi * min(1.0, v * 0.95 + 0.05)) ** 0.75
+            elif shape == "lance":
+                w = math.sin(math.pi * v) ** 0.6 * (1 - 0.35 * v)
+            elif shape == "heart":
+                w = (math.sin(math.pi * (0.15 + 0.85 * v)) ** 0.7) * (1.0 + heart * max(0.0, 0.35 - v) * 2.5)
+            else:
+                w = 1.0 - v
+            row = []
+            for u in cols:
+                x = u * width * 0.5 * w
+                z = -fold * abs(u) * width * 0.5 - droop * length * v * v + curl * width * u * u * v
+                along = v * length
+                if shape == "heart" and v < 0.12:
+                    along -= heart * abs(u) * length * 0.12  # lobes reaching back past the stem
+                pos = base + d * along + side * x + nrm * z
+                row.append(self.bm.verts.new(pos))
+                self.rand.append(rnd)
+                self.uv.append((u * 0.5, v, 0.0))
+            grid.append(row)
+        for i in range(segs):
+            for k in range(len(cols) - 1):
+                self.bm.faces.new((grid[i][k], grid[i][k + 1], grid[i + 1][k + 1], grid[i + 1][k]))
+
+    def finish(self, name, mat):
+        bm = self.bm
+        bm.verts.index_update()
+        return _obj(name, bm, [mat], attrs={
+            "leafrand": ("POINT", "FLOAT", self.rand),
+            "leafuv": ("POINT", "FLOAT_VECTOR", self.uv),
+        })
+
+
+def _rand_dir(rng):
+    z = rng.uniform(-1, 1)
+    a = rng.uniform(0, math.tau)
+    s = math.sqrt(1 - z * z)
+    return Vector((s * math.cos(a), s * math.sin(a), z))
+
+
+def leaf_cloud(leaves, rng, center, radii, count, size, shape="ellipse", up=0.55, droop=0.3, rnd_bias=0.0):
+    """Leaves scattered in an ellipsoid shell, facing outward and up like a real crown."""
+    c = Vector(center)
+    for _ in range(count):
+        d = _rand_dir(rng)
+        if d.z < -0.55:
+            d.z = -d.z * 0.5
+        shell = rng.uniform(0.55, 1.0) ** 0.5
+        p = c + Vector((d.x * radii[0], d.y * radii[1], d.z * radii[2])) * shell
+        out = (d + Vector((0, 0, up))).normalized()
+        tang = (out.cross(Vector((0, 0, 1))) if abs(out.z) < 0.95 else Vector((1, 0, 0)))
+        tang.rotate(Euler((0, 0, 0)))
+        a = rng.uniform(0, math.tau)
+        direction = (tang * math.cos(a) + out.cross(tang).normalized() * math.sin(a) + d * 0.5).normalized()
+        L = size * rng.uniform(0.75, 1.25)
+        leaves.leaf(p, direction, out, L, L * 0.5, min(1.0, max(0.0, rng.random() * 0.8 + rnd_bias + 0.2 * shell - 0.1)),
+                    droop=droop, fold=0.25, shape=shape, segs=5)
+
+
+# ================================================================ builders: deposits
+
+def _host(rng, name, mat, **kw):
+    kw.setdefault("size", (0.5, 0.44, 0.34))
+    return add_rock(name, mat, rng, **kw)
+
+
+def build_rock(rng, v):
+    m = mat_rock("rock", (0.22, 0.10, 0.07), (0.55, 0.29, 0.19), dust=(0.70, 0.40, 0.26), dust_amt=0.6, seed=v * 3.1)
+    add_rock("rock_main", m, rng, size=(0.55, 0.47, 0.40), cuts=7)
+    add_rock("rock_b", m, rng, loc=(0.42, -0.18, 0), size=(0.22, 0.2, 0.17), cuts=5, sub=6)
+    add_rock("rock_c", m, rng, loc=(-0.35, -0.3, 0), size=(0.14, 0.12, 0.09), cuts=4, sub=6)
+    for i in range(6):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(0.45, 0.65)
+        add_rock("pebble%d" % i, m, rng, loc=(math.cos(a) * r, math.sin(a) * r * 0.8, 0), size=(0.05, 0.045, 0.035), cuts=3, sub=5, sink=0.02)
+
+
+def build_iron(rng, v):
+    m = mat_rock("iron", (0.10, 0.08, 0.08), (0.30, 0.25, 0.25), rough=0.6, dust=(0.55, 0.22, 0.12), dust_amt=0.5, seed=v * 2.3,
+                 ore={"color": (0.45, 0.13, 0.06), "color2": (0.7, 0.32, 0.12), "scale": 3.0, "cover": 0.45, "metal": 0.0, "rough": 0.9},
+                 gloss=0.15)
+    add_rock("iron_main", m, rng, size=(0.5, 0.46, 0.46), cuts=9, bumpy=0.15)
+    add_rock("iron_b", m, rng, loc=(-0.4, 0.15, 0), size=(0.26, 0.22, 0.24), cuts=7, sub=6)
+    # metallic hematite/magnetite faces breaking through
+    metal = mat_simple("iron_metal", (0.32, 0.33, 0.36), rough=0.28, metal=1.0, bump=0.35, scale=40, var=0.2)
+    for i in range(3):
+        add_rock("iron_chunk%d" % i, metal, rng, loc=(rng.uniform(-0.3, 0.45), rng.uniform(-0.45, -0.25), 0),
+                 size=(0.09, 0.08, 0.07), cuts=6, sub=5, sink=0.02)
+
+
+def build_copper(rng, v):
+    host = mat_rock("copper", (0.18, 0.14, 0.12), (0.42, 0.35, 0.30), rough=0.8, dust=(0.6, 0.38, 0.26), dust_amt=0.35, seed=v * 1.9,
+                    ore={"color": (0.03, 0.42, 0.22), "color2": (0.1, 0.65, 0.45), "scale": 3.5, "cover": 0.5, "rough": 0.55, "distort": 1.2})
+    rock = add_rock("cu_main", host, rng, size=(0.55, 0.48, 0.38), cuts=8)
+    azur = mat_simple("azurite", (0.05, 0.14, 0.55), rough=0.3, coat=0.5, bump=0.4, scale=60)
+    native = mat_simple("native_cu", (0.85, 0.42, 0.22), rough=0.25, metal=1.0, bump=0.5, scale=50)
+    bm = bmesh.new()
+    nat = bmesh.new()
+
+    def put(loc, nrm):
+        if rng.random() < 0.65:
+            blob_bm(bm, loc, rng.uniform(0.025, 0.05), rng, squash=0.6, lumpy=0.45)
+        else:
+            blob_bm(nat, loc, rng.uniform(0.015, 0.03), rng, squash=0.7, lumpy=0.6)
+    scatter_on(rock, rng, 40, put, 0.2)
+    _obj("azurite", bm, [azur])
+    _obj("native_cu", nat, [native])
+    add_rock("cu_b", host, rng, loc=(0.4, -0.25, 0), size=(0.18, 0.16, 0.14), cuts=5, sub=6)
+
+
+def build_coal(rng, v):
+    m = mat_rock("coal", (0.025, 0.025, 0.028), (0.09, 0.085, 0.09), rough=0.35, dust=(0.25, 0.2, 0.15), dust_amt=0.25,
+                 seed=v * 4.7, crack=1.3, strata=0.35, gloss=0.55)
+    add_rock("coal_main", m, rng, size=(0.55, 0.45, 0.3), cuts=10, bumpy=0.12, flat_top=0.75)
+    for i in range(7):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(0.35, 0.6)
+        add_rock("coal_lump%d" % i, m, rng, loc=(math.cos(a) * r, math.sin(a) * r * 0.85, 0),
+                 size=(0.11, 0.09, 0.08) if i < 3 else (0.06, 0.05, 0.04), cuts=7, sub=5, sink=0.02)
+
+
+def build_bauxite(rng, v):
+    m = mat_rock("bauxite", (0.42, 0.18, 0.08), (0.78, 0.48, 0.28), rough=0.9, dust=(0.85, 0.62, 0.42), dust_amt=0.4, seed=v * 2.9, crack=0.6)
+    host = add_rock("bx_main", m, rng, size=(0.52, 0.46, 0.3), cuts=5, bumpy=0.3)
+    pis = mat_simple("pisolite", (0.55, 0.22, 0.10), rough=0.7, bump=0.4, scale=80, var=0.35)
+    bm = bmesh.new()
+    scatter_on(host, rng, 140, lambda l, n: blob_bm(bm, l + n * 0.008, rng.uniform(0.018, 0.04), rng, squash=0.85, lumpy=0.12, sub=2), 0.0)
+    for i in range(30):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(0.4, 0.62)
+        blob_bm(bm, (math.cos(a) * r, math.sin(a) * r * 0.85, 0.01), rng.uniform(0.02, 0.045), rng, squash=0.8, lumpy=0.15)
+    _obj("pisolites", bm, [pis])
+
+
+def build_sulfur(rng, v):
+    host = mat_rock("sulfur_host", (0.16, 0.13, 0.10), (0.38, 0.33, 0.24), rough=0.85, dust=(0.95, 0.85, 0.3), dust_amt=0.8, seed=v * 3.7,
+                    ore={"color": (0.85, 0.7, 0.05), "color2": (1.0, 0.92, 0.35), "scale": 3.0, "cover": 0.5, "rough": 0.5, "distort": 1.0})
+    rock = add_rock("s_main", host, rng, size=(0.55, 0.48, 0.32), cuts=6, bumpy=0.3)
+    # vent hole: dark ring and steam-coloured crust
+    xtal = mat_crystal("sulfur_x", (1.0, 0.82, 0.08), transmission=0.15, rough=0.25, cloud=0.25)
+    bm = bmesh.new()
+
+    def put(loc, nrm):
+        for _ in range(rng.randint(2, 5)):
+            d = (nrm + Vector((rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6), rng.uniform(0, 0.4)))).normalized()
+            crystal_bm(bm, loc, d, rng.uniform(0.04, 0.11), rng.uniform(0.006, 0.014), 4, 0.5, rng)
+    scatter_on(rock, rng, 26, put, 0.35)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    _obj("sulfur_needles", bm, [xtal], smooth=False)
+    for i in range(4):
+        a = rng.uniform(0, math.tau)
+        add_rock("s_crust%d" % i, host, rng, loc=(math.cos(a) * 0.5, math.sin(a) * 0.42, 0), size=(0.12, 0.1, 0.06), cuts=4, sub=6, sink=0.02)
+
+
+def build_crystal(rng, v):
+    host = mat_rock("crystal_host", (0.25, 0.17, 0.08), (0.55, 0.42, 0.25), rough=0.8, dust=(0.85, 0.65, 0.35), dust_amt=0.5, seed=v * 5.1)
+    add_rock("cr_host", host, rng, size=(0.48, 0.42, 0.18), cuts=5)
+    xm = mat_crystal("citrine", (0.95, 0.52, 0.06), transmission=0.4, emit=0.3, cloud=0.3)
+    crystal_cluster("citrine_main", xm, rng, (0.02, 0.0, 0.1), 14, 0.95, 0.075, spread=0.22, tilt=0.6)
+    crystal_cluster("citrine_side", xm, rng, (0.32, -0.18, 0.05), 6, 0.42, 0.05, spread=0.1, tilt=0.8,
+                    up_bias=Vector((0.4, -0.2, 1)))
+    crystal_cluster("citrine_side2", xm, rng, (-0.3, -0.12, 0.05), 5, 0.36, 0.045, spread=0.1, tilt=0.8,
+                    up_bias=Vector((-0.4, -0.2, 1)))
+
+
+def build_gold(rng, v):
+    quartz = mat_rock("gold_quartz", (0.62, 0.58, 0.52), (0.92, 0.9, 0.86), rough=0.45, dust=(0.75, 0.55, 0.38), dust_amt=0.35, seed=v * 1.3,
+                      ore={"color": (0.85, 0.55, 0.12), "color2": (1.0, 0.78, 0.3), "scale": 6.0, "cover": 0.22, "metal": 1.0, "rough": 0.22, "distort": 2.0},
+                      gloss=0.3, crack=0.5)
+    rock = add_rock("au_main", quartz, rng, size=(0.5, 0.44, 0.36), cuts=9, bumpy=0.18)
+    gold = mat_simple("gold", (1.0, 0.72, 0.26), rough=0.18, metal=1.0, bump=0.6, scale=70, var=0.15)
+    bm = bmesh.new()
+    scatter_on(rock, rng, 22, lambda l, n: blob_bm(bm, l, rng.uniform(0.018, 0.04), rng, squash=0.55, lumpy=0.6), 0.25)
+    _obj("au_nuggets", bm, [gold])
+    dark = mat_rock("gold_host", (0.12, 0.1, 0.09), (0.3, 0.26, 0.22), dust=(0.75, 0.55, 0.38), dust_amt=0.4, seed=v)
+    add_rock("au_b", dark, rng, loc=(-0.38, -0.25, 0), size=(0.2, 0.18, 0.16), cuts=6, sub=6)
+
+
+def build_titanium(rng, v):
+    m = mat_rock("ilmenite", (0.04, 0.04, 0.05), (0.16, 0.15, 0.18), rough=0.35, dust=(0.55, 0.42, 0.3), dust_amt=0.3, seed=v * 6.1,
+                 ore={"color": (0.28, 0.25, 0.38), "color2": (0.5, 0.48, 0.6), "scale": 5.0, "cover": 0.4, "metal": 0.9, "rough": 0.2},
+                 crack=1.2)
+    add_rock("ti_main", m, rng, size=(0.4, 0.36, 0.5), cuts=12, bumpy=0.08)
+    add_rock("ti_b", m, rng, loc=(0.36, -0.1, 0), size=(0.2, 0.18, 0.3), cuts=10, sub=6, bumpy=0.08)
+    add_rock("ti_c", m, rng, loc=(-0.3, -0.25, 0), size=(0.16, 0.14, 0.18), cuts=9, sub=6, bumpy=0.08)
+
+
+def build_salt(rng, v):
+    crust = mat_rock("salt_crust", (0.48, 0.42, 0.40), (0.78, 0.72, 0.68), rough=0.75, dust=(0.85, 0.7, 0.6), dust_amt=0.3, seed=v * 2.2, crack=0.9)
+    add_rock("salt_base", crust, rng, size=(0.55, 0.5, 0.12), cuts=4, bumpy=0.25, sink=0.04)
+    xm = mat_crystal("halite", (0.98, 0.92, 0.9), transmission=0.35, rough=0.15, cloud=0.15)
+    pink = mat_crystal("halite_pink", (0.98, 0.7, 0.68), transmission=0.35, rough=0.15, cloud=0.15)
+    for mat, n, tag in ((xm, 18, "w"), (pink, 8, "p")):
+        bm = bmesh.new()
+        for i in range(n):
+            a = rng.uniform(0, math.tau)
+            r = 0.4 * math.sqrt(rng.random())
+            s = rng.uniform(0.1, 0.26) * (1 - 0.6 * r)
+            cube_bm(bm, (math.cos(a) * r, math.sin(a) * r * 0.9, 0.04 + s * 0.35), s,
+                    (rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, math.tau)))
+        ob = _obj("halite_" + tag, bm, [mat], smooth=False)
+        md = ob.modifiers.new("bevel", "BEVEL")
+        md.width = 0.006
+        md.segments = 2
+
+
+def build_lithium(rng, v):
+    host = mat_rock("pegmatite", (0.55, 0.5, 0.46), (0.85, 0.8, 0.76), rough=0.6, dust=(0.8, 0.6, 0.45), dust_amt=0.35, seed=v * 4.4,
+                    ore={"color": (0.12, 0.1, 0.1), "color2": (0.3, 0.28, 0.3), "scale": 9, "cover": 0.2, "rough": 0.3, "metal": 0.3})
+    add_rock("li_host", host, rng, size=(0.5, 0.44, 0.24), cuts=7)
+    xm = mat_crystal("spodumene", (0.78, 0.45, 0.85), transmission=0.4, emit=0.15, cloud=0.5, rough=0.12)
+    crystal_cluster("spod_a", xm, rng, (0.05, 0.05, 0.12), 9, 0.7, 0.06, spread=0.2, tilt=0.9, sides=4, tip=0.12)
+    crystal_cluster("spod_b", xm, rng, (-0.28, -0.2, 0.05), 5, 0.4, 0.045, spread=0.1, tilt=1.0, sides=4, tip=0.15,
+                    up_bias=Vector((-0.5, -0.3, 1)))
+
+
+def build_uranium(rng, v):
+    m = mat_rock("pitchblende", (0.03, 0.03, 0.025), (0.13, 0.12, 0.1), rough=0.4, dust=(0.55, 0.45, 0.3), dust_amt=0.3, seed=v * 7.3,
+                 ore={"color": (0.55, 0.85, 0.05), "color2": (0.75, 1.0, 0.2), "scale": 4.0, "cover": 0.35, "rough": 0.55, "emit": 2.5, "distort": 1.5},
+                 gloss=0.45)
+    rock = add_rock("u_main", m, rng, size=(0.5, 0.45, 0.4), cuts=8, bumpy=0.25)
+    glow = mat_crystal("autunite", (0.6, 1.0, 0.15), transmission=0.2, emit=3.0, rough=0.3, cloud=0.2)
+    bm = bmesh.new()
+
+    def put(loc, nrm):
+        q = nrm.to_track_quat("Z", "Y").to_matrix()
+        for _ in range(rng.randint(2, 4)):
+            off = q @ Vector((rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03), 0))
+            s = rng.uniform(0.015, 0.03)
+            geo = bmesh.ops.create_cube(bm, size=1.0)
+            mtx = Matrix.Translation(loc + off) @ q.to_4x4() @ Euler((0, 0, rng.uniform(0, 3))).to_matrix().to_4x4() @ Matrix.Diagonal((s, s, s * 0.25, 1))
+            bmesh.ops.transform(bm, matrix=mtx, verts=geo["verts"])
+    scatter_on(rock, rng, 28, put, 0.15)
+    _obj("autunite_plates", bm, [glow], smooth=False)
+    add_rock("u_b", m, rng, loc=(0.38, -0.22, 0), size=(0.16, 0.14, 0.12), cuts=6, sub=6)
+
+
+def build_plant(rng, v):
+    """Biomass: an elephant-ear jungle plant with a few fern fronds and seed pods."""
+    leaf_m = mat_leaf("plant_leaf", [(0.0, (0.02, 0.16, 0.05)), (0.5, (0.05, 0.32, 0.08)), (1.0, (0.2, 0.5, 0.1))], translucency=0.4)
+    stem_m = mat_simple("plant_stem", (0.18, 0.3, 0.08), rough=0.5, bump=0.1, scale=20)
+    leaves = LeafSet()
+    stems = bmesh.new()
+    n = rng.randint(9, 12)
+    for i in range(n):
+        a = math.tau * i / n + rng.uniform(-0.25, 0.25)
+        out = Vector((math.cos(a), math.sin(a), 0))
+        h = rng.uniform(0.35, 0.75)
+        reach = rng.uniform(0.15, 0.32)
+        top = out * reach + Vector((0, 0, h))
+        pts = bezier_pts(Vector((0, 0, 0)), Vector((0, 0, h * 0.5)), out * reach * 0.5 + Vector((0, 0, h)), top, 8)
+        tube_bm(stems, pts, [0.018 - 0.008 * k / 7 for k in range(8)], sides=8)
+        ldir = (out + Vector((0, 0, rng.uniform(-0.2, 0.35)))).normalized()
+        L = rng.uniform(0.38, 0.55) * (0.7 + 0.3 * h / 0.75)
+        leaves.leaf(top, ldir, Vector((0, 0, 1)) - out * 0.3, L, L * 0.7, rng.random(), droop=0.35, fold=0.18,
+                    shape="heart", segs=9, heart=0.5)
+    for i in range(6):
+        a = rng.uniform(0, math.tau)
+        out = Vector((math.cos(a), math.sin(a), 0))
+        base = out * 0.08
+        L = rng.uniform(0.4, 0.6)
+        # fern frond: rachis plus leaflets
+        rach = [base + out * L * t + Vector((0, 0, 0.25 * L * math.sin(math.pi * t * 0.8) + 0.02)) for t in [k / 10 for k in range(11)]]
+        tube_bm(stems, rach, [0.006] * 11, sides=5)
+        for k in range(1, 10):
+            t = k / 10
+            p = rach[k]
+            sideways = out.cross(Vector((0, 0, 1)))
+            for s in (-1, 1):
+                leaves.leaf(p, (sideways * s + out * 0.5).normalized(), Vector((0, 0, 1)), 0.11 * (1 - t * 0.7), 0.035,
+                            0.3 + 0.4 * rng.random(), droop=0.3, fold=0.1, shape="lance", segs=3)
+    _obj("plant_stems", stems, [stem_m])
+    leaves.finish("plant_leaves", leaf_m)
+    pod = mat_simple("plant_pod", (0.95, 0.35, 0.08), rough=0.35, coat=0.6, emit=0.4, scale=40)
+    bm = bmesh.new()
+    for i in range(rng.randint(3, 5)):
+        a = rng.uniform(0, math.tau)
+        blob_bm(bm, (math.cos(a) * 0.06, math.sin(a) * 0.06, rng.uniform(0.12, 0.25)), rng.uniform(0.03, 0.045), rng, squash=1.3, lumpy=0.1)
+    _obj("plant_pods", bm, [pod])
+
+
+# ================================================================ builders: trees
+
+def _branch_tree(rng, height, trunk_r, bark, leaf_m, crown, buttress=0.0, leaves_per=350, leaf_size=0.22,
+                 shape="ellipse", lean=0.15, branches=6, branch_lo=0.45, sub_crowns=True, sub_scale=(0.45, 0.65), sub_flat=0.8):
+    trunk = bmesh.new()
+    bend = Vector((rng.uniform(-lean, lean), rng.uniform(-lean, lean), 0))
+    pts = [Vector((0, 0, -0.05))] + [Vector((0, 0, 0)) + bend * (t * t) * height + Vector((0, 0, t * height)) for t in [k / 14 for k in range(1, 15)]]
+    radii = [trunk_r * (1 - 0.6 * (k / 14)) for k in range(15)]
+
+    def radial(t, a):
+        flare = 1.0 + 0.6 * math.exp(-t * 14)
+        if buttress:
+            flare += buttress * math.exp(-t * 7) * max(0.0, math.cos(5 * a + 0.4)) ** 4
+        return flare
+    tube_bm(trunk, pts, radii, sides=20, radial=radial)
+    leaves = LeafSet()
+    top = pts[-1]
+    crowns = [(top + Vector((0, 0, crown[2] * 0.35)), crown)]
+    for i in range(branches):
+        t = rng.uniform(branch_lo, 0.9)
+        k = int(t * 14)
+        base = pts[k]
+        a = math.tau * i / branches + rng.uniform(-0.4, 0.4)
+        out = Vector((math.cos(a), math.sin(a), 0))
+        L = height * rng.uniform(0.25, 0.38) * (1.1 - t * 0.4)
+        end = base + out * L + Vector((0, 0, L * rng.uniform(0.45, 0.8)))
+        bp = bezier_pts(base, base + out * L * 0.3 + Vector((0, 0, L * 0.1)), end - out * L * 0.2, end, 8)
+        r0 = radii[k] * 0.45
+        tube_bm(trunk, bp, [r0 * (1 - 0.75 * j / 7) for j in range(8)], sides=10)
+        if sub_crowns:
+            s = rng.uniform(*sub_scale)
+            crowns.append((end + Vector((0, 0, crown[2] * 0.2 * s)), (crown[0] * s, crown[1] * s, crown[2] * s * sub_flat)))
+    for c, rads in crowns:
+        vol = rads[0] * rads[1] * rads[2] / (crown[0] * crown[1] * crown[2])
+        leaf_cloud(leaves, rng, c, rads, int(leaves_per * (0.35 + 0.65 * vol)), leaf_size, shape=shape,
+                   rnd_bias=rng.uniform(-0.25, 0.2))
+    _obj("trunk", trunk, [bark])
+    leaves.finish("leaves", leaf_m)
+    return pts
+
+
+def build_tree_jungle(rng, v):
+    bark = mat_bark("bark_jungle", (0.12, 0.09, 0.07), (0.38, 0.33, 0.27), stretch=3.0, seed=v, moss=(0.12, 0.3, 0.06))
+    leaf = mat_leaf("leaf_jungle", [(0.0, (0.015, 0.12, 0.03)), (0.45, (0.04, 0.28, 0.06)), (0.8, (0.12, 0.42, 0.06)), (1.0, (0.3, 0.5, 0.08))],
+                    translucency=0.35)
+    _branch_tree(rng, height=rng.uniform(3.4, 4.0), trunk_r=0.2, bark=bark, leaf_m=leaf, crown=(0.75, 0.75, 0.42),
+                 buttress=1.4, leaves_per=700, leaf_size=0.17, branches=7, branch_lo=0.55, sub_scale=(0.8, 1.1), sub_flat=0.55)
+
+
+def build_tree_golden(rng, v):
+    bark = mat_bark("bark_golden", (0.2, 0.16, 0.13), (0.72, 0.66, 0.58), stretch=1.5, seed=v)
+    leaf = mat_leaf("leaf_golden", [(0.0, (0.42, 0.14, 0.02)), (0.45, (0.78, 0.40, 0.03)), (0.85, (0.95, 0.66, 0.10)), (1.0, (1.0, 0.82, 0.3))],
+                    translucency=0.45, rough=0.4)
+    h = rng.uniform(3.6, 4.3)
+    trunk = bmesh.new()
+    pts = [Vector((0, 0, -0.05))] + [Vector((rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03), t * h)) for t in [k / 14 for k in range(1, 15)]]
+    tube_bm(trunk, pts, [0.14 * (1 - 0.8 * k / 14) for k in range(15)], sides=16, radial=lambda t, a: 1 + 0.5 * math.exp(-t * 14))
+    leaves = LeafSet()
+    # tiered, upward-sweeping crown: shorter branches higher up, like a spire
+    tiers = 7
+    for ti in range(tiers):
+        t = 0.4 + 0.55 * ti / (tiers - 1)
+        z = t * h
+        rad = 1.05 * (1 - t) + 0.25
+        for b in range(5):
+            a = math.tau * (b / 5) + ti * 0.9 + rng.uniform(-0.3, 0.3)
+            out = Vector((math.cos(a), math.sin(a), 0))
+            base = Vector((0, 0, z))
+            end = base + out * rad + Vector((0, 0, rad * 0.35))
+            bp = bezier_pts(base, base + out * rad * 0.4, end - out * rad * 0.2 - Vector((0, 0, 0.05)), end, 6)
+            tube_bm(trunk, bp, [0.03 * (1 - 0.7 * j / 5) for j in range(6)], sides=6)
+            leaf_cloud(leaves, rng, end - out * rad * 0.2 + Vector((0, 0, 0.05)), (rad * 0.4, rad * 0.4, 0.2), int(75 * (rad + 0.3)), 0.12,
+                       shape="ellipse", up=0.9, droop=0.15)
+    leaf_cloud(leaves, rng, (0, 0, h + 0.1), (0.25, 0.25, 0.35), 80, 0.11, up=0.9)
+    _obj("trunk", trunk, [bark])
+    leaves.finish("leaves", leaf)
+
+
+def build_tree_palm(rng, v):
+    bark = mat_bark("bark_palm", (0.22, 0.17, 0.12), (0.52, 0.44, 0.33), stretch=1.0, seed=v)
+    leaf = mat_leaf("leaf_palm", [(0.0, (0.05, 0.2, 0.05)), (0.5, (0.12, 0.38, 0.08)), (1.0, (0.35, 0.5, 0.12))], translucency=0.4, rough=0.35)
+    h = rng.uniform(3.4, 4.1)
+    a = rng.uniform(0, math.tau)
+    lean = Vector((math.cos(a), math.sin(a), 0)) * h * rng.uniform(0.15, 0.25)
+    pts = bezier_pts(Vector((0, 0, -0.05)), Vector((0, 0, h * 0.4)), lean * 0.6 + Vector((0, 0, h * 0.8)), lean + Vector((0, 0, h)), 30)
+    trunk = bmesh.new()
+    tube_bm(trunk, pts, [0.15 * (1 - 0.35 * k / 29) for k in range(30)], sides=18,
+            radial=lambda t, ang: (1 + 0.5 * math.exp(-t * 18)) * (1 + 0.07 * max(0.0, math.sin(t * 80)) ** 3))
+    top = pts[-1]
+    leaves = LeafSet()
+    fronds = rng.randint(11, 14)
+    for i in range(fronds):
+        fa = math.tau * i / fronds + rng.uniform(-0.15, 0.15)
+        out = Vector((math.cos(fa), math.sin(fa), 0))
+        L = rng.uniform(1.5, 2.0)
+        rise = rng.uniform(0.2, 0.75)
+        rach = [top + out * L * t + Vector((0, 0, L * (rise * t - (rise + 0.55) * t * t))) for t in [k / 16 for k in range(17)]]
+        tube_bm(trunk, rach, [0.022 * (1 - 0.8 * k / 16) for k in range(17)], sides=6)
+        side = out.cross(Vector((0, 0, 1)))
+        for k in range(1, 16):
+            t = k / 16
+            p = rach[k]
+            tang = (rach[k + 1] - rach[k - 1]).normalized()
+            for s in (-1, 1):
+                d = (side * s * 0.9 + tang * 0.6 - Vector((0, 0, 0.35))).normalized()
+                leaves.leaf(p, d, Vector((0, 0, 1)), 0.62 * math.sin(math.pi * (0.15 + 0.8 * t)) + 0.05, 0.065,
+                            min(1, t * 0.6 + rng.random() * 0.4), droop=0.35, fold=0.35, shape="lance", segs=5)
+    _obj("trunk", trunk, [bark])
+    leaves.finish("leaves", leaf)
+    fruit = mat_simple("palm_fruit", (0.9, 0.38, 0.06), rough=0.3, coat=0.7, emit=0.3, scale=30)
+    bm = bmesh.new()
+    for i in range(rng.randint(5, 8)):
+        fa = rng.uniform(0, math.tau)
+        blob_bm(bm, top + Vector((math.cos(fa) * 0.12, math.sin(fa) * 0.12, -0.12 - rng.uniform(0, 0.08))), 0.07, rng, squash=1.15, lumpy=0.08)
+    _obj("fruit", bm, [fruit])
+
+
+BUILDERS = {name: globals()["build_" + name] for name in DEPOSIT_TYPES + TREE_TYPES}
+
+
+# ================================================================ scene, camera, light
+
+def _world(scene):
+    w = bpy.data.worlds.get("res_world") or bpy.data.worlds.new("res_world")
+    w.use_nodes = True
+    nt = w.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputWorld")
+    bg = nt.nodes.new("ShaderNodeBackground")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    els = ramp.color_ramp.elements
+    els[0].position = 0.35
+    els[0].color = (0.32, 0.14, 0.07, 1)
+    els[1].position = 0.75
+    els[1].color = (0.35, 0.5, 0.75, 1)
+    mid = els.new(0.52)
+    mid.color = (1.0, 0.85, 0.6, 1)
+    mapr = nt.nodes.new("ShaderNodeMapRange")
+    mapr.inputs["From Min"].default_value = -1.0
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    nt.links.new(sep.outputs["Z"], mapr.inputs["Value"])
+    nt.links.new(mapr.outputs["Result"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = 0.55
+    nt.links.new(bg.outputs[0], out.inputs[0])
+    scene.world = w
+
+
+def _lights(scene, scale):
+    """Same key/rim/fill as the colonist; rim and fill move out with the object's size."""
+    def light(name, kind, energy, color, direction, loc=None, size=None):
+        ld = bpy.data.lights.new(name, kind)
+        ld.energy = energy
+        ld.color = color
+        if kind == "SUN":
+            ld.angle = size
+        else:
+            ld.size = size
+            ld.use_shadow = False
+        ob = _link(bpy.data.objects.new(name, ld))
+        if loc:
+            ob.location = loc
+        ob.rotation_euler = Vector(direction).normalized().to_track_quat("-Z", "Y").to_euler()
+        return ob
+    k = scale
+    light("res_key", "SUN", 3.6, (1.0, 0.94, 0.86), (0.32, 0.22, -1.0), size=math.radians(4))
+    light("res_rim", "AREA", 260.0 * k * k, (0.6, 0.78, 1.0), (-1.2, -1.6, -0.9), loc=(1.2 * k, 1.6 * k, 2.6 * k), size=1.5 * k)
+    light("res_fill", "AREA", 90.0 * k * k, (1.0, 0.8, 0.6), (1.5, -0.6, -0.4), loc=(-1.6 * k, -1.2 * k, 1.4 * k), size=2.0 * k)
+
+
+def _camera(scene, cell, anchor):
+    cd = bpy.data.cameras.new("res_cam")
+    cd.type = "ORTHO"
+    cd.sensor_fit = "HORIZONTAL"
+    cd.ortho_scale = cell[0] / PPM
+    cam = _link(bpy.data.objects.new("res_cam", cd))
+    cam.rotation_euler = Euler((math.radians(CAM_PITCH), 0, 0))
+    rot = cam.rotation_euler.to_matrix()
+    fwd = rot @ Vector((0, 0, -1))
+    up = rot @ Vector((0, 1, 0))
+    right = rot @ Vector((1, 0, 0))
+    # Put the origin at the anchor pixel: shift the view centre away from it.
+    dx = (cell[0] / 2 - anchor[0]) / PPM
+    dy = (anchor[1] - cell[1] / 2) / PPM
+    centre = right * dx + up * dy
+    cam.location = centre - fwd * 20
+    cd.clip_end = 60
+    scene.camera = cam
+    return cam
+
+
+def _render_settings(scene, cell):
+    r = scene.render
+    r.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    r.threads_mode = "FIXED"
+    r.threads = max(1, (os.cpu_count() or 2) // 2)
+    r.resolution_x, r.resolution_y = cell
+    r.resolution_percentage = 100
+    r.film_transparent = True
+    r.image_settings.file_format = "PNG"
+    r.image_settings.color_mode = "RGBA"
+    r.image_settings.color_depth = "8"
+    scene.cycles.samples = SAMPLES
+    scene.cycles.use_denoising = True
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.max_bounces = 8
+    scene.cycles.transmission_bounces = 8
+    vs = scene.view_settings
+    try:
+        vs.view_transform = "AgX"
+        vs.look = "AgX - Medium High Contrast"
+    except TypeError:
+        vs.view_transform = "Filmic"
+    # Deposits sit on unlit painted ground, so expose a bit darker than the
+    # colonist (whose grey suit is tinted afterwards) to keep their real colours.
+    vs.exposure = EXPOSURE
+    r.filter_size = 1.2
+
+
+def setup():
+    """Fresh scene with nothing in it yet."""
+    old = bpy.data.scenes.get(SCENE)
+    if old:
+        for ob in list(old.collection.all_objects):
+            bpy.data.objects.remove(ob, do_unlink=True)
+        bpy.data.scenes.remove(old)
+    scene = bpy.data.scenes.new(SCENE)
+    S.clear()
+    S["scene"] = scene
+    S["objs"] = []
+    if bpy.context.window:
+        bpy.context.window.scene = scene
+    _world(scene)
+    return scene
+
+
+def _clear():
+    scene = S["scene"]
+    for ob in list(scene.collection.all_objects):
+        data = ob.data
+        bpy.data.objects.remove(ob, do_unlink=True)
+        if data is not None and data.users == 0:
+            if isinstance(data, bpy.types.Mesh):
+                bpy.data.meshes.remove(data)
+            elif isinstance(data, bpy.types.Light):
+                bpy.data.lights.remove(data)
+            elif isinstance(data, bpy.types.Camera):
+                bpy.data.cameras.remove(data)
+    S["objs"] = []
+
+
+def build(kind, variant):
+    """Builds one resource variant with its own camera and lights."""
+    if "scene" not in S or S["scene"].name not in bpy.data.scenes:
+        setup()
+    _clear()
+    scene = S["scene"]
+    tree = kind.startswith("tree_")
+    cell, anchor = (TREE_CELL, TREE_ANCHOR) if tree else (DEPOSIT_CELL, DEPOSIT_ANCHOR)
+    rng = random.Random("%s-%d" % (kind, variant))
+    BUILDERS[kind](rng, variant)
+    _lights(scene, 2.2 if tree else 1.0)
+    _camera(scene, cell, anchor)
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=12.0 if tree else 4.0)
+    ground = _obj("res_ground", bm, [])
+    ground.is_shadow_catcher = True
+    _render_settings(scene, cell)
+    return {"objects": len(S["objs"]), "verts": sum(len(o.data.vertices) for o in S["objs"] if o.type == "MESH")}
+
+
+def _render(path):
+    scene = S["scene"]
+    scene.render.filepath = path
+    if bpy.context.window:
+        bpy.context.window.scene = scene
+    bpy.ops.render.render(write_still=True, scene=scene.name)
+
+
+def render_one(kind, variant, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    info = build(kind, variant)
+    _render(os.path.join(out_dir, "%s_v%d.png" % (kind, variant)))
+    return info
+
+
+def render_preview(kind, variant, path, zoom=2):
+    """Bigger render of one variant for checking detail."""
+    info = build(kind, variant)
+    r = S["scene"].render
+    r.resolution_x *= zoom
+    r.resolution_y *= zoom
+    _render(path)
+    return info

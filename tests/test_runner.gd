@@ -25,7 +25,9 @@ func _ready() -> void:
 	print("World generation")
 	for s in [1, 2, 3, 42, 1234]:
 		var g := WorldGen.new().generate(s)
-		var counts := {"rock": 0, "iron": 0, "plant": 0, "crystal": 0}
+		var counts := {}
+		for t in Items.DEPOSITS:
+			counts[t] = 0
 		for c in g.deposits:
 			counts[g.deposits[c].type] += 1
 		var region_count := {}
@@ -38,12 +40,27 @@ func _ready() -> void:
 			if c.distance_to(g.spawn_cell) < 12.0 and g.deposits[c].type in near:
 				near[g.deposits[c].type] += 1
 		check(near.rock >= 6 and near.iron >= 4, "seed %d: rock and iron near spawn %s" % [s, near])
+		# Common resources are plentiful; rare ones (uranium, gold, titanium...) just need to exist.
 		var all_present := true
 		for t in counts:
-			if counts[t] < 20:
+			var need := 20 if t in ["rock", "iron", "plant", "crystal", "tree_jungle", "tree_palm"] else 3
+			if counts[t] < need:
 				all_present = false
 		check(all_present, "seed %d: all deposit types present %s" % [s, counts])
 		check(region_count.has(WorldGen.Region.LAKE) and region_count.has(WorldGen.Region.JUNGLE) and region_count.has(WorldGen.Region.HIGHLANDS), "seed %d: lakes, jungle and highlands exist" % s)
+
+	print("Resource sprites")
+	var sprite_ok := true
+	for t in Items.DEPOSITS:
+		var sheet: Array = Items.TREE_SHEET if Items.is_tree(t) else Items.DEPOSIT_SHEET
+		if not t in sheet:
+			sprite_ok = false
+			printerr("    no sprite for ", t)
+	check(sprite_ok, "every deposit type has a column in a sprite sheet")
+	check(World.DEPOSIT_SHEET.get_width() == Items.DEPOSIT_SHEET.size() * World.DEPOSIT_CELL.x \
+		and World.DEPOSIT_SHEET.get_height() == Items.VARIANTS * World.DEPOSIT_CELL.y, "deposit sheet is 13x3 cells of 224x256")
+	check(World.TREE_SHEET.get_width() == Items.TREE_SHEET.size() * World.TREE_CELL.x \
+		and World.TREE_SHEET.get_height() == Items.VARIANTS * World.TREE_CELL.y, "tree sheet is 3x3 cells of 448x640")
 
 	print("Mining in the real scene")
 	var main: Node = load("res://scenes/main.tscn").instantiate()
@@ -120,6 +137,10 @@ func _test_buildings(main: Node) -> void:
 			iron_cell = c
 	check(world.placement_error("crate", iron_cell) != "", "crate can't go on a deposit")
 	check(world.placement_error("drill", iron_cell) == "", "drill can go on an iron deposit")
+	for c in world.gen.deposits:
+		if Items.is_tree(world.gen.deposits[c].type):
+			check(world.placement_error("drill", c) != "", "drill can't go on a tree")
+			break
 
 	# Build through the player's controls: walk next to a free cell, enter build mode, place a crate.
 	p.inventory = Inventory.new(8)

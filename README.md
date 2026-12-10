@@ -32,7 +32,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `scripts/world/` | Map generator, map builder, item pickups |
 | `scripts/player/` | Player character, colonist sprite and its recolor shader |
 | `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
-| `tools/blender/` | Blender script that models and renders the colonist |
+| `assets/resources/` | Rendered ore, mineral and tree sprite sheets |
+| `tools/blender/` | Blender scripts that model and render the colonist, ores and trees |
 | `scripts/buildings/` | Crash pod, crate, smelter, drill, drone hub and drones, solar panel, battery, oxygen generator |
 | `scripts/ui/` | HUD, and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
@@ -43,7 +44,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 - **Power:** the pod makes 6, solar panels up to 8 each in daylight. Batteries store the surplus for the night. Machines slow down when power runs short.
 - **Day and night:** a day lasts 10 minutes at 1x.
 
-The colonist is rendered in Blender; the rest of the art is still placeholder, painted in code.
+The colonist, ores and trees are rendered in Blender; terrain and buildings are still placeholder, painted in code.
 
 ## Colonist art
 
@@ -64,6 +65,31 @@ then pack the frames into `assets/characters/colonist_color.png` and `colonist_m
 The pickaxe swing works the same way: `g["render_mine_direction"](d, ...)` for d in 0, 2, 4, 6,
 then `pack_mine` builds `colonist_mine_color.png` / `colonist_mine_mask.png` (8 frames x 4 directions,
 256 x 320 px cells for headroom). In game the swing is timed so the pick lands when a hit completes.
+
+## Resources
+
+Each region has its own deposits (3 rendered variants each):
+
+| Region | Deposits (item) |
+|---|---|
+| Red plains | rock (regolith), iron, copper, titanium (further out) |
+| Jungle | coal, bauxite, jungle plant (biomass), jungle tree (wood) |
+| Golden highlands | crystal, sulfur, gold, uranium (far out, glows), golden tree (wood) |
+| Shores | salt, lithium, palm tree (wood) |
+
+`tools/blender/resource_sprites.py` builds them procedurally (fractured boulders, mineral crusts,
+crystal clusters, leaf-by-leaf trees) and renders them with the colonist's camera and lights:
+
+```
+g = {}; exec(open(r"<repo>/tools/blender/resource_sprites.py").read(), g)
+g["setup"]()
+for v in range(3):
+    for k in g["DEPOSIT_TYPES"] + g["TREE_TYPES"]: g["render_one"](k, v, r"<out>/frames")
+```
+
+then `python tools/blender/pack_resources.py <out>/frames assets/resources` (needs Pillow) writes
+`deposits.png` (13 x 3 cells of 224x256) and `trees.png` (3 x 3 cells of 448x640). In game they are
+drawn at 0.4x, like the colonist, so they stay crisp when zoomed in.
 
 ## Tests
 
