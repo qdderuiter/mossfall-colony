@@ -8,7 +8,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 1. Open Godot 4.7.
 2. Click **Import**, pick `project.godot` in this folder, then **Import & Edit**.
-3. Press **F5** (or the play button) to run.
+3. Press **F5** (or the play button) to run. The game opens on the main menu: pick **Single player**, choose a colonist, then **Launch**.
 
 ## Controls
 
@@ -21,11 +21,12 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 | Path | What it is |
 | --- | --- |
+| `scenes/menu/` | Main menu (start screen) and character select |
 | `scenes/main.tscn` | The game scene |
 | `scripts/core/` | Items, input setup, inventory |
 | `scripts/world/` | Map generator, map builder, item pickups |
 | `scripts/player/` | Player character |
-| `scripts/ui/` | HUD |
+| `scripts/ui/` | HUD, and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
 
 All art is placeholder, painted in code. It will be replaced with Blender renders.

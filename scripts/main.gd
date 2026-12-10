@@ -15,7 +15,8 @@ func _ready() -> void:
 	gen = WorldGen.new().generate(s)
 	world.objects_parent = objects
 	world.build(gen)
-	var p1 := spawn_player(1, Color(0.95, 0.92, 0.85), Color(0.25, 0.75, 0.85))
+	var c1 := GameSession.character_for(1)  # chosen on the character select screen
+	var p1 := spawn_player(1, c1.suit, c1.accent)
 	var cam := Camera2D.new()
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 8.0

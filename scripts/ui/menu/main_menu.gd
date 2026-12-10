@@ -1,0 +1,235 @@
+extends Control
+## Title screen: Single player, Multiplayer, Settings, Quit.
+
+const VERSION := "PROTOTYPE 0.2"
+const CHARACTER_SELECT := "res://scenes/menu/character_select.tscn"
+
+var buttons: Dictionary = {}  # name -> NeonButton
+var _menu: VBoxContainer
+var _title: Control
+var _panel: PanelContainer  # the open sub-panel (settings / multiplayer), if any
+var _telemetry: Label
+var _telemetry_time := 0.0
+
+
+func _ready() -> void:
+	GameSettings.load_and_apply()
+	theme = MenuTheme.make()
+	set_anchors_preset(PRESET_FULL_RECT)
+	add_child(SpaceBackground.new(SpaceBackground.Layout.HERO))
+	_build_title()
+	_build_menu()
+	_build_hud_details()
+	_intro()
+	buttons.single.grab_focus.call_deferred()
+
+
+func _build_title() -> void:
+	var box := VBoxContainer.new()
+	box.position = Vector2(110, 120)
+	box.add_theme_constant_override("separation", 0)
+	box.add_child(MenuTheme.label("COLONY  LOG  //  UNCHARTED  WORLD", 15, MenuTheme.CYAN, 6))
+	var t1 := MenuTheme.label("PLANET COLONY", 74, MenuTheme.TEXT, 8, 0.6)
+	t1.add_theme_color_override("font_shadow_color", Color(0.3, 0.85, 1.0, 0.35))
+	t1.add_theme_constant_override("shadow_offset_x", 0)
+	t1.add_theme_constant_override("shadow_offset_y", 0)
+	t1.add_theme_constant_override("shadow_outline_size", 18)
+	box.add_child(t1)
+	var t2 := MenuTheme.label("S U R V I V O R", 34, MenuTheme.GOLD, 10, 0.3)
+	t2.add_theme_color_override("font_shadow_color", Color(1.0, 0.7, 0.3, 0.3))
+	t2.add_theme_constant_override("shadow_outline_size", 14)
+	box.add_child(t2)
+	var line := Control.new()
+	line.custom_minimum_size = Vector2(560, 22)
+	line.draw.connect(func():
+		line.draw_line(Vector2(0, 12), Vector2(180, 12), MenuTheme.CYAN, 2.0)
+		line.draw_line(Vector2(190, 12), Vector2(560, 12), Color(MenuTheme.CYAN, 0.2), 1.0)
+		line.draw_rect(Rect2(180, 9, 6, 6), MenuTheme.GOLD))
+	box.add_child(line)
+	add_child(box)
+	_title = box
+
+
+func _build_menu() -> void:
+	_menu = VBoxContainer.new()
+	_menu.position = Vector2(126, 400)
+	_menu.add_theme_constant_override("separation", 16)
+	add_child(_menu)
+	var items := [
+		["single", "SINGLE PLAYER", "01", _on_single],
+		["multi", "MULTIPLAYER", "02", _on_multi],
+		["settings", "SETTINGS", "03", _on_settings],
+		["quit", "QUIT", "04", _on_quit],
+	]
+	for it in items:
+		var b := NeonButton.new(it[1], it[2])
+		b.pressed.connect(it[3])
+		_menu.add_child(b)
+		buttons[it[0]] = b
+	buttons.multi.tag = "SOON"
+
+
+func _build_hud_details() -> void:
+	var frame := Control.new()
+	frame.set_anchors_preset(PRESET_FULL_RECT)
+	frame.mouse_filter = MOUSE_FILTER_IGNORE
+	frame.draw.connect(func():
+		var s := frame.size
+		var c := Color(MenuTheme.CYAN, 0.5)
+		var m := 28.0
+		var l := 46.0
+		for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+			var p: Vector2 = Vector2(m + corner.x * (s.x - 2 * m), m + corner.y * (s.y - 2 * m))
+			var dx: float = l * (1.0 - 2.0 * corner.x)
+			var dy: float = l * (1.0 - 2.0 * corner.y)
+			frame.draw_line(p, p + Vector2(dx, 0), c, 2.0)
+			frame.draw_line(p, p + Vector2(0, dy), c, 2.0))
+	add_child(frame)
+	var ver := MenuTheme.label(VERSION, 14, MenuTheme.DIM, 4)
+	ver.set_anchors_preset(PRESET_BOTTOM_LEFT)
+	ver.position = Vector2(60, -64)
+	add_child(ver)
+	var hint := MenuTheme.label("ARROWS / STICK  SELECT     ENTER / A  CONFIRM     ESC / B  BACK", 13, MenuTheme.DIM, 3)
+	hint.set_anchors_preset(PRESET_BOTTOM_LEFT)
+	hint.position = Vector2(60, -94)
+	add_child(hint)
+	_telemetry = MenuTheme.label("", 13, Color(MenuTheme.CYAN, 0.7), 3)
+	_telemetry.set_anchors_preset(PRESET_TOP_RIGHT)
+	_telemetry.grow_horizontal = GROW_DIRECTION_BEGIN
+	_telemetry.position = Vector2(-60, 56)
+	_telemetry.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_telemetry)
+
+
+func _process(delta: float) -> void:
+	_telemetry_time -= delta
+	if _telemetry_time <= 0.0:
+		_telemetry_time = 0.5
+		_telemetry.text = "ORBIT  %d KM\nATMOS  %.2f BAR\nSURFACE  %d°C\nSIGNAL  %s" % [
+			412 + randi() % 3, 1.18 + randf() * 0.02, 27 + randi() % 2,
+			"LOCKED" if Time.get_ticks_msec() % 2000 < 1500 else "······"]
+
+
+func _intro() -> void:
+	_title.modulate.a = 0.0
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_title, "modulate:a", 1.0, 0.8)
+	tw.tween_property(_title, "position:x", _title.position.x, 0.8).from(_title.position.x - 40)
+	var i := 0
+	for b in _menu.get_children():
+		b.modulate.a = 0.0
+		tw.tween_property(b, "modulate:a", 1.0, 0.45).set_delay(0.35 + i * 0.09)
+		i += 1
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _panel and event.is_action_pressed("ui_cancel"):
+		_close_panel()
+		get_viewport().set_input_as_handled()
+
+
+# --- Actions ----------------------------------------------------------------
+
+func _on_single() -> void:
+	Transition.go(self, CHARACTER_SELECT)
+
+
+func _on_quit() -> void:
+	get_tree().quit()
+
+
+func _on_multi() -> void:
+	var box := _open_panel("MULTIPLAYER", buttons.multi)
+	var info := MenuTheme.label("Local co-op is on the way: two colonists on one\nscreen, keyboard and gamepads. Online play with\nfriends comes after that.", 18, MenuTheme.TEXT, 1)
+	box.add_child(info)
+	var local := NeonButton.new("LOCAL CO-OP")
+	local.disabled = true
+	local.tag = "SOON"
+	box.add_child(local)
+	var online := NeonButton.new("ONLINE")
+	online.disabled = true
+	online.tag = "LATER"
+	box.add_child(online)
+	_add_back(box)
+
+
+func _on_settings() -> void:
+	var box := _open_panel("SETTINGS", buttons.settings)
+	box.add_child(MenuTheme.label("MASTER VOLUME", 15, MenuTheme.DIM, 4))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 5
+	slider.value = round(GameSettings.master_volume * 100)
+	slider.custom_minimum_size = Vector2(300, 28)
+	slider.size_flags_vertical = SIZE_SHRINK_CENTER
+	var pct := MenuTheme.label("%d%%" % slider.value, 18)
+	pct.custom_minimum_size.x = 56
+	slider.value_changed.connect(func(v: float):
+		pct.text = "%d%%" % v
+		GameSettings.master_volume = v / 100.0
+		GameSettings.apply()
+		GameSettings.save())
+	row.add_child(slider)
+	row.add_child(pct)
+	box.add_child(row)
+	box.add_child(_toggle("FULLSCREEN", GameSettings.fullscreen, func(on: bool): GameSettings.fullscreen = on))
+	box.add_child(_toggle("V-SYNC", GameSettings.vsync, func(on: bool): GameSettings.vsync = on))
+	box.add_child(MenuTheme.label("Key rebinding and gamepad settings come later.", 14, MenuTheme.DIM, 1))
+	_add_back(box)
+	slider.grab_focus.call_deferred()
+
+
+func _toggle(text: String, value: bool, setter: Callable) -> CheckButton:
+	var cb := CheckButton.new()
+	cb.text = text
+	cb.button_pressed = value
+	cb.add_theme_font_size_override("font_size", 18)
+	cb.toggled.connect(func(on: bool):
+		setter.call(on)
+		GameSettings.apply()
+		GameSettings.save())
+	return cb
+
+
+# --- Sub-panels ---------------------------------------------------------------
+
+var _return_focus: Control
+
+
+## Swaps the main buttons for a panel in the same spot. Returns its content box.
+func _open_panel(title: String, from: Control) -> VBoxContainer:
+	_return_focus = from
+	_panel = PanelContainer.new()
+	_panel.position = Vector2(110, 350)
+	_panel.custom_minimum_size = Vector2(520, 0)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	box.add_child(MenuTheme.label(title, 28, MenuTheme.CYAN, 8, 0.4))
+	_panel.add_child(box)
+	add_child(_panel)
+	_menu.visible = false
+	_panel.modulate.a = 0.0
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_panel, "modulate:a", 1.0, 0.25)
+	tw.tween_property(_panel, "position:x", 110.0, 0.25).from(80.0)
+	return box
+
+
+func _add_back(box: VBoxContainer) -> void:
+	var back := NeonButton.new("BACK")
+	back.pressed.connect(_close_panel)
+	box.add_child(back)
+	back.grab_focus.call_deferred()
+
+
+func _close_panel() -> void:
+	if _panel == null:
+		return
+	_panel.queue_free()
+	_panel = null
+	_menu.visible = true
+	if _return_focus:
+		_return_focus.grab_focus()
