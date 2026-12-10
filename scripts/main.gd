@@ -31,6 +31,7 @@ func _ready() -> void:
 	world.place_building("crash_pod", gen.spawn_cell)
 	_night = CanvasModulate.new()
 	add_child(_night)
+	add_child(_make_post_fx())
 	var c1 := GameSession.character_for(1)  # chosen on the character select screen
 	var p1 := spawn_player(1, c1.suit, c1.accent)
 	var cam := Camera2D.new()
@@ -58,3 +59,29 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 	objects.add_child(p)
 	hud.add_player(p)
 	return p
+
+
+## Final grade over the world (not the HUD): soft bloom on bright water and
+## highlights, a touch more contrast and colour so sprites and ground sit together.
+func _make_post_fx() -> WorldEnvironment:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.background_canvas_max_layer = 0  # the HUD (layer 1) stays crisp
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 0.82
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.set_glow_level(1, 0.0)
+	env.set_glow_level(2, 1.0)
+	env.set_glow_level(3, 0.6)
+	env.set_glow_level(4, 0.3)
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.06
+	env.adjustment_brightness = 1.0
+	var we := WorldEnvironment.new()
+	we.name = "PostFX"
+	we.environment = env
+	return we

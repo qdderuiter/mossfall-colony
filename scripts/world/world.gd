@@ -22,6 +22,7 @@ const DEPOSIT_ANCHOR := Vector2i(112, 196)  # ground point under the deposit, in
 const TREE_CELL := Vector2i(448, 640)
 const TREE_ANCHOR := Vector2i(224, 560)
 const GROUND_DROP := 20  # render px the ground point sits below the cell centre
+const RESOURCE_SHADER := preload("res://scripts/world/resource_sprite.gdshader")
 
 const REGION_COLORS := {
 	WorldGen.Region.OCEAN: Color(0.10, 0.38, 0.55),
@@ -64,6 +65,9 @@ func build(p_gen: WorldGen) -> void:
 	deposit_layer.scale = Vector2.ONE * RES_SCALE
 	deposit_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	deposit_layer.tile_set = _make_deposit_tileset()
+	var res_mat := ShaderMaterial.new()
+	res_mat.shader = RESOURCE_SHADER
+	deposit_layer.material = res_mat
 	(objects_parent if objects_parent else self).add_child(deposit_layer)
 
 	var rng := RandomNumberGenerator.new()
@@ -107,6 +111,7 @@ func hit_deposit(cell: Vector2i) -> String:
 	if d.hits <= 0:
 		gen.deposits.erase(cell)
 		deposit_layer.erase_cell(cell)
+		terrain_view.update_deposit(cell)
 		deposit_depleted.emit(cell)
 	return item
 
@@ -157,6 +162,7 @@ func place_building(id: String, cell: Vector2i) -> Building:
 		b.set("deposit_type", gen.deposits[cell].type)
 		gen.deposits.erase(cell)
 		deposit_layer.erase_cell(cell)
+		terrain_view.update_deposit(cell)
 	b.setup(id, cell, self)
 	buildings[cell] = b
 	(objects_parent if objects_parent else self).add_child(b)
@@ -173,6 +179,7 @@ func remove_building(cell: Vector2i) -> Building:
 		var t: String = b.get("deposit_type")
 		gen.deposits[cell] = {"type": t, "hits": Items.DEPOSITS[t].hits}
 		_set_deposit_tile(cell)
+		terrain_view.update_deposit(cell)
 	building_removed.emit(b)
 	b.queue_free()
 	return b

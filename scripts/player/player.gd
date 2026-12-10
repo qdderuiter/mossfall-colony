@@ -50,6 +50,9 @@ func _ready() -> void:
 	circle.radius = 14
 	shape.shape = circle
 	add_child(shape)
+	var shadow := preload("res://scripts/player/contact_shadow.gd").new()
+	shadow.show_behind_parent = true
+	add_child(shadow)
 	sprite = ColonistSprite.new()
 	sprite.scale = Vector2.ONE * ColonistSprite.GAME_SCALE
 	sprite.show_behind_parent = true  # keep the mining bar drawn on top
@@ -217,5 +220,5 @@ func _spawn_pickup(item: String, at: Vector2) -> void:
 
 func _draw() -> void:
 	if mine_progress > 0.0:
-		draw_rect(Rect2(-18, -72, 36, 5), Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(-18, -72, 36 * mine_progress, 5), accent_color)
+		draw_rect(Rect2(-20, -92, 40, 5), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(-20, -92, 40 * mine_progress, 5), accent_color)
