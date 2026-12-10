@@ -50,7 +50,7 @@ func find_destination(item: String, from: Vector2) -> Building:
 	for b in world.buildings.values():
 		if b == self or not in_range(b) or not b.accepts_delivery(item):
 			continue
-		var score := from.distance_to(b.global_position) + (0.0 if b.id != "crate" else 100000.0)
+		var score := from.distance_to(b.global_position) + (100000.0 if b.is_storage() else 0.0)
 		if score < best_score:
 			best_score = score
 			best = b

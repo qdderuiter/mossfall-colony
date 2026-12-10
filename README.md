@@ -31,9 +31,15 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `scripts/core/` | Items, input setup, inventory |
 | `scripts/world/` | Map generator, map builder, item pickups |
 | `scripts/player/` | Player character |
-| `scripts/buildings/` | Crate, smelter, drill, drone hub and drones |
+| `scripts/buildings/` | Crash pod, crate, smelter, drill, drone hub and drones, solar panel, battery, oxygen generator |
 | `scripts/ui/` | HUD, and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
+
+## Survival basics
+
+- **Oxygen:** your tank lasts 150 game seconds. It refills next to the crash pod or an oxygen generator. Run dry and you slow down; after 60 more seconds you pass out, lose what you carry and wake at the pod.
+- **Power:** the pod makes 6, solar panels up to 8 each in daylight. Batteries store the surplus for the night. Machines slow down when power runs short.
+- **Day and night:** a day lasts 10 minutes at 1x.
 
 All art is placeholder, painted in code. It will be replaced with Blender renders.
 

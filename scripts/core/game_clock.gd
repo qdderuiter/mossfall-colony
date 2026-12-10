@@ -10,6 +10,36 @@ const SPEEDS := [0.0, 1.0, 2.0, 3.0, 5.0]
 var speed_index := 1
 var elapsed := 0.0  # total game seconds
 
+## One full day in game seconds (10 minutes at 1x). Runs start in the morning.
+const DAY_LENGTH := 600.0
+const START_TIME := 0.29  # fraction of a day, 0.29 = about 07:00
+
+
+## 0..1 through the current day, 0 = midnight, 0.5 = noon.
+func time_of_day() -> float:
+	return fposmod(START_TIME + elapsed / DAY_LENGTH, 1.0)
+
+
+func day_number() -> int:
+	return int((START_TIME + elapsed / DAY_LENGTH)) + 1
+
+
+## 0 at night, 1 in full daylight, with soft dawn and dusk (06:00 to 20:00).
+func daylight() -> float:
+	var hours := time_of_day() * 24.0
+	if hours < 5.0 or hours > 21.0:
+		return 0.0
+	if hours < 7.0:
+		return (hours - 5.0) / 2.0
+	if hours > 19.0:
+		return (21.0 - hours) / 2.0
+	return 1.0
+
+
+func clock_text() -> String:
+	var minutes := int(time_of_day() * 24.0 * 60.0)
+	return "Day %d  %02d:%02d" % [day_number(), minutes / 60, minutes % 60]
+
 
 func speed() -> float:
 	return SPEEDS[speed_index]

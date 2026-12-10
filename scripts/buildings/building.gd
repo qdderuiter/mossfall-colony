@@ -27,6 +27,21 @@ func _on_setup() -> void:
 	pass
 
 
+## Power this building needs to run at full speed.
+func power_use() -> float:
+	return Buildings.DEFS[id].get("power", 0)
+
+
+## Power this building adds to the grid right now.
+func power_output() -> float:
+	return 0.0
+
+
+## 0..1: how fast this building runs, given the colony's power.
+func power_ratio() -> float:
+	return 1.0 if power_use() == 0 else world.power.ratio
+
+
 func display_name() -> String:
 	return Buildings.DEFS[id].name
 
@@ -53,6 +68,11 @@ func take_output(amount: int) -> Dictionary:
 			var item: String = s.id
 			return {"id": item, "count": storage.remove(item, amount)}
 	return {}
+
+
+## Plain storage (crates, the pod) gets deliveries only after machines that use the item.
+func is_storage() -> bool:
+	return false
 
 
 ## Can a drone deliver here?
