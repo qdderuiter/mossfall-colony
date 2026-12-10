@@ -61,6 +61,10 @@ for d in range(8): g["render_direction"](d, r"<out>/frames")
 then pack the frames into `assets/characters/colonist_color.png` and `colonist_mask.png`
 (9 columns x 8 rows of 256 px cells, rows = directions) with `tools/blender/pack_sheets.py`.
 
+The pickaxe swing works the same way: `g["render_mine_direction"](d, ...)` for d in 0, 2, 4, 6,
+then `pack_mine` builds `colonist_mine_color.png` / `colonist_mine_mask.png` (8 frames x 4 directions,
+256 x 320 px cells for headroom). In game the swing is timed so the pick lands when a hit completes.
+
 ## Tests
 
 ```

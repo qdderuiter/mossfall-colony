@@ -355,6 +355,69 @@ def _build_colonist(M):
     return root
 
 
+def _build_pick(M):
+    """Two-handed rock pick held in the right glove. Hidden except for mining renders."""
+    hand = S["elbows"][0]  # -x side = the colonist's right hand
+    wrist = _empty("wrist", hand, (0, -0.005, -0.325))
+    S["wrist"] = wrist
+    parts = [
+        cyl("pick_handle", 0.022, 0.62, M["darkmetal"], wrist, (0, 0, -0.25), seg=16),
+        cyl("pick_grip1", 0.027, 0.12, M["rubber"], wrist, (0, 0, 0.0), seg=16),
+        cyl("pick_grip2", 0.027, 0.1, M["rubber"], wrist, (0, 0, -0.2), seg=16),
+        cyl("pick_band", 0.026, 0.03, M["accent"], wrist, (0, 0, -0.39), seg=16, bevel=0.002),
+        cyl("pick_pommel", 0.032, 0.04, M["metal"], wrist, (0, 0, 0.075), seg=16),
+        box("pick_collar", (0.075, 0.11, 0.13), M["metal"], wrist, (0, 0, -0.54), round_=0.25),
+        box("pick_light", (0.078, 0.035, 0.025), M["glow"], wrist, (0, 0, -0.52), round_=0),
+        # Spike: the leading edge in the swing (+Y in the wrist frame).
+        cyl("pick_spike", 0.04, 0.3, M["metal"], wrist, (0, 0.2, -0.55), (math.pi / 2, 0, 0), seg=14, r2=0.005, bevel=0),
+        # Flat adze on the back.
+        box("pick_adze", (0.09, 0.16, 0.028), M["metal"], wrist, (0, -0.12, -0.545), (-0.25, 0, 0), round_=0.2),
+    ]
+    S["pick"] = parts
+    show_pick(False)
+
+
+def show_pick(on):
+    for ob in S.get("pick", []):
+        ob.hide_render = not on
+        ob.hide_viewport = not on
+
+
+# Swing keyframes: shoulder, elbow, handle angle (about X; negative = forward/up),
+# torso lean, pelvis drop, crouch (hip flex + knee bend), head nod.
+MINE_KEYS = [
+    (-0.5, -0.55, -1.35, 0.06, 0.0, 0.0, 0.1),   # 0 ready, pick across the body
+    (-1.5, -0.9, -2.6, 0.0, 0.0, 0.0, 0.0),      # 1 lift
+    (-2.0, -1.1, -3.7, -0.1, 0.0, 0.0, -0.08),   # 2 overhead
+    (-2.2, -1.2, -4.4, -0.14, 0.0, 0.0, -0.1),   # 3 wound up, pick behind the head
+    (-1.8, -0.4, -2.6, 0.06, 0.02, 0.4, 0.05),   # 4 swing
+    (-1.0, -0.1, -0.75, 0.32, 0.07, 1.0, 0.25),  # 5 impact
+    (-0.9, -0.15, -0.7, 0.3, 0.07, 1.0, 0.25),   # 6 dig in
+    (-0.7, -0.35, -1.0, 0.16, 0.03, 0.5, 0.18),  # 7 recover
+]
+MINE_FRAMES = len(MINE_KEYS)
+MINE_DIRS = (0, 2, 4, 6)  # down, right, up, left: mining always faces a grid cell
+MINE_CELL_H = 320  # taller cells: the raised pick needs headroom
+
+
+def mine_pose(frame):
+    sh, el, handle, lean, drop, crouch, nod = MINE_KEYS[frame]
+    for i, side in enumerate((-1, 1)):
+        reach = max(0.0, math.sin(-sh))  # converge hands when the arms point forward...
+        up = max(0.0, -math.cos(-sh))     # ...and when they are raised overhead
+        S["shoulders"][i].rotation_euler = (sh + (0.12 if i == 1 else 0.0), -side * 0.25 * up, -side * (0.42 * reach + 0.1))
+        S["elbows"][i].rotation_euler = (el, 0, 0)
+    # Handle angle is absolute in the swing plane; the wrist makes up the difference.
+    S["wrist"].rotation_euler = (handle - sh - el - lean, 0, 0)
+    # Staggered stance: left foot forward, right foot back, knees bend on impact.
+    for i, base in enumerate((0.16, -0.22)):
+        S["hips"][i].rotation_euler = (base - 0.25 * crouch, 0, 0)
+        S["knees"][i].rotation_euler = (0.12 + 0.4 * crouch, 0, 0)
+    S["pelvis"].location.z = 0.95 - 0.03 - drop
+    S["torso"].rotation_euler = (lean, 0, 0.12)
+    S["head"].rotation_euler = (nod, 0, -0.1)
+
+
 def pose(frame):
     """frame -1 = idle; 0..WALK_FRAMES-1 = walk cycle."""
     walking = frame >= 0
@@ -416,6 +479,7 @@ def _lights_camera(scene):
     cam_data = bpy.data.cameras.new("col_cam")
     cam_data.type = "ORTHO"
     cam_data.ortho_scale = ORTHO
+    cam_data.sensor_fit = "HORIZONTAL"  # ortho scale = width, so taller cells add headroom
     cam = _link(bpy.data.objects.new("col_cam", cam_data))
     pitch = math.radians(CAM_PITCH)
     target = Vector((0, 0, 0.88))
@@ -500,6 +564,7 @@ def build():
     M = _materials()
     S["mats"] = M
     _build_colonist(M)
+    _build_pick(M)
     _lights_camera(scene)
     _world(scene)
     _render_settings(scene)
@@ -513,7 +578,7 @@ def feet_pixel():
     scene = S["scene"]
     bpy.context.view_layer.update()
     co = world_to_camera_view(scene, S["camera"], Vector((0, 0, 0)))
-    return {"x": co.x * CELL, "y": (1 - co.y) * CELL}
+    return {"x": co.x * scene.render.resolution_x, "y": (1 - co.y) * scene.render.resolution_y}
 
 
 # ---------------------------------------------------------------- rendering
@@ -557,12 +622,36 @@ def render_direction(d, out_dir, frames=None):
     pose(-1)
 
 
-def render_preview(path, d=1, frame=-1, size=768):
+def render_mine_direction(d, out_dir):
+    """Writes mine_color_d{d}_f{n}.png and mine_mask_... for the 8 swing frames."""
+    os.makedirs(out_dir, exist_ok=True)
+    set_direction(d)
+    show_pick(True)
+    for mask in (False, True):
+        _swap_to_mask(mask)
+        S["scene"].render.resolution_y = MINE_CELL_H
+        for f in range(MINE_FRAMES):
+            mine_pose(f)
+            _render(os.path.join(out_dir, "mine_%s_d%d_f%d.png" % ("mask" if mask else "color", d, f)))
+    feet = feet_pixel()  # in the taller cell: (128, 224)
+    _swap_to_mask(False)  # also resets the cell to square
+    show_pick(False)
+    pose(-1)
+    return feet
+
+
+def render_preview(path, d=1, frame=-1, size=768, mine=None):
+    """frame: walk frame (-1 idle); mine: swing frame instead (shows the pick)."""
     scene = S["scene"]
     set_direction(d)
-    pose(frame)
+    show_pick(mine is not None)
+    if mine is None:
+        pose(frame)
+    else:
+        mine_pose(mine)
     _render_settings(scene)
     scene.render.resolution_x = scene.render.resolution_y = size
     _render(path)
     scene.render.resolution_x = scene.render.resolution_y = CELL
+    show_pick(False)
     pose(-1)
