@@ -1,7 +1,8 @@
 extends Node
 ## Saves a screenshot of the game after a few seconds. Needs a display (not --headless):
 ##   godot --path . res://tests/screenshot.tscn -- out=/tmp/shot.png seed=42 zoom=1.25
-## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>.
+## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
+## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 
 var args := {}
 
@@ -24,6 +25,9 @@ func _ready() -> void:
 	GameClock.elapsed = float(args.get("elapsed", "0"))
 	if args.get("demo", "0") == "1":
 		_demo_base(main)
+	elif args.has("mine"):  # mine=right|left|up|down: stand next to the nearest deposit and mine it
+		_stand_by_deposit(main, args.mine)
+		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
 	else:
@@ -62,3 +66,20 @@ func _demo_base(main: Node) -> void:
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
 	p.build_mode = true
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+func _stand_by_deposit(main: Node, side: String) -> void:
+	var dirs := {"right": Vector2i(1, 0), "left": Vector2i(-1, 0), "up": Vector2i(0, -1), "down": Vector2i(0, 1)}
+	var d: Vector2i = dirs.get(side, Vector2i(1, 0))
+	var world: World = main.world
+	var p: Player = main.get_node("Objects/Player1")
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	for c in world.gen.deposits:
+		var stand: Vector2i = c - d
+		var dist := Vector2(c).distance_to(Vector2(world.gen.spawn_cell))
+		if world.gen.is_walkable(stand) and not world.gen.deposits.has(stand) and dist < best_d:
+			best_d = dist
+			best = c
+	p.global_position = world.center_of(best - d)
+	p.facing = Vector2(d)

@@ -70,7 +70,10 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	Input.action_release("p1_right")
 	Input.action_press("p1_use")
-	for i in 60 * 8:
+	for i in 20:
+		await get_tree().physics_frame
+	check(p.is_swinging() and p.sprite.mining and p.sprite.frame >= ColonistSprite.MINE_FRAMES and p.sprite.frame < 2 * ColonistSprite.MINE_FRAMES, "player swings the pickaxe facing right while mining")
+	for i in 60 * 8 - 20:
 		await get_tree().physics_frame
 	Input.action_release("p1_use")
 	for i in 60:
@@ -196,6 +199,13 @@ func _test_menus() -> void:
 		cs.move(ColonistSprite.WALK_CYCLE_PX / 16.0)
 		seen[cs.frame] = true
 	check(seen.size() == ColonistSprite.WALK_FRAMES and not seen.has(6 * ColonistSprite.COLS), "walking cycles through all 8 walk frames")
+	cs.swing(0.0, Vector2.RIGHT)
+	check(cs.mining and cs.texture == ColonistSprite.MINE_COLOR_SHEET and cs.frame == 1 * ColonistSprite.MINE_FRAMES, "swinging right uses the mining sheet's right row")
+	cs.swing(Player.SWING_IMPACT, Vector2.UP)
+	check(cs.frame == 2 * ColonistSprite.MINE_FRAMES + 5, "impact phase shows the impact frame")
+	check(cs.texture.get_width() == ColonistSprite.MINE_FRAMES * 256 and cs.texture.get_height() == 4 * 320, "mining sheet is 8x4 cells of 256x320")
+	cs.move(0.0)
+	check(not cs.mining and cs.frame == 4 * ColonistSprite.COLS, "after mining the colonist stands idle facing the same way")
 	cs.suit_color = Color.RED
 	check((cs.material as ShaderMaterial).get_shader_parameter("suit_color") == Color.RED, "suit color reaches the recolor shader")
 	cs.free()

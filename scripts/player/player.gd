@@ -9,6 +9,7 @@ signal passed_out
 const SPEED := 240.0
 const ACCEL := 1800.0
 const REACH := 56.0  # how far in front of the feet the target cell is picked
+const SWING_IMPACT := 5.5 / 8.0  # swing phase of the pick hitting the ground
 const TANK := 100.0
 const TANK_SECONDS := 150.0  # game seconds a full tank lasts
 const REFILL_RATE := 25.0  # per game second
@@ -72,7 +73,6 @@ func _physics_process(delta: float) -> void:
 	var moved := global_position.distance_to(before)
 	if dir.length() > 0.1:
 		sprite.face(dir)
-	sprite.move(moved if moved > 0.5 else 0.0)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
 	if Input.is_action_just_pressed(_prefix + "build"):
 		build_mode = not build_mode
@@ -87,7 +87,18 @@ func _physics_process(delta: float) -> void:
 				message.emit(msg)
 	else:
 		_process_use(delta)
+	if is_swinging():
+		# Impact (frame 5 of 8) lands exactly when a hit completes.
+		sprite.swing(fposmod(mine_progress + SWING_IMPACT, 1.0), facing)
+	else:
+		sprite.move(moved if moved > 0.5 else 0.0)
 	queue_redraw()
+
+
+## True while the pickaxe is out: mining a deposit (not collecting water).
+func is_swinging() -> bool:
+	return not build_mode and mine_progress > 0.0 and world != null \
+		and not world.deposit_at(target_cell).is_empty()
 
 
 func _process_oxygen(dt: float) -> void:
