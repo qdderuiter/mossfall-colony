@@ -121,7 +121,7 @@ vec3 water_color(vec2 cell, vec4 wt, vec2 screen_uv) {
 	// sun glints, strongest along a broad band toward the sun
 	float band = 0.45 + 0.55 * smoothstep(1.3, 0.0, length((screen_uv - vec2(0.25, 0.2)) * vec2(1.0, 1.6)));
 	float g = vnoise(cell * 9.0 + vec2(t * 0.9, t * 0.35)) * vnoise(cell * 11.0 - vec2(t * 0.6, t * 0.8) + 3.0);
-	float glint = smoothstep(0.5, 0.72, g) * (0.3 + 0.7 * smoothstep(0.45, 0.7, w1));
+	float glint = smoothstep(0.56, 0.76, g) * smoothstep(0.4, 0.7, w1) * (1.0 - 0.45 * depth);
 	// broad soft sheen where the swell faces the sun
 	float sheen = smoothstep(0.55, 0.85, w1) * 0.18;
 	c = mix(c, SUN_GLINT, (glint * 0.9 + sheen) * band * (0.15 + 0.85 * sun));

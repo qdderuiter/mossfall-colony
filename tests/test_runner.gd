@@ -129,6 +129,8 @@ func _test_buildings(main: Node) -> void:
 	# Placement rules
 	var water := Vector2i(0, 0)
 	check(world.placement_error("crate", water) != "", "can't build on water")
+	check(world.terrain_view != null and world.terrain_view.material != null, "painted terrain view is set up")
+	check(not world.terrain.visible and world.terrain.collision_enabled, "hidden tile layer still blocks water")
 	var iron_cell := Vector2i(-1, -1)
 	var best_d := 1e9
 	for c in world.gen.deposits:
