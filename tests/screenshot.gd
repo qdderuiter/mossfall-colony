@@ -1,6 +1,7 @@
 extends Node
 ## Saves a screenshot of the game after a few seconds. Needs a display (not --headless):
 ##   godot --path . res://tests/screenshot.tscn -- out=/tmp/shot.png seed=42 zoom=1.25
+## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>.
 
 var args := {}
 
@@ -10,6 +11,8 @@ func _ready() -> void:
 		var kv := a.split("=")
 		if kv.size() == 2:
 			args[kv[0]] = kv[1]
+	if args.has("char"):  # preset id, e.g. char=juno
+		GameSession.set_character(1, args.char)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
@@ -21,6 +24,8 @@ func _ready() -> void:
 	GameClock.elapsed = float(args.get("elapsed", "0"))
 	if args.get("demo", "0") == "1":
 		_demo_base(main)
+	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
+		Input.action_press("p1_" + args.walk)
 	else:
 		Input.action_press("p1_use")
 	for i in int(args.get("frames", "90")):

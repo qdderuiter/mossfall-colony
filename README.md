@@ -30,7 +30,9 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `scenes/main.tscn` | The game scene |
 | `scripts/core/` | Items, input setup, inventory |
 | `scripts/world/` | Map generator, map builder, item pickups |
-| `scripts/player/` | Player character |
+| `scripts/player/` | Player character, colonist sprite and its recolor shader |
+| `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
+| `tools/blender/` | Blender script that models and renders the colonist |
 | `scripts/buildings/` | Crash pod, crate, smelter, drill, drone hub and drones, solar panel, battery, oxygen generator |
 | `scripts/ui/` | HUD, and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
@@ -41,7 +43,23 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 - **Power:** the pod makes 6, solar panels up to 8 each in daylight. Batteries store the surplus for the night. Machines slow down when power runs short.
 - **Day and night:** a day lasts 10 minutes at 1x.
 
-All art is placeholder, painted in code. It will be replaced with Blender renders.
+The colonist is rendered in Blender; the rest of the art is still placeholder, painted in code.
+
+## Colonist art
+
+`tools/blender/colonist_sprites.py` builds the space-suited colonist from primitives and renders it
+from the game camera: 8 directions, an idle frame and an 8-frame walk cycle. Suit, visor and trim are
+rendered in grey and recolored in game from a mask sheet, so every preset (and later custom colors)
+uses the same art. To re-render, open Blender and in the Python console run:
+
+```
+g = {}; exec(open(r"<repo>/tools/blender/colonist_sprites.py").read(), g)
+g["build"]()
+for d in range(8): g["render_direction"](d, r"<out>/frames")
+```
+
+then pack the frames into `assets/characters/colonist_color.png` and `colonist_mask.png`
+(9 columns x 8 rows of 256 px cells, rows = directions) with `tools/blender/pack_sheets.py`.
 
 ## Tests
 

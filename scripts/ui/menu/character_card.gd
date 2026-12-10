@@ -9,6 +9,7 @@ var selected := false:
 		queue_redraw()
 var _t := randf() * 10.0
 var _hover := 0.0
+var _preview: ColonistSprite
 
 
 func _init(c: Dictionary) -> void:
@@ -22,6 +23,10 @@ func _init(c: Dictionary) -> void:
 
 func _ready() -> void:
 	mouse_entered.connect(grab_focus)
+	_preview = ColonistSprite.new()
+	_preview.suit_color = character.suit
+	_preview.accent_color = character.accent
+	add_child(_preview)
 
 
 func _process(delta: float) -> void:
@@ -31,17 +36,16 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-func facing_now() -> Vector2:
+## Preview direction (see ColonistSprite.direction): a 3/4 view, or a slow
+## turntable through all eight directions while selected.
+func direction_now() -> int:
 	if not selected:
-		return Vector2.DOWN
-	# Turntable: slowly spin through the four directions.
-	var dirs := [Vector2.DOWN, Vector2.RIGHT, Vector2.UP, Vector2.LEFT]
-	return dirs[int(_t / 0.9) % 4]
+		return 1
+	return 1 + int(_t / 0.45)
 
 
 func _draw() -> void:
 	var accent: Color = character.accent
-	var suit: Color = character.suit
 	var s := size
 	var lift := -10.0 * _hover
 	var r := Rect2(Vector2(0, lift), s)
@@ -65,8 +69,8 @@ func _draw() -> void:
 	draw_arc(Vector2.ZERO, 82, 0, TAU, 48, Color(accent, 0.5 + 0.4 * _hover), 2.0, true)
 	draw_arc(Vector2.ZERO, 64, _t, _t + PI * 0.8, 24, Color(accent, 0.6 * _hover), 2.0, true)
 	draw_set_transform(Vector2.ZERO)
-	var bob := sin(_t * 2.2) * 3.0
-	AstronautArt.draw(self, base, 3.0, suit, accent, facing_now(), bob)
+	_preview.position = base + Vector2(0, 6)
+	_preview.direction = direction_now()
 	# Text.
 	var font := MenuTheme.font(3, 0.3)
 	var font_small := MenuTheme.font(2)
