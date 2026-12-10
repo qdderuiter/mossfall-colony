@@ -79,5 +79,44 @@ func _ready() -> void:
 	check(world.deposit_at(best).is_empty(), "%s deposit at %s is used up" % [dep_type, best])
 	check(p.inventory.count(item) == hits, "player picked up %d %s (has %d)" % [hits, item, p.inventory.count(item)])
 
+	main.queue_free()
+	await _test_menus()
+
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
 	get_tree().quit(1 if failures else 0)
+
+
+func _test_menus() -> void:
+	print("Menus")
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	var labels := []
+	for b in menu.buttons.values():
+		labels.append(b.text)
+	check(labels == ["SINGLE PLAYER", "MULTIPLAYER", "SETTINGS", "QUIT"], "main menu has the four options %s" % [labels])
+	menu._on_settings()
+	await get_tree().process_frame
+	check(menu._panel != null and not menu._menu.visible, "settings panel opens in place of the menu")
+	menu._close_panel()
+	check(menu._panel == null and menu._menu.visible, "back closes the settings panel")
+	menu.queue_free()
+
+	check(GameSession.character_for(1).id == Characters.PRESETS[0].id, "default character is the first preset")
+	var sel: Control = load("res://scenes/menu/character_select.tscn").instantiate()
+	add_child(sel)
+	await get_tree().process_frame
+	check(sel.cards.size() == Characters.PRESETS.size(), "one card per preset character")
+	sel._on_card_pressed(sel.cards[2])
+	check(sel.selected == sel.cards[2] and sel.cards[2].selected, "clicking a card selects it")
+	GameSession.set_character(1, sel.selected.character.id)
+	check(GameSession.character_for(1).id == Characters.PRESETS[2].id, "chosen character is remembered for the game")
+	sel.queue_free()
+	var game: Node = load("res://scenes/main.tscn").instantiate()
+	game.world_seed = 7
+	add_child(game)
+	await get_tree().process_frame
+	var p: Player = game.get_node("Objects/Player1")
+	check(p.suit_color == Characters.PRESETS[2].suit, "player spawns in the chosen suit color")
+	game.queue_free()
+	GameSession.character_ids.clear()
