@@ -7,6 +7,10 @@ extends Sprite2D
 const SHADER := preload("res://scripts/world/terrain.gdshader")
 const DEPTH_CELLS := 6.0  # water this many cells from land counts as fully deep
 
+var _gen: WorldGen
+var _deposit_img: Image
+var _deposit_tex: ImageTexture
+
 
 func setup(gen: WorldGen, tile: int) -> void:
 	name = "TerrainView"
@@ -19,7 +23,36 @@ func setup(gen: WorldGen, tile: int) -> void:
 	mat.set_shader_parameter("land_tex", texture)
 	mat.set_shader_parameter("water_tex", ImageTexture.create_from_image(_water_data(gen)))
 	mat.set_shader_parameter("map_cells", float(WorldGen.SIZE))
+	_gen = gen
+	_deposit_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
+	for c in gen.deposits:
+		_paint_deposit(c)
+	_deposit_tex = ImageTexture.create_from_image(_deposit_img)
+	mat.set_shader_parameter("deposit_tex", _deposit_tex)
 	material = mat
+
+
+## Refresh the disturbed ground under one cell after a deposit appears or is mined out.
+func update_deposit(cell: Vector2i) -> void:
+	_paint_deposit(cell)
+	_deposit_tex.update(_deposit_img)
+
+
+## Per cell: RGB ground tint from the deposit's colour, A its kind (rock, plant or tree).
+func _paint_deposit(c: Vector2i) -> void:
+	if not _gen.in_bounds(c):
+		return
+	var d: Dictionary = _gen.deposits.get(c, {})
+	if d.is_empty():
+		_deposit_img.set_pixelv(c, Color(0, 0, 0, 0))
+		return
+	var col: Color = Items.DEPOSITS[d.type].color
+	var kind := 1.0
+	if Items.is_tree(d.type):
+		kind = 0.33
+	elif d.type == "plant":
+		kind = 0.66
+	_deposit_img.set_pixelv(c, Color(col.r, col.g, col.b, kind))
 
 
 func set_daylight(light: float) -> void:

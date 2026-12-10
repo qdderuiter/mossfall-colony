@@ -18,8 +18,8 @@ const COLS := 9
 const DIRS := 8
 const WALK_FRAMES := 8
 const FEET := Vector2(128, 192)  # where the feet touch the ground in a 256px cell
-const GAME_SCALE := 0.4          # cell pixels to world pixels in game
-const WALK_CYCLE_PX := 120.0     # world distance covered by one full walk cycle
+const GAME_SCALE := 0.5          # cell pixels to world pixels in game
+const WALK_CYCLE_PX := 150.0     # world distance covered by one full walk cycle
 
 ## 0 = facing down (toward the camera), then clockwise on screen:
 ## 1 down-right, 2 right, 3 up-right, 4 up, 5 up-left, 6 left, 7 down-left.
