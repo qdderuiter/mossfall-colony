@@ -79,11 +79,100 @@ func _ready() -> void:
 	check(world.deposit_at(best).is_empty(), "%s deposit at %s is used up" % [dep_type, best])
 	check(p.inventory.count(item) == hits, "player picked up %d %s (has %d)" % [hits, item, p.inventory.count(item)])
 
+	print("Building and drones")
+	await _test_buildings(main)
+
 	main.queue_free()
 	await _test_menus()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
 	get_tree().quit(1 if failures else 0)
+
+
+func _free_cell_near(world: World, near: Vector2i, taken: Array) -> Vector2i:
+	for r in range(1, 6):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := near + Vector2i(dx, dy)
+				if world.gen.is_walkable(c) and world.building_at(c) == null and not c in taken \
+						and world.placement_error("crate", c) == "":
+					return c
+	return Vector2i(-1, -1)
+
+
+func _test_buildings(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Objects/Player1")
+	# Placement rules
+	var water := Vector2i(0, 0)
+	check(world.placement_error("crate", water) != "", "can't build on water")
+	var iron_cell := Vector2i(-1, -1)
+	var best_d := 1e9
+	for c in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and c.distance_to(world.gen.spawn_cell) < best_d:
+			best_d = c.distance_to(world.gen.spawn_cell)
+			iron_cell = c
+	check(world.placement_error("crate", iron_cell) != "", "crate can't go on a deposit")
+	check(world.placement_error("drill", iron_cell) == "", "drill can go on an iron deposit")
+
+	# Build through the player's controls: walk next to a free cell, enter build mode, place a crate.
+	p.inventory = Inventory.new(8)
+	main.hud.players.clear()
+	p.inventory.add("regolith", 50)
+	p.inventory.add("iron_plate", 40)
+	p.inventory.add("iron_ore", 10)
+	var taken: Array = []
+	var hub_cell := _free_cell_near(world, iron_cell, taken)
+	taken.append(hub_cell)
+	var crate_cell := _free_cell_near(world, hub_cell, taken)
+	taken.append(crate_cell)
+	var smelter_cell := _free_cell_near(world, crate_cell, taken)
+	taken.append(smelter_cell)
+	# Stand so that the crate cell is the target.
+	p.global_position = world.center_of(crate_cell) + Vector2(0, -World.TILE)
+	p.facing = Vector2.DOWN
+	await get_tree().physics_frame
+	check(p.target_cell == crate_cell, "player targets the crate cell")
+	Input.action_press("p1_build")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_build")
+	check(p.build_mode, "B enters build mode")
+	Input.action_press("p1_use")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_use")
+	await get_tree().physics_frame
+	var crate := world.building_at(crate_cell)
+	check(crate != null and crate.id == "crate", "crate placed with Space")
+	check(p.inventory.count("regolith") == 42, "crate cost 8 regolith (have %d)" % p.inventory.count("regolith"))
+	p.build_mode = false
+	p.global_position = world.center_of(crate_cell) + Vector2(0, -World.TILE * 3)
+
+	world.place_building("smelter", smelter_cell)
+	var drill := world.place_building("drill", iron_cell)
+	world.place_building("drone_hub", hub_cell)
+	check(world.deposit_at(iron_cell).is_empty(), "drill replaces the deposit")
+
+	# Run at 5x for 20 real seconds = 100 game seconds.
+	GameClock.set_speed_index(4)
+	for i in 60 * 20:
+		await get_tree().process_frame
+	var smelter := world.building_at(smelter_cell)
+	print("    drill: ", drill.info_text(), " | smelter: ", smelter.info_text(), " | crate: ", crate.info_text())
+	check(crate.storage.count("iron_plate") > 0, "drones brought ore to the smelter and plates to the crate")
+
+	# Pause stops machines.
+	GameClock.set_speed_index(0)
+	var before := smelter.info_text() + crate.info_text() + drill.info_text()
+	for i in 120:
+		await get_tree().process_frame
+	check(before == smelter.info_text() + crate.info_text() + drill.info_text(), "pause freezes machines")
+	GameClock.set_speed_index(1)
+
+	# Removing the drill puts the deposit back.
+	world.remove_building(iron_cell)
+	check(not world.deposit_at(iron_cell).is_empty(), "removing a drill restores the deposit")
 
 
 func _test_menus() -> void:

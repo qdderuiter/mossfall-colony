@@ -2,14 +2,21 @@ extends Node
 ## Registers input actions per player in code, so each player has its own
 ## prefix ("p1_", "p2_") and co-op can be added without touching player code.
 
-const ACTIONS := ["up", "down", "left", "right", "use"]
+const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish"]
 
 const KEYBOARD := {
-	1: {"up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "use": KEY_SPACE},
-	2: {"up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "use": KEY_ENTER},
+	1: {"up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "use": KEY_SPACE,
+		"build": KEY_B, "next": KEY_R, "prev": KEY_Q, "demolish": KEY_X},
+	2: {"up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "use": KEY_ENTER,
+		"build": KEY_KP_0, "next": KEY_PAGEDOWN, "prev": KEY_PAGEUP, "demolish": KEY_DELETE},
 }
 
 ## Player N uses gamepad device N-1 when one is connected.
+const PAD_BUTTONS := {
+	"use": JOY_BUTTON_A, "build": JOY_BUTTON_Y, "next": JOY_BUTTON_RIGHT_SHOULDER,
+	"prev": JOY_BUTTON_LEFT_SHOULDER, "demolish": JOY_BUTTON_X,
+}
+
 const PAD_AXES := {
 	"up": [JOY_AXIS_LEFT_Y, -1.0], "down": [JOY_AXIS_LEFT_Y, 1.0],
 	"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
@@ -21,6 +28,15 @@ func _ready() -> void:
 		_register_player(player)
 	# Second key for using/mining for player 1.
 	_add_key("p1_use", KEY_E)
+	# Shared game speed keys.
+	for a in ["game_pause", "game_faster", "game_slower"]:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a)
+	_add_key("game_pause", KEY_P)
+	_add_key("game_faster", KEY_BRACKETRIGHT)
+	_add_key("game_faster", KEY_EQUAL)
+	_add_key("game_slower", KEY_BRACKETLEFT)
+	_add_key("game_slower", KEY_MINUS)
 
 
 func _register_player(player: int) -> void:
@@ -39,7 +55,7 @@ func _register_player(player: int) -> void:
 		else:
 			var button := InputEventJoypadButton.new()
 			button.device = player - 1
-			button.button_index = JOY_BUTTON_A
+			button.button_index = PAD_BUTTONS[action]
 			InputMap.action_add_event(name, button)
 
 

@@ -8,6 +8,7 @@ const ITEMS := {
 	"water": {"name": "Water", "color": Color(0.30, 0.75, 0.90)},
 	"biomass": {"name": "Biomass", "color": Color(0.35, 0.80, 0.40)},
 	"crystal": {"name": "Crystal", "color": Color(1.00, 0.78, 0.30)},
+	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
 }
 
 ## Deposits sit on the map and drop items when mined.

@@ -15,7 +15,12 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Action | Player 1 | Player 2 (later) |
 | --- | --- | --- |
 | Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
-| Mine / collect water | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+| Mine / collect water / use building | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+| Build mode on/off | B, or gamepad Y | Numpad 0, or gamepad Y |
+| Switch building | Q / R, or gamepad bumpers | Page Up / Page Down |
+| Place building | Space (in build mode) | Enter (in build mode) |
+| Remove building (full refund) | X (in build mode), or gamepad X | Delete |
+| Pause / slower / faster | P / [ or - / ] or = | same keys |
 
 ## Project layout
 
@@ -26,6 +31,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `scripts/core/` | Items, input setup, inventory |
 | `scripts/world/` | Map generator, map builder, item pickups |
 | `scripts/player/` | Player character |
+| `scripts/buildings/` | Crate, smelter, drill, drone hub and drones |
 | `scripts/ui/` | HUD, and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
 
