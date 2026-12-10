@@ -176,6 +176,25 @@ func _test_buildings(main: Node) -> void:
 
 
 func _test_menus() -> void:
+	print("Colonist sprite")
+	check(ColonistSprite.direction_for(Vector2.DOWN) == 0 and ColonistSprite.direction_for(Vector2.RIGHT) == 2 \
+		and ColonistSprite.direction_for(Vector2.UP) == 4 and ColonistSprite.direction_for(Vector2.LEFT) == 6 \
+		and ColonistSprite.direction_for(Vector2(1, 1)) == 1 and ColonistSprite.direction_for(Vector2(-1, 1)) == 7, \
+		"movement directions map to the right sprite rows")
+	var cs := ColonistSprite.new()
+	check(cs.hframes * 256 == cs.texture.get_width() and cs.vframes * 256 == cs.texture.get_height(), "sprite sheet is 9x8 cells of 256px")
+	cs.face(Vector2.LEFT)
+	cs.move(0.0)
+	check(cs.frame == 6 * ColonistSprite.COLS, "standing still shows the idle frame")
+	var seen := {}
+	for i in 16:
+		cs.move(ColonistSprite.WALK_CYCLE_PX / 16.0)
+		seen[cs.frame] = true
+	check(seen.size() == ColonistSprite.WALK_FRAMES and not seen.has(6 * ColonistSprite.COLS), "walking cycles through all 8 walk frames")
+	cs.suit_color = Color.RED
+	check((cs.material as ShaderMaterial).get_shader_parameter("suit_color") == Color.RED, "suit color reaches the recolor shader")
+	cs.free()
+
 	print("Menus")
 	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
 	add_child(menu)
@@ -207,5 +226,6 @@ func _test_menus() -> void:
 	await get_tree().process_frame
 	var p: Player = game.get_node("Objects/Player1")
 	check(p.suit_color == Characters.PRESETS[2].suit, "player spawns in the chosen suit color")
+	check(p.sprite.suit_color == Characters.PRESETS[2].suit and p.sprite.accent_color == Characters.PRESETS[2].accent, "player sprite is tinted with the chosen colors")
 	game.queue_free()
 	GameSession.character_ids.clear()

@@ -10,8 +10,16 @@ const ACCEL := 1800.0
 const REACH := 56.0  # how far in front of the feet the target cell is picked
 
 @export var player_index := 1
-@export var suit_color := Color(0.95, 0.92, 0.85)
-@export var accent_color := Color(0.25, 0.75, 0.85)
+@export var suit_color := Color(0.95, 0.92, 0.85):
+	set(v):
+		suit_color = v
+		if sprite:
+			sprite.suit_color = v
+@export var accent_color := Color(0.25, 0.75, 0.85):
+	set(v):
+		accent_color = v
+		if sprite:
+			sprite.accent_color = v
 
 var world: World
 var inventory := Inventory.new(8)
@@ -20,8 +28,8 @@ var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
 var build_mode := false
 var build_index := 0
+var sprite: ColonistSprite
 var _prefix := "p1_"
-var _bob := 0.0
 var _marker: Node2D
 
 
@@ -33,6 +41,12 @@ func _ready() -> void:
 	circle.radius = 14
 	shape.shape = circle
 	add_child(shape)
+	sprite = ColonistSprite.new()
+	sprite.scale = Vector2.ONE * ColonistSprite.GAME_SCALE
+	sprite.show_behind_parent = true  # keep the mining bar drawn on top
+	sprite.suit_color = suit_color
+	sprite.accent_color = accent_color
+	add_child(sprite)
 	_marker = preload("res://scripts/player/target_marker.gd").new()
 	_marker.player = self
 	add_child(_marker)
@@ -43,9 +57,12 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
 	velocity = velocity.move_toward(dir * SPEED, ACCEL * delta)
+	var before := global_position
 	move_and_slide()
-	if velocity.length() > 10:
-		_bob += delta * 12.0
+	var moved := global_position.distance_to(before)
+	if dir.length() > 0.1:
+		sprite.face(dir)
+	sprite.move(moved if moved > 0.5 else 0.0)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
 	if Input.is_action_just_pressed(_prefix + "build"):
 		build_mode = not build_mode
@@ -138,33 +155,9 @@ func _spawn_pickup(item: String, at: Vector2) -> void:
 	get_parent().add_child(p)
 
 
-# --- Placeholder art: a little astronaut drawn in code ---------------------
+# --- Overlay: mining progress bar (the colonist itself is ColonistSprite) ---
 
 func _draw() -> void:
-	var bob: float = sin(_bob) * 2.0 if velocity.length() > 10 else 0.0
-	draw_set_transform(Vector2.ZERO)
-	# shadow
-	draw_set_transform(Vector2(0, 2), 0, Vector2(1, 0.4))
-	draw_circle(Vector2.ZERO, 16, Color(0, 0, 0, 0.3))
-	draw_set_transform(Vector2(0, bob))
-	# backpack (oxygen tank) shows when facing away or sideways
-	if facing != Vector2.DOWN:
-		draw_rect(Rect2(-9 - facing.x * 6, -34, 18, 22), accent_color.darkened(0.3))
-	# body
-	draw_rect(Rect2(-11, -30, 22, 26), suit_color)
-	draw_rect(Rect2(-11, -8, 9, 8), suit_color.darkened(0.25))
-	draw_rect(Rect2(2, -8, 9, 8), suit_color.darkened(0.25))
-	# helmet
-	draw_circle(Vector2(0, -40), 13, suit_color)
-	if facing != Vector2.UP:
-		var visor := Vector2(facing.x * 4, -40)
-		draw_set_transform(Vector2(0, bob) + visor, 0, Vector2(1.0 - abs(facing.x) * 0.35, 0.7))
-		draw_circle(Vector2.ZERO, 9, accent_color)
-		draw_circle(Vector2(-3, -3), 3, Color(1, 1, 1, 0.6))
-		draw_set_transform(Vector2(0, bob))
-	# player number badge
-	draw_circle(Vector2(0, -20), 4, accent_color)
-	# mining progress bar
 	if mine_progress > 0.0:
-		draw_rect(Rect2(-18, -64, 36, 5), Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(-18, -64, 36 * mine_progress, 5), accent_color)
+		draw_rect(Rect2(-18, -72, 36, 5), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(-18, -72, 36 * mine_progress, 5), accent_color)
