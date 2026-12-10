@@ -100,31 +100,70 @@ func _make_shores() -> void:
 
 
 func _place_deposits() -> void:
+	# Each ore forms veins: a noise field says where it can appear, the roll
+	# says how dense it is there. Biomes decide which ores are possible.
 	var iron_veins := _noise(5, 0.08, 2)
 	var crystal_veins := _noise(6, 0.1, 2)
+	var copper_veins := _noise(7, 0.07, 2)
+	var titanium_veins := _noise(8, 0.09, 2)
+	var coal_veins := _noise(9, 0.06, 2)
+	var bauxite_veins := _noise(10, 0.07, 2)
+	var sulfur_veins := _noise(11, 0.08, 2)
+	var gold_veins := _noise(12, 0.1, 2)
+	var uranium_veins := _noise(13, 0.09, 2)
+	var lithium_veins := _noise(14, 0.08, 2)
+	var groves := _noise(15, 0.05, 2)
+	var center := Vector2(SIZE, SIZE) / 2.0
 	for y in SIZE:
 		for x in SIZE:
 			var c := Vector2i(x, y)
 			if c.distance_to(spawn_cell) < 3.0:
 				continue
 			var roll := _rng.randf()
+			var far := Vector2(c).distance_to(center) / (SIZE / 2.0)
 			var type := ""
 			match region_at(c):
 				Region.RED_PLAINS:
 					if iron_veins.get_noise_2d(x, y) > 0.35 and roll < 0.25:
 						type = "iron"
+					elif copper_veins.get_noise_2d(x, y) > 0.38 and roll < 0.2:
+						type = "copper"
+					elif far > 0.3 and titanium_veins.get_noise_2d(x, y) > 0.45 and roll < 0.15:
+						type = "titanium"
 					elif roll < 0.045:
 						type = "rock"
 				Region.JUNGLE:
-					if roll < 0.09:
+					var grove := groves.get_noise_2d(x, y)
+					if coal_veins.get_noise_2d(x, y) > 0.4 and roll < 0.18:
+						type = "coal"
+					elif bauxite_veins.get_noise_2d(x, y) > 0.4 and roll < 0.18:
+						type = "bauxite"
+					elif roll < 0.04 + max(grove, 0.0) * 0.12:
+						type = "tree_jungle"
+					elif roll < 0.13:
 						type = "plant"
-					elif roll < 0.11:
+					elif roll < 0.145:
 						type = "rock"
 				Region.HIGHLANDS:
 					if crystal_veins.get_noise_2d(x, y) > 0.4 and roll < 0.2:
 						type = "crystal"
-					elif roll < 0.05:
+					elif sulfur_veins.get_noise_2d(x, y) > 0.4 and roll < 0.18:
+						type = "sulfur"
+					elif gold_veins.get_noise_2d(x, y) > 0.45 and roll < 0.14:
+						type = "gold"
+					elif far > 0.45 and uranium_veins.get_noise_2d(x, y) > 0.45 and roll < 0.12:
+						type = "uranium"
+					elif roll < 0.018:
+						type = "tree_golden"
+					elif roll < 0.06:
 						type = "rock"
+				Region.SHORE:
+					if lithium_veins.get_noise_2d(x, y) > 0.4 and roll < 0.15:
+						type = "lithium"
+					elif roll < 0.05:
+						type = "tree_palm"
+					elif roll < 0.09:
+						type = "salt"
 			if type != "":
 				deposits[c] = {"type": type, "hits": Items.DEPOSITS[type].hits}
 

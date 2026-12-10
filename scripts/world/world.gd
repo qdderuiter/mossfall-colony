@@ -2,7 +2,7 @@ class_name World
 extends Node2D
 ## Builds the map from WorldGen data and answers questions about it
 ## (what is at this cell, mine this deposit, can I collect water here).
-## All art is placeholder, painted in code; swap the textures for Blender renders later.
+## Terrain is still placeholder art painted in code; deposits and trees are Blender renders.
 
 signal deposit_mined(cell: Vector2i, item_id: String)
 signal deposit_depleted(cell: Vector2i)
@@ -11,7 +11,17 @@ signal building_removed(b: Building)
 
 const TILE := 64
 const VARIANTS := 4
-const DEPOSIT_HEIGHT := 96  # deposit sprites stick up above their cell
+## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
+## drawn at the colonist's scale: render pixels x 0.4 = world pixels.
+const RES_SCALE := 0.4
+const RES_TILE := 160  # TILE / RES_SCALE
+const DEPOSIT_SHEET := preload("res://assets/resources/deposits.png")
+const TREE_SHEET := preload("res://assets/resources/trees.png")
+const DEPOSIT_CELL := Vector2i(224, 256)
+const DEPOSIT_ANCHOR := Vector2i(112, 196)  # ground point under the deposit, in its cell
+const TREE_CELL := Vector2i(448, 640)
+const TREE_ANCHOR := Vector2i(224, 560)
+const GROUND_DROP := 20  # render px the ground point sits below the cell centre
 
 const REGION_COLORS := {
 	WorldGen.Region.OCEAN: Color(0.10, 0.38, 0.55),
@@ -30,6 +40,7 @@ var terrain_view: TerrainView
 var atmosphere: Atmosphere
 var deposit_layer: TileMapLayer
 var _deposit_source_id := 0
+var _tree_source_id := 1
 var buildings := {}  # Vector2i -> Building
 var power := PowerGrid.new()
 
@@ -50,6 +61,8 @@ func build(p_gen: WorldGen) -> void:
 	deposit_layer = TileMapLayer.new()
 	deposit_layer.name = "Deposits"
 	deposit_layer.y_sort_enabled = true
+	deposit_layer.scale = Vector2.ONE * RES_SCALE
+	deposit_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	deposit_layer.tile_set = _make_deposit_tileset()
 	(objects_parent if objects_parent else self).add_child(deposit_layer)
 
@@ -126,6 +139,8 @@ func placement_error(id: String, cell: Vector2i) -> String:
 	var needs_deposit: bool = Buildings.DEFS[id].get("needs_deposit", false)
 	if needs_deposit and not gen.deposits.has(cell):
 		return "Place it on a deposit"
+	if needs_deposit and Items.is_tree(gen.deposits[cell].type):
+		return "Chop the tree instead"
 	if not needs_deposit and gen.deposits.has(cell):
 		return "Clear the deposit first"
 	var rect := Rect2(center_of(cell) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
@@ -164,8 +179,12 @@ func remove_building(cell: Vector2i) -> Building:
 
 
 func _set_deposit_tile(c: Vector2i) -> void:
-	var idx: int = Items.DEPOSIT_ORDER.find(gen.deposits[c].type)
-	deposit_layer.set_cell(c, _deposit_source_id, Vector2i(idx, 0))
+	var type: String = gen.deposits[c].type
+	var variant := posmod(hash(c), Items.VARIANTS)
+	if Items.is_tree(type):
+		deposit_layer.set_cell(c, _tree_source_id, Vector2i(Items.TREE_SHEET.find(type), variant))
+	else:
+		deposit_layer.set_cell(c, _deposit_source_id, Vector2i(Items.DEPOSIT_SHEET.find(type), variant))
 
 
 # --- Placeholder art -------------------------------------------------------
@@ -210,63 +229,35 @@ func _paint_ground(img: Image, origin: Vector2i, base: Color, noise: FastNoiseLi
 
 func _make_deposit_tileset() -> TileSet:
 	var ts := TileSet.new()
-	ts.tile_size = Vector2i(TILE, TILE)
+	ts.tile_size = Vector2i(RES_TILE, RES_TILE)
 	ts.add_physics_layer()
-	var count := Items.DEPOSIT_ORDER.size()
-	var img := Image.create(TILE * count, DEPOSIT_HEIGHT, false, Image.FORMAT_RGBA8)
-	for i in count:
-		var type: String = Items.DEPOSIT_ORDER[i]
-		_paint_deposit(img, i * TILE, type, Items.DEPOSITS[type].color)
-	var src := TileSetAtlasSource.new()
-	src.texture = ImageTexture.create_from_image(img)
-	src.texture_region_size = Vector2i(TILE, DEPOSIT_HEIGHT)
-	_deposit_source_id = ts.add_source(src)
+	# Rocks block most of their cell; trees only at the trunk.
 	var blob := PackedVector2Array()
+	var trunk := PackedVector2Array()
 	for k in 8:
-		blob.append(Vector2.from_angle(k * TAU / 8.0) * Vector2(24, 16) + Vector2(0, 0))
-	for i in count:
-		var coords := Vector2i(i, 0)
-		src.create_tile(coords)
-		var td := src.get_tile_data(coords, 0)
-		# Region is 96 px tall; shift it so its bottom sits at the bottom of the cell.
-		td.texture_origin = Vector2i(0, (DEPOSIT_HEIGHT - TILE) / 2)
-		td.y_sort_origin = 12
-		td.add_collision_polygon(0)
-		td.set_collision_polygon_points(0, 0, blob)
+		var dir := Vector2.from_angle(k * TAU / 8.0)
+		blob.append(dir * Vector2(60, 40) + Vector2(0, GROUND_DROP - 8))
+		trunk.append(dir * Vector2(30, 20) + Vector2(0, GROUND_DROP))
+	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, DEPOSIT_ANCHOR, blob)
+	_tree_source_id = _add_sheet(ts, TREE_SHEET, Items.TREE_SHEET.size(), TREE_CELL, TREE_ANCHOR, trunk)
 	return ts
 
 
-## Soft shaded blob with a shadow, so deposits read as standing up from the ground.
-func _paint_deposit(img: Image, ox: int, type: String, base: Color) -> void:
-	var cx := TILE / 2.0
-	var ground_y := DEPOSIT_HEIGHT - 20.0
-	var light_dir := Vector2(-0.6, -0.8).normalized()
-	for y in DEPOSIT_HEIGHT:
-		for x in TILE:
-			var p := Vector2(x + 0.5, y + 0.5)
-			var col := Color(0, 0, 0, 0)
-			# shadow
-			var s := (p - Vector2(cx + 4, ground_y + 4)) / Vector2(26, 10)
-			if s.length() < 1.0:
-				col = Color(0, 0, 0, 0.28 * (1.0 - s.length()))
-			# body: ellipsoid, taller for crystal and plants
-			var radius := Vector2(24, 26)
-			var top := ground_y - 26
-			match type:
-				"crystal": radius = Vector2(16, 36); top = ground_y - 40
-				"plant": radius = Vector2(22, 30); top = ground_y - 32
-				"iron": radius = Vector2(26, 24)
-			var center := Vector2(cx, top + radius.y * 0.5 + 6)
-			var q := (p - center) / radius
-			var dist := q.length()
-			if dist < 1.0:
-				var normal := q.normalized() if dist > 0.001 else Vector2.ZERO
-				var shade := 0.75 + 0.35 * normal.dot(light_dir) * dist + 0.15 * (1.0 - dist)
-				var body := base * shade
-				body.a = 1.0
-				if type == "iron" and fmod(x * 0.37 + y * 0.61, 5.0) < 0.8:
-					body = body.lerp(Color(0.85, 0.5, 0.35), 0.6)  # rusty streaks
-				if type == "crystal" and abs(q.x) < 0.15:
-					body = body.lightened(0.35)  # facet highlight
-				col = body if dist < 0.95 else body.darkened(0.3)
-			img.set_pixel(ox + x, y, col)
+## Adds one sheet (columns = types, rows = variants) as an atlas source.
+## Each tile is shifted so the rendered ground point lands just below the cell centre.
+func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, anchor: Vector2i, shape: PackedVector2Array) -> int:
+	var src := TileSetAtlasSource.new()
+	src.texture = tex
+	src.texture_region_size = cell
+	var id := ts.add_source(src)
+	var origin := Vector2i(0, anchor.y - cell.y / 2 - GROUND_DROP)
+	for col in cols:
+		for row in Items.VARIANTS:
+			var coords := Vector2i(col, row)
+			src.create_tile(coords)
+			var td := src.get_tile_data(coords, 0)
+			td.texture_origin = origin
+			td.y_sort_origin = GROUND_DROP
+			td.add_collision_polygon(0)
+			td.set_collision_polygon_points(0, 0, shape)
+	return id
