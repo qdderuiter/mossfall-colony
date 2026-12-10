@@ -29,6 +29,7 @@ var terrain: TileMapLayer
 var deposit_layer: TileMapLayer
 var _deposit_source_id := 0
 var buildings := {}  # Vector2i -> Building
+var power := PowerGrid.new()
 
 
 func build(p_gen: WorldGen) -> void:
@@ -87,6 +88,17 @@ func hit_deposit(cell: Vector2i) -> String:
 		deposit_layer.erase_cell(cell)
 		deposit_depleted.emit(cell)
 	return item
+
+
+func _process(delta: float) -> void:
+	power.update(buildings.values(), GameClock.scaled(delta))
+
+
+func find_building(id: String) -> Building:
+	for b in buildings.values():
+		if b.id == id:
+			return b
+	return null
 
 
 func building_at(cell: Vector2i) -> Building:

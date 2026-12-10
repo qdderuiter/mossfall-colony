@@ -4,10 +4,15 @@ extends CharacterBody2D
 ## player's prefix ("p1_up", "p2_use" ...), so two players can share a screen.
 
 signal message(text: String)
+signal passed_out
 
 const SPEED := 240.0
 const ACCEL := 1800.0
 const REACH := 56.0  # how far in front of the feet the target cell is picked
+const TANK := 100.0
+const TANK_SECONDS := 150.0  # game seconds a full tank lasts
+const REFILL_RATE := 25.0  # per game second
+const PASS_OUT_AFTER := 60.0  # game seconds with an empty tank
 
 @export var player_index := 1
 @export var suit_color := Color(0.95, 0.92, 0.85)
@@ -20,6 +25,9 @@ var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
 var build_mode := false
 var build_index := 0
+var oxygen := TANK
+var empty_time := 0.0
+var refilling := false
 var _prefix := "p1_"
 var _bob := 0.0
 var _marker: Node2D
@@ -42,7 +50,9 @@ func _physics_process(delta: float) -> void:
 	var dir := Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
-	velocity = velocity.move_toward(dir * SPEED, ACCEL * delta)
+	_process_oxygen(GameClock.scaled(delta))
+	var speed := SPEED * (0.4 if oxygen <= 0.0 else 1.0)
+	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
 	move_and_slide()
 	if velocity.length() > 10:
 		_bob += delta * 12.0
@@ -63,6 +73,41 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 
+func _process_oxygen(dt: float) -> void:
+	if world == null or dt <= 0.0:
+		return
+	refilling = false
+	for b in world.buildings.values():
+		if b.has_method("refills_oxygen_at") and b.refills_oxygen_at(global_position):
+			var want: float = min(REFILL_RATE * dt, TANK - oxygen)
+			oxygen += b.draw_oxygen(want) if b.has_method("draw_oxygen") else want
+			refilling = true
+			break
+	if not refilling:
+		oxygen = max(0.0, oxygen - TANK / TANK_SECONDS * dt)
+	if oxygen > 0.0:
+		empty_time = 0.0
+		return
+	empty_time += dt
+	if empty_time >= PASS_OUT_AFTER:
+		pass_out()
+
+
+## Out of oxygen for too long: lose what you carry and wake up at the crash pod.
+func pass_out() -> void:
+	for i in inventory.slots.size():
+		inventory.slots[i] = null
+	inventory.changed.emit()
+	oxygen = TANK
+	empty_time = 0.0
+	velocity = Vector2.ZERO
+	var pod := world.find_building("crash_pod")
+	if pod:
+		global_position = pod.global_position + Vector2(0, World.TILE)
+	message.emit("You passed out and woke up at the crash pod")
+	passed_out.emit()
+
+
 func selected_building() -> String:
 	return Buildings.ORDER[build_index]
 
@@ -75,7 +120,9 @@ func _process_build() -> void:
 		build_index = (build_index - 1 + n) % n
 	if Input.is_action_just_pressed(_prefix + "demolish"):
 		var b := world.building_at(target_cell)
-		if b:
+		if b and b.id == "crash_pod":
+			message.emit("The crash pod stays")
+		elif b:
 			var refund_left := 0
 			for item in Buildings.DEFS[b.id].cost:
 				refund_left += inventory.add(item, Buildings.DEFS[b.id].cost[item])

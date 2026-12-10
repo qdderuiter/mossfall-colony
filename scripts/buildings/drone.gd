@@ -21,7 +21,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var dt := GameClock.scaled(delta)
+	var dt: float = GameClock.scaled(delta) * hub.power_ratio()
 	_bob += dt * 5.0
 	if cargo > 0:
 		if dest == null or not is_instance_valid(dest) or not dest.accepts_delivery(cargo_id):
