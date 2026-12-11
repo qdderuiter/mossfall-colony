@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dn56v1q4mb5e6"
-path="res://.godot/imported/copper_copper_1_col.jpg-bfe9dfe97488db4d7f6c244095033e59.ctex"
+uid="uid://cjfmyw3q5gsk5"
+path="res://.godot/imported/crystal_crystal_0_col.jpg-990e85fe438e8ddf167e8c299082ea1e.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "9b3f5f6c7a2e7657c44615984a5699e0"
+"md5": "9ffdb03a4c6934aea9b4a152212b9b07"
 }
 
 [deps]
 
-source_file="res://spike3d/assets/copper_copper_1_col.jpg"
-dest_files=["res://.godot/imported/copper_copper_1_col.jpg-bfe9dfe97488db4d7f6c244095033e59.ctex"]
+source_file="res://spike3d/assets/crystal_crystal_0_col.jpg"
+dest_files=["res://.godot/imported/crystal_crystal_0_col.jpg-990e85fe438e8ddf167e8c299082ea1e.ctex"]
 
 [params]
 

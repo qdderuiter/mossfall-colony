@@ -36,7 +36,7 @@ def _select(obj):
 	bpy.context.view_layer.objects.active = obj
 
 
-def _bake_group(scene, highs, name, target_tris, size):
+def _bake_group(scene, highs, name, target_tris, size, ao_fold=False):
 	"""Joins `highs` into one object, decimates a copy, bakes colour + normal into an atlas."""
 	for o in highs:
 		_select(o)
@@ -83,6 +83,8 @@ def _bake_group(scene, highs, name, target_tris, size):
 	bpy.context.view_layer.objects.active = low
 	bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, use_selected_to_active=True,
 		cage_extrusion=0.03, max_ray_distance=0.2, margin=8)
+	if ao_fold:
+		_fold_ao(col_img, low, highs, size, size_ao_img := bpy.data.images.new(name + "_ao", size, size))
 	tex.image = nrm_img
 	bpy.ops.object.bake(type="NORMAL", use_selected_to_active=True, cage_extrusion=0.03,
 		max_ray_distance=0.2, margin=8)
@@ -101,6 +103,29 @@ def _bake_group(scene, highs, name, target_tris, size):
 	return low
 
 
+def _fold_ao(col_img, low, highs, size, ao_img):
+	"""Bakes ambient occlusion and multiplies it into the colour atlas; also tames saturated specks."""
+	import numpy as np
+	mat = low.data.materials[0]
+	tex = [n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE"][0]
+	tex.image = ao_img
+	bpy.ops.object.bake(type="AO", use_selected_to_active=True, cage_extrusion=0.03, max_ray_distance=0.2, margin=8)
+	c = np.array(col_img.pixels[:], dtype=np.float32).reshape(-1, 4)
+	a = np.array(ao_img.pixels[:], dtype=np.float32).reshape(-1, 4)
+	occ = 0.55 + 0.45 * a[:, 0:1]
+	rgb = c[:, :3]
+	lum = (rgb * np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)).sum(axis=1, keepdims=True)
+	sat_cap = 0.55  # pull very saturated specks toward grey: azurite baked as bright blue dots
+	hi = rgb.max(axis=1, keepdims=True)
+	lo = rgb.min(axis=1, keepdims=True)
+	sat = (hi - lo) / np.maximum(hi, 1e-4)
+	k = np.where(sat > sat_cap, sat_cap / np.maximum(sat, 1e-4), 1.0)
+	rgb = lum + (rgb - lum) * k
+	c[:, :3] = rgb * occ
+	col_img.pixels.foreach_set(c.ravel())
+	tex.image = col_img
+
+
 def _export(objs, path):
 	bpy.ops.object.select_all(action="DESELECT")
 	for o in objs:
@@ -117,7 +142,7 @@ def _meshes(scene, skip=("res_ground",)):
 		if o.type == "MESH" and o.name not in skip and len(o.data.materials) > 0]  # no materials = shadow-catcher ground
 
 
-def export_resource(kind, tris_by_mat, size, outname):
+def export_resource(kind, tris_by_mat, size, outname, single=False):
 	g = _load("resource_sprites.py")
 	g["setup"]()
 	g["build"](kind, 0)
@@ -129,10 +154,10 @@ def export_resource(kind, tris_by_mat, size, outname):
 	highs = _meshes(scene)
 	groups = {}
 	for o in highs:
-		groups.setdefault(o.data.materials[0].name if o.data.materials else "x", []).append(o)
+		groups.setdefault("all" if single else (o.data.materials[0].name if o.data.materials else "x"), []).append(o)
 	lows = []
 	for i, (mname, objs) in enumerate(groups.items()):
-		lows.append(_bake_group(scene, objs, "%s_%d" % (outname, i), tris_by_mat(mname), size))
+		lows.append(_bake_group(scene, objs, "%s_%d" % (outname, i), tris_by_mat(mname), size, ao_fold=single))
 	for o in highs:
 		o.hide_set(True)
 		o.hide_viewport = True
@@ -233,21 +258,17 @@ def export_colonist():
 	scene = S["scene"]
 	if bpy.context.window:
 		bpy.context.window.scene = scene
-	for m in bpy.data.materials:
+	for m in bpy.data.materials:  # name the recolour slots; the game tints them per preset
 		if not m.name.startswith("col_") or "mask" not in m.keys():
 			continue
 		mk = tuple(round(v) for v in m["mask"])
-		tint = {(1, 0, 0): SUIT, (0, 1, 0): VISOR, (0, 0, 1): ACCENT}.get(mk)
+		slot = {(1, 0, 0): "suit", (0, 1, 0): "visor", (0, 0, 1): "accent"}.get(mk)
 		b = m.node_tree.nodes.get("Principled BSDF")
-		if b is None:
-			continue
 		for l in list(m.node_tree.links):  # drop the AO grime link, keep a flat colour
-			if l.to_socket.name == "Base Color":
+			if b is not None and l.to_socket.name == "Base Color":
 				m.node_tree.links.remove(l)
-		if tint:
-			b.inputs["Base Color"].default_value = (*tint, 1.0)
-			if "Emission Color" in b.inputs and b.inputs["Emission Strength"].default_value > 0:
-				b.inputs["Emission Color"].default_value = (*tint, 1.0)
+		if slot:
+			m.name = "tint_%s__%s" % (slot, m.name[4:])
 	g["show_pick"](False)
 	root = S["root"]
 	pivots = [S["pelvis"], S["torso"], S["head"], S["wrist"]]
@@ -294,6 +315,9 @@ if __name__ == "__main__":
 	which = sys.argv[sys.argv.index("--asset") + 1] if "--asset" in sys.argv else "all"
 	if which in ("tree", "all"):
 		export_resource("tree_jungle", lambda m: 9000 if "leaf" in m else 2500, 1024, "tree_jungle")
+	if which.startswith("dep_"):  # dep_<kind>: one deposit type, single atlas with baked AO
+		kind = which[4:]
+		export_resource(kind, lambda m: 3500, 1024, kind, single=True)
 	if which == "tree_cards":
 		export_tree_cards("tree_jungle", "tree_jungle_cards")
 	if which in ("tree_lod", "all"):  # far-away / MultiMesh version
@@ -303,4 +327,4 @@ if __name__ == "__main__":
 	if which in ("colonist", "all"):
 		export_colonist()
 	if which in ("copper", "all"):
-		export_resource("copper", lambda m: 2500, 512, "copper")
+		export_resource("copper", lambda m: 3500, 1024, "copper", single=True)

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://pxgo8egbo7q3"
-path="res://.godot/imported/copper_copper_2_col.jpg-7bc3854eca4c2724e0fdc818f91bbc69.ctex"
+uid="uid://dpykqxaf6x0yw"
+path="res://.godot/imported/coal_coal_0_col.jpg-6d440fee199aa727cede6deec4cc2464.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "cb18a5d28e77522dfec6a6255bc3847e"
+"md5": "1d44a7e491b45c3dc1386e038c137347"
 }
 
 [deps]
 
-source_file="res://spike3d/assets/copper_copper_2_col.jpg"
-dest_files=["res://.godot/imported/copper_copper_2_col.jpg-7bc3854eca4c2724e0fdc818f91bbc69.ctex"]
+source_file="res://spike3d/assets/coal_coal_0_col.jpg"
+dest_files=["res://.godot/imported/coal_coal_0_col.jpg-6d440fee199aa727cede6deec4cc2464.ctex"]
 
 [params]
 

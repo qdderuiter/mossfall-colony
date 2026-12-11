@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://befb4i17icbmj"
-path="res://.godot/imported/copper_copper_2_nrm.jpg-149ec43d01a76d81902b81f1afcf5569.ctex"
+uid="uid://c45lp54fyvjq5"
+path="res://.godot/imported/titanium_titanium_0_col.jpg-916d89e8c32214d5f34c918c72a88c47.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "35967ebc63cb782366b7edc9f006f460"
+"md5": "f90423ecd1061c9d0b2e1f3af57dc747"
 }
 
 [deps]
 
-source_file="res://spike3d/assets/copper_copper_2_nrm.jpg"
-dest_files=["res://.godot/imported/copper_copper_2_nrm.jpg-149ec43d01a76d81902b81f1afcf5569.ctex"]
+source_file="res://spike3d/assets/titanium_titanium_0_col.jpg"
+dest_files=["res://.godot/imported/titanium_titanium_0_col.jpg-916d89e8c32214d5f34c918c72a88c47.ctex"]
 
 [params]
 

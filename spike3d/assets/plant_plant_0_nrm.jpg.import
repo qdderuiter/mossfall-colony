@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bnpps8vst71uw"
-path="res://.godot/imported/copper_copper_1_nrm.jpg-ae2fdf1e08cdbc4688c4b2fdcb70d13a.ctex"
+uid="uid://cmfrupxjpr2oo"
+path="res://.godot/imported/plant_plant_0_nrm.jpg-936545fd75989975e5b4b2ff36ff3675.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "3f10ab3d51b8c829757ac3a0742c8394"
+"md5": "4dc2e871f4d9009cb32acebac222e323"
 }
 
 [deps]
 
-source_file="res://spike3d/assets/copper_copper_1_nrm.jpg"
-dest_files=["res://.godot/imported/copper_copper_1_nrm.jpg-ae2fdf1e08cdbc4688c4b2fdcb70d13a.ctex"]
+source_file="res://spike3d/assets/plant_plant_0_nrm.jpg"
+dest_files=["res://.godot/imported/plant_plant_0_nrm.jpg-936545fd75989975e5b4b2ff36ff3675.ctex"]
 
 [params]
 

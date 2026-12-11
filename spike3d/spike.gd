@@ -232,7 +232,17 @@ func _place_props() -> void:
 	rng.seed = 7
 	var tree_src := _load_glb(TREE_GLB)
 	_fix_foliage(tree_src)
+	var dep_src := {}  # deposit type -> loaded glb, falls back to copper
 	var rock_src := _load_glb(ROCK_GLB)
+	if args.get("sheet", "0") == "1":  # contact sheet: every deposit type in a grid, for art review
+		_anchor = _cell_pos(Vector2(centre) + Vector2(0.5, 0.5))
+		var kinds := ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant"]
+		for i in kinds.size():
+			var inst: Node3D = _load_glb("res://spike3d/assets/%s.glb" % kinds[i])
+			inst.position = _anchor + Vector3((i % 5 - 2) * 2.4, 0.0, (i / 5 - 1) * 2.4)
+			add_child(inst)
+		colonist = null
+		return
 	var x0 := centre.x - WINDOW.x / 2 + 3
 	var y0 := centre.y - WINDOW.y / 2 + 3
 	var n_trees := 0
@@ -244,7 +254,10 @@ func _place_props() -> void:
 			if d.is_empty() or gen.is_water(c):
 				continue
 			var tree := Items.is_tree(d.type)
-			var inst: Node3D = (tree_src if tree else rock_src).duplicate()
+			if not tree and not dep_src.has(d.type):
+				var path := "res://spike3d/assets/%s.glb" % d.type
+				dep_src[d.type] = _load_glb(path) if FileAccess.file_exists(path) else rock_src
+			var inst: Node3D = (tree_src if tree else dep_src[d.type]).duplicate()
 			var jitter := Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.3, 0.3))
 			inst.position = _cell_pos(Vector2(c) + Vector2(0.5, 0.5) + jitter)
 			inst.rotation.y = rng.randf() * TAU
@@ -260,6 +273,7 @@ func _place_props() -> void:
 	hab.position = _cell_pos(Vector2(centre) + Vector2(4.5, -2.5))
 	add_child(hab)
 	colonist = _load_glb(COLONIST_GLB)
+	_tint_colonist(colonist, Characters.by_id(args.get("char", "nova")))
 	_anchor = _cell_pos(Vector2(centre) + Vector2(0.5, 0.5))
 	add_child(colonist)
 	var ap := _find_player(colonist)
@@ -286,6 +300,20 @@ func _fix_foliage(n: Node) -> void:
 				m.albedo_color = Color(1.0, 1.05, 0.95)
 				m.backlight_enabled = true
 				m.backlight = Color(0.25, 0.4, 0.15)
+
+
+## Multiplies the exported grey shading of each recolour slot by the preset colour.
+func _tint_colonist(n: Node, preset: Dictionary) -> void:
+	var slots := {"tint_suit": preset.suit, "tint_visor": Color(0.35, 0.8, 0.95), "tint_accent": preset.accent}
+	for mi in _mesh_instances(n):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if m == null:
+				continue
+			for k in slots:
+				if m.resource_name.begins_with(k) and not m.has_meta("tinted"):
+					m.albedo_color = m.albedo_color * slots[k]
+					m.set_meta("tinted", true)
 
 
 func _find_player(n: Node) -> AnimationPlayer:
