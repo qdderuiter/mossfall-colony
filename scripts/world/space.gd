@@ -5,7 +5,6 @@ class_name Space
 
 const CELL_M := 1.47  # metres per grid cell (a 64 px cell at 43.6 px per metre)
 const PX_TO_M := CELL_M / 64.0  # metres per logic pixel; 64 is World.TILE
-const PIXELS_PER_M := 64.0 / CELL_M
 
 
 ## 2D logic position (px) and a height above the ground (m) to a 3D position.
@@ -17,7 +16,3 @@ static func to_3d(px: Vector2, h := 0.0) -> Vector3:
 static func to_2d(v: Vector3) -> Vector2:
 	return Vector2(v.x, v.z) / PX_TO_M
 
-
-## Centre of a grid cell in metres (x, z).
-static func cell_to_3d(cell: Vector2i, h := 0.0) -> Vector3:
-	return Vector3((cell.x + 0.5) * CELL_M, h, (cell.y + 0.5) * CELL_M)

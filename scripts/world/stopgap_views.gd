@@ -15,7 +15,7 @@ var world: World
 var terrain: TerrainView
 var _props := {}  # Vector2i -> Sprite3D
 var _buildings := {}  # Building -> Node3D
-var _players := {}  # Player -> Node3D
+var _players := {}  # Player -> {model, picks, anim}
 var _tint := -1.0
 
 
@@ -77,8 +77,12 @@ func add_player(p: Player) -> void:
 		for a in ap.get_animation_list():
 			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 		ap.play("idle")
+	var picks: Array[MeshInstance3D] = []
+	for mi in ModelLoader.mesh_instances(m):
+		if mi.name.begins_with(PICK_PREFIX):
+			picks.append(mi)
 	add_child(m)
-	_players[p] = m
+	_players[p] = {"model": m, "picks": picks, "anim": ap}
 
 
 func _on_building_placed(b: Building) -> void:
@@ -112,18 +116,18 @@ func _process(delta: float) -> void:
 
 func _sync_players(delta: float) -> void:
 	for p: Player in _players:
-		var m: Node3D = _players[p]
 		if not is_instance_valid(p):
 			continue
+		var v: Dictionary = _players[p]
+		var m: Node3D = v.model
 		m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position))
 		# The model looks down its local +Z; the logic facing (px, +y down) maps onto world +Z.
 		var want := atan2(p.facing.x, p.facing.y)
 		m.rotation.y = lerp_angle(m.rotation.y, want, clampf(delta * FACE_TURN, 0.0, 1.0))
 		var swinging := p.is_swinging()
-		for mi in ModelLoader.mesh_instances(m):
-			if mi.name.begins_with(PICK_PREFIX):
-				mi.visible = swinging
-		var ap := ModelLoader.find_animation_player(m)
+		for mi: MeshInstance3D in v.picks:
+			mi.visible = swinging
+		var ap: AnimationPlayer = v.anim
 		if ap != null:
 			var clip := "mine" if swinging else ("walk" if p.velocity.length() > MOVE_SPEED_MIN else "idle")
 			if ap.current_animation != clip:
