@@ -34,16 +34,18 @@ func _ready() -> void:
 	add_child(_make_post_fx())
 	var c1 := GameSession.character_for(1)  # chosen on the character select screen
 	var p1 := spawn_player(1, c1.suit, c1.accent)
-	var cam := Camera2D.new()
-	cam.position_smoothing_enabled = true
-	cam.position_smoothing_speed = 8.0
-	cam.zoom = Vector2(1.25, 1.25)
+	var cam := CameraRig.new()
+	cam.player = p1
 	var rect := world.map_rect()
 	cam.limit_left = int(rect.position.x)
 	cam.limit_top = int(rect.position.y)
 	cam.limit_right = int(rect.end.x)
 	cam.limit_bottom = int(rect.end.y)
 	p1.add_child(cam)
+	var ambience := Ambience.new()
+	ambience.world = world
+	ambience.player = p1
+	add_child(ambience)
 	print("World seed: ", s)
 
 

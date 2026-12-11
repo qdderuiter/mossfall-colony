@@ -40,6 +40,7 @@ var empty_time := 0.0
 var refilling := false
 var _prefix := "p1_"
 var _marker: Node2D
+var _steps: Footsteps
 
 
 func _ready() -> void:
@@ -59,6 +60,8 @@ func _ready() -> void:
 	sprite.suit_color = suit_color
 	sprite.accent_color = accent_color
 	add_child(sprite)
+	_steps = Footsteps.new()
+	add_child(_steps)
 	_marker = preload("res://scripts/player/target_marker.gd").new()
 	_marker.player = self
 	add_child(_marker)
@@ -74,6 +77,8 @@ func _physics_process(delta: float) -> void:
 	var before := global_position
 	move_and_slide()
 	var moved := global_position.distance_to(before)
+	if world and moved > 0.5:
+		_steps.walk(moved, world.gen.region_at(world.cell_of(global_position)))
 	if dir.length() > 0.1:
 		sprite.face(dir)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO

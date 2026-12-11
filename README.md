@@ -21,6 +21,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Place building | Space (in build mode) | Enter (in build mode) |
 | Remove building (full refund) | X (in build mode), or gamepad X | Delete |
 | Pause / slower / faster | P / [ or - / ] or = | same keys |
+| Zoom | Mouse wheel | same |
 
 ## Project layout
 
@@ -28,6 +29,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | --- | --- |
 | `scenes/menu/` | Main menu (start screen) and character select |
 | `scenes/main.tscn` | The game scene |
+| `scripts/audio/`, `assets/audio/` | Ambient soundscape and footsteps; sounds are synthesised by `tools/audio/make_sounds.py` |
 | `scripts/core/` | Items, input setup, inventory |
 | `scripts/world/` | Map generator, map builder, item pickups |
 | `scripts/player/` | Player character, colonist sprite and its recolor shader |
