@@ -7,8 +7,10 @@ shader_type canvas_item;
 uniform vec3 soil = vec3(0.30, 0.24, 0.18);
 uniform float sink_px = 34.0;      // how far up from the bottom edge the soil reaches, in sheet pixels
 uniform float saturation = 0.88;
-uniform float plant_column = 12.0;  // column of the plant in the deposit sheet: leaves, no soil
-uniform float deposit_columns = 13.0;
+uniform bool baked_ground = false;  // deposits carry their own soil mound and grass in the render
+uniform float cell_h = 640.0;       // sheet cell height in px
+uniform float ground = 560.0;       // ground point of the sprite inside its cell, from the cell top
+uniform float reach_px = 70.0;      // how far above the ground point the soil reaches
 uniform vec3 ambient = vec3(0.96, 1.0, 0.95);
 
 float hash(vec2 p) {
@@ -28,6 +30,10 @@ float vnoise(vec2 p) {
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
 	if (c.a < 0.01) discard;
+	if (baked_ground) {
+		float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+		COLOR = vec4(mix(vec3(lum), c.rgb, saturation) * ambient, c.a);
+	} else {
 	// How much of the silhouette lies below this pixel: little = near the bottom edge.
 	float below = 0.0;
 	for (int i = 1; i <= 6; i++) {
@@ -38,12 +44,8 @@ void fragment() {
 	float contact = 1.0 - smoothstep(0.15, 0.95, below);
 	// Only the base near the ground line takes soil; overhanging leaves stay clean.
 	vec2 tex_px = 1.0 / TEXTURE_PIXEL_SIZE;
-	bool tree = tex_px.y > 1000.0;  // trees.png has 640px cells, deposits.png 256px
-	float cell_h = tree ? 640.0 : 256.0;
-	float ground = tree ? 560.0 : 196.0;
 	float y = mod(UV.y * tex_px.y, cell_h);
-	contact *= smoothstep(ground - (tree ? 70.0 : 45.0), ground - 8.0, y);
-	if (!tree && floor(UV.x * deposit_columns) == plant_column) contact *= 0.3;
+	contact *= smoothstep(ground - reach_px, ground - 8.0, y);
 	vec2 px = UV / TEXTURE_PIXEL_SIZE;
 	float n = vnoise(px * 0.18) * 0.65 + vnoise(px * 0.6) * 0.35;
 	// soil creeps up the base unevenly
@@ -56,4 +58,5 @@ void fragment() {
 	// the very bottom edge breaks up into the soil instead of a clean cut-out
 	float fray = smoothstep(0.75, 1.0, contact) * smoothstep(0.35, 0.75, n);
 	COLOR = vec4(rgb, c.a * (1.0 - fray));
+	}
 }

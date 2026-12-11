@@ -43,11 +43,12 @@ func _ready() -> void:
 		# Common resources are plentiful; rare ones (uranium, gold, titanium...) just need to exist.
 		var all_present := true
 		for t in counts:
-			var need := 20 if t in ["rock", "iron", "plant", "crystal", "tree_jungle", "tree_palm"] else 3
-			if counts[t] < need:
+			if counts[t] < WorldGen.MIN_COUNT[t]:
 				all_present = false
 		check(all_present, "seed %d: all deposit types present %s" % [s, counts])
 		check(region_count.has(WorldGen.Region.LAKE) and region_count.has(WorldGen.Region.JUNGLE) and region_count.has(WorldGen.Region.HIGHLANDS), "seed %d: lakes, jungle and highlands exist" % s)
+
+	_check_organic_placement()
 
 	print("Resource sprites")
 	var sprite_ok := true
@@ -58,7 +59,7 @@ func _ready() -> void:
 			printerr("    no sprite for ", t)
 	check(sprite_ok, "every deposit type has a column in a sprite sheet")
 	check(World.DEPOSIT_SHEET.get_width() == Items.DEPOSIT_SHEET.size() * World.DEPOSIT_CELL.x \
-		and World.DEPOSIT_SHEET.get_height() == Items.VARIANTS * World.DEPOSIT_CELL.y, "deposit sheet is 13x3 cells of 224x256")
+		and World.DEPOSIT_SHEET.get_height() == Items.VARIANTS * World.DEPOSIT_CELL.y, "deposit sheet is 13x3 cells of 448x512")
 	check(World.TREE_SHEET.get_width() == Items.TREE_SHEET.size() * World.TREE_CELL.x \
 		and World.TREE_SHEET.get_height() == Items.VARIANTS * World.TREE_CELL.y, "tree sheet is 3x3 cells of 448x640")
 
@@ -80,6 +81,8 @@ func _ready() -> void:
 				best_d = d
 				best = c
 	var dep_type: String = world.deposit_at(best).type
+	var layer := world.tree_layer if Items.is_tree(dep_type) else world.deposit_layer
+	check(layer.get_cell_alternative_tile(best) == world.deposit_at(best).jitter, "deposit tile uses its jitter as alternative id")
 	var item: String = Items.DEPOSITS[dep_type].item
 	p.global_position = world.center_of(best + Vector2i(-1, 0))
 	p.facing = Vector2.RIGHT
@@ -179,6 +182,7 @@ func _test_buildings(main: Node) -> void:
 	p.global_position = world.center_of(crate_cell) + Vector2(0, -World.TILE * 3)
 
 	world.place_building("smelter", smelter_cell)
+	var iron_before: Dictionary = world.deposit_at(iron_cell).duplicate()
 	var drill := world.place_building("drill", iron_cell)
 	world.place_building("drone_hub", hub_cell)
 	check(world.deposit_at(iron_cell).is_empty(), "drill replaces the deposit")
@@ -204,6 +208,22 @@ func _test_buildings(main: Node) -> void:
 	# Removing the drill puts the deposit back.
 	world.remove_building(iron_cell)
 	check(not world.deposit_at(iron_cell).is_empty(), "removing a drill restores the deposit")
+	check(world.deposit_at(iron_cell).size == iron_before.size and world.deposit_at(iron_cell).jitter == iron_before.jitter, "restored deposit keeps its size and jitter")
+	var tv_mat := world.terrain_view.material as ShaderMaterial
+	check(tv_mat.get_shader_parameter("deposit_off_tex") != null, "terrain has the deposit offset texture")
+	var height_tex := tv_mat.get_shader_parameter("height_tex") as Texture2D
+	check(height_tex != null and height_tex.get_width() == WorldGen.SIZE, "terrain has the baked height texture")
+	check(tv_mat.get_shader_parameter("shade_tex") != null, "terrain has the baked shade texture")
+	if height_tex != null:
+		var hi := height_tex.get_image()
+		var lo_v := 1.0
+		var hi_v := 0.0
+		for y in range(0, WorldGen.SIZE, 8):
+			for x in range(0, WorldGen.SIZE, 8):
+				var v := hi.get_pixel(x, y).r
+				lo_v = minf(lo_v, v)
+				hi_v = maxf(hi_v, v)
+		check(hi_v - lo_v > 0.5, "height texture has real relief")
 
 
 func _test_menus() -> void:
@@ -337,3 +357,71 @@ func _test_survival(main: Node) -> void:
 	check(is_equal_approx(rig.base_zoom, CameraRig.ZOOM_MIN), "zoom is capped at the minimum")
 	rig.free()
 	GameClock.set_speed_index(1)
+
+
+## Deposits must read as natural clusters: deterministic, no rows, loose spacing, empty meadow.
+func _check_organic_placement() -> void:
+	print("Organic placement")
+	check(World.JITTERS.size() == WorldGen.JITTER_COUNT, "jitter table matches WorldGen.JITTER_COUNT")
+	for s in [1, 2, 3, 42, 1234]:
+		var g := WorldGen.new().generate(s)
+		var again := WorldGen.new().generate(s)
+		check(g.deposits == again.deposits, "seed %d: generation is deterministic" % s)
+		var fields_ok := true
+		var pts: Array[Vector2i] = []
+		var rocks := 0
+		var anchored := 0
+		for c in g.deposits:
+			var d: Dictionary = g.deposits[c]
+			if not (d.size >= 0 and d.size <= 2 and d.jitter >= 0 and d.jitter < WorldGen.JITTER_COUNT):
+				fields_ok = false
+			if not Items.is_tree(d.type):
+				pts.append(c)
+			if d.type == "rock":
+				rocks += 1
+				if _big_rock_within(g, c, 2):
+					anchored += 1
+		check(fields_ok, "seed %d: every deposit has size 0..2 and a valid jitter" % s)
+		var land := 0
+		for r in g.regions:
+			if r != WorldGen.Region.OCEAN and r != WorldGen.Region.LAKE:
+				land += 1
+		var sum := 0.0
+		var triples := 0
+		for c in pts:
+			var nearest := 12.0
+			for dy in range(-12, 13):
+				for dx in range(-12, 13):
+					var o: Dictionary = g.deposits.get(c + Vector2i(dx, dy), {})
+					if (dx != 0 or dy != 0) and not o.is_empty() and not Items.is_tree(o.type):
+						nearest = minf(nearest, Vector2(dx, dy).length())
+			sum += nearest
+			for d in WorldGen.LINES:
+				var a: Dictionary = g.deposits.get(c + d, {})
+				var b: Dictionary = g.deposits.get(c + d * 2, {})
+				if not a.is_empty() and not b.is_empty() and not Items.is_tree(a.type) and not Items.is_tree(b.type):
+					triples += 1
+		var clark_evans := (sum / pts.size()) / (0.5 / sqrt(float(pts.size()) / land))
+		check(clark_evans < 0.8, "seed %d: deposits are clustered (Clark-Evans R=%.2f)" % [s, clark_evans])
+		check(triples <= g.deposits.size() * 0.005, "seed %d: no rows of three (%d)" % [s, triples])
+		var plains := 0
+		var open := 0
+		for y in WorldGen.SIZE:
+			for x in WorldGen.SIZE:
+				var c := Vector2i(x, y)
+				if g.region_at(c) == WorldGen.Region.RED_PLAINS:
+					plains += 1
+					if not g._has_deposit_near(c, 3):
+						open += 1
+		check(float(open) / plains >= 0.35, "seed %d: open meadow share %.2f" % [s, float(open) / plains])
+		check(g.deposits.size() >= 2500 and g.deposits.size() <= 4500, "seed %d: total deposits %d" % [s, g.deposits.size()])
+		check(anchored >= rocks * 0.3, "seed %d: rocks sit near a big anchor rock (%d of %d)" % [s, anchored, rocks])
+
+
+func _big_rock_within(g: WorldGen, c: Vector2i, radius: int) -> bool:
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var d: Dictionary = g.deposits.get(c + Vector2i(dx, dy), {})
+			if not d.is_empty() and d.type == "rock" and d.size == 2:
+				return true
+	return false

@@ -12,16 +12,23 @@ signal building_removed(b: Building)
 const TILE := 64
 const VARIANTS := 4
 ## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
-## drawn at the colonist's scale: render pixels x 0.4 = world pixels.
+## drawn at the colonist's scale. Trees: render pixels x 0.4 = world pixels.
+## Deposits are rendered at 2x for surface detail: render pixels x 0.2.
 const RES_SCALE := 0.4
 const RES_TILE := 160  # TILE / RES_SCALE
+const DEPOSIT_SCALE := 0.2
+const DEPOSIT_TILE := 320  # TILE / DEPOSIT_SCALE
 const DEPOSIT_SHEET := preload("res://assets/resources/deposits.png")
 const TREE_SHEET := preload("res://assets/resources/trees.png")
-const DEPOSIT_CELL := Vector2i(224, 256)
-const DEPOSIT_ANCHOR := Vector2i(112, 196)  # ground point under the deposit, in its cell
+const DEPOSIT_CELL := Vector2i(448, 512)
+const DEPOSIT_ANCHOR := Vector2i(224, 392)  # ground point under the deposit, in its cell
 const TREE_CELL := Vector2i(448, 640)
 const TREE_ANCHOR := Vector2i(224, 560)
-const GROUND_DROP := 20  # render px the ground point sits below the cell centre
+const GROUND_DROP := 20  # tree render px the ground point sits below the cell centre
+const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
+## Sub-cell offsets in world px, indexed by a deposit's `jitter`, so sprites never line up on the grid.
+const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3), Vector2(5, 7),
+	Vector2(-6, -7), Vector2(11, 5), Vector2(-3, 8), Vector2(7, -8)]
 const RESOURCE_SHADER := preload("res://scripts/world/resource_sprite.gdshader")
 
 const REGION_COLORS := {
@@ -40,9 +47,12 @@ var terrain: TileMapLayer
 var terrain_view: TerrainView
 var atmosphere: Atmosphere
 var deposit_layer: TileMapLayer
+var tree_layer: TileMapLayer
 var _deposit_source_id := 0
 var _tree_source_id := 1
 var buildings := {}  # Vector2i -> Building
+var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, restored on removal
+var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
 
 
@@ -59,16 +69,14 @@ func build(p_gen: WorldGen) -> void:
 	atmosphere = Atmosphere.new()
 	add_child(atmosphere)
 
-	deposit_layer = TileMapLayer.new()
-	deposit_layer.name = "Deposits"
-	deposit_layer.y_sort_enabled = true
-	deposit_layer.scale = Vector2.ONE * RES_SCALE
-	deposit_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	deposit_layer.tile_set = _make_deposit_tileset()
-	var res_mat := ShaderMaterial.new()
-	res_mat.shader = RESOURCE_SHADER
-	deposit_layer.material = res_mat
-	(objects_parent if objects_parent else self).add_child(deposit_layer)
+	_variant_rank.clear()
+	for type in Items.DEPOSITS:
+		var tree := Items.is_tree(type)
+		_variant_rank[type] = _rank_variants(TREE_SHEET if tree else DEPOSIT_SHEET, \
+			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
+
+	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset(), true)
+	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset(), false)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = gen.seed_value
@@ -110,7 +118,7 @@ func hit_deposit(cell: Vector2i) -> String:
 	deposit_mined.emit(cell, item)
 	if d.hits <= 0:
 		gen.deposits.erase(cell)
-		deposit_layer.erase_cell(cell)
+		_erase_resource(cell)
 		terrain_view.update_deposit(cell)
 		deposit_depleted.emit(cell)
 	return item
@@ -160,8 +168,9 @@ func place_building(id: String, cell: Vector2i) -> Building:
 	b.position = (objects_parent if objects_parent else self).to_local(center_of(cell))
 	if Buildings.DEFS[id].get("needs_deposit", false):
 		b.set("deposit_type", gen.deposits[cell].type)
+		_drilled[cell] = gen.deposits[cell].duplicate()
 		gen.deposits.erase(cell)
-		deposit_layer.erase_cell(cell)
+		_erase_resource(cell)
 		terrain_view.update_deposit(cell)
 	b.setup(id, cell, self)
 	buildings[cell] = b
@@ -177,7 +186,8 @@ func remove_building(cell: Vector2i) -> Building:
 	buildings.erase(cell)
 	if "deposit_type" in b:
 		var t: String = b.get("deposit_type")
-		gen.deposits[cell] = {"type": t, "hits": Items.DEPOSITS[t].hits}
+		gen.deposits[cell] = _drilled.get(cell, {"type": t, "hits": Items.DEPOSITS[t].hits, "size": 1, "jitter": 0})
+		_drilled.erase(cell)
 		_set_deposit_tile(cell)
 		terrain_view.update_deposit(cell)
 	building_removed.emit(b)
@@ -186,12 +196,58 @@ func remove_building(cell: Vector2i) -> Building:
 
 
 func _set_deposit_tile(c: Vector2i) -> void:
-	var type: String = gen.deposits[c].type
-	var variant := posmod(hash(c), Items.VARIANTS)
+	var d: Dictionary = gen.deposits[c]
+	var type: String = d.type
+	var variant := _variant_for(type, c, d.size)
 	if Items.is_tree(type):
-		deposit_layer.set_cell(c, _tree_source_id, Vector2i(Items.TREE_SHEET.find(type), variant))
+		tree_layer.set_cell(c, _tree_source_id, Vector2i(Items.TREE_SHEET.find(type), variant), d.jitter)
 	else:
-		deposit_layer.set_cell(c, _deposit_source_id, Vector2i(Items.DEPOSIT_SHEET.find(type), variant))
+		deposit_layer.set_cell(c, _deposit_source_id, Vector2i(Items.DEPOSIT_SHEET.find(type), variant), d.jitter)
+
+
+## Sheet row for a deposit of this size: the cluster anchor gets the biggest sprite.
+func _variant_for(type: String, c: Vector2i, size: int) -> int:
+	var rank: Array = _variant_rank[type]
+	if size >= 2:
+		return rank[2]
+	if size == 1:
+		return rank[1]
+	return rank[posmod(hash(c), 2)]
+
+
+## Sheet rows of one column ordered by painted area, smallest first.
+func _rank_variants(tex: Texture2D, cell: Vector2i, col: int) -> Array:
+	var img := tex.get_image()
+	var areas := []
+	for row in Items.VARIANTS:
+		var used := img.get_region(Rect2i(col * cell.x, row * cell.y, cell.x, cell.y)).get_used_rect()
+		areas.append([used.get_area(), row])
+	areas.sort()
+	return areas.map(func(a: Array) -> int: return a[1])
+
+
+func _erase_resource(c: Vector2i) -> void:
+	deposit_layer.erase_cell(c)
+	tree_layer.erase_cell(c)
+
+
+## One y-sorted layer of rendered sprites; deposits and trees differ in scale and ground handling.
+func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet, baked_ground: bool) -> TileMapLayer:
+	var layer := TileMapLayer.new()
+	layer.name = layer_name
+	layer.y_sort_enabled = true
+	layer.scale = Vector2.ONE * layer_scale
+	layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	layer.tile_set = ts
+	var mat := ShaderMaterial.new()
+	mat.shader = RESOURCE_SHADER
+	mat.set_shader_parameter("baked_ground", baked_ground)
+	mat.set_shader_parameter("cell_h", DEPOSIT_CELL.y if baked_ground else TREE_CELL.y)
+	mat.set_shader_parameter("ground", DEPOSIT_ANCHOR.y if baked_ground else TREE_ANCHOR.y)
+	mat.set_shader_parameter("reach_px", 45.0 if baked_ground else 70.0)
+	layer.material = mat
+	(objects_parent if objects_parent else self).add_child(layer)
+	return layer
 
 
 # --- Placeholder art -------------------------------------------------------
@@ -236,35 +292,53 @@ func _paint_ground(img: Image, origin: Vector2i, base: Color, noise: FastNoiseLi
 
 func _make_deposit_tileset() -> TileSet:
 	var ts := TileSet.new()
+	ts.tile_size = Vector2i(DEPOSIT_TILE, DEPOSIT_TILE)
+	ts.add_physics_layer()
+	# Rocks block most of their cell (shape in deposit render px).
+	var blob := PackedVector2Array()
+	for k in 8:
+		var dir := Vector2.from_angle(k * TAU / 8.0)
+		blob.append(dir * Vector2(120, 80) + Vector2(0, DEPOSIT_GROUND_DROP - 16))
+	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, DEPOSIT_ANCHOR, blob, DEPOSIT_GROUND_DROP, DEPOSIT_SCALE)
+	return ts
+
+
+func _make_tree_tileset() -> TileSet:
+	var ts := TileSet.new()
 	ts.tile_size = Vector2i(RES_TILE, RES_TILE)
 	ts.add_physics_layer()
-	# Rocks block most of their cell; trees only at the trunk.
-	var blob := PackedVector2Array()
+	# Trees only block at the trunk.
 	var trunk := PackedVector2Array()
 	for k in 8:
 		var dir := Vector2.from_angle(k * TAU / 8.0)
-		blob.append(dir * Vector2(60, 40) + Vector2(0, GROUND_DROP - 8))
 		trunk.append(dir * Vector2(30, 20) + Vector2(0, GROUND_DROP))
-	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, DEPOSIT_ANCHOR, blob)
-	_tree_source_id = _add_sheet(ts, TREE_SHEET, Items.TREE_SHEET.size(), TREE_CELL, TREE_ANCHOR, trunk)
+	_tree_source_id = _add_sheet(ts, TREE_SHEET, Items.TREE_SHEET.size(), TREE_CELL, TREE_ANCHOR, trunk, GROUND_DROP, RES_SCALE)
 	return ts
 
 
 ## Adds one sheet (columns = types, rows = variants) as an atlas source.
 ## Each tile is shifted so the rendered ground point lands just below the cell centre.
-func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, anchor: Vector2i, shape: PackedVector2Array) -> int:
+## Alternative tile j is the same sprite moved by JITTERS[j] (world px, converted by the layer scale).
+func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, anchor: Vector2i, shape: PackedVector2Array, ground_drop: int, layer_scale: float) -> int:
 	var src := TileSetAtlasSource.new()
 	src.texture = tex
 	src.texture_region_size = cell
 	var id := ts.add_source(src)
-	var origin := Vector2i(0, anchor.y - cell.y / 2 - GROUND_DROP)
+	var origin := Vector2i(0, anchor.y - cell.y / 2 - ground_drop)
 	for col in cols:
 		for row in Items.VARIANTS:
 			var coords := Vector2i(col, row)
 			src.create_tile(coords)
-			var td := src.get_tile_data(coords, 0)
-			td.texture_origin = origin
-			td.y_sort_origin = GROUND_DROP
-			td.add_collision_polygon(0)
-			td.set_collision_polygon_points(0, 0, shape)
+			for j in JITTERS.size():
+				if j > 0:
+					src.create_alternative_tile(coords, j)
+				var off := JITTERS[j] / layer_scale  # render px
+				var td := src.get_tile_data(coords, j)
+				td.texture_origin = origin - Vector2i(off)  # positive origin moves the sprite up/left
+				td.y_sort_origin = ground_drop + int(off.y)
+				td.add_collision_polygon(0)
+				var moved := PackedVector2Array()
+				for pt in shape:
+					moved.append(pt + off * 0.5)  # half shift keeps the blob mostly in its own cell
+				td.set_collision_polygon_points(0, 0, moved)
 	return id
