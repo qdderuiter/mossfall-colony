@@ -1,24 +1,22 @@
-extends Node2D
-## Sets up a run: generates the world, spawns the player, wires the HUD.
+extends Node3D
+## Sets up a run: generates the world, spawns the player, wires the HUD. The game logic lives in
+## the hidden 2D `Logic` layer (World, Objects with the players and buildings); everything
+## you see is 3D: terrain chunks, sun, camera and the stop-gap views.
 
 @export var world_seed := 0  # 0 = random each run
 
-@onready var world: World = $World
-@onready var objects: Node2D = $Objects
+@onready var world: World = $Logic/World
+@onready var objects: Node2D = $Logic/Objects
 @onready var hud = $HUD
 
 var gen: WorldGen
-var _night: CanvasModulate
-
-const NIGHT_TINT := Color(0.38, 0.42, 0.68)
-const DUSK_TINT := Color(1.0, 0.78, 0.62)
+var camera: CameraRig
+var light: WorldLight
+var views: StopgapViews
 
 
 func _process(_delta: float) -> void:
-	var light := GameClock.daylight()
-	# warm tint around dawn and dusk, cool blue at night
-	var warm: float = 1.0 - abs(light - 0.5) * 2.0 if light > 0.0 and light < 1.0 else 0.0
-	_night.color = NIGHT_TINT.lerp(Color.WHITE, light).lerp(DUSK_TINT, warm * 0.5)
+	light.set_daylight(GameClock.daylight())
 
 
 func _ready() -> void:
@@ -29,19 +27,21 @@ func _ready() -> void:
 	world.objects_parent = objects
 	world.build(gen)
 	world.place_building("crash_pod", gen.spawn_cell)
-	_night = CanvasModulate.new()
-	add_child(_night)
-	add_child(_make_post_fx())
+	$Terrain.add_child(world.terrain_view)
+	light = WorldLight.new()
+	add_child(light)
+	views = StopgapViews.new()
+	add_child(views)
+	views.setup(world, world.terrain_view)
 	var c1 := GameSession.character_for(1)  # chosen on the character select screen
 	var p1 := spawn_player(1, c1.suit, c1.accent)
-	var cam := CameraRig.new()
-	cam.player = p1
+	camera = CameraRig.new()
+	camera.player = p1
+	camera.terrain = world.terrain_view
 	var rect := world.map_rect()
-	cam.limit_left = int(rect.position.x)
-	cam.limit_top = int(rect.position.y)
-	cam.limit_right = int(rect.end.x)
-	cam.limit_bottom = int(rect.end.y)
-	p1.add_child(cam)
+	camera.limit = Rect2(Space.to_3d(rect.position).x, Space.to_3d(rect.position).z,
+		rect.size.x * Space.PX_TO_M, rect.size.y * Space.PX_TO_M)
+	add_child(camera)
 	var ambience := Ambience.new()
 	ambience.world = world
 	ambience.player = p1
@@ -60,30 +60,6 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 	p.global_position = world.center_of(gen.spawn_cell + Vector2i(0, 1)) + Vector2((index - 1) * 40, 8)
 	objects.add_child(p)
 	hud.add_player(p)
+	if views != null:
+		views.add_player(p)
 	return p
-
-
-## Final grade over the world (not the HUD): soft bloom on bright water and
-## highlights, a touch more contrast and colour so sprites and ground sit together.
-func _make_post_fx() -> WorldEnvironment:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CANVAS
-	env.background_canvas_max_layer = 0  # the HUD (layer 1) stays crisp
-	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_strength = 1.0
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 0.82
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	env.set_glow_level(1, 0.0)
-	env.set_glow_level(2, 1.0)
-	env.set_glow_level(3, 0.6)
-	env.set_glow_level(4, 0.3)
-	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.06
-	env.adjustment_brightness = 1.0
-	var we := WorldEnvironment.new()
-	we.name = "PostFX"
-	we.environment = env
-	return we

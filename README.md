@@ -1,6 +1,6 @@
 # Planet Colony Survivor
 
-A cozy 2D colony sim prototype made with **Godot 4.7**. You crash-land on a lush alien planet, mine resources and build a colony.
+A cozy colony sim prototype (game logic in 2D, being ported to a 3D view, see `docs/plan-3d-port.md`) made with **Godot 4.7**. You crash-land on a lush alien planet, mine resources and build a colony.
 
 Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
@@ -31,8 +31,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `scenes/main.tscn` | The game scene |
 | `scripts/audio/`, `assets/audio/` | Ambient soundscape and footsteps; sounds are synthesised by `tools/audio/make_sounds.py` |
 | `scripts/core/` | Items, input setup, inventory |
-| `scripts/world/` | Map generator, map builder, item pickups |
-| `scripts/player/` | Player character, colonist sprite and its recolor shader |
+| `scripts/world/` | Map generator, map builder, item pickups; `space.gd` (the one 2D logic to 3D metres mapping), `terrain_view.gd` + `terrain3d.gdshader` (terrain chunk meshes), `world_light.gd` (sun, environment), `stopgap_views.gd` (temporary 3D stand-ins) |
+| `scripts/player/` | Player character, orthographic 3D camera rig, colonist sprite and its recolor shader |
 | `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
 | `assets/resources/` | Rendered ore, mineral and tree sprite sheets |
 | `tools/blender/` | Blender scripts that model and render the colonist, ores and trees, and export them as 3D models |

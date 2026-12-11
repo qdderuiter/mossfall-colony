@@ -1,76 +1,131 @@
 class_name TerrainView
-extends Sprite2D
-## Draws the planet surface with one shader instead of square tiles, so biomes
-## melt into each other and water moves. The TileMapLayer in World still holds
-## the cells for collision and lookups; it just isn't drawn.
+extends Node3D
+## Draws the planet surface as 32x32-cell chunk meshes sharing one spatial shader, so biomes
+## melt into each other and ponds sit lower than the ground. The TileMapLayer in World still
+## holds the cells for collision and lookups; it is never drawn.
 
-const SHADER := preload("res://scripts/world/terrain.gdshader")
+const SHADER := preload("res://scripts/world/terrain3d.gdshader")
+const CHUNK_CELLS := 32  # cells per chunk side
+const SUBDIV := 2  # vertices per cell side; relief is baked per cell so more would add nothing
 const DEPTH_CELLS := 6.0  # water this many cells from land counts as fully deep
-const SHADE_RADIUS := 3  # cells: how far a tree or rock tints the ground around it
-const SHADE_REACH := 3.2  # distance at which that influence reaches zero
-# Seed offsets and frequencies of the baked relief noise.
+# Relief in metres. Rolling hills come from noise, highlands and jungle sit higher, ponds are
+# sunk below the shore so they get banks.
 const HILL_SEED := 777
-const HILL_FREQ := 0.035
-const RIDGE_FREQ := 0.07
+const HILL_FREQ := 0.18
+const HILL_M := 0.3
+const HIGHLAND_M := 0.5
+const JUNGLE_M := 0.12
+const BANK_M := 0.8
+const HEIGHT_MIN_M := -1.2  # chunk bounding box, so culling never clips the displaced ground
+const HEIGHT_MAX_M := 1.2
 
+var material: ShaderMaterial
+var chunks: Array[MeshInstance3D] = []
 var _gen: WorldGen
+var _height_img: Image
 var _deposit_img: Image
 var _deposit_tex: ImageTexture
-var _deposit_off_img: Image
-var _deposit_off_tex: ImageTexture
-var _shade_img: Image
-var _shade_tex: ImageTexture
 
 
-func setup(gen: WorldGen, tile: int) -> void:
+func setup(gen: WorldGen) -> void:
 	name = "TerrainView"
-	centered = false
-	scale = Vector2.ONE * tile
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var land_img := _land_weights(gen)
-	texture = ImageTexture.create_from_image(land_img)
-	var mat := ShaderMaterial.new()
-	mat.shader = SHADER
-	mat.set_shader_parameter("land_tex", texture)
-	mat.set_shader_parameter("water_tex", ImageTexture.create_from_image(_water_data(gen)))
-	mat.set_shader_parameter("map_cells", float(WorldGen.SIZE))
 	_gen = gen
+	var land_img := _land_weights(gen)
+	var water_img := _water_data(gen)
+	_height_img = _height_map(gen, land_img, water_img)
 	_deposit_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
-	_deposit_off_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
 	for c in gen.deposits:
 		_paint_deposit(c)
 	_deposit_tex = ImageTexture.create_from_image(_deposit_img)
-	_deposit_off_tex = ImageTexture.create_from_image(_deposit_off_img)
-	mat.set_shader_parameter("deposit_tex", _deposit_tex)
-	mat.set_shader_parameter("deposit_off_tex", _deposit_off_tex)
-	_bake_shade()
-	_shade_tex = ImageTexture.create_from_image(_shade_img)
-	mat.set_shader_parameter("shade_tex", _shade_tex)
-	mat.set_shader_parameter("height_tex", ImageTexture.create_from_image(_height_map(gen, land_img)))
-	material = mat
+	material = ShaderMaterial.new()
+	material.shader = SHADER
+	material.set_shader_parameter("land_tex", ImageTexture.create_from_image(land_img))
+	material.set_shader_parameter("water_tex", ImageTexture.create_from_image(water_img))
+	material.set_shader_parameter("height_tex", ImageTexture.create_from_image(_height_img))
+	material.set_shader_parameter("deposit_tex", _deposit_tex)
+	material.set_shader_parameter("map_cells", float(WorldGen.SIZE))
+	material.set_shader_parameter("cell_m", Space.CELL_M)
+	var n := WorldGen.SIZE / CHUNK_CELLS
+	for cy in n:
+		for cx in n:
+			var mi := MeshInstance3D.new()
+			mi.name = "Chunk_%d_%d" % [cx, cy]
+			mi.mesh = _chunk_mesh(Vector2i(cx, cy) * CHUNK_CELLS)
+			mi.material_override = material
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # flat enough to skip
+			add_child(mi)
+			chunks.append(mi)
 
 
 ## Refresh the disturbed ground under one cell after a deposit appears or is mined out.
 func update_deposit(cell: Vector2i) -> void:
 	_paint_deposit(cell)
 	_deposit_tex.update(_deposit_img)
-	_deposit_off_tex.update(_deposit_off_img)
-	for y in range(cell.y - SHADE_RADIUS, cell.y + SHADE_RADIUS + 1):
-		for x in range(cell.x - SHADE_RADIUS, cell.x + SHADE_RADIUS + 1):
-			if _gen.in_bounds(Vector2i(x, y)):
-				_shade_img.set_pixel(x, y, _shade_at(Vector2i(x, y)))
-	_shade_tex.update(_shade_img)
+
+
+func set_daylight(light: float) -> void:
+	material.set_shader_parameter("sun", light)
+
+
+## Ground height in metres at a point given in cell units (a cell centre is x + 0.5). This
+## samples the same baked texture as the shader, so props placed with it sit on the mesh.
+func height_at(cell_pos: Vector2) -> float:
+	var n := WorldGen.SIZE
+	var p := cell_pos - Vector2(0.5, 0.5)  # texel i holds the cell centre i + 0.5
+	var x0 := clampi(int(floor(p.x)), 0, n - 1)
+	var y0 := clampi(int(floor(p.y)), 0, n - 1)
+	var x1 := mini(x0 + 1, n - 1)
+	var y1 := mini(y0 + 1, n - 1)
+	var fx := clampf(p.x - x0, 0.0, 1.0)
+	var fy := clampf(p.y - y0, 0.0, 1.0)
+	var top := lerpf(_height_img.get_pixel(x0, y0).r, _height_img.get_pixel(x1, y0).r, fx)
+	var bottom := lerpf(_height_img.get_pixel(x0, y1).r, _height_img.get_pixel(x1, y1).r, fx)
+	return lerpf(top, bottom, fy)
+
+
+## Ground height in metres under a 2D logic position (px).
+func height_at_px(px: Vector2) -> float:
+	return height_at(px / float(World.TILE))
+
+
+## One flat grid of CHUNK_CELLS cells. The shader lifts the vertices, so the box is set by hand.
+func _chunk_mesh(origin: Vector2i) -> ArrayMesh:
+	var cnt := CHUNK_CELLS * SUBDIV
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	verts.resize((cnt + 1) * (cnt + 1))
+	uvs.resize(verts.size())
+	for j in cnt + 1:
+		for i in cnt + 1:
+			var cell := Vector2(origin) + Vector2(i, j) / float(SUBDIV)
+			var k := j * (cnt + 1) + i
+			verts[k] = Vector3(cell.x * Space.CELL_M, 0.0, cell.y * Space.CELL_M)
+			uvs[k] = cell / float(WorldGen.SIZE)
+	for j in cnt:
+		for i in cnt:
+			var a := j * (cnt + 1) + i
+			idx.append_array([a, a + 1, a + cnt + 1, a + 1, a + cnt + 2, a + cnt + 1])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var size_m := CHUNK_CELLS * Space.CELL_M
+	mesh.custom_aabb = AABB(Vector3(origin.x * Space.CELL_M, HEIGHT_MIN_M, origin.y * Space.CELL_M),
+		Vector3(size_m, HEIGHT_MAX_M - HEIGHT_MIN_M, size_m))
+	return mesh
 
 
 ## Per cell: RGB ground tint from the deposit's colour, A its kind (rock, plant or tree).
-## The offset image holds RG the sprite's jitter (in cells, +0.5) and B its size / 2.
 func _paint_deposit(c: Vector2i) -> void:
 	if not _gen.in_bounds(c):
 		return
 	var d: Dictionary = _gen.deposits.get(c, {})
 	if d.is_empty():
 		_deposit_img.set_pixelv(c, Color(0, 0, 0, 0))
-		_deposit_off_img.set_pixelv(c, Color(0.5, 0.5, 0, 0))
 		return
 	var col: Color = Items.DEPOSITS[d.type].color
 	var kind := 1.0
@@ -79,95 +134,33 @@ func _paint_deposit(c: Vector2i) -> void:
 	elif d.type == "plant":
 		kind = 0.66
 	_deposit_img.set_pixelv(c, Color(col.r, col.g, col.b, kind))
-	var jit: Vector2 = World.JITTERS[d.jitter] / float(World.TILE)
-	_deposit_off_img.set_pixelv(c, Color(jit.x + 0.5, jit.y + 0.5, d.size / 2.0, 1.0))
 
 
-## Soft influence of one deposit on a cell `d` cells away (1 on top, 0 at SHADE_REACH).
-func _shade_weight(d: Vector2i) -> float:
-	return 1.0 - smoothstep(0.0, SHADE_REACH, Vector2(d).length())
-
-
-## Shade value of one cell: R tree proximity, G rock proximity (summed, then clamped).
-func _shade_at(c: Vector2i) -> Color:
-	var tree := 0.0
-	var rock := 0.0
-	for dy in range(-SHADE_RADIUS, SHADE_RADIUS + 1):
-		for dx in range(-SHADE_RADIUS, SHADE_RADIUS + 1):
-			var d: Dictionary = _gen.deposits.get(c + Vector2i(dx, dy), {})
-			if d.is_empty():
-				continue
-			var w := _shade_weight(Vector2i(dx, dy))
-			if Items.is_tree(d.type):
-				tree += w
-			elif d.type != "plant":
-				rock += w
-	return Color(minf(tree * 0.6, 1.0), minf(rock * 0.8, 1.0), 0.0, 1.0)
-
-
-## Bakes the tree and rock proximity image by splatting every deposit once.
-func _bake_shade() -> void:
-	_shade_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGB8)
-	var n := WorldGen.SIZE
-	var acc := PackedFloat32Array()
-	acc.resize(n * n * 2)
-	for c: Vector2i in _gen.deposits:
-		var d: Dictionary = _gen.deposits[c]
-		var ch := 0 if Items.is_tree(d.type) else 1
-		if ch == 1 and d.type == "plant":
-			continue
-		for dy in range(-SHADE_RADIUS, SHADE_RADIUS + 1):
-			for dx in range(-SHADE_RADIUS, SHADE_RADIUS + 1):
-				var m := c + Vector2i(dx, dy)
-				if _gen.in_bounds(m):
-					acc[(m.y * n + m.x) * 2 + ch] += _shade_weight(Vector2i(dx, dy))
-	for y in n:
-		for x in n:
-			var k := (y * n + x) * 2
-			_shade_img.set_pixel(x, y, Color(minf(acc[k] * 0.6, 1.0), minf(acc[k + 1] * 0.8, 1.0), 0.0))
-
-
-## Baked fake height (0 hollow .. 1 hill): rolling noise plus ridges, raised in highlands
-## and jungle, sunk toward water. Half-float so the shader's finite-difference normals stay smooth.
-func _height_map(gen: WorldGen, land: Image) -> Image:
+## Ground height in metres per cell centre (float image): noise hills, raised highlands and
+## jungle, lakes and sea sunk below the shore. Same recipe the spike did in the vertex shader.
+func _height_map(gen: WorldGen, land: Image, water: Image) -> Image:
 	var n := WorldGen.SIZE
 	var hills := FastNoiseLite.new()
 	hills.seed = gen.seed_value + HILL_SEED
 	hills.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	hills.fractal_octaves = 4
+	hills.fractal_octaves = 3
 	hills.frequency = HILL_FREQ
-	var ridges := FastNoiseLite.new()
-	ridges.seed = gen.seed_value + HILL_SEED + 1
-	ridges.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	ridges.fractal_octaves = 2
-	ridges.frequency = RIDGE_FREQ
 	var h := PackedFloat32Array()
 	h.resize(n * n)
 	for y in n:
 		for x in n:
 			var lw := land.get_pixel(x, y)
-			var v := 0.55 * hills.get_noise_2d(x, y) + 0.25 * (1.0 - absf(ridges.get_noise_2d(x, y)) * 2.0)
-			v += 0.45 * lw.b + 0.15 * lw.g
-			if gen.is_water(Vector2i(x, y)):
-				v -= 0.4
-			h[y * n + x] = v
+			var wt := water.get_pixel(x, y)
+			var rolling := hills.get_noise_2d(x, y) * HILL_M + lw.b * HIGHLAND_M + lw.g * JUNGLE_M
+			var land_part := 1.0 - smoothstep(0.35, 0.6, wt.r)
+			var bank := BANK_M * smoothstep(0.3, 0.62, wt.r) * (0.6 + 0.4 * wt.g)
+			h[y * n + x] = rolling * land_part - bank
 	h = _blur(h, n, 1)
-	h = _blur(h, n, 1)
-	var lo := INF
-	var hi := -INF
-	for v in h:
-		lo = minf(lo, v)
-		hi = maxf(hi, v)
-	var img := Image.create(n, n, false, Image.FORMAT_RH)
+	var img := Image.create(n, n, false, Image.FORMAT_RF)
 	for y in n:
 		for x in n:
-			var t := (h[y * n + x] - lo) / maxf(hi - lo, 0.001)
-			img.set_pixel(x, y, Color(t, 0.0, 0.0))
+			img.set_pixel(x, y, Color(h[y * n + x], 0.0, 0.0))
 	return img
-
-
-func set_daylight(light: float) -> void:
-	(material as ShaderMaterial).set_shader_parameter("sun", light)
 
 
 ## R meadow (red plains), G jungle, B highlands, A shore, softened so biomes blend.
