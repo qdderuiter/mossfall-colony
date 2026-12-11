@@ -10,6 +10,8 @@ const DEPTH_CELLS := 6.0  # water this many cells from land counts as fully deep
 var _gen: WorldGen
 var _deposit_img: Image
 var _deposit_tex: ImageTexture
+var _deposit_off_img: Image
+var _deposit_off_tex: ImageTexture
 
 
 func setup(gen: WorldGen, tile: int) -> void:
@@ -25,10 +27,13 @@ func setup(gen: WorldGen, tile: int) -> void:
 	mat.set_shader_parameter("map_cells", float(WorldGen.SIZE))
 	_gen = gen
 	_deposit_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
+	_deposit_off_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
 	for c in gen.deposits:
 		_paint_deposit(c)
 	_deposit_tex = ImageTexture.create_from_image(_deposit_img)
+	_deposit_off_tex = ImageTexture.create_from_image(_deposit_off_img)
 	mat.set_shader_parameter("deposit_tex", _deposit_tex)
+	mat.set_shader_parameter("deposit_off_tex", _deposit_off_tex)
 	material = mat
 
 
@@ -36,15 +41,18 @@ func setup(gen: WorldGen, tile: int) -> void:
 func update_deposit(cell: Vector2i) -> void:
 	_paint_deposit(cell)
 	_deposit_tex.update(_deposit_img)
+	_deposit_off_tex.update(_deposit_off_img)
 
 
 ## Per cell: RGB ground tint from the deposit's colour, A its kind (rock, plant or tree).
+## The offset image holds RG the sprite's jitter (in cells, +0.5) and B its size / 2.
 func _paint_deposit(c: Vector2i) -> void:
 	if not _gen.in_bounds(c):
 		return
 	var d: Dictionary = _gen.deposits.get(c, {})
 	if d.is_empty():
 		_deposit_img.set_pixelv(c, Color(0, 0, 0, 0))
+		_deposit_off_img.set_pixelv(c, Color(0.5, 0.5, 0, 0))
 		return
 	var col: Color = Items.DEPOSITS[d.type].color
 	var kind := 1.0
@@ -53,6 +61,8 @@ func _paint_deposit(c: Vector2i) -> void:
 	elif d.type == "plant":
 		kind = 0.66
 	_deposit_img.set_pixelv(c, Color(col.r, col.g, col.b, kind))
+	var jit: Vector2 = World.JITTERS[d.jitter] / float(World.TILE)
+	_deposit_off_img.set_pixelv(c, Color(jit.x + 0.5, jit.y + 0.5, d.size / 2.0, 1.0))
 
 
 func set_daylight(light: float) -> void:

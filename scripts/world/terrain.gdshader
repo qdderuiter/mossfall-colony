@@ -7,6 +7,7 @@ shader_type canvas_item;
 
 uniform sampler2D land_tex : filter_linear, repeat_disable;
 uniform sampler2D water_tex : filter_linear, repeat_disable;
+uniform sampler2D deposit_off_tex : filter_nearest, repeat_disable;  // per cell: RG sprite jitter in cells + 0.5, B size / 2
 uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // per cell: RGB tint, A kind (1 rock, 0.66 plant, 0.33 tree)
 uniform float map_cells = 256.0;
 uniform float sun = 1.0;  // 0 at night, 1 in daylight
@@ -225,11 +226,12 @@ vec3 deposit_ground(vec3 col, vec2 cell, float light) {
 			if (d.a < 0.1) continue;
 			bool rock = d.a > 0.8;
 			bool tree = d.a < 0.5;
-			vec2 ctr = vec2(n) + vec2(0.5, 0.6);
+			vec4 off = texelFetch(deposit_off_tex, n, 0);
+			vec2 ctr = vec2(n) + vec2(0.5, 0.6) + (off.rg - 0.5);
 			vec2 rel = (cell - ctr) * vec2(1.0, 1.45);
 			float r = length(rel);
 			float wob = fbm(cell * 3.0 + vec2(float(n.x) * 3.1, float(n.y) * 1.7), 3);
-			float radius = rock ? 0.46 : (tree ? 0.36 : 0.3);
+			float radius = (rock ? 0.46 : (tree ? 0.36 : 0.3)) * mix(0.75, 1.2, off.b);
 			float edge = radius * (0.65 + 0.7 * wob);
 			// soil fades out into the grass instead of ending in a hard rim
 			float p = 1.0 - smoothstep(edge * 0.45, edge, r);
