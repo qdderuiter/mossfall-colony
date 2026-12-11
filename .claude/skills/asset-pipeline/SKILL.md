@@ -35,6 +35,12 @@ Always read the current numbers (cell sizes, scales, anchors, column order) from
 - Take a "before" shot from main first. Then use the xvfb command in CLAUDE.md at `seed=42`, `zoom=1.25` and `2.0`, with `region=` for each region the art appears in, `elapsed=` for dusk, `mine=`/`walk=` for colonist art, `demo=1` for buildings.
 - Read every image yourself. Put before/after in the PR.
 
+## 3D models (phase B of the 3D port)
+- `tools/blender/export_glb.py` exports glTF to `assets/models/` headless in the container (`pip install bpy pillow numpy` in a venv; no Blender install, no MCP, no PC). One asset takes about 3 minutes (Cycles bake), so run long batches with `nohup` in the background.
+- Fix the look in the generator (`resource_sprites.py`, `colonist_sprites.py`, `building_models.py`) or in `DEPOSIT_TUNE` (post-bake colour: saturation cap, gain, highlight cap), never by hand in Blender.
+- Check with `tests/model_sheet.tscn` (see README, 3D models), Read the image, run `godot --headless --path . --import` first so new glb files get `.import` files, and commit those.
+- Sprite-only things are not exported (`res_*` objects: ground, soil mound, grass). Front of a model is +Z; colonist slots are `tint_*` materials.
+
 ## Acceptance checklist
 - [ ] Rendered by a committed script with the shared camera and lights; scale matches colonist and trees.
 - [ ] Colours via `_lin()`, fitting the warm sun and green/teal terrain.

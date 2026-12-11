@@ -35,7 +35,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `scripts/player/` | Player character, colonist sprite and its recolor shader |
 | `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
 | `assets/resources/` | Rendered ore, mineral and tree sprite sheets |
-| `tools/blender/` | Blender scripts that model and render the colonist, ores and trees |
+| `tools/blender/` | Blender scripts that model and render the colonist, ores and trees, and export them as 3D models |
+| `assets/models/` | glTF models for the 3D port: `trees/`, `deposits/`, `buildings/`, `characters/` (see 3D models below) |
 | `scripts/buildings/` | Crash pod, crate, smelter, drill, drone hub and drones, solar panel, battery, oxygen generator |
 | `scripts/ui/` | HUD, and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
@@ -47,6 +48,28 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 - **Day and night:** a day lasts 10 minutes at 1x.
 
 The colonist, ores and trees are rendered in Blender; terrain and buildings are still placeholder, painted in code.
+
+## 3D models
+
+The game is moving to 3D (`docs/plan-3d-port.md`). `tools/blender/export_glb.py` turns the same generators
+into glTF models under `assets/models/`, headless, with no Blender install:
+
+```
+python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
+/tmp/venv/bin/python tools/blender/export_glb.py --asset copper          # one asset
+/tmp/venv/bin/python tools/blender/export_glb.py --asset deposits        # or trees, buildings, colonist, all
+```
+
+- Minerals and trees: Cycles bakes colour + normal (and ambient occlusion for minerals) into one atlas per
+  model and decimates it (about 3 minutes per asset). Tree crowns are alpha leaf cards (`foliage.py`); every tree
+  also has a `_lod` model. The sprite scene's soil mound and grass are not exported: the terrain draws soil rings.
+- Buildings and the drone (`building_models.py`) are original low-poly models. Part names carry hints: `anim_*`
+  nodes are rotated by the game, `lamp_*` empties get an OmniLight3D, `emit_*` materials glow.
+- The colonist has `idle`, `walk` and `mine` animations, the pick as nodes `pick_*`, and recolour slots named
+  `tint_suit__*`, `tint_visor__*`, `tint_accent__*` that `ModelLoader.tint_colonist` multiplies per preset.
+- Model paths: `Items.model_path()`, `Buildings.DEFS[id].model`, `Buildings.DRONE_MODEL`, `Characters.MODEL`.
+  Load with `ModelLoader.instance(path)` (fixes leaf alpha). Contact sheets:
+  `xvfb-run -a godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist`.
 
 ## Colonist art
 

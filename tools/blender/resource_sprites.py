@@ -967,11 +967,11 @@ def build_copper(rng, v):
                      flake={"color": (0.85, 0.45, 0.24), "scale": 50.0, "size": 0.18, "metal": 1.0, "rough": 0.28})
     objs = rock_stack("cu", host, rng, base=(0.55, 0.48, 0.36), pieces=3, cuts=8, rubble=10)
     mal = mat_malachite("malachite", seed=v * 2.7)
-    azur = mat_simple("azurite", (0.06, 0.16, 0.58), rough=0.3, coat=0.5, bump=0.4, scale=60)
+    azur = mat_simple("azurite", (0.09, 0.22, 0.40), rough=0.35, coat=0.3, bump=0.4, scale=60)  # deep teal-blue, not a bright blue dot
     bm, ba = bmesh.new(), bmesh.new()
 
     def put(loc, nrm):
-        if rng.random() < 0.8:
+        if rng.random() < 0.9:
             # botryoidal cluster: a few overlapping beads
             c0 = loc + nrm * 0.015
             r0 = rng.uniform(0.022, 0.04)
@@ -979,7 +979,7 @@ def build_copper(rng, v):
                 blob_bm(bm, c0 + Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.2, 0.6))) * r0,
                         r0 * rng.uniform(0.5, 0.9), rng, squash=0.8, lumpy=0.1, sub=2)
         else:
-            blob_bm(ba, loc + nrm * 0.01, rng.uniform(0.02, 0.04), rng, squash=0.6, lumpy=0.3)
+            blob_bm(ba, loc + nrm * 0.01, rng.uniform(0.015, 0.03), rng, squash=0.6, lumpy=0.3)
     scatter_on(objs[0], rng, 30, put, 0.3)
     scatter_on(objs[1], rng, 10, put, 0.3)
     _obj("malachite", bm, [mal])
@@ -1049,31 +1049,31 @@ def build_gold(rng, v):
                        streak=(0.52, 0.46, 0.40), streak_amt=0.5,
                        vein={"color": (1.0, 0.74, 0.22), "scale": 3.2, "width": 0.06, "metal": 1.0, "rough": 0.2})
     objs = rock_stack("au", quartz, rng, base=(0.5, 0.44, 0.38), pieces=3, cuts=9, bumpy=0.16, rubble=12)
-    gold = mat_simple("gold", (1.0, 0.72, 0.26), rough=0.18, metal=1.0, bump=0.6, scale=70, var=0.15)
+    gold = mat_simple("gold", (1.0, 0.76, 0.30), rough=0.2, metal=1.0, bump=0.6, scale=70, var=0.15)
     bm = bmesh.new()
-    scatter_on(objs[0], rng, 12, lambda l, n: blob_bm(bm, l + n * 0.005, rng.uniform(0.016, 0.034), rng, squash=0.55, lumpy=0.6), 0.25)
-    for i in range(3):
+    scatter_on(objs[0], rng, 24, lambda l, n: blob_bm(bm, l + n * 0.005, rng.uniform(0.03, 0.06), rng, squash=0.6, lumpy=0.6), 0.2)
+    for i in range(5):
         a = rng.uniform(0, math.tau)
-        blob_bm(bm, (math.cos(a) * 0.6, math.sin(a) * 0.5, 0.012), rng.uniform(0.02, 0.035), rng, squash=0.6, lumpy=0.5)
+        blob_bm(bm, (math.cos(a) * 0.6, math.sin(a) * 0.5, 0.03), rng.uniform(0.045, 0.07), rng, squash=0.7, lumpy=0.5)
     _obj("au_nuggets", bm, [gold])
 
 
 def build_titanium(rng, v):
     """Dark ilmenite / rutile blocks with a cool silvery metallic sheen and bright edges."""
-    m = mat_rock2("ilmenite", (0.03, 0.035, 0.05), (0.15, 0.16, 0.21), rough=0.34, seed=v * 6.1, strata=0.15,
-                  dust=(0.45, 0.40, 0.34), dust_amt=0.2, moss=0.15, gloss=0.25, grain=0.3, metal=0.45, bump=0.4,
-                  flake={"color": (0.62, 0.68, 0.82), "scale": 46.0, "size": 0.22, "metal": 1.0, "rough": 0.2})
-    rock_stack("ti", m, rng, base=(0.42, 0.38, 0.52), pieces=3, cuts=12, bumpy=0.08, ridge=0.07, round_k=0.014, rubble=12)
+    m = mat_rock2("ilmenite", (0.05, 0.055, 0.075), (0.26, 0.28, 0.36), rough=0.3, seed=v * 6.1, strata=0.15,
+                  dust=(0.45, 0.40, 0.34), dust_amt=0.2, moss=0.15, gloss=0.25, grain=0.3, metal=0.7, bump=0.4,
+                  flake={"color": (0.78, 0.84, 0.95), "scale": 30.0, "size": 0.34, "metal": 1.0, "rough": 0.18})
+    rock_stack("ti", m, rng, base=(0.55, 0.5, 0.6), pieces=3, cuts=12, bumpy=0.08, ridge=0.07, round_k=0.014, rubble=12)
 
 
 def build_salt(rng, v):
     """Off-white salt crust with glassy cubic and stepped halite crystals, some pink."""
-    crust = mat_rock2("salt_crust", (0.58, 0.54, 0.50), (0.92, 0.89, 0.85), rough=0.8, seed=v * 2.2,
+    crust = mat_rock2("salt_crust", (0.46, 0.43, 0.40), (0.80, 0.77, 0.72), rough=0.8, seed=v * 2.2,
                       dust=(0.95, 0.9, 0.85), dust_amt=0.5, moss=0.0, lichen=0.0, grain=0.9, bump=0.6,
                       streak=(0.72, 0.60, 0.54), streak_amt=0.4)
     rock_stack("salt", crust, rng, base=(0.56, 0.5, 0.12), pieces=3, cuts=4, bumpy=0.25, sink=0.12, rubble=14, rubble_size=0.04)
-    xm = mat_gem("halite", (0.96, 0.95, 0.93), transmission=0.8, rough=0.12, cloud=0.3, seed=v)
-    pink = mat_gem("halite_pink", (0.98, 0.68, 0.68), transmission=0.8, rough=0.12, cloud=0.3, seed=v + 3)
+    xm = mat_gem("halite", (0.90, 0.88, 0.82), transmission=0.8, rough=0.12, cloud=0.3, seed=v)
+    pink = mat_gem("halite_pink", (0.94, 0.68, 0.64), transmission=0.8, rough=0.12, cloud=0.3, seed=v + 3)
     for mat, n, tag in ((xm, 18, "w"), (pink, 8, "p")):
         bm = bmesh.new()
         for i in range(n):
@@ -1094,9 +1094,10 @@ def build_lithium(rng, v):
                      dust=(0.82, 0.66, 0.52), dust_amt=0.3, moss=0.5, lichen=0.5, bump=0.5,
                      flake={"color": (0.10, 0.09, 0.10), "scale": 38.0, "size": 0.3, "metal": 0.0, "rough": 0.45})
     objs = rock_stack("li", host, rng, base=(0.52, 0.45, 0.26), pieces=3, cuts=7, rubble=10)
-    xm = mat_gem("spodumene", (0.74, 0.42, 0.86), tip=(0.9, 0.7, 0.95), transmission=0.7, emit=0.1, cloud=0.45, rough=0.1, seed=v)
-    crystal_cluster("spod_a", xm, rng, (0.05, 0.05, 0.12), 9, 0.7, 0.06, spread=0.2, tilt=0.9, sides=4, tip=0.12)
-    crystal_cluster("spod_b", xm, rng, (-0.3, -0.2, 0.05), 5, 0.4, 0.045, spread=0.1, tilt=1.0, sides=4, tip=0.15, up_bias=Vector((-0.5, -0.3, 1)))
+    xm = mat_gem("spodumene", (0.58, 0.26, 0.78), tip=(0.86, 0.62, 0.96), transmission=0.6, emit=0.15, cloud=0.6, rough=0.1, seed=v)
+    crystal_cluster("spod_a", xm, rng, (0.05, 0.05, 0.12), 13, 0.85, 0.075, spread=0.22, tilt=0.8, sides=6, tip=0.25)
+    crystal_cluster("spod_c", xm, rng, (0.3, 0.15, 0.08), 6, 0.5, 0.06, spread=0.12, tilt=0.9, sides=6, tip=0.25, up_bias=Vector((0.5, 0.2, 1)))
+    crystal_cluster("spod_b", xm, rng, (-0.3, -0.2, 0.05), 6, 0.5, 0.055, spread=0.1, tilt=1.0, sides=6, tip=0.25, up_bias=Vector((-0.5, -0.3, 1)))
     mica = mat_simple("mica", (0.75, 0.74, 0.78), rough=0.2, metal=1.0, bump=0.3, scale=60)
     bm = bmesh.new()
     scatter_on(objs[0], rng, 10, lambda l, n: blob_bm(bm, l + n * 0.004, rng.uniform(0.02, 0.04), rng, squash=0.15, lumpy=0.3), 0.3)

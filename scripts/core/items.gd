@@ -59,6 +59,20 @@ const VARIANTS := 3
 const WATER_COLLECT_TIME := 0.9
 
 
+## Path of the glTF model for a deposit or tree type. Plants have three variants (0..2).
+func model_path(deposit_type: String, variant: int = 0) -> String:
+	if is_tree(deposit_type):
+		return "res://assets/models/trees/%s.glb" % deposit_type
+	if deposit_type == "plant":
+		return "res://assets/models/deposits/plant_%d.glb" % (variant % VARIANTS)
+	return "res://assets/models/deposits/%s.glb" % deposit_type
+
+
+## Cheap far-away version of a tree model (same path with `_lod`).
+func lod_model_path(deposit_type: String) -> String:
+	return model_path(deposit_type).replace(".glb", "_lod.glb")
+
+
 func item_name(id: String) -> String:
 	return ITEMS.get(id, {}).get("name", id)
 

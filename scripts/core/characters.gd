@@ -2,6 +2,10 @@ class_name Characters
 ## Preset colonists to pick from on the character select screen.
 ## Roles are flavor only for now; they don't change gameplay.
 
+## Colonist model (suit, visor, accent slots are tinted per preset; see ModelLoader) and its clips.
+const MODEL := "res://assets/models/characters/colonist.glb"
+const ANIMATIONS: Array[String] = ["idle", "walk", "mine"]
+
 const PRESETS: Array[Dictionary] = [
 	{
 		"id": "nova", "name": "Nova Reyes", "role": "Geologist",
