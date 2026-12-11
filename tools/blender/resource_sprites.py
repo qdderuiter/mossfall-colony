@@ -26,12 +26,14 @@ SCENE = "ResourceSprites"
 PPM = 256 / 2.35          # render pixels per metre, same as the colonist
 CAM_PITCH = 42.0          # degrees away from straight down
 SAMPLES = 160
-EXPOSURE = -0.3
+EXPOSURE = -0.6
 VARIANTS = 3
 
 # Cell size and where the ground point under the object lands (px).
-DEPOSIT_CELL = (224, 256)
-DEPOSIT_ANCHOR = (112, 196)
+# Deposits render at 2x (drawn at 0.2x in game) so surface detail survives.
+DEPOSIT_PPM = PPM * 2
+DEPOSIT_CELL = (448, 512)
+DEPOSIT_ANCHOR = (224, 392)
 TREE_CELL = (448, 640)
 TREE_ANCHOR = (224, 560)
 
@@ -606,6 +608,252 @@ def leaf_cloud(leaves, rng, center, radii, count, size, shape="ellipse", up=0.55
                     droop=droop, fold=0.25, shape=shape, segs=5)
 
 
+
+# ================================================================ realistic rock toolkit (v2)
+# Layered geometry (stacked fractured slabs + rubble), a 4-layer weathering material,
+# and a baked soil/grass mound so every deposit is embedded in the ground.
+
+SOIL = (0.30, 0.24, 0.18)       # same as resource_sprite.gdshader / terrain patch
+MOSS = (0.36, 0.50, 0.26)
+SAGE = (0.55, 0.62, 0.48)
+
+
+def _softmax0(e, k):
+    """Smooth max(e, 0): rounds the edges where two cut planes meet."""
+    return 0.5 * (e + math.sqrt(e * e + k * k))
+
+
+def rock_mesh2(rng, size=(0.6, 0.5, 0.42), cuts=7, bumpy=0.2, sink=0.3, sub=7, flat_top=0.0,
+               ridge=0.12, fracture=0.03, round_k=0.03):
+    """Boulder with ridged large relief, voronoi fracture faces and softened cut edges."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    off = Vector((rng.uniform(-50, 50), rng.uniform(-50, 50), rng.uniform(-50, 50)))
+    planes = []
+    for _ in range(cuts):
+        n = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.3, 1.0))).normalized()
+        planes.append((n, rng.uniform(0.55, 0.85)))
+    if flat_top:
+        planes.append((Vector((0, 0, 1)), flat_top))
+    for v in bm.verts:
+        d = v.co.normalized()
+        r = 1.0 + bumpy * _fbm(d * 1.3 + off, 3)
+        # ridged multifractal: sharp crests give a chiselled, not blobby, surface
+        rd = 1.0 - abs(_fbm(d * 2.6 + off * 0.7, 4) * 2.0)
+        r += ridge * rd
+        p = d * r
+        for n, k in planes:
+            e = p.dot(n) - k
+            p = p - n * _softmax0(e, round_k) * 0.96
+        # fracture faces: step in height across voronoi cell borders
+        dist, pts = noise.voronoi(p * 2.0 + off)
+        edge = dist[1] - dist[0]
+        p -= d * fracture * (1.0 - min(1.0, edge * 6.0)) * 0.6
+        p += d * (0.012 * _fbm(d * 9.0 + off, 3))
+        p = Vector((p.x * size[0], p.y * size[1], p.z * size[2]))
+        p.z = max(p.z, -sink * 0.5)
+        v.co = p
+    zmin = min(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co.z -= zmin + sink * 0.5
+    return bm
+
+
+def add_rock2(name, mat, rng, loc=(0, 0, 0), rot_z=None, **kw):
+    ob = _obj(name, rock_mesh2(rng, **kw), [mat])
+    ob.location = loc
+    ob.rotation_euler.z = rng.uniform(0, math.tau) if rot_z is None else rot_z
+    return ob
+
+
+def rock_stack(name, mat, rng, base=(0.5, 0.44, 0.34), pieces=3, sub=7, rubble=14, rubble_ring=(0.45, 0.8),
+               rubble_size=0.05, **kw):
+    """One dominant fractured boulder, 1-3 satellites leaning against it, and a gravel apron."""
+    objs = [add_rock2(name + "_main", mat, rng, size=base, sub=sub, **kw)]
+    for i in range(pieces - 1):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(0.38, 0.55) * base[0] / 0.5
+        sc = rng.uniform(0.35, 0.6)
+        objs.append(add_rock2("%s_s%d" % (name, i), mat, rng, loc=(math.cos(a) * r, math.sin(a) * r * 0.85, 0),
+                              size=(base[0] * sc, base[1] * sc, base[2] * sc * rng.uniform(0.8, 1.2)),
+                              cuts=max(4, kw.get("cuts", 7) - 2), sub=max(5, sub - 1), sink=0.25))
+    for i in range(rubble):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(*rubble_ring)
+        sz = rubble_size * rng.uniform(0.4, 1.3)
+        objs.append(add_rock2("%s_g%d" % (name, i), mat, rng, loc=(math.cos(a) * r, math.sin(a) * r * 0.82, 0),
+                              size=(sz, sz * 0.85, sz * 0.65), cuts=3, sub=4, sink=0.04, bumpy=0.25))
+    return objs
+
+
+def mat_rock2(name, c_dark, c_light, rough=0.8, seed=0.0, strata=0.0, strata_scale=3.0, streak=None,
+              streak_amt=0.5, dust=(0.62, 0.40, 0.28), dust_amt=0.4, moss=0.0, lichen=0.0,
+              lichen_cols=((0.58, 0.64, 0.50), (0.78, 0.54, 0.26)), gloss=0.0, metal=0.0, flake=None,
+              wet=0.0, grain=0.5, bump=0.55):
+    """4 layers: (1) 3-scale base colour (+strata), (2) strata/streaks, (3) weathering
+    (worn edges, cavity AO, rain streaks, dust, moss, lichen), (4) micro relief + varied gloss."""
+    m = _new_mat(name)
+    t = NT(m)
+    co = t.coord(seed)
+    big = t.noise(co, 1.6, 6, 0.55)
+    mid = t.noise(t.coord(seed + 2.2), 5.5, 8, 0.6)
+    fine = t.noise(t.coord(seed + 4.1), 48.0, 12, 0.7)
+    base = t.ramp(big.outputs["Fac"], [(0.28, c_dark), (0.72, c_light)])
+    dark2 = tuple(c * 0.7 for c in c_dark)
+    base = t.mix(t.maprange(mid.outputs["Fac"], 0.35, 0.7, 0.0, 0.5), base, dark2)
+    base = _mul(t, base, t.maprange(fine.outputs["Fac"], 0.3, 0.7, 1.0 - 0.35 * grain, 1.0 + 0.1 * grain))
+    if strata:
+        wave = t.n("ShaderNodeTexWave", wave_type="BANDS", bands_direction="Z")
+        t.link(t.coord(seed + 0.4), wave.inputs["Vector"])
+        wave.inputs["Scale"].default_value = strata_scale
+        wave.inputs["Distortion"].default_value = 5.0
+        wave.inputs["Detail"].default_value = 5.0
+        wave.inputs["Detail Scale"].default_value = 2.0
+        band = t.maprange(wave.outputs["Fac"], 0.15, 0.85, 1.0 - strata, 1.0 + strata * 0.4)
+        base = _mul(t, base, band)
+    cr = t.voronoi(t.coord(seed + 1.7), 4.5, "DISTANCE_TO_EDGE")
+    crack = t.maprange(cr.outputs["Distance"], 0.0, 0.05)
+    base = _mul(t, base, t.maprange(crack, 0, 1, 0.55, 1.0))
+    geo = t.n("ShaderNodeNewGeometry")
+    # rain / oxide streaks: noise stretched along Z so the pattern runs down the faces
+    if streak:
+        sco = t.coord(seed + 5.5, (3.2, 3.2, 0.35))
+        sn = t.noise(sco, 3.0, 4, 0.5, 0.3)
+        sm = t.math("MULTIPLY", t.maprange(sn.outputs["Fac"], 0.5, 0.68, 0.0, streak_amt),
+                    t.maprange(t.up_facing(0.0, 1.0), 0, 1, 1.0, 0.25))
+        base = t.mix(sm, base, streak)
+    # lighter, worn edges
+    edge = t.maprange(geo.outputs["Pointiness"], 0.52, 0.62, 0.0, 0.4)
+    base = t.mix(edge, base, tuple(min(1.0, c * 1.3 + 0.07) for c in c_light))
+    ao = t.maprange(t.ao(0.2), 0.0, 1.0, 0.0, 1.0)
+    up = t.up_facing(0.4, 0.92)
+    if dust_amt:
+        dn = t.noise(t.coord(seed + 9.1), 6.0, 6)
+        dm = t.math("MULTIPLY", up, t.maprange(dn.outputs["Fac"], 0.35, 0.65, 0.2, dust_amt))
+        base = t.mix(dm, base, dust)
+    if moss:
+        mn = t.noise(t.coord(seed + 7.7), 7.0, 8)
+        crev = t.maprange(ao, 0.0, 1.0, 1.0, 0.0)
+        mm = t.math("MULTIPLY", t.math("MULTIPLY", up, t.maprange(mn.outputs["Fac"], 0.45, 0.62, 0.0, 1.0)),
+                    t.maprange(crev, 0.05, 0.45, 0.25, 1.0))
+        mm = t.math("MULTIPLY", mm, moss)
+        mcol = t.ramp(mn.outputs["Fac"], [(0.3, (0.24, 0.36, 0.17)), (0.8, MOSS)])
+        base = t.mix(mm, base, mcol)
+    if lichen:
+        lv = t.voronoi(t.coord(seed + 8.3), 9.0, "F1")
+        ln = t.noise(t.coord(seed + 8.9), 4.0, 4)
+        spot = t.math("MULTIPLY", t.maprange(lv.outputs["Distance"], 0.55, 0.25), t.maprange(ln.outputs["Fac"], 0.55, 0.7))
+        spot = t.math("MULTIPLY", spot, t.math("MULTIPLY", t.maprange(t.up_facing(-0.2, 0.5), 0, 1, 0.5, 1.0), lichen))
+        lcol = t.mix(t.maprange(ln.outputs["Fac"], 0.45, 0.8), lichen_cols[0], lichen_cols[1])
+        base = t.mix(spot, base, lcol)
+    base = _mul(t, base, t.maprange(ao, 0.0, 1.0, 0.5, 1.0))
+    roughness = rough
+    metal_v = metal
+    if flake:
+        # shiny flecks (mica, pyrite, metallic chips)
+        fl = t.voronoi(t.coord(seed + 3.9), flake.get("scale", 60.0), "F1")
+        fm = t.maprange(fl.outputs["Distance"], flake.get("size", 0.22), 0.0)
+        base = t.mix(fm, base, flake["color"])
+        metal_v = t.math("MULTIPLY", fm, flake.get("metal", 1.0))
+        rv = t.n("ShaderNodeMix", data_type="FLOAT")
+        _sock(rv.inputs, "A_Float").default_value = rough
+        _sock(rv.inputs, "B_Float").default_value = flake.get("rough", 0.25)
+        t.link(fm, _sock(rv.inputs, "Factor_Float"))
+        roughness = _sock(rv.outputs, "Result_Float")
+    h = t.math("ADD", t.math("MULTIPLY", fine.outputs["Fac"], 0.55),
+               t.math("ADD", t.math("MULTIPLY", mid.outputs["Fac"], 0.35), t.math("MULTIPLY", crack, 0.5)))
+    nrm = t.bump(h, bump, 0.014)
+    kw = {"Base Color": base, "Roughness": roughness, "Metallic": metal_v, "Normal": nrm}
+    if gloss:
+        kw["Coat Weight"] = gloss
+        kw["Coat Roughness"] = 0.3
+    t.output(t.principled(**kw))
+    return m
+
+
+def _grass_material():
+    m = _new_mat("grass_blade")
+    t = NT(m)
+    attr = t.n("ShaderNodeAttribute", attribute_name="leafrand", attribute_type="GEOMETRY")
+    col = t.ramp(attr.outputs["Fac"], [(0.0, (0.14, 0.26, 0.10)), (0.5, (0.27, 0.41, 0.17)), (1.0, (0.45, 0.52, 0.22))])
+    p = t.principled(**{"Base Color": col, "Roughness": 0.6})
+    tr = t.n("ShaderNodeBsdfTranslucent")
+    t.link(col, tr.inputs["Color"])
+    mx = t.n("ShaderNodeMixShader")
+    mx.inputs["Fac"].default_value = 0.35
+    t.link(p.outputs[0], mx.inputs[1])
+    t.link(tr.outputs[0], mx.inputs[2])
+    t.link(mx.outputs[0], t.out.inputs[0])
+    return m
+
+
+def add_mound(rng, soil=SOIL, radius=0.92, rim=0.7, grass=240, grass_ring=(0.28, 0.75), pebbles=18,
+              footprint=0.5, soil2=None):
+    """Baked ground contact: a raised, soft-edged soil mound with grass tufts and pebbles.
+    The object sits 30% sunk in it; the mound's alpha fades to 0 at its rim."""
+    soil2 = soil2 or tuple(min(1, c * 1.12) for c in soil)
+    n = 90
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=n, y_segments=n, size=radius)
+    off = Vector((rng.uniform(-9, 9), rng.uniform(-9, 9), 0))
+    for v in bm.verts:
+        r = math.hypot(v.co.x, v.co.y) / radius
+        hump = max(0.0, 1.0 - r / rim) ** 1.3 * 0.07
+        v.co.z = hump + 0.025 * _fbm(Vector((v.co.x * 5, v.co.y * 5, 0)) + off, 4) * (1.0 - min(1.0, r))
+    m = _new_mat("mound")
+    t = NT(m)
+    co = t.coord(rng.uniform(0, 9))
+    sn = t.noise(co, 9.0, 8, 0.6)
+    soil_c = t.ramp(sn.outputs["Fac"], [(0.3, soil), (0.7, soil2)])
+    gn = t.noise(t.coord(rng.uniform(0, 9) + 3), 6.0, 6, 0.55)
+    # grass-tinted ground outward, bare soil near the object
+    pos = t.n("ShaderNodeTexCoord")
+    sep = t.n("ShaderNodeSeparateXYZ")
+    t.link(pos.outputs["Object"], sep.inputs[0])
+    rr = t.math("POWER", t.math("ADD", t.math("MULTIPLY", sep.outputs["X"], sep.outputs["X"]),
+                                t.math("MULTIPLY", sep.outputs["Y"], sep.outputs["Y"])), 0.5)
+    ground = t.mix(t.maprange(gn.outputs["Fac"], 0.35, 0.65, 0.25, 0.9), soil_c, (0.42, 0.54, 0.30))
+    ground = t.mix(t.maprange(rr, footprint * 0.7, radius * 0.9, 0.15, 0.75), soil_c, ground)
+    ground = _mul(t, ground, t.maprange(t.ao(0.25), 0, 1, 0.45, 1.0))
+    p = t.principled(**{"Base Color": ground, "Roughness": 0.95,
+                        "Normal": t.bump(sn.outputs["Fac"], 0.5, 0.01)})
+    tr = t.n("ShaderNodeBsdfTransparent")
+    mix = t.n("ShaderNodeMixShader")
+    t.link(t.maprange(rr, radius * rim, radius * 0.97, 0.0, 1.0), mix.inputs["Fac"])
+    t.link(p.outputs[0], mix.inputs[1])
+    t.link(tr.outputs[0], mix.inputs[2])
+    t.link(mix.outputs[0], t.out.inputs[0])
+    ob = _obj("res_mound", bm, [m])
+    # grass tufts: curved blades in clumps, denser near the footprint and the rim
+    leaves = LeafSet()
+    clumps = max(1, grass // 2)
+    for _ in range(clumps):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(*grass_ring) * radius / 0.9 + footprint * 0.1
+        cx, cy = math.cos(a) * r, math.sin(a) * r * 0.9
+        cz = max(0.0, 1.0 - r / (radius * rim)) ** 1.3 * 0.07
+        crnd = rng.random()
+        for _b in range(rng.randint(4, 8)):
+            ba = rng.uniform(0, math.tau)
+            lean = Vector((math.cos(ba), math.sin(ba), 0)) * rng.uniform(0.25, 0.75)
+            d = (Vector((0, 0, 1)) + lean).normalized()
+            L = rng.uniform(0.04, 0.12)
+            leaves.leaf(Vector((cx + rng.uniform(-0.02, 0.02), cy + rng.uniform(-0.02, 0.02), cz)), d,
+                        lean.normalized() * 0.5 + Vector((0, 0, 0.5)), L, 0.014,
+                        min(1.0, max(0.0, crnd * 0.6 + rng.random() * 0.4)),
+                        droop=0.5, fold=0.1, shape="lance", segs=3)
+    gm = _grass_material()
+    leaves.finish("res_grass", gm)
+    peb = mat_rock2("pebble", (0.30, 0.26, 0.22), (0.56, 0.50, 0.42), seed=rng.uniform(0, 9), dust_amt=0.2)
+    for i in range(pebbles):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(0.35, 0.8)
+        sz = rng.uniform(0.012, 0.03)
+        add_rock2("res_peb%d" % i, peb, rng, loc=(math.cos(a) * r, math.sin(a) * r * 0.85, 0.01),
+                  size=(sz, sz * 0.85, sz * 0.6), cuts=3, sub=3, sink=0.3, bumpy=0.2)
+    return ob
+
+
 # ================================================================ builders: deposits
 
 def _host(rng, name, mat, **kw):
@@ -613,28 +861,31 @@ def _host(rng, name, mat, **kw):
     return add_rock(name, mat, rng, **kw)
 
 
+# Soil colour of the baked mound per deposit (stain of the mineral in the ground).
+MOUND_SOIL = {
+    "rock": (0.36, 0.25, 0.18), "iron": (0.32, 0.20, 0.14), "coal": (0.13, 0.12, 0.11),
+    "bauxite": (0.42, 0.24, 0.14), "copper": (0.30, 0.26, 0.20), "sulfur": (0.55, 0.48, 0.20),
+    "salt": (0.66, 0.62, 0.55), "uranium": (0.20, 0.22, 0.14), "gold": (0.34, 0.28, 0.20),
+}
+
+
 def build_rock(rng, v):
-    m = mat_rock("rock", (0.22, 0.10, 0.07), (0.55, 0.29, 0.19), dust=(0.70, 0.40, 0.26), dust_amt=0.6, seed=v * 3.1)
-    add_rock("rock_main", m, rng, size=(0.55, 0.47, 0.40), cuts=7)
-    add_rock("rock_b", m, rng, loc=(0.42, -0.18, 0), size=(0.22, 0.2, 0.17), cuts=5, sub=6)
-    add_rock("rock_c", m, rng, loc=(-0.35, -0.3, 0), size=(0.14, 0.12, 0.09), cuts=4, sub=6)
-    for i in range(6):
-        a = rng.uniform(0, math.tau)
-        r = rng.uniform(0.45, 0.65)
-        add_rock("pebble%d" % i, m, rng, loc=(math.cos(a) * r, math.sin(a) * r * 0.8, 0), size=(0.05, 0.045, 0.035), cuts=3, sub=5, sink=0.02)
+    """Weathered red sandstone / laterite: bedding bands, ochre dust, lichen and moss."""
+    m = mat_rock2("rock", (0.24, 0.11, 0.07), (0.56, 0.30, 0.19), rough=0.88, seed=v * 3.1, strata=0.3, strata_scale=4.0,
+                  dust=(0.66, 0.42, 0.26), dust_amt=0.3, moss=1.0, lichen=0.55, streak=(0.20, 0.10, 0.07), streak_amt=0.45)
+    rock_stack("rock", m, rng, base=(0.55, 0.47, 0.38), pieces=3, cuts=7, flat_top=0.8, rubble=14)
 
 
 def build_iron(rng, v):
-    m = mat_rock("iron", (0.10, 0.08, 0.08), (0.30, 0.25, 0.25), rough=0.6, dust=(0.55, 0.22, 0.12), dust_amt=0.5, seed=v * 2.3,
-                 ore={"color": (0.45, 0.13, 0.06), "color2": (0.7, 0.32, 0.12), "scale": 3.0, "cover": 0.45, "metal": 0.0, "rough": 0.9},
-                 gloss=0.15)
-    add_rock("iron_main", m, rng, size=(0.5, 0.46, 0.46), cuts=9, bumpy=0.15)
-    add_rock("iron_b", m, rng, loc=(-0.4, 0.15, 0), size=(0.26, 0.22, 0.24), cuts=7, sub=6)
-    # metallic hematite/magnetite faces breaking through
-    metal = mat_simple("iron_metal", (0.32, 0.33, 0.36), rough=0.28, metal=1.0, bump=0.35, scale=40, var=0.2)
-    for i in range(3):
-        add_rock("iron_chunk%d" % i, metal, rng, loc=(rng.uniform(-0.3, 0.45), rng.uniform(-0.45, -0.25), 0),
-                 size=(0.09, 0.08, 0.07), cuts=6, sub=5, sink=0.02)
+    """Banded iron / hematite boulder: dark grey with rust streaks and bright metallic chips."""
+    m = mat_rock2("iron", (0.08, 0.075, 0.08), (0.30, 0.27, 0.27), rough=0.6, seed=v * 2.3, strata=0.45, strata_scale=5.0,
+                  dust=(0.52, 0.24, 0.12), dust_amt=0.5, moss=0.25, lichen=0.3, streak=(0.55, 0.20, 0.08), streak_amt=0.8,
+                  gloss=0.1, flake={"color": (0.62, 0.62, 0.66), "scale": 55.0, "size": 0.2, "metal": 1.0, "rough": 0.25})
+    rock_stack("iron", m, rng, base=(0.5, 0.45, 0.46), pieces=3, cuts=10, bumpy=0.14, ridge=0.1, rubble=12)
+    metal = mat_simple("iron_metal", (0.40, 0.41, 0.45), rough=0.26, metal=1.0, bump=0.35, scale=40, var=0.2)
+    for i in range(4):
+        add_rock2("iron_chunk%d" % i, metal, rng, loc=(rng.uniform(-0.35, 0.45), rng.uniform(-0.5, -0.22), 0),
+                  size=(0.08, 0.07, 0.06), cuts=6, sub=5, sink=0.2)
 
 
 def build_copper(rng, v):
@@ -658,26 +909,28 @@ def build_copper(rng, v):
 
 
 def build_coal(rng, v):
-    m = mat_rock("coal", (0.025, 0.025, 0.028), (0.09, 0.085, 0.09), rough=0.35, dust=(0.25, 0.2, 0.15), dust_amt=0.25,
-                 seed=v * 4.7, crack=1.3, strata=0.35, gloss=0.55)
-    add_rock("coal_main", m, rng, size=(0.55, 0.45, 0.3), cuts=10, bumpy=0.12, flat_top=0.75)
-    for i in range(7):
-        a = rng.uniform(0, math.tau)
-        r = rng.uniform(0.35, 0.6)
-        add_rock("coal_lump%d" % i, m, rng, loc=(math.cos(a) * r, math.sin(a) * r * 0.85, 0),
-                 size=(0.11, 0.09, 0.08) if i < 3 else (0.06, 0.05, 0.04), cuts=7, sub=5, sink=0.02)
+    """Bituminous coal: stacked glossy black plates, dull weathered tops, tiny pyrite flecks."""
+    m = mat_rock2("coal", (0.015, 0.015, 0.018), (0.075, 0.072, 0.08), rough=0.5, seed=v * 4.7, strata=0.5, strata_scale=9.0,
+                  dust=(0.30, 0.26, 0.22), dust_amt=0.45, moss=0.15, gloss=0.25, grain=0.2, bump=0.25,
+                  flake={"color": (0.78, 0.70, 0.45), "scale": 70.0, "size": 0.12, "metal": 1.0, "rough": 0.3})
+    rock_stack("coal", m, rng, base=(0.55, 0.45, 0.3), pieces=4, cuts=11, bumpy=0.1, ridge=0.08, flat_top=0.75,
+               round_k=0.012, rubble=18, rubble_size=0.055)
 
 
 def build_bauxite(rng, v):
-    m = mat_rock("bauxite", (0.42, 0.18, 0.08), (0.78, 0.48, 0.28), rough=0.9, dust=(0.85, 0.62, 0.42), dust_amt=0.4, seed=v * 2.9, crack=0.6)
-    host = add_rock("bx_main", m, rng, size=(0.52, 0.46, 0.3), cuts=5, bumpy=0.3)
-    pis = mat_simple("pisolite", (0.55, 0.22, 0.10), rough=0.7, bump=0.4, scale=80, var=0.35)
+    """Pisolitic bauxite: rough orange-cream mass studded with hundreds of pea-sized nodules."""
+    m = mat_rock2("bauxite", (0.40, 0.17, 0.08), (0.80, 0.50, 0.30), rough=0.92, seed=v * 2.9, strata=0.15,
+                  dust=(0.86, 0.64, 0.44), dust_amt=0.45, moss=0.45, lichen=0.5, grain=0.8)
+    objs = rock_stack("bx", m, rng, base=(0.52, 0.46, 0.3), pieces=3, cuts=5, bumpy=0.26, ridge=0.08, rubble=8)
+    pis = mat_simple("pisolite", (0.60, 0.34, 0.19), rough=0.75, bump=0.4, scale=80, var=0.3)
     bm = bmesh.new()
-    scatter_on(host, rng, 140, lambda l, n: blob_bm(bm, l + n * 0.008, rng.uniform(0.018, 0.04), rng, squash=0.85, lumpy=0.12, sub=2), 0.0)
-    for i in range(30):
+    scatter_on(objs[0], rng, 220, lambda l, n: blob_bm(bm, l + n * 0.006, rng.uniform(0.011, 0.026), rng, squash=0.85, lumpy=0.1, sub=2), 0.0)
+    for o in objs[1:3]:
+        scatter_on(o, rng, 60, lambda l, n: blob_bm(bm, l + n * 0.006, rng.uniform(0.012, 0.028), rng, squash=0.85, lumpy=0.1, sub=2), 0.0)
+    for i in range(40):
         a = rng.uniform(0, math.tau)
-        r = rng.uniform(0.4, 0.62)
-        blob_bm(bm, (math.cos(a) * r, math.sin(a) * r * 0.85, 0.01), rng.uniform(0.02, 0.045), rng, squash=0.8, lumpy=0.15)
+        r = rng.uniform(0.4, 0.72)
+        blob_bm(bm, (math.cos(a) * r, math.sin(a) * r * 0.85, 0.01), rng.uniform(0.015, 0.04), rng, squash=0.8, lumpy=0.12)
     _obj("pisolites", bm, [pis])
 
 
@@ -962,7 +1215,7 @@ def _world(scene):
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     els = ramp.color_ramp.elements
     els[0].position = 0.35
-    els[0].color = (0.32, 0.14, 0.07, 1)
+    els[0].color = (0.20, 0.27, 0.09, 1)  # green-gold bounce from the vegetation
     els[1].position = 0.75
     els[1].color = (0.35, 0.5, 0.75, 1)
     mid = els.new(0.52)
@@ -1000,11 +1253,11 @@ def _lights(scene, scale):
     light("res_fill", "AREA", 90.0 * k * k, (1.0, 0.8, 0.6), (1.5, -0.6, -0.4), loc=(-1.6 * k, -1.2 * k, 1.4 * k), size=2.0 * k)
 
 
-def _camera(scene, cell, anchor):
+def _camera(scene, cell, anchor, ppm=PPM):
     cd = bpy.data.cameras.new("res_cam")
     cd.type = "ORTHO"
     cd.sensor_fit = "HORIZONTAL"
-    cd.ortho_scale = cell[0] / PPM
+    cd.ortho_scale = cell[0] / ppm
     cam = _link(bpy.data.objects.new("res_cam", cd))
     cam.rotation_euler = Euler((math.radians(CAM_PITCH), 0, 0))
     rot = cam.rotation_euler.to_matrix()
@@ -1012,8 +1265,8 @@ def _camera(scene, cell, anchor):
     up = rot @ Vector((0, 1, 0))
     right = rot @ Vector((1, 0, 0))
     # Put the origin at the anchor pixel: shift the view centre away from it.
-    dx = (cell[0] / 2 - anchor[0]) / PPM
-    dy = (anchor[1] - cell[1] / 2) / PPM
+    dx = (cell[0] / 2 - anchor[0]) / ppm
+    dy = (anchor[1] - cell[1] / 2) / ppm
     centre = right * dx + up * dy
     cam.location = centre - fwd * 20
     cd.clip_end = 60
@@ -1041,7 +1294,10 @@ def _render_settings(scene, cell):
     vs = scene.view_settings
     try:
         vs.view_transform = "AgX"
-        vs.look = "AgX - Medium High Contrast"
+        try:
+            vs.look = "AgX - Base Contrast"
+        except TypeError:
+            pass
     except TypeError:
         vs.view_transform = "Filmic"
     # Deposits sit on unlit painted ground, so expose a bit darker than the
@@ -1092,8 +1348,10 @@ def build(kind, variant):
     cell, anchor = (TREE_CELL, TREE_ANCHOR) if tree else (DEPOSIT_CELL, DEPOSIT_ANCHOR)
     rng = random.Random("%s-%d" % (kind, variant))
     BUILDERS[kind](rng, variant)
+    if not tree:
+        add_mound(rng, soil=MOUND_SOIL.get(kind, SOIL), grass=60 if kind == "plant" else 240)
     _lights(scene, 2.2 if tree else 1.0)
-    _camera(scene, cell, anchor)
+    _camera(scene, cell, anchor, PPM if tree else DEPOSIT_PPM)
     bm = bmesh.new()
     bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=12.0 if tree else 4.0)
     ground = _obj("res_ground", bm, [])

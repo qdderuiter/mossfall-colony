@@ -140,7 +140,7 @@ func _icon_for(id: String) -> Texture2D:
 		else:
 			at.atlas = World.DEPOSIT_SHEET
 			var col := Items.DEPOSIT_SHEET.find(t)
-			at.region = Rect2(col * World.DEPOSIT_CELL.x + 32, 96, 160, 140)
+			at.region = Rect2(col * World.DEPOSIT_CELL.x + 64, 192, 320, 280)
 		tex = at
 		break
 	_icons[id] = tex

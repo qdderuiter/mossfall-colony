@@ -58,7 +58,7 @@ func _ready() -> void:
 			printerr("    no sprite for ", t)
 	check(sprite_ok, "every deposit type has a column in a sprite sheet")
 	check(World.DEPOSIT_SHEET.get_width() == Items.DEPOSIT_SHEET.size() * World.DEPOSIT_CELL.x \
-		and World.DEPOSIT_SHEET.get_height() == Items.VARIANTS * World.DEPOSIT_CELL.y, "deposit sheet is 13x3 cells of 224x256")
+		and World.DEPOSIT_SHEET.get_height() == Items.VARIANTS * World.DEPOSIT_CELL.y, "deposit sheet is 13x3 cells of 448x512")
 	check(World.TREE_SHEET.get_width() == Items.TREE_SHEET.size() * World.TREE_CELL.x \
 		and World.TREE_SHEET.get_height() == Items.VARIANTS * World.TREE_CELL.y, "tree sheet is 3x3 cells of 448x640")
 

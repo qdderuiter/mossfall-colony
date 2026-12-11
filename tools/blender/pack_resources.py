@@ -1,9 +1,9 @@
 """Packs rendered resource frames into the game's two sprite sheets.
 
 Plain Python with Pillow and numpy (pip install pillow numpy), run outside Blender:
-    python pack_resources.py <frames_dir> <repo>/assets/resources
+    python pack_resources.py <frames_dir> <repo>/assets/resources [legacy_deposits.png]
 Reads <type>_v<variant>.png written by resource_sprites.py and writes
-  deposits.png: 13 columns (Items.DEPOSIT_SHEET order) x 3 variant rows, 224x256 cells
+  deposits.png: 13 columns (Items.DEPOSIT_SHEET order) x 3 variant rows, 448x512 cells (2x render)
   trees.png:     3 columns (Items.TREE_SHEET order)    x 3 variant rows, 448x640 cells
 """
 import os
@@ -16,7 +16,7 @@ from PIL import Image
 # Shadow-only pixels are pure black; drop the veil and fade them out
 # before the cell border so only the real cast shadow remains.
 SHADOW_FLOOR = 0.10   # alpha below this (after scaling) is the veil
-EDGE_FADE = 32        # px from the cell border where shadows fade to 0
+EDGE_FADE = 64        # px from the cell border where shadows fade to 0
 
 
 def clean_shadow(im):
@@ -38,13 +38,21 @@ DEPOSITS = ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal",
             "gold", "titanium", "salt", "lithium", "uranium", "plant"]
 TREES = ["tree_jungle", "tree_palm", "tree_golden"]
 VARIANTS = 3
+DEPOSIT_CELL = (448, 512)
+LEGACY_CELL = (224, 256)  # old 1x deposit sheet, upscaled for types not re-rendered yet
 
 
-def pack(frames_dir, out_dir, names, cell, out_name):
+def pack(frames_dir, out_dir, names, cell, out_name, legacy=None):
     sheet = Image.new("RGBA", (cell[0] * len(names), cell[1] * VARIANTS), (0, 0, 0, 0))
     for col, name in enumerate(names):
         for v in range(VARIANTS):
-            im = Image.open(os.path.join(frames_dir, "%s_v%d.png" % (name, v))).convert("RGBA")
+            path = os.path.join(frames_dir, "%s_v%d.png" % (name, v))
+            if legacy is not None and not os.path.exists(path):
+                lc = LEGACY_CELL
+                im = legacy.crop((col * lc[0], v * lc[1], (col + 1) * lc[0], (v + 1) * lc[1]))
+                sheet.paste(im.resize(cell, Image.LANCZOS), (col * cell[0], v * cell[1]))
+                continue
+            im = Image.open(path).convert("RGBA")
             assert im.size == cell, (name, v, im.size)
             im = clean_shadow(im)
             sheet.paste(im, (col * cell[0], v * cell[1]))
@@ -54,5 +62,7 @@ def pack(frames_dir, out_dir, names, cell, out_name):
 
 if __name__ == "__main__":
     frames, out = sys.argv[1], sys.argv[2]
-    pack(frames, out, DEPOSITS, (224, 256), "deposits.png")
-    pack(frames, out, TREES, (448, 640), "trees.png")
+    legacy_img = Image.open(sys.argv[3]).convert("RGBA") if len(sys.argv) > 3 else None
+    pack(frames, out, DEPOSITS, DEPOSIT_CELL, "deposits.png", legacy_img)
+    if os.path.exists(os.path.join(frames, "tree_jungle_v0.png")):  # trees are only re-packed when re-rendered
+        pack(frames, out, TREES, (448, 640), "trees.png")
