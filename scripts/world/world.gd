@@ -2,7 +2,7 @@ class_name World
 extends Node2D
 ## Builds the map from WorldGen data and answers questions about it
 ## (what is at this cell, mine this deposit, can I collect water here).
-## Terrain is still placeholder art painted in code; deposits and trees are Blender renders.
+## This is game logic only (it lives in the hidden 2D Logic layer); TerrainView and StopgapViews draw it in 3D.
 
 signal deposit_mined(cell: Vector2i, item_id: String)
 signal deposit_depleted(cell: Vector2i)
@@ -45,7 +45,6 @@ const REGION_COLORS := {
 var gen: WorldGen
 var terrain: TileMapLayer
 var terrain_view: TerrainView
-var atmosphere: Atmosphere
 var deposit_layer: TileMapLayer
 var tree_layer: TileMapLayer
 var _deposit_source_id := 0
@@ -63,11 +62,8 @@ func build(p_gen: WorldGen) -> void:
 	terrain.tile_set = _make_terrain_tileset()
 	terrain.visible = false  # cells only; TerrainView paints the ground
 	add_child(terrain)
-	terrain_view = TerrainView.new()
-	terrain_view.setup(gen, TILE)
-	add_child(terrain_view)
-	atmosphere = Atmosphere.new()
-	add_child(atmosphere)
+	terrain_view = TerrainView.new()  # a Node3D: the 3D scene (main.gd) adds it
+	terrain_view.setup(gen)
 
 	_variant_rank.clear()
 	for type in Items.DEPOSITS:
@@ -88,12 +84,38 @@ func build(p_gen: WorldGen) -> void:
 		_set_deposit_tile(c)
 
 
+func _exit_tree() -> void:
+	if terrain_view != null and terrain_view.get_parent() == null:
+		terrain_view.free()
+
+
 func cell_of(world_pos: Vector2) -> Vector2i:
 	return terrain.local_to_map(terrain.to_local(world_pos))
 
 
 func center_of(cell: Vector2i) -> Vector2:
 	return terrain.to_global(terrain.map_to_local(cell))
+
+
+## Everything a 3D view needs to draw the deposit or tree at `cell` as a sprite (stop-gap until the models):
+## the sheet texture, the cell's region in it, the ground point in that region, the world px per sheet px
+## and how far (sheet px) that ground point sits below the cell centre. Empty if nothing is there.
+func sprite_info(cell: Vector2i) -> Dictionary:
+	var d: Dictionary = gen.deposits.get(cell, {})
+	if d.is_empty():
+		return {}
+	var tree := Items.is_tree(d.type)
+	var size := TREE_CELL if tree else DEPOSIT_CELL
+	var col := (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(d.type)
+	var row := _variant_for(d.type, cell, d.size)
+	return {
+		"texture": TREE_SHEET if tree else DEPOSIT_SHEET,
+		"region": Rect2(col * size.x, row * size.y, size.x, size.y),
+		"anchor": Vector2(TREE_ANCHOR if tree else DEPOSIT_ANCHOR),
+		"scale": RES_SCALE if tree else DEPOSIT_SCALE,
+		"drop": GROUND_DROP if tree else DEPOSIT_GROUND_DROP,
+		"jitter": JITTERS[d.jitter],
+	}
 
 
 func map_rect() -> Rect2:
@@ -129,7 +151,6 @@ func _process(delta: float) -> void:
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
-		atmosphere.set_daylight(light)
 
 
 func find_building(id: String) -> Building:

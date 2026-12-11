@@ -8,7 +8,7 @@
 - Design doc (scope source of truth): link in `README.md`.
 
 ## Code layout
-- `scenes/main.tscn` is the game; `scenes/menu/` has the main menu and character select.
+- `scenes/main.tscn` is the game, a Node3D scene: the 2D game logic (World, players, buildings) lives in a hidden `Logic` Node2D, everything drawn is 3D (terrain chunks, sun, orthographic camera, `StopgapViews`). Only `scripts/world/space.gd` converts between px and metres. Plan: `docs/plan-3d-port.md`; `scenes/menu/` has the main menu and character select.
 - `scripts/core/` data and autoloads (items, buildings, characters, clock, input, inventory). `scripts/world/` map generation, terrain shader, world, pickups, power grid. `scripts/player/` player and colonist sprite. `scripts/buildings/` one file per building on a `building.gd` base. `scripts/ui/` HUD and `menu/`.
 - `assets/` packed sprite sheets (PNG + `.import`). `tools/blender/` render and pack scripts. `tests/` test runner and screenshot tools. `docs/` plans.
 - Sheet layout constants live in several places (`Items`, `World`, `ColonistSprite`, `resource_sprite.gdshader`, `hud.gd`, `tests/test_runner.gd`). Change them together, in the same PR.

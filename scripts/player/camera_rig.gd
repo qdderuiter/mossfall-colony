@@ -1,7 +1,8 @@
 class_name CameraRig
-extends Camera2D
-## Follow camera for one player: smooth follow, scroll-wheel zoom (also +/- on
-## the keypad) and a slight push-in while mining.
+extends Camera3D
+## Follow camera for one player: an orthographic camera tilted 48 degrees below the horizon
+## (42 degrees from straight down), smooth follow, scroll-wheel zoom (also +/- on the keypad),
+## and a slight push-in while mining. Zoom 1 shows VIEW_PX logic pixels of height, like the 2D game did.
 
 const ZOOM_MIN := 0.8
 const ZOOM_MAX := 2.5
@@ -9,15 +10,31 @@ const ZOOM_STEP := 1.1  # multiplier per wheel notch
 const ZOOM_SMOOTH := 8.0
 const MINE_ZOOM := 1.08  # extra zoom factor while mining
 const FOLLOW_SPEED := 8.0
+const PITCH_DEG := 48.0
+const DISTANCE := 60.0  # metres from the focus point; orthographic, so only clipping matters
+const NEAR := 1.0
+const FAR := 200.0
+const VIEW_PX := 900.0  # screen height in logic pixels at zoom 1 (the project's base height)
+const FOCUS_HEIGHT := 0.8  # metres above the ground the camera looks at (chest height)
 
 var base_zoom := 1.25
 var player: Player
+var terrain: TerrainView  # optional: the focus point follows the ground height
+## Map rectangle (metres, x/z) the view stays inside.
+var limit := Rect2(0.0, 0.0, 1.0e6, 1.0e6)
+var zoom := 1.25
+var _focus := Vector3.ZERO
 
 
 func _ready() -> void:
-	position_smoothing_enabled = true
-	position_smoothing_speed = FOLLOW_SPEED
-	zoom = Vector2.ONE * base_zoom
+	projection = Camera3D.PROJECTION_ORTHOGONAL
+	keep_aspect = Camera3D.KEEP_HEIGHT
+	near = NEAR
+	far = FAR
+	rotation_degrees = Vector3(-PITCH_DEG, 0.0, 0.0)
+	zoom = base_zoom
+	snap_to_target()
+	current = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -32,6 +49,55 @@ func zoom_by(factor: float) -> void:
 	base_zoom = clampf(base_zoom * factor, ZOOM_MIN, ZOOM_MAX)
 
 
+## Jumps to the player at the current zoom (start of a run, screenshots).
+func snap_to_target() -> void:
+	zoom = base_zoom
+	_focus = _target()
+	_apply()
+
+
 func _process(delta: float) -> void:
 	var want := base_zoom * (MINE_ZOOM if player != null and player.is_swinging() else 1.0)
-	zoom = zoom.lerp(Vector2.ONE * want, clampf(delta * ZOOM_SMOOTH, 0.0, 1.0))
+	zoom = lerpf(zoom, want, clampf(delta * ZOOM_SMOOTH, 0.0, 1.0))
+	_focus = _focus.lerp(_target(), 1.0 - exp(-FOLLOW_SPEED * delta))
+	_apply()
+
+
+## Where the camera wants to look: the player, kept inside `limit` so the view stops at the map edge.
+func _target() -> Vector3:
+	if player == null or not player.is_inside_tree():
+		return _focus
+	var px := player.global_position
+	var h := terrain.height_at_px(px) if terrain != null else 0.0
+	return clamp_focus(Space.to_3d(px, h + FOCUS_HEIGHT))
+
+
+func clamp_focus(f: Vector3) -> Vector3:
+	var half := _half_extent()
+	f.x = _clamp_axis(f.x, limit.position.x + half.x, limit.end.x - half.x, limit.get_center().x)
+	f.z = _clamp_axis(f.z, limit.position.y + half.y, limit.end.y - half.y, limit.get_center().y)
+	return f
+
+
+func _clamp_axis(v: float, lo: float, hi: float, mid: float) -> float:
+	return mid if lo > hi else clampf(v, lo, hi)
+
+
+## Half the visible ground area (metres): width, and depth along the map's y axis.
+func _half_extent() -> Vector2:
+	var height := _view_size()
+	var aspect := 16.0 / 9.0
+	if is_inside_tree():
+		var vs := get_viewport().get_visible_rect().size
+		aspect = vs.x / maxf(vs.y, 1.0)
+	return Vector2(height * aspect * 0.5, height / sin(deg_to_rad(PITCH_DEG)) * 0.5)
+
+
+func _view_size() -> float:
+	return VIEW_PX * Space.PX_TO_M / zoom
+
+
+func _apply() -> void:
+	size = _view_size()
+	var back := Vector3(0.0, sin(deg_to_rad(PITCH_DEG)), cos(deg_to_rad(PITCH_DEG)))
+	position = _focus + back * DISTANCE

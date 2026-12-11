@@ -71,7 +71,7 @@ func _ready() -> void:
 	main.world_seed = 42
 	add_child(main)
 	await get_tree().process_frame
-	var p: Player = main.get_node("Objects/Player1")
+	var p: Player = main.get_node("Logic/Objects/Player1")
 	var world: World = main.world
 	# Find the nearest deposit with open land to its left, put the player there facing right.
 	var best := Vector2i(-1, -1)
@@ -131,7 +131,7 @@ func _free_cell_near(world: World, near: Vector2i, taken: Array) -> Vector2i:
 
 func _test_buildings(main: Node) -> void:
 	var world: World = main.world
-	var p: Player = main.get_node("Objects/Player1")
+	var p: Player = main.get_node("Logic/Objects/Player1")
 	# Placement rules
 	var water := Vector2i(0, 0)
 	check(world.placement_error("crate", water) != "", "can't build on water")
@@ -212,21 +212,60 @@ func _test_buildings(main: Node) -> void:
 	world.remove_building(iron_cell)
 	check(not world.deposit_at(iron_cell).is_empty(), "removing a drill restores the deposit")
 	check(world.deposit_at(iron_cell).size == iron_before.size and world.deposit_at(iron_cell).jitter == iron_before.jitter, "restored deposit keeps its size and jitter")
-	var tv_mat := world.terrain_view.material as ShaderMaterial
-	check(tv_mat.get_shader_parameter("deposit_off_tex") != null, "terrain has the deposit offset texture")
-	var height_tex := tv_mat.get_shader_parameter("height_tex") as Texture2D
-	check(height_tex != null and height_tex.get_width() == WorldGen.SIZE, "terrain has the baked height texture")
-	check(tv_mat.get_shader_parameter("shade_tex") != null, "terrain has the baked shade texture")
-	if height_tex != null:
-		var hi := height_tex.get_image()
-		var lo_v := 1.0
-		var hi_v := 0.0
-		for y in range(0, WorldGen.SIZE, 8):
-			for x in range(0, WorldGen.SIZE, 8):
-				var v := hi.get_pixel(x, y).r
-				lo_v = minf(lo_v, v)
-				hi_v = maxf(hi_v, v)
-		check(hi_v - lo_v > 0.5, "height texture has real relief")
+	_test_3d_shell(main)
+
+
+## The 3D scene around the hidden 2D logic: space mapping, terrain chunks, camera, sun.
+func _test_3d_shell(main: Node) -> void:
+	print("3D shell")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var v := Space.to_3d(Vector2(128.0, 64.0), 2.0)
+	check(is_equal_approx(v.x, 2.0 * Space.CELL_M) and is_equal_approx(v.z, Space.CELL_M) and is_equal_approx(v.y, 2.0), "Space maps map +x to X, map +y to Z and height to Y")
+	check(Space.to_2d(v).is_equal_approx(Vector2(128.0, 64.0)), "Space round-trips 2D positions")
+	check(not main.get_node("Logic").visible and main.get_node("Logic/Objects") == main.objects, "game logic lives in the hidden Logic layer")
+	var tv: TerrainView = world.terrain_view
+	var per_side := WorldGen.SIZE / TerrainView.CHUNK_CELLS
+	check(tv.get_parent() == main.get_node("Terrain") and tv.chunks.size() == per_side * per_side, "terrain is %dx%d chunk meshes" % [per_side, per_side])
+	var lo := INF
+	var hi := -INF
+	for cy in range(0, WorldGen.SIZE, 4):
+		for cx in range(0, WorldGen.SIZE, 4):
+			var h := tv.height_at(Vector2(cx + 0.5, cy + 0.5))
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+	check(hi - lo > 0.8 and lo >= TerrainView.HEIGHT_MIN_M and hi <= TerrainView.HEIGHT_MAX_M, "terrain relief is %.2f m and fits the chunk bounds" % (hi - lo))
+	var wet := Vector2i(-1, -1)
+	var dry := Vector2i(-1, -1)
+	for y in range(0, WorldGen.SIZE, 3):
+		for x in range(0, WorldGen.SIZE, 3):
+			var c := Vector2i(x, y)
+			if wet.x < 0 and world.gen.region_at(c) == WorldGen.Region.LAKE:
+				wet = c
+			if dry.x < 0 and world.gen.region_at(c) == WorldGen.Region.RED_PLAINS:
+				dry = c
+	check(wet.x >= 0 and tv.height_at(Vector2(wet) + Vector2(0.5, 0.5)) < tv.height_at(Vector2(dry) + Vector2(0.5, 0.5)) - 0.3, "lakes sit lower than the plains")
+	var cam: CameraRig = main.camera
+	cam.snap_to_target()
+	check(cam.projection == Camera3D.PROJECTION_ORTHOGONAL and is_equal_approx(cam.rotation_degrees.x, -CameraRig.PITCH_DEG), "camera is orthographic and tilted 48 degrees")
+	var ground := Space.to_3d(p.global_position)
+	var looking := cam.position + (-cam.global_transform.basis.z) * CameraRig.DISTANCE
+	check(Vector2(looking.x, looking.z).distance_to(Vector2(ground.x, ground.z)) < 0.2, "camera looks at the player")
+	var size_before := cam.size
+	cam.base_zoom *= 2.0
+	cam.snap_to_target()
+	check(is_equal_approx(cam.size * 2.0, size_before), "zooming in halves the visible height")
+	cam.base_zoom /= 2.0
+	cam.snap_to_target()
+	var far := cam.clamp_focus(Vector3(-1000.0, 0.0, -1000.0))
+	check(far.x > 0.0 and far.z > 0.0, "camera stops at the map edge")
+	check(main.light.sun.light_energy > 0.5, "sun is up at the start of a run")
+	main.light.set_daylight(0.0)
+	check(main.light.sun.light_energy < 0.05 and main.light.env.ambient_light_energy < 0.5, "night dims the sun and the ambient light")
+	main.light.set_daylight(1.0)
+	var any_cell := world.gen.deposits.keys()[0] as Vector2i
+	check(main.views.get_node("Prop_%d_%d" % [any_cell.x, any_cell.y]) != null, "every deposit has a stop-gap sprite")
+	check(main.views.get_node("Colonist1") != null and main.views.get_child_count() > world.gen.deposits.size(), "colonist and buildings have stop-gap models")
 
 
 func _test_menus() -> void:
@@ -285,7 +324,7 @@ func _test_menus() -> void:
 	game.world_seed = 7
 	add_child(game)
 	await get_tree().process_frame
-	var p: Player = game.get_node("Objects/Player1")
+	var p: Player = game.get_node("Logic/Objects/Player1")
 	check(p.suit_color == Characters.PRESETS[2].suit, "player spawns in the chosen suit color")
 	check(p.sprite.suit_color == Characters.PRESETS[2].suit and p.sprite.accent_color == Characters.PRESETS[2].accent, "player sprite is tinted with the chosen colors")
 	game.queue_free()
@@ -294,7 +333,7 @@ func _test_menus() -> void:
 
 func _test_survival(main: Node) -> void:
 	var world: World = main.world
-	var p: Player = main.get_node("Objects/Player1")
+	var p: Player = main.get_node("Logic/Objects/Player1")
 	# Day cycle
 	GameClock.elapsed = 0.0
 	check(GameClock.clock_text().begins_with("Day 1  06:57") or GameClock.clock_text().begins_with("Day 1  06:5"), "run starts around 07:00 (%s)" % GameClock.clock_text())
