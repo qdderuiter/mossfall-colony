@@ -211,6 +211,19 @@ func _test_buildings(main: Node) -> void:
 	check(world.deposit_at(iron_cell).size == iron_before.size and world.deposit_at(iron_cell).jitter == iron_before.jitter, "restored deposit keeps its size and jitter")
 	var tv_mat := world.terrain_view.material as ShaderMaterial
 	check(tv_mat.get_shader_parameter("deposit_off_tex") != null, "terrain has the deposit offset texture")
+	var height_tex := tv_mat.get_shader_parameter("height_tex") as Texture2D
+	check(height_tex != null and height_tex.get_width() == WorldGen.SIZE, "terrain has the baked height texture")
+	check(tv_mat.get_shader_parameter("shade_tex") != null, "terrain has the baked shade texture")
+	if height_tex != null:
+		var hi := height_tex.get_image()
+		var lo_v := 1.0
+		var hi_v := 0.0
+		for y in range(0, WorldGen.SIZE, 8):
+			for x in range(0, WorldGen.SIZE, 8):
+				var v := hi.get_pixel(x, y).r
+				lo_v = minf(lo_v, v)
+				hi_v = maxf(hi_v, v)
+		check(hi_v - lo_v > 0.5, "height texture has real relief")
 
 
 func _test_menus() -> void:
