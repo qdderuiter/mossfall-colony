@@ -22,6 +22,9 @@ func _ready() -> void:
 	check(inv.remove("regolith", 15) == 15 and inv.count("regolith") == 45, "remove reduces count")
 	check(inv.can_add("iron_ore"), "freed slot can take a new type")
 
+	print("3D models")
+	_test_models()
+
 	print("World generation")
 	for s in [1, 2, 3, 42, 1234]:
 		var g := WorldGen.new().generate(s)
@@ -425,3 +428,35 @@ func _big_rock_within(g: WorldGen, c: Vector2i, radius: int) -> bool:
 			if not d.is_empty() and d.type == "rock" and d.size == 2:
 				return true
 	return false
+
+
+## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
+func _test_models() -> void:
+	var paths: Array[String] = []
+	for t: String in Items.DEPOSITS:
+		paths.append(Items.model_path(t))
+		if Items.is_tree(t):
+			paths.append(Items.lod_model_path(t))
+	for v in Items.VARIANTS:
+		paths.append(Items.model_path("plant", v))
+	for b: String in Buildings.DEFS:
+		paths.append(Buildings.DEFS[b].model)
+	paths.append(Buildings.DRONE_MODEL)
+	paths.append(Characters.MODEL)
+	for path in paths:
+		check(ResourceLoader.exists(path), "model exists: " + path)
+		if not ResourceLoader.exists(path):
+			continue
+		var m := ModelLoader.instance(path)
+		var box := AABB()
+		for mi in ModelLoader.mesh_instances(m):
+			box = box.merge(mi.global_transform * mi.get_aabb()) if box.has_volume() else mi.global_transform * mi.get_aabb()
+		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
+		m.free()
+	var colonist := ModelLoader.instance(Characters.MODEL)
+	var ap := ModelLoader.find_animation_player(colonist)
+	check(ap != null, "colonist has an AnimationPlayer")
+	if ap != null:
+		for a in Characters.ANIMATIONS:
+			check(ap.has_animation(a), "colonist animation: " + a)
+	colonist.free()

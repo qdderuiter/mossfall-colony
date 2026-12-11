@@ -1,0 +1,326 @@
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+// Spike: spatial port of scripts/world/terrain.gdshader. Palette and the noise / land /
+// water / micro-detail functions are copied word for word. Relief shading and the
+// screen-space glint band are dropped: real normals and the DirectionalLight3D do that now.
+// Water is lowered into the mesh (vertex displacement) so ponds have banks.
+
+uniform sampler2D land_tex : filter_linear, repeat_disable;
+uniform sampler2D water_tex : filter_linear, repeat_disable;
+uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // per cell: RGB tint, A kind (1 rock, 0.66 plant, 0.33 tree)
+uniform float map_cells = 256.0;
+uniform float cell_m = 1.47;  // metres per grid cell, same scale as the tree and deposit sprites
+uniform float sun = 1.0;
+uniform float bank_depth = 0.8;  // how far ponds sit below the shore, metres
+uniform float lift = 1.9;  // lights are dimmer on average than the 2D flat colours, so lift the ground to match
+
+varying vec2 v_cell;
+varying float v_water;
+
+// --- palette: green and blue, with soft Venus gold in the highlands ---
+const vec3 MEADOW_A = vec3(0.47, 0.62, 0.38);
+const vec3 MEADOW_B = vec3(0.36, 0.55, 0.36);
+const vec3 MEADOW_CLAY = vec3(0.64, 0.55, 0.39);
+const vec3 JUNGLE_DEEP = vec3(0.09, 0.30, 0.22);
+const vec3 JUNGLE_MID = vec3(0.15, 0.43, 0.32);
+const vec3 JUNGLE_TOP = vec3(0.32, 0.60, 0.36);
+const vec3 HIGH_GOLD = vec3(0.74, 0.72, 0.47);
+const vec3 HIGH_MINT = vec3(0.56, 0.68, 0.47);
+const vec3 HIGH_STONE = vec3(0.66, 0.62, 0.52);
+const vec3 SAND = vec3(0.88, 0.83, 0.66);
+const vec3 WET_SAND = vec3(0.62, 0.62, 0.52);
+const vec3 SHALLOW = vec3(0.30, 0.74, 0.74);
+const vec3 MID_WATER = vec3(0.08, 0.46, 0.64);
+const vec3 DEEP_WATER = vec3(0.04, 0.24, 0.45);
+const vec3 LAKE_TINT = vec3(0.20, 0.66, 0.62);
+const vec3 SUN_GLINT = vec3(1.0, 0.97, 0.86);
+
+float hash(vec2 p) {
+	p = fract(p * vec2(0.1031, 0.1030));
+	p += dot(p, p.yx + 33.33);
+	return fract((p.x + p.y) * p.x);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+float fbm(vec2 p, int octaves) {
+	float v = 0.0;
+	float a = 0.5;
+	mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	for (int i = 0; i < octaves; i++) {
+		v += a * vnoise(p);
+		p = r * p * 2.03 + 17.1;
+		a *= 0.5;
+	}
+	return v;
+}
+
+vec3 land_color(vec2 cell, vec4 lw, float wet) {
+	float big = fbm(cell * 0.09, 4);
+	float mid = fbm(cell * 0.45 + 7.0, 4);
+	float fine = fbm(cell * 2.2 + 3.0, 3);
+	// brush-stroke grain, stretched along a gentle diagonal
+	vec2 sp = mat2(vec2(0.9, 0.45), vec2(-0.25, 0.5)) * cell;
+	float grain = fbm(sp * 6.0, 3) - 0.5;
+
+	// Meadow: sage and moss, with warm clay patches that hint at iron underneath.
+	vec3 meadow = mix(MEADOW_B, MEADOW_A, smoothstep(0.3, 0.7, mid));
+	meadow = mix(meadow, MEADOW_CLAY, smoothstep(0.6, 0.75, big) * 0.35);
+	meadow *= 0.93 + 0.12 * fine + 0.12 * grain;
+	// tiny pale blue blossoms scattered in the lusher patches
+	vec2 fg = cell * 3.0;
+	vec2 fid = floor(fg);
+	float fr = hash(fid + 71.0);
+	vec2 fo = vec2(hash(fid + 13.0), hash(fid + 29.0)) * 0.6 + 0.2;
+	float flower = step(0.88, fr) * smoothstep(0.13, 0.07, length(fract(fg) - fo)) * smoothstep(0.45, 0.6, mid);
+	meadow = mix(meadow, vec3(0.80, 0.86, 0.95), flower * 0.25);
+
+	// Jungle: layered canopy, dark gaps between lit crowns.
+	float crowns = fbm(cell * 0.9 + 11.0, 4);
+	vec3 jungle = mix(JUNGLE_DEEP, JUNGLE_MID, smoothstep(0.35, 0.55, crowns));
+	jungle = mix(jungle, JUNGLE_TOP, smoothstep(0.58, 0.75, crowns) * 0.8);
+	jungle = mix(jungle, vec3(0.10, 0.40, 0.42), smoothstep(0.55, 0.75, big) * 0.35);  // teal moss
+	jungle *= 0.9 + 0.16 * fine + 0.1 * grain;
+
+	// Highlands: pale gold haze with mint lichen and soft rock strata.
+	float strata = sin((cell.y + mid * 6.0) * 1.7) * 0.5 + 0.5;
+	vec3 high = mix(HIGH_GOLD, HIGH_MINT, smoothstep(0.3, 0.6, mid) * 0.75);
+	high = mix(high, HIGH_STONE, smoothstep(0.7, 0.95, strata) * 0.35);
+	high *= 0.94 + 0.1 * fine + 0.08 * grain;
+
+	vec3 sand = mix(SAND, SAND * 0.93, fine);
+
+	vec3 c = meadow * lw.r + jungle * lw.g + high * lw.b + sand * lw.a;
+	return mix(c, WET_SAND * (0.85 + 0.15 * fine), wet);
+}
+
+vec3 water_color(vec2 cell, vec4 wt, vec2 screen_uv) {
+	float depth = clamp(wt.g, 0.0, 1.0);
+	vec3 deepc = mix(DEEP_WATER, MID_WATER, wt.b * 0.6);
+	vec3 shallow = mix(SHALLOW, LAKE_TINT, wt.b * 0.5);
+	vec3 c = mix(shallow, MID_WATER, smoothstep(0.0, 0.3, depth));
+	c = mix(c, deepc, smoothstep(0.3, 1.0, depth));
+
+	// gentle swell
+	float t = TIME;
+	float w1 = fbm(cell * 0.55 + vec2(t * 0.10, t * 0.04), 4);
+	float w2 = fbm(cell * 0.8 - vec2(t * 0.05, t * 0.09) + 40.0, 4);
+	float swell = w1 + w2 - 1.0;
+	c *= 0.93 + 0.22 * swell;
+
+	// caustic ripples in the shallows
+	float ca = abs(vnoise(cell * 2.4 + vec2(t * 0.35, t * 0.2)) - vnoise(cell * 2.4 - vec2(t * 0.25, t * 0.3) + 9.0));
+	c += vec3(0.55, 0.85, 0.80) * smoothstep(0.09, 0.0, ca) * (1.0 - smoothstep(0.0, 0.45, depth)) * 0.15;
+
+	// sun glints, strongest along a broad band toward the sun
+	float band = 0.45 + 0.55 * smoothstep(1.3, 0.0, length((screen_uv - vec2(0.25, 0.2)) * vec2(1.0, 1.6)));
+	float g = vnoise(cell * 9.0 + vec2(t * 0.9, t * 0.35)) * vnoise(cell * 11.0 - vec2(t * 0.6, t * 0.8) + 3.0);
+	float glint = smoothstep(0.56, 0.76, g) * smoothstep(0.4, 0.7, w1) * (1.0 - 0.45 * depth);
+	// broad soft sheen where the swell faces the sun
+	float sheen = smoothstep(0.55, 0.85, w1) * 0.18;
+	c = mix(c, SUN_GLINT, (glint * 0.9 + sheen) * band * (0.15 + 0.85 * sun));
+	return c;
+}
+
+// --- small-scale texture: grass blades, pebbles, soil grain ---------------
+
+// One layer of short grass blades: each sub-cell holds a slanted stroke,
+// lit at the tip and shaded at the root, so the ground reads as a lawn up close.
+float blades(vec2 p, float seed) {
+	vec2 id = floor(p);
+	vec2 f = fract(p) - 0.5;
+	float h = hash(id + seed);
+	vec2 o = vec2(hash(id + seed + 5.0), hash(id + seed + 9.0)) - 0.5;
+	f -= o * 0.5;
+	float lean = (h - 0.5) * 0.9;
+	f.x -= f.y * lean;
+	float stroke = smoothstep(0.09, 0.02, abs(f.x)) * smoothstep(0.42, 0.25, abs(f.y));
+	float shade = mix(-0.6, 1.0, smoothstep(0.3, -0.3, f.y));  // tip up = bright
+	return stroke * shade * step(0.25, h);
+}
+
+// Round pebbles with a lit top-left and a shadowed bottom-right.
+vec2 pebbles(vec2 p, float density, float seed) {
+	vec2 id = floor(p);
+	vec2 f = fract(p) - 0.5;
+	float h = hash(id + seed);
+	if (h > density) return vec2(0.0);
+	vec2 o = (vec2(hash(id + seed + 3.0), hash(id + seed + 7.0)) - 0.5) * 0.5;
+	float r = 0.13 + 0.16 * hash(id + seed + 11.0);
+	vec2 q = (f - o) * vec2(1.0, 1.35);
+	float d = length(q);
+	float body = smoothstep(r, r - 0.05, d);
+	float lit = clamp(dot(normalize(q + 1e-4), vec2(-0.6, -0.8)) * 0.5 + 0.5, 0.0, 1.0);
+	float shadow = smoothstep(r + 0.12, r, length(q - vec2(0.06, 0.08))) * (1.0 - body);
+	return vec2(body * (lit - 0.35), shadow);
+}
+
+// Soft grass clumps: each sub-cell holds a rounded tuft, lit on its upper-left
+// and casting a small shadow down-right, so the lawn has painted volume.
+vec2 tufts(vec2 p, float seed) {
+	vec2 id = floor(p);
+	vec2 f = fract(p) - 0.5;
+	float h = hash(id + seed);
+	vec2 o = (vec2(hash(id + seed + 5.0), hash(id + seed + 9.0)) - 0.5) * 0.45;
+	vec2 q = (f - o) * vec2(1.0, 1.3);
+	float r = 0.22 + 0.2 * h;
+	float wob = 1.0 + 0.18 * sin(atan(q.y, q.x) * 5.0 + h * 20.0);
+	float d = length(q) / wob;
+	float body = smoothstep(r, r * 0.55, d);
+	float lit = clamp((-q.y * 0.9 - q.x * 0.5) / r, -1.0, 1.0);
+	float shadow = smoothstep(r * 1.05, r * 0.4, length(q - vec2(0.06, 0.1))) * (1.0 - body);
+	return vec2(body * (0.35 + 0.65 * lit), shadow) * step(0.2, h);
+}
+
+vec3 micro_detail(vec3 c, vec2 cell, vec4 lw, float wet) {
+	float grassy = (lw.r + lw.g * 0.8 + lw.b * 0.35) * (1.0 - wet);
+	float patchy = smoothstep(0.25, 0.65, fbm(cell * 0.7 + 4.0, 3));
+	vec2 t1 = tufts(cell * 3.2, 0.0);
+	vec2 t2 = tufts(cell * 5.5 + 0.37, 17.0);
+	float lawn = grassy * (0.55 + 0.45 * patchy);
+	// sun-dried and lush patches drift across the lawn
+	float dry = smoothstep(0.55, 0.8, fbm(cell * 0.33 + 21.0, 4));
+	float lush = smoothstep(0.6, 0.85, fbm(cell * 0.5 + 57.0, 3));
+	c = mix(c, c * vec3(1.12, 1.06, 0.78), dry * 0.45 * grassy);
+	c = mix(c, c * vec3(0.82, 0.95, 0.92), lush * 0.4 * grassy);
+	c *= 1.0 + (t1.x * 0.2 + t2.x * 0.12) * lawn;
+	c *= 1.0 - (t1.y * 0.2 + t2.y * 0.1) * lawn;
+	// a few fine blades catch the light on top of the clumps
+	float b = blades(cell * vec2(12.0, 7.0), 0.0);
+	c *= 1.0 + max(b, 0.0) * 0.07 * lawn;
+	// soil grain everywhere, strongest on sand and highland rock
+	float grit = hash(floor(cell * 22.0)) - 0.5;
+	c *= 1.0 + grit * (0.035 + 0.05 * (lw.a + lw.b));
+	// scattered pebbles on highlands, beaches and meadow paths
+	vec2 pb = pebbles(cell * 4.0, 0.10 * lw.b + 0.06 * lw.a + 0.004 * lw.r, 3.0);
+	vec3 stone = mix(HIGH_STONE, SAND, lw.a) * 0.95;
+	c = mix(c, mix(stone, c, 0.35) * (1.0 + pb.x * 0.45), clamp(abs(pb.x) * 3.0, 0.0, 1.0) * step(0.001, abs(pb.x)));
+	c *= 1.0 - pb.y * 0.22;
+	return c;
+}
+
+
+// --- ground around deposits and trees: disturbed soil, rubble, contact shade -
+
+const vec3 SOIL = vec3(0.45, 0.36, 0.26);  // lighter than 2D: 3D light is darker on average
+
+vec3 deposit_ground(vec3 col, vec2 cell, float light) {
+	vec2 ci = floor(cell);
+	float dirt = 0.0;
+	float ao = 0.0;
+	float halo = 0.0;
+	vec3 tint = vec3(0.0);
+	float tw = 0.0;
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 n = ivec2(ci) + ivec2(dx, dy);
+			if (n.x < 0 || n.y < 0 || n.x >= int(map_cells) || n.y >= int(map_cells)) continue;
+			vec4 d = texelFetch(deposit_tex, n, 0);
+			if (d.a < 0.1) continue;
+			bool rock = d.a > 0.8;
+			bool tree = d.a < 0.5;
+			vec2 ctr = vec2(n) + vec2(0.5, 0.6);
+			vec2 rel = (cell - ctr) * vec2(1.0, 1.45);
+			float r = length(rel);
+			float wob = fbm(cell * 3.0 + vec2(float(n.x) * 3.1, float(n.y) * 1.7), 3);
+			float radius = rock ? 0.46 : (tree ? 0.36 : 0.3);
+			float edge = radius * (0.65 + 0.7 * wob);
+			// soil fades out into the grass instead of ending in a hard rim
+			float p = 1.0 - smoothstep(edge * 0.45, edge, r);
+			float amt = rock ? 1.0 : 0.7;
+			dirt = max(dirt, p * amt);
+			// trampled, sun-starved grass around it
+			halo = max(halo, (1.0 - smoothstep(edge, edge * 1.9, r)) * amt);
+			// contact shade, offset away from the sun
+			float core = 1.0 - smoothstep(0.0, radius * 0.9, length((cell - ctr - vec2(0.05, 0.03)) * vec2(1.0, 1.7)));
+			ao = max(ao, core * core * (rock ? 0.6 : 0.45));
+			tint += d.rgb * p;
+			tw += p;
+		}
+	}
+	if (halo <= 0.0) return col;
+	vec3 ore = tw > 0.0 ? tint / tw : SOIL;
+	float n1 = fbm(cell * 6.0, 3);
+	// soil borrows the local ground hue so it belongs to the biome
+	vec3 soil = mix(SOIL, col * 0.55, 0.35);
+	soil = mix(soil, ore * 0.6, 0.18) * (0.8 + 0.4 * n1);
+	// a few chips of the ore scattered close to the base
+	vec2 rb = pebbles(cell * 11.0, 0.35, 41.0);
+	float rub = clamp(abs(rb.x) * 3.0, 0.0, 1.0) * smoothstep(0.2, 0.7, dirt);
+	soil = mix(soil, mix(ore, soil, 0.3) * (1.0 + rb.x * 0.9), rub);
+	soil *= 1.0 - rb.y * 0.3 * smoothstep(0.2, 0.7, dirt);
+	// grass tufts survive in the soil, thinning toward the middle
+	float g = clamp(blades(cell * vec2(9.0, 6.0), 5.0), 0.0, 1.0);
+	float keep = (1.0 - smoothstep(0.2, 0.85, dirt)) * g;
+	vec3 grass = col * mix(vec3(0.9, 0.92, 0.8), vec3(1.0), 0.5);
+	vec3 ground = mix(col * vec3(0.93, 0.92, 0.84), col, 1.0 - halo * 0.6);
+	ground = mix(ground, soil, smoothstep(0.0, 0.8, dirt));
+	ground = mix(ground, grass * 1.1, keep * 0.85);
+	ground *= 1.0 - ao * (0.6 + 0.25 * light);
+	return ground;
+}
+
+
+float surface_height(vec2 uv, vec2 cell) {
+	vec4 l = texture(land_tex, uv);
+	float w = texture(water_tex, uv).r;
+	float rolling = (fbm(cell * 0.18, 3) - 0.5) * 0.7 + l.b * 0.5 + l.g * 0.12;
+	float depth = texture(water_tex, uv).g;
+	return rolling * (1.0 - smoothstep(0.35, 0.6, w)) - bank_depth * smoothstep(0.3, 0.62, w) * (0.6 + 0.4 * depth);
+}
+
+void vertex() {
+	v_cell = UV * map_cells;
+	VERTEX.y = surface_height(UV, v_cell);
+	v_water = texture(water_tex, UV).r;
+	// normals from finite differences of the same height function
+	float e = 0.25;
+	float hx = surface_height(UV + vec2(e / map_cells, 0.0), v_cell + vec2(e, 0.0)) - surface_height(UV - vec2(e / map_cells, 0.0), v_cell - vec2(e, 0.0));
+	float hz = surface_height(UV + vec2(0.0, e / map_cells), v_cell + vec2(0.0, e)) - surface_height(UV - vec2(0.0, e / map_cells), v_cell - vec2(0.0, e));
+	NORMAL = normalize(vec3(-hx / (2.0 * e * cell_m), 1.0, -hz / (2.0 * e * cell_m)));
+}
+
+void fragment() {
+	vec2 cell = v_cell;
+	vec2 warp = vec2(fbm(cell * 0.3, 3), fbm(cell * 0.3 + 31.7, 3)) - 0.5;
+	vec2 wuv = cell / map_cells + warp * 0.9 / map_cells;
+
+	vec4 lw = texture(land_tex, wuv);
+	lw /= max(lw.r + lw.g + lw.b + lw.a, 0.001);
+	float grassy = lw.a * 0.2;
+	lw.a -= grassy;
+	lw.r += grassy;
+	vec4 wt = texture(water_tex, wuv);
+	float wr = wt.r;
+
+	vec3 ground = vec3(0.0);
+	if (wr < 0.56) {
+		float wet = smoothstep(0.28, 0.48, wr) * 0.7;
+		ground = land_color(cell, lw, wet);
+		ground = micro_detail(ground, cell, lw, wet);
+		ground = deposit_ground(ground, cell, sun);
+	}
+	vec3 water = vec3(0.0);
+	if (wr > 0.44) {
+		water = water_color(cell, wt, vec2(0.25, 0.2));
+	}
+	float foam_band = smoothstep(0.48, 0.55, wr) * (1.0 - smoothstep(0.58, 0.78, wr));
+	float pulse = 0.5 + 0.5 * sin(TIME * 1.1 - wt.g * 30.0 + fbm(cell * 0.7, 3) * 6.0);
+	float foam = foam_band * (0.35 + 0.65 * pulse) * smoothstep(0.35, 0.6, fbm(cell * 1.8 + TIME * 0.1, 3));
+	water = mix(water, vec3(0.93, 0.97, 0.95), foam * 0.75);
+	float is_water = smoothstep(0.47, 0.53, wr);
+	vec3 col = mix(ground, water, is_water);
+	float cloud = fbm(cell * 0.035 + vec2(TIME * 0.012, TIME * 0.005), 4);
+	col *= 1.0 - smoothstep(0.52, 0.72, cloud) * 0.16 * sun;
+	// the palette was authored as display colours; Godot 3D wants linear albedo
+	// beaches sit at 0.88 as a display colour, which blows out under a real sun: pull sand down
+	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * (1.0 - 0.5 * lw.a * (1.0 - is_water)) * mix(lift, 1.2, is_water);
+	ROUGHNESS = mix(0.95, 0.12, is_water);
+	SPECULAR = mix(0.2, 0.6, is_water);
+}
