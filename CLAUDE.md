@@ -1,0 +1,51 @@
+# Planet Colony Survivor: notes for Claude
+
+## Project
+- Original 2D semi-cozy colony sim/sandbox. You crash-land on a lush alien planet, mine, build and survive (oxygen, power, day/night). Real time with pause and speed controls.
+- Godot 4.7 (owner runs 4.7.2 on Windows), GDScript only. Windows is the only target for now. Later: local co-op, then online.
+- Look: smooth painted sprites rendered from Blender models (`tools/blender/`), angled 3/4 top-down camera, square 64 px grid. **Not pixel art.** Art must be original, never copied from another game.
+- Quality bar: water and trees are good; rocks/minerals are being reworked (`docs/plan-realistic-minerals.md`). Terrain is drawn by a shader; buildings are still placeholder art painted in code.
+- Design doc (scope source of truth): link in `README.md`.
+
+## Code layout
+- `scenes/main.tscn` is the game; `scenes/menu/` has the main menu and character select.
+- `scripts/core/` data and autoloads (items, buildings, characters, clock, input, inventory). `scripts/world/` map generation, terrain shader, world, pickups, power grid. `scripts/player/` player and colonist sprite. `scripts/buildings/` one file per building on a `building.gd` base. `scripts/ui/` HUD and `menu/`.
+- `assets/` packed sprite sheets (PNG + `.import`). `tools/blender/` render and pack scripts. `tests/` test runner and screenshot tools. `docs/` plans.
+- Sheet layout constants live in several places (`Items`, `World`, `ColonistSprite`, `resource_sprite.gdshader`, `hud.gd`, `tests/test_runner.gd`). Change them together, in the same PR.
+
+## Conventions
+- Static typing: `var x := ...`, typed parameters, `-> void`/return types, typed signals.
+- `class_name PascalCase`; files, functions, variables `snake_case`; private helpers start with `_`; constants `UPPER_SNAKE` with a short `#` comment for magic numbers. Data lives in const Dictionaries so new content is added in one place.
+- Start each script with `class_name`/`extends` and a `##` doc comment saying what it does (for art, which tool made the sheet).
+- Tabs for indentation. Commit `.gd.uid`, `.gdshader.uid` and `.png.import` files with their sources. Never commit `.godot/` or `export/`.
+- GDScript gotcha: `:=` cannot infer from an untyped Dictionary value (`var t := d[k].type` fails). Write the type: `var t: String = d[k].type`.
+- The owner's Godot rewrites `project.godot`; merge changes into it, never overwrite it blindly.
+
+## Run it in the container
+- Godot: download `Godot_v4.7.2-stable_linux.x86_64.zip` from the godotengine/godot GitHub releases (tag `4.7.2-stable`) into /tmp, unzip, link as `godot`. If needed run `godot --headless --path . --import` once.
+- Tests (exit code 0 = pass): `godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60`. Add a `check(cond, "what")` for every new feature.
+- Screenshots need a display, so use xvfb, not `--headless`:
+  `xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-driver opengl3 --path . res://tests/screenshot.tscn -- out=/tmp/x.png seed=42 zoom=1.25`
+  Args (`key=value` after `--`, see `tests/screenshot.gd` for the full list): `out`, `seed`, `zoom`, `frames`, `elapsed` (game seconds, a day is 600; use for dusk/night), `region=plains|jungle|highlands|shore`, `char=<preset>`, `walk=<dir>`, `mine=<dir>`, `demo=1` (small base).
+- Menus: same prefix with `res://tests/menu_screenshot.tscn -- scene=menu|settings|multi|characters out=/tmp/menu.png`.
+- Open every screenshot with the Read tool and look at it before you describe it.
+
+## Workflow
+- Plans are written by Opus, implementation is done by Sonnet. Larger plans go in `docs/plan-*.md`.
+- One branch per step, then a PR. Use **merge commits, not squash**. Merge once tests pass and the checklist below is done.
+- Art work follows `.claude/skills/asset-pipeline/SKILL.md`.
+- Owner plays from a local copy on Windows; after a merge it must be synced (needs a linked device).
+
+## Before merge: screenshot + self-review
+- [ ] Headless tests pass (and sheet-size checks updated if a sheet changed).
+- [ ] Screenshots at `seed=42`, `zoom=1.25` and `2.0`; each region touched; `elapsed=` for lighting/colour changes; `mine=`/`walk=` for player art; `demo=1` for buildings; menu shots for UI. Before/after for visual changes, included in the PR.
+- [ ] Looked at each image and checked: no cut-out or square edges or shadow boxes, nothing pure black or blown out, sprites sit on the ground, scale matches colonist and trees, HUD readable, no magenta/missing textures, warm calm green/blue palette holds.
+- [ ] Self-diff: typed code, no debug prints, no magic numbers, `.uid`/`.import` files included, `project.godot` changes intended.
+- [ ] README updated if controls, layout or the art pipeline changed.
+
+## Don'ts
+- No pixel art or nearest-neighbour filtering. No copied art or designs.
+- No `--headless` for screenshots (renders nothing). No squash merges.
+- No raw Blender frames, `.godot/` or `export/` in git.
+- Don't hard-code sheet sizes in more places; read the existing constants.
+- Keep renders to about half the owner's CPU (6 of 12 threads).
