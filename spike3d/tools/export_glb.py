@@ -185,6 +185,41 @@ def export_building():
 	_export(objs, os.path.join(OUT, "habitat.glb"))
 
 
+def export_tree_cards(kind, outname, tris_trunk=2500, size=1024, seed=0):
+	"""Tree with a baked trunk and a crown of alpha leaf cards (see foliage.py)."""
+	import random as _r
+	sys.path.insert(0, HERE)
+	import foliage
+	g = _load("resource_sprites.py")
+	stops = {"tree_jungle": [(0.0, (0.015, 0.12, 0.03)), (0.45, (0.04, 0.28, 0.06)), (0.8, (0.12, 0.42, 0.06)), (1.0, (0.3, 0.5, 0.08))]}[kind]
+	os.makedirs(OUT, exist_ok=True)
+	tex_path = os.path.join(OUT, outname + "_leaves.png")
+	g["setup"]()
+	leaf_mat = g["mat_leaf"](kind + "_cluster_leaf", stops, translucency=0.35)
+	foliage.render_cluster(g, leaf_mat, tex_path, seed)
+	crowns = []
+	leaf_size = [0.17]
+
+	def fake_leaf_cloud(leaves, rng, center, radii, count, size_, **kw):
+		crowns.append((tuple(center), tuple(radii), count))
+		leaf_size[0] = size_
+	g["leaf_cloud"] = fake_leaf_cloud
+	g["setup"]()
+	g["build"](kind, 0)
+	scene = g["S"]["scene"]
+	_cycles(scene)
+	if bpy.context.window:
+		bpy.context.window.scene = scene
+	trunks = _meshes(scene)
+	low = _bake_group(scene, trunks, outname + "_trunk", tris_trunk, size // 2)
+	mat = foliage.foliage_material(tex_path, "foliage_" + outname)
+	cards = foliage.make_cards(crowns, mat, outname + "_crown", _r.Random(seed), leaf_size[0])
+	scene.collection.objects.link(cards)
+	for o in trunks:
+		o.hide_set(True)
+	_export([low, cards], os.path.join(OUT, outname + ".glb"))
+
+
 SUIT = (0.80, 0.42, 0.16)   # spike colonist palette, stands in for the 2D mask tint
 VISOR = (0.35, 0.75, 0.95)
 ACCENT = (0.95, 0.80, 0.35)
@@ -259,6 +294,8 @@ if __name__ == "__main__":
 	which = sys.argv[sys.argv.index("--asset") + 1] if "--asset" in sys.argv else "all"
 	if which in ("tree", "all"):
 		export_resource("tree_jungle", lambda m: 9000 if "leaf" in m else 2500, 1024, "tree_jungle")
+	if which == "tree_cards":
+		export_tree_cards("tree_jungle", "tree_jungle_cards")
 	if which in ("tree_lod", "all"):  # far-away / MultiMesh version
 		export_resource("tree_jungle", lambda m: 1200 if "leaf" in m else 300, 256, "tree_jungle_lod")
 	if which in ("building", "all"):

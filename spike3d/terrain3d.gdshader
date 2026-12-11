@@ -7,10 +7,12 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D land_tex : filter_linear, repeat_disable;
 uniform sampler2D water_tex : filter_linear, repeat_disable;
+uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // per cell: RGB tint, A kind (1 rock, 0.66 plant, 0.33 tree)
 uniform float map_cells = 256.0;
 uniform float cell_m = 1.47;  // metres per grid cell, same scale as the tree and deposit sprites
 uniform float sun = 1.0;
 uniform float bank_depth = 0.8;  // how far ponds sit below the shore, metres
+uniform float lift = 1.9;  // lights are dimmer on average than the 2D flat colours, so lift the ground to match
 
 varying vec2 v_cell;
 varying float v_water;
@@ -204,6 +206,67 @@ vec3 micro_detail(vec3 c, vec2 cell, vec4 lw, float wet) {
 }
 
 
+// --- ground around deposits and trees: disturbed soil, rubble, contact shade -
+
+const vec3 SOIL = vec3(0.45, 0.36, 0.26);  // lighter than 2D: 3D light is darker on average
+
+vec3 deposit_ground(vec3 col, vec2 cell, float light) {
+	vec2 ci = floor(cell);
+	float dirt = 0.0;
+	float ao = 0.0;
+	float halo = 0.0;
+	vec3 tint = vec3(0.0);
+	float tw = 0.0;
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 n = ivec2(ci) + ivec2(dx, dy);
+			if (n.x < 0 || n.y < 0 || n.x >= int(map_cells) || n.y >= int(map_cells)) continue;
+			vec4 d = texelFetch(deposit_tex, n, 0);
+			if (d.a < 0.1) continue;
+			bool rock = d.a > 0.8;
+			bool tree = d.a < 0.5;
+			vec2 ctr = vec2(n) + vec2(0.5, 0.6);
+			vec2 rel = (cell - ctr) * vec2(1.0, 1.45);
+			float r = length(rel);
+			float wob = fbm(cell * 3.0 + vec2(float(n.x) * 3.1, float(n.y) * 1.7), 3);
+			float radius = rock ? 0.46 : (tree ? 0.36 : 0.3);
+			float edge = radius * (0.65 + 0.7 * wob);
+			// soil fades out into the grass instead of ending in a hard rim
+			float p = 1.0 - smoothstep(edge * 0.45, edge, r);
+			float amt = rock ? 1.0 : 0.7;
+			dirt = max(dirt, p * amt);
+			// trampled, sun-starved grass around it
+			halo = max(halo, (1.0 - smoothstep(edge, edge * 1.9, r)) * amt);
+			// contact shade, offset away from the sun
+			float core = 1.0 - smoothstep(0.0, radius * 0.9, length((cell - ctr - vec2(0.05, 0.03)) * vec2(1.0, 1.7)));
+			ao = max(ao, core * core * (rock ? 0.6 : 0.45));
+			tint += d.rgb * p;
+			tw += p;
+		}
+	}
+	if (halo <= 0.0) return col;
+	vec3 ore = tw > 0.0 ? tint / tw : SOIL;
+	float n1 = fbm(cell * 6.0, 3);
+	// soil borrows the local ground hue so it belongs to the biome
+	vec3 soil = mix(SOIL, col * 0.55, 0.35);
+	soil = mix(soil, ore * 0.6, 0.18) * (0.8 + 0.4 * n1);
+	// a few chips of the ore scattered close to the base
+	vec2 rb = pebbles(cell * 11.0, 0.35, 41.0);
+	float rub = clamp(abs(rb.x) * 3.0, 0.0, 1.0) * smoothstep(0.2, 0.7, dirt);
+	soil = mix(soil, mix(ore, soil, 0.3) * (1.0 + rb.x * 0.9), rub);
+	soil *= 1.0 - rb.y * 0.3 * smoothstep(0.2, 0.7, dirt);
+	// grass tufts survive in the soil, thinning toward the middle
+	float g = clamp(blades(cell * vec2(9.0, 6.0), 5.0), 0.0, 1.0);
+	float keep = (1.0 - smoothstep(0.2, 0.85, dirt)) * g;
+	vec3 grass = col * mix(vec3(0.9, 0.92, 0.8), vec3(1.0), 0.5);
+	vec3 ground = mix(col * vec3(0.93, 0.92, 0.84), col, 1.0 - halo * 0.6);
+	ground = mix(ground, soil, smoothstep(0.0, 0.8, dirt));
+	ground = mix(ground, grass * 1.1, keep * 0.85);
+	ground *= 1.0 - ao * (0.6 + 0.25 * light);
+	return ground;
+}
+
+
 float surface_height(vec2 uv, vec2 cell) {
 	vec4 l = texture(land_tex, uv);
 	float w = texture(water_tex, uv).r;
@@ -241,6 +304,7 @@ void fragment() {
 		float wet = smoothstep(0.28, 0.48, wr) * 0.7;
 		ground = land_color(cell, lw, wet);
 		ground = micro_detail(ground, cell, lw, wet);
+		ground = deposit_ground(ground, cell, sun);
 	}
 	vec3 water = vec3(0.0);
 	if (wr > 0.44) {
@@ -256,7 +320,7 @@ void fragment() {
 	col *= 1.0 - smoothstep(0.52, 0.72, cloud) * 0.16 * sun;
 	// the palette was authored as display colours; Godot 3D wants linear albedo
 	// beaches sit at 0.88 as a display colour, which blows out under a real sun: pull sand down
-	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * (1.0 - 0.5 * lw.a * (1.0 - is_water));
+	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * (1.0 - 0.5 * lw.a * (1.0 - is_water)) * mix(lift, 1.2, is_water);
 	ROUGHNESS = mix(0.95, 0.12, is_water);
 	SPECULAR = mix(0.2, 0.6, is_water);
 }

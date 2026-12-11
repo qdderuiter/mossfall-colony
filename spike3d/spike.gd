@@ -8,7 +8,7 @@ const CELL_M := 1.47  # metres per grid cell (64 px at the 0.4x deposit scale, 4
 const PIXELS_PER_M := 43.6
 const WINDOW := Vector2i(44, 36)  # terrain patch in cells
 const SPIKE_SEED := 42
-const TREE_GLB := "res://spike3d/assets/tree_jungle.glb"
+const TREE_GLB := "res://spike3d/assets/tree_jungle_cards.glb"
 const ROCK_GLB := "res://spike3d/assets/copper.glb"
 const COLONIST_GLB := "res://spike3d/assets/colonist.glb"
 const HABITAT_GLB := "res://spike3d/assets/habitat.glb"
@@ -122,11 +122,21 @@ func _build_terrain() -> void:
 	var tv := TerrainView.new()
 	var land := ImageTexture.create_from_image(tv._land_weights(gen))
 	var water := ImageTexture.create_from_image(tv._water_data(gen))
+	var dep := Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
+	for c in gen.deposits:
+		var col: Color = Items.DEPOSITS[gen.deposits[c].type].color
+		var kind := 1.0
+		if Items.is_tree(gen.deposits[c].type):
+			kind = 0.33
+		elif gen.deposits[c].type == "plant":
+			kind = 0.66
+		dep.set_pixelv(c, Color(col.r, col.g, col.b, kind))
 	tv.free()
 	var mat := ShaderMaterial.new()
 	mat.shader = TERRAIN_SHADER
 	mat.set_shader_parameter("land_tex", land)
 	mat.set_shader_parameter("water_tex", water)
+	mat.set_shader_parameter("deposit_tex", ImageTexture.create_from_image(dep))
 	mat.set_shader_parameter("map_cells", float(WorldGen.SIZE))
 	mat.set_shader_parameter("cell_m", CELL_M)
 	var sub := 4  # vertices per cell
@@ -166,10 +176,11 @@ func _build_light(dusk: bool) -> void:
 	# Light travels toward the lower right of the screen, like the 2D terrain light.
 	sun.rotation_degrees = Vector3(-14.0 if dusk else -52.0, -135.0, 0.0)
 	sun.light_color = DUSK_SUN if dusk else DAY_SUN
-	sun.light_energy = 1.2 if dusk else 0.95
+	sun.light_energy = 1.3 if dusk else 1.1
 	sun.shadow_enabled = args.get("shadows", "1") == "1"
 	sun.directional_shadow_max_distance = 45.0
 	sun.shadow_blur = 1.5
+	sun.shadow_opacity = 0.65
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	env = Environment.new()
@@ -177,13 +188,17 @@ func _build_light(dusk: bool) -> void:
 	env.background_color = Color(0.45, 0.62, 0.72) if not dusk else Color(0.30, 0.22, 0.38)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.58, 0.72, 0.85) if not dusk else Color(0.32, 0.30, 0.55)
-	env.ambient_light_energy = 0.4 if not dusk else 0.45
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.ambient_light_energy = 1.0 if not dusk else 0.4
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 1.0
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.7
+	env.adjustment_contrast = 1.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.ssao_enabled = true  # Forward+ only; ignored by the Compatibility renderer
 	env.ssao_radius = 1.2
-	env.fog_enabled = true
+	env.fog_enabled = false
 	env.fog_light_color = Color(0.7, 0.8, 0.85) if not dusk else Color(0.55, 0.4, 0.5)
 	env.fog_density = 0.004
 	var we := WorldEnvironment.new()
@@ -216,6 +231,7 @@ func _place_props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var tree_src := _load_glb(TREE_GLB)
+	_fix_foliage(tree_src)
 	var rock_src := _load_glb(ROCK_GLB)
 	var x0 := centre.x - WINDOW.x / 2 + 3
 	var y0 := centre.y - WINDOW.y / 2 + 3
@@ -253,6 +269,23 @@ func _place_props() -> void:
 		ap.play(clip)
 	else:
 		push_warning("colonist has no AnimationPlayer")
+
+
+## Leaf cards need alpha cut-out, both sides, and shadows that follow the leaf shape.
+func _fix_foliage(n: Node) -> void:
+	for mi in _mesh_instances(n):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if m != null and m.resource_name.begins_with("foliage"):
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				m.alpha_scissor_threshold = 0.5
+				m.cull_mode = BaseMaterial3D.CULL_DISABLED
+				m.vertex_color_use_as_albedo = true
+				m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				m.roughness = 0.75
+				m.albedo_color = Color(1.0, 1.05, 0.95)
+				m.backlight_enabled = true
+				m.backlight = Color(0.25, 0.4, 0.15)
 
 
 func _find_player(n: Node) -> AnimationPlayer:
