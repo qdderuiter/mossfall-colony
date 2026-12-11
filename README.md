@@ -88,8 +88,10 @@ for v in range(3):
 ```
 
 then `python tools/blender/pack_resources.py <out>/frames assets/resources` (needs Pillow) writes
-`deposits.png` (13 x 3 cells of 224x256) and `trees.png` (3 x 3 cells of 448x640). In game they are
-drawn at 0.4x, like the colonist, so they stay crisp when zoomed in.
+`deposits.png` (13 x 3 cells of 448x512, rendered at 2x with a baked soil and grass mound) and
+`trees.png` (3 x 3 cells of 448x640). In game deposits are drawn at 0.2x and trees at 0.4x, so both
+match the colonist's scale and stay crisp when zoomed in. Resources are placed in organic clusters
+(see `docs/plan-organic-map.md`).
 
 ## Tests
 
