@@ -22,6 +22,7 @@ func _ready() -> void:
 	var cam: Camera2D = main.get_node("Objects/Player1").get_child(-1)
 	var z := float(args.get("zoom", "1.25"))
 	cam.zoom = Vector2(z, z)
+	cam.base_zoom = z
 	cam.position_smoothing_enabled = false
 	GameClock.elapsed = float(args.get("elapsed", "0"))
 	if args.has("region"):

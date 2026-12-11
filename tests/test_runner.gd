@@ -326,4 +326,14 @@ func _test_survival(main: Node) -> void:
 		await get_tree().physics_frame
 	check(p.oxygen == Player.TANK and p.inventory.count("regolith") == 0, "passing out empties the inventory and refills the tank")
 	check(p.global_position.distance_to(pod.global_position) < World.TILE * 2, "you wake up at the crash pod")
+	# Audio and camera
+	check(Footsteps.surface_for(WorldGen.Region.JUNGLE) == "grass" and Footsteps.surface_for(WorldGen.Region.HIGHLANDS) == "rock", "footsteps depend on the region")
+	for f in ["wind", "water", "insects", "bird_0", "step_dust_0", "step_grass_2", "step_rock_1", "step_sand_0"]:
+		check(ResourceLoader.exists("res://assets/audio/%s.wav" % f), "sound %s exists" % f)
+	var rig := CameraRig.new()
+	rig.zoom_by(100.0)
+	check(is_equal_approx(rig.base_zoom, CameraRig.ZOOM_MAX), "zoom is capped at the maximum")
+	rig.zoom_by(0.0001)
+	check(is_equal_approx(rig.base_zoom, CameraRig.ZOOM_MIN), "zoom is capped at the minimum")
+	rig.free()
 	GameClock.set_speed_index(1)
