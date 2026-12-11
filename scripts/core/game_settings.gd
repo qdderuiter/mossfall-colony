@@ -4,7 +4,7 @@ class_name GameSettings
 const PATH := "user://settings.cfg"
 
 static var master_volume: float = 0.8
-static var fullscreen: bool = false
+static var fullscreen: bool = true
 static var vsync: bool = true
 
 

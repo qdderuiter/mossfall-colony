@@ -39,6 +39,18 @@ func _ready() -> void:
 	_add_key("game_slower", KEY_MINUS)
 
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	# F11 or Alt+Enter toggles fullscreen from any scene and saves the choice.
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	if key.keycode == KEY_F11 or (key.keycode == KEY_ENTER and key.alt_pressed):
+		GameSettings.fullscreen = not GameSettings.fullscreen
+		GameSettings.apply()
+		GameSettings.save()
+		get_viewport().set_input_as_handled()
+
+
 func _register_player(player: int) -> void:
 	var prefix := "p%d_" % player
 	for action in ACTIONS:
