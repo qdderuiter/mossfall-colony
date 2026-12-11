@@ -22,6 +22,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Remove building (full refund) | X (in build mode), or gamepad X | Delete |
 | Pause / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |
+| Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 
 ## Project layout
 
@@ -123,3 +124,8 @@ match the colonist's scale and stay crisp when zoomed in. Resources are placed i
 ```
 godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
 ```
+
+## Windows build
+
+`export_presets.cfg` has a "Windows Desktop" preset (Forward+, pck embedded, starts fullscreen). With the 4.7.2 export
+templates installed: `godot --headless --path . --export-release "Windows Desktop" export/PlanetColonySurvivor.exe`.
