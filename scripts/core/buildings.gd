@@ -16,8 +16,33 @@ const DEFS := {
 		"script": "res://scripts/buildings/smelter.gd",
 		"model": "res://assets/models/buildings/smelter.glb",
 		"power": 3,
+		"machine": "smelter",
 		"color": Color(0.45, 0.42, 0.48),
-		"info": "Use to load iron ore. Makes 1 iron plate every 3 seconds. Use again to collect plates.",
+		"info": "Heat recipes: plates, wire, glass, bars. Use to load inputs and collect goods; use again to pick a recipe.",
+	},
+	"refinery": {
+		"name": "Refinery",
+		"cost": {"iron_plate": 12, "glass": 4, "copper_wire": 6},
+		"script": "res://scripts/buildings/refinery.gd",
+		"model": "res://assets/models/buildings/refinery.glb",
+		"power": 6,
+		"machine": "refinery",
+		"size": Vector2i(2, 2),
+		"unlock": {"item": "glass"},
+		"color": Color(0.62, 0.70, 0.40),
+		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. Use to load inputs and collect goods; use again to pick a recipe.",
+	},
+	"fabricator": {
+		"name": "Fabricator",
+		"cost": {"iron_plate": 10, "copper_wire": 10, "glass": 2},
+		"script": "res://scripts/buildings/fabricator.gd",
+		"model": "res://assets/models/buildings/fabricator.glb",
+		"power": 5,
+		"machine": "fabricator",
+		"size": Vector2i(2, 2),
+		"unlock": {"item": "copper_wire"},
+		"color": Color(0.45, 0.60, 0.75),
+		"info": "Parts: frames, circuits, hull panels, power cells, lenses. Use to load inputs and collect goods; use again to pick a recipe.",
 	},
 	"drill": {
 		"name": "Drill",
@@ -77,7 +102,7 @@ const DEFS := {
 ## Model of the delivery drone (not a building).
 const DRONE_MODEL := "res://assets/models/buildings/drone.glb"
 
-const ORDER := ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "oxygen_gen"]
+const ORDER := ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "oxygen_gen", "refinery", "fabricator"]
 
 
 func cost_text(id: String, inv: Inventory) -> String:
@@ -97,3 +122,16 @@ func can_afford(id: String, inv: Inventory) -> bool:
 func pay(id: String, inv: Inventory) -> void:
 	for item in DEFS[id].cost:
 		inv.remove(item, DEFS[id].cost[item])
+
+
+## Has the colony seen the item that unlocks this building? `seen` is World.seen_items.
+func is_unlocked(id: String, seen: Dictionary) -> bool:
+	var u: Dictionary = DEFS[id].get("unlock", {})
+	return u.is_empty() or seen.has(u.item)
+
+
+## "Make Glass to unlock" for a locked building, "" otherwise.
+func unlock_hint(id: String, seen: Dictionary) -> String:
+	if is_unlocked(id, seen):
+		return ""
+	return "Make %s to unlock" % Items.item_name(DEFS[id].unlock.item)

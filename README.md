@@ -16,6 +16,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | --- | --- | --- |
 | Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
 | Mine / collect water / use building | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to load; Q/R or up/down, Space to choose | same, with the second player's keys |
 | Build mode on/off | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Switch building | Q / R, or gamepad bumpers | Page Up / Page Down |
 | Place building | Space (in build mode) | Enter (in build mode) |

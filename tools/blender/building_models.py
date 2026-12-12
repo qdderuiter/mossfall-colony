@@ -269,8 +269,71 @@ def _drone(k):
 	k.empty("lamp_drone", (0, -0.2, 0.0))
 
 
+def _refinery(k):
+	"""2x2 footprint (about 2.6 m wide): two tanks, a column, pipe bridges and an open stirring vat."""
+	hull = k.mat("ref_hull", HULL, 0.4, 0.2)
+	dark = k.mat("ref_dark", SLATE, 0.5, 0.5)
+	pipe = k.mat("ref_pipe", STEEL, 0.3, 0.85)
+	sulfur = k.mat("ref_band", (0.92, 0.80, 0.18), 0.45, 0.2)
+	glass = k.mat("emit_glass", (0.70, 0.92, 0.25), 0.2, emit=1.6)
+	_plinth(k, 2.7, 2.5, 0.1)
+	for i, x in enumerate((-0.75, 0.2)):  # two upright tanks
+		k.cyl("tank%d" % i, 0.42, 1.9, (x, 0.55, 1.05), hull, seg=32)
+		k.sphere("tank_top%d" % i, 0.42, (x, 0.55, 2.0), hull, scale=(1, 1, 0.4))
+		k.torus("tank_band%d" % i, 0.425, 0.04, (x, 0.55, 0.7 + i * 0.4), sulfur if i == 0 else dark)
+		k.torus("tank_band_b%d" % i, 0.425, 0.03, (x, 0.55, 1.5), dark)
+	k.cyl("column", 0.2, 2.4, (1.0, 0.7, 1.3), k.mat("ref_column", (0.62, 0.66, 0.68), 0.35, 0.5), seg=24)
+	k.sphere("column_top", 0.2, (1.0, 0.7, 2.5), hull, scale=(1, 1, 0.5), seg=20)
+	for z in (0.7, 1.3, 1.9):
+		k.torus("column_ring", 0.21, 0.02, (1.0, 0.7, z), dark)
+	k.cyl("bridge_a", 0.06, 1.0, (-0.28, 0.55, 1.75), pipe, rot=(0, math.pi / 2, 0), seg=14)
+	k.cyl("bridge_b", 0.06, 0.95, (0.6, 0.62, 1.95), pipe, rot=(0, math.pi / 2, 0), seg=14)
+	k.cyl("riser", 0.06, 0.5, (0.6, 0.62, 1.7), pipe, seg=14)
+	for x in (-0.75, 0.2):  # valve wheels low on the tanks
+		k.cyl("valve_stem", 0.03, 0.2, (x, -0.0, 0.5), pipe, rot=(math.pi / 2, 0, 0), seg=10)
+		k.torus("valve_wheel", 0.1, 0.02, (x, -0.13, 0.5), sulfur, rot=(math.pi / 2, 0, 0))
+	# open stirring vat at the front
+	k.cyl("vat", 0.6, 0.5, (-0.1, -0.7, 0.35), k.mat("ref_vat", (0.40, 0.37, 0.44), 0.55, 0.45), seg=32)
+	k.cyl("vat_liquid", 0.52, 0.04, (-0.1, -0.7, 0.58), glass, seg=32, bevel=0.0)
+	k.torus("vat_rim", 0.6, 0.04, (-0.1, -0.7, 0.6), dark)
+	paddle = k.empty("anim_paddle", (-0.1, -0.7, 0.66))  # spins around Z
+	k.cyl("paddle_shaft", 0.03, 0.5, (0, 0, 0.2), dark, seg=10, parent=paddle)
+	for sx in (-1, 1):
+		k.box("paddle_blade", (0.32, 0.06, 0.02), (sx * 0.18, 0, 0.0), dark, bevel=0.005, parent=paddle)
+	k.box("sight_glass", (0.3, 0.04, 0.5), (0.2, 0.08, 1.0), glass, bevel=0.0)
+	k.empty("lamp_refinery", (0.2, -0.3, 1.2))
+
+
+def _fabricator(k):
+	"""2x2 footprint, low workshop: glass roof strip, a gantry arm over the work bed, blue status strip."""
+	hull = k.mat("fab_hull", HULL, 0.4, 0.2)
+	dark = k.mat("fab_dark", SLATE, 0.5, 0.5)
+	blue = k.mat("emit_status", (0.30, 0.65, 1.0), 0.25, emit=2.5)
+	glass = k.mat("fab_roof", GLASS, 0.1, 0.0, alpha=0.55)
+	steel = k.mat("fab_steel", STEEL, 0.3, 0.85)
+	_plinth(k, 2.7, 2.5, 0.1)
+	k.box("base", (2.4, 2.1, 0.7), (0, 0.1, 0.45), hull, bevel=0.05)
+	k.box("front_panel", (2.3, 0.05, 0.4), (0, -0.96, 0.45), dark, bevel=0.01)
+	k.box("status_strip", (1.9, 0.04, 0.07), (0, -1.0, 0.7), blue, bevel=0.0)
+	k.box("back_wall", (2.4, 0.15, 1.3), (0, 1.05, 1.05), hull, bevel=0.04)
+	for sx in (-1, 1):  # side posts and a roof frame
+		k.box("post", (0.12, 1.9, 1.1), (sx * 1.14, 0.1, 1.25), hull, bevel=0.03)
+	k.box("roof_frame", (2.4, 2.0, 0.08), (0, 0.1, 1.82), dark, bevel=0.02)
+	k.box("roof_glass", (2.0, 1.6, 0.04), (0, 0.1, 1.86), glass, bevel=0.0)
+	k.box("work_bed", (1.8, 1.1, 0.12), (0, -0.1, 0.8), dark, bevel=0.03)
+	k.box("bed_part", (0.5, 0.4, 0.14), (-0.3, -0.1, 0.93), k.mat("fab_part", (0.62, 0.68, 0.74), 0.35, 0.7), bevel=0.03)
+	k.box("rail", (2.1, 0.08, 0.08), (0, -0.62, 1.55), steel, bevel=0.01)
+	k.box("rail_b", (2.1, 0.08, 0.08), (0, 0.42, 1.55), steel, bevel=0.01)
+	gantry = k.empty("anim_gantry", (0.3, -0.1, 1.55))  # slides along X
+	k.box("gantry_beam", (0.14, 1.1, 0.12), (0, 0, 0), hull, bevel=0.02, parent=gantry)
+	k.box("gantry_head", (0.22, 0.22, 0.3), (0, 0, -0.2), dark, bevel=0.03, parent=gantry)
+	k.cyl("gantry_tool", 0.03, 0.3, (0, 0, -0.5), steel, seg=10, parent=gantry)
+	k.sphere("work_light", 0.07, (-0.8, -0.5, 1.7), k.mat("emit_worklight", (1.0, 0.95, 0.8), 0.2, emit=3.0), seg=10)
+	k.empty("lamp_work", (-0.8, -0.5, 1.6))
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
-	"battery": _battery, "oxygen_gen": _oxygen_gen, "crash_pod": _crash_pod, "drone": _drone}
+	"battery": _battery, "oxygen_gen": _oxygen_gen, "refinery": _refinery, "fabricator": _fabricator, "crash_pod": _crash_pod, "drone": _drone}
 
 
 def build(name):
