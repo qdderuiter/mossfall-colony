@@ -152,7 +152,7 @@ const DEFS := {
 		"cost": {"wood": 12, "regolith": 12, "glass": 4, "frame": 2},
 		"size": Vector2i(2, 2),
 		"script": "res://scripts/buildings/habitat.gd",
-		"model": "res://assets/models/buildings/refinery.glb",
+		"model": "res://assets/models/buildings/habitat.glb",
 		"power": 1,
 		"unlock": {"item": "frame"},
 		"color": Color(0.85, 0.82, 0.74),

@@ -8,6 +8,9 @@ const PANTRY_SLOTS := 1  # one kind of item: biomass
 const PANTRY_MAX := 10
 const POD_AIR_CELLS := 6  # the crash pod's air reaches this far for a habitat
 const FOOD := "biomass"
+const LIT_BELOW := 0.6  # daylight under which occupied windows glow
+const WINDOW_LIT := 5.0  # emission multiplier of a lit window (the model's own strength is the dim 1.0)
+const WINDOW_DIM := 0.15
 
 var residents: Array = []  # Settler refs
 var pantry := 0  # biomass in the pantry
@@ -76,6 +79,18 @@ func interact(player: Player) -> String:
 	for s in residents:
 		names.append(s.settler_name)
 	return "Residents: " + ", ".join(names)
+
+
+## Is a resident indoors (asleep or sitting out a need)?
+func someone_home() -> bool:
+	return residents.any(func(s) -> bool: return s.at_home)
+
+
+## Windows glow in the evening and at night while a resident is home.
+func emission_scale(mat_name: String) -> float:
+	if mat_name == "emit_window":
+		return WINDOW_LIT if GameClock.daylight() < LIT_BELOW and someone_home() else WINDOW_DIM
+	return 1.0
 
 
 func info_text() -> String:

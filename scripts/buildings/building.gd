@@ -119,6 +119,17 @@ func storage_text() -> String:
 	return "empty" if parts.is_empty() else ", ".join(parts)
 
 
+## Multiplier on the exported emission of the model material `mat_name` (an `emit_*` slot).
+## Buildings override this to light windows at night, glow with charge and so on.
+func emission_scale(_mat_name: String) -> float:
+	return 1.0
+
+
+## Radians per second the model node `node_name` (an `anim_*` node) turns around its local Z axis.
+func spin_speed(_node_name: String) -> float:
+	return 0.0
+
+
 func _process(delta: float) -> void:
 	_tick(GameClock.scaled(delta))
 	queue_redraw()

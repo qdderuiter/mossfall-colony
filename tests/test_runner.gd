@@ -1049,6 +1049,14 @@ func _test_colony() -> void:
 	fake.inventory.add("biomass", 9)
 	check(hab.interact(fake) == "Stocked 4 biomass" and fake.inventory.count("biomass") == 5, "using the habitat loads biomass from the player")
 	fake.free()
+	var hmodel := ModelLoader.instance(Buildings.def("habitat").model)
+	var emit_names: Array[String] = []
+	for mi in ModelLoader.mesh_instances(hmodel):
+		for i in mi.mesh.get_surface_count():
+			emit_names.append(mi.mesh.surface_get_material(i).resource_name)
+	check("emit_window" in emit_names and hmodel.find_child("lamp_porch", true, false) != null, "the habitat model has lit windows and a porch lamp")
+	hmodel.free()
+	check(hab.emission_scale("emit_window") == Habitat.WINDOW_DIM and hab.emission_scale("emit_other") == 1.0, "windows stay dim with nobody home")
 	main.queue_free()
 	await get_tree().process_frame
 
