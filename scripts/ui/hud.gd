@@ -9,10 +9,11 @@ const O2_BAR_H := 6.0
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
+const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
-const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use (machines: use twice to pick a recipe)\nB  build  (Q/R switch, Space place, X remove)\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use (machines: use twice to pick a recipe)\nB  build  (Q/R switch, Space place, X remove)\nZ  show zones (veins, springs, fertile and sunny ground)\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var _panel: Control
@@ -249,6 +250,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	var world: World = players[0].world
 	for p in players:
 		_draw_o2_bar(cam, world, p)
+	_draw_zone_tags(cam, world)
 	var cells := {}
 	for p in players:
 		cells[p.target_cell] = p.accent_color
@@ -262,6 +264,22 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		var h := world.terrain_view.height_at_px(world.center_of(c)) + (TREE_TAG_M if info.tree else TAG_M)
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
 		_draw_tag(info.name, at, cells[c])
+
+
+## Zone names floating at their centres while the overlay is on.
+func _draw_zone_tags(cam: Camera3D, world: World) -> void:
+	if world.terrain_view.zone_overlay_target < 0.5:
+		return
+	var view := get_viewport().get_visible_rect().grow(-ZONE_TAG_MARGIN)
+	for z in world.gen.zones:
+		var c: Vector2i = z.centre
+		var h := world.terrain_view.height_at_px(world.center_of(c)) + TAG_M
+		var pos := Space.to_3d(world.center_of(c), h)
+		if cam.is_position_behind(pos):
+			continue
+		var at := cam.unproject_position(pos)
+		if view.has_point(at):
+			_draw_tag(z.name, at, WorldGen.ZONES[z.type].color)
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.

@@ -34,6 +34,8 @@ func _ready() -> void:
 		Input.action_press("p1_" + args.walk)
 	else:
 		Input.action_press("p1_use")
+	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
+		main.world.terrain_view.zone_overlay_user = true
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
 	cam.snap_to_target()

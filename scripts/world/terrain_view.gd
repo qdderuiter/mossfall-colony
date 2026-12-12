@@ -19,6 +19,17 @@ const BANK_M := 0.8
 const HEIGHT_MIN_M := -1.2  # chunk bounding box, so culling never clips the displaced ground
 const HEIGHT_MAX_M := 1.2
 
+## Overlay look: premultiplied colour alpha for zone interiors and their one-cell edge band,
+## and how fast the Z fade runs (1 / 0.25 s).
+const ZONE_FILL_A := 0.3
+const ZONE_EDGE_A := 0.65
+const ZONE_VEIN_MIX := 0.5  # share of the generic vein colour mixed into the ore colour (keeps coal readable)
+const ZONE_FADE_SPEED := 4.0
+
+var zone_overlay := 0.0  # current fade 0..1, fed to the shader
+var zone_overlay_user := false  # toggled with Z
+var zone_overlay_hint := false  # set while placing a zone-aware building
+var zone_img: Image
 var material: ShaderMaterial
 var chunks: Array[MeshInstance3D] = []
 var _gen: WorldGen
@@ -43,6 +54,9 @@ func setup(gen: WorldGen) -> void:
 	material.set_shader_parameter("water_tex", ImageTexture.create_from_image(water_img))
 	material.set_shader_parameter("height_tex", ImageTexture.create_from_image(_height_img))
 	material.set_shader_parameter("deposit_tex", _deposit_tex)
+	zone_img = _zone_image(gen)
+	material.set_shader_parameter("zone_tex", ImageTexture.create_from_image(zone_img))
+	material.set_shader_parameter("zone_overlay", 0.0)
 	material.set_shader_parameter("map_cells", float(WorldGen.SIZE))
 	material.set_shader_parameter("cell_m", Space.CELL_M)
 	var n := WorldGen.SIZE / CHUNK_CELLS
@@ -55,6 +69,46 @@ func setup(gen: WorldGen) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # flat enough to skip
 			add_child(mi)
 			chunks.append(mi)
+
+
+## The overlay fades to this (0 or 1): on while Z is on or a zone-aware building is being placed.
+var zone_overlay_target: float:
+	get:
+		return 1.0 if zone_overlay_user or zone_overlay_hint else 0.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_zones"):
+		zone_overlay_user = not zone_overlay_user
+
+
+func _process(delta: float) -> void:
+	if zone_overlay != zone_overlay_target:
+		zone_overlay = move_toward(zone_overlay, zone_overlay_target, delta * ZONE_FADE_SPEED)
+		material.set_shader_parameter("zone_overlay", zone_overlay)
+
+
+## Per cell premultiplied zone colour, alpha higher on the one-cell outline; empty cells are clear.
+func _zone_image(gen: WorldGen) -> Image:
+	var n := WorldGen.SIZE
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var id := gen.zone_id[y * n + x]
+			if id < 0:
+				continue
+			var z: Dictionary = gen.zones[id]
+			var col: Color = WorldGen.ZONES[z.type].color
+			if z.type == "vein":
+				col = Items.DEPOSITS[z.ore].color.lerp(col, ZONE_VEIN_MIX)
+			var edge := false
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var m: Vector2i = Vector2i(x, y) + o
+				if not gen.in_bounds(m) or gen.zone_id[m.y * n + m.x] != id:
+					edge = true
+			var a := ZONE_EDGE_A if edge else ZONE_FILL_A
+			img.set_pixel(x, y, Color(col.r * a, col.g * a, col.b * a, a))
+	return img
 
 
 ## Refresh the disturbed ground under one cell after a deposit appears or is mined out.

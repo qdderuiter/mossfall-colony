@@ -121,6 +121,24 @@ func _ready() -> void:
 		check(Items.DEPOSIT_NAMES.has(t), "deposit %s has a display name" % t)
 	check(Items.deposit_name("iron") == "Iron deposit", "deposit name lookup")
 	var hud = main.hud
+	var tv: TerrainView = main.world.terrain_view
+	check(tv.zone_img.get_width() == WorldGen.SIZE and tv.zone_img.get_height() == WorldGen.SIZE, "zone_tex matches the map size")
+	var vein_cell := Vector2i(-1, -1)
+	for z in main.world.gen.zones:
+		if z.type == "vein":
+			vein_cell = z.centre
+			break
+	check(tv.zone_img.get_pixelv(vein_cell).a > 0.0, "a vein cell has a non-empty zone texel")
+	check(tv.zone_overlay_target == 0.0, "zone overlay is off by default")
+	var zkey := InputEventAction.new()
+	zkey.action = "toggle_zones"
+	zkey.pressed = true
+	tv._unhandled_input(zkey)
+	check(tv.zone_overlay_target == 1.0, "Z turns the zone overlay on")
+	tv._process(0.3)
+	check(tv.zone_overlay == 1.0, "overlay fades in within 0.25 s")
+	tv._unhandled_input(zkey)
+	check(tv.zone_overlay_target == 0.0, "Z turns the zone overlay off")
 	var help: Label = hud._help
 	check(not help.visible, "help text is hidden by default")
 	var key := InputEventAction.new()
