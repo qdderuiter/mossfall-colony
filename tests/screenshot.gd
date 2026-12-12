@@ -25,7 +25,11 @@ func _ready() -> void:
 	GameClock.elapsed = float(args.get("elapsed", "0"))
 	if args.has("region"):
 		_go_to_region(main, args.region)
-	if args.get("demo", "0") == "1":
+	if args.get("vein", "0") == "1":  # vein=1: a vein extractor in the nearest iron vein
+		_zone_demo(main, "vein_extractor", "vein", "iron")
+	elif args.get("dome", "0") == "1":  # dome=1: a grow dome in the nearest fertile zone
+		_zone_demo(main, "grow_dome", "fertile", "")
+	elif args.get("demo", "0") == "1":
 		_demo_base(main)
 	elif args.has("mine"):  # mine=right|left|up|down: stand next to the nearest deposit and mine it
 		_stand_by_deposit(main, args.mine)
@@ -44,6 +48,33 @@ func _ready() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(args.get("out", "/tmp/shot.png"))
 	get_tree().quit()
+
+
+## Places `id` on a free cell of the zone of `type` (and `ore`) nearest the crash site and stands beside it.
+func _zone_demo(main: Node, id: String, type: String, ore: String) -> void:
+	var world: World = main.world
+	for item in ["glass", "aluminium", "water"]:
+		world.note_item(item)
+	var spawn := world.gen.spawn_cell
+	var best := 1e9
+	var target := Vector2i(-1, -1)
+	for z in world.gen.zones:
+		if z.type != type or (ore != "" and z.ore != ore):
+			continue
+		for dy in range(-8, 9):
+			for dx in range(-8, 9):
+				var c: Vector2i = z.centre + Vector2i(dx, dy)
+				if world.gen.zone_at(c).get("id", -2) == z.id and world.placement_error(id, c) == "" \
+						and Vector2(z.centre).distance_to(Vector2(spawn)) < best:
+					best = Vector2(z.centre).distance_to(Vector2(spawn))
+					target = c
+	if target == Vector2i(-1, -1):
+		return
+	world.place_building(id, target)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(target + Vector2i(-2, 2))
+	main.hud._help.visible = false
+	world.terrain_view.zone_overlay_user = true
 
 
 ## Places a small working base next to the nearest iron deposit, for screenshots.
