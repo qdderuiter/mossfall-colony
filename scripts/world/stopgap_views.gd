@@ -83,6 +83,9 @@ func add_player(p: Player) -> void:
 			picks.append(mi)
 	add_child(m)
 	_players[p] = {"model": m, "picks": picks, "anim": ap}
+	var ghost := BuildGhost.new()
+	add_child(ghost)
+	ghost.setup(p, world, terrain)
 
 
 func _on_building_placed(b: Building) -> void:

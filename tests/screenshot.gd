@@ -5,6 +5,7 @@ extends Node
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
+## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
 
 var args := {}
@@ -33,14 +34,16 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1":
-		pass  # no input: the panel is opened below
+	elif args.get("build_menu", "0") == "1" or args.has("ghost"):
+		pass  # no input: the panel or the ghost is set up below
 	else:
 		Input.action_press("p1_use")
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
 	if args.get("build_menu", "0") == "1":
 		_open_build_menu(main)
+	if args.has("ghost"):
+		_start_ghost(main, args.ghost)
 	cam.snap_to_target()
 	for i in int(args.get("frames", "90")):
 		await get_tree().process_frame
@@ -75,6 +78,38 @@ func _demo_base(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+## Puts the player in front of a free spot (or the water with ghost_bad=1) placing `id`.
+func _start_ghost(main: Node, id: String) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var bad: bool = args.get("ghost_bad", "0") == "1"
+	var rot: int = int(args.get("rot", "0"))
+	var size := Buildings.size_of(id, rot)
+	var spawn := world.gen.spawn_cell
+	var found := Vector2i(-1, -1)
+	for r in range(3, 40):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if found.x >= 0 or (absi(dx) != r and absi(dy) != r):
+					continue
+				var c := spawn + Vector2i(dx, dy)
+				var above := c + Vector2i(0, -1)
+				if world.gen.is_walkable(above) and not world.gen.deposits.has(above) and world.building_at(above) == null:
+					if bad and world.gen.is_water(c) and world.gen.is_water(c + size - Vector2i.ONE):
+						found = c
+					elif not bad and world.placement_error(id, c, rot) == "" and world.gen.is_walkable(above + Vector2i(0, -1)):
+						found = c
+	p.global_position = world.center_of(found + Vector2i(0, -1))
+	p.facing = Vector2.DOWN
+	p.inventory = Inventory.new(8)
+	if not bad:
+		for item: String in Buildings.def(id).cost:
+			p.inventory.add(item, Buildings.def(id).cost[item])
+	p.start_placing(id)
+	p.placing_rot = rot
+	GameClock.set_speed_index(int(args.get("speed", "1")))
 
 
 func _open_build_menu(main: Node) -> void:

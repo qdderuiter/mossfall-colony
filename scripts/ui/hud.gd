@@ -124,6 +124,9 @@ func _process(delta: float) -> void:
 func _info_for(p: Player) -> String:
 	if p.world == null:
 		return ""
+	if p.build_state == Player.BuildState.PLACING:
+		return "Placing %s   R rotate   Space or click place   X remove   Esc cancel\nCost: %s" % [
+			Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory)]
 	var b := p.world.building_at(p.target_cell)
 	if b:
 		return b.info_text()
@@ -245,11 +248,13 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	var world: World = players[0].world
 	for p in players:
 		_draw_o2_bar(cam, world, p)
+	_draw_ghost_tags(cam)
 	var cells := {}
 	for p in players:
-		cells[p.target_cell] = p.accent_color
-	var hover := _mouse_cell(cam, world, mouse)
-	if hover != Vector2i(-1, -1) and not cells.has(hover):
+		if p.build_state != Player.BuildState.PLACING:  # the ghost tag replaces the name tag
+			cells[p.target_cell] = p.accent_color
+	var hover := CameraRig.mouse_cell(cam, world, mouse, players[0].global_position)
+	if hover != CameraRig.NO_CELL and not cells.has(hover):
 		cells[hover] = Color(0.55, 0.85, 0.95)
 	for c: Vector2i in cells:
 		var info := _name_at(world, c)
@@ -258,6 +263,17 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		var h := world.terrain_view.height_at_px(world.center_of(c)) + (TREE_TAG_M if info.tree else TAG_M)
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
 		_draw_tag(info.name, at, cells[c])
+
+
+## The tag over each placement ghost: the building's name when it fits, the reason when it doesn't.
+func _draw_ghost_tags(cam: Camera3D) -> void:
+	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
+		if not g.visible or g.player == null:
+			continue
+		var err := g.player.ghost_error()
+		var text: String = Buildings.def(g.player.placing_id).name if err == "" else err
+		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
+		_draw_tag(text, cam.unproject_position(g.tag_position()), col)
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.
@@ -272,23 +288,6 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 	if world.is_water(c):
 		return {"name": "Water", "tree": false}
 	return {}
-
-
-## The map cell under the mouse, or (-1, -1) when it is off the map.
-func _mouse_cell(cam: Camera3D, world: World, mouse: Vector2) -> Vector2i:
-	if not get_viewport().get_visible_rect().has_point(mouse):
-		return Vector2i(-1, -1)
-	var origin := cam.project_ray_origin(mouse)
-	var dir := cam.project_ray_normal(mouse)
-	if absf(dir.y) < 0.01:
-		return Vector2i(-1, -1)
-	var h := world.terrain_view.height_at_px(players[0].global_position)
-	var hit := origin
-	for i in 2:  # one refinement with the ground height at the first hit
-		hit = origin + dir * ((h - origin.y) / dir.y)
-		h = world.terrain_view.height_at_px(Space.to_2d(hit))
-	var c := world.cell_of(Space.to_2d(hit))
-	return c if world.map_rect().has_point(world.center_of(c)) else Vector2i(-1, -1)
 
 
 ## Small glass pill with centred text, its bottom middle at `at`.

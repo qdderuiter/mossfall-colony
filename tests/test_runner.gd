@@ -301,6 +301,97 @@ func _test_build_menu(main: Node) -> void:
 	check(p.build_state == Player.BuildState.NONE, "Esc closes the panel")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	await _test_placement(main)
+
+
+## Placing with the ghost: validity, mouse fallback, rotation, keeping the tool, Esc and placing while paused.
+func _test_placement(main: Node) -> void:
+	print("Placement ghost")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var crate_def: Dictionary = Buildings.DEFS.crate
+	Buildings.test_defs["_g2x1"] = {"name": "g", "cost": {"regolith": 1}, "size": Vector2i(2, 1), "script": crate_def.script, "model": "", "color": Color.WHITE}
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 50)
+	var free := _find_anchor(world, "_g2x1", 0, world.gen.spawn_cell + Vector2i(0, 8), func(fp: Array[Vector2i]) -> bool:
+		return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.placement_error("crate", c) == ""))
+	# Stand above the free cell so it is the facing target.
+	p.global_position = world.center_of(free + Vector2i(0, -1))
+	p.facing = Vector2.DOWN
+	p.start_placing("crate")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.PLACING and p.cursor_cell == p.target_cell, "the cursor follows the facing cell without a mouse")
+	check(p.ghost_valid() == (world.placement_error("crate", p.ghost_anchor()) == "" and Buildings.can_afford("crate", p.inventory)), "ghost validity is placement_error plus can_afford")
+	check(p.ghost_error() == "" and p.ghost_valid(), "a free cell with enough regolith gives a valid ghost")
+	var poor := p.inventory
+	p.inventory = Inventory.new(8)
+	check(p.ghost_error() == "Need 8 more Regolith" and not p.ghost_valid(), "a missing cost makes the ghost invalid and says why")
+	p.inventory = poor
+	# A mouse cell far away falls back to the facing cell; a near one wins.
+	var here := world.cell_of(p.global_position)
+	check(p.pick_cursor(here + Vector2i(20, 0)) == p.target_cell, "a mouse cell 20 cells away falls back to the facing cell")
+	check(p.pick_cursor(Player.NO_CELL) == p.target_cell, "no mouse cell falls back to the facing cell")
+	check(p.pick_cursor(here + Vector2i(3, 2)) == here + Vector2i(3, 2), "a mouse cell in range is used")
+	# Water is invalid.
+	var wet := Vector2i(-1, -1)
+	for y in range(0, WorldGen.SIZE, 2):
+		for x in range(0, WorldGen.SIZE, 2):
+			if wet.x < 0 and world.gen.is_water(Vector2i(x, y)):
+				wet = Vector2i(x, y)
+	check(p.pick_cursor(wet) == p.target_cell, "the water cell is out of range from here")
+	p.cursor_cell = wet
+	check(not p.ghost_valid() and p.ghost_error() == "Can't build on water", "the ghost on water is invalid")
+	# Rotation: a 2x1 turns, a 1x1 does not.
+	p.start_placing("_g2x1")
+	p.rotate_placing()
+	check(p.placing_rot == 1 and Buildings.size_of("_g2x1", p.placing_rot) == Vector2i(1, 2), "R turns a 2x1 building")
+	p.start_placing("crate")
+	p.rotate_placing()
+	check(p.placing_rot == 0, "R does not turn a 1x1 building")
+	# The cursor sits in the middle of a 3x3 footprint and at the top-left of a 2x2.
+	Buildings.test_defs["_g3x3"] = {"name": "g", "cost": {}, "size": Vector2i(3, 3), "script": crate_def.script, "model": "", "color": Color.WHITE}
+	p.start_placing("_g3x3")
+	p.cursor_cell = Vector2i(10, 10)
+	check(p.ghost_anchor() == Vector2i(9, 9), "the cursor is the centre cell of a 3x3")
+	# Placing keeps PLACING, works while paused, and costs the price.
+	p.start_placing("crate")
+	await get_tree().physics_frame
+	GameClock.set_speed_index(0)
+	var regolith := p.inventory.count("regolith")
+	Input.action_press("p1_use")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_use")
+	var placed := world.building_at(free)
+	check(placed != null and placed.id == "crate", "Space places the building while the game is paused")
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "placing stays active after a building is placed")
+	check(p.inventory.count("regolith") == regolith - 8, "placing paid the cost")
+	# X removes the building under the cursor and refunds it.
+	Input.action_press("p1_demolish")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_demolish")
+	check(world.building_at(free) == null and p.inventory.count("regolith") == regolith, "X removes the building under the cursor with a full refund")
+	GameClock.set_speed_index(1)
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE, "Esc cancels placement")
+	# The ghost node exists for the player and shows only while placing.
+	var ghost: BuildGhost = null
+	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
+		if g.player == p:
+			ghost = g
+	check(ghost != null, "each player has a build ghost")
+	check(ghost != null and not ghost.visible, "the ghost is hidden when not placing")
+	p.start_placing("crate")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(ghost != null and ghost.visible and ghost.get_child_count() > 1, "the ghost shows its model and footprint while placing")
+	p.close_build()
+	Buildings.test_defs.clear()
 
 
 ## Multi-cell buildings on test-only defs: footprints, rotation, placement rules and removal.

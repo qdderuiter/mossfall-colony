@@ -18,6 +18,9 @@ const TANK := 100.0
 const TANK_SECONDS := 150.0  # game seconds a full tank lasts
 const REFILL_RATE := 25.0  # per game second
 const PASS_OUT_AFTER := 60.0  # game seconds with an empty tank
+const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can place
+const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
+const NO_CELL := Vector2i(-1, -1)
 
 @export var player_index := 1
 @export var suit_color := Color(0.95, 0.92, 0.85):
@@ -38,17 +41,15 @@ var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
 var build_state := BuildState.NONE
 var placing_id := ""
+var placing_rot := 0  # quarter turns of the building being placed
+var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse or facing)
 var menu: BuildMenu  # set by the HUD
 var sprite: ColonistSprite
 var oxygen := TANK
 var empty_time := 0.0
 var refilling := false
-var build_mode: bool:
-	get:
-		return build_state != BuildState.NONE
-	set(v):
-		build_state = BuildState.MENU if v else BuildState.NONE
 var _prefix := "p1_"
+var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _marker: Node2D
 var _steps: Footsteps
 
@@ -105,7 +106,7 @@ func _physics_process(delta: float) -> void:
 
 ## True while the pickaxe is out: mining a deposit (not collecting water).
 func is_swinging() -> bool:
-	return not build_mode and mine_progress > 0.0 and world != null \
+	return build_state == BuildState.NONE and mine_progress > 0.0 and world != null \
 		and not world.deposit_at(target_cell).is_empty()
 
 
@@ -159,6 +160,7 @@ func close_build() -> void:
 ## Starts placing `id` (chosen from the panel).
 func start_placing(id: String) -> void:
 	placing_id = id
+	placing_rot = 0
 	build_state = BuildState.PLACING
 	mine_progress = 0.0
 
@@ -182,7 +184,7 @@ func _process_build_input(delta: float) -> void:
 				if id != "":
 					start_placing(id)
 		BuildState.PLACING:
-			_process_placing()
+			_process_placing(delta)
 		_:
 			_process_normal(delta)
 
@@ -200,11 +202,66 @@ func _process_normal(delta: float) -> void:
 		_process_use(delta)
 
 
-func _process_placing() -> void:
+func _process_placing(delta: float) -> void:
+	_mouse_age += delta
+	var mouse := NO_CELL
+	var cam := get_viewport().get_camera_3d()
+	if player_index == 1 and _mouse_age < MOUSE_IDLE and cam != null and world != null:
+		mouse = CameraRig.mouse_cell(cam, world, get_viewport().get_mouse_position(), global_position)
+	cursor_cell = pick_cursor(mouse)
+	if Input.is_action_just_pressed(_prefix + "rotate"):
+		rotate_placing()
 	if Input.is_action_just_pressed(_prefix + "demolish"):
-		demolish_at(target_cell)
+		demolish_at(cursor_cell)
 	if Input.is_action_just_pressed(_prefix + "use"):
 		place_here()
+
+
+## The mouse cell if it is on the map and within BUILD_RANGE of the colonist, else the cell it faces.
+func pick_cursor(mouse: Vector2i) -> Vector2i:
+	if mouse != NO_CELL and world != null and Vector2(mouse - world.cell_of(global_position)).length() <= BUILD_RANGE:
+		return mouse
+	return target_cell
+
+
+## A quarter turn of the building being placed, if its shape allows it.
+func rotate_placing() -> void:
+	if placing_id != "" and Buildings.is_rotatable(placing_id):
+		placing_rot = (placing_rot + 1) % 4
+
+
+## Top-left cell of the building being placed, so the cursor sits in the middle of its footprint.
+func ghost_anchor() -> Vector2i:
+	return cursor_cell - (Buildings.size_of(placing_id, placing_rot) - Vector2i.ONE) / 2
+
+
+## Why the building can't go at the cursor ("" when it can): the placement rule, then the cost.
+func ghost_error() -> String:
+	if world == null or placing_id == "":
+		return "Nothing chosen"
+	var err := world.placement_error(placing_id, ghost_anchor(), placing_rot)
+	return err if err != "" else Buildings.missing_text(placing_id, inventory)
+
+
+func ghost_valid() -> bool:
+	return ghost_error() == ""
+
+
+## Mouse control while placing (player 1 only): move wakes the mouse cursor, left places, right cancels.
+func _unhandled_input(event: InputEvent) -> void:
+	if build_state != BuildState.PLACING or player_index != 1:
+		return
+	if event is InputEventMouseMotion:
+		_mouse_age = 0.0
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_mouse_age = 0.0
+			_process_placing(0.0)  # refresh the cursor under the click
+			place_here()
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			close_build()
+			get_viewport().set_input_as_handled()
 
 
 ## Removes the building covering `cell` with a full refund (the crash pod stays).
@@ -220,17 +277,15 @@ func demolish_at(cell: Vector2i) -> void:
 		message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund_left else ""])
 
 
-## Places the chosen building at the target cell if it is allowed and paid for.
+## Places the chosen building at the ghost if it is allowed and paid for; placement stays active.
 func place_here() -> void:
 	var id := placing_id
-	var err := world.placement_error(id, target_cell)
-	if err == "":
-		err = Buildings.missing_text(id, inventory)
+	var err := ghost_error()
 	if err != "":
 		message.emit(err)
 		return
 	Buildings.pay(id, inventory)
-	world.place_building(id, target_cell)
+	world.place_building(id, ghost_anchor(), placing_rot)
 	message.emit("Built " + Buildings.def(id).name)
 
 
