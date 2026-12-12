@@ -103,10 +103,12 @@ func _ready() -> void:
 
 	main.queue_free()
 	await get_tree().process_frame
+	await _test_drill()
 	await _test_colony()
 	await _test_save()
 	await _test_save_files()
 	await _test_save_deposits()
+	await _test_soil_patch()
 	await _test_save_run()
 	await _test_pause_menu()
 	await _test_goals()
@@ -1401,6 +1403,53 @@ func _spot_near(world: World, id: String, near: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## The drill: bit spin, the "output full" beacon and tag, and that production is unchanged.
+func _test_drill() -> void:
+	print("Drill")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var spots: Array[Vector2i] = []
+	for c in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "":
+			spots.append(c)
+			if spots.size() == 2:
+				break
+	check(spots.size() == 2, "two iron deposits to put drills on")
+	var drill := world.place_building("drill", spots[0]) as Drill
+	var other := world.place_building("drill", spots[1]) as Drill
+	var bit := "anim_drill_bit"
+	world.power.ratio = 1.0
+	check(drill.spin_speed(bit) == Drill.SPIN_SPEED and Drill.SPIN_SPEED == 6.0, "an untended drill spins its bit at 6 at full power")
+	world.power.ratio = 0.5
+	check(is_equal_approx(drill.spin_speed(bit), 3.0), "half power halves the spin")
+	world.power.ratio = 0.0
+	check(drill.spin_speed(bit) == 0.0, "no power, no spin")
+	world.power.ratio = 1.0
+	check(drill.spin_speed("anim_other") == 0.0, "other nodes do not spin")
+	var item := drill.item_id()
+	for i in Drill.CAPACITY - 1:
+		drill.storage.add(item)
+	check(drill.spin_speed(bit) > 0.0 and drill.emission_scale(Drill.BEACON_MAT) == 0.0 and drill.status_text() == "", "19/20: still spinning, beacon dark, no tag")
+	drill.storage.add(item)
+	check(drill.spin_speed(bit) == 0.0 and drill.emission_scale(Drill.BEACON_MAT) == 1.0, "20/20: the bit stops and the beacon lights")
+	check(drill.emission_scale("emit_other") == 1.0 and drill.status_text() == "Output full", "other materials are untouched and the tag says Output full")
+	check(other.emission_scale(Drill.BEACON_MAT) == 0.0 and other.status_text() == "", "only the full drill is lit")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(drill.to_save()))
+	world.remove_building(spots[0])
+	var loaded := world.place_building("drill", spots[0]) as Drill
+	loaded.from_save(saved)
+	check(loaded.is_full() and loaded.emission_scale(Drill.BEACON_MAT) == 1.0 and loaded.status_text() == "Output full", "a drill saved full is lit after loading")
+	drill = loaded
+	check(drill.take_item(item, 5) == 5 and drill.emission_scale(Drill.BEACON_MAT) == 0.0 and drill.status_text() == "" and drill.spin_speed(bit) > 0.0, "collecting darkens the beacon, clears the tag and restarts the bit")
+	# Production: one item per 2.5 game seconds at full power.
+	var n := drill.storage.count(item)
+	for i in 25:
+		drill._tick(0.1)
+	check(drill.storage.count(item) == n + 1, "full power still makes one item per 2.5 s")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Habitats, settlers, tending, needs, the Signal spire and save state.
 func _test_colony() -> void:
 	print("Habitat")
@@ -1753,6 +1802,87 @@ func _test_save_files() -> void:
 
 
 ## Changed deposits and ground pickups survive a snapshot into a fresh world; version 1 data still loads.
+## Patches under views of the world's drills.
+func _soil_patches(views: StopgapViews) -> Array[Node]:
+	return views.find_children(SoilPatch.NODE_NAME, "Decal", true, false)
+
+
+## The worn soil patch under drills: one per drill, size limit, none for other buildings or the ghost, gone with the drill.
+func _test_soil_patch() -> void:
+	print("Soil patch under drills")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var spawn := world.gen.spawn_cell
+	check(_soil_patches(views).is_empty(), "a new run has no soil patch")
+	var iron := Vector2i(-1, -1)
+	var best := 1e9
+	for c in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and c.distance_to(spawn) < best:
+			best = c.distance_to(spawn)
+			iron = c
+	var drill := world.place_building("drill", iron) as Drill
+	var model: Node3D = views._buildings[drill]
+	var patches := model.find_children(SoilPatch.NODE_NAME, "Decal", false, false)
+	check(patches.size() == 1 and _soil_patches(views).size() == 1, "placing a drill adds exactly one soil patch under its model")
+	var patch := patches[0] as Decal
+	var foot := Vector2(Buildings.size_of("drill", drill.rot)) * Space.CELL_M
+	var limit := foot + Vector2.ONE * 2.0 * 0.25 * Space.CELL_M
+	check(patch.size.x <= limit.x + 0.001 and patch.size.z <= limit.y + 0.001 and patch.size.x >= foot.x, "the patch reaches at most a quarter tile past the footprint")
+	check(patch.size.y <= 1.0 and patch.upper_fade > 0.0 and patch.lower_fade > 0.0, "the patch projects a short, faded depth")
+	check(patch.texture_albedo != null and patch.texture_albedo == SoilPatch.texture(), "the patch uses the shared generated texture")
+	var centre := patch.texture_albedo.get_image().get_pixel(64, 64)
+	check(centre.a > 0.5 and centre.r > centre.b and centre.r < 0.8, "the patch is warm brown at its centre")
+	check(patch.texture_albedo.get_image().get_pixel(0, 0).a == 0.0, "the patch fades to nothing before the texture edge")
+	check(model.position.distance_to(Space.to_3d(drill.global_position, views.terrain.height_at_px(drill.global_position))) < 0.01 \
+		and patch.position == Vector3.ZERO, "the patch is centred under the drill")
+	var crate_spot := _spot_near(world, "crate", spawn + Vector2i(-5, 0))
+	var crate := world.place_building("crate", crate_spot)
+	check((views._buildings[crate] as Node3D).find_children(SoilPatch.NODE_NAME, "Decal", true, false).is_empty() and _soil_patches(views).size() == 1, "a crate gets no soil patch")
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 50)
+	p.inventory.add("iron_plate", 20)
+	p.start_placing("drill")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(_soil_patches(views).size() == 1, "the placement ghost has no soil patch")
+	p.close_build()
+	for i in 2:  # restoring a snapshot twice must not stack patches
+		var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+		world.restore(snap)
+		await get_tree().process_frame
+		check(_soil_patches(views).size() == 1 and world.find_building("drill") != null, "restore %d leaves exactly one soil patch per drill" % (i + 1))
+	var second_spot := _spot_near(world, "drill", iron + Vector2i(3, 0))
+	var drills := 1
+	if second_spot.x >= 0 and Buildings.place_rule("drill") != "deposit":
+		world.place_building("drill", second_spot)
+		drills += 1
+	await get_tree().process_frame
+	check(_soil_patches(views).size() == drills, "one soil patch per drill")
+	world.remove_building(world.find_building("drill").cell)
+	await get_tree().process_frame
+	check(_soil_patches(views).size() == drills - 1, "removing a drill frees its soil patch")
+	main.queue_free()
+	await get_tree().process_frame
+	# Full save and load of a run.
+	main = await _fresh_run()
+	world = main.world
+	world.place_building("drill", iron)
+	check(main.save_to(1), "the run saves with a drill")
+	main.queue_free()
+	await get_tree().process_frame
+	for i in 2:
+		GameSession.pending_load = SaveSystem.read(1)
+		var loaded: Node = load("res://scenes/main.tscn").instantiate()
+		add_child(loaded)
+		await get_tree().process_frame
+		GameClock.set_speed_index(0)
+		check(_soil_patches(loaded.views).size() == 1, "load %d gives exactly one soil patch per drill" % (i + 1))
+		loaded.queue_free()
+		await get_tree().process_frame
+
+
 func _test_save_deposits() -> void:
 	print("Save: deposits and pickups")
 	var main := await _fresh_run()
