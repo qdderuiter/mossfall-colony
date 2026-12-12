@@ -312,7 +312,7 @@ func unlock_hint(id: String, seen: Dictionary) -> String:
 ## Output multiplier of a building whose footprint covers `cells`: its `zone_bonus` applies when
 ## most of the cells lie in that zone type, otherwise 1.0.
 func zone_mult(id: String, gen: WorldGen, cells: Array[Vector2i]) -> float:
-	var bonus: Dictionary = DEFS[id].get("zone_bonus", {})
+	var bonus: Dictionary = def(id).get("zone_bonus", {})
 	if bonus.is_empty() or cells.is_empty():
 		return 1.0
 	var inside := 0
@@ -327,4 +327,4 @@ func zone_bonus_text(id: String, gen: WorldGen, cells: Array[Vector2i]) -> Strin
 	var mult := zone_mult(id, gen, cells)
 	if mult == 1.0:
 		return ""
-	return "+%d%% %s" % [roundi((mult - 1.0) * 100.0), WorldGen.ZONES[DEFS[id].zone_bonus.zone].name]
+	return "+%d%% %s" % [roundi((mult - 1.0) * 100.0), WorldGen.ZONES[def(id).zone_bonus.zone].name]

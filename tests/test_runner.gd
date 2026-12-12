@@ -352,6 +352,14 @@ func _test_new_buildings(main: Node) -> void:
 	check(Buildings.place_rule("shore_pump") == "water_edge" and Buildings.category_of("shore_pump") == "extraction", "the pump is an extraction building with the water edge rule")
 	var pump := world.place_building("shore_pump", shore)
 	world.power.ratio = 1.0
+	var spring: bool = world.gen.zone_at(shore).get("type", "") == "spring"
+	check(pump.zone_mult == (1.5 if spring else 1.0), "pump bonus matches its zone (%s)" % world.gen.zone_at(shore).get("name", "none"))
+	if spring:
+		pump._tick(10.0)
+		check(pump.storage.count("water") == 7, "a pump in a spring fills 1.5x faster (%d)" % pump.storage.count("water"))
+		pump.storage.remove("water", 99)
+		check(pump.info_text().contains("+50% spring"), "pump info shows the spring bonus")
+	pump.zone_mult = 1.0  # the numbers below are for ground without a bonus
 	pump._tick(10.0)
 	check(pump.storage.count("water") == 5, "the pump holds 5 water after 10 s at full power (%d)" % pump.storage.count("water"))
 	pump.storage.remove("water", 99)
@@ -361,7 +369,7 @@ func _test_new_buildings(main: Node) -> void:
 	world.power.ratio = 1.0
 	pump._tick(1000.0)
 	check(pump.storage.count("water") == ShorePump.CAPACITY, "the pump stops when its tank is full")
-	check(pump.has_output() and pump.info_text() == "Shore pump: 30/30 water", "the pump offers its water to drones and shows the tank")
+	check(pump.has_output() and pump.info_text().begins_with("Shore pump: 30/30 water"), "the pump offers its water to drones and shows the tank")
 	var taker := Inventory.new(8)
 	var fake := Player.new()
 	fake.inventory = taker
@@ -819,6 +827,28 @@ func _test_zone_buildings(main: Node) -> void:
 		world.remove_building(e2.cell)
 		check(world.gen.deposits.has(covered) and world.gen.deposits[covered].type == type, "removal restores the covered deposit")
 	world.remove_building(empty)
+	# the 2x2 footprint must sit fully in one vein zone
+	var edge_anchor := Vector2i(-1, -1)
+	for dy in range(-14, 15):
+		for dx in range(-14, 15):
+			var a: Vector2i = vein.centre + Vector2i(dx, dy)
+			var ids := {}
+			for c in Buildings.footprint("vein_extractor", a, 0):
+				ids[world.gen.zone_at(c).get("id", -1)] = true
+			if ids.size() > 1 and edge_anchor == Vector2i(-1, -1):
+				edge_anchor = a
+	check(edge_anchor == Vector2i(-1, -1) or world.placement_error("vein_extractor", edge_anchor) != "", "extractor can't straddle the edge of a vein")
+	# overlay fades in while placing a zone-aware building
+	var tv: TerrainView = world.terrain_view
+	var pl: Player = main.get_node("Logic/Objects/Player1")
+	pl.start_placing("vein_extractor")
+	check(tv.zone_overlay_target == 1.0, "placing an extractor fades the zone overlay in")
+	pl.close_build()
+	check(tv.zone_overlay_target == 0.0, "cancelling placement fades it out again")
+	pl.start_placing("crate")
+	check(tv.zone_overlay_target == 0.0, "a crate does not show the overlay")
+	pl.close_build()
+	check(Buildings.zone_bonus_text("solar", world.gen, [sunny]) == "+25% sunny flat", "ghost bonus tag text for solar on a sunny cell")
 
 
 ## Runs a machine for `seconds` of game time in 0.25 s steps.
