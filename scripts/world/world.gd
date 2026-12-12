@@ -12,6 +12,7 @@ signal item_seen(item: String)
 
 const TILE := 64
 const VARIANTS := 4
+const NEIGHBOURS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 ## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
 ## drawn at the colonist's scale. Trees: render pixels x 0.4 = world pixels.
 ## Deposits are rendered at 2x for surface detail: render pixels x 0.2.
@@ -50,7 +51,8 @@ var deposit_layer: TileMapLayer
 var tree_layer: TileMapLayer
 var _deposit_source_id := 0
 var _tree_source_id := 1
-var buildings := {}  # Vector2i -> Building
+var buildings := {}  # anchor Vector2i -> Building (each building once)
+var _occupied := {}  # every covered Vector2i -> Building
 var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, restored on removal
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
@@ -163,26 +165,36 @@ func find_building(id: String) -> Building:
 	return null
 
 
+## The building covering `cell` (any cell of its footprint), or null.
 func building_at(cell: Vector2i) -> Building:
-	return buildings.get(cell)
+	return _occupied.get(cell)
 
 
-## Returns "" if the building can go here, otherwise the reason it can't.
-func placement_error(id: String, cell: Vector2i) -> String:
-	if not gen.in_bounds(cell) or gen.is_water(cell):
-		return "Can't build on water"
-	if buildings.has(cell):
-		return "Something is already here"
+## Returns "" if the building can go here, otherwise the reason it can't. `anchor` is the top-left cell.
+func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
+	var rule := Buildings.place_rule(id)
+	var cells := Buildings.footprint(id, anchor, rot)
+	for c in cells:
+		if not gen.in_bounds(c) or gen.is_water(c):
+			return "Can't build on water"
+		if _occupied.has(c):
+			return "Something is already here"
 	if not Buildings.is_unlocked(id, seen_items):
 		return Buildings.unlock_hint(id, seen_items)
-	var needs_deposit: bool = Buildings.DEFS[id].get("needs_deposit", false)
-	if needs_deposit and not gen.deposits.has(cell):
-		return "Place it on a deposit"
-	if needs_deposit and Items.is_tree(gen.deposits[cell].type):
-		return "Chop the tree instead"
-	if not needs_deposit and gen.deposits.has(cell):
-		return "Clear the deposit first"
-	var rect := Rect2(center_of(cell) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
+	for c in cells:
+		if rule == "deposit":
+			if not gen.deposits.has(c):
+				return "Place it on a deposit"
+			if Items.is_tree(gen.deposits[c].type):
+				return "Chop the tree instead"
+		elif gen.deposits.has(c):
+			return "Clear the deposit first"
+	if rule == "water_edge" and not cells.any(_touches_water):
+		return "Needs water next to it"
+	if rule == "zone_vein" and not cells.any(_in_vein_zone):
+		return "Needs a vein zone"
+	var size := Buildings.size_of(id, rot)
+	var rect := Rect2(center_of(anchor) - Vector2.ONE * TILE / 2.0, Vector2(size) * TILE).grow(-2)
 	for p in get_tree().get_nodes_in_group("players"):
 		if rect.has_point(p.global_position):
 			return "Step out of the way"
@@ -196,34 +208,53 @@ func note_item(item: String) -> void:
 		item_seen.emit(item)
 
 
-func place_building(id: String, cell: Vector2i) -> Building:
-	var b: Building = load(Buildings.DEFS[id].script).new()
-	b.position = (objects_parent if objects_parent else self).to_local(center_of(cell))
-	if Buildings.DEFS[id].get("needs_deposit", false):
-		b.set("deposit_type", gen.deposits[cell].type)
-		_drilled[cell] = gen.deposits[cell].duplicate()
-		gen.deposits.erase(cell)
-		_erase_resource(cell)
-		terrain_view.update_deposit(cell)
-	b.setup(id, cell, self)
-	buildings[cell] = b
+func _touches_water(c: Vector2i) -> bool:
+	for d in NEIGHBOURS:
+		if gen.is_water(c + d):
+			return true
+	return false
+
+
+## Zones come with the zone generation; until it exists nothing is a vein.
+func _in_vein_zone(c: Vector2i) -> bool:
+	return gen.has_method("zone_at") and gen.call("zone_at", c).get("type", "") == "vein"
+
+
+func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
+	var b: Building = load(Buildings.def(id).script).new()
+	var size := Buildings.size_of(id, rot)
+	var centre := center_of(anchor) + Vector2(size - Vector2i.ONE) * TILE / 2.0
+	b.position = (objects_parent if objects_parent else self).to_local(centre)
+	if Buildings.place_rule(id) == "deposit":
+		b.set("deposit_type", gen.deposits[anchor].type)
+		_drilled[anchor] = gen.deposits[anchor].duplicate()
+		gen.deposits.erase(anchor)
+		_erase_resource(anchor)
+		terrain_view.update_deposit(anchor)
+	b.setup(id, anchor, self, rot)
+	buildings[anchor] = b
+	for c in b.cells():
+		_occupied[c] = b
 	(objects_parent if objects_parent else self).add_child(b)
 	building_placed.emit(b)
 	return b
 
 
+## Removes the building covering `cell` (any of its cells) and frees all of them.
 func remove_building(cell: Vector2i) -> Building:
-	var b: Building = buildings.get(cell)
+	var b: Building = _occupied.get(cell)
 	if b == null:
 		return null
-	buildings.erase(cell)
+	buildings.erase(b.cell)
+	for c in b.cells():
+		_occupied.erase(c)
 	logistics.forget(b)
 	if "deposit_type" in b:
 		var t: String = b.get("deposit_type")
-		gen.deposits[cell] = _drilled.get(cell, {"type": t, "hits": Items.DEPOSITS[t].hits, "size": 1, "jitter": 0})
-		_drilled.erase(cell)
-		_set_deposit_tile(cell)
-		terrain_view.update_deposit(cell)
+		gen.deposits[b.cell] = _drilled.get(b.cell, {"type": t, "hits": Items.DEPOSITS[t].hits, "size": 1, "jitter": 0})
+		_drilled.erase(b.cell)
+		_set_deposit_tile(b.cell)
+		terrain_view.update_deposit(b.cell)
 	building_removed.emit(b)
 	b.queue_free()
 	return b

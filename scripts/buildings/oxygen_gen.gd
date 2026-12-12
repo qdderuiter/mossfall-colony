@@ -78,7 +78,7 @@ func info_text() -> String:
 
 
 func _draw() -> void:
-	draw_box(Buildings.DEFS[id].color, box_height, 40, 26)
+	draw_box(Buildings.def(id).color, box_height, 40, 26)
 	var f := oxygen / MAX_OXYGEN
 	draw_circle(Vector2(0, -52), 12, Color(0.2, 0.3, 0.35))
 	draw_circle(Vector2(0, -52), 4 + 8 * f, Color(0.5, 0.95, 1.0, 0.8))

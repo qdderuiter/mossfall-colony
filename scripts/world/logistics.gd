@@ -7,6 +7,8 @@ extends RefCounted
 ##   4 producer output -> nearest storage, 5 producer output -> the hub's own storage.
 ## Never storage -> storage, never back to the source.
 
+const RANK_PENALTY := 100000.0  # px added per storage rank (silo before crate); a matching filter beats any rank
+
 var _out := {}  # Building -> {item: units reserved for pick-up}
 var _in := {}  # Building -> {item: units reserved for delivery}
 
@@ -71,9 +73,7 @@ func find_job(hub: Building, carry: int) -> Dictionary:
 					dest = hub
 				else:
 					continue
-			var score := s.global_position.distance_to(dest.global_position) + (0.0 if dest.prefers_item(item) else 100000.0)
-			if dest == hub:
-				score += 1000000.0
+			var score := s.global_position.distance_to(dest.global_position) + dest.storage_rank() * RANK_PENALTY - (RANK_PENALTY * 5.0 if dest.prefers_item(item) else 0.0)
 			if score < best_score:
 				best_score = score
 				best = {"source": s, "dest": dest, "item": item, "count": mini(avail, carry)}
@@ -86,7 +86,7 @@ func _storage_for(near: Array[Building], source: Building, item: String) -> Buil
 	for b in near:
 		if not b.is_storage() or not b.accepts_delivery(item) or b == source:
 			continue
-		var score := source.global_position.distance_to(b.global_position) - (100000.0 if b.prefers_item(item) else 0.0)
+		var score := source.global_position.distance_to(b.global_position) + b.storage_rank() * RANK_PENALTY - (RANK_PENALTY * 5.0 if b.prefers_item(item) else 0.0)
 		if score < best_score:
 			best_score = score
 			best = b

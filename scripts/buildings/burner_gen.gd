@@ -1,0 +1,89 @@
+class_name BurnerGen
+extends Building
+## Burns coal, wood or biofuel for power. Use to load fuel. It burns whenever it has fuel.
+
+## Game seconds one unit of each fuel burns.
+const FUELS := {"coal": 30.0, "wood": 15.0, "biofuel": 60.0}
+const POWER := 10.0
+const MAX_FUEL := 20  # units waiting in the hopper, all fuels together
+
+var fuel := {}  # fuel item -> units in the hopper (not counting the one burning)
+var _left := 0.0  # game seconds left on the unit burning now
+var _burning := ""
+
+
+func _on_setup() -> void:
+	box_height = 30.0
+
+
+func fuel_count() -> int:
+	var n := 0
+	for item: String in fuel:
+		n += fuel[item]
+	return n
+
+
+func is_burning() -> bool:
+	return _left > 0.0 or fuel_count() > 0
+
+
+func power_output() -> float:
+	return POWER if is_burning() else 0.0
+
+
+func _tick(dt: float) -> void:
+	var remaining := dt
+	while remaining > 0.0:
+		if _left <= 0.0 and not _light_next():
+			return
+		var burn := minf(_left, remaining)
+		_left -= burn
+		remaining -= burn
+
+
+## Takes one unit from the hopper (FUELS order) and starts burning it. False when the hopper is empty.
+func _light_next() -> bool:
+	for item: String in FUELS:
+		if fuel.get(item, 0) > 0:
+			fuel[item] -= 1
+			_burning = item
+			_left = FUELS[item]
+			return true
+	_burning = ""
+	return false
+
+
+func accepts_delivery(item: String) -> bool:
+	return FUELS.has(item) and fuel_count() < MAX_FUEL
+
+
+func deliver(item: String, amount: int) -> int:
+	if not FUELS.has(item):
+		return amount
+	var put := mini(amount, MAX_FUEL - fuel_count())
+	fuel[item] = fuel.get(item, 0) + put
+	return amount - put
+
+
+func interact(player: Player) -> String:
+	var parts: PackedStringArray = []
+	for item: String in FUELS:
+		var n := mini(player.inventory.count(item), MAX_FUEL - fuel_count())
+		if n > 0:
+			deliver(item, player.inventory.remove(item, n))
+			parts.append("%d %s" % [n, Items.item_name(item)])
+	return "Loaded " + ", ".join(parts) if not parts.is_empty() else "Bring coal, wood or biofuel"
+
+
+func info_text() -> String:
+	if not is_burning():
+		return "Burner: no fuel (coal, wood or biofuel)"
+	var parts: PackedStringArray = []
+	for item: String in FUELS:
+		if fuel.get(item, 0) > 0:
+			parts.append("%s %d" % [item, fuel[item]])
+	return "Burner: %s, %d s left" % [", ".join(parts) if not parts.is_empty() else "last unit", ceili(_left)]
+
+
+func _draw() -> void:
+	draw_box(Buildings.def(id).color, box_height, size.x * World.TILE - 16, 30)

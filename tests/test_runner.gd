@@ -25,6 +25,9 @@ func _ready() -> void:
 	print("3D models")
 	_test_models()
 
+	print("Building data")
+	_test_building_data()
+
 	print("World generation")
 	for s in [1, 2, 3, 42, 1234]:
 		var g := WorldGen.new().generate(s)
@@ -193,7 +196,8 @@ func _test_buildings(main: Node) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	Input.action_release("p1_build")
-	check(p.build_mode, "B enters build mode")
+	check(p.build_state == Player.BuildState.MENU, "B opens the build panel")
+	p.start_placing("crate")
 	Input.action_press("p1_use")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -202,7 +206,7 @@ func _test_buildings(main: Node) -> void:
 	var crate := world.building_at(crate_cell)
 	check(crate != null and crate.id == "crate", "crate placed with Space")
 	check(p.inventory.count("regolith") == 42, "crate cost 8 regolith (have %d)" % p.inventory.count("regolith"))
-	p.build_mode = false
+	p.close_build()
 	p.global_position = world.center_of(crate_cell) + Vector2(0, -World.TILE * 3)
 
 	world.place_building("smelter", smelter_cell)
@@ -233,7 +237,356 @@ func _test_buildings(main: Node) -> void:
 	world.remove_building(iron_cell)
 	check(not world.deposit_at(iron_cell).is_empty(), "removing a drill restores the deposit")
 	check(world.deposit_at(iron_cell).size == iron_before.size and world.deposit_at(iron_cell).jitter == iron_before.jitter, "restored deposit keeps its size and jitter")
+	_test_footprints(main)
+	await _test_build_menu(main)
+	_test_new_buildings(main)
 	_test_3d_shell(main)
+
+
+## The build panel: B opens it, tabs and cards, choosing starts placement, it never pauses the game.
+func _test_build_menu(main: Node) -> void:
+	print("Build menu")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var menu: BuildMenu = p.menu
+	check(menu != null and main.hud.menus.has(menu) and not menu.visible, "the HUD gives each player a closed build menu")
+	p.close_build()
+	p.global_position = world.center_of(world.gen.spawn_cell) + Vector2(World.TILE * 6, World.TILE * 6)
+	p.velocity = Vector2.ZERO
+	await get_tree().physics_frame
+	var elapsed := GameClock.elapsed
+	var speed_before := GameClock.speed()
+	Input.action_press("p1_build")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_build")
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.MENU and menu.visible, "B opens the panel (state MENU)")
+	check(menu.tab == 0 and menu.card_ids() == Buildings.in_category(Buildings.CATEGORIES[0]), "the first tab shows its cards")
+	var pos := p.global_position
+	Input.action_press("p1_right")
+	for i in 20:
+		await get_tree().physics_frame
+	Input.action_release("p1_right")
+	check(p.global_position.distance_to(pos) < 1.0, "the player does not move while the panel is open")
+	check(menu.focus == 1 or menu.card_ids().size() == 1, "the movement keys move the focus")
+	Input.action_press("p1_next")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_next")
+	check(menu.tab == 1 and menu.card_ids() == Buildings.in_category(Buildings.CATEGORIES[1]), "next tab shows that category's cards")
+	menu.set_tab(Buildings.CATEGORIES.find("logistics"))
+	check("crate" in menu.card_ids() and menu.focused_id() == menu.card_ids()[0], "tabs list the matching buildings")
+	check(GameClock.speed() == speed_before and GameClock.elapsed > elapsed, "game time keeps running while the panel is open")
+	check(",".join(Buildings.in_category("processing")) == "smelter,refinery,fabricator", "the processing tab lists the smelter, refinery and fabricator")
+	world.seen_items.erase("glass")
+	check(menu.is_locked("refinery") and menu._pick("refinery") == "", "a locked building can't be picked from the panel")
+	world.note_item("glass")
+	check(not menu.is_locked("refinery") and menu._pick("refinery") == "refinery", "the building unlocks when its item is first seen")
+	var inv_before := p.inventory
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 3)
+	var lines := Buildings.cost_lines("crate", p.inventory)
+	check(lines.size() == 1 and lines[0].have == 3 and lines[0].need == 8 and not lines[0].ok, "cost lines show have and need and flag a shortage")
+	check(Buildings.missing_text("crate", p.inventory) == "Need 5 more Regolith", "missing_text names the shortfall")
+	p.inventory.add("regolith", 5)
+	check(Buildings.cost_lines("crate", p.inventory)[0].ok and Buildings.missing_text("crate", p.inventory) == "", "costs update live as the inventory changes")
+	p.inventory = inv_before
+	menu.focus = menu.card_ids().find("crate")
+	Input.action_press("p1_use")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_use")
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "choosing a card starts placement of that building")
+	await get_tree().process_frame
+	check(not menu.visible, "the panel is hidden while placing")
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE, "Esc ends placement")
+	p.open_menu()
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE, "Esc closes the panel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await _test_placement(main)
+
+
+## Shore pump, silo and burner generator.
+func _test_new_buildings(main: Node) -> void:
+	print("Shore pump, silo and burner generator")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(world.gen.spawn_cell) + Vector2(World.TILE * 30, 0)
+	var spawn := world.gen.spawn_cell
+	# Shore pump: water edge only, 1 water per 2 s, full at 30.
+	var shore := _find_anchor(world, "shore_pump", 0, spawn, func(fp: Array[Vector2i]) -> bool: return world.placement_error("shore_pump", fp[0]) == "")
+	var inland := _find_anchor(world, "crate", 0, spawn, func(fp: Array[Vector2i]) -> bool:
+		return world.placement_error("crate", fp[0]) == "" and not world._touches_water(fp[0]))
+	check(world.placement_error("shore_pump", inland) == "Needs water next to it", "the pump can't go on an inland cell")
+	check(shore.x >= 0 and world.placement_error("shore_pump", shore) == "", "the pump can go on a land cell by the water")
+	check(Buildings.place_rule("shore_pump") == "water_edge" and Buildings.category_of("shore_pump") == "extraction", "the pump is an extraction building with the water edge rule")
+	var pump := world.place_building("shore_pump", shore)
+	world.power.ratio = 1.0
+	pump._tick(10.0)
+	check(pump.storage.count("water") == 5, "the pump holds 5 water after 10 s at full power (%d)" % pump.storage.count("water"))
+	pump.storage.remove("water", 99)
+	world.power.ratio = 0.5
+	pump._tick(10.0)
+	check(pump.storage.count("water") >= 2 and pump.storage.count("water") <= 3, "at half power it makes about half (%d)" % pump.storage.count("water"))
+	world.power.ratio = 1.0
+	pump._tick(1000.0)
+	check(pump.storage.count("water") == ShorePump.CAPACITY, "the pump stops when its tank is full")
+	check(pump.has_output() and pump.info_text() == "Shore pump: 30/30 water", "the pump offers its water to drones and shows the tank")
+	var taker := Inventory.new(8)
+	var fake := Player.new()
+	fake.inventory = taker
+	check(pump.interact(fake) == "Took 30 water" and taker.count("water") == 30 and pump.storage.count("water") == 0, "using the pump hands over its water")
+	fake.free()
+	world.remove_building(shore)
+
+	# Silo: 2x2, 24 slots, drones deliver here before crates.
+	var block := _find_block(world, spawn + Vector2i(0, 24), 9, 3)
+	check(block.x >= 0, "found open ground for the silo test")
+	var silo_at := block + Vector2i(5, 0)
+	check(world.placement_error("silo", silo_at) == "", "the silo can go on four free cells")
+	var silo := world.place_building("silo", silo_at)
+	var all_same := true
+	for c in Buildings.footprint("silo", silo_at, 0):
+		all_same = all_same and world.building_at(c) == silo
+	check(all_same and silo.storage.slots.size() == 24 and silo.is_storage(), "the silo covers four cells and has 24 slots")
+	check(silo.has_output() == false and silo.info_text() == "Silo: 0 items (0/24 slots)", "the silo shows its fill and is not emptied by drones")
+	silo.storage.add("regolith", 70)
+	check(silo.info_text() == "Silo: 70 items (2/24 slots)", "the silo counts items and used slots")
+	silo.storage.remove("regolith", 70)
+	var hub := world.place_building("drone_hub", block)
+	var crate := world.place_building("crate", block + Vector2i(2, 0))
+	var dest: Building = hub.find_destination("iron_ore", crate.global_position)
+	check(dest == silo, "a drone delivers to the silo before a nearer crate")
+	silo.storage = Inventory.new(1)
+	silo.storage.add("coal", 50)
+	check(hub.find_destination("iron_ore", crate.global_position) == crate, "a full silo falls through to the crate")
+	check(Building.RANK_MACHINE < Building.RANK_SILO and Building.RANK_SILO < Building.RANK_CRATE and silo.storage_rank() == Building.RANK_SILO and crate.storage_rank() == Building.RANK_CRATE, "storage ranks order machines, silos, crates")
+	world.remove_building(block)
+	world.remove_building(block + Vector2i(2, 0))
+	world.remove_building(silo_at + Vector2i(1, 1))
+
+	# Burner generator: 2x1, power only while it has fuel.
+	var spot := _find_block(world, spawn + Vector2i(0, 30), 2, 2)
+	var burner := world.place_building("burner_gen", spot)
+	check(world.building_at(spot + Vector2i(1, 0)) == burner and burner.size == Vector2i(2, 1), "the burner covers two cells in a row")
+	check(burner.power_output() == 0.0 and burner.info_text().begins_with("Burner: no fuel"), "an empty burner makes no power")
+	check(burner.accepts_delivery("coal") and not burner.accepts_delivery("iron_ore") and burner.deliver("iron_ore", 3) == 3, "the burner refuses non-fuel")
+	check(burner.deliver("coal", 2) == 0 and burner.power_output() == BurnerGen.POWER, "with coal loaded it adds 10 power")
+	var energy := 0.0
+	for i in 70:
+		energy += burner.power_output()
+		burner._tick(1.0)
+	check(is_equal_approx(energy, 600.0) and burner.power_output() == 0.0, "2 coal burn 60 game seconds at +10 (%.0f)" % energy)
+	burner.deliver("wood", 1)
+	energy = 0.0
+	for i in 30:
+		energy += burner.power_output()
+		burner._tick(1.0)
+	check(is_equal_approx(energy, 150.0), "1 wood burns 15 game seconds (%.0f)" % energy)
+	check(burner.deliver("coal", 25) == 5 and burner.fuel_count() == BurnerGen.MAX_FUEL and not burner.accepts_delivery("coal"), "the hopper holds 20 fuel")
+	burner.fuel.clear()
+	var loader := Player.new()
+	loader.inventory = Inventory.new(8)
+	loader.inventory.add("coal", 3)
+	check(burner.interact(loader) == "Loaded 3 Coal" and burner.fuel_count() == 3 and loader.inventory.count("coal") == 0, "using the burner loads fuel from the inventory")
+	loader.free()
+	check(burner.info_text().begins_with("Burner: coal 3"), "the burner shows its fuel")
+	var grid := PowerGrid.new()
+	grid.update([burner], 1.0)
+	check(grid.supply == BurnerGen.POWER, "the burner feeds the power grid")
+	world.remove_building(spot + Vector2i(1, 0))
+	check(world.building_at(spot) == null, "removing from the second cell frees the burner")
+	Buildings.test_defs.clear()
+
+
+## Top-left of the first open w x h block (open land, no deposit, no building, nothing within 20 cells) found around `near`.
+func _find_block(world: World, near: Vector2i, w: int, h: int) -> Vector2i:
+	for r in range(0, 60):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if absi(dx) != r and absi(dy) != r:
+					continue
+				var c := near + Vector2i(dx, dy)
+				var ok := true
+				for y in h:
+					for x in w:
+						var t := c + Vector2i(x, y)
+						ok = ok and world.gen.in_bounds(t) and world.gen.is_walkable(t) and not world.gen.deposits.has(t) and world.building_at(t) == null
+				if ok and world.buildings.values().all(func(b: Building) -> bool: return Vector2(b.cell).distance_to(Vector2(c)) > 20.0):
+					return c
+	return Vector2i(-1, -1)
+
+
+## Placing with the ghost: validity, mouse fallback, rotation, keeping the tool, Esc and placing while paused.
+func _test_placement(main: Node) -> void:
+	print("Placement ghost")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var crate_def: Dictionary = Buildings.DEFS.crate
+	Buildings.test_defs["_g2x1"] = {"name": "g", "cost": {"regolith": 1}, "size": Vector2i(2, 1), "script": crate_def.script, "model": "", "color": Color.WHITE}
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 50)
+	var free := _find_anchor(world, "_g2x1", 0, world.gen.spawn_cell + Vector2i(0, 8), func(fp: Array[Vector2i]) -> bool:
+		return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.placement_error("crate", c) == ""))
+	# Stand above the free cell so it is the facing target.
+	p.global_position = world.center_of(free + Vector2i(0, -1))
+	p.facing = Vector2.DOWN
+	p.start_placing("crate")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.PLACING and p.cursor_cell == p.target_cell, "the cursor follows the facing cell without a mouse")
+	check(p.ghost_valid() == (world.placement_error("crate", p.ghost_anchor()) == "" and Buildings.can_afford("crate", p.inventory)), "ghost validity is placement_error plus can_afford")
+	check(p.ghost_error() == "" and p.ghost_valid(), "a free cell with enough regolith gives a valid ghost")
+	var poor := p.inventory
+	p.inventory = Inventory.new(8)
+	check(p.ghost_error() == "Need 8 more Regolith" and not p.ghost_valid(), "a missing cost makes the ghost invalid and says why")
+	p.inventory = poor
+	# A mouse cell far away falls back to the facing cell; a near one wins.
+	var here := world.cell_of(p.global_position)
+	check(p.pick_cursor(here + Vector2i(20, 0)) == p.target_cell, "a mouse cell 20 cells away falls back to the facing cell")
+	check(p.pick_cursor(Player.NO_CELL) == p.target_cell, "no mouse cell falls back to the facing cell")
+	check(p.pick_cursor(here + Vector2i(3, 2)) == here + Vector2i(3, 2), "a mouse cell in range is used")
+	# Water is invalid.
+	var wet := Vector2i(-1, -1)
+	for y in range(0, WorldGen.SIZE, 2):
+		for x in range(0, WorldGen.SIZE, 2):
+			if wet.x < 0 and world.gen.is_water(Vector2i(x, y)):
+				wet = Vector2i(x, y)
+	check(p.pick_cursor(wet) == p.target_cell, "the water cell is out of range from here")
+	p.cursor_cell = wet
+	check(not p.ghost_valid() and p.ghost_error() == "Can't build on water", "the ghost on water is invalid")
+	# Rotation: a 2x1 turns, a 1x1 does not.
+	p.start_placing("_g2x1")
+	p.rotate_placing()
+	check(p.placing_rot == 1 and Buildings.size_of("_g2x1", p.placing_rot) == Vector2i(1, 2), "R turns a 2x1 building")
+	p.start_placing("crate")
+	p.rotate_placing()
+	check(p.placing_rot == 0, "R does not turn a 1x1 building")
+	# The cursor sits in the middle of a 3x3 footprint and at the top-left of a 2x2.
+	Buildings.test_defs["_g3x3"] = {"name": "g", "cost": {}, "size": Vector2i(3, 3), "script": crate_def.script, "model": "", "color": Color.WHITE}
+	p.start_placing("_g3x3")
+	p.cursor_cell = Vector2i(10, 10)
+	check(p.ghost_anchor() == Vector2i(9, 9), "the cursor is the centre cell of a 3x3")
+	# Placing keeps PLACING, works while paused, and costs the price.
+	p.start_placing("crate")
+	await get_tree().physics_frame
+	GameClock.set_speed_index(0)
+	var regolith := p.inventory.count("regolith")
+	Input.action_press("p1_use")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_use")
+	var placed := world.building_at(free)
+	check(placed != null and placed.id == "crate", "Space places the building while the game is paused")
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "placing stays active after a building is placed")
+	check(p.inventory.count("regolith") == regolith - 8, "placing paid the cost")
+	# X removes the building under the cursor and refunds it.
+	Input.action_press("p1_demolish")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_demolish")
+	check(world.building_at(free) == null and p.inventory.count("regolith") == regolith, "X removes the building under the cursor with a full refund")
+	GameClock.set_speed_index(1)
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE, "Esc cancels placement")
+	# The ghost node exists for the player and shows only while placing.
+	var ghost: BuildGhost = null
+	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
+		if g.player == p:
+			ghost = g
+	check(ghost != null, "each player has a build ghost")
+	check(ghost != null and not ghost.visible, "the ghost is hidden when not placing")
+	p.start_placing("crate")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(ghost != null and ghost.visible and ghost.get_child_count() > 1, "the ghost shows its model and footprint while placing")
+	p.close_build()
+	Buildings.test_defs.clear()
+
+
+## Multi-cell buildings on test-only defs: footprints, rotation, placement rules and removal.
+func _test_footprints(main: Node) -> void:
+	print("Footprints")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(world.gen.spawn_cell) + Vector2(World.TILE * 30, 0)
+	var crate_def: Dictionary = Buildings.DEFS.crate
+	Buildings.test_defs["_t2x2"] = {"name": "t2x2", "cost": {}, "size": Vector2i(2, 2), "script": crate_def.script, "model": "", "color": Color.WHITE}
+	Buildings.test_defs["_t2x1"] = {"name": "t2x1", "cost": {}, "size": Vector2i(2, 1), "script": crate_def.script, "model": "", "color": Color.WHITE}
+	Buildings.test_defs["_tpump"] = {"name": "tp", "cost": {}, "place": "water_edge", "script": crate_def.script, "model": "", "color": Color.WHITE}
+	Buildings.test_defs["_tvein"] = {"name": "tv", "cost": {}, "place": "zone_vein", "script": crate_def.script, "model": "", "color": Color.WHITE}
+	var spawn := world.gen.spawn_cell
+	var before := world.buildings.size()
+	var a := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c)))
+	check(world.placement_error("_t2x2", a) == "", "a 2x2 fits on four free land cells")
+	var b := world.place_building("_t2x2", a)
+	check(world.buildings.size() == before + 1, "buildings counts a 2x2 once")
+	var same := true
+	for c in Buildings.footprint("_t2x2", a, 0):
+		same = same and world.building_at(c) == b
+	check(same and b.cell == a and b.size == Vector2i(2, 2), "building_at returns the same node for all four cells")
+	check(b.global_position.is_equal_approx(world.center_of(a) + Vector2(World.TILE, World.TILE) / 2.0), "a 2x2 is centred on its four cells")
+	check(world.placement_error("_t2x2", a + Vector2i(1, 1)) == "Something is already here", "overlapping one cell is refused")
+	check(world.placement_error("crate", a + Vector2i(1, 0)) == "Something is already here", "a crate can't go on a covered cell")
+	var other: Vector2i = a + Vector2i(1, 1)
+	world.remove_building(other)
+	var freed := true
+	for c in Buildings.footprint("_t2x2", a, 0):
+		freed = freed and world.building_at(c) == null
+	check(freed and world.buildings.size() == before and b.is_queued_for_deletion(), "removing from a non-anchor cell frees all four cells")
+	check(world.placement_error("_t2x2", a) == "", "freed cells are buildable again")
+	# One blocked cell blocks the whole footprint.
+	var wet := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool:
+		return fp.any(func(c: Vector2i) -> bool: return world.gen.is_water(c)) and fp.any(func(c: Vector2i) -> bool: return not world.gen.is_water(c)))
+	check(world.placement_error("_t2x2", wet) == "Can't build on water", "one water cell blocks a 2x2")
+	var rocky := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool:
+		return fp.any(func(c: Vector2i) -> bool: return world.gen.deposits.has(c)) and fp.all(func(c: Vector2i) -> bool: return not world.gen.is_water(c)))
+	check(world.placement_error("_t2x2", rocky) == "Clear the deposit first", "one deposit cell blocks a 2x2")
+	# Rotation swaps a 2x1.
+	var h := _find_anchor(world, "_t2x1", 0, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.placement_error("_t2x1", c) == ""))
+	var horiz := world.place_building("_t2x1", h, 0)
+	check(world.building_at(h + Vector2i(1, 0)) == horiz and world.building_at(h + Vector2i(0, 1)) != horiz, "rot 0 covers two cells in a row")
+	check(horiz.global_position.is_equal_approx(world.center_of(h) + Vector2(World.TILE / 2.0, 0)), "a 2x1 is centred between its two cells")
+	world.remove_building(h)
+	var v := _find_anchor(world, "_t2x1", 1, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.placement_error("crate", c) == ""))
+	var vert := world.place_building("_t2x1", v, 1)
+	check(vert.rot == 1 and vert.size == Vector2i(1, 2) and world.building_at(v + Vector2i(0, 1)) == vert and world.building_at(v + Vector2i(1, 0)) != vert, "rot 1 covers two cells in a column")
+	world.remove_building(v + Vector2i(0, 1))
+	# Placement rules.
+	var shore := _find_anchor(world, "_tpump", 0, spawn, func(fp: Array[Vector2i]) -> bool: return world.gen.is_walkable(fp[0]) and not world.gen.deposits.has(fp[0]) and world.placement_error("_tpump", fp[0]) == "")
+	var inland := _find_anchor(world, "crate", 0, spawn, func(fp: Array[Vector2i]) -> bool: return world.gen.is_walkable(fp[0]) and not world.gen.deposits.has(fp[0]) and world.placement_error("crate", fp[0]) == "" and not world._touches_water(fp[0]))
+	check(world.placement_error("_tpump", inland) == "Needs water next to it", "water_edge rule refuses an inland cell")
+	check(world.placement_error("_tpump", shore) == "", "water_edge rule accepts a cell by the water")
+	check(world._touches_water(shore), "the accepted cell touches water")
+	check(world.placement_error("_tvein", inland) == "Needs a vein zone", "zone_vein rule refuses until zones exist")
+	Buildings.test_defs.clear()
+
+
+## First anchor (searching outward from `near`) whose footprint at `rot` satisfies `ok`.
+func _find_anchor(world: World, id: String, rot: int, near: Vector2i, ok: Callable) -> Vector2i:
+	for r in range(2, 60):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if absi(dx) != r and absi(dy) != r:
+					continue
+				var c := near + Vector2i(dx, dy)
+				var fp := Buildings.footprint(id, c, rot)
+				if fp.all(func(x: Vector2i) -> bool: return world.gen.in_bounds(x)) and ok.call(fp):
+					return c
+	return Vector2i(-1, -1)
 
 
 ## The 3D scene around the hidden 2D logic: space mapping, terrain chunks, camera, sun.
@@ -531,6 +884,27 @@ func _test_logistics(main: Node) -> void:
 		far_sm.storage.add("iron_plate", 3)
 		check(world.logistics.find_job(hub, Drone.CARRY).is_empty(), "machines out of range are ignored")
 		world.remove_building(far)
+	# Silo: preferred over crates, filter steers drones.
+	var silo_cell := _free_cell_near(world, near, taken)
+	if silo_cell != Vector2i(-1, -1) and world.placement_error("silo", silo_cell) == "":
+		var silo := world.place_building("silo", silo_cell)
+		sm.storage.add("iron_plate", 4)
+		job = world.logistics.find_job(hub, Drone.CARRY)
+		check(job.get("dest") == silo, "drones prefer a silo over a crate")
+		world.logistics.release_source(job)
+		world.logistics.release_dest(job)
+		silo.filter = "glass"
+		check(not silo.accepts_delivery("iron_plate") and silo.prefers_item("glass"), "a filtered silo only takes its item")
+		job = world.logistics.find_job(hub, Drone.CARRY)
+		check(job.get("dest") == crate, "iron plates go to the crate when the silo is filtered to glass")
+		world.logistics.release_source(job)
+		world.logistics.release_dest(job)
+		silo.storage.add("glass", 1)
+		silo.storage.add("iron_plate", 1)
+		silo.filter = ""
+		check(silo.alt_interact(null).begins_with("Silo filter:") and silo.filter != "", "R cycles the silo filter")
+		world.remove_building(silo_cell)
+		sm.storage.remove("iron_plate", 4)
 	# End to end: drones carry ore from the crate into the smelter.
 	crate.storage.add("iron_ore", 8)
 	for d in hub.drones:
@@ -684,6 +1058,52 @@ func _big_rock_within(g: WorldGen, c: Vector2i, radius: int) -> bool:
 			if not d.is_empty() and d.type == "rock" and d.size == 2:
 				return true
 	return false
+
+
+## Menu data: categories, sizes, footprints, costs and models of every building in the build menu.
+func _test_building_data() -> void:
+	var seen := {}
+	var all_ok := true
+	for id in Buildings.menu_ids():
+		var cat := Buildings.category_of(id)
+		all_ok = all_ok and cat in Buildings.CATEGORIES and Buildings.CATEGORY_NAMES.has(cat)
+		all_ok = all_ok and ResourceLoader.exists(Buildings.DEFS[id].model)
+		for item: String in Buildings.DEFS[id].cost:
+			all_ok = all_ok and Items.ITEMS.has(item)
+		seen[id] = seen.get(id, 0) + 1
+	check(all_ok, "every menu building has a category, an existing model and cost items that exist")
+	var covered := 0
+	for cat in Buildings.CATEGORIES:
+		for id in Buildings.in_category(cat):
+			covered += 1 if seen.get(id, 0) == 1 else 100
+	check(covered == Buildings.menu_ids().size(), "in_category covers every menu id exactly once")
+	var icons := ModelIcons.new()
+	add_child(icons)
+	var icons_ok := true
+	for id in Buildings.menu_ids():
+		var tex := icons.icon_for(id)
+		icons_ok = icons_ok and tex != null and tex.get_width() > 0
+	check(icons_ok, "ModelIcons gives every menu building a texture (the colour swatch when headless)")
+	check(icons.icon_for("crate") == icons.icon_for("crate") and not icons.is_ready("crate"), "headless icons are cached swatches, never rendered")
+	icons.queue_free()
+	check(Buildings.category_of("crash_pod") == "" and not "crash_pod" in Buildings.menu_ids(), "the crash pod is not in the menu")
+	check(Buildings.size_of("crate", 0) == Vector2i.ONE and Buildings.size_of("crate", 3) == Vector2i.ONE, "buildings default to 1x1")
+	check(Buildings.place_rule("crate") == "land" and Buildings.place_rule("drill") == "deposit", "place rule defaults: land, and deposit for drills")
+	check(Buildings.power_of("drill") == -3.0 and Buildings.power_of("solar") == 8.0 and Buildings.power_of("crate") == 0.0, "power_of is signed")
+	check(not Buildings.is_rotatable("crate") and Buildings.machine_of("crate") == "" and Buildings.unlock_of("crate").is_empty(), "missing optional fields have defaults")
+	check(Buildings.footprint("crate", Vector2i(4, 5), 0) == [Vector2i(4, 5)], "a 1x1 footprint is its anchor cell")
+	# Size helpers on a test-only def (restored right after).
+	Buildings.test_defs["_test_2x1"] = {"name": "t", "cost": {}, "size": Vector2i(2, 1), "model": "", "color": Color.WHITE}
+	check(Buildings.size_of("_test_2x1", 0) == Vector2i(2, 1) and Buildings.size_of("_test_2x1", 1) == Vector2i(1, 2) \
+		and Buildings.size_of("_test_2x1", 2) == Vector2i(2, 1) and Buildings.size_of("_test_2x1", 3) == Vector2i(1, 2), "size_of swaps x and y on odd rotations")
+	check(Buildings.is_rotatable("_test_2x1"), "a 2x1 is rotatable by default")
+	Buildings.test_defs["_test_2x2"] = {"name": "t", "cost": {}, "size": Vector2i(2, 2), "model": "", "color": Color.WHITE}
+	var fp := Buildings.footprint("_test_2x2", Vector2i(10, 10), 0)
+	var distinct := {}
+	for c in fp:
+		distinct[c] = true
+	check(fp.size() == 4 and distinct.size() == 4 and Vector2i(11, 11) in fp, "a 2x2 footprint has four distinct cells")
+	Buildings.test_defs.clear()
 
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.

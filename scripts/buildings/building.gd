@@ -3,20 +3,30 @@ extends StaticBody2D
 ## Base for everything the player can place. Subclasses override the hooks
 ## below. Placeholder art: an angled box drawn in code.
 
+## Drone delivery order among places that accept an item: machines, silos, crates, hubs.
+const RANK_MACHINE := 0
+const RANK_SILO := 1
+const RANK_CRATE := 2
+const RANK_HUB := 3
+
 var id := ""
-var cell := Vector2i.ZERO
+var cell := Vector2i.ZERO  # anchor: the top-left cell of the footprint
+var rot := 0  # quarter turns, 0..3
+var size := Vector2i.ONE  # footprint in cells after rotation
 var world: World
 var storage: Inventory  # items others can take out (drills, smelters, crates)
 var box_height := 34.0
 
 
-func setup(p_id: String, p_cell: Vector2i, p_world: World) -> void:
+func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
 	id = p_id
 	cell = p_cell
 	world = p_world
+	rot = posmod(p_rot, 4)
+	size = Buildings.size_of(id, rot)
 	var shape := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
-	rect.size = Vector2(World.TILE - 8, World.TILE - 16)
+	rect.size = Vector2(size.x * World.TILE - 8, size.y * World.TILE - 16)
 	shape.shape = rect
 	shape.position = Vector2(0, -4)
 	add_child(shape)
@@ -27,9 +37,14 @@ func _on_setup() -> void:
 	pass
 
 
+## Every map cell the building covers.
+func cells() -> Array[Vector2i]:
+	return Buildings.footprint(id, cell, rot)
+
+
 ## Power this building needs to run at full speed.
 func power_use() -> float:
-	return Buildings.DEFS[id].get("power", 0)
+	return Buildings.def(id).get("power", 0)
 
 
 ## Power this building adds to the grid right now.
@@ -43,11 +58,16 @@ func power_ratio() -> float:
 
 
 func display_name() -> String:
-	return Buildings.DEFS[id].name
+	return Buildings.def(id).name
 
 
 ## Called when a player presses use on this building. Returns a short message.
 func interact(_player: Player) -> String:
+	return ""
+
+
+## Called when a player presses the second action key (R) on this building. Returns a short message.
+func alt_interact(_player: Player) -> String:
 	return ""
 
 
@@ -112,6 +132,16 @@ func is_storage() -> bool:
 	return false
 
 
+## Where a delivery of an item ranks among the places that accept it (lower is first).
+func storage_rank() -> int:
+	return RANK_CRATE if is_storage() else RANK_MACHINE
+
+
+## Items the building asks drones to bring, item -> count. Nothing yet; logistics fills this in.
+func wants() -> Dictionary:
+	return {}
+
+
 ## Can a drone deliver here?
 func accepts_delivery(_item: String) -> bool:
 	return false
@@ -141,7 +171,7 @@ func _tick(_dt: float) -> void:
 
 
 func _draw() -> void:
-	draw_box(Buildings.DEFS[id].color, box_height)
+	draw_box(Buildings.def(id).color, box_height)
 
 
 ## Draws an angled-view block: shadow, front face, lit top.

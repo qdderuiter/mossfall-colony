@@ -89,17 +89,21 @@ func add_player(p: Player) -> void:
 			picks.append(mi)
 	add_child(m)
 	_players[p] = {"model": m, "picks": picks, "anim": ap}
+	var ghost := BuildGhost.new()
+	add_child(ghost)
+	ghost.setup(p, world, terrain)
 
 
 func _on_building_placed(b: Building) -> void:
 	refresh_prop(b.cell)
-	var model: String = Buildings.DEFS[b.id].get("model", "")
+	var model: String = Buildings.def(b.id).get("model", "")
 	if model == "":
 		return
 	var m := ModelLoader.instance(model)
 	m.name = "Building_%s_%d_%d" % [b.id, b.cell.x, b.cell.y]
 	add_child(m)
-	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))
+	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))  # the footprint centre
+	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
 	_buildings[b] = m
 
 

@@ -5,7 +5,7 @@ extends Node3D
 const GROUPS := {
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
 	"trees": ["tree_jungle", "tree_palm", "tree_golden", "tree_jungle_lod", "tree_palm_lod", "tree_golden_lod"],
-	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "oxygen_gen", "crash_pod", "drone", "refinery", "fabricator"],
+	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "oxygen_gen", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen"],
 }
 const SPACING := 3.2  # metres between models
 const PITCH := 48.0  # degrees below the horizon, the game camera

@@ -45,5 +45,5 @@ func info_text() -> String:
 
 
 func _draw() -> void:
-	draw_box(Buildings.DEFS[id].color, box_height, 44, 30)
+	draw_box(Buildings.def(id).color, box_height, 44, 30)
 	draw_line(Vector2(-22, -2), Vector2(22, -2), Color(0, 0, 0, 0.3), 2)
