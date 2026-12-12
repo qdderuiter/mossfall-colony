@@ -329,9 +329,41 @@ def _silo(k):
 	k.box("fill_window", (0.12, 0.05, 0.96), (-0.54, -0.93, 1.5), glow, rot=(0, 0, -0.5), bevel=0.0)
 
 
+def _burner_gen(k):
+	hull = k.mat("burner_hull", (0.40, 0.37, 0.36), 0.55, 0.45)
+	dark = k.mat("burner_dark", SLATE, 0.55, 0.5)
+	steel = k.mat("burner_steel", STEEL, 0.3, 0.85)
+	fire = k.mat("emit_fire", AMBER, 0.4, emit=3.2)
+	hopper_c = k.mat("burner_hopper", (0.55, 0.30, 0.18), 0.5, 0.3)
+	_plinth(k, 2.6, 1.2, 0.07)
+	k.box("firebox", (1.4, 0.95, 0.78), (-0.5, 0.0, 0.46), hull, bevel=0.05)
+	k.box("firebox_top", (1.5, 1.02, 0.07), (-0.5, 0.0, 0.88), dark, bevel=0.02)
+	k.box("grate_frame", (0.96, 0.08, 0.4), (-0.5, -0.5, 0.45), dark, bevel=0.03)
+	k.box("grate_glow", (0.8, 0.05, 0.26), (-0.5, -0.54, 0.45), fire, bevel=0.0)
+	for i in range(5):  # grate bars
+		k.box("grate_bar", (0.025, 0.06, 0.28), (-0.82 + i * 0.16, -0.56, 0.45), dark, bevel=0.0)
+	k.empty("lamp_fire", (-0.5, -0.8, 0.5))
+	k.cyl("stack", 0.13, 0.8, (-0.85, 0.15, 1.3), dark, seg=20)
+	k.cyl("stack_lip", 0.17, 0.05, (-0.85, 0.15, 1.52), steel, seg=20, bevel=0.01)
+	cap = k.empty("anim_cap", (-0.85, 0.15, 1.62))  # spinning heat cap
+	k.cyl("cap_dome", 0.1, 0.1, (0, 0, 0), steel, seg=16, r2=0.02, bevel=0.005, parent=cap)
+	for i in range(4):
+		a = i * math.pi / 2
+		k.box("cap_fin", (0.2, 0.025, 0.07), (math.cos(a) * 0.1, math.sin(a) * 0.1, -0.02), steel, rot=(0, 0.3, a), bevel=0.0, parent=cap)
+	k.box("fuel_body", (0.7, 0.85, 0.6), (0.85, 0.0, 0.38), hull, bevel=0.04)
+	k.cyl("hopper", 0.4, 0.55, (0.85, 0.05, 1.0), hopper_c, seg=24, r2=0.14)
+	k.torus("hopper_lip", 0.4, 0.03, (0.85, 0.05, 1.27), dark)
+	k.cyl("hopper_lid", 0.2, 0.05, (0.85, 0.05, 1.3), dark, rot=(0.0, 0.3, 0), seg=16, bevel=0.01)
+	k.cyl("feed_pipe", 0.06, 0.55, (0.3, 0.0, 0.52), steel, rot=(0, math.pi / 2, 0), seg=14)
+	reel = k.cyl("cable_reel", 0.24, 0.26, (1.0, -0.62, 0.36), dark, rot=(math.pi / 2, 0, 0), seg=24)
+	k.cyl("cable_coil", 0.2, 0.2, (1.0, -0.62, 0.36), k.mat("burner_cable", (0.10, 0.10, 0.11), 0.7), rot=(math.pi / 2, 0, 0), seg=24, bevel=0.0)
+	k.cyl("reel_hub", 0.07, 0.34, (1.0, -0.62, 0.36), steel, rot=(math.pi / 2, 0, 0), seg=12, bevel=0.0)
+	k.box("reel_stand", (0.5, 0.08, 0.1), (1.0, -0.62, 0.1), dark, bevel=0.01)
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "oxygen_gen": _oxygen_gen, "crash_pod": _crash_pod, "drone": _drone,
-	"shore_pump": _shore_pump, "silo": _silo}
+	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen}
 
 
 def build(name):
