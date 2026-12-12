@@ -42,10 +42,10 @@ func update() -> void:
 		feed()
 
 
-## A habitat with a free bed, air and enough food in the pantry, or null.
+## A habitat with a free bed and enough food in the pantry, or null.
 func open_habitat() -> Habitat:
 	for b: Building in world.buildings.values():
-		if b is Habitat and b.free_beds() > 0 and b.is_aired() and b.pantry >= ARRIVAL_FOOD:
+		if b is Habitat and b.free_beds() > 0 and b.pantry >= ARRIVAL_FOOD:
 			return b
 	return null
 

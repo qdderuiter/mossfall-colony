@@ -49,7 +49,7 @@ func _ready() -> void:
 	print("Zones: bonuses and grow dome")
 	_test_zone_buildings(main)
 
-	print("Survival: day, power, oxygen")
+	print("Survival: day, power")
 	await _test_survival(main)
 
 	print("Drone logistics")
@@ -1193,28 +1193,19 @@ func _test_survival(main: Node) -> void:
 		need += b.power_use()
 	check(need > 0 and grid.supply == 0.0 and grid.ratio == 1.0 and is_equal_approx(grid.stored, 80.0 - need * 10.0), "battery covers the night (%s)" % grid.summary())
 
-	# Oxygen: drains away from the pod, refills near it
+	# No oxygen: players carry no tank and nothing drains
 	GameClock.elapsed = 0.0
+	check(not ("oxygen" in p) and not ("refilling" in p) and not p.has_method("pass_out") and not p.has_method("_process_oxygen"), "the player has no oxygen, refill state or pass-out")
+	check(not p.to_save().has("oxygen"), "the player save has no oxygen field")
+	check(not Buildings.DEFS.has("oxygen_gen") and not ResourceLoader.exists("res://scripts/buildings/oxygen_gen.gd"), "the oxygen generator is gone from the building list")
+	var start_pos := p.global_position
+	p.global_position = world.find_building("crash_pod").global_position + Vector2(World.TILE * 20, 0)
 	GameClock.set_speed_index(4)
-	var pod := world.find_building("crash_pod")
-	p.global_position = pod.global_position + Vector2(World.TILE * 20, 0)
-	p.oxygen = 50.0
-	for i in 60:
-		await get_tree().physics_frame
-	check(p.oxygen < 50.0 and not p.refilling, "oxygen drains away from the pod (%.1f)" % p.oxygen)
-	p.global_position = pod.global_position + Vector2(0, World.TILE)
-	for i in 60:
-		await get_tree().physics_frame
-	check(p.refilling and p.oxygen > 50.0, "oxygen refills next to the pod (%.1f)" % p.oxygen)
-
-	# Pass out after 60 game seconds with an empty tank
 	p.inventory.add("regolith", 5)
-	p.global_position = pod.global_position + Vector2(World.TILE * 20, 0)
-	p.oxygen = 0.0
-	for i in 60 * 13:  # 13 s at 5x = 65 game seconds
+	for i in 60 * 13:  # 13 s at 5x = 65 game seconds away from the pod
 		await get_tree().physics_frame
-	check(p.oxygen == Player.TANK and p.inventory.count("regolith") == 0, "passing out empties the inventory and refills the tank")
-	check(p.global_position.distance_to(pod.global_position) < World.TILE * 2, "you wake up at the crash pod")
+	check(p.inventory.count("regolith") == 5 and p.global_position.distance_to(world.find_building("crash_pod").global_position) > World.TILE * 10, "far from the pod nothing drains and nobody passes out")
+	p.global_position = start_pos
 	# Audio and camera
 	check(Footsteps.surface_for(WorldGen.Region.JUNGLE) == "grass" and Footsteps.surface_for(WorldGen.Region.HIGHLANDS) == "rock", "footsteps depend on the region")
 	for f in ["wind", "water", "insects", "bird_0", "step_dust_0", "step_grass_2", "step_rock_1", "step_sand_0"]:
@@ -1412,20 +1403,11 @@ func _test_colony() -> void:
 	var hab := world.place_building("habitat", spot) as Habitat
 	check(hab != null and hab.cells().size() == 4 and Buildings.category_of("habitat") == "colony", "the habitat is a 2x2 colony building")
 	check(Habitat.BEDS == 2 and hab.free_beds() == 2 and hab.pantry == 0, "a new habitat has 2 free beds and an empty pantry")
-	check(hab.global_position.distance_to(pod.global_position) <= Habitat.POD_AIR_CELLS * World.TILE and hab.is_aired(), "aired near the crash pod")
-	var far := _find_block(world, world.gen.spawn_cell + Vector2i(14, 8), 2, 2)
-	var far_hab := world.place_building("habitat", far) as Habitat
-	check(far_hab.global_position.distance_to(pod.global_position) > Habitat.POD_AIR_CELLS * World.TILE and not far_hab.is_aired(), "not aired far from the pod without an oxygen generator")
-	var gen_cell := _free_cell_near(world, far + Vector2i(2, 0), [])
-	var o2 := world.place_building("oxygen_gen", gen_cell) as OxygenGen
-	check(not far_hab.is_aired(), "an empty oxygen generator does not air a habitat")
-	o2.oxygen = 100.0
-	check(far_hab.is_aired() == (far_hab.global_position.distance_to(o2.global_position) <= OxygenGen.RADIUS * World.TILE), "a stocked oxygen generator airs a habitat inside its radius")
 	check(not hab.accepts_delivery("iron_plate") and hab.accepts_delivery("biomass"), "the pantry takes biomass only")
 	check(hab.deliver("biomass", 25) == 15 and hab.pantry == Habitat.PANTRY_MAX, "the pantry holds at most 10 biomass")
 	check(hab.wants().is_empty() and not hab.accepts_delivery("biomass"), "a full pantry wants nothing")
 	hab.pantry = 6
-	check(hab.wants() == {"biomass": 4} and hab.info_text() == "Habitat: 0/2 beds, 6 biomass, aired", "wants the missing biomass; info text (%s)" % hab.info_text())
+	check(hab.wants() == {"biomass": 4} and hab.info_text() == "Habitat: 0/2 beds, 6 biomass", "wants the missing biomass; info text (%s)" % hab.info_text())
 	var fake := Player.new()
 	fake.inventory = Inventory.new(8)
 	fake.inventory.add("biomass", 9)
@@ -1439,8 +1421,6 @@ func _test_colony() -> void:
 	check("emit_window" in emit_names and hmodel.find_child("lamp_porch", true, false) != null, "the habitat model has lit windows and a porch lamp")
 	hmodel.free()
 	check(hab.emission_scale("emit_window") == Habitat.WINDOW_DIM and hab.emission_scale("emit_other") == 1.0, "windows stay dim with nobody home")
-	world.remove_building(far)
-	world.remove_building(gen_cell)
 
 	print("Settlers: arrival, schedule, paths")
 	var colony := world.colony
@@ -1454,13 +1434,10 @@ func _test_colony() -> void:
 	check(colony.open_habitat() == hab and full.free_beds() == 0, "a habitat with no free bed is skipped")
 	full.residents.clear()
 	world.remove_building(full.cell)
-	var far2 := world.place_building("habitat", _find_block(world, world.gen.spawn_cell + Vector2i(14, 8), 2, 2)) as Habitat
-	far2.pantry = 10
 	hab.pantry = 0
-	check(colony.open_habitat() == null, "no arrival without air (the far habitat) or food (the near one)")
-	world.remove_building(far2.cell)
+	check(colony.open_habitat() == null, "no arrival without food")
 	hab.pantry = Colony.ARRIVAL_FOOD
-	check(colony.open_habitat() == hab, "free bed, air and 3 biomass make a habitat open")
+	check(colony.open_habitat() == hab, "a free bed and 3 biomass make a habitat open")
 	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + 1.0  # 07:00
 	await get_tree().process_frame
 	check(colony.settlers.size() == 1 and hab.residents.size() == 1, "a settler arrives at 07:00")
@@ -1571,13 +1548,11 @@ func _test_colony() -> void:
 	for i in 10:
 		st.step(1.0)
 	check(not st.at_home and st.job != null, "fed again, the settler works the next day")
-	# No air: a habitat far from the pod with no oxygen generator.
+	# No air rule: a habitat far from the pod works the same
 	var far3 := world.place_building("habitat", _find_block(world, world.gen.spawn_cell + Vector2i(14, 8), 2, 2)) as Habitat
 	far3.pantry = 10
 	var lone := colony.spawn_settler(far3)
-	check(far3.need_tag() == "No air" and lone.need_tag() == "No air" and not lone.can_work(), "an unaired habitat shows No air and its settler cannot work")
-	lone.step(1.0)
-	check(lone.job == null, "a settler without air gets no job")
+	check(far3.need_tag() == "" and lone.need_tag() == "" and lone.can_work() and lone.status_text().ends_with("fed"), "a habitat far from the pod has no air need (%s)" % lone.status_text())
 
 	print("Signal spire")
 	world.note_item("circuit")
@@ -1686,8 +1661,6 @@ func _test_save() -> void:
 	(placed.silo as Building).storage.add("iron_plate", 12)
 	placed.silo.filter = "iron_plate"
 	(placed.drill as Building).storage.add((placed.drill as Drill).item_id(), 6)
-	(placed.oxygen_gen as OxygenGen).water = 4
-	(placed.oxygen_gen as OxygenGen).oxygen = 250.0
 	(placed.signal_spire as SignalSpire).deliver("frame", 7)
 	(placed.signal_spire as SignalSpire).charge = 12.5
 	var hab := placed.habitat as Habitat
@@ -1820,6 +1793,12 @@ func _test_save_deposits() -> void:
 	unchanged["deposits"] = []
 	w2.restore(unchanged)
 	check(not w2.deposit_at(emptied).is_empty() and w2.deposit_at(scratched).hits == Items.DEPOSITS.iron.hits, "restoring a snapshot with no changes puts used deposits back")
+	var legacy: Dictionary = parsed.duplicate(true)
+	var kept: int = legacy.buildings.size()
+	var o2_cell := _spot_near(w2, "crate", w2.gen.spawn_cell + Vector2i(-8, 6))
+	legacy.buildings.append({"id": "oxygen_gen", "cell": [o2_cell.x, o2_cell.y], "rot": 0, "water": 4, "biomass": 2, "oxygen": 250.0, "pending": 0.0})
+	w2.restore(legacy)
+	check(w2.buildings.size() == kept and w2.building_at(o2_cell) == null, "a snapshot with an old oxygen generator loads and skips it (%d buildings)" % w2.buildings.size())
 	fresh.queue_free()
 	await get_tree().process_frame
 
@@ -1831,7 +1810,6 @@ func _test_save_run() -> void:
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(world.gen.spawn_cell + Vector2i(4, 2))
-	p.oxygen = 61.5
 	p.facing = Vector2.LEFT
 	p.inventory = Inventory.new(8)
 	p.inventory.add("iron_ore", 5)
@@ -1842,7 +1820,7 @@ func _test_save_run() -> void:
 	var count := world.buildings.size()
 	var data: Dictionary = main.save_data()
 	var player_data: Dictionary = JSON.parse_string(JSON.stringify(data)).players[0]
-	check(player_data.character == Characters.PRESETS[1].id and is_equal_approx(float(player_data.oxygen), 61.5), "player save has character and oxygen %s" % [player_data])
+	check(player_data.character == Characters.PRESETS[1].id and not player_data.has("oxygen"), "player save has the character and no oxygen %s" % [player_data])
 	var pos := p.global_position
 	check(main.save_to(1), "main saves into slot 1")
 	main.queue_free()
@@ -1865,7 +1843,9 @@ func _test_save_run() -> void:
 	check(pods == 1, "exactly one crash pod after loading")
 	check(absf(GameClock.elapsed - 123.0) < 1.0, "elapsed time is back (%f)" % GameClock.elapsed)
 	check(p2.global_position.distance_to(pos) < 1.0 and w2.cell_of(p2.global_position) == w2.cell_of(pos), "the player is at the saved spot %s %s" % [p2.global_position, pos])
-	check(absf(p2.oxygen - 61.5) < 1.0 and p2.inventory.count("iron_ore") == 5 and p2.facing == Vector2.LEFT, "oxygen, inventory and facing are back")
+	check(p2.inventory.count("iron_ore") == 5 and p2.facing == Vector2.LEFT, "inventory and facing are back")
+	p2.from_save({"x": pos.x, "y": pos.y, "facing": [1.0, 0.0], "oxygen": 12.5, "inventory": []})
+	check(p2.global_position.distance_to(pos) < 1.0 and p2.facing == Vector2.RIGHT and not ("oxygen" in p2), "an old player save with an oxygen field still loads and ignores it")
 	check(GameSession.character_for(1).id == Characters.PRESETS[1].id, "the saved character is chosen again")
 	check(w2.building_at(spot) != null, "the crate is where it was placed")
 	loaded.queue_free()
@@ -1911,7 +1891,7 @@ func _test_goals() -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var pod: Building = world.find_building("crash_pod")
 	check(tracker.current_chapter() == 1 and tracker.next_goal().id == "mine_regolith", "chapter 1 is active at the start")
-	check(tracker.active_goals().size() == 5, "chapter 1 has five goals open")
+	check(tracker.active_goals().size() == 4, "chapter 1 has four goals open")
 	var finished: Array[String] = []
 	tracker.goal_done.connect(func(g: Dictionary, _r: Dictionary) -> void: finished.append(g.id))
 	for i in 10:
@@ -1943,10 +1923,6 @@ func _test_goals() -> void:
 	check(not tracker.is_done("build_drill"), "a drill built before chapter 2 waits")
 	for i in 6:
 		world.deposit_mined.emit(Vector2i.ZERO, "iron_ore")
-	p.global_position = pod.global_position + Vector2(0, World.TILE)
-	p.oxygen = 40.0
-	p._process_oxygen(0.1)
-	check(tracker.is_done("stay_alive"), "refilling oxygen at the pod ticks goal 5")
 	check(tracker.current_chapter() == 2, "chapter 2 opens once chapter 1 is done")
 	check(tracker.is_done("build_drill"), "the drill built earlier ticks when chapter 2 opens")
 	check(tracker.chapter_day(1) == 1, "the finished chapter shows the day it was done")
