@@ -34,6 +34,7 @@ func _ready() -> void:
 	_test_models()
 	_test_solar_model()
 	_test_meadow_kit()
+	_test_daylight()
 
 	print("Building data")
 	_test_building_data()
@@ -2447,3 +2448,20 @@ func _test_meadow_kit() -> void:
 				id + " uses the shared meadow material")
 			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
 		model.free()
+
+
+func _test_daylight() -> void:
+	var wl := WorldLight.new()
+	add_child(wl)
+	check(wl.env.tonemap_mode == WorldLight.TONEMAP_MODE and wl.env.tonemap_mode != Environment.TONE_MAPPER_LINEAR,
+		"daylight uses a filmic tone mapper")
+	check(wl.sun.shadow_enabled and wl.sun.shadow_bias > 0.0 and wl.sun.shadow_bias < 0.2, "sun casts shadows by day with a small bias")
+	check(is_equal_approx(wl.sun.rotation_degrees.y, WorldLight.SUN_YAW), "sun keeps the lower-right shadow direction")
+	check(wl.env.ssao_enabled and wl.env.ssao_radius > 0.0, "SSAO is on for contact shadows")
+	check(WorldLight.NIGHT_AMBIENT_ENERGY > 0.0 and WorldLight.DAY_AMBIENT_ENERGY < WorldLight.SUN_ENERGY,
+		"ambient never zero and below the sun")
+	wl.set_daylight(0.0)
+	check(not wl.sun.shadow_enabled and wl.env.ambient_light_energy > 0.0, "night has no sun shadow but moonlight fill")
+	wl.set_daylight(1.0)
+	check(wl.sun.shadow_enabled, "shadows return at noon")
+	wl.queue_free()
