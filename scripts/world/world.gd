@@ -174,6 +174,12 @@ func placement_error(id: String, cell: Vector2i) -> String:
 		return "Something is already here"
 	if not Buildings.is_unlocked(id, seen_items):
 		return Buildings.unlock_hint(id, seen_items)
+	if Buildings.DEFS[id].get("place", "") == "zone_vein":
+		if gen.zone_at(cell).get("type", "") != "vein":
+			return "Needs a vein zone"
+		if gen.deposits.has(cell) and Items.is_tree(gen.deposits[cell].type):
+			return "Chop the tree instead"
+		return _blocked_by_player(cell)  # deposits under it are covered, not an obstacle
 	var needs_deposit: bool = Buildings.DEFS[id].get("needs_deposit", false)
 	if needs_deposit and not gen.deposits.has(cell):
 		return "Place it on a deposit"
@@ -181,6 +187,11 @@ func placement_error(id: String, cell: Vector2i) -> String:
 		return "Chop the tree instead"
 	if not needs_deposit and gen.deposits.has(cell):
 		return "Clear the deposit first"
+	return _blocked_by_player(cell)
+
+
+## "Step out of the way" when a player stands on the cell, else "".
+func _blocked_by_player(cell: Vector2i) -> String:
 	var rect := Rect2(center_of(cell) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
 	for p in get_tree().get_nodes_in_group("players"):
 		if rect.has_point(p.global_position):
@@ -198,8 +209,10 @@ func note_item(item: String) -> void:
 func place_building(id: String, cell: Vector2i) -> Building:
 	var b: Building = load(Buildings.DEFS[id].script).new()
 	b.position = (objects_parent if objects_parent else self).to_local(center_of(cell))
+	var covers: bool = Buildings.DEFS[id].get("needs_deposit", false) or (Buildings.DEFS[id].get("place", "") == "zone_vein" and gen.deposits.has(cell))
 	if Buildings.DEFS[id].get("needs_deposit", false):
 		b.set("deposit_type", gen.deposits[cell].type)
+	if covers:
 		_drilled[cell] = gen.deposits[cell].duplicate()
 		gen.deposits.erase(cell)
 		_erase_resource(cell)
@@ -216,8 +229,8 @@ func remove_building(cell: Vector2i) -> Building:
 	if b == null:
 		return null
 	buildings.erase(cell)
-	if "deposit_type" in b:
-		var t: String = b.get("deposit_type")
+	if _drilled.has(cell) or "deposit_type" in b:
+		var t: String = b.get("deposit_type") if "deposit_type" in b else _drilled[cell].type
 		gen.deposits[cell] = _drilled.get(cell, {"type": t, "hits": Items.DEPOSITS[t].hits, "size": 1, "jitter": 0})
 		_drilled.erase(cell)
 		_set_deposit_tile(cell)

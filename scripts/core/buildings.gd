@@ -44,6 +44,18 @@ const DEFS := {
 		"color": Color(0.45, 0.60, 0.75),
 		"info": "Parts: frames, circuits, hull panels, power cells, lenses. Use to load inputs and collect goods; use again to pick a recipe.",
 	},
+	"vein_extractor": {
+		"name": "Vein extractor",
+		"cost": {"iron_plate": 10, "aluminium": 4, "copper_wire": 6},
+		"script": "res://scripts/buildings/vein_extractor.gd",
+		"model": "res://assets/models/buildings/vein_extractor.glb",
+		"power": 6,
+		"place": "zone_vein",
+		"size": Vector2i(2, 2),
+		"unlock": {"item": "aluminium"},
+		"color": Color(0.80, 0.62, 0.30),
+		"info": "Place inside a vein zone (press Z). Mines that vein's ore forever into its own storage. Use to collect.",
+	},
 	"grow_dome": {
 		"name": "Grow dome",
 		"cost": {"glass": 8, "iron_plate": 4, "regolith": 6},

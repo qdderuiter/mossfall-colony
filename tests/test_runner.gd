@@ -430,6 +430,42 @@ func _test_zone_buildings(main: Node) -> void:
 	check(d1.has_output(), "drones can collect biomass from the dome")
 	for b in [s1, s2, d1, d2]:
 		world.remove_building(b.cell)
+	# Vein extractor: only inside a vein, mines the vein's ore, covers deposits and restores them
+	world.note_item("aluminium")
+	var vein: Dictionary = {}
+	for z in world.gen.zones:
+		if z.type == "vein" and z.ore == "iron":
+			vein = z
+			break
+	var covered := Vector2i(-1, -1)
+	var empty := Vector2i(-1, -1)
+	for dy in range(-12, 13):
+		for dx in range(-12, 13):
+			var c: Vector2i = vein.centre + Vector2i(dx, dy)
+			if world.gen.zone_at(c).get("id", -2) != vein.id or not world.placement_error("vein_extractor", c) == "":
+				continue
+			if world.gen.deposits.has(c) and covered == Vector2i(-1, -1):
+				covered = c
+			elif not world.gen.deposits.has(c) and empty == Vector2i(-1, -1):
+				empty = c
+	check(world.placement_error("vein_extractor", plain) == "Needs a vein zone", "extractor can't be placed outside a vein")
+	check(empty != Vector2i(-1, -1), "extractor can be placed inside the iron vein")
+	var ext := world.place_building("vein_extractor", empty) as VeinExtractor
+	world.power.ratio = 1.0
+	for i in 60:
+		ext._tick(0.25)
+	check(ext.storage.count("iron_ore") == 10, "extractor holds 10 iron ore after 15 game s (%d)" % ext.storage.count("iron_ore"))
+	check(ext.info_text().begins_with("Vein extractor (Iron vein"), "extractor info names the vein")
+	for i in 400:
+		ext._tick(0.25)
+	check(ext.storage.count("iron_ore") == VeinExtractor.CAPACITY, "extractor stops at capacity")
+	if covered != Vector2i(-1, -1):
+		var type: String = world.gen.deposits[covered].type
+		var e2 := world.place_building("vein_extractor", covered)
+		check(not world.gen.deposits.has(covered), "extractor covers the deposit under it")
+		world.remove_building(e2.cell)
+		check(world.gen.deposits.has(covered) and world.gen.deposits[covered].type == type, "removal restores the covered deposit")
+	world.remove_building(empty)
 
 
 ## Runs a machine for `seconds` of game time in 0.25 s steps.
