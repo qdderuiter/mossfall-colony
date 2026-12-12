@@ -152,7 +152,7 @@ func _demo_settlers(main: Node, count: int) -> void:
 	var world: World = main.world
 	world.note_item("frame")
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	var near := world.cell_of(p.global_position) + Vector2i(3, 0)
+	var near := world.gen.spawn_cell + Vector2i(2, 2)  # inside the crash pod's air
 	var spot := Vector2i(-1, -1)
 	for r in range(0, 20):
 		for dy in range(-r, r + 1):
@@ -167,7 +167,9 @@ func _demo_settlers(main: Node, count: int) -> void:
 		s.at_home = false
 		if i % 2 == 1:
 			s.facing = Vector2.LEFT
-	p.global_position = world.center_of(hab.door_cell() + Vector2i(-2, 3))
+	var smelter := world.find_building("smelter")  # the settlers walk over to tend it: frame both
+	var mid := (world.center_of(hab.door_cell()) + (smelter.global_position if smelter else world.center_of(hab.door_cell()))) / 2.0
+	p.global_position = mid + Vector2(0, World.TILE)
 
 
 ## Puts the player in front of a free spot (or the water with ghost_bad=1) placing `id`.
