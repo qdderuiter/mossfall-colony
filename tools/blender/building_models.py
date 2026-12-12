@@ -9,16 +9,19 @@ model faces -Y, which becomes +Z (toward the camera) in the glb. Part names carr
 import bpy
 import math
 
-# sRGB palette shared by all buildings: warm off-white hull, slate trim, one accent per machine.
-HULL = (0.84, 0.85, 0.82)
-SLATE = (0.20, 0.23, 0.26)
-STEEL = (0.52, 0.55, 0.58)
-RUBBER = (0.08, 0.08, 0.09)
+# Shared finishes in linear RGB, roughness, metallic and optional emission strength.
+# Keep the lighter solar grid separate so its thin dividers survive foreshortening.
+IVORY = ((0.65, 0.585, 0.455), 0.66, 0.04)
+ORANGE = ((0.90, 0.175, 0.022), 0.48, 0.08)
+CHARCOAL = ((0.065, 0.083, 0.105), 0.62, 0.18)
+BRUSHED = ((0.35, 0.395, 0.43), 0.62, 0.46)
+CYAN = ((0.036, 0.455, 0.59), 0.40, 0.0, 0.55)
+
+# Special-purpose materials use sRGB.
+RUBBER = (0.18, 0.19, 0.20)
 WOOD = (0.62, 0.45, 0.28)
 GLASS = (0.30, 0.68, 0.82)
 AMBER = (0.95, 0.66, 0.20)
-HAZARD = (0.92, 0.72, 0.12)
-GREEN = (0.30, 0.55, 0.38)
 
 
 def _lin(c):
@@ -53,14 +56,20 @@ class Kit:
 		self._mats[key] = m
 		return m
 
+	def finish(self, name, preset):
+		"""Share surface response while retaining each part's material hook."""
+		return self.mat(name, *preset, linear=True)
+
 	def _finish(self, mat, name, bevel, parent, smooth=True):
 		o = bpy.context.active_object
 		o.name = name
 		o.data.materials.append(mat)
 		if bevel:
 			md = o.modifiers.new("bevel", "BEVEL")
-			md.width = bevel
-			md.segments = 3
+			# Widen the highlight on housings, but leave a flat face on narrow rails.
+			short_side = min(o.dimensions)
+			md.width = min(bevel * 1.6, short_side * 0.32)
+			md.segments = 3 if md.width >= 0.025 else 2
 			md.limit_method = "ANGLE"
 		if smooth:
 			bpy.ops.object.shade_smooth()
@@ -125,36 +134,30 @@ class Kit:
 		return o
 
 
-def _plinth(k, w, d, h=0.08, col=SLATE):
-	return k.box("plinth", (w, d, h), (0, 0, h / 2), k.mat("plinth", col, 0.7), bevel=0.02)
+def _plinth(k, w, d, h=0.08):
+	return k.box("plinth", (w, d, h), (0, 0, h / 2), k.finish("plinth", CHARCOAL), bevel=0.02)
 
 
 def _crate(k):
 	wood = k.mat("crate_panel", WOOD, 0.7)
-	trim = k.mat("crate_trim", SLATE, 0.45, 0.5)
+	trim = k.finish("crate_trim", CHARCOAL)
 	k.box("body", (1.04, 1.04, 0.74), (0, 0, 0.47), wood, bevel=0.03)
-	k.box("lid", (1.1, 1.1, 0.07), (0, 0, 0.88), k.mat("crate_lid", (0.70, 0.54, 0.34), 0.6), bevel=0.025)
+	k.box("lid", (1.1, 1.1, 0.07), (0, 0, 0.88), k.finish("crate_lid", IVORY), bevel=0.025)
 	for sx in (-1, 1):
 		for sy in (-1, 1):
 			k.box("post", (0.09, 0.09, 0.8), (sx * 0.49, sy * 0.49, 0.47), trim, bevel=0.015)
 	for z in (0.3, 0.62):  # horizontal planks seams read as dark bands
 		k.box("band", (1.07, 1.07, 0.035), (0, 0, z), k.mat("crate_band", (0.45, 0.32, 0.20), 0.8), bevel=0.0)
-	k.box("label", (0.34, 0.02, 0.2), (0, -0.54, 0.5), k.mat("crate_label", GREEN, 0.5), bevel=0.0)
+	k.box("label", (0.34, 0.02, 0.2), (0, -0.54, 0.5), k.finish("crate_label", ORANGE), bevel=0.0)
 	k.box("handle", (0.3, 0.05, 0.05), (0, -0.55, 0.7), trim, bevel=0.01)
 	_plinth(k, 1.2, 1.2, 0.05)
 
 
-def _finish(k, name, linear_rgb, rough=0.5, metal=0.1):
-	"""Material from a linear RGB colour. Kit.mat expects sRGB and converts it back to linear for the shader."""
-	srgb = tuple(1.055 * channel ** (1 / 2.4) - 0.055 for channel in linear_rgb)
-	return k.mat(name, srgb, rough, metal)
-
-
 def _smelter(k):
-	body = _finish(k, "smelter_shell", (0.87, 0.82, 0.67))  # same ivory as the drill head
-	band = _finish(k, "smelter_band", (0.98, 0.20, 0.024))
-	graphite = _finish(k, "smelter_graphite", (0.05, 0.05, 0.055), 0.6, 0.3)
-	dark = k.mat("smelter_dark", SLATE, 0.6, 0.4)
+	body = k.finish("smelter_shell", IVORY)  # same ivory as the drill head
+	band = k.finish("smelter_band", ORANGE)
+	graphite = k.finish("smelter_graphite", CHARCOAL)
+	dark = k.finish("smelter_dark", CHARCOAL)
 	glow = k.mat("emit_furnace", (1.0, 0.45, 0.12), 0.4, emit=3.0)
 	_plinth(k, 1.25, 1.25)
 	k.cyl("furnace", 0.5, 0.95, (0, 0.05, 0.58), body)
@@ -166,15 +169,15 @@ def _smelter(k):
 	k.empty("lamp_furnace", (0, -0.7, 0.55))
 	k.cyl("chimney", 0.13, 0.75, (0.22, 0.32, 1.35), dark, seg=20)
 	k.cyl("chimney_lip", 0.17, 0.06, (0.22, 0.32, 1.72), body, seg=20, bevel=0.01)
-	k.box("hopper", (0.36, 0.3, 0.22), (-0.3, 0.38, 1.0), k.mat("smelter_hopper", HAZARD, 0.5, 0.2), rot=(0.25, 0, 0))
-	k.cyl("pipe", 0.05, 0.5, (-0.46, 0.0, 0.3), k.mat("pipe", STEEL, 0.35, 0.8), rot=(0, math.pi / 2, 0), seg=14)
+	k.box("hopper", (0.36, 0.3, 0.22), (-0.3, 0.38, 1.0), k.finish("smelter_hopper", ORANGE), rot=(0.25, 0, 0))
+	k.cyl("pipe", 0.05, 0.5, (-0.46, 0.0, 0.3), k.finish("pipe", BRUSHED), rot=(0, math.pi / 2, 0), seg=14)
 
 
 def _drill(k):
-	ivory = _finish(k, "drill_ivory", (0.87, 0.82, 0.67))
-	orange = _finish(k, "drill_orange", (0.98, 0.20, 0.024))
-	steel = k.mat("drill_steel", STEEL, 0.3, 0.9)
-	dark = k.mat("drill_dark", SLATE, 0.55, 0.5)
+	ivory = k.finish("drill_ivory", IVORY)
+	orange = k.finish("drill_orange", ORANGE)
+	steel = k.finish("drill_steel", BRUSHED)
+	dark = k.finish("drill_dark", CHARCOAL)
 	_plinth(k, 1.3, 1.3, 0.08)
 	k.box("motor", (0.62, 0.52, 0.4), (0, 0.1, 0.32), orange, bevel=0.04)
 	k.box("stripe", (0.64, 0.54, 0.07), (0, 0.1, 0.25), k.mat("hazard_black", RUBBER, 0.6), bevel=0.0)
@@ -188,20 +191,20 @@ def _drill(k):
 	for i in range(3):  # spiral flutes as tilted fins
 		a = i * math.tau / 3
 		k.box("flute", (0.04, 0.2, 0.28), (math.cos(a) * 0.1, math.sin(a) * 0.1, -0.35), steel, rot=(0.3, 0, a), bevel=0.0, parent=bit)
-	k.box("hopper", (0.3, 0.3, 0.26), (0.4, -0.25, 0.28), k.mat("drill_bin", (0.45, 0.50, 0.55), 0.5, 0.4), bevel=0.03)
+	k.box("hopper", (0.3, 0.3, 0.26), (0.4, -0.25, 0.28), k.finish("drill_bin", BRUSHED), bevel=0.03)
 	k.empty("lamp_drill", (0.0, -0.4, 1.55))
 	k.sphere("beacon", 0.05, (0.0, -0.4, 1.55), k.mat("emit_beacon", (1.0, 0.35, 0.2), 0.3, emit=2.5))
 
 
 def _drone_hub(k):
-	hull = k.mat("hub_hull", HULL, 0.4, 0.2)
-	dark = k.mat("hub_dark", SLATE, 0.5, 0.5)
-	blue = k.mat("emit_hub", (0.35, 0.8, 1.0), 0.3, emit=2.5)
+	hull = k.finish("hub_hull", IVORY)
+	dark = k.finish("hub_dark", CHARCOAL)
+	blue = k.finish("emit_hub", CYAN)
 	_plinth(k, 1.3, 1.3, 0.06)
 	k.cyl("pad", 0.62, 0.1, (0, 0, 0.11), dark, seg=40)
 	k.torus("pad_ring", 0.5, 0.025, (0, 0, 0.17), blue)
 	k.cyl("tower", 0.2, 1.0, (0, 0.3, 0.7), hull, seg=28, r2=0.15)
-	k.cyl("tower_band", 0.21, 0.07, (0, 0.3, 0.95), dark, seg=28, bevel=0.01)
+	k.cyl("tower_band", 0.21, 0.07, (0, 0.3, 0.95), k.finish("hub_band", ORANGE), seg=28, bevel=0.01)
 	k.sphere("tower_top", 0.22, (0, 0.3, 1.25), hull, scale=(1, 1, 0.7))
 	k.sphere("eye", 0.07, (0, 0.1, 1.28), blue, seg=16)
 	k.cyl("mast", 0.015, 0.55, (0, 0.3, 1.6), dark, seg=8)
@@ -214,7 +217,7 @@ def _drone_hub(k):
 def _solar(k):
 	cell = k.mat("solar_cell", (0.023, 0.093, 0.34), 0.25, 0.3, linear=True)  # deep cobalt
 	frame = k.mat("solar_frame", (0.87, 0.82, 0.67), 0.8, 0.0, linear=True)  # matte ivory, the dividers too
-	dark = k.mat("solar_post", SLATE, 0.5, 0.5)
+	dark = k.finish("solar_post", CHARCOAL)
 	_plinth(k, 1.2, 1.0, 0.07)
 	k.box("post", (0.12, 0.12, 0.55), (0, 0.1, 0.35), dark, bevel=0.015)
 	tracker = k.empty("anim_panel", (0, 0.1, 0.65))  # tilts toward the sun
@@ -228,13 +231,13 @@ def _solar(k):
 		k.box("gridv", (0.02, 0.72, 0.014), (i * column, 0, 0.034), frame, bevel=0.0, parent=tracker)
 	for j in (-1, 0, 1):  # the three between the four rows
 		k.box("gridh", (1.15, 0.045, 0.014), (0, j * 0.18, 0.034), frame, bevel=0.0, parent=tracker)
-	k.box("inverter", (0.26, 0.2, 0.22), (0.46, 0.3, 0.17), k.mat("solar_box", HULL, 0.5, 0.2), bevel=0.02)
+	k.box("inverter", (0.26, 0.2, 0.22), (0.46, 0.3, 0.17), k.finish("solar_box", IVORY), bevel=0.02)
 
 
 def _battery(k):
 	cell_glass = k.mat("battery_glass", AMBER, 0.15, 0.0, alpha=1.0)
 	glow = k.mat("emit_battery", (1.0, 0.72, 0.25), 0.2, emit=1.6)
-	dark = k.mat("battery_dark", SLATE, 0.45, 0.6)
+	dark = k.finish("battery_dark", CHARCOAL)
 	_plinth(k, 1.25, 1.1, 0.08)
 	k.box("rack", (1.1, 0.85, 0.14), (0, 0, 0.15), dark, bevel=0.03)
 	for i, x in enumerate((-0.36, 0.0, 0.36)):
@@ -242,33 +245,57 @@ def _battery(k):
 		k.cyl("cell_glass%d" % i, 0.18, 0.84, (x, 0.0, 0.65), cell_glass, seg=24, bevel=0.02)
 		k.cyl("cell_cap%d" % i, 0.19, 0.07, (x, 0.0, 1.1), dark, seg=24, bevel=0.01)
 		k.cyl("cell_foot%d" % i, 0.19, 0.07, (x, 0.0, 0.25), dark, seg=24, bevel=0.01)
-	k.box("bus", (1.0, 0.08, 0.08), (0, 0.0, 1.17), k.mat("bus", STEEL, 0.3, 0.9), bevel=0.01)
-	k.box("meter", (0.36, 0.05, 0.16), (0, -0.46, 0.3), k.mat("battery_meter", HULL, 0.5), bevel=0.01)
-	k.box("meter_led", (0.26, 0.02, 0.05), (0, -0.49, 0.3), k.mat("emit_led", (0.4, 1.0, 0.5), 0.3, emit=2.0), bevel=0.0)
+	k.box("bus", (1.0, 0.08, 0.08), (0, 0.0, 1.17), k.finish("bus", BRUSHED), bevel=0.01)
+	k.box("meter", (0.36, 0.05, 0.16), (0, -0.46, 0.3), k.finish("battery_meter", IVORY), bevel=0.01)
+	k.box("meter_led", (0.26, 0.02, 0.05), (0, -0.49, 0.3), k.finish("emit_led", CYAN), bevel=0.0)
 	k.empty("lamp_battery", (0, -0.55, 0.9))
 
 
+def _pod_window(k, center, radii, glass, trim):
+	"""Wrap both parts onto the same ellipsoid so the hull cannot cut through the lens."""
+	from mathutils import Vector
+	yaw, pitch = 0.18, 0.60
+	right = Vector((math.cos(yaw), math.sin(yaw), 0))
+	front = Vector((math.sin(yaw), -math.cos(yaw), 0))
+	normal = front * math.cos(pitch) + Vector((0, 0, math.sin(pitch)))
+	up = normal.cross(right)
+	origin = Vector(center)
+	axes = Vector(radii)
+	radius = 0.30
+	lens = k.sphere("window", radius, (0, 0, 0), glass, scale=(1, 1, 0.12))
+	rim = k.torus("window_rim", radius, 0.035, (0, 0, 0), trim)
+	for part in (lens, rim):
+		for vertex in part.data.vertices:
+			x, y, z = vertex.co
+			# Map a circular disk onto the unit sphere, then stretch it with the hull.
+			tangent = (right * x + up * y) / radii[0]
+			direction = tangent + normal * math.sqrt(1 - tangent.length_squared)
+			vertex.co = origin + axes * direction + direction * (0.02 + z)
+		part.data.update()
+
+
 def _crash_pod(k):
-	hull = k.mat("pod_hull", (0.88, 0.88, 0.90), 0.35, 0.3)
+	hull = k.finish("pod_hull", IVORY)
 	scorch = k.mat("pod_scorch", (0.22, 0.20, 0.20), 0.7, 0.3)
-	glass = k.mat("emit_pod_window", (0.35, 0.8, 0.95), 0.1, emit=1.0)
-	trim = k.mat("pod_trim", (0.78, 0.40, 0.18), 0.45, 0.3)
+	glass = k.finish("emit_pod_window", CYAN)
+	trim = k.finish("pod_trim", ORANGE)
 	k.cyl("scorch", 1.0, 0.04, (0, 0.1, 0.02), k.mat("pod_scorch_ground", (0.18, 0.14, 0.11), 0.95), seg=48, bevel=0.0)
-	k.sphere("hull", 0.85, (0, 0.1, 0.66), hull, scale=(1, 1.15, 0.78), seg=48)
+	center = (0, 0.1, 0.66)
+	radii = (0.85, 0.85 * 1.15, 0.85 * 0.78)
+	k.sphere("hull", 1.0, center, hull, scale=radii, seg=48)
 	k.sphere("nose_scorch", 0.5, (0, 0.45, 0.52), scorch, scale=(1.0, 0.7, 0.8))
 	k.torus("hull_ring", 0.82, 0.04, (0, 0.0, 0.66), trim, rot=(math.radians(8), 0, 0))
-	k.sphere("window", 0.3, (0.15, -0.72, 0.9), glass, scale=(1.0, 0.35, 0.8))
-	k.torus("window_rim", 0.3, 0.035, (0.15, -0.76, 0.9), trim, rot=(math.pi / 2 - 0.2, 0, 0))
+	_pod_window(k, center, radii, glass, trim)
 	k.box("hatch", (0.5, 0.05, 0.42), (-0.35, -0.8, 0.55), trim, rot=(0, 0, 0.35), bevel=0.02)
-	k.cyl("antenna", 0.02, 0.7, (-0.4, 0.2, 1.3), k.mat("pod_ant", STEEL, 0.3, 0.8), seg=8)
+	k.cyl("antenna", 0.02, 0.7, (-0.4, 0.2, 1.3), k.finish("pod_ant", BRUSHED), seg=8)
 	k.sphere("antenna_tip", 0.05, (-0.4, 0.2, 1.67), k.mat("emit_pod_tip", (1.0, 0.4, 0.3), 0.3, emit=2.5), seg=10)
 	k.empty("lamp_pod", (0.15, -0.9, 0.95))
 
 
 def _drone(k):
-	hull = k.mat("drone_hull", HULL, 0.35, 0.2)
-	dark = k.mat("drone_dark", SLATE, 0.5, 0.5)
-	eye = k.mat("emit_drone_eye", (0.3, 0.85, 1.0), 0.2, emit=3.0)
+	hull = k.finish("drone_hull", IVORY)
+	dark = k.finish("drone_dark", CHARCOAL)
+	eye = k.finish("emit_drone_eye", CYAN)
 	k.sphere("body", 0.16, (0, 0, 0.0), hull, scale=(1.0, 1.1, 0.8), seg=24)
 	k.sphere("eye", 0.07, (0, -0.15, 0.02), eye, scale=(1.0, 0.5, 1.0), seg=12)
 	k.torus("belly_ring", 0.13, 0.015, (0, 0, -0.1), dark)
@@ -284,18 +311,18 @@ def _drone(k):
 
 
 def _shore_pump(k):
-	hull = k.mat("pump_hull", (0.26, 0.45, 0.50), 0.5, 0.35)
-	dark = k.mat("pump_dark", SLATE, 0.55, 0.5)
-	steel = k.mat("pump_steel", STEEL, 0.3, 0.85)
-	glass = k.mat("emit_level", (0.25, 0.80, 0.78), 0.1, emit=1.4)
-	trim = k.mat("pump_trim", STEEL, 0.4, 0.5)
+	hull = k.finish("pump_hull", IVORY)
+	dark = k.finish("pump_dark", CHARCOAL)
+	steel = k.finish("pump_steel", BRUSHED)
+	glass = k.finish("emit_level", CYAN)
+	trim = k.finish("pump_trim", BRUSHED)
 	_plinth(k, 1.2, 1.1, 0.06)
 	for sx in (-1, 1):  # four short legs
 		for sy in (-1, 1):
 			k.box("leg", (0.09, 0.09, 0.3), (sx * 0.3, sy * 0.24, 0.2), dark, bevel=0.012)
 	k.box("housing", (0.84, 0.66, 0.46), (0, 0.04, 0.57), hull, bevel=0.05)
 	k.box("housing_lid", (0.9, 0.72, 0.06), (0, 0.04, 0.83), trim, bevel=0.02)
-	k.box("motor", (0.34, 0.3, 0.26), (-0.18, 0.08, 1.0), k.mat("pump_motor", HAZARD, 0.5, 0.15), bevel=0.04)
+	k.box("motor", (0.34, 0.3, 0.26), (-0.18, 0.08, 1.0), k.finish("pump_motor", ORANGE), bevel=0.04)
 	k.cyl("motor_cap", 0.1, 0.08, (-0.18, 0.08, 1.16), dark, seg=16, bevel=0.01)
 	k.cyl("outlet", 0.08, 0.5, (0.18, 0.2, 1.0), steel, seg=16)  # pipe stub up and out the back
 	k.cyl("sight_back", 0.1, 0.5, (0.2, -0.3, 0.6), dark, seg=16, bevel=0.01)
@@ -316,17 +343,17 @@ def _shore_pump(k):
 
 
 def _silo(k):
-	hull = k.mat("silo_hull", HULL, 0.45, 0.2)
-	dark = k.mat("silo_dark", SLATE, 0.5, 0.5)
-	steel = k.mat("silo_steel", STEEL, 0.3, 0.85)
-	green = k.mat("silo_band", GREEN, 0.5, 0.15)
-	glow = k.mat("emit_fill", (0.55, 0.95, 0.60), 0.2, emit=1.6)
-	blue = k.mat("emit_pad", (0.35, 0.8, 1.0), 0.3, emit=2.2)
-	k.cyl("plinth", 1.26, 0.1, (0, 0, 0.05), k.mat("plinth", SLATE, 0.7), seg=48, bevel=0.02)
+	hull = k.finish("silo_hull", IVORY)
+	dark = k.finish("silo_dark", CHARCOAL)
+	steel = k.finish("silo_steel", BRUSHED)
+	band = k.finish("silo_band", ORANGE)
+	glow = k.finish("emit_fill", CYAN)
+	blue = k.finish("emit_pad", CYAN)
+	k.cyl("plinth", 1.26, 0.1, (0, 0, 0.05), k.finish("plinth", CHARCOAL), seg=48, bevel=0.02)
 	k.cyl("body", 1.0, 2.4, (0, 0, 1.3), hull, seg=48, bevel=0.02)
 	for z in (0.45, 0.85, 1.65, 2.05, 2.4):  # ribs
 		k.torus("rib", 1.0, 0.035, (0, 0, z), dark)
-	k.cyl("band", 1.03, 0.3, (0, 0, 1.25), green, seg=48, bevel=0.01)
+	k.cyl("band", 1.03, 0.3, (0, 0, 1.25), band, seg=48, bevel=0.01)
 	k.cyl("cap", 1.0, 0.5, (0, 0, 2.75), hull, seg=48, r2=0.5)
 	k.cyl("cap_ring", 0.52, 0.06, (0, 0, 3.02), dark, seg=40, bevel=0.01)
 	k.cyl("pad", 0.46, 0.05, (0, 0, 3.07), dark, seg=40, bevel=0.01)
@@ -337,21 +364,21 @@ def _silo(k):
 	for i in range(11):
 		k.box("ladder_rung", (0.4, 0.04, 0.04), (0, -1.03, 0.3 + i * 0.22), steel, bevel=0.0)
 	k.box("hatch_frame", (0.62, 0.1, 0.72), (0.62, -0.88, 0.58), dark, bevel=0.03)
-	k.box("hatch", (0.5, 0.06, 0.6), (0.62, -0.94, 0.58), k.mat("silo_hatch", (0.62, 0.64, 0.62), 0.45, 0.3), bevel=0.02)
+	k.box("hatch", (0.5, 0.06, 0.6), (0.62, -0.94, 0.58), k.finish("silo_hatch", BRUSHED), bevel=0.02)
 	k.cyl("hatch_wheel", 0.08, 0.04, (0.62, -0.99, 0.58), steel, rot=(math.pi / 2, 0, 0), seg=16)
 	k.box("fill_frame", (0.2, 0.08, 1.1), (-0.55, -0.9, 1.5), dark, rot=(0, 0, -0.5), bevel=0.02)
 	k.box("fill_window", (0.12, 0.05, 0.96), (-0.54, -0.93, 1.5), glow, rot=(0, 0, -0.5), bevel=0.0)
 
 
 def _burner_gen(k):
-	hull = k.mat("burner_hull", (0.40, 0.37, 0.36), 0.55, 0.45)
-	dark = k.mat("burner_dark", SLATE, 0.55, 0.5)
-	steel = k.mat("burner_steel", STEEL, 0.3, 0.85)
+	hull = k.finish("burner_hull", IVORY)
+	dark = k.finish("burner_dark", CHARCOAL)
+	steel = k.finish("burner_steel", BRUSHED)
 	fire = k.mat("emit_fire", AMBER, 0.4, emit=3.2)
-	hopper_c = k.mat("burner_hopper", (0.55, 0.30, 0.18), 0.5, 0.3)
+	enamel = k.finish("burner_hopper", ORANGE)
 	_plinth(k, 2.6, 1.2, 0.07)
 	k.box("firebox", (1.4, 0.95, 0.78), (-0.5, 0.0, 0.46), hull, bevel=0.05)
-	k.box("firebox_top", (1.5, 1.02, 0.07), (-0.5, 0.0, 0.88), dark, bevel=0.02)
+	k.box("firebox_top", (1.5, 1.02, 0.07), (-0.5, 0.0, 0.88), enamel, bevel=0.02)
 	k.box("grate_frame", (0.96, 0.08, 0.4), (-0.5, -0.5, 0.45), dark, bevel=0.03)
 	k.box("grate_glow", (0.8, 0.05, 0.26), (-0.5, -0.54, 0.45), fire, bevel=0.0)
 	for i in range(5):  # grate bars
@@ -365,22 +392,22 @@ def _burner_gen(k):
 		a = i * math.pi / 2
 		k.box("cap_fin", (0.2, 0.025, 0.07), (math.cos(a) * 0.1, math.sin(a) * 0.1, -0.02), steel, rot=(0, 0.3, a), bevel=0.0, parent=cap)
 	k.box("fuel_body", (0.7, 0.85, 0.6), (0.85, 0.0, 0.38), hull, bevel=0.04)
-	k.cyl("hopper", 0.4, 0.55, (0.85, 0.05, 1.0), hopper_c, seg=24, r2=0.14)
+	k.cyl("hopper", 0.4, 0.55, (0.85, 0.05, 1.0), enamel, seg=24, r2=0.14)
 	k.torus("hopper_lip", 0.4, 0.03, (0.85, 0.05, 1.27), dark)
 	k.cyl("hopper_lid", 0.2, 0.05, (0.85, 0.05, 1.3), dark, rot=(0.0, 0.3, 0), seg=16, bevel=0.01)
 	k.cyl("feed_pipe", 0.06, 0.55, (0.3, 0.0, 0.52), steel, rot=(0, math.pi / 2, 0), seg=14)
 	reel = k.cyl("cable_reel", 0.24, 0.26, (1.0, -0.62, 0.36), dark, rot=(math.pi / 2, 0, 0), seg=24)
-	k.cyl("cable_coil", 0.2, 0.2, (1.0, -0.62, 0.36), k.mat("burner_cable", (0.10, 0.10, 0.11), 0.7), rot=(math.pi / 2, 0, 0), seg=24, bevel=0.0)
+	k.cyl("cable_coil", 0.2, 0.2, (1.0, -0.62, 0.36), k.mat("burner_cable", RUBBER, 0.7), rot=(math.pi / 2, 0, 0), seg=24, bevel=0.0)
 	k.cyl("reel_hub", 0.07, 0.34, (1.0, -0.62, 0.36), steel, rot=(math.pi / 2, 0, 0), seg=12, bevel=0.0)
 	k.box("reel_stand", (0.5, 0.08, 0.1), (1.0, -0.62, 0.1), dark, bevel=0.01)
 
 
 def _refinery(k):
 	"""2x2 footprint (about 2.6 m wide): two tanks, a column, pipe bridges and an open stirring vat."""
-	hull = k.mat("ref_hull", HULL, 0.4, 0.2)
-	dark = k.mat("ref_dark", SLATE, 0.5, 0.5)
-	pipe = k.mat("ref_pipe", STEEL, 0.3, 0.85)
-	sulfur = k.mat("ref_band", (0.92, 0.80, 0.18), 0.45, 0.2)
+	hull = k.finish("ref_hull", IVORY)
+	dark = k.finish("ref_dark", CHARCOAL)
+	pipe = k.finish("ref_pipe", BRUSHED)
+	sulfur = k.finish("ref_band", ORANGE)
 	glass = k.mat("emit_glass", (0.70, 0.92, 0.25), 0.2, emit=1.6)
 	_plinth(k, 2.7, 2.5, 0.1)
 	for i, x in enumerate((-0.75, 0.2)):  # two upright tanks
@@ -388,7 +415,7 @@ def _refinery(k):
 		k.sphere("tank_top%d" % i, 0.42, (x, 0.55, 2.0), hull, scale=(1, 1, 0.4))
 		k.torus("tank_band%d" % i, 0.425, 0.04, (x, 0.55, 0.7 + i * 0.4), sulfur if i == 0 else dark)
 		k.torus("tank_band_b%d" % i, 0.425, 0.03, (x, 0.55, 1.5), dark)
-	k.cyl("column", 0.2, 2.4, (1.0, 0.7, 1.3), k.mat("ref_column", (0.62, 0.66, 0.68), 0.35, 0.5), seg=24)
+	k.cyl("column", 0.2, 2.4, (1.0, 0.7, 1.3), k.finish("ref_column", BRUSHED), seg=24)
 	k.sphere("column_top", 0.2, (1.0, 0.7, 2.5), hull, scale=(1, 1, 0.5), seg=20)
 	for z in (0.7, 1.3, 1.9):
 		k.torus("column_ring", 0.21, 0.02, (1.0, 0.7, z), dark)
@@ -412,11 +439,11 @@ def _refinery(k):
 
 def _fabricator(k):
 	"""2x2 footprint, low workshop: glass roof strip, a gantry arm over the work bed, blue status strip."""
-	hull = k.mat("fab_hull", HULL, 0.4, 0.2)
-	dark = k.mat("fab_dark", SLATE, 0.5, 0.5)
-	blue = k.mat("emit_status", (0.30, 0.65, 1.0), 0.25, emit=2.5)
+	hull = k.finish("fab_hull", IVORY)
+	dark = k.finish("fab_dark", CHARCOAL)
+	blue = k.finish("emit_status", CYAN)
 	glass = k.mat("fab_roof", GLASS, 0.1, 0.0, alpha=0.55)
-	steel = k.mat("fab_steel", STEEL, 0.3, 0.85)
+	steel = k.finish("fab_steel", BRUSHED)
 	_plinth(k, 2.7, 2.5, 0.1)
 	k.box("base", (2.4, 2.1, 0.7), (0, 0.1, 0.45), hull, bevel=0.05)
 	k.box("front_panel", (2.3, 0.05, 0.4), (0, -0.96, 0.45), dark, bevel=0.01)
@@ -427,7 +454,7 @@ def _fabricator(k):
 	k.box("roof_frame", (2.4, 2.0, 0.08), (0, 0.1, 1.82), dark, bevel=0.02)
 	k.box("roof_glass", (2.0, 1.6, 0.04), (0, 0.1, 1.86), glass, bevel=0.0)
 	k.box("work_bed", (1.8, 1.1, 0.12), (0, -0.1, 0.8), dark, bevel=0.03)
-	k.box("bed_part", (0.5, 0.4, 0.14), (-0.3, -0.1, 0.93), k.mat("fab_part", (0.62, 0.68, 0.74), 0.35, 0.7), bevel=0.03)
+	k.box("bed_part", (0.5, 0.4, 0.14), (-0.3, -0.1, 0.93), k.finish("fab_part", BRUSHED), bevel=0.03)
 	k.box("rail", (2.1, 0.08, 0.08), (0, -0.62, 1.55), steel, bevel=0.01)
 	k.box("rail_b", (2.1, 0.08, 0.08), (0, 0.42, 1.55), steel, bevel=0.01)
 	gantry = k.empty("anim_gantry", (0.3, -0.1, 1.55))  # slides along X
@@ -440,18 +467,18 @@ def _fabricator(k):
 def _habitat(k):
 	"""2x2 footprint, about 2.2 m tall: a cosy rounded dome on a low ring wall, a front door with a small
 	porch roof, two round amber windows, a porch lamp, a short antenna and a planter by the door."""
-	hull = k.mat("hab_hull", (0.90, 0.86, 0.78), 0.5, 0.1)
+	hull = k.finish("hab_hull", IVORY)
 	wall = k.mat("hab_wall", (0.36, 0.56, 0.56), 0.55, 0.15)
-	dark = k.mat("hab_dark", SLATE, 0.5, 0.5)
-	steel = k.mat("hab_steel", STEEL, 0.3, 0.85)
-	warm = k.mat("hab_trim", (0.78, 0.50, 0.30), 0.55, 0.1)
+	dark = k.finish("hab_dark", CHARCOAL)
+	steel = k.finish("hab_steel", BRUSHED)
+	warm = k.finish("hab_trim", ORANGE)
 	door = k.mat("hab_door", WOOD, 0.6)
 	glow = k.mat("emit_window", (1.0, 0.72, 0.30), 0.3, emit=0.6)
 	lamp = k.mat("emit_lamp", (1.0, 0.85, 0.5), 0.3, emit=1.2)
 	R = 1.2
 	base = 0.62  # height of the ring wall
 	rise = 1.25  # dome height as a multiple of R
-	k.cyl("plinth", 1.42, 0.1, (0, 0, 0.05), k.mat("plinth", SLATE, 0.7), seg=48, bevel=0.02)
+	k.cyl("plinth", 1.42, 0.1, (0, 0, 0.05), k.finish("plinth", CHARCOAL), seg=48, bevel=0.02)
 	k.cyl("ring_wall", R + 0.06, base - 0.1, (0, 0, 0.1 + (base - 0.1) / 2), wall, seg=48, bevel=0.02)
 	k.torus("ring_trim", R + 0.07, 0.04, (0, 0, base - 0.02), warm)
 	k.dome("dome", R, (0, 0, base - 0.02), hull, height_scale=rise)
@@ -492,12 +519,12 @@ def _habitat(k):
 def _signal_spire(k):
 	"""3x3 footprint, about 6 m tall: four buttress feet on a round plinth, a tapering lattice tower,
 	a turning ring (anim_ring) two thirds up and a faceted crystal lens (emit_lens) on top."""
-	hull = k.mat("spire_hull", HULL, 0.45, 0.2)
-	dark = k.mat("spire_dark", SLATE, 0.5, 0.5)
-	steel = k.mat("spire_steel", STEEL, 0.3, 0.85)
-	warm = k.mat("spire_trim", (0.78, 0.50, 0.30), 0.5, 0.2)
+	hull = k.finish("spire_hull", IVORY)
+	dark = k.finish("spire_dark", CHARCOAL)
+	steel = k.finish("spire_steel", BRUSHED)
+	warm = k.finish("spire_trim", ORANGE)
 	lens = k.mat("emit_lens", AMBER, 0.1, emit=1.0)
-	k.cyl("plinth", 2.1, 0.16, (0, 0, 0.08), k.mat("plinth", SLATE, 0.7), seg=48, bevel=0.02)
+	k.cyl("plinth", 2.1, 0.16, (0, 0, 0.08), k.finish("plinth", CHARCOAL), seg=48, bevel=0.02)
 	k.cyl("plinth_top", 1.75, 0.08, (0, 0, 0.2), dark, seg=48, bevel=0.015)
 	base_r, top_r = 1.35, 0.32  # half width of the square tower at the base and at the platform
 	z0, z1 = 0.3, 4.9
@@ -540,10 +567,10 @@ def _signal_spire(k):
 def _vein_extractor(k):
 	"""2x2 footprint, about 2.8 m tall: open steel frame tower over a bore, big rotating head,
 	ore chute into a side bin, hazard stripes on the base, beacon on top."""
-	hull = k.mat("vex_hull", HULL, 0.4, 0.2)
-	dark = k.mat("vex_dark", SLATE, 0.5, 0.5)
-	steel = k.mat("vex_steel", STEEL, 0.3, 0.85)
-	hazard = k.mat("vex_hazard", HAZARD, 0.5, 0.1)
+	hull = k.finish("vex_hull", IVORY)
+	dark = k.finish("vex_dark", CHARCOAL)
+	steel = k.finish("vex_steel", BRUSHED)
+	hazard = k.finish("vex_hazard", ORANGE)
 	ore = k.mat("vex_ore", (0.55, 0.40, 0.30), 0.85)
 	beacon = k.mat("emit_beacon", (1.0, 0.45, 0.25), 0.2, emit=3.0)
 	_plinth(k, 2.7, 2.5, 0.1)
@@ -551,7 +578,7 @@ def _vein_extractor(k):
 	for i in range(6):  # hazard stripes along the front edge of the base
 		k.box("stripe", (0.2, 0.04, 0.3), (-0.9 + i * 0.36, -1.02, 0.27), hazard if i % 2 == 0 else dark, bevel=0.0)
 	k.cyl("bore_collar", 0.62, 0.14, (0, 0, 0.5), dark, seg=32)
-	k.cyl("bore", 0.42, 0.06, (0, 0, 0.58), k.mat("vex_bore", (0.04, 0.04, 0.05), 0.9), seg=32, bevel=0.0)
+	k.cyl("bore", 0.42, 0.06, (0, 0, 0.58), k.mat("vex_bore", RUBBER, 0.9), seg=32, bevel=0.0)
 	for sx in (-1, 1):  # four tower legs with cross braces
 		for sy in (-1, 1):
 			k.box("leg", (0.12, 0.12, 2.3), (sx * 0.75, sy * 0.75, 1.6), steel, bevel=0.02)
@@ -583,8 +610,8 @@ def _vein_extractor(k):
 def _grow_dome(k):
 	"""2x2 footprint, about 2.0 m tall: glass half dome on a hull ring, planter beds with leafy
 	plants inside, a water tank at the side and a warm grow light."""
-	hull = k.mat("gd_hull", HULL, 0.4, 0.2)
-	dark = k.mat("gd_dark", SLATE, 0.5, 0.5)
+	hull = k.finish("gd_hull", IVORY)
+	dark = k.finish("gd_dark", CHARCOAL)
 	soil = k.mat("gd_soil", (0.34, 0.22, 0.15), 0.9)
 	leaf = k.mat("gd_leaf", (0.30, 0.62, 0.30), 0.6)
 	leaf2 = k.mat("gd_leaf2", (0.45, 0.72, 0.32), 0.6)

@@ -85,6 +85,7 @@ python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
   also has a `_lod` model. The sprite scene's soil mound and grass are not exported: the terrain draws soil rings.
 - Buildings and the drone (`building_models.py`) are original low-poly models. Part names carry hints: `anim_*`
   nodes are rotated by the game, `lamp_*` empties get an OmniLight3D, `emit_*` materials glow.
+  See the [machine palette](docs/art-direction/machines/) for shared finishes and bevel sizes.
 - The colonist has `idle`, `walk` and `mine` animations, the pick as nodes `pick_*`, and recolour slots named
   `tint_suit__*`, `tint_visor__*`, `tint_accent__*` that `ModelLoader.tint_colonist` multiplies per preset.
 - Model paths: `Items.model_path()`, `Buildings.DEFS[id].model`, `Buildings.DRONE_MODEL`, `Characters.MODEL`.
