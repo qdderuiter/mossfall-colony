@@ -16,10 +16,31 @@ const CARGO_R_M := 0.12  # radius (m) of the cargo ball under a drone
 const RING_Y_M := 0.15  # height (m) of the hub range outline above the ground
 const RING_W_M := 0.1  # line width (m) of the range outline
 const ALPHA_CUT := 0.4  # sprite pixels more transparent than this are cut away
+const CLUMP_TYPE := "rock"  # the only deposit that gets a grass clump beside it
+const CLUMP_REGION := WorldGen.Region.RED_PLAINS  # and only in the meadow
+const CLUMP_BLADES := 7  # blades in the shared clump mesh
+const CLUMP_BLADE_H_M := Vector2(0.3, 0.5)  # blade height range (m)
+const CLUMP_BLADE_W_M := 0.07  # blade width at the base (m)
+const CLUMP_SPREAD_M := 0.09  # how far (m) blade roots sit from the clump centre
+const CLUMP_LEAN_M := 0.1  # how far (m) a blade tip leans away from its root
+const CLUMP_SEED := 81  # fixed seed so the shared mesh is always the same
+const CLUMP_BASE := Color(0.22, 0.42, 0.14)  # blade root colour (dark green)
+const CLUMP_TIP := Color(0.5, 0.66, 0.22)  # blade tip colour (yellow-green)
+const CLUMP_SIDES: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(-0.7, 0.7), Vector2(0.7, 0.7)]  # left, right, front-left, front-right
+const CLUMP_ROCK_R := 0.3  # rock silhouette half width, as a fraction of its sprite width
+const CLUMP_GAP_PX := 6.0  # px between the rock silhouette and the clump centre
+const CLUMP_JITTER_PX := 4.0  # extra random distance (px) so clumps are not on a ring
+const CLUMP_SCALE := Vector2(0.8, 1.2)  # clump size variation
+const HASH_X := 73856093  # large primes for the cell hash
+const HASH_Y := 19349663
+const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
 
 var world: World
 var terrain: TerrainView
 var _props := {}  # Vector2i -> Sprite3D
+var _clumps := {}  # Vector2i -> MeshInstance3D: grass clump beside a plains rock
+var _clump_mesh: ArrayMesh  # shared by every clump, built on first use
+var _clump_mat: StandardMaterial3D
 var _buildings := {}  # Building -> Node3D
 var _glows := {}  # Building -> Array of {mat, base, name, last}: emit_* materials this building drives
 var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this building turns
@@ -51,6 +72,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 ## Creates, moves or removes the sprite for one cell to match the logic.
 func refresh_prop(cell: Vector2i) -> void:
 	var info := world.sprite_info(cell)
+	_refresh_clump(cell, info)
 	if info.is_empty():
 		if _props.has(cell):
 			(_props[cell] as Sprite3D).queue_free()
@@ -82,6 +104,77 @@ func refresh_prop(cell: Vector2i) -> void:
 		+ Vector2(0.0, float(info.drop) * scale_px)
 	s.position = Space.to_3d(px, terrain.height_at_px(px))
 	s.modulate = SPRITE_SHADE.lerp(Color.WHITE, maxf(_tint, 0.0))
+
+
+## Shows one grass clump beside the rock in `cell` while it is an exposed plains rock, otherwise frees it.
+func _refresh_clump(cell: Vector2i, info: Dictionary) -> void:
+	var wanted: bool = not info.is_empty() and world.building_at(cell) == null \
+		and world.gen.deposits[cell].type == CLUMP_TYPE and world.gen.region_at(cell) == CLUMP_REGION
+	if not wanted:
+		if _clumps.has(cell):
+			(_clumps[cell] as MeshInstance3D).queue_free()
+			_clumps.erase(cell)
+		return
+	var mi: MeshInstance3D = _clumps.get(cell)
+	if mi == null:
+		if _clump_mesh == null:
+			_build_clump()
+		mi = MeshInstance3D.new()
+		mi.name = "Clump_%d_%d" % [cell.x, cell.y]
+		mi.mesh = _clump_mesh
+		mi.material_override = _clump_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		_clumps[cell] = mi
+	var h := ((cell.x * HASH_X) ^ (cell.y * HASH_Y)) & HASH_MASK
+	var side: Vector2 = (CLUMP_SIDES[h % CLUMP_SIDES.size()] as Vector2).normalized()
+	var region: Rect2 = info.region
+	var rock_r: float = region.size.x * float(info.scale) * CLUMP_ROCK_R
+	var dist := rock_r + CLUMP_GAP_PX + float((h >> 4) % 5) / 4.0 * CLUMP_JITTER_PX
+	var px := (Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (info.jitter as Vector2) \
+		+ Vector2(0.0, float(info.drop) * float(info.scale)) + side * dist
+	mi.position = Space.to_3d(px, terrain.height_at_px(px))
+	mi.rotation.y = float((h >> 8) % 360) * TAU / 360.0
+	mi.scale = Vector3.ONE * lerpf(CLUMP_SCALE.x, CLUMP_SCALE.y, float((h >> 12) % 8) / 7.0)
+
+
+## Builds the one clump mesh (crossed, tapered, slightly bent blades) and its matte material.
+func _build_clump() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = CLUMP_SEED
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for i in CLUMP_BLADES:
+		var yaw := TAU * (float(i) / CLUMP_BLADES) + rng.randf_range(-0.3, 0.3)
+		var dir := Vector3(sin(yaw), 0.0, cos(yaw))
+		var across := Vector3(dir.z, 0.0, -dir.x)
+		var root := dir * rng.randf_range(0.0, CLUMP_SPREAD_M)
+		var h := rng.randf_range(CLUMP_BLADE_H_M.x, CLUMP_BLADE_H_M.y)
+		var lean := dir * CLUMP_LEAN_M * rng.randf_range(0.5, 1.2)
+		var w := CLUMP_BLADE_W_M * rng.randf_range(0.8, 1.2)
+		var mid := root + lean * 0.3 + Vector3(0.0, h * 0.55, 0.0)
+		var tip := root + lean + Vector3(0.0, h, 0.0)
+		var base := verts.size()
+		verts.append_array([root - across * w, root + across * w, mid - across * w * 0.6, mid + across * w * 0.6, tip])
+		cols.append_array([CLUMP_BASE, CLUMP_BASE, CLUMP_BASE.lerp(CLUMP_TIP, 0.55), CLUMP_BASE.lerp(CLUMP_TIP, 0.55), CLUMP_TIP])
+		for k in 5:
+			norms.append(Vector3.UP)  # soft, even lighting like a meadow
+		idx.append_array([base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_INDEX] = idx
+	_clump_mesh = ArrayMesh.new()
+	_clump_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_clump_mat = StandardMaterial3D.new()
+	_clump_mat.vertex_color_use_as_albedo = true
+	_clump_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_clump_mat.roughness = 1.0
+	_clump_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
 
 func add_player(p: Player) -> void:

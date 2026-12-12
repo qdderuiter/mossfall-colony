@@ -719,6 +719,61 @@ func _test_3d_shell(main: Node) -> void:
 	var any_cell := world.gen.deposits.keys()[0] as Vector2i
 	check(main.views.get_node("Prop_%d_%d" % [any_cell.x, any_cell.y]) != null, "every deposit has a stop-gap sprite")
 	check(main.views.get_node("Colonist1") != null and main.views.get_child_count() > world.gen.deposits.size(), "colonist and buildings have stop-gap models")
+	_test_rock_clumps(main)
+
+
+## One grass clump beside each exposed plains rock: placement, determinism and the prop lifecycle.
+func _test_rock_clumps(main: Node) -> void:
+	print("Rock grass clumps")
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var clumps: Dictionary = views._clumps
+	check(clumps.size() > 0, "seed 42 has grass clumps (%d)" % clumps.size())
+	var all_rocks := true
+	for c: Vector2i in clumps:
+		all_rocks = all_rocks and world.gen.deposits.has(c) and world.gen.deposits[c].type == "rock" \
+			and world.gen.region_at(c) == WorldGen.Region.RED_PLAINS
+	check(all_rocks, "every clump belongs to a plains rock")
+	var rocks := 0
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "rock" and world.gen.region_at(c) == WorldGen.Region.RED_PLAINS:
+			rocks += 1
+	check(rocks == clumps.size(), "every plains rock has exactly one clump (%d of %d)" % [clumps.size(), rocks])
+	var other := StopgapViews.new()
+	main.add_child(other)
+	other.setup(world, world.terrain_view)
+	var same: bool = other._clumps.size() == clumps.size()
+	for c: Vector2i in clumps:
+		same = same and other._clumps.has(c) and (other._clumps[c] as Node3D).position.is_equal_approx((clumps[c] as Node3D).position)
+	check(same, "a second build with the same seed puts the clumps in the same places")
+	other.queue_free()
+	var cell: Vector2i = clumps.keys()[0]
+	var rock: Node3D = clumps[cell]
+	var ground := Space.to_3d((Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE))
+	var gap := Vector2(rock.position.x - ground.x, rock.position.z - ground.z).length() / Space.PX_TO_M
+	check(gap > 20.0 and gap < 60.0, "a clump sits just outside its rock (%.0f px away)" % gap)
+	var before := _live_clump_nodes(views)
+	var saved: Dictionary = world.gen.deposits[cell].duplicate()
+	world.gen.deposits.erase(cell)
+	world.deposit_depleted.emit(cell)
+	check(not clumps.has(cell) and _live_clump_nodes(views) == before - 1, "removing the rock removes its clump")
+	world.gen.deposits[cell] = saved
+	world.deposit_restored.emit(cell)
+	check(clumps.has(cell) and _live_clump_nodes(views) == clumps.size(), "restoring the rock gives exactly one clump")
+	var pod := world.place_building("crate", cell)
+	if pod != null:
+		check(not clumps.has(cell), "covering the rock with a building removes its clump")
+		world.remove_building(cell)
+	check(clumps.has(cell), "removing the building brings the clump back")
+
+
+## Clump meshes in the tree that are not about to be freed.
+func _live_clump_nodes(views: StopgapViews) -> int:
+	var n := 0
+	for ch in views.get_children():
+		if ch is MeshInstance3D and (ch as MeshInstance3D).mesh == views._clump_mesh and not ch.is_queued_for_deletion():
+			n += 1
+	return n
 
 
 func _test_menus() -> void:
