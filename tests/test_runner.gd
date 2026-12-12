@@ -15,6 +15,12 @@ func check(cond: bool, what: String) -> void:
 
 
 const TEST_SAVE_DIR := "user://test_saves"
+const SOLAR_COLUMNS := 6  # equal columns of cells, split by five dividers
+const SOLAR_ROWS := 4  # equal rows of cells, split by three dividers
+const SOLAR_TILT := -0.5  # radians, the tracker's tilt toward the sun
+const SOLAR_IVORY := Color(0.87, 0.82, 0.67)  # linear RGB of the frame and the dividers
+const SOLAR_COBALT := Color(0.023, 0.093, 0.34)  # linear RGB of the cells
+const SOLAR_TOLERANCE := 0.002  # metres, and per colour channel
 
 
 func _ready() -> void:
@@ -24,6 +30,7 @@ func _ready() -> void:
 
 	print("3D models")
 	_test_models()
+	_test_solar_model()
 
 	print("Building data")
 	_test_building_data()
@@ -2090,3 +2097,50 @@ func _test_models() -> void:
 		for a in Characters.ANIMATIONS:
 			check(ap.has_animation(a), "colonist animation: " + a)
 	colonist.free()
+
+
+## The solar panel's cell grid: six equal columns and four equal rows with no divider on the border,
+## an ivory frame, cobalt cells, and the tracker node with its tilt as before.
+func _test_solar_model() -> void:
+	var model := ModelLoader.instance(Buildings.def("solar").model)
+	var tracker := model.find_child("anim_panel", true, false) as Node3D
+	check(tracker != null and is_equal_approx(tracker.rotation.x, SOLAR_TILT), "the solar model keeps its anim_panel tracker and tilt")
+	var cells := model.find_child("cells", true, false) as MeshInstance3D
+	var field: AABB = cells.transform * cells.get_aabb()  # the cells in the tracker's frame, like the dividers
+	var columns: Array[float] = []  # x centres of the vertical dividers
+	var rows: Array[float] = []  # centres of the horizontal dividers along the slope (z)
+	var on_border := false
+	for node in model.find_children("gridv*", "MeshInstance3D", true, false):
+		var box: AABB = (node as MeshInstance3D).transform * (node as MeshInstance3D).get_aabb()
+		columns.append(box.get_center().x)
+		on_border = on_border or box.position.x <= field.position.x or box.end.x >= field.end.x
+	for node in model.find_children("gridh*", "MeshInstance3D", true, false):
+		var box: AABB = (node as MeshInstance3D).transform * (node as MeshInstance3D).get_aabb()
+		rows.append(box.get_center().z)
+		on_border = on_border or box.position.z <= field.position.z or box.end.z >= field.end.z
+	columns.sort()
+	rows.sort()
+	var counted := columns.size() == SOLAR_COLUMNS - 1 and rows.size() == SOLAR_ROWS - 1
+	check(counted, "the solar panel has five vertical and three horizontal dividers (%d, %d)" % [columns.size(), rows.size()])
+	check(not on_border, "no solar divider sits on the outer border of the cells")
+	var even := counted
+	for i in columns.size():
+		even = even and absf(columns[i] - (field.position.x + field.size.x * (i + 1) / SOLAR_COLUMNS)) < SOLAR_TOLERANCE
+	for j in rows.size():
+		even = even and absf(rows[j] - (field.position.z + field.size.z * (j + 1) / SOLAR_ROWS)) < SOLAR_TOLERANCE
+	check(even, "the solar dividers cut the cells into six equal columns and four equal rows")
+	check(_same_colour(_linear_albedo(model, "panel"), SOLAR_IVORY) and _same_colour(_linear_albedo(model, "gridv"), SOLAR_IVORY), "the solar frame and dividers are ivory")
+	check(_same_colour(_linear_albedo(model, "cells"), SOLAR_COBALT), "the solar cells are cobalt")
+	var frame := (model.find_child("panel", true, false) as MeshInstance3D).mesh.surface_get_material(0) as StandardMaterial3D
+	check(frame.metallic == 0.0 and frame.roughness >= 0.7, "the solar frame is matte")
+	model.free()
+
+
+## Linear albedo of the first surface of the mesh node `node_name` (glTF colours import as sRGB).
+func _linear_albedo(model: Node, node_name: String) -> Color:
+	var mi := model.find_child(node_name, true, false) as MeshInstance3D
+	return (mi.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.srgb_to_linear()
+
+
+func _same_colour(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) < SOLAR_TOLERANCE and absf(a.g - b.g) < SOLAR_TOLERANCE and absf(a.b - b.b) < SOLAR_TOLERANCE
