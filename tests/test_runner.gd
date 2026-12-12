@@ -233,6 +233,7 @@ func _test_buildings(main: Node) -> void:
 	check(world.deposit_at(iron_cell).size == iron_before.size and world.deposit_at(iron_cell).jitter == iron_before.jitter, "restored deposit keeps its size and jitter")
 	_test_footprints(main)
 	await _test_build_menu(main)
+	_test_new_buildings(main)
 	_test_3d_shell(main)
 
 
@@ -302,6 +303,42 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	await _test_placement(main)
+
+
+## Shore pump, silo and burner generator.
+func _test_new_buildings(main: Node) -> void:
+	print("Shore pump, silo and burner generator")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(world.gen.spawn_cell) + Vector2(World.TILE * 30, 0)
+	var spawn := world.gen.spawn_cell
+	# Shore pump: water edge only, 1 water per 2 s, full at 30.
+	var shore := _find_anchor(world, "shore_pump", 0, spawn, func(fp: Array[Vector2i]) -> bool: return world.placement_error("shore_pump", fp[0]) == "")
+	var inland := _find_anchor(world, "crate", 0, spawn, func(fp: Array[Vector2i]) -> bool:
+		return world.placement_error("crate", fp[0]) == "" and not world._touches_water(fp[0]))
+	check(world.placement_error("shore_pump", inland) == "Needs water next to it", "the pump can't go on an inland cell")
+	check(shore.x >= 0 and world.placement_error("shore_pump", shore) == "", "the pump can go on a land cell by the water")
+	check(Buildings.place_rule("shore_pump") == "water_edge" and Buildings.category_of("shore_pump") == "extraction", "the pump is an extraction building with the water edge rule")
+	var pump := world.place_building("shore_pump", shore)
+	world.power.ratio = 1.0
+	pump._tick(10.0)
+	check(pump.storage.count("water") == 5, "the pump holds 5 water after 10 s at full power (%d)" % pump.storage.count("water"))
+	pump.storage.remove("water", 99)
+	world.power.ratio = 0.5
+	pump._tick(10.0)
+	check(pump.storage.count("water") >= 2 and pump.storage.count("water") <= 3, "at half power it makes about half (%d)" % pump.storage.count("water"))
+	world.power.ratio = 1.0
+	pump._tick(1000.0)
+	check(pump.storage.count("water") == ShorePump.CAPACITY, "the pump stops when its tank is full")
+	check(pump.has_output() and pump.info_text() == "Shore pump: 30/30 water", "the pump offers its water to drones and shows the tank")
+	var taker := Inventory.new(8)
+	var fake := Player.new()
+	fake.inventory = taker
+	check(pump.interact(fake) == "Took 30 water" and taker.count("water") == 30 and pump.storage.count("water") == 0, "using the pump hands over its water")
+	fake.free()
+	world.remove_building(shore)
+
+	Buildings.test_defs.clear()
 
 
 ## Placing with the ghost: validity, mouse fallback, rotation, keeping the tool, Esc and placing while paused.
