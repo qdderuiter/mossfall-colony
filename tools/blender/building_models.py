@@ -269,8 +269,41 @@ def _drone(k):
 	k.empty("lamp_drone", (0, -0.2, 0.0))
 
 
+def _shore_pump(k):
+	hull = k.mat("pump_hull", (0.26, 0.45, 0.50), 0.5, 0.35)
+	dark = k.mat("pump_dark", SLATE, 0.55, 0.5)
+	steel = k.mat("pump_steel", STEEL, 0.3, 0.85)
+	glass = k.mat("emit_level", (0.25, 0.80, 0.78), 0.1, emit=1.4)
+	trim = k.mat("pump_trim", STEEL, 0.4, 0.5)
+	_plinth(k, 1.2, 1.1, 0.06)
+	for sx in (-1, 1):  # four short legs
+		for sy in (-1, 1):
+			k.box("leg", (0.09, 0.09, 0.3), (sx * 0.3, sy * 0.24, 0.2), dark, bevel=0.012)
+	k.box("housing", (0.84, 0.66, 0.46), (0, 0.04, 0.57), hull, bevel=0.05)
+	k.box("housing_lid", (0.9, 0.72, 0.06), (0, 0.04, 0.83), trim, bevel=0.02)
+	k.box("motor", (0.34, 0.3, 0.26), (-0.18, 0.08, 1.0), k.mat("pump_motor", HAZARD, 0.5, 0.15), bevel=0.04)
+	k.cyl("motor_cap", 0.1, 0.08, (-0.18, 0.08, 1.16), dark, seg=16, bevel=0.01)
+	k.cyl("outlet", 0.08, 0.5, (0.18, 0.2, 1.0), steel, seg=16)  # pipe stub up and out the back
+	k.cyl("sight_back", 0.1, 0.5, (0.2, -0.3, 0.6), dark, seg=16, bevel=0.01)
+	k.cyl("sight_tube", 0.07, 0.44, (0.2, -0.3, 0.6), glass, seg=16, bevel=0.0)
+	k.cyl("sight_cap_top", 0.105, 0.05, (0.2, -0.3, 0.86), steel, seg=16, bevel=0.008)
+	k.cyl("sight_cap_bot", 0.105, 0.05, (0.2, -0.3, 0.34), steel, seg=16, bevel=0.008)
+	k.empty("lamp_pump", (0.2, -0.45, 0.9))
+	k.cyl("intake", 0.07, 0.5, (0, -0.5, 0.35), steel, rot=(-0.64, 0, 0), seg=16)  # angled down out of the front
+	k.cyl("intake_mouth", 0.11, 0.1, (0, -0.64, 0.17), dark, rot=(-0.64, 0, 0), seg=16, r2=0.07)
+	k.torus("intake_flange", 0.075, 0.018, (0, -0.37, 0.6), dark, rot=(-0.64, 0, 0))
+	wheel = k.empty("anim_wheel", (0.52, 0.04, 0.62))  # flywheel on the side, spins around its local Z
+	wheel.rotation_euler = (0, math.pi / 2, 0)
+	k.torus("wheel_rim", 0.2, 0.03, (0, 0, 0), dark, parent=wheel)
+	k.cyl("wheel_hub", 0.06, 0.07, (0, 0, 0), steel, seg=14, parent=wheel)
+	for i in range(3):
+		a = i * math.pi / 3
+		k.box("wheel_spoke", (0.38, 0.03, 0.03), (0, 0, 0), dark, rot=(0, 0, a), bevel=0.0, parent=wheel)
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
-	"battery": _battery, "oxygen_gen": _oxygen_gen, "crash_pod": _crash_pod, "drone": _drone}
+	"battery": _battery, "oxygen_gen": _oxygen_gen, "crash_pod": _crash_pod, "drone": _drone,
+	"shore_pump": _shore_pump}
 
 
 def build(name):

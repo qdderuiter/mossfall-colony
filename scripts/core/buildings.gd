@@ -64,7 +64,7 @@ const DEFS := {
 		"cost": {"regolith": 6, "iron_plate": 4},
 		"place": "water_edge",
 		"script": "res://scripts/buildings/shore_pump.gd",
-		"model": "res://assets/models/buildings/oxygen_gen.glb",
+		"model": "res://assets/models/buildings/shore_pump.glb",
 		"power": 2,
 		"color": Color(0.30, 0.62, 0.70),
 		"info": "Place on land next to water. Pumps 1 water every 2 seconds into its own tank. Use to collect.",

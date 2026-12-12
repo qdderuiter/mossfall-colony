@@ -29,6 +29,8 @@ func _ready() -> void:
 		_go_to_region(main, args.region)
 	if args.get("demo", "0") == "1":
 		_demo_base(main)
+	elif args.get("demo", "0") == "pump":  # a shore pump at the nearest lake edge
+		_demo_pump(main)
 	elif args.has("mine"):  # mine=right|left|up|down: stand next to the nearest deposit and mine it
 		_stand_by_deposit(main, args.mine)
 		Input.action_press("p1_use")
@@ -64,13 +66,15 @@ func _demo_base(main: Node) -> void:
 			iron = c
 	world.place_building("drill", iron)
 	var placed := 0
-	for id in ["drone_hub", "smelter", "crate", "solar", "solar", "battery", "oxygen_gen"]:
-		for r in range(1, 6):
+	# [building, rotation]: the two burners show both orientations
+	for entry: Array in [["drone_hub", 0], ["smelter", 0], ["crate", 0], ["silo", 0], ["burner_gen", 0], ["burner_gen", 1], ["solar", 0], ["solar", 0], ["battery", 0], ["oxygen_gen", 0]]:
+		var id: String = entry[0]
+		for r in range(1, 9):
 			var done := false
 			for dx in range(-r, r + 1):
 				var c := iron + Vector2i(dx, r)
-				if world.placement_error(id, c) == "":
-					world.place_building(id, c)
+				if world.placement_error(id, c, entry[1]) == "":
+					world.place_building(id, c, entry[1])
 					done = true
 					break
 			if done:
@@ -119,6 +123,24 @@ func _open_build_menu(main: Node) -> void:
 	p.open_menu()
 	if args.has("tab"):
 		p.menu.set_tab(Buildings.CATEGORIES.find(args.tab))
+
+
+## Places a shore pump on the land cell beside the nearest water and stands the player next to it.
+func _demo_pump(main: Node) -> void:
+	var world: World = main.world
+	var spawn := world.gen.spawn_cell
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	for y in WorldGen.SIZE:
+		for x in WorldGen.SIZE:
+			var c := Vector2i(x, y)
+			var d := Vector2(c).distance_to(Vector2(spawn))
+			if d < best_d and world.placement_error("shore_pump", c) == "" and world.gen.is_walkable(c + Vector2i(-1, 0)) and world.gen.is_walkable(c + Vector2i(-2, 0)):
+				best_d = d
+				best = c
+	world.place_building("shore_pump", best)
+	main.get_node("Logic/Objects/Player1").global_position = world.center_of(best + Vector2i(-2, 1))
+	GameClock.set_speed_index(int(args.get("speed", "4")))
 
 
 func _stand_by_deposit(main: Node, side: String) -> void:
