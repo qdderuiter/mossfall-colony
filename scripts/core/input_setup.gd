@@ -29,10 +29,11 @@ func _ready() -> void:
 	# Second key for using/mining for player 1.
 	_add_key("p1_use", KEY_E)
 	# Shared game speed keys.
-	for a in ["game_pause", "game_faster", "game_slower"]:
+	for a in ["game_pause", "game_faster", "game_slower", "toggle_help"]:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
 	_add_key("game_pause", KEY_P)
+	_add_key("toggle_help", KEY_H)
 	_add_key("game_faster", KEY_BRACKETRIGHT)
 	_add_key("game_faster", KEY_EQUAL)
 	_add_key("game_slower", KEY_BRACKETLEFT)

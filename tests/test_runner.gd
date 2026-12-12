@@ -111,6 +111,21 @@ func _ready() -> void:
 	print("Survival: day, power, oxygen")
 	await _test_survival(main)
 
+	print("HUD names and help")
+	for t in Items.DEPOSITS:
+		check(Items.DEPOSIT_NAMES.has(t), "deposit %s has a display name" % t)
+	check(Items.deposit_name("iron") == "Iron deposit", "deposit name lookup")
+	var hud = main.hud
+	var help: Label = hud._help
+	check(not help.visible, "help text is hidden by default")
+	var key := InputEventAction.new()
+	key.action = "toggle_help"
+	key.pressed = true
+	hud._unhandled_input(key)
+	check(help.visible, "H shows the help text")
+	hud._unhandled_input(key)
+	check(not help.visible, "H hides the help text again")
+
 	main.queue_free()
 	await _test_menus()
 

@@ -3,6 +3,13 @@ extends CanvasLayer
 
 const SLOT := 52
 const GAP := 6
+const HEAD_M := 2.0  # height above the ground (m) where the O2 bar floats over a player
+const BODY_WIDTH_M := 0.7  # the O2 bar is as wide as the colonist, in metres
+const O2_BAR_H := 6.0
+const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
+const TREE_TAG_M := 3.0
+const TAG_FONT := 15
+const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build  (Q/R switch, Space place, X remove)\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var _panel: Control
@@ -11,6 +18,7 @@ var _msg_time := 0.0
 var _speed_label: Label
 var _status_label: Label
 var _info_labels: Array[Label] = []
+var _help: Label
 
 
 func _ready() -> void:
@@ -26,13 +34,21 @@ func _ready() -> void:
 	_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_msg_label.add_theme_font_size_override("font_size", 22)
 	add_child(_msg_label)
-	var help := Label.new()
-	help.text = "WASD move   Space/E mine, collect, use   B build (Q/R switch, Space place, X remove)   P pause   [ ] speed"
-	help.position = Vector2(16, 12)
-	help.add_theme_font_size_override("font_size", 14)
-	help.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.85))
-	help.add_theme_stylebox_override("normal", _glass(8, 0.45))
-	add_child(help)
+	# Instructions stay hidden; a small hint tells how to open them.
+	_help = Label.new()
+	_help.text = HELP_TEXT
+	_help.position = Vector2(16, 36)
+	_help.visible = false
+	_help.add_theme_font_size_override("font_size", 15)
+	_help.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.9))
+	_help.add_theme_stylebox_override("normal", _glass(8, 0.6))
+	add_child(_help)
+	var hint := Label.new()
+	hint.text = "H  help"
+	hint.position = Vector2(16, 10)
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.5))
+	add_child(hint)
 	_speed_label = Label.new()
 	_speed_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_speed_label.position = Vector2(-140, 10)
@@ -51,6 +67,11 @@ func _ready() -> void:
 	_status_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_status_label.add_theme_constant_override("outline_size", 5)
 	add_child(_status_label)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_help"):
+		_help.visible = not _help.visible
 
 
 func add_player(p: Player) -> void:
@@ -86,7 +107,7 @@ func _process(delta: float) -> void:
 		var p := players[i]
 		var l := _info_labels[i]
 		l.text = _info_for(p)
-		l.position = Vector2(16 if i == 0 else view.x - 520, view.y - SLOT - 16 - 52 - 30)
+		l.position = Vector2(16 if i == 0 else view.x - 520, view.y - SLOT - 16 - 52 - 6)
 		l.size = Vector2(504, 48)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -150,6 +171,7 @@ func _icon_for(id: String) -> Texture2D:
 func _draw_panel() -> void:
 	var view := _panel.get_viewport_rect().size
 	var font := ThemeDB.fallback_font
+	var mouse := _panel.get_local_mouse_position()
 	for pi in players.size():
 		var p := players[pi]
 		var n := p.inventory.slots.size()
@@ -157,28 +179,8 @@ func _draw_panel() -> void:
 		# Player 1 bottom-left, player 2 bottom-right.
 		var x0 := 16.0 if pi == 0 else view.x - width - 16.0
 		var y0 := view.y - SLOT - 16.0
-		var frame := Rect2(x0 - 10, y0 - 34, width + 20, SLOT + 44)
+		var frame := Rect2(x0 - 10, y0 - 10, width + 20, SLOT + 20)
 		_panel.draw_style_box(_glass(12, 0.55, p.accent_color * Color(1, 1, 1, 0.35)), frame)
-		# oxygen bar above the slots
-		var bar := Rect2(x0 + 34, y0 - 22, width - 34, 10)
-		var f := p.oxygen / Player.TANK
-		var track := _glass(5, 0.7, Color(1, 1, 1, 0.08))
-		track.shadow_size = 0
-		_panel.draw_style_box(track, bar)
-		var col := Color(0.45, 0.9, 1.0)
-		if f < 0.25:
-			col = Color(1.0, 0.4, 0.3).lerp(col, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01))
-		if f > 0.0:
-			var fill := StyleBoxFlat.new()
-			fill.bg_color = col
-			fill.set_corner_radius_all(5)
-			fill.anti_aliasing = true
-			_panel.draw_style_box(fill, Rect2(bar.position, Vector2(max(bar.size.x * f, 10.0), bar.size.y)))
-			# glossy top highlight
-			_panel.draw_rect(Rect2(bar.position + Vector2(4, 2), Vector2(max(bar.size.x * f - 8, 0.0), 2)), Color(1, 1, 1, 0.35))
-		_panel.draw_string(font, Vector2(x0, bar.position.y + 10), "O2", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.75, 0.95, 1.0, 0.95))
-		if p.refilling:
-			_panel.draw_string(font, bar.position + Vector2(bar.size.x - 70, -4), "refilling", HORIZONTAL_ALIGNMENT_RIGHT, 70, 12, Color(1, 1, 1, 0.8))
 		for i in n:
 			var r := Rect2(x0 + i * (SLOT + GAP), y0, SLOT, SLOT)
 			var s = p.inventory.slots[i]
@@ -205,6 +207,9 @@ func _draw_panel() -> void:
 				HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 8, 14, 4, Color(0, 0, 0, 0.8))
 			_panel.draw_string(font, r.position + Vector2(4, SLOT - 5), str(s.count),
 				HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 8, 14)
+			if r.has_point(mouse):
+				_draw_tag(Items.item_name(s.id), Vector2(r.get_center().x, r.position.y - 6.0), p.accent_color)
+	_draw_world_overlays(mouse)
 
 
 ## Items with no deposit art (water, crafted plates) get a small drawn glyph.
@@ -227,3 +232,94 @@ func _draw_item_glyph(id: String, c: Vector2) -> void:
 		plate.anti_aliasing = true
 		_panel.draw_style_box(plate, Rect2(c - Vector2(14, 9), Vector2(28, 18)))
 		_panel.draw_rect(Rect2(c - Vector2(11, 6), Vector2(22, 2)), Color(1, 1, 1, 0.45))
+
+
+## O2 bars over the players and name tags over what the players target or the mouse points at.
+func _draw_world_overlays(mouse: Vector2) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or players.is_empty() or players[0].world == null:
+		return
+	var world: World = players[0].world
+	for p in players:
+		_draw_o2_bar(cam, world, p)
+	var cells := {}
+	for p in players:
+		cells[p.target_cell] = p.accent_color
+	var hover := _mouse_cell(cam, world, mouse)
+	if hover != Vector2i(-1, -1) and not cells.has(hover):
+		cells[hover] = Color(0.55, 0.85, 0.95)
+	for c: Vector2i in cells:
+		var info := _name_at(world, c)
+		if info.is_empty():
+			continue
+		var h := world.terrain_view.height_at_px(world.center_of(c)) + (TREE_TAG_M if info.tree else TAG_M)
+		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
+		_draw_tag(info.name, at, cells[c])
+
+
+## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.
+func _name_at(world: World, c: Vector2i) -> Dictionary:
+	var dep := world.deposit_at(c)
+	if not dep.is_empty():
+		var type: String = dep.type
+		return {"name": Items.deposit_name(type), "tree": Items.is_tree(type)}
+	var b := world.building_at(c)
+	if b:
+		return {"name": Buildings.DEFS[b.id].name, "tree": false}
+	if world.is_water(c):
+		return {"name": "Water", "tree": false}
+	return {}
+
+
+## The map cell under the mouse, or (-1, -1) when it is off the map.
+func _mouse_cell(cam: Camera3D, world: World, mouse: Vector2) -> Vector2i:
+	if not get_viewport().get_visible_rect().has_point(mouse):
+		return Vector2i(-1, -1)
+	var origin := cam.project_ray_origin(mouse)
+	var dir := cam.project_ray_normal(mouse)
+	if absf(dir.y) < 0.01:
+		return Vector2i(-1, -1)
+	var h := world.terrain_view.height_at_px(players[0].global_position)
+	var hit := origin
+	for i in 2:  # one refinement with the ground height at the first hit
+		hit = origin + dir * ((h - origin.y) / dir.y)
+		h = world.terrain_view.height_at_px(Space.to_2d(hit))
+	var c := world.cell_of(Space.to_2d(hit))
+	return c if world.map_rect().has_point(world.center_of(c)) else Vector2i(-1, -1)
+
+
+## Small glass pill with centred text, its bottom middle at `at`.
+func _draw_tag(text: String, at: Vector2, accent: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT)
+	var box := Rect2(at - Vector2(size.x / 2.0 + 8.0, size.y + 8.0), size + Vector2(16.0, 6.0))
+	var sb := _glass(8, 0.7, accent * Color(1, 1, 1, 0.5))
+	sb.shadow_size = 0
+	_panel.draw_style_box(sb, box)
+	_panel.draw_string(font, box.position + Vector2(8.0, size.y - 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT, Color(0.94, 0.98, 1.0))
+
+
+## The oxygen bar floating over the player's head, as wide as the colonist.
+func _draw_o2_bar(cam: Camera3D, world: World, p: Player) -> void:
+	var ground := Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position))
+	var head := cam.unproject_position(ground + Vector3.UP * HEAD_M)
+	var half := cam.unproject_position(ground + Vector3.UP * HEAD_M + cam.global_transform.basis.x * BODY_WIDTH_M * 0.5)
+	var w := maxf(absf(half.x - head.x) * 2.0, 24.0)
+	var bar := Rect2(head - Vector2(w / 2.0, O2_BAR_H), Vector2(w, O2_BAR_H))
+	var f: float = p.oxygen / Player.TANK
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.04, 0.07, 0.10, 0.7)
+	track.set_corner_radius_all(3)
+	track.anti_aliasing = true
+	_panel.draw_style_box(track, bar.grow(1.0))
+	var col := Color(0.45, 0.9, 1.0)
+	if f < 0.25:
+		col = Color(1.0, 0.4, 0.3).lerp(col, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01))
+	if f > 0.0:
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = col
+		fill.set_corner_radius_all(3)
+		fill.anti_aliasing = true
+		_panel.draw_style_box(fill, Rect2(bar.position, Vector2(maxf(bar.size.x * f, O2_BAR_H), bar.size.y)))
+	if p.refilling:
+		_panel.draw_string(ThemeDB.fallback_font, bar.position + Vector2(0, -3), "refilling", HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 11, Color(1, 1, 1, 0.85))
