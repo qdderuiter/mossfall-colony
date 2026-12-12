@@ -20,7 +20,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Menu: switch tab | Q / E or 1-6, or gamepad bumpers; mouse click | Page Up / Page Down |
 | Menu: move focus, pick a building | WASD or arrows, Space or Enter; mouse hover and click | Arrow keys, Enter |
-| Cancel the menu or placement | Esc | Backspace |
+| Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, quit) | Esc | Backspace (cancel only) |
+| Quick save / quick load (the autosave slot; the game also autosaves every dawn and when you quit) | F5 / F9 | same |
 | Remove building (full refund) | X (with the menu closed or while placing), or gamepad X | Delete |
 | Pause / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |

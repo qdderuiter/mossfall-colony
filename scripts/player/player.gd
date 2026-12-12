@@ -81,7 +81,30 @@ func _ready() -> void:
 	add_child(_marker)
 
 
+## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
+func to_save() -> Dictionary:
+	return {"character": GameSession.character_for(player_index).id, "x": global_position.x, "y": global_position.y,
+		"facing": [facing.x, facing.y], "oxygen": oxygen, "inventory": inventory.to_save()}
+
+
+## Puts the colonist back as `to_save` described it.
+func from_save(d: Dictionary) -> void:
+	global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
+	var f: Array = d.get("facing", [facing.x, facing.y])
+	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
+	oxygen = clampf(float(d.get("oxygen", TANK)), 0.0, TANK)
+	inventory.from_save(d.get("inventory", []))
+	velocity = Vector2.ZERO
+	if sprite:
+		sprite.face(facing)
+
+
 func _physics_process(delta: float) -> void:
+	if GameSession.menu_open:  # the pause menu is up: stand still and ignore every key
+		velocity = Vector2.ZERO
+		mine_progress = 0.0
+		sprite.move(0.0)
+		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not panel_open:  # in the menu the movement keys move the focus instead
@@ -192,7 +215,8 @@ func _process_panel() -> void:
 		panel_machine.set_recipe(list[panel_index], self)
 		message.emit("%s: %s" % [panel_machine.display_name(), Recipes.recipe_name(list[panel_index])])
 		close_panel()
-	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish"):
+	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish") \
+			or Input.is_action_just_pressed(_prefix + "cancel"):
 		close_panel()
 
 

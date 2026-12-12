@@ -6,13 +6,15 @@ extends Node2D
 
 signal deposit_mined(cell: Vector2i, item_id: String)
 signal deposit_depleted(cell: Vector2i)
+## A deposit was put back or changed by loading a save.
+signal deposit_restored(cell: Vector2i)
 signal building_placed(b: Building)
 signal building_removed(b: Building)
 signal item_seen(item: String)
 
 const TILE := 64
 const VARIANTS := 4
-const SAVE_VERSION := 1  # format of `snapshot`
+const SAVE_VERSION := 2  # format of `snapshot` (1 had no deposits and pickups)
 const NEIGHBOURS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 ## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
 ## drawn at the colonist's scale. Trees: render pixels x 0.4 = world pixels.
@@ -54,6 +56,7 @@ var _deposit_source_id := 0
 var _tree_source_id := 1
 var buildings := {}  # anchor Vector2i -> Building (each building once)
 var _occupied := {}  # every covered Vector2i -> Building
+var _pristine := {}  # Vector2i -> deposit dictionary as generated, to tell what a save changed
 var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, restored on removal
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
@@ -90,6 +93,7 @@ func build(p_gen: WorldGen) -> void:
 			terrain.set_cell(c, 0, Vector2i(rng.randi() % VARIANTS, gen.region_at(c)))
 	for c in gen.deposits:
 		_set_deposit_tile(c)
+	_pristine = gen.deposits.duplicate(true)
 
 
 func _exit_tree() -> void:
@@ -162,17 +166,36 @@ func _process(delta: float) -> void:
 		terrain_view.set_daylight(light)
 
 
-## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power
-## and the settlers. Zones and logistics jobs are rebuilt from the seed and the buildings, not saved.
+## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power,
+## the settlers, changed deposits and loose pickups. Zones and logistics jobs are rebuilt from the
+## seed and the buildings, not saved.
 func snapshot() -> Dictionary:
 	var list: Array[Dictionary] = []
 	for b: Building in buildings.values():
 		list.append(b.to_save())
+	var drops: Array[Dictionary] = []
+	if is_inside_tree():
+		for p in get_tree().get_nodes_in_group("pickups"):
+			drops.append(p.to_save())
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
-		"seen_items": seen_items.keys(), "power_stored": power.stored, "colony": colony.to_save()}
+		"seen_items": seen_items.keys(), "power_stored": power.stored, "colony": colony.to_save(),
+		"deposits": _deposit_changes(), "pickups": drops}
 
 
-## Rebuilds the run from `snapshot` data: removes every building and settler, then places the saved ones.
+## Deposits that differ from the generated map as [x, y, hits] (hits 0 = used up). A deposit under a
+## building counts as it was when the building went on.
+func _deposit_changes() -> Array:
+	var changes := []
+	for c: Vector2i in _pristine:
+		var now: Dictionary = gen.deposits.get(c, _drilled.get(c, {}))
+		var hits: int = now.get("hits", 0)
+		if hits != _pristine[c].hits:
+			changes.append([c.x, c.y, hits])
+	return changes
+
+
+## Rebuilds the run from `snapshot` data: removes every building, settler and pickup, then puts the
+## saved deposits, buildings and pickups back. Version 1 data has no deposits or pickups and leaves them as they are.
 func restore(d: Dictionary) -> void:
 	for b: Building in buildings.values().duplicate():
 		remove_building(b.cell)
@@ -181,11 +204,52 @@ func restore(d: Dictionary) -> void:
 	for item: String in d.get("seen_items", []):
 		seen_items[item] = true
 	GameClock.elapsed = float(d.get("elapsed", 0.0))
+	if d.has("deposits"):
+		_restore_deposits(d.deposits)
 	for bd: Dictionary in d.get("buildings", []):
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
 	power.stored = float(d.get("power_stored", 0.0))
 	colony.from_save(d.get("colony", {}))
+	if d.has("pickups"):
+		_restore_pickups(d.pickups)
+
+
+## Sets every deposit to the generated map plus the saved `changes` ([x, y, hits] lists).
+func _restore_deposits(changes: Array) -> void:
+	var target := {}
+	for ch: Array in changes:
+		target[Vector2i(int(ch[0]), int(ch[1]))] = int(ch[2])
+	for c: Vector2i in _pristine:
+		var hits: int = target.get(c, _pristine[c].hits)
+		var had := gen.deposits.has(c)
+		if hits <= 0:
+			if had:
+				gen.deposits.erase(c)
+				_erase_resource(c)
+				terrain_view.update_deposit(c)
+				deposit_restored.emit(c)
+			continue
+		if not had:
+			gen.deposits[c] = _pristine[c].duplicate()
+			_set_deposit_tile(c)
+			terrain_view.update_deposit(c)
+		gen.deposits[c].hits = hits
+		if not had:
+			deposit_restored.emit(c)
+
+
+func _restore_pickups(list: Array) -> void:
+	for p in get_tree().get_nodes_in_group("pickups"):
+		p.queue_free()
+		p.remove_from_group("pickups")
+	var parent := objects_parent if objects_parent else self
+	for pd: Dictionary in list:
+		var p := preload("res://scripts/world/pickup.gd").new()
+		p.item_id = str(pd.item)
+		p.position = parent.to_local(Vector2(float(pd.x), float(pd.y)))
+		parent.add_child(p)
+		p.settle()
 
 
 func find_building(id: String) -> Building:

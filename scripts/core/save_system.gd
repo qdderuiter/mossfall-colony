@@ -1,0 +1,100 @@
+class_name SaveSystem
+## Reads and writes save slots as JSON files in `user://saves`. Slot 0 is the autosave (also used by
+## quick save and quick load), slots 1 to SLOTS are manual. Writes go to a `.tmp` file first and are
+## then renamed, so a crash mid-write never breaks a slot. All functions are static.
+
+const SLOTS := 3
+const AUTOSAVE := 0
+const DIR := "user://saves"
+const FORMAT := 1  # version of the save file layout
+const MONTHS: Array[String] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const SECONDS_PER_MINUTE := 60
+
+## Folder the slots live in. Tests point this at a scratch folder so they never touch real saves.
+static var dir := DIR
+
+
+## File path of a slot (0 = autosave).
+static func slot_path(slot: int) -> String:
+	if slot == AUTOSAVE:
+		return dir.path_join("autosave.json")
+	return dir.path_join("slot_%d.json" % slot)
+
+
+## Writes `data` (world, players, summary) into the slot, adding format, game version and time.
+static func write(slot: int, data: Dictionary) -> Error:
+	var err := DirAccess.make_dir_recursive_absolute(dir)
+	if err != OK:
+		return err
+	var full := data.duplicate()
+	full["format"] = FORMAT
+	full["game_version"] = str(ProjectSettings.get_setting("application/config/version", ""))
+	full["saved_at"] = int(Time.get_unix_time_from_system())
+	var path := slot_path(slot)
+	var tmp := path + ".tmp"
+	var file := FileAccess.open(tmp, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify(full))
+	file.close()
+	return DirAccess.rename_absolute(tmp, path)
+
+
+## The saved data of a slot, or an empty Dictionary if the slot is empty or the file is damaged.
+static func read(slot: int) -> Dictionary:
+	var path := slot_path(slot)
+	if not FileAccess.file_exists(path):
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK:
+		return {}
+	var data = json.data
+	if not data is Dictionary or not data.has("format") or not data.get("world") is Dictionary:
+		return {}
+	return data
+
+
+## What the slot list shows: {"empty": bool, "text": String, "saved_at": int}.
+static func summary(slot: int) -> Dictionary:
+	var data := read(slot)
+	if data.is_empty():
+		return {"empty": true, "text": "Empty", "saved_at": 0}
+	var s: Dictionary = data.get("summary", {})
+	var buildings := int(s.get("buildings", 0))
+	var settlers := int(s.get("settlers", 0))
+	var minutes := int(s.get("minutes", 0))
+	var saved_at := int(data.get("saved_at", 0))
+	var text := "Day %d, %02d:%02d · %d building%s · %d settler%s · saved %s" % [
+		int(s.get("day", 1)), minutes / 60, minutes % 60, buildings, "" if buildings == 1 else "s",
+		settlers, "" if settlers == 1 else "s", _time_text(saved_at)]
+	return {"empty": false, "text": text, "saved_at": saved_at}
+
+
+## The slot saved most recently, or -1 when there are no saves.
+static func newest_slot() -> int:
+	var best := -1
+	var best_time := -1
+	for slot in range(AUTOSAVE, SLOTS + 1):
+		var info := summary(slot)
+		if not info.empty and info.saved_at > best_time:
+			best = slot
+			best_time = info.saved_at
+	return best
+
+
+static func has_any() -> bool:
+	return newest_slot() >= 0
+
+
+static func delete(slot: int) -> void:
+	var path := slot_path(slot)
+	for p in [path, path + ".tmp"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+
+
+## "12 Dec 10:41" in local time.
+static func _time_text(unix: int) -> String:
+	var local := unix + int(Time.get_time_zone_from_system().bias) * SECONDS_PER_MINUTE
+	var d := Time.get_datetime_dict_from_unix_time(local)
+	return "%d %s %02d:%02d" % [d.day, MONTHS[d.month - 1], d.hour, d.minute]

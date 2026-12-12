@@ -1,8 +1,14 @@
 extends Control
-## Title screen: Single player, Multiplayer, Settings, Quit.
+## Title screen: Continue and Load game (when a save exists), Single player, Multiplayer, Settings, Quit.
 
 const VERSION := "PROTOTYPE 0.2"
 const CHARACTER_SELECT := "res://scenes/menu/character_select.tscn"
+const GAME := "res://scenes/main.tscn"
+const MENU_TOP := 400.0  # y of the button column, and its gap
+const MENU_GAP := 16
+const MENU_TOP_SAVES := 372.0  # the same with the two extra buttons, which need the room
+const MENU_GAP_SAVES := 12
+const LOAD_PANEL_TOP := 320.0  # the slot list is tall, so its panel sits higher than the other panels
 
 var buttons: Dictionary = {}  # name -> NeonButton
 var _menu: VBoxContainer
@@ -21,7 +27,7 @@ func _ready() -> void:
 	_build_menu()
 	_build_hud_details()
 	_intro()
-	buttons.single.grab_focus.call_deferred()
+	(buttons.continue if buttons.has("continue") else buttons.single).grab_focus.call_deferred()
 
 
 func _build_title() -> void:
@@ -51,21 +57,29 @@ func _build_title() -> void:
 
 
 func _build_menu() -> void:
+	var saves := SaveSystem.has_any()
 	_menu = VBoxContainer.new()
-	_menu.position = Vector2(126, 400)
-	_menu.add_theme_constant_override("separation", 16)
+	_menu.position = Vector2(126, MENU_TOP_SAVES if saves else MENU_TOP)
+	_menu.add_theme_constant_override("separation", MENU_GAP_SAVES if saves else MENU_GAP)
 	add_child(_menu)
-	var items := [
-		["single", "SINGLE PLAYER", "01", _on_single],
-		["multi", "MULTIPLAYER", "02", _on_multi],
-		["settings", "SETTINGS", "03", _on_settings],
-		["quit", "QUIT", "04", _on_quit],
-	]
+	var items := []
+	if saves:
+		items.append(["continue", "CONTINUE", _on_continue])
+	items.append(["single", "SINGLE PLAYER", _on_single])
+	if saves:
+		items.append(["load", "LOAD GAME", _on_load])
+	items.append_array([
+		["multi", "MULTIPLAYER", _on_multi],
+		["settings", "SETTINGS", _on_settings],
+		["quit", "QUIT", _on_quit],
+	])
+	var n := 1
 	for it in items:
-		var b := NeonButton.new(it[1], it[2])
-		b.pressed.connect(it[3])
+		var b := NeonButton.new(it[1], "%02d" % n)
+		b.pressed.connect(it[2])
 		_menu.add_child(b)
 		buttons[it[0]] = b
+		n += 1
 	buttons.multi.tag = "SOON"
 
 
@@ -132,6 +146,32 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_single() -> void:
 	Transition.go(self, CHARACTER_SELECT)
+
+
+## Loads the newest save.
+func _on_continue() -> void:
+	_start_from(SaveSystem.newest_slot())
+
+
+func _on_load() -> void:
+	var box := _open_panel("LOAD GAME", buttons.load)
+	_panel.position.y = LOAD_PANEL_TOP
+	var list := SaveSlotList.new()
+	var slots: Array = range(SaveSystem.AUTOSAVE, SaveSystem.SLOTS + 1)
+	list.setup(slots, false)
+	list.slot_chosen.connect(_start_from)
+	box.add_child(list)
+	_add_back(box)
+	list.focus_first()
+
+
+## Starts the game from the save in `slot`.
+func _start_from(slot: int) -> void:
+	var d := SaveSystem.read(slot)
+	if d.is_empty():
+		return
+	GameSession.pending_load = d
+	Transition.go(self, GAME)
 
 
 func _on_quit() -> void:

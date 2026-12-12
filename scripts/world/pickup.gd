@@ -13,9 +13,21 @@ var _age := 0.0
 
 
 func _ready() -> void:
+	add_to_group("pickups")
 	var a := randf_range(-PI, 0)  # pop out upwards-ish
 	_vel = Vector2.from_angle(a) * randf_range(40, 90)
 	_vz = randf_range(120, 180)
+
+
+## What a save needs to drop this item again: its id and ground position (px).
+func to_save() -> Dictionary:
+	return {"item": item_id, "x": global_position.x, "y": global_position.y}
+
+
+## Lies still on the ground instead of popping out of a deposit (used when a save is loaded).
+func settle() -> void:
+	_vel = Vector2.ZERO
+	_vz = 0.0
 
 
 func _physics_process(delta: float) -> void:
