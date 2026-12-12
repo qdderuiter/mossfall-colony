@@ -98,6 +98,17 @@ const DEFS := {
 		"color": Color(0.85, 0.65, 0.25),
 		"info": "Stores 300 spare power for the night.",
 	},
+	"burner_gen": {
+		"category": "power",
+		"name": "Burner generator",
+		"cost": {"regolith": 10, "iron_plate": 6},
+		"size": Vector2i(2, 1),
+		"script": "res://scripts/buildings/burner_gen.gd",
+		"model": "res://assets/models/buildings/smelter.glb",
+		"power_make": 10,
+		"color": Color(0.75, 0.45, 0.25),
+		"info": "Burns coal, wood or biofuel for 10 power, day and night. Use to load fuel. It burns whenever it has fuel.",
+	},
 	"oxygen_gen": {
 		"category": "life",
 		"name": "Oxygen generator",

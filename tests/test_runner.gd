@@ -364,6 +364,37 @@ func _test_new_buildings(main: Node) -> void:
 	world.remove_building(block + Vector2i(2, 0))
 	world.remove_building(silo_at + Vector2i(1, 1))
 
+	# Burner generator: 2x1, power only while it has fuel.
+	var spot := _find_block(world, spawn + Vector2i(0, 30), 2, 2)
+	var burner := world.place_building("burner_gen", spot)
+	check(world.building_at(spot + Vector2i(1, 0)) == burner and burner.size == Vector2i(2, 1), "the burner covers two cells in a row")
+	check(burner.power_output() == 0.0 and burner.info_text().begins_with("Burner: no fuel"), "an empty burner makes no power")
+	check(burner.accepts_delivery("coal") and not burner.accepts_delivery("iron_ore") and burner.deliver("iron_ore", 3) == 3, "the burner refuses non-fuel")
+	check(burner.deliver("coal", 2) == 0 and burner.power_output() == BurnerGen.POWER, "with coal loaded it adds 10 power")
+	var energy := 0.0
+	for i in 70:
+		energy += burner.power_output()
+		burner._tick(1.0)
+	check(is_equal_approx(energy, 600.0) and burner.power_output() == 0.0, "2 coal burn 60 game seconds at +10 (%.0f)" % energy)
+	burner.deliver("wood", 1)
+	energy = 0.0
+	for i in 30:
+		energy += burner.power_output()
+		burner._tick(1.0)
+	check(is_equal_approx(energy, 150.0), "1 wood burns 15 game seconds (%.0f)" % energy)
+	check(burner.deliver("coal", 25) == 5 and burner.fuel_count() == BurnerGen.MAX_FUEL and not burner.accepts_delivery("coal"), "the hopper holds 20 fuel")
+	burner.fuel.clear()
+	var loader := Player.new()
+	loader.inventory = Inventory.new(8)
+	loader.inventory.add("coal", 3)
+	check(burner.interact(loader) == "Loaded 3 Coal" and burner.fuel_count() == 3 and loader.inventory.count("coal") == 0, "using the burner loads fuel from the inventory")
+	loader.free()
+	check(burner.info_text().begins_with("Burner: coal 3"), "the burner shows its fuel")
+	var grid := PowerGrid.new()
+	grid.update([burner], 1.0)
+	check(grid.supply == BurnerGen.POWER, "the burner feeds the power grid")
+	world.remove_building(spot + Vector2i(1, 0))
+	check(world.building_at(spot) == null, "removing from the second cell frees the burner")
 	Buildings.test_defs.clear()
 
 
