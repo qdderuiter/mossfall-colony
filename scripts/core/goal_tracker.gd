@@ -112,7 +112,7 @@ func chapter_day(chapter: int) -> int:
 
 # --- Events -------------------------------------------------------------------
 
-## Something happened that a goal may be waiting for (`GoalTracker.note("oxygen_refill")`).
+## Something happened that a goal may be waiting for (`GoalTracker.note("settler_arrived")`).
 func note(event: String, n := 1) -> void:
 	_count_where(func(c: Dictionary) -> bool: return c.kind == "event" and c.name == event, n)
 
@@ -228,7 +228,8 @@ func from_save(d: Dictionary) -> void:
 			done[id] = float(saved[id])
 	var counts: Dictionary = d.get("progress", {})
 	for id: String in counts:
-		progress[id] = int(counts[id])
+		if not Goals.row(id).is_empty():  # ids from an older version (stay_alive) are dropped
+			progress[id] = int(counts[id])
 	_silent = d.is_empty()
 	refresh()
 	_silent = false

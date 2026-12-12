@@ -60,15 +60,6 @@ func battery_capacity() -> float:
 	return 0.0
 
 
-func refills_oxygen_at(_pos: Vector2) -> bool:
-	return false
-
-
-## A source is unlimited unless it tracks a finite supply.
-func draw_oxygen(amount: float) -> float:
-	return amount
-
-
 ## 0..1: how fast this building runs, given the colony's power.
 func power_ratio() -> float:
 	return 1.0 if power_use() == 0 else world.power.ratio

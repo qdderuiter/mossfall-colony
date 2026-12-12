@@ -20,9 +20,6 @@ const GOALS: Array[Dictionary] = [
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
 		"hint": "Walk up to the smelter holding iron ore and press Space, then Space again to collect.",
 		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
-	{"id": "stay_alive", "chapter": 1, "title": "Refill oxygen at the crash pod",
-		"hint": "Stand within a few tiles of the pod while your O2 bar is low.",
-		"check": {"kind": "event", "name": "oxygen_refill"}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
 		"hint": "Press B, Extraction tab, Drill. Place it on an ore deposit.",
@@ -73,7 +70,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Needs frames from the fabricator. Press B, Colony tab, Habitat dome.",
 		"check": {"kind": "build", "id": "habitat"}},
 	{"id": "first_settler", "chapter": 5, "title": "Welcome your first settler",
-		"hint": "Settlers arrive in the morning once a habitat has air and food.",
+		"hint": "Settlers arrive in the morning once a habitat has food.",
 		"check": {"kind": "event", "name": "settler_arrived"}},
 	{"id": "three_settlers", "chapter": 5, "title": "Grow the colony to 3 settlers", "count": 3,
 		"hint": "Each habitat has 2 beds. Build more homes and keep them fed.",

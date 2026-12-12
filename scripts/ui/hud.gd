@@ -3,9 +3,7 @@ extends CanvasLayer
 
 const SLOT := 52
 const GAP := 6
-const HEAD_M := 2.0  # height above the ground (m) where the O2 bar floats over a player
-const BODY_WIDTH_M := 0.7  # the O2 bar is as wide as the colonist, in metres
-const O2_BAR_H := 6.0
+const HEAD_M := 2.0  # height above the ground (m) where a settler's tag floats
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
@@ -301,14 +299,12 @@ func _draw_item_glyph(id: String, c: Vector2) -> void:
 		_panel.draw_rect(Rect2(c - Vector2(11, 6), Vector2(22, 2)), Color(1, 1, 1, 0.45))
 
 
-## O2 bars over the players and name tags over what the players target or the mouse points at.
+## Name tags over what the players target or the mouse points at.
 func _draw_world_overlays(mouse: Vector2) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or players.is_empty() or players[0].world == null:
 		return
 	var world: World = players[0].world
-	for p in players:
-		_draw_o2_bar(cam, world, p)
 	_draw_status_tags(cam, world)
 	_draw_zone_tags(cam, world)
 	_draw_ghost_tags(cam)
@@ -385,32 +381,6 @@ func _draw_tag(text: String, at: Vector2, accent: Color) -> void:
 	sb.shadow_size = 0
 	_panel.draw_style_box(sb, box)
 	_panel.draw_string(font, box.position + Vector2(8.0, size.y - 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT, Color(0.94, 0.98, 1.0))
-
-
-## The oxygen bar floating over the player's head, as wide as the colonist.
-func _draw_o2_bar(cam: Camera3D, world: World, p: Player) -> void:
-	var ground := Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position))
-	var head := cam.unproject_position(ground + Vector3.UP * HEAD_M)
-	var half := cam.unproject_position(ground + Vector3.UP * HEAD_M + cam.global_transform.basis.x * BODY_WIDTH_M * 0.5)
-	var w := maxf(absf(half.x - head.x) * 2.0, 24.0)
-	var bar := Rect2(head - Vector2(w / 2.0, O2_BAR_H), Vector2(w, O2_BAR_H))
-	var f: float = p.oxygen / Player.TANK
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.04, 0.07, 0.10, 0.7)
-	track.set_corner_radius_all(3)
-	track.anti_aliasing = true
-	_panel.draw_style_box(track, bar.grow(1.0))
-	var col := Color(0.45, 0.9, 1.0)
-	if f < 0.25:
-		col = Color(1.0, 0.4, 0.3).lerp(col, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01))
-	if f > 0.0:
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = col
-		fill.set_corner_radius_all(3)
-		fill.anti_aliasing = true
-		_panel.draw_style_box(fill, Rect2(bar.position, Vector2(maxf(bar.size.x * f, O2_BAR_H), bar.size.y)))
-	if p.refilling:
-		_panel.draw_string(ThemeDB.fallback_font, bar.position + Vector2(0, -3), "refilling", HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 11, Color(1, 1, 1, 0.85))
 
 
 ## Recipe picker for the machine a player is using: pick with Q/R or up/down, Space to choose.

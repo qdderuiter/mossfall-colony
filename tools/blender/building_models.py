@@ -240,28 +240,6 @@ def _battery(k):
 	k.empty("lamp_battery", (0, -0.55, 0.9))
 
 
-def _oxygen_gen(k):
-	hull = k.mat("o2_hull", HULL, 0.38, 0.2)
-	dark = k.mat("o2_dark", SLATE, 0.5, 0.5)
-	cyan = k.mat("emit_o2", (0.4, 0.9, 1.0), 0.25, emit=2.2)
-	_plinth(k, 1.3, 1.2)
-	k.cyl("tank", 0.38, 1.0, (-0.24, 0.12, 0.68), hull, seg=32)
-	k.sphere("tank_top", 0.38, (-0.24, 0.12, 1.18), hull, scale=(1, 1, 0.45))
-	k.torus("tank_band", 0.385, 0.03, (-0.24, 0.12, 0.5), dark)
-	k.torus("tank_band2", 0.385, 0.03, (-0.24, 0.12, 0.9), dark)
-	k.box("machine", (0.55, 0.65, 0.62), (0.38, -0.05, 0.4), k.mat("o2_machine", (0.50, 0.72, 0.78), 0.45, 0.3), bevel=0.04)
-	k.box("window", (0.3, 0.03, 0.2), (0.38, -0.39, 0.46), cyan, bevel=0.0)
-	k.empty("lamp_o2", (0.38, -0.6, 0.55))
-	fan = k.empty("anim_fan", (0.38, -0.05, 0.74))  # spins around Z
-	k.cyl("fan_hub", 0.05, 0.05, (0, 0, 0), dark, seg=12, parent=fan)
-	for i in range(4):
-		a = i * math.pi / 2
-		k.box("fan_blade", (0.2, 0.06, 0.012), (math.cos(a) * 0.11, math.sin(a) * 0.11, 0), dark, rot=(0, 0.25, a), bevel=0.0, parent=fan)
-	k.torus("fan_ring", 0.17, 0.015, (0.38, -0.05, 0.74), hull)
-	k.cyl("pipe_a", 0.05, 0.5, (0.05, 0.12, 0.35), k.mat("o2_pipe", STEEL, 0.3, 0.85), rot=(0, math.pi / 2, 0), seg=14)
-	k.cyl("vent", 0.06, 0.25, (0.5, 0.18, 0.84), dark, seg=14)
-
-
 def _crash_pod(k):
 	hull = k.mat("pod_hull", (0.88, 0.88, 0.90), 0.35, 0.3)
 	scorch = k.mat("pod_scorch", (0.22, 0.20, 0.20), 0.7, 0.3)
@@ -552,7 +530,7 @@ def _signal_spire(k):
 
 
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
-	"battery": _battery, "oxygen_gen": _oxygen_gen, "refinery": _refinery, "fabricator": _fabricator,
+	"battery": _battery, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,

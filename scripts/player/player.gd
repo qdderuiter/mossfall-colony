@@ -14,10 +14,6 @@ const SPEED := 240.0
 const ACCEL := 1800.0
 const REACH := 56.0  # how far in front of the feet the target cell is picked
 const SWING_IMPACT := 5.5 / 8.0  # swing phase of the pick hitting the ground
-const TANK := 100.0
-const TANK_SECONDS := 150.0  # game seconds a full tank lasts
-const REFILL_RATE := 25.0  # per game second
-const PASS_OUT_AFTER := 60.0  # game seconds with an empty tank
 const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can place
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const NO_CELL := Vector2i(-1, -1)
@@ -48,9 +44,6 @@ var panel_machine: Machine = null  # the machine whose recipe panel is open (blo
 var panel_index := 0
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
 var sprite: ColonistSprite
-var oxygen := TANK
-var empty_time := 0.0
-var refilling := false
 var _prefix := "p1_"
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _marker: Node2D
@@ -84,7 +77,7 @@ func _ready() -> void:
 ## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
 func to_save() -> Dictionary:
 	return {"character": GameSession.character_for(player_index).id, "x": global_position.x, "y": global_position.y,
-		"facing": [facing.x, facing.y], "oxygen": oxygen, "inventory": inventory.to_save()}
+		"facing": [facing.x, facing.y], "inventory": inventory.to_save()}
 
 
 ## Puts the colonist back as `to_save` described it.
@@ -92,7 +85,6 @@ func from_save(d: Dictionary) -> void:
 	global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
 	var f: Array = d.get("facing", [facing.x, facing.y])
 	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
-	oxygen = clampf(float(d.get("oxygen", TANK)), 0.0, TANK)
 	inventory.from_save(d.get("inventory", []))
 	velocity = Vector2.ZERO
 	if sprite:
@@ -118,9 +110,7 @@ func _physics_process(delta: float) -> void:
 				world.note_item(slot.id)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
-	_process_oxygen(GameClock.scaled(delta))
-	var speed := SPEED * (0.4 if oxygen <= 0.0 else 1.0)
-	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
+	velocity = velocity.move_toward(dir * SPEED, ACCEL * delta)
 	var before := global_position
 	move_and_slide()
 	var moved := global_position.distance_to(before)
@@ -145,40 +135,6 @@ func _physics_process(delta: float) -> void:
 func is_swinging() -> bool:
 	return build_state == BuildState.NONE and mine_progress > 0.0 and world != null \
 		and not world.deposit_at(target_cell).is_empty()
-
-
-func _process_oxygen(dt: float) -> void:
-	if world == null or dt <= 0.0:
-		return
-	refilling = false
-	for b in world.buildings.values():
-		if b.refills_oxygen_at(global_position):
-			var want: float = min(REFILL_RATE * dt, TANK - oxygen)
-			oxygen += b.draw_oxygen(want)
-			refilling = true
-			if want > 0.0:
-				world.goal_event.emit("oxygen_refill", 1)
-			break
-	if not refilling:
-		oxygen = max(0.0, oxygen - TANK / TANK_SECONDS * dt)
-	if oxygen > 0.0:
-		empty_time = 0.0
-		return
-	empty_time += dt
-	if empty_time >= PASS_OUT_AFTER:
-		pass_out()
-
-
-## Out of oxygen for too long: lose what you carry and wake up at the crash pod.
-func pass_out() -> void:
-	inventory.clear()
-	oxygen = TANK
-	empty_time = 0.0
-	velocity = Vector2.ZERO
-	var pod := world.find_building("crash_pod")
-	if pod:
-		global_position = pod.global_position + Vector2(0, World.TILE)
-	message.emit("You passed out and woke up at the crash pod")
 
 
 ## Opens the build panel (and stops mining).
