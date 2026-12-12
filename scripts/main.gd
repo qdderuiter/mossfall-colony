@@ -15,6 +15,7 @@ var camera: CameraRig
 var light: WorldLight
 var views: StopgapViews
 var pause_menu: PauseMenu
+var goals: GoalTracker
 
 
 func _process(_delta: float) -> void:
@@ -43,6 +44,16 @@ func _ready() -> void:
 	add_child(views)
 	views.setup(world, world.terrain_view)
 	var p1 := _spawn_players(save)
+	goals = GoalTracker.new()
+	goals.name = "Goals"
+	add_child(goals)
+	goals.setup(world)
+	world.goals = goals
+	if save.is_empty():
+		goals.refresh()
+	else:
+		goals.from_save(save.world.get("goals", {}))  # an old save has none: starts empty, builds tick quietly
+	hud.set_goals(goals)
 	camera = CameraRig.new()
 	camera.player = p1
 	camera.terrain = world.terrain_view

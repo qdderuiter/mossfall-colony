@@ -26,6 +26,9 @@ const ZONE_EDGE_A := 0.65
 const ZONE_VEIN_MIX := 0.5  # share of the generic vein colour mixed into the ore colour (keeps coal readable)
 const ZONE_FADE_SPEED := 4.0
 
+## The player switched the zone overlay on with Z.
+signal zones_opened
+
 var zone_overlay := 0.0  # current fade 0..1, fed to the shader
 var zone_overlay_user := false  # toggled with Z
 var zone_overlay_hint := false  # set while placing a zone-aware building
@@ -80,6 +83,8 @@ var zone_overlay_target: float:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_zones"):
 		zone_overlay_user = not zone_overlay_user
+		if zone_overlay_user:
+			zones_opened.emit()
 
 
 func _process(delta: float) -> void:

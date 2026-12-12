@@ -8,6 +8,7 @@ extends Node
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
+## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
 
 var args := {}
@@ -48,6 +49,13 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
 		main.world.terrain_view.zone_overlay_user = true
+	if args.has("goals"):
+		_mark_goals(main, int(args.goals))
+	if args.has("toast"):
+		var g: Dictionary = Goals.GOALS[int(args.toast) - 1]
+		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
+	if args.get("log", "0") == "1":
+		main.get_node("Logic/Objects/Player1").log_open = true
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
 	if args.get("pause", "0") == "1":
@@ -309,3 +317,11 @@ func _go_to_region(main: Node, region_name: String) -> void:
 				best_score = score
 				best = c
 	main.get_node("Logic/Objects/Player1").global_position = world.center_of(best)
+
+
+## Marks the first `n` goals done without rewards or toasts, as if they were played.
+func _mark_goals(main: Node, n: int) -> void:
+	var tracker: GoalTracker = main.goals
+	for i in mini(n, Goals.GOALS.size()):
+		tracker.done[Goals.GOALS[i].id] = float(i) * 0.1 + 1.2
+	tracker.changed.emit()

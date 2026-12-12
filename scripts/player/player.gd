@@ -47,6 +47,7 @@ var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse o
 var menu: BuildMenu  # set by the HUD
 var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
 var panel_index := 0
+var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
 var sprite: ColonistSprite
 var oxygen := TANK
 var empty_time := 0.0
@@ -106,8 +107,9 @@ func _physics_process(delta: float) -> void:
 		sprite.move(0.0)
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
+	var blocked := panel_open or log_open
 	var dir := Vector2.ZERO
-	if build_state != BuildState.MENU and not panel_open:  # in the menu the movement keys move the focus instead
+	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
 		dir = Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
 	if panel_open:
 		_process_panel()
@@ -128,7 +130,7 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		sprite.face(dir)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
-	if panel_open:
+	if blocked:
 		mine_progress = 0.0
 	else:
 		_process_build_input(delta)
@@ -155,6 +157,8 @@ func _process_oxygen(dt: float) -> void:
 			var want: float = min(REFILL_RATE * dt, TANK - oxygen)
 			oxygen += b.draw_oxygen(want) if b.has_method("draw_oxygen") else want
 			refilling = true
+			if want > 0.0:
+				world.goal_event.emit("oxygen_refill", 1)
 			break
 	if not refilling:
 		oxygen = max(0.0, oxygen - TANK / TANK_SECONDS * dt)
@@ -338,8 +342,18 @@ func ghost_valid() -> bool:
 	return ghost_error() == ""
 
 
-## Mouse control while placing (player 1 only): move wakes the mouse cursor, left places, right cancels.
+## L toggles the colony log and Esc closes it (player 1). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
+	if player_index == 1 and not GameSession.menu_open:
+		if event.is_action_pressed("toggle_log"):
+			log_open = not log_open
+			mine_progress = 0.0
+			get_viewport().set_input_as_handled()
+			return
+		if log_open and event.is_action_pressed(_prefix + "cancel"):
+			log_open = false
+			get_viewport().set_input_as_handled()
+			return
 	if build_state != BuildState.PLACING or player_index != 1:
 		return
 	if event is InputEventMouseMotion:

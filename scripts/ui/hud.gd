@@ -16,7 +16,7 @@ const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
-const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nZ  zones (veins, springs, fertile, sunny)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var menus: Array[BuildMenu] = []
@@ -31,6 +31,8 @@ var _speed_label: Label
 var _status_label: Label
 var _info_labels: Array[Label] = []
 var _help: Label
+var goal_overlay: GoalOverlay
+var colony_log: ColonyLog
 
 
 func _ready() -> void:
@@ -63,14 +65,14 @@ func _ready() -> void:
 	# Instructions stay hidden; a small hint tells how to open them.
 	_help = Label.new()
 	_help.text = HELP_TEXT
-	_help.position = Vector2(16, 36)
+	_help.position = Vector2(16, 52)
 	_help.visible = false
 	_help.add_theme_font_size_override("font_size", 15)
 	_help.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.9))
 	_help.add_theme_stylebox_override("normal", _glass(8, 0.6))
 	add_child(_help)
 	var hint := Label.new()
-	hint.text = "H  help"
+	hint.text = "H  help   L  log"
 	hint.position = Vector2(16, 10)
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.5))
@@ -93,6 +95,23 @@ func _ready() -> void:
 	_status_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_status_label.add_theme_constant_override("outline_size", 5)
 	add_child(_status_label)
+
+
+## Connects the colony log: the goal line, the toasts and the L panel (player 1 must exist).
+func set_goals(tracker: GoalTracker) -> void:
+	goal_overlay = GoalOverlay.new()
+	goal_overlay.set_tracker(tracker)
+	add_child(goal_overlay)
+	colony_log = ColonyLog.new()
+	colony_log.player = players[0]
+	colony_log.set_tracker(tracker)
+	add_child(colony_log)
+	tracker.goal_done.connect(_on_goal_done)
+
+
+func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
+	if g.id == Goals.GOALS.back().id:  # the last goal: the signal's big message
+		show_big(SignalSpire.MESSAGE)
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -1,0 +1,117 @@
+class_name GoalOverlay
+extends Control
+## The HUD's goal line (a small planet badge, the next goal and `2 / 5` when it counts) and the
+## amber toasts that announce a finished goal. Sunrise-orbit style, see MenuTheme. Real-time, so it
+## keeps running while the game is paused.
+
+const LINE_POS := Vector2(150.0, 6.0)  # right of the "H help   L log" hint, above the build panel
+const LINE_H := 36.0
+const LINE_MAX_W := 520.0
+const LINE_PAD := 12.0
+const BADGE_R := 11.0
+const TITLE_FONT := 16
+const COUNT_FONT := 14
+const SLIDE_SECONDS := 0.45  # the line slides in when the goal changes
+const SLIDE_DIST := 36.0  # px it travels
+const TOAST_SECONDS := 3.0
+const TOAST_FADE := 0.5
+const TOAST_Y := 64.0
+const TOAST_FONT := 19
+const TOAST_H := 40.0
+const TURN_SECONDS := 6.0  # the badge ring, like BadgeIcon
+const COL_LINE_BG := Color(0.06, 0.07, 0.16, 0.82)
+const COL_TOAST_TEXT := Color(0.14, 0.08, 0.04)
+const COL_TOAST_END := Color(1.0, 0.83, 0.5)
+
+var tracker: GoalTracker
+var toasts: Array[Dictionary] = []  # {text, age}; the first one is showing
+var _shown_id := ""
+var _slide := 1.0
+var _time := 0.0
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func set_tracker(t: GoalTracker) -> void:
+	tracker = t
+	t.goal_done.connect(_on_goal_done)
+
+
+## The text of the toast on screen ("" when none).
+func toast_text() -> String:
+	return toasts[0].text if not toasts.is_empty() else ""
+
+
+func show_toast(text: String) -> void:
+	toasts.append({"text": text, "age": 0.0})
+
+
+func _on_goal_done(g: Dictionary, reward: Dictionary) -> void:
+	var text: String = "Goal done: " + g.title
+	if not reward.is_empty():
+		text += "   +" + Goals.reward_text(reward)
+	show_toast(text)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	_slide = minf(_slide + delta / SLIDE_SECONDS, 1.0)
+	if not toasts.is_empty():
+		toasts[0].age += delta
+		if toasts[0].age >= TOAST_SECONDS:
+			toasts.remove_at(0)
+	queue_redraw()
+
+
+func _draw() -> void:
+	if tracker == null:
+		return
+	var goal := tracker.next_goal()
+	var id: String = goal.get("id", "")
+	if id != _shown_id:
+		_shown_id = id
+		_slide = 0.0
+	if not goal.is_empty():
+		_draw_line(goal)
+	if not toasts.is_empty():
+		_draw_toast(toasts[0])
+
+
+func _draw_line(goal: Dictionary) -> void:
+	var font := MenuTheme.font(1, 0.2)
+	var title: String = goal.title
+	var count := Goals.count_of(goal)
+	var counter := "%d / %d" % [tracker.progress_of(goal), count] if count > 1 else ""
+	var slide_k := 1.0 - pow(1.0 - _slide, 3.0)
+	var title_w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x
+	var count_w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x + 12.0 if counter != "" else 0.0
+	var w := minf(LINE_PAD * 2.0 + BADGE_R * 2.0 + 10.0 + title_w + count_w, LINE_MAX_W)
+	var r := Rect2(LINE_POS + Vector2((1.0 - slide_k) * -SLIDE_DIST, 0.0), Vector2(w, LINE_H))
+	var a := slide_k
+	MenuTheme.draw_gradient_box(self, r, LINE_H * 0.5, Color(COL_LINE_BG, COL_LINE_BG.a * a), Color(MenuTheme.DEEP, 0.8 * a))
+	MenuTheme.draw_rounded_outline(self, r, LINE_H * 0.5, Color(MenuTheme.SUN, 0.4 * a), 1.0)
+	var c := r.position + Vector2(LINE_PAD + BADGE_R, LINE_H * 0.5)
+	MenuTheme.draw_badge(self, c, BADGE_R, Color(MenuTheme.SUN, a), fmod(_time, TURN_SECONDS) * TAU / TURN_SECONDS, 0.0)
+	var x := c.x + BADGE_R + 10.0
+	var base := r.position.y + LINE_H * 0.5 + TITLE_FONT * 0.35
+	draw_string(font, Vector2(x, base), title, HORIZONTAL_ALIGNMENT_LEFT, w - (x - r.position.x) - count_w - LINE_PAD, TITLE_FONT, Color(MenuTheme.TEXT, a))
+	if counter != "":
+		draw_string(font, Vector2(r.end.x - LINE_PAD - count_w + 12.0, base), counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT, Color(MenuTheme.TEAL, a))
+
+
+func _draw_toast(t: Dictionary) -> void:
+	var font := MenuTheme.font(1, 0.3)
+	var text: String = t.text
+	var age: float = t.age
+	var fade := minf(minf(age / TOAST_FADE, (TOAST_SECONDS - age) / TOAST_FADE), 1.0)
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT).x
+	var w := tw + 44.0
+	var rise := (1.0 - fade) * -10.0
+	var r := Rect2(Vector2((size.x - w) * 0.5, TOAST_Y + rise), Vector2(w, TOAST_H))
+	MenuTheme.draw_gradient_bar(self, r.grow(2.0), Color(0, 0, 0, 0.25 * fade), Color(0, 0, 0, 0.25 * fade))
+	MenuTheme.draw_gradient_bar(self, r, Color(MenuTheme.SUN, fade), Color(COL_TOAST_END, fade))
+	draw_string(font, Vector2(r.position.x + 22.0, r.position.y + TOAST_H * 0.5 + TOAST_FONT * 0.35), text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT, Color(COL_TOAST_TEXT, fade))

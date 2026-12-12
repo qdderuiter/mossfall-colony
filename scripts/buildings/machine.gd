@@ -118,6 +118,7 @@ func _tick(dt: float) -> void:
 		storage.add(item, r.out[item])
 		if world:
 			world.note_item(item)
+			world.item_made.emit(item, r.out[item])
 	made += 1
 
 
