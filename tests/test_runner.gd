@@ -338,7 +338,51 @@ func _test_new_buildings(main: Node) -> void:
 	fake.free()
 	world.remove_building(shore)
 
+	# Silo: 2x2, 24 slots, drones deliver here before crates.
+	var block := _find_block(world, spawn + Vector2i(0, 24), 9, 3)
+	check(block.x >= 0, "found open ground for the silo test")
+	var silo_at := block + Vector2i(5, 0)
+	check(world.placement_error("silo", silo_at) == "", "the silo can go on four free cells")
+	var silo := world.place_building("silo", silo_at)
+	var all_same := true
+	for c in Buildings.footprint("silo", silo_at, 0):
+		all_same = all_same and world.building_at(c) == silo
+	check(all_same and silo.storage.slots.size() == 24 and silo.is_storage(), "the silo covers four cells and has 24 slots")
+	check(silo.has_output() == false and silo.info_text() == "Silo: 0 items (0/24 slots)", "the silo shows its fill and is not emptied by drones")
+	silo.storage.add("regolith", 70)
+	check(silo.info_text() == "Silo: 70 items (2/24 slots)", "the silo counts items and used slots")
+	silo.storage.remove("regolith", 70)
+	var hub := world.place_building("drone_hub", block)
+	var crate := world.place_building("crate", block + Vector2i(2, 0))
+	var dest: Building = hub.find_destination("iron_ore", crate.global_position)
+	check(dest == silo, "a drone delivers to the silo before a nearer crate")
+	silo.storage = Inventory.new(1)
+	silo.storage.add("coal", 50)
+	check(hub.find_destination("iron_ore", crate.global_position) == crate, "a full silo falls through to the crate")
+	check(Building.RANK_MACHINE < Building.RANK_SILO and Building.RANK_SILO < Building.RANK_CRATE and silo.storage_rank() == Building.RANK_SILO and crate.storage_rank() == Building.RANK_CRATE, "storage ranks order machines, silos, crates")
+	world.remove_building(block)
+	world.remove_building(block + Vector2i(2, 0))
+	world.remove_building(silo_at + Vector2i(1, 1))
+
 	Buildings.test_defs.clear()
+
+
+## Top-left of the first open w x h block (open land, no deposit, no building, nothing within 20 cells) found around `near`.
+func _find_block(world: World, near: Vector2i, w: int, h: int) -> Vector2i:
+	for r in range(0, 60):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if absi(dx) != r and absi(dy) != r:
+					continue
+				var c := near + Vector2i(dx, dy)
+				var ok := true
+				for y in h:
+					for x in w:
+						var t := c + Vector2i(x, y)
+						ok = ok and world.gen.in_bounds(t) and world.gen.is_walkable(t) and not world.gen.deposits.has(t) and world.building_at(t) == null
+				if ok and world.buildings.values().all(func(b: Building) -> bool: return Vector2(b.cell).distance_to(Vector2(c)) > 20.0):
+					return c
+	return Vector2i(-1, -1)
 
 
 ## Placing with the ghost: validity, mouse fallback, rotation, keeping the tool, Esc and placing while paused.

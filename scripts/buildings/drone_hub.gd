@@ -5,6 +5,7 @@ extends Building
 
 const RADIUS := 8  # tiles
 const DRONES := 2
+const RANK_PENALTY := 100000.0  # px added per storage rank, so machines beat silos and silos beat crates
 
 var drones: Array = []
 
@@ -43,18 +44,22 @@ func find_source(for_drone) -> Building:
 	return best
 
 
-## Machines that use the item (smelter) come first, then the nearest crate.
+## Machines that use the item (smelter) come first, then the nearest silo, then the nearest crate.
 func find_destination(item: String, from: Vector2) -> Building:
 	var best: Building = null
 	var best_score := INF
 	for b in world.buildings.values():
 		if b == self or not in_range(b) or not b.accepts_delivery(item):
 			continue
-		var score := from.distance_to(b.global_position) + (100000.0 if b.is_storage() else 0.0)
+		var score: float = from.distance_to(b.global_position) + b.storage_rank() * RANK_PENALTY
 		if score < best_score:
 			best_score = score
 			best = b
 	return best if best else (self if storage.can_add(item) else null)
+
+
+func storage_rank() -> int:
+	return RANK_HUB
 
 
 func accepts_delivery(item: String) -> bool:

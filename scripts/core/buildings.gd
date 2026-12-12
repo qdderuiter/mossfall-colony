@@ -48,6 +48,16 @@ const DEFS := {
 		"color": Color(0.85, 0.70, 0.30),
 		"info": "Place on a deposit. Mines it forever into its own storage. Use to collect.",
 	},
+	"silo": {
+		"category": "logistics",
+		"name": "Silo",
+		"cost": {"regolith": 20, "iron_plate": 10},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/silo.gd",
+		"model": "res://assets/models/buildings/crate.glb",
+		"color": Color(0.62, 0.70, 0.62),
+		"info": "Bulk storage for 24 stacks. Use to drop everything in; use with empty hands to take it all out. Drones deliver here before crates.",
+	},
 	"shore_pump": {
 		"category": "extraction",
 		"name": "Shore pump",

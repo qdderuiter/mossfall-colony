@@ -3,6 +3,12 @@ extends StaticBody2D
 ## Base for everything the player can place. Subclasses override the hooks
 ## below. Placeholder art: an angled box drawn in code.
 
+## Drone delivery order among places that accept an item: machines, silos, crates, hubs.
+const RANK_MACHINE := 0
+const RANK_SILO := 1
+const RANK_CRATE := 2
+const RANK_HUB := 3
+
 var id := ""
 var cell := Vector2i.ZERO  # anchor: the top-left cell of the footprint
 var rot := 0  # quarter turns, 0..3
@@ -82,6 +88,11 @@ func take_output(amount: int) -> Dictionary:
 ## Plain storage (crates, the pod) gets deliveries only after machines that use the item.
 func is_storage() -> bool:
 	return false
+
+
+## Where a delivery of an item ranks among the places that accept it (lower is first).
+func storage_rank() -> int:
+	return RANK_CRATE if is_storage() else RANK_MACHINE
 
 
 ## Can a drone deliver here?
