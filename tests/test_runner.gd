@@ -728,6 +728,8 @@ func _test_3d_shell(main: Node) -> void:
 	var far := cam.clamp_focus(Vector3(-1000.0, 0.0, -1000.0))
 	check(far.x > 0.0 and far.z > 0.0, "camera stops at the map edge")
 	check(main.light.sun.light_energy > 0.5, "sun is up at the start of a run")
+	check(is_equal_approx(main.light.sun.shadow_blur, WorldLight.SHADOW_BLUR) and is_equal_approx(main.light.sun.shadow_opacity, WorldLight.SHADOW_OPACITY), "sun shadows use the soft blur and opacity constants")
+	check(tv.material != null and tv.material.shader != null, "terrain shader material is loaded")
 	main.light.set_daylight(0.0)
 	check(main.light.sun.light_energy < 0.05 and main.light.env.ambient_light_energy < 0.5, "night dims the sun and the ambient light")
 	main.light.set_daylight(1.0)
@@ -2281,6 +2283,18 @@ func _test_models() -> void:
 	if ap != null:
 		for a in Characters.ANIMATIONS:
 			check(ap.has_animation(a), "colonist animation: " + a)
+	ModelLoader.tint_colonist(colonist, Color.WHITE, Color.WHITE)
+	var visor_checked := false
+	for mi in ModelLoader.mesh_instances(colonist):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if base == null or not base.resource_name.begins_with("tint_visor"):
+				continue
+			var glass := mi.get_surface_override_material(i) as StandardMaterial3D
+			visor_checked = glass != null
+			check(glass != null and glass.metallic <= ModelLoader.VISOR_METALLIC + 0.001, "the tinted visor is not a full mirror")
+			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
+	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
 
 

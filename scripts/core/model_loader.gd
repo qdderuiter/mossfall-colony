@@ -5,6 +5,12 @@ class_name ModelLoader
 ## Colonist recolour slots: material name prefix -> colour (visor is the same for everyone).
 const VISOR_COLOR := Color(0.35, 0.8, 0.95)
 const TINT_PREFIX := "tint_"
+## The exported visor is a perfect mirror that reflects the empty sky and turns black, so the
+## tinted copy becomes a soft glass: mostly diffuse blue, a little reflection, a faint glow.
+const VISOR_METALLIC := 0.2  # fraction of mirror left, the rest is the blue albedo
+const VISOR_ROUGHNESS := 0.18  # soft highlight instead of a razor-sharp mirror
+const VISOR_SPECULAR := 0.7  # strong glass-like highlight
+const VISOR_GLOW := 0.4  # emission strength in the visor colour, keeps it blue in shade and at dusk
 
 
 ## Loads a model scene and returns its root with foliage materials fixed.
@@ -48,6 +54,13 @@ static func tint_colonist(n: Node, suit: Color, accent: Color) -> void:
 				if m.resource_name.begins_with(k):
 					var copy := m.duplicate() as StandardMaterial3D
 					copy.albedo_color = m.albedo_color * (slots[k] as Color)
+					if k == "tint_visor":
+						copy.metallic = VISOR_METALLIC
+						copy.roughness = VISOR_ROUGHNESS
+						copy.metallic_specular = VISOR_SPECULAR
+						copy.emission_enabled = true
+						copy.emission = VISOR_COLOR
+						copy.emission_energy_multiplier = VISOR_GLOW
 					mi.set_surface_override_material(i, copy)
 
 
