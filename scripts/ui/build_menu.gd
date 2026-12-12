@@ -28,6 +28,8 @@ const COL_TEXT := Color(0.94, 0.98, 1.0)
 const COL_DIM := Color(0.94, 0.98, 1.0, 0.6)
 const COL_OK := Color(0.55, 0.95, 0.60)
 const COL_SHORT := Color(1.0, 0.50, 0.42)
+const COL_LOCK := Color(0.94, 0.85, 0.55, 0.85)
+const LOCKED_ALPHA := 0.45  # opacity of a locked card's picture and text
 const COL_POWER_USE := Color(1.0, 0.62, 0.45)
 const COL_POWER_MAKE := Color(0.55, 0.95, 0.60)
 
@@ -90,6 +92,11 @@ func card_ids() -> Array[String]:
 	return Buildings.in_category(Buildings.CATEGORIES[tab])
 
 
+## Is this building still locked behind an item the colony has not seen yet?
+func is_locked(id: String) -> bool:
+	return player != null and player.world != null and not Buildings.is_unlocked(id, player.world.seen_items)
+
+
 func focused_id() -> String:
 	var ids := card_ids()
 	return ids[focus] if focus >= 0 and focus < ids.size() else ""
@@ -139,8 +146,16 @@ func handle_input(prefix: String) -> String:
 		move_focus(0, 1)
 	# E is both "next tab" and "use" for player 1: the tab switch wins that frame.
 	if Input.is_action_just_pressed(prefix + "use") and not next:
-		return focused_id()
+		return _pick(focused_id())
 	return ""
+
+
+## The id if it can be chosen; a locked building says what unlocks it instead.
+func _pick(id: String) -> String:
+	if id != "" and is_locked(id):
+		player.message.emit(Buildings.unlock_hint(id, player.world.seen_items))
+		return ""
+	return id
 
 
 func _input(event: InputEvent) -> void:
@@ -170,7 +185,9 @@ func _gui_input(event: InputEvent) -> void:
 	var card_hit := _card_at(click.position)
 	if card_hit >= 0:
 		focus = card_hit
-		player.start_placing(focused_id())
+		var id := _pick(focused_id())
+		if id != "":
+			player.start_placing(id)
 
 
 # --- Layout ----------------------------------------------------------------
@@ -272,23 +289,29 @@ func _fit_font(text: String, width: float, start: int) -> int:
 func _draw_card(id: String, r: Rect2, focused: bool, accent: Color) -> void:
 	var font := ThemeDB.fallback_font
 	var d := Buildings.def(id)
+	var locked := is_locked(id)
+	var fade := Color(1, 1, 1, LOCKED_ALPHA if locked else 1.0)  # locked cards are dimmed
 	var sb := _glass(10, Color(0.12, 0.17, 0.22, 0.95) if focused else Color(0.08, 0.11, 0.15, 0.9), \
 		accent if focused else Color(1, 1, 1, 0.10))
 	if focused:
 		sb.set_border_width_all(2)
 	draw_style_box(sb, r)
-	_draw_icon(id, Rect2(r.position + Vector2((r.size.x - ICON) / 2.0, 8.0), Vector2.ONE * ICON))
+	_draw_icon(id, Rect2(r.position + Vector2((r.size.x - ICON) / 2.0, 8.0), Vector2.ONE * ICON), fade)
 	var y := r.position.y + 8.0 + ICON + 18.0
 	var name_fs := _fit_font(d.name, r.size.x - 8.0, FONT_NAME)
-	draw_string(font, Vector2(r.position.x, y), d.name, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, name_fs, COL_TEXT)
+	draw_string(font, Vector2(r.position.x, y), d.name, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, name_fs, COL_TEXT * fade)
 	y += 20.0
 	var size_cells := Buildings.size_of(id, 0)
-	draw_string(font, Vector2(r.position.x + 8.0, y), "%dx%d" % [size_cells.x, size_cells.y], HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BODY, COL_DIM)
+	draw_string(font, Vector2(r.position.x + 8.0, y), "%dx%d" % [size_cells.x, size_cells.y], HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BODY, COL_DIM * fade)
 	var power := Buildings.power_of(id)
 	if power != 0.0:
 		draw_string(font, Vector2(r.position.x, y), "%+d" % roundi(power), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8.0, FONT_BODY, \
-			COL_POWER_MAKE if power > 0.0 else COL_POWER_USE)
+			(COL_POWER_MAKE if power > 0.0 else COL_POWER_USE) * fade)
 	y += 20.0
+	if locked:
+		draw_multiline_string(font, Vector2(r.position.x + 8.0, y), Buildings.unlock_hint(id, player.world.seen_items), \
+			HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 16.0, FONT_BODY, 2, COL_LOCK)
+		return
 	for line in Buildings.cost_lines(id, player.inventory):
 		var have_text := "%d" % line.have
 		var need_text := "/%d" % line.need
@@ -304,11 +327,11 @@ func _draw_card(id: String, r: Rect2, focused: bool, accent: Color) -> void:
 
 
 ## The building's picture: its rendered model, or a colour swatch while that is not ready.
-func _draw_icon(id: String, r: Rect2) -> void:
+func _draw_icon(id: String, r: Rect2, fade: Color) -> void:
 	if icons != null:
-		draw_texture_rect(icons.icon_for(id), r, false)
+		draw_texture_rect(icons.icon_for(id), r, false, fade)
 		return
-	var sb := _glass(10, Buildings.def(id).color, Buildings.def(id).color.lightened(0.3))
+	var sb := _glass(10, Buildings.def(id).color * fade, Buildings.def(id).color.lightened(0.3) * fade)
 	draw_style_box(sb, r)
 
 
@@ -327,5 +350,7 @@ func _draw_info(id: String, r: Rect2, accent: Color) -> void:
 	var size_cells := Buildings.size_of(id, 0)
 	var power := Buildings.power_of(id)
 	var power_text := "no power" if power == 0.0 else ("makes %d power" % roundi(power) if power > 0.0 else "uses %d power" % roundi(-power))
+	if is_locked(id):
+		draw_string(font, Vector2(r.position.x + 8.0, r.end.y - 34.0), Buildings.unlock_hint(id, player.world.seen_items), HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_BODY, COL_LOCK)
 	var meta := "%s   %dx%d   %s" % [PLACE_TEXT.get(Buildings.place_rule(id), ""), size_cells.x, size_cells.y, power_text]
 	draw_string(font, Vector2(r.position.x + 8.0, r.end.y - 10.0), meta, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_BODY, COL_TEXT)

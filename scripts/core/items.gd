@@ -19,6 +19,21 @@ const ITEMS := {
 	"wood": {"name": "Wood", "color": Color(0.55, 0.38, 0.24)},
 	"crystal": {"name": "Crystal", "color": Color(1.00, 0.70, 0.30)},
 	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
+	# Made by machines (see Recipes).
+	"copper_wire": {"name": "Copper wire", "color": Color(0.85, 0.52, 0.30)},
+	"glass": {"name": "Glass", "color": Color(0.70, 0.92, 0.95)},
+	"gold_bar": {"name": "Gold bar", "color": Color(0.98, 0.80, 0.25)},
+	"aluminium": {"name": "Aluminium", "color": Color(0.82, 0.86, 0.90)},
+	"titanium_bar": {"name": "Titanium bar", "color": Color(0.55, 0.58, 0.72)},
+	"acid": {"name": "Acid", "color": Color(0.80, 0.95, 0.25)},
+	"lithium": {"name": "Lithium", "color": Color(0.88, 0.70, 0.95)},
+	"isotope_pellet": {"name": "Isotope pellet", "color": Color(0.50, 0.95, 0.45)},
+	"biofuel": {"name": "Biofuel", "color": Color(0.55, 0.65, 0.20)},
+	"frame": {"name": "Frame", "color": Color(0.62, 0.68, 0.74)},
+	"circuit": {"name": "Circuit", "color": Color(0.25, 0.65, 0.45)},
+	"power_cell": {"name": "Power cell", "color": Color(0.95, 0.65, 0.30)},
+	"focus_lens": {"name": "Focus lens", "color": Color(0.60, 0.85, 1.00)},
+	"hull_panel": {"name": "Hull panel", "color": Color(0.45, 0.55, 0.62)},
 }
 
 ## Deposits sit on the map and drop items when mined.

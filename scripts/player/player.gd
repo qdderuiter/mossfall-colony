@@ -5,6 +5,7 @@ extends CharacterBody2D
 
 signal message(text: String)
 signal passed_out
+signal machine_panel_changed
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
 ## PLACING: a building is chosen and follows the cursor.
@@ -44,6 +45,8 @@ var placing_id := ""
 var placing_rot := 0  # quarter turns of the building being placed
 var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse or facing)
 var menu: BuildMenu  # set by the HUD
+var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
+var panel_index := 0
 var sprite: ColonistSprite
 var oxygen := TANK
 var empty_time := 0.0
@@ -79,9 +82,16 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var dir := Vector2.ZERO
-	if build_state != BuildState.MENU:  # in the menu the movement keys move the focus instead
+	if build_state != BuildState.MENU and not panel_open:  # in the menu the movement keys move the focus instead
 		dir = Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
+	if panel_open:
+		_process_panel()
+	if world:
+		for slot in inventory.slots:
+			if slot != null:
+				world.note_item(slot.id)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
 	_process_oxygen(GameClock.scaled(delta))
@@ -95,7 +105,10 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		sprite.face(dir)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
-	_process_build_input(delta)
+	if panel_open:
+		mine_progress = 0.0
+	else:
+		_process_build_input(delta)
 	if is_swinging():
 		# Impact (frame 5 of 8) lands exactly when a hit completes.
 		sprite.swing(fposmod(mine_progress + SWING_IMPACT, 1.0), facing)
@@ -151,6 +164,38 @@ func open_menu() -> void:
 	mine_progress = 0.0
 
 
+## Opens the recipe panel of a machine; movement and use drive the panel until it closes.
+func open_panel(m: Machine) -> void:
+	panel_machine = m
+	var list := m.available_recipes()
+	panel_index = maxi(0, list.find(m.recipe))
+	machine_panel_changed.emit()
+
+
+func close_panel() -> void:
+	panel_machine = null
+	machine_panel_changed.emit()
+
+
+func _process_panel() -> void:
+	if not is_instance_valid(panel_machine) or panel_machine.world == null:
+		close_panel()
+		return
+	var list := panel_machine.available_recipes()
+	var n := list.size()
+	var next := Input.is_action_just_pressed(_prefix + "next")  # E is "next" and "use" for player 1: the move wins
+	if next or Input.is_action_just_pressed(_prefix + "down"):
+		panel_index = (panel_index + 1) % n
+	if Input.is_action_just_pressed(_prefix + "prev") or Input.is_action_just_pressed(_prefix + "up"):
+		panel_index = (panel_index - 1 + n) % n
+	if Input.is_action_just_pressed(_prefix + "use") and not next:
+		panel_machine.set_recipe(list[panel_index], self)
+		message.emit("%s: %s" % [panel_machine.display_name(), Recipes.recipe_name(list[panel_index])])
+		close_panel()
+	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish"):
+		close_panel()
+
+
 ## Closes the panel or ends placement; back to walking and mining.
 func close_build() -> void:
 	build_state = BuildState.NONE
@@ -195,9 +240,12 @@ func _process_normal(delta: float) -> void:
 	if world and world.building_at(target_cell) != null:
 		mine_progress = 0.0
 		if Input.is_action_just_pressed(_prefix + "use"):
-			var msg := world.building_at(target_cell).interact(self)
+			var b := world.building_at(target_cell)
+			var msg := b.interact(self)
 			if msg != "":
 				message.emit(msg)
+			elif b is Machine:
+				open_panel(b)
 	else:
 		_process_use(delta)
 

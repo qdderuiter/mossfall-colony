@@ -8,6 +8,7 @@ signal deposit_mined(cell: Vector2i, item_id: String)
 signal deposit_depleted(cell: Vector2i)
 signal building_placed(b: Building)
 signal building_removed(b: Building)
+signal item_seen(item: String)
 
 const TILE := 64
 const VARIANTS := 4
@@ -55,6 +56,7 @@ var _occupied := {}  # every covered Vector2i -> Building
 var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, restored on removal
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
+var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
 
 func build(p_gen: WorldGen) -> void:
@@ -176,6 +178,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 			return "Can't build on water"
 		if _occupied.has(c):
 			return "Something is already here"
+	if not Buildings.is_unlocked(id, seen_items):
+		return Buildings.unlock_hint(id, seen_items)
 	for c in cells:
 		if rule == "deposit":
 			if not gen.deposits.has(c):
@@ -194,6 +198,13 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 		if rect.has_point(p.global_position):
 			return "Step out of the way"
 	return ""
+
+
+## Marks an item as seen; recipes and buildings that need it unlock.
+func note_item(item: String) -> void:
+	if not seen_items.has(item):
+		seen_items[item] = true
+		item_seen.emit(item)
 
 
 func _touches_water(c: Vector2i) -> bool:

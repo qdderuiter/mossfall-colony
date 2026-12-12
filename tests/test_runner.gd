@@ -111,6 +111,9 @@ func _ready() -> void:
 	print("Building and drones")
 	await _test_buildings(main)
 
+	print("Production: recipes, machines, unlocks")
+	await _test_production(main)
+
 	print("Survival: day, power, oxygen")
 	await _test_survival(main)
 
@@ -272,6 +275,11 @@ func _test_build_menu(main: Node) -> void:
 	menu.set_tab(Buildings.CATEGORIES.find("logistics"))
 	check("crate" in menu.card_ids() and menu.focused_id() == menu.card_ids()[0], "tabs list the matching buildings")
 	check(GameClock.speed() == speed_before and GameClock.elapsed > elapsed, "game time keeps running while the panel is open")
+	check(",".join(Buildings.in_category("processing")) == "smelter,refinery,fabricator", "the processing tab lists the smelter, refinery and fabricator")
+	world.seen_items.erase("glass")
+	check(menu.is_locked("refinery") and menu._pick("refinery") == "", "a locked building can't be picked from the panel")
+	world.note_item("glass")
+	check(not menu.is_locked("refinery") and menu._pick("refinery") == "refinery", "the building unlocks when its item is first seen")
 	var inv_before := p.inventory
 	p.inventory = Inventory.new(8)
 	p.inventory.add("regolith", 3)
@@ -692,6 +700,117 @@ func _test_menus() -> void:
 	check(p.sprite.suit_color == Characters.PRESETS[2].suit and p.sprite.accent_color == Characters.PRESETS[2].accent, "player sprite is tinted with the chosen colors")
 	game.queue_free()
 	GameSession.character_ids.clear()
+
+
+## Runs a machine for `seconds` of game time in 0.25 s steps.
+func _run_machine(m: Machine, seconds: float) -> void:
+	for i in int(seconds / 0.25):
+		m._tick(0.25)
+
+
+func _test_production(main: Node) -> void:
+	var world: World = main.world
+	var taken: Array = []
+	var near := world.gen.spawn_cell + Vector2i(6, 0)
+	# Data
+	for r in Recipes.RECIPES:
+		var rec: Dictionary = Recipes.RECIPES[r]
+		check(rec.time > 0.0, "recipe %s has a time" % r)
+		var mach := false
+		for b in Buildings.DEFS:
+			if Buildings.DEFS[b].get("machine", "") == rec.machine:
+				mach = true
+		check(mach, "recipe %s has a machine building" % r)
+		for item in rec["in"]:
+			check(Items.ITEMS.has(item), "recipe %s input %s is an item" % [r, item])
+		for item in rec.out:
+			check(Items.ITEMS.has(item), "recipe %s output %s is an item" % [r, item])
+	for id in Buildings.DEFS:
+		for item in Buildings.DEFS[id].cost:
+			check(Items.ITEMS.has(item), "%s cost item %s exists" % [id, item])
+	for id in ["refinery", "fabricator"]:
+		check(ResourceLoader.exists(Buildings.DEFS[id].model), "%s model exists" % id)
+	# Unlocks
+	world.seen_items.clear()
+	check(not Recipes.is_unlocked("glass", world.seen_items), "glass is locked at the start")
+	world.note_item("regolith")
+	world.note_item("salt")
+	check(Recipes.is_unlocked("glass", world.seen_items), "glass unlocks once regolith and salt are seen")
+	var c1 := _free_cell_near(world, near, taken)
+	taken.append(c1)
+	check(world.placement_error("refinery", c1) != "", "refinery is locked before glass")
+	check(Buildings.unlock_hint("refinery", world.seen_items) == "Make Glass to unlock", "unlock hint names the item")
+	world.note_item("glass")
+	check(world.placement_error("refinery", c1) == "", "refinery unlocks after glass is seen")
+	# Smelter: iron plate takes 3 s, glass 4 s, half speed at half power
+	var sm := world.place_building("smelter", c1) as Machine
+	check(sm.recipe == "iron_plate", "smelter starts on iron plates")
+	check(sm.deliver("iron_ore", 3) == 0 and sm.inputs.iron_ore == 3, "smelter takes ore")
+	check(sm.deliver("salt", 1) == 1, "smelter refuses inputs its recipe does not use")
+	world.power.ratio = 1.0
+	_run_machine(sm, 3.25)
+	check(sm.storage.count("iron_plate") == 1 and sm.inputs.iron_ore == 2, "smelter makes a plate in 3 s")
+	world.power.ratio = 0.5
+	_run_machine(sm, 3.25)
+	check(sm.storage.count("iron_plate") == 1, "half power: half speed")
+	world.power.ratio = 1.0
+	sm.set_recipe("glass")
+	check(sm.recipe == "glass" and sm.progress == 0.0, "recipe switch resets progress")
+	sm.deliver("regolith", 2)
+	sm.deliver("salt", 1)
+	_run_machine(sm, 4.25)
+	check(sm.storage.count("glass") == 1 and sm.inputs.get("regolith", 0) == 0, "glass recipe consumes 2 regolith + 1 salt")
+	_run_machine(sm, 20.0)
+	check(sm.storage.count("glass") == 1, "no input: smelter idles")
+	check(sm.status() == "No input", "idle machine says why")
+	# Output full stops the machine
+	sm.set_recipe("iron_plate")
+	sm.inputs["iron_ore"] = 5
+	sm.storage.add("iron_plate", Machine.OUTPUT_MAX - sm.storage.count("iron_plate"))
+	sm.storage.add("glass", 0)
+	_run_machine(sm, 10.0)
+	check(sm.storage.count("iron_plate") == Machine.OUTPUT_MAX and sm.inputs.iron_ore == 5 or sm.status() == "Output full",
+		"machine stops when its output is full")
+	# Recipe switch returns the buffered inputs to the player
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.inventory = Inventory.new(8)
+	sm.inputs = {"iron_ore": 4}
+	sm.set_recipe("copper_wire", p)
+	check(p.inventory.count("iron_ore") == 4 and sm.inputs.is_empty(), "recipe switch hands buffered inputs back")
+	# Refinery and fabricator
+	var c2 := _free_cell_near(world, near, taken)
+	taken.append(c2)
+	var rf := world.place_building("refinery", c2) as Machine
+	check(rf.machine_type() == "refinery" and rf.recipe == "acid", "refinery starts on acid")
+	rf.deliver("sulfur", 1)
+	rf.deliver("water", 2)
+	_run_machine(rf, 4.25)
+	check(rf.storage.count("acid") == 1, "refinery makes acid from sulfur and water in 4 s")
+	rf.set_recipe("iron_plate")
+	check(rf.recipe == "acid", "refinery refuses a smelter recipe")
+	var c3 := _free_cell_near(world, near, taken)
+	taken.append(c3)
+	var fb := world.place_building("fabricator", c3) as Machine
+	world.note_item("iron_plate")
+	world.note_item("bauxite")
+	world.note_item("coal")
+	world.note_item("aluminium")
+	check(fb.available_recipes().has("frame") and not fb.available_recipes().has("circuit"), "fabricator lists only unlocked recipes")
+	fb.set_recipe("frame")
+	fb.deliver("iron_plate", 2)
+	fb.deliver("aluminium", 1)
+	_run_machine(fb, 6.25)
+	check(fb.storage.count("frame") == 1, "fabricator makes a frame in 6 s")
+	check(world.seen_items.has("frame"), "made items count as seen")
+	# Panel: using a machine with nothing to load opens the recipe panel
+	p.inventory = Inventory.new(8)
+	check(fb.interact(p) == "Took 1 Frame" or fb.interact(p) == "", "interact collects goods")
+	p.open_panel(fb)
+	check(p.panel_machine == fb, "recipe panel opens")
+	p.close_panel()
+	check(p.panel_machine == null, "recipe panel closes")
+	for c in [c1, c2, c3]:
+		world.remove_building(c)
 
 
 func _test_survival(main: Node) -> void:

@@ -81,6 +81,8 @@ func _demo_base(main: Node) -> void:
 				break
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
+		_demo_machines(main, iron)
 	GameClock.set_speed_index(int(args.get("speed", "4")))
 
 
@@ -141,6 +143,32 @@ func _demo_pump(main: Node) -> void:
 	world.place_building("shore_pump", best)
 	main.get_node("Logic/Objects/Player1").global_position = world.center_of(best + Vector2i(-2, 1))
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+func _demo_machines(main: Node, iron: Vector2i) -> void:
+	var world: World = main.world
+	for item in ["glass", "copper_wire", "aluminium", "iron_plate", "sulfur", "water", "gold_ore", "salt", "regolith"]:
+		world.note_item(item)
+	var machines: Array[Machine] = []
+	for id in ["refinery", "fabricator"]:
+		for r in range(2, 9):
+			var done := false
+			for dx in range(-r, r + 1):
+				var c := iron + Vector2i(dx, r)
+				if world.placement_error(id, c) == "":
+					machines.append(world.place_building(id, c) as Machine)
+					done = true
+					break
+			if done:
+				break
+	machines[0].deliver("sulfur", 10)
+	machines[0].deliver("water", 10)
+	machines[1].set_recipe("frame")
+	machines[1].deliver("iron_plate", 10)
+	machines[1].deliver("aluminium", 5)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	if args.get("panel", "0") == "1":
+		p.open_panel(machines[1])
 
 
 func _stand_by_deposit(main: Node, side: String) -> void:
