@@ -1,3 +1,4 @@
+class_name OxygenGen
 extends Building
 ## Turns water and biomass into oxygen, and refills tanks within RADIUS tiles.
 

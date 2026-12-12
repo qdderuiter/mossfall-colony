@@ -133,6 +133,8 @@ func _ready() -> void:
 	check(not help.visible, "H hides the help text again")
 
 	main.queue_free()
+	await get_tree().process_frame
+	await _test_colony()
 	await _test_menus()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -995,6 +997,60 @@ func _test_building_data() -> void:
 		distinct[c] = true
 	check(fp.size() == 4 and distinct.size() == 4 and Vector2i(11, 11) in fp, "a 2x2 footprint has four distinct cells")
 	Buildings.test_defs.clear()
+
+
+## A fresh seed-42 run for the colony tests: returns the main scene, the world and a habitat spot near the pod.
+func _fresh_run() -> Node:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)  # tests step time by hand
+	return main
+
+
+## The first anchor around `near` where `id` can be placed right now.
+func _spot_near(world: World, id: String, near: Vector2i) -> Vector2i:
+	for r in range(0, 20):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if (absi(dx) == r or absi(dy) == r) and world.placement_error(id, near + Vector2i(dx, dy)) == "":
+					return near + Vector2i(dx, dy)
+	return Vector2i(-1, -1)
+
+
+## Habitats, settlers, tending, needs, the Signal spire and save state.
+func _test_colony() -> void:
+	print("Habitat")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var pod := world.find_building("crash_pod")
+	world.note_item("frame")  # unlocks the habitat
+	var spot := _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(2, 1))
+	var hab := world.place_building("habitat", spot) as Habitat
+	check(hab != null and hab.cells().size() == 4 and Buildings.category_of("habitat") == "colony", "the habitat is a 2x2 colony building")
+	check(Habitat.BEDS == 2 and hab.free_beds() == 2 and hab.pantry == 0, "a new habitat has 2 free beds and an empty pantry")
+	check(hab.global_position.distance_to(pod.global_position) <= Habitat.POD_AIR_CELLS * World.TILE and hab.is_aired(), "aired near the crash pod")
+	var far := _find_block(world, world.gen.spawn_cell + Vector2i(14, 8), 2, 2)
+	var far_hab := world.place_building("habitat", far) as Habitat
+	check(far_hab.global_position.distance_to(pod.global_position) > Habitat.POD_AIR_CELLS * World.TILE and not far_hab.is_aired(), "not aired far from the pod without an oxygen generator")
+	var gen_cell := _free_cell_near(world, far + Vector2i(2, 0), [])
+	var o2 := world.place_building("oxygen_gen", gen_cell) as OxygenGen
+	check(not far_hab.is_aired(), "an empty oxygen generator does not air a habitat")
+	o2.oxygen = 100.0
+	check(far_hab.is_aired() == (far_hab.global_position.distance_to(o2.global_position) <= OxygenGen.RADIUS * World.TILE), "a stocked oxygen generator airs a habitat inside its radius")
+	check(not hab.accepts_delivery("iron_plate") and hab.accepts_delivery("biomass"), "the pantry takes biomass only")
+	check(hab.deliver("biomass", 25) == 15 and hab.pantry == Habitat.PANTRY_MAX, "the pantry holds at most 10 biomass")
+	check(hab.wants().is_empty() and not hab.accepts_delivery("biomass"), "a full pantry wants nothing")
+	hab.pantry = 6
+	check(hab.wants() == {"biomass": 4} and hab.info_text() == "Habitat: 0/2 beds, 6 biomass, aired", "wants the missing biomass; info text (%s)" % hab.info_text())
+	var fake := Player.new()
+	fake.inventory = Inventory.new(8)
+	fake.inventory.add("biomass", 9)
+	check(hab.interact(fake) == "Stocked 4 biomass" and fake.inventory.count("biomass") == 5, "using the habitat loads biomass from the player")
+	fake.free()
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.

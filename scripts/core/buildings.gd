@@ -146,6 +146,18 @@ const DEFS := {
 		"power": 4,
 		"info": "Use to load water and biomass. Refills oxygen tanks within 4 tiles.",
 	},
+	"habitat": {
+		"category": "colony",
+		"name": "Habitat dome",
+		"cost": {"wood": 12, "regolith": 12, "glass": 4, "frame": 2},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/habitat.gd",
+		"model": "res://assets/models/buildings/refinery.glb",
+		"power": 1,
+		"unlock": {"item": "frame"},
+		"color": Color(0.85, 0.82, 0.74),
+		"info": "2 beds and a pantry for 10 biomass. Settlers move in when there is air and food. Use to stock biomass.",
+	},
 	# Not in the build menu: placed at the crash site when a run starts.
 	"crash_pod": {
 		"name": "Crash pod",
