@@ -29,6 +29,17 @@ func _tick(dt: float) -> void:
 		oxygen += make
 
 
+func _save_fields() -> Dictionary:
+	return {"water": water, "biomass": biomass, "oxygen": oxygen, "pending": _pending}
+
+
+func _load_fields(d: Dictionary) -> void:
+	water = int(d.get("water", 0))
+	biomass = int(d.get("biomass", 0))
+	oxygen = float(d.get("oxygen", 0.0))
+	_pending = float(d.get("pending", 0.0))
+
+
 func refills_oxygen_at(pos: Vector2) -> bool:
 	return oxygen > 0.0 and pos.distance_to(global_position) <= RADIUS * World.TILE
 

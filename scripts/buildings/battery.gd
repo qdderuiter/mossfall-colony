@@ -10,6 +10,14 @@ func _on_setup() -> void:
 	box_height = 30.0
 
 
+func _save_fields() -> Dictionary:
+	return {"charge": charge}
+
+
+func _load_fields(d: Dictionary) -> void:
+	charge = float(d.get("charge", 0.0))
+
+
 func battery_capacity() -> float:
 	return CAPACITY
 

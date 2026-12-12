@@ -16,6 +16,16 @@ func _on_setup() -> void:
 	box_height = 30.0
 
 
+func _save_fields() -> Dictionary:
+	return {"fuel": fuel.duplicate(), "left": _left, "burning": _burning}
+
+
+func _load_fields(d: Dictionary) -> void:
+	fuel = Building.counts_from(d.get("fuel", {}))
+	_left = float(d.get("left", 0.0))
+	_burning = d.get("burning", "")
+
+
 func fuel_count() -> int:
 	var n := 0
 	for item: String in fuel:

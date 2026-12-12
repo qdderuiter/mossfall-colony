@@ -1,3 +1,4 @@
+class_name Drill
 extends Building
 ## Sits on a deposit and mines it forever into its own storage.
 
@@ -12,6 +13,15 @@ var _spin := 0.0
 func _on_setup() -> void:
 	storage = Inventory.new(1)
 	box_height = 30.0
+
+
+func _save_fields() -> Dictionary:
+	return {"deposit_type": deposit_type, "timer": _timer}
+
+
+func _load_fields(d: Dictionary) -> void:
+	deposit_type = d.get("deposit_type", deposit_type)
+	_timer = float(d.get("timer", 0.0))
 
 
 func can_be_tended() -> bool:

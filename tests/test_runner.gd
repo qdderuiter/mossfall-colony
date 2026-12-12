@@ -158,6 +158,7 @@ func _ready() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_colony()
+	await _test_save()
 	await _test_menus()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -1416,6 +1417,93 @@ func _test_colony() -> void:
 	check(colony.arrive().size() == 2, "after the signal two settlers arrive a day")
 	await get_tree().process_frame
 	check(main.hud._big_label.text == SignalSpire.MESSAGE and main.hud._big_time > 0.0, "the HUD shows the big Signal sent message")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## One of every building id, with some state in each: snapshot, JSON text, clear, restore, same again.
+func _test_save() -> void:
+	print("Save-ready state")
+	var main := await _fresh_run()
+	var world: World = main.world
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	var spawn := world.gen.spawn_cell
+	var iron := Vector2i(-1, -1)
+	var best := 1e9
+	for c in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and c.distance_to(spawn) < best:
+			best = c.distance_to(spawn)
+			iron = c
+	var vein_centre := spawn
+	for z in world.gen.zones:
+		if z.type == "vein" and z.ore == "iron":
+			vein_centre = z.centre
+			break
+	var placed := {}
+	for id: String in Buildings.DEFS:
+		if id == "crash_pod":
+			placed[id] = world.find_building("crash_pod")
+			continue
+		var near := spawn + Vector2i(-6, -4)
+		if Buildings.place_rule(id) == "deposit":
+			near = iron
+		elif Buildings.place_rule(id) == "zone_vein":
+			near = vein_centre
+		var spot := _spot_near(world, id, near)
+		check(spot.x >= 0, "a spot for %s to save" % id)
+		if spot.x >= 0:
+			placed[id] = world.place_building(id, spot)
+	check(placed.size() == Buildings.DEFS.size(), "every building id is on the map for the save test")
+	# Give them some state.
+	var smelter := placed.smelter as Machine
+	smelter.set_recipe("copper_wire")
+	smelter.inputs["copper_ore"] = 3
+	smelter.progress = 1.5
+	smelter.storage.add("copper_wire", 4)
+	(placed.burner_gen as BurnerGen).deliver("coal", 5)
+	(placed.burner_gen as BurnerGen)._tick(7.0)
+	(placed.crate as Building).storage.add("regolith", 33)
+	(placed.silo as Building).storage.add("iron_plate", 12)
+	(placed.drill as Building).storage.add((placed.drill as Drill).item_id(), 6)
+	(placed.oxygen_gen as OxygenGen).water = 4
+	(placed.oxygen_gen as OxygenGen).oxygen = 250.0
+	(placed.signal_spire as SignalSpire).deliver("frame", 7)
+	(placed.signal_spire as SignalSpire).charge = 12.5
+	var hab := placed.habitat as Habitat
+	hab.pantry = 8
+	world.colony.arrivals = 0
+	var settler := world.colony.spawn_settler(hab)
+	settler.hungry = true
+	world.power.stored = 42.0
+	var before := world.snapshot()
+	var text := JSON.stringify(before)
+	var parsed = JSON.parse_string(text)
+	check(parsed is Dictionary and parsed.buildings.size() == world.buildings.size(), "the snapshot is JSON-safe and keeps every building")
+	var ok_each := true
+	for b: Building in world.buildings.values():
+		var d := b.to_save()
+		var again = JSON.parse_string(JSON.stringify(d))
+		ok_each = ok_each and again is Dictionary and again.id == b.id and Vector2i(int(again.cell[0]), int(again.cell[1])) == b.cell
+		if not ok_each:
+			printerr("    save round-trip broke for ", b.id)
+	check(ok_each, "to_save of every building id survives JSON with id and cell")
+	world.restore(parsed)
+	var after := JSON.stringify(world.snapshot())
+	check(after == text, "snapshot, clear, restore gives the same snapshot" + ("" if after == text else "\n    before: %s\n    after:  %s" % [text.substr(0, 400), after.substr(0, 400)]))
+	check(world.buildings.size() == Buildings.DEFS.size(), "the same number of buildings after restore (%d)" % world.buildings.size())
+	var sm2 := world.find_building("smelter") as Machine
+	check(sm2.recipe == "copper_wire" and sm2.inputs.get("copper_ore") == 3 and is_equal_approx(sm2.progress, 1.5) and sm2.storage.count("copper_wire") == 4, "the smelter keeps recipe, inputs, progress and output")
+	check(world.find_building("crate").storage.count("regolith") == 33 and world.find_building("silo").storage.count("iron_plate") == 12, "crate and silo keep their stacks")
+	var bg := world.find_building("burner_gen") as BurnerGen
+	check(bg.fuel_count() == 4 and bg._left > 0.0, "the burner keeps its fuel and the burning unit")
+	check((world.find_building("signal_spire") as SignalSpire).delivered.get("frame") == 7 and is_equal_approx((world.find_building("signal_spire") as SignalSpire).charge, 12.5), "the spire keeps its parts and charge")
+	check(world.seen_items.size() == Items.ITEMS.size() and is_equal_approx(world.power.stored, 42.0), "unlocks and stored power come back")
+	var drill2 := world.find_building("drill") as Drill
+	check(world.deposit_at(drill2.cell).is_empty() and drill2.storage.count(drill2.item_id()) == 6, "the drill is back on its deposit with its ore")
+	check(world.colony.settlers.size() == 1 and world.colony.settlers[0].settler_name == settler.settler_name and world.colony.settlers[0].hungry \
+		and (world.find_building("habitat") as Habitat).residents.size() == 1 and world.colony.settlers[0].at_home, "the settler comes back asleep in its habitat, still hungry")
+	check(world.colony.settlers[0].suit_color.to_html(false) == Characters.SETTLER_TINTS[0].suit.to_html(false), "the settler keeps its tint (8-bit)")
 	main.queue_free()
 	await get_tree().process_frame
 

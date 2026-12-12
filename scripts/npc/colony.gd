@@ -111,6 +111,37 @@ func assign_job(s: Settler) -> Building:
 	return best
 
 
+## The colony as JSON-safe data: counters, the signal flag and every settler.
+func to_save() -> Dictionary:
+	var list: Array[Dictionary] = []
+	for s in settlers:
+		list.append(s.to_save())
+	return {"arrivals": arrivals, "signal_sent": signal_sent, "arrival_day": _arrival_day,
+		"meal_day": _meal_day, "settlers": list}
+
+
+## Replaces the settlers with the saved ones; each moves into the habitat at its home cell and sleeps there.
+func from_save(d: Dictionary) -> void:
+	for s in settlers.duplicate():
+		remove_settler(s)
+	arrivals = int(d.get("arrivals", 0))
+	signal_sent = bool(d.get("signal_sent", false))
+	_arrival_day = int(d.get("arrival_day", 0))
+	_meal_day = int(d.get("meal_day", 0))
+	for sd: Dictionary in d.get("settlers", []):
+		var home := world.building_at(Vector2i(int(sd.home[0]), int(sd.home[1])))
+		if not home is Habitat:
+			continue
+		var s := spawn_settler(home)
+		arrivals -= 1  # spawn_settler counts an arrival; the saved counter already has it
+		s.settler_name = sd.name
+		s.suit_color = Color.html(sd.suit)
+		s.accent_color = Color.html(sd.accent)
+		s.hungry = bool(sd.hungry)
+		s.at_home = true
+		s.enter_home()
+
+
 func remove_settler(s: Settler) -> void:
 	settlers.erase(s)
 	s.drop_job()

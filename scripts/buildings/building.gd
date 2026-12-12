@@ -87,6 +87,40 @@ func bonus_text() -> String:
 	return Buildings.zone_bonus_text(id, world.gen, cells())
 
 
+## The building as plain JSON-safe data (id, cell, rotation, storage and the subclass fields).
+## Nothing in it points at a node, so a saved game can rebuild the building from it.
+func to_save() -> Dictionary:
+	var d := {"id": id, "cell": [cell.x, cell.y], "rot": rot}
+	if storage != null:
+		d["storage"] = storage.to_save()
+	d.merge(_save_fields())
+	return d
+
+
+## Restores the state of a freshly placed building from `to_save` data.
+func from_save(d: Dictionary) -> void:
+	if storage != null and d.has("storage"):
+		storage.from_save(d.storage)
+	_load_fields(d)
+
+
+## Subclasses return their own state here (plain numbers, strings, arrays, dictionaries).
+func _save_fields() -> Dictionary:
+	return {}
+
+
+func _load_fields(_d: Dictionary) -> void:
+	pass
+
+
+## A {item: count} dictionary with counts as ints (JSON turns every number into a float).
+static func counts_from(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k: String in d:
+		out[k] = int(d[k])
+	return out
+
+
 ## Called when a player presses use on this building. Returns a short message.
 func interact(_player: Player) -> String:
 	return ""

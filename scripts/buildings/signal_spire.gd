@@ -21,6 +21,18 @@ func _on_setup() -> void:
 	box_height = 90.0
 
 
+func _save_fields() -> Dictionary:
+	return {"delivered": delivered.duplicate(), "charge": charge, "signal_sent": signal_sent}
+
+
+func _load_fields(d: Dictionary) -> void:
+	delivered = Building.counts_from(d.get("delivered", {}))
+	charge = float(d.get("charge", 0.0))
+	signal_sent = bool(d.get("signal_sent", false))
+	if signal_sent and world != null:
+		world.colony.signal_sent = true
+
+
 func charge_seconds() -> float:
 	return CHARGE_DAYS * GameClock.DAY_LENGTH
 

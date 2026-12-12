@@ -23,6 +23,17 @@ func _on_setup() -> void:
 		recipe = list[0]
 
 
+func _save_fields() -> Dictionary:
+	return {"recipe": recipe, "inputs": inputs.duplicate(), "progress": progress, "made": made}
+
+
+func _load_fields(d: Dictionary) -> void:
+	recipe = d.get("recipe", recipe)
+	inputs = Building.counts_from(d.get("inputs", {}))
+	progress = float(d.get("progress", 0.0))
+	made = int(d.get("made", 0))
+
+
 func can_be_tended() -> bool:
 	return true
 

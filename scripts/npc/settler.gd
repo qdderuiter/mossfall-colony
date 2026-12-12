@@ -70,7 +70,7 @@ func step(dt: float) -> void:
 	elif not at_home:
 		drop_job()
 		if _walk_to(home.door_cell(), dt):
-			_enter_home()
+			enter_home()
 
 
 ## Lets go of the machine (end of the working day, a need, or it was removed).
@@ -118,7 +118,7 @@ func _leave_home() -> void:
 	_goal = Vector2i(-1, -1)
 
 
-func _enter_home() -> void:
+func enter_home() -> void:
 	at_home = true
 	_path.clear()
 	_goal = Vector2i(-1, -1)
@@ -181,6 +181,13 @@ func _follow(dt: float) -> void:
 
 func _local(world_pos: Vector2) -> Vector2:
 	return get_parent().to_local(world_pos) if get_parent() else world_pos
+
+
+## Name, tint, home habitat cell and hunger as JSON-safe data. Where the settler stands is not saved:
+## it wakes at home and walks out again with the day plan.
+func to_save() -> Dictionary:
+	return {"name": settler_name, "suit": suit_color.to_html(false), "accent": accent_color.to_html(false),
+		"home": [home.cell.x, home.cell.y], "hungry": hungry}
 
 
 ## The unmet need, "No air" or "Hungry"; "" when all is well.

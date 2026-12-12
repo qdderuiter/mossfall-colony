@@ -20,6 +20,14 @@ func _on_setup() -> void:
 	box_height = 50.0
 
 
+func _save_fields() -> Dictionary:
+	return {"pantry": pantry}
+
+
+func _load_fields(d: Dictionary) -> void:
+	pantry = int(d.get("pantry", 0))
+
+
 func free_beds() -> int:
 	return BEDS - residents.size()
 

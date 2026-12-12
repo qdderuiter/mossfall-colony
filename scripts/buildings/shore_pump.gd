@@ -13,6 +13,14 @@ func _on_setup() -> void:
 	box_height = 30.0
 
 
+func _save_fields() -> Dictionary:
+	return {"timer": _timer}
+
+
+func _load_fields(d: Dictionary) -> void:
+	_timer = float(d.get("timer", 0.0))
+
+
 func can_be_tended() -> bool:
 	return true
 
