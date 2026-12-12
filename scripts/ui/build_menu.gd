@@ -240,6 +240,8 @@ func _draw() -> void:
 	for i in Buildings.CATEGORIES.size():
 		_draw_tab(i, accent)
 	var ids := card_ids()
+	if ids.is_empty():
+		draw_string(font, _grid_origin() + Vector2(0, 28.0), "Nothing to build here yet", HORIZONTAL_ALIGNMENT_CENTER, WIDTH - 2.0 * PAD, FONT_BODY, COL_DIM)
 	for i in ids.size():
 		if _card_visible(i):
 			_draw_card(ids[i], _card_rect(i), i == focus, accent)
