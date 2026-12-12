@@ -33,18 +33,20 @@ class Kit:
 		self.objs = []
 		self._mats = {}
 
-	def mat(self, name, col, rough=0.5, metal=0.0, emit=0.0, alpha=1.0):
-		key = (name, col, rough, metal, emit, alpha)
+	def mat(self, name, col, rough=0.5, metal=0.0, emit=0.0, alpha=1.0, linear=False):
+		"""`col` is sRGB; with linear=True it is linear RGB and goes into the shader as it is."""
+		key = (name, col, rough, metal, emit, alpha, linear)
 		if key in self._mats:
 			return self._mats[key]
+		rgb = col if linear else _lin(col)
 		m = bpy.data.materials.new(name)
 		m.use_nodes = True
 		b = m.node_tree.nodes["Principled BSDF"]
-		b.inputs["Base Color"].default_value = (*_lin(col), 1.0)
+		b.inputs["Base Color"].default_value = (*rgb, 1.0)
 		b.inputs["Roughness"].default_value = rough
 		b.inputs["Metallic"].default_value = metal
 		if emit:
-			b.inputs["Emission Color"].default_value = (*_lin(col), 1.0)
+			b.inputs["Emission Color"].default_value = (*rgb, 1.0)
 			b.inputs["Emission Strength"].default_value = emit
 		if alpha < 1.0:
 			b.inputs["Alpha"].default_value = alpha
@@ -207,8 +209,8 @@ def _drone_hub(k):
 
 
 def _solar(k):
-	cell = k.mat("solar_cell", (0.10, 0.17, 0.42), 0.25, 0.3)
-	frame = k.mat("solar_frame", (0.72, 0.74, 0.76), 0.35, 0.8)
+	cell = k.mat("solar_cell", (0.023, 0.093, 0.34), 0.25, 0.3, linear=True)  # deep cobalt
+	frame = k.mat("solar_frame", (0.87, 0.82, 0.67), 0.8, 0.0, linear=True)  # matte ivory, the dividers too
 	dark = k.mat("solar_post", SLATE, 0.5, 0.5)
 	_plinth(k, 1.2, 1.0, 0.07)
 	k.box("post", (0.12, 0.12, 0.55), (0, 0.1, 0.35), dark, bevel=0.015)
@@ -216,10 +218,13 @@ def _solar(k):
 	tracker.rotation_euler = (-0.5, 0, 0)
 	k.box("panel", (1.25, 0.82, 0.05), (0, 0, 0.0), frame, bevel=0.015, parent=tracker)
 	k.box("cells", (1.15, 0.72, 0.012), (0, 0, 0.03), cell, bevel=0.0, parent=tracker)
-	for i in range(-2, 3):  # grid lines
-		k.box("gridv", (0.012, 0.72, 0.014), (i * 0.23, 0, 0.034), frame, bevel=0.0, parent=tracker)
-	for j in (-1, 0, 1):
-		k.box("gridh", (1.15, 0.012, 0.014), (0, j * 0.18, 0.034), frame, bevel=0.0, parent=tracker)
+	# Dividers must cover a whole pixel at gameplay zoom (1.25x) or they drop out while the camera moves; the tilt
+	# foreshortens the horizontal ones to about a third, so those are wider.
+	column = 1.15 / 6  # six equal columns across the cells
+	for i in range(-2, 3):  # five dividers centred between them, none on the outer border
+		k.box("gridv", (0.02, 0.72, 0.014), (i * column, 0, 0.034), frame, bevel=0.0, parent=tracker)
+	for j in (-1, 0, 1):  # the three between the four rows
+		k.box("gridh", (1.15, 0.045, 0.014), (0, j * 0.18, 0.034), frame, bevel=0.0, parent=tracker)
 	k.box("inverter", (0.26, 0.2, 0.22), (0.46, 0.3, 0.17), k.mat("solar_box", HULL, 0.5, 0.2), bevel=0.02)
 
 
