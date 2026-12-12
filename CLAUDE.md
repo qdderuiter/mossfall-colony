@@ -1,6 +1,6 @@
 # Planet Colony Survivor: notes for Claude
 
-Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning. Own gameplay, rendering and Godot integration. Leave 3D assets to Codex unless the owner directs otherwise.
+Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning. Own gameplay and runtime implementation. Share Godot model integration with Codex. Leave 3D assets, visual quality and art direction to Codex unless the owner directs otherwise.
 
 ## Project
 - Original 2D semi-cozy colony sim/sandbox. You crash-land on a lush alien planet, mine, build and survive (power, day/night; there is no oxygen). Real time with pause and speed controls.
