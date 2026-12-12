@@ -14,9 +14,9 @@ const TITLE_H := 28.0
 const TAB_COLS := 3  # tabs sit in a grid of 3 per row
 const TAB_H := 32.0
 const COLS := 3  # cards per row
-const CARD_H := 176.0
+const CARD_H := 184.0
 const GRID_ROWS := 2  # rows shown at once; the grid scrolls to keep the focus visible
-const ICON := 64.0
+const ICON := 72.0
 const INFO_H := 140.0
 const HINT_H := 24.0
 const FONT_TITLE := 18
@@ -41,6 +41,7 @@ const PLACE_TEXT := {
 const HINT_TEXT := "Q E tabs   arrows choose   Space pick   Esc close"
 
 var player: Player
+var icons: ModelIcons  # set by the HUD; swatches are drawn without it
 var tab := 0
 var focus := 0
 var _scroll_row := 0
@@ -300,8 +301,11 @@ func _draw_card(id: String, r: Rect2, focused: bool, accent: Color) -> void:
 		y += 18.0
 
 
-## The building's picture. A colour swatch until the model icons exist.
+## The building's picture: its rendered model, or a colour swatch while that is not ready.
 func _draw_icon(id: String, r: Rect2) -> void:
+	if icons != null:
+		draw_texture_rect(icons.icon_for(id), r, false)
+		return
 	var sb := _glass(10, Buildings.def(id).color, Buildings.def(id).color.lightened(0.3))
 	draw_style_box(sb, r)
 

@@ -849,6 +849,15 @@ func _test_building_data() -> void:
 		for id in Buildings.in_category(cat):
 			covered += 1 if seen.get(id, 0) == 1 else 100
 	check(covered == Buildings.menu_ids().size(), "in_category covers every menu id exactly once")
+	var icons := ModelIcons.new()
+	add_child(icons)
+	var icons_ok := true
+	for id in Buildings.menu_ids():
+		var tex := icons.icon_for(id)
+		icons_ok = icons_ok and tex != null and tex.get_width() > 0
+	check(icons_ok, "ModelIcons gives every menu building a texture (the colour swatch when headless)")
+	check(icons.icon_for("crate") == icons.icon_for("crate") and not icons.is_ready("crate"), "headless icons are cached swatches, never rendered")
+	icons.queue_free()
 	check(Buildings.category_of("crash_pod") == "" and not "crash_pod" in Buildings.menu_ids(), "the crash pod is not in the menu")
 	check(Buildings.size_of("crate", 0) == Vector2i.ONE and Buildings.size_of("crate", 3) == Vector2i.ONE, "buildings default to 1x1")
 	check(Buildings.place_rule("crate") == "land" and Buildings.place_rule("drill") == "deposit", "place rule defaults: land, and deposit for drills")

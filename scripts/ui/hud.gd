@@ -13,6 +13,7 @@ const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q
 
 var players: Array[Player] = []
 var menus: Array[BuildMenu] = []
+var icons := ModelIcons.new()
 var _panel: Control
 var _msg_label: Label
 var _msg_time := 0.0
@@ -23,6 +24,9 @@ var _help: Label
 
 
 func _ready() -> void:
+	icons.name = "ModelIcons"
+	add_child(icons)
+	icons.request_all()  # rendered a few per frame in the background, ready before the first B
 	_panel = Control.new()
 	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -87,6 +91,7 @@ func add_player(p: Player) -> void:
 	_info_labels.append(info)
 	var menu := BuildMenu.new()
 	menu.player = p
+	menu.icons = icons
 	menu.name = "BuildMenu%d" % p.player_index
 	add_child(menu)
 	p.menu = menu
