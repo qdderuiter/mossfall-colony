@@ -118,7 +118,7 @@ func _info_for(p: Player) -> String:
 	if p.build_mode:
 		var id := p.selected_building()
 		return "BUILD  %s  (%d/%d)\nCost: %s" % [Buildings.DEFS[id].name, p.build_index + 1,
-			Buildings.ORDER.size(), Buildings.cost_text(id, p.inventory)]
+			Buildings.menu_ids().size(), Buildings.cost_text(id, p.inventory)]
 	if p.world == null:
 		return ""
 	var b := p.world.building_at(p.target_cell)

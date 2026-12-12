@@ -25,6 +25,9 @@ func _ready() -> void:
 	print("3D models")
 	_test_models()
 
+	print("Building data")
+	_test_building_data()
+
 	print("World generation")
 	for s in [1, 2, 3, 42, 1234]:
 		var g := WorldGen.new().generate(s)
@@ -188,6 +191,7 @@ func _test_buildings(main: Node) -> void:
 	await get_tree().physics_frame
 	Input.action_release("p1_build")
 	check(p.build_mode, "B enters build mode")
+	p.build_index = Buildings.menu_ids().find("crate")
 	Input.action_press("p1_use")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -482,6 +486,43 @@ func _big_rock_within(g: WorldGen, c: Vector2i, radius: int) -> bool:
 			if not d.is_empty() and d.type == "rock" and d.size == 2:
 				return true
 	return false
+
+
+## Menu data: categories, sizes, footprints, costs and models of every building in the build menu.
+func _test_building_data() -> void:
+	var seen := {}
+	var all_ok := true
+	for id in Buildings.menu_ids():
+		var cat := Buildings.category_of(id)
+		all_ok = all_ok and cat in Buildings.CATEGORIES and Buildings.CATEGORY_NAMES.has(cat)
+		all_ok = all_ok and ResourceLoader.exists(Buildings.DEFS[id].model)
+		for item: String in Buildings.DEFS[id].cost:
+			all_ok = all_ok and Items.ITEMS.has(item)
+		seen[id] = seen.get(id, 0) + 1
+	check(all_ok, "every menu building has a category, an existing model and cost items that exist")
+	var covered := 0
+	for cat in Buildings.CATEGORIES:
+		for id in Buildings.in_category(cat):
+			covered += 1 if seen.get(id, 0) == 1 else 100
+	check(covered == Buildings.menu_ids().size(), "in_category covers every menu id exactly once")
+	check(Buildings.category_of("crash_pod") == "" and not "crash_pod" in Buildings.menu_ids(), "the crash pod is not in the menu")
+	check(Buildings.size_of("crate", 0) == Vector2i.ONE and Buildings.size_of("crate", 3) == Vector2i.ONE, "buildings default to 1x1")
+	check(Buildings.place_rule("crate") == "land" and Buildings.place_rule("drill") == "deposit", "place rule defaults: land, and deposit for drills")
+	check(Buildings.power_of("drill") == -3.0 and Buildings.power_of("solar") == 8.0 and Buildings.power_of("crate") == 0.0, "power_of is signed")
+	check(not Buildings.is_rotatable("crate") and Buildings.machine_of("crate") == "" and Buildings.unlock_of("crate").is_empty(), "missing optional fields have defaults")
+	check(Buildings.footprint("crate", Vector2i(4, 5), 0) == [Vector2i(4, 5)], "a 1x1 footprint is its anchor cell")
+	# Size helpers on a test-only def (restored right after).
+	Buildings.test_defs["_test_2x1"] = {"name": "t", "cost": {}, "size": Vector2i(2, 1), "model": "", "color": Color.WHITE}
+	check(Buildings.size_of("_test_2x1", 0) == Vector2i(2, 1) and Buildings.size_of("_test_2x1", 1) == Vector2i(1, 2) \
+		and Buildings.size_of("_test_2x1", 2) == Vector2i(2, 1) and Buildings.size_of("_test_2x1", 3) == Vector2i(1, 2), "size_of swaps x and y on odd rotations")
+	check(Buildings.is_rotatable("_test_2x1"), "a 2x1 is rotatable by default")
+	Buildings.test_defs["_test_2x2"] = {"name": "t", "cost": {}, "size": Vector2i(2, 2), "model": "", "color": Color.WHITE}
+	var fp := Buildings.footprint("_test_2x2", Vector2i(10, 10), 0)
+	var distinct := {}
+	for c in fp:
+		distinct[c] = true
+	check(fp.size() == 4 and distinct.size() == 4 and Vector2i(11, 11) in fp, "a 2x2 footprint has four distinct cells")
+	Buildings.test_defs.clear()
 
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.

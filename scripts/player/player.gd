@@ -145,11 +145,11 @@ func pass_out() -> void:
 
 
 func selected_building() -> String:
-	return Buildings.ORDER[build_index]
+	return Buildings.menu_ids()[build_index]
 
 
 func _process_build() -> void:
-	var n := Buildings.ORDER.size()
+	var n := Buildings.menu_ids().size()
 	if Input.is_action_just_pressed(_prefix + "next"):
 		build_index = (build_index + 1) % n
 	if Input.is_action_just_pressed(_prefix + "prev"):
