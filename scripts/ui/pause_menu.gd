@@ -183,7 +183,12 @@ func _build_card() -> void:
 	box.add_child(sky)
 	box.add_child(_stat_row("Buildings", str(buildings), MenuTheme.BADGE_COLORS[0]))
 	box.add_child(_stat_row("Settlers", str(settlers), MenuTheme.BADGE_COLORS[2]))
-	box.add_child(_stat_row("Power", "%d / %d" % [roundi(world.power.supply), roundi(world.power.demand)], MenuTheme.BADGE_COLORS[1]))
+	var supply := 0.0  # summed here, so the card is right even before the grid's first update
+	var demand := 0.0
+	for b: Building in world.buildings.values():
+		supply += b.power_output()
+		demand += b.power_use()
+	box.add_child(_stat_row("Power", "%d / %d" % [roundi(supply), roundi(demand)], MenuTheme.BADGE_COLORS[1]))
 	_card.add_child(box)
 
 
