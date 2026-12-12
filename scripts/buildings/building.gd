@@ -18,6 +18,7 @@ var world: World
 var storage: Inventory  # items others can take out (drills, smelters, crates)
 var box_height := 34.0
 var tended_by: Settler = null  # the settler assigned to work here (see Colony.assign_job)
+var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is placed
 
 
 func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
@@ -32,6 +33,7 @@ func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
 	shape.shape = rect
 	shape.position = Vector2(0, -4)
 	add_child(shape)
+	zone_mult = Buildings.zone_mult(id, world.gen, cells())
 	_on_setup()
 
 
@@ -80,6 +82,9 @@ func tended_text() -> String:
 	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
 		return "Tended by " + tended_by.settler_name
 	return ""
+## "+25% sunny flat" while a zone bonus is active, for info lines.
+func bonus_text() -> String:
+	return Buildings.zone_bonus_text(id, world.gen, cells())
 
 
 ## Called when a player presses use on this building. Returns a short message.

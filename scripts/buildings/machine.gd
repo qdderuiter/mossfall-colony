@@ -81,7 +81,7 @@ func _tick(dt: float) -> void:
 	if not working():
 		progress = 0.0
 		return
-	progress += dt * power_ratio() * tend_mult()
+	progress += dt * power_ratio() * zone_mult * tend_mult()
 	var time: float = _recipe().time
 	if progress < time:
 		return
@@ -163,6 +163,9 @@ func info_text() -> String:
 	var why := status()
 	if tended_text() != "":
 		s += "  [%s]" % tended_text()
+	var bonus := bonus_text()
+	if bonus != "":
+		s += "  (%s)" % bonus
 	return s + ("  [%s]" % why if why != "" else "")
 
 

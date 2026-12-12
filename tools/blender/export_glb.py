@@ -338,7 +338,7 @@ def _export_plain(objs, path):
 
 
 BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "oxygen_gen", "crash_pod", "drone",
-	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "habitat", "signal_spire"]
+	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "signal_spire"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
 
