@@ -11,6 +11,14 @@ func _on_setup() -> void:
 	box_height = 60.0
 
 
+func _save_fields() -> Dictionary:
+	return {"filter": filter}
+
+
+func _load_fields(d: Dictionary) -> void:
+	filter = d.get("filter", "")
+
+
 func storage_rank() -> int:
 	return RANK_SILO
 

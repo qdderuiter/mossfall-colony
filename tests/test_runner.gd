@@ -1601,6 +1601,7 @@ func _test_save() -> void:
 	(placed.burner_gen as BurnerGen)._tick(7.0)
 	(placed.crate as Building).storage.add("regolith", 33)
 	(placed.silo as Building).storage.add("iron_plate", 12)
+	placed.silo.filter = "iron_plate"
 	(placed.drill as Building).storage.add((placed.drill as Drill).item_id(), 6)
 	(placed.oxygen_gen as OxygenGen).water = 4
 	(placed.oxygen_gen as OxygenGen).oxygen = 250.0
@@ -1631,6 +1632,7 @@ func _test_save() -> void:
 	var sm2 := world.find_building("smelter") as Machine
 	check(sm2.recipe == "copper_wire" and sm2.inputs.get("copper_ore") == 3 and is_equal_approx(sm2.progress, 1.5) and sm2.storage.count("copper_wire") == 4, "the smelter keeps recipe, inputs, progress and output")
 	check(world.find_building("crate").storage.count("regolith") == 33 and world.find_building("silo").storage.count("iron_plate") == 12, "crate and silo keep their stacks")
+	check(world.find_building("silo").filter == "iron_plate", "the silo keeps its filter")
 	var bg := world.find_building("burner_gen") as BurnerGen
 	check(bg.fuel_count() == 4 and bg._left > 0.0, "the burner keeps its fuel and the burning unit")
 	check((world.find_building("signal_spire") as SignalSpire).delivered.get("frame") == 7 and is_equal_approx((world.find_building("signal_spire") as SignalSpire).charge, 12.5), "the spire keeps its parts and charge")
