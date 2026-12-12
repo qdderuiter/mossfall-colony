@@ -87,6 +87,12 @@ func _ready() -> void:
 	check(help.visible, "H shows the help text")
 	hud._unhandled_input(key)
 	check(not help.visible, "H hides the help text again")
+	check("Processing" in help.text and "15 Regolith" in help.text and "5 Iron ore" in help.text, "help lists the smelter tab and its first cost")
+	var smelter_def: Dictionary = Buildings.def("smelter").duplicate()
+	smelter_def.cost = {"regolith": 21, "iron_ore": 7}
+	Buildings.test_defs["smelter"] = smelter_def
+	check("21 Regolith" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
+	Buildings.test_defs.clear()
 
 	main.queue_free()
 	await get_tree().process_frame
@@ -939,6 +945,13 @@ func _test_production(main: Node) -> void:
 	var taken: Array = []
 	var near := world.gen.spawn_cell + Vector2i(6, 0)
 	# Data
+	var plate: Dictionary = Recipes.RECIPES.iron_plate
+	check(plate.machine == "smelter" and plate["in"] == {"iron_ore": 1} and plate.out == {"iron_plate": 1}, "iron plate is a 1-to-1 smelter recipe")
+	var smelter_info: String = Buildings.def("smelter").info
+	check("1 iron ore makes 1 iron plate" in smelter_info and "pick a recipe" in smelter_info, "smelter card teaches the first recipe")
+	var info_w: float = BuildMenu.WIDTH - 2.0 * BuildMenu.PAD - 16.0  # card inner width, as in _draw_info
+	var info_size := ThemeDB.fallback_font.get_multiline_string_size(smelter_info, HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_BODY)
+	check(info_size.y <= 3.0 * ThemeDB.fallback_font.get_height(BuildMenu.FONT_BODY) + 1.0, "smelter card text fits in 3 lines")
 	for r in Recipes.RECIPES:
 		var rec: Dictionary = Recipes.RECIPES[r]
 		check(rec.time > 0.0, "recipe %s has a time" % r)
