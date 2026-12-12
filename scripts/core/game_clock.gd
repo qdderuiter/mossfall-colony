@@ -4,11 +4,14 @@ extends Node
 ## while players still walk at normal speed. Autoloaded as `GameClock`.
 
 signal speed_changed(speed: float)
+## A new in-game day began (the day number just reached).
+signal day_started(day: int)
 
 const SPEEDS := [0.0, 1.0, 2.0, 3.0, 5.0]
 
 var speed_index := 1
 var elapsed := 0.0  # total game seconds
+var _last_day := 1
 
 ## One full day in game seconds (10 minutes at 1x). Runs start in the morning.
 const DAY_LENGTH := 600.0
@@ -36,9 +39,20 @@ func daylight() -> float:
 	return 1.0
 
 
+## Minutes since midnight in the current day.
+func minutes_of_day() -> int:
+	return int(time_of_day() * 24.0 * 60.0)
+
+
 func clock_text() -> String:
-	var minutes := int(time_of_day() * 24.0 * 60.0)
+	var minutes := minutes_of_day()
 	return "Day %d  %02d:%02d" % [day_number(), minutes / 60, minutes % 60]
+
+
+## Forget the day that was last announced; call after jumping `elapsed` (a loaded save) so no
+## `day_started` fires for the jump.
+func sync_day() -> void:
+	_last_day = day_number()
 
 
 func speed() -> float:
@@ -56,9 +70,15 @@ func set_speed_index(i: int) -> void:
 
 func _process(delta: float) -> void:
 	elapsed += scaled(delta)
+	var day := day_number()
+	if day > _last_day:
+		_last_day = day
+		day_started.emit(day)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameSession.menu_open:  # the pause menu owns the speed while it is open
+		return
 	if event.is_action_pressed("game_pause"):
 		set_speed_index(1 if speed_index == 0 else 0)
 	elif event.is_action_pressed("game_faster"):

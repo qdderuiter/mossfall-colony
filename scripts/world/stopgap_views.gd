@@ -43,6 +43,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	for s in world.colony.settlers:
 		add_settler(s)
 	world.deposit_depleted.connect(refresh_prop)
+	world.deposit_restored.connect(refresh_prop)
 	world.building_placed.connect(_on_building_placed)
 	world.building_removed.connect(_on_building_removed)
 

@@ -4,6 +4,12 @@ class_name GameSession
 ## Chosen character id per player, index 0 is player 1.
 static var character_ids: Array[String] = []
 
+## Save data (see SaveSystem) the next run should start from. The menus fill it, `main.gd` consumes and clears it.
+static var pending_load: Dictionary = {}
+
+## True while the pause menu is open: the players ignore input and the clock keys are off.
+static var menu_open := false
+
 
 static func set_character(player_index: int, id: String) -> void:
 	while character_ids.size() < player_index:
