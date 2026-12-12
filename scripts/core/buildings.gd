@@ -36,7 +36,7 @@ const DEFS := {
 		"power": 3,
 		"machine": "smelter",
 		"color": Color(0.45, 0.42, 0.48),
-		"info": "Heat recipes: plates, wire, glass, bars. Use to load inputs and collect goods; use again to pick a recipe.",
+		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. Use to load and collect; use again to pick a recipe.",
 	},
 	"refinery": {
 		"category": "processing",

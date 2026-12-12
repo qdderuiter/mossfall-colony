@@ -16,7 +16,8 @@ const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
-const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
+const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var menus: Array[BuildMenu] = []
@@ -33,6 +34,21 @@ var _info_labels: Array[Label] = []
 var _help: Label
 var goal_overlay: GoalOverlay
 var colony_log: ColonyLog
+
+
+## The full help text; the smelter line is built from the building data so its cost never goes stale.
+func help_text() -> String:
+	return HELP_HEAD + _smelter_help_line() + "\n" + HELP_TAIL
+
+
+## "Smelter: B, Processing tab (2)  15 Regolith + 5 Iron ore", from the smelter definition.
+func _smelter_help_line() -> String:
+	var cat := Buildings.category_of("smelter")
+	var parts: Array[String] = []
+	var cost: Dictionary = Buildings.def("smelter").cost
+	for item: String in cost:
+		parts.append("%d %s" % [cost[item], Items.item_name(item)])
+	return "Smelter: B, %s tab (%d)  %s" % [Buildings.CATEGORY_NAMES[cat], Buildings.CATEGORIES.find(cat) + 1, " + ".join(parts)]
 
 
 func _ready() -> void:
@@ -64,7 +80,7 @@ func _ready() -> void:
 	add_child(_big_label)
 	# Instructions stay hidden; a small hint tells how to open them.
 	_help = Label.new()
-	_help.text = HELP_TEXT
+	_help.text = help_text()
 	_help.position = Vector2(16, 52)
 	_help.visible = false
 	_help.add_theme_font_size_override("font_size", 15)
