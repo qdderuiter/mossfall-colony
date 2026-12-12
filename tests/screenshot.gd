@@ -51,9 +51,6 @@ func _ready() -> void:
 		main.world.terrain_view.zone_overlay_user = true
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
-	if args.has("toast"):
-		var g: Dictionary = Goals.GOALS[int(args.toast) - 1]
-		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
 	if args.get("log", "0") == "1":
 		main.get_node("Logic/Objects/Player1").log_open = true
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
@@ -66,6 +63,11 @@ func _ready() -> void:
 		_start_ghost(main, args.ghost)
 	cam.snap_to_target()
 	for i in int(args.get("frames", "90")):
+		await get_tree().process_frame
+	if args.has("toast"):  # shown last, because toasts run on real time and slow frames would expire it
+		var g: Dictionary = Goals.GOALS[int(args.toast) - 1]
+		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
+		main.hud.goal_overlay.toasts[0].age = GoalOverlay.TOAST_SECONDS * 0.5  # fully faded in, whatever the frame time
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(args.get("out", "/tmp/shot.png"))

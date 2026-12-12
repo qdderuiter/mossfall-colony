@@ -110,7 +110,7 @@ func _draw_toast(t: Dictionary) -> void:
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT).x
 	var w := tw + 44.0
 	var rise := (1.0 - fade) * -10.0
-	var r := Rect2(Vector2((size.x - w) * 0.5, TOAST_Y + rise), Vector2(w, TOAST_H))
+	var r := Rect2(Vector2((get_viewport_rect().size.x - w) * 0.5, TOAST_Y + rise), Vector2(w, TOAST_H))  # the viewport, since the HUD parent may have no size
 	MenuTheme.draw_gradient_bar(self, r.grow(2.0), Color(0, 0, 0, 0.25 * fade), Color(0, 0, 0, 0.25 * fade))
 	MenuTheme.draw_gradient_bar(self, r, Color(MenuTheme.SUN, fade), Color(COL_TOAST_END, fade))
 	draw_string(font, Vector2(r.position.x + 22.0, r.position.y + TOAST_H * 0.5 + TOAST_FONT * 0.35), text,
