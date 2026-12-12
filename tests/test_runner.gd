@@ -14,7 +14,12 @@ func check(cond: bool, what: String) -> void:
 		printerr("  FAIL ", what)
 
 
+const TEST_SAVE_DIR := "user://test_saves"
+
+
 func _ready() -> void:
+	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
+	_clear_test_saves()
 	print("Inventory")
 	var inv := Inventory.new(2)
 	check(inv.add("regolith", 60) == 0, "60 regolith fits in 2 slots")
@@ -162,8 +167,13 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await _test_colony()
 	await _test_save()
+	await _test_save_files()
+	await _test_save_deposits()
+	await _test_save_run()
+	await _test_pause_menu()
 	await _test_sim()
 	await _test_menus()
+	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
 	get_tree().quit(1 if failures else 0)
@@ -712,12 +722,24 @@ func _test_menus() -> void:
 	for b in menu.buttons.values():
 		labels.append(b.text)
 	check(labels == ["SINGLE PLAYER", "MULTIPLAYER", "SETTINGS", "QUIT"], "main menu has the four options %s" % [labels])
+	check(not menu.buttons.has("continue") and not menu.buttons.has("load"), "no Continue or Load game without a save")
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel != null and not menu._menu.visible, "settings panel opens in place of the menu")
 	menu._close_panel()
 	check(menu._panel == null and menu._menu.visible, "back closes the settings panel")
 	menu.queue_free()
+	await get_tree().process_frame
+	SaveSystem.write(1, {"world": {}, "players": [], "summary": {}})
+	var menu2: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	add_child(menu2)
+	await get_tree().process_frame
+	check(menu2.buttons.has("continue") and menu2.buttons.has("load") and menu2.buttons.keys()[0] == "continue", "with a save the main menu shows Continue first, and Load game")
+	menu2._on_load()
+	await get_tree().process_frame
+	check(menu2._panel != null and not menu2._menu.visible, "Load game opens the slot panel")
+	menu2.queue_free()
+	SaveSystem.delete(1)
 
 	check(GameSession.character_for(1).id == Characters.PRESETS[0].id, "default character is the first preset")
 	var sel: Control = load("res://scenes/menu/character_select.tscn").instantiate()
@@ -1644,6 +1666,194 @@ func _test_save() -> void:
 	check(world.colony.settlers[0].suit_color.to_html(false) == Characters.SETTLER_TINTS[0].suit.to_html(false), "the settler keeps its tint (8-bit)")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _clear_test_saves() -> void:
+	for slot in range(SaveSystem.AUTOSAVE, SaveSystem.SLOTS + 1):
+		SaveSystem.delete(slot)
+
+
+## SaveSystem: slot files, summaries, newest slot, damaged files.
+func _test_save_files() -> void:
+	print("Save files")
+	_clear_test_saves()
+	check(not SaveSystem.has_any() and SaveSystem.newest_slot() == -1, "no saves at the start")
+	check(SaveSystem.summary(1).empty and SaveSystem.summary(1).text == "Empty", "an empty slot says Empty")
+	var data := {"world": {"seed": 7}, "players": [], "summary": {"day": 4, "minutes": 14 * 60 + 20, "buildings": 23, "settlers": 3}}
+	check(SaveSystem.write(2, data) == OK, "write a slot")
+	var back := SaveSystem.read(2)
+	check(back.world.seed == 7 and back.format == SaveSystem.FORMAT and back.has("saved_at") and back.has("game_version"), "a slot reads back what was written, plus format and time")
+	var info := SaveSystem.summary(2)
+	check(not info.empty and info.text.begins_with("Day 4, 14:20 \u00b7 23 buildings \u00b7 3 settlers \u00b7 saved "), "summary line: " + info.text)
+	check(not FileAccess.file_exists(SaveSystem.slot_path(2) + ".tmp"), "no .tmp file is left behind")
+	SaveSystem.write(SaveSystem.AUTOSAVE, data)
+	SaveSystem.write(2, data)  # overwriting a used slot works
+	check(SaveSystem.has_any(), "has_any with saves")
+	var file := FileAccess.open(SaveSystem.slot_path(3), FileAccess.WRITE)
+	file.store_string("{ this is not json")
+	file.close()
+	check(SaveSystem.read(3).is_empty() and SaveSystem.summary(3).empty, "a damaged file reads as empty")
+	file = FileAccess.open(SaveSystem.slot_path(1), FileAccess.WRITE)
+	file.store_string("[1, 2]")
+	file.close()
+	check(SaveSystem.read(1).is_empty(), "JSON that is not a save reads as empty")
+	var a := SaveSystem.read(SaveSystem.AUTOSAVE)
+	a["saved_at"] = int(a.saved_at) + 100
+	file = FileAccess.open(SaveSystem.slot_path(SaveSystem.AUTOSAVE), FileAccess.WRITE)
+	file.store_string(JSON.stringify(a))
+	file.close()
+	check(SaveSystem.newest_slot() == SaveSystem.AUTOSAVE, "newest_slot picks the latest saved_at")
+	SaveSystem.delete(SaveSystem.AUTOSAVE)
+	check(SaveSystem.newest_slot() == 2, "after deleting it the next newest is found")
+	_clear_test_saves()
+	await get_tree().process_frame
+
+
+## Changed deposits and ground pickups survive a snapshot into a fresh world; version 1 data still loads.
+func _test_save_deposits() -> void:
+	print("Save: deposits and pickups")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var cells: Array[Vector2i] = []
+	for c in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and not Items.is_tree("iron"):
+			cells.append(c)
+			if cells.size() == 2:
+				break
+	var emptied := cells[0]
+	var scratched := cells[1]
+	while not world.deposit_at(emptied).is_empty():
+		world.hit_deposit(emptied)
+	var left: int = world.deposit_at(scratched).hits - 1
+	world.hit_deposit(scratched)
+	var pickup := preload("res://scripts/world/pickup.gd").new()
+	pickup.item_id = "iron_ore"
+	pickup.global_position = world.center_of(world.gen.spawn_cell + Vector2i(3, 3))
+	main.objects.add_child(pickup)
+	var pickup_at := pickup.global_position
+	var snap := world.snapshot()
+	var parsed = JSON.parse_string(JSON.stringify(snap))
+	check(parsed.version == World.SAVE_VERSION and parsed.deposits.size() == 2, "snapshot lists the two changed deposits")
+	main.queue_free()
+	await get_tree().process_frame
+	var fresh := await _fresh_run()
+	var w2: World = fresh.world
+	check(not w2.deposit_at(emptied).is_empty(), "a fresh world still has the deposit that was used up")
+	w2.restore(parsed)
+	check(w2.deposit_at(emptied).is_empty(), "restore: the used up deposit is gone")
+	check(w2.deposit_at(scratched).get("hits", -1) == left, "restore: the scratched deposit keeps its hits (%d)" % left)
+	var again = JSON.parse_string(JSON.stringify(w2.snapshot()))
+	check(JSON.stringify(again.deposits) == JSON.stringify(parsed.deposits), "same deposit changes after restore %s %s" % [again.deposits, parsed.deposits])
+	var loose := fresh.get_tree().get_nodes_in_group("pickups")
+	check(loose.size() == 1 and loose[0].item_id == "iron_ore" and loose[0].global_position.distance_to(pickup_at) < 0.5, "the ground pickup is back where it was")
+	w2.restore(parsed)
+	await get_tree().process_frame
+	check(fresh.get_tree().get_nodes_in_group("pickups").size() == 1, "restoring twice does not duplicate pickups")
+	var old: Dictionary = parsed.duplicate()
+	old.erase("deposits")
+	old.erase("pickups")
+	old["version"] = 1
+	w2.restore(old)
+	check(w2.deposit_at(emptied).is_empty() and w2.buildings.size() == parsed.buildings.size(), "a version 1 snapshot (no deposits) still restores")
+	var unchanged: Dictionary = parsed.duplicate()
+	unchanged["deposits"] = []
+	w2.restore(unchanged)
+	check(not w2.deposit_at(emptied).is_empty() and w2.deposit_at(scratched).hits == Items.DEPOSITS.iron.hits, "restoring a snapshot with no changes puts used deposits back")
+	fresh.queue_free()
+	await get_tree().process_frame
+
+
+## A whole run saved from one main scene loads into another: players, buildings, time.
+func _test_save_run() -> void:
+	print("Save: full run load")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(world.gen.spawn_cell + Vector2i(4, 2))
+	p.oxygen = 61.5
+	p.facing = Vector2.LEFT
+	p.inventory = Inventory.new(8)
+	p.inventory.add("iron_ore", 5)
+	GameSession.set_character(1, Characters.PRESETS[1].id)
+	GameClock.elapsed = 123.0
+	var spot := _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(-5, 0))
+	world.place_building("crate", spot)
+	var count := world.buildings.size()
+	var data: Dictionary = main.save_data()
+	var player_data: Dictionary = JSON.parse_string(JSON.stringify(data)).players[0]
+	check(player_data.character == Characters.PRESETS[1].id and is_equal_approx(float(player_data.oxygen), 61.5), "player save has character and oxygen %s" % [player_data])
+	var pos := p.global_position
+	check(main.save_to(1), "main saves into slot 1")
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.set_character(1, Characters.PRESETS[0].id)
+	GameClock.elapsed = 0.0
+	GameSession.pending_load = SaveSystem.read(1)
+	var loaded: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(loaded)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var w2: World = loaded.world
+	var p2: Player = loaded.get_node("Logic/Objects/Player1")
+	check(GameSession.pending_load.is_empty(), "pending_load is cleared once used")
+	check(w2.buildings.size() == count, "the loaded run has the same buildings (%d)" % count)
+	var pods := 0
+	for b: Building in w2.buildings.values():
+		if b.id == "crash_pod":
+			pods += 1
+	check(pods == 1, "exactly one crash pod after loading")
+	check(absf(GameClock.elapsed - 123.0) < 1.0, "elapsed time is back (%f)" % GameClock.elapsed)
+	check(p2.global_position.distance_to(pos) < 1.0 and w2.cell_of(p2.global_position) == w2.cell_of(pos), "the player is at the saved spot %s %s" % [p2.global_position, pos])
+	check(absf(p2.oxygen - 61.5) < 1.0 and p2.inventory.count("iron_ore") == 5 and p2.facing == Vector2.LEFT, "oxygen, inventory and facing are back")
+	check(GameSession.character_for(1).id == Characters.PRESETS[1].id, "the saved character is chosen again")
+	check(w2.building_at(spot) != null, "the crate is where it was placed")
+	loaded.queue_free()
+	await get_tree().process_frame
+	GameSession.set_character(1, Characters.PRESETS[0].id)
+	_clear_test_saves()
+
+
+## Esc opens the pause menu only when nothing else is open; Esc again closes it.
+func _test_pause_menu() -> void:
+	print("Pause menu")
+	var main := await _fresh_run()
+	GameClock.set_speed_index(2)
+	var pm: PauseMenu = main.pause_menu
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var esc := InputEventAction.new()
+	esc.action = "p1_cancel"
+	esc.pressed = true
+	pm._unhandled_input(esc)
+	check(pm.is_open and GameClock.speed_index == 0 and GameSession.menu_open, "Esc opens the pause menu and stops time")
+	check(pm._root.visible, "the menu is visible")
+	pm._unhandled_input(esc)
+	check(not pm.is_open and GameClock.speed_index == 2 and not GameSession.menu_open, "Esc again closes it and restores the speed")
+	p.start_placing("crate")
+	pm._unhandled_input(esc)
+	check(not pm.is_open, "Esc while placing does not open the menu")
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE and not pm.is_open, "Esc while placing cancels the placement")
+	p.open_menu()
+	pm._unhandled_input(esc)
+	check(not pm.is_open, "Esc with the build panel open does not open the pause menu")
+	p.close_build()
+	pm.open()
+	var before := p.global_position
+	Input.action_press("p1_right")
+	for i in 10:
+		await get_tree().physics_frame
+	Input.action_release("p1_right")
+	check(p.global_position.distance_to(before) < 0.5, "the player stands still while the menu is open")
+	pm._show_slots(true)
+	pm._unhandled_input(esc)
+	check(pm.is_open and pm._page == "main", "Esc in the slot list steps back to the main page")
+	pm.close()
+	main.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
 
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.

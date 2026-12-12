@@ -1,7 +1,8 @@
 extends Node3D
 ## Sets up a run: generates the world, spawns the player, wires the HUD. The game logic lives in
 ## the hidden 2D `Logic` layer (World, Objects with the players and buildings); everything
-## you see is 3D: terrain chunks, sun, camera and the stop-gap views.
+## you see is 3D: terrain chunks, sun, camera and the stop-gap views. A run starts new, or from
+## `GameSession.pending_load` (a save); this node also writes saves and owns the pause menu.
 
 @export var world_seed := 0  # 0 = random each run
 
@@ -13,6 +14,7 @@ var gen: WorldGen
 var camera: CameraRig
 var light: WorldLight
 var views: StopgapViews
+var pause_menu: PauseMenu
 
 
 func _process(_delta: float) -> void:
@@ -20,21 +22,27 @@ func _process(_delta: float) -> void:
 
 
 func _ready() -> void:
+	var save := GameSession.pending_load
+	GameSession.pending_load = {}
+	GameSession.menu_open = false
 	GameClock.elapsed = 0.0
 	GameClock.set_speed_index(1)
-	var s := world_seed if world_seed != 0 else randi()
+	var s := int(save.world.seed) if not save.is_empty() else (world_seed if world_seed != 0 else randi())
 	gen = WorldGen.new().generate(s)
 	world.objects_parent = objects
 	world.build(gen)
-	world.place_building("crash_pod", gen.spawn_cell)
+	if save.is_empty():
+		world.place_building("crash_pod", gen.spawn_cell)  # a save already holds the pod
+	else:
+		world.restore(save.world)
+		GameClock.sync_day()
 	$Terrain.add_child(world.terrain_view)
 	light = WorldLight.new()
 	add_child(light)
 	views = StopgapViews.new()
 	add_child(views)
 	views.setup(world, world.terrain_view)
-	var c1 := GameSession.character_for(1)  # chosen on the character select screen
-	var p1 := spawn_player(1, c1.suit, c1.accent)
+	var p1 := _spawn_players(save)
 	camera = CameraRig.new()
 	camera.player = p1
 	camera.terrain = world.terrain_view
@@ -46,7 +54,29 @@ func _ready() -> void:
 	ambience.world = world
 	ambience.player = p1
 	add_child(ambience)
+	pause_menu = PauseMenu.new()
+	pause_menu.main = self
+	add_child(pause_menu)
+	GameClock.day_started.connect(_on_day_started)
 	print("World seed: ", s)
+
+
+## Player 1 (chosen on the character select screen) or every player in the save. Returns player 1.
+func _spawn_players(save: Dictionary) -> Player:
+	var saved: Array = save.get("players", [])
+	if saved.is_empty():
+		var c1 := GameSession.character_for(1)
+		return spawn_player(1, c1.suit, c1.accent)
+	var first: Player = null
+	for i in saved.size():
+		var pd: Dictionary = saved[i]
+		GameSession.set_character(i + 1, str(pd.get("character", Characters.PRESETS[0].id)))
+		var c := GameSession.character_for(i + 1)
+		var p := spawn_player(i + 1, c.suit, c.accent)
+		p.from_save(pd)
+		if first == null:
+			first = p
+	return first
 
 
 func spawn_player(index: int, suit: Color, accent: Color) -> Player:
@@ -63,3 +93,60 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 	if views != null:
 		views.add_player(p)
 	return p
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if GameSession.menu_open:
+		return
+	if event.is_action_pressed("quick_save"):
+		autosave()
+	elif event.is_action_pressed("quick_load"):
+		if SaveSystem.read(SaveSystem.AUTOSAVE).is_empty():
+			hud.show_message("No quick save yet")
+		else:
+			load_slot(SaveSystem.AUTOSAVE)
+
+
+func _on_day_started(_day: int) -> void:
+	autosave()
+
+
+# --- Saving and loading -------------------------------------------------------
+
+## The whole run as JSON-safe data: the world, every player and the line the slot list shows.
+func save_data() -> Dictionary:
+	var list: Array[Dictionary] = []
+	var players := get_tree().get_nodes_in_group("players")
+	players.sort_custom(func(a: Player, b: Player) -> bool: return a.player_index < b.player_index)
+	for p: Player in players:
+		list.append(p.to_save())
+	return {"world": world.snapshot(), "players": list, "summary": {"day": GameClock.day_number(),
+		"minutes": GameClock.minutes_of_day(), "buildings": world.buildings.size(),
+		"settlers": world.colony.settlers.size()}}
+
+
+## Writes the run into `slot` and tells the player.
+func save_to(slot: int) -> bool:
+	var ok := SaveSystem.write(slot, save_data()) == OK
+	hud.show_message("Saved" if ok else "Could not save")
+	return ok
+
+
+## Saves into the autosave slot (also used by F5, dawn and quitting).
+func autosave() -> bool:
+	return save_to(SaveSystem.AUTOSAVE)
+
+
+## Starts over from `d` (a SaveSystem.read result) by reloading the scene.
+func load_data(d: Dictionary) -> void:
+	GameSession.pending_load = d
+	get_tree().reload_current_scene()
+
+
+## Loads a slot, or says it can't.
+func load_slot(slot: int) -> void:
+	var d := SaveSystem.read(slot)
+	if d.is_empty():
+		hud.show_message("Nothing to load")
+		return
+	load_data(d)

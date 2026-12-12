@@ -3,7 +3,7 @@ extends Node
 ##   godot --path . res://tests/screenshot.tscn -- out=/tmp/shot.png seed=42 zoom=1.25
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
-## help=1 opens the H help panel.
+## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
@@ -50,6 +50,8 @@ func _ready() -> void:
 		main.world.terrain_view.zone_overlay_user = true
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
+	if args.get("pause", "0") == "1":
+		main.pause_menu.open()
 	if args.get("build_menu", "0") == "1":
 		_open_build_menu(main)
 	if args.has("ghost"):

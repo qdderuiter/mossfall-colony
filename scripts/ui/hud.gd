@@ -16,7 +16,7 @@ const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
-const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nZ  zones (veins, springs, fertile, sunny)\nR  rotate     Esc  cancel     X  remove\nThe menu does not pause the game\nMachines: use twice to pick a recipe\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nZ  zones (veins, springs, fertile, sunny)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var menus: Array[BuildMenu] = []
