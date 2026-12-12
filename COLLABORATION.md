@@ -2,11 +2,26 @@
 
 Before planning, read the [open issues](https://github.com/qdderuiter/planet-colony-survivor/issues). Sort by priority P1, P2, P3 and then numeric sequence. Within that order take the first ready story for your role. Keep existing claims and dependencies intact. Only the owner overrides priorities.
 
-| Owner | Scope |
-| --- | --- |
-| Codex | Blender generators, meshes, materials, rigs, animation, GLBs and related import files in tools/blender and assets/models |
-| Claude | Gameplay, scenes, terrain shaders, lighting, placement, model loading, UI, tests and integration |
-| Shared | Tracking only. Split work into linked stories with one writer per file. |
+## Responsibilities
+
+| Responsibility | Codex | Claude |
+| --- | :---: | :---: |
+| 3D modelling in Blender | ✅ | |
+| Materials and textures | ✅ | |
+| Character modelling and rigging | ✅ | |
+| 3D animations | ✅ | |
+| Building and environment models | ✅ | |
+| Model optimization and LODs | ✅ | |
+| Visual quality and art direction | ✅ | |
+| Gameplay mechanics | | ✅ |
+| Building logic and production chains | | ✅ |
+| Inventory and crafting | | ✅ |
+| AI and pathfinding | | ✅ |
+| UI and menus | | ✅ |
+| Save/load systems | | ✅ |
+| Godot model integration | Shared | Shared |
+
+Codex owns visual decisions and asset review against the reference. For shared integration Codex prepares the model, materials, animation and import settings. Claude wires them into scenes, gameplay, runtime rendering and tests. Agree on any overlapping files in the issue before editing. Both verify the result in Godot. Split shared trackers into linked stories with one writer per file.
 
 ## Start a session
 
