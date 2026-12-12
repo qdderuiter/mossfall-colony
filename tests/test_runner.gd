@@ -105,6 +105,8 @@ func _ready() -> void:
 	check(world.deposit_at(best).is_empty(), "%s deposit at %s is used up" % [dep_type, best])
 	check(p.inventory.count(item) == hits, "player picked up %d %s (has %d)" % [hits, item, p.inventory.count(item)])
 
+	_check_zones()
+
 	print("Building and drones")
 	await _test_buildings(main)
 
@@ -587,6 +589,45 @@ func _check_organic_placement() -> void:
 		check(float(open) / plains >= 0.35, "seed %d: open meadow share %.2f" % [s, float(open) / plains])
 		check(g.deposits.size() >= 2500 and g.deposits.size() <= 4500, "seed %d: total deposits %d" % [s, g.deposits.size()])
 		check(anchored >= rocks * 0.3, "seed %d: rocks sit near a big anchor rock (%d of %d)" % [s, anchored, rocks])
+
+
+## Zones: deterministic, a start iron and copper vein near spawn, valid sizes and ores, none on water.
+func _check_zones() -> void:
+	print("Zones")
+	var started := Time.get_ticks_msec()
+	for s in [1, 2, 3, 42]:
+		var g := WorldGen.new().generate(s)
+		var again := WorldGen.new().generate(s)
+		check(g.zone_id == again.zone_id, "seed %d: zones are deterministic" % s)
+		var types := {}
+		var starts := {}
+		var sizes_ok := true
+		var water_ok := true
+		var ore_ok := true
+		for z in g.zones:
+			types[z.type] = true
+			if z.type == "vein":
+				if z.cells < WorldGen.ZONE_MIN_CELLS:
+					sizes_ok = false
+				if Vector2(z.centre).distance_to(Vector2(g.spawn_cell)) <= WorldGen.START_VEIN_DIST:
+					starts[z.ore] = true
+				var ok := false
+				for region in WorldGen.REGION_STYLE:
+					ok = ok or WorldGen.REGION_STYLE[region].ores.has(z.ore)
+				ore_ok = ore_ok and ok
+		for i in g.zone_id.size():
+			if g.zone_id[i] >= 0 and g.is_water(Vector2i(i % WorldGen.SIZE, i / WorldGen.SIZE)):
+				water_ok = false
+		check(types.size() == 4, "seed %d: all four zone types exist %s" % [s, types.keys()])
+		check(starts.has("iron") and starts.has("copper"), "seed %d: start iron and copper veins within %d cells" % [s, WorldGen.START_VEIN_DIST])
+		check(sizes_ok and ore_ok, "seed %d: vein zones are big enough and have valid ores" % s)
+		check(water_ok, "seed %d: no zone on water" % s)
+		check(g.zone_at(g.spawn_cell).is_empty() or g.zone_at(g.spawn_cell).type != "vein", "seed %d: spawn is not in a vein" % s)
+		var names := {}
+		for z in g.zones:
+			names[z.name] = true
+		check(names.size() == g.zones.size(), "seed %d: zone names are unique" % s)
+	print("  (zones for 8 generations took %d ms)" % (Time.get_ticks_msec() - started))
 
 
 func _big_rock_within(g: WorldGen, c: Vector2i, radius: int) -> bool:
