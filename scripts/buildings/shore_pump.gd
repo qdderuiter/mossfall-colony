@@ -13,6 +13,10 @@ func _on_setup() -> void:
 	box_height = 30.0
 
 
+func can_be_tended() -> bool:
+	return true
+
+
 ## Speed multiplier from the ground (springs, later). 1 = no bonus.
 func rate_mult() -> float:
 	return 1.0
@@ -26,7 +30,7 @@ func _tick(dt: float) -> void:
 	if is_full():
 		_timer = 0.0
 		return
-	_timer += dt * power_ratio() * rate_mult()
+	_timer += dt * power_ratio() * rate_mult() * tend_mult()
 	while _timer >= INTERVAL and not is_full():
 		_timer -= INTERVAL
 		storage.add("water")

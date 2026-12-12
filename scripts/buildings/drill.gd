@@ -14,6 +14,10 @@ func _on_setup() -> void:
 	box_height = 30.0
 
 
+func can_be_tended() -> bool:
+	return true
+
+
 func item_id() -> String:
 	return Items.DEPOSITS[deposit_type].item
 
@@ -25,7 +29,7 @@ func is_full() -> bool:
 func _tick(dt: float) -> void:
 	if is_full():
 		return
-	dt *= power_ratio()
+	dt *= power_ratio() * tend_mult()
 	_spin += dt * 6.0
 	_timer += dt
 	if _timer >= INTERVAL:

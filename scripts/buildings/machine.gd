@@ -23,6 +23,10 @@ func _on_setup() -> void:
 		recipe = list[0]
 
 
+func can_be_tended() -> bool:
+	return true
+
+
 func machine_type() -> String:
 	return Buildings.machine_of(id)
 
@@ -77,7 +81,7 @@ func _tick(dt: float) -> void:
 	if not working():
 		progress = 0.0
 		return
-	progress += dt * power_ratio()
+	progress += dt * power_ratio() * tend_mult()
 	var time: float = _recipe().time
 	if progress < time:
 		return
@@ -157,6 +161,8 @@ func info_text() -> String:
 		s += "  (in: %s)" % ", ".join(parts)
 	s += "  out: " + storage_text()
 	var why := status()
+	if tended_text() != "":
+		s += "  [%s]" % tended_text()
 	return s + ("  [%s]" % why if why != "" else "")
 
 

@@ -11,6 +11,7 @@ const ARRIVE_DIST := 6.0  # px from a waypoint that counts as reached
 const WANDER_RADIUS := 3  # cells around the door for idle wandering
 const WANDER_PAUSE_MIN := 3.0  # game seconds between idle strolls
 const WANDER_PAUSE_MAX := 9.0
+const JOB_RETRY := 2.0  # game seconds between looks for a machine to tend
 const LAYER_SETTLER := 2  # collision layer bit
 
 var settler_name := ""
@@ -21,12 +22,14 @@ var colony: Colony
 var world: World
 var at_home := true  # indoors (asleep, or staying in): hidden and not walking
 var hungry := false
+var job: Building = null  # the machine this settler tends
 var facing := Vector2.DOWN
 var moving := false  # moved during the last step, for the walk animation
 var _path: Array[Vector2] = []  # world positions still to visit
 var _goal := Vector2i(-1, -1)
 var _path_version := -1
 var _wait := 0.0
+var _job_wait := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -58,13 +61,54 @@ func step(dt: float) -> void:
 	moving = false
 	if not is_instance_valid(home) or dt <= 0.0:
 		return
+	if not (is_work_time() and can_work()):
+		drop_job()
 	if is_work_time() and can_work():
 		if at_home:
 			_leave_home()
 		_work(dt)
 	elif not at_home:
+		drop_job()
 		if _walk_to(home.door_cell(), dt):
 			_enter_home()
+
+
+## Lets go of the machine (end of the working day, a need, or it was removed).
+func drop_job() -> void:
+	if job != null and is_instance_valid(job) and job.tended_by == self:
+		job.tended_by = null
+	job = null
+
+
+## Does the settler stand within one cell of the building's footprint?
+func is_tending(b: Building) -> bool:
+	if b != job or at_home:
+		return false
+	var c := world.cell_of(global_position)
+	var fp := Rect2i(b.cell, b.size).grow(1)
+	return fp.has_point(c)
+
+
+## An open cell next to the machine, the closest to where the settler is.
+func tend_cell() -> Vector2i:
+	var best := job.cell
+	var best_d := INF
+	var here := world.cell_of(global_position)
+	for c in _ring(job):
+		if colony.is_open(c) and Vector2(c - here).length() < best_d:
+			best_d = Vector2(c - here).length()
+			best = c
+	return best
+
+
+func _ring(b: Building) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var r := Rect2i(b.cell, b.size).grow(1)
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if not Rect2i(b.cell, b.size).has_point(Vector2i(x, y)):
+				out.append(Vector2i(x, y))
+	return out
 
 
 func _leave_home() -> void:
@@ -81,8 +125,18 @@ func _enter_home() -> void:
 	position = _local(world.center_of(home.door_cell()))
 
 
-## Free time: stroll around the door now and then.
+## Technician: walk to a machine that needs a hand and stand next to it; without one, stroll near home.
 func _work(dt: float) -> void:
+	if job != null and (not is_instance_valid(job) or job.world == null):
+		drop_job()
+	if job == null:
+		_job_wait -= dt
+		if _job_wait <= 0.0:
+			_job_wait = JOB_RETRY
+			job = colony.assign_job(self)
+	if job != null:
+		_walk_to(tend_cell(), dt)
+		return
 	if not _path.is_empty():
 		_follow(dt)
 		return
@@ -131,4 +185,5 @@ func _local(world_pos: Vector2) -> Vector2:
 
 ## Name and state in one line, for the tag and for using the settler.
 func status_text() -> String:
-	return "%s: %s" % [settler_name, "at home" if at_home else "outside"]
+	var what := "at home" if at_home else ("tending the %s" % job.display_name() if job != null and is_tending(job) else "outside")
+	return "%s: %s" % [settler_name, what]

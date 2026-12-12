@@ -12,6 +12,7 @@ const ARRIVALS_PER_DAY := 1
 const ARRIVALS_PER_DAY_SIGNAL := 2  # after the Signal spire has sent its message
 const MEAL_HOUR := 19.0  # residents eat at the end of the working day
 const PATH_WINDOW := 48  # cells (square) the path grid covers around a home
+const WORK_RANGE := 12  # cells from home within which a settler looks for a machine
 const SPAWN_SEARCH := 4  # cells around the pod to look for a free spawn cell
 
 var world: World
@@ -90,8 +91,29 @@ func feed() -> void:
 			b.eat()
 
 
+## The nearest powered building that can be tended, nobody tends yet and lies within WORK_RANGE of the home; or null.
+func assign_job(s: Settler) -> Building:
+	var best: Building = null
+	var best_d := INF
+	for b: Building in world.buildings.values():
+		if not b.can_be_tended() or b.power_use() <= 0.0 or b.world == null:
+			continue
+		if b.tended_by != null and is_instance_valid(b.tended_by) and b.tended_by != s:
+			continue
+		var d := Vector2(b.cell - s.home.cell).length()
+		if maxi(absi(b.cell.x - s.home.cell.x), absi(b.cell.y - s.home.cell.y)) > WORK_RANGE:
+			continue
+		if d < best_d:
+			best_d = d
+			best = b
+	if best != null:
+		best.tended_by = s
+	return best
+
+
 func remove_settler(s: Settler) -> void:
 	settlers.erase(s)
+	s.drop_job()
 	if is_instance_valid(s.home):
 		s.home.residents.erase(s)
 	settler_removed.emit(s)

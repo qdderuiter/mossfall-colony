@@ -1122,6 +1122,46 @@ func _test_colony() -> void:
 	var blocked := colony.grid_version
 	world.place_building("crate", from + Vector2i(0, 3))
 	check(colony.grid_version > blocked, "placing a building rebuilds the path grids")
+
+	print("Technician job")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (10.0 / 24.0 - GameClock.START_TIME)  # 10:00
+	st.step(0.0)
+	var sm1 := world.place_building("smelter", _spot_near(world, "smelter", hab.cell + Vector2i(4, -2))) as Machine
+	var sm2 := world.place_building("smelter", _spot_near(world, "smelter", hab.cell + Vector2i(4, 3))) as Machine
+	var far_sm := world.place_building("smelter", _find_block(world, hab.cell + Vector2i(30, 0), 1, 1)) as Machine
+	st.job = null
+	st.step(1.0)
+	check(st.job == sm1 or st.job == sm2, "a settler picks the nearest powered machine in range (%s)" % st.job)
+	check(st.job != far_sm and not far_sm.tended_by, "a machine out of WORK_RANGE is ignored")
+	hab.pantry = 10
+	var st2 := colony.spawn_settler(hab)
+	st2.step(1.0)
+	st2.step(1.0)
+	check(st2.job != null and st2.job != st.job and st2.job.tended_by == st2, "two settlers never pick the same machine")
+	var tended := st.job
+	for i in 80:
+		st.step(0.5)
+	check(st.is_tending(tended) and tended.tended_by == st, "the settler walks to the machine and stands next to it")
+	check(is_equal_approx(tended.tend_mult(), Building.TEND_BONUS) and tended.info_text().contains("Tended by " + st.settler_name), "a tended machine is 25%% faster and says who tends it (%s)" % tended.info_text())
+	var plain := world.place_building("smelter", _find_block(world, hab.cell + Vector2i(-25, 5), 1, 1)) as Machine
+	for m in [tended as Machine, plain]:
+		m.set_recipe("iron_plate")
+		m.inputs["iron_ore"] = 10
+	world.power.ratio = 1.0
+	(tended as Machine)._tick(2.5)
+	plain._tick(2.5)
+	check((tended as Machine).made == 1 and plain.made == 0, "a tended smelter finishes a 3 s batch in 2.5 s, an untended one does not")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (19.5 / 24.0 - GameClock.START_TIME)  # 19:30
+	for i in 20:
+		st.step(0.5)
+	check(tended.tend_mult() == 1.0 and tended.tended_by == null and st.job == null, "at 19:00 tending stops")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (10.0 / 24.0 - GameClock.START_TIME)
+	st.job = null
+	world.remove_building(plain.cell)
+	world.remove_building(sm1.cell)
+	world.remove_building(sm2.cell)
+	st.step(0.5)
+	check(st.job == null or st.job.world != null, "a removed machine is dropped")
 	main.queue_free()
 	await get_tree().process_frame
 

@@ -8,6 +8,7 @@ const RANK_MACHINE := 0
 const RANK_SILO := 1
 const RANK_CRATE := 2
 const RANK_HUB := 3
+const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
 
 var id := ""
 var cell := Vector2i.ZERO  # anchor: the top-left cell of the footprint
@@ -16,6 +17,7 @@ var size := Vector2i.ONE  # footprint in cells after rotation
 var world: World
 var storage: Inventory  # items others can take out (drills, smelters, crates)
 var box_height := 34.0
+var tended_by: Settler = null  # the settler assigned to work here (see Colony.assign_job)
 
 
 func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
@@ -59,6 +61,25 @@ func power_ratio() -> float:
 
 func display_name() -> String:
 	return Buildings.def(id).name
+
+
+## Can a settler technician speed this building up? Machines, drills and pumps say yes.
+func can_be_tended() -> bool:
+	return false
+
+
+## Speed multiplier: TEND_BONUS while the assigned settler stands within a cell of the footprint, else 1.
+func tend_mult() -> float:
+	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
+		return TEND_BONUS
+	return 1.0
+
+
+## "Tended by Mira" while someone works here, "" otherwise.
+func tended_text() -> String:
+	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
+		return "Tended by " + tended_by.settler_name
+	return ""
 
 
 ## Called when a player presses use on this building. Returns a short message.
