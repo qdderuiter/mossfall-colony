@@ -1,23 +1,36 @@
 class_name PauseMenu
 extends CanvasLayer
 ## The Esc menu in a run: Resume, Save game, Load game, Quit to menu, Quit to desktop. Built in code
-## like the main menu, with the same glass panel and NeonButtons. While it is open game time is
-## paused (speed 0) and `GameSession.menu_open` keeps the players still.
+## like the main menu, with the same glass panels and NeonButtons, over a blurred, warm-tinted view of
+## the game, and a colony card beside the buttons. While it is open game time is paused (speed 0)
+## and `GameSession.menu_open` keeps the players still.
 
 signal opened
 signal closed
 
 const MAIN_MENU := "res://scenes/menu/main_menu.tscn"
 const LAYER := 60  # above the HUD and the build panel
-const DIM := Color(0.01, 0.03, 0.06, 0.62)
-const TITLE_FONT := 30
+const BLUR_SHADER := preload("res://scripts/ui/menu/pause_blur.gdshader")
+const TITLE_FONT := 28
 const NOTE_FONT := 17
-const PANEL_GAP := 14
+const PANEL_GAP := 8
+const TITLE_GAP := 8  # extra room under the page title
+const COLUMN_GAP := 22
+const CARD_WIDTH := 330.0
+const SKY_HEIGHT := 104.0
+const CARD_GAP := 14
+const SUBTITLES := {
+	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
+	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first"}
 
 var main: Node  # the run (main.gd): save_to, load_slot, autosave
 var is_open := false
+var panel: GlassPanel  # the panel with the buttons
 var _root: Control
+var _shade: ColorRect  # the blur backdrop
 var _box: VBoxContainer
+var _card: GlassPanel  # the colony card on the right
+var _badges := 0  # buttons added on this page, to colour their badges
 var _return_speed := 1
 var _page := "main"
 
@@ -30,20 +43,28 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP  # clicks must not reach the game underneath
 	_root.visible = false
 	add_child(_root)
-	var shade := ColorRect.new()
-	shade.color = DIM
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(shade)
+	_shade = ColorRect.new()
+	_shade.material = ShaderMaterial.new()
+	(_shade.material as ShaderMaterial).shader = BLUR_SHADER
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_shade)
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(centre)
-	var panel := PanelContainer.new()
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", COLUMN_GAP)
+	centre.add_child(columns)
+	panel = GlassPanel.new()
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", PANEL_GAP)
 	panel.add_child(_box)
-	centre.add_child(panel)
+	columns.add_child(panel)
+	_card = GlassPanel.new()
+	_card.custom_minimum_size.x = CARD_WIDTH
+	_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	columns.add_child(_card)
 
 
 func _exit_tree() -> void:
@@ -100,16 +121,24 @@ func close() -> void:
 ## Empties the panel and starts a new page with a title.
 func _begin_page(page: String, title: String) -> void:
 	_page = page
+	_badges = 0
 	for c in _box.get_children():
 		_box.remove_child(c)
 		c.queue_free()
-	_box.add_child(MenuTheme.label(title, TITLE_FONT, MenuTheme.CYAN, 8, 0.4))
+	_box.add_child(MenuTheme.title_row(title, TITLE_FONT))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = TITLE_GAP
+	_box.add_child(gap)
+	_card.visible = false
 
 
-func _add_button(text: String, action: Callable) -> NeonButton:
+func _add_button(text: String, action: Callable, parent: Control = null) -> NeonButton:
 	var b := NeonButton.new(text)
+	b.subtitle = SUBTITLES.get(text, "")
+	b.badge_color = MenuTheme.BADGE_COLORS[_badges % MenuTheme.BADGE_COLORS.size()]
+	_badges += 1
 	b.pressed.connect(action)
-	_box.add_child(b)
+	(parent if parent != null else _box).add_child(b)
 	return b
 
 
@@ -121,14 +150,55 @@ func _focus_later(c: Control) -> void:
 
 
 func _show_main() -> void:
-	_begin_page("main", "PAUSED")
+	_begin_page("main", "COLONY ON HOLD")
 	var first := _add_button("RESUME", close)
 	_add_button("SAVE GAME", _show_slots.bind(true))
 	var load_button := _add_button("LOAD GAME", _show_slots.bind(false))
 	load_button.disabled = not SaveSystem.has_any()
 	_add_button("QUIT TO MENU", _quit_to_menu)
 	_add_button("QUIT TO DESKTOP", _quit_to_desktop)
+	_build_card()
 	_focus_later(first)
+
+
+## The colony card: the day and clock, a sky strip and three numbers. Hidden without a run.
+func _build_card() -> void:
+	for c in _card.get_children():
+		_card.remove_child(c)
+		c.queue_free()
+	_card.visible = main != null and main.get("world") != null
+	if not _card.visible:
+		return
+	var world: World = main.world
+	var minutes := GameClock.minutes_of_day()
+	var buildings := world.buildings.size()
+	var settlers := world.colony.settlers.size()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", CARD_GAP)
+	box.add_child(MenuTheme.label("DAY %d  ·  %02d:%02d" % [GameClock.day_number(), minutes / 60, minutes % 60], 26, MenuTheme.SUN, 4, 0.4))
+	var sky := Control.new()
+	sky.custom_minimum_size = Vector2(0, SKY_HEIGHT)
+	sky.draw.connect(func() -> void:
+		ColonyArt.draw(sky, Rect2(Vector2.ZERO, sky.size), minutes, buildings, settlers))
+	box.add_child(sky)
+	box.add_child(_stat_row("Buildings", str(buildings), MenuTheme.BADGE_COLORS[0]))
+	box.add_child(_stat_row("Settlers", str(settlers), MenuTheme.BADGE_COLORS[2]))
+	box.add_child(_stat_row("Power", "%d / %d" % [roundi(world.power.supply), roundi(world.power.demand)], MenuTheme.BADGE_COLORS[1]))
+	_card.add_child(box)
+
+
+func _stat_row(name: String, value: String, tint: Color) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.add_child(BadgeIcon.new(tint))
+	var n := MenuTheme.label(name, 18, MenuTheme.DIM, 2)
+	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(n)
+	var v := MenuTheme.label(value, 22, MenuTheme.TEXT, 2, 0.4)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(v)
+	return row
 
 
 func _show_slots(for_saving: bool) -> void:
@@ -141,6 +211,7 @@ func _show_slots(for_saving: bool) -> void:
 	list.slot_chosen.connect(_on_slot_chosen.bind(for_saving, list))
 	_box.add_child(list)
 	var back := _add_button("BACK", _show_main)
+	back.subtitle = "Back to the pause menu"
 	if list.buttons.values().all(func(b: NeonButton) -> bool: return b.disabled):
 		_focus_later(back)
 	else:
@@ -160,9 +231,21 @@ func _on_slot_chosen(slot: int, for_saving: bool, list: SaveSlotList) -> void:
 
 func _confirm_overwrite(slot: int) -> void:
 	_begin_page("confirm", "OVERWRITE SLOT %d?" % slot)
-	_box.add_child(MenuTheme.label(SaveSystem.summary(slot).text, NOTE_FONT, MenuTheme.DIM, 1))
-	var no := _add_button("CANCEL", _show_slots.bind(true))
-	_add_button("OVERWRITE", _save_and_close.bind(slot))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", COLUMN_GAP)
+	_box.add_child(row)
+	var card := SlotCard.new(slot, SaveSystem.summary(slot), true)
+	card.focus_mode = Control.FOCUS_NONE
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(card)
+	var buttons := VBoxContainer.new()
+	buttons.add_theme_constant_override("separation", PANEL_GAP)
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(buttons)
+	var no := _add_button("CANCEL", _show_slots.bind(true), buttons)
+	no.subtitle = "Keep the old save"
+	var yes := _add_button("OVERWRITE", _save_and_close.bind(slot), buttons)
+	yes.subtitle = "Replace it with this moment"
 	_focus_later(no)
 
 

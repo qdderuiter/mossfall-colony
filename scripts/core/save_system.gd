@@ -54,7 +54,7 @@ static func read(slot: int) -> Dictionary:
 	return data
 
 
-## What the slot list shows: {"empty": bool, "text": String, "saved_at": int}.
+## What the slot list shows: {"empty", "text", "saved_at"} plus day, minutes, buildings, settlers and "saved" (date text) when not empty.
 static func summary(slot: int) -> Dictionary:
 	var data := read(slot)
 	if data.is_empty():
@@ -67,7 +67,8 @@ static func summary(slot: int) -> Dictionary:
 	var text := "Day %d, %02d:%02d · %d building%s · %d settler%s · saved %s" % [
 		int(s.get("day", 1)), minutes / 60, minutes % 60, buildings, "" if buildings == 1 else "s",
 		settlers, "" if settlers == 1 else "s", _time_text(saved_at)]
-	return {"empty": false, "text": text, "saved_at": saved_at}
+	return {"empty": false, "text": text, "saved_at": saved_at, "day": int(s.get("day", 1)), "minutes": minutes,
+		"buildings": buildings, "settlers": settlers, "saved": _time_text(saved_at)}
 
 
 ## The slot saved most recently, or -1 when there are no saves.
