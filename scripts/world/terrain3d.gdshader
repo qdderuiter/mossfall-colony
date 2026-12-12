@@ -19,11 +19,12 @@ uniform float lift = 1.9;  // lights are dimmer on average than the 2D flat colo
 varying vec2 v_cell;
 
 // --- palette: green and blue, with soft Venus gold in the highlands ---
-const vec3 MEADOW_A = vec3(0.47, 0.62, 0.38);
-const vec3 MEADOW_B = vec3(0.36, 0.55, 0.36);
+const vec3 MEADOW_A = vec3(0.45, 0.61, 0.32);  // warm base grass
+const vec3 MEADOW_B = vec3(0.38, 0.56, 0.33);
 const vec3 MEADOW_CLAY = vec3(0.64, 0.55, 0.39);
-const vec3 MEADOW_LIGHT = vec3(0.58, 0.70, 0.36);  // sunlit yellow-green grass patches
-const vec3 MEADOW_MOSS = vec3(0.30, 0.48, 0.32);  // darker moss patches
+const vec3 MEADOW_LIGHT = vec3(0.60, 0.72, 0.29);  // sunny yellow-green fields
+const vec3 MEADOW_MOSS = vec3(0.30, 0.48, 0.34);  // shaded blue-green fields
+const vec3 MEADOW_OLIVE = vec3(0.47, 0.54, 0.28);  // muted olive fields
 const vec3 JUNGLE_DEEP = vec3(0.09, 0.30, 0.22);
 const vec3 JUNGLE_MID = vec3(0.15, 0.43, 0.32);
 const vec3 JUNGLE_TOP = vec3(0.32, 0.60, 0.36);
@@ -72,21 +73,25 @@ vec3 land_color(vec2 cell, vec4 lw, float wet) {
 	vec2 sp = mat2(vec2(0.9, 0.45), vec2(-0.25, 0.5)) * cell;
 	float grain = fbm(sp * 6.0, 3) - 0.5;
 
-	// Meadow: sage and moss, with warm clay patches that hint at iron underneath.
+	// Meadow: soft colour fields, 6 to 20 cells across, in world space (no tiling, no chunk seams).
+	// Sunny yellow-green, muted olive and shaded blue-green blend smoothly; the quiet middle stays warm green.
 	vec3 meadow = mix(MEADOW_B, MEADOW_A, smoothstep(0.3, 0.7, mid));
-	meadow = mix(meadow, MEADOW_CLAY, smoothstep(0.6, 0.75, big) * 0.25);
-	// broad grass patches, a few cells across: sunlit yellow-green against darker moss
-	float patch = fbm(cell * 0.22 + 41.0, 3);
-	meadow = mix(meadow, MEADOW_MOSS, smoothstep(0.46, 0.34, patch) * 0.7);
-	meadow = mix(meadow, MEADOW_LIGHT, smoothstep(0.52, 0.66, patch) * 0.7);
-	meadow *= 0.96 + 0.05 * fine + 0.05 * grain;
+	float sunny = fbm(cell * 0.075 + 41.0, 3);  // ~13 cell wavelength
+	float shade = fbm(cell * 0.055 + 133.0, 3);  // ~18 cell wavelength
+	float olive = fbm(cell * 0.11 + 87.0, 3);  // ~9 cell wavelength
+	meadow = mix(meadow, MEADOW_OLIVE, smoothstep(0.45, 0.7, olive) * 0.6);
+	meadow = mix(meadow, MEADOW_LIGHT, smoothstep(0.46, 0.7, sunny) * 0.7);
+	meadow = mix(meadow, MEADOW_MOSS, smoothstep(0.44, 0.66, shade) * 0.8);
+	meadow = mix(meadow, MEADOW_CLAY, smoothstep(0.65, 0.8, big) * 0.15);
+	// very low contrast fine grain, so the lawn stays calm
+	meadow *= 0.985 + 0.02 * fine + 0.02 * grain;
 	// tiny pale blue blossoms scattered in the lusher patches
 	vec2 fg = cell * 3.0;
 	vec2 fid = floor(fg);
 	float fr = hash(fid + 71.0);
 	vec2 fo = vec2(hash(fid + 13.0), hash(fid + 29.0)) * 0.6 + 0.2;
 	float flower = step(0.88, fr) * smoothstep(0.13, 0.07, length(fract(fg) - fo)) * smoothstep(0.45, 0.6, mid);
-	meadow = mix(meadow, vec3(0.80, 0.86, 0.95), flower * 0.25);
+	meadow = mix(meadow, vec3(0.80, 0.86, 0.95), flower * 0.15);
 
 	// Jungle: layered canopy, dark gaps between lit crowns.
 	float crowns = fbm(cell * 0.9 + 11.0, 4);
@@ -190,20 +195,22 @@ vec3 micro_detail(vec3 c, vec2 cell, vec4 lw, float wet) {
 	float patchy = smoothstep(0.25, 0.65, fbm(cell * 0.7 + 4.0, 3));
 	vec2 t1 = tufts(cell * 3.2, 0.0);
 	vec2 t2 = tufts(cell * 5.5 + 0.37, 17.0);
-	float lawn = grassy * (0.55 + 0.45 * patchy);
+	float quiet = smoothstep(0.35, 0.6, fbm(cell * 0.09 + 203.0, 3));  // open patches with almost no texture
+	float lawn = grassy * (0.55 + 0.45 * patchy) * (0.25 + 0.75 * quiet);
 	// sun-dried and lush patches drift across the lawn
 	float dry = smoothstep(0.55, 0.8, fbm(cell * 0.33 + 21.0, 4));
 	float lush = smoothstep(0.6, 0.85, fbm(cell * 0.5 + 57.0, 3));
-	c = mix(c, c * vec3(1.12, 1.06, 0.78), dry * 0.45 * grassy);
-	c = mix(c, c * vec3(0.82, 0.95, 0.92), lush * 0.4 * grassy);
-	c *= 1.0 + (t1.x * 0.2 + t2.x * 0.12) * lawn;
-	c *= 1.0 - (t1.y * 0.2 + t2.y * 0.1) * lawn;
+	c = mix(c, c * vec3(1.08, 1.04, 0.84), dry * 0.3 * grassy);
+	c = mix(c, c * vec3(0.86, 0.96, 0.94), lush * 0.3 * grassy);
+	// the tuft dots stay faint: broad colour fields carry the look, not a repeating pattern
+	c *= 1.0 + (t1.x * 0.05 + t2.x * 0.03) * lawn;
+	c *= 1.0 - (t1.y * 0.05 + t2.y * 0.025) * lawn;
 	// a few fine blades catch the light on top of the clumps
 	float b = blades(cell * vec2(12.0, 7.0), 0.0);
-	c *= 1.0 + max(b, 0.0) * 0.07 * lawn;
+	c *= 1.0 + max(b, 0.0) * 0.03 * lawn;
 	// soil grain everywhere, strongest on sand and highland rock
 	float grit = hash(floor(cell * 22.0)) - 0.5;
-	c *= 1.0 + grit * (0.035 + 0.05 * (lw.a + lw.b));
+	c *= 1.0 + grit * (0.015 + 0.05 * (lw.a + lw.b));
 	// scattered pebbles on highlands, beaches and meadow paths
 	vec2 pb = pebbles(cell * 4.0, 0.10 * lw.b + 0.06 * lw.a + 0.004 * lw.r, 3.0);
 	vec3 stone = mix(HIGH_STONE, SAND, lw.a) * 0.95;
