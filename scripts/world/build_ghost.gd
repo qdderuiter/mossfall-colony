@@ -2,7 +2,7 @@ class_name BuildGhost
 extends Node3D
 ## The translucent copy of the building a player is placing: it snaps to the cursor cell, turns green when
 ## the spot is valid and affordable and red when not, and outlines the footprint cells on the ground.
-## Drone hubs and oxygen generators also show their range. One ghost per player; it only reads the player.
+## Drone hubs also show their range. One ghost per player; it only reads the player.
 
 const ALPHA := 0.45  # model opacity
 const VALID := Color(0.45, 1.0, 0.55)
@@ -17,12 +17,10 @@ const BORDER_ALPHA := 0.95
 const RING_WIDTH := 0.07  # metres
 const RING_LIFT := 0.15
 const RING_COLOR := Color(0.4, 0.9, 1.0, 0.55)
-const RING_SEGMENTS := 64
 const TAG_LIFT := 0.6  # metres between the model top and the tag
 const DEFAULT_TOP := 2.0  # tag height when a model has no meshes
 
 const HUB := preload("res://scripts/buildings/drone_hub.gd")
-const OXYGEN := preload("res://scripts/buildings/oxygen_gen.gd")
 
 var player: Player
 var world: World
@@ -135,7 +133,7 @@ func _rebuild(id: String) -> void:
 	_build_rings(id)
 
 
-## Range rings: a square for the drone hub, a circle for the oxygen generator.
+## Range rings: a square for the drone hub.
 func _build_rings(id: String) -> void:
 	var tile := float(World.TILE)
 	if id == "drone_hub":
@@ -147,14 +145,6 @@ func _build_rings(id: String) -> void:
 			var offset := Vector3(0, 0, half * (1.0 if side % 2 == 0 else -1.0)) if side < 2 \
 				else Vector3(half * (1.0 if side % 2 == 0 else -1.0), 0, 0)
 			_add_ring(box, offset)
-	elif id == "oxygen_gen":
-		var r: float = OXYGEN.RADIUS * tile * Space.PX_TO_M
-		var torus := TorusMesh.new()
-		torus.inner_radius = r - RING_WIDTH
-		torus.outer_radius = r + RING_WIDTH
-		torus.rings = RING_SEGMENTS
-		torus.ring_segments = 4
-		_add_ring(torus, Vector3.ZERO)
 
 
 func _add_ring(mesh: Mesh, offset: Vector3) -> void:

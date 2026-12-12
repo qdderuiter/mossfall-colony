@@ -17,7 +17,7 @@ Each row: `id`, `chapter`, `title`, `hint`, `check` (a kind + parameters, see 3)
 2. `mine_iron`: Mine 6 iron ore. (`collect iron_ore 6`)
 3. `build_smelter`: Build a smelter. (`build smelter`) reward 4 regolith
 4. `first_plate`: Make your first iron plate. (`make iron_plate 1`) reward 4 iron_plate
-5. `stay_alive`: Refill oxygen at the crash pod. (`event oxygen_refill`)
+5. ~~`stay_alive`: Refill oxygen at the crash pod.~~ Obsolete: removed with the oxygen mechanic, see `docs/plan-remove-oxygen.md`.
 
 **Chapter 2 · Hands off**
 6. `build_drill`: Build a drill on a deposit. (`build drill`)

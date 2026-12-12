@@ -4,6 +4,8 @@ extends Node2D
 ## (what is at this cell, mine this deposit, can I collect water here).
 ## This is game logic only (it lives in the hidden 2D Logic layer); TerrainView and StopgapViews draw it in 3D.
 
+## One hit on a deposit dropped `item_id` (the colony log counts what the players gather).
+signal deposit_mined(cell: Vector2i, item_id: String)
 signal deposit_depleted(cell: Vector2i)
 ## A deposit was put back or changed by loading a save.
 signal deposit_restored(cell: Vector2i)
@@ -134,6 +136,7 @@ func hit_deposit(cell: Vector2i) -> String:
 		return ""
 	var item: String = Items.DEPOSITS[d.type].item
 	d.hits -= 1
+	deposit_mined.emit(cell, item)
 	if d.hits <= 0:
 		gen.deposits.erase(cell)
 		_erase_resource(cell)
@@ -193,6 +196,8 @@ func restore(d: Dictionary) -> void:
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)
 	for bd: Dictionary in d.get("buildings", []):
+		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
+			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
 	power.stored = float(d.get("power_stored", 0.0))
