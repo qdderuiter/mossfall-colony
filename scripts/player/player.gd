@@ -200,6 +200,7 @@ func _process_panel() -> void:
 func close_build() -> void:
 	build_state = BuildState.NONE
 	placing_id = ""
+	_update_zone_hint()
 
 
 ## Starts placing `id` (chosen from the panel).
@@ -208,6 +209,16 @@ func start_placing(id: String) -> void:
 	placing_rot = 0
 	build_state = BuildState.PLACING
 	mine_progress = 0.0
+	_update_zone_hint()
+
+
+## Fades the zone overlay in while placing a building that cares about zones, and out again after.
+func _update_zone_hint() -> void:
+	if world == null or world.terrain_view == null:
+		return
+	var zoned: bool = placing_id != "" and (Buildings.place_rule(placing_id) == "zone_vein" \
+		or not Buildings.def(placing_id).get("zone_bonus", {}).is_empty())
+	world.terrain_view.zone_overlay_hint = zoned
 
 
 ## One frame of build input: B and cancel, the panel, placing and removing, or normal use and mining.

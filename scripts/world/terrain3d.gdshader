@@ -8,6 +8,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D land_tex : filter_linear, repeat_disable;
 uniform sampler2D water_tex : filter_linear, repeat_disable;
 uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // per cell: RGB tint, A kind (1 rock, 0.66 plant, 0.33 tree)
+uniform sampler2D zone_tex : filter_linear, repeat_disable;  // per cell: premultiplied zone colour, A its strength (higher on the outline)
+uniform float zone_overlay = 0.0;  // 0..1 fade, set by TerrainView (Z key)
 uniform float map_cells = 256.0;
 uniform float cell_m = 1.47;  // metres per grid cell, same scale as the tree and deposit sprites
 uniform float sun = 1.0;
@@ -314,6 +316,8 @@ void fragment() {
 	water = mix(water, vec3(0.93, 0.97, 0.95), foam * 0.75);
 	float is_water = smoothstep(0.47, 0.53, wr);
 	vec3 col = mix(ground, water, is_water);
+	vec4 zone = texture(zone_tex, cell / map_cells);
+	col = col * (1.0 - zone.a * zone_overlay) + zone.rgb * zone_overlay;
 	float cloud = fbm(cell * 0.035 + vec2(TIME * 0.012, TIME * 0.005), 4);
 	col *= 1.0 - smoothstep(0.52, 0.72, cloud) * 0.16 * sun;
 	// the palette was authored as display colours; Godot 3D wants linear albedo

@@ -91,7 +91,7 @@ func _tick(dt: float) -> void:
 	if not working():
 		progress = 0.0
 		return
-	progress += dt * power_ratio()
+	progress += dt * power_ratio() * zone_mult
 	var time: float = _recipe().time
 	if progress < time:
 		return
@@ -171,6 +171,9 @@ func info_text() -> String:
 		s += "  (in: %s)" % ", ".join(parts)
 	s += "  out: " + storage_text()
 	var why := status()
+	var bonus := bonus_text()
+	if bonus != "":
+		s += "  (%s)" % bonus
 	return s + ("  [%s]" % why if why != "" else "")
 
 

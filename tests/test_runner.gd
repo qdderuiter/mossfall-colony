@@ -108,11 +108,16 @@ func _ready() -> void:
 	check(world.deposit_at(best).is_empty(), "%s deposit at %s is used up" % [dep_type, best])
 	check(p.inventory.count(item) == hits, "player picked up %d %s (has %d)" % [hits, item, p.inventory.count(item)])
 
+	_check_zones()
+
 	print("Building and drones")
 	await _test_buildings(main)
 
 	print("Production: recipes, machines, unlocks")
 	await _test_production(main)
+
+	print("Zones: bonuses and grow dome")
+	_test_zone_buildings(main)
 
 	print("Survival: day, power, oxygen")
 	await _test_survival(main)
@@ -125,6 +130,24 @@ func _ready() -> void:
 		check(Items.DEPOSIT_NAMES.has(t), "deposit %s has a display name" % t)
 	check(Items.deposit_name("iron") == "Iron deposit", "deposit name lookup")
 	var hud = main.hud
+	var tv: TerrainView = main.world.terrain_view
+	check(tv.zone_img.get_width() == WorldGen.SIZE and tv.zone_img.get_height() == WorldGen.SIZE, "zone_tex matches the map size")
+	var vein_cell := Vector2i(-1, -1)
+	for z in main.world.gen.zones:
+		if z.type == "vein":
+			vein_cell = z.centre
+			break
+	check(tv.zone_img.get_pixelv(vein_cell).a > 0.0, "a vein cell has a non-empty zone texel")
+	check(tv.zone_overlay_target == 0.0, "zone overlay is off by default")
+	var zkey := InputEventAction.new()
+	zkey.action = "toggle_zones"
+	zkey.pressed = true
+	tv._unhandled_input(zkey)
+	check(tv.zone_overlay_target == 1.0, "Z turns the zone overlay on")
+	tv._process(0.3)
+	check(tv.zone_overlay == 1.0, "overlay fades in within 0.25 s")
+	tv._unhandled_input(zkey)
+	check(tv.zone_overlay_target == 0.0, "Z turns the zone overlay off")
 	var help: Label = hud._help
 	check(not help.visible, "help text is hidden by default")
 	var key := InputEventAction.new()
@@ -332,6 +355,14 @@ func _test_new_buildings(main: Node) -> void:
 	check(Buildings.place_rule("shore_pump") == "water_edge" and Buildings.category_of("shore_pump") == "extraction", "the pump is an extraction building with the water edge rule")
 	var pump := world.place_building("shore_pump", shore)
 	world.power.ratio = 1.0
+	var spring: bool = world.gen.zone_at(shore).get("type", "") == "spring"
+	check(pump.zone_mult == (1.5 if spring else 1.0), "pump bonus matches its zone (%s)" % world.gen.zone_at(shore).get("name", "none"))
+	if spring:
+		pump._tick(10.0)
+		check(pump.storage.count("water") == 7, "a pump in a spring fills 1.5x faster (%d)" % pump.storage.count("water"))
+		pump.storage.remove("water", 99)
+		check(pump.info_text().contains("+50% spring"), "pump info shows the spring bonus")
+	pump.zone_mult = 1.0  # the numbers below are for ground without a bonus
 	pump._tick(10.0)
 	check(pump.storage.count("water") == 5, "the pump holds 5 water after 10 s at full power (%d)" % pump.storage.count("water"))
 	pump.storage.remove("water", 99)
@@ -341,7 +372,7 @@ func _test_new_buildings(main: Node) -> void:
 	world.power.ratio = 1.0
 	pump._tick(1000.0)
 	check(pump.storage.count("water") == ShorePump.CAPACITY, "the pump stops when its tank is full")
-	check(pump.has_output() and pump.info_text() == "Shore pump: 30/30 water", "the pump offers its water to drones and shows the tank")
+	check(pump.has_output() and pump.info_text().begins_with("Shore pump: 30/30 water"), "the pump offers its water to drones and shows the tank")
 	var taker := Inventory.new(8)
 	var fake := Player.new()
 	fake.inventory = taker
@@ -705,6 +736,124 @@ func _test_menus() -> void:
 	GameSession.character_ids.clear()
 
 
+## A free land cell inside a zone of `type` (no deposit, no building), or (-1, -1).
+func _zone_cell(world: World, type: String, taken: Array) -> Vector2i:
+	for z in world.gen.zones:
+		if z.type != type:
+			continue
+		for dy in range(-6, 7):
+			for dx in range(-6, 7):
+				var c: Vector2i = z.centre + Vector2i(dx, dy)
+				if world.gen.zone_at(c).get("type", "") == type and world.placement_error("crate", c) == "" and not taken.has(c):
+					return c
+	return Vector2i(-1, -1)
+
+
+## A free land cell in no zone at all.
+func _no_zone_cell(world: World, taken: Array) -> Vector2i:
+	for dx in range(-12, 13):
+		var c := world.gen.spawn_cell + Vector2i(dx, 6)
+		if world.gen.zone_at(c).is_empty() and world.placement_error("crate", c) == "" and not taken.has(c):
+			return c
+	return Vector2i(-1, -1)
+
+
+func _test_zone_buildings(main: Node) -> void:
+	var world: World = main.world
+	var taken: Array = []
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon
+	var sunny := _zone_cell(world, "sunny", taken)
+	taken.append(sunny)
+	var plain := _no_zone_cell(world, taken)
+	taken.append(plain)
+	check(sunny != Vector2i(-1, -1) and plain != Vector2i(-1, -1), "found a sunny cell and a zone-free cell")
+	var s1 := world.place_building("solar", sunny)
+	var s2 := world.place_building("solar", plain)
+	check(is_equal_approx(s1.power_output(), 10.0), "solar on a sunny flat makes 10 at noon")
+	check(is_equal_approx(s2.power_output(), 8.0), "solar elsewhere makes 8 at noon")
+	check(s1.info_text().contains("+25% sunny flat"), "solar info shows the zone bonus")
+	GameClock.elapsed = 0.0
+	# Grow dome: water 1 -> biomass 2 per 8 s, 1.5x in fertile ground
+	world.note_item("glass")
+	check(Recipes.for_machine("grow_dome") == ["biomass"], "grow dome has the biomass recipe")
+	var fertile := _zone_cell(world, "fertile", taken)
+	taken.append(fertile)
+	var d1 := world.place_building("grow_dome", plain + Vector2i(1, 0)) as Machine
+	var d2 := world.place_building("grow_dome", fertile) as Machine
+	world.power.ratio = 1.0
+	check(d1.recipe == "biomass", "grow dome runs biomass")
+	d1.deliver("water", 5)
+	d2.deliver("water", 5)
+	_run_machine(d1, 8.25)
+	check(d1.storage.count("biomass") == 2 and d1.inputs.water == 4, "grow dome: 1 water makes 2 biomass in 8 s")
+	_run_machine(d2, 5.0)
+	check(d2.zone_mult == 1.5 and d2.storage.count("biomass") == 0, "dome in fertile ground has the 1.5x bonus (not done at 5 s)")
+	_run_machine(d2, 0.5)
+	check(d2.storage.count("biomass") == 2, "fertile dome finishes a batch in 8/1.5 s")
+	check(d1.accepts_delivery("water") and not d1.accepts_delivery("iron_ore"), "grow dome accepts water only")
+	check(d1.has_output(), "drones can collect biomass from the dome")
+	for b in [s1, s2, d1, d2]:
+		world.remove_building(b.cell)
+	# Vein extractor: only inside a vein, mines the vein's ore, covers deposits and restores them
+	world.note_item("aluminium")
+	var vein: Dictionary = {}
+	for z in world.gen.zones:
+		if z.type == "vein" and z.ore == "iron":
+			vein = z
+			break
+	var covered := Vector2i(-1, -1)
+	var empty := Vector2i(-1, -1)
+	for dy in range(-12, 13):
+		for dx in range(-12, 13):
+			var c: Vector2i = vein.centre + Vector2i(dx, dy)
+			if world.gen.zone_at(c).get("id", -2) != vein.id or not world.placement_error("vein_extractor", c) == "":
+				continue
+			if world.gen.deposits.has(c) and covered == Vector2i(-1, -1):
+				covered = c
+			elif not world.gen.deposits.has(c) and empty == Vector2i(-1, -1):
+				empty = c
+	check(world.placement_error("vein_extractor", plain) == "Needs a vein zone", "extractor can't be placed outside a vein")
+	check(empty != Vector2i(-1, -1), "extractor can be placed inside the iron vein")
+	var ext := world.place_building("vein_extractor", empty) as VeinExtractor
+	world.power.ratio = 1.0
+	for i in 60:
+		ext._tick(0.25)
+	check(ext.storage.count("iron_ore") == 10, "extractor holds 10 iron ore after 15 game s (%d)" % ext.storage.count("iron_ore"))
+	check(ext.info_text().begins_with("Vein extractor (Iron vein"), "extractor info names the vein")
+	for i in 400:
+		ext._tick(0.25)
+	check(ext.storage.count("iron_ore") == VeinExtractor.CAPACITY, "extractor stops at capacity")
+	if covered != Vector2i(-1, -1):
+		var type: String = world.gen.deposits[covered].type
+		var e2 := world.place_building("vein_extractor", covered)
+		check(not world.gen.deposits.has(covered), "extractor covers the deposit under it")
+		world.remove_building(e2.cell)
+		check(world.gen.deposits.has(covered) and world.gen.deposits[covered].type == type, "removal restores the covered deposit")
+	world.remove_building(empty)
+	# the 2x2 footprint must sit fully in one vein zone
+	var edge_anchor := Vector2i(-1, -1)
+	for dy in range(-14, 15):
+		for dx in range(-14, 15):
+			var a: Vector2i = vein.centre + Vector2i(dx, dy)
+			var ids := {}
+			for c in Buildings.footprint("vein_extractor", a, 0):
+				ids[world.gen.zone_at(c).get("id", -1)] = true
+			if ids.size() > 1 and edge_anchor == Vector2i(-1, -1):
+				edge_anchor = a
+	check(edge_anchor == Vector2i(-1, -1) or world.placement_error("vein_extractor", edge_anchor) != "", "extractor can't straddle the edge of a vein")
+	# overlay fades in while placing a zone-aware building
+	var tv: TerrainView = world.terrain_view
+	var pl: Player = main.get_node("Logic/Objects/Player1")
+	pl.start_placing("vein_extractor")
+	check(tv.zone_overlay_target == 1.0, "placing an extractor fades the zone overlay in")
+	pl.close_build()
+	check(tv.zone_overlay_target == 0.0, "cancelling placement fades it out again")
+	pl.start_placing("crate")
+	check(tv.zone_overlay_target == 0.0, "a crate does not show the overlay")
+	pl.close_build()
+	check(Buildings.zone_bonus_text("solar", world.gen, [sunny]) == "+25% sunny flat", "ghost bonus tag text for solar on a sunny cell")
+
+
 ## Runs a machine for `seconds` of game time in 0.25 s steps.
 func _run_machine(m: Machine, seconds: float) -> void:
 	for i in int(seconds / 0.25):
@@ -942,7 +1091,7 @@ func _test_survival(main: Node) -> void:
 	grid.update(drill_like, 1.0)
 	check(grid.ratio == 0.0, "no power source: machines stop")
 	var taken: Array = []
-	var solar_cell := _free_cell_near(world, world.gen.spawn_cell + Vector2i(0, 4), taken)
+	var solar_cell := _no_zone_cell(world, taken)  # outside zones, so the bonus does not change the numbers
 	taken.append(solar_cell)
 	var solar := world.place_building("solar", solar_cell)
 	var bat_cell := _free_cell_near(world, solar_cell, taken)
@@ -1049,6 +1198,45 @@ func _check_organic_placement() -> void:
 		check(float(open) / plains >= 0.35, "seed %d: open meadow share %.2f" % [s, float(open) / plains])
 		check(g.deposits.size() >= 2500 and g.deposits.size() <= 4500, "seed %d: total deposits %d" % [s, g.deposits.size()])
 		check(anchored >= rocks * 0.3, "seed %d: rocks sit near a big anchor rock (%d of %d)" % [s, anchored, rocks])
+
+
+## Zones: deterministic, a start iron and copper vein near spawn, valid sizes and ores, none on water.
+func _check_zones() -> void:
+	print("Zones")
+	var started := Time.get_ticks_msec()
+	for s in [1, 2, 3, 42]:
+		var g := WorldGen.new().generate(s)
+		var again := WorldGen.new().generate(s)
+		check(g.zone_id == again.zone_id, "seed %d: zones are deterministic" % s)
+		var types := {}
+		var starts := {}
+		var sizes_ok := true
+		var water_ok := true
+		var ore_ok := true
+		for z in g.zones:
+			types[z.type] = true
+			if z.type == "vein":
+				if z.cells < WorldGen.ZONE_MIN_CELLS:
+					sizes_ok = false
+				if Vector2(z.centre).distance_to(Vector2(g.spawn_cell)) <= WorldGen.START_VEIN_DIST:
+					starts[z.ore] = true
+				var ok := false
+				for region in WorldGen.REGION_STYLE:
+					ok = ok or WorldGen.REGION_STYLE[region].ores.has(z.ore)
+				ore_ok = ore_ok and ok
+		for i in g.zone_id.size():
+			if g.zone_id[i] >= 0 and g.is_water(Vector2i(i % WorldGen.SIZE, i / WorldGen.SIZE)):
+				water_ok = false
+		check(types.size() == 4, "seed %d: all four zone types exist %s" % [s, types.keys()])
+		check(starts.has("iron") and starts.has("copper"), "seed %d: start iron and copper veins within %d cells" % [s, WorldGen.START_VEIN_DIST])
+		check(sizes_ok and ore_ok, "seed %d: vein zones are big enough and have valid ores" % s)
+		check(water_ok, "seed %d: no zone on water" % s)
+		check(g.zone_at(g.spawn_cell).is_empty() or g.zone_at(g.spawn_cell).type != "vein", "seed %d: spawn is not in a vein" % s)
+		var names := {}
+		for z in g.zones:
+			names[z.name] = true
+		check(names.size() == g.zones.size(), "seed %d: zone names are unique" % s)
+	print("  (zones for 8 generations took %d ms)" % (Time.get_ticks_msec() - started))
 
 
 func _big_rock_within(g: WorldGen, c: Vector2i, radius: int) -> bool:

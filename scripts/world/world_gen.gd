@@ -40,6 +40,26 @@ const ORE_FAR := {"titanium": 0.3, "uranium": 0.45}  # ores only this far from t
 const MIN_COUNT := {"rock": 20, "iron": 20, "plant": 20, "crystal": 20, "tree_jungle": 20, "tree_palm": 20,
 	"copper": 3, "titanium": 3, "coal": 3, "bauxite": 3, "sulfur": 3, "gold": 3, "uranium": 3,
 	"salt": 3, "lithium": 3, "tree_golden": 3}
+## Zone types (plan section 7): display name and a soft overlay colour. `vein` takes its colour from the ore.
+const ZONES := {
+	"vein": {"name": "vein", "color": Color(0.80, 0.62, 0.40)},
+	"spring": {"name": "spring", "color": Color(0.35, 0.78, 0.80)},
+	"fertile": {"name": "fertile ground", "color": Color(0.45, 0.82, 0.42)},
+	"sunny": {"name": "sunny flat", "color": Color(0.96, 0.82, 0.38)},
+}
+const ZONE_TYPES := ["vein", "spring", "fertile", "sunny"]  # index + 1 is the zone_tex type texel
+const ZONE_VEIN := 0.3  # vein noise above this marks ore-province land (noise rarely passes 0.45)
+const ZONE_MIN_CELLS := 30  # smallest vein zone worth an extractor
+const ZONE_MAX_PER_ORE := 4  # most vein zones kept per ore
+const VEIN_CLUSTER_SCALE := 0.45  # size factor of the extra ore cluster in a bare vein
+const START_VEIN_DIST := 40  # iron and copper veins this close to spawn are guaranteed
+const START_VEIN_RADIUS := 4.5  # stamped start vein ellipse radius, cells
+const ZONE_SPRING_DIST := 2  # land this close to lake water is a spring zone
+const ZONE_FERTILE := 0.1  # jungle moisture noise above this is fertile
+const ZONE_SUNNY := 0.0  # plains/highland heat noise above this is sunny
+const ZONE_TREE_GAP := 2  # sunny flats keep this many cells clear of trees
+const ZONE_MIN_OTHER := 12  # spring, fertile and sunny patches smaller than this are dropped
+const COMPASS := ["East", "South-east", "South", "South-west", "West", "North-west", "North", "North-east"]
 const LINES := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]
 
 var seed_value: int
@@ -47,6 +67,10 @@ var regions := PackedByteArray()  # Region per cell, row-major
 ## Vector2i -> {"type": String, "hits": int, "size": int (0 small, 1 medium, 2 big), "jitter": int (index into World.JITTERS)}
 var deposits := {}
 var spawn_cell := Vector2i(SIZE / 2, SIZE / 2)
+## Per cell index into `zones`, -1 for none (row-major, SIZE*SIZE).
+var zone_id := PackedInt32Array()
+## {"id": int, "type": String, "ore": String, "centre": Vector2i, "cells": int, "name": String}
+var zones: Array[Dictionary] = []
 
 var _rng := RandomNumberGenerator.new()
 var _cluster_field: FastNoiseLite
@@ -71,6 +95,7 @@ func generate(p_seed: int) -> WorldGen:
 	_place_singles()
 	_ensure_start_resources()
 	_ensure_minimums()
+	_make_zones()
 	return self
 
 
@@ -445,3 +470,211 @@ func _ensure_minimums() -> void:
 			tries += 1
 			var pos := Vector2(cells[_rng.randi() % cells.size()]) + Vector2(_rng.randf(), _rng.randf())
 			_grow_cluster(pos, recipe, type, 1.0)
+
+
+## The zone covering a cell as a Dictionary (see `zones`), empty when none.
+func zone_at(c: Vector2i) -> Dictionary:
+	if not in_bounds(c):
+		return {}
+	var id := zone_id[c.y * SIZE + c.x]
+	return zones[id] if id >= 0 else {}
+
+
+## Marks vein, spring, fertile and sunny zones (priority in that order), names them,
+## guarantees a start iron and copper vein and enriches veins with extra deposits.
+## Works on byte masks (one byte per cell) so a full generate stays fast.
+func _make_zones() -> void:
+	zones.clear()
+	zone_id.resize(SIZE * SIZE)
+	zone_id.fill(-1)
+	var heat := _noise(2, 0.012)
+	var moist := _noise(3, 0.014)
+	var near_lake := _dilate(Region.LAKE, ZONE_SPRING_DIST)
+	var near_tree := PackedByteArray()
+	near_tree.resize(SIZE * SIZE)
+	for c in deposits:
+		if Items.is_tree(deposits[c].type):
+			_stamp(near_tree, c, ZONE_TREE_GAP)
+	var spring := PackedByteArray()
+	var fertile := PackedByteArray()
+	var sunny := PackedByteArray()
+	for m in [spring, fertile, sunny]:
+		m.resize(SIZE * SIZE)
+	for y in SIZE:
+		for x in SIZE:
+			var i := y * SIZE + x
+			var r := regions[i]
+			if r == Region.OCEAN or r == Region.LAKE:
+				continue
+			spring[i] = near_lake[i]
+			if r == Region.JUNGLE and moist.get_noise_2d(x, y) > ZONE_FERTILE:
+				fertile[i] = 1
+			elif (r == Region.RED_PLAINS or r == Region.HIGHLANDS) and near_tree[i] == 0 and heat.get_noise_2d(x, y) > ZONE_SUNNY:
+				sunny[i] = 1
+	_zone_veins()
+	_zone_start_veins()
+	_zone_patches("spring", spring)
+	_zone_patches("fertile", fertile)
+	_zone_patches("sunny", sunny)
+	_name_zones()
+	_enrich_veins()
+
+
+## Mask of cells within `radius` (square) of any cell of `region`.
+func _dilate(region: int, radius: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(SIZE * SIZE)
+	for y in SIZE:
+		for x in SIZE:
+			if regions[y * SIZE + x] == region:
+				_stamp(out, Vector2i(x, y), radius)
+	return out
+
+
+func _stamp(mask: PackedByteArray, c: Vector2i, radius: int) -> void:
+	for y in range(maxi(c.y - radius, 0), mini(c.y + radius + 1, SIZE)):
+		for x in range(maxi(c.x - radius, 0), mini(c.x + radius + 1, SIZE)):
+			mask[y * SIZE + x] = 1
+
+
+func _zone_free(c: Vector2i) -> bool:
+	return in_bounds(c) and not is_water(c) and zone_id[c.y * SIZE + c.x] < 0
+
+
+## Connected components (4-neighbours) of the cells set in `mask` and still free of zones,
+## at least `min_cells` big, biggest first.
+func _components(mask: PackedByteArray, min_cells: int) -> Array[Array]:
+	var seen := PackedByteArray()
+	seen.resize(SIZE * SIZE)
+	var found: Array[Array] = []
+	for start in SIZE * SIZE:
+		if mask[start] == 0 or seen[start] == 1 or zone_id[start] >= 0:
+			continue
+		var comp: Array[Vector2i] = []
+		var queue := PackedInt32Array([start])
+		seen[start] = 1
+		var head := 0
+		while head < queue.size():
+			var i := queue[head]
+			head += 1
+			var x := i % SIZE
+			var y := i / SIZE
+			comp.append(Vector2i(x, y))
+			for n in [i - 1 if x > 0 else -1, i + 1 if x < SIZE - 1 else -1, i - SIZE, i + SIZE]:
+				if n >= 0 and n < SIZE * SIZE and mask[n] == 1 and seen[n] == 0 and zone_id[n] < 0:
+					seen[n] = 1
+					queue.append(n)
+		if comp.size() >= min_cells:
+			found.append(comp)
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a.size() > b.size())
+	return found
+
+
+## Adds a zone over `cells`. The centre tag sits on the cell nearest the mean.
+func _add_zone(type: String, ore: String, cells: Array[Vector2i]) -> void:
+	var sum := Vector2.ZERO
+	for c in cells:
+		sum += Vector2(c)
+	var mean := sum / float(cells.size())
+	var best := cells[0]
+	for c in cells:
+		if Vector2(c).distance_to(mean) < Vector2(best).distance_to(mean):
+			best = c
+	var id := zones.size()
+	zones.append({"id": id, "type": type, "ore": ore, "centre": best, "cells": cells.size(), "name": ""})
+	for c in cells:
+		zone_id[c.y * SIZE + c.x] = id
+
+
+func _zone_veins() -> void:
+	var clear_sq := (SPAWN_CLEAR + 1.0) * (SPAWN_CLEAR + 1.0)
+	for ore in _veins:
+		var home := PackedByteArray()  # regions whose ore list holds this ore
+		home.resize(Region.size())
+		for region in REGION_STYLE:
+			home[region] = 1 if REGION_STYLE[region].ores.has(ore) else 0
+		var noise: FastNoiseLite = _veins[ore]
+		var mask := PackedByteArray()
+		mask.resize(SIZE * SIZE)
+		for y in SIZE:
+			for x in SIZE:
+				var i := y * SIZE + x
+				if home[regions[i]] == 1 and Vector2(x - spawn_cell.x, y - spawn_cell.y).length_squared() >= clear_sq \
+						and noise.get_noise_2d(x, y) > ZONE_VEIN:
+					mask[i] = 1
+		var found := _components(mask, ZONE_MIN_CELLS)
+		for k in mini(found.size(), ZONE_MAX_PER_ORE):
+			var cells: Array[Vector2i] = []
+			cells.assign(found[k])
+			_add_zone("vein", ore, cells)
+
+
+## Start guarantee: an iron and a copper vein within START_VEIN_DIST of spawn. Stamps an
+## ellipse on free plains land when the noise gave none.
+func _zone_start_veins() -> void:
+	for ore in ["iron", "copper"]:
+		var ok := false
+		for z in zones:
+			if z.type == "vein" and z.ore == ore and Vector2(z.centre).distance_to(Vector2(spawn_cell)) <= START_VEIN_DIST:
+				ok = true
+		var tries := 0
+		while tries < 300 and not ok:
+			tries += 1
+			var centre := Vector2(spawn_cell) + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(14.0, 30.0)
+			var cells: Array[Vector2i] = []
+			for dy in range(-7, 8):
+				for dx in range(-7, 8):
+					var c := Vector2i(centre) + Vector2i(dx, dy)
+					if Vector2(c).distance_to(centre) <= START_VEIN_RADIUS + _edge_noise.get_noise_2d(c.x, c.y) * 2.0 \
+							and _zone_free(c) and c.distance_to(spawn_cell) >= SPAWN_CLEAR + 1.0 \
+							and region_at(c) == Region.RED_PLAINS:
+						cells.append(c)
+			if cells.size() >= ZONE_MIN_CELLS:
+				_add_zone("vein", ore, cells)
+				ok = true
+
+
+## One zone per connected patch of `mask` that is still free of zones and big enough to matter.
+func _zone_patches(type: String, mask: PackedByteArray) -> void:
+	for comp in _components(mask, ZONE_MIN_OTHER):
+		var cells: Array[Vector2i] = []
+		cells.assign(comp)
+		_add_zone(type, "", cells)
+
+
+## Names zones by type and compass direction from spawn ("Copper vein 2", "North spring").
+func _name_zones() -> void:
+	var count := {}
+	for z in zones:
+		var base: String
+		if z.type == "vein":
+			base = "%s vein" % z.ore.capitalize()
+		else:
+			var off := Vector2(z.centre - spawn_cell)
+			base = "%s %s" % [COMPASS[wrapi(roundi(off.angle() / (TAU / 8.0)), 0, 8)], ZONES[z.type].name]
+		count[base] = count.get(base, 0) + 1
+		z.name = base if count[base] == 1 else "%s %d" % [base, count[base]]
+
+
+## Veins with no ore deposit inside get one cluster next to a deposit of their ore (natural clump, so the map stays clustered).
+func _enrich_veins() -> void:
+	var cells := {}  # zone id -> Array[Vector2i]
+	var ore_count := {}  # zone id -> deposits of its ore already inside
+	for i in SIZE * SIZE:
+		var id := zone_id[i]
+		if id >= 0 and zones[id].type == "vein":
+			var c := Vector2i(i % SIZE, i / SIZE)
+			if not cells.has(id):
+				cells[id] = []
+			cells[id].append(c)
+			if deposits.get(c, {}).get("type", "") == zones[id].ore:
+				ore_count[id] = ore_count.get(id, 0) + 1
+	for id in cells:
+		var z: Dictionary = zones[id]
+		if ore_count.get(id, 0) == 0:
+			var busy: Array[Vector2i] = []  # grow beside existing deposits so no new meadow is eaten
+			for c in cells[id]:
+				if deposits.has(c) and not Items.is_tree(deposits[c].type):
+					busy.append(c)
+			if not busy.is_empty():
+				_grow_cluster(Vector2(busy[_rng.randi() % busy.size()]) + Vector2(0.5, 0.5), "outcrop", z.ore, VEIN_CLUSTER_SCALE)
