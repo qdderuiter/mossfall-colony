@@ -288,7 +288,7 @@ def _build_colonist(M):
     sol = visor.modifiers.new("thick", "SOLIDIFY")
     sol.thickness = 0.006
     # Visor frame, top ridge, side pods with lamps.
-    torus("visorframe", 0.205, 0.008, M["darkmetal"], head, (0, -0.02, 0.0), (math.radians(80), 0, 0), scale=(1.0, 1.0, 1.0), seg=48, ring=8)
+    torus("visorframe", 0.205, 0.012, M["darkmetal"], head, (0, -0.02, 0.0), (math.radians(80), 0, 0), scale=(1.0, 1.0, 1.0), seg=48, ring=8)
     box("ridge", (0.035, 0.3, 0.03), M["accent"], head, (0, 0.01, 0.198), round_=0.4)
     for sx in (-1, 1):
         cyl("pod%d" % sx, 0.055, 0.045, M["panel"], head, (sx * 0.2, 0.01, 0.0), (0, math.pi / 2, 0), seg=24)
