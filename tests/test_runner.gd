@@ -2096,6 +2096,18 @@ func _test_models() -> void:
 	if ap != null:
 		for a in Characters.ANIMATIONS:
 			check(ap.has_animation(a), "colonist animation: " + a)
+	ModelLoader.tint_colonist(colonist, Color.WHITE, Color.WHITE)
+	var visor_checked := false
+	for mi in ModelLoader.mesh_instances(colonist):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if base == null or not base.resource_name.begins_with("tint_visor"):
+				continue
+			var glass := mi.get_surface_override_material(i) as StandardMaterial3D
+			visor_checked = glass != null
+			check(glass != null and glass.metallic <= ModelLoader.VISOR_METALLIC + 0.001, "the tinted visor is not a full mirror")
+			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
+	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
 
 
