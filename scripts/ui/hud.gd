@@ -13,9 +13,11 @@ const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
-const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use (machines: use twice to pick a recipe)\nB  build  (Q/R switch, Space place, X remove)\nZ  show zones (veins, springs, fertile and sunny ground)\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nZ  zones (veins, springs, fertile, sunny)\nR  rotate     Esc  cancel     X  remove\nThe menu does not pause the game\nMachines: use twice to pick a recipe\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
+var menus: Array[BuildMenu] = []
+var icons := ModelIcons.new()
 var _panel: Control
 var _msg_label: Label
 var _msg_time := 0.0
@@ -26,6 +28,9 @@ var _help: Label
 
 
 func _ready() -> void:
+	icons.name = "ModelIcons"
+	add_child(icons)
+	icons.request_all()  # rendered a few per frame in the background, ready before the first B
 	_panel = Control.new()
 	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -88,6 +93,13 @@ func add_player(p: Player) -> void:
 	info.add_theme_constant_override("outline_size", 5)
 	add_child(info)
 	_info_labels.append(info)
+	var menu := BuildMenu.new()
+	menu.player = p
+	menu.icons = icons
+	menu.name = "BuildMenu%d" % p.player_index
+	add_child(menu)
+	p.menu = menu
+	menus.append(menu)
 	_panel.queue_redraw()
 
 
@@ -119,13 +131,11 @@ func _process(delta: float) -> void:
 
 
 func _info_for(p: Player) -> String:
-	if p.build_mode:
-		var id := p.selected_building()
-		var lock := Buildings.unlock_hint(id, p.world.seen_items) if p.world else ""
-		return "BUILD  %s  (%d/%d)\nCost: %s%s" % [Buildings.DEFS[id].name, p.build_index + 1,
-			Buildings.ORDER.size(), Buildings.cost_text(id, p.inventory), ("   LOCKED: " + lock) if lock != "" else ""]
 	if p.world == null:
 		return ""
+	if p.build_state == Player.BuildState.PLACING:
+		return "Placing %s   R rotate   Space or click place   X remove   Esc cancel\nCost: %s" % [
+			Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory)]
 	var b := p.world.building_at(p.target_cell)
 	if b:
 		return b.info_text()
@@ -251,11 +261,13 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	for p in players:
 		_draw_o2_bar(cam, world, p)
 	_draw_zone_tags(cam, world)
+	_draw_ghost_tags(cam)
 	var cells := {}
 	for p in players:
-		cells[p.target_cell] = p.accent_color
-	var hover := _mouse_cell(cam, world, mouse)
-	if hover != Vector2i(-1, -1) and not cells.has(hover):
+		if p.build_state != Player.BuildState.PLACING:  # the ghost tag replaces the name tag
+			cells[p.target_cell] = p.accent_color
+	var hover := CameraRig.mouse_cell(cam, world, mouse, players[0].global_position)
+	if hover != CameraRig.NO_CELL and not cells.has(hover):
 		cells[hover] = Color(0.55, 0.85, 0.95)
 	for c: Vector2i in cells:
 		var info := _name_at(world, c)
@@ -280,6 +292,19 @@ func _draw_zone_tags(cam: Camera3D, world: World) -> void:
 		var at := cam.unproject_position(pos)
 		if view.has_point(at):
 			_draw_tag(z.name, at, WorldGen.ZONES[z.type].color)
+## The tag over each placement ghost: the building's name when it fits, the reason when it doesn't.
+func _draw_ghost_tags(cam: Camera3D) -> void:
+	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
+		if not g.visible or g.player == null:
+			continue
+		var err := g.player.ghost_error()
+		var text: String = Buildings.def(g.player.placing_id).name if err == "" else err
+		if err == "":
+			var bonus := Buildings.zone_bonus_text(g.player.placing_id, g.player.world.gen,
+				Buildings.footprint(g.player.placing_id, g.player.ghost_anchor(), g.player.placing_rot))
+			text += "  " + bonus if bonus != "" else ""
+		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
+		_draw_tag(text, cam.unproject_position(g.tag_position()), col)
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.
@@ -290,27 +315,10 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 		return {"name": Items.deposit_name(type), "tree": Items.is_tree(type)}
 	var b := world.building_at(c)
 	if b:
-		return {"name": Buildings.DEFS[b.id].name, "tree": false}
+		return {"name": Buildings.def(b.id).name, "tree": false}
 	if world.is_water(c):
 		return {"name": "Water", "tree": false}
 	return {}
-
-
-## The map cell under the mouse, or (-1, -1) when it is off the map.
-func _mouse_cell(cam: Camera3D, world: World, mouse: Vector2) -> Vector2i:
-	if not get_viewport().get_visible_rect().has_point(mouse):
-		return Vector2i(-1, -1)
-	var origin := cam.project_ray_origin(mouse)
-	var dir := cam.project_ray_normal(mouse)
-	if absf(dir.y) < 0.01:
-		return Vector2i(-1, -1)
-	var h := world.terrain_view.height_at_px(players[0].global_position)
-	var hit := origin
-	for i in 2:  # one refinement with the ground height at the first hit
-		hit = origin + dir * ((h - origin.y) / dir.y)
-		h = world.terrain_view.height_at_px(Space.to_2d(hit))
-	var c := world.cell_of(Space.to_2d(hit))
-	return c if world.map_rect().has_point(world.center_of(c)) else Vector2i(-1, -1)
 
 
 ## Small glass pill with centred text, its bottom middle at `at`.
@@ -366,7 +374,7 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
 	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), "Q/R or up/down pick   Space choose   B close", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick   Space choose   B close", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]

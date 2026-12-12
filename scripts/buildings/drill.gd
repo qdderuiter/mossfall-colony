@@ -51,7 +51,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0, 8), 0, Vector2(1, 0.45))
 	draw_circle(Vector2.ZERO, 28, Items.DEPOSITS[deposit_type].color)
 	draw_set_transform(Vector2.ZERO)
-	draw_box(Buildings.DEFS[id].color, box_height, 40, 26)
+	draw_box(Buildings.def(id).color, box_height, 40, 26)
 	# spinning bit on top
 	var top := Vector2(0, -32)
 	for k in 3:
