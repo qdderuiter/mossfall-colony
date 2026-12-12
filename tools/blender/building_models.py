@@ -33,18 +33,20 @@ class Kit:
 		self.objs = []
 		self._mats = {}
 
-	def mat(self, name, col, rough=0.5, metal=0.0, emit=0.0, alpha=1.0):
-		key = (name, col, rough, metal, emit, alpha)
+	def mat(self, name, col, rough=0.5, metal=0.0, emit=0.0, alpha=1.0, linear=False):
+		"""`col` is sRGB; with linear=True it is linear RGB and goes into the shader as it is."""
+		key = (name, col, rough, metal, emit, alpha, linear)
 		if key in self._mats:
 			return self._mats[key]
+		rgb = col if linear else _lin(col)
 		m = bpy.data.materials.new(name)
 		m.use_nodes = True
 		b = m.node_tree.nodes["Principled BSDF"]
-		b.inputs["Base Color"].default_value = (*_lin(col), 1.0)
+		b.inputs["Base Color"].default_value = (*rgb, 1.0)
 		b.inputs["Roughness"].default_value = rough
 		b.inputs["Metallic"].default_value = metal
 		if emit:
-			b.inputs["Emission Color"].default_value = (*_lin(col), 1.0)
+			b.inputs["Emission Color"].default_value = (*rgb, 1.0)
 			b.inputs["Emission Strength"].default_value = emit
 		if alpha < 1.0:
 			b.inputs["Alpha"].default_value = alpha
@@ -207,8 +209,8 @@ def _drone_hub(k):
 
 
 def _solar(k):
-	cell = k.mat("solar_cell", (0.10, 0.17, 0.42), 0.25, 0.3)
-	frame = k.mat("solar_frame", (0.72, 0.74, 0.76), 0.35, 0.8)
+	cell = k.mat("solar_cell", (0.023, 0.093, 0.34), 0.25, 0.3, linear=True)  # deep cobalt
+	frame = k.mat("solar_frame", (0.87, 0.82, 0.67), 0.8, 0.0, linear=True)  # matte ivory, the dividers too
 	dark = k.mat("solar_post", SLATE, 0.5, 0.5)
 	_plinth(k, 1.2, 1.0, 0.07)
 	k.box("post", (0.12, 0.12, 0.55), (0, 0.1, 0.35), dark, bevel=0.015)
@@ -216,10 +218,13 @@ def _solar(k):
 	tracker.rotation_euler = (-0.5, 0, 0)
 	k.box("panel", (1.25, 0.82, 0.05), (0, 0, 0.0), frame, bevel=0.015, parent=tracker)
 	k.box("cells", (1.15, 0.72, 0.012), (0, 0, 0.03), cell, bevel=0.0, parent=tracker)
-	for i in range(-2, 3):  # grid lines
-		k.box("gridv", (0.012, 0.72, 0.014), (i * 0.23, 0, 0.034), frame, bevel=0.0, parent=tracker)
-	for j in (-1, 0, 1):
-		k.box("gridh", (1.15, 0.012, 0.014), (0, j * 0.18, 0.034), frame, bevel=0.0, parent=tracker)
+	# Dividers must cover a whole pixel at gameplay zoom (1.25x) or they drop out while the camera moves; the tilt
+	# foreshortens the horizontal ones to about a third, so those are wider.
+	column = 1.15 / 6  # six equal columns across the cells
+	for i in range(-2, 3):  # five dividers centred between them, none on the outer border
+		k.box("gridv", (0.02, 0.72, 0.014), (i * column, 0, 0.034), frame, bevel=0.0, parent=tracker)
+	for j in (-1, 0, 1):  # the three between the four rows
+		k.box("gridh", (1.15, 0.045, 0.014), (0, j * 0.18, 0.034), frame, bevel=0.0, parent=tracker)
 	k.box("inverter", (0.26, 0.2, 0.22), (0.46, 0.3, 0.17), k.mat("solar_box", HULL, 0.5, 0.2), bevel=0.02)
 
 
@@ -238,28 +243,6 @@ def _battery(k):
 	k.box("meter", (0.36, 0.05, 0.16), (0, -0.46, 0.3), k.mat("battery_meter", HULL, 0.5), bevel=0.01)
 	k.box("meter_led", (0.26, 0.02, 0.05), (0, -0.49, 0.3), k.mat("emit_led", (0.4, 1.0, 0.5), 0.3, emit=2.0), bevel=0.0)
 	k.empty("lamp_battery", (0, -0.55, 0.9))
-
-
-def _oxygen_gen(k):
-	hull = k.mat("o2_hull", HULL, 0.38, 0.2)
-	dark = k.mat("o2_dark", SLATE, 0.5, 0.5)
-	cyan = k.mat("emit_o2", (0.4, 0.9, 1.0), 0.25, emit=2.2)
-	_plinth(k, 1.3, 1.2)
-	k.cyl("tank", 0.38, 1.0, (-0.24, 0.12, 0.68), hull, seg=32)
-	k.sphere("tank_top", 0.38, (-0.24, 0.12, 1.18), hull, scale=(1, 1, 0.45))
-	k.torus("tank_band", 0.385, 0.03, (-0.24, 0.12, 0.5), dark)
-	k.torus("tank_band2", 0.385, 0.03, (-0.24, 0.12, 0.9), dark)
-	k.box("machine", (0.55, 0.65, 0.62), (0.38, -0.05, 0.4), k.mat("o2_machine", (0.50, 0.72, 0.78), 0.45, 0.3), bevel=0.04)
-	k.box("window", (0.3, 0.03, 0.2), (0.38, -0.39, 0.46), cyan, bevel=0.0)
-	k.empty("lamp_o2", (0.38, -0.6, 0.55))
-	fan = k.empty("anim_fan", (0.38, -0.05, 0.74))  # spins around Z
-	k.cyl("fan_hub", 0.05, 0.05, (0, 0, 0), dark, seg=12, parent=fan)
-	for i in range(4):
-		a = i * math.pi / 2
-		k.box("fan_blade", (0.2, 0.06, 0.012), (math.cos(a) * 0.11, math.sin(a) * 0.11, 0), dark, rot=(0, 0.25, a), bevel=0.0, parent=fan)
-	k.torus("fan_ring", 0.17, 0.015, (0.38, -0.05, 0.74), hull)
-	k.cyl("pipe_a", 0.05, 0.5, (0.05, 0.12, 0.35), k.mat("o2_pipe", STEEL, 0.3, 0.85), rot=(0, math.pi / 2, 0), seg=14)
-	k.cyl("vent", 0.06, 0.25, (0.5, 0.18, 0.84), dark, seg=14)
 
 
 def _crash_pod(k):
@@ -552,7 +535,7 @@ def _signal_spire(k):
 
 
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
-	"battery": _battery, "oxygen_gen": _oxygen_gen, "refinery": _refinery, "fabricator": _fabricator,
+	"battery": _battery, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,

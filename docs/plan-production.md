@@ -68,7 +68,7 @@ Costs are first guesses; the balance issue (#57) tunes them. Power: negative = d
 | solar | Solar panel (existing) | Power | 1x1 | +8 day | regolith 4, iron_plate 6 | +25% in a sunny flat | start |
 | battery | Crystal battery (existing) | Power | 1x1 | stores 600 | crystal 4, iron_plate 4 | Night buffer | start |
 | burner_gen | Burner generator | Power | 2x1 | +10 while fuelled | regolith 10, iron_plate 6 | Burns coal (30 s), wood (15 s) or biofuel (60 s) | start |
-| oxygen_gen | Oxygen generator (existing) | Life | 1x1 | -4 | regolith 6, iron_plate 6 | Water + biomass -> oxygen | start |
+| ~~oxygen_gen~~ | ~~Oxygen generator~~ (obsolete: removed, see `docs/plan-remove-oxygen.md`) | Life | 1x1 | -4 | regolith 6, iron_plate 6 | Water + biomass -> oxygen | start |
 | grow_dome | Grow dome | Life | 2x2 | -3 | glass 8, iron_plate 4, regolith 6 | Water 1 -> biomass 2 per 8 s, +50% in fertile ground | glass |
 | habitat | Habitat dome | Colony | 2x2 | -1 | wood 12, regolith 12, glass 4, frame 2 | 2 beds and a small pantry for settlers | frame |
 | signal_spire | Signal spire | Colony | 3x3 | -20 while charging | frame 6, titanium_bar 6 | Goal: fill with parts, charge, send the signal | circuit |

@@ -114,7 +114,7 @@ func _demo_base(main: Node) -> void:
 	world.place_building("drill", iron)
 	var placed := 0
 	# [building, rotation]: the two burners show both orientations
-	for entry: Array in [["drone_hub", 0], ["smelter", 0], ["crate", 0], ["silo", 0], ["burner_gen", 0], ["burner_gen", 1], ["solar", 0], ["solar", 0], ["battery", 0], ["oxygen_gen", 0]]:
+	for entry: Array in [["drone_hub", 0], ["smelter", 0], ["crate", 0], ["silo", 0], ["burner_gen", 0], ["burner_gen", 1], ["solar", 0], ["solar", 0], ["battery", 0]]:
 		var id: String = entry[0]
 		for r in range(1, 9):
 			var done := false
@@ -164,7 +164,7 @@ func _demo_settlers(main: Node, count: int) -> void:
 	var world: World = main.world
 	world.note_item("frame")
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	var near := world.gen.spawn_cell + Vector2i(2, 2)  # inside the crash pod's air
+	var near := world.gen.spawn_cell + Vector2i(2, 2)  # beside the crash pod
 	var spot := Vector2i(-1, -1)
 	for r in range(0, 20):
 		for dy in range(-r, r + 1):

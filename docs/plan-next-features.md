@@ -31,7 +31,7 @@ No belts, pipes or wires. Add rows to const Dictionaries, not new systems, unles
 
 ### F3. Planet weather and events
 **Why:** gives each day a small story and a reason to build batteries, domes and spare stock. Uses the existing clock, zones and power grid.
-- **Dust storm** (red plains, about every 3-4 days, half a day): solar output drops 70%, outside oxygen drains 2x, visibility haze. Warned half a day ahead on the HUD.
+- **Dust storm** (red plains, about every 3-4 days, half a day): solar output drops 70%, ~~outside oxygen drains 2x~~ (obsolete: oxygen was removed, see `docs/plan-remove-oxygen.md`), visibility haze. Warned half a day ahead on the HUD.
 - **Meteor shower** (night, rare): a few glowing craters with a rare-mineral deposit (crystal, gold, uranium) appear near the base; nothing is damaged.
 - **Bloom season** (jungle): grow domes +50% and wild biomass regrows for 2 days.
 - **Aurora night** (calm, cozy): batteries charge a little from the sky; purely a mood and photo moment.
@@ -40,7 +40,7 @@ No belts, pipes or wires. Add rows to const Dictionaries, not new systems, unles
 
 ### F4. Outposts: rover, roads and haul trucks
 **Why:** the next logistics tier Quinten liked (2026-12-10: "trucks on roads after the prototype"). Drones cover about 8 cells per hub, so rich far-away zones are hard to use today.
-- **Rover** the player can drive (faster travel, carries 40 items, no oxygen drain inside). One per colony, built at a new Garage.
+- **Rover** the player can drive (faster travel, carries 40 items, ~~no oxygen drain inside~~ (obsolete: oxygen was removed)). One per colony, built at a new Garage.
 - **Road** tiles (cheap, regolith) placed in lines in build mode; vehicles move 3x faster on them.
 - **Haul truck** + **Depot** pair: a depot at an outpost and one at home; a truck shuttles along the road between them on a simple route (A to B, item filter like silos). Drones feed and empty depots, so it plugs into the existing job system.
 - Outpost needs: a small **Relay mast** that extends power to a remote grid cluster (power stays one shared grid, the mast just counts as connected).
@@ -64,7 +64,7 @@ No belts, pipes or wires. Add rows to const Dictionaries, not new systems, unles
 **Why:** the long-standing goal (design doc step 4) before online. Much already supports it (player 2 inputs, `players` group, per-player HUD, panel docking).
 - Shared camera that frames both players (zoom out up to a limit), or split screen with a SubViewport per player when they are far apart.
 - Player 2 joins from the pause menu or by pressing a key on the second keyboard half / controller; controller support for both players (the "controller pass" TODO in `input_setup.gd`).
-- **Revive**: a passed-out player is revived by the other sharing oxygen (design doc rule).
+- ~~**Revive**: a passed-out player is revived by the other sharing oxygen (design doc rule).~~ Obsolete: oxygen and passing out were removed (`docs/plan-remove-oxygen.md`).
 - Saves already store a players array.
 **Size:** 3 PRs. Best after F1, because the camera and views change in F1.
 

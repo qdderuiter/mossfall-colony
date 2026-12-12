@@ -36,7 +36,7 @@ const DEFS := {
 		"power": 3,
 		"machine": "smelter",
 		"color": Color(0.45, 0.42, 0.48),
-		"info": "Heat recipes: plates, wire, glass, bars. Use to load inputs and collect goods; use again to pick a recipe.",
+		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. Use to load and collect; use again to pick a recipe.",
 	},
 	"refinery": {
 		"category": "processing",
@@ -89,7 +89,7 @@ const DEFS := {
 		"unlock": {"item": "glass"},
 		"zone_bonus": {"zone": "fertile", "mult": 1.5},
 		"color": Color(0.45, 0.75, 0.50),
-		"info": "Turns water into biomass for oxygen and food. Grows 50% faster in fertile ground.",
+		"info": "Turns water into biomass for food and fuel. Grows 50% faster in fertile ground.",
 	},
 	"drill": {
 		"category": "extraction",
@@ -165,16 +165,6 @@ const DEFS := {
 		"color": Color(0.75, 0.45, 0.25),
 		"info": "Burns coal, wood or biofuel for 10 power, day and night. Use to load fuel. It burns whenever it has fuel.",
 	},
-	"oxygen_gen": {
-		"category": "life",
-		"name": "Oxygen generator",
-		"cost": {"regolith": 6, "iron_plate": 6},
-		"script": "res://scripts/buildings/oxygen_gen.gd",
-		"model": "res://assets/models/buildings/oxygen_gen.glb",
-		"color": Color(0.55, 0.80, 0.85),
-		"power": 4,
-		"info": "Use to load water and biomass. Refills oxygen tanks within 4 tiles.",
-	},
 	"habitat": {
 		"category": "colony",
 		"name": "Habitat dome",
@@ -185,7 +175,7 @@ const DEFS := {
 		"power": 1,
 		"unlock": {"item": "frame"},
 		"color": Color(0.85, 0.82, 0.74),
-		"info": "2 beds and a pantry for 10 biomass. Settlers move in when there is air and food. Use to stock biomass.",
+		"info": "2 beds and a pantry for 10 biomass. Settlers move in when there is food. Use to stock biomass.",
 	},
 	"signal_spire": {
 		"category": "colony",
@@ -207,7 +197,7 @@ const DEFS := {
 		"script": "res://scripts/buildings/crash_pod.gd",
 		"model": "res://assets/models/buildings/crash_pod.glb",
 		"color": Color(0.88, 0.88, 0.90),
-		"info": "Home. Stores items, makes 6 power and refills oxygen nearby.",
+		"info": "Home. Stores items and makes 6 power.",
 	},
 }
 

@@ -1,9 +1,7 @@
 extends "res://scripts/buildings/crate.gd"
-## The crash pod: the colony's home. A big crate that also makes a little
-## power and refills oxygen tanks nearby.
+## The crash pod: the colony's home. A big crate that also makes a little power.
 
 const POWER := 6.0
-const OXYGEN_RADIUS := 2.5  # tiles
 
 
 func _on_setup() -> void:
@@ -13,10 +11,6 @@ func _on_setup() -> void:
 
 func power_output() -> float:
 	return POWER
-
-
-func refills_oxygen_at(pos: Vector2) -> bool:
-	return pos.distance_to(global_position) <= OXYGEN_RADIUS * World.TILE
 
 
 func info_text() -> String:
@@ -33,6 +27,3 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_circle(Vector2(6, -16), 9, Color(0.3, 0.8, 0.95))
 	draw_circle(Vector2(3, -19), 3, Color(1, 1, 1, 0.7))
-	# oxygen zone
-	var r := OXYGEN_RADIUS * World.TILE
-	draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color(0.5, 0.9, 1.0, 0.18), 2.0)

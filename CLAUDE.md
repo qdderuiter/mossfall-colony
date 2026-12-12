@@ -1,7 +1,7 @@
 # Planet Colony Survivor: notes for Claude
 
 ## Project
-- Original 2D semi-cozy colony sim/sandbox. You crash-land on a lush alien planet, mine, build and survive (oxygen, power, day/night). Real time with pause and speed controls.
+- Original 2D semi-cozy colony sim/sandbox. You crash-land on a lush alien planet, mine, build and survive (power, day/night; there is no oxygen). Real time with pause and speed controls.
 - Godot 4.7 (owner runs 4.7.2 on Windows), GDScript only. Windows is the only target for now. Later: local co-op, then online.
 - Look: smooth painted sprites rendered from Blender models (`tools/blender/`), angled 3/4 top-down camera, square 64 px grid. **Not pixel art.** Art must be original, never copied from another game.
 - Quality bar: water and trees are good; rocks/minerals are being reworked (`docs/plan-realistic-minerals.md`). Terrain is drawn by a shader; buildings are still placeholder art painted in code.

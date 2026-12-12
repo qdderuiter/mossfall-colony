@@ -19,7 +19,7 @@ File `user://saves/slot_<n>.json` (`autosave.json` for the autosave), JSON text:
 - `world`: `World.snapshot()` as today, plus two additions in `World`:
   - **Changed deposits**: depleted cells and cells with reduced `hits` (diff against a fresh `WorldGen` for the seed). Store as `"deposits": [[x, y, hits], ...]` with hits 0 for depleted. On restore, apply after generating: erase depleted cells (and call the same view updates `hit_deposit` uses), set `hits` on the rest. Bump `World.SAVE_VERSION` to 2 and keep reading version 1 (no deposits key).
   - **Ground pickups** (`scripts/world/pickup.gd`): item, count, position. Restore spawns them again.
-- `players`: per player index: character id (`GameSession.character_ids`), position (px), facing, oxygen, inventory (`Inventory.to_save`). Build state, panels and mine progress are not saved.
+- `players`: per player index: character id (`GameSession.character_ids`), position (px), facing, inventory (oxygen was saved too until it was removed; old saves with it still load) (`Inventory.to_save`). Build state, panels and mine progress are not saved.
 - `GameClock.speed_index` is not saved; a loaded game starts at 1x.
 
 ## 3. Code layout
@@ -35,7 +35,7 @@ File `user://saves/slot_<n>.json` (`autosave.json` for the autosave), JSON text:
 1. `SaveSystem` write/read round trip to a test dir (override `DIR` via a static var so tests don't touch real saves); summary text; `newest_slot`; corrupt file reads as empty; tmp-then-rename leaves no `.tmp`.
 2. Deposit diff: mine a deposit to empty and hit another once, snapshot, rebuild a fresh world from the seed, restore: same deposit dictionary for both cells; version 1 snapshot (no deposits key) still restores.
 3. Pickups round trip.
-4. Player state round trip: position, oxygen, inventory, character id.
+4. Player state round trip: position, inventory, character id.
 5. Full main-scene load: instance `main.tscn` with `pending_load` set from a save made in another instance; same building count, same elapsed, player at the saved cell, no extra crash pod.
 6. Pause menu: Esc with nothing open opens it and sets speed 0; Esc again closes and restores speed; Esc while placing cancels placement and does not open it.
 7. Main menu shows Continue only when a save exists.

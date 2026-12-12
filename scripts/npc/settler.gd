@@ -51,9 +51,9 @@ func is_work_time() -> bool:
 	return hours >= WORK_START and hours < WORK_END
 
 
-## Needs met: fed and the home has air.
+## Needs met: fed, with a home to return to.
 func can_work() -> bool:
-	return not hungry and is_instance_valid(home) and home.is_aired()
+	return not hungry and is_instance_valid(home)
 
 
 ## One tick of game time: wake and work by day, walk home and sleep at night or when a need is unmet.
@@ -190,16 +190,14 @@ func to_save() -> Dictionary:
 		"home": [home.cell.x, home.cell.y], "hungry": hungry}
 
 
-## The unmet need, "No air" or "Hungry"; "" when all is well.
+## The unmet need, "Hungry"; "" when all is well.
 func need_tag() -> String:
-	if not is_instance_valid(home) or not home.is_aired():
-		return "No air"
 	return "Hungry" if hungry else ""
 
 
 func needs_text() -> String:
 	var tag := need_tag()
-	return tag if tag != "" else "fed, with air"
+	return tag if tag != "" else "fed"
 
 
 ## Name and state in one line, for the tag and for using the settler.
