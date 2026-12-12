@@ -127,6 +127,13 @@ func _start_ghost(main: Node, id: String) -> void:
 	var rot: int = int(args.get("rot", "0"))
 	var size := Buildings.size_of(id, rot)
 	var spawn := world.gen.spawn_cell
+	if Buildings.place_rule(id) == "zone_vein":  # search from the nearest vein; unlock the building
+		world.note_item("aluminium")
+		var best := 1e9
+		for z in world.gen.zones:
+			if z.type == "vein" and Vector2(z.centre).distance_to(Vector2(spawn)) < best:
+				best = Vector2(z.centre).distance_to(Vector2(spawn))
+				spawn = z.centre
 	var found := Vector2i(-1, -1)
 	for r in range(3, 40):
 		for dy in range(-r, r + 1):
