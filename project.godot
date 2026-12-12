@@ -13,6 +13,7 @@ Items="*res://scripts/core/items.gd"
 InputSetup="*res://scripts/core/input_setup.gd"
 GameClock="*res://scripts/core/game_clock.gd"
 Buildings="*res://scripts/core/buildings.gd"
+Recipes="*res://scripts/core/recipes.gd"
 
 [display]
 

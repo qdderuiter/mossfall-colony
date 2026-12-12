@@ -5,6 +5,7 @@ extends CharacterBody2D
 
 signal message(text: String)
 signal passed_out
+signal machine_panel_changed
 
 const SPEED := 240.0
 const ACCEL := 1800.0
@@ -34,6 +35,8 @@ var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
 var build_mode := false
 var build_index := 0
+var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
+var panel_index := 0
 var sprite: ColonistSprite
 var oxygen := TANK
 var empty_time := 0.0
@@ -69,6 +72,13 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var dir := Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
+	if panel_machine != null:
+		_process_panel()
+		dir = Vector2.ZERO
+	if world:
+		for slot in inventory.slots:
+			if slot != null:
+				world.note_item(slot.id)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
 	_process_oxygen(GameClock.scaled(delta))
@@ -82,17 +92,24 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		sprite.face(dir)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
-	if Input.is_action_just_pressed(_prefix + "build"):
+	if panel_machine != null:
+		mine_progress = 0.0
+	elif Input.is_action_just_pressed(_prefix + "build"):
 		build_mode = not build_mode
 		mine_progress = 0.0
-	if build_mode:
+	if panel_machine != null:
+		pass
+	elif build_mode:
 		_process_build()
 	elif world and world.building_at(target_cell) != null:
 		mine_progress = 0.0
 		if Input.is_action_just_pressed(_prefix + "use"):
-			var msg := world.building_at(target_cell).interact(self)
+			var b := world.building_at(target_cell)
+			var msg := b.interact(self)
 			if msg != "":
 				message.emit(msg)
+			elif b is Machine:
+				open_panel(b)
 	else:
 		_process_use(delta)
 	if is_swinging():
@@ -142,6 +159,37 @@ func pass_out() -> void:
 		global_position = pod.global_position + Vector2(0, World.TILE)
 	message.emit("You passed out and woke up at the crash pod")
 	passed_out.emit()
+
+
+## Opens the recipe panel of a machine; movement and use drive the panel until it closes.
+func open_panel(m: Machine) -> void:
+	panel_machine = m
+	var list := m.available_recipes()
+	panel_index = maxi(0, list.find(m.recipe))
+	machine_panel_changed.emit()
+
+
+func close_panel() -> void:
+	panel_machine = null
+	machine_panel_changed.emit()
+
+
+func _process_panel() -> void:
+	if not is_instance_valid(panel_machine) or panel_machine.world == null:
+		close_panel()
+		return
+	var list := panel_machine.available_recipes()
+	var n := list.size()
+	if Input.is_action_just_pressed(_prefix + "next") or Input.is_action_just_pressed(_prefix + "down"):
+		panel_index = (panel_index + 1) % n
+	if Input.is_action_just_pressed(_prefix + "prev") or Input.is_action_just_pressed(_prefix + "up"):
+		panel_index = (panel_index - 1 + n) % n
+	if Input.is_action_just_pressed(_prefix + "use"):
+		panel_machine.set_recipe(list[panel_index], self)
+		message.emit("%s: %s" % [panel_machine.display_name(), Recipes.recipe_name(list[panel_index])])
+		close_panel()
+	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish"):
+		close_panel()
 
 
 func selected_building() -> String:

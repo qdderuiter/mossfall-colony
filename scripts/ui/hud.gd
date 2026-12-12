@@ -9,7 +9,10 @@ const O2_BAR_H := 6.0
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
-const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build  (Q/R switch, Space place, X remove)\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const PANEL_W := 460.0
+const PANEL_ROW := 30.0
+const PANEL_FONT := 17
+const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use (machines: use twice to pick a recipe)\nB  build  (Q/R switch, Space place, X remove)\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var _panel: Control
@@ -117,8 +120,9 @@ func _process(delta: float) -> void:
 func _info_for(p: Player) -> String:
 	if p.build_mode:
 		var id := p.selected_building()
-		return "BUILD  %s  (%d/%d)\nCost: %s" % [Buildings.DEFS[id].name, p.build_index + 1,
-			Buildings.ORDER.size(), Buildings.cost_text(id, p.inventory)]
+		var lock := Buildings.unlock_hint(id, p.world.seen_items) if p.world else ""
+		return "BUILD  %s  (%d/%d)\nCost: %s%s" % [Buildings.DEFS[id].name, p.build_index + 1,
+			Buildings.ORDER.size(), Buildings.cost_text(id, p.inventory), ("   LOCKED: " + lock) if lock != "" else ""]
 	if p.world == null:
 		return ""
 	var b := p.world.building_at(p.target_cell)
@@ -209,6 +213,9 @@ func _draw_panel() -> void:
 				HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 8, 14)
 			if r.has_point(mouse):
 				_draw_tag(Items.item_name(s.id), Vector2(r.get_center().x, r.position.y - 6.0), p.accent_color)
+	for pi in players.size():
+		if players[pi].panel_machine != null:
+			_draw_machine_panel(players[pi], pi, view)
 	_draw_world_overlays(mouse)
 
 
@@ -323,3 +330,35 @@ func _draw_o2_bar(cam: Camera3D, world: World, p: Player) -> void:
 		_panel.draw_style_box(fill, Rect2(bar.position, Vector2(maxf(bar.size.x * f, O2_BAR_H), bar.size.y)))
 	if p.refilling:
 		_panel.draw_string(ThemeDB.fallback_font, bar.position + Vector2(0, -3), "refilling", HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 11, Color(1, 1, 1, 0.85))
+
+
+## Recipe picker for the machine a player is using: pick with Q/R or up/down, Space to choose.
+func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
+	var m := p.panel_machine
+	if not is_instance_valid(m):
+		return
+	var font := ThemeDB.fallback_font
+	var list := m.available_recipes()
+	var locked := Recipes.for_machine(m.machine_type()).size() - list.size()
+	var rows := list.size() + (1 if locked > 0 else 0)
+	var box := Rect2(Vector2(16.0 if pi == 0 else view.x - PANEL_W - 16.0, view.y * 0.5 - 140.0),
+		Vector2(PANEL_W, 92.0 + rows * PANEL_ROW + 28.0))
+	_panel.draw_style_box(_glass(12, 0.85, p.accent_color * Color(1, 1, 1, 0.5)), box)
+	var x := box.position.x + 16.0
+	var y := box.position.y + 28.0
+	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
+	y += 24.0
+	_panel.draw_string(font, Vector2(x, y), "Q/R or up/down pick   Space choose   B close", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.9, 0.95, 0.6))
+	y += 26.0
+	for i in list.size():
+		var r: String = list[i]
+		var row := Rect2(box.position.x + 8.0, y - 20.0, PANEL_W - 16.0, PANEL_ROW - 2.0)
+		if i == p.panel_index:
+			_panel.draw_style_box(_glass(8, 0.9, p.accent_color), row)
+		var col := Color(0.55, 0.95, 0.65) if r == m.recipe else Color(0.92, 0.97, 1.0)
+		_panel.draw_string(font, Vector2(x, y), Recipes.describe(r), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, PANEL_FONT, col)
+		y += PANEL_ROW
+	if locked > 0:
+		_panel.draw_string(font, Vector2(x, y), "+%d more unlock as you find new resources" % locked, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.9, 0.95, 0.5))
+		y += PANEL_ROW
+	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
