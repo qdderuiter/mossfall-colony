@@ -161,15 +161,21 @@ def _smelter(k):
 
 
 def _drill(k):
-	yellow = k.mat("drill_yellow", (0.88, 0.68, 0.22), 0.5, 0.1)
+	def finish(name, linear_rgb):
+		# Kit.mat expects sRGB and converts it back to linear for the shader.
+		srgb = tuple(1.055 * channel ** (1 / 2.4) - 0.055 for channel in linear_rgb)
+		return k.mat(name, srgb, 0.5, 0.1)
+
+	ivory = finish("drill_ivory", (0.87, 0.82, 0.67))
+	orange = finish("drill_orange", (0.98, 0.20, 0.024))
 	steel = k.mat("drill_steel", STEEL, 0.3, 0.9)
 	dark = k.mat("drill_dark", SLATE, 0.55, 0.5)
 	_plinth(k, 1.3, 1.3, 0.08)
-	k.box("motor", (0.62, 0.52, 0.4), (0, 0.1, 0.32), yellow, bevel=0.04)
+	k.box("motor", (0.62, 0.52, 0.4), (0, 0.1, 0.32), orange, bevel=0.04)
 	k.box("stripe", (0.64, 0.54, 0.07), (0, 0.1, 0.25), k.mat("hazard_black", RUBBER, 0.6), bevel=0.0)
 	for sx in (-1, 1):
 		k.box("rail", (0.08, 0.1, 1.45), (sx * 0.36, 0.3, 0.8), dark, bevel=0.015)
-	k.box("head", (0.84, 0.3, 0.2), (0, 0.3, 1.42), yellow, bevel=0.03)
+	k.box("head", (0.84, 0.3, 0.2), (0, 0.3, 1.42), ivory, bevel=0.03)
 	k.cyl("gear_housing", 0.2, 0.28, (0, 0.18, 1.2), steel, rot=(math.pi / 2, 0, 0), seg=24)
 	bit = k.empty("anim_drill_bit", (0, -0.1, 0.9))  # rotates around its local Z, bobs down in work
 	k.cyl("bit_shaft", 0.07, 0.5, (0, 0, 0.0), steel, seg=16, parent=bit)
