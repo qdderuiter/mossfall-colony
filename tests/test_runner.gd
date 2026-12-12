@@ -29,6 +29,8 @@ func _ready() -> void:
 	_test_inventory()
 
 	print("3D models")
+	_test_pod_window()
+	_test_machine_finishes()
 	_test_models()
 	_test_solar_model()
 
@@ -2296,6 +2298,50 @@ func _test_models() -> void:
 			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
 	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
+
+
+## The hull is an ellipsoid. Its surface must stay behind the outward face of the glass.
+func _test_pod_window() -> void:
+	var pod := ModelLoader.instance(Buildings.def("crash_pod").model)
+	var hull := pod.find_child("hull", true, false) as MeshInstance3D
+	var lens := pod.find_child("window", true, false) as MeshInstance3D
+	var shell := hull.transform * hull.get_aabb()
+	var arrays := lens.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var checked := 0
+	var clear := true
+	for i in points.size():
+		var radial := lens.transform * points[i] - shell.get_center()
+		if (lens.transform.basis * normals[i]).dot(radial) > 0.0:
+			checked += 1
+			clear = clear and (radial / (shell.size * 0.5)).length() > 1.0
+	check(checked > 0 and clear, "the crash pod hull stays behind the visible glass")
+	pod.free()
+
+
+## Check the imported finishes on both curved and flat housings.
+func _test_machine_finishes() -> void:
+	var drill := ModelLoader.instance(Buildings.def("drill").model)
+	var smelter := ModelLoader.instance(Buildings.def("smelter").model)
+	var silo := ModelLoader.instance(Buildings.def("silo").model)
+	var ivory := _linear_albedo(drill, "head")
+	var orange := _linear_albedo(drill, "motor")
+	check(ivory.r > ivory.g and ivory.g > ivory.b and ivory.r < 0.8
+		and _same_colour(ivory, _linear_albedo(smelter, "furnace"))
+		and _same_colour(ivory, _linear_albedo(silo, "body")), "warm ivory matches across machine shells")
+	check(orange.r > 0.8 and orange.g > orange.b and orange.g < 0.3
+		and _same_colour(orange, _linear_albedo(smelter, "furnace_band"))
+		and _same_colour(orange, _linear_albedo(silo, "band")), "orange enamel matches motor and bands")
+	var gear := drill.find_child("gear_housing", true, false) as MeshInstance3D
+	var metal := gear.mesh.surface_get_material(0) as StandardMaterial3D
+	check(metal.roughness >= 0.55 and metal.metallic > 0.3, "brushed edges diffuse highlights")
+	var ring := silo.find_child("pad_ring", true, false) as MeshInstance3D
+	var light := ring.mesh.surface_get_material(0) as StandardMaterial3D
+	check(light.resource_name == "emit_pad" and light.emission_enabled and light.emission.b > light.emission.r,
+		"silo pad retains its cyan emission hook")
+	for model: Node3D in [drill, smelter, silo]:
+		model.free()
 
 
 ## The solar panel's cell grid: six equal columns and four equal rows with no divider on the border,
