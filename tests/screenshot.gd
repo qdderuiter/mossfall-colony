@@ -8,6 +8,7 @@ extends Node
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
+## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
 
@@ -111,7 +112,9 @@ func _demo_base(main: Node) -> void:
 		if world.gen.deposits[c].type == "iron" and c.distance_to(spawn) < best:
 			best = c.distance_to(spawn)
 			iron = c
-	world.place_building("drill", iron)
+	var drill := world.place_building("drill", iron) as Drill
+	if args.get("drill_full", "0") == "1":
+		drill.storage.add(drill.item_id(), Drill.CAPACITY)
 	var placed := 0
 	# [building, rotation]: the two burners show both orientations
 	for entry: Array in [["drone_hub", 0], ["smelter", 0], ["crate", 0], ["silo", 0], ["burner_gen", 0], ["burner_gen", 1], ["solar", 0], ["solar", 0], ["battery", 0]]:
