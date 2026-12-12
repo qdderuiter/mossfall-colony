@@ -16,11 +16,12 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | --- | --- | --- |
 | Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
 | Mine / collect water / use building | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
-| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to load; Q/R or up/down, Space to choose | same, with the second player's keys |
-| Build mode on/off | B, or gamepad Y | Numpad 0, or gamepad Y |
-| Switch building | Q / R, or gamepad bumpers | Page Up / Page Down |
-| Place building | Space (in build mode) | Enter (in build mode) |
-| Remove building (full refund) | X (in build mode), or gamepad X | Delete |
+| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to load; Q/E or up/down, Space to choose | same, with the second player's keys |
+| Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
+| Menu: switch tab | Q / E or 1-6, or gamepad bumpers; mouse click | Page Up / Page Down |
+| Menu: move focus, pick a building | WASD or arrows, Space or Enter; mouse hover and click | Arrow keys, Enter |
+| Cancel the menu or placement | Esc | Backspace |
+| Remove building (full refund) | X (with the menu closed or while placing), or gamepad X | Delete |
 | Pause / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
@@ -34,14 +35,14 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `scenes/main.tscn` | The game scene |
 | `scripts/audio/`, `assets/audio/` | Ambient soundscape and footsteps; sounds are synthesised by `tools/audio/make_sounds.py` |
 | `scripts/core/` | Items, input setup, inventory |
-| `scripts/world/` | Map generator, map builder, item pickups; `space.gd` (the one 2D logic to 3D metres mapping), `terrain_view.gd` + `terrain3d.gdshader` (terrain chunk meshes), `world_light.gd` (sun, environment), `stopgap_views.gd` (temporary 3D stand-ins) |
+| `scripts/world/` | Map generator, map builder, item pickups, `build_ghost.gd` (the placement ghost); `space.gd` (the one 2D logic to 3D metres mapping), `terrain_view.gd` + `terrain3d.gdshader` (terrain chunk meshes), `world_light.gd` (sun, environment), `stopgap_views.gd` (temporary 3D stand-ins) |
 | `scripts/player/` | Player character, orthographic 3D camera rig, colonist sprite and its recolor shader |
 | `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
 | `assets/resources/` | Rendered ore, mineral and tree sprite sheets |
 | `tools/blender/` | Blender scripts that model and render the colonist, ores and trees, and export them as 3D models |
 | `assets/models/` | glTF models for the 3D port: `trees/`, `deposits/`, `buildings/`, `characters/` (see 3D models below) |
-| `scripts/buildings/` | Crash pod, crate, smelter, drill, drone hub and drones, solar panel, battery, oxygen generator |
-| `scripts/ui/` | HUD, and `menu/` for the menu screens (theme, animated space background) |
+| `scripts/buildings/` | Crash pod, crate, silo, smelter, drill, shore pump, drone hub and drones, solar panel, battery, burner generator, oxygen generator |
+| `scripts/ui/` | HUD, build menu (`build_menu.gd`, `model_icons.gd` renders the card pictures from the glb models), and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
 
 ## Survival basics

@@ -17,6 +17,8 @@ const FAR := 200.0
 const VIEW_PX := 900.0  # screen height in logic pixels at zoom 1 (the project's base height)
 const FOCUS_HEIGHT := 0.8  # metres above the ground the camera looks at (chest height)
 
+const NO_CELL := Vector2i(-1, -1)
+
 var base_zoom := 1.25
 var player: Player
 var terrain: TerrainView  # optional: the focus point follows the ground height
@@ -101,3 +103,21 @@ func _apply() -> void:
 	size = _view_size()
 	var back := Vector3(0.0, sin(deg_to_rad(PITCH_DEG)), cos(deg_to_rad(PITCH_DEG)))
 	position = _focus + back * DISTANCE
+
+
+## The map cell under a screen position (the mouse), or NO_CELL when it is off the screen or off the map.
+## `ref_px` is a logic position (usually the colonist) whose ground height seeds the ray hit.
+static func mouse_cell(cam: Camera3D, world: World, mouse: Vector2, ref_px: Vector2) -> Vector2i:
+	if not cam.get_viewport().get_visible_rect().has_point(mouse):
+		return NO_CELL
+	var origin := cam.project_ray_origin(mouse)
+	var dir := cam.project_ray_normal(mouse)
+	if absf(dir.y) < 0.01:
+		return NO_CELL
+	var h := world.terrain_view.height_at_px(ref_px)
+	var hit := origin
+	for i in 2:  # one refinement with the ground height at the first hit
+		hit = origin + dir * ((h - origin.y) / dir.y)
+		h = world.terrain_view.height_at_px(Space.to_2d(hit))
+	var c := world.cell_of(Space.to_2d(hit))
+	return c if world.map_rect().has_point(world.center_of(c)) else NO_CELL

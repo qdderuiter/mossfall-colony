@@ -1,8 +1,25 @@
 extends Node
 ## Building definitions. Autoloaded as `Buildings`.
+## Optional fields (read them through the helpers below, never index a missing key):
+## category (menu tab, "" = not in the menu), size (Vector2i footprint in cells before rotation),
+## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id}),
+## rotatable (bool), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
+## power_make (power added to the grid).
+
+## Menu tabs, in display order.
+const CATEGORIES: Array[String] = ["extraction", "processing", "logistics", "power", "life", "colony"]
+const CATEGORY_NAMES := {
+	"extraction": "Extraction", "processing": "Processing", "logistics": "Logistics",
+	"power": "Power", "life": "Life", "colony": "Colony",
+}
+const DEFAULT_PLACE := "land"
+
+## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
+var test_defs := {}
 
 const DEFS := {
 	"crate": {
+		"category": "logistics",
 		"name": "Storage crate",
 		"cost": {"regolith": 8},
 		"script": "res://scripts/buildings/crate.gd",
@@ -11,6 +28,7 @@ const DEFS := {
 		"info": "Stores items. Use to drop everything in; use with empty hands to take it all out.",
 	},
 	"smelter": {
+		"category": "processing",
 		"name": "Smelter",
 		"cost": {"regolith": 15, "iron_ore": 5},
 		"script": "res://scripts/buildings/smelter.gd",
@@ -21,6 +39,7 @@ const DEFS := {
 		"info": "Heat recipes: plates, wire, glass, bars. Use to load inputs and collect goods; use again to pick a recipe.",
 	},
 	"refinery": {
+		"category": "processing",
 		"name": "Refinery",
 		"cost": {"iron_plate": 12, "glass": 4, "copper_wire": 6},
 		"script": "res://scripts/buildings/refinery.gd",
@@ -33,6 +52,7 @@ const DEFS := {
 		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. Use to load inputs and collect goods; use again to pick a recipe.",
 	},
 	"fabricator": {
+		"category": "processing",
 		"name": "Fabricator",
 		"cost": {"iron_plate": 10, "copper_wire": 10, "glass": 2},
 		"script": "res://scripts/buildings/fabricator.gd",
@@ -45,6 +65,7 @@ const DEFS := {
 		"info": "Parts: frames, circuits, hull panels, power cells, lenses. Use to load inputs and collect goods; use again to pick a recipe.",
 	},
 	"drill": {
+		"category": "extraction",
 		"name": "Drill",
 		"cost": {"regolith": 10, "iron_plate": 4},
 		"needs_deposit": true,
@@ -54,7 +75,29 @@ const DEFS := {
 		"color": Color(0.85, 0.70, 0.30),
 		"info": "Place on a deposit. Mines it forever into its own storage. Use to collect.",
 	},
+	"silo": {
+		"category": "logistics",
+		"name": "Silo",
+		"cost": {"regolith": 20, "iron_plate": 10},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/silo.gd",
+		"model": "res://assets/models/buildings/silo.glb",
+		"color": Color(0.62, 0.70, 0.62),
+		"info": "Bulk storage for 24 stacks. Use to drop everything in; use with empty hands to take it all out. Drones deliver here before crates.",
+	},
+	"shore_pump": {
+		"category": "extraction",
+		"name": "Shore pump",
+		"cost": {"regolith": 6, "iron_plate": 4},
+		"place": "water_edge",
+		"script": "res://scripts/buildings/shore_pump.gd",
+		"model": "res://assets/models/buildings/shore_pump.glb",
+		"power": 2,
+		"color": Color(0.30, 0.62, 0.70),
+		"info": "Place on land next to water. Pumps 1 water every 2 seconds into its own tank. Use to collect.",
+	},
 	"drone_hub": {
+		"category": "logistics",
 		"name": "Drone hub",
 		"cost": {"regolith": 12, "iron_plate": 8},
 		"script": "res://scripts/buildings/drone_hub.gd",
@@ -64,14 +107,17 @@ const DEFS := {
 		"info": "2 drones carry items from drills and smelters within 8 tiles to the nearest crate.",
 	},
 	"solar": {
+		"category": "power",
 		"name": "Solar panel",
 		"cost": {"regolith": 4, "iron_plate": 6},
 		"script": "res://scripts/buildings/solar.gd",
 		"model": "res://assets/models/buildings/solar.glb",
 		"color": Color(0.25, 0.35, 0.60),
+		"power_make": 8,
 		"info": "Makes up to 8 power in daylight, nothing at night.",
 	},
 	"battery": {
+		"category": "power",
 		"name": "Crystal battery",
 		"cost": {"crystal": 4, "iron_plate": 4},
 		"script": "res://scripts/buildings/battery.gd",
@@ -79,7 +125,19 @@ const DEFS := {
 		"color": Color(0.85, 0.65, 0.25),
 		"info": "Stores 300 spare power for the night.",
 	},
+	"burner_gen": {
+		"category": "power",
+		"name": "Burner generator",
+		"cost": {"regolith": 10, "iron_plate": 6},
+		"size": Vector2i(2, 1),
+		"script": "res://scripts/buildings/burner_gen.gd",
+		"model": "res://assets/models/buildings/burner_gen.glb",
+		"power_make": 10,
+		"color": Color(0.75, 0.45, 0.25),
+		"info": "Burns coal, wood or biofuel for 10 power, day and night. Use to load fuel. It burns whenever it has fuel.",
+	},
 	"oxygen_gen": {
+		"category": "life",
 		"name": "Oxygen generator",
 		"cost": {"regolith": 6, "iron_plate": 6},
 		"script": "res://scripts/buildings/oxygen_gen.gd",
@@ -102,31 +160,116 @@ const DEFS := {
 ## Model of the delivery drone (not a building).
 const DRONE_MODEL := "res://assets/models/buildings/drone.glb"
 
-const ORDER := ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "oxygen_gen", "refinery", "fabricator"]
+
+## The definition of a building id (tests may add ids through `test_defs`).
+func def(id: String) -> Dictionary:
+	return test_defs[id] if test_defs.has(id) else DEFS[id]
+
+
+func category_of(id: String) -> String:
+	return def(id).get("category", "")
+
+
+## Menu ids of one tab, in DEFS order.
+func in_category(cat: String) -> Array[String]:
+	var out: Array[String] = []
+	for id: String in DEFS:
+		if category_of(id) == cat:
+			out.append(id)
+	return out
+
+
+## Every building the build menu offers (tab order, then DEFS order).
+func menu_ids() -> Array[String]:
+	var out: Array[String] = []
+	for cat in CATEGORIES:
+		out.append_array(in_category(cat))
+	return out
+
+
+## Footprint in cells after `rot` quarter turns (odd turns swap x and y).
+func size_of(id: String, rot: int) -> Vector2i:
+	var size: Vector2i = def(id).get("size", Vector2i.ONE)
+	return Vector2i(size.y, size.x) if posmod(rot, 2) == 1 else size
+
+
+## Every cell the building covers; `anchor` is the top-left cell.
+func footprint(id: String, anchor: Vector2i, rot: int) -> Array[Vector2i]:
+	var size := size_of(id, rot)
+	var cells: Array[Vector2i] = []
+	for y in size.y:
+		for x in size.x:
+			cells.append(anchor + Vector2i(x, y))
+	return cells
+
+
+func place_rule(id: String) -> String:
+	return def(id).get("place", "deposit" if def(id).get("needs_deposit", false) else DEFAULT_PLACE)
+
+
+func machine_of(id: String) -> String:
+	return def(id).get("machine", "")
+
+
+func unlock_of(id: String) -> Dictionary:
+	return def(id).get("unlock", {})
+
+
+func zone_bonus_of(id: String) -> Dictionary:
+	return def(id).get("zone_bonus", {})
+
+
+## Rotation with R is allowed for non-square footprints unless the def says otherwise.
+func is_rotatable(id: String) -> bool:
+	var size: Vector2i = def(id).get("size", Vector2i.ONE)
+	return def(id).get("rotatable", size.x != size.y)
+
+
+## Net power on the grid: positive makes power, negative draws it.
+func power_of(id: String) -> float:
+	return float(def(id).get("power_make", 0)) - float(def(id).get("power", 0))
 
 
 func cost_text(id: String, inv: Inventory) -> String:
 	var parts: PackedStringArray = []
-	for item in DEFS[id].cost:
-		parts.append("%s %d/%d" % [Items.item_name(item), inv.count(item) if inv else 0, DEFS[id].cost[item]])
+	for item in def(id).cost:
+		parts.append("%s %d/%d" % [Items.item_name(item), inv.count(item) if inv else 0, def(id).cost[item]])
 	return ", ".join(parts)
 
 
+## One entry per cost item: {item, name, have, need, ok} for the build menu.
+func cost_lines(id: String, inv: Inventory) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for item: String in def(id).cost:
+		var have := inv.count(item) if inv else 0
+		var need: int = def(id).cost[item]
+		out.append({"item": item, "name": Items.item_name(item), "have": have, "need": need, "ok": have >= need})
+	return out
+
+
+## "Need 2 more Iron plate" for the first missing cost item, "" when everything is there.
+func missing_text(id: String, inv: Inventory) -> String:
+	for line in cost_lines(id, inv):
+		if not line.ok:
+			return "Need %d more %s" % [line.need - line.have, line.name]
+	return ""
+
+
 func can_afford(id: String, inv: Inventory) -> bool:
-	for item in DEFS[id].cost:
-		if inv.count(item) < DEFS[id].cost[item]:
+	for item in def(id).cost:
+		if inv.count(item) < def(id).cost[item]:
 			return false
 	return true
 
 
 func pay(id: String, inv: Inventory) -> void:
-	for item in DEFS[id].cost:
-		inv.remove(item, DEFS[id].cost[item])
+	for item in def(id).cost:
+		inv.remove(item, def(id).cost[item])
 
 
 ## Has the colony seen the item that unlocks this building? `seen` is World.seen_items.
 func is_unlocked(id: String, seen: Dictionary) -> bool:
-	var u: Dictionary = DEFS[id].get("unlock", {})
+	var u := unlock_of(id)
 	return u.is_empty() or seen.has(u.item)
 
 
@@ -134,4 +277,4 @@ func is_unlocked(id: String, seen: Dictionary) -> bool:
 func unlock_hint(id: String, seen: Dictionary) -> String:
 	if is_unlocked(id, seen):
 		return ""
-	return "Make %s to unlock" % Items.item_name(DEFS[id].unlock.item)
+	return "Make %s to unlock" % Items.item_name(unlock_of(id).item)

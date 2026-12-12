@@ -5,6 +5,8 @@ extends Node
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
+## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
+## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
 
 var args := {}
 
@@ -27,15 +29,23 @@ func _ready() -> void:
 		_go_to_region(main, args.region)
 	if args.get("demo", "0") == "1":
 		_demo_base(main)
+	elif args.get("demo", "0") == "pump":  # a shore pump at the nearest lake edge
+		_demo_pump(main)
 	elif args.has("mine"):  # mine=right|left|up|down: stand next to the nearest deposit and mine it
 		_stand_by_deposit(main, args.mine)
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
+	elif args.get("build_menu", "0") == "1" or args.has("ghost"):
+		pass  # no input: the panel or the ghost is set up below
 	else:
 		Input.action_press("p1_use")
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
+	if args.get("build_menu", "0") == "1":
+		_open_build_menu(main)
+	if args.has("ghost"):
+		_start_ghost(main, args.ghost)
 	cam.snap_to_target()
 	for i in int(args.get("frames", "90")):
 		await get_tree().process_frame
@@ -56,22 +66,82 @@ func _demo_base(main: Node) -> void:
 			iron = c
 	world.place_building("drill", iron)
 	var placed := 0
-	for id in ["drone_hub", "smelter", "crate", "solar", "solar", "battery", "oxygen_gen"]:
-		for r in range(1, 6):
+	# [building, rotation]: the two burners show both orientations
+	for entry: Array in [["drone_hub", 0], ["smelter", 0], ["crate", 0], ["silo", 0], ["burner_gen", 0], ["burner_gen", 1], ["solar", 0], ["solar", 0], ["battery", 0], ["oxygen_gen", 0]]:
+		var id: String = entry[0]
+		for r in range(1, 9):
 			var done := false
 			for dx in range(-r, r + 1):
 				var c := iron + Vector2i(dx, r)
-				if world.placement_error(id, c) == "":
-					world.place_building(id, c)
+				if world.placement_error(id, c, entry[1]) == "":
+					world.place_building(id, c, entry[1])
 					done = true
 					break
 			if done:
 				break
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
-	p.build_mode = true
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
+	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+## Puts the player in front of a free spot (or the water with ghost_bad=1) placing `id`.
+func _start_ghost(main: Node, id: String) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var bad: bool = args.get("ghost_bad", "0") == "1"
+	var rot: int = int(args.get("rot", "0"))
+	var size := Buildings.size_of(id, rot)
+	var spawn := world.gen.spawn_cell
+	var found := Vector2i(-1, -1)
+	for r in range(3, 40):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if found.x >= 0 or (absi(dx) != r and absi(dy) != r):
+					continue
+				var c := spawn + Vector2i(dx, dy)
+				var above := c + Vector2i(0, -1)
+				if world.gen.is_walkable(above) and not world.gen.deposits.has(above) and world.building_at(above) == null:
+					if bad and world.gen.is_water(c) and world.gen.is_water(c + size - Vector2i.ONE):
+						found = c
+					elif not bad and world.placement_error(id, c, rot) == "" and world.gen.is_walkable(above + Vector2i(0, -1)):
+						found = c
+	p.global_position = world.center_of(found + Vector2i(0, -1))
+	p.facing = Vector2.DOWN
+	p.inventory = Inventory.new(8)
+	if not bad:
+		for item: String in Buildings.def(id).cost:
+			p.inventory.add(item, Buildings.def(id).cost[item])
+	p.start_placing(id)
+	p.placing_rot = rot
+	GameClock.set_speed_index(int(args.get("speed", "1")))
+
+
+func _open_build_menu(main: Node) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.inventory.add("regolith", 12)
+	p.inventory.add("iron_plate", 5)
+	p.open_menu()
+	if args.has("tab"):
+		p.menu.set_tab(Buildings.CATEGORIES.find(args.tab))
+
+
+## Places a shore pump on the land cell beside the nearest water and stands the player next to it.
+func _demo_pump(main: Node) -> void:
+	var world: World = main.world
+	var spawn := world.gen.spawn_cell
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	for y in WorldGen.SIZE:
+		for x in WorldGen.SIZE:
+			var c := Vector2i(x, y)
+			var d := Vector2(c).distance_to(Vector2(spawn))
+			if d < best_d and world.placement_error("shore_pump", c) == "" and world.gen.is_walkable(c + Vector2i(-1, 0)) and world.gen.is_walkable(c + Vector2i(-2, 0)):
+				best_d = d
+				best = c
+	world.place_building("shore_pump", best)
+	main.get_node("Logic/Objects/Player1").global_position = world.center_of(best + Vector2i(-2, 1))
 	GameClock.set_speed_index(int(args.get("speed", "4")))
 
 
@@ -97,7 +167,6 @@ func _demo_machines(main: Node, iron: Vector2i) -> void:
 	machines[1].deliver("iron_plate", 10)
 	machines[1].deliver("aluminium", 5)
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	p.build_mode = false
 	if args.get("panel", "0") == "1":
 		p.open_panel(machines[1])
 

@@ -1,7 +1,7 @@
 class_name Machine
 extends Building
 ## Base for buildings that run recipes (smelter, refinery, fabricator). The recipe group comes
-## from `Buildings.DEFS[id].machine`. Inputs wait in a buffer; finished goods go to `storage`.
+## from `Buildings.machine_of(id)`. Inputs wait in a buffer; finished goods go to `storage`.
 ## Runs at the colony's power ratio and pauses when short of input or when the output is full.
 
 const INPUT_CAP_MIN := 10  # items of one input kept in the buffer
@@ -24,7 +24,7 @@ func _on_setup() -> void:
 
 
 func machine_type() -> String:
-	return Buildings.DEFS[id].get("machine", "")
+	return Buildings.machine_of(id)
 
 
 func _recipe() -> Dictionary:
@@ -161,6 +161,6 @@ func info_text() -> String:
 
 
 func _draw() -> void:
-	draw_box(Buildings.DEFS[id].color, box_height, 48, 30)
+	draw_box(Buildings.def(id).color, box_height, 48, 30)
 	var glow := Color(0.5, 0.9, 1.0) if working() else Color(0.2, 0.25, 0.28)
 	draw_rect(Rect2(-10, -8, 20, 10), glow)
