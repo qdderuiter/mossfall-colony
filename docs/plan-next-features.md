@@ -1,6 +1,6 @@
 # Plan: the next features (after production and save/load)
 
-Written by Opus on 2026-12-12 for Quinten's ask "Let's start planning for the next few features". Implemented by Sonnet, one branch and one merge-commit PR per issue (or per milestone when small). Tracking issue: see the "Next features tracker" issue on GitHub.
+Written by Opus on 2026-12-12 for Quinten's ask "Let's start planning for the next few features". Implemented by Sonnet, one branch and one merge-commit PR per issue (or per milestone when small). Tracking issue: #71 (features #64 to #70).
 
 **Status: proposal.** Quinten picks which of these to build and in what order before any work starts (save/load, PR 63, is already merged).
 
