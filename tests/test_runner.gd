@@ -31,6 +31,7 @@ func _ready() -> void:
 	print("3D models")
 	_test_models()
 	_test_solar_model()
+	_test_meadow_kit()
 
 	print("Building data")
 	_test_building_data()
@@ -2252,6 +2253,19 @@ func _test_pause_menu() -> void:
 	GameClock.set_speed_index(0)
 
 
+## Mineral GLBs need vertex albedo in the imported scene, even without runtime fixes.
+func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
+	var meshes := ModelLoader.mesh_instances(model)
+	check(absf(box.position.y) < 0.001, id + " rests on its ground pivot")
+	check(meshes.size() == 1 and meshes[0].mesh.get_surface_count() == 1, id + " uses one surface")
+	if meshes.is_empty() or meshes[0].mesh.get_surface_count() == 0:
+		return
+	var mesh := meshes[0].mesh
+	var mat := mesh.surface_get_material(0) as StandardMaterial3D
+	check(mat != null and mat.vertex_color_use_as_albedo and mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR,
+		id + " shows its facet colours")
+
+
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
 	var paths: Array[String] = []
@@ -2277,6 +2291,9 @@ func _test_models() -> void:
 			var bounds: AABB = mi.global_transform * mi.get_aabb()
 			box = box.merge(bounds) if box.has_volume() else bounds
 		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
+		var id := path.get_file().get_basename()
+		if id in Items.DEPOSIT_SHEET and id != "plant":
+			_check_mineral(m, box, id)
 		m.free()
 	var colonist := ModelLoader.instance(Characters.MODEL)
 	var ap := ModelLoader.find_animation_player(colonist)
@@ -2365,3 +2382,22 @@ func _test_colony_capture() -> void:
 	check(counts.get("drone_hub", 0) == 1, "colony layout places the drone hub")
 	var silo: Building = main.world.find_building("silo")
 	check(silo != null and player.global_position.x < silo.global_position.x, "the player stands left of the silo")
+
+## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.
+func _test_meadow_kit() -> void:
+	var material := load("res://assets/models/meadow/meadow.tres") as StandardMaterial3D
+	check(material != null and material.vertex_color_use_as_albedo and material.cull_mode == BaseMaterial3D.CULL_DISABLED,
+		"meadow leaves are double-sided and vertex coloured")
+	for id in ["grass", "tuft", "rosette", "lime", "blossom"]:
+		var model := ModelLoader.instance("res://assets/models/meadow/%s.glb" % id)
+		var meshes := ModelLoader.mesh_instances(model)
+		check(meshes.size() == 1, id + " has one mesh")
+		if meshes.size() == 1:
+			var mesh := meshes[0].mesh
+			var box := mesh.get_aabb()
+			check(meshes[0].transform.is_equal_approx(Transform3D.IDENTITY) and absf(box.position.y) < 0.001,
+				id + " can be instanced at ground level")
+			check(mesh.get_surface_count() == 1 and mesh.surface_get_material(0) == material,
+				id + " uses the shared meadow material")
+			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
+		model.free()

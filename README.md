@@ -66,16 +66,21 @@ The colonist, ores and trees are rendered in Blender; terrain and buildings are 
 
 ## 3D models
 
+See the [meadow kit](docs/art-direction/meadow/) for ground-cover dimensions, triangle counts and previews.
+
 The game is moving to 3D (`docs/plan-3d-port.md`). `tools/blender/export_glb.py` turns the same generators
 into glTF models under `assets/models/`, headless, with no Blender install:
 
 ```
 python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
+/tmp/venv/bin/python tools/blender/export_glb.py --asset meadow          # five ground-cover models
 /tmp/venv/bin/python tools/blender/export_glb.py --asset copper          # one asset
 /tmp/venv/bin/python tools/blender/export_glb.py --asset deposits        # or trees, buildings, colonist, all
 ```
 
-- Minerals and trees: Cycles bakes colour + normal (and ambient occlusion for minerals) into one atlas per
+- Run the exporter with `--asset minerals` for the 12 [faceted deposits](docs/art-direction/deposits/).
+  Each uses one vertex-coloured mesh. Keep its `.glb.import` so Godot runs `import_mineral.gd`.
+- Plants and trees: Cycles bakes colour + normal (and ambient occlusion for plants) into one atlas per
   model and decimates it (about 3 minutes per asset). Tree crowns are alpha leaf cards (`foliage.py`); every tree
   also has a `_lod` model. The sprite scene's soil mound and grass are not exported: the terrain draws soil rings.
 - Buildings and the drone (`building_models.py`) are original low-poly models. Part names carry hints: `anim_*`

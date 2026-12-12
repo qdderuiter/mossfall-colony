@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "meadow"
+cull_mode = 2
+vertex_color_use_as_albedo = true
+roughness = 0.88
+metallic_specular = 0.0

@@ -1,6 +1,6 @@
 extends Node3D
 ## Contact sheet of the exported models for art review (needs a display, so use xvfb, not --headless).
-## `godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist|all [time=day|dusk]`
+## `godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist|all [time=day|dusk] [labels=1]`
 
 const GROUPS := {
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
@@ -32,11 +32,13 @@ func _ready() -> void:
 	_build_environment(args.get("time", "day") == "dusk")
 	var cols := mini(names.size(), 5)
 	var rows := ceili(names.size() / float(cols))
+	var models: Array[Node3D] = []
 	for i in names.size():
 		var path := _path_for(names[i])
 		var m := ModelLoader.instance(path)
 		m.position = Vector3((i % cols - (cols - 1) / 2.0) * SPACING, 0, (i / cols - (rows - 1) / 2.0) * SPACING)
 		add_child(m)
+		models.append(m)
 		_post(m, names[i])
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -58,6 +60,15 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	DisplayServer.window_set_size(Vector2i(1600, 900))
+	if args.get("labels", "0") == "1":
+		await get_tree().process_frame
+		for i in names.size():
+			var label := Label.new()
+			label.text = names[i]
+			label.add_theme_font_size_override("font_size", 22)
+			label.add_theme_constant_override("outline_size", 5)
+			add_child(label)
+			label.position = cam.unproject_position(models[i].global_position) + Vector2(-label.size.x / 2.0, 62)
 	for i in WARMUP_FRAMES:
 		await get_tree().process_frame
 	if args.has("out"):
