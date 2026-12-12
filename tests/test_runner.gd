@@ -113,6 +113,9 @@ func _ready() -> void:
 	print("Production: recipes, machines, unlocks")
 	await _test_production(main)
 
+	print("Zones: bonuses and grow dome")
+	_test_zone_buildings(main)
+
 	print("Survival: day, power, oxygen")
 	await _test_survival(main)
 
@@ -369,6 +372,66 @@ func _test_menus() -> void:
 	GameSession.character_ids.clear()
 
 
+## A free land cell inside a zone of `type` (no deposit, no building), or (-1, -1).
+func _zone_cell(world: World, type: String, taken: Array) -> Vector2i:
+	for z in world.gen.zones:
+		if z.type != type:
+			continue
+		for dy in range(-6, 7):
+			for dx in range(-6, 7):
+				var c: Vector2i = z.centre + Vector2i(dx, dy)
+				if world.gen.zone_at(c).get("type", "") == type and world.placement_error("crate", c) == "" and not taken.has(c):
+					return c
+	return Vector2i(-1, -1)
+
+
+## A free land cell in no zone at all.
+func _no_zone_cell(world: World, taken: Array) -> Vector2i:
+	for dx in range(-12, 13):
+		var c := world.gen.spawn_cell + Vector2i(dx, 6)
+		if world.gen.zone_at(c).is_empty() and world.placement_error("crate", c) == "" and not taken.has(c):
+			return c
+	return Vector2i(-1, -1)
+
+
+func _test_zone_buildings(main: Node) -> void:
+	var world: World = main.world
+	var taken: Array = []
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon
+	var sunny := _zone_cell(world, "sunny", taken)
+	taken.append(sunny)
+	var plain := _no_zone_cell(world, taken)
+	taken.append(plain)
+	check(sunny != Vector2i(-1, -1) and plain != Vector2i(-1, -1), "found a sunny cell and a zone-free cell")
+	var s1 := world.place_building("solar", sunny)
+	var s2 := world.place_building("solar", plain)
+	check(is_equal_approx(s1.power_output(), 10.0), "solar on a sunny flat makes 10 at noon")
+	check(is_equal_approx(s2.power_output(), 8.0), "solar elsewhere makes 8 at noon")
+	check(s1.info_text().contains("+25% sunny flat"), "solar info shows the zone bonus")
+	GameClock.elapsed = 0.0
+	# Grow dome: water 1 -> biomass 2 per 8 s, 1.5x in fertile ground
+	world.note_item("glass")
+	check(Recipes.for_machine("grow_dome") == ["biomass"], "grow dome has the biomass recipe")
+	var fertile := _zone_cell(world, "fertile", taken)
+	taken.append(fertile)
+	var d1 := world.place_building("grow_dome", plain + Vector2i(1, 0)) as Machine
+	var d2 := world.place_building("grow_dome", fertile) as Machine
+	world.power.ratio = 1.0
+	check(d1.recipe == "biomass", "grow dome runs biomass")
+	d1.deliver("water", 5)
+	d2.deliver("water", 5)
+	_run_machine(d1, 8.25)
+	check(d1.storage.count("biomass") == 2 and d1.inputs.water == 4, "grow dome: 1 water makes 2 biomass in 8 s")
+	_run_machine(d2, 5.0)
+	check(d2.zone_mult == 1.5 and d2.storage.count("biomass") == 0, "dome in fertile ground has the 1.5x bonus (not done at 5 s)")
+	_run_machine(d2, 0.5)
+	check(d2.storage.count("biomass") == 2, "fertile dome finishes a batch in 8/1.5 s")
+	check(d1.accepts_delivery("water") and not d1.accepts_delivery("iron_ore"), "grow dome accepts water only")
+	check(d1.has_output(), "drones can collect biomass from the dome")
+	for b in [s1, s2, d1, d2]:
+		world.remove_building(b.cell)
+
+
 ## Runs a machine for `seconds` of game time in 0.25 s steps.
 func _run_machine(m: Machine, seconds: float) -> void:
 	for i in int(seconds / 0.25):
@@ -500,7 +563,7 @@ func _test_survival(main: Node) -> void:
 	grid.update(drill_like, 1.0)
 	check(grid.ratio == 0.0, "no power source: machines stop")
 	var taken: Array = []
-	var solar_cell := _free_cell_near(world, world.gen.spawn_cell + Vector2i(0, 4), taken)
+	var solar_cell := _no_zone_cell(world, taken)  # outside zones, so the bonus does not change the numbers
 	taken.append(solar_cell)
 	var solar := world.place_building("solar", solar_cell)
 	var bat_cell := _free_cell_near(world, solar_cell, taken)

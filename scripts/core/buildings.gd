@@ -44,6 +44,19 @@ const DEFS := {
 		"color": Color(0.45, 0.60, 0.75),
 		"info": "Parts: frames, circuits, hull panels, power cells, lenses. Use to load inputs and collect goods; use again to pick a recipe.",
 	},
+	"grow_dome": {
+		"name": "Grow dome",
+		"cost": {"glass": 8, "iron_plate": 4, "regolith": 6},
+		"script": "res://scripts/buildings/grow_dome.gd",
+		"model": "res://assets/models/buildings/grow_dome.glb",
+		"power": 3,
+		"machine": "grow_dome",
+		"size": Vector2i(2, 2),
+		"unlock": {"item": "glass"},
+		"zone_bonus": {"zone": "fertile", "mult": 1.5},
+		"color": Color(0.45, 0.75, 0.50),
+		"info": "Turns water into biomass for oxygen and food. Grows 50% faster in fertile ground.",
+	},
 	"drill": {
 		"name": "Drill",
 		"cost": {"regolith": 10, "iron_plate": 4},
@@ -68,8 +81,9 @@ const DEFS := {
 		"cost": {"regolith": 4, "iron_plate": 6},
 		"script": "res://scripts/buildings/solar.gd",
 		"model": "res://assets/models/buildings/solar.glb",
+		"zone_bonus": {"zone": "sunny", "mult": 1.25},
 		"color": Color(0.25, 0.35, 0.60),
-		"info": "Makes up to 8 power in daylight, nothing at night.",
+		"info": "Makes up to 8 power in daylight, nothing at night. 25% more on a sunny flat.",
 	},
 	"battery": {
 		"name": "Crystal battery",
@@ -135,3 +149,24 @@ func unlock_hint(id: String, seen: Dictionary) -> String:
 	if is_unlocked(id, seen):
 		return ""
 	return "Make %s to unlock" % Items.item_name(DEFS[id].unlock.item)
+
+
+## Output multiplier of a building whose footprint covers `cells`: its `zone_bonus` applies when
+## most of the cells lie in that zone type, otherwise 1.0.
+func zone_mult(id: String, gen: WorldGen, cells: Array[Vector2i]) -> float:
+	var bonus: Dictionary = DEFS[id].get("zone_bonus", {})
+	if bonus.is_empty() or cells.is_empty():
+		return 1.0
+	var inside := 0
+	for c in cells:
+		if gen.zone_at(c).get("type", "") == bonus.zone:
+			inside += 1
+	return bonus.mult if inside * 2 > cells.size() else 1.0
+
+
+## Short tag such as "+25% sunny flat" for the zone bonus a building gets on `cells`, "" when none.
+func zone_bonus_text(id: String, gen: WorldGen, cells: Array[Vector2i]) -> String:
+	var mult := zone_mult(id, gen, cells)
+	if mult == 1.0:
+		return ""
+	return "+%d%% %s" % [roundi((mult - 1.0) * 100.0), WorldGen.ZONES[DEFS[id].zone_bonus.zone].name]

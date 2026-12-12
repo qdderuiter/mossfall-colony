@@ -18,6 +18,7 @@ const RECIPES := {
 	"circuit": {"machine": "fabricator", "in": {"copper_wire": 3, "gold_bar": 1, "glass": 1}, "out": {"circuit": 1}, "time": 8.0},
 	"hull_panel": {"machine": "fabricator", "in": {"titanium_bar": 2, "glass": 1}, "out": {"hull_panel": 1}, "time": 8.0},
 	"power_cell": {"machine": "fabricator", "in": {"lithium": 1, "copper_wire": 2, "aluminium": 1}, "out": {"power_cell": 1}, "time": 8.0},
+	"biomass": {"machine": "grow_dome", "in": {"water": 1}, "out": {"biomass": 2}, "time": 8.0},
 	"focus_lens": {"machine": "fabricator", "in": {"crystal": 2, "glass": 1}, "out": {"focus_lens": 1}, "time": 6.0},
 }
 

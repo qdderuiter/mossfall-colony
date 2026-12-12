@@ -9,11 +9,12 @@ func _on_setup() -> void:
 
 
 func power_output() -> float:
-	return MAX_POWER * GameClock.daylight()
+	return MAX_POWER * GameClock.daylight() * zone_mult
 
 
 func info_text() -> String:
-	return "Solar panel: %.1f power" % power_output()
+	var bonus := bonus_text()
+	return "Solar panel: %.1f power%s" % [power_output(), "  (%s)" % bonus if bonus != "" else ""]
 
 
 func _draw() -> void:
