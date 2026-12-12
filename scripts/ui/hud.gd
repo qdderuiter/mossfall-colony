@@ -117,7 +117,7 @@ func _process(delta: float) -> void:
 func _info_for(p: Player) -> String:
 	if p.build_mode:
 		var id := p.selected_building()
-		return "BUILD  %s  (%d/%d)\nCost: %s" % [Buildings.DEFS[id].name, p.build_index + 1,
+		return "BUILD  %s  (%d/%d)\nCost: %s" % [Buildings.def(id).name, p.build_index + 1,
 			Buildings.menu_ids().size(), Buildings.cost_text(id, p.inventory)]
 	if p.world == null:
 		return ""
@@ -265,7 +265,7 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 		return {"name": Items.deposit_name(type), "tree": Items.is_tree(type)}
 	var b := world.building_at(c)
 	if b:
-		return {"name": Buildings.DEFS[b.id].name, "tree": false}
+		return {"name": Buildings.def(b.id).name, "tree": false}
 	if world.is_water(c):
 		return {"name": "Water", "tree": false}
 	return {}

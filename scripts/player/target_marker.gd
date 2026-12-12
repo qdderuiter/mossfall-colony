@@ -27,7 +27,7 @@ func _draw() -> void:
 		var tint := Color(0.4, 1.0, 0.5, 0.35) if ok else Color(1.0, 0.35, 0.3, 0.35)
 		draw_rect(Rect2(-h, -h, h * 2, h * 2), tint)
 		draw_rect(Rect2(-h, -h, h * 2, h * 2), tint * Color(1, 1, 1, 2.5), false, 3.0)
-		var c: Color = Buildings.DEFS[id].color
+		var c: Color = Buildings.def(id).color
 		c.a = 0.6
 		draw_rect(Rect2(-h + 6, -h - 20, h * 2 - 12, h * 2 - 4), c)
 		if id == "drone_hub":

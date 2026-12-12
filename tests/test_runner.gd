@@ -231,7 +231,80 @@ func _test_buildings(main: Node) -> void:
 	world.remove_building(iron_cell)
 	check(not world.deposit_at(iron_cell).is_empty(), "removing a drill restores the deposit")
 	check(world.deposit_at(iron_cell).size == iron_before.size and world.deposit_at(iron_cell).jitter == iron_before.jitter, "restored deposit keeps its size and jitter")
+	_test_footprints(main)
 	_test_3d_shell(main)
+
+
+## Multi-cell buildings on test-only defs: footprints, rotation, placement rules and removal.
+func _test_footprints(main: Node) -> void:
+	print("Footprints")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(world.gen.spawn_cell) + Vector2(World.TILE * 30, 0)
+	var crate_def: Dictionary = Buildings.DEFS.crate
+	Buildings.test_defs["_t2x2"] = {"name": "t2x2", "cost": {}, "size": Vector2i(2, 2), "script": crate_def.script, "model": "", "color": Color.WHITE}
+	Buildings.test_defs["_t2x1"] = {"name": "t2x1", "cost": {}, "size": Vector2i(2, 1), "script": crate_def.script, "model": "", "color": Color.WHITE}
+	Buildings.test_defs["_tpump"] = {"name": "tp", "cost": {}, "place": "water_edge", "script": crate_def.script, "model": "", "color": Color.WHITE}
+	Buildings.test_defs["_tvein"] = {"name": "tv", "cost": {}, "place": "zone_vein", "script": crate_def.script, "model": "", "color": Color.WHITE}
+	var spawn := world.gen.spawn_cell
+	var before := world.buildings.size()
+	var a := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c)))
+	check(world.placement_error("_t2x2", a) == "", "a 2x2 fits on four free land cells")
+	var b := world.place_building("_t2x2", a)
+	check(world.buildings.size() == before + 1, "buildings counts a 2x2 once")
+	var same := true
+	for c in Buildings.footprint("_t2x2", a, 0):
+		same = same and world.building_at(c) == b
+	check(same and b.cell == a and b.size == Vector2i(2, 2), "building_at returns the same node for all four cells")
+	check(b.global_position.is_equal_approx(world.center_of(a) + Vector2(World.TILE, World.TILE) / 2.0), "a 2x2 is centred on its four cells")
+	check(world.placement_error("_t2x2", a + Vector2i(1, 1)) == "Something is already here", "overlapping one cell is refused")
+	check(world.placement_error("crate", a + Vector2i(1, 0)) == "Something is already here", "a crate can't go on a covered cell")
+	var other: Vector2i = a + Vector2i(1, 1)
+	world.remove_building(other)
+	var freed := true
+	for c in Buildings.footprint("_t2x2", a, 0):
+		freed = freed and world.building_at(c) == null
+	check(freed and world.buildings.size() == before and b.is_queued_for_deletion(), "removing from a non-anchor cell frees all four cells")
+	check(world.placement_error("_t2x2", a) == "", "freed cells are buildable again")
+	# One blocked cell blocks the whole footprint.
+	var wet := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool:
+		return fp.any(func(c: Vector2i) -> bool: return world.gen.is_water(c)) and fp.any(func(c: Vector2i) -> bool: return not world.gen.is_water(c)))
+	check(world.placement_error("_t2x2", wet) == "Can't build on water", "one water cell blocks a 2x2")
+	var rocky := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool:
+		return fp.any(func(c: Vector2i) -> bool: return world.gen.deposits.has(c)) and fp.all(func(c: Vector2i) -> bool: return not world.gen.is_water(c)))
+	check(world.placement_error("_t2x2", rocky) == "Clear the deposit first", "one deposit cell blocks a 2x2")
+	# Rotation swaps a 2x1.
+	var h := _find_anchor(world, "_t2x1", 0, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.placement_error("_t2x1", c) == ""))
+	var horiz := world.place_building("_t2x1", h, 0)
+	check(world.building_at(h + Vector2i(1, 0)) == horiz and world.building_at(h + Vector2i(0, 1)) != horiz, "rot 0 covers two cells in a row")
+	check(horiz.global_position.is_equal_approx(world.center_of(h) + Vector2(World.TILE / 2.0, 0)), "a 2x1 is centred between its two cells")
+	world.remove_building(h)
+	var v := _find_anchor(world, "_t2x1", 1, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.placement_error("crate", c) == ""))
+	var vert := world.place_building("_t2x1", v, 1)
+	check(vert.rot == 1 and vert.size == Vector2i(1, 2) and world.building_at(v + Vector2i(0, 1)) == vert and world.building_at(v + Vector2i(1, 0)) != vert, "rot 1 covers two cells in a column")
+	world.remove_building(v + Vector2i(0, 1))
+	# Placement rules.
+	var shore := _find_anchor(world, "_tpump", 0, spawn, func(fp: Array[Vector2i]) -> bool: return world.gen.is_walkable(fp[0]) and not world.gen.deposits.has(fp[0]) and world.placement_error("_tpump", fp[0]) == "")
+	var inland := _find_anchor(world, "crate", 0, spawn, func(fp: Array[Vector2i]) -> bool: return world.gen.is_walkable(fp[0]) and not world.gen.deposits.has(fp[0]) and world.placement_error("crate", fp[0]) == "" and not world._touches_water(fp[0]))
+	check(world.placement_error("_tpump", inland) == "Needs water next to it", "water_edge rule refuses an inland cell")
+	check(world.placement_error("_tpump", shore) == "", "water_edge rule accepts a cell by the water")
+	check(world._touches_water(shore), "the accepted cell touches water")
+	check(world.placement_error("_tvein", inland) == "Needs a vein zone", "zone_vein rule refuses until zones exist")
+	Buildings.test_defs.clear()
+
+
+## First anchor (searching outward from `near`) whose footprint at `rot` satisfies `ok`.
+func _find_anchor(world: World, id: String, rot: int, near: Vector2i, ok: Callable) -> Vector2i:
+	for r in range(2, 60):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if absi(dx) != r and absi(dy) != r:
+					continue
+				var c := near + Vector2i(dx, dy)
+				var fp := Buildings.footprint(id, c, rot)
+				if fp.all(func(x: Vector2i) -> bool: return world.gen.in_bounds(x)) and ok.call(fp):
+					return c
+	return Vector2i(-1, -1)
 
 
 ## The 3D scene around the hidden 2D logic: space mapping, terrain chunks, camera, sun.

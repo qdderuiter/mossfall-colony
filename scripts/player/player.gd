@@ -160,8 +160,8 @@ func _process_build() -> void:
 			message.emit("The crash pod stays")
 		elif b:
 			var refund_left := 0
-			for item in Buildings.DEFS[b.id].cost:
-				refund_left += inventory.add(item, Buildings.DEFS[b.id].cost[item])
+			for item in Buildings.def(b.id).cost:
+				refund_left += inventory.add(item, Buildings.def(b.id).cost[item])
 			world.remove_building(target_cell)
 			message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund_left else ""])
 	if Input.is_action_just_pressed(_prefix + "use"):
@@ -174,7 +174,7 @@ func _process_build() -> void:
 			return
 		Buildings.pay(id, inventory)
 		world.place_building(id, target_cell)
-		message.emit("Built " + Buildings.DEFS[id].name)
+		message.emit("Built " + Buildings.def(id).name)
 
 
 func _snap_facing(dir: Vector2) -> Vector2:
