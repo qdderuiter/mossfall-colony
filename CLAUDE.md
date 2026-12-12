@@ -1,5 +1,7 @@
 # Planet Colony Survivor: notes for Claude
 
+Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning. Own gameplay and runtime implementation. Share Godot model integration with Codex. Leave 3D assets, visual quality and art direction to Codex unless the owner directs otherwise.
+
 ## Project
 - Original 2D semi-cozy colony sim/sandbox. You crash-land on a lush alien planet, mine, build and survive (power, day/night; there is no oxygen). Real time with pause and speed controls.
 - Godot 4.7 (owner runs 4.7.2 on Windows), GDScript only. Windows is the only target for now. Later: local co-op, then online.
@@ -33,7 +35,7 @@
 ## Workflow
 - Plans are written by Opus, implementation is done by Sonnet. Larger plans go in `docs/plan-*.md`.
 - One branch per step, then a PR. Use **merge commits, not squash**. Merge once tests pass and the checklist below is done.
-- Art work follows `.claude/skills/asset-pipeline/SKILL.md`.
+- For model changes, open a linked Codex story with the required interface.
 - Owner plays from a local copy on Windows; after a merge it must be synced (needs a linked device).
 
 ## Before merge: screenshot + self-review
