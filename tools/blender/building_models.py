@@ -332,8 +332,89 @@ def _fabricator(k):
 	k.empty("lamp_work", (-0.8, -0.5, 1.6))
 
 
+def _vein_extractor(k):
+	"""2x2 footprint, about 2.8 m tall: open steel frame tower over a bore, big rotating head,
+	ore chute into a side bin, hazard stripes on the base, beacon on top."""
+	hull = k.mat("vex_hull", HULL, 0.4, 0.2)
+	dark = k.mat("vex_dark", SLATE, 0.5, 0.5)
+	steel = k.mat("vex_steel", STEEL, 0.3, 0.85)
+	hazard = k.mat("vex_hazard", HAZARD, 0.5, 0.1)
+	ore = k.mat("vex_ore", (0.55, 0.40, 0.30), 0.85)
+	beacon = k.mat("emit_beacon", (1.0, 0.45, 0.25), 0.2, emit=3.0)
+	_plinth(k, 2.7, 2.5, 0.1)
+	k.box("base", (2.2, 2.0, 0.35), (0, 0, 0.27), hull, bevel=0.05)
+	for i in range(6):  # hazard stripes along the front edge of the base
+		k.box("stripe", (0.2, 0.04, 0.3), (-0.9 + i * 0.36, -1.02, 0.27), hazard if i % 2 == 0 else dark, bevel=0.0)
+	k.cyl("bore_collar", 0.62, 0.14, (0, 0, 0.5), dark, seg=32)
+	k.cyl("bore", 0.42, 0.06, (0, 0, 0.58), k.mat("vex_bore", (0.04, 0.04, 0.05), 0.9), seg=32, bevel=0.0)
+	for sx in (-1, 1):  # four tower legs with cross braces
+		for sy in (-1, 1):
+			k.box("leg", (0.12, 0.12, 2.3), (sx * 0.75, sy * 0.75, 1.6), steel, bevel=0.02)
+	for z in (1.0, 1.8, 2.6):
+		for sy in (-1, 1):
+			k.box("brace_x", (1.62, 0.07, 0.07), (0, sy * 0.75, z), steel, bevel=0.01)
+		for sx in (-1, 1):
+			k.box("brace_y", (0.07, 1.62, 0.07), (sx * 0.75, 0, z), steel, bevel=0.01)
+	for sy in (-1, 1):  # diagonal braces on the front and back
+		k.box("diag", (0.05, 0.05, 1.7), (0, sy * 0.75, 1.4), steel, rot=(0, math.radians(35), 0), bevel=0.01)
+	k.box("top_deck", (1.8, 1.8, 0.12), (0, 0, 2.78), hull, bevel=0.03)
+	head = k.empty("anim_head", (0, 0, 1.55))  # spins around Z
+	k.cyl("head_shaft", 0.1, 1.5, (0, 0, 0.0), steel, seg=16, parent=head)
+	k.cyl("head_hub", 0.38, 0.4, (0, 0, -0.5), dark, seg=24, parent=head)
+	for i in range(3):
+		a = i * 2 * math.pi / 3
+		k.box("head_tooth", (0.14, 0.5, 0.2), (math.cos(a) * 0.38, math.sin(a) * 0.38, -0.6), hazard,
+			rot=(0, 0, a - math.pi / 2), bevel=0.02, parent=head)
+	k.cyl("motor", 0.3, 0.35, (0, 0, 3.0), hull, seg=24)
+	k.cyl("motor_cap", 0.2, 0.12, (0, 0, 3.22), dark, seg=24)
+	k.sphere("beacon", 0.09, (0.6, 0.6, 2.95), beacon, seg=12)
+	k.empty("lamp_beacon", (0.6, 0.6, 3.0))
+	# ore chute sliding into a bin on the right side
+	k.box("chute", (0.9, 0.28, 0.08), (1.05, -0.5, 0.75), dark, rot=(0, math.radians(-25), 0), bevel=0.01)
+	k.box("bin", (0.7, 0.8, 0.5), (1.5, -0.5, 0.35), steel, bevel=0.03)
+	k.box("bin_ore", (0.6, 0.7, 0.05), (1.5, -0.5, 0.62), ore, bevel=0.0)
+
+
+def _grow_dome(k):
+	"""2x2 footprint, about 2.0 m tall: glass half dome on a hull ring, planter beds with leafy
+	plants inside, a water tank at the side and a warm grow light."""
+	hull = k.mat("gd_hull", HULL, 0.4, 0.2)
+	dark = k.mat("gd_dark", SLATE, 0.5, 0.5)
+	soil = k.mat("gd_soil", (0.34, 0.22, 0.15), 0.9)
+	leaf = k.mat("gd_leaf", (0.30, 0.62, 0.30), 0.6)
+	leaf2 = k.mat("gd_leaf2", (0.45, 0.72, 0.32), 0.6)
+	glass = k.mat("gd_glass", (0.70, 0.90, 0.95), 0.05, 0.0, alpha=0.25)
+	tank = k.mat("gd_tank", (0.40, 0.62, 0.72), 0.3, 0.3)
+	lamp = k.mat("emit_lamp_grow", (1.0, 0.82, 0.55), 0.2, emit=3.0)
+	_plinth(k, 2.7, 2.5, 0.1)
+	k.cyl("ring", 1.12, 0.3, (-0.1, 0, 0.25), hull, seg=48)
+	k.torus("ring_trim", 1.12, 0.05, (-0.1, 0, 0.4), dark)
+	for i, y in enumerate((-0.4, 0.4)):  # two planter beds with plants
+		k.box("bed%d" % i, (1.4, 0.55, 0.2), (-0.1, y, 0.5), dark, bevel=0.03)
+		k.box("soil%d" % i, (1.3, 0.45, 0.06), (-0.1, y, 0.62), soil, bevel=0.0)
+		for j in range(4):
+			x = -0.6 + j * 0.34
+			h = 0.3 + 0.1 * ((i + j) % 3)
+			k.cyl("stem", 0.03, h, (x, y, 0.65 + h / 2), leaf, seg=8)
+			k.sphere("leaf", 0.2, (x, y, 0.65 + h), leaf if (i + j) % 2 else leaf2, scale=(1.0, 1.0, 0.55), seg=14)
+			k.sphere("leaf_b", 0.13, (x + 0.09, y - 0.07, 0.65 + h + 0.12), leaf2, scale=(1.0, 1.0, 0.6), seg=10)
+	k.box("grow_bar", (1.2, 0.08, 0.05), (-0.1, 0, 1.25), lamp, bevel=0.0)
+	k.box("grow_arm", (0.05, 0.05, 0.3), (-0.1, 0, 1.4), dark, bevel=0.0)
+	k.empty("lamp_grow", (-0.1, 0, 1.2))
+	# glass dome (alpha) over the ring, with hull ribs
+	k.sphere("glass_dome", 1.1, (-0.1, 0, 0.4), glass, scale=(1.0, 1.0, 0.95), seg=40)
+	for i in range(3):
+		a = i * math.pi / 3
+		k.torus("rib", 1.1, 0.025, (-0.1, 0, 0.4), hull, rot=(math.pi / 2, 0, a))
+	# water tank beside the dome
+	k.cyl("tank", 0.32, 1.1, (1.1, 0.35, 0.65), tank, seg=24)
+	k.sphere("tank_top", 0.32, (1.1, 0.35, 1.2), tank, scale=(1, 1, 0.4), seg=20)
+	k.torus("tank_band", 0.33, 0.03, (1.1, 0.35, 0.5), dark)
+	k.cyl("tank_pipe", 0.05, 0.7, (0.85, 0.2, 0.5), dark, rot=(0, math.pi / 2, 0), seg=10)
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
-	"battery": _battery, "oxygen_gen": _oxygen_gen, "refinery": _refinery, "fabricator": _fabricator, "crash_pod": _crash_pod, "drone": _drone}
+	"battery": _battery, "oxygen_gen": _oxygen_gen, "refinery": _refinery, "fabricator": _fabricator, "vein_extractor": _vein_extractor, "grow_dome": _grow_dome, "crash_pod": _crash_pod, "drone": _drone}
 
 
 def build(name):
