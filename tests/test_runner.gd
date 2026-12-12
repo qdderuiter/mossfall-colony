@@ -1196,6 +1196,38 @@ func _test_colony() -> void:
 	check(far3.need_tag() == "No air" and lone.need_tag() == "No air" and not lone.can_work(), "an unaired habitat shows No air and its settler cannot work")
 	lone.step(1.0)
 	check(lone.job == null, "a settler without air gets no job")
+
+	print("Signal spire")
+	world.note_item("circuit")
+	var sp_spot := _spot_near(world, "signal_spire", world.gen.spawn_cell + Vector2i(-8, -6))
+	check(Buildings.size_of("signal_spire", 0) == Vector2i(3, 3) and sp_spot.x >= 0, "the spire is a 3x3 colony building with a free spot")
+	var spire := world.place_building("signal_spire", sp_spot) as SignalSpire
+	check(world.placement_error("signal_spire", _spot_near(world, "crate", sp_spot + Vector2i(6, 0))) == "Only one spire", "a second spire is refused")
+	check(spire.wants() == SignalSpire.NEEDS and spire.power_use() == 0.0 and not spire.is_charging(), "a new spire wants every part and draws no power")
+	check(spire.accepts_delivery("frame") and not spire.accepts_delivery("iron_plate"), "it accepts spire parts only")
+	check(spire.deliver("frame", 12) == 2 and not spire.wants().has("frame"), "frames fill up to 10 and the rest comes back")
+	for item: String in SignalSpire.NEEDS:
+		spire.deliver(item, 99)
+	check(spire.is_full() and spire.wants().is_empty() and spire.is_charging() and spire.power_use() == SignalSpire.CHARGE_POWER, "full delivery starts charging at 20 power")
+	spire._tick(10.0)
+	world.power.ratio = 0.5
+	var half := spire.charge
+	spire._tick(10.0)
+	check(is_equal_approx(spire.charge - half, 5.0), "charging scales with the power ratio")
+	world.power.ratio = 1.0
+	spire._tick(2.0 * GameClock.DAY_LENGTH)
+	check(spire.signal_sent and world.colony.signal_sent and spire.info_text() == "Signal spire: signal sent", "charging for two days sends the signal")
+	check(spire.power_use() == 0.0 and spire.emission_scale("emit_lens") == SignalSpire.LENS_FULL and spire.spin_speed("anim_ring") == SignalSpire.RING_SPIN_DONE, "the lens stays lit and the ring turns slowly")
+	check(not spire.is_charging() and spire.info_text().contains("sent"), "play continues after the signal")
+	for b: Building in world.buildings.values():
+		if b is Habitat:
+			b.residents.clear()
+			b.pantry = 10
+	for s in colony.settlers.duplicate():
+		colony.remove_settler(s)
+	check(colony.arrive().size() == 2, "after the signal two settlers arrive a day")
+	await get_tree().process_frame
+	check(main.hud._big_label.text == SignalSpire.MESSAGE and main.hud._big_time > 0.0, "the HUD shows the big Signal sent message")
 	main.queue_free()
 	await get_tree().process_frame
 

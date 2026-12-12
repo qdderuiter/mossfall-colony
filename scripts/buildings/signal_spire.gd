@@ -1,0 +1,133 @@
+class_name SignalSpire
+extends Building
+## The colony's goal: a 3x3 spire that collects six kinds of parts, charges for two game days
+## and then sends the signal ("more settlers are on their way"). Only one can be built.
+
+const NEEDS := {"frame": 10, "circuit": 6, "hull_panel": 8, "power_cell": 4, "focus_lens": 2, "isotope_pellet": 3}
+const CHARGE_DAYS := 2.0  # game days of charging at full power
+const CHARGE_POWER := 20.0  # drawn only while charging
+const MESSAGE := "Signal sent. More settlers are on their way."
+const RING_SPIN := 1.6  # rad/s while charging
+const RING_SPIN_DONE := 0.25  # slow turn once the signal is out
+const LENS_IDLE := 0.25  # lens emission multiplier with no charge
+const LENS_FULL := 3.5  # and when charged or sent
+
+var delivered := {}  # part -> count in the spire
+var charge := 0.0  # game seconds charged
+var signal_sent := false
+
+
+func _on_setup() -> void:
+	box_height = 90.0
+
+
+func charge_seconds() -> float:
+	return CHARGE_DAYS * GameClock.DAY_LENGTH
+
+
+func remaining() -> Dictionary:
+	var out := {}
+	for item: String in NEEDS:
+		var left: int = NEEDS[item] - delivered.get(item, 0)
+		if left > 0:
+			out[item] = left
+	return out
+
+
+func is_full() -> bool:
+	return remaining().is_empty()
+
+
+func is_charging() -> bool:
+	return is_full() and not signal_sent
+
+
+func power_use() -> float:
+	return CHARGE_POWER if is_charging() else 0.0
+
+
+func wants() -> Dictionary:
+	return remaining()
+
+
+func accepts_delivery(item: String) -> bool:
+	return remaining().has(item)
+
+
+func deliver(item: String, amount: int) -> int:
+	var left: int = remaining().get(item, 0)
+	var put := mini(amount, left)
+	if put > 0:
+		delivered[item] = delivered.get(item, 0) + put
+	return amount - put
+
+
+func _tick(dt: float) -> void:
+	if not is_charging():
+		return
+	charge += dt * power_ratio()
+	if charge >= charge_seconds():
+		charge = charge_seconds()
+		signal_sent = true
+		world.colony.signal_sent = true
+
+
+## Loads the parts the player carries.
+func interact(player: Player) -> String:
+	var parts: PackedStringArray = []
+	for item: String in NEEDS:
+		var n := mini(player.inventory.count(item), remaining().get(item, 0))
+		if n > 0:
+			deliver(item, player.inventory.remove(item, n))
+			parts.append("%d %s" % [n, Items.item_name(item)])
+	return "Loaded " + ", ".join(parts) if not parts.is_empty() else info_text()
+
+
+func parts_total() -> int:
+	var n := 0
+	for item: String in NEEDS:
+		n += NEEDS[item]
+	return n
+
+
+func parts_done() -> int:
+	return parts_total() - _sum(remaining())
+
+
+func _sum(d: Dictionary) -> int:
+	var n := 0
+	for k: String in d:
+		n += d[k]
+	return n
+
+
+func info_text() -> String:
+	if signal_sent:
+		return "Signal spire: signal sent"
+	if is_full():
+		return "Signal spire: charging %d%%%s" % [roundi(100.0 * charge / charge_seconds()), "  [Low power]" if power_ratio() < 0.99 else ""]
+	var parts: PackedStringArray = []
+	for item: String in remaining():
+		parts.append("%d %s" % [remaining()[item], Items.item_name(item)])
+	return "Signal spire: %d/%d parts. Needs %s" % [parts_done(), parts_total(), ", ".join(parts)]
+
+
+## The lens glows brighter as the spire charges and stays lit once the signal is sent.
+func emission_scale(mat_name: String) -> float:
+	if mat_name != "emit_lens":
+		return 1.0
+	if signal_sent:
+		return LENS_FULL
+	return lerpf(LENS_IDLE, LENS_FULL, charge / charge_seconds()) if is_full() else LENS_IDLE
+
+
+func spin_speed(node_name: String) -> float:
+	if node_name != "anim_ring":
+		return 0.0
+	if signal_sent:
+		return RING_SPIN_DONE
+	return RING_SPIN * power_ratio() if is_charging() else 0.0
+
+
+func _draw() -> void:
+	draw_box(Buildings.def(id).color, box_height, size.x * World.TILE - 24, size.y * World.TILE - 40)

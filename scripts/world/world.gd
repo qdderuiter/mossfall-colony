@@ -181,6 +181,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 			return "Can't build on water"
 		if _occupied.has(c):
 			return "Something is already here"
+	if Buildings.is_unique(id) and find_building(id) != null:
+		return "Only one spire"
 	if not Buildings.is_unlocked(id, seen_items):
 		return Buildings.unlock_hint(id, seen_items)
 	for c in cells:
