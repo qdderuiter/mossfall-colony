@@ -43,6 +43,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `tools/blender/` | Blender scripts that model and render the colonist, ores and trees, and export them as 3D models |
 | `assets/models/` | glTF models for the 3D port: `trees/`, `deposits/`, `buildings/`, `characters/` (see 3D models below) |
 | `scripts/buildings/` | Crash pod, crate, silo, smelter, drill, shore pump, drone hub and drones, solar panel, battery, burner generator, oxygen generator |
+| `scripts/npc/` | Settlers (`settler.gd`) and the `Colony` that brings them in, feeds them and plans their paths |
 | `scripts/ui/` | HUD, build menu (`build_menu.gd`, `model_icons.gd` renders the card pictures from the glb models), and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
 
@@ -51,6 +52,9 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 - **Oxygen:** your tank lasts 150 game seconds. It refills next to the crash pod or an oxygen generator. Run dry and you slow down; after 60 more seconds you pass out, lose what you carry and wake at the pod.
 - **Power:** the pod makes 6, solar panels up to 8 each in daylight. Batteries store the surplus for the night. Machines slow down when power runs short.
 - **Day and night:** a day lasts 10 minutes at 1x.
+- **Settlers:** a Habitat dome (Colony tab, unlocks with your first frame) has 2 beds and a pantry for 10 biomass. With air (the crash pod within 6 tiles, or a stocked oxygen generator) and 3 biomass in the pantry, one settler walks in each morning at 07:00. Settlers work 07:00 to 19:00 as technicians (a machine they stand next to runs 25% faster), eat 1 biomass each at 19:00 and sleep indoors at night. Without air or food they stay home with a "No air" or "Hungry" tag. Use a settler to see its name and needs.
+- **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which doubles settler arrivals. Play continues.
+- **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
 
 The colonist, ores and trees are rendered in Blender; terrain and buildings are still placeholder, painted in code.
 
@@ -74,7 +78,7 @@ python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
   `tint_suit__*`, `tint_visor__*`, `tint_accent__*` that `ModelLoader.tint_colonist` multiplies per preset.
 - Model paths: `Items.model_path()`, `Buildings.DEFS[id].model`, `Buildings.DRONE_MODEL`, `Characters.MODEL`.
   Load with `ModelLoader.instance(path)` (fixes leaf alpha). Contact sheets:
-  `xvfb-run -a godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist`.
+  `xvfb-run -a godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist`. Screenshot args for the colony: `demo=1 settlers=2` (a habitat with two settlers; `elapsed=330` for the evening with lit windows) and `demo=1 spire=0.6` (the Signal spire charged 60%, `spire=1` for signal sent).
 
 ## Colonist art
 

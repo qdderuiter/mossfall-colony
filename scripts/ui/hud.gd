@@ -9,6 +9,8 @@ const O2_BAR_H := 6.0
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
+const BIG_FONT := 38  # the centred "Signal sent" message
+const BIG_SECONDS := 9.0
 const STATUS_TAG_M := 3.0  # height (m) of a machine status tag
 const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const PANEL_W := 460.0
@@ -22,6 +24,9 @@ var icons := ModelIcons.new()
 var _panel: Control
 var _msg_label: Label
 var _msg_time := 0.0
+var _big_label: Label
+var _big_time := 0.0
+var _signal_shown := false
 var _speed_label: Label
 var _status_label: Label
 var _info_labels: Array[Label] = []
@@ -44,6 +49,17 @@ func _ready() -> void:
 	_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_msg_label.add_theme_font_size_override("font_size", 22)
 	add_child(_msg_label)
+	_big_label = Label.new()
+	_big_label.set_anchors_preset(Control.PRESET_CENTER)
+	_big_label.position = Vector2(-500, -120)
+	_big_label.size = Vector2(1000, 60)
+	_big_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_big_label.add_theme_font_size_override("font_size", BIG_FONT)
+	_big_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.7))
+	_big_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_big_label.add_theme_constant_override("outline_size", 8)
+	_big_label.modulate.a = 0.0
+	add_child(_big_label)
 	# Instructions stay hidden; a small hint tells how to open them.
 	_help = Label.new()
 	_help.text = HELP_TEXT
@@ -109,7 +125,18 @@ func show_message(text: String) -> void:
 	_msg_time = 2.0
 
 
+## A big centred message that fades after BIG_SECONDS.
+func show_big(text: String) -> void:
+	_big_label.text = text
+	_big_time = BIG_SECONDS
+
+
 func _process(delta: float) -> void:
+	_big_time -= delta
+	_big_label.modulate.a = clampf(_big_time, 0.0, 1.0)
+	if not _signal_shown and not players.is_empty() and players[0].world and players[0].world.colony.signal_sent:
+		_signal_shown = true
+		show_big(SignalSpire.MESSAGE)
 	_msg_time -= delta
 	_msg_label.modulate.a = clamp(_msg_time, 0.0, 1.0)
 	var sp := GameClock.speed()
@@ -278,6 +305,11 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		var h := world.terrain_view.height_at_px(world.center_of(c)) + (TREE_TAG_M if info.tree else TAG_M)
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
 		_draw_tag(info.name, at, cells[c])
+	for c: Vector2i in cells:  # a settler standing on a pointed-at cell shows its name and state
+		var s := world.colony.settler_at(c)
+		if s != null:
+			var at := cam.unproject_position(Space.to_3d(s.global_position, world.terrain_view.height_at_px(s.global_position) + HEAD_M))
+			_draw_tag(s.status_text(), at, cells[c])
 
 
 ## Zone names floating at their centres while the overlay is on.
@@ -389,7 +421,7 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	if locked > 0:
 		_panel.draw_string(font, Vector2(x, y), "+%d more unlock as you find new resources" % locked, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.9, 0.95, 0.5))
 		y += PANEL_ROW
-	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
+	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running") + ("   " + m.tended_text() if m.tended_text() != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
 
 
 ## "No input", "Output full" or "Low power" over each idle machine.

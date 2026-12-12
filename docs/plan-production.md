@@ -66,7 +66,7 @@ Costs are first guesses; the balance issue (#57) tunes them. Power: negative = d
 | silo | Silo | Logistics | 2x2 | 0 | regolith 20, iron_plate 10 | 24 slots, optional item filter, drones prefer it | start |
 | drone_hub | Drone hub (existing, reworked) | Logistics | 1x1 | -2 | regolith 12, iron_plate 8 | 3 drones, radius 10 | start |
 | solar | Solar panel (existing) | Power | 1x1 | +8 day | regolith 4, iron_plate 6 | +25% in a sunny flat | start |
-| battery | Crystal battery (existing) | Power | 1x1 | stores 300 | crystal 4, iron_plate 4 | Night buffer | start |
+| battery | Crystal battery (existing) | Power | 1x1 | stores 600 | crystal 4, iron_plate 4 | Night buffer | start |
 | burner_gen | Burner generator | Power | 2x1 | +10 while fuelled | regolith 10, iron_plate 6 | Burns coal (30 s), wood (15 s) or biofuel (60 s) | start |
 | oxygen_gen | Oxygen generator (existing) | Life | 1x1 | -4 | regolith 6, iron_plate 6 | Water + biomass -> oxygen | start |
 | grow_dome | Grow dome | Life | 2x2 | -3 | glass 8, iron_plate 4, regolith 6 | Water 1 -> biomass 2 per 8 s, +50% in fertile ground | glass |
@@ -139,10 +139,22 @@ Every one of the 12 minerals is used: regolith (glass, costs), iron_ore, copper_
 | Crash pod | +6 | | Smelter / drill | -3 each |
 | Solar (day, +25% sunny) | +8 (10) | | Drone hub | -2 |
 | Burner generator | +10 while fuelled | | Oxygen gen | -4 |
-| Crystal battery | stores 300 | | Pump / grow dome / habitat | -2 / -3 / -1 |
+| Crystal battery | stores 600 | | Pump / grow dome / habitat | -2 / -3 / -1 |
 | | | | Refinery / fabricator / extractor | -6 / -5 / -6 |
 | | | | Signal spire charging | -20 |
 Water: one pump makes 0.5/s (0.75 in a spring). A refinery on acid uses 0.5/s; a grow dome 0.125/s; an oxygen gen about 0.05/s. Target: one pump feeds one refinery and one grow dome. Coal: one burner uses 1 coal per 30 s; one drill on coal (1 per 2.5 s) feeds many burners. Night: day 600 s, night about 1/3, a mid base (~30 demand) needs 2 batteries plus 1-2 burners.
+
+### Balance pass results (M5, `tests/production_sim.gd`)
+Run `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` (about 40 s); a 2-minute line run is part of the main test runner. Seed 42, 5x.
+| Target | Result |
+|---|---|
+| First iron plate by hand < 2 game min | about 75 s (6 ore, 15 regolith, 60 s walking allowance, 3 s smelt) |
+| Drill + hub + smelter affordable by day 1 evening (12 game hours = 300 s) | about 170 s |
+| Automated iron line | 18 plates/min (smelter limit 20/min, drone trips included) |
+| Mid base (2 drills, pump, 2 smelters, refinery, fabricator, 2 hubs = 29 power) through 20:00-05:00 on 4 solar, 2 batteries and 1 burner | night ratio average 0.77, lowest 0.55, spare power at noon 19 |
+| Signal spire in about 6-10 game days | about 6.4 days (13 raw kinds x 0.25 day to find and tap, slowest machine kind at 50% duty, 2 charging days) |
+| Logistics lookups with 150 buildings < 1 ms | about 0.35 ms (hub source + destination lookup and a power update) |
+The one number changed by the pass: the crystal battery stores 600 (was 300), because 2 x 300 could not carry the 13 missing power over a 225 s night. Machine time for one spire is only 216 s (fabricator), 359 s (smelter) and 82 s (refinery), so the pacing comes from finding and tapping the 13 raw resources and from the 2 charging days, not from recipe times. The by-hand and spire figures are estimates from the data tables (walking and exploring are assumptions named in the script); the line, night and logistics figures are measured in the running game.
 
 ## 11. Save considerations
 There is no save system yet. Everything in this plan must be save-ready: buildings keep their state in plain fields (no node references that cannot be rebuilt), each building gets `to_save() -> Dictionary` and `from_save(d)` (id, cell, rot, recipe, buffers, storage, filter, charge), zones are rebuilt from the seed (not saved), logistics jobs and reservations are not saved (rebuilt on load), settlers save name, tint, home cell, needs. Issue #56 adds the methods and a round-trip test; the actual save/load menu is a later plan.

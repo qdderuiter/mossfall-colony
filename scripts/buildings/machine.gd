@@ -23,6 +23,21 @@ func _on_setup() -> void:
 		recipe = list[0]
 
 
+func _save_fields() -> Dictionary:
+	return {"recipe": recipe, "inputs": inputs.duplicate(), "progress": progress, "made": made}
+
+
+func _load_fields(d: Dictionary) -> void:
+	recipe = d.get("recipe", recipe)
+	inputs = Building.counts_from(d.get("inputs", {}))
+	progress = float(d.get("progress", 0.0))
+	made = int(d.get("made", 0))
+
+
+func can_be_tended() -> bool:
+	return true
+
+
 func machine_type() -> String:
 	return Buildings.machine_of(id)
 
@@ -91,7 +106,7 @@ func _tick(dt: float) -> void:
 	if not working():
 		progress = 0.0
 		return
-	progress += dt * power_ratio() * zone_mult
+	progress += dt * power_ratio() * zone_mult * tend_mult()
 	var time: float = _recipe().time
 	if progress < time:
 		return
@@ -171,6 +186,8 @@ func info_text() -> String:
 		s += "  (in: %s)" % ", ".join(parts)
 	s += "  out: " + storage_text()
 	var why := status()
+	if tended_text() != "":
+		s += "  [%s]" % tended_text()
 	var bonus := bonus_text()
 	if bonus != "":
 		s += "  (%s)" % bonus

@@ -71,3 +71,19 @@ func remove(id: String, amount: int) -> int:
 
 func to_dict() -> Array:
 	return slots.duplicate(true)
+
+
+## The slots as plain data: an array of null or {"id", "count"} (JSON-safe).
+func to_save() -> Array:
+	return slots.duplicate(true)
+
+
+## Refills the slots from `to_save` data (counts may come back from JSON as floats).
+func from_save(data: Array) -> void:
+	for i in slots.size():
+		slots[i] = null
+	for i in mini(data.size(), slots.size()):
+		var s = data[i]
+		if s != null:
+			slots[i] = {"id": str(s.id), "count": int(s.count)}
+	changed.emit()

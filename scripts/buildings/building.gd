@@ -8,6 +8,7 @@ const RANK_MACHINE := 0
 const RANK_SILO := 1
 const RANK_CRATE := 2
 const RANK_HUB := 3
+const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
 
 var id := ""
 var cell := Vector2i.ZERO  # anchor: the top-left cell of the footprint
@@ -16,6 +17,7 @@ var size := Vector2i.ONE  # footprint in cells after rotation
 var world: World
 var storage: Inventory  # items others can take out (drills, smelters, crates)
 var box_height := 34.0
+var tended_by: Settler = null  # the settler assigned to work here (see Colony.assign_job)
 var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is placed
 
 
@@ -63,9 +65,60 @@ func display_name() -> String:
 	return Buildings.def(id).name
 
 
+## Can a settler technician speed this building up? Machines, drills and pumps say yes.
+func can_be_tended() -> bool:
+	return false
+
+
+## Speed multiplier: TEND_BONUS while the assigned settler stands within a cell of the footprint, else 1.
+func tend_mult() -> float:
+	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
+		return TEND_BONUS
+	return 1.0
+
+
+## "Tended by Mira" while someone works here, "" otherwise.
+func tended_text() -> String:
+	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
+		return "Tended by " + tended_by.settler_name
+	return ""
 ## "+25% sunny flat" while a zone bonus is active, for info lines.
 func bonus_text() -> String:
 	return Buildings.zone_bonus_text(id, world.gen, cells())
+
+
+## The building as plain JSON-safe data (id, cell, rotation, storage and the subclass fields).
+## Nothing in it points at a node, so a saved game can rebuild the building from it.
+func to_save() -> Dictionary:
+	var d := {"id": id, "cell": [cell.x, cell.y], "rot": rot}
+	if storage != null:
+		d["storage"] = storage.to_save()
+	d.merge(_save_fields())
+	return d
+
+
+## Restores the state of a freshly placed building from `to_save` data.
+func from_save(d: Dictionary) -> void:
+	if storage != null and d.has("storage"):
+		storage.from_save(d.storage)
+	_load_fields(d)
+
+
+## Subclasses return their own state here (plain numbers, strings, arrays, dictionaries).
+func _save_fields() -> Dictionary:
+	return {}
+
+
+func _load_fields(_d: Dictionary) -> void:
+	pass
+
+
+## A {item: count} dictionary with counts as ints (JSON turns every number into a float).
+static func counts_from(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k: String in d:
+		out[k] = int(d[k])
+	return out
 
 
 ## Called when a player presses use on this building. Returns a short message.
@@ -161,6 +214,17 @@ func storage_text() -> String:
 		if s != null:
 			parts.append("%d %s" % [s.count, Items.item_name(s.id)])
 	return "empty" if parts.is_empty() else ", ".join(parts)
+
+
+## Multiplier on the exported emission of the model material `mat_name` (an `emit_*` slot).
+## Buildings override this to light windows at night, glow with charge and so on.
+func emission_scale(_mat_name: String) -> float:
+	return 1.0
+
+
+## Radians per second the model node `node_name` (an `anim_*` node) turns around its local Z axis.
+func spin_speed(_node_name: String) -> float:
+	return 0.0
 
 
 func _process(delta: float) -> void:

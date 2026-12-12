@@ -9,6 +9,7 @@ const CARRY := 10
 var hub
 var home := Vector2.ZERO
 var job := {}  # {source, dest, item, count} while heading to pick up
+var _delivery := {}  # the job being delivered: its claim on the destination is dropped when the cargo is down
 var dest: Building = null  # where the cargo goes
 var cargo_id := ""
 var cargo := 0
@@ -52,6 +53,7 @@ func _pick_up(dt: float) -> void:
 		cargo_id = job.item
 		cargo = got
 		dest = job.dest
+		_delivery = job
 	else:
 		hub.world.logistics.release_dest(job)
 	job = {}
@@ -59,6 +61,7 @@ func _pick_up(dt: float) -> void:
 
 func _deliver(dt: float) -> void:
 	if dest == null or not is_instance_valid(dest) or not dest.accepts_delivery(cargo_id):
+		_finish_delivery()
 		dest = hub.find_destination(cargo_id, global_position)
 	if dest == null:
 		_fly_to(home, dt)  # nowhere to put it; wait at home
@@ -67,6 +70,14 @@ func _deliver(dt: float) -> void:
 		if cargo == 0:
 			cargo_id = ""
 			dest = null
+			_finish_delivery()
+
+
+## Drops the delivery claim of the job that brought the cargo (else the destination stops asking for more).
+func _finish_delivery() -> void:
+	if not _delivery.is_empty():
+		hub.world.logistics.release_dest(_delivery)
+		_delivery = {}
 
 
 func _end_job() -> void:

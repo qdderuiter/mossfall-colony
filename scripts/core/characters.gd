@@ -35,3 +35,23 @@ static func by_id(id: String) -> Dictionary:
 		if c.id == id:
 			return c
 	return PRESETS[0]
+
+
+## Names of settlers who arrive later: original first names, picked in a fixed order per seed.
+const SETTLER_NAMES: Array[String] = [
+	"Ilya", "Tamsin", "Orrin", "Bexley", "Sorrel", "Dov", "Maren", "Quill", "Anouk", "Teo", "Lark", "Wren",
+	"Fenna", "Joss", "Calla", "Rhys", "Odile", "Pip", "Nell", "Hale", "Yara", "Corin", "Sasha", "Bram",
+]
+const SETTLER_NAME_STEP := 5  # coprime with the 24 names, so no name repeats before all are used
+
+## Suit and accent colours of settlers (the colonist model's tint slots), most distinct first.
+const SETTLER_TINTS: Array[Dictionary] = [
+	{"suit": Color(0.55, 0.72, 0.86), "accent": Color(0.95, 0.80, 0.35)},
+	{"suit": Color(0.86, 0.62, 0.70), "accent": Color(0.40, 0.80, 0.62)},
+	{"suit": Color(0.78, 0.74, 0.48), "accent": Color(0.30, 0.55, 0.85)},
+	{"suit": Color(0.60, 0.50, 0.78), "accent": Color(0.98, 0.70, 0.40)},
+	{"suit": Color(0.50, 0.75, 0.60), "accent": Color(0.90, 0.45, 0.40)},
+	{"suit": Color(0.88, 0.72, 0.52), "accent": Color(0.45, 0.70, 0.90)},
+	{"suit": Color(0.70, 0.78, 0.78), "accent": Color(0.85, 0.55, 0.75)},
+	{"suit": Color(0.82, 0.55, 0.45), "accent": Color(0.65, 0.88, 0.50)},
+]

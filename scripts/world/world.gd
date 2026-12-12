@@ -12,6 +12,7 @@ signal item_seen(item: String)
 
 const TILE := 64
 const VARIANTS := 4
+const SAVE_VERSION := 1  # format of `snapshot`
 const NEIGHBOURS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 ## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
 ## drawn at the colonist's scale. Trees: render pixels x 0.4 = world pixels.
@@ -56,12 +57,14 @@ var _occupied := {}  # every covered Vector2i -> Building
 var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, restored on removal
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
+var colony := Colony.new()
 var logistics := Logistics.new()
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
 
 func build(p_gen: WorldGen) -> void:
 	gen = p_gen
+	colony.setup(self)
 	terrain = TileMapLayer.new()
 	terrain.name = "Terrain"
 	terrain.tile_set = _make_terrain_tileset()
@@ -153,9 +156,36 @@ func hit_deposit(cell: Vector2i) -> String:
 
 func _process(delta: float) -> void:
 	power.update(buildings.values(), GameClock.scaled(delta))
+	colony.update()
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
+
+
+## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power
+## and the settlers. Zones and logistics jobs are rebuilt from the seed and the buildings, not saved.
+func snapshot() -> Dictionary:
+	var list: Array[Dictionary] = []
+	for b: Building in buildings.values():
+		list.append(b.to_save())
+	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
+		"seen_items": seen_items.keys(), "power_stored": power.stored, "colony": colony.to_save()}
+
+
+## Rebuilds the run from `snapshot` data: removes every building and settler, then places the saved ones.
+func restore(d: Dictionary) -> void:
+	for b: Building in buildings.values().duplicate():
+		remove_building(b.cell)
+	colony.from_save({})
+	seen_items.clear()
+	for item: String in d.get("seen_items", []):
+		seen_items[item] = true
+	GameClock.elapsed = float(d.get("elapsed", 0.0))
+	for bd: Dictionary in d.get("buildings", []):
+		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
+		b.from_save(bd)
+	power.stored = float(d.get("power_stored", 0.0))
+	colony.from_save(d.get("colony", {}))
 
 
 func find_building(id: String) -> Building:
@@ -179,6 +209,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 			return "Can't build on water"
 		if _occupied.has(c):
 			return "Something is already here"
+	if Buildings.is_unique(id) and find_building(id) != null:
+		return "Only one spire"
 	if not Buildings.is_unlocked(id, seen_items):
 		return Buildings.unlock_hint(id, seen_items)
 	for c in cells:

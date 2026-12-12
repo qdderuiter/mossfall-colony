@@ -4,7 +4,7 @@ extends Node
 ## category (menu tab, "" = not in the menu), size (Vector2i footprint in cells before rotation),
 ## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id}),
 ## rotatable (bool), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
-## power_make (power added to the grid).
+## power_make (power added to the grid), unique (only one may stand).
 
 ## Menu tabs, in display order.
 const CATEGORIES: Array[String] = ["extraction", "processing", "logistics", "power", "life", "colony"]
@@ -152,7 +152,7 @@ const DEFS := {
 		"script": "res://scripts/buildings/battery.gd",
 		"model": "res://assets/models/buildings/battery.glb",
 		"color": Color(0.85, 0.65, 0.25),
-		"info": "Stores 300 spare power for the night.",
+		"info": "Stores 600 spare power for the night.",
 	},
 	"burner_gen": {
 		"category": "power",
@@ -174,6 +174,31 @@ const DEFS := {
 		"color": Color(0.55, 0.80, 0.85),
 		"power": 4,
 		"info": "Use to load water and biomass. Refills oxygen tanks within 4 tiles.",
+	},
+	"habitat": {
+		"category": "colony",
+		"name": "Habitat dome",
+		"cost": {"wood": 12, "regolith": 12, "glass": 4, "frame": 2},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/habitat.gd",
+		"model": "res://assets/models/buildings/habitat.glb",
+		"power": 1,
+		"unlock": {"item": "frame"},
+		"color": Color(0.85, 0.82, 0.74),
+		"info": "2 beds and a pantry for 10 biomass. Settlers move in when there is air and food. Use to stock biomass.",
+	},
+	"signal_spire": {
+		"category": "colony",
+		"name": "Signal spire",
+		"cost": {"frame": 6, "titanium_bar": 6},
+		"size": Vector2i(3, 3),
+		"script": "res://scripts/buildings/signal_spire.gd",
+		"model": "res://assets/models/buildings/signal_spire.glb",
+		"power": 20,
+		"unique": true,
+		"unlock": {"item": "circuit"},
+		"color": Color(0.85, 0.72, 0.40),
+		"info": "The goal. Deliver frames, circuits, hull panels, power cells, lenses and isotope pellets, then it charges for 2 days and sends the signal. Only one.",
 	},
 	# Not in the build menu: placed at the crash site when a run starts.
 	"crash_pod": {
@@ -234,6 +259,11 @@ func footprint(id: String, anchor: Vector2i, rot: int) -> Array[Vector2i]:
 
 func place_rule(id: String) -> String:
 	return def(id).get("place", "deposit" if def(id).get("needs_deposit", false) else DEFAULT_PLACE)
+
+
+## Only one of these may stand at a time (the Signal spire).
+func is_unique(id: String) -> bool:
+	return def(id).get("unique", false)
 
 
 func machine_of(id: String) -> String:

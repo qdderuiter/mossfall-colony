@@ -13,6 +13,18 @@ func _on_setup() -> void:
 	box_height = 30.0
 
 
+func _save_fields() -> Dictionary:
+	return {"timer": _timer}
+
+
+func _load_fields(d: Dictionary) -> void:
+	_timer = float(d.get("timer", 0.0))
+
+
+func can_be_tended() -> bool:
+	return true
+
+
 ## Speed multiplier from the ground: +50% in a spring zone. 1 = no bonus.
 func rate_mult() -> float:
 	return zone_mult
@@ -26,7 +38,7 @@ func _tick(dt: float) -> void:
 	if is_full():
 		_timer = 0.0
 		return
-	_timer += dt * power_ratio() * rate_mult()
+	_timer += dt * power_ratio() * rate_mult() * tend_mult()
 	while _timer >= INTERVAL and not is_full():
 		_timer -= INTERVAL
 		storage.add("water")

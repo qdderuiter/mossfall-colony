@@ -23,10 +23,23 @@ func is_full() -> bool:
 	return storage.count(item_id()) >= CAPACITY
 
 
+func _save_fields() -> Dictionary:
+	return {"ore": ore, "timer": _timer}
+
+
+func _load_fields(d: Dictionary) -> void:
+	ore = d.get("ore", ore)
+	_timer = float(d.get("timer", 0.0))
+
+
+func can_be_tended() -> bool:
+	return true
+
+
 func _tick(dt: float) -> void:
 	if is_full():
 		return
-	_timer += dt * power_ratio()
+	_timer += dt * power_ratio() * tend_mult()
 	while _timer >= INTERVAL:
 		_timer -= INTERVAL
 		storage.add(item_id())

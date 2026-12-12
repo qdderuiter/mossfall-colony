@@ -86,6 +86,28 @@ class Kit:
 		bpy.ops.object.transform_apply(scale=True)
 		return self._finish(mat, name, 0.0, parent)
 
+	def dome(self, name, r, loc, mat, height_scale=1.0, parent=None, seg=40):
+		"""Upper half of a sphere (open at the bottom), r wide and r * height_scale tall."""
+		import bmesh
+		bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=loc, segments=seg, ring_count=seg // 2)
+		o = bpy.context.active_object
+		bm = bmesh.new()
+		bm.from_mesh(o.data)
+		bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -1e-4], context="VERTS")
+		bm.to_mesh(o.data)
+		bm.free()
+		o.scale = (1, 1, height_scale)
+		bpy.ops.object.transform_apply(scale=True)
+		return self._finish(mat, name, 0.0, parent)
+
+	def beam(self, name, p0, p1, thick, mat, parent=None):
+		"""A round strut from point p0 to p1."""
+		import mathutils
+		a, b = mathutils.Vector(p0), mathutils.Vector(p1)
+		d = b - a
+		rot = mathutils.Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler()
+		return self.cyl(name, thick, d.length, tuple((a + b) / 2), mat, rot=tuple(rot), seg=10, bevel=0.0, parent=parent)
+
 	def torus(self, name, major, minor, loc, mat, rot=(0, 0, 0), parent=None):
 		bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, location=loc, rotation=rot,
 			major_segments=40, minor_segments=12)
@@ -423,11 +445,112 @@ def _fabricator(k):
 	k.sphere("work_light", 0.07, (-0.8, -0.5, 1.7), k.mat("emit_worklight", (1.0, 0.95, 0.8), 0.2, emit=3.0), seg=10)
 	k.empty("lamp_work", (-0.8, -0.5, 1.6))
 
+def _habitat(k):
+	"""2x2 footprint, about 2.2 m tall: a cosy rounded dome on a low ring wall, a front door with a small
+	porch roof, two round amber windows, a porch lamp, a short antenna and a planter by the door."""
+	hull = k.mat("hab_hull", (0.90, 0.86, 0.78), 0.5, 0.1)
+	wall = k.mat("hab_wall", (0.36, 0.56, 0.56), 0.55, 0.15)
+	dark = k.mat("hab_dark", SLATE, 0.5, 0.5)
+	steel = k.mat("hab_steel", STEEL, 0.3, 0.85)
+	warm = k.mat("hab_trim", (0.78, 0.50, 0.30), 0.55, 0.1)
+	door = k.mat("hab_door", WOOD, 0.6)
+	glow = k.mat("emit_window", (1.0, 0.72, 0.30), 0.3, emit=0.6)
+	lamp = k.mat("emit_lamp", (1.0, 0.85, 0.5), 0.3, emit=1.2)
+	R = 1.2
+	base = 0.62  # height of the ring wall
+	rise = 1.25  # dome height as a multiple of R
+	k.cyl("plinth", 1.42, 0.1, (0, 0, 0.05), k.mat("plinth", SLATE, 0.7), seg=48, bevel=0.02)
+	k.cyl("ring_wall", R + 0.06, base - 0.1, (0, 0, 0.1 + (base - 0.1) / 2), wall, seg=48, bevel=0.02)
+	k.torus("ring_trim", R + 0.07, 0.04, (0, 0, base - 0.02), warm)
+	k.dome("dome", R, (0, 0, base - 0.02), hull, height_scale=rise)
+	for t in (math.radians(32), math.radians(62)):  # latitude ribs
+		k.torus("rib", R * math.cos(t), 0.022, (0, 0, base - 0.02 + R * rise * math.sin(t)), dark)
+	k.cyl("cap", 0.22, 0.08, (0, 0, base - 0.02 + R * rise + 0.0), dark, seg=24, bevel=0.01)
+	# front door under a small porch roof
+	k.box("vestibule", (0.96, 0.56, 1.3), (0, -1.1, 0.75), wall, bevel=0.04)
+	k.box("porch_roof", (1.1, 0.75, 0.08), (0, -1.3, 1.42), warm, rot=(0.14, 0, 0), bevel=0.03)
+	k.box("door_frame", (0.72, 0.06, 1.08), (0, -1.37, 0.64), dark, bevel=0.02)
+	k.box("door", (0.6, 0.06, 1.0), (0, -1.4, 0.62), door, bevel=0.02)
+	k.box("door_window", (0.26, 0.04, 0.26), (0, -1.44, 0.86), glow, bevel=0.0)
+	k.sphere("door_knob", 0.03, (0.2, -1.45, 0.56), steel, seg=10)
+	k.box("step", (0.8, 0.34, 0.07), (0, -1.58, 0.075), dark, bevel=0.015)
+	k.sphere("porch_lamp", 0.06, (0.0, -1.5, 1.3), lamp, seg=12)
+	k.empty("lamp_porch", (0.0, -1.55, 1.25))
+	# two round windows on the dome shoulders
+	for sgn in (-1, 1):
+		a = sgn * math.radians(48)
+		rr = 1.07
+		pos = (math.sin(a) * rr, -math.cos(a) * rr, 1.4)
+		k.cyl("window_frame", 0.2, 0.1, pos, dark, rot=(math.pi / 2, 0, a), seg=24, bevel=0.01)
+		pos2 = (math.sin(a) * (rr + 0.06), -math.cos(a) * (rr + 0.06), 1.4)
+		k.cyl("window", 0.15, 0.06, pos2, glow, rot=(math.pi / 2, 0, a), seg=24, bevel=0.0)
+	# antenna on the back of the dome
+	k.cyl("antenna_mast", 0.02, 0.6, (0.5, 0.55, 1.95), steel, seg=10, bevel=0.0)
+	k.box("antenna_arm", (0.26, 0.02, 0.02), (0.5, 0.55, 2.12), steel, bevel=0.0)
+	k.sphere("antenna_tip", 0.035, (0.5, 0.55, 2.26), k.mat("emit_antenna", (1.0, 0.4, 0.3), 0.3, emit=2.0), seg=10)
+	# planter box beside the door
+	k.box("planter", (0.5, 0.26, 0.24), (-0.9, -1.42, 0.2), door, bevel=0.02)
+	k.box("planter_soil", (0.44, 0.2, 0.04), (-0.9, -1.42, 0.33), k.mat("hab_soil", (0.30, 0.20, 0.14), 0.9), bevel=0.0)
+	leaf = k.mat("hab_leaf", (0.34, 0.62, 0.30), 0.6)
+	for i, (dx, h) in enumerate(((-0.14, 0.2), (0.0, 0.28), (0.14, 0.18))):
+		k.sphere("planter_leaf%d" % i, 0.09, (-0.9 + dx, -1.42, 0.38 + h * 0.5), leaf, scale=(1, 1, 1.4), seg=12)
+	k.sphere("planter_bud", 0.04, (-0.9, -1.42, 0.7), warm, seg=10)
+
+
+def _signal_spire(k):
+	"""3x3 footprint, about 6 m tall: four buttress feet on a round plinth, a tapering lattice tower,
+	a turning ring (anim_ring) two thirds up and a faceted crystal lens (emit_lens) on top."""
+	hull = k.mat("spire_hull", HULL, 0.45, 0.2)
+	dark = k.mat("spire_dark", SLATE, 0.5, 0.5)
+	steel = k.mat("spire_steel", STEEL, 0.3, 0.85)
+	warm = k.mat("spire_trim", (0.78, 0.50, 0.30), 0.5, 0.2)
+	lens = k.mat("emit_lens", AMBER, 0.1, emit=1.0)
+	k.cyl("plinth", 2.1, 0.16, (0, 0, 0.08), k.mat("plinth", SLATE, 0.7), seg=48, bevel=0.02)
+	k.cyl("plinth_top", 1.75, 0.08, (0, 0, 0.2), dark, seg=48, bevel=0.015)
+	base_r, top_r = 1.35, 0.32  # half width of the square tower at the base and at the platform
+	z0, z1 = 0.3, 4.9
+	def half(z):
+		return base_r + (top_r - base_r) * (z - z0) / (z1 - z0)
+	corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+	for i, (sx, sy) in enumerate(corners):  # four legs with a buttress foot each
+		k.beam("leg%d" % i, (sx * base_r, sy * base_r, z0), (sx * top_r, sy * top_r, z1), 0.07, steel)
+		k.box("foot%d" % i, (0.5, 0.5, 0.42), (sx * (base_r + 0.12), sy * (base_r + 0.12), 0.4), hull, bevel=0.05)
+		k.box("foot_cap%d" % i, (0.56, 0.56, 0.07), (sx * (base_r + 0.12), sy * (base_r + 0.12), 0.63), warm, bevel=0.02)
+	levels = [0.3, 1.5, 2.7, 3.8, 4.9]
+	for z in levels[1:]:  # square frames
+		h = half(z)
+		for i in range(4):
+			(ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
+			k.beam("frame", (ax * h, ay * h, z), (bx * h, by * h, z), 0.045, steel)
+	for lo, hi in zip(levels[:-1], levels[1:]):  # cross braces on the four faces
+		hl, hh = half(lo), half(hi)
+		for i in range(4):
+			(ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
+			k.beam("brace", (ax * hl, ay * hl, lo), (bx * hh, by * hh, hi), 0.03, dark)
+	k.cyl("mast", 0.1, 4.8, (0, 0, 2.6), steel, seg=16, bevel=0.0)
+	k.cyl("core", 0.28, 0.9, (0, 0, 0.75), hull, seg=24, bevel=0.02)
+	k.box("door", (0.34, 0.05, 0.5), (0, -0.28, 0.6), k.mat("spire_door", WOOD, 0.6), bevel=0.02)
+	k.sphere("core_lamp", 0.05, (0, -0.3, 0.98), k.mat("emit_lamp", (1.0, 0.85, 0.5), 0.3, emit=1.0), seg=10)
+	k.empty("lamp_door", (0, -0.5, 0.95))
+	ring = k.empty("anim_ring", (0, 0, 3.9))  # turns around its local Z
+	k.torus("ring", 0.95, 0.07, (0, 0, 0), warm, parent=ring)
+	for i in range(4):
+		a = i * math.pi / 2
+		k.box("ring_spoke", (0.8, 0.05, 0.05), (math.cos(a) * 0.5, math.sin(a) * 0.5, 0), dark, rot=(0, 0, a), bevel=0.0, parent=ring)
+		k.sphere("ring_node", 0.1, (math.cos(a) * 0.95, math.sin(a) * 0.95, 0), hull, parent=ring, seg=12)
+	k.cyl("platform", 0.45, 0.1, (0, 0, 5.0), dark, seg=24, bevel=0.015)
+	k.cyl("cradle", 0.3, 0.3, (0, 0, 5.18), steel, seg=8, r2=0.22, bevel=0.01)
+	k.cyl("lens_top", 0.3, 0.55, (0, 0, 5.62), lens, seg=6, r2=0.0, bevel=0.0)
+	k.cyl("lens_bottom", 0.3, 0.3, (0, 0, 5.2), lens, seg=6, r2=0.0, rot=(math.pi, 0, 0), bevel=0.0)
+	k.empty("lamp_lens", (0, 0, 5.5))
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "oxygen_gen": _oxygen_gen, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
-	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen}
+	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,
+	"habitat": _habitat, "signal_spire": _signal_spire}
 
 
 def build(name):
