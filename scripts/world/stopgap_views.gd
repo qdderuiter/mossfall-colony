@@ -155,6 +155,16 @@ func _on_building_placed(b: Building) -> void:
 	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
 	_buildings[b] = m
 	_collect_effects(b, m)
+	if b is Drill:
+		_add_soil_patch(m, b)
+
+
+## A worn dirt patch under a drill, a child of its model so it goes when the model does. The model
+## moves to its own render layer so the decal paints the ground only, never the drill.
+func _add_soil_patch(m: Node3D, b: Building) -> void:
+	for mi in ModelLoader.mesh_instances(m):
+		mi.layers = 1 << (SoilPatch.LAYER_MODEL - 1)
+	m.add_child(SoilPatch.make(Buildings.def(b.id).get("size", Vector2i.ONE)))
 
 
 ## Finds the emit_* materials (copied, so each building has its own) and anim_* nodes of a model.
