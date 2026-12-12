@@ -164,7 +164,7 @@ const DEFS := {
 		"cost": {"frame": 6, "titanium_bar": 6},
 		"size": Vector2i(3, 3),
 		"script": "res://scripts/buildings/signal_spire.gd",
-		"model": "res://assets/models/buildings/silo.glb",
+		"model": "res://assets/models/buildings/signal_spire.glb",
 		"power": 20,
 		"unique": true,
 		"unlock": {"item": "circuit"},

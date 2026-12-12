@@ -7,6 +7,7 @@ extends Node
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
+## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
 
 var args := {}
@@ -84,9 +85,33 @@ func _demo_base(main: Node) -> void:
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
+	if args.has("spire"):
+		_demo_spire(main, float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+## The Signal spire a few cells from the player, stocked with every part and charged to `fraction`.
+func _demo_spire(main: Node, fraction: float) -> void:
+	var world: World = main.world
+	world.note_item("circuit")
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var near := world.cell_of(p.global_position) + Vector2i(-4, -5)
+	var spot := Vector2i(-1, -1)
+	for r in range(0, 20):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if spot.x < 0 and (absi(dx) == r or absi(dy) == r) and world.placement_error("signal_spire", near + Vector2i(dx, dy)) == "":
+					spot = near + Vector2i(dx, dy)
+	var spire := world.place_building("signal_spire", spot) as SignalSpire
+	for item: String in SignalSpire.NEEDS:
+		spire.deliver(item, SignalSpire.NEEDS[item])
+	spire.charge = fraction * spire.charge_seconds()
+	if fraction >= 1.0:
+		spire.signal_sent = true
+		world.colony.signal_sent = true
+	p.global_position = world.center_of(spot + Vector2i(4, 4))
 
 
 ## A habitat in front of the player with `count` settlers standing about its door.

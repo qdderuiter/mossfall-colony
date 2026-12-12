@@ -100,6 +100,14 @@ class Kit:
 		bpy.ops.object.transform_apply(scale=True)
 		return self._finish(mat, name, 0.0, parent)
 
+	def beam(self, name, p0, p1, thick, mat, parent=None):
+		"""A round strut from point p0 to p1."""
+		import mathutils
+		a, b = mathutils.Vector(p0), mathutils.Vector(p1)
+		d = b - a
+		rot = mathutils.Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler()
+		return self.cyl(name, thick, d.length, tuple((a + b) / 2), mat, rot=tuple(rot), seg=10, bevel=0.0, parent=parent)
+
 	def torus(self, name, major, minor, loc, mat, rot=(0, 0, 0), parent=None):
 		bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, location=loc, rotation=rot,
 			major_segments=40, minor_segments=12)
@@ -489,10 +497,58 @@ def _habitat(k):
 	k.sphere("planter_bud", 0.04, (-0.9, -1.42, 0.7), warm, seg=10)
 
 
+def _signal_spire(k):
+	"""3x3 footprint, about 6 m tall: four buttress feet on a round plinth, a tapering lattice tower,
+	a turning ring (anim_ring) two thirds up and a faceted crystal lens (emit_lens) on top."""
+	hull = k.mat("spire_hull", HULL, 0.45, 0.2)
+	dark = k.mat("spire_dark", SLATE, 0.5, 0.5)
+	steel = k.mat("spire_steel", STEEL, 0.3, 0.85)
+	warm = k.mat("spire_trim", (0.78, 0.50, 0.30), 0.5, 0.2)
+	lens = k.mat("emit_lens", AMBER, 0.1, emit=1.0)
+	k.cyl("plinth", 2.1, 0.16, (0, 0, 0.08), k.mat("plinth", SLATE, 0.7), seg=48, bevel=0.02)
+	k.cyl("plinth_top", 1.75, 0.08, (0, 0, 0.2), dark, seg=48, bevel=0.015)
+	base_r, top_r = 1.35, 0.32  # half width of the square tower at the base and at the platform
+	z0, z1 = 0.3, 4.9
+	def half(z):
+		return base_r + (top_r - base_r) * (z - z0) / (z1 - z0)
+	corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+	for i, (sx, sy) in enumerate(corners):  # four legs with a buttress foot each
+		k.beam("leg%d" % i, (sx * base_r, sy * base_r, z0), (sx * top_r, sy * top_r, z1), 0.07, steel)
+		k.box("foot%d" % i, (0.5, 0.5, 0.42), (sx * (base_r + 0.12), sy * (base_r + 0.12), 0.4), hull, bevel=0.05)
+		k.box("foot_cap%d" % i, (0.56, 0.56, 0.07), (sx * (base_r + 0.12), sy * (base_r + 0.12), 0.63), warm, bevel=0.02)
+	levels = [0.3, 1.5, 2.7, 3.8, 4.9]
+	for z in levels[1:]:  # square frames
+		h = half(z)
+		for i in range(4):
+			(ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
+			k.beam("frame", (ax * h, ay * h, z), (bx * h, by * h, z), 0.045, steel)
+	for lo, hi in zip(levels[:-1], levels[1:]):  # cross braces on the four faces
+		hl, hh = half(lo), half(hi)
+		for i in range(4):
+			(ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
+			k.beam("brace", (ax * hl, ay * hl, lo), (bx * hh, by * hh, hi), 0.03, dark)
+	k.cyl("mast", 0.1, 4.8, (0, 0, 2.6), steel, seg=16, bevel=0.0)
+	k.cyl("core", 0.28, 0.9, (0, 0, 0.75), hull, seg=24, bevel=0.02)
+	k.box("door", (0.34, 0.05, 0.5), (0, -0.28, 0.6), k.mat("spire_door", WOOD, 0.6), bevel=0.02)
+	k.sphere("core_lamp", 0.05, (0, -0.3, 0.98), k.mat("emit_lamp", (1.0, 0.85, 0.5), 0.3, emit=1.0), seg=10)
+	k.empty("lamp_door", (0, -0.5, 0.95))
+	ring = k.empty("anim_ring", (0, 0, 3.9))  # turns around its local Z
+	k.torus("ring", 0.95, 0.07, (0, 0, 0), warm, parent=ring)
+	for i in range(4):
+		a = i * math.pi / 2
+		k.box("ring_spoke", (0.8, 0.05, 0.05), (math.cos(a) * 0.5, math.sin(a) * 0.5, 0), dark, rot=(0, 0, a), bevel=0.0, parent=ring)
+		k.sphere("ring_node", 0.1, (math.cos(a) * 0.95, math.sin(a) * 0.95, 0), hull, parent=ring, seg=12)
+	k.cyl("platform", 0.45, 0.1, (0, 0, 5.0), dark, seg=24, bevel=0.015)
+	k.cyl("cradle", 0.3, 0.3, (0, 0, 5.18), steel, seg=8, r2=0.22, bevel=0.01)
+	k.cyl("lens_top", 0.3, 0.55, (0, 0, 5.62), lens, seg=6, r2=0.0, bevel=0.0)
+	k.cyl("lens_bottom", 0.3, 0.3, (0, 0, 5.2), lens, seg=6, r2=0.0, rot=(math.pi, 0, 0), bevel=0.0)
+	k.empty("lamp_lens", (0, 0, 5.5))
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "oxygen_gen": _oxygen_gen, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
-	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen, "habitat": _habitat}
+	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen, "habitat": _habitat, "signal_spire": _signal_spire}
 
 
 def build(name):
