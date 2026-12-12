@@ -103,6 +103,7 @@ func _ready() -> void:
 
 	main.queue_free()
 	await get_tree().process_frame
+	await _test_drill()
 	await _test_colony()
 	await _test_save()
 	await _test_save_files()
@@ -1397,6 +1398,53 @@ func _spot_near(world: World, id: String, near: Vector2i) -> Vector2i:
 				if (absi(dx) == r or absi(dy) == r) and world.placement_error(id, near + Vector2i(dx, dy)) == "":
 					return near + Vector2i(dx, dy)
 	return Vector2i(-1, -1)
+
+
+## The drill: bit spin, the "output full" beacon and tag, and that production is unchanged.
+func _test_drill() -> void:
+	print("Drill")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var spots: Array[Vector2i] = []
+	for c in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "":
+			spots.append(c)
+			if spots.size() == 2:
+				break
+	check(spots.size() == 2, "two iron deposits to put drills on")
+	var drill := world.place_building("drill", spots[0]) as Drill
+	var other := world.place_building("drill", spots[1]) as Drill
+	var bit := "anim_drill_bit"
+	world.power.ratio = 1.0
+	check(drill.spin_speed(bit) == Drill.SPIN_SPEED and Drill.SPIN_SPEED == 6.0, "an untended drill spins its bit at 6 at full power")
+	world.power.ratio = 0.5
+	check(is_equal_approx(drill.spin_speed(bit), 3.0), "half power halves the spin")
+	world.power.ratio = 0.0
+	check(drill.spin_speed(bit) == 0.0, "no power, no spin")
+	world.power.ratio = 1.0
+	check(drill.spin_speed("anim_other") == 0.0, "other nodes do not spin")
+	var item := drill.item_id()
+	for i in Drill.CAPACITY - 1:
+		drill.storage.add(item)
+	check(drill.spin_speed(bit) > 0.0 and drill.emission_scale(Drill.BEACON_MAT) == 0.0 and drill.status_text() == "", "19/20: still spinning, beacon dark, no tag")
+	drill.storage.add(item)
+	check(drill.spin_speed(bit) == 0.0 and drill.emission_scale(Drill.BEACON_MAT) == 1.0, "20/20: the bit stops and the beacon lights")
+	check(drill.emission_scale("emit_other") == 1.0 and drill.status_text() == "Output full", "other materials are untouched and the tag says Output full")
+	check(other.emission_scale(Drill.BEACON_MAT) == 0.0 and other.status_text() == "", "only the full drill is lit")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(drill.to_save()))
+	world.remove_building(spots[0])
+	var loaded := world.place_building("drill", spots[0]) as Drill
+	loaded.from_save(saved)
+	check(loaded.is_full() and loaded.emission_scale(Drill.BEACON_MAT) == 1.0 and loaded.status_text() == "Output full", "a drill saved full is lit after loading")
+	drill = loaded
+	check(drill.take_item(item, 5) == 5 and drill.emission_scale(Drill.BEACON_MAT) == 0.0 and drill.status_text() == "" and drill.spin_speed(bit) > 0.0, "collecting darkens the beacon, clears the tag and restarts the bit")
+	# Production: one item per 2.5 game seconds at full power.
+	var n := drill.storage.count(item)
+	for i in 25:
+		drill._tick(0.1)
+	check(drill.storage.count(item) == n + 1, "full power still makes one item per 2.5 s")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## Habitats, settlers, tending, needs, the Signal spire and save state.
