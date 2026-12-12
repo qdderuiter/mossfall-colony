@@ -58,6 +58,7 @@ var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, re
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
 var colony := Colony.new()
+var logistics := Logistics.new()
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
 
@@ -292,6 +293,7 @@ func remove_building(cell: Vector2i) -> Building:
 	buildings.erase(b.cell)
 	for c in b.cells():
 		_occupied.erase(c)
+	logistics.forget(b)
 	if Buildings.place_rule(b.id) == "zone_vein":
 		for c in b.cells():
 			if _drilled.has(c):

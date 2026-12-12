@@ -61,6 +61,15 @@ func interact(player: Player) -> String:
 	return "Loaded %d water, %d biomass" % [w, b]
 
 
+func wants() -> Dictionary:
+	var out := {}
+	if water * 2 < MAX_INPUT:
+		out["water"] = MAX_INPUT - water
+	if biomass * 2 < MAX_INPUT:
+		out["biomass"] = MAX_INPUT - biomass
+	return out
+
+
 func accepts_delivery(item: String) -> bool:
 	return (item == "water" and water < MAX_INPUT) or (item == "biomass" and biomass < MAX_INPUT)
 

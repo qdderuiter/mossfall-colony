@@ -11,6 +11,10 @@ const FACE_TURN := 14.0  # how fast the colonist model turns toward its facing
 const PICK_PREFIX := "pick_"
 const EMIT_PREFIX := "emit_"
 const ANIM_PREFIX := "anim_"
+const DRONE_ALT_M := 2.4  # height (m) drones fly above the ground
+const CARGO_R_M := 0.12  # radius (m) of the cargo ball under a drone
+const RING_Y_M := 0.15  # height (m) of the hub range outline above the ground
+const RING_W_M := 0.1  # line width (m) of the range outline
 const ALPHA_CUT := 0.4  # sprite pixels more transparent than this are cut away
 
 var world: World
@@ -22,6 +26,8 @@ var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this buil
 var _settlers := {}  # Settler -> {model, anim}
 var _players := {}  # Player -> {model, picks, anim}
 var _tint := -1.0
+var _drones := {}  # Drone -> {node, cargo, cargo_id}
+var _rings := {}  # hub Building -> Node3D (range outline)
 
 
 func setup(p_world: World, p_terrain: TerrainView) -> void:
@@ -192,6 +198,9 @@ func _on_building_removed(b: Building) -> void:
 	_glows.erase(b)
 	_spinners.erase(b)
 	refresh_prop(b.cell)
+	if _rings.has(b):
+		(_rings[b] as Node3D).queue_free()
+		_rings.erase(b)
 	var m: Node3D = _buildings.get(b)
 	if m != null:
 		m.queue_free()
@@ -202,6 +211,8 @@ func _process(delta: float) -> void:
 	_sync_players(delta)
 	_sync_settlers(delta)
 	_update_effects(delta)
+	_sync_drones()
+	_sync_rings()
 	var light := GameClock.daylight()
 	if absf(light - _tint) > TINT_STEP:
 		_tint = light
@@ -227,3 +238,75 @@ func _sync_players(delta: float) -> void:
 			var clip := "mine" if swinging else ("walk" if p.velocity.length() > MOVE_SPEED_MIN else "idle")
 			if ap.current_animation != clip:
 				ap.play(clip, 0.15)
+
+
+## One flying model per drone, with a coloured ball for what it carries.
+func _sync_drones() -> void:
+	for d in _drones.keys():  # untyped: a freed drone can't be assigned to a typed variable
+		if not is_instance_valid(d):
+			(_drones[d].node as Node3D).queue_free()
+			_drones.erase(d)
+	for b: Building in world.buildings.values():
+		if not "drones" in b:
+			continue
+		for d: Drone in b.drones:
+			if not _drones.has(d):
+				var m := ModelLoader.instance(Buildings.DRONE_MODEL)
+				m.name = "Drone"
+				add_child(m)
+				var ball := MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = CARGO_R_M
+				sm.height = CARGO_R_M * 2.0
+				ball.mesh = sm
+				ball.position = Vector3(0, -0.3, 0)
+				m.add_child(ball)
+				_drones[d] = {"node": m, "ball": ball, "cargo_id": "-"}
+			var v: Dictionary = _drones[d]
+			var n: Node3D = v.node
+			n.position = Space.to_3d(d.global_position, terrain.height_at_px(d.global_position) + DRONE_ALT_M)
+			var ball: MeshInstance3D = v.ball
+			ball.visible = d.cargo > 0
+			if d.cargo > 0 and v.cargo_id != d.cargo_id:
+				v.cargo_id = d.cargo_id
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Items.item_color(d.cargo_id)
+				ball.material_override = mat
+
+
+## A square outline on the ground while a player targets a drone hub, showing how far its drones reach.
+func _sync_rings() -> void:
+	var targeted := {}
+	for p: Player in _players:
+		if is_instance_valid(p):
+			var b := world.building_at(p.target_cell)
+			if b != null and "drones" in b:
+				targeted[b] = true
+	for b: Building in targeted:
+		if not _rings.has(b):
+			_rings[b] = _make_ring(b)
+	for b: Building in _rings:
+		(_rings[b] as Node3D).visible = targeted.has(b)
+
+
+func _make_ring(hub: Building) -> Node3D:
+	var root := Node3D.new()
+	root.name = "HubRange"
+	add_child(root)
+	var half: float = (hub.RADIUS + 0.5) * World.TILE * Space.PX_TO_M
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.45, 0.9, 1.0, 0.6)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var centre := Space.to_3d(hub.global_position, terrain.height_at_px(hub.global_position) + RING_Y_M)
+	for side in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		var strip := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		var along: bool = side.x == 0.0
+		bm.size = Vector3(half * 2.0 if along else RING_W_M, RING_W_M, RING_W_M if along else half * 2.0)
+		strip.mesh = bm
+		strip.material_override = mat
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		strip.position = centre + side * half
+		root.add_child(strip)
+	return root

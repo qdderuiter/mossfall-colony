@@ -3,8 +3,8 @@ extends Building
 ## and bring it to the nearest crate in range. Without a crate, drones bring it
 ## to the hub's own small storage.
 
-const RADIUS := 8  # tiles
-const DRONES := 2
+const RADIUS := 10  # tiles
+const DRONES := 3
 const RANK_PENALTY := 100000.0  # px added per storage rank, so machines beat silos and silos beat crates
 
 var drones: Array = []
@@ -25,33 +25,19 @@ func in_range(b: Building) -> bool:
 	return abs(b.cell.x - cell.x) <= RADIUS and abs(b.cell.y - cell.y) <= RADIUS
 
 
-## Pick a source with items that no other drone is already heading to.
-func find_source(for_drone) -> Building:
-	var best: Building = null
-	var best_n := 0
-	for b in world.buildings.values():
-		if b == self or not in_range(b) or not b.has_output():
-			continue
-		if drones.any(func(d): return d != for_drone and d.source == b):
-			continue
-		var n := 0
-		for s in b.storage.slots:
-			if s != null:
-				n += s.count
-		if n > best_n:
-			best_n = n
-			best = b
-	return best
+## Next job for a drone, claimed in the world's job system ({} when idle).
+func request_job() -> Dictionary:
+	return world.logistics.find_job(self, Drone.CARRY)
 
 
-## Machines that use the item (smelter) come first, then the nearest silo, then the nearest crate.
+## Where a drone that holds cargo without a job (its target vanished) takes it: storage first, else here.
 func find_destination(item: String, from: Vector2) -> Building:
 	var best: Building = null
 	var best_score := INF
 	for b in world.buildings.values():
 		if b == self or not in_range(b) or not b.accepts_delivery(item):
 			continue
-		var score: float = from.distance_to(b.global_position) + b.storage_rank() * RANK_PENALTY
+		var score: float = from.distance_to(b.global_position) + (0.0 if b.wants().has(item) else b.storage_rank() * RANK_PENALTY)
 		if score < best_score:
 			best_score = score
 			best = b

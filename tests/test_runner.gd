@@ -122,6 +122,9 @@ func _ready() -> void:
 	print("Survival: day, power, oxygen")
 	await _test_survival(main)
 
+	print("Drone logistics")
+	await _test_logistics(main)
+
 	print("HUD names and help")
 	for t in Items.DEPOSITS:
 		check(Items.DEPOSIT_NAMES.has(t), "deposit %s has a display name" % t)
@@ -963,6 +966,112 @@ func _test_production(main: Node) -> void:
 	p.close_panel()
 	check(p.panel_machine == null, "recipe panel closes")
 	for c in [c1, c2, c3]:
+		world.remove_building(c)
+
+
+func _test_logistics(main: Node) -> void:
+	var world: World = main.world
+	# Start from a bare base: earlier tests left a drill, crate and hub that would join the jobs.
+	for c: Vector2i in world.buildings.keys():
+		if world.buildings[c].id != "crash_pod":
+			world.remove_building(c)
+	var near := world.gen.spawn_cell + Vector2i(-8, 6)
+	var taken: Array = []
+	var cells: Array[Vector2i] = []
+	for i in 5:
+		var c := _free_cell_near(world, near, taken)
+		taken.append(c)
+		cells.append(c)
+	for item in ["iron_plate", "iron_ore", "aluminium", "glass", "copper_wire"]:
+		world.note_item(item)
+	var hub := world.place_building("drone_hub", cells[0])
+	for d in hub.drones:
+		d.set_process(false)  # these checks call the job system by hand
+	var sm := world.place_building("smelter", cells[1]) as Machine
+	var fab := world.place_building("fabricator", cells[2]) as Machine
+	var crate := world.place_building("crate", cells[3])
+	fab.set_recipe("frame")
+	check(hub.RADIUS == 10 and hub.drones.size() == 3, "hub has 3 drones and radius 10")
+	check(fab.wants().has("iron_plate") and fab.wants().has("aluminium"), "machine asks for its inputs")
+	check(sm.wants().has("iron_ore") and not sm.wants().has("iron_plate"), "smelter asks only for its recipe input")
+	# Priority 1: producer output goes to a request before storage does.
+	sm.storage.add("iron_plate", 10)
+	crate.storage.add("iron_plate", 10)
+	var jobs: Array = []
+	for i in 4:  # carry 4: three jobs fill the machine's request of 10, the fourth finds nothing
+		jobs.append(world.logistics.find_job(hub, 4))
+	check(jobs[0].get("source") == sm and jobs[0].get("dest") == fab and jobs[0].item == "iron_plate", "producer output serves a request before storage")
+	check(jobs[1].get("source") == sm and jobs[1].count == 4, "second drone takes other units, not the same ones")
+	check(jobs[2].get("count") == 2, "last job is only what is still missing")
+	check(jobs[3].is_empty(), "a fully reserved request is not overfilled")
+	for j in jobs:
+		if not j.is_empty():
+			world.logistics.release_source(j)
+			world.logistics.release_dest(j)
+	check(world.logistics.free_units(sm, "iron_plate") == 10, "released units are free again")
+	# Priority 2: storage serves a request when no producer has the item.
+	sm.storage.remove("iron_plate", 10)
+	var job := world.logistics.find_job(hub, Drone.CARRY)
+	check(job.get("source") == crate and job.get("dest") == fab, "storage supplies a machine when no producer can")
+	world.logistics.release_source(job)
+	world.logistics.release_dest(job)
+	# Storage is never emptied into other storage.
+	fab.inputs = {"iron_plate": 10, "aluminium": 10}
+	check(world.logistics.find_job(hub, Drone.CARRY).is_empty(), "no storage ping-pong and nothing to do")
+	# Producer output with no request goes to storage.
+	sm.storage.add("iron_plate", 4)
+	job = world.logistics.find_job(hub, Drone.CARRY)
+	check(job.get("source") == sm and job.get("dest") == crate, "unwanted output goes to storage")
+	world.logistics.release_source(job)
+	world.logistics.release_dest(job)
+	# Range: a machine beyond the hub radius is ignored.
+	sm.storage.remove("iron_plate", 4)
+	var far := Vector2i(-1, -1)
+	for dx in range(12, 40):
+		var c := cells[0] + Vector2i(dx, 0)
+		if world.gen.is_walkable(c) and world.placement_error("smelter", c) == "":
+			far = c
+			break
+	if far != Vector2i(-1, -1):
+		var far_sm := world.place_building("smelter", far) as Machine
+		far_sm.storage.add("iron_plate", 3)
+		check(world.logistics.find_job(hub, Drone.CARRY).is_empty(), "machines out of range are ignored")
+		world.remove_building(far)
+	# Silo: preferred over crates, filter steers drones.
+	var silo_cell := _free_cell_near(world, near, taken)
+	if silo_cell != Vector2i(-1, -1) and world.placement_error("silo", silo_cell) == "":
+		var silo := world.place_building("silo", silo_cell)
+		sm.storage.add("iron_plate", 4)
+		job = world.logistics.find_job(hub, Drone.CARRY)
+		check(job.get("dest") == silo, "drones prefer a silo over a crate")
+		world.logistics.release_source(job)
+		world.logistics.release_dest(job)
+		silo.filter = "glass"
+		check(not silo.accepts_delivery("iron_plate") and silo.prefers_item("glass"), "a filtered silo only takes its item")
+		job = world.logistics.find_job(hub, Drone.CARRY)
+		check(job.get("dest") == crate, "iron plates go to the crate when the silo is filtered to glass")
+		world.logistics.release_source(job)
+		world.logistics.release_dest(job)
+		silo.storage.add("glass", 1)
+		silo.storage.add("iron_plate", 1)
+		silo.filter = ""
+		check(silo.alt_interact(null).begins_with("Silo filter:") and silo.filter != "", "R cycles the silo filter")
+		world.remove_building(silo_cell)
+		sm.storage.remove("iron_plate", 4)
+	# End to end: drones carry ore from the crate into the smelter.
+	crate.storage.add("iron_ore", 8)
+	for d in hub.drones:
+		d.set_process(true)
+	GameClock.set_speed_index(4)
+	for i in 900:
+		await get_tree().physics_frame
+		if sm.inputs.get("iron_ore", 0) + sm.storage.count("iron_plate") >= 6:
+			break
+	GameClock.set_speed_index(1)
+	check(sm.inputs.get("iron_ore", 0) + sm.storage.count("iron_plate") >= 6, "drones supplied the smelter from storage")
+	for d in hub.drones:
+		d.set_process(false)
+	for c in cells.slice(0, 4):
 		world.remove_building(c)
 
 

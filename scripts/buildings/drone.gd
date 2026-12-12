@@ -1,14 +1,16 @@
+class_name Drone
 extends Node2D
-## A small hauler drone owned by a DroneHub. Flies in straight lines (ignores
-## terrain), carries up to CARRY items per trip. Moves in game time.
+## A small hauler drone owned by a DroneHub. Flies in straight lines (ignores terrain),
+## carries up to CARRY items per trip. Jobs come from the world's Logistics; moves in game time.
 
 const SPEED := 150.0  # px per game second
 const CARRY := 10
 
 var hub
 var home := Vector2.ZERO
-var source: Building = null
-var dest: Building = null
+var job := {}  # {source, dest, item, count} while heading to pick up
+var _delivery := {}  # the job being delivered: its claim on the destination is dropped when the cargo is down
+var dest: Building = null  # where the cargo goes
 var cargo_id := ""
 var cargo := 0
 var _bob := 0.0
@@ -20,31 +22,69 @@ func _ready() -> void:
 	global_position = home
 
 
+func is_idle() -> bool:
+	return job.is_empty() and cargo == 0
+
+
 func _process(delta: float) -> void:
 	var dt: float = GameClock.scaled(delta) * hub.power_ratio()
 	_bob += dt * 5.0
 	if cargo > 0:
-		if dest == null or not is_instance_valid(dest) or not dest.accepts_delivery(cargo_id):
-			dest = hub.find_destination(cargo_id, global_position)
-		if dest == null:
-			_fly_to(home, dt)  # nowhere to put it; wait at home
-		elif _fly_to(dest.global_position + Vector2(0, -30), dt):
-			cargo = dest.deliver(cargo_id, cargo)
-			if cargo == 0:
-				cargo_id = ""
-				dest = null
-	else:
-		if source == null or not is_instance_valid(source) or not source.has_output():
-			source = hub.find_source(self)
-		if source == null:
+		_deliver(dt)
+	elif not job.is_empty():
+		_pick_up(dt)
+	elif dt > 0.0:
+		job = hub.request_job()
+		if job.is_empty():
 			_fly_to(home, dt)
-		elif _fly_to(source.global_position + Vector2(0, -30), dt):
-			var got: Dictionary = source.take_output(CARRY)
-			source = null
-			if not got.is_empty() and got.count > 0:
-				cargo_id = got.id
-				cargo = got.count
 	queue_redraw()
+
+
+func _pick_up(dt: float) -> void:
+	var source = job.source  # untyped: it may have been freed since the job was made
+	if not is_instance_valid(source) or not is_instance_valid(job.dest):
+		_end_job()
+		return
+	if not _fly_to(source.global_position + Vector2(0, -30), dt):
+		return
+	var got: int = source.take_item(job.item, job.count)
+	hub.world.logistics.release_source(job)
+	if got > 0:
+		cargo_id = job.item
+		cargo = got
+		dest = job.dest
+		_delivery = job
+	else:
+		hub.world.logistics.release_dest(job)
+	job = {}
+
+
+func _deliver(dt: float) -> void:
+	if dest == null or not is_instance_valid(dest) or not dest.accepts_delivery(cargo_id):
+		_finish_delivery()
+		dest = hub.find_destination(cargo_id, global_position)
+	if dest == null:
+		_fly_to(home, dt)  # nowhere to put it; wait at home
+	elif _fly_to(dest.global_position + Vector2(0, -30), dt):
+		cargo = dest.deliver(cargo_id, cargo)
+		if cargo == 0:
+			cargo_id = ""
+			dest = null
+			_finish_delivery()
+
+
+## Drops the delivery claim of the job that brought the cargo (else the destination stops asking for more).
+func _finish_delivery() -> void:
+	if not _delivery.is_empty():
+		hub.world.logistics.release_dest(_delivery)
+		_delivery = {}
+
+
+func _end_job() -> void:
+	if not job.is_empty():
+		hub.world.logistics.release_source(job)
+		hub.world.logistics.release_dest(job)
+	job = {}
 
 
 ## Moves toward `target`; returns true once there.

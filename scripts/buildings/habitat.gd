@@ -96,6 +96,11 @@ func need_tag() -> String:
 	return "Hungry" if residents.any(func(s) -> bool: return s.hungry) else ""
 
 
+## The HUD status tag over the dome.
+func status_text() -> String:
+	return need_tag()
+
+
 ## Is a resident indoors (asleep or sitting out a need)?
 func someone_home() -> bool:
 	return residents.any(func(s) -> bool: return s.at_home)

@@ -11,6 +11,7 @@ const TREE_TAG_M := 3.0
 const TAG_FONT := 15
 const BIG_FONT := 38  # the centred "Signal sent" message
 const BIG_SECONDS := 9.0
+const STATUS_TAG_M := 3.0  # height (m) of a machine status tag
 const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
@@ -287,6 +288,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	var world: World = players[0].world
 	for p in players:
 		_draw_o2_bar(cam, world, p)
+	_draw_status_tags(cam, world)
 	_draw_zone_tags(cam, world)
 	_draw_ghost_tags(cam)
 	var cells := {}
@@ -347,8 +349,7 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 		return {"name": Items.deposit_name(type), "tree": Items.is_tree(type)}
 	var b := world.building_at(c)
 	if b:
-		var tag: String = b.need_tag() if b is Habitat else ""
-		return {"name": Buildings.def(b.id).name + (" - " + tag if tag != "" else ""), "tree": false}
+		return {"name": Buildings.def(b.id).name, "tree": false}
 	if world.is_water(c):
 		return {"name": "Water", "tree": false}
 	return {}
@@ -421,3 +422,14 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 		_panel.draw_string(font, Vector2(x, y), "+%d more unlock as you find new resources" % locked, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.9, 0.95, 0.5))
 		y += PANEL_ROW
 	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running") + ("   " + m.tended_text() if m.tended_text() != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
+
+
+## "No input", "Output full" or "Low power" over each idle machine.
+func _draw_status_tags(cam: Camera3D, world: World) -> void:
+	for b: Building in world.buildings.values():
+		var why := b.status_text()
+		if why == "":
+			continue
+		var h := world.terrain_view.height_at_px(b.global_position) + STATUS_TAG_M
+		var at := cam.unproject_position(Space.to_3d(b.global_position, h))
+		_draw_tag(why, at, Color(1.0, 0.75, 0.35))

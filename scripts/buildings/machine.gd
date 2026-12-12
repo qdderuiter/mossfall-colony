@@ -51,6 +51,20 @@ func input_cap(item: String) -> int:
 	return maxi(INPUT_CAP_MIN, need * INPUT_CAP_BATCHES)
 
 
+## Asks for inputs once the buffer runs below half, then for enough to fill it.
+func wants() -> Dictionary:
+	var out := {}
+	for item: String in _recipe().get("in", {}):
+		var have: int = inputs.get(item, 0)
+		if have * 2 < input_cap(item):
+			out[item] = input_cap(item) - have
+	return out
+
+
+func status_text() -> String:
+	return status()
+
+
 func has_inputs() -> bool:
 	var r := _recipe()
 	if r.is_empty():
