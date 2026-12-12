@@ -5,6 +5,7 @@ extends Node
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
+## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
 
 var args := {}
 
@@ -32,10 +33,14 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
+	elif args.get("build_menu", "0") == "1":
+		pass  # no input: the panel is opened below
 	else:
 		Input.action_press("p1_use")
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
+	if args.get("build_menu", "0") == "1":
+		_open_build_menu(main)
 	cam.snap_to_target()
 	for i in int(args.get("frames", "90")):
 		await get_tree().process_frame
@@ -69,8 +74,16 @@ func _demo_base(main: Node) -> void:
 				break
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
-	p.build_mode = true
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+func _open_build_menu(main: Node) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.inventory.add("regolith", 12)
+	p.inventory.add("iron_plate", 5)
+	p.open_menu()
+	if args.has("tab"):
+		p.menu.set_tab(Buildings.CATEGORIES.find(args.tab))
 
 
 func _stand_by_deposit(main: Node, side: String) -> void:

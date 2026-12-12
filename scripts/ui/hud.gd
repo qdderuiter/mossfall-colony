@@ -9,9 +9,10 @@ const O2_BAR_H := 6.0
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
-const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build  (Q/R switch, Space place, X remove)\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nR  rotate     Esc  cancel     X  remove\nThe menu does not pause the game\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
+var menus: Array[BuildMenu] = []
 var _panel: Control
 var _msg_label: Label
 var _msg_time := 0.0
@@ -84,6 +85,12 @@ func add_player(p: Player) -> void:
 	info.add_theme_constant_override("outline_size", 5)
 	add_child(info)
 	_info_labels.append(info)
+	var menu := BuildMenu.new()
+	menu.player = p
+	menu.name = "BuildMenu%d" % p.player_index
+	add_child(menu)
+	p.menu = menu
+	menus.append(menu)
 	_panel.queue_redraw()
 
 
@@ -115,10 +122,6 @@ func _process(delta: float) -> void:
 
 
 func _info_for(p: Player) -> String:
-	if p.build_mode:
-		var id := p.selected_building()
-		return "BUILD  %s  (%d/%d)\nCost: %s" % [Buildings.def(id).name, p.build_index + 1,
-			Buildings.menu_ids().size(), Buildings.cost_text(id, p.inventory)]
 	if p.world == null:
 		return ""
 	var b := p.world.building_at(p.target_cell)

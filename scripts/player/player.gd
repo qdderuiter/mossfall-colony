@@ -6,6 +6,10 @@ extends CharacterBody2D
 signal message(text: String)
 signal passed_out
 
+## NONE: walking and mining. MENU: the build panel is open (the player stands still).
+## PLACING: a building is chosen and follows the cursor.
+enum BuildState { NONE, MENU, PLACING }
+
 const SPEED := 240.0
 const ACCEL := 1800.0
 const REACH := 56.0  # how far in front of the feet the target cell is picked
@@ -32,12 +36,18 @@ var inventory := Inventory.new(8)
 var facing := Vector2.DOWN
 var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
-var build_mode := false
-var build_index := 0
+var build_state := BuildState.NONE
+var placing_id := ""
+var menu: BuildMenu  # set by the HUD
 var sprite: ColonistSprite
 var oxygen := TANK
 var empty_time := 0.0
 var refilling := false
+var build_mode: bool:
+	get:
+		return build_state != BuildState.NONE
+	set(v):
+		build_state = BuildState.MENU if v else BuildState.NONE
 var _prefix := "p1_"
 var _marker: Node2D
 var _steps: Footsteps
@@ -68,7 +78,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var dir := Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
+	var dir := Vector2.ZERO
+	if build_state != BuildState.MENU:  # in the menu the movement keys move the focus instead
+		dir = Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
 	_process_oxygen(GameClock.scaled(delta))
@@ -82,19 +94,7 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		sprite.face(dir)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
-	if Input.is_action_just_pressed(_prefix + "build"):
-		build_mode = not build_mode
-		mine_progress = 0.0
-	if build_mode:
-		_process_build()
-	elif world and world.building_at(target_cell) != null:
-		mine_progress = 0.0
-		if Input.is_action_just_pressed(_prefix + "use"):
-			var msg := world.building_at(target_cell).interact(self)
-			if msg != "":
-				message.emit(msg)
-	else:
-		_process_use(delta)
+	_process_build_input(delta)
 	if is_swinging():
 		# Impact (frame 5 of 8) lands exactly when a hit completes.
 		sprite.swing(fposmod(mine_progress + SWING_IMPACT, 1.0), facing)
@@ -144,37 +144,94 @@ func pass_out() -> void:
 	passed_out.emit()
 
 
-func selected_building() -> String:
-	return Buildings.menu_ids()[build_index]
+## Opens the build panel (and stops mining).
+func open_menu() -> void:
+	build_state = BuildState.MENU
+	mine_progress = 0.0
 
 
-func _process_build() -> void:
-	var n := Buildings.menu_ids().size()
-	if Input.is_action_just_pressed(_prefix + "next"):
-		build_index = (build_index + 1) % n
-	if Input.is_action_just_pressed(_prefix + "prev"):
-		build_index = (build_index - 1 + n) % n
+## Closes the panel or ends placement; back to walking and mining.
+func close_build() -> void:
+	build_state = BuildState.NONE
+	placing_id = ""
+
+
+## Starts placing `id` (chosen from the panel).
+func start_placing(id: String) -> void:
+	placing_id = id
+	build_state = BuildState.PLACING
+	mine_progress = 0.0
+
+
+## One frame of build input: B and cancel, the panel, placing and removing, or normal use and mining.
+func _process_build_input(delta: float) -> void:
+	var was := build_state
+	if Input.is_action_just_pressed(_prefix + "build"):
+		if was == BuildState.NONE:
+			open_menu()
+		else:
+			close_build()
+		return
+	if build_state != BuildState.NONE and Input.is_action_just_pressed(_prefix + "cancel"):
+		close_build()
+		return
+	match build_state:
+		BuildState.MENU:
+			if menu != null:
+				var id := menu.handle_input(_prefix)
+				if id != "":
+					start_placing(id)
+		BuildState.PLACING:
+			_process_placing()
+		_:
+			_process_normal(delta)
+
+
+func _process_normal(delta: float) -> void:
 	if Input.is_action_just_pressed(_prefix + "demolish"):
-		var b := world.building_at(target_cell)
-		if b and b.id == "crash_pod":
-			message.emit("The crash pod stays")
-		elif b:
-			var refund_left := 0
-			for item in Buildings.def(b.id).cost:
-				refund_left += inventory.add(item, Buildings.def(b.id).cost[item])
-			world.remove_building(target_cell)
-			message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund_left else ""])
+		demolish_at(target_cell)
+	if world and world.building_at(target_cell) != null:
+		mine_progress = 0.0
+		if Input.is_action_just_pressed(_prefix + "use"):
+			var msg := world.building_at(target_cell).interact(self)
+			if msg != "":
+				message.emit(msg)
+	else:
+		_process_use(delta)
+
+
+func _process_placing() -> void:
+	if Input.is_action_just_pressed(_prefix + "demolish"):
+		demolish_at(target_cell)
 	if Input.is_action_just_pressed(_prefix + "use"):
-		var id := selected_building()
-		var err := world.placement_error(id, target_cell)
-		if err == "" and not Buildings.can_afford(id, inventory):
-			err = "Need " + Buildings.cost_text(id, inventory)
-		if err != "":
-			message.emit(err)
-			return
-		Buildings.pay(id, inventory)
-		world.place_building(id, target_cell)
-		message.emit("Built " + Buildings.def(id).name)
+		place_here()
+
+
+## Removes the building covering `cell` with a full refund (the crash pod stays).
+func demolish_at(cell: Vector2i) -> void:
+	var b := world.building_at(cell)
+	if b and b.id == "crash_pod":
+		message.emit("The crash pod stays")
+	elif b:
+		var refund_left := 0
+		for item in Buildings.def(b.id).cost:
+			refund_left += inventory.add(item, Buildings.def(b.id).cost[item])
+		world.remove_building(cell)
+		message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund_left else ""])
+
+
+## Places the chosen building at the target cell if it is allowed and paid for.
+func place_here() -> void:
+	var id := placing_id
+	var err := world.placement_error(id, target_cell)
+	if err == "":
+		err = Buildings.missing_text(id, inventory)
+	if err != "":
+		message.emit(err)
+		return
+	Buildings.pay(id, inventory)
+	world.place_building(id, target_cell)
+	message.emit("Built " + Buildings.def(id).name)
 
 
 func _snap_facing(dir: Vector2) -> Vector2:

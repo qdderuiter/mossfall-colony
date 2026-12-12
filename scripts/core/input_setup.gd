@@ -2,16 +2,18 @@ extends Node
 ## Registers input actions per player in code, so each player has its own
 ## prefix ("p1_", "p2_") and co-op can be added without touching player code.
 
-const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish"]
+const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel"]
 
 const KEYBOARD := {
 	1: {"up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "use": KEY_SPACE,
-		"build": KEY_B, "next": KEY_R, "prev": KEY_Q, "demolish": KEY_X},
+		"build": KEY_B, "next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE},
 	2: {"up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "use": KEY_ENTER,
-		"build": KEY_KP_0, "next": KEY_PAGEDOWN, "prev": KEY_PAGEUP, "demolish": KEY_DELETE},
+		"build": KEY_KP_0, "next": KEY_PAGEDOWN, "prev": KEY_PAGEUP, "demolish": KEY_DELETE,
+		"rotate": KEY_END, "cancel": KEY_BACKSPACE},
 }
 
 ## Player N uses gamepad device N-1 when one is connected.
+## TODO (controller pass): "rotate" on JOY_BUTTON_RIGHT_STICK, "cancel" on JOY_BUTTON_B; "next"/"prev" already switch menu tabs.
 const PAD_BUTTONS := {
 	"use": JOY_BUTTON_A, "build": JOY_BUTTON_Y, "next": JOY_BUTTON_RIGHT_SHOULDER,
 	"prev": JOY_BUTTON_LEFT_SHOULDER, "demolish": JOY_BUTTON_X,
@@ -65,7 +67,7 @@ func _register_player(player: int) -> void:
 			motion.axis = PAD_AXES[action][0]
 			motion.axis_value = PAD_AXES[action][1]
 			InputMap.action_add_event(name, motion)
-		else:
+		elif PAD_BUTTONS.has(action):
 			var button := InputEventJoypadButton.new()
 			button.device = player - 1
 			button.button_index = PAD_BUTTONS[action]

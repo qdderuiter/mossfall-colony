@@ -190,8 +190,8 @@ func _test_buildings(main: Node) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	Input.action_release("p1_build")
-	check(p.build_mode, "B enters build mode")
-	p.build_index = Buildings.menu_ids().find("crate")
+	check(p.build_state == Player.BuildState.MENU, "B opens the build panel")
+	p.start_placing("crate")
 	Input.action_press("p1_use")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -200,7 +200,7 @@ func _test_buildings(main: Node) -> void:
 	var crate := world.building_at(crate_cell)
 	check(crate != null and crate.id == "crate", "crate placed with Space")
 	check(p.inventory.count("regolith") == 42, "crate cost 8 regolith (have %d)" % p.inventory.count("regolith"))
-	p.build_mode = false
+	p.close_build()
 	p.global_position = world.center_of(crate_cell) + Vector2(0, -World.TILE * 3)
 
 	world.place_building("smelter", smelter_cell)
@@ -232,7 +232,75 @@ func _test_buildings(main: Node) -> void:
 	check(not world.deposit_at(iron_cell).is_empty(), "removing a drill restores the deposit")
 	check(world.deposit_at(iron_cell).size == iron_before.size and world.deposit_at(iron_cell).jitter == iron_before.jitter, "restored deposit keeps its size and jitter")
 	_test_footprints(main)
+	await _test_build_menu(main)
 	_test_3d_shell(main)
+
+
+## The build panel: B opens it, tabs and cards, choosing starts placement, it never pauses the game.
+func _test_build_menu(main: Node) -> void:
+	print("Build menu")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var menu: BuildMenu = p.menu
+	check(menu != null and main.hud.menus.has(menu) and not menu.visible, "the HUD gives each player a closed build menu")
+	p.close_build()
+	p.global_position = world.center_of(world.gen.spawn_cell) + Vector2(World.TILE * 6, World.TILE * 6)
+	p.velocity = Vector2.ZERO
+	await get_tree().physics_frame
+	var elapsed := GameClock.elapsed
+	var speed_before := GameClock.speed()
+	Input.action_press("p1_build")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_build")
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.MENU and menu.visible, "B opens the panel (state MENU)")
+	check(menu.tab == 0 and menu.card_ids() == Buildings.in_category(Buildings.CATEGORIES[0]), "the first tab shows its cards")
+	var pos := p.global_position
+	Input.action_press("p1_right")
+	for i in 20:
+		await get_tree().physics_frame
+	Input.action_release("p1_right")
+	check(p.global_position.distance_to(pos) < 1.0, "the player does not move while the panel is open")
+	check(menu.focus == 1 or menu.card_ids().size() == 1, "the movement keys move the focus")
+	Input.action_press("p1_next")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_next")
+	check(menu.tab == 1 and menu.card_ids() == Buildings.in_category(Buildings.CATEGORIES[1]), "next tab shows that category's cards")
+	menu.set_tab(Buildings.CATEGORIES.find("logistics"))
+	check("crate" in menu.card_ids() and menu.focused_id() == menu.card_ids()[0], "tabs list the matching buildings")
+	check(GameClock.speed() == speed_before and GameClock.elapsed > elapsed, "game time keeps running while the panel is open")
+	var inv_before := p.inventory
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 3)
+	var lines := Buildings.cost_lines("crate", p.inventory)
+	check(lines.size() == 1 and lines[0].have == 3 and lines[0].need == 8 and not lines[0].ok, "cost lines show have and need and flag a shortage")
+	check(Buildings.missing_text("crate", p.inventory) == "Need 5 more Regolith", "missing_text names the shortfall")
+	p.inventory.add("regolith", 5)
+	check(Buildings.cost_lines("crate", p.inventory)[0].ok and Buildings.missing_text("crate", p.inventory) == "", "costs update live as the inventory changes")
+	p.inventory = inv_before
+	menu.focus = menu.card_ids().find("crate")
+	Input.action_press("p1_use")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_use")
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "choosing a card starts placement of that building")
+	await get_tree().process_frame
+	check(not menu.visible, "the panel is hidden while placing")
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE, "Esc ends placement")
+	p.open_menu()
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE, "Esc closes the panel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 
 
 ## Multi-cell buildings on test-only defs: footprints, rotation, placement rules and removal.
