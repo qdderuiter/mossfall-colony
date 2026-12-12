@@ -4,7 +4,6 @@ extends Node2D
 ## (what is at this cell, mine this deposit, can I collect water here).
 ## This is game logic only (it lives in the hidden 2D Logic layer); TerrainView and StopgapViews draw it in 3D.
 
-signal deposit_mined(cell: Vector2i, item_id: String)
 signal deposit_depleted(cell: Vector2i)
 ## A deposit was put back or changed by loading a save.
 signal deposit_restored(cell: Vector2i)
@@ -13,7 +12,7 @@ signal building_removed(b: Building)
 signal item_seen(item: String)
 
 const TILE := 64
-const VARIANTS := 4
+const WATER_SOURCE := 0
 const SAVE_VERSION := 2  # format of `snapshot` (1 had no deposits and pickups)
 const NEIGHBOURS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 ## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
@@ -35,15 +34,6 @@ const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3), Vector2(5, 7),
 	Vector2(-6, -7), Vector2(11, 5), Vector2(-3, 8), Vector2(7, -8)]
 const RESOURCE_SHADER := preload("res://scripts/world/resource_sprite.gdshader")
-
-const REGION_COLORS := {
-	WorldGen.Region.OCEAN: Color(0.10, 0.38, 0.55),
-	WorldGen.Region.LAKE: Color(0.16, 0.58, 0.66),
-	WorldGen.Region.SHORE: Color(0.86, 0.78, 0.60),
-	WorldGen.Region.RED_PLAINS: Color(0.72, 0.38, 0.26),
-	WorldGen.Region.JUNGLE: Color(0.20, 0.50, 0.30),
-	WorldGen.Region.HIGHLANDS: Color(0.62, 0.47, 0.30),
-}
 
 @export var objects_parent: Node2D  # y-sorted node shared with players
 
@@ -68,11 +58,7 @@ var seen_items := {}  # item -> true, once the colony has held or made it (unloc
 func build(p_gen: WorldGen) -> void:
 	gen = p_gen
 	colony.setup(self)
-	terrain = TileMapLayer.new()
-	terrain.name = "Terrain"
-	terrain.tile_set = _make_terrain_tileset()
-	terrain.visible = false  # cells only; TerrainView paints the ground
-	add_child(terrain)
+	_build_water_collision()
 	terrain_view = TerrainView.new()  # a Node3D: the 3D scene (main.gd) adds it
 	terrain_view.setup(gen)
 
@@ -85,12 +71,6 @@ func build(p_gen: WorldGen) -> void:
 	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset(), true)
 	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset(), false)
 
-	var rng := RandomNumberGenerator.new()
-	rng.seed = gen.seed_value
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
-			var c := Vector2i(x, y)
-			terrain.set_cell(c, 0, Vector2i(rng.randi() % VARIANTS, gen.region_at(c)))
 	for c in gen.deposits:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
@@ -149,7 +129,6 @@ func hit_deposit(cell: Vector2i) -> String:
 		return ""
 	var item: String = Items.DEPOSITS[d.type].item
 	d.hits -= 1
-	deposit_mined.emit(cell, item)
 	if d.hits <= 0:
 		gen.deposits.erase(cell)
 		_erase_resource(cell)
@@ -431,44 +410,33 @@ func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet, b
 	return layer
 
 
-# --- Placeholder art -------------------------------------------------------
-
-func _make_terrain_tileset() -> TileSet:
-	var ts := TileSet.new()
-	ts.tile_size = Vector2i(TILE, TILE)
-	ts.add_physics_layer()
-	var rows := REGION_COLORS.size()
-	var img := Image.create(TILE * VARIANTS, TILE * rows, false, Image.FORMAT_RGBA8)
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.06
-	for region in REGION_COLORS:
-		for v in VARIANTS:
-			noise.seed = region * 31 + v
-			_paint_ground(img, Vector2i(v * TILE, region * TILE), REGION_COLORS[region], noise)
-	var src := TileSetAtlasSource.new()
-	src.texture = ImageTexture.create_from_image(img)
-	src.texture_region_size = Vector2i(TILE, TILE)
-	ts.add_source(src, 0)
+func _build_water_collision() -> void:
+	# The atlas needs a texture even though TerrainView draws the entire ground.
+	var source := TileSetAtlasSource.new()
+	source.texture = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	source.texture_region_size = Vector2i.ONE
+	var tiles := TileSet.new()
+	tiles.tile_size = Vector2i(TILE, TILE)
+	tiles.add_physics_layer()
+	tiles.add_source(source, WATER_SOURCE)
+	source.create_tile(Vector2i.ZERO)
+	var tile := source.get_tile_data(Vector2i.ZERO, 0)
 	var half := TILE / 2.0
-	var square := PackedVector2Array([Vector2(-half, -half), Vector2(half, -half), Vector2(half, half), Vector2(-half, half)])
-	for region in REGION_COLORS:
-		for v in VARIANTS:
-			var coords := Vector2i(v, region)
-			src.create_tile(coords)
-			if region == WorldGen.Region.OCEAN or region == WorldGen.Region.LAKE:
-				var td := src.get_tile_data(coords, 0)
-				td.add_collision_polygon(0)
-				td.set_collision_polygon_points(0, 0, square)
-	return ts
+	var square := PackedVector2Array([Vector2(-half, -half), Vector2(half, -half),
+		Vector2(half, half), Vector2(-half, half)])
+	tile.add_collision_polygon(0)
+	tile.set_collision_polygon_points(0, 0, square)
 
-
-func _paint_ground(img: Image, origin: Vector2i, base: Color, noise: FastNoiseLite) -> void:
-	for y in TILE:
-		for x in TILE:
-			# Noise sampled in world-ish space so neighbouring variants still blend.
-			var n := noise.get_noise_2d(x + origin.x * 0.37, y)
-			var c := base.lightened(n * 0.12) if n > 0 else base.darkened(-n * 0.12)
-			img.set_pixel(origin.x + x, origin.y + y, c)
+	terrain = TileMapLayer.new()
+	terrain.name = "Terrain"
+	terrain.tile_set = tiles
+	terrain.visible = false
+	add_child(terrain)
+	for y in WorldGen.SIZE:
+		for x in WorldGen.SIZE:
+			var cell := Vector2i(x, y)
+			if gen.is_water(cell):
+				terrain.set_cell(cell, WATER_SOURCE, Vector2i.ZERO)
 
 
 func _make_deposit_tileset() -> TileSet:

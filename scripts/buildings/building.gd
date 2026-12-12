@@ -56,6 +56,19 @@ func power_output() -> float:
 	return 0.0
 
 
+func battery_capacity() -> float:
+	return 0.0
+
+
+func refills_oxygen_at(_pos: Vector2) -> bool:
+	return false
+
+
+## A source is unlimited unless it tracks a finite supply.
+func draw_oxygen(amount: float) -> float:
+	return amount
+
+
 ## 0..1: how fast this building runs, given the colony's power.
 func power_ratio() -> float:
 	return 1.0 if power_use() == 0 else world.power.ratio
@@ -121,6 +134,17 @@ static func counts_from(d: Dictionary) -> Dictionary:
 	return out
 
 
+## Single-product machines share the same collection and overflow rules.
+func collect_output(player: Player, item: String, empty_message: String, label := "") -> String:
+	var have := storage.count(item)
+	if have == 0:
+		return empty_message
+	var moved := storage.transfer_to(player.inventory, item, have)
+	if moved == 0:
+		return "Inventory full"
+	return "Took %d %s" % [moved, label if label else Items.item_name(item)]
+
+
 ## Called when a player presses use on this building. Returns a short message.
 func interact(_player: Player) -> String:
 	return ""
@@ -139,15 +163,6 @@ func info_text() -> String:
 ## Can a drone take items from here?
 func has_output() -> bool:
 	return storage != null and not storage.slots.all(func(s): return s == null)
-
-
-## Removes up to `amount` of the first item in storage. Returns {"id", "count"}.
-func take_output(amount: int) -> Dictionary:
-	for s in storage.slots:
-		if s != null:
-			var item: String = s.id
-			return {"id": item, "count": storage.remove(item, amount)}
-	return {}
 
 
 ## Items this building asks drones to bring: item -> how many it has room for and wants now.

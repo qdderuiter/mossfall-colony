@@ -47,7 +47,6 @@ const ZONES := {
 	"fertile": {"name": "fertile ground", "color": Color(0.45, 0.82, 0.42)},
 	"sunny": {"name": "sunny flat", "color": Color(0.96, 0.82, 0.38)},
 }
-const ZONE_TYPES := ["vein", "spring", "fertile", "sunny"]  # index + 1 is the zone_tex type texel
 const ZONE_VEIN := 0.3  # vein noise above this marks ore-province land (noise rarely passes 0.45)
 const ZONE_MIN_CELLS := 30  # smallest vein zone worth an extractor
 const ZONE_MAX_PER_ORE := 4  # most vein zones kept per ore
@@ -158,18 +157,16 @@ func _make_regions() -> void:
 
 
 func _make_shores() -> void:
-	var shore_cells: Array[Vector2i] = []
+	# Mark shores in place because changing land to shore never affects is_water().
 	for y in SIZE:
 		for x in SIZE:
 			var c := Vector2i(x, y)
 			if is_water(c):
 				continue
-			for n in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			for n in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
 				if is_water(c + n):
-					shore_cells.append(c)
+					regions[y * SIZE + x] = Region.SHORE
 					break
-	for c in shore_cells:
-		regions[c.y * SIZE + c.x] = Region.SHORE
 
 
 func _make_noises() -> void:

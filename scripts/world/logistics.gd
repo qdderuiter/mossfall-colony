@@ -18,10 +18,6 @@ func free_units(b: Building, item: String) -> int:
 	return b.output_counts().get(item, 0) - _reserved(_out, b, item)
 
 
-func reserved_in(b: Building, item: String) -> int:
-	return _reserved(_in, b, item)
-
-
 func _reserved(table: Dictionary, b: Building, item: String) -> int:
 	return table.get(b, {}).get(item, 0)
 

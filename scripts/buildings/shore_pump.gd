@@ -45,12 +45,7 @@ func _tick(dt: float) -> void:
 
 
 func interact(player: Player) -> String:
-	var have := storage.count("water")
-	if have == 0:
-		return "The pump tank is empty"
-	var left := player.inventory.add("water", have)
-	storage.remove("water", have - left)
-	return "Took %d water" % (have - left) if have > left else "Inventory full"
+	return collect_output(player, "water", "The pump tank is empty", "water")
 
 
 func info_text() -> String:

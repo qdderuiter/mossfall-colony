@@ -5,7 +5,6 @@ const CYAN := Color(0.35, 0.9, 1.0)
 const GOLD := Color(1.0, 0.78, 0.38)
 const TEXT := Color(0.88, 0.95, 1.0)
 const DIM := Color(0.55, 0.68, 0.78)
-const PANEL_BG := Color(0.025, 0.05, 0.085, 0.86)
 const SUN := Color(1.0, 0.72, 0.38)  # amber: focus and main accent
 const CORAL := Color(1.0, 0.48, 0.42)  # warm second tone, tags
 const TEAL := Color(0.32, 0.86, 0.78)  # cool second accent

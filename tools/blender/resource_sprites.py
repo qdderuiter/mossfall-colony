@@ -258,23 +258,6 @@ def _mul(t, col, fac):
     return t.mix(1.0, col, fac, "MULTIPLY") if not isinstance(fac, (int, float)) else t.mix(1.0, col, (fac, fac, fac), "MULTIPLY")
 
 
-def mat_crystal(name, color, transmission=0.45, emit=0.0, rough=0.06, ior=1.55, cloud=0.35):
-    m = _new_mat(name)
-    t = NT(m)
-    co = t.coord(len(name))
-    n = t.noise(co, 9.0, 4)
-    col = t.mix(t.maprange(n.outputs["Fac"], 0.4, 0.7, 0, cloud), color, tuple(min(1, c * 1.6 + 0.15) for c in color))
-    g = t.n("ShaderNodeNewGeometry")
-    p = t.principled(**{"Base Color": col, "Roughness": rough, "IOR": ior,
-                        "Transmission Weight": transmission, "Coat Weight": 0.4, "Coat Roughness": 0.03,
-                        "Subsurface Weight": 0.15, "Subsurface Radius": (0.4, 0.4, 0.4)})
-    if emit:
-        _sock(p.inputs, "Emission Color").default_value = (*_lin(color), 1)
-        _sock(p.inputs, "Emission Strength").default_value = emit
-    t.output(p)
-    return m
-
-
 def mat_simple(name, color, rough=0.5, metal=0.0, bump=0.2, scale=30.0, coat=0.0, emit=0.0, var=0.25):
     m = _new_mat(name)
     t = NT(m)
@@ -600,7 +583,6 @@ def leaf_cloud(leaves, rng, center, radii, count, size, shape="ellipse", up=0.55
         p = c + Vector((d.x * radii[0], d.y * radii[1], d.z * radii[2])) * shell
         out = (d + Vector((0, 0, up))).normalized()
         tang = (out.cross(Vector((0, 0, 1))) if abs(out.z) < 0.95 else Vector((1, 0, 0)))
-        tang.rotate(Euler((0, 0, 0)))
         a = rng.uniform(0, math.tau)
         direction = (tang * math.cos(a) + out.cross(tang).normalized() * math.sin(a) + d * 0.5).normalized()
         L = size * rng.uniform(0.75, 1.25)
@@ -927,11 +909,6 @@ def add_mound(rng, soil=SOIL, radius=0.92, rim=0.7, grass=240, grass_ring=(0.28,
 
 
 # ================================================================ builders: deposits
-
-def _host(rng, name, mat, **kw):
-    kw.setdefault("size", (0.5, 0.44, 0.34))
-    return add_rock(name, mat, rng, **kw)
-
 
 # Soil colour of the baked mound per deposit (stain of the mineral in the ground).
 MOUND_SOIL = {

@@ -52,10 +52,10 @@ func draw_oxygen(amount: float) -> float:
 
 
 func interact(player: Player) -> String:
-	var w: int = min(player.inventory.count("water"), MAX_INPUT - water)
-	var b: int = min(player.inventory.count("biomass"), MAX_INPUT - biomass)
-	water += player.inventory.remove("water", w)
-	biomass += player.inventory.remove("biomass", b)
+	var w := player.inventory.remove("water", MAX_INPUT - water)
+	var b := player.inventory.remove("biomass", MAX_INPUT - biomass)
+	water += w
+	biomass += b
 	if w + b == 0:
 		return "Bring water and biomass"
 	return "Loaded %d water, %d biomass" % [w, b]

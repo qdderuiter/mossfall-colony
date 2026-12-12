@@ -8,19 +8,10 @@ func _on_setup() -> void:
 
 
 func interact(player: Player) -> String:
-	var moved := 0
-	for s in player.inventory.to_dict():
-		if s == null:
-			continue
-		var left := storage.add(s.id, s.count)
-		moved += player.inventory.remove(s.id, s.count - left)
+	var moved := player.inventory.transfer_all_to(storage)
 	if moved > 0:
 		return "Stored %d items" % moved
-	for s in storage.to_dict():
-		if s == null:
-			continue
-		var left := player.inventory.add(s.id, s.count)
-		moved += storage.remove(s.id, s.count - left)
+	moved = storage.transfer_all_to(player.inventory)
 	return "Took %d items" % moved if moved > 0 else "Crate is empty"
 
 

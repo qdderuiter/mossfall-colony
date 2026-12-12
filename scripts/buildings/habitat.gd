@@ -4,7 +4,6 @@ extends Building
 ## The pantry is a plain count (drones deliver, residents eat), so the building stays save-ready.
 
 const BEDS := 2
-const PANTRY_SLOTS := 1  # one kind of item: biomass
 const PANTRY_MAX := 10
 const POD_AIR_CELLS := 6  # the crash pod's air reaches this far for a habitat
 const FOOD := "biomass"

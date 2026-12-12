@@ -4,7 +4,6 @@ extends CharacterBody2D
 ## player's prefix ("p1_up", "p2_use" ...), so two players can share a screen.
 
 signal message(text: String)
-signal passed_out
 signal machine_panel_changed
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
@@ -151,9 +150,9 @@ func _process_oxygen(dt: float) -> void:
 		return
 	refilling = false
 	for b in world.buildings.values():
-		if b.has_method("refills_oxygen_at") and b.refills_oxygen_at(global_position):
+		if b.refills_oxygen_at(global_position):
 			var want: float = min(REFILL_RATE * dt, TANK - oxygen)
-			oxygen += b.draw_oxygen(want) if b.has_method("draw_oxygen") else want
+			oxygen += b.draw_oxygen(want)
 			refilling = true
 			break
 	if not refilling:
@@ -168,9 +167,7 @@ func _process_oxygen(dt: float) -> void:
 
 ## Out of oxygen for too long: lose what you carry and wake up at the crash pod.
 func pass_out() -> void:
-	for i in inventory.slots.size():
-		inventory.slots[i] = null
-	inventory.changed.emit()
+	inventory.clear()
 	oxygen = TANK
 	empty_time = 0.0
 	velocity = Vector2.ZERO
@@ -178,7 +175,6 @@ func pass_out() -> void:
 	if pod:
 		global_position = pod.global_position + Vector2(0, World.TILE)
 	message.emit("You passed out and woke up at the crash pod")
-	passed_out.emit()
 
 
 ## Opens the build panel (and stops mining).
@@ -355,15 +351,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-## Removes the building covering `cell` with a full refund (the crash pod stays).
+## Removes the building covering `cell` and refunds what fits (the crash pod stays).
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
 	if b and b.id == "crash_pod":
 		message.emit("The crash pod stays")
 	elif b:
-		var refund_left := 0
-		for item in Buildings.def(b.id).cost:
-			refund_left += inventory.add(item, Buildings.def(b.id).cost[item])
+		var refund_left := Buildings.refund(b.id, inventory)
 		world.remove_building(cell)
 		message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund_left else ""])
 

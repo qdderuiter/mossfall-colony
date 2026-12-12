@@ -291,8 +291,8 @@ func power_of(id: String) -> float:
 
 func cost_text(id: String, inv: Inventory) -> String:
 	var parts: PackedStringArray = []
-	for item in def(id).cost:
-		parts.append("%s %d/%d" % [Items.item_name(item), inv.count(item) if inv else 0, def(id).cost[item]])
+	for line in cost_lines(id, inv):
+		parts.append("%s %d/%d" % [line.name, line.have, line.need])
 	return ", ".join(parts)
 
 
@@ -326,6 +326,15 @@ func pay(id: String, inv: Inventory) -> void:
 		inv.remove(item, def(id).cost[item])
 
 
+## Returns how many items did not fit in the inventory.
+func refund(id: String, inv: Inventory) -> int:
+	var cost: Dictionary = def(id).cost
+	var left := 0
+	for item: String in cost:
+		left += inv.add(item, cost[item])
+	return left
+
+
 ## Has the colony seen the item that unlocks this building? `seen` is World.seen_items.
 func is_unlocked(id: String, seen: Dictionary) -> bool:
 	var u := unlock_of(id)
@@ -342,7 +351,7 @@ func unlock_hint(id: String, seen: Dictionary) -> String:
 ## Output multiplier of a building whose footprint covers `cells`: its `zone_bonus` applies when
 ## most of the cells lie in that zone type, otherwise 1.0.
 func zone_mult(id: String, gen: WorldGen, cells: Array[Vector2i]) -> float:
-	var bonus: Dictionary = def(id).get("zone_bonus", {})
+	var bonus := zone_bonus_of(id)
 	if bonus.is_empty() or cells.is_empty():
 		return 1.0
 	var inside := 0
@@ -357,4 +366,4 @@ func zone_bonus_text(id: String, gen: WorldGen, cells: Array[Vector2i]) -> Strin
 	var mult := zone_mult(id, gen, cells)
 	if mult == 1.0:
 		return ""
-	return "+%d%% %s" % [roundi((mult - 1.0) * 100.0), WorldGen.ZONES[def(id).zone_bonus.zone].name]
+	return "+%d%% %s" % [roundi((mult - 1.0) * 100.0), WorldGen.ZONES[zone_bonus_of(id).zone].name]

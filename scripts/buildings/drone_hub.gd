@@ -61,12 +61,7 @@ func has_output() -> bool:
 
 
 func interact(player: Player) -> String:
-	var moved := 0
-	for s in storage.to_dict():
-		if s == null:
-			continue
-		var left := player.inventory.add(s.id, s.count)
-		moved += storage.remove(s.id, s.count - left)
+	var moved := storage.transfer_all_to(player.inventory)
 	return "Took %d items" % moved if moved > 0 else "Drone hub: %d drones, range %d tiles" % [DRONES, RADIUS]
 
 

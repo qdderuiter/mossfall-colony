@@ -22,7 +22,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Menu: move focus, pick a building | WASD or arrows, Space or Enter; mouse hover and click | Arrow keys, Enter |
 | Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, quit) | Esc | Backspace (cancel only) |
 | Quick save / quick load (the autosave slot; the game also autosaves every dawn and when you quit) | F5 / F9 | same |
-| Remove building (full refund) | X (with the menu closed or while placing), or gamepad X | Delete |
+| Place building / rotate if supported | Left click, Space, E or gamepad A / R | Enter or gamepad A / End |
+| Remove building (refund limited by inventory space) | X (with the menu closed or while placing), or gamepad X | Delete or gamepad X |
 | Pause / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
@@ -36,17 +37,21 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | `scenes/menu/` | Main menu (start screen) and character select |
 | `scenes/main.tscn` | The game scene |
 | `scripts/audio/`, `assets/audio/` | Ambient soundscape and footsteps; sounds are synthesised by `tools/audio/make_sounds.py` |
-| `scripts/core/` | Items, input setup, inventory |
-| `scripts/world/` | Map generator, map builder, item pickups, `build_ghost.gd` (the placement ghost); `space.gd` (the one 2D logic to 3D metres mapping), `terrain_view.gd` + `terrain3d.gdshader` (terrain chunk meshes), `world_light.gd` (sun, environment), `stopgap_views.gd` (temporary 3D stand-ins) |
-| `scripts/player/` | Player character, orthographic 3D camera rig, colonist sprite and its recolor shader |
+| `scripts/core/` | Building definitions, unlocks and costs in `buildings.gd`. Stack transfers in `inventory.gd`. Save slots in `save_system.gd`. |
+| `scripts/world/` | `world_gen.gd` generates maps. `world.gd` handles collision, placement, snapshots and spawning from building script paths. `logistics.gd` assigns drone jobs. |
+| 3D view | `space.gd` maps logic pixels to metres. `terrain_view.gd` draws terrain. `stopgap_views.gd` follows entities and `build_ghost.gd` draws placement previews. |
+| `scripts/player/` | Controls, survival and camera. Preview and construction both use `Player.ghost_error()` for placement and cost checks. |
 | `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
 | `assets/resources/` | Rendered ore, mineral and tree sprite sheets |
 | `tools/blender/` | Blender scripts that model and render the colonist, ores and trees, and export them as 3D models |
 | `assets/models/` | glTF models for the 3D port: `trees/`, `deposits/`, `buildings/`, `characters/` (see 3D models below) |
-| `scripts/buildings/` | Crash pod, crate, silo, smelter, drill, shore pump, drone hub and drones, solar panel, battery, burner generator, oxygen generator |
+| `scripts/buildings/` | Shared behavior in `building.gd`, recipe processing in `machine.gd`, individual building scripts for special rules. |
 | `scripts/npc/` | Settlers (`settler.gd`) and the `Colony` that brings them in, feeds them and plans their paths |
 | `scripts/ui/` | HUD, build menu (`build_menu.gd`, `model_icons.gd` renders the card pictures from the glb models), and `menu/` for the menu screens (theme, animated space background) |
 | `tests/` | Automated checks and a screenshot tool |
+
+Search from the project root with `rg -g '*.gd' -g '*.gdshader' -g '*.tscn' -g '*.godot' -g '*.py' 'pattern' scripts scenes tests tools project.godot`.
+Check autoloads, dynamic script paths, signals and Blender entry points before removing code.
 
 ## Survival basics
 
@@ -122,13 +127,15 @@ for v in range(3):
     for k in g["DEPOSIT_TYPES"] + g["TREE_TYPES"]: g["render_one"](k, v, r"<out>/frames")
 ```
 
-then `python tools/blender/pack_resources.py <out>/frames assets/resources` (needs Pillow) writes
+then `python tools/blender/pack_resources.py <out>/frames assets/resources` (needs Pillow and NumPy) writes
 `deposits.png` (13 x 3 cells of 448x512, rendered at 2x with a baked soil and grass mound) and
 `trees.png` (3 x 3 cells of 448x640). In game deposits are drawn at 0.2x and trees at 0.4x, so both
 match the colonist's scale and stay crisp when zoomed in. Resources are placed in organic clusters
 (see `docs/plan-organic-map.md`).
 
 ## Tests
+
+Import once with `godot --headless --path . --import` on a fresh checkout. The runner uses a separate test save directory.
 
 ```
 godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60

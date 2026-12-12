@@ -69,19 +69,39 @@ func remove(id: String, amount: int) -> int:
 	return amount - left
 
 
-func to_dict() -> Array:
+func clear() -> void:
+	slots.fill(null)
+	changed.emit()
+
+
+## Returns the amount moved. Only remove items the destination accepted.
+func transfer_to(destination: Inventory, item: String, amount: int) -> int:
+	var available := mini(amount, count(item))
+	var left := destination.add(item, available)
+	return remove(item, available - left)
+
+
+## Snapshot first because remove() consumes later stacks of the same item first.
+func transfer_all_to(destination: Inventory) -> int:
+	var moved := 0
+	for stack in stacks():
+		if stack != null:
+			moved += transfer_to(destination, stack.id, stack.count)
+	return moved
+
+
+func stacks() -> Array:
 	return slots.duplicate(true)
 
 
 ## The slots as plain data: an array of null or {"id", "count"} (JSON-safe).
 func to_save() -> Array:
-	return slots.duplicate(true)
+	return stacks()
 
 
 ## Refills the slots from `to_save` data (counts may come back from JSON as floats).
 func from_save(data: Array) -> void:
-	for i in slots.size():
-		slots[i] = null
+	slots.fill(null)
 	for i in mini(data.size(), slots.size()):
 		var s = data[i]
 		if s != null:

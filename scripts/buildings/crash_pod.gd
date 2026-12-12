@@ -7,7 +7,7 @@ const OXYGEN_RADIUS := 2.5  # tiles
 
 
 func _on_setup() -> void:
-	storage = Inventory.new(16)
+	super._on_setup()
 	box_height = 36.0
 
 

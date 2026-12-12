@@ -22,10 +22,6 @@ func _ready() -> void:
 	global_position = home
 
 
-func is_idle() -> bool:
-	return job.is_empty() and cargo == 0
-
-
 func _process(delta: float) -> void:
 	var dt: float = GameClock.scaled(delta) * hub.power_ratio()
 	_bob += dt * 5.0

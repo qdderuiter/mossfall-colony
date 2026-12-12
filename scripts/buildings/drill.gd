@@ -48,12 +48,7 @@ func _tick(dt: float) -> void:
 
 
 func interact(player: Player) -> String:
-	var have := storage.count(item_id())
-	if have == 0:
-		return "Drill is still working"
-	var left := player.inventory.add(item_id(), have)
-	storage.remove(item_id(), have - left)
-	return "Took %d %s" % [have - left, Items.item_name(item_id())] if have > left else "Inventory full"
+	return collect_output(player, item_id(), "Drill is still working")
 
 
 func info_text() -> String:

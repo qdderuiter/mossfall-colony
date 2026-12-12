@@ -20,12 +20,7 @@ const TEST_SAVE_DIR := "user://test_saves"
 func _ready() -> void:
 	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
 	_clear_test_saves()
-	print("Inventory")
-	var inv := Inventory.new(2)
-	check(inv.add("regolith", 60) == 0, "60 regolith fits in 2 slots")
-	check(inv.add("iron_ore", 1) == 1, "full inventory rejects new item type")
-	check(inv.remove("regolith", 15) == 15 and inv.count("regolith") == 45, "remove reduces count")
-	check(inv.can_add("iron_ore"), "freed slot can take a new type")
+	_test_inventory()
 
 	print("3D models")
 	_test_models()
@@ -33,85 +28,15 @@ func _ready() -> void:
 	print("Building data")
 	_test_building_data()
 
-	print("World generation")
-	for s in [1, 2, 3, 42, 1234]:
-		var g := WorldGen.new().generate(s)
-		var counts := {}
-		for t in Items.DEPOSITS:
-			counts[t] = 0
-		for c in g.deposits:
-			counts[g.deposits[c].type] += 1
-		var region_count := {}
-		for r in g.regions:
-			region_count[r] = region_count.get(r, 0) + 1
-		check(not g.is_water(g.spawn_cell) and not g.deposits.has(g.spawn_cell), "seed %d: spawn is open land" % s)
-		check(g.region_at(Vector2i(0, 0)) == WorldGen.Region.OCEAN, "seed %d: map edge is ocean" % s)
-		var near := {"rock": 0, "iron": 0}
-		for c in g.deposits:
-			if c.distance_to(g.spawn_cell) < 12.0 and g.deposits[c].type in near:
-				near[g.deposits[c].type] += 1
-		check(near.rock >= 6 and near.iron >= 4, "seed %d: rock and iron near spawn %s" % [s, near])
-		# Common resources are plentiful; rare ones (uranium, gold, titanium...) just need to exist.
-		var all_present := true
-		for t in counts:
-			if counts[t] < WorldGen.MIN_COUNT[t]:
-				all_present = false
-		check(all_present, "seed %d: all deposit types present %s" % [s, counts])
-		check(region_count.has(WorldGen.Region.LAKE) and region_count.has(WorldGen.Region.JUNGLE) and region_count.has(WorldGen.Region.HIGHLANDS), "seed %d: lakes, jungle and highlands exist" % s)
-
-	_check_organic_placement()
-
-	print("Resource sprites")
-	var sprite_ok := true
-	for t in Items.DEPOSITS:
-		var sheet: Array = Items.TREE_SHEET if Items.is_tree(t) else Items.DEPOSIT_SHEET
-		if not t in sheet:
-			sprite_ok = false
-			printerr("    no sprite for ", t)
-	check(sprite_ok, "every deposit type has a column in a sprite sheet")
-	check(World.DEPOSIT_SHEET.get_width() == Items.DEPOSIT_SHEET.size() * World.DEPOSIT_CELL.x \
-		and World.DEPOSIT_SHEET.get_height() == Items.VARIANTS * World.DEPOSIT_CELL.y, "deposit sheet is 13x3 cells of 448x512")
-	check(World.TREE_SHEET.get_width() == Items.TREE_SHEET.size() * World.TREE_CELL.x \
-		and World.TREE_SHEET.get_height() == Items.VARIANTS * World.TREE_CELL.y, "tree sheet is 3x3 cells of 448x640")
+	_test_generation()
+	_test_resources()
 
 	print("Mining in the real scene")
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = 42
 	add_child(main)
 	await get_tree().process_frame
-	var p: Player = main.get_node("Logic/Objects/Player1")
-	var world: World = main.world
-	# Find the nearest deposit with open land to its left, put the player there facing right.
-	var best := Vector2i(-1, -1)
-	var best_d := 1e9
-	for c in world.gen.deposits:
-		var stand: Vector2i = c + Vector2i(-1, 0)
-		if world.gen.is_walkable(stand):
-			var d: float = c.distance_to(world.gen.spawn_cell)
-			if d < best_d:
-				best_d = d
-				best = c
-	var dep_type: String = world.deposit_at(best).type
-	var layer := world.tree_layer if Items.is_tree(dep_type) else world.deposit_layer
-	check(layer.get_cell_alternative_tile(best) == world.deposit_at(best).jitter, "deposit tile uses its jitter as alternative id")
-	var item: String = Items.DEPOSITS[dep_type].item
-	p.global_position = world.center_of(best + Vector2i(-1, 0))
-	p.facing = Vector2.RIGHT
-	Input.action_press("p1_right")
-	await get_tree().physics_frame
-	Input.action_release("p1_right")
-	Input.action_press("p1_use")
-	for i in 20:
-		await get_tree().physics_frame
-	check(p.is_swinging() and p.sprite.mining and p.sprite.frame >= ColonistSprite.MINE_FRAMES and p.sprite.frame < 2 * ColonistSprite.MINE_FRAMES, "player swings the pickaxe facing right while mining")
-	for i in 60 * 8 - 20:
-		await get_tree().physics_frame
-	Input.action_release("p1_use")
-	for i in 60:
-		await get_tree().physics_frame
-	var hits: int = Items.DEPOSITS[dep_type].hits
-	check(world.deposit_at(best).is_empty(), "%s deposit at %s is used up" % [dep_type, best])
-	check(p.inventory.count(item) == hits, "player picked up %d %s (has %d)" % [hits, item, p.inventory.count(item)])
+	await _test_mining(main)
 
 	_check_zones()
 
@@ -179,6 +104,105 @@ func _ready() -> void:
 	get_tree().quit(1 if failures else 0)
 
 
+func _test_inventory() -> void:
+	print("Inventory")
+	var inv := Inventory.new(2)
+	check(inv.add("regolith", 60) == 0, "60 regolith fits in 2 slots")
+	check(inv.add("iron_ore", 1) == 1, "full inventory rejects new item type")
+	check(inv.remove("regolith", 15) == 15 and inv.count("regolith") == 45, "remove reduces count")
+	check(inv.can_add("iron_ore"), "freed slot can take a new type")
+
+	var crate := Inventory.new(1)
+	crate.add("regolith", 48)
+	check(inv.transfer_all_to(crate) == 2 and inv.count("regolith") == 43, "partial transfer keeps overflow")
+	check(inv.transfer_all_to(crate) == 0, "full storage rejects transfers")
+	check(Buildings.refund("crate", crate) == 8, "full inventory loses the entire refund")
+	crate.clear()
+	check(Buildings.refund("crate", crate) == 0 and crate.count("regolith") == 8, "crate refunds 8 regolith")
+	check(crate.transfer_to(inv, "regolith", 10) == 8, "a transfer cannot create missing stock")
+
+
+func _test_generation() -> void:
+	print("World generation")
+	for s in [1, 2, 3, 42, 1234]:
+		var g := WorldGen.new().generate(s)
+		var counts := {}
+		for t in Items.DEPOSITS:
+			counts[t] = 0
+		for c in g.deposits:
+			counts[g.deposits[c].type] += 1
+		var region_count := {}
+		for r in g.regions:
+			region_count[r] = region_count.get(r, 0) + 1
+		check(not g.is_water(g.spawn_cell) and not g.deposits.has(g.spawn_cell), "seed %d: spawn is open land" % s)
+		check(g.region_at(Vector2i(0, 0)) == WorldGen.Region.OCEAN, "seed %d: map edge is ocean" % s)
+		var near := {"rock": 0, "iron": 0}
+		for c in g.deposits:
+			if c.distance_to(g.spawn_cell) < 12.0 and g.deposits[c].type in near:
+				near[g.deposits[c].type] += 1
+		check(near.rock >= 6 and near.iron >= 4, "seed %d: rock and iron near spawn %s" % [s, near])
+		# Common resources are plentiful; rare ones (uranium, gold, titanium...) just need to exist.
+		var all_present := true
+		for t in counts:
+			if counts[t] < WorldGen.MIN_COUNT[t]:
+				all_present = false
+		check(all_present, "seed %d: all deposit types present %s" % [s, counts])
+		check(region_count.has(WorldGen.Region.LAKE) and region_count.has(WorldGen.Region.JUNGLE) and region_count.has(WorldGen.Region.HIGHLANDS), "seed %d: lakes, jungle and highlands exist" % s)
+
+	_check_organic_placement()
+
+
+func _test_resources() -> void:
+	print("Resource sprites")
+	var sprite_ok := true
+	for t in Items.DEPOSITS:
+		var sheet: Array = Items.TREE_SHEET if Items.is_tree(t) else Items.DEPOSIT_SHEET
+		if not t in sheet:
+			sprite_ok = false
+			printerr("    no sprite for ", t)
+	check(sprite_ok, "every deposit type has a column in a sprite sheet")
+	check(World.DEPOSIT_SHEET.get_width() == Items.DEPOSIT_SHEET.size() * World.DEPOSIT_CELL.x \
+		and World.DEPOSIT_SHEET.get_height() == Items.VARIANTS * World.DEPOSIT_CELL.y, "deposit sheet is 13x3 cells of 448x512")
+	check(World.TREE_SHEET.get_width() == Items.TREE_SHEET.size() * World.TREE_CELL.x \
+		and World.TREE_SHEET.get_height() == Items.VARIANTS * World.TREE_CELL.y, "tree sheet is 3x3 cells of 448x640")
+
+
+func _test_mining(main: Node) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var world: World = main.world
+	# Find the nearest deposit with open land to its left, put the player there facing right.
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	for c in world.gen.deposits:
+		var stand: Vector2i = c + Vector2i(-1, 0)
+		if world.gen.is_walkable(stand):
+			var d: float = c.distance_to(world.gen.spawn_cell)
+			if d < best_d:
+				best_d = d
+				best = c
+	var dep_type: String = world.deposit_at(best).type
+	var layer := world.tree_layer if Items.is_tree(dep_type) else world.deposit_layer
+	check(layer.get_cell_alternative_tile(best) == world.deposit_at(best).jitter, "deposit tile uses its jitter as alternative id")
+	var item: String = Items.DEPOSITS[dep_type].item
+	p.global_position = world.center_of(best + Vector2i(-1, 0))
+	p.facing = Vector2.RIGHT
+	Input.action_press("p1_right")
+	await get_tree().physics_frame
+	Input.action_release("p1_right")
+	Input.action_press("p1_use")
+	for i in 20:
+		await get_tree().physics_frame
+	check(p.is_swinging() and p.sprite.mining and p.sprite.frame >= ColonistSprite.MINE_FRAMES and p.sprite.frame < 2 * ColonistSprite.MINE_FRAMES, "player swings the pickaxe facing right while mining")
+	for i in 60 * 8 - 20:
+		await get_tree().physics_frame
+	Input.action_release("p1_use")
+	for i in 60:
+		await get_tree().physics_frame
+	var hits: int = Items.DEPOSITS[dep_type].hits
+	check(world.deposit_at(best).is_empty(), "%s deposit at %s is used up" % [dep_type, best])
+	check(p.inventory.count(item) == hits, "player picked up %d %s (has %d)" % [hits, item, p.inventory.count(item)])
+
+
 func _free_cell_near(world: World, near: Vector2i, taken: Array) -> Vector2i:
 	for r in range(1, 6):
 		for dy in range(-r, r + 1):
@@ -198,6 +222,15 @@ func _test_buildings(main: Node) -> void:
 	check(world.placement_error("crate", water) != "", "can't build on water")
 	check(world.terrain_view != null and world.terrain_view.material != null, "painted terrain view is set up")
 	check(not world.terrain.visible and world.terrain.collision_enabled, "hidden tile layer still blocks water")
+	var land := _free_cell_near(world, world.gen.spawn_cell, [])
+	check(world.cell_of(world.center_of(land)) == land, "land coordinates round trip")
+	check(world.terrain.get_cell_source_id(land) == -1, "land has no collision tile")
+	var query := PhysicsPointQueryParameters2D.new()
+	var space := world.get_world_2d().direct_space_state
+	query.position = world.center_of(water)
+	check(not space.intersect_point(query).is_empty(), "water blocks movement in physics")
+	query.position = world.center_of(land)
+	check(space.intersect_point(query).is_empty(), "open land has no physics obstacle")
 	var iron_cell := Vector2i(-1, -1)
 	var best_d := 1e9
 	for c in world.gen.deposits:
@@ -725,6 +758,13 @@ func _test_menus() -> void:
 	check(not menu.buttons.has("continue") and not menu.buttons.has("load"), "no Continue or Load game without a save")
 	check(menu.buttons.values().all(func(b: NeonButton) -> bool: return b.subtitle != ""), "every main menu button has a subtitle")
 	check(menu._panel == null and menu._menu.get_child(0) is OrbitPath, "the orbit line sits behind the main menu buttons")
+	for action in InputSetup.ACTIONS:
+		var bindings := InputMap.action_get_events("p2_" + action)
+		check(not bindings.is_empty(), "player two binding: " + action)
+	menu._on_multi()
+	var options: Array = menu._panel.find_children("*", "Button", true, false)
+	check(options.size() == 3 and options[0].disabled and options[1].disabled, "co-op and online remain disabled")
+	menu._close_panel()
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
@@ -1884,9 +1924,12 @@ func _test_models() -> void:
 		if not ResourceLoader.exists(path):
 			continue
 		var m := ModelLoader.instance(path)
+		# Mesh global transforms include parent scaling only inside the scene tree.
+		add_child(m)
 		var box := AABB()
 		for mi in ModelLoader.mesh_instances(m):
-			box = box.merge(mi.global_transform * mi.get_aabb()) if box.has_volume() else mi.global_transform * mi.get_aabb()
+			var bounds: AABB = mi.global_transform * mi.get_aabb()
+			box = box.merge(bounds) if box.has_volume() else bounds
 		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
 		m.free()
 	var colonist := ModelLoader.instance(Characters.MODEL)

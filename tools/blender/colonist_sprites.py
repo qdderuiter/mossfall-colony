@@ -293,7 +293,7 @@ def _build_colonist(M):
     for sx in (-1, 1):
         cyl("pod%d" % sx, 0.055, 0.045, M["panel"], head, (sx * 0.2, 0.01, 0.0), (0, math.pi / 2, 0), seg=24)
         cyl("podring%d" % sx, 0.06, 0.012, M["metal"], head, (sx * 0.183, 0.01, 0.0), (0, math.pi / 2, 0), seg=24)
-        lamp = cyl("lamphouse%d" % sx, 0.022, 0.07, M["darkmetal"], head, (sx * 0.19, -0.06, 0.1), (math.pi / 2, 0, 0), seg=16)
+        cyl("lamphouse%d" % sx, 0.022, 0.07, M["darkmetal"], head, (sx * 0.19, -0.06, 0.1), (math.pi / 2, 0, 0), seg=16)
         cyl("lamp%d" % sx, 0.016, 0.01, M["lamp"], head, (sx * 0.19, -0.097, 0.1), (math.pi / 2, 0, 0), seg=16, bevel=0)
         box("podlight%d" % sx, (0.012, 0.05, 0.012), M["glow"], head, (sx * 0.225, 0.01, 0.0), round_=0)
 
@@ -520,7 +520,7 @@ def _lights_camera(scene):
     S["camera"] = cam
 
 
-def _render_settings(scene, mask=False):
+def _render_settings(scene):
     r = scene.render
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -532,9 +532,13 @@ def _render_settings(scene, mask=False):
     r.image_settings.file_format = "PNG"
     r.image_settings.color_mode = "RGBA"
     r.image_settings.color_depth = "8"
+    scene.cycles.use_adaptive_sampling = True
+    _pass_settings(scene, False)
+
+
+def _pass_settings(scene, mask):
     scene.cycles.samples = MASK_SAMPLES if mask else SAMPLES
     scene.cycles.use_denoising = not mask
-    scene.cycles.use_adaptive_sampling = True
     scene.cycles.max_bounces = 2 if mask else 6
     vs = scene.view_settings
     if mask:
@@ -606,38 +610,41 @@ def _swap_to_mask(on):
         if ob.type == "LIGHT":
             ob.hide_render = on
     scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0 if on else 0.55
-    _render_settings(scene, mask=on)
+    _pass_settings(scene, on)
+
+
+def _render_frames(d, out_dir, frames, mining):
+    os.makedirs(out_dir, exist_ok=True)
+    set_direction(d)
+    show_pick(mining)
+    apply_pose = mine_pose if mining else pose
+    prefix = "mine_" if mining else ""
+    scene = S["scene"]
+    scene.render.resolution_y = MINE_CELL_H if mining else CELL
+    try:
+        for kind in ("color", "mask"):
+            _swap_to_mask(kind == "mask")
+            for frame in frames:
+                apply_pose(frame)
+                # The idle walk pose (-1) occupies column zero.
+                column = frame if mining else frame + 1
+                _render(os.path.join(out_dir, f"{prefix}{kind}_d{d}_f{column}.png"))
+        if mining:
+            return feet_pixel()
+    finally:
+        _swap_to_mask(False)
+        scene.render.resolution_y = CELL
+        show_pick(False)
+        pose(-1)
 
 
 def render_direction(d, out_dir, frames=None):
-    os.makedirs(out_dir, exist_ok=True)
-    set_direction(d)
-    frames = list(range(-1, WALK_FRAMES)) if frames is None else frames
-    for mask in (False, True):
-        _swap_to_mask(mask)
-        for f in frames:
-            pose(f)
-            _render(os.path.join(out_dir, "%s_d%d_f%d.png" % ("mask" if mask else "color", d, f + 1)))
-    _swap_to_mask(False)
-    pose(-1)
+    frames = range(-1, WALK_FRAMES) if frames is None else tuple(frames)
+    _render_frames(d, out_dir, frames, mining=False)
 
 
 def render_mine_direction(d, out_dir):
-    """Writes mine_color_d{d}_f{n}.png and mine_mask_... for the 8 swing frames."""
-    os.makedirs(out_dir, exist_ok=True)
-    set_direction(d)
-    show_pick(True)
-    for mask in (False, True):
-        _swap_to_mask(mask)
-        S["scene"].render.resolution_y = MINE_CELL_H
-        for f in range(MINE_FRAMES):
-            mine_pose(f)
-            _render(os.path.join(out_dir, "mine_%s_d%d_f%d.png" % ("mask" if mask else "color", d, f)))
-    feet = feet_pixel()  # in the taller cell: (128, 224)
-    _swap_to_mask(False)  # also resets the cell to square
-    show_pick(False)
-    pose(-1)
-    return feet
+    return _render_frames(d, out_dir, range(MINE_FRAMES), mining=True)
 
 
 def render_preview(path, d=1, frame=-1, size=768, mine=None):

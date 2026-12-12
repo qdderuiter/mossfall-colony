@@ -3,7 +3,6 @@ extends Node
 ## GameClock.scaled(delta), so speed controls (pause, 1x to 5x) affect them all
 ## while players still walk at normal speed. Autoloaded as `GameClock`.
 
-signal speed_changed(speed: float)
 ## A new in-game day began (the day number just reached).
 signal day_started(day: int)
 
@@ -65,7 +64,6 @@ func scaled(delta: float) -> float:
 
 func set_speed_index(i: int) -> void:
 	speed_index = clampi(i, 0, SPEEDS.size() - 1)
-	speed_changed.emit(speed())
 
 
 func _process(delta: float) -> void:

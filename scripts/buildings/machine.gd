@@ -162,13 +162,12 @@ func deliver(item: String, amount: int) -> int:
 ## Returns "" when there was nothing to do, so the caller can open the machine panel.
 func interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
-	for s in storage.to_dict():
-		if s == null:
+	for stack in storage.stacks():
+		if stack == null:
 			continue
-		var left := player.inventory.add(s.id, s.count)
-		if s.count > left:
-			storage.remove(s.id, s.count - left)
-			msgs.append("Took %d %s" % [s.count - left, Items.item_name(s.id)])
+		var moved := storage.transfer_to(player.inventory, stack.id, stack.count)
+		if moved > 0:
+			msgs.append("Took %d %s" % [moved, Items.item_name(stack.id)])
 	for item: String in _recipe().get("in", {}):
 		var n: int = mini(player.inventory.count(item), input_cap(item) - inputs.get(item, 0))
 		if n > 0:

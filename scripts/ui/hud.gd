@@ -84,14 +84,11 @@ func _ready() -> void:
 	_speed_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_speed_label.add_theme_constant_override("outline_size", 4)
 	add_child(_speed_label)
-	_status_label = Label.new()
+	_status_label = _outlined_label()
 	_status_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_status_label.position = Vector2(-520, 40)
 	_status_label.size = Vector2(504, 50)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_status_label.add_theme_font_size_override("font_size", 17)
-	_status_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	_status_label.add_theme_constant_override("outline_size", 5)
 	add_child(_status_label)
 
 
@@ -100,14 +97,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		_help.visible = not _help.visible
 
 
+func _outlined_label() -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", 17)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	label.add_theme_constant_override("outline_size", 5)
+	return label
+
+
 func add_player(p: Player) -> void:
 	players.append(p)
 	p.inventory.changed.connect(_panel.queue_redraw)
 	p.message.connect(show_message)
-	var info := Label.new()
-	info.add_theme_font_size_override("font_size", 17)
-	info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	info.add_theme_constant_override("outline_size", 5)
+	var info := _outlined_label()
 	add_child(info)
 	_info_labels.append(info)
 	var menu := BuildMenu.new()

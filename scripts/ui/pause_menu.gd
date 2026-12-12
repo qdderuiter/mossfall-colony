@@ -12,7 +12,6 @@ const MAIN_MENU := "res://scenes/menu/main_menu.tscn"
 const LAYER := 60  # above the HUD and the build panel
 const BLUR_SHADER := preload("res://scripts/ui/menu/pause_blur.gdshader")
 const TITLE_FONT := 28
-const NOTE_FONT := 17
 const PANEL_GAP := 8
 const TITLE_GAP := 8  # extra room under the page title
 const COLUMN_GAP := 22
