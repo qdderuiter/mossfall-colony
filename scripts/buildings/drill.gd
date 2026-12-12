@@ -4,6 +4,8 @@ extends Building
 
 const INTERVAL := 2.5  # game seconds per item
 const CAPACITY := 20
+const SPIN_SPEED := 6.0  # bit radians per game second at full speed
+const BEACON_MAT := "emit_beacon"  # model material that lights while the output is full
 
 var deposit_type := "rock"
 var _timer := 0.0
@@ -36,15 +38,35 @@ func is_full() -> bool:
 	return storage.count(item_id()) >= CAPACITY
 
 
+## 0..1+: how fast the bit turns and ore comes up. 0 while the output is full.
+func work_mult() -> float:
+	return 0.0 if is_full() else power_ratio() * tend_mult()
+
+
 func _tick(dt: float) -> void:
-	if is_full():
+	dt *= work_mult()
+	if dt == 0.0:
 		return
-	dt *= power_ratio() * tend_mult()
-	_spin += dt * 6.0
+	_spin += dt * SPIN_SPEED
 	_timer += dt
 	if _timer >= INTERVAL:
 		_timer -= INTERVAL
 		storage.add(item_id())
+
+
+func spin_speed(node_name: String) -> float:
+	return SPIN_SPEED * work_mult() if node_name == "anim_drill_bit" else 0.0
+
+
+## The beacon stays lit, steady, for as long as the output is full.
+func emission_scale(mat_name: String) -> float:
+	if mat_name == BEACON_MAT:
+		return 1.0 if is_full() else 0.0
+	return super(mat_name)
+
+
+func status_text() -> String:
+	return "Output full" if is_full() else super()
 
 
 func interact(player: Player) -> String:
