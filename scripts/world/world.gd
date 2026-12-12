@@ -56,11 +56,13 @@ var _occupied := {}  # every covered Vector2i -> Building
 var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, restored on removal
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
+var colony := Colony.new()
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
 
 func build(p_gen: WorldGen) -> void:
 	gen = p_gen
+	colony.setup(self)
 	terrain = TileMapLayer.new()
 	terrain.name = "Terrain"
 	terrain.tile_set = _make_terrain_tileset()
@@ -152,6 +154,7 @@ func hit_deposit(cell: Vector2i) -> String:
 
 func _process(delta: float) -> void:
 	power.update(buildings.values(), GameClock.scaled(delta))
+	colony.update()
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)

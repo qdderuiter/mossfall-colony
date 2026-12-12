@@ -1057,6 +1057,71 @@ func _test_colony() -> void:
 	check("emit_window" in emit_names and hmodel.find_child("lamp_porch", true, false) != null, "the habitat model has lit windows and a porch lamp")
 	hmodel.free()
 	check(hab.emission_scale("emit_window") == Habitat.WINDOW_DIM and hab.emission_scale("emit_other") == 1.0, "windows stay dim with nobody home")
+	world.remove_building(far)
+	world.remove_building(gen_cell)
+
+	print("Settlers: arrival, schedule, paths")
+	var colony := world.colony
+	GameClock.elapsed = 0.0  # 06:57 of day 1
+	hab.pantry = 0
+	check(colony.arrive().is_empty(), "no arrival with an empty pantry")
+	hab.pantry = Colony.ARRIVAL_FOOD
+	var full := world.place_building("habitat", _spot_near(world, "habitat", hab.cell + Vector2i(4, 0))) as Habitat
+	full.residents = [null, null]
+	full.pantry = 10
+	check(colony.open_habitat() == hab and full.free_beds() == 0, "a habitat with no free bed is skipped")
+	full.residents.clear()
+	world.remove_building(full.cell)
+	var far2 := world.place_building("habitat", _find_block(world, world.gen.spawn_cell + Vector2i(14, 8), 2, 2)) as Habitat
+	far2.pantry = 10
+	hab.pantry = 0
+	check(colony.open_habitat() == null, "no arrival without air (the far habitat) or food (the near one)")
+	world.remove_building(far2.cell)
+	hab.pantry = Colony.ARRIVAL_FOOD
+	check(colony.open_habitat() == hab, "free bed, air and 3 biomass make a habitat open")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + 1.0  # 07:00
+	await get_tree().process_frame
+	check(colony.settlers.size() == 1 and hab.residents.size() == 1, "a settler arrives at 07:00")
+	var st: Settler = colony.settlers[0]
+	check(Characters.SETTLER_NAMES.has(st.settler_name) and st.is_in_group("settlers") and st.collision_layer == Settler.LAYER_SETTLER and st.collision_mask == 0, "the settler has a name and its own collision layer")
+	check(st.suit_color == Characters.SETTLER_TINTS[0].suit, "the settler has a tint from the palette")
+	await get_tree().process_frame
+	check(colony.settlers.size() == 1, "max one arrival per day")
+	check(main.views._settlers.has(st) and (main.views._settlers[st].model as Node3D).get_child_count() > 0, "the stop-gap views draw the settler with the colonist model")
+	# Daytime: outside, wandering near home.
+	for i in 40:
+		st.step(1.0)
+	check(not st.at_home and st.global_position.distance_to(hab.global_position) < World.TILE * 12, "by day the settler is outside near home")
+	# Evening: walks home and sleeps.
+	GameClock.elapsed = GameClock.DAY_LENGTH * (20.0 / 24.0 - GameClock.START_TIME)
+	for i in 200:
+		st.step(0.5)
+	check(st.at_home, "at 20:00 the settler is home")
+	main.views._sync_settlers(0.016)
+	check(not (main.views._settlers[st].model as Node3D).visible, "a sleeping settler is hidden")
+	hab.emission_scale("emit_window")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (21.0 / 24.0 - GameClock.START_TIME)
+	check(hab.someone_home() and hab.emission_scale("emit_window") == Habitat.WINDOW_LIT, "the windows glow at night with a resident home")
+	# Paths avoid water: a path between two land cells never crosses a water cell.
+	var from := hab.door_cell()
+	var shore_goal := Vector2i(-1, -1)
+	for r in range(6, 20):
+		for dx in range(-r, r + 1):
+			var c := from + Vector2i(dx, -r)
+			if colony.is_open(c) and world.gen.in_bounds(c) and colony.find_path(hab.cell, from, c).size() > 0:
+				shore_goal = c
+		if shore_goal.x >= 0:
+			break
+	var path := colony.find_path(hab.cell, from, shore_goal)
+	var dry := not path.is_empty() and path[0] == from and path[-1] == shore_goal
+	for c in path:
+		dry = dry and not world.gen.is_water(c) and world.building_at(c) == null and not world.gen.deposits.has(c)
+	check(dry, "a settler path avoids water, buildings and deposits (%d cells)" % path.size())
+	var wet := Vector2i(1, 1)
+	check(colony.find_path(hab.cell, from, wet).is_empty(), "no path to a cell outside the window or in the water")
+	var blocked := colony.grid_version
+	world.place_building("crate", from + Vector2i(0, 3))
+	check(colony.grid_version > blocked, "placing a building rebuilds the path grids")
 	main.queue_free()
 	await get_tree().process_frame
 

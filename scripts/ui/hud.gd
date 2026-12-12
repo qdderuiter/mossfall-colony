@@ -274,6 +274,11 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		var h := world.terrain_view.height_at_px(world.center_of(c)) + (TREE_TAG_M if info.tree else TAG_M)
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
 		_draw_tag(info.name, at, cells[c])
+	for c: Vector2i in cells:  # a settler standing on a pointed-at cell shows its name and state
+		var s := world.colony.settler_at(c)
+		if s != null:
+			var at := cam.unproject_position(Space.to_3d(s.global_position, world.terrain_view.height_at_px(s.global_position) + HEAD_M))
+			_draw_tag(s.status_text(), at, cells[c])
 
 
 ## The tag over each placement ghost: the building's name when it fits, the reason when it doesn't.

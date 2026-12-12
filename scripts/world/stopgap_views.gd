@@ -19,6 +19,7 @@ var _props := {}  # Vector2i -> Sprite3D
 var _buildings := {}  # Building -> Node3D
 var _glows := {}  # Building -> Array of {mat, base, name, last}: emit_* materials this building drives
 var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this building turns
+var _settlers := {}  # Settler -> {model, anim}
 var _players := {}  # Player -> {model, picks, anim}
 var _tint := -1.0
 
@@ -31,6 +32,10 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 		refresh_prop(c)
 	for b: Building in world.buildings.values():
 		_on_building_placed(b)
+	world.colony.settler_added.connect(add_settler)
+	world.colony.settler_removed.connect(_remove_settler)
+	for s in world.colony.settlers:
+		add_settler(s)
 	world.deposit_depleted.connect(refresh_prop)
 	world.building_placed.connect(_on_building_placed)
 	world.building_removed.connect(_on_building_removed)
@@ -90,6 +95,45 @@ func add_player(p: Player) -> void:
 	var ghost := BuildGhost.new()
 	add_child(ghost)
 	ghost.setup(p, world, terrain)
+
+
+## A settler is the colonist model in its own tint, hidden while indoors.
+func add_settler(s: Settler) -> void:
+	var m := ModelLoader.instance(Characters.MODEL)
+	ModelLoader.tint_colonist(m, s.suit_color, s.accent_color)
+	m.name = "Settler_%s" % s.settler_name
+	var ap := ModelLoader.find_animation_player(m)
+	if ap != null:
+		for a in ap.get_animation_list():
+			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+		ap.play("idle")
+	add_child(m)
+	_settlers[s] = {"model": m, "anim": ap}
+
+
+func _remove_settler(s: Settler) -> void:
+	var v: Dictionary = _settlers.get(s, {})
+	if not v.is_empty():
+		(v.model as Node3D).queue_free()
+	_settlers.erase(s)
+
+
+func _sync_settlers(delta: float) -> void:
+	for s: Settler in _settlers:
+		if not is_instance_valid(s):
+			continue
+		var v: Dictionary = _settlers[s]
+		var m: Node3D = v.model
+		m.visible = not s.at_home
+		if s.at_home:
+			continue
+		m.position = Space.to_3d(s.global_position, terrain.height_at_px(s.global_position))
+		m.rotation.y = lerp_angle(m.rotation.y, atan2(s.facing.x, s.facing.y), clampf(delta * FACE_TURN, 0.0, 1.0))
+		var ap: AnimationPlayer = v.anim
+		if ap != null:
+			var clip := "walk" if s.moving else "idle"
+			if ap.current_animation != clip:
+				ap.play(clip, 0.15)
 
 
 func _on_building_placed(b: Building) -> void:
@@ -156,6 +200,7 @@ func _on_building_removed(b: Building) -> void:
 
 func _process(delta: float) -> void:
 	_sync_players(delta)
+	_sync_settlers(delta)
 	_update_effects(delta)
 	var light := GameClock.daylight()
 	if absf(light - _tint) > TINT_STEP:

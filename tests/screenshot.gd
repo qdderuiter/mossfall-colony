@@ -6,6 +6,7 @@ extends Node
 ## help=1 opens the H help panel.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
+## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
 
 var args := {}
@@ -81,9 +82,34 @@ func _demo_base(main: Node) -> void:
 				break
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.has("settlers"):
+		_demo_settlers(main, int(args.settlers))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+## A habitat in front of the player with `count` settlers standing about its door.
+func _demo_settlers(main: Node, count: int) -> void:
+	var world: World = main.world
+	world.note_item("frame")
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var near := world.cell_of(p.global_position) + Vector2i(3, 0)
+	var spot := Vector2i(-1, -1)
+	for r in range(0, 20):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if spot.x < 0 and (absi(dx) == r or absi(dy) == r) and world.placement_error("habitat", near + Vector2i(dx, dy)) == "":
+					spot = near + Vector2i(dx, dy)
+	var hab := world.place_building("habitat", spot) as Habitat
+	hab.pantry = Habitat.PANTRY_MAX
+	for i in count:
+		var s := world.colony.spawn_settler(hab)
+		s.global_position = world.center_of(hab.door_cell() + Vector2i(i * 2 - 1, 1))
+		s.at_home = false
+		if i % 2 == 1:
+			s.facing = Vector2.LEFT
+	p.global_position = world.center_of(hab.door_cell() + Vector2i(-2, 3))
 
 
 ## Puts the player in front of a free spot (or the water with ghost_bad=1) placing `id`.
