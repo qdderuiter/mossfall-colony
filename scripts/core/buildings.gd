@@ -54,7 +54,7 @@ const DEFS := {
 		"cost": {"regolith": 20, "iron_plate": 10},
 		"size": Vector2i(2, 2),
 		"script": "res://scripts/buildings/silo.gd",
-		"model": "res://assets/models/buildings/crate.glb",
+		"model": "res://assets/models/buildings/silo.glb",
 		"color": Color(0.62, 0.70, 0.62),
 		"info": "Bulk storage for 24 stacks. Use to drop everything in; use with empty hands to take it all out. Drones deliver here before crates.",
 	},

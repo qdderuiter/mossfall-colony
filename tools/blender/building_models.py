@@ -301,9 +301,37 @@ def _shore_pump(k):
 		k.box("wheel_spoke", (0.38, 0.03, 0.03), (0, 0, 0), dark, rot=(0, 0, a), bevel=0.0, parent=wheel)
 
 
+def _silo(k):
+	hull = k.mat("silo_hull", HULL, 0.45, 0.2)
+	dark = k.mat("silo_dark", SLATE, 0.5, 0.5)
+	steel = k.mat("silo_steel", STEEL, 0.3, 0.85)
+	green = k.mat("silo_band", GREEN, 0.5, 0.15)
+	glow = k.mat("emit_fill", (0.55, 0.95, 0.60), 0.2, emit=1.6)
+	blue = k.mat("emit_pad", (0.35, 0.8, 1.0), 0.3, emit=2.2)
+	k.cyl("plinth", 1.26, 0.1, (0, 0, 0.05), k.mat("plinth", SLATE, 0.7), seg=48, bevel=0.02)
+	k.cyl("body", 1.0, 2.4, (0, 0, 1.3), hull, seg=48, bevel=0.02)
+	for z in (0.45, 0.85, 1.65, 2.05, 2.4):  # ribs
+		k.torus("rib", 1.0, 0.035, (0, 0, z), dark)
+	k.cyl("band", 1.03, 0.3, (0, 0, 1.25), green, seg=48, bevel=0.01)
+	k.cyl("cap", 1.0, 0.5, (0, 0, 2.75), hull, seg=48, r2=0.5)
+	k.cyl("cap_ring", 0.52, 0.06, (0, 0, 3.02), dark, seg=40, bevel=0.01)
+	k.cyl("pad", 0.46, 0.05, (0, 0, 3.07), dark, seg=40, bevel=0.01)
+	k.torus("pad_ring", 0.36, 0.02, (0, 0, 3.11), blue)
+	k.empty("lamp_pad", (0, 0, 3.3))
+	for sx in (-1, 1):  # ladder up the front
+		k.box("ladder_rail", (0.05, 0.05, 2.5), (sx * 0.2, -1.03, 1.3), steel, bevel=0.008)
+	for i in range(11):
+		k.box("ladder_rung", (0.4, 0.04, 0.04), (0, -1.03, 0.3 + i * 0.22), steel, bevel=0.0)
+	k.box("hatch_frame", (0.62, 0.1, 0.72), (0.62, -0.88, 0.58), dark, bevel=0.03)
+	k.box("hatch", (0.5, 0.06, 0.6), (0.62, -0.94, 0.58), k.mat("silo_hatch", (0.62, 0.64, 0.62), 0.45, 0.3), bevel=0.02)
+	k.cyl("hatch_wheel", 0.08, 0.04, (0.62, -0.99, 0.58), steel, rot=(math.pi / 2, 0, 0), seg=16)
+	k.box("fill_frame", (0.2, 0.08, 1.1), (-0.55, -0.9, 1.5), dark, rot=(0, 0, -0.5), bevel=0.02)
+	k.box("fill_window", (0.12, 0.05, 0.96), (-0.54, -0.93, 1.5), glow, rot=(0, 0, -0.5), bevel=0.0)
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "oxygen_gen": _oxygen_gen, "crash_pod": _crash_pod, "drone": _drone,
-	"shore_pump": _shore_pump}
+	"shore_pump": _shore_pump, "silo": _silo}
 
 
 def build(name):
