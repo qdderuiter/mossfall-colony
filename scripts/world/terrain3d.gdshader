@@ -22,6 +22,8 @@ varying vec2 v_cell;
 const vec3 MEADOW_A = vec3(0.47, 0.62, 0.38);
 const vec3 MEADOW_B = vec3(0.36, 0.55, 0.36);
 const vec3 MEADOW_CLAY = vec3(0.64, 0.55, 0.39);
+const vec3 MEADOW_LIGHT = vec3(0.58, 0.70, 0.36);  // sunlit yellow-green grass patches
+const vec3 MEADOW_MOSS = vec3(0.30, 0.48, 0.32);  // darker moss patches
 const vec3 JUNGLE_DEEP = vec3(0.09, 0.30, 0.22);
 const vec3 JUNGLE_MID = vec3(0.15, 0.43, 0.32);
 const vec3 JUNGLE_TOP = vec3(0.32, 0.60, 0.36);
@@ -72,8 +74,12 @@ vec3 land_color(vec2 cell, vec4 lw, float wet) {
 
 	// Meadow: sage and moss, with warm clay patches that hint at iron underneath.
 	vec3 meadow = mix(MEADOW_B, MEADOW_A, smoothstep(0.3, 0.7, mid));
-	meadow = mix(meadow, MEADOW_CLAY, smoothstep(0.6, 0.75, big) * 0.35);
-	meadow *= 0.93 + 0.12 * fine + 0.12 * grain;
+	meadow = mix(meadow, MEADOW_CLAY, smoothstep(0.6, 0.75, big) * 0.25);
+	// broad grass patches, a few cells across: sunlit yellow-green against darker moss
+	float patch = fbm(cell * 0.22 + 41.0, 3);
+	meadow = mix(meadow, MEADOW_MOSS, smoothstep(0.46, 0.34, patch) * 0.7);
+	meadow = mix(meadow, MEADOW_LIGHT, smoothstep(0.52, 0.66, patch) * 0.7);
+	meadow *= 0.96 + 0.05 * fine + 0.05 * grain;
 	// tiny pale blue blossoms scattered in the lusher patches
 	vec2 fg = cell * 3.0;
 	vec2 fid = floor(fg);

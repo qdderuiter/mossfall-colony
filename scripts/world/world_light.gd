@@ -17,8 +17,8 @@ const NIGHT_AMBIENT := Color(0.30, 0.34, 0.62)  # moonlight fill
 const DAY_AMBIENT_ENERGY := 1.0
 const NIGHT_AMBIENT_ENERGY := 0.38
 const SHADOW_DISTANCE := 45.0  # metres; the camera sees about 20
-const SHADOW_BLUR := 1.5
-const SHADOW_OPACITY := 0.65
+const SHADOW_BLUR := 2.0
+const SHADOW_OPACITY := 0.75
 
 var sun: DirectionalLight3D
 var env: Environment
