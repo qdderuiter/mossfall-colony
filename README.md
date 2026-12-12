@@ -66,11 +66,14 @@ The colonist, ores and trees are rendered in Blender; terrain and buildings are 
 
 ## 3D models
 
+See the [meadow kit](docs/art-direction/meadow/) for ground-cover dimensions, triangle counts and previews.
+
 The game is moving to 3D (`docs/plan-3d-port.md`). `tools/blender/export_glb.py` turns the same generators
 into glTF models under `assets/models/`, headless, with no Blender install:
 
 ```
 python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
+/tmp/venv/bin/python tools/blender/export_glb.py --asset meadow          # five ground-cover models
 /tmp/venv/bin/python tools/blender/export_glb.py --asset copper          # one asset
 /tmp/venv/bin/python tools/blender/export_glb.py --asset deposits        # or trees, buildings, colonist, all
 ```
