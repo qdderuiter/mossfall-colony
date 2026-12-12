@@ -426,6 +426,7 @@ def _fabricator(k):
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "oxygen_gen": _oxygen_gen, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
+	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen}
 
 

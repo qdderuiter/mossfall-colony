@@ -16,6 +16,7 @@ var size := Vector2i.ONE  # footprint in cells after rotation
 var world: World
 var storage: Inventory  # items others can take out (drills, smelters, crates)
 var box_height := 34.0
+var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is placed
 
 
 func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
@@ -30,6 +31,7 @@ func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
 	shape.shape = rect
 	shape.position = Vector2(0, -4)
 	add_child(shape)
+	zone_mult = Buildings.zone_mult(id, world.gen, cells())
 	_on_setup()
 
 
@@ -59,6 +61,11 @@ func power_ratio() -> float:
 
 func display_name() -> String:
 	return Buildings.def(id).name
+
+
+## "+25% sunny flat" while a zone bonus is active, for info lines.
+func bonus_text() -> String:
+	return Buildings.zone_bonus_text(id, world.gen, cells())
 
 
 ## Called when a player presses use on this building. Returns a short message.

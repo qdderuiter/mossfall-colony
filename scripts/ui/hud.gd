@@ -9,10 +9,11 @@ const O2_BAR_H := 6.0
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
+const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
-const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nR  rotate     Esc  cancel     X  remove\nThe menu does not pause the game\nMachines: use twice to pick a recipe\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const HELP_TEXT := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nZ  zones (veins, springs, fertile, sunny)\nR  rotate     Esc  cancel     X  remove\nThe menu does not pause the game\nMachines: use twice to pick a recipe\nP  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var menus: Array[BuildMenu] = []
@@ -259,6 +260,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	var world: World = players[0].world
 	for p in players:
 		_draw_o2_bar(cam, world, p)
+	_draw_zone_tags(cam, world)
 	_draw_ghost_tags(cam)
 	var cells := {}
 	for p in players:
@@ -276,6 +278,20 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		_draw_tag(info.name, at, cells[c])
 
 
+## Zone names floating at their centres while the overlay is on.
+func _draw_zone_tags(cam: Camera3D, world: World) -> void:
+	if world.terrain_view.zone_overlay_target < 0.5:
+		return
+	var view := get_viewport().get_visible_rect().grow(-ZONE_TAG_MARGIN)
+	for z in world.gen.zones:
+		var c: Vector2i = z.centre
+		var h := world.terrain_view.height_at_px(world.center_of(c)) + TAG_M
+		var pos := Space.to_3d(world.center_of(c), h)
+		if cam.is_position_behind(pos):
+			continue
+		var at := cam.unproject_position(pos)
+		if view.has_point(at):
+			_draw_tag(z.name, at, WorldGen.ZONES[z.type].color)
 ## The tag over each placement ghost: the building's name when it fits, the reason when it doesn't.
 func _draw_ghost_tags(cam: Camera3D) -> void:
 	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
@@ -283,6 +299,10 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 			continue
 		var err := g.player.ghost_error()
 		var text: String = Buildings.def(g.player.placing_id).name if err == "" else err
+		if err == "":
+			var bonus := Buildings.zone_bonus_text(g.player.placing_id, g.player.world.gen,
+				Buildings.footprint(g.player.placing_id, g.player.ghost_anchor(), g.player.placing_rot))
+			text += "  " + bonus if bonus != "" else ""
 		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
 		_draw_tag(text, cam.unproject_position(g.tag_position()), col)
 

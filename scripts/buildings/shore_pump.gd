@@ -13,9 +13,9 @@ func _on_setup() -> void:
 	box_height = 30.0
 
 
-## Speed multiplier from the ground (springs, later). 1 = no bonus.
+## Speed multiplier from the ground: +50% in a spring zone. 1 = no bonus.
 func rate_mult() -> float:
-	return 1.0
+	return zone_mult
 
 
 func is_full() -> bool:
@@ -42,7 +42,8 @@ func interact(player: Player) -> String:
 
 
 func info_text() -> String:
-	return "Shore pump: %d/%d water" % [storage.count("water"), CAPACITY]
+	var bonus := bonus_text()
+	return "Shore pump: %d/%d water%s" % [storage.count("water"), CAPACITY, "  (%s)" % bonus if bonus != "" else ""]
 
 
 func _draw() -> void:

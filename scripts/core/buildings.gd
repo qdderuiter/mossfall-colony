@@ -64,6 +64,33 @@ const DEFS := {
 		"color": Color(0.45, 0.60, 0.75),
 		"info": "Parts: frames, circuits, hull panels, power cells, lenses. Use to load inputs and collect goods; use again to pick a recipe.",
 	},
+	"vein_extractor": {
+		"category": "extraction",
+		"name": "Vein extractor",
+		"cost": {"iron_plate": 10, "aluminium": 4, "copper_wire": 6},
+		"script": "res://scripts/buildings/vein_extractor.gd",
+		"model": "res://assets/models/buildings/vein_extractor.glb",
+		"power": 6,
+		"place": "zone_vein",
+		"size": Vector2i(2, 2),
+		"unlock": {"item": "aluminium"},
+		"color": Color(0.80, 0.62, 0.30),
+		"info": "Place inside a vein zone (press Z). Mines that vein's ore forever into its own storage. Use to collect.",
+	},
+	"grow_dome": {
+		"category": "life",
+		"name": "Grow dome",
+		"cost": {"glass": 8, "iron_plate": 4, "regolith": 6},
+		"script": "res://scripts/buildings/grow_dome.gd",
+		"model": "res://assets/models/buildings/grow_dome.glb",
+		"power": 3,
+		"machine": "grow_dome",
+		"size": Vector2i(2, 2),
+		"unlock": {"item": "glass"},
+		"zone_bonus": {"zone": "fertile", "mult": 1.5},
+		"color": Color(0.45, 0.75, 0.50),
+		"info": "Turns water into biomass for oxygen and food. Grows 50% faster in fertile ground.",
+	},
 	"drill": {
 		"category": "extraction",
 		"name": "Drill",
@@ -93,8 +120,9 @@ const DEFS := {
 		"script": "res://scripts/buildings/shore_pump.gd",
 		"model": "res://assets/models/buildings/shore_pump.glb",
 		"power": 2,
+		"zone_bonus": {"zone": "spring", "mult": 1.5},
 		"color": Color(0.30, 0.62, 0.70),
-		"info": "Place on land next to water. Pumps 1 water every 2 seconds into its own tank. Use to collect.",
+		"info": "Place on land next to water. Pumps 1 water every 2 seconds into its own tank, 50% faster in a spring. Use to collect.",
 	},
 	"drone_hub": {
 		"category": "logistics",
@@ -112,9 +140,10 @@ const DEFS := {
 		"cost": {"regolith": 4, "iron_plate": 6},
 		"script": "res://scripts/buildings/solar.gd",
 		"model": "res://assets/models/buildings/solar.glb",
+		"zone_bonus": {"zone": "sunny", "mult": 1.25},
 		"color": Color(0.25, 0.35, 0.60),
 		"power_make": 8,
-		"info": "Makes up to 8 power in daylight, nothing at night.",
+		"info": "Makes up to 8 power in daylight, nothing at night. 25% more on a sunny flat.",
 	},
 	"battery": {
 		"category": "power",
@@ -278,3 +307,24 @@ func unlock_hint(id: String, seen: Dictionary) -> String:
 	if is_unlocked(id, seen):
 		return ""
 	return "Make %s to unlock" % Items.item_name(unlock_of(id).item)
+
+
+## Output multiplier of a building whose footprint covers `cells`: its `zone_bonus` applies when
+## most of the cells lie in that zone type, otherwise 1.0.
+func zone_mult(id: String, gen: WorldGen, cells: Array[Vector2i]) -> float:
+	var bonus: Dictionary = def(id).get("zone_bonus", {})
+	if bonus.is_empty() or cells.is_empty():
+		return 1.0
+	var inside := 0
+	for c in cells:
+		if gen.zone_at(c).get("type", "") == bonus.zone:
+			inside += 1
+	return bonus.mult if inside * 2 > cells.size() else 1.0
+
+
+## Short tag such as "+25% sunny flat" for the zone bonus a building gets on `cells`, "" when none.
+func zone_bonus_text(id: String, gen: WorldGen, cells: Array[Vector2i]) -> String:
+	var mult := zone_mult(id, gen, cells)
+	if mult == 1.0:
+		return ""
+	return "+%d%% %s" % [roundi((mult - 1.0) * 100.0), WorldGen.ZONES[def(id).zone_bonus.zone].name]

@@ -186,11 +186,14 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 				return "Place it on a deposit"
 			if Items.is_tree(gen.deposits[c].type):
 				return "Chop the tree instead"
+		elif rule == "zone_vein":
+			if gen.deposits.has(c) and Items.is_tree(gen.deposits[c].type):
+				return "Chop the tree instead"  # other deposits are covered, not an obstacle
 		elif gen.deposits.has(c):
 			return "Clear the deposit first"
 	if rule == "water_edge" and not cells.any(_touches_water):
 		return "Needs water next to it"
-	if rule == "zone_vein" and not cells.any(_in_vein_zone):
+	if rule == "zone_vein" and not _one_vein_zone(cells):
 		return "Needs a vein zone"
 	var size := Buildings.size_of(id, rot)
 	var rect := Rect2(center_of(anchor) - Vector2.ONE * TILE / 2.0, Vector2(size) * TILE).grow(-2)
@@ -214,9 +217,12 @@ func _touches_water(c: Vector2i) -> bool:
 	return false
 
 
-## Zones come with the zone generation; until it exists nothing is a vein.
-func _in_vein_zone(c: Vector2i) -> bool:
-	return gen.has_method("zone_at") and gen.call("zone_at", c).get("type", "") == "vein"
+## Do all `cells` lie in the same vein zone?
+func _one_vein_zone(cells: Array[Vector2i]) -> bool:
+	var first := gen.zone_at(cells[0])
+	if first.get("type", "") != "vein":
+		return false
+	return cells.all(func(c: Vector2i) -> bool: return gen.zone_at(c).get("id", -1) == first.id)
 
 
 func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
@@ -230,6 +236,13 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 		gen.deposits.erase(anchor)
 		_erase_resource(anchor)
 		terrain_view.update_deposit(anchor)
+	elif Buildings.place_rule(id) == "zone_vein":  # an extractor covers deposits under it
+		for c in Buildings.footprint(id, anchor, rot):
+			if gen.deposits.has(c):
+				_drilled[c] = gen.deposits[c].duplicate()
+				gen.deposits.erase(c)
+				_erase_resource(c)
+				terrain_view.update_deposit(c)
 	b.setup(id, anchor, self, rot)
 	buildings[anchor] = b
 	for c in b.cells():
@@ -247,6 +260,13 @@ func remove_building(cell: Vector2i) -> Building:
 	buildings.erase(b.cell)
 	for c in b.cells():
 		_occupied.erase(c)
+	if Buildings.place_rule(b.id) == "zone_vein":
+		for c in b.cells():
+			if _drilled.has(c):
+				gen.deposits[c] = _drilled[c]
+				_drilled.erase(c)
+				_set_deposit_tile(c)
+				terrain_view.update_deposit(c)
 	if "deposit_type" in b:
 		var t: String = b.get("deposit_type")
 		gen.deposits[b.cell] = _drilled.get(b.cell, {"type": t, "hits": Items.DEPOSITS[t].hits, "size": 1, "jitter": 0})
