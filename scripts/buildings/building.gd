@@ -70,6 +70,43 @@ func take_output(amount: int) -> Dictionary:
 	return {}
 
 
+## Items this building asks drones to bring: item -> how many it has room for and wants now.
+func wants() -> Dictionary:
+	return {}
+
+
+## Items drones may take from here, item -> count. Producers offer their storage; crates only
+## when a machine asks (see Logistics), so `has_output` stays false for them.
+func output_counts() -> Dictionary:
+	var out := {}
+	if storage == null:
+		return out
+	for s in storage.slots:
+		if s != null:
+			out[s.id] = out.get(s.id, 0) + s.count
+	return out
+
+
+## Does this building have something drones can pick up (producer or storage)?
+func has_offer() -> bool:
+	return not output_counts().is_empty() and (has_output() or is_storage())
+
+
+## Does this storage take this item first (a silo with a matching filter)?
+func prefers_item(_item: String) -> bool:
+	return false
+
+
+## Removes up to `amount` of one item from storage. Returns how many were taken.
+func take_item(item: String, amount: int) -> int:
+	return storage.remove(item, amount) if storage != null else 0
+
+
+## Short status for the HUD tag: "No input", "Output full" ... "" when all is well.
+func status_text() -> String:
+	return ""
+
+
 ## Plain storage (crates, the pod) gets deliveries only after machines that use the item.
 func is_storage() -> bool:
 	return false

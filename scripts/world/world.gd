@@ -54,6 +54,7 @@ var buildings := {}  # Vector2i -> Building
 var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, restored on removal
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
+var logistics := Logistics.new()
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
 
@@ -216,6 +217,7 @@ func remove_building(cell: Vector2i) -> Building:
 	if b == null:
 		return null
 	buildings.erase(cell)
+	logistics.forget(b)
 	if "deposit_type" in b:
 		var t: String = b.get("deposit_type")
 		gen.deposits[cell] = _drilled.get(cell, {"type": t, "hits": Items.DEPOSITS[t].hits, "size": 1, "jitter": 0})

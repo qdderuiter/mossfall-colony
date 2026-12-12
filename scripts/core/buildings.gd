@@ -61,7 +61,7 @@ const DEFS := {
 		"model": "res://assets/models/buildings/drone_hub.glb",
 		"power": 2,
 		"color": Color(0.55, 0.70, 0.78),
-		"info": "2 drones carry items from drills and smelters within 8 tiles to the nearest crate.",
+		"info": "3 drones carry items between drills, machines and crates within 10 tiles: producers to machines that need them, the rest to storage.",
 	},
 	"solar": {
 		"name": "Solar panel",
