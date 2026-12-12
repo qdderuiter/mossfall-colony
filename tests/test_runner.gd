@@ -723,9 +723,11 @@ func _test_menus() -> void:
 		labels.append(b.text)
 	check(labels == ["SINGLE PLAYER", "MULTIPLAYER", "SETTINGS", "QUIT"], "main menu has the four options %s" % [labels])
 	check(not menu.buttons.has("continue") and not menu.buttons.has("load"), "no Continue or Load game without a save")
+	check(menu.buttons.values().all(func(b: NeonButton) -> bool: return b.subtitle != ""), "every main menu button has a subtitle")
+	check(menu._panel == null and menu._menu.get_child(0) is OrbitPath, "the orbit line sits behind the main menu buttons")
 	menu._on_settings()
 	await get_tree().process_frame
-	check(menu._panel != null and not menu._menu.visible, "settings panel opens in place of the menu")
+	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
 	menu._close_panel()
 	check(menu._panel == null and menu._menu.visible, "back closes the settings panel")
 	menu.queue_free()
@@ -737,6 +739,11 @@ func _test_menus() -> void:
 	check(menu2.buttons.has("continue") and menu2.buttons.has("load") and menu2.buttons.keys()[0] == "continue", "with a save the main menu shows Continue first, and Load game")
 	menu2._on_load()
 	await get_tree().process_frame
+	var load_list: SaveSlotList = menu2._panel.get_child(0).get_child(1)
+	var ys := {}
+	for card: NeonButton in load_list.buttons.values():
+		ys[card.get_global_rect().position.y] = true
+	check(load_list.buttons.size() == 4 and ys.size() == 1 and load_list.buttons[0] is SlotCard, "four save slots lay out as one row of cards")
 	check(menu2._panel != null and not menu2._menu.visible, "Load game opens the slot panel")
 	menu2.queue_free()
 	SaveSystem.delete(1)
@@ -1826,6 +1833,9 @@ func _test_pause_menu() -> void:
 	pm._unhandled_input(esc)
 	check(pm.is_open and GameClock.speed_index == 0 and GameSession.menu_open, "Esc opens the pause menu and stops time")
 	check(pm._root.visible, "the menu is visible")
+	check(pm.panel is GlassPanel and pm.panel.is_visible_in_tree(), "the pause menu panel is a GlassPanel")
+	check(pm._card.visible, "the colony card shows in a run")
+	check(pm._shade.material is ShaderMaterial and (pm._shade.material as ShaderMaterial).shader != null, "the pause blur shader loads")
 	pm._unhandled_input(esc)
 	check(not pm.is_open and GameClock.speed_index == 2 and not GameSession.menu_open, "Esc again closes it and restores the speed")
 	p.start_placing("crate")

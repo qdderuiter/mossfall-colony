@@ -60,7 +60,7 @@ func _draw() -> void:
 		draw_circle(Vector2(s.x * 0.5, lift + 190), 120.0 - i * 18.0, Color(accent, (0.015 + 0.02 * _hover)))
 	var outline := pts.duplicate()
 	outline.append(pts[0])
-	var border := accent if selected else Color(MenuTheme.CYAN, 0.25 + 0.5 * _hover)
+	var border := accent if selected else Color(MenuTheme.SUN, 0.25 + 0.5 * _hover)
 	draw_polyline(outline, border, 3.0 if selected else 1.5, true)
 	# Pedestal and character preview.
 	var base := Vector2(s.x * 0.5, lift + 250)

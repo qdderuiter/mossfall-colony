@@ -4,16 +4,21 @@ extends Control
 const VERSION := "PROTOTYPE 0.2"
 const CHARACTER_SELECT := "res://scenes/menu/character_select.tscn"
 const GAME := "res://scenes/main.tscn"
-const MENU_TOP := 400.0  # y of the button column, and its gap
-const MENU_GAP := 16
-const MENU_TOP_SAVES := 372.0  # the same with the two extra buttons, which need the room
-const MENU_GAP_SAVES := 12
-const LOAD_PANEL_TOP := 320.0  # the slot list is tall, so its panel sits higher than the other panels
+const MENU_LEFT := 110.0  # x of the button column before the orbit bend
+const MENU_TOP := 388.0  # y of the button column, and its gap
+const MENU_GAP := 12
+const MENU_TOP_SAVES := 330.0  # the same with the two extra buttons, which need the room
+const MENU_GAP_SAVES := 6
+const LOAD_PANEL_TOP := 322.0  # the slot cards are tall, so their panel sits higher than the other panels
+const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
+const SUBTITLES := {
+	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",
+	"multi": "Soon: bring a friend", "settings": "Sound and screen", "quit": "See you in orbit"}
 
 var buttons: Dictionary = {}  # name -> NeonButton
-var _menu: VBoxContainer
+var _menu: Control
 var _title: Control
-var _panel: PanelContainer  # the open sub-panel (settings / multiplayer), if any
+var _panel: GlassPanel  # the open sub-panel (settings / multiplayer), if any
 var _telemetry: Label
 var _telemetry_time := 0.0
 
@@ -34,23 +39,21 @@ func _build_title() -> void:
 	var box := VBoxContainer.new()
 	box.position = Vector2(110, 120)
 	box.add_theme_constant_override("separation", 0)
-	box.add_child(MenuTheme.label("COLONY  LOG  //  UNCHARTED  WORLD", 15, MenuTheme.CYAN, 6))
+	box.add_child(MenuTheme.label("COLONY  LOG  //  UNCHARTED  WORLD", 15, MenuTheme.TEAL, 6))
 	var t1 := MenuTheme.label("PLANET COLONY", 74, MenuTheme.TEXT, 8, 0.6)
-	t1.add_theme_color_override("font_shadow_color", Color(0.3, 0.85, 1.0, 0.35))
+	t1.add_theme_color_override("font_shadow_color", Color(1.0, 0.6, 0.3, 0.12))
 	t1.add_theme_constant_override("shadow_offset_x", 0)
 	t1.add_theme_constant_override("shadow_offset_y", 0)
 	t1.add_theme_constant_override("shadow_outline_size", 18)
 	box.add_child(t1)
-	var t2 := MenuTheme.label("S U R V I V O R", 34, MenuTheme.GOLD, 10, 0.3)
+	var t2 := MenuTheme.label("S U R V I V O R", 34, MenuTheme.SUN, 10, 0.3)
 	t2.add_theme_color_override("font_shadow_color", Color(1.0, 0.7, 0.3, 0.3))
 	t2.add_theme_constant_override("shadow_outline_size", 14)
 	box.add_child(t2)
 	var line := Control.new()
-	line.custom_minimum_size = Vector2(560, 22)
-	line.draw.connect(func():
-		line.draw_line(Vector2(0, 12), Vector2(180, 12), MenuTheme.CYAN, 2.0)
-		line.draw_line(Vector2(190, 12), Vector2(560, 12), Color(MenuTheme.CYAN, 0.2), 1.0)
-		line.draw_rect(Rect2(180, 9, 6, 6), MenuTheme.GOLD))
+	line.custom_minimum_size = Vector2(BAR_SIZE.x, 26)
+	line.draw.connect(func() -> void:
+		MenuTheme.draw_gradient_bar(line, Rect2(0, 12, BAR_SIZE.x, BAR_SIZE.y), MenuTheme.SUN, MenuTheme.CORAL))
 	box.add_child(line)
 	add_child(box)
 	_title = box
@@ -58,9 +61,8 @@ func _build_title() -> void:
 
 func _build_menu() -> void:
 	var saves := SaveSystem.has_any()
-	_menu = VBoxContainer.new()
-	_menu.position = Vector2(126, MENU_TOP_SAVES if saves else MENU_TOP)
-	_menu.add_theme_constant_override("separation", MENU_GAP_SAVES if saves else MENU_GAP)
+	_menu = Control.new()
+	_menu.position = Vector2(MENU_LEFT, MENU_TOP_SAVES if saves else MENU_TOP)
 	add_child(_menu)
 	var items := []
 	if saves:
@@ -73,14 +75,34 @@ func _build_menu() -> void:
 		["settings", "SETTINGS", _on_settings],
 		["quit", "QUIT", _on_quit],
 	])
+	var gap := MENU_GAP_SAVES if saves else MENU_GAP
+	var rows: Array[NeonButton] = []
+	var orbit := OrbitPath.new()
+	_menu.add_child(orbit)
 	var n := 1
 	for it in items:
 		var b := NeonButton.new(it[1], "%02d" % n)
+		b.subtitle = SUBTITLES[it[0]]
 		b.pressed.connect(it[2])
+		var t := float(n - 1) / maxf(float(items.size() - 1), 1.0)
+		b.position = Vector2(OrbitPath.offset_at(t), float(n - 1) * (NeonButton.HEIGHT + gap))
+		b.size = b.custom_minimum_size
 		_menu.add_child(b)
 		buttons[it[0]] = b
+		rows.append(b)
 		n += 1
 	buttons.multi.tag = "SOON"
+	if saves:
+		buttons.continue.subtitle = _continue_subtitle()
+	orbit.setup(rows)
+
+
+## "Back to Day 6, 08:05" for the newest save.
+func _continue_subtitle() -> String:
+	var info := SaveSystem.summary(SaveSystem.newest_slot())
+	if info.has("day"):
+		return "Back to Day %d, %02d:%02d" % [info.day, info.minutes / 60, info.minutes % 60]
+	return SUBTITLES.continue
 
 
 func _build_hud_details() -> void:
@@ -89,7 +111,7 @@ func _build_hud_details() -> void:
 	frame.mouse_filter = MOUSE_FILTER_IGNORE
 	frame.draw.connect(func():
 		var s := frame.size
-		var c := Color(MenuTheme.CYAN, 0.5)
+		var c := Color(MenuTheme.SUN, 0.4)
 		var m := 28.0
 		var l := 46.0
 		for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
@@ -107,7 +129,7 @@ func _build_hud_details() -> void:
 	hint.set_anchors_preset(PRESET_BOTTOM_LEFT)
 	hint.position = Vector2(60, -94)
 	add_child(hint)
-	_telemetry = MenuTheme.label("", 13, Color(MenuTheme.CYAN, 0.7), 3)
+	_telemetry = MenuTheme.label("", 13, Color(MenuTheme.TEAL, 0.7), 3)
 	_telemetry.set_anchors_preset(PRESET_TOP_RIGHT)
 	_telemetry.grow_horizontal = GROW_DIRECTION_BEGIN
 	_telemetry.position = Vector2(-60, 56)
@@ -131,6 +153,8 @@ func _intro() -> void:
 	tw.tween_property(_title, "position:x", _title.position.x, 0.8).from(_title.position.x - 40)
 	var i := 0
 	for b in _menu.get_children():
+		if not b is NeonButton:
+			continue
 		b.modulate.a = 0.0
 		tw.tween_property(b, "modulate:a", 1.0, 0.45).set_delay(0.35 + i * 0.09)
 		i += 1
@@ -183,10 +207,12 @@ func _on_multi() -> void:
 	var info := MenuTheme.label("Local co-op is on the way: two colonists on one\nscreen, keyboard and gamepads. Online play with\nfriends comes after that.", 18, MenuTheme.TEXT, 1)
 	box.add_child(info)
 	var local := NeonButton.new("LOCAL CO-OP")
+	local.subtitle = "Two colonists, one screen"
 	local.disabled = true
 	local.tag = "SOON"
 	box.add_child(local)
 	var online := NeonButton.new("ONLINE")
+	online.badge_color = MenuTheme.BADGE_COLORS[3]
 	online.disabled = true
 	online.tag = "LATER"
 	box.add_child(online)
@@ -242,12 +268,12 @@ var _return_focus: Control
 ## Swaps the main buttons for a panel in the same spot. Returns its content box.
 func _open_panel(title: String, from: Control) -> VBoxContainer:
 	_return_focus = from
-	_panel = PanelContainer.new()
+	_panel = GlassPanel.new()
 	_panel.position = Vector2(110, 350)
 	_panel.custom_minimum_size = Vector2(520, 0)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
-	box.add_child(MenuTheme.label(title, 28, MenuTheme.CYAN, 8, 0.4))
+	box.add_child(MenuTheme.title_row(title))
 	_panel.add_child(box)
 	add_child(_panel)
 	_menu.visible = false
@@ -260,6 +286,8 @@ func _open_panel(title: String, from: Control) -> VBoxContainer:
 
 func _add_back(box: VBoxContainer) -> void:
 	var back := NeonButton.new("BACK")
+	back.subtitle = "Back to the orbit"
+	back.badge_color = MenuTheme.BADGE_COLORS[2]
 	back.pressed.connect(_close_panel)
 	box.add_child(back)
 	back.grab_focus.call_deferred()
