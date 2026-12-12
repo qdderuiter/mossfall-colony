@@ -62,7 +62,9 @@ func _deliver(dt: float) -> void:
 	if dest == null:
 		_fly_to(home, dt)  # nowhere to put it; wait at home
 	elif _fly_to(dest.global_position + Vector2(0, -30), dt):
+		var before := cargo
 		cargo = dest.deliver(cargo_id, cargo)
+		hub.world.goal_event.emit("drone_delivery", before - cargo)
 		if cargo == 0:
 			cargo_id = ""
 			dest = null

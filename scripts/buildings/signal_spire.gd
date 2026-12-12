@@ -82,6 +82,7 @@ func _tick(dt: float) -> void:
 		charge = charge_seconds()
 		signal_sent = true
 		world.colony.signal_sent = true
+		world.goal_event.emit("signal_sent", 1)
 
 
 ## Loads the parts the player carries.

@@ -10,6 +10,10 @@ signal deposit_restored(cell: Vector2i)
 signal building_placed(b: Building)
 signal building_removed(b: Building)
 signal item_seen(item: String)
+## A machine finished a batch: `n` of `item` went to its output.
+signal item_made(item: String, n: int)
+## Something happened that the colony log may be waiting for (see GoalTracker.note).
+signal goal_event(event: String, n: int)
 
 const TILE := 64
 const WATER_SOURCE := 0
@@ -52,6 +56,7 @@ var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by spr
 var power := PowerGrid.new()
 var colony := Colony.new()
 var logistics := Logistics.new()
+var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
 
@@ -146,7 +151,7 @@ func _process(delta: float) -> void:
 
 
 ## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power,
-## the settlers, changed deposits and loose pickups. Zones and logistics jobs are rebuilt from the
+## the settlers, changed deposits, loose pickups and the colony log. Zones and logistics jobs are rebuilt from the
 ## seed and the buildings, not saved.
 func snapshot() -> Dictionary:
 	var list: Array[Dictionary] = []
@@ -158,7 +163,7 @@ func snapshot() -> Dictionary:
 			drops.append(p.to_save())
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "colony": colony.to_save(),
-		"deposits": _deposit_changes(), "pickups": drops}
+		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {}}
 
 
 ## Deposits that differ from the generated map as [x, y, hits] (hits 0 = used up). A deposit under a
@@ -176,6 +181,8 @@ func _deposit_changes() -> Array:
 ## Rebuilds the run from `snapshot` data: removes every building, settler and pickup, then puts the
 ## saved deposits, buildings and pickups back. Version 1 data has no deposits or pickups and leaves them as they are.
 func restore(d: Dictionary) -> void:
+	if goals != null:
+		goals.paused = true  # putting buildings back must not tick goals or pay rewards
 	for b: Building in buildings.values().duplicate():
 		remove_building(b.cell)
 	colony.from_save({})
@@ -192,6 +199,9 @@ func restore(d: Dictionary) -> void:
 	colony.from_save(d.get("colony", {}))
 	if d.has("pickups"):
 		_restore_pickups(d.pickups)
+	if goals != null:
+		goals.paused = false
+		goals.from_save(d.get("goals", {}))
 
 
 ## Sets every deposit to the generated map plus the saved `changes` ([x, y, hits] lists).

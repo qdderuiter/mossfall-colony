@@ -1,0 +1,122 @@
+class_name Goals
+## The colony log's goals: six chapters of small steps that teach the game. Pure data; GoalTracker
+## ticks them off. A chapter opens when every goal of the one before it is done.
+## Row: id, chapter (1-based), title, hint (names the key to press), check, optional count and reward.
+## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
+## {kind: event, name}. `count` is how many are needed (default 1).
+
+const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal"]
+
+const GOALS: Array[Dictionary] = [
+	{"id": "mine_regolith", "chapter": 1, "title": "Mine 10 regolith", "count": 10,
+		"hint": "Face a red rock and hold Space.",
+		"check": {"kind": "collect", "item": "regolith"}},
+	{"id": "mine_iron", "chapter": 1, "title": "Mine 6 iron ore", "count": 6,
+		"hint": "Iron is the dark rusty rock. Hold Space in front of it.",
+		"check": {"kind": "collect", "item": "iron_ore"}},
+	{"id": "build_smelter", "chapter": 1, "title": "Build a smelter",
+		"hint": "Press B, Processing tab, Smelter (15 regolith, 5 iron ore).",
+		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
+	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
+		"hint": "Walk up to the smelter holding iron ore and press Space, then Space again to collect.",
+		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
+	{"id": "stay_alive", "chapter": 1, "title": "Refill oxygen at the crash pod",
+		"hint": "Stand within a few tiles of the pod while your O2 bar is low.",
+		"check": {"kind": "event", "name": "oxygen_refill"}},
+
+	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
+		"hint": "Press B, Extraction tab, Drill. Place it on an ore deposit.",
+		"check": {"kind": "build", "id": "drill"}},
+	{"id": "build_hub", "chapter": 2, "title": "Build a drone hub",
+		"hint": "Press B, Logistics tab, Drone hub. Its drones haul between buildings in range.",
+		"check": {"kind": "build", "id": "drone_hub"}},
+	{"id": "auto_plates", "chapter": 2, "title": "Have drones carry 20 items", "count": 20,
+		"hint": "Put the drill, a smelter and a crate near the hub and let it work.",
+		"check": {"kind": "event", "name": "drone_delivery"}, "reward": {"iron_plate": 6}},
+	{"id": "build_crate", "chapter": 2, "title": "Build a crate or silo to store things",
+		"hint": "Press B, Logistics tab, Storage crate or Silo.",
+		"check": {"kind": "build_any", "ids": ["crate", "silo"]}},
+
+	{"id": "build_solar", "chapter": 3, "title": "Build 2 solar panels", "count": 2,
+		"hint": "Press B, Power tab, Solar panel. Sunny zones (Z) give a bonus.",
+		"check": {"kind": "build", "id": "solar"}},
+	{"id": "build_battery", "chapter": 3, "title": "Build a crystal battery",
+		"hint": "Press B, Power tab, Crystal battery. It needs 4 crystal.",
+		"check": {"kind": "build", "id": "battery"}},
+	{"id": "night_power", "chapter": 3, "title": "Keep power above half through a night",
+		"hint": "Solar stops at night. Batteries carry the grid from 20:00 to 05:00.",
+		"check": {"kind": "event", "name": "night_powered"}},
+	{"id": "zones", "chapter": 3, "title": "Open the zone view with Z",
+		"hint": "Press Z to see veins, springs, fertile and sunny ground.",
+		"check": {"kind": "event", "name": "zones_opened"}},
+
+	{"id": "build_refinery", "chapter": 4, "title": "Build a refinery",
+		"hint": "Needs glass first. Press B, Processing tab, Refinery.",
+		"check": {"kind": "build", "id": "refinery"}},
+	{"id": "first_glass", "chapter": 4, "title": "Make glass",
+		"hint": "Smelter recipe Glass: 2 regolith and 1 salt.",
+		"check": {"kind": "make", "item": "glass"}},
+	{"id": "build_fabricator", "chapter": 4, "title": "Build a fabricator",
+		"hint": "Needs copper wire from a smelter. Press B, Processing tab, Fabricator.",
+		"check": {"kind": "build", "id": "fabricator"}},
+	{"id": "first_circuit", "chapter": 4, "title": "Make a circuit",
+		"hint": "Fabricator recipe Circuit: 3 copper wire, 1 gold bar and 1 glass.",
+		"check": {"kind": "make", "item": "circuit"}, "reward": {"circuit": 2}},
+	{"id": "build_extractor", "chapter": 4, "title": "Build a vein extractor in a vein zone",
+		"hint": "Needs aluminium. Press Z to find a vein zone, then B, Extraction tab.",
+		"check": {"kind": "build", "id": "vein_extractor"}},
+
+	{"id": "build_dome", "chapter": 5, "title": "Grow biomass in a grow dome",
+		"hint": "Press B, Life tab, Grow dome. Feed it water; fertile ground (Z) grows faster.",
+		"check": {"kind": "build", "id": "grow_dome"}},
+	{"id": "build_habitat", "chapter": 5, "title": "Build a habitat dome",
+		"hint": "Needs frames from the fabricator. Press B, Colony tab, Habitat dome.",
+		"check": {"kind": "build", "id": "habitat"}},
+	{"id": "first_settler", "chapter": 5, "title": "Welcome your first settler",
+		"hint": "Settlers arrive in the morning once a habitat has air and food.",
+		"check": {"kind": "event", "name": "settler_arrived"}},
+	{"id": "three_settlers", "chapter": 5, "title": "Grow the colony to 3 settlers", "count": 3,
+		"hint": "Each habitat has 2 beds. Build more homes and keep them fed.",
+		"check": {"kind": "settlers"}},
+
+	{"id": "build_spire", "chapter": 6, "title": "Build the Signal spire",
+		"hint": "Needs a circuit. Press B, Colony tab, Signal spire.",
+		"check": {"kind": "build", "id": "signal_spire"}},
+	{"id": "send_signal", "chapter": 6, "title": "Send the signal",
+		"hint": "Deliver every part to the spire, then keep the power on while it charges.",
+		"check": {"kind": "event", "name": "signal_sent"}},
+]
+
+
+## The goal row with this id ({} if there is none).
+static func row(id: String) -> Dictionary:
+	for g in GOALS:
+		if g.id == id:
+			return g
+	return {}
+
+
+static func chapter_count() -> int:
+	return CHAPTERS.size()
+
+
+## Every goal of chapter `chapter` (1-based), in table order.
+static func in_chapter(chapter: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for g in GOALS:
+		if g.chapter == chapter:
+			out.append(g)
+	return out
+
+
+## How many of this goal are needed.
+static func count_of(g: Dictionary) -> int:
+	return int(g.get("count", 1))
+
+
+## "6 iron plate" style text for a reward bundle.
+static func reward_text(reward: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for item: String in reward:
+		parts.append("%d %s" % [reward[item], Items.item_name(item).to_lower()])
+	return ", ".join(parts)

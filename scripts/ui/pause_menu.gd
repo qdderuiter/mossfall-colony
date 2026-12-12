@@ -86,10 +86,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## True while a player has the build panel, a placement or a recipe panel up: Esc closes those first.
+## True while a player has the build panel, a placement, a recipe panel or the colony log up: Esc closes those first.
 func _something_open() -> bool:
 	for p in get_tree().get_nodes_in_group("players"):
-		if p.build_state != Player.BuildState.NONE or p.panel_machine != null:
+		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open:
 			return true
 	return false
 
