@@ -18,25 +18,30 @@ const RING_W_M := 0.1  # line width (m) of the range outline
 const ALPHA_CUT := 0.4  # sprite pixels more transparent than this are cut away
 const CLUMP_TYPE := "rock"  # the only deposit that gets a grass clump beside it
 const CLUMP_REGION := WorldGen.Region.RED_PLAINS  # and only in the meadow
-const CLUMP_LEAVES := 10  # leaves in the shared clump mesh
-const CLUMP_LEAF_LEN_M := Vector2(0.35, 0.55)  # leaf length range (m)
-const CLUMP_LEAF_HALF_W_M := 0.06  # half the leaf width at its widest (m)
-const CLUMP_LEAF_RISE := 0.5  # first half of a leaf climbs this fraction of its length
-const CLUMP_LEAF_REACH := Vector2(0.4, 0.4)  # horizontal reach of the first and second half, as a fraction of length
-const CLUMP_LEAF_FOLD_M := 0.04  # how far (m) the leaf edges sit below the centre vein
-const CLUMP_ROOT_M := 0.03  # distance (m) of the leaf roots from the clump centre
+const CLUMP_OUTER_LEAVES := Vector2i(5, 7)  # outer leaves in the shared clump mesh (min, max)
+const CLUMP_INNER_LEAVES := 2  # short upright leaves in the centre, for volume
+const CLUMP_LEAF_LEN_M := Vector2(0.25, 0.38)  # outer leaf length range (m)
+const CLUMP_INNER_LEN_M := Vector2(0.2, 0.28)  # inner leaf length range (m)
+const CLUMP_LEAF_W_M := Vector2(0.14, 0.18)  # leaf width at its widest (m)
+const CLUMP_LEAF_PITCH := Vector2(58.0, 74.0)  # degrees above the ground the outer leaves rise
+const CLUMP_INNER_PITCH := Vector2(78.0, 86.0)  # degrees above the ground the inner leaves rise
+const CLUMP_TIP_BEND := Vector2(14.0, 32.0)  # degrees the last part of a leaf bends outward
+const CLUMP_LEAF_SPLIT := 0.62  # fraction of the leaf length where the widest point and the bend sit
+const CLUMP_LEAF_FOLD := 0.22  # how far the leaf edges sit below the centre vein, as a fraction of the width
+const CLUMP_BASE_W := 0.55  # leaf width at the root, as a fraction of the widest width
+const CLUMP_ROOT_M := 0.04  # distance (m) of the outer leaf roots from the clump centre
+const CLUMP_YAW_JITTER := 0.3  # random leaf angle offset, as a fraction of the gap between leaves
 const CLUMP_SEED := 81  # fixed seed so the shared mesh is always the same
-const CLUMP_BASE := Color(0.2, 0.5, 0.32)  # leaf root colour (deep teal green)
-const CLUMP_TIP := Color(0.5, 0.76, 0.32)  # leaf tip colour (fresh green)
-const CLUMP_TEAL_BASE := Color(0.14, 0.46, 0.33)  # root colour of the blue-green leaves
-const CLUMP_TEAL_TIP := Color(0.34, 0.7, 0.48)  # tip colour of the blue-green leaves
-const CLUMP_TEAL_SHARE := 0.25  # share of leaves that are blue-green
-const CLUMP_TINT_VAR := 0.18  # per-leaf brightness variation (+/-)
+const CLUMP_SHADE_ROOT := 0.7  # brightness of a leaf at its root (the inner and lower faces are darker)
+const CLUMP_SHADE_TIP := 1.0  # brightness of a leaf at its tip
+const CLUMP_SHADE_VAR := 0.12  # per-leaf brightness variation (+/-)
+const CLUMP_COLORS: Array[Color] = [Color(0.5, 0.66, 0.22), Color(0.12, 0.44, 0.38)]  # lit leaf colour: yellow-green, teal
+const CLUMP_TEAL_SHARE := 30  # percent of clumps that use the teal material
 const CLUMP_SIDES: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(-0.7, 0.7), Vector2(0.7, 0.7)]  # left, right, front-left, front-right
 const CLUMP_ROCK_R := 0.3  # rock silhouette half width, as a fraction of its sprite width
-const CLUMP_GAP_PX := 20.0  # px between the rock silhouette and the clump centre (leaves reach about 17 px)
+const CLUMP_GAP_PX := 30.0  # px between the rock silhouette and the clump centre (leaves reach about 22 px)
 const CLUMP_JITTER_PX := 6.0  # extra random distance (px) so clumps are not on a ring
-const CLUMP_SCALE := Vector2(0.85, 1.1)  # clump size variation
+const CLUMP_SCALE := Vector2(1.5, 1.9)  # clump size variation (the mesh is about 0.5 m wide, so this reads at game zoom)
 const HASH_X := 73856093  # large primes for the cell hash
 const HASH_Y := 19349663
 const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
@@ -46,7 +51,7 @@ var terrain: TerrainView
 var _props := {}  # Vector2i -> Sprite3D
 var _clumps := {}  # Vector2i -> MeshInstance3D: grass clump beside a plains rock
 var _clump_mesh: ArrayMesh  # shared by every clump, built on first use
-var _clump_mat: StandardMaterial3D
+var _clump_mats: Array[StandardMaterial3D] = []  # one shared material per colour variant
 var _buildings := {}  # Building -> Node3D
 var _glows := {}  # Building -> Array of {mat, base, name, last}: emit_* materials this building drives
 var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this building turns
@@ -128,10 +133,10 @@ func _refresh_clump(cell: Vector2i, info: Dictionary) -> void:
 		mi = MeshInstance3D.new()
 		mi.name = "Clump_%d_%d" % [cell.x, cell.y]
 		mi.mesh = _clump_mesh
-		mi.material_override = _clump_mat
 		add_child(mi)
 		_clumps[cell] = mi
 	var h := ((cell.x * HASH_X) ^ (cell.y * HASH_Y)) & HASH_MASK
+	mi.material_override = _clump_mats[1 if (h >> 16) % 100 < CLUMP_TEAL_SHARE else 0]
 	var side: Vector2 = (CLUMP_SIDES[h % CLUMP_SIDES.size()] as Vector2).normalized()
 	var region: Rect2 = info.region
 	var rock_r: float = region.size.x * float(info.scale) * CLUMP_ROCK_R
@@ -143,34 +148,59 @@ func _refresh_clump(cell: Vector2i, info: Dictionary) -> void:
 	mi.scale = Vector3.ONE * lerpf(CLUMP_SCALE.x, CLUMP_SCALE.y, float((h >> 12) % 8) / 7.0)
 
 
-## Builds the one clump mesh (low-poly folded leaves fanned out radially, flat shaded) and its matte material.
+## Builds the one clump mesh (a rosette of broad, folded low-poly leaves rising steeply, flat shaded) and the
+## two shared materials. Vertex colours hold only the shading; the material gives the hue.
 func _build_clump() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = CLUMP_SEED
 	var verts := PackedVector3Array()
 	var cols := PackedColorArray()
 	var norms := PackedVector3Array()
-	for i in CLUMP_LEAVES:
-		var yaw := TAU * (float(i) + rng.randf_range(-0.25, 0.25)) / CLUMP_LEAVES
+	var outer := rng.randi_range(CLUMP_OUTER_LEAVES.x, CLUMP_OUTER_LEAVES.y)
+	var yaw0 := rng.randf() * TAU
+	for i in outer + CLUMP_INNER_LEAVES:
+		var inner := i >= outer
+		var yaw: float
+		var pitch: float
+		var len: float
+		var root: float
+		if inner:
+			yaw = yaw0 + TAU * (float(i - outer) + rng.randf()) / CLUMP_INNER_LEAVES
+			pitch = deg_to_rad(rng.randf_range(CLUMP_INNER_PITCH.x, CLUMP_INNER_PITCH.y))
+			len = rng.randf_range(CLUMP_INNER_LEN_M.x, CLUMP_INNER_LEN_M.y)
+			root = 0.0
+		else:
+			yaw = yaw0 + TAU * (float(i) + rng.randf_range(-CLUMP_YAW_JITTER, CLUMP_YAW_JITTER)) / outer
+			pitch = deg_to_rad(rng.randf_range(CLUMP_LEAF_PITCH.x, CLUMP_LEAF_PITCH.y))
+			len = rng.randf_range(CLUMP_LEAF_LEN_M.x, CLUMP_LEAF_LEN_M.y)
+			root = CLUMP_ROOT_M
+		var bend := deg_to_rad(rng.randf_range(CLUMP_TIP_BEND.x, CLUMP_TIP_BEND.y))
+		var width := rng.randf_range(CLUMP_LEAF_W_M.x, CLUMP_LEAF_W_M.y) * (0.8 if inner else 1.0)
+		var shade := 1.0 + rng.randf_range(-CLUMP_SHADE_VAR, CLUMP_SHADE_VAR)
 		var dir := Vector3(sin(yaw), 0.0, cos(yaw))
 		var across := Vector3(dir.z, 0.0, -dir.x)
-		var len := rng.randf_range(CLUMP_LEAF_LEN_M.x, CLUMP_LEAF_LEN_M.y)
-		var tint := 1.0 + rng.randf_range(-CLUMP_TINT_VAR, CLUMP_TINT_VAR)
-		var base := dir * CLUMP_ROOT_M
-		var mid := base + dir * len * CLUMP_LEAF_REACH.x + Vector3.UP * len * CLUMP_LEAF_RISE
-		var tip := mid + dir * len * CLUMP_LEAF_REACH.y + Vector3.UP * len * rng.randf_range(-0.05, 0.12)
-		var left := mid - across * CLUMP_LEAF_HALF_W_M - Vector3.UP * CLUMP_LEAF_FOLD_M
-		var right := mid + across * CLUMP_LEAF_HALF_W_M - Vector3.UP * CLUMP_LEAF_FOLD_M
-		var teal := rng.randf() < CLUMP_TEAL_SHARE
-		var from := CLUMP_TEAL_BASE if teal else CLUMP_BASE
-		var to := CLUMP_TEAL_TIP if teal else CLUMP_TIP
-		var c_base := from * tint
-		var c_mid := from.lerp(to, 0.5) * tint
-		var c_tip := to * tint
-		# Four facets per leaf, each with its own vertices so the normals stay flat.
+		var up := Vector3.UP
+		var base := dir * root
+		var d1 := dir * cos(pitch) + up * sin(pitch)
+		var d2 := dir * cos(pitch - bend) + up * sin(pitch - bend)
+		var mid_c := base + d1 * len * CLUMP_LEAF_SPLIT
+		var tip := mid_c + d2 * len * (1.0 - CLUMP_LEAF_SPLIT)
+		var fold := up * width * CLUMP_LEAF_FOLD
+		var hw := width * 0.5
+		var bc := base + fold
+		var bl := base - across * hw * CLUMP_BASE_W
+		var br := base + across * hw * CLUMP_BASE_W
+		var mc := mid_c + fold
+		var ml := mid_c - across * hw
+		var mr := mid_c + across * hw
+		var s_root := CLUMP_SHADE_ROOT * shade
+		var s_mid := lerpf(CLUMP_SHADE_ROOT, CLUMP_SHADE_TIP, 0.6) * shade
+		var s_tip := CLUMP_SHADE_TIP * shade
+		# Six facets per leaf (a folded blade bent at the tip), each with its own vertices so the normals stay flat.
 		var tris: Array = [
-			[base, left, mid, c_base, c_mid, c_mid], [base, mid, right, c_base, c_mid, c_mid],
-			[left, tip, mid, c_mid, c_tip, c_mid], [mid, tip, right, c_mid, c_tip, c_mid]]
+			[bl, bc, mc, s_root, s_root, s_mid], [bl, mc, ml, s_root, s_mid, s_mid],
+			[bc, br, mr, s_root, s_root, s_mid], [bc, mr, mc, s_root, s_mid, s_mid],
+			[ml, mc, tip, s_mid, s_mid, s_tip], [mc, mr, tip, s_mid, s_mid, s_tip]]
 		for t: Array in tris:
 			var a: Vector3 = t[0]
 			var b: Vector3 = t[1]
@@ -179,8 +209,9 @@ func _build_clump() -> void:
 			if n.y < 0.0:
 				n = -n
 			for k in 3:
+				var v: float = t[k + 3]
 				verts.append(t[k])
-				cols.append(t[k + 3])
+				cols.append(Color(v, v, v))
 				norms.append(n)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -189,11 +220,14 @@ func _build_clump() -> void:
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	_clump_mesh = ArrayMesh.new()
 	_clump_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_clump_mat = StandardMaterial3D.new()
-	_clump_mat.vertex_color_use_as_albedo = true
-	_clump_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_clump_mat.roughness = 0.85
-	_clump_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	for col in CLUMP_COLORS:
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_color = col
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.roughness = 0.85
+		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		_clump_mats.append(mat)
 
 
 func add_player(p: Player) -> void:
