@@ -48,6 +48,14 @@ const DEPOSITS := {
 	"tree_palm": {"item": "wood", "hits": 4, "hit_time": 0.8, "color": Color(0.30, 0.50, 0.20), "tree": true},
 }
 
+## Display names of the deposits as the player sees them on the map (the item they drop has its own name).
+const DEPOSIT_NAMES := {
+	"rock": "Rock", "iron": "Iron deposit", "copper": "Copper deposit", "titanium": "Titanium deposit",
+	"coal": "Coal seam", "bauxite": "Bauxite deposit", "plant": "Bio plant", "tree_jungle": "Jungle tree",
+	"crystal": "Crystal", "sulfur": "Sulfur deposit", "gold": "Gold deposit", "uranium": "Uranium deposit",
+	"tree_golden": "Golden tree", "salt": "Salt deposit", "lithium": "Lithium deposit", "tree_palm": "Palm tree",
+}
+
 ## Column order of the two sprite sheets from tools/blender/resource_sprites.py.
 ## Rows are the variants of each type.
 const DEPOSIT_SHEET := ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal",
@@ -83,3 +91,9 @@ func item_color(id: String) -> Color:
 
 func is_tree(deposit_type: String) -> bool:
 	return DEPOSITS.get(deposit_type, {}).get("tree", false)
+
+
+## Name shown for a deposit type on the map.
+func deposit_name(type: String) -> String:
+	return DEPOSIT_NAMES.get(type, type.capitalize())
+

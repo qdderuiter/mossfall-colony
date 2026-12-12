@@ -3,6 +3,7 @@ extends Node
 ##   godot --path . res://tests/screenshot.tscn -- out=/tmp/shot.png seed=42 zoom=1.25
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
+## help=1 opens the H help panel.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 
 var args := {}
@@ -33,6 +34,8 @@ func _ready() -> void:
 		Input.action_press("p1_" + args.walk)
 	else:
 		Input.action_press("p1_use")
+	if args.get("help", "0") == "1":  # help=1 opens the H help panel
+		main.hud._help.visible = true
 	cam.snap_to_target()
 	for i in int(args.get("frames", "90")):
 		await get_tree().process_frame
