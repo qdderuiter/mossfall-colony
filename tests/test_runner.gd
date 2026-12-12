@@ -118,6 +118,7 @@ func _ready() -> void:
 	await _test_sim()
 	await _test_menus()
 	await _test_colony_capture()
+	await _test_deposit_models()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -738,7 +739,7 @@ func _test_3d_shell(main: Node) -> void:
 	check(main.light.sun.light_energy < 0.05 and main.light.env.ambient_light_energy < 0.5, "night dims the sun and the ambient light")
 	main.light.set_daylight(1.0)
 	var any_cell := world.gen.deposits.keys()[0] as Vector2i
-	check(main.views.get_node("Prop_%d_%d" % [any_cell.x, any_cell.y]) != null, "every deposit has a stop-gap sprite")
+	check(main.views.get_node("Prop_%d_%d" % [any_cell.x, any_cell.y]) != null, "every deposit has a stop-gap prop")
 	check(main.views.get_node("Colonist1") != null and main.views.get_child_count() > world.gen.deposits.size(), "colonist and buildings have stop-gap models")
 	_test_rock_clumps(main)
 
@@ -2447,3 +2448,63 @@ func _test_meadow_kit() -> void:
 				id + " uses the shared meadow material")
 			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
 		model.free()
+
+
+## Deposits are lit glTF models grounded on the terrain; mining, covering and restoring leave no residue.
+func _test_deposit_models() -> void:
+	print("Deposit models")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var cell := Vector2i(-1, -1)
+	var tree_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		var kind: String = world.gen.deposits[c].type
+		if cell.x < 0 and kind == "iron" and world.building_at(c) == null:
+			cell = c
+		if tree_cell.x < 0 and Items.is_tree(kind):
+			tree_cell = c
+	check(cell.x >= 0, "seed 42 has an iron deposit")
+	var prop := views._props.get(cell) as Node3D
+	check(prop != null and not ModelLoader.mesh_instances(prop).is_empty() and not prop is Sprite3D, "a deposit cell has a model prop with a mesh")
+	if prop != null:
+		var ground := world.terrain_view.height_at_px((Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (world.sprite_info(cell).jitter as Vector2))
+		check(prop.position.y <= ground + 0.001, "the model never floats above the ground under its centre")
+		for mi in ModelLoader.mesh_instances(prop):
+			check(mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "deposit models cast real shadows")
+	var plant_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "plant":
+			plant_cell = c
+			break
+	if plant_cell.x >= 0:
+		check(views._props[plant_cell] is Node3D and not views._props[plant_cell] is Sprite3D, "plants are models too")
+	if tree_cell.x >= 0:
+		check(views._props[tree_cell] is Sprite3D, "trees keep the sprite fallback")
+	var props_before := views._props.size()
+	var children_before := views.get_child_count()
+	for i in 20:
+		if world.gen.deposits.has(cell):
+			world.hit_deposit(cell)
+	await get_tree().process_frame
+	check(not views._props.has(cell), "mining a deposit out removes its prop")
+	var leftovers := 0
+	for ch in views.get_children():
+		if ch.name == "Prop_%d_%d" % [cell.x, cell.y] and not ch.is_queued_for_deletion():
+			leftovers += 1
+	check(leftovers == 0 and views._props.size() == props_before - 1, "no model is left behind after mining")
+	world.gen.deposits[cell] = {"type": "iron", "hits": 3, "size": 1, "jitter": 0}
+	world.deposit_restored.emit(cell)
+	check(views._props.get(cell) is Node3D, "restoring the deposit brings the model back")
+	var live := 0
+	for ch in views.get_children():
+		if ch.name.begins_with("Prop_%d_%d" % [cell.x, cell.y]) and not ch.is_queued_for_deletion():
+			live += 1
+	check(live == 1, "exactly one model after restore")
+	var crate := world.place_building("crate", cell)
+	if crate != null:
+		check(not views._props.has(cell), "covering a deposit hides its model")
+		world.remove_building(cell)
+		check(views._props.get(cell) is Node3D, "removing the building shows the model again")
+	check(views.get_child_count() >= children_before - 1, "child count stays sane")
+	main.queue_free()
