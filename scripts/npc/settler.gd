@@ -183,7 +183,19 @@ func _local(world_pos: Vector2) -> Vector2:
 	return get_parent().to_local(world_pos) if get_parent() else world_pos
 
 
+## The unmet need, "No air" or "Hungry"; "" when all is well.
+func need_tag() -> String:
+	if not is_instance_valid(home) or not home.is_aired():
+		return "No air"
+	return "Hungry" if hungry else ""
+
+
+func needs_text() -> String:
+	var tag := need_tag()
+	return tag if tag != "" else "fed, with air"
+
+
 ## Name and state in one line, for the tag and for using the settler.
 func status_text() -> String:
 	var what := "at home" if at_home else ("tending the %s" % job.display_name() if job != null and is_tending(job) else "outside")
-	return "%s: %s" % [settler_name, what]
+	return "%s: %s, %s" % [settler_name, what, needs_text()]

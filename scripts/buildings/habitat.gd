@@ -81,6 +81,13 @@ func interact(player: Player) -> String:
 	return "Residents: " + ", ".join(names)
 
 
+## "No air" or "Hungry" while a need is unmet, else "".
+func need_tag() -> String:
+	if not residents.is_empty() and not is_aired():
+		return "No air"
+	return "Hungry" if residents.any(func(s) -> bool: return s.hungry) else ""
+
+
 ## Is a resident indoors (asleep or sitting out a need)?
 func someone_home() -> bool:
 	return residents.any(func(s) -> bool: return s.at_home)

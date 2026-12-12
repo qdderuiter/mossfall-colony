@@ -1162,6 +1162,40 @@ func _test_colony() -> void:
 	world.remove_building(sm2.cell)
 	st.step(0.5)
 	check(st.job == null or st.job.world != null, "a removed machine is dropped")
+
+	print("Settler needs")
+	hab.pantry = 5
+	st.hungry = false
+	st2.hungry = false
+	hab.eat()
+	check(hab.pantry == 3 and not st.hungry and not st2.hungry, "the evening meal takes 1 biomass per resident (%d left)" % hab.pantry)
+	hab.pantry = 1
+	hab.eat()
+	check(hab.pantry == 0 and (st.hungry != st2.hungry), "with 1 biomass left only one resident eats")
+	hab.eat()
+	check(st.hungry and st2.hungry and hab.need_tag() == "Hungry" and st.need_tag() == "Hungry", "an empty pantry leaves both hungry, with a tag")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (10.0 / 24.0 - GameClock.START_TIME)
+	var tend2 := world.place_building("smelter", _spot_near(world, "smelter", hab.cell + Vector2i(4, -2))) as Machine
+	st.job = null
+	for i in 10:
+		st.step(1.0)
+	check(st.at_home and st.job == null and tend2.tended_by == null, "a hungry settler stays home and does not tend")
+	check(st.status_text().contains("Hungry"), "using a hungry settler shows Hungry (%s)" % st.status_text())
+	hab.pantry = 4
+	GameClock.elapsed = GameClock.DAY_LENGTH * (19.5 / 24.0 - GameClock.START_TIME) + GameClock.DAY_LENGTH
+	await get_tree().process_frame  # the evening meal runs on its own
+	check(not st.hungry and not st2.hungry and hab.pantry == 2, "refilled, they eat at 19:00 and are fed again")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (10.0 / 24.0 - GameClock.START_TIME) + 2 * GameClock.DAY_LENGTH
+	for i in 10:
+		st.step(1.0)
+	check(not st.at_home and st.job != null, "fed again, the settler works the next day")
+	# No air: a habitat far from the pod with no oxygen generator.
+	var far3 := world.place_building("habitat", _find_block(world, world.gen.spawn_cell + Vector2i(14, 8), 2, 2)) as Habitat
+	far3.pantry = 10
+	var lone := colony.spawn_settler(far3)
+	check(far3.need_tag() == "No air" and lone.need_tag() == "No air" and not lone.can_work(), "an unaired habitat shows No air and its settler cannot work")
+	lone.step(1.0)
+	check(lone.job == null, "a settler without air gets no job")
 	main.queue_free()
 	await get_tree().process_frame
 

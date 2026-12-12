@@ -300,7 +300,8 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 		return {"name": Items.deposit_name(type), "tree": Items.is_tree(type)}
 	var b := world.building_at(c)
 	if b:
-		return {"name": Buildings.def(b.id).name, "tree": false}
+		var tag: String = b.need_tag() if b is Habitat else ""
+		return {"name": Buildings.def(b.id).name + (" - " + tag if tag != "" else ""), "tree": false}
 	if world.is_water(c):
 		return {"name": "Water", "tree": false}
 	return {}
