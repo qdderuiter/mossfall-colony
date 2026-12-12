@@ -144,11 +144,6 @@ func storage_rank() -> int:
 	return RANK_CRATE if is_storage() else RANK_MACHINE
 
 
-## Items the building asks drones to bring, item -> count. Nothing yet; logistics fills this in.
-func wants() -> Dictionary:
-	return {}
-
-
 ## Can a drone deliver here?
 func accepts_delivery(_item: String) -> bool:
 	return false
