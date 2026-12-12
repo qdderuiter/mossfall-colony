@@ -18,19 +18,25 @@ const RING_W_M := 0.1  # line width (m) of the range outline
 const ALPHA_CUT := 0.4  # sprite pixels more transparent than this are cut away
 const CLUMP_TYPE := "rock"  # the only deposit that gets a grass clump beside it
 const CLUMP_REGION := WorldGen.Region.RED_PLAINS  # and only in the meadow
-const CLUMP_BLADES := 7  # blades in the shared clump mesh
-const CLUMP_BLADE_H_M := Vector2(0.3, 0.5)  # blade height range (m)
-const CLUMP_BLADE_W_M := 0.07  # blade width at the base (m)
-const CLUMP_SPREAD_M := 0.09  # how far (m) blade roots sit from the clump centre
-const CLUMP_LEAN_M := 0.1  # how far (m) a blade tip leans away from its root
+const CLUMP_LEAVES := 10  # leaves in the shared clump mesh
+const CLUMP_LEAF_LEN_M := Vector2(0.35, 0.55)  # leaf length range (m)
+const CLUMP_LEAF_HALF_W_M := 0.06  # half the leaf width at its widest (m)
+const CLUMP_LEAF_RISE := 0.5  # first half of a leaf climbs this fraction of its length
+const CLUMP_LEAF_REACH := Vector2(0.4, 0.4)  # horizontal reach of the first and second half, as a fraction of length
+const CLUMP_LEAF_FOLD_M := 0.04  # how far (m) the leaf edges sit below the centre vein
+const CLUMP_ROOT_M := 0.03  # distance (m) of the leaf roots from the clump centre
 const CLUMP_SEED := 81  # fixed seed so the shared mesh is always the same
-const CLUMP_BASE := Color(0.22, 0.42, 0.14)  # blade root colour (dark green)
-const CLUMP_TIP := Color(0.5, 0.66, 0.22)  # blade tip colour (yellow-green)
+const CLUMP_BASE := Color(0.2, 0.5, 0.32)  # leaf root colour (deep teal green)
+const CLUMP_TIP := Color(0.5, 0.76, 0.32)  # leaf tip colour (fresh green)
+const CLUMP_TEAL_BASE := Color(0.14, 0.46, 0.33)  # root colour of the blue-green leaves
+const CLUMP_TEAL_TIP := Color(0.34, 0.7, 0.48)  # tip colour of the blue-green leaves
+const CLUMP_TEAL_SHARE := 0.25  # share of leaves that are blue-green
+const CLUMP_TINT_VAR := 0.18  # per-leaf brightness variation (+/-)
 const CLUMP_SIDES: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(-0.7, 0.7), Vector2(0.7, 0.7)]  # left, right, front-left, front-right
 const CLUMP_ROCK_R := 0.3  # rock silhouette half width, as a fraction of its sprite width
-const CLUMP_GAP_PX := 6.0  # px between the rock silhouette and the clump centre
-const CLUMP_JITTER_PX := 4.0  # extra random distance (px) so clumps are not on a ring
-const CLUMP_SCALE := Vector2(0.8, 1.2)  # clump size variation
+const CLUMP_GAP_PX := 20.0  # px between the rock silhouette and the clump centre (leaves reach about 17 px)
+const CLUMP_JITTER_PX := 6.0  # extra random distance (px) so clumps are not on a ring
+const CLUMP_SCALE := Vector2(0.85, 1.1)  # clump size variation
 const HASH_X := 73856093  # large primes for the cell hash
 const HASH_Y := 19349663
 const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
@@ -123,7 +129,6 @@ func _refresh_clump(cell: Vector2i, info: Dictionary) -> void:
 		mi.name = "Clump_%d_%d" % [cell.x, cell.y]
 		mi.mesh = _clump_mesh
 		mi.material_override = _clump_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		_clumps[cell] = mi
 	var h := ((cell.x * HASH_X) ^ (cell.y * HASH_Y)) & HASH_MASK
@@ -138,42 +143,56 @@ func _refresh_clump(cell: Vector2i, info: Dictionary) -> void:
 	mi.scale = Vector3.ONE * lerpf(CLUMP_SCALE.x, CLUMP_SCALE.y, float((h >> 12) % 8) / 7.0)
 
 
-## Builds the one clump mesh (crossed, tapered, slightly bent blades) and its matte material.
+## Builds the one clump mesh (low-poly folded leaves fanned out radially, flat shaded) and its matte material.
 func _build_clump() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = CLUMP_SEED
 	var verts := PackedVector3Array()
 	var cols := PackedColorArray()
 	var norms := PackedVector3Array()
-	var idx := PackedInt32Array()
-	for i in CLUMP_BLADES:
-		var yaw := TAU * (float(i) / CLUMP_BLADES) + rng.randf_range(-0.3, 0.3)
+	for i in CLUMP_LEAVES:
+		var yaw := TAU * (float(i) + rng.randf_range(-0.25, 0.25)) / CLUMP_LEAVES
 		var dir := Vector3(sin(yaw), 0.0, cos(yaw))
 		var across := Vector3(dir.z, 0.0, -dir.x)
-		var root := dir * rng.randf_range(0.0, CLUMP_SPREAD_M)
-		var h := rng.randf_range(CLUMP_BLADE_H_M.x, CLUMP_BLADE_H_M.y)
-		var lean := dir * CLUMP_LEAN_M * rng.randf_range(0.5, 1.2)
-		var w := CLUMP_BLADE_W_M * rng.randf_range(0.8, 1.2)
-		var mid := root + lean * 0.3 + Vector3(0.0, h * 0.55, 0.0)
-		var tip := root + lean + Vector3(0.0, h, 0.0)
-		var base := verts.size()
-		verts.append_array([root - across * w, root + across * w, mid - across * w * 0.6, mid + across * w * 0.6, tip])
-		cols.append_array([CLUMP_BASE, CLUMP_BASE, CLUMP_BASE.lerp(CLUMP_TIP, 0.55), CLUMP_BASE.lerp(CLUMP_TIP, 0.55), CLUMP_TIP])
-		for k in 5:
-			norms.append(Vector3.UP)  # soft, even lighting like a meadow
-		idx.append_array([base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4])
+		var len := rng.randf_range(CLUMP_LEAF_LEN_M.x, CLUMP_LEAF_LEN_M.y)
+		var tint := 1.0 + rng.randf_range(-CLUMP_TINT_VAR, CLUMP_TINT_VAR)
+		var base := dir * CLUMP_ROOT_M
+		var mid := base + dir * len * CLUMP_LEAF_REACH.x + Vector3.UP * len * CLUMP_LEAF_RISE
+		var tip := mid + dir * len * CLUMP_LEAF_REACH.y + Vector3.UP * len * rng.randf_range(-0.05, 0.12)
+		var left := mid - across * CLUMP_LEAF_HALF_W_M - Vector3.UP * CLUMP_LEAF_FOLD_M
+		var right := mid + across * CLUMP_LEAF_HALF_W_M - Vector3.UP * CLUMP_LEAF_FOLD_M
+		var teal := rng.randf() < CLUMP_TEAL_SHARE
+		var from := CLUMP_TEAL_BASE if teal else CLUMP_BASE
+		var to := CLUMP_TEAL_TIP if teal else CLUMP_TIP
+		var c_base := from * tint
+		var c_mid := from.lerp(to, 0.5) * tint
+		var c_tip := to * tint
+		# Four facets per leaf, each with its own vertices so the normals stay flat.
+		var tris: Array = [
+			[base, left, mid, c_base, c_mid, c_mid], [base, mid, right, c_base, c_mid, c_mid],
+			[left, tip, mid, c_mid, c_tip, c_mid], [mid, tip, right, c_mid, c_tip, c_mid]]
+		for t: Array in tris:
+			var a: Vector3 = t[0]
+			var b: Vector3 = t[1]
+			var c: Vector3 = t[2]
+			var n := (b - a).cross(c - a).normalized()
+			if n.y < 0.0:
+				n = -n
+			for k in 3:
+				verts.append(t[k])
+				cols.append(t[k + 3])
+				norms.append(n)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_COLOR] = cols
 	arrays[Mesh.ARRAY_NORMAL] = norms
-	arrays[Mesh.ARRAY_INDEX] = idx
 	_clump_mesh = ArrayMesh.new()
 	_clump_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_clump_mat = StandardMaterial3D.new()
 	_clump_mat.vertex_color_use_as_albedo = true
 	_clump_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_clump_mat.roughness = 1.0
+	_clump_mat.roughness = 0.85
 	_clump_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
 

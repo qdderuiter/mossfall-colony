@@ -764,7 +764,7 @@ func _test_rock_clumps(main: Node) -> void:
 	var rock: Node3D = clumps[cell]
 	var ground := Space.to_3d((Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE))
 	var gap := Vector2(rock.position.x - ground.x, rock.position.z - ground.z).length() / Space.PX_TO_M
-	check(gap > 20.0 and gap < 60.0, "a clump sits just outside its rock (%.0f px away)" % gap)
+	check(gap > 30.0 and gap < 90.0, "a clump sits just outside its rock (%.0f px away)" % gap)
 	var before := _live_clump_nodes(views)
 	var saved: Dictionary = world.gen.deposits[cell].duplicate()
 	world.gen.deposits.erase(cell)
