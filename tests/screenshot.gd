@@ -11,6 +11,28 @@ extends Node
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
+## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
+## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
+## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
+## the build ghost right before the capture; everything else is identical to the HUD-on shot.
+## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
+
+## Reference colony layout, in cells relative to the crash pod's cell: [building, rotation, anchor offset].
+## Only buildings that exist in the build menu.
+const COLONY_LAYOUT: Array = [
+	["silo", 0, Vector2i(-5, 1)],
+	["drone_hub", 0, Vector2i(-4, -1)],
+	["smelter", 0, Vector2i(-3, 0)],
+	["solar", 0, Vector2i(-3, 2)],
+	["solar", 0, Vector2i(-2, 2)],
+	["battery", 0, Vector2i(-1, 2)],
+	["crate", 0, Vector2i(-7, 2)],
+	["burner_gen", 1, Vector2i(-6, 3)],
+]
+## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
+const COLONY_PLAYER := Vector2(-5.9, 1.6)
+const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
+const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 
 var args := {}
 
@@ -28,13 +50,17 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
-	GameClock.elapsed = float(args.get("elapsed", "0"))
+	var colony: bool = args.get("colony", "0") == "1"
+	GameClock.elapsed = float(args.get("elapsed", str(NOON_ELAPSED) if colony else "0"))
 	if args.has("region"):
 		_go_to_region(main, args.region)
 	if args.get("vein", "0") == "1":  # vein=1: a vein extractor in the nearest iron vein
 		_zone_demo(main, "vein_extractor", "vein", "iron")
 	elif args.get("dome", "0") == "1":  # dome=1: a grow dome in the nearest fertile zone
 		_zone_demo(main, "grow_dome", "fertile", "")
+	elif colony:  # no input: the paused scene stays identical between shots
+		place_colony(main.world, main.get_node("Logic/Objects/Player1"))
+		GameClock.set_speed_index(0)
 	elif args.get("demo", "0") == "1":
 		_demo_base(main)
 	elif args.get("demo", "0") == "pump":  # a shore pump at the nearest lake edge
@@ -70,9 +96,41 @@ func _ready() -> void:
 		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
 		main.hud.goal_overlay.toasts[0].age = GoalOverlay.TOAST_SECONDS * 0.5  # fully faded in, whatever the frame time
 		await get_tree().process_frame
+	if args.get("clean", "0") == "1":
+		_hide_overlays(main)
+		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(args.get("out", "/tmp/shot.png"))
 	get_tree().quit()
+
+
+## Hides every CanvasLayer (HUD, name tags, pause menu) and the build ghosts, for the clean=1 capture.
+func _hide_overlays(main: Node) -> void:
+	for n in main.find_children("*", "CanvasLayer", true, false):
+		(n as CanvasLayer).visible = false
+	for g in get_tree().get_nodes_in_group("build_ghosts"):
+		(g as Node3D).visible = false
+
+
+## Places COLONY_LAYOUT round the crash pod and stands the player left of the silo. Returns the buildings placed.
+static func place_colony(world: World, player: Player) -> Array[Building]:
+	var placed: Array[Building] = []
+	var spawn := world.gen.spawn_cell
+	for entry: Array in COLONY_LAYOUT:
+		var id: String = entry[0]
+		var anchor: Vector2i = spawn + (entry[2] as Vector2i)
+		var spot := Vector2i(-1, -1)  # the listed anchor, else the nearest free one (a rock may sit there)
+		for r in range(0, COLONY_SLACK + 1):
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					var c := anchor + Vector2i(dx, dy)
+					if spot.x < 0 and maxi(absi(dx), absi(dy)) == r and world.placement_error(id, c, entry[1]) == "":
+						spot = c
+		if spot.x >= 0:
+			placed.append(world.place_building(id, spot, entry[1]))
+	player.global_position = world.center_of(spawn) + COLONY_PLAYER * World.TILE
+	player.facing = Vector2.DOWN
+	return placed
 
 
 ## Places `id` on a free cell of the zone of `type` (and `ore`) nearest the crash site and stands beside it.

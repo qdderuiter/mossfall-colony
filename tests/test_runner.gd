@@ -114,6 +114,7 @@ func _ready() -> void:
 	await _test_goals()
 	await _test_sim()
 	await _test_menus()
+	await _test_colony_capture()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -2343,3 +2344,24 @@ func _linear_albedo(model: Node, node_name: String) -> Color:
 
 func _same_colour(a: Color, b: Color) -> bool:
 	return absf(a.r - b.r) < SOLAR_TOLERANCE and absf(a.g - b.g) < SOLAR_TOLERANCE and absf(a.b - b.b) < SOLAR_TOLERANCE
+
+
+## #99: the reference colony layout used by tests/screenshot.gd colony=1 places its buildings and the player.
+func _test_colony_capture() -> void:
+	print("Colony capture layout")
+	var main := await _fresh_run()
+	var shot: GDScript = load("res://tests/screenshot.gd")
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	var placed: Array[Building] = shot.place_colony(main.world, player)
+	var counts := {}
+	for b in placed:
+		counts[b.id] = counts.get(b.id, 0) + 1
+	for entry: Array in shot.COLONY_LAYOUT:
+		check(Buildings.DEFS.has(entry[0]), "colony layout uses an existing building: " + str(entry[0]))
+		check(not str(entry[0]).contains("oxygen"), "colony layout has no oxygen building: " + str(entry[0]))
+	check(counts.get("silo", 0) == 1, "colony layout places the silo")
+	check(counts.get("solar", 0) == 2, "colony layout places two solar panels")
+	check(counts.get("battery", 0) == 1, "colony layout places the battery")
+	check(counts.get("drone_hub", 0) == 1, "colony layout places the drone hub")
+	var silo: Building = main.world.find_building("silo")
+	check(silo != null and player.global_position.x < silo.global_position.x, "the player stands left of the silo")
