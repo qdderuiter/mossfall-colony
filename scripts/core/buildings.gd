@@ -152,7 +152,7 @@ const DEFS := {
 		"script": "res://scripts/buildings/battery.gd",
 		"model": "res://assets/models/buildings/battery.glb",
 		"color": Color(0.85, 0.65, 0.25),
-		"info": "Stores 300 spare power for the night.",
+		"info": "Stores 600 spare power for the night.",
 	},
 	"burner_gen": {
 		"category": "power",

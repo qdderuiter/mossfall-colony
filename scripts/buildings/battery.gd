@@ -1,7 +1,7 @@
 extends Building
 ## Stores spare power. The PowerGrid sets `charge`.
 
-const CAPACITY := 300.0
+const CAPACITY := 600.0  # balance pass: two batteries and a burner carry a mid base through the night
 
 var charge := 0.0
 
