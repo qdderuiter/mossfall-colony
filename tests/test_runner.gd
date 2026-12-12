@@ -31,6 +31,7 @@ func _ready() -> void:
 	print("3D models")
 	_test_models()
 	_test_solar_model()
+	_test_meadow_kit()
 
 	print("Building data")
 	_test_building_data()
@@ -2359,3 +2360,23 @@ func _linear_albedo(model: Node, node_name: String) -> Color:
 
 func _same_colour(a: Color, b: Color) -> bool:
 	return absf(a.r - b.r) < SOLAR_TOLERANCE and absf(a.g - b.g) < SOLAR_TOLERANCE and absf(a.b - b.b) < SOLAR_TOLERANCE
+
+
+## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.
+func _test_meadow_kit() -> void:
+	var material := load("res://assets/models/meadow/meadow.tres") as StandardMaterial3D
+	check(material != null and material.vertex_color_use_as_albedo and material.cull_mode == BaseMaterial3D.CULL_DISABLED,
+		"meadow leaves are double-sided and vertex coloured")
+	for id in ["grass", "tuft", "rosette", "lime", "blossom"]:
+		var model := ModelLoader.instance("res://assets/models/meadow/%s.glb" % id)
+		var meshes := ModelLoader.mesh_instances(model)
+		check(meshes.size() == 1, id + " has one mesh")
+		if meshes.size() == 1:
+			var mesh := meshes[0].mesh
+			var box := mesh.get_aabb()
+			check(meshes[0].transform.is_equal_approx(Transform3D.IDENTITY) and absf(box.position.y) < 0.001,
+				id + " can be instanced at ground level")
+			check(mesh.get_surface_count() == 1 and mesh.surface_get_material(0) == material,
+				id + " uses the shared meadow material")
+			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
+		model.free()

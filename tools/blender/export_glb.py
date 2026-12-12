@@ -7,6 +7,7 @@ the front of a model faces +Z (toward the camera). Cycles bakes colour + normal 
 material group (decimated) for vegetation. Minerals use flat facets with vertex colours.
 Buildings and the colonist keep plain Principled materials.
 
+Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
 import bpy
 import os
@@ -17,6 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(REPO, "assets", "models")
 sys.path.insert(0, HERE)
+import foliage
+
 BAKE_SAMPLES = 16  # low: diffuse colour and normals only need a few samples
 THREADS = 4  # CPU budget for the container
 
@@ -186,7 +189,6 @@ TREE_LEAF_STOPS = {
 def export_tree_cards(kind, outname, tris_trunk=2500, size=1024, seed=0):
 	"""Tree with a baked trunk and a crown of alpha leaf cards (see foliage.py)."""
 	import random as _r
-	import foliage
 	g = _load("resource_sprites.py")
 	stops = TREE_LEAF_STOPS[kind]
 	tex_path = os.path.join(bpy.app.tempdir, outname + "_leaves.png")
@@ -332,7 +334,11 @@ BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "cras
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
 
+for _k in foliage.MEADOW:
+	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
+
 GROUPS = {
+	"meadow": list(foliage.MEADOW),
 	"trees": [k for k in ASSETS if k.startswith("tree_")],
 	"minerals": MINERALS,
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],
