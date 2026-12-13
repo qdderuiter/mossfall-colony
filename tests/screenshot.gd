@@ -6,6 +6,7 @@ extends Node
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
+## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
@@ -315,6 +316,14 @@ func _start_ghost(main: Node, id: String) -> void:
 			p.inventory.add(item, Buildings.def(id).cost[item])
 	p.start_placing(id)
 	p.placing_rot = rot
+	var drag := int(args.get("drag", "0"))
+	if drag > 0 and not bad:
+		for item: String in Buildings.def(id).cost:
+			p.inventory.add(item, Buildings.def(id).cost[item] * drag)
+		p.cursor_cell = found + Vector2i(0, -1) + Vector2i(0, size.y)
+		p.place_here()
+		p.drag_place_to(p.cursor_cell + Vector2i(size.x * drag, 0))
+		p.cursor_cell += Vector2i(size.x * drag + size.x, 0)
 	GameClock.set_speed_index(int(args.get("speed", "1")))
 
 

@@ -56,6 +56,7 @@ var _tree_source_id := 1
 var buildings := {}  # anchor Vector2i -> Building (each building once)
 var _occupied := {}  # every covered Vector2i -> Building
 var _pristine := {}  # Vector2i -> deposit dictionary as generated, to tell what a save changed
+var restore_count := 0  # how many times a save was loaded into this world
 var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, restored on removal
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
@@ -205,6 +206,7 @@ func _deposit_changes() -> Array:
 ## Rebuilds the run from `snapshot` data: removes every building, settler and pickup, then puts the
 ## saved deposits, buildings and pickups back. Version 1 data has no deposits or pickups and leaves them as they are.
 func restore(d: Dictionary) -> void:
+	restore_count += 1  # players' undo steps from before the load no longer apply
 	if goals != null:
 		goals.paused = true  # putting buildings back must not tick goals or pay rewards
 	for b: Building in buildings.values().duplicate():

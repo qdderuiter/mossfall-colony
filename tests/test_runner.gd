@@ -138,6 +138,7 @@ func _ready() -> void:
 
 	_test_cloud_shade()
 	await _test_p1_validation()
+	await _test_drag_undo()
 	_test_xray_outline()
 	_clear_test_saves()
 
@@ -3258,3 +3259,115 @@ func _test_xray_outline() -> void:
 		tag + "settlers get a fainter silhouette than the player")
 	check(float(faint.get_shader_parameter("tint").a) > 0.0 and strong.shader == shader, tag + "overlay uses the xray shader")
 	model.free()
+
+
+## Counts of every item in the inventory, for exact refund checks.
+func _inv_counts(inv: Inventory, items: Array) -> Dictionary:
+	var out := {}
+	for item: String in items:
+		out[item] = inv.count(item)
+	return out
+
+
+func _test_drag_undo() -> void:
+	var tag := "drag/undo: "
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cost: Dictionary = Buildings.def("crate").cost
+	var items: Array = cost.keys()
+	# the cell list of a drag is a gapless line that ends at the target
+	var line := Player.drag_cells(Vector2i(0, 0), Vector2i(5, 2))
+	check(line.size() == 7 and line.back() == Vector2i(5, 2), tag + "a drag line reaches its target in 7 steps (%s)" % [line])
+	var prev := Vector2i.ZERO
+	var gapless := true
+	for c in line:
+		gapless = gapless and (absi(c.x - prev.x) + absi(c.y - prev.y)) == 1
+		prev = c
+	check(gapless, tag + "a drag line has no gaps or diagonal jumps")
+	check(Player.drag_cells(Vector2i(3, 3), Vector2i(3, 3)).is_empty(), tag + "no movement drags nothing")
+	# a free straight row of cells
+	var row_start := Vector2i(-1, -1)
+	var found := false
+	for r in range(4, 30):
+		for dx in range(-r, r + 1):
+			var c := world.gen.spawn_cell + Vector2i(dx, r)
+			var ok := true
+			for i in 6:
+				ok = ok and world.placement_error("crate", c + Vector2i(i, 0)) == ""
+			if ok and not found:
+				row_start = c
+				found = true
+	check(found, tag + "found a free row of 6 cells")
+	p.global_position = world.center_of(row_start + Vector2i(0, -2))
+	p.inventory = Inventory.new(8)
+	for item: String in items:
+		p.inventory.add(item, cost[item] * 4 + 1)  # pays for four crates and a bit
+	var start := _inv_counts(p.inventory, items)
+	p.start_placing("crate")
+	p.cursor_cell = row_start
+	p.place_here()
+	check(world.building_at(row_start) != null, tag + "the press places the first building")
+	var built := p.drag_place_to(row_start + Vector2i(5, 0))
+	check(built == 3, tag + "dragging stops when the fourth is unaffordable (built %d more)" % built)
+	check(world.building_at(row_start + Vector2i(3, 0)) != null and world.building_at(row_start + Vector2i(4, 0)) == null,
+		tag + "the row has four crates and then a gap")
+	var spent := _inv_counts(p.inventory, items)
+	for item: String in items:
+		check(start[item] - spent[item] == cost[item] * 4, tag + "each of four crates was charged once (%s)" % item)
+	# undo takes the whole stroke back, exactly
+	check(p.can_undo() and p.undo_last(), tag + "undo works after a drag")
+	var back := _inv_counts(p.inventory, items)
+	check(back == start, tag + "undo of the stroke refunds exactly what it cost")
+	check(world.building_at(row_start) == null and world.building_at(row_start + Vector2i(3, 0)) == null, tag + "the whole stroke is gone")
+	check(not p.undo_last(), tag + "undo is one step deep")
+	# blocked cells are skipped, not charged
+	p.inventory = Inventory.new(8)
+	for item: String in items:
+		p.inventory.add(item, cost[item] * 6)
+	world.place_building("crate", row_start + Vector2i(2, 0))
+	p.cursor_cell = row_start
+	p.place_here()
+	var b2 := p.drag_place_to(row_start + Vector2i(4, 0))
+	check(b2 == 3 and p.inventory.count(items[0]) == cost[items[0]] * 6 - cost[items[0]] * 4, tag + "an occupied cell is skipped without a charge")
+	p.undo_last()
+	check(world.building_at(row_start + Vector2i(2, 0)) != null, tag + "undo leaves buildings it did not place")
+	world.remove_building(row_start + Vector2i(2, 0))
+	# removal: contents and exact cost come back
+	var b := world.place_building("crate", row_start)
+	b.storage.add("regolith", 7)
+	p.close_build()
+	p.inventory = Inventory.new(8)
+	var before := _inv_counts(p.inventory, items)
+	p.demolish_at(row_start)
+	check(world.building_at(row_start) == null and _inv_counts(p.inventory, items)[items[0]] == before[items[0]] + cost[items[0]], tag + "removal refunds the cost")
+	check(p.undo_last(), tag + "the removal can be undone")
+	var again := world.building_at(row_start)
+	check(again != null and again.storage.count("regolith") == 7, tag + "undo of a removal restores the contents")
+	check(_inv_counts(p.inventory, items) == before, tag + "undo of a removal charges exactly what the removal refunded")
+	# a removal cannot be undone when the cell was taken or it cannot be paid for
+	p.demolish_at(row_start)
+	p.inventory = Inventory.new(8)
+	check(not p.undo_last() and world.building_at(row_start) == null, tag + "undo of a removal needs the cost")
+	# undo is per player and does not survive a load
+	var p2 := Player.new()
+	check(not p2.can_undo(), tag + "another player has their own (empty) undo")
+	p2.free()
+	p.inventory.add(items[0], cost[items[0]] * 2)
+	p.start_placing("crate")
+	p.cursor_cell = row_start
+	p.place_here()
+	check(p.can_undo(), tag + "a placement is undoable")
+	world.restore_count += 1
+	check(not p.can_undo(), tag + "a loaded save clears the undo step")
+	# ghost: the reason and per-cell colour
+	p.cursor_cell = row_start
+	check(p.ghost_error() == "Something is already here" and not p.ghost_cell_ok(row_start), tag + "the ghost says why (occupied) and marks the cell")
+	p.close_build()
+	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
+	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
+	main.queue_free()
+	await get_tree().process_frame

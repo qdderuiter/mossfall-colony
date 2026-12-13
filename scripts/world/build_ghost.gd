@@ -7,6 +7,8 @@ extends Node3D
 const ALPHA := 0.45  # model opacity
 const VALID := Color(0.45, 1.0, 0.55)
 const INVALID := Color(1.0, 0.4, 0.35)
+const BLOCKED_CELL := Color(1.0, 0.25, 0.2)  # a footprint cell that is in the way
+const WAITING_CELL := Color(1.0, 0.75, 0.3)  # a free cell while something else (cost, rule) says no
 const EMISSION := 0.3  # keeps the ghost readable at night
 const CELL_FILL := 0.94  # footprint quad size as a fraction of a cell
 const CELL_LIFT := 0.08  # metres above the terrain
@@ -88,12 +90,14 @@ func _process(_delta: float) -> void:
 	var tint := VALID if player.ghost_valid() else INVALID
 	_model_mat.albedo_color = Color(tint, ALPHA)
 	_model_mat.emission = tint
-	_cell_mat.albedo_color = tint
+	var valid := player.ghost_valid()
 	var cells := Buildings.footprint(id, anchor, rot)
 	for i in _cells.size():
 		var on := i < cells.size()
 		_cells[i].visible = on
 		if on:
+			var cell_tint := VALID if valid else (WAITING_CELL if player.ghost_cell_ok(cells[i]) else BLOCKED_CELL)
+			(_cells[i].material_override as StandardMaterial3D).albedo_color = cell_tint
 			var px := world.center_of(cells[i])
 			_cells[i].global_position = Space.to_3d(px, terrain.height_at_px(px) + CELL_LIFT)
 
@@ -125,7 +129,7 @@ func _rebuild(id: String) -> void:
 	for i in cell_count:
 		var mi := MeshInstance3D.new()
 		mi.mesh = plane
-		mi.material_override = _cell_mat
+		mi.material_override = _cell_mat.duplicate()  # one each, so a blocked cell can be red alone
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		mi.top_level = true
