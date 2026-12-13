@@ -92,6 +92,14 @@ function Resolve-Tool([string]$name) {
             if ($env:GODOT_EXE) { return $env:GODOT_EXE }
             $known = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'Godot_v4.7.2-stable_win64_console.exe'
             if (Test-Path -LiteralPath $known) { return $known }   # owner keeps Godot next to the project folders
+            # T3 worktrees live under ~/.t3/worktrees, so also look next to the main checkout.
+            # git-common-dir is the main repo's .git, e.g. C:/.../Projects/planet-colony-survivor/.git
+            $commonGit = git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir 2>$null
+            if ($commonGit) {
+                $mainParent = Split-Path -Parent (Split-Path -Parent $commonGit)
+                $known = Join-Path $mainParent 'Godot_v4.7.2-stable_win64_console.exe'
+                if (Test-Path -LiteralPath $known) { return $known }
+            }
             $cmd = Get-Command 'godot*' -CommandType Application -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -notmatch 'mcp' } | Select-Object -First 1
             if ($cmd) { return $cmd.Source }
