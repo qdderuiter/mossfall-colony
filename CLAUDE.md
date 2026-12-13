@@ -27,6 +27,8 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning 
 - **Do not** download Linux Godot or use `xvfb-run` in a cloud container. Run ALL Godot and Blender commands locally through `tools/local-compute.ps1` (dynamic CPU/RAM scaling up to 60% + single-job machine-wide mutex).
 - First time in a new worktree, run import once:
   `powershell -NoProfile -File tools/local-compute.ps1 -Label "import" -Exe godot -ArgList "--headless --path . --import"`
+- Run that import again after switching or merging branches: a new `class_name` is unknown until then and scripts fail to parse.
+- A job running longer than 30 min is killed (exit 124). Pass `-MaxMinutes <n>` to the wrapper for a longer render; do not raise it for tests.
 - Tests (exit code 0 = pass): `powershell -NoProfile -File tools/local-compute.ps1 -Label "#N tests" -Exe godot -ArgList "--headless --path . res://tests/test_runner.tscn --fixed-fps 60"`. Add a `check(cond, "what")` for every new feature.
 - Screenshots: `powershell -NoProfile -File tools/local-compute.ps1 -Label "#N shot" -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- out=tmp.png seed=42 zoom=1.25"`
   Args (`key=value` after `--`, see `tests/screenshot.gd` for the full list): `out`, `seed`, `zoom`, `frames`, `elapsed` (game seconds, a day is 600; use for dusk/night), `region=plains|jungle|highlands|shore`, `char=<preset>`, `walk=<dir>`, `mine=<dir>`, `demo=1` (small base).
