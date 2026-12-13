@@ -3759,6 +3759,7 @@ func _test_build_from_storage() -> void:
 	check(GameSettings.storage_radius == 12, tag + "radius is saved and loaded back")
 	GameSettings.storage_radius = saved_radius
 	GameSettings.save()
+	p.close_build()  # the ghost must not outlive the test building
 	Buildings.test_defs.erase("_c10")
 	main.queue_free()
 	await get_tree().process_frame
