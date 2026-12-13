@@ -9,6 +9,7 @@ static var master_volume: float = 0.8
 static var fullscreen: bool = true
 static var vsync: bool = true
 static var always_names: bool = false  # keep name tags of everything near the camera on screen (key N)
+static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
@@ -24,6 +25,7 @@ static func load_and_apply() -> void:
 		fullscreen = cfg.get_value("display", "fullscreen", fullscreen)
 		vsync = cfg.get_value("display", "vsync", vsync)
 		always_names = cfg.get_value("ui", "always_names", always_names)
+		floating_numbers = cfg.get_value("ui", "floating_numbers", floating_numbers)
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
@@ -50,6 +52,7 @@ static func save() -> void:
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("display", "vsync", vsync)
 	cfg.set_value("ui", "always_names", always_names)
+	cfg.set_value("ui", "floating_numbers", floating_numbers)
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
