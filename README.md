@@ -16,6 +16,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | --- | --- | --- |
 | Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
 | Mine / collect water / use building | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+| Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore and tap to cast; press again within 1 s of the bite (walking away stops) | Tap Space or E, or gamepad A | Tap Enter, or gamepad A |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to load; Q/E or up/down, Space to choose | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Menu: switch tab | Q / E or 1-6, or gamepad bumpers; mouse click | Page Up / Page Down |
@@ -25,6 +26,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Place building / rotate if supported | Left click, Space, E or gamepad A / R | Enter or gamepad A / End |
 | Remove building (refund limited by inventory space) | X (with the menu closed or while placing), or gamepad X | Delete or gamepad X |
 | Drone logistics on a crate, silo or the pod you face: E adds the next stored item to its filter (up to 4, then clears), Q steps priority low / normal / high; on any of those or a machine, Shift+E steps the request (item and target count) | E / Q / Shift+E | Page Down / Page Up / Shift+Page Down |
+| Build from storage: what you don't carry is taken from crates and silos within 10 cells of the building (all or nothing). Undo and removal send it back, or to you when the storage is full | automatic | same |
+| Adjacent hand-off: drills, extractors, pumps and machines push one item a second into a crate, silo or machine touching them, trying neighbours clockwise from north and respecting filters. An arrow on the build ghost shows where. Turn it off in Settings | automatic | same |
 | Pause / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
@@ -62,6 +65,7 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 - **Power:** the pod makes 6, solar panels up to 8 each in daylight. Batteries store the surplus for the night. Machines slow down when power runs short. Power is a network: buildings that touch, buildings within 6 cells of the pod, and buildings within 3 cells of a **power pole** (poles link to each other within 6 cells) share power. A machine with no link idles and shows "No power link". Old saves keep one shared grid until you place your first pole.
 - **Day and night:** a day lasts 10 minutes at 1x.
 - **Settlers:** a Habitat dome (Colony tab, unlocks with your first frame) has 2 beds and a pantry for 10 biomass. From day 2, with a free bed and at least 1 biomass in a pantry, a visitor walks in about every 1 to 2 days and waits in the yard: use them (or click them) to open the settler card, then Accept (gives them a bed) or Ask to wait (they ask again after a day and never leave). Every settler has a name, two traits (for example Green thumb: +25% on grow domes), a liked item and a small portrait; E on a habitat shows its residents' cards, Esc closes the card. Settlers work 07:00 to 19:00 as technicians (a machine they stand next to runs 25% faster, plus any trait bonus; Night owls work until 22:00 and Early birds start at 05:00), eat 1 biomass each at 19:00 and sleep indoors at night. Without food they stay home with a "Hungry" tag. Use a settler to see its name and needs.
+- **Bonfire and festival:** the Bonfire (Base tab, unlocks with your first iron plate) costs 8 wood and 6 regolith. With a bonfire and at least 3 settlers, a festival starts at 18:00 on every 10th day and lasts 3 game hours: settlers leave their machines and gather round the fire. Each one who got there earns a +3 mood thought for 2 days and leaves you a crystal in the crash pod. Use the bonfire during a festival to send everyone back to their routine (no rewards).
 - **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
 - **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
 

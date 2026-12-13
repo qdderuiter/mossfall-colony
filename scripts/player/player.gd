@@ -19,6 +19,7 @@ const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can p
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
+const TAP_SECONDS := 0.25  # a use press on water shorter than this casts the rod; holding fills water
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 
 ## What one try at placing a building came to.
@@ -51,6 +52,8 @@ var panel_index := 0
 var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
 var sprite: ColonistSprite
+var fishing := Fishing.new()
+var _water_press := 0.0  # seconds the use key has been held on water (0 = no press started there)
 var _prefix := "p1_"
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _marker: Node2D
@@ -62,6 +65,8 @@ var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
 
 func _ready() -> void:
 	_prefix = "p%d_" % player_index
+	if world:
+		fishing.seed_rng(world.gen.seed_value + player_index)
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
@@ -96,6 +101,7 @@ func from_save(d: Dictionary) -> void:
 	var f: Array = d.get("facing", [facing.x, facing.y])
 	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
 	inventory.from_save(d.get("inventory", []))
+	fishing.stop()
 	velocity = Vector2.ZERO
 	if sprite:
 		sprite.face(facing)
@@ -129,6 +135,7 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		sprite.face(dir)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
+	_process_fishing(delta, dir.length() > 0.1 or blocked or build_state != BuildState.NONE)
 	if blocked:
 		mine_progress = 0.0
 	else:
@@ -238,7 +245,54 @@ func _process_build_input(delta: float) -> void:
 			_process_normal(delta)
 
 
+## Walking off, opening a panel or losing the rod pulls the line in; otherwise the bite timers run.
+func _process_fishing(delta: float, interrupted: bool) -> void:
+	if not fishing.is_active():
+		return
+	if interrupted or inventory.count(Fishing.ROD) == 0:
+		fishing.stop()
+	elif GameClock.speed() > 0.0:  # pause freezes the line; game speed does not shorten the catch window
+		var had_bite := fishing.has_bite()
+		fishing.tick(delta)
+		if fishing.has_bite() and not had_bite:
+			message.emit("A bite! Press use")
+
+
+## Use while the line is out: land the fish in the window, or cast again if pressed too early.
+func _reel_in() -> void:
+	var item := fishing.reel(world.gen.region_at(fishing.cell), GameClock.daylight() > DAY_LIGHT_MIN)
+	if item == "":
+		message.emit("Too soon, casting again")
+	elif inventory.can_add(item):
+		inventory.add(item)
+		world.note_item(item)
+		world.discover_fish(item)
+		message.emit("Caught a %s" % Items.item_name(item))
+	else:
+		message.emit("Inventory full, the fish got away")
+
+
+## A short tap of use on the water's edge casts the rod; a longer hold is left to water collecting.
+func _process_cast_tap(delta: float) -> void:
+	var use := _prefix + "use"
+	var on_edge := world.is_water_edge(target_cell) and inventory.count(Fishing.ROD) > 0
+	if Input.is_action_just_pressed(use) and on_edge:
+		_water_press = delta
+	elif _water_press > 0.0 and Input.is_action_pressed(use):
+		_water_press += delta
+	elif _water_press > 0.0:  # released
+		if on_edge and _water_press < TAP_SECONDS:
+			fishing.cast(target_cell)
+			message.emit("Line cast")
+		_water_press = 0.0
+
+
 func _process_normal(delta: float) -> void:
+	if fishing.is_active():
+		mine_progress = 0.0
+		if Input.is_action_just_pressed(_prefix + "use"):
+			_reel_in()
+		return
 	if Input.is_action_just_pressed(_prefix + "demolish"):
 		demolish_at(target_cell)
 	if world and world.building_at(target_cell) != null:
@@ -316,7 +370,39 @@ func ghost_error() -> String:
 	if world == null or placing_id == "":
 		return "Nothing chosen"
 	var err := world.placement_error(placing_id, ghost_anchor(), placing_rot)
-	return err if err != "" else Buildings.missing_text(placing_id, inventory)
+	return err if err != "" else _cost_error(ghost_anchor())
+
+
+## The crates and silos that may help pay for the chosen building at `anchor`, nearest first.
+func _storages_near(anchor: Vector2i) -> Array[Building]:
+	var footprint := Buildings.footprint(placing_id, anchor, placing_rot)
+	return Logistics.build_storages(world, footprint, GameSettings.storage_radius)
+
+
+## Where a cost is drawn from, in order: the player, then `storages`.
+func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
+	var sources: Array[Inventory] = [inventory]
+	for b in storages:
+		sources.append(b.storage)
+	return sources
+
+
+## "Need 2 more Iron plate" for the first cost item the player and nearby storage are short of at `anchor`,
+## "" when the building can be paid for. Says so when a storage further away does hold the item.
+func _cost_error(anchor: Vector2i) -> String:
+	var sources := _pay_sources(_storages_near(anchor))
+	var cost: Dictionary = Buildings.def(placing_id).cost
+	for item: String in cost:
+		var short: int = cost[item] - Inventory.total_in(sources, item)
+		if short <= 0:
+			continue
+		var text := "Need %d more %s" % [short, Items.item_name(item)]
+		var stored_elsewhere := world.buildings.values().any(func(b: Building) -> bool:
+			return Logistics.BUILD_STORAGE_IDS.has(b.id) and b.storage.count(item) > 0 and not sources.has(b.storage))
+		if stored_elsewhere:
+			text += " (no crate or silo within %d cells has enough)" % GameSettings.storage_radius
+		return text
+	return ""
 
 
 func ghost_valid() -> bool:
@@ -366,29 +452,82 @@ func _unhandled_input(event: InputEvent) -> void:
 		_stroke_open = false  # released: the next click starts a new undo step
 
 
-## Removes the building covering `cell` and refunds what fits (the crash pod stays). One undo step.
+## Removes the building covering `cell` and refunds its cost to where it came from, as far as it fits
+## (the crash pod stays). One undo step.
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
 	if b and b.id == "crash_pod":
 		message.emit("The crash pod stays")
 	elif b:
 		var state := b.to_save()
-		var before := _cost_counts(b.id)
-		var refund_left := Buildings.refund(b.id, inventory)
-		var refunded := _cost_counts(b.id)
-		for item: String in refunded:
-			refunded[item] -= before[item]
-		world.remove_building(cell)
-		_set_undo("remove", [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refunded}])
-		message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund_left else ""])
+		var paid := _paid_for(b)
+		world.remove_building(cell)  # first, so a removed crate is not refunded into itself
+		var refund := _give_back(paid)
+		_set_undo("remove", [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refund.given}])
+		message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund.lost else ""])
 
 
-## How many of each cost item of `id` the inventory holds.
-func _cost_counts(id: String) -> Dictionary:
-	var out := {}
-	for item: String in Buildings.def(id).cost:
-		out[item] = inventory.count(item)
-	return out
+## The cost of `b` as shares {cell, item, count}: what storage paid, the rest from the player (NO_CELL).
+func _paid_for(b: Building) -> Array[Dictionary]:
+	var shares: Array[Dictionary] = b.drawn.duplicate(true)
+	var cost: Dictionary = Buildings.def(b.id).cost
+	for item: String in cost:
+		var rest: int = cost[item]
+		for d in b.drawn:
+			if d.item == item:
+				rest -= d.count
+		if rest > 0:
+			shares.append({"cell": NO_CELL, "item": item, "count": rest})
+	return shares
+
+
+## The crate or silo anchored at `cell`, null when there is none (any more).
+func _storage_at(cell: Vector2i) -> Building:
+	var b := world.building_at(cell) if cell != NO_CELL else null
+	return b if b != null and b.cell == cell and Logistics.BUILD_STORAGE_IDS.has(b.id) else null
+
+
+## Returns shares to the storage they came from, and what does not fit there to the player.
+## {given: the shares as they actually landed, lost: true when the player had no room either}.
+func _give_back(shares: Array[Dictionary]) -> Dictionary:
+	var given: Array[Dictionary] = []
+	var lost := false
+	for share in shares:
+		var left: int = share.count
+		var store := _storage_at(share.cell)
+		if store != null:
+			var spill := store.storage.add(share.item, left)
+			if spill < left:
+				given.append({"cell": share.cell, "item": share.item, "count": left - spill})
+			left = spill
+		if left > 0:
+			var spill := inventory.add(share.item, left)
+			if spill < left:
+				given.append({"cell": NO_CELL, "item": share.item, "count": left - spill})
+			lost = lost or spill > 0
+	return {"given": given, "lost": lost}
+
+
+## Takes refunded shares again, the player covering what a storage no longer holds. All or nothing:
+## returns "" when done, else why not.
+func _reclaim(shares: Array[Dictionary]) -> String:
+	var from_player := {}  # item -> count
+	var from_storage: Array[Dictionary] = []
+	for share in shares:
+		var store := _storage_at(share.cell)
+		var taken := mini(share.count, store.storage.count(share.item)) if store != null else 0
+		if taken > 0:
+			from_storage.append({"inventory": store.storage, "item": share.item, "count": taken})
+		if share.count > taken:
+			from_player[share.item] = from_player.get(share.item, 0) + share.count - taken
+	for item: String in from_player:
+		if inventory.count(item) < from_player[item]:
+			return "Need %d more %s" % [from_player[item] - inventory.count(item), Items.item_name(item)]
+	for t in from_storage:
+		(t.inventory as Inventory).remove(t.item, t.count)
+	for item: String in from_player:
+		inventory.remove(item, from_player[item])
+	return ""
 
 
 ## Places the chosen building at the ghost if it is allowed and paid for; placement stays active.
@@ -403,16 +542,21 @@ func place_here() -> void:
 		message.emit(ghost_error())
 
 
-## Tries one placement at `anchor`: placement rule first, then the cost. Pays, builds and records the undo step.
+## Tries one placement at `anchor`: placement rule first, then the cost. Pays (own inventory first, then
+## nearby crates and silos), builds and records the undo step.
 func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	var id := placing_id
 	if world == null or id == "" or world.placement_error(id, anchor, placing_rot) != "":
 		return PlaceResult.BLOCKED
-	if not Buildings.can_afford(id, inventory):
+	if _cost_error(anchor) != "":
 		return PlaceResult.BROKE
-	Buildings.pay(id, inventory)
+	var storages := _storages_near(anchor)  # found before placing, so a new crate never pays for itself
+	var shares := Inventory.take_across(_pay_sources(storages), Buildings.def(id).cost)
 	var b := world.place_building(id, anchor, placing_rot)
-	var entry := {"id": id, "anchor": anchor, "rot": placing_rot, "money": Buildings.def(id).cost.duplicate()}
+	for share in shares:
+		if share.source > 0:  # source 0 is the player
+			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
+	var entry := {"id": id, "anchor": anchor, "rot": placing_rot}
 	if new_step or _undo.get("kind", "") != "place" or int(_undo.get("epoch", -1)) != world.restore_count:
 		_set_undo("place", [entry])
 	else:
@@ -454,7 +598,7 @@ static func drag_cells(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 ## stops at the first one that cannot be paid for. Returns how many were built.
 func drag_place_to(cell: Vector2i) -> int:
 	var built := 0
-	var broke := false
+	var broke_at := NO_CELL  # the anchor that could not be paid for
 	var from := _drag_cell if _drag_cell != NO_CELL else cell
 	for c in drag_cells(from, cell):
 		var anchor := c - (Buildings.size_of(placing_id, placing_rot) - Vector2i.ONE) / 2
@@ -462,13 +606,13 @@ func drag_place_to(cell: Vector2i) -> int:
 		if res == PlaceResult.PLACED:
 			built += 1
 		elif res == PlaceResult.BROKE:
-			broke = true
+			broke_at = anchor
 			break
 	_drag_cell = cell
 	if built > 0:
 		_announce_built(_undo.entries.size() if _undo.get("kind", "") == "place" else built)
-	if broke:
-		message.emit(Buildings.missing_text(placing_id, inventory))
+	if broke_at != NO_CELL:
+		message.emit(_cost_error(broke_at))
 		_stroke_open = false  # out of materials: the stroke ends until the key is pressed again
 	return built
 
@@ -483,8 +627,8 @@ func can_undo() -> bool:
 
 
 ## Takes back the last placement (or whole drag stroke) or the last removal. A placement gives the exact cost
-## back (what the building held comes with it when it fits); a removal builds the same building again with its
-## contents and charges exactly what the removal refunded. Returns true when something was undone.
+## back to where it came from (what the building held comes to the player when it fits); a removal builds the
+## same building again with its contents and charges exactly what the removal refunded. Returns true when something was undone.
 func undo_last() -> bool:
 	if not can_undo():
 		message.emit("Nothing to undo")
@@ -503,9 +647,9 @@ func undo_last() -> bool:
 			if b.storage != null:
 				b.storage.transfer_all_to(inventory)
 				lost = lost or b.storage.stacks().any(func(s): return s != null)
+			var paid := _paid_for(b)
 			world.remove_building(e.anchor)
-			for item: String in e.money:
-				lost = inventory.add(item, e.money[item]) > 0 or lost
+			lost = _give_back(paid).lost or lost
 			name = Buildings.def(e.id).name
 			count += 1
 		if count == 0:
@@ -517,15 +661,10 @@ func undo_last() -> bool:
 		var e: Dictionary = entries[0]
 		var err := world.placement_error(e.id, e.anchor, e.rot)
 		if err == "":
-			for item: String in e.money:
-				if inventory.count(item) < e.money[item]:
-					err = "Need %d more %s" % [e.money[item] - inventory.count(item), Items.item_name(item)]
-					break
+			err = _reclaim(e.money)
 		if err != "":
 			message.emit("Can't undo: " + err)
 			return false
-		for item: String in e.money:
-			inventory.remove(item, e.money[item])
 		var b := world.place_building(e.id, e.anchor, e.rot)
 		b.from_save(e.state)
 		PlacePulse.spawn(world, b)
@@ -548,6 +687,8 @@ func can_mine_target() -> bool:
 
 
 func _process_use(delta: float) -> void:
+	if world:
+		_process_cast_tap(delta)
 	if not Input.is_action_pressed(_prefix + "use") or not can_mine_target():
 		mine_progress = 0.0
 		return

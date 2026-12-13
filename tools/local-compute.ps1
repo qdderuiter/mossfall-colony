@@ -1,5 +1,6 @@
 # Runs one heavy local job (Blender or Godot) on the owner's PC with dynamic resource scaling.
 # - One job at a time across ALL agents, worktrees and sessions (machine-wide named mutex).
+# - A job still running after -MaxMinutes is killed (exit 124), so a hung one cannot hold the slot.
 # - Dynamically measures free CPU and RAM before launch AND every 2 s during execution,
 #   scaling thread affinity up or down between a safe floor (2 threads / 2 GB) and the
 #   60% ceiling (7/12 threads / 9.6 GB) while reserving headroom so the PC never freezes.
@@ -13,6 +14,7 @@ param(
     [string]$Exe,
     [string]$Label = 'unnamed job',
     [int]$WaitMinutes = 60,
+    [int]$MaxMinutes = 30,              # run-time limit; raise it for a long Blender render
     [switch]$Status,
     [string]$ArgList = ''
 )
@@ -92,6 +94,14 @@ function Resolve-Tool([string]$name) {
             if ($env:GODOT_EXE) { return $env:GODOT_EXE }
             $known = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'Godot_v4.7.2-stable_win64_console.exe'
             if (Test-Path -LiteralPath $known) { return $known }   # owner keeps Godot next to the project folders
+            # T3 worktrees live under ~/.t3/worktrees, so also look next to the main checkout.
+            # git-common-dir is the main repo's .git, e.g. C:/.../Projects/planet-colony-survivor/.git
+            $commonGit = git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir 2>$null
+            if ($commonGit) {
+                $mainParent = Split-Path -Parent (Split-Path -Parent $commonGit)
+                $known = Join-Path $mainParent 'Godot_v4.7.2-stable_win64_console.exe'
+                if (Test-Path -LiteralPath $known) { return $known }
+            }
             $cmd = Get-Command 'godot*' -CommandType Application -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -notmatch 'mcp' } | Select-Object -First 1
             if ($cmd) { return $cmd.Source }
@@ -138,7 +148,13 @@ try {
         ConvertTo-Json | Set-Content -Encoding UTF8 $StateFile
     Write-Host "Running '$Label' (pid $($proc.Id)) on $currentThreads/$Logical threads (CPU $($budget.CpuBusyPct)% busy, RAM cap $($budget.RamCapGB) GB, Free $($budget.FreeRamGB) GB)."
 
+    $runTime = [System.Diagnostics.Stopwatch]::StartNew()
     while (-not $proc.WaitForExit(2000)) {
+        if ($runTime.Elapsed.TotalMinutes -ge $MaxMinutes) {
+            Write-Warning "'$Label' ran longer than $MaxMinutes min and was stopped. Check its output for a parse error or a missing quit()."
+            & taskkill /PID $proc.Id /T /F | Out-Null
+            exit 124
+        }
         $live = Get-DynamicBudget
         # Dynamically scale thread affinity up or down if system load shifts
         if ($live.Threads -ne $currentThreads -and -not $proc.HasExited) {

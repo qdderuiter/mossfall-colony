@@ -51,6 +51,32 @@ func count(id: String) -> int:
 	return total
 
 
+## Units of `item` in all of `sources` together.
+static func total_in(sources: Array[Inventory], item: String) -> int:
+	var total := 0
+	for inv in sources:
+		total += inv.count(item)
+	return total
+
+
+## All-or-nothing: takes `cost` ({item: amount}) from `sources` in order, so an earlier one is emptied of
+## an item before the next is touched. Returns one {source (index), item, count} per share taken;
+## takes nothing and returns [] when together they are short of any item.
+static func take_across(sources: Array[Inventory], cost: Dictionary) -> Array[Dictionary]:
+	var shares: Array[Dictionary] = []
+	for item: String in cost:
+		if total_in(sources, item) < int(cost[item]):
+			return shares
+	for item: String in cost:
+		var left: int = cost[item]
+		for i in sources.size():
+			var taken := sources[i].remove(item, left)
+			if taken > 0:
+				shares.append({"source": i, "item": item, "count": taken})
+				left -= taken
+	return shares
+
+
 ## Removes up to `amount` and returns how many were removed.
 func remove(id: String, amount: int) -> int:
 	var left := amount

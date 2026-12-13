@@ -220,9 +220,13 @@ func _on_multi() -> void:
 	_add_back(box)
 
 
+const SETTINGS_GAP := 8  # px between settings rows, tighter than other panels so the list fits the screen
+
+
 func _on_settings() -> void:
 	var box := _open_panel("SETTINGS", buttons.settings)
 	_panel.position.y = SETTINGS_PANEL_TOP
+	box.add_theme_constant_override("separation", SETTINGS_GAP)
 	box.add_child(MenuTheme.label("MASTER VOLUME", 15, MenuTheme.DIM, 4))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
@@ -248,6 +252,7 @@ func _on_settings() -> void:
 	box.add_child(_toggle("ALWAYS SHOW NAMES", GameSettings.always_names, func(on: bool): GameSettings.always_names = on))
 	box.add_child(_toggle("FLOATING NUMBERS", GameSettings.floating_numbers, func(on: bool): GameSettings.floating_numbers = on))
 	box.add_child(_toggle("SOFT CHIME FOR NEW ALERTS", GameSettings.alert_chime, func(on: bool): GameSettings.alert_chime = on))
+	box.add_child(_toggle("ADJACENT HAND-OFF", GameSettings.adjacent_handoff, func(on: bool): GameSettings.adjacent_handoff = on))
 	box.add_child(MenuTheme.label("SHOW ALERTS FOR", 15, MenuTheme.DIM, 4))
 	var grid := GridContainer.new()
 	grid.columns = 3

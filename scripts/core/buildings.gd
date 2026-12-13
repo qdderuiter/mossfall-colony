@@ -14,8 +14,8 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
 	"smelter", "refinery", "fabricator", "grow_dome",
-	"solar", "burner_gen", "battery", "power_pole",
-	"crate", "silo", "drone_hub", "habitat", "signal_spire",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole",
+	"crate", "silo", "drone_hub", "habitat", "bonfire", "signal_spire",
 ]
 const DEFAULT_PLACE := "land"
 const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that still join
@@ -158,6 +158,17 @@ const DEFS := {
 		"power_make": 8,
 		"info": "Makes up to 8 power in daylight, nothing at night. 25% more on a sunny flat.",
 	},
+	"wind_turbine": {
+		"category": "power",
+		"reveal": "crystal",
+		"name": "Wind turbine",
+		"cost": {"iron_plate": 6, "frame": 2, "copper_wire": 4},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/wind_turbine.gd",
+		"color": Color(0.80, 0.84, 0.86),
+		"power_make": 3,
+		"info": "Makes 3 power day and night, 50% more on the highlands and up to double in a dust storm. Calm hours make half.",
+	},
 	"battery": {
 		"category": "power",
 		"reveal": "crystal",
@@ -203,6 +214,15 @@ const DEFS := {
 		"unlock": {"item": "frame"},
 		"color": Color(0.85, 0.82, 0.74),
 		"info": "2 beds and a pantry for 10 biomass. Settlers move in when there is food. Use to stock biomass.",
+	},
+	"bonfire": {
+		"category": "base",
+		"reveal": "iron_plate",
+		"name": "Bonfire",
+		"cost": {"wood": 8, "regolith": 6},
+		"script": "res://scripts/buildings/bonfire.gd",
+		"color": Color(1.0, 0.62, 0.22),
+		"info": "Settlers gather round it for a festival every 10th day at 18:00. Needs 3 settlers. Use during a festival to send them back to work.",
 	},
 	"signal_spire": {
 		"category": "base",
