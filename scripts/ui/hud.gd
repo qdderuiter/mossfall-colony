@@ -60,6 +60,7 @@ var goal_overlay: GoalOverlay
 var _weather_label: Label
 var colony_log: ColonyLog
 var settler_card: SettlerCard
+var alert_strip: AlertStrip
 var stats_panel: StatsPanel
 
 
@@ -147,6 +148,9 @@ func _on_visitor_arrived(s: Settler) -> void:
 
 func _on_visitor_asked(s: Settler) -> void:
 	show_message("%s is still waiting for a bed" % s.settler_name)
+	alert_strip = AlertStrip.new()
+	alert_strip.message.connect(show_message)
+	add_child(alert_strip)
 
 
 ## The sky line under the help badge: a storm warning half a day ahead, or the event that is on.
@@ -248,6 +252,7 @@ func add_player(p: Player) -> void:
 	add_child(menu)
 	p.menu = menu
 	menus.append(menu)
+	alert_strip.menus.append(menu)
 	_panel.queue_redraw()
 
 
@@ -285,6 +290,8 @@ func _process(delta: float) -> void:
 		top_bar.grid = players[0].world.power
 		top_bar.focus = players[0].world.building_at(players[0].target_cell)
 	_update_weather()
+	if alert_strip.world == null and not players.is_empty():
+		alert_strip.world = players[0].world
 	_update_status_toasts(delta)
 	_panel.queue_redraw()
 

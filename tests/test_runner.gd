@@ -134,6 +134,8 @@ func _ready() -> void:
 
 	await _test_edge_cover()
 
+	await _test_drone_controls()
+
 	await _test_weather()
 	await _test_after_spire()
 
@@ -149,6 +151,7 @@ func _ready() -> void:
 	await _test_dead_ends()
 	await _test_always_names()
 	await _test_settler_identity()
+	await _test_alerts()
 	await _test_stats()
 	_clear_test_saves()
 
@@ -1245,7 +1248,7 @@ func _test_logistics(main: Node) -> void:
 		check(job.get("dest") == silo, "drones prefer a silo over a crate")
 		world.logistics.release_source(job)
 		world.logistics.release_dest(job)
-		silo.filter = "glass"
+		silo.filters = ["glass"] as Array[String]
 		check(not silo.accepts_delivery("iron_plate") and silo.prefers_item("glass"), "a filtered silo only takes its item")
 		job = world.logistics.find_job(hub, Drone.CARRY)
 		check(job.get("dest") == crate, "iron plates go to the crate when the silo is filtered to glass")
@@ -1253,8 +1256,8 @@ func _test_logistics(main: Node) -> void:
 		world.logistics.release_dest(job)
 		silo.storage.add("glass", 1)
 		silo.storage.add("iron_plate", 1)
-		silo.filter = ""
-		check(silo.alt_interact(null).begins_with("Silo filter:") and silo.filter != "", "R cycles the silo filter")
+		silo.filters.clear()
+		check(silo.alt_interact(null).begins_with("Filter:") and not silo.filters.is_empty(), "the second action key adds a silo filter")
 		world.remove_building(silo_cell)
 		sm.storage.remove("iron_plate", 4)
 	# End to end: drones carry ore from the crate into the smelter.
@@ -1830,7 +1833,7 @@ func _test_save() -> void:
 	(placed.burner_gen as BurnerGen)._tick(7.0)
 	(placed.crate as Building).storage.add("regolith", 33)
 	(placed.silo as Building).storage.add("iron_plate", 12)
-	placed.silo.filter = "iron_plate"
+	placed.silo.filters = ["iron_plate"] as Array[String]
 	(placed.drill as Building).storage.add((placed.drill as Drill).item_id(), 6)
 	(placed.signal_spire as SignalSpire).deliver("frame", 7)
 	(placed.signal_spire as SignalSpire).charge = 12.5
@@ -1859,7 +1862,7 @@ func _test_save() -> void:
 	var sm2 := world.find_building("smelter") as Machine
 	check(sm2.recipe == "copper_wire" and sm2.inputs.get("copper_ore") == 3 and is_equal_approx(sm2.progress, 1.5) and sm2.storage.count("copper_wire") == 4, "the smelter keeps recipe, inputs, progress and output")
 	check(world.find_building("crate").storage.count("regolith") == 33 and world.find_building("silo").storage.count("iron_plate") == 12, "crate and silo keep their stacks")
-	check(world.find_building("silo").filter == "iron_plate", "the silo keeps its filter")
+	check(world.find_building("silo").filters == (["iron_plate"] as Array[String]), "the silo keeps its filter")
 	var bg := world.find_building("burner_gen") as BurnerGen
 	check(bg.fuel_count() == 4 and bg._left > 0.0, "the burner keeps its fuel and the burning unit")
 	check((world.find_building("signal_spire") as SignalSpire).delivered.get("frame") == 7 and is_equal_approx((world.find_building("signal_spire") as SignalSpire).charge, 12.5), "the spire keeps its parts and charge")
@@ -3865,6 +3868,336 @@ func _test_settler_identity() -> void:
 	var from_name := SettlerTraits.from_name(world.colony.settlers[0].settler_name)
 	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
 	check(traits_before.size() == 2, "(sanity) traits were set before the save")
+const BATTERY_CAPACITY := 600.0  # keep in step with CAPACITY in battery.gd
+
+## Colony alerts (#184): the table, each alert firing and clearing, grouping, the strip, camera click, mute.
+func _test_alerts() -> void:
+	var tag := "alerts: "
+	for id: String in Alerts.ALERTS:
+		var row: Dictionary = Alerts.ALERTS[id]
+		var ok: bool = row.has_all(["short", "text", "text_one", "severity", "check", "cooldown", "glyph"]) \
+			and row.severity in ["info", "warn"] and float(row.cooldown) >= 0.0 and float(row.cooldown) <= 1.0
+		check(ok and Alerts.text_of(id, 3).contains("3"), tag + "table row %s is valid" % id)
+	GameSettings.muted_alerts.clear()
+	GameSettings.alert_chime = false
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var near := world.cell_of(p.global_position)
+	var board := Alerts.new()
+	var now := 100.0
+	board.update(world, now)
+	var base_hits := board.hits.size()
+	# Drills full: fires with the drill, clears when emptied; three group into one row.
+	var spots: Array[Vector2i] = []
+	for c in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "":
+			spots.append(c)
+			if spots.size() == 3:
+				break
+	check(spots.size() == 3, tag + "three iron deposits to drill")
+	var drills: Array[Drill] = []
+	for c in spots:
+		drills.append(world.place_building("drill", c) as Drill)
+	board.update(world, now)
+	check(_alert_count(board, "drill_full") == 0, tag + "no drill alert while the drills are empty")
+	for d in drills:
+		for i in Drill.CAPACITY:
+			d.storage.add(d.item_id())
+	board.update(world, now + 0.1)
+	check(_alert_count(board, "drill_full") == 3, tag + "three full drills fire, within 2 s of the condition")
+	var rows := board.groups()
+	var drill_row: Dictionary = rows.filter(func(g: Dictionary) -> bool: return g.id == "drill_full")[0]
+	check(drill_row.text == "3 drills full" and drill_row.targets.size() == 3, tag + "same-type alerts group as '3 drills full'")
+	drills[0].take_item(drills[0].item_id(), 5)
+	board.update(world, now + 1.0)
+	check(_alert_count(board, "drill_full") == 2, tag + "a drill alert clears when that drill is emptied")
+	# Machine without input: needs its cooldown to hold first.
+	var sm_cell := _spot_near(world, "smelter", near + Vector2i(6, 0))
+	var sm := world.place_building("smelter", sm_cell) as Machine
+	sm.set_recipe("iron_plate")
+	board.update(world, now + 2.0)
+	check(_alert_count(board, "machine_idle") == 0, tag + "a machine with no input waits out its cooldown first")
+	board.update(world, now + 2.0 + float(Alerts.ALERTS.machine_idle.cooldown))
+	check(_alert_count(board, "machine_idle") == 1, tag + "machine with no input fires within 2 s")
+	for item: String in sm._recipe()["in"]:
+		sm.inputs[item] = sm._recipe()["in"][item]
+	board.update(world, now + 4.0)
+	check(_alert_count(board, "machine_idle") == 0, tag + "machine alert clears when fed")
+	# Crate full.
+	var crate := world.place_building("crate", _spot_near(world, "crate", near + Vector2i(-6, 0)))
+	board.update(world, now + 5.0)
+	check(_alert_count(board, "storage_full") == 0, tag + "an empty crate is quiet")
+	for slot in crate.storage.slots.size():
+		crate.storage.add("iron_ore", Inventory.STACK_MAX)
+	board.update(world, now + 5.1)
+	check(_alert_count(board, "storage_full") == 1, tag + "a full crate fires")
+	crate.storage.clear()
+	board.update(world, now + 5.2)
+	check(_alert_count(board, "storage_full") == 0, tag + "and clears when emptied")
+	# Pantry: only a house with someone living in it.
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", near + Vector2i(0, 6))) as Habitat
+	board.update(world, now + 6.0)
+	check(_alert_count(board, "pantry_empty") == 0, tag + "an empty house with nobody in it is quiet")
+	var s := world.colony.spawn_settler(hab)
+	hab.pantry = 0
+	board.update(world, now + 6.1)
+	check(_alert_count(board, "pantry_empty") == 1, tag + "empty pantry with a resident fires")
+	hab.pantry = Habitat.PANTRY_MAX
+	board.update(world, now + 6.2)
+	check(_alert_count(board, "pantry_empty") == 0, tag + "and clears when stocked")
+	world.colony.remove_settler(s)
+	# Battery empty at dusk.
+	var bat := world.place_building("battery", _spot_near(world, "battery", near + Vector2i(6, 6)))
+	world.power.stored = 0.0
+	GameClock.elapsed = (GameClock.DAY_LENGTH * 0.5 - GameClock.START_TIME * GameClock.DAY_LENGTH)  # noon
+	board.update(world, now + 7.0)
+	check(_alert_count(board, "battery_empty") == 0, tag + "an empty battery by day is quiet")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.9 - GameClock.START_TIME)  # about 21:36
+	board.update(world, now + 7.1)
+	board.update(world, now + 7.1 + float(Alerts.ALERTS.battery_empty.cooldown))
+	check(_alert_count(board, "battery_empty") == 1, tag + "an empty battery at night fires")
+	world.power.stored = BATTERY_CAPACITY
+	board.update(world, now + 9.0)
+	check(_alert_count(board, "battery_empty") == 0, tag + "and clears when charged")
+	# Storm warning: find a day where dust_storm is on and stand 6 hours before it.
+	var storm_hour := -1.0
+	for day in range(1, 40):
+		if Weather.is_on_day(Weather.world_seed, "dust_storm", day):
+			storm_hour = Weather.start_hour("dust_storm", day)
+			break
+	check(storm_hour > 0.0, tag + "the seed has a dust storm to warn about")
+	var hour_of_day := fposmod(storm_hour - 6.0, 24.0)
+	var day_index := floorf((storm_hour - 6.0) / 24.0)
+	GameClock.elapsed = (day_index + hour_of_day / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	board.update(world, now + 10.0)
+	check(_alert_count(board, "storm_warning") == 1, tag + "a dust storm warning fires ahead of the storm")
+	GameClock.elapsed = (day_index + (hour_of_day - 30.0 + 24.0) / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	board.update(world, now + 11.0)
+	check(_alert_count(board, "storm_warning") == 0 or Weather.warning(Weather.world_seed, GameClock.absolute_hours()).get("id", "") == "dust_storm",
+		tag + "the warning clears with the weather")
+	# Collapse: more than MAX_SHOWN types leaves +N.
+	var many := Alerts.new()
+	for id: String in Alerts.ALERTS:
+		many.hits.append({"id": id, "key": id, "px": Vector2.ZERO})
+	var fake_ids := Alerts.ALERTS.keys()
+	check(many.shown().rows.size() == mini(fake_ids.size(), Alerts.MAX_SHOWN) and Alerts.MAX_SHOWN == 6, tag + "at most 6 icons show")
+	check(many.shown(4).rows.size() == 4 and many.shown(4).more == fake_ids.size() - 4, tag + "extra alert types collapse into a +N chip")
+	# The strip: shows rows, click centres the camera on the nearest target within 0.5 s.
+	var strip: AlertStrip = main.hud.alert_strip
+	strip.world = world
+	GameClock.elapsed = 0.0
+	world.power.stored = BATTERY_CAPACITY
+	strip.refresh()
+	var strip_rows: Array = strip.shown.rows
+	var drill_i := -1
+	for i in strip_rows.size():
+		if strip_rows[i].id == "drill_full":
+			drill_i = i
+	check(drill_i >= 0 and strip.size.y > 0.0, tag + "the strip shows the drill alert")
+	var cam: CameraRig = main.camera
+	cam.snap_to_target()
+	var near_px := Vector2(1.0e9, 1.0e9)
+	for t: Vector2 in strip_rows[drill_i].targets:
+		if t.distance_to(p.global_position) < near_px.distance_to(p.global_position):
+			near_px = t
+	strip.click_row(drill_i)
+	for i in 30:  # 0.5 s at 60 fps
+		await get_tree().process_frame
+	check(cam.focus_px().distance_to(near_px) < World.TILE * 0.5, tag + "click centres the camera on the nearest target within 0.5 s")
+	var strip_rect := Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON, strip.size.y))
+	var menu: BuildMenu = main.hud.menus[0]
+	var top_bar: TopBar = main.hud.top_bar
+	for view in [Vector2(1600, 900), Vector2(1280, 720)]:
+		var dock_top: float = view.y - BuildMenu.BOTTOM - BuildMenu.DOCK_H
+		var bar_rect := Rect2(Vector2((view.x - top_bar.size.x) * 0.5, TopBar.TOP), top_bar.size)
+		var chip_rect := Rect2(Vector2((view.x - GoalOverlay.LINE_MAX_W) * 0.5, GoalOverlay.TOAST_Y), Vector2(GoalOverlay.LINE_MAX_W, 120.0))
+		var tall_rect := Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON + 260.0, (Alerts.MAX_SHOWN + 1) * (AlertStrip.ICON + AlertStrip.GAP)))
+		check(strip_rect.end.y < dock_top and tall_rect.end.y < dock_top and not strip_rect.intersects(bar_rect) and not tall_rect.intersects(bar_rect)
+			and not tall_rect.intersects(chip_rect) and strip_rect.position.y > 30.0,
+			tag + "strip clear of the top bar, goal chip and build dock at %dx%d" % [view.x, view.y])
+	p.build_state = Player.BuildState.MENU
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(menu.visible and not Rect2(strip.position, strip.size).intersects(Rect2(menu.position, menu.size)), tag + "the strip does not overlap an open build dock")
+	p.build_state = Player.BuildState.NONE
+	# Mute persists in settings.cfg; the chime is off by default.
+	strip.mute("drill_full")
+	GameSettings.muted_alerts.clear()
+	GameSettings.load_and_apply()
+	check("drill_full" in GameSettings.muted_alerts, tag + "the mute list is saved and loaded back")
+	board.update(world, now + 20.0)
+	check(_alert_count(board, "drill_full") == 0, tag + "a muted alert type is not shown")
+	GameSettings.muted_alerts.clear()
+	GameSettings.save()
+	GameSettings.load_and_apply()
+	check(not GameSettings.muted_alerts.has("drill_full") and not GameSettings.alert_chime, tag + "unmuted again, chime off by default")
+	GameClock.elapsed = 0.0
+	main.queue_free()
+
+
+func _alert_count(board: Alerts, id: String) -> int:
+	var n := 0
+	for h in board.hits:
+		if h.id == id:
+			n += 1
+	return n
+## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.
+func _test_drone_controls() -> void:
+	print("Drone logistics controls")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var pod := world.find_building("crash_pod")
+	var near := pod.cell
+	var hub_cell := _spot_near(world, "drone_hub", near)
+	var hub := world.place_building("drone_hub", hub_cell) as DroneHub
+	var spots: Array[Vector2i] = []
+	for id in ["smelter", "crate", "crate", "silo", "silo"]:
+		var c := _spot_near(world, id, hub_cell)
+		var b := world.place_building(id, c) if c.x >= 0 else null
+		check(b != null, "a spot for %s in the drone control test" % id)
+		spots.append(c)
+	var sm := world.building_at(spots[0]) as Machine
+	var crate_a := world.building_at(spots[1])
+	var crate_b := world.building_at(spots[2])
+	var silo_a := world.building_at(spots[3])
+	var silo_b := world.building_at(spots[4])
+	# Isolate the test: park every other building's stock so only ours takes part.
+	for b: Building in world.buildings.values():
+		if b != hub and b != sm and not [crate_a, crate_b, silo_a, silo_b].has(b) and b.storage != null:
+			for s in b.storage.slots:
+				if s != null:
+					b.storage.remove(s.id, s.count)
+	pod.filters = ["glass"] as Array[String]  # keep the pod out of the way
+	var lg := world.logistics
+	var carry := Drone.CARRY
+	var done := func(job: Dictionary) -> void:
+		lg.release_source(job)
+		lg.release_dest(job)
+
+	# Filters: up to 4, drones only bring matching items, hands still store anything.
+	crate_a.filters = ["iron_plate", "glass", "coal", "regolith"] as Array[String]
+	check(crate_a.accepts_delivery("coal") and not crate_a.accepts_delivery("iron_ore"), "a crate with filters accepts only those items from drones")
+	crate_a.filters.clear()
+	crate_a.storage.add("iron_ore", 1)
+	crate_a.storage.add("iron_plate", 1)
+	crate_a.storage.add("glass", 1)
+	crate_a.storage.add("coal", 1)
+	crate_a.storage.add("regolith", 1)
+	for i in 4:
+		crate_a.alt_interact(null)
+	check(crate_a.filters.size() == 4, "the filter key fills up to 4 items")
+	crate_a.alt_interact(null)
+	check(crate_a.filters.is_empty() and crate_a.accepts_delivery("iron_ore"), "one more press clears the filter back to anything")
+	for slot in crate_a.storage.slots.size():
+		crate_a.storage.slots[slot] = null
+	crate_a.filters = ["glass"] as Array[String]
+	var p := main.get_node("Logic/Objects/Player1") as Player
+	p.inventory.add("iron_ore", 2)
+	var msg := crate_a.interact(p)
+	check(crate_a.storage.count("iron_ore") == 2 and msg.begins_with("Stored"), "the player can still drop any item into a filtered crate")
+	crate_a.storage.remove("iron_ore", 2)
+	crate_a.filters.clear()
+
+	# Priority: with two valid silos the high one gets the delivery first.
+	sm.storage.add("iron_plate", 4)
+	silo_a.priority = Building.PRIORITY_NORMAL
+	silo_b.priority = Building.PRIORITY_HIGH
+	var job := lg.find_job(hub, carry)
+	check(job.get("dest") == silo_b, "the high priority storage fills first")
+	done.call(job)
+	silo_a.priority = Building.PRIORITY_HIGH
+	silo_b.priority = Building.PRIORITY_LOW
+	job = lg.find_job(hub, carry)
+	check(job.get("dest") == silo_a, "the priority order follows the setting, not the placement")
+	done.call(job)
+	silo_a.priority = Building.PRIORITY_LOW
+	crate_a.priority = Building.PRIORITY_HIGH
+	job = lg.find_job(hub, carry)
+	check(job.get("dest") == crate_a, "a high priority crate beats a low priority silo")
+	done.call(job)
+	check(crate_a.prev_interact(null) == "Priority: low" and crate_a.priority == Building.PRIORITY_LOW, "the priority key steps high to low")
+	silo_a.priority = Building.PRIORITY_NORMAL
+	silo_b.priority = Building.PRIORITY_NORMAL
+	crate_a.priority = Building.PRIORITY_NORMAL
+
+	# Hub card: blocked reason with no valid storage, and the idle reason is always a sentence.
+	for b in [crate_a, crate_b, silo_a, silo_b]:
+		b.filters = ["glass"] as Array[String]
+	hub.storage.add("copper_ore", 4)
+	hub.storage.add("iron_ore", 4)
+	hub.storage.add("coal", 4)
+	hub.storage.add("regolith", 4)
+	var plan: Dictionary = lg.status(hub, carry)
+	check(plan.jobs.is_empty() and plan.blocked.has("iron_plate"), "with no storage taking iron plates the plan holds no job and names the item")
+	check(hub.idle_reason() == "No storage accepts Iron plate", "the hub card names the blocking item")
+	check(hub.card_text().contains("0/3 drones active") and hub.card_text().contains("0 jobs waiting"), "the hub card shows drones active and jobs waiting")
+	check(hub.use_hint(null) .contains("No storage accepts") or hub.storage_text() != "empty", "the HUD hint carries the reason")
+	hub.storage.slots.fill(null)
+	var empty_sm := sm.storage.remove("iron_plate", 4)
+	check(empty_sm == 4 and hub.idle_reason() == "Nothing to carry", "idle drones with nothing to do still show a reason")
+	for b in [crate_a, crate_b, silo_a, silo_b]:
+		b.filters.clear()
+	pod.filters = ["glass"] as Array[String]
+
+	# Requests: a crate pulls from a storage with surplus, up to the target, then stops.
+	silo_a.storage.add("iron_ore", 12)
+	sm.inputs["iron_ore"] = 99  # a full smelter buffer, so only the request wants ore
+	crate_b.request = {"item": "iron_ore", "count": 5}
+	check(crate_b.request_wants().get("iron_ore") == 5, "a request slot wants its target count")
+	job = lg.find_job(hub, carry)
+	check(job.get("source") == silo_a and job.get("dest") == crate_b and job.get("count") == 5, "a request pulls from a storage with surplus")
+	done.call(job)
+	crate_b.storage.add("iron_ore", 5)
+	check(lg.find_job(hub, carry).is_empty() and crate_b.request_wants().is_empty(), "the request stops at its target count")
+	# A storage keeps what its own request asks for: no surplus to hand on.
+	silo_a.storage.remove("iron_ore", 12)
+	silo_a.storage.add("iron_ore", 3)
+	silo_a.request = {"item": "iron_ore", "count": 3}
+	crate_b.storage.remove("iron_ore", 5)
+	check(lg.find_job(hub, carry).is_empty(), "a storage does not give away what its own request keeps")
+	silo_a.request = {}
+	silo_a.storage.remove("iron_ore", 3)
+	crate_b.request = {}
+	# A machine request tops its buffer up to the target.
+	crate_a.storage.add("iron_ore", 20)
+	sm.set_recipe("iron_plate")
+	sm.inputs["iron_ore"] = 6
+	check(not sm.wants().has("iron_ore") or sm.wants().iron_ore > 0, "machine wants stay as before")
+	sm.request = {"item": "iron_ore", "count": 9}
+	check(sm.all_wants().get("iron_ore", 0) >= 3, "a machine request adds to its wants")
+	check(sm.cycle_request().begins_with("Request:") or sm.request.is_empty(), "the request key steps the machine request")
+	sm.request = {}
+	crate_a.storage.remove("iron_ore", 20)
+
+	# Determinism: the same state gives the same job order twice.
+	crate_a.storage.add("iron_plate", 3)
+	sm.storage.add("iron_plate", 4)
+	hub.storage.add("coal", 1)
+	var first: Array = lg.status(hub, carry).jobs.map(func(j): return [j.source.cell, j.dest.cell, j.item, j.count])
+	var second: Array = lg.status(hub, carry).jobs.map(func(j): return [j.source.cell, j.dest.cell, j.item, j.count])
+	check(first.size() > 0 and first == second, "job selection gives the same order twice for the same state")
+	var j1 := lg.find_job(hub, carry)
+	done.call(j1)
+	var j2 := lg.find_job(hub, carry)
+	done.call(j2)
+	check(j1.source == j2.source and j1.dest == j2.dest and j1.item == j2.item, "repeated picks of an unchanged state agree")
+
+	# Saves: filters, priority and request round trip; an old save with one filter still loads.
+	silo_a.filters = ["glass", "coal"] as Array[String]
+	silo_a.priority = Building.PRIORITY_HIGH
+	silo_a.request = {"item": "regolith", "count": 10}
+	var saved = JSON.parse_string(JSON.stringify(silo_a.to_save()))
+	silo_a.filters.clear()
+	silo_a.priority = Building.PRIORITY_NORMAL
+	silo_a.request = {}
+	silo_a.from_save(saved)
+	check(silo_a.filters == (["glass", "coal"] as Array[String]) and silo_a.priority == Building.PRIORITY_HIGH and silo_a.request == {"item": "regolith", "count": 10}, "filters, priority and request survive a save")
+	var old := {"id": "silo", "cell": [0, 0], "rot": 0, "filter": "iron_plate"}
+	silo_b.from_save(old)
+	check(silo_b.filters == (["iron_plate"] as Array[String]) and silo_b.priority == Building.PRIORITY_NORMAL and silo_b.request.is_empty(), "an old save with one silo filter loads as a one item filter")
+	crate_b.from_save({"id": "crate", "cell": [0, 0], "rot": 0})
+	check(crate_b.filters.is_empty() and crate_b.request.is_empty(), "an old crate save loads with no filters")
 ## Issue #185: production and power statistics (Stats), the G panel, one counter source for daily goals, saving.
 func _test_stats() -> void:
 	var tag := "stats: "

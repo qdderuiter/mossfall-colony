@@ -6,6 +6,8 @@ extends Building
 
 const RADIUS := 10  # tiles
 const DRONES := 3
+const REASON_BLOCKED := "No storage accepts "  # the idle reason when a producer holds an item nothing takes
+const REASON_IDLE := "Nothing to carry"  # the idle reason when no job and nothing is stuck
 const RANK_PENALTY := 100000.0  # px added per storage rank, so machines beat silos and silos beat crates
 
 var drones: Array = []
@@ -38,7 +40,7 @@ func find_destination(item: String, from: Vector2) -> Building:
 	for b in world.buildings.values():
 		if b == self or not in_range(b) or not b.accepts_delivery(item):
 			continue
-		var score: float = from.distance_to(b.global_position) + (0.0 if b.wants().has(item) else b.storage_rank() * RANK_PENALTY)
+		var score: float = from.distance_to(b.global_position) + (0.0 if b.all_wants().has(item) else (Building.PRIORITY_HIGH - b.delivery_priority()) * Logistics.PRIORITY_PENALTY + b.storage_rank() * RANK_PENALTY)
 		if score < best_score:
 			best_score = score
 			best = b
@@ -61,17 +63,42 @@ func has_output() -> bool:
 	return false
 
 
+## Drones that are flying a job or carrying cargo right now.
+func active_drones() -> int:
+	var n := 0
+	for d: Drone in drones:
+		if d.cargo > 0 or not d.job.is_empty():
+			n += 1
+	return n
+
+
+## Why idle drones idle ("" when every drone is busy), for the hub card and the HUD hint.
+func idle_reason() -> String:
+	return world.logistics.idle_reason(self, Drone.CARRY, DRONES - active_drones())
+
+
+## The hub card: drones active, jobs waiting and the top blocking reason.
+func card_text() -> String:
+	var jobs: int = world.logistics.status(self, Drone.CARRY).jobs.size()
+	var text := "Drone hub: %d/%d drones active, %d job%s waiting" % [active_drones(), DRONES, jobs, "" if jobs == 1 else "s"]
+	var why := idle_reason()
+	return text + ("\n" + why if why != "" else "")
+
+
 func interact(player: Player) -> String:
 	var moved := storage.transfer_all_to(player.inventory)
 	return "Took %d items" % moved if moved > 0 else "Drone hub: %d drones, range %d tiles. Output lands in a crate or the pod" % [DRONES, RADIUS]
 
 
 func use_hint(_player: Player) -> String:
-	return "Space: take  (%s)" % storage_text() if storage_text() != "empty" else "Drones carry output to a crate or the pod"
+	if storage_text() != "empty":
+		return "Space: take  (%s)" % storage_text()
+	var why := idle_reason()
+	return why if why.begins_with(REASON_BLOCKED) else "Drones carry output to a crate or the pod"
 
 
 func info_text() -> String:
-	return "Drone hub: " + storage_text()
+	return card_text() + "  (" + storage_text() + ")"
 
 
 func _draw() -> void:
