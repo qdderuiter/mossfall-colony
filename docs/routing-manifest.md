@@ -66,11 +66,11 @@ Every open ticket in `qdderuiter/planet-colony-survivor` has an explicit **Agent
 | #232 | P2 · 89 | Claude | `antigravity` / `claude-sonnet-5-5` | `medium` | Buddy bot: a small companion that follows and carries *(in-progress)* |
 | #235 | P2 · 92 | Gemini | `antigravity` / `gemini-4-hydrogen` | `medium` | Settler speech bubbles: small chatter and reactions |
 | #239 | P2 · 95 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Models set B1: festival bonfire, lanterns and banner *(needs:mockup)* |
-| #290 | P2 · 96 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Model power pole and cable link *(needs:mockup)* |
-| #291 | P2 · 97 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Model the unlinked-machine power marker *(needs:mockup)* |
-| #292 | P2 · 98 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model Cottage and Lodge home tiers *(needs:mockup)* |
-| #293 | P2 · 99 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model Lodge furniture and comfort decor props *(needs:mockup)* |
-| #294 | P2 · 100 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model settler variants and portraits *(needs:mockup)* |
+| #290 | P2 · 96 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Model power pole and cable link |
+| #291 | P2 · 97 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Model the unlinked-machine power marker |
+| #292 | P2 · 98 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model Cottage and Lodge home tiers |
+| #293 | P2 · 99 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model Lodge furniture and comfort decor props |
+| #294 | P2 · 100 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model settler variants and portraits |
 | #295 | P2 · 101 | Gemini | `antigravity` / `gemini-4-neon` | `medium` | Fog of war: reveal mask and compact save |
 | #296 | P2 · 102 | Gemini | `antigravity` / `gemini-4-neon` | `medium` | Corner minimap with the map texture |
 | #297 | P2 · 103 | Gemini | `antigravity` / `gemini-4-neon` | `medium` | Full world map with zoom, legend and pins |
@@ -79,12 +79,12 @@ Every open ticket in `qdderuiter/planet-colony-survivor` has an explicit **Agent
 | #300 | P2 · 106 | Gemini | `antigravity` / `gemini-4-carbon` | `medium` | Controls tab: key rebinding |
 | #301 | P2 · 107 | Gemini | `antigravity` / `gemini-4-carbon` | `medium` | UI scale, hint text size and colour-blind friendly colours |
 | #302 | P2 · 108 | Gemini | `antigravity` / `gemini-4-carbon` | `medium` | Gamepad support and controls docs |
-| #303 | P2 · 109 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the buddy bot *(needs:mockup)* |
-| #304 | P2 · 110 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the bulletin board *(needs:mockup)* |
-| #305 | P2 · 111 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model fishing rod, float and six fish *(needs:mockup)* |
-| #306 | P2 · 112 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the wind turbine *(needs:mockup)* |
-| #307 | P2 · 113 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the waypoint beacon *(needs:mockup)* |
-| #308 | P2 · 114 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the hand scanner and pulse ring decal *(needs:mockup)* |
+| #303 | P2 · 109 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the buddy bot |
+| #304 | P2 · 110 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the bulletin board |
+| #305 | P2 · 111 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model fishing rod, float and six fish |
+| #306 | P2 · 112 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the wind turbine |
+| #307 | P2 · 113 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the waypoint beacon |
+| #308 | P2 · 114 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the hand scanner and pulse ring decal |
 
 ### P3 — Extended world, late-game systems & atmosphere
 
