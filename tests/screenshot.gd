@@ -40,8 +40,8 @@ const COLONY_LAYOUT: Array = [
 	["crate", 0, Vector2i(-7, 2)],
 	["burner_gen", 1, Vector2i(-6, 3)],
 ]
-## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
+## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
 const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
 const COLONY_PLAYER := Vector2(-5.9, 1.6)
 const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
