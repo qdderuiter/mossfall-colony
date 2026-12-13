@@ -115,6 +115,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "ten_settlers", "chapter": 8, "title": "Grow the colony to 10 settlers", "count": 10,
 		"hint": "Five habitat domes. The colony is yours to shape from here.",
 		"check": {"kind": "settlers"}},
+	{"id": "hold_festival", "chapter": 8, "title": "Hold a festival",
+		"hint": "With 3 settlers, build a bonfire (Base). They gather there at 18:00 every 10th day.",
+		"check": {"kind": "event", "name": "festival_held"}},
 ]
 
 

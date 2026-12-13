@@ -21,6 +21,7 @@ const WORK_RANGE := 12  # cells from home within which a settler looks for a mac
 const SPAWN_SEARCH := 4  # cells around the pod to look for a free spawn cell
 
 var world: World
+var festivals: Festivals
 var settlers: Array[Settler] = []
 var signal_sent := false
 var arrivals := 0  # settlers that ever arrived, picks the next name and tint
@@ -35,6 +36,7 @@ var _grids := {}  # window origin -> AStarGrid2D
 
 func setup(p_world: World) -> void:
 	world = p_world
+	festivals = Festivals.new(world)
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_removed)
 
@@ -51,6 +53,7 @@ func update() -> void:
 	if hours >= MEAL_HOUR and day > _meal_day:
 		_meal_day = day
 		feed()
+	festivals.update()
 
 
 ## A habitat with a free bed and food in the pantry, or null.
@@ -170,7 +173,8 @@ func to_save() -> Dictionary:
 	for s in settlers:
 		list.append(s.to_save())
 	var d := {"arrivals": arrivals, "signal_sent": signal_sent, "arrival_day": _arrival_day,
-		"next_arrival_day": _next_arrival_day, "meal_day": _meal_day, "settlers": list}
+		"next_arrival_day": _next_arrival_day, "meal_day": _meal_day, "settlers": list,
+		"festival": festivals.to_save()}
 	if visitor != null:
 		d["visitor"] = {"name": visitor.settler_name, "suit": visitor.suit_color.to_html(false),
 			"accent": visitor.accent_color.to_html(false), "traits": visitor.traits, "like": visitor.like}
@@ -190,12 +194,15 @@ func from_save(d: Dictionary) -> void:
 	_arrival_day = int(d.get("arrival_day", 0))
 	_next_arrival_day = int(d.get("next_arrival_day", FIRST_ARRIVAL_DAY))
 	_meal_day = int(d.get("meal_day", 0))
+	festivals.from_save(d.get("festival", {}))
 	for sd: Dictionary in d.get("settlers", []):
 		var home := world.building_at(Vector2i(int(sd.home[0]), int(sd.home[1])))
 		if not home is Habitat:
 			continue
 		var s := _make_settler_from(sd)
 		s.hungry = bool(sd.hungry)
+		s.festival_attended = bool(sd.get("festival_attended", false))
+		s.festival_mood_until = float(sd.get("festival_mood_until", 0.0))
 		_place(s, home.door_cell())
 		_move_in(s, home)
 		s.at_home = true

@@ -15,7 +15,6 @@ const NIGHT_END := 5.0  # hour it ends and the check is made
 const NIGHT_MIN_POWER := 0.5  # grid ratio that must hold in between
 const STORM_STOCK_MIN := 0.33  # share of battery capacity left when a storm ends, for "storm_stocked"
 const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock (nothing signals when it changes)
-const REWARD_SPREAD := 28.0  # px between reward pickups that did not fit in the pod
 
 var world: World
 var done := {}  # goal id -> day it was finished (day number plus fraction of the day)
@@ -250,26 +249,9 @@ func _finish(g: Dictionary) -> void:
 	done[g.id] = float(GameClock.day_number()) + GameClock.time_of_day()
 	var reward: Dictionary = {} if _silent else g.get("reward", {})
 	if not reward.is_empty():
-		_give_reward(reward)
+		world.give_items(reward)
 	if not _silent:
 		goal_done.emit(g, reward)
-
-
-## Rewards go into the crash pod, or onto the ground beside it when it is full.
-func _give_reward(reward: Dictionary) -> void:
-	var pod := world.find_building("crash_pod")
-	for item: String in reward:
-		var left: int = reward[item]
-		if pod != null and pod.storage != null:
-			left = pod.storage.add(item, left)
-		for i in left:
-			var p := preload("res://scripts/world/pickup.gd").new()
-			p.item_id = item
-			var parent := world.objects_parent if world.objects_parent else world
-			parent.add_child(p)
-			var base := pod.global_position + Vector2(0, World.TILE) if pod != null else Vector2.ZERO
-			p.global_position = base + Vector2((i % 5 - 2) * REWARD_SPREAD, 0)
-			p.settle()
 
 
 # --- Saving -------------------------------------------------------------------

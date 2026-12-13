@@ -155,6 +155,7 @@ func _ready() -> void:
 	await _test_dead_ends()
 	await _test_always_names()
 	await _test_settler_identity()
+	await _test_festival()
 	await _test_alerts()
 	await _test_stats()
 	_clear_test_saves()
@@ -1573,7 +1574,16 @@ func _test_building_data() -> void:
 	for id in Buildings.menu_ids():
 		var cat := Buildings.category_of(id)
 		all_ok = all_ok and cat in Buildings.CATEGORIES and Buildings.CATEGORY_NAMES.has(cat)
-		all_ok = all_ok and ResourceLoader.exists(Buildings.DEFS[id].model)
+		var model: String = Buildings.DEFS[id].model
+		if model == "":  # no model file yet: the building draws its own stopgap
+			var probe: Building = load(Buildings.DEFS[id].script).new()
+			var stop := probe.stopgap_model()
+			all_ok = all_ok and stop != null
+			if stop != null:
+				stop.free()
+			probe.free()
+		else:
+			all_ok = all_ok and ResourceLoader.exists(model)
 		for item: String in Buildings.DEFS[id].cost:
 			all_ok = all_ok and Items.ITEMS.has(item)
 		seen[id] = seen.get(id, 0) + 1
@@ -2379,7 +2389,8 @@ func _test_models() -> void:
 	for v in Items.VARIANTS:
 		paths.append(Items.model_path("plant", v))
 	for b: String in Buildings.DEFS:
-		paths.append(Buildings.DEFS[b].model)
+		if Buildings.DEFS[b].model != "":  # "" = code-built stopgap (see _test_building_data)
+			paths.append(Buildings.DEFS[b].model)
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
 	for path in paths:
@@ -4043,6 +4054,106 @@ func _test_settler_identity() -> void:
 	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
 	check(traits_before.size() == 2, "(sanity) traits were set before the save")
 const BATTERY_CAPACITY := 600.0  # keep in step with CAPACITY in battery.gd
+
+## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
+func _set_day_hour(day: int, hour: float) -> void:
+	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	GameClock.sync_day()
+
+
+## Runs the festival and the settlers for `seconds` game seconds.
+func _run_festival(world: World, seconds: float) -> void:
+	var dt := 0.1
+	for i in int(seconds / dt):
+		GameClock.elapsed += dt
+		world.colony.festivals.update()
+		for s in world.colony.settlers:
+			s.step(dt)
+
+
+func _test_festival() -> void:
+	print("Festival")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var colony := world.colony
+	var fest := colony.festivals
+	var spawn := world.gen.spawn_cell
+	for item: String in ["frame", "iron_plate"]:  # unlock the habitat and the bonfire
+		world.note_item(item)
+	var habitats: Array[Habitat] = []
+	for offset: Vector2i in [Vector2i(-6, 1), Vector2i(5, -2)]:  # open ground: deposits wall in some spots
+		habitats.append(world.place_building("habitat", _spot_near(world, "habitat", spawn + offset)) as Habitat)
+	colony.spawn_settler(habitats[0])
+	colony.spawn_settler(habitats[0])
+	_set_day_hour(10, 18.0)
+	fest.update()
+	check(not fest.active, "no festival without a bonfire")
+	var fire := world.place_building("bonfire", _spot_near(world, "bonfire", spawn + Vector2i(0, 3))) as Bonfire
+	fest.update()
+	check(not fest.active, "no festival with only 2 settlers")
+	colony.spawn_settler(habitats[1])
+	for day_hour: Array in [[9, 18.0], [10, 17.9], [11, 18.0], [10, 21.1]]:
+		_set_day_hour(day_hour[0], day_hour[1])
+		fest.update()
+		check(not fest.active, "no festival on day %d at %.1f" % [day_hour[0], day_hour[1]])
+	_set_day_hour(20, 18.0)
+	fest.update()
+	check(fest.active, "a festival starts on day 20 at 18:00")
+	fest.dismiss()
+	_set_day_hour(10, 18.0)
+	fest.update()
+	check(fest.active, "a festival starts on day 10 at 18:00")
+	_run_festival(world, GameClock.DAY_LENGTH / 24.0)
+	var seats := {}
+	for s in colony.settlers:
+		seats[world.cell_of(s.global_position)] = true
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_attended and Vector2(world.cell_of(s.global_position) - fire.cell).length() <= Festivals.SEAT_RINGS * 1.5),
+		"every attending settler reaches the bonfire within the first hour")
+	check(seats.size() == colony.settlers.size(), "each settler sits on its own cell")
+
+	# Save mid-festival and restore.
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	colony = world.colony
+	fest = colony.festivals
+	check(fest.active and colony.settlers.size() == 3 and colony.settlers.all(func(s: Settler) -> bool: return s.festival_attended),
+		"a save made mid-festival restores it and who has arrived")
+	_run_festival(world, GameClock.DAY_LENGTH / 24.0)
+	check(colony.settlers.all(func(s: Settler) -> bool: return not s.at_home and s.activity_text() == "at the festival"), "restored settlers walk back to the fire")
+
+	var pod := world.find_building("crash_pod")
+	var before := pod.storage.count("crystal")
+	var ends: Array[int] = []
+	fest.ended.connect(func(a: Array[Settler]) -> void: ends.append(a.size()))
+	_set_day_hour(10, 21.0)
+	fest.update()
+	fest.update()
+	check(not fest.active and ends == [3], "the festival ends once, after 3 hours")
+	check(pod.storage.count("crystal") == before + 3, "one rare item per attendee, given once")
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_thought().get("value", 0) == 3), "each attendee has the +3 mood thought")
+	check(int(main.goals.progress.get("hold_festival", 0)) == 1 or main.goals.is_done("hold_festival"), "holding a festival counts for the goal")
+	GameClock.elapsed += 2.0 * GameClock.DAY_LENGTH
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_thought().is_empty()), "the mood thought wears off after 2 days")
+
+	# Dismiss: back to the day plan.
+	_set_day_hour(20, 18.0)
+	fest.update()
+	_run_festival(world, 5.0)
+	var bonfire := world.find_building("bonfire")
+	for s in colony.settlers:
+		s.hungry = false
+	bonfire.interact(null)
+	check(not fest.active and colony.settlers.all(func(s: Settler) -> bool: return not s.festival_attended and s.festival_thought().is_empty()),
+		"using the bonfire dismisses the festival with no reward")
+	_run_festival(world, 1.0)
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.activity_text() != "at the festival"), "dismissed settlers are back on the day plan")
+	_set_day_hour(20, 22.0)
+	_run_festival(world, 60.0)
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.at_home), "dismissed settlers go home to sleep as usual")
+	check(pod.storage.count("crystal") == before + 3, "a dismissed festival gives no items")
+	main.queue_free()
+	await get_tree().process_frame
+
 
 ## Colony alerts (#184): the table, each alert firing and clearing, grouping, the strip, camera click, mute.
 func _test_alerts() -> void:

@@ -510,9 +510,9 @@ func _sync_settlers(delta: float) -> void:
 func _on_building_placed(b: Building) -> void:
 	refresh_prop(b.cell)
 	var model: String = Buildings.def(b.id).get("model", "")
-	if model == "":
+	var m: Node3D = ModelLoader.instance(model) if model != "" else b.stopgap_model()
+	if m == null:
 		return
-	var m := ModelLoader.instance(model)
 	m.name = "Building_%s_%d_%d" % [b.id, b.cell.x, b.cell.y]
 	add_child(m)
 	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))  # the footprint centre

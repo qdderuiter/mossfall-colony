@@ -24,6 +24,7 @@ const TILE := 64
 const WATER_SOURCE := 0
 const SAVE_VERSION := 5  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid); older versions still load
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
+const GIFT_SPREAD := 28.0  # px between gifted pickups that did not fit in the pod
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
 const METEOR_RADIUS_MAX := 9
 const METEOR_TRIES := 60  # random spots tried before scanning the rings
@@ -167,6 +168,23 @@ func _process(delta: float) -> void:
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
+
+
+## Gifts ({item: count}, goal rewards and festival treats) go into the crash pod, or onto the ground beside it when it is full.
+func give_items(items: Dictionary) -> void:
+	var pod := find_building("crash_pod")
+	for item: String in items:
+		var left: int = items[item]
+		if pod != null and pod.storage != null:
+			left = pod.storage.add(item, left)
+		for i in left:
+			var p := preload("res://scripts/world/pickup.gd").new()
+			p.item_id = item
+			var parent := objects_parent if objects_parent else self
+			parent.add_child(p)
+			var base := pod.global_position + Vector2(0, TILE) if pod != null else Vector2.ZERO
+			p.global_position = base + Vector2((i % 5 - 2) * GIFT_SPREAD, 0)
+			p.settle()
 
 
 ## Tells the colony log when a weather event starts or ends, and tallies the ones that ended.

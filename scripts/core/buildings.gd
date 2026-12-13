@@ -15,7 +15,7 @@ const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
 	"smelter", "refinery", "fabricator", "grow_dome",
 	"solar", "burner_gen", "battery", "power_pole",
-	"crate", "silo", "drone_hub", "habitat", "signal_spire",
+	"crate", "silo", "drone_hub", "habitat", "bonfire", "signal_spire",
 ]
 const DEFAULT_PLACE := "land"
 const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that still join
@@ -203,6 +203,16 @@ const DEFS := {
 		"unlock": {"item": "frame"},
 		"color": Color(0.85, 0.82, 0.74),
 		"info": "2 beds and a pantry for 10 biomass. Settlers move in when there is food. Use to stock biomass.",
+	},
+	"bonfire": {
+		"category": "base",
+		"reveal": "iron_plate",
+		"name": "Bonfire",
+		"cost": {"wood": 8, "regolith": 6},
+		"script": "res://scripts/buildings/bonfire.gd",
+		"model": "",  # stopgap art from Bonfire.stopgap_model until set B is in
+		"color": Color(1.0, 0.62, 0.22),
+		"info": "Settlers gather round it for a festival every 10th day at 18:00. Needs 3 settlers. Use during a festival to send them back to work.",
 	},
 	"signal_spire": {
 		"category": "base",
