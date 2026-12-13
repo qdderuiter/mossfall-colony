@@ -96,8 +96,8 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost"):
-		pass  # no input: the panel or the ghost is set up below
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups"):
+		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
 	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
@@ -118,6 +118,8 @@ func _ready() -> void:
 		_start_ghost(main, args.ghost)
 	if args.get("handoff", "0") == "1":
 		_demo_hand_off(main)
+	if args.has("pickups"):
+		_spawn_test_pickups(main, int(args.pickups))
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
@@ -586,3 +588,17 @@ func _mark_goals(main: Node, n: int) -> void:
 	for i in mini(n, Goals.GOALS.size()):
 		tracker.done[Goals.GOALS[i].id] = float(i) * 0.1 + 1.2
 	tracker.changed.emit()
+
+
+## Scatters `count` settled pickups on screen outside the 2.5-cell magnet radius, for 50-pickup perf checks.
+func _spawn_test_pickups(main: Node, count: int) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var item_ids := ["regolith", "iron_ore", "copper_ore", "crystal", "gold_ore"]
+	for i in count:
+		var ring := 3.0 + float(i % 5) * 0.45
+		var angle := float(i) * TAU / maxf(float(count), 1.0) * 2.0
+		var pk := Pickup.new()
+		pk.item_id = item_ids[i % item_ids.size()]
+		pk.settle()
+		main.objects.add_child(pk)
+		pk.global_position = p.global_position + Vector2.from_angle(angle) * (ring * float(World.TILE))
