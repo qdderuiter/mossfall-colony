@@ -5,6 +5,9 @@ extends Node3D
 ## holds the cells for collision and lookups; it is never drawn.
 
 const SHADER := preload("res://scripts/world/terrain3d.gdshader")
+## Terrain chunks live on their own render layer (not 1), so the ColonyYard decals paint only the ground.
+const RENDER_LAYER := 2
+const RENDER_LAYER_MASK := 1 << (RENDER_LAYER - 1)
 const CHUNK_CELLS := 32  # cells per chunk side
 const SUBDIV := 2  # vertices per cell side; relief is baked per cell so more would add nothing
 const DEPTH_CELLS := 6.0  # water this many cells from land counts as fully deep
@@ -69,6 +72,7 @@ func setup(gen: WorldGen) -> void:
 			mi.name = "Chunk_%d_%d" % [cx, cy]
 			mi.mesh = _chunk_mesh(Vector2i(cx, cy) * CHUNK_CELLS)
 			mi.material_override = material
+			mi.layers = RENDER_LAYER_MASK
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # flat enough to skip
 			add_child(mi)
 			chunks.append(mi)

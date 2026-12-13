@@ -112,13 +112,14 @@ func _ready() -> void:
 	await _test_save()
 	await _test_save_files()
 	await _test_save_deposits()
-	await _test_soil_patch()
 	await _test_save_run()
 	await _test_pause_menu()
 	await _test_goals()
 	await _test_sim()
 	await _test_menus()
 	await _test_colony_capture()
+	await _test_colony_yard()
+
 	await _test_meadow_scatter()
 
 	await _test_meadow_colour()
@@ -1867,87 +1868,6 @@ func _test_save_files() -> void:
 
 
 ## Changed deposits and ground pickups survive a snapshot into a fresh world; version 1 data still loads.
-## Patches under views of the world's drills.
-func _soil_patches(views: StopgapViews) -> Array[Node]:
-	return views.find_children(SoilPatch.NODE_NAME, "Decal", true, false)
-
-
-## The worn soil patch under drills: one per drill, size limit, none for other buildings or the ghost, gone with the drill.
-func _test_soil_patch() -> void:
-	print("Soil patch under drills")
-	var main := await _fresh_run()
-	var world: World = main.world
-	var views: StopgapViews = main.views
-	var spawn := world.gen.spawn_cell
-	check(_soil_patches(views).is_empty(), "a new run has no soil patch")
-	var iron := Vector2i(-1, -1)
-	var best := 1e9
-	for c in world.gen.deposits:
-		if world.gen.deposits[c].type == "iron" and c.distance_to(spawn) < best:
-			best = c.distance_to(spawn)
-			iron = c
-	var drill := world.place_building("drill", iron) as Drill
-	var model: Node3D = views._buildings[drill]
-	var patches := model.find_children(SoilPatch.NODE_NAME, "Decal", false, false)
-	check(patches.size() == 1 and _soil_patches(views).size() == 1, "placing a drill adds exactly one soil patch under its model")
-	var patch := patches[0] as Decal
-	var foot := Vector2(Buildings.size_of("drill", drill.rot)) * Space.CELL_M
-	var limit := foot + Vector2.ONE * 2.0 * 0.25 * Space.CELL_M
-	check(patch.size.x <= limit.x + 0.001 and patch.size.z <= limit.y + 0.001 and patch.size.x >= foot.x, "the patch reaches at most a quarter tile past the footprint")
-	check(patch.size.y <= 1.0 and patch.upper_fade > 0.0 and patch.lower_fade > 0.0, "the patch projects a short, faded depth")
-	check(patch.texture_albedo != null and patch.texture_albedo == SoilPatch.texture(), "the patch uses the shared generated texture")
-	var centre := patch.texture_albedo.get_image().get_pixel(64, 64)
-	check(centre.a > 0.5 and centre.r > centre.b and centre.r < 0.8, "the patch is warm brown at its centre")
-	check(patch.texture_albedo.get_image().get_pixel(0, 0).a == 0.0, "the patch fades to nothing before the texture edge")
-	check(model.position.distance_to(Space.to_3d(drill.global_position, views.terrain.height_at_px(drill.global_position))) < 0.01 \
-		and patch.position == Vector3.ZERO, "the patch is centred under the drill")
-	var crate_spot := _spot_near(world, "crate", spawn + Vector2i(-5, 0))
-	var crate := world.place_building("crate", crate_spot)
-	check((views._buildings[crate] as Node3D).find_children(SoilPatch.NODE_NAME, "Decal", true, false).is_empty() and _soil_patches(views).size() == 1, "a crate gets no soil patch")
-	var p: Player = main.get_node("Logic/Objects/Player1")
-	p.inventory = Inventory.new(8)
-	p.inventory.add("regolith", 50)
-	p.inventory.add("iron_plate", 20)
-	p.start_placing("drill")
-	await get_tree().process_frame
-	await get_tree().process_frame
-	check(_soil_patches(views).size() == 1, "the placement ghost has no soil patch")
-	p.close_build()
-	for i in 2:  # restoring a snapshot twice must not stack patches
-		var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
-		world.restore(snap)
-		await get_tree().process_frame
-		check(_soil_patches(views).size() == 1 and world.find_building("drill") != null, "restore %d leaves exactly one soil patch per drill" % (i + 1))
-	var second_spot := _spot_near(world, "drill", iron + Vector2i(3, 0))
-	var drills := 1
-	if second_spot.x >= 0 and Buildings.place_rule("drill") != "deposit":
-		world.place_building("drill", second_spot)
-		drills += 1
-	await get_tree().process_frame
-	check(_soil_patches(views).size() == drills, "one soil patch per drill")
-	world.remove_building(world.find_building("drill").cell)
-	await get_tree().process_frame
-	check(_soil_patches(views).size() == drills - 1, "removing a drill frees its soil patch")
-	main.queue_free()
-	await get_tree().process_frame
-	# Full save and load of a run.
-	main = await _fresh_run()
-	world = main.world
-	world.place_building("drill", iron)
-	check(main.save_to(1), "the run saves with a drill")
-	main.queue_free()
-	await get_tree().process_frame
-	for i in 2:
-		GameSession.pending_load = SaveSystem.read(1)
-		var loaded: Node = load("res://scenes/main.tscn").instantiate()
-		add_child(loaded)
-		await get_tree().process_frame
-		GameClock.set_speed_index(0)
-		check(_soil_patches(loaded.views).size() == 1, "load %d gives exactly one soil patch per drill" % (i + 1))
-		loaded.queue_free()
-		await get_tree().process_frame
-
-
 func _test_save_deposits() -> void:
 	print("Save: deposits and pickups")
 	var main := await _fresh_run()
@@ -2454,6 +2374,59 @@ func _test_meadow_kit() -> void:
 			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
 		model.free()
 
+
+## The shared colony yard: soil under and between buildings, none on water, identical after rebuild, remove, load.
+func _test_colony_yard() -> void:
+	print("Colony yard")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var yard := views.yard
+	check(yard != null and yard.get_parent() == views, "the views own one colony yard")
+	check(views.find_children("SoilPatch", "Decal", true, false).is_empty(), "the per-drill soil patch is gone")
+	var spawn := world.gen.spawn_cell
+	var a_spot := _spot_near(world, "crate", spawn + Vector2i(-6, 0))
+	var a := world.place_building("crate", a_spot)
+	var b_spot := _spot_near(world, "crate", a_spot + Vector2i(3, 0))
+	var b := world.place_building("crate", b_spot)
+	yard.rebuild_dirty()
+	check(yard.tile_count() > 0 and yard.soil_at(a.cell) > 0.5, "soil lies under a placed building")
+	check(yard.soil_at(b.cell) > 0.5, "the neighbour has soil too")
+	var between := Vector2i((a.cell.x + b.cell.x) / 2, a.cell.y)
+	check(world.building_at(between) != null or yard.soil_at(between) > 0.3, "the gap between close buildings is soil (one shared yard)")
+	var decals := yard.find_children("Yard_*", "Decal", false, false)
+	check(not decals.is_empty() and decals.all(func(d: Decal) -> bool: return d.cull_mask == TerrainView.RENDER_LAYER_MASK), "yard decals only cull the terrain layer")
+	check(views.terrain.chunks.all(func(m: MeshInstance3D) -> bool: return m.layers == TerrainView.RENDER_LAYER_MASK), "terrain chunks sit on the decal layer")
+	var model: Node3D = views._buildings[a]
+	check(ModelLoader.mesh_instances(model).all(func(m: MeshInstance3D) -> bool: return (m.layers & TerrainView.RENDER_LAYER_MASK) == 0), "building models are not on the decal layer")
+	var h0 := yard.image_hash()
+	var far := yard.soil_at(spawn + Vector2i(20, 20))
+	check(far == 0.0, "no soil far from any building")
+	# Remove and place again: identical image.
+	world.remove_building(b.cell)
+	yard.rebuild_dirty()
+	check(yard.image_hash() != h0 and yard.soil_at(b.cell) < 0.2, "removing a building takes its soil away")
+	world.place_building("crate", b_spot)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0, "remove then place gives the identical yard")
+	# Restoring a snapshot, and a from-scratch rebuild, give the same yard.
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0, "restore gives the identical yard")
+	yard.rebuild_all()
+	check(yard.image_hash() == h0, "a full rebuild gives the identical yard")
+	# No soil on water: a footprint-free check over every water cell near built tiles.
+	var painted_water := 0
+	for t: Vector2i in yard._images.keys():
+		for cy in ColonyYard.TILE_CELLS:
+			for cx in ColonyYard.TILE_CELLS:
+				var c: Vector2i = t * ColonyYard.TILE_CELLS + Vector2i(cx, cy)
+				if world.gen.in_bounds(c) and world.gen.is_water(c) and yard.soil_at(c) > 0.0:
+					painted_water += 1
+	check(painted_water == 0, "no soil on water cells")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## The meadow plant scatter: clusters and clearings, open ground only, rebuilt around buildings and deposits.
 func _test_meadow_scatter() -> void:
