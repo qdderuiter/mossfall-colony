@@ -22,7 +22,7 @@ signal weather_ended(id: String)
 
 const TILE := 64
 const WATER_SOURCE := 0
-const SAVE_VERSION := 4  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits); older versions still load
+const SAVE_VERSION := 5  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid); older versions still load
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
 const METEOR_RADIUS_MAX := 9
@@ -195,7 +195,7 @@ func snapshot() -> Dictionary:
 		for p in get_tree().get_nodes_in_group("pickups"):
 			drops.append(p.to_save())
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
-		"seen_items": seen_items.keys(), "power_stored": power.stored, "colony": colony.to_save(),
+		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()}}
 
@@ -289,6 +289,7 @@ func restore(d: Dictionary) -> void:
 	restore_count += 1  # players' undo steps from before the load no longer apply
 	if goals != null:
 		goals.paused = true  # putting buildings back must not tick goals or pay rewards
+	power.defer = true  # networks are worked out once, after every building is back
 	for b: Building in buildings.values().duplicate():
 		remove_building(b.cell)
 	colony.from_save({})
@@ -304,7 +305,11 @@ func restore(d: Dictionary) -> void:
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
-	power.stored = float(d.get("power_stored", 0.0))
+	power.defer = false
+	power.legacy_shared_grid = bool(d.get("legacy_shared_grid", int(d.get("version", 1)) < 5))  # old saves keep one shared grid
+	power.rebuild(buildings.values())
+	if int(d.get("version", 1)) < 5:
+		power.stored = float(d.get("power_stored", 0.0))
 	weather_seen.clear()  # version 2 and older saves have no tally
 	var saved_seen: Dictionary = d.get("weather", {}).get("seen", {})
 	for id: String in saved_seen:
@@ -449,6 +454,9 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 	for c in b.cells():
 		_occupied[c] = b
 	(objects_parent if objects_parent else self).add_child(b)
+	if id == "power_pole" and not power.defer:
+		power.legacy_shared_grid = false  # the first pole ends the old shared grid
+	power.rebuild(buildings.values())
 	building_placed.emit(b)
 	return b
 
@@ -461,6 +469,7 @@ func remove_building(cell: Vector2i) -> Building:
 	buildings.erase(b.cell)
 	for c in b.cells():
 		_occupied.erase(c)
+	power.rebuild(buildings.values())
 	logistics.forget(b)
 	if Buildings.place_rule(b.id) == "zone_vein":
 		for c in b.cells():

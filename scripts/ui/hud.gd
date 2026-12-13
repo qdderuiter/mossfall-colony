@@ -215,8 +215,10 @@ func _process(delta: float) -> void:
 	_speed_label.modulate = Color(1, 0.8, 0.4) if sp != 1.0 else Color(1, 1, 1, 0.7)
 	if not players.is_empty() and players[0].world:
 		var grid: PowerGrid = players[0].world.power
-		var low := "   LOW POWER" if grid.ratio < 0.99 else ""
-		_status_label.text = "%s\n%s%s" % [GameClock.clock_text(), grid.summary(), low]
+		var focus := players[0].world.building_at(players[0].target_cell)  # the network under the cursor, else the total
+		var shown: float = grid.net_of(focus).ratio if focus != null and grid.net_of(focus) != null and not grid.legacy_shared_grid else grid.ratio
+		var low := "   LOW POWER" if shown < 0.99 else ""
+		_status_label.text = "%s\n%s%s" % [GameClock.clock_text(), grid.summary(focus), low]
 	_update_weather()
 	var view := _panel.get_viewport_rect().size
 	for i in players.size():
@@ -411,6 +413,8 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 			var bonus := Buildings.zone_bonus_text(g.player.placing_id, g.player.world.gen,
 				Buildings.footprint(g.player.placing_id, g.player.ghost_anchor(), g.player.placing_rot))
 			text += "  " + bonus if bonus != "" else ""
+			var link_hint: String = g.link_hint()
+			text += "  " + link_hint if link_hint != "" else ""
 		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
 		_queue_tag(text, cam.unproject_position(g.tag_position()), col)
 
@@ -587,7 +591,9 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 ## "No input", "Output full" or "Low power" over each idle machine.
 func _draw_status_tags(cam: Camera3D, world: World) -> void:
 	for b: Building in world.buildings.values():
-		var why := b.status_text()
+		var why := b.link_text()
+		if why == "":
+			why = b.status_text()
 		if why == "":
 			continue
 		var h := world.terrain_view.height_at_px(b.global_position) + STATUS_TAG_M
