@@ -142,6 +142,7 @@ func _ready() -> void:
 	await _test_drag_undo()
 	_test_xray_outline()
 	await _test_dead_ends()
+	await _test_always_names()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -3568,3 +3569,66 @@ func _test_dead_ends() -> void:
 	check(GoalOverlay.waiting_note(main.goals).contains("waiting on this chapter"), tag + "a later-chapter building says it is waiting (%s)" % GoalOverlay.waiting_note(main.goals))
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## "Always show names": off by default, saved with the settings, the N key, and the capped, overlap-free tags.
+const HUD_NAMES_CAP := 24  # keep in step with NAMES_CAP in hud.gd
+
+func _test_always_names() -> void:
+	var tag := "always names: "
+	var saved := GameSettings.always_names
+	check(not saved, tag + "off by default")
+	GameSettings.always_names = true
+	GameSettings.save()
+	GameSettings.always_names = false
+	GameSettings.load_and_apply()
+	check(GameSettings.always_names, tag + "saved and loaded back")
+	GameSettings.always_names = false
+	GameSettings.save()
+	GameSettings.load_and_apply()
+	check(not GameSettings.always_names, tag + "off again after saving off")
+	check(InputMap.has_action("toggle_names") and InputMap.action_get_events("toggle_names").any(
+		func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_N), tag + "N is bound")
+	var cands: Array[Dictionary] = []
+	for i in 40:
+		cands.append({"rank": i % 4, "dist": float(i), "i": i})
+	var picked := TagLayout.pick(cands, HUD_NAMES_CAP)
+	check(picked.size() == HUD_NAMES_CAP, tag + "capped at %d" % HUD_NAMES_CAP)
+	check(picked[0].rank == 0 and picked[9].rank == 0 and picked[10].rank == 1, tag + "buildings first, then deposits")
+	var wanted: Array[Rect2] = []
+	for c in picked:
+		wanted.append(Rect2(700, 400, 90, 24))  # all piled on one spot
+	var laid := TagLayout.resolve(wanted, [] as Array[Rect2], Rect2(0, 0, 1600, 900))
+	var kept: Array[Rect2] = []
+	var overlap := false
+	for r in laid:
+		if TagLayout.blocked(r, kept, [] as Array[Rect2]):
+			continue  # the hud drops a tag that finds no free spot
+		for k in kept:
+			overlap = overlap or r.intersects(k)
+		kept.append(r)
+	check(kept.size() >= 8 and not overlap, tag + "piled tags that are drawn never overlap")
+	var main := await _fresh_run()
+	var hud = main.hud
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var world: World = main.world
+	var near: Array[Dictionary] = hud._scan_near_names(world)
+	check(near.size() > 0, tag + "the scan finds names near the player")
+	main.camera.snap_to_target()
+	await get_tree().process_frame
+	GameSettings.always_names = true
+	hud._near_age = 1.0e9
+	hud._queued_tags.clear()
+	hud._queue_near_names(main.camera, world, {})
+	check(hud._queued_tags.size() > 0 and hud._queued_tags.size() <= HUD_NAMES_CAP, tag + "queues between 1 and the cap")
+	var hover: Dictionary = near[0]
+	hud._queued_tags.clear()
+	hud._queue_near_names(main.camera, world, {hover.cell: Color.WHITE})
+	var dupes := 0
+	for t in hud._queued_tags:
+		if t.text == hover.text and t.at.distance_to(main.camera.unproject_position(Space.to_3d(hover.pos, world.terrain_view.height_at_px(hover.pos) + hover.h))) < 1.0:
+			dupes += 1
+	check(dupes == 0, tag + "a hovered thing is not tagged twice")
+	hud._queued_tags.clear()
+	GameSettings.always_names = false
+	main.queue_free()
