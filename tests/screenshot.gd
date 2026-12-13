@@ -11,7 +11,7 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
-## build_menu=1 opens the build panel (tab=<gather|make|power|base> focuses that group).
+## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
 ## xray=0 turns the see-through colonist outline off.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
@@ -331,6 +331,9 @@ func _open_build_menu(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.inventory.add("regolith", 12)
 	p.inventory.add("iron_plate", 5)
+	if args.get("build_all", "0") == "1":  # lists every building, so the dock has many cards and scrolls
+		for item in Items.ITEMS:
+			main.world.note_item(item)
 	p.open_menu()
 	if args.has("tab"):
 		var ids := p.menu.card_ids()

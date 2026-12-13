@@ -15,7 +15,7 @@ const HEAD_CLEAR := Vector2(44.0, 78.0)  # px box over a player's head and shoul
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
-const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (arrows or mouse choose, Space or click place, keep placing, Esc leaves)\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
+const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
 const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -218,6 +218,8 @@ func _process(delta: float) -> void:
 func _info_for(p: Player) -> String:
 	if p.world == null:
 		return ""
+	if p.build_state == Player.BuildState.MENU:
+		return ""  # the build dock has its own info strip
 	if p.build_state == Player.BuildState.PLACING:
 		return "Placing %s   R rotate   Space or click place   X remove   Esc cancel\nCost: %s" % [
 			Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory)]
