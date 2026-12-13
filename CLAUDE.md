@@ -23,13 +23,14 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning.
 - GDScript gotcha: `:=` cannot infer from an untyped Dictionary value (`var t := d[k].type` fails). Write the type: `var t: String = d[k].type`.
 - The owner's Godot rewrites `project.godot`; merge changes into it, never overwrite it blindly.
 
-## Run it in the container
-- Godot: download `Godot_v4.7.2-stable_linux.x86_64.zip` from the godotengine/godot GitHub releases (tag `4.7.2-stable`) into /tmp, unzip, link as `godot`. If needed run `godot --headless --path . --import` once.
-- Tests (exit code 0 = pass): `godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60`. Add a `check(cond, "what")` for every new feature.
-- Screenshots need a display, so use xvfb, not `--headless`:
-  `xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-driver opengl3 --path . res://tests/screenshot.tscn -- out=/tmp/x.png seed=42 zoom=1.25`
+## Run Godot & Blender locally (owner's Windows PC only)
+- **Do not** download Linux Godot or use `xvfb-run` in a cloud container. Run ALL Godot and Blender commands locally through `tools/local-compute.ps1` (dynamic CPU/RAM scaling up to 60% + single-job machine-wide mutex).
+- First time in a new worktree, run import once:
+  `powershell -NoProfile -File tools/local-compute.ps1 -Label "import" -Exe godot -ArgList "--headless --path . --import"`
+- Tests (exit code 0 = pass): `powershell -NoProfile -File tools/local-compute.ps1 -Label "#N tests" -Exe godot -ArgList "--headless --path . res://tests/test_runner.tscn --fixed-fps 60"`. Add a `check(cond, "what")` for every new feature.
+- Screenshots: `powershell -NoProfile -File tools/local-compute.ps1 -Label "#N shot" -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- out=tmp.png seed=42 zoom=1.25"`
   Args (`key=value` after `--`, see `tests/screenshot.gd` for the full list): `out`, `seed`, `zoom`, `frames`, `elapsed` (game seconds, a day is 600; use for dusk/night), `region=plains|jungle|highlands|shore`, `char=<preset>`, `walk=<dir>`, `mine=<dir>`, `demo=1` (small base).
-- Menus: same prefix with `res://tests/menu_screenshot.tscn -- scene=menu|settings|multi|characters out=/tmp/menu.png`.
+- Menus: same wrapper with `res://tests/menu_screenshot.tscn -- scene=menu|settings|multi|characters out=tmp_menu.png`.
 - Open every screenshot with the Read tool and look at it before you describe it.
 
 ## Workflow

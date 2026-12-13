@@ -84,12 +84,12 @@ Keep every active session at or below **~250k tokens** to prevent context drift 
   4. **Decisions & Gotchas:** Key invariants, failed approaches not to repeat, and any active blockers.
 - **Resuming:** Start a **fresh session** on the ticket's target model/effort and point it only at `COLLABORATION.md` + `docs/handoffs/<issue>-<slug>.md`.
 
-## Local compute coordination (owner's PC)
+## Local compute coordination (Godot & Blender run locally only)
 
-All Blender renders/exports, Godot headless imports, test runs, and screenshot captures run locally on the owner's PC (Ryzen 5 5600X 6C/12T, 16 GB RAM, RX 6650 XT). To prevent crashes or duplicate sessions from overrunning the machine:
+**All Godot imports, headless tests, screenshot captures, and Blender renders/exports run ONLY on the owner's local Windows PC** (never in a cloud Linux container or `xvfb`). This avoids downloading/configuring Godot in containers, cuts token overhead, and uses native hardware.
 
-- **Resource cap: 60% max** — 7 of 12 logical CPUs (`--threads 7` for Blender + inherited process affinity mask), `BelowNormal` priority, and a **9.6 GB** working-set ceiling for the full process tree.
-- **One heavy job at a time across ALL agents, worktrees, and threads.** Always invoke Blender and Godot through `tools/local-compute.ps1`, which enforces the machine-wide mutex `Global\PlanetColonySurvivorLocalCompute` and queues waiting agents safely instead of spawning parallel runs:
+- **Dynamic resource scaling (healthy boundary, max 60%):** `tools/local-compute.ps1` probes live CPU busy % and free physical RAM before launch and every 2 s while running, dynamically scaling thread affinity up or down between **2 threads / 2.0 GB** and **60% max** (**7 of 12 threads / 9.6 GB RAM**), while reserving **>= 3.5 GB** free RAM so the PC never freezes.
+- **One heavy job at a time across ALL agents, worktrees, and threads:** Always invoke Blender and Godot through `tools/local-compute.ps1` (enforces machine-wide mutex `Global\PlanetColonySurvivorLocalCompute`):
   ```powershell
   # Check if a compute job is currently running
   powershell -NoProfile -File tools/local-compute.ps1 -Status

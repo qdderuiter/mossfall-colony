@@ -1,7 +1,8 @@
-# Runs one heavy local job (Blender, Godot import/tests/screenshots, exports) on the owner's PC.
+# Runs one heavy local job (Blender or Godot) on the owner's PC with dynamic resource scaling.
 # - One job at a time across ALL agents, worktrees and sessions (machine-wide named mutex).
-# - Capped at 60% of the PC: 7 of 12 logical CPUs (affinity, inherited by child processes),
-#   BelowNormal priority, and a 9.5 GB working-set ceiling for the whole process tree.
+# - Dynamically measures free CPU and RAM before launch AND every 2 s during execution,
+#   scaling thread affinity up or down between a safe floor (2 threads / 2 GB) and the
+#   60% ceiling (7/12 threads / 9.6 GB) while reserving headroom so the PC never freezes.
 # Usage:
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#238 export" -Exe blender -ArgList "-b -P tools/blender/export_glb.py -- --asset wind_turbine"
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#214 tests" -Exe godot -ArgList "--headless --path . res://tests/test_runner.tscn --fixed-fps 60"
@@ -17,17 +18,55 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$CpuShare = 0.6                       # owner allows 60% of local resources
+$MaxShare = 0.60                        # hard 60% ceiling on owner's PC
+$MinThreads = 2                         # healthy floor so jobs make progress
+$ReserveRamBytes = [int64](3.5GB)       # keep >= 3.5 GB free for OS/IDE/browser
+$EmergencyFreeRamBytes = [int64](1.5GB) # kill job if system free RAM drops below 1.5 GB
+$MinRamCapBytes = [int64](2.0GB)
+
 $Logical = [Environment]::ProcessorCount
-$Threads = [Math]::Max(1, [Math]::Floor($Logical * $CpuShare))
-$TotalRamBytes = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-$RamLimitBytes = [int64]($TotalRamBytes * $CpuShare)
+$MaxThreads = [Math]::Max($MinThreads, [int][Math]::Floor($Logical * $MaxShare))
+$TotalRamBytes = [int64](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+$MaxRamBytes = [int64]($TotalRamBytes * $MaxShare)
+
 $StateDir = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor'
 $StateFile = Join-Path $StateDir 'compute-job.json'
 $MutexName = 'Global\PlanetColonySurvivorLocalCompute'
 New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 
+function Get-DynamicBudget {
+    $cpuBusy = 0
+    try {
+        $perf = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction Stop
+        $cpuBusy = [int]$perf.PercentProcessorTime
+    } catch {
+        $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cpu -and $null -ne $cpu.LoadPercentage) { $cpuBusy = [int]$cpu.LoadPercentage }
+    }
+    $os = Get-CimInstance Win32_OperatingSystem
+    $freeRam = [int64]$os.FreePhysicalMemory * 1024
+
+    $freeCpuFrac = [Math]::Max(0.15, (100 - $cpuBusy) / 100.0)
+    $threads = [int][Math]::Floor($freeCpuFrac * $Logical * 0.70)
+    $threads = [Math]::Max($MinThreads, [Math]::Min($MaxThreads, $threads))
+
+    $ramCap = $freeRam - $ReserveRamBytes
+    $ramCap = [Math]::Max($MinRamCapBytes, [Math]::Min($MaxRamBytes, $ramCap))
+
+    return [pscustomobject]@{
+        CpuBusyPct   = $cpuBusy
+        FreeRamGB    = [Math]::Round($freeRam / 1GB, 2)
+        FreeRamBytes = $freeRam
+        Threads      = $threads
+        RamCapBytes  = $ramCap
+        RamCapGB     = [Math]::Round($ramCap / 1GB, 2)
+    }
+}
+
 if ($Status) {
+    $b = Get-DynamicBudget
+    Write-Host ("System: CPU busy {0}% | Free RAM {1} GB | Dynamic budget: {2}/{3} threads, {4} GB cap (max 60% = {5}t/{6} GB)" -f `
+        $b.CpuBusyPct, $b.FreeRamGB, $b.Threads, $Logical, $b.RamCapGB, $MaxThreads, [Math]::Round($MaxRamBytes / 1GB, 1))
     if (Test-Path $StateFile) { Get-Content -Raw $StateFile } else { 'No job has run yet.' }
     $probe = New-Object System.Threading.Mutex($false, $MutexName)
     try {
@@ -65,9 +104,6 @@ function Resolve-Tool([string]$name) {
 
 $exePath = Resolve-Tool $Exe
 $isBlender = [IO.Path]::GetFileNameWithoutExtension($exePath) -match '^blender'
-if ($isBlender -and $ArgList -notmatch '(^|\s)(--threads|-t)\s') {
-    $ArgList = "--threads $Threads $ArgList"   # Blender sizes its pool from this, not from affinity
-}
 
 $mutex = New-Object System.Threading.Mutex($false, $MutexName)
 $owned = $false
@@ -80,27 +116,47 @@ try {
         if (-not $owned) { Write-Error "Timed out waiting for the compute slot. Do not start a parallel job."; exit 75 }
     }
 
+    $budget = Get-DynamicBudget
+    $currentThreads = $budget.Threads
+    if ($isBlender -and $ArgList -notmatch '(^|\s)(--threads|-t)\s') {
+        $ArgList = "--threads $currentThreads $ArgList"
+    }
+
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exePath
     $psi.Arguments = $ArgList
     $psi.UseShellExecute = $false
     $psi.WorkingDirectory = (Get-Location).Path
     $proc = [System.Diagnostics.Process]::Start($psi)
+
     try {
         $proc.PriorityClass = 'BelowNormal'
-        $proc.ProcessorAffinity = [IntPtr]([int64][Math]::Pow(2, $Threads) - 1)   # children inherit this mask
-    } catch { if (-not $proc.HasExited) { throw } }   # a job that already finished needs no cap
+        $proc.ProcessorAffinity = [IntPtr]([int64][Math]::Pow(2, $currentThreads) - 1)
+    } catch { if (-not $proc.HasExited) { throw } }
 
-    @{ label = $Label; pid = $proc.Id; exe = $exePath; cwd = $psi.WorkingDirectory; started = (Get-Date).ToString('s'); threads = $Threads; ramLimitGB = [Math]::Round($RamLimitBytes / 1GB, 1) } |
+    @{ label = $Label; pid = $proc.Id; exe = $exePath; cwd = $psi.WorkingDirectory; started = (Get-Date).ToString('s'); threads = $currentThreads; ramLimitGB = $budget.RamCapGB } |
         ConvertTo-Json | Set-Content -Encoding UTF8 $StateFile
-    Write-Host "Running '$Label' (pid $($proc.Id)) on $Threads/$Logical threads, RAM cap $([Math]::Round($RamLimitBytes / 1GB, 1)) GB."
+    Write-Host "Running '$Label' (pid $($proc.Id)) on $currentThreads/$Logical threads (CPU $($budget.CpuBusyPct)% busy, RAM cap $($budget.RamCapGB) GB, Free $($budget.FreeRamGB) GB)."
 
     while (-not $proc.WaitForExit(2000)) {
+        $live = Get-DynamicBudget
+        # Dynamically scale thread affinity up or down if system load shifts
+        if ($live.Threads -ne $currentThreads -and -not $proc.HasExited) {
+            try {
+                $proc.ProcessorAffinity = [IntPtr]([int64][Math]::Pow(2, $live.Threads) - 1)
+                $proc.PriorityClass = if ($live.CpuBusyPct -ge 85) { 'Idle' } else { 'BelowNormal' }
+                Write-Host "Scaled '$Label' threads: $currentThreads -> $($live.Threads)/$Logical (CPU $($live.CpuBusyPct)% busy, Free RAM $($live.FreeRamGB) GB)."
+                $currentThreads = $live.Threads
+                @{ label = $Label; pid = $proc.Id; exe = $exePath; cwd = $psi.WorkingDirectory; started = (Get-Date).ToString('s'); threads = $currentThreads; ramLimitGB = $live.RamCapGB } |
+                    ConvertTo-Json | Set-Content -Encoding UTF8 $StateFile
+            } catch { }
+        }
+
         $tree = @($proc.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id)" -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessId })
-        $ws = 0
+        $ws = [int64]0
         foreach ($id in $tree) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p) { $ws += $p.WorkingSet64 } }
-        if ($ws -gt $RamLimitBytes) {
-            Write-Warning "'$Label' used $([Math]::Round($ws / 1GB, 1)) GB, over the cap. Stopping it to protect the PC."
+        if ($ws -gt $live.RamCapBytes -or $live.FreeRamBytes -lt $EmergencyFreeRamBytes) {
+            Write-Warning "'$Label' hit RAM safety boundary (job $([Math]::Round($ws / 1GB, 2)) GB / cap $($live.RamCapGB) GB, system free $($live.FreeRamGB) GB). Stopping to keep PC responsive."
             & taskkill /PID $proc.Id /T /F | Out-Null
             exit 137
         }
