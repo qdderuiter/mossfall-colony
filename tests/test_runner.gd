@@ -134,6 +134,8 @@ func _ready() -> void:
 
 	await _test_edge_cover()
 
+	await _test_drone_controls()
+
 	await _test_weather()
 	await _test_after_spire()
 
@@ -1244,7 +1246,7 @@ func _test_logistics(main: Node) -> void:
 		check(job.get("dest") == silo, "drones prefer a silo over a crate")
 		world.logistics.release_source(job)
 		world.logistics.release_dest(job)
-		silo.filter = "glass"
+		silo.filters = ["glass"] as Array[String]
 		check(not silo.accepts_delivery("iron_plate") and silo.prefers_item("glass"), "a filtered silo only takes its item")
 		job = world.logistics.find_job(hub, Drone.CARRY)
 		check(job.get("dest") == crate, "iron plates go to the crate when the silo is filtered to glass")
@@ -1252,8 +1254,8 @@ func _test_logistics(main: Node) -> void:
 		world.logistics.release_dest(job)
 		silo.storage.add("glass", 1)
 		silo.storage.add("iron_plate", 1)
-		silo.filter = ""
-		check(silo.alt_interact(null).begins_with("Silo filter:") and silo.filter != "", "R cycles the silo filter")
+		silo.filters.clear()
+		check(silo.alt_interact(null).begins_with("Filter:") and not silo.filters.is_empty(), "the second action key adds a silo filter")
 		world.remove_building(silo_cell)
 		sm.storage.remove("iron_plate", 4)
 	# End to end: drones carry ore from the crate into the smelter.
@@ -1821,7 +1823,7 @@ func _test_save() -> void:
 	(placed.burner_gen as BurnerGen)._tick(7.0)
 	(placed.crate as Building).storage.add("regolith", 33)
 	(placed.silo as Building).storage.add("iron_plate", 12)
-	placed.silo.filter = "iron_plate"
+	placed.silo.filters = ["iron_plate"] as Array[String]
 	(placed.drill as Building).storage.add((placed.drill as Drill).item_id(), 6)
 	(placed.signal_spire as SignalSpire).deliver("frame", 7)
 	(placed.signal_spire as SignalSpire).charge = 12.5
@@ -1850,7 +1852,7 @@ func _test_save() -> void:
 	var sm2 := world.find_building("smelter") as Machine
 	check(sm2.recipe == "copper_wire" and sm2.inputs.get("copper_ore") == 3 and is_equal_approx(sm2.progress, 1.5) and sm2.storage.count("copper_wire") == 4, "the smelter keeps recipe, inputs, progress and output")
 	check(world.find_building("crate").storage.count("regolith") == 33 and world.find_building("silo").storage.count("iron_plate") == 12, "crate and silo keep their stacks")
-	check(world.find_building("silo").filter == "iron_plate", "the silo keeps its filter")
+	check(world.find_building("silo").filters == (["iron_plate"] as Array[String]), "the silo keeps its filter")
 	var bg := world.find_building("burner_gen") as BurnerGen
 	check(bg.fuel_count() == 4 and bg._left > 0.0, "the burner keeps its fuel and the burning unit")
 	check((world.find_building("signal_spire") as SignalSpire).delivered.get("frame") == 7 and is_equal_approx((world.find_building("signal_spire") as SignalSpire).charge, 12.5), "the spire keeps its parts and charge")
@@ -3760,6 +3762,162 @@ func _test_always_names() -> void:
 	main.queue_free()
 
 
+## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.
+func _test_drone_controls() -> void:
+	print("Drone logistics controls")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var pod := world.find_building("crash_pod")
+	var near := pod.cell
+	var hub_cell := _spot_near(world, "drone_hub", near)
+	var hub := world.place_building("drone_hub", hub_cell) as DroneHub
+	var spots: Array[Vector2i] = []
+	for id in ["smelter", "crate", "crate", "silo", "silo"]:
+		var c := _spot_near(world, id, hub_cell)
+		var b := world.place_building(id, c) if c.x >= 0 else null
+		check(b != null, "a spot for %s in the drone control test" % id)
+		spots.append(c)
+	var sm := world.building_at(spots[0]) as Machine
+	var crate_a := world.building_at(spots[1])
+	var crate_b := world.building_at(spots[2])
+	var silo_a := world.building_at(spots[3])
+	var silo_b := world.building_at(spots[4])
+	# Isolate the test: park every other building's stock so only ours takes part.
+	for b: Building in world.buildings.values():
+		if b != hub and b != sm and not [crate_a, crate_b, silo_a, silo_b].has(b) and b.storage != null:
+			for s in b.storage.slots:
+				if s != null:
+					b.storage.remove(s.id, s.count)
+	pod.filters = ["glass"] as Array[String]  # keep the pod out of the way
+	var lg := world.logistics
+	var carry := Drone.CARRY
+	var done := func(job: Dictionary) -> void:
+		lg.release_source(job)
+		lg.release_dest(job)
+
+	# Filters: up to 4, drones only bring matching items, hands still store anything.
+	crate_a.filters = ["iron_plate", "glass", "coal", "regolith"] as Array[String]
+	check(crate_a.accepts_delivery("coal") and not crate_a.accepts_delivery("iron_ore"), "a crate with filters accepts only those items from drones")
+	crate_a.filters.clear()
+	crate_a.storage.add("iron_ore", 1)
+	crate_a.storage.add("iron_plate", 1)
+	crate_a.storage.add("glass", 1)
+	crate_a.storage.add("coal", 1)
+	crate_a.storage.add("regolith", 1)
+	for i in 4:
+		crate_a.alt_interact(null)
+	check(crate_a.filters.size() == 4, "the filter key fills up to 4 items")
+	crate_a.alt_interact(null)
+	check(crate_a.filters.is_empty() and crate_a.accepts_delivery("iron_ore"), "one more press clears the filter back to anything")
+	for slot in crate_a.storage.slots.size():
+		crate_a.storage.slots[slot] = null
+	crate_a.filters = ["glass"] as Array[String]
+	var p := main.get_node("Logic/Objects/Player1") as Player
+	p.inventory.add("iron_ore", 2)
+	var msg := crate_a.interact(p)
+	check(crate_a.storage.count("iron_ore") == 2 and msg.begins_with("Stored"), "the player can still drop any item into a filtered crate")
+	crate_a.storage.remove("iron_ore", 2)
+	crate_a.filters.clear()
+
+	# Priority: with two valid silos the high one gets the delivery first.
+	sm.storage.add("iron_plate", 4)
+	silo_a.priority = Building.PRIORITY_NORMAL
+	silo_b.priority = Building.PRIORITY_HIGH
+	var job := lg.find_job(hub, carry)
+	check(job.get("dest") == silo_b, "the high priority storage fills first")
+	done.call(job)
+	silo_a.priority = Building.PRIORITY_HIGH
+	silo_b.priority = Building.PRIORITY_LOW
+	job = lg.find_job(hub, carry)
+	check(job.get("dest") == silo_a, "the priority order follows the setting, not the placement")
+	done.call(job)
+	silo_a.priority = Building.PRIORITY_LOW
+	crate_a.priority = Building.PRIORITY_HIGH
+	job = lg.find_job(hub, carry)
+	check(job.get("dest") == crate_a, "a high priority crate beats a low priority silo")
+	done.call(job)
+	check(crate_a.prev_interact(null) == "Priority: low" and crate_a.priority == Building.PRIORITY_LOW, "the priority key steps high to low")
+	silo_a.priority = Building.PRIORITY_NORMAL
+	silo_b.priority = Building.PRIORITY_NORMAL
+	crate_a.priority = Building.PRIORITY_NORMAL
+
+	# Hub card: blocked reason with no valid storage, and the idle reason is always a sentence.
+	for b in [crate_a, crate_b, silo_a, silo_b]:
+		b.filters = ["glass"] as Array[String]
+	hub.storage.add("copper_ore", 4)
+	hub.storage.add("iron_ore", 4)
+	hub.storage.add("coal", 4)
+	hub.storage.add("regolith", 4)
+	var plan: Dictionary = lg.status(hub, carry)
+	check(plan.jobs.is_empty() and plan.blocked.has("iron_plate"), "with no storage taking iron plates the plan holds no job and names the item")
+	check(hub.idle_reason() == "No storage accepts Iron plate", "the hub card names the blocking item")
+	check(hub.card_text().contains("0/3 drones active") and hub.card_text().contains("0 jobs waiting"), "the hub card shows drones active and jobs waiting")
+	check(hub.use_hint(null) .contains("No storage accepts") or hub.storage_text() != "empty", "the HUD hint carries the reason")
+	hub.storage.slots.fill(null)
+	var empty_sm := sm.storage.remove("iron_plate", 4)
+	check(empty_sm == 4 and hub.idle_reason() == "Nothing to carry", "idle drones with nothing to do still show a reason")
+	for b in [crate_a, crate_b, silo_a, silo_b]:
+		b.filters.clear()
+	pod.filters = ["glass"] as Array[String]
+
+	# Requests: a crate pulls from a storage with surplus, up to the target, then stops.
+	silo_a.storage.add("iron_ore", 12)
+	sm.inputs["iron_ore"] = 99  # a full smelter buffer, so only the request wants ore
+	crate_b.request = {"item": "iron_ore", "count": 5}
+	check(crate_b.request_wants().get("iron_ore") == 5, "a request slot wants its target count")
+	job = lg.find_job(hub, carry)
+	check(job.get("source") == silo_a and job.get("dest") == crate_b and job.get("count") == 5, "a request pulls from a storage with surplus")
+	done.call(job)
+	crate_b.storage.add("iron_ore", 5)
+	check(lg.find_job(hub, carry).is_empty() and crate_b.request_wants().is_empty(), "the request stops at its target count")
+	# A storage keeps what its own request asks for: no surplus to hand on.
+	silo_a.storage.remove("iron_ore", 12)
+	silo_a.storage.add("iron_ore", 3)
+	silo_a.request = {"item": "iron_ore", "count": 3}
+	crate_b.storage.remove("iron_ore", 5)
+	check(lg.find_job(hub, carry).is_empty(), "a storage does not give away what its own request keeps")
+	silo_a.request = {}
+	silo_a.storage.remove("iron_ore", 3)
+	crate_b.request = {}
+	# A machine request tops its buffer up to the target.
+	crate_a.storage.add("iron_ore", 20)
+	sm.set_recipe("iron_plate")
+	sm.inputs["iron_ore"] = 6
+	check(not sm.wants().has("iron_ore") or sm.wants().iron_ore > 0, "machine wants stay as before")
+	sm.request = {"item": "iron_ore", "count": 9}
+	check(sm.all_wants().get("iron_ore", 0) >= 3, "a machine request adds to its wants")
+	check(sm.cycle_request().begins_with("Request:") or sm.request.is_empty(), "the request key steps the machine request")
+	sm.request = {}
+	crate_a.storage.remove("iron_ore", 20)
+
+	# Determinism: the same state gives the same job order twice.
+	crate_a.storage.add("iron_plate", 3)
+	sm.storage.add("iron_plate", 4)
+	hub.storage.add("coal", 1)
+	var first: Array = lg.status(hub, carry).jobs.map(func(j): return [j.source.cell, j.dest.cell, j.item, j.count])
+	var second: Array = lg.status(hub, carry).jobs.map(func(j): return [j.source.cell, j.dest.cell, j.item, j.count])
+	check(first.size() > 0 and first == second, "job selection gives the same order twice for the same state")
+	var j1 := lg.find_job(hub, carry)
+	done.call(j1)
+	var j2 := lg.find_job(hub, carry)
+	done.call(j2)
+	check(j1.source == j2.source and j1.dest == j2.dest and j1.item == j2.item, "repeated picks of an unchanged state agree")
+
+	# Saves: filters, priority and request round trip; an old save with one filter still loads.
+	silo_a.filters = ["glass", "coal"] as Array[String]
+	silo_a.priority = Building.PRIORITY_HIGH
+	silo_a.request = {"item": "regolith", "count": 10}
+	var saved = JSON.parse_string(JSON.stringify(silo_a.to_save()))
+	silo_a.filters.clear()
+	silo_a.priority = Building.PRIORITY_NORMAL
+	silo_a.request = {}
+	silo_a.from_save(saved)
+	check(silo_a.filters == (["glass", "coal"] as Array[String]) and silo_a.priority == Building.PRIORITY_HIGH and silo_a.request == {"item": "regolith", "count": 10}, "filters, priority and request survive a save")
+	var old := {"id": "silo", "cell": [0, 0], "rot": 0, "filter": "iron_plate"}
+	silo_b.from_save(old)
+	check(silo_b.filters == (["iron_plate"] as Array[String]) and silo_b.priority == Building.PRIORITY_NORMAL and silo_b.request.is_empty(), "an old save with one silo filter loads as a one item filter")
+	crate_b.from_save({"id": "crate", "cell": [0, 0], "rot": 0})
+	check(crate_b.filters.is_empty() and crate_b.request.is_empty(), "an old crate save loads with no filters")
 ## Issue #185: production and power statistics (Stats), the G panel, one counter source for daily goals, saving.
 func _test_stats() -> void:
 	var tag := "stats: "

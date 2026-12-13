@@ -250,9 +250,14 @@ func _process_normal(delta: float) -> void:
 				open_panel(b)
 				message.emit("Pick a recipe, Esc closes")
 		elif Input.is_action_just_pressed(_prefix + "next"):
-			var alt := world.building_at(target_cell).alt_interact(self)
+			var target := world.building_at(target_cell)
+			var alt := target.request_interact(self) if Input.is_key_pressed(KEY_SHIFT) else target.alt_interact(self)
 			if alt != "":
 				message.emit(alt)
+		elif Input.is_action_just_pressed(_prefix + "prev"):
+			var prio := world.building_at(target_cell).prev_interact(self)
+			if prio != "":
+				message.emit(prio)
 	elif world and world.colony.settler_at(target_cell) != null and world.deposit_at(target_cell).is_empty():
 		mine_progress = 0.0
 		if Input.is_action_just_pressed(_prefix + "use"):
