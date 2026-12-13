@@ -118,6 +118,7 @@ func _ready() -> void:
 	await _test_sim()
 	await _test_menus()
 	await _test_colony_capture()
+	await _test_meadow_scatter()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -2447,3 +2448,79 @@ func _test_meadow_kit() -> void:
 				id + " uses the shared meadow material")
 			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
 		model.free()
+
+
+## The meadow plant scatter: clusters and clearings, open ground only, rebuilt around buildings and deposits.
+func _test_meadow_scatter() -> void:
+	print("Meadow scatter")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	var world: World = main.world
+	var scatter: MeadowScatter = main.meadow
+	check(scatter != null and scatter.instance_count() > 1000, "seed 42 grows meadow plants (%d)" % scatter.instance_count())
+	var dense := 0
+	var clear := 0
+	for y in range(0, WorldGen.SIZE, 2):
+		for x in range(0, WorldGen.SIZE, 2):
+			var c := Vector2i(x, y)
+			if scatter.cell_is_open(c):
+				var d := scatter.density_at(c)
+				dense += 1 if d > 0.6 else 0
+				clear += 1 if d <= 0.0 else 0
+	check(dense > 50 and clear > 50, "dense patches (%d) and open clearings (%d) both exist" % [dense, clear])
+	var planted := scatter.planted_cells()
+	var bad := 0
+	for c: Vector2i in planted:
+		if world.gen.is_water(c) or world.gen.deposits.has(c) or world.building_at(c) != null:
+			bad += 1
+	check(bad == 0, "no plant on water, deposits or buildings (%d)" % bad)
+	var near := 0
+	for c in [world.gen.spawn_cell + Vector2i(1, 1), world.gen.spawn_cell + Vector2i(-2, 0)]:
+		near += 1 if planted.has(c) else 0
+	check(near == 0, "the colony site stays open")
+	# Build on a planted spot: the cover goes away, then comes back when it is removed.
+	var spot := Vector2i(-1, -1)
+	var best := 0.0
+	for y in range(world.gen.spawn_cell.y - 30, world.gen.spawn_cell.y + 30):
+		for x in range(world.gen.spawn_cell.x - 30, world.gen.spawn_cell.x + 30):
+			var c := Vector2i(x, y)
+			if scatter.cell_is_open(c) and scatter.cell_is_open(c + Vector2i(1, 0)) and world.placement_error("crate", c) == "" \
+					and scatter.density_at(c) > best:
+				best = scatter.density_at(c)
+				spot = c
+	check(spot.x >= 0, "found a planted spot to build on")
+	var before := scatter.instance_count()
+	var crate := world.place_building("crate", spot)
+	var after_place := scatter.instance_count()
+	var planted2 := scatter.planted_cells()
+	check(crate != null and after_place < before and not planted2.has(spot), "building removes the cover (%d -> %d)" % [before, after_place])
+	check(not scatter.cell_is_open(spot + Vector2i(1, 0)), "the margin around a building stays open")
+	world.remove_building(spot)
+	check(scatter.instance_count() == before, "removing the building restores the same cover (%d)" % scatter.instance_count())
+	# Mining a deposit out frees its cell; restoring it blocks the cell again.
+	var dep := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		var r: Vector2i = c - world.gen.spawn_cell
+		if world.gen.region_at(c) == WorldGen.Region.RED_PLAINS and maxi(absi(r.x), absi(r.y)) > 8 \
+				and world.building_at(c) == null and not world.is_water(c + Vector2i(1, 0)) and not world.is_water(c + Vector2i(-1, 0)) \
+				and not world.is_water(c + Vector2i(0, 1)) and not world.is_water(c + Vector2i(0, -1)):
+			dep = c
+			break
+	check(dep.x >= 0 and not scatter.cell_is_open(dep), "a deposit cell holds no cover")
+	var saved: Dictionary = world.gen.deposits[dep].duplicate()
+	while world.gen.deposits.has(dep):
+		world.hit_deposit(dep)
+	check(scatter.cell_is_open(dep), "mining a deposit out opens its cell")
+	world.gen.deposits[dep] = saved
+	world.deposit_restored.emit(dep)
+	check(not scatter.cell_is_open(dep) and not scatter.planted_cells().has(dep), "a restored deposit holds no cover again")
+	check(main.get_node("MeadowScatter").get_child_count() > 0, "meadow is a node under the game scene")
+	var all_plain := true
+	for chunk: Array in scatter._chunks.values():
+		for m: MultiMeshInstance3D in chunk:
+			all_plain = all_plain and m.get_child_count() == 0 and m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	check(all_plain, "meadow instances carry no collision or pick bodies")
+	main.queue_free()
+	await get_tree().process_frame

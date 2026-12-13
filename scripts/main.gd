@@ -14,6 +14,7 @@ var gen: WorldGen
 var camera: CameraRig
 var light: WorldLight
 var views: StopgapViews
+var meadow: MeadowScatter
 var pause_menu: PauseMenu
 var goals: GoalTracker
 
@@ -43,6 +44,9 @@ func _ready() -> void:
 	views = StopgapViews.new()
 	add_child(views)
 	views.setup(world, world.terrain_view)
+	meadow = MeadowScatter.new()
+	add_child(meadow)
+	meadow.setup(world, world.terrain_view)
 	var p1 := _spawn_players(save)
 	goals = GoalTracker.new()
 	goals.name = "Goals"
