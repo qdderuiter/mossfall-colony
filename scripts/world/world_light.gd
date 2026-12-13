@@ -30,6 +30,13 @@ const SSAO_INTENSITY := 2.0
 const SSAO_POWER := 1.5
 const SSIL_INTENSITY := 0.5  # bounced colour in the shade
 
+const CLOUD_WIND := Vector2(0.35, 0.15)  # m per game second; a day is 600 s, so shade drifts about 200 m a day
+const CLOUD_WARP := 9.0  # metres of domain warp so the shade edges are not straight bands
+const CLOUD_LOW := 0.35  # wave sum below this is open sun, above CLOUD_HIGH full shade
+const CLOUD_HIGH := 1.5
+const CLOUD_SUN_DIM := 0.16  # share of sun energy full cloud shade takes away at the camera focus (props and machines)
+const CLOUD_GROUND_DIM := 0.14  # the terrain shader's own darkening (keep equal to terrain3d.gdshader)
+
 const HAZE_SUN_DIM := 0.6  # share of sun energy a full haze takes away
 const HAZE_AMBIENT_MIX := 0.8  # how far a full haze pulls sky and ambient light toward its colour
 
@@ -38,6 +45,7 @@ var env: Environment
 var haze_color := Color.WHITE  # weather tint (Weather.haze); strength 0 = clear
 var haze_strength := 0.0
 var _daylight := 1.0
+var _cloud_shade := 0.0  # cloud mask at the camera focus, 0..1
 
 
 func _ready() -> void:
@@ -74,6 +82,27 @@ func _ready() -> void:
 	set_daylight(1.0)
 
 
+## Cloud shade 0..1 at a world position in metres (x, z) at game time `t` seconds. Same formula as
+## `cloud_mask()` in terrain3d.gdshader. Depends only on world position and the game clock, so it
+## is deterministic, never screen-locked, and zero at night (`daylight` 0).
+static func cloud_mask(p_m: Vector2, t: float, daylight := 1.0) -> float:
+	var w := p_m + CLOUD_WIND * t
+	var q := w + CLOUD_WARP * Vector2(sin(w.y * 0.07 + 1.3), sin(w.x * 0.06 + 4.1))
+	var s := sin(q.x * 0.061 + q.y * 0.023) + sin(-q.x * 0.029 + q.y * 0.054 + 2.1) \
+		+ 0.6 * sin(q.x * 0.043 + q.y * 0.047 + 4.4) + 0.5 * sin(q.x * 0.017 - q.y * 0.071 + 0.7)
+	return smoothstep(CLOUD_LOW, CLOUD_HIGH, s) * smoothstep(0.0, 0.35, daylight)
+
+
+## Dims the sun under a cloud at the camera focus (metres x, z) so lit props and machines shade
+## together with the terrain shader's ground. One sample per frame; no extra render passes.
+func set_clouds(t: float, focus_m: Vector2) -> void:
+	var shade := cloud_mask(focus_m, t, _daylight)
+	if is_equal_approx(shade, _cloud_shade):
+		return
+	_cloud_shade = shade
+	set_daylight(_daylight)
+
+
 ## Tints sun, sky and ambient light for a dust storm (strength 0..1); 0 puts everything back.
 func set_haze(color: Color, strength: float) -> void:
 	if is_equal_approx(strength, haze_strength) and color == haze_color:
@@ -87,7 +116,7 @@ func set_daylight(light: float) -> void:
 	_daylight = light
 	var day := smoothstep(0.0, 0.35, light)
 	sun.light_color = DUSK_SUN.lerp(DAY_SUN, smoothstep(0.15, 0.8, light))
-	sun.light_energy = SUN_ENERGY * day
+	sun.light_energy = SUN_ENERGY * day * (1.0 - CLOUD_SUN_DIM * _cloud_shade)
 	sun.shadow_enabled = day > 0.02
 	sun.rotation_degrees = Vector3(lerpf(SUN_PITCH_LOW, SUN_PITCH_DAY, light), SUN_YAW, 0.0)
 	env.background_color = NIGHT_SKY.lerp(DAY_SKY, light)
