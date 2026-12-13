@@ -119,6 +119,7 @@ func _ready() -> void:
 	await _test_menus()
 	await _test_colony_capture()
 	await _test_colony_yard()
+	await _test_yard_trails()
 
 	await _test_meadow_scatter()
 
@@ -2587,3 +2588,58 @@ func _test_deposit_models() -> void:
 		check(views._props.get(cell) is Node3D, "removing the building shows the model again")
 	check(views.get_child_count() >= children_before - 1, "child count stays sane")
 	main.queue_free()
+
+
+## Yard trails (#108): deterministic from the buildings, branching, never over water.
+func _test_yard_trails() -> void:
+	print("Yard trails")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var yard: ColonyYard = main.views.yard
+	var spawn := world.gen.spawn_cell
+	var spot := _spot_near(world, "crate", spawn + Vector2i(-6, 0))
+	var a := world.place_building("crate", spot)
+	var spot2 := _spot_near(world, "crate", spot + Vector2i(4, 2))
+	var b := world.place_building("crate", spot2)
+	yard.rebuild_dirty()
+	check(yard.trail_segment_count() > 4, "the yard grows trails towards deposits and the crash site (%d)" % yard.trail_segment_count())
+	var water := 0
+	for p in yard.trail_points():
+		var c := Vector2i(floori(p.x), floori(p.y))
+		if not world.gen.in_bounds(c) or world.gen.is_water(c):
+			water += 1
+	check(water == 0, "no trail point on water or off the map")
+	var painted_water := 0
+	for t: Vector2i in yard._images.keys():
+		for cy in ColonyYard.TILE_CELLS:
+			for cx in ColonyYard.TILE_CELLS:
+				var c: Vector2i = t * ColonyYard.TILE_CELLS + Vector2i(cx, cy)
+				if world.gen.in_bounds(c) and world.gen.is_water(c) and yard.soil_at(c) > 0.0:
+					painted_water += 1
+	check(painted_water == 0, "no soil from trails on water cells")
+	var h0 := yard.image_hash()
+	var pts0 := yard.trail_points()
+	world.remove_building(b.cell)
+	yard.rebuild_dirty()
+	check(yard.image_hash() != h0, "removing a building changes the trails and yard")
+	world.place_building("crate", spot2)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0 and yard.trail_points() == pts0, "demolish and rebuild gives the identical trails")
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0, "load gives the identical trails")
+	yard.rebuild_all()
+	check(yard.image_hash() == h0 and yard.trail_points() == pts0, "a full rebuild gives the identical trails")
+	# a trail reaches soil outside the packed yard: some trail point lies more than the yard reach from every building
+	var far := 0
+	for p in pts0:
+		var near := false
+		for bb: Building in world.buildings.values():
+			var r := ColonyYard._rect_of(bb)
+			if r.grow(ColonyYard.REACH_OUT + 1.0).has_point(p):
+				near = true
+		far += 0 if near else 1
+	check(far > 0, "trails run out past the packed yard")
+	main.queue_free()
+	await get_tree().process_frame
