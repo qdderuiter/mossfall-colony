@@ -140,6 +140,7 @@ func _ready() -> void:
 	_test_cloud_shade()
 	await _test_p1_validation()
 	_test_xray_outline()
+	await _test_dead_ends()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -484,7 +485,7 @@ func _test_new_buildings(main: Node) -> void:
 	silo.storage.add("regolith", 70)
 	check(silo.info_text() == "Silo: 70 items (2/24 slots)", "the silo counts items and used slots")
 	silo.storage.remove("regolith", 70)
-	var hub := world.place_building("drone_hub", block)
+	var hub: DroneHub = world.place_building("drone_hub", block)
 	var crate := world.place_building("crate", block + Vector2i(2, 0))
 	var dest: Building = hub.find_destination("iron_ore", crate.global_position)
 	check(dest == silo, "a drone delivers to the silo before a nearer crate")
@@ -1160,7 +1161,7 @@ func _test_logistics(main: Node) -> void:
 		cells.append(c)
 	for item in ["iron_plate", "iron_ore", "aluminium", "glass", "copper_wire"]:
 		world.note_item(item)
-	var hub := world.place_building("drone_hub", cells[0])
+	var hub: DroneHub = world.place_building("drone_hub", cells[0])
 	for d in hub.drones:
 		d.set_process(false)  # these checks call the job system by hand
 	var sm := world.place_building("smelter", cells[1]) as Machine
@@ -1728,7 +1729,7 @@ func _test_colony() -> void:
 
 	print("Drones feed the colony")
 	hab.pantry = 0
-	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", hab.cell + Vector2i(-3, 0)))
+	var hub: DroneHub = world.place_building("drone_hub", _spot_near(world, "drone_hub", hab.cell + Vector2i(-3, 0)))
 	var stock := world.place_building("crate", _spot_near(world, "crate", hab.cell + Vector2i(-2, 3)))
 	stock.storage.add("biomass", 20)
 	GameClock.elapsed = GameClock.DAY_LENGTH * (10.0 / 24.0 - GameClock.START_TIME)
@@ -3406,3 +3407,54 @@ func _meteors_of(world: World) -> Array[Vector2i]:
 		if world.gen.deposits[cell].get("meteor", false):
 			out.append(cell)
 	return out
+
+## Issue #152: Space on storage with full hands takes, prompts say what Space does, no silent dead ends.
+func _test_dead_ends() -> void:
+	var tag := "dead ends: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var pod: Building = world.find_building("crash_pod")
+	check(GoalOverlay.waiting_note(main.goals) == "", tag + "no waiting note before anything later is built")
+	# full hands: Space takes what fits instead of storing everything
+	p.inventory = Inventory.new(2)
+	p.inventory.add("regolith", Inventory.STACK_MAX)
+	p.inventory.add("iron_ore", Inventory.STACK_MAX)
+	pod.storage.add("iron_plate", 5)
+	check(pod.use_hint(p).begins_with("Space: take"), tag + "the prompt says take with full hands (%s)" % pod.use_hint(p))
+	var msg := pod.interact(p)
+	check(msg.begins_with("Stored") and p.inventory.count("iron_plate") == 0, tag + "nothing fits in maxed hands so the load is stored (%s)" % msg)
+	p.inventory = Inventory.new(2)
+	p.inventory.add("regolith", Inventory.STACK_MAX)
+	p.inventory.add("iron_ore", 10)
+	pod.storage.clear()
+	pod.storage.add("iron_ore", 3)
+	check(pod.use_hint(p).begins_with("Space: take"), tag + "a full slot row still means take")
+	var stored := pod.storage.count("regolith")
+	msg = pod.interact(p)
+	check(msg.begins_with("Took") and pod.storage.count("regolith") == stored and p.inventory.count("iron_ore") == 13, tag + "full hands take stock and store nothing (%s)" % msg)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 4)
+	check(pod.use_hint(p) == "Space: store what you carry" and pod.interact(p).begins_with("Stored"), tag + "free slots and a load still store")
+	# machines: prompt for empty hands, panel hint closes with Esc
+	var sm := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(5, 3))) as Machine
+	p.inventory = Inventory.new(8)
+	check(sm.use_hint(p).contains("Needs iron ore") and sm.use_hint(p).contains("recipe"), tag + "an empty smelter says what it needs (%s)" % sm.use_hint(p))
+	check(sm.interact(p) == "", tag + "empty hands and nothing to take opens the panel")
+	p.inventory.add("iron_ore", 6)
+	check(sm.use_hint(p) == "Space: load what you carry", tag + "carrying ore says load")
+	sm.interact(p)
+	sm.storage.add("iron_plate", 2)
+	check(sm.use_hint(p).contains("take 2 iron plate"), tag + "finished plates say take (%s)" % sm.use_hint(p))
+	check(FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("Esc or B closes"), tag + "the recipe panel says how to close")
+	# drones: the hub and the machine explain where output goes
+	var hub: DroneHub = world.place_building("drone_hub", _spot_near(world, "drone_hub", sm.cell + Vector2i(3, 2)))
+	check(hub.use_hint(p).contains("crate or the pod"), tag + "the hub says output goes to a crate or the pod")
+	sm.storage.clear()
+	sm.inputs["iron_ore"] = 6
+	check(sm.use_hint(p).contains("Drones move output"), tag + "a smelter in hub range says drones carry its output (%s)" % sm.use_hint(p))
+	# chapter waiting hint: a crate built early waits for chapter 1 to finish
+	world.place_building("crate", _spot_near(world, "crate", pod.cell + Vector2i(-5, 3)))
+	check(GoalOverlay.waiting_note(main.goals).contains("waiting on this chapter"), tag + "a later-chapter building says it is waiting (%s)" % GoalOverlay.waiting_note(main.goals))
+	main.queue_free()
+	await get_tree().process_frame
