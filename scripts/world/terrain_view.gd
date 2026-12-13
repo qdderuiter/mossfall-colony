@@ -128,6 +128,7 @@ func update_deposit(cell: Vector2i) -> void:
 
 func set_daylight(light: float) -> void:
 	material.set_shader_parameter("sun", light)
+	material.set_shader_parameter("cloud_time", GameClock.elapsed)
 
 
 ## Ground height in metres at a point given in cell units (a cell centre is x + 0.5). This

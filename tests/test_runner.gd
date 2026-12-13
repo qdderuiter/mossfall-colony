@@ -135,6 +135,8 @@ func _ready() -> void:
 
 	await _test_build_menu_model()
 	await _test_first_minutes()
+
+	_test_cloud_shade()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -3023,3 +3025,42 @@ func _nearest_of(world: World, type: String) -> Vector2i:
 			best_d = Vector2(c).distance_to(Vector2(world.gen.spawn_cell))
 			best = c
 	return best
+
+## Cloud shade is a pure function of world position and the game clock: bounded, deterministic, moving, dark-free at night.
+func _test_cloud_shade() -> void:
+	print("Cloud shade")
+	var lo := 1.0
+	var hi := 0.0
+	var moved := false
+	var bounded := true
+	var night_zero := true
+	for i in 400:
+		var p := Vector2(float(i) * 7.3, float(i * i % 977) * 1.9)
+		var m := WorldLight.cloud_mask(p, 120.0)
+		lo = minf(lo, m)
+		hi = maxf(hi, m)
+		bounded = bounded and m >= 0.0 and m <= 1.0
+		moved = moved or absf(WorldLight.cloud_mask(p, 120.0) - WorldLight.cloud_mask(p, 420.0)) > 0.05
+		night_zero = night_zero and WorldLight.cloud_mask(p, 120.0, 0.0) == 0.0
+	check(bounded, "cloud mask stays within 0..1")
+	check(lo == 0.0 and hi > 0.9, "cloud mask has both open sun and deep shade across the map")
+	check(WorldLight.cloud_mask(Vector2(50, 80), 99.0) == WorldLight.cloud_mask(Vector2(50, 80), 99.0), "cloud mask is deterministic")
+	check(moved, "clouds drift with the game clock")
+	check(night_zero, "no cloud shade at night")
+	var wl := WorldLight.new()
+	add_child(wl)
+	var p0 := Vector2(0, 0)
+	var t_shade := 0.0
+	for t in range(0, 600, 10):  # find a shaded and an open moment at one spot
+		if WorldLight.cloud_mask(p0, float(t)) > 0.95:
+			t_shade = float(t)
+			break
+	wl.set_daylight(1.0)
+	var open_energy := wl.sun.light_energy
+	wl.set_clouds(t_shade, p0)
+	check(wl.sun.light_energy <= WorldLight.SUN_ENERGY and wl.sun.light_energy >= WorldLight.SUN_ENERGY * (1.0 - WorldLight.CLOUD_SUN_DIM) - 0.001,
+		"cloud shade dims the sun only a little")
+	check(open_energy > 0.0, "sun stays lit under cloud")
+	wl.set_daylight(0.0)
+	check(wl.sun.light_energy == 0.0 and wl.env.ambient_light_energy > 0.0, "night lighting unchanged by clouds")
+	wl.queue_free()
