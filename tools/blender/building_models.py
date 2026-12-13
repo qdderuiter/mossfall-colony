@@ -139,18 +139,22 @@ def _plinth(k, w, d, h=0.08):
 
 
 def _crate(k):
-	wood = k.mat("crate_panel", WOOD, 0.7)
+	body = k.finish("crate_panel", IVORY)
+	strap = k.finish("crate_strap", ORANGE)
 	trim = k.finish("crate_trim", CHARCOAL)
-	k.box("body", (1.04, 1.04, 0.74), (0, 0, 0.47), wood, bevel=0.03)
+	k.box("body", (1.04, 1.04, 0.74), (0, 0, 0.47), body, bevel=0.03)
 	k.box("lid", (1.1, 1.1, 0.07), (0, 0, 0.88), k.finish("crate_lid", IVORY), bevel=0.025)
 	for sx in (-1, 1):
 		for sy in (-1, 1):
 			k.box("post", (0.09, 0.09, 0.8), (sx * 0.49, sy * 0.49, 0.47), trim, bevel=0.015)
-	for z in (0.3, 0.62):  # horizontal planks seams read as dark bands
-		k.box("band", (1.07, 1.07, 0.035), (0, 0, z), k.mat("crate_band", (0.45, 0.32, 0.20), 0.8), bevel=0.0)
+	for x in (-0.31, 0.31):
+		k.box("lid_strap", (0.135, 1.08, 0.022), (x, 0, 0.92), strap, bevel=0.005)
+		for y in (-0.529, 0.529):
+			k.box("side_strap", (0.135, 0.027, 0.72), (x, y, 0.48), strap, bevel=0.006)
 	k.box("label", (0.34, 0.02, 0.2), (0, -0.54, 0.5), k.finish("crate_label", ORANGE), bevel=0.0)
 	k.box("handle", (0.3, 0.05, 0.05), (0, -0.55, 0.7), trim, bevel=0.01)
-	_plinth(k, 1.2, 1.2, 0.05)
+	for x in (-0.43, 0.43):
+		k.box("skid", (0.25, 1.13, 0.14), (x, 0, 0.07), trim, bevel=0.018)
 
 
 def _smelter(k):
@@ -159,7 +163,8 @@ def _smelter(k):
 	graphite = k.finish("smelter_graphite", CHARCOAL)
 	dark = k.finish("smelter_dark", CHARCOAL)
 	glow = k.mat("emit_furnace", (1.0, 0.45, 0.12), 0.4, emit=3.0)
-	_plinth(k, 1.25, 1.25)
+	for x in (-0.37, 0.37):
+		k.box("skid", (0.26, 1.04, 0.12), (x, 0, 0.06), graphite, bevel=0.02)
 	k.cyl("furnace", 0.5, 0.95, (0, 0.05, 0.58), body)
 	k.cyl("furnace_cap", 0.46, 0.1, (0, 0.05, 1.1), dark, bevel=0.03)
 	k.torus("furnace_band", 0.51, 0.025, (0, 0.05, 0.4), band)
@@ -168,7 +173,10 @@ def _smelter(k):
 	k.box("mouth_glow", (0.36, 0.06, 0.26), (0, -0.53, 0.5), glow, bevel=0.0)
 	k.empty("lamp_furnace", (0, -0.7, 0.55))
 	k.cyl("chimney", 0.13, 0.75, (0.22, 0.32, 1.35), dark, seg=20)
+	k.cyl("chimney_shroud", 0.168, 0.23, (0.22, 0.32, 1.24), body, seg=20, r2=0.145)
 	k.cyl("chimney_lip", 0.17, 0.06, (0.22, 0.32, 1.72), body, seg=20, bevel=0.01)
+	for x in (-0.10, 0.10):
+		k.box("mouth_bar", (0.035, 0.055, 0.28), (x, -0.567, 0.5), dark, bevel=0.005)
 	k.box("hopper", (0.36, 0.3, 0.22), (-0.3, 0.38, 1.0), k.finish("smelter_hopper", ORANGE), rot=(0.25, 0, 0))
 	k.cyl("pipe", 0.05, 0.5, (-0.46, 0.0, 0.3), k.finish("pipe", BRUSHED), rot=(0, math.pi / 2, 0), seg=14)
 
@@ -178,9 +186,10 @@ def _drill(k):
 	orange = k.finish("drill_orange", ORANGE)
 	steel = k.finish("drill_steel", BRUSHED)
 	dark = k.finish("drill_dark", CHARCOAL)
-	_plinth(k, 1.3, 1.3, 0.08)
-	k.box("motor", (0.62, 0.52, 0.4), (0, 0.1, 0.32), orange, bevel=0.04)
-	k.box("stripe", (0.64, 0.54, 0.07), (0, 0.1, 0.25), k.mat("hazard_black", RUBBER, 0.6), bevel=0.0)
+	for x in (-0.43, 0.43):
+		k.box("skid", (0.28, 1.17, 0.15), (x, 0, 0.075), dark, bevel=0.025)
+	k.box("motor", (0.62, 0.52, 0.4), (0, 0.1, 0.32), ivory, bevel=0.04)
+	k.box("stripe", (0.64, 0.54, 0.07), (0, 0.1, 0.25), orange, bevel=0.0)
 	for sx in (-1, 1):
 		k.box("rail", (0.08, 0.1, 1.45), (sx * 0.36, 0.3, 0.8), dark, bevel=0.015)
 	k.box("head", (0.84, 0.3, 0.2), (0, 0.3, 1.42), ivory, bevel=0.03)
@@ -395,7 +404,9 @@ def _burner_gen(k):
 	steel = k.finish("burner_steel", BRUSHED)
 	fire = k.mat("emit_fire", AMBER, 0.4, emit=3.2)
 	enamel = k.finish("burner_hopper", ORANGE)
-	_plinth(k, 2.6, 1.2, 0.07)
+	for x in (-0.94, 1.0):
+		for y in (-0.37, 0.37):
+			k.box("foot", (0.39, 0.27, 0.12), (x, y, 0.06), dark, bevel=0.01)
 	k.box("firebox", (1.4, 0.95, 0.78), (-0.5, 0.0, 0.46), hull, bevel=0.05)
 	k.box("firebox_top", (1.5, 1.02, 0.07), (-0.5, 0.0, 0.88), enamel, bevel=0.02)
 	k.box("grate_frame", (0.96, 0.08, 0.4), (-0.5, -0.5, 0.45), dark, bevel=0.03)
@@ -403,22 +414,24 @@ def _burner_gen(k):
 	for i in range(5):  # grate bars
 		k.box("grate_bar", (0.025, 0.06, 0.28), (-0.82 + i * 0.16, -0.56, 0.45), dark, bevel=0.0)
 	k.empty("lamp_fire", (-0.5, -0.8, 0.5))
-	k.cyl("stack", 0.13, 0.8, (-0.85, 0.15, 1.3), dark, seg=20)
+	k.cyl("stack", 0.105, 0.74, (-0.85, 0.15, 1.25), dark, seg=20)
+	k.cyl("stack_shroud", 0.151, 0.34, (-0.85, 0.15, 1.12), hull, seg=20, r2=0.125)
 	k.cyl("stack_lip", 0.17, 0.05, (-0.85, 0.15, 1.52), steel, seg=20, bevel=0.01)
 	cap = k.empty("anim_cap", (-0.85, 0.15, 1.62))  # spinning heat cap
 	k.cyl("cap_dome", 0.1, 0.1, (0, 0, 0), steel, seg=16, r2=0.02, bevel=0.005, parent=cap)
 	for i in range(4):
 		a = i * math.pi / 2
 		k.box("cap_fin", (0.2, 0.025, 0.07), (math.cos(a) * 0.1, math.sin(a) * 0.1, -0.02), steel, rot=(0, 0.3, a), bevel=0.0, parent=cap)
+	k.box("grate_eyebrow", (1.05, 0.14, 0.08), (-0.5, -0.47, 0.68), hull, bevel=0.015)
 	k.box("fuel_body", (0.7, 0.85, 0.6), (0.85, 0.0, 0.38), hull, bevel=0.04)
 	k.cyl("hopper", 0.4, 0.55, (0.85, 0.05, 1.0), enamel, seg=24, r2=0.14)
 	k.torus("hopper_lip", 0.4, 0.03, (0.85, 0.05, 1.27), dark)
 	k.cyl("hopper_lid", 0.2, 0.05, (0.85, 0.05, 1.3), dark, rot=(0.0, 0.3, 0), seg=16, bevel=0.01)
 	k.cyl("feed_pipe", 0.06, 0.55, (0.3, 0.0, 0.52), steel, rot=(0, math.pi / 2, 0), seg=14)
-	reel = k.cyl("cable_reel", 0.24, 0.26, (1.0, -0.62, 0.36), dark, rot=(math.pi / 2, 0, 0), seg=24)
-	k.cyl("cable_coil", 0.2, 0.2, (1.0, -0.62, 0.36), k.mat("burner_cable", RUBBER, 0.7), rot=(math.pi / 2, 0, 0), seg=24, bevel=0.0)
-	k.cyl("reel_hub", 0.07, 0.34, (1.0, -0.62, 0.36), steel, rot=(math.pi / 2, 0, 0), seg=12, bevel=0.0)
-	k.box("reel_stand", (0.5, 0.08, 0.1), (1.0, -0.62, 0.1), dark, bevel=0.01)
+	k.cyl("cable_reel", 0.24, 0.26, (1.0, -0.53, 0.36), dark, rot=(math.pi / 2, 0, 0), seg=24)
+	k.cyl("cable_coil", 0.2, 0.2, (1.0, -0.53, 0.36), k.mat("burner_cable", RUBBER, 0.7), rot=(math.pi / 2, 0, 0), seg=24, bevel=0.0)
+	k.cyl("reel_hub", 0.07, 0.34, (1.0, -0.53, 0.36), steel, rot=(math.pi / 2, 0, 0), seg=12, bevel=0.0)
+	k.box("reel_stand", (0.5, 0.08, 0.1), (1.0, -0.53, 0.1), dark, bevel=0.01)
 
 
 def _refinery(k):
