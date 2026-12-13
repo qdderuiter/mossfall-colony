@@ -268,6 +268,7 @@ func _process(delta: float) -> void:
 	_msg_time -= delta
 	if not players.is_empty() and players[0].world:
 		top_bar.grid = players[0].world.power
+		top_bar.focus = players[0].world.building_at(players[0].target_cell)
 	_update_weather()
 	_update_status_toasts(delta)
 	_panel.queue_redraw()
@@ -535,6 +536,8 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 			var bonus := Buildings.zone_bonus_text(g.player.placing_id, g.player.world.gen,
 				Buildings.footprint(g.player.placing_id, g.player.ghost_anchor(), g.player.placing_rot))
 			text += "  " + bonus if bonus != "" else ""
+			var link_hint: String = g.link_hint()
+			text += "  " + link_hint if link_hint != "" else ""
 		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
 		_queue_tag(text, cam.unproject_position(g.tag_position()), col)
 
@@ -711,7 +714,9 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 ## "No input", "Output full" or "Low power" over each idle machine.
 func _draw_status_tags(cam: Camera3D, world: World) -> void:
 	for b: Building in world.buildings.values():
-		var why := b.status_text()
+		var why := b.link_text()
+		if why == "":
+			why = b.status_text()
 		if why == "":
 			continue
 		var h := world.terrain_view.height_at_px(b.global_position) + STATUS_TAG_M

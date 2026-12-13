@@ -1,46 +1,257 @@
 class_name PowerGrid
 extends RefCounted
-## One shared power network for the whole colony (no wires in the prototype).
-## Producers add power, batteries soak up the surplus and cover shortfalls,
-## and every consumer runs at `ratio` of full speed.
+## The colony's power networks. Buildings join a network by touching, by standing within reach of a
+## power pole, or by standing within reach of the crash pod (a free hub). Each network runs its own
+## supply, demand, battery and `ratio`. The aggregate fields (`supply`, `demand`, `capacity`, `ratio`)
+## sum or take the worst of the networks that can run, for the HUD, goals and shortage hints.
+## While `legacy_shared_grid` is set (old saves) every building shares one network, as before poles existed.
+
+## One connected group of buildings.
+class Net extends RefCounted:
+	var members: Array = []
+	var batteries: Array = []
+	var supply := 0.0
+	var demand := 0.0
+	var capacity := 0.0
+	var stored := 0.0
+	var ratio := 1.0
+	var has_source := false  # at least one producer or battery: without one the machines are "unlinked"
+	var linked := true  # false for a network with no source (its consumers show "No power link")
+	var consumers := 0
+
+## Tests set this so worlds made after it start on the old single shared grid.
+static var new_world_legacy := false
 
 var supply := 0.0
 var demand := 0.0
-var stored := 0.0
 var capacity := 0.0
 var ratio := 1.0
+var legacy_shared_grid := new_world_legacy
+## While true, `rebuild` does nothing (a restore places many buildings, then rebuilds once).
+var defer := false
+var nets: Array[Net] = []
+var unlinked := 0  # consumers that are in a network with no source
+var _net_of := {}  # Building -> Net
+var _all := []  # the buildings the networks were built from
+var _batteries: Array = []
+
+## Total stored power. Setting it spreads the charge over the batteries by capacity.
+var stored: float:
+	get:
+		var total := 0.0
+		for b in _batteries:
+			total += b.charge
+		return total
+	set(v):
+		var cap := 0.0
+		for b in _batteries:
+			cap += b.battery_capacity()
+		for b in _batteries:
+			b.charge = clampf(v * b.battery_capacity() / cap, 0.0, b.battery_capacity()) if cap > 0.0 else 0.0
+
+
+## Gap in cells between two footprints along one axis: 1 when they touch, 0 never (they cannot overlap).
+static func _gap(a_start: int, a_len: int, b_start: int, b_len: int) -> int:
+	return maxi(0, maxi(b_start - (a_start + a_len - 1), a_start - (b_start + b_len - 1)))
+
+
+## Chebyshev distance in cells between the footprints of two buildings (1 when they touch).
+static func cell_distance(a: Building, b: Building) -> int:
+	return maxi(_gap(a.cell.x, a.size.x, b.cell.x, b.size.x), _gap(a.cell.y, a.size.y, b.cell.y, b.size.y))
+
+
+## Do two buildings share a network? Touching edge to edge, or within the reach of a pole or the pod.
+static func connects(a: Building, b: Building) -> bool:
+	return _connects(a.id, a.cell, a.size, b.id, b.cell, b.size)
+
+
+static func _connects(id_a: String, cell_a: Vector2i, size_a: Vector2i, id_b: String, cell_b: Vector2i, size_b: Vector2i) -> bool:
+	var gx := _gap(cell_a.x, size_a.x, cell_b.x, size_b.x)
+	var gy := _gap(cell_a.y, size_a.y, cell_b.y, size_b.y)
+	if gx + gy <= 1:
+		return true  # edge to edge
+	var d := maxi(gx, gy)
+	var la := Buildings.power_link_of(id_a)
+	var lb := Buildings.power_link_of(id_b)
+	if la > 0 and lb > 0:
+		return d <= maxi(la, lb)
+	if la > 0:
+		return d <= Buildings.power_reach_of(id_a)
+	if lb > 0:
+		return d <= Buildings.power_reach_of(id_b)
+	return false
+
+
+## What placing `id` at `anchor` would join: {"links": the buildings it would connect to, "hint": what is
+## missing ("" when fine or when the building does not use the grid)}. For the build ghost.
+func preview(id: String, anchor: Vector2i, rot: int) -> Dictionary:
+	var uses: bool = Buildings.def(id).get("power", 0) > 0
+	if not uses and Buildings.power_link_of(id) == 0:
+		return {"links": [], "hint": ""}
+	var size := Buildings.size_of(id, rot)
+	var links: Array[Building] = []
+	var powered := legacy_shared_grid
+	for b: Building in _all:
+		if _connects(id, anchor, size, b.id, b.cell, b.size):
+			links.append(b)
+			powered = powered or is_linked(b)
+	var hint := ""
+	if uses and not powered:
+		hint = "Needs a pole within %d cells" % Buildings.POLE_REACH
+	return {"links": links, "hint": hint}
+
+
+## Works out which buildings share a network (union-find). Call after any building is placed or removed.
+func rebuild(buildings: Array) -> void:
+	if defer:
+		return
+	_all = buildings.duplicate()
+	var n := _all.size()
+	var parent: Array[int] = []
+	parent.resize(n)
+	for i in n:
+		parent[i] = i
+	if legacy_shared_grid:
+		for i in n:
+			parent[i] = 0
+	else:
+		var at := {}
+		for i in n:
+			for c: Vector2i in _all[i].cells():
+				at[c] = i
+		for i in n:
+			var b: Building = _all[i]
+			for c: Vector2i in b.cells():
+				for step in [Vector2i.RIGHT, Vector2i.DOWN]:
+					var j: int = at.get(c + step, -1)
+					if j >= 0 and j != i:
+						_union(parent, i, j)
+			if Buildings.power_link_of(b.id) > 0:
+				for j in n:
+					if j != i and connects(b, _all[j]):
+						_union(parent, i, j)
+	var by_root := {}
+	nets.clear()
+	_net_of.clear()
+	_batteries.clear()
+	for i in n:
+		var root := _find(parent, i)
+		if not by_root.has(root):
+			var fresh := Net.new()
+			by_root[root] = fresh
+			nets.append(fresh)
+		var net: Net = by_root[root]
+		net.members.append(_all[i])
+		_net_of[_all[i]] = net
+		var b = _all[i]
+		if b.battery_capacity() > 0.0:
+			net.batteries.append(b)
+			_batteries.append(b)
+		if b.is_power_source():
+			net.has_source = true
+	for net in nets:
+		net.linked = legacy_shared_grid or net.has_source
+	_refresh_totals()
+
+
+static func _find(parent: Array[int], i: int) -> int:
+	while parent[i] != i:
+		parent[i] = parent[parent[i]]
+		i = parent[i]
+	return i
+
+
+static func _union(parent: Array[int], a: int, b: int) -> void:
+	var ra := _find(parent, a)
+	var rb := _find(parent, b)
+	if ra != rb:
+		parent[maxi(ra, rb)] = mini(ra, rb)
+
+
+func net_of(b: Building) -> Net:
+	return _net_of.get(b)
+
+
+## 0..1: how fast `b` runs. A consumer outside any network with a source gets 0.
+func ratio_of(b: Building) -> float:
+	if legacy_shared_grid:
+		return ratio
+	var net := net_of(b)
+	if net == null or not net.linked:
+		return 0.0
+	return net.ratio
+
+
+## Is `b` connected to a network with a source? Always true on the old shared grid.
+func is_linked(b: Building) -> bool:
+	if legacy_shared_grid:
+		return true
+	var net := net_of(b)
+	return net != null and net.linked
 
 
 func update(buildings: Array, dt: float) -> void:
+	if buildings.size() != _all.size() or (buildings.size() > 0 and _net_of.get(buildings[0]) == null):
+		rebuild(buildings)
+	for net in nets:
+		_update_net(net, dt)
+	_refresh_totals()
+
+
+func _update_net(net: Net, dt: float) -> void:
+	net.supply = 0.0
+	net.demand = 0.0
+	net.capacity = 0.0
+	net.consumers = 0
+	net.stored = 0.0
+	for b in net.members:
+		net.supply += b.power_output()
+		var use: float = b.power_use()
+		net.demand += use
+		if use > 0.0:
+			net.consumers += 1
+		net.capacity += b.battery_capacity()
+		if b.battery_capacity() > 0.0:
+			net.stored += b.charge
+	if not net.linked:
+		net.ratio = 0.0
+		return
+	net.stored = minf(net.stored, net.capacity)
+	if net.capacity > 0.0:  # an aurora night tops the batteries up a little
+		net.stored = minf(net.capacity, net.stored + net.capacity * Weather.trickle_now() * dt)
+	var surplus := net.supply - net.demand
+	if surplus >= 0.0:
+		net.ratio = 1.0
+		net.stored = minf(net.capacity, net.stored + surplus * dt)
+	else:
+		var need := -surplus * dt
+		var from_battery := minf(net.stored, need)
+		net.stored -= from_battery
+		if dt > 0.0:
+			net.ratio = clampf((net.supply * dt + from_battery) / (net.demand * dt), 0.0, 1.0)
+		elif net.stored <= 0.0:
+			net.ratio = clampf(net.supply / net.demand, 0.0, 1.0)  # paused: show what it would be
+	for b in net.batteries:  # spread the charge over the batteries for display
+		b.charge = net.stored * b.battery_capacity() / net.capacity
+
+
+## The colony-wide numbers: networks that can run add up, the worst busy network sets `ratio`.
+func _refresh_totals() -> void:
 	supply = 0.0
 	demand = 0.0
 	capacity = 0.0
-	var batteries: Array = []
-	for b in buildings:
-		supply += b.power_output()
-		demand += b.power_use()
-		var size: float = b.battery_capacity()
-		if size > 0.0:
-			capacity += size
-			batteries.append(b)
-	stored = min(stored, capacity)
-	if capacity > 0.0:  # an aurora night tops the batteries up a little
-		stored = min(capacity, stored + capacity * Weather.trickle_now() * dt)
-	var net := supply - demand
-	if net >= 0.0:
-		ratio = 1.0
-		stored = min(capacity, stored + net * dt)
-	else:
-		var need := -net * dt
-		var from_battery: float = min(stored, need)
-		stored -= from_battery
-		if dt > 0.0:
-			ratio = clamp((supply * dt + from_battery) / (demand * dt), 0.0, 1.0)
-		elif stored <= 0.0:
-			ratio = clamp(supply / demand, 0.0, 1.0)  # paused: show what it would be
-	# Spread the charge over batteries for display.
-	for b in batteries:
-		b.charge = stored * b.battery_capacity() / capacity
+	unlinked = 0
+	var worst := 1.0
+	for net in nets:
+		if not net.linked:
+			unlinked += net.consumers
+			continue
+		supply += net.supply
+		demand += net.demand
+		capacity += net.capacity
+		if net.demand > 0.0:
+			worst = minf(worst, net.ratio)
+	ratio = worst
 
 
 ## What to build when the grid cannot carry its load and has no battery to lean on ("" when it is fine).
@@ -52,11 +263,21 @@ func shortage_hint(daylight: bool) -> String:
 	return "Power is short tonight. Add a battery or burner generator (B, Power)."
 
 
-func summary() -> String:
-	var s := "Power %d / %d" % [roundi(supply), roundi(demand)]
-	if capacity > 0.0:
-		s += "   Battery %d / %d" % [roundi(stored), roundi(capacity)]
+## The HUD line: the network `focus` belongs to (the building under the cursor), else the whole colony.
+func summary(focus: Building = null) -> String:
+	var net := net_of(focus) if focus != null and not legacy_shared_grid else null
+	var s: String
+	if net != null and net.linked:
+		s = "Power %d / %d" % [roundi(net.supply), roundi(net.demand)]
+		if net.capacity > 0.0:
+			s += "   Battery %d / %d" % [roundi(net.stored), roundi(net.capacity)]
+	else:
+		s = "Power %d / %d" % [roundi(supply), roundi(demand)]
+		if capacity > 0.0:
+			s += "   Battery %d / %d" % [roundi(stored), roundi(capacity)]
 	var sky := Weather.solar_mult_now()
 	if sky < 0.99:
 		s += "   Solar %d%%" % roundi(sky * 100.0)
+	if unlinked > 0:
+		s += "   %d unlinked" % unlinked
 	return s

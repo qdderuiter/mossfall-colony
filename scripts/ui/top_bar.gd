@@ -27,6 +27,7 @@ const COL_BG := Color(0.06, 0.07, 0.16, 0.9)
 const COL_BTN_TEXT := Color(0.14, 0.08, 0.04)
 
 var grid: PowerGrid  # set by the HUD; null hides the power section
+var focus: Building  # the building under the cursor; its network is shown instead of the total
 var _font := MenuTheme.font(1, 0.25)
 var _model := {}
 var _btns: Array[Rect2] = []
@@ -35,7 +36,7 @@ var _lay := {}
 
 ## Everything the pill shows, as plain values (so tests can check it without drawing).
 ## `grid` may be null; `minutes` is the minute of the day.
-static func make_model(day: int, minutes: int, speed_index: int, grid: PowerGrid) -> Dictionary:
+static func make_model(day: int, minutes: int, speed_index: int, grid: PowerGrid, focus: Building = null) -> Dictionary:
 	var m := {
 		"day_text": "Day %d" % day,
 		"time_text": "%02d:%02d" % [minutes / 60, minutes % 60],
@@ -49,15 +50,20 @@ static func make_model(day: int, minutes: int, speed_index: int, grid: PowerGrid
 		"stored": 0,
 		"capacity": 0,
 		"solar": 1.0,
+		"unlinked": 0,
 	}
 	if grid != null:
-		m.short = grid.ratio < 0.99
-		m.made = roundi(grid.supply)
-		m.used = roundi(grid.demand)
-		m.has_battery = grid.capacity > 0.0
-		m.battery_k = clampf(grid.stored / grid.capacity, 0.0, 1.0) if grid.capacity > 0.0 else 0.0
-		m.stored = roundi(grid.stored)
-		m.capacity = roundi(grid.capacity)
+		# The network under the cursor if it has a source, else the colony total.
+		var net := grid.net_of(focus) if focus != null and not grid.legacy_shared_grid else null
+		var src = net if net != null and net.linked else grid
+		m.short = src.ratio < 0.99
+		m.made = roundi(src.supply)
+		m.used = roundi(src.demand)
+		m.has_battery = src.capacity > 0.0
+		m.battery_k = clampf(src.stored / src.capacity, 0.0, 1.0) if src.capacity > 0.0 else 0.0
+		m.stored = roundi(src.stored)
+		m.capacity = roundi(src.capacity)
+		m.unlinked = grid.unlinked
 		m.solar = Weather.solar_mult_now()
 	return m
 
@@ -72,7 +78,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_model = make_model(GameClock.day_number(), GameClock.minutes_of_day(), GameClock.speed_index, grid)
+	_model = make_model(GameClock.day_number(), GameClock.minutes_of_day(), GameClock.speed_index, grid, focus)
 	_measure()
 	var view := get_viewport_rect().size
 	position = Vector2((view.x - size.x) * 0.5, TOP)
@@ -129,6 +135,11 @@ func _measure() -> void:
 			_lay.solar_x = x
 			_lay.solar_text = "Sun %d%%" % roundi(m.solar * 100.0)
 			x += _font.get_string_size(_lay.solar_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL).x
+		if m.unlinked > 0:
+			x += 10.0
+			_lay.unlinked_x = x
+			_lay.unlinked_text = "%d unlinked" % m.unlinked
+			x += _font.get_string_size(_lay.unlinked_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL).x
 	size = Vector2(x + PAD, HEIGHT)
 
 
@@ -166,6 +177,8 @@ func _draw() -> void:
 		draw_string(_font, Vector2(_lay.batt_x, HEIGHT * 0.5 + FONT_SMALL * 0.35), _lay.batt_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, MenuTheme.DIM)
 	if m.solar < 0.99:
 		draw_string(_font, Vector2(_lay.solar_x, HEIGHT * 0.5 + FONT_SMALL * 0.35), _lay.solar_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, MenuTheme.GOLD)
+	if m.unlinked > 0:
+		draw_string(_font, Vector2(_lay.unlinked_x, HEIGHT * 0.5 + FONT_SMALL * 0.35), _lay.unlinked_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, MenuTheme.CORAL)
 
 
 func _draw_sun(c: Vector2) -> void:
