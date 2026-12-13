@@ -10,7 +10,7 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
-## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
+## build_menu=1 opens the build panel (tab=<gather|make|power|base> focuses that group).
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
 ## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
 ## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
@@ -292,7 +292,11 @@ func _open_build_menu(main: Node) -> void:
 	p.inventory.add("iron_plate", 5)
 	p.open_menu()
 	if args.has("tab"):
-		p.menu.set_tab(Buildings.CATEGORIES.find(args.tab))
+		var ids := p.menu.card_ids()
+		for i in ids.size():
+			if Buildings.category_of(ids[i]) == args.tab:
+				p.menu.focus = i
+				break
 
 
 ## Places a shore pump on the land cell beside the nearest water and stands the player next to it.
