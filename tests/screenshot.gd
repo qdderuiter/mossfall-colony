@@ -10,13 +10,9 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
-<<<<<<< HEAD
-## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
+## build_menu=1 opens the build panel (tab=<gather|make|power|base> focuses that group).
 ## xray=0 turns the see-through colonist outline off.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
-=======
-## build_menu=1 opens the build panel (tab=<gather|make|power|base> focuses that group).
->>>>>>> origin/main
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
 ## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
 ## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
