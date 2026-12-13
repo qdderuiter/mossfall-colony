@@ -18,6 +18,10 @@ const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can p
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
+const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
+
+## What one try at placing a building came to.
+enum PlaceResult { PLACED, BLOCKED, BROKE }
 
 @export var player_index := 1
 @export var suit_color := Color(0.95, 0.92, 0.85):
@@ -49,6 +53,9 @@ var _prefix := "p1_"
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _marker: Node2D
 var _steps: Footsteps
+var _undo: Dictionary = {}  # the last build or removal: {kind, epoch, entries}; one step deep, per player
+var _stroke_open := false  # a drag-place stroke is going on (the place key or button is held)
+var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
 
 
 func _ready() -> void:
@@ -214,6 +221,9 @@ func _process_build_input(delta: float) -> void:
 	if build_state != BuildState.NONE and Input.is_action_just_pressed(_prefix + "cancel"):
 		close_build()
 		return
+	if build_state != BuildState.MENU and Input.is_action_just_pressed(_prefix + "undo"):
+		undo_last()
+		return
 	match build_state:
 		BuildState.MENU:
 			if menu != null:
@@ -262,8 +272,13 @@ func _process_placing(delta: float) -> void:
 		rotate_placing()
 	if Input.is_action_just_pressed(_prefix + "demolish"):
 		demolish_at(cursor_cell)
+	var held := Input.is_action_pressed(_prefix + "use") or (player_index == 1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	if Input.is_action_just_pressed(_prefix + "use"):
 		place_here()
+	elif held and _stroke_open and cursor_cell != _drag_cell:
+		drag_place_to(cursor_cell)  # holding the button and moving lays a row
+	elif not held:
+		_stroke_open = false
 
 
 ## The mouse cell if it is on the map and within BUILD_RANGE of the colonist, else the cell it faces.
@@ -296,6 +311,20 @@ func ghost_valid() -> bool:
 	return ghost_error() == ""
 
 
+## Can this one cell of the ghost's footprint hold the building (water, other buildings, deposits in the way)?
+## The ghost paints the blocked cells red, so the reason can be seen as well as read.
+func ghost_cell_ok(c: Vector2i) -> bool:
+	if world == null or placing_id == "":
+		return false
+	if not world.gen.in_bounds(c) or world.gen.is_water(c) or world.building_at(c) != null:
+		return false
+	var rule := Buildings.place_rule(placing_id)
+	if world.gen.deposits.has(c):
+		var tree := Items.is_tree(world.gen.deposits[c].type)
+		return rule == "deposit" and not tree or rule == "zone_vein" and not tree
+	return rule != "deposit"
+
+
 ## L toggles the colony log and Esc closes it (player 1). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
 	if player_index == 1 and not GameSession.menu_open:
@@ -321,31 +350,176 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			close_build()
 			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_stroke_open = false  # released: the next click starts a new undo step
 
 
-## Removes the building covering `cell` and refunds what fits (the crash pod stays).
+## Removes the building covering `cell` and refunds what fits (the crash pod stays). One undo step.
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
 	if b and b.id == "crash_pod":
 		message.emit("The crash pod stays")
 	elif b:
+		var state := b.to_save()
+		var before := _cost_counts(b.id)
 		var refund_left := Buildings.refund(b.id, inventory)
+		var refunded := _cost_counts(b.id)
+		for item: String in refunded:
+			refunded[item] -= before[item]
 		world.remove_building(cell)
+		_set_undo("remove", [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refunded}])
 		message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund_left else ""])
 
 
+## How many of each cost item of `id` the inventory holds.
+func _cost_counts(id: String) -> Dictionary:
+	var out := {}
+	for item: String in Buildings.def(id).cost:
+		out[item] = inventory.count(item)
+	return out
+
+
 ## Places the chosen building at the ghost if it is allowed and paid for; placement stays active.
+## Pressing starts a drag stroke: holding and moving then lays more of the same.
 func place_here() -> void:
+	_stroke_open = true
+	_drag_cell = cursor_cell
+	var res := _place_at(ghost_anchor(), true)
+	if res == PlaceResult.PLACED:
+		_announce_built(1)
+	else:
+		message.emit(ghost_error())
+
+
+## Tries one placement at `anchor`: placement rule first, then the cost. Pays, builds and records the undo step.
+func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	var id := placing_id
-	var err := ghost_error()
-	if err != "":
-		message.emit(err)
-		return
+	if world == null or id == "" or world.placement_error(id, anchor, placing_rot) != "":
+		return PlaceResult.BLOCKED
+	if not Buildings.can_afford(id, inventory):
+		return PlaceResult.BROKE
 	Buildings.pay(id, inventory)
-	world.place_building(id, ghost_anchor(), placing_rot)
+	var b := world.place_building(id, anchor, placing_rot)
+	var entry := {"id": id, "anchor": anchor, "rot": placing_rot, "money": Buildings.def(id).cost.duplicate()}
+	if new_step or _undo.get("kind", "") != "place" or int(_undo.get("epoch", -1)) != world.restore_count:
+		_set_undo("place", [entry])
+	else:
+		_undo.entries.append(entry)
+	PlacePulse.spawn(world, b)
+	return PlaceResult.PLACED
+
+
+func _announce_built(count: int) -> void:
 	world.power.update(world.buildings.values(), 0.0)  # so the new building counts in the load
 	var warning := world.power.shortage_hint(GameClock.daylight() > DAY_LIGHT_MIN)
-	message.emit("Built " + Buildings.def(id).name + ("  " + warning if warning != "" else ""))
+	var text: String = "Built " + Buildings.def(placing_id).name + (" x%d" % count if count > 1 else "")
+	message.emit(text + ("  " + warning if warning != "" else ""))
+
+
+## The cells a drag walks from `from` (left out) to `to` (included): a straight 4-connected line, so fast
+## mouse moves do not leave gaps.
+static func drag_cells(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var d := to - from
+	var nx := absi(d.x)
+	var ny := absi(d.y)
+	var ix := 0
+	var iy := 0
+	var at := from
+	while (ix < nx or iy < ny) and out.size() < DRAG_MAX_CELLS:
+		# step the axis that is less far along its way, so the line stays straight
+		if iy >= ny or (ix < nx and (ix * 2 + 1) * ny <= (iy * 2 + 1) * nx):
+			ix += 1
+			at.x += signi(d.x)
+		else:
+			iy += 1
+			at.y += signi(d.y)
+		out.append(at)
+	return out
+
+
+## Drag step: builds on every free valid cell from the last handled cursor cell to `cell`, one per cell, and
+## stops at the first one that cannot be paid for. Returns how many were built.
+func drag_place_to(cell: Vector2i) -> int:
+	var built := 0
+	var broke := false
+	var from := _drag_cell if _drag_cell != NO_CELL else cell
+	for c in drag_cells(from, cell):
+		var anchor := c - (Buildings.size_of(placing_id, placing_rot) - Vector2i.ONE) / 2
+		var res := _place_at(anchor, false)
+		if res == PlaceResult.PLACED:
+			built += 1
+		elif res == PlaceResult.BROKE:
+			broke = true
+			break
+	_drag_cell = cell
+	if built > 0:
+		_announce_built(_undo.entries.size() if _undo.get("kind", "") == "place" else built)
+	if broke:
+		message.emit(Buildings.missing_text(placing_id, inventory))
+		_stroke_open = false  # out of materials: the stroke ends until the key is pressed again
+	return built
+
+
+func _set_undo(kind: String, entries: Array) -> void:
+	_undo = {"kind": kind, "entries": entries, "epoch": world.restore_count if world != null else 0}
+
+
+## Is there a build or removal to take back?
+func can_undo() -> bool:
+	return not _undo.is_empty() and world != null and int(_undo.epoch) == world.restore_count
+
+
+## Takes back the last placement (or whole drag stroke) or the last removal. A placement gives the exact cost
+## back (what the building held comes with it when it fits); a removal builds the same building again with its
+## contents and charges exactly what the removal refunded. Returns true when something was undone.
+func undo_last() -> bool:
+	if not can_undo():
+		message.emit("Nothing to undo")
+		return false
+	var undo := _undo
+	var count := 0
+	var lost := false
+	var name := ""
+	var entries: Array = undo.entries
+	if undo.kind == "place":
+		for i in range(entries.size() - 1, -1, -1):
+			var e: Dictionary = entries[i]
+			var b := world.building_at(e.anchor)
+			if b == null or b.id != e.id or b.cell != e.anchor:
+				continue  # changed since: leave it alone
+			if b.storage != null:
+				b.storage.transfer_all_to(inventory)
+				lost = lost or b.storage.stacks().any(func(s): return s != null)
+			world.remove_building(e.anchor)
+			for item: String in e.money:
+				lost = inventory.add(item, e.money[item]) > 0 or lost
+			name = Buildings.def(e.id).name
+			count += 1
+		if count == 0:
+			message.emit("Nothing left to undo")
+			_undo = {}
+			return false
+		message.emit("Undid %s%s%s" % [name, " x%d" % count if count > 1 else "", " (some items lost, inventory full)" if lost else ""])
+	else:
+		var e: Dictionary = entries[0]
+		var err := world.placement_error(e.id, e.anchor, e.rot)
+		if err == "":
+			for item: String in e.money:
+				if inventory.count(item) < e.money[item]:
+					err = "Need %d more %s" % [e.money[item] - inventory.count(item), Items.item_name(item)]
+					break
+		if err != "":
+			message.emit("Can't undo: " + err)
+			return false
+		for item: String in e.money:
+			inventory.remove(item, e.money[item])
+		var b := world.place_building(e.id, e.anchor, e.rot)
+		b.from_save(e.state)
+		PlacePulse.spawn(world, b)
+		message.emit("Restored %s" % Buildings.def(e.id).name)
+	_undo = {}
+	return true
 
 
 func _snap_facing(dir: Vector2) -> Vector2:

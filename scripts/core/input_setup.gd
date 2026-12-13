@@ -2,21 +2,21 @@ extends Node
 ## Registers input actions per player in code, so each player has its own
 ## prefix ("p1_", "p2_") and co-op can be added without touching player code.
 
-const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel"]
+const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel", "undo"]
 
 const KEYBOARD := {
 	1: {"up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "use": KEY_SPACE,
-		"build": KEY_B, "next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE},
+		"build": KEY_B, "next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE, "undo": KEY_U},
 	2: {"up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "use": KEY_ENTER,
 		"build": KEY_KP_0, "next": KEY_PAGEDOWN, "prev": KEY_PAGEUP, "demolish": KEY_DELETE,
-		"rotate": KEY_END, "cancel": KEY_BACKSPACE},
+		"rotate": KEY_END, "cancel": KEY_BACKSPACE, "undo": KEY_HOME},
 }
 
 ## Player N uses gamepad device N-1 when one is connected.
 ## TODO (controller pass): "rotate" on JOY_BUTTON_RIGHT_STICK, "cancel" on JOY_BUTTON_B; "next"/"prev" already switch menu tabs.
 const PAD_BUTTONS := {
 	"use": JOY_BUTTON_A, "build": JOY_BUTTON_Y, "next": JOY_BUTTON_RIGHT_SHOULDER,
-	"prev": JOY_BUTTON_LEFT_SHOULDER, "demolish": JOY_BUTTON_X,
+	"prev": JOY_BUTTON_LEFT_SHOULDER, "demolish": JOY_BUTTON_X, "undo": JOY_BUTTON_LEFT_STICK,
 }
 
 const PAD_AXES := {
@@ -30,6 +30,10 @@ func _ready() -> void:
 		_register_player(player)
 	# Second key for using/mining for player 1.
 	_add_key("p1_use", KEY_E)
+	var ctrl_z := InputEventKey.new()  # Ctrl+Z undoes too
+	ctrl_z.physical_keycode = KEY_Z
+	ctrl_z.ctrl_pressed = true
+	InputMap.action_add_event("p1_undo", ctrl_z)
 	# Shared game speed keys.
 	for a in ["game_pause", "game_faster", "game_slower", "toggle_help", "toggle_zones", "toggle_log", "quick_save", "quick_load"]:
 		if not InputMap.has_action(a):
