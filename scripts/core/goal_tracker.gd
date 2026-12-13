@@ -49,7 +49,8 @@ func setup(p_world: World) -> void:
 func _process(delta: float) -> void:
 	if world == null:
 		return
-	_poll += delta
+	if not GameClock.is_paused():
+		_poll += delta
 	if _poll >= POLL_SECONDS:
 		_poll = 0.0
 		refresh()

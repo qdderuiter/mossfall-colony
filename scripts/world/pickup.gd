@@ -31,6 +31,8 @@ func settle() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if GameClock.is_paused():
+		return
 	_age += delta
 	_vz -= 600 * delta
 	_height = max(0.0, _height + _vz * delta)

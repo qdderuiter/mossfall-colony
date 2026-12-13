@@ -161,6 +161,7 @@ func _ready() -> void:
 	await _test_alerts()
 	await _test_stats()
 	await _test_fishing()
+	await _test_paused_world()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -4972,3 +4973,103 @@ func _tap_use() -> void:
 	Input.action_release("p1_use")
 	for i in 3:
 		await get_tree().physics_frame
+
+
+## Pause (#343): every moving thing is started, then the world is paused for 120 frames and must not change.
+func _test_paused_world() -> void:
+	print("Paused world")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	GameClock.set_speed_index(1)
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell)) as Habitat
+	var settler := world.colony.spawn_settler(hab)
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", world.gen.spawn_cell))
+	await get_tree().process_frame
+	var drone: Drone = hub.drones[0]
+	var far := p.global_position + Vector2(2000, 0)
+	drone.global_position = far  # it now flies home
+	var pickup := preload("res://scripts/world/pickup.gd").new()
+	pickup.item_id = "regolith"
+	pickup.global_position = far
+	main.objects.add_child(pickup)
+	PlacePulse.spawn(world, hab)
+	var pulse: PlacePulse = world.terrain_view.get_children().filter(func(n: Node) -> bool: return n is PlacePulse).back()
+	p.inventory.add(Fishing.ROD)
+	p.fishing.cast(world.cell_of(p.global_position) + Vector2i(3, 0))
+	Input.action_press("p1_right")
+	for i in 10:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+
+	GameClock.set_speed_index(0)
+	await get_tree().process_frame  # let every node see the pause once
+	await get_tree().physics_frame
+	var player_anim: AnimationPlayer = views._players[p].anim
+	var settler_anim: AnimationPlayer = views._settlers[settler].anim
+	var state := func() -> Dictionary:
+		return {"player": p.global_position, "facing": views._players[p].model.rotation,
+			"player_pose": [player_anim.current_animation, player_anim.current_animation_position],
+			"settler": settler.global_position, "settler_model": views._settlers[settler].model.transform,
+			"settler_pose": [settler_anim.current_animation, settler_anim.current_animation_position],
+			"drone": [drone.global_position, drone._bob], "pickup": [pickup.global_position, pickup._height],
+			"pulse": [pulse._age, pulse._mat.albedo_color, pulse._quads[0].global_position],
+			"float": views._floats[p].position, "water_and_wind": GameClock.anim_time,
+			"goal_poll": main.goals._poll, "clock": GameClock.elapsed}
+	var before: Dictionary = state.call()
+	for i in 120:
+		await get_tree().process_frame
+		await get_tree().physics_frame
+	var after: Dictionary = state.call()
+	for key: String in before:
+		check(before[key] == after[key], "paused for 120 frames: %s is unchanged" % key)
+
+	GameClock.set_speed_index(1)
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	var resumed: Dictionary = state.call()
+	check(resumed.player.x > after.player.x and resumed.player.x - after.player.x < Player.SPEED * 0.1,
+		"unpausing walks on from the same spot, without a jump")
+	check(resumed.drone[0] != after.drone[0] and resumed.drone[0].distance_to(after.drone[0]) < Drone.SPEED * 0.1,
+		"the drone flies on from the same spot, without a jump")
+	check(resumed.water_and_wind > after.water_and_wind and resumed.water_and_wind - after.water_and_wind < 0.1,
+		"the water and wind clock runs on without a jump")
+	check(player_anim.speed_scale == 1.0, "the colonist animates again")
+	GameClock.set_speed_index(4)
+	var t := GameClock.anim_time
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(GameClock.anim_time - t < 0.05, "5x speed does not speed up the water and wind")
+	GameClock.set_speed_index(0)
+	var effects := world.terrain_view.get_child_count()
+	PlacePulse.spawn(world, hab)
+	check(world.terrain_view.get_child_count() == effects, "a paused game starts no placement pulse")
+	Input.action_release("p1_right")
+
+	p.fishing.stop()
+	Input.action_press("p1_build")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_build")
+	check(p.build_state == Player.BuildState.MENU, "the build dock still opens while paused")
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE and not main.pause_menu.is_open, "and cancel closes it")
+	main.pause_menu.open()
+	await get_tree().process_frame
+	before = state.call()
+	for i in 10:
+		await get_tree().process_frame
+	check(state.call().player_pose == before.player_pose and GameClock.anim_time == before.water_and_wind,
+		"the pause menu freezes the world too")
+	var zoom: float = main.camera.zoom
+	main.camera.base_zoom += 0.5
+	await get_tree().process_frame
+	check(main.camera.zoom > zoom, "the camera still zooms while paused")
+	main.pause_menu.close()
+	main.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)

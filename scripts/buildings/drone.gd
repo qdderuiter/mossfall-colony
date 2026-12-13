@@ -23,6 +23,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if GameClock.is_paused():  # a zero step would still load or unload a drone that is already there
+		return
 	var dt: float = GameClock.scaled(delta) * hub.power_ratio()
 	_bob += dt * 5.0
 	if cargo > 0:
