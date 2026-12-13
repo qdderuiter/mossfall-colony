@@ -19,6 +19,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore and tap to cast; press again within 1 s of the bite (walking away stops) | Tap Space or E, or gamepad A | Tap Enter, or gamepad A |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to load; Q/E or up/down, Space to choose | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
+| Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
 | Menu: switch tab | Q / E or 1-6, or gamepad bumpers; mouse click | Page Up / Page Down |
 | Menu: move focus, pick a building | WASD or arrows, Space or Enter; mouse hover and click | Arrow keys, Enter |
 | Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, quit) | Esc | Backspace (cancel only) |

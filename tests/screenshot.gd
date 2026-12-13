@@ -294,6 +294,8 @@ func _demo_base(main: Node) -> void:
 		var ids: PackedStringArray = args.hotbar.split(",")
 		for i in range(ids.size() - 1, -1, -1):
 			p.remember_building(ids[i])
+	if args.has("regolith"):  # regolith=<n> in player 1's pockets, to show affordable cards
+		p.inventory.add("regolith", int(args.regolith))
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
 		_demo_card(main, args.get("card", ""))
