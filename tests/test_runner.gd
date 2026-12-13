@@ -760,8 +760,8 @@ func _test_3d_shell(main: Node) -> void:
 	check(main.light.sun.light_energy < 0.05 and main.light.env.ambient_light_energy < 0.6, "night dims the sun and the ambient light")
 	main.light.set_daylight(1.0)
 	var any_cell := world.gen.deposits.keys()[0] as Vector2i
-	check(main.views.get_node("Prop_%d_%d" % [any_cell.x, any_cell.y]) != null, "every deposit has a stop-gap prop")
-	check(main.views.get_node("Colonist1") != null and main.views.get_child_count() > world.gen.deposits.size(), "colonist and buildings have stop-gap models")
+	check(main.views.has_prop(any_cell), "every deposit has a stop-gap prop")
+	check(main.views.get_node("Colonist1") != null and main.views.batch_count() > 0 and main.views.has_prop(any_cell), "colonist and buildings have stop-gap models")
 	_test_rock_clumps(main)
 
 
@@ -787,13 +787,13 @@ func _test_rock_clumps(main: Node) -> void:
 	other.setup(world, world.terrain_view)
 	var same: bool = other._clumps.size() == clumps.size()
 	for c: Vector2i in clumps:
-		same = same and other._clumps.has(c) and (other._clumps[c] as Node3D).position.is_equal_approx((clumps[c] as Node3D).position)
+		same = same and other._clumps.has(c) and (other._clumps[c].xf as Transform3D).origin.is_equal_approx((clumps[c].xf as Transform3D).origin)
 	check(same, "a second build with the same seed puts the clumps in the same places")
 	other.queue_free()
 	var cell: Vector2i = clumps.keys()[0]
-	var rock: Node3D = clumps[cell]
+	var rock_pos: Vector3 = (clumps[cell].xf as Transform3D).origin
 	var ground := Space.to_3d((Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE))
-	var gap := Vector2(rock.position.x - ground.x, rock.position.z - ground.z).length() / Space.PX_TO_M
+	var gap := Vector2(rock_pos.x - ground.x, rock_pos.z - ground.z).length() / Space.PX_TO_M
 	check(gap > 30.0 and gap < 90.0, "a clump sits just outside its rock (%.0f px away)" % gap)
 	var before := _live_clump_nodes(views)
 	var saved: Dictionary = world.gen.deposits[cell].duplicate()
@@ -810,13 +810,9 @@ func _test_rock_clumps(main: Node) -> void:
 	check(clumps.has(cell), "removing the building brings the clump back")
 
 
-## Clump meshes in the tree that are not about to be freed.
+## Clump instances drawn by the batches (a freed batch that is still queued does not count).
 func _live_clump_nodes(views: StopgapViews) -> int:
-	var n := 0
-	for ch in views.get_children():
-		if ch is MeshInstance3D and (ch as MeshInstance3D).mesh == views._clump_mesh and not ch.is_queued_for_deletion():
-			n += 1
-	return n
+	return views.batched_count(true)
 
 
 func _test_menus() -> void:
@@ -2594,47 +2590,41 @@ func _test_deposit_models() -> void:
 		if tree_cell.x < 0 and Items.is_tree(kind):
 			tree_cell = c
 	check(cell.x >= 0, "seed 42 has an iron deposit")
-	var prop := views._props.get(cell) as Node3D
-	check(prop != null and not ModelLoader.mesh_instances(prop).is_empty() and not prop is Sprite3D, "a deposit cell has a model prop with a mesh")
-	if prop != null:
+	check(views.has_model_prop(cell) and views.batch_count() > 0, "a deposit cell has a batched model prop")
+	if views.has_model_prop(cell):
 		var ground := world.terrain_view.height_at_px((Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (world.sprite_info(cell).jitter as Vector2))
-		check(prop.position.y <= ground + 0.001, "the model never floats above the ground under its centre")
-		for mi in ModelLoader.mesh_instances(prop):
-			check(mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "deposit models cast real shadows")
+		check(views.model_transform(cell).origin.y <= ground + 0.001, "the model never floats above the ground under its centre")
+		for mmi in views.find_children("Props_*", "MultiMeshInstance3D", false, false):
+			check((mmi as MultiMeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "deposit models cast real shadows")
+			break
+	check(views.batch_count() * 4 < world.gen.deposits.size(), "deposit models are batched: %d MultiMeshes for %d deposits" % [views.batch_count(), world.gen.deposits.size()])
+	check(main.meadow.get_child_count() < 1200 and main.meadow.instance_count() > 0, "meadow draws from a bounded number of MultiMeshes (%d)" % main.meadow.get_child_count())
 	var plant_cell := Vector2i(-1, -1)
 	for c: Vector2i in world.gen.deposits:
 		if world.gen.deposits[c].type == "plant":
 			plant_cell = c
 			break
 	if plant_cell.x >= 0:
-		check(views._props[plant_cell] is Node3D and not views._props[plant_cell] is Sprite3D, "plants are models too")
+		check(views.has_model_prop(plant_cell), "plants are models too")
 	if tree_cell.x >= 0:
 		check(views._props[tree_cell] is Sprite3D, "trees keep the sprite fallback")
-	var props_before := views._props.size()
+	var models_before := views.batched_count() - views.batched_count(true)
 	var children_before := views.get_child_count()
 	for i in 20:
 		if world.gen.deposits.has(cell):
 			world.hit_deposit(cell)
 	await get_tree().process_frame
-	check(not views._props.has(cell), "mining a deposit out removes its prop")
-	var leftovers := 0
-	for ch in views.get_children():
-		if ch.name == "Prop_%d_%d" % [cell.x, cell.y] and not ch.is_queued_for_deletion():
-			leftovers += 1
-	check(leftovers == 0 and views._props.size() == props_before - 1, "no model is left behind after mining")
+	check(not views.has_prop(cell), "mining a deposit out removes its prop")
+	check(views.batched_count() - views.batched_count(true) == models_before - 1, "no model is left behind after mining")
 	world.gen.deposits[cell] = {"type": "iron", "hits": 3, "size": 1, "jitter": 0}
 	world.deposit_restored.emit(cell)
-	check(views._props.get(cell) is Node3D, "restoring the deposit brings the model back")
-	var live := 0
-	for ch in views.get_children():
-		if ch.name.begins_with("Prop_%d_%d" % [cell.x, cell.y]) and not ch.is_queued_for_deletion():
-			live += 1
-	check(live == 1, "exactly one model after restore")
+	check(views.has_model_prop(cell), "restoring the deposit brings the model back")
+	check(views.batched_count() - views.batched_count(true) == models_before, "exactly one model after restore")
 	var crate := world.place_building("crate", cell)
 	if crate != null:
-		check(not views._props.has(cell), "covering a deposit hides its model")
+		check(not views.has_prop(cell), "covering a deposit hides its model")
 		world.remove_building(cell)
-		check(views._props.get(cell) is Node3D, "removing the building shows the model again")
+		check(views.has_model_prop(cell), "removing the building shows the model again")
 	check(views.get_child_count() >= children_before - 1, "child count stays sane")
 	main.queue_free()
 
@@ -3198,9 +3188,7 @@ func _validate_seed(world_seed: int) -> void:
 		world.place_building(e[0], e[2], e[1])
 	await _settle()
 	yard.rebuild_all()
-	for k: Vector2i in scatter._chunks.keys():
-		scatter._build_chunk(k)
-		scatter._build_edge_chunk(k)
+	scatter.rebuild_all()
 	await _settle()
 	check(_cover_state(main) == reference, tag + "a full rebuild equals the incremental cover")
 	# Rotate: the burner generator turned changes its footprint and cover; turning back restores it.

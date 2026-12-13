@@ -53,11 +53,18 @@ const CLUMP_SCALE := Vector2(1.5, 1.9)  # clump size variation (the mesh is abou
 const HASH_X := 73856093  # large primes for the cell hash
 const HASH_Y := 19349663
 const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
+const PROP_CHUNK := 64  # cells per side of a batch: the deposit models and clumps of one chunk share MultiMeshes (few per model, so big batches cost little)
 
 var world: World
 var terrain: TerrainView
-var _props: Dictionary = {}  # Vector2i -> Node3D: a deposit model, or a Sprite3D for types without one
-var _clumps := {}  # Vector2i -> MeshInstance3D: grass clump beside a plains rock
+var _props: Dictionary = {}  # Vector2i -> Sprite3D: deposits without a model (trees)
+var _models := {}  # Vector2i -> {path, xf}: deposits drawn as models, batched per chunk in _batches
+var _clumps := {}  # Vector2i -> {xf, mat}: grass clump beside a plains rock, batched per chunk too
+var _batches := {}  # Vector2i chunk -> Array of MultiMeshInstance3D (one per model path / clump material)
+var _batch_cells := {}  # Vector2i chunk -> {cell: true} for the cells in that chunk with a model or clump
+var _dirty_chunks := {}  # Vector2i chunk -> true, rebuilt by _flush_chunks
+var _bulk := false  # true while setup runs: chunks are built once at the end
+var _prop_meshes := {}  # model path -> Mesh (the one mesh of a deposit model, shared by every instance)
 var _clump_mesh: ArrayMesh  # shared by every clump, built on first use
 var _clump_mats: Array[StandardMaterial3D] = []  # one shared material per colour variant
 var _buildings := {}  # Building -> Node3D
@@ -75,8 +82,11 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world = p_world
 	terrain = p_terrain
 	name = "StopgapViews"
+	_bulk = true
 	for c: Vector2i in world.gen.deposits:
 		refresh_prop(c)
+	_bulk = false
+	_flush_chunks()
 	yard = ColonyYard.new()
 	add_child(yard)
 	yard.setup(world, terrain)
@@ -93,7 +103,8 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 
 
 ## Creates, moves or removes the prop for one cell to match the logic. Deposits are lit glTF models
-## (real shadows, grounded on the terrain); types without a model keep the old billboard sprite.
+## (real shadows, grounded on the terrain) drawn as MultiMeshes per chunk; types without a model keep the old
+## billboard sprite.
 func refresh_prop(cell: Vector2i) -> void:
 	var info := world.sprite_info(cell)
 	_refresh_clump(cell, info)
@@ -103,16 +114,56 @@ func refresh_prop(cell: Vector2i) -> void:
 	var type: String = world.gen.deposits[cell].type
 	var path := _model_path_for(cell, type)
 	if path != "":
-		_refresh_model_prop(cell, path)
+		_free_sprite(cell)
+		_set_model(cell, path)
 	else:
+		_set_model(cell, "")
 		_refresh_sprite_prop(cell, info)
 
 
 func _free_prop(cell: Vector2i) -> void:
+	_free_sprite(cell)
+	_set_model(cell, "")
+
+
+func _free_sprite(cell: Vector2i) -> void:
 	var old: Node3D = _props.get(cell)
 	if old != null:
 		old.queue_free()
 		_props.erase(cell)
+
+
+## True if `cell` shows a deposit, as a model or a sprite.
+func has_prop(cell: Vector2i) -> bool:
+	return _models.has(cell) or _props.has(cell)
+
+
+## True if `cell` shows its deposit as a glTF model (batched), not a sprite.
+func has_model_prop(cell: Vector2i) -> bool:
+	return _models.has(cell)
+
+
+## World transform of a deposit model (identity if the cell has none), for tests.
+func model_transform(cell: Vector2i) -> Transform3D:
+	return (_models[cell].xf as Transform3D) if _models.has(cell) else Transform3D.IDENTITY
+
+
+## Number of deposit models and clumps currently drawn, summed over the batches (for tests and perf checks).
+func batched_count(clumps_only := false) -> int:
+	var total := 0
+	for chunk: Vector2i in _batches:
+		for mmi: MultiMeshInstance3D in _batches[chunk]:
+			if not clumps_only or mmi.material_override != null:
+				total += mmi.multimesh.instance_count
+	return total
+
+
+## Number of MultiMeshInstance3D nodes that draw deposit models and clumps.
+func batch_count() -> int:
+	var total := 0
+	for chunk: Vector2i in _batches:
+		total += (_batches[chunk] as Array).size()
+	return total
 
 
 ## The glTF model for a deposit cell, or "" when the type is drawn as a sprite (trees, missing files).
@@ -125,6 +176,10 @@ func _model_path_for(cell: Vector2i, type: String) -> String:
 
 func _cell_hash(cell: Vector2i) -> int:
 	return ((cell.x * HASH_X) ^ (cell.y * HASH_Y)) & HASH_MASK
+
+
+func _chunk_of(cell: Vector2i) -> Vector2i:
+	return Vector2i(floori(float(cell.x) / PROP_CHUNK), floori(float(cell.y) / PROP_CHUNK))
 
 
 ## Where a deposit stands (px): the cell centre plus its jitter and the sprite drop.
@@ -141,31 +196,109 @@ func _footprint_ground(px: Vector2) -> float:
 	return low
 
 
-func _refresh_model_prop(cell: Vector2i, path: String) -> void:
-	var node: Node3D = _props.get(cell)
-	if node != null and node.get_meta(&"model_path", "") != path:
-		_free_prop(cell)  # was a sprite, or another variant
-		node = null
-	if node == null:
-		node = ModelLoader.instance(path)
-		node.name = "Prop_%d_%d" % [cell.x, cell.y]
-		node.set_meta(&"model_path", path)
-		add_child(node)
-		_props[cell] = node
+## Remembers the model (`path`, or "" for none) a cell shows and marks its chunk for a rebuild.
+func _set_model(cell: Vector2i, path: String) -> void:
+	var chunk := _chunk_of(cell)
+	if path == "":
+		if _models.erase(cell):
+			_unlist_cell(cell, chunk)
+			_mark_dirty(chunk)
+		return
 	var h := _cell_hash(cell)
 	var info := world.sprite_info(cell)
 	var px := (Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (info.jitter as Vector2)
-	node.position = Space.to_3d(px, _footprint_ground(px) - MODEL_SINK_M)
-	node.rotation.y = float((h >> 6) % 360) * TAU / 360.0
 	var size: int = world.gen.deposits[cell].size
-	node.scale = Vector3.ONE * MODEL_SIZE_SCALE[clampi(size, 0, MODEL_SIZE_SCALE.size() - 1)] \
+	var uniform := MODEL_SIZE_SCALE[clampi(size, 0, MODEL_SIZE_SCALE.size() - 1)] \
 		* (1.0 + (float((h >> 14) % 9) / 8.0 - 0.5) * 2.0 * MODEL_SCALE_JITTER)
+	var basis := Basis(Vector3.UP, float((h >> 6) % 360) * TAU / 360.0).scaled(Vector3.ONE * uniform)
+	_models[cell] = {"path": path, "xf": Transform3D(basis, Space.to_3d(px, _footprint_ground(px) - MODEL_SINK_M))}
+	_list_cell(cell, chunk)
+	_mark_dirty(chunk)
+
+
+func _list_cell(cell: Vector2i, chunk: Vector2i) -> void:
+	if not _batch_cells.has(chunk):
+		_batch_cells[chunk] = {}
+	_batch_cells[chunk][cell] = true
+
+
+## Drops `cell` from its chunk's list once it has neither a model nor a clump.
+func _unlist_cell(cell: Vector2i, chunk: Vector2i) -> void:
+	if _models.has(cell) or _clumps.has(cell):
+		return
+	if _batch_cells.has(chunk):
+		_batch_cells[chunk].erase(cell)
+
+
+func _mark_dirty(chunk: Vector2i) -> void:
+	_dirty_chunks[chunk] = true
+	if not _bulk:
+		_flush_chunks()
+
+
+## Rebuilds the MultiMeshes of every chunk whose models or clumps changed.
+func _flush_chunks() -> void:
+	for chunk: Vector2i in _dirty_chunks:
+		_build_batches(chunk)
+	_dirty_chunks.clear()
+
+
+func _build_batches(chunk: Vector2i) -> void:
+	for mmi: MultiMeshInstance3D in _batches.get(chunk, []):
+		mmi.queue_free()
+	var by_model := {}  # model path -> Array[Transform3D]
+	var by_clump := {}  # material index -> Array[Transform3D]
+	var cells: Dictionary = _batch_cells.get(chunk, {})
+	for cell: Vector2i in cells:
+		if _models.has(cell):
+			var path: String = _models[cell].path
+			if not by_model.has(path):
+				by_model[path] = []
+			by_model[path].append(_models[cell].xf)
+		if _clumps.has(cell):
+			var m: int = _clumps[cell].mat
+			if not by_clump.has(m):
+				by_clump[m] = []
+			by_clump[m].append(_clumps[cell].xf)
+	var made: Array[MultiMeshInstance3D] = []
+	for path: String in by_model:
+		var mesh := _prop_mesh(path)
+		if mesh != null:
+			made.append(_make_batch("Props_%d_%d_%s" % [chunk.x, chunk.y, path.get_file().get_basename()], mesh, by_model[path]))
+	for m: int in by_clump:
+		var mmi := _make_batch("Clumps_%d_%d_%d" % [chunk.x, chunk.y, m], _clump_mesh, by_clump[m])
+		mmi.material_override = _clump_mats[m]
+		made.append(mmi)
+	_batches[chunk] = made
+
+
+func _make_batch(batch_name: String, mesh: Mesh, list: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = list.size()
+	for i in list.size():
+		mm.set_instance_transform(i, list[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = batch_name
+	mmi.multimesh = mm
+	add_child(mmi)
+	return mmi
+
+
+## The mesh of a deposit model (every deposit GLB is one MeshInstance3D at the origin), loaded once per path.
+func _prop_mesh(path: String) -> Mesh:
+	if not _prop_meshes.has(path):
+		var model := ModelLoader.instance(path)
+		var meshes := ModelLoader.mesh_instances(model)
+		_prop_meshes[path] = meshes[0].mesh if not meshes.is_empty() else null
+		model.free()
+	return _prop_meshes[path]
 
 
 func _refresh_sprite_prop(cell: Vector2i, info: Dictionary) -> void:
 	var s := _props.get(cell) as Sprite3D
 	if s == null:
-		_free_prop(cell)  # was a model
 		s = Sprite3D.new()
 		s.name = "Prop_%d_%d" % [cell.x, cell.y]
 		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED  # faces the camera, so it keeps its drawn proportions
@@ -191,32 +324,27 @@ func _refresh_sprite_prop(cell: Vector2i, info: Dictionary) -> void:
 	s.modulate = SPRITE_SHADE.lerp(Color.WHITE, maxf(_tint, 0.0))
 
 
-## Shows one grass clump beside the rock in `cell` while it is an exposed plains rock, otherwise frees it.
+## Records one grass clump beside the rock in `cell` while it is an exposed plains rock, otherwise drops it.
 func _refresh_clump(cell: Vector2i, info: Dictionary) -> void:
+	var chunk := _chunk_of(cell)
 	var wanted: bool = not info.is_empty() and world.building_at(cell) == null \
 		and world.gen.deposits[cell].type == CLUMP_TYPE and world.gen.region_at(cell) == CLUMP_REGION
 	if not wanted:
-		if _clumps.has(cell):
-			(_clumps[cell] as MeshInstance3D).queue_free()
-			_clumps.erase(cell)
+		if _clumps.erase(cell):
+			_unlist_cell(cell, chunk)
+			_mark_dirty(chunk)
 		return
-	var mi: MeshInstance3D = _clumps.get(cell)
-	if mi == null:
-		if _clump_mesh == null:
-			_build_clump()
-		mi = MeshInstance3D.new()
-		mi.name = "Clump_%d_%d" % [cell.x, cell.y]
-		mi.mesh = _clump_mesh
-		add_child(mi)
-		_clumps[cell] = mi
+	if _clump_mesh == null:
+		_build_clump()
 	var h := _cell_hash(cell)
-	mi.material_override = _clump_mats[1 if (h >> 16) % 100 < CLUMP_TEAL_SHARE else 0]
 	var side: Vector2 = (CLUMP_SIDES[h % CLUMP_SIDES.size()] as Vector2).normalized()
 	var dist := CLUMP_ROCK_R_PX + CLUMP_GAP_PX + float((h >> 4) % 5) / 4.0 * CLUMP_JITTER_PX
 	var px := (Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (info.jitter as Vector2) + side * dist
-	mi.position = Space.to_3d(px, terrain.height_at_px(px))
-	mi.rotation.y = float((h >> 8) % 360) * TAU / 360.0
-	mi.scale = Vector3.ONE * lerpf(CLUMP_SCALE.x, CLUMP_SCALE.y, float((h >> 12) % 8) / 7.0)
+	var uniform := lerpf(CLUMP_SCALE.x, CLUMP_SCALE.y, float((h >> 12) % 8) / 7.0)
+	var basis := Basis(Vector3.UP, float((h >> 8) % 360) * TAU / 360.0).scaled(Vector3.ONE * uniform)
+	_clumps[cell] = {"xf": Transform3D(basis, Space.to_3d(px, terrain.height_at_px(px))), "mat": 1 if (h >> 16) % 100 < CLUMP_TEAL_SHARE else 0}
+	_list_cell(cell, chunk)
+	_mark_dirty(chunk)
 
 
 ## Builds the one clump mesh (a rosette of broad, folded low-poly leaves rising steeply, flat shaded) and the
