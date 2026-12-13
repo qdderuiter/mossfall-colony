@@ -13,6 +13,10 @@ func power_output() -> float:
 	return POWER
 
 
+func is_power_source() -> bool:
+	return true
+
+
 func info_text() -> String:
 	return "Crash pod: " + storage_text() + settings_text()
 
