@@ -277,14 +277,19 @@ def _pod_window(k, center, radii, glass, trim):
 def _crash_pod(k):
 	hull = k.finish("pod_hull", IVORY)
 	scorch = k.mat("pod_scorch", (0.22, 0.20, 0.20), 0.7, 0.3)
-	glass = k.finish("emit_pod_window", CYAN)
+	glass = k.finish("emit_pod_window", ((.008, .135, .16), .32, .04, .26))
 	trim = k.finish("pod_trim", ORANGE)
 	k.cyl("scorch", 1.0, 0.04, (0, 0.1, 0.02), k.mat("pod_scorch_ground", (0.18, 0.14, 0.11), 0.95), seg=48, bevel=0.0)
 	center = (0, 0.1, 0.66)
 	radii = (0.85, 0.85 * 1.15, 0.85 * 0.78)
 	k.sphere("hull", 1.0, center, hull, scale=radii, seg=48)
 	k.sphere("nose_scorch", 0.5, (0, 0.45, 0.52), scorch, scale=(1.0, 0.7, 0.8))
-	k.torus("hull_ring", 0.82, 0.04, (0, 0.0, 0.66), trim, rot=(math.radians(8), 0, 0))
+	# Follow the elliptical hull below the lens, with a rounded lower edge.
+	belt = k.torus("hull_ring", .824, .046, (0, center[1], .51), trim)
+	for vertex in belt.data.vertices:
+		vertex.co.y *= radii[1] / radii[0]
+		vertex.co.z *= 1.65
+	belt.data.update()
 	_pod_window(k, center, radii, glass, trim)
 	k.box("hatch", (0.5, 0.05, 0.42), (-0.35, -0.8, 0.55), trim, rot=(0, 0, 0.35), bevel=0.02)
 	k.cyl("antenna", 0.02, 0.7, (-0.4, 0.2, 1.3), k.finish("pod_ant", BRUSHED), seg=8)
@@ -351,12 +356,26 @@ def _silo(k):
 	blue = k.finish("emit_pad", CYAN)
 	k.cyl("plinth", 1.26, 0.1, (0, 0, 0.05), k.finish("plinth", CHARCOAL), seg=48, bevel=0.02)
 	k.cyl("body", 1.0, 2.4, (0, 0, 1.3), hull, seg=48, bevel=0.02)
-	for z in (0.45, 0.85, 1.65, 2.05, 2.4):  # ribs
+	for z in (0.45, 0.85, 1.65, 2.05):  # ribs
 		k.torus("rib", 1.0, 0.035, (0, 0, z), dark)
+	k.cyl("upper_band", 1.03, .15, (0, 0, 2.4), band, seg=48, bevel=.012)
 	k.cyl("band", 1.03, 0.3, (0, 0, 1.25), band, seg=48, bevel=0.01)
 	k.cyl("cap", 1.0, 0.5, (0, 0, 2.75), hull, seg=48, r2=0.5)
-	k.cyl("cap_ring", 0.52, 0.06, (0, 0, 3.02), dark, seg=40, bevel=0.01)
+	k.cyl("cap_ring", 0.59, 0.06, (0, 0, 3.02), dark, seg=40, bevel=0.01)
 	k.cyl("pad", 0.46, 0.05, (0, 0, 3.07), dark, seg=40, bevel=0.01)
+	# Batch the roof fasteners into a single static mesh.
+	bolts = []
+	for i in range(10):
+		a = math.tau * i / 10
+		bolts.append(k.cyl("roof_bolt", .041, .04, (.526*math.cos(a), .526*math.sin(a), 3.066),
+			steel, seg=6, bevel=0))
+	bpy.ops.object.select_all(action="DESELECT")
+	for bolt in bolts:
+		bolt.select_set(True)
+		k.objs.remove(bolt)
+	bpy.context.view_layer.objects.active = bolts[0]
+	bpy.ops.object.join()
+	k.objs.append(bolts[0])
 	k.torus("pad_ring", 0.36, 0.02, (0, 0, 3.11), blue)
 	k.empty("lamp_pad", (0, 0, 3.3))
 	for sx in (-1, 1):  # ladder up the front
@@ -364,10 +383,10 @@ def _silo(k):
 	for i in range(11):
 		k.box("ladder_rung", (0.4, 0.04, 0.04), (0, -1.03, 0.3 + i * 0.22), steel, bevel=0.0)
 	k.box("hatch_frame", (0.62, 0.1, 0.72), (0.62, -0.88, 0.58), dark, bevel=0.03)
-	k.box("hatch", (0.5, 0.06, 0.6), (0.62, -0.94, 0.58), k.finish("silo_hatch", BRUSHED), bevel=0.02)
+	k.box("hatch", (0.5, 0.06, 0.6), (0.62, -0.94, 0.58), k.finish("silo_hatch", CYAN[:3]), bevel=0.02)
 	k.cyl("hatch_wheel", 0.08, 0.04, (0.62, -0.99, 0.58), steel, rot=(math.pi / 2, 0, 0), seg=16)
 	k.box("fill_frame", (0.2, 0.08, 1.1), (-0.55, -0.9, 1.5), dark, rot=(0, 0, -0.5), bevel=0.02)
-	k.box("fill_window", (0.12, 0.05, 0.96), (-0.54, -0.93, 1.5), glow, rot=(0, 0, -0.5), bevel=0.0)
+	k.box("fill_window", (0.12, 0.05, 0.96), (-0.574, -0.944, 1.5), glow, rot=(0, 0, -0.5), bevel=0.0)
 
 
 def _burner_gen(k):
