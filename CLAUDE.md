@@ -35,6 +35,7 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning.
 
 ## Workflow
 - Follow [COLLABORATION.md](COLLABORATION.md) for model and effort selection: try `claudeAgent` / `claude-haiku-5-5` (`effort: medium`, `< 100k` context) first for trivial work, summaries, doc drafts, and routine ticket refinement (consulting `claude-sonnet-5-5 @ low` or `gemini-4-hydrogen @ low` on uncertainty); use Antigravity Sonnet/Opus for core gameplay/architecture, Gemini for UI/VFX/audio/visual hookups, and Codex for 3D Blender assets/shaders. Larger plans go in `docs/plan-*.md`.
+- **Auto-draft & re-prioritise:** When the owner's question implies a non-trivial feature or change, suggest auto-drafting a complete GitHub issue (Haiku-first, concrete files + `check()` acceptance). Whenever new tickets are added, grab the open list with `claude-haiku-5-5 @ medium` and evaluate priority/routing order with `claude-sonnet-5-5 @ low` (or `opus` for major dependency shifts).
 - One branch per step, then a PR. Use **merge commits, not squash**. Merge once tests pass and the checklist below is done.
 - Run ALL local Blender renders, Godot headless imports, tests, and screenshot captures on the owner's PC via `powershell -NoProfile -File tools/local-compute.ps1` (60% resource cap: 7/12 threads, 9.6 GB RAM, one job at a time across all agents).
 - For model changes, open a linked Codex story with the required interface.
