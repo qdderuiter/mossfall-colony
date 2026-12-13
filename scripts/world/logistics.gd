@@ -12,6 +12,7 @@ extends RefCounted
 
 const RANK_PENALTY := 100000.0  # px added per storage rank (silo before crate); a matching filter beats any rank
 const PRIORITY_PENALTY := 10000000.0  # px added per priority step below high: priority beats rank and filter
+const BUILD_STORAGE_IDS: Array[String] = ["crate", "silo"]  # storages a new building may be paid from
 
 var _out := {}  # Building -> {item: units reserved for pick-up}
 var _in := {}  # Building -> {item: units reserved for delivery}
@@ -29,6 +30,28 @@ static func edge_cells(anchor: Vector2i, size: Vector2i) -> Array[Dictionary]:
 	for y in range(size.y - 1, -1, -1):
 		out.append({"cell": anchor + Vector2i(-1, y), "side": Vector2i.LEFT})
 	return out
+
+
+## Cells between the closest cells of two footprints, counted as a square like the drone hub range.
+static func cell_gap(a: Array[Vector2i], b: Array[Vector2i]) -> int:
+	var best := WorldGen.SIZE
+	for from in a:
+		for to in b:
+			best = mini(best, maxi(absi(from.x - to.x), absi(from.y - to.y)))
+	return best
+
+
+## Crates and silos within `radius` cells of `footprint`, nearest first (ties by map cell).
+static func build_storages(world: World, footprint: Array[Vector2i], radius: int) -> Array[Building]:
+	var found: Array[Building] = []
+	for b: Building in world.buildings.values():
+		if BUILD_STORAGE_IDS.has(b.id) and cell_gap(footprint, b.cells()) <= radius:
+			found.append(b)
+	found.sort_custom(func(a: Building, b: Building) -> bool:
+		var gap_a := cell_gap(footprint, a.cells())
+		var gap_b := cell_gap(footprint, b.cells())
+		return gap_a < gap_b if gap_a != gap_b else _by_cell(a, b))
+	return found
 
 
 ## The items a building placed at `anchor` would produce, [] for one that produces nothing.
@@ -111,7 +134,7 @@ func idle_reason(hub: Building, carry: int, idle: int) -> String:
 	return DroneHub.REASON_IDLE
 
 
-func _by_cell(a: Building, b: Building) -> bool:
+static func _by_cell(a: Building, b: Building) -> bool:
 	return a.cell.y < b.cell.y or (a.cell.y == b.cell.y and a.cell.x < b.cell.x)
 
 

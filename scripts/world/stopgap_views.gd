@@ -13,10 +13,23 @@ const FACE_TURN := 14.0  # how fast the colonist model turns toward its facing
 const PICK_PREFIX := "pick_"
 const EMIT_PREFIX := "emit_"
 const ANIM_PREFIX := "anim_"
+const FLOAT_R_M := 0.09  # radius (m) of the fishing float
+const FLOAT_Y_M := 0.08  # float centre height (m) above the water while it waits
+const FLOAT_BOB_M := 0.025  # how far (m) it bobs up and down
+const FLOAT_BOB_RATE := 3.0  # bob speed (radians per second)
+const FLOAT_DIP_M := 0.09  # how far (m) it drops while a fish bites
+const FLOAT_COLOR := Color(0.93, 0.36, 0.24)
 const DRONE_ALT_M := 2.4  # height (m) drones fly above the ground
 const CARGO_R_M := 0.12  # radius (m) of the cargo ball under a drone
 const RING_Y_M := 0.15  # height (m) of the hub range outline above the ground
 const RING_W_M := 0.1  # line width (m) of the range outline
+const TURBINE_HEIGHT_M := 1.6 * Space.CELL_M  # stand-in wind turbine: tower height (m)
+const TURBINE_TOWER_R_M := 0.12 * Space.CELL_M  # tower radius at the foot (m)
+const TURBINE_BLADES := 3  # blades on the stand-in rotor
+const TURBINE_BLADE_M := 0.9 * Space.CELL_M  # blade length from the hub (m)
+const TURBINE_BLADE_W_M := 0.22 * Space.CELL_M  # blade width (m)
+const TURBINE_BLADE_T_M := 0.04 * Space.CELL_M  # blade thickness (m)
+const TURBINE_GREY := Color(0.82, 0.84, 0.86)  # stopgap colour until the model (#238) lands
 const ALPHA_CUT := 0.4  # sprite pixels more transparent than this are cut away
 const CLUMP_TYPE := "rock"  # the only deposit that gets a grass clump beside it
 const CLUMP_REGION := WorldGen.Region.RED_PLAINS  # and only in the meadow
@@ -72,6 +85,7 @@ var _glows := {}  # Building -> Array of {mat, base, name, last}: emit_* materia
 var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this building turns
 var _settlers := {}  # Settler -> {model, anim}
 var _players := {}  # Player -> {model, picks, anim}
+var _floats := {}  # Player -> MeshInstance3D: the fishing float
 var yard: ColonyYard  # the shared soil under all buildings
 var _tint := -1.0
 var _drones := {}  # Drone -> {node, cargo, cargo_id}
@@ -510,9 +524,15 @@ func _sync_settlers(delta: float) -> void:
 func _on_building_placed(b: Building) -> void:
 	refresh_prop(b.cell)
 	var model: String = Buildings.def(b.id).get("model", "")
-	if model == "":
+	var m: Node3D
+	if model != "":
+		m = ModelLoader.instance(model)
+	elif b.id == "wind_turbine":
+		m = _make_turbine()  # no model yet (#238): a stand-in whose anim_rotor turns with the output
+	else:
+		m = b.stopgap_model()
+	if m == null:
 		return
-	var m := ModelLoader.instance(model)
 	m.name = "Building_%s_%d_%d" % [b.id, b.cell.x, b.cell.y]
 	add_child(m)
 	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))  # the footprint centre
@@ -591,6 +611,7 @@ func _sync_players(delta: float) -> void:
 		if not is_instance_valid(p):
 			continue
 		var v: Dictionary = _players[p]
+		_sync_float(p)
 		var m: Node3D = v.model
 		m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position))
 		# The model looks down its local +Z; the logic facing (px, +y down) maps onto world +Z.
@@ -604,6 +625,34 @@ func _sync_players(delta: float) -> void:
 			var clip := "mine" if swinging else ("walk" if p.velocity.length() > MOVE_SPEED_MIN else "idle")
 			if ap.current_animation != clip:
 				ap.play(clip, 0.15)
+
+
+## The float of a player's fishing line: it bobs on the water, and dips under on a bite.
+func _sync_float(p: Player) -> void:
+	if not _floats.has(p):
+		_floats[p] = _make_float()
+	var node: MeshInstance3D = _floats[p]
+	node.visible = p.fishing.is_active()
+	if not node.visible:
+		return
+	var px := world.center_of(p.fishing.cell)
+	var bob := sin(Time.get_ticks_msec() / 1000.0 * FLOAT_BOB_RATE) * FLOAT_BOB_M
+	var offset := -FLOAT_DIP_M if p.fishing.has_bite() else bob
+	node.position = Space.to_3d(px, maxf(terrain.height_at_px(px), 0.0) + FLOAT_Y_M + offset)
+
+
+func _make_float() -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = FLOAT_R_M
+	mesh.height = FLOAT_R_M * 2.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = FLOAT_COLOR
+	var node := MeshInstance3D.new()
+	node.name = "FishingFloat"
+	node.mesh = mesh
+	node.material_override = mat
+	add_child(node)
+	return node
 
 
 ## One flying model per drone, with a coloured ball for what it carries.
@@ -638,6 +687,38 @@ func _sync_drones() -> void:
 				var mat := StandardMaterial3D.new()
 				mat.albedo_color = Items.item_color(d.cargo_id)
 				ball.material_override = mat
+
+
+## Stand-in wind turbine: a grey tower with a three-blade rotor on an `anim_rotor` node, so `_collect_effects`
+## finds it and `spin_speed` turns it like any model.
+func _make_turbine() -> Node3D:
+	var root := Node3D.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = TURBINE_GREY
+	var tower := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = TURBINE_TOWER_R_M * 0.6
+	cyl.bottom_radius = TURBINE_TOWER_R_M
+	cyl.height = TURBINE_HEIGHT_M
+	tower.mesh = cyl
+	tower.material_override = mat
+	tower.position.y = TURBINE_HEIGHT_M / 2.0
+	root.add_child(tower)
+	var rotor := Node3D.new()
+	rotor.name = ANIM_PREFIX + "rotor"
+	rotor.position.y = TURBINE_HEIGHT_M
+	root.add_child(rotor)
+	for k in TURBINE_BLADES:
+		var angle := k * TAU / TURBINE_BLADES
+		var blade := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(TURBINE_BLADE_W_M, TURBINE_BLADE_T_M, TURBINE_BLADE_M)
+		blade.mesh = bm
+		blade.material_override = mat
+		blade.rotation.y = angle  # the long side points out from the hub along (sin, cos)
+		blade.position = Vector3(sin(angle), 0.0, cos(angle)) * (TURBINE_BLADE_M / 2.0)
+		rotor.add_child(blade)
+	return root
 
 
 ## A square outline on the ground while a player targets a drone hub, showing how far its drones reach.

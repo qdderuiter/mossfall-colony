@@ -15,7 +15,6 @@ const NIGHT_END := 5.0  # hour it ends and the check is made
 const NIGHT_MIN_POWER := 0.5  # grid ratio that must hold in between
 const STORM_STOCK_MIN := 0.33  # share of battery capacity left when a storm ends, for "storm_stocked"
 const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock (nothing signals when it changes)
-const REWARD_SPREAD := 28.0  # px between reward pickups that did not fit in the pod
 
 var world: World
 var done := {}  # goal id -> day it was finished (day number plus fraction of the day)
@@ -27,6 +26,7 @@ var _weather_full := {}  # weather event id -> its start was watched (not a load
 var _weather_min := 1.0  # lowest grid ratio since the running event began
 var _weather_battery := false  # a battery existed while it ran
 var _bloom_dome := false  # a grow dome stood the whole running bloom (not a load in the middle of it)
+var _storm_turbine := false  # a wind turbine stood the whole running storm (not a load in the middle of it)
 var _poll := 0.0
 var paused := false  # the world is being restored: ignore everything
 var _silent := false  # finishing goals while loading: no toast, no reward
@@ -82,6 +82,8 @@ func _on_weather_started(id: String) -> void:
 	_weather_full[id] = true
 	if id == "jungle_bloom":
 		_bloom_dome = _built(["grow_dome"]) > 0
+	if id == "dust_storm":
+		_storm_turbine = _built(["wind_turbine"]) > 0
 
 
 ## A storm counts when the grid held above half with a battery in it; an aurora when a battery was there to charge.
@@ -95,6 +97,8 @@ func _on_weather_ended(id: String) -> void:
 			note("bloom_seen")
 		elif id == "aurora" and _weather_battery:
 			note("aurora_seen")
+		if id == "dust_storm" and _storm_turbine and _built(["wind_turbine"]) > 0:
+			note("turbine_storm")
 	_weather_full.erase(id)
 
 
@@ -250,26 +254,9 @@ func _finish(g: Dictionary) -> void:
 	done[g.id] = float(GameClock.day_number()) + GameClock.time_of_day()
 	var reward: Dictionary = {} if _silent else g.get("reward", {})
 	if not reward.is_empty():
-		_give_reward(reward)
+		world.give_items(reward)
 	if not _silent:
 		goal_done.emit(g, reward)
-
-
-## Rewards go into the crash pod, or onto the ground beside it when it is full.
-func _give_reward(reward: Dictionary) -> void:
-	var pod := world.find_building("crash_pod")
-	for item: String in reward:
-		var left: int = reward[item]
-		if pod != null and pod.storage != null:
-			left = pod.storage.add(item, left)
-		for i in left:
-			var p := preload("res://scripts/world/pickup.gd").new()
-			p.item_id = item
-			var parent := world.objects_parent if world.objects_parent else world
-			parent.add_child(p)
-			var base := pod.global_position + Vector2(0, World.TILE) if pod != null else Vector2.ZERO
-			p.global_position = base + Vector2((i % 5 - 2) * REWARD_SPREAD, 0)
-			p.settle()
 
 
 # --- Saving -------------------------------------------------------------------

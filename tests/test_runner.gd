@@ -145,6 +145,7 @@ func _ready() -> void:
 	await _test_after_spire()
 
 	await _test_power_poles()
+	await _test_wind_turbine()
 
 	await _test_build_menu_model()
 	await _test_first_minutes()
@@ -152,12 +153,15 @@ func _ready() -> void:
 	_test_cloud_shade()
 	await _test_p1_validation()
 	await _test_drag_undo()
+	await _test_build_from_storage()
 	_test_xray_outline()
 	await _test_dead_ends()
 	await _test_always_names()
 	await _test_settler_identity()
+	await _test_festival()
 	await _test_alerts()
 	await _test_stats()
+	await _test_fishing()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -1574,7 +1578,16 @@ func _test_building_data() -> void:
 	for id in Buildings.menu_ids():
 		var cat := Buildings.category_of(id)
 		all_ok = all_ok and cat in Buildings.CATEGORIES and Buildings.CATEGORY_NAMES.has(cat)
-		all_ok = all_ok and ResourceLoader.exists(Buildings.DEFS[id].model)
+		var model: String = Buildings.DEFS[id].get("model", "")
+		if model == "" and id != "wind_turbine":  # the turbine's stand-in is built by StopgapViews
+			var probe: Building = load(Buildings.DEFS[id].script).new()
+			var stop := probe.stopgap_model()
+			all_ok = all_ok and stop != null
+			if stop != null:
+				stop.free()
+			probe.free()
+		elif model != "":
+			all_ok = all_ok and ResourceLoader.exists(model)
 		for item: String in Buildings.DEFS[id].cost:
 			all_ok = all_ok and Items.ITEMS.has(item)
 		seen[id] = seen.get(id, 0) + 1
@@ -2380,7 +2393,8 @@ func _test_models() -> void:
 	for v in Items.VARIANTS:
 		paths.append(Items.model_path("plant", v))
 	for b: String in Buildings.DEFS:
-		paths.append(Buildings.DEFS[b].model)
+		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
+			paths.append(Buildings.DEFS[b].model)
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
 	for path in paths:
@@ -3737,6 +3751,81 @@ func _test_drag_undo() -> void:
 	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
 	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
 
+## Issue #214: a build is paid from the player first, then crates and silos within the storage radius.
+func _test_build_from_storage() -> void:
+	var tag := "build from storage: "
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var saved_radius := GameSettings.storage_radius
+	GameSettings.storage_radius = 10
+	Buildings.test_defs["_c10"] = {"name": "c", "cost": {"regolith": 10}, "size": Vector2i.ONE,
+		"script": Buildings.DEFS.crate.script, "model": "", "color": Color.WHITE}
+	# a free straight row: the crate at its west end, sites 10 and 11 cells east of it
+	var west := Vector2i(-1, -1)
+	for r in range(4, 40):
+		for dx in range(-r, r + 1):
+			var c := world.gen.spawn_cell + Vector2i(dx - 6, r)
+			if west.x < 0 and range(13).all(func(i: int) -> bool: return world.placement_error("crate", c + Vector2i(i, 0)) == ""):
+				west = c
+	check(west.x >= 0, tag + "found a free row of 13 cells")
+	var crate := world.place_building("crate", west)
+	var near := west + Vector2i(10, 0)
+	var far := west + Vector2i(11, 0)
+	p.global_position = world.center_of(near + Vector2i(0, -2))
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 4)
+	crate.storage.add("regolith", 10)
+	p.start_placing("_c10")
+	p.cursor_cell = far
+	check(p.ghost_error() == "Need 6 more Regolith (no crate or silo within 10 cells has enough)",
+		tag + "11 cells from the only crate fails and says why (%s)" % p.ghost_error())
+	p.place_here()
+	check(world.building_at(far) == null and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
+		tag + "out of range takes nothing")
+	p.cursor_cell = near
+	p.place_here()
+	check(world.building_at(near) != null and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4,
+		tag + "4 carried plus 10 in a crate 10 cells away pays 10 and leaves 0 + 4")
+	check(p.undo_last() and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
+		tag + "undo returns each share to where it came from")
+	# all or nothing across two items
+	var sources: Array[Inventory] = [p.inventory, crate.storage]
+	check(Inventory.take_across(sources, {"regolith": 10, "iron_plate": 1}).is_empty()
+		and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10, tag + "nothing is taken when any item is missing")
+	# deconstruct: the storage share survives a save round trip and goes back to the crate
+	p.place_here()
+	var built := world.building_at(near)
+	built.from_save(JSON.parse_string(JSON.stringify(built.to_save())))
+	p.demolish_at(near)
+	check(p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10, tag + "deconstruct returns the crate's share to the crate")
+	check(p.undo_last() and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4, tag + "undo of a removal charges the same places")
+	# a full crate cannot take its share back, so the player gets it
+	for i in crate.storage.slots.size():
+		crate.storage.slots[i] = {"id": "iron_plate", "count": Inventory.STACK_MAX}
+	p.demolish_at(near)
+	check(p.inventory.count("regolith") == 10, tag + "a full crate's share goes to the player")
+	# the radius is clamped and saved
+	GameSettings.storage_radius = 99
+	check(GameSettings.storage_radius == 20, tag + "radius is at most 20")
+	GameSettings.storage_radius = 1
+	check(GameSettings.storage_radius == 6, tag + "radius is at least 6")
+	GameSettings.storage_radius = 12
+	GameSettings.save()
+	GameSettings.storage_radius = 10
+	GameSettings.load_and_apply()
+	check(GameSettings.storage_radius == 12, tag + "radius is saved and loaded back")
+	GameSettings.storage_radius = saved_radius
+	GameSettings.save()
+	p.close_build()  # the ghost must not outlive the test building
+	Buildings.test_defs.erase("_c10")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Issue #153: the chapters after the spire, the meteor shower and jungle bloom, and the drone-delivery goal fix.
 func _test_after_spire() -> void:
 	print("After the spire")
@@ -4091,6 +4180,106 @@ func _test_settler_identity() -> void:
 	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
 	check(traits_before.size() == 2, "(sanity) traits were set before the save")
 const BATTERY_CAPACITY := 600.0  # keep in step with CAPACITY in battery.gd
+
+## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
+func _set_day_hour(day: int, hour: float) -> void:
+	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	GameClock.sync_day()
+
+
+## Runs the festival and the settlers for `seconds` game seconds.
+func _run_festival(world: World, seconds: float) -> void:
+	var dt := 0.1
+	for i in int(seconds / dt):
+		GameClock.elapsed += dt
+		world.colony.festivals.update()
+		for s in world.colony.settlers:
+			s.step(dt)
+
+
+func _test_festival() -> void:
+	print("Festival")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var colony := world.colony
+	var fest := colony.festivals
+	var spawn := world.gen.spawn_cell
+	for item: String in ["frame", "iron_plate"]:  # unlock the habitat and the bonfire
+		world.note_item(item)
+	var habitats: Array[Habitat] = []
+	for offset: Vector2i in [Vector2i(-6, 1), Vector2i(5, -2)]:  # open ground: deposits wall in some spots
+		habitats.append(world.place_building("habitat", _spot_near(world, "habitat", spawn + offset)) as Habitat)
+	colony.spawn_settler(habitats[0])
+	colony.spawn_settler(habitats[0])
+	_set_day_hour(10, 18.0)
+	fest.update()
+	check(not fest.active, "no festival without a bonfire")
+	var fire := world.place_building("bonfire", _spot_near(world, "bonfire", spawn + Vector2i(0, 3))) as Bonfire
+	fest.update()
+	check(not fest.active, "no festival with only 2 settlers")
+	colony.spawn_settler(habitats[1])
+	for day_hour: Array in [[9, 18.0], [10, 17.9], [11, 18.0], [10, 21.1]]:
+		_set_day_hour(day_hour[0], day_hour[1])
+		fest.update()
+		check(not fest.active, "no festival on day %d at %.1f" % [day_hour[0], day_hour[1]])
+	_set_day_hour(20, 18.0)
+	fest.update()
+	check(fest.active, "a festival starts on day 20 at 18:00")
+	fest.dismiss()
+	_set_day_hour(10, 18.0)
+	fest.update()
+	check(fest.active, "a festival starts on day 10 at 18:00")
+	_run_festival(world, GameClock.DAY_LENGTH / 24.0)
+	var seats := {}
+	for s in colony.settlers:
+		seats[world.cell_of(s.global_position)] = true
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_attended and Vector2(world.cell_of(s.global_position) - fire.cell).length() <= Festivals.SEAT_RINGS * 1.5),
+		"every attending settler reaches the bonfire within the first hour")
+	check(seats.size() == colony.settlers.size(), "each settler sits on its own cell")
+
+	# Save mid-festival and restore.
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	colony = world.colony
+	fest = colony.festivals
+	check(fest.active and colony.settlers.size() == 3 and colony.settlers.all(func(s: Settler) -> bool: return s.festival_attended),
+		"a save made mid-festival restores it and who has arrived")
+	_run_festival(world, GameClock.DAY_LENGTH / 24.0)
+	check(colony.settlers.all(func(s: Settler) -> bool: return not s.at_home and s.activity_text() == "at the festival"), "restored settlers walk back to the fire")
+
+	var pod := world.find_building("crash_pod")
+	var before := pod.storage.count("crystal")
+	var ends: Array[int] = []
+	fest.ended.connect(func(a: Array[Settler]) -> void: ends.append(a.size()))
+	_set_day_hour(10, 21.0)
+	fest.update()
+	fest.update()
+	check(not fest.active and ends == [3], "the festival ends once, after 3 hours")
+	check(pod.storage.count("crystal") == before + 3, "one rare item per attendee, given once")
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_thought().get("value", 0) == 3), "each attendee has the +3 mood thought")
+	check(int(main.goals.progress.get("hold_festival", 0)) == 1 or main.goals.is_done("hold_festival"), "holding a festival counts for the goal")
+	GameClock.elapsed += 2.0 * GameClock.DAY_LENGTH
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_thought().is_empty()), "the mood thought wears off after 2 days")
+
+	# Dismiss: back to the day plan.
+	_set_day_hour(20, 18.0)
+	fest.update()
+	_run_festival(world, 5.0)
+	var bonfire := world.find_building("bonfire")
+	for s in colony.settlers:
+		s.hungry = false
+	bonfire.interact(null)
+	check(not fest.active and colony.settlers.all(func(s: Settler) -> bool: return not s.festival_attended and s.festival_thought().is_empty()),
+		"using the bonfire dismisses the festival with no reward")
+	_run_festival(world, 1.0)
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.activity_text() != "at the festival"), "dismissed settlers are back on the day plan")
+	_set_day_hour(20, 22.0)
+	_run_festival(world, 60.0)
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.at_home), "dismissed settlers go home to sleep as usual")
+	check(pod.storage.count("crystal") == before + 3, "a dismissed festival gives no items")
+	main.queue_free()
+	await get_tree().process_frame
+
 
 ## Colony alerts (#184): the table, each alert firing and clearing, grouping, the strip, camera click, mute.
 func _test_alerts() -> void:
@@ -4662,3 +4851,166 @@ func _test_power_poles() -> void:
 				best = mini(best, maxi(absi(c.x - gen.spawn_cell.x), absi(c.y - gen.spawn_cell.y)))
 		nearest = maxi(nearest, best)
 	check(thin == 0, "every one of %d maps has room for a smelter, hub and crate within the pod's reach (farthest iron deposit %d cells)" % [POLE_PROBE_SEEDS, nearest])
+
+
+## The wind turbine: deterministic wind, the highlands, storm and calm multipliers, rotor speed, a producer on a
+## pole network, and the storm goal.
+func _test_wind_turbine() -> void:
+	print("Wind turbines")
+	var stable := true
+	var bounded := true
+	for seed_value in [42, 7, 1234]:
+		for hour in range(72):
+			var w := Weather.wind(seed_value, hour + 0.5)
+			stable = stable and w == Weather.wind(seed_value, hour + 0.5)
+			bounded = bounded and w >= 0.0 and w <= 1.0
+	var across := Weather.wind(42, 10.5) != Weather.wind(7, 10.5) and Weather.wind(7, 10.5) != Weather.wind(1234, 10.5)
+	check(stable and bounded and across, "wind is the same for a seed and hour every time, stays 0 to 1, and differs between seeds (3 seeds, 72 hours)")
+	check(is_equal_approx(WindTurbine.output_for(false, 0.5, 0.0), 3.0) and is_equal_approx(WindTurbine.output_for(true, 0.5, 0.0), 4.5) and is_equal_approx(WindTurbine.output_for(false, 0.5, 1.0), 6.0) and is_equal_approx(WindTurbine.output_for(false, 0.1, 0.0), 1.5), "output is 3 on an ordinary hour, x1.5 on the highlands, x2 in a full dust storm and x0.5 on a calm hour")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var pod := world.find_building("crash_pod")
+	var turbine := world.place_building("wind_turbine", _spot_near(world, "wind_turbine", pod.cell + Vector2i(3, 0))) as WindTurbine
+	var on_highlands := world.gen.region_at(turbine.cell) == WorldGen.Region.HIGHLANDS
+	var at_hour := func(h: float) -> void: GameClock.elapsed = (h / Weather.HOURS_PER_DAY - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var storm_hour := Weather.start_hour("dust_storm", Weather.first_day_of(Weather.world_seed, "dust_storm")) + 6.0  # mid-storm
+	at_hour.call(storm_hour)
+	check(Weather.storm_now() > 0.99 and is_equal_approx(turbine.power_output(), WindTurbine.output_for(on_highlands, Weather.wind_now(), 1.0)), "mid-storm the turbine makes the output for that hour (storm x2, highlands %s)" % on_highlands)
+	var ratio_ok := true
+	var levels := {}
+	for k in range(48):  # a day either side of the storm, half an hour apart
+		at_hour.call(storm_hour - 12.0 + k * 0.5)
+		var out := turbine.power_output()
+		levels[snappedf(out, 0.01)] = true
+		ratio_ok = ratio_ok and is_equal_approx(turbine.spin_speed("anim_rotor"), WindTurbine.ROTOR_RAD_PER_SECOND * out / WindTurbine.BASE_POWER)
+	check(ratio_ok and levels.size() > 1, "the rotor turns at 2 rad/s on 3 power and in step with the output (%d output levels seen)" % levels.size())
+
+	var grid := world.power
+	var pole := world.place_building("power_pole", _spot_near(world, "power_pole", turbine.cell + Vector2i(-3, 0)))
+	grid.update(world.buildings.values(), 0.0)
+	check(turbine.is_power_source() and grid.net_of(turbine) == grid.net_of(pole) and grid.net_of(pole).supply >= turbine.power_output() - 0.001, "a wind turbine is a producer the pole network counts")
+
+	var turbine_goal := Goals.row("turbine_storm")
+	check(turbine_goal.get("title", "") == "Run a turbine through a storm" and turbine_goal.get("chapter", 0) == 3 and turbine_goal.check == {"kind": "event", "name": "turbine_storm"}, "the goal Run a turbine through a storm is in chapter 3 and counts a storm with a turbine standing")
+	var before := int(main.goals.progress.get("turbine_storm", 0))
+	world.weather_started.emit("dust_storm")
+	world.weather_ended.emit("dust_storm")
+	check(int(main.goals.progress.get("turbine_storm", 0)) == before + 1, "a turbine standing through a dust storm counts toward its goal")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## A land cell and the water cell beside it (in `side` direction) of the wanted water region.
+func _fishing_spot(world: World, region: int) -> Array[Vector2i]:
+	for y in WorldGen.SIZE:
+		for x in WorldGen.SIZE:
+			var land := Vector2i(x, y)
+			var water := land + Vector2i.RIGHT
+			if world.gen.is_walkable(land) and world.gen.region_at(water) == region and world.building_at(land) == null:
+				return [land, water]
+	return []
+
+
+## Fishing: seeded bite timer, fish table, catch window, water-edge casting, inventory and journal.
+func _test_fishing() -> void:
+	print("Fishing")
+	var a := Fishing.new()
+	var b := Fishing.new()
+	a.seed_rng(42)
+	b.seed_rng(42)
+	var in_range := true
+	var same := true
+	for i in 200:
+		a.cast(Vector2i.ZERO)
+		b.cast(Vector2i.ZERO)
+		in_range = in_range and a.wait_left >= 2.0 and a.wait_left <= 8.0
+		same = same and a.wait_left == b.wait_left
+	check(in_range and same, "bite time is 2 to 8 s and the same seed gives the same times")
+
+	var valid := Items.FISH.size() == 6
+	for id: String in Items.FISH:
+		var f: Dictionary = Items.FISH[id]
+		valid = valid and Items.ITEMS.has(f.item) and f.weight > 0 and f.region in [WorldGen.Region.LAKE, WorldGen.Region.OCEAN]
+	var restricted := true
+	for region: int in [WorldGen.Region.LAKE, WorldGen.Region.OCEAN]:
+		for is_day: bool in [true, false]:
+			var list := Fishing.species(region, is_day)
+			restricted = restricted and list.size() == 2
+			for id: String in list:
+				var f: Dictionary = Items.FISH[id]
+				restricted = restricted and f.region == region and f.light != (Items.Light.NIGHT if is_day else Items.Light.DAY)
+	check(valid and restricted, "six valid species, restricted by water region and daylight")
+
+	var f := Fishing.new()
+	f.seed_rng(7)
+	f.cast(Vector2i.ZERO)
+	f.tick(f.wait_left)
+	check(f.has_bite(), "the bite arrives when the wait runs out")
+	f.tick(0.9)
+	check(f.has_bite() and f.reel(WorldGen.Region.LAKE, true) != "" and not f.is_active(), "reeling in within 1 s catches a fish")
+	f.cast(Vector2i.ZERO)
+	f.tick(f.wait_left)
+	f.tick(1.01)
+	check(f.is_active() and not f.has_bite() and f.wait_left >= 2.0, "a miss casts again with no penalty")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.collision_mask = 0  # earlier tests leak whole scenes, whose water would shove this player off its spot
+	var spot := _fishing_spot(world, WorldGen.Region.LAKE)
+	check(spot.size() == 2, "a lake shore to fish from")
+	var deep := Vector2i.ZERO  # open sea in the map corner: water with water all round
+	check(world.is_water_edge(spot[1]) and not world.is_water_edge(spot[0]) and not world.is_water_edge(deep), "only water edge cells accept a cast")
+	p.global_position = world.center_of(spot[0])
+	p.facing = Vector2.RIGHT
+	p.inventory = Inventory.new(8)
+	p.inventory.add(Fishing.ROD)
+	GameClock.set_speed_index(1)
+	await _tap_use()
+	check(p.fishing.is_active() and p.fishing.cell == spot[1] and p.inventory.count("water") == 0, "a tap of use at the shore casts without filling water")
+	var found: Array[String] = []
+	world.fish_discovered.connect(func(item: String) -> void: found.append(item))
+	p.fishing.tick(p.fishing.wait_left)
+	await _tap_use()
+	var caught := 0
+	for id: String in Items.FISH:
+		caught += p.inventory.count(id)
+	check(caught == 1 and found.size() == 1 and world.caught_fish.has(found[0]), "the catch enters the inventory and unlocks its journal entry")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.caught_fish.clear()
+	world.restore(data)
+	check(found.size() == 1 and world.caught_fish.has(found[0]), "caught fish survive save and load")
+	await _tap_use()
+	Input.action_press("p1_left")
+	for i in 3:
+		await get_tree().physics_frame
+	Input.action_release("p1_left")
+	check(not p.fishing.is_active(), "walking away pulls the line in")
+	p.global_position = world.center_of(spot[0])
+	p.facing = Vector2.RIGHT
+	p.velocity = Vector2.ZERO
+	for i in 10:  # let the walk stop
+		await get_tree().physics_frame
+	p.global_position = world.center_of(spot[0])
+	p.facing = Vector2.RIGHT
+	Input.action_press("p1_use")
+	for i in 70:
+		await get_tree().physics_frame
+	Input.action_release("p1_use")
+	for i in 3:
+		await get_tree().physics_frame
+	check(p.inventory.count("water") >= 1 and not p.fishing.is_active(), "holding use with a rod still fills water")
+	main.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
+
+
+## Presses use for a few physics frames, shorter than Player.TAP_SECONDS.
+func _tap_use() -> void:
+	Input.action_press("p1_use")
+	for i in 3:
+		await get_tree().physics_frame
+	Input.action_release("p1_use")
+	for i in 3:
+		await get_tree().physics_frame
