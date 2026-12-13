@@ -1,17 +1,21 @@
 extends Node
 ## Building definitions. Autoloaded as `Buildings`.
 ## Optional fields (read them through the helpers below, never index a missing key):
-## category (menu tab, "" = not in the menu), size (Vector2i footprint in cells before rotation),
+## category (menu group, "" = not in the menu), reveal (item id: the menu lists it once the colony has seen that item), size (Vector2i footprint in cells before rotation),
 ## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id}),
 ## rotatable (bool), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
 ## power_make (power added to the grid), unique (only one may stand).
 
-## Menu tabs, in display order.
-const CATEGORIES: Array[String] = ["extraction", "processing", "logistics", "power", "life", "colony"]
-const CATEGORY_NAMES := {
-	"extraction": "Extraction", "processing": "Processing", "logistics": "Logistics",
-	"power": "Power", "life": "Life", "colony": "Colony",
-}
+## Build menu groups, in display order (four plain groups on one flat panel).
+const CATEGORIES: Array[String] = ["gather", "make", "power", "base"]
+const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "base": "Base"}
+## Order of the cards inside a group: the early game first, later buildings after.
+const MENU_ORDER: Array[String] = [
+	"drill", "shore_pump", "vein_extractor",
+	"smelter", "refinery", "fabricator", "grow_dome",
+	"solar", "burner_gen", "battery",
+	"crate", "silo", "drone_hub", "habitat", "signal_spire",
+]
 const DEFAULT_PLACE := "land"
 
 ## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
@@ -19,7 +23,7 @@ var test_defs := {}
 
 const DEFS := {
 	"crate": {
-		"category": "logistics",
+		"category": "base",
 		"name": "Storage crate",
 		"cost": {"regolith": 8},
 		"script": "res://scripts/buildings/crate.gd",
@@ -28,7 +32,7 @@ const DEFS := {
 		"info": "Stores items. Use to drop everything in; use with empty hands to take it all out.",
 	},
 	"smelter": {
-		"category": "processing",
+		"category": "make",
 		"name": "Smelter",
 		"cost": {"regolith": 15, "iron_ore": 5},
 		"script": "res://scripts/buildings/smelter.gd",
@@ -39,7 +43,7 @@ const DEFS := {
 		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. Use to load and collect; use again to pick a recipe.",
 	},
 	"refinery": {
-		"category": "processing",
+		"category": "make",
 		"name": "Refinery",
 		"cost": {"iron_plate": 12, "glass": 4, "copper_wire": 6},
 		"script": "res://scripts/buildings/refinery.gd",
@@ -52,7 +56,7 @@ const DEFS := {
 		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. Use to load inputs and collect goods; use again to pick a recipe.",
 	},
 	"fabricator": {
-		"category": "processing",
+		"category": "make",
 		"name": "Fabricator",
 		"cost": {"iron_plate": 10, "copper_wire": 10, "glass": 2},
 		"script": "res://scripts/buildings/fabricator.gd",
@@ -65,7 +69,7 @@ const DEFS := {
 		"info": "Parts: frames, circuits, hull panels, power cells, lenses. Use to load inputs and collect goods; use again to pick a recipe.",
 	},
 	"vein_extractor": {
-		"category": "extraction",
+		"category": "gather",
 		"name": "Vein extractor",
 		"cost": {"iron_plate": 10, "aluminium": 4, "copper_wire": 6},
 		"script": "res://scripts/buildings/vein_extractor.gd",
@@ -78,7 +82,7 @@ const DEFS := {
 		"info": "Place inside a vein zone (press Z). Mines that vein's ore forever into its own storage. Use to collect.",
 	},
 	"grow_dome": {
-		"category": "life",
+		"category": "make",
 		"name": "Grow dome",
 		"cost": {"glass": 8, "iron_plate": 4, "regolith": 6},
 		"script": "res://scripts/buildings/grow_dome.gd",
@@ -92,7 +96,7 @@ const DEFS := {
 		"info": "Turns water into biomass for food and fuel. Grows 50% faster in fertile ground.",
 	},
 	"drill": {
-		"category": "extraction",
+		"category": "gather",
 		"name": "Drill",
 		"cost": {"regolith": 10, "iron_plate": 4},
 		"needs_deposit": true,
@@ -103,7 +107,8 @@ const DEFS := {
 		"info": "Place on a deposit. Mines it forever into its own storage. Use to collect.",
 	},
 	"silo": {
-		"category": "logistics",
+		"category": "base",
+		"reveal": "iron_plate",
 		"name": "Silo",
 		"cost": {"regolith": 20, "iron_plate": 10},
 		"size": Vector2i(2, 2),
@@ -113,7 +118,7 @@ const DEFS := {
 		"info": "Bulk storage for 24 stacks. Use to drop everything in; use with empty hands to take it all out. Drones deliver here before crates.",
 	},
 	"shore_pump": {
-		"category": "extraction",
+		"category": "gather",
 		"name": "Shore pump",
 		"cost": {"regolith": 6, "iron_plate": 4},
 		"place": "water_edge",
@@ -125,7 +130,8 @@ const DEFS := {
 		"info": "Place on land next to water. Pumps 1 water every 2 seconds into its own tank, 50% faster in a spring. Use to collect.",
 	},
 	"drone_hub": {
-		"category": "logistics",
+		"category": "base",
+		"reveal": "iron_plate",
 		"name": "Drone hub",
 		"cost": {"regolith": 12, "iron_plate": 8},
 		"script": "res://scripts/buildings/drone_hub.gd",
@@ -147,6 +153,7 @@ const DEFS := {
 	},
 	"battery": {
 		"category": "power",
+		"reveal": "iron_plate",
 		"name": "Crystal battery",
 		"cost": {"crystal": 4, "iron_plate": 4},
 		"script": "res://scripts/buildings/battery.gd",
@@ -156,6 +163,7 @@ const DEFS := {
 	},
 	"burner_gen": {
 		"category": "power",
+		"reveal": "iron_plate",
 		"name": "Burner generator",
 		"cost": {"regolith": 10, "iron_plate": 6},
 		"size": Vector2i(2, 1),
@@ -166,7 +174,7 @@ const DEFS := {
 		"info": "Burns coal, wood or biofuel for 10 power, day and night. Use to load fuel. It burns whenever it has fuel.",
 	},
 	"habitat": {
-		"category": "colony",
+		"category": "base",
 		"name": "Habitat dome",
 		"cost": {"wood": 12, "regolith": 12, "glass": 4, "frame": 2},
 		"size": Vector2i(2, 2),
@@ -178,7 +186,7 @@ const DEFS := {
 		"info": "2 beds and a pantry for 10 biomass. Settlers move in when there is food. Use to stock biomass.",
 	},
 	"signal_spire": {
-		"category": "colony",
+		"category": "base",
 		"name": "Signal spire",
 		"cost": {"frame": 6, "titanium_bar": 6},
 		"size": Vector2i(3, 3),
@@ -214,11 +222,14 @@ func category_of(id: String) -> String:
 	return def(id).get("category", "")
 
 
-## Menu ids of one tab, in DEFS order.
+## Menu ids of one group, in MENU_ORDER (ids missing from it follow in DEFS order).
 func in_category(cat: String) -> Array[String]:
 	var out: Array[String] = []
-	for id: String in DEFS:
+	for id in MENU_ORDER:
 		if category_of(id) == cat:
+			out.append(id)
+	for id: String in DEFS:
+		if category_of(id) == cat and not id in out:
 			out.append(id)
 	return out
 
@@ -329,6 +340,12 @@ func refund(id: String, inv: Inventory) -> int:
 func is_unlocked(id: String, seen: Dictionary) -> bool:
 	var u := unlock_of(id)
 	return u.is_empty() or seen.has(u.item)
+
+
+## Does the build menu list this building now? Unlocked, and its `reveal` item (if any) has been seen.
+## Placing is only ever blocked by `is_unlocked`; `reveal` just keeps the early menu short.
+func is_listed(id: String, seen: Dictionary) -> bool:
+	return is_unlocked(id, seen) and (not def(id).has("reveal") or seen.has(def(id).reveal))
 
 
 ## "Make Glass to unlock" for a locked building, "" otherwise.
