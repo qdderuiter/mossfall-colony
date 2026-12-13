@@ -30,8 +30,14 @@ const SSAO_INTENSITY := 2.0
 const SSAO_POWER := 1.5
 const SSIL_INTENSITY := 0.5  # bounced colour in the shade
 
+const HAZE_SUN_DIM := 0.6  # share of sun energy a full haze takes away
+const HAZE_AMBIENT_MIX := 0.8  # how far a full haze pulls sky and ambient light toward its colour
+
 var sun: DirectionalLight3D
 var env: Environment
+var haze_color := Color.WHITE  # weather tint (Weather.haze); strength 0 = clear
+var haze_strength := 0.0
+var _daylight := 1.0
 
 
 func _ready() -> void:
@@ -68,7 +74,17 @@ func _ready() -> void:
 	set_daylight(1.0)
 
 
+## Tints sun, sky and ambient light for a dust storm (strength 0..1); 0 puts everything back.
+func set_haze(color: Color, strength: float) -> void:
+	if is_equal_approx(strength, haze_strength) and color == haze_color:
+		return
+	haze_color = color
+	haze_strength = strength
+	set_daylight(_daylight)
+
+
 func set_daylight(light: float) -> void:
+	_daylight = light
 	var day := smoothstep(0.0, 0.35, light)
 	sun.light_color = DUSK_SUN.lerp(DAY_SUN, smoothstep(0.15, 0.8, light))
 	sun.light_energy = SUN_ENERGY * day
@@ -77,3 +93,8 @@ func set_daylight(light: float) -> void:
 	env.background_color = NIGHT_SKY.lerp(DAY_SKY, light)
 	env.ambient_light_color = NIGHT_AMBIENT.lerp(DAY_AMBIENT, light)
 	env.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, light)
+	if haze_strength > 0.0:
+		sun.light_color = sun.light_color.lerp(haze_color, haze_strength)
+		sun.light_energy *= 1.0 - HAZE_SUN_DIM * haze_strength
+		env.background_color = env.background_color.lerp(haze_color, haze_strength * HAZE_AMBIENT_MIX)
+		env.ambient_light_color = env.ambient_light_color.lerp(haze_color, haze_strength * HAZE_AMBIENT_MIX)

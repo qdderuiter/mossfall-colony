@@ -31,6 +31,7 @@ var _status_label: Label
 var _info_labels: Array[Label] = []
 var _help: Label
 var goal_overlay: GoalOverlay
+var _weather_label: Label
 var colony_log: ColonyLog
 
 
@@ -106,6 +107,24 @@ func _ready() -> void:
 	_status_label.size = Vector2(504, 50)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_status_label)
+	_build_weather_label()
+
+
+## The sky line under the power readout: a storm warning half a day ahead, or the event that is on.
+func _build_weather_label() -> void:
+	_weather_label = _outlined_label()
+	_weather_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_weather_label.position = Vector2(-620, 92)
+	_weather_label.size = Vector2(604, 30)
+	_weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_weather_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
+	add_child(_weather_label)
+
+
+func _update_weather() -> void:
+	var text := Weather.status_now()
+	_weather_label.text = text
+	_weather_label.visible = text != ""
 
 
 ## Connects the colony log: the goal line, the toasts and the L panel (player 1 must exist).
@@ -181,6 +200,7 @@ func _process(delta: float) -> void:
 		var grid: PowerGrid = players[0].world.power
 		var low := "   LOW POWER" if grid.ratio < 0.99 else ""
 		_status_label.text = "%s\n%s%s" % [GameClock.clock_text(), grid.summary(), low]
+	_update_weather()
 	var view := _panel.get_viewport_rect().size
 	for i in players.size():
 		var p := players[i]

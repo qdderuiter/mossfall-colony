@@ -22,6 +22,11 @@ func time_of_day() -> float:
 	return fposmod(START_TIME + elapsed / DAY_LENGTH, 1.0)
 
 
+## Game hours since the first midnight (day N starts at (N - 1) * 24); the weather schedule runs on this.
+func absolute_hours() -> float:
+	return (START_TIME + elapsed / DAY_LENGTH) * 24.0
+
+
 func day_number() -> int:
 	return int((START_TIME + elapsed / DAY_LENGTH)) + 1
 
