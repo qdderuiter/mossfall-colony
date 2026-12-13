@@ -10,9 +10,13 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
+<<<<<<< HEAD
 ## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
 ## xray=0 turns the see-through colonist outline off.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
+=======
+## build_menu=1 opens the build panel (tab=<gather|make|power|base> focuses that group).
+>>>>>>> origin/main
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
 ## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
 ## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
@@ -97,6 +101,8 @@ func _ready() -> void:
 	if args.has("ghost"):
 		_start_ghost(main, args.ghost)
 	cam.snap_to_target()
+	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
+		_set_weather(args.weather, float(args.get("weather_at", "4")))
 	for i in int(args.get("frames", "90")):
 		await get_tree().process_frame
 	if args.has("toast"):  # shown last, because toasts run on real time and slow frames would expire it
@@ -308,7 +314,11 @@ func _open_build_menu(main: Node) -> void:
 	p.inventory.add("iron_plate", 5)
 	p.open_menu()
 	if args.has("tab"):
-		p.menu.set_tab(Buildings.CATEGORIES.find(args.tab))
+		var ids := p.menu.card_ids()
+		for i in ids.size():
+			if Buildings.category_of(ids[i]) == args.tab:
+				p.menu.focus = i
+				break
 
 
 ## Places a shore pump on the land cell beside the nearest water and stands the player next to it.
@@ -401,6 +411,14 @@ func _go_to_region(main: Node, region_name: String) -> void:
 
 
 ## Marks the first `n` goals done without rewards or toasts, as if they were played.
+## Jumps the clock into event `id` (first day it happens on this seed), `hours_in` after its start.
+func _set_weather(id: String, hours_in: float) -> void:
+	var day := Weather.first_day_of(Weather.world_seed, id)
+	var hours := Weather.start_hour(id, day) + hours_in
+	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	GameClock.sync_day()
+
+
 func _mark_goals(main: Node, n: int) -> void:
 	var tracker: GoalTracker = main.goals
 	for i in mini(n, Goals.GOALS.size()):

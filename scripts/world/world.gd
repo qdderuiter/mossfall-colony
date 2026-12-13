@@ -16,10 +16,13 @@ signal item_seen(item: String)
 signal item_made(item: String, n: int)
 ## Something happened that the colony log may be waiting for (see GoalTracker.note).
 signal goal_event(event: String, n: int)
+## A weather event (see Weather.EVENTS) began or ran its course.
+signal weather_started(id: String)
+signal weather_ended(id: String)
 
 const TILE := 64
 const WATER_SOURCE := 0
-const SAVE_VERSION := 2  # format of `snapshot` (1 had no deposits and pickups)
+const SAVE_VERSION := 3  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally); older versions still load
 const NEIGHBOURS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 ## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
 ## drawn at the colonist's scale. Trees: render pixels x 0.4 = world pixels.
@@ -56,6 +59,8 @@ var _pristine := {}  # Vector2i -> deposit dictionary as generated, to tell what
 var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, restored on removal
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
+var weather_seen := {}  # event id -> how many times it ran its course (saved)
+var _weather_active: Array[String] = []
 var colony := Colony.new()
 var logistics := Logistics.new()
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
@@ -64,6 +69,7 @@ var seen_items := {}  # item -> true, once the colony has held or made it (unloc
 
 func build(p_gen: WorldGen) -> void:
 	gen = p_gen
+	Weather.world_seed = gen.seed_value
 	colony.setup(self)
 	_build_water_collision()
 	terrain_view = TerrainView.new()  # a Node3D: the 3D scene (main.gd) adds it
@@ -148,9 +154,23 @@ func hit_deposit(cell: Vector2i) -> String:
 func _process(delta: float) -> void:
 	power.update(buildings.values(), GameClock.scaled(delta))
 	colony.update()
+	_track_weather()
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
+
+
+## Tells the colony log when a weather event starts or ends, and tallies the ones that ended.
+func _track_weather() -> void:
+	var now := Weather.active_now()
+	for id in _weather_active:
+		if not id in now:
+			weather_seen[id] = int(weather_seen.get(id, 0)) + 1
+			weather_ended.emit(id)
+	for id in now:
+		if not id in _weather_active:
+			weather_started.emit(id)
+	_weather_active = now
 
 
 ## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power,
@@ -166,7 +186,8 @@ func snapshot() -> Dictionary:
 			drops.append(p.to_save())
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "colony": colony.to_save(),
-		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {}}
+		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
+		"weather": {"seen": weather_seen.duplicate()}}
 
 
 ## Deposits that differ from the generated map as [x, y, hits] (hits 0 = used up). A deposit under a
@@ -201,6 +222,12 @@ func restore(d: Dictionary) -> void:
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
 	power.stored = float(d.get("power_stored", 0.0))
+	weather_seen.clear()  # version 2 and older saves have no tally
+	var saved_seen: Dictionary = d.get("weather", {}).get("seen", {})
+	for id: String in saved_seen:
+		if Weather.EVENTS.has(id):
+			weather_seen[id] = int(saved_seen[id])
+	_weather_active = Weather.active_now()  # a save made mid-storm resumes it without a second start
 	colony.from_save(d.get("colony", {}))
 	if d.has("pickups"):
 		_restore_pickups(d.pickups)

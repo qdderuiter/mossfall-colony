@@ -98,7 +98,7 @@ func _ready() -> void:
 	check(help.visible, "H shows the help text")
 	hud._unhandled_input(key)
 	check(not help.visible, "H hides the help text again")
-	check("Processing" in help.text and "15 Regolith" in help.text and "5 Iron ore" in help.text, "help lists the smelter tab and its first cost")
+	check("Make group" in help.text and "15 Regolith" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
 	var smelter_def: Dictionary = Buildings.def("smelter").duplicate()
 	smelter_def.cost = {"regolith": 21, "iron_ore": 7}
 	Buildings.test_defs["smelter"] = smelter_def
@@ -119,6 +119,7 @@ func _ready() -> void:
 	await _test_menus()
 	await _test_colony_capture()
 	await _test_colony_yard()
+	await _test_yard_trails()
 
 	await _test_meadow_scatter()
 
@@ -126,6 +127,12 @@ func _ready() -> void:
 
 	await _test_deposit_models()
 	await _test_player_visibility()
+
+	await _test_edge_cover()
+
+	await _test_weather()
+
+	await _test_build_menu_model()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -349,6 +356,7 @@ func _test_build_menu(main: Node) -> void:
 	var menu: BuildMenu = p.menu
 	check(menu != null and main.hud.menus.has(menu) and not menu.visible, "the HUD gives each player a closed build menu")
 	p.close_build()
+	world.note_item("iron_plate")  # lists every early building so the panel has several groups
 	p.global_position = world.center_of(world.gen.spawn_cell) + Vector2(World.TILE * 6, World.TILE * 6)
 	p.velocity = Vector2.ZERO
 	await get_tree().physics_frame
@@ -360,7 +368,7 @@ func _test_build_menu(main: Node) -> void:
 	Input.action_release("p1_build")
 	await get_tree().process_frame
 	check(p.build_state == Player.BuildState.MENU and menu.visible, "B opens the panel (state MENU)")
-	check(menu.tab == 0 and menu.card_ids() == Buildings.in_category(Buildings.CATEGORIES[0]), "the first tab shows its cards")
+	check(menu.focus == 0 and menu.card_ids().size() >= 5 and "drill" in menu.card_ids(), "the panel is one flat list of cards, focus on the first")
 	var pos := p.global_position
 	Input.action_press("p1_right")
 	for i in 20:
@@ -372,11 +380,11 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	Input.action_release("p1_next")
-	check(menu.tab == 1 and menu.card_ids() == Buildings.in_category(Buildings.CATEGORIES[1]), "next tab shows that category's cards")
-	menu.set_tab(Buildings.CATEGORIES.find("logistics"))
-	check("crate" in menu.card_ids() and menu.focused_id() == menu.card_ids()[0], "tabs list the matching buildings")
+	check(Buildings.category_of(menu.focused_id()) == "make", "next (E) jumps to the first card of the next group")
+	menu.focus = menu.card_ids().find("crate")
+	check(menu.focused_id() == "crate", "the base group lists the crate")
 	check(GameClock.speed() == speed_before and GameClock.elapsed > elapsed, "game time keeps running while the panel is open")
-	check(",".join(Buildings.in_category("processing")) == "smelter,refinery,fabricator", "the processing tab lists the smelter, refinery and fabricator")
+	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome", "the make group lists the machines in progression order")
 	world.seen_items.erase("glass")
 	check(menu.is_locked("refinery") and menu._pick("refinery") == "", "a locked building can't be picked from the panel")
 	world.note_item("glass")
@@ -427,7 +435,7 @@ func _test_new_buildings(main: Node) -> void:
 		return world.placement_error("crate", fp[0]) == "" and not world._touches_water(fp[0]))
 	check(world.placement_error("shore_pump", inland) == "Needs water next to it", "the pump can't go on an inland cell")
 	check(shore.x >= 0 and world.placement_error("shore_pump", shore) == "", "the pump can go on a land cell by the water")
-	check(Buildings.place_rule("shore_pump") == "water_edge" and Buildings.category_of("shore_pump") == "extraction", "the pump is an extraction building with the water edge rule")
+	check(Buildings.place_rule("shore_pump") == "water_edge" and Buildings.category_of("shore_pump") == "gather", "the pump is a gather building with the water edge rule")
 	var pump := world.place_building("shore_pump", shore)
 	world.power.ratio = 1.0
 	var spring: bool = world.gen.zone_at(shore).get("type", "") == "spring"
@@ -1027,9 +1035,13 @@ func _test_production(main: Node) -> void:
 	check(plate.machine == "smelter" and plate["in"] == {"iron_ore": 1} and plate.out == {"iron_plate": 1}, "iron plate is a 1-to-1 smelter recipe")
 	var smelter_info: String = Buildings.def("smelter").info
 	check("1 iron ore makes 1 iron plate" in smelter_info and "pick a recipe" in smelter_info, "smelter card teaches the first recipe")
-	var info_w: float = BuildMenu.WIDTH - 2.0 * BuildMenu.PAD - 16.0  # card inner width, as in _draw_info
-	var info_size := ThemeDB.fallback_font.get_multiline_string_size(smelter_info, HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_BODY)
-	check(info_size.y <= 3.0 * ThemeDB.fallback_font.get_height(BuildMenu.FONT_BODY) + 1.0, "smelter card text fits in 3 lines")
+	var info_w := 4.0 * BuildMenu.CARD_W + 3.0 * BuildMenu.GAP  # the footer text width of a four-column panel
+	var info_font := ThemeDB.fallback_font
+	var info_fits := true
+	for id in Buildings.menu_ids():  # the footer shows two lines of the focused building's text
+		var lines_h := info_font.get_multiline_string_size(String(Buildings.def(id).get("info", "")), HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_BODY - 1).y
+		info_fits = info_fits and lines_h <= 2.0 * info_font.get_height(BuildMenu.FONT_BODY - 1) + 1.0
+	check(info_fits, "every building's info text fits in two lines of the build panel footer")
 	for r in Recipes.RECIPES:
 		var rec: Dictionary = Recipes.RECIPES[r]
 		check(rec.time > 0.0, "recipe %s has a time" % r)
@@ -1526,7 +1538,7 @@ func _test_colony() -> void:
 	world.note_item("frame")  # unlocks the habitat
 	var spot := _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(2, 1))
 	var hab := world.place_building("habitat", spot) as Habitat
-	check(hab != null and hab.cells().size() == 4 and Buildings.category_of("habitat") == "colony", "the habitat is a 2x2 colony building")
+	check(hab != null and hab.cells().size() == 4 and Buildings.category_of("habitat") == "base", "the habitat is a 2x2 base building")
 	check(Habitat.BEDS == 2 and hab.free_beds() == 2 and hab.pantry == 0, "a new habitat has 2 free beds and an empty pantry")
 	check(not hab.accepts_delivery("iron_plate") and hab.accepts_delivery("biomass"), "the pantry takes biomass only")
 	check(hab.deliver("biomass", 25) == 15 and hab.pantry == Habitat.PANTRY_MAX, "the pantry holds at most 10 biomass")
@@ -2622,4 +2634,308 @@ func _test_player_visibility() -> void:
 			with_overlay += 1
 	check(with_overlay > 0, "the player model has the see-through outline overlay")
 	check(StopgapViews.XRAY_SHADER.code.contains("hint_depth_texture"), "outline shader reads the depth texture")
+
+## #107: small stones and wildflowers along the yard rim and grass patch borders.
+func _test_edge_cover() -> void:
+	print("Edge cover")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var scatter: MeadowScatter = main.meadow
+	check(scatter.yard == main.views.yard, "the scatter reads the colony yard")
+	var spawn := world.gen.spawn_cell
+	var spots: Array[Vector2i] = []
+	for off: Vector2i in [Vector2i(-7, 0), Vector2i(-7, 4), Vector2i(-11, 2), Vector2i(-4, -6)]:
+		var spot := _spot_near(world, "crate", spawn + off)
+		if world.place_building("crate", spot) != null:
+			spots.append(spot)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var yard: ColonyYard = main.views.yard
+	check(scatter.edge_count("stone") > 20 and scatter.edge_count("blossom") > 5,
+		"seed 42 has stones (%d) and wildflowers (%d)" % [scatter.edge_count("stone"), scatter.edge_count("blossom")])
+	# Keep-out: nothing on water, deposits, buildings or beside a building.
+	var bad := 0
+	for id in ["stone", "blossom"]:
+		for item: Dictionary in scatter.edge_items(id):
+			var c: Vector2i = item.cell
+			if world.gen.is_water(c) or world.gen.deposits.has(c) or not scatter.edge_cell_open(c):
+				bad += 1
+			for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if world.building_at(c + d) != null:
+					bad += 1
+	check(bad == 0, "no edge cover on water, deposits or beside buildings (%d)" % bad)
+	# Stones cluster near the yard edge: a much higher density within 5 cells of a building than far away.
+	var near_cells := 0
+	var far_cells := 0
+	for y in range(spawn.y - 40, spawn.y + 40):
+		for x in range(spawn.x - 40, spawn.x + 40):
+			var c := Vector2i(x, y)
+			if not scatter.edge_cell_open(c):
+				continue
+			if _near_any(c, spots, 5):
+				near_cells += 1
+			elif not _near_any(c, spots, 9):
+				far_cells += 1
+	var near_stones := 0
+	var far_stones := 0
+	var rim_stones := 0
+	for item: Dictionary in scatter.edge_items("stone"):
+		var c: Vector2i = item.cell
+		if absi(c.x - spawn.x) > 40 or absi(c.y - spawn.y) > 40:
+			continue
+		if _near_any(c, spots, 5):
+			near_stones += 1
+			var touches := yard.soil_at(c) > 0.03
+			for d: Vector2i in World.NEIGHBOURS:
+				touches = touches or yard.soil_at(c + d) > 0.03
+			rim_stones += 1 if touches else 0
+		elif not _near_any(c, spots, 9):
+			far_stones += 1
+	var near_d := float(near_stones) / maxi(near_cells, 1)
+	var far_d := float(far_stones) / maxi(far_cells, 1)
+	check(near_stones > 10 and near_d > 3.0 * far_d, "stones gather at the yard (%.2f per cell vs %.2f far away)" % [near_d, far_d])
+	check(rim_stones * 2 > near_stones, "most yard stones lie on or beside the soil (%d of %d)" % [rim_stones, near_stones])
+	# Deterministic: a rebuild, and a save and restore, give identical positions.
+	var h0 := scatter.edge_hash()
+	var n0 := scatter.edge_count()
+	scatter._build_edge_chunk(scatter._chunk_of(spots[0]))
+	check(scatter.edge_hash() == h0, "rebuilding a chunk gives the same positions")
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(scatter.edge_hash() == h0 and scatter.edge_count() == n0, "same edge cover after restore")
+	# Removing a building moves its edge cover; placing it again brings the same back.
+	world.remove_building(spots[0])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(scatter.edge_hash() != h0, "removing a building changes the edge cover")
+	world.place_building("crate", spots[0])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(scatter.edge_hash() == h0, "placing it again restores the same edge cover")
+	var plain := true
+	for chunk: Array in scatter._edge_chunks.values():
+		for m: MultiMeshInstance3D in chunk:
+			plain = plain and m.get_child_count() == 0
+	check(plain, "edge cover has no collision or pick bodies")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _near_any(c: Vector2i, spots: Array[Vector2i], r: int) -> bool:
+	for s in spots:
+		if maxi(absi(c.x - s.x), absi(c.y - s.y)) <= r:
+			return true
+	return false
+
+## Yard trails (#108): deterministic from the buildings, branching, never over water.
+func _test_yard_trails() -> void:
+	print("Yard trails")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var yard: ColonyYard = main.views.yard
+	var spawn := world.gen.spawn_cell
+	var spot := _spot_near(world, "crate", spawn + Vector2i(-6, 0))
+	var a := world.place_building("crate", spot)
+	var spot2 := _spot_near(world, "crate", spot + Vector2i(4, 2))
+	var b := world.place_building("crate", spot2)
+	yard.rebuild_dirty()
+	check(yard.trail_segment_count() > 4, "the yard grows trails towards deposits and the crash site (%d)" % yard.trail_segment_count())
+	var water := 0
+	for p in yard.trail_points():
+		var c := Vector2i(floori(p.x), floori(p.y))
+		if not world.gen.in_bounds(c) or world.gen.is_water(c):
+			water += 1
+	check(water == 0, "no trail point on water or off the map")
+	var painted_water := 0
+	for t: Vector2i in yard._images.keys():
+		for cy in ColonyYard.TILE_CELLS:
+			for cx in ColonyYard.TILE_CELLS:
+				var c: Vector2i = t * ColonyYard.TILE_CELLS + Vector2i(cx, cy)
+				if world.gen.in_bounds(c) and world.gen.is_water(c) and yard.soil_at(c) > 0.0:
+					painted_water += 1
+	check(painted_water == 0, "no soil from trails on water cells")
+	var h0 := yard.image_hash()
+	var pts0 := yard.trail_points()
+	world.remove_building(b.cell)
+	yard.rebuild_dirty()
+	check(yard.image_hash() != h0, "removing a building changes the trails and yard")
+	world.place_building("crate", spot2)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0 and yard.trail_points() == pts0, "demolish and rebuild gives the identical trails")
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0, "load gives the identical trails")
+	yard.rebuild_all()
+	check(yard.image_hash() == h0 and yard.trail_points() == pts0, "a full rebuild gives the identical trails")
+	# a trail reaches soil outside the packed yard: some trail point lies more than the yard reach from every building
+	var far := 0
+	for p in pts0:
+		var near := false
+		for bb: Building in world.buildings.values():
+			var r := ColonyYard._rect_of(bb)
+			if r.grow(ColonyYard.REACH_OUT + 1.0).has_point(p):
+				near = true
+		far += 0 if near else 1
+	check(far > 0, "trails run out past the packed yard")
+	main.queue_free()
+	await get_tree().process_frame
+
+## Weather events: deterministic schedule, solar and battery effects, HUD text, haze, colony log goals, saving.
+func _test_weather() -> void:
+	print("Weather")
+	check(Weather.EVENTS.has("dust_storm") and Weather.EVENTS.has("aurora"), "the weather table has a dust storm and an aurora")
+	var good := 0
+	for id: String in Weather.EVENTS:
+		good += 1 if Weather.EVENTS[id].good else 0
+	check(good >= 1, "at least one event is a positive one")
+	var same := true
+	var gap_ok := true
+	for seed_value in [1, 7, 42, 1234, 99999]:
+		for id: String in Weather.EVENTS:
+			var first := Weather.first_day_of(seed_value, id)
+			var e: Dictionary = Weather.EVENTS[id]
+			same = same and first == Weather.first_day_of(seed_value, id)
+			gap_ok = gap_ok and first >= int(e.first_day) and first < int(e.first_day) + int(e.cycle)
+			var last := first
+			for day in range(first + 1, 60):
+				if Weather.is_on_day(seed_value, id, day):
+					gap_ok = gap_ok and day - last <= 2 * int(e.cycle) - 1 and day - last >= 1
+					last = day
+	check(same, "the schedule is the same every time for a seed")
+	check(gap_ok, "every event first shows in its first window and never more than 2 cycles apart")
+	var days_a := []
+	var days_b := []
+	for day in range(1, 40):
+		if Weather.is_on_day(42, "dust_storm", day):
+			days_a.append(day)
+		if Weather.is_on_day(43, "dust_storm", day):
+			days_b.append(day)
+	check(days_a != days_b and days_a.size() >= 6, "another seed has another storm schedule (%s vs %s)" % [days_a, days_b])
+
+	var seed_value := 42
+	var storm_day := Weather.first_day_of(seed_value, "dust_storm")
+	var storm_start := Weather.start_hour("dust_storm", storm_day)
+	var noon := storm_start + 6.0
+	check(Weather.intensity(seed_value, "dust_storm", noon) == 1.0, "the storm is at full strength mid-day")
+	check(Weather.intensity(seed_value, "dust_storm", storm_start - 0.5) == 0.0, "and not on before it starts")
+	check(is_equal_approx(Weather.solar_mult(seed_value, noon), Weather.EVENTS.dust_storm.solar), "a storm multiplies solar output by its row")
+	check(Weather.solar_mult(seed_value, storm_start - 1.0) == 1.0, "a clear sky leaves solar alone")
+	var warn := Weather.warning(seed_value, storm_start - 11.0)
+	check(warn.get("id", "") == "dust_storm" and is_equal_approx(float(warn.in_hours), 11.0), "the warning comes half a day ahead")
+	check(Weather.warning(seed_value, storm_start - 13.0).is_empty(), "no warning more than half a day ahead")
+	var warn_text := Weather.status_text(seed_value, storm_start - 11.0)
+	check("Dust storm in 11 h" in warn_text and "batteries" in warn_text, "warning text names the storm and the hours (%s)" % warn_text)
+	var on_text := Weather.status_text(seed_value, noon)
+	check(on_text.begins_with("Dust storm until 19:00"), "the on-now text says when it ends (%s)" % on_text)
+	check(Weather.status_text(seed_value, 0.0) == "", "a calm sky has no HUD line")
+	check(float(Weather.haze(seed_value, noon).strength) > 0.0 and float(Weather.haze(seed_value, storm_start - 2.0).strength) == 0.0, "a storm brings a haze tint")
+	var aurora_day := Weather.first_day_of(seed_value, "aurora")
+	var aurora_mid := Weather.start_hour("aurora", aurora_day) + 4.0
+	check(Weather.trickle(seed_value, aurora_mid) > 0.0 and Weather.trickle(seed_value, noon) == 0.0, "the aurora trickle-charges batteries only while it is on")
+	check(Weather.intensity(seed_value, "aurora", Weather.start_hour("aurora", aurora_day) + 6.0) > 0.0, "an aurora runs past midnight")
+
+	var wl := WorldLight.new()
+	add_child(wl)
+	wl.set_daylight(1.0)
+	var clear_energy := wl.sun.light_energy
+	wl.set_haze(Color(0.78, 0.46, 0.22), 0.75)
+	check(wl.sun.light_energy < clear_energy and wl.sun.light_color.r > wl.sun.light_color.b, "haze dims and warms the sun")
+	wl.set_haze(Color.WHITE, 0.0)
+	check(is_equal_approx(wl.sun.light_energy, clear_energy), "clearing the haze restores the sun")
+	wl.queue_free()
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	check(Weather.world_seed == 42, "the world sets the weather seed")
+	var solar := world.place_building("solar", _spot_near(world, "solar", world.gen.spawn_cell + Vector2i(-6, 4)))
+	var battery := world.place_building("battery", _spot_near(world, "battery", world.gen.spawn_cell + Vector2i(-6, 8)))
+	GameClock.elapsed = (noon / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var stormy := solar.power_output()
+	var base_out: float = preload("res://scripts/buildings/solar.gd").MAX_POWER * solar.zone_mult
+	check(is_equal_approx(stormy, base_out * float(Weather.EVENTS.dust_storm.solar)), "a solar panel makes 30%% in a storm (%.2f of %.2f)" % [stormy, base_out])
+	world.power.update(world.buildings.values(), 0.0)
+	check("Solar 30%" in world.power.summary(), "the power readout shows the solar drop (%s)" % world.power.summary())
+	GameClock.elapsed = (aurora_mid / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	world.power.stored = 0.0
+	world.power.update(world.buildings.values(), 10.0)
+	check(world.power.stored > 0.0 and "Solar" not in world.power.summary(), "an aurora night charges the battery a little (%.1f)" % world.power.stored)
+
+	# The colony log: surviving a storm with a battery, and an aurora, tick their goals.
+	var tracker: GoalTracker = main.goals
+	check(Goals.row("storm_survived").check.name == "storm_survived" and Goals.row("aurora_charge").check.name == "aurora_seen", "the colony log lists the storm and aurora goals")
+	world.weather_started.emit("dust_storm")
+	world.power.ratio = 1.0
+	tracker._process(0.1)
+	world.weather_ended.emit("dust_storm")
+	check(int(tracker.progress.get("storm_survived", 0)) == 1, "a storm with a battery and power above half ticks its goal")
+	world.weather_started.emit("dust_storm")
+	world.power.ratio = 0.2
+	tracker._process(0.1)
+	world.power.ratio = 1.0
+	world.weather_ended.emit("dust_storm")
+	check(int(tracker.progress.get("storm_survived", 0)) == 1, "a storm that browned the grid out does not")
+	world.weather_started.emit("aurora")
+	tracker._process(0.1)
+	world.weather_ended.emit("aurora")
+	check(int(tracker.progress.get("aurora_charge", 0)) == 1, "an aurora over a battery ticks its goal")
+
+	# Saving: the tally round-trips through JSON; version 2 saves without it still load.
+	world.weather_seen = {"dust_storm": 2, "aurora": 1}
+	var parsed: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	check(parsed.version == World.SAVE_VERSION and parsed.weather.seen.dust_storm == 2, "the snapshot carries the weather tally")
+	world.weather_seen = {}
+	world.restore(parsed)
+	check(int(world.weather_seen.get("dust_storm", 0)) == 2 and int(world.weather_seen.get("aurora", 0)) == 1, "the weather tally restores")
+	var old := parsed.duplicate(true)
+	old.erase("weather")
+	old["version"] = 2
+	world.restore(old)
+	check(world.weather_seen.is_empty() and world.buildings.size() == parsed.buildings.size(), "a version 2 save without weather still loads")
+	check(solar != null and battery != null, "weather test buildings were placed")
+	main.queue_free()
+	await get_tree().process_frame
+
+## Simple build menu model: flat entry list in four groups, affordability, ordering, reveal rule.
+func _test_build_menu_model() -> void:
+	print("Build menu model")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var menu: BuildMenu = p.menu
+	check(Buildings.CATEGORIES.size() <= 4, "the build menu has at most four groups")
+	world.seen_items.clear()
+	p.inventory = Inventory.new(8)
+	var ids := menu.card_ids()
+	check(ids.size() >= 3 and ids.size() <= 6, "the first minutes list only a handful of buildings (%d)" % ids.size())
+	check("crate" in ids and "drill" in ids and "smelter" in ids, "the early menu has crate, drill and smelter")
+	check(not "silo" in ids and not "battery" in ids and not "refinery" in ids, "later buildings stay hidden until their item is seen")
+	var entry: Dictionary = menu.entries()[ids.find("crate")]
+	check(not entry.affordable and entry.missing == "Need 8 more Regolith", "an unaffordable entry says what is missing")
+	p.inventory.add("regolith", 8)
+	entry = menu.entries()[menu.card_ids().find("crate")]
+	check(entry.affordable and entry.missing == "", "the same entry is affordable once the items are there")
+	var groups: Array[String] = []
+	for e in menu.entries():
+		if not e.group in groups:
+			groups.append(e.group)
+	var in_order := true
+	for i in groups.size() - 1:
+		in_order = in_order and Buildings.CATEGORIES.find(groups[i]) < Buildings.CATEGORIES.find(groups[i + 1])
+	check(in_order, "entries come in group order")
+	world.note_item("iron_plate")
+	check("silo" in menu.card_ids() and "battery" in menu.card_ids(), "making iron plate reveals the storage and power buildings")
+	check(not "refinery" in menu.card_ids() and menu.is_locked("refinery"), "locked buildings are not listed")
+	world.note_item("glass")
+	check("refinery" in menu.card_ids() and menu.card_ids().find("smelter") < menu.card_ids().find("refinery"), "unlocked buildings appear in progression order")
+	# A listed card can be picked even when the colony can't pay yet: placement starts, the ghost explains.
+	menu.focus = menu.card_ids().find("drill")
+	check(menu._pick("drill") == "drill", "an unaffordable building can still be chosen")
+	menu.jump_group(1)
+	check(Buildings.category_of(menu.focused_id()) == "make", "jumping groups lands on the next group")
+	menu.focus = 0
+	menu.move_focus(0, 1)
+	check(menu.focus > 0 and menu.focused_id() != "", "down moves to a card in the next row")
 	main.queue_free()

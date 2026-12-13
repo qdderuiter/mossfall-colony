@@ -21,6 +21,9 @@ var progress := {}  # goal id -> counter of collect/make/event goals
 var _night_min := 1.0
 var _night_full := false  # the night being watched began at dusk (not a load in the middle of it)
 var _was_night := false
+var _weather_full := {}  # weather event id -> its start was watched (not a load in the middle of it)
+var _weather_min := 1.0  # lowest grid ratio since the running event began
+var _weather_battery := false  # a battery existed while it ran
 var paused := false  # the world is being restored: ignore everything
 var _silent := false  # finishing goals while loading: no toast, no reward
 
@@ -34,12 +37,17 @@ func setup(p_world: World) -> void:
 	world.goal_event.connect(note)
 	world.colony.settler_added.connect(_on_settler_added)
 	world.terrain_view.zones_opened.connect(note.bind("zones_opened"))
+	world.weather_started.connect(_on_weather_started)
+	world.weather_ended.connect(_on_weather_ended)
 	_was_night = _is_night()
 
 
 func _process(_delta: float) -> void:
 	if world == null:
 		return
+	if not _weather_full.is_empty():
+		_weather_min = minf(_weather_min, world.power.ratio)
+		_weather_battery = _weather_battery or world.power.capacity > 0.0
 	var night := _is_night()
 	if night:
 		if not _was_night:
@@ -56,6 +64,24 @@ func _process(_delta: float) -> void:
 static func _is_night() -> bool:
 	var hour := GameClock.time_of_day() * 24.0
 	return hour >= NIGHT_START or hour < NIGHT_END
+
+
+## A storm or aurora began: from here on the grid is watched (a goal needs the whole event).
+func _on_weather_started(id: String) -> void:
+	if _weather_full.is_empty():
+		_weather_min = 1.0
+		_weather_battery = false
+	_weather_full[id] = true
+
+
+## A storm counts when the grid held above half with a battery in it; an aurora when a battery was there to charge.
+func _on_weather_ended(id: String) -> void:
+	if _weather_full.has(id):
+		if id == "dust_storm" and _weather_battery and _weather_min >= NIGHT_MIN_POWER:
+			note("storm_survived")
+		elif id == "aurora" and _weather_battery:
+			note("aurora_seen")
+	_weather_full.erase(id)
 
 
 # --- Questions ----------------------------------------------------------------

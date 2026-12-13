@@ -21,6 +21,8 @@ var goals: GoalTracker
 
 func _process(_delta: float) -> void:
 	light.set_daylight(GameClock.daylight())
+	var sky := Weather.haze_now()
+	light.set_haze(sky.color, sky.strength)
 
 
 func _ready() -> void:
@@ -46,7 +48,7 @@ func _ready() -> void:
 	views.setup(world, world.terrain_view)
 	meadow = MeadowScatter.new()
 	add_child(meadow)
-	meadow.setup(world, world.terrain_view)
+	meadow.setup(world, world.terrain_view, views.yard)
 	var p1 := _spawn_players(save)
 	goals = GoalTracker.new()
 	goals.name = "Goals"
