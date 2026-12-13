@@ -276,7 +276,15 @@ func _build(id: String, near: Vector2i) -> Building:
 		return null
 	player.start_placing(id)
 	await get_tree().physics_frame
-	await _press_use()
+	# A synthetic Space edge can be missed when the render and physics frames split.
+	# Retry the same valid ghost only until the expected tile becomes occupied.
+	for attempt in range(3):
+		if player.ghost_anchor() != cell or player.ghost_error() != "":
+			print("    cannot place %s at %s: ghost at %s (%s)" % [id, cell, player.ghost_anchor(), player.ghost_error()])
+			break
+		await _press_use()
+		if world.building_at(cell) != null:
+			break
 	player.close_build()
 	return world.building_at(cell)
 
