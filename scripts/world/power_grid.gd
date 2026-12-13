@@ -43,6 +43,15 @@ func update(buildings: Array, dt: float) -> void:
 		b.charge = stored * b.battery_capacity() / capacity
 
 
+## What to build when the grid cannot carry its load and has no battery to lean on ("" when it is fine).
+func shortage_hint(daylight: bool) -> String:
+	if capacity > 0.0 or demand <= supply:
+		return ""
+	if daylight:
+		return "Power is short, machines run slower. Add solar panels (B, Power)."
+	return "Power is short tonight. Add a battery or burner generator (B, Power)."
+
+
 func summary() -> String:
 	var s := "Power %d / %d" % [roundi(supply), roundi(demand)]
 	if capacity > 0.0:

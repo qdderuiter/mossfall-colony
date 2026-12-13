@@ -13,6 +13,9 @@ const TITLE_FONT := 16
 const COUNT_FONT := 14
 const SLIDE_SECONDS := 0.45  # the line slides in when the goal changes
 const SLIDE_DIST := 36.0  # px it travels
+const HINT_FONT := 13
+const HINT_GAP := 4.0  # px between the title row and the how-to line
+const HINT_TEXT_ALPHA := 0.75
 const TOAST_SECONDS := 3.0
 const TOAST_FADE := 0.5
 const TOAST_Y := 64.0
@@ -52,7 +55,7 @@ func show_toast(text: String) -> void:
 func _on_goal_done(g: Dictionary, reward: Dictionary) -> void:
 	var text: String = "Goal done: " + g.title
 	if not reward.is_empty():
-		text += "   +" + Goals.reward_text(reward)
+		text += "   +" + Goals.reward_text(reward) + " at the crash pod"
 	show_toast(text)
 
 
@@ -89,7 +92,13 @@ func _draw_line(goal: Dictionary) -> void:
 	var title_w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x
 	var count_w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x + 12.0 if counter != "" else 0.0
 	var w := minf(LINE_PAD * 2.0 + BADGE_R * 2.0 + 10.0 + title_w + count_w, LINE_MAX_W)
-	var r := Rect2(LINE_POS + Vector2((1.0 - slide_k) * -SLIDE_DIST, 0.0), Vector2(w, LINE_H))
+	var hint: String = "" if _menu_open() else goal.get("hint", "")  # the build menu covers the area and has its own help
+	var hint_size := Vector2.ZERO
+	if hint != "":
+		w = LINE_MAX_W
+		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT)
+	var h := LINE_H + (hint_size.y + HINT_GAP if hint != "" else 0.0)
+	var r := Rect2(LINE_POS + Vector2((1.0 - slide_k) * -SLIDE_DIST, 0.0), Vector2(w, h))
 	var a := slide_k
 	MenuTheme.draw_gradient_box(self, r, LINE_H * 0.5, Color(COL_LINE_BG, COL_LINE_BG.a * a), Color(MenuTheme.DEEP, 0.8 * a))
 	MenuTheme.draw_rounded_outline(self, r, LINE_H * 0.5, Color(MenuTheme.SUN, 0.4 * a), 1.0)
@@ -100,6 +109,17 @@ func _draw_line(goal: Dictionary) -> void:
 	draw_string(font, Vector2(x, base), title, HORIZONTAL_ALIGNMENT_LEFT, w - (x - r.position.x) - count_w - LINE_PAD, TITLE_FONT, Color(MenuTheme.TEXT, a))
 	if counter != "":
 		draw_string(font, Vector2(r.end.x - LINE_PAD - count_w + 12.0, base), counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT, Color(MenuTheme.TEAL, a))
+	if hint != "":
+		draw_multiline_string(font, Vector2(r.position.x + LINE_PAD, r.position.y + LINE_H - 2.0 + HINT_FONT), hint,
+			HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT, -1, Color(MenuTheme.TEXT, HINT_TEXT_ALPHA * a))
+
+
+## Is player 1's build menu open (it sits under the goal line, so the how-to line steps aside)?
+func _menu_open() -> bool:
+	for p: Player in get_tree().get_nodes_in_group("players"):
+		if p.player_index == 1 and p.build_state == Player.BuildState.MENU:
+			return true
+	return false
 
 
 func _draw_toast(t: Dictionary) -> void:

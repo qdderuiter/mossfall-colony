@@ -97,6 +97,7 @@ const DEFS := {
 	},
 	"drill": {
 		"category": "gather",
+		"reveal": "iron_plate",
 		"name": "Drill",
 		"cost": {"regolith": 10, "iron_plate": 4},
 		"needs_deposit": true,
@@ -119,6 +120,7 @@ const DEFS := {
 	},
 	"shore_pump": {
 		"category": "gather",
+		"reveal": "iron_plate",
 		"name": "Shore pump",
 		"cost": {"regolith": 6, "iron_plate": 4},
 		"place": "water_edge",
@@ -142,6 +144,7 @@ const DEFS := {
 	},
 	"solar": {
 		"category": "power",
+		"reveal": "iron_plate",
 		"name": "Solar panel",
 		"cost": {"regolith": 4, "iron_plate": 6},
 		"script": "res://scripts/buildings/solar.gd",
@@ -153,7 +156,7 @@ const DEFS := {
 	},
 	"battery": {
 		"category": "power",
-		"reveal": "iron_plate",
+		"reveal": "crystal",
 		"name": "Crystal battery",
 		"cost": {"crystal": 4, "iron_plate": 4},
 		"script": "res://scripts/buildings/battery.gd",
