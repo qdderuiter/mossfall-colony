@@ -161,6 +161,7 @@ func _ready() -> void:
 	await _test_alerts()
 	await _test_stats()
 	await _test_fishing()
+	await _test_mining_juice()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -4966,3 +4967,218 @@ func _tap_use() -> void:
 	Input.action_release("p1_use")
 	for i in 3:
 		await get_tree().physics_frame
+
+
+## Issue #211: pooled mining chunks, 0.3 s pickup arc + 2.5-cell magnet, rising pickup chime,
+## 0.5 s floating label merge + 1.0 s fade, pause/speed controls, settings toggle, and 50-pickup frame cost.
+func _test_mining_juice() -> void:
+	print("Mining and pickup juice (#211)")
+	var tag := "juice: "
+	check(GameSettings.floating_numbers, tag + "Floating numbers setting is on by default")
+	GameSettings.floating_numbers = false
+	GameSettings.save()
+	GameSettings.floating_numbers = true
+	GameSettings.load_and_apply()
+	check(not GameSettings.floating_numbers, tag + "Floating numbers setting saves and loads back")
+	GameSettings.floating_numbers = true
+	GameSettings.save()
+	GameSettings.load_and_apply()
+	check(GameSettings.floating_numbers, tag + "Floating numbers setting restores to true")
+
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	menu._on_settings()
+	await get_tree().process_frame
+	var toggles: Array = menu._panel.find_children("*", "CheckButton", true, false)
+	var has_float_toggle := toggles.any(func(cb: CheckButton) -> bool: return cb.text == "FLOATING NUMBERS" and cb.button_pressed)
+	check(has_float_toggle, tag + "Settings panel exposes FLOATING NUMBERS toggle on by default")
+	menu.queue_free()
+	await get_tree().process_frame
+
+	# Pickup chime: +1 semitone per item within 1.5 s up to +7, resets after 1.5 s idle.
+	var chime := PickupChime.new()
+	check(is_equal_approx(PickupChime.RESET_IDLE, 1.5) and PickupChime.MAX_SEMITONES == 7, tag + "chime constants match 1.5 s idle and +7 max semitones")
+	var p0 := chime.next_pitch()
+	check(chime.semitones == 0 and is_equal_approx(p0, 1.0), tag + "first pickup plays at +0 semitones (1.0)")
+	var steps_ok := true
+	for s in range(1, PickupChime.MAX_SEMITONES + 1):
+		chime.advance(0.25)
+		var ps := chime.next_pitch()
+		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(ps, pow(2.0, float(s) / 12.0))
+	check(steps_ok, tag + "each consecutive pickup within 1.5 s steps +1 semitone up to +7")
+	chime.advance(0.2)
+	var p_cap := chime.next_pitch()
+	check(chime.semitones == 7 and is_equal_approx(p_cap, pow(2.0, 7.0 / 12.0)), tag + "pitch caps at +7 semitones")
+	chime.advance(1.4)
+	var p_hold := chime.next_pitch()
+	check(chime.semitones == 7 and is_equal_approx(p_hold, pow(2.0, 7.0 / 12.0)), tag + "streak holds before 1.5 s idle")
+	chime.advance(1.5)
+	check(chime.semitones == 0, tag + "idle timer reaching 1.5 s resets semitones to 0")
+	var p_reset := chime.next_pitch()
+	check(chime.semitones == 0 and is_equal_approx(p_reset, 1.0), tag + "pickup after 1.5 s idle restarts at +0 semitones")
+	chime.free()
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var juice: Juice = main.juice
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	check(juice != null and juice._chunk_mmi != null and juice._pickup_mmi != null, tag + "main wires pooled Juice MultiMeshes")
+
+	# Chunk count (6..10), deposit colour tinting, gravity arc, 0.8 s lifetime, and pooling (no node leak after 100 mines).
+	var copper_col: Color = Items.DEPOSITS.copper.color
+	var count_one := juice.emit_chunks(p.global_position, copper_col)
+	check(count_one >= 6 and count_one <= 10 and juice.active_chunk_count() == count_one, tag + "mining hit emits 6..10 chunks (%d)" % count_one)
+	var c0 := juice.chunk_color_at(0)
+	check(c0.g > c0.r and c0.b > c0.r * 0.8, tag + "copper chunks are tinted by the copper deposit colour (%s)" % [c0])
+	var y_start := juice.chunk_position_at(0).y
+	juice.step(0.15)
+	var y_peak := juice.chunk_position_at(0).y
+	juice.step(0.60)  # total age 0.75 s < 0.8 s
+	check(y_peak > y_start and juice.active_chunk_count() == count_one, tag + "chunks arc upward and remain alive at 0.75 s")
+	juice.step(0.06)  # total age 0.81 s >= 0.8 s
+	check(juice.active_chunk_count() == 0, tag + "chunks are gone after 0.8 s")
+
+	var dep_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if not Items.is_tree(world.gen.deposits[c].type):
+			dep_cell = c
+			break
+	var nodes_before := PerfReport.count_nodes(main)
+	var juice_children_before := juice.get_child_count()
+	var counts_in_range := true
+	for m in 100:
+		var prev_active := juice.active_chunk_count()
+		world.deposit_mined.emit(dep_cell, "iron_ore")
+		var added := juice.active_chunk_count() - prev_active
+		if juice.active_chunk_count() < Juice.CHUNK_POOL:
+			counts_in_range = counts_in_range and added >= 6 and added <= 10
+		if m % 12 == 11:
+			juice.step(0.85)
+	juice.step(0.85)
+	await get_tree().process_frame
+	var nodes_after := PerfReport.count_nodes(main)
+	check(counts_in_range, tag + "every mining burst emits 6..10 chunks")
+	check(nodes_after == nodes_before and juice.get_child_count() == juice_children_before and juice.active_chunk_count() == 0,
+		tag + "no node leak after 100 mines (nodes %d -> %d, juice children %d)" % [nodes_before, nodes_after, juice.get_child_count()])
+
+	# Pickup 0.3 s pop arc and 2.5-cell magnet radius.
+	check(is_equal_approx(Pickup.MAGNET_CELLS, 2.5) and is_equal_approx(Pickup.MAGNET_RANGE, 2.5 * float(World.TILE)) and is_equal_approx(Pickup.ARC_TIME, 0.3),
+		tag + "pickup constants are 2.5 cells (160 px) magnet and 0.3 s arc")
+	p.inventory.clear()
+	p.global_position = world.center_of(world.gen.spawn_cell + Vector2i(0, 4))
+	var arc_pk := Pickup.new()
+	arc_pk.item_id = "iron_ore"
+	main.objects.add_child(arc_pk)
+	arc_pk.global_position = p.global_position + Vector2(float(World.TILE), 0.0)  # 1.0 cell away (inside magnet)
+	arc_pk._vel = Vector2.ZERO  # isolate arc timing without drifting out of magnet range
+	arc_pk.step(0.15)
+	check(arc_pk.is_in_arc() and arc_pk.height > 0.0 and arc_pk.magnet_target == null, tag + "at 0.15 s pickup is mid-arc and magnet has not engaged")
+	arc_pk.step(0.14)  # 0.29 s < 0.30 s
+	check(arc_pk.is_in_arc() and arc_pk.magnet_target == null, tag + "at 0.29 s pickup is still finishing its 0.3 s arc")
+	arc_pk.step(0.02)  # 0.31 s >= 0.30 s
+	check(not arc_pk.is_in_arc() and is_equal_approx(arc_pk.height, 0.0) and arc_pk.magnet_target == p,
+		tag + "at 0.31 s the 0.3 s arc finishes and magnet engages inside 2.5 cells")
+	arc_pk.queue_free()
+	await get_tree().process_frame
+
+	var far_pk := Pickup.new()
+	far_pk.item_id = "regolith"
+	far_pk.settle()
+	main.objects.add_child(far_pk)
+	var far_start := p.global_position + Vector2(2.6 * float(World.TILE), 0.0)  # 2.6 cells > 2.5 cells
+	far_pk.global_position = far_start
+	far_pk.step(0.25)
+	check(far_pk.magnet_target == null and far_pk.global_position.is_equal_approx(far_start),
+		tag + "pickup at 2.6 cells stays still outside the 2.5-cell magnet")
+
+	var near_pk := Pickup.new()
+	near_pk.item_id = "regolith"
+	near_pk.settle()
+	main.objects.add_child(near_pk)
+	var near_start := p.global_position + Vector2(2.45 * float(World.TILE), 0.0)  # 2.45 cells < 2.5 cells
+	near_pk.global_position = near_start
+	near_pk.step(0.05)
+	check(near_pk.magnet_target == p and near_pk.global_position.distance_to(p.global_position) < near_start.distance_to(p.global_position),
+		tag + "pickup at 2.45 cells flies toward the player inside the 2.5-cell magnet")
+	for k in 30:
+		if is_instance_valid(near_pk) and not near_pk.is_queued_for_deletion():
+			near_pk.step(1.0 / 60.0)
+	check(p.inventory.count("regolith") == 1, tag + "magnetised pickup enters player inventory")
+	far_pk.queue_free()
+	if is_instance_valid(near_pk):
+		near_pk.queue_free()
+	await get_tree().process_frame
+
+	# Floating text "+N Item": merges within 0.5 s into one label, separate after 0.5 s, fades in 1.0 s.
+	juice._floats.clear()
+	juice.record_pickup("iron_ore", 1, p, false)
+	check(juice.floating_count() == 1 and juice.floating_text(0) == "+1 Iron ore", tag + "first pickup creates '+1 Iron ore'")
+	juice.step(0.4)  # within 0.5 s merge window
+	juice.record_pickup("iron_ore", 2, p, false)
+	check(juice.floating_count() == 1 and juice.floating_text(0) == "+3 Iron ore", tag + "same-item pickup within 0.5 s merges into one '+3 Iron ore' label")
+	juice.step(0.6)  # > 0.5 s since last merge, but < 1.0 s fade lifetime
+	juice.record_pickup("iron_ore", 1, p, false)
+	check(juice.floating_count() == 2 and juice.floating_text(0) == "+3 Iron ore" and juice.floating_text(1) == "+1 Iron ore",
+		tag + "pickup after 0.5 s opens a new label instead of merging")
+	juice.step(0.45)  # first label reaches 1.05 s >= 1.0 s, second is at 0.45 s
+	check(juice.floating_count() == 1 and juice.floating_text(0) == "+1 Iron ore", tag + "merged label fades out after 1.0 s")
+	juice.step(0.6)
+	check(juice.floating_count() == 0, tag + "second label fades out after 1.0 s")
+	GameSettings.floating_numbers = false
+	juice.record_pickup("iron_ore", 1, p, false)
+	check(juice.floating_count() == 0, tag + "turning Floating numbers off suppresses new labels")
+	GameSettings.floating_numbers = true
+
+	# Pause and speed controls apply to chunks, pickups, chime timer and floating numbers.
+	GameClock.set_speed_index(0)  # paused
+	juice.emit_chunks(p.global_position, copper_col, 6)
+	juice.record_pickup("copper_ore", 1, p, true)
+	var chunk_p0 := juice.chunk_position_at(0)
+	var chime_idle0 := juice.chime.idle_time
+	var pause_pk := Pickup.new()
+	pause_pk.item_id = "copper_ore"
+	main.objects.add_child(pause_pk)
+	pause_pk.global_position = p.global_position + Vector2(80.0, 0.0)
+	var pk_pos0 := pause_pk.global_position
+	for f in 10:
+		juice._process(1.0 / 60.0)
+		juice.chime._process(1.0 / 60.0)
+		pause_pk._physics_process(1.0 / 60.0)
+	check(juice.chunk_position_at(0).is_equal_approx(chunk_p0) and is_equal_approx( float(juice.floating_labels()[0].age), 0.0)
+		and is_equal_approx(juice.chime.idle_time, chime_idle0) and pause_pk.global_position.is_equal_approx(pk_pos0),
+		tag + "pause freezes chunks, floating numbers, chime idle timer and pickups")
+	GameClock.set_speed_index(4)  # 5x speed: 0.2 real s = 1.0 game s -> clears 0.8 s chunks and 1.0 s floats
+	juice._process(0.21)
+	check(juice.active_chunk_count() == 0 and juice.floating_count() == 0, tag + "5x game speed scales chunk and floating label lifetimes")
+	pause_pk.queue_free()
+	GameClock.set_speed_index(0)
+	await get_tree().process_frame
+
+	# Frame cost with 50 pickups on screen (< +0.5 ms).
+	var bench_pickups: Array[Pickup] = []
+	for i in 50:
+		var pk := Pickup.new()
+		pk.item_id = "iron_ore" if i % 2 == 0 else "copper_ore"
+		pk.settle()
+		main.objects.add_child(pk)
+		var a := float(i) * TAU / 50.0
+		pk.global_position = p.global_position + Vector2.from_angle(a) * (3.5 * float(World.TILE))
+		bench_pickups.append(pk)
+	juice._sync_pickups()  # warm up MultiMesh buffer once
+	var bench_frames := 120
+	var t_start := Time.get_ticks_usec()
+	for f in bench_frames:
+		for pk in bench_pickups:
+			pk.step(1.0 / 60.0)
+		juice._sync_pickups()
+	var elapsed_ms := float(Time.get_ticks_usec() - t_start) / 1000.0 / float(bench_frames)
+	print("    50 pickups frame cost: %.4f ms/frame (budget < 0.5000 ms)" % elapsed_ms)
+	check(juice._pickup_mm.visible_instance_count == 50 and elapsed_ms < 0.5,
+		tag + "50 pickups on screen cost %.4f ms/frame (< 0.5 ms)" % elapsed_ms)
+	for pk in bench_pickups:
+		pk.queue_free()
+	GameClock.set_speed_index(1)
+	main.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
