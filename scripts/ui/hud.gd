@@ -3,6 +3,8 @@ extends CanvasLayer
 
 const SLOT := 52
 const GAP := 6
+const INVENTORY_EDGE := 16.0  # inventory slots, from the screen's side and bottom edges
+const INVENTORY_FRAME_PAD := 10.0  # the glass frame round the slots
 const HEAD_M := 2.0  # height above the ground (m) where a settler's tag floats
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
@@ -300,9 +302,9 @@ func _process(delta: float) -> void:
 	_update_status_toasts(delta)
 	if hotbar.player == null and not players.is_empty():
 		hotbar.player = players[0]
-		# just right of player 1's inventory frame, which starts 6 px from the screen edge
+		# just right of player 1's inventory frame
 		var slots := players[0].inventory.slots.size()
-		hotbar.left = 16.0 + slots * SLOT + (slots - 1) * GAP + 10.0 + GAP
+		hotbar.left = INVENTORY_EDGE + slots * SLOT + (slots - 1) * GAP + INVENTORY_FRAME_PAD + GAP
 	_panel.queue_redraw()
 
 
@@ -384,9 +386,9 @@ func _draw_panel() -> void:
 		var n := p.inventory.slots.size()
 		var width := n * SLOT + (n - 1) * GAP
 		# Player 1 bottom-left, player 2 bottom-right.
-		var x0 := 16.0 if pi == 0 else view.x - width - 16.0
-		var y0 := view.y - SLOT - 16.0
-		var frame := Rect2(x0 - 10, y0 - 10, width + 20, SLOT + 20)
+		var x0 := INVENTORY_EDGE if pi == 0 else view.x - width - INVENTORY_EDGE
+		var y0 := view.y - SLOT - INVENTORY_EDGE
+		var frame := Rect2(x0, y0, width, SLOT).grow(INVENTORY_FRAME_PAD)
 		_panel.draw_style_box(_glass(12, 0.55, p.accent_color * Color(1, 1, 1, 0.35)), frame)
 		for i in n:
 			var r := Rect2(x0 + i * (SLOT + GAP), y0, SLOT, SLOT)

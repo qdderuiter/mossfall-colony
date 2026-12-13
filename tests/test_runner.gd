@@ -3258,8 +3258,72 @@ func _test_quick_hotbar() -> void:
 	saved.erase("recent_buildings")
 	p.from_save(saved)
 	check(p.recent_buildings.is_empty(), "a save without the field loads with an empty hotbar")
+	await _test_hotbar_clicks(main.hud.hotbar, p, messages)
+	await _test_dock_ctrl_digits(p)
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Real left clicks, routed by the viewport to the hotbar, on an affordable and an unaffordable slot.
+func _test_hotbar_clicks(hotbar: QuickHotbar, p: Player, messages: Array[String]) -> void:
+	p.close_build()
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 8)  # exactly a crate
+	p.remember_building("silo")
+	p.remember_building("crate")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	messages.clear()
+	_click(hotbar.global_position + hotbar.slot_rect(0).get_center())
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate" and messages.is_empty(), "clicking an affordable slot starts placing it")
+	p.close_build()
+	_click(hotbar.global_position + hotbar.slot_rect(1).get_center())
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "silo", "clicking an unaffordable slot starts placing it")
+	check(messages == ([Buildings.missing_text("silo", p.inventory)] as Array[String]) and messages[0] != "", "and says what is missing")
+	p.close_build()
+
+
+## With the build dock open a bare digit picks the nth card, Ctrl+digit does not.
+func _test_dock_ctrl_digits(p: Player) -> void:
+	p.recent_buildings.clear()  # so only the dock could react
+	p.open_menu()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_hold_key(KEY_CTRL, true, true)
+	_hold_key(KEY_2, true, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.MENU, "Ctrl+2 does not pick a dock card")
+	_hold_key(KEY_2, false, true)
+	_hold_key(KEY_CTRL, false, false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_hold_key(KEY_2, true, false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == p.menu.card_ids()[1], "a bare 2 still picks the second card")
+	_hold_key(KEY_2, false, false)
+	p.close_build()
+
+
+func _hold_key(key: int, down: bool, ctrl: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key as Key
+	event.ctrl_pressed = ctrl
+	event.pressed = down
+	Input.parse_input_event(event)
+
+
+func _click(at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.global_position = at
+		event.pressed = down
+		get_viewport().push_input(event, true)  # true: `at` is already in viewport coordinates
 
 
 ## Sends a key press and release, with or without Ctrl.
