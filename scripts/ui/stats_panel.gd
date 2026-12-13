@@ -7,7 +7,7 @@ extends GlassPanel
 
 const WIDTH := 560.0
 const MARGIN := 16.0  # distance from the screen edge
-const TOP := 100.0  # below the clock and power readout
+const TOP := 140.0  # below the top bar and the goal card
 const PAD := 22
 const TITLE_SIZE := 22
 const TAB_SIZE := 16
