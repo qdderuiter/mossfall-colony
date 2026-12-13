@@ -252,17 +252,13 @@ func _process_normal(delta: float) -> void:
 				open_panel(b)
 				message.emit("Pick a recipe, Esc closes")
 		elif Input.is_action_just_pressed(_prefix + "next"):
-			var home := world.building_at(target_cell)
-			var alt := home.alt_interact(self)
-			if alt != "":
-				message.emit(alt)
-			elif home is Habitat and not (home as Habitat).residents.is_empty():  # E on a habitat: the residents' cards
-				_card_turn = (_card_turn + 1) % (home as Habitat).residents.size()
-				settler_card_requested.emit((home as Habitat).residents[_card_turn])
 			var target := world.building_at(target_cell)
 			var alt := target.request_interact(self) if Input.is_key_pressed(KEY_SHIFT) else target.alt_interact(self)
 			if alt != "":
 				message.emit(alt)
+			elif target is Habitat and not (target as Habitat).residents.is_empty():  # E on a habitat: the residents' cards
+				_card_turn = (_card_turn + 1) % (target as Habitat).residents.size()
+				settler_card_requested.emit((target as Habitat).residents[_card_turn])
 		elif Input.is_action_just_pressed(_prefix + "prev"):
 			var prio := world.building_at(target_cell).prev_interact(self)
 			if prio != "":
