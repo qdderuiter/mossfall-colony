@@ -29,6 +29,7 @@ const EVENTS := {
 
 const RAMP_HOURS := 1.0  # an event fades in and out over this long
 const HOURS_PER_DAY := 24.0
+const WIND_LEVELS := 1000  # distinct wind values an hour can take before they are scaled to 0..1
 
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
 static var world_seed := 0
@@ -136,6 +137,20 @@ static func trickle(seed_value: int, hours: float) -> float:
 	return t
 
 
+## Wind strength 0..1 at absolute hour `hours`: one value per game hour, a function of the seed, eased between
+## neighbouring hours so the wind drifts instead of jumping. Same seed and hour, same wind.
+static func wind(seed_value: int, hours: float) -> float:
+	var whole := floorf(hours)
+	var t := hours - whole
+	var eased := t * t * (3.0 - 2.0 * t)  # smoothstep: each hour is flat where its neighbour takes over
+	return lerpf(_wind_at_hour(seed_value, int(whole)), _wind_at_hour(seed_value, int(whole) + 1), eased)
+
+
+## The wind value of one whole hour: `_mix` is 0 or more, so the modulo gives one of WIND_LEVELS steps.
+static func _wind_at_hour(seed_value: int, hour: int) -> float:
+	return float(_mix(seed_value, "wind", hour) % WIND_LEVELS) / float(WIND_LEVELS - 1)
+
+
 ## Sky tint {color, strength}: the strongest haze among the active events (strength 0 = clear).
 static func haze(seed_value: int, hours: float) -> Dictionary:
 	var best := {"color": Color.WHITE, "strength": 0.0}
@@ -202,6 +217,15 @@ static func status_now() -> String:
 
 static func active_now() -> Array[String]:
 	return active_ids(world_seed, GameClock.absolute_hours())
+
+
+static func wind_now() -> float:
+	return wind(world_seed, GameClock.absolute_hours())
+
+
+## Dust storm strength 0..1 right now (wind turbines read it).
+static func storm_now() -> float:
+	return intensity(world_seed, "dust_storm", GameClock.absolute_hours())
 
 
 ## Small integer hash of seed, event id and window number (stable across runs and platforms).

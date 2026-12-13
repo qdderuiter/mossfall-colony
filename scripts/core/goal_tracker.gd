@@ -27,6 +27,7 @@ var _weather_full := {}  # weather event id -> its start was watched (not a load
 var _weather_min := 1.0  # lowest grid ratio since the running event began
 var _weather_battery := false  # a battery existed while it ran
 var _bloom_dome := false  # a grow dome stood the whole running bloom (not a load in the middle of it)
+var _storm_turbine := false  # a wind turbine stood the whole running storm (not a load in the middle of it)
 var _poll := 0.0
 var paused := false  # the world is being restored: ignore everything
 var _silent := false  # finishing goals while loading: no toast, no reward
@@ -82,6 +83,8 @@ func _on_weather_started(id: String) -> void:
 	_weather_full[id] = true
 	if id == "jungle_bloom":
 		_bloom_dome = _built(["grow_dome"]) > 0
+	if id == "dust_storm":
+		_storm_turbine = _built(["wind_turbine"]) > 0
 
 
 ## A storm counts when the grid held above half with a battery in it; an aurora when a battery was there to charge.
@@ -95,6 +98,8 @@ func _on_weather_ended(id: String) -> void:
 			note("bloom_seen")
 		elif id == "aurora" and _weather_battery:
 			note("aurora_seen")
+		if id == "dust_storm" and _storm_turbine and _built(["wind_turbine"]) > 0:
+			note("turbine_storm")
 	_weather_full.erase(id)
 
 
