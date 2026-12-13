@@ -48,7 +48,7 @@ func _ready() -> void:
 	views.setup(world, world.terrain_view)
 	meadow = MeadowScatter.new()
 	add_child(meadow)
-	meadow.setup(world, world.terrain_view)
+	meadow.setup(world, world.terrain_view, views.yard)
 	var p1 := _spawn_players(save)
 	goals = GoalTracker.new()
 	goals.name = "Goals"
