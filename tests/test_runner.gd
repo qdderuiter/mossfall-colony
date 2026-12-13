@@ -34,6 +34,7 @@ func _ready() -> void:
 	_test_models()
 	_test_solar_model()
 	_test_meadow_kit()
+	_test_daylight()
 
 	print("Building data")
 	_test_building_data()
@@ -118,6 +119,12 @@ func _ready() -> void:
 	await _test_menus()
 	await _test_colony_capture()
 	await _test_colony_yard()
+
+	await _test_meadow_scatter()
+
+	await _test_meadow_colour()
+
+	await _test_deposit_models()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -738,7 +745,7 @@ func _test_3d_shell(main: Node) -> void:
 	check(main.light.sun.light_energy < 0.05 and main.light.env.ambient_light_energy < 0.5, "night dims the sun and the ambient light")
 	main.light.set_daylight(1.0)
 	var any_cell := world.gen.deposits.keys()[0] as Vector2i
-	check(main.views.get_node("Prop_%d_%d" % [any_cell.x, any_cell.y]) != null, "every deposit has a stop-gap sprite")
+	check(main.views.get_node("Prop_%d_%d" % [any_cell.x, any_cell.y]) != null, "every deposit has a stop-gap prop")
 	check(main.views.get_node("Colonist1") != null and main.views.get_child_count() > world.gen.deposits.size(), "colonist and buildings have stop-gap models")
 	_test_rock_clumps(main)
 
@@ -2420,3 +2427,163 @@ func _test_colony_yard() -> void:
 	check(painted_water == 0, "no soil on water cells")
 	main.queue_free()
 	await get_tree().process_frame
+
+## The meadow plant scatter: clusters and clearings, open ground only, rebuilt around buildings and deposits.
+func _test_meadow_scatter() -> void:
+	print("Meadow scatter")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	var world: World = main.world
+	var scatter: MeadowScatter = main.meadow
+	check(scatter != null and scatter.instance_count() > 1000, "seed 42 grows meadow plants (%d)" % scatter.instance_count())
+	var dense := 0
+	var clear := 0
+	for y in range(0, WorldGen.SIZE, 2):
+		for x in range(0, WorldGen.SIZE, 2):
+			var c := Vector2i(x, y)
+			if scatter.cell_is_open(c):
+				var d := scatter.density_at(c)
+				dense += 1 if d > 0.6 else 0
+				clear += 1 if d <= 0.0 else 0
+	check(dense > 50 and clear > 50, "dense patches (%d) and open clearings (%d) both exist" % [dense, clear])
+	var planted := scatter.planted_cells()
+	var bad := 0
+	for c: Vector2i in planted:
+		if world.gen.is_water(c) or world.gen.deposits.has(c) or world.building_at(c) != null:
+			bad += 1
+	check(bad == 0, "no plant on water, deposits or buildings (%d)" % bad)
+	var near := 0
+	for c in [world.gen.spawn_cell + Vector2i(1, 1), world.gen.spawn_cell + Vector2i(-2, 0)]:
+		near += 1 if planted.has(c) else 0
+	check(near == 0, "the colony site stays open")
+	# Build on a planted spot: the cover goes away, then comes back when it is removed.
+	var spot := Vector2i(-1, -1)
+	var best := 0.0
+	for y in range(world.gen.spawn_cell.y - 30, world.gen.spawn_cell.y + 30):
+		for x in range(world.gen.spawn_cell.x - 30, world.gen.spawn_cell.x + 30):
+			var c := Vector2i(x, y)
+			if scatter.cell_is_open(c) and scatter.cell_is_open(c + Vector2i(1, 0)) and world.placement_error("crate", c) == "" \
+					and scatter.density_at(c) > best:
+				best = scatter.density_at(c)
+				spot = c
+	check(spot.x >= 0, "found a planted spot to build on")
+	var before := scatter.instance_count()
+	var crate := world.place_building("crate", spot)
+	var after_place := scatter.instance_count()
+	var planted2 := scatter.planted_cells()
+	check(crate != null and after_place < before and not planted2.has(spot), "building removes the cover (%d -> %d)" % [before, after_place])
+	check(not scatter.cell_is_open(spot + Vector2i(1, 0)), "the margin around a building stays open")
+	world.remove_building(spot)
+	check(scatter.instance_count() == before, "removing the building restores the same cover (%d)" % scatter.instance_count())
+	# Mining a deposit out frees its cell; restoring it blocks the cell again.
+	var dep := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		var r: Vector2i = c - world.gen.spawn_cell
+		if world.gen.region_at(c) == WorldGen.Region.RED_PLAINS and maxi(absi(r.x), absi(r.y)) > 8 \
+				and world.building_at(c) == null and not world.is_water(c + Vector2i(1, 0)) and not world.is_water(c + Vector2i(-1, 0)) \
+				and not world.is_water(c + Vector2i(0, 1)) and not world.is_water(c + Vector2i(0, -1)):
+			dep = c
+			break
+	check(dep.x >= 0 and not scatter.cell_is_open(dep), "a deposit cell holds no cover")
+	var saved: Dictionary = world.gen.deposits[dep].duplicate()
+	while world.gen.deposits.has(dep):
+		world.hit_deposit(dep)
+	check(scatter.cell_is_open(dep), "mining a deposit out opens its cell")
+	world.gen.deposits[dep] = saved
+	world.deposit_restored.emit(dep)
+	check(not scatter.cell_is_open(dep) and not scatter.planted_cells().has(dep), "a restored deposit holds no cover again")
+	check(main.get_node("MeadowScatter").get_child_count() > 0, "meadow is a node under the game scene")
+	var all_plain := true
+	for chunk: Array in scatter._chunks.values():
+		for m: MultiMeshInstance3D in chunk:
+			all_plain = all_plain and m.get_child_count() == 0 and m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	check(all_plain, "meadow instances carry no collision or pick bodies")
+	main.queue_free()
+	await get_tree().process_frame
+
+## #102: the terrain material runs the soft meadow colour field shader.
+func _test_meadow_colour() -> void:
+	print("Meadow colour fields")
+	var main := await _fresh_run()
+	var mat: ShaderMaterial = main.world.terrain_view.material
+	check(mat != null and mat.shader != null, "terrain material has a shader")
+	check(mat.shader.code.contains("MEADOW_OLIVE") and mat.shader.code.contains("quiet"),
+		"terrain shader blends olive, sunny and shaded meadow fields with quiet patches")
+
+
+func _test_daylight() -> void:
+	var wl := WorldLight.new()
+	add_child(wl)
+	check(wl.env.tonemap_mode == WorldLight.TONEMAP_MODE and wl.env.tonemap_mode != Environment.TONE_MAPPER_LINEAR,
+		"daylight uses a filmic tone mapper")
+	check(wl.sun.shadow_enabled and wl.sun.shadow_bias > 0.0 and wl.sun.shadow_bias < 0.2, "sun casts shadows by day with a small bias")
+	check(is_equal_approx(wl.sun.rotation_degrees.y, WorldLight.SUN_YAW), "sun keeps the lower-right shadow direction")
+	check(wl.env.ssao_enabled and wl.env.ssao_radius > 0.0, "SSAO is on for contact shadows")
+	check(WorldLight.NIGHT_AMBIENT_ENERGY > 0.0 and WorldLight.DAY_AMBIENT_ENERGY < WorldLight.SUN_ENERGY,
+		"ambient never zero and below the sun")
+	wl.set_daylight(0.0)
+	check(not wl.sun.shadow_enabled and wl.env.ambient_light_energy > 0.0, "night has no sun shadow but moonlight fill")
+	wl.set_daylight(1.0)
+	check(wl.sun.shadow_enabled, "shadows return at noon")
+	wl.queue_free()
+
+## Deposits are lit glTF models grounded on the terrain; mining, covering and restoring leave no residue.
+func _test_deposit_models() -> void:
+	print("Deposit models")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var cell := Vector2i(-1, -1)
+	var tree_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		var kind: String = world.gen.deposits[c].type
+		if cell.x < 0 and kind == "iron" and world.building_at(c) == null:
+			cell = c
+		if tree_cell.x < 0 and Items.is_tree(kind):
+			tree_cell = c
+	check(cell.x >= 0, "seed 42 has an iron deposit")
+	var prop := views._props.get(cell) as Node3D
+	check(prop != null and not ModelLoader.mesh_instances(prop).is_empty() and not prop is Sprite3D, "a deposit cell has a model prop with a mesh")
+	if prop != null:
+		var ground := world.terrain_view.height_at_px((Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (world.sprite_info(cell).jitter as Vector2))
+		check(prop.position.y <= ground + 0.001, "the model never floats above the ground under its centre")
+		for mi in ModelLoader.mesh_instances(prop):
+			check(mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "deposit models cast real shadows")
+	var plant_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "plant":
+			plant_cell = c
+			break
+	if plant_cell.x >= 0:
+		check(views._props[plant_cell] is Node3D and not views._props[plant_cell] is Sprite3D, "plants are models too")
+	if tree_cell.x >= 0:
+		check(views._props[tree_cell] is Sprite3D, "trees keep the sprite fallback")
+	var props_before := views._props.size()
+	var children_before := views.get_child_count()
+	for i in 20:
+		if world.gen.deposits.has(cell):
+			world.hit_deposit(cell)
+	await get_tree().process_frame
+	check(not views._props.has(cell), "mining a deposit out removes its prop")
+	var leftovers := 0
+	for ch in views.get_children():
+		if ch.name == "Prop_%d_%d" % [cell.x, cell.y] and not ch.is_queued_for_deletion():
+			leftovers += 1
+	check(leftovers == 0 and views._props.size() == props_before - 1, "no model is left behind after mining")
+	world.gen.deposits[cell] = {"type": "iron", "hits": 3, "size": 1, "jitter": 0}
+	world.deposit_restored.emit(cell)
+	check(views._props.get(cell) is Node3D, "restoring the deposit brings the model back")
+	var live := 0
+	for ch in views.get_children():
+		if ch.name.begins_with("Prop_%d_%d" % [cell.x, cell.y]) and not ch.is_queued_for_deletion():
+			live += 1
+	check(live == 1, "exactly one model after restore")
+	var crate := world.place_building("crate", cell)
+	if crate != null:
+		check(not views._props.has(cell), "covering a deposit hides its model")
+		world.remove_building(cell)
+		check(views._props.get(cell) is Node3D, "removing the building shows the model again")
+	check(views.get_child_count() >= children_before - 1, "child count stays sane")
+	main.queue_free()
