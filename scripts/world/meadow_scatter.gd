@@ -56,6 +56,7 @@ const PATCH_BAND := 0.12  # and how far from it (in density) the border reaches
 const SOIL_MIN := 0.03  # yard opacity that counts as soil being nearby
 const MAX_EDGE_ITEMS := 4  # most stones or blossoms in one cell
 const BUILDING_GAP := 1  # cells around a building that edge cover keeps clear
+const EDGE_SOIL_PAD := 1  # cells around a rebuilt soil tile whose edge cover is refreshed too
 const EDGE_REACH := 5  # cells from a building change where edge cover can differ
 const SEED_EDGE := 4105
 const SEED_PATCH := 4101  # noise seed offsets
@@ -375,7 +376,8 @@ func _flush_edge() -> void:
 
 ## Trails and rims move with the buildings, so any chunk under a rebuilt soil tile reads new soil.
 func _on_yard_tiles_rebuilt(rects: Array[Rect2i]) -> void:
-	for r in rects:
+	for rect in rects:
+		var r := rect.grow(EDGE_SOIL_PAD)  # cells next to a tile read its soil too
 		for cell: Vector2i in [r.position, r.end - Vector2i.ONE]:
 			_edge_pending[_chunk_of(cell)] = true
 		for cell: Vector2i in [Vector2i(r.position.x, r.end.y - 1), Vector2i(r.end.x - 1, r.position.y)]:

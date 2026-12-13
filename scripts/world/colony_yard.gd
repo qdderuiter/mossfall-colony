@@ -181,6 +181,9 @@ func _compute_trails() -> Array[Dictionary]:
 	for b: Building in world.buildings.values():
 		var r := _rect_of(b)
 		rects.append(r)
+	rects.sort_custom(func(a: Rect2, b: Rect2) -> bool:  # building order must not matter, not even in the last float bit
+		return a.position.x < b.position.x or (a.position.x == b.position.x and a.position.y < b.position.y))
+	for r in rects:
 		sum += r.get_center()
 	var centre := sum / rects.size()
 	var targets: Array[Vector2] = []
