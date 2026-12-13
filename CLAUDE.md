@@ -1,6 +1,6 @@
 # Planet Colony Survivor: notes for Claude
 
-Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning. Own core gameplay, simulation, AI, logistics, save/load, docs, and ticket refinement. Leave UI/HUD/menus/VFX/audio/catalogs and Godot visual hookups to Gemini, and leave 3D assets, rigging, LODs, and art direction to Codex unless the owner directs otherwise. Always honor each ticket's `## Routing` provider, model, and effort level.
+Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning (a delegate on one ticket reads only its issue and the "Delegated to one ticket?" sections). Own core gameplay, simulation, AI, logistics, save/load, docs, and ticket refinement. Leave UI/HUD/menus/VFX/audio/catalogs and Godot visual hookups to Gemini, and leave 3D assets, rigging, LODs, and art direction to Codex unless the owner directs otherwise. Always honor each ticket's `## Routing` provider, model, and effort level.
 
 ## Project
 - Original 2D semi-cozy colony sim/sandbox. You crash-land on a lush alien planet, mine, build and survive (power, day/night; there is no oxygen). Real time with pause and speed controls.
@@ -31,7 +31,7 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning.
 - Screenshots: `powershell -NoProfile -File tools/local-compute.ps1 -Label "#N shot" -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- out=tmp.png seed=42 zoom=1.25"`
   Args (`key=value` after `--`, see `tests/screenshot.gd` for the full list): `out`, `seed`, `zoom`, `frames`, `elapsed` (game seconds, a day is 600; use for dusk/night), `region=plains|jungle|highlands|shore`, `char=<preset>`, `walk=<dir>`, `mine=<dir>`, `demo=1` (small base).
 - Menus: same wrapper with `res://tests/menu_screenshot.tscn -- scene=menu|settings|multi|characters out=tmp_menu.png`.
-- Open every screenshot with the Read tool and look at it before you describe it.
+- Open every screenshot you describe with the Read tool first. Don't open shots you won't describe; see [Pull request images](COLLABORATION.md#pull-request-images) for which ones to check.
 
 ## Workflow
 - Follow [COLLABORATION.md](COLLABORATION.md) for model and effort selection: try `claudeAgent` / `claude-haiku-5-5` (`effort: medium`, `< 100k` context) first for trivial work, summaries, doc drafts, and routine ticket refinement (consulting `claude-sonnet-5-5 @ low` or `gemini-4-hydrogen @ low` on uncertainty); use Antigravity Sonnet/Opus for core gameplay/architecture, Gemini for UI/VFX/audio/visual hookups, and Codex for 3D Blender assets/shaders. Larger plans go in `docs/plan-*.md`.
