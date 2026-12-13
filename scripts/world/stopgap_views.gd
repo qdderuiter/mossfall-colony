@@ -20,6 +20,7 @@ const FLOAT_BOB_RATE := 3.0  # bob speed (radians per second)
 const FLOAT_DIP_M := 0.09  # how far (m) it drops while a fish bites
 const FLOAT_COLOR := Color(0.93, 0.36, 0.24)
 const DRONE_ALT_M := 2.4  # height (m) drones fly above the ground
+const DRONE_ROTOR_SPEED := 2.5 * TAU  # radians per game second, slow enough to read at 5x
 const CARGO_R_M := 0.12  # radius (m) of the cargo ball under a drone
 const RING_Y_M := 0.15  # height (m) of the hub range outline above the ground
 const RING_W_M := 0.1  # line width (m) of the range outline
@@ -88,7 +89,7 @@ var _players := {}  # Player -> {model, picks, anim}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
 var yard: ColonyYard  # the shared soil under all buildings
 var _tint := -1.0
-var _drones := {}  # Drone -> {node, cargo, cargo_id}
+var _drones := {}  # Drone -> {node, rotors, ball, cargo_id}
 var _rings := {}  # hub Building -> Node3D (range outline)
 
 
@@ -596,7 +597,7 @@ func _process(delta: float) -> void:
 	_sync_players(delta)
 	_sync_settlers(delta)
 	_update_effects(delta)
-	_sync_drones()
+	_sync_drones(delta)
 	_sync_rings()
 	var light := GameClock.daylight()
 	if absf(light - _tint) > TINT_STEP:
@@ -656,7 +657,8 @@ func _make_float() -> MeshInstance3D:
 
 
 ## One flying model per drone, with a coloured ball for what it carries.
-func _sync_drones() -> void:
+func _sync_drones(delta: float) -> void:
+	var turn := DRONE_ROTOR_SPEED * GameClock.scaled(delta)
 	for d in _drones.keys():  # untyped: a freed drone can't be assigned to a typed variable
 		if not is_instance_valid(d):
 			(_drones[d].node as Node3D).queue_free()
@@ -676,8 +678,11 @@ func _sync_drones() -> void:
 				ball.mesh = sm
 				ball.position = Vector3(0, -0.3, 0)
 				m.add_child(ball)
-				_drones[d] = {"node": m, "ball": ball, "cargo_id": "-"}
+				var rotors := m.find_children("anim_rotor_*", "Node3D", true, false)
+				_drones[d] = {"node": m, "rotors": rotors, "ball": ball, "cargo_id": "-"}
 			var v: Dictionary = _drones[d]
+			for rotor: Node3D in v.rotors:
+				rotor.rotate_y(turn)
 			var n: Node3D = v.node
 			n.position = Space.to_3d(d.global_position, terrain.height_at_px(d.global_position) + DRONE_ALT_M)
 			var ball: MeshInstance3D = v.ball
