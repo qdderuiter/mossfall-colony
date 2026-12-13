@@ -15,6 +15,7 @@ func check(cond: bool, what: String) -> void:
 
 
 const TEST_SAVE_DIR := "user://test_saves"
+const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
 const SOLAR_COLUMNS := 6  # equal columns of cells, split by five dividers
 const SOLAR_ROWS := 4  # equal rows of cells, split by three dividers
 const SOLAR_TILT := -0.5  # radians, the tracker's tilt toward the sun
@@ -105,6 +106,7 @@ func _ready() -> void:
 	Buildings.test_defs["smelter"] = smelter_def
 	check("21 Regolith" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
 	Buildings.test_defs.clear()
+	await _test_top_bar(main)
 
 	main.queue_free()
 	await get_tree().process_frame
@@ -3101,6 +3103,62 @@ func _test_first_minutes() -> void:
 	check(sim.milestones.has("first iron plate") and sim.milestones.has("drill built") and sim.milestones.has("first solar"), "a scripted new player reaches the first plate, drill and solar in %d game minutes" % PLAYTEST_MINUTES)
 	sim.queue_free()
 	await get_tree().process_frame
+
+
+## The top-centre pill (#160): speed highlight, short power, clicks, and the status toasts.
+func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
+	var hud = main.hud
+	var bar: TopBar = hud.top_bar
+	check(bar != null and bar.get_parent() == hud, "the HUD has a top bar pill")
+	var grid := PowerGrid.new()
+	grid.supply = 26.0
+	grid.demand = 8.0
+	grid.capacity = 600.0
+	grid.stored = 300.0
+	var m := TopBar.make_model(1, 515, 2, grid)
+	check(m.speed_index == 2 and not m.short and m.made == 26 and m.used == 8, "the pill model carries the speed and the power made / used")
+	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
+	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
+	grid.supply = 4.0
+	grid.ratio = 0.5
+	check(TopBar.make_model(1, 0, 1, grid).short, "the pill turns coral (short) when power is short")
+	check(not TopBar.make_model(1, 0, 1, null).has_power, "no grid: the pill hides power")
+	check(TopBar.speed_label(0) == "" and TopBar.speed_label(1) == "1x" and TopBar.speed_label(4) == "5x", "speed buttons are labelled pause, 1x ... 5x")
+	GameClock.set_speed_index(1)
+	bar._process(0.0)
+	check(bar._btns.size() == GameClock.SPEEDS.size() and bar._model.speed_index == 1, "the pill lights the current speed")
+	check(bar.position.y == TopBar.TOP and absf(bar.position.x + bar.size.x * 0.5 - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the pill sits at the top centre")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = bar._btns[3].get_center()
+	bar._gui_input(click)
+	check(GameClock.speed_index == 3, "clicking a speed button sets the speed")
+	click.position = bar._btns[0].get_center()
+	bar._gui_input(click)
+	check(GameClock.speed() == 0.0, "the pause button pauses")
+	GameClock.set_speed_index(1)
+	# Toasts: messages fade away; a machine's status shows once when faced, not as a permanent line.
+	hud.show_message("Saved")
+	check(hud.message_toast() == "Saved", "a message shows as a toast")
+	hud._process(TOAST_WAIT)
+	check(hud.message_toast() == "", "the message toast goes away by itself")
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell := _free_cell_near(main.world, main.world.gen.spawn_cell + Vector2i(4, 4), [])
+	var burner: Building = main.world.place_building("burner_gen", cell)
+	check(main.world.building_at(cell) == burner, "the test burner stands in its cell")
+	if burner != null:
+		if hud.players.is_empty():  # an earlier test on this run may have emptied the list
+			hud.players.append(p)
+		p.target_cell = cell
+		hud._process(0.01)
+		check("no fuel" in hud.status_toast(0), "facing an empty burner shows a short 'no fuel' toast (%s)" % hud.status_toast(0))
+		hud._process(TOAST_WAIT)
+		check(hud.status_toast(0) == "", "the status toast fades instead of staying on screen")
+		p.target_cell = cell + Vector2i(9, 9)
+		hud._process(0.01)
+		check(hud.status_toast(0) == "", "looking away clears the status toast")
+	check(not FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("_status_label"), "no permanent status label is left in the HUD")
 
 
 func _nearest_of(world: World, type: String) -> Vector2i:
