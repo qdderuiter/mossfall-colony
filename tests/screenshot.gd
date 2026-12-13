@@ -290,6 +290,10 @@ func _demo_base(main: Node) -> void:
 		_demo_turbine(world, iron + TURBINE_OFFSET)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.has("hotbar"):  # hotbar=id,id,...: recently placed buildings, newest first
+		var ids: PackedStringArray = args.hotbar.split(",")
+		for i in range(ids.size() - 1, -1, -1):
+			p.remember_building(ids[i])
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
 		_demo_card(main, args.get("card", ""))
