@@ -243,6 +243,7 @@ func _on_settings() -> void:
 	box.add_child(row)
 	box.add_child(_toggle("FULLSCREEN", GameSettings.fullscreen, func(on: bool): GameSettings.fullscreen = on))
 	box.add_child(_toggle("V-SYNC", GameSettings.vsync, func(on: bool): GameSettings.vsync = on))
+	box.add_child(_toggle("ALWAYS SHOW NAMES", GameSettings.always_names, func(on: bool): GameSettings.always_names = on))
 	box.add_child(MenuTheme.label("Key rebinding and gamepad settings come later.", 14, MenuTheme.DIM, 1))
 	_add_back(box)
 	slider.grab_focus.call_deferred()

@@ -334,11 +334,20 @@ BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "cras
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
 
+def export_stones(kind):
+	from meadow_stones import stone_model
+	_export([stone_model(kind)], _out("meadow", kind))
+
+
+STONES = ["pebbles", "rock_skirt"]
+for _k in STONES:
+	ASSETS[_k] = (lambda k=_k: export_stones(k))
+
 for _k in foliage.MEADOW:
 	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
 
 GROUPS = {
-	"meadow": list(foliage.MEADOW),
+	"meadow": list(foliage.MEADOW) + STONES,
 	"trees": [k for k in ASSETS if k.startswith("tree_")],
 	"minerals": MINERALS,
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],

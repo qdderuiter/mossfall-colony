@@ -12,6 +12,13 @@ const BIG_SECONDS := 9.0
 const STATUS_TAG_M := 3.0  # height (m) of a machine status tag
 const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const HEAD_CLEAR := Vector2(44.0, 78.0)  # px box over a player's head and shoulders that tags keep clear of
+const NAMES_CAP := 24  # most always-on name tags at once
+const NAMES_RADIUS := 14.0  # cells round the first player that always-on names reach
+const NAMES_REFRESH := 0.25  # s between scans of what is near (tags are re-projected every frame)
+const NAMES_MIN_SCALE := 0.75  # the farthest tags are drawn this much smaller...
+const NAMES_MIN_ALPHA := 0.45  # ...and this much fainter
+const NAMES_ITEM_M := 0.4  # height (m) of the tag over a dropped item
+const NAMES_RANK := {"building": 0, "deposit": 1, "tree": 2, "item": 3}  # lower is more important
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
@@ -27,11 +34,13 @@ const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
-const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
+const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
 const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
-var _queued_tags: Array[Dictionary] = []  # {text, at, accent}: world tags of this frame, laid out together
+var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
+var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, cell, building}: what is near, rescanned every NAMES_REFRESH
+var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
 var icons := ModelIcons.new()
 var _panel: Control
@@ -137,6 +146,11 @@ func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
+	if event.is_action_pressed("toggle_names"):
+		GameSettings.always_names = not GameSettings.always_names
+		GameSettings.save()
+		_near_age = 1.0e9
+		show_message("Names always shown" if GameSettings.always_names else "Names shown on hover")
 
 
 func _outlined_label() -> Label:
@@ -187,6 +201,7 @@ func show_big(text: String) -> void:
 
 
 func _process(delta: float) -> void:
+	_near_age += delta
 	_big_time -= delta
 	_big_label.modulate.a = clampf(_big_time, 0.0, 1.0)
 	if not _signal_shown and not players.is_empty() and players[0].world and players[0].world.colony.signal_sent:
@@ -432,6 +447,8 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		if s != null:
 			var at := cam.unproject_position(Space.to_3d(s.global_position, world.terrain_view.height_at_px(s.global_position) + HEAD_M))
 			_queue_tag(s.status_text(), at, cells[c])
+	if GameSettings.always_names:
+		_queue_near_names(cam, world, cells)
 	_flush_tags(cam, world)
 
 
@@ -491,8 +508,71 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 
 
 ## Remembers a world tag; `_flush_tags` draws them all so they can be kept apart.
-func _queue_tag(text: String, at: Vector2, accent: Color) -> void:
-	_queued_tags.append({"text": text, "at": at, "accent": accent})
+## `optional` tags (always-on names) are dropped when no free spot is found, instead of overlapping.
+func _queue_tag(text: String, at: Vector2, accent: Color, scale := 1.0, alpha := 1.0, optional := false) -> void:
+	_queued_tags.append({"text": text, "at": at, "accent": accent, "scale": scale, "alpha": alpha, "optional": optional})
+
+
+## Always-on names: the nearest NAMES_CAP things on screen (buildings first, then deposits, trees, items),
+## smaller and fainter the farther they are. Queued after the hover tags, so those keep their place.
+func _queue_near_names(cam: Camera3D, world: World, hovered: Dictionary) -> void:
+	if _near_age >= NAMES_REFRESH:
+		_near_age = 0.0
+		_near_names = _scan_near_names(world)
+	var view := get_viewport().get_visible_rect()
+	var shown: Array[Dictionary] = []
+	var hovered_buildings := {}
+	for hc: Vector2i in hovered:
+		var hb := world.building_at(hc)
+		if hb != null:
+			hovered_buildings[hb] = true
+	for n in _near_names:
+		if hovered.has(n.cell) or (n.building != null and (not is_instance_valid(n.building) or hovered_buildings.has(n.building))):
+			continue
+		var pos3 := Space.to_3d(n.pos, world.terrain_view.height_at_px(n.pos) + n.h)
+		if cam.is_position_behind(pos3):
+			continue
+		var at := cam.unproject_position(pos3)
+		if view.has_point(at):
+			var c: Dictionary = n.duplicate()
+			c.at = at
+			shown.append(c)
+	for c in TagLayout.pick(shown, NAMES_CAP):
+		var t: float = clampf(c.dist / (NAMES_RADIUS * World.TILE), 0.0, 1.0)
+		_queue_tag(c.text, c.at, c.accent, lerpf(1.0, NAMES_MIN_SCALE, t), lerpf(1.0, NAMES_MIN_ALPHA, t), true)
+
+
+## Everything with a name within NAMES_RADIUS cells of the first player.
+func _scan_near_names(world: World) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var from: Vector2 = players[0].global_position
+	var reach := NAMES_RADIUS * World.TILE
+	var centre := world.cell_of(from)
+	var r := int(NAMES_RADIUS)
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := centre + Vector2i(dx, dy)
+			var dep := world.deposit_at(c)
+			if dep.is_empty() or world.building_at(c) != null:
+				continue
+			var pos := world.center_of(c)
+			var d := pos.distance_to(from)
+			if d > reach:
+				continue
+			var tree := Items.is_tree(dep.type)
+			out.append({"text": Items.deposit_name(dep.type), "pos": pos, "h": TREE_TAG_M if tree else TAG_M, "dist": d,
+				"rank": NAMES_RANK.tree if tree else NAMES_RANK.deposit, "accent": Color(0.55, 0.85, 0.95), "cell": c, "building": null})
+	for b: Building in world.buildings.values():
+		var d := b.global_position.distance_to(from)
+		if d <= reach:
+			out.append({"text": Buildings.def(b.id).name, "pos": b.global_position, "h": TAG_M, "dist": d,
+				"rank": NAMES_RANK.building, "accent": Color(0.55, 0.85, 0.95), "cell": b.cell, "building": b})
+	for pk in get_tree().get_nodes_in_group("pickups"):
+		var d: float = pk.global_position.distance_to(from)
+		if d <= reach:
+			out.append({"text": Items.item_name(pk.item_id), "pos": pk.global_position, "h": NAMES_ITEM_M, "dist": d,
+				"rank": NAMES_RANK.item, "accent": Color(0.55, 0.85, 0.95), "cell": Vector2i(-1000000, -1000000), "building": null})
+	return out
 
 
 ## Lays the queued tags out (no overlaps, clear of the players' heads) and draws them.
@@ -500,16 +580,20 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 	var font := ThemeDB.fallback_font
 	var wanted: Array[Rect2] = []
 	for t in _queued_tags:
-		var size := font.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT)
+		var size := font.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(TAG_FONT * t.scale))
 		wanted.append(_tag_box(size, t.at))
 	var heads: Array[Rect2] = []
 	for p in players:
 		var head := cam.unproject_position(Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position) + HEAD_M))
 		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
 	var laid := TagLayout.resolve(wanted, heads, get_viewport().get_visible_rect())
+	var drawn: Array[Rect2] = []
 	for i in _queued_tags.size():
 		var t: Dictionary = _queued_tags[i]
-		_paint_tag(t.text, laid[i], t.accent)
+		if t.optional and TagLayout.blocked(laid[i], drawn, heads):
+			continue
+		drawn.append(laid[i])
+		_paint_tag(t.text, laid[i], t.accent, t.scale, t.alpha)
 	_queued_tags.clear()
 
 
@@ -526,12 +610,12 @@ func _draw_tag(text: String, at: Vector2, accent: Color) -> void:
 
 
 ## Draws the pill into `box`.
-func _paint_tag(text: String, box: Rect2, accent: Color) -> void:
+func _paint_tag(text: String, box: Rect2, accent: Color, scale := 1.0, alpha := 1.0) -> void:
 	var font := ThemeDB.fallback_font
-	var sb := _glass(8, 0.7, accent * Color(1, 1, 1, 0.5))
+	var sb := _glass(8, 0.7 * alpha, accent * Color(1, 1, 1, 0.5 * alpha))
 	sb.shadow_size = 0
 	_panel.draw_style_box(sb, box)
-	_panel.draw_string(font, box.position + Vector2(8.0, box.size.y - 7.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT, Color(0.94, 0.98, 1.0))
+	_panel.draw_string(font, box.position + Vector2(8.0, box.size.y - 7.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(TAG_FONT * scale), Color(0.94, 0.98, 1.0, alpha))
 
 
 ## Recipe picker for the machine a player is using: pick with Q/R or up/down, Space to choose.

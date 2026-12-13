@@ -6,7 +6,7 @@ const MODELS := ["silo", "burner_gen", "smelter", "drill", "crash_pod"]
 # Label, source model, part name.
 const SAMPLES := [
 	["Hull", "smelter", "furnace"],
-	["Enamel", "drill", "motor"],
+	["Enamel", "drill", "stripe"],
 	["Trim", "burner_gen", "grate_frame"],
 	["Metal", "drill", "gear_housing"],
 	["Indicator", "silo", "pad_ring"],
