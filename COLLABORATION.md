@@ -128,6 +128,18 @@ Run `powershell -NoProfile -File tools/setup-agents.ps1` from the main checkout 
 4. For a dependency, link the blocking issue and specify the missing file, node, or behavior. Set `status:blocked`. On handoff give the asset path, dimensions, pivots, animation names, and a screenshot.
 5. Run tests and captures through `tools/local-compute.ps1`. Follow the `CLAUDE.md` review checklist. Link the PR with `Closes #<N>`, embed required [Before and After images](#pull-request-images), replace `status:in-progress` with `status:review`, and use **merge commits** (never squash). Keep `agent:*`, `model:*`, and `effort:*` labels intact. Close shared trackers only after all linked work passes in game.
 
+## Review and auto-merge
+
+Owner's standing rule (2026-12-13). It applies to every PR that is ready to review, and replaces asking the owner before each merge.
+
+1. The author opens the PR and stops. Authors never merge their own PR.
+2. The coordinator starts a separate reviewer with `delegate_task`: `claudeAgent` / `claude-haiku-5-5`, `effort: medium`.
+3. The reviewer glances over the diff against the ticket's acceptance list, the `CLAUDE.md` checklist and the required evidence, and checks that the branch merges cleanly with `main` and its tests pass there. If `main` moved in the same files since the author's last run, it runs them again.
+4. It comments `APPROVED` or `CHANGES NEEDED` with reasons on the PR. On approval it merges with a merge commit, removes `status:review` and the ticket's worktree.
+5. On `CHANGES NEEDED`, or when it cannot verify a point, nothing is merged: the findings go back to the author.
+
+Approval does not replace the owner's mockup gate (`needs:mockup`).
+
 ## Pull request images
 
 Every ticket PR, including an open draft, needs at least one labeled **Before** image and one labeled **After** image embedded in its description (and in a comment on the linked issue) before it is marked ready for review or merged. If a PR covers several tickets, label the images by ticket.
