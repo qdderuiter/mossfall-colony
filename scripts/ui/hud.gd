@@ -19,6 +19,8 @@ const NAMES_MIN_SCALE := 0.75  # the farthest tags are drawn this much smaller..
 const NAMES_MIN_ALPHA := 0.45  # ...and this much fainter
 const NAMES_ITEM_M := 0.4  # height (m) of the tag over a dropped item
 const NAMES_RANK := {"building": 0, "deposit": 1, "tree": 2, "item": 3}  # lower is more important
+const CARD_MARGIN := 16.0  # settler card, from the left edge
+const CARD_TOP := -150.0  # settler card, from the vertical centre
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
@@ -44,6 +46,7 @@ var _help: Label
 var goal_overlay: GoalOverlay
 var _weather_label: Label
 var colony_log: ColonyLog
+var settler_card: SettlerCard
 
 
 ## The full help text; the smelter line is built from the building data so its cost never goes stale.
@@ -119,6 +122,42 @@ func _ready() -> void:
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_status_label)
 	_build_weather_label()
+	settler_card = SettlerCard.new()
+	settler_card.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	settler_card.position = Vector2(CARD_MARGIN, CARD_TOP)
+	settler_card.accepted.connect(_on_card_accepted)
+	settler_card.waited.connect(_on_card_waited)
+	add_child(settler_card)
+
+
+## Opens the settler card for `s` (used or clicked); a waiting visitor's card has Accept and Ask to wait.
+func show_settler(s: Settler) -> void:
+	settler_card.open(s)
+
+
+func _on_card_accepted() -> void:
+	var world := players[0].world if not players.is_empty() else null
+	if world != null and world.colony.accept_visitor():
+		show_message(settler_card.settler.settler_name + " moves in")
+		settler_card.open(settler_card.settler)
+	else:
+		show_message("No free bed. Build a habitat and stock its pantry")
+
+
+func _on_card_waited() -> void:
+	if not players.is_empty() and players[0].world != null:
+		players[0].world.colony.wait_visitor()
+	show_message(settler_card.settler.settler_name + " will wait in the yard")
+	settler_card.close()
+
+
+## Toasts for arrivals: "Mira arrives" and, after a day of waiting, "Mira is still waiting".
+func _on_visitor_arrived(s: Settler) -> void:
+	show_message("%s arrives. Use them to answer" % s.settler_name)
+
+
+func _on_visitor_asked(s: Settler) -> void:
+	show_message("%s is still waiting for a bed" % s.settler_name)
 
 
 ## The sky line under the power readout: a storm warning half a day ahead, or the event that is on.
@@ -155,7 +194,23 @@ func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 		show_big(SignalSpire.MESSAGE)
 
 
+func _connect_colony(colony: Colony) -> void:
+	colony.visitor_arrived.connect(_on_visitor_arrived)
+	colony.visitor_asked.connect(_on_visitor_asked)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if settler_card.visible and event.is_action_pressed("cancel"):
+		settler_card.close()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not players.is_empty() and players[0].world != null:
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var world: World = players[0].world
+			var s := world.colony.settler_at(CameraRig.mouse_cell(cam, world, event.position, players[0].global_position))
+			if s != null:
+				show_settler(s)
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
 	if event.is_action_pressed("toggle_names"):
@@ -177,6 +232,9 @@ func add_player(p: Player) -> void:
 	players.append(p)
 	p.inventory.changed.connect(_panel.queue_redraw)
 	p.message.connect(show_message)
+	p.settler_card_requested.connect(show_settler)
+	if players.size() == 1 and p.world != null:
+		_connect_colony(p.world.colony)
 	var info := _outlined_label()
 	add_child(info)
 	_info_labels.append(info)

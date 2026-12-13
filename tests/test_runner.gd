@@ -143,6 +143,7 @@ func _ready() -> void:
 	_test_xray_outline()
 	await _test_dead_ends()
 	await _test_always_names()
+	await _test_settler_identity()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -1581,10 +1582,15 @@ func _test_colony() -> void:
 	check(colony.open_habitat() == null, "no arrival without food")
 	hab.pantry = Colony.ARRIVAL_FOOD
 	check(colony.open_habitat() == hab, "a free bed and 3 biomass make a habitat open")
-	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + 1.0  # 07:00
+	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + 1.0  # 07:00 of day 1
 	await get_tree().process_frame
-	check(colony.settlers.size() == 1 and hab.residents.size() == 1, "a settler arrives at 07:00")
+	check(colony.visitor == null and colony.settlers.is_empty(), "nobody arrives on day 1")
+	GameClock.elapsed += GameClock.DAY_LENGTH  # 07:00 of day 2
+	await get_tree().process_frame
+	check(colony.visitor != null and colony.settlers.is_empty() and hab.residents.is_empty(), "a visitor arrives at 07:00 of day 2 and waits in the yard")
+	check(colony.accept_visitor() and colony.settlers.size() == 1 and hab.residents.size() == 1, "accepting gives the visitor a bed")
 	var st: Settler = colony.settlers[0]
+	st.traits.clear()  # these older checks are about the base rules, not trait bonuses
 	check(Characters.SETTLER_NAMES.has(st.settler_name) and st.is_in_group("settlers") and st.collision_layer == Settler.LAYER_SETTLER and st.collision_mask == 0, "the settler has a name and its own collision layer")
 	check(st.suit_color == Characters.SETTLER_TINTS[0].suit, "the settler has a tint from the palette")
 	await get_tree().process_frame
@@ -1725,7 +1731,10 @@ func _test_colony() -> void:
 			b.pantry = 10
 	for s in colony.settlers.duplicate():
 		colony.remove_settler(s)
-	check(colony.arrive().size() == 2, "after the signal two settlers arrive a day")
+	if colony.visitor != null:
+		colony.remove_settler(colony.visitor)
+	colony._next_arrival_day = 0
+	check(colony.arrive().size() == 1 and colony.accept_visitor(), "after the signal a settler can arrive every day")
 	await get_tree().process_frame
 	check(main.hud._big_label.text == SignalSpire.MESSAGE and main.hud._big_time > 0.0, "the HUD shows the big Signal sent message")
 
@@ -3633,3 +3642,103 @@ func _test_always_names() -> void:
 	hud._queued_tags.clear()
 	GameSettings.always_names = false
 	main.queue_free()
+
+
+## Settler identity (#175): traits, arrivals with Accept and Wait, the card, old saves.
+func _test_settler_identity() -> void:
+	print("Settler identity")
+	var ids: Array = SettlerTraits.TRAITS.keys()
+	var table_ok := ids.size() >= 12
+	for id: String in ids:
+		var d: Dictionary = SettlerTraits.TRAITS[id]
+		table_ok = table_ok and d.name != "" and d.text != "" and absf(float(d.value)) <= SettlerTraits.MAX_EFFECT and float(d.value) >= 0.0
+	check(table_ok, "TRAITS has %d entries, each with a name, a line of text and an effect between 0 and +25%%" % ids.size())
+	var same := true
+	var pairs_ok := true
+	for seed_value in [1, 42, 1234]:
+		for index in range(6):
+			var a := SettlerTraits.generate(seed_value, index)
+			var b := SettlerTraits.generate(seed_value, index)
+			same = same and a == b
+			pairs_ok = pairs_ok and a.traits.size() == 2 and a.traits[0] != a.traits[1] and SettlerTraits.LIKES.has(a.like)
+	check(same, "the same seed gives the same names, traits and colours (3 seeds)")
+	check(pairs_ok, "every settler has 2 distinct traits and 1 liked item")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var colony := world.colony
+	var hud = main.hud
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(4, 3))) as Habitat
+	hab.pantry = 0
+	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + GameClock.DAY_LENGTH  # 07:00 of day 2
+	check(colony.arrive().is_empty(), "no visitor without food in a pantry")
+	hab.pantry = 1
+	hab.residents = [null, null]
+	check(colony.arrive().is_empty(), "no visitor without a free bed")
+	hab.residents.clear()
+	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME)
+	check(colony.arrive().is_empty(), "no visitor on day 1")
+	GameClock.elapsed += GameClock.DAY_LENGTH
+	var v := colony.arrive()
+	check(v.size() == 1 and colony.visitor == v[0] and colony.settlers.is_empty(), "with a bed, food and day 2 a visitor arrives and waits")
+	check(colony.arrive().is_empty(), "only one visitor waits at a time")
+	check(v[0].traits.size() == 2 and v[0].like != "" and v[0].visitor, "the visitor already has traits and a liked item")
+	# Wait: stays up to a day, then asks again, never leaves.
+	var asked: Array[String] = []
+	colony.visitor_asked.connect(func(s: Settler) -> void: asked.append(s.settler_name))
+	colony.wait_visitor()
+	GameClock.elapsed += GameClock.DAY_LENGTH * 0.5
+	colony.update()
+	check(colony.visitor == v[0] and asked.is_empty(), "Wait keeps the visitor in the yard")
+	GameClock.elapsed += GameClock.DAY_LENGTH * 0.6
+	colony.update()
+	check(colony.visitor == v[0] and asked.size() == 1 and is_instance_valid(v[0]), "after a day the visitor asks again and has not left")
+	# Cadence: one arrival per 1 to 2 days, never above the bed count.
+	check(colony.accept_visitor() and hab.residents.size() == 1 and colony.visitor == null, "Accept assigns the bed")
+	hab.pantry = 5
+	var day := GameClock.day_number()
+	check(colony.arrive().is_empty(), "no second arrival on the same day (day %d)" % day)
+	GameClock.elapsed += GameClock.DAY_LENGTH * float(Colony.ARRIVAL_GAP_MAX)
+	check(colony.arrive().size() == 1 and colony.accept_visitor() and hab.free_beds() == 0, "an arrival comes within %d days and fills the last bed" % Colony.ARRIVAL_GAP_MAX)
+	GameClock.elapsed += GameClock.DAY_LENGTH * 3.0
+	check(colony.arrive().is_empty() and colony.settlers.size() == 2, "never more arrivals than beds")
+
+	# The card and the machine numbers.
+	var st: Settler = colony.settlers[0]
+	st.traits.assign(["green_thumb", "shy"])
+	hud.show_settler(st)
+	var lines: PackedStringArray = hud.settler_card.lines()
+	check(hud.settler_card.visible and lines[0] == st.settler_name and lines.size() == 5 and lines[1].contains("Green thumb") and lines[2].contains("Shy") and lines[3].begins_with("Now: "), "the settler card shows name, both traits with text and the activity")
+	check(hud.settler_card.get_child_count() > 0, "the card has a portrait row")
+	var dome := world.place_building("grow_dome", _spot_near(world, "grow_dome", hab.cell + Vector2i(-4, 0))) as Machine
+	dome.tended_by = st
+	st.job = dome
+	st.at_home = false
+	st.global_position = dome.global_position
+	check(is_equal_approx(dome.tend_mult() / Weather.grow_mult_now(), Building.TEND_BONUS + 0.25) and dome.info_text().contains("+25% Green thumb"), "Green thumb shows +25%% on a grow dome (%s)" % dome.tended_text())
+	st.traits.assign(["night_owl", "shy"])
+	GameClock.elapsed = GameClock.DAY_LENGTH * (21.0 / 24.0 - GameClock.START_TIME)
+	check(st.is_work_time(), "a Night owl still works at 21:00")
+	st.traits.assign(["shy", "social"])
+	check(not st.is_work_time(), "others stop at 19:00")
+
+	# Save and load, new and old format.
+	var snap := world.snapshot()
+	check(snap.colony.settlers[0].traits.size() == 2 and snap.colony.settlers[0].like != "", "the save holds traits and the liked item")
+	var traits_before: Array[String] = st.traits.duplicate()
+	for sd: Dictionary in snap.colony.settlers:
+		sd.erase("traits")
+		sd.erase("like")
+	world.restore(snap)
+	var old_a: Array[String] = []
+	for s in world.colony.settlers:
+		old_a.append(SettlerTraits.names_text(s.traits))
+	world.restore(snap)
+	var old_b: Array[String] = []
+	for s in world.colony.settlers:
+		old_b.append(SettlerTraits.names_text(s.traits))
+	var from_name := SettlerTraits.from_name(world.colony.settlers[0].settler_name)
+	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
+	check(traits_before.size() == 2, "(sanity) traits were set before the save")
+	main.queue_free()
+	await get_tree().process_frame
