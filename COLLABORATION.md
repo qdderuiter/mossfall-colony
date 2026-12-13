@@ -104,7 +104,7 @@ Keep every active session at or below **~250k tokens** to prevent context drift 
 
 **All Godot imports, headless tests, screenshot captures, and Blender renders/exports run ONLY on the owner's local Windows PC** (never in a cloud Linux container or `xvfb`). This avoids downloading/configuring Godot in containers, cuts token overhead, and uses native hardware.
 
-- **Dynamic resource scaling (healthy boundary, max 60%):** `tools/local-compute.ps1` probes live CPU busy % and free physical RAM before launch and every 2 s while running, dynamically scaling thread affinity up or down between **2 threads / 2.0 GB** and **60% max** (**7 of 12 threads / 9.6 GB RAM**), while reserving **>= 3.5 GB** free RAM so the PC never freezes.
+- **Dynamic resource scaling (healthy boundary, max 80%):** `tools/local-compute.ps1` probes live CPU busy % and free physical RAM before launch and every 2 s while running, dynamically scaling thread affinity up or down between **2 threads / 2.0 GB** and **80% max** (**9 of 12 threads / 12.7 GB RAM**), while reserving **>= 3.5 GB** free RAM so the PC never freezes.
 - **One heavy job at a time across ALL agents, worktrees, and threads:** Always invoke Blender and Godot through `tools/local-compute.ps1` (enforces machine-wide mutex `Global\PlanetColonySurvivorLocalCompute`):
   ```powershell
   # Check if a compute job is currently running

@@ -2807,8 +2807,14 @@ func _test_meadow_colour() -> void:
 func _test_daylight() -> void:
 	var wl := WorldLight.new()
 	add_child(wl)
-	check(wl.env.tonemap_mode == WorldLight.TONEMAP_MODE and wl.env.tonemap_mode != Environment.TONE_MAPPER_LINEAR,
-		"daylight uses a filmic tone mapper")
+	check(wl.env.tonemap_mode == WorldLight.TONEMAP_MODE and wl.env.tonemap_mode == Environment.TONE_MAPPER_AGX,
+		"daylight uses the AgX filmic tone mapper")
+	check(wl.env.background_mode == Environment.BG_SKY and wl.env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY
+		and wl.env.reflected_light_source == Environment.REFLECTION_SOURCE_SKY and wl.env.sky != null and wl.sky_mat != null,
+		"procedural sky drives background, ambient light and reflections")
+	check(wl.env.ssil_enabled and wl.env.ssil_intensity >= 0.8, "SSIL indirect colour bounce is active")
+	check(wl.get_viewport().msaa_3d == WorldLight.VIEWPORT_MSAA and wl.get_viewport().screen_space_aa == WorldLight.SCREEN_SPACE_AA
+		and wl.get_viewport().use_debanding, "viewport enables 3D MSAA, SMAA and debanding")
 	check(wl.sun.shadow_enabled and wl.sun.shadow_bias > 0.0 and wl.sun.shadow_bias < 0.2, "sun casts shadows by day with a small bias")
 	check(is_equal_approx(wl.sun.rotation_degrees.y, WorldLight.SUN_YAW), "sun keeps the lower-right shadow direction")
 	check(wl.env.ssao_enabled and wl.env.ssao_radius > 0.0, "SSAO is on for contact shadows")
