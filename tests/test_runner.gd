@@ -138,6 +138,7 @@ func _ready() -> void:
 
 	_test_cloud_shade()
 	await _test_p1_validation()
+	_test_xray_outline()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -3251,3 +3252,21 @@ func _validate_seed(world_seed: int) -> void:
 	check(after_load == mined, tag + "loading a save gives identical yard, edge cover and plants")
 	loaded.queue_free()
 	await get_tree().process_frame
+
+
+## Issue #146: the see-through silhouette only needs the colonist's own limbs ignored and a margin before it shows.
+func _test_xray_outline() -> void:
+	var tag := "xray: "
+	var shader: Shader = load("res://scripts/player/xray_outline.gdshader")
+	check(shader.code.contains("self_radius_m") and shader.code.contains("FRAGCOORD.z"),
+		tag + "shader ignores the colonist's own depth and compares in one linear space")
+	var model := Node3D.new()
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = BoxMesh.new()
+	model.add_child(mesh)
+	var strong := StopgapViews.add_xray(model, Color.ORANGE, 1.0)
+	var faint := StopgapViews.add_xray(model, Color.ORANGE, StopgapViews.XRAY_SETTLER_STRENGTH)
+	check(mesh.material_overlay == faint and float(faint.get_shader_parameter("strength")) < float(strong.get_shader_parameter("strength")),
+		tag + "settlers get a fainter silhouette than the player")
+	check(float(faint.get_shader_parameter("tint").a) > 0.0 and strong.shader == shader, tag + "overlay uses the xray shader")
+	model.free()
