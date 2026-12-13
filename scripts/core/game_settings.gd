@@ -9,6 +9,7 @@ static var vsync: bool = true
 static var always_names: bool = false  # keep name tags of everything near the camera on screen (key N)
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
+static var adjacent_handoff := true  # producers push output into the building next to them
 
 
 static func load_and_apply() -> void:
@@ -22,6 +23,7 @@ static func load_and_apply() -> void:
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
 		alert_chime = cfg.get_value("alerts", "chime", alert_chime)
+		adjacent_handoff = cfg.get_value("game", "adjacent_handoff", adjacent_handoff)
 	apply()
 
 
@@ -44,4 +46,5 @@ static func save() -> void:
 	cfg.set_value("ui", "always_names", always_names)
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
+	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
 	cfg.save(PATH)

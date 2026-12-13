@@ -69,6 +69,9 @@ func _ready() -> void:
 	print("Drone logistics")
 	await _test_logistics(main)
 
+	print("Adjacent hand-off")
+	await _test_hand_off(main)
+
 	print("HUD names and help")
 	for t in Items.DEPOSITS:
 		check(Items.DEPOSIT_NAMES.has(t), "deposit %s has a display name" % t)
@@ -1275,6 +1278,123 @@ func _test_logistics(main: Node) -> void:
 		d.set_process(false)
 	for c in cells.slice(0, 4):
 		world.remove_building(c)
+
+
+## The top-left cell of a free `w` x `h` block where every cell takes a crate.
+func _hand_off_block(world: World, w: int, h: int) -> Vector2i:
+	var near := world.gen.spawn_cell + Vector2i(-8, 8)
+	for r in range(0, 30):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var anchor := near + Vector2i(dx, dy)
+				var free := true
+				for y in h:
+					for x in w:
+						free = free and world.placement_error("crate", anchor + Vector2i(x, y)) == ""
+				if free:
+					return anchor
+	return Vector2i(-1, -1)
+
+
+## Steps only the hand-off of `b`, in quarter seconds like `_run_machine`.
+func _run_hand_off(b: Building, seconds: float) -> void:
+	for i in int(seconds / 0.25):
+		b.hand_off(0.25)
+
+
+## A drill on `cell`, with a deposit put there first so the layout does not depend on the map.
+func _drill_at(world: World, cell: Vector2i) -> Drill:
+	world.gen.deposits[cell] = {"type": "iron", "hits": Items.DEPOSITS.iron.hits, "size": 1, "jitter": 0}
+	return world.place_building("drill", cell) as Drill
+
+
+func _test_hand_off(main: Node) -> void:
+	var world: World = main.world
+	for c: Vector2i in world.buildings.keys():
+		if world.buildings[c].id != "crash_pod":
+			world.remove_building(c)
+	GameSettings.adjacent_handoff = true
+	GameClock.set_speed_index(0)
+	world.power.ratio = 1.0
+	var a := _hand_off_block(world, 6, 4)
+	check(a != Vector2i(-1, -1), "open ground for the hand-off tests")
+	var mid := a + Vector2i(1, 1)
+	# Drill beside a crate: one item per second, until the crate is full.
+	var drill := _drill_at(world, mid)
+	var crate := world.place_building("crate", mid + Vector2i.RIGHT)
+	drill.storage.add("iron_ore", Drill.CAPACITY)
+	_run_hand_off(drill, 0.75)
+	check(crate.storage.count("iron_ore") == 0, "nothing moves before a full second")
+	_run_hand_off(drill, 4.25)
+	check(crate.storage.count("iron_ore") == 5 and drill.storage.count("iron_ore") == 15, "drill fills the adjacent crate at 1 item per second")
+	var room := 3
+	crate.storage.add("iron_ore", crate.storage.slots.size() * Inventory.STACK_MAX - 5 - room)
+	_run_hand_off(drill, 10.0)
+	check(crate.storage.count("iron_ore") == crate.storage.slots.size() * Inventory.STACK_MAX and drill.storage.count("iron_ore") == 15 - room,
+		"hand-off stops when the crate is full and the drill keeps the rest")
+	# Units a drone has claimed stay for the drone.
+	crate.storage.clear()
+	var job := {"source": drill, "dest": crate, "item": "iron_ore", "count": 15 - room}
+	world.logistics._reserve(job)
+	_run_hand_off(drill, 3.0)
+	check(crate.storage.count("iron_ore") == 0, "hand-off leaves units a drone has claimed")
+	world.logistics.release_source(job)
+	world.logistics.release_dest(job)
+	# The setting turns it off.
+	GameSettings.adjacent_handoff = false
+	_run_hand_off(drill, 5.0)
+	check(crate.storage.count("iron_ore") == 0, "with the setting off nothing is pushed")
+	GameSettings.adjacent_handoff = true
+	# Clockwise from north, skipping filtered storage; the same layout gives the same result twice.
+	world.remove_building(mid + Vector2i.RIGHT)
+	var north := world.place_building("crate", mid + Vector2i.UP)
+	var east := world.place_building("crate", mid + Vector2i.RIGHT)
+	var west := world.place_building("crate", mid + Vector2i.LEFT)
+	var runs: Array = []
+	for run in 2:
+		for c: Building in [north, east, west]:
+			c.storage.clear()
+		north.filters = ["glass"] as Array[String]
+		drill.storage.clear()
+		drill.storage.add("iron_ore", 4)
+		_run_hand_off(drill, 4.0)
+		runs.append([north.storage.count("iron_ore"), east.storage.count("iron_ore"), west.storage.count("iron_ore")])
+	check(runs[0] == [0, 4, 0] and runs[1] == runs[0], "a filtered crate is skipped and east comes before west, the same both runs")
+	north.filters.clear()
+	drill.storage.add("iron_ore", 2)
+	_run_hand_off(drill, 2.0)
+	check(north.storage.count("iron_ore") == 2, "north is first in the push order")
+	for c in [mid, mid + Vector2i.UP, mid + Vector2i.RIGHT, mid + Vector2i.LEFT]:
+		world.remove_building(c)
+	# Chain: drill -> smelter -> crate.
+	drill = _drill_at(world, mid)
+	var smelter := world.place_building("smelter", mid + Vector2i.RIGHT) as Machine
+	var out_cell := smelter.cell + Vector2i(smelter.size.x, 0)
+	var sink := world.place_building("crate", out_cell)
+	drill.storage.add("iron_ore", 2)
+	for i in 40:
+		drill.hand_off(0.25)
+		smelter._tick(0.25)
+		smelter.hand_off(0.25)
+	check(drill.storage.count("iron_ore") == 0 and sink.storage.count("iron_plate") == 2, "drill feeds the smelter and its plates reach a second crate")
+	# The ghost arrow: shown when the placed building would push somewhere.
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var ghost: BuildGhost = get_tree().get_nodes_in_group("build_ghosts")[0]
+	world.remove_building(mid)
+	world.remove_building(smelter.cell)
+	p.start_placing("smelter")
+	p.cursor_cell = sink.cell + Vector2i.LEFT * smelter.size.x + (p.cursor_cell - p.ghost_anchor())
+	ghost._process(0.0)
+	check(ghost.has_push_arrow(), "ghost beside a crate shows the hand-off arrow")
+	GameSettings.adjacent_handoff = false
+	ghost._process(0.0)
+	check(not ghost.has_push_arrow(), "no arrow with the setting off")
+	GameSettings.adjacent_handoff = true
+	p.cursor_cell += Vector2i.LEFT * 2
+	ghost._process(0.0)
+	check(not ghost.has_push_arrow(), "no arrow when nothing next to the ghost takes the output")
+	p.close_build()
+	world.remove_building(out_cell)
 
 
 func _test_survival(main: Node) -> void:
