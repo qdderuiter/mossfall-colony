@@ -131,6 +131,8 @@ func _tick(dt: float) -> void:
 	var r := _recipe()
 	for item: String in r["in"]:
 		inputs[item] -= r["in"][item]
+		if world and world.stats:
+			world.stats.record_used(item, r["in"][item])
 	for item: String in r.out:
 		storage.add(item, r.out[item])
 		if world:

@@ -52,6 +52,8 @@ func _tick(dt: float) -> void:
 	if _timer >= INTERVAL:
 		_timer -= INTERVAL
 		storage.add(item_id())
+		if world and world.stats:
+			world.stats.record_made(item_id())
 
 
 func spin_speed(node_name: String) -> float:
