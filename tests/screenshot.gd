@@ -11,7 +11,7 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
-## build_menu=1 opens the build panel (tab=<gather|make|power|base> focuses that group).
+## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
 ## xray=0 turns the see-through colonist outline off.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## names=1 turns "always show names" on for the shot (not saved).
@@ -36,6 +36,7 @@ const COLONY_LAYOUT: Array = [
 	["burner_gen", 1, Vector2i(-6, 3)],
 ]
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
+const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
 const COLONY_PLAYER := Vector2(-5.9, 1.6)
 const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
@@ -118,6 +119,16 @@ func _ready() -> void:
 		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
 		main.hud.goal_overlay.toasts[0].age = GoalOverlay.TOAST_SECONDS * 0.5  # fully faded in, whatever the frame time
 		await get_tree().process_frame
+	if args.has("msg"):  # msg=<text> shows that bottom toast (burner=1 faces an empty burner for the status toast)
+		main.hud.show_message(args.msg)
+	if args.get("burner", "0") == "1":
+		_face_empty_burner(main)
+	if args.has("msg") or args.get("burner", "0") == "1":
+		await get_tree().process_frame
+		main.hud._msg_time = TOAST_HOLD  # fully faded in, whatever the frame time
+		if args.get("burner", "0") == "1":
+			main.hud._info_time[0] = TOAST_HOLD
+		await get_tree().process_frame
 	if args.get("clean", "0") == "1":
 		_hide_overlays(main)
 		await get_tree().process_frame
@@ -129,6 +140,14 @@ func _ready() -> void:
 		var f := FileAccess.open(out_path.get_basename() + ".json", FileAccess.WRITE)
 		f.store_string(JSON.stringify(report, "\t"))
 	get_tree().quit()
+
+
+## Places an unfuelled burner generator next to player 1 and points the player at it, for the status toast.
+func _face_empty_burner(main: Node) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell: Vector2i = main.world.cell_of(p.global_position) + Vector2i(2, 0)
+	main.world.place_building("burner_gen", cell)
+	p.target_cell = cell
 
 
 ## Hides every CanvasLayer (HUD, name tags, pause menu) and the build ghosts, for the clean=1 capture.
@@ -333,6 +352,9 @@ func _open_build_menu(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.inventory.add("regolith", 12)
 	p.inventory.add("iron_plate", 5)
+	if args.get("build_all", "0") == "1":  # lists every building, so the dock has many cards and scrolls
+		for item in Items.ITEMS:
+			main.world.note_item(item)
 	p.open_menu()
 	if args.has("tab"):
 		var ids := p.menu.card_ids()
