@@ -125,6 +125,7 @@ func _ready() -> void:
 	await _test_meadow_colour()
 
 	await _test_deposit_models()
+	await _test_edge_cover()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -2587,3 +2588,98 @@ func _test_deposit_models() -> void:
 		check(views._props.get(cell) is Node3D, "removing the building shows the model again")
 	check(views.get_child_count() >= children_before - 1, "child count stays sane")
 	main.queue_free()
+
+
+## #107: small stones and wildflowers along the yard rim and grass patch borders.
+func _test_edge_cover() -> void:
+	print("Edge cover")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var scatter: MeadowScatter = main.meadow
+	check(scatter.yard == main.views.yard, "the scatter reads the colony yard")
+	var spawn := world.gen.spawn_cell
+	var spots: Array[Vector2i] = []
+	for off: Vector2i in [Vector2i(-7, 0), Vector2i(-7, 4), Vector2i(-11, 2), Vector2i(-4, -6)]:
+		var spot := _spot_near(world, "crate", spawn + off)
+		if world.place_building("crate", spot) != null:
+			spots.append(spot)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var yard: ColonyYard = main.views.yard
+	check(scatter.edge_count("stone") > 20 and scatter.edge_count("blossom") > 5,
+		"seed 42 has stones (%d) and wildflowers (%d)" % [scatter.edge_count("stone"), scatter.edge_count("blossom")])
+	# Keep-out: nothing on water, deposits, buildings or beside a building.
+	var bad := 0
+	for id in ["stone", "blossom"]:
+		for item: Dictionary in scatter.edge_items(id):
+			var c: Vector2i = item.cell
+			if world.gen.is_water(c) or world.gen.deposits.has(c) or not scatter.edge_cell_open(c):
+				bad += 1
+			for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if world.building_at(c + d) != null:
+					bad += 1
+	check(bad == 0, "no edge cover on water, deposits or beside buildings (%d)" % bad)
+	# Stones cluster near the yard edge: a much higher density within 5 cells of a building than far away.
+	var near_cells := 0
+	var far_cells := 0
+	for y in range(spawn.y - 40, spawn.y + 40):
+		for x in range(spawn.x - 40, spawn.x + 40):
+			var c := Vector2i(x, y)
+			if not scatter.edge_cell_open(c):
+				continue
+			if _near_any(c, spots, 5):
+				near_cells += 1
+			elif not _near_any(c, spots, 9):
+				far_cells += 1
+	var near_stones := 0
+	var far_stones := 0
+	var rim_stones := 0
+	for item: Dictionary in scatter.edge_items("stone"):
+		var c: Vector2i = item.cell
+		if absi(c.x - spawn.x) > 40 or absi(c.y - spawn.y) > 40:
+			continue
+		if _near_any(c, spots, 5):
+			near_stones += 1
+			var touches := yard.soil_at(c) > 0.03
+			for d: Vector2i in World.NEIGHBOURS:
+				touches = touches or yard.soil_at(c + d) > 0.03
+			rim_stones += 1 if touches else 0
+		elif not _near_any(c, spots, 9):
+			far_stones += 1
+	var near_d := float(near_stones) / maxi(near_cells, 1)
+	var far_d := float(far_stones) / maxi(far_cells, 1)
+	check(near_stones > 10 and near_d > 3.0 * far_d, "stones gather at the yard (%.2f per cell vs %.2f far away)" % [near_d, far_d])
+	check(rim_stones * 2 > near_stones, "most yard stones lie on or beside the soil (%d of %d)" % [rim_stones, near_stones])
+	# Deterministic: a rebuild, and a save and restore, give identical positions.
+	var h0 := scatter.edge_hash()
+	var n0 := scatter.edge_count()
+	scatter._build_edge_chunk(scatter._chunk_of(spots[0]))
+	check(scatter.edge_hash() == h0, "rebuilding a chunk gives the same positions")
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(scatter.edge_hash() == h0 and scatter.edge_count() == n0, "same edge cover after restore")
+	# Removing a building moves its edge cover; placing it again brings the same back.
+	world.remove_building(spots[0])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(scatter.edge_hash() != h0, "removing a building changes the edge cover")
+	world.place_building("crate", spots[0])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(scatter.edge_hash() == h0, "placing it again restores the same edge cover")
+	var plain := true
+	for chunk: Array in scatter._edge_chunks.values():
+		for m: MultiMeshInstance3D in chunk:
+			plain = plain and m.get_child_count() == 0
+	check(plain, "edge cover has no collision or pick bodies")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _near_any(c: Vector2i, spots: Array[Vector2i], r: int) -> bool:
+	for s in spots:
+		if maxi(absi(c.x - s.x), absi(c.y - s.y)) <= r:
+			return true
+	return false

@@ -5,6 +5,8 @@ extends Node3D
 ## from world-seeded low-frequency noise and per-cell hashes (no grid), drawn as one MultiMesh per kit
 ## model per 16-cell chunk. Water, deposits, buildings and a margin around the colony stay clear, and a
 ## chunk is rebuilt when a building or deposit changes. Purely visual: no collision, never picked.
+## A second, separate layer ("edge cover") places small stones and a few wildflowers where surfaces
+## meet: along the rim of the ColonyYard soil (read from its mask) and on the borders of grass patches.
 
 const CHUNK := 16  # cells per chunk side
 const KIT_DIR := "res://assets/models/meadow/"
@@ -38,6 +40,24 @@ const SINK_M := 0.02  # metres the roots sit below the ground
 const TINT_SUN := Color(1.0, 0.98, 0.78)  # tint in sunny patches
 const TINT_SHADE := Color(0.72, 0.98, 0.9)  # tint in shaded patches
 const TINT_VALUE := Vector2(0.78, 1.08)  # random brightness range
+## Edge cover: small stones (the deposit rock model scaled down) and kit blossoms on surface borders.
+const STONE_MODEL := "res://assets/models/deposits/rock.glb"  # swapped for the pebble kit once it exists
+const STONE_SCALE := Vector2(0.09, 0.24)  # the rock mesh is 1.4 m wide: 0.13 to 0.33 m stones
+const STONE_SQUASH := Vector2(0.55, 0.95)  # height relative to width
+const STONE_SINK_M := 0.03  # stones sit slightly in the ground
+const FLOWER_SCALE := Vector2(0.9, 1.5)  # edge blossoms, relative to the kit size
+const YARD_STONES := 3.2  # stones per cell on the sharpest yard rim
+const YARD_PATH_STONES := 0.25  # share of that inside the solid yard (small stones on worn ground)
+const YARD_FLOWERS := 1.0  # blossoms per cell on the grass side of the yard rim
+const PATCH_STONES := 0.55  # stones per cell on the border of a grass patch
+const PATCH_FLOWERS := 0.45  # blossoms per cell on the border of a grass patch
+const PATCH_EDGE := 0.12  # plant density that counts as the patch border
+const PATCH_BAND := 0.12  # and how far from it (in density) the border reaches
+const SOIL_MIN := 0.03  # yard opacity that counts as soil being nearby
+const MAX_EDGE_ITEMS := 4  # most stones or blossoms in one cell
+const BUILDING_GAP := 1  # cells around a building that edge cover keeps clear
+const EDGE_REACH := 5  # cells from a building change where edge cover can differ
+const SEED_EDGE := 4105
 const SEED_PATCH := 4101  # noise seed offsets
 const SEED_CLUMP := 4102
 const SEED_FLOWER := 4103
@@ -57,11 +77,18 @@ var _patch: FastNoiseLite
 var _clump: FastNoiseLite
 var _flower: FastNoiseLite
 var _tint: FastNoiseLite
+var yard: ColonyYard
+var _stone_mesh: Mesh
+var _edge: FastNoiseLite  # modulates edge cover so it forms loose groups, not a ring
+var _edge_chunks := {}  # Vector2i chunk -> Array of MultiMeshInstance3D
+var _edge_items := {}  # Vector2i chunk -> Array of {id, cell, pos}
+var _edge_pending := {}  # Vector2i chunk -> true, rebuilt at the end of the frame
 
 
-func setup(p_world: World, p_terrain: TerrainView) -> void:
+func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) -> void:
 	world = p_world
 	terrain = p_terrain
+	yard = p_yard
 	name = "MeadowScatter"
 	_load_kit()
 	var s := world.gen.seed_value
@@ -69,6 +96,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	_clump = _make_noise(s + SEED_CLUMP, CLUMP_FREQ)
 	_flower = _make_noise(s + SEED_FLOWER, FLOWER_FREQ)
 	_tint = _make_noise(s + SEED_TINT, PATCH_FREQ)
+	_edge = _make_noise(s + SEED_EDGE, CLUMP_FREQ)
 	for b: Building in world.buildings.values():
 		_set_block(b, 1)
 	world.building_placed.connect(_on_building_placed)
@@ -79,6 +107,11 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	for cy in n:
 		for cx in n:
 			_build_chunk(Vector2i(cx, cy))
+	if yard != null:
+		yard.rebuild_dirty()  # the mask must exist before edge cover reads it
+	for cy in n:
+		for cx in n:
+			_build_edge_chunk(Vector2i(cx, cy))
 
 
 ## Number of plants drawn in total (for tests and the frame cost check).
@@ -126,16 +159,23 @@ func _load_kit() -> void:
 		if not meshes.is_empty():
 			_meshes[id] = meshes[0].mesh
 		model.free()
+	var stone := ModelLoader.instance(STONE_MODEL)
+	var stone_meshes := ModelLoader.mesh_instances(stone)
+	if not stone_meshes.is_empty():
+		_stone_mesh = stone_meshes[0].mesh
+	stone.free()
 
 
 func _on_building_placed(b: Building) -> void:
 	_set_block(b, 1)
 	_refresh_around(b.cells())
+	_queue_edge(b.cells())
 
 
 func _on_building_removed(b: Building) -> void:
 	_set_block(b, -1)
 	_refresh_around(b.cells())
+	_queue_edge(b.cells())
 
 
 func _set_block(b: Building, delta: int) -> void:
@@ -152,6 +192,7 @@ func _set_block(b: Building, delta: int) -> void:
 
 func _refresh_cell(cell: Vector2i) -> void:
 	_refresh_around([cell] as Array[Vector2i])
+	_queue_edge([cell] as Array[Vector2i])
 
 
 ## Rebuilds every chunk touched by `cells` or the margin around them.
@@ -262,5 +303,170 @@ func _make_instance(chunk: Vector2i, id: String, list: Array) -> MultiMeshInstan
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if KIT[id].shadow \
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	return mmi
+
+
+## Number of edge cover instances (stones and blossoms), for tests.
+func edge_count(id: String = "") -> int:
+	var total := 0
+	for chunk: Vector2i in _edge_items:
+		for item: Dictionary in _edge_items[chunk]:
+			if id == "" or item.id == id:
+				total += 1
+	return total
+
+
+## Every edge cover item of a kind ("stone" or "blossom"): {id, cell, pos} with pos in cell units.
+func edge_items(id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for chunk: Vector2i in _edge_items:
+		for item: Dictionary in _edge_items[chunk]:
+			if item.id == id:
+				out.append(item)
+	return out
+
+
+## A stable hash of all edge cover positions, to compare scatters built in different ways.
+func edge_hash() -> int:
+	var keys: Array = _edge_items.keys()
+	keys.sort()
+	var h := 0
+	for k: Vector2i in keys:
+		for item: Dictionary in _edge_items[k]:
+			h = hash([h, item.id, item.pos])
+	return h
+
+
+## True if edge cover may stand in `cell`: meadow land off the water line, no deposit, clear of buildings.
+func edge_cell_open(cell: Vector2i) -> bool:
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell):
+		return false
+	for d: Vector2i in World.NEIGHBOURS:
+		if world.gen.is_water(cell + d):
+			return false
+	for dy in range(-BUILDING_GAP, BUILDING_GAP + 1):
+		for dx in range(-BUILDING_GAP, BUILDING_GAP + 1):
+			if world.building_at(cell + Vector2i(dx, dy)) != null:
+				return false
+	return true
+
+
+func _queue_edge(cells: Array[Vector2i]) -> void:
+	for c in cells:
+		for dy in [-EDGE_REACH, 0, EDGE_REACH]:
+			for dx in [-EDGE_REACH, 0, EDGE_REACH]:
+				_edge_pending[_chunk_of(c + Vector2i(dx, dy))] = true
+	_flush_edge.call_deferred()
+
+
+## Rebuilds the queued edge chunks once the yard has caught up with the building changes.
+func _flush_edge() -> void:
+	if _edge_pending.is_empty():
+		return
+	if yard != null:
+		yard.rebuild_dirty()
+	for chunk: Vector2i in _edge_pending:
+		_build_edge_chunk(chunk)
+	_edge_pending.clear()
+
+
+func _soil(cell: Vector2i) -> float:
+	return yard.soil_at(cell) if yard != null else 0.0
+
+
+func _build_edge_chunk(chunk: Vector2i) -> void:
+	for mmi: MultiMeshInstance3D in _edge_chunks.get(chunk, []):
+		mmi.queue_free()
+	var groups := {}  # "stone" / "blossom" -> Array of {t, c}
+	var items: Array[Dictionary] = []
+	var origin := chunk * CHUNK
+	for y in range(origin.y, mini(origin.y + CHUNK, WorldGen.SIZE)):
+		for x in range(origin.x, mini(origin.x + CHUNK, WorldGen.SIZE)):
+			var cell := Vector2i(x, y)
+			if edge_cell_open(cell):
+				_edge_cell(cell, groups, items)
+	var made: Array[MultiMeshInstance3D] = []
+	for id: String in groups:
+		made.append(_make_edge_instance(chunk, id, groups[id]))
+	_edge_chunks[chunk] = made
+	_edge_items[chunk] = items
+
+
+## How many stones and blossoms a cell gets from its surroundings (yard rim, patch border).
+func _edge_counts(cell: Vector2i) -> Vector2i:
+	var p := Vector2(cell) + Vector2(0.5, 0.5)
+	var group := _edge.get_noise_2d(p.x, p.y) * 0.5 + 0.5  # 0..1, uneven groups
+	var bloom := _flower.get_noise_2d(p.x, p.y) * 0.5 + 0.5
+	var stones := 0.0
+	var flowers := 0.0
+	var soil := _soil(cell)
+	var lo := soil
+	var hi := soil
+	for d: Vector2i in World.NEIGHBOURS:
+		var s := _soil(cell + d)
+		lo = minf(lo, s)
+		hi = maxf(hi, s)
+	if hi > SOIL_MIN:
+		var rim := hi - lo
+		var inner := smoothstep(0.5, 0.9, lo) * YARD_PATH_STONES
+		stones += maxf(rim, inner) * YARD_STONES * (0.3 + 1.4 * group)
+		if soil < 0.5:
+			flowers += rim * YARD_FLOWERS * (0.4 + 1.2 * bloom)
+	var d := density_at(cell)
+	var border := 1.0 - clampf(absf(d - PATCH_EDGE) / PATCH_BAND, 0.0, 1.0)
+	if border > 0.0 and hi <= SOIL_MIN:
+		stones += border * PATCH_STONES * (0.3 + 1.4 * group)
+		flowers += border * PATCH_FLOWERS * (0.3 + 1.4 * bloom)
+	var ns := mini(int(stones + _hash01(cell, 901)), MAX_EDGE_ITEMS)
+	var nf := mini(int(flowers + _hash01(cell, 902)), MAX_EDGE_ITEMS)
+	return Vector2i(ns, nf)
+
+
+func _edge_cell(cell: Vector2i, groups: Dictionary, items: Array[Dictionary]) -> void:
+	var n := _edge_counts(cell)
+	for i in n.x + n.y:
+		var is_stone := i < n.x
+		var id := "stone" if is_stone else "blossom"
+		if (is_stone and _stone_mesh == null) or (not is_stone and not _meshes.has("blossom")):
+			continue
+		var k := 950 + i * 7
+		var frac := Vector2(_hash01(cell, k), _hash01(cell, k + 1)).clamp(Vector2.ONE * EDGE, Vector2.ONE * (1.0 - EDGE))
+		var px := (Vector2(cell) + frac) * float(World.TILE)
+		var sink := STONE_SINK_M if is_stone else SINK_M
+		var pos := Space.to_3d(px, terrain.height_at_px(px) - sink)
+		var yaw := _hash01(cell, k + 2) * TAU
+		var tint := Color.WHITE
+		var basis: Basis
+		if is_stone:
+			var s := lerpf(STONE_SCALE.x, STONE_SCALE.y, pow(_hash01(cell, k + 3), 2.0))  # mostly small, a few bigger
+			var flat := lerpf(STONE_SQUASH.x, STONE_SQUASH.y, _hash01(cell, k + 4))
+			basis = Basis(Vector3.UP, yaw).scaled(Vector3(s, s * flat, s * lerpf(0.75, 1.0, _hash01(cell, k + 5))))
+			var v := lerpf(0.72, 1.1, _hash01(cell, k + 6))
+			tint = Color(v, v, v)
+		else:
+			var s := lerpf(FLOWER_SCALE.x, FLOWER_SCALE.y, _hash01(cell, k + 3))
+			basis = Basis(Vector3.UP, yaw).scaled(Vector3(s, s * lerpf(0.9, 1.2, _hash01(cell, k + 5)), s))
+			tint = Color(1.0, 1.0, 1.0).lerp(TINT_SUN, 0.5) * lerpf(TINT_VALUE.x, TINT_VALUE.y, _hash01(cell, k + 6))
+			tint.a = 1.0
+		if not groups.has(id):
+			groups[id] = []
+		groups[id].append({"t": Transform3D(basis, pos), "c": tint})
+		items.append({"id": id, "cell": cell, "pos": Vector2(cell) + frac})
+
+
+func _make_edge_instance(chunk: Vector2i, id: String, list: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _stone_mesh if id == "stone" else _meshes["blossom"]
+	mm.instance_count = list.size()
+	for i in list.size():
+		mm.set_instance_transform(i, list[i].t)
+		mm.set_instance_color(i, list[i].c)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Edge_%d_%d_%s" % [chunk.x, chunk.y, id]
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(mmi)
 	return mmi
