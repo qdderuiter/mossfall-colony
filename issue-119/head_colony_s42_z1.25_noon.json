@@ -1,0 +1,38 @@
+{
+	"adapter": "llvmpipe (LLVM 20.1.2, 256 bits)",
+	"buildings": 9,
+	"deposits": 2764,
+	"frame_ms_avg": 891.88,
+	"mesh_instances": 2484,
+	"mesh_triangles_cpu": 2014161,
+	"monitors": {
+		"buffer_mem_bytes": 44211592.0,
+		"draw_calls_in_frame": 784.0,
+		"fps": 1.0,
+		"node_count": 6300.0,
+		"object_count": 14990.0,
+		"objects_in_frame": 1166.0,
+		"orphan_nodes": 0.0,
+		"physics_ms": 0.000162,
+		"primitives_in_frame": 227656.0,
+		"process_ms": 0.87879,
+		"static_mem_bytes": 160800720.0,
+		"texture_mem_bytes": 347198720.0,
+		"video_mem_bytes": 486397376.0
+	},
+	"multimesh": {
+		"blossoms": 779,
+		"edge_total": 1878,
+		"instances": 55218,
+		"multimeshes": 919,
+		"plant_cells": 10760,
+		"plants": 53340,
+		"stones": 1099
+	},
+	"renderer": "forward_plus",
+	"scene_nodes": 6293,
+	"seed": 42,
+	"total_tree_nodes": 6300,
+	"yard_decals": 1,
+	"yard_tiles": 5
+}

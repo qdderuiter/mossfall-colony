@@ -1,0 +1,37 @@
+{
+	"adapter": "",
+	"buildings": 1,
+	"deposits": 2764,
+	"mesh_instances": 2299,
+	"mesh_triangles_cpu": 1963533,
+	"monitors": {
+		"buffer_mem_bytes": 0.0,
+		"draw_calls_in_frame": 0.0,
+		"fps": 1.0,
+		"node_count": 6061.0,
+		"object_count": 14390.0,
+		"objects_in_frame": 0.0,
+		"orphan_nodes": 0.0,
+		"physics_ms": 0.000082,
+		"primitives_in_frame": 0.0,
+		"process_ms": 0.001039,
+		"static_mem_bytes": 303430300.0,
+		"texture_mem_bytes": 0.0,
+		"video_mem_bytes": 0.0
+	},
+	"multimesh": {
+		"blossoms": 774,
+		"edge_total": 1827,
+		"instances": 55208,
+		"multimeshes": 919,
+		"plant_cells": 10777,
+		"plants": 53381,
+		"stones": 1053
+	},
+	"renderer": "forward_plus",
+	"scene_nodes": 6054,
+	"seed": 42,
+	"total_tree_nodes": 6061,
+	"yard_decals": 1,
+	"yard_tiles": 4
+}

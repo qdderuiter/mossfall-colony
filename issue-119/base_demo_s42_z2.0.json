@@ -1,0 +1,31 @@
+{
+	"adapter": "llvmpipe (LLVM 20.1.2, 256 bits)",
+	"buildings": 11,
+	"deposits": 2763,
+	"frame_ms_avg": 416.1756,
+	"mesh_instances": 583,
+	"mesh_triangles_cpu": 702108,
+	"monitors": {
+		"buffer_mem_bytes": 39752144.0,
+		"draw_calls_in_frame": 593.0,
+		"fps": 2.0,
+		"node_count": 3486.0,
+		"object_count": 11218.0,
+		"objects_in_frame": 927.0,
+		"orphan_nodes": 0.0,
+		"physics_ms": 0.000307,
+		"primitives_in_frame": 106288.0,
+		"process_ms": 0.40506,
+		"static_mem_bytes": 144845655.0,
+		"texture_mem_bytes": 286308608.0,
+		"video_mem_bytes": 419614032.0
+	},
+	"multimesh": {
+		"instances": 0,
+		"multimeshes": 0
+	},
+	"renderer": "forward_plus",
+	"scene_nodes": 3479,
+	"seed": 42,
+	"total_tree_nodes": 3486
+}

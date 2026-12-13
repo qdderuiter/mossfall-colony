@@ -1,0 +1,30 @@
+{
+	"adapter": "",
+	"buildings": 1,
+	"deposits": 2764,
+	"mesh_instances": 358,
+	"mesh_triangles_cpu": 635824,
+	"monitors": {
+		"buffer_mem_bytes": 0.0,
+		"draw_calls_in_frame": 0.0,
+		"fps": 1.0,
+		"node_count": 3197.0,
+		"object_count": 10518.0,
+		"objects_in_frame": 0.0,
+		"orphan_nodes": 0.0,
+		"physics_ms": 0.118579,
+		"primitives_in_frame": 0.0,
+		"process_ms": 0.005624,
+		"static_mem_bytes": 284470212.0,
+		"texture_mem_bytes": 0.0,
+		"video_mem_bytes": 0.0
+	},
+	"multimesh": {
+		"instances": 0,
+		"multimeshes": 0
+	},
+	"renderer": "forward_plus",
+	"scene_nodes": 3190,
+	"seed": 42,
+	"total_tree_nodes": 3197
+}
