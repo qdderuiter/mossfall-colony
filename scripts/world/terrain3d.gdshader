@@ -13,6 +13,7 @@ uniform float zone_overlay = 0.0;  // 0..1 fade, set by TerrainView (Z key)
 uniform float map_cells = 256.0;
 uniform float cell_m = 1.47;  // metres per grid cell, same scale as the tree and deposit sprites
 uniform float sun = 1.0;
+uniform float cloud_time = 0.0;  // game seconds (GameClock.elapsed), set by TerrainView; clouds follow the game clock, not the frame clock
 uniform sampler2D height_tex : filter_linear, repeat_disable;  // metres, baked by TerrainView (one texel per cell centre)
 uniform float lift = 1.9;  // lights are dimmer on average than the 2D flat colours, so lift the ground to match
 
@@ -293,6 +294,16 @@ vec3 surface_normal(vec2 cell) {
 	return normalize(vec3(-hx / (2.0 * e * cell_m), 1.0, -hz / (2.0 * e * cell_m)));
 }
 
+// Cloud shade. Keep in sync with WorldLight.cloud_mask(): a sum of a few slow waves in world metres
+// (no tiling, no screen-space term) that drifts with the game clock. 0 = open sun, 1 = deep shade.
+float cloud_mask(vec2 p_m, float t) {
+	vec2 w = p_m + vec2(0.35, 0.15) * t;
+	vec2 q = w + 9.0 * vec2(sin(w.y * 0.07 + 1.3), sin(w.x * 0.06 + 4.1));
+	float s = sin(q.x * 0.061 + q.y * 0.023) + sin(-q.x * 0.029 + q.y * 0.054 + 2.1)
+		+ 0.6 * sin(q.x * 0.043 + q.y * 0.047 + 4.4) + 0.5 * sin(q.x * 0.017 - q.y * 0.071 + 0.7);
+	return smoothstep(0.35, 1.5, s);
+}
+
 void vertex() {
 	v_cell = UV * map_cells;
 	VERTEX.y = surface_height(v_cell);
@@ -331,8 +342,9 @@ void fragment() {
 	vec3 col = mix(ground, water, is_water);
 	vec4 zone = texture(zone_tex, cell / map_cells);
 	col = col * (1.0 - zone.a * zone_overlay) + zone.rgb * zone_overlay;
-	float cloud = fbm(cell * 0.035 + vec2(TIME * 0.012, TIME * 0.005), 4);
-	col *= 1.0 - smoothstep(0.52, 0.72, cloud) * 0.16 * sun;
+	// soft broad cloud shade: dims only the ground colour, never the water glints, and fades out with the day
+	float shade = cloud_mask(cell * cell_m, cloud_time) * smoothstep(0.0, 0.35, sun);
+	col *= 1.0 - 0.14 * shade;
 	// the palette was authored as display colours; Godot 3D wants linear albedo
 	// beaches sit at 0.88 as a display colour, which blows out under a real sun: pull sand down
 	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * (1.0 - 0.5 * lw.a * (1.0 - is_water)) * mix(lift, 1.2, is_water);

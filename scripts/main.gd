@@ -21,6 +21,9 @@ var goals: GoalTracker
 
 func _process(_delta: float) -> void:
 	light.set_daylight(GameClock.daylight())
+	if camera.player != null:
+		var focus := Space.to_3d(camera.player.global_position)
+		light.set_clouds(GameClock.elapsed, Vector2(focus.x, focus.z))
 	var sky := Weather.haze_now()
 	light.set_haze(sky.color, sky.strength)
 
