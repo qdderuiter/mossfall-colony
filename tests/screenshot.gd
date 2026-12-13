@@ -14,6 +14,7 @@ extends Node
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
 ## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
+## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## xray=0 turns the see-through colonist outline off.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## names=1 turns "always show names" on for the shot (not saved).
@@ -41,6 +42,7 @@ const COLONY_LAYOUT: Array = [
 const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
 const COLONY_PLAYER := Vector2(-5.9, 1.6)
 const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
+const HANDOFF_WIDTH := 7  # cells the handoff=1 row needs, ghost included
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 
@@ -106,6 +108,8 @@ func _ready() -> void:
 		_open_build_menu(main)
 	if args.has("ghost"):
 		_start_ghost(main, args.ghost)
+	if args.get("handoff", "0") == "1":
+		_demo_hand_off(main)
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
@@ -406,6 +410,34 @@ func _open_build_menu(main: Node) -> void:
 			if Buildings.category_of(ids[i]) == args.tab:
 				p.menu.focus = i
 				break
+
+
+## A full drill, a smelter and a crate in a row near the crash pod, and a smelter ghost east of the crate.
+func _demo_hand_off(main: Node) -> void:
+	var world: World = main.world
+	var at := Vector2i(-1, -1)
+	for r in range(3, 30):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := world.gen.spawn_cell + Vector2i(dx, dy)
+				var free := at.x < 0
+				for y in range(-2, 2):
+					for x in HANDOFF_WIDTH:
+						free = free and world.placement_error("crate", c + Vector2i(x, y)) == ""
+				if free:
+					at = c
+	world.gen.deposits[at] = {"type": "iron", "hits": Items.DEPOSITS.iron.hits, "size": 1, "jitter": 0}
+	var drill := world.place_building("drill", at) as Drill
+	drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	var smelter := world.place_building("smelter", at + Vector2i.RIGHT)
+	var crate := world.place_building("crate", smelter.cell + Vector2i(smelter.size.x, 0))
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(crate.cell + Vector2i(1, -1))
+	p.facing = Vector2.DOWN
+	p.inventory = Inventory.new(8)
+	for item: String in Buildings.def("smelter").cost:
+		p.inventory.add(item, Buildings.def("smelter").cost[item])
+	p.start_placing("smelter")
 
 
 ## Places a shore pump on the land cell beside the nearest water and stands the player next to it.
