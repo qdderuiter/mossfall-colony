@@ -2292,13 +2292,14 @@ func _test_machine_finishes() -> void:
 	var smelter := ModelLoader.instance(Buildings.def("smelter").model)
 	var silo := ModelLoader.instance(Buildings.def("silo").model)
 	var ivory := _linear_albedo(drill, "head")
-	var orange := _linear_albedo(drill, "motor")
+	var orange := _linear_albedo(drill, "stripe")
 	check(ivory.r > ivory.g and ivory.g > ivory.b and ivory.r < 0.8
+		and _same_colour(ivory, _linear_albedo(drill, "motor"))
 		and _same_colour(ivory, _linear_albedo(smelter, "furnace"))
 		and _same_colour(ivory, _linear_albedo(silo, "body")), "warm ivory matches across machine shells")
 	check(orange.r > 0.8 and orange.g > orange.b and orange.g < 0.3
 		and _same_colour(orange, _linear_albedo(smelter, "furnace_band"))
-		and _same_colour(orange, _linear_albedo(silo, "band")), "orange enamel matches motor and bands")
+		and _same_colour(orange, _linear_albedo(silo, "band")), "orange enamel matches the drill stripe and machine bands")
 	var gear := drill.find_child("gear_housing", true, false) as MeshInstance3D
 	var metal := gear.mesh.surface_get_material(0) as StandardMaterial3D
 	check(metal.roughness >= 0.55 and metal.metallic > 0.3, "brushed edges diffuse highlights")
