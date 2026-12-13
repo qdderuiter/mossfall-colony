@@ -91,13 +91,15 @@ func working() -> bool:
 
 ## Short reason the machine is idle, "" when it is running.
 func status() -> String:
+	if link_text() != "":
+		return link_text()
 	if recipe == "":
 		return "No recipe"
 	if not has_inputs():
 		return "No input"
 	if not output_has_room():
 		return "Output full"
-	if world and world.power.ratio < 0.99:
+	if world and power_ratio() < 0.99:
 		return "Low power"
 	return ""
 
