@@ -40,7 +40,9 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning.
 
 ## Before merge: screenshot + self-review
 - [ ] Headless tests pass (and sheet-size checks updated if a sheet changed).
-- [ ] Screenshots at `seed=42`, `zoom=1.25` and `2.0`; each region touched; `elapsed=` for lighting/colour changes; `mine=`/`walk=` for player art; `demo=1` for buildings; menu shots for UI. Before/after for visual changes, included in the PR.
+- [ ] Every ticket PR shows a labeled Before and After image in its body. Follow the [shared image requirements](COLLABORATION.md#pull-request-images).
+- [ ] For game visuals, capture screenshots at `seed=42`, `zoom=1.25` and `2.0`; each region touched; `elapsed=` for lighting/colour changes; `mine=`/`walk=` for player art; `demo=1` for buildings; menu shots for UI.
+- [ ] Every PR body AND its linked issue embed before/after screenshots as images (`https://github.com/<owner>/<repo>/blob/<sha>/<path>.png?raw=true` from the pr-evidence branch; for non-visual changes a screenshot of the affected UI or a short before/after table), so the owner can judge quality without running Godot. Standing rule from the owner (2026-12-13).
 - [ ] Looked at each image and checked: no cut-out or square edges or shadow boxes, nothing pure black or blown out, sprites sit on the ground, scale matches colonist and trees, HUD readable, no magenta/missing textures, warm calm green/blue palette holds.
 - [ ] Self-diff: typed code, no debug prints, no magic numbers, `.uid`/`.import` files included, `project.godot` changes intended.
 - [ ] README updated if controls, layout or the art pipeline changed.
