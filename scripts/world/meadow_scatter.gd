@@ -3,21 +3,25 @@ extends Node3D
 ## Ground cover for the meadow: grass blades, tufts, rosettes and flowers from the meadow kit
 ## (assets/models/meadow) in dense and sparse patches with open clearings between them. Positions come
 ## from world-seeded low-frequency noise and per-cell hashes (no grid), drawn as one MultiMesh per kit
-## model per 16-cell chunk. Water, deposits, buildings and a margin around the colony stay clear, and a
+## model per 16-cell chunk (edge cover: per 64 cells). Water, deposits, buildings and a margin around the colony stay clear, and a
 ## chunk is rebuilt when a building or deposit changes. Purely visual: no collision, never picked.
 ## A second, separate layer ("edge cover") places small stones and a few wildflowers where surfaces
 ## meet: along the rim of the ColonyYard soil (read from its mask) and on the borders of grass patches.
 
-const CHUNK := 16  # cells per chunk side
+const CHUNK := 16  # cells per chunk side: the unit that is rebuilt when something changes
+const BATCH := 1  # chunks per side of one plant MultiMesh (more would draw more off-screen plants for fewer draw calls)
+const EDGE_BATCH := 4  # chunks per side of one edge cover MultiMesh (stones and blossoms are sparse, so big batches are cheap)
+const FLOATS := 16  # floats per instance in a MultiMesh buffer: 12 transform (3 rows of 4) and 4 colour
 const KIT_DIR := "res://assets/models/meadow/"
 ## The kit models. weight: share among the plain picks; flower: 1 means only inside flower patches;
-## scale: random size range (the meshes are 0.3 to 0.8 m wide); shadow: casts a real shadow.
+## scale: random size range (the meshes are 0.3 to 0.8 m wide); shadow: casts a real shadow (off for all plants:
+## 55k tiny casters cost a lot of shadow-pass triangles and their shadows are barely visible).
 const KIT := {
 	"grass": {"weight": 46, "flower": 0, "scale": Vector2(1.3, 2.2), "shadow": false},
 	"tuft": {"weight": 30, "flower": 0, "scale": Vector2(1.1, 1.8), "shadow": false},
-	"rosette": {"weight": 14, "flower": 0, "scale": Vector2(0.9, 1.5), "shadow": true},
-	"lime": {"weight": 20, "flower": 0, "scale": Vector2(1.0, 1.6), "shadow": true},
-	"blossom": {"weight": 16, "flower": 1, "scale": Vector2(1.0, 1.6), "shadow": true},
+	"rosette": {"weight": 14, "flower": 0, "scale": Vector2(0.9, 1.5), "shadow": false},
+	"lime": {"weight": 20, "flower": 0, "scale": Vector2(1.0, 1.6), "shadow": false},
+	"blossom": {"weight": 16, "flower": 1, "scale": Vector2(1.0, 1.6), "shadow": false},
 }
 ## Region -> share of the full density (regions not listed stay bare).
 const REGION_DENSITY := {
@@ -71,7 +75,9 @@ const HASH_MASK := 0xFFFFFF
 var world: World
 var terrain: TerrainView
 var _meshes := {}  # kit id -> Mesh
-var _chunks := {}  # Vector2i chunk -> Array of MultiMeshInstance3D
+var _chunks := {}  # Vector2i batch -> Array of MultiMeshInstance3D (one per kit model, covering BATCH x BATCH chunks)
+var _data := {}  # Vector2i chunk -> {kit id -> PackedFloat32Array}: instance buffers, joined into the batch MultiMeshes
+var _dirty := {}  # Vector2i batch -> true: batches whose MultiMeshes are rebuilt by _flush_render
 var _planted := {}  # Vector2i chunk -> {cell: true} for the cells that hold plants
 var _blocked := {}  # Vector2i cell -> number of buildings keeping it open
 var _patch: FastNoiseLite
@@ -81,7 +87,9 @@ var _tint: FastNoiseLite
 var yard: ColonyYard
 var _stone_mesh: Mesh
 var _edge: FastNoiseLite  # modulates edge cover so it forms loose groups, not a ring
-var _edge_chunks := {}  # Vector2i chunk -> Array of MultiMeshInstance3D
+var _edge_chunks := {}  # Vector2i batch -> Array of MultiMeshInstance3D
+var _edge_data := {}  # Vector2i chunk -> {"stone"/"blossom" -> PackedFloat32Array}
+var _edge_dirty := {}  # Vector2i batch -> true
 var _edge_items := {}  # Vector2i chunk -> Array of {id, cell, pos}
 var _edge_pending := {}  # Vector2i chunk -> true, rebuilt at the end of the frame
 
@@ -108,13 +116,23 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	for cy in n:
 		for cx in n:
 			_build_chunk(Vector2i(cx, cy))
+	_flush_render()
 	if yard != null:
 		yard.rebuild_dirty()  # the mask must exist before edge cover reads it
 	for cy in n:
 		for cx in n:
 			_build_edge_chunk(Vector2i(cx, cy))
+	_flush_render()
 	if yard != null:
 		yard.tiles_rebuilt.connect(_on_yard_tiles_rebuilt)
+
+
+## Rebuilds the plants and edge cover of every chunk from scratch (for tests: must equal the incremental state).
+func rebuild_all() -> void:
+	for chunk: Vector2i in _data.keys():
+		_build_chunk(chunk)
+		_build_edge_chunk(chunk)
+	_flush_render()
 
 
 ## Number of plants drawn in total (for tests and the frame cost check).
@@ -207,6 +225,7 @@ func _refresh_around(cells: Array[Vector2i]) -> void:
 				todo[_chunk_of(c + Vector2i(dx, dy))] = true
 	for chunk: Vector2i in todo:
 		_build_chunk(chunk)
+	_flush_render()
 
 
 func _chunk_of(cell: Vector2i) -> Vector2i:
@@ -221,11 +240,9 @@ func _hash01(cell: Vector2i, k: int) -> float:
 	return float(_hash(cell, k) % 1024) / 1024.0
 
 
-## Rebuilds the MultiMeshes of one chunk from the current state of the world.
+## Recomputes the plants of one chunk from the current state of the world and marks its batch for a MultiMesh rebuild.
 func _build_chunk(chunk: Vector2i) -> void:
-	for mmi: MultiMeshInstance3D in _chunks.get(chunk, []):
-		mmi.queue_free()
-	var groups := {}  # kit id -> Array of {t: Transform3D, c: Color}
+	var groups := {}  # kit id -> PackedFloat32Array of instances
 	var origin := chunk * CHUNK
 	var cells := {}
 	for y in range(origin.y, mini(origin.y + CHUNK, WorldGen.SIZE)):
@@ -234,11 +251,20 @@ func _build_chunk(chunk: Vector2i) -> void:
 			if cell_is_open(cell):
 				if _scatter_cell(cell, groups):
 					cells[cell] = true
-	var made: Array[MultiMeshInstance3D] = []
-	for id: String in groups:
-		made.append(_make_instance(chunk, id, groups[id]))
-	_chunks[chunk] = made
+	_data[chunk] = groups
 	_planted[chunk] = cells
+	_dirty[_batch_of(chunk)] = true
+
+
+func _batch_of(chunk: Vector2i, size := BATCH) -> Vector2i:
+	return Vector2i(floori(float(chunk.x) / size), floori(float(chunk.y) / size))
+
+
+## Appends one instance (transform rows, then colour) to an instance buffer.
+func _append(buf: PackedFloat32Array, t: Transform3D, c: Color) -> void:
+	var b := t.basis
+	buf.append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y,
+		b.x.z, b.y.z, b.z.z, t.origin.z, c.r, c.g, c.b, c.a]))
 
 
 ## Density of the cover in a cell, 0 in clearings and up to 1 in dense patches.
@@ -272,8 +298,8 @@ func _scatter_cell(cell: Vector2i, groups: Dictionary) -> bool:
 		tint *= lerpf(TINT_VALUE.x, TINT_VALUE.y, _hash01(cell, k + 7))
 		tint.a = 1.0
 		if not groups.has(id):
-			groups[id] = []
-		groups[id].append({"t": Transform3D(basis, pos), "c": tint})
+			groups[id] = PackedFloat32Array()
+		_append(groups[id], Transform3D(basis, pos), tint)
 	return n > 0
 
 
@@ -292,22 +318,51 @@ func _pick(roll: float, flowers: bool) -> String:
 	return "grass"
 
 
-func _make_instance(chunk: Vector2i, id: String, list: Array) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = _meshes[id]
-	mm.instance_count = list.size()
-	for i in list.size():
-		mm.set_instance_transform(i, list[i].t)
-		mm.set_instance_color(i, list[i].c)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Meadow_%d_%d_%s" % [chunk.x, chunk.y, id]
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if KIT[id].shadow \
-		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
-	return mmi
+## Joins the instance buffers of a batch's chunks (in a fixed order, so the result never depends on build order)
+## into one MultiMesh per model.
+func _make_batch(batch: Vector2i, size: int, ids: Array, data: Dictionary, mesh_of: Callable, prefix: String, shadow: Callable) -> Array[MultiMeshInstance3D]:
+	var made: Array[MultiMeshInstance3D] = []
+	for id: String in ids:
+		var buf := PackedFloat32Array()
+		for dy in size:
+			for dx in size:
+				var groups: Dictionary = data.get(batch * size + Vector2i(dx, dy), {})
+				if groups.has(id):
+					buf.append_array(groups[id])
+		var count := buf.size() / FLOATS
+		if count == 0:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh_of.call(id)
+		mm.instance_count = count
+		mm.buffer = buf
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "%s_%d_%d_%s" % [prefix, batch.x, batch.y, id]
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow.call(id) \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+		made.append(mmi)
+	return made
+
+
+## Rebuilds the MultiMeshes of every batch whose chunks changed.
+func _flush_render() -> void:
+	for batch: Vector2i in _dirty:
+		for mmi: MultiMeshInstance3D in _chunks.get(batch, []):
+			mmi.queue_free()
+		_chunks[batch] = _make_batch(batch, BATCH, KIT.keys(), _data, func(id: String) -> Mesh: return _meshes[id],
+			"Meadow", func(id: String) -> bool: return KIT[id].shadow)
+	_dirty.clear()
+	for batch: Vector2i in _edge_dirty:
+		for mmi: MultiMeshInstance3D in _edge_chunks.get(batch, []):
+			mmi.queue_free()
+		_edge_chunks[batch] = _make_batch(batch, EDGE_BATCH, ["stone", "blossom"], _edge_data,
+			func(id: String) -> Mesh: return _stone_mesh if id == "stone" else _meshes["blossom"],
+			"Edge", func(_id: String) -> bool: return true)
+	_edge_dirty.clear()
 
 
 ## Number of edge cover instances (stones and blossoms), for tests.
@@ -372,6 +427,7 @@ func _flush_edge() -> void:
 	for chunk: Vector2i in _edge_pending:
 		_build_edge_chunk(chunk)
 	_edge_pending.clear()
+	_flush_render()
 
 
 ## Trails and rims move with the buildings, so any chunk under a rebuilt soil tile reads new soil.
@@ -391,9 +447,7 @@ func _soil(cell: Vector2i) -> float:
 
 
 func _build_edge_chunk(chunk: Vector2i) -> void:
-	for mmi: MultiMeshInstance3D in _edge_chunks.get(chunk, []):
-		mmi.queue_free()
-	var groups := {}  # "stone" / "blossom" -> Array of {t, c}
+	var groups := {}  # "stone" / "blossom" -> PackedFloat32Array of instances
 	var items: Array[Dictionary] = []
 	var origin := chunk * CHUNK
 	for y in range(origin.y, mini(origin.y + CHUNK, WorldGen.SIZE)):
@@ -401,11 +455,9 @@ func _build_edge_chunk(chunk: Vector2i) -> void:
 			var cell := Vector2i(x, y)
 			if edge_cell_open(cell):
 				_edge_cell(cell, groups, items)
-	var made: Array[MultiMeshInstance3D] = []
-	for id: String in groups:
-		made.append(_make_edge_instance(chunk, id, groups[id]))
-	_edge_chunks[chunk] = made
+	_edge_data[chunk] = groups
 	_edge_items[chunk] = items
+	_edge_dirty[_batch_of(chunk, EDGE_BATCH)] = true
 
 
 ## How many stones and blossoms a cell gets from its surroundings (yard rim, patch border).
@@ -465,23 +517,6 @@ func _edge_cell(cell: Vector2i, groups: Dictionary, items: Array[Dictionary]) ->
 			tint = Color(1.0, 1.0, 1.0).lerp(TINT_SUN, 0.5) * lerpf(TINT_VALUE.x, TINT_VALUE.y, _hash01(cell, k + 6))
 			tint.a = 1.0
 		if not groups.has(id):
-			groups[id] = []
-		groups[id].append({"t": Transform3D(basis, pos), "c": tint})
+			groups[id] = PackedFloat32Array()
+		_append(groups[id], Transform3D(basis, pos), tint)
 		items.append({"id": id, "cell": cell, "pos": Vector2(cell) + frac})
-
-
-func _make_edge_instance(chunk: Vector2i, id: String, list: Array) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = _stone_mesh if id == "stone" else _meshes["blossom"]
-	mm.instance_count = list.size()
-	for i in list.size():
-		mm.set_instance_transform(i, list[i].t)
-		mm.set_instance_color(i, list[i].c)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Edge_%d_%d_%s" % [chunk.x, chunk.y, id]
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(mmi)
-	return mmi
