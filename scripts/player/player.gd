@@ -16,6 +16,7 @@ const REACH := 56.0  # how far in front of the feet the target cell is picked
 const SWING_IMPACT := 5.5 / 8.0  # swing phase of the pick hitting the ground
 const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can place
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
+const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
 
 @export var player_index := 1
@@ -341,7 +342,9 @@ func place_here() -> void:
 		return
 	Buildings.pay(id, inventory)
 	world.place_building(id, ghost_anchor(), placing_rot)
-	message.emit("Built " + Buildings.def(id).name)
+	world.power.update(world.buildings.values(), 0.0)  # so the new building counts in the load
+	var warning := world.power.shortage_hint(GameClock.daylight() > DAY_LIGHT_MIN)
+	message.emit("Built " + Buildings.def(id).name + ("  " + warning if warning != "" else ""))
 
 
 func _snap_facing(dir: Vector2) -> Vector2:
