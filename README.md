@@ -30,6 +30,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Show or hide the help text (hidden by default) | H | same |
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground) | Z | same |
 | Open or close the colony log (goals, hints and rewards; the next goal shows top left) | L | same |
+| Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G | same |
 
 ## Project layout
 
