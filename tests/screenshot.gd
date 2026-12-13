@@ -5,6 +5,7 @@ extends Node
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
+## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
@@ -54,6 +55,8 @@ func _ready() -> void:
 			args[kv[0]] = kv[1]
 	if args.has("char"):  # preset id, e.g. char=juno
 		GameSession.set_character(1, args.char)
+	if args.has("wind_strength"):
+		RenderingServer.global_shader_parameter_set("wind_strength", float(args.wind_strength))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
