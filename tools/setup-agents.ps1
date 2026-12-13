@@ -40,6 +40,8 @@ $labels = @{
     'status:in-progress' = '176ACC'
     'status:blocked' = 'BC3030'
     'status:review' = 'EFC749'
+    'needs:mockup' = 'D876E3'
+    'mockup:approved' = '0E8A16'
 }
 if ($PSCmdlet.ShouldProcess($repo, 'Create missing labels and tag visual stories')) {
     $existing = gh label list --repo $repo --limit 500 --json name --jq '.[].name'

@@ -63,6 +63,7 @@ Codex owns visual decisions and asset review against `docs/art-direction/referen
 ## Automatic routing & delegation protocol (T3 Code)
 
 1. **Read the issue's `## Routing` block first** (and verify `agent:*`, `model:*`, `effort:*` labels). Always honor explicit ticket routing unless blocked.
+   - **Automatic Visual Mockup Gate (`needs:mockup`):** If a `[Codex]` ticket carries the `needs:mockup` label (or an unchecked Nano Banana mockup box), **do not launch Codex yet**. First consult `antigravity` / `gemini-4-neon` (`thought_level: medium`) + `image-generator` (Nano Banana) to generate a cozy Factorio/RimWorld/Satisfactory-inspired concept mockup anchored to `docs/art-direction/reference.png`, present it to the owner in chat for approval, save the approved PNG to `docs/art-direction/mockups/<issue>.png`, swap `needs:mockup` -> `mockup:approved`, and then launch Codex with the approved mockup.
 2. **If the current thread already matches** the ticket's provider, model, and effort, execute directly.
 3. **Otherwise, delegate via `delegate_task`:**
    - Call `orchestrator_capabilities` once per thread before the first `delegate_task`.
