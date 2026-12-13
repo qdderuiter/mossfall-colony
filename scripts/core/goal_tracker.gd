@@ -26,7 +26,6 @@ var _was_night := false
 var _weather_full := {}  # weather event id -> its start was watched (not a load in the middle of it)
 var _weather_min := 1.0  # lowest grid ratio since the running event began
 var _weather_battery := false  # a battery existed while it ran
-var _made_log: Array = []  # [game second, item, n] of what machines made within the last game day (not saved)
 var _bloom_dome := false  # a grow dome stood the whole running bloom (not a load in the middle of it)
 var _poll := 0.0
 var paused := false  # the world is being restored: ignore everything
@@ -166,14 +165,8 @@ func _on_made(item: String, n: int) -> void:
 	_count_where(func(c: Dictionary) -> bool: return c.kind == "make" and c.item == item, n)
 	if paused:
 		return
-	# "Made N in one day": the best total over a sliding game day, kept as the goal's counter.
-	var now := GameClock.elapsed
-	_made_log.append([now, item, n])
-	while not _made_log.is_empty() and float(_made_log[0][0]) < now - GameClock.DAY_LENGTH:
-		_made_log.pop_front()
-	var total := 0
-	for e: Array in _made_log:
-		total += int(e[2]) if e[1] == item else 0
+	# "Made N in one day": the best total over a sliding game day (counted by `Stats`), kept as the goal's counter.
+	var total := world.stats.made_within(item, GameClock.DAY_LENGTH) if world.stats != null else 0
 	for g in Goals.GOALS:
 		if not done.has(g.id) and g.check.kind == "daily" and g.check.item == item:
 			progress[g.id] = maxi(int(progress.get(g.id, 0)), total)

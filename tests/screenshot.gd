@@ -11,6 +11,7 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
+## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
 ## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
 ## xray=0 turns the see-through colonist outline off.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
@@ -94,6 +95,8 @@ func _ready() -> void:
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
 		main.get_node("Logic/Objects/Player1").log_open = true
+	if args.has("stats"):
+		_demo_stats(main, str(args.stats), str(args.get("item", "iron_plate")))
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
 	if args.get("pause", "0") == "1":
@@ -217,6 +220,33 @@ func _zone_demo(main: Node, id: String, type: String, ore: String) -> void:
 
 
 ## Places a small working base next to the nearest iron deposit, for screenshots.
+## Feeds the stats a made-up day and a half (smelting that dips at night, a power curve), then opens the panel.
+func _demo_stats(main: Node, tab: String, item: String) -> void:
+	var stats: Stats = main.stats
+	var world: World = main.world
+	var hour := Stats.hour_seconds()
+	var start := GameClock.elapsed
+	for h in 36:
+		var day := maxf(0.0, sin(float(h % 24) / 24.0 * TAU - 1.2))
+		world.item_made.emit("iron_plate", roundi(10.0 + 18.0 * day))
+		stats.record_used("iron_ore", roundi(10.0 + 18.0 * day))
+		world.item_made.emit("glass", roundi(3.0 + 5.0 * day))
+		stats.record_used("regolith", roundi(6.0 + 10.0 * day))
+		world.item_made.emit("biomass", 4 + h % 5)
+		world.power.supply = 40.0 * day + 6.0
+		world.power.demand = 22.0 + 4.0 * float(h % 3)
+		world.power.capacity = 100.0
+		world.power.stored = clampf(50.0 + 40.0 * (day - 0.4), 0.0, 100.0)
+		GameClock.elapsed += hour
+		stats.update()
+	GameClock.elapsed = start + 36.0 * hour
+	var panel: StatsPanel = main.hud.stats_panel
+	panel.toggle()
+	panel.set_tab(["items", "power", "colony"].find(tab))
+	if tab == "items":
+		panel.select_item(item)
+
+
 func _demo_base(main: Node) -> void:
 	var world: World = main.world
 	var spawn := world.gen.spawn_cell

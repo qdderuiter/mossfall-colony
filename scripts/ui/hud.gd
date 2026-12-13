@@ -34,7 +34,7 @@ const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
-const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
+const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
 const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -58,6 +58,7 @@ var goal_overlay: GoalOverlay
 var _weather_label: Label
 var colony_log: ColonyLog
 var alert_strip: AlertStrip
+var stats_panel: StatsPanel
 
 
 ## The full help text; the smelter line is built from the building data so its cost never goes stale.
@@ -142,6 +143,13 @@ func set_goals(tracker: GoalTracker) -> void:
 	tracker.goal_done.connect(_on_goal_done)
 
 
+## Connects the statistics panel (the G panel).
+func set_stats(stats: Stats) -> void:
+	stats_panel = StatsPanel.new()
+	stats_panel.set_stats(stats)
+	add_child(stats_panel)
+
+
 func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 	if g.id == "send_signal":  # the last goal: the signal's big message
 		show_big(SignalSpire.MESSAGE)
@@ -150,6 +158,13 @@ func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
+	if stats_panel != null and not GameSession.menu_open:
+		if event.is_action_pressed("toggle_stats"):
+			stats_panel.toggle()
+			get_viewport().set_input_as_handled()
+		elif stats_panel.is_open() and event.is_action_pressed("p1_cancel"):
+			stats_panel.close()
+			get_viewport().set_input_as_handled()
 	if event.is_action_pressed("toggle_names"):
 		GameSettings.always_names = not GameSettings.always_names
 		GameSettings.save()
