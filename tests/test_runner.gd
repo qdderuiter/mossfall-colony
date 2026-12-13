@@ -5002,6 +5002,8 @@ func _test_paused_world() -> void:
 	Input.action_press("p1_right")
 	for i in 10:
 		await get_tree().physics_frame
+	main.juice.emit_chunks(far, Color.GRAY)
+	main.juice.record_pickup("regolith", 1, p, false)
 	await get_tree().process_frame
 
 	GameClock.set_speed_index(0)
@@ -5014,11 +5016,14 @@ func _test_paused_world() -> void:
 			"player_pose": [player_anim.current_animation, player_anim.current_animation_position],
 			"settler": settler.global_position, "settler_model": views._settlers[settler].model.transform,
 			"settler_pose": [settler_anim.current_animation, settler_anim.current_animation_position],
-			"drone": [drone.global_position, drone._bob], "pickup": [pickup.global_position, pickup._height],
+			"drone": [drone.global_position, drone._bob], "pickup": [pickup.global_position, pickup.height, pickup.age],
+			"chunks": [main.juice.active_chunk_count(), main.juice.chunk_position_at(0)],
+			"labels": main.juice.floating_labels().map(func(f: Dictionary) -> float: return f.age),
 			"pulse": [pulse._age, pulse._mat.albedo_color, pulse._quads[0].global_position],
 			"float": views._floats[p].position, "water_and_wind": GameClock.anim_time,
 			"goal_poll": main.goals._poll, "clock": GameClock.elapsed}
 	var before: Dictionary = state.call()
+	check(before.chunks[0] > 0 and before.labels.size() > 0, "chunks and a floating label are in flight when paused")
 	for i in 120:
 		await get_tree().process_frame
 		await get_tree().physics_frame
