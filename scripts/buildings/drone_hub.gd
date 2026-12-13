@@ -1,3 +1,4 @@
+class_name DroneHub
 extends Building
 ## Sends drones to collect from drills (and smelter output) within RADIUS tiles
 ## and bring it to the nearest crate in range. Without a crate, drones bring it
@@ -62,7 +63,11 @@ func has_output() -> bool:
 
 func interact(player: Player) -> String:
 	var moved := storage.transfer_all_to(player.inventory)
-	return "Took %d items" % moved if moved > 0 else "Drone hub: %d drones, range %d tiles" % [DRONES, RADIUS]
+	return "Took %d items" % moved if moved > 0 else "Drone hub: %d drones, range %d tiles. Output lands in a crate or the pod" % [DRONES, RADIUS]
+
+
+func use_hint(_player: Player) -> String:
+	return "Space: take  (%s)" % storage_text() if storage_text() != "empty" else "Drones carry output to a crate or the pod"
 
 
 func info_text() -> String:

@@ -93,6 +93,9 @@ func _draw_line(goal: Dictionary) -> void:
 	var count_w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x + 12.0 if counter != "" else 0.0
 	var w := minf(LINE_PAD * 2.0 + BADGE_R * 2.0 + 10.0 + title_w + count_w, LINE_MAX_W)
 	var hint: String = "" if _menu_open() else goal.get("hint", "")  # the build menu covers the area and has its own help
+	var waiting := waiting_note(tracker)
+	if hint != "" and waiting != "":
+		hint += "\n" + waiting
 	var hint_size := Vector2.ZERO
 	if hint != "":
 		w = LINE_MAX_W
@@ -112,6 +115,14 @@ func _draw_line(goal: Dictionary) -> void:
 	if hint != "":
 		draw_multiline_string(font, Vector2(r.position.x + LINE_PAD, r.position.y + LINE_H - 2.0 + HINT_FONT), hint,
 			HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT, -1, Color(MenuTheme.TEXT, HINT_TEXT_ALPHA * a))
+
+
+## "Already done, waiting on this chapter: ..." when something from the next chapter is already built, else "".
+static func waiting_note(t: GoalTracker) -> String:
+	for g in Goals.in_chapter(t.current_chapter() + 1):
+		if g.check.kind in ["build", "build_any"] and not t.is_done(g.id) and t.progress_of(g) > 0:
+			return "Already done, waiting on this chapter: %s" % g.title
+	return ""
 
 
 ## Is player 1's build menu open (it sits under the goal line, so the how-to line steps aside)?

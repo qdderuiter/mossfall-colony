@@ -238,6 +238,7 @@ func _process_normal(delta: float) -> void:
 				message.emit(msg)
 			elif b is Machine:
 				open_panel(b)
+				message.emit("Pick a recipe, Esc closes")
 		elif Input.is_action_just_pressed(_prefix + "next"):
 			var alt := world.building_at(target_cell).alt_interact(self)
 			if alt != "":

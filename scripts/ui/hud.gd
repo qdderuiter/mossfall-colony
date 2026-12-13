@@ -360,7 +360,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 			continue
 		var h := world.terrain_view.height_at_px(world.center_of(c)) + (TREE_TAG_M if info.tree else TAG_M)
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
-		_queue_tag(info.name, at, cells[c])
+		_queue_tag(info.name + _use_hint_at(world, c), at, cells[c])
 	for c: Vector2i in cells:  # a settler standing on a pointed-at cell shows its name and state
 		var s := world.colony.settler_at(c)
 		if s != null:
@@ -396,6 +396,18 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 			text += "  " + bonus if bonus != "" else ""
 		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
 		_queue_tag(text, cam.unproject_position(g.tag_position()), col)
+
+
+## "  -  Space: take ..." for the building a player faces ("" for anything else or while a panel is open).
+func _use_hint_at(world: World, c: Vector2i) -> String:
+	var b := world.building_at(c)
+	if b == null:
+		return ""
+	for p in players:
+		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
+			var hint := b.use_hint(p)
+			return "  -  " + hint if hint != "" else ""
+	return ""
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.
@@ -472,7 +484,7 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
 	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick   Space choose   B close", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick   Space choose   Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]
