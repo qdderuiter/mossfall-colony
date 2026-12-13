@@ -523,6 +523,8 @@ func _on_building_placed(b: Building) -> void:
 	elif b.id == "wind_turbine":
 		m = _make_turbine()  # no model yet (#238): a stand-in whose anim_rotor turns with the output
 	else:
+		m = b.stopgap_model()
+	if m == null:
 		return
 	m.name = "Building_%s_%d_%d" % [b.id, b.cell.x, b.cell.y]
 	add_child(m)

@@ -26,6 +26,8 @@ var world: World
 var at_home := true  # indoors (asleep, or staying in): hidden and not walking
 var hungry := false
 var job: Building = null  # the machine this settler tends
+var festival_attended := false  # reached the bonfire in the running festival
+var festival_mood_until := 0.0  # GameClock.elapsed until which the festival thought lasts
 var facing := Vector2.DOWN
 var moving := false  # moved during the last step, for the walk animation
 var _path: Array[Vector2] = []  # world positions still to visit
@@ -33,6 +35,7 @@ var _goal := Vector2i(-1, -1)
 var _path_version := -1
 var _wait := 0.0
 var _job_wait := 0.0
+var _gathering := false  # walking to or sitting at the festival
 var _rng := RandomNumberGenerator.new()
 
 
@@ -64,6 +67,14 @@ func step(dt: float) -> void:
 	moving = false
 	if not is_instance_valid(home) or dt <= 0.0:
 		return
+	var seat := colony.festivals.seat_of(self)
+	if seat != Festivals.NO_SEAT:
+		_gather(seat, dt)
+		return
+	if _gathering:  # the festival is over: forget the way to the fire
+		_gathering = false
+		_path.clear()
+		_goal = Vector2i(-1, -1)
 	if not (is_work_time() and can_work()):
 		drop_job()
 	if is_work_time() and can_work():
@@ -74,6 +85,25 @@ func step(dt: float) -> void:
 		drop_job()
 		if _walk_to(home.door_cell(), dt):
 			enter_home()
+
+
+## The festival beats the day plan: walk to the seat and stay there.
+func _gather(seat: Vector2i, dt: float) -> void:
+	_gathering = true
+	drop_job()
+	if at_home:
+		_leave_home()
+	if _walk_to(seat, dt) and world.cell_of(global_position) == seat:
+		festival_attended = true
+		var fire := world.find_building(Festivals.EVENTS.festival.building)
+		facing = (fire.global_position - global_position).normalized()
+
+
+## The mood thought the last festival left, {text, value}; {} once it has worn off.
+func festival_thought() -> Dictionary:
+	if GameClock.elapsed >= festival_mood_until:
+		return {}
+	return {"text": Festivals.EVENTS.festival.mood_text, "value": Festivals.EVENTS.festival.mood}
 
 
 ## Lets go of the machine (end of the working day, a need, or it was removed).
@@ -190,7 +220,8 @@ func _local(world_pos: Vector2) -> Vector2:
 ## it wakes at home and walks out again with the day plan.
 func to_save() -> Dictionary:
 	return {"name": settler_name, "suit": suit_color.to_html(false), "accent": accent_color.to_html(false),
-		"traits": traits, "like": like, "home": [home.cell.x, home.cell.y], "hungry": hungry}
+		"traits": traits, "like": like, "home": [home.cell.x, home.cell.y], "hungry": hungry,
+		"festival_attended": festival_attended, "festival_mood_until": festival_mood_until}
 
 
 ## The unmet need, "Hungry"; "" when all is well.
@@ -233,6 +264,8 @@ func activity_text() -> String:
 		return "waiting in the yard"
 	if at_home:
 		return "resting at home"
+	if _gathering:
+		return "at the festival"
 	if job != null and is_tending(job):
 		return "tending the %s" % job.display_name()
 	return "walking to the %s" % job.display_name() if job != null else "looking around"

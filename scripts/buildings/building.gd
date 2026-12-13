@@ -371,6 +371,11 @@ func _tick(_dt: float) -> void:
 	pass
 
 
+## Code-built art for a building without a model file, or null.
+func stopgap_model() -> Node3D:
+	return null
+
+
 func _draw() -> void:
 	draw_box(Buildings.def(id).color, box_height)
 
