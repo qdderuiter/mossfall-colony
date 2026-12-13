@@ -132,12 +132,17 @@ func collect_output(player: Player, item: String, empty_message: String, label :
 		return empty_message
 	var moved := storage.transfer_to(player.inventory, item, have)
 	if moved == 0:
-		return "Inventory full"
+		return "Inventory full, store something in a crate first"
 	return "Took %d %s" % [moved, label if label else Items.item_name(item)]
 
 
 ## Called when a player presses use on this building. Returns a short message.
 func interact(_player: Player) -> String:
+	return ""
+
+
+## What Space will do for `player` right now, as a short line for the HUD tag ("" when nothing special).
+func use_hint(_player: Player) -> String:
 	return ""
 
 
