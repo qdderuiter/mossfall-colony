@@ -7,6 +7,8 @@ extends Node3D
 const SPRITE_SHADE := Color(0.18, 0.2, 0.34)  # sprite tint at night (they are pre-lit, so we dim them by hand)
 const TINT_STEP := 0.02  # daylight change that triggers a sprite re-tint
 const MOVE_SPEED_MIN := 5.0  # px/s above which the colonist plays the walk cycle
+const XRAY_SHADER := preload("res://scripts/player/xray_outline.gdshader")
+const XRAY_SETTLER_STRENGTH := 0.6  # settlers' see-through silhouette is fainter than the players'
 const FACE_TURN := 14.0  # how fast the colonist model turns toward its facing
 const PICK_PREFIX := "pick_"
 const EMIT_PREFIX := "emit_"
@@ -313,6 +315,7 @@ func add_player(p: Player) -> void:
 		if mi.name.begins_with(PICK_PREFIX):
 			picks.append(mi)
 	add_child(m)
+	add_xray(m, p.accent_color, 1.0)
 	_players[p] = {"model": m, "picks": picks, "anim": ap}
 	var ghost := BuildGhost.new()
 	add_child(ghost)
@@ -330,7 +333,22 @@ func add_settler(s: Settler) -> void:
 			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 		ap.play("idle")
 	add_child(m)
+	add_xray(m, s.accent_color, XRAY_SETTLER_STRENGTH)
 	_settlers[s] = {"model": m, "anim": ap}
+
+
+## Keeps a colonist readable behind tall machines: a see-through tinted silhouette drawn over the meshes
+## only where something nearer covers them (xray_outline.gdshader). One shared-shader material per colonist.
+static func add_xray(model: Node, color: Color, strength: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = XRAY_SHADER
+	mat.set_shader_parameter("tint", color.lightened(0.35))
+	mat.set_shader_parameter("strength", strength)
+	mat.render_priority = 1
+	for mi in ModelLoader.mesh_instances(model):
+		if not mi.name.begins_with(PICK_PREFIX):
+			mi.material_overlay = mat
+	return mat
 
 
 func _remove_settler(s: Settler) -> void:

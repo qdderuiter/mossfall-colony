@@ -11,6 +11,7 @@ const BIG_FONT := 38  # the centred "Signal sent" message
 const BIG_SECONDS := 9.0
 const STATUS_TAG_M := 3.0  # height (m) of a machine status tag
 const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
+const HEAD_CLEAR := Vector2(44.0, 78.0)  # px box over a player's head and shoulders that tags keep clear of
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
@@ -18,6 +19,7 @@ const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q
 const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
+var _queued_tags: Array[Dictionary] = []  # {text, at, accent}: world tags of this frame, laid out together
 var menus: Array[BuildMenu] = []
 var icons := ModelIcons.new()
 var _panel: Control
@@ -321,6 +323,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	if cam == null or players.is_empty() or players[0].world == null:
 		return
 	var world: World = players[0].world
+	_queued_tags.clear()
 	_draw_status_tags(cam, world)
 	_draw_zone_tags(cam, world)
 	_draw_ghost_tags(cam)
@@ -337,12 +340,13 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 			continue
 		var h := world.terrain_view.height_at_px(world.center_of(c)) + (TREE_TAG_M if info.tree else TAG_M)
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
-		_draw_tag(info.name, at, cells[c])
+		_queue_tag(info.name, at, cells[c])
 	for c: Vector2i in cells:  # a settler standing on a pointed-at cell shows its name and state
 		var s := world.colony.settler_at(c)
 		if s != null:
 			var at := cam.unproject_position(Space.to_3d(s.global_position, world.terrain_view.height_at_px(s.global_position) + HEAD_M))
-			_draw_tag(s.status_text(), at, cells[c])
+			_queue_tag(s.status_text(), at, cells[c])
+	_flush_tags(cam, world)
 
 
 ## Zone names floating at their centres while the overlay is on.
@@ -358,7 +362,7 @@ func _draw_zone_tags(cam: Camera3D, world: World) -> void:
 			continue
 		var at := cam.unproject_position(pos)
 		if view.has_point(at):
-			_draw_tag(z.name, at, WorldGen.ZONES[z.type].color)
+			_queue_tag(z.name, at, WorldGen.ZONES[z.type].color)
 ## The tag over each placement ghost: the building's name when it fits, the reason when it doesn't.
 func _draw_ghost_tags(cam: Camera3D) -> void:
 	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
@@ -371,7 +375,7 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 				Buildings.footprint(g.player.placing_id, g.player.ghost_anchor(), g.player.placing_rot))
 			text += "  " + bonus if bonus != "" else ""
 		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
-		_draw_tag(text, cam.unproject_position(g.tag_position()), col)
+		_queue_tag(text, cam.unproject_position(g.tag_position()), col)
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.
@@ -388,15 +392,48 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 	return {}
 
 
+## Remembers a world tag; `_flush_tags` draws them all so they can be kept apart.
+func _queue_tag(text: String, at: Vector2, accent: Color) -> void:
+	_queued_tags.append({"text": text, "at": at, "accent": accent})
+
+
+## Lays the queued tags out (no overlaps, clear of the players' heads) and draws them.
+func _flush_tags(cam: Camera3D, world: World) -> void:
+	var font := ThemeDB.fallback_font
+	var wanted: Array[Rect2] = []
+	for t in _queued_tags:
+		var size := font.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT)
+		wanted.append(_tag_box(size, t.at))
+	var heads: Array[Rect2] = []
+	for p in players:
+		var head := cam.unproject_position(Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position) + HEAD_M))
+		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
+	var laid := TagLayout.resolve(wanted, heads, get_viewport().get_visible_rect())
+	for i in _queued_tags.size():
+		var t: Dictionary = _queued_tags[i]
+		_paint_tag(t.text, laid[i], t.accent)
+	_queued_tags.clear()
+
+
+## The pill rectangle for a text of `size` whose bottom middle is `at`.
+func _tag_box(size: Vector2, at: Vector2) -> Rect2:
+	return Rect2(at - Vector2(size.x / 2.0 + 8.0, size.y + 8.0), size + Vector2(16.0, 6.0))
+
+
 ## Small glass pill with centred text, its bottom middle at `at`.
 func _draw_tag(text: String, at: Vector2, accent: Color) -> void:
 	var font := ThemeDB.fallback_font
 	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT)
-	var box := Rect2(at - Vector2(size.x / 2.0 + 8.0, size.y + 8.0), size + Vector2(16.0, 6.0))
+	_paint_tag(text, _tag_box(size, at), accent)
+
+
+## Draws the pill into `box`.
+func _paint_tag(text: String, box: Rect2, accent: Color) -> void:
+	var font := ThemeDB.fallback_font
 	var sb := _glass(8, 0.7, accent * Color(1, 1, 1, 0.5))
 	sb.shadow_size = 0
 	_panel.draw_style_box(sb, box)
-	_panel.draw_string(font, box.position + Vector2(8.0, size.y - 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT, Color(0.94, 0.98, 1.0))
+	_panel.draw_string(font, box.position + Vector2(8.0, box.size.y - 7.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT, Color(0.94, 0.98, 1.0))
 
 
 ## Recipe picker for the machine a player is using: pick with Q/R or up/down, Space to choose.
@@ -439,4 +476,4 @@ func _draw_status_tags(cam: Camera3D, world: World) -> void:
 			continue
 		var h := world.terrain_view.height_at_px(b.global_position) + STATUS_TAG_M
 		var at := cam.unproject_position(Space.to_3d(b.global_position, h))
-		_draw_tag(why, at, Color(1.0, 0.75, 0.35))
+		_queue_tag(why, at, Color(1.0, 0.75, 0.35))
