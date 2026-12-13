@@ -7,15 +7,24 @@ extends RefCounted
 ## hour (N - 1) * 24 (see `GameClock.absolute_hours`). Nothing here hurts anything: machines just slow down.
 ## Row: name, first_day, cycle (days), start (hour of day), hours (duration), warn (hours of warning, 0 = none),
 ## solar (multiplier on solar output), trickle (battery charge per game second as a share of capacity),
-## haze (tint colour) and haze_strength (0..1 at full effect), good (a positive event), note (HUD line).
+## haze (tint colour) and haze_strength (0..1 at full effect), good (a positive event), note (HUD line),
+## tip (what the warning adds), grow (optional multiplier on grow domes, default 1).
 
 const EVENTS := {
 	"dust_storm": {"name": "Dust storm", "first_day": 3, "cycle": 4, "start": 6.0, "hours": 13.0, "warn": 12.0,
 		"solar": 0.3, "trickle": 0.0, "haze": Color(0.78, 0.46, 0.22), "haze_strength": 0.75, "good": false,
-		"note": "solar down 70%"},
+		"note": "solar down 70%", "tip": "Charge your batteries!"},
 	"aurora": {"name": "Aurora night", "first_day": 2, "cycle": 5, "start": 21.0, "hours": 8.0, "warn": 0.0,
 		"solar": 1.0, "trickle": 0.0025, "haze": Color(0.45, 0.95, 0.75), "haze_strength": 0.0, "good": true,
-		"note": "batteries charge from the sky"},
+		"note": "batteries charge from the sky", "tip": ""},
+	# A few hours after dusk: shooting stars, and a rare deposit lands near the base (World.spawn_meteor). Harmless.
+	"meteor_shower": {"name": "Meteor shower", "first_day": 4, "cycle": 8, "start": 22.0, "hours": 3.0, "warn": 6.0,
+		"solar": 1.0, "trickle": 0.0, "haze": Color(0.95, 0.8, 0.6), "haze_strength": 0.0, "good": true,
+		"note": "a rare deposit lands near the base", "tip": "Watch the night sky."},
+	# Two days of lush growth: grow domes run faster.
+	"jungle_bloom": {"name": "Jungle bloom", "first_day": 5, "cycle": 8, "start": 6.0, "hours": 48.0, "warn": 12.0,
+		"solar": 1.0, "trickle": 0.0, "haze": Color(0.55, 0.9, 0.5), "haze_strength": 0.0, "good": true,
+		"note": "grow domes grow 50% faster", "tip": "Keep your grow domes watered.", "grow": 1.5},
 }
 
 const RAMP_HOURS := 1.0  # an event fades in and out over this long
@@ -56,7 +65,7 @@ static func first_day_of(seed_value: int, id: String, limit := 40) -> int:
 static func intensity(seed_value: int, id: String, hours: float) -> float:
 	var e: Dictionary = EVENTS[id]
 	var today := int(floorf(hours / HOURS_PER_DAY)) + 1
-	for day in [today, today - 1]:  # an event that began yesterday may run past midnight
+	for day in _days_back(id, today):  # an event that began earlier may run past midnight
 		if day < 1 or not is_on_day(seed_value, id, day):
 			continue
 		var begin := start_hour(id, day)
@@ -75,9 +84,11 @@ static func active_ids(seed_value: int, hours: float) -> Array[String]:
 	return out
 
 
-## The next event that has a warning and starts within its warning time: {id, in_hours}, or {}.
+## The event to warn about: one that has a warning and starts within its warning time, a hard one (storm)
+## before a good one, then the soonest. {id, in_hours}, or {}.
 static func warning(seed_value: int, hours: float) -> Dictionary:
 	var today := int(floorf(hours / HOURS_PER_DAY)) + 1
+	var best := {}
 	for id: String in EVENTS:
 		var warn: float = EVENTS[id].warn
 		if warn <= 0.0:
@@ -86,9 +97,13 @@ static func warning(seed_value: int, hours: float) -> Dictionary:
 			if not is_on_day(seed_value, id, day):
 				continue
 			var ahead := start_hour(id, day) - hours
-			if ahead > 0.0 and ahead <= warn:
-				return {"id": id, "in_hours": ahead}
-	return {}
+			if ahead <= 0.0 or ahead > warn:
+				continue
+			var better: bool = best.is_empty() or (not EVENTS[id].good and EVENTS[best.id].good) \
+				or (EVENTS[id].good == EVENTS[best.id].good and ahead < float(best.in_hours))
+			if better:
+				best = {"id": id, "in_hours": ahead}
+	return best
 
 
 # --- Effects --------------------------------------------------------------------
@@ -100,6 +115,16 @@ static func solar_mult(seed_value: int, hours: float) -> float:
 		var s := intensity(seed_value, id, hours)
 		if s > 0.0:
 			m *= lerpf(1.0, float(EVENTS[id].solar), s)
+	return m
+
+
+## Multiplier on grow dome speed (1 = no bloom).
+static func grow_mult(seed_value: int, hours: float) -> float:
+	var m := 1.0
+	for id: String in EVENTS:
+		var s := intensity(seed_value, id, hours)
+		if s > 0.0:
+			m *= lerpf(1.0, float(EVENTS[id].get("grow", 1.0)), s)
 	return m
 
 
@@ -125,19 +150,27 @@ static func haze(seed_value: int, hours: float) -> Dictionary:
 static func status_text(seed_value: int, hours: float) -> String:
 	for id in active_ids(seed_value, hours):
 		var e: Dictionary = EVENTS[id]
-		var end := fposmod(_event_start(seed_value, id, hours) + float(e.hours), HOURS_PER_DAY)
+		var end := fposmod(event_start(seed_value, id, hours) + float(e.hours), HOURS_PER_DAY)
 		return "%s until %02d:%02d: %s" % [e.name, int(end), int((end - floorf(end)) * 60.0), e.note]
 	var w := warning(seed_value, hours)
 	if not w.is_empty():
 		var e: Dictionary = EVENTS[w.id]
-		return "%s in %d h: %s. Charge your batteries!" % [e.name, int(ceilf(float(w.in_hours))), e.note]
+		return ("%s in %d h: %s. %s" % [e.name, int(ceilf(float(w.in_hours))), e.note, e.tip]).strip_edges()
 	return ""
 
 
+## Today and the days before it that a run of event `id` could still have begun on.
+static func _days_back(id: String, today: int) -> Array[int]:
+	var out: Array[int] = []
+	for back in range(int(ceilf(float(EVENTS[id].hours) / HOURS_PER_DAY)) + 1):
+		out.append(today - back)
+	return out
+
+
 ## Start hour of the run of event `id` that contains `hours` (the event must be on).
-static func _event_start(seed_value: int, id: String, hours: float) -> float:
+static func event_start(seed_value: int, id: String, hours: float) -> float:
 	var today := int(floorf(hours / HOURS_PER_DAY)) + 1
-	for day in [today, today - 1]:
+	for day in _days_back(id, today):
 		if day >= 1 and is_on_day(seed_value, id, day):
 			var begin := start_hour(id, day)
 			if hours >= begin and hours <= begin + float(EVENTS[id].hours):
@@ -153,6 +186,10 @@ static func solar_mult_now() -> float:
 
 static func trickle_now() -> float:
 	return trickle(world_seed, GameClock.absolute_hours())
+
+
+static func grow_mult_now() -> float:
+	return grow_mult(world_seed, GameClock.absolute_hours())
 
 
 static func haze_now() -> Dictionary:

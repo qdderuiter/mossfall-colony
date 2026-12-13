@@ -69,6 +69,10 @@ func status_text() -> String:
 	return "Output full" if is_full() else super()
 
 
+func use_hint(_player: Player) -> String:
+	return "Space: take the %s" % Items.item_name(item_id()).to_lower() if storage.count(item_id()) > 0 else ""
+
+
 func interact(player: Player) -> String:
 	return collect_output(player, item_id(), "Drill is still working")
 

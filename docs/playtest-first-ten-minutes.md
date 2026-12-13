@@ -58,19 +58,20 @@ comes in under a minute, nothing is out of reach: pacing is fine. What was wrong
    `PowerGrid.shortage_hint`, shown in the "Built ..." message.
 5. **Goal rewards vanished into the crash pod unannounced.** The toast said "+4 iron plate" but the plates
    sit in the pod's storage (or on the ground next to it when full) and Space on a crate/pod with hands full
-   *stores* everything instead of taking. *Fixed:* the toast now ends "at the crash pod". (Not changed: the
-   pod/crate take-all-or-store-all behaviour; with empty hands Space takes everything out.)
+   *stores* everything instead of taking. *Fixed:* the toast now ends "at the crash pod". (#152: with full hands Space on a crate/pod now takes, and the target tag says what Space will do.)
 
-## Other dead ends and slow spots seen (not fixed, for later)
+## Other dead ends and slow spots seen
 
-- A drone hub empties smelter output into the crate or pod; the player must fetch plates there. It is explained
-  nowhere. A "plates are in the crate" line on the hub hint would help.
+Issue #152 fixed the drone hub / crate, chapter gating, Space-with-full-hands and recipe-panel items below (marked FIXED); the rest stays for later.
+
+- FIXED (#152): A drone hub empties smelter output into the crate or pod; the player must fetch plates there. The hub and
+  smelter tags now say "Drones carry output to a crate or the pod".
 - "Have drones carry 20 items" completes 3 s after the hub is built (existing stock gets hauled): trivial goal.
-- Chapter gating hides the solar goal until a crate is built; the player who builds solar early gets credit later,
+- FIXED (#152, goal line note): Chapter gating hides the solar goal until a crate is built; the player who builds solar early gets credit later,
   which is fine, but nothing tells them the chapter is waiting on the crate.
 - "Keep power above half through a night" is reached with solar plus the pod alone (ratio 0.75 at night); the battery
   is not needed for the first night, so the goal's hint ("Batteries carry the grid") is slightly off.
-- The smelter's first-plate hint is right (Space with ore loads, Space again collects), but Space on a machine with
+- FIXED (#152, the tag says "Needs iron ore. Space again picks a recipe", the panel says "Esc or B closes"): The smelter's first-plate hint is right (Space with ore loads, Space again collects), but Space on a machine with
   empty hands and nothing to take opens the recipe panel, which freezes movement until Esc.
 
 ## Notes for Codex (art / models, not done here)

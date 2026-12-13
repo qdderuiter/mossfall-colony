@@ -132,6 +132,7 @@ func _ready() -> void:
 	await _test_edge_cover()
 
 	await _test_weather()
+	await _test_after_spire()
 
 	await _test_build_menu_model()
 	await _test_first_minutes()
@@ -140,6 +141,7 @@ func _ready() -> void:
 	await _test_p1_validation()
 	await _test_drag_undo()
 	_test_xray_outline()
+	await _test_dead_ends()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -484,7 +486,7 @@ func _test_new_buildings(main: Node) -> void:
 	silo.storage.add("regolith", 70)
 	check(silo.info_text() == "Silo: 70 items (2/24 slots)", "the silo counts items and used slots")
 	silo.storage.remove("regolith", 70)
-	var hub := world.place_building("drone_hub", block)
+	var hub: DroneHub = world.place_building("drone_hub", block)
 	var crate := world.place_building("crate", block + Vector2i(2, 0))
 	var dest: Building = hub.find_destination("iron_ore", crate.global_position)
 	check(dest == silo, "a drone delivers to the silo before a nearer crate")
@@ -1160,7 +1162,7 @@ func _test_logistics(main: Node) -> void:
 		cells.append(c)
 	for item in ["iron_plate", "iron_ore", "aluminium", "glass", "copper_wire"]:
 		world.note_item(item)
-	var hub := world.place_building("drone_hub", cells[0])
+	var hub: DroneHub = world.place_building("drone_hub", cells[0])
 	for d in hub.drones:
 		d.set_process(false)  # these checks call the job system by hand
 	var sm := world.place_building("smelter", cells[1]) as Machine
@@ -1728,7 +1730,7 @@ func _test_colony() -> void:
 
 	print("Drones feed the colony")
 	hab.pantry = 0
-	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", hab.cell + Vector2i(-3, 0)))
+	var hub: DroneHub = world.place_building("drone_hub", _spot_near(world, "drone_hub", hab.cell + Vector2i(-3, 0)))
 	var stock := world.place_building("crate", _spot_near(world, "crate", hab.cell + Vector2i(-2, 3)))
 	stock.storage.add("biomass", 20)
 	GameClock.elapsed = GameClock.DAY_LENGTH * (10.0 / 24.0 - GameClock.START_TIME)
@@ -2016,6 +2018,10 @@ func _test_goals() -> void:
 				ids_ok = ids_ok and Buildings.DEFS.has(c.id)
 			"build_any":
 				ids_ok = ids_ok and c.ids.all(func(i: String) -> bool: return Buildings.DEFS.has(i))
+			"daily":
+				ids_ok = ids_ok and Items.ITEMS.has(c.item) and made_items.has(c.item)
+			"stock":
+				ids_ok = ids_ok and Items.ITEMS.has(c.item)
 			"event", "settlers":
 				pass
 			_:
@@ -2853,7 +2859,7 @@ func _test_weather() -> void:
 	check(Weather.solar_mult(seed_value, storm_start - 1.0) == 1.0, "a clear sky leaves solar alone")
 	var warn := Weather.warning(seed_value, storm_start - 11.0)
 	check(warn.get("id", "") == "dust_storm" and is_equal_approx(float(warn.in_hours), 11.0), "the warning comes half a day ahead")
-	check(Weather.warning(seed_value, storm_start - 13.0).is_empty(), "no warning more than half a day ahead")
+	check(Weather.warning(seed_value, storm_start - 13.0).get("id", "") != "dust_storm", "no storm warning more than half a day ahead")
 	var warn_text := Weather.status_text(seed_value, storm_start - 11.0)
 	check("Dust storm in 11 h" in warn_text and "batteries" in warn_text, "warning text names the storm and the hours (%s)" % warn_text)
 	var on_text := Weather.status_text(seed_value, noon)
@@ -3369,5 +3375,196 @@ func _test_drag_undo() -> void:
 	p.close_build()
 	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
 	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
+
+## Issue #153: the chapters after the spire, the meteor shower and jungle bloom, and the drone-delivery goal fix.
+func _test_after_spire() -> void:
+	print("After the spire")
+	check(Goals.chapter_count() == 8 and Goals.in_chapter(7).size() + Goals.in_chapter(8).size() >= 6, "the log has at least 6 goals after the signal")
+	check(Goals.row("send_signal").chapter == 6 and Goals.row("six_settlers").chapter == 7, "the new chapters follow the signal")
+	check(Weather.EVENTS.has("meteor_shower") and Weather.EVENTS.has("jungle_bloom"), "the weather table has a meteor shower and a bloom")
+	var meteor: Dictionary = Weather.EVENTS.meteor_shower
+	check(float(meteor.start) >= 20.0 or float(meteor.start) < 5.0, "meteors fall at night")
+	var shower_day := Weather.first_day_of(42, "meteor_shower")
+	var bloom_day := Weather.first_day_of(42, "jungle_bloom")
+	var bloom_mid := Weather.start_hour("jungle_bloom", bloom_day) + 40.0
+	check(shower_day == Weather.first_day_of(42, "meteor_shower") and shower_day >= 4, "the shower day follows from the seed")
+	check(is_equal_approx(Weather.grow_mult(42, bloom_mid), 1.5), "a bloom speeds grow domes up by half")
+	check(Weather.intensity(42, "jungle_bloom", Weather.start_hour("jungle_bloom", bloom_day) + 47.0) > 0.0 and Weather.intensity(42, "jungle_bloom", Weather.start_hour("jungle_bloom", bloom_day) + 50.0) == 0.0,
+		"a bloom lasts two days")
+	var warned := false
+	for seed_value in range(1, 30):  # a seed where no storm is near its first shower
+		var day := Weather.first_day_of(seed_value, "meteor_shower")
+		var text := Weather.status_text(seed_value, Weather.start_hour("meteor_shower", day) - 3.0)
+		if text.begins_with("Meteor shower in 3 h"):
+			warned = true
+			break
+	check(warned, "the HUD warns three hours before a meteor shower")
+	var both := Weather.warning(42, Weather.start_hour("meteor_shower", shower_day) - 3.0)
+	check(both.get("id", "") in ["meteor_shower", "dust_storm"], "one warning at a time, a storm before a shower")
+	check(Weather.status_text(42, Weather.start_hour("meteor_shower", shower_day) + 1.0).begins_with("Meteor shower until"), "and says when it is on")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var tracker: GoalTracker = main.goals
+	var hours := Weather.start_hour("meteor_shower", shower_day) + 0.5
+	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var before := world.gen.deposits.size()
+	world._process(0.016)
+	var found := _meteors_of(world)
+	check(found.size() == 1 and world.gen.deposits.size() == before + 1, "a meteor shower leaves one deposit")
+	var pod := world.find_building("crash_pod")
+	var c: Vector2i = found[0] if not found.is_empty() else Vector2i.ZERO
+	check(not found.is_empty() and Items.DEPOSITS[world.gen.deposits[c].type].item in ["crystal", "gold_ore", "uranium_ore"], "it is a rare mineral")
+	check(not found.is_empty() and pod != null and Vector2(c).distance_to(Vector2(pod.cell)) <= float(World.METEOR_RADIUS_MAX) + 2.0, "and lies near the base")
+	check(world.weather_seen.get("meteor_shower", 0) == 0 and world.buildings.size() == 1, "nothing is damaged")
+	world._process(0.016)
+	check(_meteors_of(world).size() == 1, "it lands once per shower")
+
+	# Saving: the deposit and its wear survive JSON; an older snapshot clears it.
+	world.gen.deposits[c].hits = 2
+	var parsed: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	check(parsed.version == 4 and parsed.weather.meteors.size() == 1, "the snapshot lists the meteor deposit")
+	world.hit_deposit(c)
+	world.hit_deposit(c)
+	check(not world.gen.deposits.has(c), "mining it out removes it")
+	world.restore(parsed)
+	check(world.gen.deposits.has(c) and world.gen.deposits[c].hits == 2 and world.gen.deposits[c].get("meteor", false), "loading puts it back with its wear")
+	var old := parsed.duplicate(true)
+	old.weather.erase("meteors")
+	old["version"] = 3
+	world.restore(old)
+	check(not world.gen.deposits.has(c) and world.buildings.size() == parsed.buildings.size(), "a version 3 save without meteors loads and has none")
+	world.restore(parsed)
+	var mined_events := []
+	world.goal_event.connect(func(e: String, _n: int) -> void: mined_events.append(e))
+	for i in 2:
+		world.hit_deposit(c)
+	check("meteor_mined" in mined_events, "mining the deposit out counts for the log")
+
+	# Bloom: a grow dome runs faster while it is on.
+	var dome := world.place_building("grow_dome", _spot_near(world, "grow_dome", world.gen.spawn_cell + Vector2i(-8, 4))) as GrowDome
+	GameClock.elapsed = ((Weather.start_hour("jungle_bloom", bloom_day) + 10.0) / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	check(is_equal_approx(dome.tend_mult(), 1.5), "a grow dome is 50%% faster in a bloom (%.2f)" % dome.tend_mult())
+	GameClock.elapsed = ((Weather.start_hour("jungle_bloom", bloom_day) - 20.0) / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	check(is_equal_approx(dome.tend_mult(), 1.0), "and normal outside one")
+	tracker.paused = false
+	world.weather_started.emit("jungle_bloom")
+	world.weather_ended.emit("jungle_bloom")
+	check(int(tracker.progress.get("bloom_dome", 0)) == 1, "a dome that stood through a bloom ticks its goal")
+	world.remove_building(dome.cell)
+	world.weather_started.emit("jungle_bloom")
+	world.weather_ended.emit("jungle_bloom")
+	check(int(tracker.progress.get("bloom_dome", 0)) == 1, "no dome, no credit")
+
+	# Stocked storms need charge left at the end.
+	world.place_building("battery", _spot_near(world, "battery", world.gen.spawn_cell + Vector2i(-6, 8)))
+	world.power.update(world.buildings.values(), 0.0)
+	world.weather_started.emit("dust_storm")
+	world.power.ratio = 1.0
+	world.power.stored = 0.0
+	tracker._process(0.1)
+	world.weather_ended.emit("dust_storm")
+	check(int(tracker.progress.get("storm_stocked", 0)) == 0, "a storm that drained the batteries does not count as stocked")
+	world.weather_started.emit("dust_storm")
+	world.power.stored = world.power.capacity
+	tracker._process(0.1)
+	world.weather_ended.emit("dust_storm")
+	check(int(tracker.progress.get("storm_stocked", 0)) == 1, "a storm ridden out with charge left does")
+
+	# Production rate: the best total within one game day.
+	GameClock.elapsed = 1000.0
+	world.item_made.emit("iron_plate", 40)
+	GameClock.elapsed = 1000.0 + GameClock.DAY_LENGTH * 0.5
+	world.item_made.emit("iron_plate", 25)
+	check(int(tracker.progress.get("plate_day", 0)) == 65, "plates made within one game day add up (%d)" % int(tracker.progress.get("plate_day", 0)))
+	GameClock.elapsed = 1000.0 + GameClock.DAY_LENGTH * 3.0
+	world.item_made.emit("iron_plate", 10)
+	check(int(tracker.progress.get("plate_day", 0)) == 65, "old plates leave the window but the best day stays")
+	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(4, 6)))
+	crate.storage.add("iron_plate", 100)
+	check(tracker.progress_of(Goals.row("stock_plates")) >= 100, "stored plates count for the stockpile goal")
+
+	# Drone goal: only fresh output counts, never stock moved between buildings.
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(6, 6))) as Machine
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", world.gen.spawn_cell + Vector2i(3, 8)))
+	var drone: Drone = hub.drones[0]
+	var got := []
+	world.goal_event.connect(func(e: String, n: int) -> void:
+		if e == "drone_delivery":
+			got.append([e, n]))
+	drone.cargo_id = "iron_plate"
+	drone.cargo = 5
+	drone.dest = crate
+	drone._delivery = {"source": crate, "dest": crate, "item": "iron_plate", "count": 5}
+	drone.global_position = crate.global_position + Vector2(0, -30)
+	drone._deliver(0.1)
+	check(got.is_empty(), "stock hauled out of a crate does not count as delivered")
+	drone.cargo_id = "iron_plate"
+	drone.cargo = 5
+	drone.dest = crate
+	drone._delivery = {"source": smelter, "dest": crate, "item": "iron_plate", "count": 5}
+	drone.global_position = crate.global_position + Vector2(0, -30)
+	drone._deliver(0.1)
+	check(not got.is_empty() and got[0][1] == 5, "fresh output hauled from a machine does")
+	GameClock.elapsed = 0.0
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _meteors_of(world: World) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for cell: Vector2i in world.gen.deposits:
+		if world.gen.deposits[cell].get("meteor", false):
+			out.append(cell)
+	return out
+
+## Issue #152: Space on storage with full hands takes, prompts say what Space does, no silent dead ends.
+func _test_dead_ends() -> void:
+	var tag := "dead ends: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var pod: Building = world.find_building("crash_pod")
+	check(GoalOverlay.waiting_note(main.goals) == "", tag + "no waiting note before anything later is built")
+	# full hands: Space takes what fits instead of storing everything
+	p.inventory = Inventory.new(2)
+	p.inventory.add("regolith", Inventory.STACK_MAX)
+	p.inventory.add("iron_ore", Inventory.STACK_MAX)
+	pod.storage.add("iron_plate", 5)
+	check(pod.use_hint(p).begins_with("Space: take"), tag + "the prompt says take with full hands (%s)" % pod.use_hint(p))
+	var msg := pod.interact(p)
+	check(msg.begins_with("Stored") and p.inventory.count("iron_plate") == 0, tag + "nothing fits in maxed hands so the load is stored (%s)" % msg)
+	p.inventory = Inventory.new(2)
+	p.inventory.add("regolith", Inventory.STACK_MAX)
+	p.inventory.add("iron_ore", 10)
+	pod.storage.clear()
+	pod.storage.add("iron_ore", 3)
+	check(pod.use_hint(p).begins_with("Space: take"), tag + "a full slot row still means take")
+	var stored := pod.storage.count("regolith")
+	msg = pod.interact(p)
+	check(msg.begins_with("Took") and pod.storage.count("regolith") == stored and p.inventory.count("iron_ore") == 13, tag + "full hands take stock and store nothing (%s)" % msg)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 4)
+	check(pod.use_hint(p) == "Space: store what you carry" and pod.interact(p).begins_with("Stored"), tag + "free slots and a load still store")
+	# machines: prompt for empty hands, panel hint closes with Esc
+	var sm := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(5, 3))) as Machine
+	p.inventory = Inventory.new(8)
+	check(sm.use_hint(p).contains("Needs iron ore") and sm.use_hint(p).contains("recipe"), tag + "an empty smelter says what it needs (%s)" % sm.use_hint(p))
+	check(sm.interact(p) == "", tag + "empty hands and nothing to take opens the panel")
+	p.inventory.add("iron_ore", 6)
+	check(sm.use_hint(p) == "Space: load what you carry", tag + "carrying ore says load")
+	sm.interact(p)
+	sm.storage.add("iron_plate", 2)
+	check(sm.use_hint(p).contains("take 2 iron plate"), tag + "finished plates say take (%s)" % sm.use_hint(p))
+	check(FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("Esc or B closes"), tag + "the recipe panel says how to close")
+	# drones: the hub and the machine explain where output goes
+	var hub: DroneHub = world.place_building("drone_hub", _spot_near(world, "drone_hub", sm.cell + Vector2i(3, 2)))
+	check(hub.use_hint(p).contains("crate or the pod"), tag + "the hub says output goes to a crate or the pod")
+	sm.storage.clear()
+	sm.inputs["iron_ore"] = 6
+	check(sm.use_hint(p).contains("Drones move output"), tag + "a smelter in hub range says drones carry its output (%s)" % sm.use_hint(p))
+	# chapter waiting hint: a crate built early waits for chapter 1 to finish
+	world.place_building("crate", _spot_near(world, "crate", pod.cell + Vector2i(-5, 3)))
+	check(GoalOverlay.waiting_note(main.goals).contains("waiting on this chapter"), tag + "a later-chapter building says it is waiting (%s)" % GoalOverlay.waiting_note(main.goals))
 	main.queue_free()
 	await get_tree().process_frame

@@ -177,6 +177,39 @@ func interact(player: Player) -> String:
 	return " / ".join(msgs)
 
 
+## "Space: ..." for the tag: load what is carried, take finished goods, or open the recipe list.
+func use_hint(player: Player) -> String:
+	var goods: PackedStringArray = []
+	for stack in storage.stacks():
+		if stack != null:
+			goods.append("%d %s" % [stack.count, Items.item_name(stack.id).to_lower()])
+	var loads := false
+	for item: String in _recipe().get("in", {}):
+		if player.inventory.count(item) > 0 and inputs.get(item, 0) < input_cap(item):
+			loads = true
+	if not goods.is_empty():
+		return "Space: take %s" % ", ".join(goods) + (" and load" if loads else "")
+	if loads:
+		return "Space: load what you carry"
+	var out := ""
+	if world and not world.buildings.is_empty() and _hub_in_range():
+		out = ". Drones move output to a crate or the pod"
+	if not has_inputs():
+		var need: PackedStringArray = []
+		for item: String in _recipe().get("in", {}):
+			if inputs.get(item, 0) < _recipe().get("in", {})[item]:
+				need.append(Items.item_name(item).to_lower())
+		return "Needs %s. Space again picks a recipe" % " and ".join(need) + out if not need.is_empty() else "Space: pick a recipe"
+	return "Space: pick a recipe (Esc closes)" + out
+
+
+func _hub_in_range() -> bool:
+	for b: Building in world.buildings.values():
+		if b is DroneHub and b.in_range(self):
+			return true
+	return false
+
+
 func info_text() -> String:
 	var parts: PackedStringArray = []
 	for item: String in _recipe().get("in", {}):
