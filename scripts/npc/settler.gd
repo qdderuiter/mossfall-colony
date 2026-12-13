@@ -17,6 +17,9 @@ const LAYER_SETTLER := 2  # collision layer bit
 var settler_name := ""
 var suit_color := Color.WHITE
 var accent_color := Color.WHITE
+var traits: Array[String] = []  # ids in SettlerTraits.TRAITS, two per settler
+var like := ""  # id in SettlerTraits.LIKES, the decor this settler likes
+var visitor := false  # waiting in the yard for the player to accept (no home yet)
 var home: Habitat
 var colony: Colony
 var world: World
@@ -45,10 +48,10 @@ func _process(delta: float) -> void:
 	step(GameClock.scaled(delta))
 
 
-## Does the day plan say work now (07:00 to 19:00)?
+## Does the day plan say work now (07:00 to 19:00, moved by Early bird and Night owl)?
 func is_work_time() -> bool:
 	var hours := GameClock.time_of_day() * 24.0
-	return hours >= WORK_START and hours < WORK_END
+	return hours >= SettlerTraits.work_start(traits, WORK_START) and hours < SettlerTraits.work_end(traits, WORK_END)
 
 
 ## Needs met: fed, with a home to return to.
@@ -183,11 +186,11 @@ func _local(world_pos: Vector2) -> Vector2:
 	return get_parent().to_local(world_pos) if get_parent() else world_pos
 
 
-## Name, tint, home habitat cell and hunger as JSON-safe data. Where the settler stands is not saved:
+## Name, tint, traits, liked item, home habitat cell and hunger as JSON-safe data. Where the settler stands is not saved:
 ## it wakes at home and walks out again with the day plan.
 func to_save() -> Dictionary:
 	return {"name": settler_name, "suit": suit_color.to_html(false), "accent": accent_color.to_html(false),
-		"home": [home.cell.x, home.cell.y], "hungry": hungry}
+		"traits": traits, "like": like, "home": [home.cell.x, home.cell.y], "hungry": hungry}
 
 
 ## The unmet need, "Hungry"; "" when all is well.
@@ -202,5 +205,34 @@ func needs_text() -> String:
 
 ## Name and state in one line, for the tag and for using the settler.
 func status_text() -> String:
+	if visitor:
+		return "%s: new arrival, waiting for a bed" % settler_name
 	var what := "at home" if at_home else ("tending the %s" % job.display_name() if job != null and is_tending(job) else "outside")
 	return "%s: %s, %s" % [settler_name, what, needs_text()]
+
+
+## Takes a generated identity ({name, traits, like, suit, accent}) as this settler's own.
+func apply_identity(d: Dictionary) -> void:
+	settler_name = d.name
+	traits.assign(d.traits)
+	like = d.like
+	suit_color = d.suit
+	accent_color = d.accent
+
+
+## Old saves have no traits: derive them from the name so they are the same every load.
+func derive_identity() -> void:
+	var d := SettlerTraits.from_name(settler_name)
+	traits.assign(d.traits)
+	like = d.like
+
+
+## What the settler is doing right now, for the card.
+func activity_text() -> String:
+	if visitor:
+		return "waiting in the yard"
+	if at_home:
+		return "resting at home"
+	if job != null and is_tending(job):
+		return "tending the %s" % job.display_name()
+	return "walking to the %s" % job.display_name() if job != null else "looking around"

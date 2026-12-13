@@ -8,6 +8,7 @@ extends Node
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
+## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
@@ -277,6 +278,7 @@ func _demo_base(main: Node) -> void:
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
+		_demo_card(main, args.get("card", ""))
 	if args.has("spire"):
 		_demo_spire(main, float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
@@ -329,6 +331,18 @@ func _demo_settlers(main: Node, count: int) -> void:
 	var smelter := world.find_building("smelter")  # the settlers walk over to tend it: frame both
 	var mid := (world.center_of(hab.door_cell()) + (smelter.global_position if smelter else world.center_of(hab.door_cell()))) / 2.0
 	p.global_position = mid + Vector2(0, World.TILE)
+
+
+## Opens the settler card (card=settler) or lets a visitor arrive in the yard and opens its card (card=visitor).
+func _demo_card(main: Node, kind: String) -> void:
+	var colony: Colony = main.world.colony
+	if kind == "visitor":
+		colony._next_arrival_day = 0
+		var v := colony.arrive()
+		if not v.is_empty():
+			main.hud.show_settler(v[0])
+	elif kind == "settler" and not colony.settlers.is_empty():
+		main.hud.show_settler(colony.settlers[0])
 
 
 ## Puts the player in front of a free spot (or the water with ghost_bad=1) placing `id`.

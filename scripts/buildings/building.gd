@@ -96,15 +96,18 @@ func can_be_tended() -> bool:
 ## Speed multiplier: TEND_BONUS while the assigned settler stands within a cell of the footprint, else 1.
 func tend_mult() -> float:
 	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
-		return TEND_BONUS
+		return TEND_BONUS + SettlerTraits.tend_bonus(tended_by.traits, id)
 	return 1.0
 
 
-## "Tended by Mira" while someone works here, "" otherwise.
+## "Tended by Mira (+25% Green thumb)" while someone works here, "" otherwise.
 func tended_text() -> String:
 	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
-		return "Tended by " + tended_by.settler_name
+		var bonus := SettlerTraits.bonus_text(tended_by.traits, id)
+		return "Tended by " + tended_by.settler_name + (" (%s)" % bonus if bonus != "" else "")
 	return ""
+
+
 ## "+25% sunny flat" while a zone bonus is active, for info lines.
 func bonus_text() -> String:
 	return Buildings.zone_bonus_text(id, world.gen, cells())

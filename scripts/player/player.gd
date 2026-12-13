@@ -5,6 +5,7 @@ extends CharacterBody2D
 
 signal message(text: String)
 signal machine_panel_changed
+signal settler_card_requested(s: Settler)  # a settler was used: the HUD opens its card
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
 ## PLACING: a building is chosen and follows the cursor.
@@ -47,6 +48,7 @@ var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse o
 var menu: BuildMenu  # set by the HUD
 var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
 var panel_index := 0
+var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
 var sprite: ColonistSprite
 var _prefix := "p1_"
@@ -250,6 +252,13 @@ func _process_normal(delta: float) -> void:
 				open_panel(b)
 				message.emit("Pick a recipe, Esc closes")
 		elif Input.is_action_just_pressed(_prefix + "next"):
+			var home := world.building_at(target_cell)
+			var alt := home.alt_interact(self)
+			if alt != "":
+				message.emit(alt)
+			elif home is Habitat and not (home as Habitat).residents.is_empty():  # E on a habitat: the residents' cards
+				_card_turn = (_card_turn + 1) % (home as Habitat).residents.size()
+				settler_card_requested.emit((home as Habitat).residents[_card_turn])
 			var target := world.building_at(target_cell)
 			var alt := target.request_interact(self) if Input.is_key_pressed(KEY_SHIFT) else target.alt_interact(self)
 			if alt != "":
@@ -261,7 +270,9 @@ func _process_normal(delta: float) -> void:
 	elif world and world.colony.settler_at(target_cell) != null and world.deposit_at(target_cell).is_empty():
 		mine_progress = 0.0
 		if Input.is_action_just_pressed(_prefix + "use"):
-			message.emit(world.colony.settler_at(target_cell).status_text())
+			var who := world.colony.settler_at(target_cell)
+			message.emit(who.status_text())
+			settler_card_requested.emit(who)
 	else:
 		_process_use(delta)
 

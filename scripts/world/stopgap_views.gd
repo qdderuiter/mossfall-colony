@@ -93,6 +93,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	for b: Building in world.buildings.values():
 		_on_building_placed(b)
 	world.colony.settler_added.connect(add_settler)
+	world.colony.visitor_arrived.connect(add_settler)
 	world.colony.settler_removed.connect(_remove_settler)
 	for s in world.colony.settlers:
 		add_settler(s)
@@ -452,6 +453,8 @@ func add_player(p: Player) -> void:
 
 ## A settler is the colonist model in its own tint, hidden while indoors.
 func add_settler(s: Settler) -> void:
+	if _settlers.has(s):  # a visitor already stands in the yard when it moves in
+		return
 	var m := ModelLoader.instance(Characters.MODEL)
 	ModelLoader.tint_colonist(m, s.suit_color, s.accent_color)
 	m.name = "Settler_%s" % s.settler_name
