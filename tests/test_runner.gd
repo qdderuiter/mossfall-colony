@@ -4198,6 +4198,8 @@ func _test_drone_controls() -> void:
 	check(silo_b.filters == (["iron_plate"] as Array[String]) and silo_b.priority == Building.PRIORITY_NORMAL and silo_b.request.is_empty(), "an old save with one silo filter loads as a one item filter")
 	crate_b.from_save({"id": "crate", "cell": [0, 0], "rot": 0})
 	check(crate_b.filters.is_empty() and crate_b.request.is_empty(), "an old crate save loads with no filters")
+	main.queue_free()  # a leftover game would answer the next test's key presses
+	await get_tree().process_frame
 ## Issue #185: production and power statistics (Stats), the G panel, one counter source for daily goals, saving.
 func _test_stats() -> void:
 	var tag := "stats: "

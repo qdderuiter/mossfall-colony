@@ -112,6 +112,9 @@ func _ready() -> void:
 	_help.add_theme_stylebox_override("normal", _glass(8, 0.6))
 	add_child(_help)
 	_build_weather_label()
+	alert_strip = AlertStrip.new()
+	alert_strip.message.connect(show_message)
+	add_child(alert_strip)
 	settler_card = SettlerCard.new()
 	settler_card.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	settler_card.position = Vector2(CARD_MARGIN, CARD_TOP)
@@ -148,9 +151,6 @@ func _on_visitor_arrived(s: Settler) -> void:
 
 func _on_visitor_asked(s: Settler) -> void:
 	show_message("%s is still waiting for a bed" % s.settler_name)
-	alert_strip = AlertStrip.new()
-	alert_strip.message.connect(show_message)
-	add_child(alert_strip)
 
 
 ## The sky line under the help badge: a storm warning half a day ahead, or the event that is on.
@@ -290,7 +290,7 @@ func _process(delta: float) -> void:
 		top_bar.grid = players[0].world.power
 		top_bar.focus = players[0].world.building_at(players[0].target_cell)
 	_update_weather()
-	if alert_strip.world == null and not players.is_empty():
+	if alert_strip != null and alert_strip.world == null and not players.is_empty():  # a bare HUD in a test has no strip
 		alert_strip.world = players[0].world
 	_update_status_toasts(delta)
 	_panel.queue_redraw()
