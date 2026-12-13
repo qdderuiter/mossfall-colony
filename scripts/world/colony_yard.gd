@@ -46,6 +46,10 @@ const DEPTH_M := 2.4  # projection depth, centred on the ground height at the ti
 const FADE_M := 0.4  # upper and lower fade of the projection
 const NOISE_SEED := 4242  # offset added to the world seed
 
+## Emitted after soil tiles were rebuilt, with the cell rectangle of each tile (so neighbours such as the meadow
+## scatter can refresh what they read from the soil, trails included).
+signal tiles_rebuilt(rects: Array[Rect2i])
+
 var world: World
 var terrain: TerrainView
 var _noise: FastNoiseLite
@@ -80,10 +84,13 @@ func rebuild_dirty() -> void:
 		_refresh_trails()
 	if _dirty.is_empty():
 		return
+	var rects: Array[Rect2i] = []
 	for t: Vector2i in _dirty:
 		_build_tile(t)
+		rects.append(Rect2i(t * TILE_CELLS, Vector2i(TILE_CELLS, TILE_CELLS)))
 	_dirty.clear()
 	_compose()
+	tiles_rebuilt.emit(rects)
 
 
 ## Rebuilds the whole yard from the current buildings (used after loading and by tests).

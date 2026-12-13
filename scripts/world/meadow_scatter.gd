@@ -112,6 +112,8 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	for cy in n:
 		for cx in n:
 			_build_edge_chunk(Vector2i(cx, cy))
+	if yard != null:
+		yard.tiles_rebuilt.connect(_on_yard_tiles_rebuilt)
 
 
 ## Number of plants drawn in total (for tests and the frame cost check).
@@ -369,6 +371,17 @@ func _flush_edge() -> void:
 	for chunk: Vector2i in _edge_pending:
 		_build_edge_chunk(chunk)
 	_edge_pending.clear()
+
+
+## Trails and rims move with the buildings, so any chunk under a rebuilt soil tile reads new soil.
+func _on_yard_tiles_rebuilt(rects: Array[Rect2i]) -> void:
+	for r in rects:
+		for cell: Vector2i in [r.position, r.end - Vector2i.ONE]:
+			_edge_pending[_chunk_of(cell)] = true
+		for cell: Vector2i in [Vector2i(r.position.x, r.end.y - 1), Vector2i(r.end.x - 1, r.position.y)]:
+			_edge_pending[_chunk_of(cell)] = true
+	if not _edge_pending.is_empty():
+		_flush_edge.call_deferred()
 
 
 func _soil(cell: Vector2i) -> float:
