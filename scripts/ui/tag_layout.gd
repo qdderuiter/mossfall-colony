@@ -15,20 +15,21 @@ static func resolve(wanted: Array[Rect2], obstacles: Array[Rect2], bounds: Rect2
 	for want in wanted:
 		var r := _clamp(want, bounds)
 		var tries := 0
-		while tries < MAX_TRIES and _blocked(r, placed, obstacles):
+		while tries < MAX_TRIES and blocked(r, placed, obstacles):
 			r.position.y -= STEP
 			tries += 1
 		if r.position.y < bounds.position.y:  # ran off the top: go below the original spot instead
 			r = _clamp(want, bounds)
 			tries = 0
-			while tries < MAX_TRIES and _blocked(r, placed, obstacles):
+			while tries < MAX_TRIES and blocked(r, placed, obstacles):
 				r.position.y += STEP
 				tries += 1
 		placed.append(_clamp(r, bounds))
 	return placed
 
 
-static func _blocked(r: Rect2, placed: Array[Rect2], obstacles: Array[Rect2]) -> bool:
+## True if `r` (with the gap) overlaps a placed rect or an obstacle.
+static func blocked(r: Rect2, placed: Array[Rect2], obstacles: Array[Rect2]) -> bool:
 	var grown := r.grow(GAP * 0.5)
 	for o in placed:
 		if grown.intersects(o.grow(GAP * 0.5)):
@@ -43,4 +44,20 @@ static func _clamp(r: Rect2, bounds: Rect2) -> Rect2:
 	var out := r
 	out.position.x = clampf(r.position.x, bounds.position.x, maxf(bounds.position.x, bounds.end.x - r.size.x))
 	out.position.y = clampf(r.position.y, bounds.position.y, maxf(bounds.position.y, bounds.end.y - r.size.y))
+	return out
+
+
+## The `cap` most important of the wanted always-on name tags: lower `rank` first (buildings 0, deposits 1,
+## trees 2, items 3), then nearer `dist`. Each candidate is a Dictionary with at least `rank` and `dist`.
+static func pick(candidates: Array[Dictionary], cap: int) -> Array[Dictionary]:
+	var sorted := candidates.duplicate()
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.rank != b.rank:
+			return a.rank < b.rank
+		return a.dist < b.dist)
+	var out: Array[Dictionary] = []
+	for c in sorted:
+		if out.size() >= cap:
+			break
+		out.append(c)
 	return out

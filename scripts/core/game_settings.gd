@@ -6,6 +6,7 @@ const PATH := "user://settings.cfg"
 static var master_volume: float = 0.8
 static var fullscreen: bool = true
 static var vsync: bool = true
+static var always_names: bool = false  # keep name tags of everything near the camera on screen (key N)
 
 
 static func load_and_apply() -> void:
@@ -14,6 +15,7 @@ static func load_and_apply() -> void:
 		master_volume = cfg.get_value("audio", "master_volume", master_volume)
 		fullscreen = cfg.get_value("display", "fullscreen", fullscreen)
 		vsync = cfg.get_value("display", "vsync", vsync)
+		always_names = cfg.get_value("ui", "always_names", always_names)
 	apply()
 
 
@@ -33,4 +35,5 @@ static func save() -> void:
 	cfg.set_value("audio", "master_volume", master_volume)
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("display", "vsync", vsync)
+	cfg.set_value("ui", "always_names", always_names)
 	cfg.save(PATH)

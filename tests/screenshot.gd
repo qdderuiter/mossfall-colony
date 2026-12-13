@@ -14,6 +14,7 @@ extends Node
 ## build_menu=1 opens the build panel (tab=<gather|make|power|base> focuses that group).
 ## xray=0 turns the see-through colonist outline off.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
+## names=1 turns "always show names" on for the shot (not saved).
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
 ## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
 ## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
@@ -57,6 +58,7 @@ func _ready() -> void:
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
 	var colony: bool = args.get("colony", "0") == "1"
+	GameSettings.always_names = args.get("names", "0") == "1"
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
 		for mi in ModelLoader.mesh_instances(main):
 			mi.material_overlay = null
