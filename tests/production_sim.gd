@@ -22,6 +22,9 @@ const SPIRE_DAYS_MAX := 10.0
 const TRIP_DAYS_PER_RAW := 0.25  # game days to find, tap and haul one new raw resource (the exploring part)
 const CHAIN_DUTY := 0.5  # share of a day a machine really runs (power gaps, feeding)
 const CHAIN_MACHINES := {"smelter": 1, "refinery": 1, "fabricator": 1}  # machines a normal run has by then
+const STORM_RATIO_MIN := 0.5  # the colony log goal: power above half through the storm
+const WEATHER_SEEDS := 60  # seeds the schedule check walks
+const WEATHER_GOAL_DAY_MAX := 7  # the first storm and aurora both land by this day on every seed
 const LOGISTICS_BUILDINGS := 150
 const LOGISTICS_MS_MAX := 1.0
 const MID_BASE: Array[String] = ["drill", "drill", "shore_pump", "smelter", "smelter", "refinery", "fabricator", "drone_hub", "drone_hub",
@@ -54,6 +57,8 @@ func run_all(minutes: float) -> void:
 	check_spire_estimate()
 	await run_line(minutes)
 	await run_night()
+	check_weather_reachable()
+	await run_storm()
 	await run_logistics_timing()
 
 
@@ -244,6 +249,66 @@ func run_night() -> Dictionary:
 	var result := {"avg": avg, "low": low}
 	await _free_main(main)
 	return result
+
+
+## The weather goals stay reachable: on every seed the first storm and aurora come early and often enough
+## that the colony log cannot stall for more than a week, and a storm leaves time to build batteries first.
+func check_weather_reachable() -> void:
+	var worst_storm := 0
+	var worst_aurora := 0
+	var worst_gap := 0
+	for s in range(1, WEATHER_SEEDS + 1):
+		worst_storm = maxi(worst_storm, Weather.first_day_of(s, "dust_storm"))
+		worst_aurora = maxi(worst_aurora, Weather.first_day_of(s, "aurora"))
+		var last := 0
+		for day in range(1, 50):
+			if Weather.is_on_day(s, "dust_storm", day):
+				worst_gap = maxi(worst_gap, day - last if last > 0 else 0)
+				last = day
+	print("    weather: latest first storm day %d, first aurora day %d, longest storm gap %d days" % [worst_storm, worst_aurora, worst_gap])
+	check(worst_storm <= WEATHER_GOAL_DAY_MAX and worst_aurora <= WEATHER_GOAL_DAY_MAX, "the first storm and aurora land by day %d on every seed" % WEATHER_GOAL_DAY_MAX)
+	check(worst_gap <= 2 * int(Weather.EVENTS.dust_storm.cycle) - 1, "a missed storm comes round again within a week (gap %d)" % worst_gap)
+	check(int(Weather.EVENTS.dust_storm.first_day) >= 3, "the first storm never comes before day 3, so batteries can be built")
+
+
+## The mid base through one whole dust storm, batteries full at the start: the grid must stay above half so
+## the "survive a dust storm with batteries" goal can be earned.
+func run_storm() -> Dictionary:
+	var main := await _new_main()
+	var world: World = main.world
+	var storm_day := Weather.first_day_of(SEED, "dust_storm")
+	var start := Weather.start_hour("dust_storm", storm_day)
+	var end: float = start + float(Weather.EVENTS.dust_storm.hours)
+	GameClock.elapsed = (start / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var spawn := world.gen.spawn_cell
+	var iron := _nearest_deposit(world, "iron", spawn, [])
+	var copper := _nearest_deposit(world, "copper", spawn, [])
+	var drills := 0
+	var burner: BurnerGen = null
+	for id in MID_BASE:
+		var b: Building
+		if id == "drill":
+			b = world.place_building(id, iron if drills == 0 else copper)
+			drills += 1
+		else:
+			b = place_near(world, id, spawn + Vector2i(-6, -4))
+		if id == "burner_gen" and b != null:
+			burner = b as BurnerGen
+	if burner != null:
+		burner.deliver("coal", BurnerGen.MAX_FUEL)
+	world.power.update(world.buildings.values(), 0.0)
+	world.power.stored = world.power.capacity
+	var frames := int((GameClock.DAY_LENGTH * (end - start) / 24.0) / FRAME_GAME_SECONDS)
+	var low := 1.0
+	var fell_short := 0
+	for i in frames:
+		await get_tree().process_frame
+		low = minf(low, world.power.ratio)
+		fell_short += 1 if world.power.ratio < STORM_RATIO_MIN else 0
+	print("    storm on day %d: lowest power ratio %.2f, battery left %.0f/%.0f, %d frames under half" % [storm_day, low, world.power.stored, world.power.capacity, fell_short])
+	check(low >= STORM_RATIO_MIN, "the mid base carries a whole dust storm above %.0f%% on batteries (%.2f)" % [STORM_RATIO_MIN * 100.0, low])
+	await _free_main(main)
+	return {"low": low}
 
 
 ## Drone logistics lookups with LOGISTICS_BUILDINGS buildings on the map, in milliseconds a call.

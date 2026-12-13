@@ -14,7 +14,7 @@ const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
-const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (Q/E or 1-6 tabs, arrows choose, Space pick)\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
+const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (arrows or mouse choose, Space or click place, keep placing, Esc leaves)\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
 const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -31,6 +31,7 @@ var _status_label: Label
 var _info_labels: Array[Label] = []
 var _help: Label
 var goal_overlay: GoalOverlay
+var _weather_label: Label
 var colony_log: ColonyLog
 
 
@@ -39,14 +40,14 @@ func help_text() -> String:
 	return HELP_HEAD + _smelter_help_line() + "\n" + HELP_TAIL
 
 
-## "Smelter: B, Processing tab (2)  15 Regolith + 5 Iron ore", from the smelter definition.
+## "Smelter: B, Make group  15 Regolith + 5 Iron ore", from the smelter definition.
 func _smelter_help_line() -> String:
 	var cat := Buildings.category_of("smelter")
 	var parts: Array[String] = []
 	var cost: Dictionary = Buildings.def("smelter").cost
 	for item: String in cost:
 		parts.append("%d %s" % [cost[item], Items.item_name(item)])
-	return "Smelter: B, %s tab (%d)  %s" % [Buildings.CATEGORY_NAMES[cat], Buildings.CATEGORIES.find(cat) + 1, " + ".join(parts)]
+	return "Smelter: B, %s group  %s" % [Buildings.CATEGORY_NAMES[cat], " + ".join(parts)]
 
 
 func _ready() -> void:
@@ -106,6 +107,24 @@ func _ready() -> void:
 	_status_label.size = Vector2(504, 50)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_status_label)
+	_build_weather_label()
+
+
+## The sky line under the power readout: a storm warning half a day ahead, or the event that is on.
+func _build_weather_label() -> void:
+	_weather_label = _outlined_label()
+	_weather_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_weather_label.position = Vector2(-620, 92)
+	_weather_label.size = Vector2(604, 30)
+	_weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_weather_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
+	add_child(_weather_label)
+
+
+func _update_weather() -> void:
+	var text := Weather.status_now()
+	_weather_label.text = text
+	_weather_label.visible = text != ""
 
 
 ## Connects the colony log: the goal line, the toasts and the L panel (player 1 must exist).
@@ -181,6 +200,7 @@ func _process(delta: float) -> void:
 		var grid: PowerGrid = players[0].world.power
 		var low := "   LOW POWER" if grid.ratio < 0.99 else ""
 		_status_label.text = "%s\n%s%s" % [GameClock.clock_text(), grid.summary(), low]
+	_update_weather()
 	var view := _panel.get_viewport_rect().size
 	for i in players.size():
 		var p := players[i]
