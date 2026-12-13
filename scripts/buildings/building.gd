@@ -8,6 +8,7 @@ const RANK_MACHINE := 0
 const RANK_SILO := 1
 const RANK_CRATE := 2
 const RANK_HUB := 3
+const NO_LINK_TEXT := "No power link"
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
 
 var id := ""
@@ -60,9 +61,21 @@ func battery_capacity() -> float:
 	return 0.0
 
 
-## 0..1: how fast this building runs, given the colony's power.
+## 0..1: how fast this building runs, given the power network it belongs to (0 with no link).
 func power_ratio() -> float:
-	return 1.0 if power_use() == 0 else world.power.ratio
+	return 1.0 if power_use() == 0 else world.power.ratio_of(self)
+
+
+## Does this building make or store power, so a network around it can run machines?
+func is_power_source() -> bool:
+	return Buildings.def(id).get("power_make", 0) > 0 or battery_capacity() > 0.0
+
+
+## "No power link" for a machine that is in no network with a power source, "" otherwise.
+func link_text() -> String:
+	if Buildings.def(id).get("power", 0) > 0 and not world.power.is_linked(self):
+		return NO_LINK_TEXT
+	return ""
 
 
 func display_name() -> String:

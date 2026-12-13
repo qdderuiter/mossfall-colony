@@ -27,6 +27,7 @@ const SOLAR_TOLERANCE := 0.002  # metres, and per colour channel
 
 func _ready() -> void:
 	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
+	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
 	_clear_test_saves()
 	_test_inventory()
 
@@ -135,6 +136,8 @@ func _ready() -> void:
 
 	await _test_weather()
 	await _test_after_spire()
+
+	await _test_power_poles()
 
 	await _test_build_menu_model()
 	await _test_first_minutes()
@@ -3119,6 +3122,8 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	grid.supply = 26.0
 	grid.demand = 8.0
 	grid.capacity = 600.0
+	var pill_battery: Building = load("res://scripts/buildings/battery.gd").new()  # `stored` is the batteries' charge
+	grid._batteries.append(pill_battery)
 	grid.stored = 300.0
 	var m := TopBar.make_model(1, 515, 2, grid)
 	check(m.speed_index == 2 and not m.short and m.made == 26 and m.used == 8, "the pill model carries the speed and the power made / used")
@@ -3128,6 +3133,8 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	grid.ratio = 0.5
 	check(TopBar.make_model(1, 0, 1, grid).short, "the pill turns coral (short) when power is short")
 	check(not TopBar.make_model(1, 0, 1, null).has_power, "no grid: the pill hides power")
+	grid._batteries.clear()
+	pill_battery.free()
 	check(TopBar.speed_label(0) == "" and TopBar.speed_label(1) == "1x" and TopBar.speed_label(4) == "5x", "speed buttons are labelled pause, 1x ... 5x")
 	GameClock.set_speed_index(1)
 	bar._process(0.0)
@@ -3542,7 +3549,7 @@ func _test_after_spire() -> void:
 	# Saving: the deposit and its wear survive JSON; an older snapshot clears it.
 	world.gen.deposits[c].hits = 2
 	var parsed: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
-	check(parsed.version == 4 and parsed.weather.meteors.size() == 1, "the snapshot lists the meteor deposit")
+	check(parsed.version == World.SAVE_VERSION and parsed.weather.meteors.size() == 1, "the snapshot lists the meteor deposit")
 	world.hit_deposit(c)
 	world.hit_deposit(c)
 	check(not world.gen.deposits.has(c), "mining it out removes it")
@@ -3750,3 +3757,158 @@ func _test_always_names() -> void:
 	hud._queued_tags.clear()
 	GameSettings.always_names = false
 	main.queue_free()
+
+
+const POLE_BLOCK := Vector2i(21, 9)  # open ground the pole tests need, in cells
+const POLE_PROBE_SEEDS := 20  # maps checked for the early goals without a pole
+const POD_ROOM := 5  # cells around the pod where the first machines go
+const POD_ROOM_MIN := 12  # free cells the early machines need there
+
+## The top-left cell of an open block at least `gap` cells from the crash pod, or (-1, -1).
+func _open_block(world: World, size: Vector2i, gap: int) -> Vector2i:
+	var pod := world.find_building("crash_pod")
+	for r in range(gap, 60, 3):
+		for dy in range(-r, r + 1, 3):
+			for dx in range(-r, r + 1, 3):
+				var o := pod.cell + Vector2i(dx, dy)
+				var gx := maxi(0, maxi(o.x - (pod.cell.x + pod.size.x - 1), pod.cell.x - (o.x + size.x - 1)))
+				var gy := maxi(0, maxi(o.y - (pod.cell.y + pod.size.y - 1), pod.cell.y - (o.y + size.y - 1)))
+				if maxi(gx, gy) <= gap:
+					continue
+				var ok := true
+				for y in size.y:
+					for x in size.x:
+						ok = ok and world.placement_error("drone_hub", o + Vector2i(x, y)) == ""
+				if ok:
+					return o
+	return Vector2i(-1, -1)
+
+
+## Power poles: networks by touching, pole reach and link, the pod as a free hub, separate networks, saves.
+func _test_power_poles() -> void:
+	print("Power poles and networks")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	var grid := world.power
+	check(not grid.legacy_shared_grid, "a new run starts with networks, not the shared grid")
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon
+	var pole_def := Buildings.def("power_pole")
+	check(Buildings.category_of("power_pole") == "power" and pole_def.cost == {"iron_plate": 1, "copper_wire": 2} and Buildings.power_link_of("power_pole") == 6 and Buildings.power_reach_of("power_pole") == 3, "the power pole is a cheap power building that links 6 and reaches 3")
+	check(Buildings.is_listed("power_pole", world.seen_items) and ResourceLoader.exists(pole_def.model), "the pole is in the build menu and has a model")
+	# A pod, a solar panel and a smelter near it run with no pole at all (rule 2).
+	var pod := world.find_building("crash_pod")
+	var solar := world.place_building("solar", _spot_near(world, "solar", pod.cell + Vector2i(3, 0)))
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(0, 3))) as Machine
+	smelter.set_recipe("iron_plate")
+	smelter.inputs["iron_ore"] = 1
+	smelter._tick(1.0)
+	check(PowerGrid.cell_distance(pod, smelter) <= 6 and smelter.power_ratio() > 0.0 and smelter.progress > 0.0 and smelter.link_text() == "", "pod + solar + smelter start work with zero poles")
+	check(grid.net_of(solar) == grid.net_of(smelter), "the pod's reach joins the solar panel and the smelter into one network")
+	var block := _open_block(world, POLE_BLOCK, 8)
+	check(block.x >= 0, "found open ground for the pole tests")
+	if block.x < 0:
+		main.queue_free()
+		return
+	var at := func(x: int, y: int) -> Vector2i: return block + Vector2i(x, y)
+	var pole := world.place_building("power_pole", at.call(3, 4))
+	var hubs: Array[Building] = []
+	for x in [4, 5, 6, 2, 1, 0]:
+		hubs.append(world.place_building("drone_hub", at.call(x, 4)))
+	var sun := world.place_building("solar", at.call(3, 5))  # touches the pole
+	var miss := world.place_building("drone_hub", at.call(3, 8))  # 4 cells from the pole
+	var pole2 := world.place_building("power_pole", at.call(9, 0))  # 6 cells from the first pole
+	var near2 := world.place_building("drone_hub", at.call(10, 0))
+	var pole3 := world.place_building("power_pole", at.call(16, 0))  # 7 cells from pole 2
+	var far3 := world.place_building("drone_hub", at.call(17, 0))
+	var sun_b := world.place_building("solar", at.call(18, 8))  # a row of touching buildings, no pole
+	var bat_b := world.place_building("battery", at.call(19, 8))
+	var hub_b := world.place_building("drone_hub", at.call(20, 8))
+	grid.update(world.buildings.values(), 0.0)
+	check(grid.net_of(hubs[2]) == grid.net_of(pole) and grid.net_of(hubs[5]) == grid.net_of(pole), "buildings within 3 cells of a pole join its network (rule 1)")
+	check(grid.net_of(miss) != grid.net_of(pole) and miss.power_ratio() == 0.0, "a building 4 cells from the pole is a one-cell miss")
+	check(grid.net_of(pole2) == grid.net_of(pole) and grid.net_of(near2) == grid.net_of(pole), "poles within 6 cells link, and pass the network on")
+	check(grid.net_of(pole3) != grid.net_of(pole2) and far3.power_ratio() == 0.0, "a pole 7 cells away does not link")
+	check(grid.net_of(sun) == grid.net_of(pole), "a building touching a pole shares its network")
+	check(grid.net_of(sun_b) == grid.net_of(bat_b) and grid.net_of(bat_b) == grid.net_of(hub_b) and hub_b.power_ratio() == 1.0, "a solar row, a battery and a consumer that touch run with no pole")
+	# Separate networks run apart.
+	check(sun.power_output() > 0.0 and grid.net_of(pole).demand > grid.net_of(pole).supply, "network A is short of power")
+	check(hubs[0].power_ratio() < 1.0 and hubs[0].power_ratio() > 0.0 and hub_b.power_ratio() == 1.0, "network A is starved while network B stays at 1.0")
+	var b_stored: float = bat_b.get("charge")
+	grid.update(world.buildings.values(), 5.0)
+	check(float(bat_b.get("charge")) > b_stored and not is_equal_approx(grid.net_of(pole).stored, grid.net_of(bat_b).stored), "each network keeps its own battery")
+	# Unlinked consumers.
+	var demand_before := grid.demand
+	check(far3.power_ratio() == 0.0 and far3.link_text() == "No power link" and far3.status_text() == "" and grid.unlinked >= 1, "a consumer with no link has ratio 0 and says No power link")
+	grid.update(world.buildings.values(), 1.0)
+	check(is_equal_approx(grid.demand, demand_before) and "unlinked" in grid.summary(), "an unlinked consumer takes nothing from any network and the summary counts it")
+	check("Power" in grid.summary(hubs[0]) and grid.summary(hubs[0]) != grid.summary(hub_b), "the summary can show the network under the cursor")
+	# Removing the only pole splits the network the same frame; rebuilding merges it again.
+	var hub_net := grid.net_of(hubs[0])
+	world.remove_building(pole.cell)
+	check(grid.net_of(hubs[0]) != grid.net_of(near2) and hubs[0].power_ratio() == 0.0 and hubs[0].link_text() == "No power link", "removing the only pole splits the network on the same frame")
+	var again := world.place_building("power_pole", at.call(3, 4))
+	check(grid.net_of(hubs[0]) == grid.net_of(near2) and hubs[0].power_ratio() > 0.0 and again != null and hub_net != null, "rebuilding the pole merges it again")
+	# The ghost: link lines, the reach ring and the hint.
+	var ghost: BuildGhost = main.find_children("*", "BuildGhost", true, false)[0]
+	var preview := grid.preview("drone_hub", at.call(12, 4), 0)
+	check(preview.hint == "Needs a pole within 3 cells" and preview.links.is_empty(), "a powered building out of reach says what is missing")
+	preview = grid.preview("drone_hub", at.call(5, 6), 0)
+	check(preview.hint == "" and preview.links.size() > 0, "a powered building in reach has no hint and shows its links")
+	check(grid.preview("crate", at.call(12, 4), 0).hint == "", "a building that needs no power has no hint")
+	ghost._rebuild("power_pole")
+	ghost._centre_px = world.center_of(at.call(12, 4))
+	ghost._update_links("power_pole", at.call(12, 4), 0)
+	var drawn := ghost._links.filter(func(l: MeshInstance3D) -> bool: return l.visible)
+	check(ghost._rings.size() == 4 and drawn.size() > 0, "the pole ghost draws its reach ring and link lines (%d)" % drawn.size())
+	ghost._rebuild("drone_hub")
+	ghost._update_links("drone_hub", at.call(12, 14), 0)
+	check(ghost.link_hint() == "Needs a pole within 3 cells", "the ghost hint reads Needs a pole within 3 cells")
+	# Saves.
+	for b: Building in world.buildings.values():
+		if b.battery_capacity() > 0.0:
+			b.set("charge", 123.0)
+	var text := JSON.stringify(world.snapshot())
+	var parsed = JSON.parse_string(text)
+	world.restore(parsed)
+	check(JSON.stringify(world.snapshot()) == text, "the save round trip keeps every building and charge")
+	check(not grid.legacy_shared_grid and grid.net_of(world.building_at(at.call(0, 4))) == grid.net_of(world.building_at(at.call(10, 0))) and world.building_at(at.call(3, 8)).power_ratio() == 0.0, "the networks are rebuilt after a load")
+	var old: Dictionary = parsed.duplicate(true)
+	old.version = 4
+	old.erase("legacy_shared_grid")
+	var kept: Array = []
+	for bd: Dictionary in old.buildings:
+		if bd.id != "power_pole":
+			kept.append(bd)
+	old.buildings = kept
+	world.restore(old)
+	grid.update(world.buildings.values(), 0.0)
+	var lone := world.building_at(at.call(3, 8))
+	check(grid.legacy_shared_grid and lone.power_ratio() > 0.0 and lone.link_text() == "", "an old save loads with legacy_shared_grid and its machines still run")
+	world.place_building("power_pole", at.call(12, 4))
+	check(not grid.legacy_shared_grid and lone.power_ratio() == 0.0, "placing the first pole clears legacy_shared_grid")
+	main.queue_free()
+	await get_tree().process_frame
+	# Balance: the first goals (smelter, hub, crate, and a drill beside the pod) stay doable without a pole.
+	var thin := 0
+	var nearest := 0
+	for seed_value in POLE_PROBE_SEEDS:
+		var gen := WorldGen.new()
+		gen.generate(seed_value)
+		var free := 0
+		for dy in range(-POD_ROOM, POD_ROOM + 1):
+			for dx in range(-POD_ROOM, POD_ROOM + 1):
+				var c := gen.spawn_cell + Vector2i(dx, dy)
+				if gen.in_bounds(c) and gen.is_walkable(c) and not gen.deposits.has(c):
+					free += 1
+		if free < POD_ROOM_MIN:
+			thin += 1
+		var best := 1 << 20
+		for c: Vector2i in gen.deposits:
+			if gen.deposits[c].type == "iron":
+				best = mini(best, maxi(absi(c.x - gen.spawn_cell.x), absi(c.y - gen.spawn_cell.y)))
+		nearest = maxi(nearest, best)
+	check(thin == 0, "every one of %d maps has room for a smelter, hub and crate within the pod's reach (farthest iron deposit %d cells)" % [POLE_PROBE_SEEDS, nearest])
