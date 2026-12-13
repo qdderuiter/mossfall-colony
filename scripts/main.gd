@@ -17,6 +17,7 @@ var views: StopgapViews
 var meadow: MeadowScatter
 var pause_menu: PauseMenu
 var goals: GoalTracker
+var stats: Stats
 
 
 func _process(_delta: float) -> void:
@@ -53,6 +54,13 @@ func _ready() -> void:
 	add_child(meadow)
 	meadow.setup(world, world.terrain_view, views.yard)
 	var p1 := _spawn_players(save)
+	stats = Stats.new()
+	stats.name = "Stats"
+	add_child(stats)
+	stats.setup(world)
+	world.stats = stats
+	if not save.is_empty():
+		stats.from_save(save.world.get("stats", {}))  # an old save has none: the buffers start empty
 	goals = GoalTracker.new()
 	goals.name = "Goals"
 	add_child(goals)
@@ -63,6 +71,7 @@ func _ready() -> void:
 	else:
 		goals.from_save(save.world.get("goals", {}))  # an old save has none: starts empty, builds tick quietly
 	hud.set_goals(goals)
+	hud.set_stats(stats)
 	camera = CameraRig.new()
 	camera.player = p1
 	camera.terrain = world.terrain_view
