@@ -91,7 +91,8 @@ func _something_open() -> bool:
 	for p in get_tree().get_nodes_in_group("players"):
 		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open:
 			return true
-	return false
+	var hud: Node = main.hud
+	return hud != null and hud.stats_panel != null and hud.stats_panel.is_open()
 
 
 func open() -> void:

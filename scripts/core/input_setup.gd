@@ -35,7 +35,7 @@ func _ready() -> void:
 	ctrl_z.ctrl_pressed = true
 	InputMap.action_add_event("p1_undo", ctrl_z)
 	# Shared game speed keys.
-	for a in ["game_pause", "game_faster", "game_slower", "toggle_help", "toggle_zones", "toggle_names", "toggle_log", "quick_save", "quick_load"]:
+	for a in ["game_pause", "game_faster", "game_slower", "toggle_help", "toggle_zones", "toggle_names", "toggle_log", "toggle_stats", "quick_save", "quick_load"]:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
 	_add_key("game_pause", KEY_P)
@@ -43,6 +43,7 @@ func _ready() -> void:
 	_add_key("toggle_zones", KEY_Z)
 	_add_key("toggle_names", KEY_N)
 	_add_key("toggle_log", KEY_L)
+	_add_key("toggle_stats", KEY_G)
 	_add_key("quick_save", KEY_F5)
 	_add_key("quick_load", KEY_F9)
 	_add_key("game_faster", KEY_BRACKETRIGHT)

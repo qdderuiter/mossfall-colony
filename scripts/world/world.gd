@@ -69,6 +69,7 @@ var _weather_active: Array[String] = []
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
 var colony := Colony.new()
 var logistics := Logistics.new()
+var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
@@ -197,6 +198,7 @@ func snapshot() -> Dictionary:
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
+		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()}}
 
 
@@ -319,6 +321,8 @@ func restore(d: Dictionary) -> void:
 	colony.from_save(d.get("colony", {}))
 	if d.has("pickups"):
 		_restore_pickups(d.pickups)
+	if stats != null:
+		stats.from_save(d.get("stats", {}))
 	if goals != null:
 		goals.paused = false
 		goals.from_save(d.get("goals", {}))
