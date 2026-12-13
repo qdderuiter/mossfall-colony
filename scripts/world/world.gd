@@ -6,6 +6,8 @@ extends Node2D
 
 ## One hit on a deposit dropped `item_id` (the colony log counts what the players gather).
 signal deposit_mined(cell: Vector2i, item_id: String)
+## A player picked up `count` of `item_id` (drives the pickup chime and floating "+N Item" numbers).
+signal item_picked_up(player: Player, item_id: String, count: int)
 signal deposit_depleted(cell: Vector2i)
 ## A deposit was put back or changed by loading a save.
 signal deposit_restored(cell: Vector2i)

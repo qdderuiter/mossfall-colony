@@ -10,6 +10,7 @@ const MENU_GAP := 12
 const MENU_TOP_SAVES := 330.0  # the same with the two extra buttons, which need the room
 const MENU_GAP_SAVES := 6
 const LOAD_PANEL_TOP := 322.0  # the slot cards are tall, so their panel sits higher than the other panels
+const SETTINGS_PANEL_TOP := 304.0  # settings has five toggles plus the alerts grid, so lift it clear of the footer
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
 	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",
@@ -221,6 +222,7 @@ func _on_multi() -> void:
 
 func _on_settings() -> void:
 	var box := _open_panel("SETTINGS", buttons.settings)
+	_panel.position.y = SETTINGS_PANEL_TOP
 	box.add_child(MenuTheme.label("MASTER VOLUME", 15, MenuTheme.DIM, 4))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
@@ -244,6 +246,7 @@ func _on_settings() -> void:
 	box.add_child(_toggle("FULLSCREEN", GameSettings.fullscreen, func(on: bool): GameSettings.fullscreen = on))
 	box.add_child(_toggle("V-SYNC", GameSettings.vsync, func(on: bool): GameSettings.vsync = on))
 	box.add_child(_toggle("ALWAYS SHOW NAMES", GameSettings.always_names, func(on: bool): GameSettings.always_names = on))
+	box.add_child(_toggle("FLOATING NUMBERS", GameSettings.floating_numbers, func(on: bool): GameSettings.floating_numbers = on))
 	box.add_child(_toggle("SOFT CHIME FOR NEW ALERTS", GameSettings.alert_chime, func(on: bool): GameSettings.alert_chime = on))
 	box.add_child(MenuTheme.label("SHOW ALERTS FOR", 15, MenuTheme.DIM, 4))
 	var grid := GridContainer.new()

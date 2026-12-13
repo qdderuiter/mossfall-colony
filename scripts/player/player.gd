@@ -559,16 +559,28 @@ func _process_use(delta: float) -> void:
 			message.emit("Inventory full")
 		return
 	var hit_time: float = Items.WATER_COLLECT_TIME if deposit.is_empty() else Items.DEPOSITS[deposit.type].hit_time
-	mine_progress += delta / hit_time
+	var dt := GameClock.scaled(delta)
+	if dt <= 0.0:
+		return
+	mine_progress += dt / hit_time
 	if mine_progress < 1.0:
 		return
 	mine_progress = 0.0
 	if deposit.is_empty():
-		inventory.add("water")
+		collect_pickup("water")
 	else:
 		var dropped := world.hit_deposit(target_cell)
 		if dropped != "":
 			_spawn_pickup(dropped, world.center_of(target_cell))
+
+
+## Stores a collected pickup in this player's inventory and announces it for chime and floating numbers.
+func collect_pickup(item: String, count := 1) -> bool:
+	if inventory.add(item, count) != 0:
+		return false
+	if world != null:
+		world.item_picked_up.emit(self, item, count)
+	return true
 
 
 func _spawn_pickup(item: String, at: Vector2) -> void:
