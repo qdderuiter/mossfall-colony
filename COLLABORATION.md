@@ -71,6 +71,15 @@ Codex owns visual decisions and asset review against `docs/art-direction/referen
    - Do **not** switch the parent thread with `t3_thread_configure` just to run one ticket—`t3_thread_configure` only takes effect on subsequent turns and replays full thread history at the new model's token cost.
 4. **Escalation guardrail:** Start at the ticket's listed effort level. Escalate one effort step only if headless tests or visual checks fail twice due to reasoning complexity, and note why in the PR.
 
+## Auto-drafting tickets & backlog re-prioritisation
+
+- **Auto-drafting user stories from questions:** Whenever the owner asks a question or explores an idea whose scope goes beyond a trivial 1-line tweak (e.g., a new mechanic, UI panel, visual polish, or multi-file workflow change), proactively offer to auto-draft a complete, implementation-ready GitHub issue using `.github/ISSUE_TEMPLATE/{claude,codex,gemini}.md`.
+  - Draft and refine the ticket **Haiku-first** (`claudeAgent` / `claude-haiku-5-5` @ `effort: medium`, `< 100k` tokens): include `## Routing` (`Agent`, `Provider / Model`, `Effort`, `Rationale`), `## Player outcome` / `## Scope`, exact `Files and dependencies` (`scripts/`, `scenes/`, `assets/`, `tests/`), and concrete, testable `## Acceptance` criteria (including headless `check()` assertions and Before/After PR images).
+  - If confidence < 4/5 or deep code coupling is involved, consult `antigravity` / `claude-sonnet-5-5` (`thought_level: low`) or `gemini-4-hydrogen` (`thought_level: low`) before posting.
+- **Always re-prioritise after new tickets are added:** Whenever new GitHub issues are created, re-prioritise the open backlog in two cheap steps and sync the manifest below plus tracker checklists (`#97`, `#183`):
+  1. **Grab & summarize cheaply:** Use **`claudeAgent` / `claude-haiku-5-5` (`effort: medium`)** to fetch open issues (`gh issue list`) and extract the compact list (number, title, priority/sequence, labels, blockers).
+  2. **Evaluate & order:** Have **`antigravity` / `claude-sonnet-5-5` (`thought_level: low`)** (or `claude-opus-5-5 @ medium` only when a major subsystem or dependency graph changes) judge where each new ticket belongs in `P1` -> `P2` -> `P3` and sequence order, verify its `Agent / Model / Effort` routing, and update any affected ticket titles, labels, and tracker checklists.
+
 ## Context cap & session handoffs (max ~250k tokens)
 
 Keep every active session at or below **~250k tokens** to prevent context drift and avoid burning quota re-sending large tool histories (especially on Antigravity's 5-hour/weekly Claude cap). **Do not rely on automatic session compaction** for ongoing implementation.
