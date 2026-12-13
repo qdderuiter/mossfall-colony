@@ -1,7 +1,7 @@
 class_name StopgapViews
 extends Node3D
 ## Temporary 3D stand-ins so the game is playable while the real views are ported (phases D to F):
-## deposits and trees as upright sprites, buildings and colonists as their glTF models.
+## deposits as lit glTF models, trees as upright sprites, buildings and colonists as their glTF models.
 ## Everything here reads the 2D logic and never changes it. Deleted piece by piece.
 
 const SPRITE_SHADE := Color(0.18, 0.2, 0.34)  # sprite tint at night (they are pre-lit, so we dim them by hand)
@@ -38,8 +38,14 @@ const CLUMP_SHADE_VAR := 0.12  # per-leaf brightness variation (+/-)
 const CLUMP_COLORS: Array[Color] = [Color(0.5, 0.66, 0.22), Color(0.12, 0.44, 0.38)]  # lit leaf colour: yellow-green, teal
 const CLUMP_TEAL_SHARE := 30  # percent of clumps that use the teal material
 const CLUMP_SIDES: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(-0.7, 0.7), Vector2(0.7, 0.7)]  # left, right, front-left, front-right
-const CLUMP_ROCK_R := 0.3  # rock silhouette half width, as a fraction of its sprite width
-const CLUMP_GAP_PX := 30.0  # px between the rock silhouette and the clump centre (leaves reach about 22 px)
+const CLUMP_ROCK_R_PX := 30.0  # rock model half width (px, the model is 1.37 m wide at unit scale)
+const CLUMP_GAP_PX := 26.0  # px between the rock silhouette and the clump centre (leaves reach about 22 px)
+const FOOT_R_PX := 22.0  # px from the deposit centre to the extra ground samples under its footprint
+const FOOT_POINTS: Array[Vector2] = [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1),
+	Vector2(0.7, 0.7), Vector2(-0.7, 0.7), Vector2(0.7, -0.7), Vector2(-0.7, -0.7)]
+const MODEL_SINK_M := 0.04  # how far (m) a deposit model sinks into the lowest ground point, so no gap shows
+const MODEL_SIZE_SCALE: Array[float] = [0.75, 0.9, 1.05]  # model scale for small, medium, big deposits
+const MODEL_SCALE_JITTER := 0.08  # random scale variation per cell (+/-, fraction)
 const CLUMP_JITTER_PX := 6.0  # extra random distance (px) so clumps are not on a ring
 const CLUMP_SCALE := Vector2(1.5, 1.9)  # clump size variation (the mesh is about 0.5 m wide, so this reads at game zoom)
 const HASH_X := 73856093  # large primes for the cell hash
@@ -48,7 +54,7 @@ const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
 
 var world: World
 var terrain: TerrainView
-var _props := {}  # Vector2i -> Sprite3D
+var _props: Dictionary = {}  # Vector2i -> Node3D: a deposit model, or a Sprite3D for types without one
 var _clumps := {}  # Vector2i -> MeshInstance3D: grass clump beside a plains rock
 var _clump_mesh: ArrayMesh  # shared by every clump, built on first use
 var _clump_mats: Array[StandardMaterial3D] = []  # one shared material per colour variant
@@ -80,17 +86,80 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_removed.connect(_on_building_removed)
 
 
-## Creates, moves or removes the sprite for one cell to match the logic.
+## Creates, moves or removes the prop for one cell to match the logic. Deposits are lit glTF models
+## (real shadows, grounded on the terrain); types without a model keep the old billboard sprite.
 func refresh_prop(cell: Vector2i) -> void:
 	var info := world.sprite_info(cell)
 	_refresh_clump(cell, info)
-	if info.is_empty():
-		if _props.has(cell):
-			(_props[cell] as Sprite3D).queue_free()
-			_props.erase(cell)
+	if info.is_empty() or world.building_at(cell) != null:  # mined out, or built over: nothing stays behind
+		_free_prop(cell)
 		return
-	var s: Sprite3D = _props.get(cell)
+	var type: String = world.gen.deposits[cell].type
+	var path := _model_path_for(cell, type)
+	if path != "":
+		_refresh_model_prop(cell, path)
+	else:
+		_refresh_sprite_prop(cell, info)
+
+
+func _free_prop(cell: Vector2i) -> void:
+	var old: Node3D = _props.get(cell)
+	if old != null:
+		old.queue_free()
+		_props.erase(cell)
+
+
+## The glTF model for a deposit cell, or "" when the type is drawn as a sprite (trees, missing files).
+func _model_path_for(cell: Vector2i, type: String) -> String:
+	if Items.is_tree(type):
+		return ""
+	var path := Items.model_path(type, _cell_hash(cell) % Items.VARIANTS)
+	return path if ResourceLoader.exists(path) else ""
+
+
+func _cell_hash(cell: Vector2i) -> int:
+	return ((cell.x * HASH_X) ^ (cell.y * HASH_Y)) & HASH_MASK
+
+
+## Where a deposit stands (px): the cell centre plus its jitter and the sprite drop.
+func _deposit_px(cell: Vector2i, info: Dictionary) -> Vector2:
+	return (Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (info.jitter as Vector2) \
+		+ Vector2(0.0, float(info.drop) * float(info.scale))
+
+
+## Lowest ground height (m) under the model's footprint, so a deposit on a slope sits in the hill, never above it.
+func _footprint_ground(px: Vector2) -> float:
+	var low := terrain.height_at_px(px)
+	for off: Vector2 in FOOT_POINTS:
+		low = minf(low, terrain.height_at_px(px + off * FOOT_R_PX))
+	return low
+
+
+func _refresh_model_prop(cell: Vector2i, path: String) -> void:
+	var node: Node3D = _props.get(cell)
+	if node != null and node.get_meta(&"model_path", "") != path:
+		_free_prop(cell)  # was a sprite, or another variant
+		node = null
+	if node == null:
+		node = ModelLoader.instance(path)
+		node.name = "Prop_%d_%d" % [cell.x, cell.y]
+		node.set_meta(&"model_path", path)
+		add_child(node)
+		_props[cell] = node
+	var h := _cell_hash(cell)
+	var info := world.sprite_info(cell)
+	var px := (Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (info.jitter as Vector2)
+	node.position = Space.to_3d(px, _footprint_ground(px) - MODEL_SINK_M)
+	node.rotation.y = float((h >> 6) % 360) * TAU / 360.0
+	var size: int = world.gen.deposits[cell].size
+	node.scale = Vector3.ONE * MODEL_SIZE_SCALE[clampi(size, 0, MODEL_SIZE_SCALE.size() - 1)] \
+		* (1.0 + (float((h >> 14) % 9) / 8.0 - 0.5) * 2.0 * MODEL_SCALE_JITTER)
+
+
+func _refresh_sprite_prop(cell: Vector2i, info: Dictionary) -> void:
+	var s := _props.get(cell) as Sprite3D
 	if s == null:
+		_free_prop(cell)  # was a model
 		s = Sprite3D.new()
 		s.name = "Prop_%d_%d" % [cell.x, cell.y]
 		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED  # faces the camera, so it keeps its drawn proportions
@@ -111,8 +180,7 @@ func refresh_prop(cell: Vector2i) -> void:
 	var anchor: Vector2 = info.anchor
 	# A non-centred Sprite3D has its bottom-left corner at `offset` (y up): put the ground point on the node.
 	s.offset = Vector2(-anchor.x, anchor.y - region.size.y)
-	var px := (Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (info.jitter as Vector2) \
-		+ Vector2(0.0, float(info.drop) * scale_px)
+	var px := _deposit_px(cell, info)
 	s.position = Space.to_3d(px, terrain.height_at_px(px))
 	s.modulate = SPRITE_SHADE.lerp(Color.WHITE, maxf(_tint, 0.0))
 
@@ -135,14 +203,11 @@ func _refresh_clump(cell: Vector2i, info: Dictionary) -> void:
 		mi.mesh = _clump_mesh
 		add_child(mi)
 		_clumps[cell] = mi
-	var h := ((cell.x * HASH_X) ^ (cell.y * HASH_Y)) & HASH_MASK
+	var h := _cell_hash(cell)
 	mi.material_override = _clump_mats[1 if (h >> 16) % 100 < CLUMP_TEAL_SHARE else 0]
 	var side: Vector2 = (CLUMP_SIDES[h % CLUMP_SIDES.size()] as Vector2).normalized()
-	var region: Rect2 = info.region
-	var rock_r: float = region.size.x * float(info.scale) * CLUMP_ROCK_R
-	var dist := rock_r + CLUMP_GAP_PX + float((h >> 4) % 5) / 4.0 * CLUMP_JITTER_PX
-	var px := (Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (info.jitter as Vector2) \
-		+ Vector2(0.0, float(info.drop) * float(info.scale)) + side * dist
+	var dist := CLUMP_ROCK_R_PX + CLUMP_GAP_PX + float((h >> 4) % 5) / 4.0 * CLUMP_JITTER_PX
+	var px := (Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (info.jitter as Vector2) + side * dist
 	mi.position = Space.to_3d(px, terrain.height_at_px(px))
 	mi.rotation.y = float((h >> 8) % 360) * TAU / 360.0
 	mi.scale = Vector3.ONE * lerpf(CLUMP_SCALE.x, CLUMP_SCALE.y, float((h >> 12) % 8) / 7.0)
@@ -373,8 +438,9 @@ func _process(delta: float) -> void:
 	var light := GameClock.daylight()
 	if absf(light - _tint) > TINT_STEP:
 		_tint = light
-		for s: Sprite3D in _props.values():
-			s.modulate = SPRITE_SHADE.lerp(Color.WHITE, light)
+		for n: Node3D in _props.values():
+			if n is Sprite3D:  # models are lit by the sun; only the pre-lit sprites need a hand-made night tint
+				(n as Sprite3D).modulate = SPRITE_SHADE.lerp(Color.WHITE, light)
 
 
 func _sync_players(delta: float) -> void:
