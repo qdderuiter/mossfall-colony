@@ -37,6 +37,7 @@ func _ready() -> void:
 	_test_models()
 	_test_solar_model()
 	_test_meadow_kit()
+	_test_palm_wind()
 	_test_daylight()
 
 	print("Building data")
@@ -2532,9 +2533,28 @@ func _test_colony_capture() -> void:
 
 ## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.
 func _test_meadow_kit() -> void:
-	var material := load("res://assets/models/meadow/meadow.tres") as StandardMaterial3D
-	check(material != null and material.vertex_color_use_as_albedo and material.cull_mode == BaseMaterial3D.CULL_DISABLED,
+	const WIND_TYPES := {"wind_strength": "float", "wind_dir": "vec2"}
+	const DAY_BREEZE := 0.03  # peak displacement in metres
+	var material := load("res://assets/models/meadow/meadow.tres") as ShaderMaterial
+	if material == null or material.shader == null:
+		check(false, "meadow wind shader loads")
+		return
+	var shader := material.shader
+	check(shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u.name == "palm_fronds"),
+		"wind shader compiles and exposes its bend mask selector")
+	# Global uniforms are excluded from material reflection. Check both ends of the weather contract.
+	for key: String in WIND_TYPES:
+		var setting: Dictionary = ProjectSettings.get_setting("shader_globals/" + key, {})
+		var expected: String = WIND_TYPES[key]
+		check(setting.get("type") == expected and shader.code.contains("global uniform %s %s;" % [expected, key]),
+			"wind shader declares and registers " + key)
+	var strength: Dictionary = ProjectSettings.get_setting("shader_globals/wind_strength", {})
+	check(is_equal_approx(strength.get("value", 0.0), DAY_BREEZE),
+		"the default daytime breeze moves tips by 0.03 m")
+	check(shader.code.contains("cull_disabled") and shader.code.contains("ALBEDO = COLOR.rgb"),
 		"meadow leaves are double-sided and vertex coloured")
+	check(shader.code.contains("smoothstep(0.0, FULL_BEND_HEIGHT, height)") and not material.get_shader_parameter("palm_fronds"),
+		"meadow wind starts at zero at ground level")
 	for id in ["grass", "tuft", "rosette", "lime", "blossom"]:
 		var model := ModelLoader.instance("res://assets/models/meadow/%s.glb" % id)
 		var meshes := ModelLoader.mesh_instances(model)
@@ -2548,6 +2568,40 @@ func _test_meadow_kit() -> void:
 				id + " uses the shared meadow material")
 			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
 		model.free()
+
+
+func _test_palm_wind() -> void:
+	var meadow := load("res://assets/models/meadow/meadow.tres") as ShaderMaterial
+	for variant in ["tall", "leaning", "pup"]:
+		for suffix in ["", "_lod"]:
+			var id := "palm_%s%s" % [variant, suffix]
+			var model := ModelLoader.instance("res://assets/models/trees/%s.glb" % id)
+			var meshes := ModelLoader.mesh_instances(model)
+			if meshes.size() != 1 or meshes[0].mesh.get_surface_count() != 1:
+				check(false, id + " stays one surface")
+				model.free()
+				continue
+			var mesh := meshes[0].mesh
+			var material := mesh.surface_get_material(0) as ShaderMaterial
+			check(material != null and material.shader == meadow.shader and material.get_shader_parameter("palm_fronds"),
+				id + " uses the frond wind mask")
+			var arrays := mesh.surface_get_arrays(0)
+			if arrays[Mesh.ARRAY_TEX_UV] == null:
+				check(false, id + " has wind weights")
+				model.free()
+				continue
+			var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var anchored := true
+			var has_tip := false
+			for i in colours.size():
+				# The generator paints the stem brown and every frond green.
+				if colours[i].r > colours[i].g:
+					anchored = anchored and is_zero_approx(uv[i].y)
+				elif is_equal_approx(uv[i].y, 1.0):
+					has_tip = true
+			check(anchored and has_tip, id + " keeps the trunk fixed and bends frond tips fully")
+			model.free()
 
 
 ## The shared colony yard: soil under and between buildings, none on water, identical after rebuild, remove, load.
