@@ -24,7 +24,7 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning 
 - The owner's Godot rewrites `project.godot`; merge changes into it, never overwrite it blindly.
 
 ## Run Godot & Blender locally (owner's Windows PC only)
-- **Do not** download Linux Godot or use `xvfb-run` in a cloud container. Run ALL Godot and Blender commands locally through `tools/local-compute.ps1` (dynamic CPU/RAM scaling up to 60% + single-job machine-wide mutex).
+- **Do not** download Linux Godot or use `xvfb-run` in a cloud container. Run ALL Godot and Blender commands locally through `tools/local-compute.ps1` (dynamic CPU/RAM scaling up to 80% + single-job machine-wide mutex).
 - First time in a new worktree, run import once:
   `powershell -NoProfile -File tools/local-compute.ps1 -Label "import" -Exe godot -ArgList "--headless --path . --import"`
 - Run that import again after switching or merging branches: a new `class_name` is unknown until then and scripts fail to parse.
@@ -39,7 +39,7 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning 
 - Follow [COLLABORATION.md](COLLABORATION.md) for model and effort selection: try `claudeAgent` / `claude-haiku-5-5` (`effort: medium`, `< 100k` context) first for trivial work, summaries, doc drafts, and routine ticket refinement (consulting `claude-sonnet-5-5 @ low` or `gemini-4-hydrogen @ low` on uncertainty); use Antigravity Sonnet/Opus for core gameplay/architecture, Gemini for UI/VFX/audio/visual hookups, and Codex for 3D Blender assets/shaders. Larger plans go in `docs/plan-*.md`.
 - **Auto-draft & re-prioritise:** When the owner's question implies a non-trivial feature or change, suggest auto-drafting a complete GitHub issue (Haiku-first, concrete files + `check()` acceptance). Whenever new tickets are added, grab the open list with `claude-haiku-5-5 @ medium` and evaluate priority/routing order with `claude-sonnet-5-5 @ low` (or `opus` for major dependency shifts).
 - One branch per step, then a PR. Use **merge commits, not squash**. Every PR gets a Haiku review and is merged automatically once approved: see [Review and auto-merge](COLLABORATION.md#review-and-auto-merge).
-- Run ALL local Blender renders, Godot headless imports, tests, and screenshot captures on the owner's PC via `powershell -NoProfile -File tools/local-compute.ps1` (60% resource cap: 7/12 threads, 9.6 GB RAM, one job at a time across all agents).
+- Run ALL local Blender renders, Godot headless imports, tests, and screenshot captures on the owner's PC via `powershell -NoProfile -File tools/local-compute.ps1` (80% resource cap: 9/12 threads, 12.7 GB RAM, one job at a time across all agents).
 - For model changes, open a linked Codex story with the required interface.
 - Owner plays from a local copy on Windows; after a merge it must be synced (needs a linked device).
 
@@ -57,4 +57,4 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning 
 - No `--headless` for screenshots (renders nothing). No squash merges.
 - No raw Blender frames, `.godot/` or `export/` in git.
 - Don't hard-code sheet sizes in more places; read the existing constants.
-- Keep renders and local Godot jobs capped at 60% of the owner's PC (7 of 12 threads, 9.6 GB RAM) by always running them through `tools/local-compute.ps1`.
+- Keep renders and local Godot jobs capped at 80% of the owner's PC (9 of 12 threads, 12.7 GB RAM) by always running them through `tools/local-compute.ps1`.
