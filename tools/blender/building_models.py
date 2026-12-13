@@ -201,16 +201,18 @@ def _drone_hub(k):
 	dark = k.finish("hub_dark", CHARCOAL)
 	blue = k.finish("emit_hub", CYAN)
 	_plinth(k, 1.3, 1.3, 0.06)
-	k.cyl("pad", 0.62, 0.1, (0, 0, 0.11), dark, seg=40)
-	k.torus("pad_ring", 0.5, 0.025, (0, 0, 0.17), blue)
+	orange = k.finish("hub_band", ORANGE)
+	k.cyl("pad_frame", 0.629, 0.092, (0, 0, 0.106), orange, seg=40, bevel=0.01)
+	k.cyl("pad", 0.57, 0.037, (0, 0, 0.15), dark, seg=40, bevel=0.006)
+	k.torus("pad_ring", 0.438, 0.028, (0, 0, 0.17), hull)
 	k.cyl("tower", 0.2, 1.0, (0, 0.3, 0.7), hull, seg=28, r2=0.15)
-	k.cyl("tower_band", 0.21, 0.07, (0, 0.3, 0.95), k.finish("hub_band", ORANGE), seg=28, bevel=0.01)
+	k.cyl("tower_band", 0.21, 0.07, (0, 0.3, 0.95), orange, seg=28, bevel=0.01)
 	k.sphere("tower_top", 0.22, (0, 0.3, 1.25), hull, scale=(1, 1, 0.7))
 	k.sphere("eye", 0.07, (0, 0.1, 1.28), blue, seg=16)
 	k.cyl("mast", 0.015, 0.55, (0, 0.3, 1.6), dark, seg=8)
 	k.empty("lamp_hub", (0, 0.1, 1.4))
 	for i, a in enumerate((0.9, 2.2, 3.5, 4.8)):  # four marker lights on the pad
-		k.sphere("pad_light%d" % i, 0.04, (math.cos(a) * 0.5, math.sin(a) * 0.5 - 0.1, 0.18), blue, seg=8)
+		k.sphere("pad_light%d" % i, 0.04, (math.cos(a) * 0.55, math.sin(a) * 0.55, 0.18), blue, seg=8)
 	dish = k.cyl("dish", 0.2, 0.05, (0.0, 0.3, 1.5), hull, rot=(0.7, 0, 0), seg=24, r2=0.05)
 
 
@@ -303,12 +305,14 @@ def _drone(k):
 	eye = k.finish("emit_drone_eye", CYAN)
 	k.sphere("body", 0.16, (0, 0, 0.0), hull, scale=(1.0, 1.1, 0.8), seg=24)
 	k.sphere("eye", 0.07, (0, -0.15, 0.02), eye, scale=(1.0, 0.5, 1.0), seg=12)
-	k.torus("belly_ring", 0.13, 0.015, (0, 0, -0.1), dark)
+	blue = k.mat("drone_belly", (0.025, 0.26, 0.54), 0.48, 0.1, linear=True)
+	k.sphere("belly", 0.142, (0, 0, -0.065), blue, scale=(1.03, 1.12, 0.6), seg=24)
 	k.box("claw_mount", (0.1, 0.1, 0.05), (0, 0, -0.17), dark, bevel=0.01)
 	for i, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
 		x, y = sx * 0.28, sy * 0.28
 		a = math.atan2(sy, sx)
 		k.box("arm%d" % i, (0.3, 0.035, 0.03), (x / 2, y / 2, 0.06), dark, rot=(0, 0, a), bevel=0.005)
+		k.cyl("motor_pod%d" % i, 0.061, 0.066, (x, y, 0.048), hull, seg=12, bevel=0.007)
 		rotor = k.empty("anim_rotor_%d" % i, (x, y, 0.1))
 		k.cyl("rotor_hub", 0.025, 0.04, (0, 0, 0), dark, seg=10, parent=rotor)
 		k.box("rotor_blade", (0.24, 0.035, 0.008), (0, 0, 0.025), k.mat("rotor_blade", (0.7, 0.8, 0.9), 0.3), bevel=0.0, parent=rotor)
