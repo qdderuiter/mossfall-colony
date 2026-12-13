@@ -1,27 +1,27 @@
 class_name GoalOverlay
 extends Control
-## The HUD's goal line (a small planet badge, the next goal and `2 / 5` when it counts) and the
-## amber toasts that announce a finished goal. Sunrise-orbit style, see MenuTheme. Real-time, so it
+## The HUD's goal chip under the top bar (the next goal and `2 / 5` when it counts) and the
+## amber toast that replaces it when a goal is finished. Sunrise-orbit style, see MenuTheme. Real-time, so it
 ## keeps running while the game is paused.
 
-const LINE_POS := Vector2(150.0, 6.0)  # right of the "H help   L log" hint, above the build panel
-const LINE_H := 36.0
+const LINE_GAP := 6.0  # px between the top bar and the chip
+const LINE_H := 30.0
 const LINE_MAX_W := 520.0
 const LINE_PAD := 12.0
-const BADGE_R := 11.0
+const GOAL_LABEL := "Goal"
+const LABEL_GAP := 8.0
 const TITLE_FONT := 16
 const COUNT_FONT := 14
 const SLIDE_SECONDS := 0.45  # the line slides in when the goal changes
-const SLIDE_DIST := 36.0  # px it travels
+const SLIDE_DIST := 14.0  # px it drops
 const HINT_FONT := 13
 const HINT_GAP := 4.0  # px between the title row and the how-to line
 const HINT_TEXT_ALPHA := 0.75
 const TOAST_SECONDS := 3.0
 const TOAST_FADE := 0.5
-const TOAST_Y := 64.0
+const TOAST_Y := TopBar.TOP + TopBar.HEIGHT + LINE_GAP  # where the chip sits
 const TOAST_FONT := 19
-const TOAST_H := 40.0
-const TURN_SECONDS := 6.0  # the badge ring, like BadgeIcon
+const TOAST_H := 34.0
 const COL_LINE_BG := Color(0.06, 0.07, 0.16, 0.82)
 const COL_TOAST_TEXT := Color(0.14, 0.08, 0.04)
 const COL_TOAST_END := Color(1.0, 0.83, 0.5)
@@ -30,7 +30,6 @@ var tracker: GoalTracker
 var toasts: Array[Dictionary] = []  # {text, age}; the first one is showing
 var _shown_id := ""
 var _slide := 1.0
-var _time := 0.0
 
 
 func _ready() -> void:
@@ -60,7 +59,6 @@ func _on_goal_done(g: Dictionary, reward: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
 	_slide = minf(_slide + delta / SLIDE_SECONDS, 1.0)
 	if not toasts.is_empty():
 		toasts[0].age += delta
@@ -77,10 +75,10 @@ func _draw() -> void:
 	if id != _shown_id:
 		_shown_id = id
 		_slide = 0.0
-	if not goal.is_empty():
-		_draw_line(goal)
 	if not toasts.is_empty():
-		_draw_toast(toasts[0])
+		_draw_toast(toasts[0])  # takes the chip's place
+	elif not goal.is_empty():
+		_draw_line(goal)
 
 
 func _draw_line(goal: Dictionary) -> void:
@@ -89,9 +87,10 @@ func _draw_line(goal: Dictionary) -> void:
 	var count := Goals.count_of(goal)
 	var counter := "%d / %d" % [tracker.progress_of(goal), count] if count > 1 else ""
 	var slide_k := 1.0 - pow(1.0 - _slide, 3.0)
+	var label_w := font.get_string_size(GOAL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x + LABEL_GAP
 	var title_w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x
 	var count_w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x + 12.0 if counter != "" else 0.0
-	var w := minf(LINE_PAD * 2.0 + BADGE_R * 2.0 + 10.0 + title_w + count_w, LINE_MAX_W)
+	var w := minf(LINE_PAD * 2.0 + label_w + title_w + count_w, LINE_MAX_W)
 	var hint: String = "" if _menu_open() else goal.get("hint", "")  # the build menu covers the area and has its own help
 	var waiting := waiting_note(tracker)
 	if hint != "" and waiting != "":
@@ -101,14 +100,14 @@ func _draw_line(goal: Dictionary) -> void:
 		w = LINE_MAX_W
 		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT)
 	var h := LINE_H + (hint_size.y + HINT_GAP if hint != "" else 0.0)
-	var r := Rect2(LINE_POS + Vector2((1.0 - slide_k) * -SLIDE_DIST, 0.0), Vector2(w, h))
+	var r := Rect2(Vector2((get_viewport_rect().size.x - w) * 0.5, TOAST_Y + (1.0 - slide_k) * -SLIDE_DIST), Vector2(w, h))
 	var a := slide_k
-	MenuTheme.draw_gradient_box(self, r, LINE_H * 0.5, Color(COL_LINE_BG, COL_LINE_BG.a * a), Color(MenuTheme.DEEP, 0.8 * a))
-	MenuTheme.draw_rounded_outline(self, r, LINE_H * 0.5, Color(MenuTheme.SUN, 0.4 * a), 1.0)
-	var c := r.position + Vector2(LINE_PAD + BADGE_R, LINE_H * 0.5)
-	MenuTheme.draw_badge(self, c, BADGE_R, Color(MenuTheme.SUN, a), fmod(_time, TURN_SECONDS) * TAU / TURN_SECONDS, 0.0)
-	var x := c.x + BADGE_R + 10.0
+	MenuTheme.draw_gradient_box(self, r, minf(LINE_H, h) * 0.5, Color(COL_LINE_BG, COL_LINE_BG.a * a), Color(MenuTheme.DEEP, 0.85 * a))
+	MenuTheme.draw_rounded_outline(self, r, minf(LINE_H, h) * 0.5, Color(MenuTheme.SUN, 0.4 * a), 1.0)
+	var x := r.position.x + LINE_PAD
 	var base := r.position.y + LINE_H * 0.5 + TITLE_FONT * 0.35
+	draw_string(font, Vector2(x, base), GOAL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT, Color(MenuTheme.SUN, a))
+	x += label_w
 	draw_string(font, Vector2(x, base), title, HORIZONTAL_ALIGNMENT_LEFT, w - (x - r.position.x) - count_w - LINE_PAD, TITLE_FONT, Color(MenuTheme.TEXT, a))
 	if counter != "":
 		draw_string(font, Vector2(r.end.x - LINE_PAD - count_w + 12.0, base), counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT, Color(MenuTheme.TEAL, a))

@@ -125,6 +125,7 @@ static func nightness(minutes: int) -> float:
 ## Points of a rounded rectangle, clockwise from the top left (after the corner).
 static func rounded_points(r: Rect2, radius: float, steps := 8) -> PackedVector2Array:
 	var pts := PackedVector2Array()
+	radius = clampf(radius, 0.0, minf(r.size.x, r.size.y) * 0.5)
 	var corners := [
 		[Vector2(r.end.x - radius, r.position.y + radius), -PI / 2.0],
 		[Vector2(r.end.x - radius, r.end.y - radius), 0.0],
@@ -133,7 +134,12 @@ static func rounded_points(r: Rect2, radius: float, steps := 8) -> PackedVector2
 	for c: Array in corners:
 		for i in steps + 1:
 			var a: float = c[1] + (PI / 2.0) * float(i) / float(steps)
-			pts.append((c[0] as Vector2) + Vector2(cos(a), sin(a)) * radius)
+			var point := (c[0] as Vector2) + Vector2(cos(a), sin(a)) * radius
+			# Capsule arcs share endpoints when the radius is half a side.
+			if pts.is_empty() or not pts[-1].is_equal_approx(point):
+				pts.append(point)
+	if pts.size() > 1 and pts[0].is_equal_approx(pts[-1]):
+		pts.remove_at(pts.size() - 1)
 	return pts
 
 

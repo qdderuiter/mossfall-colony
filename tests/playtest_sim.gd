@@ -178,11 +178,13 @@ func _walk_near(cell: Vector2i, stand: Vector2i) -> void:
 	player.global_position = world.center_of(stand)
 
 
-func _nearest_deposit(type: String, from := Vector2i(-1, -1)) -> Vector2i:
+func _nearest_deposit(type: String, from := Vector2i(-1, -1), skipped := {}) -> Vector2i:
 	var origin := world.cell_of(player.global_position) if from == Vector2i(-1, -1) else from
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
 	for c in world.gen.deposits:
+		if skipped.has(c) or world.building_at(c) != null:
+			continue
 		if world.gen.deposits[c].type != type and Items.DEPOSITS[world.gen.deposits[c].type].item != type:
 			continue
 		if _stand_for(c) == Vector2i(-1, -1):
@@ -222,22 +224,33 @@ func _press_use(frames := 2) -> void:
 
 ## Mines the nearest deposit of the item until the colonist holds `amount`.
 func _gather(item: String, amount: int) -> void:
+	var skipped := {}
 	while _count(item) < amount and now() < run_seconds:
-		var cell := _nearest_deposit(item)
+		var cell := _nearest_deposit(item, Vector2i(-1, -1), skipped)
 		if cell == Vector2i(-1, -1):
-			print("    no %s deposit left" % item)
+			print("    no reachable %s deposit left" % item)
 			return
+		var hit_time: float = Items.DEPOSITS[world.deposit_at(cell).type].hit_time
 		var stand := _stand_for(cell)
 		if verbose:
 			print("      %5.0f s  walking to %s at %s (%.0f cells)" % [now(), item, cell, Vector2(world.cell_of(player.global_position) - cell).length()])
 		await _walk_near(cell, stand)
 		await _face(stand, cell)
+		var stalled_limit := ceili((hit_time + 1.0) * Engine.physics_ticks_per_second)
+		var last_hit := int(mined.get(item, 0))
+		var stalled := 0
 		Input.action_press("p1_use")
-		var guard := 0
-		while not world.deposit_at(cell).is_empty() and _count(item) < amount and guard < 60 * 20:
+		while not world.deposit_at(cell).is_empty() and _count(item) < amount and now() < run_seconds and stalled < stalled_limit:
 			await get_tree().physics_frame
 			_observe()
-			guard += 1
+			var current_hits := int(mined.get(item, 0))
+			stalled = stalled + 1 if current_hits == last_hit else 0
+			last_hit = current_hits
+		if stalled >= stalled_limit:
+			# Try another deposit if this stance never lands a hit.
+			skipped[cell] = true
+			if verbose:
+				print("    skipping %s at %s after a stalled mining attempt" % [item, cell])
 		Input.action_release("p1_use")
 		await _wait(0.6)  # the last pickup flies to the colonist
 
@@ -263,7 +276,15 @@ func _build(id: String, near: Vector2i) -> Building:
 		return null
 	player.start_placing(id)
 	await get_tree().physics_frame
-	await _press_use()
+	# A synthetic Space edge can be missed when the render and physics frames split.
+	# Retry the same valid ghost only until the expected tile becomes occupied.
+	for attempt in range(3):
+		if player.ghost_anchor() != cell or player.ghost_error() != "":
+			print("    cannot place %s at %s: ghost at %s (%s)" % [id, cell, player.ghost_anchor(), player.ghost_error()])
+			break
+		await _press_use()
+		if world.building_at(cell) != null:
+			break
 	player.close_build()
 	return world.building_at(cell)
 

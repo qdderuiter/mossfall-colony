@@ -22,7 +22,19 @@ const NAMES_RANK := {"building": 0, "deposit": 1, "tree": 2, "item": 3}  # lower
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
-const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build menu  (arrows or mouse choose, Space or click place, keep placing, Esc leaves)\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
+const TOAST_SECONDS := 2.5  # status and message toasts near the bottom
+const TOAST_FADE := 0.5
+const TOAST_FONT := 16
+const TOAST_LINE := 22.0
+const TOAST_PAD := Vector2(14.0, 6.0)
+const TOAST_GAP := 6.0  # px between stacked toasts
+const TOAST_BOTTOM := 84.0  # a toast's bottom edge, px above the screen bottom (clear of the inventory bar)
+const BADGE_FONT := 13
+const BADGE_TEXT := "H help   L log"
+const BADGE_H := 26.0
+const BADGE_MARGIN := 16.0
+const WEATHER_Y := 44.0
+const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
 const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -32,14 +44,15 @@ var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
 var icons := ModelIcons.new()
 var _panel: Control
-var _msg_label: Label
+var _msg_text := ""
 var _msg_time := 0.0
 var _big_label: Label
 var _big_time := 0.0
 var _signal_shown := false
-var _speed_label: Label
-var _status_label: Label
-var _info_labels: Array[Label] = []
+var top_bar: TopBar
+var _info_target: Array[Building] = []  # per player: the building whose status toast is up
+var _info_time: Array[float] = []
+var _info_text: Array[String] = []
 var _help: Label
 var goal_overlay: GoalOverlay
 var _weather_label: Label
@@ -70,13 +83,9 @@ func _ready() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.draw.connect(_draw_panel)
 	add_child(_panel)
-	_msg_label = Label.new()
-	_msg_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_msg_label.position = Vector2(-150, 24)
-	_msg_label.size = Vector2(300, 30)
-	_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_msg_label.add_theme_font_size_override("font_size", 22)
-	add_child(_msg_label)
+	top_bar = TopBar.new()
+	top_bar.name = "TopBar"
+	add_child(top_bar)
 	_big_label = Label.new()
 	_big_label.set_anchors_preset(Control.PRESET_CENTER)
 	_big_label.position = Vector2(-500, -120)
@@ -97,35 +106,14 @@ func _ready() -> void:
 	_help.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.9))
 	_help.add_theme_stylebox_override("normal", _glass(8, 0.6))
 	add_child(_help)
-	var hint := Label.new()
-	hint.text = "H  help   L  log"
-	hint.position = Vector2(16, 10)
-	hint.add_theme_font_size_override("font_size", 13)
-	hint.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.5))
-	add_child(hint)
-	_speed_label = Label.new()
-	_speed_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_speed_label.position = Vector2(-140, 10)
-	_speed_label.size = Vector2(124, 30)
-	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_speed_label.add_theme_font_size_override("font_size", 22)
-	_speed_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	_speed_label.add_theme_constant_override("outline_size", 4)
-	add_child(_speed_label)
-	_status_label = _outlined_label()
-	_status_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_status_label.position = Vector2(-520, 40)
-	_status_label.size = Vector2(504, 50)
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(_status_label)
 	_build_weather_label()
 
 
-## The sky line under the power readout: a storm warning half a day ahead, or the event that is on.
+## The sky line under the help badge: a storm warning half a day ahead, or the event that is on.
 func _build_weather_label() -> void:
 	_weather_label = _outlined_label()
 	_weather_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_weather_label.position = Vector2(-620, 92)
+	_weather_label.position = Vector2(-620, WEATHER_Y)
 	_weather_label.size = Vector2(604, 30)
 	_weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_weather_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
@@ -177,9 +165,9 @@ func add_player(p: Player) -> void:
 	players.append(p)
 	p.inventory.changed.connect(_panel.queue_redraw)
 	p.message.connect(show_message)
-	var info := _outlined_label()
-	add_child(info)
-	_info_labels.append(info)
+	_info_target.append(null)
+	_info_time.append(0.0)
+	_info_text.append("")
 	var menu := BuildMenu.new()
 	menu.player = p
 	menu.icons = icons
@@ -190,9 +178,20 @@ func add_player(p: Player) -> void:
 	_panel.queue_redraw()
 
 
+## A short toast near the bottom of the screen.
 func show_message(text: String) -> void:
-	_msg_label.text = text
-	_msg_time = 2.0
+	_msg_text = text
+	_msg_time = TOAST_SECONDS
+
+
+## The message toast on screen ("" when none).
+func message_toast() -> String:
+	return _msg_text if _msg_time > 0.0 else ""
+
+
+## The status toast of player `i` ("Burner: no fuel ..."), "" when none is showing.
+func status_toast(i: int) -> String:
+	return _info_text[i] if i < _info_time.size() and _info_time[i] > 0.0 else ""
 
 
 ## A big centred message that fades after BIG_SECONDS.
@@ -209,37 +208,39 @@ func _process(delta: float) -> void:
 		_signal_shown = true
 		show_big(SignalSpire.MESSAGE)
 	_msg_time -= delta
-	_msg_label.modulate.a = clamp(_msg_time, 0.0, 1.0)
-	var sp := GameClock.speed()
-	_speed_label.text = "PAUSED" if sp == 0.0 else "%dx" % int(sp)
-	_speed_label.modulate = Color(1, 0.8, 0.4) if sp != 1.0 else Color(1, 1, 1, 0.7)
 	if not players.is_empty() and players[0].world:
-		var grid: PowerGrid = players[0].world.power
-		var low := "   LOW POWER" if grid.ratio < 0.99 else ""
-		_status_label.text = "%s\n%s%s" % [GameClock.clock_text(), grid.summary(), low]
+		top_bar.grid = players[0].world.power
 	_update_weather()
-	var view := _panel.get_viewport_rect().size
-	for i in players.size():
-		var p := players[i]
-		var l := _info_labels[i]
-		l.text = _info_for(p)
-		l.position = Vector2(16 if i == 0 else view.x - 520, view.y - SLOT - 16 - 52 - 6)
-		l.size = Vector2(504, 48)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
-		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_update_status_toasts(delta)
 	_panel.queue_redraw()
 
 
-func _info_for(p: Player) -> String:
-	if p.world == null:
+## A machine's status line (no fuel, output full...) shows for a moment when a player faces
+## it, then fades; it is no longer a permanent line over the inventory bar.
+func _update_status_toasts(delta: float) -> void:
+	for i in players.size():
+		var p := players[i]
+		var b: Building = null
+		if p.world != null and p.build_state == Player.BuildState.NONE:
+			b = p.world.building_at(p.target_cell)
+		if b == null:
+			_info_target[i] = null
+			_info_time[i] = 0.0
+			continue
+		if _info_target[i] != b:
+			_info_target[i] = b
+			_info_time[i] = TOAST_SECONDS
+		_info_time[i] -= delta
+		var text := b.info_text()
+		_info_text[i] = "" if text == b.display_name() else text  # the name tag already says the name
+
+
+## What a player sees while placing: the keys and the cost. Stays up while placing.
+func _placing_text(p: Player) -> String:
+	if p.world == null or p.build_state != Player.BuildState.PLACING:
 		return ""
-	if p.build_state == Player.BuildState.PLACING:
-		return "Placing %s   R rotate   Space or click place   X remove   Esc cancel\nCost: %s" % [
-			Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory)]
-	var b := p.world.building_at(p.target_cell)
-	if b:
-		return b.info_text()
-	return ""
+	return "Placing %s   R rotate   Space or click place   X remove   Esc cancel\nCost: %s" % [
+		Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory)]
 
 
 ## Dark frosted-glass box with rounded corners, used for every HUD panel.
@@ -328,6 +329,71 @@ func _draw_panel() -> void:
 		if players[pi].panel_machine != null:
 			_draw_machine_panel(players[pi], pi, view)
 	_draw_world_overlays(mouse)
+	_draw_help_badge(view)
+	_draw_toasts(view)
+
+
+## The one small "H help  L log" badge in the top-right corner.
+func _draw_help_badge(view: Vector2) -> void:
+	var font := MenuTheme.font(1, 0.2)
+	var w := font.get_string_size(BADGE_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT).x + 24.0
+	var r := Rect2(view.x - w - BADGE_MARGIN, TopBar.TOP + (TopBar.HEIGHT - BADGE_H) * 0.5, w, BADGE_H)
+	MenuTheme.draw_gradient_box(_panel, r, BADGE_H * 0.5, Color(TopBar.COL_BG, 0.82), Color(MenuTheme.DEEP, 0.85))
+	MenuTheme.draw_rounded_outline(_panel, r, BADGE_H * 0.5, Color(MenuTheme.SUN, 0.3), 1.0)
+	_panel.draw_string(font, Vector2(r.position.x + 12.0, r.get_center().y + BADGE_FONT * 0.35), BADGE_TEXT,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT, MenuTheme.TEXT)
+
+
+## Short toasts near the bottom: messages in the middle, each player's status or placing line on
+## their own side. They sit above the build dock while it is open, so they never overlap it.
+func _draw_toasts(view: Vector2) -> void:
+	var base := view.y - TOAST_BOTTOM
+	for m in menus:
+		if m.visible:
+			base = minf(base, view.y - BuildMenu.BOTTOM - BuildMenu.DOCK_H - TOAST_GAP)
+	var row := 0.0  # px stacked so far
+	for i in players.size():
+		var text := _placing_text(players[i])
+		var fade := 1.0
+		if text == "":
+			text = status_toast(i)
+			fade = clampf(minf(_info_time[i], TOAST_SECONDS - _info_time[i]) / TOAST_FADE, 0.0, 1.0) if text != "" else 0.0
+		if text == "":
+			continue
+		var h := _toast_height(text)
+		var w := _toast_width(text)
+		var x := BADGE_MARGIN if i == 0 else view.x - w - BADGE_MARGIN
+		_paint_toast(text, Vector2(x, base - h), players[i].accent_color, fade)
+		row = maxf(row, h + TOAST_GAP)
+	if _msg_time > 0.0 and _msg_text != "":
+		var fade := clampf(minf(_msg_time, TOAST_SECONDS - _msg_time) / TOAST_FADE, 0.0, 1.0)
+		var h := _toast_height(_msg_text)
+		_paint_toast(_msg_text, Vector2((view.x - _toast_width(_msg_text)) * 0.5, base - row - h), MenuTheme.SUN, fade)
+
+
+func _toast_width(text: String) -> float:
+	var font := MenuTheme.font(1, 0.2)
+	var w := 0.0
+	for line in text.split("\n"):
+		w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT).x)
+	return w + TOAST_PAD.x * 2.0
+
+
+func _toast_height(text: String) -> float:
+	return text.count("\n") * TOAST_LINE + TOAST_LINE + TOAST_PAD.y * 2.0
+
+
+## A rounded glass toast with its top-left corner at `at`, faded by `fade` (0..1).
+func _paint_toast(text: String, at: Vector2, accent: Color, fade: float) -> void:
+	var font := MenuTheme.font(1, 0.2)
+	var r := Rect2(at, Vector2(_toast_width(text), _toast_height(text)))
+	var radius := minf(TOAST_LINE, r.size.y * 0.5)
+	MenuTheme.draw_gradient_box(_panel, r, radius, Color(TopBar.COL_BG, 0.9 * fade), Color(MenuTheme.DEEP, 0.92 * fade))
+	MenuTheme.draw_rounded_outline(_panel, r, radius, Color(accent, 0.5 * fade), 1.0)
+	var y := r.position.y + TOAST_PAD.y + TOAST_FONT
+	for line in text.split("\n"):
+		_panel.draw_string(font, Vector2(r.position.x + TOAST_PAD.x, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT, Color(MenuTheme.TEXT, fade))
+		y += TOAST_LINE
 
 
 ## Items with no deposit art (water, crafted plates) get a small drawn glyph.
