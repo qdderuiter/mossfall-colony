@@ -3109,6 +3109,9 @@ func _test_first_minutes() -> void:
 
 ## The top-centre pill (#160): speed highlight, short power, clicks, and the status toasts.
 func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
+	var toast := Rect2(830.5, 96.3125, 350.0, 42.0)
+	var points := MenuTheme.rounded_points(toast, toast.size.y * 0.5, 4)
+	check(not Geometry2D.triangulate_polygon(points).is_empty(), "the rounded toast produces a valid fill polygon")
 	var hud = main.hud
 	var bar: TopBar = hud.top_bar
 	check(bar != null and bar.get_parent() == hud, "the HUD has a top bar pill")
