@@ -66,6 +66,25 @@ Every open ticket in `qdderuiter/planet-colony-survivor` has an explicit **Agent
 | #239 | P2 · 92 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Models set B1: festival bonfire, lanterns and banner *(needs:mockup)* |
 | #236 | P2 · 93 | Claude | `antigravity` / `claude-sonnet-5-5` | `medium` | Colony festival every 10 days |
 | #237 | P2 · 94 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Wind sway for grass, palms and flowers |
+| #290 | P2 · 96 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Model power pole and cable link *(needs:mockup)* |
+| #291 | P2 · 97 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Model the unlinked-machine power marker *(needs:mockup)* |
+| #292 | P2 · 98 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model Cottage and Lodge home tiers *(needs:mockup)* |
+| #293 | P2 · 99 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model Lodge furniture and comfort decor props *(needs:mockup)* |
+| #294 | P2 · 100 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model settler variants and portraits *(needs:mockup)* |
+| #295 | P2 · 101 | Gemini | `antigravity` / `gemini-4-neon` | `medium` | Fog of war: reveal mask and compact save |
+| #296 | P2 · 102 | Gemini | `antigravity` / `gemini-4-neon` | `medium` | Corner minimap with the map texture |
+| #297 | P2 · 103 | Gemini | `antigravity` / `gemini-4-neon` | `medium` | Full world map with zoom, legend and pins |
+| #298 | P2 · 104 | Gemini | `antigravity` / `gemini-4-carbon` | `medium` | Game rules: presets, world options and Creative mode |
+| #299 | P2 · 105 | Gemini | `antigravity` / `gemini-4-carbon` | `medium` | New game options screen |
+| #300 | P2 · 106 | Gemini | `antigravity` / `gemini-4-carbon` | `medium` | Controls tab: key rebinding |
+| #301 | P2 · 107 | Gemini | `antigravity` / `gemini-4-carbon` | `medium` | UI scale, hint text size and colour-blind friendly colours |
+| #302 | P2 · 108 | Gemini | `antigravity` / `gemini-4-carbon` | `medium` | Gamepad support and controls docs |
+| #303 | P2 · 109 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the buddy bot *(needs:mockup)* |
+| #304 | P2 · 110 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the bulletin board *(needs:mockup)* |
+| #305 | P2 · 111 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model fishing rod, float and six fish *(needs:mockup)* |
+| #306 | P2 · 112 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the wind turbine *(needs:mockup)* |
+| #307 | P2 · 113 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the waypoint beacon *(needs:mockup)* |
+| #308 | P2 · 114 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the hand scanner and pulse ring decal *(needs:mockup)* |
 
 ### P3 — Extended world, late-game systems & atmosphere
 
@@ -114,4 +133,36 @@ Every open ticket in `qdderuiter/planet-colony-survivor` has an explicit **Agent
 | #258 | P3 · 115 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Shoreline life: reeds, lily pads, ripples and small fish shadows *(needs:mockup)* |
 | #259 | P3 · 116 | Codex | `codex` / `gpt-6.3-astra` | `high` | Settler animations: sleep, eat, garden, haul, sit, wave |
 | #260 | P3 · 117 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Colour grading: warm sunrise, cool dusk, soft lamplight |
+| #309 | P3 · 117 | Codex | `codex` / `gpt-6.3-astra` | `high` | Intro cinematic: three crash-pod model states |
+| #310 | P3 · 118 | Codex | `codex` / `gpt-6.3-astra` | `high` | Intro cinematic: planet and space backdrop |
+| #311 | P3 · 119 | Codex | `codex` / `gpt-6.3-astra` | `high` | Intro cinematic: scene, Timeline and space shots 1-4 |
+| #312 | P3 · 120 | Codex | `codex` / `gpt-6.3-astra` | `high` | Intro cinematic: reentry, descent and impact shots 5-7 |
+| #313 | P3 · 121 | Codex | `codex` / `gpt-6.3-astra` | `high` | Intro cinematic: aftermath shot 8 and climb-out |
+| #314 | P3 · 122 | Codex | `codex` / `gpt-6.3-astra` | `high` | Intro cinematic: sound cues and cue sheet |
+| #315 | P3 · 123 | Codex | `codex` / `gpt-6.3-astra` | `high` | Intro cinematic: full-sequence review, frame cost and hand-off |
+| #316 | P3 · 124 | Codex | `codex` / `gpt-6.3-astra` | `high` | Model the Glimmerstag and fawn *(needs:mockup)* |
+| #317 | P3 · 125 | Codex | `codex` / `gpt-6.3-astra` | `high` | Model the Petalhare *(needs:mockup)* |
+| #318 | P3 · 126 | Codex | `codex` / `gpt-6.3-astra` | `high` | Model the Mossback *(needs:mockup)* |
+| #319 | P3 · 127 | Codex | `codex` / `gpt-6.3-astra` | `high` | Model the Cinderfox *(needs:mockup)* |
+| #320 | P3 · 128 | Codex | `codex` / `gpt-6.3-astra` | `high` | Model the Crystalback *(needs:mockup)* |
+| #321 | P3 · 129 | Codex | `codex` / `gpt-6.3-astra` | `high` | Model the Mirrorwader *(needs:mockup)* |
+| #322 | P3 · 130 | Codex | `codex` / `gpt-6.3-astra` | `high` | Model the Lanternmoth swarm *(needs:mockup)* |
+| #323 | P3 · 131 | Codex | `codex` / `gpt-6.3-astra` | `high` | Wildlife set review: contact sheet, costs and hand-off *(needs:mockup)* |
+| #324 | P3 · 132 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the road tile set *(needs:mockup)* |
+| #325 | P3 · 133 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the rover and haul truck *(needs:mockup)* |
+| #326 | P3 · 134 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the depot *(needs:mockup)* |
+| #327 | P3 · 135 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the garden plot and three crops *(needs:mockup)* |
+| #328 | P3 · 136 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the kitchen and campfire *(needs:mockup)* |
+| #329 | P3 · 137 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model player gear: backpack, tools and boots *(needs:mockup)* |
+| #330 | P3 · 138 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the trade pad *(needs:mockup)* |
+| #331 | P3 · 139 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the orbital trade ship *(needs:mockup)* |
+| #332 | P3 · 140 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model POIs: crashed wreck and survey station *(needs:mockup)* |
+| #333 | P3 · 141 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model POIs: ruin ring and grotto entrance *(needs:mockup)* |
+| #334 | P3 · 142 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the observatory *(needs:mockup)* |
+| #335 | P3 · 143 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the geothermal tap and hot spring *(needs:mockup)* |
+| #336 | P3 · 144 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Model the sign post and wall label *(needs:mockup)* |
+| #337 | P3 · 145 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Shoreline scatter: reeds, lily pads and cattails *(needs:mockup)* |
+| #338 | P3 · 146 | Codex | `codex` / `gpt-6.1-terra` | `medium` | Water ripples and fish shadows *(needs:mockup)* |
+| #339 | P3 · 147 | Codex | `codex` / `gpt-6.3-astra` | `high` | Settler animations: idles, sit, wave and cheer |
+| #340 | P3 · 148 | Codex | `codex` / `gpt-6.3-astra` | `high` | Settler animations: sleep, eat, garden and carry |
 | #120 | P3 · 999 | Codex | `codex` / `gpt-6.3-astra` | `medium` | Review the finished meadow against the reference *(final polish gate)* |
