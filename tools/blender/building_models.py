@@ -224,17 +224,19 @@ def _drone_hub(k):
 
 
 def _solar(k):
-	cell = k.mat("solar_cell", (0.023, 0.093, 0.34), 0.25, 0.3, linear=True)  # deep cobalt
+	cell = k.mat("solar_cell", (0.023, 0.093, 0.34), 0.52, 0.06, linear=True)  # deep cobalt
 	frame = k.mat("solar_frame", (0.87, 0.82, 0.67), 0.8, 0.0, linear=True)  # matte ivory, the dividers too
 	dark = k.finish("solar_post", CHARCOAL)
-	_plinth(k, 1.2, 1.0, 0.07)
+	k.box("pedestal_foot", (0.74, 0.63, 0.08), (0, 0.08, 0.04), dark, bevel=0.02)
 	k.box("post", (0.12, 0.12, 0.55), (0, 0.1, 0.35), dark, bevel=0.015)
 	tracker = k.empty("anim_panel", (0, 0.1, 0.65))  # tilts toward the sun
 	tracker.rotation_euler = (-0.5, 0, 0)
-	k.box("panel", (1.25, 0.82, 0.05), (0, 0, 0.0), frame, bevel=0.015, parent=tracker)
+	k.box("panel", (1.21, 0.78, 0.05), (0, 0, 0.0), frame, bevel=0.015, parent=tracker)
 	k.box("cells", (1.15, 0.72, 0.012), (0, 0, 0.03), cell, bevel=0.0, parent=tracker)
 	# Dividers must cover a whole pixel at gameplay zoom (1.25x) or they drop out while the camera moves; the tilt
 	# foreshortens the horizontal ones to about a third, so those are wider.
+	for x in (-0.31, 0.31):
+		k.box("back_bracket", (0.065, 0.55, 0.08), (x, 0, -0.045), dark, bevel=0.01, parent=tracker)
 	column = 1.15 / 6  # six equal columns across the cells
 	for i in range(-2, 3):  # five dividers centred between them, none on the outer border
 		k.box("gridv", (0.02, 0.72, 0.014), (i * column, 0, 0.034), frame, bevel=0.0, parent=tracker)
@@ -244,14 +246,15 @@ def _solar(k):
 
 
 def _battery(k):
-	cell_glass = k.mat("battery_glass", AMBER, 0.15, 0.0, alpha=1.0)
-	glow = k.mat("emit_battery", (1.0, 0.72, 0.25), 0.2, emit=1.6)
+	enamel = k.finish("battery_glass", ORANGE)
+	glow = k.finish("emit_battery", CYAN)
 	dark = k.finish("battery_dark", CHARCOAL)
 	_plinth(k, 1.25, 1.1, 0.08)
 	k.box("rack", (1.1, 0.85, 0.14), (0, 0, 0.15), dark, bevel=0.03)
 	for i, x in enumerate((-0.36, 0.0, 0.36)):
-		k.cyl("cell_core%d" % i, 0.14, 0.78, (x, 0.0, 0.65), glow, seg=24, bevel=0.0)
-		k.cyl("cell_glass%d" % i, 0.18, 0.84, (x, 0.0, 0.65), cell_glass, seg=24, bevel=0.02)
+		k.box("strip_bezel%d" % i, (0.102, 0.035, 0.51), (x, -0.18, 0.65), dark, bevel=0.01)
+		k.box("cell_core%d" % i, (0.05, 0.012, 0.42), (x, -0.202, 0.65), glow, bevel=0.0)
+		k.cyl("cell_glass%d" % i, 0.18, 0.84, (x, 0.0, 0.65), enamel, seg=24, bevel=0.02)
 		k.cyl("cell_cap%d" % i, 0.19, 0.07, (x, 0.0, 1.1), dark, seg=24, bevel=0.01)
 		k.cyl("cell_foot%d" % i, 0.19, 0.07, (x, 0.0, 0.25), dark, seg=24, bevel=0.01)
 	k.box("bus", (1.0, 0.08, 0.08), (0, 0.0, 1.17), k.finish("bus", BRUSHED), bevel=0.01)
