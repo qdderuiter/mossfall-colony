@@ -13,6 +13,8 @@ signal changed
 const NIGHT_START := 20.0  # hour the night check starts
 const NIGHT_END := 5.0  # hour it ends and the check is made
 const NIGHT_MIN_POWER := 0.5  # grid ratio that must hold in between
+const STORM_STOCK_MIN := 0.33  # share of battery capacity left when a storm ends, for "storm_stocked"
+const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock (nothing signals when it changes)
 const REWARD_SPREAD := 28.0  # px between reward pickups that did not fit in the pod
 
 var world: World
@@ -24,6 +26,9 @@ var _was_night := false
 var _weather_full := {}  # weather event id -> its start was watched (not a load in the middle of it)
 var _weather_min := 1.0  # lowest grid ratio since the running event began
 var _weather_battery := false  # a battery existed while it ran
+var _made_log: Array = []  # [game second, item, n] of what machines made within the last game day (not saved)
+var _bloom_dome := false  # a grow dome stood the whole running bloom (not a load in the middle of it)
+var _poll := 0.0
 var paused := false  # the world is being restored: ignore everything
 var _silent := false  # finishing goals while loading: no toast, no reward
 
@@ -42,9 +47,13 @@ func setup(p_world: World) -> void:
 	_was_night = _is_night()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if world == null:
 		return
+	_poll += delta
+	if _poll >= POLL_SECONDS:
+		_poll = 0.0
+		refresh()
 	if not _weather_full.is_empty():
 		_weather_min = minf(_weather_min, world.power.ratio)
 		_weather_battery = _weather_battery or world.power.capacity > 0.0
@@ -72,6 +81,8 @@ func _on_weather_started(id: String) -> void:
 		_weather_min = 1.0
 		_weather_battery = false
 	_weather_full[id] = true
+	if id == "jungle_bloom":
+		_bloom_dome = _built(["grow_dome"]) > 0
 
 
 ## A storm counts when the grid held above half with a battery in it; an aurora when a battery was there to charge.
@@ -79,6 +90,10 @@ func _on_weather_ended(id: String) -> void:
 	if _weather_full.has(id):
 		if id == "dust_storm" and _weather_battery and _weather_min >= NIGHT_MIN_POWER:
 			note("storm_survived")
+			if world.power.capacity > 0.0 and world.power.stored >= world.power.capacity * STORM_STOCK_MIN:
+				note("storm_stocked")
+		elif id == "jungle_bloom" and _bloom_dome and _built(["grow_dome"]) > 0:
+			note("bloom_seen")
 		elif id == "aurora" and _weather_battery:
 			note("aurora_seen")
 	_weather_full.erase(id)
@@ -149,6 +164,20 @@ func _on_mined(_cell: Vector2i, item: String) -> void:
 
 func _on_made(item: String, n: int) -> void:
 	_count_where(func(c: Dictionary) -> bool: return c.kind == "make" and c.item == item, n)
+	if paused:
+		return
+	# "Made N in one day": the best total over a sliding game day, kept as the goal's counter.
+	var now := GameClock.elapsed
+	_made_log.append([now, item, n])
+	while not _made_log.is_empty() and float(_made_log[0][0]) < now - GameClock.DAY_LENGTH:
+		_made_log.pop_front()
+	var total := 0
+	for e: Array in _made_log:
+		total += int(e[2]) if e[1] == item else 0
+	for g in Goals.GOALS:
+		if not done.has(g.id) and g.check.kind == "daily" and g.check.item == item:
+			progress[g.id] = maxi(int(progress.get(g.id, 0)), total)
+	refresh()
 
 
 func _on_building_changed(_b: Building) -> void:
@@ -180,8 +209,21 @@ func _measure(g: Dictionary) -> int:
 			return _built(c.ids)
 		"settlers":
 			return world.colony.settlers.size() if world != null else 0
+		"stock":
+			return _stored(c.item)
 		_:
 			return int(progress.get(g.id, 0))
+
+
+## How many of `item` sit in crates, silos and the crash pod.
+func _stored(item: String) -> int:
+	var n := 0
+	if world == null:
+		return 0
+	for b: Building in world.buildings.values():
+		if b.is_storage() and b.storage != null:
+			n += b.storage.count(item)
+	return n
 
 
 func _built(ids: Array) -> int:

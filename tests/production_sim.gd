@@ -25,6 +25,11 @@ const CHAIN_MACHINES := {"smelter": 1, "refinery": 1, "fabricator": 1}  # machin
 const STORM_RATIO_MIN := 0.5  # the colony log goal: power above half through the storm
 const WEATHER_SEEDS := 60  # seeds the schedule check walks
 const WEATHER_GOAL_DAY_MAX := 7  # the first storm and aurora both land by this day on every seed
+const AFTER_SEEDS := 20  # seeds the after-the-spire goals are checked on
+const AFTER_DAYS := 40  # days after day 1 in which the goals must come within reach
+const METEOR_FIRST_MAX := 12  # the first meteor shower and bloom land by this day on every seed
+const METEOR_GAP_MAX := 15  # and never more than this many days apart
+const STORMS_NEEDED := 2  # "ride out 2 dust storms"
 const LOGISTICS_BUILDINGS := 150
 const LOGISTICS_MS_MAX := 1.0
 const MID_BASE: Array[String] = ["drill", "drill", "shore_pump", "smelter", "smelter", "refinery", "fabricator", "drone_hub", "drone_hub",
@@ -58,6 +63,8 @@ func run_all(minutes: float) -> void:
 	await run_line(minutes)
 	await run_night()
 	check_weather_reachable()
+	check_after_spire_goals()
+	await run_meteors()
 	await run_storm()
 	await run_logistics_timing()
 
@@ -133,9 +140,9 @@ func _sum(d: Dictionary) -> int:
 	return int(n)
 
 
-func _new_main() -> Node:
+func _new_main(world_seed := SEED) -> Node:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
-	main.world_seed = SEED
+	main.world_seed = world_seed
 	add_child(main)
 	await get_tree().process_frame
 	for item: String in Items.ITEMS:
@@ -269,6 +276,66 @@ func check_weather_reachable() -> void:
 	check(worst_storm <= WEATHER_GOAL_DAY_MAX and worst_aurora <= WEATHER_GOAL_DAY_MAX, "the first storm and aurora land by day %d on every seed" % WEATHER_GOAL_DAY_MAX)
 	check(worst_gap <= 2 * int(Weather.EVENTS.dust_storm.cycle) - 1, "a missed storm comes round again within a week (gap %d)" % worst_gap)
 	check(int(Weather.EVENTS.dust_storm.first_day) >= 3, "the first storm never comes before day 3, so batteries can be built")
+
+
+## The goals of chapters 7 and 8 on AFTER_SEEDS seeds: the events they wait for come round in time and
+## often enough, and what they ask for fits the colony (beds, machine time).
+func check_after_spire_goals() -> void:
+	var worst_meteor := 0
+	var worst_bloom := 0
+	var worst_gap := 0
+	var fewest_storms := 999
+	for s in range(1, AFTER_SEEDS + 1):
+		worst_meteor = maxi(worst_meteor, Weather.first_day_of(s, "meteor_shower"))
+		worst_bloom = maxi(worst_bloom, Weather.first_day_of(s, "jungle_bloom"))
+		var storms := 0
+		for id in ["meteor_shower", "jungle_bloom"]:
+			var last := 0
+			for day in range(1, AFTER_DAYS):
+				if Weather.is_on_day(s, id, day):
+					worst_gap = maxi(worst_gap, day - last if last > 0 else 0)
+					last = day
+		for day in range(1, AFTER_DAYS):
+			storms += 1 if Weather.is_on_day(s, "dust_storm", day) else 0
+		fewest_storms = mini(fewest_storms, storms)
+	print("    after the spire (%d seeds): first meteor by day %d, first bloom by day %d, longest gap %d days, fewest storms in %d days: %d" % [AFTER_SEEDS, worst_meteor, worst_bloom, worst_gap, AFTER_DAYS, fewest_storms])
+	check(worst_meteor <= METEOR_FIRST_MAX and worst_bloom <= METEOR_FIRST_MAX, "a meteor shower and a bloom both land by day %d on every seed" % METEOR_FIRST_MAX)
+	check(worst_gap <= METEOR_GAP_MAX, "they never leave a gap over %d days (%d)" % [METEOR_GAP_MAX, worst_gap])
+	check(fewest_storms >= STORMS_NEEDED + 3, "every seed has storms enough for the storm goal (%d in %d days)" % [fewest_storms, AFTER_DAYS])
+	# Population: the goals ask for beds the colony can build, and arrivals keep pace.
+	var top := 0
+	for g in Goals.in_chapter(7) + Goals.in_chapter(8):
+		if g.check.kind == "settlers":
+			top = maxi(top, Goals.count_of(g))
+	var beds := ceili(float(top) / Habitat.BEDS)
+	var arrival_days := ceili(float(top) / Colony.ARRIVALS_PER_DAY_SIGNAL)
+	print("    population goal %d: %d habitats, %d days of arrivals" % [top, beds, arrival_days])
+	check(arrival_days <= AFTER_DAYS / 2 and beds <= 8, "the settler goals fit the arrival rate and a sensible number of homes")
+	# Production: the rate goals fit what one machine of the kind can do in a game day.
+	for g in Goals.in_chapter(7) + Goals.in_chapter(8):
+		if g.check.kind == "daily":
+			var rid := ""
+			for id: String in Recipes.RECIPES:
+				if Recipes.RECIPES[id].out.has(g.check.item):
+					rid = id
+			var per_day: float = GameClock.DAY_LENGTH / float(Recipes.RECIPES[rid].time) * float(Recipes.RECIPES[rid].out[g.check.item])
+			print("    %s: %d a day asked, one %s makes up to %.0f" % [g.id, Goals.count_of(g), Recipes.RECIPES[rid].machine, per_day])
+			check(per_day * 2.0 >= Goals.count_of(g), "%s needs no more than two machines running flat out (%.0f/day each)" % [g.id, per_day])
+
+
+## A meteor shower on AFTER_SEEDS seeds: every world finds a free spot for its deposit near the pod.
+func run_meteors() -> void:
+	var failed := 0
+	for s in range(1, AFTER_SEEDS + 1):
+		var main := await _new_main(s)
+		var world: World = main.world
+		var day := Weather.first_day_of(s, "meteor_shower")
+		var cell := world.spawn_meteor(int(Weather.start_hour("meteor_shower", day)))
+		var pod := world.find_building("crash_pod")
+		var ok: bool = cell.x >= 0 and world.deposit_at(cell).get("meteor", false) and pod != null and Vector2(cell).distance_to(Vector2(pod.cell)) <= float(World.METEOR_RADIUS_MAX) + 3.0
+		failed += 0 if ok else 1
+		await _free_main(main)
+	check(failed == 0, "a meteor deposit lands near the pod on all %d seeds (%d failed)" % [AFTER_SEEDS, failed])
 
 
 ## The mid base through one whole dust storm, batteries full at the start: the grid must stay above half so
