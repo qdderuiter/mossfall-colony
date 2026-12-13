@@ -4,6 +4,8 @@ Before planning, refining, or implementing any task, read this document and chec
 
 **Delegated to one ticket?** Skip the backlog scan. Read only your issue (`gh issue view <N>`), [Responsibilities](#responsibilities), [Start a session](#start-a-session), [Local compute](#local-compute-coordination-godot--blender-run-locally-only) and [Pull request images](#pull-request-images) (plus [Model contract](#model-contract) for Codex). The backlog scan, quota tables and the [routing manifest](docs/routing-manifest.md) are for the coordinator only.
 
+**Read narrowly (biggest token cost per ticket):** start from the issue's `Files and dependencies` list. Search (`rg -n "<symbol>" scripts tests`) before opening a file, then read only the matching line ranges. Don't open files outside the ticket's scope (menus, audio, pause menu, `project.godot`) unless a search points there. Never read `tests/test_runner.gd` whole (about 4,400 lines): run `rg -n "^func _test_" tests/test_runner.gd`, then read one nearby `_test_*` function as a pattern for your `check()`. Don't debug `tools/local-compute.ps1` or the Godot path. If it fails, report the error once and stop.
+
 ## Quota strategy & model selection
 
 To maximize quota across providers while keeping quality high:
