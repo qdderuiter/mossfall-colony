@@ -87,6 +87,9 @@ python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
 - Plants and trees: Cycles bakes colour + normal (and ambient occlusion for plants) into one atlas per
   model and decimates it (about 3 minutes per asset). Tree crowns are alpha leaf cards (`foliage.py`); every tree
   also has a `_lod` model. The sprite scene's soil mound and grass are not exported: the terrain draws soil rings.
+- Rebuild far meshes from the current near GLBs with `powershell -NoProfile -File tools/local-compute.ps1 -Label lods -Exe blender -ArgList "-b -P tools/blender/export_glb.py -- --asset lods"`.
+  For wind-driven palms use `-ArgList "-b -P tools/blender/meadow_palms.py -- --lod-only"` instead.
+  Compare `tests/perf_report.tscn` with `-- seed=42 meadow=1 frames=90` and the same options plus `far=1`.
 - Buildings and the drone (`building_models.py`) are original low-poly models. Part names carry hints: `anim_*`
   nodes are rotated by the game, `lamp_*` empties get an OmniLight3D, `emit_*` materials glow.
   See the [machine palette](docs/art-direction/machines/) for shared finishes and bevel sizes.

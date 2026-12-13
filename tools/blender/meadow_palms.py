@@ -17,6 +17,9 @@ PALMS = {
 }
 
 
+FRONDS = 12  # Keep the outline and all wind-driven tips at both resolutions.
+
+
 def palm(name, far):
 	h, lean, length, radius = PALMS[name]
 	kind = name + ("_lod" if far else "")
@@ -34,11 +37,11 @@ def palm(name, far):
 			faces.append((a[j-1], a[j], b[j], b[j-1]))
 
 	# Continuous flared stem with raised growth rings.
-	steps = 3 if far else max(3, round(h/.3))
+	steps = max(3, round(h/.3))
 	sides = 5 if far else 8
 	prev = None
 	for i in range(steps+1):
-		for delta in ((0,) if far or i == 0 else (-.15, 0)):
+		for delta in ((0,) if i == 0 else (-.15, 0)):
 			t = (i+delta)/steps
 			c = Vector((lean*t*t, 0, (h+.05)*t-.05))
 			r = radius*(1-.32*t+.46*(1-t)**9)*(1.12 if delta else 1)
@@ -56,7 +59,7 @@ def palm(name, far):
 
 	# Closed diamond sections keep the teal underside distinct from the sunlit fold.
 	crown = Vector((lean, 0, h))
-	for i in range(8 if far else 12):
+	for i in range(FRONDS):
 		a = i*2.39996
 		out = Vector((math.cos(a), math.sin(a), 0))
 		side = up.cross(out)
@@ -68,7 +71,7 @@ def palm(name, far):
 		prev = None
 		for t in ((.33,.68) if far else (.14,.33,.52,.71,.87)):
 			centre = crown + span*(out*t + up*(rise*t*(1-t)-drop*t*t))
-			w = length*(.19 if far else .153)*math.sin(math.pi*t)**.68
+			w = length*.153*math.sin(math.pi*t)**.68
 			green = (.048+.36*t*t, .32+.33*t, .086)
 			ring = [point(centre+side*w, green, t), point(centre+up*w*.34, green, t),
 				point(centre-side*w, green, t), point(centre-up*w*.09, (.022,.235,.174), t)]
@@ -110,6 +113,6 @@ def palm(name, far):
 
 if __name__ == "__main__":
 	for name in PALMS:
-		for far in (False, True):
+		for far in ((True,) if "--lod-only" in sys.argv else (False, True)):
 			obj = palm(name, far)
 			_export([obj], _out("trees", obj.name))

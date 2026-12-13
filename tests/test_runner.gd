@@ -35,6 +35,7 @@ func _ready() -> void:
 	_test_pod_window()
 	_test_machine_finishes()
 	_test_models()
+	_test_model_lods()
 	_test_solar_model()
 	_test_meadow_kit()
 	_test_palm_wind()
@@ -2417,6 +2418,53 @@ func _test_models() -> void:
 			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
 	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
+
+
+const LOD_BOUNDS_TOLERANCE := 0.1  # metres, for the simplified mesh extents
+
+
+func _lod_stats(model: Node3D) -> Dictionary:
+	var bounds := AABB()
+	var triangles := 0
+	var slots := 0
+	var features := {}
+	for node in model.find_children("*", "Node3D", true, false):
+		if node.name.begins_with("anim_") or node.name.begins_with("lamp_"):
+			features[node.name] = node.global_transform
+	for mi in ModelLoader.mesh_instances(model):
+		var box: AABB = mi.global_transform * mi.get_aabb()
+		bounds = bounds.merge(box) if bounds.has_volume() else box
+		slots += mi.mesh.get_surface_count()
+		for surface in mi.mesh.get_surface_count():
+			var count: int = mi.mesh.surface_get_array_index_len(surface) / 3
+			triangles += count
+			var mat: Material = mi.mesh.surface_get_material(surface)
+			if mat.resource_name.begins_with("emit_") or mat.resource_name.begins_with("foliage"):
+				features[mat.resource_name] = features.get(mat.resource_name, 0) + count
+	return {"bounds": bounds, "triangles": triangles, "slots": slots, "features": features}
+
+
+func _test_model_lods() -> void:
+	for id: String in PerfReport.LOD_MODELS:
+		var path := PerfReport.MODEL_PATH % (id + "_lod")
+		check(ResourceLoader.exists(path), id + " has an imported far mesh")
+		if not ResourceLoader.exists(path):
+			continue
+		var near_model := ModelLoader.instance(PerfReport.MODEL_PATH % id)
+		var far_model := ModelLoader.instance(path)
+		add_child(near_model)
+		add_child(far_model)
+		var detail := _lod_stats(near_model)
+		var reduced := _lod_stats(far_model)
+		check(reduced.triangles > 0 and reduced.triangles < detail.triangles, id + " reduces triangles")
+		check(reduced.slots <= detail.slots, id + " adds no material slots")
+		check(reduced.features == detail.features, id + " retains pivots, lamps, emitters and leaf cards")
+		var a: AABB = detail.bounds
+		var b: AABB = reduced.bounds
+		check(a.grow(LOD_BOUNDS_TOLERANCE).encloses(b) and b.grow(LOD_BOUNDS_TOLERANCE).encloses(a),
+			id + " keeps the near footprint and height")
+		near_model.free()
+		far_model.free()
 
 
 ## The hull is an ellipsoid. Its surface must stay behind the outward face of the glass.
