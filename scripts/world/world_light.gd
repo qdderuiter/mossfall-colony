@@ -8,14 +8,24 @@ const SUN_YAW := -135.0  # light travels toward the lower right of the screen
 const SUN_PITCH_DAY := -52.0
 const SUN_PITCH_LOW := -14.0
 const DAY_SUN := Color(1.0, 0.96, 0.86)
-const DUSK_SUN := Color(1.0, 0.55, 0.28)
+const GOLD_SUN := Color(1.0, 0.8, 0.5)  # the long golden hour from ~19:00
+const DUSK_SUN := Color(1.0, 0.62, 0.38)  # last light: warm orange, never brick red
+const GOLD_AT := 0.6  # daylight at which the sun is fully golden (about 19:48)
+const DUSK_AT := 0.15  # daylight at which the sun is fully orange
+const SUN_FADE_END := 0.7  # daylight above this keeps the sun at full energy; below it the sun eases out
+const MOON_COLOR := Color(0.58, 0.68, 1.0)
+const MOON_ENERGY := 0.4  # directional moonlight fill at full night; no shadows
+const MOON_PITCH := -38.0
+const MOON_YAW := 135.0  # from the opposite side of the sun so relief reads from both sides
+const MOON_FADE_END := 0.5  # daylight above this has no moon
+const NIGHT_EXPOSURE := 1.1  # tonemap exposure at full night (day stays TONEMAP_EXPOSURE)
 const SUN_ENERGY := 1.2  # strong enough to keep ivory tops from going flat grey
 const DAY_SKY := Color(0.45, 0.62, 0.72)
 const NIGHT_SKY := Color(0.05, 0.07, 0.14)
 const DAY_AMBIENT := Color(0.62, 0.76, 0.92)  # sky blue so shade reads blue-grey, not black
-const NIGHT_AMBIENT := Color(0.30, 0.34, 0.62)  # moonlight fill
+const NIGHT_AMBIENT := Color(0.34, 0.42, 0.76)  # moonlight fill, a readable blue-grey
 const DAY_AMBIENT_ENERGY := 0.8  # below the sun so cast shadows stay visible
-const NIGHT_AMBIENT_ENERGY := 0.48
+const NIGHT_AMBIENT_ENERGY := 0.55
 const SHADOW_DISTANCE := 45.0  # metres; the camera sees about 20
 const SHADOW_BLUR := 1.5
 const SHADOW_OPACITY := 0.85
@@ -41,6 +51,7 @@ const HAZE_SUN_DIM := 0.6  # share of sun energy a full haze takes away
 const HAZE_AMBIENT_MIX := 0.8  # how far a full haze pulls sky and ambient light toward its colour
 
 var sun: DirectionalLight3D
+var moon: DirectionalLight3D
 var env: Environment
 var haze_color := Color.WHITE  # weather tint (Weather.haze); strength 0 = clear
 var haze_strength := 0.0
@@ -59,6 +70,11 @@ func _ready() -> void:
 	sun.shadow_bias = SHADOW_BIAS
 	sun.shadow_normal_bias = SHADOW_NORMAL_BIAS
 	add_child(sun)
+	moon = DirectionalLight3D.new()
+	moon.name = "Moon"
+	moon.light_color = MOON_COLOR
+	moon.rotation_degrees = Vector3(MOON_PITCH, MOON_YAW, 0.0)
+	add_child(moon)
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -114,11 +130,14 @@ func set_haze(color: Color, strength: float) -> void:
 
 func set_daylight(light: float) -> void:
 	_daylight = light
-	var day := smoothstep(0.0, 0.35, light)
-	sun.light_color = DUSK_SUN.lerp(DAY_SUN, smoothstep(0.15, 0.8, light))
+	var day := smoothstep(0.0, SUN_FADE_END, light)
+	var gold := GOLD_SUN.lerp(DAY_SUN, smoothstep(GOLD_AT, 1.0, light))
+	sun.light_color = DUSK_SUN.lerp(gold, smoothstep(DUSK_AT, GOLD_AT, light))
 	sun.light_energy = SUN_ENERGY * day * (1.0 - CLOUD_SUN_DIM * _cloud_shade)
 	sun.shadow_enabled = day > 0.02
 	sun.rotation_degrees = Vector3(lerpf(SUN_PITCH_LOW, SUN_PITCH_DAY, light), SUN_YAW, 0.0)
+	moon.light_energy = MOON_ENERGY * (1.0 - smoothstep(0.0, MOON_FADE_END, light))
+	env.tonemap_exposure = lerpf(NIGHT_EXPOSURE, TONEMAP_EXPOSURE, smoothstep(0.0, MOON_FADE_END, light))
 	env.background_color = NIGHT_SKY.lerp(DAY_SKY, light)
 	env.ambient_light_color = NIGHT_AMBIENT.lerp(DAY_AMBIENT, light)
 	env.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, light)

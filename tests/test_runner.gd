@@ -756,7 +756,7 @@ func _test_3d_shell(main: Node) -> void:
 	check(is_equal_approx(main.light.sun.shadow_blur, WorldLight.SHADOW_BLUR) and is_equal_approx(main.light.sun.shadow_opacity, WorldLight.SHADOW_OPACITY), "sun shadows use the soft blur and opacity constants")
 	check(tv.material != null and tv.material.shader != null, "terrain shader material is loaded")
 	main.light.set_daylight(0.0)
-	check(main.light.sun.light_energy < 0.05 and main.light.env.ambient_light_energy < 0.5, "night dims the sun and the ambient light")
+	check(main.light.sun.light_energy < 0.05 and main.light.env.ambient_light_energy < 0.6, "night dims the sun and the ambient light")
 	main.light.set_daylight(1.0)
 	var any_cell := world.gen.deposits.keys()[0] as Vector2i
 	check(main.views.get_node("Prop_%d_%d" % [any_cell.x, any_cell.y]) != null, "every deposit has a stop-gap prop")
@@ -2545,6 +2545,37 @@ func _test_daylight() -> void:
 	check(not wl.sun.shadow_enabled and wl.env.ambient_light_energy > 0.0, "night has no sun shadow but moonlight fill")
 	wl.set_daylight(1.0)
 	check(wl.sun.shadow_enabled, "shadows return at noon")
+	wl.set_daylight(0.0)
+	var night_energy := wl.env.ambient_light_energy
+	check(night_energy >= 0.5 and wl.moon.light_energy > 0.0 and wl.moon.light_energy >= WorldLight.MOON_ENERGY - 0.001,
+		"night keeps an ambient floor and a moonlight fill")
+	check(WorldLight.NIGHT_AMBIENT.b > WorldLight.NIGHT_AMBIENT.r and wl.moon.light_color.b > wl.moon.light_color.r, "night light is blue")
+	var prev_sun := -1.0
+	var prev_amb := -1.0
+	var prev_moon := 99.0
+	var prev_expo := 99.0
+	var prev_warm := -1.0
+	var steps_ok := true
+	for i in 101:
+		wl.set_daylight(float(i) / 100.0)
+		var warm := wl.sun.light_color.b  # blue falls as the sun warms
+		steps_ok = steps_ok and wl.sun.light_energy >= prev_sun - 0.0001 and wl.env.ambient_light_energy >= prev_amb - 0.0001 \
+			and wl.moon.light_energy <= prev_moon + 0.0001 and wl.env.tonemap_exposure <= prev_expo + 0.0001 \
+			and (prev_warm < 0.0 or warm >= prev_warm - 0.0001)
+		steps_ok = steps_ok and wl.env.ambient_light_energy > 0.0
+		prev_sun = wl.sun.light_energy
+		prev_amb = wl.env.ambient_light_energy
+		prev_moon = wl.moon.light_energy
+		prev_expo = wl.env.tonemap_exposure
+		prev_warm = warm
+	check(steps_ok, "sun, ambient, moon, exposure and sun warmth change monotonically with daylight (no jumps)")
+	wl.set_daylight(0.43)  # about 20:09
+	var dusk := wl.sun.light_color
+	check(dusk.b > 0.25 and dusk.g > 0.55 and dusk.r > dusk.g and dusk.g > dusk.b, "late dusk sun is warm gold-orange, not brick red")
+	wl.set_daylight(0.9)  # about 19:12
+	check(wl.sun.light_color.b < WorldLight.DAY_SUN.b and wl.sun.light_color.b > dusk.b, "early dusk is already a touch golden, between noon and late dusk")
+	wl.set_daylight(1.0)
+	check(wl.sun.light_color.is_equal_approx(WorldLight.DAY_SUN) and is_equal_approx(wl.env.tonemap_exposure, WorldLight.TONEMAP_EXPOSURE), "noon light is unchanged")
 	wl.queue_free()
 
 ## Deposits are lit glTF models grounded on the terrain; mining, covering and restoring leave no residue.
