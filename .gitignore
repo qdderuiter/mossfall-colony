@@ -1,6 +1,5 @@
 .godot/
 export/
 *.tmp
-# Local agent checkouts and capture dumps: keep them out of git and code search
+# Local agent checkouts: keep them out of git and code search
 .agent-workspaces/
-screenshots/
