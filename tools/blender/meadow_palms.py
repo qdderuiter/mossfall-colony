@@ -20,12 +20,13 @@ PALMS = {
 def palm(name, far):
 	h, lean, length, radius = PALMS[name]
 	kind = name + ("_lod" if far else "")
-	verts, colours, faces = [], [], []
+	verts, colours, faces, bend_weights = [], [], [], []
 	up = Vector((0, 0, 1))
 
-	def point(p, rgb):
+	def point(p, rgb, bend=0.0):
 		verts.append(p)
 		colours.append((*rgb, 1))
+		bend_weights.append(bend)
 		return len(verts)-1
 
 	def bridge(a, b):
@@ -69,21 +70,25 @@ def palm(name, far):
 			centre = crown + span*(out*t + up*(rise*t*(1-t)-drop*t*t))
 			w = length*(.19 if far else .153)*math.sin(math.pi*t)**.68
 			green = (.048+.36*t*t, .32+.33*t, .086)
-			ring = [point(centre+side*w, green), point(centre+up*w*.34, green),
-				point(centre-side*w, green), point(centre-up*w*.09, (.022,.235,.174))]
+			ring = [point(centre+side*w, green, t), point(centre+up*w*.34, green, t),
+				point(centre-side*w, green, t), point(centre-up*w*.09, (.022,.235,.174), t)]
 			if prev is None:
 				for j in range(4):
 					faces.append((root,ring[j],ring[j-1]))
 			else:
 				bridge(prev,ring)
 			prev = ring
-		tip = point(crown+span*(out-up*drop), (.56,.78,.105))
+		tip = point(crown+span*(out-up*drop), (.56,.78,.105), 1.0)
 		for j in range(4):
 			faces.append((prev[j-1],prev[j],tip))
 
 	mesh = bpy.data.meshes.new(kind)
 	mesh.from_pydata(verts, [], faces)
 	assert not mesh.validate()
+	# glTF flips V. Godot reads zero at the stem and crown, one at the frond tips.
+	wind = mesh.uv_layers.new(name="Wind")
+	for loop in mesh.loops:
+		wind.data[loop.index].uv = (0, 1 - bend_weights[loop.vertex_index])
 	attr = mesh.color_attributes.new(name="Palm", type="FLOAT_COLOR", domain="POINT")
 	for v, colour in zip(attr.data, colours):
 		v.color = colour

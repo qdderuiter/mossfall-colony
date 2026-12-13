@@ -1344,7 +1344,7 @@ def _render_settings(scene, cell):
     r.engine = "CYCLES"
     scene.cycles.device = "CPU"
     r.threads_mode = "FIXED"
-    r.threads = max(1, int((os.cpu_count() or 2) * 0.6))  # about 60% of the PC
+    r.threads = max(1, int((os.cpu_count() or 2) * 0.8))  # about 80% of the PC
     r.resolution_x, r.resolution_y = cell
     r.resolution_percentage = 100
     r.film_transparent = True

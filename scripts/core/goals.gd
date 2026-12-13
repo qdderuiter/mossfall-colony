@@ -47,6 +47,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "storm_survived", "chapter": 3, "title": "Survive your first dust storm with batteries",
 		"hint": "A storm cuts solar output by 70% for most of a day and is announced half a day ahead. Build batteries and keep power above half.",
 		"check": {"kind": "event", "name": "storm_survived"}, "reward": {"regolith": 6}},
+	{"id": "turbine_storm", "chapter": 3, "title": "Run a turbine through a storm",
+		"hint": "Wind turbines make power day and night, and more in a dust storm. Press B, Power, Wind turbine, and keep it standing through one.",
+		"check": {"kind": "event", "name": "turbine_storm"}},
 	{"id": "zones", "chapter": 3, "title": "Open the zone view with Z",
 		"hint": "Press Z to see veins, springs, fertile and sunny ground.",
 		"check": {"kind": "event", "name": "zones_opened"}},
@@ -115,6 +118,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "ten_settlers", "chapter": 8, "title": "Grow the colony to 10 settlers", "count": 10,
 		"hint": "Five habitat domes. The colony is yours to shape from here.",
 		"check": {"kind": "settlers"}},
+	{"id": "hold_festival", "chapter": 8, "title": "Hold a festival",
+		"hint": "With 3 settlers, build a bonfire (Base). They gather there at 18:00 every 10th day.",
+		"check": {"kind": "event", "name": "festival_held"}},
 ]
 
 

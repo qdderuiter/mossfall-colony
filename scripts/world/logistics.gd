@@ -8,12 +8,93 @@ extends RefCounted
 ## Requests are a machine's needs and the request slot of a machine, crate or silo. A storage keeps what its own
 ## request asks for. Candidates are listed in map-cell order, so the same state always gives the same job.
 ## Never storage -> storage except to fill a request, never back to the source.
+## Without drones, producers also push into edge-adjacent buildings (`push_adjacent`).
 
 const RANK_PENALTY := 100000.0  # px added per storage rank (silo before crate); a matching filter beats any rank
 const PRIORITY_PENALTY := 10000000.0  # px added per priority step below high: priority beats rank and filter
+const BUILD_STORAGE_IDS: Array[String] = ["crate", "silo"]  # storages a new building may be paid from
 
 var _out := {}  # Building -> {item: units reserved for pick-up}
 var _in := {}  # Building -> {item: units reserved for delivery}
+
+
+## The cells touching a footprint, clockwise from north, as {cell, side}: `side` points out of the footprint.
+static func edge_cells(anchor: Vector2i, size: Vector2i) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for x in size.x:
+		out.append({"cell": anchor + Vector2i(x, -1), "side": Vector2i.UP})
+	for y in size.y:
+		out.append({"cell": anchor + Vector2i(size.x, y), "side": Vector2i.RIGHT})
+	for x in range(size.x - 1, -1, -1):
+		out.append({"cell": anchor + Vector2i(x, size.y), "side": Vector2i.DOWN})
+	for y in range(size.y - 1, -1, -1):
+		out.append({"cell": anchor + Vector2i(-1, y), "side": Vector2i.LEFT})
+	return out
+
+
+## Cells between the closest cells of two footprints, counted as a square like the drone hub range.
+static func cell_gap(a: Array[Vector2i], b: Array[Vector2i]) -> int:
+	var best := WorldGen.SIZE
+	for from in a:
+		for to in b:
+			best = mini(best, maxi(absi(from.x - to.x), absi(from.y - to.y)))
+	return best
+
+
+## Crates and silos within `radius` cells of `footprint`, nearest first (ties by map cell).
+static func build_storages(world: World, footprint: Array[Vector2i], radius: int) -> Array[Building]:
+	var found: Array[Building] = []
+	for b: Building in world.buildings.values():
+		if BUILD_STORAGE_IDS.has(b.id) and cell_gap(footprint, b.cells()) <= radius:
+			found.append(b)
+	found.sort_custom(func(a: Building, b: Building) -> bool:
+		var gap_a := cell_gap(footprint, a.cells())
+		var gap_b := cell_gap(footprint, b.cells())
+		return gap_a < gap_b if gap_a != gap_b else _by_cell(a, b))
+	return found
+
+
+## The items a building placed at `anchor` would produce, [] for one that produces nothing.
+static func preview_outputs(world: World, id: String, anchor: Vector2i) -> Array:
+	match Buildings.place_rule(id):
+		"deposit":
+			var type: String = world.gen.deposits.get(anchor, {}).get("type", "")
+			return [Items.DEPOSITS[type].item] if type != "" and not Items.is_tree(type) else []
+		"zone_vein":
+			var ore: String = world.gen.zone_at(anchor).get("ore", "")
+			return [Items.DEPOSITS[ore].item] if ore != "" else []
+	if id == "shore_pump":
+		return ["water"]
+	var recipes := Recipes.for_machine(Buildings.machine_of(id))
+	return Recipes.RECIPES[recipes[0]].out.keys() if not recipes.is_empty() else []
+
+
+## The first neighbour, clockwise from north, that takes one of `items`: {building, item, cell, side},
+## {} when none does. A drone hub is skipped: its buffer is only for drones, so items would be stuck there.
+func adjacent_target(world: World, anchor: Vector2i, size: Vector2i, items: Array) -> Dictionary:
+	for edge in edge_cells(anchor, size):
+		var b := world.building_at(edge.cell)
+		if b == null or b is DroneHub:
+			continue
+		for item: String in items:
+			if b.accepts_delivery(item):
+				return {"building": b, "item": item, "cell": edge.cell, "side": edge.side}
+	return {}
+
+
+## Moves one unit no drone has claimed from `source` into a neighbour. False when nothing could move.
+func push_adjacent(source: Building) -> bool:
+	var items: Array = source.output_counts().keys().filter(
+		func(item: String) -> bool: return free_units(source, item) > 0)
+	items.sort()
+	var target := adjacent_target(source.world, source.cell, source.size, items)
+	if target.is_empty():
+		return false
+	var item: String = target.item
+	var left: int = target.building.deliver(item, source.take_item(item, 1))
+	if left > 0:
+		source.storage.add(item, left)
+	return left == 0
 
 
 ## Units of `item` on offer at `b` that no job has claimed yet.
@@ -53,7 +134,7 @@ func idle_reason(hub: Building, carry: int, idle: int) -> String:
 	return DroneHub.REASON_IDLE
 
 
-func _by_cell(a: Building, b: Building) -> bool:
+static func _by_cell(a: Building, b: Building) -> bool:
 	return a.cell.y < b.cell.y or (a.cell.y == b.cell.y and a.cell.x < b.cell.x)
 
 

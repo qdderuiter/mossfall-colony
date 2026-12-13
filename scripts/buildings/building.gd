@@ -10,6 +10,7 @@ const RANK_CRATE := 2
 const RANK_HUB := 3
 const NO_LINK_TEXT := "No power link"
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
+const HAND_OFF_SECONDS := 1.0  # game seconds per item pushed into an adjacent building
 const PRIORITY_LOW := 0  # drone delivery priority of a storage: low, normal, high
 const PRIORITY_NORMAL := 1
 const PRIORITY_HIGH := 2
@@ -26,6 +27,8 @@ var box_height := 34.0
 var tended_by: Settler = null  # the settler assigned to work here (see Colony.assign_job)
 var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is placed
 var request := {}  # {item, count}: ask drones to keep this many of an item here; {} = no request
+var drawn: Array[Dictionary] = []  # build cost taken from storage, so it can go back: {cell, item, count}
+var _hand_off_timer := 0.0
 
 
 func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
@@ -121,6 +124,9 @@ func to_save() -> Dictionary:
 		d["storage"] = storage.to_save()
 	if not request.is_empty():
 		d["request"] = request.duplicate()
+	if not drawn.is_empty():
+		d["drawn"] = drawn.map(func(s: Dictionary) -> Dictionary:
+			return {"cell": [s.cell.x, s.cell.y], "item": s.item, "count": s.count})
 	d.merge(_save_fields())
 	return d
 
@@ -131,6 +137,9 @@ func from_save(d: Dictionary) -> void:
 		storage.from_save(d.storage)
 	var r = d.get("request", {})
 	request = {"item": str(r.item), "count": int(r.count)} if r is Dictionary and r.has("item") and r.has("count") else {}
+	drawn.clear()
+	for s: Dictionary in d.get("drawn", []):
+		drawn.append({"cell": Vector2i(int(s.cell[0]), int(s.cell[1])), "item": str(s.item), "count": int(s.count)})
 	_load_fields(d)
 
 
@@ -339,12 +348,32 @@ func spin_speed(_node_name: String) -> float:
 
 
 func _process(delta: float) -> void:
-	_tick(GameClock.scaled(delta))
+	var dt := GameClock.scaled(delta)
+	_tick(dt)
+	hand_off(dt)
 	queue_redraw()
+
+
+## Pushes this building's output into an edge-adjacent building, one item per HAND_OFF_SECONDS.
+func hand_off(dt: float) -> void:
+	if not GameSettings.adjacent_handoff or not has_output():
+		_hand_off_timer = 0.0
+		return
+	_hand_off_timer += dt
+	while _hand_off_timer >= HAND_OFF_SECONDS:
+		if not world.logistics.push_adjacent(self):
+			_hand_off_timer = 0.0  # nothing takes it: don't save up a burst for later
+			return
+		_hand_off_timer -= HAND_OFF_SECONDS
 
 
 func _tick(_dt: float) -> void:
 	pass
+
+
+## Code-built art for a building without a model file, or null.
+func stopgap_model() -> Node3D:
+	return null
 
 
 func _draw() -> void:

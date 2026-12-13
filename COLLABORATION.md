@@ -71,7 +71,7 @@ Codex owns visual decisions and asset review against `docs/art-direction/referen
 2. **If the current thread already matches** the ticket's provider, model, and effort, execute directly.
 3. **Otherwise, delegate via `delegate_task`:**
    - Call `orchestrator_capabilities` once per thread before the first `delegate_task`.
-   - **Concurrency & quota cap:** Run **at most 1 active delegate per provider** (`antigravity`, `claudeAgent`, `codex`) at a time so each provider's ~4-hour rolling quota lasts; queue extra tickets for the same provider sequentially.
+   - **Concurrency & quota cap:** Run **up to 3 active delegates per provider** (`antigravity`, `claudeAgent`, `codex`), picked by backlog priority and not editing the same files. The owner aims to nearly use up each 5-hour window. Scale down to 2 if anything freezes, breaks or times out in the compute queue. Spend Codex and Gemini quota first, then Claude Opus through Antigravity, and direct Claude last.
    - **Resume, don't restart:** Before dispatching, run `git worktree list` and `git branch -a --list "*<issue>*"`. If a worktree or branch for the ticket already exists (e.g. after a server restart or provider fallback), resume it in that worktree instead of starting a fresh run, and cancel any duplicate run. Remove a ticket's worktree once its PR merges.
    - Pass `isolation: "worktree"` so each ticket gets a clean git checkout, and set `target` to the ticket's exact `providerInstanceId`, `model`, and effort option (`thought_level` / `effort` / `reasoningEffort`).
    - Keep the `task` brief self-contained and compact: issue number/title, target file paths, acceptance checkboxes, and a reminder to use `tools/local-compute.ps1` and follow the "Delegated to one ticket?" reading list above + `CLAUDE.md`. Do **not** dump unrelated chat history or ask the delegate to scan the backlog.
@@ -104,7 +104,7 @@ Keep every active session at or below **~250k tokens** to prevent context drift 
 
 **All Godot imports, headless tests, screenshot captures, and Blender renders/exports run ONLY on the owner's local Windows PC** (never in a cloud Linux container or `xvfb`). This avoids downloading/configuring Godot in containers, cuts token overhead, and uses native hardware.
 
-- **Dynamic resource scaling (healthy boundary, max 60%):** `tools/local-compute.ps1` probes live CPU busy % and free physical RAM before launch and every 2 s while running, dynamically scaling thread affinity up or down between **2 threads / 2.0 GB** and **60% max** (**7 of 12 threads / 9.6 GB RAM**), while reserving **>= 3.5 GB** free RAM so the PC never freezes.
+- **Dynamic resource scaling (healthy boundary, max 80%):** `tools/local-compute.ps1` probes live CPU busy % and free physical RAM before launch and every 2 s while running, dynamically scaling thread affinity up or down between **2 threads / 2.0 GB** and **80% max** (**9 of 12 threads / 12.7 GB RAM**), while reserving **>= 3.5 GB** free RAM so the PC never freezes.
 - **One heavy job at a time across ALL agents, worktrees, and threads:** Always invoke Blender and Godot through `tools/local-compute.ps1` (enforces machine-wide mutex `Global\PlanetColonySurvivorLocalCompute`):
   ```powershell
   # Check if a compute job is currently running
@@ -127,6 +127,18 @@ Run `powershell -NoProfile -File tools/setup-agents.ps1` from the main checkout 
 3. In your own clean worktree, fetch `origin` and create one branch per issue from `origin/main` (`<agent>/<issue>-<slug>`). Never reset, switch, or clean another checkout. Keep `.godot/` caches local.
 4. For a dependency, link the blocking issue and specify the missing file, node, or behavior. Set `status:blocked`. On handoff give the asset path, dimensions, pivots, animation names, and a screenshot.
 5. Run tests and captures through `tools/local-compute.ps1`. Follow the `CLAUDE.md` review checklist. Link the PR with `Closes #<N>`, embed required [Before and After images](#pull-request-images), replace `status:in-progress` with `status:review`, and use **merge commits** (never squash). Keep `agent:*`, `model:*`, and `effort:*` labels intact. Close shared trackers only after all linked work passes in game.
+
+## Review and auto-merge
+
+Owner's standing rule (2026-12-13). It applies to every PR that is ready to review, and replaces asking the owner before each merge.
+
+1. The author opens the PR and stops. Authors never merge their own PR.
+2. The coordinator starts a separate reviewer with `delegate_task`: `claudeAgent` / `claude-haiku-5-5`, `effort: medium`.
+3. The reviewer glances over the diff against the ticket's acceptance list, the `CLAUDE.md` checklist and the required evidence, and checks that the branch merges cleanly with `main` and its tests pass there. If `main` moved in the same files since the author's last run, it runs them again.
+4. It comments `APPROVED` or `CHANGES NEEDED` with reasons on the PR. On approval it merges with a merge commit, removes `status:review` and the ticket's worktree.
+5. On `CHANGES NEEDED`, or when it cannot verify a point, nothing is merged: the findings go back to the author.
+
+Approval does not replace the owner's mockup gate (`needs:mockup`).
 
 ## Pull request images
 

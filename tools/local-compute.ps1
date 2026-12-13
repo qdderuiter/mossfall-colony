@@ -1,8 +1,9 @@
 # Runs one heavy local job (Blender or Godot) on the owner's PC with dynamic resource scaling.
 # - One job at a time across ALL agents, worktrees and sessions (machine-wide named mutex).
+# - A job still running after -MaxMinutes is killed (exit 124), so a hung one cannot hold the slot.
 # - Dynamically measures free CPU and RAM before launch AND every 2 s during execution,
 #   scaling thread affinity up or down between a safe floor (2 threads / 2 GB) and the
-#   60% ceiling (7/12 threads / 9.6 GB) while reserving headroom so the PC never freezes.
+#   80% ceiling (9/12 threads / 12.7 GB) while reserving headroom so the PC never freezes.
 # Usage:
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#238 export" -Exe blender -ArgList "-b -P tools/blender/export_glb.py -- --asset wind_turbine"
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#214 tests" -Exe godot -ArgList "--headless --path . res://tests/test_runner.tscn --fixed-fps 60"
@@ -13,12 +14,13 @@ param(
     [string]$Exe,
     [string]$Label = 'unnamed job',
     [int]$WaitMinutes = 60,
+    [int]$MaxMinutes = 30,              # run-time limit; raise it for a long Blender render
     [switch]$Status,
     [string]$ArgList = ''
 )
 $ErrorActionPreference = 'Stop'
 
-$MaxShare = 0.60                        # hard 60% ceiling on owner's PC
+$MaxShare = 0.80                        # hard 80% ceiling on owner's PC (owner, 2026-12-13)
 $MinThreads = 2                         # healthy floor so jobs make progress
 $ReserveRamBytes = [int64](3.5GB)       # keep >= 3.5 GB free for OS/IDE/browser
 $EmergencyFreeRamBytes = [int64](1.5GB) # kill job if system free RAM drops below 1.5 GB
@@ -47,7 +49,7 @@ function Get-DynamicBudget {
     $freeRam = [int64]$os.FreePhysicalMemory * 1024
 
     $freeCpuFrac = [Math]::Max(0.15, (100 - $cpuBusy) / 100.0)
-    $threads = [int][Math]::Floor($freeCpuFrac * $Logical * 0.70)
+    $threads = [int][Math]::Floor($freeCpuFrac * $Logical * $MaxShare)
     $threads = [Math]::Max($MinThreads, [Math]::Min($MaxThreads, $threads))
 
     $ramCap = $freeRam - $ReserveRamBytes
@@ -65,8 +67,8 @@ function Get-DynamicBudget {
 
 if ($Status) {
     $b = Get-DynamicBudget
-    Write-Host ("System: CPU busy {0}% | Free RAM {1} GB | Dynamic budget: {2}/{3} threads, {4} GB cap (max 60% = {5}t/{6} GB)" -f `
-        $b.CpuBusyPct, $b.FreeRamGB, $b.Threads, $Logical, $b.RamCapGB, $MaxThreads, [Math]::Round($MaxRamBytes / 1GB, 1))
+    Write-Host ("System: CPU busy {0}% | Free RAM {1} GB | Dynamic budget: {2}/{3} threads, {4} GB cap (max {7}% = {5}t/{6} GB)" -f `
+        $b.CpuBusyPct, $b.FreeRamGB, $b.Threads, $Logical, $b.RamCapGB, $MaxThreads, [Math]::Round($MaxRamBytes / 1GB, 1), [int]($MaxShare * 100))
     if (Test-Path $StateFile) { Get-Content -Raw $StateFile } else { 'No job has run yet.' }
     $probe = New-Object System.Threading.Mutex($false, $MutexName)
     try {
@@ -146,7 +148,13 @@ try {
         ConvertTo-Json | Set-Content -Encoding UTF8 $StateFile
     Write-Host "Running '$Label' (pid $($proc.Id)) on $currentThreads/$Logical threads (CPU $($budget.CpuBusyPct)% busy, RAM cap $($budget.RamCapGB) GB, Free $($budget.FreeRamGB) GB)."
 
+    $runTime = [System.Diagnostics.Stopwatch]::StartNew()
     while (-not $proc.WaitForExit(2000)) {
+        if ($runTime.Elapsed.TotalMinutes -ge $MaxMinutes) {
+            Write-Warning "'$Label' ran longer than $MaxMinutes min and was stopped. Check its output for a parse error or a missing quit()."
+            & taskkill /PID $proc.Id /T /F | Out-Null
+            exit 124
+        }
         $live = Get-DynamicBudget
         # Dynamically scale thread affinity up or down if system load shifts
         if ($live.Threads -ne $currentThreads -and -not $proc.HasExited) {
