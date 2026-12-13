@@ -152,6 +152,7 @@ func _ready() -> void:
 	_test_cloud_shade()
 	await _test_p1_validation()
 	await _test_drag_undo()
+	await _test_build_from_storage()
 	_test_xray_outline()
 	await _test_dead_ends()
 	await _test_always_names()
@@ -3690,6 +3691,81 @@ func _test_drag_undo() -> void:
 	p.close_build()
 	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
 	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
+
+## Issue #214: a build is paid from the player first, then crates and silos within the storage radius.
+func _test_build_from_storage() -> void:
+	var tag := "build from storage: "
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var saved_radius := GameSettings.storage_radius
+	GameSettings.storage_radius = 10
+	Buildings.test_defs["_c10"] = {"name": "c", "cost": {"regolith": 10}, "size": Vector2i.ONE,
+		"script": Buildings.DEFS.crate.script, "model": "", "color": Color.WHITE}
+	# a free straight row: the crate at its west end, sites 10 and 11 cells east of it
+	var west := Vector2i(-1, -1)
+	for r in range(4, 40):
+		for dx in range(-r, r + 1):
+			var c := world.gen.spawn_cell + Vector2i(dx - 6, r)
+			if west.x < 0 and range(13).all(func(i: int) -> bool: return world.placement_error("crate", c + Vector2i(i, 0)) == ""):
+				west = c
+	check(west.x >= 0, tag + "found a free row of 13 cells")
+	var crate := world.place_building("crate", west)
+	var near := west + Vector2i(10, 0)
+	var far := west + Vector2i(11, 0)
+	p.global_position = world.center_of(near + Vector2i(0, -2))
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 4)
+	crate.storage.add("regolith", 10)
+	p.start_placing("_c10")
+	p.cursor_cell = far
+	check(p.ghost_error() == "Need 6 more Regolith (no crate or silo within 10 cells has enough)",
+		tag + "11 cells from the only crate fails and says why (%s)" % p.ghost_error())
+	p.place_here()
+	check(world.building_at(far) == null and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
+		tag + "out of range takes nothing")
+	p.cursor_cell = near
+	p.place_here()
+	check(world.building_at(near) != null and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4,
+		tag + "4 carried plus 10 in a crate 10 cells away pays 10 and leaves 0 + 4")
+	check(p.undo_last() and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
+		tag + "undo returns each share to where it came from")
+	# all or nothing across two items
+	var sources: Array[Inventory] = [p.inventory, crate.storage]
+	check(Inventory.take_across(sources, {"regolith": 10, "iron_plate": 1}).is_empty()
+		and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10, tag + "nothing is taken when any item is missing")
+	# deconstruct: the storage share survives a save round trip and goes back to the crate
+	p.place_here()
+	var built := world.building_at(near)
+	built.from_save(JSON.parse_string(JSON.stringify(built.to_save())))
+	p.demolish_at(near)
+	check(p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10, tag + "deconstruct returns the crate's share to the crate")
+	check(p.undo_last() and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4, tag + "undo of a removal charges the same places")
+	# a full crate cannot take its share back, so the player gets it
+	for i in crate.storage.slots.size():
+		crate.storage.slots[i] = {"id": "iron_plate", "count": Inventory.STACK_MAX}
+	p.demolish_at(near)
+	check(p.inventory.count("regolith") == 10, tag + "a full crate's share goes to the player")
+	# the radius is clamped and saved
+	GameSettings.storage_radius = 99
+	check(GameSettings.storage_radius == 20, tag + "radius is at most 20")
+	GameSettings.storage_radius = 1
+	check(GameSettings.storage_radius == 6, tag + "radius is at least 6")
+	GameSettings.storage_radius = 12
+	GameSettings.save()
+	GameSettings.storage_radius = 10
+	GameSettings.load_and_apply()
+	check(GameSettings.storage_radius == 12, tag + "radius is saved and loaded back")
+	GameSettings.storage_radius = saved_radius
+	GameSettings.save()
+	p.close_build()  # the ghost must not outlive the test building
+	Buildings.test_defs.erase("_c10")
+	main.queue_free()
+	await get_tree().process_frame
+
 
 ## Issue #153: the chapters after the spire, the meteor shower and jungle bloom, and the drone-delivery goal fix.
 func _test_after_spire() -> void:
