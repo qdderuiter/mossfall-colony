@@ -35,7 +35,8 @@ No belts, pipes or wires. Add rows to const Dictionaries, not new systems, unles
 - **Meteor shower** (night, rare): a few glowing craters with a rare-mineral deposit (crystal, gold, uranium) appear near the base; nothing is damaged.
 - **Bloom season** (jungle): grow domes +50% and wild biomass regrows for 2 days.
 - **Aurora night** (calm, cozy): batteries charge a little from the sky; purely a mood and photo moment.
-- Events are rows in a `Weather.EVENTS` table (region, chance, duration, effects as multipliers on existing hooks). Saved with the run.
+- Events are rows in a `Weather.EVENTS` table (cycle, start, duration, effects as multipliers on existing hooks). Saved with the run.
+- **Done (#134):** `scripts/core/weather.gd` has the dust storm and the aurora night (one day picked per cycle from the world seed, so a save needs only the seed plus the small `weather.seen` tally; `SAVE_VERSION` 3). Hooks: solar output, battery trickle in `PowerGrid`, `WorldLight.set_haze`, HUD warning line. Colony log goals `storm_survived` and `aurora_charge`. Meteor shower and bloom season are still open.
 **Size:** 2 PRs (logic + views/VFX).
 
 ### F4. Outposts: rover, roads and haul trucks

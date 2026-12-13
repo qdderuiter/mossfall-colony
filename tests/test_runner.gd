@@ -125,6 +125,8 @@ func _ready() -> void:
 	await _test_meadow_colour()
 
 	await _test_deposit_models()
+	await _test_weather()
+
 	await _test_build_menu_model()
 	_clear_test_saves()
 
@@ -2594,6 +2596,121 @@ func _test_deposit_models() -> void:
 	check(views.get_child_count() >= children_before - 1, "child count stays sane")
 	main.queue_free()
 
+
+## Weather events: deterministic schedule, solar and battery effects, HUD text, haze, colony log goals, saving.
+func _test_weather() -> void:
+	print("Weather")
+	check(Weather.EVENTS.has("dust_storm") and Weather.EVENTS.has("aurora"), "the weather table has a dust storm and an aurora")
+	var good := 0
+	for id: String in Weather.EVENTS:
+		good += 1 if Weather.EVENTS[id].good else 0
+	check(good >= 1, "at least one event is a positive one")
+	var same := true
+	var gap_ok := true
+	for seed_value in [1, 7, 42, 1234, 99999]:
+		for id: String in Weather.EVENTS:
+			var first := Weather.first_day_of(seed_value, id)
+			var e: Dictionary = Weather.EVENTS[id]
+			same = same and first == Weather.first_day_of(seed_value, id)
+			gap_ok = gap_ok and first >= int(e.first_day) and first < int(e.first_day) + int(e.cycle)
+			var last := first
+			for day in range(first + 1, 60):
+				if Weather.is_on_day(seed_value, id, day):
+					gap_ok = gap_ok and day - last <= 2 * int(e.cycle) - 1 and day - last >= 1
+					last = day
+	check(same, "the schedule is the same every time for a seed")
+	check(gap_ok, "every event first shows in its first window and never more than 2 cycles apart")
+	var days_a := []
+	var days_b := []
+	for day in range(1, 40):
+		if Weather.is_on_day(42, "dust_storm", day):
+			days_a.append(day)
+		if Weather.is_on_day(43, "dust_storm", day):
+			days_b.append(day)
+	check(days_a != days_b and days_a.size() >= 6, "another seed has another storm schedule (%s vs %s)" % [days_a, days_b])
+
+	var seed_value := 42
+	var storm_day := Weather.first_day_of(seed_value, "dust_storm")
+	var storm_start := Weather.start_hour("dust_storm", storm_day)
+	var noon := storm_start + 6.0
+	check(Weather.intensity(seed_value, "dust_storm", noon) == 1.0, "the storm is at full strength mid-day")
+	check(Weather.intensity(seed_value, "dust_storm", storm_start - 0.5) == 0.0, "and not on before it starts")
+	check(is_equal_approx(Weather.solar_mult(seed_value, noon), Weather.EVENTS.dust_storm.solar), "a storm multiplies solar output by its row")
+	check(Weather.solar_mult(seed_value, storm_start - 1.0) == 1.0, "a clear sky leaves solar alone")
+	var warn := Weather.warning(seed_value, storm_start - 11.0)
+	check(warn.get("id", "") == "dust_storm" and is_equal_approx(float(warn.in_hours), 11.0), "the warning comes half a day ahead")
+	check(Weather.warning(seed_value, storm_start - 13.0).is_empty(), "no warning more than half a day ahead")
+	var warn_text := Weather.status_text(seed_value, storm_start - 11.0)
+	check("Dust storm in 11 h" in warn_text and "batteries" in warn_text, "warning text names the storm and the hours (%s)" % warn_text)
+	var on_text := Weather.status_text(seed_value, noon)
+	check(on_text.begins_with("Dust storm until 19:00"), "the on-now text says when it ends (%s)" % on_text)
+	check(Weather.status_text(seed_value, 0.0) == "", "a calm sky has no HUD line")
+	check(float(Weather.haze(seed_value, noon).strength) > 0.0 and float(Weather.haze(seed_value, storm_start - 2.0).strength) == 0.0, "a storm brings a haze tint")
+	var aurora_day := Weather.first_day_of(seed_value, "aurora")
+	var aurora_mid := Weather.start_hour("aurora", aurora_day) + 4.0
+	check(Weather.trickle(seed_value, aurora_mid) > 0.0 and Weather.trickle(seed_value, noon) == 0.0, "the aurora trickle-charges batteries only while it is on")
+	check(Weather.intensity(seed_value, "aurora", Weather.start_hour("aurora", aurora_day) + 6.0) > 0.0, "an aurora runs past midnight")
+
+	var wl := WorldLight.new()
+	add_child(wl)
+	wl.set_daylight(1.0)
+	var clear_energy := wl.sun.light_energy
+	wl.set_haze(Color(0.78, 0.46, 0.22), 0.75)
+	check(wl.sun.light_energy < clear_energy and wl.sun.light_color.r > wl.sun.light_color.b, "haze dims and warms the sun")
+	wl.set_haze(Color.WHITE, 0.0)
+	check(is_equal_approx(wl.sun.light_energy, clear_energy), "clearing the haze restores the sun")
+	wl.queue_free()
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	check(Weather.world_seed == 42, "the world sets the weather seed")
+	var solar := world.place_building("solar", _spot_near(world, "solar", world.gen.spawn_cell + Vector2i(-6, 4)))
+	var battery := world.place_building("battery", _spot_near(world, "battery", world.gen.spawn_cell + Vector2i(-6, 8)))
+	GameClock.elapsed = (noon / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var stormy := solar.power_output()
+	var base_out: float = preload("res://scripts/buildings/solar.gd").MAX_POWER * solar.zone_mult
+	check(is_equal_approx(stormy, base_out * float(Weather.EVENTS.dust_storm.solar)), "a solar panel makes 30%% in a storm (%.2f of %.2f)" % [stormy, base_out])
+	world.power.update(world.buildings.values(), 0.0)
+	check("Solar 30%" in world.power.summary(), "the power readout shows the solar drop (%s)" % world.power.summary())
+	GameClock.elapsed = (aurora_mid / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	world.power.stored = 0.0
+	world.power.update(world.buildings.values(), 10.0)
+	check(world.power.stored > 0.0 and "Solar" not in world.power.summary(), "an aurora night charges the battery a little (%.1f)" % world.power.stored)
+
+	# The colony log: surviving a storm with a battery, and an aurora, tick their goals.
+	var tracker: GoalTracker = main.goals
+	check(Goals.row("storm_survived").check.name == "storm_survived" and Goals.row("aurora_charge").check.name == "aurora_seen", "the colony log lists the storm and aurora goals")
+	world.weather_started.emit("dust_storm")
+	world.power.ratio = 1.0
+	tracker._process(0.1)
+	world.weather_ended.emit("dust_storm")
+	check(int(tracker.progress.get("storm_survived", 0)) == 1, "a storm with a battery and power above half ticks its goal")
+	world.weather_started.emit("dust_storm")
+	world.power.ratio = 0.2
+	tracker._process(0.1)
+	world.power.ratio = 1.0
+	world.weather_ended.emit("dust_storm")
+	check(int(tracker.progress.get("storm_survived", 0)) == 1, "a storm that browned the grid out does not")
+	world.weather_started.emit("aurora")
+	tracker._process(0.1)
+	world.weather_ended.emit("aurora")
+	check(int(tracker.progress.get("aurora_charge", 0)) == 1, "an aurora over a battery ticks its goal")
+
+	# Saving: the tally round-trips through JSON; version 2 saves without it still load.
+	world.weather_seen = {"dust_storm": 2, "aurora": 1}
+	var parsed: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	check(parsed.version == World.SAVE_VERSION and parsed.weather.seen.dust_storm == 2, "the snapshot carries the weather tally")
+	world.weather_seen = {}
+	world.restore(parsed)
+	check(int(world.weather_seen.get("dust_storm", 0)) == 2 and int(world.weather_seen.get("aurora", 0)) == 1, "the weather tally restores")
+	var old := parsed.duplicate(true)
+	old.erase("weather")
+	old["version"] = 2
+	world.restore(old)
+	check(world.weather_seen.is_empty() and world.buildings.size() == parsed.buildings.size(), "a version 2 save without weather still loads")
+	check(solar != null and battery != null, "weather test buildings were placed")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## Simple build menu model: flat entry list in four groups, affordability, ordering, reveal rule.
 func _test_build_menu_model() -> void:

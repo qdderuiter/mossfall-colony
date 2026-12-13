@@ -9,7 +9,7 @@ func _on_setup() -> void:
 
 
 func power_output() -> float:
-	return MAX_POWER * GameClock.daylight() * zone_mult
+	return MAX_POWER * GameClock.daylight() * zone_mult * Weather.solar_mult_now()
 
 
 func info_text() -> String:

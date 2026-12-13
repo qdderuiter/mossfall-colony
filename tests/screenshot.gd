@@ -89,6 +89,8 @@ func _ready() -> void:
 	if args.has("ghost"):
 		_start_ghost(main, args.ghost)
 	cam.snap_to_target()
+	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
+		_set_weather(args.weather, float(args.get("weather_at", "4")))
 	for i in int(args.get("frames", "90")):
 		await get_tree().process_frame
 	if args.has("toast"):  # shown last, because toasts run on real time and slow frames would expire it
@@ -387,6 +389,14 @@ func _go_to_region(main: Node, region_name: String) -> void:
 
 
 ## Marks the first `n` goals done without rewards or toasts, as if they were played.
+## Jumps the clock into event `id` (first day it happens on this seed), `hours_in` after its start.
+func _set_weather(id: String, hours_in: float) -> void:
+	var day := Weather.first_day_of(Weather.world_seed, id)
+	var hours := Weather.start_hour(id, day) + hours_in
+	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	GameClock.sync_day()
+
+
 func _mark_goals(main: Node, n: int) -> void:
 	var tracker: GoalTracker = main.goals
 	for i in mini(n, Goals.GOALS.size()):
