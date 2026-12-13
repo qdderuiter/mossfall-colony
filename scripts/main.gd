@@ -15,6 +15,7 @@ var camera: CameraRig
 var light: WorldLight
 var views: StopgapViews
 var meadow: MeadowScatter
+var juice: Juice
 var pause_menu: PauseMenu
 var goals: GoalTracker
 var stats: Stats
@@ -53,6 +54,10 @@ func _ready() -> void:
 	meadow = MeadowScatter.new()
 	add_child(meadow)
 	meadow.setup(world, world.terrain_view, views.yard)
+	juice = Juice.new()
+	add_child(juice)
+	juice.setup(world, world.terrain_view)
+	hud.juice = juice
 	var p1 := _spawn_players(save)
 	stats = Stats.new()
 	stats.name = "Stats"

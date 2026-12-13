@@ -62,6 +62,7 @@ var colony_log: ColonyLog
 var settler_card: SettlerCard
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
+var juice: Juice
 
 
 ## The full help text; the smelter line is built from the building data so its cost never goes stale.
@@ -531,6 +532,8 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	if GameSettings.always_names:
 		_queue_near_names(cam, world, cells)
 	_flush_tags(cam, world)
+	if juice != null:
+		juice.draw_floating(_panel, cam)
 
 
 ## Zone names floating at their centres while the overlay is on.
