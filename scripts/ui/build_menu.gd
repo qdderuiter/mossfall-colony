@@ -1,56 +1,45 @@
 class_name BuildMenu
 extends Control
-## The build panel one player opens with B: category tabs, a grid of building cards with live
-## have/need costs, and an info pane for the focused card. Choosing a card starts placement.
-## Drawn in code like the rest of the HUD (frosted glass). It never pauses the game.
+## The build panel one player opens with B: one flat panel of big cards (picture, name, cost) in
+## four plain groups. It lists only what the colony can use now: affordable cards are bright, the
+## others are dimmed with the missing items in red. Choosing a card starts placement at once, and
+## placing goes on until Esc. Drawn in code like the rest of the HUD. It never pauses the game.
 
-const WIDTH := 460.0
+const COLS := 5  # cards per row
+const CARD_W := 128.0
+const CARD_H := 122.0
+const ICON := 52.0
 const MARGIN := 16.0  # distance from the screen edge
 const TOP := 48.0  # below the top HUD row
-const BOTTOM := 160.0  # leaves the inventory bar and the info line free
+const BOTTOM := 100.0  # leaves the inventory bar free
 const PAD := 12.0
 const GAP := 8.0
 const TITLE_H := 28.0
-const TAB_COLS := 3  # tabs sit in a grid of 3 per row
-const TAB_H := 32.0
-const COLS := 3  # cards per row
-const CARD_H := 184.0
-const GRID_ROWS := 2  # rows shown at once; the grid scrolls to keep the focus visible
-const ICON := 72.0
-const INFO_H := 140.0
-const HINT_H := 24.0
+const HEADER_H := 22.0  # the group label above each row of cards
+const FOOT_H := 80.0  # info text of the focused card and the key hints
+const SCROLL_STEP := 60.0  # pixels per mouse wheel notch
 const FONT_TITLE := 18
 const FONT_NAME := 16
-const FONT_BODY := 15
-const FONT_MIN := 13  # names shrink to this to fit a card
+const FONT_BODY := 14
+const FONT_MIN := 12  # names shrink to this to fit a card
+const MAX_COST_LINES := 3
 
 const COL_TEXT := Color(0.94, 0.98, 1.0)
 const COL_DIM := Color(0.94, 0.98, 1.0, 0.6)
 const COL_OK := Color(0.55, 0.95, 0.60)
 const COL_SHORT := Color(1.0, 0.50, 0.42)
-const COL_LOCK := Color(0.94, 0.85, 0.55, 0.85)
-const LOCKED_ALPHA := 0.45  # opacity of a locked card's picture and text
-const COL_POWER_USE := Color(1.0, 0.62, 0.45)
-const COL_POWER_MAKE := Color(0.55, 0.95, 0.60)
-
-## Placement rule shown in the info pane.
-const PLACE_TEXT := {
-	"land": "On open ground",
-	"deposit": "On a deposit",
-	"water_edge": "At the water's edge",
-	"zone_vein": "In a vein zone",
-}
-const HINT_TEXT := "Q E tabs   arrows choose   Space pick   Esc close"
+const SHORT_ALPHA := 0.5  # opacity of a card the colony can't pay for yet
+const HINT_TEXT := "Arrows choose   Space place   R rotate   X remove   Z zones   Esc leave"
 
 var player: Player
 var icons: ModelIcons  # set by the HUD; swatches are drawn without it
-var tab := 0
-var focus := 0
-var _scroll_row := 0
+var focus := 0  # index into card_ids()
+var _scroll := 0.0  # pixels the cards are scrolled up
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
 	visible = false
 	set_process_input(true)
 
@@ -64,32 +53,58 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	_place_panel()
+	_follow_focus()
 	queue_redraw()
 
 
 func _place_panel() -> void:
 	var view := get_viewport_rect().size
 	var side_right := player.player_index == 2
-	size = Vector2(WIDTH, minf(_content_height(), view.y - TOP - BOTTOM))
-	position = Vector2(view.x - WIDTH - MARGIN if side_right else MARGIN, TOP)
+	var width := panel_width()
+	size = Vector2(width, minf(_content_height(), view.y - TOP - BOTTOM))
+	position = Vector2(view.x - width - MARGIN if side_right else MARGIN, TOP)
+
+
+## As wide as the fullest row of cards (at least four columns, at most COLS).
+func panel_width() -> float:
+	var widest := 4
+	var counts := {}
+	for e in entries():
+		counts[e.group] = counts.get(e.group, 0) + 1
+		widest = maxi(widest, mini(counts[e.group], COLS))
+	return 2.0 * PAD + widest * CARD_W + (widest - 1) * GAP
+
+
+func _cards_top() -> float:
+	return PAD + TITLE_H
 
 
 func _content_height() -> float:
-	return PAD + TITLE_H + _tabs_height() + GAP + _grid_height() + GAP + INFO_H + HINT_H + PAD
+	return _cards_top() + _layout().height + FOOT_H + PAD
 
 
-func _tabs_height() -> float:
-	return ceilf(Buildings.CATEGORIES.size() / float(TAB_COLS)) * (TAB_H + 6.0)
+# --- Model -----------------------------------------------------------------
 
+## What the panel lists now, in group order: [{id, group, locked, affordable, missing}].
+## Locked buildings and ones not revealed yet are left out; unaffordable ones stay, dimmed.
+func entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if player == null or player.world == null:
+		return out
+	for group in Buildings.CATEGORIES:
+		for id in Buildings.in_category(group):
+			if not Buildings.is_listed(id, player.world.seen_items):
+				continue
+			var missing := Buildings.missing_text(id, player.inventory)
+			out.append({"id": id, "group": group, "locked": false, "affordable": missing == "", "missing": missing})
+	return out
 
-func _grid_height() -> float:
-	return GRID_ROWS * CARD_H + (GRID_ROWS - 1) * GAP
-
-
-# --- State -----------------------------------------------------------------
 
 func card_ids() -> Array[String]:
-	return Buildings.in_category(Buildings.CATEGORIES[tab])
+	var out: Array[String] = []
+	for e in entries():
+		out.append(e.id)
+	return out
 
 
 ## Is this building still locked behind an item the colony has not seen yet?
@@ -102,40 +117,74 @@ func focused_id() -> String:
 	return ids[focus] if focus >= 0 and focus < ids.size() else ""
 
 
-func set_tab(i: int) -> void:
-	tab = posmod(i, Buildings.CATEGORIES.size())
-	focus = 0
-	_scroll_row = 0
+## Index of the first card of group `g` (wrapping through the groups that have cards); focus is moved there.
+func jump_group(step: int) -> void:
+	var list := entries()
+	if list.is_empty():
+		return
+	var groups: Array[String] = []
+	for e in list:
+		if not e.group in groups:
+			groups.append(e.group)
+	var cur := groups.find(list[clampi(focus, 0, list.size() - 1)].group)
+	var target := groups[posmod(cur + step, groups.size())]
+	for i in list.size():
+		if list[i].group == target:
+			focus = i
+			break
 
 
 func move_focus(dx: int, dy: int) -> void:
 	var n := card_ids().size()
 	if n == 0:
 		return
-	var f := focus + dx + dy * COLS
-	if dy != 0 and (f < 0 or f >= n):
-		return  # up and down stay in the grid; left and right wrap through the rows
-	focus = posmod(f, n)
-	_clamp_focus()
+	if dy == 0:
+		focus = posmod(focus + dx, n)
+		return
+	var rects: Array[Rect2] = _layout().rects
+	var cur: Rect2 = rects[clampi(focus, 0, n - 1)]
+	var best := -1
+	for i in n:
+		var r := rects[i]
+		if (r.position.y - cur.position.y) * dy <= 0.0:
+			continue  # not in the wanted direction
+		if best < 0:
+			best = i
+			continue
+		var b := rects[best]
+		var dist_y := absf(r.position.y - cur.position.y)
+		var best_y := absf(b.position.y - cur.position.y)
+		if dist_y < best_y - 1.0 or (absf(dist_y - best_y) <= 1.0 and absf(r.position.x - cur.position.x) < absf(b.position.x - cur.position.x)):
+			best = i
+	if best >= 0:
+		focus = best
 
 
 func _clamp_focus() -> void:
-	var n := card_ids().size()
-	focus = clampi(focus, 0, maxi(n - 1, 0))
-	var row := focus / COLS
-	if row < _scroll_row:
-		_scroll_row = row
-	elif row >= _scroll_row + GRID_ROWS:
-		_scroll_row = row - GRID_ROWS + 1
+	focus = clampi(focus, 0, maxi(card_ids().size() - 1, 0))
+
+
+## Scrolls so the focused card is fully inside the visible area.
+func _follow_focus() -> void:
+	var lay := _layout()
+	var view_h := size.y - _cards_top() - FOOT_H - PAD
+	var max_scroll := maxf(lay.height - view_h, 0.0)
+	if focus >= 0 and focus < lay.rects.size():
+		var r: Rect2 = lay.rects[focus]
+		if r.position.y - HEADER_H < _scroll:
+			_scroll = r.position.y - HEADER_H
+		elif r.end.y > _scroll + view_h:
+			_scroll = r.end.y - view_h
+	_scroll = clampf(_scroll, 0.0, max_scroll)
 
 
 ## Polled by the player while the panel is open. Returns the chosen building id, or "".
 func handle_input(prefix: String) -> String:
 	var next := Input.is_action_just_pressed(prefix + "next")
 	if next:
-		set_tab(tab + 1)
+		jump_group(1)
 	elif Input.is_action_just_pressed(prefix + "prev"):
-		set_tab(tab - 1)
+		jump_group(-1)
 	if Input.is_action_just_pressed(prefix + "left"):
 		move_focus(-1, 0)
 	if Input.is_action_just_pressed(prefix + "right"):
@@ -144,28 +193,19 @@ func handle_input(prefix: String) -> String:
 		move_focus(0, -1)
 	if Input.is_action_just_pressed(prefix + "down"):
 		move_focus(0, 1)
-	# E is both "next tab" and "use" for player 1: the tab switch wins that frame.
+	# E is both "next group" and "use" for player 1: the jump wins that frame.
 	if Input.is_action_just_pressed(prefix + "use") and not next:
 		return _pick(focused_id())
 	return ""
 
 
-## The id if it can be chosen; a locked building says what unlocks it instead.
+## The id if it can be chosen; a locked building says what unlocks it instead. A building the
+## colony can't pay for yet can still be picked: the ghost then says what is missing.
 func _pick(id: String) -> String:
 	if id != "" and is_locked(id):
 		player.message.emit(Buildings.unlock_hint(id, player.world.seen_items))
 		return ""
 	return id
-
-
-func _input(event: InputEvent) -> void:
-	if not visible or player == null or player.player_index != 1:
-		return
-	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.physical_keycode >= KEY_1 \
-			and key.physical_keycode < KEY_1 + Buildings.CATEGORIES.size():
-		set_tab(key.physical_keycode - KEY_1)
-		get_viewport().set_input_as_handled()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -176,60 +216,66 @@ func _gui_input(event: InputEvent) -> void:
 			focus = hit
 		return
 	var click := event as InputEventMouseButton
-	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
+	if click == null or not click.pressed:
 		return
-	var tab_hit := _tab_at(click.position)
-	if tab_hit >= 0:
-		set_tab(tab_hit)
-		return
-	var card_hit := _card_at(click.position)
-	if card_hit >= 0:
-		focus = card_hit
-		var id := _pick(focused_id())
-		if id != "":
-			player.start_placing(id)
+	if click.button_index == MOUSE_BUTTON_WHEEL_UP:
+		_scroll = maxf(_scroll - SCROLL_STEP, 0.0)
+	elif click.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		_scroll += SCROLL_STEP  # clamped in _follow_focus
+	elif click.button_index == MOUSE_BUTTON_LEFT:
+		var card_hit := _card_at(click.position)
+		if card_hit >= 0:
+			focus = card_hit
+			var id := _pick(focused_id())
+			if id != "":
+				player.start_placing(id)
 
 
 # --- Layout ----------------------------------------------------------------
 
-func _tab_rect(i: int) -> Rect2:
-	var w := (WIDTH - 2.0 * PAD - (TAB_COLS - 1) * 6.0) / TAB_COLS
-	var origin := Vector2(PAD, PAD + TITLE_H)
-	return Rect2(origin + Vector2((i % TAB_COLS) * (w + 6.0), (i / TAB_COLS) * (TAB_H + 6.0)), Vector2(w, TAB_H))
+## Card rectangles (panel coordinates, unscrolled, indexed like card_ids()), the group labels
+## [{text, y}] and the height of all of it. Every group starts a new row.
+func _layout() -> Dictionary:
+	var rects: Array[Rect2] = []
+	var headers: Array[Dictionary] = []
+	var y := 0.0
+	var group := ""
+	var col := 0
+	for e in entries():
+		if e.group != group:
+			if col > 0:
+				y += CARD_H + GAP
+			group = e.group
+			col = 0
+			headers.append({"text": Buildings.CATEGORY_NAMES[group], "y": y})
+			y += HEADER_H
+		elif col == COLS:
+			col = 0
+			y += CARD_H + GAP
+		rects.append(Rect2(Vector2(PAD + col * (CARD_W + GAP), _cards_top() + y), Vector2(CARD_W, CARD_H)))
+		col += 1
+	if col > 0:
+		y += CARD_H
+	return {"rects": rects, "headers": headers, "height": y}
 
 
-func _grid_origin() -> Vector2:
-	return Vector2(PAD, PAD + TITLE_H + _tabs_height() + GAP)
-
-
-## Rect of card `i` of the current tab as drawn now (scrolled).
+## Rect of card `i` as drawn now (scrolled).
 func _card_rect(i: int) -> Rect2:
-	var w := (WIDTH - 2.0 * PAD - (COLS - 1) * GAP) / COLS
-	var row := i / COLS - _scroll_row
-	return Rect2(_grid_origin() + Vector2((i % COLS) * (w + GAP), row * (CARD_H + GAP)), Vector2(w, CARD_H))
-
-
-func _card_visible(i: int) -> bool:
-	var row := i / COLS - _scroll_row
-	return row >= 0 and row < GRID_ROWS
-
-
-func _tab_at(pos: Vector2) -> int:
-	for i in Buildings.CATEGORIES.size():
-		if _tab_rect(i).has_point(pos):
-			return i
-	return -1
+	var r: Rect2 = _layout().rects[i]
+	r.position.y -= _scroll
+	return r
 
 
 func _card_at(pos: Vector2) -> int:
-	for i in card_ids().size():
-		if _card_visible(i) and _card_rect(i).has_point(pos):
+	var rects: Array[Rect2] = _layout().rects
+	if pos.y > size.y - FOOT_H - PAD:
+		return -1
+	for i in rects.size():
+		var r := rects[i]
+		r.position.y -= _scroll
+		if r.has_point(pos):
 			return i
 	return -1
-
-
-func _info_rect() -> Rect2:
-	return Rect2(_grid_origin() + Vector2(0, _grid_height() + GAP), Vector2(WIDTH - 2.0 * PAD, INFO_H))
 
 
 # --- Drawing ---------------------------------------------------------------
@@ -249,33 +295,41 @@ func _draw() -> void:
 		return
 	var accent := player.accent_color
 	var font := ThemeDB.fallback_font
-	var panel := _glass(14, Color(0.04, 0.07, 0.10, 0.86), accent * Color(1, 1, 1, 0.45))
-	panel.shadow_color = Color(0, 0, 0, 0.3)
-	panel.shadow_size = 8
-	draw_style_box(panel, Rect2(Vector2.ZERO, size))
+	draw_style_box(_glass(14, Color(0.04, 0.07, 0.10, 0.88), accent * Color(1, 1, 1, 0.45)), Rect2(Vector2.ZERO, size))
+	var list := entries()
+	var lay := _layout()
+	var foot_y := size.y - FOOT_H - PAD
+	# Cards and group labels scroll; a strip over the panel's top and bottom keeps them off the title and footer.
+	if list.is_empty():
+		draw_string(font, Vector2(PAD, _cards_top() + 28.0), "Nothing to build yet", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_NAME, COL_DIM)
+	for h: Dictionary in lay.headers:
+		var hy: float = _cards_top() + h.y - _scroll
+		if hy >= _cards_top() - 2.0 and hy + HEADER_H <= foot_y + 2.0:
+			draw_string(font, Vector2(PAD + 2.0, hy + 17.0), String(h.text).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BODY, accent.lightened(0.3))
+	for i in list.size():
+		var r := _card_rect(i)
+		if r.position.y >= _cards_top() - 2.0 and r.end.y <= foot_y + 2.0:
+			_draw_card(list[i], r, i == focus, accent)
+	if lay.height > foot_y - _cards_top():
+		draw_string(font, Vector2(size.x - PAD - 60.0, PAD + 18.0), "scroll", HORIZONTAL_ALIGNMENT_RIGHT, 60.0, FONT_BODY, COL_DIM)
+	draw_style_box(_glass(0, Color(0.04, 0.07, 0.10, 0.96), Color(0, 0, 0, 0)), Rect2(0, 0, size.x, _cards_top() - 4.0))
 	draw_string(font, Vector2(PAD, PAD + 18.0), "BUILD", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TITLE, COL_TEXT)
-	for i in Buildings.CATEGORIES.size():
-		_draw_tab(i, accent)
-	var ids := card_ids()
-	if ids.is_empty():
-		draw_string(font, _grid_origin() + Vector2(0, 28.0), "Nothing to build here yet", HORIZONTAL_ALIGNMENT_CENTER, WIDTH - 2.0 * PAD, FONT_BODY, COL_DIM)
-	for i in ids.size():
-		if _card_visible(i):
-			_draw_card(ids[i], _card_rect(i), i == focus, accent)
-	_draw_info(focused_id(), _info_rect(), accent)
-	draw_string(font, Vector2(PAD, size.y - PAD - 2.0), HINT_TEXT, HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 2.0 * PAD, FONT_BODY - 1, COL_DIM)
+	draw_style_box(_glass(0, Color(0.04, 0.07, 0.10, 0.96), Color(0, 0, 0, 0)), Rect2(2, foot_y + 2.0, size.x - 4.0, FOOT_H + PAD - 2.0))
+	_draw_footer(focused_id(), foot_y, accent)
 
 
-func _draw_tab(i: int, accent: Color) -> void:
-	var r := _tab_rect(i)
-	var on := i == tab
-	var sb := _glass(8, accent * Color(1, 1, 1, 0.35) if on else Color(0.10, 0.14, 0.18, 0.8), \
-		accent if on else Color(1, 1, 1, 0.10))
-	draw_style_box(sb, r)
-	var label := "%d %s" % [i + 1, Buildings.CATEGORY_NAMES[Buildings.CATEGORIES[i]]]
+func _draw_footer(id: String, y: float, accent: Color) -> void:
 	var font := ThemeDB.fallback_font
-	var fs := _fit_font(label, r.size.x - 8.0, FONT_BODY)
-	draw_string(font, r.position + Vector2(0, r.size.y * 0.5 + fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, COL_TEXT if on else COL_DIM)
+	draw_line(Vector2(PAD, y + 2.0), Vector2(size.x - PAD, y + 2.0), accent * Color(1, 1, 1, 0.25), 1.0)
+	var inner := size.x - 2.0 * PAD
+	if id != "":
+		var d := Buildings.def(id)
+		var size_cells := Buildings.size_of(id, 0)
+		var power := Buildings.power_of(id)
+		var power_text := "" if power == 0.0 else ("   makes %d power" % roundi(power) if power > 0.0 else "   uses %d power" % roundi(-power))
+		draw_string(font, Vector2(PAD, y + 20.0), "%s   %dx%d%s" % [d.name, size_cells.x, size_cells.y, power_text], HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_BODY + 1, COL_TEXT)
+		draw_multiline_string(font, Vector2(PAD, y + 38.0), String(d.get("info", "")), HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_BODY - 1, 2, COL_DIM)
+	draw_string(font, Vector2(PAD, y + FOOT_H - 2.0), HINT_TEXT, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_BODY - 1, COL_DIM)
 
 
 func _fit_font(text: String, width: float, start: int) -> int:
@@ -286,44 +340,30 @@ func _fit_font(text: String, width: float, start: int) -> int:
 	return fs
 
 
-func _draw_card(id: String, r: Rect2, focused: bool, accent: Color) -> void:
+func _draw_card(e: Dictionary, r: Rect2, focused: bool, accent: Color) -> void:
 	var font := ThemeDB.fallback_font
-	var d := Buildings.def(id)
-	var locked := is_locked(id)
-	var fade := Color(1, 1, 1, LOCKED_ALPHA if locked else 1.0)  # locked cards are dimmed
-	var sb := _glass(10, Color(0.12, 0.17, 0.22, 0.95) if focused else Color(0.08, 0.11, 0.15, 0.9), \
-		accent if focused else Color(1, 1, 1, 0.10))
+	var id: String = e.id
+	var ok: bool = e.affordable
+	var fade := Color(1, 1, 1, 1.0 if ok else SHORT_ALPHA)  # cards the colony can't pay for are dimmed
+	var border := accent if focused else (COL_OK * Color(1, 1, 1, 0.45) if ok else Color(1, 1, 1, 0.10))
+	var sb := _glass(10, Color(0.13, 0.19, 0.24, 0.96) if focused else Color(0.08, 0.11, 0.15, 0.9), border)
 	if focused:
 		sb.set_border_width_all(2)
 	draw_style_box(sb, r)
-	_draw_icon(id, Rect2(r.position + Vector2((r.size.x - ICON) / 2.0, 8.0), Vector2.ONE * ICON), fade)
-	var y := r.position.y + 8.0 + ICON + 18.0
-	var name_fs := _fit_font(d.name, r.size.x - 8.0, FONT_NAME)
-	draw_string(font, Vector2(r.position.x, y), d.name, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, name_fs, COL_TEXT * fade)
-	y += 20.0
-	var size_cells := Buildings.size_of(id, 0)
-	draw_string(font, Vector2(r.position.x + 8.0, y), "%dx%d" % [size_cells.x, size_cells.y], HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BODY, COL_DIM * fade)
-	var power := Buildings.power_of(id)
-	if power != 0.0:
-		draw_string(font, Vector2(r.position.x, y), "%+d" % roundi(power), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8.0, FONT_BODY, \
-			(COL_POWER_MAKE if power > 0.0 else COL_POWER_USE) * fade)
-	y += 20.0
-	if locked:
-		draw_multiline_string(font, Vector2(r.position.x + 8.0, y), Buildings.unlock_hint(id, player.world.seen_items), \
-			HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 16.0, FONT_BODY, 2, COL_LOCK)
-		return
-	for line in Buildings.cost_lines(id, player.inventory):
-		var have_text := "%d" % line.have
-		var need_text := "/%d" % line.need
-		var need_w := font.get_string_size(need_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BODY).x
-		var have_w := font.get_string_size(have_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BODY).x
-		var name_w := r.size.x - 16.0 - need_w - have_w - 6.0
-		var fs := _fit_font(line.name, name_w, FONT_BODY)
-		draw_string(font, Vector2(r.position.x + 8.0, y), line.name, HORIZONTAL_ALIGNMENT_LEFT, name_w, fs, COL_TEXT)
-		draw_string(font, Vector2(r.end.x - 8.0 - need_w - have_w, y), have_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BODY, \
-			COL_OK if line.ok else COL_SHORT)
-		draw_string(font, Vector2(r.end.x - 8.0 - need_w, y), need_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BODY, COL_DIM)
-		y += 18.0
+	_draw_icon(id, Rect2(r.position + Vector2((r.size.x - ICON) / 2.0, 5.0), Vector2.ONE * ICON), fade)
+	var y := r.position.y + 5.0 + ICON + 15.0
+	var name_text: String = Buildings.def(id).name
+	var name_fs := _fit_font(name_text, r.size.x - 8.0, FONT_NAME)
+	draw_string(font, Vector2(r.position.x, y), name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, name_fs, COL_TEXT * fade)
+	y += 17.0
+	var lines := Buildings.cost_lines(id, player.inventory)
+	for k in mini(lines.size(), MAX_COST_LINES):
+		var line: Dictionary = lines[k]
+		# "8 Regolith" when there is enough, "3/8 Regolith" in red when not.
+		var text := "%d %s" % [line.need, line.name] if line.ok else "%d/%d %s" % [line.have, line.need, line.name]
+		var fs := _fit_font(text, r.size.x - 12.0, FONT_BODY)
+		draw_string(font, Vector2(r.position.x + 6.0, y), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 12.0, fs, COL_TEXT if line.ok else COL_SHORT)
+		y += 15.0
 
 
 ## The building's picture: its rendered model, or a colour swatch while that is not ready.
@@ -333,24 +373,3 @@ func _draw_icon(id: String, r: Rect2, fade: Color) -> void:
 		return
 	var sb := _glass(10, Buildings.def(id).color * fade, Buildings.def(id).color.lightened(0.3) * fade)
 	draw_style_box(sb, r)
-
-
-func _draw_info(id: String, r: Rect2, accent: Color) -> void:
-	draw_style_box(_glass(10, Color(0.07, 0.10, 0.13, 0.9), accent * Color(1, 1, 1, 0.25)), r)
-	if id == "":
-		return
-	var font := ThemeDB.fallback_font
-	var d := Buildings.def(id)
-	var inner := r.size.x - 16.0
-	var y := r.position.y + 22.0
-	draw_string(font, Vector2(r.position.x + 8.0, y), d.name, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_NAME, COL_TEXT)
-	y += 8.0
-	var text: String = d.get("info", "")
-	draw_multiline_string(font, Vector2(r.position.x + 8.0, y + FONT_BODY), text, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_BODY, 3, COL_DIM)
-	var size_cells := Buildings.size_of(id, 0)
-	var power := Buildings.power_of(id)
-	var power_text := "no power" if power == 0.0 else ("makes %d power" % roundi(power) if power > 0.0 else "uses %d power" % roundi(-power))
-	if is_locked(id):
-		draw_string(font, Vector2(r.position.x + 8.0, r.end.y - 34.0), Buildings.unlock_hint(id, player.world.seen_items), HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_BODY, COL_LOCK)
-	var meta := "%s   %dx%d   %s" % [PLACE_TEXT.get(Buildings.place_rule(id), ""), size_cells.x, size_cells.y, power_text]
-	draw_string(font, Vector2(r.position.x + 8.0, r.end.y - 10.0), meta, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_BODY, COL_TEXT)

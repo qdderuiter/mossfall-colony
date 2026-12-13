@@ -24,6 +24,8 @@ func update(buildings: Array, dt: float) -> void:
 			capacity += size
 			batteries.append(b)
 	stored = min(stored, capacity)
+	if capacity > 0.0:  # an aurora night tops the batteries up a little
+		stored = min(capacity, stored + capacity * Weather.trickle_now() * dt)
 	var net := supply - demand
 	if net >= 0.0:
 		ratio = 1.0
@@ -45,4 +47,7 @@ func summary() -> String:
 	var s := "Power %d / %d" % [roundi(supply), roundi(demand)]
 	if capacity > 0.0:
 		s += "   Battery %d / %d" % [roundi(stored), roundi(capacity)]
+	var sky := Weather.solar_mult_now()
+	if sky < 0.99:
+		s += "   Solar %d%%" % roundi(sky * 100.0)
 	return s

@@ -12,8 +12,8 @@ const TILE_CELLS := 12  # cells per decal tile side
 const PAD_CELLS := 3  # mask margin around a tile so neighbours blend; at least REACH_OUT + wobble
 const MASK_PPC := 4  # mask pixels per cell
 const TEX_PPC := 24  # decal texture pixels per cell
-const REACH_IN := 0.6  # soil is solid this far (cells) from a footprint
-const REACH_OUT := 1.8  # and fades to nothing at this distance
+const REACH_IN := 0.35  # soil is solid this far (cells) from a footprint
+const REACH_OUT := 1.35  # and fades to nothing at this distance
 const DIST_WOBBLE := 0.55  # cells; noise added to the distance so the yard has bays and lobes
 const WOBBLE_FREQ := 0.55  # noise cycles per cell for the wobble
 const EDGE_NOISE := 0.4  # how far (in mask units) rim noise moves the soil edge
@@ -29,6 +29,19 @@ const TONE_FREQ := 2.1  # dirt tone noise (per cell)
 const GRIT_CHANCE := 0.010  # share of soil pixels that carry a pebble
 const GRIT_LIGHT := Color(0.80, 0.74, 0.62)
 const GRIT_DARK := Color(0.40, 0.32, 0.24)
+const TRAIL_RADIUS := 17.0  # cells from the colony centre within which deposits get a trail
+const TRAIL_MAX := 6  # most trails per yard (the crash site counts as one)
+const TRAIL_BUCKET := 5  # deposits in one bucket of this many cells share a trail
+const TRAIL_STOP := 1.6  # cells a trail stops short of its target
+const TRAIL_STEP := 1.0  # cells between polyline points
+const TRAIL_MEANDER := 1.1  # cells; sideways drift of a winding trail
+const TRAIL_MEANDER_FREQ := 0.28  # drift noise cycles per cell along the trail
+const TRAIL_HALF_MIN := 0.2  # half width (cells) of the thinnest stretch
+const TRAIL_HALF_MAX := 0.42  # and of the widest
+const TRAIL_FEATHER := 0.3  # cells over which a trail edge fades
+const TRAIL_STRENGTH := 0.9  # peak mask value of a trail (a bit under the packed yard)
+const TRAIL_GAP_FREQ := 0.8  # noise (per cell) that breaks a trail into worn and grassy stretches
+const TRAIL_MIN_LEN := 2.5  # shorter trails are dropped
 const DEPTH_M := 2.4  # projection depth, centred on the ground height at the tile centre
 const FADE_M := 0.4  # upper and lower fade of the projection
 const NOISE_SEED := 4242  # offset added to the world seed
@@ -39,6 +52,8 @@ var _noise: FastNoiseLite
 var _decals: Array[Decal] = []  # one per connected group of soil tiles
 var _images: Dictionary = {}  # Vector2i tile -> Image (RGBA8, only tiles with soil)
 var _dirty: Dictionary = {}  # Vector2i tile -> true
+var _segments: Array[Dictionary] = []  # trail pieces: {a, b, wa, wb} (cell units, half widths)
+var _trails_stale := true
 
 
 func setup(p_world: World, p_terrain: TerrainView) -> void:
@@ -61,6 +76,8 @@ func _process(_delta: float) -> void:
 
 ## Rebuilds every tile touched by a building change since the last call.
 func rebuild_dirty() -> void:
+	if _trails_stale:
+		_refresh_trails()
 	if _dirty.is_empty():
 		return
 	for t: Vector2i in _dirty:
@@ -71,6 +88,7 @@ func rebuild_dirty() -> void:
 
 ## Rebuilds the whole yard from the current buildings (used after loading and by tests).
 func rebuild_all() -> void:
+	_trails_stale = true
 	for t: Vector2i in _images.keys():
 		_dirty[t] = true
 	for b: Building in world.buildings.values():
@@ -107,7 +125,155 @@ static func _tile_of(cell: Vector2i) -> Vector2i:
 
 
 func _on_building_changed(b: Building) -> void:
+	_trails_stale = true
 	_mark_building(b)
+
+
+## Number of trail pieces, and the cells they cover (for tests and neighbours that read the yard).
+func trail_segment_count() -> int:
+	return _segments.size()
+
+
+func trail_points() -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for s in _segments:
+		pts.append(s.a)
+		pts.append(s.b)
+	return pts
+
+
+## Recomputes the trails and flags every tile the old or the new ones touch.
+func _refresh_trails() -> void:
+	_trails_stale = false
+	var old := _segments
+	_segments = _compute_trails()
+	for seg_list in [old, _segments]:
+		for s: Dictionary in seg_list:
+			_mark_span(s.a, s.b)
+
+
+func _mark_span(a: Vector2, b: Vector2) -> void:
+	var pad := TRAIL_HALF_MAX + TRAIL_FEATHER + 1.0
+	var lo := _tile_of(Vector2i(floori(minf(a.x, b.x) - pad), floori(minf(a.y, b.y) - pad)))
+	var hi := _tile_of(Vector2i(ceili(maxf(a.x, b.x) + pad), ceili(maxf(a.y, b.y) + pad)))
+	for ty in range(lo.y, hi.y + 1):
+		for tx in range(lo.x, hi.x + 1):
+			_dirty[Vector2i(tx, ty)] = true
+
+
+## Trails are grown from the building rects only (sorted, so the order of placing never matters):
+## each target (the crash site and one deposit per bucket within reach, nearest first) is joined to the
+## closest point of the yard or of an earlier trail, so later trails branch off earlier ones.
+## Winding follows seeded noise; a trail stops at water, the map edge or just short of its target.
+func _compute_trails() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if world.buildings.is_empty():
+		return out
+	var rects: Array[Rect2] = []
+	var sum := Vector2.ZERO
+	for b: Building in world.buildings.values():
+		var r := _rect_of(b)
+		rects.append(r)
+		sum += r.get_center()
+	var centre := sum / rects.size()
+	var targets: Array[Vector2] = []
+	var best: Dictionary = {}  # bucket -> Vector2i nearest deposit
+	for c: Vector2i in world._pristine:  # pristine: the same set whether or not deposits were mined
+		var info: Dictionary = world._pristine[c]
+		if Items.is_tree(info.type):
+			continue
+		var p := Vector2(c) + Vector2(0.5, 0.5)
+		if p.distance_to(centre) > TRAIL_RADIUS:
+			continue
+		var key := Vector2i(floori(float(c.x) / TRAIL_BUCKET), floori(float(c.y) / TRAIL_BUCKET))
+		if not best.has(key) or _closer(p, Vector2(best[key]) + Vector2(0.5, 0.5), centre):
+			best[key] = c
+	for key: Vector2i in best:
+		targets.append(Vector2(best[key]) + Vector2(0.5, 0.5))
+	targets.append(Vector2(world.gen.spawn_cell) + Vector2(0.5, 0.5))
+	targets.sort_custom(func(x: Vector2, y: Vector2) -> bool: return _closer(x, y, centre))
+	var anchors: Array[Vector2] = []  # points of earlier trails a new one may branch from
+	var made := 0
+	for target in targets:
+		if made >= TRAIL_MAX:
+			break
+		var start := _nearest_attach(target, rects, anchors)
+		if start.distance_to(target) < TRAIL_STOP + TRAIL_MIN_LEN or _inside_any(target, rects, 1.0):
+			continue
+		var pts := _wind(start, target, made)
+		if pts.size() < 2:
+			continue
+		made += 1
+		for i in pts.size() - 1:
+			var f := float(i) / maxf(pts.size() - 2.0, 1.0)
+			var wa := _half_width(pts[i], f, made)
+			var wb := _half_width(pts[i + 1], f + 1.0 / pts.size(), made)
+			out.append({"a": pts[i], "b": pts[i + 1], "wa": wa, "wb": wb})
+		for p in pts:
+			anchors.append(p)
+	return out
+
+
+## Orders by distance to the colony centre, ties by coordinates: a total order, so it is stable.
+static func _closer(x: Vector2, y: Vector2, centre: Vector2) -> bool:
+	var dx := x.distance_squared_to(centre)
+	var dy := y.distance_squared_to(centre)
+	if not is_equal_approx(dx, dy):
+		return dx < dy
+	return x.x < y.x if x.x != y.x else x.y < y.y
+
+
+static func _inside_any(p: Vector2, rects: Array[Rect2], margin: float) -> bool:
+	for r in rects:
+		if r.grow(margin).has_point(p):
+			return true
+	return false
+
+
+static func _nearest_attach(target: Vector2, rects: Array[Rect2], anchors: Array[Vector2]) -> Vector2:
+	var best := Vector2.ZERO
+	var best_d := INF
+	for r in rects:
+		var q := Vector2(clampf(target.x, r.position.x, r.end.x), clampf(target.y, r.position.y, r.end.y))
+		var d := q.distance_to(target)
+		if d < best_d:
+			best_d = d
+			best = q
+	for a in anchors:
+		var d := a.distance_to(target) + 1.0  # prefer the yard a little over a long chain of trail
+		if d < best_d:
+			best_d = d
+			best = a
+	return best
+
+
+## The winding polyline from start towards target; empty or short when water cuts it off.
+func _wind(start: Vector2, target: Vector2, index: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var dir := target - start
+	var length := dir.length() - TRAIL_STOP
+	if length < TRAIL_MIN_LEN:
+		return pts
+	dir = dir.normalized()
+	var side := Vector2(-dir.y, dir.x)
+	var steps := maxi(int(length / TRAIL_STEP), 2)
+	for i in steps + 1:
+		var f := float(i) / steps
+		var along := f * length
+		var envelope := sin(f * PI) * 0.8 + 0.2 * f
+		var drift := _noise.get_noise_2d(along * TRAIL_MEANDER_FREQ + 17.0 * index, 5.0 + 31.0 * index) * TRAIL_MEANDER * envelope
+		var p := start + dir * along + side * drift
+		var c := Vector2i(floori(p.x), floori(p.y))
+		if not world.gen.in_bounds(c) or world.gen.is_water(c):
+			break
+		pts.append(p)
+	return pts
+
+
+func _half_width(p: Vector2, f: float, index: int) -> float:
+	var n := _noise.get_noise_2d(p.x * 0.5 + 61.0 * index, p.y * 0.5 - 23.0) * 0.5 + 0.5
+	var w := lerpf(TRAIL_HALF_MIN, TRAIL_HALF_MAX, clampf(n * 1.3, 0.0, 1.0))
+	return w * (1.0 - 0.6 * smoothstep(0.8, 1.0, f))  # thin out at the far end
 
 
 ## Flags the tiles the building's soil reaches (also tiles that held soil from it before).
@@ -138,8 +304,13 @@ func _build_tile(t: Vector2i) -> void:
 		var r := _rect_of(b)
 		if r.intersects(reach):
 			rects.append(r)
+	var segs: Array[Dictionary] = []
+	var trail_reach := reach.grow(TRAIL_HALF_MAX + TRAIL_FEATHER)
+	for s in _segments:
+		if trail_reach.intersects(Rect2(s.a, Vector2.ZERO).expand(s.b)):
+			segs.append(s)
 	_clear_tile(t)
-	if rects.is_empty():
+	if rects.is_empty() and segs.is_empty():
 		return
 	var mask_n := (TILE_CELLS + 2 * PAD_CELLS) * MASK_PPC
 	var mask := PackedFloat32Array()
@@ -155,7 +326,10 @@ func _build_tile(t: Vector2i) -> void:
 				var dy := maxf(maxf(r.position.y - p.y, p.y - r.end.y), 0.0)
 				var d := Vector2(dx, dy).length()
 				open *= smoothstep(REACH_IN, REACH_OUT, d + wobble)
-			mask[j * mask_n + i] = 1.0 - open
+			var soil := 1.0 - open
+			if not segs.is_empty():
+				soil = 1.0 - (1.0 - soil) * (1.0 - _trail_value(p, segs))
+			mask[j * mask_n + i] = soil
 	var water := PackedByteArray()
 	water.resize(TILE_CELLS * TILE_CELLS)
 	for cy in TILE_CELLS:
@@ -192,6 +366,22 @@ func _build_tile(t: Vector2i) -> void:
 	if not any:
 		return
 	_images[t] = img
+
+
+## Mask value (0..1) of the trail pieces at p: narrow, feathered and broken into worn and grassy stretches.
+func _trail_value(p: Vector2, segs: Array[Dictionary]) -> float:
+	var v := 0.0
+	for s in segs:
+		var a: Vector2 = s.a
+		var ab: Vector2 = s.b - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var d := p.distance_to(a + ab * t)
+		var hw: float = lerpf(s.wa, s.wb, t)
+		v = maxf(v, 1.0 - smoothstep(hw * 0.5, hw + TRAIL_FEATHER, d))
+	if v <= 0.0:
+		return 0.0
+	var gap := _noise.get_noise_2d(p.x * TRAIL_GAP_FREQ - 29.0, p.y * TRAIL_GAP_FREQ + 47.0)
+	return v * TRAIL_STRENGTH * smoothstep(-0.5, -0.05, gap)
 
 
 func _clear_tile(t: Vector2i) -> void:

@@ -21,6 +21,8 @@ var goals: GoalTracker
 
 func _process(_delta: float) -> void:
 	light.set_daylight(GameClock.daylight())
+	var sky := Weather.haze_now()
+	light.set_haze(sky.color, sky.strength)
 
 
 func _ready() -> void:
