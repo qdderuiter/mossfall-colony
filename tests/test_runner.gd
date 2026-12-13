@@ -119,6 +119,8 @@ func _ready() -> void:
 	await _test_sim()
 	await _test_menus()
 	await _test_colony_capture()
+	await _test_meadow_colour()
+
 	await _test_deposit_models()
 	_clear_test_saves()
 
@@ -2449,6 +2451,15 @@ func _test_meadow_kit() -> void:
 				id + " uses the shared meadow material")
 			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
 		model.free()
+
+## #102: the terrain material runs the soft meadow colour field shader.
+func _test_meadow_colour() -> void:
+	print("Meadow colour fields")
+	var main := await _fresh_run()
+	var mat: ShaderMaterial = main.world.terrain_view.material
+	check(mat != null and mat.shader != null, "terrain material has a shader")
+	check(mat.shader.code.contains("MEADOW_OLIVE") and mat.shader.code.contains("quiet"),
+		"terrain shader blends olive, sunny and shaded meadow fields with quiet patches")
 
 
 func _test_daylight() -> void:
