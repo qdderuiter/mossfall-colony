@@ -11,6 +11,8 @@ signal deposit_depleted(cell: Vector2i)
 signal deposit_restored(cell: Vector2i)
 signal building_placed(b: Building)
 signal building_removed(b: Building)
+signal building_upgrading(b: Building)  # about to grow: it still has its old id and footprint
+signal building_upgraded(b: Building)
 signal item_seen(item: String)
 ## A species was caught for the first time (hook for a field journal).
 signal fish_discovered(item: String)
@@ -449,6 +451,37 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 		if rect.has_point(p.global_position):
 			return "Step out of the way"
 	return ""
+
+
+## "" if `b` can grow into its `upgrade` tier, else why not. Only the cells it does not cover yet must be free.
+func upgrade_error(b: Building) -> String:
+	for c in Buildings.footprint(Buildings.upgrade_of(b.id).to, b.cell, b.rot):
+		if _occupied.get(c) == b:
+			continue
+		if not gen.in_bounds(c) or gen.is_water(c):
+			return "Can't build on water"
+		if _occupied.has(c):
+			return "Something is already here"
+		if gen.deposits.has(c):
+			return "Clear the deposit first"
+		var rect := Rect2(center_of(c) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
+		for p in get_tree().get_nodes_in_group("players"):
+			if rect.has_point(p.global_position):
+				return "Step out of the way"
+	return ""
+
+
+## Grows `b` into its next tier in place (check `upgrade_error` and pay first). It stays the same node,
+## so residents, pantry and contents are untouched.
+func upgrade_building(b: Building) -> void:
+	building_upgrading.emit(b)
+	b.change_id(Buildings.upgrade_of(b.id).to)
+	var centre := center_of(b.cell) + Vector2(b.size - Vector2i.ONE) * TILE / 2.0
+	b.position = (objects_parent if objects_parent else self).to_local(centre)
+	for c in b.cells():
+		_occupied[c] = b
+	power.rebuild(buildings.values())
+	building_upgraded.emit(b)
 
 
 ## Marks an item as seen; recipes and buildings that need it unlock.
