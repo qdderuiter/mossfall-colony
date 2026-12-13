@@ -10,7 +10,13 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
+<<<<<<< HEAD
+## build_menu=1 opens the build panel (tab=<extraction|processing|logistics|power|life|colony> picks the tab).
+## xray=0 turns the see-through colonist outline off.
+## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
+=======
 ## build_menu=1 opens the build panel (tab=<gather|make|power|base> focuses that group).
+>>>>>>> origin/main
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
 ## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
 ## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
@@ -32,6 +38,7 @@ const COLONY_LAYOUT: Array = [
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
 const COLONY_PLAYER := Vector2(-5.9, 1.6)
 const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
+const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 
 var args := {}
@@ -51,6 +58,9 @@ func _ready() -> void:
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
 	var colony: bool = args.get("colony", "0") == "1"
+	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
+		for mi in ModelLoader.mesh_instances(main):
+			mi.material_overlay = null
 	GameClock.elapsed = float(args.get("elapsed", str(NOON_ELAPSED) if colony else "0"))
 	if args.has("region"):
 		_go_to_region(main, args.region)
@@ -59,7 +69,9 @@ func _ready() -> void:
 	elif args.get("dome", "0") == "1":  # dome=1: a grow dome in the nearest fertile zone
 		_zone_demo(main, "grow_dome", "fertile", "")
 	elif colony:  # no input: the paused scene stays identical between shots
-		place_colony(main.world, main.get_node("Logic/Objects/Player1"))
+		var placed := place_colony(main.world, main.get_node("Logic/Objects/Player1"))
+		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
+			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
 		GameClock.set_speed_index(0)
 	elif args.get("demo", "0") == "1":
 		_demo_base(main)
@@ -133,6 +145,16 @@ static func place_colony(world: World, player: Player) -> Array[Building]:
 	player.global_position = world.center_of(spawn) + COLONY_PLAYER * World.TILE
 	player.facing = Vector2.DOWN
 	return placed
+
+
+## Stands the player just behind (screen-above, so further from the camera) the first placed building `id`,
+## where the angled camera hides them behind its tall model.
+static func _stand_behind(_world: World, player: Player, placed: Array[Building], id: String) -> void:
+	for b in placed:
+		if b != null and b.id == id:
+			player.global_position = Vector2(b.cell.x + b.size.x / 2.0, b.cell.y - BEHIND_GAP) * World.TILE
+			player.facing = Vector2.DOWN
+			return
 
 
 ## Places `id` on a free cell of the zone of `type` (and `ore`) nearest the crash site and stands beside it.

@@ -126,6 +126,8 @@ func _ready() -> void:
 	await _test_meadow_colour()
 
 	await _test_deposit_models()
+	await _test_player_visibility()
+
 	await _test_edge_cover()
 
 	await _test_weather()
@@ -2599,6 +2601,39 @@ func _test_deposit_models() -> void:
 	check(views.get_child_count() >= children_before - 1, "child count stays sane")
 	main.queue_free()
 
+
+## Tag layout never overlaps and keeps clear of heads; the colonist carries the see-through outline.
+func _test_player_visibility() -> void:
+	var bounds := Rect2(0, 0, 1600, 900)
+	var a := Rect2(700, 400, 90, 24)
+	var wanted: Array[Rect2] = [a, a, Rect2(705, 410, 90, 24), Rect2(40, 2, 90, 24)]
+	var head: Array[Rect2] = [Rect2(690, 300, 44, 78)]
+	var laid := TagLayout.resolve(wanted, head, bounds)
+	check(laid.size() == wanted.size(), "layout returns one rect per tag")
+	var overlap := false
+	for i in laid.size():
+		check(bounds.encloses(laid[i]), "tag %d stays on screen" % i)
+		check(not laid[i].intersects(head[0]), "tag %d clears the head box" % i)
+		for j in range(i + 1, laid.size()):
+			if laid[i].intersects(laid[j]):
+				overlap = true
+	check(not overlap, "stacked tags do not overlap")
+	check(laid[0].position.y < a.position.y + 0.1 or not laid[0].intersects(head[0]), "first tag has priority")
+	var free := TagLayout.resolve([Rect2(10, 10, 50, 20)] as Array[Rect2], [] as Array[Rect2], bounds)
+	check(free[0] == Rect2(10, 10, 50, 20), "a free tag does not move")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var views: StopgapViews = main.find_child("StopgapViews", true, false)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var model: Node3D = views._players[p].model
+	var with_overlay := 0
+	for mi in ModelLoader.mesh_instances(model):
+		if mi.material_overlay is ShaderMaterial and not mi.name.begins_with(StopgapViews.PICK_PREFIX):
+			with_overlay += 1
+	check(with_overlay > 0, "the player model has the see-through outline overlay")
+	check(StopgapViews.XRAY_SHADER.code.contains("hint_depth_texture"), "outline shader reads the depth texture")
 
 ## #107: small stones and wildflowers along the yard rim and grass patch borders.
 func _test_edge_cover() -> void:
