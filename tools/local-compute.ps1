@@ -3,7 +3,7 @@
 # - A job still running after -MaxMinutes is killed (exit 124), so a hung one cannot hold the slot.
 # - Dynamically measures free CPU and RAM before launch AND every 2 s during execution,
 #   scaling thread affinity up or down between a safe floor (2 threads / 2 GB) and the
-#   60% ceiling (7/12 threads / 9.6 GB) while reserving headroom so the PC never freezes.
+#   80% ceiling (9/12 threads / 12.7 GB) while reserving headroom so the PC never freezes.
 # Usage:
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#238 export" -Exe blender -ArgList "-b -P tools/blender/export_glb.py -- --asset wind_turbine"
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#214 tests" -Exe godot -ArgList "--headless --path . res://tests/test_runner.tscn --fixed-fps 60"
@@ -20,7 +20,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$MaxShare = 0.60                        # hard 60% ceiling on owner's PC
+$MaxShare = 0.80                        # hard 80% ceiling on owner's PC (owner, 2026-12-13)
 $MinThreads = 2                         # healthy floor so jobs make progress
 $ReserveRamBytes = [int64](3.5GB)       # keep >= 3.5 GB free for OS/IDE/browser
 $EmergencyFreeRamBytes = [int64](1.5GB) # kill job if system free RAM drops below 1.5 GB
@@ -49,7 +49,7 @@ function Get-DynamicBudget {
     $freeRam = [int64]$os.FreePhysicalMemory * 1024
 
     $freeCpuFrac = [Math]::Max(0.15, (100 - $cpuBusy) / 100.0)
-    $threads = [int][Math]::Floor($freeCpuFrac * $Logical * 0.70)
+    $threads = [int][Math]::Floor($freeCpuFrac * $Logical * $MaxShare)
     $threads = [Math]::Max($MinThreads, [Math]::Min($MaxThreads, $threads))
 
     $ramCap = $freeRam - $ReserveRamBytes
@@ -67,8 +67,8 @@ function Get-DynamicBudget {
 
 if ($Status) {
     $b = Get-DynamicBudget
-    Write-Host ("System: CPU busy {0}% | Free RAM {1} GB | Dynamic budget: {2}/{3} threads, {4} GB cap (max 60% = {5}t/{6} GB)" -f `
-        $b.CpuBusyPct, $b.FreeRamGB, $b.Threads, $Logical, $b.RamCapGB, $MaxThreads, [Math]::Round($MaxRamBytes / 1GB, 1))
+    Write-Host ("System: CPU busy {0}% | Free RAM {1} GB | Dynamic budget: {2}/{3} threads, {4} GB cap (max {7}% = {5}t/{6} GB)" -f `
+        $b.CpuBusyPct, $b.FreeRamGB, $b.Threads, $Logical, $b.RamCapGB, $MaxThreads, [Math]::Round($MaxRamBytes / 1GB, 1), [int]($MaxShare * 100))
     if (Test-Path $StateFile) { Get-Content -Raw $StateFile } else { 'No job has run yet.' }
     $probe = New-Object System.Threading.Mutex($false, $MutexName)
     try {
