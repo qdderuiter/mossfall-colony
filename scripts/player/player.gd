@@ -19,6 +19,7 @@ const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can p
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
+const TAP_SECONDS := 0.25  # a use press on water shorter than this casts the rod; holding fills water
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 
 ## What one try at placing a building came to.
@@ -51,6 +52,8 @@ var panel_index := 0
 var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
 var sprite: ColonistSprite
+var fishing := Fishing.new()
+var _water_press := 0.0  # seconds the use key has been held on water (0 = no press started there)
 var _prefix := "p1_"
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _marker: Node2D
@@ -62,6 +65,8 @@ var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
 
 func _ready() -> void:
 	_prefix = "p%d_" % player_index
+	if world:
+		fishing.seed_rng(world.gen.seed_value + player_index)
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
@@ -96,6 +101,7 @@ func from_save(d: Dictionary) -> void:
 	var f: Array = d.get("facing", [facing.x, facing.y])
 	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
 	inventory.from_save(d.get("inventory", []))
+	fishing.stop()
 	velocity = Vector2.ZERO
 	if sprite:
 		sprite.face(facing)
@@ -129,6 +135,7 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		sprite.face(dir)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
+	_process_fishing(delta, dir.length() > 0.1 or blocked or build_state != BuildState.NONE)
 	if blocked:
 		mine_progress = 0.0
 	else:
@@ -238,7 +245,54 @@ func _process_build_input(delta: float) -> void:
 			_process_normal(delta)
 
 
+## Walking off, opening a panel or losing the rod pulls the line in; otherwise the bite timers run.
+func _process_fishing(delta: float, interrupted: bool) -> void:
+	if not fishing.is_active():
+		return
+	if interrupted or inventory.count(Fishing.ROD) == 0:
+		fishing.stop()
+	elif GameClock.speed() > 0.0:  # pause freezes the line; game speed does not shorten the catch window
+		var had_bite := fishing.has_bite()
+		fishing.tick(delta)
+		if fishing.has_bite() and not had_bite:
+			message.emit("A bite! Press use")
+
+
+## Use while the line is out: land the fish in the window, or cast again if pressed too early.
+func _reel_in() -> void:
+	var item := fishing.reel(world.gen.region_at(fishing.cell), GameClock.daylight() > DAY_LIGHT_MIN)
+	if item == "":
+		message.emit("Too soon, casting again")
+	elif inventory.can_add(item):
+		inventory.add(item)
+		world.note_item(item)
+		world.discover_fish(item)
+		message.emit("Caught a %s" % Items.item_name(item))
+	else:
+		message.emit("Inventory full, the fish got away")
+
+
+## A short tap of use on the water's edge casts the rod; a longer hold is left to water collecting.
+func _process_cast_tap(delta: float) -> void:
+	var use := _prefix + "use"
+	var on_edge := world.is_water_edge(target_cell) and inventory.count(Fishing.ROD) > 0
+	if Input.is_action_just_pressed(use) and on_edge:
+		_water_press = delta
+	elif _water_press > 0.0 and Input.is_action_pressed(use):
+		_water_press += delta
+	elif _water_press > 0.0:  # released
+		if on_edge and _water_press < TAP_SECONDS:
+			fishing.cast(target_cell)
+			message.emit("Line cast")
+		_water_press = 0.0
+
+
 func _process_normal(delta: float) -> void:
+	if fishing.is_active():
+		mine_progress = 0.0
+		if Input.is_action_just_pressed(_prefix + "use"):
+			_reel_in()
+		return
 	if Input.is_action_just_pressed(_prefix + "demolish"):
 		demolish_at(target_cell)
 	if world and world.building_at(target_cell) != null:
@@ -633,6 +687,8 @@ func can_mine_target() -> bool:
 
 
 func _process_use(delta: float) -> void:
+	if world:
+		_process_cast_tap(delta)
 	if not Input.is_action_pressed(_prefix + "use") or not can_mine_target():
 		mine_progress = 0.0
 		return

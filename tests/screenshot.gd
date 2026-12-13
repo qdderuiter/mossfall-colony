@@ -7,6 +7,7 @@ extends Node
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
+## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
@@ -88,6 +89,8 @@ func _ready() -> void:
 		_demo_base(main)
 	elif args.get("demo", "0") == "pump":  # a shore pump at the nearest lake edge
 		_demo_pump(main)
+	elif args.get("fish", "0") == "1":
+		_demo_fishing(main)
 	elif args.has("mine"):  # mine=right|left|up|down: stand next to the nearest deposit and mine it
 		_stand_by_deposit(main, args.mine)
 		Input.action_press("p1_use")
@@ -474,6 +477,28 @@ func _demo_pump(main: Node) -> void:
 	world.place_building("shore_pump", best)
 	main.get_node("Logic/Objects/Player1").global_position = world.center_of(best + Vector2i(-2, 1))
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+## The player on the nearest west bank of a lake, facing the water with the line out.
+func _demo_fishing(main: Node) -> void:
+	var world: World = main.world
+	var spawn := world.gen.spawn_cell
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	for y in WorldGen.SIZE:
+		for x in WorldGen.SIZE:
+			var c := Vector2i(x, y)
+			var d := Vector2(c).distance_to(Vector2(spawn))
+			if d < best_d and world.gen.is_walkable(c) and world.gen.region_at(c + Vector2i.RIGHT) == WorldGen.Region.LAKE \
+					and world.gen.region_at(c + Vector2i(2, 0)) == WorldGen.Region.LAKE:
+				best_d = d
+				best = c
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(best)
+	p.facing = Vector2.RIGHT
+	p.sprite.face(Vector2.RIGHT)
+	p.inventory.add(Fishing.ROD)
+	p.fishing.cast(best + Vector2i.RIGHT)
 
 
 func _demo_machines(main: Node, iron: Vector2i) -> void:

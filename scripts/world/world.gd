@@ -12,6 +12,8 @@ signal deposit_restored(cell: Vector2i)
 signal building_placed(b: Building)
 signal building_removed(b: Building)
 signal item_seen(item: String)
+## A species was caught for the first time (hook for a field journal).
+signal fish_discovered(item: String)
 ## A machine finished a batch: `n` of `item` went to its output.
 signal item_made(item: String, n: int)
 ## Something happened that the colony log may be waiting for (see GoalTracker.note).
@@ -72,6 +74,7 @@ var colony := Colony.new()
 var logistics := Logistics.new()
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
+var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
 
@@ -141,6 +144,19 @@ func deposit_at(cell: Vector2i) -> Dictionary:
 
 func is_water(cell: Vector2i) -> bool:
 	return gen.is_water(cell)
+
+
+## Water with land on at least one of its four sides: the only cells a fishing line can be cast into.
+func is_water_edge(cell: Vector2i) -> bool:
+	return gen.in_bounds(cell) and gen.is_water(cell) \
+		and NEIGHBOURS.any(func(d: Vector2i) -> bool: return not gen.is_water(cell + d))
+
+
+## Records a catch; only the first of each species is announced.
+func discover_fish(item: String) -> void:
+	if not caught_fish.has(item):
+		caught_fish[item] = true
+		fish_discovered.emit(item)
 
 
 ## One hit on a deposit. Returns the item it drops, or "" if nothing is there.
@@ -217,7 +233,8 @@ func snapshot() -> Dictionary:
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
-		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()}}
+		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()},
+		"caught_fish": caught_fish.keys()}
 
 
 ## A meteor lands: a rare-mineral deposit on a free cell 5 to 9 cells from the colony centre (the crash pod).
@@ -316,6 +333,9 @@ func restore(d: Dictionary) -> void:
 	seen_items.clear()
 	for item: String in d.get("seen_items", []):
 		seen_items[item] = true
+	caught_fish.clear()  # older saves have none
+	for item: String in d.get("caught_fish", []):
+		caught_fish[item] = true
 	GameClock.elapsed = float(d.get("elapsed", 0.0))
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)
