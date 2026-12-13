@@ -65,6 +65,21 @@ func status_text() -> String:
 	return status()
 
 
+func can_request() -> bool:
+	return true
+
+
+func request_have(item: String) -> int:
+	return inputs.get(item, 0)
+
+
+func request_candidates() -> Array[String]:
+	var out: Array[String] = []
+	for item: String in _recipe().get("in", {}):
+		out.append(item)
+	return out
+
+
 func has_inputs() -> bool:
 	var r := _recipe()
 	if r.is_empty():
@@ -224,6 +239,8 @@ func info_text() -> String:
 	var bonus := bonus_text()
 	if bonus != "":
 		s += "  (%s)" % bonus
+	if not request.is_empty():
+		s += "  [%s]" % request_text()
 	return s + ("  [%s]" % why if why != "" else "")
 
 

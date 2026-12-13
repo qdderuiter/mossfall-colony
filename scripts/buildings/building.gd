@@ -9,6 +9,11 @@ const RANK_SILO := 1
 const RANK_CRATE := 2
 const RANK_HUB := 3
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
+const PRIORITY_LOW := 0  # drone delivery priority of a storage: low, normal, high
+const PRIORITY_NORMAL := 1
+const PRIORITY_HIGH := 2
+const PRIORITY_NAMES: Array[String] = ["low", "normal", "high"]
+const REQUEST_TARGETS: Array[int] = [5, 10, 20]  # target counts the request key steps through
 
 var id := ""
 var cell := Vector2i.ZERO  # anchor: the top-left cell of the footprint
@@ -19,6 +24,7 @@ var storage: Inventory  # items others can take out (drills, smelters, crates)
 var box_height := 34.0
 var tended_by: Settler = null  # the settler assigned to work here (see Colony.assign_job)
 var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is placed
+var request := {}  # {item, count}: ask drones to keep this many of an item here; {} = no request
 
 
 func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
@@ -97,6 +103,8 @@ func to_save() -> Dictionary:
 	var d := {"id": id, "cell": [cell.x, cell.y], "rot": rot}
 	if storage != null:
 		d["storage"] = storage.to_save()
+	if not request.is_empty():
+		d["request"] = request.duplicate()
 	d.merge(_save_fields())
 	return d
 
@@ -105,6 +113,8 @@ func to_save() -> Dictionary:
 func from_save(d: Dictionary) -> void:
 	if storage != null and d.has("storage"):
 		storage.from_save(d.storage)
+	var r = d.get("request", {})
+	request = {"item": str(r.item), "count": int(r.count)} if r is Dictionary and r.has("item") and r.has("count") else {}
 	_load_fields(d)
 
 
@@ -164,6 +174,80 @@ func has_output() -> bool:
 ## Items this building asks drones to bring: item -> how many it has room for and wants now.
 func wants() -> Dictionary:
 	return {}
+
+
+## Items a request slot asks for: item -> units still missing up to the target (empty without a request).
+func request_wants() -> Dictionary:
+	if request.is_empty() or not accepts_delivery(request.item):
+		return {}
+	var missing: int = request.count - request_have(request.item)
+	return {request.item: missing} if missing > 0 else {}
+
+
+## Everything drones are asked to bring here: the machine's own needs and the request slot.
+func all_wants() -> Dictionary:
+	var out := wants()
+	var asked := request_wants()
+	for item: String in asked:
+		out[item] = maxi(out.get(item, 0), asked[item])
+	return out
+
+
+## Units of `item` held here that count toward a request.
+func request_have(item: String) -> int:
+	return storage.count(item) if storage != null else 0
+
+
+## Items the request key can pick from.
+func request_candidates() -> Array[String]:
+	var out: Array[String] = []
+	for item: String in Items.ITEMS:
+		if world.seen_items.has(item):
+			out.append(item)
+	return out
+
+
+## Steps the request slot: none, then each candidate item at each target count, then none again.
+func cycle_request() -> String:
+	var items := request_candidates()
+	if items.is_empty():
+		return "Nothing to request yet"
+	if request.is_empty():
+		request = {"item": items[0], "count": REQUEST_TARGETS[0]}
+	else:
+		var t := REQUEST_TARGETS.find(request.count)
+		var i := items.find(request.item)
+		if t + 1 < REQUEST_TARGETS.size():
+			request.count = REQUEST_TARGETS[t + 1]
+		elif i + 1 < items.size():
+			request = {"item": items[i + 1], "count": REQUEST_TARGETS[0]}
+		else:
+			request = {}
+	return request_text()
+
+
+func request_text() -> String:
+	return "Request: %d %s" % [request.count, Items.item_name(request.item)] if not request.is_empty() else "No request"
+
+
+## Called when a player presses the request key (Shift + the second action key). Returns a short message.
+func request_interact(_player: Player) -> String:
+	return cycle_request() if can_request() else ""
+
+
+## Can this building hold a request slot (machines, crates and silos)?
+func can_request() -> bool:
+	return false
+
+
+## Called when a player presses the third action key (Q) on this building. Returns a short message.
+func prev_interact(_player: Player) -> String:
+	return ""
+
+
+## Drone delivery priority among storages (PRIORITY_*).
+func delivery_priority() -> int:
+	return PRIORITY_NORMAL
 
 
 ## Items drones may take from here, item -> count. Producers offer their storage; crates only

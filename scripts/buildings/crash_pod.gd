@@ -14,7 +14,7 @@ func power_output() -> float:
 
 
 func info_text() -> String:
-	return "Crash pod: " + storage_text()
+	return "Crash pod: " + storage_text() + settings_text()
 
 
 func _draw() -> void:

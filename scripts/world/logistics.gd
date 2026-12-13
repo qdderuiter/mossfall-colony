@@ -3,11 +3,14 @@ extends RefCounted
 ## Drone job system, owned by World. A drone hub asks `find_job` for the best delivery whose two
 ## ends are both inside its range. Jobs reserve their units at both ends, so two drones never
 ## take the same units or overfill a machine. Priorities, best first:
-##   1 producer output -> a request, 2 storage -> a request, 3 producer output -> storage that prefers the item,
-##   4 producer output -> nearest storage, 5 producer output -> the hub's own storage.
-## Never storage -> storage, never back to the source.
+##   1 producer output -> a request, 2 storage surplus -> a request, then producer output -> the best storage
+##   (highest priority, then silo before crate with a matching filter first, then nearest), else the hub's own storage.
+## Requests are a machine's needs and the request slot of a machine, crate or silo. A storage keeps what its own
+## request asks for. Candidates are listed in map-cell order, so the same state always gives the same job.
+## Never storage -> storage except to fill a request, never back to the source.
 
 const RANK_PENALTY := 100000.0  # px added per storage rank (silo before crate); a matching filter beats any rank
+const PRIORITY_PENALTY := 10000000.0  # px added per priority step below high: priority beats rank and filter
 
 var _out := {}  # Building -> {item: units reserved for pick-up}
 var _in := {}  # Building -> {item: units reserved for delivery}
@@ -24,42 +27,75 @@ func _reserved(table: Dictionary, b: Building, item: String) -> int:
 
 ## The best job for `hub` right now: {source, dest, item, count}, or {} when there is nothing to do.
 func find_job(hub: Building, carry: int) -> Dictionary:
+	var plan := _plan(hub, carry)
+	return _reserve(plan.jobs[0]) if not plan.jobs.is_empty() else {}
+
+
+## What the hub's drones could do right now, nothing reserved: {jobs: Array of jobs best first,
+## blocked: items producers hold that no storage in range accepts, power: the hub's power ratio}.
+## The order is fixed by the state alone: ties break on map cell, then item id.
+func status(hub: Building, carry: int) -> Dictionary:
+	var plan := _plan(hub, carry)
+	return {"jobs": plan.jobs, "blocked": plan.blocked}
+
+
+## Why the hub's idle drones are idle, always a sentence: "" only when `idle` is zero.
+func idle_reason(hub: Building, carry: int, idle: int) -> String:
+	if idle <= 0:
+		return ""
+	if hub.power_ratio() <= 0.0:
+		return "No power"
+	var plan := _plan(hub, carry)
+	if not plan.jobs.is_empty():
+		return "Jobs waiting for a free drone"
+	if not plan.blocked.is_empty():
+		return DroneHub.REASON_BLOCKED + Items.item_name(plan.blocked[0])
+	return DroneHub.REASON_IDLE
+
+
+func _by_cell(a: Building, b: Building) -> bool:
+	return a.cell.y < b.cell.y or (a.cell.y == b.cell.y and a.cell.x < b.cell.x)
+
+
+## Every job the hub could start, best first, plus the items that are stuck for want of a storage.
+func _plan(hub: Building, carry: int) -> Dictionary:
 	var near: Array[Building] = []
 	for b: Building in hub.world.buildings.values():
 		if b != hub and hub.in_range(b):
 			near.append(b)
+	near.sort_custom(_by_cell)
 	var requests: Array = []  # {dest, item, n}
 	for b in near:
-		var w := b.wants()
-		for item: String in w:
+		var w := b.all_wants()
+		var items: Array = w.keys()
+		items.sort()
+		for item: String in items:
 			var n: int = w[item] - _reserved(_in, b, item)
 			if n > 0:
 				requests.append({"dest": b, "item": item, "n": n})
-	# 1 and 2: serve requests, from producers first and then from storage.
-	for from_storage in [false, true]:
-		var best := {}
-		var best_d := INF
+	var found: Array = []  # {job, tier, score}
+	# Tier 0 and 1: serve requests, from producers first and then from storage.
+	for tier in 2:
 		for r in requests:
 			for s in near:
-				if s.is_storage() != from_storage or not s.has_offer() or s == r.dest:
+				if s.is_storage() != (tier == 1) or not s.has_offer() or s == r.dest:
 					continue
 				var avail := free_units(s, r.item)
+				if tier == 1:
+					avail -= _kept(s, r.item)
 				if avail <= 0:
 					continue
 				var d := s.global_position.distance_to(hub.global_position) + s.global_position.distance_to(r.dest.global_position)
-				if d < best_d:
-					best_d = d
-					best = {"source": s, "dest": r.dest, "item": r.item, "count": mini(mini(avail, r.n), carry)}
-		if not best.is_empty():
-			return _reserve(best)
-	# 3, 4 and 5: clear producer output into storage.
-	var best := {}
-	var best_score := INF
+				found.append({"job": {"source": s, "dest": r.dest, "item": r.item, "count": mini(mini(avail, r.n), carry)}, "tier": tier, "score": d})
+	# Tier 2: clear producer output into storage (the best place by priority, rank, then distance).
+	var blocked: Array[String] = []
 	for s in near:
 		if s.is_storage() or not s.has_offer():
 			continue
 		var counts := s.output_counts()
-		for item: String in counts:
+		var items: Array = counts.keys()
+		items.sort()
+		for item: String in items:
 			var avail := free_units(s, item)
 			if avail <= 0:
 				continue
@@ -68,12 +104,35 @@ func find_job(hub: Building, carry: int) -> Dictionary:
 				if hub.storage.can_add(item) and s != hub:
 					dest = hub
 				else:
+					if not blocked.has(item):
+						blocked.append(item)
 					continue
-			var score := s.global_position.distance_to(dest.global_position) + dest.storage_rank() * RANK_PENALTY - (RANK_PENALTY * 5.0 if dest.prefers_item(item) else 0.0)
-			if score < best_score:
-				best_score = score
-				best = {"source": s, "dest": dest, "item": item, "count": mini(avail, carry)}
-	return _reserve(best) if not best.is_empty() else {}
+			found.append({"job": {"source": s, "dest": dest, "item": item, "count": mini(avail, carry)}, "tier": 2, "score": _score(s, dest, item)})
+	# Stable sort: equal tier and score keep the cell-then-item order they were found in.
+	var order: Array = range(found.size())
+	order.sort_custom(func(i: int, j: int) -> bool:
+		var a: Dictionary = found[i]
+		var b: Dictionary = found[j]
+		if a.tier != b.tier:
+			return a.tier < b.tier
+		if not is_equal_approx(a.score, b.score):
+			return a.score < b.score
+		return i < j)
+	var jobs: Array = []
+	for i in order:
+		jobs.append(found[i].job)
+	return {"jobs": jobs, "blocked": blocked}
+
+
+## Units of `item` a storage keeps for its own request (not surplus).
+func _kept(b: Building, item: String) -> int:
+	return int(b.request.count) if b.request.get("item", "") == item else 0
+
+
+## Lower is better: priority first, then rank (silo before crate), a matching filter beats rank, then distance.
+func _score(source: Building, dest: Building, item: String) -> float:
+	return source.global_position.distance_to(dest.global_position) + (Building.PRIORITY_HIGH - dest.delivery_priority()) * PRIORITY_PENALTY \
+		+ dest.storage_rank() * RANK_PENALTY - (RANK_PENALTY * 5.0 if dest.prefers_item(item) else 0.0)
 
 
 func _storage_for(near: Array[Building], source: Building, item: String) -> Building:
@@ -82,7 +141,7 @@ func _storage_for(near: Array[Building], source: Building, item: String) -> Buil
 	for b in near:
 		if not b.is_storage() or not b.accepts_delivery(item) or b == source:
 			continue
-		var score := source.global_position.distance_to(b.global_position) + b.storage_rank() * RANK_PENALTY - (RANK_PENALTY * 5.0 if b.prefers_item(item) else 0.0)
+		var score := _score(source, b, item)
 		if score < best_score:
 			best_score = score
 			best = b
