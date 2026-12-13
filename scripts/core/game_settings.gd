@@ -2,6 +2,8 @@ class_name GameSettings
 ## Player settings, saved to user://settings.cfg and applied on startup.
 
 const PATH := "user://settings.cfg"
+const STORAGE_RADIUS_MIN := 6  # cells
+const STORAGE_RADIUS_MAX := 20  # cells
 
 static var master_volume: float = 0.8
 static var fullscreen: bool = true
@@ -10,6 +12,9 @@ static var always_names: bool = false  # keep name tags of everything near the c
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
+static var storage_radius := 10:  # cells around a new building whose crates and silos help pay for it
+	set(value):
+		storage_radius = clampi(value, STORAGE_RADIUS_MIN, STORAGE_RADIUS_MAX)
 
 
 static func load_and_apply() -> void:
@@ -24,6 +29,7 @@ static func load_and_apply() -> void:
 			muted_alerts.append(id)
 		alert_chime = cfg.get_value("alerts", "chime", alert_chime)
 		adjacent_handoff = cfg.get_value("game", "adjacent_handoff", adjacent_handoff)
+		storage_radius = cfg.get_value("game", "storage_radius", storage_radius)
 	apply()
 
 
@@ -47,4 +53,5 @@ static func save() -> void:
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
+	cfg.set_value("game", "storage_radius", storage_radius)
 	cfg.save(PATH)

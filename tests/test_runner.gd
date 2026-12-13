@@ -144,6 +144,7 @@ func _ready() -> void:
 	await _test_after_spire()
 
 	await _test_power_poles()
+	await _test_wind_turbine()
 
 	await _test_build_menu_model()
 	await _test_first_minutes()
@@ -151,6 +152,7 @@ func _ready() -> void:
 	_test_cloud_shade()
 	await _test_p1_validation()
 	await _test_drag_undo()
+	await _test_build_from_storage()
 	_test_xray_outline()
 	await _test_dead_ends()
 	await _test_always_names()
@@ -1574,15 +1576,15 @@ func _test_building_data() -> void:
 	for id in Buildings.menu_ids():
 		var cat := Buildings.category_of(id)
 		all_ok = all_ok and cat in Buildings.CATEGORIES and Buildings.CATEGORY_NAMES.has(cat)
-		var model: String = Buildings.DEFS[id].model
-		if model == "":  # no model file yet: the building draws its own stopgap
+		var model: String = Buildings.DEFS[id].get("model", "")
+		if model == "" and id != "wind_turbine":  # the turbine's stand-in is built by StopgapViews
 			var probe: Building = load(Buildings.DEFS[id].script).new()
 			var stop := probe.stopgap_model()
 			all_ok = all_ok and stop != null
 			if stop != null:
 				stop.free()
 			probe.free()
-		else:
+		elif model != "":
 			all_ok = all_ok and ResourceLoader.exists(model)
 		for item: String in Buildings.DEFS[id].cost:
 			all_ok = all_ok and Items.ITEMS.has(item)
@@ -2389,7 +2391,7 @@ func _test_models() -> void:
 	for v in Items.VARIANTS:
 		paths.append(Items.model_path("plant", v))
 	for b: String in Buildings.DEFS:
-		if Buildings.DEFS[b].model != "":  # "" = code-built stopgap (see _test_building_data)
+		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
@@ -3700,6 +3702,81 @@ func _test_drag_undo() -> void:
 	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
 	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
 
+## Issue #214: a build is paid from the player first, then crates and silos within the storage radius.
+func _test_build_from_storage() -> void:
+	var tag := "build from storage: "
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var saved_radius := GameSettings.storage_radius
+	GameSettings.storage_radius = 10
+	Buildings.test_defs["_c10"] = {"name": "c", "cost": {"regolith": 10}, "size": Vector2i.ONE,
+		"script": Buildings.DEFS.crate.script, "model": "", "color": Color.WHITE}
+	# a free straight row: the crate at its west end, sites 10 and 11 cells east of it
+	var west := Vector2i(-1, -1)
+	for r in range(4, 40):
+		for dx in range(-r, r + 1):
+			var c := world.gen.spawn_cell + Vector2i(dx - 6, r)
+			if west.x < 0 and range(13).all(func(i: int) -> bool: return world.placement_error("crate", c + Vector2i(i, 0)) == ""):
+				west = c
+	check(west.x >= 0, tag + "found a free row of 13 cells")
+	var crate := world.place_building("crate", west)
+	var near := west + Vector2i(10, 0)
+	var far := west + Vector2i(11, 0)
+	p.global_position = world.center_of(near + Vector2i(0, -2))
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 4)
+	crate.storage.add("regolith", 10)
+	p.start_placing("_c10")
+	p.cursor_cell = far
+	check(p.ghost_error() == "Need 6 more Regolith (no crate or silo within 10 cells has enough)",
+		tag + "11 cells from the only crate fails and says why (%s)" % p.ghost_error())
+	p.place_here()
+	check(world.building_at(far) == null and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
+		tag + "out of range takes nothing")
+	p.cursor_cell = near
+	p.place_here()
+	check(world.building_at(near) != null and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4,
+		tag + "4 carried plus 10 in a crate 10 cells away pays 10 and leaves 0 + 4")
+	check(p.undo_last() and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
+		tag + "undo returns each share to where it came from")
+	# all or nothing across two items
+	var sources: Array[Inventory] = [p.inventory, crate.storage]
+	check(Inventory.take_across(sources, {"regolith": 10, "iron_plate": 1}).is_empty()
+		and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10, tag + "nothing is taken when any item is missing")
+	# deconstruct: the storage share survives a save round trip and goes back to the crate
+	p.place_here()
+	var built := world.building_at(near)
+	built.from_save(JSON.parse_string(JSON.stringify(built.to_save())))
+	p.demolish_at(near)
+	check(p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10, tag + "deconstruct returns the crate's share to the crate")
+	check(p.undo_last() and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4, tag + "undo of a removal charges the same places")
+	# a full crate cannot take its share back, so the player gets it
+	for i in crate.storage.slots.size():
+		crate.storage.slots[i] = {"id": "iron_plate", "count": Inventory.STACK_MAX}
+	p.demolish_at(near)
+	check(p.inventory.count("regolith") == 10, tag + "a full crate's share goes to the player")
+	# the radius is clamped and saved
+	GameSettings.storage_radius = 99
+	check(GameSettings.storage_radius == 20, tag + "radius is at most 20")
+	GameSettings.storage_radius = 1
+	check(GameSettings.storage_radius == 6, tag + "radius is at least 6")
+	GameSettings.storage_radius = 12
+	GameSettings.save()
+	GameSettings.storage_radius = 10
+	GameSettings.load_and_apply()
+	check(GameSettings.storage_radius == 12, tag + "radius is saved and loaded back")
+	GameSettings.storage_radius = saved_radius
+	GameSettings.save()
+	p.close_build()  # the ghost must not outlive the test building
+	Buildings.test_defs.erase("_c10")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Issue #153: the chapters after the spire, the meteor shower and jungle bloom, and the drone-delivery goal fix.
 func _test_after_spire() -> void:
 	print("After the spire")
@@ -4725,3 +4802,51 @@ func _test_power_poles() -> void:
 				best = mini(best, maxi(absi(c.x - gen.spawn_cell.x), absi(c.y - gen.spawn_cell.y)))
 		nearest = maxi(nearest, best)
 	check(thin == 0, "every one of %d maps has room for a smelter, hub and crate within the pod's reach (farthest iron deposit %d cells)" % [POLE_PROBE_SEEDS, nearest])
+
+
+## The wind turbine: deterministic wind, the highlands, storm and calm multipliers, rotor speed, a producer on a
+## pole network, and the storm goal.
+func _test_wind_turbine() -> void:
+	print("Wind turbines")
+	var stable := true
+	var bounded := true
+	for seed_value in [42, 7, 1234]:
+		for hour in range(72):
+			var w := Weather.wind(seed_value, hour + 0.5)
+			stable = stable and w == Weather.wind(seed_value, hour + 0.5)
+			bounded = bounded and w >= 0.0 and w <= 1.0
+	var across := Weather.wind(42, 10.5) != Weather.wind(7, 10.5) and Weather.wind(7, 10.5) != Weather.wind(1234, 10.5)
+	check(stable and bounded and across, "wind is the same for a seed and hour every time, stays 0 to 1, and differs between seeds (3 seeds, 72 hours)")
+	check(is_equal_approx(WindTurbine.output_for(false, 0.5, 0.0), 3.0) and is_equal_approx(WindTurbine.output_for(true, 0.5, 0.0), 4.5) and is_equal_approx(WindTurbine.output_for(false, 0.5, 1.0), 6.0) and is_equal_approx(WindTurbine.output_for(false, 0.1, 0.0), 1.5), "output is 3 on an ordinary hour, x1.5 on the highlands, x2 in a full dust storm and x0.5 on a calm hour")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var pod := world.find_building("crash_pod")
+	var turbine := world.place_building("wind_turbine", _spot_near(world, "wind_turbine", pod.cell + Vector2i(3, 0))) as WindTurbine
+	var on_highlands := world.gen.region_at(turbine.cell) == WorldGen.Region.HIGHLANDS
+	var at_hour := func(h: float) -> void: GameClock.elapsed = (h / Weather.HOURS_PER_DAY - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var storm_hour := Weather.start_hour("dust_storm", Weather.first_day_of(Weather.world_seed, "dust_storm")) + 6.0  # mid-storm
+	at_hour.call(storm_hour)
+	check(Weather.storm_now() > 0.99 and is_equal_approx(turbine.power_output(), WindTurbine.output_for(on_highlands, Weather.wind_now(), 1.0)), "mid-storm the turbine makes the output for that hour (storm x2, highlands %s)" % on_highlands)
+	var ratio_ok := true
+	var levels := {}
+	for k in range(48):  # a day either side of the storm, half an hour apart
+		at_hour.call(storm_hour - 12.0 + k * 0.5)
+		var out := turbine.power_output()
+		levels[snappedf(out, 0.01)] = true
+		ratio_ok = ratio_ok and is_equal_approx(turbine.spin_speed("anim_rotor"), WindTurbine.ROTOR_RAD_PER_SECOND * out / WindTurbine.BASE_POWER)
+	check(ratio_ok and levels.size() > 1, "the rotor turns at 2 rad/s on 3 power and in step with the output (%d output levels seen)" % levels.size())
+
+	var grid := world.power
+	var pole := world.place_building("power_pole", _spot_near(world, "power_pole", turbine.cell + Vector2i(-3, 0)))
+	grid.update(world.buildings.values(), 0.0)
+	check(turbine.is_power_source() and grid.net_of(turbine) == grid.net_of(pole) and grid.net_of(pole).supply >= turbine.power_output() - 0.001, "a wind turbine is a producer the pole network counts")
+
+	var turbine_goal := Goals.row("turbine_storm")
+	check(turbine_goal.get("title", "") == "Run a turbine through a storm" and turbine_goal.get("chapter", 0) == 3 and turbine_goal.check == {"kind": "event", "name": "turbine_storm"}, "the goal Run a turbine through a storm is in chapter 3 and counts a storm with a turbine standing")
+	var before := int(main.goals.progress.get("turbine_storm", 0))
+	world.weather_started.emit("dust_storm")
+	world.weather_ended.emit("dust_storm")
+	check(int(main.goals.progress.get("turbine_storm", 0)) == before + 1, "a turbine standing through a dust storm counts toward its goal")
+	main.queue_free()
+	await get_tree().process_frame
