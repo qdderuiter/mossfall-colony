@@ -65,6 +65,21 @@ func status_text() -> String:
 	return status()
 
 
+func can_request() -> bool:
+	return true
+
+
+func request_have(item: String) -> int:
+	return inputs.get(item, 0)
+
+
+func request_candidates() -> Array[String]:
+	var out: Array[String] = []
+	for item: String in _recipe().get("in", {}):
+		out.append(item)
+	return out
+
+
 func has_inputs() -> bool:
 	var r := _recipe()
 	if r.is_empty():
@@ -91,13 +106,15 @@ func working() -> bool:
 
 ## Short reason the machine is idle, "" when it is running.
 func status() -> String:
+	if link_text() != "":
+		return link_text()
 	if recipe == "":
 		return "No recipe"
 	if not has_inputs():
 		return "No input"
 	if not output_has_room():
 		return "Output full"
-	if world and world.power.ratio < 0.99:
+	if world and power_ratio() < 0.99:
 		return "Low power"
 	return ""
 
@@ -114,6 +131,8 @@ func _tick(dt: float) -> void:
 	var r := _recipe()
 	for item: String in r["in"]:
 		inputs[item] -= r["in"][item]
+		if world and world.stats:
+			world.stats.record_used(item, r["in"][item])
 	for item: String in r.out:
 		storage.add(item, r.out[item])
 		if world:
@@ -224,6 +243,8 @@ func info_text() -> String:
 	var bonus := bonus_text()
 	if bonus != "":
 		s += "  (%s)" % bonus
+	if not request.is_empty():
+		s += "  [%s]" % request_text()
 	return s + ("  [%s]" % why if why != "" else "")
 
 

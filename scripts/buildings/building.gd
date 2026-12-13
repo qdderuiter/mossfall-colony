@@ -8,7 +8,14 @@ const RANK_MACHINE := 0
 const RANK_SILO := 1
 const RANK_CRATE := 2
 const RANK_HUB := 3
+const NO_LINK_TEXT := "No power link"
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
+const HAND_OFF_SECONDS := 1.0  # game seconds per item pushed into an adjacent building
+const PRIORITY_LOW := 0  # drone delivery priority of a storage: low, normal, high
+const PRIORITY_NORMAL := 1
+const PRIORITY_HIGH := 2
+const PRIORITY_NAMES: Array[String] = ["low", "normal", "high"]
+const REQUEST_TARGETS: Array[int] = [5, 10, 20]  # target counts the request key steps through
 
 var id := ""
 var cell := Vector2i.ZERO  # anchor: the top-left cell of the footprint
@@ -19,6 +26,9 @@ var storage: Inventory  # items others can take out (drills, smelters, crates)
 var box_height := 34.0
 var tended_by: Settler = null  # the settler assigned to work here (see Colony.assign_job)
 var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is placed
+var request := {}  # {item, count}: ask drones to keep this many of an item here; {} = no request
+var drawn: Array[Dictionary] = []  # build cost taken from storage, so it can go back: {cell, item, count}
+var _hand_off_timer := 0.0
 
 
 func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
@@ -60,9 +70,21 @@ func battery_capacity() -> float:
 	return 0.0
 
 
-## 0..1: how fast this building runs, given the colony's power.
+## 0..1: how fast this building runs, given the power network it belongs to (0 with no link).
 func power_ratio() -> float:
-	return 1.0 if power_use() == 0 else world.power.ratio
+	return 1.0 if power_use() == 0 else world.power.ratio_of(self)
+
+
+## Does this building make or store power, so a network around it can run machines?
+func is_power_source() -> bool:
+	return Buildings.def(id).get("power_make", 0) > 0 or battery_capacity() > 0.0
+
+
+## "No power link" for a machine that is in no network with a power source, "" otherwise.
+func link_text() -> String:
+	if Buildings.def(id).get("power", 0) > 0 and not world.power.is_linked(self):
+		return NO_LINK_TEXT
+	return ""
 
 
 func display_name() -> String:
@@ -77,15 +99,18 @@ func can_be_tended() -> bool:
 ## Speed multiplier: TEND_BONUS while the assigned settler stands within a cell of the footprint, else 1.
 func tend_mult() -> float:
 	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
-		return TEND_BONUS
+		return TEND_BONUS + SettlerTraits.tend_bonus(tended_by.traits, id)
 	return 1.0
 
 
-## "Tended by Mira" while someone works here, "" otherwise.
+## "Tended by Mira (+25% Green thumb)" while someone works here, "" otherwise.
 func tended_text() -> String:
 	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
-		return "Tended by " + tended_by.settler_name
+		var bonus := SettlerTraits.bonus_text(tended_by.traits, id)
+		return "Tended by " + tended_by.settler_name + (" (%s)" % bonus if bonus != "" else "")
 	return ""
+
+
 ## "+25% sunny flat" while a zone bonus is active, for info lines.
 func bonus_text() -> String:
 	return Buildings.zone_bonus_text(id, world.gen, cells())
@@ -97,6 +122,11 @@ func to_save() -> Dictionary:
 	var d := {"id": id, "cell": [cell.x, cell.y], "rot": rot}
 	if storage != null:
 		d["storage"] = storage.to_save()
+	if not request.is_empty():
+		d["request"] = request.duplicate()
+	if not drawn.is_empty():
+		d["drawn"] = drawn.map(func(s: Dictionary) -> Dictionary:
+			return {"cell": [s.cell.x, s.cell.y], "item": s.item, "count": s.count})
 	d.merge(_save_fields())
 	return d
 
@@ -105,6 +135,11 @@ func to_save() -> Dictionary:
 func from_save(d: Dictionary) -> void:
 	if storage != null and d.has("storage"):
 		storage.from_save(d.storage)
+	var r = d.get("request", {})
+	request = {"item": str(r.item), "count": int(r.count)} if r is Dictionary and r.has("item") and r.has("count") else {}
+	drawn.clear()
+	for s: Dictionary in d.get("drawn", []):
+		drawn.append({"cell": Vector2i(int(s.cell[0]), int(s.cell[1])), "item": str(s.item), "count": int(s.count)})
 	_load_fields(d)
 
 
@@ -164,6 +199,80 @@ func has_output() -> bool:
 ## Items this building asks drones to bring: item -> how many it has room for and wants now.
 func wants() -> Dictionary:
 	return {}
+
+
+## Items a request slot asks for: item -> units still missing up to the target (empty without a request).
+func request_wants() -> Dictionary:
+	if request.is_empty() or not accepts_delivery(request.item):
+		return {}
+	var missing: int = request.count - request_have(request.item)
+	return {request.item: missing} if missing > 0 else {}
+
+
+## Everything drones are asked to bring here: the machine's own needs and the request slot.
+func all_wants() -> Dictionary:
+	var out := wants()
+	var asked := request_wants()
+	for item: String in asked:
+		out[item] = maxi(out.get(item, 0), asked[item])
+	return out
+
+
+## Units of `item` held here that count toward a request.
+func request_have(item: String) -> int:
+	return storage.count(item) if storage != null else 0
+
+
+## Items the request key can pick from.
+func request_candidates() -> Array[String]:
+	var out: Array[String] = []
+	for item: String in Items.ITEMS:
+		if world.seen_items.has(item):
+			out.append(item)
+	return out
+
+
+## Steps the request slot: none, then each candidate item at each target count, then none again.
+func cycle_request() -> String:
+	var items := request_candidates()
+	if items.is_empty():
+		return "Nothing to request yet"
+	if request.is_empty():
+		request = {"item": items[0], "count": REQUEST_TARGETS[0]}
+	else:
+		var t := REQUEST_TARGETS.find(request.count)
+		var i := items.find(request.item)
+		if t + 1 < REQUEST_TARGETS.size():
+			request.count = REQUEST_TARGETS[t + 1]
+		elif i + 1 < items.size():
+			request = {"item": items[i + 1], "count": REQUEST_TARGETS[0]}
+		else:
+			request = {}
+	return request_text()
+
+
+func request_text() -> String:
+	return "Request: %d %s" % [request.count, Items.item_name(request.item)] if not request.is_empty() else "No request"
+
+
+## Called when a player presses the request key (Shift + the second action key). Returns a short message.
+func request_interact(_player: Player) -> String:
+	return cycle_request() if can_request() else ""
+
+
+## Can this building hold a request slot (machines, crates and silos)?
+func can_request() -> bool:
+	return false
+
+
+## Called when a player presses the third action key (Q) on this building. Returns a short message.
+func prev_interact(_player: Player) -> String:
+	return ""
+
+
+## Drone delivery priority among storages (PRIORITY_*).
+func delivery_priority() -> int:
+	return PRIORITY_NORMAL
 
 
 ## Items drones may take from here, item -> count. Producers offer their storage; crates only
@@ -239,12 +348,32 @@ func spin_speed(_node_name: String) -> float:
 
 
 func _process(delta: float) -> void:
-	_tick(GameClock.scaled(delta))
+	var dt := GameClock.scaled(delta)
+	_tick(dt)
+	hand_off(dt)
 	queue_redraw()
+
+
+## Pushes this building's output into an edge-adjacent building, one item per HAND_OFF_SECONDS.
+func hand_off(dt: float) -> void:
+	if not GameSettings.adjacent_handoff or not has_output():
+		_hand_off_timer = 0.0
+		return
+	_hand_off_timer += dt
+	while _hand_off_timer >= HAND_OFF_SECONDS:
+		if not world.logistics.push_adjacent(self):
+			_hand_off_timer = 0.0  # nothing takes it: don't save up a burst for later
+			return
+		_hand_off_timer -= HAND_OFF_SECONDS
 
 
 func _tick(_dt: float) -> void:
 	pass
+
+
+## Code-built art for a building without a model file, or null.
+func stopgap_model() -> Node3D:
+	return null
 
 
 func _draw() -> void:

@@ -1,8 +1,8 @@
-[gd_resource type="StandardMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/models/meadow/wind.gdshader" id="1_wind"]
 
 [resource]
 resource_name = "meadow"
-cull_mode = 2
-vertex_color_use_as_albedo = true
-roughness = 0.88
-metallic_specular = 0.0
+shader = ExtResource("1_wind")
+shader_parameter/palm_fronds = false

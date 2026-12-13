@@ -12,6 +12,8 @@ signal deposit_restored(cell: Vector2i)
 signal building_placed(b: Building)
 signal building_removed(b: Building)
 signal item_seen(item: String)
+## A species was caught for the first time (hook for a field journal).
+signal fish_discovered(item: String)
 ## A machine finished a batch: `n` of `item` went to its output.
 signal item_made(item: String, n: int)
 ## Something happened that the colony log may be waiting for (see GoalTracker.note).
@@ -22,8 +24,9 @@ signal weather_ended(id: String)
 
 const TILE := 64
 const WATER_SOURCE := 0
-const SAVE_VERSION := 4  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits); older versions still load
+const SAVE_VERSION := 5  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid); older versions still load
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
+const GIFT_SPREAD := 28.0  # px between gifted pickups that did not fit in the pod
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
 const METEOR_RADIUS_MAX := 9
 const METEOR_TRIES := 60  # random spots tried before scanning the rings
@@ -69,7 +72,9 @@ var _weather_active: Array[String] = []
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
 var colony := Colony.new()
 var logistics := Logistics.new()
+var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
+var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
 
@@ -141,6 +146,19 @@ func is_water(cell: Vector2i) -> bool:
 	return gen.is_water(cell)
 
 
+## Water with land on at least one of its four sides: the only cells a fishing line can be cast into.
+func is_water_edge(cell: Vector2i) -> bool:
+	return gen.in_bounds(cell) and gen.is_water(cell) \
+		and NEIGHBOURS.any(func(d: Vector2i) -> bool: return not gen.is_water(cell + d))
+
+
+## Records a catch; only the first of each species is announced.
+func discover_fish(item: String) -> void:
+	if not caught_fish.has(item):
+		caught_fish[item] = true
+		fish_discovered.emit(item)
+
+
 ## One hit on a deposit. Returns the item it drops, or "" if nothing is there.
 func hit_deposit(cell: Vector2i) -> String:
 	var d: Dictionary = gen.deposits.get(cell, {})
@@ -166,6 +184,23 @@ func _process(delta: float) -> void:
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
+
+
+## Gifts ({item: count}, goal rewards and festival treats) go into the crash pod, or onto the ground beside it when it is full.
+func give_items(items: Dictionary) -> void:
+	var pod := find_building("crash_pod")
+	for item: String in items:
+		var left: int = items[item]
+		if pod != null and pod.storage != null:
+			left = pod.storage.add(item, left)
+		for i in left:
+			var p := preload("res://scripts/world/pickup.gd").new()
+			p.item_id = item
+			var parent := objects_parent if objects_parent else self
+			parent.add_child(p)
+			var base := pod.global_position + Vector2(0, TILE) if pod != null else Vector2.ZERO
+			p.global_position = base + Vector2((i % 5 - 2) * GIFT_SPREAD, 0)
+			p.settle()
 
 
 ## Tells the colony log when a weather event starts or ends, and tallies the ones that ended.
@@ -195,9 +230,11 @@ func snapshot() -> Dictionary:
 		for p in get_tree().get_nodes_in_group("pickups"):
 			drops.append(p.to_save())
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
-		"seen_items": seen_items.keys(), "power_stored": power.stored, "colony": colony.to_save(),
+		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
-		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()}}
+		"stats": stats.to_save() if stats != null else {},
+		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()},
+		"caught_fish": caught_fish.keys()}
 
 
 ## A meteor lands: a rare-mineral deposit on a free cell 5 to 9 cells from the colony centre (the crash pod).
@@ -289,12 +326,16 @@ func restore(d: Dictionary) -> void:
 	restore_count += 1  # players' undo steps from before the load no longer apply
 	if goals != null:
 		goals.paused = true  # putting buildings back must not tick goals or pay rewards
+	power.defer = true  # networks are worked out once, after every building is back
 	for b: Building in buildings.values().duplicate():
 		remove_building(b.cell)
 	colony.from_save({})
 	seen_items.clear()
 	for item: String in d.get("seen_items", []):
 		seen_items[item] = true
+	caught_fish.clear()  # older saves have none
+	for item: String in d.get("caught_fish", []):
+		caught_fish[item] = true
 	GameClock.elapsed = float(d.get("elapsed", 0.0))
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)
@@ -304,7 +345,11 @@ func restore(d: Dictionary) -> void:
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
-	power.stored = float(d.get("power_stored", 0.0))
+	power.defer = false
+	power.legacy_shared_grid = bool(d.get("legacy_shared_grid", int(d.get("version", 1)) < 5))  # old saves keep one shared grid
+	power.rebuild(buildings.values())
+	if int(d.get("version", 1)) < 5:
+		power.stored = float(d.get("power_stored", 0.0))
 	weather_seen.clear()  # version 2 and older saves have no tally
 	var saved_seen: Dictionary = d.get("weather", {}).get("seen", {})
 	for id: String in saved_seen:
@@ -314,6 +359,8 @@ func restore(d: Dictionary) -> void:
 	colony.from_save(d.get("colony", {}))
 	if d.has("pickups"):
 		_restore_pickups(d.pickups)
+	if stats != null:
+		stats.from_save(d.get("stats", {}))
 	if goals != null:
 		goals.paused = false
 		goals.from_save(d.get("goals", {}))
@@ -449,6 +496,9 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 	for c in b.cells():
 		_occupied[c] = b
 	(objects_parent if objects_parent else self).add_child(b)
+	if id == "power_pole" and not power.defer:
+		power.legacy_shared_grid = false  # the first pole ends the old shared grid
+	power.rebuild(buildings.values())
 	building_placed.emit(b)
 	return b
 
@@ -461,6 +511,7 @@ func remove_building(cell: Vector2i) -> Building:
 	buildings.erase(b.cell)
 	for c in b.cells():
 		_occupied.erase(c)
+	power.rebuild(buildings.values())
 	logistics.forget(b)
 	if Buildings.place_rule(b.id) == "zone_vein":
 		for c in b.cells():

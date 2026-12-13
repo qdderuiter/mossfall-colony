@@ -2,7 +2,8 @@ class_name BuildGhost
 extends Node3D
 ## The translucent copy of the building a player is placing: it snaps to the cursor cell, turns green when
 ## the spot is valid and affordable and red when not, and outlines the footprint cells on the ground.
-## Drone hubs also show their range. One ghost per player; it only reads the player.
+## Drone hubs also show their range, and producers an arrow to the neighbour they would push output into.
+## One ghost per player; it only reads the player.
 
 const ALPHA := 0.45  # model opacity
 const VALID := Color(0.45, 1.0, 0.55)
@@ -19,8 +20,16 @@ const BORDER_ALPHA := 0.95
 const RING_WIDTH := 0.07  # metres
 const RING_LIFT := 0.15
 const RING_COLOR := Color(0.4, 0.9, 1.0, 0.55)
+const LINK_WIDTH := 0.05  # metres, thin line to each building the ghost would join
+const LINK_LIFT := 1.2  # metres above the ground, about pole-top height
+const LINK_COLOR := Color(1.0, 0.85, 0.4, 0.8)
+const LINK_MIN := 0.01  # metres, shorter links are not drawn
+const LINK_POOL := 16  # most link lines drawn at once
 const TAG_LIFT := 0.6  # metres between the model top and the tag
 const DEFAULT_TOP := 2.0  # tag height when a model has no meshes
+const ARROW_SIZE := Vector3(0.6, 0.55, 0.08)  # metres: width, length, thickness of the hand-off arrow
+const ARROW_LIFT := 0.5  # metres above the terrain
+const ARROW_COLOR := Color(0.1, 0.45, 1.0, 0.95)  # blue, apart from the yellow link lines and the green ghost
 
 const HUB := preload("res://scripts/buildings/drone_hub.gd")
 
@@ -36,6 +45,11 @@ var _model_mat := StandardMaterial3D.new()
 var _cell_mat := StandardMaterial3D.new()
 var _ring_mat := StandardMaterial3D.new()
 var _centre_px := Vector2.ZERO
+var _links: Array[MeshInstance3D] = []
+var _link_mat := StandardMaterial3D.new()
+var _link_hint := ""
+var _link_unit := BoxMesh.new()  # one metre long, scaled to each link
+var _arrow := MeshInstance3D.new()  # on the edge the output would leave by
 
 
 func setup(p_player: Player, p_world: World, p_terrain: TerrainView) -> void:
@@ -55,7 +69,30 @@ func setup(p_player: Player, p_world: World, p_terrain: TerrainView) -> void:
 	_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_ring_mat.no_depth_test = true  # rings stay visible over hills
 	_ring_mat.albedo_color = RING_COLOR
+	_link_unit.size = Vector3(LINK_WIDTH, LINK_WIDTH, 1.0)
+	_link_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_link_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_link_mat.no_depth_test = true
+	_link_mat.albedo_color = LINK_COLOR
+	_build_arrow()
 	visible = false
+
+
+## A flat triangle lying on the ground, pointing north until `_update_arrow` turns it.
+func _build_arrow() -> void:
+	var prism := PrismMesh.new()
+	prism.size = ARROW_SIZE
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.no_depth_test = true
+	mat.albedo_color = ARROW_COLOR
+	_arrow.mesh = prism
+	_arrow.material_override = mat
+	_arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_arrow)
+	_arrow.top_level = true
+	_arrow.visible = false
 
 
 ## Fill with a bright border, tinted by the material colour.
@@ -66,6 +103,11 @@ func _outline_texture() -> ImageTexture:
 			var edge := mini(mini(x, y), mini(OUTLINE_TEX - 1 - x, OUTLINE_TEX - 1 - y)) < OUTLINE_BORDER
 			img.set_pixel(x, y, Color(1, 1, 1, BORDER_ALPHA if edge else FILL_ALPHA))
 	return ImageTexture.create_from_image(img)
+
+
+## "Needs a pole within 3 cells" while the ghost is a powered building with nothing to connect to, else "".
+func link_hint() -> String:
+	return _link_hint
 
 
 ## Where the player's tag over the ghost should hang (3D).
@@ -100,6 +142,51 @@ func _process(_delta: float) -> void:
 			(_cells[i].material_override as StandardMaterial3D).albedo_color = cell_tint
 			var px := world.center_of(cells[i])
 			_cells[i].global_position = Space.to_3d(px, terrain.height_at_px(px) + CELL_LIFT)
+	_update_links(id, anchor, rot)
+	_update_arrow(id, anchor, size)
+
+
+## Shows the arrow where the placed building would hand its output off, if anywhere.
+func _update_arrow(id: String, anchor: Vector2i, size: Vector2i) -> void:
+	var target := {}
+	if GameSettings.adjacent_handoff:
+		var items := Logistics.preview_outputs(world, id, anchor)
+		target = world.logistics.adjacent_target(world, anchor, size, items)
+	_arrow.visible = not target.is_empty()
+	if target.is_empty():
+		return
+	var side: Vector2i = target.side
+	var px := world.center_of(target.cell) - Vector2(side) * World.TILE / 2.0  # middle of the shared edge
+	_arrow.position = Space.to_3d(px, terrain.height_at_px(px) + ARROW_LIFT)
+	_arrow.rotation = Vector3(-PI / 2.0, atan2(-side.x, -side.y), 0.0)  # tip flat, then yawed from north
+
+
+## Is the hand-off arrow showing?
+func has_push_arrow() -> bool:
+	return _arrow.visible
+
+
+## Thin lines from the ghost to every building it would join, and the missing-link hint.
+func _update_links(id: String, anchor: Vector2i, rot: int) -> void:
+	var preview := world.power.preview(id, anchor, rot)
+	_link_hint = preview.hint
+	var links: Array = preview.links
+	for i in LINK_POOL:
+		var on := i < links.size()
+		_links[i].visible = on
+		if not on:
+			continue
+		var target: Vector3 = Space.to_3d((links[i] as Building).global_position, 0.0)
+		var from := Space.to_3d(_centre_px, 0.0)
+		from.y = terrain.height_at_px(_centre_px) + LINK_LIFT
+		target.y = terrain.height_at_px((links[i] as Building).global_position) + LINK_LIFT
+		var line := _links[i]
+		var length := from.distance_to(target)
+		if length < LINK_MIN:
+			line.visible = false
+			continue
+		line.look_at_from_position((from + target) * 0.5, target)
+		line.scale = Vector3(1.0, 1.0, length)
 
 
 func _rebuild(id: String) -> void:
@@ -112,6 +199,18 @@ func _rebuild(id: String) -> void:
 		r.queue_free()
 	_cells.clear()
 	_rings.clear()
+	for l in _links:
+		l.queue_free()
+	_links.clear()
+	for i in LINK_POOL:
+		var line := MeshInstance3D.new()
+		line.mesh = _link_unit
+		line.material_override = _link_mat
+		line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(line)
+		line.top_level = true
+		line.visible = false
+		_links.append(line)
 	var path: String = Buildings.def(id).get("model", "")
 	_model = ModelLoader.instance(path) if path != "" else Node3D.new()
 	add_child(_model)
@@ -137,11 +236,16 @@ func _rebuild(id: String) -> void:
 	_build_rings(id)
 
 
-## Range rings: a square for the drone hub.
+## Range rings: a square for the drone hub and for what a power pole reaches.
 func _build_rings(id: String) -> void:
 	var tile := float(World.TILE)
+	var cells := 0.0
 	if id == "drone_hub":
-		var half := (HUB.RADIUS + 0.5) * tile * Space.PX_TO_M
+		cells = HUB.RADIUS
+	elif id == "power_pole":
+		cells = Buildings.POLE_REACH
+	if cells > 0.0:
+		var half := (cells + 0.5) * tile * Space.PX_TO_M
 		for side in 4:
 			var length := half * 2.0 + RING_WIDTH
 			var box := BoxMesh.new()

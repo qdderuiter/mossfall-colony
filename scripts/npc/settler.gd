@@ -17,12 +17,17 @@ const LAYER_SETTLER := 2  # collision layer bit
 var settler_name := ""
 var suit_color := Color.WHITE
 var accent_color := Color.WHITE
+var traits: Array[String] = []  # ids in SettlerTraits.TRAITS, two per settler
+var like := ""  # id in SettlerTraits.LIKES, the decor this settler likes
+var visitor := false  # waiting in the yard for the player to accept (no home yet)
 var home: Habitat
 var colony: Colony
 var world: World
 var at_home := true  # indoors (asleep, or staying in): hidden and not walking
 var hungry := false
 var job: Building = null  # the machine this settler tends
+var festival_attended := false  # reached the bonfire in the running festival
+var festival_mood_until := 0.0  # GameClock.elapsed until which the festival thought lasts
 var facing := Vector2.DOWN
 var moving := false  # moved during the last step, for the walk animation
 var _path: Array[Vector2] = []  # world positions still to visit
@@ -30,6 +35,7 @@ var _goal := Vector2i(-1, -1)
 var _path_version := -1
 var _wait := 0.0
 var _job_wait := 0.0
+var _gathering := false  # walking to or sitting at the festival
 var _rng := RandomNumberGenerator.new()
 
 
@@ -45,10 +51,10 @@ func _process(delta: float) -> void:
 	step(GameClock.scaled(delta))
 
 
-## Does the day plan say work now (07:00 to 19:00)?
+## Does the day plan say work now (07:00 to 19:00, moved by Early bird and Night owl)?
 func is_work_time() -> bool:
 	var hours := GameClock.time_of_day() * 24.0
-	return hours >= WORK_START and hours < WORK_END
+	return hours >= SettlerTraits.work_start(traits, WORK_START) and hours < SettlerTraits.work_end(traits, WORK_END)
 
 
 ## Needs met: fed, with a home to return to.
@@ -61,6 +67,14 @@ func step(dt: float) -> void:
 	moving = false
 	if not is_instance_valid(home) or dt <= 0.0:
 		return
+	var seat := colony.festivals.seat_of(self)
+	if seat != Festivals.NO_SEAT:
+		_gather(seat, dt)
+		return
+	if _gathering:  # the festival is over: forget the way to the fire
+		_gathering = false
+		_path.clear()
+		_goal = Vector2i(-1, -1)
 	if not (is_work_time() and can_work()):
 		drop_job()
 	if is_work_time() and can_work():
@@ -71,6 +85,25 @@ func step(dt: float) -> void:
 		drop_job()
 		if _walk_to(home.door_cell(), dt):
 			enter_home()
+
+
+## The festival beats the day plan: walk to the seat and stay there.
+func _gather(seat: Vector2i, dt: float) -> void:
+	_gathering = true
+	drop_job()
+	if at_home:
+		_leave_home()
+	if _walk_to(seat, dt) and world.cell_of(global_position) == seat:
+		festival_attended = true
+		var fire := world.find_building(Festivals.EVENTS.festival.building)
+		facing = (fire.global_position - global_position).normalized()
+
+
+## The mood thought the last festival left, {text, value}; {} once it has worn off.
+func festival_thought() -> Dictionary:
+	if GameClock.elapsed >= festival_mood_until:
+		return {}
+	return {"text": Festivals.EVENTS.festival.mood_text, "value": Festivals.EVENTS.festival.mood}
 
 
 ## Lets go of the machine (end of the working day, a need, or it was removed).
@@ -183,11 +216,12 @@ func _local(world_pos: Vector2) -> Vector2:
 	return get_parent().to_local(world_pos) if get_parent() else world_pos
 
 
-## Name, tint, home habitat cell and hunger as JSON-safe data. Where the settler stands is not saved:
+## Name, tint, traits, liked item, home habitat cell and hunger as JSON-safe data. Where the settler stands is not saved:
 ## it wakes at home and walks out again with the day plan.
 func to_save() -> Dictionary:
 	return {"name": settler_name, "suit": suit_color.to_html(false), "accent": accent_color.to_html(false),
-		"home": [home.cell.x, home.cell.y], "hungry": hungry}
+		"traits": traits, "like": like, "home": [home.cell.x, home.cell.y], "hungry": hungry,
+		"festival_attended": festival_attended, "festival_mood_until": festival_mood_until}
 
 
 ## The unmet need, "Hungry"; "" when all is well.
@@ -202,5 +236,36 @@ func needs_text() -> String:
 
 ## Name and state in one line, for the tag and for using the settler.
 func status_text() -> String:
+	if visitor:
+		return "%s: new arrival, waiting for a bed" % settler_name
 	var what := "at home" if at_home else ("tending the %s" % job.display_name() if job != null and is_tending(job) else "outside")
 	return "%s: %s, %s" % [settler_name, what, needs_text()]
+
+
+## Takes a generated identity ({name, traits, like, suit, accent}) as this settler's own.
+func apply_identity(d: Dictionary) -> void:
+	settler_name = d.name
+	traits.assign(d.traits)
+	like = d.like
+	suit_color = d.suit
+	accent_color = d.accent
+
+
+## Old saves have no traits: derive them from the name so they are the same every load.
+func derive_identity() -> void:
+	var d := SettlerTraits.from_name(settler_name)
+	traits.assign(d.traits)
+	like = d.like
+
+
+## What the settler is doing right now, for the card.
+func activity_text() -> String:
+	if visitor:
+		return "waiting in the yard"
+	if at_home:
+		return "resting at home"
+	if _gathering:
+		return "at the festival"
+	if job != null and is_tending(job):
+		return "tending the %s" % job.display_name()
+	return "walking to the %s" % job.display_name() if job != null else "looking around"

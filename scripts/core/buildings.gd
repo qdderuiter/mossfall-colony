@@ -4,7 +4,8 @@ extends Node
 ## category (menu group, "" = not in the menu), reveal (item id: the menu lists it once the colony has seen that item), size (Vector2i footprint in cells before rotation),
 ## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id}),
 ## rotatable (bool), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
-## power_make (power added to the grid), unique (only one may stand).
+## power_make (power added to the grid), unique (only one may stand),
+## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building).
 
 ## Build menu groups, in display order (four plain groups on one flat panel).
 const CATEGORIES: Array[String] = ["gather", "make", "power", "base"]
@@ -13,10 +14,13 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
 	"smelter", "refinery", "fabricator", "grow_dome",
-	"solar", "burner_gen", "battery",
-	"crate", "silo", "drone_hub", "habitat", "signal_spire",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole",
+	"crate", "silo", "drone_hub", "habitat", "bonfire", "signal_spire",
 ]
 const DEFAULT_PLACE := "land"
+const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that still join
+const POLE_REACH := 3  # cells from a pole to a building it powers
+const POD_REACH := 6  # the crash pod is a free hub
 
 ## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
 var test_defs := {}
@@ -154,6 +158,17 @@ const DEFS := {
 		"power_make": 8,
 		"info": "Makes up to 8 power in daylight, nothing at night. 25% more on a sunny flat.",
 	},
+	"wind_turbine": {
+		"category": "power",
+		"reveal": "crystal",
+		"name": "Wind turbine",
+		"cost": {"iron_plate": 6, "frame": 2, "copper_wire": 4},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/wind_turbine.gd",
+		"color": Color(0.80, 0.84, 0.86),
+		"power_make": 3,
+		"info": "Makes 3 power day and night, 50% more on the highlands and up to double in a dust storm. Calm hours make half.",
+	},
 	"battery": {
 		"category": "power",
 		"reveal": "crystal",
@@ -163,6 +178,18 @@ const DEFS := {
 		"model": "res://assets/models/buildings/battery.glb",
 		"color": Color(0.85, 0.65, 0.25),
 		"info": "Stores 600 spare power for the night.",
+	},
+	"power_pole": {
+		"category": "power",
+		"reveal": "copper_wire",
+		"name": "Power pole",
+		"cost": {"iron_plate": 1, "copper_wire": 2},
+		"script": "res://scripts/buildings/power_pole.gd",
+		"model": "res://assets/models/buildings/power_pole.glb",
+		"power_link": POLE_LINK,
+		"power_reach": POLE_REACH,
+		"color": Color(0.55, 0.55, 0.58),
+		"info": "Joins buildings into a power network. Links to poles within 6 cells and powers buildings within 3. Machines with no link idle.",
 	},
 	"burner_gen": {
 		"category": "power",
@@ -188,6 +215,15 @@ const DEFS := {
 		"color": Color(0.85, 0.82, 0.74),
 		"info": "2 beds and a pantry for 10 biomass. Settlers move in when there is food. Use to stock biomass.",
 	},
+	"bonfire": {
+		"category": "base",
+		"reveal": "iron_plate",
+		"name": "Bonfire",
+		"cost": {"wood": 8, "regolith": 6},
+		"script": "res://scripts/buildings/bonfire.gd",
+		"color": Color(1.0, 0.62, 0.22),
+		"info": "Settlers gather round it for a festival every 10th day at 18:00. Needs 3 settlers. Use during a festival to send them back to work.",
+	},
 	"signal_spire": {
 		"category": "base",
 		"name": "Signal spire",
@@ -207,8 +243,10 @@ const DEFS := {
 		"cost": {},
 		"script": "res://scripts/buildings/crash_pod.gd",
 		"model": "res://assets/models/buildings/crash_pod.glb",
+		"power_link": POD_REACH,
+		"power_reach": POD_REACH,
 		"color": Color(0.88, 0.88, 0.90),
-		"info": "Home. Stores items and makes 6 power.",
+		"info": "Home. Stores items, makes 6 power and links buildings within 6 cells.",
 	},
 }
 
@@ -286,6 +324,16 @@ func zone_bonus_of(id: String) -> Dictionary:
 func is_rotatable(id: String) -> bool:
 	var size: Vector2i = def(id).get("size", Vector2i.ONE)
 	return def(id).get("rotatable", size.x != size.y)
+
+
+## Cells within which a hub (pole, crash pod) joins another hub, 0 for a building that is not a hub.
+func power_link_of(id: String) -> int:
+	return def(id).get("power_link", 0)
+
+
+## Cells within which a hub joins any other building.
+func power_reach_of(id: String) -> int:
+	return def(id).get("power_reach", 0)
 
 
 ## Net power on the grid: positive makes power, negative draws it.

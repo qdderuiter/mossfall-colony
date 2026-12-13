@@ -219,8 +219,12 @@ func _on_multi() -> void:
 	_add_back(box)
 
 
+const SETTINGS_GAP := 8  # px between settings rows, tighter than other panels so the list fits the screen
+
+
 func _on_settings() -> void:
 	var box := _open_panel("SETTINGS", buttons.settings)
+	box.add_theme_constant_override("separation", SETTINGS_GAP)
 	box.add_child(MenuTheme.label("MASTER VOLUME", 15, MenuTheme.DIM, 4))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
@@ -243,6 +247,23 @@ func _on_settings() -> void:
 	box.add_child(row)
 	box.add_child(_toggle("FULLSCREEN", GameSettings.fullscreen, func(on: bool): GameSettings.fullscreen = on))
 	box.add_child(_toggle("V-SYNC", GameSettings.vsync, func(on: bool): GameSettings.vsync = on))
+	box.add_child(_toggle("ALWAYS SHOW NAMES", GameSettings.always_names, func(on: bool): GameSettings.always_names = on))
+	box.add_child(_toggle("SOFT CHIME FOR NEW ALERTS", GameSettings.alert_chime, func(on: bool): GameSettings.alert_chime = on))
+	box.add_child(_toggle("ADJACENT HAND-OFF", GameSettings.adjacent_handoff, func(on: bool): GameSettings.adjacent_handoff = on))
+	box.add_child(MenuTheme.label("SHOW ALERTS FOR", 15, MenuTheme.DIM, 4))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 24)
+	for id: String in Alerts.ALERTS:
+		var shown_now: bool = id not in GameSettings.muted_alerts
+		var cb := _toggle(String(Alerts.ALERTS[id].short).to_upper(), shown_now, func(on: bool):
+			if on:
+				GameSettings.muted_alerts.erase(id)
+			elif id not in GameSettings.muted_alerts:
+				GameSettings.muted_alerts.append(id))
+		cb.add_theme_font_size_override("font_size", 13)
+		grid.add_child(cb)
+	box.add_child(grid)
 	box.add_child(MenuTheme.label("Key rebinding and gamepad settings come later.", 14, MenuTheme.DIM, 1))
 	_add_back(box)
 	slider.grab_focus.call_deferred()

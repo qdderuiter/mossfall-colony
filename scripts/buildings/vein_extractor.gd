@@ -45,6 +45,8 @@ func _tick(dt: float) -> void:
 		storage.add(item_id())
 		if world:
 			world.note_item(item_id())
+			if world.stats:
+				world.stats.record_made(item_id())
 
 
 func interact(player: Player) -> String:

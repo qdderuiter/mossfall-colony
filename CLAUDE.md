@@ -1,6 +1,6 @@
 # Planet Colony Survivor: notes for Claude
 
-Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning. Own gameplay and runtime implementation. Share Godot model integration with Codex. Leave 3D assets, visual quality and art direction to Codex unless the owner directs otherwise.
+Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning (a delegate on one ticket reads only its issue and the "Delegated to one ticket?" sections). Own core gameplay, simulation, AI, logistics, save/load, docs, and ticket refinement. Leave UI/HUD/menus/VFX/audio/catalogs and Godot visual hookups to Gemini, and leave 3D assets, rigging, LODs, and art direction to Codex unless the owner directs otherwise. Always honor each ticket's `## Routing` provider, model, and effort level.
 
 ## Project
 - Original 2D semi-cozy colony sim/sandbox. You crash-land on a lush alien planet, mine, build and survive (power, day/night; there is no oxygen). Real time with pause and speed controls.
@@ -23,24 +23,31 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning.
 - GDScript gotcha: `:=` cannot infer from an untyped Dictionary value (`var t := d[k].type` fails). Write the type: `var t: String = d[k].type`.
 - The owner's Godot rewrites `project.godot`; merge changes into it, never overwrite it blindly.
 
-## Run it in the container
-- Godot: download `Godot_v4.7.2-stable_linux.x86_64.zip` from the godotengine/godot GitHub releases (tag `4.7.2-stable`) into /tmp, unzip, link as `godot`. If needed run `godot --headless --path . --import` once.
-- Tests (exit code 0 = pass): `godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60`. Add a `check(cond, "what")` for every new feature.
-- Screenshots need a display, so use xvfb, not `--headless`:
-  `xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-driver opengl3 --path . res://tests/screenshot.tscn -- out=/tmp/x.png seed=42 zoom=1.25`
+## Run Godot & Blender locally (owner's Windows PC only)
+- **Do not** download Linux Godot or use `xvfb-run` in a cloud container. Run ALL Godot and Blender commands locally through `tools/local-compute.ps1` (dynamic CPU/RAM scaling up to 60% + single-job machine-wide mutex).
+- First time in a new worktree, run import once:
+  `powershell -NoProfile -File tools/local-compute.ps1 -Label "import" -Exe godot -ArgList "--headless --path . --import"`
+- Run that import again after switching or merging branches: a new `class_name` is unknown until then and scripts fail to parse.
+- A job running longer than 30 min is killed (exit 124). Pass `-MaxMinutes <n>` to the wrapper for a longer render; do not raise it for tests.
+- Tests (exit code 0 = pass): `powershell -NoProfile -File tools/local-compute.ps1 -Label "#N tests" -Exe godot -ArgList "--headless --path . res://tests/test_runner.tscn --fixed-fps 60"`. Add a `check(cond, "what")` for every new feature.
+- Screenshots: `powershell -NoProfile -File tools/local-compute.ps1 -Label "#N shot" -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- out=tmp.png seed=42 zoom=1.25"`
   Args (`key=value` after `--`, see `tests/screenshot.gd` for the full list): `out`, `seed`, `zoom`, `frames`, `elapsed` (game seconds, a day is 600; use for dusk/night), `region=plains|jungle|highlands|shore`, `char=<preset>`, `walk=<dir>`, `mine=<dir>`, `demo=1` (small base).
-- Menus: same prefix with `res://tests/menu_screenshot.tscn -- scene=menu|settings|multi|characters out=/tmp/menu.png`.
-- Open every screenshot with the Read tool and look at it before you describe it.
+- Menus: same wrapper with `res://tests/menu_screenshot.tscn -- scene=menu|settings|multi|characters out=tmp_menu.png`.
+- Open every screenshot you describe with the Read tool first. Don't open shots you won't describe; see [Pull request images](COLLABORATION.md#pull-request-images) for which ones to check.
 
 ## Workflow
-- Plans are written by Opus, implementation is done by Sonnet. Larger plans go in `docs/plan-*.md`.
-- One branch per step, then a PR. Use **merge commits, not squash**. Merge once tests pass and the checklist below is done.
+- Follow [COLLABORATION.md](COLLABORATION.md) for model and effort selection: try `claudeAgent` / `claude-haiku-5-5` (`effort: medium`, `< 100k` context) first for trivial work, summaries, doc drafts, and routine ticket refinement (consulting `claude-sonnet-5-5 @ low` or `gemini-4-hydrogen @ low` on uncertainty); use Antigravity Sonnet/Opus for core gameplay/architecture, Gemini for UI/VFX/audio/visual hookups, and Codex for 3D Blender assets/shaders. Larger plans go in `docs/plan-*.md`.
+- **Auto-draft & re-prioritise:** When the owner's question implies a non-trivial feature or change, suggest auto-drafting a complete GitHub issue (Haiku-first, concrete files + `check()` acceptance). Whenever new tickets are added, grab the open list with `claude-haiku-5-5 @ medium` and evaluate priority/routing order with `claude-sonnet-5-5 @ low` (or `opus` for major dependency shifts).
+- One branch per step, then a PR. Use **merge commits, not squash**. Every PR gets a Haiku review and is merged automatically once approved: see [Review and auto-merge](COLLABORATION.md#review-and-auto-merge).
+- Run ALL local Blender renders, Godot headless imports, tests, and screenshot captures on the owner's PC via `powershell -NoProfile -File tools/local-compute.ps1` (60% resource cap: 7/12 threads, 9.6 GB RAM, one job at a time across all agents).
 - For model changes, open a linked Codex story with the required interface.
 - Owner plays from a local copy on Windows; after a merge it must be synced (needs a linked device).
 
 ## Before merge: screenshot + self-review
 - [ ] Headless tests pass (and sheet-size checks updated if a sheet changed).
-- [ ] Screenshots at `seed=42`, `zoom=1.25` and `2.0`; each region touched; `elapsed=` for lighting/colour changes; `mine=`/`walk=` for player art; `demo=1` for buildings; menu shots for UI. Before/after for visual changes, included in the PR.
+- [ ] Every ticket PR shows a labeled Before and After image in its body. Follow the [shared image requirements](COLLABORATION.md#pull-request-images).
+- [ ] For game visuals, capture screenshots at `seed=42`, `zoom=1.25` and `2.0`; each region touched; `elapsed=` for lighting/colour changes; `mine=`/`walk=` for player art; `demo=1` for buildings; menu shots for UI.
+- [ ] Every PR body AND its linked issue embed before/after screenshots as images (`https://github.com/<owner>/<repo>/blob/<sha>/<path>.png?raw=true` from the pr-evidence branch; for non-visual changes a screenshot of the affected UI or a short before/after table), so the owner can judge quality without running Godot. Standing rule from the owner (2026-12-13).
 - [ ] Looked at each image and checked: no cut-out or square edges or shadow boxes, nothing pure black or blown out, sprites sit on the ground, scale matches colonist and trees, HUD readable, no magenta/missing textures, warm calm green/blue palette holds.
 - [ ] Self-diff: typed code, no debug prints, no magic numbers, `.uid`/`.import` files included, `project.godot` changes intended.
 - [ ] README updated if controls, layout or the art pipeline changed.
@@ -50,4 +57,4 @@ Read [COLLABORATION.md](COLLABORATION.md) and check open issues before planning.
 - No `--headless` for screenshots (renders nothing). No squash merges.
 - No raw Blender frames, `.godot/` or `export/` in git.
 - Don't hard-code sheet sizes in more places; read the existing constants.
-- Keep renders to about half the owner's CPU (6 of 12 threads).
+- Keep renders and local Godot jobs capped at 60% of the owner's PC (7 of 12 threads, 9.6 GB RAM) by always running them through `tools/local-compute.ps1`.

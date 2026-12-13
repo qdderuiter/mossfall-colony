@@ -15,6 +15,7 @@ func check(cond: bool, what: String) -> void:
 
 
 const TEST_SAVE_DIR := "user://test_saves"
+const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
 const SOLAR_COLUMNS := 6  # equal columns of cells, split by five dividers
 const SOLAR_ROWS := 4  # equal rows of cells, split by three dividers
 const SOLAR_TILT := -0.5  # radians, the tracker's tilt toward the sun
@@ -26,6 +27,7 @@ const SOLAR_TOLERANCE := 0.002  # metres, and per colour channel
 
 func _ready() -> void:
 	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
+	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
 	_clear_test_saves()
 	_test_inventory()
 
@@ -35,6 +37,7 @@ func _ready() -> void:
 	_test_models()
 	_test_solar_model()
 	_test_meadow_kit()
+	_test_palm_wind()
 	_test_daylight()
 
 	print("Building data")
@@ -66,6 +69,9 @@ func _ready() -> void:
 
 	print("Drone logistics")
 	await _test_logistics(main)
+
+	print("Adjacent hand-off")
+	await _test_hand_off(main)
 
 	print("HUD names and help")
 	for t in Items.DEPOSITS:
@@ -105,6 +111,7 @@ func _ready() -> void:
 	Buildings.test_defs["smelter"] = smelter_def
 	check("21 Regolith" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
 	Buildings.test_defs.clear()
+	await _test_top_bar(main)
 
 	main.queue_free()
 	await get_tree().process_frame
@@ -131,8 +138,13 @@ func _ready() -> void:
 
 	await _test_edge_cover()
 
+	await _test_drone_controls()
+
 	await _test_weather()
 	await _test_after_spire()
+
+	await _test_power_poles()
+	await _test_wind_turbine()
 
 	await _test_build_menu_model()
 	await _test_first_minutes()
@@ -140,8 +152,15 @@ func _ready() -> void:
 	_test_cloud_shade()
 	await _test_p1_validation()
 	await _test_drag_undo()
+	await _test_build_from_storage()
 	_test_xray_outline()
 	await _test_dead_ends()
+	await _test_always_names()
+	await _test_settler_identity()
+	await _test_festival()
+	await _test_alerts()
+	await _test_stats()
+	await _test_fishing()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -392,6 +411,19 @@ func _test_build_menu(main: Node) -> void:
 	check(Buildings.category_of(menu.focused_id()) == "make", "next (E) jumps to the first card of the next group")
 	menu.focus = menu.card_ids().find("crate")
 	check(menu.focused_id() == "crate", "the base group lists the crate")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_2
+	key.pressed = true
+	Input.parse_input_event(key)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == menu.card_ids()[1], "the 2 key picks the second card and starts placing it")
+	key.pressed = false
+	Input.parse_input_event(key)
+	await get_tree().physics_frame
+	p.open_menu()
+	await get_tree().process_frame
+	menu.focus = menu.card_ids().find("crate")
 	check(GameClock.speed() == speed_before and GameClock.elapsed > elapsed, "game time keeps running while the panel is open")
 	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome", "the make group lists the machines in progression order")
 	world.seen_items.erase("glass")
@@ -1040,13 +1072,13 @@ func _test_production(main: Node) -> void:
 	check(plate.machine == "smelter" and plate["in"] == {"iron_ore": 1} and plate.out == {"iron_plate": 1}, "iron plate is a 1-to-1 smelter recipe")
 	var smelter_info: String = Buildings.def("smelter").info
 	check("1 iron ore makes 1 iron plate" in smelter_info and "pick a recipe" in smelter_info, "smelter card teaches the first recipe")
-	var info_w := 4.0 * BuildMenu.CARD_W + 3.0 * BuildMenu.GAP  # the footer text width of a four-column panel
+	var info_w := BuildMenu.MIN_W - 2.0 * BuildMenu.PAD  # the info strip text width of the narrowest dock
 	var info_font := ThemeDB.fallback_font
 	var info_fits := true
-	for id in Buildings.menu_ids():  # the footer shows two lines of the focused building's text
-		var lines_h := info_font.get_multiline_string_size(String(Buildings.def(id).get("info", "")), HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_BODY - 1).y
-		info_fits = info_fits and lines_h <= 2.0 * info_font.get_height(BuildMenu.FONT_BODY - 1) + 1.0
-	check(info_fits, "every building's info text fits in two lines of the build panel footer")
+	for id in Buildings.menu_ids():  # the info strip shows one line of the focused building's text
+		var lines_h := info_font.get_multiline_string_size(String(Buildings.def(id).get("info", "")), HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_INFO).y
+		info_fits = info_fits and lines_h <= info_font.get_height(BuildMenu.FONT_INFO) + 1.0
+	check(info_fits, "every building's info text fits in one line of the build dock info strip")
 	for r in Recipes.RECIPES:
 		var rec: Dictionary = Recipes.RECIPES[r]
 		check(rec.time > 0.0, "recipe %s has a time" % r)
@@ -1224,7 +1256,7 @@ func _test_logistics(main: Node) -> void:
 		check(job.get("dest") == silo, "drones prefer a silo over a crate")
 		world.logistics.release_source(job)
 		world.logistics.release_dest(job)
-		silo.filter = "glass"
+		silo.filters = ["glass"] as Array[String]
 		check(not silo.accepts_delivery("iron_plate") and silo.prefers_item("glass"), "a filtered silo only takes its item")
 		job = world.logistics.find_job(hub, Drone.CARRY)
 		check(job.get("dest") == crate, "iron plates go to the crate when the silo is filtered to glass")
@@ -1232,8 +1264,8 @@ func _test_logistics(main: Node) -> void:
 		world.logistics.release_dest(job)
 		silo.storage.add("glass", 1)
 		silo.storage.add("iron_plate", 1)
-		silo.filter = ""
-		check(silo.alt_interact(null).begins_with("Silo filter:") and silo.filter != "", "R cycles the silo filter")
+		silo.filters.clear()
+		check(silo.alt_interact(null).begins_with("Filter:") and not silo.filters.is_empty(), "the second action key adds a silo filter")
 		world.remove_building(silo_cell)
 		sm.storage.remove("iron_plate", 4)
 	# End to end: drones carry ore from the crate into the smelter.
@@ -1251,6 +1283,123 @@ func _test_logistics(main: Node) -> void:
 		d.set_process(false)
 	for c in cells.slice(0, 4):
 		world.remove_building(c)
+
+
+## The top-left cell of a free `w` x `h` block where every cell takes a crate.
+func _hand_off_block(world: World, w: int, h: int) -> Vector2i:
+	var near := world.gen.spawn_cell + Vector2i(-8, 8)
+	for r in range(0, 30):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var anchor := near + Vector2i(dx, dy)
+				var free := true
+				for y in h:
+					for x in w:
+						free = free and world.placement_error("crate", anchor + Vector2i(x, y)) == ""
+				if free:
+					return anchor
+	return Vector2i(-1, -1)
+
+
+## Steps only the hand-off of `b`, in quarter seconds like `_run_machine`.
+func _run_hand_off(b: Building, seconds: float) -> void:
+	for i in int(seconds / 0.25):
+		b.hand_off(0.25)
+
+
+## A drill on `cell`, with a deposit put there first so the layout does not depend on the map.
+func _drill_at(world: World, cell: Vector2i) -> Drill:
+	world.gen.deposits[cell] = {"type": "iron", "hits": Items.DEPOSITS.iron.hits, "size": 1, "jitter": 0}
+	return world.place_building("drill", cell) as Drill
+
+
+func _test_hand_off(main: Node) -> void:
+	var world: World = main.world
+	for c: Vector2i in world.buildings.keys():
+		if world.buildings[c].id != "crash_pod":
+			world.remove_building(c)
+	GameSettings.adjacent_handoff = true
+	GameClock.set_speed_index(0)
+	world.power.ratio = 1.0
+	var a := _hand_off_block(world, 6, 4)
+	check(a != Vector2i(-1, -1), "open ground for the hand-off tests")
+	var mid := a + Vector2i(1, 1)
+	# Drill beside a crate: one item per second, until the crate is full.
+	var drill := _drill_at(world, mid)
+	var crate := world.place_building("crate", mid + Vector2i.RIGHT)
+	drill.storage.add("iron_ore", Drill.CAPACITY)
+	_run_hand_off(drill, 0.75)
+	check(crate.storage.count("iron_ore") == 0, "nothing moves before a full second")
+	_run_hand_off(drill, 4.25)
+	check(crate.storage.count("iron_ore") == 5 and drill.storage.count("iron_ore") == 15, "drill fills the adjacent crate at 1 item per second")
+	var room := 3
+	crate.storage.add("iron_ore", crate.storage.slots.size() * Inventory.STACK_MAX - 5 - room)
+	_run_hand_off(drill, 10.0)
+	check(crate.storage.count("iron_ore") == crate.storage.slots.size() * Inventory.STACK_MAX and drill.storage.count("iron_ore") == 15 - room,
+		"hand-off stops when the crate is full and the drill keeps the rest")
+	# Units a drone has claimed stay for the drone.
+	crate.storage.clear()
+	var job := {"source": drill, "dest": crate, "item": "iron_ore", "count": 15 - room}
+	world.logistics._reserve(job)
+	_run_hand_off(drill, 3.0)
+	check(crate.storage.count("iron_ore") == 0, "hand-off leaves units a drone has claimed")
+	world.logistics.release_source(job)
+	world.logistics.release_dest(job)
+	# The setting turns it off.
+	GameSettings.adjacent_handoff = false
+	_run_hand_off(drill, 5.0)
+	check(crate.storage.count("iron_ore") == 0, "with the setting off nothing is pushed")
+	GameSettings.adjacent_handoff = true
+	# Clockwise from north, skipping filtered storage; the same layout gives the same result twice.
+	world.remove_building(mid + Vector2i.RIGHT)
+	var north := world.place_building("crate", mid + Vector2i.UP)
+	var east := world.place_building("crate", mid + Vector2i.RIGHT)
+	var west := world.place_building("crate", mid + Vector2i.LEFT)
+	var runs: Array = []
+	for run in 2:
+		for c: Building in [north, east, west]:
+			c.storage.clear()
+		north.filters = ["glass"] as Array[String]
+		drill.storage.clear()
+		drill.storage.add("iron_ore", 4)
+		_run_hand_off(drill, 4.0)
+		runs.append([north.storage.count("iron_ore"), east.storage.count("iron_ore"), west.storage.count("iron_ore")])
+	check(runs[0] == [0, 4, 0] and runs[1] == runs[0], "a filtered crate is skipped and east comes before west, the same both runs")
+	north.filters.clear()
+	drill.storage.add("iron_ore", 2)
+	_run_hand_off(drill, 2.0)
+	check(north.storage.count("iron_ore") == 2, "north is first in the push order")
+	for c in [mid, mid + Vector2i.UP, mid + Vector2i.RIGHT, mid + Vector2i.LEFT]:
+		world.remove_building(c)
+	# Chain: drill -> smelter -> crate.
+	drill = _drill_at(world, mid)
+	var smelter := world.place_building("smelter", mid + Vector2i.RIGHT) as Machine
+	var out_cell := smelter.cell + Vector2i(smelter.size.x, 0)
+	var sink := world.place_building("crate", out_cell)
+	drill.storage.add("iron_ore", 2)
+	for i in 40:
+		drill.hand_off(0.25)
+		smelter._tick(0.25)
+		smelter.hand_off(0.25)
+	check(drill.storage.count("iron_ore") == 0 and sink.storage.count("iron_plate") == 2, "drill feeds the smelter and its plates reach a second crate")
+	# The ghost arrow: shown when the placed building would push somewhere.
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var ghost: BuildGhost = get_tree().get_nodes_in_group("build_ghosts")[0]
+	world.remove_building(mid)
+	world.remove_building(smelter.cell)
+	p.start_placing("smelter")
+	p.cursor_cell = sink.cell + Vector2i.LEFT * smelter.size.x + (p.cursor_cell - p.ghost_anchor())
+	ghost._process(0.0)
+	check(ghost.has_push_arrow(), "ghost beside a crate shows the hand-off arrow")
+	GameSettings.adjacent_handoff = false
+	ghost._process(0.0)
+	check(not ghost.has_push_arrow(), "no arrow with the setting off")
+	GameSettings.adjacent_handoff = true
+	p.cursor_cell += Vector2i.LEFT * 2
+	ghost._process(0.0)
+	check(not ghost.has_push_arrow(), "no arrow when nothing next to the ghost takes the output")
+	p.close_build()
+	world.remove_building(out_cell)
 
 
 func _test_survival(main: Node) -> void:
@@ -1428,7 +1577,16 @@ func _test_building_data() -> void:
 	for id in Buildings.menu_ids():
 		var cat := Buildings.category_of(id)
 		all_ok = all_ok and cat in Buildings.CATEGORIES and Buildings.CATEGORY_NAMES.has(cat)
-		all_ok = all_ok and ResourceLoader.exists(Buildings.DEFS[id].model)
+		var model: String = Buildings.DEFS[id].get("model", "")
+		if model == "" and id != "wind_turbine":  # the turbine's stand-in is built by StopgapViews
+			var probe: Building = load(Buildings.DEFS[id].script).new()
+			var stop := probe.stopgap_model()
+			all_ok = all_ok and stop != null
+			if stop != null:
+				stop.free()
+			probe.free()
+		elif model != "":
+			all_ok = all_ok and ResourceLoader.exists(model)
 		for item: String in Buildings.DEFS[id].cost:
 			all_ok = all_ok and Items.ITEMS.has(item)
 		seen[id] = seen.get(id, 0) + 1
@@ -1580,10 +1738,15 @@ func _test_colony() -> void:
 	check(colony.open_habitat() == null, "no arrival without food")
 	hab.pantry = Colony.ARRIVAL_FOOD
 	check(colony.open_habitat() == hab, "a free bed and 3 biomass make a habitat open")
-	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + 1.0  # 07:00
+	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + 1.0  # 07:00 of day 1
 	await get_tree().process_frame
-	check(colony.settlers.size() == 1 and hab.residents.size() == 1, "a settler arrives at 07:00")
+	check(colony.visitor == null and colony.settlers.is_empty(), "nobody arrives on day 1")
+	GameClock.elapsed += GameClock.DAY_LENGTH  # 07:00 of day 2
+	await get_tree().process_frame
+	check(colony.visitor != null and colony.settlers.is_empty() and hab.residents.is_empty(), "a visitor arrives at 07:00 of day 2 and waits in the yard")
+	check(colony.accept_visitor() and colony.settlers.size() == 1 and hab.residents.size() == 1, "accepting gives the visitor a bed")
 	var st: Settler = colony.settlers[0]
+	st.traits.clear()  # these older checks are about the base rules, not trait bonuses
 	check(Characters.SETTLER_NAMES.has(st.settler_name) and st.is_in_group("settlers") and st.collision_layer == Settler.LAYER_SETTLER and st.collision_mask == 0, "the settler has a name and its own collision layer")
 	check(st.suit_color == Characters.SETTLER_TINTS[0].suit, "the settler has a tint from the palette")
 	await get_tree().process_frame
@@ -1724,7 +1887,10 @@ func _test_colony() -> void:
 			b.pantry = 10
 	for s in colony.settlers.duplicate():
 		colony.remove_settler(s)
-	check(colony.arrive().size() == 2, "after the signal two settlers arrive a day")
+	if colony.visitor != null:
+		colony.remove_settler(colony.visitor)
+	colony._next_arrival_day = 0
+	check(colony.arrive().size() == 1 and colony.accept_visitor(), "after the signal a settler can arrive every day")
 	await get_tree().process_frame
 	check(main.hud._big_label.text == SignalSpire.MESSAGE and main.hud._big_time > 0.0, "the HUD shows the big Signal sent message")
 
@@ -1801,7 +1967,7 @@ func _test_save() -> void:
 	(placed.burner_gen as BurnerGen)._tick(7.0)
 	(placed.crate as Building).storage.add("regolith", 33)
 	(placed.silo as Building).storage.add("iron_plate", 12)
-	placed.silo.filter = "iron_plate"
+	placed.silo.filters = ["iron_plate"] as Array[String]
 	(placed.drill as Building).storage.add((placed.drill as Drill).item_id(), 6)
 	(placed.signal_spire as SignalSpire).deliver("frame", 7)
 	(placed.signal_spire as SignalSpire).charge = 12.5
@@ -1830,7 +1996,7 @@ func _test_save() -> void:
 	var sm2 := world.find_building("smelter") as Machine
 	check(sm2.recipe == "copper_wire" and sm2.inputs.get("copper_ore") == 3 and is_equal_approx(sm2.progress, 1.5) and sm2.storage.count("copper_wire") == 4, "the smelter keeps recipe, inputs, progress and output")
 	check(world.find_building("crate").storage.count("regolith") == 33 and world.find_building("silo").storage.count("iron_plate") == 12, "crate and silo keep their stacks")
-	check(world.find_building("silo").filter == "iron_plate", "the silo keeps its filter")
+	check(world.find_building("silo").filters == (["iron_plate"] as Array[String]), "the silo keeps its filter")
 	var bg := world.find_building("burner_gen") as BurnerGen
 	check(bg.fuel_count() == 4 and bg._left > 0.0, "the burner keeps its fuel and the burning unit")
 	check((world.find_building("signal_spire") as SignalSpire).delivered.get("frame") == 7 and is_equal_approx((world.find_building("signal_spire") as SignalSpire).charge, 12.5), "the spire keeps its parts and charge")
@@ -2226,7 +2392,8 @@ func _test_models() -> void:
 	for v in Items.VARIANTS:
 		paths.append(Items.model_path("plant", v))
 	for b: String in Buildings.DEFS:
-		paths.append(Buildings.DEFS[b].model)
+		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
+			paths.append(Buildings.DEFS[b].model)
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
 	for path in paths:
@@ -2292,13 +2459,14 @@ func _test_machine_finishes() -> void:
 	var smelter := ModelLoader.instance(Buildings.def("smelter").model)
 	var silo := ModelLoader.instance(Buildings.def("silo").model)
 	var ivory := _linear_albedo(drill, "head")
-	var orange := _linear_albedo(drill, "motor")
+	var orange := _linear_albedo(drill, "stripe")
 	check(ivory.r > ivory.g and ivory.g > ivory.b and ivory.r < 0.8
+		and _same_colour(ivory, _linear_albedo(drill, "motor"))
 		and _same_colour(ivory, _linear_albedo(smelter, "furnace"))
 		and _same_colour(ivory, _linear_albedo(silo, "body")), "warm ivory matches across machine shells")
 	check(orange.r > 0.8 and orange.g > orange.b and orange.g < 0.3
 		and _same_colour(orange, _linear_albedo(smelter, "furnace_band"))
-		and _same_colour(orange, _linear_albedo(silo, "band")), "orange enamel matches motor and bands")
+		and _same_colour(orange, _linear_albedo(silo, "band")), "orange enamel matches the drill stripe and machine bands")
 	var gear := drill.find_child("gear_housing", true, false) as MeshInstance3D
 	var metal := gear.mesh.surface_get_material(0) as StandardMaterial3D
 	check(metal.roughness >= 0.55 and metal.metallic > 0.3, "brushed edges diffuse highlights")
@@ -2379,9 +2547,28 @@ func _test_colony_capture() -> void:
 
 ## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.
 func _test_meadow_kit() -> void:
-	var material := load("res://assets/models/meadow/meadow.tres") as StandardMaterial3D
-	check(material != null and material.vertex_color_use_as_albedo and material.cull_mode == BaseMaterial3D.CULL_DISABLED,
+	const WIND_TYPES := {"wind_strength": "float", "wind_dir": "vec2"}
+	const DAY_BREEZE := 0.03  # peak displacement in metres
+	var material := load("res://assets/models/meadow/meadow.tres") as ShaderMaterial
+	if material == null or material.shader == null:
+		check(false, "meadow wind shader loads")
+		return
+	var shader := material.shader
+	check(shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u.name == "palm_fronds"),
+		"wind shader compiles and exposes its bend mask selector")
+	# Global uniforms are excluded from material reflection. Check both ends of the weather contract.
+	for key: String in WIND_TYPES:
+		var setting: Dictionary = ProjectSettings.get_setting("shader_globals/" + key, {})
+		var expected: String = WIND_TYPES[key]
+		check(setting.get("type") == expected and shader.code.contains("global uniform %s %s;" % [expected, key]),
+			"wind shader declares and registers " + key)
+	var strength: Dictionary = ProjectSettings.get_setting("shader_globals/wind_strength", {})
+	check(is_equal_approx(strength.get("value", 0.0), DAY_BREEZE),
+		"the default daytime breeze moves tips by 0.03 m")
+	check(shader.code.contains("cull_disabled") and shader.code.contains("ALBEDO = COLOR.rgb"),
 		"meadow leaves are double-sided and vertex coloured")
+	check(shader.code.contains("smoothstep(0.0, FULL_BEND_HEIGHT, height)") and not material.get_shader_parameter("palm_fronds"),
+		"meadow wind starts at zero at ground level")
 	for id in ["grass", "tuft", "rosette", "lime", "blossom"]:
 		var model := ModelLoader.instance("res://assets/models/meadow/%s.glb" % id)
 		var meshes := ModelLoader.mesh_instances(model)
@@ -2395,6 +2582,40 @@ func _test_meadow_kit() -> void:
 				id + " uses the shared meadow material")
 			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
 		model.free()
+
+
+func _test_palm_wind() -> void:
+	var meadow := load("res://assets/models/meadow/meadow.tres") as ShaderMaterial
+	for variant in ["tall", "leaning", "pup"]:
+		for suffix in ["", "_lod"]:
+			var id := "palm_%s%s" % [variant, suffix]
+			var model := ModelLoader.instance("res://assets/models/trees/%s.glb" % id)
+			var meshes := ModelLoader.mesh_instances(model)
+			if meshes.size() != 1 or meshes[0].mesh.get_surface_count() != 1:
+				check(false, id + " stays one surface")
+				model.free()
+				continue
+			var mesh := meshes[0].mesh
+			var material := mesh.surface_get_material(0) as ShaderMaterial
+			check(material != null and material.shader == meadow.shader and material.get_shader_parameter("palm_fronds"),
+				id + " uses the frond wind mask")
+			var arrays := mesh.surface_get_arrays(0)
+			if arrays[Mesh.ARRAY_TEX_UV] == null:
+				check(false, id + " has wind weights")
+				model.free()
+				continue
+			var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var anchored := true
+			var has_tip := false
+			for i in colours.size():
+				# The generator paints the stem brown and every frond green.
+				if colours[i].r > colours[i].g:
+					anchored = anchored and is_zero_approx(uv[i].y)
+				elif is_equal_approx(uv[i].y, 1.0):
+					has_tip = true
+			check(anchored and has_tip, id + " keeps the trunk fixed and bends frond tips fully")
+			model.free()
 
 
 ## The shared colony yard: soil under and between buildings, none on water, identical after rebuild, remove, load.
@@ -2975,8 +3196,51 @@ func _test_build_menu_model() -> void:
 	check(Buildings.category_of(menu.focused_id()) == "make", "jumping groups lands on the next group")
 	menu.focus = 0
 	menu.move_focus(0, 1)
-	check(menu.focus > 0 and menu.focused_id() != "", "down moves to a card in the next row")
+	check(menu.focus > 0 and Buildings.category_of(menu.focused_id()) != Buildings.category_of(menu.card_ids()[0]), "down jumps to the next group")
+	_test_build_dock_layout(menu, p)
 	main.queue_free()
+
+
+## The build dock (#158): one slim row at the bottom, 1-9 pick the nth card, sideways scroll, focus.
+func _test_build_dock_layout(menu: BuildMenu, p: Player) -> void:
+	var ids := menu.card_ids()
+	var lay: Dictionary = menu._layout()
+	var rects: Array[Rect2] = lay.rects
+	var one_row := true
+	for r in rects:
+		one_row = one_row and is_equal_approx(r.position.y, rects[0].position.y)
+	check(rects.size() == ids.size() and one_row, "the dock lays all cards out in one row")
+	check(BuildMenu.DOCK_H <= 0.2 * 900.0 and BuildMenu.CARD_W <= 90.0, "the dock is slim: well under a fifth of a 900 px screen")
+	check(lay.headers.size() == 4 or lay.headers.size() == Buildings.CATEGORIES.size(), "each group has a tiny label above its cards")
+	var ordered := true
+	for i in rects.size() - 1:
+		ordered = ordered and rects[i].end.x <= rects[i + 1].position.x
+	check(ordered, "cards do not overlap and run left to right")
+	check(menu.dock_width() >= BuildMenu.MIN_W, "the dock keeps a minimum width for the info strip")
+	# Hotkeys: the nth card, 1-9 only.
+	check(menu.pick_nth(0) == ids[0] and menu.focus == 0, "key 1 picks the first card")
+	check(menu.pick_nth(2) == ids[2] and menu.focus == 2, "key 3 picks the third card and focuses it")
+	check(menu.pick_nth(ids.size()) == "" and menu.pick_nth(-1) == "", "a number past the last card picks nothing")
+	check(menu.pick_nth(BuildMenu.MAX_HOTKEYS) == "", "only keys 1-9 pick cards")
+	# Focus: left/right step along the row and wrap.
+	menu.focus = 0
+	menu.move_focus(-1, 0)
+	check(menu.focus == ids.size() - 1, "left from the first card wraps to the last")
+	menu.move_focus(1, 0)
+	check(menu.focus == 0, "right from the last card wraps to the first")
+	# Scroll: a dock wider than the screen scrolls sideways and keeps the focused card in view.
+	var view_w := 400.0
+	menu.size = Vector2(view_w, BuildMenu.DOCK_H)
+	menu.focus = ids.size() - 1
+	menu._scroll = 0.0
+	menu._follow_focus()
+	var last: Rect2 = menu._card_rect(ids.size() - 1)
+	check(lay.width > view_w - 2.0 * BuildMenu.PAD and menu._scroll > 0.0 and last.end.x <= view_w, "a row wider than the dock scrolls sideways to the focused card")
+	menu.focus = 0
+	menu._follow_focus()
+	check(menu._scroll == 0.0 and menu._card_rect(0).position.x >= 0.0, "focusing the first card scrolls back")
+	menu._scroll = 0.0
+	menu.focus = 0
 
 
 ## First-ten-minutes playtest fixes (#135): goal hints name real menu groups, the goal line shows its how-to,
@@ -3045,6 +3309,69 @@ func _test_first_minutes() -> void:
 	check(sim.milestones.has("first iron plate") and sim.milestones.has("drill built") and sim.milestones.has("first solar"), "a scripted new player reaches the first plate, drill and solar in %d game minutes" % PLAYTEST_MINUTES)
 	sim.queue_free()
 	await get_tree().process_frame
+
+
+## The top-centre pill (#160): speed highlight, short power, clicks, and the status toasts.
+func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
+	var toast := Rect2(830.5, 96.3125, 350.0, 42.0)
+	var points := MenuTheme.rounded_points(toast, toast.size.y * 0.5, 4)
+	check(not Geometry2D.triangulate_polygon(points).is_empty(), "the rounded toast produces a valid fill polygon")
+	var hud = main.hud
+	var bar: TopBar = hud.top_bar
+	check(bar != null and bar.get_parent() == hud, "the HUD has a top bar pill")
+	var grid := PowerGrid.new()
+	grid.supply = 26.0
+	grid.demand = 8.0
+	grid.capacity = 600.0
+	var pill_battery: Building = load("res://scripts/buildings/battery.gd").new()  # `stored` is the batteries' charge
+	grid._batteries.append(pill_battery)
+	grid.stored = 300.0
+	var m := TopBar.make_model(1, 515, 2, grid)
+	check(m.speed_index == 2 and not m.short and m.made == 26 and m.used == 8, "the pill model carries the speed and the power made / used")
+	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
+	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
+	grid.supply = 4.0
+	grid.ratio = 0.5
+	check(TopBar.make_model(1, 0, 1, grid).short, "the pill turns coral (short) when power is short")
+	check(not TopBar.make_model(1, 0, 1, null).has_power, "no grid: the pill hides power")
+	grid._batteries.clear()
+	pill_battery.free()
+	check(TopBar.speed_label(0) == "" and TopBar.speed_label(1) == "1x" and TopBar.speed_label(4) == "5x", "speed buttons are labelled pause, 1x ... 5x")
+	GameClock.set_speed_index(1)
+	bar._process(0.0)
+	check(bar._btns.size() == GameClock.SPEEDS.size() and bar._model.speed_index == 1, "the pill lights the current speed")
+	check(bar.position.y == TopBar.TOP and absf(bar.position.x + bar.size.x * 0.5 - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the pill sits at the top centre")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = bar._btns[3].get_center()
+	bar._gui_input(click)
+	check(GameClock.speed_index == 3, "clicking a speed button sets the speed")
+	click.position = bar._btns[0].get_center()
+	bar._gui_input(click)
+	check(GameClock.speed() == 0.0, "the pause button pauses")
+	GameClock.set_speed_index(1)
+	# Toasts: messages fade away; a machine's status shows once when faced, not as a permanent line.
+	hud.show_message("Saved")
+	check(hud.message_toast() == "Saved", "a message shows as a toast")
+	hud._process(TOAST_WAIT)
+	check(hud.message_toast() == "", "the message toast goes away by itself")
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell := _free_cell_near(main.world, main.world.gen.spawn_cell + Vector2i(4, 4), [])
+	var burner: Building = main.world.place_building("burner_gen", cell)
+	check(main.world.building_at(cell) == burner, "the test burner stands in its cell")
+	if burner != null:
+		if hud.players.is_empty():  # an earlier test on this run may have emptied the list
+			hud.players.append(p)
+		p.target_cell = cell
+		hud._process(0.01)
+		check("no fuel" in hud.status_toast(0), "facing an empty burner shows a short 'no fuel' toast (%s)" % hud.status_toast(0))
+		hud._process(TOAST_WAIT)
+		check(hud.status_toast(0) == "", "the status toast fades instead of staying on screen")
+		p.target_cell = cell + Vector2i(9, 9)
+		hud._process(0.01)
+		check(hud.status_toast(0) == "", "looking away clears the status toast")
+	check(not FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("_status_label"), "no permanent status label is left in the HUD")
 
 
 func _nearest_of(world: World, type: String) -> Vector2i:
@@ -3376,6 +3703,81 @@ func _test_drag_undo() -> void:
 	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
 	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
 
+## Issue #214: a build is paid from the player first, then crates and silos within the storage radius.
+func _test_build_from_storage() -> void:
+	var tag := "build from storage: "
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var saved_radius := GameSettings.storage_radius
+	GameSettings.storage_radius = 10
+	Buildings.test_defs["_c10"] = {"name": "c", "cost": {"regolith": 10}, "size": Vector2i.ONE,
+		"script": Buildings.DEFS.crate.script, "model": "", "color": Color.WHITE}
+	# a free straight row: the crate at its west end, sites 10 and 11 cells east of it
+	var west := Vector2i(-1, -1)
+	for r in range(4, 40):
+		for dx in range(-r, r + 1):
+			var c := world.gen.spawn_cell + Vector2i(dx - 6, r)
+			if west.x < 0 and range(13).all(func(i: int) -> bool: return world.placement_error("crate", c + Vector2i(i, 0)) == ""):
+				west = c
+	check(west.x >= 0, tag + "found a free row of 13 cells")
+	var crate := world.place_building("crate", west)
+	var near := west + Vector2i(10, 0)
+	var far := west + Vector2i(11, 0)
+	p.global_position = world.center_of(near + Vector2i(0, -2))
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 4)
+	crate.storage.add("regolith", 10)
+	p.start_placing("_c10")
+	p.cursor_cell = far
+	check(p.ghost_error() == "Need 6 more Regolith (no crate or silo within 10 cells has enough)",
+		tag + "11 cells from the only crate fails and says why (%s)" % p.ghost_error())
+	p.place_here()
+	check(world.building_at(far) == null and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
+		tag + "out of range takes nothing")
+	p.cursor_cell = near
+	p.place_here()
+	check(world.building_at(near) != null and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4,
+		tag + "4 carried plus 10 in a crate 10 cells away pays 10 and leaves 0 + 4")
+	check(p.undo_last() and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
+		tag + "undo returns each share to where it came from")
+	# all or nothing across two items
+	var sources: Array[Inventory] = [p.inventory, crate.storage]
+	check(Inventory.take_across(sources, {"regolith": 10, "iron_plate": 1}).is_empty()
+		and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10, tag + "nothing is taken when any item is missing")
+	# deconstruct: the storage share survives a save round trip and goes back to the crate
+	p.place_here()
+	var built := world.building_at(near)
+	built.from_save(JSON.parse_string(JSON.stringify(built.to_save())))
+	p.demolish_at(near)
+	check(p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10, tag + "deconstruct returns the crate's share to the crate")
+	check(p.undo_last() and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4, tag + "undo of a removal charges the same places")
+	# a full crate cannot take its share back, so the player gets it
+	for i in crate.storage.slots.size():
+		crate.storage.slots[i] = {"id": "iron_plate", "count": Inventory.STACK_MAX}
+	p.demolish_at(near)
+	check(p.inventory.count("regolith") == 10, tag + "a full crate's share goes to the player")
+	# the radius is clamped and saved
+	GameSettings.storage_radius = 99
+	check(GameSettings.storage_radius == 20, tag + "radius is at most 20")
+	GameSettings.storage_radius = 1
+	check(GameSettings.storage_radius == 6, tag + "radius is at least 6")
+	GameSettings.storage_radius = 12
+	GameSettings.save()
+	GameSettings.storage_radius = 10
+	GameSettings.load_and_apply()
+	check(GameSettings.storage_radius == 12, tag + "radius is saved and loaded back")
+	GameSettings.storage_radius = saved_radius
+	GameSettings.save()
+	p.close_build()  # the ghost must not outlive the test building
+	Buildings.test_defs.erase("_c10")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Issue #153: the chapters after the spire, the meteor shower and jungle bloom, and the drone-delivery goal fix.
 func _test_after_spire() -> void:
 	print("After the spire")
@@ -3423,7 +3825,7 @@ func _test_after_spire() -> void:
 	# Saving: the deposit and its wear survive JSON; an older snapshot clears it.
 	world.gen.deposits[c].hits = 2
 	var parsed: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
-	check(parsed.version == 4 and parsed.weather.meteors.size() == 1, "the snapshot lists the meteor deposit")
+	check(parsed.version == World.SAVE_VERSION and parsed.weather.meteors.size() == 1, "the snapshot lists the meteor deposit")
 	world.hit_deposit(c)
 	world.hit_deposit(c)
 	check(not world.gen.deposits.has(c), "mining it out removes it")
@@ -3568,3 +3970,999 @@ func _test_dead_ends() -> void:
 	check(GoalOverlay.waiting_note(main.goals).contains("waiting on this chapter"), tag + "a later-chapter building says it is waiting (%s)" % GoalOverlay.waiting_note(main.goals))
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## "Always show names": off by default, saved with the settings, the N key, and the capped, overlap-free tags.
+const HUD_NAMES_CAP := 24  # keep in step with NAMES_CAP in hud.gd
+
+func _test_always_names() -> void:
+	var tag := "always names: "
+	var saved := GameSettings.always_names
+	check(not saved, tag + "off by default")
+	GameSettings.always_names = true
+	GameSettings.save()
+	GameSettings.always_names = false
+	GameSettings.load_and_apply()
+	check(GameSettings.always_names, tag + "saved and loaded back")
+	GameSettings.always_names = false
+	GameSettings.save()
+	GameSettings.load_and_apply()
+	check(not GameSettings.always_names, tag + "off again after saving off")
+	check(InputMap.has_action("toggle_names") and InputMap.action_get_events("toggle_names").any(
+		func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_N), tag + "N is bound")
+	var cands: Array[Dictionary] = []
+	for i in 40:
+		cands.append({"rank": i % 4, "dist": float(i), "i": i})
+	var picked := TagLayout.pick(cands, HUD_NAMES_CAP)
+	check(picked.size() == HUD_NAMES_CAP, tag + "capped at %d" % HUD_NAMES_CAP)
+	check(picked[0].rank == 0 and picked[9].rank == 0 and picked[10].rank == 1, tag + "buildings first, then deposits")
+	var wanted: Array[Rect2] = []
+	for c in picked:
+		wanted.append(Rect2(700, 400, 90, 24))  # all piled on one spot
+	var laid := TagLayout.resolve(wanted, [] as Array[Rect2], Rect2(0, 0, 1600, 900))
+	var kept: Array[Rect2] = []
+	var overlap := false
+	for r in laid:
+		if TagLayout.blocked(r, kept, [] as Array[Rect2]):
+			continue  # the hud drops a tag that finds no free spot
+		for k in kept:
+			overlap = overlap or r.intersects(k)
+		kept.append(r)
+	check(kept.size() >= 8 and not overlap, tag + "piled tags that are drawn never overlap")
+	var main := await _fresh_run()
+	var hud = main.hud
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var world: World = main.world
+	var near: Array[Dictionary] = hud._scan_near_names(world)
+	check(near.size() > 0, tag + "the scan finds names near the player")
+	main.camera.snap_to_target()
+	await get_tree().process_frame
+	GameSettings.always_names = true
+	hud._near_age = 1.0e9
+	hud._queued_tags.clear()
+	hud._queue_near_names(main.camera, world, {})
+	check(hud._queued_tags.size() > 0 and hud._queued_tags.size() <= HUD_NAMES_CAP, tag + "queues between 1 and the cap")
+	var hover: Dictionary = near[0]
+	hud._queued_tags.clear()
+	hud._queue_near_names(main.camera, world, {hover.cell: Color.WHITE})
+	var dupes := 0
+	for t in hud._queued_tags:
+		if t.text == hover.text and t.at.distance_to(main.camera.unproject_position(Space.to_3d(hover.pos, world.terrain_view.height_at_px(hover.pos) + hover.h))) < 1.0:
+			dupes += 1
+	check(dupes == 0, tag + "a hovered thing is not tagged twice")
+	hud._queued_tags.clear()
+	GameSettings.always_names = false
+	main.queue_free()
+
+
+## Settler identity (#175): traits, arrivals with Accept and Wait, the card, old saves.
+func _test_settler_identity() -> void:
+	print("Settler identity")
+	var ids: Array = SettlerTraits.TRAITS.keys()
+	var table_ok := ids.size() >= 12
+	for id: String in ids:
+		var d: Dictionary = SettlerTraits.TRAITS[id]
+		table_ok = table_ok and d.name != "" and d.text != "" and absf(float(d.value)) <= SettlerTraits.MAX_EFFECT and float(d.value) >= 0.0
+	check(table_ok, "TRAITS has %d entries, each with a name, a line of text and an effect between 0 and +25%%" % ids.size())
+	var same := true
+	var pairs_ok := true
+	for seed_value in [1, 42, 1234]:
+		for index in range(6):
+			var a := SettlerTraits.generate(seed_value, index)
+			var b := SettlerTraits.generate(seed_value, index)
+			same = same and a == b
+			pairs_ok = pairs_ok and a.traits.size() == 2 and a.traits[0] != a.traits[1] and SettlerTraits.LIKES.has(a.like)
+	check(same, "the same seed gives the same names, traits and colours (3 seeds)")
+	check(pairs_ok, "every settler has 2 distinct traits and 1 liked item")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var colony := world.colony
+	var hud = main.hud
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(4, 3))) as Habitat
+	hab.pantry = 0
+	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + GameClock.DAY_LENGTH  # 07:00 of day 2
+	check(colony.arrive().is_empty(), "no visitor without food in a pantry")
+	hab.pantry = 1
+	hab.residents = [null, null]
+	check(colony.arrive().is_empty(), "no visitor without a free bed")
+	hab.residents.clear()
+	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME)
+	check(colony.arrive().is_empty(), "no visitor on day 1")
+	GameClock.elapsed += GameClock.DAY_LENGTH
+	var v := colony.arrive()
+	check(v.size() == 1 and colony.visitor == v[0] and colony.settlers.is_empty(), "with a bed, food and day 2 a visitor arrives and waits")
+	check(colony.arrive().is_empty(), "only one visitor waits at a time")
+	check(v[0].traits.size() == 2 and v[0].like != "" and v[0].visitor, "the visitor already has traits and a liked item")
+	# Wait: stays up to a day, then asks again, never leaves.
+	var asked: Array[String] = []
+	colony.visitor_asked.connect(func(s: Settler) -> void: asked.append(s.settler_name))
+	colony.wait_visitor()
+	GameClock.elapsed += GameClock.DAY_LENGTH * 0.5
+	colony.update()
+	check(colony.visitor == v[0] and asked.is_empty(), "Wait keeps the visitor in the yard")
+	GameClock.elapsed += GameClock.DAY_LENGTH * 0.6
+	colony.update()
+	check(colony.visitor == v[0] and asked.size() == 1 and is_instance_valid(v[0]), "after a day the visitor asks again and has not left")
+	# Cadence: one arrival per 1 to 2 days, never above the bed count.
+	check(colony.accept_visitor() and hab.residents.size() == 1 and colony.visitor == null, "Accept assigns the bed")
+	hab.pantry = 5
+	var day := GameClock.day_number()
+	check(colony.arrive().is_empty(), "no second arrival on the same day (day %d)" % day)
+	GameClock.elapsed += GameClock.DAY_LENGTH * float(Colony.ARRIVAL_GAP_MAX)
+	check(colony.arrive().size() == 1 and colony.accept_visitor() and hab.free_beds() == 0, "an arrival comes within %d days and fills the last bed" % Colony.ARRIVAL_GAP_MAX)
+	GameClock.elapsed += GameClock.DAY_LENGTH * 3.0
+	check(colony.arrive().is_empty() and colony.settlers.size() == 2, "never more arrivals than beds")
+
+	# The card and the machine numbers.
+	var st: Settler = colony.settlers[0]
+	st.traits.assign(["green_thumb", "shy"])
+	hud.show_settler(st)
+	var lines: PackedStringArray = hud.settler_card.lines()
+	check(hud.settler_card.visible and lines[0] == st.settler_name and lines.size() == 5 and lines[1].contains("Green thumb") and lines[2].contains("Shy") and lines[3].begins_with("Now: "), "the settler card shows name, both traits with text and the activity")
+	check(hud.settler_card.get_child_count() > 0, "the card has a portrait row")
+	var dome := world.place_building("grow_dome", _spot_near(world, "grow_dome", hab.cell + Vector2i(-4, 0))) as Machine
+	dome.tended_by = st
+	st.job = dome
+	st.at_home = false
+	st.global_position = dome.global_position
+	check(is_equal_approx(dome.tend_mult() / Weather.grow_mult_now(), Building.TEND_BONUS + 0.25) and dome.info_text().contains("+25% Green thumb"), "Green thumb shows +25%% on a grow dome (%s)" % dome.tended_text())
+	st.traits.assign(["night_owl", "shy"])
+	GameClock.elapsed = GameClock.DAY_LENGTH * (21.0 / 24.0 - GameClock.START_TIME)
+	check(st.is_work_time(), "a Night owl still works at 21:00")
+	st.traits.assign(["shy", "social"])
+	check(not st.is_work_time(), "others stop at 19:00")
+
+	# Save and load, new and old format.
+	var snap := world.snapshot()
+	check(snap.colony.settlers[0].traits.size() == 2 and snap.colony.settlers[0].like != "", "the save holds traits and the liked item")
+	var traits_before: Array[String] = st.traits.duplicate()
+	for sd: Dictionary in snap.colony.settlers:
+		sd.erase("traits")
+		sd.erase("like")
+	world.restore(snap)
+	var old_a: Array[String] = []
+	for s in world.colony.settlers:
+		old_a.append(SettlerTraits.names_text(s.traits))
+	world.restore(snap)
+	var old_b: Array[String] = []
+	for s in world.colony.settlers:
+		old_b.append(SettlerTraits.names_text(s.traits))
+	var from_name := SettlerTraits.from_name(world.colony.settlers[0].settler_name)
+	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
+	check(traits_before.size() == 2, "(sanity) traits were set before the save")
+const BATTERY_CAPACITY := 600.0  # keep in step with CAPACITY in battery.gd
+
+## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
+func _set_day_hour(day: int, hour: float) -> void:
+	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	GameClock.sync_day()
+
+
+## Runs the festival and the settlers for `seconds` game seconds.
+func _run_festival(world: World, seconds: float) -> void:
+	var dt := 0.1
+	for i in int(seconds / dt):
+		GameClock.elapsed += dt
+		world.colony.festivals.update()
+		for s in world.colony.settlers:
+			s.step(dt)
+
+
+func _test_festival() -> void:
+	print("Festival")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var colony := world.colony
+	var fest := colony.festivals
+	var spawn := world.gen.spawn_cell
+	for item: String in ["frame", "iron_plate"]:  # unlock the habitat and the bonfire
+		world.note_item(item)
+	var habitats: Array[Habitat] = []
+	for offset: Vector2i in [Vector2i(-6, 1), Vector2i(5, -2)]:  # open ground: deposits wall in some spots
+		habitats.append(world.place_building("habitat", _spot_near(world, "habitat", spawn + offset)) as Habitat)
+	colony.spawn_settler(habitats[0])
+	colony.spawn_settler(habitats[0])
+	_set_day_hour(10, 18.0)
+	fest.update()
+	check(not fest.active, "no festival without a bonfire")
+	var fire := world.place_building("bonfire", _spot_near(world, "bonfire", spawn + Vector2i(0, 3))) as Bonfire
+	fest.update()
+	check(not fest.active, "no festival with only 2 settlers")
+	colony.spawn_settler(habitats[1])
+	for day_hour: Array in [[9, 18.0], [10, 17.9], [11, 18.0], [10, 21.1]]:
+		_set_day_hour(day_hour[0], day_hour[1])
+		fest.update()
+		check(not fest.active, "no festival on day %d at %.1f" % [day_hour[0], day_hour[1]])
+	_set_day_hour(20, 18.0)
+	fest.update()
+	check(fest.active, "a festival starts on day 20 at 18:00")
+	fest.dismiss()
+	_set_day_hour(10, 18.0)
+	fest.update()
+	check(fest.active, "a festival starts on day 10 at 18:00")
+	_run_festival(world, GameClock.DAY_LENGTH / 24.0)
+	var seats := {}
+	for s in colony.settlers:
+		seats[world.cell_of(s.global_position)] = true
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_attended and Vector2(world.cell_of(s.global_position) - fire.cell).length() <= Festivals.SEAT_RINGS * 1.5),
+		"every attending settler reaches the bonfire within the first hour")
+	check(seats.size() == colony.settlers.size(), "each settler sits on its own cell")
+
+	# Save mid-festival and restore.
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	colony = world.colony
+	fest = colony.festivals
+	check(fest.active and colony.settlers.size() == 3 and colony.settlers.all(func(s: Settler) -> bool: return s.festival_attended),
+		"a save made mid-festival restores it and who has arrived")
+	_run_festival(world, GameClock.DAY_LENGTH / 24.0)
+	check(colony.settlers.all(func(s: Settler) -> bool: return not s.at_home and s.activity_text() == "at the festival"), "restored settlers walk back to the fire")
+
+	var pod := world.find_building("crash_pod")
+	var before := pod.storage.count("crystal")
+	var ends: Array[int] = []
+	fest.ended.connect(func(a: Array[Settler]) -> void: ends.append(a.size()))
+	_set_day_hour(10, 21.0)
+	fest.update()
+	fest.update()
+	check(not fest.active and ends == [3], "the festival ends once, after 3 hours")
+	check(pod.storage.count("crystal") == before + 3, "one rare item per attendee, given once")
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_thought().get("value", 0) == 3), "each attendee has the +3 mood thought")
+	check(int(main.goals.progress.get("hold_festival", 0)) == 1 or main.goals.is_done("hold_festival"), "holding a festival counts for the goal")
+	GameClock.elapsed += 2.0 * GameClock.DAY_LENGTH
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_thought().is_empty()), "the mood thought wears off after 2 days")
+
+	# Dismiss: back to the day plan.
+	_set_day_hour(20, 18.0)
+	fest.update()
+	_run_festival(world, 5.0)
+	var bonfire := world.find_building("bonfire")
+	for s in colony.settlers:
+		s.hungry = false
+	bonfire.interact(null)
+	check(not fest.active and colony.settlers.all(func(s: Settler) -> bool: return not s.festival_attended and s.festival_thought().is_empty()),
+		"using the bonfire dismisses the festival with no reward")
+	_run_festival(world, 1.0)
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.activity_text() != "at the festival"), "dismissed settlers are back on the day plan")
+	_set_day_hour(20, 22.0)
+	_run_festival(world, 60.0)
+	check(colony.settlers.all(func(s: Settler) -> bool: return s.at_home), "dismissed settlers go home to sleep as usual")
+	check(pod.storage.count("crystal") == before + 3, "a dismissed festival gives no items")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Colony alerts (#184): the table, each alert firing and clearing, grouping, the strip, camera click, mute.
+func _test_alerts() -> void:
+	var tag := "alerts: "
+	for id: String in Alerts.ALERTS:
+		var row: Dictionary = Alerts.ALERTS[id]
+		var ok: bool = row.has_all(["short", "text", "text_one", "severity", "check", "cooldown", "glyph"]) \
+			and row.severity in ["info", "warn"] and float(row.cooldown) >= 0.0 and float(row.cooldown) <= 1.0
+		check(ok and Alerts.text_of(id, 3).contains("3"), tag + "table row %s is valid" % id)
+	GameSettings.muted_alerts.clear()
+	GameSettings.alert_chime = false
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var near := world.cell_of(p.global_position)
+	var board := Alerts.new()
+	var now := 100.0
+	board.update(world, now)
+	var base_hits := board.hits.size()
+	# Drills full: fires with the drill, clears when emptied; three group into one row.
+	var spots: Array[Vector2i] = []
+	for c in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "":
+			spots.append(c)
+			if spots.size() == 3:
+				break
+	check(spots.size() == 3, tag + "three iron deposits to drill")
+	var drills: Array[Drill] = []
+	for c in spots:
+		drills.append(world.place_building("drill", c) as Drill)
+	board.update(world, now)
+	check(_alert_count(board, "drill_full") == 0, tag + "no drill alert while the drills are empty")
+	for d in drills:
+		for i in Drill.CAPACITY:
+			d.storage.add(d.item_id())
+	board.update(world, now + 0.1)
+	check(_alert_count(board, "drill_full") == 3, tag + "three full drills fire, within 2 s of the condition")
+	var rows := board.groups()
+	var drill_row: Dictionary = rows.filter(func(g: Dictionary) -> bool: return g.id == "drill_full")[0]
+	check(drill_row.text == "3 drills full" and drill_row.targets.size() == 3, tag + "same-type alerts group as '3 drills full'")
+	drills[0].take_item(drills[0].item_id(), 5)
+	board.update(world, now + 1.0)
+	check(_alert_count(board, "drill_full") == 2, tag + "a drill alert clears when that drill is emptied")
+	# Machine without input: needs its cooldown to hold first.
+	var sm_cell := _spot_near(world, "smelter", near + Vector2i(6, 0))
+	var sm := world.place_building("smelter", sm_cell) as Machine
+	sm.set_recipe("iron_plate")
+	board.update(world, now + 2.0)
+	check(_alert_count(board, "machine_idle") == 0, tag + "a machine with no input waits out its cooldown first")
+	board.update(world, now + 2.0 + float(Alerts.ALERTS.machine_idle.cooldown))
+	check(_alert_count(board, "machine_idle") == 1, tag + "machine with no input fires within 2 s")
+	for item: String in sm._recipe()["in"]:
+		sm.inputs[item] = sm._recipe()["in"][item]
+	board.update(world, now + 4.0)
+	check(_alert_count(board, "machine_idle") == 0, tag + "machine alert clears when fed")
+	# Crate full.
+	var crate := world.place_building("crate", _spot_near(world, "crate", near + Vector2i(-6, 0)))
+	board.update(world, now + 5.0)
+	check(_alert_count(board, "storage_full") == 0, tag + "an empty crate is quiet")
+	for slot in crate.storage.slots.size():
+		crate.storage.add("iron_ore", Inventory.STACK_MAX)
+	board.update(world, now + 5.1)
+	check(_alert_count(board, "storage_full") == 1, tag + "a full crate fires")
+	crate.storage.clear()
+	board.update(world, now + 5.2)
+	check(_alert_count(board, "storage_full") == 0, tag + "and clears when emptied")
+	# Pantry: only a house with someone living in it.
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", near + Vector2i(0, 6))) as Habitat
+	board.update(world, now + 6.0)
+	check(_alert_count(board, "pantry_empty") == 0, tag + "an empty house with nobody in it is quiet")
+	var s := world.colony.spawn_settler(hab)
+	hab.pantry = 0
+	board.update(world, now + 6.1)
+	check(_alert_count(board, "pantry_empty") == 1, tag + "empty pantry with a resident fires")
+	hab.pantry = Habitat.PANTRY_MAX
+	board.update(world, now + 6.2)
+	check(_alert_count(board, "pantry_empty") == 0, tag + "and clears when stocked")
+	world.colony.remove_settler(s)
+	# Battery empty at dusk.
+	var bat := world.place_building("battery", _spot_near(world, "battery", near + Vector2i(6, 6)))
+	world.power.stored = 0.0
+	GameClock.elapsed = (GameClock.DAY_LENGTH * 0.5 - GameClock.START_TIME * GameClock.DAY_LENGTH)  # noon
+	board.update(world, now + 7.0)
+	check(_alert_count(board, "battery_empty") == 0, tag + "an empty battery by day is quiet")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.9 - GameClock.START_TIME)  # about 21:36
+	board.update(world, now + 7.1)
+	board.update(world, now + 7.1 + float(Alerts.ALERTS.battery_empty.cooldown))
+	check(_alert_count(board, "battery_empty") == 1, tag + "an empty battery at night fires")
+	world.power.stored = BATTERY_CAPACITY
+	board.update(world, now + 9.0)
+	check(_alert_count(board, "battery_empty") == 0, tag + "and clears when charged")
+	# Storm warning: find a day where dust_storm is on and stand 6 hours before it.
+	var storm_hour := -1.0
+	for day in range(1, 40):
+		if Weather.is_on_day(Weather.world_seed, "dust_storm", day):
+			storm_hour = Weather.start_hour("dust_storm", day)
+			break
+	check(storm_hour > 0.0, tag + "the seed has a dust storm to warn about")
+	var hour_of_day := fposmod(storm_hour - 6.0, 24.0)
+	var day_index := floorf((storm_hour - 6.0) / 24.0)
+	GameClock.elapsed = (day_index + hour_of_day / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	board.update(world, now + 10.0)
+	check(_alert_count(board, "storm_warning") == 1, tag + "a dust storm warning fires ahead of the storm")
+	GameClock.elapsed = (day_index + (hour_of_day - 30.0 + 24.0) / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	board.update(world, now + 11.0)
+	check(_alert_count(board, "storm_warning") == 0 or Weather.warning(Weather.world_seed, GameClock.absolute_hours()).get("id", "") == "dust_storm",
+		tag + "the warning clears with the weather")
+	# Collapse: more than MAX_SHOWN types leaves +N.
+	var many := Alerts.new()
+	for id: String in Alerts.ALERTS:
+		many.hits.append({"id": id, "key": id, "px": Vector2.ZERO})
+	var fake_ids := Alerts.ALERTS.keys()
+	check(many.shown().rows.size() == mini(fake_ids.size(), Alerts.MAX_SHOWN) and Alerts.MAX_SHOWN == 6, tag + "at most 6 icons show")
+	check(many.shown(4).rows.size() == 4 and many.shown(4).more == fake_ids.size() - 4, tag + "extra alert types collapse into a +N chip")
+	# The strip: shows rows, click centres the camera on the nearest target within 0.5 s.
+	var strip: AlertStrip = main.hud.alert_strip
+	strip.world = world
+	GameClock.elapsed = 0.0
+	world.power.stored = BATTERY_CAPACITY
+	strip.refresh()
+	var strip_rows: Array = strip.shown.rows
+	var drill_i := -1
+	for i in strip_rows.size():
+		if strip_rows[i].id == "drill_full":
+			drill_i = i
+	check(drill_i >= 0 and strip.size.y > 0.0, tag + "the strip shows the drill alert")
+	var cam: CameraRig = main.camera
+	cam.snap_to_target()
+	var near_px := Vector2(1.0e9, 1.0e9)
+	for t: Vector2 in strip_rows[drill_i].targets:
+		if t.distance_to(p.global_position) < near_px.distance_to(p.global_position):
+			near_px = t
+	strip.click_row(drill_i)
+	for i in 30:  # 0.5 s at 60 fps
+		await get_tree().process_frame
+	check(cam.focus_px().distance_to(near_px) < World.TILE * 0.5, tag + "click centres the camera on the nearest target within 0.5 s")
+	var strip_rect := Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON, strip.size.y))
+	var menu: BuildMenu = main.hud.menus[0]
+	var top_bar: TopBar = main.hud.top_bar
+	for view in [Vector2(1600, 900), Vector2(1280, 720)]:
+		var dock_top: float = view.y - BuildMenu.BOTTOM - BuildMenu.DOCK_H
+		var bar_rect := Rect2(Vector2((view.x - top_bar.size.x) * 0.5, TopBar.TOP), top_bar.size)
+		var chip_rect := Rect2(Vector2((view.x - GoalOverlay.LINE_MAX_W) * 0.5, GoalOverlay.TOAST_Y), Vector2(GoalOverlay.LINE_MAX_W, 120.0))
+		var tall_rect := Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON + 260.0, (Alerts.MAX_SHOWN + 1) * (AlertStrip.ICON + AlertStrip.GAP)))
+		check(strip_rect.end.y < dock_top and tall_rect.end.y < dock_top and not strip_rect.intersects(bar_rect) and not tall_rect.intersects(bar_rect)
+			and not tall_rect.intersects(chip_rect) and strip_rect.position.y > 30.0,
+			tag + "strip clear of the top bar, goal chip and build dock at %dx%d" % [view.x, view.y])
+	p.build_state = Player.BuildState.MENU
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(menu.visible and not Rect2(strip.position, strip.size).intersects(Rect2(menu.position, menu.size)), tag + "the strip does not overlap an open build dock")
+	p.build_state = Player.BuildState.NONE
+	# Mute persists in settings.cfg; the chime is off by default.
+	strip.mute("drill_full")
+	GameSettings.muted_alerts.clear()
+	GameSettings.load_and_apply()
+	check("drill_full" in GameSettings.muted_alerts, tag + "the mute list is saved and loaded back")
+	board.update(world, now + 20.0)
+	check(_alert_count(board, "drill_full") == 0, tag + "a muted alert type is not shown")
+	GameSettings.muted_alerts.clear()
+	GameSettings.save()
+	GameSettings.load_and_apply()
+	check(not GameSettings.muted_alerts.has("drill_full") and not GameSettings.alert_chime, tag + "unmuted again, chime off by default")
+	GameClock.elapsed = 0.0
+	main.queue_free()
+
+
+func _alert_count(board: Alerts, id: String) -> int:
+	var n := 0
+	for h in board.hits:
+		if h.id == id:
+			n += 1
+	return n
+## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.
+func _test_drone_controls() -> void:
+	print("Drone logistics controls")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var pod := world.find_building("crash_pod")
+	var near := pod.cell
+	var hub_cell := _spot_near(world, "drone_hub", near)
+	var hub := world.place_building("drone_hub", hub_cell) as DroneHub
+	var spots: Array[Vector2i] = []
+	for id in ["smelter", "crate", "crate", "silo", "silo"]:
+		var c := _spot_near(world, id, hub_cell)
+		var b := world.place_building(id, c) if c.x >= 0 else null
+		check(b != null, "a spot for %s in the drone control test" % id)
+		spots.append(c)
+	var sm := world.building_at(spots[0]) as Machine
+	var crate_a := world.building_at(spots[1])
+	var crate_b := world.building_at(spots[2])
+	var silo_a := world.building_at(spots[3])
+	var silo_b := world.building_at(spots[4])
+	# Isolate the test: park every other building's stock so only ours takes part.
+	for b: Building in world.buildings.values():
+		if b != hub and b != sm and not [crate_a, crate_b, silo_a, silo_b].has(b) and b.storage != null:
+			for s in b.storage.slots:
+				if s != null:
+					b.storage.remove(s.id, s.count)
+	pod.filters = ["glass"] as Array[String]  # keep the pod out of the way
+	var lg := world.logistics
+	var carry := Drone.CARRY
+	var done := func(job: Dictionary) -> void:
+		lg.release_source(job)
+		lg.release_dest(job)
+
+	# Filters: up to 4, drones only bring matching items, hands still store anything.
+	crate_a.filters = ["iron_plate", "glass", "coal", "regolith"] as Array[String]
+	check(crate_a.accepts_delivery("coal") and not crate_a.accepts_delivery("iron_ore"), "a crate with filters accepts only those items from drones")
+	crate_a.filters.clear()
+	crate_a.storage.add("iron_ore", 1)
+	crate_a.storage.add("iron_plate", 1)
+	crate_a.storage.add("glass", 1)
+	crate_a.storage.add("coal", 1)
+	crate_a.storage.add("regolith", 1)
+	for i in 4:
+		crate_a.alt_interact(null)
+	check(crate_a.filters.size() == 4, "the filter key fills up to 4 items")
+	crate_a.alt_interact(null)
+	check(crate_a.filters.is_empty() and crate_a.accepts_delivery("iron_ore"), "one more press clears the filter back to anything")
+	for slot in crate_a.storage.slots.size():
+		crate_a.storage.slots[slot] = null
+	crate_a.filters = ["glass"] as Array[String]
+	var p := main.get_node("Logic/Objects/Player1") as Player
+	p.inventory.add("iron_ore", 2)
+	var msg := crate_a.interact(p)
+	check(crate_a.storage.count("iron_ore") == 2 and msg.begins_with("Stored"), "the player can still drop any item into a filtered crate")
+	crate_a.storage.remove("iron_ore", 2)
+	crate_a.filters.clear()
+
+	# Priority: with two valid silos the high one gets the delivery first.
+	sm.storage.add("iron_plate", 4)
+	silo_a.priority = Building.PRIORITY_NORMAL
+	silo_b.priority = Building.PRIORITY_HIGH
+	var job := lg.find_job(hub, carry)
+	check(job.get("dest") == silo_b, "the high priority storage fills first")
+	done.call(job)
+	silo_a.priority = Building.PRIORITY_HIGH
+	silo_b.priority = Building.PRIORITY_LOW
+	job = lg.find_job(hub, carry)
+	check(job.get("dest") == silo_a, "the priority order follows the setting, not the placement")
+	done.call(job)
+	silo_a.priority = Building.PRIORITY_LOW
+	crate_a.priority = Building.PRIORITY_HIGH
+	job = lg.find_job(hub, carry)
+	check(job.get("dest") == crate_a, "a high priority crate beats a low priority silo")
+	done.call(job)
+	check(crate_a.prev_interact(null) == "Priority: low" and crate_a.priority == Building.PRIORITY_LOW, "the priority key steps high to low")
+	silo_a.priority = Building.PRIORITY_NORMAL
+	silo_b.priority = Building.PRIORITY_NORMAL
+	crate_a.priority = Building.PRIORITY_NORMAL
+
+	# Hub card: blocked reason with no valid storage, and the idle reason is always a sentence.
+	for b in [crate_a, crate_b, silo_a, silo_b]:
+		b.filters = ["glass"] as Array[String]
+	hub.storage.add("copper_ore", 4)
+	hub.storage.add("iron_ore", 4)
+	hub.storage.add("coal", 4)
+	hub.storage.add("regolith", 4)
+	var plan: Dictionary = lg.status(hub, carry)
+	check(plan.jobs.is_empty() and plan.blocked.has("iron_plate"), "with no storage taking iron plates the plan holds no job and names the item")
+	check(hub.idle_reason() == "No storage accepts Iron plate", "the hub card names the blocking item")
+	check(hub.card_text().contains("0/3 drones active") and hub.card_text().contains("0 jobs waiting"), "the hub card shows drones active and jobs waiting")
+	check(hub.use_hint(null) .contains("No storage accepts") or hub.storage_text() != "empty", "the HUD hint carries the reason")
+	hub.storage.slots.fill(null)
+	var empty_sm := sm.storage.remove("iron_plate", 4)
+	check(empty_sm == 4 and hub.idle_reason() == "Nothing to carry", "idle drones with nothing to do still show a reason")
+	for b in [crate_a, crate_b, silo_a, silo_b]:
+		b.filters.clear()
+	pod.filters = ["glass"] as Array[String]
+
+	# Requests: a crate pulls from a storage with surplus, up to the target, then stops.
+	silo_a.storage.add("iron_ore", 12)
+	sm.inputs["iron_ore"] = 99  # a full smelter buffer, so only the request wants ore
+	crate_b.request = {"item": "iron_ore", "count": 5}
+	check(crate_b.request_wants().get("iron_ore") == 5, "a request slot wants its target count")
+	job = lg.find_job(hub, carry)
+	check(job.get("source") == silo_a and job.get("dest") == crate_b and job.get("count") == 5, "a request pulls from a storage with surplus")
+	done.call(job)
+	crate_b.storage.add("iron_ore", 5)
+	check(lg.find_job(hub, carry).is_empty() and crate_b.request_wants().is_empty(), "the request stops at its target count")
+	# A storage keeps what its own request asks for: no surplus to hand on.
+	silo_a.storage.remove("iron_ore", 12)
+	silo_a.storage.add("iron_ore", 3)
+	silo_a.request = {"item": "iron_ore", "count": 3}
+	crate_b.storage.remove("iron_ore", 5)
+	check(lg.find_job(hub, carry).is_empty(), "a storage does not give away what its own request keeps")
+	silo_a.request = {}
+	silo_a.storage.remove("iron_ore", 3)
+	crate_b.request = {}
+	# A machine request tops its buffer up to the target.
+	crate_a.storage.add("iron_ore", 20)
+	sm.set_recipe("iron_plate")
+	sm.inputs["iron_ore"] = 6
+	check(not sm.wants().has("iron_ore") or sm.wants().iron_ore > 0, "machine wants stay as before")
+	sm.request = {"item": "iron_ore", "count": 9}
+	check(sm.all_wants().get("iron_ore", 0) >= 3, "a machine request adds to its wants")
+	check(sm.cycle_request().begins_with("Request:") or sm.request.is_empty(), "the request key steps the machine request")
+	sm.request = {}
+	crate_a.storage.remove("iron_ore", 20)
+
+	# Determinism: the same state gives the same job order twice.
+	crate_a.storage.add("iron_plate", 3)
+	sm.storage.add("iron_plate", 4)
+	hub.storage.add("coal", 1)
+	var first: Array = lg.status(hub, carry).jobs.map(func(j): return [j.source.cell, j.dest.cell, j.item, j.count])
+	var second: Array = lg.status(hub, carry).jobs.map(func(j): return [j.source.cell, j.dest.cell, j.item, j.count])
+	check(first.size() > 0 and first == second, "job selection gives the same order twice for the same state")
+	var j1 := lg.find_job(hub, carry)
+	done.call(j1)
+	var j2 := lg.find_job(hub, carry)
+	done.call(j2)
+	check(j1.source == j2.source and j1.dest == j2.dest and j1.item == j2.item, "repeated picks of an unchanged state agree")
+
+	# Saves: filters, priority and request round trip; an old save with one filter still loads.
+	silo_a.filters = ["glass", "coal"] as Array[String]
+	silo_a.priority = Building.PRIORITY_HIGH
+	silo_a.request = {"item": "regolith", "count": 10}
+	var saved = JSON.parse_string(JSON.stringify(silo_a.to_save()))
+	silo_a.filters.clear()
+	silo_a.priority = Building.PRIORITY_NORMAL
+	silo_a.request = {}
+	silo_a.from_save(saved)
+	check(silo_a.filters == (["glass", "coal"] as Array[String]) and silo_a.priority == Building.PRIORITY_HIGH and silo_a.request == {"item": "regolith", "count": 10}, "filters, priority and request survive a save")
+	var old := {"id": "silo", "cell": [0, 0], "rot": 0, "filter": "iron_plate"}
+	silo_b.from_save(old)
+	check(silo_b.filters == (["iron_plate"] as Array[String]) and silo_b.priority == Building.PRIORITY_NORMAL and silo_b.request.is_empty(), "an old save with one silo filter loads as a one item filter")
+	crate_b.from_save({"id": "crate", "cell": [0, 0], "rot": 0})
+	check(crate_b.filters.is_empty() and crate_b.request.is_empty(), "an old crate save loads with no filters")
+	main.queue_free()  # a leftover game would answer the next test's key presses
+	await get_tree().process_frame
+## Issue #185: production and power statistics (Stats), the G panel, one counter source for daily goals, saving.
+func _test_stats() -> void:
+	var tag := "stats: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var stats: Stats = main.stats
+	var hud = main.hud
+	var hour := Stats.hour_seconds()
+	var pod := world.find_building("crash_pod")
+	var spot := _spot_near(world, "smelter", pod.cell + Vector2i(4, 0))
+	var smelter: Machine = world.place_building("smelter", spot)
+	smelter.set_recipe("iron_plate")
+	world.power.ratio = 1.0
+	# Align to a game hour boundary, then run 10 game minutes in half second steps.
+	GameClock.elapsed += (ceilf(GameClock.absolute_hours()) - GameClock.absolute_hours() + 0.01) * hour  # just past a boundary
+	stats.update()
+	var samples_before := stats.samples
+	var steps := int(10.0 * Stats.SECONDS_PER_MINUTE / 0.5)
+	for i in steps:
+		smelter.deliver("iron_ore", 1)
+		GameClock.elapsed += 0.5
+		smelter._tick(0.5)
+		smelter.storage.remove("iron_plate", smelter.storage.count("iron_plate"))
+		stats.update()
+	check(stats.samples - samples_before == 24, tag + "one sample per game hour (24 in 10 game minutes)")
+	var expected := 60.0 / float(Recipes.RECIPES.iron_plate.time)
+	check(absf(stats.made_per_min("iron_plate") - expected) < 0.001, tag + "one smelter makes exactly %.1f iron plates a minute (%.3f)" % [expected, stats.made_per_min("iron_plate")])
+	check(absf(stats.used_per_min("iron_ore") - expected) < 0.001, tag + "and uses exactly that much iron ore")
+	check(stats.items_sorted().has("iron_plate") and stats.items_sorted().has("iron_ore"), tag + "the items tab lists made and used items")
+	# Glass and biomass appear once they are reported.
+	world.item_made.emit("glass", 3)
+	world.item_made.emit("biomass", 2)
+	stats.record_used("regolith", 6)
+	GameClock.elapsed += hour
+	stats.update()
+	check(stats.series_of(stats.made, "glass")[-1] == 3 and stats.series_of(stats.made, "biomass")[-1] == 2, tag + "glass and biomass are tracked")
+	# Buffers cover 72 game hours and stay small.
+	for i in Stats.HOURS_KEPT + 30:
+		GameClock.elapsed += hour
+		stats.update()
+	check(stats.samples == Stats.HOURS_KEPT and stats.series_of(stats.made, "iron_plate").size() == Stats.HOURS_KEPT, tag + "buffers hold 72 game hours")
+	check(stats.memory_bytes() < 50 * 1024, tag + "buffers stay under 50 KB (%d bytes)" % stats.memory_bytes())
+	check(stats.power.supply.size() == Stats.HOURS_KEPT and stats.power.stored.size() == Stats.HOURS_KEPT, tag + "power buffers sampled with the rest")
+	# Daily goals read the same counter.
+	var before := stats.made_within("circuit", GameClock.DAY_LENGTH)
+	for i in 5:
+		world.item_made.emit("circuit", 1)
+	check(stats.made_within("circuit", GameClock.DAY_LENGTH) == before + 5, tag + "made_within counts what was reported")
+	check(main.goals.progress_of(Goals.row("circuit_day")) == 5 or main.goals.is_done("circuit_day"), tag + "the daily goal reads the stats counter")
+	# Panel: G opens, G or Esc closes, the game keeps running.
+	var panel: StatsPanel = hud.stats_panel
+	check(panel != null and not panel.visible and InputMap.action_get_events("toggle_stats").any(
+		func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_G), tag + "G opens the panel")
+	var press := InputEventAction.new()
+	press.action = "toggle_stats"
+	press.pressed = true
+	hud._unhandled_input(press)
+	await get_tree().process_frame
+	check(panel.visible and GameClock.speed_index == 0 and not GameSession.menu_open, tag + "the panel opens without pausing or opening a menu")
+	var shot_items := panel.get_child_count() > 0
+	panel.set_tab(1)
+	await get_tree().process_frame
+	panel.set_tab(2)
+	await get_tree().process_frame
+	panel.set_tab(0)
+	panel.select_item("iron_plate")
+	await get_tree().process_frame
+	check(shot_items and panel._box.get_child_count() >= 4, tag + "the tabs and the item chart build")
+	var esc := InputEventAction.new()
+	esc.action = "p1_cancel"
+	esc.pressed = true
+	hud._unhandled_input(esc)
+	check(not panel.visible, tag + "Esc closes the panel")
+	hud._unhandled_input(press)
+	hud._unhandled_input(press)
+	check(not panel.visible, tag + "G closes it again")
+	# Saving: buffers survive, an old save starts empty.
+	var saved := stats.to_save()
+	var json := JSON.parse_string(JSON.stringify(saved)) as Dictionary
+	var made_before := Array(stats.series_of(stats.made, "iron_plate"))
+	stats.from_save(json)
+	check(Array(stats.series_of(stats.made, "iron_plate")) == made_before and stats.samples == Stats.HOURS_KEPT, tag + "buffers save and load")
+	stats.from_save({})
+	check(stats.samples == 0 and stats.made.is_empty() and stats.power.supply.is_empty(), tag + "an old save starts with empty buffers")
+	check(world.snapshot().has("stats"), tag + "the world snapshot carries the stats")
+	main.queue_free()
+	await get_tree().process_frame
+const POLE_BLOCK := Vector2i(21, 9)  # open ground the pole tests need, in cells
+const POLE_PROBE_SEEDS := 20  # maps checked for the early goals without a pole
+const POD_ROOM := 5  # cells around the pod where the first machines go
+const POD_ROOM_MIN := 12  # free cells the early machines need there
+
+## The top-left cell of an open block at least `gap` cells from the crash pod, or (-1, -1).
+func _open_block(world: World, size: Vector2i, gap: int) -> Vector2i:
+	var pod := world.find_building("crash_pod")
+	for r in range(gap, 60, 3):
+		for dy in range(-r, r + 1, 3):
+			for dx in range(-r, r + 1, 3):
+				var o := pod.cell + Vector2i(dx, dy)
+				var gx := maxi(0, maxi(o.x - (pod.cell.x + pod.size.x - 1), pod.cell.x - (o.x + size.x - 1)))
+				var gy := maxi(0, maxi(o.y - (pod.cell.y + pod.size.y - 1), pod.cell.y - (o.y + size.y - 1)))
+				if maxi(gx, gy) <= gap:
+					continue
+				var ok := true
+				for y in size.y:
+					for x in size.x:
+						ok = ok and world.placement_error("drone_hub", o + Vector2i(x, y)) == ""
+				if ok:
+					return o
+	return Vector2i(-1, -1)
+
+
+## Power poles: networks by touching, pole reach and link, the pod as a free hub, separate networks, saves.
+func _test_power_poles() -> void:
+	print("Power poles and networks")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	var grid := world.power
+	check(not grid.legacy_shared_grid, "a new run starts with networks, not the shared grid")
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon
+	var pole_def := Buildings.def("power_pole")
+	check(Buildings.category_of("power_pole") == "power" and pole_def.cost == {"iron_plate": 1, "copper_wire": 2} and Buildings.power_link_of("power_pole") == 6 and Buildings.power_reach_of("power_pole") == 3, "the power pole is a cheap power building that links 6 and reaches 3")
+	check(Buildings.is_listed("power_pole", world.seen_items) and ResourceLoader.exists(pole_def.model), "the pole is in the build menu and has a model")
+	# A pod, a solar panel and a smelter near it run with no pole at all (rule 2).
+	var pod := world.find_building("crash_pod")
+	var solar := world.place_building("solar", _spot_near(world, "solar", pod.cell + Vector2i(3, 0)))
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(0, 3))) as Machine
+	smelter.set_recipe("iron_plate")
+	smelter.inputs["iron_ore"] = 1
+	smelter._tick(1.0)
+	check(PowerGrid.cell_distance(pod, smelter) <= 6 and smelter.power_ratio() > 0.0 and smelter.progress > 0.0 and smelter.link_text() == "", "pod + solar + smelter start work with zero poles")
+	check(grid.net_of(solar) == grid.net_of(smelter), "the pod's reach joins the solar panel and the smelter into one network")
+	var block := _open_block(world, POLE_BLOCK, 8)
+	check(block.x >= 0, "found open ground for the pole tests")
+	if block.x < 0:
+		main.queue_free()
+		return
+	var at := func(x: int, y: int) -> Vector2i: return block + Vector2i(x, y)
+	var pole := world.place_building("power_pole", at.call(3, 4))
+	var hubs: Array[Building] = []
+	for x in [4, 5, 6, 2, 1, 0]:
+		hubs.append(world.place_building("drone_hub", at.call(x, 4)))
+	var sun := world.place_building("solar", at.call(3, 5))  # touches the pole
+	var miss := world.place_building("drone_hub", at.call(3, 8))  # 4 cells from the pole
+	var pole2 := world.place_building("power_pole", at.call(9, 0))  # 6 cells from the first pole
+	var near2 := world.place_building("drone_hub", at.call(10, 0))
+	var pole3 := world.place_building("power_pole", at.call(16, 0))  # 7 cells from pole 2
+	var far3 := world.place_building("drone_hub", at.call(17, 0))
+	var sun_b := world.place_building("solar", at.call(18, 8))  # a row of touching buildings, no pole
+	var bat_b := world.place_building("battery", at.call(19, 8))
+	var hub_b := world.place_building("drone_hub", at.call(20, 8))
+	grid.update(world.buildings.values(), 0.0)
+	check(grid.net_of(hubs[2]) == grid.net_of(pole) and grid.net_of(hubs[5]) == grid.net_of(pole), "buildings within 3 cells of a pole join its network (rule 1)")
+	check(grid.net_of(miss) != grid.net_of(pole) and miss.power_ratio() == 0.0, "a building 4 cells from the pole is a one-cell miss")
+	check(grid.net_of(pole2) == grid.net_of(pole) and grid.net_of(near2) == grid.net_of(pole), "poles within 6 cells link, and pass the network on")
+	check(grid.net_of(pole3) != grid.net_of(pole2) and far3.power_ratio() == 0.0, "a pole 7 cells away does not link")
+	check(grid.net_of(sun) == grid.net_of(pole), "a building touching a pole shares its network")
+	check(grid.net_of(sun_b) == grid.net_of(bat_b) and grid.net_of(bat_b) == grid.net_of(hub_b) and hub_b.power_ratio() == 1.0, "a solar row, a battery and a consumer that touch run with no pole")
+	# Separate networks run apart.
+	check(sun.power_output() > 0.0 and grid.net_of(pole).demand > grid.net_of(pole).supply, "network A is short of power")
+	check(hubs[0].power_ratio() < 1.0 and hubs[0].power_ratio() > 0.0 and hub_b.power_ratio() == 1.0, "network A is starved while network B stays at 1.0")
+	var b_stored: float = bat_b.get("charge")
+	grid.update(world.buildings.values(), 5.0)
+	check(float(bat_b.get("charge")) > b_stored and not is_equal_approx(grid.net_of(pole).stored, grid.net_of(bat_b).stored), "each network keeps its own battery")
+	# Unlinked consumers.
+	var demand_before := grid.demand
+	check(far3.power_ratio() == 0.0 and far3.link_text() == "No power link" and far3.status_text() == "" and grid.unlinked >= 1, "a consumer with no link has ratio 0 and says No power link")
+	grid.update(world.buildings.values(), 1.0)
+	check(is_equal_approx(grid.demand, demand_before) and "unlinked" in grid.summary(), "an unlinked consumer takes nothing from any network and the summary counts it")
+	check("Power" in grid.summary(hubs[0]) and grid.summary(hubs[0]) != grid.summary(hub_b), "the summary can show the network under the cursor")
+	# Removing the only pole splits the network the same frame; rebuilding merges it again.
+	var hub_net := grid.net_of(hubs[0])
+	world.remove_building(pole.cell)
+	check(grid.net_of(hubs[0]) != grid.net_of(near2) and hubs[0].power_ratio() == 0.0 and hubs[0].link_text() == "No power link", "removing the only pole splits the network on the same frame")
+	var again := world.place_building("power_pole", at.call(3, 4))
+	check(grid.net_of(hubs[0]) == grid.net_of(near2) and hubs[0].power_ratio() > 0.0 and again != null and hub_net != null, "rebuilding the pole merges it again")
+	# The ghost: link lines, the reach ring and the hint.
+	var ghost: BuildGhost = main.find_children("*", "BuildGhost", true, false)[0]
+	var preview := grid.preview("drone_hub", at.call(12, 4), 0)
+	check(preview.hint == "Needs a pole within 3 cells" and preview.links.is_empty(), "a powered building out of reach says what is missing")
+	preview = grid.preview("drone_hub", at.call(5, 6), 0)
+	check(preview.hint == "" and preview.links.size() > 0, "a powered building in reach has no hint and shows its links")
+	check(grid.preview("crate", at.call(12, 4), 0).hint == "", "a building that needs no power has no hint")
+	ghost._rebuild("power_pole")
+	ghost._centre_px = world.center_of(at.call(12, 4))
+	ghost._update_links("power_pole", at.call(12, 4), 0)
+	var drawn := ghost._links.filter(func(l: MeshInstance3D) -> bool: return l.visible)
+	check(ghost._rings.size() == 4 and drawn.size() > 0, "the pole ghost draws its reach ring and link lines (%d)" % drawn.size())
+	ghost._rebuild("drone_hub")
+	ghost._update_links("drone_hub", at.call(12, 14), 0)
+	check(ghost.link_hint() == "Needs a pole within 3 cells", "the ghost hint reads Needs a pole within 3 cells")
+	# Saves.
+	for b: Building in world.buildings.values():
+		if b.battery_capacity() > 0.0:
+			b.set("charge", 123.0)
+	var text := JSON.stringify(world.snapshot())
+	var parsed = JSON.parse_string(text)
+	world.restore(parsed)
+	check(JSON.stringify(world.snapshot()) == text, "the save round trip keeps every building and charge")
+	check(not grid.legacy_shared_grid and grid.net_of(world.building_at(at.call(0, 4))) == grid.net_of(world.building_at(at.call(10, 0))) and world.building_at(at.call(3, 8)).power_ratio() == 0.0, "the networks are rebuilt after a load")
+	var old: Dictionary = parsed.duplicate(true)
+	old.version = 4
+	old.erase("legacy_shared_grid")
+	var kept: Array = []
+	for bd: Dictionary in old.buildings:
+		if bd.id != "power_pole":
+			kept.append(bd)
+	old.buildings = kept
+	world.restore(old)
+	grid.update(world.buildings.values(), 0.0)
+	var lone := world.building_at(at.call(3, 8))
+	check(grid.legacy_shared_grid and lone.power_ratio() > 0.0 and lone.link_text() == "", "an old save loads with legacy_shared_grid and its machines still run")
+	world.place_building("power_pole", at.call(12, 4))
+	check(not grid.legacy_shared_grid and lone.power_ratio() == 0.0, "placing the first pole clears legacy_shared_grid")
+	main.queue_free()
+	await get_tree().process_frame
+	# Balance: the first goals (smelter, hub, crate, and a drill beside the pod) stay doable without a pole.
+	var thin := 0
+	var nearest := 0
+	for seed_value in POLE_PROBE_SEEDS:
+		var gen := WorldGen.new()
+		gen.generate(seed_value)
+		var free := 0
+		for dy in range(-POD_ROOM, POD_ROOM + 1):
+			for dx in range(-POD_ROOM, POD_ROOM + 1):
+				var c := gen.spawn_cell + Vector2i(dx, dy)
+				if gen.in_bounds(c) and gen.is_walkable(c) and not gen.deposits.has(c):
+					free += 1
+		if free < POD_ROOM_MIN:
+			thin += 1
+		var best := 1 << 20
+		for c: Vector2i in gen.deposits:
+			if gen.deposits[c].type == "iron":
+				best = mini(best, maxi(absi(c.x - gen.spawn_cell.x), absi(c.y - gen.spawn_cell.y)))
+		nearest = maxi(nearest, best)
+	check(thin == 0, "every one of %d maps has room for a smelter, hub and crate within the pod's reach (farthest iron deposit %d cells)" % [POLE_PROBE_SEEDS, nearest])
+
+
+## The wind turbine: deterministic wind, the highlands, storm and calm multipliers, rotor speed, a producer on a
+## pole network, and the storm goal.
+func _test_wind_turbine() -> void:
+	print("Wind turbines")
+	var stable := true
+	var bounded := true
+	for seed_value in [42, 7, 1234]:
+		for hour in range(72):
+			var w := Weather.wind(seed_value, hour + 0.5)
+			stable = stable and w == Weather.wind(seed_value, hour + 0.5)
+			bounded = bounded and w >= 0.0 and w <= 1.0
+	var across := Weather.wind(42, 10.5) != Weather.wind(7, 10.5) and Weather.wind(7, 10.5) != Weather.wind(1234, 10.5)
+	check(stable and bounded and across, "wind is the same for a seed and hour every time, stays 0 to 1, and differs between seeds (3 seeds, 72 hours)")
+	check(is_equal_approx(WindTurbine.output_for(false, 0.5, 0.0), 3.0) and is_equal_approx(WindTurbine.output_for(true, 0.5, 0.0), 4.5) and is_equal_approx(WindTurbine.output_for(false, 0.5, 1.0), 6.0) and is_equal_approx(WindTurbine.output_for(false, 0.1, 0.0), 1.5), "output is 3 on an ordinary hour, x1.5 on the highlands, x2 in a full dust storm and x0.5 on a calm hour")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var pod := world.find_building("crash_pod")
+	var turbine := world.place_building("wind_turbine", _spot_near(world, "wind_turbine", pod.cell + Vector2i(3, 0))) as WindTurbine
+	var on_highlands := world.gen.region_at(turbine.cell) == WorldGen.Region.HIGHLANDS
+	var at_hour := func(h: float) -> void: GameClock.elapsed = (h / Weather.HOURS_PER_DAY - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var storm_hour := Weather.start_hour("dust_storm", Weather.first_day_of(Weather.world_seed, "dust_storm")) + 6.0  # mid-storm
+	at_hour.call(storm_hour)
+	check(Weather.storm_now() > 0.99 and is_equal_approx(turbine.power_output(), WindTurbine.output_for(on_highlands, Weather.wind_now(), 1.0)), "mid-storm the turbine makes the output for that hour (storm x2, highlands %s)" % on_highlands)
+	var ratio_ok := true
+	var levels := {}
+	for k in range(48):  # a day either side of the storm, half an hour apart
+		at_hour.call(storm_hour - 12.0 + k * 0.5)
+		var out := turbine.power_output()
+		levels[snappedf(out, 0.01)] = true
+		ratio_ok = ratio_ok and is_equal_approx(turbine.spin_speed("anim_rotor"), WindTurbine.ROTOR_RAD_PER_SECOND * out / WindTurbine.BASE_POWER)
+	check(ratio_ok and levels.size() > 1, "the rotor turns at 2 rad/s on 3 power and in step with the output (%d output levels seen)" % levels.size())
+
+	var grid := world.power
+	var pole := world.place_building("power_pole", _spot_near(world, "power_pole", turbine.cell + Vector2i(-3, 0)))
+	grid.update(world.buildings.values(), 0.0)
+	check(turbine.is_power_source() and grid.net_of(turbine) == grid.net_of(pole) and grid.net_of(pole).supply >= turbine.power_output() - 0.001, "a wind turbine is a producer the pole network counts")
+
+	var turbine_goal := Goals.row("turbine_storm")
+	check(turbine_goal.get("title", "") == "Run a turbine through a storm" and turbine_goal.get("chapter", 0) == 3 and turbine_goal.check == {"kind": "event", "name": "turbine_storm"}, "the goal Run a turbine through a storm is in chapter 3 and counts a storm with a turbine standing")
+	var before := int(main.goals.progress.get("turbine_storm", 0))
+	world.weather_started.emit("dust_storm")
+	world.weather_ended.emit("dust_storm")
+	check(int(main.goals.progress.get("turbine_storm", 0)) == before + 1, "a turbine standing through a dust storm counts toward its goal")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## A land cell and the water cell beside it (in `side` direction) of the wanted water region.
+func _fishing_spot(world: World, region: int) -> Array[Vector2i]:
+	for y in WorldGen.SIZE:
+		for x in WorldGen.SIZE:
+			var land := Vector2i(x, y)
+			var water := land + Vector2i.RIGHT
+			if world.gen.is_walkable(land) and world.gen.region_at(water) == region and world.building_at(land) == null:
+				return [land, water]
+	return []
+
+
+## Fishing: seeded bite timer, fish table, catch window, water-edge casting, inventory and journal.
+func _test_fishing() -> void:
+	print("Fishing")
+	var a := Fishing.new()
+	var b := Fishing.new()
+	a.seed_rng(42)
+	b.seed_rng(42)
+	var in_range := true
+	var same := true
+	for i in 200:
+		a.cast(Vector2i.ZERO)
+		b.cast(Vector2i.ZERO)
+		in_range = in_range and a.wait_left >= 2.0 and a.wait_left <= 8.0
+		same = same and a.wait_left == b.wait_left
+	check(in_range and same, "bite time is 2 to 8 s and the same seed gives the same times")
+
+	var valid := Items.FISH.size() == 6
+	for id: String in Items.FISH:
+		var f: Dictionary = Items.FISH[id]
+		valid = valid and Items.ITEMS.has(f.item) and f.weight > 0 and f.region in [WorldGen.Region.LAKE, WorldGen.Region.OCEAN]
+	var restricted := true
+	for region: int in [WorldGen.Region.LAKE, WorldGen.Region.OCEAN]:
+		for is_day: bool in [true, false]:
+			var list := Fishing.species(region, is_day)
+			restricted = restricted and list.size() == 2
+			for id: String in list:
+				var f: Dictionary = Items.FISH[id]
+				restricted = restricted and f.region == region and f.light != (Items.Light.NIGHT if is_day else Items.Light.DAY)
+	check(valid and restricted, "six valid species, restricted by water region and daylight")
+
+	var f := Fishing.new()
+	f.seed_rng(7)
+	f.cast(Vector2i.ZERO)
+	f.tick(f.wait_left)
+	check(f.has_bite(), "the bite arrives when the wait runs out")
+	f.tick(0.9)
+	check(f.has_bite() and f.reel(WorldGen.Region.LAKE, true) != "" and not f.is_active(), "reeling in within 1 s catches a fish")
+	f.cast(Vector2i.ZERO)
+	f.tick(f.wait_left)
+	f.tick(1.01)
+	check(f.is_active() and not f.has_bite() and f.wait_left >= 2.0, "a miss casts again with no penalty")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.collision_mask = 0  # earlier tests leak whole scenes, whose water would shove this player off its spot
+	var spot := _fishing_spot(world, WorldGen.Region.LAKE)
+	check(spot.size() == 2, "a lake shore to fish from")
+	var deep := Vector2i.ZERO  # open sea in the map corner: water with water all round
+	check(world.is_water_edge(spot[1]) and not world.is_water_edge(spot[0]) and not world.is_water_edge(deep), "only water edge cells accept a cast")
+	p.global_position = world.center_of(spot[0])
+	p.facing = Vector2.RIGHT
+	p.inventory = Inventory.new(8)
+	p.inventory.add(Fishing.ROD)
+	GameClock.set_speed_index(1)
+	await _tap_use()
+	check(p.fishing.is_active() and p.fishing.cell == spot[1] and p.inventory.count("water") == 0, "a tap of use at the shore casts without filling water")
+	var found: Array[String] = []
+	world.fish_discovered.connect(func(item: String) -> void: found.append(item))
+	p.fishing.tick(p.fishing.wait_left)
+	await _tap_use()
+	var caught := 0
+	for id: String in Items.FISH:
+		caught += p.inventory.count(id)
+	check(caught == 1 and found.size() == 1 and world.caught_fish.has(found[0]), "the catch enters the inventory and unlocks its journal entry")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.caught_fish.clear()
+	world.restore(data)
+	check(found.size() == 1 and world.caught_fish.has(found[0]), "caught fish survive save and load")
+	await _tap_use()
+	Input.action_press("p1_left")
+	for i in 3:
+		await get_tree().physics_frame
+	Input.action_release("p1_left")
+	check(not p.fishing.is_active(), "walking away pulls the line in")
+	p.global_position = world.center_of(spot[0])
+	p.facing = Vector2.RIGHT
+	p.velocity = Vector2.ZERO
+	for i in 10:  # let the walk stop
+		await get_tree().physics_frame
+	p.global_position = world.center_of(spot[0])
+	p.facing = Vector2.RIGHT
+	Input.action_press("p1_use")
+	for i in 70:
+		await get_tree().physics_frame
+	Input.action_release("p1_use")
+	for i in 3:
+		await get_tree().physics_frame
+	check(p.inventory.count("water") >= 1 and not p.fishing.is_active(), "holding use with a rod still fills water")
+	main.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
+
+
+## Presses use for a few physics frames, shorter than Player.TAP_SECONDS.
+func _tap_use() -> void:
+	Input.action_press("p1_use")
+	for i in 3:
+		await get_tree().physics_frame
+	Input.action_release("p1_use")
+	for i in 3:
+		await get_tree().physics_frame

@@ -1,9 +1,7 @@
 extends "res://scripts/buildings/crate.gd"
-## Silo: a 2x2 bulk store with 24 slots. Used like a crate; drones deliver here before crates.
+## Silo: a 2x2 bulk store with 24 slots. Used like a crate (same filters, priority and request); drones deliver here before crates.
 
 const SLOTS := 24
-
-var filter := ""  # item id drones bring here first, "" = any
 
 
 func _on_setup() -> void:
@@ -11,46 +9,12 @@ func _on_setup() -> void:
 	box_height = 60.0
 
 
-func _save_fields() -> Dictionary:
-	return {"filter": filter}
-
-
-func _load_fields(d: Dictionary) -> void:
-	filter = d.get("filter", "")
-
-
 func storage_rank() -> int:
 	return RANK_SILO
 
 
-## Drones put the filtered item here first, and a filtered silo takes nothing else from them.
-func prefers_item(item: String) -> bool:
-	return filter != "" and filter == item
-
-
-func accepts_delivery(item: String) -> bool:
-	return (filter == "" or filter == item) and storage.can_add(item)
-
-
-## The second action key (R) cycles the filter through the items stored here, then back to "any".
-func alt_interact(_player: Player) -> String:
-	var kinds: Array[String] = []
-	for s in storage.slots:
-		if s != null and not kinds.has(s.id):
-			kinds.append(s.id)
-	var i := kinds.find(filter)
-	if filter != "" and i == -1:
-		filter = ""
-	elif i + 1 < kinds.size():
-		filter = kinds[i + 1]
-	else:
-		filter = ""
-	return "Silo filter: " + (Items.item_name(filter) if filter != "" else "any item")
-
-
 func info_text() -> String:
-	var tag := "  [filter: %s]" % Items.item_name(filter) if filter != "" else ""
-	return _info_base() + tag
+	return _info_base() + settings_text()
 
 
 func _info_base() -> String:

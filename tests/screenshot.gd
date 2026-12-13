@@ -5,15 +5,22 @@ extends Node
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
+## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
+## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
+## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
+## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
-## build_menu=1 opens the build panel (tab=<gather|make|power|base> focuses that group).
+## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
+## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
+## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## xray=0 turns the see-through colonist outline off.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
+## names=1 turns "always show names" on for the shot (not saved).
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
 ## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
 ## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
@@ -34,9 +41,12 @@ const COLONY_LAYOUT: Array = [
 	["crate", 0, Vector2i(-7, 2)],
 	["burner_gen", 1, Vector2i(-6, 3)],
 ]
+const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
+const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
 const COLONY_PLAYER := Vector2(-5.9, 1.6)
 const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
+const HANDOFF_WIDTH := 7  # cells the handoff=1 row needs, ghost included
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 
@@ -50,6 +60,8 @@ func _ready() -> void:
 			args[kv[0]] = kv[1]
 	if args.has("char"):  # preset id, e.g. char=juno
 		GameSession.set_character(1, args.char)
+	if args.has("wind_strength"):
+		RenderingServer.global_shader_parameter_set("wind_strength", float(args.wind_strength))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
@@ -57,6 +69,7 @@ func _ready() -> void:
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
 	var colony: bool = args.get("colony", "0") == "1"
+	GameSettings.always_names = args.get("names", "0") == "1"
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
 		for mi in ModelLoader.mesh_instances(main):
 			mi.material_overlay = null
@@ -76,6 +89,8 @@ func _ready() -> void:
 		_demo_base(main)
 	elif args.get("demo", "0") == "pump":  # a shore pump at the nearest lake edge
 		_demo_pump(main)
+	elif args.get("fish", "0") == "1":
+		_demo_fishing(main)
 	elif args.has("mine"):  # mine=right|left|up|down: stand next to the nearest deposit and mine it
 		_stand_by_deposit(main, args.mine)
 		Input.action_press("p1_use")
@@ -91,6 +106,8 @@ func _ready() -> void:
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
 		main.get_node("Logic/Objects/Player1").log_open = true
+	if args.has("stats"):
+		_demo_stats(main, str(args.stats), str(args.get("item", "iron_plate")))
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
 	if args.get("pause", "0") == "1":
@@ -99,6 +116,8 @@ func _ready() -> void:
 		_open_build_menu(main)
 	if args.has("ghost"):
 		_start_ghost(main, args.ghost)
+	if args.get("handoff", "0") == "1":
+		_demo_hand_off(main)
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
@@ -116,6 +135,16 @@ func _ready() -> void:
 		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
 		main.hud.goal_overlay.toasts[0].age = GoalOverlay.TOAST_SECONDS * 0.5  # fully faded in, whatever the frame time
 		await get_tree().process_frame
+	if args.has("msg"):  # msg=<text> shows that bottom toast (burner=1 faces an empty burner for the status toast)
+		main.hud.show_message(args.msg)
+	if args.get("burner", "0") == "1":
+		_face_empty_burner(main)
+	if args.has("msg") or args.get("burner", "0") == "1":
+		await get_tree().process_frame
+		main.hud._msg_time = TOAST_HOLD  # fully faded in, whatever the frame time
+		if args.get("burner", "0") == "1":
+			main.hud._info_time[0] = TOAST_HOLD
+		await get_tree().process_frame
 	if args.get("clean", "0") == "1":
 		_hide_overlays(main)
 		await get_tree().process_frame
@@ -127,6 +156,14 @@ func _ready() -> void:
 		var f := FileAccess.open(out_path.get_basename() + ".json", FileAccess.WRITE)
 		f.store_string(JSON.stringify(report, "\t"))
 	get_tree().quit()
+
+
+## Places an unfuelled burner generator next to player 1 and points the player at it, for the status toast.
+func _face_empty_burner(main: Node) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell: Vector2i = main.world.cell_of(p.global_position) + Vector2i(2, 0)
+	main.world.place_building("burner_gen", cell)
+	p.target_cell = cell
 
 
 ## Hides every CanvasLayer (HUD, name tags, pause menu) and the build ghosts, for the clean=1 capture.
@@ -196,6 +233,33 @@ func _zone_demo(main: Node, id: String, type: String, ore: String) -> void:
 
 
 ## Places a small working base next to the nearest iron deposit, for screenshots.
+## Feeds the stats a made-up day and a half (smelting that dips at night, a power curve), then opens the panel.
+func _demo_stats(main: Node, tab: String, item: String) -> void:
+	var stats: Stats = main.stats
+	var world: World = main.world
+	var hour := Stats.hour_seconds()
+	var start := GameClock.elapsed
+	for h in 36:
+		var day := maxf(0.0, sin(float(h % 24) / 24.0 * TAU - 1.2))
+		world.item_made.emit("iron_plate", roundi(10.0 + 18.0 * day))
+		stats.record_used("iron_ore", roundi(10.0 + 18.0 * day))
+		world.item_made.emit("glass", roundi(3.0 + 5.0 * day))
+		stats.record_used("regolith", roundi(6.0 + 10.0 * day))
+		world.item_made.emit("biomass", 4 + h % 5)
+		world.power.supply = 40.0 * day + 6.0
+		world.power.demand = 22.0 + 4.0 * float(h % 3)
+		world.power.capacity = 100.0
+		world.power.stored = clampf(50.0 + 40.0 * (day - 0.4), 0.0, 100.0)
+		GameClock.elapsed += hour
+		stats.update()
+	GameClock.elapsed = start + 36.0 * hour
+	var panel: StatsPanel = main.hud.stats_panel
+	panel.toggle()
+	panel.set_tab(["items", "power", "colony"].find(tab))
+	if tab == "items":
+		panel.select_item(item)
+
+
 func _demo_base(main: Node) -> void:
 	var world: World = main.world
 	var spawn := world.gen.spawn_cell
@@ -222,15 +286,29 @@ func _demo_base(main: Node) -> void:
 					break
 			if done:
 				break
+	if args.get("turbine", "0") == "1" and Buildings.DEFS.has("wind_turbine"):
+		_demo_turbine(world, iron + TURBINE_OFFSET)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
+		_demo_card(main, args.get("card", ""))
 	if args.has("spire"):
 		_demo_spire(main, float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+## A wind turbine on the free spot nearest `near`.
+func _demo_turbine(world: World, near: Vector2i) -> void:
+	for r in range(0, 8):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if world.placement_error("wind_turbine", near + Vector2i(dx, dy)) == "":
+					world.place_building("wind_turbine", near + Vector2i(dx, dy))
+					return
+	push_warning("screenshot: no room for a wind turbine")
 
 
 ## The Signal spire a few cells from the player, stocked with every part and charged to `fraction`.
@@ -278,6 +356,18 @@ func _demo_settlers(main: Node, count: int) -> void:
 	var smelter := world.find_building("smelter")  # the settlers walk over to tend it: frame both
 	var mid := (world.center_of(hab.door_cell()) + (smelter.global_position if smelter else world.center_of(hab.door_cell()))) / 2.0
 	p.global_position = mid + Vector2(0, World.TILE)
+
+
+## Opens the settler card (card=settler) or lets a visitor arrive in the yard and opens its card (card=visitor).
+func _demo_card(main: Node, kind: String) -> void:
+	var colony: Colony = main.world.colony
+	if kind == "visitor":
+		colony._next_arrival_day = 0
+		var v := colony.arrive()
+		if not v.is_empty():
+			main.hud.show_settler(v[0])
+	elif kind == "settler" and not colony.settlers.is_empty():
+		main.hud.show_settler(colony.settlers[0])
 
 
 ## Puts the player in front of a free spot (or the water with ghost_bad=1) placing `id`.
@@ -331,6 +421,9 @@ func _open_build_menu(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.inventory.add("regolith", 12)
 	p.inventory.add("iron_plate", 5)
+	if args.get("build_all", "0") == "1":  # lists every building, so the dock has many cards and scrolls
+		for item in Items.ITEMS:
+			main.world.note_item(item)
 	p.open_menu()
 	if args.has("tab"):
 		var ids := p.menu.card_ids()
@@ -338,6 +431,34 @@ func _open_build_menu(main: Node) -> void:
 			if Buildings.category_of(ids[i]) == args.tab:
 				p.menu.focus = i
 				break
+
+
+## A full drill, a smelter and a crate in a row near the crash pod, and a smelter ghost east of the crate.
+func _demo_hand_off(main: Node) -> void:
+	var world: World = main.world
+	var at := Vector2i(-1, -1)
+	for r in range(3, 30):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := world.gen.spawn_cell + Vector2i(dx, dy)
+				var free := at.x < 0
+				for y in range(-2, 2):
+					for x in HANDOFF_WIDTH:
+						free = free and world.placement_error("crate", c + Vector2i(x, y)) == ""
+				if free:
+					at = c
+	world.gen.deposits[at] = {"type": "iron", "hits": Items.DEPOSITS.iron.hits, "size": 1, "jitter": 0}
+	var drill := world.place_building("drill", at) as Drill
+	drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	var smelter := world.place_building("smelter", at + Vector2i.RIGHT)
+	var crate := world.place_building("crate", smelter.cell + Vector2i(smelter.size.x, 0))
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(crate.cell + Vector2i(1, -1))
+	p.facing = Vector2.DOWN
+	p.inventory = Inventory.new(8)
+	for item: String in Buildings.def("smelter").cost:
+		p.inventory.add(item, Buildings.def("smelter").cost[item])
+	p.start_placing("smelter")
 
 
 ## Places a shore pump on the land cell beside the nearest water and stands the player next to it.
@@ -356,6 +477,28 @@ func _demo_pump(main: Node) -> void:
 	world.place_building("shore_pump", best)
 	main.get_node("Logic/Objects/Player1").global_position = world.center_of(best + Vector2i(-2, 1))
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+## The player on the nearest west bank of a lake, facing the water with the line out.
+func _demo_fishing(main: Node) -> void:
+	var world: World = main.world
+	var spawn := world.gen.spawn_cell
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	for y in WorldGen.SIZE:
+		for x in WorldGen.SIZE:
+			var c := Vector2i(x, y)
+			var d := Vector2(c).distance_to(Vector2(spawn))
+			if d < best_d and world.gen.is_walkable(c) and world.gen.region_at(c + Vector2i.RIGHT) == WorldGen.Region.LAKE \
+					and world.gen.region_at(c + Vector2i(2, 0)) == WorldGen.Region.LAKE:
+				best_d = d
+				best = c
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(best)
+	p.facing = Vector2.RIGHT
+	p.sprite.face(Vector2.RIGHT)
+	p.inventory.add(Fishing.ROD)
+	p.fishing.cast(best + Vector2i.RIGHT)
 
 
 func _demo_machines(main: Node, iron: Vector2i) -> void:
