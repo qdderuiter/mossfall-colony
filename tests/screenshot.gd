@@ -17,6 +17,8 @@ extends Node
 ## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
 ## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
 ## the build ghost right before the capture; everything else is identical to the HUD-on shot.
+## perf=1 also writes <out>.json beside the PNG: Performance/RenderingServer monitors (draw calls, primitives, memory),
+## the average frame time over the last frames (lavapipe is software: only compare runs on the same machine) and scene counts.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
 
 ## Reference colony layout, in cells relative to the crash pod's cell: [building, rotation, anchor offset].
@@ -99,8 +101,15 @@ func _ready() -> void:
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
-	for i in int(args.get("frames", "90")):
+	var frame_total := 0.0
+	var frame_n := 0
+	var frames := int(args.get("frames", "90"))
+	for i in frames:
+		var t0 := Time.get_ticks_usec()
 		await get_tree().process_frame
+		if i >= frames / 2:  # the second half: loading and first-use stalls are over
+			frame_total += float(Time.get_ticks_usec() - t0) / 1000.0
+			frame_n += 1
 	if args.has("toast"):  # shown last, because toasts run on real time and slow frames would expire it
 		var g: Dictionary = Goals.GOALS[int(args.toast) - 1]
 		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
@@ -110,7 +119,12 @@ func _ready() -> void:
 		_hide_overlays(main)
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(args.get("out", "/tmp/shot.png"))
+	var out_path: String = args.get("out", "/tmp/shot.png")
+	get_viewport().get_texture().get_image().save_png(out_path)
+	if args.get("perf", "0") == "1":
+		var report := PerfReport.collect(main, frame_total / maxi(frame_n, 1))
+		var f := FileAccess.open(out_path.get_basename() + ".json", FileAccess.WRITE)
+		f.store_string(JSON.stringify(report, "\t"))
 	get_tree().quit()
 
 

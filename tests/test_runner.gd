@@ -137,6 +137,7 @@ func _ready() -> void:
 	await _test_first_minutes()
 
 	_test_cloud_shade()
+	await _test_p1_validation()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -3064,3 +3065,158 @@ func _test_cloud_shade() -> void:
 	wl.set_daylight(0.0)
 	check(wl.sun.light_energy == 0.0 and wl.env.ambient_light_energy > 0.0, "night lighting unchanged by clouds")
 	wl.queue_free()
+
+
+## #119 integration: the meadow, yard and edge cover are a pure function of buildings, deposits and seed, whatever the
+## order they were placed in, rotated, removed, mined or loaded back, on two seeds.
+const VALIDATION_SEEDS := [42, 7]
+const VALIDATION_ORDERS := 4  # random placement orders per seed
+const VALIDATION_BUILDINGS: Array = [  # [id, rotation, offset from the crash pod]
+	["crate", 0, Vector2i(-7, 0)], ["solar", 0, Vector2i(-4, 3)], ["burner_gen", 1, Vector2i(-9, 3)],
+	["silo", 0, Vector2i(-6, -5)], ["battery", 0, Vector2i(-3, -4)], ["drone_hub", 0, Vector2i(-10, -2)],
+]
+const VALIDATION_FRAMES := 3  # frames for the yard and edge cover to flush after a change
+
+
+func _test_p1_validation() -> void:
+	print("P1 validation")
+	for world_seed: int in VALIDATION_SEEDS:
+		await _validate_seed(world_seed)
+
+
+## One full hash of what the player sees of the ground cover: yard image, edge cover and every plant transform.
+func _cover_state(main: Node) -> Dictionary:
+	var scatter: MeadowScatter = main.meadow
+	var keys: Array = scatter._chunks.keys()
+	keys.sort()
+	var plants := 0
+	for k: Vector2i in keys:
+		for m: MultiMeshInstance3D in scatter._chunks[k]:
+			plants = hash([plants, k, m.multimesh.instance_count, m.multimesh.buffer.to_byte_array().hex_encode().hash()])
+	return {"yard": main.views.yard.image_hash(), "edge": scatter.edge_hash(), "plants": plants,
+		"plant_count": scatter.instance_count(), "edge_count": scatter.edge_count()}
+
+
+func _settle() -> void:
+	for i in VALIDATION_FRAMES:
+		await get_tree().process_frame
+
+
+func _validate_seed(world_seed: int) -> void:
+	var tag := "seed %d: " % world_seed
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = world_seed
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var world: World = main.world
+	var scatter: MeadowScatter = main.meadow
+	var yard: ColonyYard = main.views.yard
+	var spawn := world.gen.spawn_cell
+	check(scatter.instance_count() > 1000 and scatter.edge_count() > 0, tag + "meadow has %d plants and %d edge items" % [scatter.instance_count(), scatter.edge_count()])
+	var empty := _cover_state(main)
+	# Pick a spot for every building in a fixed order.
+	var plan: Array = []
+	for entry: Array in VALIDATION_BUILDINGS:
+		var spot := _spot_near(world, entry[0], spawn + (entry[2] as Vector2i))
+		if spot.x < 0:
+			continue
+		var b := world.place_building(entry[0], spot, entry[1])
+		if b != null:
+			plan.append([entry[0], entry[1], spot])
+	await _settle()
+	check(plan.size() == VALIDATION_BUILDINGS.size(), tag + "all %d buildings placed" % plan.size())
+	var reference := _cover_state(main)
+	check(reference.yard != empty.yard and reference.plants != empty.plants and reference.edge != empty.edge,
+		tag + "placing changes yard, plants and edge cover")
+	# Remove them all: back to the empty colony, exactly.
+	for e: Array in plan:
+		world.remove_building(e[2])
+	await _settle()
+	var cleared := _cover_state(main)
+	check(cleared.yard == empty.yard and cleared.plants == empty.plants and cleared.edge == empty.edge,
+		tag + "removing every building restores the original cover")
+	# Random placement orders give identical yard, edge cover and plants.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed
+	var same := 0
+	for round_i in VALIDATION_ORDERS:
+		var order := plan.duplicate()
+		for i in range(order.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var t: Array = order[i]
+			order[i] = order[j]
+			order[j] = t
+		for e: Array in order:
+			world.place_building(e[0], e[2], e[1])
+			if rng.randf() < 0.5:
+				await get_tree().process_frame  # some orders flush between placements, some do not
+		await _settle()
+		var st := _cover_state(main)
+		if st == reference:
+			same += 1
+		else:
+			print("    order %d differs: %s vs %s" % [round_i, st, reference])
+		for e: Array in order:
+			world.remove_building(e[2])
+		await _settle()
+	check(same == VALIDATION_ORDERS, tag + "%d random placement orders give identical yard, edge cover and plants (%d)" % [VALIDATION_ORDERS, same])
+	# Rebuilding everything from scratch gives the same cover as the incremental updates did.
+	for e: Array in plan:
+		world.place_building(e[0], e[2], e[1])
+	await _settle()
+	yard.rebuild_all()
+	for k: Vector2i in scatter._chunks.keys():
+		scatter._build_chunk(k)
+		scatter._build_edge_chunk(k)
+	await _settle()
+	check(_cover_state(main) == reference, tag + "a full rebuild equals the incremental cover")
+	# Rotate: the burner generator turned changes its footprint and cover; turning back restores it.
+	var gen_entry: Array = plan[2]
+	var gen_spot: Vector2i = gen_entry[2]
+	world.remove_building(gen_spot)
+	var turned := world.place_building("burner_gen", gen_spot, 0)
+	await _settle()
+	var st_rot := _cover_state(main)
+	if turned != null:
+		check(st_rot.yard != reference.yard or st_rot.plants != reference.plants, tag + "rotating a building changes its footprint cover")
+		world.remove_building(gen_spot)
+		world.place_building("burner_gen", gen_spot, 1)
+		await _settle()
+		check(_cover_state(main) == reference, tag + "rotating back restores the cover")
+	# Mine out a plains deposit: its cell opens up; the cover is stable under save and reload.
+	var dep := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		var r: Vector2i = c - spawn
+		if maxi(absi(r.x), absi(r.y)) > 8 and maxi(absi(r.x), absi(r.y)) < 40 and scatter._blocked.has(c) == false and world.building_at(c) == null \
+				and not Items.is_tree(world.gen.deposits[c].type):
+			dep = c
+			break
+	check(dep.x >= 0, tag + "found a deposit to mine")
+	if dep.x >= 0:
+		while world.gen.deposits.has(dep):
+			world.hit_deposit(dep)
+		await _settle()
+		check(not world.gen.deposits.has(dep) and (not scatter.planted_cells().has(dep) or scatter.cell_is_open(dep)), tag + "mined deposit leaves no stale blocker")
+	var mined := _cover_state(main)
+	var deposits_before := world.gen.deposits.size()
+	for other in get_tree().get_nodes_in_group("players"):  # players that earlier tests left in other scenes
+		if not main.is_ancestor_of(other):
+			other.queue_free()
+	await get_tree().process_frame
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(main.save_data()))
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.pending_load = snap
+	var loaded: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(loaded)
+	await get_tree().process_frame
+	await _settle()
+	GameClock.set_speed_index(0)
+	check(loaded.world.gen.deposits.size() == deposits_before and (dep.x < 0 or not loaded.world.gen.deposits.has(dep)),
+		tag + "a loaded save keeps the mined-out deposit gone (%d deposits)" % deposits_before)
+	check(loaded.world.buildings.size() == plan.size() + 1, tag + "loaded save has the same buildings")
+	var after_load := _cover_state(loaded)
+	check(after_load == mined, tag + "loading a save gives identical yard, edge cover and plants")
+	loaded.queue_free()
+	await get_tree().process_frame
