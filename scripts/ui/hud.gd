@@ -44,6 +44,7 @@ var _help: Label
 var goal_overlay: GoalOverlay
 var _weather_label: Label
 var colony_log: ColonyLog
+var alert_strip: AlertStrip
 
 
 ## The full help text; the smelter line is built from the building data so its cost never goes stale.
@@ -119,6 +120,9 @@ func _ready() -> void:
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_status_label)
 	_build_weather_label()
+	alert_strip = AlertStrip.new()
+	alert_strip.message.connect(show_message)
+	add_child(alert_strip)
 
 
 ## The sky line under the power readout: a storm warning half a day ahead, or the event that is on.
@@ -187,6 +191,7 @@ func add_player(p: Player) -> void:
 	add_child(menu)
 	p.menu = menu
 	menus.append(menu)
+	alert_strip.menus.append(menu)
 	_panel.queue_redraw()
 
 
@@ -218,6 +223,8 @@ func _process(delta: float) -> void:
 		var low := "   LOW POWER" if grid.ratio < 0.99 else ""
 		_status_label.text = "%s\n%s%s" % [GameClock.clock_text(), grid.summary(), low]
 	_update_weather()
+	if alert_strip.world == null and not players.is_empty():
+		alert_strip.world = players[0].world
 	var view := _panel.get_viewport_rect().size
 	for i in players.size():
 		var p := players[i]
