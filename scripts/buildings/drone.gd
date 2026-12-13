@@ -64,7 +64,9 @@ func _deliver(dt: float) -> void:
 	elif _fly_to(dest.global_position + Vector2(0, -30), dt):
 		var before := cargo
 		cargo = dest.deliver(cargo_id, cargo)
-		hub.world.goal_event.emit("drone_delivery", before - cargo)
+		# Only fresh production counts for the colony log (not stock moved between buildings).
+		if is_instance_valid(_delivery.get("source")) and not _delivery.source.is_storage():
+			hub.world.goal_event.emit("drone_delivery", before - cargo)
 		if cargo == 0:
 			cargo_id = ""
 			dest = null

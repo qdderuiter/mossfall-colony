@@ -37,6 +37,7 @@ No belts, pipes or wires. Add rows to const Dictionaries, not new systems, unles
 - **Aurora night** (calm, cozy): batteries charge a little from the sky; purely a mood and photo moment.
 - Events are rows in a `Weather.EVENTS` table (cycle, start, duration, effects as multipliers on existing hooks). Saved with the run.
 - **Done (#134):** `scripts/core/weather.gd` has the dust storm and the aurora night (one day picked per cycle from the world seed, so a save needs only the seed plus the small `weather.seen` tally; `SAVE_VERSION` 3). Hooks: solar output, battery trickle in `PowerGrid`, `WorldLight.set_haze`, HUD warning line. Colony log goals `storm_survived` and `aurora_charge`. Meteor shower and bloom season are still open.
+- **Done (#153):** meteor shower (22:00, 3 h, one rare crystal/gold/uranium deposit 5 to 9 cells from the pod, saved in `weather.meteors`) and jungle bloom (48 h, grow domes x1.5), both warned on the HUD; `SAVE_VERSION` 4. Colony log chapters 7 "Beyond the signal" and 8 "Open skies" (8 goals), and the drone-delivery goal now counts only fresh machine/drill output.
 **Size:** 2 PRs (logic + views/VFX).
 
 ### F4. Outposts: rover, roads and haul trucks

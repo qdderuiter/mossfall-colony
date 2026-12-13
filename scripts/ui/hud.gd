@@ -142,7 +142,7 @@ func set_goals(tracker: GoalTracker) -> void:
 
 
 func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
-	if g.id == Goals.GOALS.back().id:  # the last goal: the signal's big message
+	if g.id == "send_signal":  # the last goal: the signal's big message
 		show_big(SignalSpire.MESSAGE)
 
 

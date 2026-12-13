@@ -22,7 +22,11 @@ signal weather_ended(id: String)
 
 const TILE := 64
 const WATER_SOURCE := 0
-const SAVE_VERSION := 3  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally); older versions still load
+const SAVE_VERSION := 4  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits); older versions still load
+const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
+const METEOR_RADIUS_MIN := 5  # cells from the colony centre
+const METEOR_RADIUS_MAX := 9
+const METEOR_TRIES := 60  # random spots tried before scanning the rings
 const NEIGHBOURS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 ## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
 ## drawn at the colonist's scale. Trees: render pixels x 0.4 = world pixels.
@@ -61,6 +65,7 @@ var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by spr
 var power := PowerGrid.new()
 var weather_seen := {}  # event id -> how many times it ran its course (saved)
 var _weather_active: Array[String] = []
+var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
 var colony := Colony.new()
 var logistics := Logistics.new()
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
@@ -147,6 +152,8 @@ func hit_deposit(cell: Vector2i) -> String:
 		gen.deposits.erase(cell)
 		_erase_resource(cell)
 		terrain_view.update_deposit(cell)
+		if d.get("meteor", false):
+			goal_event.emit("meteor_mined", 1)
 		deposit_depleted.emit(cell)
 	return item
 
@@ -169,6 +176,8 @@ func _track_weather() -> void:
 			weather_ended.emit(id)
 	for id in now:
 		if not id in _weather_active:
+			if id == "meteor_shower":
+				spawn_meteor(int(Weather.event_start(Weather.world_seed, id, GameClock.absolute_hours())))
 			weather_started.emit(id)
 	_weather_active = now
 
@@ -187,7 +196,78 @@ func snapshot() -> Dictionary:
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "colony": colony.to_save(),
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
-		"weather": {"seen": weather_seen.duplicate()}}
+		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()}}
+
+
+## A meteor lands: a rare-mineral deposit on a free cell 5 to 9 cells from the colony centre (the crash pod).
+## The spot and mineral follow from the world seed and `salt` (the event's start hour), so a run repeats.
+## Returns the cell, or (-1, -1) when nothing fits.
+func spawn_meteor(salt: int) -> Vector2i:
+	var centre := gen.spawn_cell
+	var pod := find_building("crash_pod")
+	if pod != null:
+		centre = pod.cell
+	var rng := RandomNumberGenerator.new()
+	rng.seed = gen.seed_value * 7919 + salt
+	var type: String = METEOR_TYPES[rng.randi() % METEOR_TYPES.size()]
+	var spot := Vector2i(-1, -1)
+	for i in METEOR_TRIES:
+		var r := rng.randf_range(METEOR_RADIUS_MIN, METEOR_RADIUS_MAX)
+		var a := rng.randf() * TAU
+		var c := centre + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
+		if _meteor_fits(c):
+			spot = c
+			break
+	if spot.x < 0:  # crowded or watery: scan the rings in order
+		for r in range(METEOR_RADIUS_MIN, WorldGen.SIZE):
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if spot.x < 0 and maxi(absi(dx), absi(dy)) == r and _meteor_fits(centre + Vector2i(dx, dy)):
+						spot = centre + Vector2i(dx, dy)
+			if spot.x >= 0:
+				break
+	if spot.x >= 0:
+		_put_meteor(spot, type, Items.DEPOSITS[type].hits, rng.randi_range(0, WorldGen.JITTER_COUNT - 1))
+	return spot
+
+
+func _meteor_fits(c: Vector2i) -> bool:
+	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c)
+
+
+## Puts one meteor deposit on `c` (a big, rare one) and tells the views.
+func _put_meteor(c: Vector2i, type: String, hits: int, jitter: int) -> void:
+	gen.deposits[c] = {"type": type, "hits": hits, "size": 2, "jitter": jitter, "meteor": true}
+	_meteors[c] = true
+	_set_deposit_tile(c)
+	terrain_view.update_deposit(c)
+	deposit_restored.emit(c)
+
+
+## Meteor deposits that still stand, as [x, y, type, hits, jitter].
+func _meteor_list() -> Array:
+	var out := []
+	for c: Vector2i in _meteors:
+		var d: Dictionary = gen.deposits.get(c, {})
+		if d.get("meteor", false):
+			out.append([c.x, c.y, d.type, d.hits, d.jitter])
+	return out
+
+
+## Replaces the meteor deposits with the saved ones (old saves have none).
+func _restore_meteors(list: Array) -> void:
+	for c: Vector2i in _meteors.keys():
+		if gen.deposits.get(c, {}).get("meteor", false):
+			gen.deposits.erase(c)
+			_erase_resource(c)
+			terrain_view.update_deposit(c)
+			deposit_restored.emit(c)
+	_meteors.clear()
+	for m: Array in list:
+		var c := Vector2i(int(m[0]), int(m[1]))
+		var type := str(m[2])
+		if Items.DEPOSITS.has(type) and not gen.deposits.has(c) and not _occupied.has(c):
+			_put_meteor(c, type, int(m[3]), int(m[4]))
 
 
 ## Deposits that differ from the generated map as [x, y, hits] (hits 0 = used up). A deposit under a
@@ -216,6 +296,7 @@ func restore(d: Dictionary) -> void:
 	GameClock.elapsed = float(d.get("elapsed", 0.0))
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)
+	_restore_meteors(d.get("weather", {}).get("meteors", []))
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue

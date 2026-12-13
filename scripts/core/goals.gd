@@ -1,11 +1,12 @@
 class_name Goals
-## The colony log's goals: six chapters of small steps that teach the game. Pure data; GoalTracker
+## The colony log's goals: eight chapters of small steps that teach the game. Pure data; GoalTracker
 ## ticks them off. A chapter opens when every goal of the one before it is done.
 ## Row: id, chapter (1-based), title, hint (names the key to press), check, optional count and reward.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
-## {kind: event, name}. `count` is how many are needed (default 1).
+## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now).
+## `count` is how many are needed (default 1). Chapters 7 and 8 open after the signal is sent and end the log.
 
-const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal"]
+const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
 
 const GOALS: Array[Dictionary] = [
 	{"id": "mine_regolith", "chapter": 1, "title": "Mine 10 regolith", "count": 10,
@@ -28,7 +29,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Press B, Base, Drone hub. Its drones haul between buildings in range.",
 		"check": {"kind": "build", "id": "drone_hub"}},
 	{"id": "auto_plates", "chapter": 2, "title": "Have drones carry 20 items", "count": 20,
-		"hint": "Put the drill, a smelter and a crate near the hub and let it work.",
+		"hint": "Put the drill, a smelter and a crate near the hub. Only fresh output from drills and machines counts, not stock moved around.",
 		"check": {"kind": "event", "name": "drone_delivery"}, "reward": {"iron_plate": 6}},
 	{"id": "build_crate", "chapter": 2, "title": "Build a crate or silo to store things",
 		"hint": "Press B, Base, Storage crate or Silo.",
@@ -88,6 +89,32 @@ const GOALS: Array[Dictionary] = [
 	{"id": "send_signal", "chapter": 6, "title": "Send the signal",
 		"hint": "Deliver every part to the spire, then keep the power on while it charges.",
 		"check": {"kind": "event", "name": "signal_sent"}},
+
+	{"id": "six_settlers", "chapter": 7, "title": "Grow the colony to 6 settlers", "count": 6,
+		"hint": "Two settlers can arrive a day now. Build a habitat for every 2 and keep their pantries stocked with biomass.",
+		"check": {"kind": "settlers"}},
+	{"id": "plate_day", "chapter": 7, "title": "Make 60 iron plates in one day", "count": 60,
+		"hint": "A day is 10 minutes. More drills and a second smelter, with a drone hub to feed them.",
+		"check": {"kind": "daily", "item": "iron_plate"}, "reward": {"iron_plate": 6}},
+	{"id": "stock_plates", "chapter": 7, "title": "Keep 100 iron plates in storage", "count": 100,
+		"hint": "Drones fill crates and silos; plates in your hands and in machines do not count.",
+		"check": {"kind": "stock", "item": "iron_plate"}},
+	{"id": "storm_stocked", "chapter": 7, "title": "Ride out 2 dust storms with charged batteries", "count": 2,
+		"hint": "Storms come every few days. Fill the batteries before one hits and stay above half power with a third left at the end.",
+		"check": {"kind": "event", "name": "storm_stocked"}, "reward": {"crystal": 2}},
+
+	{"id": "meteor_found", "chapter": 8, "title": "Mine a meteor deposit",
+		"hint": "On some nights a meteor shower drops a crystal, gold or uranium deposit near the crash pod. Look around in the morning.",
+		"check": {"kind": "event", "name": "meteor_mined"}, "reward": {"gold_ore": 2}},
+	{"id": "bloom_dome", "chapter": 8, "title": "Tend a grow dome through a jungle bloom",
+		"hint": "A bloom lasts 2 days and speeds grow domes up by half. Keep one built and watered.",
+		"check": {"kind": "event", "name": "bloom_seen"}},
+	{"id": "circuit_day", "chapter": 8, "title": "Make 8 circuits in one day", "count": 8,
+		"hint": "Fabricator recipe Circuit. Keep it fed with copper wire, gold bars and glass.",
+		"check": {"kind": "daily", "item": "circuit"}, "reward": {"circuit": 2}},
+	{"id": "ten_settlers", "chapter": 8, "title": "Grow the colony to 10 settlers", "count": 10,
+		"hint": "Five habitat domes. The colony is yours to shape from here.",
+		"check": {"kind": "settlers"}},
 ]
 
 
