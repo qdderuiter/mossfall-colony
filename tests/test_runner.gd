@@ -2369,6 +2369,11 @@ func _test_pause_menu() -> void:
 	GameClock.set_speed_index(0)
 
 
+func _check_drone_anchor(model: Node3D, anchor: String, expected: Vector3) -> void:
+	var node := model.find_child(anchor, true, false) as Node3D
+	check(node != null and model.to_local(node.global_position).is_equal_approx(expected), anchor + " keeps its model-space pivot")
+
+
 ## Mineral GLBs need vertex albedo in the imported scene, even without runtime fixes.
 func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 	var meshes := ModelLoader.mesh_instances(model)
@@ -2409,6 +2414,19 @@ func _test_models() -> void:
 			box = box.merge(bounds) if box.has_volume() else bounds
 		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
 		var id := path.get_file().get_basename()
+		if id == "drone_hub":
+			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
+			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
+		elif id == "drone":
+			_check_drone_anchor(m, "lamp_drone", Vector3(0, 0, 0.2))
+			# Preserve the exported order in Godot metres, front pair first.
+			const ROTOR_PIVOTS := [Vector3(-0.28, 0.1, 0.28), Vector3(0.28, 0.1, 0.28),
+				Vector3(-0.28, 0.1, -0.28), Vector3(0.28, 0.1, -0.28)]
+			for i in ROTOR_PIVOTS.size():
+				_check_drone_anchor(m, "anim_rotor_%d" % i, ROTOR_PIVOTS[i])
+			var eye := m.find_child("eye", true, false) as MeshInstance3D
+			var material := eye.get_active_material(0) if eye != null else null
+			check(material != null and material.resource_name == "emit_drone_eye", "drone eye emission material")
 		if id in Items.DEPOSIT_SHEET and id != "plant":
 			_check_mineral(m, box, id)
 		m.free()
