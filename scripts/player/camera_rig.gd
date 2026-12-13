@@ -17,6 +17,8 @@ const FAR := 200.0
 const VIEW_PX := 900.0  # screen height in logic pixels at zoom 1 (the project's base height)
 const FOCUS_HEIGHT := 0.8  # metres above the ground the camera looks at (chest height)
 
+const PAN_HOLD := 4.0  # seconds the view stays on a spot sent by `centre_on` before it returns to the player
+
 const NO_CELL := Vector2i(-1, -1)
 
 var base_zoom := 1.25
@@ -26,6 +28,8 @@ var terrain: TerrainView  # optional: the focus point follows the ground height
 var limit := Rect2(0.0, 0.0, 1.0e6, 1.0e6)
 var zoom := 1.25
 var _focus := Vector3.ZERO
+var _pan_px := Vector2.ZERO  # logic position `centre_on` asked for
+var _pan_left := 0.0  # seconds of the hold that remain
 
 
 func _ready() -> void:
@@ -58,7 +62,19 @@ func snap_to_target() -> void:
 	_apply()
 
 
+## Looks at a logic position (px) for PAN_HOLD seconds, then goes back to the player. Alert clicks use it.
+func centre_on(px: Vector2) -> void:
+	_pan_px = px
+	_pan_left = PAN_HOLD
+
+
+## Where the camera is looking, as a logic position (px).
+func focus_px() -> Vector2:
+	return Space.to_2d(_focus)
+
+
 func _process(delta: float) -> void:
+	_pan_left = maxf(_pan_left - delta, 0.0)
 	var want := base_zoom * (MINE_ZOOM if player != null and player.is_swinging() else 1.0)
 	zoom = lerpf(zoom, want, clampf(delta * ZOOM_SMOOTH, 0.0, 1.0))
 	_focus = _focus.lerp(_target(), 1.0 - exp(-FOLLOW_SPEED * delta))
@@ -67,6 +83,9 @@ func _process(delta: float) -> void:
 
 ## Where the camera wants to look: the player, kept inside `limit` so the view stops at the map edge.
 func _target() -> Vector3:
+	if _pan_left > 0.0:
+		var h := terrain.height_at_px(_pan_px) if terrain != null else 0.0
+		return clamp_focus(Space.to_3d(_pan_px, h + FOCUS_HEIGHT))
 	if player == null or not player.is_inside_tree():
 		return _focus
 	var px := player.global_position
