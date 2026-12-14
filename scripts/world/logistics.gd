@@ -235,6 +235,49 @@ func _reserve(job: Dictionary) -> Dictionary:
 	return job
 
 
+## A settler hauler's trip, claimed like a drone's: {source, dest, item, count}, {} when there is
+## nothing to carry. Without a chosen `from` it takes from producers within `reach` cells of
+## `center`; without a chosen `to` it uses the best storage there. The fullest source goes first.
+func find_haul(world: World, center: Vector2i, reach: int, carry: int, from: Building = null, to: Building = null) -> Dictionary:
+	var near := _within(world, center, reach)
+	var sources: Array[Building] = []
+	if from != null:
+		sources.append(from)
+	else:
+		sources.assign(near.filter(func(b: Building) -> bool: return not b.is_storage() and b.has_offer()))
+	var best := {}
+	for s in sources:
+		var items: Array = s.output_counts().keys()
+		items.sort()
+		for item: String in items:
+			var avail := free_units(s, item) - (_kept(s, item) if s.is_storage() else 0)
+			var count := mini(avail, carry)
+			if count <= 0 or (not best.is_empty() and count <= best.count):
+				continue
+			var dest := _storage_for(near, s, item) if to == null else to
+			if dest != null and dest != s and dest.accepts_delivery(item):
+				best = {"source": s, "dest": dest, "item": item, "count": count}
+	return _reserve(best) if not best.is_empty() else {}
+
+
+## Where to put down `count` of `item` already in a hauler's hands, claimed: {source: home, dest, item, count} or {}.
+func find_drop(world: World, home: Building, reach: int, item: String, count: int, to: Building = null) -> Dictionary:
+	var dest := _storage_for(_within(world, home.cell, reach), home, item) if to == null else to
+	if dest == null or not dest.accepts_delivery(item):
+		return {}
+	_add(_in, dest, item, count)
+	return {"source": home, "dest": dest, "item": item, "count": count}
+
+
+func _within(world: World, center: Vector2i, reach: int) -> Array[Building]:
+	var out: Array[Building] = []
+	for b: Building in world.buildings.values():
+		if maxi(absi(b.cell.x - center.x), absi(b.cell.y - center.y)) <= reach:
+			out.append(b)
+	out.sort_custom(_by_cell)
+	return out
+
+
 ## Drop the pick-up claim of a job (after the drone took the items, or gave up).
 func release_source(job: Dictionary) -> void:
 	_add(_out, job.source, job.item, -job.count)

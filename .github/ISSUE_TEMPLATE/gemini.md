@@ -14,12 +14,18 @@ Replace NN with the next sequence for the chosen priority.
 
 ## Player outcome
 
-## Files and dependencies
+One result the player can see or use on its own. Follow-ups are separate stories.
 
-List exact `scripts/ui/`, `scripts/audio/`, `scripts/world/`, or `scenes/` paths and any linked Codex/Claude tickets.
+## Files
+
+About 3 exact `scripts/ui/`, `scripts/audio/`, `scripts/world/` or `scenes/` paths, plus any linked Codex/Claude tickets.
 
 ## Acceptance
 
-- [ ] Concrete UI/visual/audio behavior verified at 1600x900 (and 1280x720 for menus/HUD)
-- [ ] Headless tests pass via `powershell -NoProfile -File tools/local-compute.ps1 -Label "#NN tests" -Exe godot -ArgList "--headless --path . res://tests/test_runner.tscn --fixed-fps 60"` (exit code 0) with a `check()` per testable bullet
-- [ ] PR body and linked issue embed labelled Before and After images per [COLLABORATION.md](COLLABORATION.md#pull-request-images)
+At most 3 bullets, each with exact names and numbers and its own `check()`. UI is judged at 1600x900.
+
+- [ ] 
+
+## Evidence
+
+`logic` (paste the new `ok` lines) | `UI` (one Before and After shot of the screen) | `visual` (Before and After, `seed=42 zooms=1.25,2.0 clean=both`, region: ...). See [COLLABORATION.md](COLLABORATION.md#pull-request-images).

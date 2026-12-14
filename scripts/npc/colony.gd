@@ -8,6 +8,7 @@ signal settler_added(s: Settler)
 signal settler_removed(s: Settler)
 signal visitor_arrived(s: Settler)  # someone walked in and waits for the player to accept
 signal visitor_asked(s: Settler)  # the waiting visitor asks again
+signal deposit_marked(s: Settler, cell: Vector2i)  # a prospector added a deposit to the list
 
 const ARRIVAL_HOUR := 7.0  # a settler may arrive from this time each day
 const ARRIVAL_FOOD := 1  # biomass the habitat pantry needs before someone moves in
@@ -17,6 +18,9 @@ const ARRIVAL_GAP_MAX := 2
 const WAIT_DAYS := 1.0  # game days a visitor waits before asking again
 const MEAL_HOUR := 19.0  # residents eat at the end of the working day
 const PATH_WINDOW := 48  # cells (square) the path grid covers around a home
+const WIDE_WINDOW := 160  # the grid used for walks that leave PATH_WINDOW (prospectors)
+const PROSPECT_RANGE := 60  # cells from the crash pod a prospector looks for deposits
+const MARK_RADIUS := 6  # one mark stands for every deposit of its type this close
 const WORK_RANGE := 12  # cells from home within which a settler looks for a machine
 const SPAWN_SEARCH := 4  # cells around the pod to look for a free spawn cell
 
@@ -27,11 +31,13 @@ var signal_sent := false
 var arrivals := 0  # settlers that ever arrived, picks the next name and tint
 var grid_version := 0  # grows whenever a building is placed or removed, so walkers re-plan
 var visitor: Settler = null  # the arrival waiting in the yard, if any
+var auto_jobs := true  # "Let settlers choose": jobs are handed out again when settlers or buildings change
+var _jobs_dirty := true
 var _arrival_day := 0
 var _next_arrival_day := FIRST_ARRIVAL_DAY
 var _ask_at := 0.0  # GameClock.elapsed after which the waiting visitor asks again
 var _meal_day := 0
-var _grids := {}  # window origin -> AStarGrid2D
+var _grids := {}  # window Rect2i -> AStarGrid2D
 
 
 func setup(p_world: World) -> void:
@@ -54,6 +60,7 @@ func update() -> void:
 	if hours >= MEAL_HOUR and day > _meal_day:
 		_meal_day = day
 		feed()
+	rebalance_if_needed()
 	festivals.update()
 
 
@@ -138,6 +145,7 @@ func _move_in(s: Settler, h: Habitat) -> void:
 	s.home = h
 	h.residents.append(s)
 	settlers.append(s)
+	_jobs_dirty = true
 	settler_added.emit(s)
 
 
@@ -148,24 +156,124 @@ func feed() -> void:
 			b.eat()
 
 
-## The nearest powered building that can be tended, nobody tends yet and lies within WORK_RANGE of the home; or null.
+## The nearest building `s` may tend that nobody tends yet and lies within WORK_RANGE of the home; or null.
 func assign_job(s: Settler) -> Building:
 	var best: Building = null
 	var best_d := INF
 	for b: Building in world.buildings.values():
-		if not b.can_be_tended() or b.power_use() <= 0.0 or b.world == null:
+		if not may_tend(s, b) or not _in_reach(s, b):
 			continue
 		if b.tended_by != null and is_instance_valid(b.tended_by) and b.tended_by != s:
 			continue
 		var d := Vector2(b.cell - s.home.cell).length()
-		if maxi(absi(b.cell.x - s.home.cell.x), absi(b.cell.y - s.home.cell.y)) > WORK_RANGE:
-			continue
 		if d < best_d:
 			best_d = d
 			best = b
 	if best != null:
 		best.tended_by = s
 	return best
+
+
+## Is tending `b` part of the job of `s`? Technicians leave farms to the farmers, when there are any.
+func may_tend(s: Settler, b: Building) -> bool:
+	var row: Dictionary = Jobs.JOBS[s.job_id]
+	if not row.has("buildings") or not _tendable(b):
+		return false
+	if not row.buildings.is_empty():
+		return row.buildings.has(b.id)
+	return not Jobs.FARM_IDS.has(b.id) or not settlers.any(func(o: Settler) -> bool: return o.job_id == "farmer")
+
+
+## Can anyone speed `b` up now? A machine that uses power must be linked to a network.
+func _tendable(b: Building) -> bool:
+	if not b.can_be_tended() or b.world == null:
+		return false
+	return world.power.is_linked(b) if b.power_use() > 0.0 else Jobs.FARM_IDS.has(b.id)
+
+
+func _in_reach(s: Settler, b: Building) -> bool:
+	return maxi(absi(b.cell.x - s.home.cell.x), absi(b.cell.y - s.home.cell.y)) <= WORK_RANGE
+
+
+## Turns "Let settlers choose" on or off.
+func set_auto_jobs(on: bool) -> void:
+	auto_jobs = on
+	_jobs_dirty = true
+
+
+func rebalance_if_needed() -> void:
+	if _jobs_dirty:
+		_jobs_dirty = false
+		if auto_jobs:
+			_rebalance()
+
+
+## Hands out jobs: first one tender per building that wants one (rows in table order), then the
+## spare settlers spread over the other jobs. A settler keeps its job when the plan still has it.
+func _rebalance() -> void:
+	var plan: Array[String] = []
+	var spare_jobs: Array[String] = []
+	for id: String in Jobs.JOBS:
+		var row: Dictionary = Jobs.JOBS[id]
+		if not row.has("buildings"):
+			spare_jobs.append(id)
+			continue
+		for b: Building in world.buildings.values():
+			var wanted: bool = not Jobs.FARM_IDS.has(b.id) if row.buildings.is_empty() else row.buildings.has(b.id)
+			if wanted and _tendable(b) and settlers.any(func(s: Settler) -> bool: return _in_reach(s, b)):
+				plan.append(id)
+	for id: String in Jobs.JOBS:  # tending jobs with named buildings take spares last
+		if not Jobs.JOBS[id].get("buildings", []).is_empty():
+			spare_jobs.append(id)
+	plan.resize(mini(plan.size(), settlers.size()))
+	while plan.size() < settlers.size() and not spare_jobs.is_empty():
+		var pick := spare_jobs[0]
+		for id in spare_jobs:
+			if plan.count(id) < plan.count(pick):
+				pick = id
+		plan.append(pick)
+	var free := settlers.duplicate()
+	for id in plan:  # in plan order: whoever already does the job keeps it, else the first one free
+		var holders := free.filter(func(s: Settler) -> bool: return s.job_id == id)
+		var s: Settler = free[0] if holders.is_empty() else holders[0]
+		free.erase(s)
+		s.set_job(id)
+
+
+## The unmarked deposit nearest the crash pod that no other prospector is heading for; NO_CELL when none is left.
+func next_prospect(s: Settler) -> Vector2i:
+	var pod := world.find_building("crash_pod")
+	var centre := s.home.cell if pod == null else pod.cell
+	var taken := world.prospected.duplicate()
+	for o in settlers:
+		if o != s and o.prospect != Settler.NO_CELL:
+			taken[o.prospect] = world.deposit_at(o.prospect).get("type", "")
+	var best := Settler.NO_CELL
+	var best_d := float(PROSPECT_RANGE)
+	for c: Vector2i in world.gen.deposits:
+		var type: String = world.gen.deposits[c].type
+		var d := Vector2(c - centre).length()
+		if d > best_d or Items.is_tree(type) or _is_marked(taken, c, type):
+			continue
+		best = c
+		best_d = d
+	return best
+
+
+func _is_marked(marks: Dictionary, c: Vector2i, type: String) -> bool:
+	for m: Vector2i in marks:
+		if marks[m] == type and maxi(absi(m.x - c.x), absi(m.y - c.y)) <= MARK_RADIUS:
+			return true
+	return false
+
+
+## Adds the deposit at `cell` to the list, unless it was mined away on the way there.
+func mark_deposit(s: Settler, cell: Vector2i) -> void:
+	var d := world.deposit_at(cell)
+	if d.is_empty():
+		return
+	world.prospected[cell] = d.type
+	deposit_marked.emit(s, cell)
 
 
 ## The colony as JSON-safe data: counters, the signal flag, the waiting visitor and every settler.
@@ -175,7 +283,7 @@ func to_save() -> Dictionary:
 		list.append(s.to_save())
 	var d := {"arrivals": arrivals, "signal_sent": signal_sent, "arrival_day": _arrival_day,
 		"next_arrival_day": _next_arrival_day, "meal_day": _meal_day, "settlers": list,
-		"festival": festivals.to_save()}
+		"festival": festivals.to_save(), "auto_jobs": auto_jobs}
 	if visitor != null:
 		d["visitor"] = {"name": visitor.settler_name, "suit": visitor.suit_color.to_html(false),
 			"accent": visitor.accent_color.to_html(false), "traits": visitor.traits, "like": visitor.like}
@@ -195,6 +303,7 @@ func from_save(d: Dictionary) -> void:
 	_arrival_day = int(d.get("arrival_day", 0))
 	_next_arrival_day = int(d.get("next_arrival_day", FIRST_ARRIVAL_DAY))
 	_meal_day = int(d.get("meal_day", 0))
+	auto_jobs = bool(d.get("auto_jobs", not d.has("settlers")))  # an old save keeps its technicians
 	festivals.from_save(d.get("festival", {}))
 	for sd: Dictionary in d.get("settlers", []):
 		var home := world.building_at(Vector2i(int(sd.home[0]), int(sd.home[1])))
@@ -206,6 +315,7 @@ func from_save(d: Dictionary) -> void:
 		s.festival_mood_until = float(sd.get("festival_mood_until", 0.0))
 		_place(s, home.door_cell())
 		_move_in(s, home)
+		s.load_job(sd)
 		s.at_home = true
 		s.enter_home()
 	if d.has("visitor"):
@@ -231,6 +341,8 @@ func remove_settler(s: Settler) -> void:
 	if s == visitor:
 		visitor = null
 	s.drop_job()
+	s.return_cargo()
+	_jobs_dirty = true
 	if is_instance_valid(s.home):
 		s.home.residents.erase(s)
 	settler_removed.emit(s)
@@ -264,27 +376,29 @@ func nearest_free(c: Vector2i) -> Vector2i:
 
 
 ## The path grid of the window around `center`: water, deposits, buildings and the map edge are solid.
-func grid_for(center: Vector2i) -> AStarGrid2D:
-	var origin := center - Vector2i.ONE * (PATH_WINDOW / 2)
-	if _grids.has(origin):
-		return _grids[origin]
+func grid_for(center: Vector2i, window := PATH_WINDOW) -> AStarGrid2D:
+	var region := Rect2i(center - Vector2i.ONE * (window / 2), Vector2i.ONE * window)
+	if _grids.has(region):
+		return _grids[region]
 	var g := AStarGrid2D.new()
-	g.region = Rect2i(origin, Vector2i.ONE * PATH_WINDOW)
+	g.region = region
 	g.cell_size = Vector2.ONE
 	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	g.update()
-	for y in range(origin.y, origin.y + PATH_WINDOW):
-		for x in range(origin.x, origin.x + PATH_WINDOW):
+	for y in range(region.position.y, region.end.y):
+		for x in range(region.position.x, region.end.x):
 			var c := Vector2i(x, y)
 			if not is_open(c):
 				g.set_point_solid(c, true)
-	_grids[origin] = g
+	_grids[region] = g
 	return g
 
 
 ## Cells from `from` to `to` (both inclusive) for a walker living near `center`; empty when there is no way.
 func find_path(center: Vector2i, from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	var g := grid_for(center)
+	if not g.region.has_point(from) or not g.region.has_point(to):
+		g = grid_for(center, WIDE_WINDOW)
 	var out: Array[Vector2i] = []
 	if not g.region.has_point(from) or not g.region.has_point(to):
 		return out
@@ -300,6 +414,7 @@ func find_path(center: Vector2i, from: Vector2i, to: Vector2i) -> Array[Vector2i
 func _on_building_changed(_b: Building) -> void:
 	_grids.clear()
 	grid_version += 1
+	_jobs_dirty = true
 
 
 ## Anyone outdoors on a cell the bigger footprint took steps aside.

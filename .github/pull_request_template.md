@@ -2,22 +2,15 @@
 
 <!-- Closes #123. Describe the change and how to reproduce it. -->
 
-## Before and after images
+## Evidence
 
-<!-- Required for every ticket. Embed both images here and note the capture settings.
-For several tickets, repeat the pair for each. For changes without a visible
-gameplay difference, capture comparable test output, tool views or screens.
-Keep the PR in draft while a required image is missing. -->
-
-**Before**
-
-<!-- Drag in the image from the base revision. -->
-
-**After**
-
-<!-- Drag in the image from this PR using the same view and settings. -->
+<!-- Use the level the ticket names (COLLABORATION.md "Pull request images"):
+logic  = paste the new `ok` lines from the log, no images.
+UI     = one labeled Before and one labeled After shot of the screen.
+visual = labeled Before and After, `zooms=1.25,2.0 clean=both`, one region the change affects.
+Keep the PR in draft while required evidence is missing. -->
 
 ## Verification
 
-- [ ] Both images render in this description.
+- [ ] Evidence matches the ticket's level; any images render in this description.
 <!-- List tests run and any checks still pending. -->

@@ -19,6 +19,10 @@ const ITEMS := {
 	"wood": {"name": "Wood", "color": Color(0.55, 0.38, 0.24)},
 	"crystal": {"name": "Crystal", "color": Color(1.00, 0.70, 0.30)},
 	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
+	# Picked from wild plants by hand (see Forage).
+	"moss_berry": {"name": "Moss berry", "color": Color(0.46, 0.27, 0.78)},
+	"sun_herb": {"name": "Sun herb", "color": Color(1.00, 0.76, 0.16)},
+	"glow_petal": {"name": "Glow petal", "color": Color(1.00, 0.47, 0.72)},
 	# Made by machines (see Recipes).
 	"copper_wire": {"name": "Copper wire", "color": Color(0.85, 0.52, 0.30)},
 	"glass": {"name": "Glass", "color": Color(0.70, 0.92, 0.95)},

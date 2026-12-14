@@ -34,6 +34,7 @@ $MaxRamBytes = [int64]($TotalRamBytes * $MaxShare)
 $StateDir = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor'
 $StateFile = Join-Path $StateDir 'compute-job.json'
 $MutexName = 'Global\PlanetColonySurvivorLocalCompute'
+$HistoryFile = Join-Path $StateDir 'compute-history.jsonl'  # one line per job, read by tools/workflow_metrics.py
 New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 
 function Get-DynamicBudget {
@@ -117,14 +118,18 @@ $isBlender = [IO.Path]::GetFileNameWithoutExtension($exePath) -match '^blender'
 
 $mutex = New-Object System.Threading.Mutex($false, $MutexName)
 $owned = $false
+$queuedAt = Get-Date
+$startedAt = $null
+$jobExit = $null
 try {
     try { $owned = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
     if (-not $owned) {
         $holder = if (Test-Path $StateFile) { Get-Content -Raw $StateFile } else { 'unknown' }
         Write-Host "Compute slot busy, waiting up to $WaitMinutes min. Current job: $holder"
         try { $owned = $mutex.WaitOne([TimeSpan]::FromMinutes($WaitMinutes)) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
-        if (-not $owned) { Write-Error "Timed out waiting for the compute slot. Do not start a parallel job."; exit 75 }
+        if (-not $owned) { $jobExit = 75; [Console]::Error.WriteLine('Timed out waiting for the compute slot. Do not start a parallel job.'); exit 75 }
     }
+    $startedAt = Get-Date
 
     $budget = Get-DynamicBudget
     $currentThreads = $budget.Threads
@@ -153,6 +158,7 @@ try {
         if ($runTime.Elapsed.TotalMinutes -ge $MaxMinutes) {
             Write-Warning "'$Label' ran longer than $MaxMinutes min and was stopped. Check its output for a parse error or a missing quit()."
             & taskkill /PID $proc.Id /T /F | Out-Null
+            $jobExit = 124
             exit 124
         }
         $live = Get-DynamicBudget
@@ -174,11 +180,25 @@ try {
         if ($ws -gt $live.RamCapBytes -or $live.FreeRamBytes -lt $EmergencyFreeRamBytes) {
             Write-Warning "'$Label' hit RAM safety boundary (job $([Math]::Round($ws / 1GB, 2)) GB / cap $($live.RamCapGB) GB, system free $($live.FreeRamGB) GB). Stopping to keep PC responsive."
             & taskkill /PID $proc.Id /T /F | Out-Null
+            $jobExit = 137
             exit 137
         }
     }
+    $jobExit = $proc.ExitCode
     exit $proc.ExitCode
 } finally {
+    try {  # logging must never fail a job or skip the mutex release
+        $endedAt = Get-Date
+        $waitEnd = if ($startedAt) { $startedAt } else { $endedAt }
+        $entry = [ordered]@{
+            label = $Label; exe = [IO.Path]::GetFileNameWithoutExtension($exePath); queued = $queuedAt.ToString('s')
+            started = if ($startedAt) { $startedAt.ToString('s') } else { $null }; finished = $endedAt.ToString('s')
+            waitMin = [Math]::Round(($waitEnd - $queuedAt).TotalMinutes, 2)
+            runMin = if ($startedAt) { [Math]::Round(($endedAt - $startedAt).TotalMinutes, 2) } else { 0 }
+            exit = $jobExit
+        }
+        Add-Content -Encoding UTF8 -Path $HistoryFile -Value ($entry | ConvertTo-Json -Compress)
+    } catch { }
     if ($owned) {
         Set-Content -Encoding UTF8 $StateFile (@{ label = $Label; finished = (Get-Date).ToString('s'); state = 'idle' } | ConvertTo-Json)
         $mutex.ReleaseMutex()

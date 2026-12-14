@@ -7,11 +7,14 @@ extends Node
 ## paused=1 gives no input and stops the clock without a menu, e.g. with region=shore.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
+## at=<x>,<y> stands the player on that cell. picked=1 picks every wild plant on screen first.
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
+## marks=<n> (with settlers=<n>) has a prospector mark n deposits, for the HUD deposit list.
+## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
 ## the player at its left wall so the upgrade hint shows.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
@@ -30,6 +33,8 @@ extends Node
 ## the build ghost right before the capture; everything else is identical to the HUD-on shot.
 ## perf=1 also writes <out>.json beside the PNG: Performance/RenderingServer monitors (draw calls, primitives, memory),
 ## the average frame time over the last frames (lavapipe is software: only compare runs on the same machine) and scene counts.
+## zooms=1.25,2.0 captures each zoom in one launch (out=a.png -> a_z1.25.png, a_z2.0.png); clean=both saves the
+## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
 
 ## Reference colony layout, in cells relative to the crash pod's cell: [building, rotation, anchor offset].
@@ -51,7 +56,9 @@ const COLONY_PLAYER := Vector2(-5.9, 1.6)
 const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
 const HANDOFF_WIDTH := 7  # cells the handoff=1 row needs, ghost included
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
+const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
+const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
 var args := {}
 
@@ -82,6 +89,11 @@ func _ready() -> void:
 	GameClock.elapsed = float(args.get("elapsed", str(NOON_ELAPSED) if colony else "0"))
 	if args.has("region"):
 		_go_to_region(main, args.region)
+	if args.has("at"):  # at=x,y: stand on this cell, e.g. beside a wild plant
+		var xy: PackedStringArray = args.at.split(",")
+		main.get_node("Logic/Objects/Player1").global_position = main.world.center_of(Vector2i(int(xy[0]), int(xy[1])))
+	if args.get("picked", "0") == "1":
+		_pick_nearby(main)
 	if args.get("vein", "0") == "1":  # vein=1: a vein extractor in the nearest iron vein
 		_zone_demo(main, "vein_extractor", "vein", "iron")
 	elif args.get("dome", "0") == "1":  # dome=1: a grow dome in the nearest fertile zone
@@ -104,7 +116,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -156,17 +168,28 @@ func _ready() -> void:
 		if args.get("burner", "0") == "1":
 			main.hud._info_time[0] = TOAST_HOLD
 		await get_tree().process_frame
-	if args.get("clean", "0") == "1":
-		_hide_overlays(main)
-		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
 	var out_path: String = args.get("out", "/tmp/shot.png")
-	get_viewport().get_texture().get_image().save_png(out_path)
-	if args.get("perf", "0") == "1":
-		var report := PerfReport.collect(main, frame_total / maxi(frame_n, 1))
-		var f := FileAccess.open(out_path.get_basename() + ".json", FileAccess.WRITE)
-		f.store_string(JSON.stringify(report, "\t"))
+	var frame_ms := frame_total / maxi(frame_n, 1)
+	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)
+	if zooms.is_empty():
+		await _capture_variants(main, out_path, frame_ms)
+	else:  # zooms=1.25,2.0: one launch, one world, a capture per zoom
+		for z in zooms:
+			cam.base_zoom = float(z)
+			cam.snap_to_target()
+			for i in ZOOM_SETTLE_FRAMES:
+				await get_tree().process_frame
+			await _capture_variants(main, _variant_path(out_path, "z" + z), frame_ms)
 	get_tree().quit()
+
+
+## Picks every wild plant within a screen of player 1, to show the bare versions.
+func _pick_nearby(main: Node) -> void:
+	var world: World = main.world
+	var here: Vector2i = world.cell_of(main.get_node("Logic/Objects/Player1").global_position)
+	for cell: Vector2i in world.forage.plants:
+		if Vector2(cell - here).length() < PICK_RADIUS:
+			world.pick_plant(cell)
 
 
 ## gear=<tier> dresses player 1 in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
@@ -188,6 +211,35 @@ func _demo_gear(main: Node) -> void:
 		main.world.note_item(item)
 
 
+## Saves the HUD shot, the clean shot, or both (clean=both) at `path`; clean=both adds "_clean" to the second.
+func _capture_variants(main: Node, path: String, frame_ms: float) -> void:
+	var mode: String = args.get("clean", "0")
+	if mode != "1":
+		await _capture(main, path, frame_ms)
+	if mode == "1" or mode == "both":
+		var hidden := _hide_overlays(main)
+		await get_tree().process_frame
+		await _capture(main, _variant_path(path, "clean") if mode == "both" else path, frame_ms)
+		for n: Node in hidden:  # back on, so the next zoom's HUD shot has its HUD
+			n.set("visible", true)
+		await get_tree().process_frame
+
+
+## Saves the next drawn frame as `path` (and `<path>.json` with perf=1).
+func _capture(main: Node, path: String, frame_ms: float) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+	if args.get("perf", "0") == "1":
+		var report := PerfReport.collect(main, frame_ms)
+		var f := FileAccess.open(path.get_basename() + ".json", FileAccess.WRITE)
+		f.store_string(JSON.stringify(report, "\t"))
+
+
+## "shots/a.png" + "z2.0" -> "shots/a_z2.0.png".
+static func _variant_path(path: String, suffix: String) -> String:
+	return path.get_basename() + "_" + suffix + "." + path.get_extension()
+
+
 ## Places an unfuelled burner generator next to player 1 and points the player at it, for the status toast.
 func _face_empty_burner(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
@@ -196,12 +248,19 @@ func _face_empty_burner(main: Node) -> void:
 	p.target_cell = cell
 
 
-## Hides every CanvasLayer (HUD, name tags, pause menu) and the build ghosts, for the clean=1 capture.
-func _hide_overlays(main: Node) -> void:
+## Hides every visible CanvasLayer (HUD, name tags, pause menu) and build ghost, for the clean capture.
+## Returns what it hid, so clean=both can show it again.
+func _hide_overlays(main: Node) -> Array[Node]:
+	var hidden: Array[Node] = []
 	for n in main.find_children("*", "CanvasLayer", true, false):
-		(n as CanvasLayer).visible = false
+		if (n as CanvasLayer).visible:
+			(n as CanvasLayer).visible = false
+			hidden.append(n)
 	for g in get_tree().get_nodes_in_group("build_ghosts"):
-		(g as Node3D).visible = false
+		if (g as Node3D).visible:
+			(g as Node3D).visible = false
+			hidden.append(g)
+	return hidden
 
 
 ## Places COLONY_LAYOUT round the crash pod and stands the player left of the silo. Returns the buildings placed.
@@ -330,6 +389,10 @@ func _demo_base(main: Node) -> void:
 		_demo_settlers(main, int(args.settlers))
 		_demo_home(main, args)
 		_demo_card(main, args.get("card", ""))
+		if args.has("marks"):
+			_demo_marks(main, int(args.marks))
+		if args.get("work", "0") == "1":
+			_demo_work(main)
 	if args.has("spire"):
 		_demo_spire(main, float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
@@ -393,6 +456,20 @@ func _demo_settlers(main: Node, count: int) -> void:
 	var smelter := world.find_building("smelter")  # the settlers walk over to tend it: frame both
 	var mid := (world.center_of(hab.door_cell()) + (smelter.global_position if smelter else world.center_of(hab.door_cell()))) / 2.0
 	p.global_position = mid + Vector2(0, World.TILE)
+
+
+## Marks the `count` unmarked deposits nearest the crash pod, as a prospector would.
+func _demo_marks(main: Node, count: int) -> void:
+	var colony: Colony = main.world.colony
+	for i in count:
+		colony.mark_deposit(colony.settlers[0], colony.next_prospect(colony.settlers[0]))
+
+
+## Lets the settlers choose jobs and opens the Work panel.
+func _demo_work(main: Node) -> void:
+	var colony: Colony = main.world.colony
+	colony.rebalance_if_needed()
+	main.hud.work_panel.open(main.world)
 
 
 ## Grows the demo habitat to the `home` tier (no cost), for shots of the upgrades.

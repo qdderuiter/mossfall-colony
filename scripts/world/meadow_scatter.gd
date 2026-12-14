@@ -101,7 +101,7 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	name = "MeadowScatter"
 	_load_kit()
 	var s := world.gen.seed_value
-	_patch = _make_noise(s + SEED_PATCH, PATCH_FREQ)
+	_patch = patch_noise(s)
 	_clump = _make_noise(s + SEED_CLUMP, CLUMP_FREQ)
 	_flower = _make_noise(s + SEED_FLOWER, FLOWER_FREQ)
 	_tint = _make_noise(s + SEED_TINT, PATCH_FREQ)
@@ -166,7 +166,12 @@ func planted_cells() -> Dictionary:
 	return out
 
 
-func _make_noise(noise_seed: int, freq: float) -> FastNoiseLite:
+## The noise behind the dense and open patches; Forage reads it so wild plants grow in the leafy ones.
+static func patch_noise(seed_value: int) -> FastNoiseLite:
+	return _make_noise(seed_value + SEED_PATCH, PATCH_FREQ)
+
+
+static func _make_noise(noise_seed: int, freq: float) -> FastNoiseLite:
 	var n := FastNoiseLite.new()
 	n.seed = noise_seed
 	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
