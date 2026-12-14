@@ -2470,10 +2470,44 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 	var mat := mesh.surface_get_material(0) as StandardMaterial3D
 	check(mat != null and mat.vertex_color_use_as_albedo and mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR,
 		id + " shows its facet colours")
+	if id in ["rock", "rock_teal", "rock_brown", "iron", "copper", "coal"]:
+		var arrays := mesh.surface_get_arrays(0)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		const BASELINE_MAX_TRIANGLES := 166  # Original coal, the largest of the four deposits.
+		const INDICES_PER_TRIANGLE := 3
+		check(not indices.is_empty() and indices.size() <= BASELINE_MAX_TRIANGLES * INDICES_PER_TRIANGLE,
+			id + " stays within the original triangle budget")
+		_check_stone_colour(id, arrays[Mesh.ARRAY_COLOR])
+
+
+## The brightest facets carry the ore stripe or the exposed stone colour.
+func _check_stone_colour(id: String, colours: PackedColorArray) -> void:
+	var highlight := Color.BLACK
+	for colour in colours:
+		if colour.get_luminance() > highlight.get_luminance():
+			highlight = colour
+	const NEUTRAL_SPREAD := 0.15
+	const BRIGHT_METAL := 0.55
+	const CHARCOAL_LIMIT := 0.4
+	match id:
+		"rock":
+			check(highlight.s < NEUTRAL_SPREAD, "grey boulders have neutral faces")
+		"rock_teal":
+			check(highlight.g > highlight.r and highlight.b > highlight.r, "teal boulders have cool faces")
+		"rock_brown":
+			check(highlight.r > highlight.g and highlight.g > highlight.b, "brown boulders have warm faces")
+		"iron":
+			check(highlight.b > BRIGHT_METAL and highlight.b > highlight.r, "iron shows a silver vein")
+		"copper":
+			check(highlight.r > BRIGHT_METAL and highlight.r > highlight.g and highlight.g > highlight.b,
+				"copper shows an orange vein")
+		"coal":
+			check(highlight.v < CHARCOAL_LIMIT, "coal stays charcoal even on its lightest face")
 
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
 	var paths: Array[String] = []
 	for t: String in Items.DEPOSITS:
 		paths.append(Items.model_path(t))
@@ -2481,6 +2515,10 @@ func _test_models() -> void:
 			paths.append(Items.lod_model_path(t))
 	for v in Items.VARIANTS:
 		paths.append(Items.model_path("plant", v))
+		if v > 0:
+			paths.append(Items.model_path("rock", v))
+	check(paths.has("res://assets/models/deposits/rock.glb") and paths.has("res://assets/models/deposits/rock_teal.glb")
+		and paths.has("res://assets/models/deposits/rock_brown.glb"), "rock variants include grey, teal and brown")
 	for b: String in Buildings.DEFS:
 		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
@@ -2512,7 +2550,7 @@ func _test_models() -> void:
 			var eye := m.find_child("eye", true, false) as MeshInstance3D
 			var material := eye.get_active_material(0) if eye != null else null
 			check(material != null and material.resource_name == "emit_drone_eye", "drone eye emission material")
-		if id in Items.DEPOSIT_SHEET and id != "plant":
+		if (id in Items.DEPOSIT_SHEET and id != "plant") or id in ["rock_teal", "rock_brown"]:
 			_check_mineral(m, box, id)
 		m.free()
 	var colonist := ModelLoader.instance(Characters.MODEL)
