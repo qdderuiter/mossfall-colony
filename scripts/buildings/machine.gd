@@ -178,6 +178,11 @@ func deliver(item: String, amount: int) -> int:
 	return amount - put
 
 
+## Only a recipe that runs on water takes it (`deliver` turns everything else down).
+func rain_refill(amount: int) -> void:
+	deliver("water", amount)
+
+
 ## Loads what the player carries that the recipe needs and collects finished goods.
 ## Returns "" when there was nothing to do, so the caller can open the machine panel.
 func interact(player: Player) -> String:

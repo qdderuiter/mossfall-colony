@@ -8,7 +8,8 @@ extends RefCounted
 ## Row: name, first_day, cycle (days), start (hour of day), hours (duration), warn (hours of warning, 0 = none),
 ## solar (multiplier on solar output), trickle (battery charge per game second as a share of capacity),
 ## haze (tint colour) and haze_strength (0..1 at full effect), good (a positive event), note (HUD line),
-## tip (what the warning adds), grow (optional multiplier on grow domes, default 1).
+## tip (what the warning adds), grow (optional multiplier on grow domes, default 1), water (optional units of water
+## per game hour that reach shore pump tanks and machines that run on water, default 0).
 
 const EVENTS := {
 	"dust_storm": {"name": "Dust storm", "first_day": 3, "cycle": 4, "start": 6.0, "hours": 13.0, "warn": 12.0,
@@ -25,10 +26,22 @@ const EVENTS := {
 	"jungle_bloom": {"name": "Jungle bloom", "first_day": 5, "cycle": 8, "start": 6.0, "hours": 48.0, "warn": 12.0,
 		"solar": 1.0, "trickle": 0.0, "haze": Color(0.55, 0.9, 0.5), "haze_strength": 0.0, "good": true,
 		"note": "grow domes grow 50% faster", "tip": "Keep your grow domes watered.", "grow": 1.5},
+	# Soft daytime rain: dimmer solar, lusher crops, and tanks slowly fill.
+	"rain": {"name": "Rain", "first_day": 2, "cycle": 3, "start": 10.0, "hours": 8.0, "warn": 6.0,
+		"solar": 0.6, "trickle": 0.0, "haze": Color(0.55, 0.64, 0.76), "haze_strength": 0.3, "good": true,
+		"note": "water tanks refill, crops grow 25% faster", "tip": "Solar will dip.", "grow": 1.25, "water": 1},
+	# From first light: looks only (WeatherFx hides the far map, lamps glow).
+	"fog": {"name": "Morning fog", "first_day": 2, "cycle": 4, "start": 5.0, "hours": 6.0, "warn": 0.0,
+		"solar": 1.0, "trickle": 0.0, "haze": Color.WHITE, "haze_strength": 0.5, "good": false,
+		"note": "hard to see far", "tip": ""},
+	"clear_spell": {"name": "Clear spell", "first_day": 2, "cycle": 5, "start": 8.0, "hours": 9.0, "warn": 0.0,
+		"solar": 1.15, "trickle": 0.0, "haze": Color(1.0, 0.95, 0.8), "haze_strength": 0.0, "good": true,
+		"note": "solar up 15%", "tip": ""},
 }
 
 const RAMP_HOURS := 1.0  # an event fades in and out over this long
 const HOURS_PER_DAY := 24.0
+const MID_HOUR := 0.5  # game hours into an hour where `water_between` asks whether it rained
 const WIND_LEVELS := 1000  # distinct wind values an hour can take before they are scaled to 0..1
 
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
@@ -129,6 +142,17 @@ static func grow_mult(seed_value: int, hours: float) -> float:
 	return m
 
 
+## Units of water the rain delivers for the whole game hours after `from_hour` up to `to_hour`. An hour counts
+## when the event was on halfway through it, so an 8 h shower gives exactly 8 hours of water.
+static func water_between(seed_value: int, from_hour: int, to_hour: int) -> int:
+	var total := 0
+	for hour in range(from_hour + 1, to_hour + 1):
+		for id: String in EVENTS:
+			if intensity(seed_value, id, hour - 1 + MID_HOUR) > 0.0:
+				total += int(EVENTS[id].get("water", 0))
+	return total
+
+
 ## Battery charge per game second as a share of total capacity (the aurora trickle).
 static func trickle(seed_value: int, hours: float) -> float:
 	var t := 0.0
@@ -226,6 +250,10 @@ static func wind_now() -> float:
 ## Dust storm strength 0..1 right now (wind turbines read it).
 static func storm_now() -> float:
 	return intensity(world_seed, "dust_storm", GameClock.absolute_hours())
+
+
+static func intensity_now(id: String) -> float:
+	return intensity(world_seed, id, GameClock.absolute_hours())
 
 
 ## Small integer hash of seed, event id and window number (stable across runs and platforms).

@@ -88,6 +88,11 @@ func _ready() -> void:
 	camera.limit = Rect2(Space.to_3d(rect.position).x, Space.to_3d(rect.position).z,
 		rect.size.x * Space.PX_TO_M, rect.size.y * Space.PX_TO_M)
 	add_child(camera)
+	var weather_fx := WeatherFx.new()
+	weather_fx.name = "WeatherFx"
+	weather_fx.camera = camera
+	weather_fx.terrain = world.terrain_view
+	add_child(weather_fx)
 	var ambience := Ambience.new()
 	ambience.world = world
 	ambience.player = p1

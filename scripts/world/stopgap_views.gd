@@ -12,6 +12,7 @@ const XRAY_SETTLER_STRENGTH := 0.6  # settlers' see-through silhouette is fainte
 const FACE_TURN := 14.0  # how fast the colonist model turns toward its facing
 const PICK_PREFIX := "pick_"
 const EMIT_PREFIX := "emit_"
+const FOG_LAMP_BOOST := 1.5  # extra share of emission lamps get in full fog, so they glow through it
 const ANIM_PREFIX := "anim_"
 const FLOAT_R_M := 0.09  # radius (m) of the fishing float
 const FLOAT_Y_M := 0.08  # float centre height (m) above the water while it waits
@@ -581,11 +582,12 @@ func _collect_effects(b: Building, m: Node3D) -> void:
 
 
 func _update_effects(delta: float) -> void:
+	var lamp_boost := 1.0 + FOG_LAMP_BOOST * Weather.intensity_now("fog")
 	for b: Building in _glows:
 		if not is_instance_valid(b):
 			continue
 		for g: Dictionary in _glows[b]:
-			var k := b.emission_scale(g.name)
+			var k := b.emission_scale(g.name) * lamp_boost
 			if absf(k - g.last) > 0.01:
 				g.last = k
 				(g.mat as StandardMaterial3D).emission_energy_multiplier = g.base * k

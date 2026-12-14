@@ -75,6 +75,7 @@ var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by spr
 var power := PowerGrid.new()
 var weather_seen := {}  # event id -> how many times it ran its course (saved)
 var _weather_active: Array[String] = []
+var _rain_hour := -1  # last whole game hour whose rain has been delivered; -1 = not looked yet
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
 var colony := Colony.new()
 var logistics := Logistics.new()
@@ -191,6 +192,7 @@ func _process(delta: float) -> void:
 	colony.update()
 	forage.update()
 	_track_weather()
+	_track_rain()
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
@@ -226,6 +228,17 @@ func _track_weather() -> void:
 				spawn_meteor(int(Weather.event_start(Weather.world_seed, id, GameClock.absolute_hours())))
 			weather_started.emit(id)
 	_weather_active = now
+
+
+## Once per game hour, rain tops up everything that takes water. Not saved: a load starts at its own hour.
+func _track_rain() -> void:
+	var hour := int(floorf(GameClock.absolute_hours()))
+	if _rain_hour >= 0:
+		var water := Weather.water_between(Weather.world_seed, _rain_hour, hour)
+		if water > 0:
+			for b: Building in buildings.values():
+				b.rain_refill(water)
+	_rain_hour = hour
 
 
 ## Picks the wild plant at `cell`. Returns the item it gives, or "" when there is nothing to pick.
@@ -378,6 +391,7 @@ func restore(d: Dictionary) -> void:
 	for id: String in saved_seen:
 		if Weather.EVENTS.has(id):
 			weather_seen[id] = int(saved_seen[id])
+	_rain_hour = -1
 	_weather_active = Weather.active_now()  # a save made mid-storm resumes it without a second start
 	colony.from_save(d.get("colony", {}))
 	if d.has("pickups"):

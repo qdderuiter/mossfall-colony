@@ -387,6 +387,11 @@ func _tick(_dt: float) -> void:
 	pass
 
 
+## Rain brought `_amount` units of water; buildings that hold or use water take what fits.
+func rain_refill(_amount: int) -> void:
+	pass
+
+
 ## Code-built art for a building without a model file, or null.
 func stopgap_model() -> Node3D:
 	return null
