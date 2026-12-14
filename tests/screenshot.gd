@@ -31,6 +31,8 @@ extends Node
 ## the build ghost right before the capture; everything else is identical to the HUD-on shot.
 ## perf=1 also writes <out>.json beside the PNG: Performance/RenderingServer monitors (draw calls, primitives, memory),
 ## the average frame time over the last frames (lavapipe is software: only compare runs on the same machine) and scene counts.
+## zooms=1.25,2.0 captures each zoom in one launch (out=a.png -> a_z1.25.png, a_z2.0.png); clean=both saves the
+## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
 
 ## Reference colony layout, in cells relative to the crash pod's cell: [building, rotation, anchor offset].
@@ -54,6 +56,7 @@ const HANDOFF_WIDTH := 7  # cells the handoff=1 row needs, ghost included
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
 const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
+const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
 var args := {}
 
@@ -163,16 +166,18 @@ func _ready() -> void:
 		if args.get("burner", "0") == "1":
 			main.hud._info_time[0] = TOAST_HOLD
 		await get_tree().process_frame
-	if args.get("clean", "0") == "1":
-		_hide_overlays(main)
-		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
 	var out_path: String = args.get("out", "/tmp/shot.png")
-	get_viewport().get_texture().get_image().save_png(out_path)
-	if args.get("perf", "0") == "1":
-		var report := PerfReport.collect(main, frame_total / maxi(frame_n, 1))
-		var f := FileAccess.open(out_path.get_basename() + ".json", FileAccess.WRITE)
-		f.store_string(JSON.stringify(report, "\t"))
+	var frame_ms := frame_total / maxi(frame_n, 1)
+	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)
+	if zooms.is_empty():
+		await _capture_variants(main, out_path, frame_ms)
+	else:  # zooms=1.25,2.0: one launch, one world, a capture per zoom
+		for z in zooms:
+			cam.base_zoom = float(z)
+			cam.snap_to_target()
+			for i in ZOOM_SETTLE_FRAMES:
+				await get_tree().process_frame
+			await _capture_variants(main, _variant_path(out_path, "z" + z), frame_ms)
 	get_tree().quit()
 
 
@@ -204,6 +209,35 @@ func _demo_gear(main: Node) -> void:
 		main.world.note_item(item)
 
 
+## Saves the HUD shot, the clean shot, or both (clean=both) at `path`; clean=both adds "_clean" to the second.
+func _capture_variants(main: Node, path: String, frame_ms: float) -> void:
+	var mode: String = args.get("clean", "0")
+	if mode != "1":
+		await _capture(main, path, frame_ms)
+	if mode == "1" or mode == "both":
+		var hidden := _hide_overlays(main)
+		await get_tree().process_frame
+		await _capture(main, _variant_path(path, "clean") if mode == "both" else path, frame_ms)
+		for n: Node in hidden:  # back on, so the next zoom's HUD shot has its HUD
+			n.set("visible", true)
+		await get_tree().process_frame
+
+
+## Saves the next drawn frame as `path` (and `<path>.json` with perf=1).
+func _capture(main: Node, path: String, frame_ms: float) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+	if args.get("perf", "0") == "1":
+		var report := PerfReport.collect(main, frame_ms)
+		var f := FileAccess.open(path.get_basename() + ".json", FileAccess.WRITE)
+		f.store_string(JSON.stringify(report, "\t"))
+
+
+## "shots/a.png" + "z2.0" -> "shots/a_z2.0.png".
+static func _variant_path(path: String, suffix: String) -> String:
+	return path.get_basename() + "_" + suffix + "." + path.get_extension()
+
+
 ## Places an unfuelled burner generator next to player 1 and points the player at it, for the status toast.
 func _face_empty_burner(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
@@ -212,12 +246,19 @@ func _face_empty_burner(main: Node) -> void:
 	p.target_cell = cell
 
 
-## Hides every CanvasLayer (HUD, name tags, pause menu) and the build ghosts, for the clean=1 capture.
-func _hide_overlays(main: Node) -> void:
+## Hides every visible CanvasLayer (HUD, name tags, pause menu) and build ghost, for the clean capture.
+## Returns what it hid, so clean=both can show it again.
+func _hide_overlays(main: Node) -> Array[Node]:
+	var hidden: Array[Node] = []
 	for n in main.find_children("*", "CanvasLayer", true, false):
-		(n as CanvasLayer).visible = false
+		if (n as CanvasLayer).visible:
+			(n as CanvasLayer).visible = false
+			hidden.append(n)
 	for g in get_tree().get_nodes_in_group("build_ghosts"):
-		(g as Node3D).visible = false
+		if (g as Node3D).visible:
+			(g as Node3D).visible = false
+			hidden.append(g)
+	return hidden
 
 
 ## Places COLONY_LAYOUT round the crash pod and stands the player left of the silo. Returns the buildings placed.
