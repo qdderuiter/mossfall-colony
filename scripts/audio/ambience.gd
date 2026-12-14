@@ -68,7 +68,7 @@ func _process(delta: float) -> void:
 	_water.volume_db = lerpf(_water.volume_db, _target_water, k)
 	_insects.volume_db = lerpf(_insects.volume_db, _target_insects, k)
 	_rain.volume_db = lerpf(SILENT_DB, RAIN_DB, Weather.intensity_now("rain"))
-	_rain.stream_paused = GameClock.speed() == 0.0  # the drops hang still on pause, so they are silent too
+	_rain.stream_paused = GameClock.is_paused()  # the drops hang still on pause, so they are silent too
 	_bird_timer -= delta
 	if _bird_timer <= 0.0:
 		_bird_timer = _rng.randf_range(BIRD_GAP.x, BIRD_GAP.y)
