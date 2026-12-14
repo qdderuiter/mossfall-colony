@@ -4673,7 +4673,6 @@ func _test_drone_rotors() -> void:
 		for pivot in model.find_children("anim_rotor_*", "Node3D", true, false):
 			rotors.append(pivot)
 	check(rotors.size() == FLEET_SIZE * ROTORS_PER_DRONE, "two drones expose four rotor pivots each")
-	await _check_rotor_motion(rotors, "pause", false)
 	GameClock.set_speed_index(1)
 	await _check_rotor_motion(rotors, "hover")
 	for drone: Drone in fleet:
@@ -4681,6 +4680,10 @@ func _test_drone_rotors() -> void:
 		drone.cargo = Drone.CARRY
 		drone.dest = crate
 	await _check_rotor_motion(rotors, "delivery")
+	GameClock.set_speed_index(0)
+	await _check_rotor_motion(rotors, "mid-flight pause", false)
+	GameClock.set_speed_index(1)
+	await _check_rotor_motion(rotors, "resumed delivery")
 	for drone: Drone in fleet:
 		check(drone.global_position != drone.home and drone.cargo > 0, "loaded drone left home")
 		# Skip the rest of the outbound trip so the next live frame exercises return.
