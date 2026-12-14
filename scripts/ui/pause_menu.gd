@@ -20,7 +20,7 @@ const SKY_HEIGHT := 104.0
 const CARD_GAP := 14
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
-	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first"}
+	"WORK": "Give your settlers jobs", "QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first"}
 
 var main: Node  # the run (main.gd): save_to, load_slot, autosave
 var is_open := false
@@ -92,7 +92,7 @@ func _something_open() -> bool:
 		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open:
 			return true
 	var hud: Node = main.hud
-	return hud != null and hud.stats_panel != null and hud.stats_panel.is_open()
+	return hud != null and (hud.work_panel.visible or hud.stats_panel != null and hud.stats_panel.is_open())
 
 
 func open() -> void:
@@ -189,6 +189,7 @@ func _build_card() -> void:
 		supply += b.power_output()
 		demand += b.power_use()
 	box.add_child(_stat_row("Power", "%d / %d" % [roundi(supply), roundi(demand)], MenuTheme.BADGE_COLORS[1]))
+	_add_button("WORK", _open_work, box)
 	_card.add_child(box)
 
 
@@ -204,6 +205,12 @@ func _stat_row(name: String, value: String, tint: Color) -> HBoxContainer:
 	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(v)
 	return row
+
+
+## Leaves the menu (game time runs again) and opens the Work panel over the game.
+func _open_work() -> void:
+	close()
+	main.hud.work_panel.open(main.world)
 
 
 func _show_slots(for_saving: bool) -> void:

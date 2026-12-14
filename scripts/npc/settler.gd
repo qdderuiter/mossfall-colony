@@ -11,7 +11,7 @@ const ARRIVE_DIST := 6.0  # px from a waypoint that counts as reached
 const WANDER_RADIUS := 3  # cells around the door for idle wandering
 const WANDER_PAUSE_MIN := 3.0  # game seconds between idle strolls
 const WANDER_PAUSE_MAX := 9.0
-const JOB_RETRY := 2.0  # game seconds between looks for a machine to tend
+const NO_CELL := Vector2i(-1, -1)  # "no cell chosen"
 const LAYER_SETTLER := 2  # collision layer bit
 
 var settler_name := ""
@@ -25,7 +25,15 @@ var colony: Colony
 var world: World
 var at_home := true  # indoors (asleep, or staying in): hidden and not walking
 var hungry := false
+var job_id := Jobs.DEFAULT  # a row of Jobs.JOBS
 var job: Building = null  # the machine this settler tends
+var job_wait := 0.0  # game seconds until the job looks for something to do again
+var haul := {}  # the hauler's claimed trip {source, dest, item, count}
+var cargo := {}  # {item, count} in the hauler's hands; kept over night
+var haul_from := NO_CELL  # the hauler's chosen source, NO_CELL = any producer
+var haul_to := NO_CELL  # the hauler's chosen storage, NO_CELL = the best one
+var prospect := NO_CELL  # the deposit the prospector is walking to
+var survey := 0.0  # game seconds of studying left at that deposit
 var festival_attended := false  # reached the bonfire in the running festival
 var festival_mood_until := 0.0  # GameClock.elapsed until which the festival thought lasts
 var facing := Vector2.DOWN
@@ -34,7 +42,6 @@ var _path: Array[Vector2] = []  # world positions still to visit
 var _goal := Vector2i(-1, -1)
 var _path_version := -1
 var _wait := 0.0
-var _job_wait := 0.0
 var _gathering := false  # walking to or sitting at the festival
 var _rng := RandomNumberGenerator.new()
 
@@ -67,6 +74,7 @@ func step(dt: float) -> void:
 	moving = false
 	if not is_instance_valid(home) or dt <= 0.0:
 		return
+	colony.rebalance_if_needed()
 	var seat := colony.festivals.seat_of(self)
 	if seat != Festivals.NO_SEAT:
 		_gather(seat, dt)
@@ -83,7 +91,7 @@ func step(dt: float) -> void:
 		_work(dt)
 	elif not at_home:
 		drop_job()
-		if _walk_to(home.door_cell(), dt):
+		if walk_to(home.door_cell(), dt):
 			enter_home()
 
 
@@ -93,7 +101,7 @@ func _gather(seat: Vector2i, dt: float) -> void:
 	drop_job()
 	if at_home:
 		_leave_home()
-	if _walk_to(seat, dt) and world.cell_of(global_position) == seat:
+	if walk_to(seat, dt) and world.cell_of(global_position) == seat:
 		festival_attended = true
 		var fire := world.find_building(Festivals.EVENTS.festival.building)
 		facing = (fire.global_position - global_position).normalized()
@@ -106,28 +114,66 @@ func festival_thought() -> Dictionary:
 	return {"text": Festivals.EVENTS.festival.mood_text, "value": Festivals.EVENTS.festival.mood}
 
 
-## Lets go of the machine (end of the working day, a need, or it was removed).
+## Lets go of the machine, the claimed trip and the prospecting target (end of the working day,
+## a need, or the machine was removed). Items in hand stay there.
 func drop_job() -> void:
 	if job != null and is_instance_valid(job) and job.tended_by == self:
 		job.tended_by = null
 	job = null
+	release_haul()
+	prospect = NO_CELL
+
+
+## Gives up the claimed trip.
+func release_haul() -> void:
+	if haul.is_empty():
+		return
+	if cargo.is_empty():  # not picked up yet: the units are still claimed at the source
+		world.logistics.release_source(haul)
+	world.logistics.release_dest(haul)
+	haul = {}
+
+
+## Switches to another job; it starts on the next step.
+func set_job(id: String) -> void:
+	if id == job_id or not Jobs.JOBS.has(id):
+		return
+	drop_job()
+	return_cargo()
+	job_id = id
+	job_wait = 0.0
+
+
+## Puts what the hauler holds back into the colony's stores, so no item is lost.
+func return_cargo() -> void:
+	if not cargo.is_empty():
+		world.give_items({cargo.item: cargo.count})
+		cargo = {}
 
 
 ## Does the settler stand within one cell of the building's footprint?
 func is_tending(b: Building) -> bool:
 	if b != job or at_home:
 		return false
-	var c := world.cell_of(global_position)
-	var fp := Rect2i(b.cell, b.size).grow(1)
-	return fp.has_point(c)
+	return is_beside(b)
+
+
+## Does the settler stand within one cell of the building's footprint?
+func is_beside(b: Building) -> bool:
+	return Rect2i(b.cell, b.size).grow(1).has_point(world.cell_of(global_position))
 
 
 ## An open cell next to the machine, the closest to where the settler is.
 func tend_cell() -> Vector2i:
-	var best := job.cell
+	return cell_beside(job)
+
+
+## An open cell next to `b`, the closest to where the settler is.
+func cell_beside(b: Building) -> Vector2i:
+	var best := b.cell
 	var best_d := INF
 	var here := world.cell_of(global_position)
-	for c in _ring(job):
+	for c in _ring(b):
 		if colony.is_open(c) and Vector2(c - here).length() < best_d:
 			best_d = Vector2(c - here).length()
 			best = c
@@ -158,17 +204,9 @@ func enter_home() -> void:
 	position = _local(world.center_of(home.door_cell()))
 
 
-## Technician: walk to a machine that needs a hand and stand next to it; without one, stroll near home.
+## Does the job; with nothing to do, strolls near home.
 func _work(dt: float) -> void:
-	if job != null and (not is_instance_valid(job) or job.world == null):
-		drop_job()
-	if job == null:
-		_job_wait -= dt
-		if _job_wait <= 0.0:
-			_job_wait = JOB_RETRY
-			job = colony.assign_job(self)
-	if job != null:
-		_walk_to(tend_cell(), dt)
+	if Jobs.JOBS[job_id].work.call(self, dt):
 		return
 	if not _path.is_empty():
 		_follow(dt)
@@ -178,11 +216,11 @@ func _work(dt: float) -> void:
 		return
 	_wait = _rng.randf_range(WANDER_PAUSE_MIN, WANDER_PAUSE_MAX)
 	var offset := Vector2i(_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS), _rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS))
-	_walk_to(colony.nearest_free(home.door_cell() + offset), 0.0)
+	walk_to(colony.nearest_free(home.door_cell() + offset), 0.0)
 
 
 ## Walks along the path to `cell`; true once standing on it (or when no path exists).
-func _walk_to(cell: Vector2i, dt: float) -> bool:
+func walk_to(cell: Vector2i, dt: float) -> bool:
 	if cell != _goal or _path_version != colony.grid_version:
 		_goal = cell
 		_path_version = colony.grid_version
@@ -221,7 +259,20 @@ func _local(world_pos: Vector2) -> Vector2:
 func to_save() -> Dictionary:
 	return {"name": settler_name, "suit": suit_color.to_html(false), "accent": accent_color.to_html(false),
 		"traits": traits, "like": like, "home": [home.cell.x, home.cell.y], "hungry": hungry,
-		"festival_attended": festival_attended, "festival_mood_until": festival_mood_until}
+		"festival_attended": festival_attended, "festival_mood_until": festival_mood_until,
+		"job": job_id, "cargo": cargo.duplicate(), "route": [haul_from.x, haul_from.y, haul_to.x, haul_to.y]}
+
+
+## Restores the job, the hauler's route and the load from `to_save` data; an old save has none.
+func load_job(d: Dictionary) -> void:
+	job_id = str(d.get("job", Jobs.DEFAULT))
+	if not Jobs.JOBS.has(job_id):
+		job_id = Jobs.DEFAULT
+	var c: Dictionary = d.get("cargo", {})
+	cargo = {"item": str(c.item), "count": int(c.count)} if c.has("item") and c.has("count") else {}
+	var r: Array = d.get("route", [-1, -1, -1, -1])
+	haul_from = Vector2i(int(r[0]), int(r[1]))
+	haul_to = Vector2i(int(r[2]), int(r[3]))
 
 
 ## The unmet need, "Hungry"; "" when all is well.
@@ -268,4 +319,10 @@ func activity_text() -> String:
 		return "at the festival"
 	if job != null and is_tending(job):
 		return "tending the %s" % job.display_name()
+	if not cargo.is_empty():
+		return "carrying %d %s" % [cargo.count, Items.item_name(cargo.item)]
+	if not haul.is_empty():
+		return "fetching %s" % Items.item_name(haul.item)
+	if prospect != NO_CELL:
+		return "off to prospect %s" % Items.deposit_name(world.deposit_at(prospect).get("type", "rock"))
 	return "walking to the %s" % job.display_name() if job != null else "looking around"

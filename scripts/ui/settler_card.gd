@@ -75,7 +75,7 @@ func _rebuild() -> void:
 	var portrait := Control.new()
 	portrait.custom_minimum_size = PORTRAIT
 	portrait.clip_contents = true  # the shoulders are cut off by the frame
-	portrait.draw.connect(_draw_portrait.bind(portrait))
+	portrait.draw.connect(draw_portrait.bind(portrait, settler))
 	head.add_child(portrait)
 	var title := VBoxContainer.new()
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -119,12 +119,12 @@ func _button(text: String, tint: Color, action: Callable) -> Button:
 
 
 ## Head and shoulders: suit-coloured bust, a face and an accent collar.
-func _draw_portrait(c: Control) -> void:
+static func draw_portrait(c: Control, s: Settler) -> void:
 	var r := Rect2(Vector2.ZERO, c.size)
 	MenuTheme.draw_gradient_box(c, r, 14.0, Color(0.16, 0.3, 0.38), Color(0.08, 0.14, 0.2))
 	var w := c.size.x
 	var centre := Vector2(w * 0.5, c.size.y * 0.5)
-	c.draw_circle(centre + Vector2(0, w * 0.62), w * BODY_RADIUS * 1.3, settler.suit_color)
-	c.draw_circle(centre + Vector2(0, w * 0.3), w * 0.07, settler.accent_color)
+	c.draw_circle(centre + Vector2(0, w * 0.62), w * BODY_RADIUS * 1.3, s.suit_color)
+	c.draw_circle(centre + Vector2(0, w * 0.3), w * 0.07, s.accent_color)
 	c.draw_circle(centre - Vector2(0, w * 0.05), w * HEAD_RADIUS, SKIN)
-	c.draw_arc(centre - Vector2(0, w * 0.05), w * HEAD_RADIUS, PI * 1.1, PI * 1.9, 16, settler.accent_color, 5.0)
+	c.draw_arc(centre - Vector2(0, w * 0.05), w * HEAD_RADIUS, PI * 1.1, PI * 1.9, 16, s.accent_color, maxf(2.0, w * 0.05))
