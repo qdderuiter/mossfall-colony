@@ -518,7 +518,7 @@ func _sync_settlers(delta: float) -> void:
 		m.position = Space.to_3d(s.global_position, terrain.height_at_px(s.global_position))
 		m.rotation.y = lerp_angle(m.rotation.y, atan2(s.facing.x, s.facing.y), clampf(delta * FACE_TURN, 0.0, 1.0))
 		var ap: AnimationPlayer = v.anim
-		if ap != null:
+		if ap != null and _run_animation(ap):
 			var clip := "walk" if s.moving else "idle"
 			if ap.current_animation != clip:
 				ap.play(clip, 0.15)
@@ -613,8 +613,9 @@ func _on_building_removed(b: Building) -> void:
 
 
 func _process(delta: float) -> void:
-	_sync_players(delta)
-	_sync_settlers(delta)
+	var turn_delta := 0.0 if GameClock.is_paused() else delta  # models stop turning mid-way on pause
+	_sync_players(turn_delta)
+	_sync_settlers(turn_delta)
 	_update_effects(delta)
 	_sync_drones()
 	_sync_rings()
@@ -637,14 +638,23 @@ func _sync_players(delta: float) -> void:
 		# The model looks down its local +Z; the logic facing (px, +y down) maps onto world +Z.
 		var want := atan2(p.facing.x, p.facing.y)
 		m.rotation.y = lerp_angle(m.rotation.y, want, clampf(delta * FACE_TURN, 0.0, 1.0))
+		var ap: AnimationPlayer = v.anim
+		if ap != null and not _run_animation(ap):
+			continue  # paused: the pose and the pick stay as they are
 		var swinging := p.is_swinging()
 		for mi: MeshInstance3D in v.picks:
 			mi.visible = swinging
-		var ap: AnimationPlayer = v.anim
 		if ap != null:
 			var clip := "mine" if swinging else ("walk" if p.velocity.length() > MOVE_SPEED_MIN else "idle")
 			if ap.current_animation != clip:
 				ap.play(clip, 0.15)
+
+
+## Freezes `ap` while the game is paused. True while it runs, so the caller may switch clips.
+func _run_animation(ap: AnimationPlayer) -> bool:
+	var paused := GameClock.is_paused()
+	ap.speed_scale = 0.0 if paused else 1.0
+	return not paused
 
 
 ## The float of a player's fishing line: it bobs on the water, and dips under on a bite.
@@ -656,7 +666,7 @@ func _sync_float(p: Player) -> void:
 	if not node.visible:
 		return
 	var px := world.center_of(p.fishing.cell)
-	var bob := sin(Time.get_ticks_msec() / 1000.0 * FLOAT_BOB_RATE) * FLOAT_BOB_M
+	var bob := sin(GameClock.anim_time * FLOAT_BOB_RATE) * FLOAT_BOB_M
 	var offset := -FLOAT_DIP_M if p.fishing.has_bite() else bob
 	node.position = Space.to_3d(px, maxf(terrain.height_at_px(px), 0.0) + FLOAT_Y_M + offset)
 
