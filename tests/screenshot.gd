@@ -11,7 +11,8 @@ extends Node
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
-## work=1 (with settlers=<n>) marks one prospected deposit and opens the Work panel.
+## marks=<n> (with settlers=<n>) has a prospector mark n deposits, for the HUD deposit list.
+## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
 ## the player at its left wall so the upgrade hint shows.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
@@ -308,6 +309,8 @@ func _demo_base(main: Node) -> void:
 		_demo_settlers(main, int(args.settlers))
 		_demo_home(main, args)
 		_demo_card(main, args.get("card", ""))
+		if args.has("marks"):
+			_demo_marks(main, int(args.marks))
 		if args.get("work", "0") == "1":
 			_demo_work(main)
 	if args.has("spire"):
@@ -375,11 +378,17 @@ func _demo_settlers(main: Node, count: int) -> void:
 	p.global_position = mid + Vector2(0, World.TILE)
 
 
-## Lets the settlers choose jobs, marks one deposit and opens the Work panel.
+## Marks the `count` unmarked deposits nearest the crash pod, as a prospector would.
+func _demo_marks(main: Node, count: int) -> void:
+	var colony: Colony = main.world.colony
+	for i in count:
+		colony.mark_deposit(colony.settlers[0], colony.next_prospect(colony.settlers[0]))
+
+
+## Lets the settlers choose jobs and opens the Work panel.
 func _demo_work(main: Node) -> void:
 	var colony: Colony = main.world.colony
 	colony.rebalance_if_needed()
-	colony.mark_deposit(colony.settlers[0], colony.next_prospect(colony.settlers[0]))
 	main.hud.work_panel.open(main.world)
 
 

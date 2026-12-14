@@ -88,7 +88,7 @@ static func _haul(s: Settler, dt: float) -> bool:
 	return true
 
 
-## Walks out to the nearest unmarked deposit, studies it and marks it on the map.
+## Walks out to the nearest unmarked deposit, studies it and adds it to the HUD deposit list.
 static func _prospect(s: Settler, dt: float) -> bool:
 	if s.prospect == Settler.NO_CELL:
 		s.job_wait -= dt

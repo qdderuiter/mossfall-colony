@@ -63,6 +63,7 @@ var _weather_label: Label
 var colony_log: ColonyLog
 var settler_card: SettlerCard
 var work_panel: WorkPanel
+var deposit_list: DepositList
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
 var hotbar: QuickHotbar
@@ -129,6 +130,8 @@ func _ready() -> void:
 	settler_card.accepted.connect(_on_card_accepted)
 	settler_card.waited.connect(_on_card_waited)
 	add_child(settler_card)
+	deposit_list = DepositList.new()
+	add_child(deposit_list)
 	work_panel = WorkPanel.new()
 	add_child(work_panel)
 
@@ -189,6 +192,7 @@ func set_goals(tracker: GoalTracker) -> void:
 	colony_log.player = players[0]
 	colony_log.set_tracker(tracker)
 	add_child(colony_log)
+	deposit_list.colony_log = colony_log
 	tracker.goal_done.connect(_on_goal_done)
 
 
@@ -208,7 +212,7 @@ func _connect_colony(colony: Colony) -> void:
 	colony.visitor_arrived.connect(_on_visitor_arrived)
 	colony.visitor_asked.connect(_on_visitor_asked)
 	colony.deposit_marked.connect(func(s: Settler, cell: Vector2i) -> void:
-		show_message("%s marked %s" % [s.settler_name, work_panel.mark_text(colony.world, cell)]))
+		show_message("%s marked %s" % [s.settler_name, DepositList.mark_text(colony.world, cell)]))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -258,6 +262,7 @@ func add_player(p: Player) -> void:
 	p.settler_card_requested.connect(show_settler)
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
+		deposit_list.world = p.world
 	_info_target.append(null)
 	_info_time.append(0.0)
 	_info_text.append("")
@@ -269,6 +274,7 @@ func add_player(p: Player) -> void:
 	p.menu = menu
 	menus.append(menu)
 	alert_strip.menus.append(menu)
+	deposit_list.menus.append(menu)
 	_panel.queue_redraw()
 
 

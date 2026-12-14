@@ -4395,9 +4395,19 @@ func _test_settler_jobs() -> void:
 		every_day = every_day and world.prospected.size() > before
 		day += 1
 	check(every_day and world.prospected.size() > 0 and colony.next_prospect(farmer) == Settler.NO_CELL, "a prospector marks at least one deposit a day until none are left within %d cells (%d marks in %d days)" % [Colony.PROSPECT_RANGE, world.prospected.size(), day - 7])
-	panel.open(world)
-	check(panel.mark_labels.size() > 0 and panel.mark_labels[0].text.contains("cells"), "the marks show in the HUD deposit list (%s)" % (panel.mark_labels[0].text if not panel.mark_labels.is_empty() else ""))
-	panel.close()
+	var list: DepositList = hud.deposit_list
+	list.refresh()
+	var rows := list.lines()
+	check(list.visible and rows.size() == 1 + DepositList.SHOWN and rows[0].ends_with(str(DepositList.marked_cells(world).size())) and rows[1].contains("cells"), "the marks show in the HUD deposit list (%s)" % ", ".join(rows.slice(0, 2)))
+	hud.colony_log.visible = true
+	list.refresh()
+	check(not list.visible, "the deposit list makes way for the colony log")
+	hud.colony_log.visible = false
+	var kept := world.prospected.duplicate()
+	world.prospected.clear()
+	list.refresh()
+	check(not list.visible and list.lines().is_empty(), "with nothing marked there is no deposit list")
+	world.prospected.merge(kept)
 
 	# A job added at run time needs no other file.
 	var ran := [false]

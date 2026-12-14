@@ -1,9 +1,9 @@
 class_name WorkPanel
 extends GlassPanel
 ## The Work panel, opened from the pause menu's colony card: one row per settler (portrait, a job
-## icon per row of Jobs.JOBS, what they are doing now; haulers also pick a route), the
-## "Let settlers choose" switch and the deposits prospectors have marked. Picking a job by hand
-## turns the switch off. Closes with Esc; game time keeps running.
+## icon per row of Jobs.JOBS, what they are doing now; haulers also pick a route) and the
+## "Let settlers choose" switch. Picking a job by hand turns the switch off. Closes with Esc;
+## game time keeps running.
 
 const WIDTH := 640.0
 const PORTRAIT := Vector2(52, 52)
@@ -17,16 +17,13 @@ const TEXT_SIZE := 15
 const GAP := 8
 const PAD := 20
 const REFRESH := 0.25  # s between updates of what the settlers are doing
-const MARKS_SHOWN := 4  # newest prospected deposits listed
 const ROUTE_REACH := 20  # cells from home a route end may lie, inside the settlers' path grid
-const DIRECTIONS: Array[String] = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
 
 var world: World
 var auto_box: CheckButton
 var job_buttons := {}  # Settler -> {job id: Button}
 var activity_labels := {}  # Settler -> Label
 var route_boxes := {}  # hauler Settler -> [from OptionButton, to OptionButton]
-var mark_labels: Array[Label] = []
 var _box: VBoxContainer
 var _shown := ""  # what the rows were built from
 var _age := 0.0
@@ -77,26 +74,8 @@ func refresh() -> void:
 			activity_labels[s].text = s.activity_text()
 
 
-## "Iron ore, 23 cells north-east": a marked deposit seen from the crash pod.
-func mark_text(p_world: World, cell: Vector2i) -> String:
-	var pod := p_world.find_building("crash_pod")
-	var offset := Vector2(cell - (p_world.gen.spawn_cell if pod == null else pod.cell))
-	# angle() is 0 to the east and grows clockwise on screen; one eighth turn per name
-	var direction := DIRECTIONS[posmod(roundi(offset.angle() / (TAU / DIRECTIONS.size())), DIRECTIONS.size())]
-	return "%s, %d cells %s" % [Items.deposit_name(p_world.prospected[cell]), roundi(offset.length()), direction]
-
-
-## The marked deposits that are still in the ground, newest first.
-func marked_cells() -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for c: Vector2i in world.prospected:
-		if not world.deposit_at(c).is_empty():
-			out.push_front(c)
-	return out
-
-
 func _state() -> String:
-	var parts: PackedStringArray = [str(world.colony.auto_jobs), str(marked_cells().size()), str(world.colony.grid_version)]
+	var parts: PackedStringArray = [str(world.colony.auto_jobs), str(world.colony.grid_version)]
 	for s in world.colony.settlers:
 		parts.append("%d:%s" % [s.get_instance_id(), s.job_id])
 	return "|".join(parts)
@@ -110,7 +89,6 @@ func _rebuild() -> void:
 	job_buttons.clear()
 	activity_labels.clear()
 	route_boxes.clear()
-	mark_labels.clear()
 	_box.add_child(MenuTheme.title_row("Work", TITLE_SIZE))
 	auto_box = CheckButton.new()
 	auto_box.text = "Let settlers choose"
@@ -136,7 +114,6 @@ func _rebuild() -> void:
 		_box.add_child(scroll)
 		# Measured once in the tree, where the theme's real font sizes apply.
 		scroll.custom_minimum_size.y = minf(rows.get_combined_minimum_size().y, LIST_HEIGHT)
-	_add_marks()
 	_box.add_child(MenuTheme.label("Esc to close", TEXT_SIZE - 2, MenuTheme.DIM, 1))
 	size = Vector2.ZERO  # shrink to the content
 	position = ((get_viewport_rect().size - get_combined_minimum_size()) / 2.0).floor() if is_inside_tree() else Vector2.ZERO
@@ -237,14 +214,3 @@ func set_route_end(s: Settler, is_to: bool, cell: Vector2i) -> void:
 	else:
 		s.haul_from = cell
 	s.job_wait = 0.0
-
-
-func _add_marks() -> void:
-	var cells := marked_cells()
-	if cells.is_empty():
-		return
-	_box.add_child(MenuTheme.label("Prospected deposits (%d)" % cells.size(), TEXT_SIZE + 2, MenuTheme.TEAL, 2))
-	for c in cells.slice(0, MARKS_SHOWN):
-		var line := MenuTheme.label(mark_text(world, c), TEXT_SIZE, MenuTheme.TEXT, 1)
-		mark_labels.append(line)
-		_box.add_child(line)
