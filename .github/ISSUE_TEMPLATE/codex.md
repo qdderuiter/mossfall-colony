@@ -15,7 +15,7 @@ Replace NN with the next sequence for the chosen priority.
 
 ## Scope
 
-Include footprint in cells (1 cell = 1.47 m), pivot, `anim_` / `lamp_` / `emit_` names, materials, and exact `assets/models/` export paths.
+One asset or one change to an asset. Footprint in cells (1 cell = 1.47 m), pivot, `anim_` / `lamp_` / `emit_` names, materials, and the exact `assets/models/` export path. The runtime hookup is a separate Gemini or Claude story.
 
 ## Handoff contract
 
@@ -23,7 +23,11 @@ Post a handoff comment on the linked Claude/Gemini story with asset path, dimens
 
 ## Acceptance
 
-- [ ] Owner-approved Nano Banana mockup saved under `docs/art-direction/mockups/<issue>.png` (via `gemini-4-neon` + `image-generator`) before Blender work begins
-- [ ] Assets exported via `tools/local-compute.ps1` and `.import` files committed
-- [ ] Headless tests pass (`tests/test_runner.tscn`, exit code 0) with a `check()` asserting asset/node presence
-- [ ] Cost table (triangles, materials, draw calls via `tests/perf_report.tscn`) and labelled Before and After images embedded in the PR per [COLLABORATION.md](COLLABORATION.md#pull-request-images)
+At most 3 bullets. The mockup gate and the asset `check()` (GLB loads with its named nodes) always apply.
+
+- [ ] Owner-approved mockup saved under `docs/art-direction/mockups/<issue>.png` before Blender work begins
+- [ ] 
+
+## Evidence
+
+`visual`: Before and After, `seed=42 zooms=1.25,2.0 clean=both`, one region where the asset appears, plus the cost table (triangles, materials, draw calls via `tests/perf_report.tscn`). See [COLLABORATION.md](COLLABORATION.md#pull-request-images).

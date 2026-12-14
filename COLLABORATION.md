@@ -71,7 +71,9 @@ Codex owns visual decisions and asset review against `docs/art-direction/referen
 2. **If the current thread already matches** the ticket's provider, model, and effort, execute directly.
 3. **Otherwise, delegate via `delegate_task`:**
    - Call `orchestrator_capabilities` once per thread before the first `delegate_task`.
-   - **Concurrency & quota cap:** Run **up to 3 active delegates per provider** (`antigravity`, `claudeAgent`, `codex`), picked by backlog priority and not editing the same files. The owner aims to nearly use up each 5-hour window. Scale down to 2 if anything freezes, breaks or times out in the compute queue. Spend Codex and Gemini quota first, then Claude Opus through Antigravity, and direct Claude last.
+   - **Coordinator:** the coordinator thread runs on `claudeAgent` / `claude-sonnet-5-5` (`effort: medium`). Switch to Opus only for planning or workflow changes.
+   - **Concurrency & quota cap:** Run **up to 2 active delegates per provider** (`antigravity`, `claudeAgent`, `codex`), picked by backlog priority. A fix round sent to a finished author counts as one. The owner may raise the cap to 3. Watch the daily and weekly limits, not only the 5-hour window: when a limit is close, finish open PRs before starting new tickets. Each model keeps its own tickets; when its quota runs out, wait for the reset.
+   - **Shared files run one at a time:** never run two tickets at once that both edit `scripts/ui/hud.gd`, `scripts/main.gd`, `tests/test_runner.gd`, `tests/screenshot.gd` or `README.md`. Start the second after the first merges.
    - **Resume, don't restart:** Before dispatching, run `git worktree list` and `git branch -a --list "*<issue>*"`. If a worktree or branch for the ticket already exists (e.g. after a server restart or provider fallback), resume it in that worktree instead of starting a fresh run, and cancel any duplicate run. Remove a ticket's worktree once its PR merges.
    - Pass `isolation: "worktree"` so each ticket gets a clean git checkout, and set `target` to the ticket's exact `providerInstanceId`, `model`, and effort option (`thought_level` / `effort` / `reasoningEffort`).
    - Keep the `task` brief self-contained and compact: issue number/title, target file paths, acceptance checkboxes, and a reminder to use `tools/local-compute.ps1` and follow the "Delegated to one ticket?" reading list above + `CLAUDE.md`. Do **not** dump unrelated chat history or ask the delegate to scan the backlog.
@@ -81,11 +83,24 @@ Codex owns visual decisions and asset review against `docs/art-direction/referen
 ## Auto-drafting tickets & backlog re-prioritisation
 
 - **Auto-drafting user stories from questions:** Whenever the owner asks a question or explores an idea whose scope goes beyond a trivial 1-line tweak (e.g., a new mechanic, UI panel, visual polish, or multi-file workflow change), proactively offer to auto-draft a complete, implementation-ready GitHub issue using `.github/ISSUE_TEMPLATE/{claude,codex,gemini}.md`.
-  - Draft and refine the ticket **Haiku-first** (`claudeAgent` / `claude-haiku-5-5` @ `effort: medium`, `< 100k` tokens): include `## Routing` (`Agent`, `Provider / Model`, `Effort`, `Rationale`), `## Player outcome` / `## Scope`, exact `Files and dependencies` (`scripts/`, `scenes/`, `assets/`, `tests/`), and concrete, testable `## Acceptance` criteria (including headless `check()` assertions and Before/After PR images).
+  - Draft and refine the ticket **Haiku-first** (`claudeAgent` / `claude-haiku-5-5` @ `effort: medium`, `< 100k` tokens): include `## Routing` (`Agent`, `Provider / Model`, `Effort`, `Rationale`), `## Player outcome` / `## Scope`, exact `## Files` (`scripts/`, `scenes/`, `assets/`, `tests/`), at most 3 concrete, testable `## Acceptance` criteria with headless `check()` assertions, and an `## Evidence` level (see [Story shape](#story-shape)).
   - If confidence < 4/5 or deep code coupling is involved, consult `antigravity` / `claude-sonnet-5-5` (`thought_level: low`) or `gemini-4-hydrogen` (`thought_level: low`) before posting.
 - **Always re-prioritise after new tickets are added:** Whenever new GitHub issues are created, re-prioritise the open backlog in two cheap steps and sync [docs/routing-manifest.md](docs/routing-manifest.md) plus tracker checklists (`#97`, `#183`):
   1. **Grab & summarize cheaply:** Use **`claudeAgent` / `claude-haiku-5-5` (`effort: medium`)** to fetch open issues (`gh issue list`) and extract the compact list (number, title, priority/sequence, labels, blockers).
-  2. **Evaluate & order:** Have **`antigravity` / `claude-sonnet-5-5` (`thought_level: low`)** (or `claude-opus-5-5 @ medium` only when a major subsystem or dependency graph changes) judge where each new ticket belongs in `P1` -> `P2` -> `P3` and sequence order, verify its `Agent / Model / Effort` routing, and update any affected ticket titles, labels, and tracker checklists.
+  2. **Evaluate & order:** Have **`antigravity` / `claude-sonnet-5-5` (`thought_level: low`)** (or `claude-opus-5-5 @ medium` only when a major subsystem or dependency graph changes) judge where each new ticket belongs in `P1` -> `P2` -> `P3` and sequence order, verify its `Agent / Model / Effort` routing (this consult goes through `antigravity`; the coordinator thread itself runs on `claudeAgent`), and update any affected ticket titles, labels, and tracker checklists.
+
+## Story shape
+
+Every ticket is a small, valuable step that can be tested on its own and built on later. Owner's rule (2026-12-14).
+
+- **One player-visible result** that works on its own, such as "berries grow and can be picked". Follow-ups such as regrowth or a rain bonus become their own later stories, never open "design notes".
+- **At most 3 acceptance bullets**, each with exact names and numbers, and each with a `check()`.
+- **The files listed** (about 3). A delegate reads only those plus what a search points to.
+- **One test function** in the matching test area.
+- **An evidence level**, with the exact command when images are needed: `logic`, `UI` or `visual` (see [Pull request images](#pull-request-images)).
+- **Assets and runtime are separate stories**: a Codex model story, then the Gemini or Claude hookup story.
+
+**Splitting a large story:** Haiku (`claude-haiku-5-5 @ medium`) drafts the split from the issue text only, without reading code, in batches of about 10 issues. The coordinator checks each draft for a standalone player result and the limits above, posts the children with `Split from #N`, and closes the parent with a comment listing them. Stories that already fit are left alone.
 
 ## Context cap & session handoffs (max ~250k tokens)
 
@@ -134,17 +149,27 @@ Owner's standing rule (2026-12-13). It applies to every PR that is ready to revi
 
 1. The author opens the PR and stops. Authors never merge their own PR.
 2. The coordinator starts a separate reviewer with `delegate_task`: `claudeAgent` / `claude-haiku-5-5`, `effort: medium`.
-3. The reviewer glances over the diff against the ticket's acceptance list, the `CLAUDE.md` checklist and the required evidence, and checks that the branch merges cleanly with `main` and its tests pass there. If `main` moved in the same files since the author's last run, it runs them again.
+3. The reviewer glances over the diff against the ticket's acceptance list, the `CLAUDE.md` checklist and the required evidence, and checks that the branch merges cleanly with `main` and its tests pass there. The reviewer reruns the suite only when `main` gained commits that touch the PR's files since the head the author tested (`git diff --name-only <tested head>...origin/main` overlaps the PR's files) or when the author's log does not name the head SHA it ran on. Otherwise it relies on the author's run and says so. One Godot job runs at a time on the owner's PC, and a full suite holds that slot for about 8 minutes for every agent.
+   The reviewer opens images only for `UI` and `visual` evidence, and then only the After at zoom 1.25 unless it shows a problem.
 4. It comments `APPROVED` or `CHANGES NEEDED` with reasons on the PR. On approval it merges with a merge commit, removes `status:review` and the ticket's worktree.
-5. On `CHANGES NEEDED`, or when it cannot verify a point, nothing is merged: the findings go back to the author.
+5. On `CHANGES NEEDED`, or when it cannot verify a point, nothing is merged.
+   - **Small findings** (a comment, a message string, an unnamed number, a README typo: a few lines, no behaviour change): the coordinator fixes them on the PR branch, pushes, and starts a fresh reviewer on the new head. No fix round for the author.
+   - **Anything larger** goes back to the author.
+6. **Full suite on `main`:** after every 5 merges, the coordinator runs the full suite on `main`. On a failure, bisect only those 5 merges.
 
 Approval does not replace the owner's mockup gate (`needs:mockup`).
 
 ## Pull request images
 
-Every ticket PR, including an open draft, needs at least one labeled **Before** image and one labeled **After** image embedded in its description (and in a comment on the linked issue) before it is marked ready for review or merged. If a PR covers several tickets, label the images by ticket.
+Each ticket names one evidence level. Owner's rule (2026-12-14), replacing the 2026-12-13 rule that every PR needs screenshots.
 
-Capture Before from the base revision and After from the PR revision. Match the view, settings, and reproduction steps. Use the screenshot settings in [CLAUDE.md](CLAUDE.md) for visual changes. For changes without a visible gameplay difference, show the same relevant test output, tool view, or affected screen on both revisions and say what the images demonstrate.
+| Level | When | Evidence |
+|---|---|---|
+| `logic` | No visible change (simulation, save, data, tests, tools) | The new `ok` lines from the log, pasted in the PR. No images. |
+| `UI` | HUD, panel or menu change | One labeled Before and one labeled After shot of that screen. |
+| `visual` | World, lighting, art or model change | Labeled Before and After at `seed=42`, `zooms=1.25,2.0 clean=both` in one launch, in one region the change affects. A second region only when the ticket names it. |
+
+Images go in the PR description and in a comment on the linked issue, before the PR is marked ready. Capture Before from the base revision and After from the PR revision, with the same view, settings and reproduction steps. If a ticket has no level, use `logic` for changes with nothing on screen and `visual` otherwise.
 
 Review both images and check that they render in the PR. To save tokens, open with the Read tool only the images you need to judge the change: the After at `zoom=1.25`, and the matching Before only when the difference is not obvious. Capture the full set for the PR body, but don't re-read the 2.0 or extra-region shots unless the 1.25 one shows a problem. If a capture is blocked, record the blocker in the draft and complete the pair before review or merge.
 
