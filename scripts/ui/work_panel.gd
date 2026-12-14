@@ -115,6 +115,8 @@ func _rebuild() -> void:
 	auto_box = CheckButton.new()
 	auto_box.text = "Let settlers choose"
 	auto_box.focus_mode = Control.FOCUS_NONE  # Space must keep meaning "use"
+	auto_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	auto_box.add_theme_font_size_override("font_size", TEXT_SIZE + 2)
 	auto_box.button_pressed = world.colony.auto_jobs
 	auto_box.toggled.connect(func(on: bool) -> void:
 		world.colony.set_auto_jobs(on)
@@ -131,8 +133,9 @@ func _rebuild() -> void:
 			rows.add_child(_row(s))
 		scroll.add_child(rows)
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.custom_minimum_size.y = minf(rows.get_combined_minimum_size().y, LIST_HEIGHT)
 		_box.add_child(scroll)
+		# Measured once in the tree, where the theme's real font sizes apply.
+		scroll.custom_minimum_size.y = minf(rows.get_combined_minimum_size().y, LIST_HEIGHT)
 	_add_marks()
 	_box.add_child(MenuTheme.label("Esc to close", TEXT_SIZE - 2, MenuTheme.DIM, 1))
 	size = Vector2.ZERO  # shrink to the content
@@ -211,6 +214,7 @@ func choose(s: Settler, id: String) -> void:
 func _route_box(s: Settler, is_to: bool) -> OptionButton:
 	var box := OptionButton.new()
 	box.focus_mode = Control.FOCUS_NONE
+	box.add_theme_font_size_override("font_size", TEXT_SIZE)
 	box.add_item("any full machine" if not is_to else "best storage")
 	var cells: Array[Vector2i] = [Settler.NO_CELL]
 	var chosen := s.haul_to if is_to else s.haul_from
