@@ -35,6 +35,7 @@ func _ready() -> void:
 	_test_pod_window()
 	_test_machine_finishes()
 	_test_models()
+	_test_model_lods()
 	_test_solar_model()
 	_test_meadow_kit()
 	_test_palm_wind()
@@ -139,6 +140,7 @@ func _ready() -> void:
 
 	await _test_edge_cover()
 
+	await _test_drone_rotors()
 	await _test_drone_controls()
 
 	await _test_weather()
@@ -2453,6 +2455,11 @@ func _test_pause_menu() -> void:
 	GameClock.set_speed_index(0)
 
 
+func _check_drone_anchor(model: Node3D, anchor: String, expected: Vector3) -> void:
+	var node := model.find_child(anchor, true, false) as Node3D
+	check(node != null and model.to_local(node.global_position).is_equal_approx(expected), anchor + " keeps its model-space pivot")
+
+
 ## Mineral GLBs need vertex albedo in the imported scene, even without runtime fixes.
 func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 	var meshes := ModelLoader.mesh_instances(model)
@@ -2493,6 +2500,19 @@ func _test_models() -> void:
 			box = box.merge(bounds) if box.has_volume() else bounds
 		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
 		var id := path.get_file().get_basename()
+		if id == "drone_hub":
+			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
+			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
+		elif id == "drone":
+			_check_drone_anchor(m, "lamp_drone", Vector3(0, 0, 0.2))
+			# Preserve the exported order in Godot metres, front pair first.
+			const ROTOR_PIVOTS := [Vector3(-0.28, 0.1, 0.28), Vector3(0.28, 0.1, 0.28),
+				Vector3(-0.28, 0.1, -0.28), Vector3(0.28, 0.1, -0.28)]
+			for i in ROTOR_PIVOTS.size():
+				_check_drone_anchor(m, "anim_rotor_%d" % i, ROTOR_PIVOTS[i])
+			var eye := m.find_child("eye", true, false) as MeshInstance3D
+			var material := eye.get_active_material(0) if eye != null else null
+			check(material != null and material.resource_name == "emit_drone_eye", "drone eye emission material")
 		if id in Items.DEPOSIT_SHEET and id != "plant":
 			_check_mineral(m, box, id)
 		m.free()
@@ -2515,6 +2535,53 @@ func _test_models() -> void:
 			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
 	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
+
+
+const LOD_BOUNDS_TOLERANCE := 0.1  # metres, for the simplified mesh extents
+
+
+func _lod_stats(model: Node3D) -> Dictionary:
+	var bounds := AABB()
+	var triangles := 0
+	var slots := 0
+	var features := {}
+	for node in model.find_children("*", "Node3D", true, false):
+		if node.name.begins_with("anim_") or node.name.begins_with("lamp_"):
+			features[node.name] = node.global_transform
+	for mi in ModelLoader.mesh_instances(model):
+		var box: AABB = mi.global_transform * mi.get_aabb()
+		bounds = bounds.merge(box) if bounds.has_volume() else box
+		slots += mi.mesh.get_surface_count()
+		for surface in mi.mesh.get_surface_count():
+			var count: int = mi.mesh.surface_get_array_index_len(surface) / 3
+			triangles += count
+			var mat: Material = mi.mesh.surface_get_material(surface)
+			if mat.resource_name.begins_with("emit_") or mat.resource_name.begins_with("foliage"):
+				features[mat.resource_name] = features.get(mat.resource_name, 0) + count
+	return {"bounds": bounds, "triangles": triangles, "slots": slots, "features": features}
+
+
+func _test_model_lods() -> void:
+	for id: String in PerfReport.LOD_MODELS:
+		var path := PerfReport.MODEL_PATH % (id + "_lod")
+		check(ResourceLoader.exists(path), id + " has an imported far mesh")
+		if not ResourceLoader.exists(path):
+			continue
+		var near_model := ModelLoader.instance(PerfReport.MODEL_PATH % id)
+		var far_model := ModelLoader.instance(path)
+		add_child(near_model)
+		add_child(far_model)
+		var detail := _lod_stats(near_model)
+		var reduced := _lod_stats(far_model)
+		check(reduced.triangles > 0 and reduced.triangles < detail.triangles, id + " reduces triangles")
+		check(reduced.slots <= detail.slots, id + " adds no material slots")
+		check(reduced.features == detail.features, id + " retains pivots, lamps, emitters and leaf cards")
+		var a: AABB = detail.bounds
+		var b: AABB = reduced.bounds
+		check(a.grow(LOD_BOUNDS_TOLERANCE).encloses(b) and b.grow(LOD_BOUNDS_TOLERANCE).encloses(a),
+			id + " keeps the near footprint and height")
+		near_model.free()
+		far_model.free()
 
 
 ## The hull is an ellipsoid. Its surface must stay behind the outward face of the glass.
@@ -4626,6 +4693,57 @@ func _alert_count(board: Alerts, id: String) -> int:
 		if h.id == id:
 			n += 1
 	return n
+
+
+func _check_rotor_motion(rotors: Array[Node3D], phase: String, moving := true) -> void:
+	var angles: Array[float] = []
+	for rotor in rotors:
+		angles.append(rotor.rotation.y)
+	await get_tree().process_frame
+	for i in rotors.size():
+		var turned := not is_equal_approx(rotors[i].rotation.y, angles[i])
+		check(turned == moving, "drone rotor %d during %s" % [i, phase])
+
+
+func _test_drone_rotors() -> void:
+	const FLEET_SIZE := 2
+	const ROTORS_PER_DRONE := 4
+	const DESTINATION_OFFSET := Vector2i(4, 0)
+	const DELIVERY_STEP_SECONDS := 10.0  # longer than either flight to the nearby crate
+	var main := await _fresh_run()
+	var world: World = main.world
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", world.gen.spawn_cell)) as DroneHub
+	var crate := world.place_building("crate", _spot_near(world, "crate", hub.cell + DESTINATION_OFFSET))
+	await get_tree().process_frame
+	var rotors: Array[Node3D] = []
+	var fleet := hub.drones.slice(0, FLEET_SIZE)
+	for drone: Drone in fleet:
+		var model: Node3D = main.views._drones[drone].node
+		for pivot in model.find_children("anim_rotor_*", "Node3D", true, false):
+			rotors.append(pivot)
+	check(rotors.size() == FLEET_SIZE * ROTORS_PER_DRONE, "two drones expose four rotor pivots each")
+	GameClock.set_speed_index(1)
+	await _check_rotor_motion(rotors, "hover")
+	for drone: Drone in fleet:
+		drone.cargo_id = "iron_plate"
+		drone.cargo = Drone.CARRY
+		drone.dest = crate
+	await _check_rotor_motion(rotors, "delivery")
+	GameClock.set_speed_index(0)
+	await _check_rotor_motion(rotors, "mid-flight pause", false)
+	GameClock.set_speed_index(1)
+	await _check_rotor_motion(rotors, "resumed delivery")
+	for drone: Drone in fleet:
+		check(drone.global_position != drone.home and drone.cargo > 0, "loaded drone left home")
+		# Skip the rest of the outbound trip so the next live frame exercises return.
+		drone._deliver(DELIVERY_STEP_SECONDS)
+	check(crate.storage.count("iron_plate") == FLEET_SIZE * Drone.CARRY, "both drones delivered")
+	await _check_rotor_motion(rotors, "return")
+	GameClock.set_speed_index(0)
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.
 func _test_drone_controls() -> void:
 	print("Drone logistics controls")
