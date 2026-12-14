@@ -4,7 +4,7 @@ extends Node
 ## (mining, buildings, machine output, settlers) and to `World.goal_event` for the rest. After
 ## `setup`, call `refresh()` (new run) or `from_save()` (loaded run).
 ## Event and make/collect counters count for every unfinished goal, so nothing done early is lost;
-## a goal can only finish once its chapter is open.
+## a goal can only finish once its chapter is open. Optional goals never hold a chapter back.
 
 ## A goal finished. `reward` is what was handed out ({} for none); not emitted while loading an old save.
 signal goal_done(goal: Dictionary, reward: Dictionary)
@@ -109,17 +109,28 @@ func _on_weather_ended(id: String) -> void:
 func current_chapter() -> int:
 	for c in range(1, Goals.chapter_count() + 1):
 		for g in Goals.in_chapter(c):
-			if not done.has(g.id):
+			if not done.has(g.id) and not Goals.is_optional(g):
 				return c
 	return Goals.chapter_count() + 1
 
 
-## Unfinished goals of the open chapter, in table order.
+## Unfinished goals of the open chapter in table order, then optional ones left open by earlier chapters.
 func active_goals() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for g in Goals.in_chapter(current_chapter()):
 		if not done.has(g.id):
 			out.append(g)
+	out.append_array(left_over_goals())
+	return out
+
+
+## Unfinished optional goals of the chapters already finished.
+func left_over_goals() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for c in range(1, current_chapter()):
+		for g in Goals.in_chapter(c):
+			if not done.has(g.id):
+				out.append(g)
 	return out
 
 
@@ -149,6 +160,8 @@ func day_done(id: String) -> int:
 func chapter_day(chapter: int) -> int:
 	var last := 0.0
 	for g in Goals.in_chapter(chapter):
+		if Goals.is_optional(g):
+			continue
 		if not done.has(g.id):
 			return 0
 		last = maxf(last, float(done[g.id]))

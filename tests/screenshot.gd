@@ -125,6 +125,7 @@ func _ready() -> void:
 		_demo_hand_off(main)
 	if args.has("pickups"):
 		_spawn_test_pickups(main, int(args.pickups))
+	_demo_gear(main)
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
@@ -163,6 +164,25 @@ func _ready() -> void:
 		var f := FileAccess.open(out_path.get_basename() + ".json", FileAccess.WRITE)
 		f.store_string(JSON.stringify(report, "\t"))
 	get_tree().quit()
+
+
+## gear=<tier> dresses player 1 in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
+## a spare piece of gear in it. Both work on a revision without gear, for before/after shots.
+func _demo_gear(main: Node) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	if args.has("gear") and p.has_method("wear"):
+		for slot: String in ["tool", "backpack", "boots"]:
+			p.call("wear", slot, int(args.gear))
+	if args.get("bag", "0") != "1":
+		return
+	var items := ["regolith", "iron_ore", "iron_plate", "copper_wire", "glass", "wood", "biomass"]
+	if Items.ITEMS.has("boots_2"):
+		items.insert(1, "boots_2")
+	for i in mini(items.size() * 2, p.inventory.slots.size() - 2):
+		p.inventory.slots[i] = {"id": items[i % items.size()], "count": 1 if items[i % items.size()] == "boots_2" else 50 - i * 2}
+	p.inventory.changed.emit()
+	for item: String in Items.ITEMS:  # every recipe shows in an open machine panel
+		main.world.note_item(item)
 
 
 ## Places an unfuelled burner generator next to player 1 and points the player at it, for the status toast.

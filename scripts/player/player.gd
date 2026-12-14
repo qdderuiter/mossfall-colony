@@ -39,7 +39,8 @@ enum PlaceResult { PLACED, BLOCKED, BROKE }
 			sprite.accent_color = v
 
 var world: World
-var inventory := Inventory.new(8)
+var inventory := Inventory.new(Gear.BASE_SLOTS)
+var gear := Gear.base()  # slot -> tier worn (see Gear)
 var facing := Vector2.DOWN
 var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
@@ -94,7 +95,8 @@ func _ready() -> void:
 ## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
 func to_save() -> Dictionary:
 	return {"character": GameSession.character_for(player_index).id, "x": global_position.x, "y": global_position.y,
-		"facing": [facing.x, facing.y], "inventory": inventory.to_save(), "recent_buildings": recent_buildings.duplicate()}
+		"facing": [facing.x, facing.y], "inventory": inventory.to_save(), "recent_buildings": recent_buildings.duplicate(),
+		"gear": gear.duplicate()}
 
 
 ## Puts the colonist back as `to_save` described it.
@@ -102,6 +104,9 @@ func from_save(d: Dictionary) -> void:
 	global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
 	var f: Array = d.get("facing", [facing.x, facing.y])
 	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
+	var worn: Dictionary = d.get("gear", {})  # older saves have none: base tier
+	for slot: String in Gear.GEAR:
+		wear(slot, clampi(int(worn.get(slot, 0)), 0, Gear.max_tier(slot)))  # before the inventory, so it has room
 	inventory.from_save(d.get("inventory", []))
 	recent_buildings.clear()
 	var saved: Array = d.get("recent_buildings", [])  # older saves have none
@@ -133,7 +138,7 @@ func _physics_process(delta: float) -> void:
 				world.note_item(slot.id)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
-	velocity = velocity.move_toward(dir * SPEED, ACCEL * delta)
+	velocity = velocity.move_toward(dir * walk_speed(), ACCEL * delta)
 	var before := global_position
 	move_and_slide()
 	var moved := global_position.distance_to(before)
@@ -159,6 +164,49 @@ func _physics_process(delta: float) -> void:
 func is_swinging() -> bool:
 	return build_state == BuildState.NONE and mine_progress > 0.0 and world != null \
 		and not world.deposit_at(target_cell).is_empty()
+
+
+## Puts on `tier` of a gear slot; its numbers apply at once.
+func wear(slot: String, tier: int) -> void:
+	gear[slot] = tier
+	if slot == "backpack":
+		inventory.set_slot_count(Gear.BASE_SLOTS + int(Gear.value(slot, tier)))
+
+
+func walk_speed() -> float:
+	return SPEED * Gear.value("boots", gear.boots)
+
+
+## Seconds of game time one hit on `deposit_type` takes with the tool worn.
+func hit_time(deposit_type: String) -> float:
+	return Items.DEPOSITS[deposit_type].hit_time / Gear.value("tool", gear.tool)
+
+
+## Wears the piece of gear in inventory slot `index`, handing the piece it replaces back to the inventory.
+## Only an upgrade is put on. Returns false when the slot holds no gear or nothing changed.
+func equip(index: int) -> bool:
+	var stack = inventory.slots[index]
+	if stack == null or Gear.slot_of(stack.id) == "":
+		return false
+	var item: String = stack.id
+	var slot := Gear.slot_of(item)
+	var tier := Gear.tier_of(slot, item)
+	var worn: int = gear[slot]
+	if tier <= worn:
+		message.emit("You already wear this or better")
+		return false
+	inventory.remove(item, 1)
+	wear(slot, tier)
+	var old: String = Gear.row(slot, worn).item
+	if old != "" and inventory.add(old) != 0:  # a bigger backpack always has room, so this is a tool or boots
+		wear(slot, worn)
+		inventory.add(item)
+		message.emit("Inventory full, no room for the %s" % Items.item_name(old))
+		return false
+	message.emit("Equipped %s: %s" % [Items.item_name(item), Gear.row(slot, tier).effect])
+	if world != null:
+		world.goal_event.emit(Gear.GOAL_EVENT + slot, 1)
+	return true
 
 
 ## Opens the build panel (and stops mining).
@@ -748,11 +796,11 @@ func _process_use(delta: float) -> void:
 		if Input.is_action_just_pressed(_prefix + "use"):
 			message.emit("Inventory full")
 		return
-	var hit_time: float = Items.WATER_COLLECT_TIME if deposit.is_empty() else Items.DEPOSITS[deposit.type].hit_time
+	var seconds: float = Items.WATER_COLLECT_TIME if deposit.is_empty() else hit_time(deposit.type)  # the tool only speeds up mining
 	var dt := GameClock.scaled(delta)
 	if dt <= 0.0:
 		return
-	mine_progress += dt / hit_time
+	mine_progress += dt / seconds
 	if mine_progress < 1.0:
 		return
 	mine_progress = 0.0

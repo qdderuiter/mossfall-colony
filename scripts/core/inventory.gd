@@ -13,6 +13,14 @@ func _init(slot_count: int = 8) -> void:
 	slots.resize(slot_count)
 
 
+## Grows or shrinks to `slot_count` slots; stacks in the slots that go away are lost.
+func set_slot_count(slot_count: int) -> void:
+	if slot_count == slots.size():
+		return
+	slots.resize(slot_count)
+	changed.emit()
+
+
 ## Adds items and returns how many did not fit.
 func add(id: String, amount: int = 1) -> int:
 	var left := amount
