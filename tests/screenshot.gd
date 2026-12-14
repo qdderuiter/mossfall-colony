@@ -7,6 +7,7 @@ extends Node
 ## paused=1 gives no input and stops the clock without a menu, e.g. with region=shore.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
+## at=<x>,<y> stands the player on that cell. picked=1 picks every wild plant on screen first.
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
@@ -53,6 +54,7 @@ const COLONY_PLAYER := Vector2(-5.9, 1.6)
 const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
 const HANDOFF_WIDTH := 7  # cells the handoff=1 row needs, ghost included
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
+const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 
 var args := {}
@@ -84,6 +86,11 @@ func _ready() -> void:
 	GameClock.elapsed = float(args.get("elapsed", str(NOON_ELAPSED) if colony else "0"))
 	if args.has("region"):
 		_go_to_region(main, args.region)
+	if args.has("at"):  # at=x,y: stand on this cell, e.g. beside a wild plant
+		var xy: PackedStringArray = args.at.split(",")
+		main.get_node("Logic/Objects/Player1").global_position = main.world.center_of(Vector2i(int(xy[0]), int(xy[1])))
+	if args.get("picked", "0") == "1":
+		_pick_nearby(main)
 	if args.get("vein", "0") == "1":  # vein=1: a vein extractor in the nearest iron vein
 		_zone_demo(main, "vein_extractor", "vein", "iron")
 	elif args.get("dome", "0") == "1":  # dome=1: a grow dome in the nearest fertile zone
@@ -106,7 +113,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -130,6 +137,7 @@ func _ready() -> void:
 		_demo_hand_off(main)
 	if args.has("pickups"):
 		_spawn_test_pickups(main, int(args.pickups))
+	_demo_gear(main)
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
@@ -168,6 +176,34 @@ func _ready() -> void:
 		var f := FileAccess.open(out_path.get_basename() + ".json", FileAccess.WRITE)
 		f.store_string(JSON.stringify(report, "\t"))
 	get_tree().quit()
+
+
+## Picks every wild plant within a screen of player 1, to show the bare versions.
+func _pick_nearby(main: Node) -> void:
+	var world: World = main.world
+	var here: Vector2i = world.cell_of(main.get_node("Logic/Objects/Player1").global_position)
+	for cell: Vector2i in world.forage.plants:
+		if Vector2(cell - here).length() < PICK_RADIUS:
+			world.pick_plant(cell)
+
+
+## gear=<tier> dresses player 1 in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
+## a spare piece of gear in it. Both work on a revision without gear, for before/after shots.
+func _demo_gear(main: Node) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	if args.has("gear") and p.has_method("wear"):
+		for slot: String in ["tool", "backpack", "boots"]:
+			p.call("wear", slot, int(args.gear))
+	if args.get("bag", "0") != "1":
+		return
+	var items := ["regolith", "iron_ore", "iron_plate", "copper_wire", "glass", "wood", "biomass"]
+	if Items.ITEMS.has("boots_2"):
+		items.insert(1, "boots_2")
+	for i in mini(items.size() * 2, p.inventory.slots.size() - 2):
+		p.inventory.slots[i] = {"id": items[i % items.size()], "count": 1 if items[i % items.size()] == "boots_2" else 50 - i * 2}
+	p.inventory.changed.emit()
+	for item: String in Items.ITEMS:  # every recipe shows in an open machine panel
+		main.world.note_item(item)
 
 
 ## Places an unfuelled burner generator next to player 1 and points the player at it, for the status toast.

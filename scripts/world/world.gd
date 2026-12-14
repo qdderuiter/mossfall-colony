@@ -18,6 +18,8 @@ signal building_upgraded(b: Building)
 signal item_seen(item: String)
 ## A species was caught for the first time (hook for a field journal).
 signal fish_discovered(item: String)
+## A wild plant was picked by hand (hook for a field journal).
+signal plant_foraged(item: String)
 ## A machine finished a batch: `n` of `item` went to its output.
 signal item_made(item: String, n: int)
 ## Something happened that the colony log may be waiting for (see GoalTracker.note).
@@ -76,6 +78,7 @@ var _weather_active: Array[String] = []
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
 var colony := Colony.new()
 var logistics := Logistics.new()
+var forage := Forage.new()  # wild plants to pick by hand
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
@@ -103,6 +106,7 @@ func build(p_gen: WorldGen) -> void:
 	for c in gen.deposits:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
+	forage.setup(self)
 
 
 func _exit_tree() -> void:
@@ -185,6 +189,7 @@ func hit_deposit(cell: Vector2i) -> String:
 func _process(delta: float) -> void:
 	power.update(buildings.values(), GameClock.scaled(delta))
 	colony.update()
+	forage.update()
 	_track_weather()
 	if terrain_view:
 		var light := GameClock.daylight()
@@ -223,6 +228,14 @@ func _track_weather() -> void:
 	_weather_active = now
 
 
+## Picks the wild plant at `cell`. Returns the item it gives, or "" when there is nothing to pick.
+func pick_plant(cell: Vector2i) -> String:
+	var item := forage.pick(cell)
+	if item != "":
+		plant_foraged.emit(item)
+	return item
+
+
 ## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power,
 ## the settlers, changed deposits, loose pickups and the colony log. Zones and logistics jobs are rebuilt from the
 ## seed and the buildings, not saved.
@@ -239,7 +252,7 @@ func snapshot() -> Dictionary:
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()},
-		"caught_fish": caught_fish.keys(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
@@ -349,6 +362,7 @@ func restore(d: Dictionary) -> void:
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)
 	_restore_meteors(d.get("weather", {}).get("meteors", []))
+	forage.from_save(d.get("forage", []))  # older saves have none: all plants are fresh
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue

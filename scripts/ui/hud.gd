@@ -1,10 +1,13 @@
 extends CanvasLayer
 ## Shows each player's inventory along the bottom edge, plus short messages.
 
-const SLOT := 52
-const GAP := 6
-const INVENTORY_EDGE := 16.0  # inventory slots, from the screen's side and bottom edges
-const INVENTORY_FRAME_PAD := 10.0  # the glass frame round the slots
+const GEAR_LABEL_FONT := 11
+const GEAR_BADGE_FONT := 14
+const GEAR_LABEL_Y := 0.4  # text baselines inside a gear slot, as a share of its height
+const GEAR_BADGE_Y := 0.8
+const GEAR_LABEL_ALPHA := 0.65  # the slot's name is quieter than its tier
+const GEAR_EMPTY_ALPHA := 0.45  # tier badge of a slot with nothing upgraded
+const TAG_PAD_X := 8.0  # px of pill on each side of a tag's text (see _tag_box)
 const HEAD_M := 2.0  # height above the ground (m) where a settler's tag floats
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
@@ -38,7 +41,7 @@ const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
-const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
+const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
 const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -67,6 +70,7 @@ var deposit_list: DepositList
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
 var hotbar: QuickHotbar
+var bars: Array[InventoryBar] = []  # one per player, in player order
 var juice: Juice
 
 
@@ -259,6 +263,12 @@ func add_player(p: Player) -> void:
 	players.append(p)
 	p.inventory.changed.connect(_panel.queue_redraw)
 	p.message.connect(show_message)
+	var bar := InventoryBar.new()
+	bar.player = p
+	bar.gear_first = players.size() > 1
+	bar.name = "InventoryBar%d" % p.player_index
+	bars.append(bar)
+	add_child(bar)
 	p.settler_card_requested.connect(show_settler)
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
@@ -315,12 +325,22 @@ func _process(delta: float) -> void:
 	if alert_strip != null and alert_strip.world == null and not players.is_empty():  # a bare HUD in a test has no strip
 		alert_strip.world = players[0].world
 	_update_status_toasts(delta)
-	if hotbar.player == null and not players.is_empty():
-		hotbar.player = players[0]
-		# just right of player 1's inventory frame
-		var slots := players[0].inventory.slots.size()
-		hotbar.left = INVENTORY_EDGE + slots * SLOT + (slots - 1) * GAP + INVENTORY_FRAME_PAD + GAP
+	_fit_bars(_panel.get_viewport_rect().size)
 	_panel.queue_redraw()
+
+
+## Sizes the inventory bars to a `view` of the screen and keeps the hotbar just right of player 1's. Later players
+## are sized first: player 1 gets what they and the hotbar leave.
+func _fit_bars(view: Vector2) -> void:
+	if players.is_empty():  # nobody to fit; a test empties the list while the bars still exist
+		return
+	var share := view.x / bars.size() - InventoryBar.EDGE
+	var hotbar_width := Player.HOTBAR_SIZE * (QuickHotbar.SLOT + QuickHotbar.GAP) + 2.0 * QuickHotbar.PAD
+	for i in range(1, bars.size()):
+		bars[i].fit(view, share)
+	bars[0].fit(view, share if bars.size() > 1 else view.x - hotbar_width - 2.0 * InventoryBar.EDGE)
+	hotbar.player = players[0]
+	hotbar.left = bars[0].position.x + bars[0].size.x + InventoryBar.GAP
 
 
 ## A machine's status line (no fuel, output full...) shows for a moment when a player faces
@@ -396,49 +416,74 @@ func _draw_panel() -> void:
 	var view := _panel.get_viewport_rect().size
 	var font := ThemeDB.fallback_font
 	var mouse := _panel.get_local_mouse_position()
-	for pi in players.size():
-		var p := players[pi]
-		var n := p.inventory.slots.size()
-		var width := n * SLOT + (n - 1) * GAP
-		# Player 1 bottom-left, player 2 bottom-right.
-		var x0 := INVENTORY_EDGE if pi == 0 else view.x - width - INVENTORY_EDGE
-		var y0 := view.y - SLOT - INVENTORY_EDGE
-		var frame := Rect2(x0, y0, width, SLOT).grow(INVENTORY_FRAME_PAD)
-		_panel.draw_style_box(_glass(12, 0.55, p.accent_color * Color(1, 1, 1, 0.35)), frame)
-		for i in n:
-			var r := Rect2(x0 + i * (SLOT + GAP), y0, SLOT, SLOT)
-			var s = p.inventory.slots[i]
-			var slot := StyleBoxFlat.new()
-			slot.bg_color = Color(0.11, 0.15, 0.19, 0.92) if s != null else Color(0.07, 0.10, 0.13, 0.85)
-			slot.set_corner_radius_all(8)
-			slot.border_color = Color(1, 1, 1, 0.10) if s == null else p.accent_color * Color(1, 1, 1, 0.55)
-			slot.set_border_width_all(1)
-			slot.anti_aliasing = true
-			_panel.draw_style_box(slot, r)
-			# soft inner light at the top of each slot
-			_panel.draw_rect(Rect2(r.position + Vector2(6, 2), Vector2(SLOT - 12, 1)), Color(1, 1, 1, 0.08))
-			if s == null:
-				continue
-			var icon := _icon_for(s.id)
-			if icon:
-				var isz := icon.get_size()
-				var k: float = min((SLOT - 10) / isz.x, (SLOT - 12) / isz.y)
-				var dsz: Vector2 = isz * k
-				_panel.draw_texture_rect(icon, Rect2(r.get_center() - dsz / 2.0 + Vector2(0, -3), dsz), false)
-			else:
-				_draw_item_glyph(s.id, r.get_center() + Vector2(0, -4))
-			_panel.draw_string_outline(font, r.position + Vector2(4, SLOT - 5), str(s.count),
-				HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 8, 14, 4, Color(0, 0, 0, 0.8))
-			_panel.draw_string(font, r.position + Vector2(4, SLOT - 5), str(s.count),
-				HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 8, 14)
-			if r.has_point(mouse):
-				_draw_tag(Items.item_name(s.id), Vector2(r.get_center().x, r.position.y - 6.0), p.accent_color)
+	for bar in bars:
+		_draw_inventory(bar, font, mouse)
 	for pi in players.size():
 		if players[pi].panel_machine != null:
 			_draw_machine_panel(players[pi], pi, view)
 	_draw_world_overlays(mouse)
 	_draw_help_badge(view)
 	_draw_toasts(view)
+
+
+## One player's inventory slots and gear slots, where `bar` says they are.
+func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
+	var p := bar.player
+	var frame_style := _glass(12, 0.55, p.accent_color * Color(1, 1, 1, 0.35))
+	_panel.draw_style_box(frame_style, _on_screen(bar, bar.inventory_frame()))
+	_panel.draw_style_box(frame_style, _on_screen(bar, bar.gear_frame()))
+	for i in p.inventory.slots.size():
+		var r := _on_screen(bar, bar.slot_rect(i))
+		var s = p.inventory.slots[i]
+		_draw_slot(r, p.accent_color, s != null)
+		if s == null:
+			continue
+		var icon := _icon_for(s.id)
+		if icon:
+			var isz := icon.get_size()
+			var k: float = min((r.size.x - 10) / isz.x, (r.size.y - 12) / isz.y)
+			var dsz: Vector2 = isz * k
+			_panel.draw_texture_rect(icon, Rect2(r.get_center() - dsz / 2.0 + Vector2(0, -3), dsz), false)
+		else:
+			_draw_item_glyph(s.id, r.get_center() + Vector2(0, -4))
+		_panel.draw_string_outline(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
+			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14, 4, Color(0, 0, 0, 0.8))
+		_panel.draw_string(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
+			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14)
+	var index := 0
+	for slot: String in Gear.GEAR:
+		var r := _on_screen(bar, bar.gear_rect(index))
+		var tier: int = p.gear[slot]
+		_draw_slot(r, p.accent_color, tier > 0)
+		_panel.draw_string(font, r.position + Vector2(0, r.size.y * GEAR_LABEL_Y), Gear.GEAR[slot].label,
+			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, GEAR_LABEL_FONT, Color(MenuTheme.TEXT, GEAR_LABEL_ALPHA))
+		_panel.draw_string(font, r.position + Vector2(0, r.size.y * GEAR_BADGE_Y), Gear.row(slot, tier).badge,
+			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, GEAR_BADGE_FONT, MenuTheme.TEXT if tier > 0 else Color(MenuTheme.TEXT, GEAR_EMPTY_ALPHA))
+		index += 1
+	var hover := bar.hover_text(mouse - bar.position)
+	if hover != "":
+		# kept on screen at the edges
+		var half := ThemeDB.fallback_font.get_string_size(hover, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT).x / 2.0 + TAG_PAD_X
+		var x := clampf(mouse.x, half, _panel.get_viewport_rect().size.x - half)
+		_draw_tag(hover, Vector2(x, bar.position.y - 4.0), p.accent_color)
+
+
+## `rect` of `bar`, in screen coordinates.
+func _on_screen(bar: InventoryBar, rect: Rect2) -> Rect2:
+	return Rect2(rect.position + bar.position, rect.size)
+
+
+## An inventory or gear slot; a filled one gets the player's accent border.
+func _draw_slot(r: Rect2, accent: Color, filled: bool) -> void:
+	var slot := StyleBoxFlat.new()
+	slot.bg_color = Color(0.11, 0.15, 0.19, 0.92) if filled else Color(0.07, 0.10, 0.13, 0.85)
+	slot.set_corner_radius_all(8)
+	slot.border_color = accent * Color(1, 1, 1, 0.55) if filled else Color(1, 1, 1, 0.10)
+	slot.set_border_width_all(1)
+	slot.anti_aliasing = true
+	_panel.draw_style_box(slot, r)
+	# soft inner light at the top of each slot
+	_panel.draw_rect(Rect2(r.position + Vector2(6, 2), Vector2(r.size.x - 12, 1)), Color(1, 1, 1, 0.08))
 
 
 ## The one small "H help  L log" badge in the top-right corner.

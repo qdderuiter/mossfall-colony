@@ -19,6 +19,10 @@ const ITEMS := {
 	"wood": {"name": "Wood", "color": Color(0.55, 0.38, 0.24)},
 	"crystal": {"name": "Crystal", "color": Color(1.00, 0.70, 0.30)},
 	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
+	# Picked from wild plants by hand (see Forage).
+	"moss_berry": {"name": "Moss berry", "color": Color(0.46, 0.27, 0.78)},
+	"sun_herb": {"name": "Sun herb", "color": Color(1.00, 0.76, 0.16)},
+	"glow_petal": {"name": "Glow petal", "color": Color(1.00, 0.47, 0.72)},
 	# Made by machines (see Recipes).
 	"copper_wire": {"name": "Copper wire", "color": Color(0.85, 0.52, 0.30)},
 	"glass": {"name": "Glass", "color": Color(0.70, 0.92, 0.95)},
@@ -34,6 +38,13 @@ const ITEMS := {
 	"power_cell": {"name": "Power cell", "color": Color(0.95, 0.65, 0.30)},
 	"focus_lens": {"name": "Focus lens", "color": Color(0.60, 0.85, 1.00)},
 	"hull_panel": {"name": "Hull panel", "color": Color(0.45, 0.55, 0.62)},
+	# Gear the colonist wears (see Gear).
+	"tool_mk2": {"name": "Pick Mk2", "color": Color(0.55, 0.75, 0.90)},
+	"tool_mk3": {"name": "Pick Mk3", "color": Color(0.90, 0.75, 0.40)},
+	"backpack_1": {"name": "Backpack", "color": Color(0.55, 0.68, 0.42)},
+	"backpack_2": {"name": "Big backpack", "color": Color(0.38, 0.55, 0.52)},
+	"boots_1": {"name": "Trail boots", "color": Color(0.66, 0.46, 0.36)},
+	"boots_2": {"name": "Swift boots", "color": Color(0.78, 0.55, 0.62)},
 	# Fishing: the rod and the catches (see FISH).
 	"fishing_rod": {"name": "Fishing rod", "color": Color(0.70, 0.52, 0.34)},
 	"reed_minnow": {"name": "Reed minnow", "color": Color(0.62, 0.72, 0.45)},
