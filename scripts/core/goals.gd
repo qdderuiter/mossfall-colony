@@ -2,6 +2,7 @@ class_name Goals
 ## The colony log's goals: eight chapters of small steps that teach the game. Pure data; GoalTracker
 ## ticks them off. A chapter opens when every goal of the one before it is done.
 ## Row: id, chapter (1-based), title, hint (names the key to press), check, optional count and reward.
+## A goal with "optional" never holds its chapter back and stays open after the chapter is done.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now).
 ## `count` is how many are needed (default 1). Chapters 7 and 8 open after the signal is sent and end the log.
@@ -72,6 +73,16 @@ const GOALS: Array[Dictionary] = [
 	{"id": "build_extractor", "chapter": 4, "title": "Build a vein extractor in a vein zone",
 		"hint": "Needs aluminium. Press Z to find a vein zone, then B, Gather, Vein extractor.",
 		"check": {"kind": "build", "id": "vein_extractor"}},
+
+	{"id": "gear_tool", "chapter": 4, "title": "Upgrade your pick", "optional": true,
+		"hint": "Fabricator recipe Pick Mk2. Then click it in your inventory bar.",
+		"check": {"kind": "event", "name": "gear_tool"}},
+	{"id": "gear_backpack", "chapter": 4, "title": "Wear a backpack", "optional": true,
+		"hint": "Fabricator recipe Backpack. Then click it in your inventory bar.",
+		"check": {"kind": "event", "name": "gear_backpack"}},
+	{"id": "gear_boots", "chapter": 4, "title": "Lace up new boots", "optional": true,
+		"hint": "Fabricator recipe Trail boots. Then click them in your inventory bar.",
+		"check": {"kind": "event", "name": "gear_boots"}},
 
 	{"id": "build_dome", "chapter": 5, "title": "Grow biomass in a grow dome",
 		"hint": "Press B, Make, Grow dome. Feed it water; fertile ground (Z) grows faster.",
@@ -146,6 +157,10 @@ static func in_chapter(chapter: int) -> Array[Dictionary]:
 		if g.chapter == chapter:
 			out.append(g)
 	return out
+
+
+static func is_optional(g: Dictionary) -> bool:
+	return g.get("optional", false)
 
 
 ## How many of this goal are needed.

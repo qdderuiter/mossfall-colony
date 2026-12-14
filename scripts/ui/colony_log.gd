@@ -71,6 +71,11 @@ func _rebuild() -> void:
 				_box.add_child(_goal_row(g))
 		elif chapter == open + 1:
 			_box.add_child(_chapter_line(chapter, chapter_name, "locked", MenuTheme.DIM))
+	var left_over := tracker.left_over_goals()
+	if not left_over.is_empty():
+		_box.add_child(MenuTheme.label("STILL OPEN", CHAPTER_SIZE, MenuTheme.TEAL, 2, 0.3))
+		for g in left_over:
+			_box.add_child(_goal_row(g))
 	if open > Goals.chapter_count():
 		_box.add_child(_wrapped("Every chapter is done. The colony is yours.", HINT_SIZE, MenuTheme.TEAL))
 	_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))

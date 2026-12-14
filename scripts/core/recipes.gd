@@ -20,6 +20,13 @@ const RECIPES := {
 	"power_cell": {"machine": "fabricator", "in": {"lithium": 1, "copper_wire": 2, "aluminium": 1}, "out": {"power_cell": 1}, "time": 8.0},
 	"biomass": {"machine": "grow_dome", "in": {"water": 1}, "out": {"biomass": 2}, "time": 8.0},
 	"focus_lens": {"machine": "fabricator", "in": {"crystal": 2, "glass": 1}, "out": {"focus_lens": 1}, "time": 6.0},
+	# Gear the colonist wears (see Gear).
+	"tool_mk2": {"machine": "fabricator", "in": {"iron_plate": 4, "copper_wire": 4}, "out": {"tool_mk2": 1}, "time": 8.0},
+	"tool_mk3": {"machine": "fabricator", "in": {"titanium_bar": 3, "circuit": 1}, "out": {"tool_mk3": 1}, "time": 12.0},
+	"backpack_1": {"machine": "fabricator", "in": {"wood": 4, "iron_plate": 2}, "out": {"backpack_1": 1}, "time": 8.0},
+	"backpack_2": {"machine": "fabricator", "in": {"frame": 2, "biomass": 6}, "out": {"backpack_2": 1}, "time": 12.0},
+	"boots_1": {"machine": "fabricator", "in": {"biomass": 4, "iron_plate": 2}, "out": {"boots_1": 1}, "time": 8.0},
+	"boots_2": {"machine": "fabricator", "in": {"aluminium": 3, "biofuel": 2}, "out": {"boots_2": 1}, "time": 12.0},
 	# Last so it does not shift the smelter's other panel rows.
 	"fishing_rod": {"machine": "smelter", "in": {"wood": 3, "iron_plate": 1}, "out": {"fishing_rod": 1}, "time": 3.0},
 }
