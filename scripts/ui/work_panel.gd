@@ -14,6 +14,13 @@ const NAME_WIDTH := 150.0
 const LIST_HEIGHT := 360.0  # the settler rows scroll beyond this
 const TITLE_SIZE := 22
 const TEXT_SIZE := 15
+const HEADING_SIZE := TEXT_SIZE + 2  # settler names and the auto switch
+const JOB_NAME_SIZE := TEXT_SIZE - 1  # the job under a settler's name
+const HINT_SIZE := TEXT_SIZE - 2  # the "Esc to close" line
+const TEXT_SPACING := 1  # extra px between glyphs of body text
+const HEADING_SPACING := 2  # extra px between glyphs of a settler's name
+const HEADING_BOLD := 0.4  # embolden strength of a settler's name
+const SELECTED_OUTLINE := 2.0  # px border round the current job's icon
 const GAP := 8
 const PAD := 20
 const REFRESH := 0.25  # s between updates of what the settlers are doing
@@ -94,14 +101,14 @@ func _rebuild() -> void:
 	auto_box.text = "Let settlers choose"
 	auto_box.focus_mode = Control.FOCUS_NONE  # Space must keep meaning "use"
 	auto_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	auto_box.add_theme_font_size_override("font_size", TEXT_SIZE + 2)
+	auto_box.add_theme_font_size_override("font_size", HEADING_SIZE)
 	auto_box.button_pressed = world.colony.auto_jobs
 	auto_box.toggled.connect(func(on: bool) -> void:
 		world.colony.set_auto_jobs(on)
 		world.colony.rebalance_if_needed())
 	_box.add_child(auto_box)
 	if world.colony.settlers.is_empty():
-		_box.add_child(MenuTheme.label("No settlers yet. Build a habitat and stock its pantry.", TEXT_SIZE, MenuTheme.DIM, 1))
+		_box.add_child(MenuTheme.label("No settlers yet. Build a habitat and stock its pantry.", TEXT_SIZE, MenuTheme.DIM, TEXT_SPACING))
 	else:
 		var scroll := ScrollContainer.new()
 		var rows := VBoxContainer.new()
@@ -114,7 +121,7 @@ func _rebuild() -> void:
 		_box.add_child(scroll)
 		# Measured once in the tree, where the theme's real font sizes apply.
 		scroll.custom_minimum_size.y = minf(rows.get_combined_minimum_size().y, LIST_HEIGHT)
-	_box.add_child(MenuTheme.label("Esc to close", TEXT_SIZE - 2, MenuTheme.DIM, 1))
+	_box.add_child(MenuTheme.label("Esc to close", HINT_SIZE, MenuTheme.DIM, TEXT_SPACING))
 	size = Vector2.ZERO  # shrink to the content
 	position = ((get_viewport_rect().size - get_combined_minimum_size()) / 2.0).floor() if is_inside_tree() else Vector2.ZERO
 
@@ -131,15 +138,15 @@ func _row(s: Settler) -> Control:
 	row.add_child(portrait)
 	var who := VBoxContainer.new()
 	who.custom_minimum_size.x = NAME_WIDTH
-	who.add_child(MenuTheme.label(s.settler_name, TEXT_SIZE + 2, MenuTheme.SUN, 2, 0.4))
-	who.add_child(MenuTheme.label(Jobs.JOBS[s.job_id].name, TEXT_SIZE - 1, Jobs.JOBS[s.job_id].color, 1))
+	who.add_child(MenuTheme.label(s.settler_name, HEADING_SIZE, MenuTheme.SUN, HEADING_SPACING, HEADING_BOLD))
+	who.add_child(MenuTheme.label(Jobs.JOBS[s.job_id].name, JOB_NAME_SIZE, Jobs.JOBS[s.job_id].color, TEXT_SPACING))
 	row.add_child(who)
 	job_buttons[s] = {}
 	for id: String in Jobs.JOBS:
 		var b := _job_button(s, id)
 		job_buttons[s][id] = b
 		row.add_child(b)
-	var now := MenuTheme.label(s.activity_text(), TEXT_SIZE, MenuTheme.TEXT, 1)
+	var now := MenuTheme.label(s.activity_text(), TEXT_SIZE, MenuTheme.TEXT, TEXT_SPACING)
 	now.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	now.clip_text = true
 	activity_labels[s] = now
@@ -151,7 +158,7 @@ func _row(s: Settler) -> Control:
 		var to := _route_box(s, true)
 		route_boxes[s] = [from, to]
 		for pair: Array in [["From", from], ["to", to]]:
-			route.add_child(MenuTheme.label(pair[0], TEXT_SIZE, MenuTheme.DIM, 1))
+			route.add_child(MenuTheme.label(pair[0], TEXT_SIZE, MenuTheme.DIM, TEXT_SPACING))
 			route.add_child(pair[1])
 		column.add_child(route)
 	return column
@@ -170,7 +177,7 @@ func _job_button(s: Settler, id: String) -> Button:
 		var centre := b.size / 2.0
 		var colour: Color = row.color if s.job_id == id else MenuTheme.DIM
 		if s.job_id == id:
-			b.draw_rect(Rect2(Vector2.ZERO, b.size), colour, false, 2.0)
+			b.draw_rect(Rect2(Vector2.ZERO, b.size), colour, false, SELECTED_OUTLINE)
 		for line: Array in row.icon:
 			var points := PackedVector2Array()
 			for p: Vector2 in line:

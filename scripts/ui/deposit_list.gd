@@ -18,6 +18,7 @@ const BG_ALPHA := 0.82  # top of the box gradient, as on the help badge
 const BG_BOTTOM_ALPHA := 0.85
 const OUTLINE_ALPHA := 0.3
 const OUTLINE_WIDTH := 1.0
+const RIGHT_DOCK_PLAYER := 2  # player_index whose build dock opens on the right, as in BuildMenu
 const SHOWN := 4  # newest marks listed; the title carries the total
 const REFRESH := 0.25  # s between reads of the marks
 const DIRECTIONS: Array[String] = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
@@ -69,7 +70,7 @@ func lines() -> PackedStringArray:
 
 func _edge_taken() -> bool:
 	return (colony_log != null and colony_log.visible) \
-		or menus.any(func(m: BuildMenu) -> bool: return m.visible and m.player.player_index == 2)
+		or menus.any(func(m: BuildMenu) -> bool: return m.visible and m.player.player_index == RIGHT_DOCK_PLAYER)
 
 
 ## The marked deposits that are still in the ground, newest first.

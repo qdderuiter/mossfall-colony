@@ -104,7 +104,7 @@ python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
   `tint_suit__*`, `tint_visor__*`, `tint_accent__*` that `ModelLoader.tint_colonist` multiplies per preset.
 - Model paths: `Items.model_path()`, `Buildings.DEFS[id].model`, `Buildings.DRONE_MODEL`, `Characters.MODEL`.
   Load with `ModelLoader.instance(path)` (fixes leaf alpha). Contact sheets:
-  `xvfb-run -a godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist`. Screenshot args for the colony: `demo=1 settlers=2` (a habitat with two settlers; `elapsed=330` for the evening with lit windows; add `home=cottage|lodge`, `bed=1`, `face=1` for the home tiers) `demo=1 settlers=4 work=1` (the Work panel) and `demo=1 spire=0.6` (the Signal spire charged 60%, `spire=1` for signal sent).
+  `xvfb-run -a godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist`. Screenshot args for the colony: `demo=1 settlers=2` (a habitat with two settlers; `elapsed=330` for the evening with lit windows; add `home=cottage|lodge`, `bed=1`, `face=1` for the home tiers), `demo=1 settlers=4 work=1` (the Work panel) and `demo=1 spire=0.6` (the Signal spire charged 60%, `spire=1` for signal sent).
 
 ## Colonist art
 

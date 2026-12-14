@@ -4333,6 +4333,14 @@ func _work_for(settlers: Array, seconds: float) -> void:
 			s.step(dt)
 
 
+## A deposit well inside the eighth of the compass around `direction`, seen from `from`.
+func _deposit_toward(world: World, from: Vector2i, direction: Vector2) -> Vector2i:
+	for c: Vector2i in world.gen.deposits:
+		if absf(direction.angle_to(Vector2(c - from))) < TAU / 32.0:
+			return c
+	return Settler.NO_CELL
+
+
 func _test_settler_jobs() -> void:
 	print("Settler jobs (#178)")
 	var main := await _fresh_run()
@@ -4416,7 +4424,7 @@ func _test_settler_jobs() -> void:
 	farmer.set_job("farmer")
 	var plain := dome.tend_mult()
 	_work_for([farmer], 60.0)
-	check(farmer.job == dome and farmer.is_tending(dome) and is_equal_approx(dome.tend_mult(), plain * 1.25), "a farmer raises a tended grow dome's output by 25%%")
+	check(farmer.job == dome and farmer.is_tending(dome) and is_equal_approx(dome.tend_mult(), plain * 1.25), "a farmer raises a tended grow dome's output by 25%")
 	farmer.set_job("technician")
 	check(colony.may_tend(farmer, dome), "without a farmer a technician still tends the dome")
 	var second := colony.spawn_settler(hab)
@@ -4470,6 +4478,25 @@ func _test_settler_jobs() -> void:
 	list.refresh()
 	var rows := list.lines()
 	check(list.visible and rows.size() == 1 + DepositList.SHOWN and rows[0].ends_with(str(DepositList.marked_cells(world).size())) and rows[1].contains("cells"), "the marks show in the HUD deposit list (%s)" % ", ".join(rows.slice(0, 2)))
+	var right_edge := list.position.x + list.size.x
+	check(is_equal_approx(right_edge, list.get_viewport_rect().size.x - DepositList.MARGIN) and list.position.y == DepositList.TOP and list.position.x > list.get_viewport_rect().size.x / 2.0, "the deposit list sits at the top right of the HUD")
+	var shape := RegEx.create_from_string("^.+, \\d+ cells (%s)$" % "|".join(DepositList.DIRECTIONS))
+	check(Array(rows.slice(1)).all(func(row: String) -> bool: return shape.search(row) != null), "every row names a deposit, its distance in cells and a direction (%s)" % rows[1])
+	# Two marks in a known order: one due north of the pod, then one due east of it.
+	var all_marks := world.prospected.duplicate()
+	var pod := world.find_building("crash_pod")
+	var north := _deposit_toward(world, pod.cell, Vector2.UP)
+	var east := _deposit_toward(world, pod.cell, Vector2.RIGHT)
+	world.prospected.clear()
+	world.prospected[north] = world.deposit_at(north).type
+	world.prospected[east] = world.deposit_at(east).type
+	list.refresh()
+	rows = list.lines()
+	var want_east := "%s, %d cells east" % [Items.deposit_name(world.prospected[east]), roundi(Vector2(east - pod.cell).length())]
+	var want_north := "%s, %d cells north" % [Items.deposit_name(world.prospected[north]), roundi(Vector2(north - pod.cell).length())]
+	check(rows.size() == 3 and rows[1] == want_east and rows[2] == want_north, "the newest mark is listed first, with distance and direction from the crash pod (%s)" % " / ".join(rows.slice(1)))
+	world.prospected.clear()
+	world.prospected.merge(all_marks)
 	hud.colony_log.visible = true
 	list.refresh()
 	check(not list.visible, "the deposit list makes way for the colony log")
