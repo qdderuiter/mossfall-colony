@@ -307,7 +307,7 @@ func check_after_spire_goals() -> void:
 	for g in Goals.in_chapter(7) + Goals.in_chapter(8):
 		if g.check.kind == "settlers":
 			top = maxi(top, Goals.count_of(g))
-	var beds := ceili(float(top) / Habitat.BEDS)
+	var beds := ceili(float(top) / int(Buildings.def("habitat").beds))
 	var arrival_days := top * Colony.ARRIVAL_GAP_MIN  # one arrival per gap after the signal
 	print("    population goal %d: %d habitats, %d days of arrivals" % [top, beds, arrival_days])
 	check(arrival_days <= AFTER_DAYS / 2 and beds <= 8, "the settler goals fit the arrival rate and a sensible number of homes")

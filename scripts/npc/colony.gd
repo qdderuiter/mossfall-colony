@@ -45,6 +45,7 @@ func setup(p_world: World) -> void:
 	festivals = Festivals.new(world)
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_removed)
+	world.building_upgraded.connect(_on_building_upgraded)
 
 
 func update() -> void:
@@ -414,6 +415,18 @@ func _on_building_changed(_b: Building) -> void:
 	_grids.clear()
 	grid_version += 1
 	_jobs_dirty = true
+
+
+## Anyone outdoors on a cell the bigger footprint took steps aside.
+func _on_building_upgraded(b: Building) -> void:
+	_on_building_changed(b)
+	var outdoors: Array[Settler] = settlers.filter(func(s: Settler) -> bool: return not s.at_home)
+	if visitor != null:
+		outdoors.append(visitor)
+	for s in outdoors:
+		var c := world.cell_of(s.global_position)
+		if world.building_at(c) == b:
+			s.global_position = world.center_of(nearest_free(c))
 
 
 func _on_building_removed(b: Building) -> void:

@@ -55,8 +55,15 @@ func lines() -> PackedStringArray:
 	for t in settler.traits:
 		out.append("%s: %s" % [SettlerTraits.TRAITS[t].name, SettlerTraits.TRAITS[t].text])
 	out.append("Now: " + settler.activity_text())
+	if _home_text() != "":
+		out.append(_home_text())
 	out.append("Likes: " + SettlerTraits.LIKES.get(settler.like, settler.like))
 	return out
+
+
+## "Home: Lodge", "" for a visitor who has no bed yet.
+func _home_text() -> String:
+	return "Home: " + str(Buildings.def(settler.home.id).tier) if is_instance_valid(settler.home) else ""
 
 
 func _rebuild() -> void:
@@ -84,6 +91,8 @@ func _rebuild() -> void:
 		text.custom_minimum_size = Vector2(WIDTH - 60.0, 0)
 		_box.add_child(text)
 	_box.add_child(MenuTheme.label("Now: " + settler.activity_text(), TEXT_SIZE, MenuTheme.GOLD, 1))
+	if _home_text() != "":
+		_box.add_child(MenuTheme.label(_home_text(), TEXT_SIZE, MenuTheme.DIM, 1))
 	if settler.visitor:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", GAP)
