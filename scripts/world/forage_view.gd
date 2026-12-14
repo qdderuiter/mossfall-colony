@@ -19,8 +19,8 @@ const LOOKS := {
 const BARE_SCALE := 0.75  # leaves of a picked plant, relative to the ripe ones
 const HEIGHT_STEP_M := 0.05  # every other ripe part sits this much higher, so they don't line up
 const SEGMENTS := 8  # sphere detail: the parts are a few pixels wide
-const GLINT_SIZE_M := 0.34  # width of the glint quad
-const GLINT_LIFT_M := 0.14  # glint height above the ripe parts
+const GLINT_SIZE_M := 0.62  # width of the glint quad
+const GLINT_LIFT_M := 0.36  # glint height above the ripe parts
 const LEAF_SINK_M := 0.02  # metres the roots sit below the ground
 
 var world: World
