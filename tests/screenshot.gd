@@ -4,6 +4,7 @@ extends Node
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
+## paused=1 gives no input and stops the clock without a menu, e.g. with region=shore.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
@@ -11,6 +12,8 @@ extends Node
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
+## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
+## the player at its left wall so the upgrade hint shows.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
@@ -68,6 +71,9 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
+	if args.get("players", "1") == "2":  # players=2 adds a second colonist, for the co-op HUD
+		var second := GameSession.character_for(2)
+		main.spawn_player(2, second.suit, second.accent)
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
@@ -85,6 +91,8 @@ func _ready() -> void:
 		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
 		GameClock.set_speed_index(0)
+	elif args.get("paused", "0") == "1":
+		GameClock.set_speed_index(0)
 	elif args.get("demo", "0") == "1":
 		_demo_base(main)
 	elif args.get("demo", "0") == "pump":  # a shore pump at the nearest lake edge
@@ -96,8 +104,8 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost"):
-		pass  # no input: the panel or the ghost is set up below
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups"):
+		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
 	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
@@ -118,6 +126,8 @@ func _ready() -> void:
 		_start_ghost(main, args.ghost)
 	if args.get("handoff", "0") == "1":
 		_demo_hand_off(main)
+	if args.has("pickups"):
+		_spawn_test_pickups(main, int(args.pickups))
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
@@ -290,8 +300,15 @@ func _demo_base(main: Node) -> void:
 		_demo_turbine(world, iron + TURBINE_OFFSET)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.has("hotbar"):  # hotbar=id,id,...: recently placed buildings, newest first
+		var ids: PackedStringArray = args.hotbar.split(",")
+		for i in range(ids.size() - 1, -1, -1):
+			p.remember_building(ids[i])
+	if args.has("regolith"):  # regolith=<n> in player 1's pockets, to show affordable cards
+		p.inventory.add("regolith", int(args.regolith))
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
+		_demo_home(main, args)
 		_demo_card(main, args.get("card", ""))
 	if args.has("spire"):
 		_demo_spire(main, float(args.spire))
@@ -356,6 +373,20 @@ func _demo_settlers(main: Node, count: int) -> void:
 	var smelter := world.find_building("smelter")  # the settlers walk over to tend it: frame both
 	var mid := (world.center_of(hab.door_cell()) + (smelter.global_position if smelter else world.center_of(hab.door_cell()))) / 2.0
 	p.global_position = mid + Vector2(0, World.TILE)
+
+
+## Grows the demo habitat to the `home` tier (no cost), for shots of the upgrades.
+func _demo_home(main: Node, args: Dictionary) -> void:
+	var world: World = main.world
+	var hab := world.find_building("habitat") as Habitat
+	while args.has("home") and hab.id != args.home and world.upgrade_error(hab) == "":
+		world.upgrade_building(hab)
+	if args.get("bed", "0") == "1":
+		hab.furniture.append("bed_upgrade")
+	if args.get("face", "0") == "1":
+		var p: Player = main.get_node("Logic/Objects/Player1")
+		p.global_position = world.center_of(hab.cell + Vector2i(-1, 0))
+		p.facing = Vector2.RIGHT
 
 
 ## Opens the settler card (card=settler) or lets a visitor arrive in the yard and opens its card (card=visitor).
@@ -586,3 +617,17 @@ func _mark_goals(main: Node, n: int) -> void:
 	for i in mini(n, Goals.GOALS.size()):
 		tracker.done[Goals.GOALS[i].id] = float(i) * 0.1 + 1.2
 	tracker.changed.emit()
+
+
+## Scatters `count` settled pickups on screen outside the 2.5-cell magnet radius, for 50-pickup perf checks.
+func _spawn_test_pickups(main: Node, count: int) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var item_ids := ["regolith", "iron_ore", "copper_ore", "crystal", "gold_ore"]
+	for i in count:
+		var ring := 3.0 + float(i % 5) * 0.45
+		var angle := float(i) * TAU / maxf(float(count), 1.0) * 2.0
+		var pk := Pickup.new()
+		pk.item_id = item_ids[i % item_ids.size()]
+		pk.settle()
+		main.objects.add_child(pk)
+		pk.global_position = p.global_position + Vector2.from_angle(angle) * (ring * float(World.TILE))

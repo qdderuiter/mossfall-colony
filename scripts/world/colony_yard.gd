@@ -70,6 +70,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	_noise.seed = world.gen.seed_value + NOISE_SEED
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_changed)
+	world.building_upgraded.connect(_on_building_changed)
 	for b: Building in world.buildings.values():
 		_mark_building(b)
 

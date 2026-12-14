@@ -110,6 +110,8 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 		_set_block(b, 1)
 	world.building_placed.connect(_on_building_placed)
 	world.building_removed.connect(_on_building_removed)
+	world.building_upgrading.connect(_on_building_removed)  # unblock the old footprint,
+	world.building_upgraded.connect(_on_building_placed)  # then block the grown one
 	world.deposit_depleted.connect(_refresh_cell)
 	world.deposit_restored.connect(_refresh_cell)
 	var n := ceili(float(WorldGen.SIZE) / CHUNK)

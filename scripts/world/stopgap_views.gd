@@ -116,6 +116,8 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.deposit_restored.connect(refresh_prop)
 	world.building_placed.connect(_on_building_placed)
 	world.building_removed.connect(_on_building_removed)
+	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
+	world.building_upgraded.connect(_on_building_placed)  # then add the new one
 
 
 ## Creates, moves or removes the prop for one cell to match the logic. Deposits are lit glTF models
@@ -516,7 +518,7 @@ func _sync_settlers(delta: float) -> void:
 		m.position = Space.to_3d(s.global_position, terrain.height_at_px(s.global_position))
 		m.rotation.y = lerp_angle(m.rotation.y, atan2(s.facing.x, s.facing.y), clampf(delta * FACE_TURN, 0.0, 1.0))
 		var ap: AnimationPlayer = v.anim
-		if ap != null:
+		if ap != null and _run_animation(ap):
 			var clip := "walk" if s.moving else "idle"
 			if ap.current_animation != clip:
 				ap.play(clip, 0.15)
@@ -535,11 +537,27 @@ func _on_building_placed(b: Building) -> void:
 	if m == null:
 		return
 	m.name = "Building_%s_%d_%d" % [b.id, b.cell.x, b.cell.y]
+	var def := Buildings.def(b.id)
+	if def.has("tint"):
+		_tint_model(m, def.tint)
+	m.scale = def.get("model_scale", Vector3.ONE)
 	add_child(m)
 	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))  # the footprint centre
 	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
 	_buildings[b] = m
 	_collect_effects(b, m)
+
+
+## Stopgap look of a tier without its own model: every material but the glowing ones takes `tint`.
+static func _tint_model(m: Node3D, tint: Color) -> void:
+	for mi in ModelLoader.mesh_instances(m):
+		for i in mi.mesh.get_surface_count():
+			var sm := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if sm == null or sm.resource_name.begins_with(EMIT_PREFIX):
+				continue
+			var copy := sm.duplicate() as StandardMaterial3D
+			copy.albedo_color *= tint
+			mi.set_surface_override_material(i, copy)
 
 
 ## Finds the emit_* materials (copied, so each building has its own) and anim_* nodes of a model.
@@ -594,8 +612,9 @@ func _on_building_removed(b: Building) -> void:
 
 
 func _process(delta: float) -> void:
-	_sync_players(delta)
-	_sync_settlers(delta)
+	var turn_delta := 0.0 if GameClock.is_paused() else delta  # models stop turning mid-way on pause
+	_sync_players(turn_delta)
+	_sync_settlers(turn_delta)
 	_update_effects(delta)
 	_sync_drones(delta)
 	_sync_rings()
@@ -618,14 +637,23 @@ func _sync_players(delta: float) -> void:
 		# The model looks down its local +Z; the logic facing (px, +y down) maps onto world +Z.
 		var want := atan2(p.facing.x, p.facing.y)
 		m.rotation.y = lerp_angle(m.rotation.y, want, clampf(delta * FACE_TURN, 0.0, 1.0))
+		var ap: AnimationPlayer = v.anim
+		if ap != null and not _run_animation(ap):
+			continue  # paused: the pose and the pick stay as they are
 		var swinging := p.is_swinging()
 		for mi: MeshInstance3D in v.picks:
 			mi.visible = swinging
-		var ap: AnimationPlayer = v.anim
 		if ap != null:
 			var clip := "mine" if swinging else ("walk" if p.velocity.length() > MOVE_SPEED_MIN else "idle")
 			if ap.current_animation != clip:
 				ap.play(clip, 0.15)
+
+
+## Freezes `ap` while the game is paused. True while it runs, so the caller may switch clips.
+func _run_animation(ap: AnimationPlayer) -> bool:
+	var paused := GameClock.is_paused()
+	ap.speed_scale = 0.0 if paused else 1.0
+	return not paused
 
 
 ## The float of a player's fishing line: it bobs on the water, and dips under on a bite.
@@ -637,7 +665,7 @@ func _sync_float(p: Player) -> void:
 	if not node.visible:
 		return
 	var px := world.center_of(p.fishing.cell)
-	var bob := sin(Time.get_ticks_msec() / 1000.0 * FLOAT_BOB_RATE) * FLOAT_BOB_M
+	var bob := sin(GameClock.anim_time * FLOAT_BOB_RATE) * FLOAT_BOB_M
 	var offset := -FLOAT_DIP_M if p.fishing.has_bite() else bob
 	node.position = Space.to_3d(px, maxf(terrain.height_at_px(px), 0.0) + FLOAT_Y_M + offset)
 

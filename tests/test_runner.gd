@@ -117,6 +117,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await _test_drill()
 	await _test_colony()
+	await _test_home_upgrades()
 	await _test_save()
 	await _test_save_files()
 	await _test_save_deposits()
@@ -148,6 +149,7 @@ func _ready() -> void:
 	await _test_wind_turbine()
 
 	await _test_build_menu_model()
+	await _test_quick_hotbar()
 	await _test_first_minutes()
 
 	_test_cloud_shade()
@@ -162,6 +164,8 @@ func _ready() -> void:
 	await _test_alerts()
 	await _test_stats()
 	await _test_fishing()
+	await _test_mining_juice()
+	await _test_paused_world()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -1693,6 +1697,85 @@ func _test_drill() -> void:
 	await get_tree().process_frame
 
 
+## Issue #176: habitat -> cottage -> lodge in place, furniture, the Raise a Lodge goal and old saves.
+func _test_home_upgrades() -> void:
+	print("Home upgrades")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var inv := p.inventory
+	world.note_item("frame")
+	check(Buildings.upgrade_of("habitat") == {"to": "cottage", "cost": {"glass": 6, "iron_plate": 10}}, "a habitat upgrades to a cottage for 6 glass and 10 iron plate")
+	check(Buildings.upgrade_of("cottage") == {"to": "lodge", "cost": {"frame": 6, "circuit": 4}} and Buildings.upgrade_of("lodge").is_empty(), "a cottage upgrades to a lodge for 6 frames and 4 circuits, the last tier")
+	check(Buildings.def("habitat").beds == 2 and Buildings.def("cottage").beds == 3 and Buildings.def("lodge").beds == 4 and Buildings.def("lodge").furniture_slots == 1, "2, 3 and 4 beds, one furniture slot in the lodge")
+	check(Buildings.size_of("cottage", 0) == Vector2i(2, 2) and Buildings.size_of("lodge", 0) == Vector2i(3, 2) and not "cottage" in Buildings.menu_ids() and not "lodge" in Buildings.menu_ids(), "cottage 2x2, lodge 3x2, neither in the build menu")
+
+	var block := _find_block(world, world.gen.spawn_cell + Vector2i(8, 4), 6, 5)
+	var hab := world.place_building("habitat", block + Vector2i(1, 1)) as Habitat
+	hab.pantry = 7
+	var resident := world.colony.spawn_settler(hab)
+	inv.clear()
+	check(hab.use_hint(p) == "Q: Cottage, 6 Glass + 10 Iron plate", "the facing tag offers the cottage (%s)" % hab.use_hint(p))
+	inv.add("glass", 6)
+	check(hab.prev_interact(p) == "Need 10 more Iron plate" and hab.id == "habitat" and inv.count("glass") == 6, "missing items refuse the upgrade, say why and take nothing")
+	inv.add("iron_plate", 10)
+	var msg := hab.prev_interact(p)
+	check(hab.id == "cottage" and msg == "Upgraded to Cottage, 3 beds" and inv.count("glass") == 0 and inv.count("iron_plate") == 0, "Q upgrades to a cottage and consumes the cost (%s)" % msg)
+	check(hab.pantry == 7 and hab.residents == [resident] and resident.home == hab and hab.free_beds() == 2, "residents and pantry stay")
+
+	var blocker := world.place_building("crate", hab.cell + Vector2i(2, 1))
+	inv.add("frame", 6)
+	inv.add("circuit", 4)
+	check(hab.use_hint(p) == "Lodge blocked: Something is already here", "the tag says the bigger footprint is blocked (%s)" % hab.use_hint(p))
+	check(hab.prev_interact(p) == "Can't upgrade: Something is already here" and hab.id == "cottage" and inv.count("frame") == 6 and inv.count("circuit") == 4, "a blocked footprint refuses the upgrade and takes nothing")
+	world.remove_building(blocker.cell)
+
+	var new_cell := hab.cell + Vector2i(2, 0)
+	resident.at_home = false
+	resident.global_position = world.center_of(new_cell)
+	hab.prev_interact(p)
+	check(hab.id == "lodge" and hab.size == Vector2i(3, 2) and world.building_at(new_cell) == hab and hab.global_position == world.center_of(hab.cell) + Vector2(World.TILE, World.TILE / 2.0), "the lodge takes the new column")
+	check(world.colony.settlers == [resident] and resident.home == hab and world.building_at(world.cell_of(resident.global_position)) == null, "a settler outdoors on the new column steps aside and is not lost")
+	check((main.views._buildings[hab] as Node3D).scale.x == 1.5 and main.views._buildings.size() == world.buildings.size(), "one model per building, the lodge one stretched over 3 cells")
+
+	check(hab.comfort() == 0 and hab.use_hint(p) == "Q: Bed upgrade (+2 comfort), 6 Wood + 2 Glass", "the free slot offers the bed upgrade (%s)" % hab.use_hint(p))
+	inv.add("wood", 6)
+	inv.add("glass", 2)
+	msg = hab.prev_interact(p)
+	check(msg == "Bed upgrade placed, +2 comfort" and hab.comfort() == 2 and inv.count("wood") == 0, "the bed upgrade raises comfort by 2 (%s)" % msg)
+	check(hab.prev_interact(p) == "" and hab.use_hint(p) == "", "a lodge has one slot")
+	check(hab.build_cost() == {"wood": 18, "regolith": 12, "glass": 12, "frame": 8, "iron_plate": 10, "circuit": 4}, "removing it returns every tier and the furniture (%s)" % hab.build_cost())
+
+	var cell := hab.cell
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(data)
+	var loaded := world.building_at(cell) as Habitat
+	check(loaded.id == "lodge" and loaded.furniture == ["bed_upgrade"] and loaded.comfort() == 2 and loaded.pantry == 7 and loaded.residents.size() == 1, "the lodge and its furniture survive save and load")
+
+	# An old save: a plain habitat without the furniture field
+	for bd: Dictionary in data.buildings:
+		if bd.id == "lodge":
+			bd.id = "habitat"
+			bd.erase("furniture")
+	world.restore(data)
+	var old := world.building_at(cell) as Habitat
+	check(old.id == "habitat" and old.beds() == 2 and old.furniture.is_empty() and old.pantry == 7 and old.residents.size() == 1 and world.building_at(cell + Vector2i(2, 0)) == null, "an old save with a plain habitat loads unchanged")
+
+	var tracker: GoalTracker = main.goals
+	for g in Goals.GOALS:
+		if g.chapter < Goals.row("raise_lodge").chapter:
+			tracker.done[g.id] = 1.0
+	tracker.refresh()
+	check(Goals.row("raise_lodge").title == "Raise a Lodge" and not tracker.is_done("raise_lodge"), "the log has an unfinished Raise a Lodge goal")
+	world.upgrade_building(old)
+	check(not tracker.is_done("raise_lodge"), "a cottage is not enough")
+	world.upgrade_building(old)
+	check(tracker.is_done("raise_lodge"), "the first lodge completes Raise a Lodge")
+	check(Buildings.counts_as("lodge", "habitat") and not Buildings.counts_as("habitat", "lodge") and tracker._built(["habitat"]) == 1, "a lodge still counts as a habitat for goals")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Habitats, settlers, tending, needs, the Signal spire and save state.
 func _test_colony() -> void:
 	print("Habitat")
@@ -1703,7 +1786,7 @@ func _test_colony() -> void:
 	var spot := _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(2, 1))
 	var hab := world.place_building("habitat", spot) as Habitat
 	check(hab != null and hab.cells().size() == 4 and Buildings.category_of("habitat") == "base", "the habitat is a 2x2 base building")
-	check(Habitat.BEDS == 2 and hab.free_beds() == 2 and hab.pantry == 0, "a new habitat has 2 free beds and an empty pantry")
+	check(hab.beds() == 2 and hab.free_beds() == 2 and hab.pantry == 0, "a new habitat has 2 free beds and an empty pantry")
 	check(not hab.accepts_delivery("iron_plate") and hab.accepts_delivery("biomass"), "the pantry takes biomass only")
 	check(hab.deliver("biomass", 25) == 15 and hab.pantry == Habitat.PANTRY_MAX, "the pantry holds at most 10 biomass")
 	check(hab.wants().is_empty() and not hab.accepts_delivery("biomass"), "a full pantry wants nothing")
@@ -2563,6 +2646,8 @@ func _test_colony_capture() -> void:
 	check(counts.get("drone_hub", 0) == 1, "colony layout places the drone hub")
 	var silo: Building = main.world.find_building("silo")
 	check(silo != null and player.global_position.x < silo.global_position.x, "the player stands left of the silo")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.
 func _test_meadow_kit() -> void:
@@ -2773,6 +2858,8 @@ func _test_meadow_colour() -> void:
 	check(mat != null and mat.shader != null, "terrain material has a shader")
 	check(mat.shader.code.contains("MEADOW_OLIVE") and mat.shader.code.contains("quiet"),
 		"terrain shader blends olive, sunny and shaded meadow fields with quiet patches")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 func _test_daylight() -> void:
@@ -2914,6 +3001,8 @@ func _test_player_visibility() -> void:
 			with_overlay += 1
 	check(with_overlay > 0, "the player model has the see-through outline overlay")
 	check(StopgapViews.XRAY_SHADER.code.contains("hint_depth_texture"), "outline shader reads the depth texture")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## #107: small stones and wildflowers along the yard rim and grass patch borders.
 func _test_edge_cover() -> void:
@@ -3224,6 +3313,133 @@ func _test_build_menu_model() -> void:
 	check(menu.focus > 0 and Buildings.category_of(menu.focused_id()) != Buildings.category_of(menu.card_ids()[0]), "down jumps to the next group")
 	_test_build_dock_layout(menu, p)
 	main.queue_free()
+
+
+## Quick-build hotbar (#159): most-recent order, Ctrl+1..5, missing-cost message, save round trip.
+func _test_quick_hotbar() -> void:
+	print("Quick hotbar")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 50)
+	var spot := _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(-6, -4))
+	p.start_placing("crate")
+	p._place_at(spot, true)
+	check(p.recent_buildings == (["crate"] as Array[String]), "placing a building puts it in the hotbar")
+	for id: String in ["smelter", "silo", "solar", "battery", "drill"]:
+		p.remember_building(id)
+	check(p.recent_buildings == (["drill", "battery", "solar", "silo", "smelter"] as Array[String]), "the hotbar keeps the last 5, newest first")
+	p.remember_building("silo")
+	check(p.recent_buildings == (["silo", "drill", "battery", "solar", "smelter"] as Array[String]), "placing a listed building moves it to slot 1 without a duplicate")
+	var messages: Array[String] = []
+	p.message.connect(func(text: String) -> void: messages.append(text))
+	p.close_build()
+	p.inventory = Inventory.new(8)
+	for slot in Player.HOTBAR_SIZE:
+		_press_key(KEY_1 + slot, true)
+		await get_tree().process_frame
+		check(p.build_state == Player.BuildState.PLACING and p.placing_id == p.recent_buildings[slot], "Ctrl+%d starts placing slot %d" % [slot + 1, slot + 1])
+		p.close_build()
+	check(messages.size() == Player.HOTBAR_SIZE and messages[0] == Buildings.missing_text("silo", p.inventory), "an unaffordable slot says what is missing")
+	_press_key(KEY_1, false)
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.NONE, "1 without Ctrl leaves the hotbar alone")
+	var co_op_clash := false
+	for slot in Player.HOTBAR_SIZE:
+		for key: Key in BuildMenu.DIGIT_KEYS[2]:
+			var event := InputEventKey.new()
+			event.physical_keycode = key
+			event.pressed = true
+			event.ctrl_pressed = true
+			co_op_clash = co_op_clash or event.is_action("hotbar_%d" % (slot + 1))
+	check(not co_op_clash, "player 2's keypad does not drive the hotbar")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
+	var kept := p.recent_buildings.duplicate()
+	p.recent_buildings.clear()
+	p.from_save(saved)
+	check(p.recent_buildings == kept, "the hotbar survives save and load")
+	saved.erase("recent_buildings")
+	p.from_save(saved)
+	check(p.recent_buildings.is_empty(), "a save without the field loads with an empty hotbar")
+	await _test_hotbar_clicks(main.hud.hotbar, p, messages)
+	await _test_dock_ctrl_digits(p)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Real left clicks, routed by the viewport to the hotbar, on an affordable and an unaffordable slot.
+func _test_hotbar_clicks(hotbar: QuickHotbar, p: Player, messages: Array[String]) -> void:
+	p.close_build()
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 8)  # exactly a crate
+	p.remember_building("silo")
+	p.remember_building("crate")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	messages.clear()
+	_click(hotbar.global_position + hotbar.slot_rect(0).get_center())
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate" and messages.is_empty(), "clicking an affordable slot starts placing it")
+	p.close_build()
+	_click(hotbar.global_position + hotbar.slot_rect(1).get_center())
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "silo", "clicking an unaffordable slot starts placing it")
+	check(messages == ([Buildings.missing_text("silo", p.inventory)] as Array[String]) and messages[0] != "", "and says what is missing")
+	p.close_build()
+
+
+## With the build dock open a bare digit picks the nth card, Ctrl+digit does not.
+func _test_dock_ctrl_digits(p: Player) -> void:
+	p.recent_buildings.clear()  # so only the dock could react
+	p.open_menu()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_hold_key(KEY_CTRL, true, true)
+	_hold_key(KEY_2, true, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.MENU, "Ctrl+2 does not pick a dock card")
+	_hold_key(KEY_2, false, true)
+	_hold_key(KEY_CTRL, false, false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_hold_key(KEY_2, true, false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == p.menu.card_ids()[1], "a bare 2 still picks the second card")
+	_hold_key(KEY_2, false, false)
+	p.close_build()
+
+
+func _hold_key(key: int, down: bool, ctrl: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key as Key
+	event.ctrl_pressed = ctrl
+	event.pressed = down
+	Input.parse_input_event(event)
+
+
+func _click(at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.global_position = at
+		event.pressed = down
+		get_viewport().push_input(event, true)  # true: `at` is already in viewport coordinates
+
+
+## Sends a key press and release, with or without Ctrl.
+func _press_key(key: int, ctrl: bool) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key as Key
+		event.ctrl_pressed = ctrl
+		event.pressed = down
+		Input.parse_input_event(event)
 
 
 ## The build dock (#158): one slim row at the bottom, 1-9 pick the nth card, sideways scroll, focus.
@@ -3579,10 +3795,7 @@ func _validate_seed(world_seed: int) -> void:
 		check(not world.gen.deposits.has(dep) and (not scatter.planted_cells().has(dep) or scatter.cell_is_open(dep)), tag + "mined deposit leaves no stale blocker")
 	var mined := _cover_state(main)
 	var deposits_before := world.gen.deposits.size()
-	for other in get_tree().get_nodes_in_group("players"):  # players that earlier tests left in other scenes
-		if not main.is_ancestor_of(other):
-			other.queue_free()
-	await get_tree().process_frame
+	check(get_tree().get_nodes_in_group("players").all(main.is_ancestor_of), tag + "no earlier test left a run behind")
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(main.save_data()))
 	main.queue_free()
 	await get_tree().process_frame
@@ -3798,6 +4011,7 @@ func _test_build_from_storage() -> void:
 	GameSettings.storage_radius = saved_radius
 	GameSettings.save()
 	p.close_build()  # the ghost must not outlive the test building
+	p.recent_buildings.clear()  # nor may the hotbar
 	Buildings.test_defs.erase("_c10")
 	main.queue_free()
 	await get_tree().process_frame
@@ -4124,7 +4338,7 @@ func _test_settler_identity() -> void:
 	st.traits.assign(["green_thumb", "shy"])
 	hud.show_settler(st)
 	var lines: PackedStringArray = hud.settler_card.lines()
-	check(hud.settler_card.visible and lines[0] == st.settler_name and lines.size() == 5 and lines[1].contains("Green thumb") and lines[2].contains("Shy") and lines[3].begins_with("Now: "), "the settler card shows name, both traits with text and the activity")
+	check(hud.settler_card.visible and lines[0] == st.settler_name and lines.size() == 6 and lines[1].contains("Green thumb") and lines[2].contains("Shy") and lines[3].begins_with("Now: ") and lines[4] == "Home: Habitat", "the settler card shows name, both traits with text, the activity and the home tier")
 	check(hud.settler_card.get_child_count() > 0, "the card has a portrait row")
 	var dome := world.place_building("grow_dome", _spot_near(world, "grow_dome", hab.cell + Vector2i(-4, 0))) as Machine
 	dome.tended_by = st
@@ -5039,3 +5253,356 @@ func _tap_use() -> void:
 	Input.action_release("p1_use")
 	for i in 3:
 		await get_tree().physics_frame
+
+
+## The `node_name` model node the views turn for building `b`.
+func _spinner(views: StopgapViews, b: Building, node_name: String) -> Node3D:
+	for sp: Dictionary in views._spinners[b]:
+		if sp.name == node_name:
+			return sp.node
+	return null
+
+
+## Pause (#343): every moving thing is started, then the world is paused for 120 frames and must not change.
+func _test_paused_world() -> void:
+	print("Paused world")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	GameClock.set_speed_index(1)
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell)) as Habitat
+	var settler := world.colony.spawn_settler(hab)
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", world.gen.spawn_cell))
+	await get_tree().process_frame
+	var drone: Drone = hub.drones[0]
+	var far := p.global_position + Vector2(2000, 0)
+	drone.global_position = far  # it now flies home
+	var pickup := preload("res://scripts/world/pickup.gd").new()
+	pickup.item_id = "regolith"
+	pickup.global_position = far
+	main.objects.add_child(pickup)
+	PlacePulse.spawn(world, hab)
+	var pulse: PlacePulse = world.terrain_view.get_children().filter(func(n: Node) -> bool: return n is PlacePulse).back()
+	p.inventory.add(Fishing.ROD)
+	p.fishing.cast(world.cell_of(p.global_position) + Vector2i(3, 0))
+	var iron: Array = world.gen.deposits.keys().filter(func(c: Vector2i) -> bool:
+		return world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "")
+	var drill := world.place_building("drill", iron[0]) as Drill
+	var turbine := world.place_building("wind_turbine", _spot_near(world, "wind_turbine", world.gen.spawn_cell))
+	var bit := _spinner(views, drill, "anim_drill_bit")
+	var rotor := _spinner(views, turbine, WindTurbine.ROTOR_NODE)
+	var bit_start := bit.transform
+	var rotor_start := rotor.transform
+	Input.action_press("p1_right")
+	for i in 10:
+		await get_tree().physics_frame
+	main.juice.emit_chunks(far, Color.GRAY)
+	main.juice.record_pickup("regolith", 1, p, false)
+	await get_tree().process_frame
+
+	check(bit.transform != bit_start and rotor.transform != rotor_start, "the drill and the turbine spin before the pause")
+
+	GameClock.set_speed_index(0)
+	await get_tree().process_frame  # let every node see the pause once
+	await get_tree().physics_frame
+	var player_anim: AnimationPlayer = views._players[p].anim
+	var settler_anim: AnimationPlayer = views._settlers[settler].anim
+	var state := func() -> Dictionary:
+		return {"player": p.global_position, "facing": views._players[p].model.rotation,
+			"player_pose": [player_anim.current_animation, player_anim.current_animation_position],
+			"settler": settler.global_position, "settler_model": views._settlers[settler].model.transform,
+			"settler_pose": [settler_anim.current_animation, settler_anim.current_animation_position],
+			"drone": [drone.global_position, drone._bob], "pickup": [pickup.global_position, pickup.height, pickup.age],
+			"chunks": [main.juice.active_chunk_count(), main.juice.chunk_position_at(0)],
+			"labels": main.juice.floating_labels().map(func(f: Dictionary) -> float: return f.age),
+			"pulse": [pulse._age, pulse._mat.albedo_color, pulse._quads[0].global_position],
+			"float": views._floats[p].position,
+			"drill_bit": bit.transform, "turbine_rotor": rotor.transform, "water_and_wind": GameClock.anim_time,
+			"goal_poll": main.goals._poll, "clock": GameClock.elapsed}
+	var before: Dictionary = state.call()
+	check(before.chunks[0] > 0 and before.labels.size() > 0, "chunks and a floating label are in flight when paused")
+	for i in 120:
+		await get_tree().process_frame
+		await get_tree().physics_frame
+	var after: Dictionary = state.call()
+	for key: String in before:
+		check(before[key] == after[key], "paused for 120 frames: %s is unchanged" % key)
+
+	var strip: AlertStrip = main.hud.alert_strip
+	GameSettings.muted_alerts.clear()
+	var drill_alert := func() -> bool: return strip.shown.rows.any(func(g: Dictionary) -> bool: return g.id == "drill_full")
+	check(not drill_alert.call(), "no drill alert while the drill has room")
+	drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	await get_tree().create_timer(AlertStrip.SCAN_SECONDS * 2.0).timeout
+	check(drill_alert.call(), "the alert strip shows a full drill while paused")
+	drill.take_item(drill.item_id(), Drill.CAPACITY)
+	await get_tree().create_timer(AlertStrip.SCAN_SECONDS * 2.0).timeout
+	check(not drill_alert.call(), "and clears it while paused")
+	await get_tree().physics_frame  # a timer ends late in a frame; resume from the same point as the loop above
+
+	GameClock.set_speed_index(1)
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	var resumed: Dictionary = state.call()
+	check(resumed.player.x > after.player.x and resumed.player.x - after.player.x < Player.SPEED * 0.1,
+		"unpausing walks on from the same spot, without a jump")
+	check(resumed.drone[0] != after.drone[0] and resumed.drone[0].distance_to(after.drone[0]) < Drone.SPEED * 0.1,
+		"the drone flies on from the same spot, without a jump")
+	check(resumed.water_and_wind > after.water_and_wind and resumed.water_and_wind - after.water_and_wind < 0.1,
+		"the water and wind clock runs on without a jump")
+	check(player_anim.speed_scale == 1.0, "the colonist animates again")
+	check(resumed.drill_bit != after.drill_bit and resumed.turbine_rotor != after.turbine_rotor,
+		"the drill and the turbine spin again")
+	GameClock.set_speed_index(4)
+	var t := GameClock.anim_time
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(GameClock.anim_time - t < 0.05, "5x speed does not speed up the water and wind")
+	GameClock.set_speed_index(0)
+	var effects := world.terrain_view.get_child_count()
+	PlacePulse.spawn(world, hab)
+	check(world.terrain_view.get_child_count() == effects, "a paused game starts no placement pulse")
+	Input.action_release("p1_right")
+
+	p.fishing.stop()
+	Input.action_press("p1_build")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_build")
+	check(p.build_state == Player.BuildState.MENU, "the build dock still opens while paused")
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE and not main.pause_menu.is_open, "and cancel closes it")
+	main.pause_menu.open()
+	await get_tree().process_frame
+	before = state.call()
+	for i in 10:
+		await get_tree().process_frame
+	check(state.call().player_pose == before.player_pose and GameClock.anim_time == before.water_and_wind,
+		"the pause menu freezes the world too")
+	var zoom: float = main.camera.zoom
+	main.camera.base_zoom += 0.5
+	await get_tree().process_frame
+	check(main.camera.zoom > zoom, "the camera still zooms while paused")
+	main.pause_menu.close()
+	main.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+
+
+## Issue #211: pooled mining chunks, 0.3 s pickup arc + 2.5-cell magnet, rising pickup chime,
+## 0.5 s floating label merge + 1.0 s fade, pause/speed controls, settings toggle, and 50-pickup frame cost.
+func _test_mining_juice() -> void:
+	print("Mining and pickup juice (#211)")
+	var tag := "juice: "
+	check(GameSettings.floating_numbers, tag + "Floating numbers setting is on by default")
+	GameSettings.floating_numbers = false
+	GameSettings.save()
+	GameSettings.floating_numbers = true
+	GameSettings.load_and_apply()
+	check(not GameSettings.floating_numbers, tag + "Floating numbers setting saves and loads back")
+	GameSettings.floating_numbers = true
+	GameSettings.save()
+	GameSettings.load_and_apply()
+	check(GameSettings.floating_numbers, tag + "Floating numbers setting restores to true")
+
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	menu._on_settings()
+	await get_tree().process_frame
+	var toggles: Array = menu._panel.find_children("*", "CheckButton", true, false)
+	var has_float_toggle := toggles.any(func(cb: CheckButton) -> bool: return cb.text == "FLOATING NUMBERS" and cb.button_pressed)
+	check(has_float_toggle, tag + "Settings panel exposes FLOATING NUMBERS toggle on by default")
+	menu.queue_free()
+	await get_tree().process_frame
+
+	# Pickup chime: +1 semitone per item within 1.5 s up to +7, resets after 1.5 s idle.
+	var chime := PickupChime.new()
+	check(is_equal_approx(PickupChime.RESET_IDLE, 1.5) and PickupChime.MAX_SEMITONES == 7, tag + "chime constants match 1.5 s idle and +7 max semitones")
+	var p0 := chime.next_pitch()
+	check(chime.semitones == 0 and is_equal_approx(p0, 1.0), tag + "first pickup plays at +0 semitones (1.0)")
+	var steps_ok := true
+	for s in range(1, PickupChime.MAX_SEMITONES + 1):
+		chime.advance(0.25)
+		var ps := chime.next_pitch()
+		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(ps, pow(2.0, float(s) / 12.0))
+	check(steps_ok, tag + "each consecutive pickup within 1.5 s steps +1 semitone up to +7")
+	chime.advance(0.2)
+	var p_cap := chime.next_pitch()
+	check(chime.semitones == 7 and is_equal_approx(p_cap, pow(2.0, 7.0 / 12.0)), tag + "pitch caps at +7 semitones")
+	chime.advance(1.4)
+	var p_hold := chime.next_pitch()
+	check(chime.semitones == 7 and is_equal_approx(p_hold, pow(2.0, 7.0 / 12.0)), tag + "streak holds before 1.5 s idle")
+	chime.advance(1.5)
+	check(chime.semitones == 0, tag + "idle timer reaching 1.5 s resets semitones to 0")
+	var p_reset := chime.next_pitch()
+	check(chime.semitones == 0 and is_equal_approx(p_reset, 1.0), tag + "pickup after 1.5 s idle restarts at +0 semitones")
+	chime.free()
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var juice: Juice = main.juice
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	check(juice != null and juice._chunk_mmi != null and juice._pickup_mmi != null, tag + "main wires pooled Juice MultiMeshes")
+
+	# Chunk count (6..10), deposit colour tinting, gravity arc, 0.8 s lifetime, and pooling (no node leak after 100 mines).
+	var copper_col: Color = Items.DEPOSITS.copper.color
+	var count_one := juice.emit_chunks(p.global_position, copper_col)
+	check(count_one >= 6 and count_one <= 10 and juice.active_chunk_count() == count_one, tag + "mining hit emits 6..10 chunks (%d)" % count_one)
+	var c0 := juice.chunk_color_at(0)
+	check(c0.g > c0.r and c0.b > c0.r * 0.8, tag + "copper chunks are tinted by the copper deposit colour (%s)" % [c0])
+	var y_start := juice.chunk_position_at(0).y
+	juice.step(0.15)
+	var y_peak := juice.chunk_position_at(0).y
+	juice.step(0.60)  # total age 0.75 s < 0.8 s
+	check(y_peak > y_start and juice.active_chunk_count() == count_one, tag + "chunks arc upward and remain alive at 0.75 s")
+	juice.step(0.06)  # total age 0.81 s >= 0.8 s
+	check(juice.active_chunk_count() == 0, tag + "chunks are gone after 0.8 s")
+
+	var dep_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if not Items.is_tree(world.gen.deposits[c].type):
+			dep_cell = c
+			break
+	var nodes_before := PerfReport.count_nodes(main)
+	var juice_children_before := juice.get_child_count()
+	var counts_in_range := true
+	for m in 100:
+		var prev_active := juice.active_chunk_count()
+		world.deposit_mined.emit(dep_cell, "iron_ore")
+		var added := juice.active_chunk_count() - prev_active
+		if juice.active_chunk_count() < Juice.CHUNK_POOL:
+			counts_in_range = counts_in_range and added >= 6 and added <= 10
+		if m % 12 == 11:
+			juice.step(0.85)
+	juice.step(0.85)
+	await get_tree().process_frame
+	var nodes_after := PerfReport.count_nodes(main)
+	check(counts_in_range, tag + "every mining burst emits 6..10 chunks")
+	check(nodes_after == nodes_before and juice.get_child_count() == juice_children_before and juice.active_chunk_count() == 0,
+		tag + "no node leak after 100 mines (nodes %d -> %d, juice children %d)" % [nodes_before, nodes_after, juice.get_child_count()])
+
+	# Pickup 0.3 s pop arc and 2.5-cell magnet radius.
+	check(is_equal_approx(Pickup.MAGNET_CELLS, 2.5) and is_equal_approx(Pickup.MAGNET_RANGE, 2.5 * float(World.TILE)) and is_equal_approx(Pickup.ARC_TIME, 0.3),
+		tag + "pickup constants are 2.5 cells (160 px) magnet and 0.3 s arc")
+	p.inventory.clear()
+	p.global_position = world.center_of(world.gen.spawn_cell + Vector2i(0, 4))
+	var arc_pk := Pickup.new()
+	arc_pk.item_id = "iron_ore"
+	main.objects.add_child(arc_pk)
+	arc_pk.global_position = p.global_position + Vector2(float(World.TILE), 0.0)  # 1.0 cell away (inside magnet)
+	arc_pk._vel = Vector2.ZERO  # isolate arc timing without drifting out of magnet range
+	arc_pk.step(0.15)
+	check(arc_pk.is_in_arc() and arc_pk.height > 0.0 and arc_pk.magnet_target == null, tag + "at 0.15 s pickup is mid-arc and magnet has not engaged")
+	arc_pk.step(0.14)  # 0.29 s < 0.30 s
+	check(arc_pk.is_in_arc() and arc_pk.magnet_target == null, tag + "at 0.29 s pickup is still finishing its 0.3 s arc")
+	arc_pk.step(0.02)  # 0.31 s >= 0.30 s
+	check(not arc_pk.is_in_arc() and is_equal_approx(arc_pk.height, 0.0) and arc_pk.magnet_target == p,
+		tag + "at 0.31 s the 0.3 s arc finishes and magnet engages inside 2.5 cells")
+	arc_pk.queue_free()
+	await get_tree().process_frame
+
+	var far_pk := Pickup.new()
+	far_pk.item_id = "regolith"
+	far_pk.settle()
+	main.objects.add_child(far_pk)
+	var far_start := p.global_position + Vector2(2.6 * float(World.TILE), 0.0)  # 2.6 cells > 2.5 cells
+	far_pk.global_position = far_start
+	far_pk.step(0.25)
+	check(far_pk.magnet_target == null and far_pk.global_position.is_equal_approx(far_start),
+		tag + "pickup at 2.6 cells stays still outside the 2.5-cell magnet")
+
+	var near_pk := Pickup.new()
+	near_pk.item_id = "regolith"
+	near_pk.settle()
+	main.objects.add_child(near_pk)
+	var near_start := p.global_position + Vector2(2.45 * float(World.TILE), 0.0)  # 2.45 cells < 2.5 cells
+	near_pk.global_position = near_start
+	near_pk.step(0.05)
+	check(near_pk.magnet_target == p and near_pk.global_position.distance_to(p.global_position) < near_start.distance_to(p.global_position),
+		tag + "pickup at 2.45 cells flies toward the player inside the 2.5-cell magnet")
+	for k in 30:
+		if is_instance_valid(near_pk) and not near_pk.is_queued_for_deletion():
+			near_pk.step(1.0 / 60.0)
+	check(p.inventory.count("regolith") == 1, tag + "magnetised pickup enters player inventory")
+	far_pk.queue_free()
+	if is_instance_valid(near_pk):
+		near_pk.queue_free()
+	await get_tree().process_frame
+
+	# Floating text "+N Item": merges within 0.5 s into one label, separate after 0.5 s, fades in 1.0 s.
+	juice._floats.clear()
+	juice.record_pickup("iron_ore", 1, p, false)
+	check(juice.floating_count() == 1 and juice.floating_text(0) == "+1 Iron ore", tag + "first pickup creates '+1 Iron ore'")
+	juice.step(0.4)  # within 0.5 s merge window
+	juice.record_pickup("iron_ore", 2, p, false)
+	check(juice.floating_count() == 1 and juice.floating_text(0) == "+3 Iron ore", tag + "same-item pickup within 0.5 s merges into one '+3 Iron ore' label")
+	juice.step(0.6)  # > 0.5 s since last merge, but < 1.0 s fade lifetime
+	juice.record_pickup("iron_ore", 1, p, false)
+	check(juice.floating_count() == 2 and juice.floating_text(0) == "+3 Iron ore" and juice.floating_text(1) == "+1 Iron ore",
+		tag + "pickup after 0.5 s opens a new label instead of merging")
+	juice.step(0.45)  # first label reaches 1.05 s >= 1.0 s, second is at 0.45 s
+	check(juice.floating_count() == 1 and juice.floating_text(0) == "+1 Iron ore", tag + "merged label fades out after 1.0 s")
+	juice.step(0.6)
+	check(juice.floating_count() == 0, tag + "second label fades out after 1.0 s")
+	GameSettings.floating_numbers = false
+	juice.record_pickup("iron_ore", 1, p, false)
+	check(juice.floating_count() == 0, tag + "turning Floating numbers off suppresses new labels")
+	GameSettings.floating_numbers = true
+
+	# Pause and speed controls apply to chunks, pickups, chime timer and floating numbers.
+	GameClock.set_speed_index(0)  # paused
+	juice.emit_chunks(p.global_position, copper_col, 6)
+	juice.record_pickup("copper_ore", 1, p, true)
+	var chunk_p0 := juice.chunk_position_at(0)
+	var chime_idle0 := juice.chime.idle_time
+	var pause_pk := Pickup.new()
+	pause_pk.item_id = "copper_ore"
+	main.objects.add_child(pause_pk)
+	pause_pk.global_position = p.global_position + Vector2(80.0, 0.0)
+	var pk_pos0 := pause_pk.global_position
+	for f in 10:
+		juice._process(1.0 / 60.0)
+		juice.chime._process(1.0 / 60.0)
+		pause_pk._physics_process(1.0 / 60.0)
+	check(juice.chunk_position_at(0).is_equal_approx(chunk_p0) and is_equal_approx( float(juice.floating_labels()[0].age), 0.0)
+		and is_equal_approx(juice.chime.idle_time, chime_idle0) and pause_pk.global_position.is_equal_approx(pk_pos0),
+		tag + "pause freezes chunks, floating numbers, chime idle timer and pickups")
+	GameClock.set_speed_index(4)  # 5x speed: 0.2 real s = 1.0 game s -> clears 0.8 s chunks and 1.0 s floats
+	juice._process(0.21)
+	check(juice.active_chunk_count() == 0 and juice.floating_count() == 0, tag + "5x game speed scales chunk and floating label lifetimes")
+	pause_pk.queue_free()
+	GameClock.set_speed_index(0)
+	await get_tree().process_frame
+
+	# Frame cost with 50 pickups on screen (< +0.5 ms).
+	var bench_pickups: Array[Pickup] = []
+	for i in 50:
+		var pk := Pickup.new()
+		pk.item_id = "iron_ore" if i % 2 == 0 else "copper_ore"
+		pk.settle()
+		main.objects.add_child(pk)
+		var a := float(i) * TAU / 50.0
+		pk.global_position = p.global_position + Vector2.from_angle(a) * (3.5 * float(World.TILE))
+		bench_pickups.append(pk)
+	juice._sync_pickups()  # warm up MultiMesh buffer once
+	var bench_frames := 120
+	var t_start := Time.get_ticks_usec()
+	for f in bench_frames:
+		for pk in bench_pickups:
+			pk.step(1.0 / 60.0)
+		juice._sync_pickups()
+	var elapsed_ms := float(Time.get_ticks_usec() - t_start) / 1000.0 / float(bench_frames)
+	print("    50 pickups frame cost: %.4f ms/frame (budget < 0.5000 ms)" % elapsed_ms)
+	check(juice._pickup_mm.visible_instance_count == 50 and elapsed_ms < 0.5,
+		tag + "50 pickups on screen cost %.4f ms/frame (< 0.5 ms)" % elapsed_ms)
+	for pk in bench_pickups:
+		pk.queue_free()
+	GameClock.set_speed_index(1)
+	main.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()

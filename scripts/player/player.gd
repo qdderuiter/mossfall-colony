@@ -21,6 +21,7 @@ const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power ad
 const NO_CELL := Vector2i(-1, -1)
 const TAP_SECONDS := 0.25  # a use press on water shorter than this casts the rod; holding fills water
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
+const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
 
 ## What one try at placing a building came to.
 enum PlaceResult { PLACED, BLOCKED, BROKE }
@@ -45,6 +46,7 @@ var mine_progress := 0.0  # 0..1 for the current hit
 var build_state := BuildState.NONE
 var placing_id := ""
 var placing_rot := 0  # quarter turns of the building being placed
+var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
 var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse or facing)
 var menu: BuildMenu  # set by the HUD
 var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
@@ -92,7 +94,7 @@ func _ready() -> void:
 ## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
 func to_save() -> Dictionary:
 	return {"character": GameSession.character_for(player_index).id, "x": global_position.x, "y": global_position.y,
-		"facing": [facing.x, facing.y], "inventory": inventory.to_save()}
+		"facing": [facing.x, facing.y], "inventory": inventory.to_save(), "recent_buildings": recent_buildings.duplicate()}
 
 
 ## Puts the colonist back as `to_save` described it.
@@ -101,6 +103,11 @@ func from_save(d: Dictionary) -> void:
 	var f: Array = d.get("facing", [facing.x, facing.y])
 	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
 	inventory.from_save(d.get("inventory", []))
+	recent_buildings.clear()
+	var saved: Array = d.get("recent_buildings", [])  # older saves have none
+	for id: String in saved:
+		if Buildings.DEFS.has(id) and not recent_buildings.has(id) and recent_buildings.size() < HOTBAR_SIZE:
+			recent_buildings.append(id)
 	fishing.stop()
 	velocity = Vector2.ZERO
 	if sprite:
@@ -108,10 +115,13 @@ func from_save(d: Dictionary) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if GameSession.menu_open:  # the pause menu is up: stand still and ignore every key
-		velocity = Vector2.ZERO
-		mine_progress = 0.0
-		sprite.move(0.0)
+	if GameSession.menu_open:  # the pause menu is up: ignore every key, keep the state for resuming
+		return
+	if GameClock.is_paused():  # nobody walks or mines, but planning works: recipes, the build dock, placing
+		if panel_machine != null:
+			_process_panel()
+		elif not log_open:
+			_process_build_input(delta)
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var blocked := panel_open or log_open
@@ -209,6 +219,26 @@ func start_placing(id: String) -> void:
 	_update_zone_hint()
 
 
+## Moves `id` to the front of the recent buildings, dropping the oldest past HOTBAR_SIZE.
+func remember_building(id: String) -> void:
+	recent_buildings.erase(id)
+	recent_buildings.push_front(id)
+	if recent_buildings.size() > HOTBAR_SIZE:
+		recent_buildings.pop_back()
+
+
+## Starts placing the building in hotbar slot `slot` (0-based). One the player can't pay for still
+## starts placing, as in the build dock, and says what is missing.
+func use_hotbar(slot: int) -> void:
+	if GameSession.menu_open or log_open or panel_machine != null or slot >= recent_buildings.size():
+		return
+	var id := recent_buildings[slot]
+	start_placing(id)
+	var missing := Buildings.missing_text(id, inventory)
+	if missing != "":
+		message.emit(missing)
+
+
 ## Fades the zone overlay in while placing a building that cares about zones, and out again after.
 func _update_zone_hint() -> void:
 	if world == null or world.terrain_view == null:
@@ -242,7 +272,8 @@ func _process_build_input(delta: float) -> void:
 		BuildState.PLACING:
 			_process_placing(delta)
 		_:
-			_process_normal(delta)
+			if not GameClock.is_paused():  # walking up to use, mine or remove is part of the frozen world
+				_process_normal(delta)
 
 
 ## Walking off, opening a panel or losing the rod pulls the line in; otherwise the bite timers run.
@@ -390,8 +421,10 @@ func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
 ## "Need 2 more Iron plate" for the first cost item the player and nearby storage are short of at `anchor`,
 ## "" when the building can be paid for. Says so when a storage further away does hold the item.
 func _cost_error(anchor: Vector2i) -> String:
-	var sources := _pay_sources(_storages_near(anchor))
-	var cost: Dictionary = Buildings.def(placing_id).cost
+	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_near(anchor)))
+
+
+func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
 	for item: String in cost:
 		var short: int = cost[item] - Inventory.total_in(sources, item)
 		if short <= 0:
@@ -402,6 +435,20 @@ func _cost_error(anchor: Vector2i) -> String:
 		if stored_elsewhere:
 			text += " (no crate or silo within %d cells has enough)" % GameSettings.storage_radius
 		return text
+	return ""
+
+
+## Pays `cost` for work on the standing building `b`, from this player first and then nearby storage.
+## Storage shares are remembered on `b`, so removing it returns them there. "" when paid, else what is missing.
+func pay_for(b: Building, cost: Dictionary) -> String:
+	var storages := Logistics.build_storages(world, b.cells(), GameSettings.storage_radius)
+	var sources := _pay_sources(storages)
+	var short := _short_text(cost, sources)
+	if short != "":
+		return short
+	for share in Inventory.take_across(sources, cost):
+		if share.source > 0:  # source 0 is the player
+			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
 	return ""
 
 
@@ -423,7 +470,7 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 	return rule != "deposit"
 
 
-## L toggles the colony log and Esc closes it (player 1). While placing: move wakes the mouse cursor, left places, right cancels.
+## Ctrl+1..5 picks from the hotbar; L toggles the colony log and Esc closes it (player 1). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
 	if player_index == 1 and not GameSession.menu_open:
 		if event.is_action_pressed("toggle_log"):
@@ -435,6 +482,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			log_open = false
 			get_viewport().set_input_as_handled()
 			return
+		for i in HOTBAR_SIZE:
+			if event.is_action_pressed("hotbar_%d" % (i + 1)):
+				use_hotbar(i)
+				get_viewport().set_input_as_handled()
+				return
 	if build_state != BuildState.PLACING or player_index != 1:
 		return
 	if event is InputEventMouseMotion:
@@ -470,7 +522,7 @@ func demolish_at(cell: Vector2i) -> void:
 ## The cost of `b` as shares {cell, item, count}: what storage paid, the rest from the player (NO_CELL).
 func _paid_for(b: Building) -> Array[Dictionary]:
 	var shares: Array[Dictionary] = b.drawn.duplicate(true)
-	var cost: Dictionary = Buildings.def(b.id).cost
+	var cost := b.build_cost()
 	for item: String in cost:
 		var rest: int = cost[item]
 		for d in b.drawn:
@@ -556,6 +608,7 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	for share in shares:
 		if share.source > 0:  # source 0 is the player
 			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
+	remember_building(id)
 	var entry := {"id": id, "anchor": anchor, "rot": placing_rot}
 	if new_step or _undo.get("kind", "") != "place" or int(_undo.get("epoch", -1)) != world.restore_count:
 		_set_undo("place", [entry])
@@ -700,16 +753,28 @@ func _process_use(delta: float) -> void:
 			message.emit("Inventory full")
 		return
 	var hit_time: float = Items.WATER_COLLECT_TIME if deposit.is_empty() else Items.DEPOSITS[deposit.type].hit_time
-	mine_progress += delta / hit_time
+	var dt := GameClock.scaled(delta)
+	if dt <= 0.0:
+		return
+	mine_progress += dt / hit_time
 	if mine_progress < 1.0:
 		return
 	mine_progress = 0.0
 	if deposit.is_empty():
-		inventory.add("water")
+		collect_pickup("water")
 	else:
 		var dropped := world.hit_deposit(target_cell)
 		if dropped != "":
 			_spawn_pickup(dropped, world.center_of(target_cell))
+
+
+## Stores a collected pickup in this player's inventory and announces it for chime and floating numbers.
+func collect_pickup(item: String, count := 1) -> bool:
+	if inventory.add(item, count) != 0:
+		return false
+	if world != null:
+		world.item_picked_up.emit(self, item, count)
+	return true
 
 
 func _spawn_pickup(item: String, at: Vector2) -> void:

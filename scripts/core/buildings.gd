@@ -5,7 +5,9 @@ extends Node
 ## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id}),
 ## rotatable (bool), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
 ## power_make (power added to the grid), unique (only one may stand),
-## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building).
+## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
+## upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
+## tier (short home name), tint and model_scale (stopgap look of a tier without its own model).
 
 ## Build menu groups, in display order (four plain groups on one flat panel).
 const CATEGORIES: Array[String] = ["gather", "make", "power", "base"]
@@ -206,6 +208,9 @@ const DEFS := {
 	"habitat": {
 		"category": "base",
 		"name": "Habitat dome",
+		"tier": "Habitat",
+		"beds": 2,
+		"upgrade": {"to": "cottage", "cost": {"glass": 6, "iron_plate": 10}},
 		"cost": {"wood": 12, "regolith": 12, "glass": 4, "frame": 2},
 		"size": Vector2i(2, 2),
 		"script": "res://scripts/buildings/habitat.gd",
@@ -213,7 +218,39 @@ const DEFS := {
 		"power": 1,
 		"unlock": {"item": "frame"},
 		"color": Color(0.85, 0.82, 0.74),
-		"info": "2 beds and a pantry for 10 biomass. Settlers move in when there is food. Use to stock biomass.",
+		"info": "2 beds, pantry for 10 biomass. Use to stock it. Q upgrades to a Cottage, then a Lodge.",
+	},
+	# Home tiers above the habitat: not in the build menu, reached only through `upgrade`.
+	# TODO(#292): swap the tinted habitat stopgap for the Cottage and Lodge models.
+	"cottage": {
+		"name": "Cottage",
+		"tier": "Cottage",
+		"beds": 3,
+		"upgrade": {"to": "lodge", "cost": {"frame": 6, "circuit": 4}},
+		"cost": {},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/habitat.gd",
+		"model": "res://assets/models/buildings/habitat.glb",
+		"tint": Color(1.0, 0.72, 0.50),
+		"model_scale": Vector3(1.0, 1.2, 1.0),
+		"power": 1,
+		"color": Color(0.88, 0.66, 0.48),
+		"info": "3 beds and a pantry for 10 biomass.",
+	},
+	"lodge": {
+		"name": "Lodge",
+		"tier": "Lodge",
+		"beds": 4,
+		"furniture_slots": 1,
+		"cost": {},
+		"size": Vector2i(3, 2),
+		"script": "res://scripts/buildings/habitat.gd",
+		"model": "res://assets/models/buildings/habitat.glb",
+		"tint": Color(0.62, 0.86, 0.80),
+		"model_scale": Vector3(1.5, 1.2, 1.0),  # x: the 2 cell model stretched over 3 cells
+		"power": 1,
+		"color": Color(0.55, 0.76, 0.70),
+		"info": "4 beds, a pantry for 10 biomass and one furniture slot.",
 	},
 	"bonfire": {
 		"category": "base",
@@ -376,6 +413,43 @@ func can_afford(id: String, inv: Inventory) -> bool:
 func pay(id: String, inv: Inventory) -> void:
 	for item in def(id).cost:
 		inv.remove(item, def(id).cost[item])
+
+
+## The `upgrade` row of a building ({"to": id, "cost": {...}}), {} when it cannot grow.
+func upgrade_of(id: String) -> Dictionary:
+	return def(id).get("upgrade", {})
+
+
+## Is `id` the building `base`, or an upgrade of it? A Lodge still counts as a habitat.
+func counts_as(id: String, base: String) -> bool:
+	var at := base
+	while at != id:
+		var up := upgrade_of(at)
+		if up.is_empty():
+			return false
+		at = up.to
+	return true
+
+
+## Everything spent to get this building standing: its own cost plus every tier and upgrade below it.
+func total_cost(id: String) -> Dictionary:
+	var out: Dictionary = def(id).cost.duplicate()
+	for prev: String in DEFS:
+		var up := upgrade_of(prev)
+		if up.get("to", "") != id:
+			continue
+		for part: Dictionary in [total_cost(prev), up.cost]:
+			for item: String in part:
+				out[item] = out.get(item, 0) + part[item]
+	return out
+
+
+## "6 Glass + 10 Iron plate"
+func list_text(cost: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for item: String in cost:
+		parts.append("%d %s" % [cost[item], Items.item_name(item)])
+	return " + ".join(parts)
 
 
 ## Returns how many items did not fit in the inventory.

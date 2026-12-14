@@ -15,9 +15,10 @@ var _age := 0.0
 var _quads: Array[MeshInstance3D] = []
 
 
-## Adds a pulse over `b` under the terrain view (nothing happens without a 3D view, as in headless tests).
+## Adds a pulse over `b` under the terrain view (nothing happens without a 3D view, or on a paused game, where
+## it could not fade and would sit on the building as a stuck highlight).
 static func spawn(world: World, b: Building) -> void:
-	if world == null or world.terrain_view == null or not world.terrain_view.is_inside_tree():
+	if world == null or world.terrain_view == null or not world.terrain_view.is_inside_tree() or GameClock.is_paused():
 		return
 	var pulse := PlacePulse.new()
 	world.terrain_view.add_child(pulse)
@@ -44,6 +45,8 @@ func _build(world: World, b: Building) -> void:
 
 
 func _process(delta: float) -> void:
+	if GameClock.is_paused():
+		return
 	_age += delta
 	var t := clampf(_age / LIFETIME, 0.0, 1.0)
 	_mat.albedo_color = Color(COLOR, START_ALPHA * (1.0 - t))
