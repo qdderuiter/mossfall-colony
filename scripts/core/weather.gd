@@ -41,6 +41,7 @@ const EVENTS := {
 
 const RAMP_HOURS := 1.0  # an event fades in and out over this long
 const HOURS_PER_DAY := 24.0
+const MID_HOUR := 0.5  # game hours into an hour where `water_between` asks whether it rained
 const WIND_LEVELS := 1000  # distinct wind values an hour can take before they are scaled to 0..1
 
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
@@ -147,7 +148,7 @@ static func water_between(seed_value: int, from_hour: int, to_hour: int) -> int:
 	var total := 0
 	for hour in range(from_hour + 1, to_hour + 1):
 		for id: String in EVENTS:
-			if intensity(seed_value, id, hour - 0.5) > 0.0:
+			if intensity(seed_value, id, hour - 1 + MID_HOUR) > 0.0:
 				total += int(EVENTS[id].get("water", 0))
 	return total
 

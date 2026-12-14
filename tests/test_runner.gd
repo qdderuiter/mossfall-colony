@@ -3348,6 +3348,20 @@ func _test_rain_and_fog() -> void:
 	pump.rain_refill(5)
 	check(pump.storage.count("water") == ShorePump.CAPACITY, "rain never overfills a tank")
 
+	# The buildings themselves, on a day where only rain is on at 13:00 (the clock is at noon light both times).
+	var solar := world.place_building("solar", _spot_near(world, "solar", world.gen.spawn_cell + Vector2i(-6, 4)))
+	var lone_rain := -1.0
+	for day in _event_days(42, "rain"):
+		var hour := Weather.start_hour("rain", day) + 3.0
+		if lone_rain < 0.0 and Weather.active_ids(42, hour) == ["rain"]:
+			lone_rain = hour
+	_jump_to_hour(13.0)  # day 1: no weather
+	var dry_growth := dome.tend_mult()
+	var dry_output := solar.power_output()
+	_jump_to_hour(lone_rain)
+	check(is_equal_approx(dome.tend_mult(), dry_growth * 1.25), "a grow dome runs 25% faster in rain")
+	check(dry_output > 0.0 and is_equal_approx(solar.power_output(), dry_output * 0.6), "a solar panel makes 60% in rain")
+
 	_jump_to_hour(fog_start + 3.0)
 	await get_tree().process_frame
 	check(fx.veil.visible and not views._glows.is_empty(), "fog draws the veil over the far map")

@@ -19,6 +19,13 @@ uniform sampler2D height_tex : filter_linear, repeat_disable;  // metres, baked 
 uniform float lift = 1.9;  // lights are dimmer on average than the 2D flat colours, so lift the ground to match
 
 uniform float wetness = 0.0;  // 0..1 rain on the ground, set by TerrainView.set_wetness
+const float PUDDLE_SCALE = 0.8;  // noise cycles per cell, so a puddle spans about a cell
+const float PUDDLE_EDGE_LOW = 0.54;  // noise below this stays soil, above PUDDLE_EDGE_HIGH is open puddle
+const float PUDDLE_EDGE_HIGH = 0.64;
+const float SOAKED_DARKEN = 0.12;  // share of brightness wet soil and grass lose
+const vec3 PUDDLE_TINT = vec3(0.62, 0.72, 0.85);  // darker and bluer, the sky in the water
+const float PUDDLE_ROUGHNESS = 0.18;
+const float PUDDLE_SPECULAR = 0.5;
 
 varying vec2 v_cell;
 
@@ -350,12 +357,12 @@ void fragment() {
 	col *= 1.0 - 0.14 * shade;
 	// rain: soil and grass darken a little, puddles gather in the noise hollows (none on sand or water)
 	float soaked = wetness * (1.0 - is_water) * (1.0 - lw.a);
-	float puddle = soaked * smoothstep(0.54, 0.64, fbm(cell * 0.8 + 57.0, 3));
-	col *= 1.0 - 0.12 * soaked;
-	col = mix(col, col * vec3(0.62, 0.72, 0.85), puddle);
+	float puddle = soaked * smoothstep(PUDDLE_EDGE_LOW, PUDDLE_EDGE_HIGH, fbm(cell * PUDDLE_SCALE + 57.0, 3));  // 57: its own noise patch
+	col *= 1.0 - SOAKED_DARKEN * soaked;
+	col = mix(col, col * PUDDLE_TINT, puddle);
 	// the palette was authored as display colours; Godot 3D wants linear albedo
 	// beaches sit at 0.88 as a display colour, which blows out under a real sun: pull sand down
 	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * (1.0 - 0.5 * lw.a * (1.0 - is_water)) * mix(lift, 1.2, is_water);
-	ROUGHNESS = mix(mix(0.95, 0.12, is_water), 0.18, puddle);
-	SPECULAR = mix(mix(0.2, 0.6, is_water), 0.5, puddle);
+	ROUGHNESS = mix(mix(0.95, 0.12, is_water), PUDDLE_ROUGHNESS, puddle);
+	SPECULAR = mix(mix(0.2, 0.6, is_water), PUDDLE_SPECULAR, puddle);
 }
