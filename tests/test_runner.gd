@@ -4325,7 +4325,6 @@ func _test_always_names() -> void:
 	main.queue_free()
 
 
-## Settler identity (#175): traits, arrivals with Accept and Wait, the card, old saves.
 ## Steps the clock and the settlers together for `seconds` game seconds.
 func _work_for(settlers: Array, seconds: float) -> void:
 	var dt := 0.5
@@ -4546,6 +4545,7 @@ func _test_settler_jobs() -> void:
 	await get_tree().process_frame
 
 
+## Settler identity (#175): traits, arrivals with Accept and Wait, the card, old saves.
 func _test_settler_identity() -> void:
 	print("Settler identity")
 	var ids: Array = SettlerTraits.TRAITS.keys()
