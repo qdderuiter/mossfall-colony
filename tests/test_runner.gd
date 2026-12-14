@@ -35,6 +35,7 @@ func _ready() -> void:
 	_test_pod_window()
 	_test_machine_finishes()
 	_test_models()
+	_test_model_lods()
 	_test_solar_model()
 	_test_meadow_kit()
 	_test_palm_wind()
@@ -139,6 +140,7 @@ func _ready() -> void:
 
 	await _test_edge_cover()
 
+	await _test_drone_rotors()
 	await _test_drone_controls()
 
 	await _test_weather()
@@ -166,6 +168,7 @@ func _ready() -> void:
 	await _test_fishing()
 	await _test_mining_juice()
 	await _test_paused_world()
+	await _test_gear()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -2453,6 +2456,11 @@ func _test_pause_menu() -> void:
 	GameClock.set_speed_index(0)
 
 
+func _check_drone_anchor(model: Node3D, anchor: String, expected: Vector3) -> void:
+	var node := model.find_child(anchor, true, false) as Node3D
+	check(node != null and model.to_local(node.global_position).is_equal_approx(expected), anchor + " keeps its model-space pivot")
+
+
 ## Mineral GLBs need vertex albedo in the imported scene, even without runtime fixes.
 func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 	var meshes := ModelLoader.mesh_instances(model)
@@ -2493,6 +2501,19 @@ func _test_models() -> void:
 			box = box.merge(bounds) if box.has_volume() else bounds
 		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
 		var id := path.get_file().get_basename()
+		if id == "drone_hub":
+			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
+			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
+		elif id == "drone":
+			_check_drone_anchor(m, "lamp_drone", Vector3(0, 0, 0.2))
+			# Preserve the exported order in Godot metres, front pair first.
+			const ROTOR_PIVOTS := [Vector3(-0.28, 0.1, 0.28), Vector3(0.28, 0.1, 0.28),
+				Vector3(-0.28, 0.1, -0.28), Vector3(0.28, 0.1, -0.28)]
+			for i in ROTOR_PIVOTS.size():
+				_check_drone_anchor(m, "anim_rotor_%d" % i, ROTOR_PIVOTS[i])
+			var eye := m.find_child("eye", true, false) as MeshInstance3D
+			var material := eye.get_active_material(0) if eye != null else null
+			check(material != null and material.resource_name == "emit_drone_eye", "drone eye emission material")
 		if id in Items.DEPOSIT_SHEET and id != "plant":
 			_check_mineral(m, box, id)
 		m.free()
@@ -2515,6 +2536,53 @@ func _test_models() -> void:
 			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
 	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
+
+
+const LOD_BOUNDS_TOLERANCE := 0.1  # metres, for the simplified mesh extents
+
+
+func _lod_stats(model: Node3D) -> Dictionary:
+	var bounds := AABB()
+	var triangles := 0
+	var slots := 0
+	var features := {}
+	for node in model.find_children("*", "Node3D", true, false):
+		if node.name.begins_with("anim_") or node.name.begins_with("lamp_"):
+			features[node.name] = node.global_transform
+	for mi in ModelLoader.mesh_instances(model):
+		var box: AABB = mi.global_transform * mi.get_aabb()
+		bounds = bounds.merge(box) if bounds.has_volume() else box
+		slots += mi.mesh.get_surface_count()
+		for surface in mi.mesh.get_surface_count():
+			var count: int = mi.mesh.surface_get_array_index_len(surface) / 3
+			triangles += count
+			var mat: Material = mi.mesh.surface_get_material(surface)
+			if mat.resource_name.begins_with("emit_") or mat.resource_name.begins_with("foliage"):
+				features[mat.resource_name] = features.get(mat.resource_name, 0) + count
+	return {"bounds": bounds, "triangles": triangles, "slots": slots, "features": features}
+
+
+func _test_model_lods() -> void:
+	for id: String in PerfReport.LOD_MODELS:
+		var path := PerfReport.MODEL_PATH % (id + "_lod")
+		check(ResourceLoader.exists(path), id + " has an imported far mesh")
+		if not ResourceLoader.exists(path):
+			continue
+		var near_model := ModelLoader.instance(PerfReport.MODEL_PATH % id)
+		var far_model := ModelLoader.instance(path)
+		add_child(near_model)
+		add_child(far_model)
+		var detail := _lod_stats(near_model)
+		var reduced := _lod_stats(far_model)
+		check(reduced.triangles > 0 and reduced.triangles < detail.triangles, id + " reduces triangles")
+		check(reduced.slots <= detail.slots, id + " adds no material slots")
+		check(reduced.features == detail.features, id + " retains pivots, lamps, emitters and leaf cards")
+		var a: AABB = detail.bounds
+		var b: AABB = reduced.bounds
+		check(a.grow(LOD_BOUNDS_TOLERANCE).encloses(b) and b.grow(LOD_BOUNDS_TOLERANCE).encloses(a),
+			id + " keeps the near footprint and height")
+		near_model.free()
+		far_model.free()
 
 
 ## The hull is an ellipsoid. Its surface must stay behind the outward face of the glass.
@@ -4760,6 +4828,57 @@ func _alert_count(board: Alerts, id: String) -> int:
 		if h.id == id:
 			n += 1
 	return n
+
+
+func _check_rotor_motion(rotors: Array[Node3D], phase: String, moving := true) -> void:
+	var angles: Array[float] = []
+	for rotor in rotors:
+		angles.append(rotor.rotation.y)
+	await get_tree().process_frame
+	for i in rotors.size():
+		var turned := not is_equal_approx(rotors[i].rotation.y, angles[i])
+		check(turned == moving, "drone rotor %d during %s" % [i, phase])
+
+
+func _test_drone_rotors() -> void:
+	const FLEET_SIZE := 2
+	const ROTORS_PER_DRONE := 4
+	const DESTINATION_OFFSET := Vector2i(4, 0)
+	const DELIVERY_STEP_SECONDS := 10.0  # longer than either flight to the nearby crate
+	var main := await _fresh_run()
+	var world: World = main.world
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", world.gen.spawn_cell)) as DroneHub
+	var crate := world.place_building("crate", _spot_near(world, "crate", hub.cell + DESTINATION_OFFSET))
+	await get_tree().process_frame
+	var rotors: Array[Node3D] = []
+	var fleet := hub.drones.slice(0, FLEET_SIZE)
+	for drone: Drone in fleet:
+		var model: Node3D = main.views._drones[drone].node
+		for pivot in model.find_children("anim_rotor_*", "Node3D", true, false):
+			rotors.append(pivot)
+	check(rotors.size() == FLEET_SIZE * ROTORS_PER_DRONE, "two drones expose four rotor pivots each")
+	GameClock.set_speed_index(1)
+	await _check_rotor_motion(rotors, "hover")
+	for drone: Drone in fleet:
+		drone.cargo_id = "iron_plate"
+		drone.cargo = Drone.CARRY
+		drone.dest = crate
+	await _check_rotor_motion(rotors, "delivery")
+	GameClock.set_speed_index(0)
+	await _check_rotor_motion(rotors, "mid-flight pause", false)
+	GameClock.set_speed_index(1)
+	await _check_rotor_motion(rotors, "resumed delivery")
+	for drone: Drone in fleet:
+		check(drone.global_position != drone.home and drone.cargo > 0, "loaded drone left home")
+		# Skip the rest of the outbound trip so the next live frame exercises return.
+		drone._deliver(DELIVERY_STEP_SECONDS)
+	check(crate.storage.count("iron_plate") == FLEET_SIZE * Drone.CARRY, "both drones delivered")
+	await _check_rotor_motion(rotors, "return")
+	GameClock.set_speed_index(0)
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.
 func _test_drone_controls() -> void:
 	print("Drone logistics controls")
@@ -5674,3 +5793,157 @@ func _test_mining_juice() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	_clear_test_saves()
+
+
+## Issue #187: player gear (pick, backpack, boots): numbers, crafting, equipping, saving, goals and the bar.
+func _test_gear() -> void:
+	print("Player gear")
+	var values := {}
+	for slot: String in Gear.GEAR:
+		values[slot] = Gear.GEAR[slot].tiers.map(func(t: Dictionary) -> float: return float(t.value))
+	check(values == {"tool": [1.0, 1.4, 2.0], "backpack": [0.0, 4.0, 8.0], "boots": [1.0, 1.1, 1.2]},
+		"GEAR has a base and two upgrades for the pick, backpack and boots (%s)" % values)
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var hud = main.hud
+	var p: Player = main.get_node("Logic/Objects/Player1")
+
+	# Walk speed (walked for real, from spawn)
+	GameClock.set_speed_index(1)  # a paused colonist neither walks nor mines
+	for tier in [0, 1, 2]:
+		p.wear("boots", tier)
+		check(is_equal_approx(p.walk_speed(), Player.SPEED * [1.0, 1.1, 1.2][tier]), "boots tier %d walks %.0f px/s" % [tier, p.walk_speed()])
+	Input.action_press("p1_down")
+	for i in 20:
+		await get_tree().physics_frame
+	check(absf(p.velocity.length() - Player.SPEED * 1.2) < 0.5, "the colonist really walks 20%% faster (%.1f px/s)" % p.velocity.length())
+	Input.action_release("p1_down")
+	p.wear("boots", 0)
+	for i in 20:
+		await get_tree().physics_frame
+
+	# Mining time: one call of the mining step per tier, on the same deposit
+	var iron := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron":
+			iron = c
+			break
+	p.target_cell = iron
+	var step := 0.1
+	var progress: Array[float] = []
+	for tier in [0, 1, 2]:
+		p.wear("tool", tier)
+		p.mine_progress = 0.0
+		Input.action_press("p1_use")
+		p._process_use(step)
+		Input.action_release("p1_use")
+		progress.append(p.mine_progress)
+	check(progress[0] > 0.0 and is_equal_approx(progress[1] / progress[0], 1.4) and is_equal_approx(progress[2] / progress[0], 2.0),
+		"a Mk2 pick mines 1.4x and a Mk3 pick 2x as fast %s" % [progress])
+	p.wear("tool", 1)
+	check(is_equal_approx(p.hit_time("iron"), Items.DEPOSITS.iron.hit_time / 1.4), "the hit time shrinks by the same factor")
+	p.wear("tool", 0)
+	p.mine_progress = 0.0
+	GameClock.set_speed_index(0)
+
+	# Slot count
+	for tier in [0, 1, 2]:
+		p.wear("backpack", tier)
+		check(p.inventory.slots.size() == 8 + [0, 4, 8][tier], "backpack tier %d carries %d slots" % [tier, p.inventory.slots.size()])
+	p.wear("backpack", 0)
+
+	# Crafting at the fabricator
+	var makes := Recipes.for_machine("fabricator")
+	var craftable := true
+	for slot: String in Gear.GEAR:
+		for tier in range(1, Gear.max_tier(slot) + 1):
+			var item: String = Gear.row(slot, tier).item
+			craftable = craftable and makes.has(item) and Items.ITEMS.has(item) and Recipes.RECIPES[item].out == {item: 1}
+	check(craftable, "every upgrade has a fabricator recipe")
+	p.inventory.clear()
+	var fab := world.place_building("fabricator", _spot_near(world, "fabricator", world.gen.spawn_cell + Vector2i(4, 4))) as Machine
+	for item: String in Recipes.RECIPES.tool_mk2["in"]:
+		world.note_item(item)  # a recipe unlocks once the colony has seen its inputs
+	fab.set_recipe("tool_mk2")
+	for item: String in Recipes.RECIPES.tool_mk2["in"]:
+		fab.deliver(item, Recipes.RECIPES.tool_mk2["in"][item])
+	_run_machine(fab, Recipes.RECIPES.tool_mk2.time + 1.0)
+	fab.interact(p)
+	check(p.inventory.count("tool_mk2") == 1, "the fabricator makes a Mk2 pick")
+
+	# Equipping by clicking the inventory bar
+	var bar: InventoryBar = hud.bars[0]
+	check(fab.available_recipes().has("tool_mk2"), "the fabricator's recipe panel offers the pick")
+	await get_tree().process_frame
+	_click(bar.global_position + bar.slot_rect(0).get_center())
+	await get_tree().process_frame
+	check(p.gear.tool == 1 and p.inventory.count("tool_mk2") == 0, "clicking the pick in the inventory bar equips it")
+	check(hud.message_toast() == "Equipped Pick Mk2: mines 1.4x as fast", "a toast says what changed (%s)" % hud.message_toast())
+	p.inventory.add("tool_mk3")
+	check(p.equip(0) and p.gear.tool == 2 and p.inventory.count("tool_mk2") == 1 and p.inventory.count("tool_mk3") == 0,
+		"one pick is worn: the Mk3 replaces the Mk2, which comes back")
+	check(not p.equip(0) and p.gear.tool == 2 and p.inventory.count("tool_mk2") == 1, "a worse pick is not put on")
+	p.inventory.clear()
+	p.wear("tool", 1)
+	p.inventory.add("tool_mk3", 2)
+	for i in range(1, p.inventory.slots.size()):
+		p.inventory.slots[i] = {"id": "regolith", "count": Inventory.STACK_MAX}
+	check(not p.equip(0) and p.gear.tool == 1 and p.inventory.count("tool_mk3") == 2, "with no room for the old pick nothing changes")
+	p.inventory.slots[0] = {"id": "backpack_1", "count": 1}
+	check(p.equip(0) and p.inventory.slots.size() == 12 and p.inventory.count("regolith") == 7 * Inventory.STACK_MAX,
+		"wearing a backpack adds slots and keeps what was carried")
+
+	# Colony log goals: optional, so they never hold a chapter back
+	var tracker: GoalTracker = main.goals
+	check(int(tracker.progress.get("gear_tool", 0)) > 0 and int(tracker.progress.get("gear_backpack", 0)) > 0 and not tracker.is_done("gear_tool"),
+		"an early upgrade is remembered until its chapter opens")
+	for g in Goals.GOALS:
+		if g.chapter <= 4 and not Goals.is_optional(g):
+			tracker.done[g.id] = 1.0
+	hud.goal_overlay.toasts.clear()
+	tracker.refresh()
+	check(tracker.is_done("gear_tool") and tracker.is_done("gear_backpack") and hud.goal_overlay.toast_text() == "Goal done: Upgrade your pick",
+		"the first upgrade of a slot ticks a log goal with a toast (%s)" % hud.goal_overlay.toast_text())
+	check(tracker.current_chapter() == 5 and tracker.chapter_day(4) > 0 and not tracker.is_done("gear_boots")
+		and tracker.left_over_goals().map(func(g: Dictionary) -> String: return g.id) == ["gear_boots"],
+		"missing boots do not hold chapter 4 back and stay open in the log")
+	p.inventory.slots[0] = {"id": "boots_1", "count": 1}
+	p.equip(0)
+	check(tracker.is_done("gear_boots"), "the boots goal still ticks after its chapter")
+
+	# Saving
+	p.inventory.add("iron_plate", 3)
+	p.inventory.slots[11] = {"id": "glass", "count": 5}
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
+	p.wear("tool", 0)
+	p.wear("boots", 0)
+	p.wear("backpack", 0)
+	p.from_save(saved)
+	check(p.gear == {"tool": 1, "backpack": 1, "boots": 1} and p.inventory.slots.size() == 12 and p.inventory.count("glass") == 5,
+		"gear and the backpack's contents come back from a save %s" % [p.gear])
+	saved.erase("gear")
+	p.from_save(saved)
+	check(p.gear == Gear.base() and p.inventory.slots.size() == 8, "an old save starts with the base gear")
+
+	# The bar at 1600x900
+	var view := Vector2(1600, 900)
+	var screen := Rect2(Vector2.ZERO, view)
+	p.wear("backpack", 2)
+	p.remember_building("crate")
+	hud._fit_bars(view)
+	var inside := screen.encloses(bar.get_rect())
+	for i in p.inventory.slots.size():
+		inside = inside and Rect2(Vector2.ZERO, bar.size).encloses(bar.slot_rect(i))
+	var hotbar_right: float = hud.hotbar.left + Player.HOTBAR_SIZE * (QuickHotbar.SLOT + QuickHotbar.GAP) + 2.0 * QuickHotbar.PAD
+	check(inside and bar.slot_size == InventoryBar.SLOT and hotbar_right <= view.x,
+		"16 slots, the gear slots and a full hotbar fit at 1600x900 (%s, hotbar to %.0f)" % [bar.get_rect(), hotbar_right])
+	var second := GameSession.character_for(2)
+	main.spawn_player(2, second.suit, second.accent)
+	var p2: Player = hud.players[1]
+	p2.wear("backpack", 2)
+	hud._fit_bars(view)
+	check(screen.encloses(hud.bars[1].get_rect()) and not bar.get_rect().intersects(hud.bars[1].get_rect()),
+		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
+	main.queue_free()
+	await get_tree().process_frame
