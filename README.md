@@ -19,6 +19,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore and tap to cast; press again within 1 s of the bite (walking away stops) | Tap Space or E, or gamepad A | Tap Enter, or gamepad A |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to load; Q/E or up/down, Space to choose | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
+| Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
 | Menu: switch tab | Q / E or 1-6, or gamepad bumpers; mouse click | Page Up / Page Down |
 | Menu: move focus, pick a building | WASD or arrows, Space or Enter; mouse hover and click | Arrow keys, Enter |
 | Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, quit) | Esc | Backspace (cancel only) |
@@ -26,9 +27,10 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Place building / rotate if supported | Left click, Space, E or gamepad A / R | Enter or gamepad A / End |
 | Remove building (refund limited by inventory space) | X (with the menu closed or while placing), or gamepad X | Delete or gamepad X |
 | Drone logistics on a crate, silo or the pod you face: E adds the next stored item to its filter (up to 4, then clears), Q steps priority low / normal / high; on any of those or a machine, Shift+E steps the request (item and target count) | E / Q / Shift+E | Page Down / Page Up / Shift+Page Down |
+| Upgrade a home you face (Habitat to Cottage to Lodge), then furnish the Lodge | Q | Page Up |
 | Build from storage: what you don't carry is taken from crates and silos within 10 cells of the building (all or nothing). Undo and removal send it back, or to you when the storage is full | automatic | same |
 | Adjacent hand-off: drills, extractors, pumps and machines push one item a second into a crate, silo or machine touching them, trying neighbours clockwise from north and respecting filters. An arrow on the build ghost shows where. Turn it off in Settings | automatic | same |
-| Pause / slower / faster | P / [ or - / ] or = | same keys |
+| Pause (the world freezes; building still works) / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 | Show or hide the help text (hidden by default) | H | same |
@@ -43,10 +45,10 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | --- | --- |
 | `scenes/menu/` | Main menu (start screen) and character select |
 | `scenes/main.tscn` | The game scene |
-| `scripts/audio/`, `assets/audio/` | Ambient soundscape and footsteps; sounds are synthesised by `tools/audio/make_sounds.py` |
+| `scripts/audio/`, `assets/audio/` | Ambient soundscape, footsteps and rising pickup chime (`pickup_chime.gd`); ambient/step WAVs synthesised by `tools/audio/make_sounds.py` |
 | `scripts/core/` | Building definitions, unlocks and costs in `buildings.gd`. Stack transfers in `inventory.gd`. Save slots in `save_system.gd`. |
 | `scripts/world/` | `world_gen.gd` generates maps. `world.gd` handles collision, placement, snapshots and spawning from building script paths. `logistics.gd` assigns drone jobs. |
-| 3D view | `space.gd` maps logic pixels to metres. `terrain_view.gd` draws terrain. `stopgap_views.gd` follows entities and `build_ghost.gd` draws placement previews. |
+| 3D view | `space.gd` maps logic pixels to metres. `terrain_view.gd` draws terrain. `stopgap_views.gd` follows entities, `juice.gd` batches mining chunks, 3D pickups and floating pickup numbers, and `build_ghost.gd` draws placement previews. |
 | `scripts/player/` | Controls, survival and camera. Preview and construction both use `Player.ghost_error()` for placement and cost checks. |
 | `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
 | `assets/resources/` | Rendered ore, mineral and tree sprite sheets |
@@ -65,6 +67,7 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 - **Power:** the pod makes 6, solar panels up to 8 each in daylight. Batteries store the surplus for the night. Machines slow down when power runs short. Power is a network: buildings that touch, buildings within 6 cells of the pod, and buildings within 3 cells of a **power pole** (poles link to each other within 6 cells) share power. A machine with no link idles and shows "No power link". Old saves keep one shared grid until you place your first pole.
 - **Day and night:** a day lasts 10 minutes at 1x.
 - **Settlers:** a Habitat dome (Colony tab, unlocks with your first frame) has 2 beds and a pantry for 10 biomass. From day 2, with a free bed and at least 1 biomass in a pantry, a visitor walks in about every 1 to 2 days and waits in the yard: use them (or click them) to open the settler card, then Accept (gives them a bed) or Ask to wait (they ask again after a day and never leave). Every settler has a name, two traits (for example Green thumb: +25% on grow domes), a liked item and a small portrait; E on a habitat shows its residents' cards, Esc closes the card. Settlers work 07:00 to 19:00 as technicians (a machine they stand next to runs 25% faster, plus any trait bonus; Night owls work until 22:00 and Early birds start at 05:00), eat 1 biomass each at 19:00 and sleep indoors at night. Without food they stay home with a "Hungry" tag. Use a settler to see its name and needs.
+- **Home upgrades:** face a habitat and press Q to grow it in place: **Cottage** (3 beds; 6 glass, 10 iron plate), then **Lodge** (4 beds; 6 frames, 4 circuits), which is 3x2 and needs the column to its right free. Residents and pantry stay; the tag over the home shows the next cost or why it is blocked. A Lodge has one furniture slot: Q again places a bed upgrade (+2 comfort; 6 wood, 2 glass). Costs come from you and then nearby crates and silos, and removing the home returns all of them.
 - **Bonfire and festival:** the Bonfire (Base tab, unlocks with your first iron plate) costs 8 wood and 6 regolith. With a bonfire and at least 3 settlers, a festival starts at 18:00 on every 10th day and lasts 3 game hours: settlers leave their machines and gather round the fire. Each one who got there earns a +3 mood thought for 2 days and leaves you a crystal in the crash pod. Use the bonfire during a festival to send everyone back to their routine (no rewards).
 - **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
 - **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
@@ -100,7 +103,7 @@ python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
   `tint_suit__*`, `tint_visor__*`, `tint_accent__*` that `ModelLoader.tint_colonist` multiplies per preset.
 - Model paths: `Items.model_path()`, `Buildings.DEFS[id].model`, `Buildings.DRONE_MODEL`, `Characters.MODEL`.
   Load with `ModelLoader.instance(path)` (fixes leaf alpha). Contact sheets:
-  `xvfb-run -a godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist`. Screenshot args for the colony: `demo=1 settlers=2` (a habitat with two settlers; `elapsed=330` for the evening with lit windows) and `demo=1 spire=0.6` (the Signal spire charged 60%, `spire=1` for signal sent).
+  `xvfb-run -a godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist`. Screenshot args for the colony: `demo=1 settlers=2` (a habitat with two settlers; `elapsed=330` for the evening with lit windows; add `home=cottage|lodge`, `bed=1`, `face=1` for the home tiers) and `demo=1 spire=0.6` (the Signal spire charged 60%, `spire=1` for signal sent).
 
 ## Colonist art
 

@@ -29,6 +29,7 @@ var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is pla
 var request := {}  # {item, count}: ask drones to keep this many of an item here; {} = no request
 var drawn: Array[Dictionary] = []  # build cost taken from storage, so it can go back: {cell, item, count}
 var _hand_off_timer := 0.0
+var _shape: CollisionShape2D
 
 
 func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
@@ -36,19 +37,34 @@ func setup(p_id: String, p_cell: Vector2i, p_world: World, p_rot := 0) -> void:
 	cell = p_cell
 	world = p_world
 	rot = posmod(p_rot, 4)
-	size = Buildings.size_of(id, rot)
-	var shape := CollisionShape2D.new()
-	var rect := RectangleShape2D.new()
-	rect.size = Vector2(size.x * World.TILE - 8, size.y * World.TILE - 16)
-	shape.shape = rect
-	shape.position = Vector2(0, -4)
-	add_child(shape)
+	_shape = CollisionShape2D.new()
+	_shape.shape = RectangleShape2D.new()
+	_shape.position = Vector2(0, -4)
+	add_child(_shape)
+	_fit_footprint()
 	zone_mult = Buildings.zone_mult(id, world.gen, cells())
 	_on_setup()
 
 
+## Turns this building into `p_id` where it stands (same anchor and rotation). World.upgrade_building
+## owns the map bookkeeping around it.
+func change_id(p_id: String) -> void:
+	id = p_id
+	_fit_footprint()
+
+
+func _fit_footprint() -> void:
+	size = Buildings.size_of(id, rot)
+	(_shape.shape as RectangleShape2D).size = Vector2(size.x * World.TILE - 8, size.y * World.TILE - 16)
+
+
 func _on_setup() -> void:
 	pass
+
+
+## What removing this building gives back.
+func build_cost() -> Dictionary:
+	return Buildings.total_cost(id)
 
 
 ## Every map cell the building covers.

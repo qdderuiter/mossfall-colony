@@ -3,6 +3,8 @@ extends CanvasLayer
 
 const SLOT := 52
 const GAP := 6
+const INVENTORY_EDGE := 16.0  # inventory slots, from the screen's side and bottom edges
+const INVENTORY_FRAME_PAD := 10.0  # the glass frame round the slots
 const HEAD_M := 2.0  # height above the ground (m) where a settler's tag floats
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
@@ -36,7 +38,7 @@ const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
-const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
+const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
 const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -62,6 +64,8 @@ var colony_log: ColonyLog
 var settler_card: SettlerCard
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
+var hotbar: QuickHotbar
+var juice: Juice
 
 
 ## The full help text; the smelter line is built from the building data so its cost never goes stale.
@@ -88,6 +92,9 @@ func _ready() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.draw.connect(_draw_panel)
 	add_child(_panel)
+	hotbar = QuickHotbar.new()
+	hotbar.icons = icons
+	add_child(hotbar)
 	top_bar = TopBar.new()
 	top_bar.name = "TopBar"
 	add_child(top_bar)
@@ -293,6 +300,11 @@ func _process(delta: float) -> void:
 	if alert_strip != null and alert_strip.world == null and not players.is_empty():  # a bare HUD in a test has no strip
 		alert_strip.world = players[0].world
 	_update_status_toasts(delta)
+	if hotbar.player == null and not players.is_empty():
+		hotbar.player = players[0]
+		# just right of player 1's inventory frame
+		var slots := players[0].inventory.slots.size()
+		hotbar.left = INVENTORY_EDGE + slots * SLOT + (slots - 1) * GAP + INVENTORY_FRAME_PAD + GAP
 	_panel.queue_redraw()
 
 
@@ -374,9 +386,9 @@ func _draw_panel() -> void:
 		var n := p.inventory.slots.size()
 		var width := n * SLOT + (n - 1) * GAP
 		# Player 1 bottom-left, player 2 bottom-right.
-		var x0 := 16.0 if pi == 0 else view.x - width - 16.0
-		var y0 := view.y - SLOT - 16.0
-		var frame := Rect2(x0 - 10, y0 - 10, width + 20, SLOT + 20)
+		var x0 := INVENTORY_EDGE if pi == 0 else view.x - width - INVENTORY_EDGE
+		var y0 := view.y - SLOT - INVENTORY_EDGE
+		var frame := Rect2(x0, y0, width, SLOT).grow(INVENTORY_FRAME_PAD)
 		_panel.draw_style_box(_glass(12, 0.55, p.accent_color * Color(1, 1, 1, 0.35)), frame)
 		for i in n:
 			var r := Rect2(x0 + i * (SLOT + GAP), y0, SLOT, SLOT)
@@ -531,6 +543,8 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	if GameSettings.always_names:
 		_queue_near_names(cam, world, cells)
 	_flush_tags(cam, world)
+	if juice != null:
+		juice.draw_floating(_panel, cam)
 
 
 ## Zone names floating at their centres while the overlay is on.

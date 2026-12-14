@@ -1,9 +1,14 @@
 class_name Habitat
 extends Building
-## A 2x2 house: 2 beds and a small pantry of biomass that drones fill. Settlers live here.
+## A home: beds and a small pantry of biomass that drones fill. Settlers live here. Every tier
+## (habitat, cottage, lodge; see the `upgrade` rows in Buildings) runs this script; the third action
+## key (Q) grows it, and fills a Lodge's furniture slot.
 ## The pantry is a plain count (drones deliver, residents eat), so the building stays save-ready.
 
-const BEDS := 2
+## Furniture for the slots a tier offers; `comfort` is what it adds to `comfort()`.
+const FURNITURE := {
+	"bed_upgrade": {"name": "Bed upgrade", "comfort": 2, "cost": {"wood": 6, "glass": 2}},
+}
 const PANTRY_MAX := 10
 const FOOD := "biomass"
 const LIT_BELOW := 0.6  # daylight under which occupied windows glow
@@ -12,6 +17,7 @@ const WINDOW_DIM := 0.15
 
 var residents: Array = []  # Settler refs
 var pantry := 0  # biomass in the pantry
+var furniture: Array[String] = []  # FURNITURE ids standing in the slots
 
 
 func _on_setup() -> void:
@@ -19,15 +25,43 @@ func _on_setup() -> void:
 
 
 func _save_fields() -> Dictionary:
-	return {"pantry": pantry}
+	return {"pantry": pantry, "furniture": furniture.duplicate()}
 
 
 func _load_fields(d: Dictionary) -> void:
 	pantry = int(d.get("pantry", 0))
+	furniture.clear()  # saves from before furniture have none
+	for f: String in d.get("furniture", []):
+		if FURNITURE.has(f):
+			furniture.append(f)
+
+
+func beds() -> int:
+	return Buildings.def(id).beds
 
 
 func free_beds() -> int:
-	return BEDS - residents.size()
+	return beds() - residents.size()
+
+
+func furniture_slots() -> int:
+	return Buildings.def(id).get("furniture_slots", 0)
+
+
+## Comfort from the furniture, read by the comfort system (#179). A bare home has 0; nothing requires it.
+func comfort() -> int:
+	var total := 0
+	for f in furniture:
+		total += FURNITURE[f].comfort
+	return total
+
+
+func build_cost() -> Dictionary:
+	var out := super()
+	for f in furniture:
+		for item: String in FURNITURE[f].cost:
+			out[item] = out.get(item, 0) + FURNITURE[f].cost[item]
+	return out
 
 
 ## The cell in front of the door, where residents come and go.
@@ -75,6 +109,49 @@ func interact(player: Player) -> String:
 	return "Residents: " + ", ".join(names)
 
 
+## What Q would do now: the next tier with its cost, or why it cannot grow; then the empty furniture slot.
+func use_hint(_player: Player) -> String:
+	var up := Buildings.upgrade_of(id)
+	if not up.is_empty():
+		var tier: String = Buildings.def(up.to).tier
+		var err := world.upgrade_error(self)
+		return "%s blocked: %s" % [tier, err] if err != "" else "Q: %s, %s" % [tier, Buildings.list_text(up.cost)]
+	if furniture.size() < furniture_slots():
+		var bed: Dictionary = FURNITURE.bed_upgrade
+		return "Q: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(bed.cost)]
+	return ""
+
+
+## Q: upgrade to the next tier, or furnish a free slot.
+func prev_interact(player: Player) -> String:
+	var up := Buildings.upgrade_of(id)
+	if not up.is_empty():
+		return _upgrade(player, up.cost)
+	if furniture.size() < furniture_slots():
+		return _furnish(player, "bed_upgrade")
+	return ""
+
+
+func _upgrade(player: Player, cost: Dictionary) -> String:
+	var err := world.upgrade_error(self)
+	if err != "":
+		return "Can't upgrade: " + err
+	var short := player.pay_for(self, cost)
+	if short != "":
+		return short
+	world.upgrade_building(self)
+	PlacePulse.spawn(world, self)
+	return "Upgraded to %s, %d beds" % [display_name(), beds()]
+
+
+func _furnish(player: Player, piece: String) -> String:
+	var short := player.pay_for(self, FURNITURE[piece].cost)
+	if short != "":
+		return short
+	furniture.append(piece)
+	return "%s placed, +%d comfort" % [FURNITURE[piece].name, FURNITURE[piece].comfort]
+
+
 ## "Hungry" while a resident is hungry, else "".
 func need_tag() -> String:
 	return "Hungry" if residents.any(func(s) -> bool: return s.hungry) else ""
@@ -98,7 +175,8 @@ func emission_scale(mat_name: String) -> float:
 
 
 func info_text() -> String:
-	return "Habitat: %d/%d beds, %d biomass" % [residents.size(), BEDS, pantry]
+	var text := "%s: %d/%d beds, %d biomass" % [Buildings.def(id).tier, residents.size(), beds(), pantry]
+	return text + ", comfort +%d" % comfort() if comfort() > 0 else text
 
 
 func _draw() -> void:

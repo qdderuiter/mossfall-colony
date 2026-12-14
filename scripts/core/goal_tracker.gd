@@ -38,6 +38,7 @@ func setup(p_world: World) -> void:
 	world.item_made.connect(_on_made)
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_changed)
+	world.building_upgraded.connect(_on_building_changed)
 	world.goal_event.connect(note)
 	world.colony.settler_added.connect(_on_settler_added)
 	world.terrain_view.zones_opened.connect(note.bind("zones_opened"))
@@ -49,7 +50,8 @@ func setup(p_world: World) -> void:
 func _process(delta: float) -> void:
 	if world == null:
 		return
-	_poll += delta
+	if not GameClock.is_paused():
+		_poll += delta
 	if _poll >= POLL_SECONDS:
 		_poll = 0.0
 		refresh()
@@ -228,7 +230,7 @@ func _built(ids: Array) -> int:
 	if world == null:
 		return 0
 	for b: Building in world.buildings.values():
-		if b.id in ids:
+		if ids.any(func(id: String) -> bool: return Buildings.counts_as(b.id, id)):
 			n += 1
 	return n
 

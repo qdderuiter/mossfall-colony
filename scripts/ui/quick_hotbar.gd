@@ -1,0 +1,82 @@
+class_name QuickHotbar
+extends Control
+## Player 1's quick-build row beside the inventory bar: the last buildings placed, newest first.
+## Click a slot or press Ctrl+1..5 to place that building again. Cards the player can't pay for
+## are dimmed. Drawn in code like the rest of the HUD.
+
+const SLOT := 52  # same size as an inventory slot
+const GAP := 6
+const PAD := 10.0  # glass frame round the slots
+const MARGIN := 16.0  # from the screen bottom, like the inventory bar
+const ICON_INSET := 6.0
+const SHORT_ALPHA := 0.4  # opacity of a building the player can't pay for
+const KEY_FONT := 11
+
+var player: Player
+var icons: ModelIcons
+var left := 0.0  # screen x of the frame's left edge, set by the HUD
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+
+
+func _process(_delta: float) -> void:
+	visible = player != null and not player.recent_buildings.is_empty()
+	if not visible:
+		return
+	var n := player.recent_buildings.size()
+	size = Vector2(n * SLOT + (n - 1) * GAP, SLOT) + Vector2.ONE * PAD * 2.0
+	position = Vector2(left, get_viewport_rect().size.y - MARGIN - SLOT - PAD)
+	queue_redraw()
+
+
+## Rect of slot `i` in this control's coordinates.
+func slot_rect(i: int) -> Rect2:
+	return Rect2(PAD + i * (SLOT + GAP), PAD, SLOT, SLOT)
+
+
+func _get_tooltip(at: Vector2) -> String:
+	for i in player.recent_buildings.size():
+		if slot_rect(i).has_point(at):
+			return Buildings.def(player.recent_buildings[i]).name
+	return ""
+
+
+func _gui_input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
+		return
+	for i in player.recent_buildings.size():
+		if slot_rect(i).has_point(click.position):
+			player.use_hotbar(i)
+			accept_event()
+
+
+func _draw() -> void:
+	if player == null:
+		return
+	var accent := player.accent_color
+	draw_style_box(_box(12, Color(0.04, 0.07, 0.10, 0.55), accent * Color(1, 1, 1, 0.35)), Rect2(Vector2.ZERO, size))
+	for i in player.recent_buildings.size():
+		var id := player.recent_buildings[i]
+		var r := slot_rect(i)
+		var affordable := Buildings.can_afford(id, player.inventory)
+		var fade := Color(1, 1, 1, 1.0 if affordable else SHORT_ALPHA)
+		var active := player.build_state == Player.BuildState.PLACING and player.placing_id == id
+		draw_style_box(_box(8, Color(0.11, 0.15, 0.19, 0.92), accent if active else accent * Color(1, 1, 1, 0.55)), r)
+		draw_texture_rect(icons.icon_for(id), r.grow(-ICON_INSET), false, fade)
+		var key := "^%d" % (i + 1)  # ^ is the usual short form of Ctrl
+		var at := r.position + Vector2(4.0, 13.0)
+		draw_string_outline(ThemeDB.fallback_font, at, key, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_FONT, 4, Color(0, 0, 0, 0.8))
+		draw_string(ThemeDB.fallback_font, at, key, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_FONT)
+
+
+func _box(radius: int, bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	return sb
