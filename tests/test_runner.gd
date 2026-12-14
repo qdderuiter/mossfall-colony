@@ -4333,10 +4333,10 @@ func _work_for(settlers: Array, seconds: float) -> void:
 			s.step(dt)
 
 
-## A deposit well inside the eighth of the compass around `direction`, seen from `from`.
+## A mineral deposit (no tree) well inside the eighth of the compass around `direction`, seen from `from`.
 func _deposit_toward(world: World, from: Vector2i, direction: Vector2) -> Vector2i:
 	for c: Vector2i in world.gen.deposits:
-		if absf(direction.angle_to(Vector2(c - from))) < TAU / 32.0:
+		if not Items.is_tree(world.gen.deposits[c].type) and absf(direction.angle_to(Vector2(c - from))) < TAU / 32.0:
 			return c
 	return Settler.NO_CELL
 
