@@ -11,6 +11,8 @@ extends Node
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
+## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
+## the player at its left wall so the upgrade hint shows.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
@@ -294,6 +296,7 @@ func _demo_base(main: Node) -> void:
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
+		_demo_home(main, args)
 		_demo_card(main, args.get("card", ""))
 	if args.has("spire"):
 		_demo_spire(main, float(args.spire))
@@ -358,6 +361,20 @@ func _demo_settlers(main: Node, count: int) -> void:
 	var smelter := world.find_building("smelter")  # the settlers walk over to tend it: frame both
 	var mid := (world.center_of(hab.door_cell()) + (smelter.global_position if smelter else world.center_of(hab.door_cell()))) / 2.0
 	p.global_position = mid + Vector2(0, World.TILE)
+
+
+## Grows the demo habitat to the `home` tier (no cost), for shots of the upgrades.
+func _demo_home(main: Node, args: Dictionary) -> void:
+	var world: World = main.world
+	var hab := world.find_building("habitat") as Habitat
+	while args.has("home") and hab.id != args.home and world.upgrade_error(hab) == "":
+		world.upgrade_building(hab)
+	if args.get("bed", "0") == "1":
+		hab.furniture.append("bed_upgrade")
+	if args.get("face", "0") == "1":
+		var p: Player = main.get_node("Logic/Objects/Player1")
+		p.global_position = world.center_of(hab.cell + Vector2i(-1, 0))
+		p.facing = Vector2.RIGHT
 
 
 ## Opens the settler card (card=settler) or lets a visitor arrive in the yard and opens its card (card=visitor).

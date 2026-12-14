@@ -117,6 +117,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await _test_drill()
 	await _test_colony()
+	await _test_home_upgrades()
 	await _test_save()
 	await _test_save_files()
 	await _test_save_deposits()
@@ -1693,6 +1694,85 @@ func _test_drill() -> void:
 	await get_tree().process_frame
 
 
+## Issue #176: habitat -> cottage -> lodge in place, furniture, the Raise a Lodge goal and old saves.
+func _test_home_upgrades() -> void:
+	print("Home upgrades")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var inv := p.inventory
+	world.note_item("frame")
+	check(Buildings.upgrade_of("habitat") == {"to": "cottage", "cost": {"glass": 6, "iron_plate": 10}}, "a habitat upgrades to a cottage for 6 glass and 10 iron plate")
+	check(Buildings.upgrade_of("cottage") == {"to": "lodge", "cost": {"frame": 6, "circuit": 4}} and Buildings.upgrade_of("lodge").is_empty(), "a cottage upgrades to a lodge for 6 frames and 4 circuits, the last tier")
+	check(Buildings.def("habitat").beds == 2 and Buildings.def("cottage").beds == 3 and Buildings.def("lodge").beds == 4 and Buildings.def("lodge").furniture_slots == 1, "2, 3 and 4 beds, one furniture slot in the lodge")
+	check(Buildings.size_of("cottage", 0) == Vector2i(2, 2) and Buildings.size_of("lodge", 0) == Vector2i(3, 2) and not "cottage" in Buildings.menu_ids() and not "lodge" in Buildings.menu_ids(), "cottage 2x2, lodge 3x2, neither in the build menu")
+
+	var block := _find_block(world, world.gen.spawn_cell + Vector2i(8, 4), 6, 5)
+	var hab := world.place_building("habitat", block + Vector2i(1, 1)) as Habitat
+	hab.pantry = 7
+	var resident := world.colony.spawn_settler(hab)
+	inv.clear()
+	check(hab.use_hint(p) == "Q: Cottage, 6 Glass + 10 Iron plate", "the facing tag offers the cottage (%s)" % hab.use_hint(p))
+	inv.add("glass", 6)
+	check(hab.prev_interact(p) == "Need 10 more Iron plate" and hab.id == "habitat" and inv.count("glass") == 6, "missing items refuse the upgrade, say why and take nothing")
+	inv.add("iron_plate", 10)
+	var msg := hab.prev_interact(p)
+	check(hab.id == "cottage" and msg == "Upgraded to Cottage, 3 beds" and inv.count("glass") == 0 and inv.count("iron_plate") == 0, "Q upgrades to a cottage and consumes the cost (%s)" % msg)
+	check(hab.pantry == 7 and hab.residents == [resident] and resident.home == hab and hab.free_beds() == 2, "residents and pantry stay")
+
+	var blocker := world.place_building("crate", hab.cell + Vector2i(2, 1))
+	inv.add("frame", 6)
+	inv.add("circuit", 4)
+	check(hab.use_hint(p) == "Lodge blocked: Something is already here", "the tag says the bigger footprint is blocked (%s)" % hab.use_hint(p))
+	check(hab.prev_interact(p) == "Can't upgrade: Something is already here" and hab.id == "cottage" and inv.count("frame") == 6 and inv.count("circuit") == 4, "a blocked footprint refuses the upgrade and takes nothing")
+	world.remove_building(blocker.cell)
+
+	var new_cell := hab.cell + Vector2i(2, 0)
+	resident.at_home = false
+	resident.global_position = world.center_of(new_cell)
+	hab.prev_interact(p)
+	check(hab.id == "lodge" and hab.size == Vector2i(3, 2) and world.building_at(new_cell) == hab and hab.global_position == world.center_of(hab.cell) + Vector2(World.TILE, World.TILE / 2.0), "the lodge takes the new column")
+	check(world.colony.settlers == [resident] and resident.home == hab and world.building_at(world.cell_of(resident.global_position)) == null, "a settler outdoors on the new column steps aside and is not lost")
+	check((main.views._buildings[hab] as Node3D).scale.x == 1.5 and main.views._buildings.size() == world.buildings.size(), "one model per building, the lodge one stretched over 3 cells")
+
+	check(hab.comfort() == 0 and hab.use_hint(p) == "Q: Bed upgrade (+2 comfort), 6 Wood + 2 Glass", "the free slot offers the bed upgrade (%s)" % hab.use_hint(p))
+	inv.add("wood", 6)
+	inv.add("glass", 2)
+	msg = hab.prev_interact(p)
+	check(msg == "Bed upgrade placed, +2 comfort" and hab.comfort() == 2 and inv.count("wood") == 0, "the bed upgrade raises comfort by 2 (%s)" % msg)
+	check(hab.prev_interact(p) == "" and hab.use_hint(p) == "", "a lodge has one slot")
+	check(hab.build_cost() == {"wood": 18, "regolith": 12, "glass": 12, "frame": 8, "iron_plate": 10, "circuit": 4}, "removing it returns every tier and the furniture (%s)" % hab.build_cost())
+
+	var cell := hab.cell
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(data)
+	var loaded := world.building_at(cell) as Habitat
+	check(loaded.id == "lodge" and loaded.furniture == ["bed_upgrade"] and loaded.comfort() == 2 and loaded.pantry == 7 and loaded.residents.size() == 1, "the lodge and its furniture survive save and load")
+
+	# An old save: a plain habitat without the furniture field
+	for bd: Dictionary in data.buildings:
+		if bd.id == "lodge":
+			bd.id = "habitat"
+			bd.erase("furniture")
+	world.restore(data)
+	var old := world.building_at(cell) as Habitat
+	check(old.id == "habitat" and old.beds() == 2 and old.furniture.is_empty() and old.pantry == 7 and old.residents.size() == 1 and world.building_at(cell + Vector2i(2, 0)) == null, "an old save with a plain habitat loads unchanged")
+
+	var tracker: GoalTracker = main.goals
+	for g in Goals.GOALS:
+		if g.chapter < Goals.row("raise_lodge").chapter:
+			tracker.done[g.id] = 1.0
+	tracker.refresh()
+	check(Goals.row("raise_lodge").title == "Raise a Lodge" and not tracker.is_done("raise_lodge"), "the log has an unfinished Raise a Lodge goal")
+	world.upgrade_building(old)
+	check(not tracker.is_done("raise_lodge"), "a cottage is not enough")
+	world.upgrade_building(old)
+	check(tracker.is_done("raise_lodge"), "the first lodge completes Raise a Lodge")
+	check(Buildings.counts_as("lodge", "habitat") and not Buildings.counts_as("habitat", "lodge") and tracker._built(["habitat"]) == 1, "a lodge still counts as a habitat for goals")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Habitats, settlers, tending, needs, the Signal spire and save state.
 func _test_colony() -> void:
 	print("Habitat")
@@ -1703,7 +1783,7 @@ func _test_colony() -> void:
 	var spot := _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(2, 1))
 	var hab := world.place_building("habitat", spot) as Habitat
 	check(hab != null and hab.cells().size() == 4 and Buildings.category_of("habitat") == "base", "the habitat is a 2x2 base building")
-	check(Habitat.BEDS == 2 and hab.free_beds() == 2 and hab.pantry == 0, "a new habitat has 2 free beds and an empty pantry")
+	check(hab.beds() == 2 and hab.free_beds() == 2 and hab.pantry == 0, "a new habitat has 2 free beds and an empty pantry")
 	check(not hab.accepts_delivery("iron_plate") and hab.accepts_delivery("biomass"), "the pantry takes biomass only")
 	check(hab.deliver("biomass", 25) == 15 and hab.pantry == Habitat.PANTRY_MAX, "the pantry holds at most 10 biomass")
 	check(hab.wants().is_empty() and not hab.accepts_delivery("biomass"), "a full pantry wants nothing")
@@ -4106,7 +4186,7 @@ func _test_settler_identity() -> void:
 	st.traits.assign(["green_thumb", "shy"])
 	hud.show_settler(st)
 	var lines: PackedStringArray = hud.settler_card.lines()
-	check(hud.settler_card.visible and lines[0] == st.settler_name and lines.size() == 5 and lines[1].contains("Green thumb") and lines[2].contains("Shy") and lines[3].begins_with("Now: "), "the settler card shows name, both traits with text and the activity")
+	check(hud.settler_card.visible and lines[0] == st.settler_name and lines.size() == 6 and lines[1].contains("Green thumb") and lines[2].contains("Shy") and lines[3].begins_with("Now: ") and lines[4] == "Home: Habitat", "the settler card shows name, both traits with text, the activity and the home tier")
 	check(hud.settler_card.get_child_count() > 0, "the card has a portrait row")
 	var dome := world.place_building("grow_dome", _spot_near(world, "grow_dome", hab.cell + Vector2i(-4, 0))) as Machine
 	dome.tended_by = st
