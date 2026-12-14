@@ -115,6 +115,8 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.deposit_restored.connect(refresh_prop)
 	world.building_placed.connect(_on_building_placed)
 	world.building_removed.connect(_on_building_removed)
+	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
+	world.building_upgraded.connect(_on_building_placed)  # then add the new one
 
 
 ## Creates, moves or removes the prop for one cell to match the logic. Deposits are lit glTF models
@@ -534,11 +536,27 @@ func _on_building_placed(b: Building) -> void:
 	if m == null:
 		return
 	m.name = "Building_%s_%d_%d" % [b.id, b.cell.x, b.cell.y]
+	var def := Buildings.def(b.id)
+	if def.has("tint"):
+		_tint_model(m, def.tint)
+	m.scale = def.get("model_scale", Vector3.ONE)
 	add_child(m)
 	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))  # the footprint centre
 	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
 	_buildings[b] = m
 	_collect_effects(b, m)
+
+
+## Stopgap look of a tier without its own model: every material but the glowing ones takes `tint`.
+static func _tint_model(m: Node3D, tint: Color) -> void:
+	for mi in ModelLoader.mesh_instances(m):
+		for i in mi.mesh.get_surface_count():
+			var sm := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if sm == null or sm.resource_name.begins_with(EMIT_PREFIX):
+				continue
+			var copy := sm.duplicate() as StandardMaterial3D
+			copy.albedo_color *= tint
+			mi.set_surface_override_material(i, copy)
 
 
 ## Finds the emit_* materials (copied, so each building has its own) and anim_* nodes of a model.

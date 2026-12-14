@@ -394,8 +394,10 @@ func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
 ## "Need 2 more Iron plate" for the first cost item the player and nearby storage are short of at `anchor`,
 ## "" when the building can be paid for. Says so when a storage further away does hold the item.
 func _cost_error(anchor: Vector2i) -> String:
-	var sources := _pay_sources(_storages_near(anchor))
-	var cost: Dictionary = Buildings.def(placing_id).cost
+	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_near(anchor)))
+
+
+func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
 	for item: String in cost:
 		var short: int = cost[item] - Inventory.total_in(sources, item)
 		if short <= 0:
@@ -406,6 +408,20 @@ func _cost_error(anchor: Vector2i) -> String:
 		if stored_elsewhere:
 			text += " (no crate or silo within %d cells has enough)" % GameSettings.storage_radius
 		return text
+	return ""
+
+
+## Pays `cost` for work on the standing building `b`, from this player first and then nearby storage.
+## Storage shares are remembered on `b`, so removing it returns them there. "" when paid, else what is missing.
+func pay_for(b: Building, cost: Dictionary) -> String:
+	var storages := Logistics.build_storages(world, b.cells(), GameSettings.storage_radius)
+	var sources := _pay_sources(storages)
+	var short := _short_text(cost, sources)
+	if short != "":
+		return short
+	for share in Inventory.take_across(sources, cost):
+		if share.source > 0:  # source 0 is the player
+			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
 	return ""
 
 
@@ -474,7 +490,7 @@ func demolish_at(cell: Vector2i) -> void:
 ## The cost of `b` as shares {cell, item, count}: what storage paid, the rest from the player (NO_CELL).
 func _paid_for(b: Building) -> Array[Dictionary]:
 	var shares: Array[Dictionary] = b.drawn.duplicate(true)
-	var cost: Dictionary = Buildings.def(b.id).cost
+	var cost := b.build_cost()
 	for item: String in cost:
 		var rest: int = cost[item]
 		for d in b.drawn:
