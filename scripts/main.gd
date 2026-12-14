@@ -15,6 +15,7 @@ var camera: CameraRig
 var light: WorldLight
 var views: StopgapViews
 var meadow: MeadowScatter
+var forage_view: ForageView
 var juice: Juice
 var pause_menu: PauseMenu
 var goals: GoalTracker
@@ -54,6 +55,9 @@ func _ready() -> void:
 	meadow = MeadowScatter.new()
 	add_child(meadow)
 	meadow.setup(world, world.terrain_view, views.yard)
+	forage_view = ForageView.new()
+	add_child(forage_view)
+	forage_view.setup(world, world.terrain_view)
 	juice = Juice.new()
 	add_child(juice)
 	juice.setup(world, world.terrain_view)
