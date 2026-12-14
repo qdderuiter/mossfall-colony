@@ -35,6 +35,7 @@ func _ready() -> void:
 	_test_pod_window()
 	_test_machine_finishes()
 	_test_models()
+	_test_model_lods()
 	_test_solar_model()
 	_test_meadow_kit()
 	_test_palm_wind()
@@ -139,6 +140,7 @@ func _ready() -> void:
 
 	await _test_edge_cover()
 
+	await _test_drone_rotors()
 	await _test_drone_controls()
 
 	await _test_weather()
@@ -165,6 +167,7 @@ func _ready() -> void:
 	await _test_stats()
 	await _test_fishing()
 	await _test_mining_juice()
+	await _test_paused_world()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -2452,6 +2455,11 @@ func _test_pause_menu() -> void:
 	GameClock.set_speed_index(0)
 
 
+func _check_drone_anchor(model: Node3D, anchor: String, expected: Vector3) -> void:
+	var node := model.find_child(anchor, true, false) as Node3D
+	check(node != null and model.to_local(node.global_position).is_equal_approx(expected), anchor + " keeps its model-space pivot")
+
+
 ## Mineral GLBs need vertex albedo in the imported scene, even without runtime fixes.
 func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 	var meshes := ModelLoader.mesh_instances(model)
@@ -2492,6 +2500,19 @@ func _test_models() -> void:
 			box = box.merge(bounds) if box.has_volume() else bounds
 		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
 		var id := path.get_file().get_basename()
+		if id == "drone_hub":
+			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
+			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
+		elif id == "drone":
+			_check_drone_anchor(m, "lamp_drone", Vector3(0, 0, 0.2))
+			# Preserve the exported order in Godot metres, front pair first.
+			const ROTOR_PIVOTS := [Vector3(-0.28, 0.1, 0.28), Vector3(0.28, 0.1, 0.28),
+				Vector3(-0.28, 0.1, -0.28), Vector3(0.28, 0.1, -0.28)]
+			for i in ROTOR_PIVOTS.size():
+				_check_drone_anchor(m, "anim_rotor_%d" % i, ROTOR_PIVOTS[i])
+			var eye := m.find_child("eye", true, false) as MeshInstance3D
+			var material := eye.get_active_material(0) if eye != null else null
+			check(material != null and material.resource_name == "emit_drone_eye", "drone eye emission material")
 		if id in Items.DEPOSIT_SHEET and id != "plant":
 			_check_mineral(m, box, id)
 		m.free()
@@ -2514,6 +2535,53 @@ func _test_models() -> void:
 			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
 	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
+
+
+const LOD_BOUNDS_TOLERANCE := 0.1  # metres, for the simplified mesh extents
+
+
+func _lod_stats(model: Node3D) -> Dictionary:
+	var bounds := AABB()
+	var triangles := 0
+	var slots := 0
+	var features := {}
+	for node in model.find_children("*", "Node3D", true, false):
+		if node.name.begins_with("anim_") or node.name.begins_with("lamp_"):
+			features[node.name] = node.global_transform
+	for mi in ModelLoader.mesh_instances(model):
+		var box: AABB = mi.global_transform * mi.get_aabb()
+		bounds = bounds.merge(box) if bounds.has_volume() else box
+		slots += mi.mesh.get_surface_count()
+		for surface in mi.mesh.get_surface_count():
+			var count: int = mi.mesh.surface_get_array_index_len(surface) / 3
+			triangles += count
+			var mat: Material = mi.mesh.surface_get_material(surface)
+			if mat.resource_name.begins_with("emit_") or mat.resource_name.begins_with("foliage"):
+				features[mat.resource_name] = features.get(mat.resource_name, 0) + count
+	return {"bounds": bounds, "triangles": triangles, "slots": slots, "features": features}
+
+
+func _test_model_lods() -> void:
+	for id: String in PerfReport.LOD_MODELS:
+		var path := PerfReport.MODEL_PATH % (id + "_lod")
+		check(ResourceLoader.exists(path), id + " has an imported far mesh")
+		if not ResourceLoader.exists(path):
+			continue
+		var near_model := ModelLoader.instance(PerfReport.MODEL_PATH % id)
+		var far_model := ModelLoader.instance(path)
+		add_child(near_model)
+		add_child(far_model)
+		var detail := _lod_stats(near_model)
+		var reduced := _lod_stats(far_model)
+		check(reduced.triangles > 0 and reduced.triangles < detail.triangles, id + " reduces triangles")
+		check(reduced.slots <= detail.slots, id + " adds no material slots")
+		check(reduced.features == detail.features, id + " retains pivots, lamps, emitters and leaf cards")
+		var a: AABB = detail.bounds
+		var b: AABB = reduced.bounds
+		check(a.grow(LOD_BOUNDS_TOLERANCE).encloses(b) and b.grow(LOD_BOUNDS_TOLERANCE).encloses(a),
+			id + " keeps the near footprint and height")
+		near_model.free()
+		far_model.free()
 
 
 ## The hull is an ellipsoid. Its surface must stay behind the outward face of the glass.
@@ -2627,6 +2695,8 @@ func _test_colony_capture() -> void:
 	check(counts.get("drone_hub", 0) == 1, "colony layout places the drone hub")
 	var silo: Building = main.world.find_building("silo")
 	check(silo != null and player.global_position.x < silo.global_position.x, "the player stands left of the silo")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.
 func _test_meadow_kit() -> void:
@@ -2837,6 +2907,8 @@ func _test_meadow_colour() -> void:
 	check(mat != null and mat.shader != null, "terrain material has a shader")
 	check(mat.shader.code.contains("MEADOW_OLIVE") and mat.shader.code.contains("quiet"),
 		"terrain shader blends olive, sunny and shaded meadow fields with quiet patches")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 func _test_daylight() -> void:
@@ -2978,6 +3050,8 @@ func _test_player_visibility() -> void:
 			with_overlay += 1
 	check(with_overlay > 0, "the player model has the see-through outline overlay")
 	check(StopgapViews.XRAY_SHADER.code.contains("hint_depth_texture"), "outline shader reads the depth texture")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## #107: small stones and wildflowers along the yard rim and grass patch borders.
 func _test_edge_cover() -> void:
@@ -3770,10 +3844,7 @@ func _validate_seed(world_seed: int) -> void:
 		check(not world.gen.deposits.has(dep) and (not scatter.planted_cells().has(dep) or scatter.cell_is_open(dep)), tag + "mined deposit leaves no stale blocker")
 	var mined := _cover_state(main)
 	var deposits_before := world.gen.deposits.size()
-	for other in get_tree().get_nodes_in_group("players"):  # players that earlier tests left in other scenes
-		if not main.is_ancestor_of(other):
-			other.queue_free()
-	await get_tree().process_frame
+	check(get_tree().get_nodes_in_group("players").all(main.is_ancestor_of), tag + "no earlier test left a run behind")
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(main.save_data()))
 	main.queue_free()
 	await get_tree().process_frame
@@ -4814,6 +4885,57 @@ func _alert_count(board: Alerts, id: String) -> int:
 		if h.id == id:
 			n += 1
 	return n
+
+
+func _check_rotor_motion(rotors: Array[Node3D], phase: String, moving := true) -> void:
+	var angles: Array[float] = []
+	for rotor in rotors:
+		angles.append(rotor.rotation.y)
+	await get_tree().process_frame
+	for i in rotors.size():
+		var turned := not is_equal_approx(rotors[i].rotation.y, angles[i])
+		check(turned == moving, "drone rotor %d during %s" % [i, phase])
+
+
+func _test_drone_rotors() -> void:
+	const FLEET_SIZE := 2
+	const ROTORS_PER_DRONE := 4
+	const DESTINATION_OFFSET := Vector2i(4, 0)
+	const DELIVERY_STEP_SECONDS := 10.0  # longer than either flight to the nearby crate
+	var main := await _fresh_run()
+	var world: World = main.world
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", world.gen.spawn_cell)) as DroneHub
+	var crate := world.place_building("crate", _spot_near(world, "crate", hub.cell + DESTINATION_OFFSET))
+	await get_tree().process_frame
+	var rotors: Array[Node3D] = []
+	var fleet := hub.drones.slice(0, FLEET_SIZE)
+	for drone: Drone in fleet:
+		var model: Node3D = main.views._drones[drone].node
+		for pivot in model.find_children("anim_rotor_*", "Node3D", true, false):
+			rotors.append(pivot)
+	check(rotors.size() == FLEET_SIZE * ROTORS_PER_DRONE, "two drones expose four rotor pivots each")
+	GameClock.set_speed_index(1)
+	await _check_rotor_motion(rotors, "hover")
+	for drone: Drone in fleet:
+		drone.cargo_id = "iron_plate"
+		drone.cargo = Drone.CARRY
+		drone.dest = crate
+	await _check_rotor_motion(rotors, "delivery")
+	GameClock.set_speed_index(0)
+	await _check_rotor_motion(rotors, "mid-flight pause", false)
+	GameClock.set_speed_index(1)
+	await _check_rotor_motion(rotors, "resumed delivery")
+	for drone: Drone in fleet:
+		check(drone.global_position != drone.home and drone.cargo > 0, "loaded drone left home")
+		# Skip the rest of the outbound trip so the next live frame exercises return.
+		drone._deliver(DELIVERY_STEP_SECONDS)
+	check(crate.storage.count("iron_plate") == FLEET_SIZE * Drone.CARRY, "both drones delivered")
+	await _check_rotor_motion(rotors, "return")
+	GameClock.set_speed_index(0)
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.
 func _test_drone_controls() -> void:
 	print("Drone logistics controls")
@@ -5375,6 +5497,144 @@ func _tap_use() -> void:
 	Input.action_release("p1_use")
 	for i in 3:
 		await get_tree().physics_frame
+
+
+## The `node_name` model node the views turn for building `b`.
+func _spinner(views: StopgapViews, b: Building, node_name: String) -> Node3D:
+	for sp: Dictionary in views._spinners[b]:
+		if sp.name == node_name:
+			return sp.node
+	return null
+
+
+## Pause (#343): every moving thing is started, then the world is paused for 120 frames and must not change.
+func _test_paused_world() -> void:
+	print("Paused world")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	GameClock.set_speed_index(1)
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell)) as Habitat
+	var settler := world.colony.spawn_settler(hab)
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", world.gen.spawn_cell))
+	await get_tree().process_frame
+	var drone: Drone = hub.drones[0]
+	var far := p.global_position + Vector2(2000, 0)
+	drone.global_position = far  # it now flies home
+	var pickup := preload("res://scripts/world/pickup.gd").new()
+	pickup.item_id = "regolith"
+	pickup.global_position = far
+	main.objects.add_child(pickup)
+	PlacePulse.spawn(world, hab)
+	var pulse: PlacePulse = world.terrain_view.get_children().filter(func(n: Node) -> bool: return n is PlacePulse).back()
+	p.inventory.add(Fishing.ROD)
+	p.fishing.cast(world.cell_of(p.global_position) + Vector2i(3, 0))
+	var iron: Array = world.gen.deposits.keys().filter(func(c: Vector2i) -> bool:
+		return world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "")
+	var drill := world.place_building("drill", iron[0]) as Drill
+	var turbine := world.place_building("wind_turbine", _spot_near(world, "wind_turbine", world.gen.spawn_cell))
+	var bit := _spinner(views, drill, "anim_drill_bit")
+	var rotor := _spinner(views, turbine, WindTurbine.ROTOR_NODE)
+	var bit_start := bit.transform
+	var rotor_start := rotor.transform
+	Input.action_press("p1_right")
+	for i in 10:
+		await get_tree().physics_frame
+	main.juice.emit_chunks(far, Color.GRAY)
+	main.juice.record_pickup("regolith", 1, p, false)
+	await get_tree().process_frame
+
+	check(bit.transform != bit_start and rotor.transform != rotor_start, "the drill and the turbine spin before the pause")
+
+	GameClock.set_speed_index(0)
+	await get_tree().process_frame  # let every node see the pause once
+	await get_tree().physics_frame
+	var player_anim: AnimationPlayer = views._players[p].anim
+	var settler_anim: AnimationPlayer = views._settlers[settler].anim
+	var state := func() -> Dictionary:
+		return {"player": p.global_position, "facing": views._players[p].model.rotation,
+			"player_pose": [player_anim.current_animation, player_anim.current_animation_position],
+			"settler": settler.global_position, "settler_model": views._settlers[settler].model.transform,
+			"settler_pose": [settler_anim.current_animation, settler_anim.current_animation_position],
+			"drone": [drone.global_position, drone._bob], "pickup": [pickup.global_position, pickup.height, pickup.age],
+			"chunks": [main.juice.active_chunk_count(), main.juice.chunk_position_at(0)],
+			"labels": main.juice.floating_labels().map(func(f: Dictionary) -> float: return f.age),
+			"pulse": [pulse._age, pulse._mat.albedo_color, pulse._quads[0].global_position],
+			"float": views._floats[p].position,
+			"drill_bit": bit.transform, "turbine_rotor": rotor.transform, "water_and_wind": GameClock.anim_time,
+			"goal_poll": main.goals._poll, "clock": GameClock.elapsed}
+	var before: Dictionary = state.call()
+	check(before.chunks[0] > 0 and before.labels.size() > 0, "chunks and a floating label are in flight when paused")
+	for i in 120:
+		await get_tree().process_frame
+		await get_tree().physics_frame
+	var after: Dictionary = state.call()
+	for key: String in before:
+		check(before[key] == after[key], "paused for 120 frames: %s is unchanged" % key)
+
+	var strip: AlertStrip = main.hud.alert_strip
+	GameSettings.muted_alerts.clear()
+	var drill_alert := func() -> bool: return strip.shown.rows.any(func(g: Dictionary) -> bool: return g.id == "drill_full")
+	check(not drill_alert.call(), "no drill alert while the drill has room")
+	drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	await get_tree().create_timer(AlertStrip.SCAN_SECONDS * 2.0).timeout
+	check(drill_alert.call(), "the alert strip shows a full drill while paused")
+	drill.take_item(drill.item_id(), Drill.CAPACITY)
+	await get_tree().create_timer(AlertStrip.SCAN_SECONDS * 2.0).timeout
+	check(not drill_alert.call(), "and clears it while paused")
+	await get_tree().physics_frame  # a timer ends late in a frame; resume from the same point as the loop above
+
+	GameClock.set_speed_index(1)
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	var resumed: Dictionary = state.call()
+	check(resumed.player.x > after.player.x and resumed.player.x - after.player.x < Player.SPEED * 0.1,
+		"unpausing walks on from the same spot, without a jump")
+	check(resumed.drone[0] != after.drone[0] and resumed.drone[0].distance_to(after.drone[0]) < Drone.SPEED * 0.1,
+		"the drone flies on from the same spot, without a jump")
+	check(resumed.water_and_wind > after.water_and_wind and resumed.water_and_wind - after.water_and_wind < 0.1,
+		"the water and wind clock runs on without a jump")
+	check(player_anim.speed_scale == 1.0, "the colonist animates again")
+	check(resumed.drill_bit != after.drill_bit and resumed.turbine_rotor != after.turbine_rotor,
+		"the drill and the turbine spin again")
+	GameClock.set_speed_index(4)
+	var t := GameClock.anim_time
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(GameClock.anim_time - t < 0.05, "5x speed does not speed up the water and wind")
+	GameClock.set_speed_index(0)
+	var effects := world.terrain_view.get_child_count()
+	PlacePulse.spawn(world, hab)
+	check(world.terrain_view.get_child_count() == effects, "a paused game starts no placement pulse")
+	Input.action_release("p1_right")
+
+	p.fishing.stop()
+	Input.action_press("p1_build")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_build")
+	check(p.build_state == Player.BuildState.MENU, "the build dock still opens while paused")
+	Input.action_press("p1_cancel")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_cancel")
+	check(p.build_state == Player.BuildState.NONE and not main.pause_menu.is_open, "and cancel closes it")
+	main.pause_menu.open()
+	await get_tree().process_frame
+	before = state.call()
+	for i in 10:
+		await get_tree().process_frame
+	check(state.call().player_pose == before.player_pose and GameClock.anim_time == before.water_and_wind,
+		"the pause menu freezes the world too")
+	var zoom: float = main.camera.zoom
+	main.camera.base_zoom += 0.5
+	await get_tree().process_frame
+	check(main.camera.zoom > zoom, "the camera still zooms while paused")
+	main.pause_menu.close()
+	main.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
 
 
 ## Issue #211: pooled mining chunks, 0.3 s pickup arc + 2.5-cell magnet, rising pickup chime,
