@@ -11,6 +11,13 @@ const RADIUS := 12.0
 const TITLE_FONT := 14
 const LINE_FONT := 13
 const LINE_H := 20.0
+const FONT_SPACING := 1  # extra px between glyphs, as on the help badge
+const FONT_BOLD := 0.2  # embolden strength, as on the help badge
+const BASELINE := 0.35  # text baseline below a line's middle, as a share of the font size
+const BG_ALPHA := 0.82  # top of the box gradient, as on the help badge
+const BG_BOTTOM_ALPHA := 0.85
+const OUTLINE_ALPHA := 0.3
+const OUTLINE_WIDTH := 1.0
 const SHOWN := 4  # newest marks listed; the title carries the total
 const REFRESH := 0.25  # s between reads of the marks
 const DIRECTIONS: Array[String] = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
@@ -46,7 +53,7 @@ func refresh() -> void:
 	visible = not _lines.is_empty() and not _edge_taken()
 	if not visible:
 		return
-	var font := MenuTheme.font(1, 0.2)
+	var font := MenuTheme.font(FONT_SPACING, FONT_BOLD)
 	var width := 0.0
 	for i in _lines.size():
 		width = maxf(width, font.get_string_size(_lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT if i == 0 else LINE_FONT).x)
@@ -85,10 +92,10 @@ static func mark_text(p_world: World, cell: Vector2i) -> String:
 
 func _draw() -> void:
 	var box := Rect2(Vector2.ZERO, size)
-	MenuTheme.draw_gradient_box(self, box, RADIUS, Color(TopBar.COL_BG, 0.82), Color(MenuTheme.DEEP, 0.85))
-	MenuTheme.draw_rounded_outline(self, box, RADIUS, Color(MenuTheme.SUN, 0.3), 1.0)
-	var font := MenuTheme.font(1, 0.2)
+	MenuTheme.draw_gradient_box(self, box, RADIUS, Color(TopBar.COL_BG, BG_ALPHA), Color(MenuTheme.DEEP, BG_BOTTOM_ALPHA))
+	MenuTheme.draw_rounded_outline(self, box, RADIUS, Color(MenuTheme.SUN, OUTLINE_ALPHA), OUTLINE_WIDTH)
+	var font := MenuTheme.font(FONT_SPACING, FONT_BOLD)
 	for i in _lines.size():
 		var font_size := TITLE_FONT if i == 0 else LINE_FONT
-		draw_string(font, Vector2(PAD.x, PAD.y + i * LINE_H + LINE_H * 0.5 + font_size * 0.35), _lines[i],
+		draw_string(font, Vector2(PAD.x, PAD.y + i * LINE_H + LINE_H * 0.5 + font_size * BASELINE), _lines[i],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, MenuTheme.TEAL if i == 0 else MenuTheme.TEXT)
