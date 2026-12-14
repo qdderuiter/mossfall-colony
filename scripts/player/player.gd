@@ -784,7 +784,7 @@ func can_mine_target() -> bool:
 	if world == null:
 		return false
 	return not world.deposit_at(target_cell).is_empty() or world.is_water(target_cell) \
-		or world.building_at(target_cell) != null
+		or world.building_at(target_cell) != null or world.forage.can_pick(target_cell)
 
 
 func _process_use(delta: float) -> void:
@@ -792,6 +792,9 @@ func _process_use(delta: float) -> void:
 		_process_cast_tap(delta)
 	if not Input.is_action_pressed(_prefix + "use") or not can_mine_target():
 		mine_progress = 0.0
+		return
+	if world.forage.can_pick(target_cell):
+		_process_pick(delta)
 		return
 	var deposit := world.deposit_at(target_cell)
 	var item: String = "water" if deposit.is_empty() else Items.DEPOSITS[deposit.type].item
@@ -814,6 +817,20 @@ func _process_use(delta: float) -> void:
 		var dropped := world.hit_deposit(target_cell)
 		if dropped != "":
 			_spawn_pickup(dropped, world.center_of(target_cell))
+
+
+## Holding use on a ripe wild plant picks it by hand, straight into the inventory.
+func _process_pick(delta: float) -> void:
+	if not inventory.can_add(world.forage.item_at(target_cell)):
+		mine_progress = 0.0
+		if Input.is_action_just_pressed(_prefix + "use"):
+			message.emit("Inventory full")
+		return
+	mine_progress += GameClock.scaled(delta) / Forage.PICK_TIME
+	if mine_progress < 1.0:
+		return
+	mine_progress = 0.0
+	collect_pickup(world.pick_plant(target_cell))
 
 
 ## Stores a collected pickup in this player's inventory and announces it for chime and floating numbers.
