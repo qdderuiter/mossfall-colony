@@ -21,7 +21,7 @@ func _ready() -> void:
 	var group: String = args.get("group", "deposits")
 	var names: Array = []
 	if args.has("names"):
-		names = (args.names as String).split(",")
+		names = Array((args.names as String).split(","))
 	elif group == "all":
 		for g: String in GROUPS:
 			names.append_array(GROUPS[g])
@@ -77,11 +77,11 @@ func _ready() -> void:
 
 
 func _path_for(n: String) -> String:
-	if n.begins_with("tree_"):
+	if n.begins_with("tree_") or n.begins_with("palm_"):
 		return "res://assets/models/trees/%s.glb" % n
 	if n == "colonist":
 		return "res://assets/models/characters/colonist.glb"
-	if n in (GROUPS.buildings as Array):
+	if n.trim_suffix("_lod") in (GROUPS.buildings as Array):
 		return "res://assets/models/buildings/%s.glb" % n
 	return "res://assets/models/deposits/%s.glb" % n
 

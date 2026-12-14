@@ -7,6 +7,7 @@ the front of a model faces +Z (toward the camera). Cycles bakes colour + normal 
 material group (decimated) for vegetation. Minerals use flat facets with vertex colours.
 Buildings and the colonist keep plain Principled materials.
 
+Use --asset lods after exporting the near models.
 Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
 import bpy
@@ -309,8 +310,6 @@ for _v in range(3):
 ASSETS["tree_jungle"] = lambda: export_tree_cards("tree_jungle", "tree_jungle")
 ASSETS["tree_golden"] = lambda: export_tree_cards("tree_golden", "tree_golden", tris_trunk=2000)
 ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "leaf" in m else 2500, 1024, "tree_palm", "trees")
-for _t in ("tree_jungle", "tree_golden", "tree_palm"):  # far-away / MultiMesh versions
-	ASSETS[_t + "_lod"] = (lambda t=_t: export_resource(t, lambda m: 1200 if "leaf" in m else 300, 256, t + "_lod", "trees"))
 ASSETS["colonist"] = export_colonist
 
 
@@ -346,7 +345,14 @@ for _k in STONES:
 for _k in foliage.MEADOW:
 	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
 
+import model_lods
+
+for _category, _models in model_lods.RATIOS.items():
+	for _name in _models:
+		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
+
 GROUPS = {
+	"lods": [k for k in ASSETS if k.endswith("_lod")],
 	"meadow": list(foliage.MEADOW) + STONES,
 	"trees": [k for k in ASSETS if k.startswith("tree_")],
 	"minerals": MINERALS,

@@ -3,6 +3,7 @@ extends Node
 ## Scene and renderer cost report for one seed. Headless run (counts only, the dummy renderer reports zeros for draw
 ## calls and memory):
 ##   godot --headless --path . res://tests/perf_report.tscn -- seed=42 [out=/tmp/perf.json] [colony=1]
+## meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
 ## tests/screenshot.gd calls PerfReport.collect() with perf=1 for the real Forward+ numbers (lavapipe).
 
 const MONITORS := {
@@ -21,8 +22,19 @@ const MONITORS := {
 	"orphan_nodes": Performance.OBJECT_ORPHAN_NODE_COUNT,
 }
 const SECONDS_TO_MS := 1000.0  # frame time unit conversion
+const USEC_PER_MS := 1000.0  # Time.get_ticks_usec() uses microseconds
+
+const LOD_MODELS := [
+	"trees/tree_jungle", "trees/tree_golden", "trees/tree_palm",
+	"trees/palm_tall", "trees/palm_leaning", "trees/palm_pup",
+	"deposits/rock", "deposits/plant_0", "deposits/plant_1", "deposits/plant_2",
+	"buildings/refinery", "buildings/grow_dome", "buildings/silo",
+]
+const MODEL_PATH := "res://assets/models/%s.glb"
+const MEADOW_WARMUP := 45  # frames before timing the steady view
 
 var args := {}
+var _far_scenes: Array[PackedScene] = []  # Hold the temporary cache entries until the report finishes.
 
 
 func _ready() -> void:
@@ -30,18 +42,57 @@ func _ready() -> void:
 		var kv := a.split("=")
 		if kv.size() == 2:
 			args[kv[0]] = kv[1]
+	if args.get("far") == "1":
+		for model: String in LOD_MODELS:
+			var far := load(MODEL_PATH % (model + "_lod")) as PackedScene
+			far.take_over_path(MODEL_PATH % model)
+			_far_scenes.append(far)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
-	for i in int(args.get("frames", "10")):
+	var batch := {}
+	if args.get("meadow") == "1":
 		await get_tree().process_frame
-	var report := collect(main)
+		batch = _focus_meadow(main)
+		for i in MEADOW_WARMUP:
+			await get_tree().process_frame
+	var frames := maxi(1, int(args.get("frames", "10")))
+	var start := Time.get_ticks_usec()
+	for i in frames:
+		await get_tree().process_frame
+	var report := collect(main, (Time.get_ticks_usec() - start) / USEC_PER_MS / frames)
+	if not batch.is_empty():
+		report["meadow_batch"] = batch
+	if args.has("shot"):
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(args.shot)
 	var text := JSON.stringify(report, "\t")
 	print(text)
 	if args.has("out"):
 		var f := FileAccess.open(args.out, FileAccess.WRITE)
 		f.store_string(text)
 	get_tree().quit()
+
+
+## Count all species together, excluding the more coarsely batched edge stones and blossoms.
+func _focus_meadow(main: Node) -> Dictionary:
+	var counts := {}
+	var best := Vector2i.ZERO
+	for child in main.meadow.get_children():
+		if not child.name.begins_with("Meadow_"):
+			continue
+		# MeadowScatter names batches Meadow_x_y_species.
+		var parts := String(child.name).split("_")
+		var batch := Vector2i(int(parts[1]), int(parts[2]))
+		counts[batch] = counts.get(batch, 0) + child.multimesh.instance_count
+		if counts[batch] > counts.get(best, 0):
+			best = batch
+	var side := MeadowScatter.CHUNK * MeadowScatter.BATCH
+	var centre := best * side + Vector2i.ONE * (side / 2)
+	main.get_node("Logic/Objects/Player1").global_position = main.world.center_of(centre)
+	main.camera.base_zoom = float(args.get("zoom", "1.25"))
+	main.camera.snap_to_target()
+	return {"centre": str(centre), "plants": counts[best]}
 
 
 ## Counts and monitors for a running main scene. `frame_ms` (optional) is the measured average frame time.

@@ -12,6 +12,7 @@ uniform sampler2D zone_tex : filter_linear, repeat_disable;  // per cell: premul
 uniform float zone_overlay = 0.0;  // 0..1 fade, set by TerrainView (Z key)
 uniform float map_cells = 256.0;
 uniform float cell_m = 1.47;  // metres per grid cell, same scale as the tree and deposit sprites
+global uniform float anim_time;  // seconds run unpaused (GameClock), so water stops on pause
 uniform float sun = 1.0;
 uniform float cloud_time = 0.0;  // game seconds (GameClock.elapsed), set by TerrainView; clouds follow the game clock, not the frame clock
 uniform sampler2D height_tex : filter_linear, repeat_disable;  // metres, baked by TerrainView (one texel per cell centre)
@@ -121,7 +122,7 @@ vec3 water_color(vec2 cell, vec4 wt, vec2 screen_uv) {
 	c = mix(c, deepc, smoothstep(0.3, 1.0, depth));
 
 	// gentle swell
-	float t = TIME;
+	float t = anim_time;
 	float w1 = fbm(cell * 0.55 + vec2(t * 0.10, t * 0.04), 4);
 	float w2 = fbm(cell * 0.8 - vec2(t * 0.05, t * 0.09) + 40.0, 4);
 	float swell = w1 + w2 - 1.0;
@@ -335,8 +336,8 @@ void fragment() {
 		water = water_color(cell, wt, vec2(0.25, 0.2));
 	}
 	float foam_band = smoothstep(0.48, 0.55, wr) * (1.0 - smoothstep(0.58, 0.78, wr));
-	float pulse = 0.5 + 0.5 * sin(TIME * 1.1 - wt.g * 30.0 + fbm(cell * 0.7, 3) * 6.0);
-	float foam = foam_band * (0.35 + 0.65 * pulse) * smoothstep(0.35, 0.6, fbm(cell * 1.8 + TIME * 0.1, 3));
+	float pulse = 0.5 + 0.5 * sin(anim_time * 1.1 - wt.g * 30.0 + fbm(cell * 0.7, 3) * 6.0);
+	float foam = foam_band * (0.35 + 0.65 * pulse) * smoothstep(0.35, 0.6, fbm(cell * 1.8 + anim_time * 0.1, 3));
 	water = mix(water, vec3(0.93, 0.97, 0.95), foam * 0.75);
 	float is_water = smoothstep(0.47, 0.53, wr);
 	vec3 col = mix(ground, water, is_water);

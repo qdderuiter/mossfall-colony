@@ -120,10 +120,13 @@ func from_save(d: Dictionary) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if GameSession.menu_open:  # the pause menu is up: stand still and ignore every key
-		velocity = Vector2.ZERO
-		mine_progress = 0.0
-		sprite.move(0.0)
+	if GameSession.menu_open:  # the pause menu is up: ignore every key, keep the state for resuming
+		return
+	if GameClock.is_paused():  # nobody walks or mines, but planning works: recipes, the build dock, placing
+		if panel_machine != null:
+			_process_panel()
+		elif not log_open:
+			_process_build_input(delta)
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var blocked := panel_open or log_open
@@ -317,7 +320,8 @@ func _process_build_input(delta: float) -> void:
 		BuildState.PLACING:
 			_process_placing(delta)
 		_:
-			_process_normal(delta)
+			if not GameClock.is_paused():  # walking up to use, mine or remove is part of the frozen world
+				_process_normal(delta)
 
 
 ## Walking off, opening a panel or losing the rod pulls the line in; otherwise the bite timers run.

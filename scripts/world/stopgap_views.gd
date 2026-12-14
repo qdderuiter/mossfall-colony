@@ -20,6 +20,7 @@ const FLOAT_BOB_RATE := 3.0  # bob speed (radians per second)
 const FLOAT_DIP_M := 0.09  # how far (m) it drops while a fish bites
 const FLOAT_COLOR := Color(0.93, 0.36, 0.24)
 const DRONE_ALT_M := 2.4  # height (m) drones fly above the ground
+const DRONE_ROTOR_SPEED := 2.5 * TAU  # radians per game second, slow enough to read at 5x
 const CARGO_R_M := 0.12  # radius (m) of the cargo ball under a drone
 const RING_Y_M := 0.15  # height (m) of the hub range outline above the ground
 const RING_W_M := 0.1  # line width (m) of the range outline
@@ -88,7 +89,7 @@ var _players := {}  # Player -> {model, picks, anim}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
 var yard: ColonyYard  # the shared soil under all buildings
 var _tint := -1.0
-var _drones := {}  # Drone -> {node, cargo, cargo_id}
+var _drones := {}  # Drone -> {node, rotors, ball, cargo_id}
 var _rings := {}  # hub Building -> Node3D (range outline)
 
 
@@ -517,7 +518,7 @@ func _sync_settlers(delta: float) -> void:
 		m.position = Space.to_3d(s.global_position, terrain.height_at_px(s.global_position))
 		m.rotation.y = lerp_angle(m.rotation.y, atan2(s.facing.x, s.facing.y), clampf(delta * FACE_TURN, 0.0, 1.0))
 		var ap: AnimationPlayer = v.anim
-		if ap != null:
+		if ap != null and _run_animation(ap):
 			var clip := "walk" if s.moving else "idle"
 			if ap.current_animation != clip:
 				ap.play(clip, 0.15)
@@ -611,10 +612,11 @@ func _on_building_removed(b: Building) -> void:
 
 
 func _process(delta: float) -> void:
-	_sync_players(delta)
-	_sync_settlers(delta)
+	var turn_delta := 0.0 if GameClock.is_paused() else delta  # models stop turning mid-way on pause
+	_sync_players(turn_delta)
+	_sync_settlers(turn_delta)
 	_update_effects(delta)
-	_sync_drones()
+	_sync_drones(delta)
 	_sync_rings()
 	var light := GameClock.daylight()
 	if absf(light - _tint) > TINT_STEP:
@@ -635,14 +637,23 @@ func _sync_players(delta: float) -> void:
 		# The model looks down its local +Z; the logic facing (px, +y down) maps onto world +Z.
 		var want := atan2(p.facing.x, p.facing.y)
 		m.rotation.y = lerp_angle(m.rotation.y, want, clampf(delta * FACE_TURN, 0.0, 1.0))
+		var ap: AnimationPlayer = v.anim
+		if ap != null and not _run_animation(ap):
+			continue  # paused: the pose and the pick stay as they are
 		var swinging := p.is_swinging()
 		for mi: MeshInstance3D in v.picks:
 			mi.visible = swinging
-		var ap: AnimationPlayer = v.anim
 		if ap != null:
 			var clip := "mine" if swinging else ("walk" if p.velocity.length() > MOVE_SPEED_MIN else "idle")
 			if ap.current_animation != clip:
 				ap.play(clip, 0.15)
+
+
+## Freezes `ap` while the game is paused. True while it runs, so the caller may switch clips.
+func _run_animation(ap: AnimationPlayer) -> bool:
+	var paused := GameClock.is_paused()
+	ap.speed_scale = 0.0 if paused else 1.0
+	return not paused
 
 
 ## The float of a player's fishing line: it bobs on the water, and dips under on a bite.
@@ -654,7 +665,7 @@ func _sync_float(p: Player) -> void:
 	if not node.visible:
 		return
 	var px := world.center_of(p.fishing.cell)
-	var bob := sin(Time.get_ticks_msec() / 1000.0 * FLOAT_BOB_RATE) * FLOAT_BOB_M
+	var bob := sin(GameClock.anim_time * FLOAT_BOB_RATE) * FLOAT_BOB_M
 	var offset := -FLOAT_DIP_M if p.fishing.has_bite() else bob
 	node.position = Space.to_3d(px, maxf(terrain.height_at_px(px), 0.0) + FLOAT_Y_M + offset)
 
@@ -674,7 +685,8 @@ func _make_float() -> MeshInstance3D:
 
 
 ## One flying model per drone, with a coloured ball for what it carries.
-func _sync_drones() -> void:
+func _sync_drones(delta: float) -> void:
+	var turn := DRONE_ROTOR_SPEED * GameClock.scaled(delta)
 	for d in _drones.keys():  # untyped: a freed drone can't be assigned to a typed variable
 		if not is_instance_valid(d):
 			(_drones[d].node as Node3D).queue_free()
@@ -694,8 +706,11 @@ func _sync_drones() -> void:
 				ball.mesh = sm
 				ball.position = Vector3(0, -0.3, 0)
 				m.add_child(ball)
-				_drones[d] = {"node": m, "ball": ball, "cargo_id": "-"}
+				var rotors := m.find_children("anim_rotor_*", "Node3D", true, false)
+				_drones[d] = {"node": m, "rotors": rotors, "ball": ball, "cargo_id": "-"}
 			var v: Dictionary = _drones[d]
+			for rotor: Node3D in v.rotors:
+				rotor.rotate_y(turn)
 			var n: Node3D = v.node
 			n.position = Space.to_3d(d.global_position, terrain.height_at_px(d.global_position) + DRONE_ALT_M)
 			var ball: MeshInstance3D = v.ball
