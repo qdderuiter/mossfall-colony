@@ -173,6 +173,15 @@ Images go in the PR description and in a comment on the linked issue, before the
 
 Review both images and check that they render in the PR. To save tokens, open with the Read tool only the images you need to judge the change: the After at `zoom=1.25`, and the matching Before only when the difference is not obvious. Capture the full set for the PR body, but don't re-read the 2.0 or extra-region shots unless the 1.25 one shows a problem. If a capture is blocked, record the blocker in the draft and complete the pair before review or merge.
 
+## Model and effort for assets: cost first, MVP first
+
+Owner's rule (2026-12-14). Goal: look as close as possible to the approved reference in `docs/art-direction/reference.png`, at the best price and quality. Do not pay about 30% more for a marginal visual gain.
+
+- **Pick the cheapest model and effort that meets the reference.** Start every Codex asset ticket at the ticket's listed effort, and go up only if the Before/After check against the approved reference fails. Record the model and effort used in the PR. Use `gpt-6.1-terra` for single meshes and shaders, and `gpt-6.3-astra` only for rigs, multi-clip animation and cinematics.
+- **Escalation, once, with a reason in the PR:** a failed visual check or a failed `check()` twice in a row, as the escalation guardrail in step 4 says. Never escalate for polish alone.
+- **MVP first:** the first version of an asset is playable and matches the reference's silhouette, palette and scale. Detail passes (extra props, wear, extra variants, finer LODs) are separate later stories, so a rework is a small ticket, not a rewrite.
+- **Compare cost, not just quality:** a higher effort or model that costs noticeably more quota for a small visual gain is rejected, and the coordinator picks the lower tier.
+
 ## Model contract
 
 Use [the visual target](docs/art-direction/reference.png) and the existing generators. Create original geometry. One cell is 1.47 m (see `scripts/world/space.gd`). Use Blender Z up, front -Y, exporting Y up, front +Z. Ground the origin at the footprint center unless the existing asset requires a different pivot. Keep `snake_case` filenames and preserve `anim_` moving nodes, `lamp_` anchors, and `emit_` materials. Match the ivory hull, slate trim, and machine accents in `tools/blender/building_models.py`. Compare mesh counts, materials, and draw cost with a similar existing model (`tests/perf_report.tscn`). Test changes at gameplay zoom, including shadows and moving parts. Commit only intended outputs and their `.import` metadata.
