@@ -31,7 +31,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Upgrade a home you face (Habitat to Cottage to Lodge), then furnish the Lodge | Q | Page Up |
 | Build from storage: what you don't carry is taken from crates and silos within 10 cells of the building (all or nothing). Undo and removal send it back, or to you when the storage is full | automatic | same |
 | Adjacent hand-off: drills, extractors, pumps and machines push one item a second into a crate, silo or machine touching them, trying neighbours clockwise from north and respecting filters. An arrow on the build ghost shows where. Turn it off in Settings | automatic | same |
-| Pause / slower / faster | P / [ or - / ] or = | same keys |
+| Pause (the world freezes; building still works) / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 | Show or hide the help text (hidden by default) | H | same |

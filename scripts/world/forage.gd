@@ -10,9 +10,9 @@ signal changed(cell: Vector2i)
 ## Plant id -> the region it grows in, the item it gives, game days to grow back, and `density`:
 ## the share of that region's leafy cells that hold one (kept between PER_PLANT_MIN and PER_PLANT_MAX).
 const PLANTS := {
-	"moss_berry": {"region": WorldGen.Region.JUNGLE, "item": "moss_berry", "regrow_days": 3, "density": 0.008},
-	"sun_herb": {"region": WorldGen.Region.RED_PLAINS, "item": "sun_herb", "regrow_days": 3, "density": 0.006},
-	"glow_petal": {"region": WorldGen.Region.SHORE, "item": "glow_petal", "regrow_days": 3, "density": 0.012},
+	"moss_berry": {"region": WorldGen.Region.JUNGLE, "item": "moss_berry", "regrow_days": 3, "density": 0.0035},
+	"sun_herb": {"region": WorldGen.Region.RED_PLAINS, "item": "sun_herb", "regrow_days": 3, "density": 0.0028},
+	"glow_petal": {"region": WorldGen.Region.HIGHLANDS, "item": "glow_petal", "regrow_days": 3, "density": 0.003},
 }
 const PICK_TIME := 0.6  # seconds of holding use, in game time
 const PER_PLANT_MIN := 14  # times 3 plants: at least 42 on a map

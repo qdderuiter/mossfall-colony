@@ -56,6 +56,18 @@ func shows_ripe(cell: Vector2i) -> bool:
 	return _nodes.has(cell) and (_nodes[cell].ripe as Node3D).visible
 
 
+## How many of the drawn ripe parts of the plant at `cell` shimmer (for tests).
+func shimmer_count(cell: Vector2i) -> int:
+	if not shows_ripe(cell):
+		return 0
+	var total := 0
+	for part: MeshInstance3D in (_nodes[cell].ripe as Node3D).get_children():
+		var mat := part.mesh.surface_get_material(0) as ShaderMaterial
+		if mat != null and (mat.shader == SHIMMER or mat.shader == GLINT):
+			total += 1
+	return total
+
+
 ## True if any part of the plant at `cell` is drawn (for tests).
 func shows_plant(cell: Vector2i) -> bool:
 	return _nodes.has(cell) and (_nodes[cell].leaves as Node3D).visible

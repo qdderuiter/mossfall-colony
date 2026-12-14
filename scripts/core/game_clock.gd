@@ -1,15 +1,20 @@
 extends Node
 ## Game time, separate from real time. Machines, the day cycle and needs use
 ## GameClock.scaled(delta), so speed controls (pause, 1x to 5x) affect them all
-## while players still walk at normal speed. Autoloaded as `GameClock`.
+## while players still walk at normal speed. At speed 0 the whole world stops, players included (see
+## `is_paused`); only the menus, the camera and build planning respond. Autoloaded as `GameClock`.
 
 ## A new in-game day began (the day number just reached).
 signal day_started(day: int)
 
 const SPEEDS := [0.0, 1.0, 2.0, 3.0, 5.0]
+const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
 
 var speed_index := 1
 var elapsed := 0.0  # total game seconds
+## Real seconds the world has run unpaused. Shader and cosmetic animation reads this (global shader
+## uniform `anim_time`) instead of TIME or the system clock, so it stops on pause but ignores 2x to 5x.
+var anim_time := 0.0
 var _last_day := 1
 
 ## One full day in game seconds (10 minutes at 1x). Runs start in the morning.
@@ -63,6 +68,11 @@ func speed() -> float:
 	return SPEEDS[speed_index]
 
 
+## True at speed 0 (the pause key, or the pause menu): nothing in the world may move.
+func is_paused() -> bool:
+	return speed() == 0.0
+
+
 func scaled(delta: float) -> float:
 	return delta * speed()
 
@@ -73,6 +83,9 @@ func set_speed_index(i: int) -> void:
 
 func _process(delta: float) -> void:
 	elapsed += scaled(delta)
+	if not is_paused():
+		anim_time = fmod(anim_time + delta, ANIM_TIME_WRAP)
+		RenderingServer.global_shader_parameter_set("anim_time", anim_time)
 	var day := day_number()
 	if day > _last_day:
 		_last_day = day
