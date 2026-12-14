@@ -70,6 +70,9 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
+	if args.get("players", "1") == "2":  # players=2 adds a second colonist, for the co-op HUD
+		var second := GameSession.character_for(2)
+		main.spawn_player(2, second.suit, second.accent)
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
@@ -294,6 +297,12 @@ func _demo_base(main: Node) -> void:
 		_demo_turbine(world, iron + TURBINE_OFFSET)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.has("hotbar"):  # hotbar=id,id,...: recently placed buildings, newest first
+		var ids: PackedStringArray = args.hotbar.split(",")
+		for i in range(ids.size() - 1, -1, -1):
+			p.remember_building(ids[i])
+	if args.has("regolith"):  # regolith=<n> in player 1's pockets, to show affordable cards
+		p.inventory.add("regolith", int(args.regolith))
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
 		_demo_home(main, args)

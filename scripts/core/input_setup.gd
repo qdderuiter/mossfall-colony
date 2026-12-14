@@ -34,6 +34,13 @@ func _ready() -> void:
 	ctrl_z.physical_keycode = KEY_Z
 	ctrl_z.ctrl_pressed = true
 	InputMap.action_add_event("p1_undo", ctrl_z)
+	for slot in Player.HOTBAR_SIZE:  # Ctrl+1..5: player 1's quick-build hotbar
+		var action := "hotbar_%d" % (slot + 1)
+		InputMap.add_action(action)
+		var ctrl_digit := InputEventKey.new()
+		ctrl_digit.physical_keycode = (KEY_1 + slot) as Key
+		ctrl_digit.ctrl_pressed = true
+		InputMap.action_add_event(action, ctrl_digit)
 	# Shared game speed keys.
 	for a in ["game_pause", "game_faster", "game_slower", "toggle_help", "toggle_zones", "toggle_names", "toggle_log", "toggle_stats", "quick_save", "quick_load"]:
 		if not InputMap.has_action(a):

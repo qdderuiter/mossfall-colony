@@ -148,6 +148,7 @@ func _ready() -> void:
 	await _test_wind_turbine()
 
 	await _test_build_menu_model()
+	await _test_quick_hotbar()
 	await _test_first_minutes()
 
 	_test_cloud_shade()
@@ -3288,6 +3289,133 @@ func _test_build_menu_model() -> void:
 	main.queue_free()
 
 
+## Quick-build hotbar (#159): most-recent order, Ctrl+1..5, missing-cost message, save round trip.
+func _test_quick_hotbar() -> void:
+	print("Quick hotbar")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 50)
+	var spot := _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(-6, -4))
+	p.start_placing("crate")
+	p._place_at(spot, true)
+	check(p.recent_buildings == (["crate"] as Array[String]), "placing a building puts it in the hotbar")
+	for id: String in ["smelter", "silo", "solar", "battery", "drill"]:
+		p.remember_building(id)
+	check(p.recent_buildings == (["drill", "battery", "solar", "silo", "smelter"] as Array[String]), "the hotbar keeps the last 5, newest first")
+	p.remember_building("silo")
+	check(p.recent_buildings == (["silo", "drill", "battery", "solar", "smelter"] as Array[String]), "placing a listed building moves it to slot 1 without a duplicate")
+	var messages: Array[String] = []
+	p.message.connect(func(text: String) -> void: messages.append(text))
+	p.close_build()
+	p.inventory = Inventory.new(8)
+	for slot in Player.HOTBAR_SIZE:
+		_press_key(KEY_1 + slot, true)
+		await get_tree().process_frame
+		check(p.build_state == Player.BuildState.PLACING and p.placing_id == p.recent_buildings[slot], "Ctrl+%d starts placing slot %d" % [slot + 1, slot + 1])
+		p.close_build()
+	check(messages.size() == Player.HOTBAR_SIZE and messages[0] == Buildings.missing_text("silo", p.inventory), "an unaffordable slot says what is missing")
+	_press_key(KEY_1, false)
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.NONE, "1 without Ctrl leaves the hotbar alone")
+	var co_op_clash := false
+	for slot in Player.HOTBAR_SIZE:
+		for key: Key in BuildMenu.DIGIT_KEYS[2]:
+			var event := InputEventKey.new()
+			event.physical_keycode = key
+			event.pressed = true
+			event.ctrl_pressed = true
+			co_op_clash = co_op_clash or event.is_action("hotbar_%d" % (slot + 1))
+	check(not co_op_clash, "player 2's keypad does not drive the hotbar")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
+	var kept := p.recent_buildings.duplicate()
+	p.recent_buildings.clear()
+	p.from_save(saved)
+	check(p.recent_buildings == kept, "the hotbar survives save and load")
+	saved.erase("recent_buildings")
+	p.from_save(saved)
+	check(p.recent_buildings.is_empty(), "a save without the field loads with an empty hotbar")
+	await _test_hotbar_clicks(main.hud.hotbar, p, messages)
+	await _test_dock_ctrl_digits(p)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Real left clicks, routed by the viewport to the hotbar, on an affordable and an unaffordable slot.
+func _test_hotbar_clicks(hotbar: QuickHotbar, p: Player, messages: Array[String]) -> void:
+	p.close_build()
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 8)  # exactly a crate
+	p.remember_building("silo")
+	p.remember_building("crate")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	messages.clear()
+	_click(hotbar.global_position + hotbar.slot_rect(0).get_center())
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate" and messages.is_empty(), "clicking an affordable slot starts placing it")
+	p.close_build()
+	_click(hotbar.global_position + hotbar.slot_rect(1).get_center())
+	await get_tree().process_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "silo", "clicking an unaffordable slot starts placing it")
+	check(messages == ([Buildings.missing_text("silo", p.inventory)] as Array[String]) and messages[0] != "", "and says what is missing")
+	p.close_build()
+
+
+## With the build dock open a bare digit picks the nth card, Ctrl+digit does not.
+func _test_dock_ctrl_digits(p: Player) -> void:
+	p.recent_buildings.clear()  # so only the dock could react
+	p.open_menu()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_hold_key(KEY_CTRL, true, true)
+	_hold_key(KEY_2, true, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.MENU, "Ctrl+2 does not pick a dock card")
+	_hold_key(KEY_2, false, true)
+	_hold_key(KEY_CTRL, false, false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_hold_key(KEY_2, true, false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == p.menu.card_ids()[1], "a bare 2 still picks the second card")
+	_hold_key(KEY_2, false, false)
+	p.close_build()
+
+
+func _hold_key(key: int, down: bool, ctrl: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key as Key
+	event.ctrl_pressed = ctrl
+	event.pressed = down
+	Input.parse_input_event(event)
+
+
+func _click(at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.global_position = at
+		event.pressed = down
+		get_viewport().push_input(event, true)  # true: `at` is already in viewport coordinates
+
+
+## Sends a key press and release, with or without Ctrl.
+func _press_key(key: int, ctrl: bool) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key as Key
+		event.ctrl_pressed = ctrl
+		event.pressed = down
+		Input.parse_input_event(event)
+
+
 ## The build dock (#158): one slim row at the bottom, 1-9 pick the nth card, sideways scroll, focus.
 func _test_build_dock_layout(menu: BuildMenu, p: Player) -> void:
 	var ids := menu.card_ids()
@@ -3860,6 +3988,7 @@ func _test_build_from_storage() -> void:
 	GameSettings.storage_radius = saved_radius
 	GameSettings.save()
 	p.close_build()  # the ghost must not outlive the test building
+	p.recent_buildings.clear()  # nor may the hotbar
 	Buildings.test_defs.erase("_c10")
 	main.queue_free()
 	await get_tree().process_frame
