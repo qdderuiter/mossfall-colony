@@ -4,6 +4,7 @@ extends Node
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
+## paused=1 gives no input and stops the clock without a menu, e.g. with region=shore.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
@@ -86,6 +87,8 @@ func _ready() -> void:
 		var placed := place_colony(main.world, main.get_node("Logic/Objects/Player1"))
 		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
+		GameClock.set_speed_index(0)
+	elif args.get("paused", "0") == "1":
 		GameClock.set_speed_index(0)
 	elif args.get("demo", "0") == "1":
 		_demo_base(main)

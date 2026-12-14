@@ -2626,6 +2626,8 @@ func _test_colony_capture() -> void:
 	check(counts.get("drone_hub", 0) == 1, "colony layout places the drone hub")
 	var silo: Building = main.world.find_building("silo")
 	check(silo != null and player.global_position.x < silo.global_position.x, "the player stands left of the silo")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.
 func _test_meadow_kit() -> void:
@@ -2836,6 +2838,8 @@ func _test_meadow_colour() -> void:
 	check(mat != null and mat.shader != null, "terrain material has a shader")
 	check(mat.shader.code.contains("MEADOW_OLIVE") and mat.shader.code.contains("quiet"),
 		"terrain shader blends olive, sunny and shaded meadow fields with quiet patches")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 func _test_daylight() -> void:
@@ -2977,6 +2981,8 @@ func _test_player_visibility() -> void:
 			with_overlay += 1
 	check(with_overlay > 0, "the player model has the see-through outline overlay")
 	check(StopgapViews.XRAY_SHADER.code.contains("hint_depth_texture"), "outline shader reads the depth texture")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## #107: small stones and wildflowers along the yard rim and grass patch borders.
 func _test_edge_cover() -> void:
@@ -3642,10 +3648,7 @@ func _validate_seed(world_seed: int) -> void:
 		check(not world.gen.deposits.has(dep) and (not scatter.planted_cells().has(dep) or scatter.cell_is_open(dep)), tag + "mined deposit leaves no stale blocker")
 	var mined := _cover_state(main)
 	var deposits_before := world.gen.deposits.size()
-	for other in get_tree().get_nodes_in_group("players"):  # players that earlier tests left in other scenes
-		if not main.is_ancestor_of(other):
-			other.queue_free()
-	await get_tree().process_frame
+	check(get_tree().get_nodes_in_group("players").all(main.is_ancestor_of), tag + "no earlier test left a run behind")
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(main.save_data()))
 	main.queue_free()
 	await get_tree().process_frame
@@ -5056,6 +5059,14 @@ func _tap_use() -> void:
 		await get_tree().physics_frame
 
 
+## The `node_name` model node the views turn for building `b`.
+func _spinner(views: StopgapViews, b: Building, node_name: String) -> Node3D:
+	for sp: Dictionary in views._spinners[b]:
+		if sp.name == node_name:
+			return sp.node
+	return null
+
+
 ## Pause (#343): every moving thing is started, then the world is paused for 120 frames and must not change.
 func _test_paused_world() -> void:
 	print("Paused world")
@@ -5079,12 +5090,22 @@ func _test_paused_world() -> void:
 	var pulse: PlacePulse = world.terrain_view.get_children().filter(func(n: Node) -> bool: return n is PlacePulse).back()
 	p.inventory.add(Fishing.ROD)
 	p.fishing.cast(world.cell_of(p.global_position) + Vector2i(3, 0))
+	var iron: Array = world.gen.deposits.keys().filter(func(c: Vector2i) -> bool:
+		return world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "")
+	var drill := world.place_building("drill", iron[0]) as Drill
+	var turbine := world.place_building("wind_turbine", _spot_near(world, "wind_turbine", world.gen.spawn_cell))
+	var bit := _spinner(views, drill, "anim_drill_bit")
+	var rotor := _spinner(views, turbine, WindTurbine.ROTOR_NODE)
+	var bit_start := bit.transform
+	var rotor_start := rotor.transform
 	Input.action_press("p1_right")
 	for i in 10:
 		await get_tree().physics_frame
 	main.juice.emit_chunks(far, Color.GRAY)
 	main.juice.record_pickup("regolith", 1, p, false)
 	await get_tree().process_frame
+
+	check(bit.transform != bit_start and rotor.transform != rotor_start, "the drill and the turbine spin before the pause")
 
 	GameClock.set_speed_index(0)
 	await get_tree().process_frame  # let every node see the pause once
@@ -5100,7 +5121,8 @@ func _test_paused_world() -> void:
 			"chunks": [main.juice.active_chunk_count(), main.juice.chunk_position_at(0)],
 			"labels": main.juice.floating_labels().map(func(f: Dictionary) -> float: return f.age),
 			"pulse": [pulse._age, pulse._mat.albedo_color, pulse._quads[0].global_position],
-			"float": views._floats[p].position, "water_and_wind": GameClock.anim_time,
+			"float": views._floats[p].position,
+			"drill_bit": bit.transform, "turbine_rotor": rotor.transform, "water_and_wind": GameClock.anim_time,
 			"goal_poll": main.goals._poll, "clock": GameClock.elapsed}
 	var before: Dictionary = state.call()
 	check(before.chunks[0] > 0 and before.labels.size() > 0, "chunks and a floating label are in flight when paused")
@@ -5110,6 +5132,18 @@ func _test_paused_world() -> void:
 	var after: Dictionary = state.call()
 	for key: String in before:
 		check(before[key] == after[key], "paused for 120 frames: %s is unchanged" % key)
+
+	var strip: AlertStrip = main.hud.alert_strip
+	GameSettings.muted_alerts.clear()
+	var drill_alert := func() -> bool: return strip.shown.rows.any(func(g: Dictionary) -> bool: return g.id == "drill_full")
+	check(not drill_alert.call(), "no drill alert while the drill has room")
+	drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	await get_tree().create_timer(AlertStrip.SCAN_SECONDS * 2.0).timeout
+	check(drill_alert.call(), "the alert strip shows a full drill while paused")
+	drill.take_item(drill.item_id(), Drill.CAPACITY)
+	await get_tree().create_timer(AlertStrip.SCAN_SECONDS * 2.0).timeout
+	check(not drill_alert.call(), "and clears it while paused")
+	await get_tree().physics_frame  # a timer ends late in a frame; resume from the same point as the loop above
 
 	GameClock.set_speed_index(1)
 	await get_tree().physics_frame
@@ -5122,6 +5156,8 @@ func _test_paused_world() -> void:
 	check(resumed.water_and_wind > after.water_and_wind and resumed.water_and_wind - after.water_and_wind < 0.1,
 		"the water and wind clock runs on without a jump")
 	check(player_anim.speed_scale == 1.0, "the colonist animates again")
+	check(resumed.drill_bit != after.drill_bit and resumed.turbine_rotor != after.turbine_rotor,
+		"the drill and the turbine spin again")
 	GameClock.set_speed_index(4)
 	var t := GameClock.anim_time
 	await get_tree().process_frame
