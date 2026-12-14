@@ -127,7 +127,7 @@ try {
         $holder = if (Test-Path $StateFile) { Get-Content -Raw $StateFile } else { 'unknown' }
         Write-Host "Compute slot busy, waiting up to $WaitMinutes min. Current job: $holder"
         try { $owned = $mutex.WaitOne([TimeSpan]::FromMinutes($WaitMinutes)) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
-        if (-not $owned) { $jobExit = 75; Write-Error "Timed out waiting for the compute slot. Do not start a parallel job."; exit 75 }
+        if (-not $owned) { $jobExit = 75; [Console]::Error.WriteLine('Timed out waiting for the compute slot. Do not start a parallel job.'); exit 75 }
     }
     $startedAt = Get-Date
 
@@ -187,16 +187,18 @@ try {
     $jobExit = $proc.ExitCode
     exit $proc.ExitCode
 } finally {
-    $endedAt = Get-Date
-    $waitEnd = if ($startedAt) { $startedAt } else { $endedAt }
-    $entry = [ordered]@{
-        label = $Label; exe = [IO.Path]::GetFileNameWithoutExtension($exePath); queued = $queuedAt.ToString('s')
-        started = if ($startedAt) { $startedAt.ToString('s') } else { $null }; finished = $endedAt.ToString('s')
-        waitMin = [Math]::Round(($waitEnd - $queuedAt).TotalMinutes, 2)
-        runMin = if ($startedAt) { [Math]::Round(($endedAt - $startedAt).TotalMinutes, 2) } else { 0 }
-        exit = $jobExit
-    }
-    try { Add-Content -Encoding UTF8 -Path $HistoryFile -Value ($entry | ConvertTo-Json -Compress) } catch { }  # logging must never fail a job
+    try {  # logging must never fail a job or skip the mutex release
+        $endedAt = Get-Date
+        $waitEnd = if ($startedAt) { $startedAt } else { $endedAt }
+        $entry = [ordered]@{
+            label = $Label; exe = [IO.Path]::GetFileNameWithoutExtension($exePath); queued = $queuedAt.ToString('s')
+            started = if ($startedAt) { $startedAt.ToString('s') } else { $null }; finished = $endedAt.ToString('s')
+            waitMin = [Math]::Round(($waitEnd - $queuedAt).TotalMinutes, 2)
+            runMin = if ($startedAt) { [Math]::Round(($endedAt - $startedAt).TotalMinutes, 2) } else { 0 }
+            exit = $jobExit
+        }
+        Add-Content -Encoding UTF8 -Path $HistoryFile -Value ($entry | ConvertTo-Json -Compress)
+    } catch { }
     if ($owned) {
         Set-Content -Encoding UTF8 $StateFile (@{ label = $Label; finished = (Get-Date).ToString('s'); state = 'idle' } | ConvertTo-Json)
         $mutex.ReleaseMutex()

@@ -6,6 +6,7 @@ Prints a Markdown report; docs/benchmark-workflow.md records the results and how
 """
 import argparse
 import json
+import math
 import os
 import re
 import statistics
@@ -46,7 +47,7 @@ def p90(values: list[float]) -> float:
 	if not values:
 		return 0.0
 	ordered = sorted(values)
-	return round(ordered[min(len(ordered) - 1, int(0.9 * len(ordered)))], 1)
+	return round(ordered[math.ceil(0.9 * len(ordered)) - 1], 1)  # nearest-rank: the 9th of 10
 
 
 def agent_of(pr: dict, issue_titles: dict[int, str]) -> str:
@@ -64,6 +65,8 @@ def pr_report(since: str, until: str) -> list[str]:
 		"--search", f"merged:{since}..{until}", "--json", PR_FIELDS])
 	for pr in prs:
 		pr.update(gh_json(["pr", "view", str(pr["number"]), "--json", PR_DETAIL_FIELDS]))
+	if len(prs) == PR_LIMIT:
+		print(f"Warning: hit the {PR_LIMIT} PR limit, so this window is truncated.\n")
 	linked = {int(m.group(1)) for pr in prs for m in [LINKED_ISSUE.search(pr["body"] or "")] if m}
 	issue_titles = {n: gh_json(["issue", "view", str(n), "--json", "title"])["title"] for n in linked}
 	tickets = [pr for pr in prs if LINKED_ISSUE.search(pr["body"] or "")]
