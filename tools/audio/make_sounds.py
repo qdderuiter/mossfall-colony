@@ -78,6 +78,16 @@ def insects():
     return loopable(x, 0.5)
 
 
+def rain():
+    # a soft hiss with single droplets ticking on top
+    n = noise(8)
+    x = (lowpass(n, 0.35) - lowpass(n, 0.05)) * 0.35
+    drop = chirp(2600, 1400, 0.018)
+    for start in rng.integers(0, len(x) - len(drop), 260):
+        x[start:start + len(drop)] += drop * rng.uniform(0.15, 0.7)
+    return loopable(x, 1.0)
+
+
 def step(bright, thump, dur=0.16):
     n = noise(dur)
     t = np.arange(len(n)) / SR
@@ -96,3 +106,4 @@ for k in range(3):
 for name, b, th in [("dust", 0.25, 0.4), ("grass", 0.45, 0.15), ("rock", 0.8, 0.5), ("sand", 0.15, 0.3)]:
     for v in range(3):
         save("step_%s_%d" % (name, v), step(b * (0.9 + 0.1 * v), th))
+save("rain", rain(), 0.5)  # last, so the clips above keep their random numbers

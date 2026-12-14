@@ -167,10 +167,11 @@ func someone_home() -> bool:
 	return residents.any(func(s) -> bool: return s.at_home)
 
 
-## Windows glow in the evening and at night while a resident is home.
+## Windows glow in the evening, at night and in fog while a resident is home.
 func emission_scale(mat_name: String) -> float:
 	if mat_name == "emit_window":
-		return WINDOW_LIT if GameClock.daylight() < LIT_BELOW and someone_home() else WINDOW_DIM
+		var gloomy := GameClock.daylight() < LIT_BELOW or Weather.intensity_now("fog") > 0.0
+		return WINDOW_LIT if gloomy and someone_home() else WINDOW_DIM
 	return 1.0
 
 

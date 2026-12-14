@@ -17,6 +17,8 @@ uniform float cloud_time = 0.0;  // game seconds (GameClock.elapsed), set by Ter
 uniform sampler2D height_tex : filter_linear, repeat_disable;  // metres, baked by TerrainView (one texel per cell centre)
 uniform float lift = 1.9;  // lights are dimmer on average than the 2D flat colours, so lift the ground to match
 
+uniform float wetness = 0.0;  // 0..1 rain on the ground, set by TerrainView.set_wetness
+
 varying vec2 v_cell;
 
 // --- palette: green and blue, with soft Venus gold in the highlands ---
@@ -345,9 +347,14 @@ void fragment() {
 	// soft broad cloud shade: dims only the ground colour, never the water glints, and fades out with the day
 	float shade = cloud_mask(cell * cell_m, cloud_time) * smoothstep(0.0, 0.35, sun);
 	col *= 1.0 - 0.14 * shade;
+	// rain: soil and grass darken a little, puddles gather in the noise hollows (none on sand or water)
+	float soaked = wetness * (1.0 - is_water) * (1.0 - lw.a);
+	float puddle = soaked * smoothstep(0.54, 0.64, fbm(cell * 0.8 + 57.0, 3));
+	col *= 1.0 - 0.12 * soaked;
+	col = mix(col, col * vec3(0.62, 0.72, 0.85), puddle);
 	// the palette was authored as display colours; Godot 3D wants linear albedo
 	// beaches sit at 0.88 as a display colour, which blows out under a real sun: pull sand down
 	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * (1.0 - 0.5 * lw.a * (1.0 - is_water)) * mix(lift, 1.2, is_water);
-	ROUGHNESS = mix(0.95, 0.12, is_water);
-	SPECULAR = mix(0.2, 0.6, is_water);
+	ROUGHNESS = mix(mix(0.95, 0.12, is_water), 0.18, puddle);
+	SPECULAR = mix(mix(0.2, 0.6, is_water), 0.5, puddle);
 }

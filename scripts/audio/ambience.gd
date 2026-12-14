@@ -1,8 +1,8 @@
 class_name Ambience
 extends Node
 ## Ambient soundscape that follows the player: wind (louder on the highlands),
-## lapping water near lakes and shores, insects by day in green areas, and
-## occasional birdsong. Sounds are synthesised by tools/audio/make_sounds.py.
+## lapping water near lakes and shores, insects by day in green areas,
+## droplets while it rains, and occasional birdsong. Sounds are synthesised by tools/audio/make_sounds.py.
 
 const DIR := "res://assets/audio/"
 const CHECK_INTERVAL := 0.25  # seconds between looking at the surroundings
@@ -12,6 +12,7 @@ const WIND_HIGHLANDS_DB := -9.0
 const WATER_MAX_DB := -8.0
 const SILENT_DB := -60.0
 const INSECT_DB := -22.0
+const RAIN_DB := -12.0  # droplets at full rain
 const BIRD_DB := -17.0
 const BIRD_GAP := Vector2(6.0, 16.0)  # seconds between bird calls
 const FADE_SPEED := 3.0  # dB-per-second factor for smooth volume changes
@@ -22,6 +23,7 @@ var _wind: AudioStreamPlayer
 var _water: AudioStreamPlayer
 var _insects: AudioStreamPlayer
 var _bird: AudioStreamPlayer
+var _rain: AudioStreamPlayer
 var _target_wind := WIND_BASE_DB
 var _target_water := SILENT_DB
 var _target_insects := SILENT_DB
@@ -35,6 +37,7 @@ func _ready() -> void:
 	_wind = _loop("wind", WIND_BASE_DB)
 	_water = _loop("water", SILENT_DB)
 	_insects = _loop("insects", SILENT_DB)
+	_rain = _loop("rain", SILENT_DB)
 	_bird = AudioStreamPlayer.new()
 	_bird.volume_db = BIRD_DB
 	add_child(_bird)
@@ -64,6 +67,8 @@ func _process(delta: float) -> void:
 	_wind.volume_db = lerpf(_wind.volume_db, _target_wind, k)
 	_water.volume_db = lerpf(_water.volume_db, _target_water, k)
 	_insects.volume_db = lerpf(_insects.volume_db, _target_insects, k)
+	_rain.volume_db = lerpf(SILENT_DB, RAIN_DB, Weather.intensity_now("rain"))
+	_rain.stream_paused = GameClock.speed() == 0.0  # the drops hang still on pause, so they are silent too
 	_bird_timer -= delta
 	if _bird_timer <= 0.0:
 		_bird_timer = _rng.randf_range(BIRD_GAP.x, BIRD_GAP.y)

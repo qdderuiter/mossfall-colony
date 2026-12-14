@@ -34,6 +34,10 @@ func is_full() -> bool:
 	return storage.count("water") >= CAPACITY
 
 
+func rain_refill(amount: int) -> void:
+	storage.add("water", mini(amount, CAPACITY - storage.count("water")))
+
+
 func _tick(dt: float) -> void:
 	if is_full():
 		_timer = 0.0

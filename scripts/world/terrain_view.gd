@@ -131,6 +131,11 @@ func set_daylight(light: float) -> void:
 	material.set_shader_parameter("cloud_time", GameClock.elapsed)
 
 
+## Rain puddles and darkened soil and grass, 0 = dry, 1 = full rain.
+func set_wetness(wetness: float) -> void:
+	material.set_shader_parameter("wetness", wetness)
+
+
 ## Ground height in metres at a point given in cell units (a cell centre is x + 0.5). This
 ## samples the same baked texture as the shader, so props placed with it sit on the mesh.
 func height_at(cell_pos: Vector2) -> float:
