@@ -157,6 +157,7 @@ func _ready() -> void:
 	await _test_dead_ends()
 	await _test_always_names()
 	await _test_settler_identity()
+	await _test_settler_jobs()
 	await _test_festival()
 	await _test_alerts()
 	await _test_stats()
@@ -4043,6 +4044,188 @@ func _test_always_names() -> void:
 
 
 ## Settler identity (#175): traits, arrivals with Accept and Wait, the card, old saves.
+## Steps the clock and the settlers together for `seconds` game seconds.
+func _work_for(settlers: Array, seconds: float) -> void:
+	var dt := 0.5
+	for i in int(seconds / dt):
+		GameClock.elapsed += dt
+		for s: Settler in settlers:
+			s.step(dt)
+
+
+func _test_settler_jobs() -> void:
+	print("Settler jobs (#178)")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var colony := world.colony
+	var hud = main.hud
+	var panel: WorkPanel = hud.work_panel
+	var workday := (Settler.WORK_END - Settler.WORK_START) / 24.0 * GameClock.DAY_LENGTH
+	for item: String in Items.ITEMS:  # unlocks the habitat, silo and grow dome
+		world.note_item(item)
+	_set_day_hour(2, 9.0)
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(4, 3))) as Habitat
+	hab.pantry = Habitat.PANTRY_MAX
+	check(hab != null and world.gen.in_bounds(hab.cell), "the job tests have a habitat")
+	check(Jobs.JOBS.keys() == ["technician", "hauler", "farmer", "prospector"] and Jobs.JOBS.values().all(func(r: Dictionary) -> bool: return r.name != "" and r.work.is_valid() and not r.icon.is_empty()), "JOBS has technician, hauler, farmer and prospector, each with a name, icon and behaviour")
+
+	# Auto assignment.
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", hab.cell + Vector2i(4, -2))) as Machine
+	var crew: Array[Settler] = [colony.spawn_settler(hab), colony.spawn_settler(hab), colony.spawn_settler(hab), colony.spawn_settler(hab)]
+	for s in crew:
+		s.traits.clear()
+	colony.rebalance_if_needed()
+	var ids := crew.map(func(s: Settler) -> String: return s.job_id)
+	check(colony.auto_jobs and ids.count("technician") == 1 and ids.count("hauler") == 1 and ids.count("farmer") == 1 and ids.count("prospector") == 1, "auto is on by default: 4 settlers and 1 machine give 1 technician and one of each other job (%s)" % str(ids))
+
+	# The work day.
+	var drill_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "" and (drill_cell.x < 0 or Vector2(c - hab.cell).length() < Vector2(drill_cell - hab.cell).length()):
+			drill_cell = c
+	_work_for(crew, 20.0)
+	check(crew.all(func(s: Settler) -> bool: return not s.at_home), "by day every settler is out")
+	_set_day_hour(2, 20.0)
+	_work_for(crew, 90.0)
+	check(crew.all(func(s: Settler) -> bool: return s.at_home and s.job == null and s.haul.is_empty() and s.prospect == Settler.NO_CELL) and smelter.tended_by == null, "after WORK_END every job stops and the settlers go home")
+	_set_day_hour(3, 6.0)
+	_work_for(crew, 5.0)
+	check(crew.all(func(s: Settler) -> bool: return s.at_home), "before WORK_START nobody works")
+
+	# Hauler: two chosen storages, no drone hub.
+	for s in crew:
+		colony.remove_settler(s)
+	var from := world.place_building("crate", _spot_near(world, "crate", hab.cell + Vector2i(-4, 1)))
+	var to := world.place_building("crate", _spot_near(world, "crate", hab.cell + Vector2i(6, 3)))
+	from.storage.add("iron_plate", 40)
+	var hauler := colony.spawn_settler(hab)
+	hauler.traits.clear()
+	colony.set_auto_jobs(false)
+	hauler.set_job("hauler")
+	panel.open(world)
+	panel.set_route_end(hauler, false, from.cell)
+	panel.set_route_end(hauler, true, to.cell)
+	check(panel.route_boxes.has(hauler) and panel.route_boxes[hauler].size() == 2, "the hauler's row has a From and a To picker")
+	_set_day_hour(4, Settler.WORK_START)
+	_work_for([hauler], workday - 1.0)
+	var moved: int = to.storage.count("iron_plate")
+	var held: int = hauler.cargo.get("count", 0)
+	check(world.find_building("drone_hub") == null and moved >= 10, "a hauler carries at least 10 items between two chosen storages in a day without a drone hub (%d)" % moved)
+	check(moved + held + from.storage.count("iron_plate") == 40, "no item is lost or copied on the way")
+	# Drill to silo, on auto.
+	hauler.drop_job()
+	hauler.return_cargo()
+	world.remove_building(from.cell)
+	world.remove_building(to.cell)
+	world.note_item("iron_plate")
+	var silo := world.place_building("silo", _spot_near(world, "silo", hab.cell + Vector2i(-5, 2)))
+	var drill := world.place_building("drill", drill_cell) as Drill
+	drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	panel.set_route_end(hauler, false, Settler.NO_CELL)
+	panel.set_route_end(hauler, true, Settler.NO_CELL)
+	_set_day_hour(5, Settler.WORK_START)
+	_work_for([hauler], workday - 1.0)
+	check(silo.storage.count(drill.item_id()) >= 10, "on auto a hauler empties a drill into the silo (%d)" % silo.storage.count(drill.item_id()))
+
+	# Farmer.
+	hauler.drop_job()
+	hauler.return_cargo()
+	_set_day_hour(6, 10.0)
+	var dome := world.place_building("grow_dome", _spot_near(world, "grow_dome", hab.cell + Vector2i(-2, 5))) as Machine
+	var farmer := hauler
+	farmer.set_job("farmer")
+	var plain := dome.tend_mult()
+	_work_for([farmer], 60.0)
+	check(farmer.job == dome and farmer.is_tending(dome) and is_equal_approx(dome.tend_mult(), plain * 1.25), "a farmer raises a tended grow dome's output by 25%%")
+	farmer.set_job("technician")
+	check(colony.may_tend(farmer, dome), "without a farmer a technician still tends the dome")
+	var second := colony.spawn_settler(hab)
+	second.set_job("farmer")
+	check(not colony.may_tend(farmer, dome) and colony.may_tend(second, dome) and not colony.may_tend(second, smelter), "with a farmer the technician leaves the dome, and the farmer tends farms only")
+	colony.remove_settler(second)
+	# A technician only helps a linked machine.
+	world.power.legacy_shared_grid = false
+	var lone := world.place_building("smelter", _find_block(world, hab.cell + Vector2i(30, 0), 1, 1)) as Machine
+	world.power.rebuild(world.buildings.values())
+	check(not world.power.is_linked(lone) and not colony.may_tend(farmer, lone), "an unlinked machine is not tended")
+	world.remove_building(lone.cell)
+	world.power.legacy_shared_grid = true
+	world.power.rebuild(world.buildings.values())
+
+	# Work panel: every settler, and a job change within 5 game seconds.
+	var other := colony.spawn_settler(hab)
+	other.set_job("hauler")
+	panel.refresh()
+	check(panel.visible and panel.job_buttons.size() == colony.settlers.size() and panel.job_buttons.values().all(func(d: Dictionary) -> bool: return d.size() == Jobs.JOBS.size()), "the Work panel lists every settler with the four job icons")
+	check(panel.job_buttons[farmer].technician.button_pressed and panel.activity_labels[farmer].text == farmer.activity_text(), "it lights the current job and says what the settler is doing")
+	colony.set_auto_jobs(true)
+	colony.rebalance_if_needed()
+	panel.refresh()
+	panel.job_buttons[farmer].farmer.pressed.emit()
+	check(farmer.job_id == "farmer" and not colony.auto_jobs, "picking a job in the panel sets it and stops auto assignment")
+	_work_for([farmer], 5.0)
+	check(farmer.job == dome, "the new job takes effect within 5 game seconds (%s)" % farmer.activity_text())
+	panel.close()
+	colony.remove_settler(other)
+	main.pause_menu.open()
+	var work_buttons: Array = main.pause_menu._card.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b is NeonButton)
+	check(work_buttons.size() == 1, "the colony card has a Work button")
+	work_buttons[0].pressed.emit()
+	check(panel.visible and not main.pause_menu.is_open, "the Work button leaves the menu and opens the panel")
+	GameClock.set_speed_index(0)
+	panel.close()
+
+	# Prospector: at least one mark a day until none are left in range.
+	farmer.set_job("prospector")
+	var day := 7
+	var every_day := true
+	while colony.next_prospect(farmer) != Settler.NO_CELL and day < 60:
+		_set_day_hour(day, Settler.WORK_START)
+		var before := world.prospected.size()
+		_work_for([farmer], workday - 1.0)
+		every_day = every_day and world.prospected.size() > before
+		day += 1
+	check(every_day and world.prospected.size() > 0 and colony.next_prospect(farmer) == Settler.NO_CELL, "a prospector marks at least one deposit a day until none are left within %d cells (%d marks in %d days)" % [Colony.PROSPECT_RANGE, world.prospected.size(), day - 7])
+	panel.open(world)
+	check(panel.mark_labels.size() > 0 and panel.mark_labels[0].text.contains("cells"), "the marks show in the HUD deposit list (%s)" % (panel.mark_labels[0].text if not panel.mark_labels.is_empty() else ""))
+	panel.close()
+
+	# A job added at run time needs no other file.
+	var ran := [false]
+	Jobs.JOBS["stub"] = {"name": "Stub", "color": Color.WHITE, "icon": [[Vector2.ZERO, Vector2.ONE]],
+		"work": func(_s: Settler, _dt: float) -> bool:
+			ran[0] = true
+			return true}
+	_set_day_hour(day, 10.0)
+	panel.open(world)
+	panel.choose(farmer, "stub")
+	_work_for([farmer], 1.0)
+	check(ran[0] and panel.job_buttons[farmer].size() == 5, "adding a stub job is one row: the settler runs it and the panel offers it")
+	panel.close()
+	Jobs.JOBS.erase("stub")
+
+	# Save and load.
+	farmer.set_job("farmer")
+	var mate := colony.spawn_settler(hab)
+	mate.set_job("hauler")
+	mate.haul_to = silo.cell
+	var marks := world.prospected.size()
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	var back := world.colony.settlers.map(func(s: Settler) -> String: return s.job_id)
+	check(back == ["farmer", "hauler"] and world.colony.settlers[1].haul_to == silo.cell and not world.colony.auto_jobs and world.prospected.size() == marks, "job ids, the route, the switch and the marks are saved (%s)" % str(back))
+	for sd: Dictionary in snap.colony.settlers:
+		for key in ["job", "cargo", "route"]:
+			sd.erase(key)
+	snap.colony.erase("auto_jobs")
+	snap.erase("prospected")
+	world.restore(snap)
+	world.colony.rebalance_if_needed()
+	check(world.colony.settlers.size() == 2 and world.colony.settlers.all(func(s: Settler) -> bool: return s.job_id == "technician"), "an old save keeps its technicians")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 func _test_settler_identity() -> void:
 	print("Settler identity")
 	var ids: Array = SettlerTraits.TRAITS.keys()

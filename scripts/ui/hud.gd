@@ -60,6 +60,7 @@ var goal_overlay: GoalOverlay
 var _weather_label: Label
 var colony_log: ColonyLog
 var settler_card: SettlerCard
+var work_panel: WorkPanel
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
 var juice: Juice
@@ -122,6 +123,8 @@ func _ready() -> void:
 	settler_card.accepted.connect(_on_card_accepted)
 	settler_card.waited.connect(_on_card_waited)
 	add_child(settler_card)
+	work_panel = WorkPanel.new()
+	add_child(work_panel)
 
 
 ## Opens the settler card for `s` (used or clicked); a waiting visitor's card has Accept and Ask to wait.
@@ -198,9 +201,15 @@ func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 func _connect_colony(colony: Colony) -> void:
 	colony.visitor_arrived.connect(_on_visitor_arrived)
 	colony.visitor_asked.connect(_on_visitor_asked)
+	colony.deposit_marked.connect(func(s: Settler, cell: Vector2i) -> void:
+		show_message("%s marked %s" % [s.settler_name, work_panel.mark_text(colony.world, cell)]))
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if work_panel.visible and (event.is_action_pressed("cancel") or event.is_action_pressed("p1_cancel")):
+		work_panel.close()
+		get_viewport().set_input_as_handled()
+		return
 	if settler_card.visible and event.is_action_pressed("cancel"):
 		settler_card.close()
 		get_viewport().set_input_as_handled()

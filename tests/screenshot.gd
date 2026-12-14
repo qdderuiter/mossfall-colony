@@ -11,6 +11,7 @@ extends Node
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
+## work=1 (with settlers=<n>) marks one prospected deposit and opens the Work panel.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
@@ -295,6 +296,8 @@ func _demo_base(main: Node) -> void:
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
 		_demo_card(main, args.get("card", ""))
+		if args.get("work", "0") == "1":
+			_demo_work(main)
 	if args.has("spire"):
 		_demo_spire(main, float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
@@ -358,6 +361,14 @@ func _demo_settlers(main: Node, count: int) -> void:
 	var smelter := world.find_building("smelter")  # the settlers walk over to tend it: frame both
 	var mid := (world.center_of(hab.door_cell()) + (smelter.global_position if smelter else world.center_of(hab.door_cell()))) / 2.0
 	p.global_position = mid + Vector2(0, World.TILE)
+
+
+## Lets the settlers choose jobs, marks one deposit and opens the Work panel.
+func _demo_work(main: Node) -> void:
+	var colony: Colony = main.world.colony
+	colony.rebalance_if_needed()
+	colony.mark_deposit(colony.settlers[0], colony.next_prospect(colony.settlers[0]))
+	main.hud.work_panel.open(main.world)
 
 
 ## Opens the settler card (card=settler) or lets a visitor arrive in the yard and opens its card (card=visitor).
