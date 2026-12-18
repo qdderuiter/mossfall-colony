@@ -2,14 +2,14 @@
 name: Gemini story
 about: UI, HUD, menus, settings, VFX juice, audio, catalogs or Godot visual runtime
 title: "[P2 · NN] [Gemini] "
-labels: ["agent:gemini", "model:gemini-carbon", "effort:medium"]
+labels: ["agent:gemini", "model:gemini-helium", "effort:medium"]
 ---
 
 Replace NN with the next sequence for the chosen priority.
 
 ## Routing
 - **Agent:** Gemini
-- **Provider / Model:** `antigravity` / `gemini-4-carbon` *(use `gemini-4-hydrogen` for small HUD chips/catalogs/tags, or `gemini-4-neon` for complex visual/shader tuning or spatial UI)*
+- **Provider / Model:** `antigravity` / `gemini-helium`
 - **Effort:** `medium` (`thought_level: medium`)
 
 ## Player outcome
