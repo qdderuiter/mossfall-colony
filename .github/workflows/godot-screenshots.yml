@@ -1,0 +1,98 @@
+name: Godot 4.8 sanity screenshots
+
+# Software-rendered sanity captures via xvfb-run + Mesa lavapipe (Vulkan).
+# Good for checking HUD layout, missing meshes, and regressions without locking the owner's PC.
+# Lighting/AA can differ slightly from hardware RX 6650 XT; never use these runs for FPS (#283 stays local).
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "World seed"
+        required: false
+        default: "42"
+        type: string
+      zooms:
+        description: "Comma-separated zooms"
+        required: false
+        default: "1.25,2.0"
+        type: string
+      clean:
+        description: "clean arg (both|true|false)"
+        required: false
+        default: "both"
+        type: string
+      extra_args:
+        description: "Optional extra screenshot.gd args (e.g. demo=1 region=meadow)"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: godot-shots-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GODOT_TAG: "4.8-stable"
+  GODOT_ZIP: "Godot_v4.8-stable_linux.x86_64.zip"
+  GODOT_BIN_NAME: "Godot_v4.8-stable_linux.x86_64"
+  GODOT_DIR: "${{ runner.temp }}/godot-4.8"
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Xvfb and Mesa software Vulkan (lavapipe)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers vulkan-tools libfontconfig1 libxcursor1 libxinerama1 libxrandr2 libxi6 libasound2t64 >/dev/null
+
+      - name: Cache Godot 4.8.0 Linux binary
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.GODOT_DIR }}
+          key: godot-${{ env.GODOT_TAG }}-linux-x86_64
+
+      - name: Download Godot 4.8.0 Linux binary
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$GODOT_DIR"
+          curl -fsSL -o "$GODOT_DIR/$GODOT_ZIP" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/${GODOT_ZIP}"
+          unzip -q -o "$GODOT_DIR/$GODOT_ZIP" -d "$GODOT_DIR"
+          rm -f "$GODOT_DIR/$GODOT_ZIP"
+          chmod +x "$GODOT_DIR/$GODOT_BIN_NAME"
+
+      - name: Cache Godot imported assets
+        uses: actions/cache@v4
+        with:
+          path: .godot/imported
+          key: godot-4.8-imported-${{ hashFiles('assets/**/*', 'scenes/**/*', 'project.godot') }}
+          restore-keys: |
+            godot-4.8-imported-
+
+      - name: Godot headless import
+        run: |
+          "$GODOT_DIR/$GODOT_BIN_NAME" --headless --path . --import --quit
+
+      - name: Capture sanity screenshots
+        run: |
+          mkdir -p ci-shots
+          xvfb-run -a -s "-screen 0 1600x900x24" \
+            "$GODOT_DIR/$GODOT_BIN_NAME" --path . --resolution 1600x900 --fixed-fps 60 \
+            res://tests/screenshot.tscn -- \
+            out=ci-shots/shot.png seed="${{ inputs.seed }}" zooms="${{ inputs.zooms }}" clean="${{ inputs.clean }}" ${{ inputs.extra_args }}
+          ls -lh ci-shots/
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-sanity-shots-${{ github.run_id }}
+          path: ci-shots/*.png
+          retention-days: 14

@@ -1,0 +1,56 @@
+name: Blender headless export
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/blender/**"
+      - ".github/workflows/blender-export.yml"
+  workflow_dispatch:
+    inputs:
+      asset:
+        description: "Asset or group for export_glb.py (e.g. buildings, trees, minerals, deposits, meadow, lods, all)"
+        required: true
+        default: "buildings"
+        type: string
+
+concurrency:
+  group: blender-export-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install headless bpy dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxrender1 libxi6 libxxf86vm1 libxfixes3 libxkbcommon0 libgl1 libsm6 libice6 >/dev/null
+          pip install --quiet --upgrade pip
+          pip install --quiet bpy pillow numpy
+
+      - name: Run headless glTF export
+        run: |
+          ASSET="${{ inputs.asset || 'buildings' }}"
+          echo "Exporting asset group: $ASSET"
+          python tools/blender/export_glb.py --asset "$ASSET"
+          echo "--- Exported model sizes ---"
+          find assets/models -name "*.glb" -printf "%s\t%p\n" | sort -k2
+
+      - name: Upload exported models
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-glb-${{ github.run_id }}
+          path: assets/models/**/*.glb
+          retention-days: 14

@@ -1,12 +1,12 @@
 # Planet Colony Survivor
 
-A cozy colony sim prototype (game logic in 2D, being ported to a 3D view, see `docs/plan-3d-port.md`) made with **Godot 4.7**. You crash-land on a lush alien planet, mine resources and build a colony.
+A cozy colony sim prototype (game logic in 2D, being ported to a 3D view, see `docs/plan-3d-port.md`) made with **Godot 4.8**. You crash-land on a lush alien planet, mine resources and build a colony.
 
 Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 ## Play it
 
-1. Open Godot 4.7.
+1. Open Godot 4.8.
 2. Click **Import**, pick `project.godot` in this folder, then **Import & Edit**.
 3. Press **F5** (or the play button) to run. The game opens on the main menu: pick **Single player**, choose a colonist, then **Launch**.
 
@@ -165,5 +165,5 @@ godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
 
 ## Windows build
 
-`export_presets.cfg` has a "Windows Desktop" preset (Forward+, pck embedded, starts fullscreen). With the 4.7.2 export
+`export_presets.cfg` has a "Windows Desktop" preset (Forward+, pck embedded, starts fullscreen). With the 4.8.0 export
 templates installed: `godot --headless --path . --export-release "Windows Desktop" export/PlanetColonySurvivor.exe`.

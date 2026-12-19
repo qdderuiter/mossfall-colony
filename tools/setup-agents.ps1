@@ -28,6 +28,7 @@ $labels = @{
     'agent:shared' = '7959BD'
     'model:gemini-hydrogen' = '64B5F6'
     'model:gemini-carbon' = '1E88E5'
+    'model:gemini-helium' = '1976D2'
     'model:gemini-neon' = '0D47A1'
     'model:claude-haiku' = 'F4A261'
     'model:claude-sonnet' = 'E76F51'

@@ -1,8 +1,8 @@
 # Working together
 
-Before planning or implementation, check [open issues](https://github.com/qdderuiter/planet-colony-survivor/issues). Work through ready tickets in P1, P2, P3 order, then by numeric sequence. The owner can override routing or priority. Skip trackers, blocked tickets, and existing claims.
+Before planning or implementation, check [open issues](https://github.com/qdderuiter/planet-colony-survivor/issues). Work through **active milestone tickets first** (currently `MVP — Playable Colony & Mood`), then remaining ready tickets in P1, P2, P3 order and numeric sequence. The owner can override routing or priority. Skip trackers, blocked tickets, and existing claims.
 
-**Delegated one ticket?** Read your issue, [Responsibilities](#responsibilities), [Start a session](#start-a-session), [Local compute](#local-compute-coordination-godot--blender-run-locally-only), [Pull request images](#pull-request-images), and the applicable technical notes in [CLAUDE.md](CLAUDE.md) or [Model contract](#model-contract). The coordinator handles backlog and quota. Start with the issue's listed files, search for symbols with `rg`, and open only relevant ranges. In particular, find the relevant `_test_*` function before opening `tests/test_runner.gd`. Narrow reads save quota and keep unrelated logic out of context.
+**Delegated one ticket?** Read your issue, [Responsibilities](#responsibilities), [Start a session](#start-a-session), [Cloud CI & local compute](#cloud-ci-first-godot-480--thin-local-compute), [Pull request images](#pull-request-images), and the applicable technical notes in [CLAUDE.md](CLAUDE.md) or [Model contract](#model-contract). The coordinator handles backlog and quota. Start with the issue's listed files, search for symbols with `rg`, and open only relevant ranges. In particular, find the relevant `_test_*` function before opening `tests/test_runner.gd`. Narrow reads save quota and keep unrelated logic out of context.
 
 ## Responsibilities
 
@@ -16,11 +16,14 @@ For shared assets, Codex supplies the asset and import settings, Gemini wires vi
 
 ## Automatic routing & delegation protocol (T3 Code)
 
-- Use the issue's `## Routing` provider, model, and effort. Match its `agent:*`, `model:*`, and `effort:*` labels. **For the playable MVP, every Gemini ticket uses `antigravity` / `gemini-helium` with `thought_level` and label `model:gemini-helium`.** Keep the ticket's effort. This gives the backlog one Gemini default while keeping separate provider quota available for gameplay and art.
+- Use the issue's `## Routing` provider, model, and effort. Match its `agent:*`, `model:*`, and `effort:*` labels. **GitHub milestone + labels are the sole source of truth for dispatch.** **For the playable MVP, every Gemini ticket uses `antigravity` / `gemini-helium` with `thought_level` and label `model:gemini-helium`.** Keep the ticket's effort. This gives the backlog one Gemini default while keeping separate provider quota available for gameplay and art.
+- **Claude quota pooling (single policy):** `claude-sonnet-5-5` tickets may run on `antigravity` or `claudeAgent` interchangeably—prefer the provider named on the ticket and fall back to the other when rolling or weekly quota runs low.
 - Execute directly when the current session matches. Otherwise check `orchestrator_capabilities` before the first `delegate_task`, use `isolation: "worktree"`, and pass only the issue, files, acceptance checks, and evidence. Use `thought_level` on Antigravity, `effort` on Direct Claude, and `reasoningEffort` on Codex. Changing the coordinator's model replays its history and costs quota.
-- Use up to two active delegates per provider (`antigravity`, `claudeAgent`, `codex`). The owner can raise that to three. Finish open PRs as rolling or weekly quota runs low, and resume the same model after reset. To avoid conflicts, run tickets touching the same hot file one at a time. This applies to `scripts/ui/hud.gd`, `scripts/main.gd`, `tests/test_runner.gd`, `tests/screenshot.gd`, and `README.md`.
+- Use up to two active delegates per provider (`antigravity`, `claudeAgent`, `codex`). The owner can raise that to three. Finish open PRs as rolling or weekly quota runs low, and resume the same model after reset.
+- **Hot-file serialization (across all providers):** run tickets touching the same hot file one at a time. This applies to `scripts/ui/hud.gd` (so two Gemini slots mean at most one `hud.gd` ticket plus one non-HUD ticket), `scripts/main.gd`, `tests/test_runner.gd` (until #357 lands), `tests/screenshot.gd`, and shared core files when overlapping (`items.gd`, `recipes.gd`, `player.gd`, `stopgap_views.gd`). List expected touched files in the claim comment. Only edit `README.md` when controls or player-facing layout actually change.
 - Start at the listed effort. After two test or visual failures due to reasoning complexity, raise it one step and record why in the PR.
-- **Codex mockup gate.** If the highest-priority ready Codex ticket has `needs:mockup` or an unchecked Nano Banana box, start its gate immediately. Send a short brief based on the [art reference](docs/art-direction/reference.png) to `image-generator` (Nano Banana). Show the owner, save the approved PNG under `docs/art-direction/mockups/<issue>.png`, switch to `mockup:approved`, then dispatch. Approval catches art-direction mismatches before expensive asset work.
+- **Assets — cheapest model that meets the reference (MVP first):** start Codex asset tickets at the listed effort; use `gpt-6.1-terra` for single meshes/shaders and `gpt-6.3-astra` only for rigs, multi-clip animation, or cinematics. Record the model and effort in the PR. The first version is playable and matches silhouette, palette, and scale; detail passes are separate later tickets.
+- **Codex mockup gate (active milestone only):** if the highest-priority ready Codex ticket **in the active milestone** has `needs:mockup` or an unchecked Nano Banana box, start its gate immediately. Send a short brief based on the [art reference](docs/art-direction/reference.png) to `image-generator` (Nano Banana). Show the owner, save the approved PNG under `docs/art-direction/mockups/<issue>.png`, switch to `mockup:approved`, then dispatch. Approval catches art-direction mismatches before expensive asset work.
 
 ### Coordinator model choices
 
@@ -40,14 +43,22 @@ One independently testable player outcome, about three listed files, at most thr
 ## Start a session
 
 1. Read the issue and check routing, dependencies, and claims. For a missing dependency, link it, name the required asset/node/behavior, and mark `status:blocked`.
-2. Check `git worktree list` and `git branch -a --list "*<issue>*"`. Resume existing work and cancel duplicates. Otherwise claim with a signed issue comment giving branch, model and effort, add `status:in-progress`, and recheck competing claims. Earliest claim wins. Create one isolated worktree/branch per issue from `origin/main`. Keep the main checkout for playtesting and leave other agents' checkouts alone.
-3. Run the required checks and capture evidence. Link the PR with `Closes #<N>`, keep routing labels, and replace `status:in-progress` with `status:review`.
+2. Check `git worktree list` and `git branch -a --list "*<issue>*"`. Resume existing work and cancel duplicates. Otherwise claim with a signed issue comment giving branch, model, effort, and expected touched files, add `status:in-progress`, and recheck competing claims. Earliest claim wins. Create one isolated worktree/branch per issue from `origin/main`. Keep the main checkout for playtesting and leave other agents' checkouts alone.
+3. **Checkpoint WIP before pausing or hitting quota limits:** commit work-in-progress on the ticket branch with a `[wip]` prefix (never commit `tmp_*.png*` or `__pycache__/`) and push the branch to `origin` so tokens are never stranded uncommitted.
+4. Run the required checks and capture evidence. Link the PR with `Closes #<N>`, keep routing labels, and replace `status:in-progress` with `status:review`.
 
 For a manual setup, `powershell -NoProfile -File tools/setup-agents.ps1` prepares the sibling agent checkouts from the main checkout.
 
-## Local compute coordination (Godot & Blender run locally only)
+## Cloud CI first (Godot 4.8.0) & thin local compute
 
-Run all local Godot imports, headless tests, captures, and Blender renders/exports through `powershell -NoProfile -File tools/local-compute.ps1` on the owner's Windows PC. Its machine-wide lock and dynamic 80% CPU/RAM cap keep parallel sessions from overloading the PC. A busy job queues. If the wrapper fails, report the error rather than bypassing it or debugging the owner's setup.
+Because this repository is public, **free GitHub Actions (`ubuntu-latest`)** handles parallel multi-agent compute instead of queueing on the owner's PC:
+
+- **`.github/workflows/godot-tests.yml`** — runs Godot `4.8-stable` Linux headless `--import` and `tests/test_runner.tscn` on every PR and push to `main`, `claude/**`, `gemini/**`, or `codex/**` (plus manual `workflow_dispatch` with optional `area`). Uploads the full log as an artifact.
+- **`.github/workflows/blender-export.yml`** — runs headless `python tools/blender/export_glb.py --asset <group>` (via `bpy`, `pillow`, `numpy`) when `tools/blender/**` changes or on manual dispatch, uploading exported `.glb` files as artifacts.
+- **`.github/workflows/godot-screenshots.yml`** — manual `workflow_dispatch` sanity captures via `xvfb-run` + Mesa `lavapipe` (software Vulkan). Good for layout/regression checks; lighting/AA can differ from hardware RX 6650 XT and **never** use software captures for FPS (`#283` stays local).
+- **`.github/workflows/repo-hygiene.yml`** — blocks committed `tmp_*.png*` / `__pycache__/` / `*.pyc` on PRs and warns on open non-tracker issues missing routing labels.
+
+**Default agent flow:** edit in your worktree → push branch / open PR → let CI run in parallel → Haiku reviewer checks the CI run and artifacts directly. Use `powershell -NoProfile -File tools/local-compute.ps1` only for local playtesting, `#283` hardware FPS checks, final visual sign-off, or reproducing a CI failure. Its machine-wide lock and dynamic 80% CPU/RAM cap keep the owner's PC responsive when local runs are needed.
 
 ```powershell
 powershell -NoProfile -File tools/local-compute.ps1 -Status
@@ -71,7 +82,7 @@ If unspecified, use `logic` for invisible changes and `visual` for visible ones.
 ## Review and auto-merge
 
 - The author opens the PR and stops. A separate Direct Claude Haiku 5.5 reviewer at medium checks the diff, acceptance, evidence, and mergeability. For images, start with UI After or visual After at 1.25× and inspect other shots if needed.
-- Reuse the author's test run when it names the tested head and intervening `main` changes touch none of the PR files. Otherwise rerun. This avoids holding the shared Godot slot for redundant suites.
+- Reuse the author's passing CI run (or local run) when it names the tested head and intervening `main` changes touch none of the PR files. Otherwise rerun via CI (`workflow_dispatch` or rebase) before holding the local Godot slot.
 - Reviewer posts `APPROVED` or `CHANGES NEEDED` with reasons. On approval, use a merge commit and remove `status:review` and the ticket worktree. If evidence or checks cannot be verified, keep the PR open. Coordinator fixes minor findings and requests a fresh review. Larger fixes go back to the author. Reviewer approval does not replace the owner's mockup gate.
 - Run the full suite on `main` every five merges. If it fails, bisect those five merges.
 
@@ -81,4 +92,4 @@ Use the [art reference](docs/art-direction/reference.png) and existing Blender g
 
 ## Per-ticket routing manifest
 
-The coordinator uses [docs/routing-manifest.md](docs/routing-manifest.md) to review routing. The issue's routing block and labels control dispatch.
+GitHub milestone and labels (`agent:*`, `model:*`, `effort:*`) control dispatch. [docs/routing-manifest.md](docs/routing-manifest.md) is an optional snapshot for review—regenerate it from GitHub issues rather than maintaining it by hand.

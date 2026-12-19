@@ -1,0 +1,53 @@
+name: Repo hygiene
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for scratch screenshots or Python bytecode
+        if: github.event_name == 'pull_request'
+        run: |
+          bad=$(git diff --name-only --diff-filter=ACMR "origin/${{ github.base_ref }}...HEAD" | grep -E '(^|/)tmp_.*\.png(\.import)?$|(^|/)__pycache__/|\.pyc$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Scratch screenshots or Python bytecode committed in this PR:"
+            echo "$bad"
+            exit 1
+          fi
+          echo "No scratch screenshots or .pyc files added."
+
+      - name: Warn on open issues missing routing labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue list --repo "${{ github.repository }}" --state open --limit 300 --json number,title,labels > issues.json
+          python3 - <<'EOF'
+          import json
+          issues = json.load(open("issues.json", encoding="utf-8"))
+          missing = []
+          for i in issues:
+              names = {l["name"] for l in i["labels"]}
+              if "tracker" in names:
+                  continue
+              need = []
+              if not any(n.startswith("agent:") for n in names): need.append("agent:*")
+              if not any(n.startswith("model:") for n in names): need.append("model:*")
+              if not any(n.startswith("effort:") for n in names): need.append("effort:*")
+              if need:
+                  missing.append((i["number"], need, i["title"]))
+          for num, need, title in missing:
+              print(f"::warning::Issue #{num} missing {', '.join(need)}: {title}")
+          print(f"Checked {len(issues)} open issues; {len(missing)} missing routing labels.")
+          EOF
