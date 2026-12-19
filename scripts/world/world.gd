@@ -598,7 +598,11 @@ func remove_building(cell: Vector2i) -> Building:
 		_set_deposit_tile(b.cell)
 		terrain_view.update_deposit(b.cell)
 	building_removed.emit(b)
+	b.collision_layer = 0
+	b.collision_mask = 0
 	b.queue_free()
+	if b.get_parent() != null:
+		b.get_parent().remove_child(b)  # drop its StaticBody2D from physics right away
 	return b
 
 
