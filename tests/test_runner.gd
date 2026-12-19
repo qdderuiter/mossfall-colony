@@ -76,6 +76,8 @@ func _run_tiers(tier: String) -> bool:
 	if run_core:
 		_test_script_error_fails_run()
 		_test_inventory()
+		_test_recipe_helpers()
+		_test_colour_grades()
 
 	if run_art:
 		print("3D models")
@@ -89,6 +91,7 @@ func _run_tiers(tier: String) -> bool:
 		_test_building_data()
 		_test_generation()
 		_test_resources()
+		_test_regolith_findable()
 
 	if run_core or run_features:
 		print("Mining in the real scene")
@@ -103,6 +106,8 @@ func _run_tiers(tier: String) -> bool:
 			await _test_buildings(main)
 			print("Production: recipes, machines, unlocks")
 			await _test_production(main)
+			print("Machine states")
+			_test_machine_states(main)
 			print("Zones: bonuses and grow dome")
 			_test_zone_buildings(main)
 			print("Survival: day, power")
@@ -144,11 +149,11 @@ func _run_tiers(tier: String) -> bool:
 			check(help.visible, "H shows the help text")
 			hud._unhandled_input(key)
 			check(not help.visible, "H hides the help text again")
-			check("Make group" in help.text and "15 Regolith" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
+			check("Make group" in help.text and "15 Rock" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
 			var smelter_def: Dictionary = Buildings.def("smelter").duplicate()
 			smelter_def.cost = {"regolith": 21, "iron_ore": 7}
 			Buildings.test_defs["smelter"] = smelter_def
-			check("21 Regolith" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
+			check("21 Rock" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
 			Buildings.test_defs.clear()
 			await _test_top_bar(main)
 		main.queue_free()
@@ -156,6 +161,8 @@ func _run_tiers(tier: String) -> bool:
 
 	if run_core:
 		await _test_drill()
+		_test_purity_maps()
+		await _test_purity_and_tiers()
 		await _test_colony()
 		await _test_home_upgrades()
 		await _test_save()
@@ -265,6 +272,26 @@ func _test_generation() -> void:
 		check(region_count.has(WorldGen.Region.LAKE) and region_count.has(WorldGen.Region.JUNGLE) and region_count.has(WorldGen.Region.HIGHLANDS), "seed %d: lakes, jungle and highlands exist" % s)
 
 	_check_organic_placement()
+
+
+## A new player can tell which deposits give regolith and finds some beside the pod.
+func _test_regolith_findable() -> void:
+	check(Items.deposit_name("rock") == "Rock", "a rock deposit is labelled Rock")
+	var short_seeds: Array[int] = []
+	for s in range(1, 21):
+		var g := WorldGen.new().generate(s)
+		var rocks := 0
+		for c: Vector2i in g.deposits:
+			if g.deposits[c].type == "rock" and Vector2(c).distance_to(Vector2(g.spawn_cell)) <= 10.0:
+				rocks += 1
+		if rocks < 2:
+			short_seeds.append(s)
+	check(short_seeds.is_empty(), "seeds 1..20 have at least 2 rock deposits within 10 cells of spawn (short: %s)" % [short_seeds])
+	var hint := ""
+	for goal in Goals.GOALS:
+		if goal.id == "mine_regolith":
+			hint = goal.hint
+	check(hint.contains("nearby rocks"), "the first goal says to mine the nearby rocks")
 
 
 func _test_resources() -> void:
@@ -487,7 +514,7 @@ func _test_build_menu(main: Node) -> void:
 	p.inventory.add("regolith", 3)
 	var lines := Buildings.cost_lines("crate", p.inventory)
 	check(lines.size() == 1 and lines[0].have == 3 and lines[0].need == 8 and not lines[0].ok, "cost lines show have and need and flag a shortage")
-	check(Buildings.missing_text("crate", p.inventory) == "Need 5 more Regolith", "missing_text names the shortfall")
+	check(Buildings.missing_text("crate", p.inventory) == "Need 5 more Rock", "missing_text names the shortfall")
 	p.inventory.add("regolith", 5)
 	check(Buildings.cost_lines("crate", p.inventory)[0].ok and Buildings.missing_text("crate", p.inventory) == "", "costs update live as the inventory changes")
 	p.inventory = inv_before
@@ -656,7 +683,7 @@ func _test_placement(main: Node) -> void:
 	check(p.ghost_error() == "" and p.ghost_valid(), "a free cell with enough regolith gives a valid ghost")
 	var poor := p.inventory
 	p.inventory = Inventory.new(8)
-	check(p.ghost_error() == "Need 8 more Regolith" and not p.ghost_valid(), "a missing cost makes the ghost invalid and says why")
+	check(p.ghost_error() == "Need 8 more Rock" and not p.ghost_valid(), "a missing cost makes the ghost invalid and says why")
 	p.inventory = poor
 	# A mouse cell far away falls back to the facing cell; a near one wins.
 	var here := world.cell_of(p.global_position)
@@ -1071,6 +1098,7 @@ func _test_zone_buildings(main: Node) -> void:
 	check(world.placement_error("vein_extractor", plain) == "Needs a vein zone", "extractor can't be placed outside a vein")
 	check(empty != Vector2i(-1, -1), "extractor can be placed inside the iron vein")
 	var ext := world.place_building("vein_extractor", empty) as VeinExtractor
+	vein["purity"] = "normal"  # this test counts ore at the base rate
 	world.power.ratio = 1.0
 	for i in 60:
 		ext._tick(0.25)
@@ -1230,6 +1258,52 @@ func _test_production(main: Node) -> void:
 	check(p.panel_machine == null, "recipe panel closes")
 	for c in [c1, c2, c3]:
 		world.remove_building(c)
+
+
+func _test_machine_states(main: Node) -> void:
+	var world: World = main.world
+	var cell := _free_cell_near(world, world.gen.spawn_cell + Vector2i(14, 0), [])
+	var sm := world.place_building("smelter", cell) as Machine
+	var prev_ratio := world.power.ratio
+	var prev_legacy := world.power.legacy_shared_grid
+
+	# IDLE: no recipe selected while powered
+	world.power.ratio = 1.0
+	sm.recipe = ""
+	check(sm.status_state() == Building.State.IDLE, "machine with no recipe reports IDLE")
+
+	# NO_INPUT: recipe selected, powered, missing input
+	sm.recipe = "iron_plate"
+	sm.inputs.clear()
+	check(sm.status_state() == Building.State.NO_INPUT, "machine without inputs reports NO_INPUT")
+
+	# RUNNING: recipe selected, powered, has inputs and output room
+	sm.inputs["iron_ore"] = 2
+	check(sm.status_state() == Building.State.RUNNING, "powered machine with inputs and room reports RUNNING")
+
+	# RUNNING: half power still runs (only NO_POWER at 0 or unlinked)
+	world.power.ratio = 0.5
+	check(sm.status_state() == Building.State.RUNNING, "half-power machine with inputs and room reports RUNNING")
+
+	# OUTPUT_FULL: recipe selected, powered, has inputs, output at cap
+	world.power.ratio = 1.0
+	sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
+	check(sm.status_state() == Building.State.OUTPUT_FULL, "machine with full output reports OUTPUT_FULL")
+
+	# NO_POWER: zero power ratio on a powered grid
+	world.power.ratio = 0.0
+	check(sm.status_state() == Building.State.NO_POWER, "machine with zero power ratio reports NO_POWER")
+
+	# NO_POWER: unlinked from any power source
+	world.power.ratio = 1.0
+	world.power.legacy_shared_grid = false
+	world.power.rebuild(world.buildings.values())
+	check(sm.status_state() == Building.State.NO_POWER, "unlinked machine reports NO_POWER")
+
+	world.power.legacy_shared_grid = prev_legacy
+	world.power.ratio = prev_ratio
+	world.power.rebuild(world.buildings.values())
+	world.remove_building(cell)
 
 
 func _test_logistics(main: Node) -> void:
@@ -1712,6 +1786,7 @@ func _test_drill() -> void:
 	check(spots.size() == 2, "two iron deposits to put drills on")
 	var drill := world.place_building("drill", spots[0]) as Drill
 	var other := world.place_building("drill", spots[1]) as Drill
+	world.gen.purity[spots[0]] = "normal"  # this test counts ore at the base rate
 	var bit := "anim_drill_bit"
 	world.power.ratio = 1.0
 	check(drill.spin_speed(bit) == Drill.SPIN_SPEED and Drill.SPIN_SPEED == 6.0, "an untended drill spins its bit at 6 at full power")
@@ -1820,6 +1895,128 @@ func _test_home_upgrades() -> void:
 	world.upgrade_building(old)
 	check(tracker.is_done("raise_lodge"), "the first lodge completes Raise a Lodge")
 	check(Buildings.counts_as("lodge", "habitat") and not Buildings.counts_as("habitat", "lodge") and tracker._built(["habitat"]) == 1, "a lodge still counts as a habitat for goals")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Deposit and vein purity over 20 seeds: deterministic, the split, richer deeper in, no poor iron at the start.
+func _test_purity_maps() -> void:
+	print("Purity maps")
+	var count := {"poor": 0, "normal": 0, "rich": 0}
+	var deep := [0, 0]  # [rich, all] in highlands and veins
+	var open := [0, 0]
+	var poor_start: Array[int] = []
+	for s in range(1, 21):
+		var gen := WorldGen.new().generate(s)
+		for c: Vector2i in gen.purity:
+			var p: String = gen.purity[c]
+			count[p] += 1
+			var bucket: Array = deep if gen.region_at(c) == WorldGen.Region.HIGHLANDS or gen.zone_at(c).get("type", "") == "vein" else open
+			bucket[0] += 1 if p == "rich" else 0
+			bucket[1] += 1
+		for c: Vector2i in gen.deposits:
+			if gen.deposits[c].type == "iron" and c.distance_to(gen.spawn_cell) <= 20.0 and gen.purity_at(c) == "poor":
+				poor_start.append(s)
+		for y in range(-20, 21):
+			for x in range(-20, 21):
+				var c := gen.spawn_cell + Vector2i(x, y)
+				if Vector2(x, y).length() <= 20.0 and gen.zone_at(c).get("ore", "") == "iron" and gen.vein_purity_at(c) == "poor":
+					poor_start.append(s)
+		if s == 1:
+			var again := WorldGen.new().generate(s)
+			check(again.purity == gen.purity and again.zones == gen.zones, "the same seed gives the same deposit and vein purities")
+			check(gen.purity.size() == gen.deposits.keys().filter(func(c: Vector2i) -> bool: return not Items.is_tree(gen.deposits[c].type)).size(),
+				"every deposit but the trees has a purity")
+	var total: float = count.poor + count.normal + count.rich
+	var split := [count.poor / total, count.normal / total, count.rich / total]
+	print("    poor %.3f, normal %.3f, rich %.3f" % split)
+	check(absf(split[0] - 0.25) < 0.03 and absf(split[1] - 0.55) < 0.04 and absf(split[2] - 0.20) < 0.03, "split is about 25/55/20 over 20 seeds")
+	check(float(deep[0]) / deep[1] > float(open[0]) / open[1] + 0.1, "rich deposits are commoner in highlands and veins")
+	check(poor_start.is_empty(), "no poor iron within 20 cells of the pod on 20 seeds %s" % [poor_start])
+
+
+## Items a drill or extractor makes from `ticks` base intervals.
+func _made_in(b: Building, ticks: int, interval: float) -> int:
+	b.storage.clear()
+	b.set("_timer", 0.0)
+	for i in ticks:
+		b._tick(interval)
+	return b.storage.count(b.item_id())
+
+
+## Purity multipliers on drills and extractors, where it shows, the Mk2 and Mk3 upgrades and saves.
+func _test_purity_and_tiers() -> void:
+	print("Purity and drill tiers")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	world.power.ratio = 1.0
+	var c := Vector2i(-1, -1)
+	for spot: Vector2i in world.gen.deposits:
+		if world.gen.deposits[spot].type == "iron" and world.placement_error("drill", spot) == "":
+			c = spot
+			break
+	world.gen.purity[c] = "rich"
+	check(world.deposit_label(c) == "Iron deposit (rich)" and main.hud._name_at(world, c).name == "Iron deposit (rich)", "the deposit tag shows the purity")
+	var drill := world.place_building("drill", c) as Drill
+	var mults := {"poor": 4, "normal": 8, "rich": 16}
+	for p: String in mults:
+		world.gen.purity[c] = p
+		check(_made_in(drill, 8, Drill.INTERVAL) == mults[p], "a %s deposit makes %d ore where normal makes 8" % [p, mults[p]])
+		check(drill.info_text().contains("%s x%.1f" % [p, WorldGen.PURITY[p].mult]), "the drill card shows %s (%s)" % [p, drill.info_text()])
+
+	world.gen.purity[c] = "normal"
+	drill.storage.clear()
+	drill.storage.add("iron_ore", 3)
+	player.inventory.clear()
+	check(drill.use_hint(player).contains("Q: Drill Mk2"), "the hint offers Mk2 (%s)" % drill.use_hint(player))
+	check(drill.prev_interact(player).begins_with("Need") and drill.id == "drill", "no upgrade without the parts")
+	for item: String in {"circuit": 2, "frame": 1}:
+		player.inventory.add(item, {"circuit": 2, "frame": 1}[item])
+	drill.prev_interact(player)
+	check(drill.id == "drill_mk2" and world.building_at(c) == drill and drill.storage.count("iron_ore") == 3, "Mk2 is the same drill in place, ore kept")
+	check(player.inventory.count("circuit") == 0 and player.inventory.count("frame") == 0, "the circuits and frame are used up")
+	check(drill.power_use() == 4.0 and _made_in(drill, 8, Drill.INTERVAL) == 12, "Mk2 makes 50% more and draws 4 power")
+	check(Buildings.counts_as("drill_mk2", "drill") and SettlerTraits.tend_bonus(["steady_hands"] as Array[String], "drill_mk2") > 0.0,
+		"a Mk2 still counts as a drill")
+	drill.storage.clear()
+	drill.storage.add("iron_ore", 3)
+	var mk3: Dictionary = Buildings.upgrade_of("drill_mk2").cost
+	for item: String in mk3:
+		player.inventory.add(item, mk3[item])
+	drill.prev_interact(player)
+	check(drill.id == "drill_mk3" and drill.storage.count("iron_ore") == 3 and mk3.keys().all(func(i: String) -> bool: return player.inventory.count(i) == 0),
+		"Mk3 upgrades in place, keeps the ore and uses the parts")
+	check(drill.power_use() == 6.0 and _made_in(drill, 8, Drill.INTERVAL) == 16, "Mk3 makes twice as much and draws 6 power")
+	check(drill.prev_interact(player) == "" and not drill.use_hint(player).contains("Q:"), "Mk3 is the last tier")
+	check(drill.build_cost() == {"regolith": 10, "iron_plate": 4, "circuit": 6, "frame": 3, "power_cell": 1}, "removal returns every part (%s)" % drill.build_cost())
+
+	world.note_item("aluminium")
+	var at := Vector2i(-1, -1)
+	for z in world.gen.zones:
+		if z.type != "vein" or at.x >= 0:
+			continue
+		for dy in range(-6, 7):
+			for dx in range(-6, 7):
+				if at.x < 0 and world.placement_error("vein_extractor", z.centre + Vector2i(dx, dy)) == "":
+					at = z.centre + Vector2i(dx, dy)
+	var extractor := world.place_building("vein_extractor", at) as VeinExtractor
+	var zone := world.gen.zone_at(at)
+	for p: String in mults:
+		zone["purity"] = p
+		check(_made_in(extractor, 8, VeinExtractor.INTERVAL) == mults[p], "an extractor on a %s vein makes %d where normal makes 8" % [p, mults[p]])
+	check(extractor.info_text().contains("rich x2.0"), "the extractor card shows the vein's purity (%s)" % extractor.info_text())
+
+	world.gen.purity[c] = "rich"
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	var loaded := world.building_at(c) as Drill
+	check(loaded != null and loaded.id == "drill_mk3" and loaded.storage.count("iron_ore") == 16 and not world.gen.flat_purity, "a Mk3 and purity survive a save")
+	snap.erase("purity")
+	world.restore(snap)
+	loaded = world.building_at(c) as Drill
+	check(loaded.purity() == "normal" and (world.building_at(at) as VeinExtractor).purity() == "normal", "a save from before purity loads as normal")
+	check(JSON.parse_string(JSON.stringify(world.snapshot())).purity == false, "and stays normal when saved again")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -2341,14 +2538,14 @@ func _test_goals() -> void:
 	for i in 10:
 		world.deposit_mined.emit(Vector2i.ZERO, "regolith")
 	check(tracker.is_done("mine_regolith") and finished == ["mine_regolith"], "mining 10 regolith ticks goal 1")
-	check(hud.goal_overlay.toast_text() == "Goal done: Mine 10 regolith", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
+	check(hud.goal_overlay.toast_text() == "Goal done: Mine 10 rock", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
 	check(tracker.day_done("mine_regolith") == 1, "the log records the day a goal was done")
 
 	var before: int = pod.storage.count("regolith")
 	var smelter_cell := _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-4, 3))
 	var smelter := world.place_building("smelter", smelter_cell) as Machine
 	check(tracker.is_done("build_smelter") and pod.storage.count("regolith") == before + 4, "building a smelter ticks goal 3 and pays 4 regolith into the crash pod")
-	check(hud.goal_overlay.toasts.size() == 2 and "+4 regolith" in hud.goal_overlay.toasts[1].text, "the toast names the reward")
+	check(hud.goal_overlay.toasts.size() == 2 and "+4 rock" in hud.goal_overlay.toasts[1].text, "the toast names the reward")
 	var made: Array = []
 	world.item_made.connect(func(item: String, n: int) -> void: made.append([item, n]))
 	smelter.recipe = "iron_plate"
@@ -2694,6 +2891,40 @@ func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
 		check(closed, clip + " loops with matching end poses")
 	_check_colonist_stride(rig, ap)
 	_check_colonist_pick(model, rig, ap)
+	_check_colonist_motion(model, rig, ap)
+
+
+func _check_colonist_motion(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const DIRECTIONS := 16
+	const DT := 1.0 / COLONIST_FPS
+	var motion := StopgapViews.PlayerMotion.new()
+	var smooth := true
+	for index in range(1, DIRECTIONS + 1):
+		var yaw := TAU * index / DIRECTIONS
+		var velocity := Vector2(sin(yaw), cos(yaw)) * Player.SPEED
+		var gap := angle_difference(model.rotation.y, yaw)
+		for frame in COLONIST_FPS / 2:
+			motion.update(model, ap, velocity, Vector2.DOWN, false, DT)
+			ap.advance(DT)
+			if frame == 0:
+				var remaining := angle_difference(model.rotation.y, yaw)
+				smooth = smooth and remaining > 0.0 and remaining < gap
+		smooth = smooth and absf(angle_difference(model.rotation.y, yaw)) < deg_to_rad(1.0)
+	check(smooth, "colonist eases through 16 headings including diagonals and the yaw wrap")
+	motion.update(model, ap, Vector2.DOWN * Player.SPEED / 2, Vector2.DOWN, false, DT)
+	check(is_equal_approx(ap.speed_scale, 0.5), "half speed halves the walk cadence")
+	motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+	check(ap.current_animation == "walk" and ap.speed_scale > 0 and ap.speed_scale < 0.5, "release carries a slowing step")
+	var blended := false
+	for frame in COLONIST_FPS:
+		var walking := ap.current_animation == "walk"
+		var head := _joint_position(rig, "anim_head")
+		motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+		if walking and ap.current_animation == "idle":
+			ap.advance(0)
+			blended = head.distance_to(_joint_position(rig, "anim_head")) < JOINT_TOLERANCE
+		ap.advance(DT)
+	check(blended and ap.current_animation == "idle" and ap.speed_scale == 1.0, "walk blends into normal idle without a pose pop")
 
 
 func _check_colonist_pick(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
@@ -2725,7 +2956,7 @@ func _joint_position(rig: Skeleton3D, joint: String) -> Vector3:
 
 func _check_colonist_stride(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 	const CONTACT_FRAMES := 4  # on each side of mid-stance
-	const BLEND := 0.15  # StopgapViews._sync_players
+	const BLEND := StopgapViews.CLIP_BLEND
 	ap.play("idle")
 	ap.advance(0)
 	var idle_head := _joint_position(rig, "anim_head")
@@ -3521,7 +3752,7 @@ func _test_build_menu_model() -> void:
 	check(not "drill" in ids and not "solar" in ids and not "shore_pump" in ids, "buildings that need plates wait until a plate was seen")
 	check(not "silo" in ids and not "battery" in ids and not "refinery" in ids, "later buildings stay hidden until their item is seen")
 	var entry: Dictionary = menu.entries()[ids.find("crate")]
-	check(not entry.affordable and entry.missing == "Need 8 more Regolith", "an unaffordable entry says what is missing")
+	check(not entry.affordable and entry.missing == "Need 8 more Rock", "an unaffordable entry says what is missing")
 	p.inventory.add("regolith", 8)
 	entry = menu.entries()[menu.card_ids().find("crate")]
 	check(entry.affordable and entry.missing == "", "the same entry is affordable once the items are there")
@@ -4040,7 +4271,7 @@ func _test_build_from_storage() -> void:
 	crate.storage.add("regolith", 10)
 	p.start_placing("_c10")
 	p.cursor_cell = far
-	check(p.ghost_error() == "Need 6 more Regolith (no crate or silo within 10 cells has enough)",
+	check(p.ghost_error() == "Need 6 more Rock (no crate or silo within 10 cells has enough)",
 		tag + "11 cells from the only crate fails and says why (%s)" % p.ghost_error())
 	p.place_here()
 	check(world.building_at(far) == null and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
@@ -6079,6 +6310,55 @@ func _test_build_ghost_cost() -> void:
 	var laid := TagLayout.resolve([building_tag, ghost_tag], [dock], Rect2(Vector2.ZERO, view))
 	check(not laid[1].intersects(dock) and not laid[1].intersects(laid[0]),
 		"ghost tag clears bottom dock and nearby building tag (%s, %s, %s)" % [laid[0], laid[1], dock])
+
+
+func _test_recipe_helpers() -> void:
+	print("Recipe helpers")
+	var circuit := Recipes.raw_needs("circuit")
+	check(
+		circuit == {"copper_ore": 2, "gold_ore": 2, "regolith": 2, "salt": 1},
+		"raw_needs(circuit) expands nested recipes with batch ceiling (%s)" % [circuit]
+	)
+	var circuit_2 := Recipes.raw_needs("circuit", 2)
+	check(
+		circuit_2 == {"copper_ore": 3, "gold_ore": 4, "regolith": 4, "salt": 2},
+		"raw_needs(circuit, 2) shares copper_wire batch output (%s)" % [circuit_2]
+	)
+	check(
+		Recipes.raw_needs("circuit", 1, {"circuit": true}) == {"circuit": 1}
+		and Recipes.raw_needs("circuit", 1, {"copper_wire": true}) == {"copper_wire": 3, "gold_ore": 2, "regolith": 2, "salt": 1}
+		and Recipes.raw_needs("iron_ore", 5) == {"iron_ore": 5}
+		and Recipes.raw_needs("circuit", 0) == {},
+		"raw_needs handles cycles, raw items, and non-positive counts"
+	)
+	var glass_users := Recipes.used_in("glass")
+	check(
+		glass_users == ["circuit", "hull_panel", "focus_lens"]
+		and Recipes.used_in("iron_ore") == ["iron_plate"]
+		and Recipes.used_in("tool_mk3").is_empty(),
+		"used_in returns every recipe using an item in table order (%s)" % [glass_users]
+	)
+
+
+func _test_colour_grades() -> void:
+	var names := ["dawn", "noon", "dusk", "night", "rain", "fog", "storm"]
+	var grades: Array[Environment] = []
+	var valid := true
+	for grade_name: String in names:
+		var grade := load("res://resources/grades/%s.tres" % grade_name) as Environment
+		if grade == null:
+			valid = false
+		else:
+			grades.append(grade)
+	for first: Environment in grades:
+		for second: Environment in grades:
+			for weight: float in [0.0, 0.5, 1.0]:
+				var blended := WorldLight.blend_grades(first, second, weight)
+				var exposure := blended.tonemap_exposure
+				var tint := blended.ambient_light_color
+				valid = valid and is_finite(exposure) and exposure >= 0.0 and exposure <= 16.0
+				valid = valid and is_finite(tint.r) and is_finite(tint.g) and is_finite(tint.b)
+	check(valid and grades.size() == names.size(), "colour grades load and blend with finite tint and bounded exposure")
 
 
 ## #230: waypoint beacons and fast travel.
