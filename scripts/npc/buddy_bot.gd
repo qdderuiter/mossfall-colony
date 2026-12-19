@@ -142,8 +142,8 @@ func empty_into_crate() -> String:
 		return "%s's bag is empty" % buddy_name
 	var here: Array[Vector2i] = [world.cell_of(global_position)]
 	var moved := 0
-	for b in Logistics.build_storages(world, here, CRATE_RANGE):
-		if b.id == "crate":
+	for b in Logistics.build_storages(world, here):  # map-wide, so the range is checked here
+		if b.id == "crate" and Logistics.cell_gap(here, b.cells()) <= CRATE_RANGE:
 			moved += bag.transfer_all_to(b.storage)
 	return "%s dropped %d items into a crate" % [buddy_name, moved] if moved > 0 else "No crate with room within %d cells" % CRATE_RANGE
 
