@@ -2472,8 +2472,32 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 		id + " shows its facet colours")
 
 
+# Triangle counts before the #282 detail pass, measured from the exported indices.
+const BUILDING_BASE_TRIANGLES := {"solar": 916, "silo": 10228, "smelter": 4660, "battery": 3808, "crate": 1872}
+const BUILDING_DETAIL_LIMIT := 1.5
+const SILO_FOOTPRINT := Vector2i(2, 2)
+const BUILDING_ANCHORS := {"solar": "anim_panel", "silo": "lamp_pad", "smelter": "lamp_furnace", "battery": "lamp_battery"}
+const GROUND_TOLERANCE_M := 0.001
+
+
+func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
+	if id in BUILDING_ANCHORS:
+		check(model.find_child(BUILDING_ANCHORS[id], true, false) != null, id + " keeps its effect anchor")
+	var cells := SILO_FOOTPRINT if id == "silo" else Vector2i.ONE
+	check(Buildings.size_of(id, 0) == cells, id + " keeps its placement footprint")
+	var half_extent := cells.x * Space.CELL_M / 2.0
+	check(absf(box.position.y) < GROUND_TOLERANCE_M and absf(box.position.x) <= half_extent and absf(box.end.x) <= half_extent
+		and absf(box.position.z) <= half_extent and absf(box.end.z) <= half_extent, id + " fits its ground-centred footprint")
+	var vertices := 0
+	for part in ModelLoader.mesh_instances(model):
+		vertices += part.mesh.get_faces().size()
+	# get_faces returns three vertices per triangle, including shared corners.
+	check(vertices <= 3 * BUILDING_BASE_TRIANGLES[id] * BUILDING_DETAIL_LIMIT, id + " stays within 1.5x its triangle count")
+
+
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
 	var paths: Array[String] = []
 	for t: String in Items.DEPOSITS:
 		paths.append(Items.model_path(t))
@@ -2499,7 +2523,9 @@ func _test_models() -> void:
 			box = box.merge(bounds) if box.has_volume() else bounds
 		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
 		var id := path.get_file().get_basename()
-		if id == "drone_hub":
+		if id in BUILDING_BASE_TRIANGLES:
+			_check_building_detail(m, box, id)
+		elif id == "drone_hub":
 			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
 			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
 		elif id == "drone":
