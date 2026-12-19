@@ -83,6 +83,7 @@ func _run_tiers(tier: String) -> bool:
 	if run_art:
 		print("3D models")
 		_test_models()
+		_test_luminant_hart()
 		_test_model_lods()
 		_test_meadow_kit()
 		_test_palm_wind()
@@ -2908,6 +2909,49 @@ func _test_models() -> void:
 ## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
 const COLONIST_FPS := 60
 const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+
+
+func _test_luminant_hart() -> void:
+	const HART := preload("res://tests/hart_demo.gd")
+	const STANDING_HEIGHT := 5.0 # 2.5 standing colonists, including the crown
+	var model := ModelLoader.instance(HART.MODEL)
+	add_child(model)
+	var ap := ModelLoader.find_animation_player(model)
+	var rig := model.find_child("*Skeleton*", true, false) as Skeleton3D
+	var meshes := ModelLoader.mesh_instances(model)
+	var loaded := ap != null and rig != null and not meshes.is_empty() and meshes[0].skin != null
+	check(loaded, "Hart loads with a skinned model and animation player")
+	if not loaded:
+		model.free()
+		return
+	var bounds := meshes[0].get_aabb()
+	check(absf(bounds.position.y) < 0.01 and absf(bounds.end.y - STANDING_HEIGHT) < 0.1, "Hart is grounded at 2.5 colonists tall")
+	for side in ["r", "l"]:
+		for part in ["neck_", "nape_", "head_", "ear_%s_r" % side, "ear_%s_l" % side]:
+			var joint: String = "anim_" + part + (side if part.ends_with("_") else "")
+			if rig.find_bone(joint) < 0:
+				check(false, "Hart joint missing " + joint)
+				model.free()
+				return
+	for clip in HART.CLIPS:
+		if not ap.has_animation(clip):
+			check(false, "Hart clip missing " + clip)
+			model.free()
+			return
+		ap.play(clip)
+		ap.advance(0.1)
+		check(ap.is_playing() and ap.current_animation == clip and ap.get_animation(clip).loop_mode == Animation.LOOP_LINEAR, "Hart plays and loops " + clip)
+	ap.play("grazing")
+	ap.advance(0.0)
+	var start := _joint_position(rig, "anim_head_l")
+	var lookout := rig.find_bone("anim_head_r")
+	var facing := rig.get_bone_global_pose(lookout).basis
+	ap.advance(ap.current_animation_length * 0.5)
+	var feeding := _joint_position(rig, "anim_head_l")
+	var watching := _joint_position(rig, "anim_head_r")
+	check(start.y - feeding.y > 2.0 and watching.y - feeding.y > 2.0, "Hart lowers one neck independently to graze")
+	check(facing.z.angle_to(rig.get_bone_global_pose(lookout).basis.z) > deg_to_rad(15), "Hart lookout turns while the other head feeds")
+	model.free()
 
 
 func _check_colonist_suit(model: Node3D) -> void:
