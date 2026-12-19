@@ -145,11 +145,11 @@ func _run_tiers(tier: String) -> bool:
 			check(help.visible, "H shows the help text")
 			hud._unhandled_input(key)
 			check(not help.visible, "H hides the help text again")
-			check("Make group" in help.text and "15 Regolith" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
+			check("Make group" in help.text and "15 Rock" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
 			var smelter_def: Dictionary = Buildings.def("smelter").duplicate()
 			smelter_def.cost = {"regolith": 21, "iron_ore": 7}
 			Buildings.test_defs["smelter"] = smelter_def
-			check("21 Regolith" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
+			check("21 Rock" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
 			Buildings.test_defs.clear()
 			await _test_top_bar(main)
 		main.queue_free()
@@ -269,7 +269,7 @@ func _test_generation() -> void:
 
 ## A new player can tell which deposits give regolith and finds some beside the pod.
 func _test_regolith_findable() -> void:
-	check(Items.deposit_name("rock") == "Rock (regolith)", "a rock deposit's label says it yields regolith")
+	check(Items.deposit_name("rock") == "Rock", "a rock deposit is labelled Rock")
 	var short_seeds: Array[int] = []
 	for s in range(1, 21):
 		var g := WorldGen.new().generate(s)
@@ -284,7 +284,7 @@ func _test_regolith_findable() -> void:
 	for goal in Goals.GOALS:
 		if goal.id == "mine_regolith":
 			hint = goal.hint
-	check(hint.contains("nearby rock deposits"), "the regolith goal says to mine nearby rock deposits")
+	check(hint.contains("nearby rocks"), "the first goal says to mine the nearby rocks")
 
 
 func _test_resources() -> void:
@@ -507,7 +507,7 @@ func _test_build_menu(main: Node) -> void:
 	p.inventory.add("regolith", 3)
 	var lines := Buildings.cost_lines("crate", p.inventory)
 	check(lines.size() == 1 and lines[0].have == 3 and lines[0].need == 8 and not lines[0].ok, "cost lines show have and need and flag a shortage")
-	check(Buildings.missing_text("crate", p.inventory) == "Need 5 more Regolith", "missing_text names the shortfall")
+	check(Buildings.missing_text("crate", p.inventory) == "Need 5 more Rock", "missing_text names the shortfall")
 	p.inventory.add("regolith", 5)
 	check(Buildings.cost_lines("crate", p.inventory)[0].ok and Buildings.missing_text("crate", p.inventory) == "", "costs update live as the inventory changes")
 	p.inventory = inv_before
@@ -676,7 +676,7 @@ func _test_placement(main: Node) -> void:
 	check(p.ghost_error() == "" and p.ghost_valid(), "a free cell with enough regolith gives a valid ghost")
 	var poor := p.inventory
 	p.inventory = Inventory.new(8)
-	check(p.ghost_error() == "Need 8 more Regolith" and not p.ghost_valid(), "a missing cost makes the ghost invalid and says why")
+	check(p.ghost_error() == "Need 8 more Rock" and not p.ghost_valid(), "a missing cost makes the ghost invalid and says why")
 	p.inventory = poor
 	# A mouse cell far away falls back to the facing cell; a near one wins.
 	var here := world.cell_of(p.global_position)
@@ -2361,14 +2361,14 @@ func _test_goals() -> void:
 	for i in 10:
 		world.deposit_mined.emit(Vector2i.ZERO, "regolith")
 	check(tracker.is_done("mine_regolith") and finished == ["mine_regolith"], "mining 10 regolith ticks goal 1")
-	check(hud.goal_overlay.toast_text() == "Goal done: Mine 10 regolith", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
+	check(hud.goal_overlay.toast_text() == "Goal done: Mine 10 rock", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
 	check(tracker.day_done("mine_regolith") == 1, "the log records the day a goal was done")
 
 	var before: int = pod.storage.count("regolith")
 	var smelter_cell := _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-4, 3))
 	var smelter := world.place_building("smelter", smelter_cell) as Machine
 	check(tracker.is_done("build_smelter") and pod.storage.count("regolith") == before + 4, "building a smelter ticks goal 3 and pays 4 regolith into the crash pod")
-	check(hud.goal_overlay.toasts.size() == 2 and "+4 regolith" in hud.goal_overlay.toasts[1].text, "the toast names the reward")
+	check(hud.goal_overlay.toasts.size() == 2 and "+4 rock" in hud.goal_overlay.toasts[1].text, "the toast names the reward")
 	var made: Array = []
 	world.item_made.connect(func(item: String, n: int) -> void: made.append([item, n]))
 	smelter.recipe = "iron_plate"
@@ -3541,7 +3541,7 @@ func _test_build_menu_model() -> void:
 	check(not "drill" in ids and not "solar" in ids and not "shore_pump" in ids, "buildings that need plates wait until a plate was seen")
 	check(not "silo" in ids and not "battery" in ids and not "refinery" in ids, "later buildings stay hidden until their item is seen")
 	var entry: Dictionary = menu.entries()[ids.find("crate")]
-	check(not entry.affordable and entry.missing == "Need 8 more Regolith", "an unaffordable entry says what is missing")
+	check(not entry.affordable and entry.missing == "Need 8 more Rock", "an unaffordable entry says what is missing")
 	p.inventory.add("regolith", 8)
 	entry = menu.entries()[menu.card_ids().find("crate")]
 	check(entry.affordable and entry.missing == "", "the same entry is affordable once the items are there")
@@ -4060,7 +4060,7 @@ func _test_build_from_storage() -> void:
 	crate.storage.add("regolith", 10)
 	p.start_placing("_c10")
 	p.cursor_cell = far
-	check(p.ghost_error() == "Need 6 more Regolith (no crate or silo within 10 cells has enough)",
+	check(p.ghost_error() == "Need 6 more Rock (no crate or silo within 10 cells has enough)",
 		tag + "11 cells from the only crate fails and says why (%s)" % p.ghost_error())
 	p.place_here()
 	check(world.building_at(far) == null and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,

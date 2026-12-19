@@ -3,7 +3,7 @@ extends Node
 ## Data lives here so new resources can be added in one place.
 
 const ITEMS := {
-	"regolith": {"name": "Regolith", "color": Color(0.80, 0.45, 0.32)},
+	"regolith": {"name": "Rock", "color": Color(0.80, 0.45, 0.32)},
 	"iron_ore": {"name": "Iron ore", "color": Color(0.55, 0.36, 0.30)},
 	"copper_ore": {"name": "Copper ore", "color": Color(0.25, 0.70, 0.50)},
 	"titanium_ore": {"name": "Titanium ore", "color": Color(0.40, 0.38, 0.48)},
@@ -101,7 +101,7 @@ const DEPOSITS := {
 
 ## Display names of the deposits as the player sees them on the map (the item they drop has its own name).
 const DEPOSIT_NAMES := {
-	"rock": "Rock (regolith)", "iron": "Iron deposit", "copper": "Copper deposit", "titanium": "Titanium deposit",
+	"rock": "Rock", "iron": "Iron deposit", "copper": "Copper deposit", "titanium": "Titanium deposit",
 	"coal": "Coal seam", "bauxite": "Bauxite deposit", "plant": "Bio plant", "tree_jungle": "Jungle tree",
 	"crystal": "Crystal", "sulfur": "Sulfur deposit", "gold": "Gold deposit", "uranium": "Uranium deposit",
 	"tree_golden": "Golden tree", "salt": "Salt deposit", "lithium": "Lithium deposit", "tree_palm": "Palm tree",
