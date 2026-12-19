@@ -61,12 +61,3 @@ static func pick(candidates: Array[Dictionary], cap: int) -> Array[Dictionary]:
 			break
 		out.append(c)
 	return out
-
-
-## Moves `tag` above any intersecting lamp rect so labels never cover status lamps.
-static func clear_lamps(tag: Rect2, lamps: Array[Rect2]) -> Rect2:
-	var out := tag
-	for lamp in lamps:
-		if out.grow(GAP * 0.5).intersects(lamp.grow(GAP * 0.5)):
-			out.position.y = minf(out.position.y, lamp.position.y - GAP - out.size.y)
-	return out

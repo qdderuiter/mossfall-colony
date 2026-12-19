@@ -4085,10 +4085,13 @@ func _test_status_lamps(main: Node) -> void:
 	check(lamps.lamp_state_for(near_sm) == Building.State.NO_POWER, "lamp updates to NO_POWER within 1 game second")
 	check(lamps.get_child_count() == children_before, "lamp updates allocate no extra child nodes")
 
-	var lamp_rect := Rect2(100, 100, 24, 24)
-	var overlapping_tag := Rect2(104, 104, 80, 20)
-	var moved_tag := TagLayout.clear_lamps(overlapping_tag, [lamp_rect])
-	check(moved_tag.end.y <= lamp_rect.position.y - TagLayout.GAP, "TagLayout.clear_lamps lifts overlapping tag above lamp")
+	var view_cam: Camera3D = main.get_viewport().get_camera_3d()
+	var lamp_rects := lamps.screen_rects(view_cam)
+	check(lamp_rects.size() == lamps.visible_lamp_count() and not lamp_rects.is_empty(), "every drawn lamp has a screen rect for tag layout")
+	var on_lamp: Array[Rect2] = [Rect2(lamp_rects[0].get_center() - Vector2(40, 10), Vector2(80, 20))]
+	var moved := TagLayout.resolve(on_lamp, lamp_rects, Rect2(-10000, -10000, 20000, 20000))
+	check(not TagLayout.blocked(moved[0], [] as Array[Rect2], lamp_rects), "a tag over a status lamp is moved clear of it")
+	check(main.hud.status_lamps == lamps, "the HUD lays its tags out around the status lamps")
 
 	world.remove_building(near_cell)
 	world.remove_building(far_cell)

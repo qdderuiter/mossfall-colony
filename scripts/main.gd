@@ -93,6 +93,7 @@ func _ready() -> void:
 	status_lamps.name = "StatusLamps"
 	add_child(status_lamps)
 	status_lamps.setup(world, world.terrain_view, camera)
+	hud.status_lamps = status_lamps
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera

@@ -107,6 +107,22 @@ func visible_lamp_count() -> int:
 	return _mm.visible_instance_count if _mm != null else 0
 
 
+## The on-screen square of every drawn lamp, so HUD tags can be laid out around them.
+func screen_rects(cam: Camera3D) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if _mmi == null or not _mmi.visible:
+		return out
+	for i in _mm.visible_instance_count:
+		var centre := _mm.get_instance_transform(i).origin
+		if cam.is_position_behind(centre):
+			continue
+		var on_screen := cam.unproject_position(centre)
+		# the billboard faces the camera, so its half width along the camera's right axis is its screen radius
+		var half := on_screen.distance_to(cam.unproject_position(centre + cam.global_basis.x * LAMP_SIZE_M * 0.5))
+		out.append(Rect2(on_screen, Vector2.ZERO).grow(half))
+	return out
+
+
 func lamp_state_for(m: Machine) -> int:
 	if m == null:
 		return -1
