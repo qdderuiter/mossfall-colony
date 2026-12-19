@@ -89,6 +89,7 @@ func _run_tiers(tier: String) -> bool:
 		_test_building_data()
 		_test_generation()
 		_test_resources()
+		_test_regolith_findable()
 
 	if run_core or run_features:
 		print("Mining in the real scene")
@@ -264,6 +265,26 @@ func _test_generation() -> void:
 		check(region_count.has(WorldGen.Region.LAKE) and region_count.has(WorldGen.Region.JUNGLE) and region_count.has(WorldGen.Region.HIGHLANDS), "seed %d: lakes, jungle and highlands exist" % s)
 
 	_check_organic_placement()
+
+
+## A new player can tell which deposits give regolith and finds some beside the pod.
+func _test_regolith_findable() -> void:
+	check(Items.deposit_name("rock") == "Rock (regolith)", "a rock deposit's label says it yields regolith")
+	var short_seeds: Array[int] = []
+	for s in range(1, 21):
+		var g := WorldGen.new().generate(s)
+		var rocks := 0
+		for c: Vector2i in g.deposits:
+			if g.deposits[c].type == "rock" and Vector2(c).distance_to(Vector2(g.spawn_cell)) <= 10.0:
+				rocks += 1
+		if rocks < 2:
+			short_seeds.append(s)
+	check(short_seeds.is_empty(), "seeds 1..20 have at least 2 rock deposits within 10 cells of spawn (short: %s)" % [short_seeds])
+	var hint := ""
+	for goal in Goals.GOALS:
+		if goal.id == "mine_regolith":
+			hint = goal.hint
+	check(hint.contains("nearby rock deposits"), "the regolith goal says to mine nearby rock deposits")
 
 
 func _test_resources() -> void:

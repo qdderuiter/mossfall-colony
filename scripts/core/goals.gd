@@ -11,7 +11,7 @@ const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry
 
 const GOALS: Array[Dictionary] = [
 	{"id": "mine_regolith", "chapter": 1, "title": "Mine 10 regolith", "count": 10,
-		"hint": "Face a red rock and hold Space.",
+		"hint": "Mine the nearby rock deposits: face one and hold Space.",
 		"check": {"kind": "collect", "item": "regolith"}},
 	{"id": "mine_iron", "chapter": 1, "title": "Mine 6 iron ore", "count": 6,
 		"hint": "Iron is the dark rusty rock. Hold Space in front of it.",
