@@ -234,6 +234,11 @@ def export_colonist():
 	print("exported", path, os.path.getsize(path) // 1024, "KB")
 
 
+def export_hart():
+	import hart_model
+	hart_model.export(_out("characters", "luminant_hart"))
+
+
 # ---------------------------------------------------------------- registry
 
 import minerals
@@ -248,6 +253,7 @@ ASSETS["tree_jungle"] = lambda: export_tree_cards("tree_jungle", "tree_jungle")
 ASSETS["tree_golden"] = lambda: export_tree_cards("tree_golden", "tree_golden", tris_trunk=2000)
 ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "leaf" in m else 2500, 1024, "tree_palm", "trees")
 ASSETS["colonist"] = export_colonist
+ASSETS["luminant_hart"] = export_hart
 
 
 def _building(name):
