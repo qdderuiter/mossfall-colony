@@ -72,6 +72,7 @@ var stats_panel: StatsPanel
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
 var juice: Juice
+var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
 
 
 ## The full help text; the smelter line is built from the building data so its cost never goes stale.
@@ -733,7 +734,7 @@ func _scan_near_names(world: World) -> Array[Dictionary]:
 	return out
 
 
-## Lays the queued tags out (no overlaps, clear of the players' heads) and draws them.
+## Lays the queued tags out (no overlaps, clear of the players' heads and status lamps) and draws them.
 func _flush_tags(cam: Camera3D, world: World) -> void:
 	var font := ThemeDB.fallback_font
 	var wanted: Array[Rect2] = []
@@ -746,13 +747,16 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 	for p in players:
 		var head := cam.unproject_position(Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position) + HEAD_M))
 		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
+	var obstacles: Array[Rect2] = heads.duplicate()
+	if status_lamps != null:
+		obstacles.append_array(status_lamps.screen_rects(cam))
 	if players.any(func(p: Player) -> bool: return p.build_state != Player.BuildState.NONE):
-		heads.append(TagLayout.dock_rect(view.size, BuildMenu.DOCK_H, BuildMenu.BOTTOM))
-	var laid := TagLayout.resolve(wanted, heads, view)
+		obstacles.append(TagLayout.dock_rect(view.size, BuildMenu.DOCK_H, BuildMenu.BOTTOM))
+	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
 	for i in _queued_tags.size():
 		var t: Dictionary = _queued_tags[i]
-		if t.optional and TagLayout.blocked(laid[i], drawn, heads):
+		if t.optional and TagLayout.blocked(laid[i], drawn, obstacles):
 			continue
 		drawn.append(laid[i])
 		_paint_tag(t.text, laid[i], t.accent, t.scale, t.alpha, t.cost_parts, t.hint)
