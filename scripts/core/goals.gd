@@ -10,21 +10,21 @@ class_name Goals
 const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
 
 const GOALS: Array[Dictionary] = [
-	{"id": "mine_regolith", "chapter": 1, "title": "Mine 10 regolith", "count": 10,
-		"hint": "Face a red rock and hold Space.",
+	{"id": "mine_regolith", "chapter": 1, "title": "Mine 10 rock", "count": 10,
+		"hint": "Mine the nearby rocks: face one and hold Space.",
 		"check": {"kind": "collect", "item": "regolith"}},
 	{"id": "mine_iron", "chapter": 1, "title": "Mine 6 iron ore", "count": 6,
 		"hint": "Iron is the dark rusty rock. Hold Space in front of it.",
 		"check": {"kind": "collect", "item": "iron_ore"}},
 	{"id": "build_smelter", "chapter": 1, "title": "Build a smelter",
-		"hint": "Press B, Make, Smelter (15 regolith, 5 iron ore).",
+		"hint": "Press B, Make, Smelter (15 rock, 5 iron ore).",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
 		"hint": "Walk up to the smelter holding iron ore and press Space, then Space again to collect.",
 		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
-		"hint": "Press B, Gather, Drill (10 regolith, 4 iron plate). Place it on an iron deposit.",
+		"hint": "Press B, Gather, Drill (10 rock, 4 iron plate). Place it on an iron deposit.",
 		"check": {"kind": "build", "id": "drill"}},
 	{"id": "build_hub", "chapter": 2, "title": "Build a drone hub",
 		"hint": "Press B, Base, Drone hub. Its drones haul between buildings in range.",
@@ -37,7 +37,7 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "build_any", "ids": ["crate", "silo"]}},
 
 	{"id": "build_solar", "chapter": 3, "title": "Build 2 solar panels", "count": 2,
-		"hint": "Press B, Power, Solar panel (4 regolith, 6 iron plate). Sunny zones (Z) give a bonus.",
+		"hint": "Press B, Power, Solar panel (4 rock, 6 iron plate). Sunny zones (Z) give a bonus.",
 		"check": {"kind": "build", "id": "solar"}},
 	{"id": "build_battery", "chapter": 3, "title": "Build a crystal battery",
 		"hint": "Press B, Power, Crystal battery. It needs 4 crystal: orange gem rocks out in the golden highlands.",
@@ -59,7 +59,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Needs glass first. Press B, Make, Refinery.",
 		"check": {"kind": "build", "id": "refinery"}},
 	{"id": "first_glass", "chapter": 4, "title": "Make glass",
-		"hint": "Smelter recipe Glass: 2 regolith and 1 salt.",
+		"hint": "Smelter recipe Glass: 2 rock and 1 salt.",
 		"check": {"kind": "make", "item": "glass"}},
 	{"id": "build_fabricator", "chapter": 4, "title": "Build a fabricator",
 		"hint": "Needs copper wire from a smelter. Press B, Make, Fabricator.",

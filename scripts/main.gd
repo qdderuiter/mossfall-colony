@@ -93,11 +93,17 @@ func _ready() -> void:
 	status_lamps.name = "StatusLamps"
 	add_child(status_lamps)
 	status_lamps.setup(world, world.terrain_view, camera)
+	hud.status_lamps = status_lamps
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera
 	weather_fx.terrain = world.terrain_view
 	add_child(weather_fx)
+	p1.travel.arrived.connect(camera.snap_to_target)
+	var beacon_fade := BeaconFade.new()  # player 1 only: the shared camera follows player 1
+	beacon_fade.name = "BeaconFade"
+	beacon_fade.travel = p1.travel
+	add_child(beacon_fade)
 	var ambience := Ambience.new()
 	ambience.world = world
 	ambience.player = p1

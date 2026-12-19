@@ -28,6 +28,11 @@ static func resolve(wanted: Array[Rect2], obstacles: Array[Rect2], bounds: Rect2
 	return placed
 
 
+## Screen rectangle reserved by the bottom build dock so tags clear it cleanly.
+static func dock_rect(view: Vector2, dock_h: float, bottom_margin: float) -> Rect2:
+	return Rect2(0.0, view.y - bottom_margin - dock_h, view.x, dock_h + bottom_margin)
+
+
 ## True if `r` (with the gap) overlaps a placed rect or an obstacle.
 static func blocked(r: Rect2, placed: Array[Rect2], obstacles: Array[Rect2]) -> bool:
 	var grown := r.grow(GAP * 0.5)
@@ -60,13 +65,4 @@ static func pick(candidates: Array[Dictionary], cap: int) -> Array[Dictionary]:
 		if out.size() >= cap:
 			break
 		out.append(c)
-	return out
-
-
-## Moves `tag` above any intersecting lamp rect so labels never cover status lamps.
-static func clear_lamps(tag: Rect2, lamps: Array[Rect2]) -> Rect2:
-	var out := tag
-	for lamp in lamps:
-		if out.grow(GAP * 0.5).intersects(lamp.grow(GAP * 0.5)):
-			out.position.y = minf(out.position.y, lamp.position.y - GAP - out.size.y)
 	return out
