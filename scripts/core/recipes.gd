@@ -68,3 +68,43 @@ func _list(d: Dictionary) -> String:
 	for item: String in d:
 		parts.append("%d %s" % [d[item], Items.item_name(item)])
 	return " + ".join(parts)
+
+
+## Expand nested recipes down to raw resource totals (item_id -> total needed).
+## Rounds intermediate batches up and stops on cycles by treating a revisited item as raw.
+func raw_needs(item_id: String, count := 1, _seen: Dictionary = {}) -> Dictionary:
+	if count <= 0:
+		return {}
+	if _seen.has(item_id):
+		return {item_id: count}
+	var r := _recipe_for(item_id)
+	if r.is_empty():
+		return {item_id: count}
+	var next_seen := _seen.duplicate()
+	next_seen[item_id] = true
+	var per_batch := maxi(int(r.out.get(item_id, 1)), 1)
+	var batches := int((count + per_batch - 1) / per_batch)
+	var totals: Dictionary = {}
+	for inp: String in r["in"]:
+		var sub := raw_needs(inp, int(r["in"][inp]) * batches, next_seen)
+		for k: String in sub:
+			totals[k] = int(totals.get(k, 0)) + int(sub[k])
+	return totals
+
+
+## Recipe ids that use item_id as an input, in table order.
+func used_in(item_id: String) -> Array[String]:
+	var out: Array[String] = []
+	for id: String in RECIPES:
+		if RECIPES[id]["in"].has(item_id):
+			out.append(id)
+	return out
+
+
+func _recipe_for(item_id: String) -> Dictionary:
+	if RECIPES.has(item_id) and RECIPES[item_id].out.has(item_id):
+		return RECIPES[item_id]
+	for id: String in RECIPES:
+		if RECIPES[id].out.has(item_id):
+			return RECIPES[id]
+	return {}
