@@ -155,6 +155,7 @@ func _ready() -> void:
 		await _test_mining_juice()
 		await _test_forage()
 		await _test_gear()
+		await _test_beacons()
 
 	if run_art:
 		await _test_colony_capture()
@@ -2479,9 +2480,33 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 			id + " stays within the original triangle budget")
 
 
+# Triangle counts before the #282 detail pass, measured from the exported indices.
+const BUILDING_BASE_TRIANGLES := {"solar": 916, "silo": 10228, "smelter": 4660, "battery": 3808, "crate": 1872}
+const BUILDING_DETAIL_LIMIT := 1.5
+const SILO_FOOTPRINT := Vector2i(2, 2)
+const BUILDING_ANCHORS := {"solar": "anim_panel", "silo": "lamp_pad", "smelter": "lamp_furnace", "battery": "lamp_battery"}
+const GROUND_TOLERANCE_M := 0.001
+
+
+func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
+	if id in BUILDING_ANCHORS:
+		check(model.find_child(BUILDING_ANCHORS[id], true, false) != null, id + " keeps its effect anchor")
+	var cells := SILO_FOOTPRINT if id == "silo" else Vector2i.ONE
+	check(Buildings.size_of(id, 0) == cells, id + " keeps its placement footprint")
+	var half_extent := cells.x * Space.CELL_M / 2.0
+	check(absf(box.position.y) < GROUND_TOLERANCE_M and absf(box.position.x) <= half_extent and absf(box.end.x) <= half_extent
+		and absf(box.position.z) <= half_extent and absf(box.end.z) <= half_extent, id + " fits its ground-centred footprint")
+	var vertices := 0
+	for part in ModelLoader.mesh_instances(model):
+		vertices += part.mesh.get_faces().size()
+	# get_faces returns three vertices per triangle, including shared corners.
+	check(vertices <= 3 * BUILDING_BASE_TRIANGLES[id] * BUILDING_DETAIL_LIMIT, id + " stays within 1.5x its triangle count")
+
+
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
 	var paths: Array[String] = []
 	for t: String in Items.DEPOSITS:
 		paths.append(Items.model_path(t))
@@ -2511,7 +2536,9 @@ func _test_models() -> void:
 			box = box.merge(bounds) if box.has_volume() else bounds
 		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
 		var id := path.get_file().get_basename()
-		if id == "drone_hub":
+		if id in BUILDING_BASE_TRIANGLES:
+			_check_building_detail(m, box, id)
+		elif id == "drone_hub":
 			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
 			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
 		elif id == "drone":
@@ -2528,11 +2555,14 @@ func _test_models() -> void:
 			_check_mineral(m, box, id)
 		m.free()
 	var colonist := ModelLoader.instance(Characters.MODEL)
+	add_child(colonist)
 	var ap := ModelLoader.find_animation_player(colonist)
 	check(ap != null, "colonist has an AnimationPlayer")
 	if ap != null:
 		for a in Characters.ANIMATIONS:
 			check(ap.has_animation(a), "colonist animation: " + a)
+		_check_colonist_rig(colonist, ap)
+	_check_colonist_suit(colonist)
 	ModelLoader.tint_colonist(colonist, Color.WHITE, Color.WHITE)
 	var visor_checked := false
 	for mi in ModelLoader.mesh_instances(colonist):
@@ -2546,6 +2576,131 @@ func _test_models() -> void:
 			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
 	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
+
+
+## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
+const COLONIST_FPS := 60
+const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+
+
+func _check_colonist_suit(model: Node3D) -> void:
+	const OLD_HEIGHT := 2.007
+	const OLD_TRIANGLES := 96120
+	const OLD_MATERIALS := 15
+	const OLD_SURFACES := 108
+	const COST_LIMIT := 1.5
+	var triangles := 0
+	var materials := {}
+	var surfaces := 0
+	for mi in ModelLoader.mesh_instances(model):
+		check(mi.skin != null, "colonist mesh follows the armature: " + mi.name)
+		if not mi.name.begins_with(StopgapViews.PICK_PREFIX):
+			var bounds := mi.get_aabb()
+			check(absf(bounds.size.y / OLD_HEIGHT - 1.0) <= 0.1, "colonist within 10 percent of previous height")
+			check(maxf(bounds.size.x, bounds.size.z) < Space.CELL_M, "suit fits one cell beside the silo")
+		for i in mi.mesh.get_surface_count():
+			triangles += mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX].size() / 3
+			surfaces += 1
+			var material := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			materials[material] = true
+	check(triangles <= OLD_TRIANGLES * COST_LIMIT and materials.size() <= OLD_MATERIALS * COST_LIMIT, "colonist triangle and material budgets")
+	check(surfaces <= OLD_SURFACES, "colonist uses no more draw surfaces than before")
+	check(model.find_child("pick_*", true, false) is MeshInstance3D, "mining can toggle the skinned pickaxe")
+	for preset in Characters.PRESETS:
+		ModelLoader.tint_colonist(model, preset.suit, preset.accent)
+		check(_matches_tint(model, "tint_suit", preset.suit), preset.id + " suit tint")
+		check(_matches_tint(model, "tint_accent", preset.accent), preset.id + " accent tint")
+
+
+func _matches_tint(model: Node3D, slot: String, color: Color) -> bool:
+	var found := false
+	for mi in ModelLoader.mesh_instances(model):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if not base.resource_name.begins_with(slot):
+				continue
+			var tinted := mi.get_surface_override_material(i) as StandardMaterial3D
+			if tinted == null or not tinted.albedo_color.is_equal_approx(base.albedo_color * color):
+				return false
+			found = true
+	return found
+
+
+func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	check(skeletons.size() == 1, "colonist has a single skeleton")
+	if skeletons.size() != 1:
+		return
+	var rig := skeletons[0] as Skeleton3D
+	for socket in ["socket_hand_tool", "socket_backpack", "socket_boot_l", "socket_boot_r", "socket_pick_tip", "lamp_chest"]:
+		check(rig.find_bone(socket) >= 0, "colonist attachment: " + socket)
+		if rig.find_bone(socket) < 0:
+			return
+	for clip in Characters.ANIMATIONS:
+		if not ap.has_animation(clip):
+			return
+		var animation := ap.get_animation(clip)
+		var closed := animation.loop_mode == Animation.LOOP_LINEAR and animation.get_track_count() > 0
+		for track in animation.get_track_count():
+			var last := animation.track_get_key_count(track) - 1
+			var first_value: Variant = animation.track_get_key_value(track, 0)
+			closed = closed and first_value.is_equal_approx(animation.track_get_key_value(track, last))
+		check(closed, clip + " loops with matching end poses")
+	_check_colonist_stride(rig, ap)
+	_check_colonist_pick(model, rig, ap)
+
+
+func _check_colonist_pick(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const GRIP_SPACING := 0.265  # metres between the two hands on the shaft
+	const DIRECTIONS := 8
+	const STRIKE_HEIGHT := 0.45  # metres, top of the low deposit target area
+	ap.play("mine")
+	var grips_hold := true
+	for frame in roundi(ap.current_animation_length * COLONIST_FPS):
+		ap.seek(float(frame) / COLONIST_FPS, true)
+		var grip := _joint_position(rig, "socket_hand_tool")
+		var palm := _joint_position(rig, "anim_glove_l")
+		grips_hold = grips_hold and absf(grip.distance_to(palm) - GRIP_SPACING) < JOINT_TOLERANCE
+	check(grips_hold, "both hands stay on the pickaxe through the swing")
+	ap.seek(ap.current_animation_length * Player.SWING_IMPACT, true)
+	for direction in DIRECTIONS:
+		model.rotation.y = TAU * direction / DIRECTIONS
+		var tip := _joint_position(rig, "socket_pick_tip")
+		var reach := tip.dot(model.global_basis.z)
+		check(reach > Space.CELL_M / 2 and tip.y > 0 and tip.y < STRIKE_HEIGHT, "pick strikes ahead at heading %d" % direction)
+	model.rotation.y = 0
+	for side in ["l", "r"]:
+		check(absf(_joint_position(rig, "socket_boot_" + side).y) < JOINT_TOLERANCE, "braced mining boot on ground " + side)
+
+
+func _joint_position(rig: Skeleton3D, joint: String) -> Vector3:
+	return rig.global_transform * rig.get_bone_global_pose(rig.find_bone(joint)).origin
+
+
+func _check_colonist_stride(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const CONTACT_FRAMES := 4  # on each side of mid-stance
+	const BLEND := 0.15  # StopgapViews._sync_players
+	ap.play("idle")
+	ap.advance(0)
+	var idle_head := _joint_position(rig, "anim_head")
+	ap.play("walk", BLEND)
+	ap.advance(0)
+	check(_joint_position(rig, "anim_head").distance_to(idle_head) < JOINT_TOLERANCE, "idle to walk starts without a pop")
+	ap.advance(BLEND)
+	for side in ["r", "l"]:
+		var midpoint := 0.0 if side == "r" else ap.current_animation_length / 2
+		ap.seek(midpoint, true)
+		var foot := _joint_position(rig, "socket_boot_" + side)
+		var planted := absf(foot.y) < JOINT_TOLERANCE
+		for frame in range(-CONTACT_FRAMES, CONTACT_FRAMES + 1):
+			var seconds := float(frame) / COLONIST_FPS
+			ap.seek(fposmod(midpoint + seconds, ap.current_animation_length), true)
+			var next := _joint_position(rig, "socket_boot_" + side)
+			# Model forward is +Z. Add world travel to the in-place foot trajectory.
+			var travel := Vector3.BACK * Player.SPEED * Space.PX_TO_M * seconds
+			planted = planted and (next + travel).distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "planted boot at player speed " + side)
+		check(_joint_position(rig, "anim_glove_" + side).z > 0, "arm swings forward as its boot travels back " + side)
 
 
 const LOD_BOUNDS_TOLERANCE := 0.1  # metres, for the simplified mesh extents
@@ -5500,11 +5655,14 @@ func _test_mining_juice() -> void:
 	var steps_ok := is_equal_approx(chime.next_pitch(), 1.0)
 	for s in range(1, PickupChime.MAX_SEMITONES + 1):
 		chime.advance(0.25)
-		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(chime.next_pitch(), pow(2.0, float(s) / 12.0))
+		var ps := chime.next_pitch()
+		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(ps, pow(2.0, float(s) / 12.0))
 	chime.advance(0.2)
-	steps_ok = steps_ok and chime.semitones == PickupChime.MAX_SEMITONES
+	var p_cap := chime.next_pitch()
+	steps_ok = steps_ok and chime.semitones == PickupChime.MAX_SEMITONES and is_equal_approx(p_cap, pow(2.0, float(PickupChime.MAX_SEMITONES) / 12.0))
 	chime.advance(PickupChime.RESET_IDLE)
-	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(chime.next_pitch(), 1.0)
+	var p_reset := chime.next_pitch()
+	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(p_reset, 1.0)
 	check(steps_ok, tag + "chime steps +1 semitone up to +7 and resets after idle")
 	chime.free()
 
@@ -5616,7 +5774,9 @@ func _test_forage() -> void:
 	check(not view.shows_plant(spot) and not world.forage.can_pick(spot), "a building hides the plant")
 	world.remove_building(spot)
 	check(view.shows_ripe(spot) and world.forage.can_pick(spot), "removing the building brings the plant back")
-	await get_tree().physics_frame  # let the removed crate's collision body go
+	await get_tree().process_frame  # let queue_free() delete the crate
+	await get_tree().physics_frame  # let physics server drop its collision body
+	await get_tree().physics_frame
 	var body := KinematicCollision2D.new()
 	var start := Transform2D(0.0, world.center_of(spot + Vector2i.LEFT))
 	check(not p.test_move(start, Vector2(World.TILE, 0), body), "a plant does not block walking")
@@ -5822,3 +5982,73 @@ func _test_gear() -> void:
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## #230: waypoint beacons and fast travel.
+func _test_beacons() -> void:
+	print("Waypoint beacons")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	check(not Buildings.is_unlocked("beacon", {"power_cell": true}) and Buildings.is_unlocked("beacon", {"power_cell": true, "focus_lens": true}), "the beacon unlocks with a power cell and a focus lens")
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	var block := _open_block(world, POLE_BLOCK, 8)
+	check(block.x >= 0, "found open ground for the beacon tests")
+	if block.x < 0:
+		main.queue_free()
+		return
+	var near := world.place_building("beacon", block + Vector2i(1, 1)) as Beacon
+	var far := world.place_building("beacon", block + Vector2i(15, 1)) as Beacon
+	p.global_position = world.center_of(near.cell + Vector2i.DOWN)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("power_cell", 5)
+	check(near.interact(p) == "Beacon 2 has no power link" and not p.travel.is_active() and p.inventory.count("power_cell") == 5, "travel to an unlinked destination is refused with a message")
+	world.place_building("power_pole", far.cell + Vector2i.RIGHT)
+	world.place_building("solar", far.cell + Vector2i(2, 0))
+	GameClock.set_speed_index(1)
+	near.interact(p)
+	p.travel.tick(p, 0.5)
+	GameClock.set_speed_index(0)
+	var frozen := p.travel.fade_alpha()
+	p.travel.tick(p, 5.0)
+	check(frozen > 0.0 and p.travel.fade_alpha() == frozen and p.travel.is_active(), "pause freezes the fade")
+	await get_tree().process_frame
+	var fade: BeaconFade = main.get_node("BeaconFade")
+	check(is_equal_approx(fade.rect.color.a, frozen), "the screen darkens with the fade")
+	GameClock.set_speed_index(1)
+	p.travel.tick(p, 0.25)
+	check(Vector2(world.cell_of(p.global_position) - far.cell).length() <= 1.5, "the player is at the target beacon within 1.5 s")
+	check(main.camera.focus_px().distance_to(p.global_position) < World.TILE * 2, "the camera follows the jump")
+	p.travel.tick(p, 0.75)
+	check(not p.travel.is_active() and p.travel.fade_alpha() == 0.0, "the fade ends after 1.5 s")
+	check(p.inventory.count("power_cell") == 4 and p.travel.cooldown_left > 0.0, "a 14 cell trip costs 1 power cell and starts the cooldown")
+	GameClock.set_speed_index(0)
+	var from := Beacon.new()
+	var to := Beacon.new()
+	to.cell = Vector2i(40, 0)
+	var at_forty := BeaconTravel.cost(from, to)
+	to.cell = Vector2i(41, 0)
+	check(at_forty == 1 and BeaconTravel.cost(from, to) == 2, "1 power cell per 40 cells: 40 costs 1, 41 costs 2")
+	from.free()
+	to.free()
+	p.travel.cooldown_left = BeaconTravel.COOLDOWN
+	GameClock.set_speed_index(1)
+	p.travel.tick(p, 19.0)
+	var early := p.travel.start(p, far, near)
+	p.travel.tick(p, 1.0)
+	check(early.begins_with("Beacon recharging") and p.travel.cooldown_left == 0.0, "the cooldown lasts 20 s")
+	GameClock.set_speed_index(0)
+	far.rename("North mine")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(data)
+	var names := Beacon.all(world).map(func(b: Beacon) -> String: return b.beacon_name)
+	check(names == ["Beacon 1", "North mine"], "beacon names and the list survive save and load")
+	for i in 6:
+		world.place_building("beacon", block + Vector2i(2 + i, 6))
+	check(Beacon.all(world).size() == 8 and world.placement_error("beacon", block + Vector2i(10, 6)) == "Only 8 of these can stand", "no more than 8 beacons")
+	main.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
