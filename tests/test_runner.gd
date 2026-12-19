@@ -2471,8 +2471,61 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 		id + " shows its facet colours")
 
 
+# Triangle counts before the #282 detail pass, measured from the exported indices.
+const BUILDING_BASE_TRIANGLES := {"solar": 916, "silo": 10228, "smelter": 4660, "battery": 3808, "crate": 1872}
+const BUILDING_DETAIL_LIMIT := 1.5
+const SILO_FOOTPRINT := Vector2i(2, 2)
+const BUILDING_ANCHORS := {"solar": "anim_panel", "silo": "lamp_pad", "smelter": "lamp_furnace", "battery": "lamp_battery"}
+const GROUND_TOLERANCE_M := 0.001
+const BATTERY_CELLS := 3
+const CHARGE_SEGMENTS := 3
+const FILL_SEGMENTS := 4
+
+
+func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
+	if id in BUILDING_ANCHORS:
+		check(model.find_child(BUILDING_ANCHORS[id], true, false) != null, id + " keeps its effect anchor")
+	var cells := SILO_FOOTPRINT if id == "silo" else Vector2i.ONE
+	check(Buildings.size_of(id, 0) == cells, id + " keeps its placement footprint")
+	var half_extent := cells.x * Space.CELL_M / 2.0
+	check(absf(box.position.y) < GROUND_TOLERANCE_M and absf(box.position.x) <= half_extent and absf(box.end.x) <= half_extent
+		and absf(box.position.z) <= half_extent and absf(box.end.z) <= half_extent, id + " fits its ground-centred footprint")
+	var vertices := 0
+	for part in ModelLoader.mesh_instances(model):
+		vertices += part.mesh.get_faces().size()
+	# get_faces returns three vertices per triangle, including shared corners.
+	check(vertices <= 3 * BUILDING_BASE_TRIANGLES[id] * BUILDING_DETAIL_LIMIT, id + " stays within 1.5x its triangle count")
+	match id:
+		"solar":
+			var panel := model.find_child("panel", true, false) as MeshInstance3D
+			const MIN_FRAME_DEPTH := 0.1  # metres, twice the original frame
+			check(panel != null and panel.get_aabb().size.y >= MIN_FRAME_DEPTH, "solar panel has a deep frame")
+		"silo":
+			var gauge := model.find_child("fill_window", true, false) as MeshInstance3D
+			_check_segments(gauge, FILL_SEGMENTS, "emit_fill")
+		"battery":
+			for i in BATTERY_CELLS:
+				var core := model.find_child("cell_core%d" % i, true, false) as MeshInstance3D
+				_check_segments(core, CHARGE_SEGMENTS, "emit_battery")
+		"smelter":
+			var stack := model.find_child("chimney", true, false) as Node3D
+			var furnace := model.find_child("furnace", true, false) as Node3D
+			check(stack != null and furnace != null and stack.position.x > 0 and furnace.position.x < 0, "smelter has a separate right-hand stack")
+		"crate":
+			var lid := model.find_child("lid", true, false) as MeshInstance3D
+			const MIN_LID_HEIGHT := 0.25  # metres, visible above the orange shell
+			check(lid != null and lid.get_aabb().size.y >= MIN_LID_HEIGHT, "crate has a raised lid")
+
+
+func _check_segments(part: MeshInstance3D, count: int, emission: String) -> void:
+	const BOX_VERTICES := 36  # six rectangular faces with two triangles each
+	check(part != null and part.mesh.get_faces().size() == BOX_VERTICES * count
+		and part.mesh.surface_get_material(0).resource_name == emission, "%s has %d illuminated segments" % [emission, count])
+
+
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
 	var paths: Array[String] = []
 	for t: String in Items.DEPOSITS:
 		paths.append(Items.model_path(t))
@@ -2498,7 +2551,9 @@ func _test_models() -> void:
 			box = box.merge(bounds) if box.has_volume() else bounds
 		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
 		var id := path.get_file().get_basename()
-		if id == "drone_hub":
+		if id in BUILDING_BASE_TRIANGLES:
+			_check_building_detail(m, box, id)
+		elif id == "drone_hub":
 			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
 			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
 		elif id == "drone":
