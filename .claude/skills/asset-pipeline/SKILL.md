@@ -38,11 +38,13 @@ Always read the current numbers (cell sizes, scales, anchors, column order) from
 ## 3D models (phase B of the 3D port)
 - `tools/blender/export_glb.py` exports glTF to `assets/models/` headless in the container (`pip install bpy pillow numpy` in a venv; no Blender install, no MCP, no PC). One asset takes about 3 minutes (Cycles bake), so run long batches with `nohup` in the background.
 - Fix the look in the generator (`resource_sprites.py`, `colonist_sprites.py`, `building_models.py`) or in `DEPOSIT_TUNE` (post-bake colour: saturation cap, gain, highlight cap), never by hand in Blender.
+- Follow the house style anchor and Codex `bpy` modeling direction rules in `docs/art-direction/README.md` (60/30/10 `Kit.finish()` palette, base/body/crown hierarchy, `>= 0.04 m` minimum feature thickness, value separation between adjacent `IVORY` parts, crisp bevels, no z-fighting).
 - Check with `tests/model_sheet.tscn` (see README, 3D models), Read the image, run `godot --headless --path . --import` first so new glb files get `.import` files, and commit those.
 - Sprite-only things are not exported (`res_*` objects: ground, soil mound, grass). Front of a model is +Z; colonist slots are `tint_*` materials.
 
 ## Acceptance checklist
 - [ ] Rendered by a committed script with the shared camera and lights; scale matches colonist and trees.
+- [ ] Matches the house style anchor in `docs/art-direction/README.md` (60/30/10 palette, base/body/crown silhouette, `>= 0.04 m` readable features, value separation, no ink outlines/grunge/z-fighting).
 - [ ] Colours via `_lin()`, fitting the warm sun and green/teal terrain.
 - [ ] Packer checks pass; sheet size matches the constants; every consumer updated.
 - [ ] `.png` + `.import` committed, uid unchanged for replaced sheets; no raw frames in git.
