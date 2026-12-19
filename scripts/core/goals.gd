@@ -10,7 +10,7 @@ class_name Goals
 const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
 
 const GOALS: Array[Dictionary] = [
-	{"id": "mine_regolith", "chapter": 1, "title": "Mine 10 rock", "count": 10,
+	{"id": "mine_regolith", "chapter": 1, "title": "Mine 15 rock", "count": 15,
 		"hint": "Mine the nearby rocks: face one and hold Space.",
 		"check": {"kind": "collect", "item": "regolith"}},
 	{"id": "mine_iron", "chapter": 1, "title": "Mine 6 iron ore", "count": 6,
