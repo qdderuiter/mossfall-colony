@@ -103,6 +103,8 @@ func _run_tiers(tier: String) -> bool:
 			await _test_buildings(main)
 			print("Production: recipes, machines, unlocks")
 			await _test_production(main)
+			print("Machine states")
+			_test_machine_states(main)
 			print("Zones: bonuses and grow dome")
 			_test_zone_buildings(main)
 			print("Survival: day, power")
@@ -1232,6 +1234,52 @@ func _test_production(main: Node) -> void:
 	check(p.panel_machine == null, "recipe panel closes")
 	for c in [c1, c2, c3]:
 		world.remove_building(c)
+
+
+func _test_machine_states(main: Node) -> void:
+	var world: World = main.world
+	var cell := _free_cell_near(world, world.gen.spawn_cell + Vector2i(14, 0), [])
+	var sm := world.place_building("smelter", cell) as Machine
+	var prev_ratio := world.power.ratio
+	var prev_legacy := world.power.legacy_shared_grid
+
+	# IDLE: no recipe selected while powered
+	world.power.ratio = 1.0
+	sm.recipe = ""
+	check(sm.status_state() == Building.State.IDLE, "machine with no recipe reports IDLE")
+
+	# NO_INPUT: recipe selected, powered, missing input
+	sm.recipe = "iron_plate"
+	sm.inputs.clear()
+	check(sm.status_state() == Building.State.NO_INPUT, "machine without inputs reports NO_INPUT")
+
+	# RUNNING: recipe selected, powered, has inputs and output room
+	sm.inputs["iron_ore"] = 2
+	check(sm.status_state() == Building.State.RUNNING, "powered machine with inputs and room reports RUNNING")
+
+	# RUNNING: half power still runs (only NO_POWER at 0 or unlinked)
+	world.power.ratio = 0.5
+	check(sm.status_state() == Building.State.RUNNING, "half-power machine with inputs and room reports RUNNING")
+
+	# OUTPUT_FULL: recipe selected, powered, has inputs, output at cap
+	world.power.ratio = 1.0
+	sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
+	check(sm.status_state() == Building.State.OUTPUT_FULL, "machine with full output reports OUTPUT_FULL")
+
+	# NO_POWER: zero power ratio on a powered grid
+	world.power.ratio = 0.0
+	check(sm.status_state() == Building.State.NO_POWER, "machine with zero power ratio reports NO_POWER")
+
+	# NO_POWER: unlinked from any power source
+	world.power.ratio = 1.0
+	world.power.legacy_shared_grid = false
+	world.power.rebuild(world.buildings.values())
+	check(sm.status_state() == Building.State.NO_POWER, "unlinked machine reports NO_POWER")
+
+	world.power.legacy_shared_grid = prev_legacy
+	world.power.ratio = prev_ratio
+	world.power.rebuild(world.buildings.values())
+	world.remove_building(cell)
 
 
 func _test_logistics(main: Node) -> void:
@@ -2819,6 +2867,40 @@ func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
 		check(closed, clip + " loops with matching end poses")
 	_check_colonist_stride(rig, ap)
 	_check_colonist_pick(model, rig, ap)
+	_check_colonist_motion(model, rig, ap)
+
+
+func _check_colonist_motion(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const DIRECTIONS := 16
+	const DT := 1.0 / COLONIST_FPS
+	var motion := StopgapViews.PlayerMotion.new()
+	var smooth := true
+	for index in range(1, DIRECTIONS + 1):
+		var yaw := TAU * index / DIRECTIONS
+		var velocity := Vector2(sin(yaw), cos(yaw)) * Player.SPEED
+		var gap := angle_difference(model.rotation.y, yaw)
+		for frame in COLONIST_FPS / 2:
+			motion.update(model, ap, velocity, Vector2.DOWN, false, DT)
+			ap.advance(DT)
+			if frame == 0:
+				var remaining := angle_difference(model.rotation.y, yaw)
+				smooth = smooth and remaining > 0.0 and remaining < gap
+		smooth = smooth and absf(angle_difference(model.rotation.y, yaw)) < deg_to_rad(1.0)
+	check(smooth, "colonist eases through 16 headings including diagonals and the yaw wrap")
+	motion.update(model, ap, Vector2.DOWN * Player.SPEED / 2, Vector2.DOWN, false, DT)
+	check(is_equal_approx(ap.speed_scale, 0.5), "half speed halves the walk cadence")
+	motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+	check(ap.current_animation == "walk" and ap.speed_scale > 0 and ap.speed_scale < 0.5, "release carries a slowing step")
+	var blended := false
+	for frame in COLONIST_FPS:
+		var walking := ap.current_animation == "walk"
+		var head := _joint_position(rig, "anim_head")
+		motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+		if walking and ap.current_animation == "idle":
+			ap.advance(0)
+			blended = head.distance_to(_joint_position(rig, "anim_head")) < JOINT_TOLERANCE
+		ap.advance(DT)
+	check(blended and ap.current_animation == "idle" and ap.speed_scale == 1.0, "walk blends into normal idle without a pose pop")
 
 
 func _check_colonist_pick(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
@@ -2850,7 +2932,7 @@ func _joint_position(rig: Skeleton3D, joint: String) -> Vector3:
 
 func _check_colonist_stride(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 	const CONTACT_FRAMES := 4  # on each side of mid-stance
-	const BLEND := 0.15  # StopgapViews._sync_players
+	const BLEND := StopgapViews.CLIP_BLEND
 	ap.play("idle")
 	ap.advance(0)
 	var idle_head := _joint_position(rig, "anim_head")
