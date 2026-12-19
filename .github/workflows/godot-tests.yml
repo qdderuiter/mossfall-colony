@@ -83,9 +83,12 @@ jobs:
           set -o pipefail
           "$GODOT_BIN" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- "tier=${TIER}" 2>&1 | tee "test-${TIER}.log"
           rc=${PIPESTATUS[0]}
+          # A script error aborts only its own test function, so the runner can still print ALL PASSED.
+          # The runner also fails on them (#353); this catches errors outside the runner's logger.
           if grep -q "SCRIPT ERROR" "test-${TIER}.log"; then
-            echo "::warning::SCRIPT ERROR detected in test-${TIER}.log (promote to hard fail after #353 lands)."
-            grep -n "SCRIPT ERROR" "test-${TIER}.log" | head -n 20 || true
+            echo "::error::SCRIPT ERROR in test-${TIER}.log; the lines after each one name the file and line."
+            grep -n -A 2 "SCRIPT ERROR" "test-${TIER}.log" | head -n 40 || true
+            exit 1
           fi
           if ! grep -q "ALL PASSED" "test-${TIER}.log"; then
             echo "::error::Final 'ALL PASSED' marker missing from test-${TIER}.log."
