@@ -117,6 +117,8 @@ func _ready() -> void:
 			check("21 Regolith" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
 			Buildings.test_defs.clear()
 			await _test_top_bar(main)
+			print("Status lamps")
+			_test_status_lamps(main)
 		main.queue_free()
 		await get_tree().process_frame
 
@@ -3623,6 +3625,84 @@ func _test_first_minutes() -> void:
 	check(sim.milestones.has("first iron plate") and sim.milestones.has("drill built") and sim.milestones.has("first solar"), "a scripted new player reaches the first plate, drill and solar in %d game minutes" % PLAYTEST_MINUTES)
 	sim.queue_free()
 	await get_tree().process_frame
+
+
+## Status lamps above machines (#368): 18-cell cap, single MultiMesh batch, distinct shapes, blue OUTPUT_FULL, <= 1s update, zero node allocations.
+func _test_status_lamps(main: Node) -> void:
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	check(lamps != null, "main wires StatusLamps")
+	check(StatusLamps.MAX_RADIUS_CELLS == 18.0, "status lamps are limited to 18 cells")
+	check(lamps.get_child_count() == 1 and lamps.batch_node() is MultiMeshInstance3D, "status lamps use one batched MultiMeshInstance3D draw")
+
+	var shapes := {}
+	var tiles := {}
+	var all_states := [
+		Building.State.RUNNING,
+		Building.State.NO_INPUT,
+		Building.State.OUTPUT_FULL,
+		Building.State.NO_POWER,
+		Building.State.IDLE,
+	]
+	for st: Building.State in all_states:
+		shapes[StatusLamps.state_shape(st)] = true
+		tiles[StatusLamps.state_tile(st)] = true
+	check(shapes.size() == 5 and tiles.size() == 5, "all five lamp states have distinct shapes and atlas tiles")
+	var out_col := StatusLamps.state_color(Building.State.OUTPUT_FULL)
+	check(out_col.b > out_col.r and out_col.b > out_col.g, "OUTPUT_FULL lamp colour is blue (not red)")
+
+	var prev_zoom: float = main.camera.zoom
+	var prev_base_zoom: float = main.camera.base_zoom
+	var prev_ratio := world.power.ratio
+	var prev_speed := GameClock.speed_index
+	GameClock.set_speed_index(1)
+	main.camera.base_zoom = 1.25
+	main.camera.snap_to_target()
+
+	var focus_cell := world.cell_of(main.camera.focus_px())
+	var near_cell := _free_cell_near(world, focus_cell + Vector2i(3, 0), [])
+	var far_cell := _free_cell_near(world, focus_cell + Vector2i(24, 0), [near_cell])
+	var near_sm := world.place_building("smelter", near_cell) as Machine
+	var far_sm := world.place_building("smelter", far_cell) as Machine
+	world.power.ratio = 1.0
+	near_sm.recipe = ""
+	lamps.refresh()
+
+	check(lamps.lamp_state_for(near_sm) == Building.State.IDLE, "lamp shows nearby machine within 18 cells")
+	check(lamps.lamp_state_for(far_sm) == -1, "lamp skips machine beyond 18 cells")
+	check(lamps.batch_node().visible and main.camera.zoom == 1.25, "lamps are visible at zoom 1.25")
+
+	var children_before := lamps.get_child_count()
+	near_sm.recipe = "iron_plate"
+	near_sm.inputs.clear()
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.NO_INPUT, "lamp updates to NO_INPUT within 1 game second")
+
+	near_sm.inputs["iron_ore"] = 2
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.RUNNING, "lamp updates to RUNNING within 1 game second")
+
+	near_sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.OUTPUT_FULL, "lamp updates to OUTPUT_FULL within 1 game second")
+
+	world.power.ratio = 0.0
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.NO_POWER, "lamp updates to NO_POWER within 1 game second")
+	check(lamps.get_child_count() == children_before, "lamp updates allocate no extra child nodes")
+
+	var lamp_rect := Rect2(100, 100, 24, 24)
+	var overlapping_tag := Rect2(104, 104, 80, 20)
+	var moved_tag := TagLayout.clear_lamps(overlapping_tag, [lamp_rect])
+	check(moved_tag.end.y <= lamp_rect.position.y - TagLayout.GAP, "TagLayout.clear_lamps lifts overlapping tag above lamp")
+
+	world.remove_building(near_cell)
+	world.remove_building(far_cell)
+	world.power.ratio = prev_ratio
+	GameClock.set_speed_index(prev_speed)
+	main.camera.base_zoom = prev_base_zoom
+	main.camera.zoom = prev_zoom
+	lamps.refresh()
 
 
 ## The top-centre pill (#160): speed highlight, short power, clicks, and the status toasts.
