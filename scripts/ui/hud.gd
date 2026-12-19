@@ -79,7 +79,7 @@ func help_text() -> String:
 	return HELP_HEAD + _smelter_help_line() + "\n" + HELP_TAIL
 
 
-## "Smelter: B, Make group  15 Regolith + 5 Iron ore", from the smelter definition.
+## "Smelter: B, Make group  15 Rock + 5 Iron ore", from the smelter definition.
 func _smelter_help_line() -> String:
 	var cat := Buildings.category_of("smelter")
 	var parts: Array[String] = []

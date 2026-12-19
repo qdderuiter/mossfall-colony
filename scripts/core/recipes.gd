@@ -57,7 +57,7 @@ func is_unlocked(id: String, seen: Dictionary) -> bool:
 	return true
 
 
-## "2 Regolith + 1 Salt -> 1 Glass (4 s)".
+## "2 Rock + 1 Salt -> 1 Glass (4 s)".
 func describe(id: String) -> String:
 	var r: Dictionary = RECIPES[id]
 	return "%s -> %s  (%d s)" % [_list(r["in"]), _list(r.out), roundi(r.time)]
