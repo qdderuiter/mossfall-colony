@@ -15,7 +15,7 @@ Replace NN with the next sequence for the chosen priority.
 
 ## Scope
 
-One asset or one change to an asset. Follow the house style anchor and modeling rules in [docs/art-direction/README.md](docs/art-direction/README.md). The runtime hookup is a separate Gemini or Claude story.
+One asset or one change to an asset. Follow the house style anchor and modeling rules in [docs/art-direction/README.md](https://github.com/qdderuiter/planet-colony-survivor/blob/main/docs/art-direction/README.md). The runtime hookup is a separate Gemini or Claude story.
 
 - **Footprint & pivot:** `<W×D>` cells (`1 cell = 1.47 m`), height `<H>` m, grounded at `Z = 0`, front `-Y` (exports `+Z`), footprint-centered pivot unless specified.
 - **Silhouette (base / body / crown):** primary mass, secondary framing (plinth, collars, recessed bays), and top-view readable crown feature.
@@ -25,7 +25,7 @@ One asset or one change to an asset. Follow the house style anchor and modeling 
 
 ## Mockup brief
 
-For `needs:mockup` tickets, send `image-generator` (Nano Banana) a brief built from the **Nano Banana mockup brief template** in [docs/art-direction/README.md](docs/art-direction/README.md#nano-banana-mockup-brief-template) with `docs/art-direction/reference.png` attached (clean 3D Blender-style render, no ink outlines, plain light-grey background, front-3/4 + side/rear + scale check).
+For `needs:mockup` tickets, send `image-generator` (Nano Banana) a brief built from the **Nano Banana mockup brief template** in [docs/art-direction/README.md](https://github.com/qdderuiter/planet-colony-survivor/blob/main/docs/art-direction/README.md#nano-banana-mockup-brief-template) with `docs/art-direction/reference.png` attached (clean 3D Blender-style render, no ink outlines, plain light-grey background, front-3/4 + side/rear + scale check).
 
 <!-- Paste the ticket's filled brief here, or write "N/A (shader/LOD/review-only)" -->
 
@@ -42,4 +42,4 @@ At most 3 bullets. The mockup gate and the asset `check()` (GLB loads with its n
 
 ## Evidence
 
-`visual`: focused Before and After close-up of the asset at `seed=42`, one zoom, in one region where it appears, plus the cost table (triangles, materials, draw calls via `tests/perf_report.tscn`). See [COLLABORATION.md](COLLABORATION.md#pull-request-images).
+`visual`: focused Before and After close-up of the asset at `seed=42`, one zoom, in one region where it appears, plus the cost table (triangles, materials, draw calls via `tests/perf_report.tscn`). See [COLLABORATION.md](https://github.com/qdderuiter/planet-colony-survivor/blob/main/COLLABORATION.md#pull-request-images).

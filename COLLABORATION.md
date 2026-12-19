@@ -23,7 +23,7 @@ One independently testable player outcome, about three listed files, at most thr
 1. Read the issue and check routing, dependencies, and claims. For a missing dependency, link it, name the required asset/node/behavior, and mark `status:blocked`.
 2. Check `git worktree list` and `git branch -a --list "*<issue>*"`. Resume existing work and cancel duplicates. Otherwise claim with a signed issue comment giving branch, model, effort, and expected touched files, add `status:in-progress`, and recheck competing claims. Earliest claim wins. Create one isolated worktree/branch per issue from `origin/main`. Leave the main checkout (the owner's playtest copy) and other agents' checkouts alone.
 3. Start at the ticket's effort. After two test or visual failures caused by reasoning complexity, raise it one step and record why in the PR. Record the model and effort you used in the PR.
-4. Edit `README.md` only when controls or player-facing layout change.
+4. Edit `README.md` only when controls, player-facing layout, or the art pipeline change.
 5. **Checkpoint WIP before pausing or hitting quota limits:** commit work in progress on the ticket branch with a `[wip]` prefix (never commit `tmp_*.png*` or `__pycache__/`) and push the branch so work is never stranded uncommitted.
 6. Push, open the PR with `Closes #<N>` and the evidence, keep the routing labels, and replace `status:in-progress` with `status:review`.
 
@@ -65,7 +65,7 @@ If the ticket names no level, use `logic` for invisible changes and `visual` for
 
 ## Review and merge
 
-- The author opens the PR and stops. A separate reviewer (spawned by the coordinator, see [docs/coordinator.md](docs/coordinator.md#review-dispatch)) checks the diff, acceptance, evidence, and mergeability against rules read from `origin/main`. For images it starts with the UI After or the visual After and opens others only if needed.
+- The author opens the PR and stops. A separate reviewer (spawned by the coordinator, see [docs/coordinator.md](docs/coordinator.md#review-dispatch)) checks the diff, acceptance, evidence, and mergeability against rules read from `origin/main`. For images it starts with the UI After or the visual After (at 1.25× when the ticket asks for several zooms) and opens others only if needed.
 - The reviewer can reuse the author's passing CI run when it names the tested head and the `main` changes since then touch none of the PR's files. Otherwise it reruns CI (`workflow_dispatch` or "Update branch") before using a local Godot slot.
 - The reviewer posts one comment whose **first line** is either `APPROVED @ <full or short head sha>` or `CHANGES NEEDED`, with reasons below it. The approval turns the required `review-approved` check green. Only merges from `main` may follow the approved commit; any other new commit needs a new review.
 - Every PR has squash auto-merge on (`gh pr merge --squash --auto --delete-branch`), so it merges once `conventional-pr`, `tests (core)`, `tests (features)` and `review-approved` are green. After merge, remove `status:review` and the ticket worktree.
