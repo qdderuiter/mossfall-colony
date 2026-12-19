@@ -64,6 +64,8 @@ const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
+const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
+const SPLIT_ORE := 4  # ore carried beside it
 var args := {}
 
 
@@ -120,7 +122,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("split"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -145,6 +147,8 @@ func _ready() -> void:
 	if args.has("pickups"):
 		_spawn_test_pickups(main, int(args.pickups))
 	_demo_gear(main)
+	if args.get("split", "0") == "1":  # split=1: face a smelter with plates to take and ore to load
+		_face_loadable_smelter(main)
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
@@ -250,6 +254,20 @@ func _face_empty_burner(main: Node) -> void:
 	var cell: Vector2i = main.world.cell_of(p.global_position) + Vector2i(2, 0)
 	main.world.place_building("burner_gen", cell)
 	p.target_cell = cell
+
+
+## A smelter right of player 1 holding output, with ore in the pockets, so the tag shows both keys.
+func _face_loadable_smelter(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell: Vector2i = world.cell_of(p.global_position) + Vector2i(2, 0)
+	world.gen.deposits.erase(cell)
+	var smelter := world.place_building("smelter", cell) as Machine
+	smelter.storage.add("iron_plate", SPLIT_PLATES)
+	p.inventory.add("iron_ore", SPLIT_ORE)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	GameClock.set_speed_index(0)
 
 
 ## Hides every visible CanvasLayer (HUD, name tags, pause menu) and build ghost, for the clean capture.

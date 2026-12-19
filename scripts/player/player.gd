@@ -404,6 +404,10 @@ func _process_normal(delta: float) -> void:
 			var prio := world.building_at(target_cell).prev_interact(self)
 			if prio != "":
 				message.emit(prio)
+		elif Input.is_action_just_pressed(_prefix + "load"):
+			var loaded := world.building_at(target_cell).load_interact(self)
+			if loaded != "":
+				message.emit(loaded)
 	elif world and world.colony.settler_at(target_cell) != null and world.deposit_at(target_cell).is_empty():
 		mine_progress = 0.0
 		if Input.is_action_just_pressed(_prefix + "use"):

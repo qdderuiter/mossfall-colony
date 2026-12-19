@@ -47,7 +47,7 @@ const DEFS := {
 		"power": 3,
 		"machine": "smelter",
 		"color": Color(0.45, 0.42, 0.48),
-		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. Use to load and collect; use again to pick a recipe.",
+		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. F loads; use collects, or picks a recipe when there is nothing to collect.",
 	},
 	"refinery": {
 		"category": "make",
@@ -60,7 +60,7 @@ const DEFS := {
 		"size": Vector2i(2, 2),
 		"unlock": {"item": "glass"},
 		"color": Color(0.62, 0.70, 0.40),
-		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. Use to load inputs and collect goods; use again to pick a recipe.",
+		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. F loads inputs; use collects goods, or picks a recipe when there are none.",
 	},
 	"fabricator": {
 		"category": "make",
@@ -73,7 +73,7 @@ const DEFS := {
 		"size": Vector2i(2, 2),
 		"unlock": {"item": "copper_wire"},
 		"color": Color(0.45, 0.60, 0.75),
-		"info": "Parts: frames, circuits, hull panels, power cells, lenses. Use to load inputs and collect goods; use again to pick a recipe.",
+		"info": "Parts: frames, circuits, hull panels, power cells, lenses. F loads inputs; use collects goods, or picks a recipe when there are none.",
 	},
 	"vein_extractor": {
 		"category": "gather",
@@ -236,7 +236,7 @@ const DEFS := {
 		"model": "res://assets/models/buildings/burner_gen.glb",
 		"power_make": 10,
 		"color": Color(0.75, 0.45, 0.25),
-		"info": "Burns coal, wood or biofuel for 10 power, day and night. Use to load fuel. It burns whenever it has fuel.",
+		"info": "Burns coal, wood or biofuel for 10 power, day and night. F loads fuel. It burns whenever it has fuel.",
 	},
 	"habitat": {
 		"category": "base",

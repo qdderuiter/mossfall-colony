@@ -180,6 +180,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_first_minutes()
 		await _test_build_from_storage()
 		await _test_dead_ends()
+		await _test_take_and_load()
 		await _test_alerts()
 		await _test_paused_world()
 
@@ -636,7 +637,7 @@ func _test_new_buildings(main: Node) -> void:
 	var loader := Player.new()
 	loader.inventory = Inventory.new(8)
 	loader.inventory.add("coal", 3)
-	check(burner.interact(loader) == "Loaded 3 Coal" and burner.fuel_count() == 3 and loader.inventory.count("coal") == 0, "using the burner loads fuel from the inventory")
+	check(burner.load_interact(loader) == "Loaded 3 Coal" and burner.fuel_count() == 3 and loader.inventory.count("coal") == 0, "the load key loads burner fuel from the inventory")
 	loader.free()
 	check(burner.info_text().begins_with("Burner: coal 3"), "the burner shows its fuel")
 	var grid := PowerGrid.new()
@@ -3928,6 +3929,81 @@ func _click(at: Vector2) -> void:
 		get_viewport().push_input(event, true)  # true: `at` is already in viewport coordinates
 
 
+## Issue #441: Space takes output only, the load key puts inputs in only.
+func _test_take_and_load() -> void:
+	var tag := "take and load: "
+	const PLATES := 3
+	const ORE := 4
+	const STOCK := 2
+	const COAL := 5
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var pod: Building = world.find_building("crash_pod")
+	var sm := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(5, 3))) as Machine
+	GameClock.set_speed_index(1)  # building keys are ignored while paused
+	p.inventory = Inventory.new(8)
+	p.inventory.add("iron_ore", ORE)
+	sm.storage.add("iron_plate", PLATES)
+	await _face_building(p, world, sm)
+	var hint := sm.use_hint(p)
+	check(hint == "Space: take 3 iron plate · F: load iron ore", tag + "the hint shows both keys (%s)" % hint)
+	await _tap_key(KEY_SPACE)
+	check(p.inventory.count("iron_plate") == PLATES and sm.storage.count("iron_plate") == 0 and p.inventory.count("iron_ore") == ORE and sm.inputs.get("iron_ore", 0) == 0,
+		tag + "Space takes the output only and loads nothing")
+	sm.storage.add("iron_plate", PLATES)
+	await _tap_key(KEY_F)
+	check(sm.inputs.get("iron_ore", 0) == ORE and p.inventory.count("iron_ore") == 0 and sm.storage.count("iron_plate") == PLATES and p.inventory.count("iron_plate") == PLATES,
+		tag + "F loads the inputs only and takes no output")
+	var crate := world.place_building("crate", _spot_near(world, "crate", pod.cell + Vector2i(-5, 3)))
+	var burner := world.place_building("burner_gen", _spot_near(world, "burner_gen", pod.cell + Vector2i(-5, -4))) as BurnerGen
+	p.inventory = Inventory.new(8)
+	p.inventory.add("coal", COAL)
+	crate.storage.add("glass", STOCK)
+	await _face_building(p, world, crate)
+	await _tap_key(KEY_SPACE)
+	var crate_took := p.inventory.count("glass") == STOCK and p.inventory.count("coal") == COAL and crate.storage.count("coal") == 0
+	crate.storage.add("iron_plate", STOCK)
+	await _tap_key(KEY_F)
+	var crate_stored := crate.storage.count("coal") == COAL and crate.storage.count("iron_plate") == STOCK and p.inventory.count("iron_plate") == 0
+	p.inventory = Inventory.new(8)
+	p.inventory.add("coal", COAL)
+	await _face_building(p, world, burner)
+	await _tap_key(KEY_SPACE)
+	var burner_kept := p.inventory.count("coal") == COAL and burner.fuel_count() == 0
+	var burner_hint := burner.use_hint(p)
+	await _tap_key(KEY_F)
+	check(crate_took and crate_stored and burner_kept and burner_hint == "F: load coal" and p.inventory.count("coal") == 0 and burner.is_burning(),
+		tag + "crates and the burner follow the same split (%s %s %s %s)" % [crate_took, crate_stored, burner_kept, burner_hint])
+	var p2_keys := InputMap.action_get_events("p2_load")
+	check(p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_INSERT) \
+		and p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_DPAD_DOWN),
+		tag + "player two loads with Insert or d-pad down")
+	GameClock.set_speed_index(0)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Stands player `p` in the cell left of `b`, facing it.
+func _face_building(p: Player, world: World, b: Building) -> void:
+	p.global_position = world.center_of(b.cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	for i in 3:
+		await get_tree().physics_frame
+
+
+## Presses and releases a physical key, so the input map decides which action it is.
+func _tap_key(key: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key
+		event.pressed = down
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		for i in 3:
+			await get_tree().physics_frame
+
+
 ## Sends a key press and release, with or without Ctrl.
 func _press_key(key: int, ctrl: bool) -> void:
 	for down: bool in [true, false]:
@@ -4567,7 +4643,7 @@ func _meteors_of(world: World) -> Array[Vector2i]:
 			out.append(cell)
 	return out
 
-## Issue #152: Space on storage with full hands takes, prompts say what Space does, no silent dead ends.
+## Issue #152: Space on storage takes (issue #441: the load key stores), prompts say what Space does, no silent dead ends.
 func _test_dead_ends() -> void:
 	var tag := "dead ends: "
 	var main := await _fresh_run()
@@ -4575,14 +4651,15 @@ func _test_dead_ends() -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var pod: Building = world.find_building("crash_pod")
 	check(GoalOverlay.waiting_note(main.goals) == "", tag + "no waiting note before anything later is built")
-	# full hands: Space takes what fits instead of storing everything
+	# maxed hands: Space takes nothing and stores nothing, the load key stores
 	p.inventory = Inventory.new(2)
 	p.inventory.add("regolith", Inventory.STACK_MAX)
 	p.inventory.add("iron_ore", Inventory.STACK_MAX)
 	pod.storage.add("iron_plate", 5)
 	check(pod.use_hint(p).begins_with("Space: take"), tag + "the prompt says take with full hands (%s)" % pod.use_hint(p))
 	var msg := pod.interact(p)
-	check(msg.begins_with("Stored") and p.inventory.count("iron_plate") == 0, tag + "nothing fits in maxed hands so the load is stored (%s)" % msg)
+	check(msg == "Inventory full" and pod.storage.count("iron_plate") == 5 and p.inventory.count("regolith") == Inventory.STACK_MAX, tag + "maxed hands take nothing and keep their load (%s)" % msg)
+	check(pod.load_interact(p).begins_with("Stored"), tag + "the load key stores a maxed load")
 	p.inventory = Inventory.new(2)
 	p.inventory.add("regolith", Inventory.STACK_MAX)
 	p.inventory.add("iron_ore", 10)
@@ -4594,15 +4671,15 @@ func _test_dead_ends() -> void:
 	check(msg.begins_with("Took") and pod.storage.count("regolith") == stored and p.inventory.count("iron_ore") == 13, tag + "full hands take stock and store nothing (%s)" % msg)
 	p.inventory = Inventory.new(8)
 	p.inventory.add("regolith", 4)
-	check(pod.use_hint(p) == "Space: store what you carry" and pod.interact(p).begins_with("Stored"), tag + "free slots and a load still store")
+	check(pod.use_hint(p).contains("F: store what you carry") and pod.load_interact(p).begins_with("Stored"), tag + "free slots and a load still store")
 	# machines: prompt for empty hands, panel hint closes with Esc
 	var sm := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(5, 3))) as Machine
 	p.inventory = Inventory.new(8)
 	check(sm.use_hint(p).contains("Needs iron ore") and sm.use_hint(p).contains("recipe"), tag + "an empty smelter says what it needs (%s)" % sm.use_hint(p))
 	check(sm.interact(p) == "", tag + "empty hands and nothing to take opens the panel")
 	p.inventory.add("iron_ore", 6)
-	check(sm.use_hint(p) == "Space: load what you carry", tag + "carrying ore says load")
-	sm.interact(p)
+	check(sm.use_hint(p) == "F: load iron ore · Space: pick a recipe", tag + "carrying ore says load (%s)" % sm.use_hint(p))
+	sm.load_interact(p)
 	sm.storage.add("iron_plate", 2)
 	check(sm.use_hint(p).contains("take 2 iron plate"), tag + "finished plates say take (%s)" % sm.use_hint(p))
 	check(FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("Esc or B closes"), tag + "the recipe panel says how to close")
@@ -5380,7 +5457,7 @@ func _test_drone_controls() -> void:
 	crate_a.filters = ["glass"] as Array[String]
 	var p := main.get_node("Logic/Objects/Player1") as Player
 	p.inventory.add("iron_ore", 2)
-	var msg := crate_a.interact(p)
+	var msg := crate_a.load_interact(p)
 	check(crate_a.storage.count("iron_ore") == 2 and msg.begins_with("Stored"), "the player can still drop any item into a filtered crate")
 	crate_a.storage.remove("iron_ore", 2)
 	crate_a.filters.clear()
