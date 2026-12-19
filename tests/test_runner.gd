@@ -660,8 +660,8 @@ func _test_silo_pays_anywhere() -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	Buildings.test_defs["_c438"] = {"name": "c", "cost": {"regolith": COST}, "size": Vector2i.ONE,
 		"script": Buildings.DEFS.crate.script, "model": "", "color": Color.WHITE}
-	var site := _find_block(world, world.gen.spawn_cell, 1, 1)
-	var near := world.place_building("silo", _find_block(world, site, 2, 2))
+	var near := world.place_building("silo", _find_block(world, world.gen.spawn_cell, 2, 2))
+	var site := _find_block(world, near.cell, 1, 1)  # over 20 cells from every building, beyond crate reach
 	var far := world.place_building("silo", _find_block(world, site + Vector2i(FAR_CELLS * 2, 0), 2, 2))
 	var gap := Logistics.cell_gap([site], far.cells())
 	check(gap >= FAR_CELLS and Logistics.cell_gap([site], near.cells()) < gap, tag + "the far silo is 40+ cells from the site (%d)" % gap)
@@ -689,6 +689,7 @@ func _test_silo_pays_anywhere() -> void:
 		tag + "4 carried, then 4 from the nearer silo, then 2 from the far one")
 	p.close_build()
 	p.recent_buildings.clear()
+	world.remove_building(site)  # before its test def goes, or the yard cannot size it
 	Buildings.test_defs.erase("_c438")
 	main.queue_free()
 	await get_tree().process_frame
