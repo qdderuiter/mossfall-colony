@@ -179,6 +179,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_power_poles()
 		await _test_first_minutes()
 		await _test_build_from_storage()
+		await _test_silo_pays_anywhere()
 		await _test_dead_ends()
 		await _test_take_and_load()
 		await _test_alerts()
@@ -202,6 +203,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_mining_juice()
 		await _test_forage()
 		await _test_gear()
+		await _test_buddy_bot()
 		await _test_adaptive_audio()
 		await _test_build_ghost_cost()
 		await _test_beacons()
@@ -646,6 +648,54 @@ func _test_new_buildings(main: Node) -> void:
 	world.remove_building(spot + Vector2i(1, 0))
 	check(world.building_at(spot) == null, "removing from the second cell frees the burner")
 	Buildings.test_defs.clear()
+
+
+## Issue #438: storage pays from anywhere on the map, after the inventory and nearest first.
+func _test_silo_pays_anywhere() -> void:
+	var tag := "silo pays anywhere: "
+	const COST := 10
+	const FAR_CELLS := 40
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	Buildings.test_defs["_c438"] = {"name": "c", "cost": {"regolith": COST}, "size": Vector2i.ONE,
+		"script": Buildings.DEFS.crate.script, "model": "", "color": Color.WHITE}
+	var near := world.place_building("silo", _find_block(world, world.gen.spawn_cell, 2, 2))
+	var site := _find_block(world, near.cell, 1, 1)  # over 20 cells from every building
+	var far := world.place_building("silo", _find_block(world, site + Vector2i(FAR_CELLS * 2, 0), 2, 2))
+	var gap := Logistics.cell_gap([site], far.cells())
+	check(gap >= FAR_CELLS and Logistics.cell_gap([site], near.cells()) < gap, tag + "the far silo is 40+ cells from the site (%d)" % gap)
+	p.inventory = Inventory.new(8)
+	p.start_placing("_c438")
+	p.cursor_cell = site
+	far.storage.add("regolith", 6)
+	check(p.ghost_error() == "Need 4 more Rock", tag + "the ghost counts 6 in a far silo, so 4 are missing (%s)" % p.ghost_error())
+	var ghost := BuildGhost.new()
+	ghost.player = p
+	ghost.world = world
+	var part: Dictionary = ghost.cost_parts()[0]
+	ghost.free()
+	check(part.have == 6 and part.need == COST and part.missing, tag + "the ghost cost tag counts the far silo (%s)" % part.text)
+	far.storage.add("regolith", 4)
+	check(p.ghost_valid(), tag + "the ghost accepts a cost held only in a far silo")
+	p.place_here()
+	check(world.building_at(site) != null and far.storage.count("regolith") == 0, tag + "a cost only in a silo 40+ cells away is placed and paid from it")
+	world.remove_building(site)
+	p.inventory.add("regolith", 4)
+	near.storage.add("regolith", 4)
+	far.storage.add("regolith", COST)
+	p.place_here()
+	check(p.inventory.count("regolith") == 0 and near.storage.count("regolith") == 0 and far.storage.count("regolith") == 8,
+		tag + "4 carried, then 4 from the nearer silo, then 2 from the far one")
+	p.close_build()
+	p.recent_buildings.clear()
+	world.remove_building(site)  # before its test def goes, or the yard cannot size it
+	Buildings.test_defs.erase("_c438")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## Top-left of the first open w x h block (open land, no deposit, no building, nothing within 20 cells) found around `near`.
@@ -2540,10 +2590,17 @@ func _test_goals() -> void:
 	check(tracker.active_goals().size() == 4, "chapter 1 has four goals open")
 	var finished: Array[String] = []
 	tracker.goal_done.connect(func(g: Dictionary, _r: Dictionary) -> void: finished.append(g.id))
-	for i in 10:
+	for i in 14:
 		world.deposit_mined.emit(Vector2i.ZERO, "regolith")
-	check(tracker.is_done("mine_regolith") and finished == ["mine_regolith"], "mining 10 regolith ticks goal 1")
-	check(hud.goal_overlay.toast_text() == "Goal done: Mine 10 rock", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
+	var done_early := tracker.is_done("mine_regolith")
+	world.deposit_mined.emit(Vector2i.ZERO, "regolith")
+	var rock_goal := Goals.row("mine_regolith")
+	check(not done_early and finished == ["mine_regolith"] and rock_goal.title == "Mine 15 rock" and rock_goal.count == Buildings.DEFS.smelter.cost.regolith, "goal 1 is 'Mine 15 rock', the smelter's rock cost, and ticks on the 15th rock")
+	check(hud.goal_overlay.toast_text() == "Goal done: Mine 15 rock", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
+	var mined := Inventory.new()  # only what the two mining goals ask for
+	mined.add("regolith", rock_goal.count)
+	mined.add("iron_ore", Goals.row("mine_iron").count)
+	check(Buildings.can_afford("smelter", mined), "the rock and iron from the first two goals pay for the smelter without re-mining")
 	check(tracker.day_done("mine_regolith") == 1, "the log records the day a goal was done")
 
 	var before: int = pod.storage.count("regolith")
@@ -3975,6 +4032,22 @@ func _test_take_and_load() -> void:
 	await _tap_key(KEY_F)
 	check(crate_took and crate_stored and burner_kept and burner_hint == "F: load coal" and p.inventory.count("coal") == 0 and burner.is_burning(),
 		tag + "crates and the burner follow the same split (%s %s %s %s)" % [crate_took, crate_stored, burner_kept, burner_hint])
+	var open_cell := _spot_near(world, "crate", pod.cell + Vector2i(0, 6))
+	world.forage.plants.erase(open_cell)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("coal", COAL)
+	p.global_position = world.center_of(open_cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	var bot := p.add_buddy()
+	bot.set_physics_process(false)  # it stays in front of the player
+	bot.global_position = world.center_of(open_cell)
+	for i in 3:
+		await get_tree().physics_frame
+	await _tap_key(KEY_SPACE)
+	var bag_left := p.inventory.count("coal") == COAL and bot.bag.count("coal") == 0
+	await _tap_key(KEY_F)
+	check(bag_left and bot.bag.count("coal") == COAL and p.inventory.count("coal") == 0,
+		tag + "the buddy bag follows the same split")
 	var p2_keys := InputMap.action_get_events("p2_load")
 	check(p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_INSERT) \
 		and p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_DPAD_DOWN),
@@ -4425,7 +4498,7 @@ func _test_drag_undo() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 
-## Issue #214: a build is paid from the player first, then crates and silos within the storage radius.
+## Issue #214: a build is paid from the player first, then crates and silos anywhere on the map.
 func _test_build_from_storage() -> void:
 	var tag := "build from storage: "
 	var main: Node = load("res://scenes/main.tscn").instantiate()
@@ -4434,11 +4507,9 @@ func _test_build_from_storage() -> void:
 	GameClock.set_speed_index(0)
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	var saved_radius := GameSettings.storage_radius
-	GameSettings.storage_radius = 10
 	Buildings.test_defs["_c10"] = {"name": "c", "cost": {"regolith": 10}, "size": Vector2i.ONE,
 		"script": Buildings.DEFS.crate.script, "model": "", "color": Color.WHITE}
-	# a free straight row: the crate at its west end, sites 10 and 11 cells east of it
+	# a free straight row: the crate at its west end, sites 10 and 12 cells east of it
 	var west := Vector2i(-1, -1)
 	for r in range(4, 40):
 		for dx in range(-r, r + 1):
@@ -4448,18 +4519,17 @@ func _test_build_from_storage() -> void:
 	check(west.x >= 0, tag + "found a free row of 13 cells")
 	var crate := world.place_building("crate", west)
 	var near := west + Vector2i(10, 0)
-	var far := west + Vector2i(11, 0)
+	var far := west + Vector2i(12, 0)
 	p.global_position = world.center_of(near + Vector2i(0, -2))
 	p.inventory = Inventory.new(8)
 	p.inventory.add("regolith", 4)
 	crate.storage.add("regolith", 10)
 	p.start_placing("_c10")
 	p.cursor_cell = far
-	check(p.ghost_error() == "Need 6 more Rock (no crate or silo within 10 cells has enough)",
-		tag + "11 cells from the only crate fails and says why (%s)" % p.ghost_error())
 	p.place_here()
-	check(world.building_at(far) == null and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
-		tag + "out of range takes nothing")
+	check(world.building_at(far) != null and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4,
+		tag + "a crate 12 cells away pays too")
+	check(p.undo_last(), tag + "that placement is undone")
 	p.cursor_cell = near
 	p.place_here()
 	check(world.building_at(near) != null and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4,
@@ -4482,18 +4552,6 @@ func _test_build_from_storage() -> void:
 		crate.storage.slots[i] = {"id": "iron_plate", "count": Inventory.STACK_MAX}
 	p.demolish_at(near)
 	check(p.inventory.count("regolith") == 10, tag + "a full crate's share goes to the player")
-	# the radius is clamped and saved
-	GameSettings.storage_radius = 99
-	check(GameSettings.storage_radius == 20, tag + "radius is at most 20")
-	GameSettings.storage_radius = 1
-	check(GameSettings.storage_radius == 6, tag + "radius is at least 6")
-	GameSettings.storage_radius = 12
-	GameSettings.save()
-	GameSettings.storage_radius = 10
-	GameSettings.load_and_apply()
-	check(GameSettings.storage_radius == 12, tag + "radius is saved and loaded back")
-	GameSettings.storage_radius = saved_radius
-	GameSettings.save()
 	p.close_build()  # the ghost must not outlive the test building
 	p.recent_buildings.clear()  # nor may the hotbar
 	Buildings.test_defs.erase("_c10")
@@ -6459,6 +6517,148 @@ func _test_gear() -> void:
 	hud._fit_bars(view)
 	check(screen.encloses(hud.bars[1].get_rect()) and not bar.get_rect().intersects(hud.bars[1].get_rect()),
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The buddy bot: crafting, following, the bag, reactions, saving and a long walk.
+func _test_buddy_bot() -> void:
+	print("Buddy bot")
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)  # a paused player and buddy ignore their ticks
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.set_physics_process(false)  # positions are set by hand
+	p.inventory = Inventory.new(8)
+	check(not Recipes.is_unlocked("buddy_bot", {"iron_plate": true}) and Recipes.is_unlocked("buddy_bot", {"circuit": true}),
+		"the first circuit unlocks the buddy bot recipe")
+	p.inventory.add("buddy_bot", 2)
+	p._physics_process(0.016)
+	var bot := p.buddy
+	check(bot != null and p.inventory.count("buddy_bot") == 1, "a carried kit becomes the player's buddy, one per player")
+	p._physics_process(0.016)
+	check(p.buddy == bot and p.inventory.count("buddy_bot") == 1, "a second kit stays in the inventory")
+	bot.set_physics_process(false)
+	p.inventory.clear()
+
+	var cell := World.TILE
+	var dt := 1.0 / 60.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 232
+	var area := world.map_rect().grow(-cell * 8)
+	p.global_position = area.get_center()
+	bot.global_position = p.global_position
+	var dir := Vector2.RIGHT
+	var turn_in := 0.0
+	p.gear.boots = Gear.max_tier("boots")  # the fastest the player can walk
+	var pace := p.walk_speed()
+	var worst := 0.0
+	var fastest := 0.0
+	for i in 36000:  # 10 minutes at 60 ticks a second
+		turn_in -= dt
+		if turn_in <= 0.0:
+			turn_in = rng.randf_range(0.2, 3.0)
+			dir = Vector2.from_angle(rng.randf() * TAU)
+		if not area.has_point(p.global_position + dir * pace * dt):
+			dir = (area.get_center() - p.global_position).normalized()
+		p.global_position += dir * pace * dt
+		var before := bot.global_position
+		bot.step(dt)
+		worst = maxf(worst, bot.global_position.distance_to(p.global_position))
+		fastest = maxf(fastest, bot.global_position.distance_to(before) / dt)
+	check(worst <= 2.0 * cell, "10 minutes of walking: the buddy stays within 2 cells (%.0f px)" % worst)
+	check(fastest <= BuddyBot.MAX_SPEED + 0.5, "and never exceeds its speed cap (%.0f px/s)" % fastest)
+	for i in 120:
+		bot.step(dt)
+	check(bot.global_position.distance_to(p.global_position) <= BuddyBot.REST_DISTANCE + 2.0 and bot.velocity.length() < 5.0,
+		"it settles beside a standing player: no deadlock")
+	check(not (bot as Node) is CollisionObject2D and bot.find_children("*", "CollisionObject2D", true, false).is_empty(),
+		"the buddy has no collision body, so it cannot block the player")
+
+	var spot := _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(-5, 0))
+	var crate := world.place_building("crate", spot)
+	for item: String in ["iron_ore", "coal", "salt", "wood", "water"]:
+		p.inventory.add(item, 3)
+	bot.use_bag(p)
+	check(bot.bag.count("iron_ore") == 0 and p.inventory.count("iron_ore") == 3, "use on an empty bag loads nothing")
+	bot.load_bag(p)
+	check(bot.bag.slots.size() == 4 and bot.bag.count("wood") == 3 and p.inventory.count("water") == 3,
+		"the bag takes 4 slots and leaves the fifth stack with the player")
+	bot.global_position = world.center_of(spot + Vector2i(-7, 0))
+	bot.empty_into_crate()
+	check(crate.storage.count("iron_ore") == 0 and bot.bag.count("iron_ore") == 3, "a crate 7 cells away is out of reach")
+	bot.global_position = world.center_of(spot + Vector2i(-6, 0))
+	bot.empty_into_crate()
+	check(crate.storage.count("iron_ore") == 3 and crate.storage.count("wood") == 3 and bot.bag.count("iron_ore") == 0,
+		"it empties into a crate 6 cells away")
+
+	p.global_position = area.get_center()
+	bot.global_position = p.global_position + Vector2(cell, 0)
+	p.facing = Vector2.RIGHT
+	check(bot.is_faced_by(p), "a player facing it can use it")
+	p.facing = Vector2.LEFT
+	check(not bot.is_faced_by(p), "but not with their back turned")
+	p.inventory = Inventory.new(1)
+	p.inventory.add("iron_ore", Inventory.STACK_MAX)
+	var drop := preload("res://scripts/world/pickup.gd").new()
+	drop.item_id = "coal"
+	drop.set_physics_process(false)
+	main.get_node("Logic/Objects").add_child(drop)
+	drop.global_position = p.global_position + Vector2(0, cell)
+	for i in 120:
+		bot.step(dt)
+	check(bot.bag.count("coal") == 1, "it fetches a drop the player's full hands cannot take")
+	var parked := bot.global_position
+	p.global_position += Vector2(cell * 5, 0)
+	GameClock.set_speed_index(0)
+	bot._physics_process(dt)
+	check(bot.global_position == parked, "a paused world holds it still")
+	GameClock.set_speed_index(1)
+	p.global_position -= Vector2(cell * 5, 0)
+	p.global_position += Vector2(cell * 30, 0)
+	p.travel.arrived.emit()
+	check(bot.global_position.distance_to(p.global_position) <= 2.0 * cell, "a beacon jump brings a following buddy along")
+	p.global_position -= Vector2(cell * 30, 0)
+	p.travel.arrived.emit()
+	bot.toggle_mode()
+	var held := bot.global_position
+	p.global_position += Vector2(cell * 5, 0)
+	for i in 120:
+		bot.step(dt)
+	check(bot.mode == BuddyBot.Mode.HOLD and bot.global_position.distance_to(held) < 1.0, "told to hold, it stays put")
+
+	var seen: Array[String] = []
+	bot.reacted.connect(func(kind: String) -> void: seen.append(kind))
+	main.goals._silent = false
+	main.goals._finish(Goals.GOALS[0])
+	check(bot.reaction() == "goal", "a finished goal makes it celebrate")
+	for i in int(BuddyBot.HAPPY_SECONDS / dt) + 1:
+		bot.step(dt)
+	check(bot.reaction() == "", "and it calms down again")
+	world.weather_started.emit("dust_storm")
+	check(bot.reaction() == "storm", "it shivers in a storm")
+	world.weather_ended.emit("dust_storm")
+	check(bot.reaction() == "", "until the storm is over")
+	var ping := world.cell_of(bot.global_position) + Vector2i(3, 0)
+	world.scanned.emit(ping)
+	var start_gap := bot.global_position.distance_to(world.center_of(ping))
+	for i in 90:
+		bot.step(dt)
+	check(bot.reaction() == "scan" and bot.global_position.distance_to(world.center_of(ping)) < start_gap / 4.0,
+		"a scan sends it flying to the deposit")
+	check(seen == ["goal", "storm", "scan"], "each reaction is announced once %s" % [seen])
+
+	bot.buddy_name = "Pip"
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))  # save_data would also list leaked players
+	var pos := bot.global_position
+	var fresh: Dictionary = saved.duplicate()
+	fresh.buddy = {}
+	p.from_save(fresh)
+	check(p.buddy == null, "a save without a buddy loads without one")
+	p.from_save(saved)
+	var back := p.buddy
+	check(back != null and back != bot and back.buddy_name == "Pip" and back.mode == BuddyBot.Mode.HOLD \
+		and back.bag.count("coal") == 1 and back.global_position.distance_to(pos) < 1.0, "name, mode, bag and position come back")
 	main.queue_free()
 	await get_tree().process_frame
 

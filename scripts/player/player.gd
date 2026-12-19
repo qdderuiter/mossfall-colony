@@ -6,6 +6,7 @@ extends CharacterBody2D
 signal message(text: String)
 signal machine_panel_changed
 signal settler_card_requested(s: Settler)  # a settler was used: the HUD opens its card
+signal buddy_bag_requested(bot: BuddyBot)  # the buddy bot was used: hook for a bag panel
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
 ## PLACING: a building is chosen and follows the cursor.
@@ -56,6 +57,7 @@ var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
 var sprite: ColonistSprite
 var fishing := Fishing.new()
+var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
 var _water_press := 0.0  # seconds the use key has been held on water (0 = no press started there)
 var _prefix := "p1_"
@@ -97,7 +99,7 @@ func _ready() -> void:
 func to_save() -> Dictionary:
 	return {"character": GameSession.character_for(player_index).id, "x": global_position.x, "y": global_position.y,
 		"facing": [facing.x, facing.y], "inventory": inventory.to_save(), "recent_buildings": recent_buildings.duplicate(),
-		"gear": gear.duplicate()}
+		"gear": gear.duplicate(), "buddy": buddy.to_save() if buddy != null else {}}
 
 
 ## Puts the colonist back as `to_save` described it.
@@ -114,11 +116,29 @@ func from_save(d: Dictionary) -> void:
 	for id: String in saved:
 		if Buildings.DEFS.has(id) and not recent_buildings.has(id) and recent_buildings.size() < HOTBAR_SIZE:
 			recent_buildings.append(id)
+	_restore_buddy(d.get("buddy", {}))
 	fishing.stop()
 	travel.stop()
 	velocity = Vector2.ZERO
 	if sprite:
 		sprite.face(facing)
+
+
+## Puts this player's buddy bot into the world (one per player).
+func add_buddy() -> BuddyBot:
+	if buddy == null:
+		buddy = BuddyBot.new()
+		buddy.setup(self, world)
+		get_parent().add_child(buddy)
+	return buddy
+
+
+func _restore_buddy(d: Dictionary) -> void:
+	if not d.is_empty():
+		add_buddy().from_save(d)
+	elif buddy != null:
+		buddy.queue_free()
+		buddy = null
 
 
 func _physics_process(delta: float) -> void:
@@ -147,6 +167,8 @@ func _physics_process(delta: float) -> void:
 		for slot in inventory.slots:
 			if slot != null:
 				world.note_item(slot.id)
+		if buddy == null and inventory.remove(BuddyBot.KIT_ITEM, 1) > 0:
+			message.emit("%s is online" % add_buddy().buddy_name)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
 	velocity = velocity.move_toward(dir * walk_speed(), ACCEL * delta)
@@ -414,8 +436,30 @@ func _process_normal(delta: float) -> void:
 			var who := world.colony.settler_at(target_cell)
 			message.emit(who.status_text())
 			settler_card_requested.emit(who)
+	elif _faces_buddy():
+		mine_progress = 0.0
+		_process_buddy_input()
 	else:
 		_process_use(delta)
+
+
+## True when the buddy is in front and nothing to mine, pick or cast into is in the target cell.
+func _faces_buddy() -> bool:
+	return buddy != null and world != null and world.deposit_at(target_cell).is_empty() \
+		and not world.is_water(target_cell) and not world.forage.can_pick(target_cell) and buddy.is_faced_by(self)
+
+
+func _process_buddy_input() -> void:
+	# next before use: E is bound to both for player 1
+	if Input.is_action_just_pressed(_prefix + "next"):
+		message.emit(buddy.toggle_mode())
+	elif Input.is_action_just_pressed(_prefix + "prev"):
+		message.emit(buddy.empty_into_crate())
+	elif Input.is_action_just_pressed(_prefix + "use"):
+		message.emit(buddy.use_bag(self))
+		buddy_bag_requested.emit(buddy)
+	elif Input.is_action_just_pressed(_prefix + "load"):
+		message.emit(buddy.load_bag(self))
 
 
 func _process_placing(delta: float) -> void:
@@ -464,10 +508,10 @@ func ghost_error() -> String:
 	return err if err != "" else _cost_error(ghost_anchor())
 
 
-## The crates and silos that may help pay for the chosen building at `anchor`, nearest first.
-func _storages_near(anchor: Vector2i) -> Array[Building]:
+## The storages that may help pay for the chosen building at `anchor`, in paying order.
+func _storages_for(anchor: Vector2i) -> Array[Building]:
 	var footprint := Buildings.footprint(placing_id, anchor, placing_rot)
-	return Logistics.build_storages(world, footprint, GameSettings.storage_radius)
+	return Logistics.build_storages(world, footprint)
 
 
 ## Where a cost is drawn from, in order: the player, then `storages`.
@@ -478,10 +522,10 @@ func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
 	return sources
 
 
-## "Need 2 more Iron plate" for the first cost item the player and nearby storage are short of at `anchor`,
-## "" when the building can be paid for. Says so when a storage further away does hold the item.
+## "Need 2 more Iron plate" for the first cost item the player and storage are short of at `anchor`,
+## "" when the building can be paid for.
 func _cost_error(anchor: Vector2i) -> String:
-	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_near(anchor)))
+	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_for(anchor)))
 
 
 func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
@@ -489,19 +533,14 @@ func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
 		var short: int = cost[item] - Inventory.total_in(sources, item)
 		if short <= 0:
 			continue
-		var text := "Need %d more %s" % [short, Items.item_name(item)]
-		var stored_elsewhere := world.buildings.values().any(func(b: Building) -> bool:
-			return Logistics.BUILD_STORAGE_IDS.has(b.id) and b.storage.count(item) > 0 and not sources.has(b.storage))
-		if stored_elsewhere:
-			text += " (no crate or silo within %d cells has enough)" % GameSettings.storage_radius
-		return text
+		return "Need %d more %s" % [short, Items.item_name(item)]
 	return ""
 
 
-## Pays `cost` for work on the standing building `b`, from this player first and then nearby storage.
+## Pays `cost` for work on the standing building `b`, from this player first, then crates and silos.
 ## Storage shares are remembered on `b`, so removing it returns them there. "" when paid, else what is missing.
 func pay_for(b: Building, cost: Dictionary) -> String:
-	var storages := Logistics.build_storages(world, b.cells(), GameSettings.storage_radius)
+	var storages := Logistics.build_storages(world, b.cells())
 	var sources := _pay_sources(storages)
 	var short := _short_text(cost, sources)
 	if short != "":
@@ -655,14 +694,14 @@ func place_here() -> void:
 
 
 ## Tries one placement at `anchor`: placement rule first, then the cost. Pays (own inventory first, then
-## nearby crates and silos), builds and records the undo step.
+## crates and silos), builds and records the undo step.
 func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	var id := placing_id
 	if world == null or id == "" or world.placement_error(id, anchor, placing_rot) != "":
 		return PlaceResult.BLOCKED
 	if _cost_error(anchor) != "":
 		return PlaceResult.BROKE
-	var storages := _storages_near(anchor)  # found before placing, so a new crate never pays for itself
+	var storages := _storages_for(anchor)  # found before placing, so a new crate never pays for itself
 	var shares := Inventory.take_across(_pay_sources(storages), Buildings.def(id).cost)
 	var b := world.place_building(id, anchor, placing_rot)
 	for share in shares:

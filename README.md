@@ -16,7 +16,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | --- | --- | --- |
 | Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
 | Mine / collect water / use building (takes output, never loads) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
-| Load the machine, crate or burner you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
+| Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore and tap to cast; press again within 1 s of the bite (walking away stops) | Tap Space or E, or gamepad A | Tap Enter, or gamepad A |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
@@ -32,7 +32,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Remove building (refund limited by inventory space) | X (with the menu closed or while placing), or gamepad X | Delete or gamepad X |
 | Drone logistics on a crate, silo or the pod you face: E adds the next stored item to its filter (up to 4, then clears), Q steps priority low / normal / high; on any of those or a machine, Shift+E steps the request (item and target count) | E / Q / Shift+E | Page Down / Page Up / Shift+Page Down |
 | Upgrade a home you face (Habitat to Cottage to Lodge), then furnish the Lodge | Q | Page Up |
-| Build from storage: what you don't carry is taken from crates and silos within 10 cells of the building (all or nothing). Undo and removal send it back, or to you when the storage is full | automatic | same |
+| Build from storage: what you don't carry is taken from crates and silos anywhere on the map, nearest first (all or nothing). Undo and removal send it back, or to you when the storage is full | automatic | same |
+| Buddy bot: craft its kit (1 circuit + 2 iron plates) in a fabricator and carry it. Face it: use takes what its 4-slot bag holds, the load key fills the bag, E switches follow-and-fetch / hold, Q empties it into crates within 6 cells | Space / E / Q / F, or gamepad A / RB / LB / d-pad down | Enter / Page Down / Page Up / Insert |
 | Adjacent hand-off: drills, extractors, pumps and machines push one item a second into a crate, silo or machine touching them, trying neighbours clockwise from north and respecting filters. An arrow on the build ghost shows where. Turn it off in Settings | automatic | same |
 | Pause (the world freezes; building still works) / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |
@@ -73,7 +74,7 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 - **Day and night:** a day lasts 10 minutes at 1x.
 - **Settlers:** a Habitat dome (Colony tab, unlocks with your first frame) has 2 beds and a pantry for 10 biomass. From day 2, with a free bed and at least 1 biomass in a pantry, a visitor walks in about every 1 to 2 days and waits in the yard: use them (or click them) to open the settler card, then Accept (gives them a bed) or Ask to wait (they ask again after a day and never leave). Every settler has a name, two traits (for example Green thumb: +25% on grow domes), a liked item and a small portrait; E on a habitat shows its residents' cards, Esc closes the card. Settlers work 07:00 to 19:00 at one job each (Night owls work until 22:00 and Early birds start at 05:00), eat 1 biomass each at 19:00 and sleep indoors at night. Without food they stay home with a "Hungry" tag. Use a settler to see its name and needs.
 - **Settler jobs:** a **technician** stands next to a linked machine, which then runs 25% faster (plus any trait bonus); a **farmer** does the same for a grow dome; a **hauler** carries items by hand, 5 at a time, from full machines to the best storage or along a From / To route you pick; a **prospector** walks out up to 60 cells and marks deposits, listed at the top right of the HUD with their distance and direction. "Let settlers choose" (on by default) puts a technician on each machine, a farmer on each dome and spreads the rest; picking a job yourself turns it off. Open the Work panel with the **Work** button on the colony card of the pause menu; Esc closes it. Old saves keep technicians.
-- **Home upgrades:** face a habitat and press Q to grow it in place: **Cottage** (3 beds; 6 glass, 10 iron plate), then **Lodge** (4 beds; 6 frames, 4 circuits), which is 3x2 and needs the column to its right free. Residents and pantry stay; the tag over the home shows the next cost or why it is blocked. A Lodge has one furniture slot: Q again places a bed upgrade (+2 comfort; 6 wood, 2 glass). Costs come from you and then nearby crates and silos, and removing the home returns all of them.
+- **Home upgrades:** face a habitat and press Q to grow it in place: **Cottage** (3 beds; 6 glass, 10 iron plate), then **Lodge** (4 beds; 6 frames, 4 circuits), which is 3x2 and needs the column to its right free. Residents and pantry stay; the tag over the home shows the next cost or why it is blocked. A Lodge has one furniture slot: Q again places a bed upgrade (+2 comfort; 6 wood, 2 glass). Costs come from you and then any crate or silo, and removing the home returns all of them.
 - **Waypoint beacons:** unlocked once you have made a power cell and a focus lens (Base tab; 6 iron plate, 2 glass, 4 copper wire), up to 8. Use a beacon to travel to the chosen one (Q picks it). A trip takes 1.5 s, costs 1 power cell per 40 cells from your inventory and has a 20 s cooldown. The destination needs a power link.
 - **Bonfire and festival:** the Bonfire (Base tab, unlocks with your first iron plate) costs 8 wood and 6 rock. With a bonfire and at least 3 settlers, a festival starts at 18:00 on every 10th day and lasts 3 game hours: settlers leave their machines and gather round the fire. Each one who got there earns a +3 mood thought for 2 days and leaves you a crystal in the crash pod. Use the bonfire during a festival to send everyone back to their routine (no rewards).
 - **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
@@ -150,7 +151,7 @@ never poor. The name tag, zone tag and building card show it. Saves from before 
 
 **Drill tiers:** face a drill and press Q. **Mk2** (2 circuits, 1 frame) mines 50% faster and draws 4
 power; **Mk3** (4 circuits, 2 frames, 1 power cell) mines twice as fast as a Drill and draws 6. The
-upgrade keeps the stored ore, takes parts from you and then nearby storage, and removing the drill
+upgrade keeps the stored ore, takes parts from you and then storage, and removing the drill
 returns them.
 
 `tools/blender/resource_sprites.py` builds them procedurally (fractured boulders, mineral crusts,
