@@ -28,6 +28,11 @@ static func resolve(wanted: Array[Rect2], obstacles: Array[Rect2], bounds: Rect2
 	return placed
 
 
+## Screen rectangle reserved by the bottom build dock so tags clear it cleanly.
+static func dock_rect(view: Vector2, dock_h: float, bottom_margin: float) -> Rect2:
+	return Rect2(0.0, view.y - bottom_margin - dock_h, view.x, dock_h + bottom_margin)
+
+
 ## True if `r` (with the gap) overlaps a placed rect or an obstacle.
 static func blocked(r: Rect2, placed: Array[Rect2], obstacles: Array[Rect2]) -> bool:
 	var grown := r.grow(GAP * 0.5)

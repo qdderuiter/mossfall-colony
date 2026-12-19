@@ -657,6 +657,7 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 		if share.source > 0:  # source 0 is the player
 			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
 	remember_building(id)
+	GameSettings.buildings_placed += 1
 	var entry := {"id": id, "anchor": anchor, "rot": placing_rot}
 	if new_step or _undo.get("kind", "") != "place" or int(_undo.get("epoch", -1)) != world.restore_count:
 		_set_undo("place", [entry])
