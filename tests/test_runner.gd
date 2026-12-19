@@ -5786,7 +5786,13 @@ func _test_forage() -> void:
 	var why := ""
 	if blocked:
 		var col: Object = body.get_collider()
-		why = " (hit %s at %s)" % [(col as Node).name if col is Node else str(col), body.get_position()]
+		var col_path := str((col as Node).get_path()) if col is Node else str(col)
+		var hit_cell := world.cell_of(body.get_position())
+		why = " (hit %s at %s, cell=%s, spot=%s, seed=%d, water_spot=%s, water_hit=%s, tile_src=%d, children=%d)" % [
+			col_path, body.get_position(), hit_cell, spot, world.gen.seed_value,
+			world.gen.is_water(spot), world.gen.is_water(hit_cell),
+			world.terrain.get_cell_source_id(hit_cell), get_child_count()
+		]
 	check(not blocked, "a plant does not block walking" + why)
 
 	# Holding use for 0.6 s picks it.
