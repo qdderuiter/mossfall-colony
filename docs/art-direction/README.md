@@ -26,15 +26,24 @@ Use this canonical direction in every Nano Banana mockup brief and every Codex (
 
 ## Nano Banana mockup brief template
 
-Mockups act as **buildable 3D blueprints** for Codex—not comic illustrations. When a ticket has `needs:mockup`, send `image-generator` (Nano Banana) a brief following this template with `reference.png` attached:
+Mockups act as **buildable 3D blueprints** for Codex—not comic illustrations. When a ticket has `needs:mockup`, follow the [mockup flow](mockup-flow.md): write `spec.md`, then send `image-generator` (Nano Banana) this brief with `reference.png` attached, and ask for the other views in the same conversation:
 
 > Stylized 3D Blender-style game asset concept of a **`<asset name>`**, matching the attached `reference.png` art direction: clean bevelled low-poly sci-fi colony aesthetic, soft matte daylight lighting, no black ink outlines, no cel-shading, no rust or grime.
 > **Footprint & proportions:** `<W×D>` cells, height `<H>` m (`1 cell = 1.47 m`).
 > **Silhouette (base / body / crown):** Base is `<anchored dark-slate plinth/skids/roots>`. Body is `<primary ivory mass + main recessed bay/tank/louver>`. Crown is `<top cap, collar, beacon, vent, or anim_* part>`.
 > **Materials & colors:** 60% matte warm ivory (`IVORY`), 30% dark slate-charcoal (`CHARCOAL`) & brushed grey metal (`BRUSHED`), 10% safety orange (`ORANGE`) stripes + small cyan (`CYAN`) emissive accents.
-> **Layout:** Plain light-grey background. Main large front-3/4 view matching an elevated isometric camera, plus compact side/rear views if asymmetric, and one tiny scale check beside a colonist and silo. All parts chunky (`>= 0.04 m` equivalent) and clearly readable at zoomed-out distance—no tiny bolts, text, or decals.
+> **Layout:** One asset only, on a plain flat light-grey background, no ground plane, labels or text; a soft contact shadow is fine. Orthographic camera 48° down with the front facing the viewer, as in the game. All parts chunky (`>= 0.04 m` equivalent) and clearly readable at zoomed-out distance—no tiny bolts, text, or decals.
 
-Save the owner-approved PNG under `docs/art-direction/mockups/<issue>.png` and switch the ticket label from `needs:mockup` to `mockup:approved`.
+Follow-up turns, same conversation, with the approved `game.png` attached ("the same object as the attached image, unchanged, ..."):
+
+| File | Request |
+| --- | --- |
+| `elevations.png` | "... shown as four orthographic level views in one row, left to right: front, right side, back, left side. Same scale, one shared ground line, each view centred in an equal-width slot." |
+| `three-quarter.png` | "... shown twice in one row, orthographic 48° down: from the front-right corner, then from the back-left corner. Same scale, equal-width slots." |
+| `top.png` | "... seen straight down, orthographic, front at the bottom of the image." |
+| `scale.png` | "... at the game camera, standing beside the attached colonist and silo, all at true scale." |
+
+Check each view against `spec.md` before asking for the next one ([why and how](mockup-flow.md#1-mockup-views-one-nano-banana-session)). Save the owner-approved set and `spec.md` under `docs/art-direction/mockups/<issue>/` and switch the ticket label from `needs:mockup` to `mockup:approved`. Older tickets keep their single `mockups/<issue>.png`.
 
 ## Codex (`bpy`) modeling direction rules
 
