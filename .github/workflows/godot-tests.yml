@@ -30,12 +30,6 @@ jobs:
     outputs:
       tiers: ${{ steps.pick.outputs.tiers }}
     steps:
-      - name: Checkout for push diff
-        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
@@ -51,20 +45,20 @@ jobs:
             else
               echo "tiers=[\"${TIER_INPUT}\"]" >> "$GITHUB_OUTPUT"
             fi
-          elif [ "$EVENT_NAME" = "push" ] && [ "$REF" = "refs/heads/main" ]; then
-            echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
           elif [ "$EVENT_NAME" = "pull_request" ]; then
-            if gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename' | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
+            # Note: GitHub's pulls/{n}/files endpoint caps at 3000 files.
+            files=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename') || {
+              echo "::error::Could not list PR #${PR_NUMBER} files."
+              exit 1
+            }
+            if printf '%s\n' "$files" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
               echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
             else
               echo 'tiers=["core","features"]' >> "$GITHUB_OUTPUT"
             fi
           else
-            if git diff --name-only HEAD~1..HEAD 2>/dev/null | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
-              echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
-            else
-              echo 'tiers=["core","features"]' >> "$GITHUB_OUTPUT"
-            fi
+            # push trigger is restricted to branches: [main], so run all tiers.
+            echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
           fi
 
   tests:

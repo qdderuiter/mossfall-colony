@@ -32,13 +32,12 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Cache pip wheels (bpy, pillow, numpy)
+      - name: Cache pip wheel downloads (bpy, pillow, numpy)
         uses: actions/cache@v6
         with:
           path: ~/.cache/pip
-          key: pip-bpy-py311-${{ hashFiles('.github/workflows/blender-export.yml') }}
-          restore-keys: |
-            pip-bpy-py311-
+          # Speeds up repeated downloads; versions are unpinned so bump key to reset.
+          key: pip-bpy-pillow-numpy-py311-v1
 
       - name: Install headless bpy dependencies
         run: |

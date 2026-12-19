@@ -58,10 +58,14 @@ jobs:
           EXTRA_ARGS: ${{ inputs.extra_args }}
         run: |
           mkdir -p ci-shots
+          extra=()
+          if [ -n "$EXTRA_ARGS" ]; then
+            read -r -a extra <<< "$EXTRA_ARGS"
+          fi
           xvfb-run -a -s "-screen 0 1600x900x24" \
             "$GODOT_BIN" --path . --resolution 1600x900 --fixed-fps 60 \
             res://tests/screenshot.tscn -- \
-            out=ci-shots/shot.png "seed=${SEED}" "zooms=${ZOOMS}" "clean=${CLEAN}" ${EXTRA_ARGS}
+            out=ci-shots/shot.png "seed=${SEED}" "zooms=${ZOOMS}" "clean=${CLEAN}" "${extra[@]}"
           ls -lh ci-shots/
 
       - name: Upload screenshots

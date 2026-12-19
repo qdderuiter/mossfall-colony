@@ -113,6 +113,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.CHANGELOG_TOKEN || github.token }}
           HAS_CUSTOM_TOKEN: ${{ secrets.CHANGELOG_TOKEN != '' }}
+          REPO: ${{ github.repository }}
         run: |
           if [ -z "$(git status --porcelain -- CHANGELOG.md)" ]; then
             echo "CHANGELOG.md unchanged."
@@ -129,7 +130,11 @@ jobs:
           if [ "$HAS_CUSTOM_TOKEN" != "true" ]; then
             NOTE=$'\n\n_Note: opened with default `GITHUB_TOKEN`, so `pull_request` CI checks did not auto-trigger. Add a `CHANGELOG_TOKEN` secret to trigger checks automatically for `Protect main`._'
           fi
-          if gh pr view "$BRANCH" --json number >/dev/null 2>&1; then
+          open_count=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number --jq 'length') || {
+            echo "::error::Could not query open PRs for $BRANCH."
+            exit 1
+          }
+          if [ "$open_count" -gt 0 ]; then
             echo "Updated existing rolling changelog PR."
           else
             gh pr create --base main --head "$BRANCH" \

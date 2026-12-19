@@ -47,8 +47,12 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          bad=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[] | select(.status != "removed") | .filename' \
-            | grep -E '(^|/)tmp_.*\.png(\.import)?$|(^|/)__pycache__/|\.pyc$' || true)
+          # Note: GitHub's pulls/{n}/files endpoint caps at 3000 files.
+          files=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[] | select(.status != "removed") | .filename') || {
+            echo "::error::Could not list PR #${PR_NUMBER} files."
+            exit 1
+          }
+          bad=$(printf '%s\n' "$files" | grep -E '(^|/)tmp_.*\.png(\.import)?$|(^|/)__pycache__/|\.pyc$' || true)
           if [ -n "$bad" ]; then
             echo "::error::Scratch screenshots or Python bytecode committed in this PR:"
             echo "$bad"
