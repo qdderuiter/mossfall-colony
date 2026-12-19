@@ -79,6 +79,7 @@ var logistics := Logistics.new()
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
+var prospected := {}  # cell -> deposit type, the deposits prospectors have marked
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 
 
@@ -238,7 +239,8 @@ func snapshot() -> Dictionary:
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()},
-		"caught_fish": caught_fish.keys()}
+		"caught_fish": caught_fish.keys(),
+		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
 ## A meteor lands: a rare-mineral deposit on a free cell 5 to 9 cells from the colony centre (the crash pod).
@@ -340,6 +342,9 @@ func restore(d: Dictionary) -> void:
 	caught_fish.clear()  # older saves have none
 	for item: String in d.get("caught_fish", []):
 		caught_fish[item] = true
+	prospected.clear()  # older saves have none
+	for p: Array in d.get("prospected", []):
+		prospected[Vector2i(int(p[0]), int(p[1]))] = str(p[2])
 	GameClock.elapsed = float(d.get("elapsed", 0.0))
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)

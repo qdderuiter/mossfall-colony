@@ -33,6 +33,7 @@ const ITEMS := {
 	"circuit": {"name": "Circuit", "color": Color(0.25, 0.65, 0.45)},
 	"power_cell": {"name": "Power cell", "color": Color(0.95, 0.65, 0.30)},
 	"focus_lens": {"name": "Focus lens", "color": Color(0.60, 0.85, 1.00)},
+	"scanner": {"name": "Scanner", "color": Color(0.32, 0.90, 0.85)},
 	"hull_panel": {"name": "Hull panel", "color": Color(0.45, 0.55, 0.62)},
 	# Fishing: the rod and the catches (see FISH).
 	"fishing_rod": {"name": "Fishing rod", "color": Color(0.70, 0.52, 0.34)},

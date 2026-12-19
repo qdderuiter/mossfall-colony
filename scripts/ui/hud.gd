@@ -38,7 +38,7 @@ const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
-const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
+const HELP_HEAD := "WASD  move\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nMachines: use twice to pick a recipe\n"
 const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -410,6 +410,8 @@ func _draw_panel() -> void:
 				var k: float = min((SLOT - 10) / isz.x, (SLOT - 12) / isz.y)
 				var dsz: Vector2 = isz * k
 				_panel.draw_texture_rect(icon, Rect2(r.get_center() - dsz / 2.0 + Vector2(0, -3), dsz), false)
+			elif s.id == Scanner.ITEM:
+				ScannerHud.draw_slot_icon(_panel, r.get_center() + Vector2(0, -4), p.scanner.upgraded, p.scanner.cooldown_left / Scanner.COOLDOWN)
 			else:
 				_draw_item_glyph(s.id, r.get_center() + Vector2(0, -4))
 			_panel.draw_string_outline(font, r.position + Vector2(4, SLOT - 5), str(s.count),
@@ -542,6 +544,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 			_queue_tag(s.status_text(), at, cells[c])
 	if GameSettings.always_names:
 		_queue_near_names(cam, world, cells)
+	ScannerHud.draw_overlays(_panel, cam, players)
 	_flush_tags(cam, world)
 	if juice != null:
 		juice.draw_floating(_panel, cam)
