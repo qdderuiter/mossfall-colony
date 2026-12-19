@@ -5983,9 +5983,10 @@ func _test_adaptive_audio() -> void:
 	var live_music := main.get_node_or_null("Music") as Music
 	check(live_amb != null and live_music != null and live_amb._players.size() == 5 and live_music._pads.size() == 3,
 		tag + "live run attaches 5-layer Ambience and 3-pad Music nodes")
-	# Warm up unpaused target, then pause via GameClock (speed 0, menu closed) and verify both Ambience and Music duck and plucks freeze.
+	# Warm up unpaused targets, then pause via GameClock (speed 0, menu closed) and verify both Ambience and Music duck and plucks freeze.
 	live_amb._timer = 0.0
 	live_amb._process(1.0 / 60.0)
+	live_music._process(1.0 / 60.0)
 	var unpaused_wind := float(live_amb._target_gains.wind)
 	var active_pad := live_music.active_phase
 	var unpaused_pad := live_music._target_pad_gains[active_pad]
