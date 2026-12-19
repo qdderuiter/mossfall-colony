@@ -47,6 +47,14 @@ const ZONES := {
 	"fertile": {"name": "fertile ground", "color": Color(0.45, 0.82, 0.42)},
 	"sunny": {"name": "sunny flat", "color": Color(0.96, 0.82, 0.38)},
 }
+## Deposit and vein purity: output multiplier of the drill or vein extractor standing on it.
+const PURITY := {"poor": {"mult": 0.5}, "normal": {"mult": 1.0}, "rich": {"mult": 2.0}}
+const NORMAL_PURITY := "normal"
+const POOR_CHANCE := 0.25
+const RICH_CHANCE := 0.14  # open ground; with RICH_CHANCE_DEEP about 20% of all deposits are rich
+const RICH_CHANCE_DEEP := 0.32  # highlands and vein zones
+const START_CLEAR_IRON := 20.0  # cells around the pod where iron is never poor
+const PURITY_SEED_OFFSET := 40  # own random stream, so purity never moves a deposit
 const ZONE_VEIN := 0.3  # vein noise above this marks ore-province land (noise rarely passes 0.45)
 const ZONE_MIN_CELLS := 30  # smallest vein zone worth an extractor
 const ZONE_MAX_PER_ORE := 4  # most vein zones kept per ore
@@ -68,8 +76,12 @@ var deposits := {}
 var spawn_cell := Vector2i(SIZE / 2, SIZE / 2)
 ## Per cell index into `zones`, -1 for none (row-major, SIZE*SIZE).
 var zone_id := PackedInt32Array()
-## {"id": int, "type": String, "ore": String, "centre": Vector2i, "cells": int, "name": String}
+## {"id": int, "type": String, "ore": String, "centre": Vector2i, "cells": int, "name": String}; veins also "purity"
 var zones: Array[Dictionary] = []
+## Vector2i -> PURITY key for every generated deposit a drill can stand on (not trees). Kept apart
+## from `deposits` so it survives a deposit being mined out or covered by a building.
+var purity := {}
+var flat_purity := false  # everything is normal: a save from before purity was loaded
 
 var _rng := RandomNumberGenerator.new()
 var _cluster_field: FastNoiseLite
@@ -95,7 +107,48 @@ func generate(p_seed: int) -> WorldGen:
 	_ensure_start_resources()
 	_ensure_minimums()
 	_make_zones()
+	_assign_purity()
 	return self
+
+
+## The PURITY key of the deposit at `c`; normal where none was rolled (bare ground, trees, meteors).
+func purity_at(c: Vector2i) -> String:
+	return NORMAL_PURITY if flat_purity else str(purity.get(c, NORMAL_PURITY))
+
+
+## The PURITY key of the vein zone covering `c`, normal outside veins. Vein extractors use this one.
+func vein_purity_at(c: Vector2i) -> String:
+	return NORMAL_PURITY if flat_purity else str(zone_at(c).get("purity", NORMAL_PURITY))
+
+
+func _roll_purity(rng: RandomNumberGenerator, deep: bool) -> String:
+	var roll := rng.randf()
+	if roll < POOR_CHANCE:
+		return "poor"
+	return "rich" if roll > 1.0 - (RICH_CHANCE_DEEP if deep else RICH_CHANCE) else NORMAL_PURITY
+
+
+## Rolls a purity for every drillable deposit and every vein, then lifts poor iron next to the pod.
+func _assign_purity() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + PURITY_SEED_OFFSET
+	purity.clear()
+	for c: Vector2i in deposits:
+		var type: String = deposits[c].type
+		if Items.is_tree(type):
+			continue
+		purity[c] = _roll_purity(rng, region_at(c) == Region.HIGHLANDS or zone_at(c).get("type", "") == "vein")
+		if type == "iron" and purity[c] == "poor" and c.distance_to(spawn_cell) <= START_CLEAR_IRON:
+			purity[c] = NORMAL_PURITY
+	for z in zones:
+		if z.type == "vein":
+			z["purity"] = _roll_purity(rng, true)
+	for i in SIZE * SIZE:  # an iron vein reaching into the start area is not poor either
+		var id := zone_id[i]
+		if id < 0 or zones[id].ore != "iron" or zones[id].purity != "poor":
+			continue
+		if Vector2(i % SIZE, i / SIZE).distance_to(Vector2(spawn_cell)) <= START_CLEAR_IRON:
+			zones[id].purity = NORMAL_PURITY
 
 
 func in_bounds(c: Vector2i) -> bool:

@@ -4,6 +4,20 @@ extends Node
 ## Exits with code 0 when everything passes, 1 otherwise.
 
 var failures := 0
+var _script_errors := ScriptErrorLog.new()
+
+
+## Collects engine script errors: one aborts its function without touching `failures`.
+class ScriptErrorLog extends Logger:
+	var found: Array[String] = []
+	var _lock := Mutex.new()  # the engine may log from any thread
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type != ERROR_TYPE_SCRIPT:
+			return
+		_lock.lock()
+		found.append("%s:%d %s" % [file, line, code if rationale.is_empty() else rationale])
+		_lock.unlock()
 
 
 func check(cond: bool, what: String) -> void:
@@ -18,6 +32,7 @@ const TEST_SAVE_DIR := "user://test_saves"
 const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
 const PLAYTEST_MINUTES := 2  # game minutes the scripted new player plays inside the main test run
 const VALID_TIERS := ["all", "core", "features", "art"]
+const SELFTEST_ARG := "selftest=script_error"  # makes the run abort on purpose, see _test_script_error_fails_run
 
 
 func _ready() -> void:
@@ -29,17 +44,39 @@ func _ready() -> void:
 		printerr("Unknown tier '%s'. Valid tiers: %s" % [tier, ", ".join(VALID_TIERS)])
 		get_tree().quit(1)
 		return
+	OS.add_logger(_script_errors)
+	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
+	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
+	_clear_test_saves()
+
+	# An aborted function hands its caller null instead of true.
+	var completed: Variant = await _run_tiers(tier)
+	if completed != true:
+		check(false, "the run stopped before the last test")
+	for error in _script_errors.found:
+		check(false, "script error at %s" % error)
+
+	_clear_test_saves()
+
+	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
+	get_tree().quit(1 if failures else 0)
+
+
+## Runs the tests of `tier`; returns true only when it got through all of them.
+func _run_tiers(tier: String) -> bool:
+	if SELFTEST_ARG in OS.get_cmdline_user_args():
+		await get_tree().process_frame  # abort after an await, like a real test would
+		var empty: Array[int] = []
+		print(empty[0])
 	var run_core := tier in ["all", "core"]
 	var run_features := tier in ["all", "features"]
 	var run_art := tier in ["all", "art"]
 	print("Running test tier: %s" % tier)
 
-	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
-	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
-	_clear_test_saves()
-
 	if run_core:
+		_test_script_error_fails_run()
 		_test_inventory()
+		_test_colour_grades()
 
 	if run_art:
 		print("3D models")
@@ -67,6 +104,8 @@ func _ready() -> void:
 			await _test_buildings(main)
 			print("Production: recipes, machines, unlocks")
 			await _test_production(main)
+			print("Machine states")
+			_test_machine_states(main)
 			print("Zones: bonuses and grow dome")
 			_test_zone_buildings(main)
 			print("Survival: day, power")
@@ -120,6 +159,8 @@ func _ready() -> void:
 
 	if run_core:
 		await _test_drill()
+		_test_purity_maps()
+		await _test_purity_and_tiers()
 		await _test_colony()
 		await _test_home_upgrades()
 		await _test_save()
@@ -155,6 +196,7 @@ func _ready() -> void:
 		await _test_mining_juice()
 		await _test_forage()
 		await _test_gear()
+		await _test_beacons()
 
 	if run_art:
 		await _test_colony_capture()
@@ -167,10 +209,18 @@ func _ready() -> void:
 		await _test_drone_rotors()
 		await _test_p1_validation()
 
-	_clear_test_saves()
+	return true
 
-	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
-	get_tree().quit(1 if failures else 0)
+
+## Runs this scene again in a child process that hits a script error. Its output is captured, so the
+## intended error never shows up in this run's log.
+func _test_script_error_fails_run() -> void:
+	var output: Array = []
+	var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "res://tests/test_runner.tscn", "--", SELFTEST_ARG]
+	var code := OS.execute(OS.get_executable_path(), args, output, true)
+	var text := "".join(output)
+	check(code == 1 and text.contains("script error at res://tests/test_runner.gd:") and text.contains("the run stopped before the last test") and not text.contains("ALL PASSED"),
+		"a script error fails the run with exit code 1 and names the file and line (got %d)" % code)
 
 
 func _test_inventory() -> void:
@@ -942,6 +992,7 @@ func _test_menus() -> void:
 	check(p.suit_color == Characters.PRESETS[2].suit, "player spawns in the chosen suit color")
 	check(p.sprite.suit_color == Characters.PRESETS[2].suit and p.sprite.accent_color == Characters.PRESETS[2].accent, "player sprite is tinted with the chosen colors")
 	game.queue_free()
+	await get_tree().process_frame
 	GameSession.character_ids.clear()
 
 
@@ -1024,6 +1075,7 @@ func _test_zone_buildings(main: Node) -> void:
 	check(world.placement_error("vein_extractor", plain) == "Needs a vein zone", "extractor can't be placed outside a vein")
 	check(empty != Vector2i(-1, -1), "extractor can be placed inside the iron vein")
 	var ext := world.place_building("vein_extractor", empty) as VeinExtractor
+	vein["purity"] = "normal"  # this test counts ore at the base rate
 	world.power.ratio = 1.0
 	for i in 60:
 		ext._tick(0.25)
@@ -1183,6 +1235,52 @@ func _test_production(main: Node) -> void:
 	check(p.panel_machine == null, "recipe panel closes")
 	for c in [c1, c2, c3]:
 		world.remove_building(c)
+
+
+func _test_machine_states(main: Node) -> void:
+	var world: World = main.world
+	var cell := _free_cell_near(world, world.gen.spawn_cell + Vector2i(14, 0), [])
+	var sm := world.place_building("smelter", cell) as Machine
+	var prev_ratio := world.power.ratio
+	var prev_legacy := world.power.legacy_shared_grid
+
+	# IDLE: no recipe selected while powered
+	world.power.ratio = 1.0
+	sm.recipe = ""
+	check(sm.status_state() == Building.State.IDLE, "machine with no recipe reports IDLE")
+
+	# NO_INPUT: recipe selected, powered, missing input
+	sm.recipe = "iron_plate"
+	sm.inputs.clear()
+	check(sm.status_state() == Building.State.NO_INPUT, "machine without inputs reports NO_INPUT")
+
+	# RUNNING: recipe selected, powered, has inputs and output room
+	sm.inputs["iron_ore"] = 2
+	check(sm.status_state() == Building.State.RUNNING, "powered machine with inputs and room reports RUNNING")
+
+	# RUNNING: half power still runs (only NO_POWER at 0 or unlinked)
+	world.power.ratio = 0.5
+	check(sm.status_state() == Building.State.RUNNING, "half-power machine with inputs and room reports RUNNING")
+
+	# OUTPUT_FULL: recipe selected, powered, has inputs, output at cap
+	world.power.ratio = 1.0
+	sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
+	check(sm.status_state() == Building.State.OUTPUT_FULL, "machine with full output reports OUTPUT_FULL")
+
+	# NO_POWER: zero power ratio on a powered grid
+	world.power.ratio = 0.0
+	check(sm.status_state() == Building.State.NO_POWER, "machine with zero power ratio reports NO_POWER")
+
+	# NO_POWER: unlinked from any power source
+	world.power.ratio = 1.0
+	world.power.legacy_shared_grid = false
+	world.power.rebuild(world.buildings.values())
+	check(sm.status_state() == Building.State.NO_POWER, "unlinked machine reports NO_POWER")
+
+	world.power.legacy_shared_grid = prev_legacy
+	world.power.ratio = prev_ratio
+	world.power.rebuild(world.buildings.values())
+	world.remove_building(cell)
 
 
 func _test_logistics(main: Node) -> void:
@@ -1665,6 +1763,7 @@ func _test_drill() -> void:
 	check(spots.size() == 2, "two iron deposits to put drills on")
 	var drill := world.place_building("drill", spots[0]) as Drill
 	var other := world.place_building("drill", spots[1]) as Drill
+	world.gen.purity[spots[0]] = "normal"  # this test counts ore at the base rate
 	var bit := "anim_drill_bit"
 	world.power.ratio = 1.0
 	check(drill.spin_speed(bit) == Drill.SPIN_SPEED and Drill.SPIN_SPEED == 6.0, "an untended drill spins its bit at 6 at full power")
@@ -1773,6 +1872,128 @@ func _test_home_upgrades() -> void:
 	world.upgrade_building(old)
 	check(tracker.is_done("raise_lodge"), "the first lodge completes Raise a Lodge")
 	check(Buildings.counts_as("lodge", "habitat") and not Buildings.counts_as("habitat", "lodge") and tracker._built(["habitat"]) == 1, "a lodge still counts as a habitat for goals")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Deposit and vein purity over 20 seeds: deterministic, the split, richer deeper in, no poor iron at the start.
+func _test_purity_maps() -> void:
+	print("Purity maps")
+	var count := {"poor": 0, "normal": 0, "rich": 0}
+	var deep := [0, 0]  # [rich, all] in highlands and veins
+	var open := [0, 0]
+	var poor_start: Array[int] = []
+	for s in range(1, 21):
+		var gen := WorldGen.new().generate(s)
+		for c: Vector2i in gen.purity:
+			var p: String = gen.purity[c]
+			count[p] += 1
+			var bucket: Array = deep if gen.region_at(c) == WorldGen.Region.HIGHLANDS or gen.zone_at(c).get("type", "") == "vein" else open
+			bucket[0] += 1 if p == "rich" else 0
+			bucket[1] += 1
+		for c: Vector2i in gen.deposits:
+			if gen.deposits[c].type == "iron" and c.distance_to(gen.spawn_cell) <= 20.0 and gen.purity_at(c) == "poor":
+				poor_start.append(s)
+		for y in range(-20, 21):
+			for x in range(-20, 21):
+				var c := gen.spawn_cell + Vector2i(x, y)
+				if Vector2(x, y).length() <= 20.0 and gen.zone_at(c).get("ore", "") == "iron" and gen.vein_purity_at(c) == "poor":
+					poor_start.append(s)
+		if s == 1:
+			var again := WorldGen.new().generate(s)
+			check(again.purity == gen.purity and again.zones == gen.zones, "the same seed gives the same deposit and vein purities")
+			check(gen.purity.size() == gen.deposits.keys().filter(func(c: Vector2i) -> bool: return not Items.is_tree(gen.deposits[c].type)).size(),
+				"every deposit but the trees has a purity")
+	var total: float = count.poor + count.normal + count.rich
+	var split := [count.poor / total, count.normal / total, count.rich / total]
+	print("    poor %.3f, normal %.3f, rich %.3f" % split)
+	check(absf(split[0] - 0.25) < 0.03 and absf(split[1] - 0.55) < 0.04 and absf(split[2] - 0.20) < 0.03, "split is about 25/55/20 over 20 seeds")
+	check(float(deep[0]) / deep[1] > float(open[0]) / open[1] + 0.1, "rich deposits are commoner in highlands and veins")
+	check(poor_start.is_empty(), "no poor iron within 20 cells of the pod on 20 seeds %s" % [poor_start])
+
+
+## Items a drill or extractor makes from `ticks` base intervals.
+func _made_in(b: Building, ticks: int, interval: float) -> int:
+	b.storage.clear()
+	b.set("_timer", 0.0)
+	for i in ticks:
+		b._tick(interval)
+	return b.storage.count(b.item_id())
+
+
+## Purity multipliers on drills and extractors, where it shows, the Mk2 and Mk3 upgrades and saves.
+func _test_purity_and_tiers() -> void:
+	print("Purity and drill tiers")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	world.power.ratio = 1.0
+	var c := Vector2i(-1, -1)
+	for spot: Vector2i in world.gen.deposits:
+		if world.gen.deposits[spot].type == "iron" and world.placement_error("drill", spot) == "":
+			c = spot
+			break
+	world.gen.purity[c] = "rich"
+	check(world.deposit_label(c) == "Iron deposit (rich)" and main.hud._name_at(world, c).name == "Iron deposit (rich)", "the deposit tag shows the purity")
+	var drill := world.place_building("drill", c) as Drill
+	var mults := {"poor": 4, "normal": 8, "rich": 16}
+	for p: String in mults:
+		world.gen.purity[c] = p
+		check(_made_in(drill, 8, Drill.INTERVAL) == mults[p], "a %s deposit makes %d ore where normal makes 8" % [p, mults[p]])
+		check(drill.info_text().contains("%s x%.1f" % [p, WorldGen.PURITY[p].mult]), "the drill card shows %s (%s)" % [p, drill.info_text()])
+
+	world.gen.purity[c] = "normal"
+	drill.storage.clear()
+	drill.storage.add("iron_ore", 3)
+	player.inventory.clear()
+	check(drill.use_hint(player).contains("Q: Drill Mk2"), "the hint offers Mk2 (%s)" % drill.use_hint(player))
+	check(drill.prev_interact(player).begins_with("Need") and drill.id == "drill", "no upgrade without the parts")
+	for item: String in {"circuit": 2, "frame": 1}:
+		player.inventory.add(item, {"circuit": 2, "frame": 1}[item])
+	drill.prev_interact(player)
+	check(drill.id == "drill_mk2" and world.building_at(c) == drill and drill.storage.count("iron_ore") == 3, "Mk2 is the same drill in place, ore kept")
+	check(player.inventory.count("circuit") == 0 and player.inventory.count("frame") == 0, "the circuits and frame are used up")
+	check(drill.power_use() == 4.0 and _made_in(drill, 8, Drill.INTERVAL) == 12, "Mk2 makes 50% more and draws 4 power")
+	check(Buildings.counts_as("drill_mk2", "drill") and SettlerTraits.tend_bonus(["steady_hands"] as Array[String], "drill_mk2") > 0.0,
+		"a Mk2 still counts as a drill")
+	drill.storage.clear()
+	drill.storage.add("iron_ore", 3)
+	var mk3: Dictionary = Buildings.upgrade_of("drill_mk2").cost
+	for item: String in mk3:
+		player.inventory.add(item, mk3[item])
+	drill.prev_interact(player)
+	check(drill.id == "drill_mk3" and drill.storage.count("iron_ore") == 3 and mk3.keys().all(func(i: String) -> bool: return player.inventory.count(i) == 0),
+		"Mk3 upgrades in place, keeps the ore and uses the parts")
+	check(drill.power_use() == 6.0 and _made_in(drill, 8, Drill.INTERVAL) == 16, "Mk3 makes twice as much and draws 6 power")
+	check(drill.prev_interact(player) == "" and not drill.use_hint(player).contains("Q:"), "Mk3 is the last tier")
+	check(drill.build_cost() == {"regolith": 10, "iron_plate": 4, "circuit": 6, "frame": 3, "power_cell": 1}, "removal returns every part (%s)" % drill.build_cost())
+
+	world.note_item("aluminium")
+	var at := Vector2i(-1, -1)
+	for z in world.gen.zones:
+		if z.type != "vein" or at.x >= 0:
+			continue
+		for dy in range(-6, 7):
+			for dx in range(-6, 7):
+				if at.x < 0 and world.placement_error("vein_extractor", z.centre + Vector2i(dx, dy)) == "":
+					at = z.centre + Vector2i(dx, dy)
+	var extractor := world.place_building("vein_extractor", at) as VeinExtractor
+	var zone := world.gen.zone_at(at)
+	for p: String in mults:
+		zone["purity"] = p
+		check(_made_in(extractor, 8, VeinExtractor.INTERVAL) == mults[p], "an extractor on a %s vein makes %d where normal makes 8" % [p, mults[p]])
+	check(extractor.info_text().contains("rich x2.0"), "the extractor card shows the vein's purity (%s)" % extractor.info_text())
+
+	world.gen.purity[c] = "rich"
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	var loaded := world.building_at(c) as Drill
+	check(loaded != null and loaded.id == "drill_mk3" and loaded.storage.count("iron_ore") == 16 and not world.gen.flat_purity, "a Mk3 and purity survive a save")
+	snap.erase("purity")
+	world.restore(snap)
+	loaded = world.building_at(c) as Drill
+	check(loaded.purity() == "normal" and (world.building_at(at) as VeinExtractor).purity() == "normal", "a save from before purity loads as normal")
+	check(JSON.parse_string(JSON.stringify(world.snapshot())).purity == false, "and stays normal when saved again")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -2470,6 +2691,13 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 	var mat := mesh.surface_get_material(0) as StandardMaterial3D
 	check(mat != null and mat.vertex_color_use_as_albedo and mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR,
 		id + " shows its facet colours")
+	if id in ["rock", "rock_teal", "rock_brown", "iron", "copper", "coal"]:
+		var arrays := mesh.surface_get_arrays(0)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		const BASELINE_MAX_TRIANGLES := 166  # Original coal, the largest of the four deposits.
+		const INDICES_PER_TRIANGLE := 3
+		check(not indices.is_empty() and indices.size() <= BASELINE_MAX_TRIANGLES * INDICES_PER_TRIANGLE,
+			id + " stays within the original triangle budget")
 
 
 # Triangle counts before the #282 detail pass, measured from the exported indices.
@@ -2514,6 +2742,7 @@ func _check_power_pole(model: Node3D, box: AABB) -> void:
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
 	var paths: Array[String] = []
 	for t: String in Items.DEPOSITS:
@@ -2522,6 +2751,10 @@ func _test_models() -> void:
 			paths.append(Items.lod_model_path(t))
 	for v in Items.VARIANTS:
 		paths.append(Items.model_path("plant", v))
+		if v > 0:
+			paths.append(Items.model_path("rock", v))
+	check(paths.has("res://assets/models/deposits/rock.glb") and paths.has("res://assets/models/deposits/rock_teal.glb")
+		and paths.has("res://assets/models/deposits/rock_brown.glb"), "rock variants include grey, teal and brown")
 	for b: String in Buildings.DEFS:
 		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
@@ -2561,15 +2794,18 @@ func _test_models() -> void:
 			var eye := m.find_child("eye", true, false) as MeshInstance3D
 			var material := eye.get_active_material(0) if eye != null else null
 			check(material != null and material.resource_name == "emit_drone_eye", "drone eye emission material")
-		if id in Items.DEPOSIT_SHEET and id != "plant":
+		if (id in Items.DEPOSIT_SHEET and id != "plant") or id in ["rock_teal", "rock_brown"]:
 			_check_mineral(m, box, id)
 		m.free()
 	var colonist := ModelLoader.instance(Characters.MODEL)
+	add_child(colonist)
 	var ap := ModelLoader.find_animation_player(colonist)
 	check(ap != null, "colonist has an AnimationPlayer")
 	if ap != null:
 		for a in Characters.ANIMATIONS:
 			check(ap.has_animation(a), "colonist animation: " + a)
+		_check_colonist_rig(colonist, ap)
+	_check_colonist_suit(colonist)
 	ModelLoader.tint_colonist(colonist, Color.WHITE, Color.WHITE)
 	var visor_checked := false
 	for mi in ModelLoader.mesh_instances(colonist):
@@ -2583,6 +2819,165 @@ func _test_models() -> void:
 			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
 	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
+
+
+## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
+const COLONIST_FPS := 60
+const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+
+
+func _check_colonist_suit(model: Node3D) -> void:
+	const OLD_HEIGHT := 2.007
+	const OLD_TRIANGLES := 96120
+	const OLD_MATERIALS := 15
+	const OLD_SURFACES := 108
+	const COST_LIMIT := 1.5
+	var triangles := 0
+	var materials := {}
+	var surfaces := 0
+	for mi in ModelLoader.mesh_instances(model):
+		check(mi.skin != null, "colonist mesh follows the armature: " + mi.name)
+		if not mi.name.begins_with(StopgapViews.PICK_PREFIX):
+			var bounds := mi.get_aabb()
+			check(absf(bounds.size.y / OLD_HEIGHT - 1.0) <= 0.1, "colonist within 10 percent of previous height")
+			check(maxf(bounds.size.x, bounds.size.z) < Space.CELL_M, "suit fits one cell beside the silo")
+		for i in mi.mesh.get_surface_count():
+			triangles += mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX].size() / 3
+			surfaces += 1
+			var material := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			materials[material] = true
+	check(triangles <= OLD_TRIANGLES * COST_LIMIT and materials.size() <= OLD_MATERIALS * COST_LIMIT, "colonist triangle and material budgets")
+	check(surfaces <= OLD_SURFACES, "colonist uses no more draw surfaces than before")
+	check(model.find_child("pick_*", true, false) is MeshInstance3D, "mining can toggle the skinned pickaxe")
+	for preset in Characters.PRESETS:
+		ModelLoader.tint_colonist(model, preset.suit, preset.accent)
+		check(_matches_tint(model, "tint_suit", preset.suit), preset.id + " suit tint")
+		check(_matches_tint(model, "tint_accent", preset.accent), preset.id + " accent tint")
+
+
+func _matches_tint(model: Node3D, slot: String, color: Color) -> bool:
+	var found := false
+	for mi in ModelLoader.mesh_instances(model):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if not base.resource_name.begins_with(slot):
+				continue
+			var tinted := mi.get_surface_override_material(i) as StandardMaterial3D
+			if tinted == null or not tinted.albedo_color.is_equal_approx(base.albedo_color * color):
+				return false
+			found = true
+	return found
+
+
+func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	check(skeletons.size() == 1, "colonist has a single skeleton")
+	if skeletons.size() != 1:
+		return
+	var rig := skeletons[0] as Skeleton3D
+	for socket in ["socket_hand_tool", "socket_backpack", "socket_boot_l", "socket_boot_r", "socket_pick_tip", "lamp_chest"]:
+		check(rig.find_bone(socket) >= 0, "colonist attachment: " + socket)
+		if rig.find_bone(socket) < 0:
+			return
+	for clip in Characters.ANIMATIONS:
+		if not ap.has_animation(clip):
+			return
+		var animation := ap.get_animation(clip)
+		var closed := animation.loop_mode == Animation.LOOP_LINEAR and animation.get_track_count() > 0
+		for track in animation.get_track_count():
+			var last := animation.track_get_key_count(track) - 1
+			var first_value: Variant = animation.track_get_key_value(track, 0)
+			closed = closed and first_value.is_equal_approx(animation.track_get_key_value(track, last))
+		check(closed, clip + " loops with matching end poses")
+	_check_colonist_stride(rig, ap)
+	_check_colonist_pick(model, rig, ap)
+	_check_colonist_motion(model, rig, ap)
+
+
+func _check_colonist_motion(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const DIRECTIONS := 16
+	const DT := 1.0 / COLONIST_FPS
+	var motion := StopgapViews.PlayerMotion.new()
+	var smooth := true
+	for index in range(1, DIRECTIONS + 1):
+		var yaw := TAU * index / DIRECTIONS
+		var velocity := Vector2(sin(yaw), cos(yaw)) * Player.SPEED
+		var gap := angle_difference(model.rotation.y, yaw)
+		for frame in COLONIST_FPS / 2:
+			motion.update(model, ap, velocity, Vector2.DOWN, false, DT)
+			ap.advance(DT)
+			if frame == 0:
+				var remaining := angle_difference(model.rotation.y, yaw)
+				smooth = smooth and remaining > 0.0 and remaining < gap
+		smooth = smooth and absf(angle_difference(model.rotation.y, yaw)) < deg_to_rad(1.0)
+	check(smooth, "colonist eases through 16 headings including diagonals and the yaw wrap")
+	motion.update(model, ap, Vector2.DOWN * Player.SPEED / 2, Vector2.DOWN, false, DT)
+	check(is_equal_approx(ap.speed_scale, 0.5), "half speed halves the walk cadence")
+	motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+	check(ap.current_animation == "walk" and ap.speed_scale > 0 and ap.speed_scale < 0.5, "release carries a slowing step")
+	var blended := false
+	for frame in COLONIST_FPS:
+		var walking := ap.current_animation == "walk"
+		var head := _joint_position(rig, "anim_head")
+		motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+		if walking and ap.current_animation == "idle":
+			ap.advance(0)
+			blended = head.distance_to(_joint_position(rig, "anim_head")) < JOINT_TOLERANCE
+		ap.advance(DT)
+	check(blended and ap.current_animation == "idle" and ap.speed_scale == 1.0, "walk blends into normal idle without a pose pop")
+
+
+func _check_colonist_pick(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const GRIP_SPACING := 0.265  # metres between the two hands on the shaft
+	const DIRECTIONS := 8
+	const STRIKE_HEIGHT := 0.45  # metres, top of the low deposit target area
+	ap.play("mine")
+	var grips_hold := true
+	for frame in roundi(ap.current_animation_length * COLONIST_FPS):
+		ap.seek(float(frame) / COLONIST_FPS, true)
+		var grip := _joint_position(rig, "socket_hand_tool")
+		var palm := _joint_position(rig, "anim_glove_l")
+		grips_hold = grips_hold and absf(grip.distance_to(palm) - GRIP_SPACING) < JOINT_TOLERANCE
+	check(grips_hold, "both hands stay on the pickaxe through the swing")
+	ap.seek(ap.current_animation_length * Player.SWING_IMPACT, true)
+	for direction in DIRECTIONS:
+		model.rotation.y = TAU * direction / DIRECTIONS
+		var tip := _joint_position(rig, "socket_pick_tip")
+		var reach := tip.dot(model.global_basis.z)
+		check(reach > Space.CELL_M / 2 and tip.y > 0 and tip.y < STRIKE_HEIGHT, "pick strikes ahead at heading %d" % direction)
+	model.rotation.y = 0
+	for side in ["l", "r"]:
+		check(absf(_joint_position(rig, "socket_boot_" + side).y) < JOINT_TOLERANCE, "braced mining boot on ground " + side)
+
+
+func _joint_position(rig: Skeleton3D, joint: String) -> Vector3:
+	return rig.global_transform * rig.get_bone_global_pose(rig.find_bone(joint)).origin
+
+
+func _check_colonist_stride(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const CONTACT_FRAMES := 4  # on each side of mid-stance
+	const BLEND := StopgapViews.CLIP_BLEND
+	ap.play("idle")
+	ap.advance(0)
+	var idle_head := _joint_position(rig, "anim_head")
+	ap.play("walk", BLEND)
+	ap.advance(0)
+	check(_joint_position(rig, "anim_head").distance_to(idle_head) < JOINT_TOLERANCE, "idle to walk starts without a pop")
+	ap.advance(BLEND)
+	for side in ["r", "l"]:
+		var midpoint := 0.0 if side == "r" else ap.current_animation_length / 2
+		ap.seek(midpoint, true)
+		var foot := _joint_position(rig, "socket_boot_" + side)
+		var planted := absf(foot.y) < JOINT_TOLERANCE
+		for frame in range(-CONTACT_FRAMES, CONTACT_FRAMES + 1):
+			var seconds := float(frame) / COLONIST_FPS
+			ap.seek(fposmod(midpoint + seconds, ap.current_animation_length), true)
+			var next := _joint_position(rig, "socket_boot_" + side)
+			# Model forward is +Z. Add world travel to the in-place foot trajectory.
+			var travel := Vector3.BACK * Player.SPEED * Space.PX_TO_M * seconds
+			planted = planted and (next + travel).distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "planted boot at player speed " + side)
+		check(_joint_position(rig, "anim_glove_" + side).z > 0, "arm swings forward as its boot travels back " + side)
 
 
 const LOD_BOUNDS_TOLERANCE := 0.1  # metres, for the simplified mesh extents
@@ -3745,6 +4140,7 @@ func _inv_counts(inv: Inventory, items: Array) -> Dictionary:
 func _test_drag_undo() -> void:
 	var tag := "drag/undo: "
 	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
 	add_child(main)
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)
@@ -3842,6 +4238,8 @@ func _test_drag_undo() -> void:
 	p.close_build()
 	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
 	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## Issue #214: a build is paid from the player first, then crates and silos within the storage radius.
 func _test_build_from_storage() -> void:
@@ -4420,7 +4818,10 @@ func _test_settler_identity() -> void:
 	var world: World = main.world
 	var colony := world.colony
 	var hud = main.hud
+	for item: String in Items.ITEMS:  # unlocks the habitat and grow dome, else _spot_near finds no spot
+		world.note_item(item)
 	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(4, 3))) as Habitat
+	check(hab != null and world.gen.in_bounds(hab.cell), "the identity tests have a habitat")
 	hab.pantry = 0
 	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + GameClock.DAY_LENGTH  # 07:00 of day 2
 	check(colony.arrive().is_empty(), "no visitor without food in a pantry")
@@ -4492,6 +4893,8 @@ func _test_settler_identity() -> void:
 	var from_name := SettlerTraits.from_name(world.colony.settlers[0].settler_name)
 	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
 	check(traits_before.size() == 2, "(sanity) traits were set before the save")
+	main.queue_free()
+	await get_tree().process_frame
 const BATTERY_CAPACITY := 600.0  # keep in step with CAPACITY in battery.gd
 
 ## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
@@ -5537,11 +5940,14 @@ func _test_mining_juice() -> void:
 	var steps_ok := is_equal_approx(chime.next_pitch(), 1.0)
 	for s in range(1, PickupChime.MAX_SEMITONES + 1):
 		chime.advance(0.25)
-		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(chime.next_pitch(), pow(2.0, float(s) / 12.0))
+		var ps := chime.next_pitch()
+		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(ps, pow(2.0, float(s) / 12.0))
 	chime.advance(0.2)
-	steps_ok = steps_ok and chime.semitones == PickupChime.MAX_SEMITONES
+	var p_cap := chime.next_pitch()
+	steps_ok = steps_ok and chime.semitones == PickupChime.MAX_SEMITONES and is_equal_approx(p_cap, pow(2.0, float(PickupChime.MAX_SEMITONES) / 12.0))
 	chime.advance(PickupChime.RESET_IDLE)
-	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(chime.next_pitch(), 1.0)
+	var p_reset := chime.next_pitch()
+	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(p_reset, 1.0)
 	check(steps_ok, tag + "chime steps +1 semitone up to +7 and resets after idle")
 	chime.free()
 
@@ -5649,17 +6055,28 @@ func _test_forage() -> void:
 
 	# Plants are decor: building over one works and hides it, and it is back when the building goes.
 	check(world.placement_error("crate", spot) == "", "a plant does not block building")
-	world.place_building("crate", spot)
+	var crate := world.place_building("crate", spot)
 	check(not view.shows_plant(spot) and not world.forage.can_pick(spot), "a building hides the plant")
 	world.remove_building(spot)
 	check(view.shows_ripe(spot) and world.forage.can_pick(spot), "removing the building brings the plant back")
-	await get_tree().physics_frame  # let the removed crate's collision body go
+	for i in 5:
+		if not is_instance_valid(crate):
+			break
+		await get_tree().process_frame  # let queue_free() delete the crate
+	await get_tree().physics_frame  # let physics server drop its collision body
+	await get_tree().physics_frame
 	var body := KinematicCollision2D.new()
 	var start := Transform2D(0.0, world.center_of(spot + Vector2i.LEFT))
-	check(not p.test_move(start, Vector2(World.TILE, 0), body), "a plant does not block walking")
+	var blocked := p.test_move(start, Vector2(World.TILE, 0), body)
+	var why := ""
+	if blocked:
+		var col: Object = body.get_collider()
+		why = " (hit %s at %s)" % [str((col as Node).get_path()) if col is Node else str(col), body.get_position()]
+	check(not blocked, "a plant does not block walking" + why)
 
 	# Holding use for 0.6 s picks it.
 	p.global_position = world.center_of(spot + Vector2i.LEFT)
+	p.velocity = Vector2.ZERO
 	p.facing = Vector2.RIGHT
 	p.inventory = Inventory.new(8)
 	GameClock.set_speed_index(1)
@@ -5859,3 +6276,94 @@ func _test_gear() -> void:
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _test_colour_grades() -> void:
+	var names := ["dawn", "noon", "dusk", "night", "rain", "fog", "storm"]
+	var grades: Array[Environment] = []
+	var valid := true
+	for grade_name: String in names:
+		var grade := load("res://resources/grades/%s.tres" % grade_name) as Environment
+		if grade == null:
+			valid = false
+		else:
+			grades.append(grade)
+	for first: Environment in grades:
+		for second: Environment in grades:
+			for weight: float in [0.0, 0.5, 1.0]:
+				var blended := WorldLight.blend_grades(first, second, weight)
+				var exposure := blended.tonemap_exposure
+				var tint := blended.ambient_light_color
+				valid = valid and is_finite(exposure) and exposure >= 0.0 and exposure <= 16.0
+				valid = valid and is_finite(tint.r) and is_finite(tint.g) and is_finite(tint.b)
+	check(valid and grades.size() == names.size(), "colour grades load and blend with finite tint and bounded exposure")
+
+
+## #230: waypoint beacons and fast travel.
+func _test_beacons() -> void:
+	print("Waypoint beacons")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	check(not Buildings.is_unlocked("beacon", {"power_cell": true}) and Buildings.is_unlocked("beacon", {"power_cell": true, "focus_lens": true}), "the beacon unlocks with a power cell and a focus lens")
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	var block := _open_block(world, POLE_BLOCK, 8)
+	check(block.x >= 0, "found open ground for the beacon tests")
+	if block.x < 0:
+		main.queue_free()
+		return
+	var near := world.place_building("beacon", block + Vector2i(1, 1)) as Beacon
+	var far := world.place_building("beacon", block + Vector2i(15, 1)) as Beacon
+	p.global_position = world.center_of(near.cell + Vector2i.DOWN)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("power_cell", 5)
+	check(near.interact(p) == "Beacon 2 has no power link" and not p.travel.is_active() and p.inventory.count("power_cell") == 5, "travel to an unlinked destination is refused with a message")
+	world.place_building("power_pole", far.cell + Vector2i.RIGHT)
+	world.place_building("solar", far.cell + Vector2i(2, 0))
+	GameClock.set_speed_index(1)
+	near.interact(p)
+	p.travel.tick(p, 0.5)
+	GameClock.set_speed_index(0)
+	var frozen := p.travel.fade_alpha()
+	p.travel.tick(p, 5.0)
+	check(frozen > 0.0 and p.travel.fade_alpha() == frozen and p.travel.is_active(), "pause freezes the fade")
+	await get_tree().process_frame
+	var fade: BeaconFade = main.get_node("BeaconFade")
+	check(is_equal_approx(fade.rect.color.a, frozen), "the screen darkens with the fade")
+	GameClock.set_speed_index(1)
+	p.travel.tick(p, 0.25)
+	check(Vector2(world.cell_of(p.global_position) - far.cell).length() <= 1.5, "the player is at the target beacon within 1.5 s")
+	check(main.camera.focus_px().distance_to(p.global_position) < World.TILE * 2, "the camera follows the jump")
+	p.travel.tick(p, 0.75)
+	check(not p.travel.is_active() and p.travel.fade_alpha() == 0.0, "the fade ends after 1.5 s")
+	check(p.inventory.count("power_cell") == 4 and p.travel.cooldown_left > 0.0, "a 14 cell trip costs 1 power cell and starts the cooldown")
+	GameClock.set_speed_index(0)
+	var from := Beacon.new()
+	var to := Beacon.new()
+	to.cell = Vector2i(40, 0)
+	var at_forty := BeaconTravel.cost(from, to)
+	to.cell = Vector2i(41, 0)
+	check(at_forty == 1 and BeaconTravel.cost(from, to) == 2, "1 power cell per 40 cells: 40 costs 1, 41 costs 2")
+	from.free()
+	to.free()
+	p.travel.cooldown_left = BeaconTravel.COOLDOWN
+	GameClock.set_speed_index(1)
+	p.travel.tick(p, 19.0)
+	var early := p.travel.start(p, far, near)
+	p.travel.tick(p, 1.0)
+	check(early.begins_with("Beacon recharging") and p.travel.cooldown_left == 0.0, "the cooldown lasts 20 s")
+	GameClock.set_speed_index(0)
+	far.rename("North mine")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(data)
+	var names := Beacon.all(world).map(func(b: Beacon) -> String: return b.beacon_name)
+	check(names == ["Beacon 1", "North mine"], "beacon names and the list survive save and load")
+	for i in 6:
+		world.place_building("beacon", block + Vector2i(2 + i, 6))
+	check(Beacon.all(world).size() == 8 and world.placement_error("beacon", block + Vector2i(10, 6)) == "Only 8 of these can stand", "no more than 8 beacons")
+	main.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()

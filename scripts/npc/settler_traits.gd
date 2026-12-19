@@ -82,7 +82,8 @@ static func tend_bonus(traits: Array[String], building_id: String) -> float:
 		var d: Dictionary = TRAITS.get(t, {})
 		if d.get("kind", "") == "tend":
 			var list: Array = d.buildings
-			if list.is_empty() or list.has(building_id):
+			# an upgraded tier (Drill Mk2) keeps the bonus of the building it grew from
+			if list.is_empty() or list.any(func(base: String) -> bool: return Buildings.counts_as(building_id, base)):
 				sum += d.value
 	return sum
 

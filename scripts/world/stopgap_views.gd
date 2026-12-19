@@ -9,7 +9,11 @@ const TINT_STEP := 0.02  # daylight change that triggers a sprite re-tint
 const MOVE_SPEED_MIN := 5.0  # px/s above which the colonist plays the walk cycle
 const XRAY_SHADER := preload("res://scripts/player/xray_outline.gdshader")
 const XRAY_SETTLER_STRENGTH := 0.6  # settlers' see-through silhouette is fainter than the players'
-const FACE_TURN := 14.0  # how fast the colonist model turns toward its facing
+const FACE_TURN := 12.0  # exponential yaw response per second
+const CLIP_BLEND := 0.15
+const STOP_HOLD := 0.08  # seconds to carry the stride through a brief input gap
+const STOP_BLEND := 0.22  # seconds to transfer weight back to idle
+const MIN_CADENCE := 0.3  # keep the last step moving during the blend
 const PICK_PREFIX := "pick_"
 const EMIT_PREFIX := "emit_"
 const FOG_LAMP_BOOST := 1.5  # extra share of emission lamps get in full fog, so they glow through it
@@ -68,6 +72,7 @@ const CLUMP_SCALE := Vector2(1.5, 1.9)  # clump size variation (the mesh is abou
 const HASH_X := 73856093  # large primes for the cell hash
 const HASH_Y := 19349663
 const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
+const ROCK_PALETTE_SHIFT := 16  # Fold the high byte into the low bits to vary nearby boulder colours.
 const PROP_CHUNK := 64  # cells per side of a batch: the deposit models and clumps of one chunk share MultiMeshes (few per model, so big batches cost little)
 
 var world: World
@@ -86,7 +91,7 @@ var _buildings := {}  # Building -> Node3D
 var _glows := {}  # Building -> Array of {mat, base, name, last}: emit_* materials this building drives
 var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this building turns
 var _settlers := {}  # Settler -> {model, anim}
-var _players := {}  # Player -> {model, picks, anim}
+var _players := {}  # Player -> {model, picks, anim, motion}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
 var yard: ColonyYard  # the shared soil under all buildings
 var _tint := -1.0
@@ -189,7 +194,10 @@ func batch_count() -> int:
 func _model_path_for(cell: Vector2i, type: String) -> String:
 	if Items.is_tree(type):
 		return ""
-	var path := Items.model_path(type, _cell_hash(cell) % Items.VARIANTS)
+	var variant_hash := _cell_hash(cell)
+	if type == "rock":
+		variant_hash ^= variant_hash >> ROCK_PALETTE_SHIFT
+	var path := Items.model_path(type, variant_hash % Items.VARIANTS)
 	return path if ResourceLoader.exists(path) else ""
 
 
@@ -448,6 +456,50 @@ func _build_clump() -> void:
 		_clump_mats.append(mat)
 
 
+## Visual heading can be diagonal even though interaction targets are on the four grid axes.
+class PlayerMotion:
+	var heading := Vector2.DOWN
+	var last_facing := Vector2.ZERO
+	var hold_left := 0.0
+	var cadence := 1.0
+
+	func update(model: Node3D, ap: AnimationPlayer, velocity: Vector2, facing: Vector2, swinging: bool, delta: float) -> void:
+		var speed := velocity.length()
+		var walking := speed > MOVE_SPEED_MIN and not swinging
+		if walking:
+			heading = velocity
+		elif swinging or facing != last_facing:
+			# Only a new interaction direction should override the last heading on release.
+			heading = facing
+		last_facing = facing
+		model.rotation.y = StopgapViews._turn(model.rotation.y, heading, delta)
+		if ap == null:
+			return
+		if swinging:
+			hold_left = 0.0
+			cadence = 1.0
+		elif walking:
+			hold_left = STOP_HOLD
+			# The baked foot travels backwards at Player.SPEED. Match ground travel even with boots.
+			cadence = maxf(MIN_CADENCE, speed / Player.SPEED)
+		elif hold_left > 0.0:
+			hold_left = maxf(0.0, hold_left - delta)
+			cadence = move_toward(cadence, MIN_CADENCE, delta / STOP_HOLD)
+		else:
+			# speed_scale affects both clips. Restore breathing gradually as the walk fades.
+			cadence = move_toward(cadence, 1.0, delta / STOP_BLEND)
+		ap.speed_scale = cadence
+		var clip := "mine" if swinging else ("walk" if walking or hold_left > 0.0 else "idle")
+		if ap.current_animation != clip:
+			var settling := clip == "idle" and ap.current_animation == "walk"
+			ap.play(clip, STOP_BLEND if settling else CLIP_BLEND)
+
+
+static func _turn(yaw: float, heading: Vector2, delta: float) -> float:
+	# Local +Z corresponds to logic +Y. Exponential easing keeps the same response across frame rates.
+	return lerp_angle(yaw, atan2(heading.x, heading.y), 1.0 - exp(-FACE_TURN * delta))
+
+
 func add_player(p: Player) -> void:
 	var m := ModelLoader.instance("res://assets/models/characters/colonist.glb")
 	ModelLoader.tint_colonist(m, p.suit_color, p.accent_color)
@@ -463,7 +515,7 @@ func add_player(p: Player) -> void:
 			picks.append(mi)
 	add_child(m)
 	add_xray(m, p.accent_color, 1.0)
-	_players[p] = {"model": m, "picks": picks, "anim": ap}
+	_players[p] = {"model": m, "picks": picks, "anim": ap, "motion": PlayerMotion.new()}
 	var ghost := BuildGhost.new()
 	add_child(ghost)
 	ghost.setup(p, world, terrain)
@@ -517,12 +569,12 @@ func _sync_settlers(delta: float) -> void:
 		if s.at_home:
 			continue
 		m.position = Space.to_3d(s.global_position, terrain.height_at_px(s.global_position))
-		m.rotation.y = lerp_angle(m.rotation.y, atan2(s.facing.x, s.facing.y), clampf(delta * FACE_TURN, 0.0, 1.0))
+		m.rotation.y = _turn(m.rotation.y, s.facing, delta)
 		var ap: AnimationPlayer = v.anim
 		if ap != null and _run_animation(ap):
 			var clip := "walk" if s.moving else "idle"
 			if ap.current_animation != clip:
-				ap.play(clip, 0.15)
+				ap.play(clip, CLIP_BLEND)
 
 
 func _on_building_placed(b: Building) -> void:
@@ -636,19 +688,14 @@ func _sync_players(delta: float) -> void:
 		_sync_float(p)
 		var m: Node3D = v.model
 		m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position))
-		# The model looks down its local +Z; the logic facing (px, +y down) maps onto world +Z.
-		var want := atan2(p.facing.x, p.facing.y)
-		m.rotation.y = lerp_angle(m.rotation.y, want, clampf(delta * FACE_TURN, 0.0, 1.0))
 		var ap: AnimationPlayer = v.anim
 		if ap != null and not _run_animation(ap):
 			continue  # paused: the pose and the pick stay as they are
 		var swinging := p.is_swinging()
 		for mi: MeshInstance3D in v.picks:
 			mi.visible = swinging
-		if ap != null:
-			var clip := "mine" if swinging else ("walk" if p.velocity.length() > MOVE_SPEED_MIN else "idle")
-			if ap.current_animation != clip:
-				ap.play(clip, 0.15)
+		var motion: PlayerMotion = v.motion
+		motion.update(m, ap, p.velocity, p.facing, swinging, delta)
 
 
 ## Freezes `ap` while the game is paused. True while it runs, so the caller may switch clips.
