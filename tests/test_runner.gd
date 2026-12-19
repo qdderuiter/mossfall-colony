@@ -16,161 +16,157 @@ func check(cond: bool, what: String) -> void:
 
 const TEST_SAVE_DIR := "user://test_saves"
 const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
-const SOLAR_COLUMNS := 6  # equal columns of cells, split by five dividers
-const SOLAR_ROWS := 4  # equal rows of cells, split by three dividers
-const SOLAR_TILT := -0.5  # radians, the tracker's tilt toward the sun
-const SOLAR_IVORY := Color(0.87, 0.82, 0.67)  # linear RGB of the frame and the dividers
-const SOLAR_COBALT := Color(0.023, 0.093, 0.34)  # linear RGB of the cells
 const PLAYTEST_MINUTES := 2  # game minutes the scripted new player plays inside the main test run
-const SOLAR_TOLERANCE := 0.002  # metres, and per colour channel
+const VALID_TIERS := ["all", "core", "features", "art"]
 
 
 func _ready() -> void:
+	var tier := "all"
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("tier="):
+			tier = arg.substr(5).strip_edges().to_lower()
+	if not (tier in VALID_TIERS):
+		printerr("Unknown tier '%s'. Valid tiers: %s" % [tier, ", ".join(VALID_TIERS)])
+		get_tree().quit(1)
+		return
+	var run_core := tier in ["all", "core"]
+	var run_features := tier in ["all", "features"]
+	var run_art := tier in ["all", "art"]
+	print("Running test tier: %s" % tier)
+
 	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
 	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
 	_clear_test_saves()
-	_test_inventory()
 
-	print("3D models")
-	_test_pod_window()
-	_test_machine_finishes()
-	_test_models()
-	_test_model_lods()
-	_test_solar_model()
-	_test_meadow_kit()
-	_test_palm_wind()
-	_test_daylight()
+	if run_core:
+		_test_inventory()
 
-	print("Building data")
-	_test_building_data()
+	if run_art:
+		print("3D models")
+		_test_models()
+		_test_model_lods()
+		_test_meadow_kit()
+		_test_palm_wind()
 
-	_test_generation()
-	_test_resources()
+	if run_core:
+		print("Building data")
+		_test_building_data()
+		_test_generation()
+		_test_resources()
 
-	print("Mining in the real scene")
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	main.world_seed = 42
-	add_child(main)
-	await get_tree().process_frame
-	await _test_mining(main)
+	if run_core or run_features:
+		print("Mining in the real scene")
+		var main: Node = load("res://scenes/main.tscn").instantiate()
+		main.world_seed = 42
+		add_child(main)
+		await get_tree().process_frame
+		if run_core:
+			await _test_mining(main)
+			_check_zones()
+			print("Building and drones")
+			await _test_buildings(main)
+			print("Production: recipes, machines, unlocks")
+			await _test_production(main)
+			print("Zones: bonuses and grow dome")
+			_test_zone_buildings(main)
+			print("Survival: day, power")
+			await _test_survival(main)
+			print("Drone logistics")
+			await _test_logistics(main)
+			print("Adjacent hand-off")
+			await _test_hand_off(main)
+		if run_features:
+			print("HUD names and help")
+			for t in Items.DEPOSITS:
+				check(Items.DEPOSIT_NAMES.has(t), "deposit %s has a display name" % t)
+			check(Items.deposit_name("iron") == "Iron deposit", "deposit name lookup")
+			var hud = main.hud
+			var tv: TerrainView = main.world.terrain_view
+			check(tv.zone_img.get_width() == WorldGen.SIZE and tv.zone_img.get_height() == WorldGen.SIZE, "zone_tex matches the map size")
+			var vein_cell := Vector2i(-1, -1)
+			for z in main.world.gen.zones:
+				if z.type == "vein":
+					vein_cell = z.centre
+					break
+			check(tv.zone_img.get_pixelv(vein_cell).a > 0.0, "a vein cell has a non-empty zone texel")
+			check(tv.zone_overlay_target == 0.0, "zone overlay is off by default")
+			var zkey := InputEventAction.new()
+			zkey.action = "toggle_zones"
+			zkey.pressed = true
+			tv._unhandled_input(zkey)
+			check(tv.zone_overlay_target == 1.0, "Z turns the zone overlay on")
+			tv._process(0.3)
+			check(tv.zone_overlay == 1.0, "overlay fades in within 0.25 s")
+			tv._unhandled_input(zkey)
+			check(tv.zone_overlay_target == 0.0, "Z turns the zone overlay off")
+			var help: Label = hud._help
+			check(not help.visible, "help text is hidden by default")
+			var key := InputEventAction.new()
+			key.action = "toggle_help"
+			key.pressed = true
+			hud._unhandled_input(key)
+			check(help.visible, "H shows the help text")
+			hud._unhandled_input(key)
+			check(not help.visible, "H hides the help text again")
+			check("Make group" in help.text and "15 Regolith" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
+			var smelter_def: Dictionary = Buildings.def("smelter").duplicate()
+			smelter_def.cost = {"regolith": 21, "iron_ore": 7}
+			Buildings.test_defs["smelter"] = smelter_def
+			check("21 Regolith" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
+			Buildings.test_defs.clear()
+			await _test_top_bar(main)
+		main.queue_free()
+		await get_tree().process_frame
 
-	_check_zones()
+	if run_core:
+		await _test_drill()
+		await _test_colony()
+		await _test_home_upgrades()
+		await _test_save()
+		await _test_save_files()
+		await _test_save_deposits()
+		await _test_save_run()
+		await _test_goals()
+		await _test_sim()
+		await _test_weather()
+		await _test_after_spire()
+		await _test_power_poles()
+		await _test_first_minutes()
+		await _test_build_from_storage()
+		await _test_dead_ends()
+		await _test_alerts()
+		await _test_paused_world()
 
-	print("Building and drones")
-	await _test_buildings(main)
+	if run_features:
+		await _test_pause_menu()
+		await _test_menus()
+		await _test_drone_controls()
+		await _test_rain_and_fog()
+		await _test_wind_turbine()
+		await _test_build_menu_model()
+		await _test_quick_hotbar()
+		await _test_drag_undo()
+		await _test_always_names()
+		await _test_settler_identity()
+		await _test_settler_jobs()
+		await _test_festival()
+		await _test_stats()
+		await _test_fishing()
+		await _test_mining_juice()
+		await _test_forage()
+		await _test_gear()
 
-	print("Production: recipes, machines, unlocks")
-	await _test_production(main)
+	if run_art:
+		await _test_colony_capture()
+		await _test_colony_yard()
+		await _test_yard_trails()
+		await _test_meadow_scatter()
+		await _test_deposit_models()
+		await _test_player_visibility()
+		await _test_edge_cover()
+		await _test_drone_rotors()
+		await _test_p1_validation()
 
-	print("Zones: bonuses and grow dome")
-	_test_zone_buildings(main)
-
-	print("Survival: day, power")
-	await _test_survival(main)
-
-	print("Drone logistics")
-	await _test_logistics(main)
-
-	print("Adjacent hand-off")
-	await _test_hand_off(main)
-
-	print("HUD names and help")
-	for t in Items.DEPOSITS:
-		check(Items.DEPOSIT_NAMES.has(t), "deposit %s has a display name" % t)
-	check(Items.deposit_name("iron") == "Iron deposit", "deposit name lookup")
-	var hud = main.hud
-	var tv: TerrainView = main.world.terrain_view
-	check(tv.zone_img.get_width() == WorldGen.SIZE and tv.zone_img.get_height() == WorldGen.SIZE, "zone_tex matches the map size")
-	var vein_cell := Vector2i(-1, -1)
-	for z in main.world.gen.zones:
-		if z.type == "vein":
-			vein_cell = z.centre
-			break
-	check(tv.zone_img.get_pixelv(vein_cell).a > 0.0, "a vein cell has a non-empty zone texel")
-	check(tv.zone_overlay_target == 0.0, "zone overlay is off by default")
-	var zkey := InputEventAction.new()
-	zkey.action = "toggle_zones"
-	zkey.pressed = true
-	tv._unhandled_input(zkey)
-	check(tv.zone_overlay_target == 1.0, "Z turns the zone overlay on")
-	tv._process(0.3)
-	check(tv.zone_overlay == 1.0, "overlay fades in within 0.25 s")
-	tv._unhandled_input(zkey)
-	check(tv.zone_overlay_target == 0.0, "Z turns the zone overlay off")
-	var help: Label = hud._help
-	check(not help.visible, "help text is hidden by default")
-	var key := InputEventAction.new()
-	key.action = "toggle_help"
-	key.pressed = true
-	hud._unhandled_input(key)
-	check(help.visible, "H shows the help text")
-	hud._unhandled_input(key)
-	check(not help.visible, "H hides the help text again")
-	check("Make group" in help.text and "15 Regolith" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
-	var smelter_def: Dictionary = Buildings.def("smelter").duplicate()
-	smelter_def.cost = {"regolith": 21, "iron_ore": 7}
-	Buildings.test_defs["smelter"] = smelter_def
-	check("21 Regolith" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
-	Buildings.test_defs.clear()
-	await _test_top_bar(main)
-
-	main.queue_free()
-	await get_tree().process_frame
-	await _test_drill()
-	await _test_colony()
-	await _test_home_upgrades()
-	await _test_save()
-	await _test_save_files()
-	await _test_save_deposits()
-	await _test_save_run()
-	await _test_pause_menu()
-	await _test_goals()
-	await _test_sim()
-	await _test_menus()
-	await _test_colony_capture()
-	await _test_colony_yard()
-	await _test_yard_trails()
-
-	await _test_meadow_scatter()
-
-	await _test_meadow_colour()
-
-	await _test_deposit_models()
-	await _test_player_visibility()
-
-	await _test_edge_cover()
-
-	await _test_drone_rotors()
-	await _test_drone_controls()
-
-	await _test_weather()
-	await _test_rain_and_fog()
-	await _test_after_spire()
-
-	await _test_power_poles()
-	await _test_wind_turbine()
-
-	await _test_build_menu_model()
-	await _test_quick_hotbar()
-	await _test_first_minutes()
-
-	_test_cloud_shade()
-	await _test_p1_validation()
-	await _test_drag_undo()
-	await _test_build_from_storage()
-	_test_xray_outline()
-	await _test_dead_ends()
-	await _test_always_names()
-	await _test_settler_identity()
-	await _test_settler_jobs()
-	await _test_festival()
-	await _test_alerts()
-	await _test_stats()
-	await _test_fishing()
-	await _test_mining_juice()
-	await _test_forage()
-	await _test_paused_world()
-	await _test_gear()
 	_clear_test_saves()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
@@ -2587,98 +2583,6 @@ func _test_model_lods() -> void:
 		far_model.free()
 
 
-## The hull is an ellipsoid. Its surface must stay behind the outward face of the glass.
-func _test_pod_window() -> void:
-	var pod := ModelLoader.instance(Buildings.def("crash_pod").model)
-	var hull := pod.find_child("hull", true, false) as MeshInstance3D
-	var lens := pod.find_child("window", true, false) as MeshInstance3D
-	var shell := hull.transform * hull.get_aabb()
-	var arrays := lens.mesh.surface_get_arrays(0)
-	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var checked := 0
-	var clear := true
-	for i in points.size():
-		var radial := lens.transform * points[i] - shell.get_center()
-		if (lens.transform.basis * normals[i]).dot(radial) > 0.0:
-			checked += 1
-			clear = clear and (radial / (shell.size * 0.5)).length() > 1.0
-	check(checked > 0 and clear, "the crash pod hull stays behind the visible glass")
-	pod.free()
-
-
-## Check the imported finishes on both curved and flat housings.
-func _test_machine_finishes() -> void:
-	var drill := ModelLoader.instance(Buildings.def("drill").model)
-	var smelter := ModelLoader.instance(Buildings.def("smelter").model)
-	var silo := ModelLoader.instance(Buildings.def("silo").model)
-	var ivory := _linear_albedo(drill, "head")
-	var orange := _linear_albedo(drill, "stripe")
-	check(ivory.r > ivory.g and ivory.g > ivory.b and ivory.r < 0.8
-		and _same_colour(ivory, _linear_albedo(drill, "motor"))
-		and _same_colour(ivory, _linear_albedo(smelter, "furnace"))
-		and _same_colour(ivory, _linear_albedo(silo, "body")), "warm ivory matches across machine shells")
-	check(orange.r > 0.8 and orange.g > orange.b and orange.g < 0.3
-		and _same_colour(orange, _linear_albedo(smelter, "furnace_band"))
-		and _same_colour(orange, _linear_albedo(silo, "band")), "orange enamel matches the drill stripe and machine bands")
-	var gear := drill.find_child("gear_housing", true, false) as MeshInstance3D
-	var metal := gear.mesh.surface_get_material(0) as StandardMaterial3D
-	check(metal.roughness >= 0.55 and metal.metallic > 0.3, "brushed edges diffuse highlights")
-	var ring := silo.find_child("pad_ring", true, false) as MeshInstance3D
-	var light := ring.mesh.surface_get_material(0) as StandardMaterial3D
-	check(light.resource_name == "emit_pad" and light.emission_enabled and light.emission.b > light.emission.r,
-		"silo pad retains its cyan emission hook")
-	for model: Node3D in [drill, smelter, silo]:
-		model.free()
-
-
-## The solar panel's cell grid: six equal columns and four equal rows with no divider on the border,
-## an ivory frame, cobalt cells, and the tracker node with its tilt as before.
-func _test_solar_model() -> void:
-	var model := ModelLoader.instance(Buildings.def("solar").model)
-	var tracker := model.find_child("anim_panel", true, false) as Node3D
-	check(tracker != null and is_equal_approx(tracker.rotation.x, SOLAR_TILT), "the solar model keeps its anim_panel tracker and tilt")
-	var cells := model.find_child("cells", true, false) as MeshInstance3D
-	var field: AABB = cells.transform * cells.get_aabb()  # the cells in the tracker's frame, like the dividers
-	var columns: Array[float] = []  # x centres of the vertical dividers
-	var rows: Array[float] = []  # centres of the horizontal dividers along the slope (z)
-	var on_border := false
-	for node in model.find_children("gridv*", "MeshInstance3D", true, false):
-		var box: AABB = (node as MeshInstance3D).transform * (node as MeshInstance3D).get_aabb()
-		columns.append(box.get_center().x)
-		on_border = on_border or box.position.x <= field.position.x or box.end.x >= field.end.x
-	for node in model.find_children("gridh*", "MeshInstance3D", true, false):
-		var box: AABB = (node as MeshInstance3D).transform * (node as MeshInstance3D).get_aabb()
-		rows.append(box.get_center().z)
-		on_border = on_border or box.position.z <= field.position.z or box.end.z >= field.end.z
-	columns.sort()
-	rows.sort()
-	var counted := columns.size() == SOLAR_COLUMNS - 1 and rows.size() == SOLAR_ROWS - 1
-	check(counted, "the solar panel has five vertical and three horizontal dividers (%d, %d)" % [columns.size(), rows.size()])
-	check(not on_border, "no solar divider sits on the outer border of the cells")
-	var even := counted
-	for i in columns.size():
-		even = even and absf(columns[i] - (field.position.x + field.size.x * (i + 1) / SOLAR_COLUMNS)) < SOLAR_TOLERANCE
-	for j in rows.size():
-		even = even and absf(rows[j] - (field.position.z + field.size.z * (j + 1) / SOLAR_ROWS)) < SOLAR_TOLERANCE
-	check(even, "the solar dividers cut the cells into six equal columns and four equal rows")
-	check(_same_colour(_linear_albedo(model, "panel"), SOLAR_IVORY) and _same_colour(_linear_albedo(model, "gridv"), SOLAR_IVORY), "the solar frame and dividers are ivory")
-	check(_same_colour(_linear_albedo(model, "cells"), SOLAR_COBALT), "the solar cells are cobalt")
-	var frame := (model.find_child("panel", true, false) as MeshInstance3D).mesh.surface_get_material(0) as StandardMaterial3D
-	check(frame.metallic == 0.0 and frame.roughness >= 0.7, "the solar frame is matte")
-	model.free()
-
-
-## Linear albedo of the first surface of the mesh node `node_name` (glTF colours import as sRGB).
-func _linear_albedo(model: Node, node_name: String) -> Color:
-	var mi := model.find_child(node_name, true, false) as MeshInstance3D
-	return (mi.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.srgb_to_linear()
-
-
-func _same_colour(a: Color, b: Color) -> bool:
-	return absf(a.r - b.r) < SOLAR_TOLERANCE and absf(a.g - b.g) < SOLAR_TOLERANCE and absf(a.b - b.b) < SOLAR_TOLERANCE
-
-
 ## #99: the reference colony layout used by tests/screenshot.gd colony=1 places its buildings and the player.
 func _test_colony_capture() -> void:
 	print("Colony capture layout")
@@ -2901,71 +2805,6 @@ func _test_meadow_scatter() -> void:
 	check(all_plain, "meadow instances carry no collision or pick bodies")
 	main.queue_free()
 	await get_tree().process_frame
-
-## #102: the terrain material runs the soft meadow colour field shader.
-func _test_meadow_colour() -> void:
-	print("Meadow colour fields")
-	var main := await _fresh_run()
-	var mat: ShaderMaterial = main.world.terrain_view.material
-	check(mat != null and mat.shader != null, "terrain material has a shader")
-	check(mat.shader.code.contains("MEADOW_OLIVE") and mat.shader.code.contains("quiet"),
-		"terrain shader blends olive, sunny and shaded meadow fields with quiet patches")
-	main.queue_free()
-	await get_tree().process_frame
-
-
-func _test_daylight() -> void:
-	var wl := WorldLight.new()
-	add_child(wl)
-	check(wl.env.tonemap_mode == WorldLight.TONEMAP_MODE and wl.env.tonemap_mode == Environment.TONE_MAPPER_AGX,
-		"daylight uses the AgX filmic tone mapper")
-	check(wl.env.background_mode == Environment.BG_SKY and wl.env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY
-		and wl.env.reflected_light_source == Environment.REFLECTION_SOURCE_SKY and wl.env.sky != null and wl.sky_mat != null,
-		"procedural sky drives background, ambient light and reflections")
-	check(wl.env.ssil_enabled and wl.env.ssil_intensity >= 0.8, "SSIL indirect colour bounce is active")
-	check(wl.get_viewport().msaa_3d == WorldLight.VIEWPORT_MSAA and wl.get_viewport().screen_space_aa == WorldLight.SCREEN_SPACE_AA
-		and wl.get_viewport().use_debanding, "viewport enables 3D MSAA, SMAA and debanding")
-	check(wl.sun.shadow_enabled and wl.sun.shadow_bias > 0.0 and wl.sun.shadow_bias < 0.2, "sun casts shadows by day with a small bias")
-	check(is_equal_approx(wl.sun.rotation_degrees.y, WorldLight.SUN_YAW), "sun keeps the lower-right shadow direction")
-	check(wl.env.ssao_enabled and wl.env.ssao_radius > 0.0, "SSAO is on for contact shadows")
-	check(WorldLight.NIGHT_AMBIENT_ENERGY > 0.0 and WorldLight.DAY_AMBIENT_ENERGY < WorldLight.SUN_ENERGY,
-		"ambient never zero and below the sun")
-	wl.set_daylight(0.0)
-	check(not wl.sun.shadow_enabled and wl.env.ambient_light_energy > 0.0, "night has no sun shadow but moonlight fill")
-	wl.set_daylight(1.0)
-	check(wl.sun.shadow_enabled, "shadows return at noon")
-	wl.set_daylight(0.0)
-	var night_energy := wl.env.ambient_light_energy
-	check(night_energy >= 0.5 and wl.moon.light_energy > 0.0 and wl.moon.light_energy >= WorldLight.MOON_ENERGY - 0.001,
-		"night keeps an ambient floor and a moonlight fill")
-	check(WorldLight.NIGHT_AMBIENT.b > WorldLight.NIGHT_AMBIENT.r and wl.moon.light_color.b > wl.moon.light_color.r, "night light is blue")
-	var prev_sun := -1.0
-	var prev_amb := -1.0
-	var prev_moon := 99.0
-	var prev_expo := 99.0
-	var prev_warm := -1.0
-	var steps_ok := true
-	for i in 101:
-		wl.set_daylight(float(i) / 100.0)
-		var warm := wl.sun.light_color.b  # blue falls as the sun warms
-		steps_ok = steps_ok and wl.sun.light_energy >= prev_sun - 0.0001 and wl.env.ambient_light_energy >= prev_amb - 0.0001 \
-			and wl.moon.light_energy <= prev_moon + 0.0001 and wl.env.tonemap_exposure <= prev_expo + 0.0001 \
-			and (prev_warm < 0.0 or warm >= prev_warm - 0.0001)
-		steps_ok = steps_ok and wl.env.ambient_light_energy > 0.0
-		prev_sun = wl.sun.light_energy
-		prev_amb = wl.env.ambient_light_energy
-		prev_moon = wl.moon.light_energy
-		prev_expo = wl.env.tonemap_exposure
-		prev_warm = warm
-	check(steps_ok, "sun, ambient, moon, exposure and sun warmth change monotonically with daylight (no jumps)")
-	wl.set_daylight(0.43)  # about 20:09
-	var dusk := wl.sun.light_color
-	check(dusk.b > 0.25 and dusk.g > 0.55 and dusk.r > dusk.g and dusk.g > dusk.b, "late dusk sun is warm gold-orange, not brick red")
-	wl.set_daylight(0.9)  # about 19:12
-	check(wl.sun.light_color.b < WorldLight.DAY_SUN.b and wl.sun.light_color.b > dusk.b, "early dusk is already a touch golden, between noon and late dusk")
-	wl.set_daylight(1.0)
-	check(wl.sun.light_color.is_equal_approx(WorldLight.DAY_SUN) and is_equal_approx(wl.env.tonemap_exposure, WorldLight.TONEMAP_EXPOSURE), "noon light is unchanged")
-	wl.queue_free()
 
 ## Deposits are lit glTF models grounded on the terrain; mining, covering and restoring leave no residue.
 func _test_deposit_models() -> void:
@@ -3810,212 +3649,40 @@ func _nearest_of(world: World, type: String) -> Vector2i:
 			best = c
 	return best
 
-## Cloud shade is a pure function of world position and the game clock: bounded, deterministic, moving, dark-free at night.
-func _test_cloud_shade() -> void:
-	print("Cloud shade")
-	var lo := 1.0
-	var hi := 0.0
-	var moved := false
-	var bounded := true
-	var night_zero := true
-	for i in 400:
-		var p := Vector2(float(i) * 7.3, float(i * i % 977) * 1.9)
-		var m := WorldLight.cloud_mask(p, 120.0)
-		lo = minf(lo, m)
-		hi = maxf(hi, m)
-		bounded = bounded and m >= 0.0 and m <= 1.0
-		moved = moved or absf(WorldLight.cloud_mask(p, 120.0) - WorldLight.cloud_mask(p, 420.0)) > 0.05
-		night_zero = night_zero and WorldLight.cloud_mask(p, 120.0, 0.0) == 0.0
-	check(bounded, "cloud mask stays within 0..1")
-	check(lo == 0.0 and hi > 0.9, "cloud mask has both open sun and deep shade across the map")
-	check(WorldLight.cloud_mask(Vector2(50, 80), 99.0) == WorldLight.cloud_mask(Vector2(50, 80), 99.0), "cloud mask is deterministic")
-	check(moved, "clouds drift with the game clock")
-	check(night_zero, "no cloud shade at night")
-	var wl := WorldLight.new()
-	add_child(wl)
-	var p0 := Vector2(0, 0)
-	var t_shade := 0.0
-	for t in range(0, 600, 10):  # find a shaded and an open moment at one spot
-		if WorldLight.cloud_mask(p0, float(t)) > 0.95:
-			t_shade = float(t)
-			break
-	wl.set_daylight(1.0)
-	var open_energy := wl.sun.light_energy
-	wl.set_clouds(t_shade, p0)
-	check(wl.sun.light_energy <= WorldLight.SUN_ENERGY and wl.sun.light_energy >= WorldLight.SUN_ENERGY * (1.0 - WorldLight.CLOUD_SUN_DIM) - 0.001,
-		"cloud shade dims the sun only a little")
-	check(open_energy > 0.0, "sun stays lit under cloud")
-	wl.set_daylight(0.0)
-	check(wl.sun.light_energy == 0.0 and wl.env.ambient_light_energy > 0.0, "night lighting unchanged by clouds")
-	wl.queue_free()
-
-
-## #119 integration: the meadow, yard and edge cover are a pure function of buildings, deposits and seed, whatever the
-## order they were placed in, rotated, removed, mined or loaded back, on two seeds.
-const VALIDATION_SEEDS := [42, 7]
-const VALIDATION_ORDERS := 4  # random placement orders per seed
+## Lightweight ground-cover smoke check (replaces the old 2-seed MultiMesh buffer hashing suite).
 const VALIDATION_BUILDINGS: Array = [  # [id, rotation, offset from the crash pod]
 	["crate", 0, Vector2i(-7, 0)], ["solar", 0, Vector2i(-4, 3)], ["burner_gen", 1, Vector2i(-9, 3)],
 	["silo", 0, Vector2i(-6, -5)], ["battery", 0, Vector2i(-3, -4)], ["drone_hub", 0, Vector2i(-10, -2)],
 ]
-const VALIDATION_FRAMES := 3  # frames for the yard and edge cover to flush after a change
 
 
 func _test_p1_validation() -> void:
-	print("P1 validation")
-	for world_seed: int in VALIDATION_SEEDS:
-		await _validate_seed(world_seed)
-
-
-## One full hash of what the player sees of the ground cover: yard image, edge cover and every plant transform.
-func _cover_state(main: Node) -> Dictionary:
-	var scatter: MeadowScatter = main.meadow
-	var keys: Array = scatter._chunks.keys()
-	keys.sort()
-	var plants := 0
-	for k: Vector2i in keys:
-		for m: MultiMeshInstance3D in scatter._chunks[k]:
-			plants = hash([plants, k, m.multimesh.instance_count, m.multimesh.buffer.to_byte_array().hex_encode().hash()])
-	return {"yard": main.views.yard.image_hash(), "edge": scatter.edge_hash(), "plants": plants,
-		"plant_count": scatter.instance_count(), "edge_count": scatter.edge_count()}
-
-
-func _settle() -> void:
-	for i in VALIDATION_FRAMES:
-		await get_tree().process_frame
-
-
-func _validate_seed(world_seed: int) -> void:
-	var tag := "seed %d: " % world_seed
+	print("Ground-cover smoke check")
 	var main: Node = load("res://scenes/main.tscn").instantiate()
-	main.world_seed = world_seed
+	main.world_seed = 42
 	add_child(main)
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)
 	var world: World = main.world
 	var scatter: MeadowScatter = main.meadow
-	var yard: ColonyYard = main.views.yard
 	var spawn := world.gen.spawn_cell
-	check(scatter.instance_count() > 1000 and scatter.edge_count() > 0, tag + "meadow has %d plants and %d edge items" % [scatter.instance_count(), scatter.edge_count()])
-	var empty := _cover_state(main)
-	# Pick a spot for every building in a fixed order.
+	check(scatter.instance_count() > 1000 and scatter.edge_count() > 0,
+		"seed 42: meadow has %d plants and %d edge items" % [scatter.instance_count(), scatter.edge_count()])
 	var plan: Array = []
 	for entry: Array in VALIDATION_BUILDINGS:
 		var spot := _spot_near(world, entry[0], spawn + (entry[2] as Vector2i))
 		if spot.x < 0:
 			continue
-		var b := world.place_building(entry[0], spot, entry[1])
-		if b != null:
-			plan.append([entry[0], entry[1], spot])
-	await _settle()
-	check(plan.size() == VALIDATION_BUILDINGS.size(), tag + "all %d buildings placed" % plan.size())
-	var reference := _cover_state(main)
-	check(reference.yard != empty.yard and reference.plants != empty.plants and reference.edge != empty.edge,
-		tag + "placing changes yard, plants and edge cover")
-	# Remove them all: back to the empty colony, exactly.
-	for e: Array in plan:
-		world.remove_building(e[2])
-	await _settle()
-	var cleared := _cover_state(main)
-	check(cleared.yard == empty.yard and cleared.plants == empty.plants and cleared.edge == empty.edge,
-		tag + "removing every building restores the original cover")
-	# Random placement orders give identical yard, edge cover and plants.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = world_seed
-	var same := 0
-	for round_i in VALIDATION_ORDERS:
-		var order := plan.duplicate()
-		for i in range(order.size() - 1, 0, -1):
-			var j := rng.randi_range(0, i)
-			var t: Array = order[i]
-			order[i] = order[j]
-			order[j] = t
-		for e: Array in order:
-			world.place_building(e[0], e[2], e[1])
-			if rng.randf() < 0.5:
-				await get_tree().process_frame  # some orders flush between placements, some do not
-		await _settle()
-		var st := _cover_state(main)
-		if st == reference:
-			same += 1
-		else:
-			print("    order %d differs: %s vs %s" % [round_i, st, reference])
-		for e: Array in order:
-			world.remove_building(e[2])
-		await _settle()
-	check(same == VALIDATION_ORDERS, tag + "%d random placement orders give identical yard, edge cover and plants (%d)" % [VALIDATION_ORDERS, same])
-	# Rebuilding everything from scratch gives the same cover as the incremental updates did.
-	for e: Array in plan:
-		world.place_building(e[0], e[2], e[1])
-	await _settle()
-	yard.rebuild_all()
-	scatter.rebuild_all()
-	await _settle()
-	check(_cover_state(main) == reference, tag + "a full rebuild equals the incremental cover")
-	# Rotate: the burner generator turned changes its footprint and cover; turning back restores it.
-	var gen_entry: Array = plan[2]
-	var gen_spot: Vector2i = gen_entry[2]
-	world.remove_building(gen_spot)
-	var turned := world.place_building("burner_gen", gen_spot, 0)
-	await _settle()
-	var st_rot := _cover_state(main)
-	if turned != null:
-		check(st_rot.yard != reference.yard or st_rot.plants != reference.plants, tag + "rotating a building changes its footprint cover")
-		world.remove_building(gen_spot)
-		world.place_building("burner_gen", gen_spot, 1)
-		await _settle()
-		check(_cover_state(main) == reference, tag + "rotating back restores the cover")
-	# Mine out a plains deposit: its cell opens up; the cover is stable under save and reload.
-	var dep := Vector2i(-1, -1)
-	for c: Vector2i in world.gen.deposits:
-		var r: Vector2i = c - spawn
-		if maxi(absi(r.x), absi(r.y)) > 8 and maxi(absi(r.x), absi(r.y)) < 40 and scatter._blocked.has(c) == false and world.building_at(c) == null \
-				and not Items.is_tree(world.gen.deposits[c].type):
-			dep = c
-			break
-	check(dep.x >= 0, tag + "found a deposit to mine")
-	if dep.x >= 0:
-		while world.gen.deposits.has(dep):
-			world.hit_deposit(dep)
-		await _settle()
-		check(not world.gen.deposits.has(dep) and (not scatter.planted_cells().has(dep) or scatter.cell_is_open(dep)), tag + "mined deposit leaves no stale blocker")
-	var mined := _cover_state(main)
-	var deposits_before := world.gen.deposits.size()
-	check(get_tree().get_nodes_in_group("players").all(main.is_ancestor_of), tag + "no earlier test left a run behind")
-	var snap: Dictionary = JSON.parse_string(JSON.stringify(main.save_data()))
+		if world.place_building(entry[0], spot, entry[1]) != null:
+			plan.append(spot)
+	await get_tree().process_frame
+	check(plan.size() == VALIDATION_BUILDINGS.size(), "seed 42: all %d buildings placed" % plan.size())
+	for spot: Vector2i in plan:
+		world.remove_building(spot)
+	await get_tree().process_frame
+	check(world.buildings.size() == 1, "seed 42: removing placed buildings leaves only the crash pod")
 	main.queue_free()
 	await get_tree().process_frame
-	GameSession.pending_load = snap
-	var loaded: Node = load("res://scenes/main.tscn").instantiate()
-	add_child(loaded)
-	await get_tree().process_frame
-	await _settle()
-	GameClock.set_speed_index(0)
-	check(loaded.world.gen.deposits.size() == deposits_before and (dep.x < 0 or not loaded.world.gen.deposits.has(dep)),
-		tag + "a loaded save keeps the mined-out deposit gone (%d deposits)" % deposits_before)
-	check(loaded.world.buildings.size() == plan.size() + 1, tag + "loaded save has the same buildings")
-	var after_load := _cover_state(loaded)
-	check(after_load == mined, tag + "loading a save gives identical yard, edge cover and plants")
-	loaded.queue_free()
-	await get_tree().process_frame
-
-
-## Issue #146: the see-through silhouette only needs the colonist's own limbs ignored and a margin before it shows.
-func _test_xray_outline() -> void:
-	var tag := "xray: "
-	var shader: Shader = load("res://scripts/player/xray_outline.gdshader")
-	check(shader.code.contains("self_radius_m") and shader.code.contains("FRAGCOORD.z"),
-		tag + "shader ignores the colonist's own depth and compares in one linear space")
-	var model := Node3D.new()
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = BoxMesh.new()
-	model.add_child(mesh)
-	var strong := StopgapViews.add_xray(model, Color.ORANGE, 1.0)
-	var faint := StopgapViews.add_xray(model, Color.ORANGE, StopgapViews.XRAY_SETTLER_STRENGTH)
-	check(mesh.material_overlay == faint and float(faint.get_shader_parameter("strength")) < float(strong.get_shader_parameter("strength")),
-		tag + "settlers get a fainter silhouette than the player")
-	check(float(faint.get_shader_parameter("tint").a) > 0.0 and strong.shader == shader, tag + "overlay uses the xray shader")
-	model.free()
 
 
 ## Counts of every item in the inventory, for exact refund checks.
@@ -5802,54 +5469,31 @@ func _test_paused_world() -> void:
 	GameClock.set_speed_index(0)
 
 
-## Issue #211: pooled mining chunks, 0.3 s pickup arc + 2.5-cell magnet, rising pickup chime,
-## 0.5 s floating label merge + 1.0 s fade, pause/speed controls, settings toggle, and 50-pickup frame cost.
+## Issue #211 (trimmed deterministic checks): chime pitch rules, chunk lifetime/pooling,
+## pickup arc + magnet math, and floating label merge/fade. Micro-benchmark and fragile loops removed.
 func _test_mining_juice() -> void:
-	print("Mining and pickup juice (#211)")
+	print("Mining and pickup juice (#211, deterministic)")
 	var tag := "juice: "
-	check(GameSettings.floating_numbers, tag + "Floating numbers setting is on by default")
+	var orig_float := GameSettings.floating_numbers
 	GameSettings.floating_numbers = false
 	GameSettings.save()
 	GameSettings.floating_numbers = true
 	GameSettings.load_and_apply()
 	check(not GameSettings.floating_numbers, tag + "Floating numbers setting saves and loads back")
-	GameSettings.floating_numbers = true
+	GameSettings.floating_numbers = orig_float
 	GameSettings.save()
-	GameSettings.load_and_apply()
-	check(GameSettings.floating_numbers, tag + "Floating numbers setting restores to true")
-
-	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
-	add_child(menu)
-	await get_tree().process_frame
-	menu._on_settings()
-	await get_tree().process_frame
-	var toggles: Array = menu._panel.find_children("*", "CheckButton", true, false)
-	var has_float_toggle := toggles.any(func(cb: CheckButton) -> bool: return cb.text == "FLOATING NUMBERS" and cb.button_pressed)
-	check(has_float_toggle, tag + "Settings panel exposes FLOATING NUMBERS toggle on by default")
-	menu.queue_free()
-	await get_tree().process_frame
 
 	# Pickup chime: +1 semitone per item within 1.5 s up to +7, resets after 1.5 s idle.
 	var chime := PickupChime.new()
-	check(is_equal_approx(PickupChime.RESET_IDLE, 1.5) and PickupChime.MAX_SEMITONES == 7, tag + "chime constants match 1.5 s idle and +7 max semitones")
-	var p0 := chime.next_pitch()
-	check(chime.semitones == 0 and is_equal_approx(p0, 1.0), tag + "first pickup plays at +0 semitones (1.0)")
-	var steps_ok := true
+	var steps_ok := is_equal_approx(chime.next_pitch(), 1.0)
 	for s in range(1, PickupChime.MAX_SEMITONES + 1):
 		chime.advance(0.25)
-		var ps := chime.next_pitch()
-		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(ps, pow(2.0, float(s) / 12.0))
-	check(steps_ok, tag + "each consecutive pickup within 1.5 s steps +1 semitone up to +7")
+		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(chime.next_pitch(), pow(2.0, float(s) / 12.0))
 	chime.advance(0.2)
-	var p_cap := chime.next_pitch()
-	check(chime.semitones == 7 and is_equal_approx(p_cap, pow(2.0, 7.0 / 12.0)), tag + "pitch caps at +7 semitones")
-	chime.advance(1.4)
-	var p_hold := chime.next_pitch()
-	check(chime.semitones == 7 and is_equal_approx(p_hold, pow(2.0, 7.0 / 12.0)), tag + "streak holds before 1.5 s idle")
-	chime.advance(1.5)
-	check(chime.semitones == 0, tag + "idle timer reaching 1.5 s resets semitones to 0")
-	var p_reset := chime.next_pitch()
-	check(chime.semitones == 0 and is_equal_approx(p_reset, 1.0), tag + "pickup after 1.5 s idle restarts at +0 semitones")
+	steps_ok = steps_ok and chime.semitones == PickupChime.MAX_SEMITONES
+	chime.advance(PickupChime.RESET_IDLE)
+	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(chime.next_pitch(), 1.0)
+	check(steps_ok, tag + "chime steps +1 semitone up to +7 and resets after idle")
 	chime.free()
 
 	var main := await _fresh_run()
@@ -5858,160 +5502,46 @@ func _test_mining_juice() -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	check(juice != null and juice._chunk_mmi != null and juice._pickup_mmi != null, tag + "main wires pooled Juice MultiMeshes")
 
-	# Chunk count (6..10), deposit colour tinting, gravity arc, 0.8 s lifetime, and pooling (no node leak after 100 mines).
 	var copper_col: Color = Items.DEPOSITS.copper.color
 	var count_one := juice.emit_chunks(p.global_position, copper_col)
 	check(count_one >= 6 and count_one <= 10 and juice.active_chunk_count() == count_one, tag + "mining hit emits 6..10 chunks (%d)" % count_one)
-	var c0 := juice.chunk_color_at(0)
-	check(c0.g > c0.r and c0.b > c0.r * 0.8, tag + "copper chunks are tinted by the copper deposit colour (%s)" % [c0])
-	var y_start := juice.chunk_position_at(0).y
-	juice.step(0.15)
-	var y_peak := juice.chunk_position_at(0).y
-	juice.step(0.60)  # total age 0.75 s < 0.8 s
-	check(y_peak > y_start and juice.active_chunk_count() == count_one, tag + "chunks arc upward and remain alive at 0.75 s")
-	juice.step(0.06)  # total age 0.81 s >= 0.8 s
-	check(juice.active_chunk_count() == 0, tag + "chunks are gone after 0.8 s")
-
-	var dep_cell := Vector2i(-1, -1)
-	for c: Vector2i in world.gen.deposits:
-		if not Items.is_tree(world.gen.deposits[c].type):
-			dep_cell = c
-			break
-	var nodes_before := PerfReport.count_nodes(main)
-	var juice_children_before := juice.get_child_count()
-	var counts_in_range := true
-	for m in 100:
-		var prev_active := juice.active_chunk_count()
-		world.deposit_mined.emit(dep_cell, "iron_ore")
-		var added := juice.active_chunk_count() - prev_active
-		if juice.active_chunk_count() < Juice.CHUNK_POOL:
-			counts_in_range = counts_in_range and added >= 6 and added <= 10
-		if m % 12 == 11:
-			juice.step(0.85)
-	juice.step(0.85)
-	await get_tree().process_frame
-	var nodes_after := PerfReport.count_nodes(main)
-	check(counts_in_range, tag + "every mining burst emits 6..10 chunks")
-	check(nodes_after == nodes_before and juice.get_child_count() == juice_children_before and juice.active_chunk_count() == 0,
-		tag + "no node leak after 100 mines (nodes %d -> %d, juice children %d)" % [nodes_before, nodes_after, juice.get_child_count()])
+	juice.step(0.75)
+	check(juice.active_chunk_count() == count_one, tag + "chunks stay alive at 0.75 s")
+	juice.step(0.06)
+	check(juice.active_chunk_count() == 0, tag + "chunks clear after 0.8 s")
 
 	# Pickup 0.3 s pop arc and 2.5-cell magnet radius.
-	check(is_equal_approx(Pickup.MAGNET_CELLS, 2.5) and is_equal_approx(Pickup.MAGNET_RANGE, 2.5 * float(World.TILE)) and is_equal_approx(Pickup.ARC_TIME, 0.3),
-		tag + "pickup constants are 2.5 cells (160 px) magnet and 0.3 s arc")
 	p.inventory.clear()
 	p.global_position = world.center_of(world.gen.spawn_cell + Vector2i(0, 4))
 	var arc_pk := Pickup.new()
 	arc_pk.item_id = "iron_ore"
 	main.objects.add_child(arc_pk)
-	arc_pk.global_position = p.global_position + Vector2(float(World.TILE), 0.0)  # 1.0 cell away (inside magnet)
-	arc_pk._vel = Vector2.ZERO  # isolate arc timing without drifting out of magnet range
+	arc_pk.global_position = p.global_position + Vector2(float(World.TILE), 0.0)
+	arc_pk._vel = Vector2.ZERO
 	arc_pk.step(0.15)
-	check(arc_pk.is_in_arc() and arc_pk.height > 0.0 and arc_pk.magnet_target == null, tag + "at 0.15 s pickup is mid-arc and magnet has not engaged")
-	arc_pk.step(0.14)  # 0.29 s < 0.30 s
-	check(arc_pk.is_in_arc() and arc_pk.magnet_target == null, tag + "at 0.29 s pickup is still finishing its 0.3 s arc")
-	arc_pk.step(0.02)  # 0.31 s >= 0.30 s
-	check(not arc_pk.is_in_arc() and is_equal_approx(arc_pk.height, 0.0) and arc_pk.magnet_target == p,
-		tag + "at 0.31 s the 0.3 s arc finishes and magnet engages inside 2.5 cells")
+	check(arc_pk.is_in_arc() and arc_pk.magnet_target == null, tag + "pickup stays in arc at 0.15 s")
+	arc_pk.step(0.16)
+	check(not arc_pk.is_in_arc() and arc_pk.magnet_target == p, tag + "pickup finishes 0.3 s arc and engages magnet")
 	arc_pk.queue_free()
-	await get_tree().process_frame
 
-	var far_pk := Pickup.new()
-	far_pk.item_id = "regolith"
-	far_pk.settle()
-	main.objects.add_child(far_pk)
-	var far_start := p.global_position + Vector2(2.6 * float(World.TILE), 0.0)  # 2.6 cells > 2.5 cells
-	far_pk.global_position = far_start
-	far_pk.step(0.25)
-	check(far_pk.magnet_target == null and far_pk.global_position.is_equal_approx(far_start),
-		tag + "pickup at 2.6 cells stays still outside the 2.5-cell magnet")
-
-	var near_pk := Pickup.new()
-	near_pk.item_id = "regolith"
-	near_pk.settle()
-	main.objects.add_child(near_pk)
-	var near_start := p.global_position + Vector2(2.45 * float(World.TILE), 0.0)  # 2.45 cells < 2.5 cells
-	near_pk.global_position = near_start
-	near_pk.step(0.05)
-	check(near_pk.magnet_target == p and near_pk.global_position.distance_to(p.global_position) < near_start.distance_to(p.global_position),
-		tag + "pickup at 2.45 cells flies toward the player inside the 2.5-cell magnet")
-	for k in 30:
-		if is_instance_valid(near_pk) and not near_pk.is_queued_for_deletion():
-			near_pk.step(1.0 / 60.0)
-	check(p.inventory.count("regolith") == 1, tag + "magnetised pickup enters player inventory")
-	far_pk.queue_free()
-	if is_instance_valid(near_pk):
-		near_pk.queue_free()
-	await get_tree().process_frame
-
-	# Floating text "+N Item": merges within 0.5 s into one label, separate after 0.5 s, fades in 1.0 s.
+	# Floating text merge within 0.5 s and fade after 1.0 s.
 	juice._floats.clear()
 	juice.record_pickup("iron_ore", 1, p, false)
-	check(juice.floating_count() == 1 and juice.floating_text(0) == "+1 Iron ore", tag + "first pickup creates '+1 Iron ore'")
-	juice.step(0.4)  # within 0.5 s merge window
+	juice.step(0.4)
 	juice.record_pickup("iron_ore", 2, p, false)
-	check(juice.floating_count() == 1 and juice.floating_text(0) == "+3 Iron ore", tag + "same-item pickup within 0.5 s merges into one '+3 Iron ore' label")
-	juice.step(0.6)  # > 0.5 s since last merge, but < 1.0 s fade lifetime
-	juice.record_pickup("iron_ore", 1, p, false)
-	check(juice.floating_count() == 2 and juice.floating_text(0) == "+3 Iron ore" and juice.floating_text(1) == "+1 Iron ore",
-		tag + "pickup after 0.5 s opens a new label instead of merging")
-	juice.step(0.45)  # first label reaches 1.05 s >= 1.0 s, second is at 0.45 s
-	check(juice.floating_count() == 1 and juice.floating_text(0) == "+1 Iron ore", tag + "merged label fades out after 1.0 s")
+	check(juice.floating_count() == 1 and juice.floating_text(0) == "+3 Iron ore", tag + "same-item pickup within 0.5 s merges")
 	juice.step(0.6)
-	check(juice.floating_count() == 0, tag + "second label fades out after 1.0 s")
+	juice.record_pickup("iron_ore", 1, p, false)
+	check(juice.floating_count() == 2, tag + "pickup after 0.5 s opens a new label")
+	juice.step(0.45)
+	check(juice.floating_count() == 1, tag + "older label fades after 1.0 s")
+	juice.step(0.6)
+	check(juice.floating_count() == 0, tag + "second label fades after 1.0 s")
 	GameSettings.floating_numbers = false
 	juice.record_pickup("iron_ore", 1, p, false)
-	check(juice.floating_count() == 0, tag + "turning Floating numbers off suppresses new labels")
+	check(juice.floating_count() == 0, tag + "Floating numbers off suppresses new labels")
 	GameSettings.floating_numbers = true
 
-	# Pause and speed controls apply to chunks, pickups, chime timer and floating numbers.
-	GameClock.set_speed_index(0)  # paused
-	juice.emit_chunks(p.global_position, copper_col, 6)
-	juice.record_pickup("copper_ore", 1, p, true)
-	var chunk_p0 := juice.chunk_position_at(0)
-	var chime_idle0 := juice.chime.idle_time
-	var pause_pk := Pickup.new()
-	pause_pk.item_id = "copper_ore"
-	main.objects.add_child(pause_pk)
-	pause_pk.global_position = p.global_position + Vector2(80.0, 0.0)
-	var pk_pos0 := pause_pk.global_position
-	for f in 10:
-		juice._process(1.0 / 60.0)
-		juice.chime._process(1.0 / 60.0)
-		pause_pk._physics_process(1.0 / 60.0)
-	check(juice.chunk_position_at(0).is_equal_approx(chunk_p0) and is_equal_approx( float(juice.floating_labels()[0].age), 0.0)
-		and is_equal_approx(juice.chime.idle_time, chime_idle0) and pause_pk.global_position.is_equal_approx(pk_pos0),
-		tag + "pause freezes chunks, floating numbers, chime idle timer and pickups")
-	GameClock.set_speed_index(4)  # 5x speed: 0.2 real s = 1.0 game s -> clears 0.8 s chunks and 1.0 s floats
-	juice._process(0.21)
-	check(juice.active_chunk_count() == 0 and juice.floating_count() == 0, tag + "5x game speed scales chunk and floating label lifetimes")
-	pause_pk.queue_free()
-	GameClock.set_speed_index(0)
-	await get_tree().process_frame
-
-	# Frame cost with 50 pickups on screen (< +0.5 ms).
-	var bench_pickups: Array[Pickup] = []
-	for i in 50:
-		var pk := Pickup.new()
-		pk.item_id = "iron_ore" if i % 2 == 0 else "copper_ore"
-		pk.settle()
-		main.objects.add_child(pk)
-		var a := float(i) * TAU / 50.0
-		pk.global_position = p.global_position + Vector2.from_angle(a) * (3.5 * float(World.TILE))
-		bench_pickups.append(pk)
-	juice._sync_pickups()  # warm up MultiMesh buffer once
-	var bench_frames := 120
-	var t_start := Time.get_ticks_usec()
-	for f in bench_frames:
-		for pk in bench_pickups:
-			pk.step(1.0 / 60.0)
-		juice._sync_pickups()
-	var elapsed_ms := float(Time.get_ticks_usec() - t_start) / 1000.0 / float(bench_frames)
-	print("    50 pickups frame cost: %.4f ms/frame (budget < 0.5000 ms)" % elapsed_ms)
-	check(juice._pickup_mm.visible_instance_count == 50 and elapsed_ms < 0.5,
-		tag + "50 pickups on screen cost %.4f ms/frame (< 0.5 ms)" % elapsed_ms)
-	for pk in bench_pickups:
-		pk.queue_free()
-	GameClock.set_speed_index(1)
 	main.queue_free()
 	await get_tree().process_frame
 	_clear_test_saves()

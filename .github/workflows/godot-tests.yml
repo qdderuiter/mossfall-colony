@@ -7,11 +7,12 @@ on:
     branches: [main, "claude/**", "gemini/**", "codex/**"]
   workflow_dispatch:
     inputs:
-      area:
-        description: "Optional test area name (once #357 lands), leave blank for full suite"
+      tier:
+        description: "Test tier to run (core, features, art, all)"
         required: false
-        default: ""
-        type: string
+        default: "all"
+        type: choice
+        options: [all, core, features, art]
 
 concurrency:
   group: godot-tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -26,9 +27,50 @@ env:
   GODOT_BIN_NAME: "Godot_v4.8-stable_linux.x86_64"
 
 jobs:
-  tests:
+  # Check whether art/model/shader files changed so PRs without visual edits skip the art tier.
+  art-filter:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    outputs:
+      run_art: ${{ steps.filter.outputs.run_art }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.tier }}" = "art" ] || [ "${{ inputs.tier }}" = "all" ]; then
+              echo "run_art=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "run_art=false" >> "$GITHUB_OUTPUT"
+            fi
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "run_art=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
+              echo "run_art=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "run_art=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            if git diff --name-only HEAD~1..HEAD 2>/dev/null | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
+              echo "run_art=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "run_art=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  tests:
+    needs: art-filter
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [core, features, art]
+    if: >-
+      (github.event_name != 'workflow_dispatch' && (matrix.tier != 'art' || needs.art-filter.outputs.run_art == 'true')) ||
+      (github.event_name == 'workflow_dispatch' && (inputs.tier == 'all' || inputs.tier == matrix.tier))
     steps:
       - uses: actions/checkout@v4
 
@@ -62,31 +104,26 @@ jobs:
         run: |
           "$RUNNER_TEMP/godot-4.8/$GODOT_BIN_NAME" --headless --path . --import --quit
 
-      - name: Run headless test suite
-        id: run-tests
+      - name: Run headless tests (${{ matrix.tier }})
         run: |
           set -o pipefail
-          EXTRA_ARGS=""
-          if [ -n "${{ inputs.area }}" ]; then
-            EXTRA_ARGS="-- area=${{ inputs.area }}"
-          fi
-          "$RUNNER_TEMP/godot-4.8/$GODOT_BIN_NAME" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 $EXTRA_ARGS 2>&1 | tee test-output.log
+          "$RUNNER_TEMP/godot-4.8/$GODOT_BIN_NAME" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- "tier=${{ matrix.tier }}" 2>&1 | tee "test-${{ matrix.tier }}.log"
           rc=${PIPESTATUS[0]}
-          if grep -q "SCRIPT ERROR" test-output.log; then
-            echo "::warning::SCRIPT ERROR detected in test-output.log (promote to hard fail after #353 lands)."
-            grep -n "SCRIPT ERROR" test-output.log | head -n 20 || true
+          if grep -q "SCRIPT ERROR" "test-${{ matrix.tier }}.log"; then
+            echo "::warning::SCRIPT ERROR detected in test-${{ matrix.tier }}.log (promote to hard fail after #353 lands)."
+            grep -n "SCRIPT ERROR" "test-${{ matrix.tier }}.log" | head -n 20 || true
           fi
-          if ! grep -q "ALL PASSED" test-output.log; then
-            echo "::error::Final 'ALL PASSED' marker missing from test-output.log."
+          if ! grep -q "ALL PASSED" "test-${{ matrix.tier }}.log"; then
+            echo "::error::Final 'ALL PASSED' marker missing from test-${{ matrix.tier }}.log."
             exit 1
           fi
           exit "$rc"
 
-      - name: Upload test log
+      - name: Upload test log (${{ matrix.tier }})
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: godot-test-log-${{ github.run_id }}
-          path: test-output.log
+          name: godot-test-log-${{ matrix.tier }}-${{ github.run_id }}
+          path: test-${{ matrix.tier }}.log
           if-no-files-found: ignore
           retention-days: 14

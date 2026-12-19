@@ -38,7 +38,7 @@ When an owner question implies a nontrivial change, offer to draft a ticket usin
 
 ## Story shape
 
-One independently testable player outcome, about three listed files, at most three concrete acceptance bullets with one `check()` each in a single test function, and an evidence level. Split asset creation from its runtime use so each can be verified independently. For oversized stories, have Haiku draft small children from issue text, check they stand alone, post each with `Split from #N`, then close the parent with the links.
+One independently testable player outcome, about three listed files, at most three concrete acceptance bullets with one `check()` each in a single test function, and an evidence level. Split asset creation from its runtime use so each can be verified independently. **Test policy:** lock simulation, saves, and player progression—never iterating art (no pixel/RGB/shader-string/vertex-normal assertions). Verify look with screenshots. Tests run in 3 tiers via `-- tier=core|features|art|all` (`core` and `features` run in parallel on every PR; `art` runs on `main` and asset/shader PRs). For oversized stories, have Haiku draft small children from issue text, check they stand alone, post each with `Split from #N`, then close the parent with the links.
 
 ## Start a session
 
