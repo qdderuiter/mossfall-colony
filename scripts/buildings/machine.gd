@@ -65,6 +65,19 @@ func status_text() -> String:
 	return status()
 
 
+## Operating state for status lamps and indicators.
+func status_state() -> State:
+	if link_text() != "" or (world and power_ratio() <= 0.0):
+		return State.NO_POWER
+	if recipe == "":
+		return State.IDLE
+	if not has_inputs():
+		return State.NO_INPUT
+	if not output_has_room():
+		return State.OUTPUT_FULL
+	return State.RUNNING
+
+
 func can_request() -> bool:
 	return true
 

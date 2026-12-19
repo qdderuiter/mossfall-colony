@@ -67,6 +67,8 @@ func _ready() -> void:
 			await _test_buildings(main)
 			print("Production: recipes, machines, unlocks")
 			await _test_production(main)
+			print("Machine states")
+			_test_machine_states(main)
 			print("Zones: bonuses and grow dome")
 			_test_zone_buildings(main)
 			print("Survival: day, power")
@@ -1183,6 +1185,52 @@ func _test_production(main: Node) -> void:
 	check(p.panel_machine == null, "recipe panel closes")
 	for c in [c1, c2, c3]:
 		world.remove_building(c)
+
+
+func _test_machine_states(main: Node) -> void:
+	var world: World = main.world
+	var cell := _free_cell_near(world, world.gen.spawn_cell + Vector2i(14, 0), [])
+	var sm := world.place_building("smelter", cell) as Machine
+	var prev_ratio := world.power.ratio
+	var prev_legacy := world.power.legacy_shared_grid
+
+	# IDLE: no recipe selected while powered
+	world.power.ratio = 1.0
+	sm.recipe = ""
+	check(sm.status_state() == Building.State.IDLE, "machine with no recipe reports IDLE")
+
+	# NO_INPUT: recipe selected, powered, missing input
+	sm.recipe = "iron_plate"
+	sm.inputs.clear()
+	check(sm.status_state() == Building.State.NO_INPUT, "machine without inputs reports NO_INPUT")
+
+	# RUNNING: recipe selected, powered, has inputs and output room
+	sm.inputs["iron_ore"] = 2
+	check(sm.status_state() == Building.State.RUNNING, "powered machine with inputs and room reports RUNNING")
+
+	# RUNNING: half power still runs (only NO_POWER at 0 or unlinked)
+	world.power.ratio = 0.5
+	check(sm.status_state() == Building.State.RUNNING, "half-power machine with inputs and room reports RUNNING")
+
+	# OUTPUT_FULL: recipe selected, powered, has inputs, output at cap
+	world.power.ratio = 1.0
+	sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
+	check(sm.status_state() == Building.State.OUTPUT_FULL, "machine with full output reports OUTPUT_FULL")
+
+	# NO_POWER: zero power ratio on a powered grid
+	world.power.ratio = 0.0
+	check(sm.status_state() == Building.State.NO_POWER, "machine with zero power ratio reports NO_POWER")
+
+	# NO_POWER: unlinked from any power source
+	world.power.ratio = 1.0
+	world.power.legacy_shared_grid = false
+	world.power.rebuild(world.buildings.values())
+	check(sm.status_state() == Building.State.NO_POWER, "unlinked machine reports NO_POWER")
+
+	world.power.legacy_shared_grid = prev_legacy
+	world.power.ratio = prev_ratio
+	world.power.rebuild(world.buildings.values())
+	world.remove_building(cell)
 
 
 func _test_logistics(main: Node) -> void:
