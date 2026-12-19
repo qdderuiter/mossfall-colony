@@ -198,7 +198,7 @@ func rain_refill(amount: int) -> void:
 	deliver("water", amount)
 
 
-## Loads what the player carries that the recipe needs and collects finished goods.
+## Loads the recipe's inputs (carried first, then from crates and silos) and collects finished goods.
 ## Returns "" when there was nothing to do, so the caller can open the machine panel.
 func interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
@@ -208,28 +208,33 @@ func interact(player: Player) -> String:
 		var moved := storage.transfer_to(player.inventory, stack.id, stack.count)
 		if moved > 0:
 			msgs.append("Took %d %s" % [moved, Items.item_name(stack.id)])
+	var sources := player.stock_sources(cells())
 	for item: String in _recipe().get("in", {}):
-		var n: int = mini(player.inventory.count(item), input_cap(item) - inputs.get(item, 0))
+		var n: int = mini(Inventory.total_in(sources, item), input_cap(item) - inputs.get(item, 0))
 		if n > 0:
-			inputs[item] = inputs.get(item, 0) + player.inventory.remove(item, n)
+			Inventory.take_across(sources, {item: n})
+			inputs[item] = inputs.get(item, 0) + n
 			msgs.append("Loaded %d %s" % [n, Items.item_name(item)])
 	return " / ".join(msgs)
 
 
-## "Space: ..." for the tag: load what is carried, take finished goods, or open the recipe list.
+## "Space: ..." for the tag: load what is carried or stored, take finished goods, or open the recipe list.
 func use_hint(player: Player) -> String:
 	var goods: PackedStringArray = []
 	for stack in storage.stacks():
 		if stack != null:
 			goods.append("%d %s" % [stack.count, Items.item_name(stack.id).to_lower()])
+	var sources := player.stock_sources(cells())
 	var loads := false
+	var carried := false
 	for item: String in _recipe().get("in", {}):
-		if player.inventory.count(item) > 0 and inputs.get(item, 0) < input_cap(item):
+		if Inventory.total_in(sources, item) > 0 and inputs.get(item, 0) < input_cap(item):
 			loads = true
+			carried = carried or player.inventory.count(item) > 0
 	if not goods.is_empty():
 		return "Space: take %s" % ", ".join(goods) + (" and load" if loads else "")
 	if loads:
-		return "Space: load what you carry"
+		return "Space: load what you carry" if carried else "Space: load from storage"
 	var out := ""
 	if world and not world.buildings.is_empty() and _hub_in_range():
 		out = ". Drones move output to a crate or the pod"
