@@ -43,8 +43,6 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      GODOT_DIR: "${{ runner.temp }}/godot-4.8"
     steps:
       - uses: actions/checkout@v4
 
@@ -57,12 +55,13 @@ jobs:
         id: godot-cache
         uses: actions/cache@v4
         with:
-          path: ${{ env.GODOT_DIR }}
+          path: ${{ runner.temp }}/godot-4.8
           key: godot-${{ env.GODOT_TAG }}-linux-x86_64
 
       - name: Download Godot 4.8.0 Linux binary
         if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
+          GODOT_DIR="$RUNNER_TEMP/godot-4.8"
           mkdir -p "$GODOT_DIR"
           curl -fsSL -o "$GODOT_DIR/$GODOT_ZIP" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/${GODOT_ZIP}"
@@ -80,13 +79,13 @@ jobs:
 
       - name: Godot headless import
         run: |
-          "$GODOT_DIR/$GODOT_BIN_NAME" --headless --path . --import --quit
+          "$RUNNER_TEMP/godot-4.8/$GODOT_BIN_NAME" --headless --path . --import --quit
 
       - name: Capture sanity screenshots
         run: |
           mkdir -p ci-shots
           xvfb-run -a -s "-screen 0 1600x900x24" \
-            "$GODOT_DIR/$GODOT_BIN_NAME" --path . --resolution 1600x900 --fixed-fps 60 \
+            "$RUNNER_TEMP/godot-4.8/$GODOT_BIN_NAME" --path . --resolution 1600x900 --fixed-fps 60 \
             res://tests/screenshot.tscn -- \
             out=ci-shots/shot.png seed="${{ inputs.seed }}" zooms="${{ inputs.zooms }}" clean="${{ inputs.clean }}" ${{ inputs.extra_args }}
           ls -lh ci-shots/

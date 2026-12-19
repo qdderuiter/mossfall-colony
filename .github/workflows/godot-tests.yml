@@ -29,8 +29,6 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      GODOT_DIR: "${{ runner.temp }}/godot-4.8"
     steps:
       - uses: actions/checkout@v4
 
@@ -38,12 +36,13 @@ jobs:
         id: godot-cache
         uses: actions/cache@v4
         with:
-          path: ${{ env.GODOT_DIR }}
+          path: ${{ runner.temp }}/godot-4.8
           key: godot-${{ env.GODOT_TAG }}-linux-x86_64
 
       - name: Download Godot 4.8.0 Linux binary
         if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
+          GODOT_DIR="$RUNNER_TEMP/godot-4.8"
           mkdir -p "$GODOT_DIR"
           curl -fsSL -o "$GODOT_DIR/$GODOT_ZIP" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/${GODOT_ZIP}"
@@ -61,7 +60,7 @@ jobs:
 
       - name: Godot headless import
         run: |
-          "$GODOT_DIR/$GODOT_BIN_NAME" --headless --path . --import --quit
+          "$RUNNER_TEMP/godot-4.8/$GODOT_BIN_NAME" --headless --path . --import --quit
 
       - name: Run headless test suite
         id: run-tests
@@ -71,7 +70,7 @@ jobs:
           if [ -n "${{ inputs.area }}" ]; then
             EXTRA_ARGS="-- area=${{ inputs.area }}"
           fi
-          "$GODOT_DIR/$GODOT_BIN_NAME" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 $EXTRA_ARGS 2>&1 | tee test-output.log
+          "$RUNNER_TEMP/godot-4.8/$GODOT_BIN_NAME" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 $EXTRA_ARGS 2>&1 | tee test-output.log
           rc=${PIPESTATUS[0]}
           if grep -q "SCRIPT ERROR" test-output.log; then
             echo "::warning::SCRIPT ERROR detected in test-output.log (promote to hard fail after #353 lands)."
