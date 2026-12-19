@@ -33,7 +33,7 @@ jobs:
     outputs:
       tiers: ${{ steps.pick.outputs.tiers }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: pick
@@ -69,11 +69,11 @@ jobs:
       matrix:
         tier: ${{ fromJSON(needs.select-tiers.outputs.tiers) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache Godot 4.8.0 Linux binary
         id: godot-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/godot-4.8
           key: godot-${{ env.GODOT_TAG }}-linux-x86_64
@@ -90,7 +90,7 @@ jobs:
           chmod +x "$GODOT_DIR/$GODOT_BIN_NAME"
 
       - name: Cache Godot imported assets
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .godot/imported
           key: godot-4.8-imported-${{ hashFiles('assets/**/*', 'scenes/**/*', 'project.godot') }}
@@ -118,7 +118,7 @@ jobs:
 
       - name: Upload test log (${{ matrix.tier }})
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: godot-test-log-${{ matrix.tier }}-${{ github.run_id }}
           path: test-${{ matrix.tier }}.log
