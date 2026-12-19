@@ -6452,6 +6452,7 @@ func _test_day_grade_transitions() -> void:
 	var light := WorldLight.new()
 	add_child(light)
 	var smooth := true
+	var ambient_smooth := true
 	var transitions := [
 		[5, WorldLight.NIGHT, WorldLight.DAWN],
 		[6, WorldLight.DAWN, WorldLight.NOON],
@@ -6468,10 +6469,16 @@ func _test_day_grade_transitions() -> void:
 			var day_fraction := (start_hour + fraction) / HOURS_PER_DAY
 			GameClock.elapsed = (1.0 + day_fraction - GameClock.START_TIME) * GameClock.DAY_LENGTH
 			light.set_daylight(GameClock.daylight())
-			var expected := lerpf(first.tonemap_exposure, last.tonemap_exposure, smoothstep(0.0, 1.0, fraction))
+			var weight := smoothstep(0.0, 1.0, fraction)
+			var expected := lerpf(first.tonemap_exposure, last.tonemap_exposure, weight)
+			# Ambient fill follows daylight independently of the preset tint.
+			var fill := WorldLight.NIGHT_AMBIENT.lerp(WorldLight.DAY_AMBIENT, GameClock.daylight())
+			var tint := first.ambient_light_color.lerp(last.ambient_light_color, weight)
+			ambient_smooth = ambient_smooth and light.env.ambient_light_color.is_equal_approx(fill * tint)
 			smooth = smooth and is_equal_approx(light.env.tonemap_exposure, expected)
 	GameClock.elapsed = saved_elapsed
 	light.free()
+	check(ambient_smooth, "ambient colour eases through all four one-hour grade transitions")
 	check(smooth, "all four grade transitions ease between the scheduled presets over one game hour")
 
 
