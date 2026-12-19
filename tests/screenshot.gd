@@ -11,6 +11,7 @@ extends Node
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
+## scan=<0..1> (or scan=1 for 0.17) equips a scanner, fires a pulse and steps the 1.2 s ring decal to that fraction.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
@@ -222,6 +223,12 @@ func _ready() -> void:
 		_face_loadable_smelter(main)
 	if args.get("buddy", "0") == "1" and main.get_node("Logic/Objects/Player1").has_method("add_buddy"):
 		main.get_node("Logic/Objects/Player1").add_buddy()
+	if args.has("scan"):
+		var sp: Player = main.get_node("Logic/Objects/Player1")
+		if sp.inventory.count(Scanner.ITEM) == 0:
+			sp.inventory.add(Scanner.ITEM)
+		if args.get("lens", "0") == "1":
+			sp.inventory.add(Scanner.LENS_ITEM)
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
@@ -261,6 +268,19 @@ func _ready() -> void:
 		main.hud._msg_time = TOAST_HOLD  # fully faded in, whatever the frame time
 		if args.get("burner", "0") == "1":
 			main.hud._info_time[0] = TOAST_HOLD
+		await get_tree().process_frame
+	if args.has("scan"):
+		var sp: Player = main.get_node("Logic/Objects/Player1")
+		var raw := float(args.scan)
+		var frac := 0.17 if is_equal_approx(raw, 1.0) else clampf(raw, 0.02, 0.95)
+		GameClock.set_speed_index(0)
+		sp.trigger_scan()
+		var dt := frac * Scanner.RING_DURATION
+		sp.scanner.tick(dt, main.world)
+		main.world.terrain_view.step_scan_rings(dt)
+		main.hud._msg_time = TOAST_HOLD
+		main.hud._panel.queue_redraw()
+		await get_tree().process_frame
 		await get_tree().process_frame
 	var out_path: String = args.get("out", "/tmp/shot.png")
 	var frame_ms := frame_total / maxi(frame_n, 1)

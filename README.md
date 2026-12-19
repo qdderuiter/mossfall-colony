@@ -24,6 +24,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days; also gives a garden seed): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, hold to charge the power bar and release to cast (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | C, or gamepad d-pad right | Numpad 3, or gamepad d-pad right |
+| Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | V, or gamepad D-pad Up | Numpad 1, or gamepad D-pad Up |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down, Space to choose | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |

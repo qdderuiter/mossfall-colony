@@ -54,10 +54,12 @@ var board_index := 0  # the task picked on the board
 var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
+var scanner := Scanner.new()
 var _prefix := "p1_"
 var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
+var _scan_ping: ScannerPing
 var _undo: Dictionary = {}  # the last build or removal: {kind, epoch, entries}; one step deep, per player
 var _stroke_open := false  # a drag-place stroke is going on (the place key or button is held)
 var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
@@ -77,13 +79,17 @@ func _ready() -> void:
 	add_child(shape)
 	_steps = Footsteps.new()
 	add_child(_steps)
+	_scan_ping = ScannerPing.new()
+	add_child(_scan_ping)
+	scanner.pulsed.connect(_on_scanner_pulsed)
+	scanner.deposit_pinged.connect(_on_scanner_deposit_pinged)
 
 
 ## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
 func to_save() -> Dictionary:
 	return {"character": GameSession.character_for(player_index).id, "name": colonist_name, "x": global_position.x, "y": global_position.y,
 		"facing": [facing.x, facing.y], "inventory": inventory.to_save(), "recent_buildings": recent_buildings.duplicate(),
-		"gear": gear.duplicate(), "buddy": buddy.to_save() if buddy != null else {}}
+		"gear": gear.duplicate(), "buddy": buddy.to_save() if buddy != null else {}, "scanner_upgraded": scanner.upgraded}
 
 
 ## Puts the colonist back as `to_save` described it.
@@ -103,6 +109,8 @@ func from_save(d: Dictionary) -> void:
 		if Buildings.DEFS.has(id) and not recent_buildings.has(id) and recent_buildings.size() < HOTBAR_SIZE:
 			recent_buildings.append(id)
 	_restore_buddy(d.get("buddy", {}))
+	scanner.upgraded = bool(d.get("scanner_upgraded", false))
+	scanner.reset_active()
 	fishing.stop()
 	travel.stop()
 	velocity = Vector2.ZERO
@@ -170,6 +178,7 @@ func _physics_process(delta: float) -> void:
 		_steps.walk(moved, world.gen.region_at(world.cell_of(global_position)))
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
 	_process_fishing(delta, dir.length() > 0.1 or blocked or build_state != BuildState.NONE)
+	scanner.tick(GameClock.scaled(delta), world)
 	if blocked:
 		mine_progress = 0.0
 	else:
@@ -422,6 +431,8 @@ func _release_cast() -> void:
 
 
 func _process_normal(delta: float) -> void:
+	if Input.is_action_just_pressed(_prefix + "scan"):
+		trigger_scan()
 	if fishing.is_charging():
 		mine_progress = 0.0
 		if not Input.is_action_pressed(_prefix + "fish"):
@@ -978,3 +989,33 @@ func _spawn_pickup(item: String, at: Vector2) -> void:
 	p.item_id = item
 	p.global_position = at
 	get_parent().add_child(p)
+
+
+## Fires the handheld resource scanner if carried and off cooldown (fitting a carried focus lens first).
+func trigger_scan() -> bool:
+	if world == null or inventory.count(Scanner.ITEM) <= 0:
+		return false
+	if scanner.cooldown_left > 0.0:
+		message.emit("Scanner recharging (%d s)" % maxi(1, ceili(scanner.cooldown_left)))
+		return false
+	var fitted := not scanner.upgraded and inventory.count(Scanner.LENS_ITEM) > 0
+	var found := scanner.pulse(world, world.cell_of(global_position), inventory, global_position)
+	if _scan_ping != null:
+		_scan_ping.play_pulse()
+	if fitted:
+		message.emit("Focus lens fitted (45 cells)  -  %d deposits pinged" % found.size())
+	elif found.is_empty():
+		message.emit("No deposits within %d cells" % scanner.pulse_range)
+	else:
+		message.emit("Pinged %d %s" % [found.size(), "deposit" if found.size() == 1 else "deposits"])
+	return true
+
+
+func _on_scanner_pulsed(_origin: Vector2i, range_cells: int, _found: Array[Vector2i], _arrow: Vector2i) -> void:
+	if world != null and world.terrain_view != null:
+		world.terrain_view.spawn_scan_ring(scanner.pulse_pos_px, range_cells, Scanner.RING_DURATION)
+
+
+func _on_scanner_deposit_pinged(_cell: Vector2i, deposit_type: String) -> void:
+	if _scan_ping != null:
+		_scan_ping.play_find(Scanner.is_rare_mineral(deposit_type))
