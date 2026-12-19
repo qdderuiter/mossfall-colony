@@ -12,12 +12,17 @@ CABLE = Path(__file__).resolve().parents[1] / "assets/models/buildings/power_cab
 
 def cable_vertices():
     data = CABLE.read_bytes()
+    # GLB v2 stores a 12-byte header followed by an 8-byte JSON chunk header.
     json_length = struct.unpack_from("<I", data, 12)[0]
     gltf = json.loads(data[20:20 + json_length])
+    # The binary chunk header follows the padded JSON chunk and precedes its data.
     binary_start = 20 + json_length + 8
     primitive = gltf["meshes"][0]["primitives"][0]
     accessor = gltf["accessors"][primitive["attributes"]["POSITION"]]
     view = gltf["bufferViews"][accessor["bufferView"]]
+    # This exported asset uses uncompressed, float32 VEC3 positions in buffer 0.
+    assert accessor["componentType"] == 5126 and accessor["type"] == "VEC3"
+    assert view["buffer"] == 0 and "sparse" not in accessor
     offset = binary_start + view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
     stride = view.get("byteStride", 12)
     return [struct.unpack_from("<3f", data, offset + i * stride) for i in range(accessor["count"])]
