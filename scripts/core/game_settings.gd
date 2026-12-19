@@ -9,6 +9,8 @@ const BUS_SFX := "SFX"
 const AUDIO_BUSES: Array[String] = [BUS_MASTER, BUS_MUSIC, BUS_AMBIENCE, BUS_SFX]
 const MUTE_THRESHOLD := 0.001  # linear gain at or below which a bus is muted
 const MIN_LINEAR_GAIN := 0.0001  # floor passed to linear_to_db to avoid -INF
+const CAMERA_ZOOM_MIN := 0.8
+const CAMERA_ZOOM_MAX := 2.4
 
 static var master_volume: float = 0.8
 static var music_volume: float = 0.7
@@ -24,6 +26,11 @@ static var muted_alerts: Array[String] = []  # alert ids the player hid (see Ale
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
 static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
+static var camera_zoom := 1.25:
+	set(value):
+		camera_zoom = clampf(value, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX)
+static var camera_edge_pan := false  # pan the camera when the mouse nears the screen edge
+static var camera_screen_relative_move := true  # WASD follows camera yaw (false = world axes)
 
 
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
@@ -66,6 +73,9 @@ static func load_and_apply() -> void:
 		alert_chime = cfg.get_value("alerts", "chime", alert_chime)
 		adjacent_handoff = cfg.get_value("game", "adjacent_handoff", adjacent_handoff)
 		buildings_placed = cfg.get_value("game", "buildings_placed", buildings_placed)
+		camera_zoom = cfg.get_value("camera", "zoom", camera_zoom)
+		camera_edge_pan = cfg.get_value("camera", "edge_pan", camera_edge_pan)
+		camera_screen_relative_move = cfg.get_value("camera", "screen_relative_move", camera_screen_relative_move)
 	apply()
 
 
@@ -99,6 +109,9 @@ static func save() -> void:
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
 	cfg.set_value("game", "buildings_placed", buildings_placed)
+	cfg.set_value("camera", "zoom", camera_zoom)
+	cfg.set_value("camera", "edge_pan", camera_edge_pan)
+	cfg.set_value("camera", "screen_relative_move", camera_screen_relative_move)
 	cfg.save(PATH)
 
 
