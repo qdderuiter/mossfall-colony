@@ -1,13 +1,13 @@
-# Machine finishes Â· #104
+# Machine finishes · #104
 
 ![Daylight palette sampled from the imported models](after-palette.png)
 
-[Previous palette](before-palette.png) Â· [Dusk](dusk.png) Â· [Walking with HUD](hud.png)
+[Previous palette](before-palette.png) · [Dusk](dusk.png) · [Walking with HUD](hud.png)
 
 | Seed 42 demo | Before | After |
 | --- | --- | --- |
-| 1.25Ã— | [Original](before-1.25.png) | [New finishes](after-1.25.png) |
-| 2.0Ã— | [Original](before-2.0.png) | [New finishes](after-2.0.png) |
+| 1.25× | [Original](before-1.25.png) | [New finishes](after-1.25.png) |
+| 2.0× | [Original](before-2.0.png) | [New finishes](after-2.0.png) |
 
 [Pod window before](pod-before.png) · [Pod window after](pod-after.png)
 
@@ -37,7 +37,7 @@ of the shortest side, leaving a flat centre. Edges under 25 mm use two segments.
 
 ## Verification
 
-Godot 4.7.2 stable on Windows, Forward+ Vulkan, 1600Ã—900. Baseline d188f230882caaa5a75aa3888f253e85a18c1669.
+Godot 4.7.2 stable on Windows, Forward+ Vulkan, 1600×900. Baseline d188f230882caaa5a75aa3888f253e85a18c1669.
 The before palette uses the same review scene with baseline models. No gameplay or lighting
 changes are needed. The 806 headless checks passed, including the new colour, metal and
 emission checks. Shader caching was unavailable during capture.
@@ -49,8 +49,8 @@ emission checks. Shader caching was unavailable during capture.
 - Total indexed triangles fell from 108,044 to 94,308. The drone hub gained one orange
   material on its existing tower band, bringing the material total from 124 to 125.
   The mesh count is unchanged. These counts do not measure frame time.
-- In the 1600Ã—900 daylight sheets, the machine strip (rows 90â€“474) went from 1,659
-  pure-white pixels to zero. The swatch strip (610â€“741) went from 2,753 to zero.
+- In the 1600×900 daylight sheets, the machine strip (rows 90–474) went from 1,659
+  pure-white pixels to zero. The swatch strip (610–741) went from 2,753 to zero.
   This check excludes text and only describes the sampled lighting.
 
 ## Reproduce
