@@ -200,6 +200,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_mining_juice()
 		await _test_forage()
 		await _test_gear()
+		await _test_build_ghost_cost()
 		await _test_beacons()
 
 	if run_art:
@@ -6358,6 +6359,40 @@ func _test_gear() -> void:
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _test_build_ghost_cost() -> void:
+	# 1. Compact have/need formatting: missing items colored red/coral, affordable items neutral/bright.
+	var parts := BuildGhost.format_cost_parts({"iron_plate": 4, "wood": 2}, func(id: String) -> int:
+		return 2 if id == "iron_plate" else 3)
+	check(parts.size() == 2, "ghost cost lists all required ingredients")
+	check(parts[0].text == "Iron plate 2/4" and parts[0].missing and parts[0].color == BuildGhost.COST_MISSING,
+		"missing ghost cost item uses have/need format and coral color (%s)" % str(parts[0]))
+	check(parts[1].text == "Wood 3/2" and not parts[1].missing and parts[1].color == BuildGhost.COST_OK,
+		"affordable ghost cost item uses have/need format and neutral color (%s)" % str(parts[1]))
+
+	# 2. Placement hint shows for first 3 placements and hides afterward.
+	var saved_count := GameSettings.buildings_placed
+	var ghost := BuildGhost.new()
+	GameSettings.buildings_placed = 0
+	var show0 := ghost.placement_hint() == BuildGhost.HINT_TEXT
+	GameSettings.buildings_placed = 2
+	var show2 := ghost.placement_hint() == BuildGhost.HINT_TEXT
+	GameSettings.buildings_placed = 3
+	var hide3 := ghost.placement_hint() == ""
+	GameSettings.buildings_placed = saved_count
+	ghost.free()
+	check(show0 and show2 and hide3,
+		"ghost placement hint shows for first 3 placements and hides at 3+ (%s %s %s)" % [show0, show2, hide3])
+
+	# 3. TagLayout keeps ghost tag clear of bottom dock and nearby building tag with zero overlap.
+	var view := Vector2(1600.0, 900.0)
+	var dock := TagLayout.dock_rect(view, BuildMenu.DOCK_H, BuildMenu.BOTTOM)
+	var building_tag := Rect2(740.0, dock.position.y - 30.0, 120.0, 26.0)
+	var ghost_tag := Rect2(720.0, dock.position.y - 10.0, 180.0, 56.0)
+	var laid := TagLayout.resolve([building_tag, ghost_tag], [dock], Rect2(Vector2.ZERO, view))
+	check(not laid[1].intersects(dock) and not laid[1].intersects(laid[0]),
+		"ghost tag clears bottom dock and nearby building tag (%s, %s, %s)" % [laid[0], laid[1], dock])
 
 
 func _test_recipe_helpers() -> void:
