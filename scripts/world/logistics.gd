@@ -13,6 +13,7 @@ extends RefCounted
 const RANK_PENALTY := 100000.0  # px added per storage rank (silo before crate); a matching filter beats any rank
 const PRIORITY_PENALTY := 10000000.0  # px added per priority step below high: priority beats rank and filter
 const BUILD_STORAGE_IDS: Array[String] = ["crate", "silo"]  # storages a new building may be paid from
+const MAP_WIDE_STORAGE_ID := "silo"  # pays from any distance; the other build storages only within reach
 
 var _out := {}  # Building -> {item: units reserved for pick-up}
 var _in := {}  # Building -> {item: units reserved for delivery}
@@ -41,17 +42,24 @@ static func cell_gap(a: Array[Vector2i], b: Array[Vector2i]) -> int:
 	return best
 
 
-## Crates and silos within `radius` cells of `footprint`, nearest first (ties by map cell).
-static func build_storages(world: World, footprint: Array[Vector2i], radius: int) -> Array[Building]:
-	var found: Array[Building] = []
+## The storages that may pay for a building on `footprint`, in paying order: every silo on the map, then
+## crates within `crate_radius` cells. Each group is nearest first (ties by map cell).
+static func build_storages(world: World, footprint: Array[Vector2i], crate_radius: int) -> Array[Building]:
+	var silos: Array[Building] = []
+	var crates: Array[Building] = []
 	for b: Building in world.buildings.values():
-		if BUILD_STORAGE_IDS.has(b.id) and cell_gap(footprint, b.cells()) <= radius:
-			found.append(b)
-	found.sort_custom(func(a: Building, b: Building) -> bool:
+		if b.id == MAP_WIDE_STORAGE_ID:
+			silos.append(b)
+		elif BUILD_STORAGE_IDS.has(b.id) and cell_gap(footprint, b.cells()) <= crate_radius:
+			crates.append(b)
+	var nearer := func(a: Building, b: Building) -> bool:
 		var gap_a := cell_gap(footprint, a.cells())
 		var gap_b := cell_gap(footprint, b.cells())
-		return gap_a < gap_b if gap_a != gap_b else _by_cell(a, b))
-	return found
+		return gap_a < gap_b if gap_a != gap_b else _by_cell(a, b)
+	silos.sort_custom(nearer)
+	crates.sort_custom(nearer)
+	silos.append_array(crates)
+	return silos
 
 
 ## The items a building placed at `anchor` would produce, [] for one that produces nothing.

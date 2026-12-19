@@ -14,7 +14,7 @@ static var muted_alerts: Array[String] = []  # alert ids the player hid (see Ale
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
 static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
-static var storage_radius := 10:  # cells around a new building whose crates and silos help pay for it
+static var storage_radius := 10:  # cells around a new building whose crates help pay for it (silos always do)
 	set(value):
 		storage_radius = clampi(value, STORAGE_RADIUS_MIN, STORAGE_RADIUS_MAX)
 
