@@ -2471,6 +2471,13 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 	var mat := mesh.surface_get_material(0) as StandardMaterial3D
 	check(mat != null and mat.vertex_color_use_as_albedo and mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR,
 		id + " shows its facet colours")
+	if id in ["rock", "rock_teal", "rock_brown", "iron", "copper", "coal"]:
+		var arrays := mesh.surface_get_arrays(0)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		const BASELINE_MAX_TRIANGLES := 166  # Original coal, the largest of the four deposits.
+		const INDICES_PER_TRIANGLE := 3
+		check(not indices.is_empty() and indices.size() <= BASELINE_MAX_TRIANGLES * INDICES_PER_TRIANGLE,
+			id + " stays within the original triangle budget")
 
 
 # Triangle counts before the #282 detail pass, measured from the exported indices.
@@ -2498,6 +2505,7 @@ func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
 	var paths: Array[String] = []
 	for t: String in Items.DEPOSITS:
@@ -2506,6 +2514,10 @@ func _test_models() -> void:
 			paths.append(Items.lod_model_path(t))
 	for v in Items.VARIANTS:
 		paths.append(Items.model_path("plant", v))
+		if v > 0:
+			paths.append(Items.model_path("rock", v))
+	check(paths.has("res://assets/models/deposits/rock.glb") and paths.has("res://assets/models/deposits/rock_teal.glb")
+		and paths.has("res://assets/models/deposits/rock_brown.glb"), "rock variants include grey, teal and brown")
 	for b: String in Buildings.DEFS:
 		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
@@ -2539,7 +2551,7 @@ func _test_models() -> void:
 			var eye := m.find_child("eye", true, false) as MeshInstance3D
 			var material := eye.get_active_material(0) if eye != null else null
 			check(material != null and material.resource_name == "emit_drone_eye", "drone eye emission material")
-		if id in Items.DEPOSIT_SHEET and id != "plant":
+		if (id in Items.DEPOSIT_SHEET and id != "plant") or id in ["rock_teal", "rock_brown"]:
 			_check_mineral(m, box, id)
 		m.free()
 	var colonist := ModelLoader.instance(Characters.MODEL)
