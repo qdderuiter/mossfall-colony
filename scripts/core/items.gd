@@ -3,7 +3,7 @@ extends Node
 ## Data lives here so new resources can be added in one place.
 
 const ITEMS := {
-	"regolith": {"name": "Regolith", "color": Color(0.80, 0.45, 0.32)},
+	"regolith": {"name": "Rock", "color": Color(0.80, 0.45, 0.32)},
 	"iron_ore": {"name": "Iron ore", "color": Color(0.55, 0.36, 0.30)},
 	"copper_ore": {"name": "Copper ore", "color": Color(0.25, 0.70, 0.50)},
 	"titanium_ore": {"name": "Titanium ore", "color": Color(0.40, 0.38, 0.48)},
