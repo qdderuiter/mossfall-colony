@@ -943,6 +943,7 @@ func _test_menus() -> void:
 	check(p.suit_color == Characters.PRESETS[2].suit, "player spawns in the chosen suit color")
 	check(p.sprite.suit_color == Characters.PRESETS[2].suit and p.sprite.accent_color == Characters.PRESETS[2].accent, "player sprite is tinted with the chosen colors")
 	game.queue_free()
+	await get_tree().process_frame
 	GameSession.character_ids.clear()
 
 
@@ -3863,6 +3864,7 @@ func _inv_counts(inv: Inventory, items: Array) -> Dictionary:
 func _test_drag_undo() -> void:
 	var tag := "drag/undo: "
 	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
 	add_child(main)
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)
@@ -3960,6 +3962,8 @@ func _test_drag_undo() -> void:
 	p.close_build()
 	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
 	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## Issue #214: a build is paid from the player first, then crates and silos within the storage radius.
 func _test_build_from_storage() -> void:
@@ -4610,6 +4614,8 @@ func _test_settler_identity() -> void:
 	var from_name := SettlerTraits.from_name(world.colony.settlers[0].settler_name)
 	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
 	check(traits_before.size() == 2, "(sanity) traits were set before the save")
+	main.queue_free()
+	await get_tree().process_frame
 const BATTERY_CAPACITY := 600.0  # keep in step with CAPACITY in battery.gd
 
 ## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
@@ -5786,13 +5792,7 @@ func _test_forage() -> void:
 	var why := ""
 	if blocked:
 		var col: Object = body.get_collider()
-		var col_path := str((col as Node).get_path()) if col is Node else str(col)
-		var hit_cell := world.cell_of(body.get_position())
-		why = " (hit %s at %s, cell=%s, spot=%s, seed=%d, water_spot=%s, water_hit=%s, tile_src=%d, children=%d)" % [
-			col_path, body.get_position(), hit_cell, spot, world.gen.seed_value,
-			world.gen.is_water(spot), world.gen.is_water(hit_cell),
-			world.terrain.get_cell_source_id(hit_cell), get_child_count()
-		]
+		why = " (hit %s at %s)" % [str((col as Node).get_path()) if col is Node else str(col), body.get_position()]
 	check(not blocked, "a plant does not block walking" + why)
 
 	# Holding use for 0.6 s picks it.
