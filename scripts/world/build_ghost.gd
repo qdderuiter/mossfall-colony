@@ -132,13 +132,13 @@ static func format_cost_parts(cost: Dictionary, have_fn: Callable) -> Array[Dict
 	return parts
 
 
-## Cost breakdown for the currently selected building at the ghost's anchor, counting player + nearby storage.
+## Cost breakdown for the currently selected building at the ghost's anchor, counting player + storage.
 func cost_parts() -> Array[Dictionary]:
 	if player == null or world == null or player.placing_id == "":
 		return []
 	var anchor := player.ghost_anchor()
 	var footprint := Buildings.footprint(player.placing_id, anchor, player.placing_rot)
-	var storages := Logistics.build_storages(world, footprint, GameSettings.storage_radius)
+	var storages := Logistics.build_storages(world, footprint)
 	var sources: Array[Inventory] = [player.inventory]
 	for b in storages:
 		sources.append(b.storage)

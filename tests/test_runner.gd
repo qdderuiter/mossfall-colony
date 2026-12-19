@@ -179,6 +179,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_power_poles()
 		await _test_first_minutes()
 		await _test_build_from_storage()
+		await _test_silo_pays_anywhere()
 		await _test_dead_ends()
 		await _test_alerts()
 		await _test_paused_world()
@@ -645,6 +646,54 @@ func _test_new_buildings(main: Node) -> void:
 	world.remove_building(spot + Vector2i(1, 0))
 	check(world.building_at(spot) == null, "removing from the second cell frees the burner")
 	Buildings.test_defs.clear()
+
+
+## Issue #438: storage pays from anywhere on the map, after the inventory and nearest first.
+func _test_silo_pays_anywhere() -> void:
+	var tag := "silo pays anywhere: "
+	const COST := 10
+	const FAR_CELLS := 40
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	Buildings.test_defs["_c438"] = {"name": "c", "cost": {"regolith": COST}, "size": Vector2i.ONE,
+		"script": Buildings.DEFS.crate.script, "model": "", "color": Color.WHITE}
+	var near := world.place_building("silo", _find_block(world, world.gen.spawn_cell, 2, 2))
+	var site := _find_block(world, near.cell, 1, 1)  # over 20 cells from every building
+	var far := world.place_building("silo", _find_block(world, site + Vector2i(FAR_CELLS * 2, 0), 2, 2))
+	var gap := Logistics.cell_gap([site], far.cells())
+	check(gap >= FAR_CELLS and Logistics.cell_gap([site], near.cells()) < gap, tag + "the far silo is 40+ cells from the site (%d)" % gap)
+	p.inventory = Inventory.new(8)
+	p.start_placing("_c438")
+	p.cursor_cell = site
+	far.storage.add("regolith", 6)
+	check(p.ghost_error() == "Need 4 more Rock", tag + "the ghost counts 6 in a far silo, so 4 are missing (%s)" % p.ghost_error())
+	var ghost := BuildGhost.new()
+	ghost.player = p
+	ghost.world = world
+	var part: Dictionary = ghost.cost_parts()[0]
+	ghost.free()
+	check(part.have == 6 and part.need == COST and part.missing, tag + "the ghost cost tag counts the far silo (%s)" % part.text)
+	far.storage.add("regolith", 4)
+	check(p.ghost_valid(), tag + "the ghost accepts a cost held only in a far silo")
+	p.place_here()
+	check(world.building_at(site) != null and far.storage.count("regolith") == 0, tag + "a cost only in a silo 40+ cells away is placed and paid from it")
+	world.remove_building(site)
+	p.inventory.add("regolith", 4)
+	near.storage.add("regolith", 4)
+	far.storage.add("regolith", COST)
+	p.place_here()
+	check(p.inventory.count("regolith") == 0 and near.storage.count("regolith") == 0 and far.storage.count("regolith") == 8,
+		tag + "4 carried, then 4 from the nearer silo, then 2 from the far one")
+	p.close_build()
+	p.recent_buildings.clear()
+	world.remove_building(site)  # before its test def goes, or the yard cannot size it
+	Buildings.test_defs.erase("_c438")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## Top-left of the first open w x h block (open land, no deposit, no building, nothing within 20 cells) found around `near`.
@@ -4356,7 +4405,7 @@ func _test_drag_undo() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 
-## Issue #214: a build is paid from the player first, then crates and silos within the storage radius.
+## Issue #214: a build is paid from the player first, then crates and silos anywhere on the map.
 func _test_build_from_storage() -> void:
 	var tag := "build from storage: "
 	var main: Node = load("res://scenes/main.tscn").instantiate()
@@ -4365,11 +4414,9 @@ func _test_build_from_storage() -> void:
 	GameClock.set_speed_index(0)
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	var saved_radius := GameSettings.storage_radius
-	GameSettings.storage_radius = 10
 	Buildings.test_defs["_c10"] = {"name": "c", "cost": {"regolith": 10}, "size": Vector2i.ONE,
 		"script": Buildings.DEFS.crate.script, "model": "", "color": Color.WHITE}
-	# a free straight row: the crate at its west end, sites 10 and 11 cells east of it
+	# a free straight row: the crate at its west end, sites 10 and 12 cells east of it
 	var west := Vector2i(-1, -1)
 	for r in range(4, 40):
 		for dx in range(-r, r + 1):
@@ -4379,18 +4426,17 @@ func _test_build_from_storage() -> void:
 	check(west.x >= 0, tag + "found a free row of 13 cells")
 	var crate := world.place_building("crate", west)
 	var near := west + Vector2i(10, 0)
-	var far := west + Vector2i(11, 0)
+	var far := west + Vector2i(12, 0)
 	p.global_position = world.center_of(near + Vector2i(0, -2))
 	p.inventory = Inventory.new(8)
 	p.inventory.add("regolith", 4)
 	crate.storage.add("regolith", 10)
 	p.start_placing("_c10")
 	p.cursor_cell = far
-	check(p.ghost_error() == "Need 6 more Rock (no crate or silo within 10 cells has enough)",
-		tag + "11 cells from the only crate fails and says why (%s)" % p.ghost_error())
 	p.place_here()
-	check(world.building_at(far) == null and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
-		tag + "out of range takes nothing")
+	check(world.building_at(far) != null and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4,
+		tag + "a crate 12 cells away pays too")
+	check(p.undo_last(), tag + "that placement is undone")
 	p.cursor_cell = near
 	p.place_here()
 	check(world.building_at(near) != null and p.inventory.count("regolith") == 0 and crate.storage.count("regolith") == 4,
@@ -4413,18 +4459,6 @@ func _test_build_from_storage() -> void:
 		crate.storage.slots[i] = {"id": "iron_plate", "count": Inventory.STACK_MAX}
 	p.demolish_at(near)
 	check(p.inventory.count("regolith") == 10, tag + "a full crate's share goes to the player")
-	# the radius is clamped and saved
-	GameSettings.storage_radius = 99
-	check(GameSettings.storage_radius == 20, tag + "radius is at most 20")
-	GameSettings.storage_radius = 1
-	check(GameSettings.storage_radius == 6, tag + "radius is at least 6")
-	GameSettings.storage_radius = 12
-	GameSettings.save()
-	GameSettings.storage_radius = 10
-	GameSettings.load_and_apply()
-	check(GameSettings.storage_radius == 12, tag + "radius is saved and loaded back")
-	GameSettings.storage_radius = saved_radius
-	GameSettings.save()
 	p.close_build()  # the ghost must not outlive the test building
 	p.recent_buildings.clear()  # nor may the hotbar
 	Buildings.test_defs.erase("_c10")

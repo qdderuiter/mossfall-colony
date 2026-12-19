@@ -460,10 +460,10 @@ func ghost_error() -> String:
 	return err if err != "" else _cost_error(ghost_anchor())
 
 
-## The crates and silos that may help pay for the chosen building at `anchor`, nearest first.
-func _storages_near(anchor: Vector2i) -> Array[Building]:
+## The storages that may help pay for the chosen building at `anchor`, in paying order.
+func _storages_for(anchor: Vector2i) -> Array[Building]:
 	var footprint := Buildings.footprint(placing_id, anchor, placing_rot)
-	return Logistics.build_storages(world, footprint, GameSettings.storage_radius)
+	return Logistics.build_storages(world, footprint)
 
 
 ## Where a cost is drawn from, in order: the player, then `storages`.
@@ -474,10 +474,10 @@ func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
 	return sources
 
 
-## "Need 2 more Iron plate" for the first cost item the player and nearby storage are short of at `anchor`,
-## "" when the building can be paid for. Says so when a storage further away does hold the item.
+## "Need 2 more Iron plate" for the first cost item the player and storage are short of at `anchor`,
+## "" when the building can be paid for.
 func _cost_error(anchor: Vector2i) -> String:
-	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_near(anchor)))
+	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_for(anchor)))
 
 
 func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
@@ -485,19 +485,14 @@ func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
 		var short: int = cost[item] - Inventory.total_in(sources, item)
 		if short <= 0:
 			continue
-		var text := "Need %d more %s" % [short, Items.item_name(item)]
-		var stored_elsewhere := world.buildings.values().any(func(b: Building) -> bool:
-			return Logistics.BUILD_STORAGE_IDS.has(b.id) and b.storage.count(item) > 0 and not sources.has(b.storage))
-		if stored_elsewhere:
-			text += " (no crate or silo within %d cells has enough)" % GameSettings.storage_radius
-		return text
+		return "Need %d more %s" % [short, Items.item_name(item)]
 	return ""
 
 
-## Pays `cost` for work on the standing building `b`, from this player first and then nearby storage.
+## Pays `cost` for work on the standing building `b`, from this player first, then crates and silos.
 ## Storage shares are remembered on `b`, so removing it returns them there. "" when paid, else what is missing.
 func pay_for(b: Building, cost: Dictionary) -> String:
-	var storages := Logistics.build_storages(world, b.cells(), GameSettings.storage_radius)
+	var storages := Logistics.build_storages(world, b.cells())
 	var sources := _pay_sources(storages)
 	var short := _short_text(cost, sources)
 	if short != "":
@@ -651,14 +646,14 @@ func place_here() -> void:
 
 
 ## Tries one placement at `anchor`: placement rule first, then the cost. Pays (own inventory first, then
-## nearby crates and silos), builds and records the undo step.
+## crates and silos), builds and records the undo step.
 func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	var id := placing_id
 	if world == null or id == "" or world.placement_error(id, anchor, placing_rot) != "":
 		return PlaceResult.BLOCKED
 	if _cost_error(anchor) != "":
 		return PlaceResult.BROKE
-	var storages := _storages_near(anchor)  # found before placing, so a new crate never pays for itself
+	var storages := _storages_for(anchor)  # found before placing, so a new crate never pays for itself
 	var shares := Inventory.take_across(_pay_sources(storages), Buildings.def(id).cost)
 	var b := world.place_building(id, anchor, placing_rot)
 	for share in shares:
