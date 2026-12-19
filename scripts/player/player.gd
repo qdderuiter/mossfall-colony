@@ -463,7 +463,7 @@ func ghost_error() -> String:
 ## The storages that may help pay for the chosen building at `anchor`, in paying order.
 func _storages_for(anchor: Vector2i) -> Array[Building]:
 	var footprint := Buildings.footprint(placing_id, anchor, placing_rot)
-	return Logistics.build_storages(world, footprint, GameSettings.storage_radius)
+	return Logistics.build_storages(world, footprint)
 
 
 ## Where a cost is drawn from, in order: the player, then `storages`.
@@ -474,7 +474,7 @@ func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
 	return sources
 
 
-## "Need 2 more Iron plate" for the first cost item the player and paying storage are short of at `anchor`,
+## "Need 2 more Iron plate" for the first cost item the player and storage are short of at `anchor`,
 ## "" when the building can be paid for.
 func _cost_error(anchor: Vector2i) -> String:
 	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_for(anchor)))
@@ -489,10 +489,10 @@ func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
 	return ""
 
 
-## Pays `cost` for work on the standing building `b`, from this player first, then silos, then nearby crates.
+## Pays `cost` for work on the standing building `b`, from this player first, then crates and silos.
 ## Storage shares are remembered on `b`, so removing it returns them there. "" when paid, else what is missing.
 func pay_for(b: Building, cost: Dictionary) -> String:
-	var storages := Logistics.build_storages(world, b.cells(), GameSettings.storage_radius)
+	var storages := Logistics.build_storages(world, b.cells())
 	var sources := _pay_sources(storages)
 	var short := _short_text(cost, sources)
 	if short != "":
@@ -646,7 +646,7 @@ func place_here() -> void:
 
 
 ## Tries one placement at `anchor`: placement rule first, then the cost. Pays (own inventory first, then
-## silos, then nearby crates), builds and records the undo step.
+## crates and silos), builds and records the undo step.
 func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	var id := placing_id
 	if world == null or id == "" or world.placement_error(id, anchor, placing_rot) != "":
