@@ -8,6 +8,7 @@ const RANK_MACHINE := 0
 const RANK_SILO := 1
 const RANK_CRATE := 2
 const RANK_HUB := 3
+enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE }
 const NO_LINK_TEXT := "No power link"
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
 const HAND_OFF_SECONDS := 1.0  # game seconds per item pushed into an adjacent building
@@ -321,6 +322,11 @@ func take_item(item: String, amount: int) -> int:
 ## Short status for the HUD tag: "No input", "Output full" ... "" when all is well.
 func status_text() -> String:
 	return ""
+
+
+## Current operating state for status lamps and indicators.
+func status_state() -> State:
+	return State.IDLE
 
 
 ## Plain storage (crates, the pod) gets deliveries only after machines that use the item.
