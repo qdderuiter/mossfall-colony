@@ -47,7 +47,7 @@ const DEFS := {
 		"power": 3,
 		"machine": "smelter",
 		"color": Color(0.45, 0.42, 0.48),
-		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. F loads; use collects, or picks a recipe when there is nothing to collect.",
+		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. F loads. Use collects, or with nothing to collect, pick a recipe.",
 	},
 	"refinery": {
 		"category": "make",
@@ -60,7 +60,7 @@ const DEFS := {
 		"size": Vector2i(2, 2),
 		"unlock": {"item": "glass"},
 		"color": Color(0.62, 0.70, 0.40),
-		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. F loads inputs; use collects goods, or picks a recipe when there are none.",
+		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. F loads inputs. Use collects goods, or with none, pick a recipe.",
 	},
 	"fabricator": {
 		"category": "make",
@@ -73,7 +73,7 @@ const DEFS := {
 		"size": Vector2i(2, 2),
 		"unlock": {"item": "copper_wire"},
 		"color": Color(0.45, 0.60, 0.75),
-		"info": "Parts: frames, circuits, hull panels, power cells, lenses. F loads inputs; use collects goods, or picks a recipe when there are none.",
+		"info": "Parts: frames, circuits, hull panels, power cells, lenses. F loads inputs. Use collects goods, or with none, pick a recipe.",
 	},
 	"vein_extractor": {
 		"category": "gather",

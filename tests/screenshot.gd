@@ -267,6 +267,7 @@ func _face_loadable_smelter(main: Node) -> void:
 	p.inventory.add("iron_ore", SPLIT_ORE)
 	p.global_position = world.center_of(cell + Vector2i.LEFT)
 	p.facing = Vector2.RIGHT
+	p.target_cell = cell  # a paused player does not look ahead on its own
 	GameClock.set_speed_index(0)
 
 
