@@ -23,6 +23,7 @@ static var floating_numbers: bool = true  # "+N Item" labels floating up when it
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
+static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
 static var storage_radius := 10:  # cells around a new building whose crates and silos help pay for it
 	set(value):
 		storage_radius = clampi(value, STORAGE_RADIUS_MIN, STORAGE_RADIUS_MAX)
@@ -65,6 +66,7 @@ static func load_and_apply() -> void:
 			muted_alerts.append(id)
 		alert_chime = cfg.get_value("alerts", "chime", alert_chime)
 		adjacent_handoff = cfg.get_value("game", "adjacent_handoff", adjacent_handoff)
+		buildings_placed = cfg.get_value("game", "buildings_placed", buildings_placed)
 		storage_radius = cfg.get_value("game", "storage_radius", storage_radius)
 	apply()
 
@@ -96,5 +98,6 @@ static func save() -> void:
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
+	cfg.set_value("game", "buildings_placed", buildings_placed)
 	cfg.set_value("game", "storage_radius", storage_radius)
 	cfg.save(PATH)

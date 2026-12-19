@@ -17,6 +17,7 @@ var views: StopgapViews
 var meadow: MeadowScatter
 var forage_view: ForageView
 var juice: Juice
+var status_lamps: StatusLamps
 var pause_menu: PauseMenu
 var goals: GoalTracker
 var stats: Stats
@@ -88,6 +89,11 @@ func _ready() -> void:
 	camera.limit = Rect2(Space.to_3d(rect.position).x, Space.to_3d(rect.position).z,
 		rect.size.x * Space.PX_TO_M, rect.size.y * Space.PX_TO_M)
 	add_child(camera)
+	status_lamps = StatusLamps.new()
+	status_lamps.name = "StatusLamps"
+	add_child(status_lamps)
+	status_lamps.setup(world, world.terrain_view, camera)
+	hud.status_lamps = status_lamps
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera
