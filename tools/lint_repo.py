@@ -9,6 +9,10 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HEADER_LINES = 6
+MOCKUP_FILES = {"spec.md", "game.png", "elevations.png", "three-quarter.png", "top.png", "scale.png"}
+# Match only complete, single-line declarations with no return annotation.
+UNTYPED_FUNCTION = re.compile(r"^(?:static )?func \w+\(.*\)\s*:")
+
 SNAKE_GD_RE = re.compile(r"^[a-z0-9_]+\.gd$")
 CONST_RE = re.compile(r"^const\s+([A-Za-z_][A-Za-z0-9_]*)\b")
 UPPER_SNAKE_RE = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
@@ -62,7 +66,7 @@ def main() -> int:
         rel = path.relative_to(ROOT).as_posix()
         is_script = rel.startswith("scripts/")
 
-        if not path.with_suffix(".gd.uid").exists():
+        if not path.with_suffix(".gd.uid").is_file():
             errors.append(f"{rel}: missing sibling {path.name}.uid")
 
         if not SNAKE_GD_RE.match(path.name):
@@ -91,6 +95,8 @@ def main() -> int:
                 continue
             if SPACE_INDENT_RE.match(line):
                 errors.append(f"{rel}:{lineno}: use tabs, not leading spaces")
+            if is_script and UNTYPED_FUNCTION.match(line):
+                errors.append(f"{rel}:{lineno}: missing function return type")
             m_const = CONST_RE.match(line)
             if m_const and not UPPER_SNAKE_RE.match(m_const.group(1)):
                 errors.append(
@@ -105,9 +111,17 @@ def main() -> int:
     models_dir = ROOT / "assets" / "models"
     if models_dir.exists():
         for glb in sorted(models_dir.rglob("*.glb")):
-            if not glb.with_name(glb.name + ".import").exists():
+            if not glb.with_name(glb.name + ".import").is_file():
                 rel = glb.relative_to(ROOT).as_posix()
                 errors.append(f"{rel}: missing sibling {glb.name}.import")
+
+    # Older approvals are individual PNGs. Only numbered directories use the five-view format.
+    mockups = ROOT / "docs/art-direction/mockups"
+    for folder in mockups.glob("*"):
+        if folder.is_dir() and folder.name.isdecimal():
+            for name in sorted(MOCKUP_FILES):
+                if not (folder / name).is_file():
+                    errors.append(f"mockup {folder.name}: missing {name}")
 
     for tracked in tracked_files:
         rel = tracked.relative_to(ROOT).as_posix()

@@ -41,10 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name == 'pull_request'
 
-      - name: Run repo hygiene linter (GDScript, metadata, docs, links)
-        if: github.event_name == 'pull_request'
+      - name: Run repository hygiene checks and regression tests
         run: |
           python3 tools/lint_repo.py
           python3 -m unittest discover -s tools -p "test_*.py"

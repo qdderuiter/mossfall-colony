@@ -58,6 +58,26 @@ class RepoHygieneTests(unittest.TestCase):
         (self.root / "README.md").write_text('`g["render"](d)`')
         self.assertEqual(self.lint()[0], 0)
 
+    def test_untyped_method(self):
+        with self.script.open("a") as source:
+            source.write("func remaining_for(count: int):\n\treturn count\n")
+        self.assertIn("missing function return type", self.lint()[1])
+
+    def test_legacy_mockup(self):
+        folder = self.root / "docs/art-direction/mockups"
+        folder.mkdir(parents=True)
+        (folder / "281.png").touch()
+        self.assertEqual(self.lint()[0], 0)
+
+    def test_missing_mockup_view(self):
+        folder = self.root / "docs/art-direction/mockups/281"
+        folder.mkdir(parents=True)
+        for name in ("spec.md", "game.png", "elevations.png", "three-quarter.png", "top.png"):
+            (folder / name).touch()
+        self.assertIn("missing scale.png", self.lint()[1])
+        (folder / "scale.png").touch()
+        self.assertEqual(self.lint()[0], 0)
+
     def test_scratch_file(self):
         (self.root / "tmp_capture.png").touch()
         self.assertIn("scratch screenshot", self.lint()[1])
