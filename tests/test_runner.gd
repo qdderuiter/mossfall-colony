@@ -155,6 +155,7 @@ func _ready() -> void:
 		await _test_mining_juice()
 		await _test_forage()
 		await _test_gear()
+		await _test_beacons()
 
 	if run_art:
 		await _test_colony_capture()
@@ -5969,3 +5970,73 @@ func _test_gear() -> void:
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## #230: waypoint beacons and fast travel.
+func _test_beacons() -> void:
+	print("Waypoint beacons")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	check(not Buildings.is_unlocked("beacon", {"power_cell": true}) and Buildings.is_unlocked("beacon", {"power_cell": true, "focus_lens": true}), "the beacon unlocks with a power cell and a focus lens")
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	var block := _open_block(world, POLE_BLOCK, 8)
+	check(block.x >= 0, "found open ground for the beacon tests")
+	if block.x < 0:
+		main.queue_free()
+		return
+	var near := world.place_building("beacon", block + Vector2i(1, 1)) as Beacon
+	var far := world.place_building("beacon", block + Vector2i(15, 1)) as Beacon
+	p.global_position = world.center_of(near.cell + Vector2i.DOWN)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("power_cell", 5)
+	check(near.interact(p) == "Beacon 2 has no power link" and not p.travel.is_active() and p.inventory.count("power_cell") == 5, "travel to an unlinked destination is refused with a message")
+	world.place_building("power_pole", far.cell + Vector2i.RIGHT)
+	world.place_building("solar", far.cell + Vector2i(2, 0))
+	GameClock.set_speed_index(1)
+	near.interact(p)
+	p.travel.tick(p, 0.5)
+	GameClock.set_speed_index(0)
+	var frozen := p.travel.fade_alpha()
+	p.travel.tick(p, 5.0)
+	check(frozen > 0.0 and p.travel.fade_alpha() == frozen and p.travel.is_active(), "pause freezes the fade")
+	await get_tree().process_frame
+	var fade: BeaconFade = main.get_node("BeaconFade")
+	check(is_equal_approx(fade.rect.color.a, frozen), "the screen darkens with the fade")
+	GameClock.set_speed_index(1)
+	p.travel.tick(p, 0.25)
+	check(Vector2(world.cell_of(p.global_position) - far.cell).length() <= 1.5, "the player is at the target beacon within 1.5 s")
+	check(main.camera.focus_px().distance_to(p.global_position) < World.TILE * 2, "the camera follows the jump")
+	p.travel.tick(p, 0.75)
+	check(not p.travel.is_active() and p.travel.fade_alpha() == 0.0, "the fade ends after 1.5 s")
+	check(p.inventory.count("power_cell") == 4 and p.travel.cooldown_left > 0.0, "a 14 cell trip costs 1 power cell and starts the cooldown")
+	GameClock.set_speed_index(0)
+	var from := Beacon.new()
+	var to := Beacon.new()
+	to.cell = Vector2i(40, 0)
+	var at_forty := BeaconTravel.cost(from, to)
+	to.cell = Vector2i(41, 0)
+	check(at_forty == 1 and BeaconTravel.cost(from, to) == 2, "1 power cell per 40 cells: 40 costs 1, 41 costs 2")
+	from.free()
+	to.free()
+	p.travel.cooldown_left = BeaconTravel.COOLDOWN
+	GameClock.set_speed_index(1)
+	p.travel.tick(p, 19.0)
+	var early := p.travel.start(p, far, near)
+	p.travel.tick(p, 1.0)
+	check(early.begins_with("Beacon recharging") and p.travel.cooldown_left == 0.0, "the cooldown lasts 20 s")
+	GameClock.set_speed_index(0)
+	far.rename("North mine")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(data)
+	var names := Beacon.all(world).map(func(b: Beacon) -> String: return b.beacon_name)
+	check(names == ["Beacon 1", "North mine"], "beacon names and the list survive save and load")
+	for i in 6:
+		world.place_building("beacon", block + Vector2i(2 + i, 6))
+	check(Beacon.all(world).size() == 8 and world.placement_error("beacon", block + Vector2i(10, 6)) == "Only 8 of these can stand", "no more than 8 beacons")
+	main.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
