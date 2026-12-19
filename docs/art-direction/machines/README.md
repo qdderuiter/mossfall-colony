@@ -9,7 +9,7 @@
 | 1.25× | [Original](before-1.25.png) | [New finishes](after-1.25.png) |
 | 2.0× | [Original](before-2.0.png) | [New finishes](after-2.0.png) |
 
-[Pod window before](pod-before.png) � [Pod window after](pod-after.png)
+[Pod window before](pod-before.png) · [Pod window after](pod-after.png)
 
 The hull used to cover the lower part of the window. The lens and rim now follow the same
 ellipsoid as the hull, with 20 mm of clearance at the lens edge. The imported mesh test

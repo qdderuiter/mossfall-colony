@@ -78,6 +78,7 @@ func _run_tiers(tier: String) -> bool:
 		_test_inventory()
 		_test_recipe_helpers()
 		_test_colour_grades()
+		_test_day_grade_transitions()
 
 	if run_art:
 		print("3D models")
@@ -156,6 +157,8 @@ func _run_tiers(tier: String) -> bool:
 			check("21 Rock" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
 			Buildings.test_defs.clear()
 			await _test_top_bar(main)
+			print("Status lamps")
+			_test_status_lamps(main)
 		main.queue_free()
 		await get_tree().process_frame
 
@@ -199,6 +202,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_forage()
 		await _test_gear()
 		await _test_buddy_bot()
+		await _test_build_ghost_cost()
 		await _test_beacons()
 
 	if run_art:
@@ -2746,6 +2750,23 @@ func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
 	check(vertices <= 3 * BUILDING_BASE_TRIANGLES[id] * BUILDING_DETAIL_LIMIT, id + " stays within 1.5x its triangle count")
 
 
+func _check_power_pole(model: Node3D, box: AABB) -> void:
+	const MAX_HEIGHT_CELLS := 3
+	var half_cell := Space.CELL_M / 2.0
+	check(Buildings.size_of("power_pole", 0) == Vector2i.ONE and absf(box.position.y) < GROUND_TOLERANCE_M
+		and box.position.x >= -half_cell and box.end.x <= half_cell and box.position.z >= -half_cell
+		and box.end.z <= half_cell and box.end.y <= MAX_HEIGHT_CELLS * Space.CELL_M, "pole fits one grounded cell and the height limit")
+	check(model.find_child("lamp_status", true, false) != null and ModelLoader.find_animation_player(model) == null,
+		"pole has a lamp anchor and no baked animation")
+	var lamps := 0
+	for part in ModelLoader.mesh_instances(model):
+		for surface in part.mesh.get_surface_count():
+			var material := part.get_active_material(surface) as StandardMaterial3D
+			if material != null and material.resource_name == "emit_status" and material.emission_enabled:
+				lamps += 1
+	check(lamps == 1, "pole has one emissive status surface for runtime recolouring")
+
+
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
@@ -2764,6 +2785,7 @@ func _test_models() -> void:
 	for b: String in Buildings.DEFS:
 		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
+	paths.append("res://assets/models/buildings/power_cable.glb")
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
 	for path in paths:
@@ -2781,6 +2803,11 @@ func _test_models() -> void:
 		var id := path.get_file().get_basename()
 		if id in BUILDING_BASE_TRIANGLES:
 			_check_building_detail(m, box, id)
+		elif id == "power_pole":
+			_check_power_pole(m, box)
+		elif id == "power_cable":
+			check(is_zero_approx(box.position.z) and is_equal_approx(box.end.z, 1.0) and box.position.y < -box.end.y,
+				"cable starts at the origin and droops over one metre along +Z")
 		elif id == "drone_hub":
 			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
 			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
@@ -4019,6 +4046,87 @@ func _test_first_minutes() -> void:
 	check(sim.milestones.has("first iron plate") and sim.milestones.has("drill built") and sim.milestones.has("first solar"), "a scripted new player reaches the first plate, drill and solar in %d game minutes" % PLAYTEST_MINUTES)
 	sim.queue_free()
 	await get_tree().process_frame
+
+
+## Status lamps above machines (#368): 18-cell cap, single MultiMesh batch, distinct shapes, blue OUTPUT_FULL, <= 1s update, zero node allocations.
+func _test_status_lamps(main: Node) -> void:
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	check(lamps != null, "main wires StatusLamps")
+	check(StatusLamps.MAX_RADIUS_CELLS == 18.0, "status lamps are limited to 18 cells")
+	check(lamps.get_child_count() == 1 and lamps.batch_node() is MultiMeshInstance3D, "status lamps use one batched MultiMeshInstance3D draw")
+
+	var shapes := {}
+	var tiles := {}
+	var all_states := [
+		Building.State.RUNNING,
+		Building.State.NO_INPUT,
+		Building.State.OUTPUT_FULL,
+		Building.State.NO_POWER,
+		Building.State.IDLE,
+	]
+	for st: Building.State in all_states:
+		shapes[StatusLamps.state_shape(st)] = true
+		tiles[StatusLamps.state_tile(st)] = true
+	check(shapes.size() == 5 and tiles.size() == 5, "all five lamp states have distinct shapes and atlas tiles")
+	var out_col := StatusLamps.state_color(Building.State.OUTPUT_FULL)
+	check(out_col.b > out_col.r and out_col.b > out_col.g, "OUTPUT_FULL lamp colour is blue (not red)")
+
+	var prev_zoom: float = main.camera.zoom
+	var prev_base_zoom: float = main.camera.base_zoom
+	var prev_ratio := world.power.ratio
+	var prev_speed := GameClock.speed_index
+	GameClock.set_speed_index(1)
+	main.camera.base_zoom = 1.25
+	main.camera.snap_to_target()
+
+	var focus_cell := world.cell_of(main.camera.focus_px())
+	var near_cell := _free_cell_near(world, focus_cell + Vector2i(3, 0), [])
+	var far_cell := _free_cell_near(world, focus_cell + Vector2i(24, 0), [near_cell])
+	var near_sm := world.place_building("smelter", near_cell) as Machine
+	var far_sm := world.place_building("smelter", far_cell) as Machine
+	world.power.ratio = 1.0
+	near_sm.recipe = ""
+	lamps.refresh()
+
+	check(lamps.lamp_state_for(near_sm) == Building.State.IDLE, "lamp shows nearby machine within 18 cells")
+	check(lamps.lamp_state_for(far_sm) == -1, "lamp skips machine beyond 18 cells")
+	check(lamps.batch_node().visible and main.camera.zoom == 1.25, "lamps are visible at zoom 1.25")
+
+	var children_before := lamps.get_child_count()
+	near_sm.recipe = "iron_plate"
+	near_sm.inputs.clear()
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.NO_INPUT, "lamp updates to NO_INPUT within 1 game second")
+
+	near_sm.inputs["iron_ore"] = 2
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.RUNNING, "lamp updates to RUNNING within 1 game second")
+
+	near_sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.OUTPUT_FULL, "lamp updates to OUTPUT_FULL within 1 game second")
+
+	world.power.ratio = 0.0
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.NO_POWER, "lamp updates to NO_POWER within 1 game second")
+	check(lamps.get_child_count() == children_before, "lamp updates allocate no extra child nodes")
+
+	var view_cam: Camera3D = main.get_viewport().get_camera_3d()
+	var lamp_rects := lamps.screen_rects(view_cam)
+	check(lamp_rects.size() == lamps.visible_lamp_count() and not lamp_rects.is_empty(), "every drawn lamp has a screen rect for tag layout")
+	var on_lamp: Array[Rect2] = [Rect2(lamp_rects[0].get_center() - Vector2(40, 10), Vector2(80, 20))]
+	var moved := TagLayout.resolve(on_lamp, lamp_rects, Rect2(-10000, -10000, 20000, 20000))
+	check(not TagLayout.blocked(moved[0], [] as Array[Rect2], lamp_rects), "a tag over a status lamp is moved clear of it")
+	check(main.hud.status_lamps == lamps, "the HUD lays its tags out around the status lamps")
+
+	world.remove_building(near_cell)
+	world.remove_building(far_cell)
+	world.power.ratio = prev_ratio
+	GameClock.set_speed_index(prev_speed)
+	main.camera.base_zoom = prev_base_zoom
+	main.camera.zoom = prev_zoom
+	lamps.refresh()
 
 
 ## The top-centre pill (#160): speed highlight, short power, clicks, and the status toasts.
@@ -6370,6 +6478,11 @@ func _test_buddy_bot() -> void:
 	check(bot.global_position == parked, "a paused world holds it still")
 	GameClock.set_speed_index(1)
 	p.global_position -= Vector2(cell * 5, 0)
+	p.global_position += Vector2(cell * 30, 0)
+	p.travel.arrived.emit()
+	check(bot.global_position.distance_to(p.global_position) <= 2.0 * cell, "a beacon jump brings a following buddy along")
+	p.global_position -= Vector2(cell * 30, 0)
+	p.travel.arrived.emit()
 	bot.toggle_mode()
 	var held := bot.global_position
 	p.global_position += Vector2(cell * 5, 0)
@@ -6411,6 +6524,40 @@ func _test_buddy_bot() -> void:
 		and back.bag.count("coal") == 1 and back.global_position.distance_to(pos) < 1.0, "name, mode, bag and position come back")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _test_build_ghost_cost() -> void:
+	# 1. Compact have/need formatting: missing items colored red/coral, affordable items neutral/bright.
+	var parts := BuildGhost.format_cost_parts({"iron_plate": 4, "wood": 2}, func(id: String) -> int:
+		return 2 if id == "iron_plate" else 3)
+	check(parts.size() == 2, "ghost cost lists all required ingredients")
+	check(parts[0].text == "Iron plate 2/4" and parts[0].missing and parts[0].color == BuildGhost.COST_MISSING,
+		"missing ghost cost item uses have/need format and coral color (%s)" % str(parts[0]))
+	check(parts[1].text == "Wood 3/2" and not parts[1].missing and parts[1].color == BuildGhost.COST_OK,
+		"affordable ghost cost item uses have/need format and neutral color (%s)" % str(parts[1]))
+
+	# 2. Placement hint shows for first 3 placements and hides afterward.
+	var saved_count := GameSettings.buildings_placed
+	var ghost := BuildGhost.new()
+	GameSettings.buildings_placed = 0
+	var show0 := ghost.placement_hint() == BuildGhost.HINT_TEXT
+	GameSettings.buildings_placed = 2
+	var show2 := ghost.placement_hint() == BuildGhost.HINT_TEXT
+	GameSettings.buildings_placed = 3
+	var hide3 := ghost.placement_hint() == ""
+	GameSettings.buildings_placed = saved_count
+	ghost.free()
+	check(show0 and show2 and hide3,
+		"ghost placement hint shows for first 3 placements and hides at 3+ (%s %s %s)" % [show0, show2, hide3])
+
+	# 3. TagLayout keeps ghost tag clear of bottom dock and nearby building tag with zero overlap.
+	var view := Vector2(1600.0, 900.0)
+	var dock := TagLayout.dock_rect(view, BuildMenu.DOCK_H, BuildMenu.BOTTOM)
+	var building_tag := Rect2(740.0, dock.position.y - 30.0, 120.0, 26.0)
+	var ghost_tag := Rect2(720.0, dock.position.y - 10.0, 180.0, 56.0)
+	var laid := TagLayout.resolve([building_tag, ghost_tag], [dock], Rect2(Vector2.ZERO, view))
+	check(not laid[1].intersects(dock) and not laid[1].intersects(laid[0]),
+		"ghost tag clears bottom dock and nearby building tag (%s, %s, %s)" % [laid[0], laid[1], dock])
 
 
 func _test_recipe_helpers() -> void:
@@ -6460,6 +6607,43 @@ func _test_colour_grades() -> void:
 				valid = valid and is_finite(exposure) and exposure >= 0.0 and exposure <= 16.0
 				valid = valid and is_finite(tint.r) and is_finite(tint.g) and is_finite(tint.b)
 	check(valid and grades.size() == names.size(), "colour grades load and blend with finite tint and bounded exposure")
+
+
+func _test_day_grade_transitions() -> void:
+	const HOURS_PER_DAY := 24.0
+	const SAMPLES_PER_HOUR := 8
+	var saved_elapsed := GameClock.elapsed
+	var light := WorldLight.new()
+	add_child(light)
+	var smooth := true
+	var ambient_smooth := true
+	var transitions := [
+		[5, WorldLight.NIGHT, WorldLight.DAWN],
+		[6, WorldLight.DAWN, WorldLight.NOON],
+		[19, WorldLight.NOON, WorldLight.DUSK],
+		[20, WorldLight.DUSK, WorldLight.NIGHT],
+	]
+	for transition: Array in transitions:
+		var start_hour: int = transition[0]
+		var first: Environment = transition[1]
+		var last: Environment = transition[2]
+		for step in range(SAMPLES_PER_HOUR + 1):
+			var fraction := float(step) / SAMPLES_PER_HOUR
+			# Use the second day so early morning is after the initial spawn.
+			var day_fraction := (start_hour + fraction) / HOURS_PER_DAY
+			GameClock.elapsed = (1.0 + day_fraction - GameClock.START_TIME) * GameClock.DAY_LENGTH
+			light.set_daylight(GameClock.daylight())
+			var weight := smoothstep(0.0, 1.0, fraction)
+			var expected := lerpf(first.tonemap_exposure, last.tonemap_exposure, weight)
+			# Ambient fill follows daylight independently of the preset tint.
+			var fill := WorldLight.NIGHT_AMBIENT.lerp(WorldLight.DAY_AMBIENT, GameClock.daylight())
+			var tint := first.ambient_light_color.lerp(last.ambient_light_color, weight)
+			ambient_smooth = ambient_smooth and light.env.ambient_light_color.is_equal_approx(fill * tint)
+			smooth = smooth and is_equal_approx(light.env.tonemap_exposure, expected)
+	GameClock.elapsed = saved_elapsed
+	light.free()
+	check(ambient_smooth, "ambient colour eases through all four one-hour grade transitions")
+	check(smooth, "all four grade transitions ease between the scheduled presets over one game hour")
 
 
 ## #230: waypoint beacons and fast travel.

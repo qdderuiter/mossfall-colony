@@ -51,12 +51,21 @@ func _ready() -> void:
 	world.weather_started.connect(_on_weather_started)
 	world.weather_ended.connect(_on_weather_ended)
 	world.scanned.connect(_on_scanned)
+	player.travel.arrived.connect(_on_player_travelled)
 	_storming = "dust_storm" in Weather.active_now()  # a save made mid-storm sends no start
 
 
 func _physics_process(delta: float) -> void:
 	if not GameSession.menu_open and not GameClock.is_paused():
 		step(delta)
+
+
+## A beacon jump is too far to fly: a following bot arrives with the player, a holding one stays.
+func _on_player_travelled() -> void:
+	if mode == Mode.FETCH:
+		global_position = player.global_position + Vector2(-REST_DISTANCE, 0)
+		velocity = Vector2.ZERO
+		_scan_left = 0.0
 
 
 ## One movement and pickup tick.
