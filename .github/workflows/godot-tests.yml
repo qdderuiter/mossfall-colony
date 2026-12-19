@@ -27,50 +27,47 @@ env:
   GODOT_BIN_NAME: "Godot_v4.8-stable_linux.x86_64"
 
 jobs:
-  # Check whether art/model/shader files changed so PRs without visual edits skip the art tier.
-  art-filter:
+  # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed.
+  select-tiers:
     runs-on: ubuntu-latest
     outputs:
-      run_art: ${{ steps.filter.outputs.run_art }}
+      tiers: ${{ steps.pick.outputs.tiers }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - id: filter
+      - id: pick
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            if [ "${{ inputs.tier }}" = "art" ] || [ "${{ inputs.tier }}" = "all" ]; then
-              echo "run_art=true" >> "$GITHUB_OUTPUT"
+            if [ "${{ inputs.tier }}" = "all" ]; then
+              echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
             else
-              echo "run_art=false" >> "$GITHUB_OUTPUT"
+              echo "tiers=[\"${{ inputs.tier }}\"]" >> "$GITHUB_OUTPUT"
             fi
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            echo "run_art=true" >> "$GITHUB_OUTPUT"
+            echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
-              echo "run_art=true" >> "$GITHUB_OUTPUT"
+              echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
             else
-              echo "run_art=false" >> "$GITHUB_OUTPUT"
+              echo 'tiers=["core","features"]' >> "$GITHUB_OUTPUT"
             fi
           else
             if git diff --name-only HEAD~1..HEAD 2>/dev/null | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
-              echo "run_art=true" >> "$GITHUB_OUTPUT"
+              echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
             else
-              echo "run_art=false" >> "$GITHUB_OUTPUT"
+              echo 'tiers=["core","features"]' >> "$GITHUB_OUTPUT"
             fi
           fi
 
   tests:
-    needs: art-filter
+    needs: select-tiers
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        tier: [core, features, art]
-    if: >-
-      (github.event_name != 'workflow_dispatch' && (matrix.tier != 'art' || needs.art-filter.outputs.run_art == 'true')) ||
-      (github.event_name == 'workflow_dispatch' && (inputs.tier == 'all' || inputs.tier == matrix.tier))
+        tier: ${{ fromJSON(needs.select-tiers.outputs.tiers) }}
     steps:
       - uses: actions/checkout@v4
 
