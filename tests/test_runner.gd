@@ -943,6 +943,7 @@ func _test_menus() -> void:
 	check(p.suit_color == Characters.PRESETS[2].suit, "player spawns in the chosen suit color")
 	check(p.sprite.suit_color == Characters.PRESETS[2].suit and p.sprite.accent_color == Characters.PRESETS[2].accent, "player sprite is tinted with the chosen colors")
 	game.queue_free()
+	await get_tree().process_frame
 	GameSession.character_ids.clear()
 
 
@@ -3863,6 +3864,7 @@ func _inv_counts(inv: Inventory, items: Array) -> Dictionary:
 func _test_drag_undo() -> void:
 	var tag := "drag/undo: "
 	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
 	add_child(main)
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)
@@ -3960,6 +3962,8 @@ func _test_drag_undo() -> void:
 	p.close_build()
 	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
 	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
+	main.queue_free()
+	await get_tree().process_frame
 
 ## Issue #214: a build is paid from the player first, then crates and silos within the storage radius.
 func _test_build_from_storage() -> void:
@@ -4610,6 +4614,8 @@ func _test_settler_identity() -> void:
 	var from_name := SettlerTraits.from_name(world.colony.settlers[0].settler_name)
 	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
 	check(traits_before.size() == 2, "(sanity) traits were set before the save")
+	main.queue_free()
+	await get_tree().process_frame
 const BATTERY_CAPACITY := 600.0  # keep in step with CAPACITY in battery.gd
 
 ## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
@@ -5770,19 +5776,28 @@ func _test_forage() -> void:
 
 	# Plants are decor: building over one works and hides it, and it is back when the building goes.
 	check(world.placement_error("crate", spot) == "", "a plant does not block building")
-	world.place_building("crate", spot)
+	var crate := world.place_building("crate", spot)
 	check(not view.shows_plant(spot) and not world.forage.can_pick(spot), "a building hides the plant")
 	world.remove_building(spot)
 	check(view.shows_ripe(spot) and world.forage.can_pick(spot), "removing the building brings the plant back")
-	await get_tree().process_frame  # let queue_free() delete the crate
+	for i in 5:
+		if not is_instance_valid(crate):
+			break
+		await get_tree().process_frame  # let queue_free() delete the crate
 	await get_tree().physics_frame  # let physics server drop its collision body
 	await get_tree().physics_frame
 	var body := KinematicCollision2D.new()
 	var start := Transform2D(0.0, world.center_of(spot + Vector2i.LEFT))
-	check(not p.test_move(start, Vector2(World.TILE, 0), body), "a plant does not block walking")
+	var blocked := p.test_move(start, Vector2(World.TILE, 0), body)
+	var why := ""
+	if blocked:
+		var col: Object = body.get_collider()
+		why = " (hit %s at %s)" % [str((col as Node).get_path()) if col is Node else str(col), body.get_position()]
+	check(not blocked, "a plant does not block walking" + why)
 
 	# Holding use for 0.6 s picks it.
 	p.global_position = world.center_of(spot + Vector2i.LEFT)
+	p.velocity = Vector2.ZERO
 	p.facing = Vector2.RIGHT
 	p.inventory = Inventory.new(8)
 	GameClock.set_speed_index(1)
