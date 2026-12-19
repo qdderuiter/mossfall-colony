@@ -78,6 +78,7 @@ func _run_tiers(tier: String) -> bool:
 		_test_inventory()
 		_test_recipe_helpers()
 		_test_colour_grades()
+		_test_day_grade_transitions()
 
 	if run_art:
 		print("3D models")
@@ -2749,6 +2750,23 @@ func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
 	check(vertices <= 3 * BUILDING_BASE_TRIANGLES[id] * BUILDING_DETAIL_LIMIT, id + " stays within 1.5x its triangle count")
 
 
+func _check_power_pole(model: Node3D, box: AABB) -> void:
+	const MAX_HEIGHT_CELLS := 3
+	var half_cell := Space.CELL_M / 2.0
+	check(Buildings.size_of("power_pole", 0) == Vector2i.ONE and absf(box.position.y) < GROUND_TOLERANCE_M
+		and box.position.x >= -half_cell and box.end.x <= half_cell and box.position.z >= -half_cell
+		and box.end.z <= half_cell and box.end.y <= MAX_HEIGHT_CELLS * Space.CELL_M, "pole fits one grounded cell and the height limit")
+	check(model.find_child("lamp_status", true, false) != null and ModelLoader.find_animation_player(model) == null,
+		"pole has a lamp anchor and no baked animation")
+	var lamps := 0
+	for part in ModelLoader.mesh_instances(model):
+		for surface in part.mesh.get_surface_count():
+			var material := part.get_active_material(surface) as StandardMaterial3D
+			if material != null and material.resource_name == "emit_status" and material.emission_enabled:
+				lamps += 1
+	check(lamps == 1, "pole has one emissive status surface for runtime recolouring")
+
+
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
@@ -2767,6 +2785,7 @@ func _test_models() -> void:
 	for b: String in Buildings.DEFS:
 		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
+	paths.append("res://assets/models/buildings/power_cable.glb")
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
 	for path in paths:
@@ -2784,6 +2803,11 @@ func _test_models() -> void:
 		var id := path.get_file().get_basename()
 		if id in BUILDING_BASE_TRIANGLES:
 			_check_building_detail(m, box, id)
+		elif id == "power_pole":
+			_check_power_pole(m, box)
+		elif id == "power_cable":
+			check(is_zero_approx(box.position.z) and is_equal_approx(box.end.z, 1.0) and box.position.y < -box.end.y,
+				"cable starts at the origin and droops over one metre along +Z")
 		elif id == "drone_hub":
 			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
 			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
@@ -6650,6 +6674,43 @@ func _test_colour_grades() -> void:
 				valid = valid and is_finite(exposure) and exposure >= 0.0 and exposure <= 16.0
 				valid = valid and is_finite(tint.r) and is_finite(tint.g) and is_finite(tint.b)
 	check(valid and grades.size() == names.size(), "colour grades load and blend with finite tint and bounded exposure")
+
+
+func _test_day_grade_transitions() -> void:
+	const HOURS_PER_DAY := 24.0
+	const SAMPLES_PER_HOUR := 8
+	var saved_elapsed := GameClock.elapsed
+	var light := WorldLight.new()
+	add_child(light)
+	var smooth := true
+	var ambient_smooth := true
+	var transitions := [
+		[5, WorldLight.NIGHT, WorldLight.DAWN],
+		[6, WorldLight.DAWN, WorldLight.NOON],
+		[19, WorldLight.NOON, WorldLight.DUSK],
+		[20, WorldLight.DUSK, WorldLight.NIGHT],
+	]
+	for transition: Array in transitions:
+		var start_hour: int = transition[0]
+		var first: Environment = transition[1]
+		var last: Environment = transition[2]
+		for step in range(SAMPLES_PER_HOUR + 1):
+			var fraction := float(step) / SAMPLES_PER_HOUR
+			# Use the second day so early morning is after the initial spawn.
+			var day_fraction := (start_hour + fraction) / HOURS_PER_DAY
+			GameClock.elapsed = (1.0 + day_fraction - GameClock.START_TIME) * GameClock.DAY_LENGTH
+			light.set_daylight(GameClock.daylight())
+			var weight := smoothstep(0.0, 1.0, fraction)
+			var expected := lerpf(first.tonemap_exposure, last.tonemap_exposure, weight)
+			# Ambient fill follows daylight independently of the preset tint.
+			var fill := WorldLight.NIGHT_AMBIENT.lerp(WorldLight.DAY_AMBIENT, GameClock.daylight())
+			var tint := first.ambient_light_color.lerp(last.ambient_light_color, weight)
+			ambient_smooth = ambient_smooth and light.env.ambient_light_color.is_equal_approx(fill * tint)
+			smooth = smooth and is_equal_approx(light.env.tonemap_exposure, expected)
+	GameClock.elapsed = saved_elapsed
+	light.free()
+	check(ambient_smooth, "ambient colour eases through all four one-hour grade transitions")
+	check(smooth, "all four grade transitions ease between the scheduled presets over one game hour")
 
 
 ## #230: waypoint beacons and fast travel.
