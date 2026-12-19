@@ -2,6 +2,8 @@ extends Node3D
 ## Contact sheet of the exported models for art review (needs a display, so use xvfb, not --headless).
 ## For group=colonist use presets=1 labels=1 for the lineup or headings=1 for four poses in eight directions.
 ## `godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist|all [time=day|dusk] [labels=1]`
+## Mockup views (docs/art-direction/mockup-flow.md): `names=<asset>[,<asset>] headings=1 [pitch=0|48|90] [ground=0]` puts each asset
+## in one row at eight headings; tools/blender/view_sheet.py renders the same frame in Blender for comparison.
 
 const GROUPS := {
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
@@ -25,11 +27,18 @@ func _ready() -> void:
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var group: String = args.get("group", "deposits")
 	var lineup := group == "colonist" and not args.has("names")
-	var headings: bool = lineup and args.get("headings", "0") == "1"
+	# Named assets get headings too, so a mockup's front, side, back and top views can be checked in the engine.
+	var headings: bool = (lineup or args.has("names")) and args.get("headings", "0") == "1"
 	var presets: bool = lineup and not headings and args.get("presets", "0") == "1"
 	var names: Array = []
 	if args.has("names"):
 		names = Array((args.names as String).split(","))
+		if headings:
+			var rows_of: Array = []
+			for n: String in names:
+				for _heading in HEADINGS:
+					rows_of.append(n)
+			names = rows_of
 	elif group == "all":
 		for g: String in GROUPS:
 			names.append_array(GROUPS[g])
@@ -52,7 +61,10 @@ func _ready() -> void:
 		models.append(m)
 		if headings:
 			m.rotation.y = TAU * (i % cols) / HEADINGS
-			_pose(m, Characters.PRESETS[0], POSES[i / cols][0], POSES[i / cols][1])
+			if lineup:
+				_pose(m, Characters.PRESETS[0], POSES[i / cols][0], POSES[i / cols][1])
+			else:
+				_post(m, names[i])
 		elif presets:
 			m.rotation.y = -PI / 8
 			_pose(m, Characters.PRESETS[i], "idle", 0.0)
@@ -67,6 +79,7 @@ func _ready() -> void:
 	gm.albedo_color = Color(0.34, 0.5, 0.3)
 	gm.roughness = 1.0
 	ground.material_override = gm
+	ground.visible = args.get("ground", "1") != "0"  # off: a plain background, so silhouettes and colours compare cleanly
 	add_child(ground)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -74,7 +87,7 @@ func _ready() -> void:
 	cam.size /= float(args.get("zoom", "1.0"))
 	cam.near = 0.5
 	cam.far = 200.0
-	var pitch := SUIT_PITCH if presets else PITCH
+	var pitch := float(args.get("pitch", SUIT_PITCH if presets else PITCH))  # 0 = elevations, 90 = top view
 	cam.rotation_degrees = Vector3(-pitch, 0, 0)
 	cam.position = Vector3(0, 0.9 if presets else 0.5, 0) + cam.basis.z * 40.0
 	add_child(cam)
