@@ -102,10 +102,10 @@ class Skin:
 		for material in [
 			kit.mat("midnight_fur", (1, 1, 1), 0.62),
 			kit.mat("obsidian", (1, 1, 1), 0.24),
-			kit.mat("emit_tracery", (0.05, 0.92, 1), 0.32, emit=1.65),
-			kit.mat("emit_iris", (0.19, 0.94, 1), 0.22, emit=1.1),
-			kit.mat("emit_crystal", (0.19, 0.91, 1), 0.19, emit=0.56, alpha=0.89),
-			kit.mat("emit_amethyst", (0.76, 0.48, 1), 0.21, emit=1.1, alpha=0.93),
+			kit.mat("emit_tracery", (0.02, 0.86, 0.94), 0.32, emit=0.76),
+			kit.mat("emit_iris", (0.05, 0.77, 0.86), 0.22, emit=0.5),
+			kit.mat("emit_crystal", (0.04, 0.76, 0.89), 0.19, emit=0.28, alpha=0.9),
+			kit.mat("emit_amethyst", (0.61, 0.34, 1), 0.21, emit=0.72, alpha=0.93),
 		]:
 			mesh.materials.append(material)
 		for face, material in zip(mesh.polygons, self.surfaces):
@@ -135,7 +135,7 @@ class Skin:
 		obj.modifiers.new("hart", "ARMATURE").object = rig
 
 
-RUFF = (BLUE, SILVER, PEARL, SILVER, MIST)
+RUFF = (BLUE, MIST, SILVER, PEARL, MIST)
 MANE = (NAVY, BLUE, BLUE, PETROL, MIST)
 TUFT = (INK, NAVY, NAVY, BLUE, PETROL)
 
@@ -165,8 +165,14 @@ def _body(skin):
 			skin.lock((side*0.08, y, z-0.09), (side*0.12, y+0.62, z+0.09), 0.17, MANE, (X, Z), (0, 0, 0.05))
 		for i in range(3):
 			x = side*(0.11 + 0.17*i)
-			skin.lock((x, -1.32, 2.55), (x*0.52, -1.32 + i*0.08, 1.37 + i*0.07),
-				0.24, (MIST, SILVER, MIST, BLUE, PETROL), curl=(0, -0.18, 0))
+			skin.lock((x, -1.32, 2.55), (x*0.52, -1.35 + i*0.08, 1.37 + i*0.14),
+				0.23, (MIST, SILVER, MIST, BLUE, PETROL), curl=(side*0.1, -0.19, 0))
+			skin.lock((x, -1.35, 2.77), (x*0.63, -1.63 + i*0.08, 1.77 + i*0.14),
+				0.21, RUFF, curl=(side*0.13, -0.16, 0))
+			skin.lock((x, -1.24, 2.91), (x*0.58, -1.62 + i*0.05, 2.17 + i*0.12),
+				0.195, RUFF, curl=(side*0.15, -0.136, 0))
+			skin.lock((side*0.43, -1.02+i*0.15, 2.66), (side*0.65, -0.78+i*0.23, 1.83+i*0.13),
+				0.22, MANE, (Y, X), (side*0.16, -0.05, 0))
 	skin.bone = "tail"
 	for i in range(-2, 3):
 		skin.lock((i*0.07, 1.25, 2.43), (i*0.065, 2.03-abs(i)*0.08, 2.66-abs(i)*0.16),
@@ -181,7 +187,7 @@ def _limb(skin, suffix, side, pair):
 	profile = [
 		(hip+Z*0.31, 0.11, 0.16, BLUE, "body"), (hip+Z*0.15, 0.27, 0.37, NAVY, blend("body", upper, 0.6)),
 		(hip, 0.309, 0.44, BLUE, upper), (hip.lerp(knee, 0.36), 0.29, 0.39, NAVY, upper),
-		(hip.lerp(knee, 0.68), 0.224, 0.29, NAVY, upper), (knee, 0.16, 0.18, INK, blend(upper, middle, 0.5)),
+		(hip.lerp(knee, 0.68), 0.224, 0.29, NAVY, upper), (knee, 0.16, 0.207, NAVY, blend(upper, middle, 0.5)),
 		(knee.lerp(hock, 0.3), 0.151, 0.174, NAVY, middle), (knee.lerp(hock, 0.7), 0.104, 0.123, BLUE, middle),
 		(hock, 0.125, 0.15, NAVY, blend(middle, lower, 0.5)), (hock.lerp(foot, 0.25), 0.09, 0.11, NAVY, lower),
 		(hock.lerp(foot, 0.5), 0.078, 0.09, BLUE, lower), (hock.lerp(foot, 0.76), 0.095, 0.1, MIST, lower),
@@ -190,9 +196,9 @@ def _limb(skin, suffix, side, pair):
 	for offset in (0, 0.38, -0.38):
 		points = []
 		for i, (p, w, d, _, joint) in enumerate(profile[1:12]):
-			angle = offset + 0.53*cos(0.95*i) - 0.2
+			angle = offset + (0.61 if front else -0.64)*cos(0.85*i) - 0.23
 			points.append((p + X*(side*(w+0.008)*cos(angle)) + Y*((d+0.008)*sin(angle)), joint))
-		skin.vein(points, 0.013 if offset else 0.024, bool(offset))
+		skin.vein(points, 0.012 if offset else 0.02, bool(offset))
 	skin.bone = lower
 	for i in range(7):
 		out = Vector((cos(tau*i/7), sin(tau*i/7), 0))
@@ -213,8 +219,8 @@ def _throat(skin, suffix, side):
 	for i in range(17):
 		t = i/16
 		p = base.lerp(bend, 2*t) if t <= 0.5 else bend.lerp(poll, 2*t-1)
-		p += Y*(0.105*sin(pi*t))
-		w = 0.39 - 0.195*t + 0.026*cos(tau*t)
+		p += Y*(0.112*sin(pi*t) - 0.075*sin(tau*t))
+		w = 0.404 - 0.195*t + 0.026*cos(tau*t)
 		weight = blend(root, upper, max(0, min(1, (t-0.32)/0.36)))
 		profile.append((p, w, w*1.14, lambda a: MIST if sin(a) < -0.73 else NAVY, weight))
 	skin.loft(profile, count=20)
@@ -229,8 +235,8 @@ def _throat(skin, suffix, side):
 		p, w, d, _, skin.bone = profile[i]
 		for sign in (-1, 0, 1):
 			x = sign*w*0.45
-			skin.lock(p+Vector((x, -d*0.66, 0.1)), p+Vector((x*1.36-side*0.17, -d*1.17, -0.71+0.09*abs(sign))),
-				w*0.53, RUFF, curl=(0, -0.104, 0))
+			skin.lock(p+Vector((x, -d*0.66, 0.1)), p+Vector((x*1.7-side*0.21, -d*1.33, -0.67+0.13*abs(sign))),
+				w*0.59, RUFF, curl=(side*0.09, -0.154, 0))
 			skin.lock(p+Vector((x, d*0.59, 0.045)), p+Vector((x*1.45-side*0.08, d+0.22, -0.44)),
 				w*0.49, MANE if sign == 0 else TUFT, curl=(0, 0.053, 0))
 	skin.origin = poll
@@ -258,13 +264,14 @@ def _face(skin, suffix):
 		normal = Vector((sign*0.8, -0.6, 0))
 		tangent = Vector((sign*0.6, 0.8, 0))
 		axes = (tangent, normal, Z)
-		center = Vector((sign*0.211, -0.251, 0.016))
-		skin.oval(center, (0.124, 0.047, 0.087), INK, GLASS, axes)
-		skin.oval(center+normal*0.026, (0.079, 0.032, 0.065), WHITE, EYE, axes)
-		skin.oval(center+normal*0.049+Z*0.013, (0.047, 0.018, 0.049), INK, GLASS, axes)
-		skin.oval(center+normal*0.066+Z*0.034-tangent*0.021, (0.02, 0.008, 0.018), WHITE, COAT, axes, 8)
+		center = Vector((sign*0.199, -0.254, 0.016))
+		skin.oval(center-normal*0.028, (0.145, 0.076, 0.106), BLUE, COAT, axes)
+		skin.oval(center, (0.112, 0.054, 0.072), INK, GLASS, axes)
+		skin.oval(center+normal*0.036, (0.064, 0.025, 0.054), WHITE, EYE, axes)
+		skin.oval(center+normal*0.052+Z*0.013, (0.044, 0.017, 0.042), INK, GLASS, axes)
+		skin.oval(center+normal*0.066+Z*0.029-tangent*0.021, (0.016, 0.008, 0.015), WHITE, COAT, axes, 8)
 		skin.lock((sign*0.126, -0.311, 0.073), (sign*0.322, 0.072, 0.047),
-			0.082, (MIST, SILVER, BLUE, NAVY, PETROL), (X, Z), (sign*0.053, 0, 0.054))
+			0.082, (MIST, BLUE, BLUE, NAVY, PETROL), (X, Z), (sign*0.053, 0, 0.054))
 		skin.lock((sign*0.117, -0.33, -0.119), (sign*0.249, 0.072, -0.263),
 			0.091, RUFF, (X, Z), (sign*0.076, 0, 0.053))
 		skin.vein([(Vector((sign*x, y, z)), skin.bone) for x, y, z in [
@@ -293,9 +300,9 @@ def _crown(skin, side):
 			rings = []
 			for i, (x, y, z) in enumerate(points):
 				t = i/(len(points)-1)
-				p = (sign*x if outside else sign*(0.14+0.48*(x-0.14)), y if outside else y+0.28*x, z)
+				p = (sign*x if outside else sign*(0.14+0.46*(x-0.14)), y if outside else y+0.13*x, z)
 				r = radius*(1-0.68*t)
-				rings.append((p, r, r, WHITE if i else "6ac5d1"))
+				rings.append((p, r, r, WHITE if i else "55a4c1"))
 			if tip:
 				rings[-1] = (rings[-1][0], 0.004, 0.004, WHITE)
 				skin.loft(rings[-2:], None, 6, VIOLET)

@@ -19,8 +19,8 @@ def neck(side):
 
 
 def leg(side, front):
-	profile = [(-0.89, 2.23), (-0.61, 1.54), (-1.04, 0.98), (-1.22, ANKLE)] if front else [
-		(0.97, 2.26), (0.53, 1.58), (1.29, 1.00), (1.22, ANKLE)]
+	profile = [(-0.89, 2.23), (-0.71, 1.54), (-1.04, 0.98), (-1.22, ANKLE)] if front else [
+		(0.97, 2.26), (0.70, 1.58), (1.18, 1.00), (1.22, ANKLE)]
 	return [Vector((side * x, y, z)) for x, (y, z) in zip((0.39, 0.43, 0.46, 0.5), profile)]
 
 
@@ -106,7 +106,8 @@ def _legs(pose, clip, phase, shift, suffix, side):
 		pose["upper" + key] = (knee - hip).rotation_difference(bend)
 		pose["middle" + key] = (hock - knee).rotation_difference(span - bend)
 		pose["lower" + key] = lower
-		pose["hoof" + key] = turn(swing * 0.65 if lift else 0)
+		# Pitch must ease out as quickly as clearance, or the toe digs in near touchdown.
+		pose["hoof" + key] = turn(swing * 0.65 * lift / GAITS[clip][2] if lift else 0)
 
 
 def _look(pose, clip, phase, suffix, side):
@@ -117,15 +118,15 @@ def _look(pose, clip, phase, suffix, side):
 	pitch, roll, yaw = -6 + 4*wave, 2*wave, side * 12 + 8*sin(t)
 	if side > 0:
 		bow += 16
-		pitch, roll, yaw = 15 + 5*wave, 12 + 4*wave, -9 + 12*sin(t)
+		pitch, roll, yaw = 12 + 5*wave, 12 + 4*wave, 26 + 9*sin(t)
 	if clip == "grazing":
 		if side > 0:
 			# Ease in, browse for half the loop, then return to the idle pose.
 			feed = 0.5 - 0.5 * cos(pi * min(1, phase*4, (1-phase)*4))
-			bow += (129 + 2*sin(4*t)) * feed
+			bow += (114 + 2*sin(4*t)) * feed
 			pitch += (49 + 4*sin(5*t)) * feed
 			roll *= 1 - feed
-			yaw += 12 * feed
+			yaw -= 18 * feed
 		else:
 			yaw += 34 * tilt
 			pitch += 15 * tilt
@@ -136,7 +137,7 @@ def _look(pose, clip, phase, suffix, side):
 	elif clip == "alert":
 		bow *= 1 - tilt
 		pitch -= 14 * tilt
-		yaw += 22 * tilt
+		yaw += (22 if side < 0 else -22) * tilt
 	elif clip in GAITS:
 		bow += (26 if clip == "gallop" else 6) + 5*sin(t)
 		pitch += 7 * cos(t)

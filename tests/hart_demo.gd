@@ -37,7 +37,7 @@ func _ready() -> void:
 	var rim := DirectionalLight3D.new()
 	rim.rotation_degrees = Vector3(-27, 154, 0)
 	rim.light_color = Color(0.61, 0.81, 1.0)
-	rim.light_energy = 1.5
+	rim.light_energy = 0.63
 	add_child(rim)
 	camera.environment = sky
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -58,13 +58,15 @@ func _ready() -> void:
 
 func _light(dark: bool) -> void:
 	night = dark
-	floor_material.albedo_color = Color("162338") if night else Color("c9c6cf")
+	floor_material.albedo_color = Color("111934") if night else Color("bab6c0")
+	sky.tonemap_mode = Environment.TONE_MAPPER_ACES
+	sky.tonemap_exposure = 0.75
 	sky.background_mode = Environment.BG_COLOR
 	sky.background_color = floor_material.albedo_color
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("96abdd") if night else Color("e1eaff")
-	sky.ambient_light_energy = 0.53 if night else 0.84
-	sun.light_energy = 0.3 if night else 1.3
+	sky.ambient_light_energy = 0.36 if night else 0.55
+	sun.light_energy = 0.24 if night else 0.83
 	sun.light_color = Color("9cb5ff") if night else Color("fff0da")
 	sky.glow_enabled = true
 	sky.glow_intensity = 1.4 if night else 0.55

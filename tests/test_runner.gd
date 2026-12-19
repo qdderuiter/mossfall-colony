@@ -2917,7 +2917,8 @@ func _test_luminant_hart() -> void:
 	var model := ModelLoader.instance(HART.MODEL)
 	add_child(model)
 	var ap := ModelLoader.find_animation_player(model)
-	var rig := model.find_child("*Skeleton*", true, false) as Skeleton3D
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	var rig := skeletons.front() as Skeleton3D if skeletons.size() == 1 else null
 	var meshes := ModelLoader.mesh_instances(model)
 	var loaded := ap != null and rig != null and not meshes.is_empty() and meshes[0].skin != null
 	check(loaded, "Hart loads with a skinned model and animation player")
@@ -2926,9 +2927,9 @@ func _test_luminant_hart() -> void:
 		return
 	var bounds := meshes[0].get_aabb()
 	check(absf(bounds.position.y) < 0.01 and absf(bounds.end.y - STANDING_HEIGHT) < 0.1, "Hart is grounded at 2.5 colonists tall")
-	for side in ["r", "l"]:
-		for part in ["neck_", "nape_", "head_", "ear_%s_r" % side, "ear_%s_l" % side]:
-			var joint: String = "anim_" + part + (side if part.ends_with("_") else "")
+	for side: String in ["r", "l"]:
+		for part: String in ["neck_%s", "nape_%s", "head_%s", "ear_%s_r", "ear_%s_l", "hoof_front_%s", "hoof_rear_%s"]:
+			var joint := "anim_" + part % side
 			if rig.find_bone(joint) < 0:
 				check(false, "Hart joint missing " + joint)
 				model.free()
@@ -2941,6 +2942,7 @@ func _test_luminant_hart() -> void:
 		ap.play(clip)
 		ap.advance(0.1)
 		check(ap.is_playing() and ap.current_animation == clip and ap.get_animation(clip).loop_mode == Animation.LOOP_LINEAR, "Hart plays and loops " + clip)
+	_check_hart_contacts(rig, ap)
 	ap.play("grazing")
 	ap.advance(0.0)
 	var start := _joint_position(rig, "anim_head_l")
@@ -2952,6 +2954,31 @@ func _test_luminant_hart() -> void:
 	check(start.y - feeding.y > 2.0 and watching.y - feeding.y > 2.0, "Hart lowers one neck independently to graze")
 	check(facing.z.angle_to(rig.get_bone_global_pose(lookout).basis.z) > deg_to_rad(15), "Hart lookout turns while the other head feeds")
 	model.free()
+
+
+func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const ANKLE_HEIGHT := 0.22
+	const STRIDES := {"walk": 1.6, "gallop": 4.0} # metres per in-place loop in hart_motion.py
+	const SAMPLE_PHASE := 0.05 # inside even the gallop's short contact window
+	for clip: String in ["idle", "grazing", "walk", "gallop", "rest"]:
+		ap.play(clip)
+		ap.advance(0)
+		var planted := true
+		for side: String in ["r", "l"]:
+			for pair: String in ["front", "rear"]:
+				var joint := "anim_hoof_%s_%s" % [pair, side]
+				var phase := 0.0
+				if clip == "walk":
+					phase = (0.25 if pair == "front" else 0.0) + (0.5 if side == "l" else 0.0)
+				elif clip == "gallop":
+					phase = (0.39 if pair == "front" else 0.0) + (0.12 if side == "l" else 0.0)
+				ap.seek(phase * ap.current_animation_length, true)
+				var foot := _joint_position(rig, joint)
+				ap.seek((phase + SAMPLE_PHASE) * ap.current_animation_length, true)
+				var travel := Vector3.BACK * float(STRIDES.get(clip, 0.0)) * SAMPLE_PHASE
+				var after := _joint_position(rig, joint) + travel
+				planted = planted and absf(foot.y - ANKLE_HEIGHT) < JOINT_TOLERANCE and after.distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "Hart keeps all four planted hooves stable during " + clip)
 
 
 func _check_colonist_suit(model: Node3D) -> void:
