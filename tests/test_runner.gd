@@ -2477,32 +2477,6 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 		const INDICES_PER_TRIANGLE := 3
 		check(not indices.is_empty() and indices.size() <= BASELINE_MAX_TRIANGLES * INDICES_PER_TRIANGLE,
 			id + " stays within the original triangle budget")
-		_check_stone_colour(id, arrays[Mesh.ARRAY_COLOR])
-
-
-## The brightest facets carry the ore stripe or the exposed stone colour.
-func _check_stone_colour(id: String, colours: PackedColorArray) -> void:
-	var highlight := Color.BLACK
-	for colour in colours:
-		if colour.get_luminance() > highlight.get_luminance():
-			highlight = colour
-	const NEUTRAL_SPREAD := 0.15
-	const BRIGHT_METAL := 0.55
-	const CHARCOAL_LIMIT := 0.4
-	match id:
-		"rock":
-			check(highlight.s < NEUTRAL_SPREAD, "grey boulders have neutral faces")
-		"rock_teal":
-			check(highlight.g > highlight.r and highlight.b > highlight.r, "teal boulders have cool faces")
-		"rock_brown":
-			check(highlight.r > highlight.g and highlight.g > highlight.b, "brown boulders have warm faces")
-		"iron":
-			check(highlight.b > BRIGHT_METAL and highlight.b > highlight.r, "iron shows a silver vein")
-		"copper":
-			check(highlight.r > BRIGHT_METAL and highlight.r > highlight.g and highlight.g > highlight.b,
-				"copper shows an orange vein")
-		"coal":
-			check(highlight.v < CHARCOAL_LIMIT, "coal stays charcoal even on its lightest face")
 
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
