@@ -1,5 +1,7 @@
 # Playtest: the first ten game minutes (issue #135)
 
+Status: done (issue #135). A record of that playtest.
+
 A scripted new player (`tests/playtest_sim.gd`, scene `tests/playtest_sim.tscn`) plays seed 42 at 1x
 through the real paths: Space to mine (`Player._process_use`), the build menu's own card list
 (`player.menu`), `start_placing` + Space (`place_here`), Space on the smelter (`Machine.interact`).

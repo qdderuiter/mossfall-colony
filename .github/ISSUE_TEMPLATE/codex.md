@@ -42,4 +42,4 @@ At most 3 bullets. The mockup gate and the asset `check()` (GLB loads with its n
 
 ## Evidence
 
-`visual`: Before and After, `seed=42 zooms=1.25,2.0 clean=both`, one region where the asset appears, plus the cost table (triangles, materials, draw calls via `tests/perf_report.tscn`). See [COLLABORATION.md](COLLABORATION.md#pull-request-images).
+`visual`: focused Before and After close-up of the asset at `seed=42`, one zoom, in one region where it appears, plus the cost table (triangles, materials, draw calls via `tests/perf_report.tscn`). See [COLLABORATION.md](COLLABORATION.md#pull-request-images).
