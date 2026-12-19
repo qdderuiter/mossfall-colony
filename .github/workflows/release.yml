@@ -5,6 +5,10 @@ name: Release (MVP+ manual)
 on:
   workflow_dispatch:
 
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 permissions:
   contents: write
   pull-requests: write
