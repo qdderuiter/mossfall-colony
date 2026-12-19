@@ -22,6 +22,8 @@ const RECIPES := {
 	"focus_lens": {"machine": "fabricator", "in": {"crystal": 2, "glass": 1}, "out": {"focus_lens": 1}, "time": 6.0},
 	# Last so it does not shift the smelter's other panel rows.
 	"fishing_rod": {"machine": "smelter", "in": {"wood": 3, "iron_plate": 1}, "out": {"fishing_rod": 1}, "time": 3.0},
+	"buddy_bot": {"machine": "fabricator", "in": {"circuit": 1, "iron_plate": 2}, "out": {"buddy_bot": 1}, "time": 10.0,
+		"unlock": {"item": "circuit"}},
 }
 
 

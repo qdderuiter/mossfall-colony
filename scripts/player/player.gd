@@ -6,6 +6,7 @@ extends CharacterBody2D
 signal message(text: String)
 signal machine_panel_changed
 signal settler_card_requested(s: Settler)  # a settler was used: the HUD opens its card
+signal buddy_bag_requested(bot: BuddyBot)  # the buddy bot was used: hook for a bag panel
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
 ## PLACING: a building is chosen and follows the cursor.
@@ -53,6 +54,7 @@ var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
 var sprite: ColonistSprite
 var fishing := Fishing.new()
+var buddy: BuddyBot  # null until this player crafts its kit
 var _water_press := 0.0  # seconds the use key has been held on water (0 = no press started there)
 var _prefix := "p1_"
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
@@ -92,7 +94,8 @@ func _ready() -> void:
 ## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
 func to_save() -> Dictionary:
 	return {"character": GameSession.character_for(player_index).id, "x": global_position.x, "y": global_position.y,
-		"facing": [facing.x, facing.y], "inventory": inventory.to_save()}
+		"facing": [facing.x, facing.y], "inventory": inventory.to_save(),
+		"buddy": buddy.to_save() if buddy != null else {}}
 
 
 ## Puts the colonist back as `to_save` described it.
@@ -101,10 +104,28 @@ func from_save(d: Dictionary) -> void:
 	var f: Array = d.get("facing", [facing.x, facing.y])
 	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
 	inventory.from_save(d.get("inventory", []))
+	_restore_buddy(d.get("buddy", {}))
 	fishing.stop()
 	velocity = Vector2.ZERO
 	if sprite:
 		sprite.face(facing)
+
+
+## Puts this player's buddy bot into the world (one per player).
+func add_buddy() -> BuddyBot:
+	if buddy == null:
+		buddy = BuddyBot.new()
+		buddy.setup(self, world)
+		get_parent().add_child(buddy)
+	return buddy
+
+
+func _restore_buddy(d: Dictionary) -> void:
+	if not d.is_empty():
+		add_buddy().from_save(d)
+	elif buddy != null:
+		buddy.queue_free()
+		buddy = null
 
 
 func _physics_process(delta: float) -> void:
@@ -124,6 +145,8 @@ func _physics_process(delta: float) -> void:
 		for slot in inventory.slots:
 			if slot != null:
 				world.note_item(slot.id)
+		if buddy == null and inventory.remove(BuddyBot.KIT_ITEM, 1) > 0:
+			message.emit("%s is online" % add_buddy().buddy_name)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
 	velocity = velocity.move_toward(dir * SPEED, ACCEL * delta)
@@ -323,8 +346,28 @@ func _process_normal(delta: float) -> void:
 			var who := world.colony.settler_at(target_cell)
 			message.emit(who.status_text())
 			settler_card_requested.emit(who)
+	elif _faces_buddy():
+		mine_progress = 0.0
+		_process_buddy_input()
 	else:
 		_process_use(delta)
+
+
+## True when the buddy is in front and nothing to mine or cast into is in the target cell.
+func _faces_buddy() -> bool:
+	return buddy != null and world != null and world.deposit_at(target_cell).is_empty() \
+		and not world.is_water(target_cell) and buddy.is_faced_by(self)
+
+
+func _process_buddy_input() -> void:
+	# next before use: E is bound to both for player 1
+	if Input.is_action_just_pressed(_prefix + "next"):
+		message.emit(buddy.toggle_mode())
+	elif Input.is_action_just_pressed(_prefix + "prev"):
+		message.emit(buddy.empty_into_crate())
+	elif Input.is_action_just_pressed(_prefix + "use"):
+		message.emit(buddy.use_bag(self))
+		buddy_bag_requested.emit(buddy)
 
 
 func _process_placing(delta: float) -> void:
