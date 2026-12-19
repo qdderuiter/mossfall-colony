@@ -76,6 +76,7 @@ func _run_tiers(tier: String) -> bool:
 	if run_core:
 		_test_script_error_fails_run()
 		_test_inventory()
+		_test_colour_grades()
 
 	if run_art:
 		print("3D models")
@@ -6252,6 +6253,27 @@ func _test_gear() -> void:
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _test_colour_grades() -> void:
+	var names := ["dawn", "noon", "dusk", "night", "rain", "fog", "storm"]
+	var grades: Array[Environment] = []
+	var valid := true
+	for grade_name: String in names:
+		var grade := load("res://resources/grades/%s.tres" % grade_name) as Environment
+		if grade == null:
+			valid = false
+		else:
+			grades.append(grade)
+	for first: Environment in grades:
+		for second: Environment in grades:
+			for weight: float in [0.0, 0.5, 1.0]:
+				var blended := WorldLight.blend_grades(first, second, weight)
+				var exposure := blended.tonemap_exposure
+				var tint := blended.ambient_light_color
+				valid = valid and is_finite(exposure) and exposure >= 0.0 and exposure <= 16.0
+				valid = valid and is_finite(tint.r) and is_finite(tint.g) and is_finite(tint.b)
+	check(valid and grades.size() == names.size(), "colour grades load and blend with finite tint and bounded exposure")
 
 
 ## #230: waypoint beacons and fast travel.
