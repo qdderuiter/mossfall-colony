@@ -24,12 +24,13 @@ env:
   GODOT_TAG: "4.8-stable"
   GODOT_ZIP: "Godot_v4.8-stable_linux.x86_64.zip"
   GODOT_BIN_NAME: "Godot_v4.8-stable_linux.x86_64"
-  GODOT_DIR: "${{ runner.temp }}/godot-4.8"
 
 jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      GODOT_DIR: "${{ runner.temp }}/godot-4.8"
     steps:
       - uses: actions/checkout@v4
 
