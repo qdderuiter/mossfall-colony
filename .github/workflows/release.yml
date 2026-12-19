@@ -1,8 +1,8 @@
-name: Release & Changelog
+name: Release (MVP+ manual)
 
+# Disabled for automatic runs until a playable MVP is ready (owner decision, 2026-12-19).
+# Run manually via workflow_dispatch when ready to cut a SemVer tag and GitHub Release.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

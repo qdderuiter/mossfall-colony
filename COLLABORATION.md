@@ -57,7 +57,8 @@ Because this repository is public, **free GitHub Actions (`ubuntu-latest`)** han
 - **`.github/workflows/blender-export.yml`** — runs headless `python tools/blender/export_glb.py --asset <group>` (via `bpy`, `pillow`, `numpy`) when `tools/blender/**` changes or on manual dispatch, uploading exported `.glb` files as artifacts.
 - **`.github/workflows/godot-screenshots.yml`** — manual `workflow_dispatch` sanity captures via `xvfb-run` + Mesa `lavapipe` (software Vulkan). Good for layout/regression checks; lighting/AA can differ from hardware RX 6650 XT and **never** use software captures for FPS (`#283` stays local).
 - **`.github/workflows/repo-hygiene.yml`** — validates **Conventional Commit PR titles** (and warns on non-conventional branch names), blocks committed `tmp_*.png*` / `__pycache__/` / `*.pyc` on PRs, and warns on open non-tracker issues missing routing labels.
-- **`.github/workflows/release.yml`** — runs `release-please` on `main` using `VERSION` and `.release-please-manifest.json` (`0.1.0`), automatically opening/updating a SemVer Release PR and generating `CHANGELOG.md`, git tags, and GitHub Releases when merged.
+- **`.github/workflows/changelog.yml`** — generates a concise `## Unreleased` `CHANGELOG.md` from commits on `main` and keeps one rolling PR (`chore/changelog`) updated. No tags or GitHub Releases are cut until a playable MVP is ready.
+- **`.github/workflows/release.yml`** — `release-please` kept on manual `workflow_dispatch` only, ready to activate SemVer tags and GitHub Releases post-MVP.
 
 **Branch, commit & merge convention:** never push directly to `main`. Branch from `origin/main` as `<type>/<slug>` (`feat/`, `fix/`, `chore/`, `docs/`, `test/`, `refactor/`, `perf/`, `ci/`), write Conventional Commits (`feat(power): ...`, `fix(save): ...`, `chore(ci): ...`), and **squash-merge** PRs into `main` so SemVer bumps and `CHANGELOG.md` stay clean.
 
