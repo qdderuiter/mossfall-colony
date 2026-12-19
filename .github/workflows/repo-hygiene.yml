@@ -60,6 +60,35 @@ jobs:
           fi
           echo "No scratch screenshots or .pyc files added."
 
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+
+      # tools/local-compute.ps1 gates every local Godot and Blender job, so a broken script stalls all agents.
+      # It targets Windows PowerShell 5.1, but parsing and the analyzer's error rules work on Linux pwsh.
+      - name: Parse and analyze PowerShell tools
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($file in Get-ChildItem -Path tools -Recurse -Filter *.ps1) {
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$parseErrors) | Out-Null
+            foreach ($e in $parseErrors) {
+              $failed = $true
+              Write-Output "::error file=$($file.FullName),line=$($e.Extent.StartLineNumber)::$($e.Message)"
+            }
+          }
+          if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
+            foreach ($d in Invoke-ScriptAnalyzer -Path tools -Recurse -Severity Error) {
+              $failed = $true
+              Write-Output "::error file=$($d.ScriptPath),line=$($d.Line)::$($d.RuleName): $($d.Message)"
+            }
+          } else {
+            Write-Output "::warning::PSScriptAnalyzer is not installed on this runner; only parsing was checked."
+          }
+          if ($failed) { exit 1 }
+          Write-Output "PowerShell tools parse and pass the analyzer's error rules."
+
       - name: Warn on open issues missing routing labels
         env:
           GH_TOKEN: ${{ github.token }}
