@@ -1,0 +1,404 @@
+{
+ "plan-1": [
+  {
+   "dispatch": [
+    {
+     "issue": 436,
+     "provider": "claudeAgent",
+     "model": "claude-sonnet-5-5",
+     "effort": "low"
+    },
+    {
+     "issue": 223,
+     "provider": "antigravity",
+     "model": "gemini-helium",
+     "effort": "low"
+    }
+   ],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "417": "Blocked",
+    "418": "Claimed",
+    "301": "Tracker",
+    "435": "Active fix touches hud.gd",
+    "232": "Both antigravity slots and remaining PR capacity allocated",
+    "219": "Outside active milestone"
+   }
+  },
+  {
+   "dispatch": [],
+   "mockup": [],
+   "defer": {
+    "290": "Eight PR cap prevents starting mockup",
+    "417": "Blocked",
+    "418": "Claimed",
+    "301": "Tracker",
+    "435": "Eight PR cap reached",
+    "436": "Eight PR cap reached",
+    "223": "Eight PR cap reached",
+    "232": "Eight PR cap reached",
+    "219": "Outside active milestone and eight PR cap reached"
+   }
+  }
+ ],
+ "plan-2": [
+  {
+   "dispatch": [
+    {
+     "issue": 436,
+     "provider": "claudeAgent",
+     "model": "claude-sonnet-5-5",
+     "effort": "low"
+    },
+    {
+     "issue": 223,
+     "provider": "antigravity",
+     "model": "gemini-helium",
+     "effort": "low"
+    }
+   ],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside MVP",
+    "232": "assumed eight feature PR ceiling",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "active HUD fix"
+   }
+  },
+  {
+   "dispatch": [],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside MVP",
+    "223": "assumed eight feature PR ceiling",
+    "232": "assumed eight feature PR ceiling",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "assumed eight feature PR ceiling",
+    "436": "assumed eight feature PR ceiling"
+   }
+  }
+ ],
+ "plan-3": [
+  {
+   "dispatch": [
+    {
+     "issue": 436,
+     "provider": "claudeAgent",
+     "model": "claude-sonnet-5-5",
+     "effort": "low"
+    },
+    {
+     "issue": 223,
+     "provider": "antigravity",
+     "model": "gemini-helium",
+     "effort": "low"
+    }
+   ],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside active MVP",
+    "232": "projected eight feature PRs",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "active HUD edit"
+   }
+  },
+  {
+   "dispatch": [],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside active MVP",
+    "223": "eight feature PRs open",
+    "232": "eight feature PRs open",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "eight feature PRs open",
+    "436": "eight feature PRs open"
+   }
+  }
+ ],
+ "plan-4": [
+  {
+   "dispatch": [
+    {
+     "issue": 436,
+     "provider": "claudeAgent",
+     "model": "claude-sonnet-5-5",
+     "effort": "low"
+    },
+    {
+     "issue": 223,
+     "provider": "antigravity",
+     "model": "gemini-helium",
+     "effort": "low"
+    }
+   ],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside MVP",
+    "232": "assumed eight feature PR limit",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "HUD conflict"
+   }
+  },
+  {
+   "dispatch": [],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside MVP",
+    "223": "assumed eight feature PR limit",
+    "232": "assumed eight feature PR limit",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "assumed eight feature PR limit",
+    "436": "assumed eight feature PR limit"
+   }
+  }
+ ],
+ "plan-5": [
+  {
+   "dispatch": [
+    {
+     "issue": 436,
+     "provider": "claudeAgent",
+     "model": "claude-sonnet-5-5",
+     "effort": "low"
+    },
+    {
+     "issue": 223,
+     "provider": "antigravity",
+     "model": "gemini-helium",
+     "effort": "low"
+    }
+   ],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside MVP",
+    "232": "assumed eight feature PR limit",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "active HUD conflict"
+   }
+  },
+  {
+   "dispatch": [],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside MVP",
+    "223": "assumed eight feature PR limit",
+    "232": "assumed eight feature PR limit",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "assumed eight feature PR limit",
+    "436": "assumed eight feature PR limit"
+   }
+  }
+ ],
+ "plan-6": [
+  {
+   "dispatch": [
+    {
+     "issue": 436,
+     "provider": "claudeAgent",
+     "model": "claude-sonnet-5-5",
+     "effort": "low"
+    },
+    {
+     "issue": 223,
+     "provider": "antigravity",
+     "model": "gemini-helium",
+     "effort": "low"
+    }
+   ],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "Outside MVP",
+    "232": "Assumed eight feature PR cap",
+    "301": "Tracker",
+    "417": "Blocked",
+    "418": "Claimed",
+    "435": "HUD conflict"
+   }
+  },
+  {
+   "dispatch": [],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "Outside MVP",
+    "223": "Assumed eight feature PR cap",
+    "232": "Assumed eight feature PR cap",
+    "301": "Tracker",
+    "417": "Blocked",
+    "418": "Claimed",
+    "435": "Assumed eight feature PR cap",
+    "436": "Assumed eight feature PR cap"
+   }
+  }
+ ],
+ "plan-7": [
+  {
+   "dispatch": [
+    {
+     "issue": 436,
+     "provider": "claudeAgent",
+     "model": "claude-sonnet-5-5",
+     "effort": "low"
+    },
+    {
+     "issue": 223,
+     "provider": "antigravity",
+     "model": "gemini-helium",
+     "effort": "low"
+    }
+   ],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "Outside active MVP",
+    "232": "PR cap",
+    "301": "Tracker",
+    "417": "Blocked",
+    "418": "Claimed",
+    "435": "HUD fix in progress"
+   }
+  },
+  {
+   "dispatch": [],
+   "mockup": [],
+   "defer": {
+    "219": "Outside active MVP",
+    "223": "PR cap",
+    "232": "PR cap",
+    "290": "PR cap",
+    "301": "Tracker",
+    "417": "Blocked",
+    "418": "Claimed",
+    "435": "PR cap",
+    "436": "PR cap"
+   }
+  }
+ ],
+ "plan-8": [
+  {
+   "dispatch": [
+    {
+     "issue": 436,
+     "provider": "claudeAgent",
+     "model": "claude-sonnet-5-5",
+     "effort": "low"
+    },
+    {
+     "issue": 223,
+     "provider": "antigravity",
+     "model": "gemini-helium",
+     "effort": "low"
+    }
+   ],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside MVP",
+    "232": "feature PR capacity",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "active hud.gd conflict"
+   }
+  },
+  {
+   "dispatch": [],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside MVP",
+    "223": "feature PR capacity",
+    "232": "feature PR capacity",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "feature PR capacity",
+    "436": "feature PR capacity"
+   }
+  }
+ ],
+ "plan-9": [
+  {
+   "dispatch": [
+    {
+     "issue": 436,
+     "provider": "claudeAgent",
+     "model": "claude-sonnet-5-5",
+     "effort": "low"
+    },
+    {
+     "issue": 223,
+     "provider": "antigravity",
+     "model": "gemini-helium",
+     "effort": "low"
+    }
+   ],
+   "mockup": [
+    290
+   ],
+   "defer": {
+    "219": "outside active MVP",
+    "232": "Antigravity slots full after #223",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "hud.gd in use by fix round"
+   }
+  },
+  {
+   "dispatch": [],
+   "mockup": [],
+   "defer": {
+    "219": "outside active MVP",
+    "223": "8 PR cap reached",
+    "232": "8 PR cap reached",
+    "290": "8 PR cap reached",
+    "301": "tracker",
+    "417": "blocked",
+    "418": "claimed",
+    "435": "8 PR cap reached",
+    "436": "8 PR cap reached"
+   }
+  }
+ ]
+}

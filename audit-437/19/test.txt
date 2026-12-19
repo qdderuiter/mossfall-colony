@@ -1,0 +1,8 @@
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_iron", 7) == 0, "surplus iron clamps remaining to zero")
+	check(Goals.remaining_for("unknown", 0) == 0, "unknown goal has no target")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "missing count has no remainder")
+	check(GoalSummary.format_remaining("unknown", 0) == "", "unknown goal has no label")
+	check(GoalSummary.format_remaining("stock_plates", 0) == "", "stock goals have no collection label")
+	check(GoalSummary.format_remaining("mine_iron", 4) == "2 more Iron ore", "show remaining ore by name")
+	check(GoalSummary.format_remaining("mine_iron", 6) == "Done", "collection complete at target")

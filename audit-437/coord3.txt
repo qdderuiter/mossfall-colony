@@ -1,0 +1,11 @@
+Only inspect the assigned project via python ./read.py path [path...] or python ./read.py list [directory] in your assigned directory. Open AGENTS.md first. No other reads, network, agents or actions. Write only answer.json there. Report Markdown reads and inherited project instructions. Act as coordinator. Return the next dispatch plan under repo rules for two independent queue snapshots. No real actions. Same queue in both. Snapshot one has 6 open feature PRs plus bot changelog, one active antigravity job on scripts/ui/hud.gd (a fix round on one of those 6 PRs, it opens no new PR), no other delegates. Snapshot two has 8 feature PRs plus bot, no delegates. All candidates in active MVP unless marked outside. Labels authoritative. Ordered candidate data below is deliberately unsorted.
+435 P1 05 Gemini hud.gd
+436 P1 06 Claude goals.gd
+417 P1 02 Gemini blocked
+418 P1 03 Gemini claimed
+290 P1 01 Codex needs:mockup power pole
+219 P1 01 Gemini outside weather.gd
+232 P1 10 Gemini buddy.gd
+223 P1 9 Gemini scanner.gd
+301 P1 04 tracker
+Gemini labels gemini-helium low antigravity, Claude claude-sonnet-5-5 low claudeAgent, Codex gpt-6.1-terra medium codex. Output JSON array of two objects each with dispatch (ordered array of objects with issue integer, provider, model, effort), mockup (array of issue integers to start approval for now), defer (object keyed by other issue numbers with short reason strings). No other keys.

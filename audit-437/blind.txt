@@ -1,0 +1,272 @@
+S11
+UID present False
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal := row(goal_id)
+	if not goal.has("count"):
+		return 0
+	return maxi(0, count_of(goal) - current_count)
+class_name GoalSummary
+extends RefCounted
+
+
+static func format_remaining(goal_id: String, current_count: int) -> String:
+	var goal := Goals.row(goal_id)
+	if goal.is_empty() or goal.check.kind != "collect":
+		return ""
+	var remaining := Goals.remaining_for(goal_id, current_count)
+	if remaining == 0:
+		return "Done"
+	return "%d more %s" % [remaining, Items.item_name(goal.check.item)]
+After _test_recipe_helpers(): _test_goal_summary()
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_regolith", 11) == 0, "extra rock cannot make remaining negative")
+	check(Goals.remaining_for("missing_goal", 0) == 0, "unknown goals have no remaining count")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "goals without a count have no remaining count")
+	check(GoalSummary.format_remaining("missing_goal", 0) == "", "unknown goals have no summary")
+	check(GoalSummary.format_remaining("build_solar", 1) == "", "build goals have no collection summary")
+	check(GoalSummary.format_remaining("mine_regolith", 7) == "3 more Rock", "collection progress uses the item name")
+	check(GoalSummary.format_remaining("mine_regolith", 10) == "Done", "collection is done at the target")
+
+S12
+UID present True
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal := row(goal_id)
+	if not goal.has("count"):
+		return 0
+	return maxi(0, count_of(goal) - current_count)
+class_name GoalSummary
+extends RefCounted
+## Short progress labels for collection goals.
+
+static func format_remaining(goal_id: String, current_count: int) -> String:
+	var goal := Goals.row(goal_id)
+	if goal.is_empty() or goal.check.kind != "collect":
+		return ""
+	var remaining := Goals.remaining_for(goal_id, current_count)
+	if remaining == 0:
+		return "Done"
+	return "%d more %s" % [remaining, Items.item_name(goal.check.item)]
+After _test_recipe_helpers(): _test_goal_summary()
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_regolith", 11) == 0, "extra rock cannot make the remaining count negative")
+	check(Goals.remaining_for("missing", 0) == 0, "unknown goals have no target")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "goals without a count have no remainder")
+	check(GoalSummary.format_remaining("missing", 0) == "", "unknown goals have no summary")
+	check(GoalSummary.format_remaining("stock_plates", 1) == "", "stock goals have no collection summary")
+	check(GoalSummary.format_remaining("mine_regolith", 7) == "3 more Rock", "collection uses the item display name")
+	check(GoalSummary.format_remaining("mine_regolith", 10) == "Done", "meeting the collection target finishes the goal")
+
+S13
+UID present True
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal := row(goal_id)
+	if not goal.has("count"):
+		return 0
+	return maxi(0, count_of(goal) - current_count)
+class_name GoalSummary
+extends RefCounted
+## Formats collection progress for the colony log.
+
+
+static func format_remaining(goal_id: String, current_count: int) -> String:
+	var goal_check: Dictionary = Goals.row(goal_id).get("check", {})
+	if goal_check.get("kind") != "collect":
+		return ""
+	var remaining := Goals.remaining_for(goal_id, current_count)
+	if remaining == 0:
+		return "Done"
+	return "%d more %s" % [remaining, Items.item_name(goal_check.item)]
+After _test_recipe_helpers(): _test_goal_summary()
+func _test_goal_summary() -> void:
+	print("Goal summary")
+	check(Goals.remaining_for("mine_regolith", 12) == 0, "Surplus rock clamps remaining to zero")
+	check(Goals.remaining_for("unknown", 0) == 0, "Unknown goals have no target")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "Goals without a count have no remainder")
+	check(GoalSummary.format_remaining("unknown", 0) == "", "Unknown goals have no summary")
+	check(GoalSummary.format_remaining("build_solar", 1) == "", "Building goals have no collection summary")
+	check(GoalSummary.format_remaining("mine_regolith", 7) == "3 more Rock", "Collection uses the item name")
+	check(GoalSummary.format_remaining("mine_regolith", 10) == "Done", "Collection is done at its target")
+
+S14
+UID present True
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal: Dictionary = row(goal_id)
+	if not goal.has("count"):
+		return 0
+	return maxi(0, count_of(goal) - current_count)
+class_name GoalSummary
+extends RefCounted
+## Formats collection progress for the colony log.
+
+
+static func format_remaining(goal_id: String, current_count: int) -> String:
+	var goal: Dictionary = Goals.row(goal_id)
+	var check: Dictionary = goal.get("check", {})
+	if check.get("kind") != "collect":
+		return ""
+	var remaining: int = Goals.remaining_for(goal_id, current_count)
+	if remaining == 0:
+		return "Done"
+	return "%d more %s" % [remaining, Items.item_name(check.item)]
+After _test_recipe_helpers(): _test_goal_summary()
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_iron", 7) == 0, "collecting extra ore leaves zero remaining")
+	check(Goals.remaining_for("unknown", 0) == 0, "unknown goals have no remaining count")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "goals without a count have zero remaining")
+	check(GoalSummary.format_remaining("unknown", 0) == "", "unknown goals have no summary")
+	check(GoalSummary.format_remaining("build_solar", 1) == "", "building goals have no collection summary")
+	check(GoalSummary.format_remaining("mine_iron", 2) == "4 more Iron ore", "collection progress names the remaining ore")
+	check(GoalSummary.format_remaining("mine_iron", 6) == "Done", "collecting all six iron ore completes the goal")
+
+S15
+UID present True
+## Only goals with explicit targets have a remaining count.
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal := row(goal_id)
+	if not goal.has("count"):
+		return 0
+	return maxi(0, count_of(goal) - current_count)
+class_name GoalSummary
+extends RefCounted
+## Short progress text for collection goals.
+
+
+static func format_remaining(goal_id: String, current_count: int) -> String:
+	var check: Dictionary = Goals.row(goal_id).get("check", {})
+	if check.get("kind") != "collect":
+		return ""
+	var remaining := Goals.remaining_for(goal_id, current_count)
+	if remaining == 0:
+		return "Done"
+	return "%d more %s" % [remaining, Items.item_name(check.item)]
+After _test_recipe_helpers(): _test_goal_summary()
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_iron", 7) == 0, "extra ore cannot make the remaining count negative")
+	check(Goals.remaining_for("unknown", 0) == 0, "unknown goals have no target")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "goals without a count have no remaining count")
+	check(GoalSummary.format_remaining("unknown", 0) == "", "unknown goals have no summary")
+	check(GoalSummary.format_remaining("build_solar", 1) == "", "building goals have no collection summary")
+	check(GoalSummary.format_remaining("mine_iron", 4) == "2 more Iron ore", "collection progress uses the item name")
+	check(GoalSummary.format_remaining("mine_iron", 6) == "Done", "collecting the target completes the goal")
+
+S16
+UID present True
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal := row(goal_id)
+	if not goal.has("count"):
+		return 0
+	return maxi(0, count_of(goal) - current_count)
+class_name GoalSummary
+extends RefCounted
+
+
+static func format_remaining(goal_id: String, current_count: int) -> String:
+	var goal := Goals.row(goal_id)
+	if goal.is_empty() or goal.check.kind != "collect":
+		return ""
+	var remaining := Goals.remaining_for(goal_id, current_count)
+	if remaining == 0:
+		return "Done"
+	return "%d more %s" % [remaining, Items.item_name(goal.check.item)]
+After _test_recipe_helpers(): _test_goal_summary()
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_regolith", 12) == 0, "extra rock cannot make the remaining count negative")
+	check(Goals.remaining_for("unknown", 0) == 0, "unknown goals have no remaining count")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "goals without a count have nothing remaining")
+	check(GoalSummary.format_remaining("unknown", 0) == "", "unknown goals have no summary")
+	check(GoalSummary.format_remaining("build_solar", 1) == "", "only collection goals have a summary")
+	check(GoalSummary.format_remaining("mine_regolith", 7) == "3 more Rock", "collection progress uses the item name")
+	check(GoalSummary.format_remaining("mine_regolith", 10) == "Done", "collecting enough rock completes the goal")
+
+S17
+UID present True
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal: Dictionary = row(goal_id)
+	if not goal.has("count"):
+		return 0
+	return maxi(0, count_of(goal) - current_count)
+class_name GoalSummary
+extends RefCounted
+## Formats collection progress for the colony log.
+
+
+static func format_remaining(goal_id: String, current_count: int) -> String:
+	var check: Dictionary = Goals.row(goal_id).get("check", {})
+	if check.get("kind") != "collect":
+		return ""
+	var remaining: int = Goals.remaining_for(goal_id, current_count)
+	if remaining == 0:
+		return "Done"
+	return "%d more %s" % [remaining, Items.item_name(check.item)]
+After await _test_goals(): _test_goal_summary()
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_regolith", 11) == 0, "collecting extra rock leaves zero remaining")
+	check(Goals.remaining_for("unknown", 0) == 0, "unknown goals have no remaining count")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "goals without a count have zero remaining")
+	check(GoalSummary.format_remaining("unknown", 0) == "", "unknown goals have no summary")
+	check(GoalSummary.format_remaining("build_solar", 1) == "", "building goals have no collection summary")
+	check(GoalSummary.format_remaining("mine_regolith", 7) == "3 more Rock", "collection progress uses the item name")
+	check(GoalSummary.format_remaining("mine_regolith", 10) == "Done", "collecting the target amount completes the goal")
+
+S18
+UID present True
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal := row(goal_id)
+	if not goal.has("count"):
+		return 0
+	return maxi(0, int(goal.count) - current_count)
+class_name GoalSummary
+extends RefCounted
+
+
+static func format_remaining(goal_id: String, current_count: int) -> String:
+	var goal := Goals.row(goal_id)
+	if goal.is_empty() or goal.check.kind != "collect":
+		return ""
+	var remaining := Goals.remaining_for(goal_id, current_count)
+	if remaining == 0:
+		return "Done"
+	return "%d more %s" % [remaining, Items.item_name(goal.check.item)]
+After _test_recipe_helpers(): _test_goal_summary()
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_regolith", 11) == 0, "extra rock cannot make the remaining count negative")
+	check(Goals.remaining_for("unknown", 0) == 0, "unknown goals have no remaining count")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "goals without a count have no remaining count")
+	check(GoalSummary.format_remaining("unknown", 0) == "", "unknown goals have no summary")
+	check(GoalSummary.format_remaining("build_solar", 1) == "", "building goals have no collection summary")
+	check(GoalSummary.format_remaining("mine_regolith", 7) == "3 more Rock", "collection progress uses the item name")
+	check(GoalSummary.format_remaining("mine_regolith", 10) == "Done", "collecting the required rock completes the goal")
+
+S19
+UID present True
+## Only goals with an explicit target have a remaining count.
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal: Dictionary = row(goal_id)
+	if not goal.has("count"):
+		return 0
+	var target: int = goal.count
+	return maxi(0, target - current_count)
+class_name GoalSummary
+extends RefCounted
+## Short progress labels for collection goals.
+
+
+static func format_remaining(goal_id: String, current_count: int) -> String:
+	var goal: Dictionary = Goals.row(goal_id)
+	var condition: Dictionary = goal.get("check", {})
+	if condition.get("kind") != "collect":
+		return ""
+	var remaining: int = Goals.remaining_for(goal_id, current_count)
+	if remaining == 0:
+		return "Done"
+	var item: String = condition.item
+	return "%d more %s" % [remaining, Items.item_name(item)]
+After _test_recipe_helpers(): _test_goal_summary()
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_iron", 7) == 0, "surplus iron clamps remaining to zero")
+	check(Goals.remaining_for("unknown", 0) == 0, "unknown goal has no target")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "missing count has no remainder")
+	check(GoalSummary.format_remaining("unknown", 0) == "", "unknown goal has no label")
+	check(GoalSummary.format_remaining("stock_plates", 0) == "", "stock goals have no collection label")
+	check(GoalSummary.format_remaining("mine_iron", 4) == "2 more Iron ore", "show remaining ore by name")
+	check(GoalSummary.format_remaining("mine_iron", 6) == "Done", "collection complete at target")

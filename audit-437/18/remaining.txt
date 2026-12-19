@@ -1,0 +1,5 @@
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal := row(goal_id)
+	if not goal.has("count"):
+		return 0
+	return maxi(0, int(goal.count) - current_count)

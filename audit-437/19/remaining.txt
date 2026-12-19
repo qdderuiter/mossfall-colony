@@ -1,0 +1,7 @@
+## Only goals with an explicit target have a remaining count.
+static func remaining_for(goal_id: String, current_count: int) -> int:
+	var goal: Dictionary = row(goal_id)
+	if not goal.has("count"):
+		return 0
+	var target: int = goal.count
+	return maxi(0, target - current_count)

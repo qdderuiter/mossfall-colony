@@ -1,0 +1,8 @@
+func _test_goal_summary() -> void:
+	check(Goals.remaining_for("mine_regolith", 12) == 0, "extra rock cannot make the remaining count negative")
+	check(Goals.remaining_for("unknown", 0) == 0, "unknown goals have no remaining count")
+	check(Goals.remaining_for("build_smelter", 0) == 0, "goals without a count have nothing remaining")
+	check(GoalSummary.format_remaining("unknown", 0) == "", "unknown goals have no summary")
+	check(GoalSummary.format_remaining("build_solar", 1) == "", "only collection goals have a summary")
+	check(GoalSummary.format_remaining("mine_regolith", 7) == "3 more Rock", "collection progress uses the item name")
+	check(GoalSummary.format_remaining("mine_regolith", 10) == "Done", "collecting enough rock completes the goal")
