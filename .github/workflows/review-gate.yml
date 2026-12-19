@@ -43,8 +43,10 @@ jobs:
             state=success
             desc="Bot PR, no review needed"
           else
+            # Only people with push access count: the repo is public, so anyone can comment.
             # Newest first, so the latest approval wins. Example line: "APPROVED @ 0fe5e22 logic evidence ok".
-            approved=$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" --jq '.[].body' \
+            approved=$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
+              --jq '.[] | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") | .body' \
               | grep -oE '^APPROVED @ [0-9a-f]{7,40}' | awk '{print $3}' | tac || true)
             for sha in $approved; do
               compare=$(gh api "repos/${REPO}/compare/${sha}...${head}" 2>/dev/null) || continue
