@@ -5536,11 +5536,14 @@ func _test_mining_juice() -> void:
 	var steps_ok := is_equal_approx(chime.next_pitch(), 1.0)
 	for s in range(1, PickupChime.MAX_SEMITONES + 1):
 		chime.advance(0.25)
-		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(chime.next_pitch(), pow(2.0, float(s) / 12.0))
+		var ps := chime.next_pitch()
+		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(ps, pow(2.0, float(s) / 12.0))
 	chime.advance(0.2)
-	steps_ok = steps_ok and chime.semitones == PickupChime.MAX_SEMITONES
+	var p_cap := chime.next_pitch()
+	steps_ok = steps_ok and chime.semitones == PickupChime.MAX_SEMITONES and is_equal_approx(p_cap, pow(2.0, float(PickupChime.MAX_SEMITONES) / 12.0))
 	chime.advance(PickupChime.RESET_IDLE)
-	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(chime.next_pitch(), 1.0)
+	var p_reset := chime.next_pitch()
+	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(p_reset, 1.0)
 	check(steps_ok, tag + "chime steps +1 semitone up to +7 and resets after idle")
 	chime.free()
 
@@ -5652,7 +5655,9 @@ func _test_forage() -> void:
 	check(not view.shows_plant(spot) and not world.forage.can_pick(spot), "a building hides the plant")
 	world.remove_building(spot)
 	check(view.shows_ripe(spot) and world.forage.can_pick(spot), "removing the building brings the plant back")
-	await get_tree().physics_frame  # let the removed crate's collision body go
+	await get_tree().process_frame  # let queue_free() delete the crate
+	await get_tree().physics_frame  # let physics server drop its collision body
+	await get_tree().physics_frame
 	var body := KinematicCollision2D.new()
 	var start := Transform2D(0.0, world.center_of(spot + Vector2i.LEFT))
 	check(not p.test_move(start, Vector2(World.TILE, 0), body), "a plant does not block walking")
