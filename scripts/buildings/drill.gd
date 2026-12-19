@@ -1,6 +1,7 @@
 class_name Drill
 extends Building
-## Sits on a deposit and mines it forever into its own storage.
+## Sits on a deposit and mines it forever into its own storage. Every tier (drill, Mk2, Mk3; see the
+## `upgrade` rows in Buildings) runs this script; the third action key (Q) upgrades it in place.
 
 const INTERVAL := 2.5  # game seconds per item
 const CAPACITY := 20
@@ -34,6 +35,16 @@ func item_id() -> String:
 	return Items.DEPOSITS[deposit_type].item
 
 
+## PURITY key of the deposit under this drill.
+func purity() -> String:
+	return world.gen.purity_at(cell)
+
+
+## Output multiplier from the tier and the deposit's purity.
+func rate_mult() -> float:
+	return Buildings.def(id).rate * WorldGen.PURITY[purity()].mult
+
+
 func is_full() -> bool:
 	return storage.count(item_id()) >= CAPACITY
 
@@ -48,12 +59,14 @@ func _tick(dt: float) -> void:
 	if dt == 0.0:
 		return
 	_spin += dt * SPIN_SPEED
-	_timer += dt
-	if _timer >= INTERVAL:
+	_timer += dt * rate_mult()
+	while _timer >= INTERVAL and not is_full():
 		_timer -= INTERVAL
 		storage.add(item_id())
 		if world and world.stats:
 			world.stats.record_made(item_id())
+	if is_full():
+		_timer = fmod(_timer, INTERVAL)  # no burst of saved-up ore after collecting
 
 
 func spin_speed(node_name: String) -> float:
@@ -71,8 +84,28 @@ func status_text() -> String:
 	return "Output full" if is_full() else super()
 
 
+## What Space and Q would do now: collect, and the next tier with its cost.
 func use_hint(_player: Player) -> String:
-	return "Space: take the %s" % Items.item_name(item_id()).to_lower() if storage.count(item_id()) > 0 else ""
+	var parts: PackedStringArray = []
+	if storage.count(item_id()) > 0:
+		parts.append("Space: take the %s" % Items.item_name(item_id()).to_lower())
+	var up := Buildings.upgrade_of(id)
+	if not up.is_empty():
+		parts.append("Q: %s, %s" % [Buildings.def(up.to).tier, Buildings.list_text(up.cost)])
+	return "   ".join(parts)
+
+
+## Q: upgrade to the next tier. The footprint stays one cell, so there is no room to check.
+func prev_interact(player: Player) -> String:
+	var up := Buildings.upgrade_of(id)
+	if up.is_empty():
+		return ""
+	var short := player.pay_for(self, up.cost)
+	if short != "":
+		return short
+	world.upgrade_building(self)
+	PlacePulse.spawn(world, self)
+	return "Upgraded to %s" % display_name()
 
 
 func interact(player: Player) -> String:
@@ -80,7 +113,8 @@ func interact(player: Player) -> String:
 
 
 func info_text() -> String:
-	return "Drill (%s): %d/%d%s" % [Items.item_name(item_id()), storage.count(item_id()), CAPACITY, "  FULL" if is_full() else ""]
+	return "%s (%s, %s x%.1f): %d/%d%s" % [display_name(), Items.item_name(item_id()), purity(), WorldGen.PURITY[purity()].mult,
+		storage.count(item_id()), CAPACITY, "  FULL" if is_full() else ""]
 
 
 func _draw() -> void:
