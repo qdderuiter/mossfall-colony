@@ -40,6 +40,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Open or close the colony log (goals, hints and rewards; the next goal shows top left) | L | same |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
 | Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G | same |
+| Upgrade a drill you face (Drill to Mk2 to Mk3) | Q | Page Up |
 
 ## Project layout
 
@@ -138,6 +139,16 @@ Each region has its own deposits (3 rendered variants each):
 | Jungle | coal, bauxite, jungle plant (biomass), jungle tree (wood) |
 | Golden highlands | crystal, sulfur, gold, uranium (far out, glows), golden tree (wood) |
 | Shores | salt, lithium, palm tree (wood) |
+
+Every deposit except a tree is **poor**, **normal** or **rich** (about 25 / 55 / 20%, fixed by the
+world seed): a drill on it works at 0.5x, 1x or 2x. Vein zones have their own purity, which the vein
+extractor uses. Rich finds are commoner in the highlands and in veins, and iron near the crash pod is
+never poor. The name tag, zone tag and building card show it. Saves from before purity stay normal.
+
+**Drill tiers:** face a drill and press Q. **Mk2** (2 circuits, 1 frame) mines 50% faster and draws 4
+power; **Mk3** (4 circuits, 2 frames, 1 power cell) mines twice as fast as a Drill and draws 6. The
+upgrade keeps the stored ore, takes parts from you and then nearby storage, and removing the drill
+returns them.
 
 `tools/blender/resource_sprites.py` builds them procedurally (fractured boulders, mineral crusts,
 crystal clusters, leaf-by-leaf trees) and renders them with the colonist's camera and lights:

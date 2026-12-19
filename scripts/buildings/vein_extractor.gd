@@ -19,6 +19,11 @@ func item_id() -> String:
 	return Items.DEPOSITS[ore].item
 
 
+## PURITY key of the vein this stands in.
+func purity() -> String:
+	return world.gen.vein_purity_at(cell)
+
+
 func is_full() -> bool:
 	return storage.count(item_id()) >= CAPACITY
 
@@ -39,7 +44,7 @@ func can_be_tended() -> bool:
 func _tick(dt: float) -> void:
 	if is_full():
 		return
-	_timer += dt * power_ratio() * tend_mult()
+	_timer += dt * power_ratio() * tend_mult() * WorldGen.PURITY[purity()].mult
 	while _timer >= INTERVAL:
 		_timer -= INTERVAL
 		storage.add(item_id())
@@ -55,5 +60,5 @@ func interact(player: Player) -> String:
 
 func info_text() -> String:
 	var zone := world.gen.zone_at(cell)
-	return "Vein extractor (%s): %d/%d %s%s" % [zone.get("name", "vein"), storage.count(item_id()), CAPACITY,
-		Items.item_name(item_id()).to_lower(), "  FULL" if is_full() else ""]
+	return "Vein extractor (%s, %s x%.1f): %d/%d %s%s" % [zone.get("name", "vein"), purity(), WorldGen.PURITY[purity()].mult,
+		storage.count(item_id()), CAPACITY, Items.item_name(item_id()).to_lower(), "  FULL" if is_full() else ""]

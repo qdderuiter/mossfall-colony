@@ -20,6 +20,8 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
+## face_drill=1 (with demo=1) stands the player beside the demo drill, facing it, so its tag and card show.
+## drill_mk=<2|3> (with demo=1) upgrades the demo drill to that tier.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
 ## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
@@ -385,6 +387,11 @@ func _demo_base(main: Node) -> void:
 			p.remember_building(ids[i])
 	if args.has("regolith"):  # regolith=<n> in player 1's pockets, to show affordable cards
 		p.inventory.add("regolith", int(args.regolith))
+	for i in int(args.get("drill_mk", "1")) - 1:
+		world.upgrade_building(drill)
+	if args.get("face_drill", "0") == "1":
+		p.global_position = world.center_of(iron + Vector2i.LEFT)
+		p.facing = Vector2.RIGHT
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
 		_demo_home(main, args)
