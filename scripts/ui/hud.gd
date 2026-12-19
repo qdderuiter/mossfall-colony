@@ -620,7 +620,8 @@ func _draw_zone_tags(cam: Camera3D, world: World) -> void:
 			continue
 		var at := cam.unproject_position(pos)
 		if view.has_point(at):
-			_queue_tag(z.name, at, WorldGen.ZONES[z.type].color)
+			var tag: String = "%s (%s)" % [z.name, world.gen.vein_purity_at(z.centre)] if z.type == "vein" else z.name
+			_queue_tag(tag, at, WorldGen.ZONES[z.type].color)
 ## The tag over each placement ghost: the building's name when it fits, the reason when it doesn't.
 func _draw_ghost_tags(cam: Camera3D) -> void:
 	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
@@ -655,7 +656,7 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 	var dep := world.deposit_at(c)
 	if not dep.is_empty():
 		var type: String = dep.type
-		return {"name": Items.deposit_name(type), "tree": Items.is_tree(type)}
+		return {"name": world.deposit_label(c), "tree": Items.is_tree(type)}
 	var b := world.building_at(c)
 	if b:
 		return {"name": Buildings.def(b.id).name, "tree": false}
@@ -717,7 +718,7 @@ func _scan_near_names(world: World) -> Array[Dictionary]:
 			if d > reach:
 				continue
 			var tree := Items.is_tree(dep.type)
-			out.append({"text": Items.deposit_name(dep.type), "pos": pos, "h": TREE_TAG_M if tree else TAG_M, "dist": d,
+			out.append({"text": world.deposit_label(c), "pos": pos, "h": TREE_TAG_M if tree else TAG_M, "dist": d,
 				"rank": NAMES_RANK.tree if tree else NAMES_RANK.deposit, "accent": Color(0.55, 0.85, 0.95), "cell": c, "building": null})
 	for b: Building in world.buildings.values():
 		var d := b.global_position.distance_to(from)

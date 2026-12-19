@@ -7,7 +7,8 @@ extends Node
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
 ## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
 ## upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
-## tier (short home name), tint and model_scale (stopgap look of a tier without its own model).
+## tier (short name of a home or upgrade step), rate (drills: output multiplier), tint and model_scale
+## (stopgap look of a tier without its own model).
 
 ## Build menu groups, in display order (four plain groups on one flat panel).
 const CATEGORIES: Array[String] = ["gather", "make", "power", "base"]
@@ -105,13 +106,45 @@ const DEFS := {
 		"category": "gather",
 		"reveal": "iron_plate",
 		"name": "Drill",
+		"tier": "Drill",
+		"rate": 1.0,
+		"upgrade": {"to": "drill_mk2", "cost": {"circuit": 2, "frame": 1}},
 		"cost": {"regolith": 10, "iron_plate": 4},
 		"needs_deposit": true,
 		"script": "res://scripts/buildings/drill.gd",
 		"model": "res://assets/models/buildings/drill.glb",
 		"power": 3,
 		"color": Color(0.85, 0.70, 0.30),
-		"info": "Place on a deposit. Mines it forever into its own storage. Use to collect.",
+		"info": "Place on a deposit. Mines it forever into its own storage. Use to collect. Q upgrades to Mk2, then Mk3.",
+	},
+	# Drill tiers: not in the build menu, reached only through `upgrade`.
+	# TODO(#186): swap the tinted drill stopgap for Mk2 and Mk3 models.
+	"drill_mk2": {
+		"name": "Drill Mk2",
+		"tier": "Drill Mk2",
+		"rate": 1.5,
+		"upgrade": {"to": "drill_mk3", "cost": {"circuit": 4, "frame": 2, "power_cell": 1}},
+		"cost": {},
+		"needs_deposit": true,
+		"script": "res://scripts/buildings/drill.gd",
+		"model": "res://assets/models/buildings/drill.glb",
+		"tint": Color(0.55, 0.80, 1.0),
+		"power": 4,
+		"color": Color(0.50, 0.68, 0.85),
+		"info": "Mines 50% faster than a Drill. Use to collect. Q upgrades to Mk3.",
+	},
+	"drill_mk3": {
+		"name": "Drill Mk3",
+		"tier": "Drill Mk3",
+		"rate": 2.0,
+		"cost": {},
+		"needs_deposit": true,
+		"script": "res://scripts/buildings/drill.gd",
+		"model": "res://assets/models/buildings/drill.glb",
+		"tint": Color(1.0, 0.55, 0.45),
+		"power": 6,
+		"color": Color(0.85, 0.45, 0.35),
+		"info": "Mines twice as fast as a Drill and draws twice the power. Use to collect.",
 	},
 	"silo": {
 		"category": "base",
