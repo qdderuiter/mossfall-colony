@@ -2542,11 +2542,14 @@ func _test_models() -> void:
 			_check_mineral(m, box, id)
 		m.free()
 	var colonist := ModelLoader.instance(Characters.MODEL)
+	add_child(colonist)
 	var ap := ModelLoader.find_animation_player(colonist)
 	check(ap != null, "colonist has an AnimationPlayer")
 	if ap != null:
 		for a in Characters.ANIMATIONS:
 			check(ap.has_animation(a), "colonist animation: " + a)
+		_check_colonist_rig(colonist, ap)
+	_check_colonist_suit(colonist)
 	ModelLoader.tint_colonist(colonist, Color.WHITE, Color.WHITE)
 	var visor_checked := false
 	for mi in ModelLoader.mesh_instances(colonist):
@@ -2560,6 +2563,131 @@ func _test_models() -> void:
 			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
 	check(visor_checked, "the colonist has a tinted visor surface")
 	colonist.free()
+
+
+## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
+const COLONIST_FPS := 60
+const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+
+
+func _check_colonist_suit(model: Node3D) -> void:
+	const OLD_HEIGHT := 2.007
+	const OLD_TRIANGLES := 96120
+	const OLD_MATERIALS := 15
+	const OLD_SURFACES := 108
+	const COST_LIMIT := 1.5
+	var triangles := 0
+	var materials := {}
+	var surfaces := 0
+	for mi in ModelLoader.mesh_instances(model):
+		check(mi.skin != null, "colonist mesh follows the armature: " + mi.name)
+		if not mi.name.begins_with(StopgapViews.PICK_PREFIX):
+			var bounds := mi.get_aabb()
+			check(absf(bounds.size.y / OLD_HEIGHT - 1.0) <= 0.1, "colonist within 10 percent of previous height")
+			check(maxf(bounds.size.x, bounds.size.z) < Space.CELL_M, "suit fits one cell beside the silo")
+		for i in mi.mesh.get_surface_count():
+			triangles += mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX].size() / 3
+			surfaces += 1
+			var material := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			materials[material] = true
+	check(triangles <= OLD_TRIANGLES * COST_LIMIT and materials.size() <= OLD_MATERIALS * COST_LIMIT, "colonist triangle and material budgets")
+	check(surfaces <= OLD_SURFACES, "colonist uses no more draw surfaces than before")
+	check(model.find_child("pick_*", true, false) is MeshInstance3D, "mining can toggle the skinned pickaxe")
+	for preset in Characters.PRESETS:
+		ModelLoader.tint_colonist(model, preset.suit, preset.accent)
+		check(_matches_tint(model, "tint_suit", preset.suit), preset.id + " suit tint")
+		check(_matches_tint(model, "tint_accent", preset.accent), preset.id + " accent tint")
+
+
+func _matches_tint(model: Node3D, slot: String, color: Color) -> bool:
+	var found := false
+	for mi in ModelLoader.mesh_instances(model):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if not base.resource_name.begins_with(slot):
+				continue
+			var tinted := mi.get_surface_override_material(i) as StandardMaterial3D
+			if tinted == null or not tinted.albedo_color.is_equal_approx(base.albedo_color * color):
+				return false
+			found = true
+	return found
+
+
+func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	check(skeletons.size() == 1, "colonist has a single skeleton")
+	if skeletons.size() != 1:
+		return
+	var rig := skeletons[0] as Skeleton3D
+	for socket in ["socket_hand_tool", "socket_backpack", "socket_boot_l", "socket_boot_r", "socket_pick_tip", "lamp_chest"]:
+		check(rig.find_bone(socket) >= 0, "colonist attachment: " + socket)
+		if rig.find_bone(socket) < 0:
+			return
+	for clip in Characters.ANIMATIONS:
+		if not ap.has_animation(clip):
+			return
+		var animation := ap.get_animation(clip)
+		var closed := animation.loop_mode == Animation.LOOP_LINEAR and animation.get_track_count() > 0
+		for track in animation.get_track_count():
+			var last := animation.track_get_key_count(track) - 1
+			var first_value: Variant = animation.track_get_key_value(track, 0)
+			closed = closed and first_value.is_equal_approx(animation.track_get_key_value(track, last))
+		check(closed, clip + " loops with matching end poses")
+	_check_colonist_stride(rig, ap)
+	_check_colonist_pick(model, rig, ap)
+
+
+func _check_colonist_pick(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const GRIP_SPACING := 0.265  # metres between the two hands on the shaft
+	const DIRECTIONS := 8
+	const STRIKE_HEIGHT := 0.45  # metres, top of the low deposit target area
+	ap.play("mine")
+	var grips_hold := true
+	for frame in roundi(ap.current_animation_length * COLONIST_FPS):
+		ap.seek(float(frame) / COLONIST_FPS, true)
+		var grip := _joint_position(rig, "socket_hand_tool")
+		var palm := _joint_position(rig, "anim_glove_l")
+		grips_hold = grips_hold and absf(grip.distance_to(palm) - GRIP_SPACING) < JOINT_TOLERANCE
+	check(grips_hold, "both hands stay on the pickaxe through the swing")
+	ap.seek(ap.current_animation_length * Player.SWING_IMPACT, true)
+	for direction in DIRECTIONS:
+		model.rotation.y = TAU * direction / DIRECTIONS
+		var tip := _joint_position(rig, "socket_pick_tip")
+		var reach := tip.dot(model.global_basis.z)
+		check(reach > Space.CELL_M / 2 and tip.y > 0 and tip.y < STRIKE_HEIGHT, "pick strikes ahead at heading %d" % direction)
+	model.rotation.y = 0
+	for side in ["l", "r"]:
+		check(absf(_joint_position(rig, "socket_boot_" + side).y) < JOINT_TOLERANCE, "braced mining boot on ground " + side)
+
+
+func _joint_position(rig: Skeleton3D, joint: String) -> Vector3:
+	return rig.global_transform * rig.get_bone_global_pose(rig.find_bone(joint)).origin
+
+
+func _check_colonist_stride(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const CONTACT_FRAMES := 4  # on each side of mid-stance
+	const BLEND := 0.15  # StopgapViews._sync_players
+	ap.play("idle")
+	ap.advance(0)
+	var idle_head := _joint_position(rig, "anim_head")
+	ap.play("walk", BLEND)
+	ap.advance(0)
+	check(_joint_position(rig, "anim_head").distance_to(idle_head) < JOINT_TOLERANCE, "idle to walk starts without a pop")
+	ap.advance(BLEND)
+	for side in ["r", "l"]:
+		var midpoint := 0.0 if side == "r" else ap.current_animation_length / 2
+		ap.seek(midpoint, true)
+		var foot := _joint_position(rig, "socket_boot_" + side)
+		var planted := absf(foot.y) < JOINT_TOLERANCE
+		for frame in range(-CONTACT_FRAMES, CONTACT_FRAMES + 1):
+			var seconds := float(frame) / COLONIST_FPS
+			ap.seek(fposmod(midpoint + seconds, ap.current_animation_length), true)
+			var next := _joint_position(rig, "socket_boot_" + side)
+			# Model forward is +Z. Add world travel to the in-place foot trajectory.
+			var travel := Vector3.BACK * Player.SPEED * Space.PX_TO_M * seconds
+			planted = planted and (next + travel).distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "planted boot at player speed " + side)
+		check(_joint_position(rig, "anim_glove_" + side).z > 0, "arm swings forward as its boot travels back " + side)
 
 
 const LOD_BOUNDS_TOLERANCE := 0.1  # metres, for the simplified mesh extents
