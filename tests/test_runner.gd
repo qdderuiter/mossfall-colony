@@ -2741,6 +2741,40 @@ func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
 		check(closed, clip + " loops with matching end poses")
 	_check_colonist_stride(rig, ap)
 	_check_colonist_pick(model, rig, ap)
+	_check_colonist_motion(model, rig, ap)
+
+
+func _check_colonist_motion(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const DIRECTIONS := 16
+	const DT := 1.0 / COLONIST_FPS
+	var motion := StopgapViews.PlayerMotion.new()
+	var smooth := true
+	for index in range(1, DIRECTIONS + 1):
+		var yaw := TAU * index / DIRECTIONS
+		var velocity := Vector2(sin(yaw), cos(yaw)) * Player.SPEED
+		var gap := angle_difference(model.rotation.y, yaw)
+		for frame in COLONIST_FPS / 2:
+			motion.update(model, ap, velocity, Vector2.DOWN, false, DT)
+			ap.advance(DT)
+			if frame == 0:
+				var remaining := angle_difference(model.rotation.y, yaw)
+				smooth = smooth and remaining > 0.0 and remaining < gap
+		smooth = smooth and absf(angle_difference(model.rotation.y, yaw)) < deg_to_rad(1.0)
+	check(smooth, "colonist eases through 16 headings including diagonals and the yaw wrap")
+	motion.update(model, ap, Vector2.DOWN * Player.SPEED / 2, Vector2.DOWN, false, DT)
+	check(is_equal_approx(ap.speed_scale, 0.5), "half speed halves the walk cadence")
+	motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+	check(ap.current_animation == "walk" and ap.speed_scale > 0 and ap.speed_scale < 0.5, "release carries a slowing step")
+	var blended := false
+	for frame in COLONIST_FPS:
+		var walking := ap.current_animation == "walk"
+		var head := _joint_position(rig, "anim_head")
+		motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+		if walking and ap.current_animation == "idle":
+			ap.advance(0)
+			blended = head.distance_to(_joint_position(rig, "anim_head")) < JOINT_TOLERANCE
+		ap.advance(DT)
+	check(blended and ap.current_animation == "idle" and ap.speed_scale == 1.0, "walk blends into normal idle without a pose pop")
 
 
 func _check_colonist_pick(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
@@ -2772,7 +2806,7 @@ func _joint_position(rig: Skeleton3D, joint: String) -> Vector3:
 
 func _check_colonist_stride(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 	const CONTACT_FRAMES := 4  # on each side of mid-stance
-	const BLEND := 0.15  # StopgapViews._sync_players
+	const BLEND := StopgapViews.CLIP_BLEND
 	ap.play("idle")
 	ap.advance(0)
 	var idle_head := _joint_position(rig, "anim_head")
