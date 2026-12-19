@@ -67,6 +67,8 @@ func status_text() -> String:
 
 ## Operating state for status lamps and indicators.
 func status_state() -> State:
+	# link_text() is non-empty (NO_LINK_TEXT) only when a power user is unlinked.
+	# `world and` skips only the power_ratio() grid lookup; link_text() still needs a world.
 	if link_text() != "" or (world and power_ratio() <= 0.0):
 		return State.NO_POWER
 	if recipe == "":
