@@ -75,11 +75,13 @@ Import after creating a worktree or switching/merging branches so Godot register
 
 ## Pull request images
 
+**Capture only the relevant part needed to verify quality** (saves tokens and keeps PR scope small): HUD work → screenshot the affected HUD element/screen; texture, material, or model work → close-up of the affected surface/asset; lighting/time-of-day → affected time-of-day view; invisible logic/audio → passing `ok` lines (plus short audio metrics/listen note). Do not capture filler zooms, extra regions, or unrelated views.
+
 | Level | Evidence |
 | --- | --- |
 | `logic` | Paste the new passing `ok` lines from the test log. |
-| `UI` | One labeled Before and After capture of the affected screen. |
-| `visual` | Labeled Before and After at `seed=42`, `zooms=1.25,2.0 clean=both` in one affected region. Add regions or seeds when the ticket asks. |
+| `UI` | One labeled Before and After capture of the affected HUD/screen only. |
+| `visual` | Focused labeled Before and After of the affected asset, surface, or view (`seed=42`, one zoom/region unless the ticket needs more). |
 
 If unspecified, use `logic` for invisible changes and `visual` for visible ones. Use the base revision for Before and the PR revision for After, with matching settings and reproduction steps. Use a rendered Godot window because headless mode produces no screenshots. Inspect the images you describe and verify they render in the PR. Embed the evidence in the PR and linked issue before review. If captures are blocked, record the blocker in the draft and finish the pair before marking it ready.
 
