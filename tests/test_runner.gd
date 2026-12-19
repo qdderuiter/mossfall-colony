@@ -76,6 +76,7 @@ func _run_tiers(tier: String) -> bool:
 	if run_core:
 		_test_script_error_fails_run()
 		_test_inventory()
+		_test_recipe_helpers()
 		_test_colour_grades()
 
 	if run_art:
@@ -6357,6 +6358,34 @@ func _test_gear() -> void:
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _test_recipe_helpers() -> void:
+	print("Recipe helpers")
+	var circuit := Recipes.raw_needs("circuit")
+	check(
+		circuit == {"copper_ore": 2, "gold_ore": 2, "regolith": 2, "salt": 1},
+		"raw_needs(circuit) expands nested recipes with batch ceiling (%s)" % [circuit]
+	)
+	var circuit_2 := Recipes.raw_needs("circuit", 2)
+	check(
+		circuit_2 == {"copper_ore": 3, "gold_ore": 4, "regolith": 4, "salt": 2},
+		"raw_needs(circuit, 2) shares copper_wire batch output (%s)" % [circuit_2]
+	)
+	check(
+		Recipes.raw_needs("circuit", 1, {"circuit": true}) == {"circuit": 1}
+		and Recipes.raw_needs("circuit", 1, {"copper_wire": true}) == {"copper_wire": 3, "gold_ore": 2, "regolith": 2, "salt": 1}
+		and Recipes.raw_needs("iron_ore", 5) == {"iron_ore": 5}
+		and Recipes.raw_needs("circuit", 0) == {},
+		"raw_needs handles cycles, raw items, and non-positive counts"
+	)
+	var glass_users := Recipes.used_in("glass")
+	check(
+		glass_users == ["circuit", "hull_panel", "focus_lens"]
+		and Recipes.used_in("iron_ore") == ["iron_plate"]
+		and Recipes.used_in("tool_mk3").is_empty(),
+		"used_in returns every recipe using an item in table order (%s)" % [glass_users]
+	)
 
 
 func _test_colour_grades() -> void:
