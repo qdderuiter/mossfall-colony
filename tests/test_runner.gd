@@ -5733,7 +5733,9 @@ func _test_forage() -> void:
 	check(not view.shows_plant(spot) and not world.forage.can_pick(spot), "a building hides the plant")
 	world.remove_building(spot)
 	check(view.shows_ripe(spot) and world.forage.can_pick(spot), "removing the building brings the plant back")
-	await get_tree().physics_frame  # let the removed crate's collision body go
+	await get_tree().process_frame  # let queue_free() delete the crate
+	await get_tree().physics_frame  # let physics server drop its collision body
+	await get_tree().physics_frame
 	var body := KinematicCollision2D.new()
 	var start := Transform2D(0.0, world.center_of(spot + Vector2i.LEFT))
 	check(not p.test_move(start, Vector2(World.TILE, 0), body), "a plant does not block walking")
