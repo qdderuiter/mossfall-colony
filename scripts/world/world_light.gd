@@ -54,6 +54,9 @@ const TONEMAP_MODE := Environment.TONE_MAPPER_AGX
 const TONEMAP_WHITE := 2.15  # AgX white point so sunlit ivory roofs reach ~200 sRGB without clipping
 const AGX_CONTRAST := 1.34  # filmic midtone separation in log space (never clips the shadow toe)
 const SATURATION := 1.32  # restores rich botanical greens and warm orange accents after AgX inset
+# Leave room for debanding noise at both ends of the final display curve.
+const SHADOW_FLOOR := Color(0.025, 0.029, 0.04)
+const HIGHLIGHT_LIMIT := Color(0.97, 0.97, 0.97)
 const GLOW_INTENSITY := 0.35  # subtle bloom on emissive lamps without hazy wash on bright roofs
 const SSAO_RADIUS := 1.15  # metres, broad soft contact cushion around foundations and boots
 const SSAO_INTENSITY := 1.10  # soft contact grounding without crushing dark slate bases to black
@@ -137,6 +140,10 @@ func _ready() -> void:
 	env.tonemap_agx_contrast = AGX_CONTRAST
 	env.adjustment_enabled = true
 	env.adjustment_saturation = SATURATION
+	var curve := GradientTexture1D.new()
+	curve.gradient = Gradient.new()
+	curve.gradient.colors = PackedColorArray([SHADOW_FLOOR, HIGHLIGHT_LIMIT])
+	env.adjustment_color_correction = curve
 	env.glow_enabled = true
 	env.glow_intensity = GLOW_INTENSITY
 	env.ssao_enabled = true  # Forward+ only; the Compatibility renderer ignores it
