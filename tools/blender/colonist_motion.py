@@ -10,6 +10,10 @@ CYCLES = {"idle": 144, "walk": WALK_FRAMES, "mine": 48}
 # Player.SPEED in px/s, Space.PX_TO_M in metres/px. Test the imported track against both.
 STRIDE = 240 * (1.47 / 64) * WALK_FRAMES / FPS
 CONTACT = 0.40  # fraction of one stride with each boot fixed in world space
+WEIGHT_SHIFT = 0.035  # metres toward the supporting boot at mid-stance
+STANCE_DROP = 0.068  # metres below rest at mid-stance
+STRIDE_DROP = 0.165  # preserve hip height at full leg extension
+ARM_LAG = tau / WALK_FRAMES  # the forearm trails the shoulder by one baked frame
 IMPACT = 5.5 / 8  # Player.SWING_IMPACT
 SIDES = {"r": -1, "l": 1}
 ANKLE = 0.125
@@ -121,10 +125,12 @@ def _pose(clip, phase):
 	breath = 1 - cos(tau * phase)
 	stride = sin(tau * phase) if walk else 0
 	pitch = 0.095 if walk else 0.018
-	drop = 0.043 + 0.122 * stride ** 2 if walk else 0.017 + 0.006 * breath
+	drop = STANCE_DROP + (STRIDE_DROP - STANCE_DROP) * stride ** 2 if walk else 0.017 + 0.006 * breath
 	if mining:
 		grip, tool, pitch, drop = _swing(phase)
 	pelvis = PELVIS - UP * drop
+	if walk:
+		pelvis.x -= WEIGHT_SHIFT * cos(tau * phase)
 	chest = _rotation(pitch, 0, -0.17 if mining else -0.095 * stride)
 	pose = {"anim_pelvis": _rotation(), "anim_chest": chest,
 			"anim_head": _rotation(pitch * 0.55, 0, 0.035 * stride)}
@@ -133,7 +139,8 @@ def _pose(clip, phase):
 		y, lift, toe = _step(phase + (0.5 if side > 0 else 0)) if walk else (0, 0, 0)
 		if mining:
 			y = -side * 0.156
-		ankle = Vector((hip.x + side * (0.07 if mining else 0.012), y, ANKLE + lift))
+		# Plant in model space so the new hip sway doesn't drag the supporting foot.
+		ankle = Vector((side * (HIP_OFFSET + (0.07 if mining else 0.012)), y, ANKLE + lift))
 		thigh, shin = _bend(hip, ankle, Vector((side * 0.13, -1, 0)), LEG)
 		# Rotation-only limb chains conserve link lengths. Only the root needs translation keys.
 		pose["anim_thigh_" + suffix] = thigh
@@ -146,8 +153,9 @@ def _pose(clip, phase):
 			arm, sleeve = _bend(shoulder, hand, Vector((side, 0.32, -0.85)), ARM)
 		else:
 			swing = side * stride
+			follow = side * sin(tau * phase - ARM_LAG) if walk else 0
 			arm = _rotation(0.15 + 0.65 * swing, -side * 0.13)
-			sleeve = _rotation(-0.17 + 0.75 * swing - (0.32 if walk else 0.018 * breath), -side * 0.15)
+			sleeve = _rotation(-0.17 + 0.75 * follow - (0.32 if walk else 0.018 * breath), -side * 0.15)
 		pose["anim_arm_" + suffix] = arm
 		pose["anim_sleeve_" + suffix] = sleeve
 		pose["anim_glove_" + suffix] = sleeve
