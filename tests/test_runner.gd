@@ -4,6 +4,20 @@ extends Node
 ## Exits with code 0 when everything passes, 1 otherwise.
 
 var failures := 0
+var _script_errors := ScriptErrorLog.new()
+
+
+## Collects engine script errors: one aborts its function without touching `failures`.
+class ScriptErrorLog extends Logger:
+	var found: Array[String] = []
+	var _lock := Mutex.new()  # the engine may log from any thread
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type != ERROR_TYPE_SCRIPT:
+			return
+		_lock.lock()
+		found.append("%s:%d %s" % [file, line, code if rationale.is_empty() else rationale])
+		_lock.unlock()
 
 
 func check(cond: bool, what: String) -> void:
@@ -18,6 +32,7 @@ const TEST_SAVE_DIR := "user://test_saves"
 const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
 const PLAYTEST_MINUTES := 2  # game minutes the scripted new player plays inside the main test run
 const VALID_TIERS := ["all", "core", "features", "art"]
+const SELFTEST_ARG := "selftest=script_error"  # makes the run abort on purpose, see _test_script_error_fails_run
 
 
 func _ready() -> void:
@@ -29,16 +44,37 @@ func _ready() -> void:
 		printerr("Unknown tier '%s'. Valid tiers: %s" % [tier, ", ".join(VALID_TIERS)])
 		get_tree().quit(1)
 		return
+	OS.add_logger(_script_errors)
+	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
+	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
+	_clear_test_saves()
+
+	# An aborted function hands its caller null instead of true.
+	var completed: Variant = await _run_tiers(tier)
+	if completed != true:
+		check(false, "the run stopped before the last test")
+	for error in _script_errors.found:
+		check(false, "script error at %s" % error)
+
+	_clear_test_saves()
+
+	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
+	get_tree().quit(1 if failures else 0)
+
+
+## Runs the tests of `tier`; returns true only when it got through all of them.
+func _run_tiers(tier: String) -> bool:
+	if SELFTEST_ARG in OS.get_cmdline_user_args():
+		await get_tree().process_frame  # abort after an await, like a real test would
+		var empty: Array[int] = []
+		print(empty[0])
 	var run_core := tier in ["all", "core"]
 	var run_features := tier in ["all", "features"]
 	var run_art := tier in ["all", "art"]
 	print("Running test tier: %s" % tier)
 
-	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
-	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
-	_clear_test_saves()
-
 	if run_core:
+		_test_script_error_fails_run()
 		_test_inventory()
 
 	if run_art:
@@ -168,10 +204,18 @@ func _ready() -> void:
 		await _test_drone_rotors()
 		await _test_p1_validation()
 
-	_clear_test_saves()
+	return true
 
-	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
-	get_tree().quit(1 if failures else 0)
+
+## Runs this scene again in a child process that hits a script error. Its output is captured, so the
+## intended error never shows up in this run's log.
+func _test_script_error_fails_run() -> void:
+	var output: Array = []
+	var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "res://tests/test_runner.tscn", "--", SELFTEST_ARG]
+	var code := OS.execute(OS.get_executable_path(), args, output, true)
+	var text := "".join(output)
+	check(code == 1 and text.contains("script error at res://tests/test_runner.gd:") and text.contains("the run stopped before the last test") and not text.contains("ALL PASSED"),
+		"a script error fails the run with exit code 1 and names the file and line (got %d)" % code)
 
 
 func _test_inventory() -> void:
@@ -4542,7 +4586,10 @@ func _test_settler_identity() -> void:
 	var world: World = main.world
 	var colony := world.colony
 	var hud = main.hud
+	for item: String in Items.ITEMS:  # unlocks the habitat and grow dome, else _spot_near finds no spot
+		world.note_item(item)
 	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(4, 3))) as Habitat
+	check(hab != null and world.gen.in_bounds(hab.cell), "the identity tests have a habitat")
 	hab.pantry = 0
 	GameClock.elapsed = GameClock.DAY_LENGTH * (7.0 / 24.0 - GameClock.START_TIME) + GameClock.DAY_LENGTH  # 07:00 of day 2
 	check(colony.arrive().is_empty(), "no visitor without food in a pantry")
