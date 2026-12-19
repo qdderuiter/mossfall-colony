@@ -2539,10 +2539,17 @@ func _test_goals() -> void:
 	check(tracker.active_goals().size() == 4, "chapter 1 has four goals open")
 	var finished: Array[String] = []
 	tracker.goal_done.connect(func(g: Dictionary, _r: Dictionary) -> void: finished.append(g.id))
-	for i in 10:
+	for i in 14:
 		world.deposit_mined.emit(Vector2i.ZERO, "regolith")
-	check(tracker.is_done("mine_regolith") and finished == ["mine_regolith"], "mining 10 regolith ticks goal 1")
-	check(hud.goal_overlay.toast_text() == "Goal done: Mine 10 rock", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
+	var done_early := tracker.is_done("mine_regolith")
+	world.deposit_mined.emit(Vector2i.ZERO, "regolith")
+	var rock_goal := Goals.row("mine_regolith")
+	check(not done_early and finished == ["mine_regolith"] and rock_goal.title == "Mine 15 rock" and rock_goal.count == Buildings.DEFS.smelter.cost.regolith, "goal 1 is 'Mine 15 rock', the smelter's rock cost, and ticks on the 15th rock")
+	check(hud.goal_overlay.toast_text() == "Goal done: Mine 15 rock", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
+	var mined := Inventory.new()  # only what the two mining goals ask for
+	mined.add("regolith", rock_goal.count)
+	mined.add("iron_ore", Goals.row("mine_iron").count)
+	check(Buildings.can_afford("smelter", mined), "the rock and iron from the first two goals pay for the smelter without re-mining")
 	check(tracker.day_done("mine_regolith") == 1, "the log records the day a goal was done")
 
 	var before: int = pod.storage.count("regolith")
