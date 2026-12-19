@@ -76,6 +76,7 @@ func _run_tiers(tier: String) -> bool:
 	if run_core:
 		_test_script_error_fails_run()
 		_test_inventory()
+		_test_recipe_helpers()
 		_test_colour_grades()
 		_test_day_grade_transitions()
 
@@ -91,6 +92,7 @@ func _run_tiers(tier: String) -> bool:
 		_test_building_data()
 		_test_generation()
 		_test_resources()
+		_test_regolith_findable()
 
 	if run_core or run_features:
 		print("Mining in the real scene")
@@ -148,13 +150,15 @@ func _run_tiers(tier: String) -> bool:
 			check(help.visible, "H shows the help text")
 			hud._unhandled_input(key)
 			check(not help.visible, "H hides the help text again")
-			check("Make group" in help.text and "15 Regolith" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
+			check("Make group" in help.text and "15 Rock" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
 			var smelter_def: Dictionary = Buildings.def("smelter").duplicate()
 			smelter_def.cost = {"regolith": 21, "iron_ore": 7}
 			Buildings.test_defs["smelter"] = smelter_def
-			check("21 Regolith" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
+			check("21 Rock" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
 			Buildings.test_defs.clear()
 			await _test_top_bar(main)
+			print("Status lamps")
+			_test_status_lamps(main)
 		main.queue_free()
 		await get_tree().process_frame
 
@@ -197,6 +201,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_mining_juice()
 		await _test_forage()
 		await _test_gear()
+		await _test_build_ghost_cost()
 		await _test_beacons()
 
 	if run_art:
@@ -270,6 +275,26 @@ func _test_generation() -> void:
 		check(region_count.has(WorldGen.Region.LAKE) and region_count.has(WorldGen.Region.JUNGLE) and region_count.has(WorldGen.Region.HIGHLANDS), "seed %d: lakes, jungle and highlands exist" % s)
 
 	_check_organic_placement()
+
+
+## A new player can tell which deposits give regolith and finds some beside the pod.
+func _test_regolith_findable() -> void:
+	check(Items.deposit_name("rock") == "Rock", "a rock deposit is labelled Rock")
+	var short_seeds: Array[int] = []
+	for s in range(1, 21):
+		var g := WorldGen.new().generate(s)
+		var rocks := 0
+		for c: Vector2i in g.deposits:
+			if g.deposits[c].type == "rock" and Vector2(c).distance_to(Vector2(g.spawn_cell)) <= 10.0:
+				rocks += 1
+		if rocks < 2:
+			short_seeds.append(s)
+	check(short_seeds.is_empty(), "seeds 1..20 have at least 2 rock deposits within 10 cells of spawn (short: %s)" % [short_seeds])
+	var hint := ""
+	for goal in Goals.GOALS:
+		if goal.id == "mine_regolith":
+			hint = goal.hint
+	check(hint.contains("nearby rocks"), "the first goal says to mine the nearby rocks")
 
 
 func _test_resources() -> void:
@@ -492,7 +517,7 @@ func _test_build_menu(main: Node) -> void:
 	p.inventory.add("regolith", 3)
 	var lines := Buildings.cost_lines("crate", p.inventory)
 	check(lines.size() == 1 and lines[0].have == 3 and lines[0].need == 8 and not lines[0].ok, "cost lines show have and need and flag a shortage")
-	check(Buildings.missing_text("crate", p.inventory) == "Need 5 more Regolith", "missing_text names the shortfall")
+	check(Buildings.missing_text("crate", p.inventory) == "Need 5 more Rock", "missing_text names the shortfall")
 	p.inventory.add("regolith", 5)
 	check(Buildings.cost_lines("crate", p.inventory)[0].ok and Buildings.missing_text("crate", p.inventory) == "", "costs update live as the inventory changes")
 	p.inventory = inv_before
@@ -661,7 +686,7 @@ func _test_placement(main: Node) -> void:
 	check(p.ghost_error() == "" and p.ghost_valid(), "a free cell with enough regolith gives a valid ghost")
 	var poor := p.inventory
 	p.inventory = Inventory.new(8)
-	check(p.ghost_error() == "Need 8 more Regolith" and not p.ghost_valid(), "a missing cost makes the ghost invalid and says why")
+	check(p.ghost_error() == "Need 8 more Rock" and not p.ghost_valid(), "a missing cost makes the ghost invalid and says why")
 	p.inventory = poor
 	# A mouse cell far away falls back to the facing cell; a near one wins.
 	var here := world.cell_of(p.global_position)
@@ -2516,14 +2541,14 @@ func _test_goals() -> void:
 	for i in 10:
 		world.deposit_mined.emit(Vector2i.ZERO, "regolith")
 	check(tracker.is_done("mine_regolith") and finished == ["mine_regolith"], "mining 10 regolith ticks goal 1")
-	check(hud.goal_overlay.toast_text() == "Goal done: Mine 10 regolith", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
+	check(hud.goal_overlay.toast_text() == "Goal done: Mine 10 rock", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
 	check(tracker.day_done("mine_regolith") == 1, "the log records the day a goal was done")
 
 	var before: int = pod.storage.count("regolith")
 	var smelter_cell := _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-4, 3))
 	var smelter := world.place_building("smelter", smelter_cell) as Machine
 	check(tracker.is_done("build_smelter") and pod.storage.count("regolith") == before + 4, "building a smelter ticks goal 3 and pays 4 regolith into the crash pod")
-	check(hud.goal_overlay.toasts.size() == 2 and "+4 regolith" in hud.goal_overlay.toasts[1].text, "the toast names the reward")
+	check(hud.goal_overlay.toasts.size() == 2 and "+4 rock" in hud.goal_overlay.toasts[1].text, "the toast names the reward")
 	var made: Array = []
 	world.item_made.connect(func(item: String, n: int) -> void: made.append([item, n]))
 	smelter.recipe = "iron_plate"
@@ -3730,7 +3755,7 @@ func _test_build_menu_model() -> void:
 	check(not "drill" in ids and not "solar" in ids and not "shore_pump" in ids, "buildings that need plates wait until a plate was seen")
 	check(not "silo" in ids and not "battery" in ids and not "refinery" in ids, "later buildings stay hidden until their item is seen")
 	var entry: Dictionary = menu.entries()[ids.find("crate")]
-	check(not entry.affordable and entry.missing == "Need 8 more Regolith", "an unaffordable entry says what is missing")
+	check(not entry.affordable and entry.missing == "Need 8 more Rock", "an unaffordable entry says what is missing")
 	p.inventory.add("regolith", 8)
 	entry = menu.entries()[menu.card_ids().find("crate")]
 	check(entry.affordable and entry.missing == "", "the same entry is affordable once the items are there")
@@ -3999,6 +4024,87 @@ func _test_first_minutes() -> void:
 	await get_tree().process_frame
 
 
+## Status lamps above machines (#368): 18-cell cap, single MultiMesh batch, distinct shapes, blue OUTPUT_FULL, <= 1s update, zero node allocations.
+func _test_status_lamps(main: Node) -> void:
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	check(lamps != null, "main wires StatusLamps")
+	check(StatusLamps.MAX_RADIUS_CELLS == 18.0, "status lamps are limited to 18 cells")
+	check(lamps.get_child_count() == 1 and lamps.batch_node() is MultiMeshInstance3D, "status lamps use one batched MultiMeshInstance3D draw")
+
+	var shapes := {}
+	var tiles := {}
+	var all_states := [
+		Building.State.RUNNING,
+		Building.State.NO_INPUT,
+		Building.State.OUTPUT_FULL,
+		Building.State.NO_POWER,
+		Building.State.IDLE,
+	]
+	for st: Building.State in all_states:
+		shapes[StatusLamps.state_shape(st)] = true
+		tiles[StatusLamps.state_tile(st)] = true
+	check(shapes.size() == 5 and tiles.size() == 5, "all five lamp states have distinct shapes and atlas tiles")
+	var out_col := StatusLamps.state_color(Building.State.OUTPUT_FULL)
+	check(out_col.b > out_col.r and out_col.b > out_col.g, "OUTPUT_FULL lamp colour is blue (not red)")
+
+	var prev_zoom: float = main.camera.zoom
+	var prev_base_zoom: float = main.camera.base_zoom
+	var prev_ratio := world.power.ratio
+	var prev_speed := GameClock.speed_index
+	GameClock.set_speed_index(1)
+	main.camera.base_zoom = 1.25
+	main.camera.snap_to_target()
+
+	var focus_cell := world.cell_of(main.camera.focus_px())
+	var near_cell := _free_cell_near(world, focus_cell + Vector2i(3, 0), [])
+	var far_cell := _free_cell_near(world, focus_cell + Vector2i(24, 0), [near_cell])
+	var near_sm := world.place_building("smelter", near_cell) as Machine
+	var far_sm := world.place_building("smelter", far_cell) as Machine
+	world.power.ratio = 1.0
+	near_sm.recipe = ""
+	lamps.refresh()
+
+	check(lamps.lamp_state_for(near_sm) == Building.State.IDLE, "lamp shows nearby machine within 18 cells")
+	check(lamps.lamp_state_for(far_sm) == -1, "lamp skips machine beyond 18 cells")
+	check(lamps.batch_node().visible and main.camera.zoom == 1.25, "lamps are visible at zoom 1.25")
+
+	var children_before := lamps.get_child_count()
+	near_sm.recipe = "iron_plate"
+	near_sm.inputs.clear()
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.NO_INPUT, "lamp updates to NO_INPUT within 1 game second")
+
+	near_sm.inputs["iron_ore"] = 2
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.RUNNING, "lamp updates to RUNNING within 1 game second")
+
+	near_sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.OUTPUT_FULL, "lamp updates to OUTPUT_FULL within 1 game second")
+
+	world.power.ratio = 0.0
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.NO_POWER, "lamp updates to NO_POWER within 1 game second")
+	check(lamps.get_child_count() == children_before, "lamp updates allocate no extra child nodes")
+
+	var view_cam: Camera3D = main.get_viewport().get_camera_3d()
+	var lamp_rects := lamps.screen_rects(view_cam)
+	check(lamp_rects.size() == lamps.visible_lamp_count() and not lamp_rects.is_empty(), "every drawn lamp has a screen rect for tag layout")
+	var on_lamp: Array[Rect2] = [Rect2(lamp_rects[0].get_center() - Vector2(40, 10), Vector2(80, 20))]
+	var moved := TagLayout.resolve(on_lamp, lamp_rects, Rect2(-10000, -10000, 20000, 20000))
+	check(not TagLayout.blocked(moved[0], [] as Array[Rect2], lamp_rects), "a tag over a status lamp is moved clear of it")
+	check(main.hud.status_lamps == lamps, "the HUD lays its tags out around the status lamps")
+
+	world.remove_building(near_cell)
+	world.remove_building(far_cell)
+	world.power.ratio = prev_ratio
+	GameClock.set_speed_index(prev_speed)
+	main.camera.base_zoom = prev_base_zoom
+	main.camera.zoom = prev_zoom
+	lamps.refresh()
+
+
 ## The top-centre pill (#160): speed highlight, short power, clicks, and the status toasts.
 func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	var toast := Rect2(830.5, 96.3125, 350.0, 42.0)
@@ -4249,7 +4355,7 @@ func _test_build_from_storage() -> void:
 	crate.storage.add("regolith", 10)
 	p.start_placing("_c10")
 	p.cursor_cell = far
-	check(p.ghost_error() == "Need 6 more Regolith (no crate or silo within 10 cells has enough)",
+	check(p.ghost_error() == "Need 6 more Rock (no crate or silo within 10 cells has enough)",
 		tag + "11 cells from the only crate fails and says why (%s)" % p.ghost_error())
 	p.place_here()
 	check(world.building_at(far) == null and p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 10,
@@ -6254,6 +6360,68 @@ func _test_gear() -> void:
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _test_build_ghost_cost() -> void:
+	# 1. Compact have/need formatting: missing items colored red/coral, affordable items neutral/bright.
+	var parts := BuildGhost.format_cost_parts({"iron_plate": 4, "wood": 2}, func(id: String) -> int:
+		return 2 if id == "iron_plate" else 3)
+	check(parts.size() == 2, "ghost cost lists all required ingredients")
+	check(parts[0].text == "Iron plate 2/4" and parts[0].missing and parts[0].color == BuildGhost.COST_MISSING,
+		"missing ghost cost item uses have/need format and coral color (%s)" % str(parts[0]))
+	check(parts[1].text == "Wood 3/2" and not parts[1].missing and parts[1].color == BuildGhost.COST_OK,
+		"affordable ghost cost item uses have/need format and neutral color (%s)" % str(parts[1]))
+
+	# 2. Placement hint shows for first 3 placements and hides afterward.
+	var saved_count := GameSettings.buildings_placed
+	var ghost := BuildGhost.new()
+	GameSettings.buildings_placed = 0
+	var show0 := ghost.placement_hint() == BuildGhost.HINT_TEXT
+	GameSettings.buildings_placed = 2
+	var show2 := ghost.placement_hint() == BuildGhost.HINT_TEXT
+	GameSettings.buildings_placed = 3
+	var hide3 := ghost.placement_hint() == ""
+	GameSettings.buildings_placed = saved_count
+	ghost.free()
+	check(show0 and show2 and hide3,
+		"ghost placement hint shows for first 3 placements and hides at 3+ (%s %s %s)" % [show0, show2, hide3])
+
+	# 3. TagLayout keeps ghost tag clear of bottom dock and nearby building tag with zero overlap.
+	var view := Vector2(1600.0, 900.0)
+	var dock := TagLayout.dock_rect(view, BuildMenu.DOCK_H, BuildMenu.BOTTOM)
+	var building_tag := Rect2(740.0, dock.position.y - 30.0, 120.0, 26.0)
+	var ghost_tag := Rect2(720.0, dock.position.y - 10.0, 180.0, 56.0)
+	var laid := TagLayout.resolve([building_tag, ghost_tag], [dock], Rect2(Vector2.ZERO, view))
+	check(not laid[1].intersects(dock) and not laid[1].intersects(laid[0]),
+		"ghost tag clears bottom dock and nearby building tag (%s, %s, %s)" % [laid[0], laid[1], dock])
+
+
+func _test_recipe_helpers() -> void:
+	print("Recipe helpers")
+	var circuit := Recipes.raw_needs("circuit")
+	check(
+		circuit == {"copper_ore": 2, "gold_ore": 2, "regolith": 2, "salt": 1},
+		"raw_needs(circuit) expands nested recipes with batch ceiling (%s)" % [circuit]
+	)
+	var circuit_2 := Recipes.raw_needs("circuit", 2)
+	check(
+		circuit_2 == {"copper_ore": 3, "gold_ore": 4, "regolith": 4, "salt": 2},
+		"raw_needs(circuit, 2) shares copper_wire batch output (%s)" % [circuit_2]
+	)
+	check(
+		Recipes.raw_needs("circuit", 1, {"circuit": true}) == {"circuit": 1}
+		and Recipes.raw_needs("circuit", 1, {"copper_wire": true}) == {"copper_wire": 3, "gold_ore": 2, "regolith": 2, "salt": 1}
+		and Recipes.raw_needs("iron_ore", 5) == {"iron_ore": 5}
+		and Recipes.raw_needs("circuit", 0) == {},
+		"raw_needs handles cycles, raw items, and non-positive counts"
+	)
+	var glass_users := Recipes.used_in("glass")
+	check(
+		glass_users == ["circuit", "hull_panel", "focus_lens"]
+		and Recipes.used_in("iron_ore") == ["iron_plate"]
+		and Recipes.used_in("tool_mk3").is_empty(),
+		"used_in returns every recipe using an item in table order (%s)" % [glass_users]
+	)
 
 
 func _test_colour_grades() -> void:
