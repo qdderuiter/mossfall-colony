@@ -99,10 +99,10 @@ What the bot does differently from the first ten minutes:
 
 | Step | Day and time |
 | --- | --- |
-| Collection tour | day 2 10:00 to day 3 18:00 |
-| Fabricator / refinery | day 3 21:22 / 23:05 |
-| 2 habitats / grow dome / wind turbine / vein extractor | day 4 01:34 to 18:07 |
-| Signal spire built | day 5 10:08 |
+| Collection tour | day 2 10:00 to day 3 19:00 |
+| Fabricator / refinery | day 3 22:20 / day 4 00:03 |
+| 2 habitats / grow dome / wind turbine / vein extractor | day 4 02:33 to 18:28 |
+| Signal spire built | day 5 09:55 |
 | All 33 parts delivered | day 7 06:13 |
 | **Signal sent** | **day 9** (charging took a little over the nominal 2 days) |
 
@@ -137,3 +137,7 @@ spire stands, because chapter 6 opens only after chapter 5.
   By the same geometry a 2x2 building is blocked when facing left or up.
 - **Suggested fix:** when the cursor is not mouse-aimed, have `ghost_anchor` shift the footprint along `facing`
   so that its near edge, not its middle, is on `target_cell`.
+
+The ten-minute run fails one budget on `main` as of 2026-12-19, without the spire mode: the bonfire card is
+affordable 556 s after it shows up (budget 420 s), because the bot never gathers wood. The first two minutes,
+which the main test runner plays, do not check card budgets.
