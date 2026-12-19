@@ -6,9 +6,14 @@ on:
     types: [opened, edited, synchronize, reopened]
   workflow_dispatch:
 
+concurrency:
+  group: repo-hygiene-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   issues: read
+  pull-requests: read
 
 jobs:
   conventional-pr:
@@ -32,16 +37,18 @@ jobs:
           echo "Conventional Commit PR title OK."
 
   hygiene:
+    if: github.event_name != 'pull_request' || github.event.action != 'edited'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
       - name: Check for scratch screenshots or Python bytecode
         if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          bad=$(git diff --name-only --diff-filter=ACMR "origin/${{ github.base_ref }}...HEAD" | grep -E '(^|/)tmp_.*\.png(\.import)?$|(^|/)__pycache__/|\.pyc$' || true)
+          bad=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[] | select(.status != "removed") | .filename' \
+            | grep -E '(^|/)tmp_.*\.png(\.import)?$|(^|/)__pycache__/|\.pyc$' || true)
           if [ -n "$bad" ]; then
             echo "::error::Scratch screenshots or Python bytecode committed in this PR:"
             echo "$bad"
@@ -52,8 +59,9 @@ jobs:
       - name: Warn on open issues missing routing labels
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          gh issue list --repo "${{ github.repository }}" --state open --limit 300 --json number,title,labels > issues.json
+          gh issue list --repo "$REPO" --state open --limit 300 --json number,title,labels > issues.json
           python3 - <<'EOF'
           import json
           issues = json.load(open("issues.json", encoding="utf-8"))

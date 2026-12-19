@@ -2,6 +2,9 @@ name: Update Changelog
 
 # Generates a concise Unreleased CHANGELOG.md from Conventional Commits on main.
 # Opens/updates one rolling PR (chore/changelog) — no tags, no version bumps, no GitHub Releases until MVP.
+# Tip: set a fine-grained PAT secret named CHANGELOG_TOKEN (contents:write, pull-requests:write) so
+# the rolling PR triggers pull_request CI checks required by Protect main. Without it, the changelog
+# still publishes to the workflow run Step Summary and updates chore/changelog.
 on:
   push:
     branches: [main]
@@ -9,7 +12,7 @@ on:
 
 concurrency:
   group: changelog-update
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -25,13 +28,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          token: ${{ secrets.CHANGELOG_TOKEN || github.token }}
 
       - name: Generate Unreleased CHANGELOG.md
         env:
           REPO: ${{ github.repository }}
         run: |
           python3 - <<'EOF'
-          import datetime, os, pathlib, re, subprocess
+          import os, pathlib, re, subprocess
 
           repo = os.environ["REPO"]
           raw = subprocess.check_output(
@@ -107,7 +111,8 @@ jobs:
 
       - name: Open or update rolling changelog PR
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.CHANGELOG_TOKEN || github.token }}
+          HAS_CUSTOM_TOKEN: ${{ secrets.CHANGELOG_TOKEN != '' }}
         run: |
           if [ -z "$(git status --porcelain -- CHANGELOG.md)" ]; then
             echo "CHANGELOG.md unchanged."
@@ -120,10 +125,14 @@ jobs:
           git add CHANGELOG.md
           git commit -m "chore(docs): update CHANGELOG.md"
           git push --force-with-lease origin "$BRANCH"
+          NOTE=""
+          if [ "$HAS_CUSTOM_TOKEN" != "true" ]; then
+            NOTE=$'\n\n_Note: opened with default `GITHUB_TOKEN`, so `pull_request` CI checks did not auto-trigger. Add a `CHANGELOG_TOKEN` secret to trigger checks automatically for `Protect main`._'
+          fi
           if gh pr view "$BRANCH" --json number >/dev/null 2>&1; then
             echo "Updated existing rolling changelog PR."
           else
             gh pr create --base main --head "$BRANCH" \
               --title "chore(docs): update CHANGELOG.md" \
-              --body "Auto-generated \`CHANGELOG.md\` summary of recent commits on \`main\` (no release/tag until MVP)."
+              --body "Auto-generated \`CHANGELOG.md\` summary of recent commits on \`main\` (no release/tag until MVP).${NOTE}"
           fi
