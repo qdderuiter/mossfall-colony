@@ -5614,11 +5614,14 @@ func _test_mining_juice() -> void:
 	var steps_ok := is_equal_approx(chime.next_pitch(), 1.0)
 	for s in range(1, PickupChime.MAX_SEMITONES + 1):
 		chime.advance(0.25)
-		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(chime.next_pitch(), pow(2.0, float(s) / 12.0))
+		var ps := chime.next_pitch()
+		steps_ok = steps_ok and chime.semitones == s and is_equal_approx(ps, pow(2.0, float(s) / 12.0))
 	chime.advance(0.2)
-	steps_ok = steps_ok and chime.semitones == PickupChime.MAX_SEMITONES
+	var p_cap := chime.next_pitch()
+	steps_ok = steps_ok and chime.semitones == PickupChime.MAX_SEMITONES and is_equal_approx(p_cap, pow(2.0, float(PickupChime.MAX_SEMITONES) / 12.0))
 	chime.advance(PickupChime.RESET_IDLE)
-	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(chime.next_pitch(), 1.0)
+	var p_reset := chime.next_pitch()
+	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(p_reset, 1.0)
 	check(steps_ok, tag + "chime steps +1 semitone up to +7 and resets after idle")
 	chime.free()
 
