@@ -3,6 +3,7 @@ name: Repo hygiene
 on:
   pull_request:
     branches: [main]
+    types: [opened, edited, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
@@ -10,6 +11,26 @@ permissions:
   issues: read
 
 jobs:
+  conventional-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate Conventional Commit PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          echo "PR title: $PR_TITLE"
+          echo "Head branch: $HEAD_REF"
+          if ! echo "$PR_TITLE" | grep -qE '^(feat|fix|chore|docs|test|refactor|perf|ci|build|style|revert)(\([a-zA-Z0-9_./-]+\))?!?: .+'; then
+            echo "::error::PR title must follow Conventional Commits format, e.g. 'feat(power): add pole link range' or 'fix(save): guard missing slot'."
+            exit 1
+          fi
+          if ! echo "$HEAD_REF" | grep -qE '^(feat|fix|chore|docs|test|refactor|perf|ci|build|style|revert|release-please)/'; then
+            echo "::warning::Branch '$HEAD_REF' does not use a conventional prefix (feat/, fix/, chore/, docs/, test/, refactor/, perf/, ci/)."
+          fi
+          echo "Conventional Commit PR title OK."
+
   hygiene:
     runs-on: ubuntu-latest
     steps:

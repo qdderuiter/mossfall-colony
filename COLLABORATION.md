@@ -53,10 +53,13 @@ For a manual setup, `powershell -NoProfile -File tools/setup-agents.ps1` prepare
 
 Because this repository is public, **free GitHub Actions (`ubuntu-latest`)** handles parallel multi-agent compute instead of queueing on the owner's PC:
 
-- **`.github/workflows/godot-tests.yml`** — runs Godot `4.8-stable` Linux headless `--import` and `tests/test_runner.tscn` on every PR and push to `main`, `claude/**`, `gemini/**`, or `codex/**` (plus manual `workflow_dispatch` with optional `area`). Uploads the full log as an artifact.
+- **`.github/workflows/godot-tests.yml`** — runs Godot `4.8-stable` Linux headless `--import` and `tests/test_runner.tscn` on every PR and push to `main` (parallel `core`/`features` matrix; `art` runs on `main` and asset/shader PRs; manual `workflow_dispatch` supports choosing any tier). Uploads logs as artifacts.
 - **`.github/workflows/blender-export.yml`** — runs headless `python tools/blender/export_glb.py --asset <group>` (via `bpy`, `pillow`, `numpy`) when `tools/blender/**` changes or on manual dispatch, uploading exported `.glb` files as artifacts.
 - **`.github/workflows/godot-screenshots.yml`** — manual `workflow_dispatch` sanity captures via `xvfb-run` + Mesa `lavapipe` (software Vulkan). Good for layout/regression checks; lighting/AA can differ from hardware RX 6650 XT and **never** use software captures for FPS (`#283` stays local).
-- **`.github/workflows/repo-hygiene.yml`** — blocks committed `tmp_*.png*` / `__pycache__/` / `*.pyc` on PRs and warns on open non-tracker issues missing routing labels.
+- **`.github/workflows/repo-hygiene.yml`** — validates **Conventional Commit PR titles** (and warns on non-conventional branch names), blocks committed `tmp_*.png*` / `__pycache__/` / `*.pyc` on PRs, and warns on open non-tracker issues missing routing labels.
+- **`.github/workflows/release.yml`** — runs `release-please` on `main` using `VERSION` and `.release-please-manifest.json` (`0.1.0`), automatically opening/updating a SemVer Release PR and generating `CHANGELOG.md`, git tags, and GitHub Releases when merged.
+
+**Branch, commit & merge convention:** never push directly to `main`. Branch from `origin/main` as `<type>/<slug>` (`feat/`, `fix/`, `chore/`, `docs/`, `test/`, `refactor/`, `perf/`, `ci/`), write Conventional Commits (`feat(power): ...`, `fix(save): ...`, `chore(ci): ...`), and **squash-merge** PRs into `main` so SemVer bumps and `CHANGELOG.md` stay clean.
 
 **Default agent flow:** edit in your worktree → push branch / open PR → let CI run in parallel → Haiku reviewer checks the CI run and artifacts directly. Use `powershell -NoProfile -File tools/local-compute.ps1` only for local playtesting, `#283` hardware FPS checks, final visual sign-off, or reproducing a CI failure. Its machine-wide lock and dynamic 80% CPU/RAM cap keep the owner's PC responsive when local runs are needed.
 
@@ -83,7 +86,7 @@ If unspecified, use `logic` for invisible changes and `visual` for visible ones.
 
 - The author opens the PR and stops. A separate Direct Claude Haiku 5.5 reviewer at medium checks the diff, acceptance, evidence, and mergeability. For images, start with UI After or visual After at 1.25× and inspect other shots if needed.
 - Reuse the author's passing CI run (or local run) when it names the tested head and intervening `main` changes touch none of the PR files. Otherwise rerun via CI (`workflow_dispatch` or rebase) before holding the local Godot slot.
-- Reviewer posts `APPROVED` or `CHANGES NEEDED` with reasons. On approval, use a merge commit and remove `status:review` and the ticket worktree. If evidence or checks cannot be verified, keep the PR open. Coordinator fixes minor findings and requests a fresh review. Larger fixes go back to the author. Reviewer approval does not replace the owner's mockup gate.
+- Reviewer posts `APPROVED` or `CHANGES NEEDED` with reasons. On approval, use a **squash merge** (keeps Conventional Commit PR title as the `main` commit for `release-please` SemVer/CHANGELOG) and remove `status:review` and the ticket worktree. If evidence or checks cannot be verified, keep the PR open. Coordinator fixes minor findings and requests a fresh review. Larger fixes go back to the author. Reviewer approval does not replace the owner's mockup gate.
 - Run the full suite on `main` every five merges. If it fails, bisect those five merges.
 
 ## Model contract
