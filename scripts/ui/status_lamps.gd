@@ -84,6 +84,10 @@ var _last_states := {}  # machine instance_id -> Building.State
 var _focus_fallback := Vector2.ZERO
 
 
+func _ready() -> void:
+	add_to_group("status_lamps")
+
+
 func setup(p_world: World, p_terrain: TerrainView, p_camera: CameraRig = null) -> void:
 	world = p_world
 	terrain = p_terrain
@@ -97,10 +101,41 @@ func setup(p_world: World, p_terrain: TerrainView, p_camera: CameraRig = null) -
 func set_lamps_enabled(on: bool) -> void:
 	enabled = on
 	if _mmi != null:
-		_mmi.visible = enabled and _mm.visible_instance_count > 0
-	if enabled:
+		_mmi.visible = _lamps_active() and _mm.visible_instance_count > 0
+	if _lamps_active():
 		_refresh_age = REFRESH_INTERVAL
 		refresh()
+	else:
+		if _mm != null:
+			_mm.visible_instance_count = 0
+		_last_states.clear()
+		_refresh_age = REFRESH_INTERVAL
+
+
+func _lamps_active() -> bool:
+	return enabled and GameSettings.machine_lamps
+
+
+## Returns screen-space bounding rects for all currently visible status lamps.
+func screen_rects(cam: Camera3D, view: Rect2 = Rect2()) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if cam == null or not _lamps_active() or _mm == null:
+		return out
+	var count := _mm.visible_instance_count
+	var half := LAMP_SIZE_M * 0.5
+	for i in count:
+		var pos3 := _mm.get_instance_transform(i).origin
+		if cam.is_position_behind(pos3):
+			continue
+		var center := cam.unproject_position(pos3)
+		var top := cam.unproject_position(pos3 + cam.global_basis.y * half)
+		var right := cam.unproject_position(pos3 + cam.global_basis.x * half)
+		var hw := maxf(absf(right.x - center.x), 8.0)
+		var hh := maxf(absf(top.y - center.y), 8.0)
+		var r := Rect2(center - Vector2(hw, hh), Vector2(hw * 2.0, hh * 2.0))
+		if view.size == Vector2.ZERO or r.intersects(view):
+			out.append(r)
+	return out
 
 
 func visible_lamp_count() -> int:
@@ -120,8 +155,12 @@ func batch_node() -> MultiMeshInstance3D:
 func _process(delta: float) -> void:
 	if world == null or _mm == null:
 		return
-	if not enabled:
-		_mmi.visible = false
+	if not _lamps_active():
+		if _mmi.visible or _mm.visible_instance_count > 0:
+			_mm.visible_instance_count = 0
+			_last_states.clear()
+			_mmi.visible = false
+		_refresh_age = REFRESH_INTERVAL
 		return
 	_refresh_age += GameClock.scaled(delta)
 	if _refresh_age >= REFRESH_INTERVAL:
@@ -133,9 +172,11 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	if world == null or _mm == null:
 		return
-	if not enabled:
+	if not _lamps_active():
 		_mm.visible_instance_count = 0
+		_last_states.clear()
 		_mmi.visible = false
+		_refresh_age = REFRESH_INTERVAL
 		return
 
 	var focus := _focus_px()

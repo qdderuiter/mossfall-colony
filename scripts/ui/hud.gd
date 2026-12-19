@@ -739,15 +739,19 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 	for t in _queued_tags:
 		var size := font.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(TAG_FONT * t.scale))
 		wanted.append(_tag_box(size, t.at))
-	var heads: Array[Rect2] = []
+	var view := get_viewport().get_visible_rect()
+	var obstacles: Array[Rect2] = []
 	for p in players:
 		var head := cam.unproject_position(Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position) + HEAD_M))
-		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
-	var laid := TagLayout.resolve(wanted, heads, get_viewport().get_visible_rect())
+		obstacles.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
+	for node in get_tree().get_nodes_in_group("status_lamps"):
+		if node is StatusLamps:
+			obstacles.append_array((node as StatusLamps).screen_rects(cam, view))
+	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
 	for i in _queued_tags.size():
 		var t: Dictionary = _queued_tags[i]
-		if t.optional and TagLayout.blocked(laid[i], drawn, heads):
+		if t.optional and TagLayout.blocked(laid[i], drawn, obstacles):
 			continue
 		drawn.append(laid[i])
 		_paint_tag(t.text, laid[i], t.accent, t.scale, t.alpha)
