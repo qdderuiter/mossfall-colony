@@ -72,6 +72,7 @@ var stats_panel: StatsPanel
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
 var juice: Juice
+var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
 
 
 ## The full help text; the smelter line is built from the building data so its cost never goes stale.
@@ -79,7 +80,7 @@ func help_text() -> String:
 	return HELP_HEAD + _smelter_help_line() + "\n" + HELP_TAIL
 
 
-## "Smelter: B, Make group  15 Regolith + 5 Iron ore", from the smelter definition.
+## "Smelter: B, Make group  15 Rock + 5 Iron ore", from the smelter definition.
 func _smelter_help_line() -> String:
 	var cat := Buildings.category_of("smelter")
 	var parts: Array[String] = []
@@ -636,7 +637,7 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 			var link_hint: String = g.link_hint()
 			text += "  " + link_hint if link_hint != "" else ""
 		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
-		_queue_tag(text, cam.unproject_position(g.tag_position()), col)
+		_queue_tag(text, cam.unproject_position(g.tag_position()), col, 1.0, 1.0, false, g.cost_parts(), g.placement_hint())
 
 
 ## "  -  Space: take ..." for the building a player faces ("" for anything else or while a panel is open).
@@ -667,8 +668,8 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 
 ## Remembers a world tag; `_flush_tags` draws them all so they can be kept apart.
 ## `optional` tags (always-on names) are dropped when no free spot is found, instead of overlapping.
-func _queue_tag(text: String, at: Vector2, accent: Color, scale := 1.0, alpha := 1.0, optional := false) -> void:
-	_queued_tags.append({"text": text, "at": at, "accent": accent, "scale": scale, "alpha": alpha, "optional": optional})
+func _queue_tag(text: String, at: Vector2, accent: Color, scale := 1.0, alpha := 1.0, optional := false, cost_parts: Array[Dictionary] = [], hint := "") -> void:
+	_queued_tags.append({"text": text, "at": at, "accent": accent, "scale": scale, "alpha": alpha, "optional": optional, "cost_parts": cost_parts, "hint": hint})
 
 
 ## Always-on names: the nearest NAMES_CAP things on screen (buildings first, then deposits, trees, items),
@@ -733,26 +734,46 @@ func _scan_near_names(world: World) -> Array[Dictionary]:
 	return out
 
 
-## Lays the queued tags out (no overlaps, clear of the players' heads) and draws them.
+## Lays the queued tags out (no overlaps, clear of the players' heads and status lamps) and draws them.
 func _flush_tags(cam: Camera3D, world: World) -> void:
 	var font := ThemeDB.fallback_font
 	var wanted: Array[Rect2] = []
 	for t in _queued_tags:
-		var size := font.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(TAG_FONT * t.scale))
+		var fs := roundi(TAG_FONT * t.scale)
+		var size := _tag_content_size(font, t.text, fs, t.cost_parts, t.hint)
 		wanted.append(_tag_box(size, t.at))
+	var view := get_viewport().get_visible_rect()
 	var heads: Array[Rect2] = []
 	for p in players:
 		var head := cam.unproject_position(Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position) + HEAD_M))
 		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
-	var laid := TagLayout.resolve(wanted, heads, get_viewport().get_visible_rect())
+	var obstacles: Array[Rect2] = heads.duplicate()
+	if status_lamps != null:
+		obstacles.append_array(status_lamps.screen_rects(cam))
+	if players.any(func(p: Player) -> bool: return p.build_state != Player.BuildState.NONE):
+		obstacles.append(TagLayout.dock_rect(view.size, BuildMenu.DOCK_H, BuildMenu.BOTTOM))
+	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
 	for i in _queued_tags.size():
 		var t: Dictionary = _queued_tags[i]
-		if t.optional and TagLayout.blocked(laid[i], drawn, heads):
+		if t.optional and TagLayout.blocked(laid[i], drawn, obstacles):
 			continue
 		drawn.append(laid[i])
-		_paint_tag(t.text, laid[i], t.accent, t.scale, t.alpha)
+		_paint_tag(t.text, laid[i], t.accent, t.scale, t.alpha, t.cost_parts, t.hint)
 	_queued_tags.clear()
+
+
+func _tag_content_size(font: Font, text: String, fs: int, cost_parts: Array[Dictionary], hint: String) -> Vector2:
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var h := font.get_height(fs)
+	if not cost_parts.is_empty():
+		var cost_text := "  ".join(cost_parts.map(func(c: Dictionary) -> String: return c.text))
+		w = maxf(w, font.get_string_size(cost_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1).x)
+		h += font.get_height(fs - 1) + 2.0
+	if hint != "":
+		w = maxf(w, font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x)
+		h += font.get_height(fs - 2) + 2.0
+	return Vector2(w, h)
 
 
 ## The pill rectangle for a text of `size` whose bottom middle is `at`.
@@ -767,13 +788,32 @@ func _draw_tag(text: String, at: Vector2, accent: Color) -> void:
 	_paint_tag(text, _tag_box(size, at), accent)
 
 
-## Draws the pill into `box`.
-func _paint_tag(text: String, box: Rect2, accent: Color, scale := 1.0, alpha := 1.0) -> void:
+## Draws the pill into `box`, with optional colored `have/need` cost items and controls hint below the title.
+func _paint_tag(text: String, box: Rect2, accent: Color, scale := 1.0, alpha := 1.0, cost_parts: Array[Dictionary] = [], hint := "") -> void:
 	var font := ThemeDB.fallback_font
 	var sb := _glass(8, 0.7 * alpha, accent * Color(1, 1, 1, 0.5 * alpha))
 	sb.shadow_size = 0
 	_panel.draw_style_box(sb, box)
-	_panel.draw_string(font, box.position + Vector2(8.0, box.size.y - 7.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(TAG_FONT * scale), Color(0.94, 0.98, 1.0, alpha))
+	var fs := roundi(TAG_FONT * scale)
+	if cost_parts.is_empty() and hint == "":
+		_panel.draw_string(font, box.position + Vector2(8.0, box.size.y - 7.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.94, 0.98, 1.0, alpha))
+		return
+	var y := box.position.y + 3.0 + font.get_ascent(fs)
+	_panel.draw_string(font, Vector2(box.position.x + 8.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.94, 0.98, 1.0, alpha))
+	y += font.get_descent(fs) + 2.0
+	if not cost_parts.is_empty():
+		var cfs := fs - 1
+		var cy := y + font.get_ascent(cfs)
+		var cx := box.position.x + 8.0
+		var sep_w := font.get_string_size("  ", HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
+		for i in cost_parts.size():
+			var c: Dictionary = cost_parts[i]
+			_panel.draw_string(font, Vector2(cx, cy), c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(c.color, alpha))
+			cx += font.get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x + sep_w
+		y += font.get_height(cfs) + 2.0
+	if hint != "":
+		var hfs := fs - 2
+		_panel.draw_string(font, Vector2(box.position.x + 8.0, y + font.get_ascent(hfs)), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hfs, Color(0.75, 0.85, 0.92, 0.85 * alpha))
 
 
 ## Recipe picker for the machine a player is using: pick with Q/R or up/down, Space to choose.

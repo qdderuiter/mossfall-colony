@@ -10,6 +10,8 @@ enum Region { OCEAN, LAKE, SHORE, RED_PLAINS, JUNGLE, HIGHLANDS }
 const SIZE := 256
 const JITTER_COUNT := 8  # must equal World.JITTERS.size()
 const SPAWN_CLEAR := 3.0  # cells around the crash site that stay empty
+const START_SIGHT_RADIUS := 10.0  # rock this close to the crash site is visible on landing, cells
+const START_SIGHT_ROCKS := 2  # regolith deposits guaranteed within START_SIGHT_RADIUS
 const BUCKET := 13  # spatial hash cell size for cluster centres (>= the largest spacing)
 ## Per region: spacing (cells between cluster centres), open (cluster-field value below which
 ## the land is left as open meadow), recipes, ore weights, singles (chance per open cell).
@@ -470,12 +472,18 @@ func _ensure_start_resources() -> void:
 			var c := spawn_cell + Vector2i(_rng.randi_range(-10, 10), _rng.randi_range(-10, 10))
 			if c.distance_to(spawn_cell) >= 4.0:
 				_add(c, type, 1)
+	# The first goal is mining regolith, so some rock must also be in sight of the pod.
+	tries = 0
+	while _near_spawn("rock", START_SIGHT_RADIUS) < START_SIGHT_ROCKS and tries < 500:
+		tries += 1
+		var offset := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(4.0, START_SIGHT_RADIUS - 1.0)
+		_add(spawn_cell + Vector2i(offset.round()), "rock", 1)
 
 
-func _near_spawn(type: String) -> int:
+func _near_spawn(type: String, radius := 12.0) -> int:
 	var n := 0
 	for c in deposits:
-		if deposits[c].type == type and c.distance_to(spawn_cell) < 12.0:
+		if deposits[c].type == type and c.distance_to(spawn_cell) < radius:
 			n += 1
 	return n
 
