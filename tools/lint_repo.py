@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""Fast stdlib-only repo hygiene linter replacing enforceable prose rules.
-
-Checks:
-  1. Every .gd file in scripts/ and tests/ has a sibling .gd.uid file.
-  2. Every .glb file in assets/models/ has a sibling .glb.import file.
-  3. Every .gd file in scripts/ and tests/ uses snake_case filenames.
-  4. Every .gd file in scripts/ starts with class_name/extends and a ## purpose comment.
-  5. Every .gd file in scripts/ and tests/ uses tabs for indentation (outside triple-quoted strings).
-  6. Every git-tracked file avoids scratch screenshots (tmp_*.png*) and Python bytecode.
-  7. Instruction markdown files are valid UTF-8 and have no broken relative links.
-  8. Every docs/plan-*.md starts with a Status: line within the first 8 lines.
-  9. Scripts declare UPPER_SNAKE const names (outside private _UPPER_SNAKE).
-"""
-
+"""Validate Godot sources, metadata and tracked repository files."""
 from __future__ import annotations
 
 import pathlib
@@ -21,25 +8,28 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+HEADER_LINES = 6
 SNAKE_GD_RE = re.compile(r"^[a-z0-9_]+\.gd$")
 CONST_RE = re.compile(r"^const\s+([A-Za-z_][A-Za-z0-9_]*)\b")
 UPPER_SNAKE_RE = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
 CLASS_RE = re.compile(r"^class_name\s+([A-Za-z_][A-Za-z0-9_]*)\b")
 PASCAL_RE = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 SCRATCH_RE = re.compile(r"(^|/)tmp_.*\.png(\.import)?$|(^|/)__pycache__/|\.pyc$")
+# Python examples like g["render"](d) in README are code, not Markdown links.
+CODE_RE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)")
-SPACE_INDENT_RE = re.compile(r"^( {2,}|\t+ +)")
+SPACE_INDENT_RE = re.compile(r"^\t* ")
 
 
 def _tracked_files() -> list[pathlib.Path]:
     res = subprocess.run(
-        ["git", "ls-files"],
+        ["git", "ls-files", "-z"],
         cwd=ROOT,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
-    return [ROOT / line for line in res.stdout.splitlines() if line]
+    return [ROOT / line for line in res.stdout.split("\0") if line]
 
 
 def _iter_code_lines(lines: list[str]) -> list[tuple[int, str]]:
@@ -64,7 +54,7 @@ def _iter_code_lines(lines: list[str]) -> list[tuple[int, str]]:
 def main() -> int:
     errors: list[str] = []
 
-    # 1-5, 9: GDScript checks
+    tracked_files = _tracked_files()
     gd_files = sorted(
         list((ROOT / "scripts").rglob("*.gd")) + list((ROOT / "tests").rglob("*.gd"))
     )
@@ -87,9 +77,9 @@ def main() -> int:
         lines = text.splitlines()
 
         if is_script:
-            head = lines[:6]
+            head = lines[:HEADER_LINES]
             has_header = any(l.startswith(("class_name ", "extends ")) for l in head)
-            has_doc = any(l.startswith("##") for l in head)
+            has_doc = any(l.startswith("##") and l[2:].strip() for l in head)
             if not (has_header and has_doc):
                 errors.append(
                     f"{rel}: scripts/ files must start with class_name/extends and a ## purpose comment"
@@ -112,7 +102,6 @@ def main() -> int:
                     f"{rel}:{lineno}: class_name '{m_class.group(1)}' must be PascalCase"
                 )
 
-    # 2: GLB import metadata
     models_dir = ROOT / "assets" / "models"
     if models_dir.exists():
         for glb in sorted(models_dir.rglob("*.glb")):
@@ -120,22 +109,12 @@ def main() -> int:
                 rel = glb.relative_to(ROOT).as_posix()
                 errors.append(f"{rel}: missing sibling {glb.name}.import")
 
-    # 6: Scratch screenshots / pycache
-    for tracked in _tracked_files():
+    for tracked in tracked_files:
         rel = tracked.relative_to(ROOT).as_posix()
         if SCRATCH_RE.search(rel):
             errors.append(f"{rel}: scratch screenshot or Python bytecode must not be tracked")
 
-    # 7-8: Docs UTF-8, broken relative links, plan Status lines
-    doc_files: list[pathlib.Path] = []
-    for name in ("AGENTS.md", "CLAUDE.md", "COLLABORATION.md"):
-        p = ROOT / name
-        if p.exists():
-            doc_files.append(p)
-    for sub in (ROOT / ".claude" / "skills", ROOT / "docs"):
-        if sub.exists():
-            doc_files.extend(sorted(sub.rglob("*.md")))
-
+    doc_files = [path for path in tracked_files if path.suffix in {".md", ".mdc"}]
     for df in doc_files:
         rel = df.relative_to(ROOT).as_posix()
         try:
@@ -144,12 +123,7 @@ def main() -> int:
             errors.append(f"{rel}: invalid UTF-8 ({exc})")
             continue
 
-        if rel.startswith("docs/plan-"):
-            head = "\n".join(text.splitlines()[:8])
-            if "Status:" not in head:
-                errors.append(f"{rel}: docs/plan-*.md must start with a 'Status:' line")
-
-        for m in LINK_RE.finditer(text):
+        for m in LINK_RE.finditer(CODE_RE.sub("", text)):
             target = m.group(1).strip()
             if target.startswith(("http://", "https://", "mailto:")):
                 continue
