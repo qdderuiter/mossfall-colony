@@ -80,8 +80,26 @@ func _unhandled_input(event: InputEvent) -> void:
 func _can_rotate() -> bool:
 	if GameSession.menu_open:
 		return false
-	if player != null and (player.panel_machine != null or player.log_open or player.build_state == Player.BuildState.MENU):
+	if player == null:
+		return true
+	if player.panel_machine != null or player.log_open or player.board_open or player.build_state != Player.BuildState.NONE:
 		return false
+	if player.world != null:
+		var cell := player.target_cell
+		if player.world.building_at(cell) != null:
+			return false
+		if not player.world.deposit_at(cell).is_empty():
+			return false
+		if player.world.is_water(cell):
+			return false
+		if player.world.forage.can_pick(cell):
+			return false
+		if player.world.colony.settler_at(cell) != null:
+			return false
+		if player.world.fauna.animal_at(cell) != null:
+			return false
+		if player.buddy != null and player.buddy.is_faced_by(player):
+			return false
 	return true
 
 

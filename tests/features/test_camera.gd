@@ -86,6 +86,34 @@ func run() -> bool:
 	mover.free()
 	rig.free()
 
+	# 5. Rotation yields to Q/E world interactions and open UI states (#227 review fix)
+	var main := await _fresh_run()
+	var w: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cam: CameraRig = main.camera
+	var open_cell := _open_block(w, Vector2i(1, 1), 1)
+	p.target_cell = open_cell
+	p.build_state = Player.BuildState.NONE
+	p.board_open = false
+	p.log_open = false
+	p.panel_machine = null
+	GameSession.menu_open = false
+	check(cam._can_rotate(), "camera rotates on open ground with no UI open")
+	p.board_open = true
+	check(not cam._can_rotate(), "camera rotation suppressed while bulletin board is open")
+	p.board_open = false
+	p.build_state = Player.BuildState.PLACING
+	check(not cam._can_rotate(), "camera rotation suppressed while placing a building")
+	p.build_state = Player.BuildState.NONE
+	var crate := w.place_building("crate", open_cell)
+	check(crate != null and not cam._can_rotate(), "camera rotation suppressed when facing a building")
+	w.remove_building(open_cell)
+	var dep_cell: Vector2i = w.gen.deposits.keys()[0]
+	p.target_cell = dep_cell
+	check(not cam._can_rotate(), "camera rotation suppressed when facing a deposit")
+	main.queue_free()
+	await get_tree().process_frame
+
 	GameSettings.camera_zoom = orig_zoom
 	GameSettings.camera_edge_pan = orig_edge
 	GameSettings.camera_screen_relative_move = orig_rel
