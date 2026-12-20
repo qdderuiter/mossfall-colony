@@ -39,13 +39,41 @@ func _test_event_dialog() -> void:
 		"reopen_last shows the most recent event again")
 	dlg.dismiss()
 
-	# 5. Save/load round trip prevents re-showing seen events.
+	# 4b. Opening while already paused keeps the game paused on dismiss.
+	GameClock.set_speed_index(0)
+	check(dlg.enqueue({"key": "pause_test:1:start", "title": "Paused test", "body": "Stays paused.", "icon": "●"}),
+		"dialog opens while already paused")
+	dlg.dismiss()
+	check(not dlg.is_open and GameClock.speed_index == 0,
+		"dismissing preserves pause when game was already paused")
+	GameClock.set_speed_index(1)
+
+	# 5. Save/load round trip prevents re-showing seen events (including World.snapshot/restore).
 	var saved: Array = JSON.parse_string(JSON.stringify(dlg.to_save()))
 	var dlg2 := EventDialog.new()
 	add_child(dlg2)
 	dlg2.from_save(saved)
 	check(not dlg2.enqueue(ev1) and not dlg2.enqueue(ev2),
 		"shown occurrence keys survive save/load and do not re-trigger")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var dlg3 := EventDialog.new()
+	add_child(dlg3)
+	dlg3.shown_keys = world.weather_dialog_seen
+	check(dlg3.enqueue({"key": "rain:3:start", "title": "Soft rain", "body": "Water everywhere.", "icon": "☁"}),
+		"dialog records occurrence key into world.weather_dialog_seen")
+	dlg3.dismiss()
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	var dlg4 := EventDialog.new()
+	add_child(dlg4)
+	dlg4.shown_keys = world.weather_dialog_seen
+	check(not dlg4.enqueue({"key": "rain:3:start", "title": "Soft rain", "body": "Water everywhere.", "icon": "☁"}),
+		"world.snapshot/restore persists weather_dialog_seen and suppresses repeat dialogs")
+	dlg3.queue_free()
+	dlg4.queue_free()
+	main.queue_free()
 
 	# 6. Weather.dialog_events returns warning/start entries with occurrence keys.
 	var found_warn := false

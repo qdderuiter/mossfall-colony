@@ -116,8 +116,6 @@ func _show_next() -> void:
 		return
 	if not is_open:
 		_prev_speed = GameClock.speed_index
-		if _prev_speed == 0:
-			_prev_speed = 1
 		GameClock.set_speed_index(0)
 		is_open = true
 	current_event = queue.pop_front()
