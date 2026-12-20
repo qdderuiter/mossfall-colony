@@ -1,13 +1,13 @@
 class_name ProductionSim
 extends Node
 ## Headless production simulation: builds scripted bases on seed 42 with direct API calls, runs game
-## time at 5x and checks the pacing targets of docs/plan-production.md section 10.
+## time at 1x and checks the pacing targets of docs/plan-production.md section 10.
 ##   godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60
 ## Exits 0 when every target is met. The 2-minute line run is also part of the main test runner.
 
 const SEED := 42
-const SPEED_INDEX := 4  # 5x
-const FRAME_GAME_SECONDS := 5.0 / 60.0  # game time per frame at 5x and 60 fps
+const SPEED_INDEX := 1  # 1x
+const FRAME_GAME_SECONDS := 1.0 / 60.0  # game time per frame at 1x and 60 fps
 const START_HOUR := 10.0  # the line runs from mid morning
 const HAND_WALK_SECONDS := 60.0  # allowance for walking and placing in the by-hand targets
 const FIRST_PLATE_MAX := 120.0  # game seconds, by hand
