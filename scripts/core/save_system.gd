@@ -6,7 +6,7 @@ class_name SaveSystem
 const SLOTS := 3
 const AUTOSAVE := 0
 const DIR := "user://saves"
-const FORMAT := 1  # version of the save file layout
+const FORMAT := 1  # version of the save file layout; bump it when a change would break older saves
 const MONTHS: Array[String] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 const SECONDS_PER_MINUTE := 60
 
@@ -28,7 +28,7 @@ static func write(slot: int, data: Dictionary) -> Error:
 		return err
 	var full := data.duplicate()
 	full["format"] = FORMAT
-	full["game_version"] = str(ProjectSettings.get_setting("application/config/version", ""))
+	full["game_version"] = GameVersion.text()
 	full["saved_at"] = int(Time.get_unix_time_from_system())
 	var path := slot_path(slot)
 	var tmp := path + ".tmp"
@@ -49,8 +49,10 @@ static func read(slot: int) -> Dictionary:
 	if json.parse(FileAccess.get_file_as_string(path)) != OK:
 		return {}
 	var data = json.data
-	if not data is Dictionary or not data.has("format") or not data.get("world") is Dictionary:
+	if not data is Dictionary or not data.get("world") is Dictionary:
 		return {}
+	if not data.has("format"):
+		data["format"] = FORMAT  # saves from before the format field was added share layout 1
 	return data
 
 

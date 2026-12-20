@@ -97,6 +97,24 @@ func _test_save() -> void:
 	await get_tree().process_frame
 
 
+## A save with a format field reads back as written; one without it (older build) reads as layout 1.
+func _test_format_field(data: Dictionary) -> void:
+	var with_format := data.duplicate()
+	with_format["format"] = SaveSystem.FORMAT
+	_write_raw(1, with_format)
+	check(SaveSystem.read(1).get("format") == SaveSystem.FORMAT, "a save with a format version loads")
+	_write_raw(1, data)
+	var legacy := SaveSystem.read(1)
+	check(not legacy.is_empty() and legacy.format == SaveSystem.FORMAT and legacy.world.seed == 7, "a save without a format version loads as layout 1")
+	SaveSystem.delete(1)
+
+
+func _write_raw(slot: int, content: Dictionary) -> void:
+	var file := FileAccess.open(SaveSystem.slot_path(slot), FileAccess.WRITE)
+	file.store_string(JSON.stringify(content))
+	file.close()
+
+
 ## SaveSystem: slot files, summaries, newest slot, damaged files.
 func _test_save_files() -> void:
 	print("Save files")
@@ -107,6 +125,8 @@ func _test_save_files() -> void:
 	check(SaveSystem.write(2, data) == OK, "write a slot")
 	var back := SaveSystem.read(2)
 	check(back.world.seed == 7 and back.format == SaveSystem.FORMAT and back.has("saved_at") and back.has("game_version"), "a slot reads back what was written, plus format and time")
+	check(back.game_version == GameVersion.text(), "a slot records the game version")
+	_test_format_field(data)
 	var info := SaveSystem.summary(2)
 	check(not info.empty and info.text.begins_with("Day 4, 14:20 \u00b7 23 buildings \u00b7 3 settlers \u00b7 saved "), "summary line: " + info.text)
 	check(not FileAccess.file_exists(SaveSystem.slot_path(2) + ".tmp"), "no .tmp file is left behind")

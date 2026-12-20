@@ -22,6 +22,7 @@ func _test_pause_menu() -> void:
 	pm._unhandled_input(esc)
 	check(pm.is_open and GameClock.speed_index == 0 and GameSession.menu_open, "Esc opens the pause menu and stops time")
 	check(pm._root.visible, "the menu is visible")
+	check(pm._root.get_children().any(func(c: Node) -> bool: return c is Label and c.text == GameVersion.text()), "the pause menu shows the version")
 	check(pm.panel is GlassPanel and pm.panel.is_visible_in_tree(), "the pause menu panel is a GlassPanel")
 	check(pm._card.visible, "the colony card shows in a run")
 	check(pm._shade.material is ShaderMaterial and (pm._shade.material as ShaderMaterial).shader != null, "the pause blur shader loads")
