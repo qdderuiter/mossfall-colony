@@ -16,6 +16,7 @@ var light: WorldLight
 var views: StopgapViews
 var meadow: MeadowScatter
 var forage_view: ForageView
+var fauna_view: FaunaView
 var juice: Juice
 var status_lamps: StatusLamps
 var pause_menu: PauseMenu
@@ -59,6 +60,9 @@ func _ready() -> void:
 	forage_view = ForageView.new()
 	add_child(forage_view)
 	forage_view.setup(world, world.terrain_view)
+	fauna_view = FaunaView.new()
+	add_child(fauna_view)
+	fauna_view.setup(world, world.terrain_view)
 	juice = Juice.new()
 	add_child(juice)
 	juice.setup(world, world.terrain_view)

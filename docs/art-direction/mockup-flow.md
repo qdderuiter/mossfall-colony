@@ -90,7 +90,7 @@ Footprint <W×D> cells (<x × y> m), height <h> m. Front: <what is on the front>
 
 Show the owner the five views and `spec.md` together. On approval, commit them under
 `docs/art-direction/mockups/<issue>/` and switch the label from `needs:mockup` to `mockup:approved`.
-Older tickets keep their single `mockups/<issue>.png`.
+Older tickets keep their single `mockups/<issue>.png` (some approved ones are now `.jpg`).
 
 - When views disagree, `spec.md` wins, then `game.png`, then the other views.
   **Why:** the owner approves the table and the hero view most carefully, and the game camera is what players see.

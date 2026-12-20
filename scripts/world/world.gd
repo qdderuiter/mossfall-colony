@@ -89,6 +89,7 @@ var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the 
 var colony := Colony.new()
 var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
+var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
@@ -117,6 +118,7 @@ func build(p_gen: WorldGen) -> void:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
 	forage.setup(self)
+	fauna.setup(self)
 
 
 func _exit_tree() -> void:
@@ -208,6 +210,7 @@ func _process(delta: float) -> void:
 	power.update(buildings.values(), GameClock.scaled(delta))
 	colony.update()
 	forage.update()
+	fauna.step(GameClock.scaled(delta), get_tree().get_nodes_in_group("players"))
 	_track_weather()
 	_track_fall(delta)
 	_track_rain()
@@ -291,7 +294,7 @@ func snapshot() -> Dictionary:
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list(), "craters": _crater_list()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "fauna": fauna.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
@@ -456,6 +459,7 @@ func restore(d: Dictionary) -> void:
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
+	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
 	power.defer = false
 	power.legacy_shared_grid = bool(d.get("legacy_shared_grid", int(d.get("version", 1)) < 5))  # old saves keep one shared grid
 	power.rebuild(buildings.values())
@@ -539,6 +543,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 			return "Can't build on water"
 		if _occupied.has(c):
 			return "Something is already here"
+		if fauna.animal_at(c) != null:
+			return "An animal is standing there"
 	if Buildings.is_unique(id) and find_building(id) != null:
 		return "Only one spire"
 	var limit := Buildings.max_of(id)
@@ -580,6 +586,8 @@ func upgrade_error(b: Building) -> String:
 			return "Something is already here"
 		if gen.deposits.has(c):
 			return "Clear the deposit first"
+		if fauna.animal_at(c) != null:
+			return "An animal is standing there"
 		var rect := Rect2(center_of(c) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
 		for p in get_tree().get_nodes_in_group("players"):
 			if rect.has_point(p.global_position):
