@@ -66,8 +66,16 @@ func _tick(dt: float) -> void:
 		_timer = fmod(_timer, INTERVAL)  # no burst of saved-up ore after collecting
 
 
+func status_state() -> State:
+	if is_full():
+		return State.OUTPUT_FULL
+	if power_ratio() <= 0.0:
+		return State.NO_POWER
+	return State.RUNNING
+
+
 func spin_speed(node_name: String) -> float:
-	return SPIN_SPEED * work_mult() if node_name == "anim_drill_bit" else 0.0
+	return SPIN_SPEED * work_mult() if node_name == "anim_drill_bit" and status_state() == State.RUNNING else 0.0
 
 
 ## The beacon stays lit, steady, for as long as the output is full.
