@@ -1,0 +1,141 @@
+extends "res://tests/test_base.gd"
+## Output-item badges beside the status lamp of every RUNNING machine (#517).
+
+
+func run() -> bool:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	print("Machine output icons")
+	_test_recipe_output_icon(main)
+	_test_no_icon_unless_running(main)
+	_test_every_recipe_output_has_a_tile()
+	_test_one_extra_batch(main)
+	_test_lamps_setting_hides_icons(main)
+	main.queue_free()
+	await get_tree().process_frame
+	return true
+
+
+## A RUNNING machine in range with a recipe `recipe` and enough inputs for one batch, powered.
+func _running_smelter(main: Node, cell: Vector2i, recipe: String) -> Machine:
+	var world: World = main.world
+	world.power.ratio = 1.0
+	var m := world.place_building("smelter", cell) as Machine
+	m.set_recipe(recipe)
+	for item: String in Recipes.RECIPES[recipe]["in"]:
+		m.deliver(item, Recipes.RECIPES[recipe]["in"][item])
+	return m
+
+
+func _focus_cell(main: Node) -> Vector2i:
+	return main.world.cell_of(main.camera.focus_px())
+
+
+func _test_recipe_output_icon(main: Node) -> void:
+	var lamps: StatusLamps = main.status_lamps
+	var m := _running_smelter(main, _free_cell_near(main.world, _focus_cell(main) + Vector2i(3, 0), []), "iron_plate")
+	lamps.refresh()
+	check(lamps.lamp_state_for(m) == Building.State.RUNNING, "the smelter is RUNNING")
+	check(lamps.icon_tile_for(m) == StatusLamps.icon_tile("iron_plate"), "a RUNNING smelter on iron_plate shows the iron plate icon")
+
+	m.set_recipe("copper_wire")
+	m.deliver("copper_ore", 1)
+	lamps.refresh()
+	check(lamps.icon_tile_for(m) == StatusLamps.icon_tile("copper_wire") and StatusLamps.icon_tile("copper_wire") != StatusLamps.icon_tile("iron_plate"),
+		"set_recipe(copper_wire) switches the badge to the copper wire icon on the next refresh")
+	main.world.remove_building(m.cell)
+
+
+func _test_no_icon_unless_running(main: Node) -> void:
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	var m := _running_smelter(main, _free_cell_near(world, _focus_cell(main) + Vector2i(-3, 0), []), "iron_plate")
+
+	m.recipe = ""
+	lamps.refresh()
+	check(lamps.lamp_state_for(m) == Building.State.IDLE and lamps.icon_tile_for(m) == -1, "an IDLE machine shows no item icon")
+
+	m.recipe = "iron_plate"
+	m.inputs.clear()
+	lamps.refresh()
+	check(lamps.lamp_state_for(m) == Building.State.NO_INPUT and lamps.icon_tile_for(m) == -1, "a NO_INPUT machine shows no item icon")
+
+	m.deliver("iron_ore", 1)
+	m.storage.add("iron_plate", Machine.OUTPUT_MAX)
+	lamps.refresh()
+	check(lamps.lamp_state_for(m) == Building.State.OUTPUT_FULL and lamps.icon_tile_for(m) == -1, "an OUTPUT_FULL machine shows no item icon")
+
+	m.storage.clear()
+	world.power.ratio = 0.0
+	lamps.refresh()
+	check(lamps.lamp_state_for(m) == Building.State.NO_POWER and lamps.icon_tile_for(m) == -1, "a NO_POWER machine shows no item icon")
+	world.power.ratio = 1.0
+	world.remove_building(m.cell)
+
+
+func _test_every_recipe_output_has_a_tile() -> void:
+	var tiles := {}
+	var missing: Array[String] = []
+	for id: String in Recipes.RECIPES:
+		for item: String in Recipes.RECIPES[id]["out"]:
+			var tile := StatusLamps.icon_tile(item)
+			if tile < 0 or not StatusLamps.has_icon_glyph(item):
+				missing.append("%s (%s)" % [item, id])
+			tiles[tile] = true
+	check(missing.is_empty(), "every Recipes.RECIPES output has an atlas tile and glyph (missing: %s)" % ", ".join(missing))
+	check(tiles.size() == StatusLamps.icon_items().size(), "each recipe output has its own atlas tile")
+	var atlas := StatusLamps.icon_atlas_image()
+	check(atlas.get_width() == StatusLamps.ICON_COLUMNS * StatusLamps.ATLAS_TILE_PX
+		and atlas.get_height() == StatusLamps.icon_rows() * StatusLamps.ATLAS_TILE_PX, "the output atlas holds one tile per output")
+
+
+func _test_one_extra_batch(main: Node) -> void:
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	var batches: Array[Node] = lamps.find_children("*", "MultiMeshInstance3D", false, false)
+	check(batches.size() == 2 and lamps.icon_batch_node() is MultiMeshInstance3D and lamps.icon_batch_node() != lamps.batch_node(),
+		"output icons add exactly one MultiMeshInstance3D beside the lamp batch")
+
+	var recipes := ["iron_plate", "copper_wire", "glass"]
+	var taken: Array = []
+	var near_cell := _focus_cell(main) + Vector2i(0, 4)
+	for i in recipes.size():
+		var cell := _free_cell_near(world, near_cell + Vector2i(i * 2, 0), taken)
+		taken.append(cell)
+		_running_smelter(main, cell, recipes[i])
+	var far_cell := _free_cell_near(world, _focus_cell(main) + Vector2i(24, 0), taken)
+	var far_sm := _running_smelter(main, far_cell, "iron_plate")
+	var idle_cell := _free_cell_near(world, near_cell + Vector2i(0, 3), taken + [far_cell])
+	var idle_sm := world.place_building("smelter", idle_cell) as Machine
+	idle_sm.recipe = ""
+
+	var nodes_before := lamps.get_child_count()
+	var tree_nodes_before := main.get_tree().get_node_count()
+	lamps.refresh()
+	var running_in_range := 0
+	for b: Building in world.buildings.values():
+		if b is Machine and lamps.lamp_state_for(b as Machine) == Building.State.RUNNING:
+			running_in_range += 1
+	check(running_in_range >= recipes.size(), "the test colony has running machines in range")
+	check(lamps.visible_icon_count() == running_in_range, "visible icon count equals the running machines in range")
+	check(lamps.icon_batch_node().multimesh.visible_instance_count == running_in_range, "the icon batch draws exactly the running machines")
+	check(lamps.icon_tile_for(far_sm) == -1, "a running machine beyond the lamp radius shows no icon")
+	check(lamps.icon_tile_for(idle_sm) == -1, "an idle machine adds no icon instance")
+	check(lamps.get_child_count() == nodes_before and main.get_tree().get_node_count() == tree_nodes_before,
+		"refreshing icons allocates no nodes per machine")
+
+
+func _test_lamps_setting_hides_icons(main: Node) -> void:
+	var lamps: StatusLamps = main.status_lamps
+	var saved := GameSettings.machine_lamps
+	lamps.refresh()
+	check(lamps.visible_icon_count() > 0 and lamps.icon_batch_node().visible, "icons render while machine lamps are on")
+	GameSettings.machine_lamps = false
+	lamps.refresh()
+	check(lamps.visible_lamp_count() == 0 and not lamps.batch_node().visible, "machine_lamps=false hides the lamps")
+	check(lamps.visible_icon_count() == 0 and not lamps.icon_batch_node().visible, "machine_lamps=false hides the output icons too")
+	GameSettings.machine_lamps = saved
+	lamps.refresh()
+	check(lamps.icon_batch_node().visible, "machine_lamps=true brings the icons back")

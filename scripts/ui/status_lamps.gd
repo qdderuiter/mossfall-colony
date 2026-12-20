@@ -3,6 +3,7 @@ extends Node3D
 ## Draws one batched billboard status lamp above each nearby machine using a single
 ## MultiMeshInstance3D (+1 draw call total, zero per-frame node allocations).
 ## Colour and shape both differ per Building.State so states remain readable at zoom 1.25.
+## A second batch (+1 draw call) badges every RUNNING machine with the item it is making (#517).
 
 const MAX_RADIUS_CELLS := 18.0
 const MAX_RADIUS_PX := MAX_RADIUS_CELLS * float(World.TILE)
@@ -13,6 +14,13 @@ const LAMP_SIZE_M := 0.72
 const INITIAL_POOL := 64
 const STATE_COUNT := 5
 const ATLAS_TILE_PX := 64
+const ICON_SIZE_M := 0.86  # a touch larger than the lamp: glyphs need the room to read at zoom 1.25
+const ICON_GAP_M := 0.08  # clear space between the lamp disc and its output badge
+const ICON_OFFSET_M := (LAMP_SIZE_M + ICON_SIZE_M) * 0.5 + ICON_GAP_M  # badge centre, right of the lamp centre
+const ICON_COLUMNS := 8
+const ICON_OUTLINE := 0.07  # dark rim round a glyph, in tile units (tile edge to edge is 2.0)
+const ICON_AA := 0.05
+const ICON_FILL_MARGIN := 1.05  # pixels farther than this from the tile centre are never part of a glyph
 
 const STATE_COLORS := {
 	Building.State.RUNNING: Color(0.28, 0.88, 0.86),  # cyan-teal progress ring (#497)
@@ -119,6 +127,60 @@ void fragment() {
 }
 """
 
+## Output badge: the lamp's dark-slate disc and hairline rim around one atlas glyph, drawn to the
+## right of the lamp. The billboard basis matches LAMP_SHADER's vertex(); keep the two in step.
+const ICON_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+uniform sampler2D atlas_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec2 grid = vec2(8.0, 3.0);
+uniform float offset_m = 0.8;
+varying float v_tile;
+
+void vertex() {
+	v_tile = floor(INSTANCE_CUSTOM.b + 0.5);
+	float sx = length(MODEL_MATRIX[0].xyz);
+	float sy = length(MODEL_MATRIX[1].xyz);
+	float sz = length(MODEL_MATRIX[2].xyz);
+	vec3 centre = MODEL_MATRIX[3].xyz + INV_VIEW_MATRIX[0].xyz * offset_m;
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+		vec4(INV_VIEW_MATRIX[0].xyz * sx, 0.0),
+		vec4(INV_VIEW_MATRIX[1].xyz * sy, 0.0),
+		vec4(INV_VIEW_MATRIX[2].xyz * sz, 0.0),
+		vec4(centre, 1.0)
+	);
+}
+
+void fragment() {
+	vec2 p = UV * 2.0 - vec2(1.0);
+	float r = length(p);
+	float aa = 0.045;
+
+	float disc_a = smoothstep(0.86, 0.86 - aa, r);
+	vec3 disc_rgb = vec3(0.08, 0.12, 0.16);
+	float border_a = smoothstep(0.055, 0.02, abs(r - 0.82)) * 0.65;
+	disc_rgb = mix(disc_rgb, vec3(0.45, 0.62, 0.70), border_a);
+	vec4 out_col = vec4(disc_rgb, disc_a * 0.92);
+
+	vec2 guv = clamp((p / 0.78) * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+	float col = mod(v_tile, grid.x);
+	float row = floor(v_tile / grid.x);
+	vec2 uv = vec2((col + clamp(guv.x, 0.015, 0.985)) / grid.x, (row + clamp(guv.y, 0.015, 0.985)) / grid.y);
+	vec4 tex = texture(atlas_tex, uv);
+	if (tex.a > 0.02 && r < 0.72) {
+		out_col.rgb = mix(out_col.rgb, tex.rgb, tex.a);
+		out_col.a = max(out_col.a, tex.a);
+	}
+
+	if (out_col.a < 0.03) {
+		discard;
+	}
+	ALBEDO = out_col.rgb;
+	ALPHA = out_col.a;
+}
+"""
+
 var world: World
 var terrain: TerrainView
 var camera: CameraRig
@@ -126,10 +188,16 @@ var enabled := true
 
 var _mmi: MultiMeshInstance3D
 var _mm: MultiMesh
+var _icon_mmi: MultiMeshInstance3D
+var _icon_mm: MultiMesh
+var _last_icons := {}  # machine instance_id -> atlas tile of the badge it shows
 var _refresh_age := REFRESH_INTERVAL
 var _last_states := {}  # machine instance_id -> Building.State
 var _last_progress := {}  # machine instance_id -> float (0..1)
 var _focus_fallback := Vector2.ZERO
+
+static var _icon_tiles := {}  # item id -> atlas tile, built on first use from Recipes.RECIPES
+static var _icon_atlas: Image  # drawn once per run: the glyphs never change
 
 
 func setup(p_world: World, p_terrain: TerrainView, p_camera: CameraRig = null) -> void:
@@ -146,13 +214,12 @@ func set_lamps_enabled(on: bool) -> void:
 	enabled = on
 	if _mmi != null:
 		_mmi.visible = _lamps_active() and _mm.visible_instance_count > 0
+		_icon_mmi.visible = _lamps_active() and _icon_mm.visible_instance_count > 0
 	if _lamps_active():
 		_refresh_age = REFRESH_INTERVAL
 		refresh()
 	else:
-		if _mm != null:
-			_mm.visible_instance_count = 0
-		_last_states.clear()
+		_hide_batches()
 		_refresh_age = REFRESH_INTERVAL
 
 
@@ -162,6 +229,10 @@ func _lamps_active() -> bool:
 
 func visible_lamp_count() -> int:
 	return _mm.visible_instance_count if _mm != null else 0
+
+
+func visible_icon_count() -> int:
+	return _icon_mm.visible_instance_count if _icon_mm != null else 0
 
 
 ## The on-screen square of every drawn lamp, so HUD tags can be laid out around them.
@@ -176,6 +247,21 @@ func screen_rects(cam: Camera3D) -> Array[Rect2]:
 		var on_screen := cam.unproject_position(centre)
 		# the billboard faces the camera, so its half width along the camera's right axis is its screen radius
 		var half := on_screen.distance_to(cam.unproject_position(centre + cam.global_basis.x * LAMP_SIZE_M * 0.5))
+		out.append(Rect2(on_screen, Vector2.ZERO).grow(half))
+	return out
+
+
+## The on-screen square of every drawn output badge, so HUD tags keep clear of them (#495).
+func output_icon_rects(cam: Camera3D) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if _icon_mmi == null or not _icon_mmi.visible:
+		return out
+	for i in _icon_mm.visible_instance_count:
+		var centre := _icon_mm.get_instance_transform(i).origin + cam.global_basis.x * ICON_OFFSET_M
+		if cam.is_position_behind(centre):
+			continue
+		var on_screen := cam.unproject_position(centre)
+		var half := on_screen.distance_to(cam.unproject_position(centre + cam.global_basis.x * ICON_SIZE_M * 0.5))
 		out.append(Rect2(on_screen, Vector2.ZERO).grow(half))
 	return out
 
@@ -197,14 +283,23 @@ func batch_node() -> MultiMeshInstance3D:
 	return _mmi
 
 
+func icon_batch_node() -> MultiMeshInstance3D:
+	return _icon_mmi
+
+
+## Atlas tile of the badge `m` shows, or -1 when it shows none (not RUNNING, out of range or lamps off).
+func icon_tile_for(m: Machine) -> int:
+	if m == null:
+		return -1
+	return int(_last_icons.get(m.get_instance_id(), -1))
+
+
 func _process(delta: float) -> void:
 	if world == null or _mm == null:
 		return
 	if not _lamps_active():
-		if _mmi.visible or _mm.visible_instance_count > 0:
-			_mm.visible_instance_count = 0
-			_last_states.clear()
-			_mmi.visible = false
+		if _mmi.visible or _mm.visible_instance_count > 0 or _icon_mm.visible_instance_count > 0:
+			_hide_batches()
 		_refresh_age = REFRESH_INTERVAL
 		return
 	_refresh_age += GameClock.scaled(delta)
@@ -218,16 +313,16 @@ func refresh() -> void:
 	if world == null or _mm == null:
 		return
 	if not _lamps_active():
-		_mm.visible_instance_count = 0
-		_last_states.clear()
-		_mmi.visible = false
+		_hide_batches()
 		_refresh_age = REFRESH_INTERVAL
 		return
 
 	var focus := _focus_px()
 	var count := 0
+	var icon_count := 0
 	_last_states.clear()
 	_last_progress.clear()
+	_last_icons.clear()
 
 	for b: Building in world.buildings.values():
 		if not is_instance_valid(b) or not (b is Machine):
@@ -236,7 +331,7 @@ func refresh() -> void:
 		if m.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
 			continue
 		if count >= _mm.instance_count:
-			_grow_pool(_mm.instance_count * 2)
+			_grow_pool(_mm, _mm.instance_count * 2)
 		var state := m.status_state()
 		var prog := m.progress_ratio() if state == Building.State.RUNNING else 0.0
 		_last_states[m.get_instance_id()] = state
@@ -247,9 +342,30 @@ func refresh() -> void:
 		_mm.set_instance_custom_data(count, Color(float(state_tile(state)), prog, 0.0, 1.0))
 		_mm.set_instance_color(count, state_color(state))
 		count += 1
+		var tile := icon_tile(output_item(m.recipe)) if state == Building.State.RUNNING else -1
+		if tile >= 0:
+			if icon_count >= _icon_mm.instance_count:
+				_grow_pool(_icon_mm, _icon_mm.instance_count * 2)
+			_icon_mm.set_instance_transform(icon_count, Transform3D(Basis.IDENTITY, pos3))
+			_icon_mm.set_instance_custom_data(icon_count, Color(0.0, 0.0, float(tile), 1.0))
+			_last_icons[m.get_instance_id()] = tile
+			icon_count += 1
 
 	_mm.visible_instance_count = count
 	_mmi.visible = count > 0
+	_icon_mm.visible_instance_count = icon_count
+	_icon_mmi.visible = icon_count > 0
+
+
+func _hide_batches() -> void:
+	if _mm == null:
+		return
+	_mm.visible_instance_count = 0
+	_icon_mm.visible_instance_count = 0
+	_last_states.clear()
+	_last_icons.clear()
+	_mmi.visible = false
+	_icon_mmi.visible = false
 
 
 func _focus_px() -> Vector2:
@@ -261,8 +377,8 @@ func _focus_px() -> Vector2:
 	return _focus_fallback
 
 
-func _grow_pool(new_size: int) -> void:
-	var old_count := _mm.instance_count
+func _grow_pool(mm: MultiMesh, new_size: int) -> void:
+	var old_count := mm.instance_count
 	var transforms: Array[Transform3D] = []
 	var customs: Array[Color] = []
 	var colors: Array[Color] = []
@@ -270,14 +386,14 @@ func _grow_pool(new_size: int) -> void:
 	customs.resize(old_count)
 	colors.resize(old_count)
 	for i in old_count:
-		transforms[i] = _mm.get_instance_transform(i)
-		customs[i] = _mm.get_instance_custom_data(i)
-		colors[i] = _mm.get_instance_color(i)
-	_mm.instance_count = new_size
+		transforms[i] = mm.get_instance_transform(i)
+		customs[i] = mm.get_instance_custom_data(i)
+		colors[i] = mm.get_instance_color(i)
+	mm.instance_count = new_size
 	for i in old_count:
-		_mm.set_instance_transform(i, transforms[i])
-		_mm.set_instance_custom_data(i, customs[i])
-		_mm.set_instance_color(i, colors[i])
+		mm.set_instance_transform(i, transforms[i])
+		mm.set_instance_custom_data(i, customs[i])
+		mm.set_instance_color(i, colors[i])
 
 
 func _build_multimesh() -> void:
@@ -307,6 +423,37 @@ func _build_multimesh() -> void:
 	_mmi.custom_aabb = AABB(Vector3(-512.0, -64.0, -512.0), Vector3(1024.0, 192.0, 1024.0))
 	_mmi.visible = false
 	add_child(_mmi)
+	_build_icon_multimesh()
+
+
+func _build_icon_multimesh() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(ICON_SIZE_M, ICON_SIZE_M)
+
+	_icon_mm = MultiMesh.new()
+	_icon_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_icon_mm.use_colors = true  # unused by the shader, but _grow_pool copies every buffer
+	_icon_mm.use_custom_data = true
+	_icon_mm.mesh = quad
+	_icon_mm.instance_count = INITIAL_POOL
+	_icon_mm.visible_instance_count = 0
+
+	var shader := Shader.new()
+	shader.code = ICON_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("atlas_tex", ImageTexture.create_from_image(icon_atlas_image()))
+	mat.set_shader_parameter("grid", Vector2(ICON_COLUMNS, icon_rows()))
+	mat.set_shader_parameter("offset_m", ICON_OFFSET_M)
+
+	_icon_mmi = MultiMeshInstance3D.new()
+	_icon_mmi.name = "OutputIconBatch"
+	_icon_mmi.multimesh = _icon_mm
+	_icon_mmi.material_override = mat
+	_icon_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_icon_mmi.custom_aabb = _mmi.custom_aabb
+	_icon_mmi.visible = false
+	add_child(_icon_mmi)
 
 
 static func state_color(state: Building.State) -> Color:
@@ -387,3 +534,244 @@ static func _shape_sdf(state: Building.State, p: Vector2) -> float:
 static func _box_sdf(p: Vector2, half: Vector2) -> float:
 	var q := Vector2(absf(p.x), absf(p.y)) - half
 	return Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0)
+
+
+## First output of `recipe_id`'s recipe (multi-output recipes badge their first output), or "".
+static func output_item(recipe_id: String) -> String:
+	var outs: Dictionary = Recipes.RECIPES.get(recipe_id, {}).get("out", {})
+	return "" if outs.is_empty() else String(outs.keys()[0])
+
+
+## Every item some recipe makes, in recipe table order. Index in this list is the atlas tile.
+static func icon_items() -> Array[String]:
+	var items: Array[String] = []
+	for id: String in Recipes.RECIPES:
+		for item: String in Recipes.RECIPES[id].out:
+			if not items.has(item):
+				items.append(item)
+	return items
+
+
+## Atlas tile for a recipe output, or -1 when `item` is not made by any recipe.
+static func icon_tile(item: String) -> int:
+	if _icon_tiles.is_empty():
+		var items := icon_items()
+		for i in items.size():
+			_icon_tiles[items[i]] = i
+	return int(_icon_tiles.get(item, -1))
+
+
+static func icon_rows() -> int:
+	return ceili(float(icon_items().size()) / float(ICON_COLUMNS))
+
+
+## True when `item` has a hand-built glyph rather than the plain coloured-disc fallback.
+static func has_icon_glyph(item: String) -> bool:
+	return not _glyph_layers(item).is_empty()
+
+
+## RGBA8 glyph atlas (ICON_COLUMNS tiles wide) with one tile per recipe output, mipmapped so the
+## badges stay smooth when they are drawn at about half their size.
+static func icon_atlas_image() -> Image:
+	if _icon_atlas != null:
+		return _icon_atlas
+	var items := icon_items()
+	var img := Image.create(ICON_COLUMNS * ATLAS_TILE_PX, icon_rows() * ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for tile in items.size():
+		var layers := _glyph_layers(items[tile])
+		if layers.is_empty():
+			layers = [["c", 0.0, 0.0, 0.5, Items.item_color(items[tile])]]
+		_paint_glyph(img, Vector2i(tile % ICON_COLUMNS, tile / ICON_COLUMNS) * ATLAS_TILE_PX, layers)
+	img.generate_mipmaps()
+	_icon_atlas = img
+	return img
+
+
+## Paints `layers` (see _glyph_layers) into the ATLAS_TILE_PX square at `origin`, under a dark outline of their union.
+static func _paint_glyph(img: Image, origin: Vector2i, layers: Array) -> void:
+	var dists: Array[float] = []
+	dists.resize(layers.size())
+	for y in ATLAS_TILE_PX:
+		for x in ATLAS_TILE_PX:
+			var p := (Vector2(x + 0.5, y + 0.5) / float(ATLAS_TILE_PX)) * 2.0 - Vector2.ONE
+			if p.length() > ICON_FILL_MARGIN:
+				continue
+			var union_d := 1e9
+			for i in layers.size():
+				dists[i] = _layer_sdf(layers[i], p)
+				union_d = minf(union_d, dists[i])
+			var cover := clampf(0.5 - (union_d - ICON_OUTLINE) / ICON_AA, 0.0, 1.0)
+			if cover <= 0.0:
+				continue
+			var rgb := Color(RIM_COLOR.r, RIM_COLOR.g, RIM_COLOR.b)
+			for i in layers.size():
+				var layer_cover := clampf(0.5 - dists[i] / ICON_AA, 0.0, 1.0)
+				rgb = rgb.lerp(layers[i][layers[i].size() - 1], layer_cover)
+			img.set_pixel(origin.x + x, origin.y + y, Color(rgb.r, rgb.g, rgb.b, cover))
+
+
+## Signed distance from `p` to a glyph layer. A layer is [kind, numbers..., colour]; coordinates are tile units, y down:
+## "c" circle [cx, cy, r], "b" rounded box [cx, cy, hx, hy, round], "ob" rotated box [cx, cy, hx, hy, degrees, round],
+## "bo" box outline [cx, cy, hx, hy, half_width], "r" ring [cx, cy, r, half_width],
+## "s" capsule [ax, ay, bx, by, half_width], "l" leaf [cx, cy, half_length, half_width, degrees].
+static func _layer_sdf(layer: Array, p: Vector2) -> float:
+	match String(layer[0]):
+		"c":
+			return p.distance_to(Vector2(layer[1], layer[2])) - float(layer[3])
+		"b":
+			return _box_sdf(p - Vector2(layer[1], layer[2]), Vector2(layer[3], layer[4]) - Vector2.ONE * float(layer[5])) - float(layer[5])
+		"ob":
+			var q := (p - Vector2(layer[1], layer[2])).rotated(-deg_to_rad(float(layer[5])))
+			return _box_sdf(q, Vector2(layer[3], layer[4]) - Vector2.ONE * float(layer[6])) - float(layer[6])
+		"bo":
+			return absf(_box_sdf(p - Vector2(layer[1], layer[2]), Vector2(layer[3], layer[4]))) - float(layer[5])
+		"r":
+			return absf(p.distance_to(Vector2(layer[1], layer[2])) - float(layer[3])) - float(layer[4])
+		"s":
+			var a := Vector2(layer[1], layer[2])
+			var ab := Vector2(layer[3], layer[4]) - a
+			var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			return p.distance_to(a + ab * t) - float(layer[5])
+		_:
+			# Leaf: the overlap of two discs whose rims cross at the tips, half_length apart from the centre.
+			var q := (p - Vector2(layer[1], layer[2])).rotated(-deg_to_rad(float(layer[5])))
+			var half_len := float(layer[3])
+			var half_wid := float(layer[4])
+			var radius := (half_len * half_len + half_wid * half_wid) / (2.0 * half_wid)
+			var shift := radius - half_wid
+			return maxf(q.distance_to(Vector2(0.0, shift)), q.distance_to(Vector2(0.0, -shift))) - radius
+
+
+## Layers of the glyph for a recipe output (empty when it has none), painted first to last.
+static func _glyph_layers(item: String) -> Array:
+	match item:
+		"iron_plate":
+			return [["ob", 0.0, 0.32, 0.64, 0.2, 0.0, 0.05, Color(0.50, 0.56, 0.63)],
+				["ob", 0.0, -0.06, 0.64, 0.2, 0.0, 0.05, Color(0.84, 0.87, 0.91)]]
+		"copper_wire":
+			return [["r", 0.0, 0.0, 0.62, 0.15, Color(0.92, 0.48, 0.20)],
+				["r", 0.0, 0.0, 0.31, 0.13, Color(0.99, 0.62, 0.30)]]
+		"glass":
+			return [["ob", 0.0, 0.0, 0.46, 0.66, 28.0, 0.06, Color(0.50, 0.86, 0.90)],
+				["ob", -0.12, -0.06, 0.07, 0.4, 28.0, 0.03, Color(0.90, 1.0, 1.0)]]
+		"gold_bar":
+			return _ingot(Color(0.82, 0.58, 0.08), Color(1.0, 0.82, 0.24))
+		"aluminium":
+			return _ingot(Color(0.62, 0.72, 0.82), Color(0.86, 0.92, 0.97))
+		"titanium_bar":
+			return _ingot(Color(0.32, 0.40, 0.55), Color(0.54, 0.64, 0.80))
+		"acid":
+			return [["b", 0.0, -0.5, 0.16, 0.3, 0.03, Color(0.78, 0.88, 0.92)],
+				["c", 0.0, 0.22, 0.52, Color(0.44, 0.88, 0.24)],
+				["b", 0.0, -0.74, 0.27, 0.07, 0.03, Color(0.90, 0.95, 0.97)],
+				["c", -0.17, 0.1, 0.1, Color(0.80, 1.0, 0.55)]]
+		"biofuel":
+			return [["l", -0.05, -0.05, 0.78, 0.4, -42.0, Color(0.46, 0.80, 0.26)],
+				["s", -0.5, 0.42, 0.42, -0.5, 0.04, Color(0.26, 0.55, 0.18)],
+				["c", 0.46, 0.5, 0.2, Color(0.96, 0.78, 0.22)]]
+		"biomass":
+			return [["s", 0.0, 0.72, 0.0, 0.0, 0.07, Color(0.30, 0.58, 0.20)],
+				["l", -0.34, -0.2, 0.52, 0.28, -50.0, Color(0.46, 0.80, 0.26)],
+				["l", 0.34, -0.2, 0.52, 0.28, 50.0, Color(0.62, 0.88, 0.32)]]
+		"lithium":
+			return [["ob", 0.0, 0.0, 0.58, 0.58, 45.0, 0.06, Color(0.70, 0.55, 0.92)],
+				["ob", -0.14, -0.14, 0.12, 0.12, 45.0, 0.03, Color(0.92, 0.85, 1.0)]]
+		"isotope_pellet":
+			return [["c", 0.0, 0.0, 0.62, Color(0.78, 0.94, 0.20)],
+				["r", 0.0, 0.0, 0.42, 0.05, Color(0.50, 0.70, 0.10)],
+				["c", 0.0, 0.0, 0.2, Color(0.12, 0.2, 0.1)]]
+		"frame":
+			return [["bo", 0.0, 0.0, 0.58, 0.58, 0.1, Color(0.62, 0.72, 0.84)],
+				["s", -0.5, -0.5, 0.5, 0.5, 0.07, Color(0.62, 0.72, 0.84)],
+				["s", -0.5, 0.5, 0.5, -0.5, 0.07, Color(0.62, 0.72, 0.84)]]
+		"hull_panel":
+			return [["b", 0.0, 0.0, 0.72, 0.52, 0.06, Color(0.82, 0.86, 0.90)],
+				["b", 0.0, 0.0, 0.72, 0.09, 0.0, Color(0.96, 0.55, 0.18)],
+				["c", -0.55, -0.34, 0.06, Color(0.4, 0.45, 0.52)], ["c", 0.55, -0.34, 0.06, Color(0.4, 0.45, 0.52)],
+				["c", -0.55, 0.34, 0.06, Color(0.4, 0.45, 0.52)], ["c", 0.55, 0.34, 0.06, Color(0.4, 0.45, 0.52)]]
+		"circuit":
+			return _chip()
+		"power_cell":
+			return [["b", 0.0, -0.66, 0.16, 0.1, 0.03, Color(0.86, 0.92, 0.96)],
+				["b", 0.0, 0.08, 0.4, 0.6, 0.08, Color(0.30, 0.80, 0.90)],
+				["b", 0.0, 0.08, 0.4, 0.12, 0.0, Color(0.10, 0.30, 0.40)]]
+		"focus_lens":
+			return [["r", 0.0, 0.0, 0.6, 0.12, Color(0.80, 0.62, 0.30)],
+				["c", 0.0, 0.0, 0.5, Color(0.55, 0.80, 1.0)],
+				["c", -0.2, -0.2, 0.13, Color(0.96, 1.0, 1.0)]]
+		"tool_mk2":
+			return _pickaxe(Color(0.55, 0.75, 0.90), 2)
+		"tool_mk3":
+			return _pickaxe(Color(0.98, 0.76, 0.26), 3)
+		"backpack_1":
+			return _backpack(Color(0.80, 0.60, 0.35), 1)
+		"backpack_2":
+			return _backpack(Color(0.35, 0.68, 0.62), 2)
+		"boots_1":
+			return _boots(Color(0.74, 0.52, 0.30), 1)
+		"boots_2":
+			return _boots(Color(0.36, 0.76, 0.56), 2)
+		"fishing_rod":
+			return [["s", -0.62, 0.66, 0.5, -0.6, 0.06, Color(0.72, 0.52, 0.30)],
+				["s", 0.5, -0.6, 0.6, 0.2, 0.025, Color(0.90, 0.94, 0.96)],
+				["r", 0.58, 0.34, 0.13, 0.04, Color(0.80, 0.84, 0.88)],
+				["c", -0.3, 0.36, 0.17, Color(0.62, 0.68, 0.74)]]
+		"buddy_bot":
+			return [["s", 0.0, -0.3, 0.0, -0.62, 0.05, Color(0.62, 0.68, 0.74)],
+				["c", 0.0, -0.68, 0.1, Color(0.96, 0.55, 0.18)],
+				["b", 0.0, 0.14, 0.58, 0.46, 0.2, Color(0.82, 0.90, 0.96)],
+				["b", 0.0, 0.14, 0.42, 0.24, 0.12, Color(0.10, 0.16, 0.22)],
+				["c", -0.2, 0.14, 0.09, Color(0.28, 0.88, 0.86)], ["c", 0.2, 0.14, 0.09, Color(0.28, 0.88, 0.86)]]
+		_:
+			return []
+
+
+static func _ingot(dark: Color, light: Color) -> Array:
+	return [["ob", 0.0, 0.16, 0.66, 0.3, 0.0, 0.06, dark],
+		["ob", 0.0, -0.16, 0.5, 0.22, 0.0, 0.05, light],
+		["b", 0.0, -0.2, 0.34, 0.04, 0.0, Color(1.0, 1.0, 1.0, 1.0).lerp(light, 0.35)]]
+
+
+static func _chip() -> Array:
+	var body := Color(0.34, 0.84, 0.30)
+	var layers: Array = []
+	for i in [-1, 0, 1]:
+		for side in [-1.0, 1.0]:
+			layers.append(["b", i * 0.28, side * 0.62, 0.06, 0.13, 0.02, Color(0.82, 0.86, 0.90)])
+			layers.append(["b", side * 0.62, i * 0.28, 0.13, 0.06, 0.02, Color(0.82, 0.86, 0.90)])
+	layers.append(["b", 0.0, 0.0, 0.46, 0.46, 0.06, body])
+	layers.append(["b", 0.0, 0.0, 0.22, 0.22, 0.03, Color(0.12, 0.38, 0.14)])
+	return layers
+
+
+static func _pickaxe(head: Color, tier: int) -> Array:
+	var layers: Array = [["s", -0.5, 0.66, 0.3, -0.4, 0.08, Color(0.72, 0.50, 0.28)],
+		["s", -0.14, -0.73, 0.74, -0.07, 0.11, head]]
+	layers.append_array(_tier_pips(tier))
+	return layers
+
+
+static func _backpack(body: Color, tier: int) -> Array:
+	var layers: Array = [["r", 0.0, -0.62, 0.17, 0.05, Color(0.50, 0.38, 0.26)],
+		["b", 0.0, 0.1, 0.5, 0.56, 0.18, body],
+		["b", 0.0, -0.16, 0.5, 0.26, 0.15, body.darkened(0.2)],
+		["b", 0.0, -0.02, 0.11, 0.09, 0.02, Color(0.96, 0.82, 0.30)]]
+	layers.append_array(_tier_pips(tier))
+	return layers
+
+
+static func _boots(leather: Color, tier: int) -> Array:
+	var layers: Array = [["b", -0.2, -0.1, 0.28, 0.5, 0.06, leather],
+		["b", 0.1, 0.4, 0.58, 0.22, 0.1, leather],
+		["b", 0.1, 0.58, 0.58, 0.07, 0.02, Color(0.20, 0.22, 0.26)]]
+	layers.append_array(_tier_pips(tier))
+	return layers
+
+
+## Small dots under a tiered item's glyph, one per tier step, so Mk2 and Mk3 read apart.
+static func _tier_pips(tier: int) -> Array:
+	var pips: Array = []
+	for i in tier:
+		pips.append(["c", (i - (tier - 1) * 0.5) * 0.3, 0.8, 0.09, Color(0.96, 0.96, 0.98)])
+	return pips
