@@ -198,8 +198,7 @@ func rain_refill(amount: int) -> void:
 	deliver("water", amount)
 
 
-## Loads the recipe's inputs (carried first, then from crates and silos) and collects finished goods.
-## Returns "" when there was nothing to do, so the caller can open the machine panel.
+## Collects finished goods. Returns "" when nothing was taken, so the caller can open the machine panel.
 func interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
 	for stack in storage.stacks():
@@ -208,33 +207,46 @@ func interact(player: Player) -> String:
 		var moved := storage.transfer_to(player.inventory, stack.id, stack.count)
 		if moved > 0:
 			msgs.append("Took %d %s" % [moved, Items.item_name(stack.id)])
-	var sources := player.stock_sources(cells())
-	for item: String in _recipe().get("in", {}):
-		var n: int = mini(Inventory.total_in(sources, item), input_cap(item) - inputs.get(item, 0))
-		if n > 0:
-			Inventory.take_across(sources, {item: n})
-			inputs[item] = inputs.get(item, 0) + n
-			msgs.append("Loaded %d %s" % [n, Items.item_name(item)])
 	return " / ".join(msgs)
 
 
-## "Space: ..." for the tag: load what is carried or stored, take finished goods, or open the recipe list.
+## Loads the recipe's inputs, carried first, then from crates and silos.
+func load_interact(player: Player) -> String:
+	var msgs: PackedStringArray = []
+	var sources := player.stock_sources(cells())
+	for item in _loadable(sources):
+		var n: int = mini(Inventory.total_in(sources, item), input_cap(item) - inputs.get(item, 0))
+		Inventory.take_across(sources, {item: n})
+		inputs[item] = inputs.get(item, 0) + n
+		msgs.append("Loaded %d %s" % [n, Items.item_name(item)])
+	return " / ".join(msgs) if not msgs.is_empty() else "Nothing to load"
+
+
+## Recipe inputs held by `sources` that the buffer still has room for.
+func _loadable(sources: Array[Inventory]) -> Array[String]:
+	var out: Array[String] = []
+	for item: String in _recipe().get("in", {}):
+		if Inventory.total_in(sources, item) > 0 and inputs.get(item, 0) < input_cap(item):
+			out.append(item)
+	return out
+
+
+## Tag text: what Space takes and what the load key puts in, else what Space opens.
 func use_hint(player: Player) -> String:
 	var goods: PackedStringArray = []
 	for stack in storage.stacks():
 		if stack != null:
 			goods.append("%d %s" % [stack.count, Items.item_name(stack.id).to_lower()])
-	var sources := player.stock_sources(cells())
-	var loads := false
-	var carried := false
-	for item: String in _recipe().get("in", {}):
-		if Inventory.total_in(sources, item) > 0 and inputs.get(item, 0) < input_cap(item):
-			loads = true
-			carried = carried or player.inventory.count(item) > 0
+	var parts: PackedStringArray = []
 	if not goods.is_empty():
-		return "Space: take %s" % ", ".join(goods) + (" and load" if loads else "")
-	if loads:
-		return "Space: load what you carry" if carried else "Space: load from storage"
+		parts.append("Space: take %s" % ", ".join(goods))
+	var loads := _loadable(player.stock_sources(cells())).map(func(item: String) -> String: return Items.item_name(item).to_lower())
+	if not loads.is_empty():
+		parts.append("%s: load %s" % [LOAD_HINT_KEY, ", ".join(loads)])
+		if goods.is_empty():
+			parts.append("Space: pick a recipe")
+	if not parts.is_empty():
+		return HINT_SEPARATOR.join(parts)
 	var out := ""
 	if world and not world.buildings.is_empty() and _hub_in_range():
 		out = ". Drones move output to a crate or the pod"
@@ -243,7 +255,7 @@ func use_hint(player: Player) -> String:
 		for item: String in _recipe().get("in", {}):
 			if inputs.get(item, 0) < _recipe().get("in", {})[item]:
 				need.append(Items.item_name(item).to_lower())
-		return "Needs %s. Space again picks a recipe" % " and ".join(need) + out if not need.is_empty() else "Space: pick a recipe"
+		return "Needs %s. Space picks a recipe" % " and ".join(need) + out if not need.is_empty() else "Space: pick a recipe"
 	return "Space: pick a recipe (Esc closes)" + out
 
 

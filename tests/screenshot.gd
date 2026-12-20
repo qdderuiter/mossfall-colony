@@ -62,9 +62,13 @@ const COLONY_SLACK := 2  # cells a building may move from its listed anchor when
 const HANDOFF_WIDTH := 7  # cells the handoff=1 row needs, ghost included
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
 const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
+const HOME_ROW := Vector2i(-5, 6)  # open meadow south of the seed-42 colony
+const HOME_SPACING := 3  # cells, wide enough for the Lodge
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
+const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
+const SPLIT_ORE := 4  # ore carried beside it
 var args := {}
 
 
@@ -121,12 +125,14 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("split"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
 	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
 		main.world.terrain_view.zone_overlay_user = true
+	if args.get("drones", "0") == "1":  # drones=1: two overlapping drone hubs, a crate in range and one outside
+		_demo_drone_ranges(main)
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
@@ -145,7 +151,25 @@ func _ready() -> void:
 		_demo_hand_off(main)
 	if args.has("pickups"):
 		_spawn_test_pickups(main, int(args.pickups))
+	# homes=base|tiers previews the static assets before the gameplay hookup.
+	if args.has("homes"):
+		var player: Player = main.get_node("Logic/Objects/Player1")
+		var centre: Vector2 = main.world.center_of(main.world.gen.spawn_cell + HOME_ROW)
+		player.global_position = centre + Vector2.DOWN * World.TILE * HOME_SPACING
+		var homes := ["habitat", "cottage", "lodge"]
+		for i in homes.size():
+			var id: String = "habitat_" + homes[i] if i > 0 and args.homes == "tiers" else "habitat"
+			var home := ModelLoader.instance("res://assets/models/buildings/%s.glb" % id)
+			main.add_child(home)
+			var pos := centre + Vector2.RIGHT * (i - 1) * World.TILE * HOME_SPACING
+			home.position = Space.to_3d(pos, main.world.terrain_view.height_at_px(pos))
+			if args.homes == "base" and i > 0:
+				var tier := Buildings.def(homes[i])
+				home.scale = tier.get("model_scale", Vector3.ONE)
+				StopgapViews._tint_model(home, tier.get("tint", Color.WHITE))
 	_demo_gear(main)
+	if args.get("split", "0") == "1":  # split=1: face a smelter with plates to take and ore to load
+		_face_loadable_smelter(main)
 	if args.get("buddy", "0") == "1" and main.get_node("Logic/Objects/Player1").has_method("add_buddy"):
 		main.get_node("Logic/Objects/Player1").add_buddy()
 	cam.snap_to_target()
@@ -255,6 +279,21 @@ func _face_empty_burner(main: Node) -> void:
 	p.target_cell = cell
 
 
+## A smelter right of player 1 holding output, with ore in the pockets, so the tag shows both keys.
+func _face_loadable_smelter(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell: Vector2i = world.cell_of(p.global_position) + Vector2i(2, 0)
+	world.gen.deposits.erase(cell)
+	var smelter := world.place_building("smelter", cell) as Machine
+	smelter.storage.add("iron_plate", SPLIT_PLATES)
+	p.inventory.add("iron_ore", SPLIT_ORE)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.target_cell = cell  # a paused player does not look ahead on its own
+	GameClock.set_speed_index(0)
+
+
 ## Hides every visible CanvasLayer (HUD, name tags, pause menu) and build ghost, for the clean capture.
 ## Returns what it hid, so clean=both can show it again.
 func _hide_overlays(main: Node) -> Array[Node]:
@@ -299,6 +338,24 @@ static func _stand_behind(_world: World, player: Player, placed: Array[Building]
 			player.global_position = Vector2(b.cell.x + b.size.x / 2.0, b.cell.y - BEHIND_GAP) * World.TILE
 			player.facing = Vector2.DOWN
 			return
+
+
+func _demo_drone_ranges(main: Node) -> void:
+	var world: World = main.world
+	var spawn := world.gen.spawn_cell
+	for entry: Array in [["drone_hub", Vector2i(-4, 2)], ["drone_hub", Vector2i(5, 2)], ["crate", Vector2i(1, -2)], ["crate", Vector2i(-17, 2)]]:
+		var cell := _free_spot(world, entry[0], spawn + entry[1])
+		if cell != Vector2i(-1, -1):
+			world.place_building(entry[0], cell)
+
+
+func _free_spot(world: World, id: String, near: Vector2i) -> Vector2i:
+	for r in 6:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if world.placement_error(id, near + Vector2i(dx, dy)) == "":
+					return near + Vector2i(dx, dy)
+	return Vector2i(-1, -1)
 
 
 ## Places `id` on a free cell of the zone of `type` (and `ore`) nearest the crash site and stands beside it.

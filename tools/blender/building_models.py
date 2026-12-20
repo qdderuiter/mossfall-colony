@@ -542,6 +542,80 @@ def _fabricator(k):
 	k.sphere("work_light", 0.07, (-0.8, -0.5, 1.7), k.mat("emit_worklight", (1.0, 0.95, 0.8), 0.2, emit=3.0), seg=10)
 	k.empty("lamp_work", (-0.8, -0.5, 1.6))
 
+def _home(k, lodge=False):
+	"""Shared round hall and porch, with two sleeping wings on the wider Lodge."""
+	hull = k.finish("home_hull", IVORY)
+	trim = k.finish("home_trim", ORANGE)
+	frame = k.finish("home_frame", CHARCOAL)
+	hatch = k.finish("emit_skylight", CYAN)
+	glow = k.mat("emit_window", (1.0, 0.79, 0.42), 0.3, emit=0.65)
+	leaf = k.mat("planter_leaf", (0.44, 0.69, 0.21))
+	radius = 0.91 if lodge else 1.17
+	# Shift the hall back to keep the steps within the two-cell depth.
+	center = 0.16
+	k.cyl("plinth", radius + 0.10, 0.21, (0, center, 0.105), frame)
+	k.cyl("hall", radius, 1.12, (0, center, 0.75), hull)
+	k.cyl("collar", radius + 0.03, 0.15, (0, center, 1.35), trim)
+	k.cyl("gasket", radius, 0.06, (0, center, 1.44), frame)
+	k.cyl("roof", radius, 0.31, (0, center, 1.61), hull, r2=radius * 0.72, bevel=0.05)
+	k.cyl("skylight", 0.50, 0.13, (0, center, 1.81), frame)
+	k.cyl("rim", 0.38, 0.06, (0, center, 1.89), hatch)
+	k.cyl("lid", 0.30, 0.05, (0, center, 1.91), frame)
+	# Habitat.door_cell() approaches the first column, one cell left of the Lodge centre.
+	cell_m = 1.47  # Space.CELL_M
+	door_x = -cell_m if lodge else 0.0
+	k.box("entry", (0.85, 0.63, 1.35), (door_x, -0.75, 0.75), frame, bevel=0.05)
+	k.box("door", (0.62, 0.08, 1.04), (door_x, -1.08, 0.72), trim)
+	k.box("light", (0.22, 0.05, 0.25), (door_x, -1.13, 0.96), glow)
+	k.box("handle", (0.06, 0.07, 0.14), (door_x - 0.20, -1.14, 0.63), frame)
+	k.empty("lamp_porch", (door_x, -1.39, 1.19))
+	k.box("lintel", (1.08, 0.72, 0.11), (door_x, -1.06, 1.42), frame, rot=(0.24, 0, 0))
+	k.box("awning", (1.02, 0.74, 0.13), (door_x, -1.06, 1.50), trim, rot=(0.24, 0, 0))
+	k.box("step", (0.85, 0.49, 0.11), (door_x, -1.22, 0.055), hull)
+	k.box("landing", (0.83, 0.34, 0.12), (door_x, -1.18, 0.16), hull)
+	for side in (-1, 1):
+		x = door_x + side * 0.44
+		k.box("post", (0.11, 0.11, 1.20), (x, -1.26, 0.70), frame)
+		k.box("boot", (0.16, 0.29, 0.32), (x, -1.26, 0.16), frame)
+		k.box("band", (0.14, 0.14, 0.14), (x, -1.26, 0.39), trim)
+		x = side * (0.60 if lodge else 0.83)
+		k.box("planter", (0.54, 0.33, 0.22), (x, -1.05, 0.11), frame)
+		k.box("lip", (0.56, 0.35, 0.10), (x, -1.05, 0.23), trim)
+		for offset in (-0.16, 0, 0.16):
+			k.sphere("leaves", 0.11, (x + offset, -1.05, 0.32), leaf, scale=(1, 1, 1.5), seg=8)
+			k.sphere("flower", 0.05, (x + offset, -1.09, 0.47), hull, seg=8)
+		if lodge:
+			x = side * 1.40
+			k.box("footing", (1.56, 1.80, 0.25), (x, 0.10, 0.125), frame, bevel=0.06)
+			k.box("wing", (1.46, 1.67, 1.12), (x, 0.10, 0.75), hull, bevel=0.09)
+			k.box("seal", (1.42, 1.62, 0.12), (x, 0.10, 1.30), frame)
+			k.box("panel", (1.36, 1.55, 0.12), (x, 0.10, 1.39), trim)
+			for i in range(5):
+				k.box("vent", (0.06, 0.38, 0.05), (x + (i - 2) * 0.12, 0.40, 1.46), frame, bevel=0)
+			# The left wing holds the porch, so its window moves to the round hall.
+			if side < 0:
+				x = 0.0
+			k.box("sash", (0.78, 0.10, 0.55), (x, -0.75, 0.80), frame, bevel=0.04)
+			for pane in (-1, 1):
+				k.box("pane", (0.29, 0.05, 0.40), (x + pane * 0.17, -0.81, 0.80), glow)
+		else:
+			angle = side * math.radians(44)
+			for name, depth, width, height, mat in (("sash", radius, 0.43, 0.63, frame),
+					("pane", radius + 0.06, 0.30, 0.47, hatch)):
+				pos = (depth * math.sin(angle), center - depth * math.cos(angle), 0.83)
+				k.box(name, (width, 0.08, height), pos, mat, rot=(0, 0, angle))
+	if lodge:
+		k.cyl("chimney", 0.17, 0.83, (0.87, 0.45, 1.82), hull)
+		k.cyl("flue", 0.18, 0.19, (0.87, 0.45, 2.19), trim)
+		k.cyl("cap", 0.22, 0.10, (0.87, 0.45, 2.32), frame)
+		k.empty("slot_bed", (-1.40, 0.10, 0.25))
+		k.empty("slot_table", (0, 0.16, 0.25))
+		k.empty("slot_shelf", (1.40, 0.10, 0.25))
+	# Keep the door addressable while batching static surfaces by material.
+	_batch(k, *(o for o in k.objs if o.type == "MESH" and o.name != "door"))
+
+
+
 def _habitat(k):
 	"""2x2 footprint, about 2.2 m tall: a cosy rounded dome on a low ring wall, a front door with a small
 	porch roof, two round amber windows, a porch lamp, a short antenna and a planter by the door."""
@@ -786,6 +860,7 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 	"crash_pod": _crash_pod, "drone": _drone,
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,
+	"habitat_cottage": _home, "habitat_lodge": lambda k: _home(k, lodge=True),
 	"habitat": _habitat, "signal_spire": _signal_spire,
 	"power_pole": _power_pole, "power_cable": _power_cable}
 

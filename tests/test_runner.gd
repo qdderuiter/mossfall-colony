@@ -83,6 +83,7 @@ func _run_tiers(tier: String) -> bool:
 	if run_art:
 		print("3D models")
 		_test_models()
+		_test_luminant_hart()
 		_test_model_lods()
 		_test_meadow_kit()
 		_test_palm_wind()
@@ -182,6 +183,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_silo_pays_anywhere()
 		await _test_load_from_storage()
 		await _test_dead_ends()
+		await _test_take_and_load()
 		await _test_alerts()
 		await _test_paused_world()
 
@@ -189,6 +191,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_pause_menu()
 		await _test_menus()
 		await _test_drone_controls()
+		await _test_drone_range_overlay()
 		await _test_rain_and_fog()
 		await _test_wind_turbine()
 		await _test_build_menu_model()
@@ -639,7 +642,7 @@ func _test_new_buildings(main: Node) -> void:
 	var loader := Player.new()
 	loader.inventory = Inventory.new(8)
 	loader.inventory.add("coal", 3)
-	check(burner.interact(loader) == "Loaded 3 Coal" and burner.fuel_count() == 3 and loader.inventory.count("coal") == 0, "using the burner loads fuel from the inventory")
+	check(burner.load_interact(loader) == "Loaded 3 Coal" and burner.fuel_count() == 3 and loader.inventory.count("coal") == 0, "the load key loads burner fuel from the inventory")
 	loader.free()
 	check(burner.info_text().begins_with("Burner: coal 3"), "the burner shows its fuel")
 	var grid := PowerGrid.new()
@@ -713,16 +716,18 @@ func _test_load_from_storage() -> void:
 	p.inventory = Inventory.new(8)
 	var empty_hint := sm.use_hint(p)
 	far.storage.add(ore, cap + 3)
-	check(empty_hint.contains(needs) and sm.use_hint(p) == "Space: load from storage",
+	check(empty_hint.contains(needs) and sm.use_hint(p) == "F: load %s · Space: pick a recipe" % Items.item_name(ore).to_lower(),
 		tag + "the hint says %s only when the inventory and silos are short (%s)" % [needs, sm.use_hint(p)])
 	sm.interact(p)
+	check(sm.inputs.get(ore, 0) == 0 and far.storage.count(ore) == cap + 3, tag + "Space loads nothing from storage")
+	sm.load_interact(p)
 	check(Logistics.cell_gap(sm.cells(), far.cells()) >= 40 and sm.inputs.get(ore, 0) == cap and far.storage.count(ore) == 3,
 		tag + "a silo 40+ cells away fills the machine to its cap of %d" % cap)
 	sm.inputs.clear()
 	far.storage.add(ore, cap)
 	near.storage.add(ore, 4)
 	p.inventory.add(ore, 4)
-	sm.interact(p)
+	sm.load_interact(p)
 	check(p.inventory.count(ore) == 0 and near.storage.count(ore) == 0 and far.storage.count(ore) == 3 + 8,
 		tag + "4 carried are used before 4 from the nearer silo and the rest from the far one")
 	sm.storage.add("iron_plate", 2)
@@ -2860,8 +2865,35 @@ func _check_power_pole(model: Node3D, box: AABB) -> void:
 	check(lamps == 1, "pole has one emissive status surface for runtime recolouring")
 
 
+func _check_home_tier(model: Node3D, id: String, habitat_slots: int) -> void:
+	var stats := _lod_stats(model)
+	var bounds: AABB = stats.bounds
+	var half_size := Vector2(Buildings.size_of(id.trim_prefix("habitat_"), 0)) * Space.CELL_M / 2.0
+	check(bounds.position.x >= -half_size.x and bounds.end.x <= half_size.x
+		and bounds.position.z >= -half_size.y and bounds.end.z <= half_size.y
+		and is_zero_approx(bounds.position.y), id + " grounded inside its centred footprint")
+	check(stats.slots <= habitat_slots * 1.5, id + " within 1.5x habitat surface draws")
+	var door := model.find_child("door", true, false) as MeshInstance3D
+	var centre: Vector3 = door.global_transform * door.get_aabb().get_center() if door != null else Vector3.ZERO
+	if id == "habitat_lodge":
+		# The first column of the three-cell Lodge is one cell left of its pivot.
+		check(is_equal_approx(centre.x, -Space.CELL_M) and centre.z > 0, "Lodge door aligns with the front-left cell")
+	else:
+		check(is_zero_approx(centre.x) and centre.z > 0, id + " front centre door")
+	check(stats.features.has("emit_window") and stats.features.has("lamp_porch"), id + " window and porch light hooks")
+	if id == "habitat_lodge":
+		for slot in ["slot_bed", "slot_table", "slot_shelf"]:
+			var anchor := model.find_child(slot, true, false)
+			check(anchor is Node3D and not anchor is MeshInstance3D, "lodge furniture anchor " + slot)
+
+
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
+	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
+	add_child(habitat)
+	var habitat_slots: int = _lod_stats(habitat).slots
+	habitat.free()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
 	var paths: Array[String] = []
@@ -2878,6 +2910,8 @@ func _test_models() -> void:
 	for b: String in Buildings.DEFS:
 		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
+	paths.append("res://assets/models/buildings/habitat_cottage.glb")
+	paths.append("res://assets/models/buildings/habitat_lodge.glb")
 	paths.append("res://assets/models/buildings/power_cable.glb")
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
@@ -2896,6 +2930,8 @@ func _test_models() -> void:
 		var id := path.get_file().get_basename()
 		if id in BUILDING_BASE_TRIANGLES:
 			_check_building_detail(m, box, id)
+		elif id in ["habitat_cottage", "habitat_lodge"]:
+			_check_home_tier(m, id, habitat_slots)
 		elif id == "power_pole":
 			_check_power_pole(m, box)
 		elif id == "power_cable":
@@ -2944,6 +2980,86 @@ func _test_models() -> void:
 ## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
 const COLONIST_FPS := 60
 const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+
+
+func _test_luminant_hart() -> void:
+	const HART := preload("res://tests/hart_demo.gd")
+	const STANDING_HEIGHT := 5.0 # 2.5 standing colonists, including the crown
+	var model := ModelLoader.instance(HART.MODEL)
+	add_child(model)
+	var ap := ModelLoader.find_animation_player(model)
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	var rig: Skeleton3D = skeletons.front() if skeletons.size() == 1 else null
+	var meshes := ModelLoader.mesh_instances(model)
+	var loaded := ap != null and rig != null and not meshes.is_empty() and meshes[0].skin != null
+	check(loaded, "Hart loads with a skinned model and animation player")
+	if not loaded:
+		model.free()
+		return
+	var bounds := meshes[0].get_aabb()
+	check(absf(bounds.position.y) < 0.01 and absf(bounds.end.y - STANDING_HEIGHT) < 0.1, "Hart is grounded at 2.5 colonists tall")
+	var channels := {}
+	for mesh in meshes:
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+			if material != null and material.emission_enabled:
+				channels[material.resource_name] = true
+	check(channels.has_all(["emit_iris", "emit_tracery", "emit_crystal", "emit_amethyst"]), "Hart eye, marking and crown emission can be controlled separately")
+	for side: String in ["r", "l"]:
+		for part: String in ["neck_%s", "nape_%s", "head_%s", "ear_%s_r", "ear_%s_l", "hoof_front_%s", "hoof_rear_%s"]:
+			var joint := "anim_" + part % side
+			if rig.find_bone(joint) < 0:
+				check(false, "Hart joint missing " + joint)
+				model.free()
+				return
+	for clip in HART.CLIPS:
+		if not ap.has_animation(clip):
+			check(false, "Hart clip missing " + clip)
+			model.free()
+			return
+		ap.play(clip)
+		ap.advance(0.1)
+		check(ap.is_playing() and ap.current_animation == clip and ap.get_animation(clip).loop_mode == Animation.LOOP_LINEAR, "Hart plays and loops " + clip)
+	_check_hart_contacts(rig, ap)
+	ap.play("grazing")
+	ap.advance(0.0)
+	var start := _joint_position(rig, "anim_head_l")
+	var lookout := rig.find_bone("anim_head_r")
+	var facing := rig.get_bone_global_pose(lookout).basis
+	var ear := rig.find_bone("anim_ear_r_l")
+	var ear_start := rig.get_bone_pose_rotation(ear)
+	ap.advance(ap.current_animation_length * 0.5)
+	var feeding := _joint_position(rig, "anim_head_l")
+	var watching := _joint_position(rig, "anim_head_r")
+	check(start.y - feeding.y > 2.0 and watching.y - feeding.y > 2.0, "Hart lowers one neck independently to graze")
+	check(facing.z.angle_to(rig.get_bone_global_pose(lookout).basis.z) > deg_to_rad(15), "Hart lookout turns while the other head feeds")
+	check(ear_start.angle_to(rig.get_bone_pose_rotation(ear)) > deg_to_rad(5), "Hart ear moves relative to its head")
+	model.free()
+
+
+func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const ANKLE_HEIGHT := 0.22
+	const STRIDES := {"walk": 1.6, "gallop": 4.0} # metres per in-place loop in hart_motion.py
+	const SAMPLE_PHASE := 0.05 # inside even the gallop's short contact window
+	for clip: String in ["idle", "grazing", "walk", "gallop", "rest"]:
+		ap.play(clip)
+		ap.advance(0)
+		var planted := true
+		for side: String in ["r", "l"]:
+			for pair: String in ["front", "rear"]:
+				var joint := "anim_hoof_%s_%s" % [pair, side]
+				var phase := 0.0
+				if clip == "walk":
+					phase = (0.25 if pair == "front" else 0.0) + (0.5 if side == "l" else 0.0)
+				elif clip == "gallop":
+					phase = (0.39 if pair == "front" else 0.0) + (0.12 if side == "l" else 0.0)
+				ap.seek(phase * ap.current_animation_length, true)
+				var foot := _joint_position(rig, joint)
+				ap.seek((phase + SAMPLE_PHASE) * ap.current_animation_length, true)
+				var travel := Vector3.BACK * float(STRIDES.get(clip, 0.0)) * SAMPLE_PHASE
+				var after := _joint_position(rig, joint) + travel
+				planted = planted and absf(foot.y - ANKLE_HEIGHT) < JOINT_TOLERANCE and after.distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "Hart keeps all four planted hooves stable during " + clip)
 
 
 func _check_colonist_suit(model: Node3D) -> void:
@@ -4021,6 +4137,113 @@ func _click(at: Vector2) -> void:
 		get_viewport().push_input(event, true)  # true: `at` is already in viewport coordinates
 
 
+## Issue #441: Space takes output only, the load key puts inputs in only.
+func _test_take_and_load() -> void:
+	var tag := "take and load: "
+	const PLATES := 3
+	const ORE := 4
+	const STOCK := 2
+	const COAL := 5
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var pod: Building = world.find_building("crash_pod")
+	var sm := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(5, 3))) as Machine
+	GameClock.set_speed_index(1)  # building keys are ignored while paused
+	p.inventory = Inventory.new(8)
+	p.inventory.add("iron_ore", ORE)
+	sm.storage.add("iron_plate", PLATES)
+	await _face_building(p, world, sm)
+	var hint := sm.use_hint(p)
+	check(hint == "Space: take 3 iron plate · F: load iron ore", tag + "the hint shows both keys (%s)" % hint)
+	await _tap_key(KEY_SPACE)
+	check(p.inventory.count("iron_plate") == PLATES and sm.storage.count("iron_plate") == 0 and p.inventory.count("iron_ore") == ORE and sm.inputs.get("iron_ore", 0) == 0,
+		tag + "Space takes the output only and loads nothing")
+	sm.storage.add("iron_plate", PLATES)
+	await _tap_key(KEY_F)
+	check(sm.inputs.get("iron_ore", 0) == ORE and p.inventory.count("iron_ore") == 0 and sm.storage.count("iron_plate") == PLATES and p.inventory.count("iron_plate") == PLATES,
+		tag + "F loads the inputs only and takes no output")
+	var crate := world.place_building("crate", _spot_near(world, "crate", pod.cell + Vector2i(-5, 3)))
+	var burner := world.place_building("burner_gen", _spot_near(world, "burner_gen", pod.cell + Vector2i(-5, -4))) as BurnerGen
+	p.inventory = Inventory.new(8)
+	p.inventory.add("coal", COAL)
+	crate.storage.add("glass", STOCK)
+	await _face_building(p, world, crate)
+	await _tap_key(KEY_SPACE)
+	var crate_took := p.inventory.count("glass") == STOCK and p.inventory.count("coal") == COAL and crate.storage.count("coal") == 0
+	crate.storage.add("iron_plate", STOCK)
+	await _tap_key(KEY_F)
+	var crate_stored := crate.storage.count("coal") == COAL and crate.storage.count("iron_plate") == STOCK and p.inventory.count("iron_plate") == 0
+	p.inventory = Inventory.new(8)
+	p.inventory.add("coal", COAL)
+	await _face_building(p, world, burner)
+	await _tap_key(KEY_SPACE)
+	var burner_kept := p.inventory.count("coal") == COAL and burner.fuel_count() == 0
+	var burner_hint := burner.use_hint(p)
+	await _tap_key(KEY_F)
+	check(crate_took and crate_stored and burner_kept and burner_hint == "F: load coal" and p.inventory.count("coal") == 0 and burner.is_burning(),
+		tag + "crates and the burner follow the same split (%s %s %s %s)" % [crate_took, crate_stored, burner_kept, burner_hint])
+	var open_cell := _spot_near(world, "crate", pod.cell + Vector2i(0, 6))
+	world.forage.plants.erase(open_cell)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("coal", COAL)
+	p.global_position = world.center_of(open_cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	var bot := p.add_buddy()
+	bot.set_physics_process(false)  # it stays in front of the player
+	bot.global_position = world.center_of(open_cell)
+	for i in 3:
+		await get_tree().physics_frame
+	await _tap_key(KEY_SPACE)
+	var bag_left := p.inventory.count("coal") == COAL and bot.bag.count("coal") == 0
+	await _tap_key(KEY_F)
+	check(bag_left and bot.bag.count("coal") == COAL and p.inventory.count("coal") == 0,
+		tag + "the buddy bag follows the same split")
+	# the README's exceptions: use still loads the Habitat and the Signal spire
+	var home := world.place_building("habitat", _spot_near(world, "habitat", pod.cell + Vector2i(0, -8))) as Habitat
+	p.inventory = Inventory.new(8)
+	p.inventory.add(Habitat.FOOD, STOCK)
+	await _face_building(p, world, home)
+	await _tap_key(KEY_F)
+	var load_key_idle := home.pantry == 0 and p.inventory.count(Habitat.FOOD) == STOCK
+	await _tap_key(KEY_SPACE)
+	check(load_key_idle and home.pantry == STOCK and p.inventory.count(Habitat.FOOD) == 0,
+		tag + "Space still stocks a Habitat's pantry, as the README says")
+	var spire := world.place_building("signal_spire", _spot_near(world, "signal_spire", pod.cell + Vector2i(8, -8))) as SignalSpire
+	p.inventory.add("frame", STOCK)
+	await _face_building(p, world, spire)
+	await _tap_key(KEY_SPACE)
+	check(spire.delivered.get("frame", 0) == STOCK and p.inventory.count("frame") == 0,
+		tag + "Space still loads the Signal spire, as the README says")
+	var p2_keys := InputMap.action_get_events("p2_load")
+	check(p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_INSERT) \
+		and p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_DPAD_DOWN),
+		tag + "player two loads with Insert or d-pad down")
+	GameClock.set_speed_index(0)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Stands player `p` in the cell left of `b`, facing it.
+func _face_building(p: Player, world: World, b: Building) -> void:
+	p.global_position = world.center_of(b.cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	for i in 3:
+		await get_tree().physics_frame
+
+
+## Presses and releases a physical key, so the input map decides which action it is.
+func _tap_key(key: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key
+		event.pressed = down
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		for i in 3:
+			await get_tree().physics_frame
+
+
 ## Sends a key press and release, with or without Ctrl.
 func _press_key(key: int, ctrl: bool) -> void:
 	for down: bool in [true, false]:
@@ -4645,7 +4868,7 @@ func _meteors_of(world: World) -> Array[Vector2i]:
 			out.append(cell)
 	return out
 
-## Issue #152: Space on storage with full hands takes, prompts say what Space does, no silent dead ends.
+## Issue #152: Space on storage takes (issue #441: the load key stores), prompts say what Space does, no silent dead ends.
 func _test_dead_ends() -> void:
 	var tag := "dead ends: "
 	var main := await _fresh_run()
@@ -4653,14 +4876,15 @@ func _test_dead_ends() -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var pod: Building = world.find_building("crash_pod")
 	check(GoalOverlay.waiting_note(main.goals) == "", tag + "no waiting note before anything later is built")
-	# full hands: Space takes what fits instead of storing everything
+	# maxed hands: Space takes nothing and stores nothing, the load key stores
 	p.inventory = Inventory.new(2)
 	p.inventory.add("regolith", Inventory.STACK_MAX)
 	p.inventory.add("iron_ore", Inventory.STACK_MAX)
 	pod.storage.add("iron_plate", 5)
 	check(pod.use_hint(p).begins_with("Space: take"), tag + "the prompt says take with full hands (%s)" % pod.use_hint(p))
 	var msg := pod.interact(p)
-	check(msg.begins_with("Stored") and p.inventory.count("iron_plate") == 0, tag + "nothing fits in maxed hands so the load is stored (%s)" % msg)
+	check(msg == "Inventory full" and pod.storage.count("iron_plate") == 5 and p.inventory.count("regolith") == Inventory.STACK_MAX, tag + "maxed hands take nothing and keep their load (%s)" % msg)
+	check(pod.load_interact(p).begins_with("Stored"), tag + "the load key stores a maxed load")
 	p.inventory = Inventory.new(2)
 	p.inventory.add("regolith", Inventory.STACK_MAX)
 	p.inventory.add("iron_ore", 10)
@@ -4672,15 +4896,15 @@ func _test_dead_ends() -> void:
 	check(msg.begins_with("Took") and pod.storage.count("regolith") == stored and p.inventory.count("iron_ore") == 13, tag + "full hands take stock and store nothing (%s)" % msg)
 	p.inventory = Inventory.new(8)
 	p.inventory.add("regolith", 4)
-	check(pod.use_hint(p) == "Space: store what you carry" and pod.interact(p).begins_with("Stored"), tag + "free slots and a load still store")
+	check(pod.use_hint(p).contains("F: store what you carry") and pod.load_interact(p).begins_with("Stored"), tag + "free slots and a load still store")
 	# machines: prompt for empty hands, panel hint closes with Esc
 	var sm := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(5, 3))) as Machine
 	p.inventory = Inventory.new(8)
 	check(sm.use_hint(p).contains("Needs iron ore") and sm.use_hint(p).contains("recipe"), tag + "an empty smelter says what it needs (%s)" % sm.use_hint(p))
 	check(sm.interact(p) == "", tag + "empty hands and nothing to take opens the panel")
 	p.inventory.add("iron_ore", 6)
-	check(sm.use_hint(p) == "Space: load what you carry", tag + "carrying ore says load")
-	sm.interact(p)
+	check(sm.use_hint(p) == "F: load iron ore · Space: pick a recipe", tag + "carrying ore says load (%s)" % sm.use_hint(p))
+	sm.load_interact(p)
 	sm.storage.add("iron_plate", 2)
 	check(sm.use_hint(p).contains("take 2 iron plate"), tag + "finished plates say take (%s)" % sm.use_hint(p))
 	check(FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("Esc or B closes"), tag + "the recipe panel says how to close")
@@ -5407,6 +5631,50 @@ func _test_drone_rotors() -> void:
 
 
 ## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.
+## Issue #448: the Z overlay shows what each drone hub reaches.
+func _test_drone_range_overlay() -> void:
+	print("Drone range overlay")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var tv: TerrainView = world.terrain_view
+	var hubs: Array[DroneHub] = []
+	for offset: Vector2i in [Vector2i.ZERO, Vector2i(8, 0)]:  # 8 cells apart, so the two ranges overlap
+		var c := _spot_near(world, "drone_hub", world.gen.spawn_cell + offset)
+		hubs.append(world.place_building("drone_hub", c) as DroneHub)
+	var near := world.place_building("crate", _spot_near(world, "crate", hubs[0].cell))
+	var far := world.place_building("crate", _spot_near(world, "crate", hubs[0].cell + Vector2i(-25, 0)))
+	var ranges: DroneRangeView = main.views.find_child("DroneRangeView", false, false)
+	tv.zone_overlay_user = true
+	tv._process(1.0)
+	ranges._process(0.0)
+
+	var probe := Building.new()
+	var exact := true
+	for y in WorldGen.SIZE:
+		for x in WorldGen.SIZE:
+			probe.cell = Vector2i(x, y)
+			var accepted := hubs.any(func(h: DroneHub) -> bool: return h.in_range(probe))
+			exact = exact and (tv.range_img.get_pixel(x, y).a > 0.0) == accepted
+	probe.free()
+	var inner_edge := Vector2i(hubs[1].cell.x - DroneHub.RADIUS, hubs[1].cell.y)  # hub 2's outline inside hub 1's range
+	var outline := tv.range_img.get_pixelv(inner_edge).a
+	var fill := tv.range_img.get_pixelv(hubs[0].cell).a
+	check(exact, "the drawn ranges cover exactly the cells DroneHub.in_range accepts")
+	var tint := func(b: Building) -> Material: return ModelLoader.mesh_instances(main.views._buildings[b])[0].material_overlay
+	check(tint.call(near) != null and tint.call(far) == null and tint.call(hubs[0]) != tint.call(near),
+		"a crate in range is tinted, one outside every range is not, and hubs stand out")
+	tv.zone_overlay_user = false
+	tv._process(1.0)
+	ranges._process(0.0)
+	tv.zone_overlay_hint = true  # placing a zone-aware building shows the zones, not the ranges
+	tv._process(1.0)
+	ranges._process(0.0)
+	check(tv.material.get_shader_parameter("range_overlay") == 0.0 and tint.call(near) == null and outline > fill,
+		"Z off hides the range overlay, also while placing; with it on, an outline stays visible inside an overlapping range")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 func _test_drone_controls() -> void:
 	print("Drone logistics controls")
 	var main := await _fresh_run()
@@ -5458,7 +5726,7 @@ func _test_drone_controls() -> void:
 	crate_a.filters = ["glass"] as Array[String]
 	var p := main.get_node("Logic/Objects/Player1") as Player
 	p.inventory.add("iron_ore", 2)
-	var msg := crate_a.interact(p)
+	var msg := crate_a.load_interact(p)
 	check(crate_a.storage.count("iron_ore") == 2 and msg.begins_with("Stored"), "the player can still drop any item into a filtered crate")
 	crate_a.storage.remove("iron_ore", 2)
 	crate_a.filters.clear()
@@ -6523,6 +6791,8 @@ func _test_buddy_bot() -> void:
 	for item: String in ["iron_ore", "coal", "salt", "wood", "water"]:
 		p.inventory.add(item, 3)
 	bot.use_bag(p)
+	check(bot.bag.count("iron_ore") == 0 and p.inventory.count("iron_ore") == 3, "use on an empty bag loads nothing")
+	bot.load_bag(p)
 	check(bot.bag.slots.size() == 4 and bot.bag.count("wood") == 3 and p.inventory.count("water") == 3,
 		"the bag takes 4 slots and leaves the fifth stack with the player")
 	bot.global_position = world.center_of(spot + Vector2i(-7, 0))
