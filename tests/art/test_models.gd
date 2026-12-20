@@ -138,7 +138,7 @@ func _check_home_tier(model: Node3D, id: String, habitat_slots: int) -> void:
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_bulletin_board() -> void:
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/304.png"), "approved bulletin board mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/304.jpg"), "approved bulletin board mockup is present")
 	var board := ModelLoader.instance("res://assets/models/buildings/bulletin_board.glb")
 	add_child(board)
 	var notes := board.find_children("note_*", "MeshInstance3D", true, false)
@@ -161,7 +161,7 @@ func _test_bulletin_board() -> void:
 
 func _test_fishing_models() -> void:
 	const DRAW_BUDGET := 1.5
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/305.png"), "approved fishing mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/305.jpg"), "approved fishing mockup is present")
 	var crate := ModelLoader.instance("res://assets/models/buildings/crate.glb")
 	add_child(crate)
 	var budget: float = DRAW_BUDGET * _lod_stats(crate).slots
@@ -185,7 +185,7 @@ func _test_wind_turbine_model() -> void:
 	const FOOTPRINT := 2 * Space.CELL_M
 	const HEIGHT := 5 * Space.CELL_M
 	const DRAW_BUDGET := 1.5
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved wind turbine mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.jpg"), "approved wind turbine mockup is present")
 	var turbine := ModelLoader.instance("res://assets/models/buildings/wind_turbine.glb")
 	add_child(turbine)
 	var rotor := turbine.find_child("anim_rotor", true, false) as Node3D
@@ -205,7 +205,7 @@ func _test_wind_turbine_model() -> void:
 
 func _test_beacon_model() -> void:
 	const DRAW_BUDGET := 1.5
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved beacon mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.jpg"), "approved beacon mockup is present")
 	var beacon := ModelLoader.instance("res://assets/models/buildings/beacon.glb")
 	add_child(beacon)
 	var stats := _lod_stats(beacon)
@@ -230,15 +230,15 @@ func _test_models() -> void:
 	_test_bulletin_board()
 	_test_wind_turbine_model()
 	_test_beacon_model()
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
 	var habitat_slots: int = _lod_stats(habitat).slots
 	for variant in ["settler_curls", "settler_bun", "settler_bob"]:
 		_check_settler(variant, habitat_slots)
 	habitat.free()
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.jpg"), "approved rock mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.jpg"), "approved building detail mockup is present")
 	var paths: Array[String] = []
 	for t: String in Items.DEPOSITS:
 		paths.append(Items.model_path(t))

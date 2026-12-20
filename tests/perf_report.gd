@@ -39,7 +39,7 @@ const STRESS_TREE_SHARE := 0.8  # the rest are rocks
 const STRESS_HALF_EXTENT := Vector2(14.0, 12.0)  # metres round the player, roughly the 1080p view
 const STRESS_SEED := 99
 const FRAME_PERCENTILE := 0.95
-const Screenshot := preload("res://tests/screenshot.gd")
+const SCREENSHOT_TOOL := preload("res://tests/screenshot.gd")
 
 var args := {}
 var _far_scenes: Array[PackedScene] = []  # Hold the temporary cache entries until the report finishes.
@@ -63,9 +63,9 @@ func _ready() -> void:
 	var batch := {}
 	if args.get("meadow") == "1":
 		batch = _focus_meadow(main)
-	var stress := args.get("stress") == "1"
+	var stress: bool = args.get("stress") == "1"
 	if stress or args.get("colony") == "1":
-		Screenshot.place_colony(main.world, main.get_node("Logic/Objects/Player1"))
+		SCREENSHOT_TOOL.place_colony(main.world, main.get_node("Logic/Objects/Player1"))
 	if stress:
 		_add_stress(main)
 	for i in WARMUP_FRAMES:
