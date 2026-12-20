@@ -886,14 +886,30 @@ def _power_cable(k):
 	k.objs.append(cable)
 
 
+UNLINKED_TILT_DEG = 48.0  # matches the game camera's pitch below the horizon
+
+
 def _power_unlinked(k):
-	# The plug is vertical in its local X/Z plane; runtime should billboard it toward the camera.
+	# Fixed tilt, not a billboard: lean the plug back so its front faces the 48-degree game camera.
 	hull = k.finish("ivory", IVORY)
 	trim = k.finish("slate", CHARCOAL)
 	k.box("plug_body", (0.50, 0.12, 0.38), (0, 0, 0.30), hull, bevel=0.07)
 	for x in (-0.15, 0.15):
 		k.box("plug_pin", (0.09, 0.12, 0.25), (x, 0, 0.59), hull, bevel=0.025)
 	k.box("plug_stem", (0.12, 0.12, 0.11), (0, 0, 0.055), trim, bevel=0.02)
+	from mathutils import Matrix
+	tilt = Matrix.Rotation(math.radians(-UNLINKED_TILT_DEG), 4, "X")
+	bpy.context.view_layer.update()  # matrix_world must include each box's location before it is baked
+	for obj in k.objs:  # bake into the mesh so the bounding box stays tight
+		obj.data.transform(tilt @ obj.matrix_world)
+		obj.matrix_world = Matrix()
+	# Pivot at the footprint centre on the ground, measured on the beveled mesh (the bevel cuts sharp corners away).
+	deps = bpy.context.evaluated_depsgraph_get()
+	verts = [v.co for o in k.objs for v in o.evaluated_get(deps).data.vertices]
+	mid_y = (min(v.y for v in verts) + max(v.y for v in verts)) / 2.0
+	lowest = min(v.z for v in verts)
+	for obj in k.objs:
+		obj.data.transform(Matrix.Translation((0.0, -mid_y, -lowest)))
 
 
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
