@@ -17,6 +17,7 @@ const MIN_CADENCE := 0.3  # keep the last step moving during the blend
 const PICK_PREFIX := "pick_"
 const EMIT_PREFIX := "emit_"
 const FOG_LAMP_BOOST := 1.5  # extra share of emission lamps get in full fog, so they glow through it
+const EFFECT_EASE_SECONDS := 0.5  # machine spin and glow ease in/out duration (#363)
 const ANIM_PREFIX := "anim_"
 const FLOAT_R_M := 0.09  # radius (m) of the fishing float
 const FLOAT_Y_M := 0.08  # float centre height (m) above the water while it waits
@@ -98,8 +99,8 @@ var _prop_meshes := {}  # model path -> Mesh (the one mesh of a deposit model, s
 var _clump_mesh: ArrayMesh  # shared by every clump, built on first use
 var _clump_mats: Array[StandardMaterial3D] = []  # one shared material per colour variant
 var _buildings := {}  # Building -> Node3D
-var _glows := {}  # Building -> Array of {mat, base, name, last}: emit_* materials this building drives
-var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this building turns
+var _glows := {}  # Building -> Array of {mat, base, name, cur, target, span, last}: emit_* materials this building drives
+var _spinners := {}  # Building -> Array of {node, name, cur, rate}: anim_* nodes this building turns
 var _settlers := {}  # Settler -> {model, anim}
 var _players := {}  # Player -> {model, picks, anim, motion}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
@@ -631,6 +632,7 @@ static func _tint_model(m: Node3D, tint: Color) -> void:
 
 ## Finds the emit_* materials (copied, so each building has its own) and anim_* nodes of a model.
 func _collect_effects(b: Building, m: Node3D) -> void:
+	var lamp_boost := 1.0 + FOG_LAMP_BOOST * Weather.intensity_now("fog")
 	var glows: Array[Dictionary] = []
 	for mi in ModelLoader.mesh_instances(m):
 		for i in mi.mesh.get_surface_count():
@@ -639,33 +641,63 @@ func _collect_effects(b: Building, m: Node3D) -> void:
 				continue
 			var copy := sm.duplicate() as StandardMaterial3D
 			mi.set_surface_override_material(i, copy)
-			glows.append({"mat": copy, "base": copy.emission_energy_multiplier, "name": sm.resource_name, "last": 1.0})
+			var init_k := b.emission_scale(sm.resource_name) * lamp_boost
+			glows.append({"mat": copy, "base": copy.emission_energy_multiplier, "name": sm.resource_name,
+				"cur": init_k, "target": init_k, "span": 0.0, "last": -1.0})
 	if not glows.is_empty():
 		_glows[b] = glows
 	var spinners: Array[Dictionary] = []
 	for n in m.find_children(ANIM_PREFIX + "*", "Node3D", true, false):
-		spinners.append({"node": n, "name": n.name})
+		spinners.append({"node": n, "name": n.name, "cur": 0.0, "rate": 0.0})
 	if not spinners.is_empty():
 		_spinners[b] = spinners
 
 
 func _update_effects(delta: float) -> void:
+	var dt := GameClock.scaled(delta)
 	var lamp_boost := 1.0 + FOG_LAMP_BOOST * Weather.intensity_now("fog")
 	for b: Building in _glows:
 		if not is_instance_valid(b):
 			continue
 		for g: Dictionary in _glows[b]:
-			var k := b.emission_scale(g.name) * lamp_boost
-			if absf(k - g.last) > 0.01:
-				g.last = k
-				(g.mat as StandardMaterial3D).emission_energy_multiplier = g.base * k
+			var target := b.emission_scale(g.name) * lamp_boost
+			var cur := float(g.cur)
+			if dt > 0.0:
+				var span := float(g.span)
+				if absf(target - cur) > 0.001:
+					if span == 0.0 or absf(target - float(g.target)) > 0.001:
+						span = maxf(absf(target - cur), 0.01)
+						g.span = span
+						g.target = target
+					cur = move_toward(cur, target, (span / EFFECT_EASE_SECONDS) * dt)
+					g.cur = cur
+				else:
+					cur = target
+					g.cur = cur
+					g.target = target
+					g.span = 0.0
+			if absf(cur - float(g.last)) > 0.001:
+				g.last = cur
+				(g.mat as StandardMaterial3D).emission_energy_multiplier = float(g.base) * cur
 	for b: Building in _spinners:
 		if not is_instance_valid(b):
 			continue
 		for sp: Dictionary in _spinners[b]:
-			var speed := b.spin_speed(sp.name)
-			if speed != 0.0:
-				(sp.node as Node3D).rotate_y(speed * GameClock.scaled(delta))
+			var target := b.spin_speed(sp.name)
+			var cur := float(sp.cur)
+			var rate := float(sp.rate)
+			if dt > 0.0:
+				if target != 0.0:
+					rate = maxf(rate, absf(target))
+				if rate > 0.0:
+					cur = move_toward(cur, target, (rate / EFFECT_EASE_SECONDS) * dt)
+					sp.cur = cur
+					sp.rate = rate if target != 0.0 or cur != 0.0 else 0.0
+				else:
+					cur = 0.0
+					sp.cur = 0.0
+			if cur != 0.0 and dt > 0.0:
+				(sp.node as Node3D).rotate_y(cur * dt)
 
 
 func _on_building_removed(b: Building) -> void:
