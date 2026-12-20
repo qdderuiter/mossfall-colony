@@ -142,6 +142,16 @@ func _test_status_lamps(main: Node) -> void:
 	GameSettings.machine_lamps = saved_lamps_setting
 	GameSettings.save()
 
+	# #495: compact keycap chips replace verbose sentence pills, and status tags do not duplicate active lamps
+	var chip_dual := Hud.compact_use_hint("Space: take 3 iron plate · F: load iron ore")
+	check(chip_dual == "[Space] ×3  [F] Load", "compact_use_hint condenses dual smelter hint (%s)" % chip_dual)
+	var chip_recipe := Hud.compact_use_hint("F: load iron ore · Space: pick a recipe")
+	check(chip_recipe == "[F] Load  [Space] Recipe", "compact_use_hint condenses load/recipe hint (%s)" % chip_recipe)
+	var chip_empty := Hud.compact_use_hint("")
+	check(chip_empty == "", "compact_use_hint returns empty string for empty input")
+	lamps.refresh()
+	check(main.hud.should_suppress_status_tag(near_sm), "status text tag is suppressed when a live status lamp covers the machine")
+
 	world.remove_building(near_cell)
 	world.remove_building(far_cell)
 	world.power.ratio = prev_ratio
