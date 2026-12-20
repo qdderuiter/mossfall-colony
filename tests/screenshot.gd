@@ -554,6 +554,7 @@ func _demo_base(main: Node) -> void:
 	var drill := world.place_building("drill", iron) as Drill
 	if args.get("drill_full", "0") == "1":
 		drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	var stock_smelter: bool = args.get("steam", "0") == "1"
 	var placed := 0
 	# [building, rotation]: the two burners show both orientations
 	for entry: Array in [["drone_hub", 0], ["smelter", 0], ["crate", 0], ["silo", 0], ["burner_gen", 0], ["burner_gen", 1], ["solar", 0], ["solar", 0], ["battery", 0]]:
@@ -563,7 +564,9 @@ func _demo_base(main: Node) -> void:
 			for dx in range(-r, r + 1):
 				var c := iron + Vector2i(dx, r)
 				if world.placement_error(id, c, entry[1]) == "":
-					world.place_building(id, c, entry[1])
+					var placed_b := world.place_building(id, c, entry[1])
+					if stock_smelter and id == "smelter" and placed_b is Machine:
+						(placed_b as Machine).deliver("iron_ore", 10)
 					done = true
 					break
 			if done:
