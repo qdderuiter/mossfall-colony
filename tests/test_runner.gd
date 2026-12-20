@@ -5597,8 +5597,11 @@ func _test_drone_range_overlay() -> void:
 	tv.zone_overlay_user = false
 	tv._process(1.0)
 	ranges._process(0.0)
-	check(tv.material.get_shader_parameter("zone_overlay") == 0.0 and tint.call(near) == null and outline > fill,
-		"Z off hides the range overlay; with it on, an outline stays visible inside an overlapping range")
+	tv.zone_overlay_hint = true  # placing a zone-aware building shows the zones, not the ranges
+	tv._process(1.0)
+	ranges._process(0.0)
+	check(tv.material.get_shader_parameter("range_overlay") == 0.0 and tint.call(near) == null and outline > fill,
+		"Z off hides the range overlay, also while placing; with it on, an outline stays visible inside an overlapping range")
 	main.queue_free()
 	await get_tree().process_frame
 

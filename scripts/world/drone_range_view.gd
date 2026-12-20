@@ -1,6 +1,6 @@
 class_name DroneRangeView
 extends Node
-## While the zone overlay shows, paints every drone hub's range on the ground and tints the
+## While Z has the zone overlay on, paints every drone hub's range on the ground and tints the
 ## buildings the drones reach, the hubs more strongly. Reads the logic, never changes it.
 
 const HUB_A := 0.35  # tint strength on a hub
@@ -30,7 +30,7 @@ func _mark_dirty(_b: Building) -> void:
 
 
 func _process(_delta: float) -> void:
-	var fade := _terrain.zone_overlay
+	var fade := _terrain.range_overlay
 	if fade == 0.0:
 		if _shown:
 			_clear()
