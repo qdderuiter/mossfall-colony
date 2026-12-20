@@ -288,7 +288,11 @@ func _test_settler_identity() -> void:
 	var day := GameClock.day_number()
 	check(colony.arrive().is_empty(), "no second arrival on the same day (day %d)" % day)
 	GameClock.elapsed += GameClock.DAY_LENGTH * float(Colony.ARRIVAL_GAP_MAX)
-	check(colony.arrive().size() == 1 and colony.accept_visitor() and hab.free_beds() == 0, "an arrival comes within %d days and fills the last bed" % Colony.ARRIVAL_GAP_MAX)
+	var arrived2 := colony.arrive()
+	hud.show_settler(arrived2[0])
+	check(hud.settler_card.visible, "opening the visitor's card shows it (#443)")
+	hud._on_card_accepted()
+	check(arrived2.size() == 1 and hab.free_beds() == 0 and not hud.settler_card.visible, "accepting a new arrival assigns the last bed and closes the card (#443)")
 	GameClock.elapsed += GameClock.DAY_LENGTH * 3.0
 	check(colony.arrive().is_empty() and colony.settlers.size() == 2, "never more arrivals than beds")
 
