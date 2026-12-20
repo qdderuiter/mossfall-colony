@@ -35,8 +35,9 @@ def _shell(k, body, ivory, dark, crashed):
 	lip_angle = asin(.35 / RADIUS)
 	profile = [(.32, .40), (.32, .74), (.35, RADIUS * cos(lip_angle))]
 	# Latitudes run from the hatch to the rear pole, in the inclined hatch frame.
-	for step in range(1, 21):
-		angle = lip_angle + (pi - lip_angle) * step / 21
+	latitude_count = 21
+	for step in range(1, latitude_count):
+		angle = lip_angle + (pi - lip_angle) * step / latitude_count
 		profile.append((RADIUS * sin(angle), RADIUS * cos(angle)))
 	verts = [(r * cos(tau * i / segments), r * sin(tau * i / segments), z)
 		for r, z in profile for i in range(segments)]
@@ -63,6 +64,13 @@ def _shell(k, body, ivory, dark, crashed):
 	k.objs.append(hull)
 	hull.parent = body
 	hull.rotation_euler.x = pi / 2 - HATCH_PITCH
+	# Keep the belly behind the shield, even at its centre.
+	rotation = hull.rotation_euler.to_matrix()
+	for vertex in mesh.vertices:
+		point = rotation @ vertex.co
+		if point.z < -.74:
+			point.z = -.74
+			vertex.co = rotation.transposed() @ point
 	if crashed:
 		# A broad inward dent on the starboard shoulder, clear of the door seal.
 		impact = Vector((.66, .32, .41))
@@ -84,21 +92,25 @@ def _hatch(k, hull, dark, trim, steel, crashed):
 	_batch(k, k.cyl("door", .359, .075, (.38, 0, 0), trim, parent=hinge),
 		k.cyl("gasket", .283, .10, (.38, 0, 0), dark, parent=hinge),
 		k.sphere("porthole", .246, (.38, 0, 0), glass, scale=(1, 1, .34), seg=24, parent=hinge))
-	k.box("seat", (.37, .39, .09), (0, -.025, .42), steel, parent=hull, bevel=.04)
+	seat = k.box("seat", (.38, .41, .09), (0, -.025, .42), steel, parent=hull, bevel=.04)
+	straps = []
 	for x in (-.10, .10):
-		k.box("harness", (.06, .33, .05), (x, -.025, .47), trim, parent=hull)
+		straps.append(k.box("harness", (.058, .335, .05), (x, -.025, .47), trim,
+			rot=(0, 0, -3 * x), parent=hull, bevel=.008))
+	_batch(k, seat, *straps, k.box("buckle", (.16, .08, .055), (0, -.15, .495), dark, parent=hull))
 
 
 def _beacons(k, body, steel, dark):
+	k.empty("lamp_pod", (0, -.90, .29), body)
 	for name, x, height, finish, pulse in (
 		("nav", .41, .80, CYAN, 4), ("warn", -.41, 1.10, (*ORANGE, .85), 15)
 	):
-		k.cyl("mast", .026, height - .56, (x, .21, (height + .56) / 2), steel, seg=8, parent=body)
-		k.cyl("socket", .069, .08, (x, .21, height), dark, seg=12, parent=body)
-		lamp = k.empty("lamp_" + name, (x, .21, height + .04), body)
+		k.cyl("mast", .026, height - .56, (x, .285, (height + .56) / 2), steel, seg=8, parent=body)
+		k.cyl("socket", .069, .08, (x, .285, height), dark, seg=12, parent=body)
+		lamp = k.empty("lamp_" + name, (x, .285, height + .04), body)
 		lens = k.sphere("lens_" + name, .065, (0, 0, 0), k.finish("emit_" + name, finish), seg=12, parent=lamp)
 		# Pulse only the luminous cap into its socket, keeping the light anchor fixed.
-		dim, lit = (1, 1, .32), (1, 1, 1)
+		dim, lit = (.08, .08, .08), (1, 1, 1)
 		_clip(lens, "blink", "scale", [(0, dim), (pulse, lit), (pulse + 4, dim), (FPS, dim)])
 
 
@@ -109,23 +121,54 @@ def _chute(k, body, ivory, dark, steel, trim, pristine):
 	_batch(k, k.cyl("canister", .19, .27, (0, 0, -.075), steel, seg=16, parent=chute),
 		k.cyl("cap", .24, .085, (0, 0, .046), ivory, seg=24, parent=chute),
 		k.box("release", (.29, .085, .06), (0, 0, .09), trim, parent=chute))
-	# Three curved service covers. Losing the starboard one reveals the drogue cleats.
-	for index in range(3):
-		angle = tau * index / 3
+	# Flank the canister, keeping the open hatch clear of both service covers.
+	for angle in (0, pi):
 		axis = Vector((cos(angle), sin(angle), 0))
 		mount = k.empty("service_bay", axis * .48 + Vector((0, 0, .67)), body)
 		mount.rotation_euler = (0, .62, angle)
 		k.box("recess", (.36, .34, .095), (0, 0, 0), dark, parent=mount)
-		if index == 0 and not pristine:
+		if angle == 0 and not pristine:
 			for y in (-.085, .085):
 				k.box("cleat", (.22, .05, .06), (0, y, .06), steel, parent=mount)
 		else:
 			k.box("panel", (.32, .30, .065), (0, 0, .063), ivory, parent=mount)
 
 
+def _heat_bands(k, body):
+	"""Mask emission across each band, fading from a hot centre to cooler edges."""
+	heat = k.mat("emit_heat", (.49, .19, .09), .62, emit=.95)
+	width = 32
+	mask = bpy.data.images.new("heat_mask", width=width, height=1, alpha=False)
+	pixels = []
+	for i in range(width):
+		glow = sin(pi * i / (width - 1)) ** 2
+		pixels.extend((glow, .24 * glow ** 2, .025 * glow, 1))
+	mask.pixels[:] = pixels
+	mask.pack()
+	texture = heat.node_tree.nodes.new("ShaderNodeTexImage")
+	texture.image = mask
+	shader = heat.node_tree.nodes["Principled BSDF"]
+	heat.node_tree.links.new(texture.outputs["Color"], shader.inputs["Emission Color"])
+	front = k.empty("heat_front", (0, 0, 0), body)
+	bands = []
+	for radius, depth in ((.57, -.759), (.359, -.816)):
+		thickness = .045
+		band = k.torus("hot_band", radius, thickness, (0, 0, depth), heat, parent=front)
+		mesh = band.data
+		uv = mesh.uv_layers.active or mesh.uv_layers.new()
+		for loop in mesh.loops:
+			# The mask spans the band diameter, independent of angle around the pod.
+			r = mesh.vertices[loop.vertex_index].co.xy.length
+			uv.data[loop.index].uv = (.5 + (r - radius) / (2 * thickness), .5)
+		bands.append(band)
+	_batch(k, *bands)
+	# Roll the hot bands out through the shield so the brightest part appears last.
+	_clip(front, "heat_ramp", "location", [(0, (0, 0, .14)), (FPS, (0, 0, 0))])
+
+
 def _thrusters(k, body, dark, steel, trim, reentry, pristine):
 	k.cyl("belt", .858, .16, (0, 0, -.15), trim, seg=40, parent=body)
-	shield = steel if pristine else k.mat("scorched_tiles", (.29, .24, .22), .85)
+	shield = steel if pristine else k.mat("scorched_tiles", (.34, .26, .22), .85)
 	k.cyl("heat_shield", .54, .48, (0, 0, -.56), shield, r2=.81, seg=40, parent=body)
 	ring = k.empty("anim_thruster_ring", (0, 0, -.33 if pristine else -.46), body)
 	_clip(ring, "deploy_ring", "location", [(0, (0, 0, -.33)), (16, (0, 0, -.46))])
@@ -134,15 +177,20 @@ def _thrusters(k, body, dark, steel, trim, reentry, pristine):
 		a = tau * i / 6
 		x, y = .715 * cos(a), .715 * sin(a)
 		parts.append(k.cyl("bell", .137, .235, (x, y, -.075), steel, r2=.10, seg=12, parent=ring))
-		parts.append(k.cyl("throat", .091, .052, (x, y, -.188), dark, seg=12, parent=ring))
+		parts.append(k.cyl("throat", .091, .052, (x, y, -.188), dark, seg=12, bevel=0, parent=ring))
 	_batch(k, *parts)
 	if reentry:
-		# Only the exposed shield bands carry emission. The rest of the scorched tiles stay matte.
-		heat = k.finish("emit_heat", ((.88, .119, .017), .62, .05, .85))
-		front = k.empty("heat_front", (0, 0, 0), body)
-		_batch(k, k.torus("hot_edge", .57, .045, (0, 0, -.759), heat, parent=front),
-			k.torus("hot_core", .359, .042, (0, 0, -.816), heat, parent=front))
-		_clip(front, "heat_ramp", "location", [(0, (0, 0, .14)), (FPS, (0, 0, 0))])
+		_heat_bands(k, body)
+
+
+def _scorch(k):
+	# A vertex-alpha falloff keeps the terrain visible through the edge of the scorch.
+	soil = k.mat("pod_scorch_ground", (.28, .21, .16), .95, alpha=.85)
+	disc = k.cyl("scorch", 1.16, .04, (0, .1, .02), soil, r2=.72, seg=40, bevel=0)
+	colors = disc.data.color_attributes.new(name="falloff", type="BYTE_COLOR", domain="POINT")
+	for vertex in disc.data.vertices:
+		colors.data[vertex.index].color = (1, 1, 1, 1 if vertex.co.z > 0 else 0)
+	disc.data.color_attributes.active_color_index = 0
 
 
 def build(k, state):
@@ -156,9 +204,7 @@ def build(k, state):
 	body = k.empty("capsule", (0, .1 if crashed else 0, .66 if crashed else RADIUS))
 	if crashed:
 		body.rotation_euler.y = CRASH_ROLL
-		# Shallow tapered scorch, outside the tilted assembly so it stays on the terrain.
-		soil = k.mat("pod_scorch_ground", (.33, .265, .22), .95)
-		k.cyl("scorch", 1.04, .04, (0, .1, .02), soil, r2=.78, seg=40, bevel=0)
+		_scorch(k)
 	hull = _shell(k, body, ivory, dark, crashed)
 	_hatch(k, hull, dark, trim, steel, crashed)
 	_beacons(k, body, steel, dark)
@@ -168,10 +214,13 @@ def build(k, state):
 	fixed = [o for o in k.objs if o.type == "MESH" and o.parent == body and o != hull]
 	fixed += [o for o in k.objs if o.type == "MESH" and o.parent and o.parent.name.startswith("service_bay")]
 	_batch(k, *fixed)
+	for mount in [o for o in k.objs if o.name.startswith("service_bay")]:
+		k.objs.remove(mount)
+		bpy.data.objects.remove(mount, do_unlink=True)
 	bpy.context.scene.frame_set(0)
 
 
 def export(path):
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=True,
 		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
-		export_frame_range=False)
+		export_frame_range=False, export_vertex_color="ACTIVE")
