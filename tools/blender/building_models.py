@@ -933,6 +933,104 @@ def _power_unlinked(k):
 		obj.data.transform(Matrix.Translation((0.0, -mid_y, -lowest)))
 
 
+def _bed_small(k, frame, hull, trim):
+	k.box("bed_frame", (0.84, 1.68, 0.14), (0, 0, 0.19), frame)
+	for x in (-0.32, 0.32):
+		for y in (-0.70, 0.70):
+			k.box("foot", (0.13, 0.13, 0.16), (x, y, 0.08), frame)
+	k.box("headboard", (0.84, 0.12, 0.46), (0, 0.78, 0.37), frame, bevel=0.05)
+	k.box("mattress", (0.78, 1.50, 0.20), (0, -0.035, 0.35), hull, bevel=0.05)
+	k.box("pillow", (0.57, 0.32, 0.14), (0, 0.49, 0.49), hull, bevel=0.05)
+	k.box("quilt", (0.81, 0.91, 0.19), (0, -0.27, 0.385), trim, bevel=0.04)
+	k.box("fold", (0.82, 0.12, 0.20), (0, 0.19, 0.40), hull)
+
+
+def _table(k, frame, hull, trim):
+	k.box("pedestal", (0.54, 0.48, 0.08), (0, 0, 0.04), frame)
+	k.box("collar", (0.37, 0.31, 0.12), (0, 0, 0.13), trim)
+	k.box("stem", (0.30, 0.25, 0.42), (0, 0, 0.38), frame)
+	k.box("apron", (0.88, 0.66, 0.09), (0, 0, 0.58), frame)
+	k.box("edge", (1.00, 0.78, 0.08), (0, 0, 0.65), trim)
+	k.box("top", (1.02, 0.80, 0.12), (0, 0, 0.74), hull, bevel=0.04)
+
+
+def _shelf(k, frame, hull, trim):
+	for x in (-0.51, 0.51):
+		for y in (-0.18, 0.18):
+			k.box("upright", (0.09, 0.09, 1.29), (x, y, 0.645), frame)
+		for z in (0.38, 0.85):
+			k.box("brace", (0.07, 0.36, 0.08), (x, 0, z), trim)
+	for z in (0.08, 0.46, 0.84, 1.22):
+		k.box("board", (1.02, 0.41, 0.07), (0, 0, z), hull)
+	for x, z, finish in ((-0.23, 0.25, trim), (0.22, 0.25, hull), (0.22, 0.63, hull)):
+		k.box("bin", (0.41, 0.36, 0.28), (x, 0, z), finish)
+		k.box("pull", (0.14, 0.04, 0.05), (x, -0.185, z + 0.05), frame)
+	for i, height in enumerate((0.26, 0.29, 0.27, 0.24)):
+		k.box("book", (0.08, 0.23, height), (-0.39 + i * 0.09, -0.05, 0.875 + height / 2), trim)
+
+
+def _bench(k, frame, hull, trim):
+	for x in (-0.63, 0.63):
+		for y in (-0.245, 0.245):
+			k.box("leg", (0.10, 0.10, 0.60), (x, y, 0.30), frame)
+		k.box("arm", (0.12, 0.59, 0.09), (x, 0, 0.63), hull)
+		k.box("support", (0.10, 0.10, 0.52), (x, 0.245, 0.77), frame)
+		k.box("rail", (0.14, 0.56, 0.09), (x, 0, 0.35), frame)
+	for y in (-0.17, 0.10):
+		k.box("seat", (1.18, 0.25, 0.10), (0, y, 0.44), trim)
+	for z in (0.70, 0.92):
+		k.box("back", (1.18, 0.12, 0.20), (0, 0.23, z), trim)
+
+
+def _planter(k, frame, hull, trim):
+	k.box("trough", (1.18, 0.60, 0.13), (0, 0, 0.065), frame)
+	k.box("band", (1.24, 0.66, 0.09), (0, 0, 0.16), trim)
+	k.box("pot", (1.26, 0.68, 0.29), (0, 0, 0.335), hull, bevel=0.04)
+	k.box("soil", (1.13, 0.55, 0.06), (0, 0, 0.47), frame)
+	leaf = k.mat("leaf", (0.36, 0.59, 0.16))
+	bud = k.mat("bud", (0.97, 0.91, 0.68))
+	for x, y, height in ((-0.39, 0.03, 0.31), (0, -0.04, 0.44), (0.39, 0.03, 0.29)):
+		for i in range(6):
+			angle = i * math.tau / 6
+			dx, dy = math.cos(angle), math.sin(angle)
+			k.cyl("leaf", 0.105, height, (x + dx * 0.10, y + dy * 0.10, 0.56 + height * 0.17),
+				leaf, rot=(0, 0.84, angle), seg=5, r2=0, bevel=0)
+		k.cyl("stem", 0.025, height, (x, y, 0.48 + height / 2), leaf, seg=6, bevel=0)
+		for i in range(5):
+			angle = i * math.tau / 5
+			k.sphere("petal", 0.052, (x + 0.058 * math.cos(angle), y + 0.058 * math.sin(angle), 0.48 + height), bud, seg=6)
+		k.sphere("heart", 0.05, (x, y, 0.51 + height), trim, seg=6)
+
+
+def _lamp_post(k, frame, hull, trim):
+	k.box("footing", (0.54, 0.54, 0.10), (0, 0, 0.05), frame)
+	k.box("socket", (0.42, 0.42, 0.18), (0, 0, 0.18), hull)
+	k.cyl("collar", 0.14, 0.12, (0, 0, 0.31), trim, seg=12)
+	k.cyl("post", 0.08, 0.94, (0, 0, 0.81), frame, seg=12)
+	k.cyl("rim", 0.22, 0.09, (0, 0, 1.28), frame, seg=12)
+	light = k.mat("emit_lantern", (1.0, 0.78, 0.42), emit=0.65)
+	centre = (0, 0, 1.50)
+	k.cyl("lantern", 0.19, 0.38, centre, light, seg=12)
+	for x in (-0.13, 0.13):
+		for y in (-0.13, 0.13):
+			k.box("guard", (0.04, 0.04, 0.39), (x, y, centre[2]), frame, bevel=0.005)
+	k.cyl("cap", 0.26, 0.11, (0, 0, 1.72), frame, r2=0.19, seg=12)
+	k.empty("lamp_lantern", centre)
+
+
+PROPS = {"bed_small": _bed_small, "table": _table, "shelf": _shelf,
+	"bench": _bench, "planter": _planter, "lamp_post": _lamp_post}
+
+
+def _prop(k, name):
+	PROPS[name](k, k.finish("frame", CHARCOAL), k.finish("shell", IVORY), k.finish("accent", ORANGE))
+	_batch(k, *(part for part in k.objs if part.type == "MESH"))
+	mesh = k.objs[0]
+	mesh.name = name + "_body"
+	# Bake the first part's offset so the joined mesh also snaps directly to a ground slot.
+	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
@@ -946,7 +1044,10 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 
 def build(name):
 	k = Kit()
-	BUILDERS[name](k)
+	if name in PROPS:
+		_prop(k, name)
+	else:
+		BUILDERS[name](k)
 	return k.objs
 
 
