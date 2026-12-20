@@ -668,6 +668,68 @@ def _habitat(k):
 	k.sphere("planter_bud", 0.04, (-0.9, -1.42, 0.7), warm, seg=10)
 
 
+def _wind_turbine(k):
+	"""2.94 m square placement, 7.35 m to the upright blade tip."""
+	cell = 1.47
+	radius = cell
+	hub = 5 * cell - radius
+	shaft = (math.pi / 2, 0, 0)
+	ivory = k.finish("tower", IVORY)
+	trim = k.finish("frame", CHARCOAL)
+	orange = k.finish("safety", ORANGE)
+	steel = k.finish("steel", BRUSHED)
+
+	base = k.box("wind_turbine", (2.12, 2.12, 0.22), (0, 0, 0.11), trim, bevel=0.055)
+	k.box("deck", (1.98, 1.98, 0.34), (0, 0, 0.37), ivory, bevel=0.06)
+	for x in (-0.78, 0.78):
+		for y in (-0.78, 0.78):
+			k.box("guard", (0.48, 0.48, 0.31), (x, y, 0.36), orange, bevel=0.055)
+			k.cyl("bolt", 0.095, 0.08, (x, y, 0.57), trim, seg=8)
+	k.cyl("socket", 0.63, 0.20, (0, 0, 0.63), trim, seg=20)
+	k.cyl("flange", 0.47, 0.19, (0, 0, 0.81), orange, seg=20)
+	foot = 0.89
+	k.cyl("mast", 0.43, hub - foot, (0, 0, (hub + foot) / 2), ivory, r2=0.20, seg=20)
+	for z, width, finish in [(1.57, 0.10, trim), (3.32, 0.19, orange), (4.72, 0.12, trim)]:
+		# Follow the taper so the bands stay proud of the mast.
+		r = 0.43 - 0.23 * (z - foot) / (hub - foot)
+		k.cyl("band", r + 0.022, width, (0, 0, z), finish, seg=20)
+	k.cyl("yaw", 0.26, 0.31, (0, 0, hub - 0.37), trim, seg=16)
+	k.cyl("nacelle", 0.39, 1.12, (0, 0.06, hub), ivory, shaft, seg=16, bevel=0.05)
+	k.cyl("exhaust", 0.35, 0.14, (0, 0.65, hub), trim, shaft, seg=16)
+	k.cyl("cap", 0.31, 0.10, (0, 0.74, hub), orange, shaft, seg=16)
+	for side in (-1, 1):
+		k.box("vent", (0.07, 0.39, 0.11), (side * 0.37, 0.13, hub), steel)
+	k.cyl("bearing", 0.37, 0.18, (0, -0.52, hub), trim, shaft, seg=20)
+	_batch(k, base, *k.objs[1:])
+	bpy.ops.object.transform_apply(location=True)
+
+	# Join in shaft space, then bake only rotation so local +Z is the Godot spin axis.
+	center = (0, -0.71, hub)
+	rotor = k.cyl("anim_rotor", 0.29, 0.36, center, ivory, shaft, seg=20, r2=0.23, bevel=0.035)
+	k.cyl("rim", 0.18, 0.09, (0, -0.91, hub), orange, shaft, seg=16)
+	k.cyl("boss", 0.13, 0.07, (0, -0.97, hub), trim, shaft, seg=16)
+	# Narrow root, broad shoulder and clipped tip in the rotor plane.
+	outline = [(-0.07, 0.2), (0.07, 0.2), (0.07, 0.36), (0.20, 0.55),
+		(0.055, radius), (-0.055, radius), (-0.20, 0.55), (-0.07, 0.36)]
+	n = len(outline)
+	for index in range(3):
+		mesh = bpy.data.meshes.new("blade")
+		vertices = [(x, y, z) for y in (-0.065, 0.065) for x, z in outline]
+		faces = [tuple(range(n)), tuple(reversed(range(n, 2 * n)))]
+		for i in range(n):
+			j = (i + 1) % n
+			faces.append((i, i + n, j + n, j))
+		mesh.from_pydata(vertices, [], faces)
+		blade = bpy.data.objects.new("blade", mesh)
+		bpy.context.collection.objects.link(blade)
+		blade.location = center
+		blade.rotation_euler.y = index * math.tau / 3
+		bpy.context.view_layer.objects.active = blade
+		k._finish(orange, "blade", 0.018, None, smooth=False)
+	_batch(k, rotor, *k.objs[2:])
+	bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+
+
 def _bulletin_board(k):
 	# One cell across, two deep (1.47 x 2.94 m), 1.94 m high. Exposed timber per #264.
 	timber = k.mat("timber", WOOD, 0.6)
@@ -919,6 +981,7 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,
 	"habitat_cottage": _home, "habitat_lodge": lambda k: _home(k, lodge=True),
 	"habitat": _habitat, "signal_spire": _signal_spire, "bulletin_board": _bulletin_board,
+	"wind_turbine": _wind_turbine,
 	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked}
 
 
