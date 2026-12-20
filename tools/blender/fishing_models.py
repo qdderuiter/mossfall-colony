@@ -20,6 +20,8 @@ FISH = {
 }
 ITEMS = ["fishing_rod", "fishing_float", *FISH]
 SIDE = (math.pi / 2, 0, 0)
+LINE_RADIUS = 0.009  # The thread stays finer than the structural guides.
+GRIP_END = 0.25
 
 
 def _fin(k, points, mat, y=0):
@@ -29,8 +31,8 @@ def _fin(k, points, mat, y=0):
 	verts.extend([center + Vector((0, offset, 0)) for offset in (-0.045, 0.045)])
 	faces = []
 	for i in range(len(points)):
-		faces.extend([((i - 1) % len(points), i, len(points)),
-			(i, (i - 1) % len(points), len(points) + 1)])
+		previous = (i - 1) % len(points)
+		faces.extend([(previous, i, len(points)), (i, previous, len(points) + 1)])
 	mesh = bpy.data.meshes.new("fin")
 	mesh.from_pydata(verts, [], faces)
 	obj = bpy.data.objects.new("fin", mesh)
@@ -103,9 +105,9 @@ def _rod(k, cream, dark):
 	steel = k.finish("steel", BRUSHED)
 	axis = Vector((1.13, 0, 1.77))
 	k.beam("grip", axis * 0, axis * 0.26, 0.094, orange)
-	k.beam("blank", axis * 0.25, axis, 0.036, dark)
+	k.beam("blank", axis * GRIP_END, axis, 0.036, dark)
 	for t in (0, 0.21, 0.41, 0.65, 0.84, 0.97):
-		k.beam("band", axis * t, axis * (t + 0.032), 0.1 if t < 0.25 else 0.053, dark if t < 0.25 else orange)
+		k.beam("band", axis * t, axis * (t + 0.032), 0.1 if t < GRIP_END else 0.053, dark if t < GRIP_END else orange)
 	reel = Vector((0.52, 0, 0.29))
 	k.beam("seat", axis * 0.24, reel, 0.04, steel)
 	k.cyl("spool", 0.12, 0.26, reel, cream, SIDE, seg=16)
@@ -118,10 +120,10 @@ def _rod(k, cream, dark):
 	for t in (0.43, 0.67, 0.86, 1):
 		point = axis * t + Vector((0.064, 0, -0.039))
 		_ring(k, point, dark)
-		k.beam("line", prev, point, 0.009, cream)
+		k.beam("line", prev, point, LINE_RADIUS, cream)
 		prev = point
 	end = prev - Vector((0, 0, 1.21))
-	k.beam("drop", prev, end, 0.009, cream)
+	k.beam("drop", prev, end, LINE_RADIUS, cream)
 	_ring(k, end, steel)
 
 
@@ -156,6 +158,8 @@ def export(name, path):
 	bpy.ops.mesh.select_all(action="SELECT")
 	bpy.ops.mesh.normals_make_consistent(inside=False)
 	bpy.ops.object.mode_set(mode="OBJECT")
-	lo, hi = (Vector([f(axis) for axis in zip(*(v.co for v in obj.data.vertices))]) for f in (min, max))
-	obj.data.transform(Matrix.Translation((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z)))
+	# Centre the actual silhouette, including asymmetric parts like the reel crank.
+	x, y, z = zip(*(v.co for v in obj.data.vertices))
+	pivot = Vector(((min(x) + max(x)) / 2, (min(y) + max(y)) / 2, min(z)))
+	obj.data.transform(Matrix.Translation(-pivot))
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_animations=False)
