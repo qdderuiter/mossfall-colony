@@ -624,7 +624,7 @@ static func compact_use_hint(raw_hint: String) -> String:
 
 ## Returns true if the world-space status text pill should be hidden to avoid duplicating a lamp or inspector (#495).
 func should_suppress_status_tag(b: Building) -> bool:
-	if status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
+	if b is Machine and status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
 		return true
 	for p in players:
 		if p.target_cell == b.cell and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
