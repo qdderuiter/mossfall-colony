@@ -15,6 +15,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Action | Player 1 | Player 2 (later) |
 | --- | --- | --- |
 | Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
+| Walk slowly (so a wild animal does not bolt) | Hold Shift while moving, or tilt the stick lightly | Hold Numpad . while moving, or tilt the stick lightly |
+| Greet a calm Luminant Hart you face; with biomass you offer 1 (once a day per Hart) | Space or E, or gamepad A | Enter, or gamepad A |
 | Mine / collect water / use building (takes output, never loads, except that use on a Habitat stocks its pantry with your biomass and use on the Signal spire loads the parts you carry) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
 | Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
@@ -77,6 +79,7 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 - **Home upgrades:** face a habitat and press Q to grow it in place: **Cottage** (3 beds; 6 glass, 10 iron plate), then **Lodge** (4 beds; 6 frames, 4 circuits), which is 3x2 and needs the column to its right free. Residents and pantry stay; the tag over the home shows the next cost or why it is blocked. A Lodge has one furniture slot: Q again places a bed upgrade (+2 comfort; 6 wood, 2 glass). Costs come from you and then any crate or silo, and removing the home returns all of them.
 - **Waypoint beacons:** unlocked once you have made a power cell and a focus lens (Base tab; 6 iron plate, 2 glass, 4 copper wire), up to 8. Use a beacon to travel to the chosen one (Q picks it). A trip takes 1.5 s, costs 1 power cell per 40 cells from your inventory and has a 20 s cooldown. The destination needs a power link.
 - **Bonfire and festival:** the Bonfire (Base tab, unlocks with your first iron plate) costs 8 wood and 6 rock. With a bonfire and at least 3 settlers, a festival starts at 18:00 on every 10th day and lasts 3 game hours: settlers leave their machines and gather round the fire. Each one who got there earns a +3 mood thought for 2 days and leaves you a crystal in the crash pod. Use the bonfire during a festival to send everyone back to their routine (no rewards).
+- **Luminant Harts:** 2 to 4 two-headed deer live alone in the jungle, far from the crash site. They graze by day and rest at night. Walk up slowly and one turns curious; run at it (within 4 cells) and it gallops off, then walks home. Use it while calm to greet it; if you carry biomass you offer 1, once a day. After 3 offerings it no longer runs from your colony. Trust is saved.
 - **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
 - **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
 

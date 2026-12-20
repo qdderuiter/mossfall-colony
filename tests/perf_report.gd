@@ -3,6 +3,7 @@ extends Node
 ## Scene and renderer cost report for one seed. Headless run (counts only, the dummy renderer reports zeros for draw
 ## calls and memory):
 ##   godot --headless --path . res://tests/perf_report.tscn -- seed=42 [out=/tmp/perf.json] [colony=1]
+## hart=1 stands the player beside a Luminant Hart; harts=0 removes every animal (for with/without frame times).
 ## meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
 ## colony=1 builds the reference colony. stress=1 does too and adds STRESS_COUNT trees and rocks round the player. For frame and load
 ## times pass --resolution 1920x1080 --disable-vsync and frames=600; the run waits WARMUP_FRAMES before sampling.
@@ -61,6 +62,13 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var load_ms := Time.get_ticks_msec()  # engine start to the first frame of a playable run
 	var batch := {}
+	if args.get("hart") == "1":
+		var p: Player = main.get_node("Logic/Objects/Player1")
+		p.global_position = main.world.fauna.position_of(main.world.fauna.animals[0]) + Vector2.LEFT * World.TILE * 3.0
+		main.camera.snap_to_target()
+	if args.get("harts") == "0":
+		main.world.fauna.animals.clear()
+		main.fauna_view.queue_free()
 	if args.get("meadow") == "1":
 		batch = _focus_meadow(main)
 	var stress: bool = args.get("stress") == "1"
