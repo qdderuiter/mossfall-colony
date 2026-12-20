@@ -2,7 +2,7 @@ class_name SettlerCard
 extends GlassPanel
 ## The settler card: a small stopgap portrait (head and shoulders in the settler's two colours), the name,
 ## both traits with their text, the current activity and the liked item. A resident's card adds needs and
-## mood bars with the biggest mood reasons (see Mood), updated while open. A new arrival's card instead has
+## mood bars with every active mood thought (see Mood), updated while open. A new arrival's card instead has
 ## Accept (gives it a bed) and Ask to wait. Opens from the HUD when a settler is used or clicked and
 ## closes with Esc. Reuses GlassPanel and the menu theme.
 
@@ -14,6 +14,7 @@ const PORTRAIT := Vector2(96, 96)
 const SKIN := Color(0.93, 0.78, 0.64)  # stopgap face until the real portrait art (#177) lands
 const NAME_SIZE := 26
 const TEXT_SIZE := 16
+const THOUGHT_SIZE := 14
 const GAP := 8
 const HEAD_RADIUS := 0.26  # of the portrait width
 const BODY_RADIUS := 0.4
@@ -26,6 +27,7 @@ const BAR_HEIGHT := 12.0
 var settler: Settler
 var need_bars := {}  # bar name -> NeedBar, only on a resident's card
 var reason_labels: Array[Label] = []
+var _reason_box: HFlowContainer
 var _box: VBoxContainer
 
 
@@ -153,10 +155,10 @@ func _add_needs() -> void:
 		row.add_child(bar)
 		need_bars[bar_name] = bar
 		_box.add_child(row)
-	for i in Mood.REASONS_SHOWN:
-		var reason := MenuTheme.label("", TEXT_SIZE, MenuTheme.DIM, 1)
-		reason_labels.append(reason)
-		_box.add_child(reason)
+	_reason_box = HFlowContainer.new()  # side by side, so a long list does not stretch the card
+	_reason_box.add_theme_constant_override("h_separation", GAP * 2)
+	_reason_box.custom_minimum_size = Vector2(WIDTH - 60.0, 0)
+	_box.add_child(_reason_box)
 	_refresh_needs()
 
 
@@ -167,10 +169,17 @@ func _refresh_needs() -> void:
 	for bar_name: String in need_bars:
 		need_bars[bar_name].value = values[bar_name]
 	var reasons := Mood.reasons(settler)
-	for i in reason_labels.size():
-		reason_labels[i].visible = i < reasons.size()
-		if i < reasons.size():
-			reason_labels[i].text = "%+d  %s" % [reasons[i].value, reasons[i].text]
+	while reason_labels.size() < reasons.size():
+		var reason := MenuTheme.label("", THOUGHT_SIZE, MenuTheme.DIM, 1)
+		reason_labels.append(reason)
+		_reason_box.add_child(reason)
+	while reason_labels.size() > reasons.size():
+		var gone: Label = reason_labels.pop_back()
+		_reason_box.remove_child(gone)
+		gone.queue_free()
+		reset_size()
+	for i in reasons.size():
+		reason_labels[i].text = "%+d  %s" % [reasons[i].value, reasons[i].text]
 
 
 func _button(text: String, tint: Color, action: Callable) -> Button:

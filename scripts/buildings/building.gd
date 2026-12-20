@@ -115,10 +115,10 @@ func can_be_tended() -> bool:
 	return false
 
 
-## Speed multiplier: TEND_BONUS while the assigned settler stands within a cell of the footprint, else 1.
+## Speed multiplier: TEND_BONUS (times the tender's mood) while the assigned settler stands within a cell of the footprint, else 1.
 func tend_mult() -> float:
 	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
-		return TEND_BONUS + SettlerTraits.tend_bonus(tended_by.traits, id)
+		return (TEND_BONUS + SettlerTraits.tend_bonus(tended_by.traits, id)) * Mood.work_speed(tended_by)
 	return 1.0
 
 

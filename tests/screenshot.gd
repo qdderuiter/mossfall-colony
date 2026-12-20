@@ -15,6 +15,7 @@ extends Node
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
 ## mood=happy|unhappy (with card=settler) feeds or starves that settler; happy also furnishes its home.
+## decor=1 (with settlers=<n>) puts a lamp post, bench, planter and fountain round that habitat.
 ## marks=<n> (with settlers=<n>) has a prospector mark n deposits, for the HUD deposit list.
 ## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
@@ -572,6 +573,8 @@ func _demo_base(main: Node) -> void:
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
 		_demo_home(main, args)
+		if args.get("decor", "0") == "1":
+			_demo_decor(main)
 		_demo_mood(main, args.get("mood", ""))
 		_demo_card(main, args.get("card", ""))
 		if args.has("marks"):
@@ -669,6 +672,22 @@ func _demo_home(main: Node, args: Dictionary) -> void:
 		var p: Player = main.get_node("Logic/Objects/Player1")
 		p.global_position = world.center_of(hab.cell + Vector2i(-1, 0))
 		p.facing = Vector2.RIGHT
+
+
+## Decor in a row in front of the demo habitat (none on a revision without it).
+func _demo_decor(main: Node) -> void:
+	var world: World = main.world
+	var hab := world.colony.settlers[0].home  # it may be a Lodge by now
+	var ids := ["lamp_post", "bench", "planter", "fountain"]
+	for i in ids.size():
+		if not Buildings.DEFS.has(ids[i]):
+			continue
+		var near := hab.door_cell() + Vector2i(i * 2 - 3, 2)
+		for r in range(0, 4):
+			var spot := near + Vector2i(0, r)
+			if world.placement_error(ids[i], spot) == "":
+				world.place_building(ids[i], spot)
+				break
 
 
 ## Sets the first settler up as happy or unhappy, for the needs bars on its card.

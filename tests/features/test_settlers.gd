@@ -110,7 +110,7 @@ func _test_settler_jobs() -> void:
 	farmer.set_job("farmer")
 	var plain := dome.tend_mult()
 	_work_for([farmer], 60.0)
-	check(farmer.job == dome and farmer.is_tending(dome) and is_equal_approx(dome.tend_mult(), plain * 1.25), "a farmer raises a tended grow dome's output by 25%")
+	check(farmer.job == dome and farmer.is_tending(dome) and is_equal_approx(dome.tend_mult(), plain * 1.25 * Mood.work_speed(farmer)), "a farmer raises a tended grow dome's output by 25%")
 	farmer.set_job("technician")
 	check(colony.may_tend(farmer, dome), "without a farmer a technician still tends the dome")
 	var second := colony.spawn_settler(hab)
@@ -304,7 +304,7 @@ func _test_settler_identity() -> void:
 	st.job = dome
 	st.at_home = false
 	st.global_position = dome.global_position
-	check(is_equal_approx(dome.tend_mult() / Weather.grow_mult_now(), Building.TEND_BONUS + 0.25) and dome.info_text().contains("+25% Green thumb"), "Green thumb shows +25%% on a grow dome (%s)" % dome.tended_text())
+	check(is_equal_approx(dome.tend_mult() / Weather.grow_mult_now(), (Building.TEND_BONUS + 0.25) * Mood.work_speed(st)) and dome.info_text().contains("+25% Green thumb"), "Green thumb shows +25%% on a grow dome (%s)" % dome.tended_text())
 	st.traits.assign(["night_owl", "shy"])
 	GameClock.elapsed = GameClock.DAY_LENGTH * (21.0 / 24.0 - GameClock.START_TIME)
 	check(st.is_work_time(), "a Night owl still works at 21:00")
@@ -346,7 +346,7 @@ func _test_settler_needs_card() -> void:
 	var bars := card.need_bars
 	check(bars.keys() == ["Food", "Rest", "Comfort", "Mood"] and bars.Food.value == 0.0 and bars.Rest.value == 1.0 and bars.Comfort.value == 0.0 and is_equal_approx(bars.Mood.value, 0.4), "a resident's card has food, rest, comfort and mood bars with the simulation's values")
 	var shown := card.reason_labels.map(func(l: Label) -> String: return l.text)
-	check(shown == ["-2  Hungry", "+1  Has a bed"], "the card lists the two biggest mood reasons (%s)" % [shown])
+	check(shown.slice(0, 2) == ["-2  Hungry", "+1  Slept in a bed"], "the card lists the biggest mood reasons first (%s)" % [shown])
 	st.hungry = false
 	hab.furniture.append("bed_upgrade")
 	await get_tree().process_frame

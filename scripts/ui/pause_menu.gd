@@ -163,7 +163,7 @@ func _show_main() -> void:
 	_focus_later(first)
 
 
-## The colony card: the day and clock, a sky strip and three numbers. Hidden without a run.
+## The colony card: the day and clock, a sky strip and four numbers. Hidden without a run.
 func _build_card() -> void:
 	for c in _card.get_children():
 		_card.remove_child(c)
@@ -185,6 +185,8 @@ func _build_card() -> void:
 	box.add_child(sky)
 	box.add_child(_stat_row("Buildings", str(buildings), MenuTheme.BADGE_COLORS[0]))
 	box.add_child(_stat_row("Settlers", str(settlers), MenuTheme.BADGE_COLORS[2]))
+	var mood := "%.1f / %d" % [Mood.average(world.colony), Mood.MAX] if settlers > 0 else "-"
+	box.add_child(_stat_row("Average mood", mood, MenuTheme.BADGE_COLORS[0]))
 	var supply := 0.0  # summed here, so the card is right even before the grid's first update
 	var demand := 0.0
 	for b: Building in world.buildings.values():
