@@ -27,10 +27,6 @@ static func comfort_of(counts: Dictionary) -> float:
 	return total
 
 
-func _on_setup() -> void:
-	box_height = 18.0
-
-
 func info_text() -> String:
 	var row := Buildings.def(id)
 	return "%s: comfort +%d for homes within %d cells" % [row.name, row.comfort, row.comfort_radius]
@@ -40,7 +36,3 @@ func emission_scale(mat_name: String) -> float:
 	if mat_name == LAMP_MATERIAL:
 		return LAMP_LIT if GameClock.daylight() < Habitat.LIT_BELOW else LAMP_OFF
 	return 1.0
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, 30, 20)
