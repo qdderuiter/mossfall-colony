@@ -511,14 +511,14 @@ func _stock_habitats() -> void:
 func _feed_dome() -> void:
 	var dome := world.find_building("grow_dome") as Machine
 	if dome != null and await _obtain("water", dome.input_cap("water")):
-		await _use_machine(dome)
+		await _use_machine(dome, "p1_load")
 
 
 func _fuel_burner() -> void:
 	var burner := world.find_building("burner_gen") as BurnerGen
 	if burner != null and burner.fuel_count() < FUEL_LOW:
 		if await _obtain("coal", BurnerGen.MAX_FUEL - burner.fuel_count()):
-			await _use_machine(burner)
+			await _use_machine(burner, "p1_load")
 
 
 ## Waits out the charge (and any goal still open), keeping the burner and the pantries filled.
@@ -629,11 +629,11 @@ func _face(from: Vector2i, to: Vector2i) -> void:
 	await get_tree().physics_frame
 
 
-func _press_use(frames := 2) -> void:
-	Input.action_press("p1_use")
+func _press_use(frames := 2, action := "p1_use") -> void:
+	Input.action_press(action)
 	for i in frames:
 		await get_tree().physics_frame
-	Input.action_release("p1_use")
+	Input.action_release(action)
 	await get_tree().physics_frame
 
 
@@ -791,9 +791,9 @@ func _keeps_access(id: String, anchor: Vector2i) -> bool:
 			return world.gen.is_walkable(edge.cell) and world.building_at(edge.cell) == null and not taken.has(edge.cell)))
 
 
-## Loads what the colonist carries into the machine (Space on it).
+## Loads what the colonist carries into the machine (the load key on it).
 func _feed(machine: Building) -> void:
-	await _use_machine(machine)
+	await _use_machine(machine, "p1_load")
 
 
 ## Takes finished goods from the machine and, once drones run, from the crate and the crash pod (empty hands take it all out).
@@ -806,12 +806,12 @@ func _collect(machine: Building, item: String) -> void:
 			b.storage.transfer_to(player.inventory, item, PLATES_WANTED)  # Space with full hands would store them instead
 
 
-func _use_machine(machine: Building) -> void:
+func _use_machine(machine: Building, action := "p1_use") -> void:
 	var cell: Vector2i = machine.cell
 	var stand := _stand_for(cell)
 	await _walk_near(cell, stand)
 	await _face(stand, cell)
-	await _press_use()
+	await _press_use(2, action)
 	if player.panel_machine != null:
 		player.close_panel()
 

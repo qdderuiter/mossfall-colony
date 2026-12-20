@@ -86,13 +86,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## True while a player has the build panel, a placement, a recipe panel or the colony log up: Esc closes those first.
+## True while a player has the build panel, a placement, a recipe panel or the colony log, a HUD panel or the catch card up:
+## Esc closes those first.
 func _something_open() -> bool:
 	for p in get_tree().get_nodes_in_group("players"):
 		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open:
 			return true
 	var hud: Node = main.hud
-	return hud != null and (hud.work_panel.visible or hud.stats_panel != null and hud.stats_panel.is_open())
+	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible
+		or hud.stats_panel != null and hud.stats_panel.is_open())
 
 
 func open() -> void:
@@ -161,7 +163,7 @@ func _show_main() -> void:
 	_focus_later(first)
 
 
-## The colony card: the day and clock, a sky strip and three numbers. Hidden without a run.
+## The colony card: the day and clock, a sky strip and four numbers. Hidden without a run.
 func _build_card() -> void:
 	for c in _card.get_children():
 		_card.remove_child(c)
@@ -183,6 +185,8 @@ func _build_card() -> void:
 	box.add_child(sky)
 	box.add_child(_stat_row("Buildings", str(buildings), MenuTheme.BADGE_COLORS[0]))
 	box.add_child(_stat_row("Settlers", str(settlers), MenuTheme.BADGE_COLORS[2]))
+	var mood := "%.1f / %d" % [Mood.average(world.colony), Mood.MAX] if settlers > 0 else "-"
+	box.add_child(_stat_row("Average mood", mood, MenuTheme.BADGE_COLORS[0]))
 	var supply := 0.0  # summed here, so the card is right even before the grid's first update
 	var demand := 0.0
 	for b: Building in world.buildings.values():

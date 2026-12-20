@@ -1,7 +1,7 @@
 class_name Building
 extends StaticBody2D
 ## Base for everything the player can place. Subclasses override the hooks
-## below. Placeholder art: an angled box drawn in code.
+## below. The model on screen is built by StopgapViews in 3D; nothing here is drawn.
 
 ## Drone delivery order among places that accept an item: machines, silos, crates, hubs.
 const RANK_MACHINE := 0
@@ -10,6 +10,8 @@ const RANK_CRATE := 2
 const RANK_HUB := 3
 enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE }
 const NO_LINK_TEXT := "No power link"
+const LOAD_HINT_KEY := "F"  # player 1's load key in HUD hints; bound as "load" in input_setup.gd
+const HINT_SEPARATOR := " · "
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
 const HAND_OFF_SECONDS := 1.0  # game seconds per item pushed into an adjacent building
 const PRIORITY_LOW := 0  # drone delivery priority of a storage: low, normal, high
@@ -24,7 +26,6 @@ var rot := 0  # quarter turns, 0..3
 var size := Vector2i.ONE  # footprint in cells after rotation
 var world: World
 var storage: Inventory  # items others can take out (drills, smelters, crates)
-var box_height := 34.0
 var tended_by: Settler = null  # the settler assigned to work here (see Colony.assign_job)
 var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is placed
 var request := {}  # {item, count}: ask drones to keep this many of an item here; {} = no request
@@ -113,10 +114,10 @@ func can_be_tended() -> bool:
 	return false
 
 
-## Speed multiplier: TEND_BONUS while the assigned settler stands within a cell of the footprint, else 1.
+## Speed multiplier: TEND_BONUS (times the tender's mood) while the assigned settler stands within a cell of the footprint, else 1.
 func tend_mult() -> float:
 	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
-		return TEND_BONUS + SettlerTraits.tend_bonus(tended_by.traits, id)
+		return (TEND_BONUS + SettlerTraits.tend_bonus(tended_by.traits, id)) * Mood.work_speed(tended_by)
 	return 1.0
 
 
@@ -188,12 +189,17 @@ func collect_output(player: Player, item: String, empty_message: String, label :
 	return "Took %d %s" % [moved, label if label else Items.item_name(item)]
 
 
-## Called when a player presses use on this building. Returns a short message.
+## Called when a player presses use on this building: take, never load. Returns a short message.
 func interact(_player: Player) -> String:
 	return ""
 
 
-## What Space will do for `player` right now, as a short line for the HUD tag ("" when nothing special).
+## Called when a player presses the load key: put carried items in, never take. Returns a short message.
+func load_interact(_player: Player) -> String:
+	return ""
+
+
+## What Space and the load key will do for `player` right now, as a short line for the HUD tag ("" when nothing special).
 func use_hint(_player: Player) -> String:
 	return ""
 
@@ -373,7 +379,6 @@ func _process(delta: float) -> void:
 	var dt := GameClock.scaled(delta)
 	_tick(dt)
 	hand_off(dt)
-	queue_redraw()
 
 
 ## Pushes this building's output into an edge-adjacent building, one item per HAND_OFF_SECONDS.
@@ -403,18 +408,15 @@ func stopgap_model() -> Node3D:
 	return null
 
 
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height)
-
-
-## Draws an angled-view block: shadow, front face, lit top.
-func draw_box(color: Color, height: float, width: float = World.TILE - 10, depth: float = World.TILE - 24) -> void:
-	var w := width / 2.0
-	var bottom := depth / 2.0
-	draw_set_transform(Vector2(4, bottom - 2), 0, Vector2(1, 0.35))
-	draw_circle(Vector2.ZERO, w + 4, Color(0, 0, 0, 0.25))
-	draw_set_transform(Vector2.ZERO)
-	var front_top := bottom - height
-	draw_rect(Rect2(-w, front_top, width, height), color.darkened(0.25))
-	draw_rect(Rect2(-w, front_top - depth, width, depth), color.lightened(0.1))
-	draw_rect(Rect2(-w, front_top - depth, width, depth + height), color.darkened(0.5), false, 2.0)
+## Adds one coloured piece of a stopgap model to `root`; a glowing one emits its own colour.
+func _part(root: Node3D, mesh: PrimitiveMesh, color: Color, at: Vector3, glows := false) -> MeshInstance3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = glows
+	mat.emission = color
+	mesh.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = at
+	root.add_child(mi)
+	return mi

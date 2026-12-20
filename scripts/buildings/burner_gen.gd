@@ -1,6 +1,6 @@
 class_name BurnerGen
 extends Building
-## Burns coal, wood or biofuel for power. Use to load fuel. It burns whenever it has fuel.
+## Burns coal, wood or biofuel for power. The load key loads fuel. It burns whenever it has fuel.
 
 ## Game seconds one unit of each fuel burns.
 const FUELS := {"coal": 30.0, "wood": 15.0, "biofuel": 60.0}
@@ -10,10 +10,6 @@ const MAX_FUEL := 20  # units waiting in the hopper, all fuels together
 var fuel := {}  # fuel item -> units in the hopper (not counting the one burning)
 var _left := 0.0  # game seconds left on the unit burning now
 var _burning := ""
-
-
-func _on_setup() -> void:
-	box_height = 30.0
 
 
 func _save_fields() -> Dictionary:
@@ -75,7 +71,20 @@ func deliver(item: String, amount: int) -> int:
 	return amount - put
 
 
-func interact(player: Player) -> String:
+## A burner makes nothing to take.
+func interact(_player: Player) -> String:
+	return "Nothing to take. %s loads coal, wood or biofuel" % LOAD_HINT_KEY
+
+
+func use_hint(player: Player) -> String:
+	if fuel_count() >= MAX_FUEL:
+		return ""
+	var carried := FUELS.keys().filter(func(item: String) -> bool: return player.inventory.count(item) > 0)
+	var names := carried.map(func(item: String) -> String: return Items.item_name(item).to_lower())
+	return "%s: load %s" % [LOAD_HINT_KEY, ", ".join(names)] if not names.is_empty() else ""
+
+
+func load_interact(player: Player) -> String:
 	var parts: PackedStringArray = []
 	for item: String in FUELS:
 		var n := mini(player.inventory.count(item), MAX_FUEL - fuel_count())
@@ -93,7 +102,3 @@ func info_text() -> String:
 		if fuel.get(item, 0) > 0:
 			parts.append("%s %d" % [item, fuel[item]])
 	return "Burner: %s, %d s left" % [", ".join(parts) if not parts.is_empty() else "last unit", ceili(_left)]
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, size.x * World.TILE - 16, 30)

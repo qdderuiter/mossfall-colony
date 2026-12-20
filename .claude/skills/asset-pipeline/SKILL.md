@@ -7,7 +7,7 @@ description: Build or change 3D game assets (deposits, trees, meadow kit, buildi
 
 Flow: generator script in `tools/blender/` → `export_glb.py` → `assets/models/**.glb` + `.import` → Godot import → tests → contact sheet / focused capture → PR evidence.
 
-Read current numbers (dimensions, triangle budgets, palette, names) from the generators and docs below, never from copies in tickets or old plans. Follow the [model contract](../../../COLLABORATION.md#model-contract) and the [art direction](../../../docs/art-direction/README.md) (house style anchor, `bpy` modeling rules, per-type quick rules). A ticket labelled `needs:mockup` starts only after the owner-approved views and `spec.md` are in `docs/art-direction/mockups/<issue>/` (older tickets: `<issue>.png`). Then run loops A and B of the [mockup flow](../../../docs/art-direction/mockup-flow.md) before opening the PR.
+Read current numbers (dimensions, triangle budgets, palette, names) from the generators and docs below, never from copies in tickets or old plans. Follow the [model contract](../../../COLLABORATION.md#model-contract) and the [art direction](../../../docs/art-direction/README.md) (house style anchor, `bpy` modeling rules, per-type quick rules). A ticket labelled `needs:mockup` starts only after the owner-approved views and `spec.md` are in `docs/art-direction/mockups/<issue>/` (older tickets: `<issue>.png`, some now `.jpg`). Then run loops A and B of the [mockup flow](../../../docs/art-direction/mockup-flow.md) before opening the PR.
 
 ## Where the truth lives
 
@@ -44,7 +44,7 @@ Read current numbers (dimensions, triangle budgets, palette, names) from the gen
 
 ## Legacy sprite sheets
 
-The hidden 2D `Logic` layer still reads sprite sheets made by `colonist_sprites.py`, `resource_sprites.py` and the packers (`pack_resources.py`, `pack_sheets.py`). If you change a sheet's layout, update `Items` sheet order and `VARIANTS`, the `World` cell/anchor/scale constants, `ColonistSprite`, `resource_sprite.gdshader`, the icon regions in `hud.gd`, and the sheet-size tests in one PR. Keep each `.png.import` so its uid stays.
+The hidden 2D `Logic` layer still reads sprite sheets made by `colonist_sprites.py`, `resource_sprites.py` and the packers (`pack_resources.py`, `pack_sheets.py`). If you change a sheet's layout, update `Items` sheet order and `VARIANTS`, the `World` cell/anchor/scale constants, `ColonistSprite`, the icon regions in `hud.gd`, and the sheet-size tests in one PR. Keep each `.png.import` so its uid stays.
 
 ## Acceptance checklist
 

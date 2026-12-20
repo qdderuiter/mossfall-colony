@@ -1,5 +1,5 @@
 extends Building
-## Storage crate. Use with items to put everything in; use with empty hands to take everything out.
+## Storage crate. Use takes everything out; the load key puts everything carried in.
 ## Drone settings: up to MAX_FILTERS items drones may bring here (none = anything), a delivery
 ## priority and an optional request slot. The player can always put anything in by hand.
 
@@ -11,56 +11,33 @@ var priority := PRIORITY_NORMAL
 
 func _on_setup() -> void:
 	storage = Inventory.new(16)
-	box_height = 22.0
 
 
-## True when the player has no free slot, so Space should take rather than store.
-func _hands_full(player: Player) -> bool:
-	for slot in player.inventory.slots:
-		if slot == null:
-			return false
-	return true
-
-
-## "take" when there is stock and the hands are empty or full, "store" when the player carries
-## something, "" when there is nothing to do.
-func _use_mode(player: Player) -> String:
-	var carries := false
-	for slot in player.inventory.slots:
-		if slot != null:
-			carries = true
-	var has_stock := false
-	for slot in storage.slots:
-		if slot != null:
-			has_stock = true
-	if has_stock and (not carries or _hands_full(player)):
-		return "take"
-	return "store" if carries else ""
+func _has_items(inventory: Inventory) -> bool:
+	return inventory.slots.any(func(slot): return slot != null)
 
 
 func use_hint(player: Player) -> String:
-	match _use_mode(player):
-		"take":
-			return "Space: take  (%s)" % storage_text()
-		"store":
-			return "Space: store what you carry"
-	return "Empty. Drones fill it"
+	var parts: PackedStringArray = []
+	if _has_items(storage):
+		parts.append("Space: take  (%s)" % storage_text())
+	if _has_items(player.inventory):
+		parts.append("%s: store what you carry" % LOAD_HINT_KEY)
+	return HINT_SEPARATOR.join(parts) if not parts.is_empty() else "Empty. Drones fill it"
 
 
 func interact(player: Player) -> String:
-	var mode := _use_mode(player)
-	var moved := 0
-	if mode == "take":
-		moved = storage.transfer_all_to(player.inventory)
-		if moved > 0:
-			return "Took %d items" % moved
-		mode = "store"  # nothing fit in full hands: put the hands' load away instead
-	if mode == "store":
-		moved = player.inventory.transfer_all_to(storage)
-		if moved > 0:
-			return "Stored %d items" % moved
-		return "Storage is full, build another crate or silo"
-	return "Empty. Drones fill it"
+	if not _has_items(storage):
+		return "Empty. Drones fill it"
+	var moved := storage.transfer_all_to(player.inventory)
+	return "Took %d items" % moved if moved > 0 else "Inventory full"
+
+
+func load_interact(player: Player) -> String:
+	if not _has_items(player.inventory):
+		return "Nothing to store"
+	var moved := player.inventory.transfer_all_to(storage)
+	return "Stored %d items" % moved if moved > 0 else "Storage is full, build another crate or silo"
 
 
 func _save_fields() -> Dictionary:
@@ -155,8 +132,3 @@ func deliver(item: String, amount: int) -> int:
 
 func info_text() -> String:
 	return "Crate: " + storage_text() + settings_text()
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, 44, 30)
-	draw_line(Vector2(-22, -2), Vector2(22, -2), Color(0, 0, 0, 0.3), 2)

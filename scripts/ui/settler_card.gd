@@ -1,7 +1,8 @@
 class_name SettlerCard
 extends GlassPanel
 ## The settler card: a small stopgap portrait (head and shoulders in the settler's two colours), the name,
-## both traits with their text, the current activity and the liked item. A new arrival's card also has
+## both traits with their text, the current activity and the liked item. A resident's card adds needs and
+## mood bars with every active mood thought (see Mood), updated while open. A new arrival's card instead has
 ## Accept (gives it a bed) and Ask to wait. Opens from the HUD when a settler is used or clicked and
 ## closes with Esc. Reuses GlassPanel and the menu theme.
 
@@ -13,14 +14,20 @@ const PORTRAIT := Vector2(96, 96)
 const SKIN := Color(0.93, 0.78, 0.64)  # stopgap face until the real portrait art (#177) lands
 const NAME_SIZE := 26
 const TEXT_SIZE := 16
+const THOUGHT_SIZE := 14
 const GAP := 8
 const HEAD_RADIUS := 0.26  # of the portrait width
 const BODY_RADIUS := 0.4
 const BUTTON_SIZE := Vector2(0, 40)
 const BUTTON_ALPHA := 0.22
 const BUTTON_RADIUS := 10
+const BAR_NAME_WIDTH := 90.0
+const BAR_HEIGHT := 12.0
 
 var settler: Settler
+var need_bars := {}  # bar name -> NeedBar, only on a resident's card
+var reason_labels: Array[Label] = []
+var _reason_box: HFlowContainer
 var _box: VBoxContainer
 
 
@@ -46,6 +53,35 @@ func close() -> void:
 	settler = null
 
 
+## One need as a bar, red when empty through to green when full.
+class NeedBar extends Control:
+	const RED_HUE := 0.0
+	const GREEN_HUE := 0.33
+	const MIN_FILL := 0.04  # an empty need still shows a red stub
+
+	var value := 1.0:
+		set(v):
+			if v != value:
+				value = v
+				queue_redraw()
+
+	func colour() -> Color:
+		return Color.from_hsv(lerpf(RED_HUE, GREEN_HUE, value), 0.75, 0.9)
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
+		draw_rect(Rect2(Vector2.ZERO, Vector2(size.x * maxf(value, MIN_FILL), size.y)), colour())
+
+
+func _process(_delta: float) -> void:
+	if not visible:
+		return
+	if not is_instance_valid(settler):  # it was removed while the card was open
+		close()
+		return
+	_refresh_needs()
+
+
 ## The lines the card shows, for the tests: name, traits (name and text), activity and like.
 func lines() -> PackedStringArray:
 	var out: PackedStringArray = []
@@ -67,6 +103,8 @@ func _home_text() -> String:
 
 
 func _rebuild() -> void:
+	need_bars.clear()
+	reason_labels.clear()
 	for c in _box.get_children():
 		_box.remove_child(c)
 		c.queue_free()
@@ -93,12 +131,55 @@ func _rebuild() -> void:
 	_box.add_child(MenuTheme.label("Now: " + settler.activity_text(), TEXT_SIZE, MenuTheme.GOLD, 1))
 	if _home_text() != "":
 		_box.add_child(MenuTheme.label(_home_text(), TEXT_SIZE, MenuTheme.DIM, 1))
+	if not settler.visitor:
+		_add_needs()
 	if settler.visitor:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", GAP)
 		row.add_child(_button("Accept", MenuTheme.TEAL, accepted.emit))
 		row.add_child(_button("Ask to wait", MenuTheme.GOLD, waited.emit))
 		_box.add_child(row)
+	reset_size()  # shrink again after a taller card
+
+
+func _add_needs() -> void:
+	for bar_name: String in Mood.bars(settler):
+		var row := HBoxContainer.new()
+		var caption := MenuTheme.label(bar_name, TEXT_SIZE, MenuTheme.TEXT, 1)
+		caption.custom_minimum_size = Vector2(BAR_NAME_WIDTH, 0)
+		row.add_child(caption)
+		var bar := NeedBar.new()
+		bar.custom_minimum_size = Vector2(0, BAR_HEIGHT)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(bar)
+		need_bars[bar_name] = bar
+		_box.add_child(row)
+	_reason_box = HFlowContainer.new()  # side by side, so a long list does not stretch the card
+	_reason_box.add_theme_constant_override("h_separation", GAP * 2)
+	_reason_box.custom_minimum_size = Vector2(WIDTH - 60.0, 0)
+	_box.add_child(_reason_box)
+	_refresh_needs()
+
+
+func _refresh_needs() -> void:
+	if need_bars.is_empty():
+		return
+	var values := Mood.bars(settler)
+	for bar_name: String in need_bars:
+		need_bars[bar_name].value = values[bar_name]
+	var reasons := Mood.reasons(settler)
+	while reason_labels.size() < reasons.size():
+		var reason := MenuTheme.label("", THOUGHT_SIZE, MenuTheme.DIM, 1)
+		reason_labels.append(reason)
+		_reason_box.add_child(reason)
+	while reason_labels.size() > reasons.size():
+		var gone: Label = reason_labels.pop_back()
+		_reason_box.remove_child(gone)
+		gone.queue_free()
+		reset_size()
+	for i in reasons.size():
+		reason_labels[i].text = "%+d  %s" % [reasons[i].value, reasons[i].text]
 
 
 func _button(text: String, tint: Color, action: Callable) -> Button:

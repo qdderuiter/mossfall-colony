@@ -36,6 +36,16 @@ const TURBINE_BLADE_M := 0.9 * Space.CELL_M  # blade length from the hub (m)
 const TURBINE_BLADE_W_M := 0.22 * Space.CELL_M  # blade width (m)
 const TURBINE_BLADE_T_M := 0.04 * Space.CELL_M  # blade thickness (m)
 const TURBINE_GREY := Color(0.82, 0.84, 0.86)  # stopgap colour until the model (#238) lands
+const BUDDY_ALT_M := 1.1  # height (m) the buddy bot hovers above the ground
+const BUDDY_R_M := 0.22  # radius (m) of the stand-in body until the model (#264) lands
+const BUDDY_EYE_R_M := 0.08  # radius (m) of its eye
+const BUDDY_BOB_M := 0.07  # idle bob height (m)
+const BUDDY_BOB_RATE := 3.0  # idle bob speed (radians per second)
+const BUDDY_HAPPY_BOB := 3.0  # times bigger and faster while it celebrates a goal
+const BUDDY_SHIVER_M := 0.04  # sideways shake (m) in a storm
+const BUDDY_SHIVER_RATE := 40.0  # shake speed (radians per second)
+const BUDDY_BODY := Color(0.95, 0.60, 0.35)
+const BUDDY_EYE := Color(0.3, 0.85, 1.0)
 const ALPHA_CUT := 0.4  # sprite pixels more transparent than this are cut away
 const CLUMP_TYPE := "rock"  # the only deposit that gets a grass clump beside it
 const CLUMP_REGION := WorldGen.Region.RED_PLAINS  # and only in the meadow
@@ -93,6 +103,7 @@ var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this buil
 var _settlers := {}  # Settler -> {model, anim}
 var _players := {}  # Player -> {model, picks, anim, motion}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
+var _buddies := {}  # Player -> Node3D: the buddy bot
 var yard: ColonyYard  # the shared soil under all buildings
 var _tint := -1.0
 var _drones := {}  # Drone -> {node, rotors, ball, cargo_id}
@@ -124,6 +135,9 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
 	world.building_upgraded.connect(_on_building_placed)  # then add the new one
+	var ranges := DroneRangeView.new()  # after the connects above, so it sees each new model
+	add_child(ranges)
+	ranges.setup(world, terrain, _buildings)
 
 
 ## Creates, moves or removes the prop for one cell to match the logic. Deposits are lit glTF models
@@ -504,11 +518,7 @@ func add_player(p: Player) -> void:
 	var m := ModelLoader.instance("res://assets/models/characters/colonist.glb")
 	ModelLoader.tint_colonist(m, p.suit_color, p.accent_color)
 	m.name = "Colonist%d" % p.player_index
-	var ap := ModelLoader.find_animation_player(m)
-	if ap != null:
-		for a in ap.get_animation_list():
-			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
-		ap.play("idle")
+	var ap := _loop_from_idle(m)
 	var picks: Array[MeshInstance3D] = []
 	for mi in ModelLoader.mesh_instances(m):
 		if mi.name.begins_with(PICK_PREFIX):
@@ -528,14 +538,20 @@ func add_settler(s: Settler) -> void:
 	var m := ModelLoader.instance(Characters.MODEL)
 	ModelLoader.tint_colonist(m, s.suit_color, s.accent_color)
 	m.name = "Settler_%s" % s.settler_name
-	var ap := ModelLoader.find_animation_player(m)
+	var ap := _loop_from_idle(m)
+	add_child(m)
+	add_xray(m, s.accent_color, XRAY_SETTLER_STRENGTH)
+	_settlers[s] = {"model": m, "anim": ap}
+
+
+## Loops every clip of a colonist model and starts "idle". Returns its AnimationPlayer, or null.
+func _loop_from_idle(model: Node) -> AnimationPlayer:
+	var ap := ModelLoader.find_animation_player(model)
 	if ap != null:
 		for a in ap.get_animation_list():
 			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 		ap.play("idle")
-	add_child(m)
-	add_xray(m, s.accent_color, XRAY_SETTLER_STRENGTH)
-	_settlers[s] = {"model": m, "anim": ap}
+	return ap
 
 
 ## Keeps a colonist readable behind tall machines: a see-through tinted silhouette drawn over the meshes
@@ -686,6 +702,7 @@ func _sync_players(delta: float) -> void:
 			continue
 		var v: Dictionary = _players[p]
 		_sync_float(p)
+		_sync_buddy(p)
 		var m: Node3D = v.model
 		m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position))
 		var ap: AnimationPlayer = v.anim
@@ -705,6 +722,51 @@ func _run_animation(ap: AnimationPlayer) -> bool:
 	return not paused
 
 
+## A hovering stand-in for the player's buddy bot: it bobs, bounces for a goal and shivers in a storm.
+func _sync_buddy(p: Player) -> void:
+	if p.buddy == null:
+		if _buddies.has(p):
+			(_buddies[p] as Node3D).queue_free()
+			_buddies.erase(p)
+		return
+	if not _buddies.has(p):
+		_buddies[p] = _make_buddy()
+	var node: Node3D = _buddies[p]
+	var bot := p.buddy
+	var seconds := GameClock.anim_time  # holds still on pause, like the fishing float
+	var excite := BUDDY_HAPPY_BOB if bot.reaction() == "goal" else 1.0
+	var bob := sin(seconds * BUDDY_BOB_RATE * excite) * BUDDY_BOB_M * excite
+	var shake := sin(seconds * BUDDY_SHIVER_RATE) * BUDDY_SHIVER_M if bot.reaction() == "storm" else 0.0
+	var px := bot.global_position
+	node.position = Space.to_3d(px, terrain.height_at_px(px) + BUDDY_ALT_M + bob) + Vector3(shake, 0, 0)
+	if bot.velocity.length() > MOVE_SPEED_MIN:
+		node.rotation.y = atan2(bot.velocity.x, bot.velocity.y)
+
+
+## A round body with one eye on its +Z face (the front).
+func _make_buddy() -> Node3D:
+	var root := Node3D.new()
+	root.name = "BuddyBot"
+	root.add_child(_ball(BUDDY_R_M, BUDDY_BODY))
+	var eye := _ball(BUDDY_EYE_R_M, BUDDY_EYE)
+	eye.position.z = BUDDY_R_M
+	root.add_child(eye)
+	add_child(root)
+	return root
+
+
+func _ball(radius: float, color: Color) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = mat
+	return node
+
+
 ## The float of a player's fishing line: it bobs on the water, and dips under on a bite.
 func _sync_float(p: Player) -> void:
 	if not _floats.has(p):
@@ -720,15 +782,8 @@ func _sync_float(p: Player) -> void:
 
 
 func _make_float() -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = FLOAT_R_M
-	mesh.height = FLOAT_R_M * 2.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = FLOAT_COLOR
-	var node := MeshInstance3D.new()
+	var node := _ball(FLOAT_R_M, FLOAT_COLOR)
 	node.name = "FishingFloat"
-	node.mesh = mesh
-	node.material_override = mat
 	add_child(node)
 	return node
 
@@ -748,11 +803,7 @@ func _sync_drones(delta: float) -> void:
 				var m := ModelLoader.instance(Buildings.DRONE_MODEL)
 				m.name = "Drone"
 				add_child(m)
-				var ball := MeshInstance3D.new()
-				var sm := SphereMesh.new()
-				sm.radius = CARGO_R_M
-				sm.height = CARGO_R_M * 2.0
-				ball.mesh = sm
+				var ball := _ball(CARGO_R_M, Color.WHITE)  # takes the cargo's colour below
 				ball.position = Vector3(0, -0.3, 0)
 				m.add_child(ball)
 				var rotors := m.find_children("anim_rotor_*", "Node3D", true, false)
