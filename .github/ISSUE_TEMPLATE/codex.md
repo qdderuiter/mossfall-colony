@@ -25,7 +25,7 @@ One asset or one change to an asset. Follow the house style anchor and modeling 
 
 ## Mockup brief
 
-For `needs:mockup` tickets, follow the [mockup flow](https://github.com/qdderuiter/planet-colony-survivor/blob/main/docs/art-direction/mockup-flow.md): a `spec.md` part table, then five views (`game`, `elevations`, `three-quarter`, `top`, `scale`) from one Nano Banana conversation using the [brief template](https://github.com/qdderuiter/planet-colony-survivor/blob/main/docs/art-direction/README.md#nano-banana-mockup-brief-template), with `docs/art-direction/reference.jpg` attached (one asset, plain light-grey background, no text).
+For `needs:mockup` tickets, follow the [mockup flow](https://github.com/qdderuiter/planet-colony-survivor/blob/main/docs/art-direction/mockup-flow.md): a `spec.md` part table, then five views (`game`, `elevations`, `three-quarter`, `top`, `scale`) from one Nano Banana conversation using the [brief template](https://github.com/qdderuiter/planet-colony-survivor/blob/main/docs/art-direction/README.md#nano-banana-mockup-brief-template), with `docs/art-direction/reference.png` attached (one asset, plain light-grey background, no text).
 
 <!-- Paste the ticket's filled brief here, or write "N/A (shader/LOD/review-only)" -->
 
