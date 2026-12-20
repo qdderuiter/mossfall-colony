@@ -24,6 +24,8 @@ func run() -> bool:
 	await _test_logistics(main)
 	print("Adjacent hand-off")
 	await _test_hand_off(main)
+	print("Crafting queue (#224)")
+	_test_crafting_queue(main)
 	main.queue_free()
 	await get_tree().process_frame
 	return true
@@ -1150,3 +1152,71 @@ func _test_survival(main: Node) -> void:
 	check(is_equal_approx(rig.base_zoom, CameraRig.ZOOM_MIN), "zoom is capped at the minimum")
 	rig.free()
 	GameClock.set_speed_index(1)
+
+
+## Crafting queue (#224): batch of 10 stops, next starts on finish/10s starvation, save/load, UI summary, cancel refund.
+func _test_crafting_queue(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	world.power.ratio = 1.0
+	var spot := _open_block(world, Vector2i(3, 3), 2)
+	var m := world.place_building("smelter", spot) as Smelter
+	check(m.queue.is_empty() and m.queue_lines().is_empty(), "new machine starts with empty crafting queue")
+
+	# 1. Queue of 10 iron plates completes 10 and stops.
+	check(m.queue_recipe("iron_plate", 10), "queued 10 iron_plate")
+	m.inputs["iron_ore"] = 15
+	var lines := m.queue_lines()
+	check(lines.size() == 1 and lines[0].contains("0/10") and lines[0].contains("10 left"), "card summary shows count and remaining (%s)" % [lines])
+	for _i in 45:
+		m._tick(1.0)
+	check(m.storage.count("iron_plate") == 10, "queue of 10 completes exactly 10 plates (%d)" % m.storage.count("iron_plate"))
+	check(m.queue.is_empty() and m.status() == "Queue done" and not m.working(), "machine stops after completing queue of 10")
+
+	# 2. Second queued recipe starts when first finishes, and card shows Next recipe.
+	m.storage.clear()
+	m.inputs.clear()
+	check(m.queue_recipe("iron_plate", 1) and m.queue_recipe("copper_wire", 2), "queued two recipes")
+	check(m.queue_recipe("glass", 1) and not m.queue_recipe("gold_bar", 1), "queue caps at 3 distinct recipes")
+	var two_lines := m.queue_lines()
+	check(two_lines.size() == 2 and two_lines[1].contains("Copper wire"), "card summary shows next queued recipe (%s)" % [two_lines])
+	m.inputs["iron_ore"] = 1
+	m.inputs["copper_ore"] = 2
+	for _i in 12:
+		m._tick(1.0)
+	check(m.storage.count("iron_plate") == 1 and m.storage.count("copper_wire") >= 2,
+		"second queued recipe runs after first completes (plates=%d, wire=%d)" % [m.storage.count("iron_plate"), m.storage.count("copper_wire")])
+
+	# 3. Second queued recipe starts if first lacks input for 10 game seconds.
+	m.cancel_queue()
+	m.storage.clear()
+	m.inputs.clear()
+	m.queue_recipe("iron_plate", 2)
+	m.queue_recipe("copper_wire", 1)
+	m.inputs["copper_ore"] = 1
+	m._tick(9.5)
+	check(m.recipe == "iron_plate", "starved recipe stays active before 10 s")
+	m._tick(0.6)
+	check(m.recipe == "copper_wire", "second queued recipe starts after 10 s input starvation (got %s)" % m.recipe)
+
+	# 4. Queue persists in saves; old saves without queue load empty.
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(m.to_save()))
+	m.cancel_queue()
+	m.from_save(snap)
+	check(m.queue.size() == 2 and String(m.queue[0].recipe) == "copper_wire", "queue persists across save/load")
+	var old_snap: Dictionary = snap.duplicate(true)
+	old_snap.erase("queue")
+	old_snap.erase("starve_timer")
+	old_snap.erase("queue_stopped")
+	m.from_save(old_snap)
+	check(m.queue.is_empty() and not m._queue_stopped, "old save without queue loads with empty queue")
+
+	# 5. Cancel clears queue and returns buffered inputs without losing items.
+	p.inventory.clear()
+	m.inputs.clear()
+	m.queue_recipe("iron_plate", 5)
+	m.inputs["iron_ore"] = 4
+	m.cancel_queue(p)
+	check(m.queue.is_empty() and p.inventory.count("iron_ore") == 4 and m.inputs.is_empty(),
+		"cancel clears queue and returns buffered inputs with nothing lost")
+	world.remove_building(spot)

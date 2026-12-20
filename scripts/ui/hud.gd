@@ -1045,15 +1045,17 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var font := ThemeDB.fallback_font
 	var list := m.available_recipes()
 	var locked := Recipes.for_machine(m.machine_type()).size() - list.size()
+	var q_lines := m.queue_lines()
+	var q_extra := (q_lines.size() + 1) * 20.0 if not q_lines.is_empty() else 20.0
 	var rows := list.size() + (1 if locked > 0 else 0)
 	var box := Rect2(Vector2(16.0 if pi == 0 else view.x - PANEL_W - 16.0, view.y * 0.5 - 140.0),
-		Vector2(PANEL_W, 92.0 + rows * PANEL_ROW + 28.0))
+		Vector2(PANEL_W, 92.0 + rows * PANEL_ROW + 28.0 + q_extra))
 	_panel.draw_style_box(_glass(12, 0.85, p.accent_color * Color(1, 1, 1, 0.5)), box)
 	var x := box.position.x + 16.0
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
 	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick   Space choose   Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), "Q/E pick  Space choose  F queue (+Shift: 10)  X clear  Esc close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]
@@ -1066,6 +1068,11 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	if locked > 0:
 		_panel.draw_string(font, Vector2(x, y), "+%d more unlock as you find new resources" % locked, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.9, 0.95, 0.5))
 		y += PANEL_ROW
+	for ql: String in q_lines:
+		_panel.draw_string(font, Vector2(x, y), ql, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 14, Color(0.55, 0.88, 1.0))
+		y += 20.0
+	if q_lines.is_empty():
+		_panel.draw_string(font, Vector2(x, y), "Queue: empty", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
 	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running") + ("   " + m.tended_text() if m.tended_text() != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
 
 

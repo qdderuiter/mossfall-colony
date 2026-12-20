@@ -255,6 +255,16 @@ func _process_panel() -> void:
 		panel_machine.set_recipe(list[panel_index], self)
 		message.emit("%s: %s" % [panel_machine.display_name(), Recipes.recipe_name(list[panel_index])])
 		close_panel()
+	elif Input.is_action_just_pressed(_prefix + "load"):
+		var qty := 10 if Input.is_key_pressed(KEY_SHIFT) else 1
+		var r_id: String = list[panel_index]
+		if panel_machine.queue_recipe(r_id, qty):
+			message.emit("Queued %d %s" % [qty, Recipes.recipe_name(r_id)])
+		else:
+			message.emit("Queue full (%d max)" % Machine.MAX_QUEUE)
+	elif Input.is_action_just_pressed(_prefix + "demolish") and not panel_machine.queue.is_empty():
+		panel_machine.cancel_queue(self)
+		message.emit("Queue cleared")
 	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish") \
 			or Input.is_action_just_pressed(_prefix + "cancel"):
 		close_panel()

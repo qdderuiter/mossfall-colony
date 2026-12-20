@@ -8,11 +8,18 @@ const INPUT_CAP_MIN := 10  # items of one input kept in the buffer
 const INPUT_CAP_BATCHES := 5  # or this many batches' worth, whichever is more
 const OUTPUT_SLOTS := 2
 const OUTPUT_MAX := 50  # of one output item before the machine stops
+const MAX_QUEUE := 3  # max queued recipes (#224)
+const QUEUE_COUNT_MIN := 1
+const QUEUE_COUNT_MAX := 99
+const QUEUE_STARVE_SECONDS := 10.0  # move to next queued recipe if input missing this long
 
 var recipe := ""
 var inputs := {}  # item -> count waiting in the buffer
 var progress := 0.0  # game seconds into the current batch
 var made := 0  # batches finished, for tests and stats
+var queue: Array[Dictionary] = []  # [{"recipe": String, "count": int, "done": int}]
+var _starve_timer := 0.0
+var _queue_stopped := false
 
 
 func _on_setup() -> void:
@@ -23,7 +30,15 @@ func _on_setup() -> void:
 
 
 func _save_fields() -> Dictionary:
-	return {"recipe": recipe, "inputs": inputs.duplicate(), "progress": progress, "made": made}
+	return {
+		"recipe": recipe,
+		"inputs": inputs.duplicate(),
+		"progress": progress,
+		"made": made,
+		"queue": queue.duplicate(true),
+		"starve_timer": _starve_timer,
+		"queue_stopped": _queue_stopped,
+	}
 
 
 func _load_fields(d: Dictionary) -> void:
@@ -31,6 +46,20 @@ func _load_fields(d: Dictionary) -> void:
 	inputs = Building.counts_from(d.get("inputs", {}))
 	progress = float(d.get("progress", 0.0))
 	made = int(d.get("made", 0))
+	queue.clear()
+	var saved_q: Variant = d.get("queue", [])
+	if saved_q is Array:
+		for raw_entry in saved_q:
+			if raw_entry is Dictionary and raw_entry.has("recipe"):
+				var r_id := String(raw_entry.get("recipe", ""))
+				if Recipes.RECIPES.has(r_id) and Recipes.RECIPES[r_id].machine == machine_type():
+					queue.append({
+						"recipe": r_id,
+						"count": clampi(int(raw_entry.get("count", 1)), QUEUE_COUNT_MIN, QUEUE_COUNT_MAX),
+						"done": maxi(0, int(raw_entry.get("done", 0))),
+					})
+	_starve_timer = maxf(0.0, float(d.get("starve_timer", 0.0)))
+	_queue_stopped = bool(d.get("queue_stopped", false))
 
 
 ## Normalized progress (0..1) of the current recipe batch for HUD progress rings (#497).
@@ -80,6 +109,8 @@ func status_state() -> State:
 	# `world and` skips only the power_ratio() grid lookup; link_text() still needs a world.
 	if link_text() != "" or (world and power_ratio() <= 0.0):
 		return State.NO_POWER
+	if _queue_stopped:
+		return State.IDLE
 	if recipe == "":
 		return State.IDLE
 	if not has_inputs():
@@ -125,13 +156,15 @@ func output_has_room() -> bool:
 
 
 func working() -> bool:
-	return has_inputs() and output_has_room()
+	return not _queue_stopped and has_inputs() and output_has_room()
 
 
 ## Short reason the machine is idle, "" when it is running.
 func status() -> String:
 	if link_text() != "":
 		return link_text()
+	if _queue_stopped:
+		return "Queue done"
 	if recipe == "":
 		return "No recipe"
 	if not has_inputs():
@@ -144,6 +177,21 @@ func status() -> String:
 
 
 func _tick(dt: float) -> void:
+	if not queue.is_empty():
+		var head_recipe: String = String(queue[0].recipe)
+		if recipe != head_recipe:
+			recipe = head_recipe
+			progress = 0.0
+		if not has_inputs():
+			_starve_timer += dt
+			progress = 0.0
+			if _starve_timer >= QUEUE_STARVE_SECONDS and queue.size() > 1:
+				var skipped: Dictionary = queue.pop_front()
+				queue.append(skipped)
+				recipe = String(queue[0].recipe)
+				_starve_timer = 0.0
+			return
+		_starve_timer = 0.0
 	if not working():
 		progress = 0.0
 		return
@@ -163,10 +211,78 @@ func _tick(dt: float) -> void:
 			world.note_item(item)
 			world.item_made.emit(item, r.out[item])
 	made += 1
+	if not queue.is_empty():
+		var head: Dictionary = queue[0]
+		head.done = int(head.done) + 1
+		if int(head.done) >= int(head.count):
+			queue.pop_front()
+			progress = 0.0
+			_starve_timer = 0.0
+			if not queue.is_empty():
+				recipe = String(queue[0].recipe)
+			else:
+				_queue_stopped = true
+
+
+## Queues `count` (1..99) batches of `new_recipe` (up to MAX_QUEUE distinct entries).
+func queue_recipe(new_recipe: String, count := 1) -> bool:
+	if not Recipes.RECIPES.has(new_recipe):
+		return false
+	if Recipes.RECIPES[new_recipe].machine != machine_type():
+		return false
+	var add_n := clampi(count, QUEUE_COUNT_MIN, QUEUE_COUNT_MAX)
+	if not queue.is_empty() and String(queue[-1].recipe) == new_recipe:
+		queue[-1].count = mini(QUEUE_COUNT_MAX, int(queue[-1].count) + add_n)
+		_queue_stopped = false
+		return true
+	if queue.size() >= MAX_QUEUE:
+		return false
+	queue.append({"recipe": new_recipe, "count": add_n, "done": 0})
+	_queue_stopped = false
+	if queue.size() == 1:
+		recipe = new_recipe
+		progress = 0.0
+		_starve_timer = 0.0
+	return true
+
+
+## Clears the crafting queue; refunds buffered inputs to `player` if provided (keeps leftovers).
+func cancel_queue(player: Player = null) -> void:
+	queue.clear()
+	_starve_timer = 0.0
+	_queue_stopped = false
+	if player != null:
+		for item: String in inputs.keys():
+			var left := player.inventory.add(item, int(inputs[item]))
+			inputs[item] = left
+			if left == 0:
+				inputs.erase(item)
+
+
+## Remaining batches in the active queued recipe (0 when queue is empty).
+func queue_remaining() -> int:
+	if queue.is_empty():
+		return 0
+	return maxi(0, int(queue[0].count) - int(queue[0].done))
+
+
+## Short summary lines for the machine card UI.
+func queue_lines() -> PackedStringArray:
+	var out: PackedStringArray = []
+	if queue.is_empty():
+		return out
+	var head: Dictionary = queue[0]
+	var head_name := Recipes.recipe_name(String(head.recipe))
+	out.append("Queue: %s %d/%d (%d left)" % [head_name, int(head.done), int(head.count), queue_remaining()])
+	if queue.size() > 1:
+		var nxt: Dictionary = queue[1]
+		out.append("Next: %s x%d" % [Recipes.recipe_name(String(nxt.recipe)), int(nxt.count) - int(nxt.done)])
+	return out
 
 
 ## Picks a recipe. Buffered inputs go back to `player` (or stay in the buffer when it is full).
 func set_recipe(new_recipe: String, player: Player = null) -> void:
+	_queue_stopped = false
 	if new_recipe == recipe or not Recipes.RECIPES.has(new_recipe):
 		return
 	if Recipes.RECIPES[new_recipe].machine != machine_type():
