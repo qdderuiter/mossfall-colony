@@ -116,10 +116,22 @@ func _rebuild() -> void:
 	portrait.draw.connect(draw_portrait.bind(portrait, settler))
 	head.add_child(portrait)
 	var title := VBoxContainer.new()
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title.add_child(MenuTheme.label(settler.settler_name, NAME_SIZE, MenuTheme.SUN, 3, 0.4))
 	title.add_child(MenuTheme.label("Likes: " + SettlerTraits.LIKES.get(settler.like, settler.like), TEXT_SIZE, MenuTheme.DIM, 1))
 	head.add_child(title)
+	var close_btn := Button.new()
+	close_btn.name = "CloseButton"
+	close_btn.text = "×"
+	close_btn.flat = true
+	close_btn.custom_minimum_size = Vector2(32, 32)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	close_btn.add_theme_font_size_override("font_size", 22)
+	close_btn.add_theme_color_override("font_color", MenuTheme.DIM)
+	close_btn.add_theme_color_override("font_hover_color", MenuTheme.TEXT)
+	close_btn.pressed.connect(close)
+	head.add_child(close_btn)
 	_box.add_child(head)
 	for t in settler.traits:
 		var d: Dictionary = SettlerTraits.TRAITS[t]

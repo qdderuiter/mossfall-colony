@@ -299,6 +299,15 @@ func _test_settler_identity() -> void:
 	var lines: PackedStringArray = hud.settler_card.lines()
 	check(hud.settler_card.visible and lines[0] == st.settler_name and lines.size() == 6 and lines[1].contains("Green thumb") and lines[2].contains("Shy") and lines[3].begins_with("Now: ") and lines[4] == "Home: Habitat", "the settler card shows name, both traits with text, the activity and the home tier")
 	check(hud.settler_card.get_child_count() > 0, "the card has a portrait row")
+	var close_btn: Button = hud.settler_card.find_child("CloseButton", true, false)
+	check(close_btn != null and close_btn.text == "×", "the settler card has a visible close button (#443)")
+	hud.show_settler(st)
+	check(not hud.settler_card.visible, "requesting the card for the already-shown settler closes it (#443)")
+	hud.show_settler(st)
+	check(hud.settler_card.visible, "requesting the card again reopens it (#443)")
+	if close_btn != null:
+		close_btn.pressed.emit()
+		check(not hud.settler_card.visible, "pressing the close button closes the settler card (#443)")
 	var dome := world.place_building("grow_dome", _spot_near(world, "grow_dome", hab.cell + Vector2i(-4, 0))) as Machine
 	dome.tended_by = st
 	st.job = dome
