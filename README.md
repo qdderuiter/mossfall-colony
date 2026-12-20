@@ -47,6 +47,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Show or hide the help text (hidden by default) | H | same |
 | Show or hide the FPS and frame-time readout (hidden by default, bottom right) | F3 | same |
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
+| Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) | same |
 | Open or close the colony log (goals, hints and rewards; the next goal shows top left) | L | same |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
 | Bulletin board by the crash pod: read the daily tasks, pick one and claim its reward (or click Claim). Build or remove, L or Esc closes. Player 2 claims everything that is done | Space or E, W/S, Space | Enter |
