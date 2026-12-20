@@ -417,6 +417,25 @@ func add_player(p: Player) -> void:
 	_panel.queue_redraw()
 
 
+## Takes a player who left the run (local co-op) off the HUD: their inventory bar, build dock and toasts.
+func remove_player(p: Player) -> void:
+	var i := players.find(p)
+	if i < 0:
+		return
+	players.remove_at(i)
+	bars[i].queue_free()
+	bars.remove_at(i)
+	alert_strip.menus.erase(menus[i])
+	deposit_list.menus.erase(menus[i])
+	menus[i].queue_free()
+	menus.remove_at(i)
+	fishing_hud.players.erase(p)
+	_info_target.remove_at(i)
+	_info_time.remove_at(i)
+	_info_text.remove_at(i)
+	_panel.queue_redraw()
+
+
 ## A short toast near the bottom of the screen.
 func show_message(text: String) -> void:
 	_msg_text = text

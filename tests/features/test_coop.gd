@@ -1,0 +1,226 @@
+extends "res://tests/test_base.gd"
+## Local co-op (#200): a second player joins from an unused device, gets their own inventory and HUD,
+## shares the camera, leaves and rejoins, waits out a gamepad that drops out, and is saved.
+
+const PAD := 1  # a synthetic gamepad no player holds (headless runs have no real pads)
+const SAVE_SLOT := 2
+const HOLD_FRAMES := 6  # physics frames a movement key is held: about 0.1 s, a few cells at most
+const SETTLE_FRAMES := 90  # process frames for the camera's smooth zoom and the nudge to settle (1.5 s)
+const LEAVE_FRAMES := 110  # process frames the leave button is held: past Coop.LEAVE_HOLD at 60 fps
+const MIN_MOVE_PX := 2.0  # a held key that drives a player moves them at least this far
+const STOCK := 5  # items the leaving player carries
+
+
+func run() -> bool:
+	await _test_local_coop()
+	return true
+
+
+func _test_local_coop() -> void:
+	print("Local co-op")
+	_clear_test_saves()
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)  # players only walk while game time runs
+	var coop: Coop = main.coop
+	var world: World = main.world
+	var p1 := coop.player(1)
+
+	# 1a. Arrow keys: a press shows the toast, Enter opens the colonist choice, Right then Enter joins.
+	await _tap(_key(KEY_DOWN))
+	var keys_toast := coop.toast_showing() and coop.toast_device == InputSetup.KEYS_RIGHT
+	await get_tree().process_frame
+	keys_toast = keys_toast and coop.overlay.toast.visible and "join" in coop.overlay.toast_label.text
+	await _tap(_key(KEY_ENTER))
+	var picking := coop.picker_index == 2 and coop.overlay.picker.visible
+	await _tap(_key(KEY_RIGHT))
+	var chosen := coop.overlay.picker_choice()
+	await _tap(_key(KEY_ENTER))
+	var p2 := coop.player(2)
+	var keys_join := keys_toast and picking and _joined_near(world, p1, p2, chosen)
+
+	# 5. Separate inventories; storage, goals and power are the colony's.
+	p1.inventory.add("regolith", STOCK)
+	var crate := world.place_building("crate", _spot_near(world, "crate", world.cell_of(p2.global_position) + Vector2i(2, 0))) as Building
+	p2.inventory.add("iron_plate", STOCK)
+	p2.inventory.transfer_all_to(crate.storage)
+	var fp: Array[Vector2i] = [world.cell_of(p1.global_position)]
+	check(p1.inventory != p2.inventory and p2.inventory.count("regolith") == 0 and p1.inventory.count("iron_plate") == 0
+		and Inventory.total_in(p1.stock_sources(fp), "iron_plate") == STOCK and p1.world == p2.world
+		and main.goals == world.goals and p1.world.power == p2.world.power,
+		"each player has their own inventory; crates, goals and power are shared")
+	p1.inventory.remove("regolith", STOCK)
+
+	# 4. The camera frames both, widens at most 1.6x, then nudges the far player back with an edge arrow.
+	var cam: CameraRig = main.camera
+	p2.global_position = p1.global_position + Vector2(cam.max_span_px().x * 0.7, 0.0)
+	await _frames(SETTLE_FRAMES)
+	var view := get_viewport().get_visible_rect()
+	var both_framed := view.has_point(cam.unproject_position(Space.to_3d(p1.global_position))) \
+		and view.has_point(cam.unproject_position(Space.to_3d(p2.global_position))) and cam.zoom < cam.base_zoom
+	var far_cell := _free_cell_near(world, world.cell_of(p1.global_position + Vector2(cam.max_span_px().x * 1.5, 0.0)), [])
+	p2.global_position = world.center_of(far_cell)
+	var gap_before := p2.global_position.distance_to(p1.global_position)
+	await _frames(SETTLE_FRAMES)
+	check(both_framed and is_equal_approx(snappedf(cam.zoom * CameraRig.COOP_ZOOM_OUT, 0.01), snappedf(cam.base_zoom, 0.01))
+		and cam.far_player == p2 and coop.overlay.arrow_tip() != Vector2.INF
+		and p2.global_position.distance_to(p1.global_position) < gap_before,
+		"the camera frames both, stops zooming out at 1.6x, nudges the far player back and points an edge arrow at them (%.2f / %.2f)" % [cam.zoom, cam.base_zoom])
+
+	# 6. Holding Backspace leaves: the inventory goes into the nearest crate; Enter rejoins the same slot.
+	p2.global_position = world.center_of(Coop.spawn_cell(world, world.cell_of(p1.global_position)))
+	await _frames(SETTLE_FRAMES)
+	var name2 := p2.colonist_name
+	p2.inventory.add("wood", STOCK)
+	var crate_wood := crate.storage.count("wood")
+	await _hold(_key(KEY_BACKSPACE), LEAVE_FRAMES)
+	var gone: bool = coop.player(2) == null and not is_instance_valid(p2) and main.hud.players.size() == 1
+	var stored := crate.storage.count("wood") == crate_wood + STOCK
+	await _tap(_key(KEY_ENTER))
+	p2 = coop.player(2)
+	check(gone and stored and p2 != null and p2.colonist_name == name2 and p2.inventory.count("wood") == 0
+		and GameSession.character_for(2).id == chosen and not coop.overlay.picker.visible,
+		"holding cancel leaves, dropping the inventory into the nearest crate; Enter rejoins the same slot")
+
+	# 2. Plugging in a gamepad mid-run shows the join toast.
+	coop.leave(2)
+	coop._left.clear()  # a fresh slot, so the pad join below goes through the colonist choice
+	await get_tree().process_frame
+	Input.joy_connection_changed.emit(PAD, true)
+	await get_tree().process_frame
+	check(coop.toast_showing() and coop.toast_device == InputSetup.pad_device(PAD) and coop.overlay.toast.visible
+		and coop.overlay.toast_label.text.begins_with("Gamepad"),
+		"plugging in a gamepad while playing shows the join toast")
+
+	# 1b. Pad: A opens the colonist choice, the stick moves it, A joins.
+	await _tap(_button(JOY_BUTTON_A))
+	var pad_picking := coop.picker_index == 2
+	await _tap(_stick(1.0))
+	await _tap(_stick(0.0))
+	chosen = coop.overlay.picker_choice()
+	await _tap(_button(JOY_BUTTON_A))
+	p2 = coop.player(2)
+	check(keys_join and pad_picking and _joined_near(world, p1, p2, chosen),
+		"a press on the arrow keys or a free gamepad shows the toast; the join button spawns player 2 within 3 cells with the chosen preset")
+
+	# 3. Each device drives only its own player, and both can move in the same frames.
+	var s1 := p1.global_position
+	var s2 := p2.global_position
+	await _hold(_key(KEY_RIGHT), HOLD_FRAMES, true)  # the arrow keys are nobody's now
+	var idle := p1.global_position.distance_to(s1) < 0.5 and p2.global_position.distance_to(s2) < 0.5
+	var away := signf(p2.global_position.x - p1.global_position.x)  # they walk apart, never into each other
+	if away == 0.0:
+		away = 1.0
+	s1 = p1.global_position
+	s2 = p2.global_position
+	_send(_key(KEY_D if away < 0.0 else KEY_A, true))
+	_send(_stick(away))
+	await _frames(HOLD_FRAMES, true)
+	_send(_key(KEY_D if away < 0.0 else KEY_A, false))
+	_send(_stick(0.0))
+	await _frames(2, true)
+	var p1_moved := (p1.global_position.x - s1.x) * -away
+	var p2_moved := (p2.global_position.x - s2.x) * away
+	check(idle and p1_moved > MIN_MOVE_PX and p2_moved > MIN_MOVE_PX and absf(p1.global_position.y - s1.y) < MIN_MOVE_PX,
+		"a device drives only its own player, and both players act in the same frames (P1 %.1f px, P2 %.1f px)" % [p1_moved, p2_moved])
+
+	# 7. A pad that drops out pauses with a banner for its player and moves nobody.
+	_send(_stick(1.0))
+	await _frames(2, true)
+	s1 = p1.global_position
+	Input.joy_connection_changed.emit(PAD, false)
+	await _frames(HOLD_FRAMES, true)
+	var banner_up: bool = coop.overlay.banner.visible and "PLAYER 2" in coop.overlay.banner_label.text and main.pause_menu.is_open
+	var released := not Input.is_action_pressed("p2_right")
+	var p1_still := p1.global_position.distance_to(s1) < 0.5
+	Input.joy_connection_changed.emit(PAD, true)
+	_send(_stick(0.0))
+	await _frames(2)  # the overlay redraws on the frame after the reconnect
+	check(banner_up and released and p1_still and not coop.overlay.banner.visible and not main.pause_menu.is_open
+		and coop.owner_of(InputSetup.pad_device(PAD)) == 2,
+		"a pad disconnect shows the reconnect banner for its player and does not move the other player")
+
+	# 8. A save holds both players; loading brings both back; an old single-player save still loads.
+	p2.inventory.add("glass", STOCK)
+	main.save_to(SAVE_SLOT)
+	var data := SaveSystem.read(SAVE_SLOT)
+	main.queue_free()
+	await get_tree().process_frame
+	var two_saved: bool = (data.get("players", []) as Array).size() == 2
+	GameSession.pending_load = data
+	var loaded := await _fresh_run()
+	var lp2: Player = loaded.coop.player(2)
+	var two_back: bool = lp2 != null and lp2.inventory.count("glass") == STOCK and GameSession.character_for(2).id == chosen \
+		and loaded.coop.owner_of(InputSetup.KEYS_RIGHT) == 2 and loaded.camera.players.size() == 2
+	loaded.queue_free()
+	await get_tree().process_frame
+	var old := data.duplicate(true)
+	old.players = [(data.players as Array)[0]]
+	GameSession.pending_load = old
+	var single := await _fresh_run()
+	var one_back: bool = single.coop.players().size() == 1 and single.coop.player(1) != null and single.coop.free_index() == 2
+	single.queue_free()
+	await get_tree().process_frame
+	check(two_saved and two_back and one_back, "a save stores and restores both players; a single-player save still loads")
+	_clear_test_saves()
+
+
+## Player 2 is in the run with preset `id`, within Coop.SPAWN_CELLS cells of player 1.
+func _joined_near(world: World, p1: Player, p2: Player, id: String) -> bool:
+	if p2 == null:
+		return false
+	var cells := Vector2(world.cell_of(p2.global_position) - world.cell_of(p1.global_position)).length()
+	return cells <= Coop.SPAWN_CELLS and GameSession.character_for(2).id == id and p2.suit_color == Characters.by_id(id).suit
+
+
+func _key(key: Key, down := true) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = down
+	return event
+
+
+func _button(button: JoyButton, down := true) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.device = PAD
+	event.button_index = button
+	event.pressed = down
+	return event
+
+
+func _stick(x: float) -> InputEventJoypadMotion:
+	var event := InputEventJoypadMotion.new()
+	event.device = PAD
+	event.axis = JOY_AXIS_LEFT_X
+	event.axis_value = x
+	return event
+
+
+func _send(event: InputEvent) -> void:
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+## Presses and releases `event` (a key or button; a stick motion is sent once).
+func _tap(event: InputEvent) -> void:
+	_send(event)
+	await _frames(2, true)
+	if event is InputEventKey or event is InputEventJoypadButton:
+		var up: InputEvent = event.duplicate()
+		up.set("pressed", false)
+		_send(up)
+		await _frames(2, true)
+
+
+## Holds `event` down for `frames` frames (physics frames when `physics`), then lets go.
+func _hold(event: InputEvent, frames: int, physics := false) -> void:
+	_send(event)
+	await _frames(frames, physics)
+	var up: InputEvent = event.duplicate()
+	up.set("pressed", false)
+	_send(up)
+	await _frames(2, physics)
+
+
+func _frames(n: int, physics := false) -> void:
+	for i in n:
+		await (get_tree().physics_frame if physics else get_tree().process_frame)

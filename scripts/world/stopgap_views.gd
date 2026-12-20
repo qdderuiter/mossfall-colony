@@ -114,7 +114,7 @@ var _steams := {}  # Smelter -> Array[Dictionary]: pooled puff states (<= STEAM_
 var _steam_mmi: MultiMeshInstance3D = null
 var _steam_mm: MultiMesh = null
 var _settlers := {}  # Settler -> {model, anim}
-var _players := {}  # Player -> {model, picks, anim, motion}
+var _players := {}  # Player -> {model, picks, anim, motion, ghost}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
 var _buddies := {}  # Player -> Node3D: the buddy bot
 var yard: ColonyYard  # the shared soil under all buildings
@@ -542,6 +542,20 @@ func add_player(p: Player) -> void:
 	var ghost := BuildGhost.new()
 	add_child(ghost)
 	ghost.setup(p, world, terrain)
+	_players[p].ghost = ghost
+
+
+## Removes the model and build ghost of a player who left the run (local co-op).
+func remove_player(p: Player) -> void:
+	if not _players.has(p):
+		return
+	var v: Dictionary = _players[p]
+	(v.model as Node).queue_free()
+	(v.ghost as Node).queue_free()
+	_players.erase(p)
+	if _buddies.has(p):
+		(_buddies[p] as Node3D).queue_free()
+		_buddies.erase(p)
 
 
 ## A settler is the colonist model in its own tint, hidden while indoors.

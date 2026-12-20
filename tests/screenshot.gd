@@ -36,6 +36,8 @@ extends Node
 ## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## xray=0 turns the see-through colonist outline off.
+## coop=toast shows the local co-op join toast for the arrow keys; coop=far (with players=2) stands player 2 out of the
+## shared camera's reach, so the view is at its widest and the edge arrow points to them. A revision without co-op ignores it.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## names=1 turns "always show names" on for the shot (not saved).
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
@@ -89,6 +91,7 @@ const HART_FLEE_TICKS := 25  # 0.1 s fauna steps: past the alert, a few strides 
 const HART_POSE_TIME := {"graze": 4.0, "flee": 0.3, "rest": 3.0}  # seconds into the clip that shows the pose
 const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
 const SPLIT_ORE := 4  # ore carried beside it
+const COOP_FAR_SPAN := 1.3  # coop=far: player 2 stands this many times the camera's widest span from player 1
 var args := {}
 
 
@@ -111,6 +114,8 @@ func _ready() -> void:
 	if args.get("players", "1") == "2":  # players=2 adds a second colonist, for the co-op HUD
 		var second := GameSession.character_for(2)
 		main.spawn_player(2, second.suit, second.accent)
+	if args.has("coop"):
+		_demo_coop(main, str(args.coop))
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
@@ -1016,3 +1021,18 @@ func _spawn_test_pickups(main: Node, count: int) -> void:
 		pk.settle()
 		main.objects.add_child(pk)
 		pk.global_position = p.global_position + Vector2.from_angle(angle) * (ring * float(World.TILE))
+
+
+## coop=toast: the join toast for the arrow keys. coop=far: player 2 beyond the widest shared view, right of player 1.
+func _demo_coop(main: Node, mode: String) -> void:
+	var coop: Coop = main.get("coop")
+	if coop == null:
+		return
+	if mode == "toast":
+		coop.show_toast(InputSetup.KEYS_RIGHT)
+	elif mode == "far" and coop.player(2) != null:
+		var p1 := coop.player(1)
+		var cam: CameraRig = main.camera
+		var world: World = main.world
+		var cell := world.cell_of(p1.global_position + Vector2(cam.max_span_px().x * COOP_FAR_SPAN, 0.0))
+		coop.player(2).global_position = world.center_of(Coop.spawn_cell(world, cell))

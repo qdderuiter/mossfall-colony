@@ -12,9 +12,12 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 ## Controls
 
-| Action | Player 1 | Player 2 (later) |
+| Action | Player 1 | Player 2 |
 | --- | --- | --- |
-| Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
+| Join (local co-op, one shared screen): press anything on an unused device and a toast says how to join, then pick a colonist. The pause menu also has Join player 2. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join | none | Enter on the arrow keys, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
+| Leave: what you carry goes into the nearest crate, then the crash pod. Joining again brings back your colonist, gear and buddy bot. The pause menu also has Player 2 leaves | none (player 1 hosts the run) | Hold Backspace or gamepad Back for 1.5 s |
+| A gamepad unplugged mid-run pauses the game with a "reconnect controller" banner for its player; plug it (or another pad) in to carry on | automatic | same |
+| Move | WASD or gamepad 1 stick | Arrow keys or the gamepad that joined |
 | Walk slowly (so a wild animal does not bolt) | Hold Shift while moving, or tilt the stick lightly | Hold Numpad . while moving, or tilt the stick lightly |
 | Greet a calm Luminant Hart you face; with biomass you offer 1 (once a day per Hart) | Space or E, or gamepad A | Enter, or gamepad A |
 | Mine / collect water / use building (takes output, never loads, except that use on a Habitat stocks its pantry with your biomass and use on the Signal spire loads the parts you carry) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
@@ -28,9 +31,9 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |
 | Menu: switch group tab | Q / E or gamepad bumpers; mouse click | Page Up / Page Down |
 | Menu: move focus, pick a building in the open group | WASD or arrows, 1-9, Space or Enter; mouse hover and click | Arrow keys, Numpad 1-9, Enter |
-| Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, quit) | Esc | Backspace (cancel only) |
+| Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, join or leave, quit) | Esc, or gamepad B | Backspace or gamepad B (cancel only) |
 | Quick save / quick load (the autosave slot; the game also autosaves every dawn and when you quit) | F5 / F9 | same |
-| Place building / rotate if supported | Left click, Space, E or gamepad A / R | Enter or gamepad A / End |
+| Place building / rotate if supported | Left click, Space, E or gamepad A / R or gamepad right stick click | Enter or gamepad A / End or gamepad right stick click |
 | Remove building (refund limited by inventory space) | X (with the menu closed or while placing), or gamepad X | Delete or gamepad X |
 | Drone logistics on a crate, silo or the pod you face: E adds the next stored item to its filter (up to 4, then clears), Q steps priority low / normal / high; on any of those or a machine, Shift+E steps the request (item and target count) | E / Q / Shift+E | Page Down / Page Up / Shift+Page Down |
 | Upgrade a home you face (Habitat to Cottage to Lodge), then furnish the Lodge | Q | Page Up |
@@ -38,7 +41,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Buddy bot: craft its kit (1 circuit + 2 iron plates) in a fabricator and carry it. Face it: use takes what its 4-slot bag holds, the load key fills the bag, E switches follow-and-fetch / hold, Q empties it into crates within 6 cells | Space / E / Q / F, or gamepad A / RB / LB / d-pad down | Enter / Page Down / Page Up / Insert |
 | Adjacent hand-off: drills, extractors, pumps and machines push one item a second into a crate, silo or machine touching them, trying neighbours clockwise from north and respecting filters. An arrow on the build ghost shows where. Turn it off in Settings | automatic | same |
 | Pause (the world freezes; building still works) | P | same key |
-| Zoom | Mouse wheel | same |
+| Zoom. With two players the camera frames both and zooms out up to 1.6x; past that the one walking away is pulled back and an arrow at the screen edge points to them | Mouse wheel | same |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 | Show or hide the help text (hidden by default) | H | same |
 | Show or hide the FPS and frame-time readout (hidden by default, bottom right) | F3 | same |
