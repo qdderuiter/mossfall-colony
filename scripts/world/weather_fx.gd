@@ -87,7 +87,7 @@ func _process(_delta: float) -> void:
 	rain.emitting = rain_strength > 0.0
 	rain.visible = rain.emitting
 	rain.amount_ratio = rain_strength
-	rain.speed_scale = 0.0 if GameClock.is_paused() else 1.0  # like anim_time: no speed-up at 2x to 5x
+	rain.speed_scale = 0.0 if GameClock.is_paused() else 1.0  # like anim_time: stops when paused
 	if rain.emitting:
 		_follow_camera()
 	_update_veil(Weather.intensity_now("fog"))
