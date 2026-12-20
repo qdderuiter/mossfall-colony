@@ -74,6 +74,7 @@ var deposit_list: DepositList
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
 var minimap: Minimap
+var world_map: WorldMap
 var recipe_book: RecipeBook
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
@@ -153,6 +154,10 @@ func _ready() -> void:
 	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	minimap.position = Vector2(-Minimap.FRAME_PX - Minimap.MARGIN_PX, -Minimap.FRAME_PX - Minimap.MARGIN_PX)
 	add_child(minimap)
+	world_map = WorldMap.new()
+	world_map.set_anchors_preset(Control.PRESET_CENTER)
+	world_map.position = Vector2(-WorldMap.PANEL_SIZE.x * 0.5, -WorldMap.PANEL_SIZE.y * 0.5 + 32.0)
+	add_child(world_map)
 
 
 ## Toggles the settler card for `s` (used or clicked); requesting the shown settler closes it, another swaps it (#443).
@@ -344,12 +349,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			var s := world.colony.settler_at(CameraRig.mouse_cell(cam, world, event.position, players[0].global_position))
 			if s != null:
 				show_settler(s)
+	if world_map != null and world_map.is_open and event.is_action_pressed("p1_cancel"):
+		world_map.close()
+		get_viewport().set_input_as_handled()
+		return
 	if recipe_book != null and recipe_book.is_open and event.is_action_pressed("p1_cancel"):
 		recipe_book.close()
 		get_viewport().set_input_as_handled()
 		return
 	if GameSession.typing:
 		return
+	if world_map != null and not GameSession.menu_open and event.is_action_pressed("toggle_world_map"):
+		var tex: ImageTexture = minimap.texture if minimap != null else null
+		if not players.is_empty():
+			world_map.toggle(players[0].world, players[0], tex)
+			get_viewport().set_input_as_handled()
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
 	if recipe_book != null and not GameSession.menu_open and event.is_action_pressed("toggle_recipe_book"):

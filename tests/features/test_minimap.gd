@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	await _test_map_texture_async()
 	await _test_corner_minimap()
+	await _test_world_map()
 	return true
 
 
@@ -105,6 +106,43 @@ func _test_corner_minimap() -> void:
 	var on_ms := float(Time.get_ticks_usec() - t_on) / 1000.0 / 20.0
 	var delta_ms := on_ms - off_ms
 	check(delta_ms <= 0.5, "minimap frame cost delta <= 0.5 ms (on %.3f ms, off %.3f ms, delta %.3f ms)" % [on_ms, off_ms, delta_ms])
+
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Full world map (#372): M opens/toggles, zoom clamped 1x..4x, pan clamped, Esc closes before PauseMenu.
+func _test_world_map() -> void:
+	print("Full world map")
+	var main := await _fresh_run()
+	var hud: Node = main.hud
+	var wm: WorldMap = hud.world_map
+	check(wm != null and not wm.is_open, "WorldMap starts closed in the HUD")
+	var m_ev := InputEventAction.new()
+	m_ev.action = "toggle_world_map"
+	m_ev.pressed = true
+	hud._unhandled_input(m_ev)
+	check(wm.is_open and wm.visible, "M opens the full world map")
+
+	wm.set_zoom(0.2)
+	check(is_equal_approx(wm.zoom, 1.0), "zoom clamps at 1.0x minimum")
+	wm.set_zoom(9.0)
+	check(is_equal_approx(wm.zoom, 4.0), "zoom clamps at 4.0x maximum")
+	wm.set_zoom(2.0)
+	wm.pan_by(Vector2(100.0, -80.0))
+	check(wm.pan_offset.is_equal_approx(Vector2(100.0, -80.0)), "map pans smoothly when zoomed")
+	wm.pan_by(Vector2(9999.0, 9999.0))
+	check(wm.pan_offset.x <= WorldMap.MAP_AREA.x * 0.5 + 0.01 and wm.pan_offset.y <= WorldMap.MAP_AREA.y * 0.5 + 0.01,
+		"pan clamps within map edges")
+	wm.set_zoom(1.0)
+	check(wm.pan_offset.is_zero_approx(), "zooming back to 1.0x recenters pan")
+
+	var esc_ev := InputEventAction.new()
+	esc_ev.action = "p1_cancel"
+	esc_ev.pressed = true
+	main.pause_menu._unhandled_input(esc_ev)
+	hud._unhandled_input(esc_ev)
+	check(not wm.is_open and not main.pause_menu.is_open, "Esc closes WorldMap without opening PauseMenu")
 
 	main.queue_free()
 	await get_tree().process_frame

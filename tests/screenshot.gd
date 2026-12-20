@@ -176,6 +176,9 @@ func _ready() -> void:
 		main.hud._help.visible = true
 	if args.get("recipe_book", "0") == "1":
 		main.hud.recipe_book.open({"iron_ore": true})
+	if args.get("world_map", "0") == "1":
+		var p1: Player = main.get_node("Logic/Objects/Player1")
+		main.hud.world_map.open(main.world, p1, null)
 	if args.get("pause", "0") == "1":
 		main.pause_menu.open()
 	if args.get("build_menu", "0") == "1":
