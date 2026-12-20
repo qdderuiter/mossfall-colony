@@ -48,6 +48,8 @@ var panel_machine: Machine = null  # the machine whose recipe panel is open (blo
 var panel_index := 0
 var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
+var board_open := false  # the colony log panel shows the bulletin board instead of the goals
+var board_index := 0  # the task picked on the board
 var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
@@ -123,6 +125,8 @@ func _physics_process(delta: float) -> void:
 	if GameClock.is_paused():  # nobody walks or mines, but planning works: recipes, the build dock, placing
 		if panel_machine != null:
 			_process_panel()
+		elif board_open:
+			_process_board()
 		elif not log_open:
 			_process_build_input(delta)
 		return
@@ -133,6 +137,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var blocked := panel_open or log_open
+	if board_open:  # checked before use can open it, so the opening press does not also claim
+		_process_board()
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
 		dir = Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
@@ -247,6 +253,41 @@ func _process_panel() -> void:
 	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish") \
 			or Input.is_action_just_pressed(_prefix + "cancel"):
 		close_panel()
+
+
+## Shows the bulletin board in the log panel, on the first reward that can be claimed.
+func open_board() -> void:
+	log_open = true
+	board_open = true
+	mine_progress = 0.0
+	var waiting := world.daily.tasks.filter(DailyTasks.is_claimable)
+	board_index = world.daily.tasks.find(waiting[0]) if not waiting.is_empty() else 0
+
+
+func close_board() -> void:
+	log_open = false
+	board_open = false
+
+
+## Up and down pick a task, use claims it; build or remove closes (Esc and L are handled with the log).
+func _process_board() -> void:
+	var n := world.daily.tasks.size()
+	if n == 0:
+		return
+	if Input.is_action_just_pressed(_prefix + "down"):
+		board_index = (board_index + 1) % n
+	if Input.is_action_just_pressed(_prefix + "up"):
+		board_index = (board_index - 1 + n) % n
+	if Input.is_action_just_pressed(_prefix + "use"):
+		claim_task(board_index)
+	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish"):
+		close_board()
+
+
+func claim_task(index: int) -> void:
+	var thanks := world.daily.claim(index)
+	if thanks != "":
+		message.emit(thanks)
 
 
 ## Closes the panel or ends placement; back to walking and mining.
@@ -568,11 +609,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if player_index == 1 and not GameSession.menu_open:
 		if event.is_action_pressed("toggle_log"):
 			log_open = not log_open
+			board_open = false
 			mine_progress = 0.0
 			get_viewport().set_input_as_handled()
 			return
 		if log_open and event.is_action_pressed(_prefix + "cancel"):
-			log_open = false
+			close_board()
 			get_viewport().set_input_as_handled()
 			return
 		for i in HOTBAR_SIZE:
@@ -601,8 +643,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## (the crash pod stays). One undo step.
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
-	if b and b.id == "crash_pod":
-		message.emit("The crash pod stays")
+	if b and Buildings.is_fixed(b.id):
+		message.emit("The %s stays" % b.display_name().to_lower())
 	elif b:
 		var state := b.to_save()
 		var paid := _paid_for(b)

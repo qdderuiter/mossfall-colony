@@ -3,6 +3,7 @@ extends GlassPanel
 ## The Colony log, opened with L: the open chapter's goals with ticks and one-line hints, finished
 ## chapters folded into a line, the next chapter as a locked line. Sits on the right edge, never
 ## pauses the game. The player owns the open flag (`Player.log_open`); this panel only shows it.
+## Opened from the bulletin board (`Player.board_open`) it lists the daily tasks with claim buttons.
 
 const WIDTH := 400.0
 const MARGIN := 16.0  # distance from the screen edge
@@ -20,7 +21,9 @@ const COL_DONE := Color(0.55, 0.95, 0.70)
 var tracker: GoalTracker
 var player: Player
 var _box := VBoxContainer.new()
+var claim_buttons := {}  # task index -> its Claim button, while the board is shown
 var _dirty := true
+var _shown_board := ""  # "open:picked task" the rows were built for
 
 
 func _ready() -> void:
@@ -37,6 +40,7 @@ func _ready() -> void:
 func set_tracker(t: GoalTracker) -> void:
 	tracker = t
 	t.changed.connect(func() -> void: _dirty = true)
+	t.world.daily.changed.connect(func() -> void: _dirty = true)
 
 
 func _process(delta: float) -> void:
@@ -46,6 +50,10 @@ func _process(delta: float) -> void:
 		_dirty = true
 	if not visible or tracker == null:
 		return
+	var board := "%s:%d" % [player.board_open, player.board_index]
+	if board != _shown_board:
+		_shown_board = board
+		_dirty = true
 	if _dirty:
 		_dirty = false
 		_rebuild()
@@ -59,6 +67,10 @@ func _rebuild() -> void:
 	for c in _box.get_children():
 		_box.remove_child(c)
 		c.queue_free()
+	claim_buttons.clear()
+	if player.board_open:
+		_rebuild_board()
+		return
 	_box.add_child(MenuTheme.title_row("Colony log", TITLE_SIZE))
 	var open := tracker.current_chapter()
 	for chapter in range(1, Goals.chapter_count() + 1):
@@ -79,6 +91,52 @@ func _rebuild() -> void:
 	if open > Goals.chapter_count():
 		_box.add_child(_wrapped("Every chapter is done. The colony is yours.", HINT_SIZE, MenuTheme.TEAL))
 	_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
+
+
+func _rebuild_board() -> void:
+	var daily := tracker.world.daily
+	_box.add_child(MenuTheme.title_row("Bulletin board", TITLE_SIZE))
+	_box.add_child(MenuTheme.label("Streak: %d  (bonus every %d days)" % [daily.current_streak(), DailyTasks.STREAK_DAYS],
+		CHAPTER_SIZE, MenuTheme.TEAL, 2, 0.3))
+	for i in daily.tasks.size():
+		_box.add_child(_task_row(daily, i))
+	_box.add_child(_wrapped("W/S pick, Space claims, Esc closes", HINT_SIZE - 1, MenuTheme.DIM))
+
+
+func _task_row(daily: DailyTasks, index: int) -> Control:
+	var task := daily.tasks[index]
+	var done := DailyTasks.is_done(task)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var tick := Control.new()
+	tick.custom_minimum_size = Vector2(TICK_W, TICK_W)
+	tick.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	tick.draw.connect(_draw_tick.bind(tick, done))
+	row.add_child(tick)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 1)
+	var title := DailyTasks.text_of(task)
+	if not done:
+		title += "   %d / %d" % [task.progress, task.count]
+	if index == player.board_index:
+		title = "> " + title
+	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.SUN if index == player.board_index else MenuTheme.TEXT))
+	var note := "Reward: " + Goals.reward_text(DailyTasks.row(task.id).reward)
+	if task.claimed:
+		note = "Claimed"
+	elif daily.is_last_day(task):
+		note += "  ·  last day"
+	col.add_child(_wrapped(note, HINT_SIZE, MenuTheme.DIM))
+	if DailyTasks.is_claimable(task):
+		var button := Button.new()
+		button.text = "Claim"
+		button.focus_mode = Control.FOCUS_NONE  # Space is handled by the player, once
+		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		button.pressed.connect(player.claim_task.bind(index))
+		claim_buttons[index] = button
+		col.add_child(button)
+	row.add_child(col)
+	return row
 
 
 func _chapter_line(chapter: int, chapter_name: String, note: String, color: Color) -> Control:

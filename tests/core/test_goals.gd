@@ -78,6 +78,8 @@ func _test_goals() -> void:
 	_run_machine(smelter, 4.0)
 	check(made == [["iron_plate", 1]], "a machine output emits item_made %s" % [made])
 	check(tracker.is_done("first_plate") and pod.storage.count("iron_plate") == 4, "making a plate ticks goal 4 and pays 4 plates")
+	var fp_hint: String = Goals.row("first_plate").hint
+	check(not fp_hint.contains("holding") and fp_hint.contains("inventory"), "first_plate hint clarifies auto-load from inventory instead of holding (#435)")
 
 	check(tracker.current_chapter() == 1, "chapter 2 stays closed while chapter 1 has goals left")
 	var iron := Vector2i(-1, -1)
