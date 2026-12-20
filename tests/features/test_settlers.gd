@@ -396,6 +396,22 @@ func _test_rename_colonists() -> void:
 	check(p.global_position.is_equal_approx(before_pos), "hotkeys do nothing while typing a name (#478)")
 	move_ev.pressed = false
 	Input.parse_input_event(move_ev)
+	# Global hotkeys (F9 quick_load, H toggle_help, Z toggle_zones, G toggle_stats, L toggle_log) stay locked while typing.
+	var prev_help: bool = hud._help.visible
+	var prev_zones: bool = world.terrain_view.zone_overlay_user
+	var prev_log: bool = p.log_open
+	var prev_restore := world.restore_count
+	for act: String in ["quick_load", "toggle_help", "toggle_zones", "toggle_stats", "toggle_log"]:
+		var ev := InputEventAction.new()
+		ev.action = act
+		ev.pressed = true
+		main._unhandled_input(ev)
+		hud._unhandled_input(ev)
+		world.terrain_view._unhandled_input(ev)
+		p._unhandled_input(ev)
+	check(hud._help.visible == prev_help and world.terrain_view.zone_overlay_user == prev_zones
+		and p.log_open == prev_log and world.restore_count == prev_restore,
+		"global hotkeys (F9/H/Z/G/L) are locked while typing a name (#478)")
 	# Esc cancels rename without closing the card.
 	hud.settler_card.cancel_rename()
 	check(hud.settler_card.visible and not GameSession.typing, "cancelling rename keeps card open and unlocks hotkeys (#478)")

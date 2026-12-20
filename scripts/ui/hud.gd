@@ -302,6 +302,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			var s := world.colony.settler_at(CameraRig.mouse_cell(cam, world, event.position, players[0].global_position))
 			if s != null:
 				show_settler(s)
+	if GameSession.typing:
+		return
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
 	if stats_panel != null and not GameSession.menu_open:

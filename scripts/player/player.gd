@@ -611,7 +611,7 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 
 ## Ctrl+1..5 picks from the hotbar; L toggles the colony log and Esc closes it (player 1). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
-	if player_index == 1 and not GameSession.menu_open:
+	if player_index == 1 and not GameSession.menu_open and not GameSession.typing:
 		if event.is_action_pressed("toggle_log"):
 			log_open = not log_open
 			board_open = false
