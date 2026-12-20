@@ -13,12 +13,10 @@ var _delivery := {}  # the job being delivered: its claim on the destination is 
 var dest: Building = null  # where the cargo goes
 var cargo_id := ""
 var cargo := 0
-var _bob := 0.0
 
 
 func _ready() -> void:
 	top_level = true
-	z_index = 20  # flies above everything
 	global_position = home
 
 
@@ -26,7 +24,6 @@ func _process(delta: float) -> void:
 	if GameClock.is_paused():  # a zero step would still load or unload a drone that is already there
 		return
 	var dt: float = GameClock.scaled(delta) * hub.power_ratio()
-	_bob += dt * 5.0
 	if cargo > 0:
 		_deliver(dt)
 	elif not job.is_empty():
@@ -35,7 +32,6 @@ func _process(delta: float) -> void:
 		job = hub.request_job()
 		if job.is_empty():
 			_fly_to(home, dt)
-	queue_redraw()
 
 
 func _pick_up(dt: float) -> void:
@@ -98,18 +94,3 @@ func _fly_to(target: Vector2, dt: float) -> bool:
 		return true
 	global_position += to.normalized() * step
 	return false
-
-
-func _draw() -> void:
-	var y := sin(_bob) * 3.0
-	# shadow far below to sell the height
-	draw_set_transform(Vector2(0, 30), 0, Vector2(1, 0.35))
-	draw_circle(Vector2.ZERO, 9, Color(0, 0, 0, 0.2))
-	draw_set_transform(Vector2(0, y))
-	draw_line(Vector2(-12, -2), Vector2(12, -2), Color(0.2, 0.2, 0.25), 2)
-	draw_circle(Vector2(-12, -3), 4, Color(0.8, 0.9, 1.0, 0.5))
-	draw_circle(Vector2(12, -3), 4, Color(0.8, 0.9, 1.0, 0.5))
-	draw_circle(Vector2.ZERO, 7, Color(0.92, 0.92, 0.95))
-	draw_circle(Vector2(0, 1), 3, Color(0.3, 0.85, 1.0))
-	if cargo > 0:
-		draw_circle(Vector2(0, 10), 5, Items.item_color(cargo_id))

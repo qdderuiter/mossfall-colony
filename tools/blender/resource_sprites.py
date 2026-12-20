@@ -595,7 +595,7 @@ def leaf_cloud(leaves, rng, center, radii, count, size, shape="ellipse", up=0.55
 # Layered geometry (stacked fractured slabs + rubble), a 4-layer weathering material,
 # and a baked soil/grass mound so every deposit is embedded in the ground.
 
-SOIL = (0.30, 0.24, 0.18)       # same as resource_sprite.gdshader / terrain patch
+SOIL = (0.30, 0.24, 0.18)       # same as the terrain patch
 MOSS = (0.36, 0.50, 0.26)
 SAGE = (0.55, 0.62, 0.48)
 

@@ -65,7 +65,7 @@ func _test_paused_world() -> void:
 			"player_pose": [player_anim.current_animation, player_anim.current_animation_position],
 			"settler": settler.global_position, "settler_model": views._settlers[settler].model.transform,
 			"settler_pose": [settler_anim.current_animation, settler_anim.current_animation_position],
-			"drone": [drone.global_position, drone._bob], "pickup": [pickup.global_position, pickup.height, pickup.age],
+			"drone": [drone.global_position, drone.cargo], "pickup": [pickup.global_position, pickup.height, pickup.age],
 			"chunks": [main.juice.active_chunk_count(), main.juice.chunk_position_at(0)],
 			"labels": main.juice.floating_labels().map(func(f: Dictionary) -> float: return f.age),
 			"pulse": [pulse._age, pulse._mat.albedo_color, pulse._quads[0].global_position],

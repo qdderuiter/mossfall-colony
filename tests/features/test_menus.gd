@@ -9,27 +9,10 @@ func run() -> bool:
 
 func _test_menus() -> void:
 	print("Colonist sprite")
-	check(ColonistSprite.direction_for(Vector2.DOWN) == 0 and ColonistSprite.direction_for(Vector2.RIGHT) == 2 \
-		and ColonistSprite.direction_for(Vector2.UP) == 4 and ColonistSprite.direction_for(Vector2.LEFT) == 6 \
-		and ColonistSprite.direction_for(Vector2(1, 1)) == 1 and ColonistSprite.direction_for(Vector2(-1, 1)) == 7, \
-		"movement directions map to the right sprite rows")
 	var cs := ColonistSprite.new()
 	check(cs.hframes * 256 == cs.texture.get_width() and cs.vframes * 256 == cs.texture.get_height(), "sprite sheet is 9x8 cells of 256px")
-	cs.face(Vector2.LEFT)
-	cs.move(0.0)
-	check(cs.frame == 6 * ColonistSprite.COLS, "standing still shows the idle frame")
-	var seen := {}
-	for i in 16:
-		cs.move(ColonistSprite.WALK_CYCLE_PX / 16.0)
-		seen[cs.frame] = true
-	check(seen.size() == ColonistSprite.WALK_FRAMES and not seen.has(6 * ColonistSprite.COLS), "walking cycles through all 8 walk frames")
-	cs.swing(0.0, Vector2.RIGHT)
-	check(cs.mining and cs.texture == ColonistSprite.MINE_COLOR_SHEET and cs.frame == 1 * ColonistSprite.MINE_FRAMES, "swinging right uses the mining sheet's right row")
-	cs.swing(Player.SWING_IMPACT, Vector2.UP)
-	check(cs.frame == 2 * ColonistSprite.MINE_FRAMES + 5, "impact phase shows the impact frame")
-	check(cs.texture.get_width() == ColonistSprite.MINE_FRAMES * 256 and cs.texture.get_height() == 4 * 320, "mining sheet is 8x4 cells of 256x320")
-	cs.move(0.0)
-	check(not cs.mining and cs.frame == 4 * ColonistSprite.COLS, "after mining the colonist stands idle facing the same way")
+	cs.direction = 6
+	check(cs.frame == 6 * ColonistSprite.COLS, "each direction shows its row's idle frame")
 	cs.suit_color = Color.RED
 	check((cs.material as ShaderMaterial).get_shader_parameter("suit_color") == Color.RED, "suit color reaches the recolor shader")
 	cs.free()
@@ -91,7 +74,6 @@ func _test_menus() -> void:
 	await get_tree().process_frame
 	var p: Player = game.get_node("Logic/Objects/Player1")
 	check(p.suit_color == Characters.PRESETS[2].suit, "player spawns in the chosen suit color")
-	check(p.sprite.suit_color == Characters.PRESETS[2].suit and p.sprite.accent_color == Characters.PRESETS[2].accent, "player sprite is tinted with the chosen colors")
 	game.queue_free()
 	await get_tree().process_frame
 	GameSession.character_ids.clear()

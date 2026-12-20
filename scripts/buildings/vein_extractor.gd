@@ -12,7 +12,6 @@ var _timer := 0.0
 func _on_setup() -> void:
 	ore = world.gen.zone_at(cell).get("ore", "iron")
 	storage = Inventory.new(1)
-	box_height = 44.0
 
 
 func item_id() -> String:

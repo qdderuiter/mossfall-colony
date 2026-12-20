@@ -45,20 +45,3 @@ func stopgap_model() -> Node3D:
 		lamp.radius = 0.08
 		lamp.height = 0.16
 	return root
-
-
-func _part(root: Node3D, mesh: PrimitiveMesh, color: Color, at: Vector3, glows := false) -> MeshInstance3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = glows
-	mat.emission = color
-	mesh.material = mat
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.position = at
-	root.add_child(mi)
-	return mi
-
-
-func _draw() -> void:
-	draw_box(FLAME, 20.0, 30, 20)
