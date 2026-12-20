@@ -1,7 +1,7 @@
 class_name Building
 extends StaticBody2D
 ## Base for everything the player can place. Subclasses override the hooks
-## below. Placeholder art: an angled box drawn in code.
+## below. The model on screen is built by StopgapViews in 3D; nothing here is drawn.
 
 ## Drone delivery order among places that accept an item: machines, silos, crates, hubs.
 const RANK_MACHINE := 0
@@ -26,7 +26,6 @@ var rot := 0  # quarter turns, 0..3
 var size := Vector2i.ONE  # footprint in cells after rotation
 var world: World
 var storage: Inventory  # items others can take out (drills, smelters, crates)
-var box_height := 34.0
 var tended_by: Settler = null  # the settler assigned to work here (see Colony.assign_job)
 var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is placed
 var request := {}  # {item, count}: ask drones to keep this many of an item here; {} = no request
@@ -380,7 +379,6 @@ func _process(delta: float) -> void:
 	var dt := GameClock.scaled(delta)
 	_tick(dt)
 	hand_off(dt)
-	queue_redraw()
 
 
 ## Pushes this building's output into an edge-adjacent building, one item per HAND_OFF_SECONDS.
@@ -410,18 +408,15 @@ func stopgap_model() -> Node3D:
 	return null
 
 
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height)
-
-
-## Draws an angled-view block: shadow, front face, lit top.
-func draw_box(color: Color, height: float, width: float = World.TILE - 10, depth: float = World.TILE - 24) -> void:
-	var w := width / 2.0
-	var bottom := depth / 2.0
-	draw_set_transform(Vector2(4, bottom - 2), 0, Vector2(1, 0.35))
-	draw_circle(Vector2.ZERO, w + 4, Color(0, 0, 0, 0.25))
-	draw_set_transform(Vector2.ZERO)
-	var front_top := bottom - height
-	draw_rect(Rect2(-w, front_top, width, height), color.darkened(0.25))
-	draw_rect(Rect2(-w, front_top - depth, width, depth), color.lightened(0.1))
-	draw_rect(Rect2(-w, front_top - depth, width, depth + height), color.darkened(0.5), false, 2.0)
+## Adds one coloured piece of a stopgap model to `root`; a glowing one emits its own colour.
+func _part(root: Node3D, mesh: PrimitiveMesh, color: Color, at: Vector3, glows := false) -> MeshInstance3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = glows
+	mat.emission = color
+	mesh.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = at
+	root.add_child(mi)
+	return mi

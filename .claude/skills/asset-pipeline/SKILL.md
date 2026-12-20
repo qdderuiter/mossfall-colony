@@ -44,7 +44,7 @@ Read current numbers (dimensions, triangle budgets, palette, names) from the gen
 
 ## Legacy sprite sheets
 
-The hidden 2D `Logic` layer still reads sprite sheets made by `colonist_sprites.py`, `resource_sprites.py` and the packers (`pack_resources.py`, `pack_sheets.py`). If you change a sheet's layout, update `Items` sheet order and `VARIANTS`, the `World` cell/anchor/scale constants, `ColonistSprite`, `resource_sprite.gdshader`, the icon regions in `hud.gd`, and the sheet-size tests in one PR. Keep each `.png.import` so its uid stays.
+The hidden 2D `Logic` layer still reads sprite sheets made by `colonist_sprites.py`, `resource_sprites.py` and the packers (`pack_resources.py`, `pack_sheets.py`). If you change a sheet's layout, update `Items` sheet order and `VARIANTS`, the `World` cell/anchor/scale constants, `ColonistSprite`, the icon regions in `hud.gd`, and the sheet-size tests in one PR. Keep each `.png.import` so its uid stays.
 
 ## Acceptance checklist
 

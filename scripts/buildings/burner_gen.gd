@@ -12,10 +12,6 @@ var _left := 0.0  # game seconds left on the unit burning now
 var _burning := ""
 
 
-func _on_setup() -> void:
-	box_height = 30.0
-
-
 func _save_fields() -> Dictionary:
 	return {"fuel": fuel.duplicate(), "left": _left, "burning": _burning}
 
@@ -106,7 +102,3 @@ func info_text() -> String:
 		if fuel.get(item, 0) > 0:
 			parts.append("%s %d" % [item, fuel[item]])
 	return "Burner: %s, %d s left" % [", ".join(parts) if not parts.is_empty() else "last unit", ceili(_left)]
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, size.x * World.TILE - 16, 30)

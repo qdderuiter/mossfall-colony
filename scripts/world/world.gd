@@ -62,7 +62,6 @@ const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 ## Sub-cell offsets in world px, indexed by a deposit's `jitter`, so sprites never line up on the grid.
 const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3), Vector2(5, 7),
 	Vector2(-6, -7), Vector2(11, 5), Vector2(-3, 8), Vector2(7, -8)]
-const RESOURCE_SHADER := preload("res://scripts/world/resource_sprite.gdshader")
 
 @export var objects_parent: Node2D  # y-sorted node shared with players
 
@@ -111,8 +110,8 @@ func build(p_gen: WorldGen) -> void:
 		_variant_rank[type] = _rank_variants(TREE_SHEET if tree else DEPOSIT_SHEET, \
 			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
 
-	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset(), true)
-	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset(), false)
+	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
+	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset())
 
 	for c in gen.deposits:
 		_set_deposit_tile(c)
@@ -728,21 +727,12 @@ func _erase_resource(c: Vector2i) -> void:
 	tree_layer.erase_cell(c)
 
 
-## One y-sorted layer of rendered sprites; deposits and trees differ in scale and ground handling.
-func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet, baked_ground: bool) -> TileMapLayer:
+## One layer of deposit or tree tiles. The Logic layer is hidden, so they exist for their collision shapes.
+func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet) -> TileMapLayer:
 	var layer := TileMapLayer.new()
 	layer.name = layer_name
-	layer.y_sort_enabled = true
 	layer.scale = Vector2.ONE * layer_scale
-	layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	layer.tile_set = ts
-	var mat := ShaderMaterial.new()
-	mat.shader = RESOURCE_SHADER
-	mat.set_shader_parameter("baked_ground", baked_ground)
-	mat.set_shader_parameter("cell_h", DEPOSIT_CELL.y if baked_ground else TREE_CELL.y)
-	mat.set_shader_parameter("ground", DEPOSIT_ANCHOR.y if baked_ground else TREE_ANCHOR.y)
-	mat.set_shader_parameter("reach_px", 45.0 if baked_ground else 70.0)
-	layer.material = mat
 	(objects_parent if objects_parent else self).add_child(layer)
 	return layer
 
@@ -785,7 +775,7 @@ func _make_deposit_tileset() -> TileSet:
 	for k in 8:
 		var dir := Vector2.from_angle(k * TAU / 8.0)
 		blob.append(dir * Vector2(120, 80) + Vector2(0, DEPOSIT_GROUND_DROP - 16))
-	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, DEPOSIT_ANCHOR, blob, DEPOSIT_GROUND_DROP, DEPOSIT_SCALE)
+	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, blob, DEPOSIT_SCALE)
 	return ts
 
 
@@ -798,19 +788,18 @@ func _make_tree_tileset() -> TileSet:
 	for k in 8:
 		var dir := Vector2.from_angle(k * TAU / 8.0)
 		trunk.append(dir * Vector2(30, 20) + Vector2(0, GROUND_DROP))
-	_tree_source_id = _add_sheet(ts, TREE_SHEET, Items.TREE_SHEET.size(), TREE_CELL, TREE_ANCHOR, trunk, GROUND_DROP, RES_SCALE)
+	_tree_source_id = _add_sheet(ts, TREE_SHEET, Items.TREE_SHEET.size(), TREE_CELL, trunk, RES_SCALE)
 	return ts
 
 
 ## Adds one sheet (columns = types, rows = variants) as an atlas source.
-## Each tile is shifted so the rendered ground point lands just below the cell centre.
-## Alternative tile j is the same sprite moved by JITTERS[j] (world px, converted by the layer scale).
-func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, anchor: Vector2i, shape: PackedVector2Array, ground_drop: int, layer_scale: float) -> int:
+## Alternative tile j is the same tile with its collision shape moved towards JITTERS[j] (world px, converted
+## by the layer scale).
+func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, shape: PackedVector2Array, layer_scale: float) -> int:
 	var src := TileSetAtlasSource.new()
 	src.texture = tex
 	src.texture_region_size = cell
 	var id := ts.add_source(src)
-	var origin := Vector2i(0, anchor.y - cell.y / 2 - ground_drop)
 	for col in cols:
 		for row in Items.VARIANTS:
 			var coords := Vector2i(col, row)
@@ -820,8 +809,6 @@ func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, anchor: 
 					src.create_alternative_tile(coords, j)
 				var off := JITTERS[j] / layer_scale  # render px
 				var td := src.get_tile_data(coords, j)
-				td.texture_origin = origin - Vector2i(off)  # positive origin moves the sprite up/left
-				td.y_sort_origin = ground_drop + int(off.y)
 				td.add_collision_polygon(0)
 				var moved := PackedVector2Array()
 				for pt in shape:

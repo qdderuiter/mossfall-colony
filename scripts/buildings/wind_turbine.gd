@@ -12,10 +12,6 @@ const ROTOR_RAD_PER_SECOND := 2.0  # rotor speed at BASE_POWER; it scales with o
 const ROTOR_NODE := "anim_rotor"
 
 
-func _on_setup() -> void:
-	box_height = 40.0
-
-
 ## Output for one hour's conditions. Pure, so the multipliers can be checked one by one.
 static func output_for(highlands: bool, wind_strength: float, storm: float) -> float:
 	var out := BASE_POWER
@@ -40,7 +36,3 @@ func spin_speed(node_name: String) -> float:
 
 func info_text() -> String:
 	return "Wind turbine: %.1f power" % power_output()
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, size.x * World.TILE - 16, 30)

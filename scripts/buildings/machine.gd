@@ -17,7 +17,6 @@ var made := 0  # batches finished, for tests and stats
 
 func _on_setup() -> void:
 	storage = Inventory.new(OUTPUT_SLOTS)
-	box_height = 40.0
 	var list := Recipes.for_machine(machine_type())
 	if recipe == "" and not list.is_empty():
 		recipe = list[0]
@@ -283,9 +282,3 @@ func info_text() -> String:
 	if not request.is_empty():
 		s += "  [%s]" % request_text()
 	return s + ("  [%s]" % why if why != "" else "")
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, 48, 30)
-	var glow := Color(0.5, 0.9, 1.0) if working() else Color(0.2, 0.25, 0.28)
-	draw_rect(Rect2(-10, -8, 20, 10), glow)

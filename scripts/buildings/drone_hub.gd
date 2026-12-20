@@ -15,7 +15,6 @@ var drones: Array = []
 
 func _on_setup() -> void:
 	storage = Inventory.new(4)
-	box_height = 26.0
 	for i in DRONES:
 		var d := preload("res://scripts/buildings/drone.gd").new()
 		d.hub = self
@@ -105,11 +104,3 @@ func use_hint(_player: Player) -> String:
 
 func info_text() -> String:
 	return card_text() + "  (" + storage_text() + ")"
-
-
-func _draw() -> void:
-	# range outline while game shows it (always, faint)
-	var r := (RADIUS + 0.5) * World.TILE
-	draw_rect(Rect2(-r, -r, r * 2, r * 2), Color(0.4, 0.9, 1.0, 0.12), false, 2.0)
-	draw_box(Buildings.def(id).color, box_height, 48, 34)
-	draw_circle(Vector2(0, -44), 10, Color(0.4, 0.9, 1.0, 0.6))
