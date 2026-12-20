@@ -280,12 +280,15 @@ func queue_lines() -> PackedStringArray:
 	return out
 
 
-## Picks a recipe. Buffered inputs go back to `player` (or stay in the buffer when it is full).
+## Picks a recipe. Clears any active queue so `_tick` will not revert the player's choice.
+## Buffered inputs go back to `player` (or stay in the buffer when it is full).
 func set_recipe(new_recipe: String, player: Player = null) -> void:
-	_queue_stopped = false
-	if new_recipe == recipe or not Recipes.RECIPES.has(new_recipe):
+	if not Recipes.RECIPES.has(new_recipe) or Recipes.RECIPES[new_recipe].machine != machine_type():
 		return
-	if Recipes.RECIPES[new_recipe].machine != machine_type():
+	queue.clear()
+	_starve_timer = 0.0
+	_queue_stopped = false
+	if new_recipe == recipe:
 		return
 	if player:
 		for item: String in inputs.keys():

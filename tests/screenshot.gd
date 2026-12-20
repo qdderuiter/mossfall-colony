@@ -174,12 +174,13 @@ func _ready() -> void:
 		_demo_stats(main, str(args.stats), str(args.get("item", "iron_plate")))
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
-	if args.get("machine_panel", "0") == "1":
+	if args.get("machine_panel", "0") in ["1", "empty"]:
 		var sm := main.world.find_building("smelter") as Machine
 		if sm != null:
-			sm.queue_recipe("iron_plate", 10)
-			sm.queue_recipe("copper_wire", 5)
-			sm.queue[0].done = 3
+			if args.get("machine_panel", "0") == "1":
+				sm.queue_recipe("iron_plate", 10)
+				sm.queue_recipe("copper_wire", 5)
+				sm.queue[0].done = 3
 			var p1: Player = main.get_node("Logic/Objects/Player1")
 			p1.panel_machine = sm
 			p1.panel_index = 0

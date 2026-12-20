@@ -1219,4 +1219,15 @@ func _test_crafting_queue(main: Node) -> void:
 	m.cancel_queue(p)
 	check(m.queue.is_empty() and p.inventory.count("iron_ore") == 4 and m.inputs.is_empty(),
 		"cancel clears queue and returns buffered inputs with nothing lost")
+
+	# 6. Count clamps to 1..99 and manual set_recipe clears active queue without reverting (#514 review).
+	m.queue_recipe("iron_plate", 0)
+	check(int(m.queue[0].count) == 1, "queue count clamps low values to 1")
+	m.cancel_queue()
+	m.queue_recipe("iron_plate", 250)
+	check(int(m.queue[0].count) == 99, "queue count clamps high values to 99")
+	m.set_recipe("copper_wire", p)
+	m._tick(0.1)
+	check(m.recipe == "copper_wire" and m.queue.is_empty(),
+		"manual set_recipe clears active queue and sticks after _tick")
 	world.remove_building(spot)
