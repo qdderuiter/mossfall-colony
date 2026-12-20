@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_adaptive_audio()
+	await _test_water_wave_ambience()
 	return true
 
 
@@ -212,3 +213,97 @@ func _test_adaptive_audio() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	_clear_test_saves()
+
+
+## Longer seamless water wave loop and slow soft -> louder -> soft ambience swell (#418).
+func _test_water_wave_ambience() -> void:
+	print("Smooth water wave ambience (#418)")
+	var tag := "water_ambience: "
+
+	# 1. assets/audio/water.wav is at least 20 s long with low loop-seam amplitude jump.
+	var wav_stream := load("res://assets/audio/water.wav") as AudioStreamWAV
+	var f := FileAccess.open("res://assets/audio/water.wav", FileAccess.READ)
+	var wav_bytes := f.get_buffer(f.get_length()) if f != null else PackedByteArray()
+	if f != null:
+		f.close()
+	var sample_rate := 0
+	var pcm_offset := -1
+	var pcm_bytes := 0
+	var pos := 12
+	while pos + 8 <= wav_bytes.size():
+		var chunk_id := wav_bytes.slice(pos, pos + 4).get_string_from_ascii()
+		var chunk_size := wav_bytes.decode_u32(pos + 4)
+		if chunk_id == "fmt " and pos + 24 <= wav_bytes.size():
+			sample_rate = int(wav_bytes.decode_u32(pos + 12))
+		elif chunk_id == "data":
+			pcm_offset = pos + 8
+			pcm_bytes = mini(int(chunk_size), wav_bytes.size() - pcm_offset)
+			break
+		pos += 8 + int(chunk_size)
+	var sample_count := pcm_bytes / 2
+	var wav_duration := float(sample_count) / float(sample_rate) if sample_rate > 0 else 0.0
+	var seam_jump := 1.0
+	if pcm_offset >= 0 and sample_count >= 2:
+		var first_s := float(wav_bytes.decode_s16(pcm_offset)) / 32768.0
+		var last_s := float(wav_bytes.decode_s16(pcm_offset + (sample_count - 1) * 2)) / 32768.0
+		seam_jump = absf(last_s - first_s)
+	var stream_len := wav_stream.get_length() if wav_stream != null else 0.0
+	print("    water.wav: %.2f s (stream %.2f s), seam jump %.5f" % [wav_duration, stream_len, seam_jump])
+	check(wav_stream != null and wav_duration >= 20.0 and stream_len >= 20.0 and seam_jump < 0.05,
+		tag + "water.wav is %.2f s (>= 20 s) with low loop-seam jump %.5f (< 0.05)" % [wav_duration, seam_jump])
+
+	# 2. Slow soft -> louder -> soft swell modulation (period >= 10 s, bounded gain range) without popping on pause/unpause.
+	var prev_speed := GameClock.speed_index
+	var prev_menu := GameSession.menu_open
+	GameClock.set_speed_index(1)
+	GameSession.menu_open = false
+	var min_swell := INF
+	var max_swell := -INF
+	var saw_rise := false
+	var saw_fall := false
+	var prev_swell := Ambience.water_swell_factor(0.0)
+	var in_bounds := true
+	for i in 241:  # 60 s at 0.25 s step
+		var s := Ambience.water_swell_factor(float(i) * 0.25)
+		min_swell = minf(min_swell, s)
+		max_swell = maxf(max_swell, s)
+		in_bounds = in_bounds and s >= Ambience.WATER_SWELL_MIN - 0.0001 and s <= Ambience.WATER_SWELL_MAX + 0.0001
+		if i > 0:
+			if s > prev_swell + 0.001:
+				saw_rise = true
+			elif s < prev_swell - 0.001:
+				saw_fall = true
+		prev_swell = s
+	print("    water swell: period %.1f s, range %.3f..%.3f" % [Ambience.WATER_SWELL_PERIOD, min_swell, max_swell])
+	check(Ambience.WATER_SWELL_PERIOD >= 10.0 and in_bounds and saw_rise and saw_fall
+		and (max_swell - min_swell) >= 0.25,
+		tag + "swell period %.1f s (>= 10 s) modulates soft -> louder -> soft within %.2f..%.2f" % [
+			Ambience.WATER_SWELL_PERIOD, min_swell, max_swell])
+
+	var amb := Ambience.new()
+	add_child(amb)
+	var shore_gains := Ambience.layer_gains(12.0, WorldGen.Region.SHORE, 1.0, 0.0, 1.25, false, 0.5)
+	amb.snap_to_gains(shore_gains)
+	var water_player: AudioStreamPlayer = amb._players["water"]
+	for f_i in 120:
+		amb.step_crossfade(1.0 / 60.0)
+	var swell_before_pause := amb.water_swell_now()
+	var db_before_pause := water_player.volume_db
+	GameClock.set_speed_index(0)
+	amb.step_crossfade(1.0 / 60.0)
+	var pause_db_jump := absf(water_player.volume_db - db_before_pause)
+	for f_i in 180:
+		amb.step_crossfade(1.0 / 60.0)
+	var swell_during_pause := amb.water_swell_now()
+	GameClock.set_speed_index(1)
+	var db_before_unpause := water_player.volume_db
+	amb.step_crossfade(1.0 / 60.0)
+	var unpause_db_jump := absf(water_player.volume_db - db_before_unpause)
+	check(is_equal_approx(swell_during_pause, swell_before_pause)
+		and pause_db_jump < 0.5 and unpause_db_jump < 0.5,
+		tag + "pause/unpause holds swell phase (%.4f -> %.4f) with no pop (%.3f / %.3f dB)" % [
+			swell_before_pause, swell_during_pause, pause_db_jump, unpause_db_jump])
+	amb.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(prev_speed)
+	GameSession.menu_open = prev_menu

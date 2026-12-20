@@ -47,12 +47,32 @@ def wind():
     return loopable(base * gust, 2.0)
 
 
+def loopable_equal_power(x, fade):
+    # equal-power crossfade preserves perceived loudness across noise loop seams
+    n = int(fade * SR)
+    t = np.linspace(0, np.pi * 0.5, n)
+    head = x[:n] * np.sin(t) + x[-n:] * np.cos(t)
+    return np.concatenate([head, x[n:-n]])
+
+
 def water():
-    n = noise(10)
-    base = lowpass(n, 0.18) - lowpass(n, 0.02)
+    # Keep shared rng stream aligned so insects, birds, footsteps and rain stay byte-identical.
+    rng.standard_normal(int(10 * SR))
+    water_rng = np.random.default_rng(418)
+    loop_sec = 28.0
+    fade_sec = 4.0
+    raw_sec = loop_sec + fade_sec
+    n = water_rng.standard_normal(int(raw_sec * SR))
     t = np.arange(len(n)) / SR
-    lap = 0.6 + 0.4 * np.sin(2 * np.pi * t / 5.0)
-    return loopable(base * lap, 1.5)
+    # Envelope is periodic at loop_sec so the crossfade blends matching wave phases.
+    phase = 2 * np.pi * t / loop_sec
+    set_swell = 0.72 + 0.28 * np.sin(phase - 0.6)
+    primary = 0.5 + 0.5 * np.sin(2 * phase)  # 14 s per rolling shore wave
+    body_env = (0.30 + 0.70 * (primary ** 1.6)) * set_swell
+    foam_env = (0.12 + 0.88 * (0.5 + 0.5 * np.sin(2 * phase - 0.7)) ** 2.2) * set_swell
+    body = lowpass(n, 0.09) - lowpass(n, 0.012)
+    foam = lowpass(n, 0.22) - lowpass(n, 0.06)
+    return loopable_equal_power(body * body_env + foam * foam_env * 0.42, fade_sec)
 
 
 def chirp(f0, f1, dur, vib=0.0):
