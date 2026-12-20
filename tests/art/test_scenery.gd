@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> bool:
+	await _test_terrain_shader()
 	await _test_colony_capture()
 	await _test_colony_yard()
 	await _test_yard_trails()
@@ -11,6 +12,46 @@ func run() -> bool:
 	await _test_player_visibility()
 	await _test_edge_cover()
 	return true
+
+
+## #358: terrain3d.gdshader loads cleanly, exposes expected uniforms, and keeps plains in the deeper green family.
+func _test_terrain_shader() -> void:
+	print("Terrain shader")
+	var shader := load("res://scripts/world/terrain3d.gdshader") as Shader
+	check(shader != null and shader == TerrainView.SHADER and not shader.code.is_empty(),
+		"terrain3d.gdshader loads and matches TerrainView.SHADER")
+	if shader == null:
+		return
+	var uniforms: Array[String] = []
+	for entry: Dictionary in shader.get_shader_uniform_list():
+		uniforms.append(str(entry.get("name", "")))
+	for expected: String in ["land_tex", "water_tex", "height_tex", "deposit_tex", "cloud_time", "sun", "wetness", "zone_overlay", "range_overlay"]:
+		check(uniforms.has(expected), "terrain shader exposes uniform " + expected)
+	var main := await _fresh_run()
+	var tv: TerrainView = main.world.terrain_view
+	check(tv.material != null and tv.material.shader == TerrainView.SHADER and not tv.chunks.is_empty()
+		and tv.chunks.all(func(m: MeshInstance3D) -> bool: return m.material_override == tv.material),
+		"terrain chunks use the compiled terrain shader material")
+	main.queue_free()
+	await get_tree().process_frame
+	var regex := RegEx.new()
+	var err := regex.compile("const\\s+vec3\\s+(MEADOW_[A-Z]+)\\s*=\\s*vec3\\(([0-9.]+),\\s*([0-9.]+),\\s*([0-9.]+)\\);")
+	check(err == OK, "meadow palette regex compiles")
+	var palette: Dictionary = {}
+	for m: RegExMatch in regex.search_all(shader.code):
+		palette[m.get_string(1)] = Color(m.get_string(2).to_float(), m.get_string(3).to_float(), m.get_string(4).to_float())
+	for key: String in ["MEADOW_A", "MEADOW_B", "MEADOW_LIGHT", "MEADOW_MOSS", "MEADOW_OLIVE"]:
+		check(palette.has(key), "terrain shader defines " + key)
+	if palette.has("MEADOW_A") and palette.has("MEADOW_LIGHT") and palette.has("MEADOW_MOSS"):
+		var a: Color = palette["MEADOW_A"]
+		var light: Color = palette["MEADOW_LIGHT"]
+		var moss: Color = palette["MEADOW_MOSS"]
+		check(a.g > a.r and a.g > a.b and light.g > light.r and light.b / light.g >= 0.45,
+			"meadow grass stays green-dominant instead of pale yellow-lime")
+		check(moss.g > moss.r and moss.b > moss.r,
+			"shaded meadow moss shifts into a cool blue-green tone")
+	check(shader.code.contains("cloud_mask(") and shader.code.contains("lw.r * (1.0 - is_water)"),
+		"meadow cloud shade applies its blue-green tint only on land plains")
 
 
 ## #99: the reference colony layout used by tests/screenshot.gd colony=1 places its buildings and the player.
