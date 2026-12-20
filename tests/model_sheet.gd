@@ -6,7 +6,7 @@ extends Node3D
 ## in one row at eight headings; tools/blender/view_sheet.py renders the same frame in Blender for comparison.
 
 const GROUPS := {
-	"items": ["fishing_rod", "fishing_float", "fish_coral_flounder", "fish_silver_dart", "fish_amber_perch", "fish_reed_minnow", "fish_moon_ray", "fish_lantern_eel"],
+	"items": ["fishing_rod", "fishing_float", "fish_coral_flounder", "fish_silver_dart", "fish_amber_perch", "fish_reed_minnow", "fish_moon_ray", "fish_lantern_eel", "hand_scanner"],
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
 	"trees": ["tree_jungle", "tree_palm", "tree_golden", "tree_jungle_lod", "tree_palm_lod", "tree_golden_lod"],
 	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked"],
@@ -20,6 +20,7 @@ const HEADINGS := 8
 const POSES := [["idle", 0.0], ["walk", 0.1], ["mine", 0.34], ["mine", 0.55]]  # clip and seconds
 const SUIT_SPACING := 1.65  # metres, close enough to compare trims
 const SUIT_PITCH := 16.0  # degrees, show the front of the suit
+const SCANNER_YAW := -PI / 5  # Show the grip and emitter together as in the approved three-quarter view.
 
 var args := {}
 
@@ -130,6 +131,8 @@ func _path_for(n: String) -> String:
 
 
 func _post(m: Node3D, n: String) -> void:
+	if n == "hand_scanner" and args.get("headings", "0") != "1":
+		m.rotation.y = SCANNER_YAW
 	if n.begins_with("pod_") and args.has("anim"):
 		_sample(m, args.anim, float(args.get("t", "0.0")))
 	if n == "buddy_bot":
