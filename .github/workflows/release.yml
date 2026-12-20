@@ -1,7 +1,10 @@
-name: Release (MVP+ manual)
+name: Release (manual playtest build)
 
-# Disabled for automatic runs until a playable MVP is ready (owner decision, 2026-12-19).
-# Run manually via workflow_dispatch when ready to cut a SemVer tag and GitHub Release.
+# Manual only (owner decision, 2026-12-19). Cutting a playtest build takes two dispatches:
+#   1. Run this workflow: release-please opens (or updates) a "release" PR that bumps VERSION to the next 0.0.x.
+#   2. Merge that PR, then run this workflow again: release-please tags vX.Y.Z and creates the GitHub Release,
+#      and the export job attaches planet-colony-survivor-vX.Y.Z-windows.zip to it.
+# CHANGELOG.md is written only by changelog.yml; release-please writes RELEASE_NOTES.md instead.
 on:
   workflow_dispatch:
 
@@ -16,9 +19,60 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  export-windows:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_TAG: 4.8-stable
+      TEMPLATES_DIR_NAME: 4.8.stable  # folder Godot looks in for the 4.8 stable export templates
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - id: godot
+        uses: ./.github/actions/setup-godot
+
+      - name: Install Windows export templates
+        run: |
+          TEMPLATES="$RUNNER_TEMP/godot_templates.tpz"
+          curl -fsSL -o "$TEMPLATES" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_export_templates.tpz"
+          DEST="$HOME/.local/share/godot/export_templates/${TEMPLATES_DIR_NAME}"
+          mkdir -p "$DEST"
+          unzip -q -o -j "$TEMPLATES" 'templates/windows_*' 'templates/version.txt' -d "$DEST"
+          rm -f "$TEMPLATES"
+
+      - name: Export Windows Desktop build
+        env:
+          GODOT_BIN: ${{ steps.godot.outputs.godot-bin }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          # Stamp the exe's resource version in the CI checkout only; the preset in git is not changed.
+          sed -i "s/^application\/file_version=.*/application\/file_version=\"${VERSION}.0\"/; s/^application\/product_version=.*/application\/product_version=\"${VERSION}.0\"/" export_presets.cfg
+          mkdir -p export
+          "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" export/PlanetColonySurvivor.exe
+          test -s export/PlanetColonySurvivor.exe
+
+      - name: Zip and attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          ZIP="planet-colony-survivor-v${VERSION}-windows.zip"
+          (cd export && zip -r "../${ZIP}" . -x '*.import')
+          gh release upload "$TAG" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
