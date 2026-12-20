@@ -86,7 +86,7 @@ const HART_POSE_TIME := {"graze": 4.0, "flee": 0.3, "rest": 3.0}  # seconds into
 const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
 const SPLIT_ORE := 4  # ore carried beside it
 var args := {}
-var lineup_subject: Node3D
+var lineup: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -236,8 +236,8 @@ func _ready() -> void:
 	var out_path: String = args.get("out", "/tmp/shot.png")
 	var frame_ms := frame_total / maxi(frame_n, 1)
 	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)
-	if lineup_subject != null and args.has("sizes"):
-		await _capture_settler(main, out_path)
+	if not lineup.is_empty() and args.has("sizes"):
+		await _capture_species(main, out_path)
 	elif zooms.is_empty():
 		await _capture_variants(main, out_path, frame_ms)
 	else:  # zooms=1.25,2.0: one launch, one world, a capture per zoom
@@ -259,17 +259,36 @@ func _pick_nearby(main: Node) -> void:
 			world.pick_plant(cell)
 
 
-## lineup=base|variants|orc sizes=256,128,64 captures the centre settler at native resolution.
-func _capture_settler(main: Node, path: String) -> void:
+## lineup=variants shows the four settlers in the same clearing as the original lineup.
+func _settler_lineup(main: Node) -> void:
+	const ROW_OFFSET := Vector2i(0, 2)
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	var centre: Vector2 = main.world.center_of(main.world.gen.spawn_cell + HOME_ROW)
+	player.global_position = centre + Vector2(ROW_OFFSET) * World.TILE
+	const SPACING := 1.5  # tiles between subjects so horns stay outside neighbouring crops
+	for i in Characters.SETTLER_SPECIES.size():
+		var path := Characters.MODEL if args.lineup == "base" else Characters.settler_model(Characters.SETTLER_NAMES[i])
+		var model := ModelLoader.instance(path)
+		main.add_child(model)
+		var pos := centre + Vector2.RIGHT * (i - (Characters.SETTLER_SPECIES.size() - 1) / 2.0) * SPACING * World.TILE
+		model.position = Space.to_3d(pos, main.world.terrain_view.height_at_px(pos))
+		ModelLoader.find_animation_player(model).play("idle")
+		lineup.append(model)
+
+
+## sizes=256,128,64 captures at native resolution with one fixed scale per row.
+func _capture_species(main: Node, path: String) -> void:
 	const FRAME_METRES := 1.85
 	const CENTRE_HEIGHT := 1.0
 	var cam: CameraRig = main.camera
 	_hide_overlays(main)
 	cam.set_process(false)
-	# Face the same daylight as the subject so the elevated view shows the eyes and wrap.
+	# Face the light to keep expressions visible at the gameplay pitch.
 	cam.rotate_y(PI)
-	lineup_subject.rotation.y = PI
-	cam.position = lineup_subject.position + Vector3.UP * CENTRE_HEIGHT + cam.basis.z * CameraRig.DISTANCE
+	for subject in lineup:
+		subject.rotation.y = PI
+	var centre := lineup[0].position.lerp(lineup[-1].position, 0.5)
+	cam.position = centre + Vector3.UP * CENTRE_HEIGHT + cam.basis.z * CameraRig.DISTANCE
 	for value in str(args.sizes).split(","):
 		var pixels := int(value)
 		cam.size = FRAME_METRES * get_viewport().get_visible_rect().size.y / pixels
@@ -277,33 +296,12 @@ func _capture_settler(main: Node, path: String) -> void:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var shot := get_viewport().get_texture().get_image()
-		var crop := Rect2i((shot.get_size() - Vector2i.ONE * pixels) / 2, Vector2i.ONE * pixels)
-		shot.get_region(crop).save_png(_variant_path(path, value))
-
-
-func _settler_lineup(main: Node) -> void:
-	const SETTLERS := preload("res://tests/model_sheet.gd").SETTLERS
-	const ROW_OFFSET := Vector2i(0, 2)
-	const CENTRE_INDEX := 1
-	var player: Player = main.get_node("Logic/Objects/Player1")
-	var centre: Vector2 = main.world.center_of(main.world.gen.spawn_cell + HOME_ROW)
-	player.global_position = centre + Vector2(ROW_OFFSET) * World.TILE
-	for i in SETTLERS.size():
-		if args.has("sizes") and i != CENTRE_INDEX:
-			continue
-		var id: String = SETTLERS.keys()[i]
-		if args.lineup == "orc" and i == CENTRE_INDEX:
-			id = "orc"
-		var path := Characters.MODEL if args.lineup == "base" else "res://assets/models/characters/%s.glb" % id
-		var model := ModelLoader.instance(path)
-		main.add_child(model)
-		var pos := centre + Vector2.RIGHT * (i - CENTRE_INDEX) * World.TILE
-		model.position = Space.to_3d(pos, main.world.terrain_view.height_at_px(pos))
-		if i == CENTRE_INDEX:
-			lineup_subject = model
-		if id in SETTLERS:
-			ModelLoader.tint_colonist(model, SETTLERS[id].suit, SETTLERS[id].accent)
-		ModelLoader.find_animation_player(model).play("idle")
+		var row := Image.create_empty(pixels * lineup.size(), pixels, false, shot.get_format())
+		for i in lineup.size():
+			var focus := cam.unproject_position(lineup[i].position + Vector3.UP * CENTRE_HEIGHT)
+			var crop := Rect2i(Vector2i(focus) - Vector2i.ONE * (pixels / 2), Vector2i.ONE * pixels)
+			row.blit_rect(shot, crop, Vector2i.RIGHT * pixels * i)
+		row.save_png(_variant_path(path, value))
 
 
 ## gear=<tier> dresses player 1 in that tier of every gear slot; bag=1 then fills most of the inventory, leaving

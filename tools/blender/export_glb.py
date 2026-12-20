@@ -222,19 +222,17 @@ def export_tree_cards(kind, outname, tris_trunk=2500, size=1024, seed=0):
 
 # ---------------------------------------------------------------- colonist
 
-def export_colonist(variant=None):
+def export_colonist(species=None):
 	import colonist_model
 	import colonist_motion
 
-	rig = colonist_model.build(variant)
+	rig = colonist_model.build(species)
 	colonist_motion.animate(rig)
-	path = _out("characters", variant or "colonist")
+	path = _out("characters", species or "colonist")
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True,
 		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
 		export_frame_range=False, export_def_bones=False, export_vertex_color="ACTIVE")
 	print("exported", path, os.path.getsize(path) // 1024, "KB")
-	if variant in settler_models.PALETTES:
-		settler_models.portrait(variant, os.path.join(REPO, "assets", "characters", variant + ".png"))
 
 
 def export_buddy_bot():
@@ -263,9 +261,9 @@ ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "le
 import settler_models
 
 ASSETS["colonist"] = export_colonist
-SETTLERS = [*settler_models.PALETTES, "orc"]
-for _variant in SETTLERS:
-	ASSETS[_variant] = lambda v=_variant: export_colonist(v)
+SETTLERS = [*settler_models.SPECIES, "orc"]
+for _species in SETTLERS:
+	ASSETS[_species] = lambda species=_species: export_colonist(species)
 ASSETS["buddy_bot"] = export_buddy_bot
 ASSETS["luminant_hart"] = export_hart
 
