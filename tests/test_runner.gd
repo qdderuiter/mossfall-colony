@@ -6302,6 +6302,18 @@ func _test_fishing() -> void:
 	var fish: Dictionary = Items.FISH[found[0]]
 	check(card.visible and card.lines() == PackedStringArray(["New!", Items.item_name(found[0]), "%d cm" % card.cm])
 		and card.cm >= fish.cm.x and card.cm <= fish.cm.y, "the card shows New!, the species and its length")
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(not card.visible and not main.pause_menu.is_open, "Esc closes the catch card without opening the pause menu")
+	esc = esc.duplicate()
+	esc.pressed = false
+	Input.parse_input_event(esc)
+	main.pause_menu.close()
+	p.fish_caught.emit(found[0], card.cm, true)
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_H
 	key.pressed = true
