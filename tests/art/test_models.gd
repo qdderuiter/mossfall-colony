@@ -1,0 +1,658 @@
+extends "res://tests/test_base.gd"
+## 3D models, rigs, LODs and the meadow kit.
+
+
+func run() -> bool:
+	print("3D models")
+	_test_models()
+	_test_luminant_hart()
+	_test_buddy_model()
+	_test_model_lods()
+	_test_meadow_kit()
+	_test_palm_wind()
+	return true
+
+
+func _check_drone_anchor(model: Node3D, anchor: String, expected: Vector3) -> void:
+	var node := model.find_child(anchor, true, false) as Node3D
+	check(node != null and model.to_local(node.global_position).is_equal_approx(expected), anchor + " keeps its model-space pivot")
+
+
+## Mineral GLBs need vertex albedo in the imported scene, even without runtime fixes.
+func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
+	var meshes := ModelLoader.mesh_instances(model)
+	check(absf(box.position.y) < 0.001, id + " rests on its ground pivot")
+	check(meshes.size() == 1 and meshes[0].mesh.get_surface_count() == 1, id + " uses one surface")
+	if meshes.is_empty() or meshes[0].mesh.get_surface_count() == 0:
+		return
+	var mesh := meshes[0].mesh
+	var mat := mesh.surface_get_material(0) as StandardMaterial3D
+	check(mat != null and mat.vertex_color_use_as_albedo and mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR,
+		id + " shows its facet colours")
+	if id in ["rock", "rock_teal", "rock_brown", "iron", "copper", "coal"]:
+		var arrays := mesh.surface_get_arrays(0)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		const BASELINE_MAX_TRIANGLES := 166  # Original coal, the largest of the four deposits.
+		const INDICES_PER_TRIANGLE := 3
+		check(not indices.is_empty() and indices.size() <= BASELINE_MAX_TRIANGLES * INDICES_PER_TRIANGLE,
+			id + " stays within the original triangle budget")
+
+
+# Triangle counts before the #282 detail pass, measured from the exported indices.
+const BUILDING_BASE_TRIANGLES := {"solar": 916, "silo": 10228, "smelter": 4660, "battery": 3808, "crate": 1872}
+const BUILDING_DETAIL_LIMIT := 1.5
+const SILO_FOOTPRINT := Vector2i(2, 2)
+const BUILDING_ANCHORS := {"solar": "anim_panel", "silo": "lamp_pad", "smelter": "lamp_furnace", "battery": "lamp_battery"}
+const GROUND_TOLERANCE_M := 0.001
+
+
+func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
+	if id in BUILDING_ANCHORS:
+		check(model.find_child(BUILDING_ANCHORS[id], true, false) != null, id + " keeps its effect anchor")
+	var cells := SILO_FOOTPRINT if id == "silo" else Vector2i.ONE
+	check(Buildings.size_of(id, 0) == cells, id + " keeps its placement footprint")
+	var half_extent := cells.x * Space.CELL_M / 2.0
+	check(absf(box.position.y) < GROUND_TOLERANCE_M and absf(box.position.x) <= half_extent and absf(box.end.x) <= half_extent
+		and absf(box.position.z) <= half_extent and absf(box.end.z) <= half_extent, id + " fits its ground-centred footprint")
+	var vertices := 0
+	for part in ModelLoader.mesh_instances(model):
+		vertices += part.mesh.get_faces().size()
+	# get_faces returns three vertices per triangle, including shared corners.
+	check(vertices <= 3 * BUILDING_BASE_TRIANGLES[id] * BUILDING_DETAIL_LIMIT, id + " stays within 1.5x its triangle count")
+
+
+func _check_power_pole(model: Node3D, box: AABB) -> void:
+	const MAX_HEIGHT_CELLS := 3
+	var half_cell := Space.CELL_M / 2.0
+	check(Buildings.size_of("power_pole", 0) == Vector2i.ONE and absf(box.position.y) < GROUND_TOLERANCE_M
+		and box.position.x >= -half_cell and box.end.x <= half_cell and box.position.z >= -half_cell
+		and box.end.z <= half_cell and box.end.y <= MAX_HEIGHT_CELLS * Space.CELL_M, "pole fits one grounded cell and the height limit")
+	check(model.find_child("lamp_status", true, false) != null and ModelLoader.find_animation_player(model) == null,
+		"pole has a lamp anchor and no baked animation")
+	var lamps := 0
+	for part in ModelLoader.mesh_instances(model):
+		for surface in part.mesh.get_surface_count():
+			var material := part.get_active_material(surface) as StandardMaterial3D
+			if material != null and material.resource_name == "emit_status" and material.emission_enabled:
+				lamps += 1
+	check(lamps == 1, "pole has one emissive status surface for runtime recolouring")
+
+
+func _check_home_tier(model: Node3D, id: String, habitat_slots: int) -> void:
+	var stats := _lod_stats(model)
+	var bounds: AABB = stats.bounds
+	var half_size := Vector2(Buildings.size_of(id.trim_prefix("habitat_"), 0)) * Space.CELL_M / 2.0
+	check(bounds.position.x >= -half_size.x and bounds.end.x <= half_size.x
+		and bounds.position.z >= -half_size.y and bounds.end.z <= half_size.y
+		and is_zero_approx(bounds.position.y), id + " grounded inside its centred footprint")
+	check(stats.slots <= habitat_slots * 1.5, id + " within 1.5x habitat surface draws")
+	var door := model.find_child("door", true, false) as MeshInstance3D
+	var centre: Vector3 = door.global_transform * door.get_aabb().get_center() if door != null else Vector3.ZERO
+	if id == "habitat_lodge":
+		# The first column of the three-cell Lodge is one cell left of its pivot.
+		check(is_equal_approx(centre.x, -Space.CELL_M) and centre.z > 0, "Lodge door aligns with the front-left cell")
+	else:
+		check(is_zero_approx(centre.x) and centre.z > 0, id + " front centre door")
+	check(stats.features.has("emit_window") and stats.features.has("lamp_porch"), id + " window and porch light hooks")
+	if id == "habitat_lodge":
+		for slot in ["slot_bed", "slot_table", "slot_shelf"]:
+			var anchor := model.find_child(slot, true, false)
+			check(anchor is Node3D and not anchor is MeshInstance3D, "lodge furniture anchor " + slot)
+
+
+## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
+func _test_bulletin_board() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/304.png"), "approved bulletin board mockup is present")
+	var board := ModelLoader.instance("res://assets/models/buildings/bulletin_board.glb")
+	add_child(board)
+	var notes := board.find_children("note_*", "MeshInstance3D", true, false)
+	check(notes.size() == 3 and board.find_child("note_1") is MeshInstance3D
+		and board.find_child("note_2") is MeshInstance3D and board.find_child("note_3") is MeshInstance3D,
+		"bulletin board loads with three separate note meshes")
+	var stats := _lod_stats(board)
+	var bounds: AABB = stats.bounds
+	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= Space.CELL_M
+		and bounds.size.z > Space.CELL_M and bounds.size.z <= 2 * Space.CELL_M,
+		"bulletin board stands on the ground centred in its 1x2 footprint (one cell X, two Z)")
+	board.free()
+	var crate := ModelLoader.instance("res://assets/models/buildings/crate.glb")
+	add_child(crate)
+	const DRAW_BUDGET := 1.5
+	check(stats.slots <= DRAW_BUDGET * _lod_stats(crate).slots, "bulletin board draw surfaces stay within 1.5x the crate")
+	crate.free()
+
+
+func _test_fishing_models() -> void:
+	const DRAW_BUDGET := 1.5
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/305.png"), "approved fishing mockup is present")
+	var crate := ModelLoader.instance("res://assets/models/buildings/crate.glb")
+	add_child(crate)
+	var budget: float = DRAW_BUDGET * _lod_stats(crate).slots
+	crate.free()
+	var items := ["fishing_rod", "fishing_float"]
+	for species: String in Items.FISH:
+		items.append("fish_" + species)
+	for item: String in items:
+		var model := ModelLoader.instance("res://assets/models/items/%s.glb" % item)
+		add_child(model)
+		var stats := _lod_stats(model)
+		var bounds: AABB = stats.bounds
+		check(stats.triangles > 0 and stats.features.is_empty(), item + " loads as a static mesh")
+		check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+			and is_zero_approx(bounds.get_center().z), item + " stands centred on the ground")
+		check(stats.slots <= budget, item + " draw surfaces stay within 1.5x the crate")
+		model.free()
+
+
+func _test_wind_turbine_model() -> void:
+	const FOOTPRINT := 2 * Space.CELL_M
+	const HEIGHT := 5 * Space.CELL_M
+	const DRAW_BUDGET := 1.5
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved wind turbine mockup is present")
+	var turbine := ModelLoader.instance("res://assets/models/buildings/wind_turbine.glb")
+	add_child(turbine)
+	var rotor := turbine.find_child("anim_rotor", true, false) as Node3D
+	check(rotor != null and rotor.position.y > 0, "wind turbine loads with anim_rotor at the hub")
+	var stats := _lod_stats(turbine)
+	var bounds: AABB = stats.bounds
+	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= FOOTPRINT
+		and bounds.size.z <= FOOTPRINT and is_equal_approx(bounds.size.y, HEIGHT),
+		"wind turbine stands centred on the ground within 2x2 cells and reaches five cells")
+	turbine.free()
+	var solar := ModelLoader.instance("res://assets/models/buildings/solar.glb")
+	add_child(solar)
+	check(stats.slots <= DRAW_BUDGET * _lod_stats(solar).slots, "wind turbine draw surfaces stay within 1.5x solar")
+	solar.free()
+
+
+func _test_beacon_model() -> void:
+	const DRAW_BUDGET := 1.5
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved beacon mockup is present")
+	var beacon := ModelLoader.instance("res://assets/models/buildings/beacon.glb")
+	add_child(beacon)
+	var stats := _lod_stats(beacon)
+	var bounds: AABB = stats.bounds
+	var lamp := beacon.find_child("lamp_beacon", true, false) as Node3D
+	var ring := beacon.find_child("emit_ring", true, false) as MeshInstance3D
+	check(ring != null and stats.features.has("emit_ring"), "beacon loads with an emit_ring mesh and material")
+	check(lamp != null and ring != null and lamp.global_position.y > ring.global_position.y
+		and bounds.has_point(lamp.global_position), "lamp_beacon sits above the ring inside the beacon")
+	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= Space.CELL_M
+		and bounds.size.z <= Space.CELL_M, "beacon stands centred on the ground within one cell")
+	beacon.free()
+	var crate := ModelLoader.instance("res://assets/models/buildings/crate.glb")
+	add_child(crate)
+	check(stats.slots <= DRAW_BUDGET * _lod_stats(crate).slots, "beacon draw surfaces stay within 1.5x the crate")
+	crate.free()
+
+
+func _test_models() -> void:
+	_test_fishing_models()
+	_test_bulletin_board()
+	_test_wind_turbine_model()
+	_test_beacon_model()
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
+	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
+	add_child(habitat)
+	var habitat_slots: int = _lod_stats(habitat).slots
+	habitat.free()
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
+	var paths: Array[String] = []
+	for t: String in Items.DEPOSITS:
+		paths.append(Items.model_path(t))
+		if Items.is_tree(t):
+			paths.append(Items.lod_model_path(t))
+	for v in Items.VARIANTS:
+		paths.append(Items.model_path("plant", v))
+		if v > 0:
+			paths.append(Items.model_path("rock", v))
+	check(paths.has("res://assets/models/deposits/rock.glb") and paths.has("res://assets/models/deposits/rock_teal.glb")
+		and paths.has("res://assets/models/deposits/rock_brown.glb"), "rock variants include grey, teal and brown")
+	for b: String in Buildings.DEFS:
+		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
+			paths.append(Buildings.DEFS[b].model)
+	paths.append("res://assets/models/buildings/habitat_cottage.glb")
+	paths.append("res://assets/models/buildings/habitat_lodge.glb")
+	paths.append("res://assets/models/buildings/power_cable.glb")
+	paths.append("res://assets/models/buildings/power_unlinked.glb")
+	paths.append(Buildings.DRONE_MODEL)
+	paths.append(Characters.MODEL)
+	for path in paths:
+		check(ResourceLoader.exists(path), "model exists: " + path)
+		if not ResourceLoader.exists(path):
+			continue
+		var m := ModelLoader.instance(path)
+		# Mesh global transforms include parent scaling only inside the scene tree.
+		add_child(m)
+		var box := AABB()
+		for mi in ModelLoader.mesh_instances(m):
+			var bounds: AABB = mi.global_transform * mi.get_aabb()
+			box = box.merge(bounds) if box.has_volume() else bounds
+		check(box.size.y > 0.1 and box.size.y < 8.0 and maxf(box.size.x, box.size.z) < 6.0, "model size in metres: %s %s" % [path.get_file(), box.size])
+		var id := path.get_file().get_basename()
+		if id in BUILDING_BASE_TRIANGLES:
+			_check_building_detail(m, box, id)
+		elif id in ["habitat_cottage", "habitat_lodge"]:
+			_check_home_tier(m, id, habitat_slots)
+		elif id == "power_pole":
+			_check_power_pole(m, box)
+		elif id == "power_cable":
+			check(is_zero_approx(box.position.z) and is_equal_approx(box.end.z, 1.0) and box.position.y < -box.end.y,
+				"cable starts at the origin and droops over one metre along +Z")
+		elif id == "power_unlinked":
+			check(absf(box.position.y) < GROUND_TOLERANCE_M and box.size.x < Space.CELL_M and box.size.y < Space.CELL_M,
+				"unlinked marker has a grounded pivot and fits within one cell")
+		elif id == "drone_hub":
+			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
+			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
+		elif id == "drone":
+			_check_drone_anchor(m, "lamp_drone", Vector3(0, 0, 0.2))
+			# Preserve the exported order in Godot metres, front pair first.
+			const ROTOR_PIVOTS := [Vector3(-0.28, 0.1, 0.28), Vector3(0.28, 0.1, 0.28),
+				Vector3(-0.28, 0.1, -0.28), Vector3(0.28, 0.1, -0.28)]
+			for i in ROTOR_PIVOTS.size():
+				_check_drone_anchor(m, "anim_rotor_%d" % i, ROTOR_PIVOTS[i])
+			var eye := m.find_child("eye", true, false) as MeshInstance3D
+			var material := eye.get_active_material(0) if eye != null else null
+			check(material != null and material.resource_name == "emit_drone_eye", "drone eye emission material")
+		if (id in Items.DEPOSIT_SHEET and id != "plant") or id in ["rock_teal", "rock_brown"]:
+			_check_mineral(m, box, id)
+		m.free()
+	var colonist := ModelLoader.instance(Characters.MODEL)
+	add_child(colonist)
+	var ap := ModelLoader.find_animation_player(colonist)
+	check(ap != null, "colonist has an AnimationPlayer")
+	if ap != null:
+		for a in Characters.ANIMATIONS:
+			check(ap.has_animation(a), "colonist animation: " + a)
+		_check_colonist_rig(colonist, ap)
+	_check_colonist_suit(colonist)
+	ModelLoader.tint_colonist(colonist, Color.WHITE, Color.WHITE)
+	var visor_checked := false
+	for mi in ModelLoader.mesh_instances(colonist):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if base == null or not base.resource_name.begins_with("tint_visor"):
+				continue
+			var glass := mi.get_surface_override_material(i) as StandardMaterial3D
+			visor_checked = glass != null
+			check(glass != null and glass.metallic <= ModelLoader.VISOR_METALLIC + 0.001, "the tinted visor is not a full mirror")
+			check(glass != null and glass.emission_enabled, "the tinted visor glows faintly in its blue")
+	check(visor_checked, "the colonist has a tinted visor surface")
+	colonist.free()
+
+
+## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
+const COLONIST_FPS := 60
+const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+
+
+func _test_buddy_model() -> void:
+	var model := ModelLoader.instance("res://assets/models/characters/buddy_bot.glb")
+	var bob := model.find_child("anim_bob", true, false) as Node3D
+	var visor := model.find_child("emit_visor", true, false) as MeshInstance3D
+	var player := ModelLoader.find_animation_player(model)
+	check(bob != null and visor != null and bob.is_ancestor_of(visor)
+		and visor.get_active_material(0) != null and visor.get_active_material(0).resource_name == "emit_visor",
+		"Buddy bot loads with anim_bob and its emit_visor mesh and material")
+	check(player != null and player.has_animation("happy") and player.has_animation("shiver"),
+		"Buddy bot exposes happy and shiver poses")
+	model.free()
+
+
+func _test_luminant_hart() -> void:
+	const HART := preload("res://tests/hart_demo.gd")
+	const STANDING_HEIGHT := 5.0 # 2.5 standing colonists, including the crown
+	var model := ModelLoader.instance(HART.MODEL)
+	add_child(model)
+	var ap := ModelLoader.find_animation_player(model)
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	var rig: Skeleton3D = skeletons.front() if skeletons.size() == 1 else null
+	var meshes := ModelLoader.mesh_instances(model)
+	var loaded := ap != null and rig != null and not meshes.is_empty() and meshes[0].skin != null
+	check(loaded, "Hart loads with a skinned model and animation player")
+	if not loaded:
+		model.free()
+		return
+	var bounds := meshes[0].get_aabb()
+	check(absf(bounds.position.y) < 0.01 and absf(bounds.end.y - STANDING_HEIGHT) < 0.1, "Hart is grounded at 2.5 colonists tall")
+	var channels := {}
+	for mesh in meshes:
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+			if material != null and material.emission_enabled:
+				channels[material.resource_name] = true
+	check(channels.has_all(["emit_iris", "emit_tracery", "emit_crystal", "emit_amethyst"]), "Hart eye, marking and crown emission can be controlled separately")
+	for side: String in ["r", "l"]:
+		for part: String in ["neck_%s", "nape_%s", "head_%s", "ear_%s_r", "ear_%s_l", "hoof_front_%s", "hoof_rear_%s"]:
+			var joint := "anim_" + part % side
+			if rig.find_bone(joint) < 0:
+				check(false, "Hart joint missing " + joint)
+				model.free()
+				return
+	for clip in HART.CLIPS:
+		if not ap.has_animation(clip):
+			check(false, "Hart clip missing " + clip)
+			model.free()
+			return
+		ap.play(clip)
+		ap.advance(0.1)
+		check(ap.is_playing() and ap.current_animation == clip and ap.get_animation(clip).loop_mode == Animation.LOOP_LINEAR, "Hart plays and loops " + clip)
+	_check_hart_contacts(rig, ap)
+	ap.play("grazing")
+	ap.advance(0.0)
+	var start := _joint_position(rig, "anim_head_l")
+	var lookout := rig.find_bone("anim_head_r")
+	var facing := rig.get_bone_global_pose(lookout).basis
+	var ear := rig.find_bone("anim_ear_r_l")
+	var ear_start := rig.get_bone_pose_rotation(ear)
+	ap.advance(ap.current_animation_length * 0.5)
+	var feeding := _joint_position(rig, "anim_head_l")
+	var watching := _joint_position(rig, "anim_head_r")
+	check(start.y - feeding.y > 2.0 and watching.y - feeding.y > 2.0, "Hart lowers one neck independently to graze")
+	check(facing.z.angle_to(rig.get_bone_global_pose(lookout).basis.z) > deg_to_rad(15), "Hart lookout turns while the other head feeds")
+	check(ear_start.angle_to(rig.get_bone_pose_rotation(ear)) > deg_to_rad(5), "Hart ear moves relative to its head")
+	model.free()
+
+
+func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const ANKLE_HEIGHT := 0.22
+	const STRIDES := {"walk": 1.6, "gallop": 4.0} # metres per in-place loop in hart_motion.py
+	const SAMPLE_PHASE := 0.05 # inside even the gallop's short contact window
+	for clip: String in ["idle", "grazing", "walk", "gallop", "rest"]:
+		ap.play(clip)
+		ap.advance(0)
+		var planted := true
+		for side: String in ["r", "l"]:
+			for pair: String in ["front", "rear"]:
+				var joint := "anim_hoof_%s_%s" % [pair, side]
+				var phase := 0.0
+				if clip == "walk":
+					phase = (0.25 if pair == "front" else 0.0) + (0.5 if side == "l" else 0.0)
+				elif clip == "gallop":
+					phase = (0.39 if pair == "front" else 0.0) + (0.12 if side == "l" else 0.0)
+				ap.seek(phase * ap.current_animation_length, true)
+				var foot := _joint_position(rig, joint)
+				ap.seek((phase + SAMPLE_PHASE) * ap.current_animation_length, true)
+				var travel := Vector3.BACK * float(STRIDES.get(clip, 0.0)) * SAMPLE_PHASE
+				var after := _joint_position(rig, joint) + travel
+				planted = planted and absf(foot.y - ANKLE_HEIGHT) < JOINT_TOLERANCE and after.distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "Hart keeps all four planted hooves stable during " + clip)
+
+
+func _check_colonist_suit(model: Node3D) -> void:
+	const OLD_HEIGHT := 2.007
+	const OLD_TRIANGLES := 96120
+	const OLD_MATERIALS := 15
+	const OLD_SURFACES := 108
+	const COST_LIMIT := 1.5
+	var triangles := 0
+	var materials := {}
+	var surfaces := 0
+	for mi in ModelLoader.mesh_instances(model):
+		check(mi.skin != null, "colonist mesh follows the armature: " + mi.name)
+		if not mi.name.begins_with(StopgapViews.PICK_PREFIX):
+			var bounds := mi.get_aabb()
+			check(absf(bounds.size.y / OLD_HEIGHT - 1.0) <= 0.1, "colonist within 10 percent of previous height")
+			check(maxf(bounds.size.x, bounds.size.z) < Space.CELL_M, "suit fits one cell beside the silo")
+		for i in mi.mesh.get_surface_count():
+			triangles += mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX].size() / 3
+			surfaces += 1
+			var material := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			materials[material] = true
+	check(triangles <= OLD_TRIANGLES * COST_LIMIT and materials.size() <= OLD_MATERIALS * COST_LIMIT, "colonist triangle and material budgets")
+	check(surfaces <= OLD_SURFACES, "colonist uses no more draw surfaces than before")
+	check(model.find_child("pick_*", true, false) is MeshInstance3D, "mining can toggle the skinned pickaxe")
+	for preset in Characters.PRESETS:
+		ModelLoader.tint_colonist(model, preset.suit, preset.accent)
+		check(_matches_tint(model, "tint_suit", preset.suit), preset.id + " suit tint")
+		check(_matches_tint(model, "tint_accent", preset.accent), preset.id + " accent tint")
+
+
+func _matches_tint(model: Node3D, slot: String, color: Color) -> bool:
+	var found := false
+	for mi in ModelLoader.mesh_instances(model):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if not base.resource_name.begins_with(slot):
+				continue
+			var tinted := mi.get_surface_override_material(i) as StandardMaterial3D
+			if tinted == null or not tinted.albedo_color.is_equal_approx(base.albedo_color * color):
+				return false
+			found = true
+	return found
+
+
+func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	check(skeletons.size() == 1, "colonist has a single skeleton")
+	if skeletons.size() != 1:
+		return
+	var rig := skeletons[0] as Skeleton3D
+	for socket in ["socket_hand_tool", "socket_backpack", "socket_boot_l", "socket_boot_r", "socket_pick_tip", "lamp_chest"]:
+		check(rig.find_bone(socket) >= 0, "colonist attachment: " + socket)
+		if rig.find_bone(socket) < 0:
+			return
+	for clip in Characters.ANIMATIONS:
+		if not ap.has_animation(clip):
+			return
+		var animation := ap.get_animation(clip)
+		var closed := animation.loop_mode == Animation.LOOP_LINEAR and animation.get_track_count() > 0
+		for track in animation.get_track_count():
+			var last := animation.track_get_key_count(track) - 1
+			var first_value: Variant = animation.track_get_key_value(track, 0)
+			closed = closed and first_value.is_equal_approx(animation.track_get_key_value(track, last))
+		check(closed, clip + " loops with matching end poses")
+	_check_colonist_stride(rig, ap)
+	_check_colonist_pick(model, rig, ap)
+	_check_colonist_motion(model, rig, ap)
+
+
+func _check_colonist_motion(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const DIRECTIONS := 16
+	const DT := 1.0 / COLONIST_FPS
+	var motion := StopgapViews.PlayerMotion.new()
+	var smooth := true
+	for index in range(1, DIRECTIONS + 1):
+		var yaw := TAU * index / DIRECTIONS
+		var velocity := Vector2(sin(yaw), cos(yaw)) * Player.SPEED
+		var gap := angle_difference(model.rotation.y, yaw)
+		for frame in COLONIST_FPS / 2:
+			motion.update(model, ap, velocity, Vector2.DOWN, false, DT)
+			ap.advance(DT)
+			if frame == 0:
+				var remaining := angle_difference(model.rotation.y, yaw)
+				smooth = smooth and remaining > 0.0 and remaining < gap
+		smooth = smooth and absf(angle_difference(model.rotation.y, yaw)) < deg_to_rad(1.0)
+	check(smooth, "colonist eases through 16 headings including diagonals and the yaw wrap")
+	motion.update(model, ap, Vector2.DOWN * Player.SPEED / 2, Vector2.DOWN, false, DT)
+	check(is_equal_approx(ap.speed_scale, 0.5), "half speed halves the walk cadence")
+	motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+	check(ap.current_animation == "walk" and ap.speed_scale > 0 and ap.speed_scale < 0.5, "release carries a slowing step")
+	var blended := false
+	for frame in COLONIST_FPS:
+		var walking := ap.current_animation == "walk"
+		var head := _joint_position(rig, "anim_head")
+		motion.update(model, ap, Vector2.ZERO, Vector2.DOWN, false, DT)
+		if walking and ap.current_animation == "idle":
+			ap.advance(0)
+			blended = head.distance_to(_joint_position(rig, "anim_head")) < JOINT_TOLERANCE
+		ap.advance(DT)
+	check(blended and ap.current_animation == "idle" and ap.speed_scale == 1.0, "walk blends into normal idle without a pose pop")
+
+
+func _check_colonist_pick(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const GRIP_SPACING := 0.265  # metres between the two hands on the shaft
+	const DIRECTIONS := 8
+	const STRIKE_HEIGHT := 0.45  # metres, top of the low deposit target area
+	ap.play("mine")
+	var grips_hold := true
+	for frame in roundi(ap.current_animation_length * COLONIST_FPS):
+		ap.seek(float(frame) / COLONIST_FPS, true)
+		var grip := _joint_position(rig, "socket_hand_tool")
+		var palm := _joint_position(rig, "anim_glove_l")
+		grips_hold = grips_hold and absf(grip.distance_to(palm) - GRIP_SPACING) < JOINT_TOLERANCE
+	check(grips_hold, "both hands stay on the pickaxe through the swing")
+	ap.seek(ap.current_animation_length * Player.SWING_IMPACT, true)
+	for direction in DIRECTIONS:
+		model.rotation.y = TAU * direction / DIRECTIONS
+		var tip := _joint_position(rig, "socket_pick_tip")
+		var reach := tip.dot(model.global_basis.z)
+		check(reach > Space.CELL_M / 2 and tip.y > 0 and tip.y < STRIKE_HEIGHT, "pick strikes ahead at heading %d" % direction)
+	model.rotation.y = 0
+	for side in ["l", "r"]:
+		check(absf(_joint_position(rig, "socket_boot_" + side).y) < JOINT_TOLERANCE, "braced mining boot on ground " + side)
+
+
+func _joint_position(rig: Skeleton3D, joint: String) -> Vector3:
+	return rig.global_transform * rig.get_bone_global_pose(rig.find_bone(joint)).origin
+
+
+func _check_colonist_stride(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const CONTACT_FRAMES := 4  # on each side of mid-stance
+	const BLEND := StopgapViews.CLIP_BLEND
+	ap.play("idle")
+	ap.advance(0)
+	var idle_head := _joint_position(rig, "anim_head")
+	ap.play("walk", BLEND)
+	ap.advance(0)
+	check(_joint_position(rig, "anim_head").distance_to(idle_head) < JOINT_TOLERANCE, "idle to walk starts without a pop")
+	ap.advance(BLEND)
+	for side in ["r", "l"]:
+		var midpoint := 0.0 if side == "r" else ap.current_animation_length / 2
+		ap.seek(midpoint, true)
+		var foot := _joint_position(rig, "socket_boot_" + side)
+		var planted := absf(foot.y) < JOINT_TOLERANCE
+		for frame in range(-CONTACT_FRAMES, CONTACT_FRAMES + 1):
+			var seconds := float(frame) / COLONIST_FPS
+			ap.seek(fposmod(midpoint + seconds, ap.current_animation_length), true)
+			var next := _joint_position(rig, "socket_boot_" + side)
+			# Model forward is +Z. Add world travel to the in-place foot trajectory.
+			var travel := Vector3.BACK * Player.SPEED * Space.PX_TO_M * seconds
+			planted = planted and (next + travel).distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "planted boot at player speed " + side)
+		check(_joint_position(rig, "anim_glove_" + side).z > 0, "arm swings forward as its boot travels back " + side)
+
+
+const LOD_BOUNDS_TOLERANCE := 0.1  # metres, for the simplified mesh extents
+
+
+func _lod_stats(model: Node3D) -> Dictionary:
+	var bounds := AABB()
+	var triangles := 0
+	var slots := 0
+	var features := {}
+	for node in model.find_children("*", "Node3D", true, false):
+		if node.name.begins_with("anim_") or node.name.begins_with("lamp_"):
+			features[node.name] = node.global_transform
+	for mi in ModelLoader.mesh_instances(model):
+		var box: AABB = mi.global_transform * mi.get_aabb()
+		bounds = bounds.merge(box) if bounds.has_volume() else box
+		slots += mi.mesh.get_surface_count()
+		for surface in mi.mesh.get_surface_count():
+			var count: int = mi.mesh.surface_get_array_index_len(surface) / 3
+			triangles += count
+			var mat: Material = mi.mesh.surface_get_material(surface)
+			if mat.resource_name.begins_with("emit_") or mat.resource_name.begins_with("foliage"):
+				features[mat.resource_name] = features.get(mat.resource_name, 0) + count
+	return {"bounds": bounds, "triangles": triangles, "slots": slots, "features": features}
+
+
+func _test_model_lods() -> void:
+	for id: String in PerfReport.LOD_MODELS:
+		var path := PerfReport.MODEL_PATH % (id + "_lod")
+		check(ResourceLoader.exists(path), id + " has an imported far mesh")
+		if not ResourceLoader.exists(path):
+			continue
+		var near_model := ModelLoader.instance(PerfReport.MODEL_PATH % id)
+		var far_model := ModelLoader.instance(path)
+		add_child(near_model)
+		add_child(far_model)
+		var detail := _lod_stats(near_model)
+		var reduced := _lod_stats(far_model)
+		check(reduced.triangles > 0 and reduced.triangles < detail.triangles, id + " reduces triangles")
+		check(reduced.slots <= detail.slots, id + " adds no material slots")
+		check(reduced.features == detail.features, id + " retains pivots, lamps, emitters and leaf cards")
+		var a: AABB = detail.bounds
+		var b: AABB = reduced.bounds
+		check(a.grow(LOD_BOUNDS_TOLERANCE).encloses(b) and b.grow(LOD_BOUNDS_TOLERANCE).encloses(a),
+			id + " keeps the near footprint and height")
+		near_model.free()
+		far_model.free()
+
+
+## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.
+func _test_meadow_kit() -> void:
+	const WIND_TYPES := {"wind_strength": "float", "wind_dir": "vec2"}
+	const DAY_BREEZE := 0.03  # peak displacement in metres
+	var material := load("res://assets/models/meadow/meadow.tres") as ShaderMaterial
+	if material == null or material.shader == null:
+		check(false, "meadow wind shader loads")
+		return
+	var shader := material.shader
+	check(shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u.name == "palm_fronds"),
+		"wind shader compiles and exposes its bend mask selector")
+	# Global uniforms are excluded from material reflection. Check both ends of the weather contract.
+	for key: String in WIND_TYPES:
+		var setting: Dictionary = ProjectSettings.get_setting("shader_globals/" + key, {})
+		var expected: String = WIND_TYPES[key]
+		check(setting.get("type") == expected and shader.code.contains("global uniform %s %s;" % [expected, key]),
+			"wind shader declares and registers " + key)
+	var strength: Dictionary = ProjectSettings.get_setting("shader_globals/wind_strength", {})
+	check(is_equal_approx(strength.get("value", 0.0), DAY_BREEZE),
+		"the default daytime breeze moves tips by 0.03 m")
+	check(shader.code.contains("cull_disabled") and shader.code.contains("ALBEDO = COLOR.rgb"),
+		"meadow leaves are double-sided and vertex coloured")
+	check(shader.code.contains("smoothstep(0.0, FULL_BEND_HEIGHT, height)") and not material.get_shader_parameter("palm_fronds"),
+		"meadow wind starts at zero at ground level")
+	for id in ["grass", "tuft", "rosette", "lime", "blossom"]:
+		var model := ModelLoader.instance("res://assets/models/meadow/%s.glb" % id)
+		var meshes := ModelLoader.mesh_instances(model)
+		check(meshes.size() == 1, id + " has one mesh")
+		if meshes.size() == 1:
+			var mesh := meshes[0].mesh
+			var box := mesh.get_aabb()
+			check(meshes[0].transform.is_equal_approx(Transform3D.IDENTITY) and absf(box.position.y) < 0.001,
+				id + " can be instanced at ground level")
+			check(mesh.get_surface_count() == 1 and mesh.surface_get_material(0) == material,
+				id + " uses the shared meadow material")
+			check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, id + " carries leaf colours")
+		model.free()
+
+
+func _test_palm_wind() -> void:
+	var meadow := load("res://assets/models/meadow/meadow.tres") as ShaderMaterial
+	for variant in ["tall", "leaning", "pup"]:
+		for suffix in ["", "_lod"]:
+			var id := "palm_%s%s" % [variant, suffix]
+			var model := ModelLoader.instance("res://assets/models/trees/%s.glb" % id)
+			var meshes := ModelLoader.mesh_instances(model)
+			if meshes.size() != 1 or meshes[0].mesh.get_surface_count() != 1:
+				check(false, id + " stays one surface")
+				model.free()
+				continue
+			var mesh := meshes[0].mesh
+			var material := mesh.surface_get_material(0) as ShaderMaterial
+			check(material != null and material.shader == meadow.shader and material.get_shader_parameter("palm_fronds"),
+				id + " uses the frond wind mask")
+			var arrays := mesh.surface_get_arrays(0)
+			if arrays[Mesh.ARRAY_TEX_UV] == null:
+				check(false, id + " has wind weights")
+				model.free()
+				continue
+			var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var anchored := true
+			var has_tip := false
+			for i in colours.size():
+				# The generator paints the stem brown and every frond green.
+				if colours[i].r > colours[i].g:
+					anchored = anchored and is_zero_approx(uv[i].y)
+				elif is_equal_approx(uv[i].y, 1.0):
+					has_tip = true
+			check(anchored and has_tip, id + " keeps the trunk fixed and bends frond tips fully")
+			model.free()
