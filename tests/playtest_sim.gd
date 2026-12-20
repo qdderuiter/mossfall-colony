@@ -511,14 +511,14 @@ func _stock_habitats() -> void:
 func _feed_dome() -> void:
 	var dome := world.find_building("grow_dome") as Machine
 	if dome != null and await _obtain("water", dome.input_cap("water")):
-		await _use_machine(dome)
+		await _use_machine(dome, "p1_load")
 
 
 func _fuel_burner() -> void:
 	var burner := world.find_building("burner_gen") as BurnerGen
 	if burner != null and burner.fuel_count() < FUEL_LOW:
 		if await _obtain("coal", BurnerGen.MAX_FUEL - burner.fuel_count()):
-			await _use_machine(burner)
+			await _use_machine(burner, "p1_load")
 
 
 ## Waits out the charge (and any goal still open), keeping the burner and the pantries filled.

@@ -15,7 +15,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Action | Player 1 | Player 2 (later) |
 | --- | --- | --- |
 | Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
-| Mine / collect water / use building (takes output, never loads) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+| Mine / collect water / use building (takes output, never loads, except that use on a Habitat stocks its pantry with your biomass and use on the Signal spire loads the parts you carry) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
 | Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore and tap to cast; press again within 1 s of the bite (walking away stops) | Tap Space or E, or gamepad A | Tap Enter, or gamepad A |

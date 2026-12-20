@@ -4129,6 +4129,22 @@ func _test_take_and_load() -> void:
 	await _tap_key(KEY_F)
 	check(bag_left and bot.bag.count("coal") == COAL and p.inventory.count("coal") == 0,
 		tag + "the buddy bag follows the same split")
+	# the README's exceptions: use still loads the Habitat and the Signal spire
+	var home := world.place_building("habitat", _spot_near(world, "habitat", pod.cell + Vector2i(0, -8))) as Habitat
+	p.inventory = Inventory.new(8)
+	p.inventory.add(Habitat.FOOD, STOCK)
+	await _face_building(p, world, home)
+	await _tap_key(KEY_F)
+	var load_key_idle := home.pantry == 0 and p.inventory.count(Habitat.FOOD) == STOCK
+	await _tap_key(KEY_SPACE)
+	check(load_key_idle and home.pantry == STOCK and p.inventory.count(Habitat.FOOD) == 0,
+		tag + "Space still stocks a Habitat's pantry, as the README says")
+	var spire := world.place_building("signal_spire", _spot_near(world, "signal_spire", pod.cell + Vector2i(8, -8))) as SignalSpire
+	p.inventory.add("frame", STOCK)
+	await _face_building(p, world, spire)
+	await _tap_key(KEY_SPACE)
+	check(spire.delivered.get("frame", 0) == STOCK and p.inventory.count("frame") == 0,
+		tag + "Space still loads the Signal spire, as the README says")
 	var p2_keys := InputMap.action_get_events("p2_load")
 	check(p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_INSERT) \
 		and p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_DPAD_DOWN),
