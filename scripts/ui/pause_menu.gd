@@ -79,6 +79,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("p1_cancel"):
 		return
 	if is_open:
+		Sfx.trigger("ui_back")
 		if _page != "main":
 			_show_main()
 		else:
@@ -97,6 +98,7 @@ func _something_open() -> bool:
 			return true
 	var hud: Node = main.hud
 	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible
+		or (hud.event_dialog != null and hud.event_dialog.is_open)
 		or hud.stats_panel != null and hud.stats_panel.is_open())
 
 
@@ -142,6 +144,7 @@ func _add_button(text: String, action: Callable, parent: Control = null) -> Neon
 	b.subtitle = SUBTITLES.get(text, "")
 	b.badge_color = MenuTheme.BADGE_COLORS[_badges % MenuTheme.BADGE_COLORS.size()]
 	_badges += 1
+	b.pressed.connect(func() -> void: Sfx.trigger("ui_back" if text in ["BACK", "CANCEL"] else "ui_click"))
 	b.pressed.connect(action)
 	(parent if parent != null else _box).add_child(b)
 	return b

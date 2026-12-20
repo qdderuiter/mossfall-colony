@@ -80,6 +80,7 @@ var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, re
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
 var weather_seen := {}  # event id -> how many times it ran its course (saved)
+var weather_dialog_seen := {}  # "event_id:day:phase" -> true, shown EventDialog keys (saved)
 var _weather_active: Array[String] = []
 var _rain_hour := -1  # last whole game hour whose rain has been delivered; -1 = not looked yet
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
@@ -295,7 +296,7 @@ func snapshot() -> Dictionary:
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
-		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list(), "craters": _crater_list()},
+		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list()},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
@@ -474,6 +475,10 @@ func restore(d: Dictionary) -> void:
 	for id: String in saved_seen:
 		if Weather.EVENTS.has(id):
 			weather_seen[id] = int(saved_seen[id])
+	weather_dialog_seen.clear()  # older saves have no dialog_seen list
+	var saved_dialog_seen: Array = d.get("weather", {}).get("dialog_seen", [])
+	for k: Variant in saved_dialog_seen:
+		weather_dialog_seen[str(k)] = true
 	_rain_hour = -1
 	_weather_active = Weather.active_now()  # a save made mid-storm resumes it without a second start
 	# A meteor in the air is not saved, so it falls again. Saves without the craters key had theirs land at once.

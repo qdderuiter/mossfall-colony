@@ -4,7 +4,9 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_adaptive_audio()
+	await _test_ui_and_machine_sfx()
 	await _test_water_wave_ambience()
+	await _test_soft_footsteps()
 	return true
 
 
@@ -215,6 +217,144 @@ func _test_adaptive_audio() -> void:
 	_clear_test_saves()
 
 
+func _test_ui_and_machine_sfx() -> void:
+	print("UI and machine sound set (#217)")
+	var tag := "[#217] "
+
+	# 1. Every UI action in the list of 12 plays its sound id (verified via signal spy).
+	check(Sfx.UI_ACTIONS.size() == 12, tag + "UI_ACTIONS lists exactly 12 UI sound ids")
+	var sfx := Sfx.new()
+	add_child(sfx)
+	var seen_ids: Array[String] = []
+	var seen_pitches: Array[float] = []
+	sfx.played.connect(func(id: String, pitch: float, _vol: float) -> void:
+		seen_ids.append(id)
+		seen_pitches.append(pitch))
+	var all_played := true
+	for id: String in Sfx.UI_ACTIONS:
+		if not sfx.play_sound(id):
+			all_played = false
+	check(all_played and seen_ids == Sfx.UI_ACTIONS,
+		tag + "every one of the 12 UI actions plays its sound id and emits played signal")
+
+	# 1b. Verify ui_click, ui_back, and alert_chime fire from real UI hooks (not just play_sound).
+	seen_ids.clear()
+	var pm := PauseMenu.new()
+	add_child(pm)
+	pm.open()
+	var save_btn := pm._box.get_children().filter(func(c: Node) -> bool: return c is NeonButton and (c as NeonButton).text == "SAVE GAME")
+	if not save_btn.is_empty():
+		(save_btn[0] as NeonButton).pressed.emit()
+	var back_btn := pm._box.get_children().filter(func(c: Node) -> bool: return c is NeonButton and (c as NeonButton).text == "BACK")
+	if not back_btn.is_empty():
+		(back_btn[0] as NeonButton).pressed.emit()
+	pm.close()
+	pm.queue_free()
+	var strip := AlertStrip.new()
+	add_child(strip)
+	var prev_chime := GameSettings.alert_chime
+	GameSettings.alert_chime = true
+	var main := await _fresh_run()
+	Sfx.current = sfx
+	strip.world = main.world
+	var spot := _spot_near(main.world, "crate", main.world.gen.spawn_cell + Vector2i(3, 3))
+	var crate: Building = main.world.place_building("crate", spot)
+	if crate != null and crate.storage != null:
+		crate.storage.add("regolith", 999)
+	strip.refresh()
+	GameSettings.alert_chime = prev_chime
+	strip.queue_free()
+	main.queue_free()
+	check("ui_click" in seen_ids and "ui_back" in seen_ids and "alert_chime" in seen_ids,
+		tag + "ui_click, ui_back and alert_chime fire from real UI actions (%s)" % [seen_ids])
+
+	# 2. Pitch jitter stays within 0.95..1.05 for all SOUNDS rows and random samples.
+	var jitter_ok := true
+	for id: String in Sfx.SOUNDS:
+		for r in [0.0, 0.25, 0.5, 0.75, 1.0]:
+			var p := Sfx.sample_pitch(id, r)
+			if p < Sfx.PITCH_MIN or p > Sfx.PITCH_MAX:
+				jitter_ok = false
+	for p: float in seen_pitches:
+		if p < Sfx.PITCH_MIN or p > Sfx.PITCH_MAX:
+			jitter_ok = false
+	check(jitter_ok, tag + "pitch jitter stays within %.2f..%.2f across all sounds" % [Sfx.PITCH_MIN, Sfx.PITCH_MAX])
+
+	# 3. Positional machine loops (smelter, drill, vein_extractor, solar, power_pole):
+	#    audible within 8 cells, linear fade, max 6 concurrent nearest-first.
+	var types_ok := (
+		Sfx.loop_id_for("smelter") == "loop_smelter"
+		and Sfx.loop_id_for("drill") == "loop_drill"
+		and Sfx.loop_id_for("vein_extractor") == "loop_extractor"
+		and Sfx.loop_id_for("solar") == "loop_solar"
+		and Sfx.loop_id_for("power_pole") == "loop_pole"
+		and Sfx.loop_id_for("crate") == ""
+	)
+	check(types_ok, tag + "all 5 machine types map to loop ids and non-machines return empty")
+
+	var atten_ok := (
+		is_equal_approx(Sfx.linear_attenuation(0.0), 1.0)
+		and is_equal_approx(Sfx.linear_attenuation(4.0), 0.5)
+		and is_equal_approx(Sfx.linear_attenuation(8.0), 0.0)
+		and is_equal_approx(Sfx.linear_attenuation(10.0), 0.0)
+	)
+	check(atten_ok, tag + "machine loop attenuation fades linearly across 8 cells")
+
+	var candidates: Array[Dictionary] = [
+		{"id": "power_pole", "cell": Vector2(7.0, 0.0)},
+		{"id": "solar", "cell": Vector2(1.0, 0.0)},
+		{"id": "smelter", "cell": Vector2(5.0, 0.0)},
+		{"id": "drill", "cell": Vector2(3.0, 0.0)},
+		{"id": "vein_extractor", "cell": Vector2(2.0, 0.0)},
+		{"id": "smelter", "cell": Vector2(6.0, 0.0)},
+		{"id": "drill", "cell": Vector2(4.0, 0.0)},
+		{"id": "solar", "cell": Vector2(9.0, 0.0)},  # beyond 8 cells: excluded
+		{"id": "crate", "cell": Vector2(0.5, 0.0)},  # not a machine: excluded
+	]
+	var selected := Sfx.select_machine_loops(candidates, Vector2.ZERO, Sfx.MACHINE_RADIUS_CELLS, Sfx.MAX_MACHINE_LOOPS)
+	var dists_sorted := true
+	for i in range(1, selected.size()):
+		if float(selected[i].dist_cells) < float(selected[i - 1].dist_cells):
+			dists_sorted = false
+	var nearest_ok: bool = (
+		selected.size() == Sfx.MAX_MACHINE_LOOPS
+		and dists_sorted
+		and is_equal_approx(float(selected[0].dist_cells), 1.0)
+		and is_equal_approx(float(selected[selected.size() - 1].dist_cells), 6.0)
+		and String(selected[0].loop_id) == "loop_solar"
+	)
+	check(nearest_ok, tag + "at most 6 machine loops play at once, nearest first, excluding > 8 cells")
+	sfx.queue_free()
+
+	# 4. SFX bus slider changes volume in saved config.
+	var prev_sfx := GameSettings.sfx_volume
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	menu._on_settings()
+	await get_tree().process_frame
+	var s_sfx := menu._panel.find_child("SFXSlider", true, false) as HSlider
+	check(s_sfx != null, tag + "settings screen includes SFXSlider")
+	if s_sfx != null:
+		s_sfx.value = 35
+		GameSettings.sfx_volume = 0.9
+		GameSettings.load_and_apply()
+		check(is_equal_approx(GameSettings.sfx_volume, 0.35),
+			tag + "SFX slider persists updated volume to saved config")
+	menu.queue_free()
+	GameSettings.sfx_volume = prev_sfx
+	GameSettings.apply()
+	GameSettings.save()
+
+	# 5. CC0 sources listed in docs/audio-credits.md for every sound asset and sfx.gd.
+	var credits_text := FileAccess.get_file_as_string("res://docs/audio-credits.md")
+	var all_credited := credits_text.contains("sfx.gd") and credits_text.contains("CC0-1.0")
+	for id: String in Sfx.SOUNDS:
+		var fname := String(Sfx.SOUNDS[id].path).get_file()
+		if not credits_text.contains(fname):
+			all_credited = false
+	check(all_credited, tag + "docs/audio-credits.md lists CC0 entries for all Sfx WAVs and sfx.gd")
+	await get_tree().process_frame
 ## Longer seamless water wave loop and slow soft -> louder -> soft ambience swell (#418).
 func _test_water_wave_ambience() -> void:
 	print("Smooth water wave ambience (#418)")
@@ -326,3 +466,97 @@ func _test_water_wave_ambience() -> void:
 	await get_tree().process_frame
 	GameClock.set_speed_index(prev_speed)
 	GameSession.menu_open = prev_menu
+
+
+## Natural soft footsteps (#417): soft attack/decay, no DC offset, bounded peaks, cooldown and variation.
+func _test_soft_footsteps() -> void:
+	print("Natural soft footsteps (#417)")
+	var tag := "footsteps: "
+	var all_wav_ok := true
+	for surface: String in ["grass", "sand", "dust", "rock"]:
+		for v in range(Footsteps.VARIANTS):
+			var path := "res://assets/audio/step_%s_%d.wav" % [surface, v]
+			var wav := load(path) as AudioStreamWAV
+			var raw := FileAccess.get_file_as_bytes(path)
+			var pcm_off := -1
+			var pcm_len := 0
+			var pos := 12
+			while pos + 8 <= raw.size():
+				var cid := raw.slice(pos, pos + 4).get_string_from_ascii()
+				var csz := int(raw.decode_u32(pos + 4))
+				if cid == "data":
+					pcm_off = pos + 8
+					pcm_len = mini(csz, raw.size() - pcm_off)
+					break
+				pos += 8 + csz
+			var n := pcm_len / 2
+			if wav == null or pcm_off < 0 or n <= 0:
+				all_wav_ok = false
+				continue
+			var sum := 0.0
+			var sum_sq := 0.0
+			var peak := 0.0
+			var samples := PackedFloat32Array()
+			samples.resize(n)
+			for i in n:
+				var s := float(raw.decode_s16(pcm_off + i * 2)) / 32767.0
+				samples[i] = s
+				sum += s
+				sum_sq += s * s
+				peak = maxf(peak, absf(s))
+			var dc := absf(sum / float(n))
+			var rms := sqrt(sum_sq / float(n))
+			var crest := peak / maxf(rms, 0.00001)
+			var start_abs := absf(samples[0])
+			var end_abs := absf(samples[n - 1])
+			# DFT tonal-resonance check across 60..3600 Hz (catches pure sine ringing like the old 90 Hz thump).
+			var sr := 22050.0
+			var dft_n := mini(n, 2048)
+			var freqs: Array[float] = [60.0, 75.0, 90.0, 105.0, 120.0, 140.0, 180.0, 260.0, 400.0, 600.0, 900.0, 1300.0, 1900.0, 2700.0, 3600.0]
+			var max_mag := 0.0
+			var sum_mag := 0.0
+			for f_hz: float in freqs:
+				var re := 0.0
+				var im := 0.0
+				var w := TAU * f_hz / sr
+				for i in dft_n:
+					var ang := w * float(i)
+					re += samples[i] * cos(ang)
+					im += samples[i] * sin(ang)
+				var mag := sqrt(re * re + im * im)
+				max_mag = maxf(max_mag, mag)
+				sum_mag += mag
+			var tonal_ratio := max_mag / maxf(sum_mag / float(freqs.size()), 0.00001)
+			if dc > 0.01 or peak < 0.2 or peak > 0.85 or start_abs > 0.05 or end_abs > 0.05 \
+					or crest >= 10.0 or tonal_ratio >= 4.5:
+				all_wav_ok = false
+	check(all_wav_ok, tag + "all 12 step_{grass,sand,dust,rock}_{0,1,2}.wav clips have soft onset/tail, no DC offset, crest < 10.0, tonal ratio < 4.5, and safe peak bounds")
+
+	var prev_speed := GameClock.speed_index
+	var prev_menu := GameSession.menu_open
+	GameClock.set_speed_index(1)
+	GameSession.menu_open = false
+	var fs := Footsteps.new()
+	add_child(fs)
+	var fired_1 := fs.walk(Footsteps.STRIDE, WorldGen.Region.JUNGLE, 1000)
+	var pitch_1 := fs.pitch_scale
+	var vol_1 := fs.volume_db
+	var double_hit := fs.walk(Footsteps.STRIDE, WorldGen.Region.JUNGLE, 1050)
+	var fired_2 := fs.walk(Footsteps.STRIDE, WorldGen.Region.JUNGLE, 1000 + int(Footsteps.MIN_STEP_INTERVAL * 1000.0) + 20)
+	var pitch_ok := pitch_1 >= Footsteps.PITCH_MIN and pitch_1 <= Footsteps.PITCH_MAX
+	var vol_ok := vol_1 >= Footsteps.STEP_DB + Footsteps.VOL_JITTER_MIN and vol_1 <= Footsteps.STEP_DB + Footsteps.VOL_JITTER_MAX
+	check(fired_1 and not double_hit and fired_2 and pitch_ok and vol_ok,
+		tag + "footsteps respect stride cooldown and keep pitch/volume variation in bounds")
+	var last_stream := fs.stream
+	var repeated := false
+	for i in 10:
+		var t_ms := 2000 + i * 300
+		if fs.walk(Footsteps.STRIDE, WorldGen.Region.HIGHLANDS, t_ms):
+			if fs.stream == last_stream:
+				repeated = true
+			last_stream = fs.stream
+	check(not repeated, tag + "consecutive steps never repeat the exact same variant clip")
+	fs.queue_free()
+	GameClock.set_speed_index(prev_speed)
+	GameSession.menu_open = prev_menu
+	await get_tree().process_frame
