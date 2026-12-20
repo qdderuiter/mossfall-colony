@@ -1134,7 +1134,7 @@ func _test_survival(main: Node) -> void:
 	p.global_position = world.find_building("crash_pod").global_position + Vector2(World.TILE * 20, 0)
 	GameClock.set_speed_index(1)
 	p.inventory.add("regolith", 5)
-	for i in 60 * 13:  # 13 s at 1x away from the pod
+	for i in 60 * 65:  # 65 s at 1x away from the pod
 		await get_tree().physics_frame
 	check(p.inventory.count("regolith") == 5 and p.global_position.distance_to(world.find_building("crash_pod").global_position) > World.TILE * 10, "far from the pod nothing drains and nobody passes out")
 	p.global_position = start_pos

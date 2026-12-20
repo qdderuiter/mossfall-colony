@@ -590,7 +590,7 @@ func _demo_base(main: Node) -> void:
 		_demo_spire(main, float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
-	GameClock.set_speed_index(int(args.get("speed", "4")))
+	GameClock.set_speed_index(int(args.get("speed", "1")))
 
 
 ## Three garden plots side by side near `near`, at the seed, sprout and ripe stages.
@@ -836,7 +836,7 @@ func _demo_pump(main: Node) -> void:
 				best = c
 	world.place_building("shore_pump", best)
 	main.get_node("Logic/Objects/Player1").global_position = world.center_of(best + Vector2i(-2, 1))
-	GameClock.set_speed_index(int(args.get("speed", "4")))
+	GameClock.set_speed_index(int(args.get("speed", "1")))
 
 
 ## The player on the nearest west bank of a lake, facing the water with the line out.

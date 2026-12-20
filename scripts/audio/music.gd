@@ -109,7 +109,7 @@ func _process(delta: float) -> void:
 	advance(delta, GameClock.time_of_day() * HOURS_PER_DAY, is_game_paused())
 
 
-## True whenever the pause menu is up or game speed is 0 (P / pause button, #346).
+## True whenever the pause menu is up or game speed is 0 (pause key or pause menu, #346).
 static func is_game_paused() -> bool:
 	return GameSession.menu_open or GameClock.is_paused()
 

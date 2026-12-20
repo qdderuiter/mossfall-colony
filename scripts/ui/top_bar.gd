@@ -59,7 +59,7 @@ static func make_model(day: int, minutes: int, grid: PowerGrid, focus: Building 
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_IGNORE  # no buttons remain, so clicks pass through to the world
 
 
 func _process(_delta: float) -> void:
