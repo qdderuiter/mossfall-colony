@@ -14,6 +14,7 @@ extends Node
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
+## mood=happy|unhappy (with card=settler) feeds or starves that settler; happy also furnishes its home.
 ## marks=<n> (with settlers=<n>) has a prospector mark n deposits, for the HUD deposit list.
 ## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
@@ -498,6 +499,7 @@ func _demo_base(main: Node) -> void:
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
 		_demo_home(main, args)
+		_demo_mood(main, args.get("mood", ""))
 		_demo_card(main, args.get("card", ""))
 		if args.has("marks"):
 			_demo_marks(main, int(args.marks))
@@ -594,6 +596,17 @@ func _demo_home(main: Node, args: Dictionary) -> void:
 		var p: Player = main.get_node("Logic/Objects/Player1")
 		p.global_position = world.center_of(hab.cell + Vector2i(-1, 0))
 		p.facing = Vector2.RIGHT
+
+
+## Sets the first settler up as happy or unhappy, for the needs bars on its card.
+func _demo_mood(main: Node, mood: String) -> void:
+	var colony: Colony = main.world.colony
+	if mood == "" or colony.settlers.is_empty():
+		return
+	var s := colony.settlers[0]
+	s.hungry = mood == "unhappy"
+	if mood == "happy":
+		s.home.furniture.append("bed_upgrade")
 
 
 ## Opens the settler card (card=settler) or lets a visitor arrive in the yard and opens its card (card=visitor).
