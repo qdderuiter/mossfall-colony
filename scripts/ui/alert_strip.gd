@@ -74,7 +74,8 @@ func refresh() -> void:
 		fresh = fresh or not _known.has(g.id)
 	_known = now
 	if fresh and GameSettings.alert_chime and _chime.is_inside_tree():
-		_chime.play()
+		if not Sfx.trigger("alert_chime"):
+			_chime.play()
 	queue_redraw()
 
 
@@ -115,6 +116,7 @@ func _notification(what: int) -> void:
 
 ## Centres the camera on the nearest place of row `i` (the next nearest on each further click).
 func click_row(i: int) -> void:
+	Sfx.trigger("ui_click")
 	var g: Dictionary = shown.rows[i]
 	var targets: Array = g.targets
 	if targets.is_empty():

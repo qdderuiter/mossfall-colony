@@ -236,6 +236,37 @@ func _test_ui_and_machine_sfx() -> void:
 	check(all_played and seen_ids == Sfx.UI_ACTIONS,
 		tag + "every one of the 12 UI actions plays its sound id and emits played signal")
 
+	# 1b. Verify ui_click, ui_back, and alert_chime fire from real UI hooks (not just play_sound).
+	seen_ids.clear()
+	var pm := PauseMenu.new()
+	add_child(pm)
+	pm.open()
+	var save_btn := pm._box.get_children().filter(func(c: Node) -> bool: return c is NeonButton and (c as NeonButton).text == "SAVE GAME")
+	if not save_btn.is_empty():
+		(save_btn[0] as NeonButton).pressed.emit()
+	var back_btn := pm._box.get_children().filter(func(c: Node) -> bool: return c is NeonButton and (c as NeonButton).text == "BACK")
+	if not back_btn.is_empty():
+		(back_btn[0] as NeonButton).pressed.emit()
+	pm.close()
+	pm.queue_free()
+	var strip := AlertStrip.new()
+	add_child(strip)
+	var prev_chime := GameSettings.alert_chime
+	GameSettings.alert_chime = true
+	var main := await _fresh_run()
+	Sfx.current = sfx
+	strip.world = main.world
+	var spot := _spot_near(main.world, "crate", main.world.gen.spawn_cell + Vector2i(3, 3))
+	var crate: Building = main.world.place_building("crate", spot)
+	if crate != null and crate.storage != null:
+		crate.storage.add("regolith", 999)
+	strip.refresh()
+	GameSettings.alert_chime = prev_chime
+	strip.queue_free()
+	main.queue_free()
+	check("ui_click" in seen_ids and "ui_back" in seen_ids and "alert_chime" in seen_ids,
+		tag + "ui_click, ui_back and alert_chime fire from real UI actions (%s)" % [seen_ids])
+
 	# 2. Pitch jitter stays within 0.95..1.05 for all SOUNDS rows and random samples.
 	var jitter_ok := true
 	for id: String in Sfx.SOUNDS:
