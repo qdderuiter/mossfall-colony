@@ -6,6 +6,7 @@ extends Node3D
 ## in one row at eight headings; tools/blender/view_sheet.py renders the same frame in Blender for comparison.
 
 const GROUPS := {
+	"items": ["fishing_rod", "fishing_float", "fish_coral_flounder", "fish_silver_dart", "fish_amber_perch", "fish_reed_minnow", "fish_moon_ray", "fish_lantern_eel"],
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
 	"trees": ["tree_jungle", "tree_palm", "tree_golden", "tree_jungle_lod", "tree_palm_lod", "tree_golden_lod"],
 	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "power_unlinked"],
@@ -113,6 +114,8 @@ func _ready() -> void:
 
 
 func _path_for(n: String) -> String:
+	if n in GROUPS.items:
+		return "res://assets/models/items/%s.glb" % n
 	if n.begins_with("tree_") or n.begins_with("palm_"):
 		return "res://assets/models/trees/%s.glb" % n
 	if n in ["colonist", "buddy_bot"]:
