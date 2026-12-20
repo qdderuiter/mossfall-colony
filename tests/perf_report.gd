@@ -4,7 +4,7 @@ extends Node
 ## calls and memory):
 ##   godot --headless --path . res://tests/perf_report.tscn -- seed=42 [out=/tmp/perf.json] [colony=1]
 ## hart=1 stands the player beside a Luminant Hart; harts=0 removes every animal (for with/without frame times).
-## meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
+## running=N places N running smelters beside the pod. meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
 ## colony=1 builds the reference colony. stress=1 does too and adds STRESS_COUNT trees and rocks round the player. For frame and load
 ## times pass --resolution 1920x1080 --disable-vsync and frames=600; the run waits WARMUP_FRAMES before sampling.
 ## tests/screenshot.gd calls PerfReport.collect() with perf=1 for the real Forward+ numbers (lavapipe).
@@ -75,6 +75,8 @@ func _ready() -> void:
 	var stress: bool = args.get("stress") == "1"
 	if stress or args.get("colony") == "1":
 		SCREENSHOT_TOOL.place_colony(main.world, main.get_node("Logic/Objects/Player1"))
+	if args.has("running"):  # running=N: N running smelters, for the status lamp and output badge cost (#517)
+		SCREENSHOT_TOOL.place_running_machines(main.world, int(args.running))
 	if stress:
 		_add_stress(main)
 	for i in WARMUP_FRAMES:
