@@ -85,7 +85,7 @@ const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 p
 const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
 const HOME_ROW := Vector2i(-5, 6)  # open meadow south of the seed-42 colony
 const HOME_SPACING := 3  # cells, wide enough for the Lodge
-const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
+const NOON_ELAPSED := 144.9  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
 const HART_VIEW_OFFSET := Vector2(-3.5, 1.0)  # cells from the Hart to the player

@@ -10,7 +10,7 @@ Run it alone with `godot --headless --path . res://tests/playtest_sim.tscn --fix
 for the walking log). The main test runner plays the first two game minutes of it.
 
 The bot plays a tidy, fast game, so the timings below are the *floor* a human can reach, not an average.
-A day is 600 game seconds and the run starts at 07:00, so the ten minutes are one whole day (dusk at about
+At the time, a day was 600 game seconds (it is now 690 seconds) and the run starts at 07:00, so the ten minutes are one whole day (dusk at about
 t = 325 s, night 20:00 to 05:00 ends at about t = 550 s).
 
 ## Timings (game seconds, seed 42, after the fixes)

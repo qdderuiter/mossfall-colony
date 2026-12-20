@@ -67,7 +67,7 @@ const SSIL_INTENSITY := 0.90  # visible indirect bounce under overhangs and betw
 const VIEWPORT_MSAA := Viewport.MSAA_2X  # clean 3D silhouette and solar-grid geometry edges
 const SCREEN_SPACE_AA := Viewport.SCREEN_SPACE_AA_SMAA  # smooths shader micro-detail without HUD blur
 
-const CLOUD_WIND := Vector2(0.35, 0.15)  # m per game second; a day is 600 s, so shade drifts about 200 m a day
+const CLOUD_WIND := Vector2(0.35, 0.15)  # m per game second; a day is 690 s, so shade drifts about 240 m a day
 const CLOUD_WARP := 9.0  # metres of domain warp so the shade edges are not straight bands
 const CLOUD_LOW := 0.35  # wave sum below this is open sun, above CLOUD_HIGH full shade
 const CLOUD_HIGH := 1.5
