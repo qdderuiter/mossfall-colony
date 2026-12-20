@@ -79,7 +79,10 @@ const HAZE_AMBIENT_MIX := 0.8  # how far a full haze pulls sky and ambient light
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var env: Environment
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
+## Event strengths for the sky, from 0 to 1.
+var comet_intensity := 0.0
+var eclipse_factor := 0.0
 var haze_color := Color.WHITE  # weather tint (Weather.haze); strength 0 = clear
 var haze_strength := 0.0
 var _daylight := 1.0
@@ -121,9 +124,8 @@ func _ready() -> void:
 	moon.light_color = MOON_COLOR
 	moon.rotation_degrees = Vector3(MOON_PITCH, MOON_YAW, 0.0)
 	add_child(moon)
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_curve = SKY_CURVE
-	sky_mat.ground_curve = GROUND_CURVE
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = preload("res://scripts/world/night_sky.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
@@ -195,8 +197,19 @@ func set_haze(color: Color, strength: float) -> void:
 	set_daylight(_daylight)
 
 
+func _process(_delta: float) -> void:
+	if sky_mat == null:
+		return
+	sky_mat.set_shader_parameter("clock_time", GameClock.time_of_day())
+	sky_mat.set_shader_parameter("moon_phase_a", fposmod(float(GameClock.day_number()) / 8.0, 1.0))
+	sky_mat.set_shader_parameter("moon_phase_b", fposmod(float(GameClock.day_number()) / 13.0, 1.0))
+	sky_mat.set_shader_parameter("comet_intensity", clampf(comet_intensity, 0.0, 1.0))
+	sky_mat.set_shader_parameter("eclipse_factor", clampf(eclipse_factor, 0.0, 1.0))
+
+
 func set_daylight(light: float) -> void:
 	_daylight = light
+	sky_mat.set_shader_parameter("daylight", light)
 	var day := smoothstep(0.0, SUN_FADE_END, light)
 	# Morning and evening share a daylight curve. Sample the clock even after a save jump.
 	var twilight := DAWN if GameClock.time_of_day() < MIDDAY else DUSK
@@ -242,9 +255,8 @@ func _update_sky(light: float, twilight: Environment) -> void:
 		horizon = horizon.lerp(haze_color, mix_t)
 		ground_h = ground_h.lerp(haze_color, mix_t)
 		ground_b = ground_b.lerp(haze_color, mix_t)
-	sky_mat.sky_top_color = top
-	sky_mat.sky_horizon_color = horizon
-	sky_mat.ground_horizon_color = ground_h
-	sky_mat.ground_bottom_color = ground_b
-	sky_mat.sky_energy_multiplier = lerpf(NIGHT_SKY_ENERGY, DAY_SKY_ENERGY, light)
-	sky_mat.ground_energy_multiplier = lerpf(NIGHT_SKY_ENERGY, DAY_SKY_ENERGY, light)
+	sky_mat.set_shader_parameter("sky_top", top)
+	sky_mat.set_shader_parameter("sky_horizon", horizon)
+	sky_mat.set_shader_parameter("ground_horizon", ground_h)
+	sky_mat.set_shader_parameter("ground_bottom", ground_b)
+	sky_mat.set_shader_parameter("sky_energy", lerpf(NIGHT_SKY_ENERGY, DAY_SKY_ENERGY, light))
