@@ -6,6 +6,7 @@ func run() -> bool:
 	await _test_adaptive_audio()
 	await _test_ui_and_machine_sfx()
 	await _test_water_wave_ambience()
+	await _test_soft_footsteps()
 	return true
 
 
@@ -465,3 +466,71 @@ func _test_water_wave_ambience() -> void:
 	await get_tree().process_frame
 	GameClock.set_speed_index(prev_speed)
 	GameSession.menu_open = prev_menu
+
+
+## Natural soft footsteps (#417): soft attack/decay, no DC offset, bounded peaks, cooldown and variation.
+func _test_soft_footsteps() -> void:
+	print("Natural soft footsteps (#417)")
+	var tag := "footsteps: "
+	var all_wav_ok := true
+	for surface: String in ["grass", "sand", "dust", "rock"]:
+		for v in range(Footsteps.VARIANTS):
+			var path := "res://assets/audio/step_%s_%d.wav" % [surface, v]
+			var wav := load(path) as AudioStreamWAV
+			var raw := FileAccess.get_file_as_bytes(path)
+			var pcm_off := -1
+			var pcm_len := 0
+			var pos := 12
+			while pos + 8 <= raw.size():
+				var cid := raw.slice(pos, pos + 4).get_string_from_ascii()
+				var csz := int(raw.decode_u32(pos + 4))
+				if cid == "data":
+					pcm_off = pos + 8
+					pcm_len = mini(csz, raw.size() - pcm_off)
+					break
+				pos += 8 + csz
+			var n := pcm_len / 2
+			if wav == null or pcm_off < 0 or n <= 0:
+				all_wav_ok = false
+				continue
+			var sum := 0.0
+			var peak := 0.0
+			for i in n:
+				var s := float(raw.decode_s16(pcm_off + i * 2)) / 32767.0
+				sum += s
+				peak = maxf(peak, absf(s))
+			var dc := absf(sum / float(n))
+			var start_abs := absf(float(raw.decode_s16(pcm_off)) / 32767.0)
+			var end_abs := absf(float(raw.decode_s16(pcm_off + (n - 1) * 2)) / 32767.0)
+			if dc > 0.01 or peak < 0.2 or peak > 0.85 or start_abs > 0.05 or end_abs > 0.05:
+				all_wav_ok = false
+	check(all_wav_ok, tag + "all 12 step_{grass,sand,dust,rock}_{0,1,2}.wav clips have soft onset/tail, no DC offset, and safe peak bounds")
+
+	var prev_speed := GameClock.speed_index
+	var prev_menu := GameSession.menu_open
+	GameClock.set_speed_index(1)
+	GameSession.menu_open = false
+	var fs := Footsteps.new()
+	add_child(fs)
+	var fired_1 := fs.walk(Footsteps.STRIDE, WorldGen.Region.JUNGLE, 1000)
+	var pitch_1 := fs.pitch_scale
+	var vol_1 := fs.volume_db
+	var double_hit := fs.walk(Footsteps.STRIDE, WorldGen.Region.JUNGLE, 1050)
+	var fired_2 := fs.walk(Footsteps.STRIDE, WorldGen.Region.JUNGLE, 1000 + int(Footsteps.MIN_STEP_INTERVAL * 1000.0) + 20)
+	var pitch_ok := pitch_1 >= Footsteps.PITCH_MIN and pitch_1 <= Footsteps.PITCH_MAX
+	var vol_ok := vol_1 >= Footsteps.STEP_DB + Footsteps.VOL_JITTER_MIN and vol_1 <= Footsteps.STEP_DB + Footsteps.VOL_JITTER_MAX
+	check(fired_1 and not double_hit and fired_2 and pitch_ok and vol_ok,
+		tag + "footsteps respect stride cooldown and keep pitch/volume variation in bounds")
+	var last_stream := fs.stream
+	var repeated := false
+	for i in 10:
+		var t_ms := 2000 + i * 300
+		if fs.walk(Footsteps.STRIDE, WorldGen.Region.HIGHLANDS, t_ms):
+			if fs.stream == last_stream:
+				repeated = true
+			last_stream = fs.stream
+	check(not repeated, tag + "consecutive steps never repeat the exact same variant clip")
+	fs.queue_free()
+	GameClock.set_speed_index(prev_speed)
+	GameSession.menu_open = prev_menu
+	await get_tree().process_frame
