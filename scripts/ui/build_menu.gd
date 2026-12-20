@@ -365,7 +365,7 @@ func _draw_info(id: String, accent: Color) -> void:
 		draw_string(font, Vector2(x, y1), head, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_TITLE, COL_TEXT)
 		x += font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TITLE).x + 16.0
 		for line: Dictionary in Buildings.cost_lines(id, player.inventory):
-			# "8 Regolith" when there is enough, "3/8 Regolith" in red when not.
+			# "8 Rock" when there is enough, "3/8 Rock" in red when not.
 			var text := "%d %s" % [line.need, line.name] if line.ok else "%d/%d %s" % [line.have, line.need, line.name]
 			draw_string(font, Vector2(x, y1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_INFO, COL_TEXT if line.ok else COL_SHORT)
 			x += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_INFO).x + 12.0

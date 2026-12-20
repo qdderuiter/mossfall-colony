@@ -6,6 +6,8 @@ extends CharacterBody2D
 signal message(text: String)
 signal machine_panel_changed
 signal settler_card_requested(s: Settler)  # a settler was used: the HUD opens its card
+signal buddy_bag_requested(bot: BuddyBot)  # the buddy bot was used: hook for a bag panel
+signal fish_caught(item: String, cm: int, first: bool)  # a fish was landed: the HUD shows the catch card
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
 ## PLACING: a building is chosen and follows the cursor.
@@ -13,30 +15,22 @@ enum BuildState { NONE, MENU, PLACING }
 
 const SPEED := 240.0
 const ACCEL := 1800.0
+const SLOW_SPEED := 96.0  # px/s while the slow-walk key is held: under Fauna.FAST_SPEED, so animals stay
 const REACH := 56.0  # how far in front of the feet the target cell is picked
-const SWING_IMPACT := 5.5 / 8.0  # swing phase of the pick hitting the ground
 const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can place
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
-const TAP_SECONDS := 0.25  # a use press on water shorter than this casts the rod; holding fills water
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
+const SWING_IMPACT := 5.5 / 8.0  # phase of the "mine" clip where the pick hits (colonist_motion.py)
 
 ## What one try at placing a building came to.
 enum PlaceResult { PLACED, BLOCKED, BROKE }
 
 @export var player_index := 1
-@export var suit_color := Color(0.95, 0.92, 0.85):
-	set(v):
-		suit_color = v
-		if sprite:
-			sprite.suit_color = v
-@export var accent_color := Color(0.25, 0.75, 0.85):
-	set(v):
-		accent_color = v
-		if sprite:
-			sprite.accent_color = v
+@export var suit_color := Color(0.95, 0.92, 0.85)
+@export var accent_color := Color(0.25, 0.75, 0.85)
 
 var world: World
 var inventory := Inventory.new(Gear.BASE_SLOTS)
@@ -54,12 +48,11 @@ var panel_machine: Machine = null  # the machine whose recipe panel is open (blo
 var panel_index := 0
 var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
-var sprite: ColonistSprite
 var fishing := Fishing.new()
-var _water_press := 0.0  # seconds the use key has been held on water (0 = no press started there)
+var buddy: BuddyBot  # null until this player crafts its kit
+var travel := BeaconTravel.new()
 var _prefix := "p1_"
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
-var _marker: Node2D
 var _steps: Footsteps
 var _undo: Dictionary = {}  # the last build or removal: {kind, epoch, entries}; one step deep, per player
 var _stroke_open := false  # a drag-place stroke is going on (the place key or button is held)
@@ -76,27 +69,15 @@ func _ready() -> void:
 	circle.radius = 14
 	shape.shape = circle
 	add_child(shape)
-	var shadow := preload("res://scripts/player/contact_shadow.gd").new()
-	shadow.show_behind_parent = true
-	add_child(shadow)
-	sprite = ColonistSprite.new()
-	sprite.scale = Vector2.ONE * ColonistSprite.GAME_SCALE
-	sprite.show_behind_parent = true  # keep the mining bar drawn on top
-	sprite.suit_color = suit_color
-	sprite.accent_color = accent_color
-	add_child(sprite)
 	_steps = Footsteps.new()
 	add_child(_steps)
-	_marker = preload("res://scripts/player/target_marker.gd").new()
-	_marker.player = self
-	add_child(_marker)
 
 
 ## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
 func to_save() -> Dictionary:
 	return {"character": GameSession.character_for(player_index).id, "x": global_position.x, "y": global_position.y,
 		"facing": [facing.x, facing.y], "inventory": inventory.to_save(), "recent_buildings": recent_buildings.duplicate(),
-		"gear": gear.duplicate()}
+		"gear": gear.duplicate(), "buddy": buddy.to_save() if buddy != null else {}}
 
 
 ## Puts the colonist back as `to_save` described it.
@@ -113,10 +94,27 @@ func from_save(d: Dictionary) -> void:
 	for id: String in saved:
 		if Buildings.DEFS.has(id) and not recent_buildings.has(id) and recent_buildings.size() < HOTBAR_SIZE:
 			recent_buildings.append(id)
+	_restore_buddy(d.get("buddy", {}))
 	fishing.stop()
+	travel.stop()
 	velocity = Vector2.ZERO
-	if sprite:
-		sprite.face(facing)
+
+
+## Puts this player's buddy bot into the world (one per player).
+func add_buddy() -> BuddyBot:
+	if buddy == null:
+		buddy = BuddyBot.new()
+		buddy.setup(self, world)
+		get_parent().add_child(buddy)
+	return buddy
+
+
+func _restore_buddy(d: Dictionary) -> void:
+	if not d.is_empty():
+		add_buddy().from_save(d)
+	elif buddy != null:
+		buddy.queue_free()
+		buddy = null
 
 
 func _physics_process(delta: float) -> void:
@@ -127,6 +125,11 @@ func _physics_process(delta: float) -> void:
 			_process_panel()
 		elif not log_open:
 			_process_build_input(delta)
+		return
+	travel.tick(self, delta)
+	if travel.is_active():  # mid-trip: stand still and ignore every key
+		velocity = Vector2.ZERO
+		mine_progress = 0.0
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var blocked := panel_open or log_open
@@ -139,28 +142,23 @@ func _physics_process(delta: float) -> void:
 		for slot in inventory.slots:
 			if slot != null:
 				world.note_item(slot.id)
+		if buddy == null and inventory.remove(BuddyBot.KIT_ITEM, 1) > 0:
+			message.emit("%s is online" % add_buddy().buddy_name)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
-	velocity = velocity.move_toward(dir * walk_speed(), ACCEL * delta)
+	var speed := SLOW_SPEED if Input.is_action_pressed(_prefix + "slow") else walk_speed()
+	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
 	var before := global_position
 	move_and_slide()
 	var moved := global_position.distance_to(before)
 	if world and moved > 0.5:
 		_steps.walk(moved, world.gen.region_at(world.cell_of(global_position)))
-	if dir.length() > 0.1:
-		sprite.face(dir)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
 	_process_fishing(delta, dir.length() > 0.1 or blocked or build_state != BuildState.NONE)
 	if blocked:
 		mine_progress = 0.0
 	else:
 		_process_build_input(delta)
-	if is_swinging():
-		# Impact (frame 5 of 8) lands exactly when a hit completes.
-		sprite.swing(fposmod(mine_progress + SWING_IMPACT, 1.0), facing)
-	else:
-		sprite.move(moved if moved > 0.5 else 0.0)
-	queue_redraw()
 
 
 ## True while the pickaxe is out: mining a deposit (not collecting water).
@@ -326,7 +324,7 @@ func _process_build_input(delta: float) -> void:
 
 ## Walking off, opening a panel or losing the rod pulls the line in; otherwise the bite timers run.
 func _process_fishing(delta: float, interrupted: bool) -> void:
-	if not fishing.is_active():
+	if fishing.state == Fishing.State.IDLE:
 		return
 	if interrupted or inventory.count(Fishing.ROD) == 0:
 		fishing.stop()
@@ -334,7 +332,9 @@ func _process_fishing(delta: float, interrupted: bool) -> void:
 		var had_bite := fishing.has_bite()
 		fishing.tick(delta)
 		if fishing.has_bite() and not had_bite:
-			message.emit("A bite! Press use")
+			message.emit("A bite! Reel in now")
+		elif had_bite and not fishing.has_bite():
+			message.emit("The fish got away")
 
 
 ## Use while the line is out: land the fish in the window, or cast again if pressed too early.
@@ -343,34 +343,47 @@ func _reel_in() -> void:
 	if item == "":
 		message.emit("Too soon, casting again")
 	elif inventory.can_add(item):
+		var first := not world.caught_fish.has(item)
 		inventory.add(item)
 		world.note_item(item)
 		world.discover_fish(item)
-		message.emit("Caught a %s" % Items.item_name(item))
+		fish_caught.emit(item, fishing.catch_cm, first)
 	else:
 		message.emit("Inventory full, the fish got away")
 
 
-## A short tap of use on the water's edge casts the rod; a longer hold is left to water collecting.
-func _process_cast_tap(delta: float) -> void:
-	var use := _prefix + "use"
-	var on_edge := world.is_water_edge(target_cell) and inventory.count(Fishing.ROD) > 0
-	if Input.is_action_just_pressed(use) and on_edge:
-		_water_press = delta
-	elif _water_press > 0.0 and Input.is_action_pressed(use):
-		_water_press += delta
-	elif _water_press > 0.0:  # released
-		if on_edge and _water_press < TAP_SECONDS:
-			fishing.cast(target_cell)
-			message.emit("Line cast")
-		_water_press = 0.0
+## The fish key was pressed: start charging a cast if there is a rod and water to throw it into.
+func _start_cast() -> void:
+	if inventory.count(Fishing.ROD) == 0:
+		message.emit("You need a fishing rod")
+	elif not world.is_water_edge(target_cell):
+		message.emit("Face water at the shore to cast")
+	else:
+		fishing.start_charge()
+
+
+## The fish key was let go: throw the float as far out as the bar was full.
+func _release_cast() -> void:
+	var step := Vector2i(facing.round())  # facing is 8-way, so a diagonal (0.71, 0.71) steps (1, 1)
+	var reach := Fishing.cast_reach(target_cell, step, fishing.charge,
+		func(c: Vector2i) -> bool: return world.gen.in_bounds(c) and world.is_water(c))
+	fishing.cast(target_cell + step * (reach - 1), reach)
+	message.emit("Line cast")
 
 
 func _process_normal(delta: float) -> void:
+	if fishing.is_charging():
+		mine_progress = 0.0
+		if not Input.is_action_pressed(_prefix + "fish"):
+			_release_cast()
+		return
 	if fishing.is_active():
 		mine_progress = 0.0
-		if Input.is_action_just_pressed(_prefix + "use"):
+		if Input.is_action_just_pressed(_prefix + "use") or Input.is_action_just_pressed(_prefix + "fish"):
 			_reel_in()
+		return
+	if world and Input.is_action_just_pressed(_prefix + "fish"):
+		_start_cast()
 		return
 	if Input.is_action_just_pressed(_prefix + "demolish"):
 		demolish_at(target_cell)
@@ -396,14 +409,46 @@ func _process_normal(delta: float) -> void:
 			var prio := world.building_at(target_cell).prev_interact(self)
 			if prio != "":
 				message.emit(prio)
+		elif Input.is_action_just_pressed(_prefix + "load"):
+			var loaded := world.building_at(target_cell).load_interact(self)
+			if loaded != "":
+				message.emit(loaded)
 	elif world and world.colony.settler_at(target_cell) != null and world.deposit_at(target_cell).is_empty():
 		mine_progress = 0.0
 		if Input.is_action_just_pressed(_prefix + "use"):
 			var who := world.colony.settler_at(target_cell)
 			message.emit(who.status_text())
 			settler_card_requested.emit(who)
+	elif world and world.fauna.animal_at(target_cell) != null:
+		mine_progress = 0.0
+		if Input.is_action_just_pressed(_prefix + "use"):
+			var greeting := world.fauna.interact(world.fauna.animal_at(target_cell), self)
+			if greeting != "":
+				message.emit(greeting)
+	elif _faces_buddy():
+		mine_progress = 0.0
+		_process_buddy_input()
 	else:
 		_process_use(delta)
+
+
+## True when the buddy is in front and nothing to mine, pick or cast into is in the target cell.
+func _faces_buddy() -> bool:
+	return buddy != null and world != null and world.deposit_at(target_cell).is_empty() \
+		and not world.is_water(target_cell) and not world.forage.can_pick(target_cell) and buddy.is_faced_by(self)
+
+
+func _process_buddy_input() -> void:
+	# next before use: E is bound to both for player 1
+	if Input.is_action_just_pressed(_prefix + "next"):
+		message.emit(buddy.toggle_mode())
+	elif Input.is_action_just_pressed(_prefix + "prev"):
+		message.emit(buddy.empty_into_crate())
+	elif Input.is_action_just_pressed(_prefix + "use"):
+		message.emit(buddy.use_bag(self))
+		buddy_bag_requested.emit(buddy)
+	elif Input.is_action_just_pressed(_prefix + "load"):
+		message.emit(buddy.load_bag(self))
 
 
 func _process_placing(delta: float) -> void:
@@ -452,10 +497,10 @@ func ghost_error() -> String:
 	return err if err != "" else _cost_error(ghost_anchor())
 
 
-## The crates and silos that may help pay for the chosen building at `anchor`, nearest first.
-func _storages_near(anchor: Vector2i) -> Array[Building]:
+## The storages that may help pay for the chosen building at `anchor`, in paying order.
+func _storages_for(anchor: Vector2i) -> Array[Building]:
 	var footprint := Buildings.footprint(placing_id, anchor, placing_rot)
-	return Logistics.build_storages(world, footprint, GameSettings.storage_radius)
+	return Logistics.build_storages(world, footprint)
 
 
 ## Where a cost is drawn from, in order: the player, then `storages`.
@@ -466,10 +511,15 @@ func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
 	return sources
 
 
-## "Need 2 more Iron plate" for the first cost item the player and nearby storage are short of at `anchor`,
-## "" when the building can be paid for. Says so when a storage further away does hold the item.
+## This player's inventory, then every crate and silo on the map, nearest to `footprint` first.
+func stock_sources(footprint: Array[Vector2i]) -> Array[Inventory]:
+	return _pay_sources(Logistics.build_storages(world, footprint))
+
+
+## "Need 2 more Iron plate" for the first cost item the player and storage are short of at `anchor`,
+## "" when the building can be paid for.
 func _cost_error(anchor: Vector2i) -> String:
-	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_near(anchor)))
+	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_for(anchor)))
 
 
 func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
@@ -477,19 +527,14 @@ func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
 		var short: int = cost[item] - Inventory.total_in(sources, item)
 		if short <= 0:
 			continue
-		var text := "Need %d more %s" % [short, Items.item_name(item)]
-		var stored_elsewhere := world.buildings.values().any(func(b: Building) -> bool:
-			return Logistics.BUILD_STORAGE_IDS.has(b.id) and b.storage.count(item) > 0 and not sources.has(b.storage))
-		if stored_elsewhere:
-			text += " (no crate or silo within %d cells has enough)" % GameSettings.storage_radius
-		return text
+		return "Need %d more %s" % [short, Items.item_name(item)]
 	return ""
 
 
-## Pays `cost` for work on the standing building `b`, from this player first and then nearby storage.
+## Pays `cost` for work on the standing building `b`, from this player first, then crates and silos.
 ## Storage shares are remembered on `b`, so removing it returns them there. "" when paid, else what is missing.
 func pay_for(b: Building, cost: Dictionary) -> String:
-	var storages := Logistics.build_storages(world, b.cells(), GameSettings.storage_radius)
+	var storages := Logistics.build_storages(world, b.cells())
 	var sources := _pay_sources(storages)
 	var short := _short_text(cost, sources)
 	if short != "":
@@ -643,20 +688,21 @@ func place_here() -> void:
 
 
 ## Tries one placement at `anchor`: placement rule first, then the cost. Pays (own inventory first, then
-## nearby crates and silos), builds and records the undo step.
+## crates and silos), builds and records the undo step.
 func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	var id := placing_id
 	if world == null or id == "" or world.placement_error(id, anchor, placing_rot) != "":
 		return PlaceResult.BLOCKED
 	if _cost_error(anchor) != "":
 		return PlaceResult.BROKE
-	var storages := _storages_near(anchor)  # found before placing, so a new crate never pays for itself
+	var storages := _storages_for(anchor)  # found before placing, so a new crate never pays for itself
 	var shares := Inventory.take_across(_pay_sources(storages), Buildings.def(id).cost)
 	var b := world.place_building(id, anchor, placing_rot)
 	for share in shares:
 		if share.source > 0:  # source 0 is the player
 			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
 	remember_building(id)
+	GameSettings.buildings_placed += 1
 	var entry := {"id": id, "anchor": anchor, "rot": placing_rot}
 	if new_step or _undo.get("kind", "") != "place" or int(_undo.get("epoch", -1)) != world.restore_count:
 		_set_undo("place", [entry])
@@ -788,8 +834,6 @@ func can_mine_target() -> bool:
 
 
 func _process_use(delta: float) -> void:
-	if world:
-		_process_cast_tap(delta)
 	if not Input.is_action_pressed(_prefix + "use") or not can_mine_target():
 		mine_progress = 0.0
 		return
@@ -830,7 +874,11 @@ func _process_pick(delta: float) -> void:
 	if mine_progress < 1.0:
 		return
 	mine_progress = 0.0
-	collect_pickup(world.pick_plant(target_cell))
+	var picked := world.pick_plant(target_cell)
+	collect_pickup(picked)
+	var seed_item := Crops.seed_for_forage(picked)
+	if seed_item != "" and not collect_pickup(seed_item):
+		_spawn_pickup(seed_item, world.center_of(target_cell))
 
 
 ## Stores a collected pickup in this player's inventory and announces it for chime and floating numbers.
@@ -847,11 +895,3 @@ func _spawn_pickup(item: String, at: Vector2) -> void:
 	p.item_id = item
 	p.global_position = at
 	get_parent().add_child(p)
-
-
-# --- Overlay: mining progress bar (the colonist itself is ColonistSprite) ---
-
-func _draw() -> void:
-	if mine_progress > 0.0:
-		draw_rect(Rect2(-20, -92, 40, 5), Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(-20, -92, 40 * mine_progress, 5), accent_color)

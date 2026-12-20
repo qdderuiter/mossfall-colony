@@ -223,6 +223,8 @@ func _measure(g: Dictionary) -> int:
 			return world.colony.settlers.size() if world != null else 0
 		"stock":
 			return _stored(c.item)
+		"mood":
+			return 1 if world != null and Mood.average(world.colony) > float(c.above) else 0
 		_:
 			return int(progress.get(g.id, 0))
 
@@ -272,6 +274,7 @@ func _finish(g: Dictionary) -> void:
 		world.give_items(reward)
 	if not _silent:
 		goal_done.emit(g, reward)
+		world.goal_finished.emit()
 
 
 # --- Saving -------------------------------------------------------------------

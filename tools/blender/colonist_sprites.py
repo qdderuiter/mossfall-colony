@@ -395,9 +395,6 @@ MINE_KEYS = [
     (-0.9, -0.15, -0.7, 0.3, 0.07, 1.0, 0.25),   # 6 dig in
     (-0.7, -0.35, -1.0, 0.16, 0.03, 0.5, 0.18),  # 7 recover
 ]
-MINE_FRAMES = len(MINE_KEYS)
-MINE_DIRS = (0, 2, 4, 6)  # down, right, up, left: mining always faces a grid cell
-MINE_CELL_H = 320  # taller cells: the raised pick needs headroom
 
 
 def mine_pose(frame):
@@ -613,38 +610,21 @@ def _swap_to_mask(on):
     _pass_settings(scene, on)
 
 
-def _render_frames(d, out_dir, frames, mining):
+def render_direction(d, out_dir, frames=None):
+    frames = range(-1, WALK_FRAMES) if frames is None else tuple(frames)
     os.makedirs(out_dir, exist_ok=True)
     set_direction(d)
-    show_pick(mining)
-    apply_pose = mine_pose if mining else pose
-    prefix = "mine_" if mining else ""
-    scene = S["scene"]
-    scene.render.resolution_y = MINE_CELL_H if mining else CELL
+    show_pick(False)
     try:
         for kind in ("color", "mask"):
             _swap_to_mask(kind == "mask")
             for frame in frames:
-                apply_pose(frame)
-                # The idle walk pose (-1) occupies column zero.
-                column = frame if mining else frame + 1
-                _render(os.path.join(out_dir, f"{prefix}{kind}_d{d}_f{column}.png"))
-        if mining:
-            return feet_pixel()
+                pose(frame)
+                # The idle pose (-1) occupies column zero.
+                _render(os.path.join(out_dir, f"{kind}_d{d}_f{frame + 1}.png"))
     finally:
         _swap_to_mask(False)
-        scene.render.resolution_y = CELL
-        show_pick(False)
         pose(-1)
-
-
-def render_direction(d, out_dir, frames=None):
-    frames = range(-1, WALK_FRAMES) if frames is None else tuple(frames)
-    _render_frames(d, out_dir, frames, mining=False)
-
-
-def render_mine_direction(d, out_dir):
-    return _render_frames(d, out_dir, range(MINE_FRAMES), mining=True)
 
 
 def render_preview(path, d=1, frame=-1, size=768, mine=None):

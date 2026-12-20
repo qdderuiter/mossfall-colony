@@ -1,7 +1,6 @@
 class_name MenuTheme
 ## Shared look for the menu screens: colors, fonts, button and panel styles.
 
-const CYAN := Color(0.35, 0.9, 1.0)
 const GOLD := Color(1.0, 0.78, 0.38)
 const TEXT := Color(0.88, 0.95, 1.0)
 const DIM := Color(0.55, 0.68, 0.78)

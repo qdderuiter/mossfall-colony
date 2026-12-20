@@ -17,12 +17,6 @@ def pack(frames_dir, out_dir):
     _pack(frames_dir, out_dir, "", list(range(ROWS)), COLS, CELL)
 
 
-def pack_mine(frames_dir, out_dir):
-    """Mining sheets: colonist_mine_color.png / colonist_mine_mask.png
-    (8 swing frames x rows down, right, up, left; 256 x 320 cells)."""
-    _pack(frames_dir, out_dir, "mine_", [0, 2, 4, 6], 8, 320)
-
-
 def _pack(frames_dir, out_dir, prefix, dirs, cols, cell_h):
     for kind in ("color", "mask"):
         rows = len(dirs)

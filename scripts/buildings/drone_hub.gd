@@ -15,7 +15,6 @@ var drones: Array = []
 
 func _on_setup() -> void:
 	storage = Inventory.new(4)
-	box_height = 26.0
 	for i in DRONES:
 		var d := preload("res://scripts/buildings/drone.gd").new()
 		d.hub = self
@@ -24,8 +23,14 @@ func _on_setup() -> void:
 		drones.append(d)
 
 
+## The square of cells a hub at `hub_cell` reaches. The logic and the Z overlay both use it.
+static func range_cells(hub_cell: Vector2i) -> Rect2i:
+	var reach := Vector2i(RADIUS, RADIUS)
+	return Rect2i(hub_cell - reach, reach * 2 + Vector2i.ONE)  # both ends inclusive
+
+
 func in_range(b: Building) -> bool:
-	return abs(b.cell.x - cell.x) <= RADIUS and abs(b.cell.y - cell.y) <= RADIUS
+	return range_cells(cell).has_point(b.cell)
 
 
 ## Next job for a drone, claimed in the world's job system ({} when idle).
@@ -99,11 +104,3 @@ func use_hint(_player: Player) -> String:
 
 func info_text() -> String:
 	return card_text() + "  (" + storage_text() + ")"
-
-
-func _draw() -> void:
-	# range outline while game shows it (always, faint)
-	var r := (RADIUS + 0.5) * World.TILE
-	draw_rect(Rect2(-r, -r, r * 2, r * 2), Color(0.4, 0.9, 1.0, 0.12), false, 2.0)
-	draw_box(Buildings.def(id).color, box_height, 48, 34)
-	draw_circle(Vector2(0, -44), 10, Color(0.4, 0.9, 1.0, 0.6))

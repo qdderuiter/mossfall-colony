@@ -7,6 +7,7 @@ the front of a model faces +Z (toward the camera). Cycles bakes colour + normal 
 material group (decimated) for vegetation. Minerals use flat facets with vertex colours.
 Buildings and the colonist keep plain Principled materials.
 
+Use --asset pods for the intro and the matching gameplay crash pod.
 Use --asset lods after exporting the near models.
 Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
@@ -221,80 +222,29 @@ def export_tree_cards(kind, outname, tris_trunk=2500, size=1024, seed=0):
 
 # ---------------------------------------------------------------- colonist
 
-SUIT = (0.80, 0.42, 0.16)   # exported grey-ish base; the game multiplies each slot by the preset colour
-MINE_FPS = 12
+def export_colonist(variant=None):
+	import colonist_model
+	import colonist_motion
 
-
-def _keyframe(pivots, pelvis, frame):
-	for p in pivots:
-		p.keyframe_insert("rotation_euler", frame=frame)
-	pelvis.keyframe_insert("location", frame=frame)
-
-
-def export_colonist():
-	"""Colonist with rigid parts kept; idle, walk and mine keyed on the pivot empties (NLA tracks)."""
-	g = _load("colonist_sprites.py")
-	g["build"]()
-	S = g["S"]
-	scene = S["scene"]
-	if bpy.context.window:
-		bpy.context.window.scene = scene
-	for m in bpy.data.materials:  # name the recolour slots; the game tints them per preset
-		if not m.name.startswith("col_") or "mask" not in m.keys():
-			continue
-		mk = tuple(round(v) for v in m["mask"])
-		slot = {(1, 0, 0): "suit", (0, 1, 0): "visor", (0, 0, 1): "accent"}.get(mk)
-		b = m.node_tree.nodes.get("Principled BSDF")
-		for l in list(m.node_tree.links):  # drop the AO grime link, keep a flat colour
-			if b is not None and l.to_socket.name == "Base Color":
-				m.node_tree.links.remove(l)
-		if slot:
-			m.name = "tint_%s__%s" % (slot, m.name[4:])
-	g["show_pick"](True)  # the game hides the node named "pick_*" parts unless mining
-	root = S["root"]
-	pivots = [S["pelvis"], S["torso"], S["head"], S["wrist"]]
-	for k in ("hips", "knees", "shoulders", "elbows"):
-		pivots += list(S[k])
-	g["set_direction"](0)
-	root.rotation_euler = (0, 0, 0)
-	bpy.context.view_layer.update()
-	scene.render.fps = MINE_FPS
-	clips = {
-		"idle": [(-1, 0.0), (-1, 0.012), (-1, 0.0)],
-		"walk": [(f, 0.0) for f in range(8)] + [(0, 0.0)],
-		"mine": [("m", f) for f in range(8)] + [("m", 0)],
-	}
-	for name, frames in clips.items():
-		act = bpy.data.actions.new(name)
-		for p in pivots:
-			p.animation_data_create()
-			p.animation_data.action = act
-		for i, (f, bob) in enumerate(frames):
-			if f == "m":
-				g["mine_pose"](bob)
-			else:
-				g["pose"](f)
-				S["pelvis"].location.z -= bob
-			_keyframe(pivots, S["pelvis"], i + 1)
-		for p in pivots:  # push the action into its own NLA track so all three are exported
-			ad = p.animation_data
-			tr = ad.nla_tracks.new()
-			tr.name = name
-			tr.strips.new(name, 1, ad.action)
-			ad.action = None
-	scene.frame_start, scene.frame_end = 1, 9
-	path = _out("characters", "colonist")
-	bpy.ops.object.select_all(action="DESELECT")
-	for o in scene.collection.all_objects:
-		if o.type == "MESH" and (max(o.dimensions) > 3.0 or len(o.data.materials) == 0):
-			continue  # the render scene's shadow-catcher ground
-		if o.type in ("MESH", "EMPTY"):
-			o.select_set(True)
-	bpy.context.view_layer.objects.active = root
-	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
-		export_apply=True, export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
-		export_image_format="JPEG")
+	rig = colonist_model.build(variant)
+	colonist_motion.animate(rig)
+	path = _out("characters", variant or "colonist")
+	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True,
+		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
+		export_frame_range=False, export_def_bones=False, export_vertex_color="ACTIVE")
 	print("exported", path, os.path.getsize(path) // 1024, "KB")
+	if variant:
+		settler_models.portrait(variant, os.path.join(REPO, "assets", "characters", variant + ".png"))
+
+
+def export_buddy_bot():
+	import buddy_bot
+	buddy_bot.export(_out("characters", "buddy_bot"))
+
+
+def export_hart():
+	import hart_model
+	hart_model.export(_out("characters", "luminant_hart"))
 
 
 # ---------------------------------------------------------------- registry
@@ -310,12 +260,34 @@ for _v in range(3):
 ASSETS["tree_jungle"] = lambda: export_tree_cards("tree_jungle", "tree_jungle")
 ASSETS["tree_golden"] = lambda: export_tree_cards("tree_golden", "tree_golden", tris_trunk=2000)
 ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "leaf" in m else 2500, 1024, "tree_palm", "trees")
+import settler_models
+
 ASSETS["colonist"] = export_colonist
+for _variant in settler_models.PALETTES:
+	ASSETS[_variant] = lambda v=_variant: export_colonist(v)
+ASSETS["buddy_bot"] = export_buddy_bot
+ASSETS["luminant_hart"] = export_hart
 
 
 def _building(name):
 	import building_models
 	building_models.export(name, _out("buildings", name), _export_plain)
+
+
+def _pod(state):
+	import shutil
+	import building_models
+	import pod_models
+
+	if state == "pod_crashed":
+		# Export once so the last cinematic frame and the spawned building cannot drift.
+		building_models.build("crash_pod")
+		path = _out("buildings", "crash_pod")
+		pod_models.export(path)
+		shutil.copyfile(path, _out("cinematic", state))
+	else:
+		pod_models.build(building_models.Kit(), state)
+		pod_models.export(_out("cinematic", state))
 
 
 def _export_plain(objs, path):
@@ -329,9 +301,16 @@ def _export_plain(objs, path):
 
 
 BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone",
-	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "signal_spire"]
+	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked",
+	"bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
+
+PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
+for _state in PODS:
+	ASSETS[_state] = lambda state=_state: _pod(state)
+ASSETS["crash_pod"] = ASSETS["pod_crashed"]
+
 
 def export_stones(kind):
 	from meadow_stones import stone_model
@@ -346,12 +325,22 @@ for _k in foliage.MEADOW:
 	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
 
 import model_lods
+import fishing_models
+import hand_scanner
+
+ASSETS["hand_scanner"] = lambda: hand_scanner.export(_out("items", "hand_scanner"))
+
+for _item in fishing_models.ITEMS:
+	ASSETS[_item] = lambda n=_item: fishing_models.export(n, _out("items", n))
 
 for _category, _models in model_lods.RATIOS.items():
 	for _name in _models:
 		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
 
 GROUPS = {
+	"settlers": list(settler_models.PALETTES),
+	"pods": PODS,
+	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
 	"meadow": list(foliage.MEADOW) + STONES,
 	"trees": [k for k in ASSETS if k.startswith("tree_")],

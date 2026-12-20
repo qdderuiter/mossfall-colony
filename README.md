@@ -15,10 +15,14 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Action | Player 1 | Player 2 (later) |
 | --- | --- | --- |
 | Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
-| Mine / collect water / use building | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
-| Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
-| Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore and tap to cast; press again within 1 s of the bite (walking away stops) | Tap Space or E, or gamepad A | Tap Enter, or gamepad A |
-| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to load; Q/E or up/down, Space to choose | same, with the second player's keys |
+| Walk slowly (so a wild animal does not bolt) | Hold Shift while moving, or tilt the stick lightly | Hold Numpad . while moving, or tilt the stick lightly |
+| Greet a calm Luminant Hart you face; with biomass you offer 1 (once a day per Hart) | Space or E, or gamepad A | Enter, or gamepad A |
+| Mine / collect water / use building (takes output, never loads, except that use on a Habitat stocks its pantry with your biomass and use on the Signal spire loads the parts you carry) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+| Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
+| Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days; also gives a garden seed): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
+| Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, hold to charge the power bar and release to cast (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | C, or gamepad d-pad right | Numpad 3, or gamepad d-pad right |
+| Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
+| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down, Space to choose | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |
@@ -30,16 +34,19 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Remove building (refund limited by inventory space) | X (with the menu closed or while placing), or gamepad X | Delete or gamepad X |
 | Drone logistics on a crate, silo or the pod you face: E adds the next stored item to its filter (up to 4, then clears), Q steps priority low / normal / high; on any of those or a machine, Shift+E steps the request (item and target count) | E / Q / Shift+E | Page Down / Page Up / Shift+Page Down |
 | Upgrade a home you face (Habitat to Cottage to Lodge), then furnish the Lodge | Q | Page Up |
-| Build from storage: what you don't carry is taken from crates and silos within 10 cells of the building (all or nothing). Undo and removal send it back, or to you when the storage is full | automatic | same |
+| Build from storage: what you don't carry is taken from crates and silos anywhere on the map, nearest first (all or nothing). Undo and removal send it back, or to you when the storage is full. Loading a machine draws the same way, up to its input cap | automatic | same |
+| Buddy bot: craft its kit (1 circuit + 2 iron plates) in a fabricator and carry it. Face it: use takes what its 4-slot bag holds, the load key fills the bag, E switches follow-and-fetch / hold, Q empties it into crates within 6 cells | Space / E / Q / F, or gamepad A / RB / LB / d-pad down | Enter / Page Down / Page Up / Insert |
 | Adjacent hand-off: drills, extractors, pumps and machines push one item a second into a crate, silo or machine touching them, trying neighbours clockwise from north and respecting filters. An arrow on the build ghost shows where. Turn it off in Settings | automatic | same |
 | Pause (the world freezes; building still works) / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 | Show or hide the help text (hidden by default) | H | same |
-| Show or hide the zone overlay (veins, springs, fertile and sunny ground) | Z | same |
+| Show or hide the FPS and frame-time readout (hidden by default, bottom right) | F3 | same |
+| Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
 | Open or close the colony log (goals, hints and rewards; the next goal shows top left) | L | same |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
 | Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G | same |
+| Upgrade a drill you face (Drill to Mk2 to Mk3) | Q | Page Up |
 
 ## Project layout
 
@@ -68,10 +75,14 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 
 - **Power:** the pod makes 6, solar panels up to 8 each in daylight. Batteries store the surplus for the night. Machines slow down when power runs short. Power is a network: buildings that touch, buildings within 6 cells of the pod, and buildings within 3 cells of a **power pole** (poles link to each other within 6 cells) share power. A machine with no link idles and shows "No power link". Old saves keep one shared grid until you place your first pole.
 - **Day and night:** a day lasts 10 minutes at 1x.
-- **Settlers:** a Habitat dome (Colony tab, unlocks with your first frame) has 2 beds and a pantry for 10 biomass. From day 2, with a free bed and at least 1 biomass in a pantry, a visitor walks in about every 1 to 2 days and waits in the yard: use them (or click them) to open the settler card, then Accept (gives them a bed) or Ask to wait (they ask again after a day and never leave). Every settler has a name, two traits (for example Green thumb: +25% on grow domes), a liked item and a small portrait; E on a habitat shows its residents' cards, Esc closes the card. Settlers work 07:00 to 19:00 at one job each (Night owls work until 22:00 and Early birds start at 05:00), eat 1 biomass each at 19:00 and sleep indoors at night. Without food they stay home with a "Hungry" tag. Use a settler to see its name and needs.
-- **Settler jobs:** a **technician** stands next to a linked machine, which then runs 25% faster (plus any trait bonus); a **farmer** does the same for a grow dome; a **hauler** carries items by hand, 5 at a time, from full machines to the best storage or along a From / To route you pick; a **prospector** walks out up to 60 cells and marks deposits, listed at the top right of the HUD with their distance and direction. "Let settlers choose" (on by default) puts a technician on each machine, a farmer on each dome and spreads the rest; picking a job yourself turns it off. Open the Work panel with the **Work** button on the colony card of the pause menu; Esc closes it. Old saves keep technicians.
-- **Home upgrades:** face a habitat and press Q to grow it in place: **Cottage** (3 beds; 6 glass, 10 iron plate), then **Lodge** (4 beds; 6 frames, 4 circuits), which is 3x2 and needs the column to its right free. Residents and pantry stay; the tag over the home shows the next cost or why it is blocked. A Lodge has one furniture slot: Q again places a bed upgrade (+2 comfort; 6 wood, 2 glass). Costs come from you and then nearby crates and silos, and removing the home returns all of them.
-- **Bonfire and festival:** the Bonfire (Base tab, unlocks with your first iron plate) costs 8 wood and 6 regolith. With a bonfire and at least 3 settlers, a festival starts at 18:00 on every 10th day and lasts 3 game hours: settlers leave their machines and gather round the fire. Each one who got there earns a +3 mood thought for 2 days and leaves you a crystal in the crash pod. Use the bonfire during a festival to send everyone back to their routine (no rewards).
+- **Settlers:** a Habitat dome (Colony tab, unlocks with your first frame) has 2 beds and a pantry for 10 biomass. From day 2, with a free bed and at least 1 biomass in a pantry, a visitor walks in about every 1 to 2 days and waits in the yard: use them (or click them) to open the settler card, then Accept (gives them a bed) or Ask to wait (they ask again after a day and never leave). Every settler has a name, two traits (for example Green thumb: +25% on grow domes), a liked item and a small portrait; E on a habitat shows its residents' cards, Esc closes the card. A resident's card also shows bars for food, rest, comfort and overall mood, red to green, with every mood thought and its value. Settlers work 07:00 to 19:00 at one job each (Night owls work until 22:00 and Early birds start at 05:00), eat 1 biomass each at 19:00 and sleep indoors at night. Without food they stay home with a "Hungry" tag. Use a settler to see its name and needs.
+- **Settler jobs:** a **technician** stands next to a linked machine, which then runs 25% faster (plus any trait bonus); a **farmer** does the same for a grow dome, and plants and harvests garden plots from and into your stores (plots come first); a **hauler** carries items by hand, 5 at a time, from full machines to the best storage or along a From / To route you pick; a **prospector** walks out up to 60 cells and marks deposits, listed at the top right of the HUD with their distance and direction. "Let settlers choose" (on by default) puts a technician on each machine, a farmer on each dome (and one for all garden plots) and spreads the rest; picking a job yourself turns it off. Open the Work panel with the **Work** button on the colony card of the pause menu; Esc closes it. Old saves keep technicians.
+- **Garden plots:** a 2x2 bed (Make tab, shown with your first iron plate; 8 rock, 2 iron plate; no power, land only). Picking a wild plant gives a seed: moss berry gives moss berry (2 days), sun herb gives sun bean (3 days), glow petal gives glow root (4 days). Face the plot and use it to plant (Q, or Page Up, picks which seed), use it again once ripe: you get the crop, some biomass and the seed back. Growth is 25% faster on fertile ground, in a jungle bloom and in rain, and stops in a dust storm.
+- **Home upgrades:** face a habitat and press Q to grow it in place: **Cottage** (3 beds; 6 glass, 10 iron plate), then **Lodge** (4 beds; 6 frames, 4 circuits), which is 3x2 and needs the column to its right free. Residents and pantry stay; the tag over the home shows the next cost or why it is blocked. A Lodge has one furniture slot: Q again places a bed upgrade (+2 comfort; 6 wood, 2 glass). Costs come from you and then any crate or silo, and removing the home returns all of them.
+- **Waypoint beacons:** unlocked once you have made a power cell and a focus lens (Base tab; 6 iron plate, 2 glass, 4 copper wire), up to 8. Use a beacon to travel to the chosen one (Q picks it). A trip takes 1.5 s, costs 1 power cell per 40 cells from your inventory and has a 20 s cooldown. The destination needs a power link.
+- **Mood and decor:** mood runs 0 to 10, starting at 5 and adding up the thoughts on the settler card (well fed +1, hungry -2, slept in a bed +1, in an upgraded home +1, comfortable bed +2, decor near home +1, a liked item by the door +1, festival +3). At 6 or better a settler works 10% faster, at 3 or lower 10% slower; nobody ever leaves over it. The Base tab has (from your first frame) a Lamp post, Bench, Planter and Small fountain; decor within 4 cells of a home adds comfort, and repeats of one kind count 100%, 50%, 25%. The pause menu's colony card shows the average mood.
+- **Bonfire and festival:** the Bonfire (Base tab, unlocks with your first iron plate) costs 8 wood and 6 rock. With a bonfire and at least 3 settlers, a festival starts at 18:00 on every 10th day and lasts 3 game hours: settlers leave their machines and gather round the fire. Each one who got there earns a +3 mood thought for 2 days and leaves you a crystal in the crash pod. Use the bonfire during a festival to send everyone back to their routine (no rewards).
+- **Luminant Harts:** 2 to 4 two-headed deer live alone in the jungle, far from the crash site. They graze by day and rest at night. Walk up slowly and one turns curious; run at it (within 4 cells) and it gallops off, then walks home. Use it while calm to greet it; if you carry biomass you offer 1, once a day. After 3 offerings it no longer runs from your colony. Trust is saved.
 - **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
 - **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
 
@@ -87,6 +98,7 @@ into glTF models under `assets/models/`, headless, with no Blender install:
 ```
 python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
 /tmp/venv/bin/python tools/blender/export_glb.py --asset meadow          # five ground-cover models
+/tmp/venv/bin/python tools/blender/export_glb.py --asset pods            # three intro states and the matching gameplay pod
 /tmp/venv/bin/python tools/blender/export_glb.py --asset copper          # one asset
 /tmp/venv/bin/python tools/blender/export_glb.py --asset deposits        # or trees, buildings, colonist, all
 ```
@@ -124,20 +136,26 @@ for d in range(8): g["render_direction"](d, r"<out>/frames")
 then pack the frames into `assets/characters/colonist_color.png` and `colonist_mask.png`
 (9 columns x 8 rows of 256 px cells, rows = directions) with `tools/blender/pack_sheets.py`.
 
-The pickaxe swing works the same way: `g["render_mine_direction"](d, ...)` for d in 0, 2, 4, 6,
-then `pack_mine` builds `colonist_mine_color.png` / `colonist_mine_mask.png` (8 frames x 4 directions,
-256 x 320 px cells for headroom). In game the swing is timed so the pick lands when a hit completes.
-
 ## Resources
 
 Each region has its own deposits (3 rendered variants each):
 
 | Region | Deposits (item) |
 |---|---|
-| Red plains | rock (regolith), iron, copper, titanium (further out) |
+| Red plains | rock, iron, copper, titanium (further out) |
 | Jungle | coal, bauxite, jungle plant (biomass), jungle tree (wood) |
 | Golden highlands | crystal, sulfur, gold, uranium (far out, glows), golden tree (wood) |
 | Shores | salt, lithium, palm tree (wood) |
+
+Every deposit except a tree is **poor**, **normal** or **rich** (about 25 / 55 / 20%, fixed by the
+world seed): a drill on it works at 0.5x, 1x or 2x. Vein zones have their own purity, which the vein
+extractor uses. Rich finds are commoner in the highlands and in veins, and iron near the crash pod is
+never poor. The name tag, zone tag and building card show it. Saves from before purity stay normal.
+
+**Drill tiers:** face a drill and press Q. **Mk2** (2 circuits, 1 frame) mines 50% faster and draws 4
+power; **Mk3** (4 circuits, 2 frames, 1 power cell) mines twice as fast as a Drill and draws 6. The
+upgrade keeps the stored ore, takes parts from you and then storage, and removing the drill
+returns them.
 
 `tools/blender/resource_sprites.py` builds them procedurally (fractured boulders, mineral crusts,
 crystal clusters, leaf-by-leaf trees) and renders them with the colonist's camera and lights:

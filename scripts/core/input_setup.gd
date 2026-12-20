@@ -2,14 +2,14 @@ extends Node
 ## Registers input actions per player in code, so each player has its own
 ## prefix ("p1_", "p2_") and co-op can be added without touching player code.
 
-const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel", "undo"]
+const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel", "undo", "load", "fish", "slow"]
 
 const KEYBOARD := {
 	1: {"up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "use": KEY_SPACE,
-		"build": KEY_B, "next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE, "undo": KEY_U},
+		"build": KEY_B, "next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE, "undo": KEY_U, "load": KEY_F, "fish": KEY_C, "slow": KEY_SHIFT},
 	2: {"up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "use": KEY_ENTER,
 		"build": KEY_KP_0, "next": KEY_PAGEDOWN, "prev": KEY_PAGEUP, "demolish": KEY_DELETE,
-		"rotate": KEY_END, "cancel": KEY_BACKSPACE, "undo": KEY_HOME},
+		"rotate": KEY_END, "cancel": KEY_BACKSPACE, "undo": KEY_HOME, "load": KEY_INSERT, "fish": KEY_KP_3, "slow": KEY_KP_PERIOD},
 }
 
 ## Player N uses gamepad device N-1 when one is connected.
@@ -17,6 +17,7 @@ const KEYBOARD := {
 const PAD_BUTTONS := {
 	"use": JOY_BUTTON_A, "build": JOY_BUTTON_Y, "next": JOY_BUTTON_RIGHT_SHOULDER,
 	"prev": JOY_BUTTON_LEFT_SHOULDER, "demolish": JOY_BUTTON_X, "undo": JOY_BUTTON_LEFT_STICK,
+	"load": JOY_BUTTON_DPAD_DOWN, "fish": JOY_BUTTON_DPAD_RIGHT,
 }
 
 const PAD_AXES := {
@@ -26,6 +27,7 @@ const PAD_AXES := {
 
 
 func _ready() -> void:
+	add_child(FpsCounter.new())  # here because this autoload outlives every scene
 	for player in KEYBOARD.keys():
 		_register_player(player)
 	# Second key for using/mining for player 1.

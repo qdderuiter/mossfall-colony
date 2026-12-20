@@ -138,47 +138,70 @@ def _plinth(k, w, d, h=0.08):
 	return k.box("plinth", (w, d, h), (0, 0, h / 2), k.finish("plinth", CHARCOAL), bevel=0.02)
 
 
+def _batch(k, anchor, *details):
+	"""Keep the original node and pivot, baking each bevel before joining the static details."""
+	bpy.ops.object.select_all(action="DESELECT")
+	for part in (anchor, *details):
+		part.select_set(True)
+		bpy.context.view_layer.objects.active = part
+		for modifier in list(part.modifiers):
+			bpy.ops.object.modifier_apply(modifier=modifier.name)
+	for part in details:
+		k.objs.remove(part)
+	bpy.context.view_layer.objects.active = anchor
+	bpy.ops.object.join()
+
+
 def _crate(k):
-	body = k.finish("crate_panel", IVORY)
-	strap = k.finish("crate_strap", ORANGE)
+	body = k.finish("crate_panel", ORANGE)
+	strap = k.finish("crate_strap", CHARCOAL)
 	trim = k.finish("crate_trim", CHARCOAL)
-	k.box("body", (1.04, 1.04, 0.74), (0, 0, 0.47), body, bevel=0.03)
-	k.box("lid", (1.1, 1.1, 0.07), (0, 0, 0.88), k.finish("crate_lid", IVORY), bevel=0.025)
+	k.box("body", (1.07, 1.07, 0.53), (0, 0, 0.37), body, bevel=0.055)
+	k.box("lid", (1.1, 1.1, 0.31), (0, 0, 0.76), k.finish("crate_lid", IVORY), bevel=0.06)
 	for sx in (-1, 1):
 		for sy in (-1, 1):
-			k.box("post", (0.09, 0.09, 0.8), (sx * 0.49, sy * 0.49, 0.47), trim, bevel=0.015)
+			k.box("post", (0.18, 0.18, 0.15), (sx * 0.45, sy * 0.45, 0.105), trim)
 	for x in (-0.31, 0.31):
-		k.box("lid_strap", (0.135, 1.08, 0.022), (x, 0, 0.92), strap, bevel=0.005)
-		for y in (-0.529, 0.529):
-			k.box("side_strap", (0.135, 0.027, 0.72), (x, y, 0.48), strap, bevel=0.006)
-	k.box("label", (0.34, 0.02, 0.2), (0, -0.54, 0.5), k.finish("crate_label", ORANGE), bevel=0.0)
-	k.box("handle", (0.3, 0.05, 0.05), (0, -0.55, 0.7), trim, bevel=0.01)
-	for x in (-0.43, 0.43):
-		k.box("skid", (0.25, 1.13, 0.14), (x, 0, 0.07), trim, bevel=0.018)
+		k.box("lid_strap", (0.115, 1.14, 0.055), (x, 0, 0.92), strap, bevel=0.012)
+		for y in (-0.55, 0.55):
+			k.box("side_strap", (0.115, 0.05, 0.82), (x, y, 0.51), strap, bevel=0.012)
+	k.box("label", (0.37, 0.054, 0.19), (0, -0.55, 0.39), trim)
+	k.box("handle", (0.25, 0.05, 0.065), (0, -0.59, 0.39), k.finish("crate_label", ORANGE), bevel=0.01)
+	for x in (-0.28, 0.28):
+		k.box("skid", (0.56, 1.13, 0.14), (x, 0, 0.07), trim, bevel=0.018)
 
 
 def _smelter(k):
-	body = k.finish("smelter_shell", IVORY)  # same ivory as the drill head
+	body = k.finish("smelter_shell", IVORY)
 	band = k.finish("smelter_band", ORANGE)
 	graphite = k.finish("smelter_graphite", CHARCOAL)
 	dark = k.finish("smelter_dark", CHARCOAL)
 	glow = k.mat("emit_furnace", (1.0, 0.45, 0.12), 0.4, emit=3.0)
-	for x in (-0.37, 0.37):
-		k.box("skid", (0.26, 1.04, 0.12), (x, 0, 0.06), graphite, bevel=0.02)
-	k.cyl("furnace", 0.5, 0.95, (0, 0.05, 0.58), body)
-	k.cyl("furnace_cap", 0.46, 0.1, (0, 0.05, 1.1), dark, bevel=0.03)
-	k.torus("furnace_band", 0.51, 0.025, (0, 0.05, 0.4), band)
-	k.torus("furnace_band2", 0.51, 0.025, (0, 0.05, 0.8), band)
-	k.box("mouth_frame", (0.5, 0.12, 0.42), (0, -0.46, 0.5), graphite, bevel=0.03)
-	k.box("mouth_glow", (0.36, 0.06, 0.26), (0, -0.53, 0.5), glow, bevel=0.0)
+	k.box("skid", (0.86, 1.04, 0.14), (-0.27, 0, 0.07), graphite)
+	k.box("skid", (0.54, 1.04, 0.14), (0.43, 0, 0.07), graphite)
+	k.box("furnace", (0.81, 0.96, 0.79), (-0.27, 0, 0.51), body, bevel=0.045)
+	k.box("furnace_cap", (0.84, 0.99, 0.15), (-0.27, 0, 0.93), band, bevel=0.03)
+	vents = [k.box("vent", (0.035, 0.27, 0.02), (x, 0, 1.01), graphite, bevel=0)
+		for x in (-0.47, -0.39, -0.31, -0.23, -0.15)]
+	_batch(k, k.box("mouth_frame", (0.72, 0.13, 0.53), (-0.27, -0.49, 0.55), graphite, bevel=0.035), *vents)
+	k.box("mouth_glow", (0.59, 0.06, 0.36), (-0.27, -0.54, 0.55), glow, bevel=0.01)
+	bars = [k.box("mouth_bar", (0.045, 0.055, 0.39), (x, -0.58, 0.55), dark, bevel=0.005)
+		for x in (-0.45, -0.33, -0.21, -0.09)]
+	# Retain the two original grille nodes, each carrying a pair of bars.
+	_batch(k, bars[0], bars[2])
+	_batch(k, bars[1], bars[3])
 	k.empty("lamp_furnace", (0, -0.7, 0.55))
-	k.cyl("chimney", 0.13, 0.75, (0.22, 0.32, 1.35), dark, seg=20)
-	k.cyl("chimney_shroud", 0.168, 0.23, (0.22, 0.32, 1.24), body, seg=20, r2=0.145)
-	k.cyl("chimney_lip", 0.17, 0.06, (0.22, 0.32, 1.72), body, seg=20, bevel=0.01)
-	for x in (-0.10, 0.10):
-		k.box("mouth_bar", (0.035, 0.055, 0.28), (x, -0.567, 0.5), dark, bevel=0.005)
-	k.box("hopper", (0.36, 0.3, 0.22), (-0.3, 0.38, 1.0), k.finish("smelter_hopper", ORANGE), rot=(0.25, 0, 0))
-	k.cyl("pipe", 0.05, 0.5, (-0.46, 0.0, 0.3), k.finish("pipe", BRUSHED), rot=(0, math.pi / 2, 0), seg=14)
+	k.box("hopper", (0.51, 0.9, 0.44), (0.42, 0, 0.34), body, bevel=0.04)
+	k.box("furnace_band", (0.52, 0.92, 0.12), (0.42, 0, 0.59), graphite)
+	fins = [k.box("fin", (0.045, 0.08, 0.24), (x, -0.46, 0.34), band, bevel=0.008)
+		for x in (0.3, 0.38, 0.46, 0.54)]
+	_batch(k, k.cyl("furnace_band2", 0.2, 0.17, (0.42, 0.07, 0.89), band), *fins)
+	k.cyl("chimney_shroud", 0.25, 0.2, (0.42, 0.07, 0.73), body, r2=0.23)
+	k.cyl("chimney", 0.16, 0.44, (0.42, 0.07, 1.08), dark)
+	_batch(k, k.cyl("chimney_lip", 0.21, 0.09, (0.42, 0.07, 1.29), graphite),
+		k.cyl("plug", 0.15, 0.05, (0.42, 0.07, 1.35), graphite))
+	pipe = [(0.01, 0.07, 0.98), (0.01, 0.07, 1.07), (0.07, 0.07, 1.13), (0.3, 0.07, 1.13)]
+	_batch(k, *[k.beam("pipe", a, b, 0.05, dark) for a, b in zip(pipe, pipe[1:])])
 
 
 def _drill(k):
@@ -229,86 +252,60 @@ def _solar(k):
 	cell = k.mat("solar_cell", (0.023, 0.093, 0.34), 0.52, 0.06, linear=True)  # deep cobalt
 	frame = k.mat("solar_frame", (0.87, 0.82, 0.67), 0.8, 0.0, linear=True)  # matte ivory, the dividers too
 	dark = k.finish("solar_post", CHARCOAL)
-	k.box("pedestal_foot", (0.74, 0.63, 0.08), (0, 0.08, 0.04), dark, bevel=0.02)
-	k.box("post", (0.12, 0.12, 0.55), (0, 0.1, 0.35), dark, bevel=0.015)
-	tracker = k.empty("anim_panel", (0, 0.1, 0.65))  # tilts toward the sun
-	tracker.rotation_euler = (-0.5, 0, 0)
-	k.box("panel", (1.21, 0.78, 0.05), (0, 0, 0.0), frame, bevel=0.015, parent=tracker)
-	k.box("cells", (1.15, 0.72, 0.012), (0, 0, 0.03), cell, bevel=0.0, parent=tracker)
-	# Dividers must cover a whole pixel at gameplay zoom (1.25x) or they drop out while the camera moves; the tilt
-	# foreshortens the horizontal ones to about a third, so those are wider.
+	ivory = k.finish("solar_box", IVORY)
+	k.box("pedestal_foot", (1.36, 1.06, 0.12), (0, 0, 0.06), dark)
+	posts = [k.box("post", (0.12, 0.3, 0.57), (x, 0.1, 0.39), ivory, bevel=0) for x in (-0.58, 0.58)]
+	_batch(k, *posts)
+	hubs = [k.cyl("hub", 0.13, 0.07, (x, 0.1, 0.65), dark, rot=(0, math.pi / 2, 0), seg=12, bevel=0)
+		for x in (-0.65, 0.65)]
+	_batch(k, k.box("inverter", (1.08, 0.72, 0.22), (0, -0.05, 0.22), ivory), *hubs,
+		k.box("socket", (0.42, 0.05, 0.13), (0, -0.42, 0.23), dark, bevel=0),
+		k.box("indicator", (0.3, 0.02, 0.06), (0, -0.45, 0.23), k.finish("indicator", CYAN), bevel=0))
+	tracker = k.empty("anim_panel", (0, 0.1, 0.65))
+	# Face the array toward the front of the colony while retaining the tracker pitch.
+	tracker.rotation_euler = (-0.5, 0, math.pi)
+	k.box("panel", (1.21, 0.98, 0.105), (0, 0, 0), frame, bevel=0.02, parent=tracker)
+	field_width, field_depth = 1.13, 0.9
+	k.box("cells", (field_width, field_depth, 0.012), (0, 0, 0.055), cell, bevel=0, parent=tracker)
 	for x in (-0.31, 0.31):
-		k.box("back_bracket", (0.065, 0.55, 0.08), (x, 0, -0.045), dark, bevel=0.01, parent=tracker)
-	column = 1.15 / 6  # six equal columns across the cells
-	for i in range(-2, 3):  # five dividers centred between them, none on the outer border
-		k.box("gridv", (0.02, 0.72, 0.014), (i * column, 0, 0.034), frame, bevel=0.0, parent=tracker)
-	for j in (-1, 0, 1):  # the three between the four rows
-		k.box("gridh", (1.15, 0.045, 0.014), (0, j * 0.18, 0.034), frame, bevel=0.0, parent=tracker)
-	k.box("inverter", (0.26, 0.2, 0.22), (0.46, 0.3, 0.17), k.finish("solar_box", IVORY), bevel=0.02)
+		bracket = k.box("back_bracket", (0.065, 0.72, 0.08), (x, 0, -0.07), dark, bevel=0, parent=tracker)
+		bolts = [k.cyl("bolt", 0.028, 0.018, (math.copysign(0.57, x), y, 0.058), dark,
+			seg=6, bevel=0, parent=tracker) for y in (-0.46, 0.46)]
+		_batch(k, bracket, *bolts)
+	columns, rows = 6, 4
+	for i in range(1, columns):
+		x = field_width * (i / columns - 0.5)
+		k.box("gridv", (0.016, field_depth, 0.014), (x, 0, 0.06), frame, bevel=0, parent=tracker)
+	for j in range(1, rows):
+		y = field_depth * (j / rows - 0.5)
+		k.box("gridh", (field_width, 0.016, 0.014), (0, y, 0.06), frame, bevel=0, parent=tracker)
 
 
 def _battery(k):
-	enamel = k.finish("battery_glass", ORANGE)
+	enamel = k.mat("battery_glass", (0.98, 0.62, 0.08))
 	glow = k.finish("emit_battery", CYAN)
 	dark = k.finish("battery_dark", CHARCOAL)
+	ivory = k.finish("battery_meter", IVORY)
 	_plinth(k, 1.25, 1.1, 0.08)
-	k.box("rack", (1.1, 0.85, 0.14), (0, 0, 0.15), dark, bevel=0.03)
-	for i, x in enumerate((-0.36, 0.0, 0.36)):
-		k.box("strip_bezel%d" % i, (0.102, 0.035, 0.51), (x, -0.18, 0.65), dark, bevel=0.01)
-		k.box("cell_core%d" % i, (0.05, 0.012, 0.42), (x, -0.202, 0.65), glow, bevel=0.0)
-		k.cyl("cell_glass%d" % i, 0.18, 0.84, (x, 0.0, 0.65), enamel, seg=24, bevel=0.02)
-		k.cyl("cell_cap%d" % i, 0.19, 0.07, (x, 0.0, 1.1), dark, seg=24, bevel=0.01)
-		k.cyl("cell_foot%d" % i, 0.19, 0.07, (x, 0.0, 0.25), dark, seg=24, bevel=0.01)
-	k.box("bus", (1.0, 0.08, 0.08), (0, 0.0, 1.17), k.finish("bus", BRUSHED), bevel=0.01)
-	k.box("meter", (0.36, 0.05, 0.16), (0, -0.46, 0.3), k.finish("battery_meter", IVORY), bevel=0.01)
-	k.box("meter_led", (0.26, 0.02, 0.05), (0, -0.49, 0.3), k.finish("emit_led", CYAN), bevel=0.0)
+	rails = [k.box("rail", (0.09, 0.9, 0.44), (x, 0, 0.35), ivory, bevel=0.025) for x in (-0.54, 0.54)]
+	_batch(k, k.box("rack", (1.18, 0.98, 0.16), (0, 0, 0.16), ivory), *rails)
+	for i, x in enumerate((-0.33, 0.0, 0.33)):
+		k.box("cell_glass%d" % i, (0.305, 0.76, 0.74), (x, 0, 0.62), enamel, bevel=0.037)
+		k.box("cell_foot%d" % i, (0.31, 0.78, 0.1), (x, 0, 0.28), dark)
+		k.box("cell_cap%d" % i, (0.18, 0.05, 0.38), (x, -0.38, 0.51), dark)
+		k.box("strip_bezel%d" % i, (0.225, 0.65, 0.05), (x, 0, 0.99), dark)
+		segments = [k.box("cell_core%d" % i, (0.155, 0.15, 0.025), (x, y, 1.02), glow, bevel=0)
+			for y in (-0.2, 0, 0.2)]
+		_batch(k, *segments)
+	k.box("bus", (1.0, 0.08, 0.08), (0, 0.41, 0.45), k.finish("bus", BRUSHED), bevel=0.01)
+	k.box("meter", (0.46, 0.06, 0.13), (0, -0.49, 0.16), dark, bevel=0.01)
+	k.box("meter_led", (0.3, 0.02, 0.05), (0, -0.52, 0.16), k.finish("emit_led", CYAN), bevel=0)
 	k.empty("lamp_battery", (0, -0.55, 0.9))
 
 
-def _pod_window(k, center, radii, glass, trim):
-	"""Wrap both parts onto the same ellipsoid so the hull cannot cut through the lens."""
-	from mathutils import Vector
-	yaw, pitch = 0.18, 0.60
-	right = Vector((math.cos(yaw), math.sin(yaw), 0))
-	front = Vector((math.sin(yaw), -math.cos(yaw), 0))
-	normal = front * math.cos(pitch) + Vector((0, 0, math.sin(pitch)))
-	up = normal.cross(right)
-	origin = Vector(center)
-	axes = Vector(radii)
-	radius = 0.30
-	lens = k.sphere("window", radius, (0, 0, 0), glass, scale=(1, 1, 0.12))
-	rim = k.torus("window_rim", radius, 0.035, (0, 0, 0), trim)
-	for part in (lens, rim):
-		for vertex in part.data.vertices:
-			x, y, z = vertex.co
-			# Map a circular disk onto the unit sphere, then stretch it with the hull.
-			tangent = (right * x + up * y) / radii[0]
-			direction = tangent + normal * math.sqrt(1 - tangent.length_squared)
-			vertex.co = origin + axes * direction + direction * (0.02 + z)
-		part.data.update()
-
-
 def _crash_pod(k):
-	hull = k.finish("pod_hull", IVORY)
-	scorch = k.mat("pod_scorch", (0.22, 0.20, 0.20), 0.7, 0.3)
-	glass = k.finish("emit_pod_window", ((.008, .135, .16), .32, .04, .26))
-	trim = k.finish("pod_trim", ORANGE)
-	k.cyl("scorch", 1.0, 0.04, (0, 0.1, 0.02), k.mat("pod_scorch_ground", (0.18, 0.14, 0.11), 0.95), seg=48, bevel=0.0)
-	center = (0, 0.1, 0.66)
-	radii = (0.85, 0.85 * 1.15, 0.85 * 0.78)
-	k.sphere("hull", 1.0, center, hull, scale=radii, seg=48)
-	k.sphere("nose_scorch", 0.5, (0, 0.45, 0.52), scorch, scale=(1.0, 0.7, 0.8))
-	# Follow the elliptical hull below the lens, with a rounded lower edge.
-	belt = k.torus("hull_ring", .824, .046, (0, center[1], .51), trim)
-	for vertex in belt.data.vertices:
-		vertex.co.y *= radii[1] / radii[0]
-		vertex.co.z *= 1.65
-	belt.data.update()
-	_pod_window(k, center, radii, glass, trim)
-	k.box("hatch", (0.5, 0.05, 0.42), (-0.35, -0.8, 0.55), trim, rot=(0, 0, 0.35), bevel=0.02)
-	k.cyl("antenna", 0.02, 0.7, (-0.4, 0.2, 1.3), k.finish("pod_ant", BRUSHED), seg=8)
-	k.sphere("antenna_tip", 0.05, (-0.4, 0.2, 1.67), k.mat("emit_pod_tip", (1.0, 0.4, 0.3), 0.3, emit=2.5), seg=10)
-	k.empty("lamp_pod", (0.15, -0.9, 0.95))
+	from pod_models import build
+	build(k, "pod_crashed")
 
 
 def _drone(k):
@@ -372,37 +369,38 @@ def _silo(k):
 	blue = k.finish("emit_pad", CYAN)
 	k.cyl("plinth", 1.26, 0.1, (0, 0, 0.05), k.finish("plinth", CHARCOAL), seg=48, bevel=0.02)
 	k.cyl("body", 1.0, 2.4, (0, 0, 1.3), hull, seg=48, bevel=0.02)
-	for z in (0.45, 0.85, 1.65, 2.05):  # ribs
-		k.torus("rib", 1.0, 0.035, (0, 0, z), dark)
+	for z in (0.21, 0.7, 2.19, 2.49):
+		k.torus("rib", 1.015, 0.035, (0, 0, z), dark)
 	k.cyl("upper_band", 1.03, .15, (0, 0, 2.4), band, seg=48, bevel=.012)
-	k.cyl("band", 1.03, 0.3, (0, 0, 1.25), band, seg=48, bevel=0.01)
-	k.cyl("cap", 1.0, 0.5, (0, 0, 2.75), hull, seg=48, r2=0.5)
+	k.cyl("band", 1.03, 0.3, (0, 0, 0.5), band, seg=48, bevel=0.01)
+	k.cyl("cap", 1.0, 0.5, (0, 0, 2.75), hull, seg=48, r2=0.86)
 	k.cyl("cap_ring", 0.59, 0.06, (0, 0, 3.02), dark, seg=40, bevel=0.01)
 	k.cyl("pad", 0.46, 0.05, (0, 0, 3.07), dark, seg=40, bevel=0.01)
-	# Batch the roof fasteners into a single static mesh.
+	# Batch the roof fasteners and vertical stays into a single steel mesh.
 	bolts = []
 	for i in range(10):
 		a = math.tau * i / 10
-		bolts.append(k.cyl("roof_bolt", .041, .04, (.526*math.cos(a), .526*math.sin(a), 3.066),
+		bolts.append(k.cyl("roof_bolt", .055, .05, (.735*math.cos(a), .735*math.sin(a), 3.01),
 			steel, seg=6, bevel=0))
-	bpy.ops.object.select_all(action="DESELECT")
-	for bolt in bolts:
-		bolt.select_set(True)
-		k.objs.remove(bolt)
-	bpy.context.view_layer.objects.active = bolts[0]
-	bpy.ops.object.join()
-	k.objs.append(bolts[0])
+	stays = []
+	for i in range(10):
+		angle = math.tau * i / 10
+		stays.append(k.box("stay", (0.08, 0.065, 2.31), (1.035 * math.cos(angle), 1.035 * math.sin(angle), 1.35),
+			steel, rot=(0, 0, angle), bevel=0.008))
+	_batch(k, *bolts, *stays)
 	k.torus("pad_ring", 0.36, 0.02, (0, 0, 3.11), blue)
 	k.empty("lamp_pad", (0, 0, 3.3))
 	for sx in (-1, 1):  # ladder up the front
 		k.box("ladder_rail", (0.05, 0.05, 2.5), (sx * 0.2, -1.03, 1.3), steel, bevel=0.008)
 	for i in range(11):
 		k.box("ladder_rung", (0.4, 0.04, 0.04), (0, -1.03, 0.3 + i * 0.22), steel, bevel=0.0)
-	k.box("hatch_frame", (0.62, 0.1, 0.72), (0.62, -0.88, 0.58), dark, bevel=0.03)
-	k.box("hatch", (0.5, 0.06, 0.6), (0.62, -0.94, 0.58), k.finish("silo_hatch", CYAN[:3]), bevel=0.02)
-	k.cyl("hatch_wheel", 0.08, 0.04, (0.62, -0.99, 0.58), steel, rot=(math.pi / 2, 0, 0), seg=16)
-	k.box("fill_frame", (0.2, 0.08, 1.1), (-0.55, -0.9, 1.5), dark, rot=(0, 0, -0.5), bevel=0.02)
-	k.box("fill_window", (0.12, 0.05, 0.96), (-0.574, -0.944, 1.5), glow, rot=(0, 0, -0.5), bevel=0.0)
+	k.box("hatch_frame", (0.62, 0.1, 0.72), (0, 1.02, 0.58), dark, bevel=0.03)
+	k.box("hatch", (0.5, 0.06, 0.6), (0, 1.08, 0.58), k.finish("silo_hatch", CYAN[:3]), bevel=0.02)
+	k.cyl("hatch_wheel", 0.08, 0.04, (0, 1.13, 0.58), steel, rot=(math.pi / 2, 0, 0), seg=16)
+	k.box("fill_frame", (0.26, 0.1, 1.16), (-0.55, -0.9, 1.47), dark, rot=(0, 0, -0.5))
+	windows = [k.box("fill_window", (0.15, 0.05, 0.18), (-0.58, -0.96, z), glow, rot=(0, 0, -0.5), bevel=0)
+		for z in (1.095, 1.345, 1.595, 1.845)]
+	_batch(k, *windows)
 
 
 def _burner_gen(k):
@@ -503,6 +501,80 @@ def _fabricator(k):
 	k.sphere("work_light", 0.07, (-0.8, -0.5, 1.7), k.mat("emit_worklight", (1.0, 0.95, 0.8), 0.2, emit=3.0), seg=10)
 	k.empty("lamp_work", (-0.8, -0.5, 1.6))
 
+def _home(k, lodge=False):
+	"""Shared round hall and porch, with two sleeping wings on the wider Lodge."""
+	hull = k.finish("home_hull", IVORY)
+	trim = k.finish("home_trim", ORANGE)
+	frame = k.finish("home_frame", CHARCOAL)
+	hatch = k.finish("emit_skylight", CYAN)
+	glow = k.mat("emit_window", (1.0, 0.79, 0.42), 0.3, emit=0.65)
+	leaf = k.mat("planter_leaf", (0.44, 0.69, 0.21))
+	radius = 0.91 if lodge else 1.17
+	# Shift the hall back to keep the steps within the two-cell depth.
+	center = 0.16
+	k.cyl("plinth", radius + 0.10, 0.21, (0, center, 0.105), frame)
+	k.cyl("hall", radius, 1.12, (0, center, 0.75), hull)
+	k.cyl("collar", radius + 0.03, 0.15, (0, center, 1.35), trim)
+	k.cyl("gasket", radius, 0.06, (0, center, 1.44), frame)
+	k.cyl("roof", radius, 0.31, (0, center, 1.61), hull, r2=radius * 0.72, bevel=0.05)
+	k.cyl("skylight", 0.50, 0.13, (0, center, 1.81), frame)
+	k.cyl("rim", 0.38, 0.06, (0, center, 1.89), hatch)
+	k.cyl("lid", 0.30, 0.05, (0, center, 1.91), frame)
+	# Habitat.door_cell() approaches the first column, one cell left of the Lodge centre.
+	cell_m = 1.47  # Space.CELL_M
+	door_x = -cell_m if lodge else 0.0
+	k.box("entry", (0.85, 0.63, 1.35), (door_x, -0.75, 0.75), frame, bevel=0.05)
+	k.box("door", (0.62, 0.08, 1.04), (door_x, -1.08, 0.72), trim)
+	k.box("light", (0.22, 0.05, 0.25), (door_x, -1.13, 0.96), glow)
+	k.box("handle", (0.06, 0.07, 0.14), (door_x - 0.20, -1.14, 0.63), frame)
+	k.empty("lamp_porch", (door_x, -1.39, 1.19))
+	k.box("lintel", (1.08, 0.72, 0.11), (door_x, -1.06, 1.42), frame, rot=(0.24, 0, 0))
+	k.box("awning", (1.02, 0.74, 0.13), (door_x, -1.06, 1.50), trim, rot=(0.24, 0, 0))
+	k.box("step", (0.85, 0.49, 0.11), (door_x, -1.22, 0.055), hull)
+	k.box("landing", (0.83, 0.34, 0.12), (door_x, -1.18, 0.16), hull)
+	for side in (-1, 1):
+		x = door_x + side * 0.44
+		k.box("post", (0.11, 0.11, 1.20), (x, -1.26, 0.70), frame)
+		k.box("boot", (0.16, 0.29, 0.32), (x, -1.26, 0.16), frame)
+		k.box("band", (0.14, 0.14, 0.14), (x, -1.26, 0.39), trim)
+		x = side * (0.60 if lodge else 0.83)
+		k.box("planter", (0.54, 0.33, 0.22), (x, -1.05, 0.11), frame)
+		k.box("lip", (0.56, 0.35, 0.10), (x, -1.05, 0.23), trim)
+		for offset in (-0.16, 0, 0.16):
+			k.sphere("leaves", 0.11, (x + offset, -1.05, 0.32), leaf, scale=(1, 1, 1.5), seg=8)
+			k.sphere("flower", 0.05, (x + offset, -1.09, 0.47), hull, seg=8)
+		if lodge:
+			x = side * 1.40
+			k.box("footing", (1.56, 1.80, 0.25), (x, 0.10, 0.125), frame, bevel=0.06)
+			k.box("wing", (1.46, 1.67, 1.12), (x, 0.10, 0.75), hull, bevel=0.09)
+			k.box("seal", (1.42, 1.62, 0.12), (x, 0.10, 1.30), frame)
+			k.box("panel", (1.36, 1.55, 0.12), (x, 0.10, 1.39), trim)
+			for i in range(5):
+				k.box("vent", (0.06, 0.38, 0.05), (x + (i - 2) * 0.12, 0.40, 1.46), frame, bevel=0)
+			# The left wing holds the porch, so its window moves to the round hall.
+			if side < 0:
+				x = 0.0
+			k.box("sash", (0.78, 0.10, 0.55), (x, -0.75, 0.80), frame, bevel=0.04)
+			for pane in (-1, 1):
+				k.box("pane", (0.29, 0.05, 0.40), (x + pane * 0.17, -0.81, 0.80), glow)
+		else:
+			angle = side * math.radians(44)
+			for name, depth, width, height, mat in (("sash", radius, 0.43, 0.63, frame),
+					("pane", radius + 0.06, 0.30, 0.47, hatch)):
+				pos = (depth * math.sin(angle), center - depth * math.cos(angle), 0.83)
+				k.box(name, (width, 0.08, height), pos, mat, rot=(0, 0, angle))
+	if lodge:
+		k.cyl("chimney", 0.17, 0.83, (0.87, 0.45, 1.82), hull)
+		k.cyl("flue", 0.18, 0.19, (0.87, 0.45, 2.19), trim)
+		k.cyl("cap", 0.22, 0.10, (0.87, 0.45, 2.32), frame)
+		k.empty("slot_bed", (-1.40, 0.10, 0.25))
+		k.empty("slot_table", (0, 0.16, 0.25))
+		k.empty("slot_shelf", (1.40, 0.10, 0.25))
+	# Keep the door addressable while batching static surfaces by material.
+	_batch(k, *(o for o in k.objs if o.type == "MESH" and o.name != "door"))
+
+
+
 def _habitat(k):
 	"""2x2 footprint, about 2.2 m tall: a cosy rounded dome on a low ring wall, a front door with a small
 	porch roof, two round amber windows, a porch lamp, a short antenna and a planter by the door."""
@@ -553,6 +625,130 @@ def _habitat(k):
 	for i, (dx, h) in enumerate(((-0.14, 0.2), (0.0, 0.28), (0.14, 0.18))):
 		k.sphere("planter_leaf%d" % i, 0.09, (-0.9 + dx, -1.42, 0.38 + h * 0.5), leaf, scale=(1, 1, 1.4), seg=12)
 	k.sphere("planter_bud", 0.04, (-0.9, -1.42, 0.7), warm, seg=10)
+
+
+def _beacon(k):
+	"""One-cell waypoint. Keep the two illuminated lenses on one switchable surface."""
+	hull = k.finish("ivory", IVORY)
+	trim = k.finish("slate", CHARCOAL)
+	accent = k.finish("orange", ORANGE)
+	light = k.mat("emit_ring", (0.12, 0.88, 1.0), rough=0.3, emit=2.2)
+	lamp_height = 1.55
+
+	base = k.box("beacon_body", (1.32, 1.32, 0.16), (0, 0, 0.08), trim, bevel=0.05)
+	k.box("deck", (1.30, 1.30, 0.17), (0, 0, 0.23), hull, bevel=0.05)
+	for x in (-0.50, 0.50):
+		for y in (-0.50, 0.50):
+			k.cyl("bolt", 0.065, 0.06, (x, y, 0.33), trim, seg=8, bevel=0.006)
+
+	k.cyl("foot", 0.55, 0.11, (0, 0, 0.36), trim, seg=16)
+	k.cyl("housing", 0.50, 0.43, (0, 0, 0.61), hull, seg=16)
+	k.box("latch_socket", (0.25, 0.12, 0.34), (0, -0.49, 0.55), trim, bevel=0.035)
+	k.box("latch", (0.18, 0.09, 0.26), (0, -0.54, 0.55), accent, bevel=0.025)
+	k.cyl("gasket", 0.495, 0.26, (0, 0, 0.93), trim, seg=24)
+	k.cyl("cap", 0.55, 0.22, (0, 0, 1.14), hull, seg=16, bevel=0.04)
+	k.cyl("socket", 0.34, 0.10, (0, 0, 1.28), trim, seg=16)
+	k.cyl("collar", 0.245, 0.10, (0, 0, 1.37), accent, seg=16)
+	k.cyl("lamp_rim", 0.15, 0.07, (0, 0, lamp_height + 0.16), trim, seg=16)
+	_batch(k, base, *k.objs[1:])
+
+	ring = k.cyl("emit_ring", 0.515, 0.15, (0, 0, 0.93), light, seg=24)
+	lens = k.cyl("lens", 0.115, 0.29, (0, 0, lamp_height), light, seg=16)
+	_batch(k, ring, lens)
+	k.empty("lamp_beacon", (0, 0, lamp_height))
+
+
+def _wind_turbine(k):
+	"""2.94 m square placement, 7.35 m to the upright blade tip."""
+	cell = 1.47
+	radius = cell
+	hub = 5 * cell - radius
+	shaft = (math.pi / 2, 0, 0)
+	ivory = k.finish("tower", IVORY)
+	trim = k.finish("frame", CHARCOAL)
+	orange = k.finish("safety", ORANGE)
+	steel = k.finish("steel", BRUSHED)
+
+	base = k.box("wind_turbine", (2.12, 2.12, 0.22), (0, 0, 0.11), trim, bevel=0.055)
+	k.box("deck", (1.98, 1.98, 0.34), (0, 0, 0.37), ivory, bevel=0.06)
+	for x in (-0.78, 0.78):
+		for y in (-0.78, 0.78):
+			k.box("guard", (0.48, 0.48, 0.31), (x, y, 0.36), orange, bevel=0.055)
+			k.cyl("bolt", 0.095, 0.08, (x, y, 0.57), trim, seg=8)
+	k.cyl("socket", 0.63, 0.20, (0, 0, 0.63), trim, seg=20)
+	k.cyl("flange", 0.47, 0.19, (0, 0, 0.81), orange, seg=20)
+	foot = 0.89
+	k.cyl("mast", 0.43, hub - foot, (0, 0, (hub + foot) / 2), ivory, r2=0.20, seg=20)
+	for z, width, finish in [(1.57, 0.10, trim), (3.32, 0.19, orange), (4.72, 0.12, trim)]:
+		# Follow the taper so the bands stay proud of the mast.
+		r = 0.43 - 0.23 * (z - foot) / (hub - foot)
+		k.cyl("band", r + 0.022, width, (0, 0, z), finish, seg=20)
+	k.cyl("yaw", 0.26, 0.31, (0, 0, hub - 0.37), trim, seg=16)
+	k.cyl("nacelle", 0.39, 1.12, (0, 0.06, hub), ivory, shaft, seg=16, bevel=0.05)
+	k.cyl("exhaust", 0.35, 0.14, (0, 0.65, hub), trim, shaft, seg=16)
+	k.cyl("cap", 0.31, 0.10, (0, 0.74, hub), orange, shaft, seg=16)
+	for side in (-1, 1):
+		k.box("vent", (0.07, 0.39, 0.11), (side * 0.37, 0.13, hub), steel)
+	k.cyl("bearing", 0.37, 0.18, (0, -0.52, hub), trim, shaft, seg=20)
+	_batch(k, base, *k.objs[1:])
+	bpy.ops.object.transform_apply(location=True)
+
+	# Join in shaft space, then bake only rotation so local +Z is the Godot spin axis.
+	center = (0, -0.71, hub)
+	rotor = k.cyl("anim_rotor", 0.29, 0.36, center, ivory, shaft, seg=20, r2=0.23, bevel=0.035)
+	k.cyl("rim", 0.18, 0.09, (0, -0.91, hub), orange, shaft, seg=16)
+	k.cyl("boss", 0.13, 0.07, (0, -0.97, hub), trim, shaft, seg=16)
+	# Narrow root, broad shoulder and clipped tip in the rotor plane.
+	outline = [(-0.07, 0.2), (0.07, 0.2), (0.07, 0.36), (0.20, 0.55),
+		(0.055, radius), (-0.055, radius), (-0.20, 0.55), (-0.07, 0.36)]
+	n = len(outline)
+	for index in range(3):
+		mesh = bpy.data.meshes.new("blade")
+		vertices = [(x, y, z) for y in (-0.065, 0.065) for x, z in outline]
+		faces = [tuple(range(n)), tuple(reversed(range(n, 2 * n)))]
+		for i in range(n):
+			j = (i + 1) % n
+			faces.append((i, i + n, j + n, j))
+		mesh.from_pydata(vertices, [], faces)
+		blade = bpy.data.objects.new("blade", mesh)
+		bpy.context.collection.objects.link(blade)
+		blade.location = center
+		blade.rotation_euler.y = index * math.tau / 3
+		bpy.context.view_layer.objects.active = blade
+		k._finish(orange, "blade", 0.018, None, smooth=False)
+	_batch(k, rotor, *k.objs[2:])
+	bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+
+
+def _bulletin_board(k):
+	# One cell across, two deep (1.47 x 2.94 m), 1.94 m high. Exposed timber per #264.
+	timber = k.mat("timber", WOOD, 0.6)
+	trim = k.finish("iron", CHARCOAL)
+	cap = k.finish("post_cap", ORANGE)
+	paper = k.finish("paper", IVORY)
+	for x in (-1.20, 1.20):
+		k.box("shoe", (0.50, 0.58, 0.30), (x, 0, 0.15), trim, bevel=0.035)
+		k.box("post", (0.30, 0.34, 1.48), (x, 0, 1.0), timber)
+		k.box("collar", (0.37, 0.40, 0.09), (x, 0, 1.69), trim)
+		k.box("finial", (0.43, 0.46, 0.22), (x, 0, 1.83), cap, bevel=0.045)
+	for z in (0.58, 0.84, 1.10, 1.36, 1.62):
+		k.box("plank", (2.16, 0.18, 0.26), (0, 0, z), timber, bevel=0.012)
+	frame = k.objs[0]
+	_batch(k, frame, *k.objs[1:])
+	frame.name = "bulletin_board"
+	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+	# Each pin disappears with its sheet when a slot is empty.
+	pins = [(-0.64, (0.91, 0.22, 0.10)), (0, (0.10, 0.69, 0.82)), (0.64, (1.0, 0.74, 0.09))]
+	for slot, (x, color) in enumerate(pins, 1):
+		note = k.box(f"note_{slot}", (0.49, 0.05, 0.64), (x, -0.11, 1.10), paper, bevel=0.005)
+		pin = k.sphere("pin", 0.085, (x, -0.16, 1.39), k.mat(f"pin_{slot}", color), seg=10)
+		_batch(k, note, pin)
+
+	# Turn the assembled board to face -X so the long edge follows Godot Z.
+	for part in k.objs:
+		part.location.x, part.location.y = part.location.y, -part.location.x
+		part.rotation_euler.z -= math.pi / 2
 
 
 def _signal_spire(k):
@@ -684,17 +880,205 @@ def _grow_dome(k):
 	k.cyl("tank_pipe", 0.05, 0.7, (0.85, 0.2, 0.5), dark, rot=(0, math.pi / 2, 0), seg=10)
 
 
+def _power_pole(k):
+	hull = k.finish("ivory", IVORY)
+	trim = k.finish("slate", CHARCOAL)
+	orange = k.finish("orange", ORANGE)
+	soil = k.mat("soil", (0.53, 0.39, 0.26), rough=1.0)
+	status = k.mat("emit_status", (0.30, 1.0, 0.16), emit=1.4)
+	lamp_height = 2.64
+
+	k.cyl("soil_pad", 0.58, 0.06, (0, 0, 0.03), soil, seg=9, r2=0.49, bevel=0)
+	k.box("foot", (0.69, 0.69, 0.14), (0, 0, 0.12), trim, bevel=0.025)
+	k.cyl("socket", 0.25, 0.5, (0, 0, 0.42), hull, seg=12, r2=0.21)
+	k.cyl("stripe", 0.215, 0.11, (0, 0, 0.71), orange, seg=12)
+	k.cyl("mast", 0.194, 1.68, (0, 0, 1.58), hull, seg=12, r2=0.166)
+	for height in (0.89, 0.97, 1.05):
+		k.box("vent", (0.12, 0.03, 0.04), (0, -0.18, height), trim, bevel=0)
+	for height in (2.40, 2.88):
+		k.cyl("collar", 0.315, 0.12, (0, 0, height), trim, seg=16)
+	k.cyl("lens", 0.245, 0.38, (0, 0, lamp_height), status, seg=16, bevel=0)
+	for x in (-0.25, 0.25):
+		k.cyl("guard", 0.036, 0.38, (x, 0, lamp_height), trim, seg=8, bevel=0)
+	k.cyl("cap", 0.288, 0.18, (0, 0, 3.01), orange, seg=16, r2=0.25, bevel=0.03)
+
+	# One static mesh lets all pieces sharing a finish use a single surface.
+	bpy.ops.object.select_all(action="SELECT")
+	bpy.ops.object.convert(target="MESH")
+	bpy.ops.object.join()
+	pole = bpy.context.active_object
+	pole.name = "power_pole"
+	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+	k.objs = [pole]
+	k.empty("lamp_status", (0, 0, lamp_height))
+
+
+def _power_cable(k):
+	segments, sides = 12, 6
+	radius, sag = 0.032, 0.36
+	vertices, faces = [], []
+	for ring in range(segments + 1):
+		t = ring / segments
+		# Parallel rings keep the ends flush and the diameter fixed when Godot scales +Z (Blender -Y).
+		height = -4 * sag * t * (1 - t)
+		for side in range(sides):
+			angle = math.tau * side / sides
+			vertices.append((radius * math.cos(angle), -t, height + radius * math.sin(angle)))
+			if ring:
+				a = (ring - 1) * sides + side
+				b = (ring - 1) * sides + (side + 1) % sides
+				faces.append((a, b, b + sides, a + sides))
+	mesh = bpy.data.meshes.new("power_cable")
+	mesh.from_pydata(vertices, [], faces)
+	mesh.materials.append(k.finish("insulation", CHARCOAL))
+	for face in mesh.polygons:
+		face.use_smooth = True
+	cable = bpy.data.objects.new("power_cable", mesh)
+	bpy.context.scene.collection.objects.link(cable)
+	k.objs.append(cable)
+
+
+UNLINKED_TILT_DEG = 48.0  # matches the game camera's pitch below the horizon
+
+
+def _power_unlinked(k):
+	# Fixed tilt, not a billboard: lean the plug back so its front faces the 48-degree game camera.
+	hull = k.finish("ivory", IVORY)
+	trim = k.finish("slate", CHARCOAL)
+	k.box("plug_body", (0.50, 0.12, 0.38), (0, 0, 0.30), hull, bevel=0.07)
+	for x in (-0.15, 0.15):
+		k.box("plug_pin", (0.09, 0.12, 0.25), (x, 0, 0.59), hull, bevel=0.025)
+	k.box("plug_stem", (0.12, 0.12, 0.11), (0, 0, 0.055), trim, bevel=0.02)
+	from mathutils import Matrix
+	tilt = Matrix.Rotation(math.radians(-UNLINKED_TILT_DEG), 4, "X")
+	bpy.context.view_layer.update()  # matrix_world must include each box's location before it is baked
+	for obj in k.objs:  # bake into the mesh so the bounding box stays tight
+		obj.data.transform(tilt @ obj.matrix_world)
+		obj.matrix_world = Matrix()
+	# Pivot at the footprint centre on the ground, measured on the beveled mesh (the bevel cuts sharp corners away).
+	deps = bpy.context.evaluated_depsgraph_get()
+	verts = [v.co for o in k.objs for v in o.evaluated_get(deps).data.vertices]
+	mid_y = (min(v.y for v in verts) + max(v.y for v in verts)) / 2.0
+	lowest = min(v.z for v in verts)
+	for obj in k.objs:
+		obj.data.transform(Matrix.Translation((0.0, -mid_y, -lowest)))
+
+
+def _bed_small(k, frame, hull, trim):
+	k.box("bed_frame", (0.84, 1.68, 0.14), (0, 0, 0.19), frame)
+	for x in (-0.32, 0.32):
+		for y in (-0.70, 0.70):
+			k.box("foot", (0.13, 0.13, 0.16), (x, y, 0.08), frame)
+	k.box("headboard", (0.84, 0.12, 0.46), (0, 0.78, 0.37), frame, bevel=0.05)
+	k.box("mattress", (0.78, 1.50, 0.20), (0, -0.035, 0.35), hull, bevel=0.05)
+	k.box("pillow", (0.57, 0.32, 0.14), (0, 0.49, 0.49), hull, bevel=0.05)
+	k.box("quilt", (0.81, 0.91, 0.19), (0, -0.27, 0.385), trim, bevel=0.04)
+	k.box("fold", (0.82, 0.12, 0.20), (0, 0.19, 0.40), hull)
+
+
+def _table(k, frame, hull, trim):
+	k.box("pedestal", (0.54, 0.48, 0.08), (0, 0, 0.04), frame)
+	k.box("collar", (0.37, 0.31, 0.12), (0, 0, 0.13), trim)
+	k.box("stem", (0.30, 0.25, 0.42), (0, 0, 0.38), frame)
+	k.box("apron", (0.88, 0.66, 0.09), (0, 0, 0.58), frame)
+	k.box("edge", (1.00, 0.78, 0.08), (0, 0, 0.65), trim)
+	k.box("top", (1.02, 0.80, 0.12), (0, 0, 0.74), hull, bevel=0.04)
+
+
+def _shelf(k, frame, hull, trim):
+	for x in (-0.51, 0.51):
+		for y in (-0.18, 0.18):
+			k.box("upright", (0.09, 0.09, 1.29), (x, y, 0.645), frame)
+		for z in (0.38, 0.85):
+			k.box("brace", (0.07, 0.36, 0.08), (x, 0, z), trim)
+	for z in (0.08, 0.46, 0.84, 1.22):
+		k.box("board", (1.02, 0.41, 0.07), (0, 0, z), hull)
+	for x, z, finish in ((-0.23, 0.25, trim), (0.22, 0.25, hull), (0.22, 0.63, hull)):
+		k.box("bin", (0.41, 0.36, 0.28), (x, 0, z), finish)
+		k.box("pull", (0.14, 0.04, 0.05), (x, -0.185, z + 0.05), frame)
+	for i, height in enumerate((0.26, 0.29, 0.27, 0.24)):
+		k.box("book", (0.08, 0.23, height), (-0.39 + i * 0.09, -0.05, 0.875 + height / 2), trim)
+
+
+def _bench(k, frame, hull, trim):
+	for x in (-0.63, 0.63):
+		for y in (-0.245, 0.245):
+			k.box("leg", (0.10, 0.10, 0.60), (x, y, 0.30), frame)
+		k.box("arm", (0.12, 0.59, 0.09), (x, 0, 0.63), hull)
+		k.box("support", (0.10, 0.10, 0.52), (x, 0.245, 0.77), frame)
+		k.box("rail", (0.14, 0.56, 0.09), (x, 0, 0.35), frame)
+	for y in (-0.17, 0.10):
+		k.box("seat", (1.18, 0.25, 0.10), (0, y, 0.44), trim)
+	for z in (0.70, 0.92):
+		k.box("back", (1.18, 0.12, 0.20), (0, 0.23, z), trim)
+
+
+def _planter(k, frame, hull, trim):
+	k.box("trough", (1.18, 0.60, 0.13), (0, 0, 0.065), frame)
+	k.box("band", (1.24, 0.66, 0.09), (0, 0, 0.16), trim)
+	k.box("pot", (1.26, 0.68, 0.29), (0, 0, 0.335), hull, bevel=0.04)
+	k.box("soil", (1.13, 0.55, 0.06), (0, 0, 0.47), frame)
+	leaf = k.mat("leaf", (0.36, 0.59, 0.16))
+	bud = k.mat("bud", (0.97, 0.91, 0.68))
+	for x, y, height in ((-0.39, 0.03, 0.31), (0, -0.04, 0.44), (0.39, 0.03, 0.29)):
+		for i in range(6):
+			angle = i * math.tau / 6
+			dx, dy = math.cos(angle), math.sin(angle)
+			k.cyl("leaf", 0.105, height, (x + dx * 0.10, y + dy * 0.10, 0.56 + height * 0.17),
+				leaf, rot=(0, 0.84, angle), seg=5, r2=0, bevel=0)
+		k.cyl("stem", 0.025, height, (x, y, 0.48 + height / 2), leaf, seg=6, bevel=0)
+		for i in range(5):
+			angle = i * math.tau / 5
+			k.sphere("petal", 0.052, (x + 0.058 * math.cos(angle), y + 0.058 * math.sin(angle), 0.48 + height), bud, seg=6)
+		k.sphere("heart", 0.05, (x, y, 0.51 + height), trim, seg=6)
+
+
+def _lamp_post(k, frame, hull, trim):
+	k.box("footing", (0.54, 0.54, 0.10), (0, 0, 0.05), frame)
+	k.box("socket", (0.42, 0.42, 0.18), (0, 0, 0.18), hull)
+	k.cyl("collar", 0.14, 0.12, (0, 0, 0.31), trim, seg=12)
+	k.cyl("post", 0.08, 0.94, (0, 0, 0.81), frame, seg=12)
+	k.cyl("rim", 0.22, 0.09, (0, 0, 1.28), frame, seg=12)
+	light = k.mat("emit_lantern", (1.0, 0.78, 0.42), emit=0.65)
+	centre = (0, 0, 1.50)
+	k.cyl("lantern", 0.19, 0.38, centre, light, seg=12)
+	for x in (-0.13, 0.13):
+		for y in (-0.13, 0.13):
+			k.box("guard", (0.04, 0.04, 0.39), (x, y, centre[2]), frame, bevel=0.005)
+	k.cyl("cap", 0.26, 0.11, (0, 0, 1.72), frame, r2=0.19, seg=12)
+	k.empty("lamp_lantern", centre)
+
+
+PROPS = {"bed_small": _bed_small, "table": _table, "shelf": _shelf,
+	"bench": _bench, "planter": _planter, "lamp_post": _lamp_post}
+
+
+def _prop(k, name):
+	PROPS[name](k, k.finish("frame", CHARCOAL), k.finish("shell", IVORY), k.finish("accent", ORANGE))
+	_batch(k, *(part for part in k.objs if part.type == "MESH"))
+	mesh = k.objs[0]
+	mesh.name = name + "_body"
+	# Bake the first part's offset so the joined mesh also snaps directly to a ground slot.
+	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,
-	"habitat": _habitat, "signal_spire": _signal_spire}
+	"habitat_cottage": _home, "habitat_lodge": lambda k: _home(k, lodge=True),
+	"habitat": _habitat, "signal_spire": _signal_spire, "bulletin_board": _bulletin_board,
+	"wind_turbine": _wind_turbine, "beacon": _beacon,
+	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked}
 
 
 def build(name):
 	k = Kit()
-	BUILDERS[name](k)
+	if name in PROPS:
+		_prop(k, name)
+	else:
+		BUILDERS[name](k)
 	return k.objs
 
 

@@ -13,8 +13,6 @@ const POP_SPEED_MIN := 44.0  # minimum outward ground speed (px/s) during the po
 const POP_SPEED_MAX := 84.0  # maximum outward ground speed (px/s) during the pop arc
 const FLY_SPEED := 520.0  # magnet flight speed toward the player (px/s)
 const COLLECT_DIST := 14.0  # distance (px) at which a magnetised pickup enters inventory
-const DRAW_RADIUS := 6.0  # circle radius for fallback 2D debug draw
-const HIGHLIGHT_RADIUS := 2.0  # highlight dot radius for fallback 2D debug draw
 
 var item_id := ""
 var height := 0.0  # current pop height above ground in logic px
@@ -56,8 +54,6 @@ func _physics_process(delta: float) -> void:
 	if GameSession.menu_open:
 		return
 	step(GameClock.scaled(delta))
-	if is_visible_in_tree():
-		queue_redraw()
 
 
 ## Advances the pop arc and magnet flight by `dt` game seconds.
@@ -102,12 +98,3 @@ func _nearest_player() -> Player:
 			best = p
 			best_d = d
 	return best
-
-
-func _draw() -> void:
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.4))
-	draw_circle(Vector2.ZERO, DRAW_RADIUS, Color(0.0, 0.0, 0.0, 0.3))
-	draw_set_transform(Vector2.ZERO)
-	var col := Items.item_color(item_id)
-	draw_circle(Vector2(0.0, -DRAW_RADIUS - height), DRAW_RADIUS, col)
-	draw_circle(Vector2(-2.0, -8.0 - height), HIGHLIGHT_RADIUS, col.lightened(0.5))

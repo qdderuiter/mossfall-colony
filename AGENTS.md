@@ -1,5 +1,7 @@
 # Planet Colony Survivor
 
-Read [COLLABORATION.md](COLLABORATION.md) first. Check [open issues](https://github.com/qdderuiter/planet-colony-survivor/issues) in P1, P2, P3 order, then by numeric sequence. Follow the first ready ticket's routing. If delegated one ticket, read only that issue and the linked sections in the delegate reading list. Never search `.agent-workspaces/` because it contains other agents' checkouts.
-
-Run Godot 4.8.0 imports, headless tests, and Blender `.glb` exports in **GitHub Actions CI first** (push your branch / open the PR — `ubuntu-latest` is free on this public repo and runs in parallel). Use `powershell -NoProfile -File tools/local-compute.ps1` only for local playtesting, hardware FPS/visual checks (`#283`), final visual sign-off, or debugging a CI failure. Its machine-wide lock and 80% resource cap keep local runs from overloading the owner's PC. Attach the ticket's [PR evidence](COLLABORATION.md#pull-request-images) before review or merge.
+- Simulation runs in a hidden 2D `Logic` layer; visuals render in 3D. Keep pixel-to-metre conversion in `scripts/world/space.gd`.
+- GDScript (Godot 4.8): use explicit types for values read from untyped Dictionaries (`:=` cannot infer them). Use typed vars, params, returns, and signals.
+- Keep sprite-sheet layout changes synced across `Items`, `World`, `ColonistSprite`, `hud.gd`, and sheet-size tests.
+- Run `python tools/lint_repo.py` for style, `.uid`/`.import`, header, and doc hygiene checks.
+- Coordinating tickets? See [dispatch rules](docs/coordinator.md). For assets, see [art direction](docs/art-direction/README.md).

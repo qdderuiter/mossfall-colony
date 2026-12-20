@@ -2,8 +2,6 @@ class_name GameSettings
 ## Player settings, saved to user://settings.cfg and applied on startup.
 
 const PATH := "user://settings.cfg"
-const STORAGE_RADIUS_MIN := 6  # cells
-const STORAGE_RADIUS_MAX := 20  # cells
 const BUS_MASTER := "Master"
 const BUS_MUSIC := "Music"
 const BUS_AMBIENCE := "Ambience"
@@ -19,13 +17,12 @@ static var sfx_volume: float = 0.8
 static var fullscreen: bool = true
 static var vsync: bool = true
 static var always_names: bool = false  # keep name tags of everything near the camera on screen (key N)
+static var show_fps: bool = false  # F3 FPS and frame-time readout
 static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
-static var storage_radius := 10:  # cells around a new building whose crates and silos help pay for it
-	set(value):
-		storage_radius = clampi(value, STORAGE_RADIUS_MIN, STORAGE_RADIUS_MAX)
+static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
 
 
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
@@ -59,13 +56,14 @@ static func load_and_apply() -> void:
 		fullscreen = cfg.get_value("display", "fullscreen", fullscreen)
 		vsync = cfg.get_value("display", "vsync", vsync)
 		always_names = cfg.get_value("ui", "always_names", always_names)
+		show_fps = cfg.get_value("ui", "show_fps", show_fps)
 		floating_numbers = cfg.get_value("ui", "floating_numbers", floating_numbers)
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
 		alert_chime = cfg.get_value("alerts", "chime", alert_chime)
 		adjacent_handoff = cfg.get_value("game", "adjacent_handoff", adjacent_handoff)
-		storage_radius = cfg.get_value("game", "storage_radius", storage_radius)
+		buildings_placed = cfg.get_value("game", "buildings_placed", buildings_placed)
 	apply()
 
 
@@ -92,9 +90,10 @@ static func save() -> void:
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("display", "vsync", vsync)
 	cfg.set_value("ui", "always_names", always_names)
+	cfg.set_value("ui", "show_fps", show_fps)
 	cfg.set_value("ui", "floating_numbers", floating_numbers)
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
-	cfg.set_value("game", "storage_radius", storage_radius)
+	cfg.set_value("game", "buildings_placed", buildings_placed)
 	cfg.save(PATH)

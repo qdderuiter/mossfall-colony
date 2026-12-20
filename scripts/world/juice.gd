@@ -106,11 +106,6 @@ func active_chunk_count() -> int:
 	return _chunk_active
 
 
-## Colour assigned to active chunk `index` (for tests).
-func chunk_color_at(index: int) -> Color:
-	return _chunk_color[index] if index >= 0 and index < _chunk_active else Color.BLACK
-
-
 ## Position (3D metres) of active chunk `index` (for tests).
 func chunk_position_at(index: int) -> Vector3:
 	return _chunk_pos[index] if index >= 0 and index < _chunk_active else Vector3.ZERO
@@ -509,6 +504,10 @@ static func _flat_mesh(pts: Array[Vector3], faces: Array) -> ArrayMesh:
 		norms.append(n)
 		norms.append(n)
 		norms.append(n)
+	return _triangle_mesh(verts, norms)
+
+
+static func _triangle_mesh(verts: PackedVector3Array, norms: PackedVector3Array) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -529,10 +528,4 @@ static func _make_disc_mesh(segments: int) -> ArrayMesh:
 		verts.append(Vector3(cos(a0), 0.0, sin(a0)))
 		for j in 3:
 			norms.append(Vector3.UP)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = norms
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return _triangle_mesh(verts, norms)

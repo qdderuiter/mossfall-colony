@@ -100,18 +100,18 @@ func check_by_hand() -> void:
 static func spire_requirements() -> Dictionary:
 	var acc := {"seconds": {}, "raw": {}}
 	for item: String in SignalSpire.NEEDS:
-		_expand(item, float(SignalSpire.NEEDS[item]), acc)
+		expand(item, float(SignalSpire.NEEDS[item]), acc)
 	return acc
 
 
-static func _expand(item: String, qty: float, acc: Dictionary) -> void:
+static func expand(item: String, qty: float, acc: Dictionary) -> void:
 	for rid: String in Recipes.RECIPES:
 		var r: Dictionary = Recipes.RECIPES[rid]
 		if r.out.has(item):
 			var batches: float = qty / r.out[item]
 			acc.seconds[r.machine] = acc.seconds.get(r.machine, 0.0) + batches * r.time
 			for need: String in r["in"]:
-				_expand(need, batches * r["in"][need], acc)
+				expand(need, batches * r["in"][need], acc)
 			return
 	acc.raw[item] = acc.raw.get(item, 0.0) + qty
 
@@ -331,6 +331,7 @@ func run_meteors() -> void:
 		var world: World = main.world
 		var day := Weather.first_day_of(s, "meteor_shower")
 		var cell := world.spawn_meteor(int(Weather.start_hour("meteor_shower", day)))
+		world.land_meteor()
 		var pod := world.find_building("crash_pod")
 		var ok: bool = cell.x >= 0 and world.deposit_at(cell).get("meteor", false) and pod != null and Vector2(cell).distance_to(Vector2(pod.cell)) <= float(World.METEOR_RADIUS_MAX) + 3.0
 		failed += 0 if ok else 1

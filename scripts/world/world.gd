@@ -27,15 +27,22 @@ signal goal_event(event: String, n: int)
 ## A weather event (see Weather.EVENTS) began or ran its course.
 signal weather_started(id: String)
 signal weather_ended(id: String)
+signal meteor_landed(cell: Vector2i)  # a fall is over: the deposit and its crater are there
+signal craters_changed
+## A colony log goal was finished (not while an old save is loaded).
+signal goal_finished
+## A deposit was pinged by a scan. Hook for the scanner pulse (#223) to emit.
+signal scanned(cell: Vector2i)
 
 const TILE := 64
 const WATER_SOURCE := 0
-const SAVE_VERSION := 5  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid); older versions still load
+const SAVE_VERSION := 6  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid, 5 no meteor craters); older versions still load
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
 const GIFT_SPREAD := 28.0  # px between gifted pickups that did not fit in the pod
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
 const METEOR_RADIUS_MAX := 9
 const METEOR_TRIES := 60  # random spots tried before scanning the rings
+const METEOR_FALL_SECONDS := 2.0  # real time from first sight to impact, so it can be seen at any game speed
 const NEIGHBOURS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 ## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
 ## drawn at the colonist's scale. Trees: render pixels x 0.4 = world pixels.
@@ -55,7 +62,6 @@ const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 ## Sub-cell offsets in world px, indexed by a deposit's `jitter`, so sprites never line up on the grid.
 const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3), Vector2(5, 7),
 	Vector2(-6, -7), Vector2(11, 5), Vector2(-3, 8), Vector2(7, -8)]
-const RESOURCE_SHADER := preload("res://scripts/world/resource_sprite.gdshader")
 
 @export var objects_parent: Node2D  # y-sorted node shared with players
 
@@ -77,9 +83,12 @@ var weather_seen := {}  # event id -> how many times it ran its course (saved)
 var _weather_active: Array[String] = []
 var _rain_hour := -1  # last whole game hour whose rain has been delivered; -1 = not looked yet
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
+var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
+var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the air (not saved: it falls again)
 var colony := Colony.new()
 var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
+var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
@@ -101,13 +110,14 @@ func build(p_gen: WorldGen) -> void:
 		_variant_rank[type] = _rank_variants(TREE_SHEET if tree else DEPOSIT_SHEET, \
 			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
 
-	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset(), true)
-	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset(), false)
+	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
+	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset())
 
 	for c in gen.deposits:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
 	forage.setup(self)
+	fauna.setup(self)
 
 
 func _exit_tree() -> void:
@@ -169,6 +179,14 @@ func discover_fish(item: String) -> void:
 		fish_discovered.emit(item)
 
 
+## Name tag of the deposit at `cell`, e.g. "Iron deposit (rich)". Trees have no purity.
+func deposit_label(cell: Vector2i) -> String:
+	var type: String = gen.deposits[cell].type
+	if Items.is_tree(type):
+		return Items.deposit_name(type)
+	return "%s (%s)" % [Items.deposit_name(type), gen.purity_at(cell)]
+
+
 ## One hit on a deposit. Returns the item it drops, or "" if nothing is there.
 func hit_deposit(cell: Vector2i) -> String:
 	var d: Dictionary = gen.deposits.get(cell, {})
@@ -191,7 +209,9 @@ func _process(delta: float) -> void:
 	power.update(buildings.values(), GameClock.scaled(delta))
 	colony.update()
 	forage.update()
+	fauna.step(GameClock.scaled(delta), get_tree().get_nodes_in_group("players"))
 	_track_weather()
+	_track_fall(delta)
 	_track_rain()
 	if terrain_view:
 		var light := GameClock.daylight()
@@ -225,9 +245,16 @@ func _track_weather() -> void:
 	for id in now:
 		if not id in _weather_active:
 			if id == "meteor_shower":
-				spawn_meteor(int(Weather.event_start(Weather.world_seed, id, GameClock.absolute_hours())))
+				_drop_shower_meteor()
 			weather_started.emit(id)
 	_weather_active = now
+
+
+## Starts the fall of the shower that is on, unless its meteor already left a crater.
+func _drop_shower_meteor() -> void:
+	var salt := int(Weather.event_start(Weather.world_seed, "meteor_shower", GameClock.absolute_hours()))
+	if not salt in craters.values():
+		spawn_meteor(salt)
 
 
 ## Once per game hour, rain tops up everything that takes water. Not saved: a load starts at its own hour.
@@ -262,14 +289,16 @@ func snapshot() -> Dictionary:
 			drops.append(p.to_save())
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
+		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
-		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(),
+		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list(), "craters": _crater_list()},
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "fauna": fauna.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
-## A meteor lands: a rare-mineral deposit on a free cell 5 to 9 cells from the colony centre (the crash pod).
+## A meteor starts to fall towards a free cell 5 to 9 cells from the colony centre (the crash pod). The
+## rare-mineral deposit and its crater appear when it lands, METEOR_FALL_SECONDS later (`land_meteor`).
 ## The spot and mineral follow from the world seed and `salt` (the event's start hour), so a run repeats.
 ## Returns the cell, or (-1, -1) when nothing fits.
 func spawn_meteor(salt: int) -> Vector2i:
@@ -297,8 +326,53 @@ func spawn_meteor(salt: int) -> Vector2i:
 			if spot.x >= 0:
 				break
 	if spot.x >= 0:
-		_put_meteor(spot, type, Items.DEPOSITS[type].hits, rng.randi_range(0, WorldGen.JITTER_COUNT - 1))
+		_falling = {"cell": spot, "type": type, "jitter": rng.randi_range(0, WorldGen.JITTER_COUNT - 1),
+			"salt": salt, "left": METEOR_FALL_SECONDS}
 	return spot
+
+
+## The meteor in the air as {cell, progress 0..1}, or {}.
+func falling_meteor() -> Dictionary:
+	if _falling.is_empty():
+		return {}
+	return {"cell": _falling.cell, "progress": 1.0 - float(_falling.left) / METEOR_FALL_SECONDS}
+
+
+## Ends the fall now: the deposit and the crater appear on the target cell.
+func land_meteor() -> void:
+	if _falling.is_empty():
+		return
+	var meteor := _falling
+	_falling = {}
+	var cell: Vector2i = meteor.cell
+	if not _meteor_fits(cell):  # built over during the fall: it comes down somewhere else
+		spawn_meteor(meteor.salt)
+		return
+	_put_meteor(cell, meteor.type, Items.DEPOSITS[meteor.type].hits, meteor.jitter)
+	craters[cell] = meteor.salt
+	craters_changed.emit()
+	meteor_landed.emit(cell)
+
+
+func _track_fall(delta: float) -> void:
+	if _falling.is_empty() or GameClock.is_paused():
+		return
+	_falling.left -= delta
+	if _falling.left <= 0.0:
+		land_meteor()
+
+
+func _crater_list() -> Array:
+	return craters.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, craters[c]])
+
+
+## Replaces the craters with the saved [x, y, salt] rows (old saves have none) and drops any meteor in the air.
+func _restore_craters(list: Array) -> void:
+	_falling = {}
+	craters.clear()
+	for row: Array in list:
+		craters[Vector2i(int(row[0]), int(row[1]))] = int(row[2])
+	craters_changed.emit()
 
 
 func _meteor_fits(c: Vector2i) -> bool:
@@ -308,6 +382,7 @@ func _meteor_fits(c: Vector2i) -> bool:
 ## Puts one meteor deposit on `c` (a big, rare one) and tells the views.
 func _put_meteor(c: Vector2i, type: String, hits: int, jitter: int) -> void:
 	gen.deposits[c] = {"type": type, "hits": hits, "size": 2, "jitter": jitter, "meteor": true}
+	gen.purity.erase(c)  # a meteor is normal, whatever was mined out here before
 	_meteors[c] = true
 	_set_deposit_tile(c)
 	terrain_view.update_deposit(c)
@@ -359,6 +434,7 @@ func restore(d: Dictionary) -> void:
 	if goals != null:
 		goals.paused = true  # putting buildings back must not tick goals or pay rewards
 	power.defer = true  # networks are worked out once, after every building is back
+	gen.flat_purity = not bool(d.get("purity", false))
 	for b: Building in buildings.values().duplicate():
 		remove_building(b.cell)
 	colony.from_save({})
@@ -375,12 +451,14 @@ func restore(d: Dictionary) -> void:
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)
 	_restore_meteors(d.get("weather", {}).get("meteors", []))
+	_restore_craters(d.get("weather", {}).get("craters", []))
 	forage.from_save(d.get("forage", []))  # older saves have none: all plants are fresh
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
+	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
 	power.defer = false
 	power.legacy_shared_grid = bool(d.get("legacy_shared_grid", int(d.get("version", 1)) < 5))  # old saves keep one shared grid
 	power.rebuild(buildings.values())
@@ -393,6 +471,9 @@ func restore(d: Dictionary) -> void:
 			weather_seen[id] = int(saved_seen[id])
 	_rain_hour = -1
 	_weather_active = Weather.active_now()  # a save made mid-storm resumes it without a second start
+	# A meteor in the air is not saved, so it falls again. Saves without the craters key had theirs land at once.
+	if "meteor_shower" in _weather_active and d.get("weather", {}).has("craters"):
+		_drop_shower_meteor()
 	colony.from_save(d.get("colony", {}))
 	if d.has("pickups"):
 		_restore_pickups(d.pickups)
@@ -461,8 +542,13 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 			return "Can't build on water"
 		if _occupied.has(c):
 			return "Something is already here"
+		if fauna.animal_at(c) != null:
+			return "An animal is standing there"
 	if Buildings.is_unique(id) and find_building(id) != null:
 		return "Only one spire"
+	var limit := Buildings.max_of(id)
+	if limit > 0 and buildings.values().filter(func(b: Building) -> bool: return b.id == id).size() >= limit:
+		return "Only %d of these can stand" % limit
 	if not Buildings.is_unlocked(id, seen_items):
 		return Buildings.unlock_hint(id, seen_items)
 	for c in cells:
@@ -499,6 +585,8 @@ func upgrade_error(b: Building) -> String:
 			return "Something is already here"
 		if gen.deposits.has(c):
 			return "Clear the deposit first"
+		if fauna.animal_at(c) != null:
+			return "An animal is standing there"
 		var rect := Rect2(center_of(c) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
 		for p in get_tree().get_nodes_in_group("players"):
 			if rect.has_point(p.global_position):
@@ -595,7 +683,11 @@ func remove_building(cell: Vector2i) -> Building:
 		_set_deposit_tile(b.cell)
 		terrain_view.update_deposit(b.cell)
 	building_removed.emit(b)
+	b.collision_layer = 0
+	b.collision_mask = 0
 	b.queue_free()
+	if b.get_parent() != null:
+		b.get_parent().remove_child(b)  # drop its StaticBody2D from physics right away
 	return b
 
 
@@ -635,21 +727,12 @@ func _erase_resource(c: Vector2i) -> void:
 	tree_layer.erase_cell(c)
 
 
-## One y-sorted layer of rendered sprites; deposits and trees differ in scale and ground handling.
-func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet, baked_ground: bool) -> TileMapLayer:
+## One layer of deposit or tree tiles. The Logic layer is hidden, so they exist for their collision shapes.
+func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet) -> TileMapLayer:
 	var layer := TileMapLayer.new()
 	layer.name = layer_name
-	layer.y_sort_enabled = true
 	layer.scale = Vector2.ONE * layer_scale
-	layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	layer.tile_set = ts
-	var mat := ShaderMaterial.new()
-	mat.shader = RESOURCE_SHADER
-	mat.set_shader_parameter("baked_ground", baked_ground)
-	mat.set_shader_parameter("cell_h", DEPOSIT_CELL.y if baked_ground else TREE_CELL.y)
-	mat.set_shader_parameter("ground", DEPOSIT_ANCHOR.y if baked_ground else TREE_ANCHOR.y)
-	mat.set_shader_parameter("reach_px", 45.0 if baked_ground else 70.0)
-	layer.material = mat
 	(objects_parent if objects_parent else self).add_child(layer)
 	return layer
 
@@ -692,7 +775,7 @@ func _make_deposit_tileset() -> TileSet:
 	for k in 8:
 		var dir := Vector2.from_angle(k * TAU / 8.0)
 		blob.append(dir * Vector2(120, 80) + Vector2(0, DEPOSIT_GROUND_DROP - 16))
-	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, DEPOSIT_ANCHOR, blob, DEPOSIT_GROUND_DROP, DEPOSIT_SCALE)
+	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, blob, DEPOSIT_SCALE)
 	return ts
 
 
@@ -705,19 +788,18 @@ func _make_tree_tileset() -> TileSet:
 	for k in 8:
 		var dir := Vector2.from_angle(k * TAU / 8.0)
 		trunk.append(dir * Vector2(30, 20) + Vector2(0, GROUND_DROP))
-	_tree_source_id = _add_sheet(ts, TREE_SHEET, Items.TREE_SHEET.size(), TREE_CELL, TREE_ANCHOR, trunk, GROUND_DROP, RES_SCALE)
+	_tree_source_id = _add_sheet(ts, TREE_SHEET, Items.TREE_SHEET.size(), TREE_CELL, trunk, RES_SCALE)
 	return ts
 
 
 ## Adds one sheet (columns = types, rows = variants) as an atlas source.
-## Each tile is shifted so the rendered ground point lands just below the cell centre.
-## Alternative tile j is the same sprite moved by JITTERS[j] (world px, converted by the layer scale).
-func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, anchor: Vector2i, shape: PackedVector2Array, ground_drop: int, layer_scale: float) -> int:
+## Alternative tile j is the same tile with its collision shape moved towards JITTERS[j] (world px, converted
+## by the layer scale).
+func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, shape: PackedVector2Array, layer_scale: float) -> int:
 	var src := TileSetAtlasSource.new()
 	src.texture = tex
 	src.texture_region_size = cell
 	var id := ts.add_source(src)
-	var origin := Vector2i(0, anchor.y - cell.y / 2 - ground_drop)
 	for col in cols:
 		for row in Items.VARIANTS:
 			var coords := Vector2i(col, row)
@@ -727,8 +809,6 @@ func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, anchor: 
 					src.create_alternative_tile(coords, j)
 				var off := JITTERS[j] / layer_scale  # render px
 				var td := src.get_tile_data(coords, j)
-				td.texture_origin = origin - Vector2i(off)  # positive origin moves the sprite up/left
-				td.y_sort_origin = ground_drop + int(off.y)
 				td.add_collision_polygon(0)
 				var moved := PackedVector2Array()
 				for pt in shape:
