@@ -198,7 +198,7 @@ func update_machine_loops() -> void:
 	if world == null or listener == null:
 		return
 	var candidates: Array[Dictionary] = []
-	for b: Building in world.buildings:
+	for b: Building in world.buildings.values():
 		var center := Vector2(b.cell) + Vector2(b.size) * 0.5
 		candidates.append({"id": b.id, "cell": center})
 	var listener_cell := listener.global_position / float(World.TILE)
