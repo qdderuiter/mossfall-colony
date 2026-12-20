@@ -78,6 +78,42 @@ func _check_power_pole(model: Node3D, box: AABB) -> void:
 	check(lamps == 1, "pole has one emissive status surface for runtime recolouring")
 
 
+const HOME_PROPS := ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
+const LODGE_SLOTS := {"bed_small": "slot_bed", "table": "slot_table", "shelf": "slot_shelf"}
+const MAX_HABITAT_DRAW_RATIO := 1.5
+
+
+func _check_home_prop(model: Node3D, id: String, box: AABB, habitat_slots: int) -> void:
+	var stats := _lod_stats(model)
+	check(model.find_child(id + "_body", true, false) is MeshInstance3D, id + " has its body mesh")
+	check(is_zero_approx(box.position.y) and is_zero_approx(box.get_center().x)
+		and is_zero_approx(box.get_center().z), id + " ground pivot at footprint centre")
+	check(stats.slots <= habitat_slots * MAX_HABITAT_DRAW_RATIO, id + " within 1.5x habitat surface draws")
+	if id == "lamp_post":
+		check(stats.features.has("lamp_lantern") and stats.features.has("emit_lantern"), "lantern light and emission hooks")
+	if not LODGE_SLOTS.has(id):
+		check(maxf(box.size.x, box.size.z) <= Space.CELL_M, id + " fits one decor cell")
+
+
+func _check_lodge_furniture(lodge: Node3D) -> void:
+	var half_size := Vector2(Buildings.size_of("lodge", 0)) * Space.CELL_M / 2.0
+	var floor_rect := Rect2(-half_size, 2.0 * half_size)
+	var occupied: Array[Rect2] = []
+	for id: String in LODGE_SLOTS:
+		var slot := lodge.find_child(LODGE_SLOTS[id], true, false) as Node3D
+		if slot == null:
+			continue  # Missing anchors are reported by _check_home_tier.
+		var prop := ModelLoader.instance("res://assets/models/buildings/%s.glb" % id)
+		slot.add_child(prop)
+		var bounds: AABB = _lod_stats(prop).bounds
+		var footprint := Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z)
+		check(floor_rect.encloses(footprint), id + " fits its Lodge slot")
+		for other in occupied:
+			check(not other.intersects(footprint), id + " clears adjacent furniture")
+		occupied.append(footprint)
+		prop.free()
+
+
 func _check_home_tier(model: Node3D, id: String, habitat_slots: int) -> void:
 	var stats := _lod_stats(model)
 	var bounds: AABB = stats.bounds
@@ -85,7 +121,7 @@ func _check_home_tier(model: Node3D, id: String, habitat_slots: int) -> void:
 	check(bounds.position.x >= -half_size.x and bounds.end.x <= half_size.x
 		and bounds.position.z >= -half_size.y and bounds.end.z <= half_size.y
 		and is_zero_approx(bounds.position.y), id + " grounded inside its centred footprint")
-	check(stats.slots <= habitat_slots * 1.5, id + " within 1.5x habitat surface draws")
+	check(stats.slots <= habitat_slots * MAX_HABITAT_DRAW_RATIO, id + " within 1.5x habitat surface draws")
 	var door := model.find_child("door", true, false) as MeshInstance3D
 	var centre: Vector3 = door.global_transform * door.get_aabb().get_center() if door != null else Vector3.ZERO
 	if id == "habitat_lodge":
@@ -192,6 +228,8 @@ func _test_models() -> void:
 	for b: String in Buildings.DEFS:
 		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
+	for prop: String in HOME_PROPS:
+		paths.append("res://assets/models/buildings/%s.glb" % prop)
 	paths.append("res://assets/models/buildings/habitat_cottage.glb")
 	paths.append("res://assets/models/buildings/habitat_lodge.glb")
 	paths.append("res://assets/models/buildings/power_cable.glb")
@@ -215,6 +253,10 @@ func _test_models() -> void:
 			_check_building_detail(m, box, id)
 		elif id in ["habitat_cottage", "habitat_lodge"]:
 			_check_home_tier(m, id, habitat_slots)
+			if id == "habitat_lodge":
+				_check_lodge_furniture(m)
+		elif id in HOME_PROPS:
+			_check_home_prop(m, id, box, habitat_slots)
 		elif id == "power_pole":
 			_check_power_pole(m, box)
 		elif id == "power_cable":
