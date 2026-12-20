@@ -2,7 +2,7 @@
 
 Status: done (issue #64). Kept as the reference for the 2D-logic / 3D-view split.
 
-Approved by Quinten after the spike (`spike3d/`, 2026-12-11). Written by Opus, implemented by Sonnet. One branch and one merge-commit PR per phase.
+Approved by Quinten after the spike (2026-12-11, removed in #454). Written by Opus, implemented by Sonnet. One branch and one merge-commit PR per phase.
 
 ## Principles
 - Game logic stays 2D: `WorldGen`, `Items`, `Buildings`, `Inventory`, `PowerGrid`, `GameClock`, cells and px positions (`World.TILE = 64`). Only presentation becomes 3D.
@@ -17,7 +17,7 @@ Approved by Quinten after the spike (`spike3d/`, 2026-12-11). Written by Opus, i
 3. Palette: Filmic or ACES, exposure ~1.1, saturation ~1.15, ambient 0.3, no fog; one shared `world_env.tres`.
 4. Port `deposit_ground()` and `tufts()` into `terrain3d.gdshader` (fed by `deposit_tex`).
 5. Re-export the colonist with recolour slots (suit, visor, accent).
-Acceptance on seed 42 pairs (jungle, shore, plains, highlands; day and dusk): crowns read as leaf clumps, mean luminance/saturation within 10% of 2D (`tools/compare_palette.py`), rock/iron/copper/coal recognisable, soil rings and tufts present, nothing pure black or blown out, Quinten says "at least as nice as 2D" for trees and water. One iteration allowed; if it still fails, fall back to fixing 2D. Also stress=1 on Quinten's PC: p95 <= 16.7 ms at 1080p.
+Acceptance on seed 42 pairs (jungle, shore, plains, highlands; day and dusk): crowns read as leaf clumps, mean luminance/saturation within 10% of 2D (`tools/compare_palette.py`), rock/iron/copper/coal recognisable, soil rings and tufts present, nothing pure black or blown out, Quinten says "at least as nice as 2D" for trees and water. One iteration allowed; if it still fails, fall back to fixing 2D. Also `tests/perf_report.tscn` `stress=1` on Quinten's PC: p95 <= 16.7 ms at 1080p.
 
 ## Architecture
 - `main.tscn` becomes Node3D: World, Objects, Sun (DirectionalLight3D), WorldEnvironment, CameraRig (ortho, pitch -48, size from zoom, follows player 1, clamped), HUD CanvasLayer unchanged.

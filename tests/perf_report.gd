@@ -5,6 +5,8 @@ extends Node
 ##   godot --headless --path . res://tests/perf_report.tscn -- seed=42 [out=/tmp/perf.json] [colony=1]
 ## hart=1 stands the player beside a Luminant Hart; harts=0 removes every animal (for with/without frame times).
 ## meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
+## colony=1 builds the reference colony. stress=1 does too and adds STRESS_COUNT trees and rocks round the player. For frame and load
+## times pass --resolution 1920x1080 --disable-vsync and frames=600; the run waits WARMUP_FRAMES before sampling.
 ## tests/screenshot.gd calls PerfReport.collect() with perf=1 for the real Forward+ numbers (lavapipe).
 
 const MONITORS := {
@@ -32,7 +34,13 @@ const LOD_MODELS := [
 	"buildings/refinery", "buildings/grow_dome", "buildings/silo",
 ]
 const MODEL_PATH := "res://assets/models/%s.glb"
-const MEADOW_WARMUP := 45  # frames before timing the steady view
+const WARMUP_FRAMES := 45  # frames before timing the steady view, so shader compiles are not sampled
+const STRESS_COUNT := 5000  # extra MultiMesh instances, about a full map of props
+const STRESS_TREE_SHARE := 0.8  # the rest are rocks
+const STRESS_HALF_EXTENT := Vector2(14.0, 12.0)  # metres round the player, roughly the 1080p view
+const STRESS_SEED := 99
+const FRAME_PERCENTILE := 0.95
+const SCREENSHOT_TOOL := preload("res://tests/screenshot.gd")
 
 var args := {}
 var _far_scenes: Array[PackedScene] = []  # Hold the temporary cache entries until the report finishes.
@@ -51,6 +59,8 @@ func _ready() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
+	await get_tree().process_frame
+	var load_ms := Time.get_ticks_msec()  # engine start to the first frame of a playable run
 	var batch := {}
 	if args.get("hart") == "1":
 		var p: Player = main.get_node("Logic/Objects/Player1")
@@ -60,15 +70,28 @@ func _ready() -> void:
 		main.world.fauna.animals.clear()
 		main.fauna_view.queue_free()
 	if args.get("meadow") == "1":
-		await get_tree().process_frame
 		batch = _focus_meadow(main)
-		for i in MEADOW_WARMUP:
-			await get_tree().process_frame
+	var stress: bool = args.get("stress") == "1"
+	if stress or args.get("colony") == "1":
+		SCREENSHOT_TOOL.place_colony(main.world, main.get_node("Logic/Objects/Player1"))
+	if stress:
+		_add_stress(main)
+	for i in WARMUP_FRAMES:
+		await get_tree().process_frame
 	var frames := maxi(1, int(args.get("frames", "10")))
+	var times := PackedFloat32Array()
 	var start := Time.get_ticks_usec()
+	var last := start
 	for i in frames:
 		await get_tree().process_frame
-	var report := collect(main, (Time.get_ticks_usec() - start) / USEC_PER_MS / frames)
+		var now := Time.get_ticks_usec()
+		times.append((now - last) / USEC_PER_MS)
+		last = now
+	var report := collect(main, (last - start) / USEC_PER_MS / frames)
+	times.sort()
+	report["frame_ms_p95"] = times[ceili(frames * FRAME_PERCENTILE) - 1]  # nearest-rank percentile
+	report["load_ms"] = load_ms
+	report["window"] = str(get_viewport().get_visible_rect().size)
 	if not batch.is_empty():
 		report["meadow_batch"] = batch
 	if args.has("shot"):
@@ -80,6 +103,31 @@ func _ready() -> void:
 		var f := FileAccess.open(args.out, FileAccess.WRITE)
 		f.store_string(text)
 	get_tree().quit()
+
+
+## A full map's worth of props in view, so later runs compare the same heavy scene.
+func _add_stress(main: Node) -> void:
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = STRESS_SEED
+	var centre := Space.to_3d(player.global_position)
+	var trees := int(STRESS_COUNT * STRESS_TREE_SHARE)
+	for entry: Array in [["trees/tree_jungle_lod", trees], ["deposits/rock", STRESS_COUNT - trees]]:
+		var model := (load(MODEL_PATH % entry[0]) as PackedScene).instantiate()
+		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mi.mesh
+			mm.instance_count = entry[1]
+			for i in mm.instance_count:
+				var offset := Vector3(rng.randf_range(-STRESS_HALF_EXTENT.x, STRESS_HALF_EXTENT.x), 0.0,
+					rng.randf_range(-STRESS_HALF_EXTENT.y, STRESS_HALF_EXTENT.y))
+				var turn := Basis(Vector3.UP, rng.randf() * TAU)
+				mm.set_instance_transform(i, Transform3D(turn, centre + offset) * mi.transform)
+			var node := MultiMeshInstance3D.new()
+			node.multimesh = mm
+			main.add_child(node)
+		model.free()
 
 
 ## Count all species together, excluding the more coarsely batched edge stones and blossoms.
