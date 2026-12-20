@@ -122,7 +122,16 @@ func _test_world_map() -> void:
 	m_ev.action = "toggle_world_map"
 	m_ev.pressed = true
 	hud._unhandled_input(m_ev)
-	check(wm.is_open and wm.visible, "M opens the full world map")
+	check(wm.is_open and wm.visible and GameSession.map_open, "M opens the full world map and locks movement")
+	var p1: Player = main.get_node("Logic/Objects/Player1")
+	var start_pos := p1.global_position
+	GameClock.set_speed_index(1)
+	Input.action_press("p1_right")
+	for _i in 6:
+		await get_tree().physics_frame
+	Input.action_release("p1_right")
+	GameClock.set_speed_index(0)
+	check(p1.global_position.is_equal_approx(start_pos), "pan keys do not walk the player while WorldMap is open")
 
 	wm.set_zoom(0.2)
 	check(is_equal_approx(wm.zoom, 1.0), "zoom clamps at 1.0x minimum")
@@ -142,7 +151,7 @@ func _test_world_map() -> void:
 	esc_ev.pressed = true
 	main.pause_menu._unhandled_input(esc_ev)
 	hud._unhandled_input(esc_ev)
-	check(not wm.is_open and not main.pause_menu.is_open, "Esc closes WorldMap without opening PauseMenu")
+	check(not wm.is_open and not GameSession.map_open and not main.pause_menu.is_open, "Esc closes WorldMap, unlocks movement, and does not open PauseMenu")
 
 	main.queue_free()
 	await get_tree().process_frame

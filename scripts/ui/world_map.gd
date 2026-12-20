@@ -47,6 +47,7 @@ func open(p_world: World, p_player: Player, p_tex: ImageTexture = null) -> void:
 			texture = ImageTexture.create_from_image(img)
 	is_open = true
 	visible = true
+	GameSession.map_open = true
 	_clamp_pan()
 	queue_redraw()
 
@@ -55,6 +56,12 @@ func close() -> void:
 	is_open = false
 	visible = false
 	_dragging = false
+	GameSession.map_open = false
+
+
+func _exit_tree() -> void:
+	if is_open:
+		GameSession.map_open = false
 
 
 func toggle(p_world: World, p_player: Player, p_tex: ImageTexture = null) -> void:
