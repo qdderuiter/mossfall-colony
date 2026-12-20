@@ -1,0 +1,340 @@
+extends "res://tests/test_base.gd"
+## HUD names, help, top bar, status lamps, name tags and beacons.
+
+
+func run() -> bool:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	await _test_hud_names(main)
+	main.queue_free()
+	await get_tree().process_frame
+	await _test_always_names()
+	await _test_beacons()
+	return true
+
+
+const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
+
+
+## Status lamps above machines (#368): 18-cell cap, single MultiMesh batch, distinct shapes, blue OUTPUT_FULL, <= 1s update, zero node allocations.
+func _test_status_lamps(main: Node) -> void:
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	check(lamps != null, "main wires StatusLamps")
+	check(StatusLamps.MAX_RADIUS_CELLS == 18.0, "status lamps are limited to 18 cells")
+	check(lamps.get_child_count() == 1 and lamps.batch_node() is MultiMeshInstance3D, "status lamps use one batched MultiMeshInstance3D draw")
+
+	var shapes := {}
+	var tiles := {}
+	var all_states := [
+		Building.State.RUNNING,
+		Building.State.NO_INPUT,
+		Building.State.OUTPUT_FULL,
+		Building.State.NO_POWER,
+		Building.State.IDLE,
+	]
+	for st: Building.State in all_states:
+		shapes[StatusLamps.state_shape(st)] = true
+		tiles[StatusLamps.state_tile(st)] = true
+	check(shapes.size() == 5 and tiles.size() == 5, "all five lamp states have distinct shapes and atlas tiles")
+	var out_col := StatusLamps.state_color(Building.State.OUTPUT_FULL)
+	check(out_col.b > out_col.r and out_col.b > out_col.g, "OUTPUT_FULL lamp colour is blue (not red)")
+
+	var prev_zoom: float = main.camera.zoom
+	var prev_base_zoom: float = main.camera.base_zoom
+	var prev_ratio := world.power.ratio
+	var prev_speed := GameClock.speed_index
+	GameClock.set_speed_index(1)
+	main.camera.base_zoom = 1.25
+	main.camera.snap_to_target()
+
+	var focus_cell := world.cell_of(main.camera.focus_px())
+	var near_cell := _free_cell_near(world, focus_cell + Vector2i(3, 0), [])
+	var far_cell := _free_cell_near(world, focus_cell + Vector2i(24, 0), [near_cell])
+	var near_sm := world.place_building("smelter", near_cell) as Machine
+	var far_sm := world.place_building("smelter", far_cell) as Machine
+	world.power.ratio = 1.0
+	near_sm.recipe = ""
+	lamps.refresh()
+
+	check(lamps.lamp_state_for(near_sm) == Building.State.IDLE, "lamp shows nearby machine within 18 cells")
+	check(lamps.lamp_state_for(far_sm) == -1, "lamp skips machine beyond 18 cells")
+	check(lamps.batch_node().visible and main.camera.zoom == 1.25, "lamps are visible at zoom 1.25")
+
+	var children_before := lamps.get_child_count()
+	near_sm.recipe = "iron_plate"
+	near_sm.inputs.clear()
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.NO_INPUT, "lamp updates to NO_INPUT within 1 game second")
+
+	near_sm.inputs["iron_ore"] = 2
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.RUNNING, "lamp updates to RUNNING within 1 game second")
+
+	near_sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.OUTPUT_FULL, "lamp updates to OUTPUT_FULL within 1 game second")
+
+	world.power.ratio = 0.0
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(near_sm) == Building.State.NO_POWER, "lamp updates to NO_POWER within 1 game second")
+	check(lamps.get_child_count() == children_before, "lamp updates allocate no extra child nodes")
+
+	var view_cam: Camera3D = main.get_viewport().get_camera_3d()
+	var lamp_rects := lamps.screen_rects(view_cam)
+	check(lamp_rects.size() == lamps.visible_lamp_count() and not lamp_rects.is_empty(), "every drawn lamp has a screen rect for tag layout")
+	var on_lamp: Array[Rect2] = [Rect2(lamp_rects[0].get_center() - Vector2(40, 10), Vector2(80, 20))]
+	var moved := TagLayout.resolve(on_lamp, lamp_rects, Rect2(-10000, -10000, 20000, 20000))
+	check(not TagLayout.blocked(moved[0], [] as Array[Rect2], lamp_rects), "a tag over a status lamp is moved clear of it")
+	check(main.hud.status_lamps == lamps, "the HUD lays its tags out around the status lamps")
+
+	world.remove_building(near_cell)
+	world.remove_building(far_cell)
+	world.power.ratio = prev_ratio
+	GameClock.set_speed_index(prev_speed)
+	main.camera.base_zoom = prev_base_zoom
+	main.camera.zoom = prev_zoom
+	lamps.refresh()
+
+
+## The top-centre pill (#160): speed highlight, short power, clicks, and the status toasts.
+func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
+	var toast := Rect2(830.5, 96.3125, 350.0, 42.0)
+	var points := MenuTheme.rounded_points(toast, toast.size.y * 0.5, 4)
+	check(not Geometry2D.triangulate_polygon(points).is_empty(), "the rounded toast produces a valid fill polygon")
+	var hud = main.hud
+	var bar: TopBar = hud.top_bar
+	check(bar != null and bar.get_parent() == hud, "the HUD has a top bar pill")
+	var grid := PowerGrid.new()
+	grid.supply = 26.0
+	grid.demand = 8.0
+	grid.capacity = 600.0
+	var pill_battery: Building = load("res://scripts/buildings/battery.gd").new()  # `stored` is the batteries' charge
+	grid._batteries.append(pill_battery)
+	grid.stored = 300.0
+	var m := TopBar.make_model(1, 515, 2, grid)
+	check(m.speed_index == 2 and not m.short and m.made == 26 and m.used == 8, "the pill model carries the speed and the power made / used")
+	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
+	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
+	grid.supply = 4.0
+	grid.ratio = 0.5
+	check(TopBar.make_model(1, 0, 1, grid).short, "the pill turns coral (short) when power is short")
+	check(not TopBar.make_model(1, 0, 1, null).has_power, "no grid: the pill hides power")
+	grid._batteries.clear()
+	pill_battery.free()
+	check(TopBar.speed_label(0) == "" and TopBar.speed_label(1) == "1x" and TopBar.speed_label(4) == "5x", "speed buttons are labelled pause, 1x ... 5x")
+	GameClock.set_speed_index(1)
+	bar._process(0.0)
+	check(bar._btns.size() == GameClock.SPEEDS.size() and bar._model.speed_index == 1, "the pill lights the current speed")
+	check(bar.position.y == TopBar.TOP and absf(bar.position.x + bar.size.x * 0.5 - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the pill sits at the top centre")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = bar._btns[3].get_center()
+	bar._gui_input(click)
+	check(GameClock.speed_index == 3, "clicking a speed button sets the speed")
+	click.position = bar._btns[0].get_center()
+	bar._gui_input(click)
+	check(GameClock.speed() == 0.0, "the pause button pauses")
+	GameClock.set_speed_index(1)
+	# Toasts: messages fade away; a machine's status shows once when faced, not as a permanent line.
+	hud.show_message("Saved")
+	check(hud.message_toast() == "Saved", "a message shows as a toast")
+	hud._process(TOAST_WAIT)
+	check(hud.message_toast() == "", "the message toast goes away by itself")
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell := _free_cell_near(main.world, main.world.gen.spawn_cell + Vector2i(4, 4), [])
+	var burner: Building = main.world.place_building("burner_gen", cell)
+	check(main.world.building_at(cell) == burner, "the test burner stands in its cell")
+	if burner != null:
+		if hud.players.is_empty():  # an earlier test on this run may have emptied the list
+			hud.players.append(p)
+		p.target_cell = cell
+		hud._process(0.01)
+		check("no fuel" in hud.status_toast(0), "facing an empty burner shows a short 'no fuel' toast (%s)" % hud.status_toast(0))
+		hud._process(TOAST_WAIT)
+		check(hud.status_toast(0) == "", "the status toast fades instead of staying on screen")
+		p.target_cell = cell + Vector2i(9, 9)
+		hud._process(0.01)
+		check(hud.status_toast(0) == "", "looking away clears the status toast")
+	check(not FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("_status_label"), "no permanent status label is left in the HUD")
+
+
+## "Always show names": off by default, saved with the settings, the N key, and the capped, overlap-free tags.
+const HUD_NAMES_CAP := 24  # keep in step with NAMES_CAP in hud.gd
+
+
+func _test_always_names() -> void:
+	var tag := "always names: "
+	var saved := GameSettings.always_names
+	check(not saved, tag + "off by default")
+	GameSettings.always_names = true
+	GameSettings.save()
+	GameSettings.always_names = false
+	GameSettings.load_and_apply()
+	check(GameSettings.always_names, tag + "saved and loaded back")
+	GameSettings.always_names = false
+	GameSettings.save()
+	GameSettings.load_and_apply()
+	check(not GameSettings.always_names, tag + "off again after saving off")
+	check(InputMap.has_action("toggle_names") and InputMap.action_get_events("toggle_names").any(
+		func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_N), tag + "N is bound")
+	var cands: Array[Dictionary] = []
+	for i in 40:
+		cands.append({"rank": i % 4, "dist": float(i), "i": i})
+	var picked := TagLayout.pick(cands, HUD_NAMES_CAP)
+	check(picked.size() == HUD_NAMES_CAP, tag + "capped at %d" % HUD_NAMES_CAP)
+	check(picked[0].rank == 0 and picked[9].rank == 0 and picked[10].rank == 1, tag + "buildings first, then deposits")
+	var wanted: Array[Rect2] = []
+	for c in picked:
+		wanted.append(Rect2(700, 400, 90, 24))  # all piled on one spot
+	var laid := TagLayout.resolve(wanted, [] as Array[Rect2], Rect2(0, 0, 1600, 900))
+	var kept: Array[Rect2] = []
+	var overlap := false
+	for r in laid:
+		if TagLayout.blocked(r, kept, [] as Array[Rect2]):
+			continue  # the hud drops a tag that finds no free spot
+		for k in kept:
+			overlap = overlap or r.intersects(k)
+		kept.append(r)
+	check(kept.size() >= 8 and not overlap, tag + "piled tags that are drawn never overlap")
+	var main := await _fresh_run()
+	var hud = main.hud
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var world: World = main.world
+	var near: Array[Dictionary] = hud._scan_near_names(world)
+	check(near.size() > 0, tag + "the scan finds names near the player")
+	main.camera.snap_to_target()
+	await get_tree().process_frame
+	GameSettings.always_names = true
+	hud._near_age = 1.0e9
+	hud._queued_tags.clear()
+	hud._queue_near_names(main.camera, world, {})
+	check(hud._queued_tags.size() > 0 and hud._queued_tags.size() <= HUD_NAMES_CAP, tag + "queues between 1 and the cap")
+	var hover: Dictionary = near[0]
+	hud._queued_tags.clear()
+	hud._queue_near_names(main.camera, world, {hover.cell: Color.WHITE})
+	var dupes := 0
+	for t in hud._queued_tags:
+		if t.text == hover.text and t.at.distance_to(main.camera.unproject_position(Space.to_3d(hover.pos, world.terrain_view.height_at_px(hover.pos) + hover.h))) < 1.0:
+			dupes += 1
+	check(dupes == 0, tag + "a hovered thing is not tagged twice")
+	hud._queued_tags.clear()
+	GameSettings.always_names = false
+	main.queue_free()
+
+
+## #230: waypoint beacons and fast travel.
+func _test_beacons() -> void:
+	print("Waypoint beacons")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	check(not Buildings.is_unlocked("beacon", {"power_cell": true}) and Buildings.is_unlocked("beacon", {"power_cell": true, "focus_lens": true}), "the beacon unlocks with a power cell and a focus lens")
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	var block := _open_block(world, POLE_BLOCK, 8)
+	check(block.x >= 0, "found open ground for the beacon tests")
+	if block.x < 0:
+		main.queue_free()
+		return
+	var near := world.place_building("beacon", block + Vector2i(1, 1)) as Beacon
+	var far := world.place_building("beacon", block + Vector2i(15, 1)) as Beacon
+	p.global_position = world.center_of(near.cell + Vector2i.DOWN)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("power_cell", 5)
+	check(near.interact(p) == "Beacon 2 has no power link" and not p.travel.is_active() and p.inventory.count("power_cell") == 5, "travel to an unlinked destination is refused with a message")
+	world.place_building("power_pole", far.cell + Vector2i.RIGHT)
+	world.place_building("solar", far.cell + Vector2i(2, 0))
+	GameClock.set_speed_index(1)
+	near.interact(p)
+	p.travel.tick(p, 0.5)
+	GameClock.set_speed_index(0)
+	var frozen := p.travel.fade_alpha()
+	p.travel.tick(p, 5.0)
+	check(frozen > 0.0 and p.travel.fade_alpha() == frozen and p.travel.is_active(), "pause freezes the fade")
+	await get_tree().process_frame
+	var fade: BeaconFade = main.get_node("BeaconFade")
+	check(is_equal_approx(fade.rect.color.a, frozen), "the screen darkens with the fade")
+	GameClock.set_speed_index(1)
+	p.travel.tick(p, 0.25)
+	check(Vector2(world.cell_of(p.global_position) - far.cell).length() <= 1.5, "the player is at the target beacon within 1.5 s")
+	check(main.camera.focus_px().distance_to(p.global_position) < World.TILE * 2, "the camera follows the jump")
+	p.travel.tick(p, 0.75)
+	check(not p.travel.is_active() and p.travel.fade_alpha() == 0.0, "the fade ends after 1.5 s")
+	check(p.inventory.count("power_cell") == 4 and p.travel.cooldown_left > 0.0, "a 14 cell trip costs 1 power cell and starts the cooldown")
+	GameClock.set_speed_index(0)
+	var from := Beacon.new()
+	var to := Beacon.new()
+	to.cell = Vector2i(40, 0)
+	var at_forty := BeaconTravel.cost(from, to)
+	to.cell = Vector2i(41, 0)
+	check(at_forty == 1 and BeaconTravel.cost(from, to) == 2, "1 power cell per 40 cells: 40 costs 1, 41 costs 2")
+	from.free()
+	to.free()
+	p.travel.cooldown_left = BeaconTravel.COOLDOWN
+	GameClock.set_speed_index(1)
+	p.travel.tick(p, 19.0)
+	var early := p.travel.start(p, far, near)
+	p.travel.tick(p, 1.0)
+	check(early.begins_with("Beacon recharging") and p.travel.cooldown_left == 0.0, "the cooldown lasts 20 s")
+	GameClock.set_speed_index(0)
+	far.rename("North mine")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(data)
+	var names := Beacon.all(world).map(func(b: Beacon) -> String: return b.beacon_name)
+	check(names == ["Beacon 1", "North mine"], "beacon names and the list survive save and load")
+	for i in 6:
+		world.place_building("beacon", block + Vector2i(2 + i, 6))
+	check(Beacon.all(world).size() == 8 and world.placement_error("beacon", block + Vector2i(10, 6)) == "Only 8 of these can stand", "no more than 8 beacons")
+	main.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
+
+
+func _test_hud_names(main: Node) -> void:
+	print("HUD names and help")
+	for t in Items.DEPOSITS:
+		check(Items.DEPOSIT_NAMES.has(t), "deposit %s has a display name" % t)
+	check(Items.deposit_name("iron") == "Iron deposit", "deposit name lookup")
+	var hud = main.hud
+	var tv: TerrainView = main.world.terrain_view
+	check(tv.zone_img.get_width() == WorldGen.SIZE and tv.zone_img.get_height() == WorldGen.SIZE, "zone_tex matches the map size")
+	var vein_cell := Vector2i(-1, -1)
+	for z in main.world.gen.zones:
+		if z.type == "vein":
+			vein_cell = z.centre
+			break
+	check(tv.zone_img.get_pixelv(vein_cell).a > 0.0, "a vein cell has a non-empty zone texel")
+	check(tv.zone_overlay_target == 0.0, "zone overlay is off by default")
+	var zkey := InputEventAction.new()
+	zkey.action = "toggle_zones"
+	zkey.pressed = true
+	tv._unhandled_input(zkey)
+	check(tv.zone_overlay_target == 1.0, "Z turns the zone overlay on")
+	tv._process(0.3)
+	check(tv.zone_overlay == 1.0, "overlay fades in within 0.25 s")
+	tv._unhandled_input(zkey)
+	check(tv.zone_overlay_target == 0.0, "Z turns the zone overlay off")
+	var help: Label = hud._help
+	check(not help.visible, "help text is hidden by default")
+	var key := InputEventAction.new()
+	key.action = "toggle_help"
+	key.pressed = true
+	hud._unhandled_input(key)
+	check(help.visible, "H shows the help text")
+	hud._unhandled_input(key)
+	check(not help.visible, "H hides the help text again")
+	check("Make group" in help.text and "15 Rock" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
+	var smelter_def: Dictionary = Buildings.def("smelter").duplicate()
+	smelter_def.cost = {"regolith": 21, "iron_ore": 7}
+	Buildings.test_defs["smelter"] = smelter_def
+	check("21 Rock" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
+	Buildings.test_defs.clear()
+	await _test_top_bar(main)
+	print("Status lamps")
+	_test_status_lamps(main)
