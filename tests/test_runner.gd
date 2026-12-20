@@ -2911,8 +2911,31 @@ func _test_bulletin_board() -> void:
 	crate.free()
 
 
+func _test_wind_turbine() -> void:
+	const FOOTPRINT := 2 * Space.CELL_M
+	const HEIGHT := 5 * Space.CELL_M
+	const DRAW_BUDGET := 1.5
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved wind turbine mockup is present")
+	var turbine := ModelLoader.instance("res://assets/models/buildings/wind_turbine.glb")
+	add_child(turbine)
+	var rotor := turbine.find_child("anim_rotor", true, false) as Node3D
+	check(rotor != null and rotor.position.y > 0, "wind turbine loads with anim_rotor at the hub")
+	var stats := _lod_stats(turbine)
+	var bounds: AABB = stats.bounds
+	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= FOOTPRINT
+		and bounds.size.z <= FOOTPRINT and is_equal_approx(bounds.size.y, HEIGHT),
+		"wind turbine stands centred on the ground within 2x2 cells and reaches five cells")
+	turbine.free()
+	var solar := ModelLoader.instance("res://assets/models/buildings/solar.glb")
+	add_child(solar)
+	check(stats.slots <= DRAW_BUDGET * _lod_stats(solar).slots, "wind turbine draw surfaces stay within 1.5x solar")
+	solar.free()
+
+
 func _test_models() -> void:
 	_test_bulletin_board()
+	_test_wind_turbine()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
