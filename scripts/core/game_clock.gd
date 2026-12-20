@@ -1,19 +1,22 @@
 extends Node
 ## Game time, separate from real time. Machines, the day cycle and needs use
-## GameClock.scaled(delta), so speed controls (pause, 1x to 5x) affect them all
-## while players still walk at normal speed. At speed 0 the whole world stops, players included (see
-## `is_paused`); only the menus, the camera and build planning respond. Autoloaded as `GameClock`.
+## GameClock.scaled(delta), so pause stops them all while players still walk at normal speed
+## when playing. At speed 0 the whole world stops, players included (see `is_paused`); only the
+## menus, the camera and build planning respond. Autoloaded as `GameClock`.
 
 ## A new in-game day began (the day number just reached).
 signal day_started(day: int)
 
-const SPEEDS := [0.0, 1.0, 2.0, 3.0, 5.0]
+const SPEEDS := [0.0, 1.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
 
 var speed_index := 1
+## Multiplier used only by headless tests and simulation runners to advance time faster.
+## No player UI or hotkey modifies this; normal play always runs at 1x (or 0x when paused).
+var sim_speed_scale := 1.0
 var elapsed := 0.0  # total game seconds
 ## Real seconds the world has run unpaused. Shader and cosmetic animation reads this (global shader
-## uniform `anim_time`) instead of TIME or the system clock, so it stops on pause but ignores 2x to 5x.
+## uniform `anim_time`) instead of TIME or the system clock, so it stops on pause.
 var anim_time := 0.0
 var _last_day := 1
 
@@ -65,7 +68,7 @@ func sync_day() -> void:
 
 
 func speed() -> float:
-	return SPEEDS[speed_index]
+	return SPEEDS[speed_index] * sim_speed_scale
 
 
 ## True at speed 0 (the pause key, or the pause menu): nothing in the world may move.
@@ -97,7 +100,3 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("game_pause"):
 		set_speed_index(1 if speed_index == 0 else 0)
-	elif event.is_action_pressed("game_faster"):
-		set_speed_index(speed_index + 1)
-	elif event.is_action_pressed("game_slower"):
-		set_speed_index(max(1, speed_index - 1) if speed_index > 0 else 0)

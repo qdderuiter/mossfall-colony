@@ -99,7 +99,7 @@ func _test_status_lamps(main: Node) -> void:
 	lamps.refresh()
 
 
-## The top-centre pill (#160): speed highlight, short power, clicks, and the status toasts.
+## The top-centre pill (#160): clock, power, short state, no speed controls, and the status toasts.
 func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	var toast := Rect2(830.5, 96.3125, 350.0, 42.0)
 	var points := MenuTheme.rounded_points(toast, toast.size.y * 0.5, 4)
@@ -114,31 +114,20 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	var pill_battery: Building = load("res://scripts/buildings/battery.gd").new()  # `stored` is the batteries' charge
 	grid._batteries.append(pill_battery)
 	grid.stored = 300.0
-	var m := TopBar.make_model(1, 515, 2, grid)
-	check(m.speed_index == 2 and not m.short and m.made == 26 and m.used == 8, "the pill model carries the speed and the power made / used")
+	var m := TopBar.make_model(1, 515, grid)
+	check(not m.short and m.made == 26 and m.used == 8, "the pill model carries the power made / used")
 	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
 	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
 	grid.supply = 4.0
 	grid.ratio = 0.5
-	check(TopBar.make_model(1, 0, 1, grid).short, "the pill turns coral (short) when power is short")
-	check(not TopBar.make_model(1, 0, 1, null).has_power, "no grid: the pill hides power")
+	check(TopBar.make_model(1, 0, grid).short, "the pill turns coral (short) when power is short")
+	check(not TopBar.make_model(1, 0, null).has_power, "no grid: the pill hides power")
 	grid._batteries.clear()
 	pill_battery.free()
-	check(TopBar.speed_label(0) == "" and TopBar.speed_label(1) == "1x" and TopBar.speed_label(4) == "5x", "speed buttons are labelled pause, 1x ... 5x")
 	GameClock.set_speed_index(1)
 	bar._process(0.0)
-	check(bar._btns.size() == GameClock.SPEEDS.size() and bar._model.speed_index == 1, "the pill lights the current speed")
+	check(not m.has("speed_index") and not bar._model.has("speed_index") and not ("_btns" in bar) and not bar.has_method("speed_label") and bar.mouse_filter == Control.MOUSE_FILTER_IGNORE, "the top bar has no speed buttons or speed label, and its model exposes no fast-forward")
 	check(bar.position.y == TopBar.TOP and absf(bar.position.x + bar.size.x * 0.5 - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the pill sits at the top centre")
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	click.position = bar._btns[3].get_center()
-	bar._gui_input(click)
-	check(GameClock.speed_index == 3, "clicking a speed button sets the speed")
-	click.position = bar._btns[0].get_center()
-	bar._gui_input(click)
-	check(GameClock.speed() == 0.0, "the pause button pauses")
-	GameClock.set_speed_index(1)
 	# Toasts: messages fade away; a machine's status shows once when faced, not as a permanent line.
 	hud.show_message("Saved")
 	check(hud.message_toast() == "Saved", "a message shows as a toast")

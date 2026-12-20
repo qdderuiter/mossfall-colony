@@ -6,7 +6,7 @@ extends Node
 ## Exits 0 when every target is met. The 2-minute line run is also part of the main test runner.
 
 const SEED := 42
-const SPEED_INDEX := 4  # 5x
+const SPEED_SCALE := 5.0  # headless sim fast-forward
 const FRAME_GAME_SECONDS := 5.0 / 60.0  # game time per frame at 5x and 60 fps
 const START_HOUR := 10.0  # the line runs from mid morning
 const HAND_WALK_SECONDS := 60.0  # allowance for walking and placing in the by-hand targets
@@ -147,12 +147,14 @@ func _new_main(world_seed := SEED) -> Node:
 	await get_tree().process_frame
 	for item: String in Items.ITEMS:
 		main.world.note_item(item)
-	GameClock.set_speed_index(SPEED_INDEX)
+	GameClock.sim_speed_scale = SPEED_SCALE
+	GameClock.set_speed_index(1)
 	return main
 
 
 func _free_main(main: Node) -> void:
 	main.queue_free()
+	GameClock.sim_speed_scale = 1.0
 	GameClock.set_speed_index(1)
 	await get_tree().process_frame
 

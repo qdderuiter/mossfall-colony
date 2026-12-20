@@ -26,7 +26,7 @@ const MILESTONE_MAX := {  # game seconds: the budget of each milestone for a pla
 }
 const MENU_AFFORD_MAX := 420.0  # a card the menu lists is affordable within this many game seconds of showing up
 const SPIRE_DAYS := 10  # the signal must be out before this game day ends
-const SPIRE_SPEED_INDEX := 4  # 5x
+const SPIRE_SPEED_SCALE := 5.0  # headless sim fast-forward
 const SPIRE_SOLARS := 8  # panels standing before the spire charges (the first two come from the ten minutes)
 const SPIRE_BATTERIES := 4
 const SPIRE_CRATES := 4
@@ -184,7 +184,8 @@ func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 
 ## Carries on from the ten minutes: industry, homes, the spire, its parts and the charge.
 func _play_spire() -> void:
-	GameClock.set_speed_index(SPIRE_SPEED_INDEX)
+	GameClock.sim_speed_scale = SPIRE_SPEED_SCALE
+	GameClock.set_speed_index(1)
 	var handoff := GameSettings.adjacent_handoff
 	# GameClock starts at START_TIME of day 1, so this is the end of day SPIRE_DAYS.
 	run_seconds = (SPIRE_DAYS - GameClock.START_TIME) * GameClock.DAY_LENGTH - t0

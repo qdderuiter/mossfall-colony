@@ -110,7 +110,7 @@ func _test_paused_world() -> void:
 	var t := GameClock.anim_time
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check(GameClock.anim_time - t < 0.05, "5x speed does not speed up the water and wind")
+	check(GameClock.speed_index == 1 and GameClock.speed() == 1.0 and GameClock.anim_time - t < 0.05, "speed clamps to 1x and water/wind stay at real time")
 	GameClock.set_speed_index(0)
 	var effects := world.terrain_view.get_child_count()
 	PlacePulse.spawn(world, hab)

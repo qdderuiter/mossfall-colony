@@ -42,8 +42,8 @@ func _ready() -> void:
 		ctrl_digit.physical_keycode = (KEY_1 + slot) as Key
 		ctrl_digit.ctrl_pressed = true
 		InputMap.action_add_event(action, ctrl_digit)
-	# Shared game speed keys.
-	for a in ["game_pause", "game_faster", "game_slower", "toggle_help", "toggle_zones", "toggle_names", "toggle_log", "toggle_stats", "quick_save", "quick_load"]:
+	# Shared utility keys.
+	for a in ["game_pause", "toggle_help", "toggle_zones", "toggle_names", "toggle_log", "toggle_stats", "quick_save", "quick_load"]:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
 	_add_key("game_pause", KEY_P)
@@ -54,10 +54,6 @@ func _ready() -> void:
 	_add_key("toggle_stats", KEY_G)
 	_add_key("quick_save", KEY_F5)
 	_add_key("quick_load", KEY_F9)
-	_add_key("game_faster", KEY_BRACKETRIGHT)
-	_add_key("game_faster", KEY_EQUAL)
-	_add_key("game_slower", KEY_BRACKETLEFT)
-	_add_key("game_slower", KEY_MINUS)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
