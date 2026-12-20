@@ -319,6 +319,9 @@ for _k in foliage.MEADOW:
 
 import model_lods
 import fishing_models
+import hand_scanner
+
+ASSETS["hand_scanner"] = lambda: hand_scanner.export(_out("items", "hand_scanner"))
 
 for _item in fishing_models.ITEMS:
 	ASSETS[_item] = lambda n=_item: fishing_models.export(n, _out("items", n))
