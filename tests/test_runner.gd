@@ -4939,11 +4939,15 @@ func _test_meteor_impact() -> void:
 	check(fx.crater_decals.has(target) and fx.crater_decals.size() == 1 and world.deposit_at(target).get("meteor", false) and world.falling_meteor().is_empty(),
 		"the crater and its deposit survive a save and reload, with no second meteor")
 
+	tracker.paused = false  # restore pauses it; a real load unpauses it through GoalTracker.from_save
+	for g: Dictionary in Goals.GOALS:  # open the last chapter, where the meteor goal sits
+		if g.chapter < Goals.row("meteor_found").chapter:
+			tracker.done[g.id] = 1.0
 	var mined := 0
 	while not world.deposit_at(target).is_empty():
 		world.hit_deposit(target)
 		mined += 1
-	check(mined > 0 and "meteor_found" in tracker.done, "mining it out completes the meteor_found goal")
+	check(mined > 0 and tracker.done.has("meteor_found"), "mining it out completes the meteor_found goal")
 	check(fx.crater_decals.has(target) and not fx.glows.has(target), "and the crater stays, without the deposit's glow")
 
 	var spot := world.spawn_meteor(1)
@@ -4952,6 +4956,7 @@ func _test_meteor_impact() -> void:
 	check(crate != null and world.deposit_at(spot).is_empty() and world.falling_meteor().get("cell", spot) != spot,
 		"a cell built over during the fall sends the meteor elsewhere")
 	GameClock.elapsed = 0.0
+	_clear_test_saves()  # the jump to day 5 autosaved, which the menu tests must not see
 	main.queue_free()
 	await get_tree().process_frame
 
