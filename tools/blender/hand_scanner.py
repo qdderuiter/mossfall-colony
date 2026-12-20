@@ -22,6 +22,7 @@ def _pulse(path):
 	radius = np.hypot(axis[:, None], axis)
 	angle = np.arctan2(axis[:, None], axis)
 	# A broken outer echo surrounds the brighter, continuous targeting circle.
+	# The 0.96 cosine threshold sets the four gap widths and 14 controls the edge fade.
 	arcs = np.clip(14 * (0.96 - np.cos(4 * angle)), 0, 1)
 	core = np.clip(1.5 - abs(radius - INNER_RADIUS) * 90, 0, 1)
 	echo = np.clip(1.5 - abs(radius - OUTER_RADIUS) * 35, 0, 1)
@@ -77,6 +78,7 @@ def export(path):
 	for x in (-0.09, 0.09):
 		for y in (-0.01, 0.19):
 			k.box("reticle", (0.05, 0.016, 0.012), (x, y, 0.737), light)
+			# Choose the offset sign so each corner extends toward the display centre at y = 0.09.
 			k.box("reticle", (0.016, 0.045, 0.012), (x, y + math.copysign(0.028, 0.09 - y), 0.737), light)
 	_batch_scanner(k, lens, k.objs[2:])
 	k.empty("anchor_grip", GRIP)

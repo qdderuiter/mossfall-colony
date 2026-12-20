@@ -227,8 +227,8 @@ func _test_beacon_model() -> void:
 
 func _test_hand_scanner() -> void:
 	const DRAW_BUDGET := 1.5
-	const PULSE_SIZE := 512
-	const INNER_RADIUS := 0.56
+	const PULSE_SIZE := 512  # Match the texture width in tools/blender/hand_scanner.py.
+	const INNER_RADIUS := 0.56  # Match the unit-disc radius in tools/blender/hand_scanner.py.
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved scanner mockup is present")
 	var scanner := ModelLoader.instance("res://assets/models/items/hand_scanner.glb")
 	add_child(scanner)
@@ -256,6 +256,7 @@ func _test_hand_scanner() -> void:
 		if image.is_compressed():
 			image.decompress()
 		var centre := PULSE_SIZE / 2
+		# Sample the bright ring to the right of centre (256 + round(256 * 0.56) = pixel 399).
 		var ring := centre + roundi(centre * INNER_RADIUS)
 		check(image.get_pixel(centre, centre).a == 0 and image.get_pixel(0, 0).a == 0
 			and image.get_pixel(ring, centre).a > 0.9, "pulse ring has a bright core and clear centre and corners")
