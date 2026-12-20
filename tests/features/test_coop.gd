@@ -129,7 +129,7 @@ func _test_local_coop() -> void:
 	s1 = p1.global_position
 	Input.joy_connection_changed.emit(PAD, false)
 	await _frames(HOLD_FRAMES, true)
-	var banner_up: bool = coop.overlay.banner.visible and "PLAYER 2" in coop.overlay.banner_label.text and main.pause_menu.is_open
+	var banner_up: bool = coop.overlay.banner.visible and coop.overlay.banner_label.text == "PLAYER 2 · RECONNECT CONTROLLER" and main.pause_menu.is_open
 	var released := not Input.is_action_pressed("p2_right")
 	var p1_still := p1.global_position.distance_to(s1) < 0.5
 	Input.joy_connection_changed.emit(PAD, true)

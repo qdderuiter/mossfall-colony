@@ -62,7 +62,7 @@ func _process(_delta: float) -> void:
 			"Gamepad" if pad else "Arrow keys", InputSetup.join_text(device), coop.free_index()]
 	var lines: PackedStringArray = []
 	for index: int in coop.waiting:
-		lines.append("PLAYER %d  ·  RECONNECT CONTROLLER" % index)
+		lines.append("PLAYER %d · RECONNECT CONTROLLER" % index)
 	banner.visible = not lines.is_empty()
 	banner_label.text = "\n".join(lines)
 	var cam := _camera()
