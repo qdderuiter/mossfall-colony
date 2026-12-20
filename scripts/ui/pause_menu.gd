@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends CanvasLayer
-## The Esc menu in a run: Resume, Save game, Load game, Quit to menu, Quit to desktop. Built in code
+## The Esc menu in a run: Resume, Save game, Load game, local co-op Join or Leave, Quit to menu, Quit to desktop. Built in code
 ## like the main menu, with the same glass panels and NeonButtons, over a blurred, warm-tinted view of
 ## the game, and a colony card beside the buttons. While it is open game time is paused (speed 0)
 ## and `GameSession.menu_open` keeps the players still.
@@ -18,10 +18,13 @@ const COLUMN_GAP := 22
 const CARD_WIDTH := 330.0
 const SKY_HEIGHT := 104.0
 const CARD_GAP := 14
+const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.MAX_PLAYERS)
+const LEAVE_TEXT := "PLAYER 2 LEAVES"
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
 	"SETTINGS": "Video, audio and controls", "WORK": "Give your settlers jobs",
-	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first"}
+	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first",
+	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage"}
 
 var _settings_panel: SettingsPanel = null
 
@@ -167,10 +170,32 @@ func _show_main() -> void:
 	var load_button := _add_button("LOAD GAME", _show_slots.bind(false))
 	load_button.disabled = not SaveSystem.has_any()
 	_add_button("SETTINGS", _show_settings.bind(0))
+	_add_coop_button()
 	_add_button("QUIT TO MENU", _quit_to_menu)
 	_add_button("QUIT TO DESKTOP", _quit_to_desktop)
 	_build_card()
 	_focus_later(first)
+
+
+## Join for a free seat with a free device, Leave once player 2 is in; nothing outside a run.
+func _add_coop_button() -> void:
+	var coop: Coop = main.get("coop") if main != null else null
+	if coop == null:
+		return
+	if coop.player(Coop.MAX_PLAYERS) != null:
+		_add_button(LEAVE_TEXT, _coop_leave.bind(coop))
+	elif coop.can_join():
+		_add_button(JOIN_TEXT, _coop_join.bind(coop))
+
+
+func _coop_join(coop: Coop) -> void:
+	close()
+	coop.join(coop.free_device())
+
+
+func _coop_leave(coop: Coop) -> void:
+	close()
+	coop.leave(Coop.MAX_PLAYERS)
 
 
 func _show_settings(start_tab := 0) -> void:

@@ -1,8 +1,9 @@
 class_name CameraRig
 extends Camera3D
-## Follow camera for one player: an orthographic camera tilted 48 degrees below the horizon
-## (42 degrees from straight down), smooth follow, scroll-wheel zoom (also +/- on the keypad),
-## and a slight push-in while mining. Zoom 1 shows VIEW_PX logic pixels of height, like the 2D game did.
+## Follow camera: an orthographic camera tilted 48 degrees below the horizon (42 degrees from straight
+## down), smooth follow, scroll-wheel zoom (also +/- on the keypad), and a slight push-in while mining.
+## Zoom 1 shows VIEW_PX logic pixels of height, like the 2D game did. In local co-op it frames every
+## player and widens up to COOP_ZOOM_OUT; past that it names the far player (see Coop for the nudge).
 
 const ZOOM_MIN := 0.8
 const ZOOM_MAX := 2.5
@@ -21,6 +22,11 @@ const PAN_HOLD := 4.0  # seconds the view stays on a spot sent by `centre_on` be
 
 const NO_CELL := Vector2i(-1, -1)
 
+const COOP_ZOOM_OUT := 1.6  # the shared view may widen to 1.6x the chosen zoom to keep every player on screen
+const FRAME_MARGIN_PX := 140.0  # logic px kept between a framed player and the view edge, clear of the HUD bars
+const FAR_SWITCH_PX := 24.0  # the other player must be this much farther out to take over as the far one
+const FAR_RELEASE := 0.05  # the far player is let go once the group fits this much inside the full zoom-out
+
 var base_zoom := 1.25
 var player: Player
 var terrain: TerrainView  # optional: the focus point follows the ground height
@@ -30,6 +36,10 @@ var zoom := 1.25
 var _focus := Vector3.ZERO
 var _pan_px := Vector2.ZERO  # logic position `centre_on` asked for
 var _pan_left := 0.0  # seconds of the hold that remain
+## Everyone the view frames (local co-op). With fewer than two it follows `player` alone.
+var players: Array[Player] = []
+## The player the view can no longer fit (nudged back, shown with an edge arrow); null while everyone fits.
+var far_player: Player = null
 
 
 func _ready() -> void:
@@ -57,7 +67,7 @@ func zoom_by(factor: float) -> void:
 
 ## Jumps to the player at the current zoom (start of a run, screenshots).
 func snap_to_target() -> void:
-	zoom = base_zoom
+	zoom = base_zoom / clampf(needed_zoom_out(), 1.0, COOP_ZOOM_OUT)
 	_focus = _target()
 	_apply()
 
@@ -75,10 +85,96 @@ func focus_px() -> Vector2:
 
 func _process(delta: float) -> void:
 	_pan_left = maxf(_pan_left - delta, 0.0)
-	var want := base_zoom * (MINE_ZOOM if player != null and player.is_swinging() else 1.0)
+	var need := needed_zoom_out()
+	if need > COOP_ZOOM_OUT:
+		far_player = _far_player()
+	elif need < COOP_ZOOM_OUT - FAR_RELEASE:  # a margin, so the arrow does not flicker at the limit
+		far_player = null
+	var want := base_zoom * (MINE_ZOOM if player != null and player.is_swinging() else 1.0) / clampf(need, 1.0, COOP_ZOOM_OUT)
 	zoom = lerpf(zoom, want, clampf(delta * ZOOM_SMOOTH, 0.0, 1.0))
 	_focus = _focus.lerp(_target(), 1.0 - exp(-FOLLOW_SPEED * delta))
 	_apply()
+
+
+## The players the view frames: two or more in the tree, else [].
+func framed() -> Array[Player]:
+	var out: Array[Player] = []
+	for p in players:
+		if is_instance_valid(p) and p.is_inside_tree():
+			out.append(p)
+	if out.size() < 2:
+		out.clear()
+	return out
+
+
+## How much wider than the chosen zoom the view must be to fit every framed player (1.0 for one player).
+func needed_zoom_out() -> float:
+	var ps := framed()
+	if ps.is_empty():
+		return 1.0
+	var box := _box_of(ps)
+	var half := half_extent_px(base_zoom)
+	return maxf(1.0, maxf((box.size.x * 0.5 + FRAME_MARGIN_PX) / half.x, (box.size.y * 0.5 + FRAME_MARGIN_PX) / half.y))
+
+
+## The widest the framed players may spread (logic px, x and y) and still fit the view at full zoom-out.
+func max_span_px() -> Vector2:
+	return (half_extent_px(base_zoom / COOP_ZOOM_OUT) - Vector2.ONE * FRAME_MARGIN_PX) * 2.0
+
+
+## Where a player standing at `at` may be so the group fits within `span`: `others` is the box around everyone else.
+static func leash_point(others: Rect2, at: Vector2, span: Vector2) -> Vector2:
+	return Vector2(clampf(at.x, others.end.x - span.x, others.position.x + span.x),
+		clampf(at.y, others.end.y - span.y, others.position.y + span.y))
+
+
+## The box the view centres on: every framed player, the far one (if any) counted at the edge of the view's
+## reach, so the others stay on screen while the far one is beyond it (until Coop pulls them back).
+func _frame_box(ps: Array[Player]) -> Rect2:
+	if far_player == null or not ps.has(far_player):
+		return _box_of(ps)
+	var box := _box_of(_others(ps, far_player))
+	return box.expand(leash_target(far_player))
+
+
+## The nearest spot to `p` where the framed group still fits the widest view (Coop pulls the far player there).
+func leash_target(p: Player) -> Vector2:
+	var others := _others(framed(), p)
+	if others.is_empty():
+		return p.global_position
+	return leash_point(_box_of(others), p.global_position, max_span_px())
+
+
+static func _others(ps: Array[Player], p: Player) -> Array[Player]:
+	var out: Array[Player] = []
+	for o in ps:
+		if o != p:
+			out.append(o)
+	return out
+
+
+static func _box_of(ps: Array[Player]) -> Rect2:
+	var box := Rect2(ps[0].global_position, Vector2.ZERO)
+	for p in ps:
+		box = box.expand(p.global_position)
+	return box
+
+
+## The framed player farthest from the view's centre. The smooth follow lags behind whoever walks away, so
+## that is the one picked; the current pick stays until another is FAR_SWITCH_PX farther, and ties go to the later player.
+func _far_player() -> Player:
+	var centre := focus_px()
+	var best: Player = null
+	var best_d := -1.0
+	for p in framed():
+		var d := p.global_position.distance_to(centre)
+		if d >= best_d:
+			best = p
+			best_d = d
+	if far_player != null and is_instance_valid(far_player) and far_player in framed() \
+			and far_player.global_position.distance_to(centre) + FAR_SWITCH_PX > best_d:
+		return far_player
+	return best
 
 
 ## Where the camera wants to look: the player, kept inside `limit` so the view stops at the map edge.
@@ -86,9 +182,10 @@ func _target() -> Vector3:
 	if _pan_left > 0.0:
 		var h := terrain.height_at_px(_pan_px) if terrain != null else 0.0
 		return clamp_focus(Space.to_3d(_pan_px, h + FOCUS_HEIGHT))
-	if player == null or not player.is_inside_tree():
+	var ps := framed()
+	if ps.is_empty() and (player == null or not player.is_inside_tree()):
 		return _focus
-	var px := player.global_position
+	var px := _frame_box(ps).get_center() if not ps.is_empty() else player.global_position
 	var h := terrain.height_at_px(px) if terrain != null else 0.0
 	return clamp_focus(Space.to_3d(px, h + FOCUS_HEIGHT))
 
@@ -105,8 +202,8 @@ func _clamp_axis(v: float, lo: float, hi: float, mid: float) -> float:
 
 
 ## Half the visible ground area (metres): width, and depth along the map's y axis.
-func _half_extent() -> Vector2:
-	var height := _view_size()
+func _half_extent(at_zoom := zoom) -> Vector2:
+	var height := _view_size(at_zoom)
 	var aspect := 16.0 / 9.0
 	if is_inside_tree():
 		var vs := get_viewport().get_visible_rect().size
@@ -114,8 +211,13 @@ func _half_extent() -> Vector2:
 	return Vector2(height * aspect * 0.5, height / sin(deg_to_rad(PITCH_DEG)) * 0.5)
 
 
-func _view_size() -> float:
-	return VIEW_PX * Space.PX_TO_M / zoom
+## Half the visible ground area at zoom `at_zoom`, in logic px.
+func half_extent_px(at_zoom: float) -> Vector2:
+	return _half_extent(at_zoom) / Space.PX_TO_M
+
+
+func _view_size(at_zoom := zoom) -> float:
+	return VIEW_PX * Space.PX_TO_M / at_zoom
 
 
 func _apply() -> void:

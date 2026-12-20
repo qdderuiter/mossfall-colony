@@ -22,6 +22,7 @@ var status_lamps: StatusLamps
 var pause_menu: PauseMenu
 var goals: GoalTracker
 var stats: Stats
+var coop: Coop  # local co-op: devices, joining and leaving
 
 
 func _process(_delta: float) -> void:
@@ -122,6 +123,10 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	pause_menu.main = self
 	add_child(pause_menu)
+	coop = Coop.new()
+	coop.name = "Coop"
+	add_child(coop)
+	coop.setup(self)
 	GameClock.day_started.connect(_on_day_started)
 	print("World seed: ", s)
 
@@ -157,6 +162,8 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 	hud.add_player(p)
 	if views != null:
 		views.add_player(p)
+	if coop != null:  # a player joining mid-run; the run's first players are adopted in Coop.setup
+		coop.adopt(p)
 	return p
 
 
