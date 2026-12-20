@@ -181,6 +181,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_first_minutes()
 		await _test_build_from_storage()
 		await _test_silo_pays_anywhere()
+		await _test_load_from_storage()
 		await _test_dead_ends()
 		await _test_take_and_load()
 		await _test_alerts()
@@ -696,6 +697,43 @@ func _test_silo_pays_anywhere() -> void:
 	p.recent_buildings.clear()
 	world.remove_building(site)  # before its test def goes, or the yard cannot size it
 	Buildings.test_defs.erase("_c438")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Issue #439: loading a machine draws on the inventory first, then crates and silos anywhere.
+func _test_load_from_storage() -> void:
+	var tag := "load from storage: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var sm := world.place_building("smelter", _find_block(world, world.gen.spawn_cell, 2, 2)) as Machine
+	var near := world.place_building("silo", _find_block(world, sm.cell, 2, 2))
+	var far := world.place_building("silo", _find_block(world, sm.cell + Vector2i(80, 0), 2, 2))
+	var ore: String = sm.request_candidates()[0]
+	var needs := "Needs " + Items.item_name(ore).to_lower()
+	var cap := sm.input_cap(ore)
+	p.inventory = Inventory.new(8)
+	var empty_hint := sm.use_hint(p)
+	far.storage.add(ore, cap + 3)
+	check(empty_hint.contains(needs) and sm.use_hint(p) == "F: load %s · Space: pick a recipe" % Items.item_name(ore).to_lower(),
+		tag + "the hint says %s only when the inventory and silos are short (%s)" % [needs, sm.use_hint(p)])
+	sm.interact(p)
+	check(sm.inputs.get(ore, 0) == 0 and far.storage.count(ore) == cap + 3, tag + "Space loads nothing from storage")
+	sm.load_interact(p)
+	check(Logistics.cell_gap(sm.cells(), far.cells()) >= 40 and sm.inputs.get(ore, 0) == cap and far.storage.count(ore) == 3,
+		tag + "a silo 40+ cells away fills the machine to its cap of %d" % cap)
+	sm.inputs.clear()
+	far.storage.add(ore, cap)
+	near.storage.add(ore, 4)
+	p.inventory.add(ore, 4)
+	sm.load_interact(p)
+	check(p.inventory.count(ore) == 0 and near.storage.count(ore) == 0 and far.storage.count(ore) == 3 + 8,
+		tag + "4 carried are used before 4 from the nearer silo and the rest from the far one")
+	sm.storage.add("iron_plate", 2)
+	sm.interact(p)
+	check(p.inventory.count("iron_plate") == 2 and near.storage.count("iron_plate") + far.storage.count("iron_plate") == 0,
+		tag + "machine output still goes to the player")
 	main.queue_free()
 	await get_tree().process_frame
 

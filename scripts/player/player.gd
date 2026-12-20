@@ -522,6 +522,11 @@ func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
 	return sources
 
 
+## This player's inventory, then every crate and silo on the map, nearest to `footprint` first.
+func stock_sources(footprint: Array[Vector2i]) -> Array[Inventory]:
+	return _pay_sources(Logistics.build_storages(world, footprint))
+
+
 ## "Need 2 more Iron plate" for the first cost item the player and storage are short of at `anchor`,
 ## "" when the building can be paid for.
 func _cost_error(anchor: Vector2i) -> String:

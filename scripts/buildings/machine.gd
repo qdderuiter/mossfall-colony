@@ -210,21 +210,23 @@ func interact(player: Player) -> String:
 	return " / ".join(msgs)
 
 
-## Loads what the player carries that the recipe needs.
+## Loads the recipe's inputs, carried first, then from crates and silos.
 func load_interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
-	for item in _loadable(player):
-		var n: int = mini(player.inventory.count(item), input_cap(item) - inputs.get(item, 0))
-		inputs[item] = inputs.get(item, 0) + player.inventory.remove(item, n)
+	var sources := player.stock_sources(cells())
+	for item in _loadable(sources):
+		var n: int = mini(Inventory.total_in(sources, item), input_cap(item) - inputs.get(item, 0))
+		Inventory.take_across(sources, {item: n})
+		inputs[item] = inputs.get(item, 0) + n
 		msgs.append("Loaded %d %s" % [n, Items.item_name(item)])
 	return " / ".join(msgs) if not msgs.is_empty() else "Nothing to load"
 
 
-## Recipe inputs `player` carries that the buffer still has room for.
-func _loadable(player: Player) -> Array[String]:
+## Recipe inputs held by `sources` that the buffer still has room for.
+func _loadable(sources: Array[Inventory]) -> Array[String]:
 	var out: Array[String] = []
 	for item: String in _recipe().get("in", {}):
-		if player.inventory.count(item) > 0 and inputs.get(item, 0) < input_cap(item):
+		if Inventory.total_in(sources, item) > 0 and inputs.get(item, 0) < input_cap(item):
 			out.append(item)
 	return out
 
@@ -238,7 +240,7 @@ func use_hint(player: Player) -> String:
 	var parts: PackedStringArray = []
 	if not goods.is_empty():
 		parts.append("Space: take %s" % ", ".join(goods))
-	var loads := _loadable(player).map(func(item: String) -> String: return Items.item_name(item).to_lower())
+	var loads := _loadable(player.stock_sources(cells())).map(func(item: String) -> String: return Items.item_name(item).to_lower())
 	if not loads.is_empty():
 		parts.append("%s: load %s" % [LOAD_HINT_KEY, ", ".join(loads)])
 		if goods.is_empty():
