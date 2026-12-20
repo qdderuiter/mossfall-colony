@@ -15,6 +15,7 @@ enum BuildState { NONE, MENU, PLACING }
 
 const SPEED := 240.0
 const ACCEL := 1800.0
+const SLOW_SPEED := 96.0  # px/s while the slow-walk key is held: under Fauna.FAST_SPEED, so animals stay
 const REACH := 56.0  # how far in front of the feet the target cell is picked
 const SWING_IMPACT := 5.5 / 8.0  # swing phase of the pick hitting the ground
 const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can place
@@ -170,7 +171,8 @@ func _physics_process(delta: float) -> void:
 			message.emit("%s is online" % add_buddy().buddy_name)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
-	velocity = velocity.move_toward(dir * walk_speed(), ACCEL * delta)
+	var speed := SLOW_SPEED if Input.is_action_pressed(_prefix + "slow") else walk_speed()
+	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
 	var before := global_position
 	move_and_slide()
 	var moved := global_position.distance_to(before)
@@ -450,6 +452,12 @@ func _process_normal(delta: float) -> void:
 			var who := world.colony.settler_at(target_cell)
 			message.emit(who.status_text())
 			settler_card_requested.emit(who)
+	elif world and world.fauna.animal_at(target_cell) != null:
+		mine_progress = 0.0
+		if Input.is_action_just_pressed(_prefix + "use"):
+			var greeting := world.fauna.interact(world.fauna.animal_at(target_cell), self)
+			if greeting != "":
+				message.emit(greeting)
 	elif _faces_buddy():
 		mine_progress = 0.0
 		_process_buddy_input()
