@@ -6,7 +6,6 @@ const SLOTS := 24
 
 func _on_setup() -> void:
 	storage = Inventory.new(SLOTS)
-	box_height = 60.0
 
 
 func storage_rank() -> int:
@@ -25,7 +24,3 @@ func _info_base() -> String:
 			items += s.count
 			used += 1
 	return "Silo: %d items (%d/%d slots)" % [items, used, SLOTS]
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, size.x * World.TILE - 16, size.y * World.TILE - 24)

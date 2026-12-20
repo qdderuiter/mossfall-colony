@@ -17,28 +17,20 @@ const SPEED := 240.0
 const ACCEL := 1800.0
 const SLOW_SPEED := 96.0  # px/s while the slow-walk key is held: under Fauna.FAST_SPEED, so animals stay
 const REACH := 56.0  # how far in front of the feet the target cell is picked
-const SWING_IMPACT := 5.5 / 8.0  # swing phase of the pick hitting the ground
 const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can place
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
+const SWING_IMPACT := 5.5 / 8.0  # phase of the "mine" clip where the pick hits (colonist_motion.py)
 
 ## What one try at placing a building came to.
 enum PlaceResult { PLACED, BLOCKED, BROKE }
 
 @export var player_index := 1
-@export var suit_color := Color(0.95, 0.92, 0.85):
-	set(v):
-		suit_color = v
-		if sprite:
-			sprite.suit_color = v
-@export var accent_color := Color(0.25, 0.75, 0.85):
-	set(v):
-		accent_color = v
-		if sprite:
-			sprite.accent_color = v
+@export var suit_color := Color(0.95, 0.92, 0.85)
+@export var accent_color := Color(0.25, 0.75, 0.85)
 
 var world: World
 var inventory := Inventory.new(Gear.BASE_SLOTS)
@@ -56,13 +48,11 @@ var panel_machine: Machine = null  # the machine whose recipe panel is open (blo
 var panel_index := 0
 var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
-var sprite: ColonistSprite
 var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
 var _prefix := "p1_"
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
-var _marker: Node2D
 var _steps: Footsteps
 var _undo: Dictionary = {}  # the last build or removal: {kind, epoch, entries}; one step deep, per player
 var _stroke_open := false  # a drag-place stroke is going on (the place key or button is held)
@@ -79,20 +69,8 @@ func _ready() -> void:
 	circle.radius = 14
 	shape.shape = circle
 	add_child(shape)
-	var shadow := preload("res://scripts/player/contact_shadow.gd").new()
-	shadow.show_behind_parent = true
-	add_child(shadow)
-	sprite = ColonistSprite.new()
-	sprite.scale = Vector2.ONE * ColonistSprite.GAME_SCALE
-	sprite.show_behind_parent = true  # keep the mining bar drawn on top
-	sprite.suit_color = suit_color
-	sprite.accent_color = accent_color
-	add_child(sprite)
 	_steps = Footsteps.new()
 	add_child(_steps)
-	_marker = preload("res://scripts/player/target_marker.gd").new()
-	_marker.player = self
-	add_child(_marker)
 
 
 ## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
@@ -120,8 +98,6 @@ func from_save(d: Dictionary) -> void:
 	fishing.stop()
 	travel.stop()
 	velocity = Vector2.ZERO
-	if sprite:
-		sprite.face(facing)
 
 
 ## Puts this player's buddy bot into the world (one per player).
@@ -154,7 +130,6 @@ func _physics_process(delta: float) -> void:
 	if travel.is_active():  # mid-trip: stand still and ignore every key
 		velocity = Vector2.ZERO
 		mine_progress = 0.0
-		sprite.move(0.0)
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var blocked := panel_open or log_open
@@ -178,20 +153,12 @@ func _physics_process(delta: float) -> void:
 	var moved := global_position.distance_to(before)
 	if world and moved > 0.5:
 		_steps.walk(moved, world.gen.region_at(world.cell_of(global_position)))
-	if dir.length() > 0.1:
-		sprite.face(dir)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
 	_process_fishing(delta, dir.length() > 0.1 or blocked or build_state != BuildState.NONE)
 	if blocked:
 		mine_progress = 0.0
 	else:
 		_process_build_input(delta)
-	if is_swinging():
-		# Impact (frame 5 of 8) lands exactly when a hit completes.
-		sprite.swing(fposmod(mine_progress + SWING_IMPACT, 1.0), facing)
-	else:
-		sprite.move(moved if moved > 0.5 else 0.0)
-	queue_redraw()
 
 
 ## True while the pickaxe is out: mining a deposit (not collecting water).
@@ -924,11 +891,3 @@ func _spawn_pickup(item: String, at: Vector2) -> void:
 	p.item_id = item
 	p.global_position = at
 	get_parent().add_child(p)
-
-
-# --- Overlay: mining progress bar (the colonist itself is ColonistSprite) ---
-
-func _draw() -> void:
-	if mine_progress > 0.0:
-		draw_rect(Rect2(-20, -92, 40, 5), Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(-20, -92, 40 * mine_progress, 5), accent_color)

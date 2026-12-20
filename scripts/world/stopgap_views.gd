@@ -518,11 +518,7 @@ func add_player(p: Player) -> void:
 	var m := ModelLoader.instance("res://assets/models/characters/colonist.glb")
 	ModelLoader.tint_colonist(m, p.suit_color, p.accent_color)
 	m.name = "Colonist%d" % p.player_index
-	var ap := ModelLoader.find_animation_player(m)
-	if ap != null:
-		for a in ap.get_animation_list():
-			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
-		ap.play("idle")
+	var ap := _loop_from_idle(m)
 	var picks: Array[MeshInstance3D] = []
 	for mi in ModelLoader.mesh_instances(m):
 		if mi.name.begins_with(PICK_PREFIX):
@@ -542,14 +538,20 @@ func add_settler(s: Settler) -> void:
 	var m := ModelLoader.instance(Characters.MODEL)
 	ModelLoader.tint_colonist(m, s.suit_color, s.accent_color)
 	m.name = "Settler_%s" % s.settler_name
-	var ap := ModelLoader.find_animation_player(m)
+	var ap := _loop_from_idle(m)
+	add_child(m)
+	add_xray(m, s.accent_color, XRAY_SETTLER_STRENGTH)
+	_settlers[s] = {"model": m, "anim": ap}
+
+
+## Loops every clip of a colonist model and starts "idle". Returns its AnimationPlayer, or null.
+func _loop_from_idle(model: Node) -> AnimationPlayer:
+	var ap := ModelLoader.find_animation_player(model)
 	if ap != null:
 		for a in ap.get_animation_list():
 			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 		ap.play("idle")
-	add_child(m)
-	add_xray(m, s.accent_color, XRAY_SETTLER_STRENGTH)
-	_settlers[s] = {"model": m, "anim": ap}
+	return ap
 
 
 ## Keeps a colonist readable behind tall machines: a see-through tinted silhouette drawn over the meshes
@@ -780,15 +782,8 @@ func _sync_float(p: Player) -> void:
 
 
 func _make_float() -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = FLOAT_R_M
-	mesh.height = FLOAT_R_M * 2.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = FLOAT_COLOR
-	var node := MeshInstance3D.new()
+	var node := _ball(FLOAT_R_M, FLOAT_COLOR)
 	node.name = "FishingFloat"
-	node.mesh = mesh
-	node.material_override = mat
 	add_child(node)
 	return node
 
@@ -808,11 +803,7 @@ func _sync_drones(delta: float) -> void:
 				var m := ModelLoader.instance(Buildings.DRONE_MODEL)
 				m.name = "Drone"
 				add_child(m)
-				var ball := MeshInstance3D.new()
-				var sm := SphereMesh.new()
-				sm.radius = CARGO_R_M
-				sm.height = CARGO_R_M * 2.0
-				ball.mesh = sm
+				var ball := _ball(CARGO_R_M, Color.WHITE)  # takes the cargo's colour below
 				ball.position = Vector3(0, -0.3, 0)
 				m.add_child(ball)
 				var rotors := m.find_children("anim_rotor_*", "Node3D", true, false)

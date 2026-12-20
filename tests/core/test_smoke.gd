@@ -40,7 +40,7 @@ func _test_mining(main: Node) -> void:
 	Input.action_press("p1_use")
 	for i in 20:
 		await get_tree().physics_frame
-	check(p.is_swinging() and p.sprite.mining and p.sprite.frame >= ColonistSprite.MINE_FRAMES and p.sprite.frame < 2 * ColonistSprite.MINE_FRAMES, "player swings the pickaxe facing right while mining")
+	check(p.is_swinging() and p.facing == Vector2.RIGHT, "player swings the pickaxe facing right while mining")
 	for i in 60 * 8 - 20:
 		await get_tree().physics_frame
 	Input.action_release("p1_use")

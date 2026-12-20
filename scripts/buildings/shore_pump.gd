@@ -10,7 +10,6 @@ var _timer := 0.0
 
 func _on_setup() -> void:
 	storage = Inventory.new(1)
-	box_height = 30.0
 
 
 func _save_fields() -> Dictionary:
@@ -55,7 +54,3 @@ func interact(player: Player) -> String:
 func info_text() -> String:
 	var bonus := bonus_text()
 	return "Shore pump: %d/%d water%s" % [storage.count("water"), CAPACITY, "  (%s)" % bonus if bonus != "" else ""]
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, 40, 26)

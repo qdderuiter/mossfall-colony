@@ -17,10 +17,6 @@ var charge := 0.0  # game seconds charged
 var signal_sent := false
 
 
-func _on_setup() -> void:
-	box_height = 90.0
-
-
 func _save_fields() -> Dictionary:
 	return {"delivered": delivered.duplicate(), "charge": charge, "signal_sent": signal_sent}
 
@@ -140,7 +136,3 @@ func spin_speed(node_name: String) -> float:
 	if signal_sent:
 		return RING_SPIN_DONE
 	return RING_SPIN * power_ratio() if is_charging() else 0.0
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, size.x * World.TILE - 24, size.y * World.TILE - 40)

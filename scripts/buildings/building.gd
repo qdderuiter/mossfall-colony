@@ -1,7 +1,7 @@
 class_name Building
 extends StaticBody2D
 ## Base for everything the player can place. Subclasses override the hooks
-## below. Placeholder art: an angled box drawn in code.
+## below. The model on screen is built by StopgapViews in 3D; nothing here is drawn.
 
 ## Drone delivery order among places that accept an item: machines, silos, crates, hubs.
 const RANK_MACHINE := 0
@@ -380,7 +380,6 @@ func _process(delta: float) -> void:
 	var dt := GameClock.scaled(delta)
 	_tick(dt)
 	hand_off(dt)
-	queue_redraw()
 
 
 ## Pushes this building's output into an edge-adjacent building, one item per HAND_OFF_SECONDS.
@@ -410,11 +409,22 @@ func stopgap_model() -> Node3D:
 	return null
 
 
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height)
+## Adds one coloured piece of a stopgap model to `root`; a glowing one emits its own colour.
+func _part(root: Node3D, mesh: PrimitiveMesh, color: Color, at: Vector3, glows := false) -> MeshInstance3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = glows
+	mat.emission = color
+	mesh.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = at
+	root.add_child(mi)
+	return mi
 
 
-## Draws an angled-view block: shadow, front face, lit top.
+## Draws an angled-view block: shadow, front face, lit top. Unseen (the Logic layer is hidden); kept with
+## `box_height` only for Decor (#485), so delete both with its `_draw`.
 func draw_box(color: Color, height: float, width: float = World.TILE - 10, depth: float = World.TILE - 24) -> void:
 	var w := width / 2.0
 	var bottom := depth / 2.0

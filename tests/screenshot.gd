@@ -839,7 +839,6 @@ func _demo_fishing(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(best)
 	p.facing = Vector2.RIGHT
-	p.sprite.face(Vector2.RIGHT)
 	p.inventory.add(Fishing.ROD)
 	if args.has("charge"):  # paused, so the unpressed fish key does not release the cast
 		p.fishing.start_charge()

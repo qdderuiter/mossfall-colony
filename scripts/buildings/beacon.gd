@@ -99,25 +99,9 @@ func stopgap_model() -> Node3D:
 	mast.top_radius = 0.06
 	mast.bottom_radius = 0.18
 	mast.height = 1.3
-	_part(root, mast, MAST, 0.65, false)
+	_part(root, mast, MAST, Vector3(0, 0.65, 0))
 	var lamp := SphereMesh.new()
 	lamp.radius = 0.16
 	lamp.height = 0.32
-	_part(root, lamp, LIGHT, 1.42, true)
+	_part(root, lamp, LIGHT, Vector3(0, 1.42, 0), true)
 	return root
-
-
-func _part(root: Node3D, mesh: PrimitiveMesh, color: Color, height: float, glows: bool) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = glows
-	mat.emission = color
-	mesh.material = mat
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.position.y = height
-	root.add_child(mi)
-
-
-func _draw() -> void:
-	draw_box(MAST, 44.0, 20, 16)
