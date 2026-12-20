@@ -173,15 +173,15 @@ func chapter_day(chapter: int) -> int:
 
 ## Something happened that a goal may be waiting for (`GoalTracker.note("settler_arrived")`).
 func note(event: String, n := 1) -> void:
-	_count_where(func(c: Dictionary) -> bool: return c.kind == "event" and c.name == event, n)
+	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "event", event), n)
 
 
 func _on_mined(_cell: Vector2i, item: String) -> void:
-	_count_where(func(c: Dictionary) -> bool: return c.kind == "collect" and c.item == item, 1)
+	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "collect", item), 1)
 
 
 func _on_made(item: String, n: int) -> void:
-	_count_where(func(c: Dictionary) -> bool: return c.kind == "make" and c.item == item, n)
+	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "make", item), n)
 	if paused:
 		return
 	# "Made N in one day": the best total over a sliding game day (counted by `Stats`), kept as the goal's counter.
