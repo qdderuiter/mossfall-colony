@@ -1,13 +1,13 @@
 # Faceted deposits · #100
 
-![The twelve minerals and three unchanged plants with their resource IDs](after-sheet.png)
+![The twelve minerals and three unchanged plants with their resource IDs](after-sheet.jpg)
 
-[Previous models](before-sheet.png) · [Normal mining with the HUD](hud.png)
+[Previous models](before-sheet.jpg) · [Normal mining with the HUD](hud.jpg)
 
 | Seed 42 demo | Previous GLBs | Faceted GLBs |
 | --- | --- | --- |
-| 1.25× | [Before](before-1.25.png) | [After](after-1.25.png) |
-| 2.0× | [Before](before-2.0.png) | [After](after-2.0.png) |
+| 1.25× | [Before](before-1.25.jpg) | [After](after-1.25.jpg) |
+| 2.0× | [Before](before-2.0.jpg) | [After](after-2.0.jpg) |
 
 ## Scope and reproduction
 

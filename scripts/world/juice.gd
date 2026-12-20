@@ -106,11 +106,6 @@ func active_chunk_count() -> int:
 	return _chunk_active
 
 
-## Colour assigned to active chunk `index` (for tests).
-func chunk_color_at(index: int) -> Color:
-	return _chunk_color[index] if index >= 0 and index < _chunk_active else Color.BLACK
-
-
 ## Position (3D metres) of active chunk `index` (for tests).
 func chunk_position_at(index: int) -> Vector3:
 	return _chunk_pos[index] if index >= 0 and index < _chunk_active else Vector3.ZERO

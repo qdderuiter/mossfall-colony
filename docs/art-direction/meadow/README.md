@@ -1,6 +1,6 @@
 # Meadow kit · #101
 
-![Unit-scale boulder, planting and colonist above the five individual models](sheet.png)
+![Unit-scale boulder, planting and colonist above the five individual models](sheet.jpg)
 
 ## Instancing handoff for #105
 
@@ -30,10 +30,10 @@ Shared material alone does not batch different meshes.
 
 | Zoom | Original demo | Fixed preview beds |
 | --- | --- | --- |
-| 1.25× | [Before](before-1.25.png) | [After](after-1.25.png) |
-| 2.0× | [Before](before-2.0.png) | [After](after-2.0.png) |
+| 1.25× | [Before](before-1.25.jpg) | [After](after-1.25.jpg) |
+| 2.0× | [Before](before-2.0.jpg) | [After](after-2.0.jpg) |
 
-[Normal play with the HUD while walking left](hud.png)
+[Normal play with the HUD while walking left](hud.jpg)
 
 Base d188f230882caaa5a75aa3888f253e85a18c1669, Windows, Godot 4.7.2 stable,
 Forward+ Vulkan, 1600×900. The preview adds 12 fixed beds to the same demo to judge
