@@ -20,6 +20,7 @@ const COL_BG := Color(0.06, 0.07, 0.16, 0.9)
 
 var grid: PowerGrid  # set by the HUD; null hides the power section
 var focus: Building  # the building under the cursor; its network is shown instead of the total
+var companion_width := 0.0  # extra width (gap + forecast chip) centred together with TopBar
 var _font := MenuTheme.font(1, 0.25)
 var _model := {}
 var _lay := {}
@@ -66,7 +67,7 @@ func _process(_delta: float) -> void:
 	_model = make_model(GameClock.day_number(), GameClock.minutes_of_day(), grid, focus)
 	_measure()
 	var view := get_viewport_rect().size
-	position = Vector2((view.x - size.x) * 0.5, TOP)
+	position = Vector2((view.x - (size.x + companion_width)) * 0.5, TOP)
 	queue_redraw()
 
 

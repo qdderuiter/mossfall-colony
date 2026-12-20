@@ -96,6 +96,8 @@ var zone_overlay_target: float:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameSession.typing:
+		return
 	if event.is_action_pressed("toggle_zones"):
 		zone_overlay_user = not zone_overlay_user
 		if zone_overlay_user:

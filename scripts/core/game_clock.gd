@@ -93,7 +93,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if GameSession.menu_open:  # the pause menu owns the speed while it is open
+	if GameSession.menu_open or GameSession.typing:  # pause menu or text input active
 		return
 	if event.is_action_pressed("game_pause"):
 		set_speed_index(1 if speed_index == 0 else 0)

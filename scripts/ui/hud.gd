@@ -241,7 +241,12 @@ func _update_weather() -> void:
 	for entry in _forecast_days:
 		tips.append(Weather.forecast_tooltip(entry))
 	_forecast_chip.tooltip_text = "\n".join(tips)
-	var anchor_x := top_bar.position.x + top_bar.size.x + 12.0 if top_bar != null else 16.0
+	var anchor_x := top_bar.position.x + top_bar.size.x + 8.0 if top_bar != null else 16.0
+	if top_bar != null:
+		top_bar.companion_width = _forecast_chip.size.x + 8.0
+	if goal_overlay != null:
+		goal_overlay.top_bar = top_bar
+		goal_overlay.forecast_chip = _forecast_chip
 	_forecast_chip.position = Vector2(anchor_x, TopBar.TOP + 1.0)
 	_forecast_chip.queue_redraw()
 
@@ -329,6 +334,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			var s := world.colony.settler_at(CameraRig.mouse_cell(cam, world, event.position, players[0].global_position))
 			if s != null:
 				show_settler(s)
+	if GameSession.typing:
+		return
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
 	if stats_panel != null and not GameSession.menu_open:

@@ -4,17 +4,37 @@ class_name GameSession
 ## Chosen character id per player, index 0 is player 1.
 static var character_ids: Array[String] = []
 
+## Custom display name per player (index 0 is player 1); empty uses the preset's first name (#478).
+static var character_names: Array[String] = []
+
 ## Save data (see SaveSystem) the next run should start from. The menus fill it, `main.gd` consumes and clears it.
 static var pending_load: Dictionary = {}
 
 ## True while the pause menu is open: the players ignore input and the clock keys are off.
 static var menu_open := false
 
+## True while a text field (e.g. colonist/settler rename) has focus: game hotkeys do nothing (#478).
+static var typing := false
+
 
 static func set_character(player_index: int, id: String) -> void:
 	while character_ids.size() < player_index:
 		character_ids.append(Characters.PRESETS[0].id)
 	character_ids[player_index - 1] = id
+
+
+static func set_character_name(player_index: int, raw: String) -> void:
+	while character_names.size() < player_index:
+		character_names.append("")
+	var fallback := String(character_for(player_index).name).get_slice(" ", 0)
+	character_names[player_index - 1] = Characters.sanitize_name(raw, fallback)
+
+
+static func name_for(player_index: int) -> String:
+	var fallback := String(character_for(player_index).name).get_slice(" ", 0)
+	if player_index - 1 < character_names.size() and character_names[player_index - 1] != "":
+		return character_names[player_index - 1]
+	return fallback
 
 
 static func character_for(player_index: int) -> Dictionary:
