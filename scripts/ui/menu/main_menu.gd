@@ -1,7 +1,6 @@
 extends Control
 ## Title screen: Continue and Load game (when a save exists), Single player, Multiplayer, Settings, Quit.
 
-const VERSION := "PROTOTYPE 0.2"
 const CHARACTER_SELECT := "res://scenes/menu/character_select.tscn"
 const GAME := "res://scenes/main.tscn"
 const MENU_LEFT := 110.0  # x of the button column before the orbit bend
@@ -122,7 +121,7 @@ func _build_hud_details() -> void:
 			frame.draw_line(p, p + Vector2(dx, 0), c, 2.0)
 			frame.draw_line(p, p + Vector2(0, dy), c, 2.0))
 	add_child(frame)
-	var ver := MenuTheme.label(VERSION, 14, MenuTheme.DIM, 4)
+	var ver := MenuTheme.label(GameVersion.text(), 14, MenuTheme.DIM, 4)
 	ver.set_anchors_preset(PRESET_BOTTOM_LEFT)
 	ver.position = Vector2(60, -64)
 	add_child(ver)

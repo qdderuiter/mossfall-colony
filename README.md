@@ -24,8 +24,9 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days; also gives a garden seed): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, hold to charge the power bar and release to cast (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | C, or gamepad d-pad right | Numpad 3, or gamepad d-pad right |
+| Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | V, or gamepad D-pad Up | Numpad 1, or gamepad D-pad Up |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
-| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down, Space to choose | same, with the second player's keys |
+| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |
@@ -191,3 +192,21 @@ godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
 
 `export_presets.cfg` has a "Windows Desktop" preset (Forward+, pck embedded, starts fullscreen). With the 4.8.0 export
 templates installed: `godot --headless --path . --export-release "Windows Desktop" export/PlanetColonySurvivor.exe`.
+Do not commit `export/`.
+
+## Versions and playtest builds
+
+The version lives in the `VERSION` file and shows small on the main menu and the pause menu (`GameVersion.text()`, e.g. `v0.0.1`).
+
+| Version | Meaning |
+| --- | --- |
+| `0.0.x` | One per playtest build. Testers report bugs against this number. Saves may break between builds |
+| `0.1.0` | The playable MVP (end to end) |
+| `1.0.0` | Old saves are guaranteed to load. Until then a breaking save change bumps `SaveSystem.FORMAT` |
+
+Cut a playtest build (owner only, after the owner says it is ready):
+
+1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next `0.0.x` and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
+2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop preset with Godot 4.8 and attaches `planet-colony-survivor-vX.Y.Z-windows.zip`.
+
+`CHANGELOG.md` is written only by `changelog.yml`; release-please never touches it.

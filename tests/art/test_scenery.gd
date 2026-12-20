@@ -11,6 +11,7 @@ func run() -> bool:
 	await _test_deposit_models()
 	await _test_player_visibility()
 	await _test_edge_cover()
+	await _test_meadow_and_yard_bounds()
 	return true
 
 
@@ -418,3 +419,52 @@ func _test_yard_trails() -> void:
 	check(far > 0, "trails run out past the packed yard")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## #359: meadow cluster density bounds, intra-cell hash spread, and tightened colony yard/stone sizing.
+func _test_meadow_and_yard_bounds() -> void:
+	print("Meadow and yard bounds (#359)")
+	check(ColonyYard.REACH_IN <= 0.25 and ColonyYard.REACH_OUT <= 1.0 and ColonyYard.DIST_WOBBLE <= 0.35,
+		"colony yard reach/wobble stay tight (in=%.2f out=%.2f wobble=%.2f)" % [ColonyYard.REACH_IN, ColonyYard.REACH_OUT, ColonyYard.DIST_WOBBLE])
+	check(MeadowScatter.STONE_SCALE.y <= 0.18 and MeadowScatter.STONE_SCALE.x < MeadowScatter.STONE_SCALE.y,
+		"yard stones stay pebble-sized (%.2f..%.2f)" % [MeadowScatter.STONE_SCALE.x, MeadowScatter.STONE_SCALE.y])
+	for s in [42, 7]:
+		var main: Node = load("res://scenes/main.tscn").instantiate()
+		main.world_seed = s
+		add_child(main)
+		await get_tree().process_frame
+		var world: World = main.world
+		var scatter: MeadowScatter = main.meadow
+		var planted := scatter.planted_cells()
+		var spawn := world.gen.spawn_cell
+		var open_near := 0
+		var planted_near := 0
+		var sum_d := 0.0
+		for dy in range(-14, 15):
+			for dx in range(-14, 15):
+				var c := spawn + Vector2i(dx, dy)
+				if scatter.cell_is_open(c):
+					open_near += 1
+					sum_d += scatter.density_at(c)
+					if planted.has(c):
+						planted_near += 1
+		var avg_d := sum_d / maxf(open_near, 1)
+		var share := float(planted_near) / maxf(open_near, 1)
+		check(open_near > 100 and share >= 0.70 and avg_d >= 0.30,
+			"seed %d meadow near spawn stays well-covered (%.0f%% planted, avg density %.2f)" % [s, share * 100.0, avg_d])
+		var centre_planted := 0
+		for dy in range(-MeadowScatter.SPAWN_CLEAR, MeadowScatter.SPAWN_CLEAR + 1):
+			for dx in range(-MeadowScatter.SPAWN_CLEAR, MeadowScatter.SPAWN_CLEAR + 1):
+				if planted.has(spawn + Vector2i(dx, dy)):
+					centre_planted += 1
+		check(centre_planted == 0, "seed %d keeps the colony centre clear (%d)" % [s, centre_planted])
+		var unique_buckets := {}
+		var sample_cell := spawn + Vector2i(10, 10)
+		for i in 10:
+			var k := 10 + i * 7
+			var bx := int(scatter._hash01(sample_cell, k) * 16.0)
+			var by := int(scatter._hash01(sample_cell, k + 1) * 16.0)
+			unique_buckets[Vector2i(bx, by)] = true
+		check(unique_buckets.size() >= 7, "seed %d scatter hash spreads plants across the cell (%d/10 buckets)" % [s, unique_buckets.size()])
+		main.queue_free()
+		await get_tree().process_frame
