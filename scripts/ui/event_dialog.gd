@@ -58,17 +58,46 @@ func _init() -> void:
 	_show_btn = Button.new()
 	_show_btn.name = "ShowMeButton"
 	_show_btn.text = "SHOW ME"
+	_show_btn.custom_minimum_size = Vector2(116, 36)
 	_show_btn.visible = false
+	_show_btn.add_theme_stylebox_override("normal", _btn_box(Color(MenuTheme.TEAL, 0.14), Color(MenuTheme.TEAL, 0.6)))
+	_show_btn.add_theme_stylebox_override("hover", _btn_box(Color(MenuTheme.TEAL, 0.28), MenuTheme.TEAL))
+	_show_btn.add_theme_stylebox_override("pressed", _btn_box(Color(MenuTheme.TEAL, 0.36), MenuTheme.TEAL))
+	_show_btn.add_theme_stylebox_override("focus", _btn_box(Color(MenuTheme.TEAL, 0.22), MenuTheme.TEAL))
+	_show_btn.add_theme_font_size_override("font_size", 15)
+	_show_btn.add_theme_color_override("font_color", MenuTheme.TEXT)
 	_show_btn.pressed.connect(_on_show_pressed)
 	_ok_btn = Button.new()
 	_ok_btn.name = "OkButton"
 	_ok_btn.text = "OK"
 	_ok_btn.custom_minimum_size = Vector2(96, 36)
+	_ok_btn.add_theme_stylebox_override("normal", _btn_box(Color(MenuTheme.SUN, 0.9), MenuTheme.SUN))
+	_ok_btn.add_theme_stylebox_override("hover", _btn_box(MenuTheme.SUN.lightened(0.12), Color.WHITE))
+	_ok_btn.add_theme_stylebox_override("pressed", _btn_box(MenuTheme.SUN.darkened(0.1), MenuTheme.SUN))
+	_ok_btn.add_theme_stylebox_override("focus", _btn_box(MenuTheme.SUN.lightened(0.08), Color.WHITE))
+	_ok_btn.add_theme_font_size_override("font_size", 15)
+	_ok_btn.add_theme_color_override("font_color", Color(0.14, 0.08, 0.04))
+	_ok_btn.add_theme_color_override("font_hover_color", Color(0.14, 0.08, 0.04))
+	_ok_btn.add_theme_color_override("font_focus_color", Color(0.14, 0.08, 0.04))
+	_ok_btn.add_theme_color_override("font_pressed_color", Color(0.14, 0.08, 0.04))
 	_ok_btn.pressed.connect(dismiss)
 	buttons.add_child(spacer)
 	buttons.add_child(_show_btn)
 	buttons.add_child(_ok_btn)
 	_box.add_child(buttons)
+
+
+func _btn_box(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 14.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 6.0
+	return sb
 
 
 ## Queues an event dialog if its occurrence key has not been shown before.

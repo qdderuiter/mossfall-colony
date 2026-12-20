@@ -325,6 +325,8 @@ static func dialog_events(seed_value: int, abs_hour: float) -> Array[Dictionary]
 			var dur_h := float(row.get("hours", 0.0))
 			var icon := "☀" if id == "clear_spell" else ("☁" if id == "fog" or id == "rain" else ("✦" if id == "meteor_shower" or id == "aurora" else ("❀" if id == "jungle_bloom" else "▲")))
 			var col := Color(0.96, 0.72, 0.24) if not bool(row.get("good", false)) else Color(0.42, 0.88, 0.82)
+			var note_raw := str(row.note)
+			var note := note_raw.left(1).to_upper() + note_raw.substr(1)
 			if warn_h > 0.0 and abs_hour >= s - warn_h and abs_hour < s:
 				var tip := str(row.get("tip", ""))
 				out.append({
@@ -332,7 +334,7 @@ static func dialog_events(seed_value: int, abs_hour: float) -> Array[Dictionary]
 					"id": id,
 					"phase": "warn",
 					"title": "%s approaching" % str(row.name),
-					"body": "%s. %s" % [str(row.note).capitalize(), tip] if tip != "" else str(row.note).capitalize(),
+					"body": "%s. %s" % [note, tip] if tip != "" else note + ".",
 					"icon": icon,
 					"color": col,
 				})
@@ -342,7 +344,7 @@ static func dialog_events(seed_value: int, abs_hour: float) -> Array[Dictionary]
 					"id": id,
 					"phase": "start",
 					"title": str(row.name),
-					"body": str(row.note).capitalize() + ".",
+					"body": note + ".",
 					"icon": icon,
 					"color": col,
 				})
