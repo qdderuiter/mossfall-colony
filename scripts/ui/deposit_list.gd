@@ -84,11 +84,16 @@ static func marked_cells(p_world: World) -> Array[Vector2i]:
 
 ## "Iron deposit, 23 cells north-east": a marked deposit seen from the crash pod.
 static func mark_text(p_world: World, cell: Vector2i) -> String:
+	return "%s, %s" % [Items.deposit_name(p_world.prospected[cell]), bearing_text(p_world, cell)]
+
+
+## How far and which way `cell` lies from the crash pod, e.g. "7 cells north-east".
+static func bearing_text(p_world: World, cell: Vector2i) -> String:
 	var pod := p_world.find_building("crash_pod")
 	var offset := Vector2(cell - (p_world.gen.spawn_cell if pod == null else pod.cell))
 	# angle() is 0 to the east and grows clockwise on screen; one eighth turn per name
 	var direction := DIRECTIONS[posmod(roundi(offset.angle() / (TAU / DIRECTIONS.size())), DIRECTIONS.size())]
-	return "%s, %d cells %s" % [Items.deposit_name(p_world.prospected[cell]), roundi(offset.length()), direction]
+	return "%d cells %s" % [roundi(offset.length()), direction]
 
 
 func _draw() -> void:

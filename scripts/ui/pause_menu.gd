@@ -86,13 +86,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## True while a player has the build panel, a placement, a recipe panel or the colony log up: Esc closes those first.
+## True while a player has the build panel, a placement, a recipe panel or the colony log, a HUD panel or the catch card up:
+## Esc closes those first.
 func _something_open() -> bool:
 	for p in get_tree().get_nodes_in_group("players"):
 		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open:
 			return true
 	var hud: Node = main.hud
-	return hud != null and (hud.work_panel.visible or hud.stats_panel != null and hud.stats_panel.is_open())
+	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible
+		or hud.stats_panel != null and hud.stats_panel.is_open())
 
 
 func open() -> void:

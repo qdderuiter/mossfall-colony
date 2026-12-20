@@ -178,6 +178,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_sim()
 		await _test_weather()
 		await _test_after_spire()
+		await _test_meteor_impact()
 		await _test_power_poles()
 		await _test_first_minutes()
 		await _test_build_from_storage()
@@ -201,6 +202,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_always_names()
 		await _test_settler_identity()
 		await _test_settler_jobs()
+		await _test_settler_needs_card()
 		await _test_festival()
 		await _test_stats()
 		await _test_fishing()
@@ -2933,9 +2935,32 @@ func _test_fishing_models() -> void:
 		model.free()
 
 
+func _test_wind_turbine_model() -> void:
+	const FOOTPRINT := 2 * Space.CELL_M
+	const HEIGHT := 5 * Space.CELL_M
+	const DRAW_BUDGET := 1.5
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved wind turbine mockup is present")
+	var turbine := ModelLoader.instance("res://assets/models/buildings/wind_turbine.glb")
+	add_child(turbine)
+	var rotor := turbine.find_child("anim_rotor", true, false) as Node3D
+	check(rotor != null and rotor.position.y > 0, "wind turbine loads with anim_rotor at the hub")
+	var stats := _lod_stats(turbine)
+	var bounds: AABB = stats.bounds
+	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= FOOTPRINT
+		and bounds.size.z <= FOOTPRINT and is_equal_approx(bounds.size.y, HEIGHT),
+		"wind turbine stands centred on the ground within 2x2 cells and reaches five cells")
+	turbine.free()
+	var solar := ModelLoader.instance("res://assets/models/buildings/solar.glb")
+	add_child(solar)
+	check(stats.slots <= DRAW_BUDGET * _lod_stats(solar).slots, "wind turbine draw surfaces stay within 1.5x solar")
+	solar.free()
+
+
 func _test_models() -> void:
 	_test_fishing_models()
 	_test_bulletin_board()
+	_test_wind_turbine_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
@@ -4824,6 +4849,7 @@ func _test_after_spire() -> void:
 	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
 	var before := world.gen.deposits.size()
 	world._process(0.016)
+	world.land_meteor()
 	var found := _meteors_of(world)
 	check(found.size() == 1 and world.gen.deposits.size() == before + 1, "a meteor shower leaves one deposit")
 	var pod := world.find_building("crash_pod")
@@ -4845,6 +4871,7 @@ func _test_after_spire() -> void:
 	check(world.gen.deposits.has(c) and world.gen.deposits[c].hits == 2 and world.gen.deposits[c].get("meteor", false), "loading puts it back with its wear")
 	var old := parsed.duplicate(true)
 	old.weather.erase("meteors")
+	old.weather.erase("craters")
 	old["version"] = 3
 	world.restore(old)
 	check(not world.gen.deposits.has(c) and world.buildings.size() == parsed.buildings.size(), "a version 3 save without meteors loads and has none")
@@ -4921,6 +4948,66 @@ func _test_after_spire() -> void:
 	drone._deliver(0.1)
 	check(not got.is_empty() and got[0][1] == 5, "fresh output hauled from a machine does")
 	GameClock.elapsed = 0.0
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Issue #444: the meteor is seen falling, the deposit and a crater appear on impact and survive a save.
+func _test_meteor_impact() -> void:
+	print("Meteor impact")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var fx: WeatherFx = main.get_node("WeatherFx")
+	var tracker: GoalTracker = main.goals
+	var day := Weather.first_day_of(world.gen.seed_value, "meteor_shower")
+	var hours := Weather.start_hour("meteor_shower", day) + 0.5
+	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var landed: Array[Vector2i] = []
+	world.meteor_landed.connect(func(cell: Vector2i) -> void: landed.append(cell))
+	world._process(0.016)
+	var target: Vector2i = world.falling_meteor().get("cell", Vector2i(-1, -1))
+	fx._process(0.016)
+	check(target.x >= 0 and fx.meteor.visible and world.deposit_at(target).is_empty() and _meteors_of(world).is_empty(),
+		"a shower shows a meteor falling and its deposit is not there yet")
+	GameClock.set_speed_index(0)
+	world._process(World.METEOR_FALL_SECONDS)
+	check(landed.is_empty(), "a paused game holds the meteor in the air")
+	GameClock.set_speed_index(1)
+	world.restore(JSON.parse_string(JSON.stringify(world.snapshot())))  # saved and loaded mid-fall
+	world._process(0.016)
+	var falls_again: bool = world.falling_meteor().get("cell", Vector2i(-1, -1)) == target and world.craters.is_empty()
+	world._process(World.METEOR_FALL_SECONDS)
+	fx._process(0.016)
+	check(falls_again and world.craters.size() == 1, "a save made mid-fall drops the meteor again on load and leaves one crater (%d)" % world.craters.size())
+	check(landed == [target] and world.deposit_at(target).get("meteor", false) and not fx.meteor.visible and fx.has_node("ImpactFlash") and fx.has_node("ImpactDust"),
+		"the deposit appears with a flash and dust on the cell the meteor fell to")
+	check(main.hud.message_toast() == "Meteor impact %s of the crash pod" % DepositList.bearing_text(world, target),
+		"a toast says where it landed (%s)" % main.hud.message_toast())
+
+	var parsed: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(parsed)
+	world._process(0.016)
+	check(fx.crater_decals.has(target) and fx.crater_decals.size() == 1 and world.deposit_at(target).get("meteor", false) and world.falling_meteor().is_empty(),
+		"the crater and its deposit survive a save and reload, with no second meteor")
+
+	tracker.paused = false  # restore pauses it; a real load unpauses it through GoalTracker.from_save
+	for g: Dictionary in Goals.GOALS:  # open the last chapter, where the meteor goal sits
+		if g.chapter < Goals.row("meteor_found").chapter:
+			tracker.done[g.id] = 1.0
+	var mined := 0
+	while not world.deposit_at(target).is_empty():
+		world.hit_deposit(target)
+		mined += 1
+	check(mined > 0 and tracker.done.has("meteor_found"), "mining it out completes the meteor_found goal")
+	check(fx.crater_decals.has(target) and not fx.glows.has(target), "and the crater stays, without the deposit's glow")
+
+	var spot := world.spawn_meteor(1)
+	var crate := world.place_building("crate", spot)
+	world.land_meteor()
+	check(crate != null and world.deposit_at(spot).is_empty() and world.falling_meteor().get("cell", spot) != spot,
+		"a cell built over during the fall sends the meteor elsewhere")
+	GameClock.elapsed = 0.0
+	_clear_test_saves()  # the jump to day 5 autosaved, which the menu tests must not see
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -5370,6 +5457,29 @@ func _test_settler_identity() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 const BATTERY_CAPACITY := 600.0  # keep in step with CAPACITY in battery.gd
+
+## #445: needs and mood bars with the two biggest reasons on a resident's card.
+func _test_settler_needs_card() -> void:
+	print("Settler needs card")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var card: SettlerCard = main.hud.settler_card
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(4, 3))) as Habitat
+	var st := world.colony.spawn_settler(hab)
+	st.hungry = true
+	main.hud.show_settler(st)
+	var bars := card.need_bars
+	check(bars.keys() == ["Food", "Rest", "Comfort", "Mood"] and bars.Food.value == 0.0 and bars.Rest.value == 1.0 and bars.Comfort.value == 0.0 and is_equal_approx(bars.Mood.value, 0.4), "a resident's card has food, rest, comfort and mood bars with the simulation's values")
+	var shown := card.reason_labels.map(func(l: Label) -> String: return l.text)
+	check(shown == ["-2  Hungry", "+1  Has a bed"], "the card lists the two biggest mood reasons (%s)" % [shown])
+	st.hungry = false
+	hab.furniture.append("bed_upgrade")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(bars.Food.value == 1.0 and bars.Comfort.value == 1.0 and is_equal_approx(bars.Mood.value, 0.9) and card.reason_labels[0].text == "+2  Comfortable bed", "the bars and reasons update while the card is open")
+	main.queue_free()
+	await get_tree().process_frame
+
 
 ## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
 func _set_day_hour(day: int, hour: float) -> void:
@@ -6237,7 +6347,33 @@ func _test_fishing() -> void:
 	f.cast(Vector2i.ZERO)
 	f.tick(f.wait_left)
 	f.tick(1.01)
-	check(f.is_active() and not f.has_bite() and f.wait_left >= 2.0, "a miss casts again with no penalty")
+	check(not f.is_active(), "a missed reel window lets the fish go and ends the cast")
+
+	f.start_charge()
+	f.tick(Fishing.CHARGE_SECONDS * 0.5)
+	var half := f.charge
+	f.tick(Fishing.CHARGE_SECONDS)
+	var open := func(c: Vector2i) -> bool: return c.x < 10
+	var thrown := func(power: float, from_x: int) -> int:
+		return Fishing.cast_reach(Vector2i(from_x, 0), Vector2i.RIGHT, power, open)
+	check(is_equal_approx(half, 0.5) and f.charge == 1.0 and not f.is_active()
+		and thrown.call(0.0, 0) == 1 and thrown.call(0.4, 0) == 2 and thrown.call(0.8, 0) == 4 and thrown.call(1.0, 0) == 5
+		and thrown.call(1.0, 7) == 3, "the bar fills 0-100%, casts in proportion and stops at the last water cell")
+	f.stop()
+
+	var rare_at := func(cells_out: int) -> Array[String]:
+		var line := Fishing.new()
+		line.seed_rng(42)
+		var got: Array[String] = []
+		for i in 400:
+			line.cast(Vector2i.ZERO, cells_out)
+			line.tick(line.wait_left)
+			got.append(line.reel(WorldGen.Region.LAKE, false))
+		return got
+	var near: Array[String] = rare_at.call(1)
+	var far: Array[String] = rare_at.call(Fishing.MAX_CAST_CELLS)
+	check(far.count("lantern_eel") > near.count("lantern_eel") * 2 and far == rare_at.call(Fishing.MAX_CAST_CELLS),
+		"a deep cast hooks more rare fish, the same ones for the same seed")
 
 	var main := await _fresh_run()
 	var world: World = main.world
@@ -6252,8 +6388,18 @@ func _test_fishing() -> void:
 	p.inventory = Inventory.new(8)
 	p.inventory.add(Fishing.ROD)
 	GameClock.set_speed_index(1)
-	await _tap_use()
-	check(p.fishing.is_active() and p.fishing.cell == spot[1] and p.inventory.count("water") == 0, "a tap of use at the shore casts without filling water")
+	var said: Array[String] = []
+	p.message.connect(func(text: String) -> void: said.append(text))
+	await _hold_fish(3)
+	check(p.fishing.is_active() and p.fishing.cell == spot[1] and p.inventory.count("water") == 0, "a short press of the fish key casts to the nearest water")
+	p.fishing.tick(p.fishing.wait_left)
+	for i in 70:  # longer than the reel window
+		await get_tree().physics_frame
+	check(not p.fishing.is_active() and said.has("The fish got away"), "a missed reel window lets the fish escape with a message")
+	await _hold_fish(90)
+	var reach := Fishing.cast_reach(spot[1], Vector2i.RIGHT, 1.0, func(c: Vector2i) -> bool: return world.gen.is_water(c))
+	check(p.fishing.is_active() and p.fishing.depth == reach and p.fishing.cell == spot[1] + Vector2i.RIGHT * (reach - 1),
+		"then a full bar casts again, as far as the water reaches")
 	var found: Array[String] = []
 	world.fish_discovered.connect(func(item: String) -> void: found.append(item))
 	p.fishing.tick(p.fishing.wait_left)
@@ -6262,11 +6408,42 @@ func _test_fishing() -> void:
 	for id: String in Items.FISH:
 		caught += p.inventory.count(id)
 	check(caught == 1 and found.size() == 1 and world.caught_fish.has(found[0]), "the catch enters the inventory and unlocks its journal entry")
+	var card: CatchCard = main.hud.fishing_hud.card
+	var fish: Dictionary = Items.FISH[found[0]]
+	check(card.visible and card.lines() == PackedStringArray(["New!", Items.item_name(found[0]), "%d cm" % card.cm])
+		and card.cm >= fish.cm.x and card.cm <= fish.cm.y, "the card shows New!, the species and its length")
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(not card.visible and not main.pause_menu.is_open, "Esc closes the catch card without opening the pause menu")
+	esc = esc.duplicate()
+	esc.pressed = false
+	Input.parse_input_event(esc)
+	main.pause_menu.close()
+	p.fish_caught.emit(found[0], card.cm, true)
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_H
+	key.pressed = true
+	Input.parse_input_event(key)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var closed_by_key := not card.visible
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
+	main.hud._help.visible = false
+	p.fish_caught.emit(found[0], card.cm, false)
+	var repeat := card.visible and not card.lines().has("New!")
+	card._process(CatchCard.SECONDS + 0.1)
+	check(closed_by_key and repeat and not card.visible, "a key press or a few seconds closes it, and a repeat catch is not New")
 	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
 	world.caught_fish.clear()
 	world.restore(data)
 	check(found.size() == 1 and world.caught_fish.has(found[0]), "caught fish survive save and load")
-	await _tap_use()
+	await _hold_fish(3)
 	Input.action_press("p1_left")
 	for i in 3:
 		await get_tree().physics_frame
@@ -6291,7 +6468,17 @@ func _test_fishing() -> void:
 	_clear_test_saves()
 
 
-## Presses use for a few physics frames, shorter than Player.TAP_SECONDS.
+## Holds player 1's fish key for `frames` physics frames, then lets go.
+func _hold_fish(frames: int) -> void:
+	Input.action_press("p1_fish")
+	for i in frames:
+		await get_tree().physics_frame
+	Input.action_release("p1_fish")
+	for i in 3:
+		await get_tree().physics_frame
+
+
+## Presses use for a few physics frames.
 func _tap_use() -> void:
 	Input.action_press("p1_use")
 	for i in 3:
