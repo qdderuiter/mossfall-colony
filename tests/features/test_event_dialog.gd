@@ -1,0 +1,65 @@
+extends "res://tests/test_base.gd"
+## Event dialog (#442): queuing, pause/resume on OK/Esc, compact reopen chip, save/load dedupe.
+
+
+func run() -> bool:
+	await _test_event_dialog()
+	return true
+
+
+func _test_event_dialog() -> void:
+	print("Event dialog (#442)")
+	var dlg := EventDialog.new()
+	add_child(dlg)
+	var prev_speed := GameClock.speed_index
+	GameClock.set_speed_index(1)
+
+	# 1. Enqueue two concurrent events: only one displays at a time, second stays queued.
+	var ev1 := {"key": "fog:2:start", "title": "Morning fog", "body": "Hard to see far.", "icon": "☁"}
+	var ev2 := {"key": "meteor_shower:4:warn", "title": "Meteor shower approaching", "body": "A rare deposit lands near the base.", "icon": "✦"}
+	check(dlg.enqueue(ev1), "first event dialog opens")
+	check(dlg.is_open and dlg.visible and dlg.current_event.key == "fog:2:start", "dialog shows first event")
+	check(GameClock.speed_index == 0, "opening an event dialog pauses GameClock")
+	check(dlg.enqueue(ev2), "second concurrent event queues cleanly")
+	check(dlg.current_event.key == "fog:2:start" and dlg.queue.size() == 1, "concurrent events queue instead of stacking")
+
+	# 2. Deduplication: same key is ignored.
+	check(not dlg.enqueue(ev1), "duplicate occurrence key is ignored")
+
+	# 3. Dismiss advances queue while staying paused, second dismiss resumes previous speed.
+	dlg.dismiss()
+	check(dlg.is_open and dlg.current_event.key == "meteor_shower:4:warn" and GameClock.speed_index == 0,
+		"dismissing advances queue and stays paused")
+	dlg.dismiss()
+	check(not dlg.is_open and not dlg.visible and GameClock.speed_index == 1,
+		"dismissing final event closes dialog and resumes previous speed")
+
+	# 4. Reopen last event works cleanly (compact icon chip).
+	check(dlg.reopen_last() and dlg.is_open and dlg.current_event.key == "meteor_shower:4:warn",
+		"reopen_last shows the most recent event again")
+	dlg.dismiss()
+
+	# 5. Save/load round trip prevents re-showing seen events.
+	var saved: Array = JSON.parse_string(JSON.stringify(dlg.to_save()))
+	var dlg2 := EventDialog.new()
+	add_child(dlg2)
+	dlg2.from_save(saved)
+	check(not dlg2.enqueue(ev1) and not dlg2.enqueue(ev2),
+		"shown occurrence keys survive save/load and do not re-trigger")
+
+	# 6. Weather.dialog_events returns warning/start entries with occurrence keys.
+	var found_warn := false
+	for h in range(0, 24 * 8):
+		var evs := Weather.dialog_events(42, float(h))
+		for e: Dictionary in evs:
+			if e.has("key") and e.has("title") and e.has("body"):
+				found_warn = true
+				break
+		if found_warn:
+			break
+	check(found_warn, "Weather.dialog_events produces structured event entries")
+
+	dlg.queue_free()
+	dlg2.queue_free()
+	GameClock.set_speed_index(prev_speed)
+	await get_tree().process_frame

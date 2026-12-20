@@ -311,6 +311,44 @@ static func intensity_now(id: String) -> float:
 	return intensity(world_seed, id, GameClock.absolute_hours())
 
 
+## Returns warning and start dialog entries active at `abs_hour` (#442).
+static func dialog_events(seed_value: int, abs_hour: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var today := int(floor(abs_hour / HOURS_PER_DAY)) + 1
+	for d in range(maxi(1, today - 1), today + 2):
+		for id: String in EVENTS:
+			if not is_on_day(seed_value, id, d):
+				continue
+			var row: Dictionary = EVENTS[id]
+			var s := start_hour(id, d)
+			var warn_h := float(row.get("warn", 0.0))
+			var dur_h := float(row.get("hours", 0.0))
+			var icon := "☀" if id == "clear_spell" else ("☁" if id == "fog" or id == "rain" else ("✦" if id == "meteor_shower" or id == "aurora" else ("❀" if id == "jungle_bloom" else "▲")))
+			var col := Color(0.96, 0.72, 0.24) if not bool(row.get("good", false)) else Color(0.42, 0.88, 0.82)
+			if warn_h > 0.0 and abs_hour >= s - warn_h and abs_hour < s:
+				var tip := str(row.get("tip", ""))
+				out.append({
+					"key": "%s:%d:warn" % [id, d],
+					"id": id,
+					"phase": "warn",
+					"title": "%s approaching" % str(row.name),
+					"body": "%s. %s" % [str(row.note).capitalize(), tip] if tip != "" else str(row.note).capitalize(),
+					"icon": icon,
+					"color": col,
+				})
+			elif abs_hour >= s and abs_hour < s + dur_h:
+				out.append({
+					"key": "%s:%d:start" % [id, d],
+					"id": id,
+					"phase": "start",
+					"title": str(row.name),
+					"body": str(row.note).capitalize() + ".",
+					"icon": icon,
+					"color": col,
+				})
+	return out
+
+
 ## Small integer hash of seed, event id and window number (stable across runs and platforms).
 static func _mix(seed_value: int, id: String, window: int) -> int:
 	var h := seed_value * 73856093 + window * 19349663 + id.hash() % 1000003 * 83492791
