@@ -6,6 +6,7 @@ const CHASE_TICKS := 6000  # ten minutes of game time, long enough to be driven 
 const CHASE_TURN_TICKS := 70  # ticks before the chaser comes from another side
 const NIGHT_ELAPSED := 426.0  # game seconds: midnight, (1.0 - GameClock.START_TIME) * DAY_LENGTH
 const CHASE_SPEED := Player.SPEED  # a colonist at a run
+const OPEN_CELLS := 5  # cells cleared round the home for the interrupted-step tests
 const SETTLE_FRAMES := 30  # physics frames for the colonist to reach full speed
 
 
@@ -144,9 +145,49 @@ func _test_fauna() -> void:
 	check(forgot and kept and seeded == Array(Fauna.spawn_cells(world.gen)) and fauna.animals[0].trust == 0,
 		"home cell and trust survive save and load, and an older save gets the seed's Harts")
 
+	_test_fauna_interrupted(world, p)
+
 	GameClock.set_speed_index(1)
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## A step that was under way when something interrupted the walk.
+func _test_fauna_interrupted(world: World, p: Player) -> void:
+	var fauna := world.fauna
+	fauna.from_save([])
+	var hart: Fauna.Animal = fauna.animals[0]
+	_mid_step(fauna, hart, Vector2i.RIGHT)
+	_stand(p, fauna, hart, 3.0, 0.0)  # a colonist standing by keeps it curious
+	_advance(fauna, p, 3.0)
+	check(hart.state == "curious" and hart.next == Fauna.NO_CELL,
+		"a Hart interrupted mid-step finishes the step instead of hanging in it (%s, at %.2f)" % [hart.state, hart.progress])
+
+	_mid_step(fauna, hart, Vector2i.LEFT)
+	var onto := hart.next
+	hart.home = hart.cell + Vector2i.RIGHT * OPEN_CELLS  # strayed, so it plans a way home at once
+	hart.state = "idle"
+	hart.timer = 0.0
+	fauna.step(TICK, [])
+	var first: Vector2i = hart.path[0] if not hart.path.is_empty() else Fauna.NO_CELL
+	var gap := (first - onto).abs()
+	check(hart.state == "walk" and maxi(gap.x, gap.y) == 1,
+		"a path planned mid-step starts next to the cell being stepped onto (%s, onto %s)" % [first, onto])
+
+
+## Clears the deposits round the Hart's home and leaves it walking, partway into a step towards `way`.
+func _mid_step(fauna: Fauna, hart: Fauna.Animal, way: Vector2i) -> void:
+	for dy in range(-OPEN_CELLS, OPEN_CELLS + 1):
+		for dx in range(-OPEN_CELLS * 2, OPEN_CELLS * 2 + 1):
+			fauna.world.gen.deposits.erase(hart.home + Vector2i(dx, dy))
+	hart.tail = hart.home + Vector2i.UP
+	hart.cell = hart.home
+	hart.next = Fauna.NO_CELL
+	hart.progress = 0.0
+	hart.returning = false
+	hart.state = "walk"
+	hart.path.assign([hart.cell + way])
+	fauna.step(TICK, [])
 
 
 ## Puts `p` `cells` to the left of the Hart, moving right at `speed`.

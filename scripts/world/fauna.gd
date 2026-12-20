@@ -197,6 +197,9 @@ func step(dt: float, people: Array) -> void:
 
 func _step_animal(a: Animal, dt: float, people: Array) -> void:
 	var spec: Dictionary = SPECIES[a.species]
+	if a.state != "walk" and a.state != "gallop" and a.next != NO_CELL:
+		# Interrupted mid-step: the step is committed, so finish it at a walk and take no new one.
+		_move(a, float(spec.walk_speed) * dt, func() -> Vector2i: return NO_CELL)
 	var at := position_of(a)
 	a.timer -= dt
 	match a.state:
@@ -280,7 +283,7 @@ func _routine(a: Animal, dt: float) -> void:
 		if a.state != "walk" or a.path.is_empty() and a.next == NO_CELL:
 			if a.state == "idle" and a.timer > 0.0:
 				return  # no way home was found a moment ago
-			a.path = _path_to(a.cell, a.home, 1)
+			a.path = _path_to(_standing_cell(a), a.home, 1)
 			a.state = "walk" if not a.path.is_empty() else "idle"
 			a.timer = RETRY_SECONDS
 	elif GameClock.daylight() < REST_BELOW:
@@ -308,9 +311,14 @@ func _new_bout(a: Animal) -> void:
 	if roll < GRAZE_CHANCE + WALK_CHANCE:
 		var radius: int = SPECIES[a.species].wander_radius
 		var goal := a.home + Vector2i(a.rng.randi_range(-radius, radius), a.rng.randi_range(-radius, radius))
-		a.path = _path_to(a.cell, goal, 0)
+		a.path = _path_to(_standing_cell(a), goal, 0)
 		if not a.path.is_empty():
 			a.state = "walk"
+
+
+## The cell its chest is on once the step under way is done: where a new path starts.
+func _standing_cell(a: Animal) -> Vector2i:
+	return a.cell if a.next == NO_CELL else a.next
 
 
 ## Walks `distance` px along the cells `pick` hands out, one at a time.
