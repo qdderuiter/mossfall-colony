@@ -71,8 +71,11 @@ func _test_status_lamps(main: Node) -> void:
 	check(lamps.lamp_state_for(near_sm) == Building.State.NO_INPUT, "lamp updates to NO_INPUT within 1 game second")
 
 	near_sm.inputs["iron_ore"] = 2
+	near_sm.progress = float(Recipes.RECIPES["iron_plate"].time) * 0.5
 	lamps._process(1.0)
 	check(lamps.lamp_state_for(near_sm) == Building.State.RUNNING, "lamp updates to RUNNING within 1 game second")
+	check(is_equal_approx(lamps.lamp_progress_for(near_sm), 0.5), "RUNNING lamp uploads live recipe progress ratio to MultiMesh (#497)")
+	near_sm.progress = 0.0
 
 	near_sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
 	lamps._process(1.0)
@@ -141,6 +144,16 @@ func _test_status_lamps(main: Node) -> void:
 
 	GameSettings.machine_lamps = saved_lamps_setting
 	GameSettings.save()
+
+	# #495: compact keycap chips replace verbose sentence pills, and status tags do not duplicate active lamps
+	var chip_dual: String = main.hud.compact_use_hint("Space: take 3 iron plate · F: load iron ore")
+	check(chip_dual == "[Space] ×3  [F] Load", "compact_use_hint condenses dual smelter hint (%s)" % chip_dual)
+	var chip_recipe: String = main.hud.compact_use_hint("F: load iron ore · Space: pick a recipe")
+	check(chip_recipe == "[F] Load  [Space] Recipe", "compact_use_hint condenses load/recipe hint (%s)" % chip_recipe)
+	var chip_empty: String = main.hud.compact_use_hint("")
+	check(chip_empty == "", "compact_use_hint returns empty string for empty input")
+	lamps.refresh()
+	check(main.hud.should_suppress_status_tag(near_sm), "status text tag is suppressed when a live status lamp covers the machine")
 
 	world.remove_building(near_cell)
 	world.remove_building(far_cell)

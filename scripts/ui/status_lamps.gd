@@ -8,25 +8,25 @@ const MAX_RADIUS_CELLS := 18.0
 const MAX_RADIUS_PX := MAX_RADIUS_CELLS * float(World.TILE)
 const MAX_RADIUS_SQ := MAX_RADIUS_PX * MAX_RADIUS_PX
 const REFRESH_INTERVAL := 0.25  # game seconds (updates well within 1 game second)
-const LAMP_HEIGHT_M := 2.65
-const LAMP_SIZE_M := 0.58
+const LAMP_HEIGHT_M := 2.75
+const LAMP_SIZE_M := 0.72
 const INITIAL_POOL := 64
 const STATE_COUNT := 5
 const ATLAS_TILE_PX := 64
 
 const STATE_COLORS := {
-	Building.State.RUNNING: Color(0.22, 0.86, 0.40),
-	Building.State.NO_INPUT: Color(0.96, 0.68, 0.16),
-	Building.State.OUTPUT_FULL: Color(0.20, 0.58, 0.98),  # blue (not red)
-	Building.State.NO_POWER: Color(0.68, 0.72, 0.78),
-	Building.State.IDLE: Color(0.56, 0.65, 0.72),
+	Building.State.RUNNING: Color(0.28, 0.88, 0.86),  # cyan-teal progress ring (#497)
+	Building.State.NO_INPUT: Color(0.96, 0.72, 0.24),  # amber diamond/arrow
+	Building.State.OUTPUT_FULL: Color(0.22, 0.64, 0.98),  # crisp blue crate-check (#368 contract)
+	Building.State.NO_POWER: Color(0.98, 0.38, 0.36),  # coral-red slashed bolt
+	Building.State.IDLE: Color(0.56, 0.65, 0.72),  # muted slate dash
 }
 
 const STATE_SHAPES := {
-	Building.State.RUNNING: "dot",
-	Building.State.NO_INPUT: "ring",
-	Building.State.OUTPUT_FULL: "square",
-	Building.State.NO_POWER: "plug",
+	Building.State.RUNNING: "progress_ring",
+	Building.State.NO_INPUT: "diamond",
+	Building.State.OUTPUT_FULL: "crate",
+	Building.State.NO_POWER: "bolt_slash",
 	Building.State.IDLE: "dash",
 }
 
@@ -38,7 +38,8 @@ const STATE_TILES := {
 	Building.State.IDLE: 4,
 }
 
-const RIM_COLOR := Color(0.08, 0.12, 0.16, 0.95)
+const RIM_COLOR := Color(0.08, 0.12, 0.16, 0.94)
+const DISC_COLOR := Color(0.08, 0.12, 0.16, 0.90)
 const LAMP_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -46,9 +47,11 @@ render_mode unshaded, cull_disabled;
 uniform sampler2D atlas_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform float tile_count = 5.0;
 varying float v_tile;
+varying float v_progress;
 
 void vertex() {
 	v_tile = floor(INSTANCE_CUSTOM.r + 0.5);
+	v_progress = clamp(INSTANCE_CUSTOM.g, 0.0, 1.0);
 	float sx = length(MODEL_MATRIX[0].xyz);
 	float sy = length(MODEL_MATRIX[1].xyz);
 	float sz = length(MODEL_MATRIX[2].xyz);
@@ -61,14 +64,58 @@ void vertex() {
 }
 
 void fragment() {
-	float safe_u = clamp(UV.x, 0.015, 0.985);
+	vec2 p = UV * 2.0 - vec2(1.0);
+	float r = length(p);
+	float aa = 0.045;
+
+	// Outer soft halo pulse for OUTPUT_FULL (tile 2)
+	vec4 out_col = vec4(0.0);
+	if (abs(v_tile - 2.0) < 0.25) {
+		float pulse = 0.5 + 0.5 * sin(TIME * 3.2);
+		float halo = smoothstep(1.0, 0.72, r) * (0.28 + 0.20 * pulse);
+		out_col = vec4(0.22, 0.64, 0.98, halo);
+	}
+
+	// Dark-slate circular glass badge disc + hairline border (#497)
+	float disc_a = smoothstep(0.86, 0.86 - aa, r);
+	vec3 disc_rgb = vec3(0.08, 0.12, 0.16);
+	float border_a = smoothstep(0.055, 0.02, abs(r - 0.82)) * 0.65;
+	disc_rgb = mix(disc_rgb, vec3(0.45, 0.62, 0.70), border_a);
+	if (disc_a > 0.001) {
+		out_col.rgb = mix(out_col.rgb, disc_rgb, disc_a);
+		out_col.a = max(out_col.a, disc_a * 0.92);
+	}
+
+	// Radial progress ring for RUNNING (tile 0), clockwise from 12 o'clock
+	if (abs(v_tile - 0.0) < 0.25) {
+		float ring_band = smoothstep(0.095, 0.055, abs(r - 0.68));
+		if (ring_band > 0.001) {
+			float angle = atan(p.x, -p.y); // 0 at top, clockwise positive
+			float frac = angle < 0.0 ? (angle + 6.2831853) / 6.2831853 : angle / 6.2831853;
+			float filled = step(frac, max(v_progress, 0.02));
+			vec3 track = vec3(0.16, 0.26, 0.30);
+			vec3 arc_col = vec3(0.28, 0.88, 0.86);
+			vec3 ring_rgb = mix(track, arc_col, filled);
+			out_col.rgb = mix(out_col.rgb, ring_rgb, ring_band);
+			out_col.a = max(out_col.a, ring_band * 0.96);
+		}
+	}
+
+	// Atlas glyph centered inside the disc
+	vec2 guv = clamp((p / 0.68) * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+	float safe_u = clamp(guv.x, 0.015, 0.985);
 	float u = (safe_u + v_tile) / tile_count;
-	vec4 tex = texture(atlas_tex, vec2(u, UV.y));
-	if (tex.a < 0.05) {
+	vec4 tex = texture(atlas_tex, vec2(u, guv.y));
+	if (tex.a > 0.02 && r < 0.62) {
+		out_col.rgb = mix(out_col.rgb, tex.rgb, tex.a);
+		out_col.a = max(out_col.a, tex.a);
+	}
+
+	if (out_col.a < 0.03) {
 		discard;
 	}
-	ALBEDO = tex.rgb;
-	ALPHA = tex.a;
+	ALBEDO = out_col.rgb;
+	ALPHA = out_col.a;
 }
 """
 
@@ -81,6 +128,7 @@ var _mmi: MultiMeshInstance3D
 var _mm: MultiMesh
 var _refresh_age := REFRESH_INTERVAL
 var _last_states := {}  # machine instance_id -> Building.State
+var _last_progress := {}  # machine instance_id -> float (0..1)
 var _focus_fallback := Vector2.ZERO
 
 
@@ -138,6 +186,13 @@ func lamp_state_for(m: Machine) -> int:
 	return int(_last_states.get(m.get_instance_id(), -1))
 
 
+## Last uploaded recipe progress (0..1) for `m`, or -1.0 when not visible (#497).
+func lamp_progress_for(m: Machine) -> float:
+	if m == null:
+		return -1.0
+	return float(_last_progress.get(m.get_instance_id(), -1.0))
+
+
 func batch_node() -> MultiMeshInstance3D:
 	return _mmi
 
@@ -172,6 +227,7 @@ func refresh() -> void:
 	var focus := _focus_px()
 	var count := 0
 	_last_states.clear()
+	_last_progress.clear()
 
 	for b: Building in world.buildings.values():
 		if not is_instance_valid(b) or not (b is Machine):
@@ -182,11 +238,13 @@ func refresh() -> void:
 		if count >= _mm.instance_count:
 			_grow_pool(_mm.instance_count * 2)
 		var state := m.status_state()
+		var prog := m.progress_ratio() if state == Building.State.RUNNING else 0.0
 		_last_states[m.get_instance_id()] = state
+		_last_progress[m.get_instance_id()] = prog
 		var h := terrain.height_at_px(m.global_position) if terrain != null else 0.0
 		var pos3 := Space.to_3d(m.global_position, h + LAMP_HEIGHT_M)
 		_mm.set_instance_transform(count, Transform3D(Basis.IDENTITY, pos3))
-		_mm.set_instance_custom_data(count, Color(float(state_tile(state)), 0.0, 0.0, 1.0))
+		_mm.set_instance_custom_data(count, Color(float(state_tile(state)), prog, 0.0, 1.0))
 		_mm.set_instance_color(count, state_color(state))
 		count += 1
 
@@ -306,25 +364,24 @@ static func _sample_shape(state: Building.State, p: Vector2, fill: Color) -> Col
 static func _shape_sdf(state: Building.State, p: Vector2) -> float:
 	match state:
 		Building.State.RUNNING:
-			# Filled dot
-			return p.length() - 0.56
+			# Crisp gear/flame core dot (outer radial progress ring is drawn in the shader)
+			return p.length() - 0.36
 		Building.State.NO_INPUT:
-			# Hollow ring
-			return absf(p.length() - 0.50) - 0.16
+			# Amber hollow diamond silhouette
+			return absf((absf(p.x) + absf(p.y)) - 0.52) - 0.12
 		Building.State.OUTPUT_FULL:
-			# Rounded square
-			var q := Vector2(absf(p.x), absf(p.y)) - Vector2(0.42, 0.42)
-			return Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0) - 0.10
+			# Blue rounded crate silhouette
+			var q := Vector2(absf(p.x), absf(p.y)) - Vector2(0.40, 0.40)
+			return Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0) - 0.09
 		Building.State.NO_POWER:
-			# Unplugged power plug silhouette (two prongs, body bar, cord stub)
-			var body := _box_sdf(p - Vector2(0.0, 0.06), Vector2(0.40, 0.24))
-			var prong_l := _box_sdf(p - Vector2(-0.20, -0.34), Vector2(0.09, 0.24))
-			var prong_r := _box_sdf(p - Vector2(0.20, -0.34), Vector2(0.09, 0.24))
-			var stem := _box_sdf(p - Vector2(0.0, 0.42), Vector2(0.11, 0.20))
-			return minf(minf(body, stem), minf(prong_l, prong_r))
+			# Coral-red slashed bolt silhouette (vertical bar + diagonal slash)
+			var bolt := _box_sdf(p, Vector2(0.14, 0.46))
+			var sp := Vector2(p.x * 0.7071 + p.y * 0.7071, -p.x * 0.7071 + p.y * 0.7071)
+			var slash := _box_sdf(sp, Vector2(0.54, 0.08))
+			return minf(bolt, slash)
 		_:
 			# IDLE: horizontal dash / capsule
-			return _box_sdf(p, Vector2(0.50, 0.17)) - 0.08
+			return _box_sdf(p, Vector2(0.44, 0.13)) - 0.06
 
 
 static func _box_sdf(p: Vector2, half: Vector2) -> float:

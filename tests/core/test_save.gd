@@ -30,8 +30,8 @@ func _test_save() -> void:
 			break
 	var placed := {}
 	for id: String in Buildings.DEFS:
-		if id == "crash_pod":
-			placed[id] = world.find_building("crash_pod")
+		if id in ["crash_pod", DailyTasks.BOARD_ID]:  # already standing
+			placed[id] = world.find_building(id)
 			continue
 		var near := spawn + Vector2i(-6, -4)
 		if Buildings.place_rule(id) == "deposit":

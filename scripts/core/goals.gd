@@ -21,7 +21,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Press B, Make, Smelter (15 rock, 5 iron ore).",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
-		"hint": "Walk up to the smelter holding iron ore and press F to load it, then Space to collect.",
+		"hint": "Walk up to the smelter and press F to auto-load iron ore from your inventory, then Space to collect.",
 		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
@@ -174,6 +174,12 @@ static func is_optional(g: Dictionary) -> bool:
 ## How many of this goal are needed.
 static func count_of(g: Dictionary) -> int:
 	return int(g.get("count", 1))
+
+
+## Does a counter check (collect, make or event) count this happening? `key` is the item or event name.
+## Shared by the colony log and the bulletin board.
+static func counts(check: Dictionary, kind: String, key: String) -> bool:
+	return check.kind == kind and check.get("name" if kind == "event" else "item") == key
 
 
 ## "6 iron plate" style text for a reward bundle.
