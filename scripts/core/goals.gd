@@ -116,7 +116,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Two settlers can arrive a day now. Build a habitat for every 2 and keep their pantries stocked with biomass.",
 		"check": {"kind": "settlers"}},
 	{"id": "plate_day", "chapter": 7, "title": "Make 60 iron plates in one day", "count": 60,
-		"hint": "A day is 10 minutes. More drills and a second smelter, with a drone hub to feed them.",
+		"hint": "A day is 11.5 minutes. More drills and a second smelter, with a drone hub to feed them.",
 		"check": {"kind": "daily", "item": "iron_plate"}, "reward": {"iron_plate": 6}},
 	{"id": "stock_plates", "chapter": 7, "title": "Keep 100 iron plates in storage", "count": 100,
 		"hint": "Drones fill crates and silos; plates in your hands and in machines do not count.",
