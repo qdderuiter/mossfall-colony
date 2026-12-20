@@ -8,7 +8,7 @@ extends Node
 ## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
 ## upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
 ## tier (short name of a home or upgrade step), rate (drills: output multiplier), tint and model_scale
-## (stopgap look of a tier without its own model).
+## (stopgap look of a tier without its own model), comfort, comfort_radius and likes (decor, see Decor).
 
 ## Build menu groups, in display order (four plain groups on one flat panel).
 const CATEGORIES: Array[String] = ["gather", "make", "power", "base"]
@@ -18,12 +18,14 @@ const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole",
-	"crate", "silo", "drone_hub", "habitat", "bonfire", "beacon", "signal_spire",
+	"crate", "silo", "drone_hub", "habitat", "lamp_post", "bench", "planter", "fountain",
+	"bonfire", "beacon", "signal_spire",
 ]
 const DEFAULT_PLACE := "land"
 const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that still join
 const POLE_REACH := 3  # cells from a pole to a building it powers
 const POD_REACH := 6  # the crash pod is a free hub
+const DECOR_RADIUS := 4  # cells from a home within which decor adds comfort
 
 ## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
 var test_defs := {}
@@ -304,6 +306,61 @@ const DEFS := {
 		"script": "res://scripts/buildings/bonfire.gd",
 		"color": Color(1.0, 0.62, 0.22),
 		"info": "Settlers gather round it for a festival every 10th day at 18:00. Needs 3 settlers. Use during a festival to send them back to work.",
+	},
+	"lamp_post": {
+		"category": "base",
+		"reveal": "frame",
+		"name": "Lamp post",
+		"cost": {"iron_plate": 2, "glass": 1},
+		"script": "res://scripts/buildings/decor.gd",
+		"model": "res://assets/models/buildings/lamp_post.glb",
+		"comfort": 1,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["lamps"],
+		"color": Color(0.95, 0.82, 0.45),
+		"info": "Comfort for homes within 4 cells. Glows after dark.",
+	},
+	"bench": {
+		"category": "base",
+		"reveal": "frame",
+		"name": "Bench",
+		"cost": {"wood": 4},
+		"script": "res://scripts/buildings/decor.gd",
+		"model": "res://assets/models/buildings/bench.glb",
+		"comfort": 1,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["benches"],
+		"color": Color(0.66, 0.48, 0.30),
+		"info": "Comfort for homes within 4 cells.",
+	},
+	"planter": {
+		"category": "base",
+		"reveal": "frame",
+		"name": "Planter",
+		"cost": {"wood": 2, "regolith": 2},
+		"script": "res://scripts/buildings/decor.gd",
+		"model": "res://assets/models/buildings/planter.glb",
+		"comfort": 1,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["plants", "flowers"],
+		"color": Color(0.45, 0.70, 0.40),
+		"info": "Comfort for homes within 4 cells.",
+	},
+	# TODO(#179): swap the tinted shore pump stopgap for a fountain model.
+	"fountain": {
+		"category": "base",
+		"reveal": "frame",
+		"name": "Small fountain",
+		"cost": {"regolith": 6, "iron_plate": 2, "glass": 2},
+		"script": "res://scripts/buildings/decor.gd",
+		"model": "res://assets/models/buildings/shore_pump.glb",
+		"tint": Color(0.70, 0.90, 1.0),
+		"model_scale": Vector3(0.6, 0.6, 0.6),
+		"comfort": 2,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["water"],
+		"color": Color(0.45, 0.75, 0.90),
+		"info": "More comfort than other decor, for homes within 4 cells.",
 	},
 	"beacon": {
 		"category": "base",

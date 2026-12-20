@@ -79,7 +79,7 @@ static func _haul(s: Settler, dt: float) -> bool:
 		s.release_haul()
 		return false
 	var target: Building = source if s.cargo.is_empty() else dest
-	var arrived := s.walk_to(s.cell_beside(target), dt if s.cargo.is_empty() else dt * HAUL_PACE)
+	var arrived := s.walk_to(s.cell_beside(target), (dt if s.cargo.is_empty() else dt * HAUL_PACE) * Mood.work_speed(s))
 	if not s.is_beside(target):
 		if arrived:  # no way there
 			s.release_haul()
@@ -115,7 +115,7 @@ static func _prospect(s: Settler, dt: float) -> bool:
 	# A deposit across water has no path: walk_to is true at once and it is marked from afar.
 	if not s.walk_to(s.colony.nearest_free(s.prospect), dt):
 		return true
-	s.survey -= dt
+	s.survey -= dt * Mood.work_speed(s)
 	if s.survey <= 0.0:
 		s.colony.mark_deposit(s, s.prospect)
 		s.prospect = Settler.NO_CELL

@@ -4,7 +4,8 @@ class_name Goals
 ## Row: id, chapter (1-based), title, hint (names the key to press), check, optional count and reward.
 ## A goal with "optional" never holds its chapter back and stays open after the chapter is done.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
-## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now).
+## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
+## {kind: mood, above} (the residents' average mood is higher than this).
 ## `count` is how many are needed (default 1). Chapters 7 and 8 open after the signal is sent and end the log.
 
 const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
@@ -100,6 +101,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "three_settlers", "chapter": 5, "title": "Grow the colony to 3 settlers", "count": 3,
 		"hint": "Each habitat has 2 beds. Build more homes and keep them fed.",
 		"check": {"kind": "settlers"}},
+	{"id": "happy_colony", "chapter": 5, "title": "Colony mood above 7", "optional": true,
+		"hint": "Press B, Base, Planter. Lamp posts, benches and fountains near homes help too.",
+		"check": {"kind": "mood", "above": 7}},
 
 	{"id": "build_spire", "chapter": 6, "title": "Build the Signal spire",
 		"hint": "Needs a circuit. Press B, Base, Signal spire.",

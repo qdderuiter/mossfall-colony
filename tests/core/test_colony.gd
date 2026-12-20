@@ -201,7 +201,7 @@ func _test_colony() -> void:
 	for i in 80:
 		st.step(0.5)
 	check(st.is_tending(tended) and tended.tended_by == st, "the settler walks to the machine and stands next to it")
-	check(is_equal_approx(tended.tend_mult(), Building.TEND_BONUS) and tended.info_text().contains("Tended by " + st.settler_name), "a tended machine is 25%% faster and says who tends it (%s)" % tended.info_text())
+	check(is_equal_approx(tended.tend_mult(), Building.TEND_BONUS * Mood.work_speed(st)) and tended.info_text().contains("Tended by " + st.settler_name), "a tended machine is 25%% faster and says who tends it (%s)" % tended.info_text())
 	var plain := world.place_building("smelter", _find_block(world, hab.cell + Vector2i(-25, 5), 1, 1)) as Machine
 	for m in [tended as Machine, plain]:
 		m.set_recipe("iron_plate")
