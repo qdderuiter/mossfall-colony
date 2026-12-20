@@ -20,18 +20,18 @@ func _test_stats() -> void:
 	var smelter: Machine = world.place_building("smelter", spot)
 	smelter.set_recipe("iron_plate")
 	world.power.ratio = 1.0
-	# Align to a game hour boundary, then run 10 game minutes in half second steps.
+	# Align to a game hour boundary, then run one game day in half second steps.
 	GameClock.elapsed += (ceilf(GameClock.absolute_hours()) - GameClock.absolute_hours() + 0.01) * hour  # just past a boundary
 	stats.update()
 	var samples_before := stats.samples
-	var steps := int(10.0 * Stats.SECONDS_PER_MINUTE / 0.5)
+	var steps := int(GameClock.DAY_LENGTH / 0.5)
 	for i in steps:
 		smelter.deliver("iron_ore", 1)
 		GameClock.elapsed += 0.5
 		smelter._tick(0.5)
 		smelter.storage.remove("iron_plate", smelter.storage.count("iron_plate"))
 		stats.update()
-	check(stats.samples - samples_before == 24, tag + "one sample per game hour (24 in 10 game minutes)")
+	check(stats.samples - samples_before == 24, tag + "one sample per game hour (24 in one game day)")
 	var expected := 60.0 / float(Recipes.RECIPES.iron_plate.time)
 	check(absf(stats.made_per_min("iron_plate") - expected) < 0.001, tag + "one smelter makes exactly %.1f iron plates a minute (%.3f)" % [expected, stats.made_per_min("iron_plate")])
 	check(absf(stats.used_per_min("iron_ore") - expected) < 0.001, tag + "and uses exactly that much iron ore")
