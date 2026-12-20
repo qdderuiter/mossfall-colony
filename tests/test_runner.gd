@@ -2826,8 +2826,35 @@ func _check_power_pole(model: Node3D, box: AABB) -> void:
 	check(lamps == 1, "pole has one emissive status surface for runtime recolouring")
 
 
+func _check_home_tier(model: Node3D, id: String, habitat_slots: int) -> void:
+	var stats := _lod_stats(model)
+	var bounds: AABB = stats.bounds
+	var half_size := Vector2(Buildings.size_of(id.trim_prefix("habitat_"), 0)) * Space.CELL_M / 2.0
+	check(bounds.position.x >= -half_size.x and bounds.end.x <= half_size.x
+		and bounds.position.z >= -half_size.y and bounds.end.z <= half_size.y
+		and is_zero_approx(bounds.position.y), id + " grounded inside its centred footprint")
+	check(stats.slots <= habitat_slots * 1.5, id + " within 1.5x habitat surface draws")
+	var door := model.find_child("door", true, false) as MeshInstance3D
+	var centre: Vector3 = door.global_transform * door.get_aabb().get_center() if door != null else Vector3.ZERO
+	if id == "habitat_lodge":
+		# The first column of the three-cell Lodge is one cell left of its pivot.
+		check(is_equal_approx(centre.x, -Space.CELL_M) and centre.z > 0, "Lodge door aligns with the front-left cell")
+	else:
+		check(is_zero_approx(centre.x) and centre.z > 0, id + " front centre door")
+	check(stats.features.has("emit_window") and stats.features.has("lamp_porch"), id + " window and porch light hooks")
+	if id == "habitat_lodge":
+		for slot in ["slot_bed", "slot_table", "slot_shelf"]:
+			var anchor := model.find_child(slot, true, false)
+			check(anchor is Node3D and not anchor is MeshInstance3D, "lodge furniture anchor " + slot)
+
+
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
 func _test_models() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
+	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
+	add_child(habitat)
+	var habitat_slots: int = _lod_stats(habitat).slots
+	habitat.free()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
 	var paths: Array[String] = []
@@ -2844,6 +2871,8 @@ func _test_models() -> void:
 	for b: String in Buildings.DEFS:
 		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
+	paths.append("res://assets/models/buildings/habitat_cottage.glb")
+	paths.append("res://assets/models/buildings/habitat_lodge.glb")
 	paths.append("res://assets/models/buildings/power_cable.glb")
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
@@ -2862,6 +2891,8 @@ func _test_models() -> void:
 		var id := path.get_file().get_basename()
 		if id in BUILDING_BASE_TRIANGLES:
 			_check_building_detail(m, box, id)
+		elif id in ["habitat_cottage", "habitat_lodge"]:
+			_check_home_tier(m, id, habitat_slots)
 		elif id == "power_pole":
 			_check_power_pole(m, box)
 		elif id == "power_cable":
