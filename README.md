@@ -26,7 +26,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, hold to charge the power bar and release to cast (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | C, or gamepad d-pad right | Numpad 3, or gamepad d-pad right |
 | Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | V, or gamepad D-pad Up | Numpad 1, or gamepad D-pad Up |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
-| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down, Space to choose | same, with the second player's keys |
+| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |

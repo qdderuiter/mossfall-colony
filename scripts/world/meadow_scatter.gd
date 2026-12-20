@@ -17,11 +17,11 @@ const KIT_DIR := "res://assets/models/meadow/"
 ## scale: random size range (the meshes are 0.3 to 0.8 m wide); shadow: casts a real shadow (off for all plants:
 ## 55k tiny casters cost a lot of shadow-pass triangles and their shadows are barely visible).
 const KIT := {
-	"grass": {"weight": 46, "flower": 0, "scale": Vector2(1.3, 2.2), "shadow": false},
-	"tuft": {"weight": 30, "flower": 0, "scale": Vector2(1.1, 1.8), "shadow": false},
-	"rosette": {"weight": 14, "flower": 0, "scale": Vector2(0.9, 1.5), "shadow": false},
-	"lime": {"weight": 20, "flower": 0, "scale": Vector2(1.0, 1.6), "shadow": false},
-	"blossom": {"weight": 16, "flower": 1, "scale": Vector2(1.0, 1.6), "shadow": false},
+	"grass": {"weight": 48, "flower": 0, "scale": Vector2(1.55, 2.65), "shadow": false},
+	"tuft": {"weight": 34, "flower": 0, "scale": Vector2(1.35, 2.25), "shadow": false},
+	"rosette": {"weight": 16, "flower": 0, "scale": Vector2(1.05, 1.7), "shadow": false},
+	"lime": {"weight": 24, "flower": 0, "scale": Vector2(1.2, 1.95), "shadow": false},
+	"blossom": {"weight": 24, "flower": 1, "scale": Vector2(1.15, 1.85), "shadow": false},
 }
 ## Region -> share of the full density (regions not listed stay bare).
 const REGION_DENSITY := {
@@ -29,14 +29,14 @@ const REGION_DENSITY := {
 	WorldGen.Region.JUNGLE: 0.55,
 	WorldGen.Region.SHORE: 0.35,
 }
-const PATCH_FREQ := 0.055  # patch noise: about 18 cells between dense and sparse
-const CLUMP_FREQ := 0.19  # finer noise that breaks patches into clusters
+const PATCH_FREQ := 0.12  # patch noise: about 8 cells between dense and sparse (avoids large bare flats)
+const CLUMP_FREQ := 0.24  # finer noise that breaks patches into clusters
 const FLOWER_FREQ := 0.09  # noise that decides where flowers grow
-const FLOWER_MIN := 0.25  # flower noise above this lets blossoms grow
-const CLEARING := -0.12  # patch noise below this is an open clearing
-const FULL_AT := 0.35  # patch noise at which the cover is at full density
-const MAX_PER_CELL := 9.0  # plants in a full-density cell
-const CLUMP_MIX := 0.85  # how much the fine noise modulates density (0 = none)
+const FLOWER_MIN := -0.15  # flower noise above this lets blossoms grow
+const CLEARING := -0.48  # patch noise below this is an open clearing
+const FULL_AT := 0.08  # patch noise at which the cover is at full density
+const MAX_PER_CELL := 19.0  # plants in a full-density cell
+const CLUMP_MIX := 0.50  # how much the fine noise modulates density (0 = none)
 const BLOCK_MARGIN := 2  # cells around a building that stay open (colony negative space)
 const SPAWN_CLEAR := 3  # cells around the crash site that stay open
 const EDGE := 0.04  # fraction of a cell kept clear at its border, so a plant never straddles two cells
@@ -46,15 +46,15 @@ const TINT_SHADE := Color(0.72, 0.98, 0.9)  # tint in shaded patches
 const TINT_VALUE := Vector2(0.78, 1.08)  # random brightness range
 ## Edge cover: small stones (the deposit rock model scaled down) and kit blossoms on surface borders.
 const STONE_MODEL := "res://assets/models/deposits/rock.glb"  # swapped for the pebble kit once it exists
-const STONE_SCALE := Vector2(0.09, 0.24)  # the rock mesh is 1.4 m wide: 0.13 to 0.33 m stones
+const STONE_SCALE := Vector2(0.06, 0.15)  # the rock mesh is 1.4 m wide: 0.08 to 0.21 m pebbles
 const STONE_SQUASH := Vector2(0.55, 0.95)  # height relative to width
 const STONE_SINK_M := 0.03  # stones sit slightly in the ground
 const FLOWER_SCALE := Vector2(0.9, 1.5)  # edge blossoms, relative to the kit size
-const YARD_STONES := 3.2  # stones per cell on the sharpest yard rim
-const YARD_PATH_STONES := 0.25  # share of that inside the solid yard (small stones on worn ground)
-const YARD_FLOWERS := 1.0  # blossoms per cell on the grass side of the yard rim
+const YARD_STONES := 2.8  # stones per cell on the sharpest yard rim
+const YARD_PATH_STONES := 0.18  # share of that inside the solid yard (small stones on worn ground)
+const YARD_FLOWERS := 1.4  # blossoms per cell on the grass side of the yard rim
 const PATCH_STONES := 0.55  # stones per cell on the border of a grass patch
-const PATCH_FLOWERS := 0.45  # blossoms per cell on the border of a grass patch
+const PATCH_FLOWERS := 0.85  # blossoms per cell on the border of a grass patch
 const PATCH_EDGE := 0.12  # plant density that counts as the patch border
 const PATCH_BAND := 0.12  # and how far from it (in density) the border reaches
 const SOIL_MIN := 0.03  # yard opacity that counts as soil being nearby
@@ -246,7 +246,11 @@ func _chunk_of(cell: Vector2i) -> Vector2i:
 
 
 func _hash(cell: Vector2i, k: int) -> int:
-	return ((cell.x * HASH_X) ^ (cell.y * HASH_Y) ^ ((k + world.gen.seed_value) * HASH_K)) & HASH_MASK
+	# Bit-avalanche mix so sequential k values don't collide modulo 1024 and stack plants inside a cell.
+	var h := ((cell.x * HASH_X) ^ (cell.y * HASH_Y) ^ ((k + world.gen.seed_value) * HASH_K)) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	h = h ^ (h >> 16)
+	return h & HASH_MASK
 
 
 func _hash01(cell: Vector2i, k: int) -> float:
