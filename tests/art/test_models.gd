@@ -198,6 +198,8 @@ func _test_models() -> void:
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
 	var habitat_slots: int = _lod_stats(habitat).slots
+	for variant in ["settler_curls", "settler_bun", "settler_bob"]:
+		_check_settler(variant, habitat_slots)
 	habitat.free()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
@@ -384,6 +386,38 @@ func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 		check(planted, "Hart keeps all four planted hooves stable during " + clip)
 
 
+func _check_settler(id: String, habitat_slots: int) -> void:
+	const PORTRAIT_SIZE := Vector2i(256, 256)
+	const DRAW_LIMIT := 1.5
+	var portrait := load("res://assets/characters/%s.png" % id) as Texture2D
+	check(portrait != null, id + " portrait loads")
+	if portrait != null:
+		check(portrait.get_size() == PORTRAIT_SIZE, id + " portrait is 256x256")
+		check(portrait.get_image().detect_alpha() != Image.ALPHA_NONE, id + " portrait has transparency")
+	var path := "res://assets/models/characters/%s.glb" % id
+	var exists := ResourceLoader.exists(path)
+	check(exists, id + " model exists")
+	if not exists:
+		return
+	var model := ModelLoader.instance(path)
+	add_child(model)
+	check(_lod_stats(model).slots <= DRAW_LIMIT * habitat_slots, id + " within 1.5x habitat surface draws")
+	var player := ModelLoader.find_animation_player(model)
+	check(player != null, id + " animation player")
+	for clip in Characters.ANIMATIONS:
+		check(player != null and player.has_animation(clip), id + " animation " + clip)
+	if player != null:
+		_check_colonist_rig(model, player)
+	var hair := false
+	for mesh in ModelLoader.mesh_instances(model):
+		for surface in mesh.mesh.get_surface_count():
+			if mesh.mesh.surface_get_material(surface).resource_name == id:
+				hair = true
+	check(hair, id + " has its own hair mesh surface")
+	_check_colonist_suit(model)
+	model.free()
+
+
 func _check_colonist_suit(model: Node3D) -> void:
 	const OLD_HEIGHT := 2.007
 	const OLD_TRIANGLES := 96120
@@ -433,7 +467,7 @@ func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
 	if skeletons.size() != 1:
 		return
 	var rig := skeletons[0] as Skeleton3D
-	for socket in ["socket_hand_tool", "socket_backpack", "socket_boot_l", "socket_boot_r", "socket_pick_tip", "lamp_chest"]:
+	for socket in ["anim_head", "socket_hand_tool", "socket_backpack", "socket_boot_l", "socket_boot_r", "socket_pick_tip", "lamp_chest"]:
 		check(rig.find_bone(socket) >= 0, "colonist attachment: " + socket)
 		if rig.find_bone(socket) < 0:
 			return

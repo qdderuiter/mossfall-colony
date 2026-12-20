@@ -5,6 +5,13 @@ extends Node3D
 ## Mockup views (docs/art-direction/mockup-flow.md): `names=<asset>[,<asset>] headings=1 [pitch=0|48|90] [ground=0]` puts each asset
 ## in one row at eight headings; tools/blender/view_sheet.py renders the same frame in Blender for comparison.
 
+# Paired with the portrait palettes in tools/blender/settler_models.py.
+const SETTLERS := {
+	"settler_curls": {"suit": Color("f7e6c6"), "accent": Color("ff8027")},
+	"settler_bun": {"suit": Color("f7e6c6"), "accent": Color("348882")},
+	"settler_bob": {"suit": Color("747682"), "accent": Color("ffbd22")},
+}
+
 const GROUPS := {
 	"items": ["fishing_rod", "fishing_float", "fish_coral_flounder", "fish_silver_dart", "fish_amber_perch", "fish_reed_minnow", "fish_moon_ray", "fish_lantern_eel"],
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
@@ -114,13 +121,15 @@ func _ready() -> void:
 
 
 func _path_for(n: String) -> String:
+	if n in SETTLERS and args.get("lineup") == "base":
+		return Characters.MODEL
 	if n.begins_with("pod_"):
 		return "res://assets/models/cinematic/%s.glb" % n
 	if n in GROUPS.items:
 		return "res://assets/models/items/%s.glb" % n
 	if n.begins_with("tree_") or n.begins_with("palm_"):
 		return "res://assets/models/trees/%s.glb" % n
-	if n in ["colonist", "buddy_bot"]:
+	if n in SETTLERS or n in ["colonist", "buddy_bot"]:
 		return "res://assets/models/characters/%s.glb" % n
 	if n.trim_suffix("_lod") in (GROUPS.buildings as Array):
 		return "res://assets/models/buildings/%s.glb" % n
@@ -132,6 +141,8 @@ func _post(m: Node3D, n: String) -> void:
 		_sample(m, args.anim, float(args.get("t", "0.0")))
 	if n == "buddy_bot":
 		_sample(m, args.get("anim", "happy"), float(args.get("t", "0.2")))
+	if n in SETTLERS:
+		_pose(m, SETTLERS[n], args.get("anim", "idle"), float(args.get("t", "0.2")))
 	if n == "colonist":
 		var p: String = args.get("char", "kael")
 		_pose(m, Characters.by_id(p), args.get("anim", "idle"), float(args.get("t", "0.2")))

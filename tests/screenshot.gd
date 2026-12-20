@@ -178,6 +178,8 @@ func _ready() -> void:
 				var tier := Buildings.def(homes[i])
 				home.scale = tier.get("model_scale", Vector3.ONE)
 				StopgapViews._tint_model(home, tier.get("tint", Color.WHITE))
+	if args.has("lineup"):
+		_settler_lineup(main)
 	_demo_gear(main)
 	if args.get("split", "0") == "1":  # split=1: face a smelter with plates to take and ore to load
 		_face_loadable_smelter(main)
@@ -232,6 +234,24 @@ func _pick_nearby(main: Node) -> void:
 	for cell: Vector2i in world.forage.plants:
 		if Vector2(cell - here).length() < PICK_RADIUS:
 			world.pick_plant(cell)
+
+
+## lineup=base|variants compares the same suits before the gameplay hookup.
+func _settler_lineup(main: Node) -> void:
+	const SETTLERS := preload("res://tests/model_sheet.gd").SETTLERS
+	const ROW_OFFSET := Vector2i(0, 2)
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	var centre: Vector2 = main.world.center_of(main.world.gen.spawn_cell + HOME_ROW)
+	player.global_position = centre + Vector2(ROW_OFFSET) * World.TILE
+	for i in SETTLERS.size():
+		var id: String = SETTLERS.keys()[i]
+		var path := Characters.MODEL if args.lineup == "base" else "res://assets/models/characters/%s.glb" % id
+		var model := ModelLoader.instance(path)
+		main.add_child(model)
+		var pos := centre + Vector2.RIGHT * (i - 1) * World.TILE
+		model.position = Space.to_3d(pos, main.world.terrain_view.height_at_px(pos))
+		ModelLoader.tint_colonist(model, SETTLERS[id].suit, SETTLERS[id].accent)
+		ModelLoader.find_animation_player(model).play("idle")
 
 
 ## gear=<tier> dresses player 1 in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
