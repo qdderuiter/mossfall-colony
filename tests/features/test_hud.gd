@@ -11,6 +11,7 @@ func run() -> bool:
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_always_names()
+	_test_fps_counter()
 	await _test_beacons()
 	return true
 
@@ -164,6 +165,32 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 
 ## "Always show names": off by default, saved with the settings, the N key, and the capped, overlap-free tags.
 const HUD_NAMES_CAP := 24  # keep in step with NAMES_CAP in hud.gd
+
+
+func _test_fps_counter() -> void:
+	var tag := "fps counter: "
+	var saved := GameSettings.show_fps
+	GameSettings.show_fps = false
+	var counter := FpsCounter.new()
+	add_child(counter)
+	check(not counter.visible, tag + "hidden by default")
+	var f3 := InputEventKey.new()
+	f3.keycode = KEY_F3
+	f3.pressed = true
+	counter._unhandled_key_input(f3)
+	check(counter.visible and GameSettings.show_fps, tag + "F3 shows it")
+	GameSettings.show_fps = false
+	GameSettings.load_and_apply()
+	check(GameSettings.show_fps, tag + "the choice is saved and loaded back")
+	for i in 5:
+		counter._process(0.05)
+	check(counter.label.text == "20 FPS  50.0 ms", tag + "shows FPS and frame time (%s)" % counter.label.text)
+	check(counter.label.mouse_filter == Control.MOUSE_FILTER_IGNORE, tag + "does not block the mouse")
+	counter._unhandled_key_input(f3)
+	check(not counter.visible and not GameSettings.show_fps, tag + "F3 hides it again")
+	GameSettings.show_fps = saved
+	GameSettings.save()
+	counter.free()
 
 
 func _test_always_names() -> void:
