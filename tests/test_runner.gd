@@ -84,6 +84,7 @@ func _run_tiers(tier: String) -> bool:
 		print("3D models")
 		_test_models()
 		_test_luminant_hart()
+		_test_buddy_model()
 		_test_model_lods()
 		_test_meadow_kit()
 		_test_palm_wind()
@@ -3003,6 +3004,19 @@ func _test_models() -> void:
 ## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
 const COLONIST_FPS := 60
 const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+
+
+func _test_buddy_model() -> void:
+	var model := ModelLoader.instance("res://assets/models/characters/buddy_bot.glb")
+	var bob := model.find_child("anim_bob", true, false) as Node3D
+	var visor := model.find_child("emit_visor", true, false) as MeshInstance3D
+	var player := ModelLoader.find_animation_player(model)
+	check(bob != null and visor != null and bob.is_ancestor_of(visor)
+		and visor.get_active_material(0) != null and visor.get_active_material(0).resource_name == "emit_visor",
+		"Buddy bot loads with anim_bob and its emit_visor mesh and material")
+	check(player != null and player.has_animation("happy") and player.has_animation("shiver"),
+		"Buddy bot exposes happy and shiver poses")
+	model.free()
 
 
 func _test_luminant_hart() -> void:
