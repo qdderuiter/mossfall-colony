@@ -164,7 +164,7 @@ def _skin(rig, name, parts):
 		bpy.data.objects.remove(pivot, do_unlink=True)
 
 
-def build():
+def build(species=None):
 	kit = Kit()
 	shapes.S["scene"] = bpy.context.scene
 	m = Suit(kit)
@@ -179,13 +179,21 @@ def build():
 			pivot = kit.empty("pivot", bone.head_local)
 			pivot["joint"] = bone.name
 			parts[bone.name.removeprefix("anim_")] = pivot
-	_helmet(parts["head"], m)
-	_body(parts["chest"], parts["pelvis"], m)
-	for suffix, side in SIDES.items():
-		_leg(parts["thigh_" + suffix], parts["shin_" + suffix], parts["boot_" + suffix], side, m)
-		_arm(parts["arm_" + suffix], parts["sleeve_" + suffix], parts["glove_" + suffix], side, m)
+	if species:
+		import settler_models
+		settler_models.dress(parts, kit, species)
+	else:
+		_helmet(parts["head"], m)
+		_body(parts["chest"], parts["pelvis"], m)
+		for suffix, side in SIDES.items():
+			_leg(parts["thigh_" + suffix], parts["shin_" + suffix], parts["boot_" + suffix], side, m)
+			_arm(parts["arm_" + suffix], parts["sleeve_" + suffix], parts["glove_" + suffix], side, m)
 	pick = parts.pop("pick")
 	_pick(pick, m)
-	_skin(rig, "suit", parts.values())
+	_skin(rig, species or "suit", parts.values())
 	_skin(rig, "pick_axe", [pick])
+	if species:
+		# Scale after joining in pelvis space so boots and attachment points transform together.
+		width, height, _, _ = settler_models.SPECIES[species]
+		rig.parent.scale = (width, 1, height)
 	return rig
