@@ -77,12 +77,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_step(1)
 
 
-func _can_rotate() -> bool:
+func _can_edge_pan() -> bool:
 	if GameSession.menu_open:
 		return false
 	if player == null:
 		return true
-	if player.panel_machine != null or player.log_open or player.board_open or player.build_state != Player.BuildState.NONE:
+	return player.panel_machine == null and not player.log_open and not player.board_open \
+		and player.build_state != Player.BuildState.MENU
+
+
+func _can_rotate() -> bool:
+	if not _can_edge_pan():
+		return false
+	if player == null:
+		return true
+	if player.build_state != Player.BuildState.NONE:
 		return false
 	if player.world != null:
 		var cell := player.target_cell
@@ -206,7 +215,7 @@ func _update_edge_pan(delta: float) -> void:
 		_edge_offset = Vector3.ZERO
 		_edge_move_timer = 0.0
 		return
-	if is_inside_tree() and _can_rotate():
+	if is_inside_tree() and _can_edge_pan():
 		var dir := edge_pan_dir(get_viewport().get_mouse_position(), get_viewport().get_visible_rect())
 		if not dir.is_zero_approx():
 			pan_by_screen(dir, delta)
