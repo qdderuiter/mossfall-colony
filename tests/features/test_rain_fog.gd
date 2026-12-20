@@ -122,6 +122,9 @@ func _test_rain_and_fog() -> void:
 
 	_jump_to_hour(fog_start + 3.0)
 	await get_tree().process_frame
+	GameClock.set_speed_index(1)
+	views._update_effects(StopgapViews.EFFECT_EASE_SECONDS)
+	GameClock.set_speed_index(0)
 	check(fx.veil.visible and not views._glows.is_empty(), "fog draws the veil over the far map")
 	var lamp: Dictionary = views._glows.values()[0][0]
 	var lit: float = views._glows.keys()[0].emission_scale(lamp.name)
