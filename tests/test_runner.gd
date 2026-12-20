@@ -2899,8 +2899,9 @@ func _test_bulletin_board() -> void:
 	var stats := _lod_stats(board)
 	var bounds: AABB = stats.bounds
 	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
-		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= 2 * Space.CELL_M and bounds.size.z <= Space.CELL_M,
-		"bulletin board stands on the ground centred in its 1x2 footprint")
+		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= Space.CELL_M
+		and bounds.size.z > Space.CELL_M and bounds.size.z <= 2 * Space.CELL_M,
+		"bulletin board stands on the ground centred in its 1x2 footprint (one cell X, two Z)")
 	board.free()
 	var crate := ModelLoader.instance("res://assets/models/buildings/crate.glb")
 	add_child(crate)
