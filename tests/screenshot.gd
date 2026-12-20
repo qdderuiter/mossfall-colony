@@ -10,6 +10,7 @@ extends Node
 ## at=<x>,<y> stands the player on that cell. picked=1 picks every wild plant on screen first.
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
+## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
@@ -735,7 +736,14 @@ func _demo_fishing(main: Node) -> void:
 	p.facing = Vector2.RIGHT
 	p.sprite.face(Vector2.RIGHT)
 	p.inventory.add(Fishing.ROD)
-	p.fishing.cast(best + Vector2i.RIGHT)
+	if args.has("charge"):  # paused, so the unpressed fish key does not release the cast
+		p.fishing.start_charge()
+		p.fishing.charge = float(args.charge)
+		GameClock.set_speed_index(0)
+	else:
+		p.fishing.cast(best + Vector2i.RIGHT)
+	if args.has("catch"):
+		p.fish_caught.emit(args.catch, Items.FISH[args.catch].cm.y, true)
 
 
 func _demo_machines(main: Node, iron: Vector2i) -> void:

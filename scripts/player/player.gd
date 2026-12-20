@@ -7,6 +7,7 @@ signal message(text: String)
 signal machine_panel_changed
 signal settler_card_requested(s: Settler)  # a settler was used: the HUD opens its card
 signal buddy_bag_requested(bot: BuddyBot)  # the buddy bot was used: hook for a bag panel
+signal fish_caught(item: String, cm: int, first: bool)  # a fish was landed: the HUD shows the catch card
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
 ## PLACING: a building is chosen and follows the cursor.
@@ -20,7 +21,6 @@ const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can p
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
-const TAP_SECONDS := 0.25  # a use press on water shorter than this casts the rod; holding fills water
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
 
@@ -59,7 +59,6 @@ var sprite: ColonistSprite
 var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
-var _water_press := 0.0  # seconds the use key has been held on water (0 = no press started there)
 var _prefix := "p1_"
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _marker: Node2D
@@ -356,7 +355,7 @@ func _process_build_input(delta: float) -> void:
 
 ## Walking off, opening a panel or losing the rod pulls the line in; otherwise the bite timers run.
 func _process_fishing(delta: float, interrupted: bool) -> void:
-	if not fishing.is_active():
+	if fishing.state == Fishing.State.IDLE:
 		return
 	if interrupted or inventory.count(Fishing.ROD) == 0:
 		fishing.stop()
@@ -364,7 +363,9 @@ func _process_fishing(delta: float, interrupted: bool) -> void:
 		var had_bite := fishing.has_bite()
 		fishing.tick(delta)
 		if fishing.has_bite() and not had_bite:
-			message.emit("A bite! Press use")
+			message.emit("A bite! Reel in now")
+		elif had_bite and not fishing.has_bite():
+			message.emit("The fish got away")
 
 
 ## Use while the line is out: land the fish in the window, or cast again if pressed too early.
@@ -373,34 +374,47 @@ func _reel_in() -> void:
 	if item == "":
 		message.emit("Too soon, casting again")
 	elif inventory.can_add(item):
+		var first := not world.caught_fish.has(item)
 		inventory.add(item)
 		world.note_item(item)
 		world.discover_fish(item)
-		message.emit("Caught a %s" % Items.item_name(item))
+		fish_caught.emit(item, fishing.catch_cm, first)
 	else:
 		message.emit("Inventory full, the fish got away")
 
 
-## A short tap of use on the water's edge casts the rod; a longer hold is left to water collecting.
-func _process_cast_tap(delta: float) -> void:
-	var use := _prefix + "use"
-	var on_edge := world.is_water_edge(target_cell) and inventory.count(Fishing.ROD) > 0
-	if Input.is_action_just_pressed(use) and on_edge:
-		_water_press = delta
-	elif _water_press > 0.0 and Input.is_action_pressed(use):
-		_water_press += delta
-	elif _water_press > 0.0:  # released
-		if on_edge and _water_press < TAP_SECONDS:
-			fishing.cast(target_cell)
-			message.emit("Line cast")
-		_water_press = 0.0
+## The fish key was pressed: start charging a cast if there is a rod and water to throw it into.
+func _start_cast() -> void:
+	if inventory.count(Fishing.ROD) == 0:
+		message.emit("You need a fishing rod")
+	elif not world.is_water_edge(target_cell):
+		message.emit("Face water at the shore to cast")
+	else:
+		fishing.start_charge()
+
+
+## The fish key was let go: throw the float as far out as the bar was full.
+func _release_cast() -> void:
+	var step := Vector2i(facing.round())  # facing is 8-way, so a diagonal (0.71, 0.71) steps (1, 1)
+	var reach := Fishing.cast_reach(target_cell, step, fishing.charge,
+		func(c: Vector2i) -> bool: return world.gen.in_bounds(c) and world.is_water(c))
+	fishing.cast(target_cell + step * (reach - 1), reach)
+	message.emit("Line cast")
 
 
 func _process_normal(delta: float) -> void:
+	if fishing.is_charging():
+		mine_progress = 0.0
+		if not Input.is_action_pressed(_prefix + "fish"):
+			_release_cast()
+		return
 	if fishing.is_active():
 		mine_progress = 0.0
-		if Input.is_action_just_pressed(_prefix + "use"):
+		if Input.is_action_just_pressed(_prefix + "use") or Input.is_action_just_pressed(_prefix + "fish"):
 			_reel_in()
+		return
+	if world and Input.is_action_just_pressed(_prefix + "fish"):
+		_start_cast()
 		return
 	if Input.is_action_just_pressed(_prefix + "demolish"):
 		demolish_at(target_cell)
@@ -845,8 +859,6 @@ func can_mine_target() -> bool:
 
 
 func _process_use(delta: float) -> void:
-	if world:
-		_process_cast_tap(delta)
 	if not Input.is_action_pressed(_prefix + "use") or not can_mine_target():
 		mine_progress = 0.0
 		return
