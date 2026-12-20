@@ -84,6 +84,7 @@ func _run_tiers(tier: String) -> bool:
 		print("3D models")
 		_test_models()
 		_test_luminant_hart()
+		_test_buddy_model()
 		_test_model_lods()
 		_test_meadow_kit()
 		_test_palm_wind()
@@ -2888,7 +2889,30 @@ func _check_home_tier(model: Node3D, id: String, habitat_slots: int) -> void:
 
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
+func _test_bulletin_board() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/304.png"), "approved bulletin board mockup is present")
+	var board := ModelLoader.instance("res://assets/models/buildings/bulletin_board.glb")
+	add_child(board)
+	var notes := board.find_children("note_*", "MeshInstance3D", true, false)
+	check(notes.size() == 3 and board.find_child("note_1") is MeshInstance3D
+		and board.find_child("note_2") is MeshInstance3D and board.find_child("note_3") is MeshInstance3D,
+		"bulletin board loads with three separate note meshes")
+	var stats := _lod_stats(board)
+	var bounds: AABB = stats.bounds
+	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= Space.CELL_M
+		and bounds.size.z > Space.CELL_M and bounds.size.z <= 2 * Space.CELL_M,
+		"bulletin board stands on the ground centred in its 1x2 footprint (one cell X, two Z)")
+	board.free()
+	var crate := ModelLoader.instance("res://assets/models/buildings/crate.glb")
+	add_child(crate)
+	const DRAW_BUDGET := 1.5
+	check(stats.slots <= DRAW_BUDGET * _lod_stats(crate).slots, "bulletin board draw surfaces stay within 1.5x the crate")
+	crate.free()
+
+
 func _test_models() -> void:
+	_test_bulletin_board()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
@@ -2984,6 +3008,19 @@ func _test_models() -> void:
 ## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
 const COLONIST_FPS := 60
 const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+
+
+func _test_buddy_model() -> void:
+	var model := ModelLoader.instance("res://assets/models/characters/buddy_bot.glb")
+	var bob := model.find_child("anim_bob", true, false) as Node3D
+	var visor := model.find_child("emit_visor", true, false) as MeshInstance3D
+	var player := ModelLoader.find_animation_player(model)
+	check(bob != null and visor != null and bob.is_ancestor_of(visor)
+		and visor.get_active_material(0) != null and visor.get_active_material(0).resource_name == "emit_visor",
+		"Buddy bot loads with anim_bob and its emit_visor mesh and material")
+	check(player != null and player.has_animation("happy") and player.has_animation("shiver"),
+		"Buddy bot exposes happy and shiver poses")
+	model.free()
 
 
 func _test_luminant_hart() -> void:

@@ -234,6 +234,11 @@ def export_colonist():
 	print("exported", path, os.path.getsize(path) // 1024, "KB")
 
 
+def export_buddy_bot():
+	import buddy_bot
+	buddy_bot.export(_out("characters", "buddy_bot"))
+
+
 def export_hart():
 	import hart_model
 	hart_model.export(_out("characters", "luminant_hart"))
@@ -253,6 +258,7 @@ ASSETS["tree_jungle"] = lambda: export_tree_cards("tree_jungle", "tree_jungle")
 ASSETS["tree_golden"] = lambda: export_tree_cards("tree_golden", "tree_golden", tris_trunk=2000)
 ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "leaf" in m else 2500, 1024, "tree_palm", "trees")
 ASSETS["colonist"] = export_colonist
+ASSETS["buddy_bot"] = export_buddy_bot
 ASSETS["luminant_hart"] = export_hart
 
 
@@ -272,7 +278,7 @@ def _export_plain(objs, path):
 
 
 BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone",
-	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "power_unlinked"]
+	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "power_unlinked"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
 
