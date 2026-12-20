@@ -98,6 +98,7 @@ func _ready() -> void:
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera
 	weather_fx.terrain = world.terrain_view
+	weather_fx.world = world
 	add_child(weather_fx)
 	p1.travel.arrived.connect(camera.snap_to_target)
 	var beacon_fade := BeaconFade.new()  # player 1 only: the shared camera follows player 1
