@@ -654,7 +654,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## (the crash pod stays). One undo step.
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
-if b == null and world.forestry.saplings.has(cell):
+	if b == null and world.forestry.saplings.has(cell):
 		_take_sapling(cell)
 	elif b and Buildings.is_fixed(b.id):
 		message.emit("The %s stays" % b.display_name().to_lower())
