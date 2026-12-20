@@ -1055,7 +1055,7 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
 	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), "Q/E pick  Space choose  F queue (+Shift: 10)  X clear  Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick   Space choose   F queue +1   Shift+F queue +10   X clears queue   Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]

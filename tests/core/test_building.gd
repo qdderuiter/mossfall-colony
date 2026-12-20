@@ -1220,7 +1220,7 @@ func _test_crafting_queue(main: Node) -> void:
 	check(m.queue.is_empty() and p.inventory.count("iron_ore") == 4 and m.inputs.is_empty(),
 		"cancel clears queue and returns buffered inputs with nothing lost")
 
-	# 6. Count clamps to 1..99 and manual set_recipe clears active queue without reverting (#514 review).
+	# 6. Count clamps to 1..99 and manual set_recipe clears active queue without reverting.
 	m.queue_recipe("iron_plate", 0)
 	check(int(m.queue[0].count) == 1, "queue count clamps low values to 1")
 	m.cancel_queue()
