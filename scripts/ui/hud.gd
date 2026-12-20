@@ -41,7 +41,7 @@ const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
-const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nMachines: use with nothing to take picks a recipe\n"
+const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nMachines: use with nothing to take picks a recipe\n"
 const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -592,6 +592,8 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 			var k: float = min((r.size.x - 10) / isz.x, (r.size.y - 12) / isz.y)
 			var dsz: Vector2 = isz * k
 			_panel.draw_texture_rect(icon, Rect2(r.get_center() - dsz / 2.0 + Vector2(0, -3), dsz), false)
+		elif s.id == Scanner.ITEM:
+			ScannerHud.draw_slot_icon(_panel, r.get_center() + Vector2(0, -4), p.scanner.upgraded, p.scanner.cooldown_left / Scanner.COOLDOWN)
 		else:
 			_draw_item_glyph(s.id, r.get_center() + Vector2(0, -4))
 		_panel.draw_string_outline(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
@@ -814,6 +816,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 			_queue_tag(s.status_text(), at, cells[c])
 	if GameSettings.always_names:
 		_queue_near_names(cam, world, cells)
+	ScannerHud.draw_overlays(_panel, cam, players)
 	_flush_tags(cam, world)
 	if juice != null:
 		juice.draw_floating(_panel, cam)
@@ -1045,15 +1048,19 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var font := ThemeDB.fallback_font
 	var list := m.available_recipes()
 	var locked := Recipes.for_machine(m.machine_type()).size() - list.size()
+	var q_lines := m.queue_lines()
+	var q_extra := (q_lines.size() + 1) * 20.0 if not q_lines.is_empty() else 20.0
 	var rows := list.size() + (1 if locked > 0 else 0)
 	var box := Rect2(Vector2(16.0 if pi == 0 else view.x - PANEL_W - 16.0, view.y * 0.5 - 140.0),
-		Vector2(PANEL_W, 92.0 + rows * PANEL_ROW + 28.0))
+		Vector2(PANEL_W, 106.0 + rows * PANEL_ROW + 28.0 + q_extra))
 	_panel.draw_style_box(_glass(12, 0.85, p.accent_color * Color(1, 1, 1, 0.5)), box)
 	var x := box.position.x + 16.0
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
 	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick   Space choose   Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick · Space choose", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.9, 0.95, 0.6))
+	y += 14.0
+	_panel.draw_string(font, Vector2(x, y), "F +1 · Shift+F +10 · X clears queue · Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]
@@ -1066,6 +1073,11 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	if locked > 0:
 		_panel.draw_string(font, Vector2(x, y), "+%d more unlock as you find new resources" % locked, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.9, 0.95, 0.5))
 		y += PANEL_ROW
+	for ql: String in q_lines:
+		_panel.draw_string(font, Vector2(x, y), ql, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 14, Color(0.55, 0.88, 1.0))
+		y += 20.0
+	if q_lines.is_empty():
+		_panel.draw_string(font, Vector2(x, y), "Queue: empty", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
 	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running") + ("   " + m.tended_text() if m.tended_text() != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
 
 
