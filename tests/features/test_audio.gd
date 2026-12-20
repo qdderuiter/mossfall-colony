@@ -284,21 +284,23 @@ func _test_ui_and_machine_sfx() -> void:
 	for i in range(1, selected.size()):
 		if float(selected[i].dist_cells) < float(selected[i - 1].dist_cells):
 			dists_sorted = false
-	var nearest_ok := (
+	var nearest_ok: bool = (
 		selected.size() == Sfx.MAX_MACHINE_LOOPS
 		and dists_sorted
 		and is_equal_approx(float(selected[0].dist_cells), 1.0)
 		and is_equal_approx(float(selected[selected.size() - 1].dist_cells), 6.0)
-		and selected[0].loop_id == "loop_solar"
+		and String(selected[0].loop_id) == "loop_solar"
 	)
 	check(nearest_ok, tag + "at most 6 machine loops play at once, nearest first, excluding > 8 cells")
 	sfx.queue_free()
 
 	# 4. SFX bus slider changes volume in saved config.
 	var prev_sfx := GameSettings.sfx_volume
-	var menu := MainMenu.new()
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
 	add_child(menu)
+	await get_tree().process_frame
 	menu._on_settings()
+	await get_tree().process_frame
 	var s_sfx := menu._panel.find_child("SFXSlider", true, false) as HSlider
 	check(s_sfx != null, tag + "settings screen includes SFXSlider")
 	if s_sfx != null:
