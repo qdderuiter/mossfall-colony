@@ -5,6 +5,13 @@ class_name Characters
 ## Colonist model (suit, visor, accent slots are tinted per preset; see ModelLoader) and its clips.
 const MODEL := "res://assets/models/characters/colonist.glb"
 const ANIMATIONS: Array[String] = ["idle", "walk", "mine"]
+const MAX_NAME_LEN := 12  # max length for custom colonist and settler names (#478)
+
+
+## Trims whitespace and caps length to MAX_NAME_LEN; returns `fallback` if empty (#478).
+static func sanitize_name(raw: String, fallback: String) -> String:
+	var clean := raw.strip_edges().left(MAX_NAME_LEN)
+	return clean if clean != "" else fallback
 
 const PRESETS: Array[Dictionary] = [
 	{

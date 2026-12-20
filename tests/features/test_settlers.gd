@@ -6,6 +6,7 @@ func run() -> bool:
 	await _test_settler_identity()
 	await _test_settler_jobs()
 	await _test_settler_needs_card()
+	await _test_rename_colonists()
 	await _test_festival()
 	return true
 
@@ -342,6 +343,80 @@ func _test_settler_identity() -> void:
 	var from_name := SettlerTraits.from_name(world.colony.settlers[0].settler_name)
 	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
 	check(traits_before.size() == 2, "(sanity) traits were set before the save")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #478: custom colonist name in character select, settler rename on card, validation, hotkeys, save/load.
+func _test_rename_colonists() -> void:
+	print("Rename colonists and settlers (#478)")
+	# 1. Sanitization rules: trim spaces, max 12 chars, empty falls back to previous.
+	check(Characters.sanitize_name("  Aria  ", "Nova") == "Aria", "name trims leading/trailing spaces (#478)")
+	check(Characters.sanitize_name("   ", "Nova") == "Nova", "empty/whitespace name keeps fallback (#478)")
+	check(Characters.sanitize_name("AlexandriaVance", "Nova").length() == Characters.MAX_NAME_LEN,
+		"name is capped at 12 characters (#478)")
+
+	# 2. Custom name from GameSession becomes Player.colonist_name and survives save/load (old save safe).
+	var prev_names := GameSession.character_names.duplicate()
+	GameSession.set_character(1, "nova")
+	GameSession.set_character_name(1, "  Astra  ")
+	var main := await _fresh_run()
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	check(p.colonist_name == "Astra", "player colonist uses custom name from character select (#478)")
+	var p_save: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
+	p.colonist_name = "Other"
+	p.from_save(p_save)
+	check(p.colonist_name == "Astra", "player colonist name survives save/load (#478)")
+	p_save.erase("name")
+	p.from_save(p_save)
+	check(p.colonist_name == "Astra", "older player save without name keeps current name (#478)")
+	GameSession.character_names = prev_names
+
+	# 3. Settler rename updates card, Residents line, Tended by line, and survives save/load.
+	var world: World = main.world
+	var hab_spot := _open_block(world, Vector2i(2, 2), 3)
+	var hab := world.place_building("habitat", hab_spot) as Habitat
+	var st := world.colony.spawn_settler(hab)
+	var dome_spot := _open_block(world, Vector2i(2, 2), 8)
+	var dome := world.place_building("grow_dome", dome_spot) as Machine
+	dome.tended_by = st
+	st.job = dome
+	st.at_home = false
+	st.global_position = world.center_of(dome.cell)
+	var hud: Node = main.hud
+	hud.show_settler(st)
+	hud.settler_card.begin_rename()
+	check(GameSession.typing and hud.settler_card.name_input != null, "editing settler name enables typing lock (#478)")
+	var before_pos := p.global_position
+	var move_ev := InputEventAction.new()
+	move_ev.action = "p1_right"
+	move_ev.pressed = true
+	Input.parse_input_event(move_ev)
+	await get_tree().physics_frame
+	check(p.global_position.is_equal_approx(before_pos), "hotkeys do nothing while typing a name (#478)")
+	move_ev.pressed = false
+	Input.parse_input_event(move_ev)
+	# Esc cancels rename without closing the card.
+	hud.settler_card.cancel_rename()
+	check(hud.settler_card.visible and not GameSession.typing, "cancelling rename keeps card open and unlocks hotkeys (#478)")
+	# Confirm updates name everywhere.
+	hud.settler_card.begin_rename()
+	var final_name: String = hud.settler_card.confirm_rename("  Zephyr  ")
+	check(final_name == "Zephyr" and st.settler_name == "Zephyr" and not GameSession.typing,
+		"confirming rename updates settler_name and clears typing lock (#478)")
+	dome.tended_by = st
+	st.job = dome
+	st.at_home = false
+	st.global_position = dome.global_position
+	var res_text := hab.interact(p)
+	var tend_text := dome.tended_text()
+	check(res_text.contains("Zephyr") and tend_text.contains("Zephyr"),
+		"rename updates Residents and Tended by lines (#478: '%s' | '%s' dome=%s st=%s)" % [res_text, tend_text, dome.cell, world.cell_of(st.global_position)])
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	var restored_name := world.colony.settlers[0].settler_name if not world.colony.settlers.is_empty() else ""
+	check(world.colony.settlers.size() == 1 and restored_name == "Zephyr",
+		"renamed settler survives world snapshot/restore (#478)")
 	main.queue_free()
 	await get_tree().process_frame
 

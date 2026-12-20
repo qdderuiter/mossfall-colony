@@ -54,6 +54,7 @@ var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
 var _prefix := "p1_"
+var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
 var _undo: Dictionary = {}  # the last build or removal: {kind, epoch, entries}; one step deep, per player
@@ -63,6 +64,8 @@ var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
 
 func _ready() -> void:
 	_prefix = "p%d_" % player_index
+	if colonist_name == "":
+		colonist_name = GameSession.name_for(player_index)
 	if world:
 		fishing.seed_rng(world.gen.seed_value + player_index)
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
@@ -77,13 +80,15 @@ func _ready() -> void:
 
 ## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
 func to_save() -> Dictionary:
-	return {"character": GameSession.character_for(player_index).id, "x": global_position.x, "y": global_position.y,
+	return {"character": GameSession.character_for(player_index).id, "name": colonist_name, "x": global_position.x, "y": global_position.y,
 		"facing": [facing.x, facing.y], "inventory": inventory.to_save(), "recent_buildings": recent_buildings.duplicate(),
 		"gear": gear.duplicate(), "buddy": buddy.to_save() if buddy != null else {}}
 
 
 ## Puts the colonist back as `to_save` described it.
 func from_save(d: Dictionary) -> void:
+	var fallback_name := colonist_name if colonist_name != "" else GameSession.name_for(player_index)
+	colonist_name = Characters.sanitize_name(str(d.get("name", "")), fallback_name)
 	global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
 	var f: Array = d.get("facing", [facing.x, facing.y])
 	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
@@ -120,7 +125,7 @@ func _restore_buddy(d: Dictionary) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if GameSession.menu_open:  # the pause menu is up: ignore every key, keep the state for resuming
+	if GameSession.menu_open or GameSession.typing:  # pause menu or text field active: ignore every key
 		return
 	if GameClock.is_paused():  # nobody walks or mines, but planning works: recipes, the build dock, placing
 		if panel_machine != null:
