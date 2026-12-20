@@ -781,13 +781,23 @@ def _power_cable(k):
 	k.objs.append(cable)
 
 
+def _power_unlinked(k):
+	# The plug is vertical in its local X/Z plane; runtime should billboard it toward the camera.
+	hull = k.finish("ivory", IVORY)
+	trim = k.finish("slate", CHARCOAL)
+	k.box("plug_body", (0.50, 0.12, 0.38), (0, 0, 0.30), hull, bevel=0.07)
+	for x in (-0.15, 0.15):
+		k.box("plug_pin", (0.09, 0.12, 0.25), (x, 0, 0.59), hull, bevel=0.025)
+	k.box("plug_stem", (0.12, 0.12, 0.11), (0, 0, 0.055), trim, bevel=0.02)
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,
 	"habitat": _habitat, "signal_spire": _signal_spire,
-	"power_pole": _power_pole, "power_cable": _power_cable}
+	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked}
 
 
 def build(name):
