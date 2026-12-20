@@ -234,7 +234,7 @@ func _test_models() -> void:
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
 	var habitat_slots: int = _lod_stats(habitat).slots
-	for variant in ["settler_curls", "settler_bun", "settler_bob"]:
+	for variant in ["settler_curls", "settler_bun", "settler_bob", "orc"]:
 		_check_settler(variant, habitat_slots)
 	habitat.free()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.jpg"), "approved rock mockup is present")
@@ -428,14 +428,36 @@ func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 		check(planted, "Hart keeps all four planted hooves stable during " + clip)
 
 
+const COLONIST_HEIGHT := 2.007
+const SCALE_TOLERANCE := 0.1
+
+
+func _check_orc(model: Node3D) -> void:
+	for suffix in ["", "-sheet"]:
+		check(FileAccess.file_exists("res://docs/art-direction/mockups/461-orc%s.png" % suffix), "orc reference " + suffix)
+	for mesh in ModelLoader.mesh_instances(model):
+		check(mesh.skin != null, "orc follows the shared skeleton")
+		if mesh.name.begins_with(StopgapViews.PICK_PREFIX):
+			continue
+		# The GLB bind mesh is already in footprint space. The skeleton adds its pelvis offset at playback.
+		var bounds := mesh.mesh.get_aabb()
+		check(absf(bounds.size.y / COLONIST_HEIGHT - 1.0) <= SCALE_TOLERANCE, "orc within colonist height range")
+		check(absf(bounds.position.y) < JOINT_TOLERANCE and absf(bounds.get_center().x) < JOINT_TOLERANCE
+			and bounds.size.x < Space.CELL_M, "orc stands centred on the ground within one cell")
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface)
+			check(not material.resource_name.begins_with("tint_"), "orc wears work clothes without explorer suit slots")
+
+
 func _check_settler(id: String, habitat_slots: int) -> void:
 	const PORTRAIT_SIZE := Vector2(256, 256)
 	const DRAW_LIMIT := 1.5
-	var portrait := load("res://assets/characters/%s.png" % id) as Texture2D
-	check(portrait != null, id + " portrait loads")
-	if portrait != null:
-		check(portrait.get_size() == PORTRAIT_SIZE, id + " portrait is 256x256")
-		check(portrait.get_image().detect_alpha() != Image.ALPHA_NONE, id + " portrait has transparency")
+	if id != "orc":
+		var portrait := load("res://assets/characters/%s.png" % id) as Texture2D
+		check(portrait != null, id + " portrait loads")
+		if portrait != null:
+			check(portrait.get_size() == PORTRAIT_SIZE, id + " portrait is 256x256")
+			check(portrait.get_image().detect_alpha() != Image.ALPHA_NONE, id + " portrait has transparency")
 	var path := "res://assets/models/characters/%s.glb" % id
 	var exists := ResourceLoader.exists(path)
 	check(exists, id + " model exists")
@@ -450,6 +472,10 @@ func _check_settler(id: String, habitat_slots: int) -> void:
 		check(player != null and player.has_animation(clip), id + " animation " + clip)
 	if player != null:
 		_check_colonist_rig(model, player)
+	if id == "orc":
+		_check_orc(model)
+		model.free()
+		return
 	var hair := false
 	for mesh in ModelLoader.mesh_instances(model):
 		for surface in mesh.mesh.get_surface_count():
@@ -461,7 +487,6 @@ func _check_settler(id: String, habitat_slots: int) -> void:
 
 
 func _check_colonist_suit(model: Node3D) -> void:
-	const OLD_HEIGHT := 2.007
 	const OLD_TRIANGLES := 96120
 	const OLD_MATERIALS := 15
 	const OLD_SURFACES := 108
@@ -473,7 +498,7 @@ func _check_colonist_suit(model: Node3D) -> void:
 		check(mi.skin != null, "colonist mesh follows the armature: " + mi.name)
 		if not mi.name.begins_with(StopgapViews.PICK_PREFIX):
 			var bounds := mi.get_aabb()
-			check(absf(bounds.size.y / OLD_HEIGHT - 1.0) <= 0.1, "colonist within 10 percent of previous height")
+			check(absf(bounds.size.y / COLONIST_HEIGHT - 1.0) <= SCALE_TOLERANCE, "colonist within 10 percent of previous height")
 			check(maxf(bounds.size.x, bounds.size.z) < Space.CELL_M, "suit fits one cell beside the silo")
 		for i in mi.mesh.get_surface_count():
 			triangles += mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX].size() / 3

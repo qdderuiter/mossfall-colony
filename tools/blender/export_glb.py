@@ -263,7 +263,8 @@ ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "le
 import settler_models
 
 ASSETS["colonist"] = export_colonist
-for _variant in [*settler_models.PALETTES, "orc"]:
+SETTLERS = [*settler_models.PALETTES, "orc"]
+for _variant in SETTLERS:
 	ASSETS[_variant] = lambda v=_variant: export_colonist(v)
 ASSETS["buddy_bot"] = export_buddy_bot
 ASSETS["luminant_hart"] = export_hart
@@ -335,7 +336,7 @@ for _category, _models in model_lods.RATIOS.items():
 		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
 
 GROUPS = {
-	"settlers": [*settler_models.PALETTES, "orc"],
+	"settlers": SETTLERS,
 	"pods": PODS,
 	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
