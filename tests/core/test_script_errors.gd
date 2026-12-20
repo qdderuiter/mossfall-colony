@@ -8,6 +8,7 @@ func run() -> bool:
 	if not SELECTION_CHILD_ARG in OS.get_cmdline_user_args():
 		_test_area_selects_only_that_area()
 		_test_unknown_area_fails_run()
+		_test_area_outside_tier_fails_run()
 	return true
 
 
@@ -22,16 +23,17 @@ func _test_script_error_fails_run() -> void:
 		"a script error fails the run with exit code 1 and names the file and line (got %d)" % code)
 
 
-## Runs this scene again in a child process with `arg`; returns [exit code, output].
-func _run_selection_child(arg: String) -> Array:
+## Runs this scene again in a child process with `user_args`; returns [exit code, output].
+func _run_selection_child(user_args: Array[String]) -> Array:
 	var output: Array = []
-	var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "res://tests/test_runner.tscn", "--fixed-fps", "60", "--", arg, SELECTION_CHILD_ARG]
+	var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "res://tests/test_runner.tscn", "--fixed-fps", "60", "--", SELECTION_CHILD_ARG]
+	args.append_array(user_args)
 	var code := OS.execute(OS.get_executable_path(), args, output, true)
 	return [code, "".join(output)]
 
 
 func _test_area_selects_only_that_area() -> void:
-	var result := _run_selection_child("area=gear")
+	var result := _run_selection_child(["area=gear"])
 	var ran: Array[String] = []
 	var ok_counts := {}  # ok lines per area; "" collects any printed outside an area
 	var current := ""
@@ -46,7 +48,7 @@ func _test_area_selects_only_that_area() -> void:
 
 
 func _test_unknown_area_fails_run() -> void:
-	var result := _run_selection_child("area=nope")
+	var result := _run_selection_child(["area=nope"])
 	var text: String = result[1]
 	var listed := text.get_slice("Valid areas: ", 1).get_slice("\n", 0).strip_edges().split(", ")
 	var expected: Array = []
@@ -54,3 +56,10 @@ func _test_unknown_area_fails_run() -> void:
 		expected.append_array(names)
 	check(result[0] != 0 and text.contains("Unknown area 'nope'") and Array(listed) == expected and not text.contains("ALL PASSED"),
 		"area=nope fails the run and lists the valid areas (exit %d)" % result[0])
+
+
+func _test_area_outside_tier_fails_run() -> void:
+	var result := _run_selection_child(["tier=core", "area=gear"])  # gear is a features area
+	var text: String = result[1]
+	check(result[0] != 0 and text.contains("is not in tier 'core'") and not text.contains("ALL PASSED"),
+		"area=gear with tier=core fails the run (exit %d)" % result[0])
