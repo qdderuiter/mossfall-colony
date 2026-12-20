@@ -10,6 +10,12 @@ from building_models import CHARCOAL, IVORY, ORANGE, Kit, _batch
 PULSE_SIZE = 512
 INNER_RADIUS = 0.56
 OUTER_RADIUS = 0.92
+RING_PEAK = 1.5  # Clipping above full opacity gives both rings a solid centre line.
+CORE_FALLOFF = 90  # A steep fade keeps the targeting circle narrow and precise.
+ECHO_FALLOFF = 35  # Broader arcs keep the broken outer ring visible at small scales.
+HALO_OPACITY = 0.26  # Keep the glow faint enough to see the ground through it.
+HALO_WIDTH = 0.08  # Confine the glow to the inner ring so the centre stays clear.
+ECHO_OPACITY = 0.55  # Keep the outer echo dimmer than the targeting circle.
 GRIP = (0, 0.12, 0.25)
 LEAN = math.radians(16)
 LENS_Y = -0.39
@@ -24,12 +30,12 @@ def _pulse(path):
 	# A broken outer echo surrounds the brighter, continuous targeting circle.
 	# The 0.96 cosine threshold sets the four gap widths and 14 controls the edge fade.
 	arcs = np.clip(14 * (0.96 - np.cos(4 * angle)), 0, 1)
-	core = np.clip(1.5 - abs(radius - INNER_RADIUS) * 90, 0, 1)
-	echo = np.clip(1.5 - abs(radius - OUTER_RADIUS) * 35, 0, 1)
-	halo = 0.26 * np.exp(-((radius - INNER_RADIUS) / 0.08) ** 2)
+	core = np.clip(RING_PEAK - abs(radius - INNER_RADIUS) * CORE_FALLOFF, 0, 1)
+	echo = np.clip(RING_PEAK - abs(radius - OUTER_RADIUS) * ECHO_FALLOFF, 0, 1)
+	halo = HALO_OPACITY * np.exp(-((radius - INNER_RADIUS) / HALO_WIDTH) ** 2)
 	pixels = np.empty((PULSE_SIZE, PULSE_SIZE, 4), dtype=np.float32)
 	pixels[:, :, :3] = (0.025, 0.84, 1)
-	pixels[:, :, 3] = np.minimum(1, core + halo + 0.55 * echo * arcs)
+	pixels[:, :, 3] = np.minimum(1, core + halo + ECHO_OPACITY * echo * arcs)
 	image = bpy.data.images.new("pulse_ring", PULSE_SIZE, PULSE_SIZE, alpha=True)
 	image.pixels.foreach_set(pixels.ravel())
 	image.filepath_raw = str(path)
