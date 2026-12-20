@@ -21,6 +21,8 @@ extends Node
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## buddy=1 gives the player the buddy bot; on a revision without it this adds nothing.
 ## beacon=1 (with demo=1) adds two waypoint beacons beside the player; on a revision without the building it adds nothing.
+## unlinked=1 puts a smelter with no power link beside the player, paused, with the plug marker under its
+## "No power link" tag, beside its status lamp; on a revision without the marker model it adds nothing.
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## face_drill=1 (with demo=1) stands the player beside the demo drill, facing it, so its tag and card show.
 ## drill_mk=<2|3> (with demo=1) upgrades the demo drill to that tier.
@@ -60,6 +62,10 @@ const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.T
 const COLONY_PLAYER := Vector2(-5.9, 1.6)
 const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
 const HANDOFF_WIDTH := 7  # cells the handoff=1 row needs, ghost included
+const UNLINKED_MODEL := "res://assets/models/buildings/power_unlinked.glb"
+# metres from the smelter's centre: above its roof, right of the status lamp, below the status tag
+const UNLINKED_MARKER_AT := Vector3(0.75, 1.75, -0.27)
+const UNLINKED_REACH := 12  # cells round the crash site searched for a spot with no power
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
 const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
 const HOME_ROW := Vector2i(-5, 6)  # open meadow south of the seed-42 colony
@@ -111,6 +117,9 @@ func _ready() -> void:
 		var placed := place_colony(main.world, main.get_node("Logic/Objects/Player1"))
 		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
+		GameClock.set_speed_index(0)
+	elif args.get("unlinked", "0") == "1":
+		_demo_unlinked(main)
 		GameClock.set_speed_index(0)
 	elif args.get("paused", "0") == "1":
 		GameClock.set_speed_index(0)
@@ -383,6 +392,32 @@ func _zone_demo(main: Node, id: String, type: String, ore: String) -> void:
 	p.global_position = world.center_of(target + Vector2i(-2, 2))
 	main.hud._help.visible = false
 	world.terrain_view.zone_overlay_user = true
+
+
+## A smelter with no power link near the crash site, the player two cells left of it.
+func _demo_unlinked(main: Node) -> void:
+	var world: World = main.world
+	var spawn := world.gen.spawn_cell
+	for r in range(2, UNLINKED_REACH):
+		for dx in range(-r, r + 1):
+			var cell := spawn + Vector2i(dx, r)
+			if world.placement_error("smelter", cell) != "":
+				continue
+			var smelter := world.place_building("smelter", cell)
+			if smelter.link_text() == "":  # inside a power source's reach: try the next cell
+				world.remove_building(cell)
+				smelter.queue_free()
+				continue
+			var p: Player = main.get_node("Logic/Objects/Player1")
+			p.global_position = world.center_of(cell + Vector2i(-2, 1))
+			main.hud._help.visible = false
+			if ResourceLoader.exists(UNLINKED_MODEL):
+				var marker := ModelLoader.instance(UNLINKED_MODEL)
+				var height := world.terrain_view.height_at_px(smelter.global_position)
+				marker.position = Space.to_3d(smelter.global_position, height) + UNLINKED_MARKER_AT
+				main.add_child(marker)
+			return
+	push_warning("screenshot: no room for an unlinked smelter")
 
 
 ## Places a small working base next to the nearest iron deposit, for screenshots.
