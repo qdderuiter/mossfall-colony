@@ -135,6 +135,9 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
 	world.building_upgraded.connect(_on_building_placed)  # then add the new one
+	var ranges := DroneRangeView.new()  # after the connects above, so it sees each new model
+	add_child(ranges)
+	ranges.setup(world, terrain, _buildings)
 
 
 ## Creates, moves or removes the prop for one cell to match the logic. Deposits are lit glTF models

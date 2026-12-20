@@ -24,8 +24,14 @@ func _on_setup() -> void:
 		drones.append(d)
 
 
+## The square of cells a hub at `hub_cell` reaches. The logic and the Z overlay both use it.
+static func range_cells(hub_cell: Vector2i) -> Rect2i:
+	var reach := Vector2i(RADIUS, RADIUS)
+	return Rect2i(hub_cell - reach, reach * 2 + Vector2i.ONE)  # both ends inclusive
+
+
 func in_range(b: Building) -> bool:
-	return abs(b.cell.x - cell.x) <= RADIUS and abs(b.cell.y - cell.y) <= RADIUS
+	return range_cells(cell).has_point(b.cell)
 
 
 ## Next job for a drone, claimed in the world's job system ({} when idle).
