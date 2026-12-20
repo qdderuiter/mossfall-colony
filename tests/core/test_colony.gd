@@ -295,9 +295,11 @@ func _test_colony() -> void:
 	var stock := world.place_building("crate", _spot_near(world, "crate", hab.cell + Vector2i(-2, 3)))
 	stock.storage.add("biomass", 20)
 	GameClock.elapsed = GameClock.DAY_LENGTH * (10.0 / 24.0 - GameClock.START_TIME)
-	GameClock.set_speed_index(4)
-	for i in 60 * 12:
+	GameClock.set_speed_index(1)
+	for i in 60 * 60:
 		await get_tree().process_frame
+		if hab.pantry > 0:
+			break
 	GameClock.set_speed_index(0)
 	check(hab.pantry > 0, "drones fill the habitat pantry with biomass from a crate (%d)" % hab.pantry)
 	main.queue_free()

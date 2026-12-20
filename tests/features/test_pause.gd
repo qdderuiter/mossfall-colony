@@ -11,7 +11,9 @@ func run() -> bool:
 func _test_pause_menu() -> void:
 	print("Pause menu")
 	var main := await _fresh_run()
-	GameClock.set_speed_index(2)
+	GameClock.set_speed_index(1)
+	check(GameClock.SPEEDS == [0.0, 1.0], "GameClock only supports pause (0x) and normal play (1x)")
+	check(not InputMap.has_action("game_faster") and not InputMap.has_action("game_slower"), "fast-forward and slow-down hotkeys are removed")
 	var pm: PauseMenu = main.pause_menu
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var esc := InputEventAction.new()
@@ -24,7 +26,7 @@ func _test_pause_menu() -> void:
 	check(pm._card.visible, "the colony card shows in a run")
 	check(pm._shade.material is ShaderMaterial and (pm._shade.material as ShaderMaterial).shader != null, "the pause blur shader loads")
 	pm._unhandled_input(esc)
-	check(not pm.is_open and GameClock.speed_index == 2 and not GameSession.menu_open, "Esc again closes it and restores the speed")
+	check(not pm.is_open and GameClock.speed_index == 1 and GameClock.speed() == 1.0 and not GameSession.menu_open, "Esc again closes it and resumes at 1x")
 	p.start_placing("crate")
 	pm._unhandled_input(esc)
 	check(not pm.is_open, "Esc while placing does not open the menu")

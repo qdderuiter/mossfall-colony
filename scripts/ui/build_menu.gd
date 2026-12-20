@@ -75,6 +75,9 @@ func _process(_delta: float) -> void:
 		if is_open:
 			_clamp_focus()
 			_digit_down = _poll_digits()  # a key held while opening is not a pick
+			Sfx.trigger("build_open")
+		else:
+			Sfx.trigger("build_close")
 	if not visible:
 		return
 	_place_dock()
@@ -202,7 +205,10 @@ func jump_group(step: int) -> void:
 		return
 	var cur := groups.find(active_group())
 	var target := groups[posmod(cur + step, groups.size())]
+	var prev_focus := focus
 	set_group(target)
+	if focus != prev_focus:
+		Sfx.trigger("build_focus")
 
 
 ## Moves focus inside the active group's square grid (wrapping cleanly within the group).
@@ -228,8 +234,9 @@ func move_focus(dx: int, dy: int) -> void:
 			candidate = next_row * cols + col
 		local = clampi(candidate, 0, n - 1)
 	var target_global := _global_index_of(grp, local)
-	if target_global >= 0:
+	if target_global >= 0 and target_global != focus:
 		focus = target_global
+		Sfx.trigger("build_focus")
 
 
 func _clamp_focus() -> void:
@@ -297,8 +304,11 @@ func _digit_pressed() -> int:
 ## colony can't pay for yet can still be picked: the ghost then says what is missing.
 func _pick(id: String) -> String:
 	if id != "" and is_locked(id):
+		Sfx.trigger("build_error")
 		player.message.emit(Buildings.unlock_hint(id, player.world.seen_items))
 		return ""
+	if id != "":
+		Sfx.trigger("build_pick")
 	return id
 
 
@@ -306,8 +316,9 @@ func _gui_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null:
 		var hit := _card_at(motion.position)
-		if hit >= 0:
+		if hit >= 0 and hit != focus:
 			focus = hit
+			Sfx.trigger("ui_hover")
 		return
 	var click := event as InputEventMouseButton
 	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:

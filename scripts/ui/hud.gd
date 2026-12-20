@@ -42,7 +42,7 @@ const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
 const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nMachines: use with nothing to take picks a recipe\n"
-const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
@@ -74,6 +74,7 @@ var stats_panel: StatsPanel
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
 var juice: Juice
+var sfx: Sfx
 var fishing_hud: FishingHud
 var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
 
@@ -146,16 +147,19 @@ func _ready() -> void:
 	add_child(fishing_hud)
 
 
-## Opens the settler card for `s` (used or clicked); a waiting visitor's card has Accept and Ask to wait.
+## Toggles the settler card for `s` (used or clicked); requesting the shown settler closes it, another swaps it (#443).
 func show_settler(s: Settler) -> void:
-	settler_card.open(s)
+	if settler_card.visible and settler_card.settler == s:
+		settler_card.close()
+	else:
+		settler_card.open(s)
 
 
 func _on_card_accepted() -> void:
 	var world := players[0].world if not players.is_empty() else null
 	if world != null and world.colony.accept_visitor():
 		show_message(settler_card.settler.settler_name + " moves in")
-		settler_card.open(settler_card.settler)
+		settler_card.close()
 	else:
 		show_message("No free bed. Build a habitat and stock its pantry")
 
@@ -270,6 +274,7 @@ func set_stats(stats: Stats) -> void:
 
 
 func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
+	Sfx.trigger("goal_chime")
 	if g.id == "send_signal":  # the last goal: the signal's big message
 		show_big(SignalSpire.MESSAGE)
 
@@ -338,6 +343,13 @@ func add_player(p: Player) -> void:
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
 		deposit_list.world = p.world
+		sfx = Sfx.new()
+		sfx.name = "Sfx"
+		sfx.world = p.world
+		sfx.listener = p
+		add_child(sfx)
+		p.world.building_placed.connect(func(_b: Building) -> void: sfx.play_sound("build_place"))
+		p.world.building_removed.connect(func(_b: Building) -> void: sfx.play_sound("build_remove"))
 	_info_target.append(null)
 	_info_time.append(0.0)
 	_info_text.append("")
