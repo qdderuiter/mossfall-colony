@@ -2918,7 +2918,7 @@ func _test_luminant_hart() -> void:
 	add_child(model)
 	var ap := ModelLoader.find_animation_player(model)
 	var skeletons := model.find_children("*", "Skeleton3D", true, false)
-	var rig := skeletons.front() as Skeleton3D if skeletons.size() == 1 else null
+	var rig: Skeleton3D = skeletons.front() if skeletons.size() == 1 else null
 	var meshes := ModelLoader.mesh_instances(model)
 	var loaded := ap != null and rig != null and not meshes.is_empty() and meshes[0].skin != null
 	check(loaded, "Hart loads with a skinned model and animation player")
@@ -2927,6 +2927,13 @@ func _test_luminant_hart() -> void:
 		return
 	var bounds := meshes[0].get_aabb()
 	check(absf(bounds.position.y) < 0.01 and absf(bounds.end.y - STANDING_HEIGHT) < 0.1, "Hart is grounded at 2.5 colonists tall")
+	var channels := {}
+	for mesh in meshes:
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+			if material != null and material.emission_enabled:
+				channels[material.resource_name] = true
+	check(channels.has_all(["emit_iris", "emit_tracery", "emit_crystal", "emit_amethyst"]), "Hart eye, marking and crown emission can be controlled separately")
 	for side: String in ["r", "l"]:
 		for part: String in ["neck_%s", "nape_%s", "head_%s", "ear_%s_r", "ear_%s_l", "hoof_front_%s", "hoof_rear_%s"]:
 			var joint := "anim_" + part % side
@@ -2948,11 +2955,14 @@ func _test_luminant_hart() -> void:
 	var start := _joint_position(rig, "anim_head_l")
 	var lookout := rig.find_bone("anim_head_r")
 	var facing := rig.get_bone_global_pose(lookout).basis
+	var ear := rig.find_bone("anim_ear_r_l")
+	var ear_start := rig.get_bone_pose_rotation(ear)
 	ap.advance(ap.current_animation_length * 0.5)
 	var feeding := _joint_position(rig, "anim_head_l")
 	var watching := _joint_position(rig, "anim_head_r")
 	check(start.y - feeding.y > 2.0 and watching.y - feeding.y > 2.0, "Hart lowers one neck independently to graze")
 	check(facing.z.angle_to(rig.get_bone_global_pose(lookout).basis.z) > deg_to_rad(15), "Hart lookout turns while the other head feeds")
+	check(ear_start.angle_to(rig.get_bone_pose_rotation(ear)) > deg_to_rad(5), "Hart ear moves relative to its head")
 	model.free()
 
 
