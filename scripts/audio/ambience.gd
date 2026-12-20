@@ -42,6 +42,13 @@ const WIND_WEATHER_MAX := 1.25  # wind multiplier on a gusty hour (wind_strength
 const STORM_WIND_BOOST := 0.12  # extra linear wind gain at full storm intensity
 const STORM_BASE_GAIN := 0.34  # distant thunder and storm rumble gain at full storm intensity
 const WATER_BASE_GAIN := 0.32  # lapping water gain at 100% water proximity
+const WATER_SWELL_PERIOD := 18.0  # seconds for primary soft -> louder -> soft shore swell (>= 10 s)
+const WATER_SWELL_SECONDARY_PERIOD := 29.0  # non-harmonic secondary period so swells vary naturally
+const WATER_SWELL_MIN := 0.58  # quiet trough multiplier on the water layer
+const WATER_SWELL_MAX := 1.0  # gentle crest multiplier (stays within MAX_SUM_GAIN cap)
+const WATER_SWELL_PRIMARY_WEIGHT := 0.7  # keeps the 18 s primary wave dominant over the drift
+const WATER_SWELL_SECONDARY_WEIGHT := 0.3  # adds subtle crest-to-crest variety without hiding the main swell
+const WATER_SWELL_SECONDARY_PHASE := 1.1  # offsets the 29 s drift so both peaks do not start aligned
 const STORM_BIRD_DAMP := 0.85  # share of birdsong suppressed at full storm intensity
 const STORM_CRICKET_DAMP := 0.80  # share of crickets suppressed at full storm intensity
 const HOURS_PER_DAY := 24.0  # game hours in a full day cycle
@@ -118,6 +125,7 @@ var _target_gains: Dictionary = {}
 var _players: Dictionary = {}  # layer name -> AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _fade_elapsed := CROSSFADE_SECONDS
+var _water_swell_time := 0.0
 var _timer := 0.0
 var _last_paused := false
 
@@ -214,7 +222,11 @@ func snap_to_gains(gains: Dictionary) -> void:
 func step_crossfade(delta: float) -> void:
 	if _target_gains.is_empty():
 		return
-	_fade_elapsed = clampf(_fade_elapsed + maxf(delta, 0.0), 0.0, CROSSFADE_SECONDS)
+	var dt := maxf(delta, 0.0)
+	_fade_elapsed = clampf(_fade_elapsed + dt, 0.0, CROSSFADE_SECONDS)
+	if not is_game_paused():
+		# Hold swell phase while paused so unpausing resumes smoothly without a volume jump.
+		_water_swell_time += dt
 	var t := 1.0 if CROSSFADE_SECONDS <= 0.0 else (_fade_elapsed / CROSSFADE_SECONDS)
 	for layer: String in LAYERS:
 		var g0: float = _from_gains.get(layer, 0.0)
@@ -226,15 +238,31 @@ func step_crossfade(delta: float) -> void:
 		_rain.stream_paused = GameClock.is_paused()  # drops hang still on pause, so they are silent too
 
 
+## Slow multi-period shore wave swell multiplier in [WATER_SWELL_MIN, WATER_SWELL_MAX].
+static func water_swell_factor(time_sec: float) -> float:
+	var primary := 0.5 + 0.5 * sin(TAU * time_sec / WATER_SWELL_PERIOD)
+	var secondary := 0.5 + 0.5 * sin(TAU * time_sec / WATER_SWELL_SECONDARY_PERIOD + WATER_SWELL_SECONDARY_PHASE)
+	var blend := clampf(WATER_SWELL_PRIMARY_WEIGHT * primary + WATER_SWELL_SECONDARY_WEIGHT * secondary, 0.0, 1.0)
+	return lerpf(WATER_SWELL_MIN, WATER_SWELL_MAX, blend)
+
+
+## Current shore wave swell multiplier applied on top of the water layer's crossfaded gain.
+func water_swell_now() -> float:
+	return water_swell_factor(_water_swell_time)
+
+
 ## Progress 0..1 of the current 3.0 s crossfade (1.0 when complete).
 func crossfade_progress() -> float:
 	return 1.0 if CROSSFADE_SECONDS <= 0.0 else clampf(_fade_elapsed / CROSSFADE_SECONDS, 0.0, 1.0)
 
 
 func _apply_player_volumes() -> void:
+	var swell := water_swell_now()
 	for layer: String in _players:
 		var p: AudioStreamPlayer = _players[layer]
 		var g: float = current_gains.get(layer, 0.0)
+		if layer == "water":
+			g *= swell
 		p.volume_db = gain_to_db(g)
 
 

@@ -636,6 +636,60 @@ func _draw_item_glyph(id: String, c: Vector2) -> void:
 		_panel.draw_rect(Rect2(c - Vector2(11, 6), Vector2(22, 2)), Color(1, 1, 1, 0.45))
 
 
+const KEYCAP_CHIP_OFFSET := Vector2(44.0, 48.0)  # dock compact prompt chip bottom-right of footprint (#495)
+const KEYCAP_CHIP_FONT := 13  # compact keycap chip text size
+
+## Compacts a verbose building use_hint into a short keycap prompt chip for world space (#495).
+static func compact_use_hint(raw_hint: String) -> String:
+	if raw_hint.is_empty():
+		return ""
+	var parts: Array[String] = []
+	for seg: String in raw_hint.split(" · "):
+		var s := seg.strip_edges()
+		if s.is_empty():
+			continue
+		var colon := s.find(":")
+		if colon > 0 and colon <= 8:
+			var key := s.substr(0, colon).strip_edges()
+			var rest := s.substr(colon + 1).strip_edges()
+			var low := rest.to_lower()
+			if low.begins_with("take "):
+				var tokens := rest.split(" ")
+				if tokens.size() >= 2 and tokens[1].is_valid_int():
+					parts.append("[%s] ×%s" % [key, tokens[1]])
+				else:
+					parts.append("[%s] Take" % key)
+			elif low.begins_with("load"):
+				parts.append("[%s] Load" % key)
+			elif low.begins_with("store"):
+				parts.append("[%s] Store" % key)
+			elif low.begins_with("pick a recipe"):
+				parts.append("[%s] Recipe" % key)
+			elif low.begins_with("use"):
+				parts.append("[%s] Use" % key)
+			else:
+				var comma := rest.find(",")
+				var short_rest := rest.substr(0, comma).strip_edges() if comma > 0 else rest
+				if short_rest.length() > 14:
+					short_rest = short_rest.substr(0, 12).strip_edges() + "…"
+				parts.append("[%s] %s" % [key, short_rest])
+		else:
+			if s.length() > 18:
+				s = s.substr(0, 16).strip_edges() + "…"
+			parts.append(s)
+	return "  ".join(parts)
+
+
+## Returns true if the world-space status text pill should be hidden to avoid duplicating a lamp or inspector (#495).
+func should_suppress_status_tag(b: Building) -> bool:
+	if b is Machine and status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
+		return true
+	for p in players:
+		if p.target_cell == b.cell and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
+			return true
+	return false
+
+
 ## Name tags over what the players target or the mouse points at.
 func _draw_world_overlays(mouse: Vector2) -> void:
 	var cam := get_viewport().get_camera_3d()
@@ -659,7 +713,17 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 			continue
 		var h := world.terrain_view.height_at_px(world.center_of(c)) + (TREE_TAG_M if info.tree else TAG_M)
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
-		_queue_tag(info.name + _use_hint_at(world, c), at, cells[c])
+		var b := world.building_at(c)
+		if b != null:
+			var raw_hint := _raw_use_hint_at(world, c)
+			var chip := compact_use_hint(raw_hint)
+			if chip != "":
+				var foot_at := cam.unproject_position(Space.to_3d(world.center_of(c), world.terrain_view.height_at_px(world.center_of(c))))
+				_queue_tag(chip, foot_at + KEYCAP_CHIP_OFFSET, cells[c], 0.92, 0.96)
+			elif hover == c:
+				_queue_tag(info.name, at, cells[c])
+		else:
+			_queue_tag(info.name, at, cells[c])
 	for c: Vector2i in cells:  # a settler standing on a pointed-at cell shows its name and state
 		var s := world.colony.settler_at(c)
 		if s != null:
@@ -704,16 +768,21 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 		_queue_tag(text, cam.unproject_position(g.tag_position()), col, 1.0, 1.0, false, g.cost_parts(), g.placement_hint())
 
 
-## "  -  Space: take ..." for the building a player faces ("" for anything else or while a panel is open).
-func _use_hint_at(world: World, c: Vector2i) -> String:
+## Raw use_hint string for the building a player faces ("" for anything else or while a panel is open).
+func _raw_use_hint_at(world: World, c: Vector2i) -> String:
 	var b := world.building_at(c)
 	if b == null:
 		return ""
 	for p in players:
 		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
-			var hint := b.use_hint(p)
-			return "  -  " + hint if hint != "" else ""
+			return b.use_hint(p)
 	return ""
+
+
+## "  -  Space: take ..." kept for compatibility with callers expecting the formatted suffix.
+func _use_hint_at(world: World, c: Vector2i) -> String:
+	var hint := _raw_use_hint_at(world, c)
+	return "  -  " + hint if hint != "" else ""
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.
@@ -912,9 +981,11 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running") + ("   " + m.tended_text() if m.tended_text() != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
 
 
-## "No input", "Output full" or "Low power" over each idle machine.
+## "No input", "Output full" or "Low power" over each idle machine, suppressed when covered by a lamp or inspector (#495).
 func _draw_status_tags(cam: Camera3D, world: World) -> void:
 	for b: Building in world.buildings.values():
+		if should_suppress_status_tag(b):
+			continue
 		var why := b.link_text()
 		if why == "":
 			why = b.status_text()

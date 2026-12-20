@@ -45,6 +45,7 @@ func _ready() -> void:
 	world.build(gen)
 	if save.is_empty():
 		world.place_building("crash_pod", gen.spawn_cell)  # a save already holds the pod
+		world.daily.place_board()
 	else:
 		world.restore(save.world)
 		GameClock.sync_day()

@@ -38,6 +38,6 @@ func _test_p1_validation() -> void:
 	for spot: Vector2i in plan:
 		world.remove_building(spot)
 	await get_tree().process_frame
-	check(world.buildings.size() == 1, "seed 42: removing placed buildings leaves only the crash pod")
+	check(world.buildings.size() == 2, "seed 42: removing placed buildings leaves only the crash pod and its board")
 	main.queue_free()
 	await get_tree().process_frame
