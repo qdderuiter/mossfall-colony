@@ -303,50 +303,9 @@ def _battery(k):
 	k.empty("lamp_battery", (0, -0.55, 0.9))
 
 
-def _pod_window(k, center, radii, glass, trim):
-	"""Wrap both parts onto the same ellipsoid so the hull cannot cut through the lens."""
-	from mathutils import Vector
-	yaw, pitch = 0.18, 0.60
-	right = Vector((math.cos(yaw), math.sin(yaw), 0))
-	front = Vector((math.sin(yaw), -math.cos(yaw), 0))
-	normal = front * math.cos(pitch) + Vector((0, 0, math.sin(pitch)))
-	up = normal.cross(right)
-	origin = Vector(center)
-	axes = Vector(radii)
-	radius = 0.30
-	lens = k.sphere("window", radius, (0, 0, 0), glass, scale=(1, 1, 0.12))
-	rim = k.torus("window_rim", radius, 0.035, (0, 0, 0), trim)
-	for part in (lens, rim):
-		for vertex in part.data.vertices:
-			x, y, z = vertex.co
-			# Map a circular disk onto the unit sphere, then stretch it with the hull.
-			tangent = (right * x + up * y) / radii[0]
-			direction = tangent + normal * math.sqrt(1 - tangent.length_squared)
-			vertex.co = origin + axes * direction + direction * (0.02 + z)
-		part.data.update()
-
-
 def _crash_pod(k):
-	hull = k.finish("pod_hull", IVORY)
-	scorch = k.mat("pod_scorch", (0.22, 0.20, 0.20), 0.7, 0.3)
-	glass = k.finish("emit_pod_window", ((.008, .135, .16), .32, .04, .26))
-	trim = k.finish("pod_trim", ORANGE)
-	k.cyl("scorch", 1.0, 0.04, (0, 0.1, 0.02), k.mat("pod_scorch_ground", (0.18, 0.14, 0.11), 0.95), seg=48, bevel=0.0)
-	center = (0, 0.1, 0.66)
-	radii = (0.85, 0.85 * 1.15, 0.85 * 0.78)
-	k.sphere("hull", 1.0, center, hull, scale=radii, seg=48)
-	k.sphere("nose_scorch", 0.5, (0, 0.45, 0.52), scorch, scale=(1.0, 0.7, 0.8))
-	# Follow the elliptical hull below the lens, with a rounded lower edge.
-	belt = k.torus("hull_ring", .824, .046, (0, center[1], .51), trim)
-	for vertex in belt.data.vertices:
-		vertex.co.y *= radii[1] / radii[0]
-		vertex.co.z *= 1.65
-	belt.data.update()
-	_pod_window(k, center, radii, glass, trim)
-	k.box("hatch", (0.5, 0.05, 0.42), (-0.35, -0.8, 0.55), trim, rot=(0, 0, 0.35), bevel=0.02)
-	k.cyl("antenna", 0.02, 0.7, (-0.4, 0.2, 1.3), k.finish("pod_ant", BRUSHED), seg=8)
-	k.sphere("antenna_tip", 0.05, (-0.4, 0.2, 1.67), k.mat("emit_pod_tip", (1.0, 0.4, 0.3), 0.3, emit=2.5), seg=10)
-	k.empty("lamp_pod", (0.15, -0.9, 0.95))
+	from pod_models import build
+	build(k, "pod_crashed")
 
 
 def _drone(k):
