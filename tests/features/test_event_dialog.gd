@@ -73,6 +73,19 @@ func _test_event_dialog() -> void:
 		"world.snapshot/restore persists weather_dialog_seen and suppresses repeat dialogs")
 	dlg3.queue_free()
 	dlg4.queue_free()
+
+	# 5b. Pressing Esc (p1_cancel) closes EventDialog and resumes speed without opening PauseMenu.
+	GameClock.set_speed_index(1)
+	var hud_dlg: EventDialog = main.hud.event_dialog
+	check(hud_dlg.enqueue({"key": "esc_test:1:warn", "title": "Esc test", "body": "Press Esc.", "icon": "✦"}, true),
+		"live HUD event dialog opens for Esc test")
+	var esc := InputEventAction.new()
+	esc.action = "p1_cancel"
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await get_tree().process_frame
+	check(not hud_dlg.is_open and not main.pause_menu.is_open and GameClock.speed_index == 1,
+		"Esc closes EventDialog and resumes game without opening PauseMenu")
 	main.queue_free()
 
 	# 6. Weather.dialog_events returns warning/start entries with occurrence keys.
