@@ -42,7 +42,7 @@ const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
 const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nMachines: use with nothing to take picks a recipe\n"
-const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
@@ -62,6 +62,8 @@ var _info_time: Array[float] = []
 var _info_text: Array[String] = []
 var _help: Label
 var goal_overlay: GoalOverlay
+var event_dialog: EventDialog
+var _event_chip: Button
 var _weather_label: Label
 var _forecast_chip: Button
 var _forecast_days: Array[Dictionary] = []
@@ -74,6 +76,7 @@ var stats_panel: StatsPanel
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
 var juice: Juice
+var sfx: Sfx
 var fishing_hud: FishingHud
 var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
 
@@ -179,15 +182,28 @@ func _on_visitor_asked(s: Settler) -> void:
 	show_message("%s is still waiting for a bed" % s.settler_name)
 
 
-## The sky line under the help badge: a storm warning half a day ahead, or the event that is on.
+## Compact weather event icon button under the help badge; clicking reopens the last EventDialog (#442).
 func _build_weather_label() -> void:
 	_weather_label = _outlined_label()
-	_weather_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_weather_label.position = Vector2(-620, WEATHER_Y)
-	_weather_label.size = Vector2(604, 30)
-	_weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_weather_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
+	_weather_label.visible = false
 	add_child(_weather_label)
+	event_dialog = EventDialog.new()
+	event_dialog.name = "EventDialog"
+	event_dialog.set_anchors_preset(Control.PRESET_CENTER)
+	event_dialog.position = Vector2(-EventDialog.WIDTH * 0.5, -110.0)
+	add_child(event_dialog)
+	_event_chip = Button.new()
+	_event_chip.name = "LastEventChip"
+	_event_chip.text = "●"
+	_event_chip.visible = false
+	_event_chip.focus_mode = Control.FOCUS_NONE
+	_event_chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_event_chip.position = Vector2(-48.0, WEATHER_Y)
+	_event_chip.size = Vector2(32.0, 30.0)
+	_event_chip.add_theme_stylebox_override("normal", _glass(6, 0.7))
+	_event_chip.add_theme_stylebox_override("hover", _glass(6, 0.9))
+	_event_chip.pressed.connect(func() -> void: event_dialog.reopen_last())
+	add_child(_event_chip)
 	_forecast_chip = Button.new()
 	_forecast_chip.name = "WeatherForecastChip"
 	_forecast_chip.flat = false
@@ -206,16 +222,31 @@ func _build_weather_label() -> void:
 
 
 func _update_weather() -> void:
-	var text := Weather.status_now()
-	_weather_label.text = text
-	_weather_label.visible = text != ""
+	# Verbose right-hand sky line is replaced by EventDialog + compact reopen chip (#442).
+	_weather_label.text = ""
+	_weather_label.visible = false
+	if not GameSession.menu_open and event_dialog != null:
+		if not players.is_empty() and players[0].world != null:
+			event_dialog.shown_keys = players[0].world.weather_dialog_seen
+		for ev: Dictionary in Weather.dialog_events(Weather.world_seed, GameClock.absolute_hours()):
+			event_dialog.enqueue(ev)
+	if _event_chip != null:
+		_event_chip.visible = event_dialog != null and not event_dialog.last_event.is_empty()
+		if _event_chip.visible:
+			_event_chip.text = str(event_dialog.last_event.get("icon", "●"))
+			_event_chip.tooltip_text = str(event_dialog.last_event.get("title", "Last event"))
 	var day := GameClock.day_number() if GameClock != null else 1
 	_forecast_days = Weather.forecast(day, 3)
 	var tips: Array[String] = []
 	for entry in _forecast_days:
 		tips.append(Weather.forecast_tooltip(entry))
 	_forecast_chip.tooltip_text = "\n".join(tips)
-	var anchor_x := top_bar.position.x + top_bar.size.x + 12.0 if top_bar != null else 16.0
+	var anchor_x := top_bar.position.x + top_bar.size.x + 8.0 if top_bar != null else 16.0
+	if top_bar != null:
+		top_bar.companion_width = _forecast_chip.size.x + 8.0
+	if goal_overlay != null:
+		goal_overlay.top_bar = top_bar
+		goal_overlay.forecast_chip = _forecast_chip
 	_forecast_chip.position = Vector2(anchor_x, TopBar.TOP + 1.0)
 	_forecast_chip.queue_redraw()
 
@@ -273,6 +304,7 @@ func set_stats(stats: Stats) -> void:
 
 
 func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
+	Sfx.trigger("goal_chime")
 	if g.id == "send_signal":  # the last goal: the signal's big message
 		show_big(SignalSpire.MESSAGE)
 
@@ -343,6 +375,13 @@ func add_player(p: Player) -> void:
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
 		deposit_list.world = p.world
+		sfx = Sfx.new()
+		sfx.name = "Sfx"
+		sfx.world = p.world
+		sfx.listener = p
+		add_child(sfx)
+		p.world.building_placed.connect(func(_b: Building) -> void: sfx.play_sound("build_place"))
+		p.world.building_removed.connect(func(_b: Building) -> void: sfx.play_sound("build_remove"))
 	_info_target.append(null)
 	_info_time.append(0.0)
 	_info_text.append("")
@@ -573,7 +612,7 @@ func _draw_toasts(view: Vector2) -> void:
 	var base := view.y - TOAST_BOTTOM
 	for m in menus:
 		if m.visible:
-			base = minf(base, view.y - BuildMenu.BOTTOM - BuildMenu.DOCK_H - TOAST_GAP)
+			base = minf(base, view.y - BuildMenu.BOTTOM - m.dock_height() - TOAST_GAP)
 	var row := 0.0  # px stacked so far
 	for i in players.size():
 		var text := _placing_text(players[i])
@@ -889,7 +928,11 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 	if status_lamps != null:
 		obstacles.append_array(status_lamps.screen_rects(cam))
 	if players.any(func(p: Player) -> bool: return p.build_state != Player.BuildState.NONE):
-		obstacles.append(TagLayout.dock_rect(view.size, BuildMenu.DOCK_H, BuildMenu.BOTTOM))
+		var dock_h := BuildMenu.DOCK_H
+		for m in menus:
+			if m.visible:
+				dock_h = maxf(dock_h, m.dock_height())
+		obstacles.append(TagLayout.dock_rect(view.size, dock_h, BuildMenu.BOTTOM))
 	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
 	for i in _queued_tags.size():

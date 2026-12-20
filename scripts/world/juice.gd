@@ -2,7 +2,7 @@ class_name Juice
 extends Node3D
 ## Mining and pickup feedback: one pooled MultiMesh of deposit-tinted 3D chunks with a 0.8 s gravity
 ## arc, batched 3D pickup nuggets with soft ground shadows, a rising pickup chime, and "+N Item"
-## floating numbers that merge within 0.5 s and fade in 1.0 s. Respects pause and speed controls.
+## floating numbers that merge within 0.5 s and fade in 1.0 s. Respects pause.
 
 const CHUNK_MIN := 6  # minimum chunks emitted per mining hit
 const CHUNK_MAX := 10  # maximum chunks emitted per mining hit

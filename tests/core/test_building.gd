@@ -100,13 +100,15 @@ func _test_buildings(main: Node) -> void:
 	world.place_building("drone_hub", hub_cell)
 	check(world.deposit_at(iron_cell).is_empty(), "drill replaces the deposit")
 
-	# Run at 5x for 20 real seconds = 100 game seconds.
-	GameClock.set_speed_index(4)
-	for i in 60 * 20:
+	# Run at 1x for up to 100 game seconds, stopping once plates arrive.
+	GameClock.set_speed_index(1)
+	var pod := world.find_building("crash_pod")
+	for i in 60 * 100:
 		await get_tree().process_frame
+		if crate.storage.count("iron_plate") + pod.storage.count("iron_plate") > 0:
+			break
 	var smelter := world.building_at(smelter_cell)
 	print("    drill: ", drill.info_text(), " | smelter: ", smelter.info_text(), " | crate: ", crate.info_text())
-	var pod := world.find_building("crash_pod")
 	var plates: int = crate.storage.count("iron_plate") + pod.storage.count("iron_plate")
 	check(plates > 0, "drones brought ore to the smelter and plates to storage (%d plates)" % plates)
 
@@ -169,7 +171,8 @@ func _test_build_menu(main: Node) -> void:
 	Input.parse_input_event(key)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	check(p.build_state == Player.BuildState.PLACING and p.placing_id == menu.card_ids()[1], "the 2 key picks the second card and starts placing it")
+	var expected_second := menu.open_card_ids()[1]
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == expected_second, "the 2 key picks the second card in the open group and starts placing it")
 	key.pressed = false
 	Input.parse_input_event(key)
 	await get_tree().physics_frame
@@ -958,8 +961,8 @@ func _test_logistics(main: Node) -> void:
 	crate.storage.add("iron_ore", 8)
 	for d in hub.drones:
 		d.set_process(true)
-	GameClock.set_speed_index(4)
-	for i in 900:
+	GameClock.set_speed_index(1)
+	for i in 4500:
 		await get_tree().physics_frame
 		if sm.inputs.get("iron_ore", 0) + sm.storage.count("iron_plate") >= 6:
 			break
@@ -1130,9 +1133,9 @@ func _test_survival(main: Node) -> void:
 	check(not Buildings.DEFS.has("oxygen_gen") and not ResourceLoader.exists("res://scripts/buildings/oxygen_gen.gd"), "the oxygen generator is gone from the building list")
 	var start_pos := p.global_position
 	p.global_position = world.find_building("crash_pod").global_position + Vector2(World.TILE * 20, 0)
-	GameClock.set_speed_index(4)
+	GameClock.set_speed_index(1)
 	p.inventory.add("regolith", 5)
-	for i in 60 * 13:  # 13 s at 5x = 65 game seconds away from the pod
+	for i in 60 * 65:  # 65 s at 1x away from the pod
 		await get_tree().physics_frame
 	check(p.inventory.count("regolith") == 5 and p.global_position.distance_to(world.find_building("crash_pod").global_position) > World.TILE * 10, "far from the pod nothing drains and nobody passes out")
 	p.global_position = start_pos

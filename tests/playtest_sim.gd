@@ -10,7 +10,7 @@ extends Node
 ##
 ## Spire run: add `-- mode=spire` to play on past the ten minutes until the Signal spire sends its signal.
 ## It hand-carries items between the machines the real recipes ask for (it loads exactly what a batch
-## needs instead of everything carried), accepts visitors, and runs at 5x. It exits 1 when the signal is not out
+## needs instead of everything carried), accepts visitors, and runs at 1x. It exits 1 when the signal is not out
 ## within SPIRE_DAYS game days or when a step stalls (printed as STALL with the reason).
 
 const SEED := 42
@@ -26,7 +26,7 @@ const MILESTONE_MAX := {  # game seconds: the budget of each milestone for a pla
 }
 const MENU_AFFORD_MAX := 420.0  # a card the menu lists is affordable within this many game seconds of showing up
 const SPIRE_DAYS := 10  # the signal must be out before this game day ends
-const SPIRE_SPEED_INDEX := 4  # 5x
+const SPIRE_SPEED_INDEX := 1  # 1x
 const SPIRE_SOLARS := 8  # panels standing before the spire charges (the first two come from the ten minutes)
 const SPIRE_BATTERIES := 4
 const SPIRE_CRATES := 4

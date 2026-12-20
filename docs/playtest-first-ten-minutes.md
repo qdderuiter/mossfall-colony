@@ -95,7 +95,7 @@ What the bot does differently from the first ten minutes:
   uranium (67) are one trip each instead of one per machine batch.
 - It demolishes the drone hub after chapter 2 and turns adjacent hand-off off, then hand-carries every batch.
   With the hub standing, drones took aluminium to the fabricator's default frame recipe while the bot waited for it.
-- It welcomes each visitor at once, keeps every building within 6 cells of the crash pod (no poles), and runs at 5x.
+- It welcomes each visitor at once, keeps every building within 6 cells of the crash pod (no poles), and runs at 1x.
 
 ### Days (seed 42)
 

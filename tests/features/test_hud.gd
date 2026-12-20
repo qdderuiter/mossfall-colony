@@ -179,30 +179,24 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	var pill_battery: Building = load("res://scripts/buildings/battery.gd").new()  # `stored` is the batteries' charge
 	grid._batteries.append(pill_battery)
 	grid.stored = 300.0
-	var m := TopBar.make_model(1, 515, 2, grid)
-	check(m.speed_index == 2 and not m.short and m.made == 26 and m.used == 8, "the pill model carries the speed and the power made / used")
+	var m := TopBar.make_model(1, 515, grid)
+	check(not m.has("speed_index") and not m.short and m.made == 26 and m.used == 8, "the pill model omits speed and carries the power made / used")
 	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
 	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
 	grid.supply = 4.0
 	grid.ratio = 0.5
-	check(TopBar.make_model(1, 0, 1, grid).short, "the pill turns coral (short) when power is short")
-	check(not TopBar.make_model(1, 0, 1, null).has_power, "no grid: the pill hides power")
+	check(TopBar.make_model(1, 0, grid).short, "the pill turns coral (short) when power is short")
+	check(not TopBar.make_model(1, 0, null).has_power, "no grid: the pill hides power")
 	grid._batteries.clear()
 	pill_battery.free()
-	check(TopBar.speed_label(0) == "" and TopBar.speed_label(1) == "1x" and TopBar.speed_label(4) == "5x", "speed buttons are labelled pause, 1x ... 5x")
-	GameClock.set_speed_index(1)
+	check(not bar.has_method("speed_label") and not bar.get_property_list().any(func(prop: Dictionary) -> bool: return prop.name == "_btns"), "the top bar has no speed buttons or speed label")
 	bar._process(0.0)
-	check(bar._btns.size() == GameClock.SPEEDS.size() and bar._model.speed_index == 1, "the pill lights the current speed")
-	check(bar.position.y == TopBar.TOP and absf(bar.position.x + bar.size.x * 0.5 - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the pill sits at the top centre")
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	click.position = bar._btns[3].get_center()
-	bar._gui_input(click)
-	check(GameClock.speed_index == 3, "clicking a speed button sets the speed")
-	click.position = bar._btns[0].get_center()
-	bar._gui_input(click)
-	check(GameClock.speed() == 0.0, "the pause button pauses")
+	var cluster_center := bar.position.x + (bar.size.x + bar.companion_width) * 0.5
+	check(bar.position.y == TopBar.TOP and absf(cluster_center - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the unified top bar cluster sits at the top centre")
+	var drawer_span: Vector2 = hud.goal_overlay._drawer_span(bar.get_viewport_rect().size.x, 400.0)
+	check(absf(drawer_span.x - (bar.position.x + GoalOverlay.DRAWER_INSET)) < 1.0
+		and absf(drawer_span.y - maxf(240.0, bar.size.x + bar.companion_width - GoalOverlay.DRAWER_INSET * 2.0)) < 1.0,
+		"the attached GoalOverlay drawer aligns flush with the unified TopBar cluster")
 	GameClock.set_speed_index(1)
 	# Toasts: messages fade away; a machine's status shows once when faced, not as a permanent line.
 	hud.show_message("Saved")
