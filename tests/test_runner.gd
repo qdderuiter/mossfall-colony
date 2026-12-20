@@ -100,6 +100,7 @@ func _run_area(path: String) -> void:
 		check(false, "%s did not load; see the parse errors above" % path)
 		return
 	var area: Node = script.new()
+	print(AREA_HEADER, path.get_file().get_basename().trim_prefix("test_"))
 	add_child(area)  # stays in the tree: freeing it would change what later tests see
 	if await area.run() != true:
 		check(false, "%s stopped before its last test" % path)

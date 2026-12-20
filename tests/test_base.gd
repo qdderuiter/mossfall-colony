@@ -14,6 +14,8 @@ func check(cond: bool, what: String) -> void:
 
 const TEST_SAVE_DIR := "user://test_saves"
 const SELFTEST_ARG := "selftest=script_error"  # makes the run abort on purpose, see _test_script_error_fails_run
+const SELECTION_CHILD_ARG := "selftest=selection_child"  # marks a run started by the area= tests
+const AREA_HEADER := "Area: "  # printed before each area's checks
 
 
 func _free_cell_near(world: World, near: Vector2i, taken: Array) -> Vector2i:

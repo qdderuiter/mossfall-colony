@@ -1,9 +1,13 @@
 extends "res://tests/test_base.gd"
-## The runner itself: a script error must fail the run.
+## The runner itself: a script error fails the run, and area= selects what runs.
 
 
 func run() -> bool:
 	_test_script_error_fails_run()
+	# A selection child that ran everything would otherwise start children of its own, forever.
+	if not SELECTION_CHILD_ARG in OS.get_cmdline_user_args():
+		_test_area_selects_only_that_area()
+		_test_unknown_area_fails_run()
 	return true
 
 
@@ -16,3 +20,37 @@ func _test_script_error_fails_run() -> void:
 	var text := "".join(output)
 	check(code == 1 and text.contains("script error at res://tests/test_runner.gd:") and text.contains("the run stopped before the last test") and not text.contains("ALL PASSED"),
 		"a script error fails the run with exit code 1 and names the file and line (got %d)" % code)
+
+
+## Runs this scene again in a child process with `arg`; returns [exit code, output].
+func _run_selection_child(arg: String) -> Array:
+	var output: Array = []
+	var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "res://tests/test_runner.tscn", "--fixed-fps", "60", "--", arg, SELECTION_CHILD_ARG]
+	var code := OS.execute(OS.get_executable_path(), args, output, true)
+	return [code, "".join(output)]
+
+
+func _test_area_selects_only_that_area() -> void:
+	var result := _run_selection_child("area=gear")
+	var ran: Array[String] = []
+	var ok_counts := {}  # ok lines per area; "" collects any printed outside an area
+	var current := ""
+	for line: String in (result[1] as String).split("\n"):
+		if line.begins_with(AREA_HEADER):
+			current = line.trim_prefix(AREA_HEADER).strip_edges()
+			ran.append(current)
+		elif line.begins_with("  ok "):
+			ok_counts[current] = ok_counts.get(current, 0) + 1
+	check(result[0] == 0 and ran == (["smoke", "gear"] as Array[String]) and ok_counts.keys() == ran,
+		"area=gear prints ok lines from the smoke and gear areas only (exit %d, ran %s, ok lines %s)" % [result[0], ran, ok_counts])
+
+
+func _test_unknown_area_fails_run() -> void:
+	var result := _run_selection_child("area=nope")
+	var text: String = result[1]
+	var listed := text.get_slice("Valid areas: ", 1).get_slice("\n", 0).strip_edges().split(", ")
+	var expected: Array = []
+	for names: Array in load("res://tests/test_runner.gd").AREAS.values():
+		expected.append_array(names)
+	check(result[0] != 0 and text.contains("Unknown area 'nope'") and Array(listed) == expected and not text.contains("ALL PASSED"),
+		"area=nope fails the run and lists the valid areas (exit %d)" % result[0])
