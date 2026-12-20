@@ -580,7 +580,7 @@ func _draw_toasts(view: Vector2) -> void:
 	var base := view.y - TOAST_BOTTOM
 	for m in menus:
 		if m.visible:
-			base = minf(base, view.y - BuildMenu.BOTTOM - BuildMenu.DOCK_H - TOAST_GAP)
+			base = minf(base, view.y - BuildMenu.BOTTOM - m.dock_height() - TOAST_GAP)
 	var row := 0.0  # px stacked so far
 	for i in players.size():
 		var text := _placing_text(players[i])
@@ -896,7 +896,11 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 	if status_lamps != null:
 		obstacles.append_array(status_lamps.screen_rects(cam))
 	if players.any(func(p: Player) -> bool: return p.build_state != Player.BuildState.NONE):
-		obstacles.append(TagLayout.dock_rect(view.size, BuildMenu.DOCK_H, BuildMenu.BOTTOM))
+		var dock_h := BuildMenu.DOCK_H
+		for m in menus:
+			if m.visible:
+				dock_h = maxf(dock_h, m.dock_height())
+		obstacles.append(TagLayout.dock_rect(view.size, dock_h, BuildMenu.BOTTOM))
 	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
 	for i in _queued_tags.size():
