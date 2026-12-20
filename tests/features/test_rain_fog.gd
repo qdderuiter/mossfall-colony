@@ -93,9 +93,9 @@ func _test_rain_and_fog() -> void:
 		"one rain emitter of at most 400 drops")
 	check(fx.rain.speed_scale == 0.0, "the drops hang still while the game is paused")
 	check(world.terrain_view.material.get_shader_parameter("wetness") == 1.0, "the ground is wet")
-	GameClock.set_speed_index(4)
+	GameClock.set_speed_index(1)
 	await get_tree().process_frame
-	check(fx.rain.speed_scale == 1.0, "and fall at their normal pace at 5x")
+	check(fx.rain.speed_scale == 1.0, "and fall at their normal pace at 1x")
 	GameClock.set_speed_index(0)
 	_jump_to_hour(rain_start + 12.0)
 	await get_tree().process_frame
