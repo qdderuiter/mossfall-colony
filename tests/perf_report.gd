@@ -47,6 +47,7 @@ var _far_scenes: Array[PackedScene] = []  # Hold the temporary cache entries unt
 
 
 func _ready() -> void:
+	SaveSystem.dir = "user://perf_saves"  # a long run can pass midnight and autosave: keep the real saves safe
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() == 2:
@@ -113,7 +114,9 @@ func _add_stress(main: Node) -> void:
 	var centre := Space.to_3d(player.global_position)
 	var trees := int(STRESS_COUNT * STRESS_TREE_SHARE)
 	for entry: Array in [["trees/tree_jungle_lod", trees], ["deposits/rock", STRESS_COUNT - trees]]:
-		var model := (load(MODEL_PATH % entry[0]) as PackedScene).instantiate()
+		# ModelLoader applies the leaf-card fix every in-game model gets; the raw GLB draws leaves
+		# with a depth pre-pass material the game never shows.
+		var model := ModelLoader.instance(MODEL_PATH % entry[0])
 		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D

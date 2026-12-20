@@ -27,6 +27,7 @@ const PAD_AXES := {
 
 
 func _ready() -> void:
+	add_child(FpsCounter.new())  # here because this autoload outlives every scene
 	for player in KEYBOARD.keys():
 		_register_player(player)
 	# Second key for using/mining for player 1.
