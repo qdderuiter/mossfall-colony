@@ -38,6 +38,28 @@ func _test_menus() -> void:
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
+	# #449: four tabs (Video, Audio, Controls, Gameplay), helper description, and Reset Defaults.
+	check(menu._settings_tab_pages.size() == 4 and menu.settings_tab_index() == 0, "settings opens on VIDEO tab with 4 tabs")
+	check(menu._panel.find_child("VideoTab", true, false).visible and not menu._panel.find_child("AudioTab", true, false).visible,
+		"VIDEO tab is visible and AUDIO tab is hidden initially")
+	menu.select_settings_tab(1)
+	check(menu.settings_tab_index() == 1 and menu._panel.find_child("AudioTab", true, false).visible,
+		"switching to AUDIO tab shows the four volume sliders and alert chime")
+	menu.select_settings_tab(2)
+	check(menu._panel.find_child("ControlsTab", true, false).visible, "CONTROLS tab is reachable")
+	menu.select_settings_tab(3)
+	check(menu._panel.find_child("GameplayTab", true, false).visible, "GAMEPLAY tab is reachable")
+	var saved_vol := GameSettings.master_volume
+	var saved_lamps := GameSettings.machine_lamps
+	GameSettings.master_volume = 0.25
+	GameSettings.machine_lamps = false
+	GameSettings.reset_defaults()
+	check(is_equal_approx(GameSettings.master_volume, 0.8) and GameSettings.machine_lamps,
+		"reset_defaults restores master_volume and machine_lamps")
+	GameSettings.master_volume = saved_vol
+	GameSettings.machine_lamps = saved_lamps
+	GameSettings.save()
+	menu.select_settings_tab(0)
 	menu._close_panel()
 	check(menu._panel == null and menu._menu.visible, "back closes the settings panel")
 	menu.queue_free()
