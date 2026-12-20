@@ -29,10 +29,6 @@ var _plants: Node3D  # the stopgap model's plant holder, null without a 3D view
 var _shown := STAGE_EMPTY
 
 
-func _on_setup() -> void:
-	box_height = 8.0
-
-
 func _tick(dt: float) -> void:
 	if crop == "" or is_ripe():
 		return
@@ -242,17 +238,3 @@ func _cone(root: Node3D, color: Color, radius: float, height: float, at: Vector3
 	mesh.bottom_radius = radius
 	mesh.height = height
 	_part(root, mesh, color, at)
-
-
-func _part(root: Node3D, mesh: PrimitiveMesh, color: Color, at: Vector3) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mesh.material = mat
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.position = at
-	root.add_child(mi)
-
-
-func _draw() -> void:
-	draw_box(Buildings.def(id).color, box_height, size.x * World.TILE - 16, size.y * World.TILE - 24)
