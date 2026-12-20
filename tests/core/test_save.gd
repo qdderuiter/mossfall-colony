@@ -61,6 +61,7 @@ func _test_save() -> void:
 	hab.pantry = 8
 	world.colony.arrivals = 0
 	var settler := world.colony.spawn_settler(hab)
+	var appearance := Characters.settler_model(settler.settler_name)
 	settler.hungry = true
 	world.power.stored = 42.0
 	var before := world.snapshot()
@@ -91,6 +92,7 @@ func _test_save() -> void:
 	check(world.deposit_at(drill2.cell).is_empty() and drill2.storage.count(drill2.item_id()) == 6, "the drill is back on its deposit with its ore")
 	check(world.colony.settlers.size() == 1 and world.colony.settlers[0].settler_name == settler.settler_name and world.colony.settlers[0].hungry \
 		and (world.find_building("habitat") as Habitat).residents.size() == 1 and world.colony.settlers[0].at_home, "the settler comes back asleep in its habitat, still hungry")
+	check(Characters.settler_model(world.colony.settlers[0].settler_name) == appearance, "settler species survives JSON round-trip")
 	check(world.colony.settlers[0].suit_color.to_html(false) == Characters.SETTLER_TINTS[0].suit.to_html(false), "the settler keeps its tint (8-bit)")
 	main.queue_free()
 	await get_tree().process_frame

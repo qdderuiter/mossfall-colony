@@ -272,6 +272,9 @@ func _test_settler_identity() -> void:
 	check(v.size() == 1 and colony.visitor == v[0] and colony.settlers.is_empty(), "with a bed, food and day 2 a visitor arrives and waits")
 	check(colony.arrive().is_empty(), "only one visitor waits at a time")
 	check(v[0].traits.size() == 2 and v[0].like != "" and v[0].visitor, "the visitor already has traits and a liked item")
+	var visitor_model: Node3D = main.views._settlers[v[0]].model
+	var appearance := visitor_model.scene_file_path
+	check(appearance == Characters.settler_model(v[0].settler_name), "visitor appears as the species assigned to their name")
 	# Wait: stays up to a day, then asks again, never leaves.
 	var asked: Array[String] = []
 	colony.visitor_asked.connect(func(s: Settler) -> void: asked.append(s.settler_name))
@@ -326,6 +329,8 @@ func _test_settler_identity() -> void:
 	var old_b: Array[String] = []
 	for s in world.colony.settlers:
 		old_b.append(SettlerTraits.names_text(s.traits))
+	var restored_model: Node3D = main.views._settlers[world.colony.settlers[0]].model
+	check(restored_model.scene_file_path == appearance, "visitor keeps their species after moving in and loading an old save")
 	var from_name := SettlerTraits.from_name(world.colony.settlers[0].settler_name)
 	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
 	check(traits_before.size() == 2, "(sanity) traits were set before the save")

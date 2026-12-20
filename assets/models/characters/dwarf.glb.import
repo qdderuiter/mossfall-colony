@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b2eeg3h6iu128"
-path="res://.godot/imported/settler_curls.glb-42b705235983626d6cab8516efba0808.scn"
+uid="uid://bqdt43sntm4sb"
+path="res://.godot/imported/dwarf.glb-bb3d4adf94ccf92ba0199616227ec8e7.scn"
 
 [deps]
 
-source_file="res://assets/models/characters/settler_curls.glb"
-dest_files=["res://.godot/imported/settler_curls.glb-42b705235983626d6cab8516efba0808.scn"]
+source_file="res://assets/models/characters/dwarf.glb"
+dest_files=["res://.godot/imported/dwarf.glb-bb3d4adf94ccf92ba0199616227ec8e7.scn"]
 
 [params]
 

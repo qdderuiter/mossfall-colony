@@ -78,6 +78,7 @@ const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (sh
 const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
 const SPLIT_ORE := 4  # ore carried beside it
 var args := {}
+var lineup: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -233,6 +234,8 @@ func _ready() -> void:
 			for i in ZOOM_SETTLE_FRAMES:
 				await get_tree().process_frame
 			await _capture_variants(main, _variant_path(out_path, "z" + z), frame_ms)
+	if not lineup.is_empty() and args.has("sizes"):
+		await _capture_species(main, out_path)
 	get_tree().quit()
 
 
@@ -245,22 +248,42 @@ func _pick_nearby(main: Node) -> void:
 			world.pick_plant(cell)
 
 
-## lineup=base|variants compares the same suits before the gameplay hookup.
+## lineup=variants shows the four settlers in the same clearing as the original lineup.
 func _settler_lineup(main: Node) -> void:
-	const SETTLERS := preload("res://tests/model_sheet.gd").SETTLERS
 	const ROW_OFFSET := Vector2i(0, 2)
 	var player: Player = main.get_node("Logic/Objects/Player1")
 	var centre: Vector2 = main.world.center_of(main.world.gen.spawn_cell + HOME_ROW)
 	player.global_position = centre + Vector2(ROW_OFFSET) * World.TILE
-	for i in SETTLERS.size():
-		var id: String = SETTLERS.keys()[i]
-		var path := Characters.MODEL if args.lineup == "base" else "res://assets/models/characters/%s.glb" % id
-		var model := ModelLoader.instance(path)
+	for i in Characters.SETTLER_SPECIES.size():
+		var model := ModelLoader.instance(Characters.settler_model(Characters.SETTLER_NAMES[i]))
 		main.add_child(model)
-		var pos := centre + Vector2.RIGHT * (i - 1) * World.TILE
+		var pos := centre + Vector2.RIGHT * (i - (Characters.SETTLER_SPECIES.size() - 1) / 2.0) * World.TILE
 		model.position = Space.to_3d(pos, main.world.terrain_view.height_at_px(pos))
-		ModelLoader.tint_colonist(model, SETTLERS[id].suit, SETTLERS[id].accent)
 		ModelLoader.find_animation_player(model).play("idle")
+		lineup.append(model)
+
+
+## sizes=256,128,64 captures at native resolution with one fixed scale per row.
+func _capture_species(main: Node, path: String) -> void:
+	const FRAME_METRES := 2.1
+	const CENTRE_HEIGHT := 1.0
+	var cam: CameraRig = main.camera
+	_hide_overlays(main)
+	cam.set_process(false)
+	cam.position = lineup[0].position.lerp(lineup[-1].position, 0.5) + cam.basis.z * CameraRig.DISTANCE
+	for value in str(args.sizes).split(","):
+		var pixels := int(value)
+		cam.size = FRAME_METRES * get_viewport().get_visible_rect().size.y / pixels
+		for frame in ZOOM_SETTLE_FRAMES:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var shot := get_viewport().get_texture().get_image()
+		var row := Image.create_empty(pixels * lineup.size(), pixels, false, shot.get_format())
+		for i in lineup.size():
+			var centre := cam.unproject_position(lineup[i].position + Vector3.UP * CENTRE_HEIGHT)
+			var crop := Rect2i(Vector2i(centre) - Vector2i.ONE * (pixels / 2), Vector2i.ONE * pixels)
+			row.blit_rect(shot, crop, Vector2i.RIGHT * pixels * i)
+		row.save_png(_variant_path(path, value))
 
 
 ## gear=<tier> dresses player 1 in that tier of every gear slot; bag=1 then fills most of the inventory, leaving

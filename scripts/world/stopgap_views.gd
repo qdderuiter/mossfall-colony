@@ -535,12 +535,11 @@ func add_player(p: Player) -> void:
 	ghost.setup(p, world, terrain)
 
 
-## A settler is the colonist model in its own tint, hidden while indoors.
+## Visitors keep the same model when they move in. Residents are hidden indoors.
 func add_settler(s: Settler) -> void:
 	if _settlers.has(s):  # a visitor already stands in the yard when it moves in
 		return
-	var m := ModelLoader.instance(Characters.MODEL)
-	ModelLoader.tint_colonist(m, s.suit_color, s.accent_color)
+	var m := ModelLoader.instance(Characters.settler_model(s.settler_name))
 	m.name = "Settler_%s" % s.settler_name
 	var ap := ModelLoader.find_animation_player(m)
 	if ap != null:
