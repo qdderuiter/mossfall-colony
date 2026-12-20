@@ -687,7 +687,8 @@ def _bulletin_board(k):
 	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
 	# Each pin disappears with its sheet when a slot is empty.
-	for slot, (x, color) in enumerate(zip((-0.64, 0, 0.64), ((0.91, 0.22, 0.10), (0.10, 0.69, 0.82), (1.0, 0.74, 0.09))), 1):
+	pins = [(-0.64, (0.91, 0.22, 0.10)), (0, (0.10, 0.69, 0.82)), (0.64, (1.0, 0.74, 0.09))]
+	for slot, (x, color) in enumerate(pins, 1):
 		note = k.box(f"note_{slot}", (0.49, 0.05, 0.64), (x, -0.11, 1.10), paper, bevel=0.005)
 		pin = k.sphere("pin", 0.085, (x, -0.16, 1.39), k.mat(f"pin_{slot}", color), seg=10)
 		_batch(k, note, pin)
