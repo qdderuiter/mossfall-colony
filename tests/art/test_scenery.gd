@@ -1,0 +1,406 @@
+extends "res://tests/test_base.gd"
+## Colony yard, trails, meadow, deposits and visibility.
+
+
+func run() -> bool:
+	await _test_colony_capture()
+	await _test_colony_yard()
+	await _test_yard_trails()
+	await _test_meadow_scatter()
+	await _test_deposit_models()
+	await _test_player_visibility()
+	await _test_edge_cover()
+	return true
+
+
+## #99: the reference colony layout used by tests/screenshot.gd colony=1 places its buildings and the player.
+func _test_colony_capture() -> void:
+	print("Colony capture layout")
+	var main := await _fresh_run()
+	var shot: GDScript = load("res://tests/screenshot.gd")
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	var placed: Array[Building] = shot.place_colony(main.world, player)
+	var counts := {}
+	for b in placed:
+		counts[b.id] = counts.get(b.id, 0) + 1
+	for entry: Array in shot.COLONY_LAYOUT:
+		check(Buildings.DEFS.has(entry[0]), "colony layout uses an existing building: " + str(entry[0]))
+		check(not str(entry[0]).contains("oxygen"), "colony layout has no oxygen building: " + str(entry[0]))
+	check(counts.get("silo", 0) == 1, "colony layout places the silo")
+	check(counts.get("solar", 0) == 2, "colony layout places two solar panels")
+	check(counts.get("battery", 0) == 1, "colony layout places the battery")
+	check(counts.get("drone_hub", 0) == 1, "colony layout places the drone hub")
+	var silo: Building = main.world.find_building("silo")
+	check(silo != null and player.global_position.x < silo.global_position.x, "the player stands left of the silo")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The shared colony yard: soil under and between buildings, none on water, identical after rebuild, remove, load.
+func _test_colony_yard() -> void:
+	print("Colony yard")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var yard := views.yard
+	check(yard != null and yard.get_parent() == views, "the views own one colony yard")
+	check(views.find_children("SoilPatch", "Decal", true, false).is_empty(), "the per-drill soil patch is gone")
+	var spawn := world.gen.spawn_cell
+	var a_spot := _spot_near(world, "crate", spawn + Vector2i(-6, 0))
+	var a := world.place_building("crate", a_spot)
+	var b_spot := _spot_near(world, "crate", a_spot + Vector2i(3, 0))
+	var b := world.place_building("crate", b_spot)
+	yard.rebuild_dirty()
+	check(yard.tile_count() > 0 and yard.soil_at(a.cell) > 0.5, "soil lies under a placed building")
+	check(yard.soil_at(b.cell) > 0.5, "the neighbour has soil too")
+	var between := Vector2i((a.cell.x + b.cell.x) / 2, a.cell.y)
+	check(world.building_at(between) != null or yard.soil_at(between) > 0.3, "the gap between close buildings is soil (one shared yard)")
+	var decals := yard.find_children("Yard_*", "Decal", false, false)
+	check(not decals.is_empty() and decals.all(func(d: Decal) -> bool: return d.cull_mask == TerrainView.RENDER_LAYER_MASK), "yard decals only cull the terrain layer")
+	check(views.terrain.chunks.all(func(m: MeshInstance3D) -> bool: return m.layers == TerrainView.RENDER_LAYER_MASK), "terrain chunks sit on the decal layer")
+	var model: Node3D = views._buildings[a]
+	check(ModelLoader.mesh_instances(model).all(func(m: MeshInstance3D) -> bool: return (m.layers & TerrainView.RENDER_LAYER_MASK) == 0), "building models are not on the decal layer")
+	var h0 := yard.image_hash()
+	var far := yard.soil_at(spawn + Vector2i(20, 20))
+	check(far == 0.0, "no soil far from any building")
+	# Remove and place again: identical image.
+	world.remove_building(b.cell)
+	yard.rebuild_dirty()
+	check(yard.image_hash() != h0 and yard.soil_at(b.cell) < 0.2, "removing a building takes its soil away")
+	world.place_building("crate", b_spot)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0, "remove then place gives the identical yard")
+	# Restoring a snapshot, and a from-scratch rebuild, give the same yard.
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0, "restore gives the identical yard")
+	yard.rebuild_all()
+	check(yard.image_hash() == h0, "a full rebuild gives the identical yard")
+	# No soil on water: a footprint-free check over every water cell near built tiles.
+	var painted_water := 0
+	for t: Vector2i in yard._images.keys():
+		for cy in ColonyYard.TILE_CELLS:
+			for cx in ColonyYard.TILE_CELLS:
+				var c: Vector2i = t * ColonyYard.TILE_CELLS + Vector2i(cx, cy)
+				if world.gen.in_bounds(c) and world.gen.is_water(c) and yard.soil_at(c) > 0.0:
+					painted_water += 1
+	check(painted_water == 0, "no soil on water cells")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The meadow plant scatter: clusters and clearings, open ground only, rebuilt around buildings and deposits.
+func _test_meadow_scatter() -> void:
+	print("Meadow scatter")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	var world: World = main.world
+	var scatter: MeadowScatter = main.meadow
+	check(scatter != null and scatter.instance_count() > 1000, "seed 42 grows meadow plants (%d)" % scatter.instance_count())
+	var dense := 0
+	var clear := 0
+	for y in range(0, WorldGen.SIZE, 2):
+		for x in range(0, WorldGen.SIZE, 2):
+			var c := Vector2i(x, y)
+			if scatter.cell_is_open(c):
+				var d := scatter.density_at(c)
+				dense += 1 if d > 0.6 else 0
+				clear += 1 if d <= 0.0 else 0
+	check(dense > 50 and clear > 50, "dense patches (%d) and open clearings (%d) both exist" % [dense, clear])
+	var planted := scatter.planted_cells()
+	var bad := 0
+	for c: Vector2i in planted:
+		if world.gen.is_water(c) or world.gen.deposits.has(c) or world.building_at(c) != null:
+			bad += 1
+	check(bad == 0, "no plant on water, deposits or buildings (%d)" % bad)
+	var near := 0
+	for c in [world.gen.spawn_cell + Vector2i(1, 1), world.gen.spawn_cell + Vector2i(-2, 0)]:
+		near += 1 if planted.has(c) else 0
+	check(near == 0, "the colony site stays open")
+	# Build on a planted spot: the cover goes away, then comes back when it is removed.
+	var spot := Vector2i(-1, -1)
+	var best := 0.0
+	for y in range(world.gen.spawn_cell.y - 30, world.gen.spawn_cell.y + 30):
+		for x in range(world.gen.spawn_cell.x - 30, world.gen.spawn_cell.x + 30):
+			var c := Vector2i(x, y)
+			if scatter.cell_is_open(c) and scatter.cell_is_open(c + Vector2i(1, 0)) and world.placement_error("crate", c) == "" \
+					and scatter.density_at(c) > best:
+				best = scatter.density_at(c)
+				spot = c
+	check(spot.x >= 0, "found a planted spot to build on")
+	var before := scatter.instance_count()
+	var crate := world.place_building("crate", spot)
+	var after_place := scatter.instance_count()
+	var planted2 := scatter.planted_cells()
+	check(crate != null and after_place < before and not planted2.has(spot), "building removes the cover (%d -> %d)" % [before, after_place])
+	check(not scatter.cell_is_open(spot + Vector2i(1, 0)), "the margin around a building stays open")
+	world.remove_building(spot)
+	check(scatter.instance_count() == before, "removing the building restores the same cover (%d)" % scatter.instance_count())
+	# Mining a deposit out frees its cell; restoring it blocks the cell again.
+	var dep := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		var r: Vector2i = c - world.gen.spawn_cell
+		if world.gen.region_at(c) == WorldGen.Region.RED_PLAINS and maxi(absi(r.x), absi(r.y)) > 8 \
+				and world.building_at(c) == null and not world.is_water(c + Vector2i(1, 0)) and not world.is_water(c + Vector2i(-1, 0)) \
+				and not world.is_water(c + Vector2i(0, 1)) and not world.is_water(c + Vector2i(0, -1)):
+			dep = c
+			break
+	check(dep.x >= 0 and not scatter.cell_is_open(dep), "a deposit cell holds no cover")
+	var saved: Dictionary = world.gen.deposits[dep].duplicate()
+	while world.gen.deposits.has(dep):
+		world.hit_deposit(dep)
+	check(scatter.cell_is_open(dep), "mining a deposit out opens its cell")
+	world.gen.deposits[dep] = saved
+	world.deposit_restored.emit(dep)
+	check(not scatter.cell_is_open(dep) and not scatter.planted_cells().has(dep), "a restored deposit holds no cover again")
+	check(main.get_node("MeadowScatter").get_child_count() > 0, "meadow is a node under the game scene")
+	var all_plain := true
+	for chunk: Array in scatter._chunks.values():
+		for m: MultiMeshInstance3D in chunk:
+			all_plain = all_plain and m.get_child_count() == 0 and m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	check(all_plain, "meadow instances carry no collision or pick bodies")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Deposits are lit glTF models grounded on the terrain; mining, covering and restoring leave no residue.
+func _test_deposit_models() -> void:
+	print("Deposit models")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	var cell := Vector2i(-1, -1)
+	var tree_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		var kind: String = world.gen.deposits[c].type
+		if cell.x < 0 and kind == "iron" and world.building_at(c) == null:
+			cell = c
+		if tree_cell.x < 0 and Items.is_tree(kind):
+			tree_cell = c
+	check(cell.x >= 0, "seed 42 has an iron deposit")
+	check(views.has_model_prop(cell) and views.batch_count() > 0, "a deposit cell has a batched model prop")
+	if views.has_model_prop(cell):
+		var ground := world.terrain_view.height_at_px((Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (world.sprite_info(cell).jitter as Vector2))
+		check(views.model_transform(cell).origin.y <= ground + 0.001, "the model never floats above the ground under its centre")
+		for mmi in views.find_children("Props_*", "MultiMeshInstance3D", false, false):
+			check((mmi as MultiMeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "deposit models cast real shadows")
+			break
+	check(views.batch_count() * 4 < world.gen.deposits.size(), "deposit models are batched: %d MultiMeshes for %d deposits" % [views.batch_count(), world.gen.deposits.size()])
+	check(main.meadow.get_child_count() < 1200 and main.meadow.instance_count() > 0, "meadow draws from a bounded number of MultiMeshes (%d)" % main.meadow.get_child_count())
+	var plant_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "plant":
+			plant_cell = c
+			break
+	if plant_cell.x >= 0:
+		check(views.has_model_prop(plant_cell), "plants are models too")
+	if tree_cell.x >= 0:
+		check(views._props[tree_cell] is Sprite3D, "trees keep the sprite fallback")
+	var models_before := views.batched_count() - views.batched_count(true)
+	var children_before := views.get_child_count()
+	for i in 20:
+		if world.gen.deposits.has(cell):
+			world.hit_deposit(cell)
+	await get_tree().process_frame
+	check(not views.has_prop(cell), "mining a deposit out removes its prop")
+	check(views.batched_count() - views.batched_count(true) == models_before - 1, "no model is left behind after mining")
+	world.gen.deposits[cell] = {"type": "iron", "hits": 3, "size": 1, "jitter": 0}
+	world.deposit_restored.emit(cell)
+	check(views.has_model_prop(cell), "restoring the deposit brings the model back")
+	check(views.batched_count() - views.batched_count(true) == models_before, "exactly one model after restore")
+	var crate := world.place_building("crate", cell)
+	if crate != null:
+		check(not views.has_prop(cell), "covering a deposit hides its model")
+		world.remove_building(cell)
+		check(views.has_model_prop(cell), "removing the building shows the model again")
+	check(views.get_child_count() >= children_before - 1, "child count stays sane")
+	main.queue_free()
+
+
+## Tag layout never overlaps and keeps clear of heads; the colonist carries the see-through outline.
+func _test_player_visibility() -> void:
+	var bounds := Rect2(0, 0, 1600, 900)
+	var a := Rect2(700, 400, 90, 24)
+	var wanted: Array[Rect2] = [a, a, Rect2(705, 410, 90, 24), Rect2(40, 2, 90, 24)]
+	var head: Array[Rect2] = [Rect2(690, 300, 44, 78)]
+	var laid := TagLayout.resolve(wanted, head, bounds)
+	check(laid.size() == wanted.size(), "layout returns one rect per tag")
+	var overlap := false
+	for i in laid.size():
+		check(bounds.encloses(laid[i]), "tag %d stays on screen" % i)
+		check(not laid[i].intersects(head[0]), "tag %d clears the head box" % i)
+		for j in range(i + 1, laid.size()):
+			if laid[i].intersects(laid[j]):
+				overlap = true
+	check(not overlap, "stacked tags do not overlap")
+	check(laid[0].position.y < a.position.y + 0.1 or not laid[0].intersects(head[0]), "first tag has priority")
+	var free := TagLayout.resolve([Rect2(10, 10, 50, 20)] as Array[Rect2], [] as Array[Rect2], bounds)
+	check(free[0] == Rect2(10, 10, 50, 20), "a free tag does not move")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var views: StopgapViews = main.find_child("StopgapViews", true, false)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var model: Node3D = views._players[p].model
+	var with_overlay := 0
+	for mi in ModelLoader.mesh_instances(model):
+		if mi.material_overlay is ShaderMaterial and not mi.name.begins_with(StopgapViews.PICK_PREFIX):
+			with_overlay += 1
+	check(with_overlay > 0, "the player model has the see-through outline overlay")
+	check(StopgapViews.XRAY_SHADER.code.contains("hint_depth_texture"), "outline shader reads the depth texture")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #107: small stones and wildflowers along the yard rim and grass patch borders.
+func _test_edge_cover() -> void:
+	print("Edge cover")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var scatter: MeadowScatter = main.meadow
+	check(scatter.yard == main.views.yard, "the scatter reads the colony yard")
+	var spawn := world.gen.spawn_cell
+	var spots: Array[Vector2i] = []
+	for off: Vector2i in [Vector2i(-7, 0), Vector2i(-7, 4), Vector2i(-11, 2), Vector2i(-4, -6)]:
+		var spot := _spot_near(world, "crate", spawn + off)
+		if world.place_building("crate", spot) != null:
+			spots.append(spot)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var yard: ColonyYard = main.views.yard
+	check(scatter.edge_count("stone") > 20 and scatter.edge_count("blossom") > 5,
+		"seed 42 has stones (%d) and wildflowers (%d)" % [scatter.edge_count("stone"), scatter.edge_count("blossom")])
+	# Keep-out: nothing on water, deposits, buildings or beside a building.
+	var bad := 0
+	for id in ["stone", "blossom"]:
+		for item: Dictionary in scatter.edge_items(id):
+			var c: Vector2i = item.cell
+			if world.gen.is_water(c) or world.gen.deposits.has(c) or not scatter.edge_cell_open(c):
+				bad += 1
+			for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if world.building_at(c + d) != null:
+					bad += 1
+	check(bad == 0, "no edge cover on water, deposits or beside buildings (%d)" % bad)
+	# Stones cluster near the yard edge: a much higher density within 5 cells of a building than far away.
+	var near_cells := 0
+	var far_cells := 0
+	for y in range(spawn.y - 40, spawn.y + 40):
+		for x in range(spawn.x - 40, spawn.x + 40):
+			var c := Vector2i(x, y)
+			if not scatter.edge_cell_open(c):
+				continue
+			if _near_any(c, spots, 5):
+				near_cells += 1
+			elif not _near_any(c, spots, 9):
+				far_cells += 1
+	var near_stones := 0
+	var far_stones := 0
+	var rim_stones := 0
+	for item: Dictionary in scatter.edge_items("stone"):
+		var c: Vector2i = item.cell
+		if absi(c.x - spawn.x) > 40 or absi(c.y - spawn.y) > 40:
+			continue
+		if _near_any(c, spots, 5):
+			near_stones += 1
+			var touches := yard.soil_at(c) > 0.03
+			for d: Vector2i in World.NEIGHBOURS:
+				touches = touches or yard.soil_at(c + d) > 0.03
+			rim_stones += 1 if touches else 0
+		elif not _near_any(c, spots, 9):
+			far_stones += 1
+	var near_d := float(near_stones) / maxi(near_cells, 1)
+	var far_d := float(far_stones) / maxi(far_cells, 1)
+	check(near_stones > 10 and near_d > 3.0 * far_d, "stones gather at the yard (%.2f per cell vs %.2f far away)" % [near_d, far_d])
+	check(rim_stones * 2 > near_stones, "most yard stones lie on or beside the soil (%d of %d)" % [rim_stones, near_stones])
+	# Deterministic: a rebuild, and a save and restore, give identical positions.
+	var h0 := scatter.edge_hash()
+	var n0 := scatter.edge_count()
+	scatter._build_edge_chunk(scatter._chunk_of(spots[0]))
+	check(scatter.edge_hash() == h0, "rebuilding a chunk gives the same positions")
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(scatter.edge_hash() == h0 and scatter.edge_count() == n0, "same edge cover after restore")
+	# Removing a building moves its edge cover; placing it again brings the same back.
+	world.remove_building(spots[0])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(scatter.edge_hash() != h0, "removing a building changes the edge cover")
+	world.place_building("crate", spots[0])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(scatter.edge_hash() == h0, "placing it again restores the same edge cover")
+	var plain := true
+	for chunk: Array in scatter._edge_chunks.values():
+		for m: MultiMeshInstance3D in chunk:
+			plain = plain and m.get_child_count() == 0
+	check(plain, "edge cover has no collision or pick bodies")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _near_any(c: Vector2i, spots: Array[Vector2i], r: int) -> bool:
+	for s in spots:
+		if maxi(absi(c.x - s.x), absi(c.y - s.y)) <= r:
+			return true
+	return false
+
+
+## Yard trails (#108): deterministic from the buildings, branching, never over water.
+func _test_yard_trails() -> void:
+	print("Yard trails")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var yard: ColonyYard = main.views.yard
+	var spawn := world.gen.spawn_cell
+	var spot := _spot_near(world, "crate", spawn + Vector2i(-6, 0))
+	var a := world.place_building("crate", spot)
+	var spot2 := _spot_near(world, "crate", spot + Vector2i(4, 2))
+	var b := world.place_building("crate", spot2)
+	yard.rebuild_dirty()
+	check(yard.trail_segment_count() > 4, "the yard grows trails towards deposits and the crash site (%d)" % yard.trail_segment_count())
+	var water := 0
+	for p in yard.trail_points():
+		var c := Vector2i(floori(p.x), floori(p.y))
+		if not world.gen.in_bounds(c) or world.gen.is_water(c):
+			water += 1
+	check(water == 0, "no trail point on water or off the map")
+	var painted_water := 0
+	for t: Vector2i in yard._images.keys():
+		for cy in ColonyYard.TILE_CELLS:
+			for cx in ColonyYard.TILE_CELLS:
+				var c: Vector2i = t * ColonyYard.TILE_CELLS + Vector2i(cx, cy)
+				if world.gen.in_bounds(c) and world.gen.is_water(c) and yard.soil_at(c) > 0.0:
+					painted_water += 1
+	check(painted_water == 0, "no soil from trails on water cells")
+	var h0 := yard.image_hash()
+	var pts0 := yard.trail_points()
+	world.remove_building(b.cell)
+	yard.rebuild_dirty()
+	check(yard.image_hash() != h0, "removing a building changes the trails and yard")
+	world.place_building("crate", spot2)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0 and yard.trail_points() == pts0, "demolish and rebuild gives the identical trails")
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snap)
+	yard.rebuild_dirty()
+	check(yard.image_hash() == h0, "load gives the identical trails")
+	yard.rebuild_all()
+	check(yard.image_hash() == h0 and yard.trail_points() == pts0, "a full rebuild gives the identical trails")
+	# a trail reaches soil outside the packed yard: some trail point lies more than the yard reach from every building
+	var far := 0
+	for p in pts0:
+		var near := false
+		for bb: Building in world.buildings.values():
+			var r := ColonyYard._rect_of(bb)
+			if r.grow(ColonyYard.REACH_OUT + 1.0).has_point(p):
+				near = true
+		far += 0 if near else 1
+	check(far > 0, "trails run out past the packed yard")
+	main.queue_free()
+	await get_tree().process_frame
