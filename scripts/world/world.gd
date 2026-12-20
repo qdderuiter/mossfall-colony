@@ -243,11 +243,16 @@ func _track_weather() -> void:
 	for id in now:
 		if not id in _weather_active:
 			if id == "meteor_shower":
-				var salt := int(Weather.event_start(Weather.world_seed, id, GameClock.absolute_hours()))
-				if not salt in craters.values():  # a save made after the impact holds this shower's crater
-					spawn_meteor(salt)
+				_drop_shower_meteor()
 			weather_started.emit(id)
 	_weather_active = now
+
+
+## Starts the fall of the shower that is on, unless its meteor already left a crater.
+func _drop_shower_meteor() -> void:
+	var salt := int(Weather.event_start(Weather.world_seed, "meteor_shower", GameClock.absolute_hours()))
+	if not salt in craters.values():
+		spawn_meteor(salt)
 
 
 ## Once per game hour, rain tops up everything that takes water. Not saved: a load starts at its own hour.
@@ -362,7 +367,6 @@ func _crater_list() -> Array:
 ## Replaces the craters with the saved [x, y, salt] rows (old saves have none) and drops any meteor in the air.
 func _restore_craters(list: Array) -> void:
 	_falling = {}
-	_weather_active.erase("meteor_shower")  # so a shower that is on in the loaded run is looked at again
 	craters.clear()
 	for row: Array in list:
 		craters[Vector2i(int(row[0]), int(row[1]))] = int(row[2])
@@ -464,6 +468,9 @@ func restore(d: Dictionary) -> void:
 			weather_seen[id] = int(saved_seen[id])
 	_rain_hour = -1
 	_weather_active = Weather.active_now()  # a save made mid-storm resumes it without a second start
+	# A meteor in the air is not saved, so it falls again. Saves without the craters key had theirs land at once.
+	if "meteor_shower" in _weather_active and d.get("weather", {}).has("craters"):
+		_drop_shower_meteor()
 	colony.from_save(d.get("colony", {}))
 	if d.has("pickups"):
 		_restore_pickups(d.pickups)

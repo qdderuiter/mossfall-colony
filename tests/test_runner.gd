@@ -4926,8 +4926,12 @@ func _test_meteor_impact() -> void:
 	world._process(World.METEOR_FALL_SECONDS)
 	check(landed.is_empty(), "a paused game holds the meteor in the air")
 	GameClock.set_speed_index(1)
+	world.restore(JSON.parse_string(JSON.stringify(world.snapshot())))  # saved and loaded mid-fall
+	world._process(0.016)
+	var falls_again: bool = world.falling_meteor().get("cell", Vector2i(-1, -1)) == target and world.craters.is_empty()
 	world._process(World.METEOR_FALL_SECONDS)
 	fx._process(0.016)
+	check(falls_again and world.craters.size() == 1, "a save made mid-fall drops the meteor again on load and leaves one crater (%d)" % world.craters.size())
 	check(landed == [target] and world.deposit_at(target).get("meteor", false) and not fx.meteor.visible and fx.has_node("ImpactFlash") and fx.has_node("ImpactDust"),
 		"the deposit appears with a flash and dust on the cell the meteor fell to")
 	check(main.hud.message_toast() == "Meteor impact %s of the crash pod" % DepositList.bearing_text(world, target),
