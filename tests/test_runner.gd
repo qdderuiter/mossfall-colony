@@ -2889,7 +2889,30 @@ func _check_home_tier(model: Node3D, id: String, habitat_slots: int) -> void:
 
 
 ## Every deposit, tree, building and the drone has a glTF model that loads and is a sane size.
+func _test_bulletin_board() -> void:
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/304.png"), "approved bulletin board mockup is present")
+	var board := ModelLoader.instance("res://assets/models/buildings/bulletin_board.glb")
+	add_child(board)
+	var notes := board.find_children("note_*", "MeshInstance3D", true, false)
+	check(notes.size() == 3 and board.find_child("note_1") is MeshInstance3D
+		and board.find_child("note_2") is MeshInstance3D and board.find_child("note_3") is MeshInstance3D,
+		"bulletin board loads with three separate note meshes")
+	var stats := _lod_stats(board)
+	var bounds: AABB = stats.bounds
+	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= Space.CELL_M
+		and bounds.size.z > Space.CELL_M and bounds.size.z <= 2 * Space.CELL_M,
+		"bulletin board stands on the ground centred in its 1x2 footprint (one cell X, two Z)")
+	board.free()
+	var crate := ModelLoader.instance("res://assets/models/buildings/crate.glb")
+	add_child(crate)
+	const DRAW_BUDGET := 1.5
+	check(stats.slots <= DRAW_BUDGET * _lod_stats(crate).slots, "bulletin board draw surfaces stay within 1.5x the crate")
+	crate.free()
+
+
 func _test_models() -> void:
+	_test_bulletin_board()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
