@@ -549,7 +549,7 @@ def _home(k, lodge=False):
 	frame = k.finish("home_frame", CHARCOAL)
 	hatch = k.finish("emit_skylight", CYAN)
 	glow = k.mat("emit_window", (1.0, 0.79, 0.42), 0.3, emit=0.65)
-	leaf = k.mat("foliage", (0.44, 0.69, 0.21))
+	leaf = k.mat("planter_leaf", (0.44, 0.69, 0.21))
 	radius = 0.91 if lodge else 1.17
 	# Shift the hall back to keep the steps within the two-cell depth.
 	center = 0.16
@@ -607,7 +607,6 @@ def _home(k, lodge=False):
 		k.empty("slot_shelf", (1.40, 0.10, 0.25))
 	# Keep the door addressable while batching static surfaces by material.
 	_batch(k, *(o for o in k.objs if o.type == "MESH" and o.name != "door"))
-
 
 
 
