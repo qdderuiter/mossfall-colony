@@ -73,6 +73,7 @@ var work_panel: WorkPanel
 var deposit_list: DepositList
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
+var recipe_book: RecipeBook
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
 var juice: Juice
@@ -192,6 +193,10 @@ func _build_weather_label() -> void:
 	event_dialog.set_anchors_preset(Control.PRESET_CENTER)
 	event_dialog.position = Vector2(-EventDialog.WIDTH * 0.5, -110.0)
 	add_child(event_dialog)
+	recipe_book = RecipeBook.new()
+	recipe_book.set_anchors_preset(Control.PRESET_CENTER)
+	recipe_book.position = -RecipeBook.PANEL_SIZE * 0.5
+	add_child(recipe_book)
 	_event_chip = Button.new()
 	_event_chip.name = "LastEventChip"
 	_event_chip.text = "●"
@@ -334,10 +339,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			var s := world.colony.settler_at(CameraRig.mouse_cell(cam, world, event.position, players[0].global_position))
 			if s != null:
 				show_settler(s)
+	if recipe_book != null and recipe_book.is_open and event.is_action_pressed("p1_cancel"):
+		recipe_book.close()
+		get_viewport().set_input_as_handled()
+		return
 	if GameSession.typing:
 		return
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
+	if recipe_book != null and not GameSession.menu_open and event.is_action_pressed("toggle_recipe_book"):
+		var seen: Dictionary = players[0].world.seen_items if not players.is_empty() and players[0].world != null else {}
+		recipe_book.toggle(seen)
+		get_viewport().set_input_as_handled()
 	if stats_panel != null and not GameSession.menu_open:
 		if event.is_action_pressed("toggle_stats"):
 			stats_panel.toggle()

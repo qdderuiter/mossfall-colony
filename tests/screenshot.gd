@@ -163,6 +163,8 @@ func _ready() -> void:
 		_demo_stats(main, str(args.stats), str(args.get("item", "iron_plate")))
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
+	if args.get("recipe_book", "0") == "1":
+		main.hud.recipe_book.open({"iron_ore": true})
 	if args.get("pause", "0") == "1":
 		main.pause_menu.open()
 	if args.get("build_menu", "0") == "1":
