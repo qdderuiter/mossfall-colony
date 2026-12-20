@@ -49,7 +49,7 @@ powershell -NoProfile -File tools/local-compute.ps1 -Label "#N capture" -ImportF
 powershell -NoProfile -File tools/local-compute.ps1 -Label "#283 perf" -Exclusive -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/perf_report.tscn -- seed=42"
 ```
 
-`-ImportFirst` runs `--import` and your test or capture under one slot instead of queueing twice. Import after creating a worktree or switching/merging branches so Godot registers new `class_name` scripts. After #357 lands, run only the affected test areas with `-- area=<name>` (smoke is included). The wrapper stops each step after 30 minutes; raise `-MaxMinutes` only for a longer render or sim. Menu capture uses `tests/menu_screenshot.tscn` with `scene=menu|settings|multi|characters`. Use the screenshot script's args for region, dusk, movement, or a demo base, and capture everything a ticket needs in one launch per scene.
+`-ImportFirst` runs `--import` and your test or capture under one slot instead of queueing twice. Import after creating a worktree or switching/merging branches so Godot registers new `class_name` scripts. Run only the affected test areas with `-- area=<name>[,<name>]` (`smoke` always runs); areas are `tests/{core,features,art}/test_<name>.gd`, listed in `tests/test_runner.gd`, with shared helpers in `tests/test_base.gd`. The wrapper stops each step after 30 minutes; raise `-MaxMinutes` only for a longer render or sim. Menu capture uses `tests/menu_screenshot.tscn` with `scene=menu|settings|multi|characters`. Use the screenshot script's args for region, dusk, movement, or a demo base, and capture everything a ticket needs in one launch per scene.
 
 ## Pull request images
 
