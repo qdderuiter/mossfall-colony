@@ -1,0 +1,27 @@
+# Build placement
+
+The build dock (B) lists buildings by group; choosing one shows a placement ghost in front of the player, green when valid, red when blocked.
+
+## Sub-features
+
+- `dock-open` the dock with a group tab (`gather`, `make`, `power`, `base`).
+- `ghost-valid` a ghost on open ground.
+- `ghost-blocked` a ghost on water (`ghost_bad=1`).
+- `ghost-drag` a row of ghosts (`drag=<n>`).
+
+## How to get to it (user POV)
+
+- Press B, switch group with Q/E, pick a card with 1-9 (or the arrows), rotate with R, place with Space.
+
+## Driving it with verify.ps1
+
+- **Dock.** `-ShotArgs "seed=42 build_menu=1 build_all=1 tab=make"`. The PNG shows the dock with the Make group focused and the Smelter card selected (`need 3 Rock`). Without `build_all=1` the dock lists only the Gather group (Drill, Shore pump) and `tab=make` changes nothing.
+- **Valid ghost.** `-ShotArgs "seed=42 ghost=smelter"`. The PNG shows a green smelter ghost in front of the player, a tag `Smelter / Rock 15/15  Iron ore 5/5`, and the bottom bar `Placing Smelter  R rotate  Space or click place  X remove  Esc cancel`.
+- **Blocked ghost.** `-ShotArgs "seed=42 ghost=smelter ghost_bad=1"`. The ghost is red on a lake and the tag reads `Can't build on water`.
+- **Logic.** `verify.ps1 -Cmd tests -Areas building,build_menu`.
+
+## Gotchas
+
+- The harness stages the ghost; it does not press B or Space. It proves how the ghost renders, not that placing consumes items: use the `building` test area for that.
+- `rot=<0..3>` sets the ghost rotation; `drag=<n>` is ignored with `ghost_bad=1`.
+- Building ids come from `scripts/core/buildings.gd`; an unknown id gives no ghost.
