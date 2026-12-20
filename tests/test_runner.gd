@@ -2844,6 +2844,7 @@ func _test_models() -> void:
 		if Buildings.DEFS[b].has("model"):  # no "model" = code-built stopgap (see _test_building_data)
 			paths.append(Buildings.DEFS[b].model)
 	paths.append("res://assets/models/buildings/power_cable.glb")
+	paths.append("res://assets/models/buildings/power_unlinked.glb")
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
 	for path in paths:
@@ -2866,6 +2867,9 @@ func _test_models() -> void:
 		elif id == "power_cable":
 			check(is_zero_approx(box.position.z) and is_equal_approx(box.end.z, 1.0) and box.position.y < -box.end.y,
 				"cable starts at the origin and droops over one metre along +Z")
+		elif id == "power_unlinked":
+			check(absf(box.position.y) < GROUND_TOLERANCE_M and box.size.x < Space.CELL_M and box.size.y < Space.CELL_M,
+				"unlinked marker has a grounded pivot and fits within one cell")
 		elif id == "drone_hub":
 			check(Buildings.size_of(id, 0) == Vector2i.ONE, "drone hub occupies one cell")
 			_check_drone_anchor(m, "lamp_hub", Vector3(0, 1.4, -0.1))
