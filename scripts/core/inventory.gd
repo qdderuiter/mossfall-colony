@@ -6,6 +6,8 @@ signal changed
 
 const STACK_MAX := 50
 
+enum Category { RAW, MADE, FISH, GEAR }  # sort() lists them in this order
+
 var slots: Array = []  # Array of {"id": String, "count": int} or null
 
 
@@ -122,6 +124,90 @@ func transfer_all_to(destination: Inventory) -> int:
 		if stack != null:
 			moved += transfer_to(destination, stack.id, stack.count)
 	return moved
+
+
+## Merges stacks of the same item and packs them at the front, by category, then name.
+func sort() -> void:
+	var totals := {}  # item id -> units held
+	for s in slots:
+		if s != null:
+			totals[s.id] = int(totals.get(s.id, 0)) + int(s.count)
+	var ids := totals.keys()
+	ids.sort_custom(_sorts_before)
+	var sorted: Array = []
+	for id: String in ids:
+		var left: int = totals[id]
+		while left > 0:
+			var put := mini(left, STACK_MAX)
+			sorted.append({"id": id, "count": put})
+			left -= put
+	sorted.resize(slots.size())
+	if sorted != slots:
+		slots = sorted
+		changed.emit()
+
+
+## Moves up to `amount` units from slot `from` and returns how many moved. With `to` = -1 they go to
+## `destination` wherever they fit (not allowed within one inventory). Otherwise they go to slot `to`:
+## it takes what fits when empty or holding the same item, and swaps only when the whole stack is moved.
+func move_stack(from: int, amount: int, destination: Inventory, to: int = -1) -> int:
+	var source = slots[from]
+	if source == null or amount <= 0 or (destination == self and (to == -1 or to == from)):
+		return 0
+	var wanted := mini(amount, source.count)
+	var moved := 0
+	if to == -1:
+		moved = wanted - destination.add(source.id, wanted)
+	else:
+		var target = destination.slots[to]
+		if target != null and target.id != source.id:
+			if wanted < source.count:
+				return 0
+			destination.slots[to] = source
+			slots[from] = target
+			_emit_moved(destination)
+			return wanted
+		var held: int = 0 if target == null else target.count
+		moved = mini(wanted, STACK_MAX - held)
+		if moved > 0:
+			destination.slots[to] = {"id": source.id, "count": held + moved}
+	if moved > 0:
+		source.count -= moved
+		if source.count == 0:
+			slots[from] = null
+		_emit_moved(destination)
+	return moved
+
+
+## The share of a stack that "move half" takes, rounded up so a single item still moves (3 -> 2).
+static func half_of(amount: int) -> int:
+	return (amount + 1) / 2
+
+
+## Signals both ends of a move; destination.add() may already have signalled, which is harmless.
+func _emit_moved(destination: Inventory) -> void:
+	changed.emit()
+	if destination != self:
+		destination.changed.emit()
+
+
+static func _category(id: String) -> Category:
+	if Gear.slot_of(id) != "":
+		return Category.GEAR
+	if Recipes.RECIPES.has(id):
+		return Category.MADE
+	if Items.FISH.has(id):
+		return Category.FISH
+	return Category.RAW
+
+
+static func _sorts_before(a: String, b: String) -> bool:
+	var category_a := _category(a)
+	var category_b := _category(b)
+	if category_a != category_b:
+		return category_a < category_b
+	var by_name := Items.item_name(a).naturalnocasecmp_to(Items.item_name(b))
+	return by_name < 0 if by_name != 0 else a < b
 
 
 func stacks() -> Array:
