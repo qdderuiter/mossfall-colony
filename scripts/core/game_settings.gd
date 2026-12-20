@@ -100,3 +100,22 @@ static func save() -> void:
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
 	cfg.set_value("game", "buildings_placed", buildings_placed)
 	cfg.save(PATH)
+
+
+## Restores player-facing settings to their default values, preserving internal progress counters.
+static func reset_defaults() -> void:
+	master_volume = 0.8
+	music_volume = 0.7
+	ambience_volume = 0.8
+	sfx_volume = 0.8
+	fullscreen = true
+	vsync = true
+	always_names = false
+	show_fps = false
+	floating_numbers = true
+	machine_lamps = true
+	muted_alerts.clear()
+	alert_chime = false
+	adjacent_handoff = true
+	apply()
+	save()
