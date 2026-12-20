@@ -1226,6 +1226,9 @@ func _test_crafting_queue(main: Node) -> void:
 	m.cancel_queue()
 	m.queue_recipe("iron_plate", 250)
 	check(int(m.queue[0].count) == 99, "queue count clamps high values to 99")
+	m.set_recipe("iron_plate", p)
+	check(m.queue.size() == 1 and int(m.queue[0].count) == 99,
+		"re-selecting the active recipe keeps the queue intact")
 	m.set_recipe("copper_wire", p)
 	m._tick(0.1)
 	check(m.recipe == "copper_wire" and m.queue.is_empty(),
