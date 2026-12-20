@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> bool:
+	await _test_terrain_shader()
 	await _test_colony_capture()
 	await _test_colony_yard()
 	await _test_yard_trails()
@@ -11,6 +12,19 @@ func run() -> bool:
 	await _test_player_visibility()
 	await _test_edge_cover()
 	return true
+
+
+## #358: terrain3d.gdshader loads and binds to terrain chunks.
+func _test_terrain_shader() -> void:
+	print("Terrain shader")
+	var shader := load("res://scripts/world/terrain3d.gdshader") as Shader
+	var main := await _fresh_run()
+	var tv: TerrainView = main.world.terrain_view
+	check(shader != null and tv.material != null and tv.material.shader == shader and not tv.chunks.is_empty()
+		and tv.chunks.all(func(m: MeshInstance3D) -> bool: return m.material_override == tv.material),
+		"terrain shader loads and binds to terrain chunks")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## #99: the reference colony layout used by tests/screenshot.gd colony=1 places its buildings and the player.
