@@ -1,5 +1,0 @@
-[gd_resource type="Environment" format=3]
-
-[resource]
-ambient_light_color = Color(0.65, 0.75, 0.85, 1)
-tonemap_exposure = 0.75
