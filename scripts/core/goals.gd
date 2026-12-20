@@ -37,6 +37,10 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Press B, Base, Storage crate or Silo.",
 		"check": {"kind": "build_any", "ids": ["crate", "silo"]}},
 
+	{"id": "first_harvest", "chapter": 2, "title": "Harvest your first crop", "optional": true,
+		"hint": "Press B, Make, Garden plot. Wild plants give seeds: face the plot and press Space to plant, then again when ripe.",
+		"check": {"kind": "event", "name": "harvest"}},
+
 	{"id": "build_solar", "chapter": 3, "title": "Build 2 solar panels", "count": 2,
 		"hint": "Press B, Power, Solar panel (4 rock, 6 iron plate). Sunny zones (Z) give a bonus.",
 		"check": {"kind": "build", "id": "solar"}},

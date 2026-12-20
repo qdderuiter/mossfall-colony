@@ -23,6 +23,12 @@ const ITEMS := {
 	"moss_berry": {"name": "Moss berry", "color": Color(0.46, 0.27, 0.78)},
 	"sun_herb": {"name": "Sun herb", "color": Color(1.00, 0.76, 0.16)},
 	"glow_petal": {"name": "Glow petal", "color": Color(1.00, 0.47, 0.72)},
+	# Grown in garden plots (see Crops); picking a wild plant also gives a seed.
+	"moss_berry_seed": {"name": "Moss berry seed", "color": Color(0.62, 0.50, 0.82)},
+	"sun_bean_seed": {"name": "Sun bean seed", "color": Color(0.84, 0.66, 0.32)},
+	"glow_root_seed": {"name": "Glow root seed", "color": Color(0.86, 0.62, 0.72)},
+	"sun_bean": {"name": "Sun bean", "color": Color(0.95, 0.82, 0.20)},
+	"glow_root": {"name": "Glow root", "color": Color(0.45, 0.92, 0.95)},
 	# Made by machines (see Recipes).
 	"copper_wire": {"name": "Copper wire", "color": Color(0.85, 0.52, 0.30)},
 	"glass": {"name": "Glass", "color": Color(0.70, 0.92, 0.95)},

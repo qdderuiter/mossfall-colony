@@ -21,6 +21,7 @@ extends Node
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
 ## the player at its left wall so the upgrade hint shows.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
+## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages.
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## buddy=1 gives the player the buddy bot; on a revision without it this adds nothing.
 ## hart=graze|flee|rest stands the player near a Luminant Hart, paused, with the Hart in that state (which=<n> picks one).
@@ -60,6 +61,8 @@ const COLONY_LAYOUT: Array = [
 	["burner_gen", 1, Vector2i(-6, 3)],
 ]
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
+const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
+const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
 const BEACON_OFFSETS: Array[Vector2i] = [Vector2i(-4, 1), Vector2i(1, -2)]  # cells from the demo drill
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
 const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
@@ -552,6 +555,8 @@ func _demo_base(main: Node) -> void:
 				break
 	if args.get("turbine", "0") == "1" and Buildings.DEFS.has("wind_turbine"):
 		_demo_turbine(world, iron + TURBINE_OFFSET)
+	if args.get("garden", "0") == "1" and Buildings.DEFS.has("garden_plot"):
+		_demo_garden(world, iron + GARDEN_OFFSET)
 	if args.get("beacon", "0") == "1" and Buildings.DEFS.has("beacon"):
 		for offset: Vector2i in BEACON_OFFSETS:
 			var spot := iron + offset
@@ -586,6 +591,18 @@ func _demo_base(main: Node) -> void:
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
 	GameClock.set_speed_index(int(args.get("speed", "4")))
+
+
+## Three garden plots side by side near `near`, at the seed, sprout and ripe stages.
+func _demo_garden(world: World, near: Vector2i) -> void:
+	var crops: Array = Crops.CROPS.keys()
+	for i in crops.size():
+		var spot := _free_spot(world, "garden_plot", near + Vector2i(i * 3, 0))
+		if spot == Vector2i(-1, -1):
+			push_warning("screenshot: no room for a garden plot")
+			continue
+		var plot := world.place_building("garden_plot", spot)
+		plot.from_save({"crop": crops[i], "growth": GARDEN_GROWTH[i] * float(Crops.CROPS[crops[i]].days)})
 
 
 ## A wind turbine on the free spot nearest `near`.

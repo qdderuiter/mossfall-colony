@@ -874,7 +874,11 @@ func _process_pick(delta: float) -> void:
 	if mine_progress < 1.0:
 		return
 	mine_progress = 0.0
-	collect_pickup(world.pick_plant(target_cell))
+	var picked := world.pick_plant(target_cell)
+	collect_pickup(picked)
+	var seed_item := Crops.seed_for_forage(picked)
+	if seed_item != "" and not collect_pickup(seed_item):
+		_spawn_pickup(seed_item, world.center_of(target_cell))
 
 
 ## Stores a collected pickup in this player's inventory and announces it for chime and floating numbers.
