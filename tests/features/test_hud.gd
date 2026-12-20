@@ -191,7 +191,12 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	pill_battery.free()
 	check(not bar.has_method("speed_label") and not bar.get_property_list().any(func(prop: Dictionary) -> bool: return prop.name == "_btns"), "the top bar has no speed buttons or speed label")
 	bar._process(0.0)
-	check(bar.position.y == TopBar.TOP and absf(bar.position.x + bar.size.x * 0.5 - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the pill sits at the top centre")
+	var cluster_center := bar.position.x + (bar.size.x + bar.companion_width) * 0.5
+	check(bar.position.y == TopBar.TOP and absf(cluster_center - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the unified top bar cluster sits at the top centre")
+	var drawer_span: Vector2 = hud.goal_overlay._drawer_span(bar.get_viewport_rect().size.x, 400.0)
+	check(absf(drawer_span.x - (bar.position.x + GoalOverlay.DRAWER_INSET)) < 1.0
+		and absf(drawer_span.y - maxf(240.0, bar.size.x + bar.companion_width - GoalOverlay.DRAWER_INSET * 2.0)) < 1.0,
+		"the attached GoalOverlay drawer aligns flush with the unified TopBar cluster")
 	GameClock.set_speed_index(1)
 	# Toasts: messages fade away; a machine's status shows once when faced, not as a permanent line.
 	hud.show_message("Saved")
