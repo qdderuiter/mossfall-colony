@@ -26,7 +26,35 @@ def manifest(state):
         return json.loads(stream.read(length))
 
 
+def _clip(model, name):
+    return next(clip for clip in model["animations"] if clip["name"] == name)
+
+
+def _targets(model, name):
+    targets = [channel["target"] for channel in _clip(model, name)["channels"]]
+    return {model["nodes"][target["node"]]["name"] for target in targets if "node" in target}
+
+
 class PodTests(unittest.TestCase):
+    def test_blink_targets_both_lamps(self):
+        for state in STATES:
+            with self.subTest(state=state):
+                self.assertEqual(_targets(manifest(state), "blink"), {"lamp_nav", "lamp_warn"})
+
+    def test_heat_ramp_animates_mask_emission(self):
+        model = manifest("pod_reentry")
+        heat = next(i for i, material in enumerate(model["materials"]) if material["name"] == "emit_heat")
+        ramp = _clip(model, "heat_ramp")
+        # glTF uses a material pointer for emission, separate from any moving mesh.
+        pointers = {
+            channel["target"]["extensions"]["KHR_animation_pointer"]["pointer"]: channel["sampler"]
+            for channel in ramp["channels"] if channel["target"]["path"] == "pointer"
+        }
+        strength = f"/materials/{heat}/extensions/KHR_materials_emissive_strength/emissiveStrength"
+        self.assertIn(strength, pointers)
+        sampler = ramp["samplers"][pointers[strength]]
+        self.assertGreater(model["accessors"][sampler["output"]]["count"], 1)
+
     def test_pod_states_and_gameplay_handoff(self):
         for state in STATES:
             with self.subTest(state=state):
@@ -53,4 +81,7 @@ class PodTests(unittest.TestCase):
                     heat = next(m for m in model["materials"] if m["name"] == "emit_heat")
                     texture = model["textures"][heat["emissiveTexture"]["index"]]
                     self.assertLess(texture["source"], len(model["images"]))
-                    self.assertIn("heat_ramp", {clip["name"] for clip in model["animations"]})
+
+
+if __name__ == "__main__":
+    unittest.main()
