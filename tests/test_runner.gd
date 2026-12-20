@@ -106,13 +106,14 @@ func _run_area(path: String) -> void:
 	if await area.run() != true:
 		check(false, "%s stopped before its last test" % path)
 	if area is MODEL_TESTS:
-		_test_hand_scanner(area)
+		_test_hand_scanner(area as MODEL_TESTS)
 
 
 func _test_hand_scanner(models: MODEL_TESTS) -> void:
 	const DRAW_BUDGET := 1.5
 	const PULSE_SIZE := 512  # Match the texture width in tools/blender/hand_scanner.py.
 	const INNER_RADIUS := 0.56  # Match the unit-disc radius in tools/blender/hand_scanner.py.
+	const MIN_RING_ALPHA := 0.9  # Allow small sampling differences across the bright core.
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved scanner mockup is present")
 	var scene := load("res://assets/models/items/hand_scanner.glb") as PackedScene
 	check(scene != null, "hand scanner GLB loads")
@@ -147,4 +148,4 @@ func _test_hand_scanner(models: MODEL_TESTS) -> void:
 		# Sample the bright ring to the right of centre (256 + round(256 * 0.56) = pixel 399).
 		var ring := centre + roundi(centre * INNER_RADIUS)
 		check(image.get_pixel(centre, centre).a == 0 and image.get_pixel(0, 0).a == 0
-			and image.get_pixel(ring, centre).a > 0.9, "pulse ring has a bright core and clear centre and corners")
+			and image.get_pixel(ring, centre).a > MIN_RING_ALPHA, "pulse ring has a bright core and clear centre and corners")
