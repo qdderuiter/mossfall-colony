@@ -8,7 +8,7 @@ extends "res://tests/test_base.gd"
 const MODEL_TESTS := preload("res://tests/art/test_models.gd")
 const AREAS := {
 	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "building", "drill", "colony", "save", "goals", "sim", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world"],
-	"features": ["hud", "pause", "menus", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "daily_tasks"],
+	"features": ["hud", "pause", "menus", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "daily_tasks", "event_dialog"],
 	"art": ["models", "scenery", "drone_rotors", "validation"],
 }
 const SMOKE := "smoke"  # runs with every tier and area selection
