@@ -27,6 +27,8 @@ signal goal_event(event: String, n: int)
 ## A weather event (see Weather.EVENTS) began or ran its course.
 signal weather_started(id: String)
 signal weather_ended(id: String)
+signal meteor_landed(cell: Vector2i)  # a fall is over: the deposit and its crater are there
+signal craters_changed
 ## A colony log goal was finished (not while an old save is loaded).
 signal goal_finished
 ## A deposit was pinged by a scan. Hook for the scanner pulse (#223) to emit.
@@ -34,12 +36,13 @@ signal scanned(cell: Vector2i)
 
 const TILE := 64
 const WATER_SOURCE := 0
-const SAVE_VERSION := 5  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid); older versions still load
+const SAVE_VERSION := 6  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid, 5 no meteor craters); older versions still load
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
 const GIFT_SPREAD := 28.0  # px between gifted pickups that did not fit in the pod
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
 const METEOR_RADIUS_MAX := 9
 const METEOR_TRIES := 60  # random spots tried before scanning the rings
+const METEOR_FALL_SECONDS := 2.0  # real time from first sight to impact, so it can be seen at any game speed
 const NEIGHBOURS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 ## Deposits and trees are Blender renders (tools/blender/resource_sprites.py),
 ## drawn at the colonist's scale. Trees: render pixels x 0.4 = world pixels.
@@ -81,6 +84,8 @@ var weather_seen := {}  # event id -> how many times it ran its course (saved)
 var _weather_active: Array[String] = []
 var _rain_hour := -1  # last whole game hour whose rain has been delivered; -1 = not looked yet
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
+var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
+var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the air (not saved: it falls again)
 var colony := Colony.new()
 var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
@@ -204,6 +209,7 @@ func _process(delta: float) -> void:
 	colony.update()
 	forage.update()
 	_track_weather()
+	_track_fall(delta)
 	_track_rain()
 	if terrain_view:
 		var light := GameClock.daylight()
@@ -237,7 +243,9 @@ func _track_weather() -> void:
 	for id in now:
 		if not id in _weather_active:
 			if id == "meteor_shower":
-				spawn_meteor(int(Weather.event_start(Weather.world_seed, id, GameClock.absolute_hours())))
+				var salt := int(Weather.event_start(Weather.world_seed, id, GameClock.absolute_hours()))
+				if not salt in craters.values():  # a save made after the impact holds this shower's crater
+					spawn_meteor(salt)
 			weather_started.emit(id)
 	_weather_active = now
 
@@ -277,12 +285,13 @@ func snapshot() -> Dictionary:
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
-		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list()},
+		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list(), "craters": _crater_list()},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
-## A meteor lands: a rare-mineral deposit on a free cell 5 to 9 cells from the colony centre (the crash pod).
+## A meteor starts to fall towards a free cell 5 to 9 cells from the colony centre (the crash pod). The
+## rare-mineral deposit and its crater appear when it lands, METEOR_FALL_SECONDS later (`land_meteor`).
 ## The spot and mineral follow from the world seed and `salt` (the event's start hour), so a run repeats.
 ## Returns the cell, or (-1, -1) when nothing fits.
 func spawn_meteor(salt: int) -> Vector2i:
@@ -310,8 +319,54 @@ func spawn_meteor(salt: int) -> Vector2i:
 			if spot.x >= 0:
 				break
 	if spot.x >= 0:
-		_put_meteor(spot, type, Items.DEPOSITS[type].hits, rng.randi_range(0, WorldGen.JITTER_COUNT - 1))
+		_falling = {"cell": spot, "type": type, "jitter": rng.randi_range(0, WorldGen.JITTER_COUNT - 1),
+			"salt": salt, "left": METEOR_FALL_SECONDS}
 	return spot
+
+
+## The meteor in the air as {cell, progress 0..1}, or {}.
+func falling_meteor() -> Dictionary:
+	if _falling.is_empty():
+		return {}
+	return {"cell": _falling.cell, "progress": 1.0 - float(_falling.left) / METEOR_FALL_SECONDS}
+
+
+## Ends the fall now: the deposit and the crater appear on the target cell.
+func land_meteor() -> void:
+	if _falling.is_empty():
+		return
+	var meteor := _falling
+	_falling = {}
+	var cell: Vector2i = meteor.cell
+	if not _meteor_fits(cell):  # built over during the fall: it comes down somewhere else
+		spawn_meteor(meteor.salt)
+		return
+	_put_meteor(cell, meteor.type, Items.DEPOSITS[meteor.type].hits, meteor.jitter)
+	craters[cell] = meteor.salt
+	craters_changed.emit()
+	meteor_landed.emit(cell)
+
+
+func _track_fall(delta: float) -> void:
+	if _falling.is_empty() or GameClock.is_paused():
+		return
+	_falling.left -= delta
+	if _falling.left <= 0.0:
+		land_meteor()
+
+
+func _crater_list() -> Array:
+	return craters.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, craters[c]])
+
+
+## Replaces the craters with the saved [x, y, salt] rows (old saves have none) and drops any meteor in the air.
+func _restore_craters(list: Array) -> void:
+	_falling = {}
+	_weather_active.erase("meteor_shower")  # so a shower that is on in the loaded run is looked at again
+	craters.clear()
+	for row: Array in list:
+		craters[Vector2i(int(row[0]), int(row[1]))] = int(row[2])
+	craters_changed.emit()
 
 
 func _meteor_fits(c: Vector2i) -> bool:
@@ -390,6 +445,7 @@ func restore(d: Dictionary) -> void:
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)
 	_restore_meteors(d.get("weather", {}).get("meteors", []))
+	_restore_craters(d.get("weather", {}).get("craters", []))
 	forage.from_save(d.get("forage", []))  # older saves have none: all plants are fresh
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
