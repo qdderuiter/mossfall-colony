@@ -19,6 +19,15 @@ const EMIT_PREFIX := "emit_"
 const FOG_LAMP_BOOST := 1.5  # extra share of emission lamps get in full fog, so they glow through it
 const EFFECT_EASE_SECONDS := 0.5  # machine spin and glow ease in/out duration (#363)
 const ANIM_PREFIX := "anim_"
+const STEAM_MAX_PER_MACHINE := 6  # max pooled puffs per running smelter (#364)
+const STEAM_POOL_MAX := 180  # shared MultiMesh pool (30 machines x 6 puffs)
+const STEAM_CHIMNEY_LOCAL := Vector3(0.42, 1.38, -0.07)  # just above smelter.glb chimney_lip
+const STEAM_LIFETIME := 1.6  # seconds per puff
+const STEAM_RISE_SPEED := 0.9  # metres per second
+const STEAM_DRIFT_M := 0.22  # gentle lateral drift over puff lifetime
+const STEAM_START_R := 0.08  # initial puff radius (m)
+const STEAM_END_R := 0.28  # expanded puff radius (m)
+const STEAM_COLOR := Color(0.92, 0.94, 0.96, 0.72)
 const FLOAT_R_M := 0.09  # radius (m) of the fishing float
 const FLOAT_Y_M := 0.08  # float centre height (m) above the water while it waits
 const FLOAT_BOB_M := 0.025  # how far (m) it bobs up and down
@@ -101,6 +110,9 @@ var _clump_mats: Array[StandardMaterial3D] = []  # one shared material per colou
 var _buildings := {}  # Building -> Node3D
 var _glows := {}  # Building -> Array of {mat, base, name, cur, target, span, last}: emit_* materials this building drives
 var _spinners := {}  # Building -> Array of {node, name, cur, rate}: anim_* nodes this building turns
+var _steams := {}  # Smelter -> Array[Dictionary]: pooled puff states (<= STEAM_MAX_PER_MACHINE each)
+var _steam_mmi: MultiMeshInstance3D = null
+var _steam_mm: MultiMesh = null
 var _settlers := {}  # Settler -> {model, anim}
 var _players := {}  # Player -> {model, picks, anim, motion}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
@@ -651,6 +663,9 @@ func _collect_effects(b: Building, m: Node3D) -> void:
 		spinners.append({"node": n, "name": n.name, "cur": 0.0, "rate": 0.0})
 	if not spinners.is_empty():
 		_spinners[b] = spinners
+	if b is Smelter:
+		_steams[b] = []
+		_ensure_steam_pool()
 
 
 func _update_effects(delta: float) -> void:
@@ -698,11 +713,104 @@ func _update_effects(delta: float) -> void:
 					sp.cur = 0.0
 			if cur != 0.0 and dt > 0.0:
 				(sp.node as Node3D).rotate_y(cur * dt)
+	_update_steam(dt)
+
+
+func _ensure_steam_pool() -> void:
+	if _steam_mmi != null:
+		return
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 6
+	mesh.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color.WHITE
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	mesh.material = mat
+	_steam_mm = MultiMesh.new()
+	_steam_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_steam_mm.use_colors = true
+	_steam_mm.mesh = mesh
+	_steam_mm.instance_count = STEAM_POOL_MAX
+	_steam_mm.visible_instance_count = 0
+	_steam_mmi = MultiMeshInstance3D.new()
+	_steam_mmi.name = "SmelterSteamPool"
+	_steam_mmi.multimesh = _steam_mm
+	_steam_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_steam_mmi)
+
+
+func _update_steam(dt: float) -> void:
+	if _steams.is_empty():
+		if _steam_mm != null:
+			_steam_mm.visible_instance_count = 0
+		return
+	_ensure_steam_pool()
+	var used := 0
+	for b: Building in _steams.keys():
+		if not is_instance_valid(b) or not _buildings.has(b):
+			_steams.erase(b)
+			continue
+		var puffs: Array = _steams[b]
+		if b.status_state() != Building.State.RUNNING:
+			puffs.clear()
+			continue
+		var m: Node3D = _buildings[b]
+		var origin := m.global_position + m.global_transform.basis * STEAM_CHIMNEY_LOCAL
+		if puffs.is_empty():
+			# Stagger initial ages so a running smelter immediately shows rising puffs.
+			for i in STEAM_MAX_PER_MACHINE:
+				puffs.append({
+					"age": float(i) * (STEAM_LIFETIME / float(STEAM_MAX_PER_MACHINE)),
+					"phase": float(i) * 1.1,
+				})
+		elif dt > 0.0:
+			for p: Dictionary in puffs:
+				p.age = fmod(float(p.age) + dt, STEAM_LIFETIME)
+		for p: Dictionary in puffs:
+			if used >= STEAM_POOL_MAX:
+				break
+			var t := clampf(float(p.age) / STEAM_LIFETIME, 0.0, 1.0)
+			var r := lerpf(STEAM_START_R, STEAM_END_R, t)
+			var ph := float(p.phase)
+			var off := Vector3(
+				sin(ph + t * 2.5) * STEAM_DRIFT_M * t,
+				t * STEAM_RISE_SPEED * STEAM_LIFETIME,
+				cos(ph + t * 2.1) * STEAM_DRIFT_M * t
+			)
+			var xf := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * r), origin + off)
+			var alpha := STEAM_COLOR.a * sin(t * PI)
+			_steam_mm.set_instance_transform(used, xf)
+			_steam_mm.set_instance_color(used, Color(STEAM_COLOR.r, STEAM_COLOR.g, STEAM_COLOR.b, alpha))
+			used += 1
+	_steam_mm.visible_instance_count = used
+
+
+## Active steam puff count for one building (0 when idle).
+func steam_count(b: Building) -> int:
+	if not _steams.has(b):
+		return 0
+	return (_steams[b] as Array).size()
+
+
+## Total active steam puffs currently drawn in the shared pool.
+func total_steam_count() -> int:
+	return _steam_mm.visible_instance_count if _steam_mm != null else 0
+
+
+## Maximum capacity of the shared steam MultiMesh pool.
+func steam_pool_capacity() -> int:
+	return STEAM_POOL_MAX
 
 
 func _on_building_removed(b: Building) -> void:
 	_glows.erase(b)
 	_spinners.erase(b)
+	_steams.erase(b)
 	refresh_prop(b.cell)
 	if _rings.has(b):
 		(_rings[b] as Node3D).queue_free()
