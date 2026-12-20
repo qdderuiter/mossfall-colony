@@ -9,4 +9,8 @@ func run() -> bool:
 	check(GameVersion.text() == "v" + file_text, "GameVersion.text() is the VERSION file with a v: " + GameVersion.text())
 	var number := RegEx.create_from_string("^v\\d+\\.\\d+\\.\\d+$")
 	check(number.search(GameVersion.text()) != null, "the version looks like vMAJOR.MINOR.PATCH")
+	var preset := ConfigFile.new()
+	var preset_error := preset.load("res://export_presets.cfg")
+	var include_filter: String = preset.get_value("preset.0", "include_filter", "")
+	check(preset_error == OK and "VERSION" in include_filter.split(","), "the export preset includes VERSION")
 	return true

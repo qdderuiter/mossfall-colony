@@ -206,7 +206,7 @@ The version lives in the `VERSION` file and shows small on the main menu and the
 
 Cut a playtest build (owner only, after the owner says it is ready):
 
-1. Run the **Release (manual playtest build)** workflow (Actions, Run workflow). release-please opens a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next `0.0.x` and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
-2. Merge that PR, then run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop preset with Godot 4.8 and attaches `planet-colony-survivor-vX.Y.Z-windows.zip`.
+1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next `0.0.x` and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
+2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop preset with Godot 4.8 and attaches `planet-colony-survivor-vX.Y.Z-windows.zip`.
 
 `CHANGELOG.md` is written only by `changelog.yml`; release-please never touches it.
