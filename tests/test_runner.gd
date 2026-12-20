@@ -202,6 +202,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_always_names()
 		await _test_settler_identity()
 		await _test_settler_jobs()
+		await _test_settler_needs_card()
 		await _test_festival()
 		await _test_stats()
 		await _test_fishing()
@@ -5433,6 +5434,29 @@ func _test_settler_identity() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 const BATTERY_CAPACITY := 600.0  # keep in step with CAPACITY in battery.gd
+
+## #445: needs and mood bars with the two biggest reasons on a resident's card.
+func _test_settler_needs_card() -> void:
+	print("Settler needs card")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var card: SettlerCard = main.hud.settler_card
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(4, 3))) as Habitat
+	var st := world.colony.spawn_settler(hab)
+	st.hungry = true
+	main.hud.show_settler(st)
+	var bars := card.need_bars
+	check(bars.keys() == ["Food", "Rest", "Comfort", "Mood"] and bars.Food.value == 0.0 and bars.Rest.value == 1.0 and bars.Comfort.value == 0.0 and is_equal_approx(bars.Mood.value, 0.4), "a resident's card has food, rest, comfort and mood bars with the simulation's values")
+	var shown := card.reason_labels.map(func(l: Label) -> String: return l.text)
+	check(shown == ["-2  Hungry", "+1  Has a bed"], "the card lists the two biggest mood reasons (%s)" % [shown])
+	st.hungry = false
+	hab.furniture.append("bed_upgrade")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(bars.Food.value == 1.0 and bars.Comfort.value == 1.0 and is_equal_approx(bars.Mood.value, 0.9) and card.reason_labels[0].text == "+2  Comfortable bed", "the bars and reasons update while the card is open")
+	main.queue_free()
+	await get_tree().process_frame
+
 
 ## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
 func _set_day_hour(day: int, hour: float) -> void:
