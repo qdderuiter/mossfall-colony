@@ -164,7 +164,7 @@ def _skin(rig, name, parts):
 		bpy.data.objects.remove(pivot, do_unlink=True)
 
 
-def build():
+def build(variant=None):
 	kit = Kit()
 	shapes.S["scene"] = bpy.context.scene
 	m = Suit(kit)
@@ -179,7 +179,11 @@ def build():
 			pivot = kit.empty("pivot", bone.head_local)
 			pivot["joint"] = bone.name
 			parts[bone.name.removeprefix("anim_")] = pivot
-	_helmet(parts["head"], m)
+	if variant:
+		from settler_models import build_head
+		build_head(parts["head"], kit, m, variant)
+	else:
+		_helmet(parts["head"], m)
 	_body(parts["chest"], parts["pelvis"], m)
 	for suffix, side in SIDES.items():
 		_leg(parts["thigh_" + suffix], parts["shin_" + suffix], parts["boot_" + suffix], side, m)
