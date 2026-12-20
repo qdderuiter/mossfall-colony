@@ -218,6 +218,17 @@ func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
 	var base_top := 720.0 - BuildMenu.BOTTOM - menu.dock_height()
 	check(max_top > goal_bottom and base_top > goal_bottom,
 		"grouped grid fits 1280x720 clear of top bar and goal overlay (base top %.0f > %.0f)" % [base_top, goal_bottom])
+	# 4b. Live dock_height() grows past the 2-row DOCK_H constant for 7+ card groups (HUD uses dock_height()).
+	var p_world: World = menu.player.world
+	var saved_seen := p_world.seen_items.duplicate()
+	for item_id: String in Items.ITEMS:
+		p_world.note_item(item_id)
+	menu.set_group("base")
+	var tall_h := menu.dock_height()
+	menu._place_dock()
+	check(menu.open_card_ids().size() >= 7 and tall_h > BuildMenu.DOCK_H and is_equal_approx(menu.size.y, tall_h),
+		"live dock_height() matches rendered 3+ row dock for base (%d cards, %.0f > %.0f)" % [menu.open_card_ids().size(), tall_h, BuildMenu.DOCK_H])
+	p_world.seen_items = saved_seen
 	# 5. Arrow navigation stays inside the open group grid.
 	menu.set_group("base")
 	var b0 := menu.focused_id()
