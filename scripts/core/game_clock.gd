@@ -17,8 +17,8 @@ var elapsed := 0.0  # total game seconds
 var anim_time := 0.0
 var _last_day := 1
 
-## One full day in game seconds (10 minutes at 1x). Runs start in the morning.
-const DAY_LENGTH := 600.0
+## One full day in game seconds (11.5 minutes at 1x, ~13% slower than 600 s). Runs start in the morning.
+const DAY_LENGTH := 690.0
 const START_TIME := 0.29  # fraction of a day, 0.29 = about 07:00
 
 
