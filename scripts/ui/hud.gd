@@ -62,6 +62,8 @@ var _info_time: Array[float] = []
 var _info_text: Array[String] = []
 var _help: Label
 var goal_overlay: GoalOverlay
+var event_dialog: EventDialog
+var _event_chip: Button
 var _weather_label: Label
 var _forecast_chip: Button
 var _forecast_days: Array[Dictionary] = []
@@ -180,15 +182,28 @@ func _on_visitor_asked(s: Settler) -> void:
 	show_message("%s is still waiting for a bed" % s.settler_name)
 
 
-## The sky line under the help badge: a storm warning half a day ahead, or the event that is on.
+## Compact weather event icon button under the help badge; clicking reopens the last EventDialog (#442).
 func _build_weather_label() -> void:
 	_weather_label = _outlined_label()
-	_weather_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_weather_label.position = Vector2(-620, WEATHER_Y)
-	_weather_label.size = Vector2(604, 30)
-	_weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_weather_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
+	_weather_label.visible = false
 	add_child(_weather_label)
+	event_dialog = EventDialog.new()
+	event_dialog.name = "EventDialog"
+	event_dialog.set_anchors_preset(Control.PRESET_CENTER)
+	event_dialog.position = Vector2(-EventDialog.WIDTH * 0.5, -110.0)
+	add_child(event_dialog)
+	_event_chip = Button.new()
+	_event_chip.name = "LastEventChip"
+	_event_chip.text = "●"
+	_event_chip.visible = false
+	_event_chip.focus_mode = Control.FOCUS_NONE
+	_event_chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_event_chip.position = Vector2(-48.0, WEATHER_Y)
+	_event_chip.size = Vector2(32.0, 30.0)
+	_event_chip.add_theme_stylebox_override("normal", _glass(6, 0.7))
+	_event_chip.add_theme_stylebox_override("hover", _glass(6, 0.9))
+	_event_chip.pressed.connect(func() -> void: event_dialog.reopen_last())
+	add_child(_event_chip)
 	_forecast_chip = Button.new()
 	_forecast_chip.name = "WeatherForecastChip"
 	_forecast_chip.flat = false
@@ -207,9 +222,19 @@ func _build_weather_label() -> void:
 
 
 func _update_weather() -> void:
-	var text := Weather.status_now()
-	_weather_label.text = text
-	_weather_label.visible = text != ""
+	# Verbose right-hand sky line is replaced by EventDialog + compact reopen chip (#442).
+	_weather_label.text = ""
+	_weather_label.visible = false
+	if not GameSession.menu_open and event_dialog != null:
+		if not players.is_empty() and players[0].world != null:
+			event_dialog.shown_keys = players[0].world.weather_dialog_seen
+		for ev: Dictionary in Weather.dialog_events(Weather.world_seed, GameClock.absolute_hours()):
+			event_dialog.enqueue(ev)
+	if _event_chip != null:
+		_event_chip.visible = event_dialog != null and not event_dialog.last_event.is_empty()
+		if _event_chip.visible:
+			_event_chip.text = str(event_dialog.last_event.get("icon", "●"))
+			_event_chip.tooltip_text = str(event_dialog.last_event.get("title", "Last event"))
 	var day := GameClock.day_number() if GameClock != null else 1
 	_forecast_days = Weather.forecast(day, 3)
 	var tips: Array[String] = []

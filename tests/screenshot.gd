@@ -217,6 +217,19 @@ func _ready() -> void:
 		if i >= frames / 2:  # the second half: loading and first-use stalls are over
 			frame_total += float(Time.get_ticks_usec() - t0) / 1000.0
 			frame_n += 1
+	if args.has("event_dialog"):  # event_dialog=<fog|meteor_shower> opens that Weather EventDialog (#442)
+		var ev_id: String = str(args.event_dialog)
+		if Weather.EVENTS.has(ev_id):
+			var row: Dictionary = Weather.EVENTS[ev_id]
+			var tip := str(row.get("tip", ""))
+			var note_raw := str(row.note)
+			var note := note_raw.left(1).to_upper() + note_raw.substr(1)
+			var body := "%s. %s" % [note, tip] if tip != "" else note + "."
+			var icon := "☀" if ev_id == "clear_spell" else ("☁" if ev_id == "fog" or ev_id == "rain" else ("✦" if ev_id == "meteor_shower" or ev_id == "aurora" else ("❀" if ev_id == "jungle_bloom" else "▲")))
+			var col := Color(0.96, 0.72, 0.24) if not bool(row.get("good", false)) else Color(0.42, 0.88, 0.82)
+			main.hud.event_dialog.enqueue({"key": "%s:1:warn" % ev_id, "id": ev_id, "phase": "warn",
+				"title": "%s approaching" % str(row.name), "body": body, "icon": icon, "color": col}, true)
+		await get_tree().process_frame
 	if args.has("toast"):  # shown last, because toasts run on real time and slow frames would expire it
 		var g: Dictionary = Goals.GOALS[int(args.toast) - 1]
 		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
