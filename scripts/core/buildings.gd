@@ -6,7 +6,7 @@ extends Node
 ## rotatable (bool), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
 ## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
-## upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
+## fixed (bool: part of the crash site, cannot be removed), upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
 ## tier (short name of a home or upgrade step), rate (drills: output multiplier), tint and model_scale
 ## (stopgap look of a tier without its own model), comfort, comfort_radius and likes (decor, see Decor).
 
@@ -386,7 +386,18 @@ const DEFS := {
 		"info": "The goal. Deliver frames, circuits, hull panels, power cells, lenses and isotope pellets, then it charges for 2 days and sends the signal. Only one.",
 	},
 	# Not in the build menu: placed at the crash site when a run starts.
+	"bulletin_board": {
+		"name": "Bulletin board",
+		"cost": {},
+		"size": Vector2i(1, 2),
+		"fixed": true,
+		"script": "res://scripts/buildings/bulletin_board.gd",
+		"model": "res://assets/models/buildings/bulletin_board.glb",
+		"color": Color(0.55, 0.38, 0.24),
+		"info": "Posts 3 small tasks every morning. Use to read them and claim rewards.",
+	},
 	"crash_pod": {
+		"fixed": true,
 		"name": "Crash pod",
 		"cost": {},
 		"script": "res://scripts/buildings/crash_pod.gd",
@@ -449,6 +460,11 @@ func footprint(id: String, anchor: Vector2i, rot: int) -> Array[Vector2i]:
 
 func place_rule(id: String) -> String:
 	return def(id).get("place", "deposit" if def(id).get("needs_deposit", false) else DEFAULT_PLACE)
+
+
+## Part of the crash site: the player cannot remove it.
+func is_fixed(id: String) -> bool:
+	return def(id).get("fixed", false)
 
 
 ## Only one of these may stand at a time (the Signal spire).

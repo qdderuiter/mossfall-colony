@@ -47,12 +47,48 @@ def wind():
     return loopable(base * gust, 2.0)
 
 
+def loopable_equal_power(x, fade):
+    # equal-power crossfade preserves perceived loudness across noise loop seams
+    n = int(fade * SR)
+    t = np.linspace(0, np.pi * 0.5, n)
+    head = x[:n] * np.sin(t) + x[-n:] * np.cos(t)
+    return np.concatenate([head, x[n:-n]])
+
+
 def water():
-    n = noise(10)
-    base = lowpass(n, 0.18) - lowpass(n, 0.02)
+    # Keep shared rng stream aligned so insects, birds, footsteps and rain stay byte-identical.
+    rng.standard_normal(int(10 * SR))
+    # Issue #418 seed: isolates water's noise draw from the shared rng so other WAVs stay unchanged.
+    water_rng = np.random.default_rng(418)
+    loop_sec = 28.0
+    fade_sec = 4.0
+    raw_sec = loop_sec + fade_sec
+    swell_base = 0.72  # floor of the macro set swell so troughs never drop to silence
+    swell_depth = 0.28  # gentle variation between consecutive wave crests
+    swell_phase = -0.6  # shifts the macro peak off the loop start/seam
+    body_floor = 0.30  # steady shore ambience kept beneath the rolling wave crests
+    body_depth = 0.70  # amplitude swung by each primary wave envelope
+    body_shape = 1.6  # softens and widens troughs relative to crests
+    foam_floor = 0.12  # faint wash remaining between breaking waves
+    foam_depth = 0.88  # contrast of the receding foam burst
+    foam_shape = 2.2  # sharpens foam slightly so it blooms briefly after the crest
+    foam_phase = -0.7  # delays foam peak so wash trails the main wave roll
+    foam_mix = 0.42  # balances brighter foam hiss softly beneath the deep wave body
+    body_lowpass = 0.09  # upper cutoff for warm, low rolling wave energy
+    body_highpass = 0.012  # subtracts sub-rumble below the audible swell band
+    foam_lowpass = 0.22  # upper cutoff keeping foam airy without harsh hiss
+    foam_highpass = 0.06  # trims low body from the foam band so layers stay distinct
+    n = water_rng.standard_normal(int(raw_sec * SR))
     t = np.arange(len(n)) / SR
-    lap = 0.6 + 0.4 * np.sin(2 * np.pi * t / 5.0)
-    return loopable(base * lap, 1.5)
+    # Envelope is periodic at loop_sec so the crossfade blends matching wave phases.
+    phase = 2 * np.pi * t / loop_sec
+    set_swell = swell_base + swell_depth * np.sin(phase + swell_phase)
+    primary = 0.5 + 0.5 * np.sin(2 * phase)  # 14 s per rolling shore wave
+    body_env = (body_floor + body_depth * (primary ** body_shape)) * set_swell
+    foam_env = (foam_floor + foam_depth * (0.5 + 0.5 * np.sin(2 * phase + foam_phase)) ** foam_shape) * set_swell
+    body = lowpass(n, body_lowpass) - lowpass(n, body_highpass)
+    foam = lowpass(n, foam_lowpass) - lowpass(n, foam_highpass)
+    return loopable_equal_power(body * body_env + foam * foam_env * foam_mix, fade_sec)
 
 
 def chirp(f0, f1, dur, vib=0.0):

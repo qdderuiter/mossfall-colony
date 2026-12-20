@@ -176,6 +176,12 @@ static func count_of(g: Dictionary) -> int:
 	return int(g.get("count", 1))
 
 
+## Does a counter check (collect, make or event) count this happening? `key` is the item or event name.
+## Shared by the colony log and the bulletin board.
+static func counts(check: Dictionary, kind: String, key: String) -> bool:
+	return check.kind == kind and check.get("name" if kind == "event" else "item") == key
+
+
 ## "6 iron plate" style text for a reward bundle.
 static func reward_text(reward: Dictionary) -> String:
 	var parts: PackedStringArray = []
