@@ -15,26 +15,51 @@ const VOLUME_LABEL_SPACING := 2
 const VOLUME_PCT_FONT := 16
 const VOLUME_MAX_PCT := 100.0
 const VOLUME_STEP_PCT := 5.0
-const CONTROLS_LIST := [
-	["Move", "W / A / S / D"],
-	["Use / Mine / Greet", "Space / E"],
-	["Load machine / crate", "F"],
-	["Build menu", "B"],
-	["Previous / Next", "Q / E"],
-	["Rotate building", "R"],
-	["Demolish", "X"],
-	["Undo build", "U / Ctrl+Z"],
-	["Fish at shore", "C"],
-	["Walk slowly", "Shift"],
-	["Hotbar quick-build", "Ctrl+1..5"],
-	["Cancel / Pause menu", "Esc"],
-	["Pause world", "P"],
-	["Help / Colony log", "H / L"],
-	["Zones / Stats", "Z / G"],
-	["Always show names", "N"],
-	["FPS overlay", "F3"],
-	["Quick save / load", "F5 / F9"],
+const ACTION_LABELS := {
+	"up": "Move up", "down": "Move down", "left": "Move left", "right": "Move right",
+	"use": "Use / Mine / Greet", "build": "Build menu", "next": "Next", "prev": "Previous",
+	"demolish": "Demolish", "rotate": "Rotate building", "cancel": "Cancel / Pause menu",
+	"undo": "Undo build", "load": "Load machine / crate", "fish": "Fish at shore",
+	"slow": "Walk slowly", "game_pause": "Pause world", "toggle_help": "Help",
+	"toggle_zones": "Zones", "toggle_names": "Always show names", "toggle_log": "Colony log",
+	"toggle_stats": "Stats", "quick_save": "Quick save", "quick_load": "Quick load",
+	"game_faster": "Speed up", "game_slower": "Slow down",
+}
+
+const GLOBAL_ACTIONS := [
+	"game_pause", "toggle_help", "toggle_zones", "toggle_names",
+	"toggle_log", "toggle_stats", "quick_save", "quick_load",
+	"game_faster", "game_slower",
 ]
+
+
+## Builds the read-only Controls binding list directly from InputSetup + InputMap (#449).
+static func controls_rows() -> Array[Array]:
+	var rows: Array[Array] = []
+	for action: String in InputSetup.ACTIONS:
+		var full := "p1_" + action
+		var key_text := _format_action_keys(full)
+		if key_text != "":
+			rows.append([ACTION_LABELS.get(action, action.capitalize()), key_text])
+	for action: String in GLOBAL_ACTIONS:
+		if InputMap.has_action(action):
+			var key_text := _format_action_keys(action)
+			if key_text != "":
+				rows.append([ACTION_LABELS.get(action, action.capitalize()), key_text])
+	rows.append(["FPS overlay", "F3"])
+	return rows
+
+
+static func _format_action_keys(action: String) -> String:
+	if not InputMap.has_action(action):
+		return ""
+	var seen: Array[String] = []
+	for ev: InputEvent in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			var label := (ev as InputEventKey).as_text_physical_keycode()
+			if label != "" and label not in seen:
+				seen.append(label)
+	return " / ".join(seen)
 
 var tab_index := 0
 var tab_buttons: Array[Button] = []
@@ -126,7 +151,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	ctrl_grid.columns = 2
 	ctrl_grid.add_theme_constant_override("h_separation", 28)
 	ctrl_grid.add_theme_constant_override("v_separation", 4)
-	for pair: Array in CONTROLS_LIST:
+	for pair: Array in controls_rows():
 		var row := HBoxContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var action_lbl := MenuTheme.label(String(pair[0]), 13, MenuTheme.DIM, 1)

@@ -58,8 +58,30 @@ func _test_menus() -> void:
 	var audio_cbs := audio_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
 	check("SOFT CHIME FOR NEW ALERTS" in audio_cbs, "AUDIO tab has SOFT CHIME FOR NEW ALERTS toggle")
 	menu.select_settings_tab(2)
-	check(controls_tab.visible and controls_tab.find_children("*", "Label", true, false).size() >= SettingsPanel.CONTROLS_LIST.size() * 2,
-		"CONTROLS tab lists action/key pairs from InputSetup")
+	check(controls_tab.visible and controls_tab.find_children("*", "Label", true, false).size() >= SettingsPanel.controls_rows().size() * 2,
+		"CONTROLS tab lists live action/key pairs from InputSetup")
+	# Keyboard tab switching (E / Right forward, Q / Left backward)
+	menu.select_settings_tab(0)
+	var ev_right := InputEventKey.new()
+	ev_right.pressed = true
+	ev_right.keycode = KEY_RIGHT
+	menu._settings_panel.tab_buttons[0].gui_input.emit(ev_right)
+	check(menu.settings_tab_index() == 1, "Right arrow advances from VIDEO to AUDIO tab")
+	var ev_e := InputEventKey.new()
+	ev_e.pressed = true
+	ev_e.keycode = KEY_E
+	menu._settings_panel.tab_buttons[1].gui_input.emit(ev_e)
+	check(menu.settings_tab_index() == 2, "E key advances from AUDIO to CONTROLS tab")
+	var ev_q := InputEventKey.new()
+	ev_q.pressed = true
+	ev_q.keycode = KEY_Q
+	menu._settings_panel.tab_buttons[2].gui_input.emit(ev_q)
+	check(menu.settings_tab_index() == 1, "Q key moves back from CONTROLS to AUDIO tab")
+	var ev_left := InputEventKey.new()
+	ev_left.pressed = true
+	ev_left.keycode = KEY_LEFT
+	menu._settings_panel.tab_buttons[1].gui_input.emit(ev_left)
+	check(menu.settings_tab_index() == 0, "Left arrow moves back from AUDIO to VIDEO tab")
 	menu.select_settings_tab(3)
 	var gp_cbs := gameplay_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
 	check(gameplay_tab.visible and "ADJACENT HAND-OFF" in gp_cbs and gp_cbs.size() == 1 + Alerts.ALERTS.size(),
@@ -80,12 +102,35 @@ func _test_menus() -> void:
 		"adjacent_handoff": GameSettings.adjacent_handoff,
 	}
 	GameSettings.master_volume = 0.25
+	GameSettings.music_volume = 0.25
+	GameSettings.ambience_volume = 0.25
+	GameSettings.sfx_volume = 0.25
+	GameSettings.fullscreen = false
+	GameSettings.vsync = false
+	GameSettings.always_names = true
+	GameSettings.show_fps = true
+	GameSettings.floating_numbers = false
 	GameSettings.machine_lamps = false
+	GameSettings.muted_alerts = ["low_power"]
 	GameSettings.alert_chime = true
 	GameSettings.adjacent_handoff = false
 	GameSettings.reset_defaults()
-	check(is_equal_approx(GameSettings.master_volume, 0.8) and GameSettings.machine_lamps and not GameSettings.alert_chime and GameSettings.adjacent_handoff,
-		"reset_defaults restores all player-facing settings")
+	var reset_ok := (
+		is_equal_approx(GameSettings.master_volume, 0.8)
+		and is_equal_approx(GameSettings.music_volume, 0.7)
+		and is_equal_approx(GameSettings.ambience_volume, 0.8)
+		and is_equal_approx(GameSettings.sfx_volume, 0.8)
+		and GameSettings.fullscreen
+		and GameSettings.vsync
+		and not GameSettings.always_names
+		and not GameSettings.show_fps
+		and GameSettings.floating_numbers
+		and GameSettings.machine_lamps
+		and GameSettings.muted_alerts.is_empty()
+		and not GameSettings.alert_chime
+		and GameSettings.adjacent_handoff
+	)
+	check(reset_ok, "reset_defaults restores all 13 player-facing settings")
 	GameSettings.master_volume = snap.master
 	GameSettings.music_volume = snap.music
 	GameSettings.ambience_volume = snap.ambience
