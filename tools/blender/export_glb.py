@@ -258,10 +258,10 @@ for _v in range(3):
 ASSETS["tree_jungle"] = lambda: export_tree_cards("tree_jungle", "tree_jungle")
 ASSETS["tree_golden"] = lambda: export_tree_cards("tree_golden", "tree_golden", tris_trunk=2000)
 ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "leaf" in m else 2500, 1024, "tree_palm", "trees")
-import settler_models
 
 ASSETS["colonist"] = export_colonist
-SETTLERS = [*settler_models.SPECIES, "orc"]
+# Keep studio and game lineups in Characters.SETTLER_SPECIES order.
+SETTLERS = ["elf", "dwarf", "orc", "minotaur"]
 for _species in SETTLERS:
 	ASSETS[_species] = lambda species=_species: export_colonist(species)
 ASSETS["buddy_bot"] = export_buddy_bot

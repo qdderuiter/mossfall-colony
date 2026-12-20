@@ -1,20 +1,19 @@
 """Frontier workers. All dimensions below are metres relative to the explorer's joints."""
-from math import cos, sin, tau, pi
+from math import cos, sin, tau
 
-import bmesh
-from mathutils import Vector
+from settler_faces import human_head
+from settler_forms import arm, boot, profile, seat, strand, surface, trousers
 
 from building_models import IVORY, CHARCOAL, ORANGE, BRUSHED
-from colonist_motion import ANKLE, LEG, ARM, SIDES
+from colonist_motion import ANKLE, ARM, SIDES
 import colonist_sprites as shapes
 
 # Width, height, complexion and hair. Keep stride depth unchanged on the footprint.
 SPECIES = {
-	"elf": (.82, 1.07, (.98, .68, .43), (.23, .48, .23)),
-	"dwarf": (1.21, .75, (.98, .62, .43), (.72, .29, .12)),
-	"minotaur": (1.22, 1.08, (.63, .34, .18), (.26, .15, .12)),
+	"elf": (.79, 1.11, (.98, .68, .43), (.23, .48, .23)),
+	"dwarf": (1.02, .78, (.98, .62, .43), (.72, .29, .12)),
+	"minotaur": (1.15, 1.09, (.63, .34, .18), (.26, .15, .12)),
 }
-FRONT = (pi / 2, 0, 0)
 
 
 class Palette:
@@ -30,201 +29,176 @@ class Palette:
 		self.slate = kit.mat("denim", (.37, .42, .51))
 		self.cream = kit.mat("cream", (1, .95, .82))
 		self.dark = kit.mat("espresso", (.14, .075, .085))
+		self.lip = kit.mat("rosewood", (.66, .32, .25))
 		self.muzzle = kit.mat("muzzle", (.98, .69, .46))
 		self.light = kit.mat("emit_lamp", (1, .96, .82), emit=1.5)
 
 
 def _oval(parent, name, mat, at, radii, tilt=0):
-	return shapes.sphere(name, 1, mat, parent, at, radii, (0, tilt, 0), seg=16)
+	return shapes.sphere(name, 1, mat, parent, at, radii, (0, tilt, 0), seg=28)
 
 
-def _sweep(parent, name, mat, points, depth=1):
-	"""Sweep elliptical rings along an XZ silhouette, e.g. a curled horn or a tapered leaf."""
-	mesh = bmesh.new()
-	centres = [Vector(p[:3]) for p in points]
-	rings = []
-	segments = 10
-	for i, centre in enumerate(centres):
-		tangent = centres[min(i+1, len(points)-1)] - centres[max(i-1, 0)]
-		across = tangent.cross(Vector((0, 1, 0))).normalized()
-		radius = points[i][3]
-		ring = []
-		for j in range(segments):
-			angle = tau * j / segments
-			offset = across * cos(angle) + Vector((0, depth * sin(angle), 0))
-			ring.append(mesh.verts.new(centre + radius * offset))
-		if rings:
-			prev = rings[-1]
-			for j in range(segments):
-				mesh.faces.new((prev[j-1], prev[j], ring[j], ring[j-1]))
-		rings.append(ring)
-	mesh.faces.new(rings[0])
-	mesh.faces.new(list(reversed(rings[-1])))
-	bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
-	return shapes._finish(name, mesh, mat, parent, (0, 0, 0), (0, 0, 0), (1, 1, 1))
-
-
-def _eyes(head, m, feminine):
+def _eyes(head, m):
 	for side in SIDES.values():
-		x = side * .096
-		_oval(head, "eye", m.cream, (x, -.208, .012), (.069, .037, .075))
-		_oval(head, "iris", m.dark, (x, -.235, .014), (.047, .021, .061))
-		_oval(head, "catchlight", m.cream, (x-.014, -.254, .039), (.015, .009, .017))
-		_sweep(head, "brow", m.hair, [
-			(.039*side, -.219, .104, .012), (x, -.206, .132, .021),
-			(.163*side, -.164, .109, .006)])
-		if feminine:
-			_sweep(head, "lash", m.dark, [
-				(.052*side, -.229, .063, .006), (x, -.229, .081, .012),
-				(.153*side, -.204, .061, .016), (.192*side, -.181, .088, .002)])
+		x = side * .116
+		_oval(head, "eye", m.cream, (x, -.201, .024), (.042, .024, .031))
+		_oval(head, "iris", m.dark, (x, -.222, .023), (.032, .015, .03))
+		_oval(head, "catchlight", m.cream, (x-.009, -.237, .035), (.009, .006, .01))
+		strand(head, "lid", m.hair, [(side*.066,-.228,.015,.003), (side*.091,-.228,.047,.009),
+			(side*.123,-.216,.056,.011), (side*.151,-.189,.048,.008), (side*.17,-.167,.031,.002)])
+		strand(head, "brow", m.hair, [
+			(.039*side, -.219, .101, .009), (x, -.198, .114, .016),
+			(.169*side, -.164, .093, .004)])
 
 
 def _smile(head, m, y, z):
-	_sweep(head, "smile", m.dark, [(x, y + 3*x*x, z + 2.5*x*x, .007)
+	strand(head, "smile", m.dark, [(x, y + 3*x*x, z + 2.5*x*x, .007)
 			for x in (-.097, -.055, 0, .055, .097)])
 
 
 def _bull(head, m):
+	profile("face", head, m.skin, [
+		(-.218, .104, .111, -.117), (-.174, .153, .162, -.081),
+		(-.102, .176, .192, -.046), (-.048, .202, .212, -.028),
+		(.019, .219, .222, -.016), (.091, .232, .203, .002),
+		(.17, .216, .185, .015), (.219, .156, .149, .037), (.24, .093, .102, .051)])
+	_eyes(head, m)
 	_oval(head, "muzzle", m.muzzle, (0, -.207, -.102), (.183, .133, .127))
 	_smile(head, m, -.331, -.146)
 	for s in SIDES.values():
 		_oval(head, "nostril", m.hair, (.085*s, -.315, -.075), (.031, .016, .023), -.4*s)
-		_sweep(head, "horn", m.cream, [
-			(.17*s, 0, .115, .09), (.32*s, -.01, .12, .092),
-			(.412*s, -.02, .16, .073), (.458*s, -.03, .24, .052),
-			(.454*s, -.04, .315, .028), (.414*s, -.04, .39, .003)])
+		strand(head, "horn", m.cream, [
+			(.17*s, 0, .115, .09), (.247*s, -.004, .11, .096), (.312*s, -.01, .114, .091),
+			(.365*s, -.015, .132, .084), (.409*s, -.02, .163, .075), (.44*s, -.025, .201, .064),
+			(.457*s, -.03, .24, .052), (.46*s, -.035, .277, .04), (.454*s, -.04, .315, .028),
+			(.437*s, -.042, .354, .015), (.414*s, -.04, .39, .002)], count=24)
 		_oval(head, "ear", m.skin, (.31*s, 0, -.036), (.147, .052, .065), .3*s)
 		_oval(head, "inner", m.muzzle, (.326*s, -.034, -.04), (.105, .028, .038), .3*s)
-		_oval(head, "mane", m.hair, (.106*s, .167, -.082), (.136, .126, .26), -.25*s)
-	for i in (-1, 0, 1):
-		_oval(head, "forelock", m.lock, (.094*i, -.115, .207), (.08, .125, .125), -.8)
+		_oval(head, "mane", m.hair, (.106*s, .167, -.082), (.136, .104, .24), -.25*s)
+	for i in range(-6, 7):
+		x = .03*i
+		strand(head, "crown", m.hair, [(x, .06, .201, .051), (x, .159, .173, .06),
+			(x*.97, .232, .084, .048), (x*.89+.03, .279, -.032+.035*cos(i), .004)])
+		wave = .04*sin(i*1.63)
+		strand(head, "forelock", m.lock if i%3 else m.hair, [
+			(x, .155, .126, .056), (x, .058, .244-x*x, .062),
+			(x+wave, -.061, .276-x*x+wave, .05), (x-.012, -.152, .222-x*x, .041),
+			(x-.046+wave, -.204, .132+.024*sin(i), .002)])
+		strand(head, "mane", m.hair if i%3 else m.lock, [
+			(x, .112, .155, .055), (x, .19, .053, .068),
+			(x*1.14, .209, -.122, .06), (x*1.44, .248, -.253+.024*sin(i), .002)])
 
 
-def _dwarf(head, m):
-	shapes.cyl("headband", .276, .083, m.belt, head, (0, 0, .179), bevel=.012).scale.y = .95
-	for r, y, mat in [(.102, -.253, m.belt), (.092, -.284, m.trim), (.066, -.31, m.light)]:
-		shapes.cyl("lamp", r, .047, mat, head, (0, y, .197), FRONT, seg=20)
-	for i in range(-2, 3):
-		_oval(head, "crest", m.lock, (.085*i, .002, .26-.016*i*i), (.106, .188, .114), -.45)
-		_oval(head, "beard", m.hair, (.092*i, -.198+.021*i*i, -.257+.024*i*i),
-				(.11, .129, .18), -.23*i)
-	for s in SIDES.values():
-		_oval(head, "ear", m.skin, (.262*s, -.01, -.036), (.068, .05, .09))
-		_oval(head, "cheek", m.skin, (.146*s, -.16, -.059), (.097, .082, .09))
-		_sweep(head, "moustache", m.lock, [
-			(0, -.261, -.083, .039), (.096*s, -.28, -.106, .064),
-			(.172*s, -.255, -.115, .044), (.24*s, -.205, -.073, .003)])
-	_oval(head, "nose", m.skin, (0, -.259, -.047), (.076, .068, .058))
-	_oval(head, "grin", m.dark, (0, -.304, -.156), (.076, .031, .046))
-	_oval(head, "teeth", m.cream, (0, -.327, -.14), (.055, .012, .014))
-
-
-def _elf(head, m):
-	for s in SIDES.values():
-		tip = (.445*s, .018, .155)
-		_sweep(head, "ear", m.skin, [(.19*s, 0, -.042, .098),
-				(.292*s, -.008, -.008, .076), (*tip, .004)], .55)
-		_oval(head, "lock", m.hair, (.212*s, -.083, .004), (.057, .081, .168), -.1*s)
-	_oval(head, "nose", m.skin, (0, -.231, -.041), (.032, .034, .026))
-	_smile(head, m, -.211, -.114)
-	for i in range(3):
-		y = -.182 + .13*i
-		_sweep(head, "leaf", m.lock if i != 1 else m.hair, [
-			(.16, y, .156, .044), (.061, y, .221+.03*i, .09),
-			(-.103, y, .203+.04*i, .096), (-.246, y, .131+.046*i, .061),
-			(-.372, y, .133+.062*i, .003)], 1.18)
-	for i in range(-2, 3):
-		_oval(head, "leaf", m.lock, (.087*i, .177, -.022+.021*i*i),
-				(.084, .103, .202), -.3*i)
-
-
-def _head(head, m, species):
-	_oval(head, "face", m.skin, (0, 0, 0), (.251, .235, .248))
-	_oval(head, "hair", m.hair, (0, .079, .062), (.269, .228, .252))
-	_eyes(head, m, species == "elf")
-	if species == "minotaur":
-		_bull(head, m)
-	elif species == "dwarf":
-		_dwarf(head, m)
-	else:
-		_elf(head, m)
+def _apron(pelvis, m):
+	# A curved bib follows the belly, flares at the hips and hangs clear of the legs.
+	rows = [(-.299, .283, .243), (-.274, .296, .239), (-.18, .291, .234),
+			(-.08, .286, .226), (.054, .269, .222), (.154, .229, .227),
+			(.275, .191, .246), (.355, .18, .242)]
+	vertices, faces = [], []
+	columns = 25
+	for i, (z, width, depth) in enumerate(rows):
+		for j in range(columns):
+			t = 2*j/(columns-1)-1
+			vertices.append((t*width, -depth+.085*t*t+.004*sin(12*t), z+.015*t*t))
+			if i and j:
+				k = i*columns+j
+				faces.append((k-columns-1, k-columns, k, k-1))
+	surface("apron", pelvis, m.slate, vertices, faces)
+	for index in (0, 1, len(rows)-1):
+		edge = vertices[index*columns:(index+1)*columns]
+		strand(pelvis, "binding", m.trim if not index else m.belt, [(*v, .009) for v in edge])
+	for side in (-1, 1):
+		strand(pelvis, "piping", m.belt, [(*vertices[i*columns+(0 if side < 0 else columns-1)], .007)
+			for i in range(len(rows))])
+		shapes.box("pocket", (.174, .027, .146), m.belt, pelvis, (side*.097, -.23, -.084),
+			(0, 0, side*.19), round_=.16)
+		_oval(pelvis, "stud", m.metal, (side*.098, -.249, -.048), (.013, .008, .013))
 
 
 def _body(chest, pelvis, m, species):
 	elf = species == "elf"
-	broad = species in ("dwarf", "minotaur")
-	waist = .196 if elf else .278
-	hips = .215 if elf else .282
-	shoulders = .303 if broad else .26
-	shapes.box("hips", (2*hips, .348, .29), m.slate, pelvis, (0, 0, -.02), round_=.46)
-	shapes.cyl("neck", .144 if broad else .099, .24, m.skin, chest, (0, 0, .551))
-	_sweep(chest, "shirt", m.shirt, [(0, 0, .063, waist), (0, 0, .19, waist),
-			(0, -.013, .36, shoulders), (0, 0, .464, shoulders),
-			(0, 0, .55, .16)], .72)
-	shapes.cyl("belt", waist+.012, .089, m.belt, chest, (0, 0, .091)).scale.y = .79
-	shapes.box("clasp", (.122, .047, .081), m.metal, chest, (0, -.8*waist, .091))
+	waist = .17 if elf else .257
+	shoulders = .242 if elf else .31
+	neck = .08 if elf else .116
+	seat(pelvis, m.slate, waist+.019, .13 if elf else .168)
+	profile("neck", chest, m.skin, [(.46, neck*1.6, .102, 0), (.542, neck, .096, 0),
+		(.597, neck*.91, .091, 0), (.689, neck, .096, 0)])
+	profile("linen", chest, m.shirt, [
+		(.044, waist, waist*.76, 0), (.098, waist, waist*.73, 0),
+		(.124, waist*1.06, waist*.79, 0), (.141, waist, waist*.76, 0),
+		(.169, waist*1.04, waist*.81, 0), (.212, waist, waist*.78, 0),
+		(.246, waist*1.03, waist*.76, -.008), (.31, shoulders*.93, shoulders*.71, -.012), (.386, shoulders, shoulders*.69, -.008),
+		(.443, shoulders*1.02, shoulders*.6, 0), (.512, shoulders*.99, shoulders*.49, 0),
+		(.529, shoulders*.75, .126, 0), (.554, neck, .091, 0)])
+	profile("belt", chest, m.belt, [(.047, waist+.019, waist*.82, 0), (.105, waist+.01, waist*.81, 0)])
+	shapes.box("clasp", (.106, .036, .064), m.metal, chest, (0, -.82*waist, .078))
+	shapes.box("buckle", (.082, .024, .044), m.belt, chest, (0, -.82*waist-.013, .078))
 	if elf:
-		shapes.cyl("tunic", .347, .336, m.shirt, pelvis, (0, 0, -.095), r2=.193).scale.y = .73
-		shapes.cyl("hem", .353, .036, m.belt, pelvis, (0, 0, -.263)).scale.y = .73
-		for i in range(12):
-			a = tau*i/12
-			shapes.sphere("leaf", 1, m.lock, pelvis, (.31*sin(a), -.229*cos(a), -.193),
-					(.062, .021, .072), (-.34, 0, a), seg=12)
+		profile("tunic", pelvis, m.shirt, [(-.291,.319,.238,0),(-.249,.31,.226,0),
+			(-.103,.27,.198,0),(.016,.225,.161,0),(.071,.175,.132,0)])
+		shapes.torus("hem", .319, .012, m.belt, pelvis, (0, 0, -.287), scale=(1,.75,1))
+		for i in range(16):
+			a = tau*i/16
+			strand(pelvis, "leaf", m.lock, [(r*sin(a), -.75*r*cos(a), z, w)
+				for r,z,w in [(.313,-.266,.009),(.307,-.24,.037),(.299,-.21,.029),(.28,-.163,.001)]], .49)
+		for i in range(3):
+			shapes.torus("scarf", .147-.013*i, .033, m.trim, chest, (0, 0, .508+.037*i), (.23, .12*i, 0))
+		strand(chest, "tail", m.trim, [(-.06,-.131,.516,.039),(-.022,-.19,.455,.049),
+			(.046,-.205,.346,.042),(.065,-.191,.239,.032)], .47)
+		return
 	if species == "dwarf":
-		shapes.box("apron", (.47, .061, .676), m.slate, pelvis, (0, -.193, .027))
-		shapes.box("pocket", (.203, .035, .152), m.belt, pelvis, (0, -.23, -.051))
-		shapes.box("hem", (.468, .02, .051), m.trim, pelvis, (0, -.224, -.246))
-	for s in SIDES.values():
-		if broad:
-			shapes.box("braces", (.075, .392, .45), m.belt, chest, (.162*s, 0, .32),
-					(0, .15*s, 0), round_=.46)
-			shapes.box("clip", (.091, .043, .06), m.metal, chest, (.154*s, -.203, .283))
-		if species != "dwarf":
-			_oval(chest, "collar", m.trim, (.087*s, -.114, .494), (.065, .087, .13), s*.83)
-	if elf:
-		shapes.torus("scarf", .151, .048, m.trim, chest, (0, 0, .54), (.23, 0, 0))
-		_oval(chest, "knot", m.trim, (0, -.193, .45), (.063, .056, .054))
-		_oval(chest, "tail", m.trim, (.053, -.21, .36), (.049, .029, .116), -.46)
-
-
-def _arm(arm, forearm, hand, side, m, species):
-	elf = species == "elf"
-	r = {"elf": .084, "dwarf": .123, "minotaur": .135}[species]
-	shapes.capsule("shirt", r, ARM-.06, m.shirt, arm, taper=.88)
-	shapes.cyl("roll", r*1.08, .085, m.shirt, arm, (0, 0, -.265), bevel=.015)
-	if elf:
-		shapes.cyl("sleeve", .122, ARM, m.shirt, forearm, (0, 0, -ARM/2), r2=.073)
-		shapes.cyl("edging", .125, .041, m.lock, forearm, (0, 0, -.306))
+		_apron(pelvis, m)
 	else:
-		shapes.capsule("forearm", r*.94, ARM-.046, m.skin, forearm, taper=.69)
-	_oval(hand, "hand", m.skin, (0, 0, -.022), (r*.76, r*.89, r*1.17))
-	_oval(hand, "thumb", m.skin, (-side*r*.56, -.062, .006), (.04, .043, .064), .32*side)
+		for i in range(4):
+			_oval(chest, "button", m.belt, (0, -.231+.01*abs(i-2), .171+i*.078), (.015,.009,.015))
+	for side in SIDES.values():
+		strand(chest, "braces", m.belt, [(side*x, y, z, .029) for x,y,z in [
+			(.148,-.186,.088),(.151,-.204,.219),(.164,-.221,.351),(.178,-.17,.466),
+			(.183,-.073,.536),(.18,.018,.545),(.17,.158,.461),(.149,.192,.299),(.128,.192,.096)]], .43)
+		_oval(chest, "rivet", m.metal, (side*.164, -.239, .351), (.021,.012,.021))
+		if species == "minotaur":
+			strand(chest, "collar", m.trim, [(side*.046,-.121,.54,.054),
+				(side*.112,-.146,.486,.061),(side*.139,-.201,.413,.003)], .45)
 
 
-def _leg(thigh, shin, foot, m, species):
+def _limbs(parts, suffix, side, m, species):
 	elf = species == "elf"
-	r = .095 if elf else .137
-	shapes.capsule("trousers", r, LEG-.046, m.slate, thigh, taper=.87)
-	shapes.capsule("calf", r*.88, .194, m.slate, shin, taper=.96)
+	width = {"elf": .91, "dwarf": 1.18, "minotaur": 1.37}[species]
+	arm(parts, suffix, side, m.skin, width, .037 if elf else .018)
+	upper = parts["arm_"+suffix]
+	profile("sleeve", upper, m.shirt, [
+		(z, w*width, w*width, 0, -side*.028) for z, w in [
+			(-.299, .078), (-.274, .086), (-.249, .078), (-.221, .09),
+			(-.194, .087), (-.15, .091), (-.103, .096), (-.041, .099),
+			(.004, .099), (.043, .089), (.068, .064), (.076, .023)]])
+	profile("roll", upper, m.shirt, [
+		(z, w*width, w*width, 0, -side*.028) for z, w in [
+			(-.305, .082), (-.298, .095), (-.267, .098), (-.25, .095), (-.244, .082)]])
+	if elf:
+		forearm = parts["sleeve_"+suffix]
+		profile("cuff", forearm, m.shirt, [
+			(-ARM+.031, .092, .093, 0), (-.257, .077, .082, 0), (-.123, .064, .071, 0),
+			(-.025, .067, .071, 0), (.069, .072, .077, 0)])
+		shapes.cyl("edging", .095, .024, m.lock, forearm, (0, 0, -.308))
+	thigh, shin, foot = [parts[key+suffix] for key in ("thigh_", "shin_", "boot_")]
+	trousers(thigh, m.slate, .101 if elf else .139, .081 if elf else .109, -.641)
 	if species == "minotaur":
-		shapes.cyl("cuff", .13, .076, m.slate, shin, (0, 0, -.169), bevel=.014)
-		shapes.capsule("fetlock", .09, .218, m.skin, shin, (0, 0, -.207))
-		for s in SIDES.values():
-			shapes.box("hoof", (.118, .294, .157), m.dark, foot,
-					(.062*s, -.044, .0785-ANKLE), (0, 0, s*.07), round_=.35)
+		profile("fetlock", shin, m.skin, [(-.451, .094, .08, 0), (-.357, .068, .071, .016),
+			(-.306, .077, .084, .018), (-.18, .071, .078, 0)])
+		for sign in (-1, 1):
+			profile("hoof", foot, m.dark, [(z-ANKLE, w, d, y, sign*offset)
+				for z, w, d, y, offset in [(.0,.058,.144,-.055,.064),(.025,.061,.148,-.055,.064),
+					(.073,.057,.136,-.041,.056),(.112,.051,.109,-.02,.049),(.147,.044,.083,0,.043)]])
 	else:
-		shapes.cyl("boot", .092, .285, m.belt, shin, (0, 0, -.297), r2=r*.91)
-		shapes.cyl("cuff", r*.98, .055, m.metal if elf else m.trim, shin, (0, 0, -.167))
-		width = .198 if elf else .245
-		shapes.box("toe", (width, .337, .17), m.belt, foot, (0, -.049, -.007), round_=.44)
-		shapes.box("sole", (width, .344, .052), m.dark, foot, (0, -.049, .026-ANKLE))
+		boot(foot, m.belt, m.dark, m.metal if elf else m.trim, .088 if elf else .105, .241)
 
 
 def dress(parts, kit, species):
 	m = Palette(kit, species)
-	_head(parts["head"], m, species)
+	if species == "minotaur":
+		_bull(parts["head"], m)
+	else:
+		human_head(parts["head"], m, species)
 	_body(parts["chest"], parts["pelvis"], m, species)
 	for suffix, side in SIDES.items():
-		_leg(parts["thigh_"+suffix], parts["shin_"+suffix], parts["boot_"+suffix], m, species)
-		_arm(parts["arm_"+suffix], parts["sleeve_"+suffix], parts["glove_"+suffix], side, m, species)
-
+		_limbs(parts, suffix, side, m, species)

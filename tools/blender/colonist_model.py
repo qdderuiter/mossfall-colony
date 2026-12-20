@@ -149,15 +149,21 @@ def _skin(rig, name, parts):
 			for modifier in list(piece.modifiers):
 				if modifier.type == "SUBSURF":
 					piece.modifiers.remove(modifier)
-			group = piece.vertex_groups.new(name=pivot["joint"])
-			group.add(range(len(piece.data.vertices)), 1.0, "REPLACE")
-			_paint(piece)
+			# Continuous skin spans two joints. Rigid accessories follow their parent.
+			if not piece.vertex_groups:
+				group = piece.vertex_groups.new(name=pivot["joint"])
+				group.add(range(len(piece.data.vertices)), 1.0, "REPLACE")
+			if not piece.data.color_attributes:
+				_paint(piece)
 			piece.select_set(True)
 	bpy.ops.object.convert(target="MESH")
 	bpy.ops.object.join()
 	# Joining into an empty mesh leaves the active colour unset. Godot reads COLOR_0.
 	mesh.data.color_attributes.active_color_index = 0
 	mesh.data.color_attributes.render_color_index = 0
+	if name not in ("suit", "pick_axe"):
+		from settler_forms import shade_folds
+		shade_folds(mesh.data)
 	mesh.parent = rig
 	mesh.modifiers.new("explorer", "ARMATURE").object = rig
 	for pivot in parts:
@@ -191,6 +197,9 @@ def build(species=None):
 		for suffix, side in SIDES.items():
 			_leg(parts["thigh_" + suffix], parts["shin_" + suffix], parts["boot_" + suffix], side, m)
 			_arm(parts["arm_" + suffix], parts["sleeve_" + suffix], parts["glove_" + suffix], side, m)
+	if species:
+		from settler_forms import unify
+		unify(parts, species == "orc")
 	pick = parts.pop("pick")
 	_pick(pick, m)
 	_skin(rig, species or "suit", parts.values())

@@ -444,8 +444,8 @@ func _check_species(reference: AnimationPlayer, habitat_slots: int) -> void:
 			check(mesh.skin != null, id + " follows the colonist armature")
 			if mesh.name.begins_with(StopgapViews.PICK_PREFIX):
 				continue
-			# The bind mesh is in footprint space. Apply scale without adding the pelvis offset twice.
-			var box: AABB = Transform3D(mesh.global_basis, Vector3.ZERO) * mesh.mesh.get_aabb()
+			# The GLB bakes species scale into the bind mesh in footprint space.
+			var box: AABB = mesh.mesh.get_aabb()
 			sizes[id] = box.size
 			check(absf(box.position.y) < JOINT_TOLERANCE and absf(box.get_center().x) < JOINT_TOLERANCE
 				and box.size.x < Space.CELL_M, id + " stands on the centred footprint and fits one cell")

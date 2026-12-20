@@ -51,9 +51,10 @@ func _ready() -> void:
 		names.fill("colonist")
 	else:
 		names = GROUPS[group]
-	_build_environment(args.get("time", "day") == "dusk")
 	var cols := HEADINGS if headings else mini(names.size(), 3 if group == "props" else 5)
-	var spacing := SUIT_SPACING if presets else SPACING
+	var species: bool = not names.is_empty() and names[0] in Characters.SETTLER_SPECIES
+	var spacing := SUIT_SPACING if presets or species else SPACING
+	_build_environment(args.get("time", "day") == "dusk", species)
 	if "habitat_lodge" in names or args.has("homes"):
 		spacing = HOME_SPACING
 	var rows := ceili(names.size() / float(cols))
@@ -94,7 +95,7 @@ func _ready() -> void:
 	cam.far = 200.0
 	var pitch := float(args.get("pitch", SUIT_PITCH if presets else PITCH))  # 0 = elevations, 90 = top view
 	cam.rotation_degrees = Vector3(-pitch, 0, 0)
-	cam.position = Vector3(0, 0.9 if presets else 0.5, 0) + cam.basis.z * 40.0
+	cam.position = Vector3(0, 1.1 if species else (0.9 if presets else 0.5), 0) + cam.basis.z * 40.0
 	add_child(cam)
 	cam.current = true
 	DisplayServer.window_set_size(Vector2i(1600, 900))
@@ -155,9 +156,9 @@ func _sample(m: Node3D, clip: String, seconds: float) -> void:
 		ap.pause()  # keep the requested sample through warm-up
 
 
-func _build_environment(dusk: bool) -> void:
+func _build_environment(dusk: bool, species: bool) -> void:
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-14.0 if dusk else -52.0, -135.0, 0.0)
+	sun.rotation_degrees = Vector3(-14.0 if dusk else -52.0, 45.0 if species else -135.0, 0.0)
 	sun.light_color = Color(1.0, 0.62, 0.4) if dusk else Color(1.0, 0.95, 0.85)
 	sun.light_energy = 1.3 if dusk else 1.1
 	sun.shadow_enabled = true
