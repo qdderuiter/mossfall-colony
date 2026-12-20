@@ -17,6 +17,7 @@ const GROUPS := {
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
 	"trees": ["tree_jungle", "tree_palm", "tree_golden", "tree_jungle_lod", "tree_palm_lod", "tree_golden_lod"],
 	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked"],
+	"props": ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"],
 }
 const HOME_SPACING := 4.6  # allow for the three-cell Lodge
 const SPACING := 3.2  # metres between models
@@ -58,7 +59,7 @@ func _ready() -> void:
 	else:
 		names = GROUPS[group]
 	_build_environment(args.get("time", "day") == "dusk")
-	var cols := HEADINGS if headings else mini(names.size(), 5)
+	var cols := HEADINGS if headings else mini(names.size(), 3 if group == "props" else 5)
 	var spacing := SUIT_SPACING if presets else SPACING
 	if "habitat_lodge" in names or args.has("homes"):
 		spacing = HOME_SPACING
@@ -131,7 +132,7 @@ func _path_for(n: String) -> String:
 		return "res://assets/models/trees/%s.glb" % n
 	if n in SETTLERS or n in ["colonist", "buddy_bot"]:
 		return "res://assets/models/characters/%s.glb" % n
-	if n.trim_suffix("_lod") in (GROUPS.buildings as Array):
+	if n in GROUPS.props or n.trim_suffix("_lod") in (GROUPS.buildings as Array):
 		return "res://assets/models/buildings/%s.glb" % n
 	return "res://assets/models/deposits/%s.glb" % n
 

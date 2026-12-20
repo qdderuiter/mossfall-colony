@@ -162,7 +162,7 @@ func _ready() -> void:
 		_demo_hand_off(main)
 	if args.has("pickups"):
 		_spawn_test_pickups(main, int(args.pickups))
-	# homes=base|tiers previews the static assets before the gameplay hookup.
+	# homes=base|tiers previews the static assets before the gameplay hookup. props=1 stages the six props in front.
 	if args.has("homes"):
 		var player: Player = main.get_node("Logic/Objects/Player1")
 		var centre: Vector2 = main.world.center_of(main.world.gen.spawn_cell + HOME_ROW)
@@ -178,6 +178,15 @@ func _ready() -> void:
 				var tier := Buildings.def(homes[i])
 				home.scale = tier.get("model_scale", Vector3.ONE)
 				StopgapViews._tint_model(home, tier.get("tint", Color.WHITE))
+		if args.get("props", "0") == "1":
+			const PROPS := ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
+			const ROW_OFFSET := 2.0  # cells south of the homes, clear of the porches
+			for i in PROPS.size():
+				var prop := ModelLoader.instance("res://assets/models/buildings/%s.glb" % PROPS[i])
+				main.add_child(prop)
+				var offset := Vector2(i - (PROPS.size() - 1) / 2.0, ROW_OFFSET)
+				var pos := centre + offset * World.TILE
+				prop.position = Space.to_3d(pos, main.world.terrain_view.height_at_px(pos))
 	if args.has("lineup"):
 		_settler_lineup(main)
 	_demo_gear(main)
