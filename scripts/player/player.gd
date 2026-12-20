@@ -21,6 +21,7 @@ const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can p
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
+const CHOP_TOOL := "tool"  # gear slot whose tool fells trees: the pick every colonist carries
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
 const SWING_IMPACT := 5.5 / 8.0  # phase of the "mine" clip where the pick hits (colonist_motion.py)
@@ -606,6 +607,8 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 	if not world.gen.in_bounds(c) or world.gen.is_water(c) or world.building_at(c) != null:
 		return false
 	var rule := Buildings.place_rule(placing_id)
+	if world.forestry.saplings.has(c):
+		return false
 	if world.gen.deposits.has(c):
 		var tree := Items.is_tree(world.gen.deposits[c].type)
 		return rule == "deposit" and not tree or rule == "zone_vein" and not tree
@@ -651,7 +654,9 @@ func _unhandled_input(event: InputEvent) -> void:
 ## (the crash pod stays). One undo step.
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
-	if b and Buildings.is_fixed(b.id):
+if b == null and world.forestry.saplings.has(cell):
+		_take_sapling(cell)
+	elif b and Buildings.is_fixed(b.id):
 		message.emit("The %s stays" % b.display_name().to_lower())
 	elif b:
 		var state := b.to_save()
@@ -883,7 +888,29 @@ func can_mine_target() -> bool:
 		or world.building_at(target_cell) != null or world.forage.can_pick(target_cell)
 
 
+## Digs the sapling at `cell` back up, so a badly placed one never blocks building.
+func _take_sapling(cell: Vector2i) -> void:
+	if inventory.add(Forestry.SAPLING_ITEM) != 0:
+		message.emit("Inventory full")
+		return
+	world.forestry.take(cell)
+	message.emit("Dug up the sapling")
+
+
+## Plants a carried sapling on the target cell. False when there is none or the ground does not take it.
+func plant_sapling() -> bool:
+	if world == null or inventory.count(Forestry.SAPLING_ITEM) == 0 or not world.forestry.can_plant(target_cell):
+		return false
+	inventory.remove(Forestry.SAPLING_ITEM, 1)
+	world.forestry.plant(target_cell)
+	message.emit("Planted a sapling")
+	return true
+
+
 func _process_use(delta: float) -> void:
+	if Input.is_action_just_pressed(_prefix + "use") and plant_sapling():
+		mine_progress = 0.0
+		return
 	if not Input.is_action_pressed(_prefix + "use") or not can_mine_target():
 		mine_progress = 0.0
 		return
@@ -891,6 +918,10 @@ func _process_use(delta: float) -> void:
 		_process_pick(delta)
 		return
 	var deposit := world.deposit_at(target_cell)
+	var tree: bool = not deposit.is_empty() and Items.is_tree(deposit.type)
+	if tree and not gear.has(CHOP_TOOL):
+		mine_progress = 0.0
+		return
 	var item: String = "water" if deposit.is_empty() else Items.DEPOSITS[deposit.type].item
 	if not inventory.can_add(item):
 		mine_progress = 0.0
@@ -911,6 +942,8 @@ func _process_use(delta: float) -> void:
 		var dropped := world.hit_deposit(target_cell)
 		if dropped != "":
 			_spawn_pickup(dropped, world.center_of(target_cell))
+		if tree and world.deposit_at(target_cell).is_empty() and world.forestry.roll_sapling():
+			_spawn_pickup(Forestry.SAPLING_ITEM, world.center_of(target_cell))
 
 
 ## Holding use on a ripe wild plant picks it by hand, straight into the inventory.
