@@ -93,6 +93,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## True while a player has the build panel, a placement, a recipe panel or the colony log, a HUD panel or the catch card up:
 ## Esc closes those first.
 func _something_open() -> bool:
+	if GameSession.typing:
+		return true
 	for p in get_tree().get_nodes_in_group("players"):
 		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open:
 			return true

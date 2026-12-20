@@ -161,7 +161,7 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if GameSession.menu_open:
+	if GameSession.menu_open or GameSession.typing:
 		return
 	if event.is_action_pressed("quick_save"):
 		autosave()

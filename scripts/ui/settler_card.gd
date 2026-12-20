@@ -8,6 +8,7 @@ extends GlassPanel
 
 signal accepted
 signal waited
+signal settler_renamed(new_name: String)
 
 const WIDTH := 360.0
 const PORTRAIT := Vector2(96, 96)
@@ -27,6 +28,8 @@ const BAR_HEIGHT := 12.0
 var settler: Settler
 var need_bars := {}  # bar name -> NeedBar, only on a resident's card
 var reason_labels: Array[Label] = []
+var name_input: LineEdit
+var _editing_name := false
 var _reason_box: HFlowContainer
 var _box: VBoxContainer
 
@@ -49,8 +52,48 @@ func open(s: Settler) -> void:
 
 
 func close() -> void:
+	_stop_editing_name()
 	visible = false
 	settler = null
+
+
+func begin_rename() -> void:
+	if settler == null:
+		return
+	_editing_name = true
+	_rebuild()
+	if is_instance_valid(name_input):
+		name_input.grab_focus.call_deferred()
+		name_input.select_all.call_deferred()
+
+
+func confirm_rename(raw: String) -> String:
+	if settler == null:
+		return ""
+	var cleaned := Characters.sanitize_name(raw, settler.settler_name)
+	settler.settler_name = cleaned
+	_stop_editing_name()
+	_rebuild()
+	settler_renamed.emit(cleaned)
+	return cleaned
+
+
+func cancel_rename() -> void:
+	_stop_editing_name()
+	_rebuild()
+
+
+func _stop_editing_name() -> void:
+	if _editing_name:
+		_editing_name = false
+		GameSession.typing = false
+	name_input = null
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _editing_name and event.is_action_pressed("p1_cancel"):
+		cancel_rename()
+		get_viewport().set_input_as_handled()
 
 
 ## One need as a bar, red when empty through to green when full.
@@ -118,7 +161,49 @@ func _rebuild() -> void:
 	var title := VBoxContainer.new()
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	title.add_child(MenuTheme.label(settler.settler_name, NAME_SIZE, MenuTheme.SUN, 3, 0.4))
+	if _editing_name:
+		name_input = LineEdit.new()
+		name_input.name = "SettlerNameInput"
+		name_input.max_length = Characters.MAX_NAME_LEN
+		name_input.text = settler.settler_name
+		name_input.custom_minimum_size = Vector2(150, 32)
+		name_input.add_theme_font_size_override("font_size", 18)
+		name_input.add_theme_color_override("font_color", MenuTheme.TEXT)
+		var edit_box := StyleBoxFlat.new()
+		edit_box.bg_color = Color(0.06, 0.09, 0.14, 0.92)
+		edit_box.border_color = MenuTheme.SUN
+		edit_box.set_border_width_all(1)
+		edit_box.set_corner_radius_all(6)
+		edit_box.content_margin_left = 8.0
+		edit_box.content_margin_right = 8.0
+		name_input.add_theme_stylebox_override("normal", edit_box)
+		name_input.add_theme_stylebox_override("focus", edit_box)
+		name_input.text_submitted.connect(func(t: String) -> void: confirm_rename(t))
+		name_input.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE:
+				cancel_rename()
+				accept_event())
+		name_input.focus_entered.connect(func() -> void: GameSession.typing = true)
+		name_input.focus_exited.connect(func() -> void: GameSession.typing = false)
+		title.add_child(name_input)
+		GameSession.typing = true
+	else:
+		name_input = null
+		var name_row := HBoxContainer.new()
+		name_row.add_theme_constant_override("separation", 6)
+		name_row.add_child(MenuTheme.label(settler.settler_name, NAME_SIZE, MenuTheme.SUN, 3, 0.4))
+		var rename_btn := Button.new()
+		rename_btn.name = "RenameButton"
+		rename_btn.text = "✎"
+		rename_btn.tooltip_text = "Rename settler"
+		rename_btn.flat = true
+		rename_btn.custom_minimum_size = Vector2(26, 26)
+		rename_btn.add_theme_font_size_override("font_size", 16)
+		rename_btn.add_theme_color_override("font_color", MenuTheme.DIM)
+		rename_btn.add_theme_color_override("font_hover_color", MenuTheme.SUN)
+		rename_btn.pressed.connect(begin_rename)
+		name_row.add_child(rename_btn)
+		title.add_child(name_row)
 	title.add_child(MenuTheme.label("Likes: " + SettlerTraits.LIKES.get(settler.like, settler.like), TEXT_SIZE, MenuTheme.DIM, 1))
 	head.add_child(title)
 	var close_btn := Button.new()
