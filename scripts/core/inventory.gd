@@ -135,10 +135,13 @@ func sort() -> void:
 	var ids := totals.keys()
 	ids.sort_custom(_sorts_before)
 	var sorted: Array = []
-	for id: String in ids:
+	for i in ids.size():
+		var id: String = ids[i]
 		var left: int = totals[id]
 		while left > 0:
-			var put := mini(left, STACK_MAX)
+			# A bad save can hold more than the slots fit; the item's last free slot then takes the rest.
+			var free := slots.size() - sorted.size() - (ids.size() - i - 1)
+			var put := left if free == 1 else mini(left, STACK_MAX)
 			sorted.append({"id": id, "count": put})
 			left -= put
 	sorted.resize(slots.size())

@@ -49,6 +49,17 @@ func _test_sort() -> void:
 	]
 	check(inv.slots == expected and reversed.slots == expected, "sort is deterministic: category then name, any start order")
 	var emits := [0]
+	var unsorted := Inventory.new(2)
+	unsorted.slots[1] = {"id": "regolith", "count": 1}
+	unsorted.changed.connect(func() -> void: emits[0] += 1)
+	unsorted.sort()
+	check(emits[0] == 1, "a sort that moves stacks emits changed once")
+	var oversized := Inventory.new(3)
+	oversized.from_save([{"id": "regolith", "count": 120}, null, {"id": "glass", "count": 60}])
+	oversized.sort()
+	check(oversized.slots == [{"id": "regolith", "count": 50}, {"id": "regolith", "count": 70}, {"id": "glass", "count": 60}],
+		"sort keeps every unit of oversized stacks from a bad save")
+	emits[0] = 0
 	inv.changed.connect(func() -> void: emits[0] += 1)
 	inv.sort()
 	check(inv.slots == expected and emits[0] == 0, "sort is idempotent: a second sort changes nothing")
@@ -59,6 +70,8 @@ func _test_move_stack() -> void:
 	var bag := Inventory.new(3)
 	var box := Inventory.new(2)
 	bag.add("regolith", 45)
+	check(bag.move_stack(0, 10, bag) == 0 and bag.slots == [{"id": "regolith", "count": 45}, null, null],
+		"a move within one inventory needs a target slot")
 	check(bag.move_stack(0, Inventory.half_of(45), box) == 23 and bag.count("regolith") == 22 and box.count("regolith") == 23,
 		"half a stack of 45 moves 23 to storage")
 	check(bag.move_stack(0, 1, bag, 2) == 1 and bag.slots[2] == {"id": "regolith", "count": 1}, "one item moves to an empty slot")
