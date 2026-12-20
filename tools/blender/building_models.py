@@ -669,7 +669,7 @@ def _habitat(k):
 
 
 def _bulletin_board(k):
-	# Two cells across, one deep (2.94 x 1.47 m), 1.94 m high. Exposed timber per #264.
+	# One cell across, two deep (1.47 x 2.94 m), 1.94 m high. Exposed timber per #264.
 	timber = k.mat("timber", WOOD, 0.6)
 	trim = k.finish("iron", CHARCOAL)
 	cap = k.finish("post_cap", ORANGE)
@@ -692,6 +692,11 @@ def _bulletin_board(k):
 		note = k.box(f"note_{slot}", (0.49, 0.05, 0.64), (x, -0.11, 1.10), paper, bevel=0.005)
 		pin = k.sphere("pin", 0.085, (x, -0.16, 1.39), k.mat(f"pin_{slot}", color), seg=10)
 		_batch(k, note, pin)
+
+	# Turn the assembled board to face -X so the long edge follows Godot Z.
+	for part in k.objs:
+		part.location.x, part.location.y = part.location.y, -part.location.x
+		part.rotation_euler.z -= math.pi / 2
 
 
 def _signal_spire(k):
