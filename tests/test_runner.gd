@@ -189,6 +189,7 @@ func _run_tiers(tier: String) -> bool:
 		await _test_pause_menu()
 		await _test_menus()
 		await _test_drone_controls()
+		await _test_drone_range_overlay()
 		await _test_rain_and_fog()
 		await _test_wind_turbine()
 		await _test_build_menu_model()
@@ -5452,6 +5453,47 @@ func _test_drone_rotors() -> void:
 
 
 ## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.
+## Issue #448: the Z overlay shows what each drone hub reaches.
+func _test_drone_range_overlay() -> void:
+	print("Drone range overlay")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var tv: TerrainView = world.terrain_view
+	var hubs: Array[DroneHub] = []
+	for offset: Vector2i in [Vector2i.ZERO, Vector2i(8, 0)]:  # 8 cells apart, so the two ranges overlap
+		var c := _spot_near(world, "drone_hub", world.gen.spawn_cell + offset)
+		hubs.append(world.place_building("drone_hub", c) as DroneHub)
+	var near := world.place_building("crate", _spot_near(world, "crate", hubs[0].cell))
+	var far := world.place_building("crate", _spot_near(world, "crate", hubs[0].cell + Vector2i(-25, 0)))
+	var ranges: DroneRangeView = main.views.find_child("DroneRangeView", false, false)
+	tv.zone_overlay_user = true
+	tv._process(1.0)
+	ranges._process(0.0)
+
+	var probe := Building.new()
+	var exact := true
+	for y in WorldGen.SIZE:
+		for x in WorldGen.SIZE:
+			probe.cell = Vector2i(x, y)
+			var accepted := hubs.any(func(h: DroneHub) -> bool: return h.in_range(probe))
+			exact = exact and (tv.range_img.get_pixel(x, y).a > 0.0) == accepted
+	probe.free()
+	var inner_edge := Vector2i(hubs[1].cell.x - DroneHub.RADIUS, hubs[1].cell.y)  # hub 2's outline inside hub 1's range
+	var outline := tv.range_img.get_pixelv(inner_edge).a
+	var fill := tv.range_img.get_pixelv(hubs[0].cell).a
+	check(exact, "the drawn ranges cover exactly the cells DroneHub.in_range accepts")
+	var tint := func(b: Building) -> Material: return ModelLoader.mesh_instances(main.views._buildings[b])[0].material_overlay
+	check(tint.call(near) != null and tint.call(far) == null and tint.call(hubs[0]) != tint.call(near),
+		"a crate in range is tinted, one outside every range is not, and hubs stand out")
+	tv.zone_overlay_user = false
+	tv._process(1.0)
+	ranges._process(0.0)
+	check(tv.material.get_shader_parameter("zone_overlay") == 0.0 and tint.call(near) == null and outline > fill,
+		"Z off hides the range overlay; with it on, an outline stays visible inside an overlapping range")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 func _test_drone_controls() -> void:
 	print("Drone logistics controls")
 	var main := await _fresh_run()
