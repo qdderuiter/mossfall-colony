@@ -225,11 +225,48 @@ func _test_beacon_model() -> void:
 	crate.free()
 
 
+func _test_hand_scanner() -> void:
+	const DRAW_BUDGET := 1.5
+	const PULSE_SIZE := 512
+	const INNER_RADIUS := 0.56
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved scanner mockup is present")
+	var scanner := ModelLoader.instance("res://assets/models/items/hand_scanner.glb")
+	add_child(scanner)
+	var stats := _lod_stats(scanner)
+	var bounds: AABB = stats.bounds
+	var grip := scanner.find_child("anchor_grip", true, false) as Node3D
+	var pulse := scanner.find_child("anchor_pulse", true, false) as Node3D
+	var lens := scanner.find_child("emit_scanner", true, false) as MeshInstance3D
+	check(lens != null and stats.features.has("emit_scanner"), "scanner loads with emissive lens and display")
+	check(grip != null and pulse != null and bounds.has_point(grip.global_position)
+		and grip.global_position.y < pulse.global_position.y and is_equal_approx(pulse.global_position.z, bounds.end.z),
+		"scanner grip sits below the forward pulse anchor")
+	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+		and is_zero_approx(bounds.get_center().z) and bounds.get_longest_axis_size() < Space.CELL_M,
+		"hand scanner stands centred on the ground within one cell")
+	scanner.free()
+	var rod := ModelLoader.instance("res://assets/models/items/fishing_rod.glb")
+	add_child(rod)
+	check(stats.slots <= DRAW_BUDGET * _lod_stats(rod).slots, "scanner draw surfaces stay within 1.5x the fishing rod")
+	rod.free()
+	var texture := load("res://assets/models/items/pulse_ring.png") as Texture2D
+	check(texture != null and texture.get_size() == Vector2.ONE * PULSE_SIZE, "pulse decal loads at 512 square")
+	if texture != null:
+		var image := texture.get_image()
+		if image.is_compressed():
+			image.decompress()
+		var centre := PULSE_SIZE / 2
+		var ring := centre + roundi(centre * INNER_RADIUS)
+		check(image.get_pixel(centre, centre).a == 0 and image.get_pixel(0, 0).a == 0
+			and image.get_pixel(ring, centre).a > 0.9, "pulse ring has a bright core and clear centre and corners")
+
+
 func _test_models() -> void:
 	_test_fishing_models()
 	_test_bulletin_board()
 	_test_wind_turbine_model()
 	_test_beacon_model()
+	_test_hand_scanner()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)

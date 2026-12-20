@@ -1,0 +1,85 @@
+"""Hand scanner and transparent pulse decal from mockup 238. Dimensions in metres."""
+import math
+from pathlib import Path
+
+import bpy
+import numpy as np
+
+from building_models import CHARCOAL, IVORY, ORANGE, Kit, _batch
+
+PULSE_SIZE = 512
+INNER_RADIUS = 0.56
+OUTER_RADIUS = 0.92
+GRIP = (0, 0.12, 0.25)
+LEAN = math.radians(16)
+LENS_Y = -0.39
+BARREL_Z = 0.57
+
+
+def _pulse(path):
+	# Sample pixel centres in a unit disc so a decal can scale to either scan range.
+	axis = (np.arange(PULSE_SIZE) + 0.5) * 2 / PULSE_SIZE - 1
+	radius = np.hypot(axis[:, None], axis)
+	angle = np.arctan2(axis[:, None], axis)
+	# A broken outer echo surrounds the brighter, continuous targeting circle.
+	arcs = np.clip(14 * (0.96 - np.cos(4 * angle)), 0, 1)
+	core = np.clip(1.5 - abs(radius - INNER_RADIUS) * 90, 0, 1)
+	echo = np.clip(1.5 - abs(radius - OUTER_RADIUS) * 35, 0, 1)
+	halo = 0.26 * np.exp(-((radius - INNER_RADIUS) / 0.08) ** 2)
+	pixels = np.empty((PULSE_SIZE, PULSE_SIZE, 4), dtype=np.float32)
+	pixels[:, :, :3] = (0.025, 0.84, 1)
+	pixels[:, :, 3] = np.minimum(1, core + halo + 0.55 * echo * arcs)
+	image = bpy.data.images.new("pulse_ring", PULSE_SIZE, PULSE_SIZE, alpha=True)
+	image.pixels.foreach_set(pixels.ravel())
+	image.filepath_raw = str(path)
+	image.file_format = "PNG"
+	image.save()
+
+
+def _batch_scanner(k, anchor, details):
+	# A single chamfer reads at item scale. Keep broader highlights on the housing.
+	for part in [anchor, *details]:
+		for modifier in part.modifiers:
+			if modifier.type == "BEVEL":
+				modifier.segments = 2 if part.name in ("housing", "grip", "nose") else 1
+	_batch(k, anchor, *details)
+
+
+def export(path):
+	k = Kit()
+	hull = k.finish("ivory", IVORY)
+	dark = k.finish("charcoal", CHARCOAL)
+	trim = k.finish("orange", ORANGE)
+	light = k.mat("emit_scanner", (0.12, 0.88, 1.0), rough=0.3, emit=2.2)
+	base = k.box("hand_scanner_body", (0.27, 0.26, 0.08), (0, 0.18, 0.04), dark)
+	k.box("heel", (0.28, 0.27, 0.06), (0, 0.18, 0.096), trim)
+	k.box("grip", (0.23, 0.21, 0.42), GRIP, hull, (LEAN, 0, 0), bevel=0.035)
+	k.box("rubber", (0.242, 0.15, 0.33), GRIP, dark, (LEAN, 0, 0))
+	for offset in (-0.08, 0, 0.08):
+		# Follow the tilted spine along the back of the handle.
+		y = GRIP[1] + 0.1 - offset * math.tan(LEAN)
+		k.box("rib", (0.19, 0.045, 0.06), (0, y, GRIP[2] + offset), trim, (LEAN, 0, 0))
+	k.box("rail", (0.33, 0.62, 0.18), (0, 0.08, 0.495), dark, bevel=0.04)
+	# Match the lens extent at the rear to centre the footprint.
+	k.box("backplate", (0.32, 0.06, 0.235), (0, -LENS_Y - 0.03, BARREL_Z), dark)
+	k.box("housing", (0.36, 0.63, 0.27), (0, 0.06, BARREL_Z), hull, bevel=0.05)
+	for y, length in ((-0.14, 0.13), (0.22, 0.21)):
+		k.box("side_key", (0.37, length, 0.075), (0, y, 0.545), trim)
+	k.box("band", (0.34, 0.07, 0.245), (0, -0.26, BARREL_Z), trim)
+	k.box("nose", (0.32, 0.1, 0.23), (0, -0.325, BARREL_Z), hull)
+	k.box("rim", (0.285, 0.06, 0.185), (0, -0.35, BARREL_Z), dark)
+	k.box("switch", (0.115, 0.08, 0.045), (0, -0.17, 0.71), dark)
+	k.box("screen", (0.28, 0.34, 0.055), (0, 0.09, 0.707), dark)
+	_batch_scanner(k, base, k.objs[1:])
+
+	lens = k.box("emit_scanner", (0.2, 0.04, 0.085), (0, LENS_Y + 0.02, BARREL_Z), light)
+	k.torus("target", 0.05, 0.009, (0, 0.09, 0.736), light)
+	for x in (-0.09, 0.09):
+		for y in (-0.01, 0.19):
+			k.box("reticle", (0.05, 0.016, 0.012), (x, y, 0.737), light)
+			k.box("reticle", (0.016, 0.045, 0.012), (x, y + math.copysign(0.028, 0.09 - y), 0.737), light)
+	_batch_scanner(k, lens, k.objs[2:])
+	k.empty("anchor_grip", GRIP)
+	k.empty("anchor_pulse", (0, LENS_Y, BARREL_Z))
+	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_animations=False)
+	_pulse(Path(path).with_name("pulse_ring.png"))
