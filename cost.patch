@@ -1,0 +1,65 @@
+diff --git a/tests/perf_report.gd b/tests/perf_report.gd
+index f8d16c6..5598dc2 100644
+--- a/tests/perf_report.gd
++++ b/tests/perf_report.gd
+@@ -4,6 +4,7 @@ extends Node
+ ## calls and memory):
+ ##   godot --headless --path . res://tests/perf_report.tscn -- seed=42 [out=/tmp/perf.json] [colony=1]
+ ## meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
++## model=buildings/drone isolates one asset in a fixed camera for rendered draw comparisons.
+ ## tests/screenshot.gd calls PerfReport.collect() with perf=1 for the real Forward+ numbers (lavapipe).
+ 
+ const MONITORS := {
+@@ -47,9 +48,18 @@ func _ready() -> void:
+ 			var far := load(MODEL_PATH % (model + "_lod")) as PackedScene
+ 			far.take_over_path(MODEL_PATH % model)
+ 			_far_scenes.append(far)
+-	var main: Node = load("res://scenes/main.tscn").instantiate()
+-	main.world_seed = int(args.get("seed", "42"))
+-	add_child(main)
++	var main: Node
++	if args.has("model"):
++		main = ModelLoader.instance(MODEL_PATH % args.model)
++		add_child(main)
++		var camera := Camera3D.new()
++		camera.position = Vector3(0, 3, 4)
++		add_child(camera)
++		camera.look_at(Vector3.ZERO)
++	else:
++		main = load("res://scenes/main.tscn").instantiate()
++		main.world_seed = int(args.get("seed", "42"))
++		add_child(main)
+ 	var batch := {}
+ 	if args.get("meadow") == "1":
+ 		await get_tree().process_frame
+@@ -98,7 +108,7 @@ func _focus_meadow(main: Node) -> Dictionary:
+ ## Counts and monitors for a running main scene. `frame_ms` (optional) is the measured average frame time.
+ static func collect(main: Node, frame_ms := -1.0) -> Dictionary:
+ 	var tree := main.get_tree()
+-	var out := {"seed": main.world_seed, "renderer": str(ProjectSettings.get_setting("rendering/renderer/rendering_method")),
++	var out := {"seed": main.get("world_seed"), "renderer": str(ProjectSettings.get_setting("rendering/renderer/rendering_method")),
+ 		"adapter": RenderingServer.get_video_adapter_name(), "scene_nodes": count_nodes(main)}
+ 	if frame_ms >= 0.0:
+ 		out["frame_ms_avg"] = frame_ms
+@@ -120,6 +130,7 @@ static func collect(main: Node, frame_ms := -1.0) -> Dictionary:
+ 		multi["instances"] += (mmi as MultiMeshInstance3D).multimesh.instance_count
+ 	out["multimesh"] = multi
+ 	var meshes := 0
++	var materials := {}
+ 	var tris := 0
+ 	for mi in main.find_children("*", "MeshInstance3D", true, false):
+ 		var inst := mi as MeshInstance3D
+@@ -127,11 +138,13 @@ static func collect(main: Node, frame_ms := -1.0) -> Dictionary:
+ 			continue
+ 		meshes += 1
+ 		for s in inst.mesh.get_surface_count():
++			materials[inst.get_active_material(s)] = true
+ 			var arrays := inst.mesh.surface_get_arrays(s)
+ 			var idx: Variant = arrays[Mesh.ARRAY_INDEX]
+ 			var verts: Variant = arrays[Mesh.ARRAY_VERTEX]
+ 			tris += (idx.size() if idx != null and idx.size() > 0 else (verts.size() if verts != null else 0)) / 3
+ 	out["mesh_instances"] = meshes
++	out["materials"] = materials.size()
+ 	out["mesh_triangles_cpu"] = tris
+ 	var views: Variant = main.get("views")
+ 	var world: World = main.get("world")
