@@ -114,6 +114,8 @@ func _ready() -> void:
 
 
 func _path_for(n: String) -> String:
+	if n.begins_with("pod_"):
+		return "res://assets/models/cinematic/%s.glb" % n
 	if n in GROUPS.items:
 		return "res://assets/models/items/%s.glb" % n
 	if n.begins_with("tree_") or n.begins_with("palm_"):
@@ -126,6 +128,8 @@ func _path_for(n: String) -> String:
 
 
 func _post(m: Node3D, n: String) -> void:
+	if n.begins_with("pod_") and args.has("anim"):
+		_sample(m, args.anim, float(args.get("t", "0.0")))
 	if n == "buddy_bot":
 		_sample(m, args.get("anim", "happy"), float(args.get("t", "0.2")))
 	if n == "colonist":

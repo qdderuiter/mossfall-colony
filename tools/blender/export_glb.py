@@ -7,6 +7,7 @@ the front of a model faces +Z (toward the camera). Cycles bakes colour + normal 
 material group (decimated) for vegetation. Minerals use flat facets with vertex colours.
 Buildings and the colonist keep plain Principled materials.
 
+Use --asset pods for the intro and the matching gameplay crash pod.
 Use --asset lods after exporting the near models.
 Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
@@ -267,6 +268,22 @@ def _building(name):
 	building_models.export(name, _out("buildings", name), _export_plain)
 
 
+def _pod(state):
+	import shutil
+	import building_models
+	import pod_models
+
+	if state == "pod_crashed":
+		# Export once so the last cinematic frame and the spawned building cannot drift.
+		building_models.build("crash_pod")
+		path = _out("buildings", "crash_pod")
+		pod_models.export(path)
+		shutil.copyfile(path, _out("cinematic", state))
+	else:
+		pod_models.build(building_models.Kit(), state)
+		pod_models.export(_out("cinematic", state))
+
+
 def _export_plain(objs, path):
 	bpy.ops.object.select_all(action="DESELECT")
 	for o in objs:
@@ -281,6 +298,12 @@ BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "cras
 	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "power_unlinked"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
+
+PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
+for _state in PODS:
+	ASSETS[_state] = lambda state=_state: _pod(state)
+ASSETS["crash_pod"] = ASSETS["pod_crashed"]
+
 
 def export_stones(kind):
 	from meadow_stones import stone_model
@@ -305,6 +328,7 @@ for _category, _models in model_lods.RATIOS.items():
 		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
 
 GROUPS = {
+	"pods": PODS,
 	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
 	"meadow": list(foliage.MEADOW) + STONES,
