@@ -21,7 +21,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Press B, Make, Smelter (15 rock, 5 iron ore).",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
-		"hint": "Walk up to the smelter holding iron ore and press F to load it, then Space to collect.",
+		"hint": "Walk up to the smelter and press F to auto-load iron ore from your inventory, then Space to collect.",
 		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
