@@ -73,6 +73,7 @@ var work_panel: WorkPanel
 var deposit_list: DepositList
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
+var minimap: Minimap
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
 var juice: Juice
@@ -147,6 +148,10 @@ func _ready() -> void:
 	add_child(work_panel)
 	fishing_hud = FishingHud.new()
 	add_child(fishing_hud)
+	minimap = Minimap.new()
+	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	minimap.position = Vector2(-Minimap.FRAME_PX - Minimap.MARGIN_PX, -Minimap.FRAME_PX - Minimap.MARGIN_PX)
+	add_child(minimap)
 
 
 ## Toggles the settler card for `s` (used or clicked); requesting the shown settler closes it, another swaps it (#443).
@@ -375,6 +380,8 @@ func add_player(p: Player) -> void:
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
 		deposit_list.world = p.world
+		if minimap != null:
+			minimap.bind(p.world, p)
 		sfx = Sfx.new()
 		sfx.name = "Sfx"
 		sfx.world = p.world

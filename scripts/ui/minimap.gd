@@ -14,22 +14,134 @@ const REGION_COLORS := {
 	WorldGen.Region.HIGHLANDS: Color8(148, 128, 98),
 }
 const FALLBACK_COLOR := Color8(80, 80, 80)
+const MAP_PX := 160.0  # inner map texture draw size in corner HUD
+const BORDER_PX := 4.0
+const FRAME_PX := MAP_PX + BORDER_PX * 2.0
+const MARGIN_PX := 16.0
+const REDRAW_INTERVAL := 0.1  # 10 Hz overlay refresh keeps frame cost negligible
+const FRAME_BG := Color(0.05, 0.08, 0.13, 0.88)
+const FRAME_BORDER := Color(0.32, 0.50, 0.68, 0.80)
+const BUILDING_COLOR := Color(0.92, 0.68, 0.30)
+const POD_COLOR := Color(1.0, 0.44, 0.18)
+const PLAYER_COLOR := Color(0.96, 0.99, 1.0)
+const PLAYER_RING := Color(0.08, 0.16, 0.24)
+const DEFAULT_PIN_COLOR := Color(0.36, 0.88, 1.0)
 
 var texture: ImageTexture = null
 var build_ms: float = 0.0
 var is_building: bool = false
+var world: World = null
+var player: Player = null
+var pins: Array[Dictionary] = []  # [{"cell": Vector2i, "color": Color}]
 
 var _thread: Thread = null
 var _start_usec: int = 0
+var _redraw_timer: float = 0.0
+
+
+func _init() -> void:
+	name = "Minimap"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	custom_minimum_size = Vector2(FRAME_PX, FRAME_PX)
+	size = Vector2(FRAME_PX, FRAME_PX)
 
 
 func _exit_tree() -> void:
 	_join_thread()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if is_building:
 		poll()
+	if visible and (world != null or player != null):
+		_redraw_timer += delta
+		if _redraw_timer >= REDRAW_INTERVAL:
+			_redraw_timer = 0.0
+			queue_redraw()
+
+
+## Connects the minimap to the live world and player and starts building the terrain texture.
+func bind(p_world: World, p_player: Player) -> void:
+	world = p_world
+	player = p_player
+	if world != null and world.gen != null and texture == null and not is_building:
+		start_build(world.gen)
+	queue_redraw()
+
+
+## Adds or updates a map pin marker (`{"cell": Vector2i, "color": Color}`).
+func set_pins(p_pins: Array[Dictionary]) -> void:
+	pins = p_pins
+	queue_redraw()
+
+
+## Converts a map cell coordinate to local pixel coordinates inside this minimap control.
+func cell_to_local(cell: Vector2i) -> Vector2:
+	var inv := MAP_PX / float(WorldGen.SIZE)
+	return Vector2(
+		BORDER_PX + clampf(float(cell.x) + 0.5, 0.0, float(WorldGen.SIZE)) * inv,
+		BORDER_PX + clampf(float(cell.y) + 0.5, 0.0, float(WorldGen.SIZE)) * inv
+	)
+
+
+## Returns counts of markers drawn by the minimap (used by tests).
+func marker_counts() -> Dictionary:
+	var buildings := 0
+	var has_pod := false
+	if world != null:
+		for b: Building in world.buildings.values():
+			if b == null:
+				continue
+			if b.id == "crash_pod":
+				has_pod = true
+			else:
+				buildings += 1
+	return {
+		"player": 1 if player != null and world != null else 0,
+		"crash_pod": 1 if has_pod else 0,
+		"buildings": buildings,
+		"pins": pins.size(),
+	}
+
+
+func _draw() -> void:
+	var outer := Rect2(Vector2.ZERO, Vector2(FRAME_PX, FRAME_PX))
+	draw_rect(outer, FRAME_BG, true)
+	var inner := Rect2(Vector2(BORDER_PX, BORDER_PX), Vector2(MAP_PX, MAP_PX))
+	if texture != null:
+		draw_texture_rect(texture, inner, false)
+	if world != null:
+		var pod_pts: Array[Vector2] = []
+		for b: Building in world.buildings.values():
+			if b == null:
+				continue
+			var pt := cell_to_local(b.cell)
+			if b.id == "crash_pod":
+				pod_pts.append(pt)
+			else:
+				draw_rect(Rect2(pt - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), BUILDING_COLOR, true)
+		for pt: Vector2 in pod_pts:
+			draw_rect(Rect2(pt - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), PLAYER_RING, true)
+			draw_rect(Rect2(pt - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), POD_COLOR, true)
+	for pin: Dictionary in pins:
+		if not pin.has("cell"):
+			continue
+		var p_cell: Vector2i = pin.cell
+		var p_col: Color = pin.get("color", DEFAULT_PIN_COLOR)
+		var pt := cell_to_local(p_cell)
+		var diamond := PackedVector2Array([
+			pt + Vector2(0, -4),
+			pt + Vector2(4, 0),
+			pt + Vector2(0, 4),
+			pt + Vector2(-4, 0),
+		])
+		draw_colored_polygon(diamond, p_col)
+		draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), PLAYER_RING, 1.0)
+	if player != null and world != null:
+		var p_pos := cell_to_local(world.cell_of(player.global_position))
+		draw_circle(p_pos, 4.2, PLAYER_RING)
+		draw_circle(p_pos, 2.8, PLAYER_COLOR)
+	draw_rect(outer.grow(-0.5), FRAME_BORDER, false, 1.5)
 
 
 ## Starts building the map texture from `gen` on a worker thread.
@@ -62,6 +174,7 @@ func poll() -> bool:
 	build_ms = float(Time.get_ticks_usec() - _start_usec) / 1000.0
 	if texture != null:
 		map_ready.emit(texture)
+		queue_redraw()
 	return texture != null
 
 
