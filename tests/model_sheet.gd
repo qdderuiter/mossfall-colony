@@ -115,14 +115,16 @@ func _ready() -> void:
 func _path_for(n: String) -> String:
 	if n.begins_with("tree_") or n.begins_with("palm_"):
 		return "res://assets/models/trees/%s.glb" % n
-	if n == "colonist":
-		return "res://assets/models/characters/colonist.glb"
+	if n in ["colonist", "buddy_bot"]:
+		return "res://assets/models/characters/%s.glb" % n
 	if n.trim_suffix("_lod") in (GROUPS.buildings as Array):
 		return "res://assets/models/buildings/%s.glb" % n
 	return "res://assets/models/deposits/%s.glb" % n
 
 
 func _post(m: Node3D, n: String) -> void:
+	if n == "buddy_bot":
+		_sample(m, args.get("anim", "happy"), float(args.get("t", "0.2")))
 	if n == "colonist":
 		var p: String = args.get("char", "kael")
 		_pose(m, Characters.by_id(p), args.get("anim", "idle"), float(args.get("t", "0.2")))
@@ -132,6 +134,10 @@ func _post(m: Node3D, n: String) -> void:
 
 func _pose(m: Node3D, preset: Dictionary, clip: String, seconds: float) -> void:
 	ModelLoader.tint_colonist(m, preset.suit, preset.accent)
+	_sample(m, clip, seconds)
+
+
+func _sample(m: Node3D, clip: String, seconds: float) -> void:
 	var ap := ModelLoader.find_animation_player(m)
 	if ap != null:
 		ap.play(clip)
