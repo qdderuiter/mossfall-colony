@@ -7,7 +7,8 @@ extends Node
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
 ## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
 ## upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
-## tier (short home name), tint and model_scale (stopgap look of a tier without its own model).
+## tier (short name of a home or upgrade step), rate (drills: output multiplier), tint and model_scale
+## (stopgap look of a tier without its own model), comfort, comfort_radius and likes (decor, see Decor).
 
 ## Build menu groups, in display order (four plain groups on one flat panel).
 const CATEGORIES: Array[String] = ["gather", "make", "power", "base"]
@@ -15,14 +16,16 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 ## Order of the cards inside a group: the early game first, later buildings after.
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
-	"smelter", "refinery", "fabricator", "grow_dome",
+	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole",
-	"crate", "silo", "drone_hub", "habitat", "bonfire", "beacon", "signal_spire",
+	"crate", "silo", "drone_hub", "habitat", "lamp_post", "bench", "planter", "fountain",
+	"bonfire", "beacon", "signal_spire",
 ]
 const DEFAULT_PLACE := "land"
 const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that still join
 const POLE_REACH := 3  # cells from a pole to a building it powers
 const POD_REACH := 6  # the crash pod is a free hub
+const DECOR_RADIUS := 4  # cells from a home within which decor adds comfort
 
 ## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
 var test_defs := {}
@@ -46,7 +49,7 @@ const DEFS := {
 		"power": 3,
 		"machine": "smelter",
 		"color": Color(0.45, 0.42, 0.48),
-		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. Use to load and collect; use again to pick a recipe.",
+		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. F loads. Use collects, or with nothing to collect, pick a recipe.",
 	},
 	"refinery": {
 		"category": "make",
@@ -59,7 +62,7 @@ const DEFS := {
 		"size": Vector2i(2, 2),
 		"unlock": {"item": "glass"},
 		"color": Color(0.62, 0.70, 0.40),
-		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. Use to load inputs and collect goods; use again to pick a recipe.",
+		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. F loads inputs. Use collects goods, or with none, pick a recipe.",
 	},
 	"fabricator": {
 		"category": "make",
@@ -72,7 +75,7 @@ const DEFS := {
 		"size": Vector2i(2, 2),
 		"unlock": {"item": "copper_wire"},
 		"color": Color(0.45, 0.60, 0.75),
-		"info": "Parts: frames, circuits, hull panels, power cells, lenses. Use to load inputs and collect goods; use again to pick a recipe.",
+		"info": "Parts: frames, circuits, hull panels, power cells, lenses. F loads inputs. Use collects goods, or with none, pick a recipe.",
 	},
 	"vein_extractor": {
 		"category": "gather",
@@ -101,17 +104,60 @@ const DEFS := {
 		"color": Color(0.45, 0.75, 0.50),
 		"info": "Turns water into biomass for food and fuel. Grows 50% faster in fertile ground.",
 	},
+	"garden_plot": {
+		"category": "make",
+		"reveal": "iron_plate",
+		"name": "Garden plot",
+		"cost": {"regolith": 8, "iron_plate": 2},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/garden_plot.gd",
+		"zone_bonus": {"zone": "fertile", "mult": Crops.FERTILE_MULT},
+		"color": Color(0.55, 0.38, 0.24),
+		"info": "Plant a seed (wild plants give them) and harvest when ripe. Dust storms pause it.",
+	},
 	"drill": {
 		"category": "gather",
 		"reveal": "iron_plate",
 		"name": "Drill",
+		"tier": "Drill",
+		"rate": 1.0,
+		"upgrade": {"to": "drill_mk2", "cost": {"circuit": 2, "frame": 1}},
 		"cost": {"regolith": 10, "iron_plate": 4},
 		"needs_deposit": true,
 		"script": "res://scripts/buildings/drill.gd",
 		"model": "res://assets/models/buildings/drill.glb",
 		"power": 3,
 		"color": Color(0.85, 0.70, 0.30),
-		"info": "Place on a deposit. Mines it forever into its own storage. Use to collect.",
+		"info": "Place on a deposit. Mines it forever into its own storage. Use to collect. Q upgrades to Mk2, then Mk3.",
+	},
+	# Drill tiers: not in the build menu, reached only through `upgrade`.
+	# TODO(#186): swap the tinted drill stopgap for Mk2 and Mk3 models.
+	"drill_mk2": {
+		"name": "Drill Mk2",
+		"tier": "Drill Mk2",
+		"rate": 1.5,
+		"upgrade": {"to": "drill_mk3", "cost": {"circuit": 4, "frame": 2, "power_cell": 1}},
+		"cost": {},
+		"needs_deposit": true,
+		"script": "res://scripts/buildings/drill.gd",
+		"model": "res://assets/models/buildings/drill.glb",
+		"tint": Color(0.55, 0.80, 1.0),
+		"power": 4,
+		"color": Color(0.50, 0.68, 0.85),
+		"info": "Mines 50% faster than a Drill. Use to collect. Q upgrades to Mk3.",
+	},
+	"drill_mk3": {
+		"name": "Drill Mk3",
+		"tier": "Drill Mk3",
+		"rate": 2.0,
+		"cost": {},
+		"needs_deposit": true,
+		"script": "res://scripts/buildings/drill.gd",
+		"model": "res://assets/models/buildings/drill.glb",
+		"tint": Color(1.0, 0.55, 0.45),
+		"power": 6,
+		"color": Color(0.85, 0.45, 0.35),
+		"info": "Mines twice as fast as a Drill and draws twice the power. Use to collect.",
 	},
 	"silo": {
 		"category": "base",
@@ -203,7 +249,7 @@ const DEFS := {
 		"model": "res://assets/models/buildings/burner_gen.glb",
 		"power_make": 10,
 		"color": Color(0.75, 0.45, 0.25),
-		"info": "Burns coal, wood or biofuel for 10 power, day and night. Use to load fuel. It burns whenever it has fuel.",
+		"info": "Burns coal, wood or biofuel for 10 power, day and night. F loads fuel. It burns whenever it has fuel.",
 	},
 	"habitat": {
 		"category": "base",
@@ -260,6 +306,61 @@ const DEFS := {
 		"script": "res://scripts/buildings/bonfire.gd",
 		"color": Color(1.0, 0.62, 0.22),
 		"info": "Settlers gather round it for a festival every 10th day at 18:00. Needs 3 settlers. Use during a festival to send them back to work.",
+	},
+	"lamp_post": {
+		"category": "base",
+		"reveal": "frame",
+		"name": "Lamp post",
+		"cost": {"iron_plate": 2, "glass": 1},
+		"script": "res://scripts/buildings/decor.gd",
+		"model": "res://assets/models/buildings/lamp_post.glb",
+		"comfort": 1,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["lamps"],
+		"color": Color(0.95, 0.82, 0.45),
+		"info": "Comfort for homes within 4 cells. Glows after dark.",
+	},
+	"bench": {
+		"category": "base",
+		"reveal": "frame",
+		"name": "Bench",
+		"cost": {"wood": 4},
+		"script": "res://scripts/buildings/decor.gd",
+		"model": "res://assets/models/buildings/bench.glb",
+		"comfort": 1,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["benches"],
+		"color": Color(0.66, 0.48, 0.30),
+		"info": "Comfort for homes within 4 cells.",
+	},
+	"planter": {
+		"category": "base",
+		"reveal": "frame",
+		"name": "Planter",
+		"cost": {"wood": 2, "regolith": 2},
+		"script": "res://scripts/buildings/decor.gd",
+		"model": "res://assets/models/buildings/planter.glb",
+		"comfort": 1,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["plants", "flowers"],
+		"color": Color(0.45, 0.70, 0.40),
+		"info": "Comfort for homes within 4 cells.",
+	},
+	# TODO(#179): swap the tinted shore pump stopgap for a fountain model.
+	"fountain": {
+		"category": "base",
+		"reveal": "frame",
+		"name": "Small fountain",
+		"cost": {"regolith": 6, "iron_plate": 2, "glass": 2},
+		"script": "res://scripts/buildings/decor.gd",
+		"model": "res://assets/models/buildings/shore_pump.glb",
+		"tint": Color(0.70, 0.90, 1.0),
+		"model_scale": Vector3(0.6, 0.6, 0.6),
+		"comfort": 2,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["water"],
+		"color": Color(0.45, 0.75, 0.90),
+		"info": "More comfort than other decor, for homes within 4 cells.",
 	},
 	"beacon": {
 		"category": "base",

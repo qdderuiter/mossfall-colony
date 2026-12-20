@@ -3,7 +3,7 @@ extends Node
 ## Data lives here so new resources can be added in one place.
 
 const ITEMS := {
-	"regolith": {"name": "Regolith", "color": Color(0.80, 0.45, 0.32)},
+	"regolith": {"name": "Rock", "color": Color(0.80, 0.45, 0.32)},
 	"iron_ore": {"name": "Iron ore", "color": Color(0.55, 0.36, 0.30)},
 	"copper_ore": {"name": "Copper ore", "color": Color(0.25, 0.70, 0.50)},
 	"titanium_ore": {"name": "Titanium ore", "color": Color(0.40, 0.38, 0.48)},
@@ -23,6 +23,12 @@ const ITEMS := {
 	"moss_berry": {"name": "Moss berry", "color": Color(0.46, 0.27, 0.78)},
 	"sun_herb": {"name": "Sun herb", "color": Color(1.00, 0.76, 0.16)},
 	"glow_petal": {"name": "Glow petal", "color": Color(1.00, 0.47, 0.72)},
+	# Grown in garden plots (see Crops); picking a wild plant also gives a seed.
+	"moss_berry_seed": {"name": "Moss berry seed", "color": Color(0.62, 0.50, 0.82)},
+	"sun_bean_seed": {"name": "Sun bean seed", "color": Color(0.84, 0.66, 0.32)},
+	"glow_root_seed": {"name": "Glow root seed", "color": Color(0.86, 0.62, 0.72)},
+	"sun_bean": {"name": "Sun bean", "color": Color(0.95, 0.82, 0.20)},
+	"glow_root": {"name": "Glow root", "color": Color(0.45, 0.92, 0.95)},
 	# Made by machines (see Recipes).
 	"copper_wire": {"name": "Copper wire", "color": Color(0.85, 0.52, 0.30)},
 	"glass": {"name": "Glass", "color": Color(0.70, 0.92, 0.95)},
@@ -47,6 +53,8 @@ const ITEMS := {
 	"boots_2": {"name": "Swift boots", "color": Color(0.78, 0.55, 0.62)},
 	# Fishing: the rod and the catches (see FISH).
 	"fishing_rod": {"name": "Fishing rod", "color": Color(0.70, 0.52, 0.34)},
+	# Turns into the player's companion as soon as it is carried (see BuddyBot).
+	"buddy_bot": {"name": "Buddy bot kit", "color": Color(0.95, 0.60, 0.35)},
 	"reed_minnow": {"name": "Reed minnow", "color": Color(0.62, 0.72, 0.45)},
 	"amber_perch": {"name": "Amber perch", "color": Color(0.90, 0.66, 0.28)},
 	"lantern_eel": {"name": "Lantern eel", "color": Color(0.45, 0.85, 0.70)},
@@ -62,14 +70,15 @@ const FISH_COMMON := 60  # pick weight of a species against the others that bite
 const FISH_UNCOMMON := 30
 const FISH_RARE := 10
 
-## Species -> the water it lives in (WorldGen.Region), when it bites, its pick weight and the item caught.
+## Species -> the water it lives in (WorldGen.Region), when it bites, its pick weight, the item caught and
+## its shortest and longest length in cm.
 const FISH := {
-	"reed_minnow": {"region": WorldGen.Region.LAKE, "light": Light.ANY, "weight": FISH_COMMON, "item": "reed_minnow"},
-	"amber_perch": {"region": WorldGen.Region.LAKE, "light": Light.DAY, "weight": FISH_UNCOMMON, "item": "amber_perch"},
-	"lantern_eel": {"region": WorldGen.Region.LAKE, "light": Light.NIGHT, "weight": FISH_RARE, "item": "lantern_eel"},
-	"silver_dart": {"region": WorldGen.Region.OCEAN, "light": Light.ANY, "weight": FISH_COMMON, "item": "silver_dart"},
-	"coral_flounder": {"region": WorldGen.Region.OCEAN, "light": Light.DAY, "weight": FISH_UNCOMMON, "item": "coral_flounder"},
-	"moon_ray": {"region": WorldGen.Region.OCEAN, "light": Light.NIGHT, "weight": FISH_RARE, "item": "moon_ray"},
+	"reed_minnow": {"region": WorldGen.Region.LAKE, "light": Light.ANY, "weight": FISH_COMMON, "item": "reed_minnow", "cm": Vector2i(6, 14)},
+	"amber_perch": {"region": WorldGen.Region.LAKE, "light": Light.DAY, "weight": FISH_UNCOMMON, "item": "amber_perch", "cm": Vector2i(18, 40)},
+	"lantern_eel": {"region": WorldGen.Region.LAKE, "light": Light.NIGHT, "weight": FISH_RARE, "item": "lantern_eel", "cm": Vector2i(45, 110)},
+	"silver_dart": {"region": WorldGen.Region.OCEAN, "light": Light.ANY, "weight": FISH_COMMON, "item": "silver_dart", "cm": Vector2i(15, 35)},
+	"coral_flounder": {"region": WorldGen.Region.OCEAN, "light": Light.DAY, "weight": FISH_UNCOMMON, "item": "coral_flounder", "cm": Vector2i(25, 60)},
+	"moon_ray": {"region": WorldGen.Region.OCEAN, "light": Light.NIGHT, "weight": FISH_RARE, "item": "moon_ray", "cm": Vector2i(60, 160)},
 }
 
 ## Deposits sit on the map and drop items when mined.

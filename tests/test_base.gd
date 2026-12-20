@@ -1,0 +1,119 @@
+extends Node
+## Base of the test runner and its areas: check() and the helpers more than one area uses.
+
+static var failures := 0  # shared by the runner and every area
+
+
+func check(cond: bool, what: String) -> void:
+	if cond:
+		print("  ok   ", what)
+	else:
+		failures += 1
+		printerr("  FAIL ", what)
+
+
+const TEST_SAVE_DIR := "user://test_saves"
+const SELFTEST_ARG := "selftest=script_error"  # makes the run abort on purpose, see _test_script_error_fails_run
+const SELECTION_CHILD_ARG := "selftest=selection_child"  # marks a run started by the area= tests
+const AREA_HEADER := "Area: "  # printed before each area's checks
+
+
+func _free_cell_near(world: World, near: Vector2i, taken: Array) -> Vector2i:
+	for r in range(1, 6):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := near + Vector2i(dx, dy)
+				if world.gen.is_walkable(c) and world.building_at(c) == null and not c in taken \
+						and world.placement_error("crate", c) == "":
+					return c
+	return Vector2i(-1, -1)
+
+
+## Top-left of the first open w x h block (open land, no deposit, no building, nothing within 20 cells) found around `near`.
+func _find_block(world: World, near: Vector2i, w: int, h: int) -> Vector2i:
+	for r in range(0, 60):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if absi(dx) != r and absi(dy) != r:
+					continue
+				var c := near + Vector2i(dx, dy)
+				var ok := true
+				for y in h:
+					for x in w:
+						var t := c + Vector2i(x, y)
+						ok = ok and world.gen.in_bounds(t) and world.gen.is_walkable(t) and not world.gen.deposits.has(t) and world.building_at(t) == null
+				if ok and world.buildings.values().all(func(b: Building) -> bool: return Vector2(b.cell).distance_to(Vector2(c)) > 20.0):
+					return c
+	return Vector2i(-1, -1)
+
+
+## Runs a machine for `seconds` of game time in 0.25 s steps.
+func _run_machine(m: Machine, seconds: float) -> void:
+	for i in int(seconds / 0.25):
+		m._tick(0.25)
+
+
+## A fresh seed-42 run for the colony tests: returns the main scene, the world and a habitat spot near the pod.
+func _fresh_run() -> Node:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)  # tests step time by hand
+	return main
+
+
+## The first anchor around `near` where `id` can be placed right now.
+func _spot_near(world: World, id: String, near: Vector2i) -> Vector2i:
+	for r in range(0, 20):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if (absi(dx) == r or absi(dy) == r) and world.placement_error(id, near + Vector2i(dx, dy)) == "":
+					return near + Vector2i(dx, dy)
+	return Vector2i(-1, -1)
+
+
+func _clear_test_saves() -> void:
+	for slot in range(SaveSystem.AUTOSAVE, SaveSystem.SLOTS + 1):
+		SaveSystem.delete(slot)
+
+
+func _click(at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.global_position = at
+		event.pressed = down
+		get_viewport().push_input(event, true)  # true: `at` is already in viewport coordinates
+
+
+func _meteors_of(world: World) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for cell: Vector2i in world.gen.deposits:
+		if world.gen.deposits[cell].get("meteor", false):
+			out.append(cell)
+	return out
+
+
+const POLE_BLOCK := Vector2i(21, 9)  # open ground the pole tests need, in cells
+
+
+## The top-left cell of an open block at least `gap` cells from the crash pod, or (-1, -1).
+func _open_block(world: World, size: Vector2i, gap: int) -> Vector2i:
+	var pod := world.find_building("crash_pod")
+	for r in range(gap, 60, 3):
+		for dy in range(-r, r + 1, 3):
+			for dx in range(-r, r + 1, 3):
+				var o := pod.cell + Vector2i(dx, dy)
+				var gx := maxi(0, maxi(o.x - (pod.cell.x + pod.size.x - 1), pod.cell.x - (o.x + size.x - 1)))
+				var gy := maxi(0, maxi(o.y - (pod.cell.y + pod.size.y - 1), pod.cell.y - (o.y + size.y - 1)))
+				if maxi(gx, gy) <= gap:
+					continue
+				var ok := true
+				for y in size.y:
+					for x in size.x:
+						ok = ok and world.placement_error("drone_hub", o + Vector2i(x, y)) == ""
+				if ok:
+					return o
+	return Vector2i(-1, -1)

@@ -7,6 +7,7 @@ the front of a model faces +Z (toward the camera). Cycles bakes colour + normal 
 material group (decimated) for vegetation. Minerals use flat facets with vertex colours.
 Buildings and the colonist keep plain Principled materials.
 
+Use --asset pods for the intro and the matching gameplay crash pod.
 Use --asset lods after exporting the near models.
 Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
@@ -221,17 +222,29 @@ def export_tree_cards(kind, outname, tris_trunk=2500, size=1024, seed=0):
 
 # ---------------------------------------------------------------- colonist
 
-def export_colonist():
+def export_colonist(variant=None):
 	import colonist_model
 	import colonist_motion
 
-	rig = colonist_model.build()
+	rig = colonist_model.build(variant)
 	colonist_motion.animate(rig)
-	path = _out("characters", "colonist")
+	path = _out("characters", variant or "colonist")
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True,
 		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
 		export_frame_range=False, export_def_bones=False, export_vertex_color="ACTIVE")
 	print("exported", path, os.path.getsize(path) // 1024, "KB")
+	if variant:
+		settler_models.portrait(variant, os.path.join(REPO, "assets", "characters", variant + ".png"))
+
+
+def export_buddy_bot():
+	import buddy_bot
+	buddy_bot.export(_out("characters", "buddy_bot"))
+
+
+def export_hart():
+	import hart_model
+	hart_model.export(_out("characters", "luminant_hart"))
 
 
 # ---------------------------------------------------------------- registry
@@ -247,12 +260,34 @@ for _v in range(3):
 ASSETS["tree_jungle"] = lambda: export_tree_cards("tree_jungle", "tree_jungle")
 ASSETS["tree_golden"] = lambda: export_tree_cards("tree_golden", "tree_golden", tris_trunk=2000)
 ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "leaf" in m else 2500, 1024, "tree_palm", "trees")
+import settler_models
+
 ASSETS["colonist"] = export_colonist
+for _variant in settler_models.PALETTES:
+	ASSETS[_variant] = lambda v=_variant: export_colonist(v)
+ASSETS["buddy_bot"] = export_buddy_bot
+ASSETS["luminant_hart"] = export_hart
 
 
 def _building(name):
 	import building_models
 	building_models.export(name, _out("buildings", name), _export_plain)
+
+
+def _pod(state):
+	import shutil
+	import building_models
+	import pod_models
+
+	if state == "pod_crashed":
+		# Export once so the last cinematic frame and the spawned building cannot drift.
+		building_models.build("crash_pod")
+		path = _out("buildings", "crash_pod")
+		pod_models.export(path)
+		shutil.copyfile(path, _out("cinematic", state))
+	else:
+		pod_models.build(building_models.Kit(), state)
+		pod_models.export(_out("cinematic", state))
 
 
 def _export_plain(objs, path):
@@ -266,9 +301,16 @@ def _export_plain(objs, path):
 
 
 BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone",
-	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "signal_spire"]
+	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked",
+	"bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
+
+PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
+for _state in PODS:
+	ASSETS[_state] = lambda state=_state: _pod(state)
+ASSETS["crash_pod"] = ASSETS["pod_crashed"]
+
 
 def export_stones(kind):
 	from meadow_stones import stone_model
@@ -283,12 +325,22 @@ for _k in foliage.MEADOW:
 	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
 
 import model_lods
+import fishing_models
+import hand_scanner
+
+ASSETS["hand_scanner"] = lambda: hand_scanner.export(_out("items", "hand_scanner"))
+
+for _item in fishing_models.ITEMS:
+	ASSETS[_item] = lambda n=_item: fishing_models.export(n, _out("items", n))
 
 for _category, _models in model_lods.RATIOS.items():
 	for _name in _models:
 		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
 
 GROUPS = {
+	"settlers": list(settler_models.PALETTES),
+	"pods": PODS,
+	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
 	"meadow": list(foliage.MEADOW) + STONES,
 	"trees": [k for k in ASSETS if k.startswith("tree_")],

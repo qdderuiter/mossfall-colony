@@ -75,6 +75,10 @@ jobs:
       - id: godot
         uses: ./.github/actions/setup-godot
 
+      - name: Verify power cable spans
+        if: matrix.tier == 'art'
+        run: python3 tests/test_power_cable.py
+
       - name: Run headless tests (${{ matrix.tier }})
         env:
           GODOT_BIN: ${{ steps.godot.outputs.godot-bin }}

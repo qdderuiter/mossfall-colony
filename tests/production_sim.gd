@@ -331,6 +331,7 @@ func run_meteors() -> void:
 		var world: World = main.world
 		var day := Weather.first_day_of(s, "meteor_shower")
 		var cell := world.spawn_meteor(int(Weather.start_hour("meteor_shower", day)))
+		world.land_meteor()
 		var pod := world.find_building("crash_pod")
 		var ok: bool = cell.x >= 0 and world.deposit_at(cell).get("meteor", false) and pod != null and Vector2(cell).distance_to(Vector2(pod.cell)) <= float(World.METEOR_RADIUS_MAX) + 3.0
 		failed += 0 if ok else 1

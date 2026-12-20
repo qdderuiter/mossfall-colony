@@ -30,6 +30,10 @@ const DEFAULT_TOP := 2.0  # tag height when a model has no meshes
 const ARROW_SIZE := Vector3(0.6, 0.55, 0.08)  # metres: width, length, thickness of the hand-off arrow
 const ARROW_LIFT := 0.5  # metres above the terrain
 const ARROW_COLOR := Color(0.1, 0.45, 1.0, 0.95)  # blue, apart from the yellow link lines and the green ghost
+const COST_MISSING := Color(1.0, 0.45, 0.4)  # readable red/coral for unaffordable ingredients
+const COST_OK := Color(0.94, 0.98, 1.0)  # neutral/bright for affordable ingredients
+const HINT_TEXT := "Space place, R rotate"
+const HINT_LIMIT := 3  # show placement controls hint only for the first 3 placements
 
 const HUB := preload("res://scripts/buildings/drone_hub.gd")
 
@@ -108,6 +112,43 @@ func _outline_texture() -> ImageTexture:
 ## "Needs a pole within 3 cells" while the ghost is a powered building with nothing to connect to, else "".
 func link_hint() -> String:
 	return _link_hint
+
+
+## Formats a building cost dictionary into compact `have/need` tag segments.
+static func format_cost_parts(cost: Dictionary, have_fn: Callable) -> Array[Dictionary]:
+	var parts: Array[Dictionary] = []
+	for item: String in cost:
+		var need: int = cost[item]
+		var have: int = int(have_fn.call(item))
+		var missing := have < need
+		parts.append({
+			"item": item,
+			"have": have,
+			"need": need,
+			"missing": missing,
+			"text": "%s %d/%d" % [Items.item_name(item), have, need],
+			"color": COST_MISSING if missing else COST_OK,
+		})
+	return parts
+
+
+## Cost breakdown for the currently selected building at the ghost's anchor, counting player + storage.
+func cost_parts() -> Array[Dictionary]:
+	if player == null or world == null or player.placing_id == "":
+		return []
+	var anchor := player.ghost_anchor()
+	var footprint := Buildings.footprint(player.placing_id, anchor, player.placing_rot)
+	var storages := Logistics.build_storages(world, footprint)
+	var sources: Array[Inventory] = [player.inventory]
+	for b in storages:
+		sources.append(b.storage)
+	return format_cost_parts(Buildings.def(player.placing_id).cost,
+		func(item: String) -> int: return Inventory.total_in(sources, item))
+
+
+## Short placement controls hint for the first HINT_LIMIT placements, else "".
+func placement_hint() -> String:
+	return HINT_TEXT if GameSettings.buildings_placed < HINT_LIMIT else ""
 
 
 ## Where the player's tag over the ghost should hang (3D).

@@ -5,11 +5,21 @@ extends Node3D
 ## Mockup views (docs/art-direction/mockup-flow.md): `names=<asset>[,<asset>] headings=1 [pitch=0|48|90] [ground=0]` puts each asset
 ## in one row at eight headings; tools/blender/view_sheet.py renders the same frame in Blender for comparison.
 
+# Paired with the portrait palettes in tools/blender/settler_models.py.
+const SETTLERS := {
+	"settler_curls": {"suit": Color("f7e6c6"), "accent": Color("ff8027")},
+	"settler_bun": {"suit": Color("f7e6c6"), "accent": Color("348882")},
+	"settler_bob": {"suit": Color("747682"), "accent": Color("ffbd22")},
+}
+
 const GROUPS := {
+	"items": ["fishing_rod", "fishing_float", "fish_coral_flounder", "fish_silver_dart", "fish_amber_perch", "fish_reed_minnow", "fish_moon_ray", "fish_lantern_eel", "hand_scanner"],
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
 	"trees": ["tree_jungle", "tree_palm", "tree_golden", "tree_jungle_lod", "tree_palm_lod", "tree_golden_lod"],
-	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "signal_spire"],
+	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked"],
+	"props": ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"],
 }
+const HOME_SPACING := 4.6  # allow for the three-cell Lodge
 const SPACING := 3.2  # metres between models
 const PITCH := 48.0  # degrees below the horizon, the game camera
 const WARMUP_FRAMES := 20
@@ -17,6 +27,7 @@ const HEADINGS := 8
 const POSES := [["idle", 0.0], ["walk", 0.1], ["mine", 0.34], ["mine", 0.55]]  # clip and seconds
 const SUIT_SPACING := 1.65  # metres, close enough to compare trims
 const SUIT_PITCH := 16.0  # degrees, show the front of the suit
+const SCANNER_YAW := -PI / 5  # Show the grip and emitter together as in the approved three-quarter view.
 
 var args := {}
 
@@ -49,8 +60,10 @@ func _ready() -> void:
 	else:
 		names = GROUPS[group]
 	_build_environment(args.get("time", "day") == "dusk")
-	var cols := HEADINGS if headings else mini(names.size(), 5)
+	var cols := HEADINGS if headings else mini(names.size(), 3 if group == "props" else 5)
 	var spacing := SUIT_SPACING if presets else SPACING
+	if "habitat_lodge" in names or args.has("homes"):
+		spacing = HOME_SPACING
 	var rows := ceili(names.size() / float(cols))
 	var models: Array[Node3D] = []
 	for i in names.size():
@@ -110,16 +123,30 @@ func _ready() -> void:
 
 
 func _path_for(n: String) -> String:
+	if n in SETTLERS and args.get("lineup") == "base":
+		return Characters.MODEL
+	if n.begins_with("pod_"):
+		return "res://assets/models/cinematic/%s.glb" % n
+	if n in GROUPS.items:
+		return "res://assets/models/items/%s.glb" % n
 	if n.begins_with("tree_") or n.begins_with("palm_"):
 		return "res://assets/models/trees/%s.glb" % n
-	if n == "colonist":
-		return "res://assets/models/characters/colonist.glb"
-	if n.trim_suffix("_lod") in (GROUPS.buildings as Array):
+	if n in SETTLERS or n in ["colonist", "buddy_bot"]:
+		return "res://assets/models/characters/%s.glb" % n
+	if n in GROUPS.props or n.trim_suffix("_lod") in (GROUPS.buildings as Array):
 		return "res://assets/models/buildings/%s.glb" % n
 	return "res://assets/models/deposits/%s.glb" % n
 
 
 func _post(m: Node3D, n: String) -> void:
+	if n == "hand_scanner" and args.get("headings", "0") != "1":
+		m.rotation.y = SCANNER_YAW
+	if n.begins_with("pod_") and args.has("anim"):
+		_sample(m, args.anim, float(args.get("t", "0.0")))
+	if n == "buddy_bot":
+		_sample(m, args.get("anim", "happy"), float(args.get("t", "0.2")))
+	if n in SETTLERS:
+		_pose(m, SETTLERS[n], args.get("anim", "idle"), float(args.get("t", "0.2")))
 	if n == "colonist":
 		var p: String = args.get("char", "kael")
 		_pose(m, Characters.by_id(p), args.get("anim", "idle"), float(args.get("t", "0.2")))
@@ -129,6 +156,10 @@ func _post(m: Node3D, n: String) -> void:
 
 func _pose(m: Node3D, preset: Dictionary, clip: String, seconds: float) -> void:
 	ModelLoader.tint_colonist(m, preset.suit, preset.accent)
+	_sample(m, clip, seconds)
+
+
+func _sample(m: Node3D, clip: String, seconds: float) -> void:
 	var ap := ModelLoader.find_animation_player(m)
 	if ap != null:
 		ap.play(clip)

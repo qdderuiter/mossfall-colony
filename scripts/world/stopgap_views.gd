@@ -9,7 +9,11 @@ const TINT_STEP := 0.02  # daylight change that triggers a sprite re-tint
 const MOVE_SPEED_MIN := 5.0  # px/s above which the colonist plays the walk cycle
 const XRAY_SHADER := preload("res://scripts/player/xray_outline.gdshader")
 const XRAY_SETTLER_STRENGTH := 0.6  # settlers' see-through silhouette is fainter than the players'
-const FACE_TURN := 14.0  # how fast the colonist model turns toward its facing
+const FACE_TURN := 12.0  # exponential yaw response per second
+const CLIP_BLEND := 0.15
+const STOP_HOLD := 0.08  # seconds to carry the stride through a brief input gap
+const STOP_BLEND := 0.22  # seconds to transfer weight back to idle
+const MIN_CADENCE := 0.3  # keep the last step moving during the blend
 const PICK_PREFIX := "pick_"
 const EMIT_PREFIX := "emit_"
 const FOG_LAMP_BOOST := 1.5  # extra share of emission lamps get in full fog, so they glow through it
@@ -32,6 +36,16 @@ const TURBINE_BLADE_M := 0.9 * Space.CELL_M  # blade length from the hub (m)
 const TURBINE_BLADE_W_M := 0.22 * Space.CELL_M  # blade width (m)
 const TURBINE_BLADE_T_M := 0.04 * Space.CELL_M  # blade thickness (m)
 const TURBINE_GREY := Color(0.82, 0.84, 0.86)  # stopgap colour until the model (#238) lands
+const BUDDY_ALT_M := 1.1  # height (m) the buddy bot hovers above the ground
+const BUDDY_R_M := 0.22  # radius (m) of the stand-in body until the model (#264) lands
+const BUDDY_EYE_R_M := 0.08  # radius (m) of its eye
+const BUDDY_BOB_M := 0.07  # idle bob height (m)
+const BUDDY_BOB_RATE := 3.0  # idle bob speed (radians per second)
+const BUDDY_HAPPY_BOB := 3.0  # times bigger and faster while it celebrates a goal
+const BUDDY_SHIVER_M := 0.04  # sideways shake (m) in a storm
+const BUDDY_SHIVER_RATE := 40.0  # shake speed (radians per second)
+const BUDDY_BODY := Color(0.95, 0.60, 0.35)
+const BUDDY_EYE := Color(0.3, 0.85, 1.0)
 const ALPHA_CUT := 0.4  # sprite pixels more transparent than this are cut away
 const CLUMP_TYPE := "rock"  # the only deposit that gets a grass clump beside it
 const CLUMP_REGION := WorldGen.Region.RED_PLAINS  # and only in the meadow
@@ -87,8 +101,9 @@ var _buildings := {}  # Building -> Node3D
 var _glows := {}  # Building -> Array of {mat, base, name, last}: emit_* materials this building drives
 var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this building turns
 var _settlers := {}  # Settler -> {model, anim}
-var _players := {}  # Player -> {model, picks, anim}
+var _players := {}  # Player -> {model, picks, anim, motion}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
+var _buddies := {}  # Player -> Node3D: the buddy bot
 var yard: ColonyYard  # the shared soil under all buildings
 var _tint := -1.0
 var _drones := {}  # Drone -> {node, rotors, ball, cargo_id}
@@ -120,6 +135,9 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
 	world.building_upgraded.connect(_on_building_placed)  # then add the new one
+	var ranges := DroneRangeView.new()  # after the connects above, so it sees each new model
+	add_child(ranges)
+	ranges.setup(world, terrain, _buildings)
 
 
 ## Creates, moves or removes the prop for one cell to match the logic. Deposits are lit glTF models
@@ -452,22 +470,62 @@ func _build_clump() -> void:
 		_clump_mats.append(mat)
 
 
+## Visual heading can be diagonal even though interaction targets are on the four grid axes.
+class PlayerMotion:
+	var heading := Vector2.DOWN
+	var last_facing := Vector2.ZERO
+	var hold_left := 0.0
+	var cadence := 1.0
+
+	func update(model: Node3D, ap: AnimationPlayer, velocity: Vector2, facing: Vector2, swinging: bool, delta: float) -> void:
+		var speed := velocity.length()
+		var walking := speed > MOVE_SPEED_MIN and not swinging
+		if walking:
+			heading = velocity
+		elif swinging or facing != last_facing:
+			# Only a new interaction direction should override the last heading on release.
+			heading = facing
+		last_facing = facing
+		model.rotation.y = StopgapViews._turn(model.rotation.y, heading, delta)
+		if ap == null:
+			return
+		if swinging:
+			hold_left = 0.0
+			cadence = 1.0
+		elif walking:
+			hold_left = STOP_HOLD
+			# The baked foot travels backwards at Player.SPEED. Match ground travel even with boots.
+			cadence = maxf(MIN_CADENCE, speed / Player.SPEED)
+		elif hold_left > 0.0:
+			hold_left = maxf(0.0, hold_left - delta)
+			cadence = move_toward(cadence, MIN_CADENCE, delta / STOP_HOLD)
+		else:
+			# speed_scale affects both clips. Restore breathing gradually as the walk fades.
+			cadence = move_toward(cadence, 1.0, delta / STOP_BLEND)
+		ap.speed_scale = cadence
+		var clip := "mine" if swinging else ("walk" if walking or hold_left > 0.0 else "idle")
+		if ap.current_animation != clip:
+			var settling := clip == "idle" and ap.current_animation == "walk"
+			ap.play(clip, STOP_BLEND if settling else CLIP_BLEND)
+
+
+static func _turn(yaw: float, heading: Vector2, delta: float) -> float:
+	# Local +Z corresponds to logic +Y. Exponential easing keeps the same response across frame rates.
+	return lerp_angle(yaw, atan2(heading.x, heading.y), 1.0 - exp(-FACE_TURN * delta))
+
+
 func add_player(p: Player) -> void:
 	var m := ModelLoader.instance("res://assets/models/characters/colonist.glb")
 	ModelLoader.tint_colonist(m, p.suit_color, p.accent_color)
 	m.name = "Colonist%d" % p.player_index
-	var ap := ModelLoader.find_animation_player(m)
-	if ap != null:
-		for a in ap.get_animation_list():
-			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
-		ap.play("idle")
+	var ap := _loop_from_idle(m)
 	var picks: Array[MeshInstance3D] = []
 	for mi in ModelLoader.mesh_instances(m):
 		if mi.name.begins_with(PICK_PREFIX):
 			picks.append(mi)
 	add_child(m)
 	add_xray(m, p.accent_color, 1.0)
-	_players[p] = {"model": m, "picks": picks, "anim": ap}
+	_players[p] = {"model": m, "picks": picks, "anim": ap, "motion": PlayerMotion.new()}
 	var ghost := BuildGhost.new()
 	add_child(ghost)
 	ghost.setup(p, world, terrain)
@@ -480,14 +538,20 @@ func add_settler(s: Settler) -> void:
 	var m := ModelLoader.instance(Characters.MODEL)
 	ModelLoader.tint_colonist(m, s.suit_color, s.accent_color)
 	m.name = "Settler_%s" % s.settler_name
-	var ap := ModelLoader.find_animation_player(m)
+	var ap := _loop_from_idle(m)
+	add_child(m)
+	add_xray(m, s.accent_color, XRAY_SETTLER_STRENGTH)
+	_settlers[s] = {"model": m, "anim": ap}
+
+
+## Loops every clip of a colonist model and starts "idle". Returns its AnimationPlayer, or null.
+func _loop_from_idle(model: Node) -> AnimationPlayer:
+	var ap := ModelLoader.find_animation_player(model)
 	if ap != null:
 		for a in ap.get_animation_list():
 			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 		ap.play("idle")
-	add_child(m)
-	add_xray(m, s.accent_color, XRAY_SETTLER_STRENGTH)
-	_settlers[s] = {"model": m, "anim": ap}
+	return ap
 
 
 ## Keeps a colonist readable behind tall machines: a see-through tinted silhouette drawn over the meshes
@@ -521,12 +585,12 @@ func _sync_settlers(delta: float) -> void:
 		if s.at_home:
 			continue
 		m.position = Space.to_3d(s.global_position, terrain.height_at_px(s.global_position))
-		m.rotation.y = lerp_angle(m.rotation.y, atan2(s.facing.x, s.facing.y), clampf(delta * FACE_TURN, 0.0, 1.0))
+		m.rotation.y = _turn(m.rotation.y, s.facing, delta)
 		var ap: AnimationPlayer = v.anim
 		if ap != null and _run_animation(ap):
 			var clip := "walk" if s.moving else "idle"
 			if ap.current_animation != clip:
-				ap.play(clip, 0.15)
+				ap.play(clip, CLIP_BLEND)
 
 
 func _on_building_placed(b: Building) -> void:
@@ -638,21 +702,17 @@ func _sync_players(delta: float) -> void:
 			continue
 		var v: Dictionary = _players[p]
 		_sync_float(p)
+		_sync_buddy(p)
 		var m: Node3D = v.model
 		m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position))
-		# The model looks down its local +Z; the logic facing (px, +y down) maps onto world +Z.
-		var want := atan2(p.facing.x, p.facing.y)
-		m.rotation.y = lerp_angle(m.rotation.y, want, clampf(delta * FACE_TURN, 0.0, 1.0))
 		var ap: AnimationPlayer = v.anim
 		if ap != null and not _run_animation(ap):
 			continue  # paused: the pose and the pick stay as they are
 		var swinging := p.is_swinging()
 		for mi: MeshInstance3D in v.picks:
 			mi.visible = swinging
-		if ap != null:
-			var clip := "mine" if swinging else ("walk" if p.velocity.length() > MOVE_SPEED_MIN else "idle")
-			if ap.current_animation != clip:
-				ap.play(clip, 0.15)
+		var motion: PlayerMotion = v.motion
+		motion.update(m, ap, p.velocity, p.facing, swinging, delta)
 
 
 ## Freezes `ap` while the game is paused. True while it runs, so the caller may switch clips.
@@ -660,6 +720,51 @@ func _run_animation(ap: AnimationPlayer) -> bool:
 	var paused := GameClock.is_paused()
 	ap.speed_scale = 0.0 if paused else 1.0
 	return not paused
+
+
+## A hovering stand-in for the player's buddy bot: it bobs, bounces for a goal and shivers in a storm.
+func _sync_buddy(p: Player) -> void:
+	if p.buddy == null:
+		if _buddies.has(p):
+			(_buddies[p] as Node3D).queue_free()
+			_buddies.erase(p)
+		return
+	if not _buddies.has(p):
+		_buddies[p] = _make_buddy()
+	var node: Node3D = _buddies[p]
+	var bot := p.buddy
+	var seconds := GameClock.anim_time  # holds still on pause, like the fishing float
+	var excite := BUDDY_HAPPY_BOB if bot.reaction() == "goal" else 1.0
+	var bob := sin(seconds * BUDDY_BOB_RATE * excite) * BUDDY_BOB_M * excite
+	var shake := sin(seconds * BUDDY_SHIVER_RATE) * BUDDY_SHIVER_M if bot.reaction() == "storm" else 0.0
+	var px := bot.global_position
+	node.position = Space.to_3d(px, terrain.height_at_px(px) + BUDDY_ALT_M + bob) + Vector3(shake, 0, 0)
+	if bot.velocity.length() > MOVE_SPEED_MIN:
+		node.rotation.y = atan2(bot.velocity.x, bot.velocity.y)
+
+
+## A round body with one eye on its +Z face (the front).
+func _make_buddy() -> Node3D:
+	var root := Node3D.new()
+	root.name = "BuddyBot"
+	root.add_child(_ball(BUDDY_R_M, BUDDY_BODY))
+	var eye := _ball(BUDDY_EYE_R_M, BUDDY_EYE)
+	eye.position.z = BUDDY_R_M
+	root.add_child(eye)
+	add_child(root)
+	return root
+
+
+func _ball(radius: float, color: Color) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = mat
+	return node
 
 
 ## The float of a player's fishing line: it bobs on the water, and dips under on a bite.
@@ -677,15 +782,8 @@ func _sync_float(p: Player) -> void:
 
 
 func _make_float() -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = FLOAT_R_M
-	mesh.height = FLOAT_R_M * 2.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = FLOAT_COLOR
-	var node := MeshInstance3D.new()
+	var node := _ball(FLOAT_R_M, FLOAT_COLOR)
 	node.name = "FishingFloat"
-	node.mesh = mesh
-	node.material_override = mat
 	add_child(node)
 	return node
 
@@ -705,11 +803,7 @@ func _sync_drones(delta: float) -> void:
 				var m := ModelLoader.instance(Buildings.DRONE_MODEL)
 				m.name = "Drone"
 				add_child(m)
-				var ball := MeshInstance3D.new()
-				var sm := SphereMesh.new()
-				sm.radius = CARGO_R_M
-				sm.height = CARGO_R_M * 2.0
-				ball.mesh = sm
+				var ball := _ball(CARGO_R_M, Color.WHITE)  # takes the cargo's colour below
 				ball.position = Vector3(0, -0.3, 0)
 				m.add_child(ball)
 				var rotors := m.find_children("anim_rotor_*", "Node3D", true, false)

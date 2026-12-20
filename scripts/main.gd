@@ -16,7 +16,9 @@ var light: WorldLight
 var views: StopgapViews
 var meadow: MeadowScatter
 var forage_view: ForageView
+var fauna_view: FaunaView
 var juice: Juice
+var status_lamps: StatusLamps
 var pause_menu: PauseMenu
 var goals: GoalTracker
 var stats: Stats
@@ -58,6 +60,9 @@ func _ready() -> void:
 	forage_view = ForageView.new()
 	add_child(forage_view)
 	forage_view.setup(world, world.terrain_view)
+	fauna_view = FaunaView.new()
+	add_child(fauna_view)
+	fauna_view.setup(world, world.terrain_view)
 	juice = Juice.new()
 	add_child(juice)
 	juice.setup(world, world.terrain_view)
@@ -88,10 +93,16 @@ func _ready() -> void:
 	camera.limit = Rect2(Space.to_3d(rect.position).x, Space.to_3d(rect.position).z,
 		rect.size.x * Space.PX_TO_M, rect.size.y * Space.PX_TO_M)
 	add_child(camera)
+	status_lamps = StatusLamps.new()
+	status_lamps.name = "StatusLamps"
+	add_child(status_lamps)
+	status_lamps.setup(world, world.terrain_view, camera)
+	hud.status_lamps = status_lamps
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera
 	weather_fx.terrain = world.terrain_view
+	weather_fx.world = world
 	add_child(weather_fx)
 	p1.travel.arrived.connect(camera.snap_to_target)
 	var beacon_fade := BeaconFade.new()  # player 1 only: the shared camera follows player 1
@@ -99,9 +110,14 @@ func _ready() -> void:
 	beacon_fade.travel = p1.travel
 	add_child(beacon_fade)
 	var ambience := Ambience.new()
+	ambience.name = "Ambience"
 	ambience.world = world
 	ambience.player = p1
+	ambience.camera = camera
 	add_child(ambience)
+	var music := Music.new()
+	music.name = "Music"
+	add_child(music)
 	pause_menu = PauseMenu.new()
 	pause_menu.main = self
 	add_child(pause_menu)

@@ -1,15 +1,15 @@
 # Machine finishes · #104
 
-![Daylight palette sampled from the imported models](after-palette.png)
+![Daylight palette sampled from the imported models](after-palette.jpg)
 
-[Previous palette](before-palette.png) · [Dusk](dusk.png) · [Walking with HUD](hud.png)
+[Previous palette](before-palette.jpg) · [Dusk](dusk.jpg) · [Walking with HUD](hud.jpg)
 
 | Seed 42 demo | Before | After |
 | --- | --- | --- |
-| 1.25× | [Original](before-1.25.png) | [New finishes](after-1.25.png) |
-| 2.0× | [Original](before-2.0.png) | [New finishes](after-2.0.png) |
+| 1.25× | [Original](before-1.25.jpg) | [New finishes](after-1.25.jpg) |
+| 2.0× | [Original](before-2.0.jpg) | [New finishes](after-2.0.jpg) |
 
-[Pod window before](pod-before.png) � [Pod window after](pod-after.png)
+[Pod window before](pod-before.jpg) · [Pod window after](pod-after.jpg)
 
 The hull used to cover the lower part of the window. The lens and rim now follow the same
 ellipsoid as the hull, with 20 mm of clearance at the lens edge. The imported mesh test
