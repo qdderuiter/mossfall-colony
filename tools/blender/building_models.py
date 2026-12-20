@@ -561,21 +561,24 @@ def _home(k, lodge=False):
 	k.cyl("skylight", 0.50, 0.13, (0, center, 1.81), frame)
 	k.cyl("rim", 0.38, 0.06, (0, center, 1.89), hatch)
 	k.cyl("lid", 0.30, 0.05, (0, center, 1.91), frame)
-	k.box("entry", (0.85, 0.63, 1.35), (0, -0.75, 0.75), frame, bevel=0.05)
-	k.box("door", (0.62, 0.08, 1.04), (0, -1.08, 0.72), trim)
-	k.box("light", (0.22, 0.05, 0.25), (0, -1.13, 0.96), glow)
-	k.box("handle", (0.06, 0.07, 0.14), (-0.20, -1.14, 0.63), frame)
-	k.empty("lamp_porch", (0, -1.39, 1.19))
-	k.box("lintel", (1.08, 0.72, 0.11), (0, -1.06, 1.42), frame, rot=(0.24, 0, 0))
-	k.box("awning", (1.02, 0.74, 0.13), (0, -1.06, 1.50), trim, rot=(0.24, 0, 0))
-	k.box("step", (0.85, 0.49, 0.11), (0, -1.22, 0.055), hull)
-	k.box("landing", (0.83, 0.34, 0.12), (0, -1.18, 0.16), hull)
+	# Habitat.door_cell() approaches the first column, one cell left of the Lodge centre.
+	cell_m = 1.47  # Space.CELL_M
+	door_x = -cell_m if lodge else 0.0
+	k.box("entry", (0.85, 0.63, 1.35), (door_x, -0.75, 0.75), frame, bevel=0.05)
+	k.box("door", (0.62, 0.08, 1.04), (door_x, -1.08, 0.72), trim)
+	k.box("light", (0.22, 0.05, 0.25), (door_x, -1.13, 0.96), glow)
+	k.box("handle", (0.06, 0.07, 0.14), (door_x - 0.20, -1.14, 0.63), frame)
+	k.empty("lamp_porch", (door_x, -1.39, 1.19))
+	k.box("lintel", (1.08, 0.72, 0.11), (door_x, -1.06, 1.42), frame, rot=(0.24, 0, 0))
+	k.box("awning", (1.02, 0.74, 0.13), (door_x, -1.06, 1.50), trim, rot=(0.24, 0, 0))
+	k.box("step", (0.85, 0.49, 0.11), (door_x, -1.22, 0.055), hull)
+	k.box("landing", (0.83, 0.34, 0.12), (door_x, -1.18, 0.16), hull)
 	for side in (-1, 1):
-		x = side * 0.44
+		x = door_x + side * 0.44
 		k.box("post", (0.11, 0.11, 1.20), (x, -1.26, 0.70), frame)
 		k.box("boot", (0.16, 0.29, 0.32), (x, -1.26, 0.16), frame)
 		k.box("band", (0.14, 0.14, 0.14), (x, -1.26, 0.39), trim)
-		x = side * 0.83
+		x = side * (0.60 if lodge else 0.83)
 		k.box("planter", (0.54, 0.33, 0.22), (x, -1.05, 0.11), frame)
 		k.box("lip", (0.56, 0.35, 0.10), (x, -1.05, 0.23), trim)
 		for offset in (-0.16, 0, 0.16):
@@ -589,6 +592,9 @@ def _home(k, lodge=False):
 			k.box("panel", (1.36, 1.55, 0.12), (x, 0.10, 1.39), trim)
 			for i in range(5):
 				k.box("vent", (0.06, 0.38, 0.05), (x + (i - 2) * 0.12, 0.40, 1.46), frame, bevel=0)
+			# The left wing holds the porch, so its window moves to the round hall.
+			if side < 0:
+				x = 0.0
 			k.box("sash", (0.78, 0.10, 0.55), (x, -0.75, 0.80), frame, bevel=0.04)
 			for pane in (-1, 1):
 				k.box("pane", (0.29, 0.05, 0.40), (x + pane * 0.17, -0.81, 0.80), glow)

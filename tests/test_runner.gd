@@ -2835,7 +2835,11 @@ func _check_home_tier(model: Node3D, id: String, habitat_slots: int) -> void:
 	check(stats.slots <= habitat_slots * 1.5, id + " within 1.5x habitat surface draws")
 	var door := model.find_child("door", true, false) as MeshInstance3D
 	var centre: Vector3 = door.global_transform * door.get_aabb().get_center() if door != null else Vector3.ZERO
-	check(is_zero_approx(centre.x) and centre.z > 0, id + " front centre door")
+	if id == "habitat_lodge":
+		# The first column of the three-cell Lodge is one cell left of its pivot.
+		check(is_equal_approx(centre.x, -Space.CELL_M) and centre.z > 0, "Lodge door aligns with the front-left cell")
+	else:
+		check(is_zero_approx(centre.x) and centre.z > 0, id + " front centre door")
 	check(stats.features.has("emit_window") and stats.features.has("lamp_porch"), id + " window and porch light hooks")
 	if id == "habitat_lodge":
 		for slot in ["slot_bed", "slot_table", "slot_shelf"]:
