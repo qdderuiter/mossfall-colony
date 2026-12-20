@@ -179,15 +179,19 @@ def build(variant=None):
 			pivot = kit.empty("pivot", bone.head_local)
 			pivot["joint"] = bone.name
 			parts[bone.name.removeprefix("anim_")] = pivot
-	if variant:
-		from settler_models import build_head
-		build_head(parts["head"], kit, m, variant)
+	if variant == "orc":
+		import orc_model
+		orc_model.build(parts, kit, m)
 	else:
-		_helmet(parts["head"], m)
-	_body(parts["chest"], parts["pelvis"], m)
-	for suffix, side in SIDES.items():
-		_leg(parts["thigh_" + suffix], parts["shin_" + suffix], parts["boot_" + suffix], side, m)
-		_arm(parts["arm_" + suffix], parts["sleeve_" + suffix], parts["glove_" + suffix], side, m)
+		if variant:
+			from settler_models import build_head
+			build_head(parts["head"], kit, m, variant)
+		else:
+			_helmet(parts["head"], m)
+		_body(parts["chest"], parts["pelvis"], m)
+		for suffix, side in SIDES.items():
+			_leg(parts["thigh_" + suffix], parts["shin_" + suffix], parts["boot_" + suffix], side, m)
+			_arm(parts["arm_" + suffix], parts["sleeve_" + suffix], parts["glove_" + suffix], side, m)
 	pick = parts.pop("pick")
 	_pick(pick, m)
 	_skin(rig, "suit", parts.values())

@@ -233,7 +233,7 @@ def export_colonist(variant=None):
 		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
 		export_frame_range=False, export_def_bones=False, export_vertex_color="ACTIVE")
 	print("exported", path, os.path.getsize(path) // 1024, "KB")
-	if variant:
+	if variant in settler_models.PALETTES:
 		settler_models.portrait(variant, os.path.join(REPO, "assets", "characters", variant + ".png"))
 
 
@@ -263,7 +263,7 @@ ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "le
 import settler_models
 
 ASSETS["colonist"] = export_colonist
-for _variant in settler_models.PALETTES:
+for _variant in [*settler_models.PALETTES, "orc"]:
 	ASSETS[_variant] = lambda v=_variant: export_colonist(v)
 ASSETS["buddy_bot"] = export_buddy_bot
 ASSETS["luminant_hart"] = export_hart
@@ -335,7 +335,7 @@ for _category, _models in model_lods.RATIOS.items():
 		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
 
 GROUPS = {
-	"settlers": list(settler_models.PALETTES),
+	"settlers": [*settler_models.PALETTES, "orc"],
 	"pods": PODS,
 	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
