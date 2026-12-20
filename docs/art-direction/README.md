@@ -1,6 +1,6 @@
 # Art direction
 
-`reference.png` is the target look for the game, chosen by the owner (2026-12-12). Every visual issue
+`reference.jpg` is the target look for the game, chosen by the owner (2026-12-12). Every visual issue
 should move the game toward it:
 
 - Bright, soft green meadow with broad darker and lighter patches and soft cloud-like shade.
@@ -14,7 +14,7 @@ The image is a mood target, not an asset: never copy pixels from it.
 
 ## House style anchor
 
-Use this canonical direction in every Nano Banana mockup brief and every Codex (`bpy`) asset ticket so new models read consistently alongside `reference.png`:
+Use this canonical direction in every Nano Banana mockup brief and every Codex (`bpy`) asset ticket so new models read consistently alongside `reference.jpg`:
 
 - **Look & finish:** Clean stylized low-poly sci-fi colony assets built from crisp, bevelled hard-surface primitives (or clean faceted organic volumes for rocks and flora). Matte-to-satin painted finishes, soft daylight shadows, no harsh black.
 - **Scale & readability:** Built for an elevated isometric 3/4 camera at `zooms=1.25,2.0` (`1 cell = 1.47 m`, `scripts/world/space.gd`). Prioritize bold primary silhouettes and chunky secondary forms over micro-details that alias at distance. Minimum readable feature thickness: `>= 0.04 m`.
@@ -26,9 +26,9 @@ Use this canonical direction in every Nano Banana mockup brief and every Codex (
 
 ## Nano Banana mockup brief template
 
-Mockups act as **buildable 3D blueprints** for Codex—not comic illustrations. When a ticket has `needs:mockup`, follow the [mockup flow](mockup-flow.md): write `spec.md`, then send `image-generator` (Nano Banana) this brief with `reference.png` attached, and ask for the other views in the same conversation:
+Mockups act as **buildable 3D blueprints** for Codex—not comic illustrations. When a ticket has `needs:mockup`, follow the [mockup flow](mockup-flow.md): write `spec.md`, then send `image-generator` (Nano Banana) this brief with `reference.jpg` attached, and ask for the other views in the same conversation:
 
-> Stylized 3D Blender-style game asset concept of a **`<asset name>`**, matching the attached `reference.png` art direction: clean bevelled low-poly sci-fi colony aesthetic, soft matte daylight lighting, no black ink outlines, no cel-shading, no rust or grime.
+> Stylized 3D Blender-style game asset concept of a **`<asset name>`**, matching the attached `reference.jpg` art direction: clean bevelled low-poly sci-fi colony aesthetic, soft matte daylight lighting, no black ink outlines, no cel-shading, no rust or grime.
 > **Footprint & proportions:** `<W×D>` cells, height `<H>` m (`1 cell = 1.47 m`).
 > **Silhouette (base / body / crown):** Base is `<anchored dark-slate plinth/skids/roots>`. Body is `<primary ivory mass + main recessed bay/tank/louver>`. Crown is `<top cap, collar, beacon, vent, or anim_* part>`.
 > **Materials & colors:** 60% matte warm ivory (`IVORY`), 30% dark slate-charcoal (`CHARCOAL`) & brushed grey metal (`BRUSHED`), 10% safety orange (`ORANGE`) stripes + small cyan (`CYAN`) emissive accents.
@@ -43,7 +43,7 @@ Follow-up turns, same conversation, with the approved `game.png` attached ("the 
 | `top.png` | "... seen straight down, orthographic, front at the bottom of the image." |
 | `scale.png` | "... at the game camera, standing beside the attached colonist and silo, all at true scale." |
 
-Check each view against `spec.md` before asking for the next one ([why and how](mockup-flow.md#1-mockup-views-one-nano-banana-session)). Save the owner-approved set and `spec.md` under `docs/art-direction/mockups/<issue>/` and switch the ticket label from `needs:mockup` to `mockup:approved`. Older tickets keep their single `mockups/<issue>.png`.
+Check each view against `spec.md` before asking for the next one ([why and how](mockup-flow.md#1-mockup-views-one-nano-banana-session)). Save the owner-approved set and `spec.md` under `docs/art-direction/mockups/<issue>/` and switch the ticket label from `needs:mockup` to `mockup:approved`. Older tickets keep their single `mockups/<issue>.jpg`.
 
 ## Codex (`bpy`) modeling direction rules
 
@@ -77,6 +77,5 @@ CanvasLayer (HUD, name tags) and the build ghost; the scene is otherwise identic
 through to `screenshot.gd` (for example `elapsed=` for dusk). Each visual story should capture before and after
 with this script and link both sets in its PR.
 
-`captures/<short-sha>/` archives the shots of untouched main at that commit (`demo=1` at both zooms plus the
-colony set). Needs `godot` 4.7.2, `xvfb-run` and lavapipe (`VK_ICD_FILENAMES` defaults to
+Needs `godot` 4.7.2, `xvfb-run` and lavapipe (`VK_ICD_FILENAMES` defaults to
 `/usr/share/vulkan/icd.d/lvp_icd.json`); about 40 to 80 s per shot.

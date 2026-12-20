@@ -35,7 +35,7 @@ extends Node
 ## xray=0 turns the see-through colonist outline off.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## names=1 turns "always show names" on for the shot (not saved).
-## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
+## colony=1 builds the reference colony (docs/art-direction/reference.jpg) round the crash pod, on the paused
 ## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
 ## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
 ## the build ghost right before the capture; everything else is identical to the HUD-on shot.
