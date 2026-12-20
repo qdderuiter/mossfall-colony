@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_map_texture_async()
+	await _test_corner_minimap()
 	return true
 
 
@@ -52,4 +53,58 @@ func _test_map_texture_async() -> void:
 	check(spawn_got.is_equal_approx(spawn_want), "spawn pixel matches WorldGen region colour")
 
 	minimap.queue_free()
+	await get_tree().process_frame
+
+
+## Corner minimap (#371): markers, no overlap with alerts or goal line at 1600x900, and low frame cost.
+func _test_corner_minimap() -> void:
+	print("Corner minimap")
+	var main := await _fresh_run()
+	var hud: Node = main.hud
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var mm: Minimap = hud.minimap
+	check(mm != null and mm.visible, "corner minimap is mounted in the HUD")
+	while not mm.is_ready():
+		await get_tree().process_frame
+
+	var spot := _open_block(world, Vector2i(2, 2), 2)
+	world.place_building("crate", spot)
+	mm.set_pins([{"cell": spot, "color": Color.CYAN}])
+	var counts := mm.marker_counts()
+	check(int(counts.player) == 1, "minimap tracks the player")
+	check(int(counts.crash_pod) == 1, "minimap tracks the crash pod")
+	check(int(counts.buildings) >= 1, "minimap tracks placed buildings (%d)" % int(counts.buildings))
+	check(int(counts.pins) == 1, "minimap tracks pins")
+
+	# Check rects at 1600x900 design space (no overlap with GoalOverlay or AlertStrip).
+	var mm_rect := Rect2(Vector2(1600.0 - Minimap.FRAME_PX - Minimap.MARGIN_PX, 900.0 - Minimap.FRAME_PX - Minimap.MARGIN_PX),
+		Vector2(Minimap.FRAME_PX, Minimap.FRAME_PX))
+	var goal_rect := Rect2(Vector2(500.0, TopBar.TOP), Vector2(600.0, 120.0))
+	if hud.goal_overlay != null and hud.goal_overlay.size.x > 0.0:
+		goal_rect = Rect2(hud.goal_overlay.position, hud.goal_overlay.size)
+	var alert_rect := Rect2(AlertStrip.POS, Vector2(360.0, 180.0))
+	if hud.alert_strip != null and hud.alert_strip.size.x > 0.0 and hud.alert_strip.size.y > 0.0:
+		alert_rect = Rect2(hud.alert_strip.position, hud.alert_strip.size)
+	check(not mm_rect.intersects(goal_rect), "minimap clears goal line at 1600x900 (%s vs %s)" % [mm_rect, goal_rect])
+	check(not mm_rect.intersects(alert_rect), "minimap clears alert strip at 1600x900 (%s vs %s)" % [mm_rect, alert_rect])
+
+	# Frame cost of minimap on vs off over 20 frames each.
+	mm.visible = false
+	await get_tree().process_frame
+	var t_off := Time.get_ticks_usec()
+	for _i in 20:
+		await get_tree().process_frame
+	var off_ms := float(Time.get_ticks_usec() - t_off) / 1000.0 / 20.0
+	mm.visible = true
+	await get_tree().process_frame
+	var t_on := Time.get_ticks_usec()
+	for _i in 20:
+		mm.queue_redraw()
+		await get_tree().process_frame
+	var on_ms := float(Time.get_ticks_usec() - t_on) / 1000.0 / 20.0
+	var delta_ms := on_ms - off_ms
+	check(delta_ms <= 0.5, "minimap frame cost delta <= 0.5 ms (on %.3f ms, off %.3f ms, delta %.3f ms)" % [on_ms, off_ms, delta_ms])
+
+	main.queue_free()
 	await get_tree().process_frame
