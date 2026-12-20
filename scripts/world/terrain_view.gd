@@ -28,14 +28,21 @@ const ZONE_FILL_A := 0.3
 const ZONE_EDGE_A := 0.65
 const ZONE_VEIN_MIX := 0.5  # share of the generic vein colour mixed into the ore colour (keeps coal readable)
 const ZONE_FADE_SPEED := 4.0
+## Drone hub ranges, shown with the zones: one flat tint however many hubs overlap, plus each hub's own outline.
+const RANGE_COLOR := Color(0.45, 0.9, 1.0)
+const RANGE_FILL_A := 0.2
+const RANGE_EDGE_A := 0.75
 
 ## The player switched the zone overlay on with Z.
 signal zones_opened
 
 var zone_overlay := 0.0  # current fade 0..1, fed to the shader
+var range_overlay := 0.0  # current fade of the drone hub ranges; Z only, placing a building never shows them
 var zone_overlay_user := false  # toggled with Z
 var zone_overlay_hint := false  # set while placing a zone-aware building
 var zone_img: Image
+var range_img: Image
+var _range_tex: ImageTexture
 var material: ShaderMaterial
 var chunks: Array[MeshInstance3D] = []
 var _gen: WorldGen
@@ -63,6 +70,10 @@ func setup(gen: WorldGen) -> void:
 	zone_img = _zone_image(gen)
 	material.set_shader_parameter("zone_tex", ImageTexture.create_from_image(zone_img))
 	material.set_shader_parameter("zone_overlay", 0.0)
+	material.set_shader_parameter("range_overlay", 0.0)
+	range_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
+	_range_tex = ImageTexture.create_from_image(range_img)
+	material.set_shader_parameter("range_tex", _range_tex)
 	material.set_shader_parameter("map_cells", float(WorldGen.SIZE))
 	material.set_shader_parameter("cell_m", Space.CELL_M)
 	var n := WorldGen.SIZE / CHUNK_CELLS
@@ -95,6 +106,10 @@ func _process(delta: float) -> void:
 	if zone_overlay != zone_overlay_target:
 		zone_overlay = move_toward(zone_overlay, zone_overlay_target, delta * ZONE_FADE_SPEED)
 		material.set_shader_parameter("zone_overlay", zone_overlay)
+	var range_target := 1.0 if zone_overlay_user else 0.0
+	if range_overlay != range_target:
+		range_overlay = move_toward(range_overlay, range_target, delta * ZONE_FADE_SPEED)
+		material.set_shader_parameter("range_overlay", range_overlay)
 
 
 ## Per cell premultiplied zone colour, alpha higher on the one-cell outline; empty cells are clear.
@@ -118,6 +133,27 @@ func _zone_image(gen: WorldGen) -> Image:
 			var a := ZONE_EDGE_A if edge else ZONE_FILL_A
 			img.set_pixel(x, y, Color(col.r * a, col.g * a, col.b * a, a))
 	return img
+
+
+## Repaints the range overlay for hubs standing on these cells.
+func set_hub_ranges(hub_cells: Array[Vector2i]) -> void:
+	range_img.fill(Color(0, 0, 0, 0))
+	var map := Rect2i(Vector2i.ZERO, range_img.get_size())
+	for c in hub_cells:
+		range_img.fill_rect(DroneHub.range_cells(c).intersection(map), _premultiplied(RANGE_COLOR, RANGE_FILL_A))
+	var edge := _premultiplied(RANGE_COLOR, RANGE_EDGE_A)
+	for c in hub_cells:  # after every fill, so one hub's tint never hides another's outline
+		var r := DroneHub.range_cells(c)
+		var width := Vector2i(r.size.x, 1)
+		var height := Vector2i(1, r.size.y)
+		for side: Rect2i in [Rect2i(r.position, width), Rect2i(Vector2i(r.position.x, r.end.y - 1), width),
+				Rect2i(r.position, height), Rect2i(Vector2i(r.end.x - 1, r.position.y), height)]:
+			range_img.fill_rect(side.intersection(map), edge)
+	_range_tex.update(range_img)
+
+
+func _premultiplied(col: Color, a: float) -> Color:
+	return Color(col.r * a, col.g * a, col.b * a, a)
 
 
 ## Refresh the disturbed ground under one cell after a deposit appears or is mined out.

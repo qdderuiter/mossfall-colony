@@ -129,6 +129,8 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
 		main.world.terrain_view.zone_overlay_user = true
+	if args.get("drones", "0") == "1":  # drones=1: two overlapping drone hubs, a crate in range and one outside
+		_demo_drone_ranges(main)
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
@@ -317,6 +319,24 @@ static func _stand_behind(_world: World, player: Player, placed: Array[Building]
 			player.global_position = Vector2(b.cell.x + b.size.x / 2.0, b.cell.y - BEHIND_GAP) * World.TILE
 			player.facing = Vector2.DOWN
 			return
+
+
+func _demo_drone_ranges(main: Node) -> void:
+	var world: World = main.world
+	var spawn := world.gen.spawn_cell
+	for entry: Array in [["drone_hub", Vector2i(-4, 2)], ["drone_hub", Vector2i(5, 2)], ["crate", Vector2i(1, -2)], ["crate", Vector2i(-17, 2)]]:
+		var cell := _free_spot(world, entry[0], spawn + entry[1])
+		if cell != Vector2i(-1, -1):
+			world.place_building(entry[0], cell)
+
+
+func _free_spot(world: World, id: String, near: Vector2i) -> Vector2i:
+	for r in 6:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if world.placement_error(id, near + Vector2i(dx, dy)) == "":
+					return near + Vector2i(dx, dy)
+	return Vector2i(-1, -1)
 
 
 ## Places `id` on a free cell of the zone of `type` (and `ore`) nearest the crash site and stands beside it.
