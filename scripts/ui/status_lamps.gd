@@ -15,8 +15,7 @@ const INITIAL_POOL := 64
 const STATE_COUNT := 5
 const ATLAS_TILE_PX := 64
 const ICON_SIZE_M := 0.86  # a touch larger than the lamp: glyphs need the room to read at zoom 1.25
-const ICON_GAP_M := 0.08  # clear space between the lamp disc and its output badge
-const ICON_OFFSET_M := (LAMP_SIZE_M + ICON_SIZE_M) * 0.5 + ICON_GAP_M  # badge centre, right of the lamp centre
+const ICON_GAP_M := 0.08  # clear space between the badge and whatever is below it (lamp or machine roof)
 const ICON_COLUMNS := 8
 const ICON_OUTLINE := 0.07  # dark rim round a glyph, in tile units (tile edge to edge is 2.0)
 const ICON_AA := 0.05
@@ -127,15 +126,14 @@ void fragment() {
 }
 """
 
-## Output badge: the lamp's dark-slate disc and hairline rim around one atlas glyph, drawn to the
-## right of the lamp. The billboard basis matches LAMP_SHADER's vertex(); keep the two in step.
+## Output badge: the lamp's dark-slate disc and hairline rim around one atlas glyph, centred above the
+## machine and its lamp. The billboard basis matches LAMP_SHADER's vertex(); keep the two in step.
 const ICON_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 
 uniform sampler2D atlas_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec2 grid = vec2(8.0, 3.0);
-uniform float offset_m = 0.8;
 varying float v_tile;
 
 void vertex() {
@@ -143,12 +141,11 @@ void vertex() {
 	float sx = length(MODEL_MATRIX[0].xyz);
 	float sy = length(MODEL_MATRIX[1].xyz);
 	float sz = length(MODEL_MATRIX[2].xyz);
-	vec3 centre = MODEL_MATRIX[3].xyz + INV_VIEW_MATRIX[0].xyz * offset_m;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
 		vec4(INV_VIEW_MATRIX[0].xyz * sx, 0.0),
 		vec4(INV_VIEW_MATRIX[1].xyz * sy, 0.0),
 		vec4(INV_VIEW_MATRIX[2].xyz * sz, 0.0),
-		vec4(centre, 1.0)
+		MODEL_MATRIX[3]
 	);
 }
 
@@ -191,12 +188,15 @@ var _mm: MultiMesh
 var _icon_mmi: MultiMeshInstance3D
 var _icon_mm: MultiMesh
 var _last_icons := {}  # machine instance_id -> atlas tile of the badge it shows
+var _last_lamp_pos := {}  # machine instance_id -> world position of its lamp centre
+var _last_icon_pos := {}  # machine instance_id -> world position of that badge's centre
 var _refresh_age := REFRESH_INTERVAL
 var _last_states := {}  # machine instance_id -> Building.State
 var _last_progress := {}  # machine instance_id -> float (0..1)
 var _focus_fallback := Vector2.ZERO
 
 static var _icon_tiles := {}  # item id -> atlas tile, built on first use from Recipes.RECIPES
+static var _model_bounds := {}  # "id/rot" -> AABB (m) of the building model as drawn, relative to its footprint centre
 static var _icon_atlas: Image  # drawn once per run: the glyphs never change
 
 
@@ -257,7 +257,7 @@ func output_icon_rects(cam: Camera3D) -> Array[Rect2]:
 	if _icon_mmi == null or not _icon_mmi.visible:
 		return out
 	for i in _icon_mm.visible_instance_count:
-		var centre := _icon_mm.get_instance_transform(i).origin + cam.global_basis.x * ICON_OFFSET_M
+		var centre := _icon_mm.get_instance_transform(i).origin
 		if cam.is_position_behind(centre):
 			continue
 		var on_screen := cam.unproject_position(centre)
@@ -285,6 +285,20 @@ func batch_node() -> MultiMeshInstance3D:
 
 func icon_batch_node() -> MultiMeshInstance3D:
 	return _icon_mmi
+
+
+## World position of the lamp centre drawn for `m`, or Vector3.INF when it has none.
+func lamp_position_for(m: Machine) -> Vector3:
+	if m == null:
+		return Vector3.INF
+	return _last_lamp_pos.get(m.get_instance_id(), Vector3.INF)
+
+
+## World position of the badge centre `m` shows, or Vector3.INF when it shows none.
+func icon_position_for(m: Machine) -> Vector3:
+	if m == null:
+		return Vector3.INF
+	return _last_icon_pos.get(m.get_instance_id(), Vector3.INF)
 
 
 ## Atlas tile of the badge `m` shows, or -1 when it shows none (not RUNNING, out of range or lamps off).
@@ -323,6 +337,8 @@ func refresh() -> void:
 	_last_states.clear()
 	_last_progress.clear()
 	_last_icons.clear()
+	_last_icon_pos.clear()
+	_last_lamp_pos.clear()
 
 	for b: Building in world.buildings.values():
 		if not is_instance_valid(b) or not (b is Machine):
@@ -337,8 +353,10 @@ func refresh() -> void:
 		_last_states[m.get_instance_id()] = state
 		_last_progress[m.get_instance_id()] = prog
 		var h := terrain.height_at_px(m.global_position) if terrain != null else 0.0
-		var pos3 := Space.to_3d(m.global_position, h + LAMP_HEIGHT_M)
+		var row := badge_row(m.id, m.rot)
+		var pos3 := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.lamp_dx)
 		_mm.set_instance_transform(count, Transform3D(Basis.IDENTITY, pos3))
+		_last_lamp_pos[m.get_instance_id()] = pos3
 		_mm.set_instance_custom_data(count, Color(float(state_tile(state)), prog, 0.0, 1.0))
 		_mm.set_instance_color(count, state_color(state))
 		count += 1
@@ -346,9 +364,11 @@ func refresh() -> void:
 		if tile >= 0:
 			if icon_count >= _icon_mm.instance_count:
 				_grow_pool(_icon_mm, _icon_mm.instance_count * 2)
-			_icon_mm.set_instance_transform(icon_count, Transform3D(Basis.IDENTITY, pos3))
+			var icon_pos := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.badge_dx)
+			_icon_mm.set_instance_transform(icon_count, Transform3D(Basis.IDENTITY, icon_pos))
 			_icon_mm.set_instance_custom_data(icon_count, Color(0.0, 0.0, float(tile), 1.0))
 			_last_icons[m.get_instance_id()] = tile
+			_last_icon_pos[m.get_instance_id()] = icon_pos
 			icon_count += 1
 
 	_mm.visible_instance_count = count
@@ -364,6 +384,8 @@ func _hide_batches() -> void:
 	_icon_mm.visible_instance_count = 0
 	_last_states.clear()
 	_last_icons.clear()
+	_last_icon_pos.clear()
+	_last_lamp_pos.clear()
 	_mmi.visible = false
 	_icon_mmi.visible = false
 
@@ -444,7 +466,6 @@ func _build_icon_multimesh() -> void:
 	mat.shader = shader
 	mat.set_shader_parameter("atlas_tex", ImageTexture.create_from_image(icon_atlas_image()))
 	mat.set_shader_parameter("grid", Vector2(ICON_COLUMNS, icon_rows()))
-	mat.set_shader_parameter("offset_m", ICON_OFFSET_M)
 
 	_icon_mmi = MultiMeshInstance3D.new()
 	_icon_mmi.name = "OutputIconBatch"
@@ -534,6 +555,54 @@ static func _shape_sdf(state: Building.State, p: Vector2) -> float:
 static func _box_sdf(p: Vector2, half: Vector2) -> float:
 	var q := Vector2(absf(p.x), absf(p.y)) - half
 	return Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0)
+
+
+## AABB (m) of building `id`'s model as the world draws it (scaled, turned by `rot`), relative to the footprint centre.
+static func model_bounds(id: String, rot := 0) -> AABB:
+	var key := "%s/%d" % [id, rot]
+	if not _model_bounds.has(key):
+		var def := Buildings.def(id)
+		var path: String = def.get("model", "")
+		var box := AABB()
+		if path != "":
+			var model := ModelLoader.instance(path)
+			var first := true
+			for mi in ModelLoader.mesh_instances(model):
+				var xf := mi.transform  # the model is not in the tree, so compose up to its root by hand
+				var parent := mi.get_parent() as Node3D
+				while parent != null and parent != model:
+					xf = parent.transform * xf
+					parent = parent.get_parent() as Node3D
+				box = xf * mi.get_aabb() if first else box.merge(xf * mi.get_aabb())
+				first = false
+			model.free()
+		var model_scale: Vector3 = def.get("model_scale", Vector3.ONE)
+		box = Transform3D(Basis.from_scale(model_scale), Vector3.ZERO) * box
+		# a quarter turn takes the model's long X axis onto map y, as StopgapViews turns it
+		_model_bounds[key] = Transform3D(Basis(Vector3.UP, rot * -PI / 2.0), Vector3.ZERO) * box
+	return _model_bounds[key]
+
+
+## Height (m) of building `id`'s model above its ground point.
+static func model_top_m(id: String) -> float:
+	return model_bounds(id).end.y
+
+
+## Where lamp and badge sit above a machine, as {height, lamp_dx, badge_dx} in metres: one row over the
+## structure, the lamp starting at its left edge and the badge ending at its right edge (dx is from the
+## footprint centre along screen-right). The row rises above any model taller than the lamp's usual perch,
+## and a structure narrower than the pair is widened evenly so the two never overlap.
+static func badge_row(id: String, rot := 0) -> Dictionary:
+	var box := model_bounds(id, rot)
+	var height := maxf(LAMP_HEIGHT_M, box.end.y + ICON_GAP_M + maxf(LAMP_SIZE_M, ICON_SIZE_M) * 0.5)
+	var needed := LAMP_SIZE_M + ICON_GAP_M + ICON_SIZE_M
+	var middle := box.position.x + box.size.x * 0.5
+	var half_span := maxf(box.size.x, needed) * 0.5
+	return {
+		"height": height,
+		"lamp_dx": middle - half_span + LAMP_SIZE_M * 0.5,
+		"badge_dx": middle + half_span - ICON_SIZE_M * 0.5,
+	}
 
 
 ## First output of `recipe_id`'s recipe (multi-output recipes badge their first output), or "".

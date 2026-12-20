@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## Output-item badges beside the status lamp of every RUNNING machine (#517).
+## Output-item badges above every RUNNING machine, stacked over its status lamp (#517).
 
 
 func run() -> bool:
@@ -10,6 +10,7 @@ func run() -> bool:
 	print("Machine output icons")
 	_test_recipe_output_icon(main)
 	_test_no_icon_unless_running(main)
+	_test_badge_is_above_machine(main)
 	_test_every_recipe_output_has_a_tile()
 	_test_one_extra_batch(main)
 	_test_lamps_setting_hides_icons(main)
@@ -19,10 +20,10 @@ func run() -> bool:
 
 
 ## A RUNNING machine in range with a recipe `recipe` and enough inputs for one batch, powered.
-func _running_smelter(main: Node, cell: Vector2i, recipe: String) -> Machine:
+func _running_smelter(main: Node, cell: Vector2i, recipe: String, building := "smelter") -> Machine:
 	var world: World = main.world
 	world.power.ratio = 1.0
-	var m := world.place_building("smelter", cell) as Machine
+	var m := world.place_building(building, cell) as Machine
 	m.set_recipe(recipe)
 	for item: String in Recipes.RECIPES[recipe]["in"]:
 		m.deliver(item, Recipes.RECIPES[recipe]["in"][item])
@@ -46,6 +47,39 @@ func _test_recipe_output_icon(main: Node) -> void:
 	check(lamps.icon_tile_for(m) == StatusLamps.icon_tile("copper_wire") and StatusLamps.icon_tile("copper_wire") != StatusLamps.icon_tile("iron_plate"),
 		"set_recipe(copper_wire) switches the badge to the copper wire icon on the next refresh")
 	main.world.remove_building(m.cell)
+
+
+func _test_badge_is_above_machine(main: Node) -> void:
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	var cases := [["smelter", "iron_plate"], ["refinery", "acid"]]
+	for i in cases.size():
+		var id: String = cases[i][0]
+		for item: String in Buildings.def(id).cost:
+			world.note_item(item)  # unlock the building
+		var cell := _spot_near(world, id, _focus_cell(main) + Vector2i(i * 6 - 3, -7))
+		check(cell.x >= 0, "%s: found room for the machine" % id)
+		var m := _running_smelter(main, cell, cases[i][1], id)
+		lamps.refresh()
+		var icon := lamps.icon_position_for(m)
+		var ground := world.terrain_view.height_at_px(m.global_position)
+		var centre := Space.to_3d(m.global_position, 0.0)
+		var box := StatusLamps.model_bounds(id, m.rot)
+		var left_edge := centre.x + box.position.x
+		var right_edge := centre.x + box.end.x
+		var lamp_left := lamps.lamp_position_for(m).x - StatusLamps.LAMP_SIZE_M * 0.5
+		var badge_right := icon.x + StatusLamps.ICON_SIZE_M * 0.5
+		var wide_enough := box.size.x >= StatusLamps.LAMP_SIZE_M + StatusLamps.ICON_GAP_M + StatusLamps.ICON_SIZE_M
+		check(icon != Vector3.INF, "%s: the running machine has a badge (state %d)" % [id, lamps.lamp_state_for(m)])
+		check(icon.y - StatusLamps.ICON_SIZE_M * 0.5 > ground + box.end.y and box.end.y > 0.0,
+			"%s: the badge sits above the top of the machine model" % id)
+		check(is_equal_approx(icon.z, centre.z), "%s: the badge is on the machine's footprint row" % id)
+		check(is_equal_approx(lamp_left, left_edge) if wide_enough else lamp_left <= left_edge + 0.001,
+			"%s: the lamp starts at the structure's left edge (a narrower one is widened evenly)" % id)
+		check(is_equal_approx(badge_right, right_edge) if wide_enough else badge_right >= right_edge - 0.001,
+			"%s: the badge ends at the structure's right edge (a narrower one is widened evenly)" % id)
+		check(icon.x - StatusLamps.ICON_SIZE_M * 0.5 >= lamp_left + StatusLamps.LAMP_SIZE_M, "%s: the badge does not overlap the lamp" % id)
+		world.remove_building(m.cell)
 
 
 func _test_no_icon_unless_running(main: Node) -> void:
