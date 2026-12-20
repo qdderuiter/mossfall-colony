@@ -234,8 +234,6 @@ func _test_models() -> void:
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
 	var habitat_slots: int = _lod_stats(habitat).slots
-	for variant in ["settler_curls", "settler_bun", "settler_bob"]:
-		_check_settler(variant, habitat_slots)
 	habitat.free()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/281.png"), "approved rock mockup is present")
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/282.png"), "approved building detail mockup is present")
@@ -314,6 +312,7 @@ func _test_models() -> void:
 		for a in Characters.ANIMATIONS:
 			check(ap.has_animation(a), "colonist animation: " + a)
 		_check_colonist_rig(colonist, ap)
+		_check_species(ap, habitat_slots)
 	_check_colonist_suit(colonist)
 	ModelLoader.tint_colonist(colonist, Color.WHITE, Color.WHITE)
 	var visor_checked := false
@@ -428,36 +427,56 @@ func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 		check(planted, "Hart keeps all four planted hooves stable during " + clip)
 
 
-func _check_settler(id: String, habitat_slots: int) -> void:
-	const PORTRAIT_SIZE := Vector2(256, 256)
+func _check_species(reference: AnimationPlayer, habitat_slots: int) -> void:
 	const DRAW_LIMIT := 1.5
-	var portrait := load("res://assets/characters/%s.png" % id) as Texture2D
-	check(portrait != null, id + " portrait loads")
-	if portrait != null:
-		check(portrait.get_size() == PORTRAIT_SIZE, id + " portrait is 256x256")
-		check(portrait.get_image().detect_alpha() != Image.ALPHA_NONE, id + " portrait has transparency")
-	var path := "res://assets/models/characters/%s.glb" % id
-	var exists := ResourceLoader.exists(path)
-	check(exists, id + " model exists")
-	if not exists:
-		return
-	var model := ModelLoader.instance(path)
-	add_child(model)
-	check(_lod_stats(model).slots <= DRAW_LIMIT * habitat_slots, id + " within 1.5x habitat surface draws")
-	var player := ModelLoader.find_animation_player(model)
-	check(player != null, id + " animation player")
-	for clip in Characters.ANIMATIONS:
-		check(player != null and player.has_animation(clip), id + " animation " + clip)
-	if player != null:
-		_check_colonist_rig(model, player)
-	var hair := false
-	for mesh in ModelLoader.mesh_instances(model):
-		for surface in mesh.mesh.get_surface_count():
-			if mesh.mesh.surface_get_material(surface).resource_name == id:
-				hair = true
-	check(hair, id + " has its own hair mesh surface")
-	_check_colonist_suit(model)
-	model.free()
+	var sizes := {}
+	for id: String in ["elf", "dwarf", "orc", "minotaur"]:
+		for suffix: String in ["", "-sheet"]:
+			check(FileAccess.file_exists("res://docs/art-direction/mockups/461-%s%s.png" % [id, suffix]), id + " has concept " + suffix)
+		var path := "res://assets/models/characters/%s.glb" % id
+		check(ResourceLoader.exists(path), id + " model exists")
+		if not ResourceLoader.exists(path):
+			continue
+		var model := ModelLoader.instance(path)
+		add_child(model)
+		check(_lod_stats(model).slots <= DRAW_LIMIT * habitat_slots, id + " within 1.5x habitat surface draws")
+		for mesh in ModelLoader.mesh_instances(model):
+			check(mesh.skin != null, id + " follows the colonist armature")
+			if mesh.name.begins_with(StopgapViews.PICK_PREFIX):
+				continue
+			var box: AABB = mesh.global_transform * mesh.get_aabb()
+			sizes[id] = box.size
+			check(absf(box.position.y) < JOINT_TOLERANCE and absf(box.get_center().x) < JOINT_TOLERANCE
+				and box.size.x < Space.CELL_M, id + " stands on the centred footprint and fits one cell")
+			for surface in mesh.mesh.get_surface_count():
+				var material := mesh.mesh.surface_get_material(surface)
+				check(not material.resource_name.begins_with("tint_"), id + " uses work clothes without explorer suit slots")
+		var player := ModelLoader.find_animation_player(model)
+		check(player != null, id + " animation player")
+		if player != null:
+			for clip in Characters.ANIMATIONS:
+				check(player.has_animation(clip) and _same_motion(reference.get_animation(clip), player.get_animation(clip)),
+					id + " shares colonist " + clip + " tracks")
+			_check_colonist_rig(model, player)
+		model.free()
+	if sizes.size() == Characters.SETTLER_SPECIES.size():
+		check(sizes.dwarf.y < sizes.orc.y and sizes.orc.y < sizes.elf.y and sizes.elf.y < sizes.minotaur.y,
+			"settlers have distinct heights from dwarf to minotaur")
+		check(sizes.orc.x > sizes.elf.x, "orc has a broader silhouette than the elf")
+
+
+func _same_motion(reference: Animation, clip: Animation) -> bool:
+	if not is_equal_approx(reference.length, clip.length) or reference.get_track_count() != clip.get_track_count():
+		return false
+	for i in reference.get_track_count():
+		var track := clip.find_track(reference.track_get_path(i), reference.track_get_type(i))
+		if track < 0 or clip.track_get_key_count(track) != reference.track_get_key_count(i):
+			return false
+		for key in reference.track_get_key_count(i):
+			var value: Variant = reference.track_get_key_value(i, key)
+			if not value.is_equal_approx(clip.track_get_key_value(track, key)):
+				return false
+	return true
 
 
 func _check_colonist_suit(model: Node3D) -> void:
@@ -569,8 +588,9 @@ func _check_colonist_pick(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -
 	var grips_hold := true
 	for frame in roundi(ap.current_animation_length * COLONIST_FPS):
 		ap.seek(float(frame) / COLONIST_FPS, true)
-		var grip := _joint_position(rig, "socket_hand_tool")
-		var palm := _joint_position(rig, "anim_glove_l")
+		# Measure shaft distance in rig space, before species proportions scale both hands.
+		var grip := rig.to_local(_joint_position(rig, "socket_hand_tool"))
+		var palm := rig.to_local(_joint_position(rig, "anim_glove_l"))
 		grips_hold = grips_hold and absf(grip.distance_to(palm) - GRIP_SPACING) < JOINT_TOLERANCE
 	check(grips_hold, "both hands stay on the pickaxe through the swing")
 	ap.seek(ap.current_animation_length * Player.SWING_IMPACT, true)
