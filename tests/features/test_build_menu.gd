@@ -52,8 +52,8 @@ func _test_build_menu_model() -> void:
 	menu.jump_group(1)
 	check(Buildings.category_of(menu.focused_id()) == "make", "jumping groups lands on the next group")
 	menu.focus = 0
-	menu.move_focus(0, 1)
-	check(menu.focus > 0 and Buildings.category_of(menu.focused_id()) != Buildings.category_of(menu.card_ids()[0]), "down jumps to the next group")
+	menu.move_focus(1, 0)
+	check(menu.active_group() == "gather" and menu.focused_id() != menu.open_card_ids()[0], "right moves within the open group")
 	_test_build_dock_layout(menu, p)
 	main.queue_free()
 
@@ -175,45 +175,55 @@ func _press_key(key: int, ctrl: bool) -> void:
 		Input.parse_input_event(event)
 
 
-## The build dock (#158): one slim row at the bottom, 1-9 pick the nth card, sideways scroll, focus.
-func _test_build_dock_layout(menu: BuildMenu, p: Player) -> void:
-	var ids := menu.card_ids()
+## The build dock (#446): grouped square grids (2x2..8x8), no scrolling, tab switching, 1-9 in open group, 1280x720 fit.
+func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
+	# 1. Smallest square grid dimension helper: <=4 -> 2, <=9 -> 3, <=16 -> 4, ..., capped at 8.
+	check(
+		BuildMenu.grid_dim(0) == 2 and BuildMenu.grid_dim(1) == 2 and BuildMenu.grid_dim(4) == 2
+		and BuildMenu.grid_dim(5) == 3 and BuildMenu.grid_dim(9) == 3
+		and BuildMenu.grid_dim(10) == 4 and BuildMenu.grid_dim(16) == 4
+		and BuildMenu.grid_dim(17) == 5 and BuildMenu.grid_dim(64) == 8 and BuildMenu.grid_dim(99) == 8,
+		"grid_dim returns smallest square fitting cards (2..8)")
+	# 2. Active group lays cards out in a dim x dim grid with no sideways scrolling.
+	menu.set_group("base")
+	var base_ids := menu.open_card_ids()
 	var lay: Dictionary = menu._layout()
 	var rects: Array[Rect2] = lay.rects
-	var one_row := true
-	for r in rects:
-		one_row = one_row and is_equal_approx(r.position.y, rects[0].position.y)
-	check(rects.size() == ids.size() and one_row, "the dock lays all cards out in one row")
-	check(BuildMenu.DOCK_H <= 0.2 * 900.0 and BuildMenu.CARD_W <= 90.0, "the dock is slim: well under a fifth of a 900 px screen")
-	check(lay.headers.size() == 4 or lay.headers.size() == Buildings.CATEGORIES.size(), "each group has a tiny label above its cards")
-	var ordered := true
-	for i in rects.size() - 1:
-		ordered = ordered and rects[i].end.x <= rects[i + 1].position.x
-	check(ordered, "cards do not overlap and run left to right")
-	check(menu.dock_width() >= BuildMenu.MIN_W, "the dock keeps a minimum width for the info strip")
-	# Hotkeys: the nth card, 1-9 only.
-	check(menu.pick_nth(0) == ids[0] and menu.focus == 0, "key 1 picks the first card")
-	check(menu.pick_nth(2) == ids[2] and menu.focus == 2, "key 3 picks the third card and focuses it")
-	check(menu.pick_nth(ids.size()) == "" and menu.pick_nth(-1) == "", "a number past the last card picks nothing")
+	var dim: int = int(lay.dim)
+	check(dim == BuildMenu.grid_dim(base_ids.size()) and rects.size() == base_ids.size(),
+		"base group uses a %dx%d grid for %d cards with no scrolling" % [dim, dim, base_ids.size()])
+	check(lay.tabs.size() == menu.group_ids().size(), "each non-empty group has a clickable tab")
+	var no_overlap := true
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			if rects[i].intersects(rects[j]):
+				no_overlap = false
+	check(no_overlap, "grid cards never overlap")
+	# 3. Switching groups via Q/E (jump_group) and set_group; 1-9 picks nth card in the open group.
+	menu.set_group("gather")
+	var gather_ids := menu.open_card_ids()
+	check(menu.pick_nth(0) == gather_ids[0] and menu.focused_id() == gather_ids[0],
+		"key 1 picks the first card in Gather")
+	check(menu.pick_nth(gather_ids.size()) == "" and menu.pick_nth(-1) == "",
+		"a number past the last card in the open group picks nothing")
 	check(menu.pick_nth(BuildMenu.MAX_HOTKEYS) == "", "only keys 1-9 pick cards")
-	# Focus: left/right step along the row and wrap.
-	menu.focus = 0
-	menu.move_focus(-1, 0)
-	check(menu.focus == ids.size() - 1, "left from the first card wraps to the last")
-	menu.move_focus(1, 0)
-	check(menu.focus == 0, "right from the last card wraps to the first")
-	# Scroll: a dock wider than the screen scrolls sideways and keeps the focused card in view.
-	var view_w := 400.0
-	menu.size = Vector2(view_w, BuildMenu.DOCK_H)
-	menu.focus = ids.size() - 1
-	menu._scroll = 0.0
-	menu._follow_focus()
-	var last: Rect2 = menu._card_rect(ids.size() - 1)
-	check(lay.width > view_w - 2.0 * BuildMenu.PAD and menu._scroll > 0.0 and last.end.x <= view_w, "a row wider than the dock scrolls sideways to the focused card")
-	menu.focus = 0
-	menu._follow_focus()
-	check(menu._scroll == 0.0 and menu._card_rect(0).position.x >= 0.0, "focusing the first card scrolls back")
-	menu._scroll = 0.0
+	menu.jump_group(1)
+	var make_ids := menu.open_card_ids()
+	check(menu.active_group() == "make" and menu.pick_nth(0) == make_ids[0],
+		"jump_group switches to Make and key 1 picks its first card")
+	# 4. Fits 1280x720 without overlapping the top bar or the goal overlay.
+	var goal_bottom := GoalOverlay.TOAST_Y + GoalOverlay.LINE_H + 60.0  # generous max with 2-line hint
+	var max_top := 720.0 - BuildMenu.BOTTOM - menu.dock_height()
+	menu.set_group("base")
+	var base_top := 720.0 - BuildMenu.BOTTOM - menu.dock_height()
+	check(max_top > goal_bottom and base_top > goal_bottom,
+		"grouped grid fits 1280x720 clear of top bar and goal overlay (base top %.0f > %.0f)" % [base_top, goal_bottom])
+	# 5. Arrow navigation stays inside the open group grid.
+	menu.set_group("base")
+	var b0 := menu.focused_id()
+	menu.move_focus(0, 1)
+	check(menu.active_group() == "base" and menu.focused_id() != b0,
+		"down moves to the next row inside the active group grid")
 	menu.focus = 0
 
 

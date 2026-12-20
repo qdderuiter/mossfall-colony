@@ -169,7 +169,8 @@ func _test_build_menu(main: Node) -> void:
 	Input.parse_input_event(key)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	check(p.build_state == Player.BuildState.PLACING and p.placing_id == menu.card_ids()[1], "the 2 key picks the second card and starts placing it")
+	var expected_second := menu.open_card_ids()[1]
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == expected_second, "the 2 key picks the second card in the open group and starts placing it")
 	key.pressed = false
 	Input.parse_input_event(key)
 	await get_tree().physics_frame
