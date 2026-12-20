@@ -9,7 +9,8 @@ uniform sampler2D land_tex : filter_linear, repeat_disable;
 uniform sampler2D water_tex : filter_linear, repeat_disable;
 uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // per cell: RGB tint, A kind (1 rock, 0.66 plant, 0.33 tree)
 uniform sampler2D zone_tex : filter_linear, repeat_disable;  // per cell: premultiplied zone colour, A its strength (higher on the outline)
-uniform sampler2D range_tex : filter_linear, repeat_disable;  // per cell: premultiplied drone hub range, faded with the zones
+uniform sampler2D range_tex : filter_linear, repeat_disable;  // per cell: premultiplied drone hub range
+uniform float range_overlay = 0.0;  // 0..1 fade of range_tex, set by TerrainView (Z key only)
 uniform float zone_overlay = 0.0;  // 0..1 fade, set by TerrainView (Z key)
 uniform float map_cells = 256.0;
 uniform float cell_m = 1.47;  // metres per grid cell, same scale as the tree and deposit sprites
@@ -354,7 +355,7 @@ void fragment() {
 	vec4 zone = texture(zone_tex, cell / map_cells);
 	col = col * (1.0 - zone.a * zone_overlay) + zone.rgb * zone_overlay;
 	vec4 reach = texture(range_tex, cell / map_cells);  // over the zones, so it reads on any of them
-	col = col * (1.0 - reach.a * zone_overlay) + reach.rgb * zone_overlay;
+	col = col * (1.0 - reach.a * range_overlay) + reach.rgb * range_overlay;
 	// soft broad cloud shade: dims only the ground colour, never the water glints, and fades out with the day
 	float shade = cloud_mask(cell * cell_m, cloud_time) * smoothstep(0.0, 0.35, sun);
 	col *= 1.0 - 0.14 * shade;

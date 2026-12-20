@@ -37,6 +37,7 @@ const RANGE_EDGE_A := 0.75
 signal zones_opened
 
 var zone_overlay := 0.0  # current fade 0..1, fed to the shader
+var range_overlay := 0.0  # current fade of the drone hub ranges; Z only, placing a building never shows them
 var zone_overlay_user := false  # toggled with Z
 var zone_overlay_hint := false  # set while placing a zone-aware building
 var zone_img: Image
@@ -69,6 +70,7 @@ func setup(gen: WorldGen) -> void:
 	zone_img = _zone_image(gen)
 	material.set_shader_parameter("zone_tex", ImageTexture.create_from_image(zone_img))
 	material.set_shader_parameter("zone_overlay", 0.0)
+	material.set_shader_parameter("range_overlay", 0.0)
 	range_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
 	_range_tex = ImageTexture.create_from_image(range_img)
 	material.set_shader_parameter("range_tex", _range_tex)
@@ -104,6 +106,10 @@ func _process(delta: float) -> void:
 	if zone_overlay != zone_overlay_target:
 		zone_overlay = move_toward(zone_overlay, zone_overlay_target, delta * ZONE_FADE_SPEED)
 		material.set_shader_parameter("zone_overlay", zone_overlay)
+	var range_target := 1.0 if zone_overlay_user else 0.0
+	if range_overlay != range_target:
+		range_overlay = move_toward(range_overlay, range_target, delta * ZONE_FADE_SPEED)
+		material.set_shader_parameter("range_overlay", range_overlay)
 
 
 ## Per cell premultiplied zone colour, alpha higher on the one-cell outline; empty cells are clear.
