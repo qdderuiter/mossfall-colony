@@ -60,6 +60,10 @@ const COLONY_LAYOUT: Array = [
 	["crate", 0, Vector2i(-7, 2)],
 	["burner_gen", 1, Vector2i(-6, 3)],
 ]
+const RUNNING_RECIPES: Array[String] = ["iron_plate", "copper_wire", "glass", "gold_bar"]  # running=N cycles through these smelter recipes
+const RUNNING_COLUMNS := 6
+const RUNNING_SPACING := Vector2i(3, 3)  # cells between running=N smelters
+const RUNNING_ORIGIN := Vector2i(-17, 4)  # cells from the crash pod to the first running=N smelter
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
 const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
@@ -128,6 +132,8 @@ func _ready() -> void:
 		var placed := place_colony(main.world, main.get_node("Logic/Objects/Player1"))
 		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
+		if args.has("running"):  # running=N: N powered, stocked smelters in a grid left of the pod, each badged with its output (#517)
+			place_running_machines(main.world, int(args.running))
 		GameClock.set_speed_index(0)
 	elif args.get("unlinked", "0") == "1":
 		_demo_unlinked(main)
@@ -393,6 +399,32 @@ static func place_colony(world: World, player: Player) -> Array[Building]:
 			placed.append(world.place_building(id, spot, entry[1]))
 	player.global_position = world.center_of(spawn) + COLONY_PLAYER * World.TILE
 	player.facing = Vector2.DOWN
+	return placed
+
+
+## `count` powered smelters on a grid beside the crash pod, each stocked for its recipe so the status lamp shows RUNNING (#517).
+static func place_running_machines(world: World, count: int) -> Array[Machine]:
+	var placed: Array[Machine] = []
+	world.power.legacy_shared_grid = true  # one shared grid, so the smelters need no cables
+	world.power.ratio = 1.0
+	for i in count:
+		var recipe: String = RUNNING_RECIPES[i % RUNNING_RECIPES.size()]
+		world.note_item(recipe)
+		var anchor := world.gen.spawn_cell + RUNNING_ORIGIN + Vector2i(i % RUNNING_COLUMNS, i / RUNNING_COLUMNS) * RUNNING_SPACING
+		for r in range(0, COLONY_SLACK + 1):
+			var spot := Vector2i(-1, -1)
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					var c := anchor + Vector2i(dx, dy)
+					if spot.x < 0 and maxi(absi(dx), absi(dy)) == r and world.placement_error("smelter", c) == "":
+						spot = c
+			if spot.x >= 0:
+				var m := world.place_building("smelter", spot) as Machine
+				m.set_recipe(recipe)
+				for item: String in Recipes.RECIPES[recipe]["in"]:
+					m.deliver(item, m.input_cap(item))  # a full buffer keeps it RUNNING through a long perf run
+				placed.append(m)
+				break
 	return placed
 
 

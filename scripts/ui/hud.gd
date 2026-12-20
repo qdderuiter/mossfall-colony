@@ -947,6 +947,7 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 	var obstacles: Array[Rect2] = heads.duplicate()
 	if status_lamps != null:
 		obstacles.append_array(status_lamps.screen_rects(cam))
+		obstacles.append_array(status_lamps.output_icon_rects(cam))
 	if players.any(func(p: Player) -> bool: return p.build_state != Player.BuildState.NONE):
 		var dock_h := BuildMenu.DOCK_H
 		for m in menus:
