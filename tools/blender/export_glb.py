@@ -295,12 +295,17 @@ for _k in foliage.MEADOW:
 	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
 
 import model_lods
+import fishing_models
+
+for _item in fishing_models.ITEMS:
+	ASSETS[_item] = lambda n=_item: fishing_models.export(n, _out("items", n))
 
 for _category, _models in model_lods.RATIOS.items():
 	for _name in _models:
 		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
 
 GROUPS = {
+	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
 	"meadow": list(foliage.MEADOW) + STONES,
 	"trees": [k for k in ASSETS if k.startswith("tree_")],

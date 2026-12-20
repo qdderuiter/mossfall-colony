@@ -2913,6 +2913,28 @@ func _test_bulletin_board() -> void:
 	crate.free()
 
 
+func _test_fishing_models() -> void:
+	const DRAW_BUDGET := 1.5
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/305.png"), "approved fishing mockup is present")
+	var crate := ModelLoader.instance("res://assets/models/buildings/crate.glb")
+	add_child(crate)
+	var budget: float = DRAW_BUDGET * _lod_stats(crate).slots
+	crate.free()
+	var items := ["fishing_rod", "fishing_float"]
+	for species: String in Items.FISH:
+		items.append("fish_" + species)
+	for item: String in items:
+		var model := ModelLoader.instance("res://assets/models/items/%s.glb" % item)
+		add_child(model)
+		var stats := _lod_stats(model)
+		var bounds: AABB = stats.bounds
+		check(stats.triangles > 0 and stats.features.is_empty(), item + " loads as a static mesh")
+		check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+			and is_zero_approx(bounds.get_center().z), item + " stands centred on the ground")
+		check(stats.slots <= budget, item + " draw surfaces stay within 1.5x the crate")
+		model.free()
+
+
 func _test_wind_turbine_model() -> void:
 	const FOOTPRINT := 2 * Space.CELL_M
 	const HEIGHT := 5 * Space.CELL_M
@@ -2936,6 +2958,7 @@ func _test_wind_turbine_model() -> void:
 
 
 func _test_models() -> void:
+	_test_fishing_models()
 	_test_bulletin_board()
 	_test_wind_turbine_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
