@@ -101,6 +101,7 @@ func _something_open() -> bool:
 	var hud: Node = main.hud
 	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible
 		or (hud.event_dialog != null and hud.event_dialog.is_open)
+		or (hud.recipe_book != null and hud.recipe_book.is_open)
 		or hud.stats_panel != null and hud.stats_panel.is_open())
 
 
