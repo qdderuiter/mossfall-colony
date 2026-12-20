@@ -3,6 +3,7 @@ extends Node
 ## Scene and renderer cost report for one seed. Headless run (counts only, the dummy renderer reports zeros for draw
 ## calls and memory):
 ##   godot --headless --path . res://tests/perf_report.tscn -- seed=42 [out=/tmp/perf.json] [colony=1]
+## hart=1 stands the player beside a Luminant Hart; harts=0 removes every animal (for with/without frame times).
 ## meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
 ## tests/screenshot.gd calls PerfReport.collect() with perf=1 for the real Forward+ numbers (lavapipe).
 
@@ -51,6 +52,13 @@ func _ready() -> void:
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
 	var batch := {}
+	if args.get("hart") == "1":
+		var p: Player = main.get_node("Logic/Objects/Player1")
+		p.global_position = main.world.fauna.position_of(main.world.fauna.animals[0]) + Vector2.LEFT * World.TILE * 3.0
+		main.camera.snap_to_target()
+	if args.get("harts") == "0":
+		main.world.fauna.animals.clear()
+		main.fauna_view.queue_free()
 	if args.get("meadow") == "1":
 		await get_tree().process_frame
 		batch = _focus_meadow(main)

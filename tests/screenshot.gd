@@ -22,6 +22,7 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## buddy=1 gives the player the buddy bot; on a revision without it this adds nothing.
+## hart=graze|flee|rest stands the player near a Luminant Hart, paused, with the Hart in that state (which=<n> picks one).
 ## beacon=1 (with demo=1) adds two waypoint beacons beside the player; on a revision without the building it adds nothing.
 ## unlinked=1 puts a smelter with no power link beside the player, paused, with the plug marker under its
 ## "No power link" tag, beside its status lamp; on a revision without the marker model it adds nothing.
@@ -75,12 +76,16 @@ const HOME_SPACING := 3  # cells, wide enough for the Lodge
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
+const HART_VIEW_OFFSET := Vector2(-3.5, 1.0)  # cells from the Hart to the player
+const HART_FLEE_TICKS := 25  # 0.1 s fauna steps: past the alert, a few strides into the gallop
+const HART_POSE_TIME := {"graze": 4.0, "flee": 0.3, "rest": 3.0}  # seconds into the clip that shows the pose
 const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
 const SPLIT_ORE := 4  # ore carried beside it
 var args := {}
 
 
 func _ready() -> void:
+	SaveSystem.dir = "user://screenshot_saves"  # a capture past midnight autosaves: keep the real saves safe
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() == 2:
@@ -123,6 +128,8 @@ func _ready() -> void:
 	elif args.get("unlinked", "0") == "1":
 		_demo_unlinked(main)
 		GameClock.set_speed_index(0)
+	elif args.has("hart"):
+		_demo_hart(main, args.hart)
 	elif args.get("paused", "0") == "1":
 		GameClock.set_speed_index(0)
 	elif args.get("demo", "0") == "1":
@@ -423,6 +430,43 @@ func _zone_demo(main: Node, id: String, type: String, ore: String) -> void:
 	p.global_position = world.center_of(target + Vector2i(-2, 2))
 	main.hud._help.visible = false
 	world.terrain_view.zone_overlay_user = true
+
+
+## Stands the player near a Hart and leaves it, on the paused game, grazing, resting or galloping away from them.
+func _demo_hart(main: Node, what: String) -> void:
+	var fauna: Fauna = main.world.fauna
+	var index := int(args.get("which", "0"))
+	var hart: Fauna.Animal = fauna.animals[index]
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	_stand_near_hart(p, fauna, hart)
+	p.facing = Vector2.RIGHT
+	if what == "flee":
+		p.velocity = -HART_VIEW_OFFSET.normalized() * Player.SPEED
+		for i in HART_FLEE_TICKS:
+			fauna.step(0.1, [p])
+		p.velocity = Vector2.ZERO
+		_stand_near_hart(p, fauna, hart)  # keep it in frame
+	else:
+		hart.state = "grazing" if what == "graze" else "rest"
+		if fauna.is_free(hart.tail + Vector2i.RIGHT):  # side on to the camera
+			hart.cell = hart.tail + Vector2i.RIGHT
+	GameClock.set_speed_index(0)
+	var model: Node3D = main.fauna_view.model_of(index)
+	var facing := fauna.facing_of(hart)
+	model.rotation.y = atan2(facing.x, facing.y)
+	var anim := ModelLoader.find_animation_player(model)
+	anim.play(hart.clip(), 0.0)
+	anim.seek(HART_POSE_TIME[what], true)
+	main.hud._help.visible = false
+	print("Hart at cell ", hart.cell, " state ", hart.state)
+
+
+## Puts `p` on the first open cell at or below HART_VIEW_OFFSET from the Hart, so no tree is in the way.
+func _stand_near_hart(p: Player, fauna: Fauna, hart: Fauna.Animal) -> void:
+	var cell := fauna.world.cell_of(fauna.position_of(hart) + HART_VIEW_OFFSET * World.TILE)
+	while not fauna.is_free(cell) or not fauna.is_free(cell + Vector2i.DOWN):
+		cell += Vector2i.DOWN
+	p.global_position = fauna.world.center_of(cell)
 
 
 ## A smelter with no power link near the crash site, the player two cells left of it.
