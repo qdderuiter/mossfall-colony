@@ -221,6 +221,8 @@ func _connect_colony(colony: Colony) -> void:
 	colony.visitor_asked.connect(_on_visitor_asked)
 	colony.deposit_marked.connect(func(s: Settler, cell: Vector2i) -> void:
 		show_message("%s marked %s" % [s.settler_name, DepositList.mark_text(colony.world, cell)]))
+	colony.world.meteor_landed.connect(func(cell: Vector2i) -> void:
+		show_message("Meteor impact %s of the crash pod" % DepositList.bearing_text(colony.world, cell)))
 
 
 func _unhandled_input(event: InputEvent) -> void:
