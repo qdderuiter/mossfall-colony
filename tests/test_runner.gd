@@ -83,6 +83,7 @@ func _run_tiers(tier: String) -> bool:
 	if run_art:
 		print("3D models")
 		_test_models()
+		_test_luminant_hart()
 		_test_model_lods()
 		_test_meadow_kit()
 		_test_palm_wind()
@@ -2908,6 +2909,86 @@ func _test_models() -> void:
 ## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
 const COLONIST_FPS := 60
 const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+
+
+func _test_luminant_hart() -> void:
+	const HART := preload("res://tests/hart_demo.gd")
+	const STANDING_HEIGHT := 5.0 # 2.5 standing colonists, including the crown
+	var model := ModelLoader.instance(HART.MODEL)
+	add_child(model)
+	var ap := ModelLoader.find_animation_player(model)
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	var rig: Skeleton3D = skeletons.front() if skeletons.size() == 1 else null
+	var meshes := ModelLoader.mesh_instances(model)
+	var loaded := ap != null and rig != null and not meshes.is_empty() and meshes[0].skin != null
+	check(loaded, "Hart loads with a skinned model and animation player")
+	if not loaded:
+		model.free()
+		return
+	var bounds := meshes[0].get_aabb()
+	check(absf(bounds.position.y) < 0.01 and absf(bounds.end.y - STANDING_HEIGHT) < 0.1, "Hart is grounded at 2.5 colonists tall")
+	var channels := {}
+	for mesh in meshes:
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+			if material != null and material.emission_enabled:
+				channels[material.resource_name] = true
+	check(channels.has_all(["emit_iris", "emit_tracery", "emit_crystal", "emit_amethyst"]), "Hart eye, marking and crown emission can be controlled separately")
+	for side: String in ["r", "l"]:
+		for part: String in ["neck_%s", "nape_%s", "head_%s", "ear_%s_r", "ear_%s_l", "hoof_front_%s", "hoof_rear_%s"]:
+			var joint := "anim_" + part % side
+			if rig.find_bone(joint) < 0:
+				check(false, "Hart joint missing " + joint)
+				model.free()
+				return
+	for clip in HART.CLIPS:
+		if not ap.has_animation(clip):
+			check(false, "Hart clip missing " + clip)
+			model.free()
+			return
+		ap.play(clip)
+		ap.advance(0.1)
+		check(ap.is_playing() and ap.current_animation == clip and ap.get_animation(clip).loop_mode == Animation.LOOP_LINEAR, "Hart plays and loops " + clip)
+	_check_hart_contacts(rig, ap)
+	ap.play("grazing")
+	ap.advance(0.0)
+	var start := _joint_position(rig, "anim_head_l")
+	var lookout := rig.find_bone("anim_head_r")
+	var facing := rig.get_bone_global_pose(lookout).basis
+	var ear := rig.find_bone("anim_ear_r_l")
+	var ear_start := rig.get_bone_pose_rotation(ear)
+	ap.advance(ap.current_animation_length * 0.5)
+	var feeding := _joint_position(rig, "anim_head_l")
+	var watching := _joint_position(rig, "anim_head_r")
+	check(start.y - feeding.y > 2.0 and watching.y - feeding.y > 2.0, "Hart lowers one neck independently to graze")
+	check(facing.z.angle_to(rig.get_bone_global_pose(lookout).basis.z) > deg_to_rad(15), "Hart lookout turns while the other head feeds")
+	check(ear_start.angle_to(rig.get_bone_pose_rotation(ear)) > deg_to_rad(5), "Hart ear moves relative to its head")
+	model.free()
+
+
+func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const ANKLE_HEIGHT := 0.22
+	const STRIDES := {"walk": 1.6, "gallop": 4.0} # metres per in-place loop in hart_motion.py
+	const SAMPLE_PHASE := 0.05 # inside even the gallop's short contact window
+	for clip: String in ["idle", "grazing", "walk", "gallop", "rest"]:
+		ap.play(clip)
+		ap.advance(0)
+		var planted := true
+		for side: String in ["r", "l"]:
+			for pair: String in ["front", "rear"]:
+				var joint := "anim_hoof_%s_%s" % [pair, side]
+				var phase := 0.0
+				if clip == "walk":
+					phase = (0.25 if pair == "front" else 0.0) + (0.5 if side == "l" else 0.0)
+				elif clip == "gallop":
+					phase = (0.39 if pair == "front" else 0.0) + (0.12 if side == "l" else 0.0)
+				ap.seek(phase * ap.current_animation_length, true)
+				var foot := _joint_position(rig, joint)
+				ap.seek((phase + SAMPLE_PHASE) * ap.current_animation_length, true)
+				var travel := Vector3.BACK * float(STRIDES.get(clip, 0.0)) * SAMPLE_PHASE
+				var after := _joint_position(rig, joint) + travel
+				planted = planted and absf(foot.y - ANKLE_HEIGHT) < JOINT_TOLERANCE and after.distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "Hart keeps all four planted hooves stable during " + clip)
 
 
 func _check_colonist_suit(model: Node3D) -> void:
