@@ -387,7 +387,7 @@ func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 
 
 func _check_settler(id: String, habitat_slots: int) -> void:
-	const PORTRAIT_SIZE := Vector2i(256, 256)
+	const PORTRAIT_SIZE := Vector2(256, 256)
 	const DRAW_LIMIT := 1.5
 	var portrait := load("res://assets/characters/%s.png" % id) as Texture2D
 	check(portrait != null, id + " portrait loads")
