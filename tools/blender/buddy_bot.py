@@ -73,7 +73,8 @@ def _animate(bob, eyes):
 			cold = clip == "shiver"
 			bob.location.z = CENTER + (0.02 if cold else 0.075) * (1 - cos(phase))
 			bob.rotation_euler = (0.16 if cold else 0, 0.09*sin(6*phase if cold else phase), 0)
-			eyes.rotation_euler.x = pi if cold else 0
+			# Keep a small animated nod so glTF retains both expression tracks.
+			eyes.rotation_euler.x = (pi if cold else 0) + 0.08*sin(phase)
 			bob.keyframe_insert("location", frame=frame)
 			for obj in (bob, eyes):
 				obj.keyframe_insert("rotation_euler", frame=frame)
