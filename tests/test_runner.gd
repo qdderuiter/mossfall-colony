@@ -144,7 +144,7 @@ func _test_hand_scanner(models: MODEL_TESTS) -> void:
 		var image := texture.get_image()
 		if image.is_compressed():
 			image.decompress()
-		var centre := PULSE_SIZE / 2
+		var centre := int(PULSE_SIZE / 2.0)  # Use an integer pixel index for the midpoint sample.
 		# Sample the bright ring to the right of centre (256 + round(256 * 0.56) = pixel 399).
 		var ring := centre + roundi(centre * INNER_RADIUS)
 		check(image.get_pixel(centre, centre).a == 0 and image.get_pixel(0, 0).a == 0

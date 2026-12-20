@@ -10,6 +10,7 @@ from building_models import CHARCOAL, IVORY, ORANGE, Kit, _batch
 PULSE_SIZE = 512  # Preserve smooth arc edges when the pulse expands across several cells.
 PIXEL_CENTRE = 0.5  # Sample halfway across each texel to keep opposite edges symmetric.
 DISC_DIAMETER = 2  # Map the full texture width onto the unit disc from -1 to +1.
+DISC_RADIUS = DISC_DIAMETER / 2  # Shift the origin to the centre of the texture.
 INNER_RADIUS = 0.56  # Leave the centre clear so the scanned deposit stays visible.
 OUTER_RADIUS = 0.92  # Leave a transparent margin around the echo to avoid clipping.
 ARC_COUNT = 4  # Match the four breaks around the outer ring in mockup 238.
@@ -32,6 +33,10 @@ EMISSION_STRENGTH = 2.2  # Keep the display legible in daylight.
 GRIP = (0, 0.12, 0.25)  # Keep the hand anchor centred in the rubber grip.
 LEAN = math.radians(16)  # Rake the handle back from the housing toward the heel.
 LENS_Y = -0.39  # Start the pulse at the front face of the lens.
+LENS_DEPTH = 0.04  # Let the glass project slightly beyond the rim.
+LENS_CENTRE_Y = LENS_Y + LENS_DEPTH / 2  # Keep the front face at the pulse anchor.
+BACKPLATE_DEPTH = 0.06  # Close the rear of the housing with a charcoal cap.
+BACKPLATE_CENTRE_Y = -LENS_Y - BACKPLATE_DEPTH / 2  # Mirror the lens extent to centre the footprint.
 BARREL_Z = 0.57  # Align the lens and pulse anchor with the housing axis.
 DISPLAY_CENTRE_Y = 0.09  # Centre the target and corner marks on the screen.
 RETICLE_OFFSET = 0.028  # Join each vertical stroke to its horizontal corner mark.
@@ -51,18 +56,18 @@ RIB_OFFSET = 0.1  # Seat the pads on the rear face of the handle.
 
 BARREL_BOXES = {
 	"rail": ((0.33, 0.62, 0.18), (0, 0.08, 0.495)),
-	# Match the lens extent at the rear to centre the footprint.
-	"backplate": ((0.32, 0.06, 0.235), (0, -LENS_Y - 0.03, BARREL_Z)),
+	"backplate": ((0.32, BACKPLATE_DEPTH, 0.235), (0, BACKPLATE_CENTRE_Y, BARREL_Z)),
 	"housing": ((0.36, 0.63, 0.27), (0, 0.06, BARREL_Z)),
 	"band": ((0.34, 0.07, 0.245), (0, -0.26, BARREL_Z)),
 	"nose": ((0.32, 0.1, 0.23), (0, -0.325, BARREL_Z)),
 	"rim": ((0.285, 0.06, 0.185), (0, -0.35, BARREL_Z)),
 	"switch": ((0.115, 0.08, 0.045), (0, -0.17, 0.71)),
 	"screen": ((0.28, 0.34, 0.055), (0, DISPLAY_CENTRE_Y, 0.707)),
-	"emit_scanner": ((0.2, 0.04, 0.085), (0, LENS_Y + 0.02, BARREL_Z)),
+	"emit_scanner": ((0.2, LENS_DEPTH, 0.085), (0, LENS_CENTRE_Y, BARREL_Z)),
 }
 RAIL_BEVEL = 0.04  # Keep a visible seam under the housing.
 HOUSING_BEVEL = 0.05  # Soften the main silhouette at the barrel corners.
+# Separate the short front key from the longer rear key so both read at item scale.
 SIDE_KEY_BOXES = (
 	((0.37, 0.13, 0.075), (0, -0.14, 0.545)),
 	((0.37, 0.21, 0.075), (0, 0.22, 0.545)),
@@ -81,7 +86,7 @@ RETICLE_STROKES = {
 
 def _pulse(path):
 	# Sample pixel centres in a unit disc so a decal can scale to either scan range.
-	axis = (np.arange(PULSE_SIZE) + PIXEL_CENTRE) * DISC_DIAMETER / PULSE_SIZE - 1
+	axis = (np.arange(PULSE_SIZE) + PIXEL_CENTRE) * DISC_DIAMETER / PULSE_SIZE - DISC_RADIUS
 	radius = np.hypot(axis[:, None], axis)
 	angle = np.arctan2(axis[:, None], axis)
 	# A broken outer echo surrounds the brighter, continuous targeting circle.
@@ -131,6 +136,7 @@ def export(path):
 	k.box("rim", *BARREL_BOXES["rim"], dark)
 	k.box("switch", *BARREL_BOXES["switch"], dark)
 	k.box("screen", *BARREL_BOXES["screen"], dark)
+	# Keep the base at index 0 as the anchor for the static shell.
 	_batch_scanner(k, base, k.objs[1:])
 
 	lens = k.box("emit_scanner", *BARREL_BOXES["emit_scanner"], light)
@@ -141,6 +147,7 @@ def export(path):
 			# Choose the offset sign so each corner extends toward the display centre.
 			stroke_y = y + math.copysign(RETICLE_OFFSET, DISPLAY_CENTRE_Y - y)
 			k.box("reticle", RETICLE_STROKES["vertical"], (x, stroke_y, RETICLE_Z), light)
+	# The lens at index 1 anchors the glowing details separately from the shell at index 0.
 	_batch_scanner(k, lens, k.objs[2:])
 	k.empty("anchor_grip", GRIP)
 	k.empty("anchor_pulse", (0, LENS_Y, BARREL_Z))
