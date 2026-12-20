@@ -18,6 +18,8 @@ const WINDOW_DIM := 0.15
 var residents: Array = []  # Settler refs
 var pantry := 0  # biomass in the pantry
 var furniture: Array[String] = []  # FURNITURE ids standing in the slots
+var _decor := {}  # cached Decor.near result, see decor_near
+var _decor_version := -1  # Colony.grid_version it was counted at
 
 
 func _on_setup() -> void:
@@ -54,6 +56,14 @@ func comfort() -> int:
 	for f in furniture:
 		total += FURNITURE[f].comfort
 	return total
+
+
+## The decor around the house as {id: count}. Cached until a building changes: mood asks every frame.
+func decor_near() -> Dictionary:
+	if _decor_version != world.colony.grid_version:
+		_decor_version = world.colony.grid_version
+		_decor = Decor.near(world, Rect2i(cell, size))
+	return _decor
 
 
 func build_cost() -> Dictionary:
