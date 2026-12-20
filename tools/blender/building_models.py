@@ -781,7 +781,33 @@ def _power_cable(k):
 	k.objs.append(cable)
 
 
-BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
+def _bulletin_board(k):
+	"""Two cells wide by one deep, 1.94 m high. WOOD replaces hull paint per mockup #264."""
+	wood = k.mat("timber", WOOD, 0.65)
+	slate = k.finish("footing", CHARCOAL)
+	orange = k.finish("cap", ORANGE)
+	paper = k.finish("paper", IVORY)
+	for x in (-1.18, 1.18):
+		k.box("foot", (0.50, 0.62, 0.30), (x, 0, 0.15), slate, bevel=0.04)
+		k.box("post", (0.30, 0.32, 1.43), (x, 0, 0.995), wood)
+		k.box("collar", (0.36, 0.38, 0.09), (x, 0, 1.70), slate, bevel=0.01)
+		k.box("cap", (0.43, 0.45, 0.21), (x, 0, 1.835), orange, bevel=0.045)
+	for z in (0.53, 1.59):
+		k.box("rail", (2.10, 0.26, 0.18), (0, 0, z), wood)
+	for z in (0.77, 1.06, 1.35):
+		k.box("plank", (2.10, 0.18, 0.28), (0, 0, z), wood, bevel=0.012)
+	_batch(k, *k.objs)
+
+	# Each pin stays with its paper when a slot is hidden.
+	pins = (k.mat("red_pin", (0.88, 0.24, 0.12)), k.finish("blue_pin", CYAN), k.mat("gold_pin", AMBER))
+	for slot, (x, pin) in enumerate(zip((-0.62, 0, 0.62), pins), start=1):
+		note = k.box(f"note_{slot}", (0.49, 0.05, 0.62), (x, -0.115, 1.06), paper, bevel=0.005)
+		tack = k.cyl("pin", 0.071, 0.09, (x, -0.18, 1.34), pin, rot=(math.pi / 2, 0, 0), seg=10)
+		_batch(k, note, tack)
+
+
+
+BUILDERS = {"bulletin_board": _bulletin_board, "crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
