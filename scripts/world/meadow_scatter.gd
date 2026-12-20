@@ -114,6 +114,7 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	world.building_upgraded.connect(_on_building_placed)  # then block the grown one
 	world.deposit_depleted.connect(_refresh_cell)
 	world.deposit_restored.connect(_refresh_cell)
+	world.forestry.changed.connect(_refresh_cell)
 	var n := ceili(float(WorldGen.SIZE) / CHUNK)
 	for cy in n:
 		for cx in n:
@@ -148,7 +149,7 @@ func instance_count() -> int:
 
 ## True if a plant may stand in `cell`: land in a meadow region, no deposit, not near a building.
 func cell_is_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _blocked.has(cell):
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _blocked.has(cell) or _has_forestry(cell):
 		return false
 	if maxi(absi(cell.x - world.gen.spawn_cell.x), absi(cell.y - world.gen.spawn_cell.y)) <= SPAWN_CLEAR:
 		return false
@@ -192,6 +193,11 @@ func _load_kit() -> void:
 	if not stone_meshes.is_empty():
 		_stone_mesh = stone_meshes[0].mesh
 	stone.free()
+
+
+## Saplings and stumps keep their cell bare, or grass would hide them.
+func _has_forestry(cell: Vector2i) -> bool:
+	return world.forestry.saplings.has(cell) or world.forestry.stumps.has(cell)
 
 
 func _on_building_placed(b: Building) -> void:
@@ -405,7 +411,7 @@ func edge_hash() -> int:
 
 ## True if edge cover may stand in `cell`: meadow land off the water line, no deposit, clear of buildings.
 func edge_cell_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell):
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _has_forestry(cell):
 		return false
 	for d: Vector2i in World.NEIGHBOURS:
 		if world.gen.is_water(cell + d):

@@ -32,12 +32,12 @@ const float PUDDLE_SPECULAR = 0.5;
 varying vec2 v_cell;
 
 // --- palette: green and blue, with soft Venus gold in the highlands ---
-const vec3 MEADOW_A = vec3(0.45, 0.61, 0.32);  // warm base grass
-const vec3 MEADOW_B = vec3(0.38, 0.56, 0.33);
-const vec3 MEADOW_CLAY = vec3(0.64, 0.55, 0.39);
-const vec3 MEADOW_LIGHT = vec3(0.60, 0.72, 0.29);  // sunny yellow-green fields
-const vec3 MEADOW_MOSS = vec3(0.30, 0.48, 0.34);  // shaded blue-green fields
-const vec3 MEADOW_OLIVE = vec3(0.47, 0.54, 0.28);  // muted olive fields
+const vec3 MEADOW_A = vec3(0.41, 0.57, 0.32);  // deeper warm meadow green
+const vec3 MEADOW_B = vec3(0.34, 0.52, 0.32);  // deeper cool meadow green
+const vec3 MEADOW_CLAY = vec3(0.56, 0.50, 0.36);  // subdued warm patch
+const vec3 MEADOW_LIGHT = vec3(0.50, 0.63, 0.31);  // sunlit meadow green
+const vec3 MEADOW_MOSS = vec3(0.27, 0.45, 0.33);  // deep blue-green shaded fields
+const vec3 MEADOW_OLIVE = vec3(0.42, 0.51, 0.29);  // muted sage-olive fields
 const vec3 JUNGLE_DEEP = vec3(0.09, 0.30, 0.22);
 const vec3 JUNGLE_MID = vec3(0.15, 0.43, 0.32);
 const vec3 JUNGLE_TOP = vec3(0.32, 0.60, 0.36);
@@ -87,15 +87,15 @@ vec3 land_color(vec2 cell, vec4 lw, float wet) {
 	float grain = fbm(sp * 6.0, 3) - 0.5;
 
 	// Meadow: soft colour fields, 6 to 20 cells across, in world space (no tiling, no chunk seams).
-	// Sunny yellow-green, muted olive and shaded blue-green blend smoothly; the quiet middle stays warm green.
+	// Deeper meadow greens, muted olive and blue-green shade blend smoothly without drifting into pale yellow-lime.
 	vec3 meadow = mix(MEADOW_B, MEADOW_A, smoothstep(0.3, 0.7, mid));
 	float sunny = fbm(cell * 0.075 + 41.0, 3);  // ~13 cell wavelength
 	float shade = fbm(cell * 0.055 + 133.0, 3);  // ~18 cell wavelength
 	float olive = fbm(cell * 0.11 + 87.0, 3);  // ~9 cell wavelength
-	meadow = mix(meadow, MEADOW_OLIVE, smoothstep(0.45, 0.7, olive) * 0.6);
-	meadow = mix(meadow, MEADOW_LIGHT, smoothstep(0.46, 0.7, sunny) * 0.7);
-	meadow = mix(meadow, MEADOW_MOSS, smoothstep(0.44, 0.66, shade) * 0.8);
-	meadow = mix(meadow, MEADOW_CLAY, smoothstep(0.65, 0.8, big) * 0.15);
+	meadow = mix(meadow, MEADOW_OLIVE, smoothstep(0.45, 0.7, olive) * 0.55);
+	meadow = mix(meadow, MEADOW_LIGHT, smoothstep(0.48, 0.72, sunny) * 0.65);
+	meadow = mix(meadow, MEADOW_MOSS, smoothstep(0.42, 0.66, shade) * 0.82);
+	meadow = mix(meadow, MEADOW_CLAY, smoothstep(0.65, 0.8, big) * 0.12);
 	// very low contrast fine grain, so the lawn stays calm
 	meadow *= 0.985 + 0.02 * fine + 0.02 * grain;
 	// tiny pale blue blossoms scattered in the lusher patches
@@ -356,9 +356,11 @@ void fragment() {
 	col = col * (1.0 - zone.a * zone_overlay) + zone.rgb * zone_overlay;
 	vec4 reach = texture(range_tex, cell / map_cells);  // over the zones, so it reads on any of them
 	col = col * (1.0 - reach.a * range_overlay) + reach.rgb * range_overlay;
-	// soft broad cloud shade: dims only the ground colour, never the water glints, and fades out with the day
+	// soft broad cloud shade: dims only the ground colour, never the water glints, and fades out with the day.
+	// On meadow grass, clouds cool into a deeper blue-green shade while other biomes keep the neutral dim.
 	float shade = cloud_mask(cell * cell_m, cloud_time) * smoothstep(0.0, 0.35, sun);
-	col *= 1.0 - 0.14 * shade;
+	vec3 cloud_dim = mix(vec3(1.0 - 0.14 * shade), mix(vec3(1.0), vec3(0.80, 0.86, 0.89), shade), lw.r * (1.0 - is_water));
+	col *= cloud_dim;
 	// rain: soil and grass darken a little, puddles gather in the noise hollows (none on sand or water)
 	float soaked = wetness * (1.0 - is_water) * (1.0 - lw.a);
 	float puddle = soaked * smoothstep(PUDDLE_EDGE_LOW, PUDDLE_EDGE_HIGH, fbm(cell * PUDDLE_SCALE + 57.0, 3));  // 57: its own noise patch
