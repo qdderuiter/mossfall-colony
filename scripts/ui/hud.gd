@@ -146,16 +146,19 @@ func _ready() -> void:
 	add_child(fishing_hud)
 
 
-## Opens the settler card for `s` (used or clicked); a waiting visitor's card has Accept and Ask to wait.
+## Toggles the settler card for `s` (used or clicked); requesting the shown settler closes it, another swaps it (#443).
 func show_settler(s: Settler) -> void:
-	settler_card.open(s)
+	if settler_card.visible and settler_card.settler == s:
+		settler_card.close()
+	else:
+		settler_card.open(s)
 
 
 func _on_card_accepted() -> void:
 	var world := players[0].world if not players.is_empty() else null
 	if world != null and world.colony.accept_visitor():
 		show_message(settler_card.settler.settler_name + " moves in")
-		settler_card.open(settler_card.settler)
+		settler_card.close()
 	else:
 		show_message("No free bed. Build a habitat and stock its pantry")
 

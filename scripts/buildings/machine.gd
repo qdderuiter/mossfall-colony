@@ -33,6 +33,16 @@ func _load_fields(d: Dictionary) -> void:
 	made = int(d.get("made", 0))
 
 
+## Normalized progress (0..1) of the current recipe batch for HUD progress rings (#497).
+func progress_ratio() -> float:
+	if recipe == "" or not Recipes.RECIPES.has(recipe):
+		return 0.0
+	var total := float(Recipes.RECIPES[recipe].get("time", 0.0))
+	if total <= 0.0:
+		return 0.0
+	return clampf(progress / total, 0.0, 1.0)
+
+
 func can_be_tended() -> bool:
 	return true
 
