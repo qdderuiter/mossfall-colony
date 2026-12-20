@@ -34,6 +34,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	# Settings load after this autoload is created, so follow them every frame.
+	visible = GameSettings.show_fps
 	# delta is scaled by game speed, so undo that to measure real frames.
 	_age += delta / maxf(Engine.time_scale, 0.001)
 	_frames += 1

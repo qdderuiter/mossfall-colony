@@ -188,6 +188,9 @@ func _test_fps_counter() -> void:
 	check(counter.label.mouse_filter == Control.MOUSE_FILTER_IGNORE, tag + "does not block the mouse")
 	counter._unhandled_key_input(f3)
 	check(not counter.visible and not GameSettings.show_fps, tag + "F3 hides it again")
+	GameSettings.show_fps = true  # as load_and_apply does after the counter already exists
+	counter._process(0.0)
+	check(counter.visible, tag + "a choice loaded after start-up shows it")
 	GameSettings.show_fps = saved
 	GameSettings.save()
 	counter.free()
