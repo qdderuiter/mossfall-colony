@@ -285,8 +285,27 @@ func _test_water_wave_ambience() -> void:
 	var shore_gains := Ambience.layer_gains(12.0, WorldGen.Region.SHORE, 1.0, 0.0, 1.25, false, 0.5)
 	amb.snap_to_gains(shore_gains)
 	var water_player: AudioStreamPlayer = amb._players["water"]
-	for f_i in 120:
+	var other_initial_db := {}
+	for layer: String in Ambience.LAYERS:
+		if layer != "water":
+			var p: AudioStreamPlayer = amb._players[layer]
+			other_initial_db[layer] = p.volume_db
+	var min_water_db := INF
+	var max_water_db := -INF
+	var swell_matches := true
+	var others_constant := true
+	for f_i in 1200:  # 20 s at 60 fps covers a full primary swell cycle
 		amb.step_crossfade(1.0 / 60.0)
+		var expected_water_db := Ambience.gain_to_db(float(shore_gains["water"]) * amb.water_swell_now())
+		swell_matches = swell_matches and absf(water_player.volume_db - expected_water_db) < 0.001
+		min_water_db = minf(min_water_db, water_player.volume_db)
+		max_water_db = maxf(max_water_db, water_player.volume_db)
+		for layer: String in other_initial_db:
+			var p: AudioStreamPlayer = amb._players[layer]
+			others_constant = others_constant and absf(p.volume_db - float(other_initial_db[layer])) < 0.001
+	check(swell_matches and (max_water_db - min_water_db) >= 3.0 and others_constant,
+		tag + "water_player.volume_db follows swell (%.2f..%.2f dB) while other layers stay constant" % [
+			min_water_db, max_water_db])
 	var swell_before_pause := amb.water_swell_now()
 	var db_before_pause := water_player.volume_db
 	GameClock.set_speed_index(0)

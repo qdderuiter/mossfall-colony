@@ -46,6 +46,9 @@ const WATER_SWELL_PERIOD := 18.0  # seconds for primary soft -> louder -> soft s
 const WATER_SWELL_SECONDARY_PERIOD := 29.0  # non-harmonic secondary period so swells vary naturally
 const WATER_SWELL_MIN := 0.58  # quiet trough multiplier on the water layer
 const WATER_SWELL_MAX := 1.0  # gentle crest multiplier (stays within MAX_SUM_GAIN cap)
+const WATER_SWELL_PRIMARY_WEIGHT := 0.7  # keeps the 18 s primary wave dominant over the drift
+const WATER_SWELL_SECONDARY_WEIGHT := 0.3  # adds subtle crest-to-crest variety without hiding the main swell
+const WATER_SWELL_SECONDARY_PHASE := 1.1  # offsets the 29 s drift so both peaks do not start aligned
 const STORM_BIRD_DAMP := 0.85  # share of birdsong suppressed at full storm intensity
 const STORM_CRICKET_DAMP := 0.80  # share of crickets suppressed at full storm intensity
 const HOURS_PER_DAY := 24.0  # game hours in a full day cycle
@@ -238,8 +241,8 @@ func step_crossfade(delta: float) -> void:
 ## Slow multi-period shore wave swell multiplier in [WATER_SWELL_MIN, WATER_SWELL_MAX].
 static func water_swell_factor(time_sec: float) -> float:
 	var primary := 0.5 + 0.5 * sin(TAU * time_sec / WATER_SWELL_PERIOD)
-	var secondary := 0.5 + 0.5 * sin(TAU * time_sec / WATER_SWELL_SECONDARY_PERIOD + 1.1)
-	var blend := clampf(0.7 * primary + 0.3 * secondary, 0.0, 1.0)
+	var secondary := 0.5 + 0.5 * sin(TAU * time_sec / WATER_SWELL_SECONDARY_PERIOD + WATER_SWELL_SECONDARY_PHASE)
+	var blend := clampf(WATER_SWELL_PRIMARY_WEIGHT * primary + WATER_SWELL_SECONDARY_WEIGHT * secondary, 0.0, 1.0)
 	return lerpf(WATER_SWELL_MIN, WATER_SWELL_MAX, blend)
 
 
