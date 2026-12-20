@@ -668,6 +668,31 @@ def _habitat(k):
 	k.sphere("planter_bud", 0.04, (-0.9, -1.42, 0.7), warm, seg=10)
 
 
+def _bulletin_board(k):
+	# Two cells across, one deep (2.94 x 1.47 m), 1.94 m high. Exposed timber per #264.
+	timber = k.mat("timber", WOOD, 0.6)
+	trim = k.finish("iron", CHARCOAL)
+	cap = k.finish("post_cap", ORANGE)
+	paper = k.finish("paper", IVORY)
+	for x in (-1.20, 1.20):
+		k.box("shoe", (0.50, 0.58, 0.30), (x, 0, 0.15), trim, bevel=0.035)
+		k.box("post", (0.30, 0.34, 1.48), (x, 0, 1.0), timber)
+		k.box("collar", (0.37, 0.40, 0.09), (x, 0, 1.69), trim)
+		k.box("finial", (0.43, 0.46, 0.22), (x, 0, 1.83), cap, bevel=0.045)
+	for z in (0.58, 0.84, 1.10, 1.36, 1.62):
+		k.box("plank", (2.16, 0.18, 0.26), (0, 0, z), timber, bevel=0.012)
+	frame = k.objs[0]
+	_batch(k, frame, *k.objs[1:])
+	frame.name = "bulletin_board"
+	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+	# Each pin disappears with its sheet when a slot is empty.
+	for slot, (x, color) in enumerate(zip((-0.64, 0, 0.64), ((0.91, 0.22, 0.10), (0.10, 0.69, 0.82), (1.0, 0.74, 0.09))), 1):
+		note = k.box(f"note_{slot}", (0.49, 0.05, 0.64), (x, -0.11, 1.10), paper, bevel=0.005)
+		pin = k.sphere("pin", 0.085, (x, -0.16, 1.39), k.mat(f"pin_{slot}", color), seg=10)
+		_batch(k, note, pin)
+
+
 def _signal_spire(k):
 	"""3x3 footprint, about 6 m tall: four buttress feet on a round plinth, a tapering lattice tower,
 	a turning ring (anim_ring) two thirds up and a faceted crystal lens (emit_lens) on top."""
@@ -861,7 +886,7 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,
 	"habitat_cottage": _home, "habitat_lodge": lambda k: _home(k, lodge=True),
-	"habitat": _habitat, "signal_spire": _signal_spire,
+	"habitat": _habitat, "signal_spire": _signal_spire, "bulletin_board": _bulletin_board,
 	"power_pole": _power_pole, "power_cable": _power_cable}
 
 
