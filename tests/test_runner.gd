@@ -2911,7 +2911,7 @@ func _test_bulletin_board() -> void:
 	crate.free()
 
 
-func _test_wind_turbine() -> void:
+func _test_wind_turbine_model() -> void:
 	const FOOTPRINT := 2 * Space.CELL_M
 	const HEIGHT := 5 * Space.CELL_M
 	const DRAW_BUDGET := 1.5
@@ -2935,7 +2935,7 @@ func _test_wind_turbine() -> void:
 
 func _test_models() -> void:
 	_test_bulletin_board()
-	_test_wind_turbine()
+	_test_wind_turbine_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
