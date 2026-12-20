@@ -27,6 +27,7 @@ const HEADINGS := 8
 const POSES := [["idle", 0.0], ["walk", 0.1], ["mine", 0.34], ["mine", 0.55]]  # clip and seconds
 const SUIT_SPACING := 1.65  # metres, close enough to compare trims
 const SUIT_PITCH := 16.0  # degrees, show the front of the suit
+const SCANNER_YAW := -PI / 5  # Show the grip and emitter together as in the approved three-quarter view.
 
 var args := {}
 
@@ -139,8 +140,7 @@ func _path_for(n: String) -> String:
 
 func _post(m: Node3D, n: String) -> void:
 	if n == "hand_scanner" and args.get("headings", "0") != "1":
-		# Show the grip and emitter together as in the approved three-quarter view.
-		m.rotation.y = -PI / 5
+		m.rotation.y = SCANNER_YAW
 	if n.begins_with("pod_") and args.has("anim"):
 		_sample(m, args.anim, float(args.get("t", "0.0")))
 	if n == "buddy_bot":

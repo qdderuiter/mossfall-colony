@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 ## Each area is tests/<tier>/test_<area>.gd.
 ## Exits with code 0 when everything passes, 1 otherwise.
 
+const MODEL_TESTS := preload("res://tests/art/test_models.gd")
 const AREAS := {
 	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "building", "drill", "colony", "save", "goals", "sim", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world"],
 	"features": ["hud", "pause", "menus", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood"],
@@ -104,11 +105,11 @@ func _run_area(path: String) -> void:
 	add_child(area)  # stays in the tree: freeing it would change what later tests see
 	if await area.run() != true:
 		check(false, "%s stopped before its last test" % path)
-	if path == "res://tests/art/test_models.gd":
+	if area is MODEL_TESTS:
 		_test_hand_scanner(area)
 
 
-func _test_hand_scanner(models: Node) -> void:
+func _test_hand_scanner(models: MODEL_TESTS) -> void:
 	const DRAW_BUDGET := 1.5
 	const PULSE_SIZE := 512  # Match the texture width in tools/blender/hand_scanner.py.
 	const INNER_RADIUS := 0.56  # Match the unit-disc radius in tools/blender/hand_scanner.py.
