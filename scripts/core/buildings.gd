@@ -16,7 +16,7 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 ## Order of the cards inside a group: the early game first, later buildings after.
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
-	"smelter", "refinery", "fabricator", "grow_dome",
+	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole",
 	"crate", "silo", "drone_hub", "habitat", "bonfire", "beacon", "signal_spire",
 ]
@@ -101,6 +101,17 @@ const DEFS := {
 		"zone_bonus": {"zone": "fertile", "mult": 1.5},
 		"color": Color(0.45, 0.75, 0.50),
 		"info": "Turns water into biomass for food and fuel. Grows 50% faster in fertile ground.",
+	},
+	"garden_plot": {
+		"category": "make",
+		"reveal": "iron_plate",
+		"name": "Garden plot",
+		"cost": {"regolith": 8, "iron_plate": 2},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/garden_plot.gd",
+		"zone_bonus": {"zone": "fertile", "mult": Crops.FERTILE_MULT},
+		"color": Color(0.55, 0.38, 0.24),
+		"info": "Plant a seed (wild plants give them) and harvest when ripe. Dust storms pause it.",
 	},
 	"drill": {
 		"category": "gather",

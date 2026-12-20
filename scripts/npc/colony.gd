@@ -157,6 +157,7 @@ func feed() -> void:
 
 
 ## The nearest building `s` may tend that nobody tends yet and lies within WORK_RANGE of the home; or null.
+## A garden plot with work goes before any other building.
 func assign_job(s: Settler) -> Building:
 	var best: Building = null
 	var best_d := INF
@@ -166,7 +167,9 @@ func assign_job(s: Settler) -> Building:
 		if b.tended_by != null and is_instance_valid(b.tended_by) and b.tended_by != s:
 			continue
 		var d := Vector2(b.cell - s.home.cell).length()
-		if d < best_d:
+		var first_kind := best != null and b is GardenPlot and not best is GardenPlot
+		var same_kind := best == null or (b is GardenPlot) == (best is GardenPlot)
+		if first_kind or (same_kind and d < best_d):
 			best_d = d
 			best = b
 	if best != null:
@@ -179,9 +182,17 @@ func may_tend(s: Settler, b: Building) -> bool:
 	var row: Dictionary = Jobs.JOBS[s.job_id]
 	if not row.has("buildings") or not _tendable(b):
 		return false
+	if b is GardenPlot:  # only farmers, and only while there is something to do
+		return row.buildings.has(b.id) and (b as GardenPlot).has_work()
 	if not row.buildings.is_empty():
 		return row.buildings.has(b.id)
 	return not Jobs.FARM_IDS.has(b.id) or not settlers.any(func(o: Settler) -> bool: return o.job_id == "farmer")
+
+
+## Is there a garden plot `s` could go and work right now?
+func plot_work_waiting(s: Settler) -> bool:
+	return world.buildings.values().any(func(b: Building) -> bool:
+		return b is GardenPlot and (b.tended_by == null or b.tended_by == s) and _in_reach(s, b) and may_tend(s, b))
 
 
 ## Can anyone speed `b` up now? A machine that uses power must be linked to a network.
@@ -218,9 +229,14 @@ func _rebalance() -> void:
 		if not row.has("buildings"):
 			spare_jobs.append(id)
 			continue
+		var plots_counted := false
 		for b: Building in world.buildings.values():
 			var wanted: bool = not Jobs.FARM_IDS.has(b.id) if row.buildings.is_empty() else row.buildings.has(b.id)
 			if wanted and _tendable(b) and settlers.any(func(s: Settler) -> bool: return _in_reach(s, b)):
+				if b.id == Jobs.PLOT_ID:
+					if plots_counted:
+						continue
+					plots_counted = true
 				plan.append(id)
 	for id: String in Jobs.JOBS:  # tending jobs with named buildings take spares last
 		if not Jobs.JOBS[id].get("buildings", []).is_empty():
