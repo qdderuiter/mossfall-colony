@@ -1,6 +1,6 @@
 class_name Smelter
 extends Machine
-## Heat recipes: ore into plates, wire, glass and bars. Use to load inputs and collect goods.
+## Heat recipes: ore into plates, wire, glass and bars. The load key loads inputs, use collects goods.
 
 const GLOW_FLICKER_RATE := 10.0  # radians per second of the furnace mouth's flicker
 

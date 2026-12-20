@@ -15,11 +15,12 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Action | Player 1 | Player 2 (later) |
 | --- | --- | --- |
 | Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
-| Mine / collect water / use building | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+| Mine / collect water / use building (takes output, never loads, except that use on a Habitat stocks its pantry with your biomass and use on the Signal spire loads the parts you carry) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+| Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore and tap to cast; press again within 1 s of the bite (walking away stops) | Tap Space or E, or gamepad A | Tap Enter, or gamepad A |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
-| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to load; Q/E or up/down, Space to choose | same, with the second player's keys |
+| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down, Space to choose | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |
@@ -31,14 +32,14 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Remove building (refund limited by inventory space) | X (with the menu closed or while placing), or gamepad X | Delete or gamepad X |
 | Drone logistics on a crate, silo or the pod you face: E adds the next stored item to its filter (up to 4, then clears), Q steps priority low / normal / high; on any of those or a machine, Shift+E steps the request (item and target count) | E / Q / Shift+E | Page Down / Page Up / Shift+Page Down |
 | Upgrade a home you face (Habitat to Cottage to Lodge), then furnish the Lodge | Q | Page Up |
-| Build from storage: what you don't carry is taken from crates and silos anywhere on the map, nearest first (all or nothing). Undo and removal send it back, or to you when the storage is full | automatic | same |
-| Buddy bot: craft its kit (1 circuit + 2 iron plates) in a fabricator and carry it. Face it: use takes its 4-slot bag (or fills an empty one), E switches follow-and-fetch / hold, Q empties it into crates within 6 cells | Space / E / Q, or gamepad A / RB / LB | Enter / Page Down / Page Up |
+| Build from storage: what you don't carry is taken from crates and silos anywhere on the map, nearest first (all or nothing). Undo and removal send it back, or to you when the storage is full. Loading a machine draws the same way, up to its input cap | automatic | same |
+| Buddy bot: craft its kit (1 circuit + 2 iron plates) in a fabricator and carry it. Face it: use takes what its 4-slot bag holds, the load key fills the bag, E switches follow-and-fetch / hold, Q empties it into crates within 6 cells | Space / E / Q / F, or gamepad A / RB / LB / d-pad down | Enter / Page Down / Page Up / Insert |
 | Adjacent hand-off: drills, extractors, pumps and machines push one item a second into a crate, silo or machine touching them, trying neighbours clockwise from north and respecting filters. An arrow on the build ghost shows where. Turn it off in Settings | automatic | same |
 | Pause (the world freezes; building still works) / slower / faster | P / [ or - / ] or = | same keys |
 | Zoom | Mouse wheel | same |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 | Show or hide the help text (hidden by default) | H | same |
-| Show or hide the zone overlay (veins, springs, fertile and sunny ground) | Z | same |
+| Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
 | Open or close the colony log (goals, hints and rewards; the next goal shows top left) | L | same |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
 | Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G | same |
