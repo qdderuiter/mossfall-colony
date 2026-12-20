@@ -6300,7 +6300,33 @@ func _test_fishing() -> void:
 	f.cast(Vector2i.ZERO)
 	f.tick(f.wait_left)
 	f.tick(1.01)
-	check(f.is_active() and not f.has_bite() and f.wait_left >= 2.0, "a miss casts again with no penalty")
+	check(not f.is_active(), "a missed reel window lets the fish go and ends the cast")
+
+	f.start_charge()
+	f.tick(Fishing.CHARGE_SECONDS * 0.5)
+	var half := f.charge
+	f.tick(Fishing.CHARGE_SECONDS)
+	var open := func(c: Vector2i) -> bool: return c.x < 10
+	var thrown := func(power: float, from_x: int) -> int:
+		return Fishing.cast_reach(Vector2i(from_x, 0), Vector2i.RIGHT, power, open)
+	check(is_equal_approx(half, 0.5) and f.charge == 1.0 and not f.is_active()
+		and thrown.call(0.0, 0) == 1 and thrown.call(0.4, 0) == 2 and thrown.call(0.8, 0) == 4 and thrown.call(1.0, 0) == 5
+		and thrown.call(1.0, 7) == 3, "the bar fills 0-100%, casts in proportion and stops at the last water cell")
+	f.stop()
+
+	var rare_at := func(cells_out: int) -> Array[String]:
+		var line := Fishing.new()
+		line.seed_rng(42)
+		var got: Array[String] = []
+		for i in 400:
+			line.cast(Vector2i.ZERO, cells_out)
+			line.tick(line.wait_left)
+			got.append(line.reel(WorldGen.Region.LAKE, false))
+		return got
+	var near: Array[String] = rare_at.call(1)
+	var far: Array[String] = rare_at.call(Fishing.MAX_CAST_CELLS)
+	check(far.count("lantern_eel") > near.count("lantern_eel") * 2 and far == rare_at.call(Fishing.MAX_CAST_CELLS),
+		"a deep cast hooks more rare fish, the same ones for the same seed")
 
 	var main := await _fresh_run()
 	var world: World = main.world
@@ -6315,8 +6341,18 @@ func _test_fishing() -> void:
 	p.inventory = Inventory.new(8)
 	p.inventory.add(Fishing.ROD)
 	GameClock.set_speed_index(1)
-	await _tap_use()
-	check(p.fishing.is_active() and p.fishing.cell == spot[1] and p.inventory.count("water") == 0, "a tap of use at the shore casts without filling water")
+	var said: Array[String] = []
+	p.message.connect(func(text: String) -> void: said.append(text))
+	await _hold_fish(3)
+	check(p.fishing.is_active() and p.fishing.cell == spot[1] and p.inventory.count("water") == 0, "a short press of the fish key casts to the nearest water")
+	p.fishing.tick(p.fishing.wait_left)
+	for i in 70:  # longer than the reel window
+		await get_tree().physics_frame
+	check(not p.fishing.is_active() and said.has("The fish got away"), "a missed reel window lets the fish escape with a message")
+	await _hold_fish(90)
+	var reach := Fishing.cast_reach(spot[1], Vector2i.RIGHT, 1.0, func(c: Vector2i) -> bool: return world.gen.is_water(c))
+	check(p.fishing.is_active() and p.fishing.depth == reach and p.fishing.cell == spot[1] + Vector2i.RIGHT * (reach - 1),
+		"then a full bar casts again, as far as the water reaches")
 	var found: Array[String] = []
 	world.fish_discovered.connect(func(item: String) -> void: found.append(item))
 	p.fishing.tick(p.fishing.wait_left)
@@ -6325,11 +6361,42 @@ func _test_fishing() -> void:
 	for id: String in Items.FISH:
 		caught += p.inventory.count(id)
 	check(caught == 1 and found.size() == 1 and world.caught_fish.has(found[0]), "the catch enters the inventory and unlocks its journal entry")
+	var card: CatchCard = main.hud.fishing_hud.card
+	var fish: Dictionary = Items.FISH[found[0]]
+	check(card.visible and card.lines() == PackedStringArray(["New!", Items.item_name(found[0]), "%d cm" % card.cm])
+		and card.cm >= fish.cm.x and card.cm <= fish.cm.y, "the card shows New!, the species and its length")
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(not card.visible and not main.pause_menu.is_open, "Esc closes the catch card without opening the pause menu")
+	esc = esc.duplicate()
+	esc.pressed = false
+	Input.parse_input_event(esc)
+	main.pause_menu.close()
+	p.fish_caught.emit(found[0], card.cm, true)
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_H
+	key.pressed = true
+	Input.parse_input_event(key)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var closed_by_key := not card.visible
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
+	main.hud._help.visible = false
+	p.fish_caught.emit(found[0], card.cm, false)
+	var repeat := card.visible and not card.lines().has("New!")
+	card._process(CatchCard.SECONDS + 0.1)
+	check(closed_by_key and repeat and not card.visible, "a key press or a few seconds closes it, and a repeat catch is not New")
 	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
 	world.caught_fish.clear()
 	world.restore(data)
 	check(found.size() == 1 and world.caught_fish.has(found[0]), "caught fish survive save and load")
-	await _tap_use()
+	await _hold_fish(3)
 	Input.action_press("p1_left")
 	for i in 3:
 		await get_tree().physics_frame
@@ -6354,7 +6421,17 @@ func _test_fishing() -> void:
 	_clear_test_saves()
 
 
-## Presses use for a few physics frames, shorter than Player.TAP_SECONDS.
+## Holds player 1's fish key for `frames` physics frames, then lets go.
+func _hold_fish(frames: int) -> void:
+	Input.action_press("p1_fish")
+	for i in frames:
+		await get_tree().physics_frame
+	Input.action_release("p1_fish")
+	for i in 3:
+		await get_tree().physics_frame
+
+
+## Presses use for a few physics frames.
 func _tap_use() -> void:
 	Input.action_press("p1_use")
 	for i in 3:
