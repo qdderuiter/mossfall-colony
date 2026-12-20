@@ -11,12 +11,16 @@ HATCH_PITCH = .58
 HATCH_OPEN = -2.12
 CRASH_ROLL = -.25  # The start pose in scripts/buildings/crash_pod.gd.
 FPS = 24
+HEAT_STRENGTH = .95
 
 
 def _clip(node, name, prop, keys):
 	"""Mute the NLA strip so playback is optional and the state exports in its resting pose."""
-	rest = getattr(node, prop).copy()
-	data = node.animation_data_create()
+	rest = getattr(node, prop)
+	if not isinstance(rest, float):
+		rest = rest.copy()
+	# A shader socket's animation belongs to its node tree, while a transform owns its own.
+	data = node.id_data.animation_data_create()
 	data.action = bpy.data.actions.new(name + "_" + node.name)
 	for frame, value in keys:
 		setattr(node, prop, value)
@@ -108,10 +112,10 @@ def _beacons(k, body, steel, dark):
 		k.cyl("mast", .026, height - .56, (x, .285, (height + .56) / 2), steel, seg=8, parent=body)
 		k.cyl("socket", .069, .08, (x, .285, height), dark, seg=12, parent=body)
 		lamp = k.empty("lamp_" + name, (x, .285, height + .04), body)
-		lens = k.sphere("lens_" + name, .065, (0, 0, 0), k.finish("emit_" + name, finish), seg=12, parent=lamp)
-		# Pulse only the luminous cap into its socket, keeping the light anchor fixed.
+		k.sphere("lens_" + name, .065, (0, 0, 0), k.finish("emit_" + name, finish), seg=12, parent=lamp)
+		# Scale the lamp about its socket so the mast stays fixed.
 		dim, lit = (.08, .08, .08), (1, 1, 1)
-		_clip(lens, "blink", "scale", [(0, dim), (pulse, lit), (pulse + 4, dim), (FPS, dim)])
+		_clip(lamp, "blink", "scale", [(0, dim), (pulse, lit), (pulse + 4, dim), (FPS, dim)])
 
 
 def _chute(k, body, ivory, dark, steel, trim, pristine):
@@ -136,7 +140,7 @@ def _chute(k, body, ivory, dark, steel, trim, pristine):
 
 def _heat_bands(k, body):
 	"""Mask emission across each band, fading from a hot centre to cooler edges."""
-	heat = k.mat("emit_heat", (.49, .19, .09), .62, emit=.95)
+	heat = k.mat("emit_heat", (.49, .19, .09), .62, emit=HEAT_STRENGTH)
 	width = 32
 	mask = bpy.data.images.new("heat_mask", width=width, height=1, alpha=False)
 	pixels = []
@@ -149,6 +153,7 @@ def _heat_bands(k, body):
 	texture.image = mask
 	shader = heat.node_tree.nodes["Principled BSDF"]
 	heat.node_tree.links.new(texture.outputs["Color"], shader.inputs["Emission Color"])
+	_clip(shader.inputs["Emission Strength"], "heat_ramp", "default_value", [(0, 0.0), (FPS, HEAT_STRENGTH)])
 	front = k.empty("heat_front", (0, 0, 0), body)
 	bands = []
 	for radius, depth in ((.57, -.759), (.359, -.816)):
@@ -223,4 +228,4 @@ def build(k, state):
 def export(path):
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=True,
 		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
-		export_frame_range=False, export_vertex_color="ACTIVE")
+		export_frame_range=False, export_vertex_color="ACTIVE", export_pointer_animation=True)
