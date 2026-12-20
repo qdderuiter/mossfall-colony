@@ -20,7 +20,10 @@ const SKY_HEIGHT := 104.0
 const CARD_GAP := 14
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
-	"WORK": "Give your settlers jobs", "QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first"}
+	"SETTINGS": "Video, audio and controls", "WORK": "Give your settlers jobs",
+	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first"}
+
+var _settings_panel: SettingsPanel = null
 
 var main: Node  # the run (main.gd): save_to, load_slot, autosave
 var is_open := false
@@ -157,10 +160,18 @@ func _show_main() -> void:
 	_add_button("SAVE GAME", _show_slots.bind(true))
 	var load_button := _add_button("LOAD GAME", _show_slots.bind(false))
 	load_button.disabled = not SaveSystem.has_any()
+	_add_button("SETTINGS", _show_settings.bind(0))
 	_add_button("QUIT TO MENU", _quit_to_menu)
 	_add_button("QUIT TO DESKTOP", _quit_to_desktop)
 	_build_card()
 	_focus_later(first)
+
+
+func _show_settings(start_tab := 0) -> void:
+	_begin_page("settings", "SETTINGS")
+	panel.custom_minimum_size.x = SettingsPanel.PANEL_W
+	_settings_panel = SettingsPanel.build_into(_box, _show_main, _show_settings, start_tab)
+	_focus_later(_settings_panel.tab_buttons[_settings_panel.tab_index])
 
 
 ## The colony card: the day and clock, a sky strip and four numbers. Hidden without a run.
