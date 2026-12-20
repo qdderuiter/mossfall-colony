@@ -49,8 +49,10 @@ def _eyes(k, tilt, parent):
 			parts.append(k.beam("stroke", a, b, 0.02, light))
 		for p in points:
 			parts.append(k.sphere("joint", 0.02, p, light, seg=8))
-	_batch(k, *parts)
-	eyes = parts[0]
+	# Use a sphere as the anchor so the joined mesh has no beam rotation.
+	anchor = parts.pop()
+	_batch(k, anchor, *parts)
+	eyes = anchor
 	bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
 	eyes.name = "emit_visor"
 	mount = k.empty("display_mount", (0, -0.378*cos(tilt), -0.378*sin(tilt)), parent)
