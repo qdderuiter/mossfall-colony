@@ -1,0 +1,88 @@
+diff --git a/tests/perf_report.gd b/tests/perf_report.gd
+index f8d16c6..f81a1db 100644
+--- a/tests/perf_report.gd
++++ b/tests/perf_report.gd
+@@ -47,34 +47,34 @@ func _ready() -> void:
+ 			var far := load(MODEL_PATH % (model + "_lod")) as PackedScene
+ 			far.take_over_path(MODEL_PATH % model)
+ 			_far_scenes.append(far)
+-	var main: Node = load("res://scenes/main.tscn").instantiate()
+-	main.world_seed = int(args.get("seed", "42"))
++	var main := Stage.new()
+ 	add_child(main)
+-	var batch := {}
+-	if args.get("meadow") == "1":
+-		await get_tree().process_frame
+-		batch = _focus_meadow(main)
+-		for i in MEADOW_WARMUP:
++	var camera := Camera3D.new()
++	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
++	camera.size = 10
++	camera.position = Vector3(0, 3.5, 15)
++	main.add_child(camera)
++	for asset in ["empty", "solar", "wind_turbine"]:
++		var model := Node3D.new() if asset == "empty" else ModelLoader.instance(MODEL_PATH % ("buildings/" + asset))
++		main.add_child(model)
++		var materials := {}
++		var surfaces := 0
++		for mesh in ModelLoader.mesh_instances(model):
++			for i in mesh.mesh.get_surface_count():
++				materials[mesh.mesh.surface_get_material(i)] = true
++				surfaces += 1
++		for frame in 40:
+ 			await get_tree().process_frame
+-	var frames := maxi(1, int(args.get("frames", "10")))
+-	var start := Time.get_ticks_usec()
+-	for i in frames:
+-		await get_tree().process_frame
+-	var report := collect(main, (Time.get_ticks_usec() - start) / USEC_PER_MS / frames)
+-	if not batch.is_empty():
+-		report["meadow_batch"] = batch
+-	if args.has("shot"):
+-		await RenderingServer.frame_post_draw
+-		get_viewport().get_texture().get_image().save_png(args.shot)
+-	var text := JSON.stringify(report, "\t")
+-	print(text)
+-	if args.has("out"):
+-		var f := FileAccess.open(args.out, FileAccess.WRITE)
+-		f.store_string(text)
++		var report := collect(main)
++		print("COST ", asset, " ", report.mesh_instances, " ", materials.size(), " ", surfaces, " ", report.mesh_triangles_cpu, " ", report.monitors.draw_calls_in_frame)
++		model.free()
+ 	get_tree().quit()
+ 
+ 
+-## Count all species together, excluding the more coarsely batched edge stones and blossoms.
++class Stage extends Node3D:
++	var world_seed := 42
++
++
+ func _focus_meadow(main: Node) -> Dictionary:
+ 	var counts := {}
+ 	var best := Vector2i.ZERO
+diff --git a/tests/screenshot.gd b/tests/screenshot.gd
+index 480a419..bb648b2 100644
+--- a/tests/screenshot.gd
++++ b/tests/screenshot.gd
+@@ -176,6 +176,21 @@ func _ready() -> void:
+ 				var tier := Buildings.def(homes[i])
+ 				home.scale = tier.get("model_scale", Vector3.ONE)
+ 				StopgapViews._tint_model(home, tier.get("tint", Color.WHITE))
++	if args.has("frame306"):
++		main.get_node("Logic/Objects/Player1").global_position -= Vector2.DOWN * World.TILE * 2
++		GameClock.set_speed_index(0)
++	if args.has("preview306"):
++		var original := main.find_child("Building_wind_turbine_*", true, false) as Node3D
++		if original == null:
++			original = Node3D.new()
++			main.add_child(original)
++			var pos: Vector2 = main.world.center_of(main.world.gen.spawn_cell + Vector2i(-10, 3))
++			original.position = Space.to_3d(pos, main.world.terrain_view.height_at_px(pos))
++		original.hide()
++		var preview := ModelLoader.instance("res://assets/models/buildings/wind_turbine.glb")
++		original.add_sibling(preview)
++		preview.transform = original.transform
++		preview.find_child("anim_rotor", true, false).rotate_z(-0.25)
+ 	_demo_gear(main)
+ 	if args.get("split", "0") == "1":  # split=1: face a smelter with plates to take and ore to load
+ 		_face_loadable_smelter(main)
