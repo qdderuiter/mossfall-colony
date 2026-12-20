@@ -139,7 +139,7 @@ func _test_recipe_helpers() -> void:
 	)
 	var glass_users := Recipes.used_in("glass")
 	check(
-		glass_users == ["circuit", "hull_panel", "focus_lens"]
+		glass_users == ["circuit", "hull_panel", "focus_lens", "scanner"]
 		and Recipes.used_in("iron_ore") == ["iron_plate"]
 		and Recipes.used_in("tool_mk3").is_empty(),
 		"used_in returns every recipe using an item in table order (%s)" % [glass_users]
