@@ -6221,11 +6221,11 @@ func _test_fishing() -> void:
 	var half := f.charge
 	f.tick(Fishing.CHARGE_SECONDS)
 	var open := func(c: Vector2i) -> bool: return c.x < 10
-	var reach := func(power: float, from_x: int) -> int:
+	var thrown := func(power: float, from_x: int) -> int:
 		return Fishing.cast_reach(Vector2i(from_x, 0), Vector2i.RIGHT, power, open)
 	check(is_equal_approx(half, 0.5) and f.charge == 1.0 and not f.is_active()
-		and reach.call(0.0, 0) == 1 and reach.call(0.4, 0) == 2 and reach.call(0.8, 0) == 4 and reach.call(1.0, 0) == 5
-		and reach.call(1.0, 7) == 3, "the bar fills 0-100%, casts in proportion and stops at the last water cell")
+		and thrown.call(0.0, 0) == 1 and thrown.call(0.4, 0) == 2 and thrown.call(0.8, 0) == 4 and thrown.call(1.0, 0) == 5
+		and thrown.call(1.0, 7) == 3, "the bar fills 0-100%, casts in proportion and stops at the last water cell")
 	f.stop()
 
 	var rare_at := func(cells_out: int) -> Array[String]:

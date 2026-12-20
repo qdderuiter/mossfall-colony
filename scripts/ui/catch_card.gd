@@ -62,7 +62,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey or event is InputEventJoypadButton:
 		close()
-		if event.is_action_pressed("cancel"):  # Esc only dismisses the card, it does not open the pause menu too
+		if event.is_action_pressed("p1_cancel"):  # Esc only dismisses the card, it does not open the pause menu too
 			get_viewport().set_input_as_handled()
 
 
