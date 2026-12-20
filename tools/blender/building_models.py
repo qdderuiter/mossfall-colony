@@ -627,6 +627,37 @@ def _habitat(k):
 	k.sphere("planter_bud", 0.04, (-0.9, -1.42, 0.7), warm, seg=10)
 
 
+def _beacon(k):
+	"""One-cell waypoint. Keep the two illuminated lenses on one switchable surface."""
+	hull = k.finish("ivory", IVORY)
+	trim = k.finish("slate", CHARCOAL)
+	accent = k.finish("orange", ORANGE)
+	light = k.mat("emit_ring", (0.12, 0.88, 1.0), rough=0.3, emit=2.2)
+	lamp_height = 1.55
+
+	base = k.box("beacon_body", (1.32, 1.32, 0.16), (0, 0, 0.08), trim, bevel=0.05)
+	k.box("deck", (1.30, 1.30, 0.17), (0, 0, 0.23), hull, bevel=0.05)
+	for x in (-0.50, 0.50):
+		for y in (-0.50, 0.50):
+			k.cyl("bolt", 0.065, 0.06, (x, y, 0.33), trim, seg=8, bevel=0.006)
+
+	k.cyl("foot", 0.55, 0.11, (0, 0, 0.36), trim, seg=16)
+	k.cyl("housing", 0.50, 0.43, (0, 0, 0.61), hull, seg=16)
+	k.box("latch_socket", (0.25, 0.12, 0.34), (0, -0.49, 0.55), trim, bevel=0.035)
+	k.box("latch", (0.18, 0.09, 0.26), (0, -0.54, 0.55), accent, bevel=0.025)
+	k.cyl("gasket", 0.495, 0.26, (0, 0, 0.93), trim, seg=24)
+	k.cyl("cap", 0.55, 0.22, (0, 0, 1.14), hull, seg=16, bevel=0.04)
+	k.cyl("socket", 0.34, 0.10, (0, 0, 1.28), trim, seg=16)
+	k.cyl("collar", 0.245, 0.10, (0, 0, 1.37), accent, seg=16)
+	k.cyl("lamp_rim", 0.15, 0.07, (0, 0, lamp_height + 0.16), trim, seg=16)
+	_batch(k, base, *k.objs[1:])
+
+	ring = k.cyl("emit_ring", 0.515, 0.15, (0, 0, 0.93), light, seg=24)
+	lens = k.cyl("lens", 0.115, 0.29, (0, 0, lamp_height), light, seg=16)
+	_batch(k, ring, lens)
+	k.empty("lamp_beacon", (0, 0, lamp_height))
+
+
 def _wind_turbine(k):
 	"""2.94 m square placement, 7.35 m to the upright blade tip."""
 	cell = 1.47
@@ -940,7 +971,7 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,
 	"habitat_cottage": _home, "habitat_lodge": lambda k: _home(k, lodge=True),
 	"habitat": _habitat, "signal_spire": _signal_spire, "bulletin_board": _bulletin_board,
-	"wind_turbine": _wind_turbine,
+	"wind_turbine": _wind_turbine, "beacon": _beacon,
 	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked}
 
 

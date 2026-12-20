@@ -167,10 +167,33 @@ func _test_wind_turbine_model() -> void:
 	solar.free()
 
 
+func _test_beacon_model() -> void:
+	const DRAW_BUDGET := 1.5
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved beacon mockup is present")
+	var beacon := ModelLoader.instance("res://assets/models/buildings/beacon.glb")
+	add_child(beacon)
+	var stats := _lod_stats(beacon)
+	var bounds: AABB = stats.bounds
+	var lamp := beacon.find_child("lamp_beacon", true, false) as Node3D
+	var ring := beacon.find_child("emit_ring", true, false) as MeshInstance3D
+	check(ring != null and stats.features.has("emit_ring"), "beacon loads with an emit_ring mesh and material")
+	check(lamp != null and ring != null and lamp.global_position.y > ring.global_position.y
+		and bounds.has_point(lamp.global_position), "lamp_beacon sits above the ring inside the beacon")
+	check(is_zero_approx(bounds.position.y) and is_zero_approx(bounds.get_center().x)
+		and is_zero_approx(bounds.get_center().z) and bounds.size.x <= Space.CELL_M
+		and bounds.size.z <= Space.CELL_M, "beacon stands centred on the ground within one cell")
+	beacon.free()
+	var crate := ModelLoader.instance("res://assets/models/buildings/crate.glb")
+	add_child(crate)
+	check(stats.slots <= DRAW_BUDGET * _lod_stats(crate).slots, "beacon draw surfaces stay within 1.5x the crate")
+	crate.free()
+
+
 func _test_models() -> void:
 	_test_fishing_models()
 	_test_bulletin_board()
 	_test_wind_turbine_model()
+	_test_beacon_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.png"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
