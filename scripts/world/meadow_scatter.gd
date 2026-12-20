@@ -240,6 +240,7 @@ func _chunk_of(cell: Vector2i) -> Vector2i:
 
 
 func _hash(cell: Vector2i, k: int) -> int:
+	# Bit-avalanche mix so sequential k values don't collide modulo 1024 and stack plants inside a cell.
 	var h := ((cell.x * HASH_X) ^ (cell.y * HASH_Y) ^ ((k + world.gen.seed_value) * HASH_K)) & 0x7fffffff
 	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
 	h = h ^ (h >> 16)
