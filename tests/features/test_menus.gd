@@ -38,27 +38,75 @@ func _test_menus() -> void:
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
-	# #449: four tabs (Video, Audio, Controls, Gameplay), helper description, and Reset Defaults.
-	check(menu._settings_tab_pages.size() == 4 and menu.settings_tab_index() == 0, "settings opens on VIDEO tab with 4 tabs")
-	check(menu._panel.find_child("VideoTab", true, false).visible and not menu._panel.find_child("AudioTab", true, false).visible,
-		"VIDEO tab is visible and AUDIO tab is hidden initially")
+	# #449: four tabs (Video, Audio, Controls, Gameplay), real control assertions, PauseMenu sharing, helper desc, and full Reset Defaults restore.
+	var video_tab: Control = menu._panel.find_child("VideoTab", true, false)
+	var audio_tab: Control = menu._panel.find_child("AudioTab", true, false)
+	var controls_tab: Control = menu._panel.find_child("ControlsTab", true, false)
+	var gameplay_tab: Control = menu._panel.find_child("GameplayTab", true, false)
+	check(menu._settings_panel != null and menu._settings_panel.tab_pages.size() == 4 and menu.settings_tab_index() == 0,
+		"settings opens on VIDEO tab with 4 tabs")
+	check(video_tab.visible and not audio_tab.visible and not controls_tab.visible and not gameplay_tab.visible,
+		"VIDEO tab is visible and other tabs are hidden initially")
+	var video_labels := video_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
+	for want: String in ["FULLSCREEN", "V-SYNC", "SHOW FPS (F3)", "ALWAYS SHOW NAMES", "FLOATING NUMBERS", "MACHINE LAMPS"]:
+		check(want in video_labels, "VIDEO tab has toggle: " + want)
 	menu.select_settings_tab(1)
-	check(menu.settings_tab_index() == 1 and menu._panel.find_child("AudioTab", true, false).visible,
-		"switching to AUDIO tab shows the four volume sliders and alert chime")
+	check(menu.settings_tab_index() == 1 and audio_tab.visible, "switching to AUDIO tab shows AUDIO page")
+	var sliders := audio_tab.find_children("*", "HSlider", true, false).map(func(c: Node) -> String: return c.name)
+	check(sliders == ["MASTERSlider", "MUSICSlider", "AMBIENCESlider", "SFXSlider"],
+		"AUDIO tab exposes the four volume sliders (%s)" % [sliders])
+	var audio_cbs := audio_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
+	check("SOFT CHIME FOR NEW ALERTS" in audio_cbs, "AUDIO tab has SOFT CHIME FOR NEW ALERTS toggle")
 	menu.select_settings_tab(2)
-	check(menu._panel.find_child("ControlsTab", true, false).visible, "CONTROLS tab is reachable")
+	check(controls_tab.visible and controls_tab.find_children("*", "Label", true, false).size() >= SettingsPanel.CONTROLS_LIST.size() * 2,
+		"CONTROLS tab lists action/key pairs from InputSetup")
 	menu.select_settings_tab(3)
-	check(menu._panel.find_child("GameplayTab", true, false).visible, "GAMEPLAY tab is reachable")
-	var saved_vol := GameSettings.master_volume
-	var saved_lamps := GameSettings.machine_lamps
+	var gp_cbs := gameplay_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
+	check(gameplay_tab.visible and "ADJACENT HAND-OFF" in gp_cbs and gp_cbs.size() == 1 + Alerts.ALERTS.size(),
+		"GAMEPLAY tab has ADJACENT HAND-OFF and alert filters")
+	# Focus updates helper description
+	var desc_lbl: Label = menu._panel.find_child("SettingsDescLabel", true, false)
+	var first_cb := video_tab.find_children("*", "CheckButton", true, false)[0] as Control
+	first_cb.focus_entered.emit()
+	check(desc_lbl.text.contains("fullscreen"), "focusing a row updates SettingsDescLabel (%s)" % desc_lbl.text)
+	# Snapshot & restore ALL GameSettings fields around reset_defaults so developer settings.cfg is untouched
+	var snap := {
+		"master": GameSettings.master_volume, "music": GameSettings.music_volume,
+		"ambience": GameSettings.ambience_volume, "sfx": GameSettings.sfx_volume,
+		"fullscreen": GameSettings.fullscreen, "vsync": GameSettings.vsync,
+		"always_names": GameSettings.always_names, "show_fps": GameSettings.show_fps,
+		"floating_numbers": GameSettings.floating_numbers, "machine_lamps": GameSettings.machine_lamps,
+		"muted_alerts": GameSettings.muted_alerts.duplicate(), "alert_chime": GameSettings.alert_chime,
+		"adjacent_handoff": GameSettings.adjacent_handoff,
+	}
 	GameSettings.master_volume = 0.25
 	GameSettings.machine_lamps = false
+	GameSettings.alert_chime = true
+	GameSettings.adjacent_handoff = false
 	GameSettings.reset_defaults()
-	check(is_equal_approx(GameSettings.master_volume, 0.8) and GameSettings.machine_lamps,
-		"reset_defaults restores master_volume and machine_lamps")
-	GameSettings.master_volume = saved_vol
-	GameSettings.machine_lamps = saved_lamps
+	check(is_equal_approx(GameSettings.master_volume, 0.8) and GameSettings.machine_lamps and not GameSettings.alert_chime and GameSettings.adjacent_handoff,
+		"reset_defaults restores all player-facing settings")
+	GameSettings.master_volume = snap.master
+	GameSettings.music_volume = snap.music
+	GameSettings.ambience_volume = snap.ambience
+	GameSettings.sfx_volume = snap.sfx
+	GameSettings.fullscreen = snap.fullscreen
+	GameSettings.vsync = snap.vsync
+	GameSettings.always_names = snap.always_names
+	GameSettings.show_fps = snap.show_fps
+	GameSettings.floating_numbers = snap.floating_numbers
+	GameSettings.machine_lamps = snap.machine_lamps
+	GameSettings.muted_alerts = snap.muted_alerts
+	GameSettings.alert_chime = snap.alert_chime
+	GameSettings.adjacent_handoff = snap.adjacent_handoff
 	GameSettings.save()
+	# Verify PauseMenu opens the same shared SettingsPanel
+	var pm := PauseMenu.new()
+	add_child(pm)
+	pm._show_settings(0)
+	check(pm._settings_panel != null and pm._settings_panel.tab_pages.size() == 4,
+		"PauseMenu opens the shared 4-tab SettingsPanel")
+	pm.queue_free()
 	menu.select_settings_tab(0)
 	menu._close_panel()
 	check(menu._panel == null and menu._menu.visible, "back closes the settings panel")
