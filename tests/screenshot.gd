@@ -67,6 +67,8 @@ const HOME_SPACING := 3  # cells, wide enough for the Lodge
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
+const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
+const SPLIT_ORE := 4  # ore carried beside it
 var args := {}
 
 
@@ -123,7 +125,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("split"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -166,6 +168,8 @@ func _ready() -> void:
 				home.scale = tier.get("model_scale", Vector3.ONE)
 				StopgapViews._tint_model(home, tier.get("tint", Color.WHITE))
 	_demo_gear(main)
+	if args.get("split", "0") == "1":  # split=1: face a smelter with plates to take and ore to load
+		_face_loadable_smelter(main)
 	if args.get("buddy", "0") == "1" and main.get_node("Logic/Objects/Player1").has_method("add_buddy"):
 		main.get_node("Logic/Objects/Player1").add_buddy()
 	cam.snap_to_target()
@@ -273,6 +277,21 @@ func _face_empty_burner(main: Node) -> void:
 	var cell: Vector2i = main.world.cell_of(p.global_position) + Vector2i(2, 0)
 	main.world.place_building("burner_gen", cell)
 	p.target_cell = cell
+
+
+## A smelter right of player 1 holding output, with ore in the pockets, so the tag shows both keys.
+func _face_loadable_smelter(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell: Vector2i = world.cell_of(p.global_position) + Vector2i(2, 0)
+	world.gen.deposits.erase(cell)
+	var smelter := world.place_building("smelter", cell) as Machine
+	smelter.storage.add("iron_plate", SPLIT_PLATES)
+	p.inventory.add("iron_ore", SPLIT_ORE)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.target_cell = cell  # a paused player does not look ahead on its own
+	GameClock.set_speed_index(0)
 
 
 ## Hides every visible CanvasLayer (HUD, name tags, pause menu) and build ghost, for the clean capture.

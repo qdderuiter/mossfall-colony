@@ -121,13 +121,18 @@ func is_faced_by(by: Player) -> bool:
 	return offset.length() <= USE_REACH and by.facing.dot(offset.normalized()) >= USE_FACING
 
 
-## Use: takes the bag's load into the player's hands, or fills an empty bag from them.
+## Use: takes the bag's load into the player's hands, never fills it.
 func use_bag(by: Player) -> String:
 	if _is_empty():
-		var stored := by.inventory.transfer_all_to(bag)
-		return "%s carries %d items" % [buddy_name, stored] if stored > 0 else "%s's bag is empty" % buddy_name
+		return "%s's bag is empty" % buddy_name
 	var taken := bag.transfer_all_to(by.inventory)
 	return "Took %d items from %s" % [taken, buddy_name] if taken > 0 else "Your hands are full"
+
+
+## Load key: puts what the player carries into the bag, never takes from it.
+func load_bag(by: Player) -> String:
+	var stored := by.inventory.transfer_all_to(bag)
+	return "%s took on %d items" % [buddy_name, stored] if stored > 0 else "Nothing to load into %s" % buddy_name
 
 
 func toggle_mode() -> String:

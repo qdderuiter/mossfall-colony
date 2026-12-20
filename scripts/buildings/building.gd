@@ -10,6 +10,8 @@ const RANK_CRATE := 2
 const RANK_HUB := 3
 enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE }
 const NO_LINK_TEXT := "No power link"
+const LOAD_HINT_KEY := "F"  # player 1's load key in HUD hints; bound as "load" in input_setup.gd
+const HINT_SEPARATOR := " · "
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
 const HAND_OFF_SECONDS := 1.0  # game seconds per item pushed into an adjacent building
 const PRIORITY_LOW := 0  # drone delivery priority of a storage: low, normal, high
@@ -188,12 +190,17 @@ func collect_output(player: Player, item: String, empty_message: String, label :
 	return "Took %d %s" % [moved, label if label else Items.item_name(item)]
 
 
-## Called when a player presses use on this building. Returns a short message.
+## Called when a player presses use on this building: take, never load. Returns a short message.
 func interact(_player: Player) -> String:
 	return ""
 
 
-## What Space will do for `player` right now, as a short line for the HUD tag ("" when nothing special).
+## Called when a player presses the load key: put carried items in, never take. Returns a short message.
+func load_interact(_player: Player) -> String:
+	return ""
+
+
+## What Space and the load key will do for `player` right now, as a short line for the HUD tag ("" when nothing special).
 func use_hint(_player: Player) -> String:
 	return ""
 
