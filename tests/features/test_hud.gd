@@ -25,7 +25,7 @@ func _test_status_lamps(main: Node) -> void:
 	var lamps: StatusLamps = main.status_lamps
 	check(lamps != null, "main wires StatusLamps")
 	check(StatusLamps.MAX_RADIUS_CELLS == 18.0, "status lamps are limited to 18 cells")
-	check(lamps.get_child_count() == 1 and lamps.batch_node() is MultiMeshInstance3D, "status lamps use one batched MultiMeshInstance3D draw")
+	check(lamps.get_child_count() == 2 and lamps.batch_node() is MultiMeshInstance3D, "status lamps use one batched MultiMeshInstance3D draw plus one for output badges (#517)")
 
 	var shapes := {}
 	var tiles := {}
