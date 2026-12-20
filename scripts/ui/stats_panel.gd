@@ -22,7 +22,6 @@ const SPARK_SIZE := Vector2(150.0, 28.0)
 const CHART_SIZE := Vector2(WIDTH - PAD * 2.0, 130.0)
 const GRAPH_LINE := 2.0
 const GRAPH_GRID := Color(1, 1, 1, 0.08)
-const GRAPH_FILL := 0.14  # alpha of the area under a line
 const TABS: Array[String] = ["Items", "Power", "Colony"]
 
 var stats: Stats

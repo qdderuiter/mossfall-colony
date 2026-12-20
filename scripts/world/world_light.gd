@@ -72,7 +72,6 @@ const CLOUD_WARP := 9.0  # metres of domain warp so the shade edges are not stra
 const CLOUD_LOW := 0.35  # wave sum below this is open sun, above CLOUD_HIGH full shade
 const CLOUD_HIGH := 1.5
 const CLOUD_SUN_DIM := 0.16  # share of sun energy full cloud shade takes away at the camera focus (props and machines)
-const CLOUD_GROUND_DIM := 0.14  # the terrain shader's own darkening (keep equal to terrain3d.gdshader)
 
 const HAZE_SUN_DIM := 0.6  # share of sun energy a full haze takes away
 const HAZE_AMBIENT_MIX := 0.8  # how far a full haze pulls sky and ambient light toward its colour
