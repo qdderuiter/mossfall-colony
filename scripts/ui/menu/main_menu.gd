@@ -10,7 +10,7 @@ const MENU_GAP := 12
 const MENU_TOP_SAVES := 330.0  # the same with the two extra buttons, which need the room
 const MENU_GAP_SAVES := 6
 const LOAD_PANEL_TOP := 322.0  # the slot cards are tall, so their panel sits higher than the other panels
-const SETTINGS_PANEL_TOP := 298.0  # settings has four volume sliders, six toggles and the alerts grid, so lift it clear of the footer
+const SETTINGS_PANEL_TOP := 274.0  # settings has four volume sliders, seven toggles and the alerts grid, so lift it clear of the footer
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
 	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",
@@ -220,7 +220,7 @@ func _on_multi() -> void:
 	_add_back(box)
 
 
-const SETTINGS_GAP := 7  # px between settings rows, tighter than other panels so the list fits the screen
+const SETTINGS_GAP := 6  # px between settings rows, tighter than other panels so the list fits the screen
 const VOLUME_COLS := 2  # two-column audio mixer grid (Master, Music / Ambience, SFX)
 const VOLUME_COL_GAP := 22  # px horizontal separation between mixer columns
 const VOLUME_ROW_GAP := 6  # px vertical separation between mixer rows
@@ -253,6 +253,7 @@ func _on_settings() -> void:
 	box.add_child(_toggle("V-SYNC", GameSettings.vsync, func(on: bool): GameSettings.vsync = on))
 	box.add_child(_toggle("ALWAYS SHOW NAMES", GameSettings.always_names, func(on: bool): GameSettings.always_names = on))
 	box.add_child(_toggle("FLOATING NUMBERS", GameSettings.floating_numbers, func(on: bool): GameSettings.floating_numbers = on))
+	box.add_child(_toggle("MACHINE LAMPS", GameSettings.machine_lamps, func(on: bool): GameSettings.machine_lamps = on))
 	box.add_child(_toggle("SOFT CHIME FOR NEW ALERTS", GameSettings.alert_chime, func(on: bool): GameSettings.alert_chime = on))
 	box.add_child(_toggle("ADJACENT HAND-OFF", GameSettings.adjacent_handoff, func(on: bool): GameSettings.adjacent_handoff = on))
 	box.add_child(MenuTheme.label("SHOW ALERTS FOR", 15, MenuTheme.DIM, 4))
