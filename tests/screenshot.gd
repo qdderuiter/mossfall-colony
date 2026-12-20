@@ -62,6 +62,8 @@ const COLONY_SLACK := 2  # cells a building may move from its listed anchor when
 const HANDOFF_WIDTH := 7  # cells the handoff=1 row needs, ghost included
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
 const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
+const HOME_ROW := Vector2i(-5, 6)  # open meadow south of the seed-42 colony
+const HOME_SPACING := 3  # cells, wide enough for the Lodge
 const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
@@ -145,6 +147,22 @@ func _ready() -> void:
 		_demo_hand_off(main)
 	if args.has("pickups"):
 		_spawn_test_pickups(main, int(args.pickups))
+	# homes=base|tiers previews the static assets before the gameplay hookup.
+	if args.has("homes"):
+		var player: Player = main.get_node("Logic/Objects/Player1")
+		var centre: Vector2 = main.world.center_of(main.world.gen.spawn_cell + HOME_ROW)
+		player.global_position = centre + Vector2.DOWN * World.TILE * HOME_SPACING
+		var homes := ["habitat", "cottage", "lodge"]
+		for i in homes.size():
+			var id: String = "habitat_" + homes[i] if i > 0 and args.homes == "tiers" else "habitat"
+			var home := ModelLoader.instance("res://assets/models/buildings/%s.glb" % id)
+			main.add_child(home)
+			var pos := centre + Vector2.RIGHT * (i - 1) * World.TILE * HOME_SPACING
+			home.position = Space.to_3d(pos, main.world.terrain_view.height_at_px(pos))
+			if args.homes == "base" and i > 0:
+				var tier := Buildings.def(homes[i])
+				home.scale = tier.get("model_scale", Vector3.ONE)
+				StopgapViews._tint_model(home, tier.get("tint", Color.WHITE))
 	_demo_gear(main)
 	if args.get("buddy", "0") == "1" and main.get_node("Logic/Objects/Player1").has_method("add_buddy"):
 		main.get_node("Logic/Objects/Player1").add_buddy()
