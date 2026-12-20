@@ -6,6 +6,7 @@ func run() -> bool:
 	await _test_save()
 	await _test_save_files()
 	await _test_save_deposits()
+	await _test_fog()
 	return true
 
 
@@ -189,4 +190,47 @@ func _test_save_deposits() -> void:
 	w2.restore(legacy)
 	check(w2.buildings.size() == kept and w2.building_at(o2_cell) == null, "a snapshot with an old oxygen generator loads and skips it (%d buildings)" % w2.buildings.size())
 	fresh.queue_free()
+	await get_tree().process_frame
+
+
+## Fog of war (#295): 24-cell reveal around player, buildings and settlers; compact RLE round trip (< 10 KB).
+func _test_fog() -> void:
+	print("Fog of war (#295)")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var fog := Fog.new()
+	var spawn := world.gen.spawn_cell
+	var hab_cell := _open_block(world, Vector2i(3, 3), 2)
+	var hab := world.place_building("habitat", hab_cell) as Habitat
+	var far_spot := spawn + Vector2i(80, 0)
+	var settler := world.colony.spawn_settler(hab)
+	settler.global_position = world.center_of(far_spot)
+	p.global_position = world.center_of(spawn + Vector2i(-40, 0))
+
+	var added := fog.reveal_world(world, [p])
+	check(added > 0, "reveal_world marks cells around player, buildings and settlers (%d)" % added)
+	check(fog.is_revealed(spawn + Vector2i(-40 + Fog.REVEAL_RADIUS, 0)), "player reveals at 24 cells")
+	check(not fog.is_revealed(spawn + Vector2i(-40 - Fog.REVEAL_RADIUS - 2, 0)), "beyond 24 cells stays hidden")
+	check(fog.is_revealed(hab_cell + Vector2i(0, Fog.REVEAL_RADIUS)), "building reveals at 24 cells")
+	check(fog.is_revealed(far_spot + Vector2i(Fog.REVEAL_RADIUS, 0)), "settler reveals at 24 cells")
+
+	# Compact RLE JSON round trip (< 10 KB even with multiple revealed disks).
+	var saved_json := JSON.stringify(fog.to_save())
+	var byte_len := saved_json.to_utf8_buffer().size()
+	check(byte_len < Fog.MAX_SAVE_BYTES, "fog save is compact (%d bytes < %d)" % [byte_len, Fog.MAX_SAVE_BYTES])
+	var loaded := Fog.new()
+	loaded.from_save(JSON.parse_string(saved_json))
+	var match_all := loaded.revealed_count() == fog.revealed_count()
+	if match_all:
+		for y in range(0, Fog.SIZE, 4):
+			for x in range(0, Fog.SIZE, 4):
+				if loaded.is_revealed(Vector2i(x, y)) != fog.is_revealed(Vector2i(x, y)):
+					match_all = false
+					break
+	check(match_all, "fog round-trips identically through JSON")
+	loaded.from_save({})
+	check(loaded.revealed_count() == 0, "empty legacy fog save loads cleared")
+
+	main.queue_free()
 	await get_tree().process_frame
