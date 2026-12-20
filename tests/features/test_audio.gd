@@ -4,7 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_adaptive_audio()
-		await _test_ui_and_machine_sfx()
+	await _test_ui_and_machine_sfx()
 	return true
 
 
