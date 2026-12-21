@@ -50,6 +50,30 @@ func _test_menus() -> void:
 	var video_labels := video_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
 	for want: String in ["FULLSCREEN", "V-SYNC", "SHOW FPS (F3)", "ALWAYS SHOW NAMES", "FLOATING NUMBERS", "MACHINE LAMPS"]:
 		check(want in video_labels, "VIDEO tab has toggle: " + want)
+	var ui_scale_slider: HSlider = video_tab.find_child("UiScaleSlider", true, false)
+	var ui_scale_label: Label = video_tab.find_child("UiScaleSliderValue", true, false)
+	var steps_ok := ui_scale_slider != null and is_equal_approx(ui_scale_slider.min_value, 0.8) and is_equal_approx(ui_scale_slider.max_value, 1.5) and is_equal_approx(ui_scale_slider.step, 0.1)
+	if steps_ok:
+		var saved_ui_scale := GameSettings.ui_scale
+		for pct in [80, 90, 100, 110, 120, 130, 140, 150]:
+			var target := float(pct) / 100.0
+			ui_scale_slider.value = target
+			steps_ok = steps_ok and is_equal_approx(GameSettings.ui_scale, target) and ui_scale_label != null and ui_scale_label.text == "%d%%" % pct
+		GameSettings.ui_scale = saved_ui_scale
+		GameSettings.apply()
+	check(steps_ok, "UI scale slider selects 80% to 150% in 10% steps")
+	var saved_clamp_scale := GameSettings.ui_scale
+	GameSettings.ui_scale = 0.5
+	var low_clamped := GameSettings.ui_scale
+	GameSettings.ui_scale = 2.0
+	var high_clamped := GameSettings.ui_scale
+	GameSettings.ui_scale = 1.23
+	var mid_snapped := GameSettings.ui_scale
+	GameSettings.ui_scale = saved_clamp_scale
+	GameSettings.apply()
+	check(is_equal_approx(low_clamped, 0.8) and is_equal_approx(high_clamped, 1.5) and is_equal_approx(mid_snapped, 1.2)
+		and is_equal_approx(GameSettings.clamp_ui_scale(0.1), 0.8) and is_equal_approx(GameSettings.clamp_ui_scale(3.0), 1.5),
+		"UI scale clamps to 80%-150% and snaps to 10% steps")
 	menu.select_settings_tab(1)
 	check(menu.settings_tab_index() == 1 and audio_tab.visible, "switching to AUDIO tab shows AUDIO page")
 	var sliders := audio_tab.find_children("*", "HSlider", true, false).map(func(c: Node) -> String: return c.name)
@@ -100,6 +124,7 @@ func _test_menus() -> void:
 		"floating_numbers": GameSettings.floating_numbers, "machine_lamps": GameSettings.machine_lamps,
 		"muted_alerts": GameSettings.muted_alerts.duplicate(), "alert_chime": GameSettings.alert_chime,
 		"adjacent_handoff": GameSettings.adjacent_handoff, "seasons": GameSettings.seasons,
+		"ui_scale": GameSettings.ui_scale,
 	}
 	GameSettings.master_volume = 0.25
 	GameSettings.music_volume = 0.25
@@ -111,6 +136,7 @@ func _test_menus() -> void:
 	GameSettings.show_fps = true
 	GameSettings.floating_numbers = false
 	GameSettings.machine_lamps = false
+	GameSettings.ui_scale = 1.4
 	GameSettings.muted_alerts = ["low_power"]
 	GameSettings.alert_chime = true
 	GameSettings.adjacent_handoff = false
@@ -126,11 +152,12 @@ func _test_menus() -> void:
 		and not GameSettings.show_fps
 		and GameSettings.floating_numbers
 		and GameSettings.machine_lamps
+		and is_equal_approx(GameSettings.ui_scale, GameSettings.UI_SCALE_DEFAULT)
 		and GameSettings.muted_alerts.is_empty()
 		and not GameSettings.alert_chime
 		and GameSettings.adjacent_handoff
 	)
-	check(reset_ok, "reset_defaults restores all 13 player-facing settings")
+	check(reset_ok, "reset_defaults restores all 14 player-facing settings")
 	GameSettings.master_volume = snap.master
 	GameSettings.music_volume = snap.music
 	GameSettings.ambience_volume = snap.ambience
@@ -141,10 +168,12 @@ func _test_menus() -> void:
 	GameSettings.show_fps = snap.show_fps
 	GameSettings.floating_numbers = snap.floating_numbers
 	GameSettings.machine_lamps = snap.machine_lamps
+	GameSettings.ui_scale = snap.ui_scale
 	GameSettings.muted_alerts = snap.muted_alerts
 	GameSettings.alert_chime = snap.alert_chime
 	GameSettings.adjacent_handoff = snap.adjacent_handoff
 	GameSettings.seasons = snap.seasons
+	GameSettings.apply()
 	GameSettings.save()
 	# Verify PauseMenu opens the same shared SettingsPanel
 	var pm := PauseMenu.new()

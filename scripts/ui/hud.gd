@@ -106,6 +106,7 @@ func _smelter_help_line() -> String:
 
 
 func _ready() -> void:
+	GameSettings.apply_ui_scale(get_viewport())
 	icons.name = "ModelIcons"
 	add_child(icons)
 	icons.request_all()  # rendered a few per frame in the background, ready before the first B
