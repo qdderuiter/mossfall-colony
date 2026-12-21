@@ -13,6 +13,7 @@ const STOCK := 5  # items the leaving player carries
 
 func run() -> bool:
 	await _test_local_coop()
+	await _test_input_frames()
 	return true
 
 
@@ -224,3 +225,78 @@ func _hold(event: InputEvent, frames: int, physics := false) -> void:
 func _frames(n: int, physics := false) -> void:
 	for i in n:
 		await (get_tree().physics_frame if physics else get_tree().process_frame)
+
+
+func _test_input_frames() -> void:
+	print("Per-player input frames")
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var coop: Coop = main.coop
+	coop.join(InputSetup.KEYS_RIGHT)
+	coop.finish_join(coop.overlay.picker_choice())
+	var p1 := coop.player(1)
+	var p2 := coop.player(2)
+	var world: World = main.world
+	var start := _find_block(world, world.cell_of(p1.global_position), 4, 4)
+	p2.global_position = world.center_of(start)
+	p1.global_position = world.center_of(start + Vector2i(0, 3))
+	p2.velocity = Vector2.ZERO
+	p1.velocity = Vector2.ZERO
+	var frame := PlayerInput.new()
+	frame.pressed.append("build")
+	p2.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var edge_opened := p2.build_state == Player.BuildState.MENU and p1.build_state == Player.BuildState.NONE
+	p2.close_build()
+	var crate_cell := start + Vector2i(2, 1)
+	var crate := world.place_building("crate", crate_cell) as Building
+	var other := world.place_building("crate", start + Vector2i(3, 1)) as Building
+	p2.start_painting("ff0000")
+	frame = PlayerInput.new()
+	frame.cursor_cell = crate_cell
+	frame.mouse_left_pressed = true
+	frame.shift = true
+	p2.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(edge_opened and crate.paint_color == "ff0000" and other.paint_color == "ff0000",
+		"injected pressed actions, mouse, cursor and Shift drive only player 2")
+	p2.close_build()
+	world.remove_building(crate_cell)
+	world.remove_building(start + Vector2i(3, 1))
+	var deposit_cell := world.cell_of(p2.global_position + Vector2.RIGHT * Player.REACH)
+	world.gen.deposits[deposit_cell] = {"type": "iron", "hits": 2, "size": 1, "jitter": 0}
+	p2.mine_progress = 0.999
+	var before1 := p1.global_position
+	var before2 := p2.global_position
+	frame = PlayerInput.new()
+	frame.direction = Vector2.RIGHT
+	frame.held.append("use")
+	p2.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p2.global_position.x > before2.x and p1.global_position == before1 and world.deposit_at(deposit_cell).get("hits", 0) == 1,
+		"player 2 walks and mines one hit from an injected frame while player 1 stands still")
+	world.gen.deposits.erase(deposit_cell)
+	p2.velocity = Vector2.ZERO
+	before2 = p2.global_position
+	var cam: CameraRig = main.camera
+	var was_screen_relative := GameSettings.camera_screen_relative_move
+	GameSettings.camera_screen_relative_move = true
+	cam.yaw_deg = 0.0
+	cam.target_yaw_deg = 0.0
+	Input.action_press("p2_right")
+	frame = PlayerInput.capture(p2, "p2_", false)
+	Input.action_release("p2_right")
+	cam.yaw_deg = 90.0
+	cam.target_yaw_deg = 90.0
+	p2.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var moved := p2.global_position - before2
+	check(moved.x > 0.0 and absf(moved.y) < 0.01,
+		"an injected map-space direction stays fixed after the camera turns (%s)" % moved)
+	GameSettings.camera_screen_relative_move = was_screen_relative
+	main.queue_free()
+	await get_tree().process_frame
