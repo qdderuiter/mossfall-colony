@@ -89,6 +89,7 @@ var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the 
 var colony := Colony.new()
 var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
+var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
@@ -120,6 +121,7 @@ func build(p_gen: WorldGen) -> void:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
 	forage.setup(self)
+	forestry.setup(self)
 	fauna.setup(self)
 
 
@@ -204,14 +206,33 @@ func hit_deposit(cell: Vector2i) -> String:
 		terrain_view.update_deposit(cell)
 		if d.get("meteor", false):
 			goal_event.emit("meteor_mined", 1)
+		if Items.is_tree(d.type):
+			forestry.fell(cell)
 		deposit_depleted.emit(cell)
 	return item
+
+
+## Stands a tree of `type` on `cell` (grown from a sapling, or loaded).
+func grow_tree(cell: Vector2i, type: String, hits: int) -> void:
+	gen.deposits[cell] = {"type": type, "hits": hits, "size": 1, "jitter": 0}
+	gen.purity.erase(cell)  # trees have none, whatever was mined out here before
+	_set_deposit_tile(cell)
+	terrain_view.update_deposit(cell)
+	deposit_restored.emit(cell)
+
+
+func remove_tree(cell: Vector2i) -> void:
+	if gen.deposits.erase(cell):
+		_erase_resource(cell)
+		terrain_view.update_deposit(cell)
+		deposit_restored.emit(cell)
 
 
 func _process(delta: float) -> void:
 	power.update(buildings.values(), GameClock.scaled(delta))
 	colony.update()
 	forage.update()
+	forestry.update(GameClock.scaled(delta))
 	fauna.step(GameClock.scaled(delta), get_tree().get_nodes_in_group("players"))
 	daily.update()
 	_track_weather()
@@ -297,7 +318,7 @@ func snapshot() -> Dictionary:
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
@@ -380,7 +401,8 @@ func _restore_craters(list: Array) -> void:
 
 
 func _meteor_fits(c: Vector2i) -> bool:
-	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c)
+	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c) \
+		and not forestry.saplings.has(c)
 
 
 ## Puts one meteor deposit on `c` (a big, rare one) and tells the views.
@@ -388,6 +410,7 @@ func _put_meteor(c: Vector2i, type: String, hits: int, jitter: int) -> void:
 	gen.deposits[c] = {"type": type, "hits": hits, "size": 2, "jitter": jitter, "meteor": true}
 	gen.purity.erase(c)  # a meteor is normal, whatever was mined out here before
 	_meteors[c] = true
+	forestry.clear_stumps([c])
 	_set_deposit_tile(c)
 	terrain_view.update_deposit(c)
 	deposit_restored.emit(c)
@@ -425,7 +448,7 @@ func _deposit_changes() -> Array:
 	var changes := []
 	for c: Vector2i in _pristine:
 		var now: Dictionary = gen.deposits.get(c, _drilled.get(c, {}))
-		var hits: int = now.get("hits", 0)
+		var hits: int = 0 if forestry.planted.has(c) else now.get("hits", 0)  # a regrown tree is saved by forestry
 		if hits != _pristine[c].hits:
 			changes.append([c.x, c.y, hits])
 	return changes
@@ -452,11 +475,13 @@ func restore(d: Dictionary) -> void:
 	for p: Array in d.get("prospected", []):
 		prospected[Vector2i(int(p[0]), int(p[1]))] = str(p[2])
 	GameClock.elapsed = float(d.get("elapsed", 0.0))
+	forestry.clear()  # before the deposits: grown trees stand where the generated map may have something else
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)
 	_restore_meteors(d.get("weather", {}).get("meteors", []))
 	_restore_craters(d.get("weather", {}).get("craters", []))
 	forage.from_save(d.get("forage", []))  # older saves have none: all plants are fresh
+	forestry.from_save(d.get("forestry", {}))
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue
@@ -500,7 +525,7 @@ func _restore_deposits(changes: Array) -> void:
 	for ch: Array in changes:
 		target[Vector2i(int(ch[0]), int(ch[1]))] = int(ch[2])
 	for c: Vector2i in _pristine:
-		var hits: int = target.get(c, _pristine[c].hits)
+		var hits: int = mini(target.get(c, _pristine[c].hits), _pristine[c].hits)  # trees took more hits in older saves
 		var had := gen.deposits.has(c)
 		if hits <= 0:
 			if had:
@@ -554,6 +579,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 			return "Something is already here"
 		if fauna.animal_at(c) != null:
 			return "An animal is standing there"
+		if forestry.saplings.has(c):
+			return "A sapling grows there"
 	if Buildings.is_unique(id) and find_building(id) != null:
 		return "Only one spire"
 	var limit := Buildings.max_of(id)
@@ -595,6 +622,8 @@ func upgrade_error(b: Building) -> String:
 			return "Something is already here"
 		if gen.deposits.has(c):
 			return "Clear the deposit first"
+		if forestry.saplings.has(c):
+			return "A sapling grows there"
 		if fauna.animal_at(c) != null:
 			return "An animal is standing there"
 		var rect := Rect2(center_of(c) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
@@ -613,6 +642,7 @@ func upgrade_building(b: Building) -> void:
 	b.position = (objects_parent if objects_parent else self).to_local(centre)
 	for c in b.cells():
 		_occupied[c] = b
+	forestry.clear_stumps(b.cells())
 	power.rebuild(buildings.values())
 	building_upgraded.emit(b)
 
@@ -661,6 +691,7 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 	buildings[anchor] = b
 	for c in b.cells():
 		_occupied[c] = b
+	forestry.clear_stumps(b.cells())
 	(objects_parent if objects_parent else self).add_child(b)
 	if id == "power_pole" and not power.defer:
 		power.legacy_shared_grid = false  # the first pole ends the old shared grid

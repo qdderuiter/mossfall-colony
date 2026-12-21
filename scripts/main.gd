@@ -16,12 +16,15 @@ var light: WorldLight
 var views: StopgapViews
 var meadow: MeadowScatter
 var forage_view: ForageView
+var forestry_view: ForestryView
 var fauna_view: FaunaView
 var juice: Juice
 var status_lamps: StatusLamps
+var settler_bubbles: SettlerBubbles
 var pause_menu: PauseMenu
 var goals: GoalTracker
 var stats: Stats
+var coop: Coop  # local co-op: devices, joining and leaving
 
 
 func _process(_delta: float) -> void:
@@ -61,6 +64,9 @@ func _ready() -> void:
 	forage_view = ForageView.new()
 	add_child(forage_view)
 	forage_view.setup(world, world.terrain_view)
+	forestry_view = ForestryView.new()
+	add_child(forestry_view)
+	forestry_view.setup(world, world.terrain_view)
 	fauna_view = FaunaView.new()
 	add_child(fauna_view)
 	fauna_view.setup(world, world.terrain_view)
@@ -99,6 +105,10 @@ func _ready() -> void:
 	add_child(status_lamps)
 	status_lamps.setup(world, world.terrain_view, camera)
 	hud.status_lamps = status_lamps
+	settler_bubbles = SettlerBubbles.new()
+	settler_bubbles.name = "SettlerBubbles"
+	add_child(settler_bubbles)
+	settler_bubbles.setup(world, camera, status_lamps)
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera
@@ -122,6 +132,10 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	pause_menu.main = self
 	add_child(pause_menu)
+	coop = Coop.new()
+	coop.name = "Coop"
+	add_child(coop)
+	coop.setup(self)
 	GameClock.day_started.connect(_on_day_started)
 	print("World seed: ", s)
 
@@ -157,6 +171,8 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 	hud.add_player(p)
 	if views != null:
 		views.add_player(p)
+	if coop != null:  # a player joining mid-run; the run's first players are adopted in Coop.setup
+		coop.adopt(p)
 	return p
 
 

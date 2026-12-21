@@ -15,7 +15,7 @@ Written by Opus on 2026-12-12 for Quinten's ask "Save/load menu can be added". I
 ## 2. What a save contains
 File `user://saves/slot_<n>.json` (`autosave.json` for the autosave), JSON text:
 ```
-{ "format": 1, "game_version": <ProjectSettings application/config/version or "">,
+{ "format": 1, "game_version": <GameVersion.text(), e.g. "v0.0.1">,
   "saved_at": <unix time>, "summary": {...}, "world": World.snapshot(), "players": [...] }
 ```
 - `world`: `World.snapshot()` as today, plus two additions in `World`:

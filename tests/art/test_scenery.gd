@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> bool:
+	await _test_terrain_shader()
 	await _test_colony_capture()
 	await _test_colony_yard()
 	await _test_yard_trails()
@@ -10,7 +11,22 @@ func run() -> bool:
 	await _test_deposit_models()
 	await _test_player_visibility()
 	await _test_edge_cover()
+	await _test_meadow_and_yard_bounds()
+	await _test_highlands_scatter()
 	return true
+
+
+## #358: terrain3d.gdshader loads and binds to terrain chunks.
+func _test_terrain_shader() -> void:
+	print("Terrain shader")
+	var shader := load("res://scripts/world/terrain3d.gdshader") as Shader
+	var main := await _fresh_run()
+	var tv: TerrainView = main.world.terrain_view
+	check(shader != null and tv.material != null and tv.material.shader == shader and not tv.chunks.is_empty()
+		and tv.chunks.all(func(m: MeshInstance3D) -> bool: return m.material_override == tv.material),
+		"terrain shader loads and binds to terrain chunks")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## #99: the reference colony layout used by tests/screenshot.gd colony=1 places its buildings and the player.
@@ -402,5 +418,123 @@ func _test_yard_trails() -> void:
 				near = true
 		far += 0 if near else 1
 	check(far > 0, "trails run out past the packed yard")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #359: meadow cluster density bounds, intra-cell hash spread, and tightened colony yard/stone sizing.
+func _test_meadow_and_yard_bounds() -> void:
+	print("Meadow and yard bounds (#359)")
+	check(ColonyYard.REACH_IN <= 0.25 and ColonyYard.REACH_OUT <= 1.0 and ColonyYard.DIST_WOBBLE <= 0.35,
+		"colony yard reach/wobble stay tight (in=%.2f out=%.2f wobble=%.2f)" % [ColonyYard.REACH_IN, ColonyYard.REACH_OUT, ColonyYard.DIST_WOBBLE])
+	check(MeadowScatter.STONE_SCALE.y <= 0.18 and MeadowScatter.STONE_SCALE.x < MeadowScatter.STONE_SCALE.y,
+		"yard stones stay pebble-sized (%.2f..%.2f)" % [MeadowScatter.STONE_SCALE.x, MeadowScatter.STONE_SCALE.y])
+	for s in [42, 7]:
+		var main: Node = load("res://scenes/main.tscn").instantiate()
+		main.world_seed = s
+		add_child(main)
+		await get_tree().process_frame
+		var world: World = main.world
+		var scatter: MeadowScatter = main.meadow
+		var planted := scatter.planted_cells()
+		var spawn := world.gen.spawn_cell
+		var open_near := 0
+		var planted_near := 0
+		var sum_d := 0.0
+		for dy in range(-14, 15):
+			for dx in range(-14, 15):
+				var c := spawn + Vector2i(dx, dy)
+				if scatter.cell_is_open(c):
+					open_near += 1
+					sum_d += scatter.density_at(c)
+					if planted.has(c):
+						planted_near += 1
+		var avg_d := sum_d / maxf(open_near, 1)
+		var share := float(planted_near) / maxf(open_near, 1)
+		check(open_near > 100 and share >= 0.70 and avg_d >= 0.30,
+			"seed %d meadow near spawn stays well-covered (%.0f%% planted, avg density %.2f)" % [s, share * 100.0, avg_d])
+		var centre_planted := 0
+		for dy in range(-MeadowScatter.SPAWN_CLEAR, MeadowScatter.SPAWN_CLEAR + 1):
+			for dx in range(-MeadowScatter.SPAWN_CLEAR, MeadowScatter.SPAWN_CLEAR + 1):
+				if planted.has(spawn + Vector2i(dx, dy)):
+					centre_planted += 1
+		check(centre_planted == 0, "seed %d keeps the colony centre clear (%d)" % [s, centre_planted])
+		var unique_buckets := {}
+		var sample_cell := spawn + Vector2i(10, 10)
+		for i in 10:
+			var k := 10 + i * 7
+			var bx := int(scatter._hash01(sample_cell, k) * 16.0)
+			var by := int(scatter._hash01(sample_cell, k + 1) * 16.0)
+			unique_buckets[Vector2i(bx, by)] = true
+		check(unique_buckets.size() >= 7, "seed %d scatter hash spreads plants across the cell (%d/10 buckets)" % [s, unique_buckets.size()])
+		main.queue_free()
+		await get_tree().process_frame
+
+
+## #360: highlands use clustered jittered pebbles and sparse flora with keep-out and determinism.
+func _test_highlands_scatter() -> void:
+	print("Highlands scatter (#360)")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	var world: World = main.world
+	var scatter: MeadowScatter = main.meadow
+	var pebbles := scatter.highland_count("pebbles")
+	var stones := scatter.highland_count("stone")
+	var flora := scatter.highland_count() - pebbles - stones
+	check(pebbles > 500 and stones > 50 and flora > 500,
+		"seed 42 highlands grow clustered pebbles (%d), scree (%d) and sparse flora (%d)" % [pebbles, stones, flora])
+	var open_cells := 0
+	var dense_pebble := 0
+	var bare_pebble := 0
+	var bare_flora := 0
+	var build_spot := Vector2i(-1, -1)
+	for y in range(8, WorldGen.SIZE - 8):
+		for x in range(8, WorldGen.SIZE - 8):
+			var c := Vector2i(x, y)
+			if not scatter.highland_cell_open(c):
+				continue
+			open_cells += 1
+			var pd := scatter.highland_pebble_density(c)
+			var fd := scatter.highland_flora_density(c)
+			dense_pebble += 1 if pd > 0.6 else 0
+			bare_pebble += 1 if pd <= 0.0 else 0
+			bare_flora += 1 if fd <= 0.0 else 0
+			if build_spot.x < 0 and pd > 0.5 and world.placement_error("crate", c) == "":
+				build_spot = c
+	check(dense_pebble > 100 and bare_pebble > 100 and bare_flora > open_cells / 4,
+		"highlands form pebble drifts (%d dense / %d open) with sparse flora (%d bare of %d)" % [dense_pebble, bare_pebble, bare_flora, open_cells])
+	var highland_density := float(flora) / maxi(open_cells, 1)
+	check(highland_density < MeadowScatter.MAX_PER_CELL * 0.35,
+		"highlands flora stays sparser than meadow (%.2f/cell)" % highland_density)
+	# Non-grid placement: fractional coordinates of pebbles spread across many sub-cell buckets.
+	var fx_buckets := {}
+	var fy_buckets := {}
+	var bad := 0
+	for item: Dictionary in scatter.highland_items():
+		var c: Vector2i = item.cell
+		if world.gen.region_at(c) != WorldGen.Region.HIGHLANDS or world.gen.is_water(c) \
+				or world.gen.deposits.has(c) or not scatter.highland_cell_open(c):
+			bad += 1
+		if item.id == "pebbles" and fx_buckets.size() < 20:
+			var f := (item.pos as Vector2) - Vector2(c)
+			fx_buckets[int(f.x * 20.0)] = true
+			fy_buckets[int(f.y * 20.0)] = true
+	check(bad == 0, "no highland scatter on water, deposits, buildings or outside highlands (%d)" % bad)
+	check(fx_buckets.size() >= 12 and fy_buckets.size() >= 12,
+		"highland pebbles use jittered non-grid positions (%d x / %d y buckets)" % [fx_buckets.size(), fy_buckets.size()])
+	check(scatter.get_child_count() < 1200, "meadow and highlands keep bounded MultiMeshes (%d)" % scatter.get_child_count())
+	# Determinism and building keep-out.
+	var h0 := scatter.highland_hash()
+	scatter.rebuild_all()
+	check(scatter.highland_hash() == h0, "rebuilding highlands gives the exact same positions")
+	check(build_spot.x >= 0, "found a rocky highland cell to test building keep-out")
+	if build_spot.x >= 0:
+		world.place_building("crate", build_spot)
+		check(scatter.highland_hash() != h0 and not scatter.highland_cell_open(build_spot),
+			"placing a building clears surrounding highland scatter")
+		world.remove_building(build_spot)
+		check(scatter.highland_hash() == h0, "removing the building restores highland scatter exactly")
 	main.queue_free()
 	await get_tree().process_frame

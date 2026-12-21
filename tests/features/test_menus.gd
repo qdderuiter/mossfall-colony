@@ -84,8 +84,8 @@ func _test_menus() -> void:
 	check(menu.settings_tab_index() == 0, "Left arrow moves back from AUDIO to VIDEO tab")
 	menu.select_settings_tab(3)
 	var gp_cbs := gameplay_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
-	check(gameplay_tab.visible and "ADJACENT HAND-OFF" in gp_cbs and gp_cbs.size() == 1 + Alerts.ALERTS.size(),
-		"GAMEPLAY tab has ADJACENT HAND-OFF and alert filters")
+	check(gameplay_tab.visible and "ADJACENT HAND-OFF" in gp_cbs and "CHATTER" in gp_cbs and gp_cbs.size() == 2 + Alerts.ALERTS.size(),
+		"GAMEPLAY tab has ADJACENT HAND-OFF, CHATTER, and alert filters")
 	# Focus updates helper description
 	var desc_lbl: Label = menu._panel.find_child("SettingsDescLabel", true, false)
 	var first_cb := video_tab.find_children("*", "CheckButton", true, false)[0] as Control

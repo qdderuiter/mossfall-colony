@@ -39,7 +39,7 @@ jobs:
 
           repo = os.environ["REPO"]
           raw = subprocess.check_output(
-              ["git", "log", "--no-merges", "--format=%H%x1f%h%x1f%ad%x1f%s", "--date=short", "-n", "120"],
+              ["git", "log", "--no-merges", "--format=%H%x1f%h%x1f%ad%x1f%s", "--date=short", "-n", "500"],
               text=True,
               encoding="utf-8",
           )
@@ -51,8 +51,11 @@ jobs:
               ("refactor", "Refactors"),
               ("docs", "Documentation"),
               ("test", "Tests"),
+              ("build", "Build"),
               ("ci", "CI & Workflow"),
               ("chore", "Chores"),
+              ("style", "Style"),
+              ("revert", "Reverts"),
           ]
           groups = {label: [] for _, label in SECTIONS}
           other = []
