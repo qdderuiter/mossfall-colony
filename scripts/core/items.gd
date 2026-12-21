@@ -19,6 +19,10 @@ const ITEMS := {
 	"wood": {"name": "Wood", "color": Color(0.55, 0.38, 0.24)},
 	"sapling": {"name": "Sapling", "color": Color(0.45, 0.72, 0.28)},
 	"crystal": {"name": "Crystal", "color": Color(1.00, 0.70, 0.30)},
+	# Tuning crystals slotted into a machine (see Machine, #243).
+	"crystal_amber": {"name": "Amber crystal", "color": Color(1.00, 0.72, 0.22)},
+	"crystal_azure": {"name": "Azure crystal", "color": Color(0.30, 0.68, 1.00)},
+	"crystal_violet": {"name": "Violet crystal", "color": Color(0.68, 0.45, 0.95)},
 	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
 	# Picked from wild plants by hand (see Forage).
 	"moss_berry": {"name": "Moss berry", "color": Color(0.46, 0.27, 0.78)},
@@ -131,6 +135,15 @@ const VARIANTS := 3
 
 ## Seconds to fill one unit of water from a water tile.
 const WATER_COLLECT_TIME := 0.9
+
+## Tuning crystals (#243): a machine holds one and each changes exactly one stat (see Machine).
+const CRYSTAL_AMBER := "crystal_amber"
+const CRYSTAL_AZURE := "crystal_azure"
+const CRYSTAL_VIOLET := "crystal_violet"
+const CRYSTALS: Array[String] = [CRYSTAL_AMBER, CRYSTAL_AZURE, CRYSTAL_VIOLET]
+const CRYSTAL_SPEED_BONUS := 0.25  # amber: +25% machine speed
+const CRYSTAL_POWER_CUT := 0.30  # azure: -30% power draw
+const CRYSTAL_BONUS_CHANCE := 0.20  # violet: 20% chance a finished batch yields one extra item
 
 
 ## Plants and rocks use the stable variant selected for each cell.
