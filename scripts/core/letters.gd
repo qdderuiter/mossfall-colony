@@ -53,7 +53,7 @@ const LETTERS: Array[Dictionary] = [
 		"id": "orbit_05_window_sketch",
 		"day": 7,
 		"sender": "Deckhand Tomas",
-		"subject": "Postcard from Porholer B",
+		"subject": "Postcard from Porthole B",
 		"text": "Tried to sketch your valley during sunset. Mostly looks like a potato with a tiny silver thimble on it, so I labelled the thimble 'home.' Have some wood scraps from crate four.",
 		"gift": {"wood": 5},
 		"trigger": "",
