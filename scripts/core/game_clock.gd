@@ -6,6 +6,8 @@ extends Node
 
 ## A new in-game day began (the day number just reached).
 signal day_started(day: int)
+## A new season began on the day just reached (only while `GameSettings.seasons` is on); `season_id` is a Seasons row id.
+signal season_changed(season_id: String)
 
 const SPEEDS := [0.0, 1.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
@@ -104,6 +106,8 @@ func _process(delta: float) -> void:
 	if day > _last_day:
 		_last_day = day
 		day_started.emit(day)
+		if GameSettings.seasons and Seasons.is_first_day(day):
+			season_changed.emit(Seasons.id_at(day))
 
 
 func _unhandled_input(event: InputEvent) -> void:

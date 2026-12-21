@@ -192,6 +192,11 @@ func set_daylight(light: float) -> void:
 	material.set_shader_parameter("cloud_time", GameClock.elapsed)
 
 
+## Season colour multiplier on the ground (white = no season effect).
+func set_season_tint(tint: Color) -> void:
+	material.set_shader_parameter("season_tint", Vector3(tint.r, tint.g, tint.b))
+
+
 ## Rain puddles and darkened soil and grass, 0 = dry, 1 = full rain.
 func set_wetness(wetness: float) -> void:
 	material.set_shader_parameter("wetness", wetness)
