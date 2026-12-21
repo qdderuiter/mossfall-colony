@@ -149,6 +149,7 @@ func _ready() -> void:
 	coop.name = "Coop"
 	add_child(coop)
 	coop.setup(self)
+	coop.left_from_save(save.get("left_players", {}))  # an old save has none
 	GameClock.day_started.connect(_on_day_started)
 	print("World seed: ", s)
 
@@ -220,14 +221,14 @@ func _on_settler_bark(s: Settler, text: String) -> void:
 
 # --- Saving and loading -------------------------------------------------------
 
-## The whole run as JSON-safe data: the world, every player and the line the slot list shows.
+## The whole run as JSON-safe data: the world, every player (present or left) and the line the slot list shows.
 func save_data() -> Dictionary:
 	var list: Array[Dictionary] = []
 	var players := get_tree().get_nodes_in_group("players")
 	players.sort_custom(func(a: Player, b: Player) -> bool: return a.player_index < b.player_index)
 	for p: Player in players:
 		list.append(p.to_save())
-	return {"world": world.snapshot(), "players": list, "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
+	return {"world": world.snapshot(), "players": list, "left_players": coop.left_to_save(), "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
 		"summary": {"day": GameClock.day_number(),
 		"minutes": GameClock.minutes_of_day(), "buildings": world.buildings.size(),
 		"settlers": world.colony.settlers.size(),
