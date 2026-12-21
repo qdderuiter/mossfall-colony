@@ -618,6 +618,7 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14, 4, Color(0, 0, 0, 0.8))
 		_panel.draw_string(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
 			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14)
+	_draw_sort_button(_on_screen(bar, bar.sort_rect()), p.accent_color, bar.sort_rect().has_point(mouse - bar.position))
 	var index := 0
 	for slot: String in Gear.GEAR:
 		var r := _on_screen(bar, bar.gear_rect(index))
@@ -652,6 +653,24 @@ func _draw_slot(r: Rect2, accent: Color, filled: bool) -> void:
 	_panel.draw_style_box(slot, r)
 	# soft inner light at the top of each slot
 	_panel.draw_rect(Rect2(r.position + Vector2(6, 2), Vector2(r.size.x - 12, 1)), Color(1, 1, 1, 0.08))
+
+
+## Compact bag sort button drawn with three decreasing horizontal bars.
+func _draw_sort_button(r: Rect2, accent: Color, hovered: bool) -> void:
+	var btn := StyleBoxFlat.new()
+	btn.bg_color = Color(0.14, 0.19, 0.24, 0.94) if hovered else Color(0.08, 0.11, 0.15, 0.88)
+	btn.set_corner_radius_all(8)
+	btn.border_color = accent * Color(1, 1, 1, 0.85 if hovered else 0.4)
+	btn.set_border_width_all(1)
+	btn.anti_aliasing = true
+	_panel.draw_style_box(btn, r)
+	var cx := r.get_center().x
+	var cy := r.get_center().y
+	var half_w := maxf(4.0, r.size.x * 0.28)
+	var col := MenuTheme.TEXT if hovered else Color(MenuTheme.TEXT, 0.78)
+	_panel.draw_line(Vector2(cx - half_w, cy - 6.0), Vector2(cx + half_w, cy - 6.0), col, 2.0)
+	_panel.draw_line(Vector2(cx - half_w, cy), Vector2(cx + half_w * 0.45, cy), col, 2.0)
+	_panel.draw_line(Vector2(cx - half_w, cy + 6.0), Vector2(cx - half_w * 0.1, cy + 6.0), col, 2.0)
 
 
 ## The one small "H help  L log" badge in the top-right corner.

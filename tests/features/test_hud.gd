@@ -8,6 +8,7 @@ func run() -> bool:
 	add_child(main)
 	await get_tree().process_frame
 	await _test_hud_names(main)
+	_test_stack_split_clicks(main)
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_always_names()
@@ -426,3 +427,112 @@ func _test_hud_names(main: Node) -> void:
 	await _test_top_bar(main)
 	print("Status lamps")
 	_test_status_lamps(main)
+
+
+func _bar_click(bar: InventoryBar, local_pos: Vector2, button: MouseButton, ctrl := false, shift := false) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	ev.position = local_pos
+	ev.global_position = bar.global_position + local_pos
+	ev.ctrl_pressed = ctrl
+	ev.shift_pressed = shift
+	bar._gui_input(ev)
+
+
+## #388: Ctrl-click moves 100%, Shift-click moves 50% (rounded up), right-click moves 1 item, sort button sorts the bag.
+func _test_stack_split_clicks(main: Node) -> void:
+	print("Stack split clicks")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var bar: InventoryBar = main.hud.bars[0]
+	var saved_target := p.target_cell
+	var saved_menu := GameSession.menu_open
+	GameSession.menu_open = false
+
+	var cell := _free_cell_near(world, world.gen.spawn_cell + Vector2i(5, 5), [])
+	var crate: Building = world.place_building("crate", cell)
+	p.target_cell = cell
+	crate.storage.clear()
+	p.inventory.clear()
+
+	# Helper unit checks for odd rounding
+	check(InventoryBar.transfer_amount(5, false, true, false) == 3 and InventoryBar.transfer_amount(3, false, true, false) == 2
+		and InventoryBar.transfer_amount(1, false, true, false) == 1 and InventoryBar.transfer_amount(10, true, false, false) == 10
+		and InventoryBar.transfer_amount(10, false, false, true) == 1,
+		"transfer_amount matches 100%, 50% rounded up, and 1 item")
+
+	# Right-click moves 1 item
+	p.inventory.slots[0] = {"id": "regolith", "count": 5}
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_RIGHT)
+	check(p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 1,
+		"right-click moves 1 item to faced crate")
+
+	# Shift-click moves 50% rounded up (5 -> 3)
+	p.inventory.clear()
+	crate.storage.clear()
+	p.inventory.slots[0] = {"id": "regolith", "count": 5}
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, false, true)
+	check(p.inventory.count("regolith") == 2 and crate.storage.count("regolith") == 3,
+		"Shift-click moves half of odd stack (5 -> 3 moved, 2 left)")
+
+	# Ctrl-click moves 100%
+	p.inventory.clear()
+	crate.storage.clear()
+	p.inventory.slots[0] = {"id": "iron_ore", "count": 17}
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, true, false)
+	check(p.inventory.count("iron_ore") == 0 and crate.storage.count("iron_ore") == 17,
+		"Ctrl-click moves entire stack (17 -> 17 moved, 0 left)")
+
+	# Full destination loses or duplicates nothing
+	p.inventory.clear()
+	crate.storage.clear()
+	for i in crate.storage.slots.size():
+		crate.storage.slots[i] = {"id": "glass", "count": Inventory.STACK_MAX}
+	crate.storage.slots[0] = {"id": "regolith", "count": Inventory.STACK_MAX - 2}
+	p.inventory.slots[0] = {"id": "regolith", "count": 10}
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, true, false)
+	check(p.inventory.count("regolith") == 8 and crate.storage.count("regolith") == Inventory.STACK_MAX,
+		"nearly full destination takes only what fits and keeps overflow in bag")
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_RIGHT)
+	check(p.inventory.count("regolith") == 8 and crate.storage.count("regolith") == Inventory.STACK_MAX,
+		"full destination rejects transfer with zero item loss")
+
+	# No storage targeted leaves items untouched
+	p.target_cell = cell + Vector2i(20, 20)
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, true, false)
+	check(p.inventory.count("regolith") == 8, "Ctrl-click without faced storage keeps all items")
+
+	# Sort button uses Inventory.sort()
+	p.target_cell = cell
+	p.inventory.clear()
+	p.inventory.slots[2] = {"id": "glass", "count": 2}
+	p.inventory.slots[4] = {"id": "regolith", "count": 10}
+	p.inventory.slots[6] = {"id": "regolith", "count": 5}
+	_bar_click(bar, bar.sort_rect().get_center(), MOUSE_BUTTON_LEFT)
+	check(p.inventory.slots[0] == {"id": "regolith", "count": 15} and p.inventory.slots[1] == {"id": "glass", "count": 2},
+		"sort button merges and sorts bag deterministically")
+
+	# Works across UI scales 80% to 150%
+	var window := main.get_viewport() as Window
+	var saved_scale := window.content_scale_factor if window != null else 1.0
+	var scale_ok := true
+	for s: float in [0.8, 1.0, 1.25, 1.5]:
+		if window != null:
+			window.content_scale_factor = s
+		main.hud._fit_bars(Vector2(1600, 900) / s)
+		crate.storage.clear()
+		p.inventory.clear()
+		p.inventory.slots[0] = {"id": "iron_ore", "count": 7}
+		_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, false, true)
+		_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_RIGHT)
+		_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, true, false)
+		scale_ok = scale_ok and p.inventory.count("iron_ore") == 0 and crate.storage.count("iron_ore") == 7
+	if window != null:
+		window.content_scale_factor = saved_scale
+	check(scale_ok, "Ctrl, Shift and right-click transfers work at UI scale 80% to 150%")
+
+	world.remove_building(cell)
+	p.target_cell = saved_target
+	GameSession.menu_open = saved_menu
+	p.inventory.clear()
