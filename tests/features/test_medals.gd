@@ -123,6 +123,23 @@ func _test_hidden_and_shelf_layout() -> void:
 	check(panel_rect.size.x <= ColonyLog.WIDTH and panel_rect.end.x <= view.x and panel_rect.end.y <= view.y,
 		"ColonyLog with medal shelf fits within viewport (%s in %s)" % [str(panel_rect), str(view)])
 
+	# Verify ColonyLog clears the bottom-right minimap even at 1600x900 with Chapter 2's 5 open goals.
+	var prev_size: Vector2i = get_viewport().get_window().size
+	get_viewport().get_window().size = Vector2i(1600, 900)
+	for g: Dictionary in Goals.in_chapter(1):
+		tracker.done[str(g.id)] = 1.0
+	log_panel._dirty = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var view_900 := Vector2(1600.0, 900.0)
+	var minimap_rect := Rect2(
+		Vector2(view_900.x - Minimap.FRAME_PX - Minimap.MARGIN_PX, view_900.y - Minimap.FRAME_PX - Minimap.MARGIN_PX),
+		Vector2(Minimap.FRAME_PX, Minimap.FRAME_PX))
+	var ch2_rect := Rect2(log_panel.position, log_panel.size)
+	check(ch2_rect.size.x <= ColonyLog.WIDTH and ch2_rect.end.y <= minimap_rect.position.y and not ch2_rect.intersects(minimap_rect),
+		"ColonyLog with 5 Chapter 2 goals and medal shelf clears minimap at 1600x900 (%s vs %s)" % [str(ch2_rect), str(minimap_rect)])
+	get_viewport().get_window().size = prev_size
+
 	main.queue_free()
 	await get_tree().process_frame
 
