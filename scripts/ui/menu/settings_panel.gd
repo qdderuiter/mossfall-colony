@@ -148,6 +148,18 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 		"Scales the HUD, menus and build dock from 80% to 150% in 10% steps.")
 	ui_scale_slider.set_meta("is_ui_scale", true)
 
+	var hint_size_items: Array[Dictionary] = [
+		{"label": "Small", "value": GameSettings.HINT_TEXT_SMALL},
+		{"label": "Normal", "value": GameSettings.HINT_TEXT_NORMAL},
+		{"label": "Large", "value": GameSettings.HINT_TEXT_LARGE},
+	]
+	ctrl._add_option_row(video_content, "HINT TEXT SIZE", "HintTextSizeOption", hint_size_items, GameSettings.hint_text_size,
+		func(val: Variant) -> void:
+			GameSettings.hint_text_size = String(val)
+			GameSettings.apply()
+			GameSettings.save(),
+		"Sets the HUD goal hint line text size: Small, Normal or Large.")
+
 	video_content.add_child(MenuTheme.label("GRAPHICS PRESET & QUALITY", 14, MenuTheme.DIM, 3))
 	ctrl._build_graphics_controls(video_content)
 	stack.add_child(video_page)

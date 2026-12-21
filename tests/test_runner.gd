@@ -50,8 +50,11 @@ func _ready() -> void:
 		return
 	OS.add_logger(_script_errors)
 	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
+	DirAccess.make_dir_recursive_absolute(TEST_SAVE_DIR)  # ConfigFile.save does not create the folder
+	GameSettings.path = RUNNER_SETTINGS_PATH  # nor the real settings
 	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
 	_clear_test_saves()
+	_clear_test_settings()
 
 	# An aborted function hands its caller null instead of true.
 	var completed: Variant = await _run_areas(tier, wanted)
@@ -61,6 +64,7 @@ func _ready() -> void:
 		check(false, "script error at %s" % error)
 
 	_clear_test_saves()
+	_clear_test_settings()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
 	get_tree().quit(1 if failures else 0)

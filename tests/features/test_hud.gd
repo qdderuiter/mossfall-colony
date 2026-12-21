@@ -10,6 +10,7 @@ func run() -> bool:
 	await _test_hud_names(main)
 	_test_stack_split_clicks(main)
 	_test_ui_scale_bounds(main)
+	_test_hint_text_size(main)
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_always_names()
@@ -183,11 +184,18 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	grid.stored = 300.0
 	var m := TopBar.make_model(1, 515, grid)
 	check(not m.has("speed_index") and not m.short and m.made == 26 and m.used == 8, "the pill model omits speed and carries the power made / used")
+	check(m.power_shape == "bolt" and not m.battery_low and m.battery_shape == "bar" and not m.unlinked_icon, "healthy power uses the plain bolt and battery bar shapes (#383)")
 	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
 	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
 	grid.supply = 4.0
 	grid.ratio = 0.5
-	check(TopBar.make_model(1, 0, grid).short, "the pill turns coral (short) when power is short")
+	grid.unlinked = 2
+	var short_m := TopBar.make_model(1, 0, grid)
+	check(short_m.short and short_m.power_shape == "bolt_slash" and short_m.battery_low and short_m.battery_shape == "warning_bar" and short_m.unlinked_icon,
+		"short power, low battery and unlinked counts carry shapes/icons as well as colour (#383)")
+	check(AlertStrip.severity_shape("warn") == "triangle" and AlertStrip.severity_shape("info") == "circle"
+		and AlertStrip.severity_shape("warn") != AlertStrip.severity_shape("info"),
+		"alert severities use distinct shapes (warn=triangle, info=circle) (#383)")
 	check(not TopBar.make_model(1, 0, null).has_power, "no grid: the pill hides power")
 	grid._batteries.clear()
 	pill_battery.free()
@@ -579,3 +587,20 @@ func _test_ui_scale_bounds(main: Node) -> void:
 	if window != null:
 		window.content_scale_factor = saved_content_scale
 	check(clipped.is_empty(), "HUD and BuildMenu fit inside 1920x1080 and 1280x720 at 80%-150% (%s)" % [clipped])
+
+
+## #382: HUD goal hint line scales font size and box height for small, normal and large.
+func _test_hint_text_size(main: Node) -> void:
+	print("Hint text size")
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	var saved := GameSettings.hint_text_size
+	var sample_hint := "Mine rock or iron ore nearby with Space to complete the first goal."
+	var fonts: Array[int] = []
+	var heights: Array[float] = []
+	for key: String in ["small", "normal", "large"]:
+		GameSettings.hint_text_size = key
+		fonts.append(overlay.hint_font_size())
+		heights.append(overlay.hint_box_height(sample_hint, 420.0))
+	GameSettings.hint_text_size = saved
+	check(fonts == [11, 13, 17] and heights[0] < heights[1] and heights[1] < heights[2],
+		"goal hint line scales across small, normal and large (fonts=%s heights=%s)" % [fonts, heights])
