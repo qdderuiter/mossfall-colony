@@ -134,7 +134,8 @@ func _restore_buddy(d: Dictionary) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if GameSession.menu_open or GameSession.typing:  # pause menu or text field active: ignore every key
+	if GameSession.menu_open or GameSession.typing or GameSession.map_open:  # pause menu, text field or world map active: ignore keys
+		velocity = Vector2.ZERO
 		return
 	if GameClock.is_paused():  # nobody walks or mines, but planning works: recipes, the build dock, placing
 		if panel_machine != null:
