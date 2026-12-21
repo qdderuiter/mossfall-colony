@@ -124,6 +124,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_speed_index(1)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		if _build_dock_open():
+			return
 		match event.keycode:
 			KEY_1:
 				set_speed_index(1)
@@ -134,3 +136,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_3:
 				set_speed_index(3)
 				get_viewport().set_input_as_handled()
+
+
+## True while any player has the build dock open (digits 1-9 belong to the dock).
+func _build_dock_open() -> bool:
+	for n: Node in get_tree().get_nodes_in_group("players"):
+		if n is Player and (n as Player).build_state == Player.BuildState.MENU:
+			return true
+	return false

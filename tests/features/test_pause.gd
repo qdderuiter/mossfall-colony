@@ -146,6 +146,40 @@ func _test_speed_keys() -> void:
 	GameClock._unhandled_input(ctrl2)
 	check(GameClock.speed() == 1.0, "Ctrl+2 does not change game speed")
 
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	main.world.note_item("iron_plate")
+	p.open_menu()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	GameClock.set_speed_index(1)
+	var open_ids := p.menu.open_card_ids()
+	await _send_key_tap(KEY_2)
+	check(GameClock.speed_index == 1 and hud.speed_chip_text() == "1x", "bare 2 with build dock open leaves speed unchanged (speed=%d chip=%s)" % [GameClock.speed_index, hud.speed_chip_text()])
+	check(open_ids.size() >= 2 and p.build_state == Player.BuildState.PLACING and p.placing_id == open_ids[1], "bare 2 with build dock open still picks the second card (state=%d placing=%s open=%s)" % [p.build_state, p.placing_id, str(open_ids)])
+	p.close_build()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	GameClock.set_speed_index(1)
+	await _send_key_tap(KEY_2)
+	check(GameClock.speed_index == 2 and hud.speed_chip_text() == "2x", "bare 2 with build dock closed sets speed to 2x")
+
 	main.queue_free()
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)
+
+
+func _send_key_tap(key: Key) -> void:
+	var down := InputEventKey.new()
+	down.keycode = key
+	down.physical_keycode = key
+	down.pressed = true
+	Input.parse_input_event(down)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var up := InputEventKey.new()
+	up.keycode = key
+	up.physical_keycode = key
+	up.pressed = false
+	Input.parse_input_event(up)
+	await get_tree().process_frame
+	await get_tree().physics_frame
