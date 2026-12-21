@@ -87,11 +87,12 @@ func step(dt: float, now: float = -1.0) -> void:
 	_try_ambient(t)
 
 
-## Removes bubbles past their expiry timestamp.
+## Removes bubbles past their expiry timestamp or whose settler was freed.
 func _prune_expired(now: float) -> void:
 	var kept: Array[Dictionary] = []
 	for entry in _active:
-		if float(entry.expires_at) > now:
+		var settler_ref: Variant = entry.get("settler")
+		if is_instance_valid(settler_ref) and float(entry.expires_at) > now:
 			kept.append(entry)
 	_active = kept
 
@@ -267,8 +268,12 @@ func compute_layout(cam: Camera3D, view: Rect2, extra_obstacles: Array[Rect2] = 
 	var focus := camera.focus_px() if camera != null and is_instance_valid(camera) else Vector2.ZERO
 	var now := GameClock.elapsed
 	for entry in _active:
-		var s: Settler = entry.settler
-		if float(entry.show_at) > now or not is_within_camera(s, focus):
+		var settler_ref: Variant = entry.get("settler")
+		if not is_instance_valid(settler_ref):
+			wanted.append(Rect2())
+			continue
+		var s: Settler = settler_ref as Settler
+		if s == null or float(entry.show_at) > now or not is_within_camera(s, focus):
 			wanted.append(Rect2())
 			continue
 		var h := world.terrain_view.height_at_px(s.global_position) if world != null and world.terrain_view != null else 0.0
@@ -306,6 +311,8 @@ func _draw_bubbles(canvas: Control) -> void:
 	sb.set_corner_radius_all(CORNER_RADIUS)
 	for i in _active.size():
 		var entry: Dictionary = _active[i]
+		if not is_instance_valid(entry.get("settler")):
+			continue
 		var r: Rect2 = laid[i]
 		if r.size.x <= 0.0 or float(entry.show_at) > now:
 			continue

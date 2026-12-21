@@ -131,5 +131,21 @@ func _test_barks() -> void:
 	check(cam_limit_ok and ex_far_blocked and ex_ok and ex_cd_blocked and ex_after_cd,
 		"bubbles hide past 20 cells and exchanges enforce 3-cell range and 120 s cooldown")
 
+	# 7. Freed settlers are pruned cleanly from active bubbles without script errors.
+	bubbles.clear()
+	var doomed := Settler.new()
+	doomed.settler_name = "Temp"
+	doomed.at_home = false
+	doomed.global_position = world.center_of(hab.door_cell())
+	var triggered_doomed := bubbles.trigger_line(doomed, t0)
+	var before_free_count := bubbles.active_count()
+	doomed.free()
+	var freed_layout := bubbles.compute_layout(cam, view)
+	var freed_layout_empty := freed_layout.size() == before_free_count and freed_layout[0].size == Vector2.ZERO
+	bubbles.step(0.0, t0 + 0.1)
+	var pruned_after_free := bubbles.active_count() == 0
+	check(triggered_doomed and before_free_count == 1 and freed_layout_empty and pruned_after_free,
+		"freed settlers are ignored in layout and pruned cleanly from active bubbles")
+
 	main.queue_free()
 	await get_tree().process_frame
