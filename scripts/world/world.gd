@@ -38,6 +38,8 @@ const TILE := 64
 const WATER_SOURCE := 0
 const SAVE_VERSION := 6  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid, 5 no meteor craters); older versions still load
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
+const METEOR_CRYSTAL_CHANCE := 0.50  # chance a depleted meteor deposit drops a tuning crystal (#243)
+const CRYSTAL_DROP_CHANCE := 0.12  # chance a depleted highlands crystal deposit drops a tuning crystal (#243)
 const GIFT_SPREAD := 28.0  # px between gifted pickups that did not fit in the pod
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
 const METEOR_RADIUS_MAX := 9
@@ -210,6 +212,14 @@ func hit_deposit(cell: Vector2i) -> String:
 			forestry.fell(cell)
 		deposit_depleted.emit(cell)
 	return item
+
+
+## Rolls a tuning crystal drop when a meteor or highlands crystal deposit is mined out (#243).
+func roll_tuning_crystal(is_meteor: bool, is_crystal: bool) -> String:
+	var chance := METEOR_CRYSTAL_CHANCE if is_meteor else (CRYSTAL_DROP_CHANCE if is_crystal else 0.0)
+	if chance <= 0.0 or randf() >= chance:
+		return ""
+	return Items.CRYSTALS[randi() % Items.CRYSTALS.size()]
 
 
 ## Stands a tree of `type` on `cell` (grown from a sapling, or loaded).

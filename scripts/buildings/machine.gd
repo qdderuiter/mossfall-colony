@@ -20,10 +20,13 @@ var made := 0  # batches finished, for tests and stats
 var queue: Array[Dictionary] = []  # [{"recipe": String, "count": int, "done": int}]
 var _starve_timer := 0.0
 var _queue_stopped := false
+var crystal := ""  # the one tuning crystal slotted here (#243); "" when empty
+var _rng := RandomNumberGenerator.new()  # rolls the violet crystal's bonus; tests pin it with seed_rng
 
 
 func _on_setup() -> void:
 	storage = Inventory.new(OUTPUT_SLOTS)
+	_rng.randomize()
 	var list := Recipes.for_machine(machine_type())
 	if recipe == "" and not list.is_empty():
 		recipe = list[0]
@@ -38,6 +41,7 @@ func _save_fields() -> Dictionary:
 		"queue": queue.duplicate(true),
 		"starve_timer": _starve_timer,
 		"queue_stopped": _queue_stopped,
+		"crystal": crystal,
 	}
 
 
@@ -60,6 +64,9 @@ func _load_fields(d: Dictionary) -> void:
 					})
 	_starve_timer = maxf(0.0, float(d.get("starve_timer", 0.0)))
 	_queue_stopped = bool(d.get("queue_stopped", false))
+	# Saves from before #243 have no "crystal" key, so they load with an empty slot.
+	var saved_crystal := String(d.get("crystal", ""))
+	crystal = saved_crystal if saved_crystal in Items.CRYSTALS else ""
 
 
 ## Normalized progress (0..1) of the current recipe batch for HUD progress rings (#497).
@@ -78,6 +85,12 @@ func can_be_tended() -> bool:
 
 func machine_type() -> String:
 	return Buildings.machine_of(id)
+
+
+## Power this machine draws at full speed: the azure crystal cuts it (#243).
+func power_use() -> float:
+	var base := super()
+	return base * (1.0 - Items.CRYSTAL_POWER_CUT) if crystal == Items.CRYSTAL_AZURE else base
 
 
 func _recipe() -> Dictionary:
@@ -195,7 +208,7 @@ func _tick(dt: float) -> void:
 	if not working():
 		progress = 0.0
 		return
-	progress += dt * power_ratio() * zone_mult * tend_mult()
+	progress += dt * power_ratio() * zone_mult * tend_mult() * crystal_speed_mult()
 	var time: float = _recipe().time
 	if progress < time:
 		return
@@ -205,11 +218,13 @@ func _tick(dt: float) -> void:
 		inputs[item] -= r["in"][item]
 		if world and world.stats:
 			world.stats.record_used(item, r["in"][item])
+	var extra := 1 if roll_bonus() else 0  # the violet crystal's bonus item, on top of each output
 	for item: String in r.out:
-		storage.add(item, r.out[item])
+		var amount: int = r.out[item] + extra
+		storage.add(item, amount)
 		if world:
 			world.note_item(item)
-			world.item_made.emit(item, r.out[item])
+			world.item_made.emit(item, amount)
 	made += 1
 	if not queue.is_empty():
 		var head: Dictionary = queue[0]
@@ -298,6 +313,50 @@ func set_recipe(new_recipe: String, player: Player = null) -> void:
 				inputs.erase(item)
 	recipe = new_recipe
 	progress = 0.0
+
+
+## Puts one tuning crystal from `source` into the empty slot (#243). Refused when the slot is taken,
+## the item is not a crystal, or `source` has none. Only one crystal fits, so the rest stay in `source`.
+func slot_crystal(item: String, source: Inventory) -> bool:
+	if crystal != "" or not item in Items.CRYSTALS or source.count(item) < 1:
+		return false
+	source.remove(item, 1)
+	crystal = item
+	if world != null:
+		world.goal_event.emit("machine_tuned", 1)
+	return true
+
+
+## Takes the slotted crystal back into `dest`. It stays slotted when `dest` has no room, since
+## Inventory.add(id, 1) either takes the crystal whole or leaves it. Returns the id taken, "" if none.
+func remove_crystal(dest: Inventory) -> String:
+	if crystal == "" or dest.add(crystal, 1) != 0:
+		return ""
+	var taken := crystal
+	crystal = ""
+	return taken
+
+
+## Speed multiplier from the slotted crystal: amber adds CRYSTAL_SPEED_BONUS, anything else 1.
+func crystal_speed_mult() -> float:
+	return (1.0 + Items.CRYSTAL_SPEED_BONUS) if crystal == Items.CRYSTAL_AMBER else 1.0
+
+
+## Chance that a finished batch yields one extra item: violet gives CRYSTAL_BONUS_CHANCE, else 0.
+func bonus_chance() -> float:
+	return Items.CRYSTAL_BONUS_CHANCE if crystal == Items.CRYSTAL_VIOLET else 0.0
+
+
+## Rolls the bonus for one finished batch. Draws from the RNG only when a violet crystal is slotted,
+## so machines without one keep the same random sequence as before #243.
+func roll_bonus() -> bool:
+	var chance := bonus_chance()
+	return chance > 0.0 and _rng.randf() < chance
+
+
+## Fixes the bonus rolls from now on, so tests get the same sequence on every run.
+func seed_rng(value: int) -> void:
+	_rng.seed = value
 
 
 ## Recipes this machine could run right now (unlocked ones), in table order.
