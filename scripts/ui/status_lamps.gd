@@ -587,7 +587,8 @@ static func _shape_sdf(state: Building.State, p: Vector2) -> float:
 			return minf(bolt, slash)
 		Building.State.STORAGE_NEARLY_FULL:
 			# Soft amber upright warning triangle (distinct from NO_INPUT diamond and OUTPUT_FULL square)
-			return _tri_sdf(p - Vector2(0.0, 0.14), 0.56) - 0.06
+			# _tri_sdf points towards +y, and image rows grow downwards, so y is flipped to point the tip up.
+			return _tri_sdf(Vector2(p.x, 0.14 - p.y), 0.56) - 0.06
 		Building.State.STORAGE_FULL:
 			# Bold coral exclamation mark: thick vertical bar above a round dot
 			var bar := _box_sdf(p - Vector2(0.0, -0.14), Vector2(0.13, 0.28)) - 0.05

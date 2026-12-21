@@ -392,6 +392,17 @@ func _test_storage_full_lamp_state() -> void:
 	crate.storage.slots[15] = {"id": "regolith", "count": Inventory.STACK_MAX}
 	check(crate.call("is_full") and crate.status_state() == Building.State.STORAGE_FULL, tag + "16/16 full crate reports STORAGE_FULL")
 
+	# A request alone does not stop drones from bringing other items, so it must not read as full.
+	crate.request = {"item": "iron_ore", "count": 20}
+	check(crate.call("is_full"), tag + "16/16 full crate with a request reports STORAGE_FULL")
+	crate.storage.slots[15] = {"id": "regolith", "count": 10}
+	check(crate.accepts_delivery("regolith") and not crate.call("is_full"), tag + "unfiltered crate with a request that still takes other items is not full")
+	crate.set("filters", ["coal"] as Array[String])
+	check(not crate.accepts_delivery("regolith") and crate.call("is_full"), tag + "filtered crate with no room for its filter or request is full")
+	crate.set("filters", [] as Array[String])
+	crate.request = {}
+	crate.storage.slots[15] = {"id": "regolith", "count": Inventory.STACK_MAX}
+
 	# Visible at zoom 1.25 and far zoom (GameSettings.CAMERA_ZOOM_MIN = 0.8), including 24 cells away.
 	_fill_full_stacks(far_silo.storage, "iron_ore", 24)
 	main.camera.base_zoom = 1.25

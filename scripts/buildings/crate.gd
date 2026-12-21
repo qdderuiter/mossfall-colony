@@ -124,20 +124,19 @@ func used_slots() -> int:
 
 
 ## True when drones cannot deliver any more items this storage is allowed to receive:
-## - With filters or a request set: none of those item ids pass `storage.can_add(id)`.
+## - With filters set: no filtered or requested item id passes `storage.can_add(id)`. Mirrors `accepts_delivery`,
+##   where a request alone does not restrict what drones may bring.
 ## - Unfiltered: no empty slot (`storage.can_add("")` is false) and no occupied stack has room
 ##   (`storage.can_add(s.id)` is false for every distinct item held).
 func is_full() -> bool:
 	if storage == null or storage.slots.is_empty():
 		return false
-	var req_item: String = str(request.get("item", ""))
-	if not filters.is_empty() or req_item != "":
+	if not filters.is_empty():
 		for f: String in filters:
 			if storage.can_add(f):
 				return false
-		if req_item != "" and storage.can_add(req_item):
-			return false
-		return true
+		var req_item: String = str(request.get("item", ""))
+		return req_item == "" or not storage.can_add(req_item)
 	if storage.can_add(""):
 		return false
 	var seen := {}
