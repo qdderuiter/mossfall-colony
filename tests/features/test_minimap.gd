@@ -266,6 +266,13 @@ func _test_minimap_camera_jump() -> void:
 	check(cam.focus_px().distance_to(p1.global_position) < World.TILE,
 		"camera returns to follow player after moving (got %s, want %s)" % [cam.focus_px(), p1.global_position])
 
+	# 2b. Default centre_on hold (e.g. alert_strip) stays held when the player moves.
+	cam.centre_on(world.center_of(target_cell))
+	p1.velocity = Vector2(120.0, 0.0)
+	cam._process(1.0 / 60.0)
+	check(cam.is_panning(), "default centre_on hold stays held when player moves")
+	p1.velocity = Vector2.ZERO
+
 	# 3. Clicking near a pin on the minimap snaps to that exact pin cell.
 	var pin_cell := Vector2i(90, 150)
 	wm.open(world, p1, mm.texture)

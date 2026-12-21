@@ -46,6 +46,7 @@ var _yaw_anim_t := 1.0
 var _focus := Vector3.ZERO
 var _pan_px := Vector2.ZERO  # logic position `centre_on` asked for
 var _pan_left := 0.0  # seconds of the hold that remain
+var _pan_cancel_on_move := false  # true when the active `centre_on` hold cancels on player movement
 var _edge_offset := Vector3.ZERO  # world XZ offset from edge pan
 var _edge_move_timer := 0.0  # seconds player has been moving while edge-panned
 ## Everyone the view frames (local co-op). With fewer than two it follows `player` alone.
@@ -178,10 +179,12 @@ func snap_to_target() -> void:
 	_apply()
 
 
-## Looks at a logic position (px) for PAN_HOLD seconds, then goes back to the player. Alert clicks use it.
-func centre_on(px: Vector2) -> void:
+## Looks at a logic position (px) for PAN_HOLD seconds, then goes back to the player.
+## Alert clicks keep the default hold; minimap/pin jumps pass `cancel_on_move = true`.
+func centre_on(px: Vector2, cancel_on_move: bool = false) -> void:
 	_pan_px = px
 	_pan_left = PAN_HOLD
+	_pan_cancel_on_move = cancel_on_move
 
 
 ## Where the camera is looking, as a logic position (px).
@@ -196,10 +199,13 @@ func is_panning() -> bool:
 
 func _process(delta: float) -> void:
 	if _pan_left > 0.0:
-		if player != null and player.velocity.length() > 1.0:
+		if _pan_cancel_on_move and player != null and player.velocity.length() > 1.0:
 			_pan_left = 0.0
+			_pan_cancel_on_move = false
 		else:
 			_pan_left = maxf(_pan_left - delta, 0.0)
+			if _pan_left == 0.0:
+				_pan_cancel_on_move = false
 	if _yaw_anim_t < 1.0:
 		_yaw_anim_t = minf(_yaw_anim_t + delta / YAW_EASE_TIME, 1.0)
 		var eased := _yaw_anim_t * _yaw_anim_t * (3.0 - 2.0 * _yaw_anim_t)

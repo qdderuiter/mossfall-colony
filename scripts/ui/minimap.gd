@@ -119,7 +119,7 @@ func jump_to_cell(cell: Vector2i) -> void:
 	)
 	var cam := get_viewport().get_camera_3d() as CameraRig if is_inside_tree() else null
 	if cam != null:
-		cam.centre_on(world.center_of(clamped))
+		cam.centre_on(world.center_of(clamped), true)
 	Sfx.trigger("ui_click")
 	jump_requested.emit(clamped)
 
