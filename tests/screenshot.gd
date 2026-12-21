@@ -100,6 +100,7 @@ var args := {}
 
 func _ready() -> void:
 	SaveSystem.dir = "user://screenshot_saves"  # a capture past midnight autosaves: keep the real saves safe
+	GameSettings.path = "user://screenshot_settings.cfg"  # never touch the real user://settings.cfg
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() == 2:
@@ -121,6 +122,13 @@ func _ready() -> void:
 		_demo_coop(main, str(args.coop))
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
+	if args.has("pins"):  # pins=iron_plate,glass,circuit: pin recipes for the HUD checklist (#392)
+		var pin_ids: Array[String] = []
+		for pid: String in String(args.pins).split(",", false):
+			pin_ids.append(pid.strip_edges())
+		GameSettings.set_pinned_recipes(pin_ids, false)
+		if main.hud != null and main.hud.pinned_panel != null:
+			main.hud.pinned_panel.refresh()
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
 		for mi in ModelLoader.mesh_instances(main):
 			mi.material_overlay = null
