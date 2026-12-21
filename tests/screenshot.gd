@@ -264,7 +264,7 @@ func _ready() -> void:
 			sp.inventory.add(Scanner.ITEM)
 		if args.get("lens", "0") == "1":
 			sp.inventory.add(Scanner.LENS_ITEM)
-	cam.snap_to_target()
+	_apply_zoom(cam, float(args.get("zoom", "1.25")))
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
 	var frame_total := 0.0
@@ -336,14 +336,25 @@ func _ready() -> void:
 		await _capture_variants(main, out_path, frame_ms)
 	else:  # zooms=1.25,2.0: one launch, one world, a capture per zoom
 		for z in zooms:
-			cam.base_zoom = float(z)
-			cam.snap_to_target()
+			_apply_zoom(cam, float(z))
 			for i in ZOOM_SETTLE_FRAMES:
 				await get_tree().process_frame
 			if args.get("alerts_demo", "0") == "1":
 				_pin_demo_power(main.world, main.hud.top_bar, main.hud._forecast_chip)
 			await _capture_variants(main, _variant_path(out_path, "z" + z), frame_ms)
 	get_tree().quit()
+
+
+## Sets camera zoom to `target_z`; with `no_sit_zoom=1`, cancels CameraRig.SIT_ZOOM so Before/After sit shots match.
+func _apply_zoom(cam: CameraRig, target_z: float) -> void:
+	var seated := cam.player != null and cam.player.is_sitting()
+	if seated and args.get("no_sit_zoom", "0") == "1":
+		cam.base_zoom = target_z / CameraRig.SIT_ZOOM
+		cam.snap_to_target()
+		cam.zoom = target_z
+	else:
+		cam.base_zoom = target_z
+		cam.snap_to_target()
 
 
 ## Stages warn + info alerts (full drill, idle smelter, full crate) and short / low-battery / unlinked power (#383).
