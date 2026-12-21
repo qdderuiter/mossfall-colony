@@ -140,6 +140,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 			GameSettings.save(),
 		"Sets the windowed display resolution (applied when Fullscreen is off).")
 
+
 	var ui_scale_slider := ctrl._add_scale_slider(video_content, "UI SCALE", "UiScaleSlider",
 		GameSettings.UI_SCALE_MIN, GameSettings.UI_SCALE_MAX, GameSettings.UI_SCALE_STEP,
 		GameSettings.ui_scale,
@@ -161,6 +162,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 			GameSettings.apply()
 			GameSettings.save(),
 		"Sets the HUD goal hint line text size: Small, Normal or Large.")
+
 
 	video_content.add_child(MenuTheme.label("GRAPHICS PRESET & QUALITY", 14, MenuTheme.DIM, 3))
 	ctrl._build_graphics_controls(video_content)

@@ -231,6 +231,7 @@ func _test_menus() -> void:
 		"muted_alerts": GameSettings.muted_alerts.duplicate(), "alert_chime": GameSettings.alert_chime,
 		"adjacent_handoff": GameSettings.adjacent_handoff, "seasons": GameSettings.seasons,
 		"ui_scale": GameSettings.ui_scale,
+		"pinned_recipes": GameSettings.pinned_recipes.duplicate(),
 	}
 	# #569 AC4: Existing saved settings (without display/resolution) load unchanged; resolution persists.
 	var orig_cfg_exists := FileAccess.file_exists(GameSettings.PATH)
@@ -286,6 +287,7 @@ func _test_menus() -> void:
 	GameSettings.machine_lamps = false
 	GameSettings.ui_scale = 1.4
 	GameSettings.hint_text_size = GameSettings.HINT_TEXT_LARGE
+	GameSettings.pinned_recipes = ["iron_ingot"]
 	GameSettings.muted_alerts = ["low_power"]
 	GameSettings.alert_chime = true
 	GameSettings.adjacent_handoff = false
@@ -304,11 +306,12 @@ func _test_menus() -> void:
 		and GameSettings.machine_lamps
 		and is_equal_approx(GameSettings.ui_scale, GameSettings.UI_SCALE_DEFAULT)
 		and GameSettings.hint_text_size == GameSettings.HINT_TEXT_DEFAULT
+		and GameSettings.pinned_recipes.is_empty()
 		and GameSettings.muted_alerts.is_empty()
 		and not GameSettings.alert_chime
 		and GameSettings.adjacent_handoff
 	)
-	check(reset_ok, "reset_defaults restores all 16 player-facing settings")
+	check(reset_ok, "reset_defaults restores all 17 player-facing settings")
 	GameSettings.master_volume = snap.master
 	GameSettings.music_volume = snap.music
 	GameSettings.ambience_volume = snap.ambience
@@ -322,6 +325,7 @@ func _test_menus() -> void:
 	GameSettings.machine_lamps = snap.machine_lamps
 	GameSettings.ui_scale = snap.ui_scale
 	GameSettings.hint_text_size = snap.hint_text_size
+	GameSettings.pinned_recipes = snap.pinned_recipes
 	GameSettings.muted_alerts = snap.muted_alerts
 	GameSettings.alert_chime = snap.alert_chime
 	GameSettings.adjacent_handoff = snap.adjacent_handoff
