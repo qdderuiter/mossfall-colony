@@ -9,10 +9,15 @@ const SETTLE_FRAMES := 90  # process frames for the camera's smooth zoom and the
 const LEAVE_FRAMES := 110  # process frames the leave button is held: past Coop.LEAVE_HOLD at 60 fps
 const MIN_MOVE_PX := 2.0  # a held key that drives a player moves them at least this far
 const STOCK := 5  # items the leaving player carries
+const FILL := 100000  # more units than any store holds, so nothing else fits
+const DUSK_HOUR := 18.0  # sitting down at this hour passes time at 4x
 
 
 func run() -> bool:
 	await _test_local_coop()
+	await _test_leave_while_seated()
+	await _test_left_player_in_save()
+	await _test_save_without_left_players()
 	return true
 
 
@@ -162,6 +167,99 @@ func _test_local_coop() -> void:
 	await get_tree().process_frame
 	check(two_saved and two_back and one_back, "a save stores and restores both players; a single-player save still loads")
 	_clear_test_saves()
+
+
+## #588: a player who leaves from their seat lets go of the 4x they held on the clock.
+func _test_leave_while_seated() -> void:
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)
+	GameClock.elapsed = (DUSK_HOUR / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var p2 := await _join_with_keys(main)
+	var world: World = main.world
+	var bench := world.place_building("bench", _spot_near(world, "bench", world.cell_of(p2.global_position))) as Decor
+	bench.interact(p2)
+	var seated := GameClock.speed()
+	await _leave_from_pause_menu(main)
+	check(is_equal_approx(seated, Player.SIT_TIME_SCALE) and main.coop.player(2) == null and is_equal_approx(GameClock.speed(), 1.0),
+		"player 2 leaving through the pause menu while seated at 18:00 puts time back at 1x (seated=%.1f left=%.1f)" % [seated, GameClock.speed()])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #588: a save made after player 2 left still holds them, so they rejoin the loaded run as themselves.
+func _test_left_player_in_save() -> void:
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var p2 := await _join_with_keys(main)
+	var chosen: String = GameSession.character_for(2).id
+	p2.colonist_name = "Juniper"
+	p2.wear("boots", 1)
+	(main.world as World).find_building(Coop.POD_ID).storage.add("regolith", FILL)  # the only store there is
+	p2.inventory.add("glass", STOCK)
+	await _leave_from_pause_menu(main)
+	main.save_to(SAVE_SLOT)
+	main.queue_free()
+	await get_tree().process_frame
+
+	GameSession.character_ids.clear()  # a restarted game remembers no choices
+	GameSession.character_names.clear()
+	GameSession.pending_load = SaveSystem.read(SAVE_SLOT)
+	var loaded := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var away: bool = loaded.coop.player(2) == null
+	await _tap(_key(KEY_ENTER))
+	var back: Player = loaded.coop.player(2)
+	check(away and back != null and back.colonist_name == "Juniper" and int(back.gear.boots) == 1 and back.inventory.count("glass") == STOCK
+		and GameSession.character_for(2).id == chosen and back.suit_color == Characters.by_id(chosen).suit,
+		"player 2 left, the run was saved and loaded: rejoining brings back their name, look, gear and the items storage had no room for")
+	var resaved: Dictionary = loaded.save_data()
+	check((resaved.players as Array).size() == 2 and (resaved.left_players as Dictionary).is_empty(),
+		"a player who rejoined is saved as present, not also as left")
+	loaded.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
+
+
+## #588: saves from before `left_players` load as they did: whoever was present is back, and the free slot picks a colonist.
+func _test_save_without_left_players() -> void:
+	var main := await _fresh_run()
+	var p1: Player = main.coop.player(1)
+	p1.inventory.add("glass", STOCK)
+	var old: Dictionary = main.save_data()
+	old.erase("left_players")
+	SaveSystem.write(SAVE_SLOT, old)
+	main.queue_free()
+	await get_tree().process_frame
+	var data := SaveSystem.read(SAVE_SLOT)
+	GameSession.pending_load = data
+	var loaded := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var host: Player = loaded.coop.player(1)
+	var host_back: bool = host != null and host.inventory.count("glass") == STOCK and loaded.coop.players().size() == 1
+	await _tap(_key(KEY_ENTER))
+	check(not data.has("left_players") and host_back and loaded.coop.picker_index == 2,
+		"a save from before players who left were kept still loads, and player 2 picks a colonist")
+	loaded.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
+
+
+## Player 2 joins on the arrow keys, one preset past the one first shown.
+func _join_with_keys(main: Node) -> Player:
+	await _tap(_key(KEY_ENTER))
+	await _tap(_key(KEY_RIGHT))
+	await _tap(_key(KEY_ENTER))
+	return main.coop.player(2)
+
+
+## Player 1 presses Esc and picks the leave button for player 2.
+func _leave_from_pause_menu(main: Node) -> void:
+	await _tap(_key(KEY_ESCAPE))
+	for b: Button in main.pause_menu.panel.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text == PauseMenu.LEAVE_TEXT:
+			b.pressed.emit()
+			break
+	await get_tree().process_frame
 
 
 ## Player 2 is in the run with preset `id`, within Coop.SPAWN_CELLS cells of player 1.
