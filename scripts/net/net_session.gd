@@ -1,0 +1,245 @@
+class_name NetSession
+extends Node
+## Online co-op by address (docs/plan-online-coop.md): the host opens the run it is playing, a client is checked
+## (protocol, versions, map) and then loads the host's save as a mirror. A session lasts as long as its run's scene.
+## The messages here must keep their names: the engine numbers a node's RPCs by name, so an older client could not
+## even be told why it is refused. State streams belong on nodes of their own.
+
+## Client: the host's colony is loaded.
+signal joined
+## Client: refused, unreachable or cut off; `reason` is text for the player.
+signal closed(reason: String)
+
+const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
+const PROTOCOL := 1  # raise it whenever a network message changes
+const DEFAULT_PORT := 47522
+const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
+const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads; ENet's default drops it
+const MAX_SNAPSHOT_BYTES := 4 * 1024 * 1024  # unpacked; a large colony is about 45 kB
+const GAME := "res://scenes/main.tscn"
+## What both sides must have in common, in the order it is checked, and what a refused player reads: host value, own value.
+const CHECKS := {
+	"protocol": "The host uses network protocol %s, you have %s",
+	"version": "The host plays %s, you have %s",
+	"format": "The host uses save format %s, you have %s",
+	"save_version": "The host uses save version %s, you have %s",
+	"map_hash": "The host's map is %s, your game builds %s from the same seed",
+}
+const FULL := "The host's colony is full"
+const UNREADABLE := "The host sent a colony this game can't read"
+const LOST := "The connection to the host was lost"
+
+var _run: Node  # main.gd of the run this session belongs to; null while a client is still joining
+var _map_hash := ""  # host: of the map as generated
+var _address := ""  # client: where it is joining, for the failure text
+var _checked := {}  # host: peer id -> true between a good `hello` and its `map_built`
+
+
+## The game's one session node, made on first use.
+static func of(tree: SceneTree) -> NetSession:
+	var session := tree.root.get_node_or_null(NODE_NAME) as NetSession
+	if session == null:
+		session = NetSession.new()
+		tree.root.add_child(session)
+	return session
+
+
+func _init() -> void:
+	name = NODE_NAME
+
+
+func _ready() -> void:
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connection_failed.connect(func() -> void: _end("No answer from %s" % _address))
+	multiplayer.server_disconnected.connect(_end.bind(LOST))
+
+
+## Opens `run` (main.gd) to another player on `port` (0 = any free one, see `bound_port`). Tests bind to 127.0.0.1.
+func host_run(run: Node, port := DEFAULT_PORT, bind_ip := "*") -> Error:
+	close()
+	var enet := ENetMultiplayerPeer.new()
+	enet.set_bind_ip(bind_ip)
+	var err := enet.create_server(port, MAX_PEERS)
+	if err != OK:
+		return err
+	# Built again from the seed: the run's own map has been mined and built on.
+	_map_hash = map_hash(_generate((run.world as World).gen.seed_value))
+	multiplayer.multiplayer_peer = enet
+	_follow(run)
+	return OK
+
+
+## Joins the run at `address`; `joined` or `closed` tells how it went.
+func join(address: String, port := DEFAULT_PORT) -> Error:
+	close()
+	_address = "%s:%d" % [address, port]
+	var enet := ENetMultiplayerPeer.new()
+	var err := enet.create_client(address, port)
+	if err == OK:
+		multiplayer.multiplayer_peer = enet
+	return err
+
+
+## Ends the session on this side; the run itself goes on.
+func close() -> void:
+	if _run != null:
+		_run.tree_exiting.disconnect(close)
+		_run = null
+	_checked.clear()
+	multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+
+
+## Host: the UDP port it listens on.
+func bound_port() -> int:
+	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).host.get_local_port()
+
+
+## This game's side of CHECKS; the map hash follows once the seed is known.
+func local_info() -> Dictionary:
+	return {"protocol": PROTOCOL, "version": GameVersion.text(), "format": SaveSystem.FORMAT, "save_version": World.SAVE_VERSION}
+
+
+## Why a client with `theirs` can't join a host with `mine`, or "" when it can. Only the keys in `mine` are compared.
+static func mismatch(mine: Dictionary, theirs: Dictionary) -> String:
+	for key: String in CHECKS:
+		if not mine.has(key):
+			continue
+		var own := str(mine[key])  # as text: a client may send any type, and comparing int with String is an error
+		var other := str(theirs.get(key, "none"))
+		if own != other:
+			return CHECKS[key] % [own, other]
+	return ""
+
+
+## Short fingerprint of a freshly generated map, e.g. "9f3a01c4". Not a security check: it catches generators that differ.
+static func map_hash(gen: WorldGen) -> String:
+	return "%08x" % hash(var_to_bytes([gen.regions, gen.deposits, gen.purity, gen.zone_id, gen.zones]))
+
+
+## The save in a packed snapshot, or {} when it is too big, damaged or not a save. It comes from another
+## machine, so the size is capped before unpacking and objects are not decoded.
+static func unpack(packed: PackedByteArray, raw_size: int) -> Dictionary:
+	if raw_size <= 0 or raw_size > MAX_SNAPSHOT_BYTES:
+		return {}
+	var raw := packed.decompress(raw_size, FileAccess.COMPRESSION_ZSTD)
+	if raw.size() != raw_size:
+		return {}
+	var data: Variant = bytes_to_var(raw)
+	if not data is Dictionary or not (data as Dictionary).get("world") is Dictionary:
+		return {}
+	return data
+
+
+# --- Messages, in the order they are sent -------------------------------------
+
+## Client to host: what this game is (see `local_info`).
+@rpc("any_peer", "call_remote", "reliable")
+func hello(info: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	var reason := mismatch(local_info(), info)
+	if reason != "":
+		_refuse(id, reason)
+		return
+	_checked[id] = true
+	build_map.rpc_id(id, (_run.world as World).gen.seed_value)
+
+
+## Host to client: build the map of this seed and send back its hash.
+@rpc("authority", "call_remote", "reliable")
+func build_map(world_seed: int) -> void:
+	map_built.rpc_id(1, map_hash(_generate(world_seed)))
+
+
+## Client to host: the last check. A client that passes takes a player slot and gets the run.
+@rpc("any_peer", "call_remote", "reliable")
+func map_built(client_hash: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not _checked.erase(id):  # only after a good hello, and only once
+		return
+	var reason := mismatch({"map_hash": _map_hash}, {"map_hash": client_hash})
+	if reason == "" and (_run.coop as Coop).join_remote(id) == 0:
+		reason = FULL
+	if reason != "":
+		_refuse(id, reason)
+		return
+	var save: Dictionary = _run.save_data()
+	save.erase("map_pins")  # pins are each player's own
+	var raw := var_to_bytes(save)
+	load_run.rpc_id(id, raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size())
+
+
+## Host to client: the run as `save_data()`, packed with zstd.
+@rpc("authority", "call_remote", "reliable")
+func load_run(packed: PackedByteArray, raw_size: int) -> void:
+	var save := unpack(packed, raw_size)
+	if save.is_empty():
+		_end(UNREADABLE)
+		return
+	await _load(save)
+	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:  # cut off while loading; `closed` has said so
+		return
+	_follow(get_tree().current_scene)
+	joined.emit()
+
+
+## Host to client: you can't join, and why.
+@rpc("authority", "call_remote", "reliable")
+func refuse(reason: String) -> void:
+	_end(reason)
+
+
+# ------------------------------------------------------------------------------
+
+func _on_peer_connected(id: int) -> void:
+	if id != 1 and not multiplayer.is_server():  # a client only talks to the host
+		return
+	# Both sides wait for a loading client. ENet only: another transport has its own way to say this.
+	_enet_peer(id).set_timeout(0, LOAD_TIMEOUT_MS, LOAD_TIMEOUT_MS)
+	if not multiplayer.is_server():
+		hello.rpc_id(1, local_info())
+
+
+func _on_peer_disconnected(id: int) -> void:
+	_checked.erase(id)
+	if _run == null:
+		return
+	var coop: Coop = _run.coop
+	var index := coop.remote_index(id)
+	if index != 0:
+		coop.leave(index, true)
+
+
+func _refuse(id: int, reason: String) -> void:
+	refuse.rpc_id(id, reason)
+	_enet_peer(id).peer_disconnect_later()  # once the reason has arrived; disconnect_peer() would drop it
+
+
+func _enet_peer(id: int) -> ENetPacketPeer:
+	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
+
+
+func _generate(world_seed: int) -> WorldGen:
+	return WorldGen.new().generate(world_seed)
+
+
+## Client: enters the host's run through the normal load, as a mirror.
+func _load(save: Dictionary) -> void:
+	save["mirror"] = true
+	GameSession.pending_load = save
+	get_tree().change_scene_to_file(GAME)
+	await get_tree().scene_changed
+
+
+## Ties the session to `run`: loading another save or going to the menu ends it.
+func _follow(run: Node) -> void:
+	_run = run
+	run.tree_exiting.connect(close)
+
+
+func _end(reason: String) -> void:
+	close()
+	closed.emit(reason)

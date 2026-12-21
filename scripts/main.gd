@@ -48,6 +48,7 @@ func _ready() -> void:
 	var s := int(save.world.seed) if not save.is_empty() else (run_seed if run_seed != 0 else randi())
 	gen = WorldGen.new().generate(s)
 	world.objects_parent = objects
+	world.mirror_mode = bool(save.get("mirror", false))  # a run joined online (see NetSession); never in a save file
 	world.build(gen)
 	if save.is_empty():
 		var cid := GameSession.colony_identity()
