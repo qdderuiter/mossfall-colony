@@ -953,6 +953,10 @@ func _process_use(delta: float) -> void:
 	if Input.is_action_just_pressed(_prefix + "use") and plant_sapling():
 		mine_progress = 0.0
 		return
+	if Input.is_action_just_pressed(_prefix + "use") and world != null and world.finds.is_visible_at(target_cell):
+		_collect_find(target_cell)
+		mine_progress = 0.0
+		return
 	if not Input.is_action_pressed(_prefix + "use") or not can_mine_target():
 		mine_progress = 0.0
 		return
@@ -992,6 +996,18 @@ func _process_use(delta: float) -> void:
 			var tuning := world.roll_tuning_crystal(was_meteor, was_crystal)
 			if tuning != "":
 				_spawn_pickup(tuning, world.center_of(target_cell))
+
+
+## One press of use on a hidden find collects it: its reward goes to the inventory and its note is shown.
+func _collect_find(cell: Vector2i) -> void:
+	var item := Finds.reward_of(world.finds.spots[cell])
+	if not inventory.can_add(item):
+		message.emit("Inventory full")
+		return
+	var kind := world.collect_find(cell)
+	collect_pickup(item)
+	var entry: Dictionary = Finds.KINDS[kind]
+	message.emit("%s: %s" % [entry.name, entry.lore])
 
 
 ## Holding use on a ripe wild plant picks it by hand, straight into the inventory.
