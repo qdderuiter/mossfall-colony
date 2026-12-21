@@ -53,7 +53,7 @@ the 4 cores, so only the demo pair (run alone, repeated) is quoted for time. Fol
 | Colony seed 42 noon z1.25, z2.0 | colony=1 | yes |
 | Colony seed 42 dusk 19:12 and 20:09 | elapsed=306 / 330 | yes |
 | Colony seed 42 night 23:45 | elapsed=420 | yes |
-| Colony seed 7 noon, dusk 19:12, night | elapsed=126 / 306 / 420 | yes |
+| Colony seed 7 noon, dusk 19:12, night | elapsed=126 / 306 / 420 (at the former 600 s day length) | yes |
 | Plains, jungle, shore z1.25; highlands z2.0 | region=..., seed 42 | yes |
 | Demo seed 42 z1.25 and z2.0, d188f23 and main | demo=1 | yes |
 | Colony z2.0 with xray=0 | xray=0 | yes (isolates #147) |

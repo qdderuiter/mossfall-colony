@@ -1,0 +1,69 @@
+---
+name: verify-planet-colony
+description: Drive the real Planet Colony Survivor game (Godot 4.8, 3D view over a hidden 2D Logic layer) to prove a change works. Use after changing gameplay, HUD, machines, world or art, to run the headless test areas and to capture the running game with real input (mining, walking, building ghosts, demo bases) as PNG evidence.
+---
+
+# Verify Planet Colony Survivor
+
+The game is a desktop Godot app. A user touches the main menu, then a top-down 3D view with keyboard input (WASD move, Space/E use, B build, F load, C fish). Two harnesses already exist in the repo and this skill wraps them:
+
+- `tests/test_runner.tscn`: headless logic checks, `ok` lines per check, ends with `ALL PASSED`.
+- `tests/screenshot.tscn`: boots the real `scenes/main.tscn`, presses the real `p1_*` input actions, then writes a PNG. The `key=value` args are listed in the header of `tests/screenshot.gd`.
+
+Everything goes through `tools/local-compute.ps1`, the repo's compute-slot wrapper (80% CPU/RAM cap, two `general` slots shared with other agents). Never start Godot directly.
+
+## Launch
+
+Nothing stays running: every drive is one launch that boots, acts, captures, and quits. Launch = one `verify.ps1` call (run from the repo root):
+
+```powershell
+powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd shot -Name mine-right -ShotArgs "seed=42 mine=right frames=240"
+powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd tests -Areas minimap,hud
+```
+
+- The first call runs `--import` (about a minute on a fresh worktree; needed so new `class_name` scripts register). Later calls reuse `.godot/`.
+- `-ShotArgs` is one quoted, space-separated string of `key=value` pairs. A comma list or a PowerShell array silently becomes one bad argument and the capture shows the default scene.
+- Ready = the script printed `RESULT: PASS`. A `shot` opens a real window for a few seconds (headless Godot writes no pixels).
+- Exit code 0 pass, 1 fail, 75 no compute slot in time (nothing ran: retry, do not call it a failure).
+- Teardown: none needed. The wrapper stops a job after 30 minutes.
+
+## Doctor
+
+```powershell
+powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd doctor
+```
+
+Read-only. Shows the Godot exe and version (must be 4.8), the repo commit and dirty-file count, whether `.godot/imported` exists, and the compute lanes. If both `general` lanes are BUSY, wait or check `tools/local-compute.ps1 -Status -Tail 20` for a hung job before blocking. Godot is found via `GODOT_EXE`, else `Godot_v*-stable_win64_console.exe` next to the main checkout.
+
+## Drive
+
+Pick the feature file in [features/README.md](features/README.md), copy its `-ShotArgs`, run it. The harness pre-places the player (for example `mine=right` stands the player left of the nearest deposit, facing it, then holds `p1_use`), so the real mining code runs. Stable handles are the screenshot arg names and the `p1_*` input actions in `scripts/core/input_setup.gd` (`up down left right use build next prev demolish rotate cancel undo load fish slow`).
+
+Rules:
+- Use the arg that exercises the real code path (`mine=`, `walk=`, `ghost=`, `fish=1`, `demo=1`). Do not set state through test-only args when a real-input arg exists.
+- `seed=42` for comparison shots. `frames=N` is the number of frames the harness waits; 60 fps, so mining a deposit needs about 240.
+- For logic changes also run the matching test area: `-Cmd tests -Areas <area>`; areas are `tests/{core,features,art}/test_<area>.gd`. Smoke always runs.
+- Open the PNG and describe what you see. A PASS only means the PNG exists and no `SCRIPT ERROR` was logged.
+
+## Evidence
+
+Each call writes `%LOCALAPPDATA%\planet-colony-survivor\verify\<yyyyMMdd-HHmmss>-<name>\` holding `<name>.png` (shots) or `tests.log`, plus a copy of the Godot log. It is outside the repo on purpose: `repo-hygiene.yml` rejects committed `tmp_*.png`.
+
+Proof standard (matches COLLABORATION.md "Pull request images"):
+- `logic` change: the new `ok` lines from `tests.log` and `ALL PASSED`.
+- `UI` or `visual` change: one focused capture of the affected element, labeled Before (base revision) and After, same seed and zoom.
+- Show the action and its result in the frame: for mining, the `+1 Iron ore` toast and the filled hotbar slot, not only the player.
+- Verify side effects the screen shows (hotbar count, goal counter, power readout) and say what you read from them.
+- A harness `demo=1` or `colony=1` base is built by `tests/screenshot.gd` helpers, not by playing: say so, and prefer `mine=`/`walk=` when the claim is about player input.
+
+## Cleanup
+
+Nothing is left running. Do not delete the evidence folder. The harness writes saves to `user://screenshot_saves` and tests to `user://test_saves`, never to the real saves. Never kill Godot by process name: other agents' jobs run in the other lane. If your own job hangs, find its pid with `-Status` and stop only that pid.
+
+## Isolation
+
+Two instances can run side by side only through the wrapper's two `general` slots. Rendered captures and `perf_report.tscn` timings share the owner's GPU and desktop: never use a capture for FPS numbers (use the `-Exclusive` perf job in COLLABORATION.md).
+
+## Helpers
+
+`verify.ps1`, invocation shown above: `-Cmd doctor|tests|shot`, `-Areas`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` even when the runner printed `ALL PASSED`.
