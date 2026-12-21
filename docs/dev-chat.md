@@ -1,4 +1,4 @@
-# Dev chat
+﻿# Dev chat
 
 Status: active. A development tool, not a player feature. Press `F10` in a running debug build, type a change request and it lands in the T3 Code thread that works on the game. The thread's next reply shows in the same window.
 
@@ -20,8 +20,9 @@ cli_path="C:/Users/<you>/.t3/bin/t3.cmd"
 ## Use
 
 - `F10` opens and closes the window. Enter sends. Closing the window returns focus to the game.
-- The game keeps running while the window is open. The text field takes the keyboard only while it has focus.
+- The text field takes the keyboard only while it has focus.
 - A message is sent with `t3 thread send <thread> -` (text on stdin). While a reply is pending the game runs `t3 thread show <thread>` every 2 s and prints the thread's last assistant message once the thread stops running and that message is new.
+- While the field has focus, game keys are locked (`GameSession.typing`, as for rename fields) and they work again when focus leaves or the panel closes. A CLI call that runs past 60 s is killed and shown as one error line. The stdout of `thread send` is not read (closing stdin also closes the read side), so only its exit code counts.
 - A missing CLI, a wrong thread id or a failed send prints one `!` line. Nothing blocks: every CLI call runs on a worker thread.
 
 ## Limits

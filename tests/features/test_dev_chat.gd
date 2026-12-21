@@ -30,6 +30,9 @@ func run() -> bool:
 	_test_send_and_reply()
 	_test_errors()
 	_test_idle_cost()
+	_test_typing_lock()
+	_test_refused_send()
+	_test_timeout()
 	return true
 
 
@@ -119,4 +122,43 @@ func _test_idle_cost() -> void:
 	var tag := "dev chat: "
 	var chat := _new_chat(StubCli.new())
 	check(not chat.is_processing() and not chat.bridge.is_processing() and chat.bridge.get_child(0).is_stopped(), tag + "a closed panel has no per-frame work and no running timer")
+	chat.queue_free()
+
+
+func _test_typing_lock() -> void:
+	var tag := "dev chat: "
+	var chat := _new_chat(StubCli.new())
+	chat.set_open(true)
+	check(GameSession.typing, tag + "an open panel locks game input while its field has focus (player.gd ignores keys then)")
+	chat._input.release_focus()
+	check(not GameSession.typing, tag + "keys work again once focus leaves the field")
+	chat.set_open(true)
+	chat.set_open(false)
+	check(not GameSession.typing, tag + "keys work again once the panel closes")
+	chat.queue_free()
+
+
+func _test_refused_send() -> void:
+	var tag := "dev chat: "
+	var stub := StubCli.new()
+	stub.show_output = SHOW_IDLE
+	var chat := _new_chat(stub)
+	chat._on_submitted("first")
+	chat._input.text = "second"
+	chat._on_submitted("second")
+	check(chat._input.text == "second" and chat.log_lines == ["you: first", "! Still waiting for the last reply."], tag + "a refused send keeps the text and logs one error line, no echo")
+	chat.queue_free()
+
+
+func _test_timeout() -> void:
+	var tag := "dev chat: "
+	var stub := StubCli.new()
+	stub.show_result_override = {"code": DevChatBridge.TIMED_OUT, "out": "", "err": ""}
+	var chat := _new_chat(stub)
+	chat._on_submitted("hello")
+	check(chat.log_lines.size() == 2 and chat.log_lines[1] == "! The T3 CLI 't3-stub' did not answer within 60 s and was stopped.", tag + "a CLI that hit the time limit shows one error line")
+	stub.show_result_override = {}
+	stub.show_output = SHOW_IDLE
+	chat._on_submitted("again")
+	check(stub.calls.back()["args"][1] == "send" and chat.bridge.is_pending(), tag + "after a timeout the next message is sent, the bridge is not stuck busy")
 	chat.queue_free()

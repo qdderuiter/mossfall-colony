@@ -18,6 +18,8 @@ const ERROR_MAX_CHARS := 160  # one panel line
 const PIPE_CHUNK := 4096  # bytes read from a CLI pipe per step
 const PIPE_WAIT_MSEC := 10  # sleep between pipe reads, on the worker thread
 const NOT_STARTED := -1  # exit code the runner reports when the CLI could not be launched
+const TIMED_OUT := -2  # exit code the runner reports when it had to kill a CLI that did not finish
+const CLI_TIMEOUT_SECONDS := 60.0  # a hung `t3` must not keep every later send refused
 
 ## (cli: String, args: PackedStringArray, stdin: String) -> {"code": int, "out": String, "err": String}.
 ## Tests swap this for a stub; `threaded = false` then runs it inline.
@@ -59,12 +61,19 @@ func load_config(path := CFG_PATH) -> void:
 	cli_path = str(cfg.get_value(CFG_SECTION, "cli_path", from_env if from_env != "" else DEFAULT_CLI)).strip_edges()
 
 
-func send(text: String) -> void:
+## Why a message cannot be sent right now, or "" when it can.
+func refusal() -> String:
 	if _busy or _pending:
-		failed.emit("Still waiting for the last reply.")
-		return
+		return "Still waiting for the last reply."
 	if thread_id == "":
-		failed.emit("No thread_id in user://dev_chat.cfg, see docs/dev-chat.md.")
+		return "No thread_id in user://dev_chat.cfg, see docs/dev-chat.md."
+	return ""
+
+
+func send(text: String) -> void:
+	var reason := refusal()
+	if reason != "":
+		failed.emit(reason)
 		return
 	_busy = true
 	_run(PackedStringArray(["thread", "show", "--messages", str(SHOW_MESSAGES), thread_id]), "", _on_baseline.bind(text))
@@ -132,6 +141,8 @@ func _run(args: PackedStringArray, stdin: String, done: Callable) -> void:
 
 ## One panel line for a failed call: why it could not start, or the CLI's own first complaint.
 static func error_line(result: Dictionary, cli: String) -> String:
+	if result["code"] == TIMED_OUT:
+		return "The T3 CLI '%s' did not answer within %d s and was stopped." % [cli, int(CLI_TIMEOUT_SECONDS)]
 	if result["code"] == NOT_STARTED:
 		return "Cannot start the T3 CLI '%s'. Set cli_path in user://dev_chat.cfg or T3CODE_CLI_PATH." % cli
 	var detail := str(result["err"]).strip_edges()
@@ -171,12 +182,19 @@ static func run_process(cli: String, args: PackedStringArray, stdin: String) -> 
 	var err_pipe: FileAccess = proc["stderr"]
 	if stdin != "":
 		io.store_string(stdin)
-		io.close()  # closing stdio is the only way to send end-of-input; it ends our read side too
+		# Closing stdio is the only way to send end-of-input, and it ends our read side too, so this
+		# call's stdout is never read (`thread send` is judged by its exit code only). If the CLI
+		# exits non-zero from a closed stdout, it shows as a failure; that is a known limit.
+		io.close()
 	var pid: int = proc["pid"]
 	var out := PackedByteArray()
 	var err := PackedByteArray()
 	var running := true
+	var deadline := Time.get_ticks_msec() + int(CLI_TIMEOUT_SECONDS * 1000)
 	while running:
+		if Time.get_ticks_msec() > deadline:
+			OS.kill(pid)
+			return {"code": TIMED_OUT, "out": "", "err": ""}
 		running = OS.is_process_running(pid)  # sampled first, so the reads below drain what it wrote before exiting
 		if io.is_open():
 			out.append_array(io.get_buffer(PIPE_CHUNK))

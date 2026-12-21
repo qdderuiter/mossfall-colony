@@ -52,6 +52,8 @@ func _ready() -> void:
 	_log.add_theme_font_size_override("normal_font_size", 16)
 	_input.placeholder_text = "Ask T3 for a change, Enter to send"
 	_input.text_submitted.connect(_on_submitted)
+	_input.focus_entered.connect(func() -> void: GameSession.typing = true)  # same lock the rename fields use: no walking while typing
+	_input.focus_exited.connect(func() -> void: GameSession.typing = false)
 	column.add_child(_log)
 	column.add_child(_input)
 	_panel.add_child(column)
@@ -73,11 +75,21 @@ func set_open(open: bool) -> void:
 		_input.grab_focus()
 	else:
 		_input.release_focus()
+		GameSession.typing = false  # a hidden field may never report losing focus
+
+
+func _exit_tree() -> void:
+	if _input.has_focus():
+		GameSession.typing = false
 
 
 func _on_submitted(text: String) -> void:
 	var message := text.strip_edges()
 	if message == "":
+		return
+	var refusal := bridge.refusal()
+	if refusal != "":  # keep the typed text so it can be sent once the reply is in
+		_append(ERROR_PREFIX + refusal)
 		return
 	_input.clear()
 	_append(YOU_PREFIX + message)
