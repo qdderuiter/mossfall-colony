@@ -138,10 +138,7 @@ func cost_parts() -> Array[Dictionary]:
 		return []
 	var anchor := player.ghost_anchor()
 	var footprint := Buildings.footprint(player.placing_id, anchor, player.placing_rot)
-	var storages := Logistics.build_storages(world, footprint)
-	var sources: Array[Inventory] = [player.inventory]
-	for b in storages:
-		sources.append(b.storage)
+	var sources := player.stock_sources(footprint)
 	return format_cost_parts(Buildings.def(player.placing_id).cost,
 		func(item: String) -> int: return Inventory.total_in(sources, item))
 

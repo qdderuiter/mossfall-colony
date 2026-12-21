@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_build_menu_model()
+	await _test_storage_costs()
 	await _test_quick_hotbar()
 	await _test_drag_undo()
 	await _test_build_ghost_cost()
@@ -56,6 +57,50 @@ func _test_build_menu_model() -> void:
 	check(menu.active_group() == "gather" and menu.focused_id() != menu.open_card_ids()[0], "right moves within the open group")
 	_test_build_dock_layout(menu, p)
 	main.queue_free()
+
+
+## Build costs use the same map-wide storages for the menu and placement.
+func _test_storage_costs() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.inventory = Inventory.new(8)
+	var silo_at := _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(12, 12))
+	var silo := world.place_building("silo", silo_at)
+	var spot := _spot_near(world, "crate", world.gen.spawn_cell)
+	p.start_placing("crate")
+	p.cursor_cell = spot
+	var index := p.menu.card_ids().find("crate")
+	check(not p.menu.entries()[index].affordable and p._place_at(spot, true) == Player.PlaceResult.BROKE, "empty storage leaves the card dim and placement unaffordable")
+	silo.storage.add("regolith", 7)
+	var sources := p.stock_sources([spot] as Array[Vector2i])
+	var lines := Buildings.cost_lines("crate", p.inventory, sources)
+	var ghost := BuildGhost.new()
+	ghost.player = p
+	ghost.world = world
+	var ghost_parts := ghost.cost_parts()
+	var header := p.menu._header_rows("crate")
+	check(lines[0].have == 7 and Buildings.missing_text("crate", p.inventory, sources) == "Need 1 more Rock" and ghost_parts[0].have == 7 and header[0][1].text == "7/8 Rock", "info and ghost counts include silo stock and preserve the missing wording")
+	ghost.free()
+	silo.storage.add("regolith", 1)
+	check(p.menu.entries()[index].affordable and p._cost_error(spot) == "", "stocking the silo immediately brightens the card and allows payment")
+	p._place_at(spot, true)
+	check(world.building_at(spot) != null and silo.storage.count("regolith") == 0, "placement consumes the stock shown by the card")
+	check(not p.menu.entries()[index].affordable, "consuming storage immediately dims the card")
+	var crate := world.building_at(spot)
+	crate.storage.add("regolith", 8)
+	check(p.menu.entries()[index].affordable, "crate stock also brightens the card")
+	crate.storage.remove("regolith", 8)
+	main.coop.join(InputSetup.KEYS_RIGHT)
+	main.coop.finish_join(main.coop.overlay.picker_choice())
+	var p2: Player = main.coop.player(2)
+	p2.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 8)
+	check(p.menu.entries()[index].affordable and not p2.menu.entries()[index].affordable, "co-op menus count only their own player bag")
+	silo.storage.add("regolith", 8)
+	check(p2.menu.entries()[index].affordable, "shared silo stock contributes to the second player's menu")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## Quick-build hotbar (#159): most-recent order, Ctrl+1..5, missing-cost message, save round trip.

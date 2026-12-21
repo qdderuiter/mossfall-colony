@@ -122,11 +122,12 @@ func entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if player == null or player.world == null:
 		return out
+	var sources := player.stock_sources([player.cursor_cell] as Array[Vector2i])
 	for group in Buildings.CATEGORIES:
 		for id in Buildings.in_category(group):
 			if not Buildings.is_listed(id, player.world.seen_items):
 				continue
-			var missing := Buildings.missing_text(id, player.inventory)
+			var missing := Buildings.missing_text(id, player.inventory, sources)
 			out.append({"id": id, "group": group, "locked": false, "affordable": missing == "", "missing": missing})
 	return out
 
@@ -595,8 +596,8 @@ func _header_rows(id: String) -> Array[Array]:
 	var power_text := "" if power == 0.0 else ("   makes %d power" % roundi(power) if power > 0.0 else "   uses %d power" % roundi(-power))
 	var head := "%s   %dx%d%s" % [d.name, size_cells.x, size_cells.y, power_text]
 	var first_row: Array = [{"text": head, "font": FONT_TITLE, "color": COL_TEXT, "gap": 14.0, "fit": false, "full_advance": true}]
-	for line: Dictionary in Buildings.cost_lines(id, player.inventory):
-		var text := "%d %s" % [line.need, line.name] if line.ok else "%d/%d %s" % [line.have, line.need, line.name]
+	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.stock_sources([player.cursor_cell] as Array[Vector2i])):
+		var text := "%d/%d %s" % [line.have, line.need, line.name]
 		first_row.append({"text": text, "font": FONT_INFO, "color": COL_TEXT if line.ok else COL_SHORT, "gap": 10.0, "fit": false, "full_advance": false})
 	rows.append(first_row)
 	var info := String(d.get("info", ""))
@@ -670,7 +671,7 @@ func _draw_card(e: Dictionary, r: Rect2, focused: bool, accent: Color, index: in
 	if ok:
 		draw_circle(Vector2(r.get_center().x, status_y - 3.0), STATUS_DOT, COL_OK)
 		return
-	for line: Dictionary in Buildings.cost_lines(id, player.inventory):
+	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.stock_sources([player.cursor_cell] as Array[Vector2i])):
 		if not line.ok:  # only the first missing item
 			var text := "need %d %s" % [line.need - line.have, line.name]
 			var fs := _fit_font(text, r.size.x - 4.0, FONT_LABEL)
