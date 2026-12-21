@@ -35,6 +35,8 @@ signal craters_changed
 signal goal_finished
 ## A deposit was pinged by a scan. Hook for the scanner pulse (#223) to emit.
 signal scanned(cell: Vector2i)
+## The colony's name or flag changed (#245).
+signal colony_identity_changed
 
 const TILE := 64
 const WATER_SOURCE := 0
@@ -102,6 +104,9 @@ var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapsho
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
 var prospected := {}  # cell -> deposit type, the deposits prospectors have marked
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
+var colony_name: String = ColonyIdentity.DEFAULT_NAME
+var colony_emblem: int = 0
+var colony_palette: int = 0
 
 
 func build(p_gen: WorldGen) -> void:
@@ -335,6 +340,7 @@ func snapshot() -> Dictionary:
 		for p in get_tree().get_nodes_in_group("pickups"):
 			drops.append(p.to_save())
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
+		"colony_name": colony_name, "colony_flag": {"emblem": colony_emblem, "palette": colony_palette},
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
@@ -342,6 +348,18 @@ func snapshot() -> Dictionary:
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list()},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
+
+
+func set_colony_identity(p_name: String, p_emblem: int, p_palette: int) -> void:
+	var norm := ColonyIdentity.normalize({"name": p_name, "emblem": p_emblem, "palette": p_palette})
+	colony_name = str(norm["name"])
+	colony_emblem = int(norm["emblem"])
+	colony_palette = int(norm["palette"])
+	colony_identity_changed.emit()
+
+
+func colony_identity() -> Dictionary:
+	return {"name": colony_name, "emblem": colony_emblem, "palette": colony_palette}
 
 
 ## A meteor starts to fall towards a free cell 5 to 9 cells from the colony centre (the crash pod). The
@@ -484,6 +502,17 @@ func restore(d: Dictionary) -> void:
 		goals.paused = true  # putting buildings back must not tick goals or pay rewards
 	power.defer = true  # networks are worked out once, after every building is back
 	gen.flat_purity = not bool(d.get("purity", false))
+	var raw_flag: Variant = d.get("colony_flag", {})
+	var flag_dict: Dictionary = raw_flag if raw_flag is Dictionary else {}
+	var norm_id := ColonyIdentity.normalize({
+		"name": d.get("colony_name", ""),
+		"emblem": flag_dict.get("emblem", 0),
+		"palette": flag_dict.get("palette", 0),
+	})
+	colony_name = str(norm_id["name"])
+	colony_emblem = int(norm_id["emblem"])
+	colony_palette = int(norm_id["palette"])
+	colony_identity_changed.emit()
 	for b: Building in buildings.values().duplicate():
 		remove_building(b.cell)
 	colony.from_save({})

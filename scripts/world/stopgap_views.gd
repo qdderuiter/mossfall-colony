@@ -115,6 +115,13 @@ const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
 const ROCK_PALETTE_SHIFT := 16  # Fold the high byte into the low bits to vary nearby boulder colours.
 const PROP_CHUNK := 64  # cells per side of a batch: the deposit models and clumps of one chunk share MultiMeshes (few per model, so big batches cost little)
 
+const BANNER_OFFSET_PX := Vector2(88.0, 26.0)  # beside the crash pod, clear of its hull (#245)
+const BANNER_POLE_H := 2.35  # height (m) of the colony banner pole
+const BANNER_POLE_R := 0.045  # radius (m) of the banner pole
+const BANNER_CLOTH_SIZE := Vector2(0.76, 1.12)  # width x height (m) of the hanging banner cloth
+const BANNER_BASE_COLOR := Color(0.16, 0.19, 0.23)
+const BANNER_METAL_COLOR := Color(0.58, 0.62, 0.66)
+
 var world: World
 var terrain: TerrainView
 var _props: Dictionary = {}  # Vector2i -> Sprite3D: deposits without a model (trees)
@@ -141,6 +148,8 @@ var yard: ColonyYard  # the shared soil under all buildings
 var _tint := -1.0
 var _drones := {}  # Drone -> {node, rotors, ball, cargo_id}
 var _rings := {}  # hub Building -> Node3D (range outline)
+var _banner: Node3D = null  # procedural colony banner beside the crash pod (#245)
+var _banner_cloth_mat: StandardMaterial3D = null
 
 
 func setup(p_world: World, p_terrain: TerrainView) -> void:
@@ -168,6 +177,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
 	world.building_upgraded.connect(_on_building_placed)  # then add the new one
+	world.colony_identity_changed.connect(_refresh_colony_banner)
 	var ranges := DroneRangeView.new()  # after the connects above, so it sees each new model
 	add_child(ranges)
 	ranges.setup(world, terrain, _buildings)
@@ -664,6 +674,8 @@ func _on_building_placed(b: Building) -> void:
 	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
 	_buildings[b] = m
 	_collect_effects(b, m)
+	if b.id == "crash_pod":
+		_place_colony_banner(b)
 
 
 ## Stopgap look of a tier without its own model: every material but the glowing ones takes `tint`.
@@ -855,6 +867,98 @@ func _on_building_removed(b: Building) -> void:
 	if m != null:
 		m.queue_free()
 	_buildings.erase(b)
+	if b.id == "crash_pod":
+		_remove_colony_banner()
+
+
+func _place_colony_banner(pod: Building) -> void:
+	_remove_colony_banner()
+	var root := Node3D.new()
+	root.name = "ColonyBanner"
+	var base_mesh := CylinderMesh.new()
+	base_mesh.top_radius = 0.22
+	base_mesh.bottom_radius = 0.28
+	base_mesh.height = 0.14
+	var base_mat := StandardMaterial3D.new()
+	base_mat.albedo_color = BANNER_BASE_COLOR
+	base_mat.roughness = 0.72
+	var base := MeshInstance3D.new()
+	base.mesh = base_mesh
+	base.material_override = base_mat
+	base.position = Vector3(0.0, 0.07, 0.0)
+	root.add_child(base)
+
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = BANNER_POLE_R * 0.85
+	pole_mesh.bottom_radius = BANNER_POLE_R
+	pole_mesh.height = BANNER_POLE_H
+	var metal_mat := StandardMaterial3D.new()
+	metal_mat.albedo_color = BANNER_METAL_COLOR
+	metal_mat.metallic = 0.65
+	metal_mat.roughness = 0.35
+	var pole := MeshInstance3D.new()
+	pole.mesh = pole_mesh
+	pole.material_override = metal_mat
+	pole.position = Vector3(0.0, BANNER_POLE_H * 0.5, 0.0)
+	root.add_child(pole)
+
+	var bar_mesh := CylinderMesh.new()
+	bar_mesh.top_radius = BANNER_POLE_R * 0.65
+	bar_mesh.bottom_radius = BANNER_POLE_R * 0.65
+	bar_mesh.height = BANNER_CLOTH_SIZE.x + 0.18
+	var bar := MeshInstance3D.new()
+	bar.mesh = bar_mesh
+	bar.material_override = metal_mat
+	bar.position = Vector3(0.0, BANNER_POLE_H - 0.12, 0.0)
+	bar.rotation.z = PI * 0.5
+	root.add_child(bar)
+
+	var finial_mesh := SphereMesh.new()
+	finial_mesh.radius = BANNER_POLE_R * 1.5
+	finial_mesh.height = BANNER_POLE_R * 3.0
+	var finial := MeshInstance3D.new()
+	finial.mesh = finial_mesh
+	finial.material_override = metal_mat
+	finial.position = Vector3(0.0, BANNER_POLE_H + BANNER_POLE_R, 0.0)
+	root.add_child(finial)
+
+	var cloth_mesh := QuadMesh.new()
+	cloth_mesh.size = BANNER_CLOTH_SIZE
+	var cloth_mat := StandardMaterial3D.new()
+	cloth_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloth_mat.roughness = 0.82
+	var flag_tex := ColonyIdentity.make_flag_texture(world.colony_emblem, world.colony_palette)
+	cloth_mat.albedo_texture = flag_tex
+	cloth_mat.emission_enabled = true
+	cloth_mat.emission_texture = flag_tex
+	cloth_mat.emission_energy_multiplier = 0.35
+	var cloth := MeshInstance3D.new()
+	cloth.name = "FlagCloth"
+	cloth.mesh = cloth_mesh
+	cloth.material_override = cloth_mat
+	cloth.position = Vector3(0.0, BANNER_POLE_H - 0.12 - BANNER_CLOTH_SIZE.y * 0.5, 0.06)
+	root.add_child(cloth)
+
+	var pos_px := pod.global_position + BANNER_OFFSET_PX
+	var ground_y := terrain.height_at_px(pos_px)
+	root.position = Space.to_3d(pos_px, ground_y)
+	add_child(root)
+	_banner = root
+	_banner_cloth_mat = cloth_mat
+
+
+func _refresh_colony_banner() -> void:
+	if _banner_cloth_mat != null and world != null:
+		var flag_tex := ColonyIdentity.make_flag_texture(world.colony_emblem, world.colony_palette)
+		_banner_cloth_mat.albedo_texture = flag_tex
+		_banner_cloth_mat.emission_texture = flag_tex
+
+
+func _remove_colony_banner() -> void:
+	if _banner != null and is_instance_valid(_banner):
+		_banner.queue_free()
+	_banner = null
+	_banner_cloth_mat = null
 
 
 func _process(delta: float) -> void:

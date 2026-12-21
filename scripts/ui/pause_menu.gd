@@ -29,6 +29,11 @@ const SUBTITLES := {
 	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage"}
 
 var _settings_panel: SettingsPanel = null
+var _colony_edit_name: LineEdit = null
+var _colony_edit_flag: ColonyFlagView = null
+var _colony_edit_emblem := 0
+var _colony_edit_palette := 0
+var _colony_suggest_idx := 0
 
 var main: Node  # the run (main.gd): save_to, load_slot, autosave
 var is_open := false
@@ -81,6 +86,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if is_open:
 		GameSession.menu_open = false
+		GameSession.typing = false
 
 
 ## Esc: closes the menu (or steps back from a slot list), or opens it when nothing else in the run is open.
@@ -226,7 +232,20 @@ func _build_card() -> void:
 	var settlers := world.colony.settlers.size()
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", CARD_GAP)
-	box.add_child(MenuTheme.label("DAY %d  ·  %02d:%02d" % [GameClock.day_number(), minutes / 60, minutes % 60], 26, MenuTheme.SUN, 4, 0.4))
+	var id_row := HBoxContainer.new()
+	id_row.add_theme_constant_override("separation", 10)
+	var flag_view := ColonyFlagView.new(world.colony_emblem, world.colony_palette, Vector2(46, 32))
+	flag_view.name = "CardColonyFlag"
+	flag_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	id_row.add_child(flag_view)
+	var id_col := VBoxContainer.new()
+	id_col.add_theme_constant_override("separation", 0)
+	var name_lbl := MenuTheme.label(world.colony_name, 22, MenuTheme.TEXT, 2, 0.3)
+	name_lbl.name = "CardColonyName"
+	id_col.add_child(name_lbl)
+	id_col.add_child(MenuTheme.label("DAY %d  ·  %02d:%02d" % [GameClock.day_number(), minutes / 60, minutes % 60], 16, MenuTheme.SUN, 3, 0.3))
+	id_row.add_child(id_col)
+	box.add_child(id_row)
 	var sky := Control.new()
 	sky.custom_minimum_size = Vector2(0, SKY_HEIGHT)
 	sky.draw.connect(func() -> void:
@@ -242,8 +261,91 @@ func _build_card() -> void:
 		supply += b.power_output()
 		demand += b.power_use()
 	box.add_child(_stat_row("Power", "%d / %d" % [roundi(supply), roundi(demand)], MenuTheme.BADGE_COLORS[1]))
+	_add_button("COLONY BANNER", _show_colony_editor, box).subtitle = "Name, emblem & colours"
 	_add_button("WORK", _open_work, box)
 	_card.add_child(box)
+
+
+func _show_colony_editor() -> void:
+	if main == null or main.get("world") == null:
+		return
+	var world: World = main.world
+	_colony_edit_emblem = world.colony_emblem
+	_colony_edit_palette = world.colony_palette
+	_begin_page("colony", "COLONY BANNER")
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	_colony_edit_flag = ColonyFlagView.new(_colony_edit_emblem, _colony_edit_palette, Vector2(68, 46))
+	_colony_edit_flag.name = "EditorFlagPreview"
+	top.add_child(_colony_edit_flag)
+	_colony_edit_name = LineEdit.new()
+	_colony_edit_name.name = "EditorColonyName"
+	_colony_edit_name.max_length = ColonyIdentity.MAX_NAME_LEN
+	_colony_edit_name.text = world.colony_name
+	_colony_edit_name.placeholder_text = ColonyIdentity.DEFAULT_NAME
+	_colony_edit_name.custom_minimum_size = Vector2(240, 42)
+	_colony_edit_name.add_theme_font_size_override("font_size", 18)
+	_colony_edit_name.focus_entered.connect(func() -> void: GameSession.typing = true)
+	_colony_edit_name.focus_exited.connect(func() -> void: GameSession.typing = false)
+	top.add_child(_colony_edit_name)
+	var dice := Button.new()
+	dice.name = "EditorDiceButton"
+	dice.text = "DICE"
+	dice.tooltip_text = "Suggest next colony name"
+	dice.custom_minimum_size = Vector2(64, 42)
+	dice.pressed.connect(func() -> void:
+		_colony_suggest_idx = posmod(_colony_suggest_idx + 1, ColonyIdentity.NAMES.size())
+		_colony_edit_name.text = ColonyIdentity.suggest_name(_colony_suggest_idx))
+	top.add_child(dice)
+	_box.add_child(top)
+
+	_box.add_child(MenuTheme.label("EMBLEM", 13, MenuTheme.TEAL, 4))
+	var emblem_grid := GridContainer.new()
+	emblem_grid.columns = 6
+	emblem_grid.add_theme_constant_override("h_separation", 6)
+	emblem_grid.add_theme_constant_override("v_separation", 6)
+	for i in ColonyIdentity.EMBLEMS.size():
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(56, 38)
+		btn.tooltip_text = ColonyIdentity.emblem_label(i)
+		var icon := ColonyFlagView.new(i, _colony_edit_palette, Vector2(44, 28))
+		icon.position = Vector2(6, 5)
+		icon.size = Vector2(44, 28)
+		btn.add_child(icon)
+		btn.pressed.connect(func() -> void:
+			_colony_edit_emblem = i
+			_colony_edit_flag.emblem = i)
+		emblem_grid.add_child(btn)
+	_box.add_child(emblem_grid)
+
+	_box.add_child(MenuTheme.label("COLOURS", 13, MenuTheme.TEAL, 4))
+	var pal_row := HBoxContainer.new()
+	pal_row.add_theme_constant_override("separation", 6)
+	for i in ColonyIdentity.PALETTES.size():
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(56, 36)
+		btn.tooltip_text = str(ColonyIdentity.palette_at(i)["name"])
+		var sw := ColonyFlagView.new(_colony_edit_emblem, i, Vector2(44, 24))
+		sw.position = Vector2(6, 6)
+		sw.size = Vector2(44, 24)
+		btn.add_child(sw)
+		btn.pressed.connect(func() -> void:
+			_colony_edit_palette = i
+			_colony_edit_flag.palette = i)
+		pal_row.add_child(btn)
+	_box.add_child(pal_row)
+
+	var save_btn := _add_button("APPLY", func() -> void:
+		GameSession.typing = false
+		var chosen := ColonyIdentity.sanitize_name(_colony_edit_name.text, world.colony_name)
+		world.set_colony_identity(chosen, _colony_edit_emblem, _colony_edit_palette)
+		GameSession.set_colony_identity(world.colony_name, world.colony_emblem, world.colony_palette)
+		_show_main())
+	save_btn.subtitle = "Update flag and banner"
+	_add_button("BACK", func() -> void:
+		GameSession.typing = false
+		_show_main()).subtitle = "Keep current banner"
+	_focus_later(_colony_edit_name)
 
 
 func _stat_row(name: String, value: String, tint: Color) -> HBoxContainer:
