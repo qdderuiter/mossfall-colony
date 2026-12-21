@@ -27,6 +27,9 @@ static var map_open := false
 ## Active game rules for the next run (see GameRules). Defaults to Standard.
 static var rules: Dictionary = GameRules.preset(GameRules.DEFAULT_PRESET)
 
+## World seed chosen on the options screen (0 = random each run).
+static var world_seed: int = 0
+
 
 static func set_rules(raw: Dictionary) -> void:
 	rules = GameRules.normalize(raw)
@@ -34,6 +37,19 @@ static func set_rules(raw: Dictionary) -> void:
 
 static func apply_preset(preset_id: String) -> void:
 	rules = GameRules.preset(preset_id)
+
+
+static func parse_seed(raw: String) -> int:
+	var trimmed := raw.strip_edges()
+	if trimmed.is_empty():
+		return 0
+	if trimmed.is_valid_int():
+		return absi(trimmed.to_int())
+	return absi(trimmed.hash())
+
+
+static func set_world_seed(raw: String) -> void:
+	world_seed = parse_seed(raw)
 
 
 static func set_character(player_index: int, id: String) -> void:

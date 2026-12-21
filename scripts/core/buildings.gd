@@ -325,6 +325,7 @@ const DEFS := {
 		"reveal": "frame",
 		"name": "Bench",
 		"cost": {"wood": 4},
+		"rotatable": true,
 		"script": "res://scripts/buildings/decor.gd",
 		"model": "res://assets/models/buildings/bench.glb",
 		"comfort": 1,

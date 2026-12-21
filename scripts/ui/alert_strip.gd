@@ -18,6 +18,7 @@ const TIP_PAD := 10.0
 const SCAN_SECONDS := 0.1  # real seconds between scans, so new alerts appear promptly without polling every frame
 const COL_FILL := Color(0.06, 0.07, 0.16, 0.82)
 const COL_RING := {"warn": Color(1.0, 0.72, 0.38), "info": Color(0.32, 0.86, 0.78)}
+const SEVERITY_SHAPES := {"warn": "triangle", "info": "circle"}
 const CHIME_HZ := 660.0
 const CHIME_SECONDS := 0.35
 const CHIME_RATE := 22050
@@ -70,8 +71,11 @@ func refresh() -> void:
 	var now := {}
 	var fresh := false
 	for g: Dictionary in shown.rows:
-		now[g.id] = true
-		fresh = fresh or not _known.has(g.id)
+		var aid := str(g.id)
+		now[aid] = true
+		if not _known.has(aid):
+			fresh = true
+			GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ALERT, "alert:%s" % aid, str(g.get("text", aid)))
 	_known = now
 	if fresh and GameSettings.alert_chime and _chime.is_inside_tree():
 		if not Sfx.trigger("alert_chime"):
@@ -144,6 +148,11 @@ func mute(id: String) -> void:
 	refresh()
 
 
+## Shape name for an alert severity so warnings and info read without relying on colour (#383).
+static func severity_shape(severity: String) -> String:
+	return str(SEVERITY_SHAPES.get(severity, "circle"))
+
+
 func _draw() -> void:
 	var font := MenuTheme.font(1, 0.2)
 	var rows: Array = shown.rows
@@ -152,10 +161,24 @@ func _draw() -> void:
 		var r := _row_rect(i)
 		var c := r.get_center()
 		var ring: Color = COL_RING[g.severity]
-		draw_circle(c, ICON * 0.5, COL_FILL)
-		draw_arc(c, ICON * 0.5 - 1.0, 0.0, TAU, 40, Color(ring, 0.9 if i == _hover else 0.6), 2.0, true)
+		var outline := Color(ring, 0.9 if i == _hover else 0.6)
+		var shape := severity_shape(str(g.severity))
 		var glyph: String = g.glyph
-		draw_string(font, Vector2(r.position.x, c.y + GLYPH_FONT * 0.35), glyph, HORIZONTAL_ALIGNMENT_CENTER, ICON, GLYPH_FONT, ring)
+		if shape == "triangle":
+			var tri := PackedVector2Array([
+				Vector2(c.x, r.position.y + 1.5),
+				Vector2(r.end.x - 0.5, r.end.y - 2.0),
+				Vector2(r.position.x + 0.5, r.end.y - 2.0),
+			])
+			draw_colored_polygon(tri, COL_FILL)
+			var tri_edge := tri.duplicate()
+			tri_edge.append(tri[0])
+			draw_polyline(tri_edge, outline, 2.0, true)
+			draw_string(font, Vector2(r.position.x, c.y + GLYPH_FONT * 0.35 + 4.5), glyph, HORIZONTAL_ALIGNMENT_CENTER, ICON, GLYPH_FONT - 2, ring)
+		else:
+			draw_circle(c, ICON * 0.5, COL_FILL)
+			draw_arc(c, ICON * 0.5 - 1.0, 0.0, TAU, 40, outline, 2.0, true)
+			draw_string(font, Vector2(r.position.x, c.y + GLYPH_FONT * 0.35), glyph, HORIZONTAL_ALIGNMENT_CENTER, ICON, GLYPH_FONT, ring)
 		if g.count > 1:
 			var badge := Vector2(r.end.x - 4.0, r.end.y - 4.0)
 			draw_circle(badge, 8.0, ring)

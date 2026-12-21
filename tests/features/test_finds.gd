@@ -46,6 +46,15 @@ func _test_finds() -> void:
 	view.update_sparkles(far)
 	var outside := view.shows_sparkle(spot)
 	check(inside and not outside, "a sparkle shows inside 2 cells and not beyond")
+	var walker: Player = main.get_node("Logic/Objects/Player1")
+	var walker_home := walker.global_position
+	walker.global_position = world.center_of(near[0])
+	view._process(0.0)
+	var followed := view.shows_sparkle(spot)
+	walker.global_position = world.center_of(far[0])
+	view._process(0.0)
+	check(followed and not view.shows_sparkle(spot), "the sparkle follows the player as they walk up and away")
+	walker.global_position = walker_home
 
 	# The journal hook fires with the kind, and a second use collects nothing.
 	var fired: Array[String] = []

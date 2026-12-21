@@ -8,12 +8,17 @@ extends Node
 signal day_started(day: int)
 ## A new season began on the day just reached (only while `GameSettings.seasons` is on); `season_id` is a Seasons row id.
 signal season_changed(season_id: String)
+## The speed index changed (0 = paused, 1 = 1x, 2 = 2x, 3 = 3x).
+signal speed_changed(speed_index: int)
 
-const SPEEDS := [0.0, 1.0]
+const SPEEDS := [0.0, 1.0, 2.0, 3.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
 
 var speed_index := 1
+var _speed_overrides: Dictionary = {}  # owner_id -> multiplier while a temporary override (e.g. sitting at 4x) is active
 var pause_reason: String = ""  # non-empty when paused by an event (drives the HUD pause banner)
+var _resume_speed := 1  # non-zero speed index restored when resuming from pause
+var _paused_event_keys: Dictionary = {}  # event_key -> true so each trigger pauses once per event
 var elapsed := 0.0  # total game seconds
 ## Real seconds the world has run unpaused. Shader and cosmetic animation reads this (global shader
 ## uniform `anim_time`) instead of TIME or the system clock, so it stops on pause.
@@ -68,7 +73,37 @@ func sync_day() -> void:
 
 
 func speed() -> float:
+	if speed_index == 0:
+		return 0.0
+	if not _speed_overrides.is_empty():
+		var best := 0.0
+		for v: Variant in _speed_overrides.values():
+			best = maxf(best, float(v))
+		if best > 0.0:
+			return best
 	return SPEEDS[speed_index]
+
+
+## Temporarily overrides the simulation speed multiplier for `owner_id` (e.g. player index while sitting at 4x).
+func set_speed_override(mult: float, owner_id: int = 0) -> void:
+	if mult > 0.0:
+		_speed_overrides[owner_id] = mult
+	else:
+		_speed_overrides.erase(owner_id)
+
+
+## Clears the temporary speed override held by `owner_id`; returns true when no overrides remain.
+func clear_speed_override(owner_id: int = 0) -> bool:
+	_speed_overrides.erase(owner_id)
+	return _speed_overrides.is_empty()
+
+
+## Clears every temporary speed override and resets any player's sit fast-forward flag.
+func clear_speed_overrides() -> void:
+	_speed_overrides.clear()
+	for n: Node in get_tree().get_nodes_in_group("players"):
+		if n is Player:
+			(n as Player).sit_fast_forward = false
 
 
 ## True at speed 0 (the pause key, or the pause menu): nothing in the world may move.
@@ -81,10 +116,42 @@ func is_event_paused() -> bool:
 	return is_paused() and not pause_reason.is_empty()
 
 
+## The non-zero speed index that resuming restores.
+func resume_speed_index() -> int:
+	return clampi(_resume_speed, 1, SPEEDS.size() - 1)
+
+
+## Forget previously auto-paused event keys (call on a new run or test reset).
+func clear_auto_pause_history() -> void:
+	_paused_event_keys.clear()
+
+
 ## Pause the game because of an event, showing `reason` in the HUD pause banner.
 func pause_for_event(reason: String) -> void:
+	if not is_paused():
+		_resume_speed = speed_index
 	pause_reason = reason.strip_edges()
 	set_speed_index(0)
+
+
+## Pause once for `event_key` if auto-pause is enabled for `trigger`.
+## Returns true when this call paused the game.
+func request_auto_pause(trigger: String, event_key: String, reason: String) -> bool:
+	if not GameSettings.auto_pause_enabled(trigger):
+		return false
+	if event_key != "" and _paused_event_keys.has(event_key):
+		return false
+	if event_key != "":
+		_paused_event_keys[event_key] = true
+	if is_paused() and not is_event_paused():
+		return false
+	pause_for_event(reason)
+	return true
+
+
+## Resume play at the speed that was active before pausing.
+func resume_from_pause() -> void:
+	set_speed_index(resume_speed_index())
 
 
 func scaled(delta: float) -> float:
@@ -92,9 +159,17 @@ func scaled(delta: float) -> float:
 
 
 func set_speed_index(i: int) -> void:
-	speed_index = clampi(i, 0, SPEEDS.size() - 1)
+	var prev := speed_index
+	var target := clampi(i, 0, SPEEDS.size() - 1)
+	if target > 0:
+		_resume_speed = target
+	elif not is_paused():
+		_resume_speed = speed_index
+	speed_index = target
 	if not is_paused():
 		pause_reason = ""
+	if speed_index != prev:
+		speed_changed.emit(speed_index)
 
 
 func _process(delta: float) -> void:
@@ -114,7 +189,31 @@ func _unhandled_input(event: InputEvent) -> void:
 	if GameSession.menu_open or GameSession.typing:  # pause menu or text input active
 		return
 	if event.is_action_pressed("game_pause"):
-		set_speed_index(1 if speed_index == 0 else 0)
+		set_speed_index(resume_speed_index() if speed_index == 0 else 0)
 	elif is_event_paused() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
-		set_speed_index(1)
+		resume_from_pause()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		if _build_dock_open():
+			return
+		match event.keycode:
+			KEY_1:
+				clear_speed_overrides()
+				set_speed_index(1)
+				get_viewport().set_input_as_handled()
+			KEY_2:
+				clear_speed_overrides()
+				set_speed_index(2)
+				get_viewport().set_input_as_handled()
+			KEY_3:
+				clear_speed_overrides()
+				set_speed_index(3)
+				get_viewport().set_input_as_handled()
+
+
+## True while any player has the build dock open (digits 1-9 belong to the dock).
+func _build_dock_open() -> bool:
+	for n: Node in get_tree().get_nodes_in_group("players"):
+		if n is Player and (n as Player).build_state == Player.BuildState.MENU:
+			return true
+	return false

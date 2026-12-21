@@ -9,6 +9,9 @@ func run() -> bool:
 	await get_tree().process_frame
 	await _test_hud_names(main)
 	_test_stack_split_clicks(main)
+	_test_ui_scale_bounds(main)
+	_test_hint_text_size(main)
+	await _test_idle_redraws(main)
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_always_names()
@@ -182,11 +185,18 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	grid.stored = 300.0
 	var m := TopBar.make_model(1, 515, grid)
 	check(not m.has("speed_index") and not m.short and m.made == 26 and m.used == 8, "the pill model omits speed and carries the power made / used")
+	check(m.power_shape == "bolt" and not m.battery_low and m.battery_shape == "bar" and not m.unlinked_icon, "healthy power uses the plain bolt and battery bar shapes (#383)")
 	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
 	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
 	grid.supply = 4.0
 	grid.ratio = 0.5
-	check(TopBar.make_model(1, 0, grid).short, "the pill turns coral (short) when power is short")
+	grid.unlinked = 2
+	var short_m := TopBar.make_model(1, 0, grid)
+	check(short_m.short and short_m.power_shape == "bolt_slash" and short_m.battery_low and short_m.battery_shape == "warning_bar" and short_m.unlinked_icon,
+		"short power, low battery and unlinked counts carry shapes/icons as well as colour (#383)")
+	check(AlertStrip.severity_shape("warn") == "triangle" and AlertStrip.severity_shape("info") == "circle"
+		and AlertStrip.severity_shape("warn") != AlertStrip.severity_shape("info"),
+		"alert severities use distinct shapes (warn=triangle, info=circle) (#383)")
 	check(not TopBar.make_model(1, 0, null).has_power, "no grid: the pill hides power")
 	grid._batteries.clear()
 	pill_battery.free()
@@ -536,3 +546,91 @@ func _test_stack_split_clicks(main: Node) -> void:
 	p.target_cell = saved_target
 	GameSession.menu_open = saved_menu
 	p.inventory.clear()
+
+
+## #381: HUD, TopBar, InventoryBar, BuildMenu, and Minimap stay inside 1920x1080 and 1280x720 across 80%-150%.
+func _test_ui_scale_bounds(main: Node) -> void:
+	print("UI scale bounds")
+	var window := main.get_viewport() as Window
+	var saved_scale := GameSettings.ui_scale
+	var saved_content_scale := window.content_scale_factor if window != null else 1.0
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var hud = main.hud
+	var bar: InventoryBar = hud.bars[0]
+	var menu: BuildMenu = hud.menus[0]
+	var top_bar: TopBar = hud.top_bar
+	var prev_state := p.build_state
+	p.build_state = Player.BuildState.MENU
+	var clipped := []
+	for res: Vector2 in [Vector2(1920, 1080), Vector2(1280, 720)]:
+		for pct in [80, 90, 100, 110, 120, 130, 140, 150]:
+			var s := float(pct) / 100.0
+			GameSettings.ui_scale = s
+			GameSettings.apply_ui_scale(window)
+			# With stretch/mode="canvas_items" and aspect="expand" on 1600x900 base, both 16:9 sizes map to 1600x900 / s.
+			var target_view := Vector2(1600.0, 900.0) / s
+			var target_bounds := Rect2(Vector2.ZERO, target_view).grow(1.0)
+			top_bar._process(0.0)
+			hud._fit_bars(target_view)
+			menu._place_dock()
+			var vp_bounds := Rect2(Vector2.ZERO, menu.get_viewport_rect().size).grow(1.0)
+			var bar_rect := Rect2(bar.position, bar.size)
+			var menu_rect := Rect2(menu.position, menu.size)
+			var top_rect := Rect2(top_bar.position, top_bar.size)
+			if not target_bounds.encloses(bar_rect):
+				clipped.append("%dx%d @ %d%% InventoryBar %s outside %s" % [int(res.x), int(res.y), pct, bar_rect, target_view])
+			if not vp_bounds.encloses(menu_rect) or menu_rect.size.x > target_view.x - BuildMenu.MARGIN or menu_rect.size.y > target_view.y - BuildMenu.BOTTOM - BuildMenu.MARGIN:
+				clipped.append("%dx%d @ %d%% BuildMenu %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, menu_rect, target_view, vp_bounds.size])
+			if not vp_bounds.encloses(top_rect) or top_rect.size.x > target_view.x:
+				clipped.append("%dx%d @ %d%% TopBar %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, top_rect, target_view, vp_bounds.size])
+	p.build_state = prev_state
+	GameSettings.ui_scale = saved_scale
+	if window != null:
+		window.content_scale_factor = saved_content_scale
+	check(clipped.is_empty(), "HUD and BuildMenu fit inside 1920x1080 and 1280x720 at 80%-150% (%s)" % [clipped])
+
+
+## #525: with the clock stopped the pill is not redrawn and the goal chip only looks for changes on its timer.
+func _test_idle_redraws(main: Node) -> void:
+	print("Idle HUD redraws")
+	var bar: TopBar = main.hud.top_bar
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	overlay.toasts.clear()
+	GameClock.set_speed_index(0)
+	await get_tree().create_timer(GoalOverlay.SLIDE_SECONDS * 2.0).timeout
+	var draws := {"bar": 0, "goal": 0}
+	bar.draw.connect(func() -> void: draws.bar += 1)
+	overlay.draw.connect(func() -> void: draws.goal += 1)
+	const IDLE_SECONDS := 0.5
+	await get_tree().create_timer(IDLE_SECONDS).timeout
+	var allowed := int(IDLE_SECONDS / GoalOverlay.REFRESH_SECONDS) + 1
+	check(draws.bar == 0 and draws.goal >= 1 and draws.goal <= allowed,
+		"an idle HUD leaves the pill alone and checks the goal chip on its timer (%s in %.1f s)" % [draws, IDLE_SECONDS])
+	GameClock.elapsed += GameClock.DAY_LENGTH / 24.0  # one game hour
+	for i in 3:
+		await get_tree().process_frame
+	check(draws.bar == 1 and bar._model.time_text == "%02d:%02d" % [GameClock.minutes_of_day() / 60, GameClock.minutes_of_day() % 60],
+		"the pill is redrawn once when the clock moves on (%d, %s)" % [draws.bar, bar._model.time_text])
+	draws.goal = 0
+	overlay.show_toast("Test")
+	for i in 5:
+		await get_tree().process_frame
+	check(draws.goal >= 4, "a toast still animates on every frame (%d)" % draws.goal)
+	overlay.toasts.clear()
+
+
+## #382: HUD goal hint line scales font size and box height for small, normal and large.
+func _test_hint_text_size(main: Node) -> void:
+	print("Hint text size")
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	var saved := GameSettings.hint_text_size
+	var sample_hint := "Mine rock or iron ore nearby with Space to complete the first goal."
+	var fonts: Array[int] = []
+	var heights: Array[float] = []
+	for key: String in ["small", "normal", "large"]:
+		GameSettings.hint_text_size = key
+		fonts.append(overlay.hint_font_size())
+		heights.append(overlay.hint_box_height(sample_hint, 420.0))
+	GameSettings.hint_text_size = saved
+	check(fonts == [11, 13, 17] and heights[0] < heights[1] and heights[1] < heights[2],
+		"goal hint line scales across small, normal and large (fonts=%s heights=%s)" % [fonts, heights])

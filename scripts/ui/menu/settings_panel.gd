@@ -127,16 +127,42 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	ctrl.bind_desc(fs_cb, "Switches between borderless fullscreen and windowed display.")
 	var vs_cb := _toggle("V-SYNC", GameSettings.vsync, func(on: bool): GameSettings.vsync = on)
 	ctrl.bind_desc(vs_cb, "Synchronises frames with monitor refresh rate to prevent tearing.")
-	var fps_cb := _toggle("SHOW FPS (F3)", GameSettings.show_fps, func(on: bool): GameSettings.show_fps = on)
-	ctrl.bind_desc(fps_cb, "Displays FPS and frame-time overlay in the corner (shortcut: F3).")
-	var nm_cb := _toggle("ALWAYS SHOW NAMES", GameSettings.always_names, func(on: bool): GameSettings.always_names = on)
-	ctrl.bind_desc(nm_cb, "Keeps short names visible above nearby buildings and deposits (shortcut: N).")
-	var fn_cb := _toggle("FLOATING NUMBERS", GameSettings.floating_numbers, func(on: bool): GameSettings.floating_numbers = on)
-	ctrl.bind_desc(fn_cb, "Shows '+N Item' popups when harvesting or collecting resources.")
-	var ml_cb := _toggle("MACHINE LAMPS", GameSettings.machine_lamps, func(on: bool): GameSettings.machine_lamps = on)
-	ctrl.bind_desc(ml_cb, "Shows compact status indicator badges above nearby machines.")
-	for c: Control in [fs_cb, vs_cb, fps_cb, nm_cb, fn_cb, ml_cb]:
+	for c: Control in [fs_cb, vs_cb]:
 		video_content.add_child(c)
+
+	var res_items: Array[Dictionary] = []
+	for res: Vector2i in GameSettings.RESOLUTIONS:
+		res_items.append({"label": "%d x %d" % [res.x, res.y], "value": res})
+	ctrl._add_option_row(video_content, "RESOLUTION", "ResolutionOption", res_items, GameSettings.resolution,
+		func(val: Variant) -> void:
+			GameSettings.resolution = val as Vector2i
+			GameSettings.graphics_preset = GameSettings.PRESET_CUSTOM
+			GameSettings.apply()
+			GameSettings.save()
+			ctrl._sync_graphics_ui(),
+		"Sets the windowed display resolution (applied when Fullscreen is off).")
+
+	var ui_scale_slider := ctrl._add_scale_slider(video_content, "UI SCALE", "UiScaleSlider",
+		GameSettings.UI_SCALE_MIN, GameSettings.UI_SCALE_MAX, GameSettings.UI_SCALE_STEP,
+		GameSettings.ui_scale,
+		func(v: float) -> void:
+			GameSettings.ui_scale = v
+			GameSettings.apply()
+			GameSettings.save(),
+		"Scales the HUD, menus and build dock from 80% to 150% in 10% steps.")
+	ui_scale_slider.set_meta("is_ui_scale", true)
+
+	var hint_size_items: Array[Dictionary] = [
+		{"label": "Small", "value": GameSettings.HINT_TEXT_SMALL},
+		{"label": "Normal", "value": GameSettings.HINT_TEXT_NORMAL},
+		{"label": "Large", "value": GameSettings.HINT_TEXT_LARGE},
+	]
+	ctrl._add_option_row(video_content, "HINT TEXT SIZE", "HintTextSizeOption", hint_size_items, GameSettings.hint_text_size,
+		func(val: Variant) -> void:
+			GameSettings.hint_text_size = String(val)
+			GameSettings.apply()
+			GameSettings.save(),
+		"Sets the HUD goal hint line text size: Small, Normal or Large.")
 
 	video_content.add_child(MenuTheme.label("GRAPHICS PRESET & QUALITY", 14, MenuTheme.DIM, 3))
 	ctrl._build_graphics_controls(video_content)
@@ -188,17 +214,41 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	# --- GAMEPLAY tab ---
 	var gameplay_page := VBoxContainer.new()
 	gameplay_page.name = "GameplayTab"
-	gameplay_page.add_theme_constant_override("separation", ROW_GAP)
+	gameplay_page.add_theme_constant_override("separation", 6)
+	var gameplay_scroll := ScrollContainer.new()
+	gameplay_scroll.name = "GameplayScroll"
+	gameplay_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	gameplay_scroll.custom_minimum_size.y = 260.0
+	gameplay_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var gameplay_margin := MarginContainer.new()
+	gameplay_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gameplay_margin.add_theme_constant_override("margin_right", 10)
+	var gameplay_content := VBoxContainer.new()
+	gameplay_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gameplay_content.add_theme_constant_override("separation", ROW_GAP)
+	gameplay_margin.add_child(gameplay_content)
+	gameplay_scroll.add_child(gameplay_margin)
+	gameplay_page.add_child(gameplay_scroll)
 	var handoff_cb := _toggle("ADJACENT HAND-OFF", GameSettings.adjacent_handoff, func(on: bool): GameSettings.adjacent_handoff = on)
 	ctrl.bind_desc(handoff_cb, "Producers automatically push finished output into adjacent buildings.")
-	gameplay_page.add_child(handoff_cb)
+	gameplay_content.add_child(handoff_cb)
 	var seasons_cb := _toggle("SEASONS", GameSettings.seasons, func(on: bool): GameSettings.seasons = on)
 	ctrl.bind_desc(seasons_cb, "Four seasons of 8 days change the colours, sunlight, crop growth and weather mix. Off keeps the lush look.")
-	gameplay_page.add_child(seasons_cb)
+	gameplay_content.add_child(seasons_cb)
 	var chatter_cb := _toggle("CHATTER", GameSettings.chatter, func(on: bool): GameSettings.chatter = on)
 	ctrl.bind_desc(chatter_cb, "Shows small floating speech bubbles above nearby settlers.")
-	gameplay_page.add_child(chatter_cb)
-	gameplay_page.add_child(MenuTheme.label("SHOW ALERTS FOR", 14, MenuTheme.DIM, 3))
+	gameplay_content.add_child(chatter_cb)
+	var fps_cb := _toggle("SHOW FPS (F3)", GameSettings.show_fps, func(on: bool): GameSettings.show_fps = on)
+	ctrl.bind_desc(fps_cb, "Displays FPS and frame-time overlay in the corner (shortcut: F3).")
+	var nm_cb := _toggle("ALWAYS SHOW NAMES", GameSettings.always_names, func(on: bool): GameSettings.always_names = on)
+	ctrl.bind_desc(nm_cb, "Keeps short names visible above nearby buildings and deposits (shortcut: N).")
+	var fn_cb := _toggle("FLOATING NUMBERS", GameSettings.floating_numbers, func(on: bool): GameSettings.floating_numbers = on)
+	ctrl.bind_desc(fn_cb, "Shows '+N Item' popups when harvesting or collecting resources.")
+	var ml_cb := _toggle("MACHINE LAMPS", GameSettings.machine_lamps, func(on: bool): GameSettings.machine_lamps = on)
+	ctrl.bind_desc(ml_cb, "Shows compact status indicator badges above nearby machines.")
+	for c: Control in [fps_cb, nm_cb, fn_cb, ml_cb]:
+		gameplay_content.add_child(c)
+	gameplay_content.add_child(MenuTheme.label("SHOW ALERTS FOR", 14, MenuTheme.DIM, 3))
 	var alert_grid := GridContainer.new()
 	alert_grid.columns = 3
 	alert_grid.add_theme_constant_override("h_separation", 24)
@@ -212,7 +262,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 		cb.add_theme_font_size_override("font_size", 13)
 		ctrl.bind_desc(cb, "Toggle whether '%s' alerts appear on the HUD strip." % String(Alerts.ALERTS[id].short))
 		alert_grid.add_child(cb)
-	gameplay_page.add_child(alert_grid)
+	gameplay_content.add_child(alert_grid)
 	stack.add_child(gameplay_page)
 	ctrl.tab_pages.append(gameplay_page)
 
@@ -557,6 +607,36 @@ func _add_graphics_toggle(parent: Control, label_text: String, node_name: String
 	parent.add_child(cb)
 	_graphics_sync_callbacks.append(func(): cb.button_pressed = bool(getter.call()))
 	return cb
+
+
+func _add_scale_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, current: float, on_change: Callable, desc: String) -> HSlider:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var lbl := MenuTheme.label(label_text, 14, MenuTheme.DIM, 1)
+	lbl.custom_minimum_size.x = 180.0
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var slider := HSlider.new()
+	slider.name = node_name
+	slider.min_value = min_v
+	slider.max_value = max_v
+	slider.step = step_v
+	slider.value = current
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var val_lbl := MenuTheme.label("%d%%" % roundi(slider.value * 100.0), 14)
+	val_lbl.name = node_name + "Value"
+	val_lbl.custom_minimum_size.x = 52.0
+	val_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.value_changed.connect(func(v: float) -> void:
+		var clamped := GameSettings.clamp_ui_scale(v)
+		val_lbl.text = "%d%%" % roundi(clamped * 100.0)
+		on_change.call(clamped))
+	bind_desc(slider, desc)
+	row.add_child(lbl)
+	row.add_child(slider)
+	row.add_child(val_lbl)
+	parent.add_child(row)
+	return slider
 
 
 func _add_graphics_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, getter: Callable, fmt: Callable, key: String, desc: String) -> HSlider:

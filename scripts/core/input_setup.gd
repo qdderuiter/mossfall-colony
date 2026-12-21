@@ -47,6 +47,7 @@ const AXIS_WAKE := 0.5  # stick tilt that counts as someone picking up an unused
 
 func _ready() -> void:
 	add_child(FpsCounter.new())  # here because this autoload outlives every scene
+	DevChat.attach(self)  # debug builds with user://dev_chat.cfg only
 	reset_bindings()
 	for slot in Player.HOTBAR_SIZE:  # Ctrl+1..5: player 1's quick-build hotbar
 		var action := "hotbar_%d" % (slot + 1)

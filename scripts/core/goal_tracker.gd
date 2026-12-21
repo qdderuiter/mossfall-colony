@@ -8,6 +8,8 @@ extends Node
 
 ## A goal finished. `reward` is what was handed out ({} for none); not emitted while loading an old save.
 signal goal_done(goal: Dictionary, reward: Dictionary)
+## A medal was earned; not emitted while loading an old save.
+signal medal_earned(medal: Dictionary)
 signal changed
 
 const NIGHT_START := 20.0  # hour the night check starts
@@ -19,6 +21,8 @@ const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch sto
 var world: World
 var done := {}  # goal id -> day it was finished (day number plus fraction of the day)
 var progress := {}  # goal id -> counter of collect/make/event goals
+var medals_done := {}  # medal id -> day it was earned (day number plus fraction of the day)
+var medal_progress := {}  # medal id -> counter of collect/make/event/daily medals
 var _night_min := 1.0
 var _night_full := false  # the night being watched began at dusk (not a load in the middle of it)
 var _was_night := false
@@ -41,6 +45,9 @@ func setup(p_world: World) -> void:
 	world.building_upgraded.connect(_on_building_changed)
 	world.goal_event.connect(note)
 	world.colony.settler_added.connect(_on_settler_added)
+	world.colony.wishes.granted.connect(_on_wish_granted)
+	world.find_collected.connect(_on_find_collected)
+	world.fish_discovered.connect(_on_fish_discovered)
 	world.terrain_view.zones_opened.connect(note.bind("zones_opened"))
 	world.weather_started.connect(_on_weather_started)
 	world.weather_ended.connect(_on_weather_ended)
@@ -145,6 +152,14 @@ func is_done(id: String) -> bool:
 	return done.has(id)
 
 
+func is_medal_done(id: String) -> bool:
+	return medals_done.has(id)
+
+
+func medal_count() -> int:
+	return medals_done.size()
+
+
 ## How far along a goal is (capped at its count).
 func progress_of(g: Dictionary) -> int:
 	if done.has(g.id):
@@ -189,6 +204,11 @@ func _on_made(item: String, n: int) -> void:
 	for g in Goals.GOALS:
 		if not done.has(g.id) and g.check.kind == "daily" and g.check.item == item:
 			progress[g.id] = maxi(int(progress.get(g.id, 0)), total)
+	for m: Dictionary in Medals.MEDALS:
+		var id: String = str(m.id)
+		var c: Dictionary = m.check
+		if not medals_done.has(id) and str(c.kind) == "daily" and str(c.get("item", "")) == item:
+			medal_progress[id] = maxi(int(medal_progress.get(id, 0)), total)
 	refresh()
 
 
@@ -201,20 +221,44 @@ func _on_settler_added(_s: Settler) -> void:
 	refresh()
 
 
-## Adds `n` to the counter of every unfinished goal whose check `match_check` accepts.
+func _on_wish_granted(_s: Settler, _wish: Dictionary) -> void:
+	note("wish_granted")
+
+
+func _on_find_collected(_kind: String) -> void:
+	refresh()
+
+
+func _on_fish_discovered(_item: String) -> void:
+	refresh()
+
+
+## Adds `n` to the counter of every unfinished goal or medal whose check `match_check` accepts.
 func _count_where(match_check: Callable, n: int) -> void:
 	if paused:
 		return
 	for g in Goals.GOALS:
 		if not done.has(g.id) and match_check.call(g.check):
 			progress[g.id] = int(progress.get(g.id, 0)) + n
+	for m: Dictionary in Medals.MEDALS:
+		var id: String = str(m.id)
+		if not medals_done.has(id) and match_check.call(m.check):
+			medal_progress[id] = int(medal_progress.get(id, 0)) + n
 	refresh()
 
 
 ## The current value of a goal's counter.
 func _measure(g: Dictionary) -> int:
-	var c: Dictionary = g.check
-	match c.kind:
+	return _measure_check(g.check, str(g.id), progress)
+
+
+## The current value of a medal's counter.
+func _measure_medal(m: Dictionary) -> int:
+	return _measure_check(m.check, str(m.id), medal_progress)
+
+
+func _measure_check(c: Dictionary, counter_id: String, counts_table: Dictionary) -> int:
+	match str(c.kind):
 		"build":
 			return _built([c.id])
 		"build_any":
@@ -225,8 +269,28 @@ func _measure(g: Dictionary) -> int:
 			return _stored(c.item)
 		"mood":
 			return 1 if world != null and Mood.average(world.colony) > float(c.above) else 0
+		"fish_rare":
+			return _rare_fish_caught()
+		"fish_all":
+			return 1 if world != null and world.caught_fish.size() >= Items.FISH.size() else 0
+		"finds":
+			return world.finds.collected_count() if world != null else 0
+		"goals":
+			return done.size()
+		"day":
+			return GameClock.day_number()
 		_:
-			return int(progress.get(g.id, 0))
+			return int(counts_table.get(counter_id, 0))
+
+
+func _rare_fish_caught() -> int:
+	if world == null:
+		return 0
+	var n := 0
+	for item: String in world.caught_fish:
+		if Items.FISH.has(item) and int(Items.FISH[item].weight) <= Items.FISH_RARE:
+			n += 1
+	return n
 
 
 ## How many of `item` sit in crates, silos and the crash pod.
@@ -250,7 +314,7 @@ func _built(ids: Array) -> int:
 	return n
 
 
-## Finishes every goal of the open chapter that is met, and opens the next chapter when it is done.
+## Finishes every goal of the open chapter that is met, and checks every unearned medal.
 func refresh() -> void:
 	if world == null or paused:
 		return
@@ -263,6 +327,11 @@ func refresh() -> void:
 				_finish(g)
 				any = true
 				again = true  # may have opened a chapter whose goals are already true
+	for m: Dictionary in Medals.MEDALS:
+		var id: String = str(m.id)
+		if not medals_done.has(id) and _measure_medal(m) >= Medals.count_of(m):
+			_earn_medal(m)
+			any = true
 	if any:
 		changed.emit()
 
@@ -277,17 +346,33 @@ func _finish(g: Dictionary) -> void:
 		world.goal_finished.emit()
 
 
+func _earn_medal(m: Dictionary) -> void:
+	var id: String = str(m.id)
+	if medals_done.has(id):
+		return
+	medals_done[id] = float(GameClock.day_number()) + GameClock.time_of_day()
+	if not _silent:
+		medal_earned.emit(m)
+
+
 # --- Saving -------------------------------------------------------------------
 
 func to_save() -> Dictionary:
-	return {"done": done.duplicate(), "progress": progress.duplicate()}
+	return {
+		"done": done.duplicate(),
+		"progress": progress.duplicate(),
+		"medals_done": medals_done.duplicate(),
+		"medal_progress": medal_progress.duplicate(),
+	}
 
 
-## Restores the log. Without saved data (an old save) the log starts empty and the goals that are
-## already true (buildings, settlers) are ticked off quietly.
+## Restores the log and medals. Without saved data (an old save) goals and medals that are
+## already true from world state are ticked off quietly.
 func from_save(d: Dictionary) -> void:
 	done.clear()
 	progress.clear()
+	medals_done.clear()
+	medal_progress.clear()
 	var saved: Dictionary = d.get("done", {})
 	for id: String in saved:
 		if not Goals.row(id).is_empty():
@@ -296,7 +381,15 @@ func from_save(d: Dictionary) -> void:
 	for id: String in counts:
 		if not Goals.row(id).is_empty():  # ids from an older version (stay_alive) are dropped
 			progress[id] = int(counts[id])
-	_silent = d.is_empty()
+	var saved_medals: Dictionary = d.get("medals_done", {})
+	for id: String in saved_medals:
+		if not Medals.row(id).is_empty():
+			medals_done[id] = float(saved_medals[id])
+	var m_counts: Dictionary = d.get("medal_progress", {})
+	for id: String in m_counts:
+		if not Medals.row(id).is_empty():
+			medal_progress[id] = int(m_counts[id])
+	_silent = d.is_empty() or not d.has("medals_done")
 	refresh()
 	_silent = false
 	changed.emit()

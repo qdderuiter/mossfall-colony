@@ -16,9 +16,9 @@ const TITLE_FONT := 16
 const COUNT_FONT := 14
 const SLIDE_SECONDS := 0.45  # the line slides in when the goal changes
 const SLIDE_DIST := 14.0  # px it drops
-const HINT_FONT := 13
 const HINT_GAP := 4.0  # px between the title row and the how-to line
 const HINT_TEXT_ALPHA := 0.75
+const REFRESH_SECONDS := 0.1  # real seconds between looks at the goal: nothing signals when a counter moves
 const TOAST_SECONDS := 3.0
 const TOAST_FADE := 0.5
 const TOAST_Y := TopBar.TOP + TopBar.HEIGHT + LINE_GAP  # where the chip sits
@@ -34,6 +34,8 @@ var forecast_chip: Control  # set by HUD so the drawer spans TopBar + forecast c
 var toasts: Array[Dictionary] = []  # {text, age}; the first one is showing
 var _shown_id := ""
 var _slide := 1.0
+var _since_draw := 0.0
+var _drawn_layout := []  # `_layout_state()` at the last redraw
 
 
 func _ready() -> void:
@@ -44,6 +46,7 @@ func _ready() -> void:
 func set_tracker(t: GoalTracker) -> void:
 	tracker = t
 	t.goal_done.connect(_on_goal_done)
+	t.medal_earned.connect(_on_medal_earned)
 
 
 ## The text of the toast on screen ("" when none).
@@ -62,13 +65,28 @@ func _on_goal_done(g: Dictionary, reward: Dictionary) -> void:
 	show_toast(text)
 
 
+func _on_medal_earned(m: Dictionary) -> void:
+	show_toast("Medal earned: " + str(m.name))
+
+
 func _process(delta: float) -> void:
+	_since_draw += delta
+	var layout := _layout_state()
+	if _slide < 1.0 or not toasts.is_empty() or _since_draw >= REFRESH_SECONDS or layout != _drawn_layout:
+		_since_draw = 0.0
+		_drawn_layout = layout
+		queue_redraw()
 	_slide = minf(_slide + delta / SLIDE_SECONDS, 1.0)
 	if not toasts.is_empty():
 		toasts[0].age += delta
 		if toasts[0].age >= TOAST_SECONDS:
 			toasts.remove_at(0)
-	queue_redraw()
+
+
+## What the chip's place and size follow. A change shows on the same frame, so the chip never trails the top bar.
+func _layout_state() -> Array:
+	var bar := Rect2(top_bar.position, top_bar.size) if is_instance_valid(top_bar) else Rect2()
+	return [get_viewport_rect().size, bar, top_bar.companion_width if is_instance_valid(top_bar) else 0.0, _menu_open()]
 
 
 func _draw() -> void:
@@ -110,6 +128,19 @@ func _drawer_box(r: Rect2, bg: Color, border: Color, show_border: bool) -> void:
 	draw_style_box(sb, r)
 
 
+## Pixel font size currently used for the goal hint line (follows GameSettings.hint_text_size).
+func hint_font_size() -> int:
+	return GameSettings.hint_font_px()
+
+
+## Height in pixels of the hint line box for `hint` at `max_w`.
+func hint_box_height(hint: String, max_w: float) -> float:
+	if hint == "":
+		return 0.0
+	var font := MenuTheme.font(1, 0.2)
+	return font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, max_w, hint_font_size()).y + HINT_GAP
+
+
 func _draw_line(goal: Dictionary) -> void:
 	var font := MenuTheme.font(1, 0.2)
 	var title: String = goal.title
@@ -126,9 +157,10 @@ func _draw_line(goal: Dictionary) -> void:
 		hint += "\n" + waiting
 	var span := _drawer_span(get_viewport_rect().size.x, LINE_MAX_W if hint != "" else natural_w)
 	var w := span.y
+	var hint_font := hint_font_size()
 	var hint_size := Vector2.ZERO
 	if hint != "":
-		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT)
+		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, hint_font)
 	var h := LINE_H + (hint_size.y + HINT_GAP if hint != "" else 0.0)
 	var r := Rect2(Vector2(span.x, TOAST_Y + (1.0 - slide_k) * -SLIDE_DIST), Vector2(w, h))
 	var a := slide_k
@@ -141,8 +173,8 @@ func _draw_line(goal: Dictionary) -> void:
 	if counter != "":
 		draw_string(font, Vector2(r.end.x - LINE_PAD - count_w + 12.0, base), counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT, Color(MenuTheme.TEAL, a))
 	if hint != "":
-		draw_multiline_string(font, Vector2(r.position.x + LINE_PAD, r.position.y + LINE_H - 2.0 + HINT_FONT), hint,
-			HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT, -1, Color(MenuTheme.TEXT, HINT_TEXT_ALPHA * a))
+		draw_multiline_string(font, Vector2(r.position.x + LINE_PAD, r.position.y + LINE_H - 2.0 + hint_font), hint,
+			HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, hint_font, -1, Color(MenuTheme.TEXT, HINT_TEXT_ALPHA * a))
 
 
 ## "Already done, waiting on this chapter: ..." when something from the next chapter is already built, else "".
