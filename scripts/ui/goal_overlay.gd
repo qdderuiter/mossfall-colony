@@ -44,6 +44,7 @@ func _ready() -> void:
 func set_tracker(t: GoalTracker) -> void:
 	tracker = t
 	t.goal_done.connect(_on_goal_done)
+	t.medal_earned.connect(_on_medal_earned)
 
 
 ## The text of the toast on screen ("" when none).
@@ -60,6 +61,10 @@ func _on_goal_done(g: Dictionary, reward: Dictionary) -> void:
 	if not reward.is_empty():
 		text += "   +" + Goals.reward_text(reward) + " at the crash pod"
 	show_toast(text)
+
+
+func _on_medal_earned(m: Dictionary) -> void:
+	show_toast("Medal earned: " + str(m.name))
 
 
 func _process(delta: float) -> void:
@@ -110,6 +115,19 @@ func _drawer_box(r: Rect2, bg: Color, border: Color, show_border: bool) -> void:
 	draw_style_box(sb, r)
 
 
+## Pixel font size currently used for the goal hint line (follows GameSettings.hint_text_size).
+func hint_font_size() -> int:
+	return GameSettings.hint_font_px()
+
+
+## Height in pixels of the hint line box for `hint` at `max_w`.
+func hint_box_height(hint: String, max_w: float) -> float:
+	if hint == "":
+		return 0.0
+	var font := MenuTheme.font(1, 0.2)
+	return font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, max_w, hint_font_size()).y + HINT_GAP
+
+
 func _draw_line(goal: Dictionary) -> void:
 	var font := MenuTheme.font(1, 0.2)
 	var title: String = goal.title
@@ -126,9 +144,10 @@ func _draw_line(goal: Dictionary) -> void:
 		hint += "\n" + waiting
 	var span := _drawer_span(get_viewport_rect().size.x, LINE_MAX_W if hint != "" else natural_w)
 	var w := span.y
+	var hint_font := hint_font_size()
 	var hint_size := Vector2.ZERO
 	if hint != "":
-		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT)
+		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, hint_font)
 	var h := LINE_H + (hint_size.y + HINT_GAP if hint != "" else 0.0)
 	var r := Rect2(Vector2(span.x, TOAST_Y + (1.0 - slide_k) * -SLIDE_DIST), Vector2(w, h))
 	var a := slide_k
@@ -141,8 +160,8 @@ func _draw_line(goal: Dictionary) -> void:
 	if counter != "":
 		draw_string(font, Vector2(r.end.x - LINE_PAD - count_w + 12.0, base), counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT, Color(MenuTheme.TEAL, a))
 	if hint != "":
-		draw_multiline_string(font, Vector2(r.position.x + LINE_PAD, r.position.y + LINE_H - 2.0 + HINT_FONT), hint,
-			HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT, -1, Color(MenuTheme.TEXT, HINT_TEXT_ALPHA * a))
+		draw_multiline_string(font, Vector2(r.position.x + LINE_PAD, r.position.y + LINE_H - 2.0 + hint_font), hint,
+			HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, hint_font, -1, Color(MenuTheme.TEXT, HINT_TEXT_ALPHA * a))
 
 
 ## "Already done, waiting on this chapter: ..." when something from the next chapter is already built, else "".

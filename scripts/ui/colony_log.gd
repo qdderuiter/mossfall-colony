@@ -7,23 +7,34 @@ extends GlassPanel
 
 const WIDTH := 400.0
 const MARGIN := 16.0  # distance from the screen edge
-const TOP := 100.0  # below the clock and power readout
-const BOTTOM := 100.0  # leaves the inventory bar free
-const PAD := 22
-const TITLE_SIZE := 22
-const CHAPTER_SIZE := 14
-const GOAL_SIZE := 17
-const HINT_SIZE := 14
-const ROW_GAP := 6
+const TOP := 88.0  # below the clock, power readout, and toast
+const BOTTOM_GAP := 8.0  # clearance above the bottom-right minimap
+const BOTTOM := Minimap.FRAME_PX + Minimap.MARGIN_PX + BOTTOM_GAP  # keeps the minimap clear
+const PAD := 12
+const TITLE_SIZE := 21
+const CHAPTER_SIZE := 13
+const GOAL_SIZE := 15
+const HINT_SIZE := 12
+const ROW_GAP := 3
 const TICK_W := 22.0
+const MEDAL_COLS := 10
+const MEDAL_PIN_SIZE := 24.0
+const MEDAL_GAP := 4
 const COL_DONE := Color(0.55, 0.95, 0.70)
+const COL_MEDAL_LOCKED := Color(0.32, 0.36, 0.48, 0.55)
+const COL_MEDAL_HIDDEN := Color(0.18, 0.21, 0.30, 0.65)
+const COL_MEDAL_RIBBON := Color(0.28, 0.68, 0.76, 0.85)
 
 var tracker: GoalTracker
 var player: Player
 var _box := VBoxContainer.new()
+var _scroll := ScrollContainer.new()
+var _scroll_box := VBoxContainer.new()
+var _footer_box := VBoxContainer.new()
 var claim_buttons := {}  # task index -> its Claim button, while the board is shown
 var letter_buttons := {}  # letter index -> its Read button, while the letters tab is shown
 var journal_tab := "goals"  # "goals" or "letters"
+var medal_pins: Array[Control] = []  # one pin control per medal on the shelf
 var _dirty := true
 var _shown_board := ""  # "open:picked task:tab" the rows were built for
 
@@ -36,6 +47,15 @@ func _ready() -> void:
 	margins.set_content_margin_all(PAD)
 	add_theme_stylebox_override("panel", margins)
 	_box.add_theme_constant_override("separation", ROW_GAP)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll_box.add_theme_constant_override("separation", ROW_GAP)
+	_scroll_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_scroll_box)
+	_footer_box.add_theme_constant_override("separation", ROW_GAP)
+	_box.add_child(_scroll)
+	_box.add_child(_footer_box)
 	add_child(_box)
 
 
@@ -69,22 +89,44 @@ func _process(delta: float) -> void:
 		_dirty = false
 		_rebuild()
 	var view := get_viewport_rect().size
-	size = Vector2(WIDTH, 0.0)  # shrink to the content
+	var max_h := maxf(160.0, view.y - TOP - BOTTOM)
+	var fixed_h := float(PAD * 2) + _footer_box.get_combined_minimum_size().y
+	for c in _box.get_children():
+		if c != _scroll and c != _footer_box:
+			fixed_h += c.get_combined_minimum_size().y + ROW_GAP
+	if _footer_box.get_child_count() > 0:
+		fixed_h += ROW_GAP
+	var scroll_avail := maxf(60.0, max_h - fixed_h)
+	var scroll_need := _scroll_box.get_combined_minimum_size().y
+	_scroll.custom_minimum_size.y = minf(scroll_need, scroll_avail)
+	size = Vector2(WIDTH, 0.0)  # shrink to the content (capped to max_h)
 	position = Vector2(view.x - WIDTH - MARGIN, TOP)
 	super._process(delta)
 
 
 func _rebuild() -> void:
 	for c in _box.get_children():
-		_box.remove_child(c)
+		if c != _scroll and c != _footer_box:
+			_box.remove_child(c)
+			c.queue_free()
+	for c in _scroll_box.get_children():
+		_scroll_box.remove_child(c)
+		c.queue_free()
+	for c in _footer_box.get_children():
+		_footer_box.remove_child(c)
 		c.queue_free()
 	claim_buttons.clear()
 	letter_buttons.clear()
+	medal_pins.clear()
 	if player.board_open:
 		_rebuild_board()
 		return
-	_box.add_child(MenuTheme.title_row("Colony log", TITLE_SIZE))
-	_box.add_child(_tab_row())
+	var title := MenuTheme.title_row("Colony log", TITLE_SIZE)
+	_box.add_child(title)
+	_box.move_child(title, 0)
+	var tabs := _tab_row()
+	_box.add_child(tabs)
+	_box.move_child(tabs, 1)
 	if journal_tab == "letters":
 		_rebuild_letters()
 		return
@@ -92,21 +134,22 @@ func _rebuild() -> void:
 	for chapter in range(1, Goals.chapter_count() + 1):
 		var chapter_name: String = Goals.CHAPTERS[chapter - 1]
 		if chapter < open:
-			_box.add_child(_chapter_line(chapter, chapter_name, "done on day %d" % tracker.chapter_day(chapter), COL_DONE))
+			_scroll_box.add_child(_chapter_line(chapter, chapter_name, "done on day %d" % tracker.chapter_day(chapter), COL_DONE))
 		elif chapter == open:
-			_box.add_child(_chapter_line(chapter, chapter_name, "", MenuTheme.SUN))
+			_scroll_box.add_child(_chapter_line(chapter, chapter_name, "", MenuTheme.SUN))
 			for g in Goals.in_chapter(chapter):
-				_box.add_child(_goal_row(g))
+				_scroll_box.add_child(_goal_row(g))
 		elif chapter == open + 1:
-			_box.add_child(_chapter_line(chapter, chapter_name, "locked", MenuTheme.DIM))
+			_scroll_box.add_child(_chapter_line(chapter, chapter_name, "locked", MenuTheme.DIM))
 	var left_over := tracker.left_over_goals()
 	if not left_over.is_empty():
-		_box.add_child(MenuTheme.label("STILL OPEN", CHAPTER_SIZE, MenuTheme.TEAL, 2, 0.3))
+		_scroll_box.add_child(MenuTheme.label("STILL OPEN", CHAPTER_SIZE, MenuTheme.TEAL, 2, 0.3))
 		for g in left_over:
-			_box.add_child(_goal_row(g))
+			_scroll_box.add_child(_goal_row(g))
 	if open > Goals.chapter_count():
-		_box.add_child(_wrapped("Every chapter is done. The colony is yours.", HINT_SIZE, MenuTheme.TEAL))
-	_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
+		_scroll_box.add_child(_wrapped("Every chapter is done. The colony is yours.", HINT_SIZE, MenuTheme.TEAL))
+	_add_medal_shelf()
+	_footer_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
 
 
 func _tab_row() -> Control:
@@ -131,8 +174,8 @@ func _tab_row() -> Control:
 func _rebuild_letters() -> void:
 	var letters := tracker.world.letters
 	if letters.delivered.is_empty():
-		_box.add_child(_wrapped("No postcards from orbit yet. Check the mailbox after sunrise.", HINT_SIZE, MenuTheme.DIM))
-		_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
+		_scroll_box.add_child(_wrapped("No postcards from orbit yet. Check the mailbox after sunrise.", HINT_SIZE, MenuTheme.DIM))
+		_footer_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
 		return
 	for i in letters.delivered.size():
 		var id: String = letters.delivered[i]
@@ -159,18 +202,20 @@ func _rebuild_letters() -> void:
 		read_btn.pressed.connect(func() -> void: player.open_mailbox(i))
 		letter_buttons[i] = read_btn
 		row.add_child(read_btn)
-		_box.add_child(row)
-	_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
+		_scroll_box.add_child(row)
+	_footer_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
 
 
 func _rebuild_board() -> void:
 	var daily := tracker.world.daily
-	_box.add_child(MenuTheme.title_row("Bulletin board", TITLE_SIZE))
-	_box.add_child(MenuTheme.label("Streak: %d  (bonus every %d days)" % [daily.current_streak(), DailyTasks.STREAK_DAYS],
+	var title := MenuTheme.title_row("Bulletin board", TITLE_SIZE)
+	_box.add_child(title)
+	_box.move_child(title, 0)
+	_scroll_box.add_child(MenuTheme.label("Streak: %d  (bonus every %d days)" % [daily.current_streak(), DailyTasks.STREAK_DAYS],
 		CHAPTER_SIZE, MenuTheme.TEAL, 2, 0.3))
 	for i in daily.tasks.size():
-		_box.add_child(_task_row(daily, i))
-	_box.add_child(_wrapped("W/S pick, Space claims, Esc closes", HINT_SIZE - 1, MenuTheme.DIM))
+		_scroll_box.add_child(_task_row(daily, i))
+	_footer_box.add_child(_wrapped("W/S pick, Space claims, Esc closes", HINT_SIZE - 1, MenuTheme.DIM))
 
 
 func _task_row(daily: DailyTasks, index: int) -> Control:
@@ -214,7 +259,7 @@ func _chapter_line(chapter: int, chapter_name: String, note: String, color: Colo
 	if note != "":
 		text += ":  " + note
 	var l := MenuTheme.label(text.to_upper() if note == "" else text, CHAPTER_SIZE, color, 2, 0.3)
-	l.custom_minimum_size.x = WIDTH - PAD * 2.0
+	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - 12.0
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
@@ -245,7 +290,7 @@ func _goal_row(g: Dictionary) -> Control:
 
 func _wrapped(text: String, font_size: int, color: Color) -> Label:
 	var l := MenuTheme.label(text, font_size, color, 1)
-	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - TICK_W - 8.0
+	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - TICK_W - 8.0 - 12.0
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
@@ -256,3 +301,52 @@ func _draw_tick(ci: Control, done: bool) -> void:
 	if done:
 		ci.draw_circle(c, 8.0, Color(COL_DONE, 0.25))
 		ci.draw_polyline(PackedVector2Array([c + Vector2(-4, 0), c + Vector2(-1, 3), c + Vector2(4, -3)]), COL_DONE, 2.0, true)
+
+
+func _add_medal_shelf() -> void:
+	var header := MenuTheme.label("MEDALS  ·  %d / %d" % [tracker.medal_count(), Medals.MEDALS.size()],
+		CHAPTER_SIZE, MenuTheme.SUN, 2, 0.3)
+	header.custom_minimum_size.x = WIDTH - PAD * 2.0
+	_footer_box.add_child(header)
+	var grid := GridContainer.new()
+	grid.columns = MEDAL_COLS
+	grid.add_theme_constant_override("h_separation", MEDAL_GAP)
+	grid.add_theme_constant_override("v_separation", MEDAL_GAP)
+	for m: Dictionary in Medals.MEDALS:
+		var earned := tracker.is_medal_done(str(m.id))
+		var hidden := Medals.is_hidden(m)
+		var pin := Control.new()
+		pin.name = "Medal_" + str(m.id)
+		pin.custom_minimum_size = Vector2(MEDAL_PIN_SIZE, MEDAL_PIN_SIZE)
+		pin.mouse_filter = Control.MOUSE_FILTER_PASS
+		pin.tooltip_text = Medals.tooltip_for(m, earned)
+		pin.draw.connect(_draw_medal_pin.bind(pin, earned, hidden))
+		grid.add_child(pin)
+		medal_pins.append(pin)
+	_footer_box.add_child(grid)
+
+
+func _draw_medal_pin(ci: Control, earned: bool, hidden: bool) -> void:
+	var c := Vector2(MEDAL_PIN_SIZE, MEDAL_PIN_SIZE) * 0.5
+	var r := MEDAL_PIN_SIZE * 0.36
+	if earned:
+		var ribbon_l := PackedVector2Array([c + Vector2(-4, r - 2), c + Vector2(-6, r + 4), c + Vector2(-1, r + 2)])
+		var ribbon_r := PackedVector2Array([c + Vector2(4, r - 2), c + Vector2(6, r + 4), c + Vector2(1, r + 2)])
+		ci.draw_colored_polygon(ribbon_l, COL_MEDAL_RIBBON)
+		ci.draw_colored_polygon(ribbon_r, COL_MEDAL_RIBBON)
+		ci.draw_circle(c, r, Color(MenuTheme.SUN, 0.95))
+		ci.draw_arc(c, r, 0.0, TAU, 24, Color(1.0, 0.94, 0.72), 1.5, true)
+		ci.draw_arc(c, r * 0.65, 0.0, TAU, 20, Color(0.55, 0.34, 0.10, 0.65), 1.0, true)
+		var star := PackedVector2Array([
+			c + Vector2(0, -4.5), c + Vector2(1.4, -1.4), c + Vector2(4.5, 0),
+			c + Vector2(1.4, 1.4), c + Vector2(0, 4.5), c + Vector2(-1.4, 1.4),
+			c + Vector2(-4.5, 0), c + Vector2(-1.4, -1.4),
+		])
+		ci.draw_colored_polygon(star, Color(0.32, 0.18, 0.04, 0.9))
+	elif hidden:
+		ci.draw_circle(c, r, COL_MEDAL_HIDDEN)
+		ci.draw_arc(c, r, 0.0, TAU, 20, Color(0.32, 0.36, 0.46, 0.45), 1.2, true)
+	else:
+		ci.draw_circle(c, r, Color(0.14, 0.17, 0.26, 0.7))
+		ci.draw_arc(c, r, 0.0, TAU, 20, COL_MEDAL_LOCKED, 1.4, true)
+		ci.draw_circle(c, r * 0.28, Color(0.38, 0.42, 0.54, 0.45))

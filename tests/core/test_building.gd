@@ -424,7 +424,7 @@ func _test_footprints(main: Node) -> void:
 	Buildings.test_defs["_tvein"] = {"name": "tv", "cost": {}, "place": "zone_vein", "script": crate_def.script, "model": "", "color": Color.WHITE}
 	var spawn := world.gen.spawn_cell
 	var before := world.buildings.size()
-	var a := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c)))
+	var a := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.building_at(c) == null))
 	check(world.placement_error("_t2x2", a) == "", "a 2x2 fits on four free land cells")
 	var b := world.place_building("_t2x2", a)
 	check(world.buildings.size() == before + 1, "buildings counts a 2x2 once")
