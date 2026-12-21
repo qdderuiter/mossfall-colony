@@ -1085,8 +1085,15 @@ func _start_ghost(main: Node, id: String) -> void:
 
 func _open_build_menu(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	p.inventory.add("regolith", 12)
-	p.inventory.add("iron_plate", 5)
+	if args.get("storage_cost", "0") == "1":
+		p.inventory = Inventory.new(8)
+		for b: Building in main.world.buildings.values():
+			if b.id == "silo":
+				b.storage.add("regolith", 8)
+				break
+	else:
+		p.inventory.add("regolith", 12)
+		p.inventory.add("iron_plate", 5)
 	if args.get("build_all", "0") == "1":  # lists every building, so the dock has many cards and scrolls
 		for item in Items.ITEMS:
 			main.world.note_item(item)
