@@ -120,6 +120,7 @@ func join(device: String) -> void:
 	if _left.has(index):
 		var saved: Dictionary = _left[index]
 		_left.erase(index)
+		GameSession.set_character(index, str(saved.get("character", GameSession.character_for(index).id)))  # a loaded run has not set it
 		_spawn(index, saved)
 		return
 	picker_index = index
@@ -156,6 +157,7 @@ func leave(index: int) -> void:
 	var stored := drop_inventory(p)
 	p.fishing.stop()
 	p.close_build()
+	GameClock.clear_speed_override(index)  # not stand(): that also sets the speed index, which would end a pause
 	_left[index] = p.to_save()
 	if p.buddy != null:
 		p.buddy.queue_free()
@@ -170,6 +172,21 @@ func leave(index: int) -> void:
 	_resume_if_reconnected()
 	main.hud.show_message("%s left (%d items put in storage)" % [p.colonist_name, stored])
 	left.emit(index)
+
+
+## The players who left, as JSON-safe data: player index (as text, a JSON key) -> Player.to_save().
+func left_to_save() -> Dictionary:
+	var out := {}
+	for index: int in _left:
+		out[str(index)] = _left[index]
+	return out
+
+
+## Puts back the players who left, as `left_to_save` described them.
+func left_from_save(d: Dictionary) -> void:
+	_left.clear()
+	for key: String in d:
+		_left[int(key)] = d[key]
 
 
 ## Moves `p`'s inventory into the nearest crate, then the next, then the crash pod. Returns the items moved.
