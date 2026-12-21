@@ -332,6 +332,7 @@ func _test_models() -> void:
 ## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
 const COLONIST_FPS := 60
 const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
+const SETTLER_CLIPS: Array[String] = ["idle_a", "idle_b", "sit", "wave", "cheer"]
 
 
 func _test_buddy_model() -> void:
@@ -458,6 +459,8 @@ func _check_species(reference: AnimationPlayer, habitat_slots: int) -> void:
 			for clip in Characters.ANIMATIONS:
 				check(player.has_animation(clip) and _same_motion(reference.get_animation(clip), player.get_animation(clip)),
 					id + " shares colonist " + clip + " tracks")
+			check(player.has_animation("sit") and _same_motion(reference.get_animation("sit"), player.get_animation("sit")),
+				id + " shares colonist sit tracks")
 			_check_colonist_rig(model, player)
 		model.free()
 	if sizes.size() == Characters.SETTLER_SPECIES.size():
@@ -526,16 +529,21 @@ func _matches_tint(model: Node3D, slot: String, color: Color) -> bool:
 
 
 func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
+	const EXPLORER_BONES := 22
+	const SKINNED_MESHES := 2  # suit and pick
 	var skeletons := model.find_children("*", "Skeleton3D", true, false)
 	check(skeletons.size() == 1, "colonist has a single skeleton")
 	if skeletons.size() != 1:
 		return
 	var rig := skeletons[0] as Skeleton3D
+	check(rig.get_bone_count() == EXPLORER_BONES and ModelLoader.mesh_instances(model).size() == SKINNED_MESHES,
+		"settler animations reuse the explorer skeleton and meshes")
 	for socket in ["anim_head", "socket_hand_tool", "socket_backpack", "socket_boot_l", "socket_boot_r", "socket_pick_tip", "lamp_chest"]:
 		check(rig.find_bone(socket) >= 0, "colonist attachment: " + socket)
 		if rig.find_bone(socket) < 0:
 			return
-	for clip in Characters.ANIMATIONS:
+	for clip in Characters.ANIMATIONS + SETTLER_CLIPS:
+		check(ap.has_animation(clip), "explorer rig has " + clip)
 		if not ap.has_animation(clip):
 			return
 		var animation := ap.get_animation(clip)
@@ -545,9 +553,31 @@ func _check_colonist_rig(model: Node3D, ap: AnimationPlayer) -> void:
 			var first_value: Variant = animation.track_get_key_value(track, 0)
 			closed = closed and first_value.is_equal_approx(animation.track_get_key_value(track, last))
 		check(closed, clip + " loops with matching end poses")
+	_check_settler_clips(rig, ap)
 	_check_colonist_stride(rig, ap)
 	_check_colonist_pick(model, rig, ap)
 	_check_colonist_motion(model, rig, ap)
+
+
+func _check_settler_clips(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const BLEND_SECONDS := 0.2
+	check(ap.root_motion_track.is_empty(), "settler playback leaves root motion off")
+	for clip in SETTLER_CLIPS:
+		ap.play("idle")
+		ap.advance(0)
+		var head := _joint_position(rig, "anim_head")
+		var left := _joint_position(rig, "socket_boot_l")
+		var right := _joint_position(rig, "socket_boot_r")
+		ap.play(clip, BLEND_SECONDS)
+		ap.advance(0)
+		check(head.distance_to(_joint_position(rig, "anim_head")) < JOINT_TOLERANCE, clip + " blends from idle without a pop")
+		ap.advance(BLEND_SECONDS)
+		var planted := absf(left.y) < JOINT_TOLERANCE and absf(right.y) < JOINT_TOLERANCE
+		for frame in roundi(ap.current_animation_length * COLONIST_FPS):
+			ap.seek(float(frame) / COLONIST_FPS, true)
+			planted = planted and left.distance_to(_joint_position(rig, "socket_boot_l")) < JOINT_TOLERANCE
+			planted = planted and right.distance_to(_joint_position(rig, "socket_boot_r")) < JOINT_TOLERANCE
+		check(planted, clip + " keeps both boots planted throughout the loop")
 
 
 func _check_colonist_motion(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:

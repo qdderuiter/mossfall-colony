@@ -42,6 +42,7 @@ func _ready() -> void:
 	GameSession.pending_load = {}
 	GameSession.menu_open = false
 	GameClock.elapsed = 0.0
+	GameClock.clear_speed_overrides()  # a seated player's 4x must not outlive the scene it was set in
 	GameClock.set_speed_index(1)
 	var run_seed := world_seed if world_seed != 0 else GameSession.world_seed
 	var s := int(save.world.seed) if not save.is_empty() else (run_seed if run_seed != 0 else randi())
@@ -178,6 +179,7 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 	p.world = world
 	p.add_to_group("players")
 	p.global_position = world.center_of(gen.spawn_cell + Vector2i(0, 1)) + Vector2((index - 1) * 40, 8)
+	p.settler_bark_requested.connect(_on_settler_bark)
 	objects.add_child(p)
 	hud.add_player(p)
 	if views != null:
@@ -208,6 +210,11 @@ func _on_wish_granted(s: Settler, w: Dictionary) -> void:
 	var thanks: String = w.thanks
 	settler_bubbles.say(s, thanks)
 	hud.show_message("%s: %s" % [s.settler_name, thanks])
+
+
+## Sitting near a settler triggers a short speech bubble bark.
+func _on_settler_bark(s: Settler, text: String) -> void:
+	settler_bubbles.say(s, text)
 
 
 # --- Saving and loading -------------------------------------------------------

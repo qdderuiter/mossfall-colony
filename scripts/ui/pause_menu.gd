@@ -111,7 +111,7 @@ func _something_open() -> bool:
 	if GameSession.typing:
 		return true
 	for p in get_tree().get_nodes_in_group("players"):
-		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open:
+		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open or p.is_sitting():
 			return true
 	var hud: Node = main.hud
 	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible

@@ -63,6 +63,22 @@ class RepoHygieneTests(unittest.TestCase):
             source.write("func remaining_for(count: int):\n\treturn count\n")
         self.assertIn("missing function return type", self.lint()[1])
 
+    def test_unreferenced_function_and_constant(self):
+        with self.script.open("a") as source:
+            source.write("const GOAL_LIMIT := 5\n\n\nfunc goal_total() -> int:\n\treturn 5  # not goal_total or GOAL_LIMIT\n")
+        output = self.lint()[1]
+        self.assertIn("goal_summary.gd:4: 'GOAL_LIMIT' is never used", output)
+        self.assertIn("goal_summary.gd:7: 'goal_total' is never used", output)
+
+    def test_referenced_symbols(self):
+        with self.script.open("a") as source:
+            source.write(
+                "const GOAL_LIMIT := 5\n\n\nfunc _ready() -> void:\n\tcall(\"goal_total\")\n\n\n"
+                "func goal_total() -> int:\n\treturn GOAL_LIMIT\n\n\nfunc _on_pressed() -> void:\n\tpass\n"
+            )
+        (self.root / "menu.tscn").write_text('[connection signal="pressed" from="A" to="." method="_on_pressed"]\n')
+        self.assertEqual(self.lint()[0], 0)
+
     def test_legacy_mockup(self):
         folder = self.root / "docs/art-direction/mockups"
         folder.mkdir(parents=True)
@@ -84,7 +100,7 @@ class RepoHygieneTests(unittest.TestCase):
 
     def test_indentation_ignores_multiline_text(self):
         with self.script.open("a") as source:
-            source.write('const LABEL := """\n text\n"""\n')
+            source.write('const LABEL := """\n text\n"""\nvar label := LABEL\n')
         self.assertEqual(self.lint()[0], 0)
         with self.script.open("a") as source:
             source.write("func run() -> void:\n pass\n")

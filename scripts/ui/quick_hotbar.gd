@@ -15,11 +15,13 @@ const KEY_FONT := 11
 var player: Player
 var icons: ModelIcons
 var left := 0.0  # screen x of the frame's left edge, set by the HUD
+var _drawn := []  # `_look()` at the last redraw
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
+	get_viewport().size_changed.connect(queue_redraw)  # text is rasterised for the new UI scale
 
 
 func _process(_delta: float) -> void:
@@ -29,7 +31,18 @@ func _process(_delta: float) -> void:
 	var n := player.recent_buildings.size()
 	size = Vector2(n * SLOT + (n - 1) * GAP, SLOT) + Vector2.ONE * PAD * 2.0
 	position = Vector2(left, get_viewport_rect().size.y - MARGIN - SLOT - PAD)
-	queue_redraw()
+	var look := _look()
+	if look != _drawn:
+		_drawn = look
+		queue_redraw()
+
+
+## Everything `_draw` shows: the accent, the building being placed, and each slot's picture and whether it is affordable.
+func _look() -> Array:
+	var out := [player.accent_color, player.placing_id if player.build_state == Player.BuildState.PLACING else ""]
+	for id in player.recent_buildings:
+		out.append_array([id, icons.icon_for(id), Buildings.can_afford(id, player.inventory)])
+	return out
 
 
 ## Rect of slot `i` in this control's coordinates.
