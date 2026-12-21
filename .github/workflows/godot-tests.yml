@@ -120,9 +120,10 @@ jobs:
 
   # Protect main requires a check called "tests (features)"; this reports the two shards under that name.
   features:
-    name: tests (features)
+    # A manual core or art run gets another name: it must not report on features, and GitHub counts a skipped check as passed.
+    name: ${{ (inputs.tier == 'core' || inputs.tier == 'art') && 'tests (features not selected)' || 'tests (features)' }}
     needs: tests
-    if: always() && (github.event_name != 'workflow_dispatch' || inputs.tier == 'all' || inputs.tier == 'features')
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Check the test jobs
