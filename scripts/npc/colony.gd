@@ -26,6 +26,7 @@ const SPAWN_SEARCH := 4  # cells around the pod to look for a free spawn cell
 
 var world: World
 var festivals: Festivals
+var wishes: Wishes
 var settlers: Array[Settler] = []
 var signal_sent := false
 var arrivals := 0  # settlers that ever arrived, picks the next name and tint
@@ -43,6 +44,7 @@ var _grids := {}  # window Rect2i -> AStarGrid2D
 func setup(p_world: World) -> void:
 	world = p_world
 	festivals = Festivals.new(world)
+	wishes = Wishes.new(world)
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgraded.connect(_on_building_upgraded)
@@ -62,6 +64,7 @@ func update() -> void:
 		feed()
 	rebalance_if_needed()
 	festivals.update()
+	wishes.update()
 
 
 ## A habitat with a free bed and food in the pantry, or null.
@@ -332,6 +335,7 @@ func from_save(d: Dictionary) -> void:
 		_place(s, home.door_cell())
 		_move_in(s, home)
 		s.load_job(sd)
+		s.load_wish(sd)
 		s.at_home = true
 		s.enter_home()
 	if d.has("visitor"):

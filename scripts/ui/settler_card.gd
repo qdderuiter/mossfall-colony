@@ -140,6 +140,14 @@ func lines() -> PackedStringArray:
 	return out
 
 
+## "Wish: A bench by the door", "" when the settler has no wish up.
+func _wish_text() -> String:
+	if settler.wish == "":
+		return ""
+	var wish_name: String = Wishes.row(settler.wish).text
+	return "Wish: " + wish_name
+
+
 ## "Home: Lodge", "" for a visitor who has no bed yet.
 func _home_text() -> String:
 	return "Home: " + str(Buildings.def(settler.home.id).tier) if is_instance_valid(settler.home) else ""
@@ -226,6 +234,8 @@ func _rebuild() -> void:
 		text.custom_minimum_size = Vector2(WIDTH - 60.0, 0)
 		_box.add_child(text)
 	_box.add_child(MenuTheme.label("Now: " + settler.activity_text(), TEXT_SIZE, MenuTheme.GOLD, 1))
+	if _wish_text() != "":
+		_box.add_child(MenuTheme.label(_wish_text(), TEXT_SIZE, MenuTheme.TEAL, 1))
 	if _home_text() != "":
 		_box.add_child(MenuTheme.label(_home_text(), TEXT_SIZE, MenuTheme.DIM, 1))
 	if not settler.visitor:
