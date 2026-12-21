@@ -3,6 +3,8 @@ extends PanelContainer
 ## Recipe book page (#391): look up unlocked items to see machine, inputs, raw needs and uses.
 ## Locked recipes render as dark silhouettes with "???" and never leak names, ids or ingredients.
 
+signal pins_changed
+
 const PANEL_SIZE := Vector2(760, 520)
 const BG_COLOR := Color(0.06, 0.09, 0.14, 0.94)
 const BORDER_COLOR := Color(0.28, 0.44, 0.62, 0.75)
@@ -302,6 +304,19 @@ func _render_detail() -> void:
 	_detail_box.add_child(swatch)
 
 	_add_detail_label(String(info.label), 22, TEXT_COLOR)
+	var pin_btn := Button.new()
+	var is_pinned := GameSettings.is_recipe_pinned(selected_id)
+	var at_cap := not is_pinned and GameSettings.pinned_recipes.size() >= GameSettings.MAX_PINNED_RECIPES
+	pin_btn.text = "Unpin" if is_pinned else ("Pin (%d/%d)" % [GameSettings.pinned_recipes.size(), GameSettings.MAX_PINNED_RECIPES] if at_cap else "Pin")
+	pin_btn.disabled = at_cap
+	pin_btn.tooltip_text = "Unpin a recipe first (max %d)" % GameSettings.MAX_PINNED_RECIPES if at_cap else ("Remove from HUD checklist" if is_pinned else "Pin to HUD checklist")
+	pin_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pin_btn.pressed.connect(func() -> void:
+		if GameSettings.toggle_pinned_recipe(selected_id):
+			pins_changed.emit()
+		_render_detail()
+	)
+	_detail_box.add_child(pin_btn)
 	_add_detail_label("Made in: %s (%d s)" % [String(info.machine), roundi(float(info.time))], 13, MUTED_COLOR)
 
 	_add_detail_label("Inputs", 14, TEXT_COLOR)

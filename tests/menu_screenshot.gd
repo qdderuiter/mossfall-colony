@@ -1,7 +1,7 @@
 extends Node
 ## Saves a screenshot of a menu screen. Needs a display (not --headless):
 ##   godot --path . res://tests/menu_screenshot.tscn -- scene=menu out=/tmp/menu.png
-## scene: menu | settings | multi | characters | pause | load
+## scene: menu | settings | multi | characters | options | pause | load
 ## saves=1 writes two fake saves first (scene=load always does), so the menu shows Continue.
 
 func _ready() -> void:
@@ -15,7 +15,11 @@ func _ready() -> void:
 	var fake_saves: bool = which == "load" or args.get("saves", "0") == "1"
 	if fake_saves:
 		_write_fake_saves()
-	var path := "res://scenes/menu/character_select.tscn" if which == "characters" else "res://scenes/menu/main_menu.tscn"
+	var path := "res://scenes/menu/main_menu.tscn"
+	if which == "characters":
+		path = "res://scenes/menu/character_select.tscn"
+	elif which == "options":
+		path = "res://scenes/menu/game_options.tscn"
 	var screen: Node
 	if which == "pause":  # the pause menu over the same backdrop as the main menu
 		screen = Control.new()

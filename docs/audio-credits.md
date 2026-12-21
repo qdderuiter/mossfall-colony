@@ -21,6 +21,18 @@ Generated deterministically by [`tools/audio/make_sounds.py`](../tools/audio/mak
 | `assets/audio/goal_chime.wav`, `alert_chime.wav` | `SFX` | CC0-1.0 | Procedural rising major-triad goal chime and distinct two-tone alert chime (`tools/audio/make_sounds.py`, `goal_chime()`, `alert_chime()`) |
 | `assets/audio/loop_smelter.wav`, `loop_drill.wav`, `loop_extractor.wav`, `loop_solar.wav`, `loop_pole.wav` | `SFX` | CC0-1.0 | Procedural 4 s seamless positional machine hum/buzz loops (`tools/audio/make_sounds.py`, `loop_*()`) |
 
+## Intro cinematic
+
+The [cue sheet](art-direction/intro-cinematic.md) gives playback times for these original
+44.1 kHz stereo Ogg Vorbis clips. They were synthesised offline without recorded samples.
+
+| File in `assets/audio/` | Bus | Licence | Synthesis |
+| --- | --- | --- | --- |
+| `intro_flight.ogg` | SFX | CC0-1.0 | Harmonic beacon pulses, pitch sweeps and filtered noise for the jets, hull and wind |
+| `intro_score.ogg` | Music | CC0-1.0 | Layered detuned oscillators and plucked tones for the orbital sunrise |
+| `intro_impact.ogg` | SFX | CC0-1.0 | Falling bass sweeps, short noise bursts and decaying metal resonances |
+| `intro_hatch.ogg` | SFX | CC0-1.0 | Inharmonic latch strikes, a descending hinge tone and filtered noise |
+
 ## Runtime GDScript Synthesis
 
 | Script | Bus | Licence | Description |

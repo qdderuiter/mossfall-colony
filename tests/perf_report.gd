@@ -52,6 +52,8 @@ func _ready() -> void:
 		var kv := a.split("=")
 		if kv.size() == 2:
 			args[kv[0]] = kv[1]
+	if args.has("preset") and GameSettings.GRAPHICS_PRESETS.has(String(args.preset)):
+		GameSettings.apply_graphics_preset(String(args.preset), true, false)
 	if args.get("far") == "1":
 		for model: String in LOD_MODELS:
 			var far := load(MODEL_PATH % (model + "_lod")) as PackedScene
@@ -196,6 +198,8 @@ static func collect(main: Node, frame_ms := -1.0) -> Dictionary:
 	out["mesh_triangles_cpu"] = tris
 	var views: Variant = main.get("views")
 	var world: World = main.get("world")
+	if views is StopgapViews:
+		out["far_meshes_loaded"] = (views as StopgapViews).far_mesh_count()  # far deposit meshes in use (#351)
 	if world != null:
 		out["buildings"] = world.buildings.size()
 		out["deposits"] = world.gen.deposits.size()

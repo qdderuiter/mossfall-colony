@@ -31,6 +31,7 @@ var _lay := {}
 static func make_model(day: int, minutes: int, grid: PowerGrid, focus: Building = null) -> Dictionary:
 	var m := {
 		"day_text": "Day %d" % day,
+		"season_text": Seasons.chip_text(day) if Seasons.enabled() else "",
 		"time_text": "%02d:%02d" % [minutes / 60, minutes % 60],
 		"has_power": grid != null,
 		"short": false,
@@ -82,6 +83,10 @@ func _measure() -> void:
 	x += _font.get_string_size(m.day_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_MAIN).x + 8.0
 	_lay.time_x = x
 	x += _font.get_string_size(m.time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_MAIN).x
+	if m.season_text != "":
+		x += 10.0
+		_lay.season_x = x
+		x += _font.get_string_size(m.season_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL).x
 	if m.has_power:
 		x += SECTION_GAP
 		_lay.div1 = x
@@ -125,6 +130,8 @@ func _draw() -> void:
 	_draw_sun(_lay.sun)
 	draw_string(_font, Vector2(_lay.day_x, base), m.day_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_MAIN, MenuTheme.SUN)
 	draw_string(_font, Vector2(_lay.time_x, base), m.time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_MAIN, MenuTheme.TEXT)
+	if m.season_text != "":
+		draw_string(_font, Vector2(_lay.season_x, HEIGHT * 0.5 + FONT_SMALL * 0.35), m.season_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, MenuTheme.TEAL)
 	if not m.has_power:
 		return
 	_draw_divider(_lay.div1)

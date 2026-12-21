@@ -103,6 +103,14 @@ static func summary(slot: int) -> Dictionary:
 	if data.is_empty():
 		return {"empty": true, "text": "Empty", "saved_at": 0}
 	var s: Dictionary = data.get("summary", {})
+	var w: Dictionary = data.get("world", {})
+	var raw_flag: Variant = w.get("colony_flag", s.get("colony_flag", {}))
+	var flag_dict: Dictionary = raw_flag if raw_flag is Dictionary else {}
+	var identity := ColonyIdentity.normalize({
+		"name": w.get("colony_name", s.get("colony_name", "")),
+		"emblem": flag_dict.get("emblem", 0),
+		"palette": flag_dict.get("palette", 0),
+	})
 	var buildings := int(s.get("buildings", 0))
 	var settlers := int(s.get("settlers", 0))
 	var minutes := int(s.get("minutes", 0))
@@ -111,7 +119,10 @@ static func summary(slot: int) -> Dictionary:
 		int(s.get("day", 1)), minutes / 60, minutes % 60, buildings, "" if buildings == 1 else "s",
 		settlers, "" if settlers == 1 else "s", _time_text(saved_at)]
 	return {"empty": false, "text": text, "saved_at": saved_at, "day": int(s.get("day", 1)), "minutes": minutes,
-		"buildings": buildings, "settlers": settlers, "saved": _time_text(saved_at)}
+		"buildings": buildings, "settlers": settlers, "saved": _time_text(saved_at),
+		"colony_name": str(identity["name"]),
+		"colony_emblem": int(identity["emblem"]),
+		"colony_palette": int(identity["palette"])}
 
 
 ## The slot saved most recently, or -1 when there are no saves.

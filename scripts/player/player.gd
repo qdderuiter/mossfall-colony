@@ -13,6 +13,7 @@ signal fish_caught(item: String, cm: int, first: bool)  # a fish was landed: the
 ## PLACING: a building is chosen and follows the cursor.
 enum BuildState { NONE, MENU, PLACING }
 
+const CRATE := preload("res://scripts/buildings/crate.gd")
 const SPEED := 240.0
 const ACCEL := 1800.0
 const SLOW_SPEED := 96.0  # px/s while the slow-walk key is held: under Fauna.FAST_SPEED, so animals stay
@@ -459,11 +460,31 @@ func _release_cast() -> void:
 	message.emit("Line cast")
 
 
+## Quick-stacks matching items from the bag into crates and silos within 3 cells.
+func quick_stack() -> int:
+	if world == null:
+		return 0
+	var moved: int = CRATE.quick_stack_nearby(self)
+	if moved > 0:
+		message.emit("Quick-stacked %d items" % moved)
+	else:
+		var here: Array[Vector2i] = [world.cell_of(global_position)]
+		var has_nearby := false
+		for b: Building in Logistics.build_storages(world, here):
+			if Logistics.cell_gap(here, b.cells()) <= CRATE.QUICK_STACK_RANGE:
+				has_nearby = true
+				break
+		message.emit("Nothing matched nearby storage" if has_nearby else "No crate or silo within %d cells" % CRATE.QUICK_STACK_RANGE)
+	return moved
+
+
 func _process_normal(delta: float) -> void:
 	if panel_machine != null:
 		return
 	if Input.is_action_just_pressed(_prefix + "scan"):
 		trigger_scan()
+	if Input.is_action_just_pressed(_prefix + "quick_stack"):
+		quick_stack()
 	if fishing.is_charging():
 		mine_progress = 0.0
 		if not Input.is_action_pressed(_prefix + "fish"):

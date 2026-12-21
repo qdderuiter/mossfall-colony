@@ -1,15 +1,23 @@
 extends Control
 ## Pick a preset colonist, then launch into the game.
 
-const GAME := "res://scenes/main.tscn"
+const OPTIONS := "res://scenes/menu/game_options.tscn"
 const MENU := "res://scenes/menu/main_menu.tscn"
 
 var cards: Array[CharacterCard] = []
 var selected: CharacterCard
 var launch_button: NeonButton
 var name_input: LineEdit
+var colony_name_input: LineEdit
+var colony_flag_view: ColonyFlagView
+var colony_dice_button: Button
+var colony_emblem_button: Button
+var colony_palette_button: Button
 var _row: HBoxContainer
 var _name_edited := false
+var _colony_emblem := 0
+var _colony_palette := 0
+var _colony_suggest_idx := 0
 
 
 func _ready() -> void:
@@ -20,7 +28,7 @@ func _ready() -> void:
 	var header := VBoxContainer.new()
 	header.position = Vector2(110, 70)
 	header.add_theme_constant_override("separation", 2)
-	header.add_child(MenuTheme.label("SINGLE PLAYER  //  STEP 1 OF 1", 14, MenuTheme.TEAL, 6))
+	header.add_child(MenuTheme.label("SINGLE PLAYER  //  STEP 1 OF 2", 14, MenuTheme.TEAL, 6))
 	header.add_child(MenuTheme.label("CHOOSE YOUR COLONIST", 48, MenuTheme.TEXT, 6, 0.5))
 	header.add_child(MenuTheme.label("Who steps out of the lander first? Roles are just for show in the prototype.", 16, MenuTheme.DIM, 1))
 	add_child(header)
@@ -45,16 +53,17 @@ func _ready() -> void:
 	name_panel.grow_horizontal = GROW_DIRECTION_BOTH
 	name_panel.grow_vertical = GROW_DIRECTION_BEGIN
 	name_panel.position = Vector2(0, -104)
+	name_panel.position.x = -36  # shift slightly left to balance wider LAUNCH AS label on the right
 	var name_bar := HBoxContainer.new()
-	name_bar.add_theme_constant_override("separation", 12)
+	name_bar.add_theme_constant_override("separation", 8)
 	name_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	name_bar.add_child(MenuTheme.label("NAME", 14, MenuTheme.TEAL, 4))
+	name_bar.add_child(MenuTheme.label("NAME", 13, MenuTheme.TEAL, 3))
 	name_input = LineEdit.new()
 	name_input.name = "ColonistNameInput"
 	name_input.max_length = Characters.MAX_NAME_LEN
 	name_input.placeholder_text = "Colonist name"
-	name_input.custom_minimum_size = Vector2(220, 38)
-	name_input.add_theme_font_size_override("font_size", 18)
+	name_input.custom_minimum_size = Vector2(140, 36)
+	name_input.add_theme_font_size_override("font_size", 16)
 	name_input.add_theme_color_override("font_color", MenuTheme.TEXT)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.06, 0.09, 0.14, 0.92)
@@ -75,6 +84,43 @@ func _ready() -> void:
 	name_input.focus_entered.connect(func() -> void: GameSession.typing = true)
 	name_input.focus_exited.connect(func() -> void: GameSession.typing = false)
 	name_bar.add_child(name_input)
+	name_bar.add_child(MenuTheme.label("·", 16, MenuTheme.DIM, 0))
+	_colony_emblem = GameSession.colony_emblem
+	_colony_palette = GameSession.colony_palette
+	colony_flag_view = ColonyFlagView.new(_colony_emblem, _colony_palette, Vector2(36, 24))
+	colony_flag_view.name = "ColonyFlagPreview"
+	colony_flag_view.size_flags_vertical = SIZE_SHRINK_CENTER
+	name_bar.add_child(colony_flag_view)
+	name_bar.add_child(MenuTheme.label("COLONY", 13, MenuTheme.TEAL, 3))
+	colony_name_input = LineEdit.new()
+	colony_name_input.name = "ColonyNameInput"
+	colony_name_input.max_length = ColonyIdentity.MAX_NAME_LEN
+	colony_name_input.placeholder_text = ColonyIdentity.DEFAULT_NAME
+	colony_name_input.text = GameSession.colony_name
+	colony_name_input.custom_minimum_size = Vector2(170, 36)
+	colony_name_input.add_theme_font_size_override("font_size", 16)
+	colony_name_input.add_theme_color_override("font_color", MenuTheme.TEXT)
+	colony_name_input.add_theme_stylebox_override("normal", box)
+	colony_name_input.add_theme_stylebox_override("focus", box_focus)
+	colony_name_input.text_submitted.connect(func(_t: String) -> void: colony_name_input.release_focus())
+	colony_name_input.focus_entered.connect(func() -> void: GameSession.typing = true)
+	colony_name_input.focus_exited.connect(func() -> void: GameSession.typing = false)
+	name_bar.add_child(colony_name_input)
+	colony_dice_button = _make_small_button("DICE", "Suggest next colony name", box, box_focus)
+	colony_dice_button.name = "ColonyDiceButton"
+	colony_dice_button.custom_minimum_size = Vector2(54, 36)
+	colony_dice_button.pressed.connect(_on_colony_dice)
+	name_bar.add_child(colony_dice_button)
+	colony_emblem_button = _make_small_button(ColonyIdentity.emblem_label(_colony_emblem).to_upper(), "Next flag emblem", box, box_focus)
+	colony_emblem_button.name = "ColonyEmblemButton"
+	colony_emblem_button.custom_minimum_size = Vector2(82, 36)
+	colony_emblem_button.pressed.connect(_on_colony_next_emblem)
+	name_bar.add_child(colony_emblem_button)
+	colony_palette_button = _make_small_button(str(ColonyIdentity.palette_at(_colony_palette)["name"]).to_upper(), "Next flag colours", box, box_focus)
+	colony_palette_button.name = "ColonyPaletteButton"
+	colony_palette_button.custom_minimum_size = Vector2(82, 36)
+	colony_palette_button.pressed.connect(_on_colony_next_palette)
+	name_bar.add_child(colony_palette_button)
 	name_panel.add_child(name_bar)
 	add_child(name_panel)
 
@@ -148,11 +194,49 @@ func _on_card_pressed(card: CharacterCard) -> void:
 		_select(card)
 
 
+func _make_small_button(label_text: String, tip: String, normal: StyleBoxFlat, focus: StyleBoxFlat) -> Button:
+	var btn := Button.new()
+	btn.text = label_text
+	btn.tooltip_text = tip
+	btn.custom_minimum_size = Vector2(58, 38)
+	btn.add_theme_font_size_override("font_size", 13)
+	btn.add_theme_color_override("font_color", MenuTheme.SUN)
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", focus)
+	btn.add_theme_stylebox_override("focus", focus)
+	btn.add_theme_stylebox_override("pressed", focus)
+	return btn
+
+
+func _on_colony_dice() -> void:
+	_colony_suggest_idx = posmod(_colony_suggest_idx + 1, ColonyIdentity.NAMES.size())
+	if colony_name_input != null:
+		colony_name_input.text = ColonyIdentity.suggest_name(_colony_suggest_idx)
+
+
+func _on_colony_next_emblem() -> void:
+	_colony_emblem = posmod(_colony_emblem + 1, ColonyIdentity.EMBLEMS.size())
+	if colony_flag_view != null:
+		colony_flag_view.emblem = _colony_emblem
+	if colony_emblem_button != null:
+		colony_emblem_button.text = ColonyIdentity.emblem_label(_colony_emblem).to_upper()
+
+
+func _on_colony_next_palette() -> void:
+	_colony_palette = posmod(_colony_palette + 1, ColonyIdentity.PALETTES.size())
+	if colony_flag_view != null:
+		colony_flag_view.palette = _colony_palette
+	if colony_palette_button != null:
+		colony_palette_button.text = str(ColonyIdentity.palette_at(_colony_palette)["name"]).to_upper()
+
+
 func launch() -> void:
 	GameSession.typing = false
 	GameSession.set_character(1, selected.character.id)
 	GameSession.set_character_name(1, name_input.text if name_input != null else "")
-	Transition.go(self, GAME)
+	var raw_colony := colony_name_input.text if colony_name_input != null else ColonyIdentity.DEFAULT_NAME
+	GameSession.set_colony_identity(raw_colony, _colony_emblem, _colony_palette)
+	Transition.go(self, OPTIONS)
 
 
 func _on_back() -> void:
@@ -164,6 +248,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		if name_input != null and name_input.has_focus():
 			name_input.release_focus()
+			get_viewport().set_input_as_handled()
+			return
+		if colony_name_input != null and colony_name_input.has_focus():
+			colony_name_input.release_focus()
 			get_viewport().set_input_as_handled()
 			return
 		_on_back()

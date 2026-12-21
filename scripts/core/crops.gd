@@ -18,11 +18,12 @@ const BLOOM_MULT := 1.25  # growth during a jungle bloom (domes use the larger W
 
 
 ## Growth speed for one moment: `zone_mult` is the plot's own bonus, the others are event strengths 0..1.
-## Any dust storm pauses growth. Rain uses the Weather "grow" value its HUD line promises.
-static func growth_rate(zone_mult: float, bloom: float, rain: float, storm: float) -> float:
+## Any dust storm pauses growth. Rain uses the Weather "grow" value its HUD line promises. `season` is the
+## season's own multiplier (see Seasons.grow_mult_now).
+static func growth_rate(zone_mult: float, bloom: float, rain: float, storm: float, season := 1.0) -> float:
 	if storm > 0.0:
 		return 0.0
-	return zone_mult * lerpf(1.0, BLOOM_MULT, bloom) * lerpf(1.0, float(Weather.EVENTS.rain.grow), rain)
+	return zone_mult * season * lerpf(1.0, BLOOM_MULT, bloom) * lerpf(1.0, float(Weather.EVENTS.rain.grow), rain)
 
 
 ## The seed item picking the wild plant `item` also gives, "" for none.

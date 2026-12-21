@@ -3,11 +3,24 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> bool:
+	_test_intro_cues()
 	await _test_adaptive_audio()
 	await _test_ui_and_machine_sfx()
 	await _test_water_wave_ambience()
 	await _test_soft_footsteps()
 	return true
+
+
+func _test_intro_cues() -> void:
+	var sheet := FileAccess.get_file_as_string("res://docs/art-direction/intro-cinematic.md")
+	var credits := FileAccess.get_file_as_string("res://docs/audio-credits.md")
+	# Timeline owns retriggers. A looping clip would spill into the next shot or gameplay.
+	for cue: String in ["flight", "score", "impact", "hatch"]:
+		var filename := "intro_%s.ogg" % cue
+		var stream := load("res://assets/audio/" + filename) as AudioStreamOggVorbis
+		check(stream != null and stream.get_length() > 0.0 and not stream.loop
+			and sheet.contains(filename) and credits.contains(filename),
+			"audio: %s loads once and appears in the cue sheet and credits (#314)" % filename)
 
 
 ## Adaptive 5-layer ambience, 3 s <= -3 dB crossfades, generative music, 4 audio buses/sliders, CC0 credits, < 1 ms/frame (#216).
