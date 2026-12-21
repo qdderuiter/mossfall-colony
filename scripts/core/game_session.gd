@@ -7,6 +7,11 @@ static var character_ids: Array[String] = []
 ## Custom display name per player (index 0 is player 1); empty uses the preset's first name (#478).
 static var character_names: Array[String] = []
 
+## Colony identity chosen at new game or updated in the pause menu (#245).
+static var colony_name: String = ColonyIdentity.DEFAULT_NAME
+static var colony_emblem: int = 0
+static var colony_palette: int = 0
+
 ## Save data (see SaveSystem) the next run should start from. The menus fill it, `main.gd` consumes and clears it.
 static var pending_load: Dictionary = {}
 
@@ -44,3 +49,20 @@ static func character_for(player_index: int) -> Dictionary:
 	if player_index - 1 < character_ids.size():
 		return Characters.by_id(character_ids[player_index - 1])
 	return Characters.PRESETS[(player_index - 1) % Characters.PRESETS.size()]
+
+
+static func set_colony_identity(p_name: String, p_emblem: int, p_palette: int) -> void:
+	var norm := ColonyIdentity.normalize({"name": p_name, "emblem": p_emblem, "palette": p_palette})
+	colony_name = str(norm["name"])
+	colony_emblem = int(norm["emblem"])
+	colony_palette = int(norm["palette"])
+
+
+static func colony_identity() -> Dictionary:
+	return {"name": colony_name, "emblem": colony_emblem, "palette": colony_palette}
+
+
+static func reset_colony_identity() -> void:
+	colony_name = ColonyIdentity.DEFAULT_NAME
+	colony_emblem = 0
+	colony_palette = 0

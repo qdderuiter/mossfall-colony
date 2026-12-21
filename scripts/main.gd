@@ -48,10 +48,13 @@ func _ready() -> void:
 	world.objects_parent = objects
 	world.build(gen)
 	if save.is_empty():
+		var cid := GameSession.colony_identity()
+		world.set_colony_identity(str(cid["name"]), int(cid["emblem"]), int(cid["palette"]))
 		world.place_building("crash_pod", gen.spawn_cell)  # a save already holds the pod
 		world.daily.place_board()
 	else:
 		world.restore(save.world)
+		GameSession.set_colony_identity(world.colony_name, world.colony_emblem, world.colony_palette)
 		GameClock.sync_day()
 	$Terrain.add_child(world.terrain_view)
 	light = WorldLight.new()
@@ -218,7 +221,9 @@ func save_data() -> Dictionary:
 	return {"world": world.snapshot(), "players": list, "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
 		"summary": {"day": GameClock.day_number(),
 		"minutes": GameClock.minutes_of_day(), "buildings": world.buildings.size(),
-		"settlers": world.colony.settlers.size()}}
+		"settlers": world.colony.settlers.size(),
+		"colony_name": world.colony_name,
+		"colony_flag": {"emblem": world.colony_emblem, "palette": world.colony_palette}}}
 
 
 ## Writes the run into `slot` and tells the player.
