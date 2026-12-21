@@ -240,11 +240,23 @@ func _build_card() -> void:
 	id_row.add_child(flag_view)
 	var id_col := VBoxContainer.new()
 	id_col.add_theme_constant_override("separation", 0)
+	id_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var name_lbl := MenuTheme.label(world.colony_name, 22, MenuTheme.TEXT, 2, 0.3)
 	name_lbl.name = "CardColonyName"
 	id_col.add_child(name_lbl)
 	id_col.add_child(MenuTheme.label("DAY %d  ·  %02d:%02d" % [GameClock.day_number(), minutes / 60, minutes % 60], 16, MenuTheme.SUN, 3, 0.3))
 	id_row.add_child(id_col)
+	var edit_btn := Button.new()
+	edit_btn.name = "CardColonyEditButton"
+	edit_btn.text = "BANNER"
+	edit_btn.tooltip_text = "Colony name, emblem & colours"
+	edit_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	edit_btn.custom_minimum_size = Vector2(72, 32)
+	edit_btn.add_theme_font_size_override("font_size", 12)
+	edit_btn.pressed.connect(func() -> void:
+		Sfx.trigger("ui_click")
+		_show_colony_editor())
+	id_row.add_child(edit_btn)
 	box.add_child(id_row)
 	var sky := Control.new()
 	sky.custom_minimum_size = Vector2(0, SKY_HEIGHT)
@@ -261,7 +273,6 @@ func _build_card() -> void:
 		supply += b.power_output()
 		demand += b.power_use()
 	box.add_child(_stat_row("Power", "%d / %d" % [roundi(supply), roundi(demand)], MenuTheme.BADGE_COLORS[1]))
-	_add_button("COLONY BANNER", _show_colony_editor, box).subtitle = "Name, emblem & colours"
 	_add_button("WORK", _open_work, box)
 	_card.add_child(box)
 
