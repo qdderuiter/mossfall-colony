@@ -260,6 +260,7 @@ func _process(delta: float) -> void:
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
+		terrain_view.set_season_tint(Seasons.tint_now())
 
 
 ## Gifts ({item: count}, goal rewards and festival treats) go into the crash pod, or onto the ground beside it when it is full.
