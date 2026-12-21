@@ -42,6 +42,7 @@ func _ready() -> void:
 	GameSession.pending_load = {}
 	GameSession.menu_open = false
 	GameClock.elapsed = 0.0
+	GameClock.clear_speed_overrides()  # a seated player's 4x must not outlive the scene it was set in
 	GameClock.set_speed_index(1)
 	var run_seed := world_seed if world_seed != 0 else GameSession.world_seed
 	var s := int(save.world.seed) if not save.is_empty() else (run_seed if run_seed != 0 else randi())

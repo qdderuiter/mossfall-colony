@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	print("Sit on benches")
 	await _test_sit()
+	await _test_reload_while_seated()
 	return true
 
 
@@ -152,3 +153,24 @@ func _test_sit() -> void:
 func _set_hour(day: int, hour: float) -> void:
 	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
 	GameClock.sync_day()
+
+
+## Loading a save while seated frees the old Player without stand(); the new run must start at normal speed.
+func _test_reload_while_seated() -> void:
+	var old_run := await _fresh_run()
+	var old_world: World = old_run.world
+	var old_player := old_run.camera.player as Player
+	_set_hour(1, 18.0)
+	GameClock.set_speed_index(1)
+	var bench := old_world.place_building("bench", _spot_near(old_world, "bench", old_world.gen.spawn_cell + Vector2i(3, 0))) as Decor
+	bench.interact(old_player)
+	var seated_speed := GameClock.speed()
+	old_run.queue_free()
+	await get_tree().process_frame
+	var new_run := await _fresh_run()
+	GameClock.set_speed_index(1)
+	check(is_equal_approx(seated_speed, Player.SIT_TIME_SCALE) and is_equal_approx(GameClock.speed(), 1.0),
+		"a new run after loading while seated starts at normal speed (seated=%.1f new=%.1f)" % [seated_speed, GameClock.speed()])
+	GameClock.set_speed_index(0)
+	new_run.queue_free()
+	await get_tree().process_frame
