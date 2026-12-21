@@ -1065,16 +1065,17 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var q_lines := m.queue_lines()
 	var q_extra := (q_lines.size() + 1) * 20.0 if not q_lines.is_empty() else 20.0
 	var rows := list.size() + (1 if locked > 0 else 0)
+	var crystal_extra := 22.0
 	var box := Rect2(Vector2(16.0 if pi == 0 else view.x - PANEL_W - 16.0, view.y * 0.5 - 140.0),
-		Vector2(PANEL_W, 106.0 + rows * PANEL_ROW + 28.0 + q_extra))
+		Vector2(PANEL_W, 106.0 + rows * PANEL_ROW + 28.0 + q_extra + crystal_extra))
 	_panel.draw_style_box(_glass(12, 0.85, p.accent_color * Color(1, 1, 1, 0.5)), box)
 	var x := box.position.x + 16.0
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
 	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick · Space choose", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick · Space choose · Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 14.0
-	_panel.draw_string(font, Vector2(x, y), "F +1 · Shift+F +10 · X clears queue · Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), "F +1 · Shift+F +10 · C crystal · X clears queue", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]
@@ -1092,7 +1093,23 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 		y += 20.0
 	if q_lines.is_empty():
 		_panel.draw_string(font, Vector2(x, y), "Queue: empty", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
+		y += 20.0
+	_draw_machine_crystal_line(font, x, y, m, p)
 	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running") + ("   " + m.tended_text() if m.tended_text() != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
+
+
+## Draws the machine panel's tuning crystal slot status and effect line (#243).
+func _draw_machine_crystal_line(font: Font, x: float, y: float, m: Machine, p: Player) -> void:
+	if m.crystal != "":
+		var text := "Crystal: %s (%s) · C remove" % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
+		_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Items.item_color(m.crystal))
+		return
+	for c: String in Items.CRYSTALS:
+		if p.inventory.count(c) > 0:
+			var text := "Crystal: empty · C slot %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)]
+			_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.85, 0.92, 1.0, 0.85))
+			return
+	_panel.draw_string(font, Vector2(x, y), "Crystal: empty (meteors / crystal rocks)", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
 
 
 ## "No input", "Output full" or "Low power" over each idle machine, suppressed when covered by a lamp or inspector (#495).
