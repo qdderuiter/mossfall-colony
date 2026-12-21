@@ -78,7 +78,7 @@ So the simulation repeats itself only when every frame has the same length. Lock
 
 - **Input:** `player.gd` reads devices directly: movement through the local camera (`:193`), Shift (`:411`, `:711`, `:771`, `:952`) and the mouse for player 1 only (`:819`). #587 puts one input frame per player in between.
 - **One player's menu stops everyone on that machine:** `GameSession.menu_open`, `typing` and `map_open` are static (`player.gd:150`). On the host, that would freeze the remote player too. #596.
-- **The HUD belongs to `players[0]`** (`scripts/ui/hud.gd`, about 15 places); mailbox and bulletin board react to player 1 only. #597.
+- **The HUD belongs to `players[0]`** (`scripts/ui/hud.gd`, 23 `players[0]` references on `7d4feb18`); mailbox and bulletin board react to player 1 only. #597.
 
 ### UI that writes to the world directly
 
@@ -153,7 +153,7 @@ One client, 30 seconds per run, movers at 20 Hz, buildings and clock at 2 Hz. "W
 Rewrite these with tests rather than copying them:
 
 - the packed mover record of 7 bytes: `u16` id, `u16` x and y in quarter pixels (256 cells x 64 px x 4 fits exactly), `u8` flags. It is sent until 5 ticks after the last movement, with a full list every 20 ticks;
-- the changed-field comparison of `Building.to_save()` that leaves out `timer`, `progress`, `starve_timer`, `charge` and `left`;
+- the changed-field comparison of `Building.to_save()` (`CLOCKS` at `tests/spike/net_spike.gd:19` and the pass at `:316` on `spike/522-online-coop`; `Building.to_save()` itself leaves nothing out) that skips `timer`, `progress`, `starve_timer`, `charge` and `left`;
 - the version handshake and the zstd snapshot built from `save_data()`;
 - calling `World.hit_deposit` on the client for each deposit event, so map and views update through the existing code;
 - the two-process test, where the host starts its own client on 127.0.0.1.
@@ -246,9 +246,9 @@ That is 3 small, 11 medium and 3 large tickets. The longest chain to a playable 
 
 ### Decisions for the owner
 
-| Decision | Recommendation | Blocks |
-|---|---|---|
-| New save key for players who left | Yes; old saves keep loading | #588 |
-| Online pause: your menu stops only you, the pause key stops both | Yes | #596 |
-| Random install id stored in the host's save | Yes; it holds nothing personal | #599 |
-| Steamworks account, $100 fee, GodotSteam dependency | Decide after #602 and a test on app ID 480 | #603 |
+| Decision | Recommendation | Owner answer (2026-12-21) | Blocks |
+|---|---|---|---|
+| New save key for players who left | Yes; old saves keep loading | Yes, add it | #588 |
+| Online pause: your menu stops only you, the pause key stops both | Yes | Yes, as planned | #596 |
+| Random install id stored in the host's save | Yes; it holds nothing personal | Yes, a random id | #599 |
+| Steamworks account, $100 fee, GodotSteam dependency | Decide after #602 and a test on app ID 480 | Yes, plan it for later | #603 |
