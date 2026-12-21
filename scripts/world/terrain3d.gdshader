@@ -107,11 +107,17 @@ vec3 land_color(vec2 cell, vec4 lw, float wet) {
 	meadow = mix(meadow, vec3(0.80, 0.86, 0.95), flower * 0.15);
 
 	// Jungle: layered canopy, dark gaps between lit crowns.
+	// Soften the teal moss tint and high-contrast canopy mottling smoothly into the local meadow
+	// across the feathered edge so no dark or hard teal-to-green band remains.
+	float jungle_core = smoothstep(0.32, 0.92, lw.g);
 	float crowns = fbm(cell * 0.9 + 11.0, 4);
-	vec3 jungle = mix(JUNGLE_DEEP, JUNGLE_MID, smoothstep(0.35, 0.55, crowns));
-	jungle = mix(jungle, JUNGLE_TOP, smoothstep(0.58, 0.75, crowns) * 0.8);
-	jungle = mix(jungle, vec3(0.10, 0.40, 0.42), smoothstep(0.55, 0.75, big) * 0.35);  // teal moss
-	jungle *= 0.9 + 0.16 * fine + 0.1 * grain;
+	float soft_crowns = mix(0.52, crowns, mix(0.35, 1.0, jungle_core));
+	vec3 jungle = mix(JUNGLE_DEEP, JUNGLE_MID, smoothstep(0.35, 0.55, soft_crowns));
+	jungle = mix(jungle, JUNGLE_TOP, smoothstep(0.58, 0.75, soft_crowns) * 0.8 * mix(0.25, 1.0, jungle_core));
+	jungle = mix(jungle, vec3(0.10, 0.40, 0.42), smoothstep(0.55, 0.75, big) * 0.35 * jungle_core);  // teal moss
+	jungle = mix(meadow, jungle, smoothstep(0.12, 0.82, lw.g));
+	float j_grain = mix(0.02, 0.16, jungle_core);
+	jungle *= mix(0.985, 0.9, jungle_core) + j_grain * fine + mix(0.02, 0.1, jungle_core) * grain;
 
 	// Highlands: pale gold haze with mint lichen and soft rock strata.
 	float strata = sin((cell.y + mid * 6.0) * 1.7) * 0.5 + 0.5;
@@ -316,6 +322,52 @@ float cloud_mask(vec2 p_m, float t) {
 	return smoothstep(0.35, 1.5, s);
 }
 
+void accum_jp(vec2 uv, float weight, inout float sum_g, inout float sum_w) {
+	vec4 s = texture(land_tex, uv);
+	float s_jp = s.r + s.g;
+	if (s_jp > 0.001) {
+		float ww = weight * s_jp;
+		sum_g += (s.g / s_jp) * ww;
+		sum_w += ww;
+	}
+}
+
+// Feathers the jungle-to-plains weight split with an organic noise warp and soft multi-tap filter,
+// keeping shore (lw.a), highlands (lw.b), and total meadow+jungle mass unchanged.
+vec4 feather_jungle_edge(vec2 cell, vec2 wuv, vec4 lw) {
+	float jp = lw.r + lw.g;
+	if (jp < 0.001) {
+		return lw;
+	}
+	float inv_map = 1.0 / map_cells;
+	vec2 jp_warp = (vec2(fbm(cell * 0.11 + 19.3, 3), fbm(cell * 0.11 + 57.1, 3)) - 0.5) * 4.6;
+	jp_warp += (vec2(fbm(cell * 0.36 + 73.1, 2), fbm(cell * 0.36 + 109.7, 2)) - 0.5) * 1.6;
+	vec2 base_uv = wuv + jp_warp * inv_map;
+	float sum_g = 0.0;
+	float sum_w = 0.0;
+	accum_jp(base_uv, 0.20, sum_g, sum_w);
+	accum_jp(base_uv + vec2(3.0, 0.0) * inv_map, 0.12, sum_g, sum_w);
+	accum_jp(base_uv + vec2(-3.0, 0.0) * inv_map, 0.12, sum_g, sum_w);
+	accum_jp(base_uv + vec2(0.0, 3.0) * inv_map, 0.12, sum_g, sum_w);
+	accum_jp(base_uv + vec2(0.0, -3.0) * inv_map, 0.12, sum_g, sum_w);
+	accum_jp(base_uv + vec2(3.8, 3.8) * inv_map, 0.08, sum_g, sum_w);
+	accum_jp(base_uv + vec2(-3.8, 3.8) * inv_map, 0.08, sum_g, sum_w);
+	accum_jp(base_uv + vec2(3.8, -3.8) * inv_map, 0.08, sum_g, sum_w);
+	accum_jp(base_uv + vec2(-3.8, -3.8) * inv_map, 0.08, sum_g, sum_w);
+	float j_raw = (sum_w > 0.001) ? (sum_g / sum_w) : (lw.g / jp);
+	if (j_raw <= 0.001 || j_raw >= 0.999) {
+		lw.g = jp * j_raw;
+		lw.r = jp - lw.g;
+		return lw;
+	}
+	float dapple = (fbm(cell * 0.26 + 29.0, 3) - 0.5) * 0.7 + (fbm(cell * 0.62 + 61.0, 3) - 0.5) * 0.3;
+	float edge_band = 4.0 * j_raw * (1.0 - j_raw);
+	float j_soft = smoothstep(0.0, 1.0, clamp(j_raw + dapple * 0.52 * edge_band, 0.0, 1.0));
+	lw.g = jp * j_soft;
+	lw.r = jp - lw.g;
+	return lw;
+}
+
 void vertex() {
 	v_cell = UV * map_cells;
 	VERTEX.y = surface_height(v_cell);
@@ -329,6 +381,7 @@ void fragment() {
 
 	vec4 lw = texture(land_tex, wuv);
 	lw /= max(lw.r + lw.g + lw.b + lw.a, 0.001);
+	lw = feather_jungle_edge(cell, wuv, lw);
 	float grassy = lw.a * 0.2;
 	lw.a -= grassy;
 	lw.r += grassy;
