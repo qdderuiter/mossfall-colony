@@ -9,10 +9,16 @@ const SETTLE_FRAMES := 90  # process frames for the camera's smooth zoom and the
 const LEAVE_FRAMES := 110  # process frames the leave button is held: past Coop.LEAVE_HOLD at 60 fps
 const MIN_MOVE_PX := 2.0  # a held key that drives a player moves them at least this far
 const STOCK := 5  # items the leaving player carries
+const FILL := 100000  # more units than any store holds, so nothing else fits
+const DUSK_HOUR := 18.0  # sitting down at this hour passes time at 4x
 
 
 func run() -> bool:
 	await _test_local_coop()
+	await _test_leave_while_seated()
+	await _test_left_player_in_save()
+	await _test_save_without_left_players()
+	await _test_input_frames()
 	return true
 
 
@@ -164,6 +170,99 @@ func _test_local_coop() -> void:
 	_clear_test_saves()
 
 
+## #588: a player who leaves from their seat lets go of the 4x they held on the clock.
+func _test_leave_while_seated() -> void:
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)
+	GameClock.elapsed = (DUSK_HOUR / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var p2 := await _join_with_keys(main)
+	var world: World = main.world
+	var bench := world.place_building("bench", _spot_near(world, "bench", world.cell_of(p2.global_position))) as Decor
+	bench.interact(p2)
+	var seated := GameClock.speed()
+	await _leave_from_pause_menu(main)
+	check(is_equal_approx(seated, Player.SIT_TIME_SCALE) and main.coop.player(2) == null and is_equal_approx(GameClock.speed(), 1.0),
+		"player 2 leaving through the pause menu while seated at 18:00 puts time back at 1x (seated=%.1f left=%.1f)" % [seated, GameClock.speed()])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #588: a save made after player 2 left still holds them, so they rejoin the loaded run as themselves.
+func _test_left_player_in_save() -> void:
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var p2 := await _join_with_keys(main)
+	var chosen: String = GameSession.character_for(2).id
+	p2.colonist_name = "Juniper"
+	p2.wear("boots", 1)
+	(main.world as World).find_building(Coop.POD_ID).storage.add("regolith", FILL)  # the only store there is
+	p2.inventory.add("glass", STOCK)
+	await _leave_from_pause_menu(main)
+	main.save_to(SAVE_SLOT)
+	main.queue_free()
+	await get_tree().process_frame
+
+	GameSession.character_ids.clear()  # a restarted game remembers no choices
+	GameSession.character_names.clear()
+	GameSession.pending_load = SaveSystem.read(SAVE_SLOT)
+	var loaded := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var away: bool = loaded.coop.player(2) == null
+	await _tap(_key(KEY_ENTER))
+	var back: Player = loaded.coop.player(2)
+	check(away and back != null and back.colonist_name == "Juniper" and int(back.gear.boots) == 1 and back.inventory.count("glass") == STOCK
+		and GameSession.character_for(2).id == chosen and back.suit_color == Characters.by_id(chosen).suit,
+		"player 2 left, the run was saved and loaded: rejoining brings back their name, look, gear and the items storage had no room for")
+	var resaved: Dictionary = loaded.save_data()
+	check((resaved.players as Array).size() == 2 and (resaved.left_players as Dictionary).is_empty(),
+		"a player who rejoined is saved as present, not also as left")
+	loaded.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
+
+
+## #588: saves from before `left_players` load as they did: whoever was present is back, and the free slot picks a colonist.
+func _test_save_without_left_players() -> void:
+	var main := await _fresh_run()
+	var p1: Player = main.coop.player(1)
+	p1.inventory.add("glass", STOCK)
+	var old: Dictionary = main.save_data()
+	old.erase("left_players")
+	SaveSystem.write(SAVE_SLOT, old)
+	main.queue_free()
+	await get_tree().process_frame
+	var data := SaveSystem.read(SAVE_SLOT)
+	GameSession.pending_load = data
+	var loaded := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var host: Player = loaded.coop.player(1)
+	var host_back: bool = host != null and host.inventory.count("glass") == STOCK and loaded.coop.players().size() == 1
+	await _tap(_key(KEY_ENTER))
+	check(not data.has("left_players") and host_back and loaded.coop.picker_index == 2,
+		"a save from before players who left were kept still loads, and player 2 picks a colonist")
+	loaded.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
+
+
+## Player 2 joins on the arrow keys, one preset past the one first shown.
+func _join_with_keys(main: Node) -> Player:
+	await _tap(_key(KEY_ENTER))
+	await _tap(_key(KEY_RIGHT))
+	await _tap(_key(KEY_ENTER))
+	return main.coop.player(2)
+
+
+## Player 1 presses Esc and picks the leave button for player 2.
+func _leave_from_pause_menu(main: Node) -> void:
+	await _tap(_key(KEY_ESCAPE))
+	for b: Button in main.pause_menu.panel.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text == PauseMenu.LEAVE_TEXT:
+			b.pressed.emit()
+			break
+	await get_tree().process_frame
+
+
 ## Player 2 is in the run with preset `id`, within Coop.SPAWN_CELLS cells of player 1.
 func _joined_near(world: World, p1: Player, p2: Player, id: String) -> bool:
 	if p2 == null:
@@ -224,3 +323,78 @@ func _hold(event: InputEvent, frames: int, physics := false) -> void:
 func _frames(n: int, physics := false) -> void:
 	for i in n:
 		await (get_tree().physics_frame if physics else get_tree().process_frame)
+
+
+func _test_input_frames() -> void:
+	print("Per-player input frames")
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var coop: Coop = main.coop
+	coop.join(InputSetup.KEYS_RIGHT)
+	coop.finish_join(coop.overlay.picker_choice())
+	var p1 := coop.player(1)
+	var p2 := coop.player(2)
+	var world: World = main.world
+	var start := _find_block(world, world.cell_of(p1.global_position), 4, 4)
+	p2.global_position = world.center_of(start)
+	p1.global_position = world.center_of(start + Vector2i(0, 3))
+	p2.velocity = Vector2.ZERO
+	p1.velocity = Vector2.ZERO
+	var frame := PlayerInput.new()
+	frame.pressed.append("build")
+	p2.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var edge_opened := p2.build_state == Player.BuildState.MENU and p1.build_state == Player.BuildState.NONE
+	p2.close_build()
+	var crate_cell := start + Vector2i(2, 1)
+	var crate := world.place_building("crate", crate_cell) as Building
+	var other := world.place_building("crate", start + Vector2i(3, 1)) as Building
+	p2.start_painting("ff0000")
+	frame = PlayerInput.new()
+	frame.cursor_cell = crate_cell
+	frame.mouse_left_pressed = true
+	frame.shift = true
+	p2.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(edge_opened and crate.paint_color == "ff0000" and other.paint_color == "ff0000",
+		"injected pressed actions, mouse, cursor and Shift drive only player 2")
+	p2.close_build()
+	world.remove_building(crate_cell)
+	world.remove_building(start + Vector2i(3, 1))
+	var deposit_cell := world.cell_of(p2.global_position + Vector2.RIGHT * Player.REACH)
+	world.gen.deposits[deposit_cell] = {"type": "iron", "hits": 2, "size": 1, "jitter": 0}
+	p2.mine_progress = 0.999
+	var before1 := p1.global_position
+	var before2 := p2.global_position
+	frame = PlayerInput.new()
+	frame.direction = Vector2.RIGHT
+	frame.held.append("use")
+	p2.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(p2.global_position.x > before2.x and p1.global_position == before1 and world.deposit_at(deposit_cell).get("hits", 0) == 1,
+		"player 2 walks and mines one hit from an injected frame while player 1 stands still")
+	world.gen.deposits.erase(deposit_cell)
+	p2.velocity = Vector2.ZERO
+	before2 = p2.global_position
+	var cam: CameraRig = main.camera
+	var was_screen_relative := GameSettings.camera_screen_relative_move
+	GameSettings.camera_screen_relative_move = true
+	cam.yaw_deg = 0.0
+	cam.target_yaw_deg = 0.0
+	Input.action_press("p2_right")
+	frame = PlayerInput.capture(p2, "p2_", false)
+	Input.action_release("p2_right")
+	cam.yaw_deg = 90.0
+	cam.target_yaw_deg = 90.0
+	p2.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var moved := p2.global_position - before2
+	check(moved.x > 0.0 and absf(moved.y) < 0.01,
+		"an injected map-space direction stays fixed after the camera turns (%s)" % moved)
+	GameSettings.camera_screen_relative_move = was_screen_relative
+	main.queue_free()
+	await get_tree().process_frame

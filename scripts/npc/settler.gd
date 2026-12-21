@@ -63,6 +63,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if world != null and world.mirror_mode:
+		return
 	step(GameClock.scaled(delta))
 
 
