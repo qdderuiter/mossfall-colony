@@ -132,6 +132,9 @@ var _batch_cells := {}  # Vector2i chunk -> {cell: true} for the cells in that c
 var _dirty_chunks := {}  # Vector2i chunk -> true, rebuilt by _flush_chunks
 var _bulk := false  # true while setup runs: chunks are built once at the end
 var _prop_meshes := {}  # model path -> Mesh (the one mesh of a deposit model, shared by every instance)
+var _view_ppm := 0.0  # screen pixels per metre of ground, 0 until a camera was seen (every model stays near)
+var _view_fwd := Vector3.FORWARD  # ground direction the camera looks along
+var _building_lods := {}  # Building -> {near_path, far_path, group, size, is_far}: machines that have a far mesh (#351)
 var _clump_mesh: ArrayMesh  # shared by every clump, built on first use
 var _clump_mats: Array[StandardMaterial3D] = []  # one shared material per colour variant
 var _buildings := {}  # Building -> Node3D
@@ -295,7 +298,15 @@ func _set_model(cell: Vector2i, path: String) -> void:
 	var uniform := MODEL_SIZE_SCALE[clampi(size, 0, MODEL_SIZE_SCALE.size() - 1)] \
 		* (1.0 + (float((h >> 14) % 9) / 8.0 - 0.5) * 2.0 * MODEL_SCALE_JITTER)
 	var basis := Basis(Vector3.UP, float((h >> 6) % 360) * TAU / 360.0).scaled(Vector3.ONE * uniform)
-	_models[cell] = {"path": path, "xf": Transform3D(basis, Space.to_3d(px, _footprint_ground(px) - MODEL_SINK_M))}
+	var near_mesh := _prop_mesh(path)
+	var rec := {"path": path, "xf": Transform3D(basis, Space.to_3d(px, _footprint_ground(px) - MODEL_SINK_M)),
+		"far_path": LodRule.far_path(path) if near_mesh != null else "", "far": false}
+	if rec.far_path != "":
+		rec.group = LodRule.group_of(path)
+		rec.size = near_mesh.get_aabb().size
+		rec.k = LodRule.screen_px(rec.size, basis, 1.0, _view_fwd)
+		rec.far = _view_ppm > 0.0 and LodRule.next_far(rec.group, float(rec.k) * _view_ppm, false)
+	_models[cell] = rec
 	_list_cell(cell, chunk)
 	_mark_dirty(chunk)
 
@@ -335,7 +346,7 @@ func _build_batches(chunk: Vector2i) -> void:
 	var cells: Dictionary = _batch_cells.get(chunk, {})
 	for cell: Vector2i in cells:
 		if _models.has(cell):
-			var path: String = _models[cell].path
+			var path: String = _models[cell].far_path if _models[cell].far else _models[cell].path
 			if not by_model.has(path):
 				by_model[path] = []
 			by_model[path].append(_models[cell].xf)
@@ -354,6 +365,70 @@ func _build_batches(chunk: Vector2i) -> void:
 		mmi.material_override = _clump_mats[m]
 		made.append(mmi)
 	_batches[chunk] = made
+
+
+## Re-reads the camera scale once a frame. Nothing is re-checked while the zoom and yaw stay put, so a paused
+## world keeps its tiers until the player zooms (#343).
+func _follow_camera() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		set_view(LodRule.px_per_metre(cam), LodRule.view_forward(cam))
+
+
+## Tells the views how big a metre of ground is on screen (`px_per_m`) and where the camera looks (`forward`),
+## then moves every plant, rock and machine to the tier that size asks for. A no-op when the view barely changed.
+func set_view(px_per_m: float, forward: Vector3) -> void:
+	var turned := _view_fwd.angle_to(forward) > LodRule.MIN_VIEW_CHANGE
+	var zoomed := absf(px_per_m - _view_ppm) > _view_ppm * LodRule.MIN_VIEW_CHANGE
+	if not turned and not zoomed:
+		return
+	_view_ppm = px_per_m
+	_view_fwd = forward
+	for cell: Vector2i in _models:
+		var rec: Dictionary = _models[cell]
+		if rec.far_path == "":
+			continue
+		if turned:
+			rec.k = LodRule.screen_px(rec.size, (rec.xf as Transform3D).basis, 1.0, forward)
+		var far := LodRule.next_far(rec.group, float(rec.k) * px_per_m, rec.far)
+		if far != rec.far:
+			rec.far = far
+			_dirty_chunks[_chunk_of(cell)] = true
+	_flush_chunks()
+	_drop_unused_far_meshes()
+	for b: Building in _building_lods.keys():
+		if _buildings.has(b):
+			_retier_building(b)
+
+
+## Far meshes stay loaded only while an instance uses them: loading every far scene up front costs 40.5 MiB of textures.
+func _drop_unused_far_meshes() -> void:
+	var used := {}
+	for rec: Dictionary in _models.values():
+		if rec.far:
+			used[rec.far_path] = true
+	for path: String in _prop_meshes.keys():
+		if path.get_file().get_basename().ends_with(LodRule.FAR_SUFFIX) and not used.has(path):
+			_prop_meshes.erase(path)
+
+
+## True if the deposit model in `cell` currently draws its far mesh (for tests).
+func is_far_prop(cell: Vector2i) -> bool:
+	return _models.has(cell) and _models[cell].far
+
+
+## True if the machine `b` currently shows its far model (for tests).
+func is_far_building(b: Building) -> bool:
+	return _building_lods.has(b) and _building_lods[b].is_far
+
+
+## Number of far deposit meshes held in memory (for tests and the perf report).
+func far_mesh_count() -> int:
+	var total := 0
+	for path: String in _prop_meshes:
+		if path.get_file().get_basename().ends_with(LodRule.FAR_SUFFIX):
+			total += 1
+	return total
 
 
 func _make_batch(batch_name: String, mesh: Mesh, list: Array) -> MultiMeshInstance3D:
@@ -655,6 +730,21 @@ func _sync_settlers(delta: float) -> void:
 func _on_building_placed(b: Building) -> void:
 	refresh_prop(b.cell)
 	var model: String = Buildings.def(b.id).get("model", "")
+	var m := _make_building_model(b, model)
+	if m == null:
+		return
+	add_child(m)
+	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))  # the footprint centre
+	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
+	_buildings[b] = m
+	_collect_effects(b, m)
+	if b.id == "crash_pod":
+		_place_colony_banner(b)
+	_register_building_lod(b, model, m)
+
+
+## The model node of a building: the glTF at `model` ("" for the stand-ins), tinted and scaled, not yet in the tree.
+func _make_building_model(b: Building, model: String) -> Node3D:
 	var m: Node3D
 	if model != "":
 		m = ModelLoader.instance(model)
@@ -663,19 +753,73 @@ func _on_building_placed(b: Building) -> void:
 	else:
 		m = b.stopgap_model()
 	if m == null:
-		return
+		return null
 	m.name = "Building_%s_%d_%d" % [b.id, b.cell.x, b.cell.y]
 	var def := Buildings.def(b.id)
 	if def.has("tint"):
 		_tint_model(m, def.tint)
 	m.scale = def.get("model_scale", Vector3.ONE)
+	return m
+
+
+## Remembers a machine that has a far mesh, so `_apply_view` can switch it. The near model gives the bounding box.
+func _register_building_lod(b: Building, model: String, near: Node3D) -> void:
+	var far := LodRule.far_path(model)
+	if far == "":
+		return
+	_building_lods[b] = {"near_path": model, "far_path": far, "group": LodRule.group_of(model),
+		"size": LodRule.model_size(near), "is_far": false}
+	_retier_building(b)
+
+
+## Switches a machine to the tier its current on-screen height asks for.
+func _retier_building(b: Building) -> void:
+	var lod: Dictionary = _building_lods[b]
+	var m: Node3D = _buildings[b]
+	var px := LodRule.screen_px(lod.size, m.basis, _view_ppm, _view_fwd)
+	var far := _view_ppm > 0.0 and LodRule.next_far(lod.group, px, lod.is_far)
+	if far != lod.is_far:
+		_swap_building_model(b, far)
+
+
+## Replaces a machine's model by its near or far version. Lamp glow and spinner state carry over, so nothing jumps.
+func _swap_building_model(b: Building, far: bool) -> void:
+	var lod: Dictionary = _building_lods[b]
+	var m := _make_building_model(b, lod.far_path if far else lod.near_path)
+	if m == null:
+		return
+	var old: Node3D = _buildings[b]
+	var glows_before: Array = _glows.get(b, [])
+	var spinners_before: Array = _spinners.get(b, [])
+	var steam_before: Array = _steams.get(b, [])
+	remove_child(old)
 	add_child(m)
-	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))  # the footprint centre
-	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
+	m.transform = old.transform
 	_buildings[b] = m
+	_glows.erase(b)
+	_spinners.erase(b)
 	_collect_effects(b, m)
-	if b.id == "crash_pod":
-		_place_colony_banner(b)
+	_carry_effect_state(_glows.get(b, []), glows_before, ["cur", "target", "span"])
+	for g: Dictionary in _glows.get(b, []):
+		g.last = -1.0  # the new material copy has not been given the carried glow yet
+	_carry_effect_state(_spinners.get(b, []), spinners_before, ["cur", "rate"])
+	for sp: Dictionary in _spinners.get(b, []):
+		for old_sp: Dictionary in spinners_before:
+			if old_sp.name == sp.name:
+				(sp.node as Node3D).rotation = (old_sp.node as Node3D).rotation  # keep the blade angle
+	if _steams.has(b):
+		_steams[b] = steam_before
+	old.queue_free()
+	lod.is_far = far
+
+
+## Copies `keys` from the entries of `before` into the entry with the same name in `after`.
+static func _carry_effect_state(after: Array, before: Array, keys: Array[String]) -> void:
+	for entry: Dictionary in after:
+		for prev: Dictionary in before:
+			if prev.name == entry.name:
+				for key in keys:
+					entry[key] = prev[key]
 
 
 ## Stopgap look of a tier without its own model: every material but the glowing ones takes `tint`.
@@ -859,6 +1003,7 @@ func _on_building_removed(b: Building) -> void:
 	_glows.erase(b)
 	_spinners.erase(b)
 	_steams.erase(b)
+	_building_lods.erase(b)
 	refresh_prop(b.cell)
 	if _rings.has(b):
 		(_rings[b] as Node3D).queue_free()
@@ -962,6 +1107,7 @@ func _remove_colony_banner() -> void:
 
 
 func _process(delta: float) -> void:
+	_follow_camera()
 	var turn_delta := 0.0 if GameClock.is_paused() else delta  # models stop turning mid-way on pause
 	_sync_players(turn_delta)
 	_sync_settlers(turn_delta)
