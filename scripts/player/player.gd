@@ -1351,6 +1351,7 @@ func collect_pickup(item: String, count := 1) -> bool:
 
 func _spawn_pickup(item: String, at: Vector2) -> void:
 	var p := preload("res://scripts/world/pickup.gd").new()
+	p.world = world
 	p.item_id = item
 	p.global_position = at
 	get_parent().add_child(p)

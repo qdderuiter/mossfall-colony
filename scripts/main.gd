@@ -238,6 +238,8 @@ func save_data() -> Dictionary:
 
 ## Writes the run into `slot` and tells the player.
 func save_to(slot: int) -> bool:
+	if world.mirror_mode:
+		return false
 	var ok := SaveSystem.write(slot, save_data()) == OK
 	hud.show_message("Saved" if ok else "Could not save")
 	return ok
