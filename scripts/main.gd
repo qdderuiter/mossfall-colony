@@ -115,6 +115,7 @@ func _ready() -> void:
 	settler_bubbles.name = "SettlerBubbles"
 	add_child(settler_bubbles)
 	settler_bubbles.setup(world, camera, status_lamps)
+	world.colony.wishes.granted.connect(_on_wish_granted)
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera
@@ -196,6 +197,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_day_started(_day: int) -> void:
 	autosave()
+
+
+## A settler's wish came true: a thank-you bubble over them and a toast.
+func _on_wish_granted(s: Settler, w: Dictionary) -> void:
+	var thanks: String = w.thanks
+	settler_bubbles.say(s, thanks)
+	hud.show_message("%s: %s" % [s.settler_name, thanks])
 
 
 # --- Saving and loading -------------------------------------------------------
