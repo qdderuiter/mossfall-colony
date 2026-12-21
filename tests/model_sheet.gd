@@ -5,13 +5,6 @@ extends Node3D
 ## Mockup views (docs/art-direction/mockup-flow.md): `names=<asset>[,<asset>] headings=1 [pitch=0|48|90] [ground=0]` puts each asset
 ## in one row at eight headings; tools/blender/view_sheet.py renders the same frame in Blender for comparison.
 
-# Paired with the portrait palettes in tools/blender/settler_models.py.
-const SETTLERS := {
-	"settler_curls": {"suit": Color("f7e6c6"), "accent": Color("ff8027")},
-	"settler_bun": {"suit": Color("f7e6c6"), "accent": Color("348882")},
-	"settler_bob": {"suit": Color("747682"), "accent": Color("ffbd22")},
-}
-
 const GROUPS := {
 	"items": ["fishing_rod", "fishing_float", "fish_coral_flounder", "fish_silver_dart", "fish_amber_perch", "fish_reed_minnow", "fish_moon_ray", "fish_lantern_eel", "hand_scanner"],
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
@@ -59,9 +52,10 @@ func _ready() -> void:
 		names.fill("colonist")
 	else:
 		names = GROUPS[group]
-	_build_environment(args.get("time", "day") == "dusk")
 	var cols := HEADINGS if headings else mini(names.size(), 3 if group == "props" else 5)
-	var spacing := SUIT_SPACING if presets else SPACING
+	var species: bool = not names.is_empty() and names[0] in Characters.SETTLER_SPECIES
+	var spacing := SUIT_SPACING if presets or species else SPACING
+	_build_environment(args.get("time", "day") == "dusk", species)
 	if "habitat_lodge" in names or args.has("homes"):
 		spacing = HOME_SPACING
 	var rows := ceili(names.size() / float(cols))
@@ -102,7 +96,7 @@ func _ready() -> void:
 	cam.far = 200.0
 	var pitch := float(args.get("pitch", SUIT_PITCH if presets else PITCH))  # 0 = elevations, 90 = top view
 	cam.rotation_degrees = Vector3(-pitch, 0, 0)
-	cam.position = Vector3(0, 0.9 if presets else 0.5, 0) + cam.basis.z * 40.0
+	cam.position = Vector3(0, 1.1 if species else (0.9 if presets else 0.5), 0) + cam.basis.z * 40.0
 	add_child(cam)
 	cam.current = true
 	DisplayServer.window_set_size(Vector2i(1600, 900))
@@ -123,15 +117,13 @@ func _ready() -> void:
 
 
 func _path_for(n: String) -> String:
-	if n in SETTLERS and args.get("lineup") == "base":
-		return Characters.MODEL
 	if n.begins_with("pod_"):
 		return "res://assets/models/cinematic/%s.glb" % n
 	if n in GROUPS.items:
 		return "res://assets/models/items/%s.glb" % n
 	if n.begins_with("tree_") or n.begins_with("palm_"):
 		return "res://assets/models/trees/%s.glb" % n
-	if n in SETTLERS or n in ["colonist", "buddy_bot"]:
+	if n in Characters.SETTLER_SPECIES or n in ["colonist", "buddy_bot"]:
 		return "res://assets/models/characters/%s.glb" % n
 	if n in GROUPS.props or n.trim_suffix("_lod") in (GROUPS.buildings as Array):
 		return "res://assets/models/buildings/%s.glb" % n
@@ -145,8 +137,8 @@ func _post(m: Node3D, n: String) -> void:
 		_sample(m, args.anim, float(args.get("t", "0.0")))
 	if n == "buddy_bot":
 		_sample(m, args.get("anim", "happy"), float(args.get("t", "0.2")))
-	if n in SETTLERS:
-		_pose(m, SETTLERS[n], args.get("anim", "idle"), float(args.get("t", "0.2")))
+	if n in Characters.SETTLER_SPECIES:
+		_sample(m, args.get("anim", "idle"), float(args.get("t", "0.2")))
 	if n == "colonist":
 		var p: String = args.get("char", "kael")
 		_pose(m, Characters.by_id(p), args.get("anim", "idle"), float(args.get("t", "0.2")))
@@ -167,9 +159,9 @@ func _sample(m: Node3D, clip: String, seconds: float) -> void:
 		ap.pause()  # keep the requested sample through warm-up
 
 
-func _build_environment(dusk: bool) -> void:
+func _build_environment(dusk: bool, species: bool) -> void:
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-14.0 if dusk else -52.0, -135.0, 0.0)
+	sun.rotation_degrees = Vector3(-14.0 if dusk else -52.0, 45.0 if species else -135.0, 0.0)
 	sun.light_color = Color(1.0, 0.62, 0.4) if dusk else Color(1.0, 0.95, 0.85)
 	sun.light_energy = 1.3 if dusk else 1.1
 	sun.shadow_enabled = true

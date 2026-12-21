@@ -97,6 +97,7 @@ const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
 const SPLIT_ORE := 4  # ore carried beside it
 const COOP_FAR_SPAN := 1.3  # coop=far: player 2 stands this many times the camera's widest span from player 1
 var args := {}
+var lineup: Array[Node3D] = []
 var _demo_battery: Building
 
 
@@ -341,7 +342,9 @@ func _ready() -> void:
 	var out_path: String = args.get("out", "/tmp/shot.png")
 	var frame_ms := frame_total / maxi(frame_n, 1)
 	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)
-	if zooms.is_empty():
+	if not lineup.is_empty() and args.has("sizes"):
+		await _capture_species(main, out_path)
+	elif zooms.is_empty():
 		await _capture_variants(main, out_path, frame_ms)
 	else:  # zooms=1.25,2.0: one launch, one world, a capture per zoom
 		for z in zooms:
@@ -430,22 +433,53 @@ func _pick_nearby(main: Node) -> void:
 			world.pick_plant(cell)
 
 
-## lineup=base|variants compares the same suits before the gameplay hookup.
+## lineup=variants shows the four settlers in the same clearing as the original lineup.
 func _settler_lineup(main: Node) -> void:
-	const SETTLERS := preload("res://tests/model_sheet.gd").SETTLERS
 	const ROW_OFFSET := Vector2i(0, 2)
 	var player: Player = main.get_node("Logic/Objects/Player1")
 	var centre: Vector2 = main.world.center_of(main.world.gen.spawn_cell + HOME_ROW)
 	player.global_position = centre + Vector2(ROW_OFFSET) * World.TILE
-	for i in SETTLERS.size():
-		var id: String = SETTLERS.keys()[i]
-		var path := Characters.MODEL if args.lineup == "base" else "res://assets/models/characters/%s.glb" % id
+	const SPACING := 1.5  # tiles between subjects so horns stay outside neighbouring crops
+	for i in Characters.SETTLER_SPECIES.size():
+		var path := Characters.MODEL if args.lineup == "base" else Characters.settler_model(Characters.SETTLER_NAMES[i])
 		var model := ModelLoader.instance(path)
 		main.add_child(model)
-		var pos := centre + Vector2.RIGHT * (i - 1) * World.TILE
+		var pos := centre + Vector2.RIGHT * (i - (Characters.SETTLER_SPECIES.size() - 1) / 2.0) * SPACING * World.TILE
 		model.position = Space.to_3d(pos, main.world.terrain_view.height_at_px(pos))
-		ModelLoader.tint_colonist(model, SETTLERS[id].suit, SETTLERS[id].accent)
-		ModelLoader.find_animation_player(model).play("idle")
+		var anim := ModelLoader.find_animation_player(model)
+		anim.play(str(args.get("anim", "idle")))
+		if args.has("anim"):
+			anim.advance(float(args.get("t", "0.2")))
+			anim.pause()
+		lineup.append(model)
+
+
+## sizes=256,128,64 captures at native resolution with one fixed scale per row.
+func _capture_species(main: Node, path: String) -> void:
+	const FRAME_METRES := 1.85
+	const CENTRE_HEIGHT := 1.0
+	var cam: CameraRig = main.camera
+	_hide_overlays(main)
+	cam.set_process(false)
+	# Face the light to keep expressions visible at the gameplay pitch.
+	cam.rotate_y(PI)
+	for subject in lineup:
+		subject.rotation.y = PI
+	var centre := lineup[0].position.lerp(lineup[-1].position, 0.5)
+	cam.position = centre + Vector3.UP * CENTRE_HEIGHT + cam.basis.z * CameraRig.DISTANCE
+	for value in str(args.sizes).split(","):
+		var pixels := int(value)
+		cam.size = FRAME_METRES * get_viewport().get_visible_rect().size.y / pixels
+		for frame in ZOOM_SETTLE_FRAMES:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var shot := get_viewport().get_texture().get_image()
+		var row := Image.create_empty(pixels * lineup.size(), pixels, false, shot.get_format())
+		for i in lineup.size():
+			var focus := cam.unproject_position(lineup[i].position + Vector3.UP * CENTRE_HEIGHT)
+			var crop := Rect2i(Vector2i(focus) - Vector2i.ONE * (pixels / 2), Vector2i.ONE * pixels)
+			row.blit_rect(shot, crop, Vector2i.RIGHT * pixels * i)
+		row.save_png(_variant_path(path, value))
 
 
 ## A sprout, a young tree and a stump in a row on open ground below the player.

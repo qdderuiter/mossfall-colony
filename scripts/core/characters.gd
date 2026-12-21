@@ -51,7 +51,10 @@ const SETTLER_NAMES: Array[String] = [
 ]
 const SETTLER_NAME_STEP := 5  # coprime with the 24 names, so no name repeats before all are used
 
-## Suit and accent colours of settlers (the colonist model's tint slots), most distinct first.
+## Name order is persistent. The step of five gives four different silhouettes per four arrivals.
+const SETTLER_SPECIES: Array[String] = ["elf", "dwarf", "orc", "minotaur"]
+
+## Legacy suit colours and accents remain part of the save and UI.
 const SETTLER_TINTS: Array[Dictionary] = [
 	{"suit": Color(0.55, 0.72, 0.86), "accent": Color(0.95, 0.80, 0.35)},
 	{"suit": Color(0.86, 0.62, 0.70), "accent": Color(0.40, 0.80, 0.62)},
@@ -62,3 +65,11 @@ const SETTLER_TINTS: Array[Dictionary] = [
 	{"suit": Color(0.70, 0.78, 0.78), "accent": Color(0.85, 0.55, 0.75)},
 	{"suit": Color(0.82, 0.55, 0.45), "accent": Color(0.65, 0.88, 0.50)},
 ]
+
+
+## Both visitors and residents already save their name. Unknown older names get a stable fallback.
+static func settler_model(settler_name: String) -> String:
+	var index := SETTLER_NAMES.find(settler_name)
+	if index < 0:
+		index = settler_name.hash()
+	return "res://assets/models/characters/%s.glb" % SETTLER_SPECIES[index % SETTLER_SPECIES.size()]

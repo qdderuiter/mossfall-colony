@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b2eeg3h6iu128"
-path="res://.godot/imported/settler_curls.glb-42b705235983626d6cab8516efba0808.scn"
+uid="uid://bqdt43sntm4sd"
+path="res://.godot/imported/minotaur.glb-223f479db6db5fbe55964c92ca488b03.scn"
 
 [deps]
 
-source_file="res://assets/models/characters/settler_curls.glb"
-dest_files=["res://.godot/imported/settler_curls.glb-42b705235983626d6cab8516efba0808.scn"]
+source_file="res://assets/models/characters/minotaur.glb"
+dest_files=["res://.godot/imported/minotaur.glb-223f479db6db5fbe55964c92ca488b03.scn"]
 
 [params]
 

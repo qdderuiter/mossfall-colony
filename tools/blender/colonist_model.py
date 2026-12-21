@@ -149,22 +149,28 @@ def _skin(rig, name, parts):
 			for modifier in list(piece.modifiers):
 				if modifier.type == "SUBSURF":
 					piece.modifiers.remove(modifier)
-			group = piece.vertex_groups.new(name=pivot["joint"])
-			group.add(range(len(piece.data.vertices)), 1.0, "REPLACE")
-			_paint(piece)
+			# Continuous skin spans two joints. Rigid accessories follow their parent.
+			if not piece.vertex_groups:
+				group = piece.vertex_groups.new(name=pivot["joint"])
+				group.add(range(len(piece.data.vertices)), 1.0, "REPLACE")
+			if not piece.data.color_attributes:
+				_paint(piece)
 			piece.select_set(True)
 	bpy.ops.object.convert(target="MESH")
 	bpy.ops.object.join()
 	# Joining into an empty mesh leaves the active colour unset. Godot reads COLOR_0.
 	mesh.data.color_attributes.active_color_index = 0
 	mesh.data.color_attributes.render_color_index = 0
+	if name not in ("suit", "pick_axe"):
+		from settler_forms import shade_folds
+		shade_folds(mesh.data)
 	mesh.parent = rig
 	mesh.modifiers.new("explorer", "ARMATURE").object = rig
 	for pivot in parts:
 		bpy.data.objects.remove(pivot, do_unlink=True)
 
 
-def build(variant=None):
+def build(species=None):
 	kit = Kit()
 	shapes.S["scene"] = bpy.context.scene
 	m = Suit(kit)
@@ -179,17 +185,27 @@ def build(variant=None):
 			pivot = kit.empty("pivot", bone.head_local)
 			pivot["joint"] = bone.name
 			parts[bone.name.removeprefix("anim_")] = pivot
-	if variant:
-		from settler_models import build_head
-		build_head(parts["head"], kit, m, variant)
+	if species == "orc":
+		import orc_model
+		orc_model.build(parts, kit, m)
+	elif species:
+		import settler_models
+		settler_models.dress(parts, kit, species)
 	else:
 		_helmet(parts["head"], m)
-	_body(parts["chest"], parts["pelvis"], m)
-	for suffix, side in SIDES.items():
-		_leg(parts["thigh_" + suffix], parts["shin_" + suffix], parts["boot_" + suffix], side, m)
-		_arm(parts["arm_" + suffix], parts["sleeve_" + suffix], parts["glove_" + suffix], side, m)
+		_body(parts["chest"], parts["pelvis"], m)
+		for suffix, side in SIDES.items():
+			_leg(parts["thigh_" + suffix], parts["shin_" + suffix], parts["boot_" + suffix], side, m)
+			_arm(parts["arm_" + suffix], parts["sleeve_" + suffix], parts["glove_" + suffix], side, m)
+	if species:
+		from settler_forms import unify
+		unify(parts, species == "orc")
 	pick = parts.pop("pick")
 	_pick(pick, m)
-	_skin(rig, "suit", parts.values())
+	_skin(rig, species or "suit", parts.values())
 	_skin(rig, "pick_axe", [pick])
+	if species and species != "orc":
+		# Scale after joining in pelvis space so boots and attachment points transform together.
+		width, height, _, _ = settler_models.SPECIES[species]
+		rig.parent.scale = (width, 1, height)
 	return rig

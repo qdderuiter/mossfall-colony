@@ -222,19 +222,17 @@ def export_tree_cards(kind, outname, tris_trunk=2500, size=1024, seed=0):
 
 # ---------------------------------------------------------------- colonist
 
-def export_colonist(variant=None):
+def export_colonist(species=None):
 	import colonist_model
 	import colonist_motion
 
-	rig = colonist_model.build(variant)
+	rig = colonist_model.build(species)
 	colonist_motion.animate(rig)
-	path = _out("characters", variant or "colonist")
+	path = _out("characters", species or "colonist")
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True,
 		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
 		export_frame_range=False, export_def_bones=False, export_vertex_color="ACTIVE")
 	print("exported", path, os.path.getsize(path) // 1024, "KB")
-	if variant:
-		settler_models.portrait(variant, os.path.join(REPO, "assets", "characters", variant + ".png"))
 
 
 def export_buddy_bot():
@@ -260,11 +258,12 @@ for _v in range(3):
 ASSETS["tree_jungle"] = lambda: export_tree_cards("tree_jungle", "tree_jungle")
 ASSETS["tree_golden"] = lambda: export_tree_cards("tree_golden", "tree_golden", tris_trunk=2000)
 ASSETS["tree_palm"] = lambda: export_resource("tree_palm", lambda m: 7000 if "leaf" in m else 2500, 1024, "tree_palm", "trees")
-import settler_models
 
 ASSETS["colonist"] = export_colonist
-for _variant in settler_models.PALETTES:
-	ASSETS[_variant] = lambda v=_variant: export_colonist(v)
+# Keep studio and game lineups in Characters.SETTLER_SPECIES order.
+SETTLERS = ["elf", "dwarf", "orc", "minotaur"]
+for _species in SETTLERS:
+	ASSETS[_species] = lambda species=_species: export_colonist(species)
 ASSETS["buddy_bot"] = export_buddy_bot
 ASSETS["luminant_hart"] = export_hart
 
@@ -338,7 +337,7 @@ for _category, _models in model_lods.RATIOS.items():
 		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
 
 GROUPS = {
-	"settlers": list(settler_models.PALETTES),
+	"settlers": SETTLERS,
 	"pods": PODS,
 	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
