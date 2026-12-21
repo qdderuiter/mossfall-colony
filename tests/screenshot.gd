@@ -36,6 +36,7 @@ extends Node
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
 ## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
+## paint=1 (with demo=1) applies a different swatch to each demo machine before opening the dock.
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## xray=0 turns the see-through colonist outline off.
 ## coop=toast shows the local co-op join toast for the arrow keys; coop=far (with players=2) stands player 2 out of the
@@ -96,6 +97,12 @@ const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
 const SPLIT_ORE := 4  # ore carried beside it
 const COOP_FAR_SPAN := 1.3  # coop=far: player 2 stands this many times the camera's widest span from player 1
 var args := {}
+var _demo_battery: Building
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_demo_battery):
+		_demo_battery.free()
 
 
 func _ready() -> void:
@@ -115,6 +122,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
+	if args.has("cam_yaw"):
+		cam.target_yaw_deg = float(args.cam_yaw)
 	if args.get("players", "1") == "2":  # players=2 adds a second colonist, for the co-op HUD
 		var second := GameSession.character_for(2)
 		main.spawn_player(2, second.suit, second.accent)
@@ -122,6 +131,8 @@ func _ready() -> void:
 		_demo_coop(main, str(args.coop))
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
+	if args.has("hint_size"):
+		GameSettings.hint_text_size = String(args.hint_size)
 	if args.has("pins"):  # pins=iron_plate,glass,circuit: pin recipes for the HUD checklist (#392)
 		var pin_ids: Array[String] = []
 		for pid: String in String(args.pins).split(",", false):
@@ -262,7 +273,7 @@ func _ready() -> void:
 			sp.inventory.add(Scanner.ITEM)
 		if args.get("lens", "0") == "1":
 			sp.inventory.add(Scanner.LENS_ITEM)
-	cam.snap_to_target()
+	_apply_zoom(cam, float(args.get("zoom", "1.25")))
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
 	var frame_total := 0.0
@@ -325,6 +336,8 @@ func _ready() -> void:
 			main.hud._speed_pulse_t = 0.0
 		await get_tree().process_frame
 		await get_tree().process_frame
+	if args.get("alerts_demo", "0") == "1":  # alerts_demo=1 shows warn/info alerts and short/low-battery/unlinked power (#383)
+		await _demo_alerts_and_power(main)
 	var out_path: String = args.get("out", "/tmp/shot.png")
 	var frame_ms := frame_total / maxi(frame_n, 1)
 	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)
@@ -332,12 +345,80 @@ func _ready() -> void:
 		await _capture_variants(main, out_path, frame_ms)
 	else:  # zooms=1.25,2.0: one launch, one world, a capture per zoom
 		for z in zooms:
-			cam.base_zoom = float(z)
-			cam.snap_to_target()
+			_apply_zoom(cam, float(z))
 			for i in ZOOM_SETTLE_FRAMES:
 				await get_tree().process_frame
+			if args.get("alerts_demo", "0") == "1":
+				_pin_demo_power(main.world, main.hud.top_bar, main.hud._forecast_chip)
 			await _capture_variants(main, _variant_path(out_path, "z" + z), frame_ms)
 	get_tree().quit()
+
+
+## Sets camera zoom to `target_z`; with `no_sit_zoom=1`, cancels CameraRig.SIT_ZOOM so Before/After sit shots match.
+func _apply_zoom(cam: CameraRig, target_z: float) -> void:
+	var seated := cam.player != null and cam.player.is_sitting()
+	if seated and args.get("no_sit_zoom", "0") == "1":
+		cam.base_zoom = target_z / CameraRig.SIT_ZOOM
+		cam.snap_to_target()
+		cam.zoom = target_z
+	else:
+		cam.base_zoom = target_z
+		cam.snap_to_target()
+
+
+## Stages warn + info alerts (full drill, idle smelter, full crate) and short / low-battery / unlinked power (#383).
+func _demo_alerts_and_power(main: Node) -> void:
+	var world: World = main.world
+	GameClock.set_speed_index(0)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "":
+			var drill := world.place_building("drill", c) as Drill
+			drill.storage.add(drill.item_id(), Drill.CAPACITY)
+			break
+	var sm := world.find_building("smelter") as Machine
+	if sm != null:
+		sm.set_recipe("iron_plate")
+		sm.inputs.clear()
+	var crate := world.find_building("crate")
+	if crate != null:
+		for slot in crate.storage.slots.size():
+			crate.storage.add("iron_ore", Inventory.STACK_MAX)
+	var strip: AlertStrip = main.hud.alert_strip
+	strip.set_process(false)
+	strip.world = world
+	strip.board.update(world, GameClock.elapsed)
+	strip.board.update(world, GameClock.elapsed + 2.0)  # clear machine_idle cooldown
+	strip.shown = strip.board.shown()
+	var rows := (strip.shown.rows as Array).size() + (1 if strip.shown.more > 0 else 0)
+	strip.size = Vector2(AlertStrip.ICON, rows * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP if rows > 0 else 0.0)
+	strip.queue_redraw()
+	main.hud.set_process(false)
+	_pin_demo_power(world, main.hud.top_bar, main.hud._forecast_chip)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _pin_demo_power(world: World, top_bar: TopBar, forecast_chip: Control = null) -> void:
+	world.power.supply = 4.0
+	world.power.demand = 20.0
+	world.power.ratio = 0.2
+	world.power.capacity = 600.0
+	world.power.unlinked = 2
+	var demo := PowerGrid.new()
+	demo.supply = 4.0
+	demo.demand = 20.0
+	demo.ratio = 0.2
+	demo.capacity = 600.0
+	demo.unlinked = 2
+	if not is_instance_valid(_demo_battery):
+		_demo_battery = load("res://scripts/buildings/battery.gd").new()
+	_demo_battery.charge = 60.0  # 10%, below TopBar.LOW_BATTERY (0.2)
+	demo._batteries.append(_demo_battery)
+	top_bar.grid = demo
+	top_bar.set_process(false)
+	top_bar._process(0.0)
+	if forecast_chip != null:
+		forecast_chip.position = Vector2(top_bar.position.x + top_bar.size.x + 8.0, TopBar.TOP + 1.0)
 
 
 ## Picks every wild plant within a screen of player 1, to show the bare versions.
@@ -548,6 +629,27 @@ func _free_spot(world: World, id: String, near: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## Open cell whose 3x3 neighbourhood is free of buildings and deposits, so close-up sit shots are unobstructed.
+func _open_seat_spot(world: World, id: String, near: Vector2i) -> Vector2i:
+	for r in 10:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := near + Vector2i(dx, dy)
+				if world.placement_error(id, c) != "":
+					continue
+				var clear := true
+				for oy in range(-1, 2):
+					for ox in range(-1, 2):
+						if ox == 0 and oy == 0:
+							continue
+						var n := c + Vector2i(ox, oy)
+						if not world.gen.is_walkable(n) or world.building_at(n) != null or world.gen.deposits.has(n):
+							clear = false
+				if clear:
+					return c
+	return _free_spot(world, id, near)
+
+
 ## Places `id` on a free cell of the zone of `type` (and `ore`) nearest the crash site and stands beside it.
 func _zone_demo(main: Node, id: String, type: String, ore: String) -> void:
 	var world: World = main.world
@@ -706,6 +808,19 @@ func _demo_base(main: Node) -> void:
 			world.place_building("beacon", spot)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if (args.get("sit", "0") == "1" or args.get("bench", "0") == "1") and Buildings.DEFS.has("bench"):
+		var seat_id := "bonfire" if args.get("sit_bonfire", "0") == "1" and Buildings.DEFS.has("bonfire") else "bench"
+		var seat_rot := int(args.get("sit_rot", "0"))
+		var near_cell := world.cell_of(p.global_position)
+		if args.get("sit_clear", "0") == "1":
+			near_cell = _open_seat_spot(world, seat_id, iron + Vector2i(-4, 2))
+		var seat_cell := near_cell if args.get("sit_clear", "0") == "1" else _free_spot(world, seat_id, near_cell)
+		if seat_cell != Vector2i(-1, -1):
+			var seat_b := world.place_building(seat_id, seat_cell, seat_rot)
+			p.global_position = world.center_of(seat_cell)
+			p.facing = Vector2.DOWN
+			if args.get("sit", "0") == "1" and p.has_method("try_sit"):
+				p.try_sit(seat_b)
 	if args.has("hotbar"):  # hotbar=id,id,...: recently placed buildings, newest first
 		var ids: PackedStringArray = args.hotbar.split(",")
 		for i in range(ids.size() - 1, -1, -1):
@@ -732,7 +847,22 @@ func _demo_base(main: Node) -> void:
 		_demo_spire(main, float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
+	if args.get("paint", "0") == "1":
+		_paint_demo(world)
 	GameClock.set_speed_index(int(args.get("speed", "1")))
+
+
+func _paint_demo(world: World) -> void:
+	const SWATCHES := ["cyan", "magenta", "teal", "cobalt", "indigo", "lime", "sun", "coral"]
+	var colors := {}
+	for swatch: Dictionary in ModelLoader.PAINT_PALETTE:
+		colors[swatch.id] = swatch.hex
+	var index := 0
+	for building: Building in world.buildings.values():
+		if building.id in ["crash_pod", "bulletin_board"]:
+			continue
+		building.set_paint(colors[SWATCHES[index % SWATCHES.size()]])
+		index += 1
 
 
 ## Three garden plots side by side near `near`, at the seed, sprout and ripe stages.

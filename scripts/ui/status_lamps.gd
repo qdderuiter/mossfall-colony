@@ -46,7 +46,6 @@ const STATE_TILES := {
 }
 
 const RIM_COLOR := Color(0.08, 0.12, 0.16, 0.94)
-const DISC_COLOR := Color(0.08, 0.12, 0.16, 0.90)
 const LAMP_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -181,7 +180,6 @@ void fragment() {
 var world: World
 var terrain: TerrainView
 var camera: CameraRig
-var enabled := true
 
 var _mmi: MultiMeshInstance3D
 var _mm: MultiMesh
@@ -208,23 +206,6 @@ func setup(p_world: World, p_terrain: TerrainView, p_camera: CameraRig = null) -
 		_build_multimesh()
 	_refresh_age = REFRESH_INTERVAL
 	refresh()
-
-
-func set_lamps_enabled(on: bool) -> void:
-	enabled = on
-	if _mmi != null:
-		_mmi.visible = _lamps_active() and _mm.visible_instance_count > 0
-		_icon_mmi.visible = _lamps_active() and _icon_mm.visible_instance_count > 0
-	if _lamps_active():
-		_refresh_age = REFRESH_INTERVAL
-		refresh()
-	else:
-		_hide_batches()
-		_refresh_age = REFRESH_INTERVAL
-
-
-func _lamps_active() -> bool:
-	return enabled and GameSettings.machine_lamps
 
 
 func visible_lamp_count() -> int:
@@ -311,7 +292,7 @@ func icon_tile_for(m: Machine) -> int:
 func _process(delta: float) -> void:
 	if world == null or _mm == null:
 		return
-	if not _lamps_active():
+	if not GameSettings.machine_lamps:
 		if _mmi.visible or _mm.visible_instance_count > 0 or _icon_mm.visible_instance_count > 0:
 			_hide_batches()
 		_refresh_age = REFRESH_INTERVAL
@@ -326,7 +307,7 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	if world == null or _mm == null:
 		return
-	if not _lamps_active():
+	if not GameSettings.machine_lamps:
 		_hide_batches()
 		_refresh_age = REFRESH_INTERVAL
 		return
@@ -581,11 +562,6 @@ static func model_bounds(id: String, rot := 0) -> AABB:
 		# a quarter turn takes the model's long X axis onto map y, as StopgapViews turns it
 		_model_bounds[key] = Transform3D(Basis(Vector3.UP, rot * -PI / 2.0), Vector3.ZERO) * box
 	return _model_bounds[key]
-
-
-## Height (m) of building `id`'s model above its ground point.
-static func model_top_m(id: String) -> float:
-	return model_bounds(id).end.y
 
 
 ## Where lamp and badge sit above a machine, as {height, lamp_dx, badge_dx} in metres: one row over the

@@ -15,12 +15,12 @@ func info_text() -> String:
 
 
 func use_hint(_player: Player) -> String:
-	return "Space: send everyone back to work" if world.colony.festivals.active else ""
+	return "Space: send everyone back to work" if world.colony.festivals.active else "Space: sit"
 
 
-func interact(_player: Player) -> String:
+func interact(player: Player) -> String:
 	if not world.colony.festivals.active:
-		return info_text()
+		return player.try_sit(self)
 	world.colony.festivals.dismiss()
 	return "Everyone heads back to their routine"
 

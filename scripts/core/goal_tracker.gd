@@ -160,17 +160,6 @@ func medal_count() -> int:
 	return medals_done.size()
 
 
-func medal_day(id: String) -> int:
-	return int(floorf(float(medals_done[id]))) if medals_done.has(id) else 0
-
-
-func medal_progress_of(m: Dictionary) -> int:
-	var id: String = str(m.id)
-	if medals_done.has(id):
-		return Medals.count_of(m)
-	return mini(_measure_medal(m), Medals.count_of(m))
-
-
 ## How far along a goal is (capped at its count).
 func progress_of(g: Dictionary) -> int:
 	if done.has(g.id):

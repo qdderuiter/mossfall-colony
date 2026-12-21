@@ -2,6 +2,7 @@
 """Validate Godot sources, metadata and tracked repository files."""
 from __future__ import annotations
 
+import collections
 import pathlib
 import re
 import subprocess
@@ -23,6 +24,25 @@ SCRATCH_RE = re.compile(r"(^|/)tmp_.*\.png(\.import)?$|(^|/)__pycache__/|\.pyc$"
 CODE_RE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)")
 SPACE_INDENT_RE = re.compile(r"^\t* ")
+# Strings are matched too, so a "#" inside one (e.g. "#ffcc00") does not start a comment.
+STRING_OR_COMMENT_RE = re.compile(
+    r'"""(?:.|\n)*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|#[^\n]*'
+)
+SYMBOL_RE = re.compile(r"^\t*(?:static )?(?:func|const) (\w+)", re.MULTILINE)
+WORD_RE = re.compile(r"\w+")
+# Files that can name a script symbol: code, plus scenes, resources and settings (signal connections, properties).
+REFERENCE_GLOBS = ("scripts/**/*.gd", "tests/**/*.gd", "tools/**/*.gd", "**/*.tscn", "**/*.tres", "project.godot")
+# The engine calls these by name, so nothing in the repository has to.
+GODOT_CALLBACKS = frozenset({
+    "_draw", "_enter_tree", "_exit_tree", "_get_minimum_size", "_get_tooltip", "_gui_input", "_has_point", "_init",
+    "_input", "_log_error", "_log_message", "_make_custom_tooltip", "_notification", "_physics_process", "_process",
+    "_ready", "_shortcut_input", "_to_string", "_unhandled_input", "_unhandled_key_input",
+})
+# Dead, but in a file that open PRs were changing. The #525 follow-up deletes them and this set.
+KNOWN_UNREFERENCED = frozenset({
+    ("scripts/ui/hud.gd", "KEYCAP_CHIP_FONT"),
+    ("scripts/ui/hud.gd", "_use_hint_at"),
+})
 
 
 def _tracked_files() -> list[pathlib.Path]:
@@ -53,6 +73,31 @@ def _iter_code_lines(lines: list[str]) -> list[tuple[int, str]]:
                 break
         out.append((idx, line))
     return out
+
+
+def _unreferenced_symbols() -> list[str]:
+    """Functions and constants of scripts/ and tests/ whose name appears only where it is declared.
+
+    A name inside a string counts as a use, because `call("name")` and `has_method("name")` look it up that way.
+    A name declared in several files counts as used when any one of them is.
+    """
+    uses: collections.Counter[str] = collections.Counter()
+    declared: list[tuple[str, int, str]] = []
+    for path in sorted({p for glob in REFERENCE_GLOBS for p in ROOT.glob(glob) if ".godot" not in p.parts}):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if path.suffix == ".gd":
+            text = STRING_OR_COMMENT_RE.sub(lambda m: "" if m[0].startswith("#") else m[0], text)
+        uses.update(WORD_RE.findall(text))
+        rel = path.relative_to(ROOT).as_posix()
+        if path.suffix == ".gd" and rel.startswith(("scripts/", "tests/")):
+            for match in SYMBOL_RE.finditer(text):
+                declared.append((rel, text.count("\n", 0, match.start()) + 1, match[1]))
+    declarations = collections.Counter(name for _, _, name in declared)
+    return [
+        f"{rel}:{lineno}: '{name}' is never used; delete it"
+        for rel, lineno, name in declared
+        if uses[name] <= declarations[name] and name not in GODOT_CALLBACKS and (rel, name) not in KNOWN_UNREFERENCED
+    ]
 
 
 def main() -> int:
@@ -107,6 +152,8 @@ def main() -> int:
                 errors.append(
                     f"{rel}:{lineno}: class_name '{m_class.group(1)}' must be PascalCase"
                 )
+
+    errors.extend(_unreferenced_symbols())
 
     models_dir = ROOT / "assets" / "models"
     if models_dir.exists():

@@ -50,7 +50,7 @@ const SPEED_CHIP_GAP := 8.0
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
-const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nT  quick-stack matching items into crates and silos within 3 cells\nMachines: use with nothing to take picks a recipe\n"
+const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nT  quick-stack matching items into crates and silos within 3 cells\nMachines: use with nothing to take picks a recipe\n"
 const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -712,9 +712,14 @@ func _update_status_toasts(delta: float) -> void:
 		_info_text[i] = "" if text == b.display_name() else text  # the name tag already says the name
 
 
-## What a player sees while placing: the keys and the cost. Stays up while placing.
+## What a player sees while placing or painting: the keys and the cost/swatch.
 func _placing_text(p: Player) -> String:
-	if p.world == null or p.build_state != Player.BuildState.PLACING:
+	if p.world == null:
+		return ""
+	if p.build_state == Player.BuildState.PAINTING:
+		return "Painting %s   Space or click paint   Shift+click paint all of type   U undo   Esc cancel" % [
+			ModelLoader.paint_name(p.paint_color)]
+	if p.build_state != Player.BuildState.PLACING:
 		return ""
 	return "Placing %s   R rotate   Space or click place   X remove   Esc cancel\nCost: %s" % [
 		Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory)]

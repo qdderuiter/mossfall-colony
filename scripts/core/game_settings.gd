@@ -20,6 +20,15 @@ const VOLUMETRIC_FOG_WEATHER := 1
 const VOLUMETRIC_FOG_ON := 2
 const RENDER_SCALE_MIN := 0.5
 const RENDER_SCALE_MAX := 1.0
+const DEFAULT_RESOLUTION := Vector2i(1600, 900)
+const RESOLUTIONS: Array[Vector2i] = [
+	Vector2i(1280, 720),
+	Vector2i(1366, 768),
+	Vector2i(1600, 900),
+	Vector2i(1920, 1080),
+	Vector2i(2560, 1440),
+	Vector2i(3840, 2160),
+]
 const UI_SCALE_MIN := 0.8
 const UI_SCALE_MAX := 1.5
 const UI_SCALE_STEP := 0.1
@@ -127,6 +136,9 @@ static var ambience_volume: float = 0.8
 static var sfx_volume: float = 0.8
 static var fullscreen: bool = true
 static var vsync: bool = true
+static var resolution: Vector2i = DEFAULT_RESOLUTION:
+	set(value):
+		resolution = value if (value.x >= 640 and value.y >= 360) else DEFAULT_RESOLUTION
 static var always_names: bool = false  # keep name tags of everything near the camera on screen (key N)
 static var show_fps: bool = false  # F3 FPS and frame-time readout
 static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
@@ -391,6 +403,9 @@ static func load_and_apply() -> void:
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 1.0)
 		fullscreen = bool(cfg.get_value("display", "fullscreen", fullscreen))
 		vsync = bool(cfg.get_value("display", "vsync", vsync))
+		var saved_res: Variant = cfg.get_value("display", "resolution", resolution)
+		if saved_res is Vector2i:
+			resolution = saved_res as Vector2i
 		always_names = bool(cfg.get_value("ui", "always_names", always_names))
 		show_fps = bool(cfg.get_value("ui", "show_fps", show_fps))
 		floating_numbers = bool(cfg.get_value("ui", "floating_numbers", floating_numbers))
@@ -449,6 +464,8 @@ static func apply() -> void:
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
+	if not fullscreen and DisplayServer.window_get_size() != resolution:
+		DisplayServer.window_set_size(resolution)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	RenderingServer.directional_shadow_atlas_set_size(shadow_atlas_size, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(shadow_filter_quality as RenderingServer.ShadowQuality)
@@ -465,6 +482,7 @@ static func save() -> void:
 	cfg.set_value("audio", "sfx_volume", clampf(sfx_volume, 0.0, 1.0))
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("display", "vsync", vsync)
+	cfg.set_value("display", "resolution", resolution)
 	cfg.set_value("ui", "always_names", always_names)
 	cfg.set_value("ui", "show_fps", show_fps)
 	cfg.set_value("ui", "floating_numbers", floating_numbers)
@@ -563,6 +581,7 @@ static func reset_defaults() -> void:
 	sfx_volume = 0.8
 	fullscreen = true
 	vsync = true
+	resolution = DEFAULT_RESOLUTION
 	always_names = false
 	show_fps = false
 	floating_numbers = true

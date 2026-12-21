@@ -31,9 +31,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	var before := _hover
 	var target := 1.0 if (has_focus() or selected) else 0.0
 	_hover = move_toward(_hover, target, delta * 6.0)
-	queue_redraw()
+	if _hover > 0.0 or before > 0.0:  # the arc is invisible and the preview still on a card at rest
+		queue_redraw()
 
 
 ## Preview direction (see ColonistSprite.direction): a 3/4 view, or a slow

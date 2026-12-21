@@ -11,6 +11,7 @@ func run() -> bool:
 	_test_stack_split_clicks(main)
 	_test_ui_scale_bounds(main)
 	_test_hint_text_size(main)
+	await _test_idle_redraws(main)
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_always_names()
@@ -184,11 +185,18 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	grid.stored = 300.0
 	var m := TopBar.make_model(1, 515, grid)
 	check(not m.has("speed_index") and not m.short and m.made == 26 and m.used == 8, "the pill model omits speed and carries the power made / used")
+	check(m.power_shape == "bolt" and not m.battery_low and m.battery_shape == "bar" and not m.unlinked_icon, "healthy power uses the plain bolt and battery bar shapes (#383)")
 	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
 	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
 	grid.supply = 4.0
 	grid.ratio = 0.5
-	check(TopBar.make_model(1, 0, grid).short, "the pill turns coral (short) when power is short")
+	grid.unlinked = 2
+	var short_m := TopBar.make_model(1, 0, grid)
+	check(short_m.short and short_m.power_shape == "bolt_slash" and short_m.battery_low and short_m.battery_shape == "warning_bar" and short_m.unlinked_icon,
+		"short power, low battery and unlinked counts carry shapes/icons as well as colour (#383)")
+	check(AlertStrip.severity_shape("warn") == "triangle" and AlertStrip.severity_shape("info") == "circle"
+		and AlertStrip.severity_shape("warn") != AlertStrip.severity_shape("info"),
+		"alert severities use distinct shapes (warn=triangle, info=circle) (#383)")
 	check(not TopBar.make_model(1, 0, null).has_power, "no grid: the pill hides power")
 	grid._batteries.clear()
 	pill_battery.free()
@@ -580,6 +588,35 @@ func _test_ui_scale_bounds(main: Node) -> void:
 	if window != null:
 		window.content_scale_factor = saved_content_scale
 	check(clipped.is_empty(), "HUD and BuildMenu fit inside 1920x1080 and 1280x720 at 80%-150% (%s)" % [clipped])
+
+
+## #525: with the clock stopped the pill is not redrawn and the goal chip only looks for changes on its timer.
+func _test_idle_redraws(main: Node) -> void:
+	print("Idle HUD redraws")
+	var bar: TopBar = main.hud.top_bar
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	overlay.toasts.clear()
+	GameClock.set_speed_index(0)
+	await get_tree().create_timer(GoalOverlay.SLIDE_SECONDS * 2.0).timeout
+	var draws := {"bar": 0, "goal": 0}
+	bar.draw.connect(func() -> void: draws.bar += 1)
+	overlay.draw.connect(func() -> void: draws.goal += 1)
+	const IDLE_SECONDS := 0.5
+	await get_tree().create_timer(IDLE_SECONDS).timeout
+	var allowed := int(IDLE_SECONDS / GoalOverlay.REFRESH_SECONDS) + 1
+	check(draws.bar == 0 and draws.goal >= 1 and draws.goal <= allowed,
+		"an idle HUD leaves the pill alone and checks the goal chip on its timer (%s in %.1f s)" % [draws, IDLE_SECONDS])
+	GameClock.elapsed += GameClock.DAY_LENGTH / 24.0  # one game hour
+	for i in 3:
+		await get_tree().process_frame
+	check(draws.bar == 1 and bar._model.time_text == "%02d:%02d" % [GameClock.minutes_of_day() / 60, GameClock.minutes_of_day() % 60],
+		"the pill is redrawn once when the clock moves on (%d, %s)" % [draws.bar, bar._model.time_text])
+	draws.goal = 0
+	overlay.show_toast("Test")
+	for i in 5:
+		await get_tree().process_frame
+	check(draws.goal >= 4, "a toast still animates on every frame (%d)" % draws.goal)
+	overlay.toasts.clear()
 
 
 ## #382: HUD goal hint line scales font size and box height for small, normal and large.

@@ -298,16 +298,6 @@ func has_unclaimed_gift(id: String) -> bool:
 	return not gift.is_empty()
 
 
-## All delivered catalog entries in delivery order.
-func delivered_entries() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for id: String in delivered:
-		var data := entry(id)
-		if not data.is_empty():
-			out.append(data)
-	return out
-
-
 ## Marks a delivered letter as read. Returns true when it changed from unread to read.
 func mark_read(id: String) -> bool:
 	if not (id in delivered) or read.has(id):
