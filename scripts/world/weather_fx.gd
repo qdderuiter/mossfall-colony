@@ -86,7 +86,7 @@ func _process(_delta: float) -> void:
 	terrain.set_wetness(rain_strength)
 	rain.emitting = rain_strength > 0.0
 	rain.visible = rain.emitting
-	rain.amount_ratio = rain_strength
+	rain.amount_ratio = clampf(rain_strength * GameSettings.particle_density, 0.0, 1.0)
 	rain.speed_scale = 0.0 if GameClock.is_paused() else 1.0  # like anim_time: stops when paused
 	if rain.emitting:
 		_follow_camera()
@@ -245,7 +245,7 @@ func _puff_dust(at: Vector3) -> void:
 	var dust := CPUParticles3D.new()
 	dust.name = "ImpactDust"
 	dust.mesh = puff
-	dust.amount = DUST_PUFFS
+	dust.amount = maxi(1, roundi(DUST_PUFFS * clampf(GameSettings.particle_density, 0.0, 1.0)))
 	dust.lifetime = DUST_SECONDS
 	dust.one_shot = true
 	dust.explosiveness = 1.0
