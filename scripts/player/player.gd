@@ -10,8 +10,8 @@ signal buddy_bag_requested(bot: BuddyBot)  # the buddy bot was used: hook for a 
 signal fish_caught(item: String, cm: int, first: bool)  # a fish was landed: the HUD shows the catch card
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
-## PLACING: a building is chosen and follows the cursor.
-enum BuildState { NONE, MENU, PLACING }
+## PLACING: a building is chosen and follows the cursor. PAINTING: a paint swatch is active.
+enum BuildState { NONE, MENU, PLACING, PAINTING }
 
 const CRATE := preload("res://scripts/buildings/crate.gd")
 const SPEED := 240.0
@@ -43,6 +43,7 @@ var mine_progress := 0.0  # 0..1 for the current hit
 var build_state := BuildState.NONE
 var placing_id := ""
 var placing_rot := 0  # quarter turns of the building being placed
+var paint_color := ""  # active paint swatch hex without '#', or "" to reset to default (#244)
 var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
 var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse or facing)
 var menu: BuildMenu  # set by the HUD
@@ -354,6 +355,15 @@ func start_placing(id: String) -> void:
 	_update_zone_hint()
 
 
+## Starts painting with swatch `hex` (or "" to reset buildings back to their default accent).
+func start_painting(hex: String) -> void:
+	paint_color = ModelLoader.normalize_paint_hex(hex)
+	placing_id = ""
+	build_state = BuildState.PAINTING
+	mine_progress = 0.0
+	_update_zone_hint()
+
+
 ## Moves `id` to the front of the recent buildings, dropping the oldest past HOTBAR_SIZE.
 func remember_building(id: String) -> void:
 	recent_buildings.erase(id)
@@ -406,6 +416,8 @@ func _process_build_input(delta: float) -> void:
 					start_placing(id)
 		BuildState.PLACING:
 			_process_placing(delta)
+		BuildState.PAINTING:
+			_process_painting(delta)
 		_:
 			if not GameClock.is_paused():  # walking up to use, mine or remove is part of the frozen world
 				_process_normal(delta)
@@ -564,6 +576,51 @@ func _process_buddy_input() -> void:
 		message.emit(buddy.load_bag(self))
 
 
+func _process_painting(delta: float) -> void:
+	_mouse_age += delta
+	var mouse := NO_CELL
+	var cam := get_viewport().get_camera_3d()
+	if player_index == 1 and _mouse_age < MOUSE_IDLE and cam != null and world != null:
+		mouse = CameraRig.mouse_cell(cam, world, get_viewport().get_mouse_position(), global_position)
+	cursor_cell = pick_cursor(mouse)
+	if Input.is_action_just_pressed(_prefix + "use"):
+		paint_at(cursor_cell, Input.is_key_pressed(KEY_SHIFT))
+
+
+## Paints the building at `cell` (or every building of its type when `all_of_type` is true).
+## No cost, no gameplay effect, and supports one-step undo (#244). Returns buildings changed.
+func paint_at(cell: Vector2i, all_of_type := false) -> int:
+	if world == null:
+		return 0
+	var target := world.building_at(cell)
+	if target == null:
+		return 0
+	var next_hex := ModelLoader.normalize_paint_hex(paint_color)
+	var targets: Array[Building] = []
+	if all_of_type:
+		for b: Building in world.buildings.values():
+			if b.id == target.id and not targets.has(b):
+				targets.append(b)
+	else:
+		targets.append(target)
+	var entries: Array[Dictionary] = []
+	for b: Building in targets:
+		if b.paint_color == next_hex:
+			continue
+		entries.append({"cell": b.cell, "id": b.id, "old": b.paint_color, "new": next_hex})
+		b.set_paint(next_hex)
+	if entries.is_empty():
+		return 0
+	_set_undo("paint", entries)
+	var label: String = Buildings.def(target.id).name
+	var count_text := " x%d" % entries.size() if entries.size() > 1 else ""
+	if next_hex == "":
+		message.emit("Reset paint on %s%s" % [label, count_text])
+	else:
+		message.emit("Painted %s %s%s" % [label, ModelLoader.paint_name(next_hex), count_text])
+	return entries.size()
+
+
 func _process_placing(delta: float) -> void:
 	_mouse_age += delta
 	var mouse := NO_CELL
@@ -696,6 +753,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				use_hotbar(i)
 				get_viewport().set_input_as_handled()
 				return
+	if build_state == BuildState.PAINTING and player_index == 1:
+		if event is InputEventMouseMotion:
+			_mouse_age = 0.0
+		elif event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_mouse_age = 0.0
+				_process_painting(0.0)
+				var shift := (event as InputEventMouseButton).shift_pressed or Input.is_key_pressed(KEY_SHIFT)
+				paint_at(cursor_cell, shift)
+				get_viewport().set_input_as_handled()
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				close_build()
+				get_viewport().set_input_as_handled()
+		return
 	if build_state != BuildState.PLACING or player_index != 1:
 		return
 	if event is InputEventMouseMotion:
@@ -922,6 +993,19 @@ func undo_last() -> bool:
 			_undo = {}
 			return false
 		message.emit("Undid %s%s%s" % [name, " x%d" % count if count > 1 else "", " (some items lost, inventory full)" if lost else ""])
+	elif undo.kind == "paint":
+		for e: Dictionary in entries:
+			var b := world.building_at(e.cell)
+			if b == null or b.id != e.id or b.cell != e.cell:
+				continue
+			b.set_paint(str(e.old))
+			name = Buildings.def(e.id).name
+			count += 1
+		if count == 0:
+			message.emit("Nothing left to undo")
+			_undo = {}
+			return false
+		message.emit("Undid paint on %s%s" % [name, " x%d" % count if count > 1 else ""])
 	else:
 		var e: Dictionary = entries[0]
 		var err := world.placement_error(e.id, e.anchor, e.rot)
