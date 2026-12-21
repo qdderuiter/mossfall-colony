@@ -173,6 +173,15 @@ func _ready() -> void:
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
 		main.get_node("Logic/Objects/Player1").log_open = true
+	if args.get("mailbox", "0") == "1":
+		main.world.letters.update()
+		var p1_mail: Player = main.get_node("Logic/Objects/Player1")
+		p1_mail.open_mailbox(0)
+	if args.get("mailbox_log", "0") == "1":
+		main.world.letters.update()
+		var p1_log: Player = main.get_node("Logic/Objects/Player1")
+		p1_log.log_open = true
+		main.hud.colony_log.set_journal_tab("letters")
 	if args.has("stats"):
 		_demo_stats(main, str(args.stats), str(args.get("item", "iron_plate")))
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel

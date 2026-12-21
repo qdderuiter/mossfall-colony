@@ -1,0 +1,185 @@
+class_name MailboxDialog
+extends PanelContainer
+## Warm paper postcard reader opened from the mailbox or from the Colony Log's Letters tab.
+## Player owns `mailbox_open` and `mailbox_index`; this panel renders the active postcard.
+
+const WIDTH := 460.0
+const PAD := 26
+const PAPER_BG := Color(0.96, 0.92, 0.83)
+const PAPER_BORDER := Color(0.68, 0.56, 0.40)
+const INK := Color(0.20, 0.16, 0.12)
+const INK_SOFT := Color(0.46, 0.38, 0.28)
+const STAMP_RED := Color(0.76, 0.26, 0.20)
+const GIFT_COLOR := Color(0.18, 0.48, 0.32)
+
+var player: Player
+var world: World
+var _box := VBoxContainer.new()
+var _stamp_label := Label.new()
+var _subject_label := Label.new()
+var _body_label := Label.new()
+var _sender_label := Label.new()
+var _gift_label := Label.new()
+var _claim_btn := Button.new()
+var _prev_btn := Button.new()
+var _next_btn := Button.new()
+var _count_label := Label.new()
+var _close_btn := Button.new()
+var _current_id := ""
+var _dirty := true
+
+
+func _ready() -> void:
+	visible = false
+	custom_minimum_size.x = WIDTH
+	var style := StyleBoxFlat.new()
+	style.bg_color = PAPER_BG
+	style.border_color = PAPER_BORDER
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(PAD)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	style.shadow_size = 14
+	add_theme_stylebox_override("panel", style)
+
+	_box.add_theme_constant_override("separation", 10)
+	add_child(_box)
+
+	var header := HBoxContainer.new()
+	_stamp_label.add_theme_color_override("font_color", STAMP_RED)
+	_stamp_label.add_theme_font_size_override("font_size", 13)
+	_stamp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_stamp_label)
+	_count_label.add_theme_color_override("font_color", INK_SOFT)
+	_count_label.add_theme_font_size_override("font_size", 13)
+	header.add_child(_count_label)
+	_box.add_child(header)
+
+	_subject_label.add_theme_color_override("font_color", INK)
+	_subject_label.add_theme_font_size_override("font_size", 21)
+	_subject_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(_subject_label)
+
+	var rule := ColorRect.new()
+	rule.custom_minimum_size.y = 1.0
+	rule.color = Color(PAPER_BORDER, 0.65)
+	_box.add_child(rule)
+
+	_body_label.add_theme_color_override("font_color", INK)
+	_body_label.add_theme_font_size_override("font_size", 15)
+	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body_label.custom_minimum_size.x = WIDTH - PAD * 2.0
+	_box.add_child(_body_label)
+
+	_sender_label.add_theme_color_override("font_color", INK_SOFT)
+	_sender_label.add_theme_font_size_override("font_size", 14)
+	_sender_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_box.add_child(_sender_label)
+
+	var gift_row := HBoxContainer.new()
+	gift_row.add_theme_constant_override("separation", 10)
+	_gift_label.add_theme_color_override("font_color", GIFT_COLOR)
+	_gift_label.add_theme_font_size_override("font_size", 14)
+	_gift_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gift_row.add_child(_gift_label)
+	_claim_btn.text = "Claim gift"
+	_claim_btn.focus_mode = Control.FOCUS_NONE
+	_claim_btn.pressed.connect(_on_claim_pressed)
+	gift_row.add_child(_claim_btn)
+	_box.add_child(gift_row)
+
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 8)
+	_prev_btn.text = "< Prev"
+	_prev_btn.focus_mode = Control.FOCUS_NONE
+	_prev_btn.pressed.connect(func() -> void: _step(-1))
+	footer.add_child(_prev_btn)
+	_next_btn.text = "Next >"
+	_next_btn.focus_mode = Control.FOCUS_NONE
+	_next_btn.pressed.connect(func() -> void: _step(1))
+	footer.add_child(_next_btn)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(spacer)
+	_close_btn.text = "Close (Esc)"
+	_close_btn.focus_mode = Control.FOCUS_NONE
+	_close_btn.pressed.connect(func() -> void:
+		if player != null:
+			player.close_mailbox()
+	)
+	footer.add_child(_close_btn)
+	_box.add_child(footer)
+
+
+func setup(p_player: Player, p_world: World) -> void:
+	player = p_player
+	world = p_world
+	world.letters.changed.connect(func() -> void: _dirty = true)
+
+
+func _process(_delta: float) -> void:
+	var want := player != null and player.mailbox_open
+	if want != visible:
+		visible = want
+		_dirty = true
+	if not visible or world == null:
+		return
+	var delivered := world.letters.delivered
+	if delivered.is_empty():
+		_show_empty()
+		return
+	var idx := clampi(player.mailbox_index, 0, delivered.size() - 1)
+	var id: String = delivered[idx]
+	if id != _current_id or _dirty:
+		_current_id = id
+		_dirty = false
+		_render(id, idx, delivered.size())
+	var view := get_viewport_rect().size
+	size = Vector2(WIDTH, 0.0)
+	position = (view - size) * 0.5
+
+
+func _show_empty() -> void:
+	_stamp_label.text = "ORBITAL POST"
+	_count_label.text = "0 / 0"
+	_subject_label.text = "No mail yet"
+	_body_label.text = "The mailbox is empty right now. Check back after the next sunrise—someone up in orbit is sure to write."
+	_sender_label.text = ""
+	_gift_label.visible = false
+	_claim_btn.visible = false
+	_prev_btn.disabled = true
+	_next_btn.disabled = true
+
+
+func _render(id: String, idx: int, total: int) -> void:
+	var data := Letters.entry(id)
+	_stamp_label.text = "ORBITAL POST · DAY %d" % int(data.get("day", 1))
+	_count_label.text = "%d / %d" % [idx + 1, total]
+	_subject_label.text = str(data.get("subject", "Postcard"))
+	_body_label.text = str(data.get("text", ""))
+	_sender_label.text = "— %s" % str(data.get("sender", "Orbit"))
+	var gift: Dictionary = data.get("gift", {})
+	if gift.is_empty():
+		_gift_label.visible = false
+		_claim_btn.visible = false
+	else:
+		_gift_label.visible = true
+		var text := Letters.gift_text(gift)
+		if world.letters.is_gift_claimed(id):
+			_gift_label.text = "Parcel claimed: %s" % text
+			_claim_btn.visible = false
+		else:
+			_gift_label.text = "Enclosed parcel: %s" % text
+			_claim_btn.visible = true
+	_prev_btn.disabled = total <= 1
+	_next_btn.disabled = total <= 1
+
+
+func _on_claim_pressed() -> void:
+	if player != null and not _current_id.is_empty():
+		player.claim_letter_gift(_current_id)
+
+
+func _step(dir: int) -> void:
+	if player != null:
+		player.step_mailbox(dir)

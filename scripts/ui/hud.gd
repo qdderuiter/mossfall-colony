@@ -74,6 +74,7 @@ var _weather_label: Label
 var _forecast_chip: Button
 var _forecast_days: Array[Dictionary] = []
 var colony_log: ColonyLog
+var mailbox_dialog: MailboxDialog
 var settler_card: SettlerCard
 var work_panel: WorkPanel
 var deposit_list: DepositList
@@ -368,6 +369,10 @@ func set_goals(tracker: GoalTracker) -> void:
 	colony_log.player = players[0]
 	colony_log.set_tracker(tracker)
 	add_child(colony_log)
+	mailbox_dialog = MailboxDialog.new()
+	mailbox_dialog.name = "MailboxDialog"
+	mailbox_dialog.setup(players[0], tracker.world)
+	add_child(mailbox_dialog)
 	deposit_list.colony_log = colony_log
 	tracker.goal_done.connect(_on_goal_done)
 

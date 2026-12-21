@@ -84,7 +84,7 @@ func _can_edge_pan() -> bool:
 	if player == null:
 		return true
 	return player.panel_machine == null and not player.log_open and not player.board_open \
-		and player.build_state != Player.BuildState.MENU
+		and not player.mailbox_open and player.build_state != Player.BuildState.MENU
 
 
 func _can_rotate() -> bool:

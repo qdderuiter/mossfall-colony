@@ -99,6 +99,7 @@ var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect
 var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
+var letters := Letters.new()  # daily orbital postcards and gift claims (saved with the snapshot)
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
@@ -114,6 +115,7 @@ func build(p_gen: WorldGen) -> void:
 	Weather.world_seed = gen.seed_value
 	colony.setup(self)
 	daily.setup(self)
+	letters.setup(self)
 	_build_water_collision()
 	terrain_view = TerrainView.new()  # a Node3D: the 3D scene (main.gd) adds it
 	terrain_view.setup(gen)
@@ -254,6 +256,7 @@ func _process(delta: float) -> void:
 	forestry.update(GameClock.scaled(delta))
 	fauna.step(GameClock.scaled(delta), get_tree().get_nodes_in_group("players"))
 	daily.update()
+	letters.update()
 	_track_weather()
 	_track_fall(delta)
 	_track_rain()
@@ -347,7 +350,7 @@ func snapshot() -> Dictionary:
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
@@ -543,6 +546,8 @@ func restore(d: Dictionary) -> void:
 	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
 	daily.from_save(d.get("daily", {}))  # older saves have none
 	daily.place_board()  # older saves have no board either
+	letters.from_save(d.get("letters", {}))  # older saves have none
+	letters.place_mailbox()  # older saves have no mailbox either
 	power.defer = false
 	power.legacy_shared_grid = bool(d.get("legacy_shared_grid", int(d.get("version", 1)) < 5))  # old saves keep one shared grid
 	power.rebuild(buildings.values())
