@@ -1,7 +1,7 @@
 class_name Player
 extends CharacterBody2D
-## A colonist controlled by one player. Input comes from actions with this
-## player's prefix ("p1_up", "p2_use" ...), so two players can share a screen.
+## A colonist controlled by one player. Local controls or an injected frame
+## supply that player's movement and actions.
 
 signal message(text: String)
 signal machine_panel_changed
@@ -68,6 +68,8 @@ var sitting_on: Building = null  # the bench/bonfire/hot spring this player is s
 var sit_fast_forward := false  # true while sitting drives GameClock at SIT_TIME_SCALE
 var _pre_sit_speed_index := 1  # GameClock.speed_index saved on sit so stand restores it
 var _prefix := "p1_"
+var _input_frame := PlayerInput.new()
+var _injected_frame: PlayerInput
 var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
@@ -146,10 +148,33 @@ func _restore_buddy(d: Dictionary) -> void:
 		buddy = null
 
 
+## Supplies one frame for the next physics tick. Local input resumes after that tick.
+func inject_input(frame: PlayerInput) -> void:
+	_injected_frame = frame
+
+
 func _physics_process(delta: float) -> void:
+	var injected := _injected_frame != null
+	_input_frame = _injected_frame if _injected_frame != null else PlayerInput.capture(self, _prefix, _mouse_age + delta < MOUSE_IDLE)
+	_injected_frame = null
 	if GameSession.menu_open or GameSession.typing or GameSession.map_open:  # pause menu, text field or world map active: ignore keys
 		velocity = Vector2.ZERO
 		return
+	if injected and player_index == 1:
+		if _input_frame.pressed.has("toggle_log"):
+			_toggle_log()
+			return
+		for i in HOTBAR_SIZE:
+			if _input_frame.pressed.has("hotbar_%d" % (i + 1)):
+				use_hotbar(i)
+				return
+	if _input_frame.pressed.has("cancel"):
+		if mailbox_open:
+			close_mailbox()
+			return
+		if log_open:
+			close_board()
+			return
 	if GameClock.is_paused():  # nobody walks or mines, but planning works: recipes, the build dock, placing
 		if panel_machine != null:
 			_process_panel()
@@ -171,12 +196,12 @@ func _physics_process(delta: float) -> void:
 				or is_storm_warning():
 			stand()
 		else:
-			var move_dir := Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
-			if move_dir.length() > 0.1 or Input.is_action_just_pressed(_prefix + "cancel"):
+			var move_dir := _input_frame.direction
+			if move_dir.length() > 0.1 or _input_frame.pressed.has("cancel"):
 				stand()
-			elif Input.is_action_just_pressed(_prefix + "next"):  # E is bound to both next and use for player 1: 4x toggle wins
+			elif _input_frame.pressed.has("next"):  # E is bound to both next and use for player 1: 4x toggle wins
 				toggle_sit_fast_forward()
-			elif Input.is_action_just_pressed(_prefix + "use"):
+			elif _input_frame.pressed.has("use"):
 				stand()
 		velocity = Vector2.ZERO
 		mine_progress = 0.0
@@ -189,10 +214,7 @@ func _physics_process(delta: float) -> void:
 		_process_board()
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
-		dir = Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
-		var cam := get_viewport().get_camera_3d() as CameraRig
-		if cam != null:
-			dir = cam.map_move_input(dir)
+		dir = _input_frame.direction
 	if panel_open:
 		_process_panel()
 	if world:
@@ -203,7 +225,7 @@ func _physics_process(delta: float) -> void:
 			message.emit("%s is online" % add_buddy().buddy_name)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
-	var speed := SLOW_SPEED if Input.is_action_pressed(_prefix + "slow") else walk_speed()
+	var speed := SLOW_SPEED if _input_frame.held.has("slow") else walk_speed()
 	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
 	var before := global_position
 	move_and_slide()
@@ -398,29 +420,29 @@ func _process_panel() -> void:
 		return
 	var list := panel_machine.available_recipes()
 	var n := list.size()
-	var next := Input.is_action_just_pressed(_prefix + "next")  # E is "next" and "use" for player 1: the move wins
-	if next or Input.is_action_just_pressed(_prefix + "down"):
+	var next := _input_frame.pressed.has("next")  # E is "next" and "use" for player 1: the move wins
+	if next or _input_frame.pressed.has("down"):
 		panel_index = (panel_index + 1) % n
-	if Input.is_action_just_pressed(_prefix + "prev") or Input.is_action_just_pressed(_prefix + "up"):
+	if _input_frame.pressed.has("prev") or _input_frame.pressed.has("up"):
 		panel_index = (panel_index - 1 + n) % n
-	if Input.is_action_just_pressed(_prefix + "use") and not next:
+	if _input_frame.pressed.has("use") and not next:
 		panel_machine.set_recipe(list[panel_index], self)
 		message.emit("%s: %s" % [panel_machine.display_name(), Recipes.recipe_name(list[panel_index])])
 		close_panel()
-	elif Input.is_action_just_pressed(_prefix + "load"):
-		var qty := 10 if Input.is_key_pressed(KEY_SHIFT) else 1
+	elif _input_frame.pressed.has("load"):
+		var qty := 10 if _input_frame.shift else 1
 		var r_id: String = list[panel_index]
 		if panel_machine.queue_recipe(r_id, qty):
 			message.emit("Queued %d %s" % [qty, Recipes.recipe_name(r_id)])
 		else:
 			message.emit("Queue full (%d max)" % Machine.MAX_QUEUE)
-	elif Input.is_action_just_pressed(_prefix + "fish"):
+	elif _input_frame.pressed.has("fish"):
 		_toggle_panel_crystal()
-	elif Input.is_action_just_pressed(_prefix + "demolish") and not panel_machine.queue.is_empty():
+	elif _input_frame.pressed.has("demolish") and not panel_machine.queue.is_empty():
 		panel_machine.cancel_queue(self)
 		message.emit("Queue cleared")
-	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish") \
-			or Input.is_action_just_pressed(_prefix + "cancel"):
+	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish") \
+			or _input_frame.pressed.has("cancel"):
 		close_panel()
 
 
@@ -459,13 +481,13 @@ func _process_board() -> void:
 	var n := world.daily.tasks.size()
 	if n == 0:
 		return
-	if Input.is_action_just_pressed(_prefix + "down"):
+	if _input_frame.pressed.has("down"):
 		board_index = (board_index + 1) % n
-	if Input.is_action_just_pressed(_prefix + "up"):
+	if _input_frame.pressed.has("up"):
 		board_index = (board_index - 1 + n) % n
-	if Input.is_action_just_pressed(_prefix + "use"):
+	if _input_frame.pressed.has("use"):
 		claim_task(board_index)
-	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish"):
+	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
 		close_board()
 
 
@@ -507,13 +529,13 @@ func step_mailbox(dir: int) -> void:
 
 func _process_mailbox() -> void:
 	var n := world.letters.delivered.size()
-	if Input.is_action_just_pressed(_prefix + "right") or Input.is_action_just_pressed(_prefix + "down"):
+	if _input_frame.pressed.has("right") or _input_frame.pressed.has("down"):
 		step_mailbox(1)
-	elif Input.is_action_just_pressed(_prefix + "left") or Input.is_action_just_pressed(_prefix + "up"):
+	elif _input_frame.pressed.has("left") or _input_frame.pressed.has("up"):
 		step_mailbox(-1)
-	elif Input.is_action_just_pressed(_prefix + "use") and n > 0:
+	elif _input_frame.pressed.has("use") and n > 0:
 		claim_letter_gift(world.letters.delivered[clampi(mailbox_index, 0, n - 1)])
-	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish"):
+	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
 		close_mailbox()
 
 
@@ -580,22 +602,22 @@ func _update_zone_hint() -> void:
 ## One frame of build input: B and cancel, the panel, placing and removing, or normal use and mining.
 func _process_build_input(delta: float) -> void:
 	var was := build_state
-	if Input.is_action_just_pressed(_prefix + "build"):
+	if _input_frame.pressed.has("build"):
 		if was == BuildState.NONE:
 			open_menu()
 		else:
 			close_build()
 		return
-	if build_state != BuildState.NONE and Input.is_action_just_pressed(_prefix + "cancel"):
+	if build_state != BuildState.NONE and (_input_frame.pressed.has("cancel") or _input_frame.mouse_right_pressed):
 		close_build()
 		return
-	if build_state != BuildState.MENU and Input.is_action_just_pressed(_prefix + "undo"):
+	if build_state != BuildState.MENU and _input_frame.pressed.has("undo"):
 		undo_last()
 		return
 	match build_state:
 		BuildState.MENU:
 			if menu != null:
-				var id := menu.handle_input(_prefix)
+				var id := menu.handle_input(_input_frame)
 				if id != "":
 					start_placing(id)
 		BuildState.PLACING:
@@ -677,28 +699,28 @@ func quick_stack() -> int:
 func _process_normal(delta: float) -> void:
 	if panel_machine != null:
 		return
-	if Input.is_action_just_pressed(_prefix + "scan"):
+	if _input_frame.pressed.has("scan"):
 		trigger_scan()
-	if Input.is_action_just_pressed(_prefix + "quick_stack"):
+	if _input_frame.pressed.has("quick_stack"):
 		quick_stack()
 	if fishing.is_charging():
 		mine_progress = 0.0
-		if not Input.is_action_pressed(_prefix + "fish"):
+		if not _input_frame.held.has("fish"):
 			_release_cast()
 		return
 	if fishing.is_active():
 		mine_progress = 0.0
-		if Input.is_action_just_pressed(_prefix + "use") or Input.is_action_just_pressed(_prefix + "fish"):
+		if _input_frame.pressed.has("use") or _input_frame.pressed.has("fish"):
 			_reel_in()
 		return
-	if world and Input.is_action_just_pressed(_prefix + "fish"):
+	if world and _input_frame.pressed.has("fish"):
 		_start_cast()
 		return
-	if Input.is_action_just_pressed(_prefix + "demolish"):
+	if _input_frame.pressed.has("demolish"):
 		demolish_at(target_cell)
 	if world and world.building_at(target_cell) != null:
 		mine_progress = 0.0
-		if Input.is_action_just_pressed(_prefix + "use"):
+		if _input_frame.pressed.has("use"):
 			var b := world.building_at(target_cell)
 			var msg := b.interact(self)
 			if msg != "":
@@ -706,31 +728,31 @@ func _process_normal(delta: float) -> void:
 			elif b is Machine:
 				open_panel(b)
 				message.emit("Pick a recipe, Esc closes")
-		elif Input.is_action_just_pressed(_prefix + "next"):
+		elif _input_frame.pressed.has("next"):
 			var target := world.building_at(target_cell)
-			var alt := target.request_interact(self) if Input.is_key_pressed(KEY_SHIFT) else target.alt_interact(self)
+			var alt := target.request_interact(self) if _input_frame.shift else target.alt_interact(self)
 			if alt != "":
 				message.emit(alt)
 			elif target is Habitat and not (target as Habitat).residents.is_empty():  # E on a habitat: the residents' cards
 				_card_turn = (_card_turn + 1) % (target as Habitat).residents.size()
 				settler_card_requested.emit((target as Habitat).residents[_card_turn])
-		elif Input.is_action_just_pressed(_prefix + "prev"):
+		elif _input_frame.pressed.has("prev"):
 			var prio := world.building_at(target_cell).prev_interact(self)
 			if prio != "":
 				message.emit(prio)
-		elif Input.is_action_just_pressed(_prefix + "load"):
+		elif _input_frame.pressed.has("load"):
 			var loaded := world.building_at(target_cell).load_interact(self)
 			if loaded != "":
 				message.emit(loaded)
 	elif world and world.colony.settler_at(target_cell) != null and world.deposit_at(target_cell).is_empty():
 		mine_progress = 0.0
-		if Input.is_action_just_pressed(_prefix + "use"):
+		if _input_frame.pressed.has("use"):
 			var who := world.colony.settler_at(target_cell)
 			message.emit(who.status_text())
 			settler_card_requested.emit(who)
 	elif world and world.fauna.animal_at(target_cell) != null:
 		mine_progress = 0.0
-		if Input.is_action_just_pressed(_prefix + "use"):
+		if _input_frame.pressed.has("use"):
 			var greeting := world.fauna.interact(world.fauna.animal_at(target_cell), self)
 			if greeting != "":
 				message.emit(greeting)
@@ -738,7 +760,7 @@ func _process_normal(delta: float) -> void:
 		mine_progress = 0.0
 		_process_buddy_input()
 	else:
-		_process_use(delta)
+		_process_use(delta, _input_frame)
 
 
 ## True when the buddy is in front and nothing to mine, pick or cast into is in the target cell.
@@ -749,26 +771,22 @@ func _faces_buddy() -> bool:
 
 func _process_buddy_input() -> void:
 	# next before use: E is bound to both for player 1
-	if Input.is_action_just_pressed(_prefix + "next"):
+	if _input_frame.pressed.has("next"):
 		message.emit(buddy.toggle_mode())
-	elif Input.is_action_just_pressed(_prefix + "prev"):
+	elif _input_frame.pressed.has("prev"):
 		message.emit(buddy.empty_into_crate())
-	elif Input.is_action_just_pressed(_prefix + "use"):
+	elif _input_frame.pressed.has("use"):
 		message.emit(buddy.use_bag(self))
 		buddy_bag_requested.emit(buddy)
-	elif Input.is_action_just_pressed(_prefix + "load"):
+	elif _input_frame.pressed.has("load"):
 		message.emit(buddy.load_bag(self))
 
 
 func _process_painting(delta: float) -> void:
 	_mouse_age += delta
-	var mouse := NO_CELL
-	var cam := get_viewport().get_camera_3d()
-	if player_index == 1 and _mouse_age < MOUSE_IDLE and cam != null and world != null:
-		mouse = CameraRig.mouse_cell(cam, world, get_viewport().get_mouse_position(), global_position)
-	cursor_cell = pick_cursor(mouse)
-	if Input.is_action_just_pressed(_prefix + "use"):
-		paint_at(cursor_cell, Input.is_key_pressed(KEY_SHIFT))
+	cursor_cell = pick_cursor(_input_frame.cursor_cell)
+	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
+		paint_at(cursor_cell, _input_frame.shift)
 
 
 ## Paints the building at `cell` (or every building of its type when `all_of_type` is true).
@@ -807,17 +825,13 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 
 func _process_placing(delta: float) -> void:
 	_mouse_age += delta
-	var mouse := NO_CELL
-	var cam := get_viewport().get_camera_3d()
-	if player_index == 1 and _mouse_age < MOUSE_IDLE and cam != null and world != null:
-		mouse = CameraRig.mouse_cell(cam, world, get_viewport().get_mouse_position(), global_position)
-	cursor_cell = pick_cursor(mouse)
-	if Input.is_action_just_pressed(_prefix + "rotate"):
+	cursor_cell = pick_cursor(_input_frame.cursor_cell)
+	if _input_frame.pressed.has("rotate"):
 		rotate_placing()
-	if Input.is_action_just_pressed(_prefix + "demolish"):
+	if _input_frame.pressed.has("demolish"):
 		demolish_at(cursor_cell)
-	var held := Input.is_action_pressed(_prefix + "use") or (player_index == 1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
-	if Input.is_action_just_pressed(_prefix + "use"):
+	var held := _input_frame.held.has("use") or _input_frame.mouse_left
+	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
 		place_here()
 	elif held and _stroke_open and cursor_cell != _drag_cell:
 		drag_place_to(cursor_cell)  # holding the button and moving lays a row
@@ -919,57 +933,59 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 	return rule != "deposit"
 
 
+func _toggle_log() -> void:
+	log_open = not log_open
+	board_open = false
+	mailbox_open = false
+	mine_progress = 0.0
+
+
 ## Ctrl+1..5 picks from the hotbar; L toggles the colony log and Esc closes it (player 1). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
+	var event_frame := PlayerInput.capture_event(self, _prefix, event)
 	if player_index == 1 and not GameSession.menu_open and not GameSession.typing:
-		if event.is_action_pressed("toggle_log"):
-			log_open = not log_open
-			board_open = false
-			mailbox_open = false
-			mine_progress = 0.0
+		if event_frame.pressed.has("toggle_log"):
+			_toggle_log()
 			get_viewport().set_input_as_handled()
 			return
-		if mailbox_open and event.is_action_pressed(_prefix + "cancel"):
+		if mailbox_open and event_frame.pressed.has("cancel"):
 			close_mailbox()
 			get_viewport().set_input_as_handled()
 			return
-		if log_open and event.is_action_pressed(_prefix + "cancel"):
+		if log_open and event_frame.pressed.has("cancel"):
 			close_board()
 			get_viewport().set_input_as_handled()
 			return
 		for i in HOTBAR_SIZE:
-			if event.is_action_pressed("hotbar_%d" % (i + 1)):
+			if event_frame.pressed.has("hotbar_%d" % (i + 1)):
 				use_hotbar(i)
 				get_viewport().set_input_as_handled()
 				return
 	if build_state == BuildState.PAINTING and player_index == 1:
-		if event is InputEventMouseMotion:
+		if event_frame.mouse_moved:
 			_mouse_age = 0.0
-		elif event is InputEventMouseButton and event.pressed:
-			if event.button_index == MOUSE_BUTTON_LEFT:
-				_mouse_age = 0.0
-				_process_painting(0.0)
-				var shift := (event as InputEventMouseButton).shift_pressed or Input.is_key_pressed(KEY_SHIFT)
-				paint_at(cursor_cell, shift)
-				get_viewport().set_input_as_handled()
-			elif event.button_index == MOUSE_BUTTON_RIGHT:
-				close_build()
-				get_viewport().set_input_as_handled()
+		elif event_frame.mouse_left_pressed:
+			_mouse_age = 0.0
+			_input_frame = event_frame
+			_process_painting(0.0)
+			get_viewport().set_input_as_handled()
+		elif event_frame.mouse_right_pressed:
+			close_build()
+			get_viewport().set_input_as_handled()
 		return
 	if build_state != BuildState.PLACING or player_index != 1:
 		return
-	if event is InputEventMouseMotion:
+	if event_frame.mouse_moved:
 		_mouse_age = 0.0
-	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_mouse_age = 0.0
-			_process_placing(0.0)  # refresh the cursor under the click
-			place_here()
-			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			close_build()
-			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	elif event_frame.mouse_left_pressed:
+		_mouse_age = 0.0
+		_input_frame = event_frame
+		_process_placing(0.0)  # refresh the cursor under the click
+		get_viewport().set_input_as_handled()
+	elif event_frame.mouse_right_pressed:
+		close_build()
+		get_viewport().set_input_as_handled()
+	elif event_frame.mouse_left_released:
 		_stroke_open = false  # released: the next click starts a new undo step
 
 
@@ -1243,15 +1259,17 @@ func plant_sapling() -> bool:
 	return true
 
 
-func _process_use(delta: float) -> void:
-	if Input.is_action_just_pressed(_prefix + "use") and plant_sapling():
+func _process_use(delta: float, frame: PlayerInput = null) -> void:
+	# Direct callers outside a physics tick still sample local controls.
+	_input_frame = frame if frame != null else PlayerInput.capture(self, _prefix, _mouse_age < MOUSE_IDLE)
+	if _input_frame.pressed.has("use") and plant_sapling():
 		mine_progress = 0.0
 		return
-	if Input.is_action_just_pressed(_prefix + "use") and world != null and world.finds.is_visible_at(target_cell):
+	if _input_frame.pressed.has("use") and world != null and world.finds.is_visible_at(target_cell):
 		_collect_find(target_cell)
 		mine_progress = 0.0
 		return
-	if not Input.is_action_pressed(_prefix + "use") or not can_mine_target():
+	if not _input_frame.held.has("use") or not can_mine_target():
 		mine_progress = 0.0
 		return
 	if world.forage.can_pick(target_cell):
@@ -1265,7 +1283,7 @@ func _process_use(delta: float) -> void:
 	var item: String = "water" if deposit.is_empty() else Items.DEPOSITS[deposit.type].item
 	if not inventory.can_add(item):
 		mine_progress = 0.0
-		if Input.is_action_just_pressed(_prefix + "use"):
+		if _input_frame.pressed.has("use"):
 			message.emit("Inventory full")
 		return
 	var seconds: float = Items.WATER_COLLECT_TIME if deposit.is_empty() else hit_time(deposit.type)  # the tool only speeds up mining
@@ -1308,7 +1326,7 @@ func _collect_find(cell: Vector2i) -> void:
 func _process_pick(delta: float) -> void:
 	if not inventory.can_add(world.forage.item_at(target_cell)):
 		mine_progress = 0.0
-		if Input.is_action_just_pressed(_prefix + "use"):
+		if _input_frame.pressed.has("use"):
 			message.emit("Inventory full")
 		return
 	mine_progress += GameClock.scaled(delta) / Forage.PICK_TIME
@@ -1333,6 +1351,7 @@ func collect_pickup(item: String, count := 1) -> bool:
 
 func _spawn_pickup(item: String, at: Vector2) -> void:
 	var p := preload("res://scripts/world/pickup.gd").new()
+	p.world = world
 	p.item_id = item
 	p.global_position = at
 	get_parent().add_child(p)

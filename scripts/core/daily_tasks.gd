@@ -173,6 +173,8 @@ func _thanks() -> String:
 
 
 func _count(kind: String, key: String, n: int) -> void:
+	if world.mirror_mode:
+		return
 	var moved := false
 	for task in tasks:
 		if not is_done(task) and Goals.counts(row(task.id).check, kind, key):

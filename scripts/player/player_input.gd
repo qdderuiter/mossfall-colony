@@ -1,0 +1,61 @@
+class_name PlayerInput
+extends RefCounted
+## A single player's controls, sampled in map space for one physics tick.
+
+const ACTIONS := ["left", "right", "up", "down", "slow", "cancel", "next", "prev", "use", "load", "fish", "demolish", "build", "undo", "scan", "quick_stack", "rotate"]
+const NO_CELL := Vector2i(-1, -1)
+
+var direction := Vector2.ZERO
+var held: Array[String] = []
+var pressed: Array[String] = []
+var shift := false
+var mouse_left := false
+var mouse_moved := false
+var mouse_left_pressed := false
+var mouse_left_released := false
+var mouse_right_pressed := false
+var cursor_cell := NO_CELL
+
+
+## Reads the local device once; remote frames can provide the same data directly.
+static func capture(player: Player, prefix: String, mouse_active: bool) -> PlayerInput:
+	var frame := PlayerInput.new()
+	frame.direction = Input.get_vector(prefix + "left", prefix + "right", prefix + "up", prefix + "down")
+	var cam := player.get_viewport().get_camera_3d()
+	var rig := cam as CameraRig
+	if rig != null:
+		frame.direction = rig.map_move_input(frame.direction)
+	for action: String in ACTIONS:
+		if Input.is_action_pressed(prefix + action):
+			frame.held.append(action)
+		if Input.is_action_just_pressed(prefix + action):
+			frame.pressed.append(action)
+	frame.shift = Input.is_key_pressed(KEY_SHIFT)
+	frame.mouse_left = player.player_index == 1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if player.player_index == 1 and mouse_active and cam != null and player.world != null:
+		frame.cursor_cell = CameraRig.mouse_cell(cam, player.world, player.get_viewport().get_mouse_position(), player.global_position)
+	return frame
+
+
+## Samples a mouse or action event at the time it arrives, before the next physics tick.
+static func capture_event(player: Player, prefix: String, event: InputEvent) -> PlayerInput:
+	var frame := capture(player, prefix, true)
+	frame.pressed.clear()
+	for action: String in ACTIONS:
+		if event.is_action_pressed(prefix + action):
+			frame.pressed.append(action)
+	if player.player_index == 1:
+		if event.is_action_pressed("toggle_log"):
+			frame.pressed.append("toggle_log")
+		for i in Player.HOTBAR_SIZE:
+			var action := "hotbar_%d" % (i + 1)
+			if event.is_action_pressed(action):
+				frame.pressed.append(action)
+	if event is InputEventMouseMotion:
+		frame.mouse_moved = true
+	elif event is InputEventMouseButton:
+		frame.shift = frame.shift or event.shift_pressed
+		frame.mouse_left_pressed = event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+		frame.mouse_left_released = event.button_index == MOUSE_BUTTON_LEFT and not event.pressed
+		frame.mouse_right_pressed = event.button_index == MOUSE_BUTTON_RIGHT and event.pressed
+	return frame
