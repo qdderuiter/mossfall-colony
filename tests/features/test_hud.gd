@@ -540,7 +540,6 @@ func _test_stack_split_clicks(main: Node) -> void:
 	p.inventory.clear()
 
 
-<<<<<<< HEAD
 ## #381: HUD, TopBar, InventoryBar, BuildMenu, and Minimap stay inside 1920x1080 and 1280x720 across 80%-150%.
 func _test_ui_scale_bounds(main: Node) -> void:
 	print("UI scale bounds")
@@ -581,7 +580,8 @@ func _test_ui_scale_bounds(main: Node) -> void:
 	if window != null:
 		window.content_scale_factor = saved_content_scale
 	check(clipped.is_empty(), "HUD and BuildMenu fit inside 1920x1080 and 1280x720 at 80%-150% (%s)" % [clipped])
-=======
+
+
 ## #382: HUD goal hint line scales font size and box height for small, normal and large.
 func _test_hint_text_size(main: Node) -> void:
 	print("Hint text size")
@@ -597,4 +597,3 @@ func _test_hint_text_size(main: Node) -> void:
 	GameSettings.hint_text_size = saved
 	check(fonts == [11, 13, 17] and heights[0] < heights[1] and heights[1] < heights[2],
 		"goal hint line scales across small, normal and large (fonts=%s heights=%s)" % [fonts, heights])
->>>>>>> origin/pr-563
