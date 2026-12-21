@@ -12,6 +12,10 @@ const HEAD_M := 2.0  # height above the ground (m) where a settler's tag floats
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
+const DEPOSIT_SWATCH_PX := 11.0  # resource icon square inside drill deposit tags
+const DEPOSIT_SWATCH_GAP := 5.0
+const DRILL_BADGE_M := 2.4  # metres above a placed drill for its deposit badge
+const DRILL_BADGE_RANGE_SQ := (18.0 * float(World.TILE)) * (18.0 * float(World.TILE))
 const BIG_FONT := 38  # the centred "Signal sent" message
 const BIG_SECONDS := 9.0
 const STATUS_TAG_M := 3.0  # height (m) of a machine status tag
@@ -1012,6 +1016,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	_draw_status_tags(cam, world)
 	_draw_zone_tags(cam, world)
 	_draw_ghost_tags(cam)
+	_draw_drill_deposit_badges(cam, world)
 	var cells := {}
 	for p in players:
 		if p.build_state != Player.BuildState.PLACING:  # the ghost tag replaces the name tag
@@ -1079,6 +1084,33 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 			text += "  " + link_hint if link_hint != "" else ""
 		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
 		_queue_tag(text, cam.unproject_position(g.tag_position()), col, 1.0, 1.0, false, g.cost_parts(), g.placement_hint())
+
+
+## Compact deposit name/icon badge above nearby placed drills, obeying GameSettings toggles.
+func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
+	if not GameSettings.drill_deposit_name and not GameSettings.drill_deposit_icon:
+		return
+	var focus := players[0].global_position
+	for b: Building in world.buildings.values():
+		if not is_instance_valid(b) or not (b is Drill):
+			continue
+		if b.global_position.distance_squared_to(focus) > DRILL_BADGE_RANGE_SQ:
+			continue
+		var drill := b as Drill
+		var item_id := drill.item_id()
+		var label_text := "%s (%s)" % [Items.item_name(item_id), drill.purity()] if GameSettings.drill_deposit_name else ""
+		var h := world.terrain_view.height_at_px(drill.global_position) + DRILL_BADGE_M
+		var at := cam.unproject_position(Space.to_3d(drill.global_position, h))
+		if GameSettings.drill_deposit_icon:
+			var parts: Array[Dictionary] = [{
+				"item": item_id,
+				"text": label_text,
+				"color": BuildGhost.COST_OK,
+				"swatch": Items.item_color(item_id),
+			}]
+			_queue_tag("", at, Items.item_color(item_id), 0.9, 0.92, true, parts)
+		elif label_text != "":
+			_queue_tag(label_text, at, Items.item_color(item_id), 0.9, 0.92, true)
 
 
 ## Raw use_hint string for the building a player faces ("" for anything else or while a panel is open).
@@ -1215,12 +1247,23 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 
 
 func _tag_content_size(font: Font, text: String, fs: int, cost_parts: Array[Dictionary], hint: String) -> Vector2:
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var h := font.get_height(fs)
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if text != "" else 0.0
+	var h := font.get_height(fs) if text != "" else 0.0
 	if not cost_parts.is_empty():
-		var cost_text := "  ".join(cost_parts.map(func(c: Dictionary) -> String: return c.text))
-		w = maxf(w, font.get_string_size(cost_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1).x)
-		h += font.get_height(fs - 1) + 2.0
+		var cfs := fs - 1
+		var sep_w := font.get_string_size("  ", HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
+		var row_w := 0.0
+		for i in cost_parts.size():
+			var c: Dictionary = cost_parts[i]
+			if i > 0:
+				row_w += sep_w
+			if c.has("swatch"):
+				row_w += DEPOSIT_SWATCH_PX + (DEPOSIT_SWATCH_GAP if str(c.text) != "" else 0.0)
+			if str(c.text) != "":
+				row_w += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
+		w = maxf(w, row_w)
+		var row_h := maxf(font.get_height(cfs), DEPOSIT_SWATCH_PX)
+		h += (row_h + 2.0) if h > 0.0 else row_h
 	if hint != "":
 		w = maxf(w, font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x)
 		h += font.get_height(fs - 2) + 2.0
@@ -1249,19 +1292,34 @@ func _paint_tag(text: String, box: Rect2, accent: Color, scale := 1.0, alpha := 
 	if cost_parts.is_empty() and hint == "":
 		_panel.draw_string(font, box.position + Vector2(8.0, box.size.y - 7.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.94, 0.98, 1.0, alpha))
 		return
-	var y := box.position.y + 3.0 + font.get_ascent(fs)
-	_panel.draw_string(font, Vector2(box.position.x + 8.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.94, 0.98, 1.0, alpha))
-	y += font.get_descent(fs) + 2.0
+	var y := box.position.y + 3.0
+	if text != "":
+		y += font.get_ascent(fs)
+		_panel.draw_string(font, Vector2(box.position.x + 8.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.94, 0.98, 1.0, alpha))
+		y += font.get_descent(fs) + 2.0
 	if not cost_parts.is_empty():
 		var cfs := fs - 1
+		var row_h := maxf(font.get_height(cfs), DEPOSIT_SWATCH_PX)
 		var cy := y + font.get_ascent(cfs)
 		var cx := box.position.x + 8.0
 		var sep_w := font.get_string_size("  ", HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
 		for i in cost_parts.size():
 			var c: Dictionary = cost_parts[i]
-			_panel.draw_string(font, Vector2(cx, cy), c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(c.color, alpha))
-			cx += font.get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x + sep_w
-		y += font.get_height(cfs) + 2.0
+			if c.has("swatch"):
+				var sw_rect := Rect2(Vector2(cx, y + (row_h - DEPOSIT_SWATCH_PX) * 0.5), Vector2.ONE * DEPOSIT_SWATCH_PX)
+				var sw_sb := StyleBoxFlat.new()
+				sw_sb.bg_color = Color(c.swatch as Color, alpha)
+				sw_sb.border_color = Color(0.06, 0.09, 0.12, 0.9 * alpha)
+				sw_sb.set_border_width_all(1)
+				sw_sb.set_corner_radius_all(3)
+				_panel.draw_style_box(sw_sb, sw_rect)
+				cx += DEPOSIT_SWATCH_PX + (DEPOSIT_SWATCH_GAP if str(c.text) != "" else 0.0)
+			if str(c.text) != "":
+				_panel.draw_string(font, Vector2(cx, cy), str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(c.color, alpha))
+				cx += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
+			if i < cost_parts.size() - 1:
+				cx += sep_w
+		y += row_h + 2.0
 	if hint != "":
 		var hfs := fs - 2
 		_panel.draw_string(font, Vector2(box.position.x + 8.0, y + font.get_ascent(hfs)), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hfs, Color(0.75, 0.85, 0.92, 0.85 * alpha))

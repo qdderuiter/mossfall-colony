@@ -11,6 +11,7 @@ func run() -> bool:
 	_test_invalid_deposit_shows_no_deposit_label(main)
 	_test_placement_toast_names_deposit(main)
 	_test_follows_ghost_same_frame_and_single_cell_rule(main)
+	_test_name_and_icon_settings(main)
 	await _test_no_overlap_with_hud_strips(main)
 	main.queue_free()
 	await get_tree().process_frame
@@ -145,6 +146,9 @@ func _test_placement_toast_names_deposit(main: Node) -> void:
 		"non-drill placement toast has no deposit suffix (got '%s')" % crate_toast)
 	p.close_build()
 	p.message.disconnect(on_msg)
+	world.remove_building(iron)
+	world.remove_building(copper)
+	world.remove_building(empty)
 
 
 func _test_follows_ghost_same_frame_and_single_cell_rule(main: Node) -> void:
@@ -174,6 +178,104 @@ func _test_follows_ghost_same_frame_and_single_cell_rule(main: Node) -> void:
 		"deposit label updates immediately on the same frame (%s -> %s -> %s)" % [t1, t2, t3])
 	p.close_build()
 	ghost.free()
+
+
+func _test_name_and_icon_settings(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var hud: CanvasLayer = main.hud
+	var cam: CameraRig = main.camera
+	var prev_name := GameSettings.drill_deposit_name
+	var prev_icon := GameSettings.drill_deposit_icon
+
+	check(GameSettings.drill_deposit_name and GameSettings.drill_deposit_icon,
+		"drill deposit name and icon settings both default to true")
+
+	var iron := _find_deposit_of_type(world, "iron")
+	world.gen.purity[iron] = "rich"
+	var ghost := BuildGhost.new()
+	ghost.player = p
+	ghost.world = world
+	p.start_placing("drill")
+	p.cursor_cell = iron
+
+	# Both on: text + swatch.
+	GameSettings.drill_deposit_name = true
+	GameSettings.drill_deposit_icon = true
+	var both_part: Dictionary = ghost.deposit_part()
+	check(both_part.text == "On: Iron ore (rich)" and both_part.has("swatch"),
+		"both toggles on shows name and icon swatch")
+
+	# Name hidden, icon on.
+	GameSettings.drill_deposit_name = false
+	GameSettings.drill_deposit_icon = true
+	var icon_only: Dictionary = ghost.deposit_part()
+	check(icon_only.text == "" and icon_only.has("swatch"),
+		"name off / icon on hides name and keeps swatch")
+
+	# Name on, icon hidden.
+	GameSettings.drill_deposit_name = true
+	GameSettings.drill_deposit_icon = false
+	var name_only: Dictionary = ghost.deposit_part()
+	check(name_only.text == "On: Iron ore (rich)" and not name_only.has("swatch"),
+		"name on / icon off shows name without swatch")
+
+	# Both off: deposit part hidden completely.
+	GameSettings.drill_deposit_name = false
+	GameSettings.drill_deposit_icon = false
+	check(ghost.deposit_part().is_empty(), "both toggles off hides ghost deposit part")
+	p.close_build()
+	ghost.free()
+
+	# Placed drill badges obey both toggles.
+	var drill_cell := _find_deposit_of_type(world, "copper")
+	world.gen.purity[drill_cell] = "normal"
+	var placed := world.place_building("drill", drill_cell) as Drill
+	p.global_position = world.center_of(drill_cell + Vector2i(0, 1))
+	var queued: Array = hud.get("_queued_tags")
+
+	GameSettings.drill_deposit_name = true
+	GameSettings.drill_deposit_icon = true
+	queued.clear()
+	hud.call("_draw_drill_deposit_badges", cam, world)
+	check(queued.size() == 1 and str(queued[0].cost_parts[0].text) == "Copper ore (normal)" and queued[0].cost_parts[0].has("swatch"),
+		"placed drill queues name and icon swatch when both settings are on")
+
+	GameSettings.drill_deposit_name = false
+	GameSettings.drill_deposit_icon = true
+	queued.clear()
+	hud.call("_draw_drill_deposit_badges", cam, world)
+	check(queued.size() == 1 and str(queued[0].cost_parts[0].text) == "" and queued[0].cost_parts[0].has("swatch"),
+		"placed drill queues icon only when name setting is off")
+
+	GameSettings.drill_deposit_name = true
+	GameSettings.drill_deposit_icon = false
+	queued.clear()
+	hud.call("_draw_drill_deposit_badges", cam, world)
+	check(queued.size() == 1 and str(queued[0].text) == "Copper ore (normal)" and (queued[0].cost_parts as Array).is_empty(),
+		"placed drill queues name only when icon setting is off")
+
+	GameSettings.drill_deposit_name = false
+	GameSettings.drill_deposit_icon = false
+	queued.clear()
+	hud.call("_draw_drill_deposit_badges", cam, world)
+	check(queued.is_empty(), "placed drill queues no badge when both settings are off")
+
+	world.remove_building(placed.cell)
+
+	# Persistence round-trip via GameSettings (uses test runner settings path).
+	GameSettings.drill_deposit_name = false
+	GameSettings.drill_deposit_icon = true
+	GameSettings.save()
+	GameSettings.drill_deposit_name = true
+	GameSettings.drill_deposit_icon = false
+	GameSettings.load_and_apply()
+	check(not GameSettings.drill_deposit_name and GameSettings.drill_deposit_icon,
+		"drill deposit settings persist across save/load")
+
+	GameSettings.drill_deposit_name = prev_name
+	GameSettings.drill_deposit_icon = prev_icon
+	GameSettings.save()
 
 
 func _test_no_overlap_with_hud_strips(main: Node) -> void:

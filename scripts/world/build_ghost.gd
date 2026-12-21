@@ -134,7 +134,7 @@ static func format_cost_parts(cost: Dictionary, have_fn: Callable) -> Array[Dict
 
 
 ## Formats the deposit line for a drill ghost using the real item name from Items.DEPOSITS and purity key.
-static func format_deposit_part(deposit_type: String, purity: String) -> Dictionary:
+static func format_deposit_part(deposit_type: String, purity: String, show_name := true, show_icon := true) -> Dictionary:
 	if deposit_type == "" or Items.is_tree(deposit_type) or not Items.DEPOSITS.has(deposit_type):
 		return {
 			"item": "",
@@ -144,15 +144,20 @@ static func format_deposit_part(deposit_type: String, purity: String) -> Diction
 			"text": NO_DEPOSIT_TEXT,
 			"color": COST_MISSING,
 		}
+	if not show_name and not show_icon:
+		return {}
 	var item_id: String = Items.DEPOSITS[deposit_type].item
-	return {
+	var part := {
 		"item": item_id,
 		"have": 0,
 		"need": 0,
 		"missing": false,
-		"text": "On: %s (%s)" % [Items.item_name(item_id), purity],
+		"text": "On: %s (%s)" % [Items.item_name(item_id), purity] if show_name else "",
 		"color": COST_OK,
 	}
+	if show_icon:
+		part["swatch"] = Items.item_color(item_id)
+	return part
 
 
 ## Deposit label for drill-style ghosts at the current cursor cell, or {} for other buildings.
@@ -165,7 +170,7 @@ func deposit_part() -> Dictionary:
 	var dep: Dictionary = world.gen.deposits.get(anchor, {})
 	var dep_type := str(dep.get("type", ""))
 	var purity := world.gen.purity_at(anchor) if dep_type != "" and not Items.is_tree(dep_type) else ""
-	return format_deposit_part(dep_type, purity)
+	return format_deposit_part(dep_type, purity, GameSettings.drill_deposit_name, GameSettings.drill_deposit_icon)
 
 
 ## Cost breakdown for the currently selected building at the ghost's anchor, counting player + storage.
