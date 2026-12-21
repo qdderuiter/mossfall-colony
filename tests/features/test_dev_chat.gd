@@ -1,0 +1,122 @@
+extends "res://tests/test_base.gd"
+## F10 dev chat to T3: gating, send and reply, error lines, idle cost. A stub replaces the t3 CLI.
+
+const TEST_CFG := TEST_SAVE_DIR + "/dev_chat.cfg"
+const THREAD := "thread-1"
+const SHOW_IDLE := "Title\nthread-1  waiting  claudeAgent/claude-sonnet-5-5\nbranch  path\n\n[assistant]\nold reply\n"
+const SHOW_BUSY := "Title\nthread-1  running  claudeAgent/claude-sonnet-5-5\nbranch  path\n\n[assistant]\nold reply\n"
+const SHOW_DONE := "Title\nthread-1  waiting  claudeAgent/claude-sonnet-5-5\nbranch  path\n\n[assistant]\nold reply\n\n[user]\nmake it blue\n\n[assistant]\nDone, it is blue now.\n"
+
+
+## Records every CLI call and answers `show` with `show_output`, `send` with `send_result`.
+class StubCli extends RefCounted:
+	var calls: Array[Dictionary] = []
+	var show_output := ""
+	var send_result := {"code": 0, "out": "", "err": ""}
+	var show_result_override := {}
+
+	func run(cli: String, args: PackedStringArray, stdin: String) -> Dictionary:
+		calls.append({"cli": cli, "args": args, "stdin": stdin})
+		if args[1] == "send":
+			return send_result
+		if not show_result_override.is_empty():
+			return show_result_override
+		return {"code": 0, "out": show_output, "err": ""}
+
+
+func run() -> bool:
+	_test_gating()
+	_test_toggle()
+	_test_send_and_reply()
+	_test_errors()
+	_test_idle_cost()
+	return true
+
+
+func _write_cfg() -> void:
+	DirAccess.make_dir_recursive_absolute(TEST_SAVE_DIR)
+	var cfg := ConfigFile.new()
+	cfg.set_value(DevChatBridge.CFG_SECTION, "thread_id", THREAD)
+	cfg.set_value(DevChatBridge.CFG_SECTION, "cli_path", "t3-stub")
+	cfg.save(TEST_CFG)
+
+
+func _new_chat(stub: StubCli) -> DevChat:
+	_write_cfg()
+	var chat := DevChat.attach(self, true, TEST_CFG)
+	chat.bridge.runner = stub.run
+	chat.bridge.threaded = false
+	return chat
+
+
+func _test_gating() -> void:
+	var tag := "dev chat: "
+	_write_cfg()
+	var debug_chat := DevChat.attach(self, true, TEST_CFG)
+	check(debug_chat != null and debug_chat.get_parent() == self, tag + "a debug build with the cfg file gets the panel")
+	check(debug_chat.bridge.thread_id == THREAD and debug_chat.bridge.cli_path == "t3-stub", tag + "thread id and CLI path come from the cfg file")
+	debug_chat.queue_free()
+	check(DevChat.attach(self, false, TEST_CFG) == null, tag + "a release build has no panel even with the cfg file")
+	check(DevChat.attach(self, true, TEST_SAVE_DIR + "/missing_dev_chat.cfg") == null, tag + "no panel without the cfg file")
+	DirAccess.remove_absolute(TEST_CFG)
+
+
+func _test_toggle() -> void:
+	var tag := "dev chat: "
+	var chat := _new_chat(StubCli.new())
+	check(not chat.visible, tag + "starts closed")
+	var f10 := InputEventKey.new()
+	f10.keycode = KEY_F10
+	f10.pressed = true
+	chat._unhandled_key_input(f10)
+	check(chat.visible, tag + "F10 opens the panel")
+	chat._unhandled_key_input(f10)
+	check(not chat.visible, tag + "F10 closes it again")
+	chat.queue_free()
+
+
+func _test_send_and_reply() -> void:
+	var tag := "dev chat: "
+	var stub := StubCli.new()
+	stub.show_output = SHOW_IDLE
+	var chat := _new_chat(stub)
+	chat._on_submitted("make it blue")
+	var sent: Dictionary = stub.calls.back()
+	check(sent["args"] == PackedStringArray(["thread", "send", THREAD, "-"]) and sent["stdin"] == "make it blue" and sent["cli"] == "t3-stub", tag + "a typed message goes to `t3 thread send <thread> -` on stdin")
+	check(chat.log_lines == ["you: make it blue"], tag + "the message shows in the panel")
+	stub.show_output = SHOW_BUSY
+	chat.bridge._poll()
+	check(chat.bridge.is_pending() and chat.log_lines.size() == 1, tag + "no reply shows while the thread is still running")
+	stub.show_output = SHOW_DONE
+	chat.bridge._poll()
+	check(chat.log_lines.back() == "t3: Done, it is blue now." and not chat.bridge.is_pending(), tag + "the finished reply shows in the panel")
+	var calls_before := stub.calls.size()
+	chat.bridge._poll()
+	check(stub.calls.size() == calls_before, tag + "polling stops once the reply arrived")
+	chat.queue_free()
+
+
+func _test_errors() -> void:
+	var tag := "dev chat: "
+	var stub := StubCli.new()
+	var chat := _new_chat(stub)
+	stub.show_result_override = {"code": DevChatBridge.NOT_STARTED, "out": "", "err": ""}
+	chat._on_submitted("hello")
+	check(chat.log_lines.size() == 2 and chat.log_lines[1].begins_with("! Cannot start the T3 CLI 't3-stub'"), tag + "a missing CLI shows one error line")
+	stub.show_result_override = {"code": 1, "out": "", "err": "Thread not found: thread-1\nstack trace"}
+	chat._on_submitted("hello again")
+	check(chat.log_lines.size() == 4 and chat.log_lines[3] == "! T3 CLI failed (exit 1): Thread not found: thread-1", tag + "a wrong thread id shows one error line")
+	check(stub.calls.all(func(c: Dictionary) -> bool: return c["args"][1] != "send"), tag + "nothing was sent to a thread that does not exist")
+	stub.show_result_override = {}
+	stub.show_output = SHOW_IDLE
+	stub.send_result = {"code": 2, "out": "", "err": "thread is busy"}
+	chat._on_submitted("third try")
+	check(chat.log_lines.size() == 6 and chat.log_lines[5] == "! T3 CLI failed (exit 2): thread is busy" and not chat.bridge.is_pending(), tag + "a failed send shows one error line and waits for no reply")
+	chat.queue_free()
+
+
+func _test_idle_cost() -> void:
+	var tag := "dev chat: "
+	var chat := _new_chat(StubCli.new())
+	check(not chat.is_processing() and not chat.bridge.is_processing() and chat.bridge.get_child(0).is_stopped(), tag + "a closed panel has no per-frame work and no running timer")
+	chat.queue_free()
