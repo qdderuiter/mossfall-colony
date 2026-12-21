@@ -16,6 +16,7 @@ const FONT_MAIN := 18
 const FONT_SMALL := 12
 const LOW_BATTERY := 0.2  # the bar turns coral below this share
 const BOLT: PackedVector2Array = [Vector2(2, -8), Vector2(-5, 2), Vector2(-1, 2), Vector2(-3, 9), Vector2(5, -2), Vector2(1, -2)]
+const WARN_TRIANGLE: PackedVector2Array = [Vector2(0, -6.5), Vector2(6.5, 5.5), Vector2(-6.5, 5.5)]
 const COL_BG := Color(0.06, 0.07, 0.16, 0.9)
 
 var grid: PowerGrid  # set by the HUD; null hides the power section
@@ -35,27 +36,35 @@ static func make_model(day: int, minutes: int, grid: PowerGrid, focus: Building 
 		"time_text": "%02d:%02d" % [minutes / 60, minutes % 60],
 		"has_power": grid != null,
 		"short": false,
+		"power_shape": "bolt",
 		"made": 0,
 		"used": 0,
 		"has_battery": false,
+		"battery_low": false,
+		"battery_shape": "bar",
 		"battery_k": 0.0,
 		"stored": 0,
 		"capacity": 0,
 		"solar": 1.0,
 		"unlinked": 0,
+		"unlinked_icon": false,
 	}
 	if grid != null:
 		# The network under the cursor if it has a source, else the colony total.
 		var net := grid.net_of(focus) if focus != null and not grid.legacy_shared_grid else null
 		var src = net if net != null and net.linked else grid
 		m.short = src.ratio < 0.99
+		m.power_shape = "bolt_slash" if m.short else "bolt"
 		m.made = roundi(src.supply)
 		m.used = roundi(src.demand)
 		m.has_battery = src.capacity > 0.0
 		m.battery_k = clampf(src.stored / src.capacity, 0.0, 1.0) if src.capacity > 0.0 else 0.0
+		m.battery_low = m.has_battery and (m.short or m.battery_k < LOW_BATTERY)
+		m.battery_shape = "warning_bar" if m.battery_low else "bar"
 		m.stored = roundi(src.stored)
 		m.capacity = roundi(src.capacity)
 		m.unlinked = grid.unlinked
+		m.unlinked_icon = grid.unlinked > 0
 		m.solar = Weather.solar_mult_now()
 	return m
 
@@ -98,6 +107,9 @@ func _measure() -> void:
 		x += _font.get_string_size(_lay.power_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_MAIN).x
 		if m.has_battery:
 			x += 12.0
+			if m.battery_low:
+				_lay.batt_warn = Vector2(x + 6.5, HEIGHT * 0.5)
+				x += 17.0
 			_lay.bar_x = x
 			x += BAR_W + 8.0
 			_lay.batt_x = x
@@ -110,6 +122,8 @@ func _measure() -> void:
 			x += _font.get_string_size(_lay.solar_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL).x
 		if m.unlinked > 0:
 			x += 10.0
+			_lay.unlinked_icon = Vector2(x + 6.0, HEIGHT * 0.5)
+			x += 16.0
 			_lay.unlinked_x = x
 			_lay.unlinked_text = "%d unlinked" % m.unlinked
 			x += _font.get_string_size(_lay.unlinked_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL).x
@@ -139,11 +153,18 @@ func _draw() -> void:
 	for p in BOLT:
 		bolt.append(p + _lay.bolt)
 	draw_colored_polygon(bolt, accent)
+	if m.power_shape == "bolt_slash":
+		var slash_a: Vector2 = _lay.bolt + Vector2(-7.0, -7.0)
+		var slash_b: Vector2 = _lay.bolt + Vector2(7.0, 7.0)
+		draw_line(slash_a, slash_b, COL_BG, 3.8, true)
+		draw_line(slash_a, slash_b, MenuTheme.CORAL, 1.8, true)
 	draw_string(_font, Vector2(_lay.power_x, base), _lay.power_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_MAIN, MenuTheme.CORAL if short else MenuTheme.TEXT)
 	if m.has_battery:
+		if m.battery_low:
+			_draw_warning_triangle(_lay.batt_warn, MenuTheme.CORAL)
 		var bar := Rect2(_lay.bar_x, (HEIGHT - BAR_H) * 0.5, BAR_W, BAR_H)
 		MenuTheme.draw_gradient_bar(self, bar, Color(1, 1, 1, 0.14), Color(1, 1, 1, 0.14))
-		var fill_col := MenuTheme.CORAL if short or m.battery_k < LOW_BATTERY else MenuTheme.TEAL
+		var fill_col := MenuTheme.CORAL if m.battery_low else MenuTheme.TEAL
 		if m.battery_k > 0.0:
 			var fill := Rect2(bar.position, Vector2(maxf(BAR_H, BAR_W * m.battery_k), BAR_H))
 			MenuTheme.draw_gradient_bar(self, fill, fill_col.darkened(0.2), fill_col)
@@ -151,7 +172,23 @@ func _draw() -> void:
 	if m.solar < 0.99:
 		draw_string(_font, Vector2(_lay.solar_x, HEIGHT * 0.5 + FONT_SMALL * 0.35), _lay.solar_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, MenuTheme.GOLD)
 	if m.unlinked > 0:
+		_draw_broken_link(_lay.unlinked_icon, MenuTheme.CORAL)
 		draw_string(_font, Vector2(_lay.unlinked_x, HEIGHT * 0.5 + FONT_SMALL * 0.35), _lay.unlinked_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, MenuTheme.CORAL)
+
+
+func _draw_warning_triangle(c: Vector2, col: Color) -> void:
+	var tri := PackedVector2Array()
+	for p in WARN_TRIANGLE:
+		tri.append(p + c)
+	draw_colored_polygon(tri, col)
+	draw_line(c + Vector2(0.0, -2.5), c + Vector2(0.0, 1.5), COL_BG, 1.8, true)
+	draw_circle(c + Vector2(0.0, 3.6), 1.0, COL_BG)
+
+
+func _draw_broken_link(c: Vector2, col: Color) -> void:
+	draw_line(c + Vector2(-5.5, 0.0), c + Vector2(-2.0, 0.0), col, 2.0, true)
+	draw_line(c + Vector2(2.0, 0.0), c + Vector2(5.5, 0.0), col, 2.0, true)
+	draw_line(c + Vector2(-3.0, 4.5), c + Vector2(3.0, -4.5), col, 1.8, true)
 
 
 func _draw_sun(c: Vector2) -> void:
