@@ -30,6 +30,7 @@ var need_bars := {}  # bar name -> NeedBar, only on a resident's card
 var reason_labels: Array[Label] = []
 var name_input: LineEdit
 var _editing_name := false
+var _shown_wish := ""
 var _reason_box: HFlowContainer
 var _box: VBoxContainer
 
@@ -122,6 +123,8 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(settler):  # it was removed while the card was open
 		close()
 		return
+	if not _editing_name and settler.wish != _shown_wish:
+		_rebuild()
 	_refresh_needs()
 
 
@@ -140,12 +143,21 @@ func lines() -> PackedStringArray:
 	return out
 
 
+## "Wish: A bench by the door", "" when the settler has no wish up.
+func _wish_text() -> String:
+	if settler.wish == "":
+		return ""
+	var wish_name: String = Wishes.row(settler.wish).text
+	return "Wish: " + wish_name
+
+
 ## "Home: Lodge", "" for a visitor who has no bed yet.
 func _home_text() -> String:
 	return "Home: " + str(Buildings.def(settler.home.id).tier) if is_instance_valid(settler.home) else ""
 
 
 func _rebuild() -> void:
+	_shown_wish = settler.wish
 	need_bars.clear()
 	reason_labels.clear()
 	for c in _box.get_children():
@@ -226,6 +238,8 @@ func _rebuild() -> void:
 		text.custom_minimum_size = Vector2(WIDTH - 60.0, 0)
 		_box.add_child(text)
 	_box.add_child(MenuTheme.label("Now: " + settler.activity_text(), TEXT_SIZE, MenuTheme.GOLD, 1))
+	if _wish_text() != "":
+		_box.add_child(MenuTheme.label(_wish_text(), TEXT_SIZE, MenuTheme.TEAL, 1))
 	if _home_text() != "":
 		_box.add_child(MenuTheme.label(_home_text(), TEXT_SIZE, MenuTheme.DIM, 1))
 	if not settler.visitor:

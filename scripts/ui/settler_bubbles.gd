@@ -26,6 +26,9 @@ const BUBBLE_TEXT := Color(0.95, 0.97, 0.99, 1.0)
 const MAX_AMBIENT_DIST_SQ := (Barks.MAX_CAMERA_CELLS * float(World.TILE)) * (Barks.MAX_CAMERA_CELLS * float(World.TILE))
 const CHANCE_PER_SCAN := 0.12  # ambient chatter chance per eligible settler per scan
 const EXCHANGE_CHANCE_PER_SCAN := 0.08  # rare exchange chance when two settlers are close
+const HEART_M := 2.7  # height above ground (m) of a wish heart, just above the bubble anchor
+const HEART_PX := 14.0  # on-screen width of a wish heart; the overlay is in screen pixels, so zoom does not shrink it
+const HEART_COLOUR := Color(0.95, 0.42, 0.52, 0.95)
 
 var world: World
 var camera: CameraRig
@@ -64,7 +67,7 @@ func _process(delta: float) -> void:
 	var dt := GameClock.scaled(delta)
 	step(dt, GameClock.elapsed)
 	if _canvas != null:
-		_canvas.visible = GameSettings.chatter and not GameSession.menu_open
+		_canvas.visible = not GameSession.menu_open  # bubbles check chatter themselves; wish hearts always show
 		if _canvas.visible:
 			_canvas.queue_redraw()
 
@@ -150,6 +153,20 @@ func trigger_line(s: Settler, now: float = -1.0, ctx: Dictionary = {}) -> bool:
 		"rect": Rect2(),
 	})
 	return true
+
+
+## Shows `text` over `s` now, for a thank-you (not ambient chatter, so it ignores the usual cap).
+func say(s: Settler, text: String, now: float = -1.0) -> void:
+	if s == null or not is_instance_valid(s):
+		return
+	var t := GameClock.elapsed if now < 0.0 else now
+	_active.append({
+		"settler": s,
+		"text": text,
+		"show_at": t,
+		"expires_at": t + Barks.BUBBLE_DURATION,
+		"rect": Rect2(),
+	})
 
 
 ## Attempts to trigger a short two-settler exchange between `a` and `b`. Returns true if added.
@@ -330,9 +347,40 @@ func _draw_bubbles(canvas: Control) -> void:
 		entry.rect = r
 
 
+## A small heart over each settler who has a wish up, so the player can see who is asking.
+func _draw_hearts(canvas: Control) -> void:
+	if world == null or camera == null or not is_instance_valid(camera):
+		return
+	var cam: Camera3D = camera if camera is Camera3D else get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var focus := camera.focus_px()
+	for s: Settler in world.colony.settlers:
+		if s.wish == "" or not is_within_camera(s, focus):
+			continue
+		var h := world.terrain_view.height_at_px(s.global_position) if world.terrain_view != null else 0.0
+		var pos3 := Space.to_3d(s.global_position, h + HEART_M)
+		if cam.is_position_behind(pos3):
+			continue
+		_draw_heart(canvas, cam.unproject_position(pos3))
+
+
+## A heart `HEART_PX` wide: two round lobes on a point.
+func _draw_heart(canvas: Control, centre: Vector2) -> void:
+	var r := HEART_PX * 0.25
+	canvas.draw_circle(centre + Vector2(-r, -r * 0.5), r, HEART_COLOUR)
+	canvas.draw_circle(centre + Vector2(r, -r * 0.5), r, HEART_COLOUR)
+	canvas.draw_colored_polygon(PackedVector2Array([
+		centre + Vector2(-2.0 * r, -r * 0.3),
+		centre + Vector2(2.0 * r, -r * 0.3),
+		centre + Vector2(0.0, 2.0 * r),
+	]), HEART_COLOUR)
+
+
 class _BubbleCanvas extends Control:
 	var owner_layer: SettlerBubbles
 
 	func _draw() -> void:
 		if owner_layer != null:
 			owner_layer._draw_bubbles(self)
+			owner_layer._draw_hearts(self)

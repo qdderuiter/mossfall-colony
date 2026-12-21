@@ -36,6 +36,12 @@ var prospect := NO_CELL  # the deposit the prospector is walking to
 var survey := 0.0  # game seconds of studying left at that deposit
 var festival_attended := false  # reached the bonfire in the running festival
 var festival_mood_until := 0.0  # GameClock.elapsed until which the festival thought lasts
+var wish := ""  # a row id of Wishes.WISHES: the small thing this settler asked for, "" for none
+var wish_day := -1  # the day this settler was last offered a wish (one offer a day)
+var wish_until := 0.0  # GameClock.elapsed when that wish lapses unless it is granted first
+var wishes_used: Array[String] = []  # wishes asked for and then granted or lapsed: never asked for again
+var wish_mood := 0  # mood the last granted wish is worth
+var wish_mood_until := 0.0  # GameClock.elapsed until which that thought lasts
 var facing := Vector2.DOWN
 var moving := false  # moved during the last step, for the walk animation
 var _path: Array[Vector2] = []  # world positions still to visit
@@ -112,6 +118,13 @@ func festival_thought() -> Dictionary:
 	if GameClock.elapsed >= festival_mood_until:
 		return {}
 	return {"text": Festivals.EVENTS.festival.mood_text, "value": Festivals.EVENTS.festival.mood}
+
+
+## The mood thought the last granted wish left, {text, value}; {} once it has worn off (or none was granted).
+func wish_thought() -> Dictionary:
+	if wish_mood <= 0 or GameClock.elapsed >= wish_mood_until:
+		return {}
+	return {"text": Wishes.MOOD_TEXT, "value": wish_mood}
 
 
 ## Lets go of the machine, the claimed trip and the prospecting target (end of the working day,
@@ -260,7 +273,21 @@ func to_save() -> Dictionary:
 	return {"name": settler_name, "suit": suit_color.to_html(false), "accent": accent_color.to_html(false),
 		"traits": traits, "like": like, "home": [home.cell.x, home.cell.y], "hungry": hungry,
 		"festival_attended": festival_attended, "festival_mood_until": festival_mood_until,
-		"job": job_id, "cargo": cargo.duplicate(), "route": [haul_from.x, haul_from.y, haul_to.x, haul_to.y]}
+		"job": job_id, "cargo": cargo.duplicate(), "route": [haul_from.x, haul_from.y, haul_to.x, haul_to.y],
+		"wish": wish, "wish_day": wish_day, "wish_until": wish_until, "wishes_used": wishes_used.duplicate(),
+		"wish_mood": wish_mood, "wish_mood_until": wish_mood_until}
+
+
+## Restores the wish board state from `to_save` data; an old save has none, so nobody has a wish yet.
+func load_wish(d: Dictionary) -> void:
+	wish = str(d.get("wish", ""))
+	if Wishes.row(wish).is_empty():
+		wish = ""
+	wish_day = int(d.get("wish_day", -1))
+	wish_until = float(d.get("wish_until", 0.0))
+	wishes_used.assign(d.get("wishes_used", []))
+	wish_mood = int(d.get("wish_mood", 0))
+	wish_mood_until = float(d.get("wish_mood_until", 0.0))
 
 
 ## Restores the job, the hauler's route and the load from `to_save` data; an old save has none.
