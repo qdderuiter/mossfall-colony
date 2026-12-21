@@ -20,6 +20,7 @@ const RING_Y := 0.4  # ring half height in badge radii
 const TERMINATOR := 0.38  # width of the shadow arc, in radii
 const LIGHT_ANGLE := -0.6  # direction of the sun on a badge
 const ARC_STEPS := 28
+const MAX_CACHED_SHAPES := 64  # animated sizes add a shape per step, so the cache starts over at this many
 ## Time of day (hours) to sky colours (top, bottom), for the postcards and the colony card.
 const SKY_KEYS: Array[Dictionary] = [
 	{"h": 0.0, "top": Color(0.04, 0.05, 0.16), "bottom": Color(0.1, 0.12, 0.3)},
@@ -31,14 +32,20 @@ const SKY_KEYS: Array[Dictionary] = [
 	{"h": 20.0, "top": Color(0.06, 0.07, 0.2), "bottom": Color(0.2, 0.15, 0.34)},
 	{"h": 24.0, "top": Color(0.04, 0.05, 0.16), "bottom": Color(0.1, 0.12, 0.3)}]
 
+static var _fonts := {}  # Vector2(spacing, bold) -> FontVariation
+static var _shapes := {}  # Vector4(width, height, radius, steps) -> outline of that rounded rectangle at the origin
 
-## The built-in font with extra letter spacing.
+
+## The built-in font with extra letter spacing. Shared, so its glyphs are shaped once: do not change the result.
 static func font(spacing := 0, bold := 0.0) -> FontVariation:
-	var f := FontVariation.new()
-	f.base_font = ThemeDB.fallback_font
-	f.spacing_glyph = spacing
-	f.variation_embolden = bold
-	return f
+	var key := Vector2(spacing, bold)
+	if not _fonts.has(key):
+		var f := FontVariation.new()
+		f.base_font = ThemeDB.fallback_font
+		f.spacing_glyph = spacing
+		f.variation_embolden = bold
+		_fonts[key] = f
+	return _fonts[key]
 
 
 static func make() -> Theme:
@@ -123,6 +130,15 @@ static func nightness(minutes: int) -> float:
 
 ## Points of a rounded rectangle, clockwise from the top left (after the corner).
 static func rounded_points(r: Rect2, radius: float, steps := 8) -> PackedVector2Array:
+	var key := Vector4(r.size.x, r.size.y, radius, steps)
+	if not _shapes.has(key):
+		if _shapes.size() >= MAX_CACHED_SHAPES:
+			_shapes.clear()
+		_shapes[key] = _rounded_shape(Rect2(Vector2.ZERO, r.size), radius, steps)
+	return Transform2D(0.0, r.position) * (_shapes[key] as PackedVector2Array)
+
+
+static func _rounded_shape(r: Rect2, radius: float, steps: int) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	radius = clampf(radius, 0.0, minf(r.size.x, r.size.y) * 0.5)
 	var corners := [
@@ -154,6 +170,9 @@ static func draw_gradient_box(ci: CanvasItem, r: Rect2, radius: float, top: Colo
 ## A fully rounded bar with a horizontal gradient from `left` to `right`.
 static func draw_gradient_bar(ci: CanvasItem, r: Rect2, left: Color, right: Color) -> void:
 	var pts := rounded_points(r, r.size.y * 0.5, 4)
+	if left == right:
+		ci.draw_colored_polygon(pts, left)
+		return
 	var cols := PackedColorArray()
 	for p in pts:
 		cols.append(left.lerp(right, clampf((p.x - r.position.x) / r.size.x, 0.0, 1.0)))

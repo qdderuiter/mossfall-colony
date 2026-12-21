@@ -196,14 +196,6 @@ func is_ring_active() -> bool:
 	return ring_age >= 0.0 and ring_age < RING_DURATION
 
 
-func ring_progress() -> float:
-	return clampf(ring_age / RING_DURATION, 0.0, 1.0) if is_ring_active() else 0.0
-
-
-func ring_radius_cells() -> float:
-	return ring_progress() * float(pulse_range)
-
-
 ## True once the expanding wave has reached `cell` and its 20 s floating icon has not yet expired.
 func is_ping_lit(cell: Vector2i) -> bool:
 	if not pings.has(cell):

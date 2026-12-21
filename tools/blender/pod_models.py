@@ -204,7 +204,7 @@ def build(k, state):
 	bpy.context.scene.render.fps = FPS
 	ivory = k.finish("pod_hull", IVORY)
 	dark = k.finish("pod_frame", CHARCOAL)
-	trim = k.finish("pod_trim", ORANGE)
+	trim = k.finish("paint_pod_trim" if crashed else "pod_trim", ORANGE)
 	steel = k.finish("pod_steel", BRUSHED)
 	body = k.empty("capsule", (0, .1 if crashed else 0, .66 if crashed else RADIUS))
 	if crashed:
