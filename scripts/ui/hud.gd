@@ -116,6 +116,7 @@ func _smelter_help_line() -> String:
 
 
 func _ready() -> void:
+	GameSettings.apply_ui_scale(get_viewport())
 	icons.name = "ModelIcons"
 	add_child(icons)
 	icons.request_all()  # rendered a few per frame in the background, ready before the first B
@@ -211,6 +212,7 @@ func _on_card_waited() -> void:
 ## Toasts for arrivals: "Mira arrives" and, after a day of waiting, "Mira is still waiting".
 func _on_visitor_arrived(s: Settler) -> void:
 	show_message("%s arrives. Use them to answer" % s.settler_name)
+	GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "arrival:%s" % s.settler_name, "%s arrived" % s.settler_name)
 
 
 func _on_visitor_asked(s: Settler) -> void:
@@ -399,6 +401,8 @@ func _update_weather() -> void:
 		if not players.is_empty() and players[0].world != null:
 			event_dialog.shown_keys = players[0].world.weather_dialog_seen
 		for ev: Dictionary in Weather.dialog_events(Weather.world_seed, GameClock.absolute_hours()):
+			if str(ev.get("id", "")) == "dust_storm" and str(ev.get("phase", "")) == "warn":
+				GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_STORM, str(ev.get("key", "")), str(ev.get("title", "Storm warning")))
 			event_dialog.enqueue(ev)
 	if _event_chip != null:
 		_event_chip.visible = event_dialog != null and not event_dialog.last_event.is_empty()
@@ -481,6 +485,9 @@ func set_stats(stats: Stats) -> void:
 
 func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 	Sfx.trigger("goal_chime")
+	var gid := str(g.get("id", ""))
+	var gtitle := str(g.get("title", g.get("name", gid)))
+	GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_GOAL, "goal:%s" % gid, "Goal complete: %s" % gtitle)
 	if g.id == "send_signal":  # the last goal: the signal's big message
 		show_big(SignalSpire.MESSAGE)
 

@@ -20,6 +20,10 @@ const VOLUMETRIC_FOG_WEATHER := 1
 const VOLUMETRIC_FOG_ON := 2
 const RENDER_SCALE_MIN := 0.5
 const RENDER_SCALE_MAX := 1.0
+const UI_SCALE_MIN := 0.8
+const UI_SCALE_MAX := 1.5
+const UI_SCALE_STEP := 0.1
+const UI_SCALE_DEFAULT := 1.0
 const DENSITY_MIN := 0.2
 const DENSITY_MAX := 1.0
 
@@ -119,8 +123,20 @@ static var floating_numbers: bool = true  # "+N Item" labels floating up when it
 static var machine_lamps: bool = true  # show status lamps above nearby machines
 static var chatter: bool = true  # show small speech bubbles above nearby settlers
 static var pinned_recipes: Array[String] = []  # up to MAX_PINNED_RECIPES recipe ids pinned to the HUD checklist
+static var ui_scale: float = UI_SCALE_DEFAULT:
+	set(value):
+		ui_scale = clamp_ui_scale(value)
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
+const AUTO_PAUSE_STORM := "storm_warning"
+const AUTO_PAUSE_ARRIVAL := "arrival"
+const AUTO_PAUSE_GOAL := "goal"
+const AUTO_PAUSE_ALERT := "alert"
+
+static var auto_pause_storm_warning := false  # pause once when a storm warning starts
+static var auto_pause_arrival := false  # pause once when a settler visitor arrives
+static var auto_pause_goal := false  # pause once when a colony goal completes
+static var auto_pause_alert := false  # pause once when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
 static var seasons := true  # four seasons of 8 days (see Seasons); off keeps the lush look all year
 static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
@@ -290,6 +306,22 @@ static func apply_to_viewport(vp: Viewport) -> void:
 	vp.anisotropic_filtering_level = anisotropic_filtering as Viewport.AnisotropicFiltering
 
 
+## Clamps a UI scale factor to [UI_SCALE_MIN, UI_SCALE_MAX] (80%..150%) in 10% steps.
+static func clamp_ui_scale(value: float) -> float:
+	return snappedf(clampf(value, UI_SCALE_MIN, UI_SCALE_MAX), UI_SCALE_STEP)
+
+
+## Applies `ui_scale` to `vp` (or the SceneTree root window when null).
+static func apply_ui_scale(vp: Viewport = null) -> void:
+	var target := vp
+	if target == null:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null:
+			target = tree.root
+	if target is Window:
+		(target as Window).content_scale_factor = clamp_ui_scale(ui_scale)
+
+
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
 static func ensure_buses() -> void:
 	for i in range(1, AUDIO_BUSES.size()):
@@ -300,6 +332,21 @@ static func ensure_buses() -> void:
 			idx = AudioServer.bus_count - 1
 			AudioServer.set_bus_name(idx, bus_name)
 		AudioServer.set_bus_send(idx, BUS_MASTER)
+
+
+## Returns true if auto-pause is enabled for `trigger` (`storm_warning`, `arrival`, `goal`, `alert`).
+static func auto_pause_enabled(trigger: String) -> bool:
+	match trigger:
+		AUTO_PAUSE_STORM:
+			return auto_pause_storm_warning
+		AUTO_PAUSE_ARRIVAL:
+			return auto_pause_arrival
+		AUTO_PAUSE_GOAL:
+			return auto_pause_goal
+		AUTO_PAUSE_ALERT:
+			return auto_pause_alert
+		_:
+			return false
 
 
 static func _apply_bus(bus_name: String, linear: float) -> void:
@@ -326,10 +373,15 @@ static func load_and_apply() -> void:
 		machine_lamps = bool(cfg.get_value("ui", "machine_lamps", machine_lamps))
 		chatter = bool(cfg.get_value("ui", "chatter", chatter))
 		set_pinned_recipes(_packed_to_strings(cfg.get_value("ui", "pinned_recipes", PackedStringArray())), false)
+		ui_scale = float(cfg.get_value("ui", "ui_scale", ui_scale))
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
 		alert_chime = bool(cfg.get_value("alerts", "chime", alert_chime))
+		auto_pause_storm_warning = bool(cfg.get_value("auto_pause", "storm_warning", auto_pause_storm_warning))
+		auto_pause_arrival = bool(cfg.get_value("auto_pause", "arrival", auto_pause_arrival))
+		auto_pause_goal = bool(cfg.get_value("auto_pause", "goal", auto_pause_goal))
+		auto_pause_alert = bool(cfg.get_value("auto_pause", "alert", auto_pause_alert))
 		adjacent_handoff = bool(cfg.get_value("game", "adjacent_handoff", adjacent_handoff))
 		seasons = bool(cfg.get_value("game", "seasons", seasons))
 		buildings_placed = int(cfg.get_value("game", "buildings_placed", buildings_placed))
@@ -365,6 +417,7 @@ static func apply() -> void:
 	_apply_bus(BUS_AMBIENCE, ambience_volume)
 	_apply_bus(BUS_SFX, sfx_volume)
 	Engine.max_fps = maxi(0, fps_cap)
+	apply_ui_scale()
 	if DisplayServer.get_name() == "headless":
 		_notify_listeners()
 		return
@@ -393,8 +446,13 @@ static func save() -> void:
 	cfg.set_value("ui", "machine_lamps", machine_lamps)
 	cfg.set_value("ui", "chatter", chatter)
 	cfg.set_value("ui", "pinned_recipes", PackedStringArray(pinned_recipes))
+	cfg.set_value("ui", "ui_scale", clamp_ui_scale(ui_scale))
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
+	cfg.set_value("auto_pause", "storm_warning", auto_pause_storm_warning)
+	cfg.set_value("auto_pause", "arrival", auto_pause_arrival)
+	cfg.set_value("auto_pause", "goal", auto_pause_goal)
+	cfg.set_value("auto_pause", "alert", auto_pause_alert)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
 	cfg.set_value("game", "seasons", seasons)
 	cfg.set_value("game", "buildings_placed", buildings_placed)
@@ -485,8 +543,13 @@ static func reset_defaults() -> void:
 	machine_lamps = true
 	chatter = true
 	pinned_recipes.clear()
+	ui_scale = UI_SCALE_DEFAULT
 	muted_alerts.clear()
 	alert_chime = false
+	auto_pause_storm_warning = false
+	auto_pause_arrival = false
+	auto_pause_goal = false
+	auto_pause_alert = false
 	adjacent_handoff = true
 	seasons = true
 	apply_graphics_preset(DEFAULT_PRESET, false, false)
