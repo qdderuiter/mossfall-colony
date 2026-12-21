@@ -195,6 +195,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
 	world.building_upgraded.connect(_on_building_placed)  # then add the new one
+	world.building_painted.connect(_on_building_painted)
 	world.colony_identity_changed.connect(_refresh_colony_banner)
 	_ranges = DroneRangeView.new()  # after the connects above, so it sees each new model
 	add_child(_ranges)
@@ -819,6 +820,10 @@ func _swap_building_model(b: Building, far: bool) -> void:
 	_glows.erase(b)
 	_spinners.erase(b)
 	_collect_effects(b, m)
+	if b.has_paint():
+		_on_building_painted(b)
+	if b.id == "crash_pod":
+		_place_colony_banner(b)
 	_carry_effect_state(_glows.get(b, []), glows_before, ["cur", "target", "span"])
 	for g: Dictionary in _glows.get(b, []):
 		g.last = -1.0  # the new material copy has not been given the carried glow yet
@@ -842,6 +847,19 @@ static func _carry_effect_state(after: Array, before: Array, keys: Array[String]
 			if prev.name == entry.name:
 				for key in keys:
 					entry[key] = prev[key]
+
+
+func _on_building_painted(b: Building) -> void:
+	var m: Node3D = _buildings.get(b)
+	if m == null:
+		return
+	if b.has_paint():
+		ModelLoader.paint_materials(m, b.get_paint_color())
+	elif Buildings.def(b.id).has("tint"):
+		# Tier colours are overrides too. Rebuild them from the shared base mesh.
+		_tint_model(m, Buildings.def(b.id).tint)
+	else:
+		ModelLoader.clear_paint_materials(m)
 
 
 ## Stopgap look of a tier without its own model: every material but the glowing ones takes `tint`.

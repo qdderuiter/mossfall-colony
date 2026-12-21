@@ -36,6 +36,7 @@ extends Node
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
 ## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
+## paint=1 (with demo=1) applies a different swatch to each demo machine before opening the dock.
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## xray=0 turns the see-through colonist outline off.
 ## coop=toast shows the local co-op join toast for the arrow keys; coop=far (with players=2) stands player 2 out of the
@@ -826,7 +827,22 @@ func _demo_base(main: Node) -> void:
 		_demo_spire(main, float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
+	if args.get("paint", "0") == "1":
+		_paint_demo(world)
 	GameClock.set_speed_index(int(args.get("speed", "1")))
+
+
+func _paint_demo(world: World) -> void:
+	const SWATCHES := ["cyan", "magenta", "teal", "cobalt", "indigo", "lime", "sun", "coral"]
+	var colors := {}
+	for swatch: Dictionary in ModelLoader.PAINT_PALETTE:
+		colors[swatch.id] = swatch.hex
+	var index := 0
+	for building: Building in world.buildings.values():
+		if building.id in ["crash_pod", "bulletin_board"]:
+			continue
+		building.set_paint(colors[SWATCHES[index % SWATCHES.size()]])
+		index += 1
 
 
 ## Three garden plots side by side near `near`, at the seed, sprout and ripe stages.
