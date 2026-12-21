@@ -193,3 +193,32 @@ func _test_menus() -> void:
 	game.queue_free()
 	await get_tree().process_frame
 	GameSession.character_ids.clear()
+
+	# #379: Game options screen between character select and game
+	print("Game options (#379)")
+	var prev_rules: Dictionary = GameSession.rules.duplicate(true)
+	var prev_seed: int = GameSession.world_seed
+	var opts: Control = load("res://scenes/menu/game_options.tscn").instantiate()
+	add_child(opts)
+	await get_tree().process_frame
+	var all_descs_ok := true
+	for pid: String in GameRules.preset_ids():
+		var desc_node: Label = opts.preset_descriptions.get(pid)
+		var expected_desc: String = str(GameRules.preset(pid)["description"])
+		if desc_node == null or not desc_node.visible or desc_node.text != expected_desc:
+			all_descs_ok = false
+	check(all_descs_ok and opts.seed_input is LineEdit and opts.seed_input.visible and opts.back_button is NeonButton and opts.CHARACTER_SELECT == "res://scenes/menu/character_select.tscn",
+		"options screen shows a description per preset, the seed field, and Back targets character select (#379)")
+	opts.select_preset("challenge")
+	opts.seed_input.text = "42"
+	opts.apply_to_session()
+	check(GameSession.rules["id"] == "challenge" and GameSession.world_seed == 42,
+		"options screen applies selected preset and world seed to GameSession (#379)")
+	opts.wildlife_toggle.button_pressed = true
+	opts._on_wildlife_toggled(true)
+	check(opts.wildlife_toggle.disabled and not GameRules.wildlife_enabled(GameSession.rules) and not GameRules.WILDLIFE_SUPPORTED,
+		"wildlife richness is a guarded no-op until #163 unblocks (#379)")
+	opts.queue_free()
+	await get_tree().process_frame
+	GameSession.rules = prev_rules
+	GameSession.world_seed = prev_seed

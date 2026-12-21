@@ -1,7 +1,7 @@
 extends Control
 ## Pick a preset colonist, then launch into the game.
 
-const GAME := "res://scenes/main.tscn"
+const OPTIONS := "res://scenes/menu/game_options.tscn"
 const MENU := "res://scenes/menu/main_menu.tscn"
 
 var cards: Array[CharacterCard] = []
@@ -28,7 +28,7 @@ func _ready() -> void:
 	var header := VBoxContainer.new()
 	header.position = Vector2(110, 70)
 	header.add_theme_constant_override("separation", 2)
-	header.add_child(MenuTheme.label("SINGLE PLAYER  //  STEP 1 OF 1", 14, MenuTheme.TEAL, 6))
+	header.add_child(MenuTheme.label("SINGLE PLAYER  //  STEP 1 OF 2", 14, MenuTheme.TEAL, 6))
 	header.add_child(MenuTheme.label("CHOOSE YOUR COLONIST", 48, MenuTheme.TEXT, 6, 0.5))
 	header.add_child(MenuTheme.label("Who steps out of the lander first? Roles are just for show in the prototype.", 16, MenuTheme.DIM, 1))
 	add_child(header)
@@ -236,7 +236,7 @@ func launch() -> void:
 	GameSession.set_character_name(1, name_input.text if name_input != null else "")
 	var raw_colony := colony_name_input.text if colony_name_input != null else ColonyIdentity.DEFAULT_NAME
 	GameSession.set_colony_identity(raw_colony, _colony_emblem, _colony_palette)
-	Transition.go(self, GAME)
+	Transition.go(self, OPTIONS)
 
 
 func _on_back() -> void:

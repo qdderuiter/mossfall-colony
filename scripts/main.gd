@@ -43,7 +43,8 @@ func _ready() -> void:
 	GameSession.menu_open = false
 	GameClock.elapsed = 0.0
 	GameClock.set_speed_index(1)
-	var s := int(save.world.seed) if not save.is_empty() else (world_seed if world_seed != 0 else randi())
+	var run_seed := world_seed if world_seed != 0 else GameSession.world_seed
+	var s := int(save.world.seed) if not save.is_empty() else (run_seed if run_seed != 0 else randi())
 	gen = WorldGen.new().generate(s)
 	world.objects_parent = objects
 	world.build(gen)
