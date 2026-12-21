@@ -148,6 +148,71 @@ func _test_menus() -> void:
 		GameSettings.apply()
 		GameSettings.save()
 	check(hint_ok, "Settings offers hint text size small, normal and large, and the hint line follows the choice")
+	# #582: Settings panel and Graphics tab keep one fixed width across tabs, presets, longest options and descriptions.
+	var saved_width_preset := GameSettings.graphics_preset
+	var saved_width_res := GameSettings.resolution
+	var saved_width_hint := GameSettings.hint_text_size
+	var width_sp: SettingsPanel = menu._settings_panel
+	var video_scroll := video_tab.find_child("VideoScroll", true, false) as ScrollContainer
+	var preset_opt := video_tab.find_child("GraphicsPresetOption", true, false) as OptionButton
+	menu.select_settings_tab(0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var base_panel_w: float = menu._panel.size.x
+	var base_tab_w: float = video_tab.size.x
+	var width_ok := is_equal_approx(base_panel_w, SettingsPanel.PANEL_W) and is_equal_approx(base_tab_w, SettingsPanel.CONTENT_W)
+	var width_reason := ""
+	if not width_ok:
+		width_reason = "initial panel=%.1f tab=%.1f" % [base_panel_w, base_tab_w]
+	for tab_i in width_sp.tab_pages.size():
+		menu.select_settings_tab(tab_i)
+		await get_tree().process_frame
+		if not is_equal_approx(menu._panel.size.x, base_panel_w) or not is_equal_approx(width_sp.tab_pages[tab_i].size.x, base_tab_w):
+			width_ok = false
+			width_reason = "tab %d panel=%.1f page=%.1f" % [tab_i, menu._panel.size.x, width_sp.tab_pages[tab_i].size.x]
+	menu.select_settings_tab(0)
+	await get_tree().process_frame
+	if preset_opt != null:
+		for i in preset_opt.item_count:
+			preset_opt.select(i)
+			preset_opt.item_selected.emit(i)
+			await get_tree().process_frame
+			if not is_equal_approx(menu._panel.size.x, base_panel_w) or not is_equal_approx(video_tab.size.x, base_tab_w):
+				width_ok = false
+				width_reason = "preset %s panel=%.1f tab=%.1f" % [preset_opt.get_item_text(i), menu._panel.size.x, video_tab.size.x]
+	for ob_node: Node in video_tab.find_children("*", "OptionButton", true, false):
+		var ob := ob_node as OptionButton
+		var longest_i := 0
+		var longest_len := -1
+		for i in ob.item_count:
+			var t := ob.get_item_text(i)
+			if t.length() > longest_len:
+				longest_len = t.length()
+				longest_i = i
+		ob.select(longest_i)
+		ob.item_selected.emit(longest_i)
+		await get_tree().process_frame
+		if not is_equal_approx(menu._panel.size.x, base_panel_w) or not is_equal_approx(video_tab.size.x, base_tab_w) or not ob.clip_text or ob.fit_to_longest_item:
+			width_ok = false
+			width_reason = "option %s='%s' panel=%.1f tab=%.1f clip=%s fit=%s" % [ob.name, ob.get_item_text(longest_i), menu._panel.size.x, video_tab.size.x, str(ob.clip_text), str(ob.fit_to_longest_item)]
+	if video_scroll != null and video_scroll.get_h_scroll_bar().visible:
+		width_ok = false
+		width_reason = "horizontal scrollbar visible"
+	for tab_i in width_sp.tab_pages.size():
+		menu.select_settings_tab(tab_i)
+		await get_tree().process_frame
+		for c_node: Node in width_sp.tab_pages[tab_i].find_children("*", "Control", true, false):
+			if c_node is Button or c_node is HSlider or c_node is OptionButton or c_node is CheckButton:
+				(c_node as Control).focus_entered.emit()
+				await get_tree().process_frame
+				if not is_equal_approx(menu._panel.size.x, base_panel_w):
+					width_ok = false
+					width_reason = "focus %s on tab %d panel=%.1f" % [c_node.name, tab_i, menu._panel.size.x]
+	GameSettings.resolution = saved_width_res
+	GameSettings.hint_text_size = saved_width_hint
+	GameSettings.apply_graphics_preset(saved_width_preset if GameSettings.GRAPHICS_PRESETS.has(saved_width_preset) else GameSettings.DEFAULT_PRESET, true, false)
+	width_sp._sync_graphics_ui()
+	check(width_ok, "Settings panel and Graphics tab keep fixed width %.0f across tabs, presets, longest options and descriptions (%s)" % [SettingsPanel.PANEL_W, width_reason])
 	menu.select_settings_tab(1)
 	check(menu.settings_tab_index() == 1 and audio_tab.visible, "switching to AUDIO tab shows AUDIO page")
 	var sliders := audio_tab.find_children("*", "HSlider", true, false).map(func(c: Node) -> String: return c.name)

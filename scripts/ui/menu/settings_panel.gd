@@ -4,6 +4,9 @@ class_name SettingsPanel
 const TAB_NAMES := ["VIDEO", "AUDIO", "CONTROLS", "GAMEPLAY"]
 const ROW_GAP := 8
 const PANEL_W := 620.0
+const PANEL_MARGIN_X := 30.0
+const CONTENT_W := PANEL_W - PANEL_MARGIN_X * 2.0
+const OPTION_LABEL_W := 180.0
 const TAB_FONT := 14
 const DESC_FONT := 13
 const VOLUME_LABEL_W := 100.0
@@ -72,6 +75,7 @@ var _graphics_sync_callbacks: Array[Callable] = []
 
 static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable, start_tab := 0) -> SettingsPanel:
 	var ctrl := SettingsPanel.new()
+	box.custom_minimum_size.x = CONTENT_W
 	box.add_theme_constant_override("separation", 10)
 
 	# Tab bar
@@ -101,17 +105,21 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 
 	# Page stack (all pages stay mounted inside parent so find_children works across tabs)
 	var stack := VBoxContainer.new()
-	stack.custom_minimum_size.y = 228.0
+	stack.custom_minimum_size = Vector2(CONTENT_W, 228.0)
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(stack)
 
 	# --- VIDEO tab ---
 	var video_page := VBoxContainer.new()
 	video_page.name = "VideoTab"
+	video_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	video_page.add_theme_constant_override("separation", 6)
 	var video_scroll := ScrollContainer.new()
 	video_scroll.name = "VideoScroll"
-	video_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	video_scroll.custom_minimum_size.y = 260.0
+	video_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	video_scroll.clip_contents = true
+	video_scroll.custom_minimum_size = Vector2(CONTENT_W, 260.0)
+	video_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	video_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var video_margin := MarginContainer.new()
 	video_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -172,6 +180,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	# --- AUDIO tab ---
 	var audio_page := VBoxContainer.new()
 	audio_page.name = "AudioTab"
+	audio_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	audio_page.add_theme_constant_override("separation", ROW_GAP)
 	var vol_list := VBoxContainer.new()
 	vol_list.add_theme_constant_override("separation", ROW_GAP)
@@ -193,9 +202,11 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	# --- CONTROLS tab ---
 	var controls_page := VBoxContainer.new()
 	controls_page.name = "ControlsTab"
+	controls_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	controls_page.add_theme_constant_override("separation", 4)
 	var ctrl_grid := GridContainer.new()
 	ctrl_grid.columns = 2
+	ctrl_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ctrl_grid.add_theme_constant_override("h_separation", 28)
 	ctrl_grid.add_theme_constant_override("v_separation", 4)
 	for pair: Array in controls_rows():
@@ -203,6 +214,8 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var action_lbl := MenuTheme.label(String(pair[0]), 13, MenuTheme.DIM, 1)
 		action_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action_lbl.clip_text = true
+		action_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var key_lbl := MenuTheme.label(String(pair[1]), 13, MenuTheme.TEXT, 1)
 		row.add_child(action_lbl)
 		row.add_child(key_lbl)
@@ -214,11 +227,14 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	# --- GAMEPLAY tab ---
 	var gameplay_page := VBoxContainer.new()
 	gameplay_page.name = "GameplayTab"
+	gameplay_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gameplay_page.add_theme_constant_override("separation", 6)
 	var gameplay_scroll := ScrollContainer.new()
 	gameplay_scroll.name = "GameplayScroll"
-	gameplay_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	gameplay_scroll.custom_minimum_size.y = 260.0
+	gameplay_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	gameplay_scroll.clip_contents = true
+	gameplay_scroll.custom_minimum_size = Vector2(CONTENT_W, 260.0)
+	gameplay_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gameplay_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var gameplay_margin := MarginContainer.new()
 	gameplay_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -251,7 +267,8 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	gameplay_content.add_child(MenuTheme.label("SHOW ALERTS FOR", 14, MenuTheme.DIM, 3))
 	var alert_grid := GridContainer.new()
 	alert_grid.columns = 3
-	alert_grid.add_theme_constant_override("h_separation", 24)
+	alert_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	alert_grid.add_theme_constant_override("h_separation", 12)
 	for id: String in Alerts.ALERTS:
 		var shown_now: bool = id not in GameSettings.muted_alerts
 		var cb := _toggle(String(Alerts.ALERTS[id].short).to_upper(), shown_now, func(on: bool):
@@ -268,6 +285,8 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 
 	# Description helper box
 	var desc_frame := PanelContainer.new()
+	desc_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desc_frame.clip_contents = true
 	var desc_sb := StyleBoxFlat.new()
 	desc_sb.bg_color = Color(MenuTheme.DEEP, 0.55)
 	desc_sb.border_color = Color(MenuTheme.TEAL, 0.25)
@@ -280,6 +299,8 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	desc_frame.add_theme_stylebox_override("panel", desc_sb)
 	ctrl.desc_label = MenuTheme.label("Hover or focus a setting to see what it does.", DESC_FONT, MenuTheme.DIM, 1)
 	ctrl.desc_label.name = "SettingsDescLabel"
+	ctrl.desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ctrl.desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_frame.add_child(ctrl.desc_label)
 	box.add_child(desc_frame)
 
@@ -371,6 +392,9 @@ static func _toggle(text: String, value: bool, setter: Callable) -> CheckButton:
 	var cb := CheckButton.new()
 	cb.text = text
 	cb.button_pressed = value
+	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cb.clip_text = true
+	cb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cb.add_theme_font_size_override("font_size", 18)
 	cb.toggled.connect(func(on: bool):
 		setter.call(on)
@@ -560,13 +584,19 @@ static func _select_option_by_meta(opt: OptionButton, target: Variant) -> void:
 
 func _add_option_row(parent: Control, label_text: String, node_name: String, items: Array[Dictionary], current: Variant, on_select: Callable, desc: String) -> OptionButton:
 	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 12)
 	var lbl := MenuTheme.label(label_text, 14, MenuTheme.DIM, 1)
-	lbl.custom_minimum_size.x = 180.0
+	lbl.custom_minimum_size.x = OPTION_LABEL_W
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var opt := OptionButton.new()
 	opt.name = node_name
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.fit_to_longest_item = false
+	opt.clip_text = true
+	opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	opt.add_theme_font_size_override("font_size", 14)
 	for i in items.size():
 		var item: Dictionary = items[i]
@@ -597,6 +627,9 @@ func _add_graphics_toggle(parent: Control, label_text: String, node_name: String
 	cb.name = node_name
 	cb.text = label_text
 	cb.button_pressed = bool(getter.call())
+	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cb.clip_text = true
+	cb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cb.add_theme_font_size_override("font_size", 15)
 	cb.toggled.connect(func(on: bool):
 		if _syncing_graphics:
@@ -611,9 +644,12 @@ func _add_graphics_toggle(parent: Control, label_text: String, node_name: String
 
 func _add_scale_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, current: float, on_change: Callable, desc: String) -> HSlider:
 	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 12)
 	var lbl := MenuTheme.label(label_text, 14, MenuTheme.DIM, 1)
-	lbl.custom_minimum_size.x = 180.0
+	lbl.custom_minimum_size.x = OPTION_LABEL_W
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var slider := HSlider.new()
 	slider.name = node_name
@@ -641,9 +677,12 @@ func _add_scale_slider(parent: Control, label_text: String, node_name: String, m
 
 func _add_graphics_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, getter: Callable, fmt: Callable, key: String, desc: String) -> HSlider:
 	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 12)
 	var lbl := MenuTheme.label(label_text, 14, MenuTheme.DIM, 1)
-	lbl.custom_minimum_size.x = 180.0
+	lbl.custom_minimum_size.x = OPTION_LABEL_W
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var slider := HSlider.new()
 	slider.name = node_name
