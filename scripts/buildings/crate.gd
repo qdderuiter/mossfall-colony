@@ -4,6 +4,7 @@ extends Building
 ## priority and an optional request slot. The player can always put anything in by hand.
 
 const MAX_FILTERS := 4
+const NEARLY_FULL_RATIO := 0.8  # at least 80% of slots used warns before drones stall (silo: 20/24, crate: 13/16)
 const QUICK_STACK_RANGE := 3  # cells from player to a crate or silo
 const QUICK_STACK_HINT_KEY := "T"  # player 1's quick-stack key in HUD hints; bound as "quick_stack" in input_setup.gd
 
@@ -109,6 +110,61 @@ func prefers_item(item: String) -> bool:
 ## Drones bring only the filtered items (or what a request asks for); the player can drop anything in.
 func accepts_delivery(item: String) -> bool:
 	return (filters.is_empty() or filters.has(item) or request.get("item", "") == item) and storage.can_add(item)
+
+
+## Number of occupied slots in this storage.
+func used_slots() -> int:
+	if storage == null:
+		return 0
+	var used := 0
+	for s in storage.slots:
+		if s != null:
+			used += 1
+	return used
+
+
+## True when drones cannot deliver any more items this storage is allowed to receive:
+## - With filters or a request set: none of those item ids pass `storage.can_add(id)`.
+## - Unfiltered: no empty slot (`storage.can_add("")` is false) and no occupied stack has room
+##   (`storage.can_add(s.id)` is false for every distinct item held).
+func is_full() -> bool:
+	if storage == null or storage.slots.is_empty():
+		return false
+	var req_item: String = str(request.get("item", ""))
+	if not filters.is_empty() or req_item != "":
+		for f: String in filters:
+			if storage.can_add(f):
+				return false
+		if req_item != "" and storage.can_add(req_item):
+			return false
+		return true
+	if storage.can_add(""):
+		return false
+	var seen := {}
+	for s in storage.slots:
+		if s != null:
+			var item_id: String = str(s.id)
+			if not seen.has(item_id):
+				seen[item_id] = true
+				if storage.can_add(item_id):
+					return false
+	return true
+
+
+## True when at least NEARLY_FULL_RATIO (80%) of slots are occupied and the storage is not full.
+func is_nearly_full() -> bool:
+	if storage == null or storage.slots.is_empty() or is_full():
+		return false
+	return float(used_slots()) / float(storage.slots.size()) >= NEARLY_FULL_RATIO
+
+
+## Current status lamp state derived from storage fullness (nothing stored in saves).
+func status_state() -> State:
+	if is_full():
+		return State.STORAGE_FULL
+	if is_nearly_full():
+		return State.STORAGE_NEARLY_FULL
+	return State.IDLE
 
 
 ## The second action key adds the next stored item kind to the filter, and clears it after the last.

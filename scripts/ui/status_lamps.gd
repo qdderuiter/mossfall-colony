@@ -8,11 +8,16 @@ extends Node3D
 const MAX_RADIUS_CELLS := 18.0
 const MAX_RADIUS_PX := MAX_RADIUS_CELLS * float(World.TILE)
 const MAX_RADIUS_SQ := MAX_RADIUS_PX * MAX_RADIUS_PX
+const STORAGE_MAX_RADIUS_CELLS := 32.0  # covers screen corners at far camera zoom (0.8)
+const STORAGE_MAX_RADIUS_PX := STORAGE_MAX_RADIUS_CELLS * float(World.TILE)
+const STORAGE_MAX_RADIUS_SQ := STORAGE_MAX_RADIUS_PX * STORAGE_MAX_RADIUS_PX
 const REFRESH_INTERVAL := 0.25  # game seconds (updates well within 1 game second)
 const LAMP_HEIGHT_M := 2.75
 const LAMP_SIZE_M := 0.72
+const STORAGE_FULL_MAX_SCALE := 1.45  # keeps coral full lamp legible when zoomed far out
+const STORAGE_NEARLY_FULL_MAX_SCALE := 1.30
 const INITIAL_POOL := 64
-const STATE_COUNT := 5
+const STATE_COUNT := 7
 const ATLAS_TILE_PX := 64
 const ICON_SIZE_M := 0.86  # a touch larger than the lamp: glyphs need the room to read at zoom 1.25
 const ICON_GAP_M := 0.08  # clear space between the badge and whatever is below it (lamp or machine roof)
@@ -27,6 +32,8 @@ const STATE_COLORS := {
 	Building.State.OUTPUT_FULL: Color(0.22, 0.64, 0.98),  # crisp blue crate-check (#368 contract)
 	Building.State.NO_POWER: Color(0.98, 0.38, 0.36),  # coral-red slashed bolt
 	Building.State.IDLE: Color(0.56, 0.65, 0.72),  # muted slate dash
+	Building.State.STORAGE_NEARLY_FULL: Color(0.98, 0.78, 0.28),  # soft amber warning triangle (#612)
+	Building.State.STORAGE_FULL: Color(0.98, 0.36, 0.28),  # bold coral exclamation mark (#612)
 }
 
 const STATE_SHAPES := {
@@ -35,6 +42,8 @@ const STATE_SHAPES := {
 	Building.State.OUTPUT_FULL: "crate",
 	Building.State.NO_POWER: "bolt_slash",
 	Building.State.IDLE: "dash",
+	Building.State.STORAGE_NEARLY_FULL: "warn_triangle",
+	Building.State.STORAGE_FULL: "full_mark",
 }
 
 const STATE_TILES := {
@@ -43,6 +52,8 @@ const STATE_TILES := {
 	Building.State.OUTPUT_FULL: 2,
 	Building.State.NO_POWER: 3,
 	Building.State.IDLE: 4,
+	Building.State.STORAGE_NEARLY_FULL: 5,
+	Building.State.STORAGE_FULL: 6,
 }
 
 const RIM_COLOR := Color(0.08, 0.12, 0.16, 0.94)
@@ -51,7 +62,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 
 uniform sampler2D atlas_tex : source_color, filter_linear_mipmap, repeat_disable;
-uniform float tile_count = 5.0;
+uniform float tile_count = 7.0;
 varying float v_tile;
 varying float v_progress;
 
@@ -74,19 +85,31 @@ void fragment() {
 	float r = length(p);
 	float aa = 0.045;
 
-	// Outer soft halo pulse for OUTPUT_FULL (tile 2)
+	// Outer soft halo pulse for OUTPUT_FULL (tile 2) and STORAGE_FULL (tile 6)
 	vec4 out_col = vec4(0.0);
 	if (abs(v_tile - 2.0) < 0.25) {
 		float pulse = 0.5 + 0.5 * sin(TIME * 3.2);
 		float halo = smoothstep(1.0, 0.72, r) * (0.28 + 0.20 * pulse);
 		out_col = vec4(0.22, 0.64, 0.98, halo);
+	} else if (abs(v_tile - 6.0) < 0.25) {
+		float pulse = 0.5 + 0.5 * sin(TIME * 3.8);
+		float halo = smoothstep(1.0, 0.68, r) * (0.36 + 0.24 * pulse);
+		out_col = vec4(0.98, 0.36, 0.28, halo);
 	}
 
 	// Dark-slate circular glass badge disc + hairline border (#497)
 	float disc_a = smoothstep(0.86, 0.86 - aa, r);
 	vec3 disc_rgb = vec3(0.08, 0.12, 0.16);
 	float border_a = smoothstep(0.055, 0.02, abs(r - 0.82)) * 0.65;
-	disc_rgb = mix(disc_rgb, vec3(0.45, 0.62, 0.70), border_a);
+	vec3 border_col = vec3(0.45, 0.62, 0.70);
+	if (abs(v_tile - 5.0) < 0.25) {
+		border_col = vec3(0.98, 0.78, 0.28);
+		border_a = smoothstep(0.075, 0.025, abs(r - 0.81)) * 0.85;
+	} else if (abs(v_tile - 6.0) < 0.25) {
+		border_col = vec3(0.98, 0.36, 0.28);
+		border_a = smoothstep(0.085, 0.025, abs(r - 0.81)) * 0.95;
+	}
+	disc_rgb = mix(disc_rgb, border_col, border_a);
 	if (disc_a > 0.001) {
 		out_col.rgb = mix(out_col.rgb, disc_rgb, disc_a);
 		out_col.a = max(out_col.a, disc_a * 0.92);
@@ -222,12 +245,14 @@ func screen_rects(cam: Camera3D) -> Array[Rect2]:
 	if _mmi == null or not _mmi.visible:
 		return out
 	for i in _mm.visible_instance_count:
-		var centre := _mm.get_instance_transform(i).origin
+		var xf := _mm.get_instance_transform(i)
+		var centre := xf.origin
 		if cam.is_position_behind(centre):
 			continue
 		var on_screen := cam.unproject_position(centre)
 		# the billboard faces the camera, so its half width along the camera's right axis is its screen radius
-		var half := on_screen.distance_to(cam.unproject_position(centre + cam.global_basis.x * LAMP_SIZE_M * 0.5))
+		var scale_f := xf.basis.x.length()
+		var half := on_screen.distance_to(cam.unproject_position(centre + cam.global_basis.x * LAMP_SIZE_M * 0.5 * scale_f))
 		out.append(Rect2(on_screen, Vector2.ZERO).grow(half))
 	return out
 
@@ -247,17 +272,17 @@ func output_icon_rects(cam: Camera3D) -> Array[Rect2]:
 	return out
 
 
-func lamp_state_for(m: Machine) -> int:
-	if m == null:
+func lamp_state_for(b: Building) -> int:
+	if b == null:
 		return -1
-	return int(_last_states.get(m.get_instance_id(), -1))
+	return int(_last_states.get(b.get_instance_id(), -1))
 
 
-## Last uploaded recipe progress (0..1) for `m`, or -1.0 when not visible (#497).
-func lamp_progress_for(m: Machine) -> float:
-	if m == null:
+## Last uploaded recipe progress (0..1) for `b`, or -1.0 when not visible (#497).
+func lamp_progress_for(b: Building) -> float:
+	if b == null:
 		return -1.0
-	return float(_last_progress.get(m.get_instance_id(), -1.0))
+	return float(_last_progress.get(b.get_instance_id(), -1.0))
 
 
 func batch_node() -> MultiMeshInstance3D:
@@ -268,25 +293,25 @@ func icon_batch_node() -> MultiMeshInstance3D:
 	return _icon_mmi
 
 
-## World position of the lamp centre drawn for `m`, or Vector3.INF when it has none.
-func lamp_position_for(m: Machine) -> Vector3:
-	if m == null:
+## World position of the lamp centre drawn for `b`, or Vector3.INF when it has none.
+func lamp_position_for(b: Building) -> Vector3:
+	if b == null:
 		return Vector3.INF
-	return _last_lamp_pos.get(m.get_instance_id(), Vector3.INF)
+	return _last_lamp_pos.get(b.get_instance_id(), Vector3.INF)
 
 
-## World position of the badge centre `m` shows, or Vector3.INF when it shows none.
-func icon_position_for(m: Machine) -> Vector3:
-	if m == null:
+## World position of the badge centre `b` shows, or Vector3.INF when it shows none.
+func icon_position_for(b: Building) -> Vector3:
+	if b == null:
 		return Vector3.INF
-	return _last_icon_pos.get(m.get_instance_id(), Vector3.INF)
+	return _last_icon_pos.get(b.get_instance_id(), Vector3.INF)
 
 
-## Atlas tile of the badge `m` shows, or -1 when it shows none (not RUNNING, out of range or lamps off).
-func icon_tile_for(m: Machine) -> int:
-	if m == null:
+## Atlas tile of the badge `b` shows, or -1 when it shows none (not RUNNING, out of range or lamps off).
+func icon_tile_for(b: Building) -> int:
+	if b == null:
 		return -1
-	return int(_last_icons.get(m.get_instance_id(), -1))
+	return int(_last_icons.get(b.get_instance_id(), -1))
 
 
 func _process(delta: float) -> void:
@@ -322,40 +347,69 @@ func refresh() -> void:
 	_last_lamp_pos.clear()
 
 	for b: Building in world.buildings.values():
-		if not is_instance_valid(b) or not (b is Machine):
+		if not is_instance_valid(b):
 			continue
-		var m := b as Machine
-		if m.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
-			continue
-		if count >= _mm.instance_count:
-			_grow_pool(_mm, _mm.instance_count * 2)
-		var state := m.status_state()
-		var prog := m.progress_ratio() if state == Building.State.RUNNING else 0.0
-		_last_states[m.get_instance_id()] = state
-		_last_progress[m.get_instance_id()] = prog
-		var h := terrain.height_at_px(m.global_position) if terrain != null else 0.0
-		var row := badge_row(m.id, m.rot)
-		var pos3 := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.lamp_dx)
-		_mm.set_instance_transform(count, Transform3D(Basis.IDENTITY, pos3))
-		_last_lamp_pos[m.get_instance_id()] = pos3
-		_mm.set_instance_custom_data(count, Color(float(state_tile(state)), prog, 0.0, 1.0))
-		_mm.set_instance_color(count, state_color(state))
-		count += 1
-		var tile := icon_tile(output_item(m.recipe)) if state == Building.State.RUNNING else -1
-		if tile >= 0:
-			if icon_count >= _icon_mm.instance_count:
-				_grow_pool(_icon_mm, _icon_mm.instance_count * 2)
-			var icon_pos := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.badge_dx)
-			_icon_mm.set_instance_transform(icon_count, Transform3D(Basis.IDENTITY, icon_pos))
-			_icon_mm.set_instance_custom_data(icon_count, Color(0.0, 0.0, float(tile), 1.0))
-			_last_icons[m.get_instance_id()] = tile
-			_last_icon_pos[m.get_instance_id()] = icon_pos
-			icon_count += 1
+		if b is Machine:
+			var m := b as Machine
+			if m.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
+				continue
+			if count >= _mm.instance_count:
+				_grow_pool(_mm, _mm.instance_count * 2)
+			var state := m.status_state()
+			var prog := m.progress_ratio() if state == Building.State.RUNNING else 0.0
+			_last_states[m.get_instance_id()] = state
+			_last_progress[m.get_instance_id()] = prog
+			var h := terrain.height_at_px(m.global_position) if terrain != null else 0.0
+			var row := badge_row(m.id, m.rot)
+			var pos3 := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.lamp_dx)
+			_mm.set_instance_transform(count, Transform3D(Basis.IDENTITY, pos3))
+			_last_lamp_pos[m.get_instance_id()] = pos3
+			_mm.set_instance_custom_data(count, Color(float(state_tile(state)), prog, 0.0, 1.0))
+			_mm.set_instance_color(count, state_color(state))
+			count += 1
+			var tile := icon_tile(output_item(m.recipe)) if state == Building.State.RUNNING else -1
+			if tile >= 0:
+				if icon_count >= _icon_mm.instance_count:
+					_grow_pool(_icon_mm, _icon_mm.instance_count * 2)
+				var icon_pos := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.badge_dx)
+				_icon_mm.set_instance_transform(icon_count, Transform3D(Basis.IDENTITY, icon_pos))
+				_icon_mm.set_instance_custom_data(icon_count, Color(0.0, 0.0, float(tile), 1.0))
+				_last_icons[m.get_instance_id()] = tile
+				_last_icon_pos[m.get_instance_id()] = icon_pos
+				icon_count += 1
+		elif b.is_storage():
+			if b.global_position.distance_squared_to(focus) > STORAGE_MAX_RADIUS_SQ:
+				continue
+			var s_state := b.status_state()
+			if s_state != Building.State.STORAGE_FULL and s_state != Building.State.STORAGE_NEARLY_FULL:
+				continue
+			if count >= _mm.instance_count:
+				_grow_pool(_mm, _mm.instance_count * 2)
+			_last_states[b.get_instance_id()] = s_state
+			_last_progress[b.get_instance_id()] = 0.0
+			var h := terrain.height_at_px(b.global_position) if terrain != null else 0.0
+			var box := model_bounds(b.id, b.rot)
+			var scale_f := _storage_lamp_scale(s_state)
+			var lamp_h := maxf(LAMP_HEIGHT_M, box.end.y + ICON_GAP_M + LAMP_SIZE_M * 0.5 * scale_f)
+			var middle := box.position.x + box.size.x * 0.5
+			var pos3 := Space.to_3d(b.global_position, h + lamp_h) + Vector3.RIGHT * middle
+			_mm.set_instance_transform(count, Transform3D(Basis.from_scale(Vector3.ONE * scale_f), pos3))
+			_last_lamp_pos[b.get_instance_id()] = pos3
+			_mm.set_instance_custom_data(count, Color(float(state_tile(s_state)), 0.0, 0.0, 1.0))
+			_mm.set_instance_color(count, state_color(s_state))
+			count += 1
 
 	_mm.visible_instance_count = count
 	_mmi.visible = count > 0
 	_icon_mm.visible_instance_count = icon_count
 	_icon_mmi.visible = icon_count > 0
+
+
+func _storage_lamp_scale(state: Building.State) -> float:
+	if camera == null or not is_instance_valid(camera):
+		return 1.0
+	var max_s := STORAGE_FULL_MAX_SCALE if state == Building.State.STORAGE_FULL else STORAGE_NEARLY_FULL_MAX_SCALE
+	return clampf(1.25 / maxf(camera.zoom, 0.5), 1.0, max_s)
 
 
 func _hide_batches() -> void:
@@ -470,9 +524,10 @@ static func state_tile(state: Building.State) -> int:
 	return int(STATE_TILES.get(state, 4))
 
 
-## Builds the 5-tile RGBA8 sprite atlas (320x64) with one distinct shape per Building.State:
-## 0 RUNNING (filled dot), 1 NO_INPUT (hollow ring), 2 OUTPUT_FULL (blue square),
-## 3 NO_POWER (plug), 4 IDLE (horizontal dash).
+## Builds the 7-tile RGBA8 sprite atlas (448x64) with one distinct shape per Building.State:
+## 0 RUNNING (filled dot), 1 NO_INPUT (hollow diamond), 2 OUTPUT_FULL (blue square),
+## 3 NO_POWER (slashed bolt), 4 IDLE (horizontal dash),
+## 5 STORAGE_NEARLY_FULL (amber warning triangle), 6 STORAGE_FULL (coral exclamation mark).
 static func build_atlas_image() -> Image:
 	var w := ATLAS_TILE_PX * STATE_COUNT
 	var h := ATLAS_TILE_PX
@@ -484,6 +539,8 @@ static func build_atlas_image() -> Image:
 		Building.State.OUTPUT_FULL,
 		Building.State.NO_POWER,
 		Building.State.IDLE,
+		Building.State.STORAGE_NEARLY_FULL,
+		Building.State.STORAGE_FULL,
 	]
 	for idx in states.size():
 		var st: Building.State = states[idx]
@@ -528,9 +585,26 @@ static func _shape_sdf(state: Building.State, p: Vector2) -> float:
 			var sp := Vector2(p.x * 0.7071 + p.y * 0.7071, -p.x * 0.7071 + p.y * 0.7071)
 			var slash := _box_sdf(sp, Vector2(0.54, 0.08))
 			return minf(bolt, slash)
+		Building.State.STORAGE_NEARLY_FULL:
+			# Soft amber upright warning triangle (distinct from NO_INPUT diamond and OUTPUT_FULL square)
+			return _tri_sdf(p - Vector2(0.0, 0.14), 0.56) - 0.06
+		Building.State.STORAGE_FULL:
+			# Bold coral exclamation mark: thick vertical bar above a round dot
+			var bar := _box_sdf(p - Vector2(0.0, -0.14), Vector2(0.13, 0.28)) - 0.05
+			var dot := p.distance_to(Vector2(0.0, 0.44)) - 0.15
+			return minf(bar, dot)
 		_:
 			# IDLE: horizontal dash / capsule
 			return _box_sdf(p, Vector2(0.44, 0.13)) - 0.06
+
+
+static func _tri_sdf(p: Vector2, r: float) -> float:
+	const K := 1.7320508075688772  # sqrt(3)
+	var tp := Vector2(absf(p.x) - r, p.y + r / K)
+	if tp.x + K * tp.y > 0.0:
+		tp = Vector2(tp.x - K * tp.y, -K * tp.x - tp.y) * 0.5
+	tp.x -= clampf(tp.x, -2.0 * r, 0.0)
+	return -tp.length() * signf(tp.y)
 
 
 static func _box_sdf(p: Vector2, half: Vector2) -> float:

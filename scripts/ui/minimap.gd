@@ -23,6 +23,8 @@ const REDRAW_INTERVAL := 0.1  # 10 Hz overlay refresh keeps frame cost negligibl
 const FRAME_BG := Color(0.05, 0.08, 0.13, 0.88)
 const FRAME_BORDER := Color(0.32, 0.50, 0.68, 0.80)
 const BUILDING_COLOR := Color(0.92, 0.68, 0.30)
+const STORAGE_NEARLY_FULL_COLOR := Color(0.98, 0.78, 0.28)
+const STORAGE_FULL_COLOR := Color(0.98, 0.36, 0.28)
 const POD_COLOR := Color(1.0, 0.44, 0.18)
 const PLAYER_COLOR := Color(0.96, 0.99, 1.0)
 const PLAYER_RING := Color(0.08, 0.16, 0.24)
@@ -138,6 +140,8 @@ func _gui_input(event: InputEvent) -> void:
 func marker_counts() -> Dictionary:
 	var buildings := 0
 	var has_pod := false
+	var storage_full := 0
+	var storage_nearly_full := 0
 	if world != null:
 		for b: Building in world.buildings.values():
 			if b == null:
@@ -146,12 +150,39 @@ func marker_counts() -> Dictionary:
 				has_pod = true
 			else:
 				buildings += 1
+				if b.is_storage():
+					var st := b.status_state()
+					if st == Building.State.STORAGE_FULL:
+						storage_full += 1
+					elif st == Building.State.STORAGE_NEARLY_FULL:
+						storage_nearly_full += 1
 	return {
 		"player": 1 if player != null and world != null else 0,
 		"crash_pod": 1 if has_pod else 0,
 		"buildings": buildings,
 		"pins": pins.size(),
+		"storage_full": storage_full,
+		"storage_nearly_full": storage_nearly_full,
 	}
+
+
+## Shared storage fullness badge for Minimap and WorldMap so both stay consistent (#612).
+## Distinct shapes: coral octagon/diamond with dark ring for FULL, amber upright triangle for NEARLY_FULL.
+static func draw_storage_badge(canvas: CanvasItem, pt: Vector2, state: Building.State, r: float) -> void:
+	if state == Building.State.STORAGE_FULL:
+		canvas.draw_circle(pt, r + 1.2, PLAYER_RING)
+		canvas.draw_circle(pt, r, STORAGE_FULL_COLOR)
+		canvas.draw_line(pt + Vector2(0.0, -r * 0.55), pt + Vector2(0.0, r * 0.15), PLAYER_RING, maxf(1.2, r * 0.35))
+		canvas.draw_circle(pt + Vector2(0.0, r * 0.48), maxf(0.7, r * 0.18), PLAYER_RING)
+	elif state == Building.State.STORAGE_NEARLY_FULL:
+		var tri := PackedVector2Array([
+			pt + Vector2(0.0, -r - 0.5),
+			pt + Vector2(r + 0.5, r * 0.8),
+			pt + Vector2(-r - 0.5, r * 0.8),
+		])
+		canvas.draw_colored_polygon(tri, STORAGE_NEARLY_FULL_COLOR)
+		tri.append(tri[0])
+		canvas.draw_polyline(tri, PLAYER_RING, 1.0)
 
 
 func _draw() -> void:
@@ -162,6 +193,8 @@ func _draw() -> void:
 		draw_texture_rect(texture, inner, false)
 	if world != null:
 		var pod_pts: Array[Vector2] = []
+		var full_pts: Array[Vector2] = []
+		var near_pts: Array[Vector2] = []
 		for b: Building in world.buildings.values():
 			if b == null:
 				continue
@@ -170,9 +203,19 @@ func _draw() -> void:
 				pod_pts.append(pt)
 			else:
 				draw_rect(Rect2(pt - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), BUILDING_COLOR, true)
+				if b.is_storage():
+					var st := b.status_state()
+					if st == Building.State.STORAGE_FULL:
+						full_pts.append(pt)
+					elif st == Building.State.STORAGE_NEARLY_FULL:
+						near_pts.append(pt)
 		for pt: Vector2 in pod_pts:
 			draw_rect(Rect2(pt - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), PLAYER_RING, true)
 			draw_rect(Rect2(pt - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), POD_COLOR, true)
+		for pt: Vector2 in near_pts:
+			draw_storage_badge(self, pt, Building.State.STORAGE_NEARLY_FULL, 3.2)
+		for pt: Vector2 in full_pts:
+			draw_storage_badge(self, pt, Building.State.STORAGE_FULL, 3.6)
 	for pin: Dictionary in pins:
 		if not pin.has("cell"):
 			continue

@@ -8,6 +8,11 @@ func run() -> bool:
 	await _test_load_from_storage()
 	await _test_take_and_load()
 	await _test_quick_stack()
+	await _test_storage_full_lamp_state()
+	await _test_storage_nearly_full_threshold_and_shapes()
+	await _test_storage_lamp_clears_live_no_alloc()
+	await _test_storage_map_badges()
+	await _test_storage_lamp_save_compat_and_coop()
 	return true
 
 
@@ -329,5 +334,216 @@ func _test_quick_stack() -> void:
 	silo_edge.storage.clear()
 	var none := p.quick_stack()
 	check(none == 0 and p.inventory.count("regolith") == 8, tag + "empty nearby storage takes nothing")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Fills `slots` slots of `inv` with full stacks of `item_id`.
+func _fill_full_stacks(inv: Inventory, item_id: String, count: int) -> void:
+	inv.clear()
+	for i in mini(count, inv.slots.size()):
+		inv.slots[i] = {"id": item_id, "count": Inventory.STACK_MAX}
+
+
+## Issue #612 bullet 1: full rule, real capacities (silo 24, crate 16), edge cases, zoom 1.25 and far zoom 0.8.
+func _test_storage_full_lamp_state() -> void:
+	var tag := "storage full lamp: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	var focus_cell := world.cell_of(main.camera.focus_px())
+	var silo_cell := _spot_near(world, "silo", focus_cell + Vector2i(3, 0))
+	var crate_cell := _spot_near(world, "crate", focus_cell + Vector2i(-3, 0))
+	var far_silo_cell := _spot_near(world, "silo", focus_cell + Vector2i(24, 0))
+	var silo := world.place_building("silo", silo_cell)
+	var crate := world.place_building("crate", crate_cell)
+	var far_silo := world.place_building("silo", far_silo_cell)
+	check(silo.storage.slots.size() == 24 and crate.storage.slots.size() == 16, tag + "real capacities are silo 24 and crate 16")
+
+	# Empty silo/crate report IDLE and draw no lamp.
+	lamps.refresh()
+	check(silo.status_state() == Building.State.IDLE and lamps.lamp_state_for(silo) == -1, tag + "empty silo shows no lamp")
+	check(crate.status_state() == Building.State.IDLE and lamps.lamp_state_for(crate) == -1, tag + "empty crate shows no lamp")
+
+	# Silo edge cases: 23/24 full, 24/24 with 1 partial stack, 24/24 all full.
+	_fill_full_stacks(silo.storage, "iron_ore", 23)
+	check(not silo.call("is_full") and silo.status_state() == Building.State.STORAGE_NEARLY_FULL, tag + "23/24 silo is nearly full, not full")
+	silo.storage.slots[23] = {"id": "iron_ore", "count": Inventory.STACK_MAX - 1}
+	check(not silo.call("is_full") and silo.status_state() == Building.State.STORAGE_NEARLY_FULL, tag + "24/24 silo with partial stack is nearly full, not full")
+	silo.storage.slots[23] = {"id": "iron_ore", "count": Inventory.STACK_MAX}
+	check(silo.call("is_full") and silo.status_state() == Building.State.STORAGE_FULL, tag + "24/24 full silo reports STORAGE_FULL")
+
+	# Filtered silo edge cases.
+	silo.set("filters", ["iron_ore"] as Array[String])
+	_fill_full_stacks(silo.storage, "coal", 24)
+	check(silo.call("is_full") and silo.status_state() == Building.State.STORAGE_FULL, tag + "filtered silo full of other items reports STORAGE_FULL")
+	silo.storage.slots[0] = {"id": "iron_ore", "count": 30}
+	check(not silo.call("is_full") and silo.status_state() == Building.State.STORAGE_NEARLY_FULL, tag + "filtered silo with room in a matching stack is not full")
+	silo.storage.slots[0] = {"id": "copper_ore", "count": 30}
+	check(silo.call("is_full") and silo.status_state() == Building.State.STORAGE_FULL, tag + "filtered silo with room only in a non-matching stack is still full")
+	silo.set("filters", [] as Array[String])
+	_fill_full_stacks(silo.storage, "iron_ore", 24)
+
+	# Crate edge cases: 15/16 full, 16/16 with 1 partial stack, 16/16 all full.
+	_fill_full_stacks(crate.storage, "regolith", 15)
+	check(not crate.call("is_full") and crate.status_state() == Building.State.STORAGE_NEARLY_FULL, tag + "15/16 crate is nearly full, not full")
+	crate.storage.slots[15] = {"id": "regolith", "count": Inventory.STACK_MAX - 1}
+	check(not crate.call("is_full") and crate.status_state() == Building.State.STORAGE_NEARLY_FULL, tag + "16/16 crate with partial stack is nearly full, not full")
+	crate.storage.slots[15] = {"id": "regolith", "count": Inventory.STACK_MAX}
+	check(crate.call("is_full") and crate.status_state() == Building.State.STORAGE_FULL, tag + "16/16 full crate reports STORAGE_FULL")
+
+	# Visible at zoom 1.25 and far zoom (GameSettings.CAMERA_ZOOM_MIN = 0.8), including 24 cells away.
+	_fill_full_stacks(far_silo.storage, "iron_ore", 24)
+	main.camera.base_zoom = 1.25
+	main.camera.snap_to_target()
+	lamps.refresh()
+	check(lamps.lamp_state_for(silo) == Building.State.STORAGE_FULL and lamps.lamp_state_for(crate) == Building.State.STORAGE_FULL,
+		tag + "full silo and crate show STORAGE_FULL lamps at zoom 1.25")
+	main.camera.base_zoom = GameSettings.CAMERA_ZOOM_MIN
+	main.camera.snap_to_target()
+	lamps.refresh()
+	check(lamps.lamp_state_for(far_silo) == Building.State.STORAGE_FULL and lamps.batch_node().visible,
+		tag + "full silo 24 cells away stays visible at far zoom %.2f" % GameSettings.CAMERA_ZOOM_MIN)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Issue #612 bullet 2: 80% nearly-full threshold and distinct shapes/colours for both storage states.
+func _test_storage_nearly_full_threshold_and_shapes() -> void:
+	var tag := "storage nearly full: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(4, 0)))
+	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(-4, 0)))
+
+	_fill_full_stacks(silo.storage, "iron_ore", 19)
+	check(silo.status_state() == Building.State.IDLE, tag + "19/24 silo (79.2%) is below 80% threshold")
+	_fill_full_stacks(silo.storage, "iron_ore", 20)
+	check(silo.status_state() == Building.State.STORAGE_NEARLY_FULL, tag + "20/24 silo (83.3%) is nearly full")
+
+	_fill_full_stacks(crate.storage, "regolith", 12)
+	check(crate.status_state() == Building.State.IDLE, tag + "12/16 crate (75.0%) is below 80% threshold")
+	_fill_full_stacks(crate.storage, "regolith", 13)
+	check(crate.status_state() == Building.State.STORAGE_NEARLY_FULL, tag + "13/16 crate (81.25%) is nearly full")
+
+	var all_states := [
+		Building.State.RUNNING,
+		Building.State.NO_INPUT,
+		Building.State.OUTPUT_FULL,
+		Building.State.NO_POWER,
+		Building.State.IDLE,
+		Building.State.STORAGE_NEARLY_FULL,
+		Building.State.STORAGE_FULL,
+	]
+	var shapes := {}
+	var tiles := {}
+	for st: Building.State in all_states:
+		shapes[StatusLamps.state_shape(st)] = true
+		tiles[StatusLamps.state_tile(st)] = true
+	check(shapes.size() == 7 and tiles.size() == 7, tag + "all 7 lamp states have distinct shapes and atlas tiles")
+	var full_col := StatusLamps.state_color(Building.State.STORAGE_FULL)
+	var near_col := StatusLamps.state_color(Building.State.STORAGE_NEARLY_FULL)
+	check(full_col.r > full_col.b and full_col.r > full_col.g, tag + "STORAGE_FULL uses coral colour")
+	check(near_col.r > near_col.b and near_col.g > near_col.b, tag + "STORAGE_NEARLY_FULL uses amber colour")
+	check(StatusLamps.build_atlas_image().get_width() == StatusLamps.ATLAS_TILE_PX * 7, tag + "atlas holds 7 tiles")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Issue #612 bullet 3: live clear when space frees up and zero node growth across frames.
+func _test_storage_lamp_clears_live_no_alloc() -> void:
+	var tag := "storage live clear: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	var focus_cell := world.cell_of(main.camera.focus_px())
+	var silo := world.place_building("silo", _spot_near(world, "silo", focus_cell + Vector2i(3, 0)))
+	var saved_speed := GameClock.speed_index
+	GameClock.set_speed_index(1)
+
+	var lamp_children_before := lamps.get_child_count()
+	var tree_nodes_before := main.get_tree().get_node_count()
+
+	_fill_full_stacks(silo.storage, "iron_ore", 24)
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(silo) == Building.State.STORAGE_FULL, tag + "full silo lamp turns on live")
+
+	silo.storage.remove("iron_ore", 1)
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(silo) == Building.State.STORAGE_NEARLY_FULL, tag + "freeing 1 unit downgrades lamp to STORAGE_NEARLY_FULL live")
+
+	for i in range(19, 24):
+		silo.storage.slots[i] = null
+	lamps._process(1.0)
+	check(lamps.lamp_state_for(silo) == -1, tag + "dropping below 80% clears lamp live")
+
+	for i in 10:
+		if i % 2 == 0:
+			_fill_full_stacks(silo.storage, "iron_ore", 24)
+		else:
+			silo.storage.clear()
+		lamps._process(0.5)
+	check(lamps.get_child_count() == lamp_children_before and lamp_children_before == 2,
+		tag + "StatusLamps reuses the existing 2 MultiMesh batches (%d)" % lamps.get_child_count())
+	check(main.get_tree().get_node_count() == tree_nodes_before,
+		tag + "tree node count does not grow across lamp updates (%d -> %d)" % [tree_nodes_before, main.get_tree().get_node_count()])
+	GameClock.set_speed_index(saved_speed)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Issue #612 bullet 4: minimap and world map both show storage fullness badges.
+func _test_storage_map_badges() -> void:
+	var tag := "storage map badges: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var mm: Minimap = main.hud.minimap
+	var wm: WorldMap = main.hud.world_map
+	var full_silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(5, 0)))
+	var near_crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(-5, 0)))
+	var _empty_silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(0, 6)))
+	_fill_full_stacks(full_silo.storage, "iron_ore", 24)
+	_fill_full_stacks(near_crate.storage, "regolith", 13)
+	wm.open(world, main.get_node("Logic/Objects/Player1"), mm.texture)
+
+	var mm_counts := mm.marker_counts()
+	var wm_counts := wm.storage_marker_counts()
+	check(int(mm_counts.storage_full) == 1 and int(mm_counts.storage_nearly_full) == 1,
+		tag + "minimap shows 1 full and 1 nearly-full badge (%s)" % str(mm_counts))
+	check(int(wm_counts.storage_full) == 1 and int(wm_counts.storage_nearly_full) == 1,
+		tag + "world map shows 1 full and 1 nearly-full badge (%s)" % str(wm_counts))
+
+	full_silo.storage.remove("iron_ore", 1)
+	mm_counts = mm.marker_counts()
+	wm_counts = wm.storage_marker_counts()
+	check(int(mm_counts.storage_full) == 0 and int(mm_counts.storage_nearly_full) == 2,
+		tag + "freeing space updates minimap badges immediately")
+	check(int(wm_counts.storage_full) == 0 and int(wm_counts.storage_nearly_full) == 2,
+		tag + "freeing space updates world map badges immediately")
+	wm.close()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Issue #612 bullet 5: derived from building state (co-op safe, old saves load unchanged).
+func _test_storage_lamp_save_compat_and_coop() -> void:
+	var tag := "storage save/coop: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(5, 2)))
+	_fill_full_stacks(silo.storage, "iron_ore", 24)
+	var saved := silo.to_save()
+	check(not saved.has("full") and not saved.has("nearly_full") and not saved.has("status_state"),
+		tag + "to_save stores no derived fullness state")
+
+	var slots: Array = []
+	for i in 24:
+		slots.append({"id": "iron_ore", "count": Inventory.STACK_MAX})
+	var legacy := {"id": "silo", "cell": [silo.cell.x, silo.cell.y], "rot": 0, "storage": slots}
+	silo.storage.clear()
+	silo.from_save(legacy)
+	check(silo.status_state() == Building.State.STORAGE_FULL, tag + "old save with 24 full stacks derives STORAGE_FULL on load")
+	silo.storage.remove("iron_ore", 5)
+	check(silo.status_state() == Building.State.STORAGE_NEARLY_FULL, tag + "derived state updates directly for every viewer (co-op)")
 	main.queue_free()
 	await get_tree().process_frame
