@@ -8,8 +8,10 @@ extends Node
 signal day_started(day: int)
 ## A new season began on the day just reached (only while `GameSettings.seasons` is on); `season_id` is a Seasons row id.
 signal season_changed(season_id: String)
+## The speed index changed (0 = paused, 1 = 1x, 2 = 2x, 3 = 3x).
+signal speed_changed(speed_index: int)
 
-const SPEEDS := [0.0, 1.0]
+const SPEEDS := [0.0, 1.0, 2.0, 3.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
 
 var speed_index := 1
@@ -92,9 +94,12 @@ func scaled(delta: float) -> float:
 
 
 func set_speed_index(i: int) -> void:
+	var prev := speed_index
 	speed_index = clampi(i, 0, SPEEDS.size() - 1)
 	if not is_paused():
 		pause_reason = ""
+	if speed_index != prev:
+		speed_changed.emit(speed_index)
 
 
 func _process(delta: float) -> void:
@@ -118,3 +123,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif is_event_paused() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		set_speed_index(1)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		match event.keycode:
+			KEY_1:
+				set_speed_index(1)
+				get_viewport().set_input_as_handled()
+			KEY_2:
+				set_speed_index(2)
+				get_viewport().set_input_as_handled()
+			KEY_3:
+				set_speed_index(3)
+				get_viewport().set_input_as_handled()
