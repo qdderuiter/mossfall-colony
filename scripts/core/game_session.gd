@@ -24,6 +24,17 @@ static var typing := false
 ## True while the full world map is open: players ignore movement/action keys (#372).
 static var map_open := false
 
+## Active game rules for the next run (see GameRules). Defaults to Standard.
+static var rules: Dictionary = GameRules.preset(GameRules.DEFAULT_PRESET)
+
+
+static func set_rules(raw: Dictionary) -> void:
+	rules = GameRules.normalize(raw)
+
+
+static func apply_preset(preset_id: String) -> void:
+	rules = GameRules.preset(preset_id)
+
 
 static func set_character(player_index: int, id: String) -> void:
 	while character_ids.size() < player_index:
