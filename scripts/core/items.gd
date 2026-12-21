@@ -17,6 +17,7 @@ const ITEMS := {
 	"water": {"name": "Water", "color": Color(0.30, 0.75, 0.90)},
 	"biomass": {"name": "Biomass", "color": Color(0.35, 0.80, 0.40)},
 	"wood": {"name": "Wood", "color": Color(0.55, 0.38, 0.24)},
+	"sapling": {"name": "Sapling", "color": Color(0.45, 0.72, 0.28)},
 	"crystal": {"name": "Crystal", "color": Color(1.00, 0.70, 0.30)},
 	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
 	# Picked from wild plants by hand (see Forage).
@@ -43,6 +44,7 @@ const ITEMS := {
 	"circuit": {"name": "Circuit", "color": Color(0.25, 0.65, 0.45)},
 	"power_cell": {"name": "Power cell", "color": Color(0.95, 0.65, 0.30)},
 	"focus_lens": {"name": "Focus lens", "color": Color(0.60, 0.85, 1.00)},
+	"scanner": {"name": "Scanner", "color": Color(0.32, 0.90, 0.85)},
 	"hull_panel": {"name": "Hull panel", "color": Color(0.45, 0.55, 0.62)},
 	# Gear the colonist wears (see Gear).
 	"tool_mk2": {"name": "Pick Mk2", "color": Color(0.55, 0.75, 0.90)},
@@ -81,10 +83,14 @@ const FISH := {
 	"moon_ray": {"region": WorldGen.Region.OCEAN, "light": Light.NIGHT, "weight": FISH_RARE, "item": "moon_ray", "cm": Vector2i(60, 160)},
 }
 
+const TREE_HITS := 3  # chops to fell a tree, one wood each
+const CHOP_SECONDS := 1.5  # one chop, in game time, with the starting pick
+
 ## Deposits sit on the map and drop items when mined.
 ## hits: how many hits until it is used up (one item per hit).
 ## hit_time: seconds of mining per hit, in game time.
-## tree: drawn from the tall tree sheet, and drills can't go on it.
+## tree: drawn from the tall tree sheet, and drills can't go on it. Every tree falls after TREE_HITS chops
+## and leaves a sapling now and then (see Forestry).
 const DEPOSITS := {
 	# Red plains
 	"rock": {"item": "regolith", "hits": 4, "hit_time": 0.45, "color": Color(0.62, 0.36, 0.28)},
@@ -95,17 +101,17 @@ const DEPOSITS := {
 	"coal": {"item": "coal", "hits": 5, "hit_time": 0.6, "color": Color(0.12, 0.12, 0.14)},
 	"bauxite": {"item": "bauxite", "hits": 5, "hit_time": 0.7, "color": Color(0.75, 0.42, 0.25)},
 	"plant": {"item": "biomass", "hits": 3, "hit_time": 0.35, "color": Color(0.20, 0.65, 0.40)},
-	"tree_jungle": {"item": "wood", "hits": 5, "hit_time": 0.8, "color": Color(0.20, 0.45, 0.20), "tree": true},
+	"tree_jungle": {"item": "wood", "hits": TREE_HITS, "hit_time": CHOP_SECONDS, "color": Color(0.20, 0.45, 0.20), "tree": true},
 	# Golden highlands
 	"crystal": {"item": "crystal", "hits": 4, "hit_time": 1.2, "color": Color(0.98, 0.62, 0.25)},
 	"sulfur": {"item": "sulfur", "hits": 4, "hit_time": 0.6, "color": Color(0.85, 0.78, 0.30)},
 	"gold": {"item": "gold_ore", "hits": 4, "hit_time": 1.3, "color": Color(0.90, 0.85, 0.75)},
 	"uranium": {"item": "uranium_ore", "hits": 3, "hit_time": 1.5, "color": Color(0.20, 0.25, 0.15)},
-	"tree_golden": {"item": "wood", "hits": 5, "hit_time": 0.8, "color": Color(0.90, 0.60, 0.15), "tree": true},
+	"tree_golden": {"item": "wood", "hits": TREE_HITS, "hit_time": CHOP_SECONDS, "color": Color(0.90, 0.60, 0.15), "tree": true},
 	# Shores
 	"salt": {"item": "salt", "hits": 4, "hit_time": 0.5, "color": Color(0.90, 0.85, 0.82)},
 	"lithium": {"item": "lithium_ore", "hits": 4, "hit_time": 1.0, "color": Color(0.75, 0.55, 0.85)},
-	"tree_palm": {"item": "wood", "hits": 4, "hit_time": 0.8, "color": Color(0.30, 0.50, 0.20), "tree": true},
+	"tree_palm": {"item": "wood", "hits": TREE_HITS, "hit_time": CHOP_SECONDS, "color": Color(0.30, 0.50, 0.20), "tree": true},
 }
 
 ## Display names of the deposits as the player sees them on the map (the item they drop has its own name).

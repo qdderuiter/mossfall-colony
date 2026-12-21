@@ -171,6 +171,9 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	var handoff_cb := _toggle("ADJACENT HAND-OFF", GameSettings.adjacent_handoff, func(on: bool): GameSettings.adjacent_handoff = on)
 	ctrl.bind_desc(handoff_cb, "Producers automatically push finished output into adjacent buildings.")
 	gameplay_page.add_child(handoff_cb)
+	var chatter_cb := _toggle("CHATTER", GameSettings.chatter, func(on: bool): GameSettings.chatter = on)
+	ctrl.bind_desc(chatter_cb, "Shows small floating speech bubbles above nearby settlers.")
+	gameplay_page.add_child(chatter_cb)
 	gameplay_page.add_child(MenuTheme.label("SHOW ALERTS FOR", 14, MenuTheme.DIM, 3))
 	var alert_grid := GridContainer.new()
 	alert_grid.columns = 3

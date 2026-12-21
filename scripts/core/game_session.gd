@@ -16,6 +16,9 @@ static var menu_open := false
 ## True while a text field (e.g. colonist/settler rename) has focus: game hotkeys do nothing (#478).
 static var typing := false
 
+## True while the full world map is open: players ignore movement/action keys (#372).
+static var map_open := false
+
 
 static func set_character(player_index: int, id: String) -> void:
 	while character_ids.size() < player_index:

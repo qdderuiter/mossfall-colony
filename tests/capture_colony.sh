@@ -11,7 +11,7 @@ export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.jso
 width=1600; height=900
 # value of a key=value extra arg, or a default
 arg() { local v="$2"; for a in "${@:3}"; do [[ "$a" == "$1="* ]] && v="${a#*=}"; done; echo "$v"; }
-seed=$(arg seed 42 "$@"); elapsed=$(arg elapsed 126 "$@"); frames=$(arg frames 90 "$@")
+seed=$(arg seed 42 "$@"); elapsed=$(arg elapsed 144.9 "$@"); frames=$(arg frames 90 "$@")
 for zoom in 1.25 2.0; do
   for mode in hud clean; do
     xvfb-run -a -s "-screen 0 ${width}x${height}x24" godot --rendering-driver vulkan --resolution "${width}x${height}" \

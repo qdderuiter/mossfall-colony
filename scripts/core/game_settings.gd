@@ -9,6 +9,8 @@ const BUS_SFX := "SFX"
 const AUDIO_BUSES: Array[String] = [BUS_MASTER, BUS_MUSIC, BUS_AMBIENCE, BUS_SFX]
 const MUTE_THRESHOLD := 0.001  # linear gain at or below which a bus is muted
 const MIN_LINEAR_GAIN := 0.0001  # floor passed to linear_to_db to avoid -INF
+const CAMERA_ZOOM_MIN := 0.8
+const CAMERA_ZOOM_MAX := 2.4
 
 static var master_volume: float = 0.8
 static var music_volume: float = 0.7
@@ -20,10 +22,16 @@ static var always_names: bool = false  # keep name tags of everything near the c
 static var show_fps: bool = false  # F3 FPS and frame-time readout
 static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
 static var machine_lamps: bool = true  # show status lamps above nearby machines
+static var chatter: bool = true  # show small speech bubbles above nearby settlers
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
 static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
+static var camera_zoom := 1.25:
+	set(value):
+		camera_zoom = clampf(value, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX)
+static var camera_edge_pan := false  # pan the camera when the mouse nears the screen edge
+static var camera_screen_relative_move := true  # WASD follows camera yaw (false = world axes)
 
 
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
@@ -60,12 +68,16 @@ static func load_and_apply() -> void:
 		show_fps = cfg.get_value("ui", "show_fps", show_fps)
 		floating_numbers = cfg.get_value("ui", "floating_numbers", floating_numbers)
 		machine_lamps = cfg.get_value("ui", "machine_lamps", machine_lamps)
+		chatter = cfg.get_value("ui", "chatter", chatter)
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
 		alert_chime = cfg.get_value("alerts", "chime", alert_chime)
 		adjacent_handoff = cfg.get_value("game", "adjacent_handoff", adjacent_handoff)
 		buildings_placed = cfg.get_value("game", "buildings_placed", buildings_placed)
+		camera_zoom = cfg.get_value("camera", "zoom", camera_zoom)
+		camera_edge_pan = cfg.get_value("camera", "edge_pan", camera_edge_pan)
+		camera_screen_relative_move = cfg.get_value("camera", "screen_relative_move", camera_screen_relative_move)
 	apply()
 
 
@@ -95,10 +107,14 @@ static func save() -> void:
 	cfg.set_value("ui", "show_fps", show_fps)
 	cfg.set_value("ui", "floating_numbers", floating_numbers)
 	cfg.set_value("ui", "machine_lamps", machine_lamps)
+	cfg.set_value("ui", "chatter", chatter)
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
 	cfg.set_value("game", "buildings_placed", buildings_placed)
+	cfg.set_value("camera", "zoom", camera_zoom)
+	cfg.set_value("camera", "edge_pan", camera_edge_pan)
+	cfg.set_value("camera", "screen_relative_move", camera_screen_relative_move)
 	cfg.save(PATH)
 
 
@@ -114,6 +130,7 @@ static func reset_defaults() -> void:
 	show_fps = false
 	floating_numbers = true
 	machine_lamps = true
+	chatter = true
 	muted_alerts.clear()
 	alert_chime = false
 	adjacent_handoff = true
