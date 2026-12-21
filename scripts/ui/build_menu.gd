@@ -20,7 +20,6 @@ const TAB_GAP := 6.0  # gap between tab buttons
 const TAB_PAD_X := 12.0  # horizontal padding inside each tab
 const SECTION_GAP := 6.0  # vertical gap between info strip, tabs, grid, and paint strip
 const INFO_H := 38.0  # the info strip of the focused card (2 lines: name/cost + description)
-const HEADER_LINES := 2  # name/size/power/cost on line 1, description on line 2
 const PAINT_ROW_H := 22.0  # bottom paint toggle/swatch bar (#244, #577)
 const PAINT_SWATCH_SIZE := 20.0
 const PAINT_GAP := 6.0
@@ -44,8 +43,9 @@ const COL_DIM := Color(0.94, 0.98, 1.0, 0.6)
 const COL_OK := Color(0.55, 0.95, 0.60)
 const COL_SHORT := Color(1.0, 0.50, 0.42)
 const SHORT_ALPHA := 0.5  # opacity of a card the colony can't pay for yet
+const INFO_LINE_H := 17.0  # baseline distance between the two info header lines
 const HINT_ITEMS: Array[String] = ["Arrows move", "Space place", "R rotate", "Esc leave"]
-const HINT_TEXT := "Arrows move  ·  Space place  ·  R rotate  ·  Esc leave"
+const HINT_SEPARATOR := "  ·  "
 
 ## Keys that pick the nth card: the number row for player 1, the keypad for player 2.
 const DIGIT_KEYS := {
@@ -449,14 +449,19 @@ func _card_at(pos: Vector2) -> int:
 	return -1
 
 
-## Number of text lines drawn in the info header (at most 2: name/cost and description).
+## Number of text lines drawn in the info header (name/cost, then description): the rows `_draw_info` draws.
 func header_line_count() -> int:
-	return HEADER_LINES
+	return _header_rows(focused_id()).size()
 
 
-## The compact control hints shown in the dock right now (move, place, rotate, leave).
+## The single hint line drawn in the collapsed paint bar, built from HINT_ITEMS.
+func _hint_line() -> String:
+	return HINT_SEPARATOR.join(HINT_ITEMS)
+
+
+## The compact control hints shown in the dock right now (move, place, rotate, leave), read back from the drawn line.
 func visible_hints() -> PackedStringArray:
-	return PackedStringArray(HINT_ITEMS)
+	return PackedStringArray(_hint_line().split(HINT_SEPARATOR))
 
 
 ## True while the paint swatch picker is expanded or the player is actively painting.
@@ -555,7 +560,7 @@ func _draw_paint_bar(lay: Dictionary, accent: Color) -> void:
 		var hint_x := toggle.end.x + 12.0
 		var hint_w := maxf(0.0, size.x - PAD - hint_x)
 		draw_string(font, Vector2(hint_x, toggle.position.y + PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35),
-			_clip_text(HINT_TEXT, hint_w, FONT_LABEL), HORIZONTAL_ALIGNMENT_RIGHT, hint_w, FONT_LABEL, Color(COL_DIM, 0.68))
+			_clip_text(_hint_line(), hint_w, FONT_LABEL), HORIZONTAL_ALIGNMENT_RIGHT, hint_w, FONT_LABEL, Color(COL_DIM, 0.68))
 		return
 	var rects := paint_swatch_rects()
 	for i in ModelLoader.PAINT_PALETTE.size():
@@ -578,34 +583,47 @@ func _draw_paint_bar(lay: Dictionary, accent: Color) -> void:
 		HORIZONTAL_ALIGNMENT_CENTER, reset_rect.size.x, FONT_LABEL, COL_TEXT if reset_active else COL_DIM)
 
 
-## The info strip: name, size, power and full cost (have/need) on line 1; description on line 2.
+## The info header as rows of text segments, one row per drawn line: name/size/power then the
+## costs, then the description. Each segment is {text, font, color, gap, fit, full_advance}.
+func _header_rows(id: String) -> Array[Array]:
+	var rows: Array[Array] = []
+	if id == "":
+		return rows
+	var d := Buildings.def(id)
+	var size_cells := Buildings.size_of(id, 0)
+	var power := Buildings.power_of(id)
+	var power_text := "" if power == 0.0 else ("   makes %d power" % roundi(power) if power > 0.0 else "   uses %d power" % roundi(-power))
+	var head := "%s   %dx%d%s" % [d.name, size_cells.x, size_cells.y, power_text]
+	var first_row: Array = [{"text": head, "font": FONT_TITLE, "color": COL_TEXT, "gap": 14.0, "fit": false, "full_advance": true}]
+	for line: Dictionary in Buildings.cost_lines(id, player.inventory):
+		var text := "%d %s" % [line.need, line.name] if line.ok else "%d/%d %s" % [line.have, line.need, line.name]
+		first_row.append({"text": text, "font": FONT_INFO, "color": COL_TEXT if line.ok else COL_SHORT, "gap": 10.0, "fit": false, "full_advance": false})
+	rows.append(first_row)
+	var info := String(d.get("info", ""))
+	if info != "":
+		rows.append([{"text": info, "font": FONT_INFO, "color": COL_DIM, "gap": 0.0, "fit": true, "full_advance": false}])
+	return rows
+
+
+## The info strip: draws exactly the rows `_header_rows` returns, INFO_LINE_H apart.
 func _draw_info(id: String, accent: Color) -> void:
 	var font := ThemeDB.fallback_font
 	var inner := size.x - 2.0 * PAD
 	var max_x := size.x - PAD
-	var y1 := PAD + 14.0
-	var y2 := y1 + 17.0
-	var x := PAD
-	if id != "":
-		var d := Buildings.def(id)
-		var size_cells := Buildings.size_of(id, 0)
-		var power := Buildings.power_of(id)
-		var power_text := "" if power == 0.0 else ("   makes %d power" % roundi(power) if power > 0.0 else "   uses %d power" % roundi(-power))
-		var head := "%s   %dx%d%s" % [d.name, size_cells.x, size_cells.y, power_text]
-		draw_string(font, Vector2(x, y1), _clip_text(head, inner, FONT_TITLE), HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_TITLE, COL_TEXT)
-		x += font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TITLE).x + 14.0
-		for line: Dictionary in Buildings.cost_lines(id, player.inventory):
-			var text := "%d %s" % [line.need, line.name] if line.ok else "%d/%d %s" % [line.have, line.need, line.name]
+	var rows := _header_rows(id)
+	for r in rows.size():
+		var y := PAD + 14.0 + INFO_LINE_H * float(r)
+		var x := PAD
+		for seg: Dictionary in rows[r]:
 			var rem := max_x - x
 			if rem < 20.0:
 				break
-			var drawn := _clip_text(text, rem, FONT_INFO)
-			draw_string(font, Vector2(x, y1), drawn, HORIZONTAL_ALIGNMENT_LEFT, rem, FONT_INFO, COL_TEXT if line.ok else COL_SHORT)
-			x += font.get_string_size(drawn, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_INFO).x + 10.0
-		var info := String(d.get("info", ""))
-		var info_fs := _fit_font(info, inner, FONT_INFO)
-		draw_string(font, Vector2(PAD, y2), _clip_text(info, inner, info_fs),
-			HORIZONTAL_ALIGNMENT_LEFT, inner, info_fs, COL_DIM)
+			var text := String(seg.text)
+			var fs := _fit_font(text, inner, int(seg.font)) if seg.fit else int(seg.font)
+			var drawn := _clip_text(text, rem, fs)
+			draw_string(font, Vector2(x, y), drawn, HORIZONTAL_ALIGNMENT_LEFT, rem, fs, seg.color)
+			var advance_text := text if seg.full_advance else drawn
+			x += font.get_string_size(advance_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + float(seg.gap)
 	draw_line(Vector2(PAD, PAD + INFO_H + 1.0), Vector2(size.x - PAD, PAD + INFO_H + 1.0), accent * Color(1, 1, 1, 0.18), 1.0)
 
 

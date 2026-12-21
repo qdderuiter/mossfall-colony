@@ -248,8 +248,8 @@ func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
 	check(menu.active_group() == "base" and menu.focused_id() != b0,
 		"down moves to the next row inside the active group grid")
 	# 6. De-cluttered dock (#577): <=2 header lines, relevant-now hints, <=main DOCK_H (306), paint bar collapsed by default.
-	check(menu.header_line_count() <= 2,
-		"build dock header shows at most 2 lines (%d)" % menu.header_line_count())
+	check(menu.header_line_count() == 2 and menu._header_rows("").is_empty(),
+		"build dock header draws 2 lines for a focused building, none without (%d)" % menu.header_line_count())
 	var hints := menu.visible_hints()
 	check(hints.size() == 4 and hints.has("Arrows move") and hints.has("Space place")
 		and hints.has("R rotate") and hints.has("Esc leave"),
@@ -266,6 +266,17 @@ func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
 	check(menu.is_paint_expanded() and menu.visible_paint_controls() == 1 + ModelLoader.PAINT_PALETTE.size() + 1
 		and menu.paint_swatch_at(menu.paint_swatch_rects()[0].get_center()) == 0,
 		"paint bar expands to show toggle, 12 swatches, and Reset")
+	# Click path: the collapsed Paint pill toggles paint_expanded through _gui_input.
+	menu.paint_expanded = false
+	var pill_click := InputEventMouseButton.new()
+	pill_click.button_index = MOUSE_BUTTON_LEFT
+	pill_click.pressed = true
+	pill_click.position = menu.paint_toggle_rect().get_center()
+	menu._gui_input(pill_click)
+	var opened_by_click := menu.paint_expanded
+	menu._gui_input(pill_click)
+	check(opened_by_click and not menu.paint_expanded,
+		"clicking the Paint pill expands the bar, a second click collapses it")
 	menu.paint_expanded = false
 	menu.player.build_state = Player.BuildState.NONE
 	menu.focus = 0
