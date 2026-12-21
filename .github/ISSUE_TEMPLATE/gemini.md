@@ -1,6 +1,6 @@
 ---
 name: Gemini story
-about: UI, HUD, menus, settings, VFX juice, audio, catalogs or Godot visual runtime
+about: Mockup images (UI and Godot work uses the Claude story for now)
 title: "[P2 · NN] [Gemini] "
 labels: ["agent:gemini", "model:gemini-helium", "effort:medium"]
 ---
