@@ -29,6 +29,11 @@ func _mark_dirty(_b: Building) -> void:
 	_dirty = true
 
 
+## Repaints on the next frame; called when a machine's model node was replaced (LOD tier swap) and lost its overlay.
+func refresh() -> void:
+	_dirty = true
+
+
 func _process(_delta: float) -> void:
 	var fade := _terrain.range_overlay
 	if fade == 0.0:

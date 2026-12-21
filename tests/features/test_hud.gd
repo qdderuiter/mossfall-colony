@@ -9,6 +9,8 @@ func run() -> bool:
 	await get_tree().process_frame
 	await _test_hud_names(main)
 	_test_stack_split_clicks(main)
+	_test_ui_scale_bounds(main)
+	_test_hint_text_size(main)
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_always_names()
@@ -536,3 +538,62 @@ func _test_stack_split_clicks(main: Node) -> void:
 	p.target_cell = saved_target
 	GameSession.menu_open = saved_menu
 	p.inventory.clear()
+
+
+## #381: HUD, TopBar, InventoryBar, BuildMenu, and Minimap stay inside 1920x1080 and 1280x720 across 80%-150%.
+func _test_ui_scale_bounds(main: Node) -> void:
+	print("UI scale bounds")
+	var window := main.get_viewport() as Window
+	var saved_scale := GameSettings.ui_scale
+	var saved_content_scale := window.content_scale_factor if window != null else 1.0
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var hud = main.hud
+	var bar: InventoryBar = hud.bars[0]
+	var menu: BuildMenu = hud.menus[0]
+	var top_bar: TopBar = hud.top_bar
+	var prev_state := p.build_state
+	p.build_state = Player.BuildState.MENU
+	var clipped := []
+	for res: Vector2 in [Vector2(1920, 1080), Vector2(1280, 720)]:
+		for pct in [80, 90, 100, 110, 120, 130, 140, 150]:
+			var s := float(pct) / 100.0
+			GameSettings.ui_scale = s
+			GameSettings.apply_ui_scale(window)
+			# With stretch/mode="canvas_items" and aspect="expand" on 1600x900 base, both 16:9 sizes map to 1600x900 / s.
+			var target_view := Vector2(1600.0, 900.0) / s
+			var target_bounds := Rect2(Vector2.ZERO, target_view).grow(1.0)
+			top_bar._process(0.0)
+			hud._fit_bars(target_view)
+			menu._place_dock()
+			var vp_bounds := Rect2(Vector2.ZERO, menu.get_viewport_rect().size).grow(1.0)
+			var bar_rect := Rect2(bar.position, bar.size)
+			var menu_rect := Rect2(menu.position, menu.size)
+			var top_rect := Rect2(top_bar.position, top_bar.size)
+			if not target_bounds.encloses(bar_rect):
+				clipped.append("%dx%d @ %d%% InventoryBar %s outside %s" % [int(res.x), int(res.y), pct, bar_rect, target_view])
+			if not vp_bounds.encloses(menu_rect) or menu_rect.size.x > target_view.x - BuildMenu.MARGIN or menu_rect.size.y > target_view.y - BuildMenu.BOTTOM - BuildMenu.MARGIN:
+				clipped.append("%dx%d @ %d%% BuildMenu %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, menu_rect, target_view, vp_bounds.size])
+			if not vp_bounds.encloses(top_rect) or top_rect.size.x > target_view.x:
+				clipped.append("%dx%d @ %d%% TopBar %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, top_rect, target_view, vp_bounds.size])
+	p.build_state = prev_state
+	GameSettings.ui_scale = saved_scale
+	if window != null:
+		window.content_scale_factor = saved_content_scale
+	check(clipped.is_empty(), "HUD and BuildMenu fit inside 1920x1080 and 1280x720 at 80%-150% (%s)" % [clipped])
+
+
+## #382: HUD goal hint line scales font size and box height for small, normal and large.
+func _test_hint_text_size(main: Node) -> void:
+	print("Hint text size")
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	var saved := GameSettings.hint_text_size
+	var sample_hint := "Mine rock or iron ore nearby with Space to complete the first goal."
+	var fonts: Array[int] = []
+	var heights: Array[float] = []
+	for key: String in ["small", "normal", "large"]:
+		GameSettings.hint_text_size = key
+		fonts.append(overlay.hint_font_size())
+		heights.append(overlay.hint_box_height(sample_hint, 420.0))
+	GameSettings.hint_text_size = saved
+	check(fonts == [11, 13, 17] and heights[0] < heights[1] and heights[1] < heights[2],
+		"goal hint line scales across small, normal and large (fonts=%s heights=%s)" % [fonts, heights])

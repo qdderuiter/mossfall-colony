@@ -198,6 +198,8 @@ static func collect(main: Node, frame_ms := -1.0) -> Dictionary:
 	out["mesh_triangles_cpu"] = tris
 	var views: Variant = main.get("views")
 	var world: World = main.get("world")
+	if views is StopgapViews:
+		out["far_meshes_loaded"] = (views as StopgapViews).far_mesh_count()  # far deposit meshes in use (#351)
 	if world != null:
 		out["buildings"] = world.buildings.size()
 		out["deposits"] = world.gen.deposits.size()
