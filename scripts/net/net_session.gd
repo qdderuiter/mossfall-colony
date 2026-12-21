@@ -118,7 +118,7 @@ static func map_hash(gen: WorldGen) -> String:
 	return "%08x" % hash(var_to_bytes([gen.regions, gen.deposits, gen.purity, gen.zone_id, gen.zones]))
 
 
-## The save in a packed snapshot, or {} when it is too big, damaged or not a save. It comes from another
+## The save in a packed snapshot, or {} when it is too big, damaged or misses something the load needs. It comes from another
 ## machine, so the size is capped before unpacking and objects are not decoded.
 static func unpack(packed: PackedByteArray, raw_size: int) -> Dictionary:
 	if raw_size <= 0 or raw_size > MAX_SNAPSHOT_BYTES:
@@ -127,9 +127,7 @@ static func unpack(packed: PackedByteArray, raw_size: int) -> Dictionary:
 	if raw.size() != raw_size:
 		return {}
 	var data: Variant = bytes_to_var(raw)
-	if not data is Dictionary or not (data as Dictionary).get("world") is Dictionary:
-		return {}
-	return data
+	return data if SnapshotShape.fits(data, SnapshotShape.SAVE) else {}
 
 
 # --- Messages, in the order they are sent -------------------------------------

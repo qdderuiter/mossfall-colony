@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 ## 127.0.0.1. Each client gets a user folder of its own and is killed when its test ends, however it ends.
 
 const LOOPBACK := "127.0.0.1"
+const UNUSED_PORT := 9  # nobody answers there; the test only needs an open connection to see it closed
 const CLIENT_DIR := "user://test_net_client"
 const BLOCK_MS := 15000  # the ticket's 15 s load
 ## ENet gives up after a number of round trips, and assumes slow ones on a new connection. Frequent pings before the
@@ -12,6 +13,14 @@ const WAIT_MS := 120000  # a client start, a blocked load and a slow machine
 const FRAME_WAIT_MS := 5  # --fixed-fps does not pace headless frames; waiting for a process should not take a whole core
 
 var _pids: Array[int] = []
+
+
+## Notes a load instead of doing it: the real one would change the scene and take the test runner with it.
+class RecordingSession extends NetSession:
+	var loaded := false
+
+	func _load(_save: Dictionary) -> void:
+		loaded = true
 
 
 func run() -> bool:
@@ -31,6 +40,7 @@ func _run_tests() -> bool:
 	await _test_refusals()
 	await _test_blocked_load()
 	_test_unpack()
+	_test_broken_snapshots()
 	return true
 
 
@@ -49,6 +59,10 @@ func _test_join_snapshot() -> void:
 		same.append("settlers")
 	check(same == ["seed", "buildings", "deposits", "settlers"] and (mine.deposits as Array).size() == 2 and settlers.size() == 1,
 		"after joining, the client's snapshot equals the host's for seed, buildings (%d), deposits and settlers (same: %s)" % [world.buildings.size(), same])
+	var parts: Array = [mine.colony.get("visitor", {}), mine.pickups, mine.prospected, mine.caught_fish, mine.forage, mine.finds,
+		mine.weather.meteors, mine.weather.craters, mine.forestry.saplings, mine.forestry.stumps, mine.fauna, mine.daily.tasks]
+	check(not theirs.is_empty() and parts.all(func(part: Variant) -> bool: return not part.is_empty()),
+		"a run with something in every part the client checks is accepted")
 	var seated: bool = main.coop.player(2) != null
 	_let_client_quit()
 	await _until(func() -> bool: return main.coop.player(2) == null)
@@ -97,14 +111,62 @@ func _test_unpack() -> void:
 		"a snapshot over the size cap is refused and objects in one are not decoded")
 
 
-## A paused run with machines, a settler, a mined-out and a half-mined deposit, open to a client on a free port.
+## Each of these would stop the load halfway with a script error. The client must be told instead, and enter no run.
+func _test_broken_snapshots() -> void:
+	var broken := {
+		"no world": {},
+		"no seed": {"world": {}},
+		"seed null": {"world": {"seed": null}},
+		"seed as text": {"world": {"seed": "42"}},
+		"players not a list": {"world": {"seed": 42}, "players": {}},
+		"player bag slot": {"world": {"seed": 42}, "players": [{"inventory": [null, {"id": "glass"}]}]},
+	}
+	var rows := {
+		"buildings": [{"id": "crate", "rot": 0}],
+		"deposits": [[1, 2]],
+		"pickups": [{"item": "glass", "x": 1.0}],
+		"prospected": [[1, 2]],
+		"forage": [[1, 2]],
+		"finds": [[1]],
+		"fauna": [{"home": [1]}],
+		"weather": {"craters": [[1, 2]]},
+		"forestry": {"trees": [[1, 2, "tree_palm"]]},
+		"daily": {"tasks": [{"id": "bring_regolith"}]},
+		"colony": {"settlers": [{"name": "Ada", "suit": "ffffff", "accent": "ffffff", "hungry": false}]},
+	}
+	for key: String in rows:
+		broken["short row in " + key] = {"world": {"seed": 42, key: rows[key]}}
+	var accepted: Array[String] = []
+	for what: String in broken:
+		var raw := var_to_bytes(broken[what])
+		if not NetSession.unpack(raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size()).is_empty():
+			accepted.append(what)
+	check(accepted.is_empty(), "a snapshot that misses what the load reads is refused, %d kinds (accepted: %s)" % [broken.size(), accepted])
+
+	var session := RecordingSession.new()
+	add_child(session)
+	var told: Array[String] = []
+	session.closed.connect(func(reason: String) -> void: told.append(reason))
+	session.join(LOOPBACK, UNUSED_PORT)
+	var no_seed := var_to_bytes({"world": {}})
+	session.load_run(no_seed.compress(FileAccess.COMPRESSION_ZSTD), no_seed.size())
+	check(told == ([NetSession.UNREADABLE] as Array[String]) and not session.loaded and session.multiplayer.multiplayer_peer is OfflineMultiplayerPeer,
+		"a client sent a run without a seed is told so and disconnected, and loads nothing")
+	session.free()
+
+
+## A paused run with something in every part of the save a snapshot is checked for, open to a client on a free port.
 func _hosted_run() -> Node:
 	var main := await _fresh_run()
 	var world: World = main.world
 	var near := world.gen.spawn_cell
 	for id: String in ["crate", "smelter", "solar"]:
 		world.place_building(id, _spot_near(world, id, near))
-	world.colony.spawn_settler(world.place_building("habitat", _spot_near(world, "habitat", near)) as Habitat)
+	var habitat := world.place_building("habitat", _spot_near(world, "habitat", near)) as Habitat
+	world.colony.spawn_settler(habitat)
+	habitat.pantry = Colony.ARRIVAL_FOOD
+	world.colony._next_arrival_day = GameClock.day_number()
+	world.colony.arrive()  # a visitor waiting to be asked in
 	var rocks: Array[Vector2i] = []
 	for c: Vector2i in world.gen.deposits:
 		if world.gen.deposits[c].type == "rock" and world.gen.deposits[c].hits > 1 and rocks.size() < 2:
@@ -112,6 +174,20 @@ func _hosted_run() -> Node:
 	world.hit_deposit(rocks[0])
 	while not world.deposit_at(rocks[1]).is_empty():
 		world.hit_deposit(rocks[1])
+	var host: Player = main.coop.player(1)
+	host.inventory.add("glass", 1)
+	host.add_buddy()
+	host._spawn_pickup("regolith", host.global_position)
+	world.find_building("crash_pod").storage.add("glass", 1)
+	world.pick_plant(world.forage.plants.keys()[0])
+	world.collect_find(world.finds.spots.keys()[0])
+	world.prospected[rocks[0]] = "rock"
+	world.caught_fish["fish"] = true
+	world.forestry.plant(_free_cell_near(world, near, []))
+	world.forestry.stumps[rocks[1]] = GameClock.DAY_LENGTH
+	world.spawn_meteor(1)
+	world.land_meteor()
+	world.daily.tasks = [{"day": 1, "id": "bring_regolith", "count": 6, "progress": 0, "claimed": false}]
 	var err := NetSession.of(get_tree()).host_run(main, 0, LOOPBACK)
 	if err != OK:
 		check(false, "the host could not open a port (error %d)" % err)
