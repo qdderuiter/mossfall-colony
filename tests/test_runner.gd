@@ -7,8 +7,8 @@ extends "res://tests/test_base.gd"
 
 const MODEL_TESTS := preload("res://tests/art/test_models.gd")
 const AREAS := {
-	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "building", "drill", "colony", "save", "goals", "sim", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world", "game_version", "crystals"],
-	"features": ["hud", "pause", "menus", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "daily_tasks", "event_dialog", "minimap", "recipe_book", "output_icons", "coop", "camera", "scanner", "finds"],
+	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "building", "drill", "colony", "save", "goals", "sim", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world", "game_version", "game_rules", "crystals", "seasons"],
+	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "daily_tasks", "event_dialog", "minimap", "recipe_book", "pinned_recipes", "output_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals"],
 	"art": ["sky", "models", "scenery", "drone_rotors", "validation"],
 }
 const SMOKE := "smoke"  # runs with every tier and area selection
@@ -117,6 +117,7 @@ func _run_area(path: String) -> void:
 		check(false, "%s did not load; see the parse errors above" % path)
 		return
 	var area: Node = script.new()
+	GameSettings.seasons = _area_name(path) == "seasons"  # other areas assume the unseasoned calendar; the seasons area turns it on
 	print(AREA_HEADER, _area_name(path))
 	add_child(area)  # stays in the tree: freeing it would change what later tests see
 	if await area.run() != true:

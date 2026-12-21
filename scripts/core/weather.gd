@@ -42,6 +42,7 @@ const EVENTS := {
 const RAMP_HOURS := 1.0  # an event fades in and out over this long
 const HOURS_PER_DAY := 24.0
 const MID_HOUR := 0.5  # game hours into an hour where `water_between` asks whether it rained
+const SEASON_PICK_STEPS := 10000  # resolution of the seasonal weighted pick
 const WIND_LEVELS := 1000  # distinct wind values an hour can take before they are scaled to 0..1
 
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
@@ -58,8 +59,35 @@ static func is_on_day(seed_value: int, id: String, day: int) -> bool:
 		return false
 	var cycle: int = e.cycle
 	var window := (day - first) / cycle
-	var pick := _mix(seed_value, id, window) % cycle
-	return day == first + window * cycle + pick
+	var window_start := first + window * cycle
+	return day == window_start + _pick_offset(seed_value, id, window, window_start, cycle)
+
+
+## Which day of a cycle window (0-based offset from `window_start`) event `id` falls on. Every window still holds
+## exactly one day, so the gap limits hold; with seasons on, days whose season favours the event are likelier.
+## The pick reads the setting, so flipping it (or loading a save from before seasons, which defaults to on) can move
+## the event of a window that is already running: a player-facing shift, not a save-format change.
+static func _pick_offset(seed_value: int, id: String, window: int, window_start: int, cycle: int) -> int:
+	var raw := _mix(seed_value, id, window)
+	if not GameSettings.seasons:
+		return raw % cycle
+	var weights: Array[float] = []
+	var total := 0.0
+	var even := true
+	for offset in cycle:
+		var weight := Seasons.event_weight(id, window_start + offset)
+		weights.append(weight)
+		total += weight
+		even = even and is_equal_approx(weight, weights[0])
+	if even:  # one season for the whole window: the plain pick, so such windows match the unseasoned schedule
+		return raw % cycle
+	var target := float(raw % SEASON_PICK_STEPS) / float(SEASON_PICK_STEPS) * total
+	var running := 0.0
+	for offset in cycle:
+		running += weights[offset]
+		if target < running:
+			return offset
+	return cycle - 1
 
 
 ## Hours into the run the event of day `day` starts at (the event must be on that day).
@@ -275,7 +303,7 @@ static func event_start(seed_value: int, id: String, hours: float) -> float:
 # --- Now (this world, this clock) ------------------------------------------------
 
 static func solar_mult_now() -> float:
-	return solar_mult(world_seed, GameClock.absolute_hours())
+	return solar_mult(world_seed, GameClock.absolute_hours()) * Seasons.solar_mult_now()
 
 
 static func trickle_now() -> float:
