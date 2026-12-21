@@ -9,6 +9,7 @@ func run() -> bool:
 		_test_area_selects_only_that_area()
 		_test_unknown_area_fails_run()
 		_test_area_outside_tier_fails_run()
+		_test_run_leaves_real_settings_alone()
 	return true
 
 
@@ -63,3 +64,14 @@ func _test_area_outside_tier_fails_run() -> void:
 	var text: String = result[1]
 	check(result[0] != 0 and text.contains("is not in tier 'core'") and not text.contains("ALL PASSED"),
 		"area=gear with tier=core fails the run (exit %d)" % result[0])
+
+
+## The real settings file is the player's, not the tests'. Compared by hash ("" when absent) and by write time,
+## because a rewrite of identical bytes still counts as touching it.
+func _test_run_leaves_real_settings_alone() -> void:
+	var before := [FileAccess.get_sha256(GameSettings.PATH), FileAccess.get_modified_time(GameSettings.PATH)]
+	var result := _run_selection_child(["area=menus,hud"])
+	var after := [FileAccess.get_sha256(GameSettings.PATH), FileAccess.get_modified_time(GameSettings.PATH)]
+	check(result[0] == 0 and before == after,
+		"area=menus,hud leaves the real %s byte-identical or absent (exit %d)" % [GameSettings.PATH, result[0]])
+	check(GameSettings.path == TEST_SETTINGS_PATH, "the runner points GameSettings at the test save folder")
