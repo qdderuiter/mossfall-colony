@@ -131,6 +131,7 @@ var _batches := {}  # Vector2i chunk -> Array of MultiMeshInstance3D (one per mo
 var _batch_cells := {}  # Vector2i chunk -> {cell: true} for the cells in that chunk with a model or clump
 var _dirty_chunks := {}  # Vector2i chunk -> true, rebuilt by _flush_chunks
 var _bulk := false  # true while setup runs: chunks are built once at the end
+var _ranges: DroneRangeView  # tints machines inside drone range; told when a model node is replaced
 var _prop_meshes := {}  # model path -> Mesh (the one mesh of a deposit model, shared by every instance)
 var _view_ppm := 0.0  # screen pixels per metre of ground, 0 until a camera was seen (every model stays near)
 var _view_fwd := Vector3.FORWARD  # ground direction the camera looks along
@@ -181,9 +182,9 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
 	world.building_upgraded.connect(_on_building_placed)  # then add the new one
 	world.colony_identity_changed.connect(_refresh_colony_banner)
-	var ranges := DroneRangeView.new()  # after the connects above, so it sees each new model
-	add_child(ranges)
-	ranges.setup(world, terrain, _buildings)
+	_ranges = DroneRangeView.new()  # after the connects above, so it sees each new model
+	add_child(_ranges)
+	_ranges.setup(world, terrain, _buildings)
 
 
 ## Creates, moves or removes the prop for one cell to match the logic. Deposits are lit glTF models
@@ -304,7 +305,7 @@ func _set_model(cell: Vector2i, path: String) -> void:
 	if rec.far_path != "":
 		rec.group = LodRule.group_of(path)
 		rec.size = near_mesh.get_aabb().size
-		rec.k = LodRule.screen_px(rec.size, basis, 1.0, _view_fwd)
+		rec.k = Space.screen_px(rec.size, basis, 1.0, _view_fwd)
 		rec.far = _view_ppm > 0.0 and LodRule.next_far(rec.group, float(rec.k) * _view_ppm, false)
 	_models[cell] = rec
 	_list_cell(cell, chunk)
@@ -335,7 +336,9 @@ func _mark_dirty(chunk: Vector2i) -> void:
 func _flush_chunks() -> void:
 	for chunk: Vector2i in _dirty_chunks:
 		_build_batches(chunk)
-	_dirty_chunks.clear()
+	if not _dirty_chunks.is_empty():
+		_dirty_chunks.clear()
+		_drop_unused_far_meshes()  # an instance may have left the far tier or been mined out
 
 
 func _build_batches(chunk: Vector2i) -> void:
@@ -358,6 +361,8 @@ func _build_batches(chunk: Vector2i) -> void:
 	var made: Array[MultiMeshInstance3D] = []
 	for path: String in by_model:
 		var mesh := _prop_mesh(path)
+		if mesh == null and path.get_file().get_basename().ends_with(LodRule.FAR_SUFFIX):
+			mesh = _prop_mesh(path.replace(LodRule.FAR_SUFFIX, ""))  # a far file without a mesh: keep the near one
 		if mesh != null:
 			made.append(_make_batch("Props_%d_%d_%s" % [chunk.x, chunk.y, path.get_file().get_basename()], mesh, by_model[path]))
 	for m: int in by_clump:
@@ -372,7 +377,7 @@ func _build_batches(chunk: Vector2i) -> void:
 func _follow_camera() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam != null and cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
-		set_view(LodRule.px_per_metre(cam), LodRule.view_forward(cam))
+		set_view(Space.px_per_metre(cam), LodRule.view_forward(cam))
 
 
 ## Tells the views how big a metre of ground is on screen (`px_per_m`) and where the camera looks (`forward`),
@@ -389,13 +394,12 @@ func set_view(px_per_m: float, forward: Vector3) -> void:
 		if rec.far_path == "":
 			continue
 		if turned:
-			rec.k = LodRule.screen_px(rec.size, (rec.xf as Transform3D).basis, 1.0, forward)
+			rec.k = Space.screen_px(rec.size, (rec.xf as Transform3D).basis, 1.0, forward)
 		var far := LodRule.next_far(rec.group, float(rec.k) * px_per_m, rec.far)
 		if far != rec.far:
 			rec.far = far
 			_dirty_chunks[_chunk_of(cell)] = true
 	_flush_chunks()
-	_drop_unused_far_meshes()
 	for b: Building in _building_lods.keys():
 		if _buildings.has(b):
 			_retier_building(b)
@@ -762,7 +766,7 @@ func _make_building_model(b: Building, model: String) -> Node3D:
 	return m
 
 
-## Remembers a machine that has a far mesh, so `_apply_view` can switch it. The near model gives the bounding box.
+## Remembers a machine that has a far mesh, so `set_view` / `_retier_building` can switch it. The near model gives the bounding box.
 func _register_building_lod(b: Building, model: String, near: Node3D) -> void:
 	var far := LodRule.far_path(model)
 	if far == "":
@@ -776,7 +780,7 @@ func _register_building_lod(b: Building, model: String, near: Node3D) -> void:
 func _retier_building(b: Building) -> void:
 	var lod: Dictionary = _building_lods[b]
 	var m: Node3D = _buildings[b]
-	var px := LodRule.screen_px(lod.size, m.basis, _view_ppm, _view_fwd)
+	var px := Space.screen_px(lod.size, m.basis, _view_ppm, _view_fwd)
 	var far := _view_ppm > 0.0 and LodRule.next_far(lod.group, px, lod.is_far)
 	if far != lod.is_far:
 		_swap_building_model(b, far)
@@ -811,6 +815,8 @@ func _swap_building_model(b: Building, far: bool) -> void:
 		_steams[b] = steam_before
 	old.queue_free()
 	lod.is_far = far
+	if _ranges != null:
+		_ranges.refresh()  # the overlay sat on the old node
 
 
 ## Copies `keys` from the entries of `before` into the entry with the same name in `after`.
