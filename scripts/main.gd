@@ -54,6 +54,7 @@ func _ready() -> void:
 		world.set_colony_identity(str(cid["name"]), int(cid["emblem"]), int(cid["palette"]))
 		world.place_building("crash_pod", gen.spawn_cell)  # a save already holds the pod
 		world.daily.place_board()
+		world.letters.place_mailbox()
 	else:
 		world.restore(save.world)
 		GameSession.set_colony_identity(world.colony_name, world.colony_emblem, world.colony_palette)

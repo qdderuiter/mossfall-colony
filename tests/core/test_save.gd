@@ -31,7 +31,7 @@ func _test_save() -> void:
 			break
 	var placed := {}
 	for id: String in Buildings.DEFS:
-		if id in ["crash_pod", DailyTasks.BOARD_ID]:  # already standing
+		if id in ["crash_pod", DailyTasks.BOARD_ID, Letters.MAILBOX_ID]:  # already standing
 			placed[id] = world.find_building(id)
 			continue
 		var near := spawn + Vector2i(-6, -4)

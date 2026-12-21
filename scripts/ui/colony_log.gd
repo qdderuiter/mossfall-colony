@@ -32,9 +32,11 @@ var _scroll := ScrollContainer.new()
 var _scroll_box := VBoxContainer.new()
 var _footer_box := VBoxContainer.new()
 var claim_buttons := {}  # task index -> its Claim button, while the board is shown
+var letter_buttons := {}  # letter index -> its Read button, while the letters tab is shown
+var journal_tab := "goals"  # "goals" or "letters"
 var medal_pins: Array[Control] = []  # one pin control per medal on the shelf
 var _dirty := true
-var _shown_board := ""  # "open:picked task" the rows were built for
+var _shown_board := ""  # "open:picked task:tab" the rows were built for
 
 
 func _ready() -> void:
@@ -61,6 +63,15 @@ func set_tracker(t: GoalTracker) -> void:
 	tracker = t
 	t.changed.connect(func() -> void: _dirty = true)
 	t.world.daily.changed.connect(func() -> void: _dirty = true)
+	t.world.letters.changed.connect(func() -> void: _dirty = true)
+
+
+func set_journal_tab(tab: String) -> void:
+	if tab != "goals" and tab != "letters":
+		return
+	if journal_tab != tab:
+		journal_tab = tab
+		_dirty = true
 
 
 func _process(delta: float) -> void:
@@ -70,7 +81,7 @@ func _process(delta: float) -> void:
 		_dirty = true
 	if not visible or tracker == null:
 		return
-	var board := "%s:%d" % [player.board_open, player.board_index]
+	var board := "%s:%d:%s" % [player.board_open, player.board_index, journal_tab]
 	if board != _shown_board:
 		_shown_board = board
 		_dirty = true
@@ -80,8 +91,9 @@ func _process(delta: float) -> void:
 	var view := get_viewport_rect().size
 	var max_h := maxf(160.0, view.y - TOP - BOTTOM)
 	var fixed_h := float(PAD * 2) + _footer_box.get_combined_minimum_size().y
-	if _box.get_child_count() > 2:
-		fixed_h += _box.get_child(0).get_combined_minimum_size().y + ROW_GAP
+	for c in _box.get_children():
+		if c != _scroll and c != _footer_box:
+			fixed_h += c.get_combined_minimum_size().y + ROW_GAP
 	if _footer_box.get_child_count() > 0:
 		fixed_h += ROW_GAP
 	var scroll_avail := maxf(60.0, max_h - fixed_h)
@@ -104,6 +116,7 @@ func _rebuild() -> void:
 		_footer_box.remove_child(c)
 		c.queue_free()
 	claim_buttons.clear()
+	letter_buttons.clear()
 	medal_pins.clear()
 	if player.board_open:
 		_rebuild_board()
@@ -111,6 +124,12 @@ func _rebuild() -> void:
 	var title := MenuTheme.title_row("Colony log", TITLE_SIZE)
 	_box.add_child(title)
 	_box.move_child(title, 0)
+	var tabs := _tab_row()
+	_box.add_child(tabs)
+	_box.move_child(tabs, 1)
+	if journal_tab == "letters":
+		_rebuild_letters()
+		return
 	var open := tracker.current_chapter()
 	for chapter in range(1, Goals.chapter_count() + 1):
 		var chapter_name: String = Goals.CHAPTERS[chapter - 1]
@@ -130,6 +149,60 @@ func _rebuild() -> void:
 	if open > Goals.chapter_count():
 		_scroll_box.add_child(_wrapped("Every chapter is done. The colony is yours.", HINT_SIZE, MenuTheme.TEAL))
 	_add_medal_shelf()
+	_footer_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
+
+
+func _tab_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var goals_btn := Button.new()
+	goals_btn.text = "Goals"
+	goals_btn.focus_mode = Control.FOCUS_NONE
+	goals_btn.disabled = journal_tab == "goals"
+	goals_btn.pressed.connect(func() -> void: set_journal_tab("goals"))
+	row.add_child(goals_btn)
+	var unread := tracker.world.letters.unread_count()
+	var letters_btn := Button.new()
+	letters_btn.text = "Letters (%d)" % unread if unread > 0 else "Letters"
+	letters_btn.focus_mode = Control.FOCUS_NONE
+	letters_btn.disabled = journal_tab == "letters"
+	letters_btn.pressed.connect(func() -> void: set_journal_tab("letters"))
+	row.add_child(letters_btn)
+	return row
+
+
+func _rebuild_letters() -> void:
+	var letters := tracker.world.letters
+	if letters.delivered.is_empty():
+		_scroll_box.add_child(_wrapped("No postcards from orbit yet. Check the mailbox after sunrise.", HINT_SIZE, MenuTheme.DIM))
+		_footer_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
+		return
+	for i in letters.delivered.size():
+		var id: String = letters.delivered[i]
+		var data := Letters.entry(id)
+		var is_new := not letters.is_read(id)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 1)
+		var prefix := "[NEW] " if is_new else ""
+		var title := "%sDay %d · %s" % [prefix, int(data.get("day", 1)), str(data.get("subject", "Postcard"))]
+		col.add_child(_wrapped(title, GOAL_SIZE - 1, MenuTheme.SUN if is_new else MenuTheme.TEXT))
+		var meta := str(data.get("sender", "Orbit"))
+		var gift: Dictionary = data.get("gift", {})
+		if not gift.is_empty():
+			meta += "  ·  %s" % ("gift claimed" if letters.is_gift_claimed(id) else "gift inside")
+		col.add_child(_wrapped(meta, HINT_SIZE, MenuTheme.DIM))
+		row.add_child(col)
+		var read_btn := Button.new()
+		read_btn.text = "Read"
+		read_btn.focus_mode = Control.FOCUS_NONE
+		read_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		read_btn.pressed.connect(func() -> void: player.open_mailbox(i))
+		letter_buttons[i] = read_btn
+		row.add_child(read_btn)
+		_scroll_box.add_child(row)
 	_footer_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
 
 

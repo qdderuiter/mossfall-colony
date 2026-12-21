@@ -40,6 +40,7 @@ func _test_after_spire() -> void:
 	var hours := Weather.start_hour("meteor_shower", shower_day) + 0.5
 	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
 	var before := world.gen.deposits.size()
+	var buildings_before := world.buildings.size()
 	world._process(0.016)
 	world.land_meteor()
 	var found := _meteors_of(world)
@@ -48,7 +49,7 @@ func _test_after_spire() -> void:
 	var c: Vector2i = found[0] if not found.is_empty() else Vector2i.ZERO
 	check(not found.is_empty() and Items.DEPOSITS[world.gen.deposits[c].type].item in ["crystal", "gold_ore", "uranium_ore"], "it is a rare mineral")
 	check(not found.is_empty() and pod != null and Vector2(c).distance_to(Vector2(pod.cell)) <= float(World.METEOR_RADIUS_MAX) + 2.0, "and lies near the base")
-	check(world.weather_seen.get("meteor_shower", 0) == 0 and world.buildings.size() == 2, "nothing is damaged")
+	check(world.weather_seen.get("meteor_shower", 0) == 0 and world.buildings.size() == buildings_before, "nothing is damaged")
 	world._process(0.016)
 	check(_meteors_of(world).size() == 1, "it lands once per shower")
 

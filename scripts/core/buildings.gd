@@ -397,6 +397,16 @@ const DEFS := {
 		"color": Color(0.55, 0.38, 0.24),
 		"info": "Posts 3 small tasks every morning. Use to read them and claim rewards.",
 	},
+	# Not in the build menu: placed at the crash site when a run starts (model by Codex later).
+	"mailbox": {
+		"name": "Mailbox",
+		"cost": {},
+		"size": Vector2i(1, 1),
+		"fixed": true,
+		"script": "res://scripts/buildings/mailbox.gd",
+		"color": Color(0.76, 0.34, 0.24),
+		"info": "Receives postcards and small gifts from orbit. A raised red flag means new mail.",
+	},
 	"crash_pod": {
 		"fixed": true,
 		"name": "Crash pod",

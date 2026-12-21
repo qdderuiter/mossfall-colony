@@ -26,6 +26,7 @@ func _test_p1_validation() -> void:
 	var spawn := world.gen.spawn_cell
 	check(scatter.instance_count() > 1000 and scatter.edge_count() > 0,
 		"seed 42: meadow has %d plants and %d edge items" % [scatter.instance_count(), scatter.edge_count()])
+	var buildings_before := world.buildings.size()
 	var plan: Array = []
 	for entry: Array in VALIDATION_BUILDINGS:
 		var spot := _spot_near(world, entry[0], spawn + (entry[2] as Vector2i))
@@ -38,6 +39,6 @@ func _test_p1_validation() -> void:
 	for spot: Vector2i in plan:
 		world.remove_building(spot)
 	await get_tree().process_frame
-	check(world.buildings.size() == 2, "seed 42: removing placed buildings leaves only the crash pod and its board")
+	check(world.buildings.size() == buildings_before, "seed 42: removing placed buildings leaves only the starting buildings")
 	main.queue_free()
 	await get_tree().process_frame

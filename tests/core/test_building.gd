@@ -424,7 +424,7 @@ func _test_footprints(main: Node) -> void:
 	Buildings.test_defs["_tvein"] = {"name": "tv", "cost": {}, "place": "zone_vein", "script": crate_def.script, "model": "", "color": Color.WHITE}
 	var spawn := world.gen.spawn_cell
 	var before := world.buildings.size()
-	var a := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c)))
+	var a := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.building_at(c) == null))
 	check(world.placement_error("_t2x2", a) == "", "a 2x2 fits on four free land cells")
 	var b := world.place_building("_t2x2", a)
 	check(world.buildings.size() == before + 1, "buildings counts a 2x2 once")
@@ -447,7 +447,7 @@ func _test_footprints(main: Node) -> void:
 		return fp.any(func(c: Vector2i) -> bool: return world.gen.is_water(c)) and fp.any(func(c: Vector2i) -> bool: return not world.gen.is_water(c)))
 	check(world.placement_error("_t2x2", wet) == "Can't build on water", "one water cell blocks a 2x2")
 	var rocky := _find_anchor(world, "_t2x2", 0, spawn, func(fp: Array[Vector2i]) -> bool:
-		return fp.any(func(c: Vector2i) -> bool: return world.gen.deposits.has(c)) and fp.all(func(c: Vector2i) -> bool: return not world.gen.is_water(c)))
+		return fp.any(func(c: Vector2i) -> bool: return world.gen.deposits.has(c)) and fp.all(func(c: Vector2i) -> bool: return not world.gen.is_water(c) and world.building_at(c) == null))
 	check(world.placement_error("_t2x2", rocky) == "Clear the deposit first", "one deposit cell blocks a 2x2")
 	# Rotation swaps a 2x1.
 	var h := _find_anchor(world, "_t2x1", 0, spawn, func(fp: Array[Vector2i]) -> bool: return fp.all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.placement_error("_t2x1", c) == ""))

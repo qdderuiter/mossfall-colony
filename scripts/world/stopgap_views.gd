@@ -761,6 +761,8 @@ func _on_building_placed(b: Building) -> void:
 	_collect_effects(b, m)
 	if b.id == "crash_pod":
 		_place_colony_banner(b)
+	if b is Mailbox:
+		(b as Mailbox).sync_flag(m)
 	_register_building_lod(b, model, m)
 
 
@@ -901,6 +903,9 @@ func _collect_effects(b: Building, m: Node3D) -> void:
 
 
 func _update_effects(delta: float) -> void:
+	for b: Building in _buildings:
+		if is_instance_valid(b) and b is Mailbox:
+			(b as Mailbox).sync_flag(_buildings[b] as Node3D)
 	var dt := GameClock.scaled(delta)
 	var lamp_boost := 1.0 + FOG_LAMP_BOOST * Weather.intensity_now("fog")
 	for b: Building in _glows:

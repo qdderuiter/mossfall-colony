@@ -58,6 +58,8 @@ var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
 var board_open := false  # the colony log panel shows the bulletin board instead of the goals
 var board_index := 0  # the task picked on the board
+var mailbox_open := false  # the paper postcard reader is open (player 1 only)
+var mailbox_index := 0  # index into world.letters.delivered
 var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
@@ -151,6 +153,8 @@ func _physics_process(delta: float) -> void:
 	if GameClock.is_paused():  # nobody walks or mines, but planning works: recipes, the build dock, placing
 		if panel_machine != null:
 			_process_panel()
+		elif mailbox_open:
+			_process_mailbox()
 		elif board_open:
 			_process_board()
 		elif not log_open:
@@ -178,8 +182,10 @@ func _physics_process(delta: float) -> void:
 		mine_progress = 0.0
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
-	var blocked := panel_open or log_open
-	if board_open:  # checked before use can open it, so the opening press does not also claim
+	var blocked := panel_open or log_open or mailbox_open
+	if mailbox_open:  # checked before use can open it, so the opening press does not also claim
+		_process_mailbox()
+	elif board_open:  # checked before use can open it, so the opening press does not also claim
 		_process_board()
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
@@ -467,6 +473,54 @@ func claim_task(index: int) -> void:
 	var thanks := world.daily.claim(index)
 	if thanks != "":
 		message.emit(thanks)
+
+
+## Opens the paper postcard reader on the first unread letter (or the given index).
+func open_mailbox(index := -1) -> void:
+	log_open = false
+	board_open = false
+	mailbox_open = true
+	mine_progress = 0.0
+	var delivered := world.letters.delivered
+	if delivered.is_empty():
+		mailbox_index = 0
+		return
+	if index >= 0 and index < delivered.size():
+		mailbox_index = index
+	else:
+		var unread := world.letters.unread_ids()
+		mailbox_index = delivered.find(unread[0]) if not unread.is_empty() else delivered.size() - 1
+	world.letters.mark_read(delivered[mailbox_index])
+
+
+func close_mailbox() -> void:
+	mailbox_open = false
+
+
+func step_mailbox(dir: int) -> void:
+	var n := world.letters.delivered.size()
+	if n == 0:
+		return
+	mailbox_index = posmod(mailbox_index + dir, n)
+	world.letters.mark_read(world.letters.delivered[mailbox_index])
+
+
+func _process_mailbox() -> void:
+	var n := world.letters.delivered.size()
+	if Input.is_action_just_pressed(_prefix + "right") or Input.is_action_just_pressed(_prefix + "down"):
+		step_mailbox(1)
+	elif Input.is_action_just_pressed(_prefix + "left") or Input.is_action_just_pressed(_prefix + "up"):
+		step_mailbox(-1)
+	elif Input.is_action_just_pressed(_prefix + "use") and n > 0:
+		claim_letter_gift(world.letters.delivered[clampi(mailbox_index, 0, n - 1)])
+	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish"):
+		close_mailbox()
+
+
+func claim_letter_gift(id: String) -> void:
+	var gift := world.letters.claim_gift(id)
+	if not gift.is_empty():
+		message.emit("Parcel claimed: %s" % Letters.gift_text(gift))
 
 
 ## Closes the panel or ends placement; back to walking and mining.
@@ -871,7 +925,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("toggle_log"):
 			log_open = not log_open
 			board_open = false
+			mailbox_open = false
 			mine_progress = 0.0
+			get_viewport().set_input_as_handled()
+			return
+		if mailbox_open and event.is_action_pressed(_prefix + "cancel"):
+			close_mailbox()
 			get_viewport().set_input_as_handled()
 			return
 		if log_open and event.is_action_pressed(_prefix + "cancel"):
