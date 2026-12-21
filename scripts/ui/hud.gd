@@ -459,6 +459,7 @@ func set_goals(tracker: GoalTracker) -> void:
 	add_child(colony_log)
 	deposit_list.colony_log = colony_log
 	tracker.goal_done.connect(_on_goal_done)
+	tracker.medal_earned.connect(_on_medal_earned)
 
 
 ## Connects the statistics panel (the G panel).
@@ -472,6 +473,10 @@ func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 	Sfx.trigger("goal_chime")
 	if g.id == "send_signal":  # the last goal: the signal's big message
 		show_big(SignalSpire.MESSAGE)
+
+
+func _on_medal_earned(_m: Dictionary) -> void:
+	Sfx.trigger("goal_chime")
 
 
 func _connect_colony(colony: Colony) -> void:

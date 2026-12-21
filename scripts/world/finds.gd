@@ -92,6 +92,11 @@ static func reward_of(kind: String) -> String:
 	return KINDS[kind].item if KINDS.has(kind) else ""
 
 
+## How many finds have been collected on this map so far.
+func collected_count() -> int:
+	return _collected.size()
+
+
 ## True when a find lies at `cell`, is not collected yet and no building covers it.
 func is_visible_at(cell: Vector2i) -> bool:
 	return spots.has(cell) and not _collected.has(cell) and world.building_at(cell) == null
