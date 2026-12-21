@@ -19,6 +19,10 @@ const VOLUMETRIC_FOG_WEATHER := 1
 const VOLUMETRIC_FOG_ON := 2
 const RENDER_SCALE_MIN := 0.5
 const RENDER_SCALE_MAX := 1.0
+const UI_SCALE_MIN := 0.8
+const UI_SCALE_MAX := 1.5
+const UI_SCALE_STEP := 0.1
+const UI_SCALE_DEFAULT := 1.0
 const DENSITY_MIN := 0.2
 const DENSITY_MAX := 1.0
 
@@ -116,6 +120,9 @@ static var show_fps: bool = false  # F3 FPS and frame-time readout
 static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
 static var machine_lamps: bool = true  # show status lamps above nearby machines
 static var chatter: bool = true  # show small speech bubbles above nearby settlers
+static var ui_scale: float = UI_SCALE_DEFAULT:
+	set(value):
+		ui_scale = clamp_ui_scale(value)
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
@@ -287,6 +294,22 @@ static func apply_to_viewport(vp: Viewport) -> void:
 	vp.anisotropic_filtering_level = anisotropic_filtering as Viewport.AnisotropicFiltering
 
 
+## Clamps a UI scale factor to [UI_SCALE_MIN, UI_SCALE_MAX] (80%..150%) in 10% steps.
+static func clamp_ui_scale(value: float) -> float:
+	return snappedf(clampf(value, UI_SCALE_MIN, UI_SCALE_MAX), UI_SCALE_STEP)
+
+
+## Applies `ui_scale` to `vp` (or the SceneTree root window when null).
+static func apply_ui_scale(vp: Viewport = null) -> void:
+	var target := vp
+	if target == null:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null:
+			target = tree.root
+	if target is Window:
+		(target as Window).content_scale_factor = clamp_ui_scale(ui_scale)
+
+
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
 static func ensure_buses() -> void:
 	for i in range(1, AUDIO_BUSES.size()):
@@ -322,6 +345,7 @@ static func load_and_apply() -> void:
 		floating_numbers = bool(cfg.get_value("ui", "floating_numbers", floating_numbers))
 		machine_lamps = bool(cfg.get_value("ui", "machine_lamps", machine_lamps))
 		chatter = bool(cfg.get_value("ui", "chatter", chatter))
+		ui_scale = float(cfg.get_value("ui", "ui_scale", ui_scale))
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
@@ -361,6 +385,7 @@ static func apply() -> void:
 	_apply_bus(BUS_AMBIENCE, ambience_volume)
 	_apply_bus(BUS_SFX, sfx_volume)
 	Engine.max_fps = maxi(0, fps_cap)
+	apply_ui_scale()
 	if DisplayServer.get_name() == "headless":
 		_notify_listeners()
 		return
@@ -388,6 +413,7 @@ static func save() -> void:
 	cfg.set_value("ui", "floating_numbers", floating_numbers)
 	cfg.set_value("ui", "machine_lamps", machine_lamps)
 	cfg.set_value("ui", "chatter", chatter)
+	cfg.set_value("ui", "ui_scale", clamp_ui_scale(ui_scale))
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
@@ -431,6 +457,7 @@ static func reset_defaults() -> void:
 	floating_numbers = true
 	machine_lamps = true
 	chatter = true
+	ui_scale = UI_SCALE_DEFAULT
 	muted_alerts.clear()
 	alert_chime = false
 	adjacent_handoff = true
