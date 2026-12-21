@@ -41,6 +41,9 @@ const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
+const PAUSE_BANNER_Y := 136.0  # px from top edge, clear of TopBar and GoalOverlay
+const PAUSE_BANNER_FONT := 16
+const PAUSE_BANNER_HINT_FONT := 13
 const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nMachines: use with nothing to take picks a recipe\n"
 const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
 
@@ -57,6 +60,9 @@ var _big_label: Label
 var _big_time := 0.0
 var _signal_shown := false
 var top_bar: TopBar
+var pause_banner: PanelContainer
+var _pause_label: Label
+var _pause_hint: Label
 var _info_target: Array[Building] = []  # per player: the building whose status toast is up
 var _info_time: Array[float] = []
 var _info_text: Array[String] = []
@@ -114,6 +120,7 @@ func _ready() -> void:
 	top_bar = TopBar.new()
 	top_bar.name = "TopBar"
 	add_child(top_bar)
+	_build_pause_banner()
 	_big_label = Label.new()
 	_big_label.set_anchors_preset(Control.PRESET_CENTER)
 	_big_label.position = Vector2(-500, -120)
@@ -195,6 +202,56 @@ func _on_visitor_arrived(s: Settler) -> void:
 
 func _on_visitor_asked(s: Settler) -> void:
 	show_message("%s is still waiting for a bed" % s.settler_name)
+
+
+## Text shown on the event-pause banner ("" when hidden).
+func pause_banner_text() -> String:
+	if pause_banner == null or not pause_banner.visible or _pause_label == null:
+		return ""
+	return _pause_label.text
+
+
+func _build_pause_banner() -> void:
+	pause_banner = PanelContainer.new()
+	pause_banner.name = "PauseBanner"
+	pause_banner.visible = false
+	pause_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style: StyleBoxFlat = _glass(10, 0.9, Color(MenuTheme.SUN, 0.65))
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+	pause_banner.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	pause_banner.add_child(row)
+	_pause_label = Label.new()
+	_pause_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_label.add_theme_font_size_override("font_size", PAUSE_BANNER_FONT)
+	_pause_label.add_theme_color_override("font_color", MenuTheme.SUN)
+	row.add_child(_pause_label)
+	_pause_hint = Label.new()
+	_pause_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_hint.text = "Space to resume"
+	_pause_hint.add_theme_font_size_override("font_size", PAUSE_BANNER_HINT_FONT)
+	_pause_hint.add_theme_color_override("font_color", Color(MenuTheme.TEXT, 0.78))
+	row.add_child(_pause_hint)
+	add_child(pause_banner)
+
+
+func _update_pause_banner() -> void:
+	if pause_banner == null:
+		return
+	var show_banner: bool = GameClock.is_event_paused() and not GameSession.menu_open
+	pause_banner.visible = show_banner
+	if not show_banner:
+		return
+	_pause_label.text = "Paused: %s" % GameClock.pause_reason
+	var sz: Vector2 = pause_banner.get_combined_minimum_size()
+	pause_banner.size = sz
+	var view: Vector2 = _panel.get_viewport_rect().size
+	pause_banner.position = Vector2((view.x - sz.x) * 0.5, PAUSE_BANNER_Y)
 
 
 ## Compact weather event icon button under the help badge; clicking reopens the last EventDialog (#442).
@@ -488,6 +545,7 @@ func _process(delta: float) -> void:
 		top_bar.grid = players[0].world.power
 		top_bar.focus = players[0].world.building_at(players[0].target_cell)
 	_update_weather()
+	_update_pause_banner()
 	if alert_strip != null and alert_strip.world == null and not players.is_empty():  # a bare HUD in a test has no strip
 		alert_strip.world = players[0].world
 	_update_status_toasts(delta)
