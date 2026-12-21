@@ -322,6 +322,8 @@ func slot_crystal(item: String, source: Inventory) -> bool:
 		return false
 	source.remove(item, 1)
 	crystal = item
+	if world != null:
+		world.goal_event.emit("machine_tuned", 1)
 	return true
 
 

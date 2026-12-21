@@ -24,6 +24,8 @@ func run() -> bool:
 	_test_save_round_trip(m)
 	print("Tuning crystals: violet bonus rate")
 	_test_violet_bonus_rate(m)
+	print("Tuning crystals: goal, UI text and drop source")
+	_test_goal_and_source(world, main.goals, m)
 	main.queue_free()
 	await get_tree().process_frame
 	return true
@@ -117,3 +119,37 @@ func _test_violet_bonus_rate(m: Smelter) -> void:
 	check(absf(rate - Items.CRYSTAL_BONUS_CHANCE) <= BONUS_TOLERANCE,
 		"violet bonus fires on %.3f of %d batches (want 0.200 within 0.030)" % [rate, TRIALS])
 	m.remove_crystal(inv)
+
+
+## Tuning a machine fires the goal event, effect lines exist, _tick adds violet bonus, and drops are valid.
+func _test_goal_and_source(world: World, tracker: GoalTracker, m: Smelter) -> void:
+	check(not Goals.row("tune_machine").is_empty(), "tune_machine goal exists in Goals")
+	for c: String in Items.CRYSTALS:
+		check(Items.crystal_effect(c) != "", "crystal %s has an effect line" % c)
+	var before := int(tracker.progress.get("tune_machine", 0))
+	var inv := Inventory.new(1)
+	inv.add(Items.CRYSTAL_VIOLET, 1)
+	check(m.slot_crystal(Items.CRYSTAL_VIOLET, inv), "violet crystal slots for goal and tick check")
+	check(int(tracker.progress.get("tune_machine", 0)) == before + 1, "slotting a crystal increments the tune_machine goal")
+	var saw_bonus := false
+	m.recipe = "iron_plate"
+	m.seed_rng(ROLL_SEED)
+	for _i in 30:
+		m.storage.clear()
+		m.inputs["iron_ore"] = 1
+		m.progress = 0.0
+		_run_machine(m, 4.0)
+		if m.storage.count("iron_plate") == 2:
+			saw_bonus = true
+			break
+	check(saw_bonus, "violet crystal _tick outputs an extra iron plate on a bonus roll")
+	m.remove_crystal(inv)
+	m.storage.clear()
+	m.inputs.clear()
+	check(world.roll_tuning_crystal(false, false) == "", "ordinary deposits never drop tuning crystals")
+	var valid_drops := true
+	for _i in 40:
+		var d := world.roll_tuning_crystal(true, false)
+		if d != "" and not d in Items.CRYSTALS:
+			valid_drops = false
+	check(valid_drops, "meteor tuning crystal rolls return only valid crystal ids or empty")

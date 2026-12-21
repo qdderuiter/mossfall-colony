@@ -276,12 +276,30 @@ func _process_panel() -> void:
 			message.emit("Queued %d %s" % [qty, Recipes.recipe_name(r_id)])
 		else:
 			message.emit("Queue full (%d max)" % Machine.MAX_QUEUE)
+	elif Input.is_action_just_pressed(_prefix + "fish"):
+		_toggle_panel_crystal()
 	elif Input.is_action_just_pressed(_prefix + "demolish") and not panel_machine.queue.is_empty():
 		panel_machine.cancel_queue(self)
 		message.emit("Queue cleared")
 	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish") \
 			or Input.is_action_just_pressed(_prefix + "cancel"):
 		close_panel()
+
+
+## Slots the first held tuning crystal into `panel_machine`, or removes the slotted one (#243).
+func _toggle_panel_crystal() -> void:
+	if panel_machine.crystal != "":
+		var taken := panel_machine.remove_crystal(inventory)
+		if taken != "":
+			message.emit("Removed %s" % Items.item_name(taken))
+		else:
+			message.emit("Inventory full")
+		return
+	for c: String in Items.CRYSTALS:
+		if inventory.count(c) > 0 and panel_machine.slot_crystal(c, inventory):
+			message.emit("Slotted %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)])
+			return
+	message.emit("No tuning crystal in inventory")
 
 
 ## Shows the bulletin board in the log panel, on the first reward that can be claimed.
@@ -961,11 +979,17 @@ func _process_use(delta: float) -> void:
 	if deposit.is_empty():
 		collect_pickup("water")
 	else:
+		var was_meteor := bool(deposit.get("meteor", false))
+		var was_crystal := String(deposit.get("type", "")) == "crystal"
 		var dropped := world.hit_deposit(target_cell)
 		if dropped != "":
 			_spawn_pickup(dropped, world.center_of(target_cell))
-		if tree and world.deposit_at(target_cell).is_empty() and world.forestry.roll_sapling():
-			_spawn_pickup(Forestry.SAPLING_ITEM, world.center_of(target_cell))
+		if world.deposit_at(target_cell).is_empty():
+			if tree and world.forestry.roll_sapling():
+				_spawn_pickup(Forestry.SAPLING_ITEM, world.center_of(target_cell))
+			var tuning := world.roll_tuning_crystal(was_meteor, was_crystal)
+			if tuning != "":
+				_spawn_pickup(tuning, world.center_of(target_cell))
 
 
 ## Holding use on a ripe wild plant picks it by hand, straight into the inventory.

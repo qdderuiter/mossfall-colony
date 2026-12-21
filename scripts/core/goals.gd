@@ -88,6 +88,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "gear_boots", "chapter": 4, "title": "Lace up new boots", "optional": true,
 		"hint": "Fabricator recipe Trail boots. Then click them in your inventory bar.",
 		"check": {"kind": "event", "name": "gear_boots"}},
+	{"id": "tune_machine", "chapter": 4, "title": "Tune a machine with a crystal", "optional": true,
+		"hint": "Mine a meteor or crystal deposit for a tuning crystal, then open a machine and press C to slot it.",
+		"check": {"kind": "event", "name": "machine_tuned"}},
 
 	{"id": "build_dome", "chapter": 5, "title": "Grow biomass in a grow dome",
 		"hint": "Press B, Make, Grow dome. Feed it water; fertile ground (Z) grows faster.",

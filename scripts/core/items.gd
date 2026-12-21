@@ -179,3 +179,16 @@ func is_tree(deposit_type: String) -> bool:
 func deposit_name(type: String) -> String:
 	return DEPOSIT_NAMES.get(type, type.capitalize())
 
+
+## Short player-facing effect line for a tuning crystal (#243).
+func crystal_effect(id: String) -> String:
+	match id:
+		CRYSTAL_AMBER:
+			return "+%d%% speed" % roundi(CRYSTAL_SPEED_BONUS * 100.0)
+		CRYSTAL_AZURE:
+			return "-%d%% power draw" % roundi(CRYSTAL_POWER_CUT * 100.0)
+		CRYSTAL_VIOLET:
+			return "%d%% bonus output" % roundi(CRYSTAL_BONUS_CHANCE * 100.0)
+		_:
+			return ""
+
