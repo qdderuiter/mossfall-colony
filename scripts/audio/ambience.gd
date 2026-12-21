@@ -346,24 +346,6 @@ static func layer_gains(
 	return _cap_sum(out)
 
 
-## Pure dB volume calculator matching `layer_gains` for each of the 5 ambience loops.
-static func layer_volumes_db(
-	hour: float,
-	region: int,
-	water_share := 0.0,
-	storm := 0.0,
-	zoom := DEFAULT_ZOOM,
-	paused := false,
-	wind_strength := DEFAULT_WIND
-) -> Dictionary:
-	var gains := layer_gains(hour, region, water_share, storm, zoom, paused, wind_strength)
-	var out := {}
-	for layer: String in LAYERS:
-		var g: float = gains[layer]
-		out[layer] = gain_to_db(g)
-	return out
-
-
 ## Converts linear gain (0..1) to dB, clamping near-zero gains to SILENT_DB.
 static func gain_to_db(gain: float) -> float:
 	if gain <= SILENT_GAIN:

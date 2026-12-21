@@ -318,10 +318,6 @@ static func haze_now() -> Dictionary:
 	return haze(world_seed, GameClock.absolute_hours())
 
 
-static func status_now() -> String:
-	return status_text(world_seed, GameClock.absolute_hours())
-
-
 static func active_now() -> Array[String]:
 	return active_ids(world_seed, GameClock.absolute_hours())
 

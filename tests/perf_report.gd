@@ -25,7 +25,6 @@ const MONITORS := {
 	"node_count": Performance.OBJECT_NODE_COUNT,
 	"orphan_nodes": Performance.OBJECT_ORPHAN_NODE_COUNT,
 }
-const SECONDS_TO_MS := 1000.0  # frame time unit conversion
 const USEC_PER_MS := 1000.0  # Time.get_ticks_usec() uses microseconds
 
 const LOD_MODELS := [

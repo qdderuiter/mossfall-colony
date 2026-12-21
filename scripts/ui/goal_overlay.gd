@@ -16,7 +16,6 @@ const TITLE_FONT := 16
 const COUNT_FONT := 14
 const SLIDE_SECONDS := 0.45  # the line slides in when the goal changes
 const SLIDE_DIST := 14.0  # px it drops
-const HINT_FONT := 13
 const HINT_GAP := 4.0  # px between the title row and the how-to line
 const HINT_TEXT_ALPHA := 0.75
 const TOAST_SECONDS := 3.0
