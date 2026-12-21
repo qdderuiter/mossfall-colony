@@ -121,6 +121,8 @@ func _ready() -> void:
 		_demo_coop(main, str(args.coop))
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
+	if args.has("hint_size"):
+		GameSettings.hint_text_size = String(args.hint_size)
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
 		for mi in ModelLoader.mesh_instances(main):
 			mi.material_overlay = null

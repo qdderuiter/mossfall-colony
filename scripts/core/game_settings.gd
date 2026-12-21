@@ -21,6 +21,16 @@ const RENDER_SCALE_MIN := 0.5
 const RENDER_SCALE_MAX := 1.0
 const DENSITY_MIN := 0.2
 const DENSITY_MAX := 1.0
+const HINT_TEXT_SMALL := "small"
+const HINT_TEXT_NORMAL := "normal"
+const HINT_TEXT_LARGE := "large"
+const HINT_TEXT_DEFAULT := HINT_TEXT_NORMAL
+const HINT_TEXT_ORDER: Array[String] = [HINT_TEXT_SMALL, HINT_TEXT_NORMAL, HINT_TEXT_LARGE]
+const HINT_TEXT_PX: Dictionary = {
+	HINT_TEXT_SMALL: 11,
+	HINT_TEXT_NORMAL: 13,
+	HINT_TEXT_LARGE: 17,
+}
 
 const GRAPHICS_PRESETS: Dictionary = {
 	"Low": {
@@ -116,6 +126,9 @@ static var show_fps: bool = false  # F3 FPS and frame-time readout
 static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
 static var machine_lamps: bool = true  # show status lamps above nearby machines
 static var chatter: bool = true  # show small speech bubbles above nearby settlers
+static var hint_text_size: String = HINT_TEXT_DEFAULT:  # small, normal, or large HUD hint line
+	set(value):
+		hint_text_size = normalize_hint_text_size(value)
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
@@ -287,6 +300,17 @@ static func apply_to_viewport(vp: Viewport) -> void:
 	vp.anisotropic_filtering_level = anisotropic_filtering as Viewport.AnisotropicFiltering
 
 
+## Normalizes a hint text size key to one of `small`, `normal`, or `large`.
+static func normalize_hint_text_size(value: String) -> String:
+	var low := value.to_lower()
+	return low if low in HINT_TEXT_ORDER else HINT_TEXT_DEFAULT
+
+
+## Returns the pixel font size for the HUD hint line matching `hint_text_size`.
+static func hint_font_px() -> int:
+	return int(HINT_TEXT_PX.get(normalize_hint_text_size(hint_text_size), int(HINT_TEXT_PX[HINT_TEXT_DEFAULT])))
+
+
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
 static func ensure_buses() -> void:
 	for i in range(1, AUDIO_BUSES.size()):
@@ -322,6 +346,7 @@ static func load_and_apply() -> void:
 		floating_numbers = bool(cfg.get_value("ui", "floating_numbers", floating_numbers))
 		machine_lamps = bool(cfg.get_value("ui", "machine_lamps", machine_lamps))
 		chatter = bool(cfg.get_value("ui", "chatter", chatter))
+		hint_text_size = String(cfg.get_value("ui", "hint_text_size", hint_text_size))
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
@@ -388,6 +413,7 @@ static func save() -> void:
 	cfg.set_value("ui", "floating_numbers", floating_numbers)
 	cfg.set_value("ui", "machine_lamps", machine_lamps)
 	cfg.set_value("ui", "chatter", chatter)
+	cfg.set_value("ui", "hint_text_size", normalize_hint_text_size(hint_text_size))
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
@@ -431,6 +457,7 @@ static func reset_defaults() -> void:
 	floating_numbers = true
 	machine_lamps = true
 	chatter = true
+	hint_text_size = HINT_TEXT_DEFAULT
 	muted_alerts.clear()
 	alert_chime = false
 	adjacent_handoff = true

@@ -9,6 +9,7 @@ func run() -> bool:
 	await get_tree().process_frame
 	await _test_hud_names(main)
 	_test_stack_split_clicks(main)
+	_test_hint_text_size(main)
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_always_names()
@@ -536,3 +537,20 @@ func _test_stack_split_clicks(main: Node) -> void:
 	p.target_cell = saved_target
 	GameSession.menu_open = saved_menu
 	p.inventory.clear()
+
+
+## #382: HUD goal hint line scales font size and box height for small, normal and large.
+func _test_hint_text_size(main: Node) -> void:
+	print("Hint text size")
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	var saved := GameSettings.hint_text_size
+	var sample_hint := "Mine rock or iron ore nearby with Space to complete the first goal."
+	var fonts: Array[int] = []
+	var heights: Array[float] = []
+	for key: String in ["small", "normal", "large"]:
+		GameSettings.hint_text_size = key
+		fonts.append(overlay.hint_font_size())
+		heights.append(overlay.hint_box_height(sample_hint, 420.0))
+	GameSettings.hint_text_size = saved
+	check(fonts == [11, 13, 17] and heights[0] < heights[1] and heights[1] < heights[2],
+		"goal hint line scales across small, normal and large (fonts=%s heights=%s)" % [fonts, heights])

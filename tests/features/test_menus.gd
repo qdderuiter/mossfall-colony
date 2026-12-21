@@ -50,6 +50,29 @@ func _test_menus() -> void:
 	var video_labels := video_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
 	for want: String in ["FULLSCREEN", "V-SYNC", "SHOW FPS (F3)", "ALWAYS SHOW NAMES", "FLOATING NUMBERS", "MACHINE LAMPS"]:
 		check(want in video_labels, "VIDEO tab has toggle: " + want)
+	var hint_opt: OptionButton = video_tab.find_child("HintTextSizeOption", true, false)
+	var hint_items: Array[String] = []
+	if hint_opt != null:
+		for i in hint_opt.item_count:
+			hint_items.append(String(hint_opt.get_item_metadata(i)))
+	var hint_ok := hint_opt != null and hint_items == ["small", "normal", "large"]
+	if hint_ok:
+		var saved_hint_size := GameSettings.hint_text_size
+		var overlay := GoalOverlay.new()
+		var sizes: Array[int] = []
+		for i in hint_opt.item_count:
+			hint_opt.select(i)
+			hint_opt.item_selected.emit(i)
+			hint_ok = hint_ok and GameSettings.hint_text_size == hint_items[i] and overlay.hint_font_size() == int(GameSettings.HINT_TEXT_PX[hint_items[i]])
+			sizes.append(overlay.hint_font_size())
+		hint_ok = hint_ok and sizes[0] < sizes[1] and sizes[1] < sizes[2]
+		GameSettings.hint_text_size = "huge"
+		hint_ok = hint_ok and GameSettings.hint_text_size == GameSettings.HINT_TEXT_NORMAL
+		overlay.free()
+		GameSettings.hint_text_size = saved_hint_size
+		GameSettings.apply()
+		GameSettings.save()
+	check(hint_ok, "Settings offers hint text size small, normal and large, and the hint line follows the choice")
 	menu.select_settings_tab(1)
 	check(menu.settings_tab_index() == 1 and audio_tab.visible, "switching to AUDIO tab shows AUDIO page")
 	var sliders := audio_tab.find_children("*", "HSlider", true, false).map(func(c: Node) -> String: return c.name)
@@ -98,6 +121,7 @@ func _test_menus() -> void:
 		"fullscreen": GameSettings.fullscreen, "vsync": GameSettings.vsync,
 		"always_names": GameSettings.always_names, "show_fps": GameSettings.show_fps,
 		"floating_numbers": GameSettings.floating_numbers, "machine_lamps": GameSettings.machine_lamps,
+		"hint_text_size": GameSettings.hint_text_size,
 		"muted_alerts": GameSettings.muted_alerts.duplicate(), "alert_chime": GameSettings.alert_chime,
 		"adjacent_handoff": GameSettings.adjacent_handoff, "seasons": GameSettings.seasons,
 	}
@@ -111,6 +135,7 @@ func _test_menus() -> void:
 	GameSettings.show_fps = true
 	GameSettings.floating_numbers = false
 	GameSettings.machine_lamps = false
+	GameSettings.hint_text_size = GameSettings.HINT_TEXT_LARGE
 	GameSettings.muted_alerts = ["low_power"]
 	GameSettings.alert_chime = true
 	GameSettings.adjacent_handoff = false
@@ -126,11 +151,12 @@ func _test_menus() -> void:
 		and not GameSettings.show_fps
 		and GameSettings.floating_numbers
 		and GameSettings.machine_lamps
+		and GameSettings.hint_text_size == GameSettings.HINT_TEXT_DEFAULT
 		and GameSettings.muted_alerts.is_empty()
 		and not GameSettings.alert_chime
 		and GameSettings.adjacent_handoff
 	)
-	check(reset_ok, "reset_defaults restores all 13 player-facing settings")
+	check(reset_ok, "reset_defaults restores all 14 player-facing settings")
 	GameSettings.master_volume = snap.master
 	GameSettings.music_volume = snap.music
 	GameSettings.ambience_volume = snap.ambience
@@ -141,6 +167,7 @@ func _test_menus() -> void:
 	GameSettings.show_fps = snap.show_fps
 	GameSettings.floating_numbers = snap.floating_numbers
 	GameSettings.machine_lamps = snap.machine_lamps
+	GameSettings.hint_text_size = snap.hint_text_size
 	GameSettings.muted_alerts = snap.muted_alerts
 	GameSettings.alert_chime = snap.alert_chime
 	GameSettings.adjacent_handoff = snap.adjacent_handoff
