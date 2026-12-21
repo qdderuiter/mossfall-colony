@@ -18,6 +18,8 @@ var world: World
 var terrain: TerrainView
 var _nodes := {}  # Vector2i cell -> {"body": MeshInstance3D, "sparkle": MeshInstance3D}
 var _sparkle_mesh: QuadMesh
+var _walker_cells: Array[Vector2i] = []  # where the players stood when the sparkles were last updated
+var _sparkles_stale := true  # a find was collected, covered or uncovered since then
 
 
 func setup(p_world: World, p_terrain: TerrainView) -> void:
@@ -61,7 +63,10 @@ func _process(_delta: float) -> void:
 	var cells: Array[Vector2i] = []
 	for p: Node in get_tree().get_nodes_in_group("players"):
 		cells.append(world.cell_of((p as Player).global_position))
-	update_sparkles(cells)
+	if _sparkles_stale or cells != _walker_cells:
+		_sparkles_stale = false
+		_walker_cells = cells
+		update_sparkles(cells)
 
 
 func _add_find(cell: Vector2i, kind: String) -> void:
@@ -86,6 +91,7 @@ func _add_find(cell: Vector2i, kind: String) -> void:
 func _refresh(cell: Vector2i) -> void:
 	if not _nodes.has(cell):
 		return
+	_sparkles_stale = true
 	var shown := world.finds.is_visible_at(cell)
 	(_nodes[cell].body as MeshInstance3D).visible = shown
 	(_nodes[cell].sparkle as MeshInstance3D).visible = shown and (_nodes[cell].sparkle as MeshInstance3D).visible
