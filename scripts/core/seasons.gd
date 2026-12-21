@@ -7,7 +7,7 @@ extends RefCounted
 ## Row: id, name, tint (colour multiplier on terrain; lush is white, the look the game had before seasons),
 ## solar (multiplier on solar output), grow (multiplier on garden crops), weights ({weather event id: weight},
 ## 1.0 when missing; how likely an event is to be the one picked for a cycle window, see `Weather.is_on_day`).
-## Blossom comes first and is neutral, so a run's first 8 days play as they did before seasons existed.
+## Blossom comes first and is only a mild look: a faint pink tint and rainier weather, no solar or growth change.
 
 const DAYS_PER_SEASON := 8
 const BLEND_HOURS := 24.0  # the tint eases from the old season's to the new one's over the new season's first day
@@ -63,17 +63,22 @@ static func event_weight(event_id: String, day: int) -> float:
 	return float(weights.get(event_id, 1.0))
 
 
-## Terrain tint at absolute game hour `hours`: the season's colour, eased in from the previous season's over
-## the first `BLEND_HOURS` of the season (the first season has no previous one).
+## How far the tint has eased from the previous season's to the current one's at absolute game hour `hours`:
+## 0 at the start of a season, 1 once `BLEND_HOURS` have passed (always 1 in the first season, which has no previous one).
+static func blend_at(hours: float) -> float:
+	var day := int(floorf(hours / HOURS_PER_DAY)) + 1
+	if day <= DAYS_PER_SEASON:
+		return 1.0
+	var season_start := float(day - day_in_season(day)) * HOURS_PER_DAY  # hours at the start of this season
+	return smoothstep(0.0, 1.0, clampf((hours - season_start) / BLEND_HOURS, 0.0, 1.0))
+
+
+## Terrain tint at absolute game hour `hours`: the season's colour, eased in from the previous season's by `blend_at`.
 static func tint_at(hours: float) -> Color:
 	var day := int(floorf(hours / HOURS_PER_DAY)) + 1
 	var current: Color = season_at(day).tint
-	if day <= DAYS_PER_SEASON:
-		return current
-	var season_start := float(day - day_in_season(day)) * HOURS_PER_DAY  # hours at the start of this season
-	var into := clampf((hours - season_start) / BLEND_HOURS, 0.0, 1.0)
 	var previous: Color = SEASONS[posmod(index_at(day) - 1, SEASONS.size())].tint
-	return previous.lerp(current, smoothstep(0.0, 1.0, into))
+	return previous.lerp(current, blend_at(hours))
 
 
 ## Text for the HUD chip, e.g. "Lush 3/8".

@@ -65,6 +65,8 @@ static func is_on_day(seed_value: int, id: String, day: int) -> bool:
 
 ## Which day of a cycle window (0-based offset from `window_start`) event `id` falls on. Every window still holds
 ## exactly one day, so the gap limits hold; with seasons on, days whose season favours the event are likelier.
+## The pick reads the setting, so flipping it (or loading a save from before seasons, which defaults to on) can move
+## the event of a window that is already running: a player-facing shift, not a save-format change.
 static func _pick_offset(seed_value: int, id: String, window: int, window_start: int, cycle: int) -> int:
 	var raw := _mix(seed_value, id, window)
 	if not GameSettings.seasons:

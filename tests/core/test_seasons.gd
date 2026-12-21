@@ -4,8 +4,10 @@ extends "res://tests/test_base.gd"
 const YEAR_DAYS := 32  # four seasons of 8 days
 const BALANCE_SEEDS := 20
 const MIN_SEASON_SOLAR := 0.75  # the weakest sun a colony may have to plan around
-const TINT_STEP_LIMIT := 0.05  # largest colour change between two samples 15 minutes apart at the boundary
+const BLEND_STEP_LIMIT := 0.05  # largest change of the blend factor between two samples 15 minutes apart
 const QUARTER_HOUR := 0.25
+const GOALS_TO_REACH := 10  # the opening goals every season must leave reachable
+const FROST_DAY := 26
 
 
 func run() -> bool:
@@ -14,7 +16,10 @@ func run() -> bool:
 	_test_tint_blend()
 	_test_toggle_off()
 	_test_balance()
+	_test_goals_reachable()
 	_test_legacy_save()
+	_test_weather_schedule_shape()
+	await _test_shipped_path()
 	return true
 
 
@@ -57,27 +62,26 @@ func _test_multipliers() -> void:
 func _test_tint_blend() -> void:
 	print("Seasons: tint blend")
 	var boundary := float(Seasons.DAYS_PER_SEASON) * Seasons.HOURS_PER_DAY  # start of day 9
-	var old_tint: Color = Seasons.SEASONS[0].tint
-	var new_tint: Color = Seasons.SEASONS[1].tint
-	var starts_old := Seasons.tint_at(boundary).is_equal_approx(old_tint) and Seasons.tint_at(boundary - 1.0).is_equal_approx(old_tint)
-	var ends_new := Seasons.tint_at(boundary + Seasons.BLEND_HOURS).is_equal_approx(new_tint)
+	var ends_right := is_zero_approx(Seasons.blend_at(boundary)) and is_equal_approx(Seasons.blend_at(boundary + Seasons.BLEND_HOURS), 1.0)
 	var smooth := true
-	var previous := Seasons.tint_at(boundary - QUARTER_HOUR)
-	var at := boundary
-	while at <= boundary + Seasons.BLEND_HOURS + 1.0:
-		var current := Seasons.tint_at(at)
-		smooth = smooth and absf(current.r - previous.r) < TINT_STEP_LIMIT and absf(current.b - previous.b) < TINT_STEP_LIMIT
+	var rising := true
+	var previous := Seasons.blend_at(boundary)
+	var at := boundary + QUARTER_HOUR
+	while at <= boundary + Seasons.BLEND_HOURS:
+		var current := Seasons.blend_at(at)
+		smooth = smooth and absf(current - previous) < BLEND_STEP_LIMIT
+		rising = rising and current >= previous
 		previous = current
 		at += QUARTER_HOUR
-	check(starts_old and ends_new and smooth, "the tint eases from the old season's to the new one's over the first game day with no jump")
+	check(ends_right and smooth and rising, "the tint blend factor rises from 0 to 1 over the first game day of a season in small steps")
 
 
 func _test_toggle_off() -> void:
 	print("Seasons: setting")
-	_at_hour(_noon_of(26))
+	_at_hour(_noon_of(FROST_DAY))
 	GameSettings.seasons = false
 	var neutral := is_equal_approx(Seasons.solar_mult_now(), 1.0) and is_equal_approx(Seasons.grow_mult_now(), 1.0)
-	var lush_look := Seasons.tint_now().is_equal_approx(Color.WHITE) and Seasons.chip_now() == "" and TopBar.make_model(26, 0, null).season_text == ""
+	var lush_look: bool = Seasons.chip_now() == "" and TopBar.make_model(26, 0, null).season_text == ""
 	var sky_only := is_equal_approx(Weather.solar_mult_now(), Weather.solar_mult(Weather.world_seed, _noon_of(26)))
 	var plain_pick := true
 	for day in range(1, YEAR_DAYS + 1):  # off: every event day matches what the plain pick (no weighting) gives
@@ -118,10 +122,66 @@ func _test_balance() -> void:
 	check(sun_ok and events_ok, "20 seeds: every season keeps solar at 75 percent or more and every weather event still comes within its cycle limit")
 
 
+## The first `GOALS_TO_REACH` goals in every season: each is a collect, make, build or crop goal that needs no
+## particular weather, and what a season can change (solar output, crop growth) never drops to zero.
+func _test_goals_reachable() -> void:
+	print("Seasons: goals")
+	var weather_free := true
+	var crops_needed := false
+	for goal in Goals.GOALS.slice(0, GOALS_TO_REACH):
+		var check_row: Dictionary = goal.check
+		var kind: String = check_row.kind
+		var is_crop: bool = kind == "event" and check_row.name == "harvest"
+		crops_needed = crops_needed or is_crop
+		weather_free = weather_free and (kind in ["collect", "make", "build", "build_any"] or kind == "event" and (is_crop or check_row.name == "drone_delivery"))
+	var every_season := true
+	for season in Seasons.SEASONS:
+		every_season = every_season and float(season.solar) > 0.0 and float(season.grow) > 0.0
+	check(weather_free and crops_needed and every_season, "the first %d goals stay reachable in every season (no weather goal, solar and crop growth stay above zero)" % GOALS_TO_REACH)
+
+
+## Flipping the setting never changes how many event days a window holds, so no window loses or gains its event.
+func _test_weather_schedule_shape() -> void:
+	print("Seasons: weather schedule")
+	var one_per_window := true
+	for enabled: bool in [true, false]:
+		GameSettings.seasons = enabled
+		for id: String in Weather.EVENTS:
+			var first: int = Weather.EVENTS[id].first_day
+			var cycle: int = Weather.EVENTS[id].cycle
+			for window in 8:
+				var days := 0
+				for offset in cycle:
+					days += 1 if Weather.is_on_day(7, id, first + window * cycle + offset) else 0
+				one_per_window = one_per_window and days == 1
+	GameSettings.seasons = true
+	check(one_per_window, "with seasons on or off every weather window still holds exactly one event day")
+
+
 func _test_legacy_save() -> void:
 	print("Seasons: saves")
 	var legacy_day := 20  # a save from before seasons stores only elapsed game seconds
 	GameClock.elapsed = (float(legacy_day - 1) - GameClock.START_TIME) * GameClock.DAY_LENGTH + GameClock.DAY_LENGTH * 0.5
 	GameClock.sync_day()
 	check(GameClock.day_number() == legacy_day and Seasons.id_at(GameClock.day_number()) == "amber" and Seasons.chip_now() == "Amber 4/8", "an older save lands in the right season from its day alone (%s)" % Seasons.chip_now())
+	_at_hour(0.0)
+
+
+## The season chip on the real top bar and the season tint on the real terrain, with seasons on.
+func _test_shipped_path() -> void:
+	print("Seasons: shipped path")
+	var main := await _fresh_run()
+	_at_hour(_noon_of(FROST_DAY))
+	var bar: TopBar = main.hud.top_bar
+	bar._process(0.0)
+	check(bar._model.season_text == Seasons.chip_text(FROST_DAY) and bar._lay.has("season_x"), "the top bar shows the season chip next to the clock (%s)" % bar._model.season_text)
+	var terrain: TerrainView = main.world.terrain_view
+	main.world._process(0.0)
+	var frost_tint: Vector3 = terrain.material.get_shader_parameter("season_tint")
+	GameSettings.seasons = false
+	main.world._process(0.0)
+	var off_tint: Vector3 = terrain.material.get_shader_parameter("season_tint")
+	GameSettings.seasons = true
+	check(frost_tint != off_tint, "the terrain shader's season tint is set from the season and changes when seasons are off")
+	main.queue_free()
 	_at_hour(0.0)

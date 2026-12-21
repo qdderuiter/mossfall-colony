@@ -84,8 +84,8 @@ func _test_menus() -> void:
 	check(menu.settings_tab_index() == 0, "Left arrow moves back from AUDIO to VIDEO tab")
 	menu.select_settings_tab(3)
 	var gp_cbs := gameplay_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
-	check(gameplay_tab.visible and "ADJACENT HAND-OFF" in gp_cbs and "CHATTER" in gp_cbs and gp_cbs.size() == 2 + Alerts.ALERTS.size(),
-		"GAMEPLAY tab has ADJACENT HAND-OFF, CHATTER, and alert filters")
+	check(gameplay_tab.visible and "ADJACENT HAND-OFF" in gp_cbs and "CHATTER" in gp_cbs and "SEASONS" in gp_cbs and gp_cbs.size() == 3 + Alerts.ALERTS.size(),
+		"GAMEPLAY tab has ADJACENT HAND-OFF, CHATTER, SEASONS, and alert filters")
 	# Focus updates helper description
 	var desc_lbl: Label = menu._panel.find_child("SettingsDescLabel", true, false)
 	var first_cb := video_tab.find_children("*", "CheckButton", true, false)[0] as Control
@@ -99,7 +99,7 @@ func _test_menus() -> void:
 		"always_names": GameSettings.always_names, "show_fps": GameSettings.show_fps,
 		"floating_numbers": GameSettings.floating_numbers, "machine_lamps": GameSettings.machine_lamps,
 		"muted_alerts": GameSettings.muted_alerts.duplicate(), "alert_chime": GameSettings.alert_chime,
-		"adjacent_handoff": GameSettings.adjacent_handoff,
+		"adjacent_handoff": GameSettings.adjacent_handoff, "seasons": GameSettings.seasons,
 	}
 	GameSettings.master_volume = 0.25
 	GameSettings.music_volume = 0.25
@@ -144,6 +144,7 @@ func _test_menus() -> void:
 	GameSettings.muted_alerts = snap.muted_alerts
 	GameSettings.alert_chime = snap.alert_chime
 	GameSettings.adjacent_handoff = snap.adjacent_handoff
+	GameSettings.seasons = snap.seasons
 	GameSettings.save()
 	# Verify PauseMenu opens the same shared SettingsPanel
 	var pm := PauseMenu.new()
