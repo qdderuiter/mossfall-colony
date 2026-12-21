@@ -298,8 +298,8 @@ func _test_auto_pause_resume_speed() -> void:
 ## #385 bullet 3: Auto-pause settings persist across save/load.
 func _test_auto_pause_settings_persist() -> void:
 	print("Auto-pause settings persistence")
-	var had_file := FileAccess.file_exists(GameSettings.PATH)
-	var old_bytes := FileAccess.get_file_as_bytes(GameSettings.PATH) if had_file else PackedByteArray()
+	var had_file := FileAccess.file_exists(GameSettings.path)
+	var old_bytes := FileAccess.get_file_as_bytes(GameSettings.path) if had_file else PackedByteArray()
 	var prev := [
 		GameSettings.auto_pause_storm_warning,
 		GameSettings.auto_pause_arrival,
@@ -329,12 +329,12 @@ func _test_auto_pause_settings_persist() -> void:
 
 	# Restore the user's original settings file and in-memory flags.
 	if had_file:
-		var f := FileAccess.open(GameSettings.PATH, FileAccess.WRITE)
+		var f := FileAccess.open(GameSettings.path, FileAccess.WRITE)
 		if f != null:
 			f.store_buffer(old_bytes)
 			f.close()
 	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.PATH))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.path))
 	GameSettings.auto_pause_storm_warning = prev[0]
 	GameSettings.auto_pause_arrival = prev[1]
 	GameSettings.auto_pause_goal = prev[2]
