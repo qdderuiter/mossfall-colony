@@ -288,6 +288,7 @@ func _test_menus() -> void:
 	GameSettings.ui_scale = 1.4
 	GameSettings.hint_text_size = GameSettings.HINT_TEXT_LARGE
 	GameSettings.pinned_recipes = ["iron_ingot"]
+	GameSettings.hint_text_size = GameSettings.HINT_TEXT_LARGE
 	GameSettings.muted_alerts = ["low_power"]
 	GameSettings.alert_chime = true
 	GameSettings.adjacent_handoff = false
@@ -305,8 +306,8 @@ func _test_menus() -> void:
 		and GameSettings.floating_numbers
 		and GameSettings.machine_lamps
 		and is_equal_approx(GameSettings.ui_scale, GameSettings.UI_SCALE_DEFAULT)
-		and GameSettings.hint_text_size == GameSettings.HINT_TEXT_DEFAULT
 		and GameSettings.pinned_recipes.is_empty()
+		and GameSettings.hint_text_size == GameSettings.HINT_TEXT_DEFAULT
 		and GameSettings.muted_alerts.is_empty()
 		and not GameSettings.alert_chime
 		and GameSettings.adjacent_handoff
@@ -326,6 +327,7 @@ func _test_menus() -> void:
 	GameSettings.ui_scale = snap.ui_scale
 	GameSettings.hint_text_size = snap.hint_text_size
 	GameSettings.pinned_recipes = snap.pinned_recipes
+	GameSettings.hint_text_size = snap.hint_text_size
 	GameSettings.muted_alerts = snap.muted_alerts
 	GameSettings.alert_chime = snap.alert_chime
 	GameSettings.adjacent_handoff = snap.adjacent_handoff

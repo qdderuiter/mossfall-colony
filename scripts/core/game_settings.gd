@@ -358,7 +358,6 @@ static func hint_font_px() -> int:
 	return int(HINT_TEXT_PX.get(normalize_hint_text_size(hint_text_size), int(HINT_TEXT_PX[HINT_TEXT_DEFAULT])))
 
 
-
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
 static func ensure_buses() -> void:
 	for i in range(1, AUDIO_BUSES.size()):
