@@ -19,10 +19,12 @@ const TAB_H := 28.0  # height of the group tabs row
 const TAB_GAP := 6.0  # gap between tab buttons
 const TAB_PAD_X := 12.0  # horizontal padding inside each tab
 const SECTION_GAP := 6.0  # vertical gap between info strip, tabs, grid, and paint strip
-const INFO_H := 48.0  # the info strip of the focused card (2 lines + hints)
-const PAINT_ROW_H := 22.0  # bottom paint swatch picker bar (#244)
+const INFO_H := 38.0  # the info strip of the focused card (2 lines: name/cost + description)
+const HEADER_LINES := 2  # name/size/power/cost on line 1, description on line 2
+const PAINT_ROW_H := 22.0  # bottom paint toggle/swatch bar (#244, #577)
 const PAINT_SWATCH_SIZE := 20.0
 const PAINT_GAP := 6.0
+const PAINT_TOGGLE_W := 52.0  # compact Paint toggle chip when collapsed
 const PAINT_RESET_W := 54.0
 const MIN_W := 960.0  # kept for legacy info-line width checks (test_building.gd)
 const DOCK_MIN_W := 600.0  # minimum rendered dock width so the info strip reads cleanly
@@ -42,7 +44,8 @@ const COL_DIM := Color(0.94, 0.98, 1.0, 0.6)
 const COL_OK := Color(0.55, 0.95, 0.60)
 const COL_SHORT := Color(1.0, 0.50, 0.42)
 const SHORT_ALPHA := 0.5  # opacity of a card the colony can't pay for yet
-const HINT_TEXT := "Arrows move  Q/E group  1-9 pick  Space place  R rotate  X remove  Paint (Shift: all)  Esc leave"
+const HINT_ITEMS: Array[String] = ["Arrows move", "Space place", "R rotate", "Esc leave"]
+const HINT_TEXT := "Arrows move  ·  Space place  ·  R rotate  ·  Esc leave"
 
 ## Keys that pick the nth card: the number row for player 1, the keypad for player 2.
 const DIGIT_KEYS := {
@@ -53,6 +56,7 @@ const DIGIT_KEYS := {
 var player: Player
 var icons: ModelIcons  # set by the HUD; swatches are drawn without it
 var focus := 0  # index into card_ids() (the full unlocked list)
+var paint_expanded := false  # paint bar collapses to one compact button unless expanded or painting (#577)
 var _digit_down: Array[bool] = []  # last polled state of the number keys, for "just pressed"
 
 
@@ -78,6 +82,7 @@ func _process(_delta: float) -> void:
 		visible = is_open
 		if is_open:
 			_clamp_focus()
+			paint_expanded = false
 			_digit_down = _poll_digits()  # a key held while opening is not a pick
 			Sfx.trigger("build_open")
 		else:
@@ -332,6 +337,11 @@ func _gui_input(event: InputEvent) -> void:
 		set_group(tab_hit)
 		queue_redraw()
 		return
+	if paint_toggle_rect().has_point(click.position):
+		paint_expanded = not paint_expanded
+		Sfx.trigger("build_focus")
+		queue_redraw()
+		return
 	var paint_hit := paint_swatch_at(click.position)
 	if paint_hit >= 0:
 		if paint_hit < ModelLoader.PAINT_PALETTE.size():
@@ -346,6 +356,16 @@ func _gui_input(event: InputEvent) -> void:
 		var id := _pick(focused_id())
 		if id != "":
 			player.start_placing(id)
+
+
+func _get_tooltip(at_position: Vector2) -> String:
+	if paint_toggle_rect().has_point(at_position):
+		return "Paint building accent (Shift: all of type, Reset: default)"
+	if _tab_at(at_position) != "":
+		return "Q/E switches group"
+	if _card_at(at_position) >= 0:
+		return "1-9 picks card · X removes buildings"
+	return ""
 
 
 # --- Layout ----------------------------------------------------------------
@@ -429,12 +449,40 @@ func _card_at(pos: Vector2) -> int:
 	return -1
 
 
+## Number of text lines drawn in the info header (at most 2: name/cost and description).
+func header_line_count() -> int:
+	return HEADER_LINES
+
+
+## The compact control hints shown in the dock right now (move, place, rotate, leave).
+func visible_hints() -> PackedStringArray:
+	return PackedStringArray(HINT_ITEMS)
+
+
+## True while the paint swatch picker is expanded or the player is actively painting.
+func is_paint_expanded() -> bool:
+	return paint_expanded or (player != null and player.build_state == Player.BuildState.PAINTING)
+
+
+## Number of paint controls currently rendered: 1 compact toggle when collapsed, or toggle + 12 swatches + Reset when open.
+func visible_paint_controls() -> int:
+	return 1 + ModelLoader.PAINT_PALETTE.size() + 1 if is_paint_expanded() else 1
+
+
+## Rectangle for the compact Paint toggle pill on the left of the bottom bar.
+func paint_toggle_rect() -> Rect2:
+	var lay := _layout()
+	var top_y := _grid_top() + float(lay.height) + SECTION_GAP
+	var cy := top_y + (PAINT_ROW_H - PAINT_SWATCH_SIZE) * 0.5
+	return Rect2(Vector2(PAD, cy), Vector2(PAINT_TOGGLE_W, PAINT_SWATCH_SIZE))
+
+
 ## Rectangles for the 12 paint swatches followed by the Reset pill button (index 12).
 func paint_swatch_rects() -> Array[Rect2]:
 	var lay := _layout()
 	var top_y := _grid_top() + float(lay.height) + SECTION_GAP
 	var cy := top_y + (PAINT_ROW_H - PAINT_SWATCH_SIZE) * 0.5
-	var x := PAD + 48.0
+	var x := PAD + PAINT_TOGGLE_W + PAINT_GAP
 	var out: Array[Rect2] = []
 	for _i in ModelLoader.PAINT_PALETTE.size():
 		out.append(Rect2(Vector2(x, cy), Vector2(PAINT_SWATCH_SIZE, PAINT_SWATCH_SIZE)))
@@ -443,8 +491,10 @@ func paint_swatch_rects() -> Array[Rect2]:
 	return out
 
 
-## Returns swatch index 0..11, 12 for Reset, or -1 if `pos` is outside the paint strip.
+## Returns swatch index 0..11, 12 for Reset, or -1 if collapsed or `pos` is outside the paint strip.
 func paint_swatch_at(pos: Vector2) -> int:
+	if not is_paint_expanded():
+		return -1
 	var rects := paint_swatch_rects()
 	for i in rects.size():
 		if rects[i].has_point(pos):
@@ -479,14 +529,12 @@ func _draw() -> void:
 	for t: Dictionary in lay.tabs:
 		var tr: Rect2 = t.rect
 		var active: bool = String(t.group) == String(lay.group)
-		var bg := Color(accent.r, accent.g, accent.b, 0.24) if active else Color(0.08, 0.11, 0.15, 0.72)
-		var border := accent if active else Color(1, 1, 1, 0.14)
-		var sb := _glass(7, bg, border)
 		if active:
-			sb.set_border_width_all(2)
-		draw_style_box(sb, tr)
+			var sb := _glass(7, Color(accent.r, accent.g, accent.b, 0.22), accent * Color(1, 1, 1, 0.72))
+			draw_style_box(sb, tr)
+			draw_line(Vector2(tr.position.x + 8.0, tr.end.y - 1.0), Vector2(tr.end.x - 8.0, tr.end.y - 1.0), accent, 2.0)
 		draw_string(font, tr.position + Vector2(0.0, TAB_H * 0.5 + FONT_TAB * 0.35), String(t.text),
-			HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, FONT_TAB, COL_TEXT if active else COL_DIM)
+			HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, FONT_TAB, COL_TEXT if active else Color(COL_DIM, 0.78))
 	for i in open.size():
 		_draw_card(open[i], lay.rects[i], g_indices[i] == focus, accent, i)
 	_draw_paint_bar(lay, accent)
@@ -495,11 +543,21 @@ func _draw() -> void:
 func _draw_paint_bar(lay: Dictionary, accent: Color) -> void:
 	var font := ThemeDB.fallback_font
 	var line_y := _grid_top() + float(lay.height) + SECTION_GAP * 0.5
-	draw_line(Vector2(PAD, line_y), Vector2(size.x - PAD, line_y), accent * Color(1, 1, 1, 0.22), 1.0)
+	draw_line(Vector2(PAD, line_y), Vector2(size.x - PAD, line_y), accent * Color(1, 1, 1, 0.14), 1.0)
+	var expanded := is_paint_expanded()
+	var toggle := paint_toggle_rect()
+	var toggle_bg := Color(accent.r, accent.g, accent.b, 0.20) if expanded else Color(0.10, 0.14, 0.18, 0.55)
+	var toggle_border := accent * Color(1, 1, 1, 0.78) if expanded else Color(1, 1, 1, 0.16)
+	draw_style_box(_glass(5, toggle_bg, toggle_border), toggle)
+	draw_string(font, toggle.position + Vector2(0.0, PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35), "Paint",
+		HORIZONTAL_ALIGNMENT_CENTER, toggle.size.x, FONT_LABEL, COL_TEXT if expanded else COL_DIM)
+	if not expanded:
+		var hint_x := toggle.end.x + 12.0
+		var hint_w := maxf(0.0, size.x - PAD - hint_x)
+		draw_string(font, Vector2(hint_x, toggle.position.y + PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35),
+			_clip_text(HINT_TEXT, hint_w, FONT_LABEL), HORIZONTAL_ALIGNMENT_RIGHT, hint_w, FONT_LABEL, Color(COL_DIM, 0.68))
+		return
 	var rects := paint_swatch_rects()
-	var row_y := line_y + SECTION_GAP * 0.5
-	draw_string(font, Vector2(PAD, row_y + PAINT_ROW_H * 0.5 + FONT_INFO * 0.35), "Paint",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_INFO, COL_DIM)
 	for i in ModelLoader.PAINT_PALETTE.size():
 		var swatch: Dictionary = ModelLoader.PAINT_PALETTE[i]
 		var col: Color = swatch["color"]
@@ -520,14 +578,13 @@ func _draw_paint_bar(lay: Dictionary, accent: Color) -> void:
 		HORIZONTAL_ALIGNMENT_CENTER, reset_rect.size.x, FONT_LABEL, COL_TEXT if reset_active else COL_DIM)
 
 
-## The info strip: name, size, power and full cost (have/need) on line 1; description on line 2;
-## key hints on line 3 (or right end of line 1 when wide enough).
+## The info strip: name, size, power and full cost (have/need) on line 1; description on line 2.
 func _draw_info(id: String, accent: Color) -> void:
 	var font := ThemeDB.fallback_font
 	var inner := size.x - 2.0 * PAD
+	var max_x := size.x - PAD
 	var y1 := PAD + 14.0
 	var y2 := y1 + 17.0
-	var y3 := y2 + 14.0
 	var x := PAD
 	if id != "":
 		var d := Buildings.def(id)
@@ -535,18 +592,21 @@ func _draw_info(id: String, accent: Color) -> void:
 		var power := Buildings.power_of(id)
 		var power_text := "" if power == 0.0 else ("   makes %d power" % roundi(power) if power > 0.0 else "   uses %d power" % roundi(-power))
 		var head := "%s   %dx%d%s" % [d.name, size_cells.x, size_cells.y, power_text]
-		draw_string(font, Vector2(x, y1), head, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_TITLE, COL_TEXT)
+		draw_string(font, Vector2(x, y1), _clip_text(head, inner, FONT_TITLE), HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_TITLE, COL_TEXT)
 		x += font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TITLE).x + 14.0
 		for line: Dictionary in Buildings.cost_lines(id, player.inventory):
 			var text := "%d %s" % [line.need, line.name] if line.ok else "%d/%d %s" % [line.have, line.need, line.name]
-			draw_string(font, Vector2(x, y1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_INFO, COL_TEXT if line.ok else COL_SHORT)
-			x += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_INFO).x + 10.0
+			var rem := max_x - x
+			if rem < 20.0:
+				break
+			var drawn := _clip_text(text, rem, FONT_INFO)
+			draw_string(font, Vector2(x, y1), drawn, HORIZONTAL_ALIGNMENT_LEFT, rem, FONT_INFO, COL_TEXT if line.ok else COL_SHORT)
+			x += font.get_string_size(drawn, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_INFO).x + 10.0
 		var info := String(d.get("info", ""))
-		draw_string(font, Vector2(PAD, y2), _clip_text(info, inner, _fit_font(info, inner, FONT_INFO)),
-			HORIZONTAL_ALIGNMENT_LEFT, inner, _fit_font(info, inner, FONT_INFO), COL_DIM)
-	draw_string(font, Vector2(PAD, y3), _clip_text(HINT_TEXT, inner, FONT_LABEL),
-		HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_LABEL, Color(COL_DIM, 0.72))
-	draw_line(Vector2(PAD, PAD + INFO_H + 1.0), Vector2(size.x - PAD, PAD + INFO_H + 1.0), accent * Color(1, 1, 1, 0.25), 1.0)
+		var info_fs := _fit_font(info, inner, FONT_INFO)
+		draw_string(font, Vector2(PAD, y2), _clip_text(info, inner, info_fs),
+			HORIZONTAL_ALIGNMENT_LEFT, inner, info_fs, COL_DIM)
+	draw_line(Vector2(PAD, PAD + INFO_H + 1.0), Vector2(size.x - PAD, PAD + INFO_H + 1.0), accent * Color(1, 1, 1, 0.18), 1.0)
 
 
 ## The text cut with an ellipsis until it fits `width` at font size `fs`.
@@ -575,8 +635,9 @@ func _draw_card(e: Dictionary, r: Rect2, focused: bool, accent: Color, index: in
 	var id: String = e.id
 	var ok: bool = e.affordable
 	var fade := Color(1, 1, 1, 1.0 if ok else SHORT_ALPHA)  # cards the colony can't pay for are dimmed
-	var border := accent if focused else (COL_OK * Color(1, 1, 1, 0.45) if ok else Color(1, 1, 1, 0.10))
-	var sb := _glass(9, Color(0.13, 0.19, 0.24, 0.96) if focused else Color(0.08, 0.11, 0.15, 0.9), border)
+	var border := accent if focused else (Color(1, 1, 1, 0.08) if ok else Color(1, 1, 1, 0.04))
+	var bg := Color(0.14, 0.21, 0.27, 0.98) if focused else (Color(0.07, 0.10, 0.14, 0.68) if ok else Color(0.05, 0.08, 0.11, 0.48))
+	var sb := _glass(9, bg, border)
 	if focused:
 		sb.set_border_width_all(2)
 	draw_style_box(sb, r)
