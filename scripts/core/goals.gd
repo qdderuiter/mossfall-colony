@@ -88,9 +88,6 @@ const GOALS: Array[Dictionary] = [
 	{"id": "gear_boots", "chapter": 4, "title": "Lace up new boots", "optional": true,
 		"hint": "Fabricator recipe Trail boots. Then click them in your inventory bar.",
 		"check": {"kind": "event", "name": "gear_boots"}},
-	{"id": "tune_machine", "chapter": 4, "title": "Tune a machine with a crystal", "optional": true,
-		"hint": "Mine a meteor or crystal deposit for a tuning crystal, then open a machine and press C to slot it.",
-		"check": {"kind": "event", "name": "machine_tuned"}},
 
 	{"id": "build_dome", "chapter": 5, "title": "Grow biomass in a grow dome",
 		"hint": "Press B, Make, Grow dome. Feed it water; fertile ground (Z) grows faster.",
@@ -107,6 +104,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "happy_colony", "chapter": 5, "title": "Colony mood above 7", "optional": true,
 		"hint": "Press B, Base, Planter. Lamp posts, benches and fountains near homes help too.",
 		"check": {"kind": "mood", "above": 7}},
+	{"id": "tune_machine", "chapter": 5, "title": "Tune a machine with a crystal", "optional": true,
+		"hint": "Mine a meteor or crystal deposit for a tuning crystal, then open a machine and press C to slot it.",
+		"check": {"kind": "event", "name": "machine_tuned"}},
 
 	{"id": "build_spire", "chapter": 6, "title": "Build the Signal spire",
 		"hint": "Needs a circuit. Press B, Base, Signal spire.",
