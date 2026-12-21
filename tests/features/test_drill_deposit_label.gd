@@ -1,0 +1,204 @@
+extends "res://tests/test_base.gd"
+## Drill placement ghost deposit label and placement confirmation toast (#584).
+
+const DRILL_TIERS: Array[String] = ["drill", "drill_mk2", "drill_mk3"]
+
+
+func run() -> bool:
+	var main := await _fresh_run()
+	print("Drill deposit label")
+	_test_all_drill_tiers_show_deposit_and_purity(main)
+	_test_invalid_deposit_shows_no_deposit_label(main)
+	_test_placement_toast_names_deposit(main)
+	_test_follows_ghost_same_frame_and_single_cell_rule(main)
+	await _test_no_overlap_with_hud_strips(main)
+	main.queue_free()
+	await get_tree().process_frame
+	return true
+
+
+func _find_deposit_of_type(world: World, dep_type: String) -> Vector2i:
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == dep_type and world.placement_error("drill", c) == "":
+			return c
+	return Vector2i(-1, -1)
+
+
+func _find_tree(world: World) -> Vector2i:
+	for c: Vector2i in world.gen.deposits:
+		if Items.is_tree(world.gen.deposits[c].type):
+			return c
+	return Vector2i(-1, -1)
+
+
+func _find_empty_ground(world: World) -> Vector2i:
+	var spawn := world.gen.spawn_cell
+	for r in range(3, 30):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := spawn + Vector2i(dx, dy)
+				if world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.building_at(c) == null \
+						and not world.forestry.saplings.has(c):
+					return c
+	return Vector2i(-1, -1)
+
+
+func _test_all_drill_tiers_show_deposit_and_purity(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var ghost := BuildGhost.new()
+	ghost.player = p
+	ghost.world = world
+	var dep_types: Array[String] = ["iron", "copper", "rock"]
+	for tier: String in DRILL_TIERS:
+		for dep_type: String in dep_types:
+			var cell := _find_deposit_of_type(world, dep_type)
+			check(cell != Vector2i(-1, -1), "found %s deposit for %s" % [dep_type, tier])
+			var expected_item: String = Items.item_name(Items.DEPOSITS[dep_type].item)
+			for purity: String in WorldGen.PURITY:
+				world.gen.purity[cell] = purity
+				p.start_placing(tier)
+				p.cursor_cell = cell
+				var parts := ghost.cost_parts()
+				check(not parts.is_empty(), "%s ghost has cost_parts over %s (%s)" % [tier, dep_type, purity])
+				var dep_part: Dictionary = parts[0]
+				var expected := "On: %s (%s)" % [expected_item, purity]
+				check(dep_part.text == expected, "%s over %s (%s) shows '%s' (got '%s')" % [tier, dep_type, purity, expected, dep_part.text])
+				check(not dep_part.missing and dep_part.color == BuildGhost.COST_OK,
+					"%s valid deposit part uses COST_OK and missing=false" % tier)
+	p.start_placing("smelter")
+	p.cursor_cell = _find_empty_ground(world)
+	check(ghost.deposit_part().is_empty(), "non-deposit building ghost has no deposit_part")
+	p.close_build()
+	ghost.free()
+
+
+func _test_invalid_deposit_shows_no_deposit_label(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var ghost := BuildGhost.new()
+	ghost.player = p
+	ghost.world = world
+	var empty := _find_empty_ground(world)
+	var tree := _find_tree(world)
+	check(empty != Vector2i(-1, -1) and tree != Vector2i(-1, -1), "found empty ground and a tree")
+	for tier: String in DRILL_TIERS:
+		p.start_placing(tier)
+		p.cursor_cell = empty
+		var dep_part: Dictionary = ghost.cost_parts()[0]
+		check(dep_part.text == BuildGhost.NO_DEPOSIT_TEXT and dep_part.missing and dep_part.color == BuildGhost.COST_MISSING,
+			"%s on empty ground shows '%s' in COST_MISSING" % [tier, BuildGhost.NO_DEPOSIT_TEXT])
+		check(p.ghost_error() == "Place it on a deposit" and not p.ghost_valid(),
+			"%s invalid placement error on empty ground unchanged (%s)" % [tier, p.ghost_error()])
+		p.cursor_cell = tree
+		var tree_part: Dictionary = ghost.cost_parts()[0]
+		check(tree_part.text == BuildGhost.NO_DEPOSIT_TEXT and tree_part.missing and tree_part.color == BuildGhost.COST_MISSING,
+			"%s on tree shows '%s' in COST_MISSING" % [tier, BuildGhost.NO_DEPOSIT_TEXT])
+		check(p.ghost_error() == "Chop the tree instead" and not p.ghost_valid(),
+			"%s invalid placement error on tree unchanged (%s)" % [tier, p.ghost_error()])
+	p.close_build()
+	ghost.free()
+
+
+func _test_placement_toast_names_deposit(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var toasts: Array[String] = []
+	var on_msg := func(text: String) -> void: toasts.append(text)
+	p.message.connect(on_msg)
+	world.note_item("iron_plate")
+
+	var iron := _find_deposit_of_type(world, "iron")
+	var copper := _find_deposit_of_type(world, "copper")
+	world.gen.purity[iron] = "rich"
+	world.gen.purity[copper] = "poor"
+	p.global_position = world.center_of(iron + Vector2i(-2, 0))
+	p.inventory.clear()
+	for item: String in Buildings.def("drill").cost:
+		p.inventory.add(item, int(Buildings.def("drill").cost[item]) * 2)
+	p.start_placing("drill")
+	p.cursor_cell = iron
+	p.place_here()
+	var iron_toast: String = toasts.back() if not toasts.is_empty() else ""
+	check(iron_toast.begins_with("Built Drill on %s (rich)" % Items.item_name(Items.DEPOSITS["iron"].item)),
+		"drill placement toast names Iron ore (rich) (got '%s')" % iron_toast)
+	var placed_iron := world.building_at(iron) as Drill
+	check(placed_iron != null and placed_iron.info_text().contains("Iron ore") and placed_iron.info_text().contains("rich"),
+		"placed drill info_text also names Iron ore (rich)")
+
+	p.global_position = world.center_of(copper + Vector2i(-2, 0))
+	p.cursor_cell = copper
+	p.place_here()
+	var copper_toast: String = toasts.back() if not toasts.is_empty() else ""
+	check(copper_toast.begins_with("Built Drill on %s (poor)" % Items.item_name(Items.DEPOSITS["copper"].item)),
+		"drill placement toast names Copper ore (poor) (got '%s')" % copper_toast)
+
+	# Non-drill building toast stays unchanged.
+	var empty := _find_empty_ground(world)
+	p.inventory.add("regolith", int(Buildings.def("crate").cost["regolith"]))
+	p.global_position = world.center_of(empty + Vector2i(-2, 0))
+	p.start_placing("crate")
+	p.cursor_cell = empty
+	p.place_here()
+	var crate_toast: String = toasts.back() if not toasts.is_empty() else ""
+	check(crate_toast.begins_with("Built Storage crate") and not crate_toast.contains(" on "),
+		"non-drill placement toast has no deposit suffix (got '%s')" % crate_toast)
+	p.close_build()
+	p.message.disconnect(on_msg)
+
+
+func _test_follows_ghost_same_frame_and_single_cell_rule(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	# Rule: every drill tier has a 1x1 footprint, so a drill can never straddle two deposits.
+	for tier: String in DRILL_TIERS:
+		check(Buildings.size_of(tier, 0) == Vector2i.ONE, "%s footprint is 1x1 (cannot straddle two deposits)" % tier)
+	var ghost := BuildGhost.new()
+	ghost.player = p
+	ghost.world = world
+	var iron := _find_deposit_of_type(world, "iron")
+	var copper := _find_deposit_of_type(world, "copper")
+	var empty := _find_empty_ground(world)
+	world.gen.purity[iron] = "rich"
+	world.gen.purity[copper] = "normal"
+	p.start_placing("drill")
+
+	# Move cursor across iron -> copper -> empty with zero awaits (same frame).
+	p.cursor_cell = iron
+	var t1: String = ghost.cost_parts()[0].text
+	p.cursor_cell = copper
+	var t2: String = ghost.cost_parts()[0].text
+	p.cursor_cell = empty
+	var t3: String = ghost.cost_parts()[0].text
+	check(t1 == "On: Iron ore (rich)" and t2 == "On: Copper ore (normal)" and t3 == BuildGhost.NO_DEPOSIT_TEXT,
+		"deposit label updates immediately on the same frame (%s -> %s -> %s)" % [t1, t2, t3])
+	p.close_build()
+	ghost.free()
+
+
+func _test_no_overlap_with_hud_strips(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var hud: CanvasLayer = main.hud
+	var cam: CameraRig = main.camera
+	var iron := _find_deposit_of_type(world, "iron")
+	world.gen.purity[iron] = "rich"
+	p.global_position = world.center_of(iron + Vector2i(0, -1))
+	p.facing = Vector2.DOWN
+	p.start_placing("drill")
+	p.cursor_cell = iron
+	await get_tree().process_frame
+	for view_size: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 900)]:
+		var view := Vector2(view_size)
+		var g: BuildGhost = get_tree().get_nodes_in_group("build_ghosts")[0]
+		var font := ThemeDB.fallback_font
+		var size: Vector2 = hud.call("_tag_content_size", font, "Drill", int(hud.get("TAG_FONT")), g.cost_parts(), g.placement_hint())
+		var at: Vector2 = cam.unproject_position(g.tag_position())
+		var tag_box: Rect2 = hud.call("_tag_box", size, at)
+		var alert_strip: Control = hud.get("alert_strip")
+		var alert_rect := Rect2(alert_strip.position, alert_strip.size)
+		var dock_rect := TagLayout.dock_rect(view, BuildMenu.DOCK_H, BuildMenu.BOTTOM)
+		check(tag_box.size.x < view.x * 0.5, "ghost tag fits comfortably at %dx%d (w=%.1f)" % [view_size.x, view_size.y, tag_box.size.x])
+		check(not alert_rect.intersects(tag_box), "ghost tag does not overlap alert strip at %dx%d" % [view_size.x, view_size.y])
+		check(not dock_rect.intersects(tag_box), "ghost tag does not overlap build dock at %dx%d" % [view_size.x, view_size.y])
+	p.close_build()
