@@ -178,6 +178,7 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 	p.world = world
 	p.add_to_group("players")
 	p.global_position = world.center_of(gen.spawn_cell + Vector2i(0, 1)) + Vector2((index - 1) * 40, 8)
+	p.settler_bark_requested.connect(_on_settler_bark)
 	objects.add_child(p)
 	hud.add_player(p)
 	if views != null:
@@ -208,6 +209,11 @@ func _on_wish_granted(s: Settler, w: Dictionary) -> void:
 	var thanks: String = w.thanks
 	settler_bubbles.say(s, thanks)
 	hud.show_message("%s: %s" % [s.settler_name, thanks])
+
+
+## Sitting near a settler triggers a short speech bubble bark.
+func _on_settler_bark(s: Settler, text: String) -> void:
+	settler_bubbles.say(s, text)
 
 
 # --- Saving and loading -------------------------------------------------------

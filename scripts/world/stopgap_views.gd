@@ -11,6 +11,7 @@ const XRAY_SHADER := preload("res://scripts/player/xray_outline.gdshader")
 const XRAY_SETTLER_STRENGTH := 0.6  # settlers' see-through silhouette is fainter than the players'
 const FACE_TURN := 12.0  # exponential yaw response per second
 const CLIP_BLEND := 0.15
+const SIT_DROP_M := 0.22  # fallback crouch offset (m) when the GLB lacks a "sit" clip (PR #552)
 const STOP_HOLD := 0.08  # seconds to carry the stride through a brief input gap
 const STOP_BLEND := 0.22  # seconds to transfer weight back to idle
 const MIN_CADENCE := 0.3  # keep the last step moving during the blend
@@ -599,19 +600,19 @@ class PlayerMotion:
 	var hold_left := 0.0
 	var cadence := 1.0
 
-	func update(model: Node3D, ap: AnimationPlayer, velocity: Vector2, facing: Vector2, swinging: bool, delta: float) -> void:
+	func update(model: Node3D, ap: AnimationPlayer, velocity: Vector2, facing: Vector2, swinging: bool, delta: float, sitting := false) -> void:
 		var speed := velocity.length()
-		var walking := speed > MOVE_SPEED_MIN and not swinging
+		var walking := speed > MOVE_SPEED_MIN and not swinging and not sitting
 		if walking:
 			heading = velocity
-		elif swinging or facing != last_facing:
+		elif swinging or sitting or facing != last_facing:
 			# Only a new interaction direction should override the last heading on release.
 			heading = facing
 		last_facing = facing
 		model.rotation.y = StopgapViews._turn(model.rotation.y, heading, delta)
 		if ap == null:
 			return
-		if swinging:
+		if swinging or sitting:
 			hold_left = 0.0
 			cadence = 1.0
 		elif walking:
@@ -625,7 +626,7 @@ class PlayerMotion:
 			# speed_scale affects both clips. Restore breathing gradually as the walk fades.
 			cadence = move_toward(cadence, 1.0, delta / STOP_BLEND)
 		ap.speed_scale = cadence
-		var clip := "mine" if swinging else ("walk" if walking or hold_left > 0.0 else "idle")
+		var clip := "mine" if swinging else ("sit" if sitting and ap.has_animation("sit") else ("walk" if walking or hold_left > 0.0 else "idle"))
 		if ap.current_animation != clip:
 			var settling := clip == "idle" and ap.current_animation == "walk"
 			ap.play(clip, STOP_BLEND if settling else CLIP_BLEND)
@@ -1136,8 +1137,10 @@ func _sync_players(delta: float) -> void:
 		_sync_float(p)
 		_sync_buddy(p)
 		var m: Node3D = v.model
-		m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position))
 		var ap: AnimationPlayer = v.anim
+		var sitting := p.is_sitting()
+		var sit_drop := SIT_DROP_M if sitting and (ap == null or not ap.has_animation("sit")) else 0.0
+		m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position) - sit_drop)
 		if ap != null and not _run_animation(ap):
 			continue  # paused: the pose and the pick stay as they are
 		var swinging := p.is_swinging()
@@ -1145,7 +1148,7 @@ func _sync_players(delta: float) -> void:
 			mi.visible = swinging
 		_sync_scanner_tool(p, v.scanner_tool, swinging)
 		var motion: PlayerMotion = v.motion
-		motion.update(m, ap, p.velocity, p.facing, swinging, delta)
+		motion.update(m, ap, p.velocity, p.facing, swinging, delta, sitting)
 
 
 ## Freezes `ap` while the game is paused. True while it runs, so the caller may switch clips.

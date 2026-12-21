@@ -15,6 +15,7 @@ const SPEEDS := [0.0, 1.0, 2.0, 3.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
 
 var speed_index := 1
+var _speed_override := 0.0  # > 0 while a temporary override (e.g. sitting at 4x) is active
 var pause_reason: String = ""  # non-empty when paused by an event (drives the HUD pause banner)
 var _resume_speed := 1  # non-zero speed index restored when resuming from pause
 var _paused_event_keys: Dictionary = {}  # event_key -> true so each trigger pauses once per event
@@ -72,7 +73,17 @@ func sync_day() -> void:
 
 
 func speed() -> float:
-	return SPEEDS[speed_index]
+	return _speed_override if _speed_override > 0.0 else SPEEDS[speed_index]
+
+
+## Temporarily overrides the simulation speed multiplier (e.g. 4x while sitting).
+func set_speed_override(mult: float) -> void:
+	_speed_override = maxf(mult, 0.0)
+
+
+## Clears any temporary speed override, returning to `SPEEDS[speed_index]`.
+func clear_speed_override() -> void:
+	_speed_override = 0.0
 
 
 ## True at speed 0 (the pause key, or the pause menu): nothing in the world may move.
@@ -128,6 +139,7 @@ func scaled(delta: float) -> float:
 
 
 func set_speed_index(i: int) -> void:
+	_speed_override = 0.0
 	var prev := speed_index
 	var target := clampi(i, 0, SPEEDS.size() - 1)
 	if target > 0:

@@ -4,6 +4,7 @@ extends Building
 ## (comfort, comfort_radius, likes); a home's comfort is what the decor near it adds up to (see `comfort_of`).
 
 const REPEAT_SHARE := 0.5  # each further decor of the same kind counts this share of the one before
+const SEAT_IDS: Array[String] = ["bench", "bonfire", "hot_spring"]  # buildings a player can sit on
 const LAMP_MATERIAL := "emit_lantern"
 const LAMP_OFF := 0.15  # emission multiplier of the lantern in daylight
 const LAMP_LIT := 3.0  # and after dark
@@ -30,6 +31,25 @@ static func comfort_of(counts: Dictionary) -> float:
 func info_text() -> String:
 	var row := Buildings.def(id)
 	return "%s: comfort +%d for homes within %d cells" % [row.name, row.comfort, row.comfort_radius]
+
+
+## True when players can sit on a building with id `building_id`.
+static func is_seat_id(building_id: String) -> bool:
+	return SEAT_IDS.has(building_id)
+
+
+func is_seat() -> bool:
+	return is_seat_id(id)
+
+
+func use_hint(_player: Player) -> String:
+	return "Space: sit" if is_seat() else ""
+
+
+func interact(player: Player) -> String:
+	if is_seat():
+		return player.try_sit(self)
+	return ""
 
 
 func emission_scale(mat_name: String) -> float:
