@@ -49,6 +49,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 | Show or hide the help text (hidden by default) | H | same |
 | Show or hide the FPS and frame-time readout (hidden by default, bottom right) | F3 | same |
+| Dev chat to a T3 Code thread (debug builds with `user://dev_chat.cfg` only, see [docs/dev-chat.md](docs/dev-chat.md)) | F10 | same |
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
 | Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) | same |
 | Open or close the colony log (goals, hints, rewards and the 30-medal shelf; the next goal shows top left) | L | same |
