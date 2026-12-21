@@ -4,6 +4,7 @@ extends Control
 ## ready for the corner minimap (#371) and full world map (#372).
 
 signal map_ready(tex: ImageTexture)
+signal jump_requested(cell: Vector2i)
 
 const REGION_COLORS := {
 	WorldGen.Region.OCEAN: Color8(26, 68, 108),
@@ -26,6 +27,7 @@ const POD_COLOR := Color(1.0, 0.44, 0.18)
 const PLAYER_COLOR := Color(0.96, 0.99, 1.0)
 const PLAYER_RING := Color(0.08, 0.16, 0.24)
 const DEFAULT_PIN_COLOR := Color(0.36, 0.88, 1.0)
+const PIN_HIT_PX := 8.0  # click tolerance around a drawn pin marker
 
 var texture: ImageTexture = null
 var build_ms: float = 0.0
@@ -41,7 +43,8 @@ var _redraw_timer: float = 0.0
 
 func _init() -> void:
 	name = "Minimap"
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	custom_minimum_size = Vector2(FRAME_PX, FRAME_PX)
 	size = Vector2(FRAME_PX, FRAME_PX)
 
@@ -82,6 +85,53 @@ func cell_to_local(cell: Vector2i) -> Vector2:
 		BORDER_PX + clampf(float(cell.x) + 0.5, 0.0, float(WorldGen.SIZE)) * inv,
 		BORDER_PX + clampf(float(cell.y) + 0.5, 0.0, float(WorldGen.SIZE)) * inv
 	)
+
+
+## Converts a local pixel coordinate inside this minimap control to a WorldGen cell.
+func local_to_cell(local_pos: Vector2) -> Vector2i:
+	var u := clampf((local_pos.x - BORDER_PX) / MAP_PX, 0.0, 0.9999)
+	var v := clampf((local_pos.y - BORDER_PX) / MAP_PX, 0.0, 0.9999)
+	return Vector2i(int(u * WorldGen.SIZE), int(v * WorldGen.SIZE))
+
+
+## Returns the cell of the closest pin within PIN_HIT_PX, or the clicked map cell.
+func pick_cell_at(local_pos: Vector2) -> Vector2i:
+	var best_dist := PIN_HIT_PX
+	var best_cell := local_to_cell(local_pos)
+	for pin: Dictionary in pins:
+		if not pin.has("cell"):
+			continue
+		var p_cell: Vector2i = pin.cell as Vector2i
+		var d := cell_to_local(p_cell).distance_to(local_pos)
+		if d <= best_dist:
+			best_dist = d
+			best_cell = p_cell
+	return best_cell
+
+
+## Centres the active CameraRig on `cell` and emits `jump_requested`.
+func jump_to_cell(cell: Vector2i) -> void:
+	if world == null:
+		return
+	var clamped := Vector2i(
+		clampi(cell.x, 0, WorldGen.SIZE - 1),
+		clampi(cell.y, 0, WorldGen.SIZE - 1)
+	)
+	var cam := get_viewport().get_camera_3d() as CameraRig if is_inside_tree() else null
+	if cam != null:
+		cam.centre_on(world.center_of(clamped), true)
+	Sfx.trigger("ui_click")
+	jump_requested.emit(clamped)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not visible or world == null:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			jump_to_cell(pick_cell_at(mb.position))
+			accept_event()
 
 
 ## Returns counts of markers drawn by the minimap (used by tests).
