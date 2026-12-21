@@ -16,12 +16,19 @@ const GOAL_SIZE := 17
 const HINT_SIZE := 14
 const ROW_GAP := 6
 const TICK_W := 22.0
+const MEDAL_COLS := 10
+const MEDAL_PIN_SIZE := 28.0
+const MEDAL_GAP := 6
 const COL_DONE := Color(0.55, 0.95, 0.70)
+const COL_MEDAL_LOCKED := Color(0.32, 0.36, 0.48, 0.55)
+const COL_MEDAL_HIDDEN := Color(0.18, 0.21, 0.30, 0.65)
+const COL_MEDAL_RIBBON := Color(0.28, 0.68, 0.76, 0.85)
 
 var tracker: GoalTracker
 var player: Player
 var _box := VBoxContainer.new()
 var claim_buttons := {}  # task index -> its Claim button, while the board is shown
+var medal_pins: Array[Control] = []  # one pin control per medal on the shelf
 var _dirty := true
 var _shown_board := ""  # "open:picked task" the rows were built for
 
@@ -68,6 +75,7 @@ func _rebuild() -> void:
 		_box.remove_child(c)
 		c.queue_free()
 	claim_buttons.clear()
+	medal_pins.clear()
 	if player.board_open:
 		_rebuild_board()
 		return
@@ -90,6 +98,7 @@ func _rebuild() -> void:
 			_box.add_child(_goal_row(g))
 	if open > Goals.chapter_count():
 		_box.add_child(_wrapped("Every chapter is done. The colony is yours.", HINT_SIZE, MenuTheme.TEAL))
+	_add_medal_shelf()
 	_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
 
 
@@ -186,3 +195,52 @@ func _draw_tick(ci: Control, done: bool) -> void:
 	if done:
 		ci.draw_circle(c, 8.0, Color(COL_DONE, 0.25))
 		ci.draw_polyline(PackedVector2Array([c + Vector2(-4, 0), c + Vector2(-1, 3), c + Vector2(4, -3)]), COL_DONE, 2.0, true)
+
+
+func _add_medal_shelf() -> void:
+	var header := MenuTheme.label("MEDALS  ·  %d / %d" % [tracker.medal_count(), Medals.MEDALS.size()],
+		CHAPTER_SIZE, MenuTheme.SUN, 2, 0.3)
+	header.custom_minimum_size.x = WIDTH - PAD * 2.0
+	_box.add_child(header)
+	var grid := GridContainer.new()
+	grid.columns = MEDAL_COLS
+	grid.add_theme_constant_override("h_separation", MEDAL_GAP)
+	grid.add_theme_constant_override("v_separation", MEDAL_GAP)
+	for m: Dictionary in Medals.MEDALS:
+		var earned := tracker.is_medal_done(str(m.id))
+		var hidden := Medals.is_hidden(m)
+		var pin := Control.new()
+		pin.name = "Medal_" + str(m.id)
+		pin.custom_minimum_size = Vector2(MEDAL_PIN_SIZE, MEDAL_PIN_SIZE)
+		pin.mouse_filter = Control.MOUSE_FILTER_PASS
+		pin.tooltip_text = Medals.tooltip_for(m, earned)
+		pin.draw.connect(_draw_medal_pin.bind(pin, earned, hidden))
+		grid.add_child(pin)
+		medal_pins.append(pin)
+	_box.add_child(grid)
+
+
+func _draw_medal_pin(ci: Control, earned: bool, hidden: bool) -> void:
+	var c := Vector2(MEDAL_PIN_SIZE, MEDAL_PIN_SIZE) * 0.5
+	var r := MEDAL_PIN_SIZE * 0.36
+	if earned:
+		var ribbon_l := PackedVector2Array([c + Vector2(-4, r - 2), c + Vector2(-6, r + 4), c + Vector2(-1, r + 2)])
+		var ribbon_r := PackedVector2Array([c + Vector2(4, r - 2), c + Vector2(6, r + 4), c + Vector2(1, r + 2)])
+		ci.draw_colored_polygon(ribbon_l, COL_MEDAL_RIBBON)
+		ci.draw_colored_polygon(ribbon_r, COL_MEDAL_RIBBON)
+		ci.draw_circle(c, r, Color(MenuTheme.SUN, 0.95))
+		ci.draw_arc(c, r, 0.0, TAU, 24, Color(1.0, 0.94, 0.72), 1.5, true)
+		ci.draw_arc(c, r * 0.65, 0.0, TAU, 20, Color(0.55, 0.34, 0.10, 0.65), 1.0, true)
+		var star := PackedVector2Array([
+			c + Vector2(0, -4.5), c + Vector2(1.4, -1.4), c + Vector2(4.5, 0),
+			c + Vector2(1.4, 1.4), c + Vector2(0, 4.5), c + Vector2(-1.4, 1.4),
+			c + Vector2(-4.5, 0), c + Vector2(-1.4, -1.4),
+		])
+		ci.draw_colored_polygon(star, Color(0.32, 0.18, 0.04, 0.9))
+	elif hidden:
+		ci.draw_circle(c, r, COL_MEDAL_HIDDEN)
+		ci.draw_arc(c, r, 0.0, TAU, 20, Color(0.32, 0.36, 0.46, 0.45), 1.2, true)
+	else:
+		ci.draw_circle(c, r, Color(0.14, 0.17, 0.26, 0.7))
+		ci.draw_arc(c, r, 0.0, TAU, 20, COL_MEDAL_LOCKED, 1.4, true)
+		ci.draw_circle(c, r * 0.28, Color(0.38, 0.42, 0.54, 0.45))
