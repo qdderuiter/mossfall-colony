@@ -7,6 +7,7 @@ extends Node
 ## running=N places N running smelters beside the pod. meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
 ## colony=1 builds the reference colony. stress=1 does too and adds STRESS_COUNT trees and rocks round the player. For frame and load
 ## times pass --resolution 1920x1080 --disable-vsync and frames=600; the run waits WARMUP_FRAMES before sampling.
+## render_gpu_ms_avg close to frame_ms_avg means the GPU sets the frame rate; compare script cost with --headless --fixed-fps 60 then.
 ## tests/screenshot.gd calls PerfReport.collect() with perf=1 for the real Forward+ numbers (lavapipe).
 
 const MONITORS := {
@@ -85,6 +86,10 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var frames := maxi(1, int(args.get("frames", "10")))
 	var times := PackedFloat32Array()
+	var root := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(root, true)
+	var render_cpu := 0.0
+	var render_gpu := 0.0
 	var start := Time.get_ticks_usec()
 	var last := start
 	for i in frames:
@@ -92,9 +97,13 @@ func _ready() -> void:
 		var now := Time.get_ticks_usec()
 		times.append((now - last) / USEC_PER_MS)
 		last = now
+		render_cpu += RenderingServer.viewport_get_measured_render_time_cpu(root)
+		render_gpu += RenderingServer.viewport_get_measured_render_time_gpu(root)
 	var report := collect(main, (last - start) / USEC_PER_MS / frames)
 	times.sort()
 	report["frame_ms_p95"] = times[ceili(frames * FRAME_PERCENTILE) - 1]  # nearest-rank percentile
+	report["render_cpu_ms_avg"] = render_cpu / frames
+	report["render_gpu_ms_avg"] = render_gpu / frames
 	report["load_ms"] = load_ms
 	report["window"] = str(get_viewport().get_visible_rect().size)
 	if not batch.is_empty():
