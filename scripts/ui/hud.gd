@@ -1075,7 +1075,7 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	y += 24.0
 	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick · Space choose", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 14.0
-	_panel.draw_string(font, Vector2(x, y), "F +1 · Shift+F +10 · C crystal · X clears queue · Esc/B closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), "F +1 · Shift+F +10 · C crystal · X clear · Esc/B close", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]

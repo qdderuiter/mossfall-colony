@@ -147,9 +147,14 @@ func _test_goal_and_source(world: World, tracker: GoalTracker, m: Smelter) -> vo
 	m.storage.clear()
 	m.inputs.clear()
 	check(world.roll_tuning_crystal(false, false) == "", "ordinary deposits never drop tuning crystals")
+	seed(ROLL_SEED)
 	var valid_drops := true
+	var saw_drop := false
 	for _i in 40:
 		var d := world.roll_tuning_crystal(true, false)
-		if d != "" and not d in Items.CRYSTALS:
-			valid_drops = false
-	check(valid_drops, "meteor tuning crystal rolls return only valid crystal ids or empty")
+		if d != "":
+			if d in Items.CRYSTALS:
+				saw_drop = true
+			else:
+				valid_drops = false
+	check(valid_drops and saw_drop, "meteor tuning crystal rolls return valid crystal ids and drop at least one")

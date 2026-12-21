@@ -460,6 +460,8 @@ func _release_cast() -> void:
 
 
 func _process_normal(delta: float) -> void:
+	if panel_machine != null:
+		return
 	if Input.is_action_just_pressed(_prefix + "scan"):
 		trigger_scan()
 	if fishing.is_charging():
