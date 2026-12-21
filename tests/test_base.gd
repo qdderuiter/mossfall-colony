@@ -13,6 +13,7 @@ func check(cond: bool, what: String) -> void:
 
 
 const TEST_SAVE_DIR := "user://test_saves"
+const RUNNER_SETTINGS_PATH := TEST_SAVE_DIR + "/settings.cfg"
 const SELFTEST_ARG := "selftest=script_error"  # makes the run abort on purpose, see _test_script_error_fails_run
 const SELECTION_CHILD_ARG := "selftest=selection_child"  # marks a run started by the area= tests
 const AREA_HEADER := "Area: "  # printed before each area's checks
@@ -76,6 +77,10 @@ func _spot_near(world: World, id: String, near: Vector2i) -> Vector2i:
 func _clear_test_saves() -> void:
 	for slot in range(SaveSystem.AUTOSAVE, SaveSystem.SLOTS + 1):
 		SaveSystem.delete(slot)
+
+
+func _clear_test_settings() -> void:
+	DirAccess.remove_absolute(RUNNER_SETTINGS_PATH)  # no-op when absent
 
 
 func _click(at: Vector2) -> void:
