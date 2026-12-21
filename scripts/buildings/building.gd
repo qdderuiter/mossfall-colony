@@ -30,6 +30,7 @@ var tended_by: Settler = null  # the settler assigned to work here (see Colony.a
 var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is placed
 var request := {}  # {item, count}: ask drones to keep this many of an item here; {} = no request
 var drawn: Array[Dictionary] = []  # build cost taken from storage, so it can go back: {cell, item, count}
+var paint_color := ""  # normalized 6-digit hex without '#', or "" for the model's default accent (#244)
 var _hand_off_timer := 0.0
 var _shape: CollisionShape2D
 
@@ -134,6 +135,23 @@ func bonus_text() -> String:
 	return Buildings.zone_bonus_text(id, world.gen, cells())
 
 
+## True when this building has a custom paint colour applied.
+func has_paint() -> bool:
+	return paint_color != ""
+
+
+## The building's custom paint colour, or Color.WHITE when unset.
+func get_paint_color() -> Color:
+	return Color.from_string("#" + paint_color, Color.WHITE) if paint_color != "" else Color.WHITE
+
+
+## Sets this building's accent paint colour (hex string or "" to reset) and notifies views.
+func set_paint(hex: String) -> void:
+	paint_color = ModelLoader.normalize_paint_hex(hex)
+	if world != null:
+		world.building_painted.emit(self)
+
+
 ## The building as plain JSON-safe data (id, cell, rotation, storage and the subclass fields).
 ## Nothing in it points at a node, so a saved game can rebuild the building from it.
 func to_save() -> Dictionary:
@@ -145,6 +163,8 @@ func to_save() -> Dictionary:
 	if not drawn.is_empty():
 		d["drawn"] = drawn.map(func(s: Dictionary) -> Dictionary:
 			return {"cell": [s.cell.x, s.cell.y], "item": s.item, "count": s.count})
+	if paint_color != "":
+		d["paint"] = paint_color
 	d.merge(_save_fields())
 	return d
 
@@ -158,6 +178,10 @@ func from_save(d: Dictionary) -> void:
 	drawn.clear()
 	for s: Dictionary in d.get("drawn", []):
 		drawn.append({"cell": Vector2i(int(s.cell[0]), int(s.cell[1])), "item": str(s.item), "count": int(s.count)})
+	# World places the model before restoring its state, so refresh its live accent too.
+	var saved_paint := ModelLoader.normalize_paint_hex(d.get("paint", ""))
+	if saved_paint != paint_color:
+		set_paint(saved_paint)
 	_load_fields(d)
 
 
