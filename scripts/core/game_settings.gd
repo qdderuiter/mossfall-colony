@@ -119,6 +119,7 @@ static var chatter: bool = true  # show small speech bubbles above nearby settle
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
+static var seasons := true  # four seasons of 8 days (see Seasons); off keeps the lush look all year
 static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
 static var camera_zoom := 1.25:
 	set(value):
@@ -326,6 +327,7 @@ static func load_and_apply() -> void:
 			muted_alerts.append(id)
 		alert_chime = bool(cfg.get_value("alerts", "chime", alert_chime))
 		adjacent_handoff = bool(cfg.get_value("game", "adjacent_handoff", adjacent_handoff))
+		seasons = bool(cfg.get_value("game", "seasons", seasons))
 		buildings_placed = int(cfg.get_value("game", "buildings_placed", buildings_placed))
 		camera_zoom = float(cfg.get_value("camera", "zoom", camera_zoom))
 		camera_edge_pan = bool(cfg.get_value("camera", "edge_pan", camera_edge_pan))
@@ -389,6 +391,7 @@ static func save() -> void:
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
+	cfg.set_value("game", "seasons", seasons)
 	cfg.set_value("game", "buildings_placed", buildings_placed)
 	cfg.set_value("camera", "zoom", camera_zoom)
 	cfg.set_value("camera", "edge_pan", camera_edge_pan)
@@ -431,6 +434,7 @@ static func reset_defaults() -> void:
 	muted_alerts.clear()
 	alert_chime = false
 	adjacent_handoff = true
+	seasons = true
 	apply_graphics_preset(DEFAULT_PRESET, false, false)
 	apply()
 	save()

@@ -20,6 +20,7 @@ uniform float cloud_time = 0.0;  // game seconds (GameClock.elapsed), set by Ter
 uniform sampler2D height_tex : filter_linear, repeat_disable;  // metres, baked by TerrainView (one texel per cell centre)
 uniform float lift = 1.9;  // lights are dimmer on average than the 2D flat colours, so lift the ground to match
 
+uniform vec3 season_tint = vec3(1.0);  // colour multiplier of the season, white = the lush look; set by TerrainView.set_season_tint
 uniform float wetness = 0.0;  // 0..1 rain on the ground, set by TerrainView.set_wetness
 const float PUDDLE_SCALE = 0.8;  // noise cycles per cell, so a puddle spans about a cell
 const float PUDDLE_EDGE_LOW = 0.54;  // noise below this stays soil, above PUDDLE_EDGE_HIGH is open puddle
@@ -419,6 +420,7 @@ void fragment() {
 	float puddle = soaked * smoothstep(PUDDLE_EDGE_LOW, PUDDLE_EDGE_HIGH, fbm(cell * PUDDLE_SCALE + 57.0, 3));  // 57: its own noise patch
 	col *= 1.0 - SOAKED_DARKEN * soaked;
 	col = mix(col, col * PUDDLE_TINT, puddle);
+	col *= season_tint;
 	// the palette was authored as display colours; Godot 3D wants linear albedo
 	// beaches sit at 0.88 as a display colour, which blows out under a real sun: pull sand down
 	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * (1.0 - 0.5 * lw.a * (1.0 - is_water)) * mix(lift, 1.2, is_water);
