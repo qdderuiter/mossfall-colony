@@ -73,6 +73,8 @@ func sync_day() -> void:
 
 
 func speed() -> float:
+	if speed_index == 0:
+		return 0.0
 	if not _speed_overrides.is_empty():
 		var best := 0.0
 		for v: Variant in _speed_overrides.values():
@@ -94,6 +96,14 @@ func set_speed_override(mult: float, owner_id: int = 0) -> void:
 func clear_speed_override(owner_id: int = 0) -> bool:
 	_speed_overrides.erase(owner_id)
 	return _speed_overrides.is_empty()
+
+
+## Clears every temporary speed override and resets any player's sit fast-forward flag.
+func clear_speed_overrides() -> void:
+	_speed_overrides.clear()
+	for n: Node in get_tree().get_nodes_in_group("players"):
+		if n is Player:
+			(n as Player).sit_fast_forward = false
 
 
 ## True at speed 0 (the pause key, or the pause menu): nothing in the world may move.
@@ -149,7 +159,6 @@ func scaled(delta: float) -> float:
 
 
 func set_speed_index(i: int) -> void:
-	_speed_overrides.clear()
 	var prev := speed_index
 	var target := clampi(i, 0, SPEEDS.size() - 1)
 	if target > 0:
@@ -189,12 +198,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match event.keycode:
 			KEY_1:
+				clear_speed_overrides()
 				set_speed_index(1)
 				get_viewport().set_input_as_handled()
 			KEY_2:
+				clear_speed_overrides()
 				set_speed_index(2)
 				get_viewport().set_input_as_handled()
 			KEY_3:
+				clear_speed_overrides()
 				set_speed_index(3)
 				get_viewport().set_input_as_handled()
 

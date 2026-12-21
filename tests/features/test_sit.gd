@@ -73,6 +73,26 @@ func _test_sit() -> void:
 		and GameClock.speed_index == 2 and is_equal_approx(after_p2_stands, 2.0),
 		"co-op speed override stays 4x until the last seated player stands (both=%.1f p1_stood=%.1f p2_stood=%.1f p2_msg=%s)" % [both_speed, after_p1_stands, after_p2_stands, p2_dusk_msg])
 
+	# 2c. Event pause/resume while seated at dusk keeps 4x override and restores pre-sit speed only on last stand.
+	GameClock.set_speed_index(2)
+	_set_hour(1, 18.0)
+	bench.interact(p)
+	bench2.interact(p2)
+	GameClock.pause_for_event("Test event")
+	var paused_ok := GameClock.is_paused() and is_equal_approx(GameClock.speed(), 0.0)
+	GameClock.resume_from_pause()
+	var resumed_speed := GameClock.speed()
+	var resumed_flags := p.sit_fast_forward and p2.sit_fast_forward
+	p.stand()
+	var resumed_p1_stood := GameClock.speed()
+	p2.stand()
+	var resumed_p2_stood := GameClock.speed()
+	var resumed_idx := GameClock.speed_index
+	check(paused_ok and is_equal_approx(resumed_speed, Player.SIT_TIME_SCALE) and resumed_flags
+		and is_equal_approx(resumed_p1_stood, Player.SIT_TIME_SCALE)
+		and resumed_idx == 2 and is_equal_approx(resumed_p2_stood, 2.0),
+		"pause/resume keeps 4x override while seated until last stand (paused=%s resumed=%.1f flags=%s p1_stood=%.1f p2_stood=%.1f idx=%d)" % [paused_ok, resumed_speed, resumed_flags, resumed_p1_stood, resumed_p2_stood, resumed_idx])
+
 	# 3. Mood bonus (+1 social) applied once per hour and triggers a bark near settlers.
 	_set_hour(1, 12.0)
 	GameClock.set_speed_index(1)

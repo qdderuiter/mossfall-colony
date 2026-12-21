@@ -764,13 +764,13 @@ func _demo_base(main: Node) -> void:
 			world.place_building("beacon", spot)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
-	if args.get("sit", "0") == "1" and Buildings.DEFS.has("bench"):
+	if (args.get("sit", "0") == "1" or args.get("bench", "0") == "1") and Buildings.DEFS.has("bench"):
 		var bench_cell := _free_spot(world, "bench", world.cell_of(p.global_position))
 		if bench_cell != Vector2i(-1, -1):
 			var bench := world.place_building("bench", bench_cell)
 			p.global_position = world.center_of(bench_cell)
 			p.facing = Vector2.DOWN
-			if p.has_method("try_sit"):
+			if args.get("sit", "0") == "1" and p.has_method("try_sit"):
 				p.try_sit(bench)
 	if args.has("hotbar"):  # hotbar=id,id,...: recently placed buildings, newest first
 		var ids: PackedStringArray = args.hotbar.split(",")
