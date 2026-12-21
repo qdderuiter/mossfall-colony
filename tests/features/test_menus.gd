@@ -68,9 +68,11 @@ func _test_menus() -> void:
 		if video_tab.find_child(cname, true, false) == null:
 			missing_video_controls.append(cname)
 	check(missing_video_controls.is_empty(), "VIDEO tab exposes resolution, shadows, AA, preset, UI scale and all GameSettings rendering controls (missing=%s)" % [missing_video_controls])
-	# #569 AC3: Changing any graphics control sets graphics_preset to Custom.
+	# #569 AC3: Changing any control sets graphics_preset to Custom, as the presets do today.
 	var saved_preset := GameSettings.graphics_preset
+	var saved_res := GameSettings.resolution
 	var graphics_controls: Array[String] = [
+		"ResolutionOption",
 		"ShadowAtlasOption", "ShadowFilterOption", "ShadowModeOption",
 		"Msaa3DOption", "ScreenSpaceAAOption", "TaaToggle",
 		"RenderScaleSlider", "ScalingModeOption", "AnisoOption",
@@ -95,9 +97,10 @@ func _test_menus() -> void:
 			sl.value = sl.min_value if is_equal_approx(sl.value, sl.max_value) else sl.max_value
 		if GameSettings.graphics_preset != GameSettings.PRESET_CUSTOM:
 			custom_failed.append(cname)
+	GameSettings.resolution = saved_res
 	GameSettings.apply_graphics_preset(saved_preset if GameSettings.GRAPHICS_PRESETS.has(saved_preset) else GameSettings.DEFAULT_PRESET, true, false)
 	menu._settings_panel._sync_graphics_ui()
-	check(custom_failed.is_empty(), "changing any VIDEO graphics control sets graphics_preset to Custom (failed=%s)" % [custom_failed])
+	check(custom_failed.is_empty(), "changing any control sets graphics_preset to Custom (failed=%s)" % [custom_failed])
 	var ui_scale_slider: HSlider = video_tab.find_child("UiScaleSlider", true, false)
 	var ui_scale_label: Label = video_tab.find_child("UiScaleSliderValue", true, false)
 	var steps_ok := ui_scale_slider != null and is_equal_approx(ui_scale_slider.min_value, 0.8) and is_equal_approx(ui_scale_slider.max_value, 1.5) and is_equal_approx(ui_scale_slider.step, 0.1)
@@ -234,8 +237,6 @@ func _test_menus() -> void:
 		"pinned_recipes": GameSettings.pinned_recipes.duplicate(),
 	}
 	# #569 AC4: Existing saved settings (without display/resolution) load unchanged; resolution persists.
-	var orig_cfg_exists := FileAccess.file_exists(GameSettings.PATH)
-	var orig_cfg_bytes := FileAccess.get_file_as_bytes(GameSettings.PATH) if orig_cfg_exists else PackedByteArray()
 	var legacy_cfg := ConfigFile.new()
 	legacy_cfg.set_value("audio", "master_volume", 0.45)
 	legacy_cfg.set_value("display", "fullscreen", false)
@@ -246,7 +247,7 @@ func _test_menus() -> void:
 	legacy_cfg.set_value("ui", "machine_lamps", false)
 	legacy_cfg.set_value("graphics", "preset", "Medium")
 	legacy_cfg.set_value("graphics", "shadow_atlas_size", 2048)
-	legacy_cfg.save(GameSettings.PATH)
+	legacy_cfg.save(GameSettings.path)
 	GameSettings.resolution = Vector2i(1280, 720)
 	GameSettings.load_and_apply()
 	var legacy_ok := (
@@ -266,13 +267,6 @@ func _test_menus() -> void:
 	GameSettings.resolution = Vector2i(1280, 720)
 	GameSettings.load_and_apply()
 	legacy_ok = legacy_ok and GameSettings.resolution == Vector2i(1920, 1080)
-	if orig_cfg_exists:
-		var rf := FileAccess.open(GameSettings.PATH, FileAccess.WRITE)
-		if rf != null:
-			rf.store_buffer(orig_cfg_bytes)
-			rf.close()
-	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.PATH))
 	check(legacy_ok, "existing saved settings load unchanged and resolution persists (#569)")
 	GameSettings.master_volume = 0.25
 	GameSettings.music_volume = 0.25
@@ -288,7 +282,6 @@ func _test_menus() -> void:
 	GameSettings.ui_scale = 1.4
 	GameSettings.hint_text_size = GameSettings.HINT_TEXT_LARGE
 	GameSettings.pinned_recipes = ["iron_ingot"]
-	GameSettings.hint_text_size = GameSettings.HINT_TEXT_LARGE
 	GameSettings.muted_alerts = ["low_power"]
 	GameSettings.alert_chime = true
 	GameSettings.adjacent_handoff = false
@@ -327,7 +320,6 @@ func _test_menus() -> void:
 	GameSettings.ui_scale = snap.ui_scale
 	GameSettings.hint_text_size = snap.hint_text_size
 	GameSettings.pinned_recipes = snap.pinned_recipes
-	GameSettings.hint_text_size = snap.hint_text_size
 	GameSettings.muted_alerts = snap.muted_alerts
 	GameSettings.alert_chime = snap.alert_chime
 	GameSettings.adjacent_handoff = snap.adjacent_handoff

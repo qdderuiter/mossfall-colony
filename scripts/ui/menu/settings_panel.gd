@@ -136,10 +136,11 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	ctrl._add_option_row(video_content, "RESOLUTION", "ResolutionOption", res_items, GameSettings.resolution,
 		func(val: Variant) -> void:
 			GameSettings.resolution = val as Vector2i
+			GameSettings.graphics_preset = GameSettings.PRESET_CUSTOM
 			GameSettings.apply()
-			GameSettings.save(),
+			GameSettings.save()
+			ctrl._sync_graphics_ui(),
 		"Sets the windowed display resolution (applied when Fullscreen is off).")
-
 
 	var ui_scale_slider := ctrl._add_scale_slider(video_content, "UI SCALE", "UiScaleSlider",
 		GameSettings.UI_SCALE_MIN, GameSettings.UI_SCALE_MAX, GameSettings.UI_SCALE_STEP,
