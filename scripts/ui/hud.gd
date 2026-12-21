@@ -86,6 +86,7 @@ var colony_log: ColonyLog
 var settler_card: SettlerCard
 var work_panel: WorkPanel
 var deposit_list: DepositList
+var pinned_panel: PinnedRecipesPanel
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
 var minimap: Minimap
@@ -162,6 +163,9 @@ func _ready() -> void:
 	add_child(settler_card)
 	deposit_list = DepositList.new()
 	add_child(deposit_list)
+	pinned_panel = PinnedRecipesPanel.new()
+	pinned_panel.deposit_list = deposit_list
+	add_child(pinned_panel)
 	work_panel = WorkPanel.new()
 	add_child(work_panel)
 	fishing_hud = FishingHud.new()
@@ -276,6 +280,10 @@ func _build_weather_label() -> void:
 	recipe_book = RecipeBook.new()
 	recipe_book.set_anchors_preset(Control.PRESET_CENTER)
 	recipe_book.position = -RecipeBook.PANEL_SIZE * 0.5
+	recipe_book.pins_changed.connect(func() -> void:
+		if pinned_panel != null:
+			pinned_panel.refresh()
+	)
 	add_child(recipe_book)
 	_event_chip = Button.new()
 	_event_chip.name = "LastEventChip"
@@ -458,6 +466,8 @@ func set_goals(tracker: GoalTracker) -> void:
 	colony_log.set_tracker(tracker)
 	add_child(colony_log)
 	deposit_list.colony_log = colony_log
+	if pinned_panel != null:
+		pinned_panel.colony_log = colony_log
 	tracker.goal_done.connect(_on_goal_done)
 	tracker.medal_earned.connect(_on_medal_earned)
 
@@ -562,6 +572,10 @@ func add_player(p: Player) -> void:
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
 		deposit_list.world = p.world
+		if pinned_panel != null:
+			pinned_panel.player = p
+			pinned_panel.world = p.world
+			pinned_panel.refresh()
 		if minimap != null:
 			minimap.bind(p.world, p)
 		sfx = Sfx.new()
@@ -583,6 +597,8 @@ func add_player(p: Player) -> void:
 	menus.append(menu)
 	alert_strip.menus.append(menu)
 	deposit_list.menus.append(menu)
+	if pinned_panel != null:
+		pinned_panel.menus.append(menu)
 	_panel.queue_redraw()
 
 
@@ -596,6 +612,8 @@ func remove_player(p: Player) -> void:
 	bars.remove_at(i)
 	alert_strip.menus.erase(menus[i])
 	deposit_list.menus.erase(menus[i])
+	if pinned_panel != null:
+		pinned_panel.menus.erase(menus[i])
 	menus[i].queue_free()
 	menus.remove_at(i)
 	fishing_hud.players.erase(p)
