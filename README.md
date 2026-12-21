@@ -54,6 +54,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
 | Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) | same |
 | Open or close the colony log (goals, hints, rewards and the 30-medal shelf; the next goal shows top left) | L | same |
+| Mailbox beside the crash pod (a postcard from orbit arrives every few days; its red flag is up while mail is unread): face it and use to read; arrows step between postcards, use claims the enclosed parcel, build or demolish closes. The colony log has a Letters tab to reread them | Space or E, arrows, Space or E, B or X | Enter, arrows, Enter, B or X |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
 | Bulletin board by the crash pod: read the daily tasks, pick one and claim its reward (or click Claim). Build or remove, L or Esc closes. Player 2 claims everything that is done | Space or E, W/S, Space | Enter |
 | Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G | same |
