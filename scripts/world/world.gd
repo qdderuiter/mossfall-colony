@@ -20,6 +20,8 @@ signal item_seen(item: String)
 signal fish_discovered(item: String)
 ## A wild plant was picked by hand (hook for a field journal).
 signal plant_foraged(item: String)
+## A hidden find was collected: `kind` is its Finds kind id (hook for the journal #202 and medals).
+signal find_collected(kind: String)
 ## A machine finished a batch: `n` of `item` went to its output.
 signal item_made(item: String, n: int)
 ## Something happened that the colony log may be waiting for (see GoalTracker.note).
@@ -91,6 +93,7 @@ var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the 
 var colony := Colony.new()
 var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
+var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
 var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
@@ -123,6 +126,7 @@ func build(p_gen: WorldGen) -> void:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
 	forage.setup(self)
+	finds.setup(self)
 	forestry.setup(self)
 	fauna.setup(self)
 
@@ -311,6 +315,14 @@ func pick_plant(cell: Vector2i) -> String:
 	return item
 
 
+## Collects the hidden find at `cell` once. Returns its kind, or "" when there is nothing to collect.
+func collect_find(cell: Vector2i) -> String:
+	var kind := finds.collect(cell)
+	if kind != "":
+		find_collected.emit(kind)
+	return kind
+
+
 ## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power,
 ## the settlers, changed deposits, loose pickups and the colony log. Zones and logistics jobs are rebuilt from the
 ## seed and the buildings, not saved.
@@ -328,7 +340,7 @@ func snapshot() -> Dictionary:
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
@@ -491,6 +503,7 @@ func restore(d: Dictionary) -> void:
 	_restore_meteors(d.get("weather", {}).get("meteors", []))
 	_restore_craters(d.get("weather", {}).get("craters", []))
 	forage.from_save(d.get("forage", []))  # older saves have none: all plants are fresh
+	finds.from_save(d.get("finds", []))  # older saves have none: every find is still hidden
 	forestry.from_save(d.get("forestry", {}))
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
