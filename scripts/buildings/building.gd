@@ -178,7 +178,10 @@ func from_save(d: Dictionary) -> void:
 	drawn.clear()
 	for s: Dictionary in d.get("drawn", []):
 		drawn.append({"cell": Vector2i(int(s.cell[0]), int(s.cell[1])), "item": str(s.item), "count": int(s.count)})
-	paint_color = ModelLoader.normalize_paint_hex(d.get("paint", ""))
+	# World places the model before restoring its state, so refresh its live accent too.
+	var saved_paint := ModelLoader.normalize_paint_hex(d.get("paint", ""))
+	if saved_paint != paint_color:
+		set_paint(saved_paint)
 	_load_fields(d)
 
 

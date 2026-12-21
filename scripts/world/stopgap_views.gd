@@ -675,21 +675,21 @@ func _on_building_placed(b: Building) -> void:
 	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
 	_buildings[b] = m
 	_collect_effects(b, m)
-	_apply_building_paint(b, m)
+	if b.has_paint():
+		_on_building_painted(b)
 	if b.id == "crash_pod":
 		_place_colony_banner(b)
 
 
 func _on_building_painted(b: Building) -> void:
 	var m: Node3D = _buildings.get(b)
-	_apply_building_paint(b, m)
-
-
-static func _apply_building_paint(b: Building, m: Node3D) -> void:
 	if m == null:
 		return
-	if b.paint_color != "":
+	if b.has_paint():
 		ModelLoader.paint_materials(m, b.get_paint_color())
+	elif Buildings.def(b.id).has("tint"):
+		# Tier colours are overrides too. Rebuild them from the shared base mesh.
+		_tint_model(m, Buildings.def(b.id).tint)
 	else:
 		ModelLoader.clear_paint_materials(m)
 
