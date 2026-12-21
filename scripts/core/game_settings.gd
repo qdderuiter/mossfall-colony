@@ -2,6 +2,7 @@ class_name GameSettings
 ## Player settings, saved to user://settings.cfg and applied on startup.
 
 const PATH := "user://settings.cfg"
+const MAX_PINNED_RECIPES := 3
 const BUS_MASTER := "Master"
 const BUS_MUSIC := "Music"
 const BUS_AMBIENCE := "Ambience"
@@ -105,6 +106,7 @@ const GRAPHICS_PRESETS: Dictionary = {
 	},
 }
 
+static var path: String = PATH  # overridden by tests so real settings.cfg is never touched
 static var master_volume: float = 0.8
 static var music_volume: float = 0.7
 static var ambience_volume: float = 0.8
@@ -116,6 +118,7 @@ static var show_fps: bool = false  # F3 FPS and frame-time readout
 static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
 static var machine_lamps: bool = true  # show status lamps above nearby machines
 static var chatter: bool = true  # show small speech bubbles above nearby settlers
+static var pinned_recipes: Array[String] = []  # up to MAX_PINNED_RECIPES recipe ids pinned to the HUD checklist
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
@@ -310,7 +313,7 @@ static func _apply_bus(bus_name: String, linear: float) -> void:
 
 static func load_and_apply() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) == OK:
+	if cfg.load(path) == OK:
 		master_volume = clampf(float(cfg.get_value("audio", "master_volume", master_volume)), 0.0, 1.0)
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 		ambience_volume = clampf(float(cfg.get_value("audio", "ambience_volume", ambience_volume)), 0.0, 1.0)
@@ -322,6 +325,7 @@ static func load_and_apply() -> void:
 		floating_numbers = bool(cfg.get_value("ui", "floating_numbers", floating_numbers))
 		machine_lamps = bool(cfg.get_value("ui", "machine_lamps", machine_lamps))
 		chatter = bool(cfg.get_value("ui", "chatter", chatter))
+		set_pinned_recipes(_packed_to_strings(cfg.get_value("ui", "pinned_recipes", PackedStringArray())), false)
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
@@ -388,6 +392,7 @@ static func save() -> void:
 	cfg.set_value("ui", "floating_numbers", floating_numbers)
 	cfg.set_value("ui", "machine_lamps", machine_lamps)
 	cfg.set_value("ui", "chatter", chatter)
+	cfg.set_value("ui", "pinned_recipes", PackedStringArray(pinned_recipes))
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
@@ -415,7 +420,55 @@ static func save() -> void:
 	cfg.set_value("graphics", "scatter_density", scatter_density)
 	cfg.set_value("graphics", "particle_density", particle_density)
 	cfg.set_value("graphics", "fps_cap", fps_cap)
-	cfg.save(PATH)
+	cfg.save(path)
+
+
+## True when `id` is currently in the pinned recipe checklist.
+static func is_recipe_pinned(id: String) -> bool:
+	return id in pinned_recipes
+
+
+## Toggles `id` in `pinned_recipes` (capped at MAX_PINNED_RECIPES).
+## Returns true when toggled, false when the cap prevented adding a new pin.
+static func toggle_pinned_recipe(id: String, should_save := true) -> bool:
+	if id == "":
+		return false
+	if id in pinned_recipes:
+		pinned_recipes.erase(id)
+		if should_save:
+			save()
+		return true
+	if pinned_recipes.size() >= MAX_PINNED_RECIPES:
+		return false
+	pinned_recipes.append(id)
+	if should_save:
+		save()
+	return true
+
+
+## Replaces `pinned_recipes` with a deduplicated slice of at most MAX_PINNED_RECIPES ids.
+static func set_pinned_recipes(ids: Array[String], should_save := true) -> void:
+	var next: Array[String] = []
+	for id: String in ids:
+		if id == "" or id in next:
+			continue
+		next.append(id)
+		if next.size() >= MAX_PINNED_RECIPES:
+			break
+	pinned_recipes = next
+	if should_save:
+		save()
+
+
+static func _packed_to_strings(raw: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if raw is PackedStringArray:
+		for s: String in raw:
+			out.append(s)
+	elif raw is Array:
+		for v: Variant in raw:
+			out.append(String(v))
+	return out
 
 
 ## Restores player-facing settings to their default values, preserving internal progress counters.
@@ -431,6 +484,7 @@ static func reset_defaults() -> void:
 	floating_numbers = true
 	machine_lamps = true
 	chatter = true
+	pinned_recipes.clear()
 	muted_alerts.clear()
 	alert_chime = false
 	adjacent_handoff = true
