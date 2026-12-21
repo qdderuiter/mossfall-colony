@@ -55,7 +55,7 @@ func setup(p_world: World) -> void:
 
 
 func _process(delta: float) -> void:
-	if world == null:
+	if world == null or world.mirror_mode:
 		return
 	if not GameClock.is_paused():
 		_poll += delta
@@ -197,7 +197,7 @@ func _on_mined(_cell: Vector2i, item: String) -> void:
 
 func _on_made(item: String, n: int) -> void:
 	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "make", item), n)
-	if paused:
+	if paused or world.mirror_mode:
 		return
 	# "Made N in one day": the best total over a sliding game day (counted by `Stats`), kept as the goal's counter.
 	var total := world.stats.made_within(item, GameClock.DAY_LENGTH) if world.stats != null else 0
@@ -235,7 +235,7 @@ func _on_fish_discovered(_item: String) -> void:
 
 ## Adds `n` to the counter of every unfinished goal or medal whose check `match_check` accepts.
 func _count_where(match_check: Callable, n: int) -> void:
-	if paused:
+	if paused or world.mirror_mode:
 		return
 	for g in Goals.GOALS:
 		if not done.has(g.id) and match_check.call(g.check):
@@ -316,7 +316,7 @@ func _built(ids: Array) -> int:
 
 ## Finishes every goal of the open chapter that is met, and checks every unearned medal.
 func refresh() -> void:
-	if world == null or paused:
+	if world == null or paused or world.mirror_mode:
 		return
 	var any := false
 	var again := true

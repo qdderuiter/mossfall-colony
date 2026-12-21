@@ -400,6 +400,8 @@ func spin_speed(_node_name: String) -> float:
 
 
 func _process(delta: float) -> void:
+	if world != null and world.mirror_mode:
+		return
 	var dt := GameClock.scaled(delta)
 	_tick(dt)
 	hand_off(dt)

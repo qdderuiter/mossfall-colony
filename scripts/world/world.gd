@@ -72,6 +72,8 @@ const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3),
 
 @export var objects_parent: Node2D  # y-sorted node shared with players
 
+## A client mirror draws host state without advancing the colony or writing saves.
+var mirror_mode: bool = false
 var gen: WorldGen
 var terrain: TileMapLayer
 var terrain_view: TerrainView
@@ -213,14 +215,15 @@ func hit_deposit(cell: Vector2i) -> String:
 		return ""
 	var item: String = Items.DEPOSITS[d.type].item
 	d.hits -= 1
-	deposit_mined.emit(cell, item)
+	if not mirror_mode:
+		deposit_mined.emit(cell, item)
 	if d.hits <= 0:
 		gen.deposits.erase(cell)
 		_erase_resource(cell)
 		terrain_view.update_deposit(cell)
-		if d.get("meteor", false):
+		if not mirror_mode and d.get("meteor", false):
 			goal_event.emit("meteor_mined", 1)
-		if Items.is_tree(d.type):
+		if not mirror_mode and Items.is_tree(d.type):
 			forestry.fell(cell)
 		deposit_depleted.emit(cell)
 	return item
@@ -251,16 +254,17 @@ func remove_tree(cell: Vector2i) -> void:
 
 
 func _process(delta: float) -> void:
-	power.update(buildings.values(), GameClock.scaled(delta))
-	colony.update()
-	forage.update()
-	forestry.update(GameClock.scaled(delta))
-	fauna.step(GameClock.scaled(delta), get_tree().get_nodes_in_group("players"))
-	daily.update()
-	letters.update()
-	_track_weather()
-	_track_fall(delta)
-	_track_rain()
+	if not mirror_mode:
+		power.update(buildings.values(), GameClock.scaled(delta))
+		colony.update()
+		forage.update()
+		forestry.update(GameClock.scaled(delta))
+		fauna.step(GameClock.scaled(delta), get_tree().get_nodes_in_group("players"))
+		daily.update()
+		letters.update()
+		_track_weather()
+		_track_fall(delta)
+		_track_rain()
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
@@ -276,6 +280,7 @@ func give_items(items: Dictionary) -> void:
 			left = pod.storage.add(item, left)
 		for i in left:
 			var p := preload("res://scripts/world/pickup.gd").new()
+			p.world = self
 			p.item_id = item
 			var parent := objects_parent if objects_parent else self
 			parent.add_child(p)
@@ -609,6 +614,7 @@ func _restore_pickups(list: Array) -> void:
 	var parent := objects_parent if objects_parent else self
 	for pd: Dictionary in list:
 		var p := preload("res://scripts/world/pickup.gd").new()
+		p.world = self
 		p.item_id = str(pd.item)
 		p.position = parent.to_local(Vector2(float(pd.x), float(pd.y)))
 		parent.add_child(p)

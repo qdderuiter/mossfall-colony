@@ -15,6 +15,7 @@ const FLY_SPEED := 520.0  # magnet flight speed toward the player (px/s)
 const COLLECT_DIST := 14.0  # distance (px) at which a magnetised pickup enters inventory
 
 var item_id := ""
+var world: World
 var height := 0.0  # current pop height above ground in logic px
 var age := 0.0  # game seconds elapsed since spawn
 var magnet_target: Player = null
@@ -58,7 +59,7 @@ func _physics_process(delta: float) -> void:
 
 ## Advances the pop arc and magnet flight by `dt` game seconds.
 func step(dt: float) -> void:
-	if dt <= 0.0:
+	if dt <= 0.0 or (world != null and world.mirror_mode):
 		return
 	var prev_age := age
 	age += dt

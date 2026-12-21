@@ -58,6 +58,8 @@ static func hour_seconds() -> float:
 
 ## `n` of `item` was produced (a machine batch, a drill or extractor item).
 func record_made(item: String, n := 1) -> void:
+	if world != null and world.mirror_mode:
+		return
 	_made_now[item] = int(_made_now.get(item, 0)) + n
 	var now := GameClock.elapsed
 	_recent.append([now, item, n])
@@ -67,6 +69,8 @@ func record_made(item: String, n := 1) -> void:
 
 ## `n` of `item` was used up (a machine batch's inputs).
 func record_used(item: String, n := 1) -> void:
+	if world != null and world.mirror_mode:
+		return
 	_used_now[item] = int(_used_now.get(item, 0)) + n
 
 
@@ -88,7 +92,7 @@ func _process(_delta: float) -> void:
 
 ## Pushes one sample for every game hour that has passed since the last call.
 func update() -> void:
-	if world == null:
+	if world == null or world.mirror_mode:
 		return
 	var hour := int(floorf(GameClock.absolute_hours()))
 	if _hour < 0:
