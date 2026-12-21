@@ -54,6 +54,14 @@ func _draw() -> void:
 	draw_string(MenuTheme.font(4), Vector2(0, REST_TOP + 28.0), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, Color(MenuTheme.SUN, 0.9 * dim))
 	var art := Rect2(ART_MARGIN, REST_TOP + ART_TOP, size.x - ART_MARGIN * 2.0, ART_HEIGHT)
 	ColonyArt.draw(self, art, info.minutes, info.buildings, info.settlers)
+	var colony_name := str(info.get("colony_name", ColonyIdentity.DEFAULT_NAME))
+	var colony_emblem := int(info.get("colony_emblem", 0))
+	var colony_palette := int(info.get("colony_palette", 0))
+	var strip := Rect2(art.position + Vector2(6.0, 6.0), Vector2(art.size.x - 12.0, 26.0))
+	MenuTheme.draw_gradient_box(self, strip, 6.0, Color(MenuTheme.DEEP, 0.84), Color(MenuTheme.DEEP, 0.72))
+	ColonyIdentity.draw_flag(self, Rect2(strip.position + Vector2(5.0, 4.0), Vector2(26.0, 18.0)), colony_emblem, colony_palette)
+	draw_string(MenuTheme.font(3, 0.2), Vector2(strip.position.x + 37.0, strip.position.y + 18.0),
+		colony_name, HORIZONTAL_ALIGNMENT_LEFT, strip.size.x - 42.0, 13, Color(Color.WHITE, dim))
 	var y := art.end.y + 34.0
 	draw_string(MenuTheme.font(3, 0.5), Vector2(ART_MARGIN + 4.0, y), "DAY %d" % info.day, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(Color.WHITE, dim))
 	draw_string(MenuTheme.font(2, 0.3), Vector2(size.x - ART_MARGIN - 4.0 - 80.0, y), "%02d:%02d" % [info.minutes / 60, info.minutes % 60], HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 19, Color(MenuTheme.SUN, dim))
