@@ -17,15 +17,45 @@ const MIN_CADENCE := 0.3  # keep the last step moving during the blend
 const PICK_PREFIX := "pick_"
 const EMIT_PREFIX := "emit_"
 const FOG_LAMP_BOOST := 1.5  # extra share of emission lamps get in full fog, so they glow through it
+const EFFECT_EASE_SECONDS := 0.5  # machine spin and glow ease in/out duration (#363)
 const ANIM_PREFIX := "anim_"
+const STEAM_MAX_PER_MACHINE := 6  # max pooled puffs per running smelter (#364)
+const STEAM_POOL_MAX := 180  # shared MultiMesh pool (30 machines x 6 puffs)
+const STEAM_CHIMNEY_LOCAL := Vector3(0.42, 1.38, -0.07)  # just above smelter.glb chimney_lip
+const STEAM_LIFETIME := 1.6  # seconds per puff
+const STEAM_RISE_SPEED := 0.9  # metres per second
+const STEAM_DRIFT_M := 0.22  # gentle lateral drift over puff lifetime
+const STEAM_START_R := 0.08  # initial puff radius (m)
+const STEAM_END_R := 0.28  # expanded puff radius (m)
+const STEAM_COLOR := Color(0.92, 0.94, 0.96, 0.72)
 const FLOAT_R_M := 0.09  # radius (m) of the fishing float
 const FLOAT_Y_M := 0.08  # float centre height (m) above the water while it waits
 const FLOAT_BOB_M := 0.025  # how far (m) it bobs up and down
 const FLOAT_BOB_RATE := 3.0  # bob speed (radians per second)
 const FLOAT_DIP_M := 0.09  # how far (m) it drops while a fish bites
 const FLOAT_COLOR := Color(0.93, 0.36, 0.24)
+const SCANNER_POS := Vector3(-0.26, 0.78, 0.34)  # handheld stopgap scanner offset in colonist local space
+const SCANNER_TILT := -0.32  # radians tilted slightly upward so the glowing screen reads from the camera
+const SCANNER_BODY_SIZE := Vector3(0.14, 0.055, 0.19)  # housing dimensions (m)
+const SCANNER_BODY_ROUGHNESS := 0.45  # housing surface roughness
+const SCANNER_SCREEN_SIZE := Vector3(0.10, 0.015, 0.11)  # sonar screen dimensions (m)
+const SCANNER_SCREEN_OFFSET := Vector3(0.0, 0.026, -0.01)  # screen offset on top of housing (m)
+const SCANNER_LENS_R_M := 0.042  # front sensor / focus lens ring radius (m)
+const SCANNER_LENS_H_M := 0.03  # front sensor ring thickness (m)
+const SCANNER_LENS_OFFSET := Vector3(0.0, 0.005, 0.105)  # front lens offset (m)
+const SCANNER_PRONG_SIZE := Vector3(0.018, 0.018, 0.08)  # twin sensor prong dimensions (m)
+const SCANNER_PRONG_OFFSET := Vector3(0.055, 0.01, 0.11)  # prong offset from centreline (m)
+const SCANNER_PRONG_YAW := 0.22  # outward prong splay angle (radians)
+const SCANNER_EMIT_ACTIVE := 2.6  # screen emission while a pulse ring is sweeping
+const SCANNER_EMIT_IDLE := 1.1  # screen emission at rest
+const SCANNER_LENS_EMIT_ACTIVE := 2.4  # front lens emission during a sweep
+const SCANNER_LENS_EMIT_UPGRADED := 1.5  # front lens emission at rest once upgraded
+const SCANNER_LENS_EMIT_BASE := 0.9  # front lens emission at rest before upgrade
+const SCANNER_BODY_COLOR := Color(0.18, 0.27, 0.33)
+const SCANNER_SCREEN_COLOR := Color(0.28, 0.94, 0.88)
+const SCANNER_LENS_COLOR := Color(0.60, 0.90, 1.00)
 const DRONE_ALT_M := 2.4  # height (m) drones fly above the ground
-const DRONE_ROTOR_SPEED := 2.5 * TAU  # radians per game second, slow enough to read at 5x
+const DRONE_ROTOR_SPEED := 2.5 * TAU  # radians per game second, slow enough to read cleanly
 const CARGO_R_M := 0.12  # radius (m) of the cargo ball under a drone
 const RING_Y_M := 0.15  # height (m) of the hub range outline above the ground
 const RING_W_M := 0.1  # line width (m) of the range outline
@@ -85,6 +115,13 @@ const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
 const ROCK_PALETTE_SHIFT := 16  # Fold the high byte into the low bits to vary nearby boulder colours.
 const PROP_CHUNK := 64  # cells per side of a batch: the deposit models and clumps of one chunk share MultiMeshes (few per model, so big batches cost little)
 
+const BANNER_OFFSET_PX := Vector2(88.0, 26.0)  # beside the crash pod, clear of its hull (#245)
+const BANNER_POLE_H := 2.35  # height (m) of the colony banner pole
+const BANNER_POLE_R := 0.045  # radius (m) of the banner pole
+const BANNER_CLOTH_SIZE := Vector2(0.76, 1.12)  # width x height (m) of the hanging banner cloth
+const BANNER_BASE_COLOR := Color(0.16, 0.19, 0.23)
+const BANNER_METAL_COLOR := Color(0.58, 0.62, 0.66)
+
 var world: World
 var terrain: TerrainView
 var _props: Dictionary = {}  # Vector2i -> Sprite3D: deposits without a model (trees)
@@ -94,20 +131,29 @@ var _batches := {}  # Vector2i chunk -> Array of MultiMeshInstance3D (one per mo
 var _batch_cells := {}  # Vector2i chunk -> {cell: true} for the cells in that chunk with a model or clump
 var _dirty_chunks := {}  # Vector2i chunk -> true, rebuilt by _flush_chunks
 var _bulk := false  # true while setup runs: chunks are built once at the end
+var _ranges: DroneRangeView  # tints machines inside drone range; told when a model node is replaced
 var _prop_meshes := {}  # model path -> Mesh (the one mesh of a deposit model, shared by every instance)
+var _view_ppm := 0.0  # screen pixels per metre of ground, 0 until a camera was seen (every model stays near)
+var _view_fwd := Vector3.FORWARD  # ground direction the camera looks along
+var _building_lods := {}  # Building -> {near_path, far_path, group, size, is_far}: machines that have a far mesh (#351)
 var _clump_mesh: ArrayMesh  # shared by every clump, built on first use
 var _clump_mats: Array[StandardMaterial3D] = []  # one shared material per colour variant
 var _buildings := {}  # Building -> Node3D
-var _glows := {}  # Building -> Array of {mat, base, name, last}: emit_* materials this building drives
-var _spinners := {}  # Building -> Array of {node, name}: anim_* nodes this building turns
+var _glows := {}  # Building -> Array of {mat, base, name, cur, target, span, last}: emit_* materials this building drives
+var _spinners := {}  # Building -> Array of {node, name, cur, rate}: anim_* nodes this building turns
+var _steams := {}  # Smelter -> Array[Dictionary]: pooled puff states (<= STEAM_MAX_PER_MACHINE each)
+var _steam_mmi: MultiMeshInstance3D = null
+var _steam_mm: MultiMesh = null
 var _settlers := {}  # Settler -> {model, anim}
-var _players := {}  # Player -> {model, picks, anim, motion}
+var _players := {}  # Player -> {model, picks, anim, motion, ghost}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
 var _buddies := {}  # Player -> Node3D: the buddy bot
 var yard: ColonyYard  # the shared soil under all buildings
 var _tint := -1.0
 var _drones := {}  # Drone -> {node, rotors, ball, cargo_id}
 var _rings := {}  # hub Building -> Node3D (range outline)
+var _banner: Node3D = null  # procedural colony banner beside the crash pod (#245)
+var _banner_cloth_mat: StandardMaterial3D = null
 
 
 func setup(p_world: World, p_terrain: TerrainView) -> void:
@@ -135,9 +181,10 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
 	world.building_upgraded.connect(_on_building_placed)  # then add the new one
-	var ranges := DroneRangeView.new()  # after the connects above, so it sees each new model
-	add_child(ranges)
-	ranges.setup(world, terrain, _buildings)
+	world.colony_identity_changed.connect(_refresh_colony_banner)
+	_ranges = DroneRangeView.new()  # after the connects above, so it sees each new model
+	add_child(_ranges)
+	_ranges.setup(world, terrain, _buildings)
 
 
 ## Creates, moves or removes the prop for one cell to match the logic. Deposits are lit glTF models
@@ -252,7 +299,15 @@ func _set_model(cell: Vector2i, path: String) -> void:
 	var uniform := MODEL_SIZE_SCALE[clampi(size, 0, MODEL_SIZE_SCALE.size() - 1)] \
 		* (1.0 + (float((h >> 14) % 9) / 8.0 - 0.5) * 2.0 * MODEL_SCALE_JITTER)
 	var basis := Basis(Vector3.UP, float((h >> 6) % 360) * TAU / 360.0).scaled(Vector3.ONE * uniform)
-	_models[cell] = {"path": path, "xf": Transform3D(basis, Space.to_3d(px, _footprint_ground(px) - MODEL_SINK_M))}
+	var near_mesh := _prop_mesh(path)
+	var rec := {"path": path, "xf": Transform3D(basis, Space.to_3d(px, _footprint_ground(px) - MODEL_SINK_M)),
+		"far_path": LodRule.far_path(path) if near_mesh != null else "", "far": false}
+	if rec.far_path != "":
+		rec.group = LodRule.group_of(path)
+		rec.size = near_mesh.get_aabb().size
+		rec.k = Space.screen_px(rec.size, basis, 1.0, _view_fwd)
+		rec.far = _view_ppm > 0.0 and LodRule.next_far(rec.group, float(rec.k) * _view_ppm, false)
+	_models[cell] = rec
 	_list_cell(cell, chunk)
 	_mark_dirty(chunk)
 
@@ -281,7 +336,9 @@ func _mark_dirty(chunk: Vector2i) -> void:
 func _flush_chunks() -> void:
 	for chunk: Vector2i in _dirty_chunks:
 		_build_batches(chunk)
-	_dirty_chunks.clear()
+	if not _dirty_chunks.is_empty():
+		_dirty_chunks.clear()
+		_drop_unused_far_meshes()  # an instance may have left the far tier or been mined out
 
 
 func _build_batches(chunk: Vector2i) -> void:
@@ -292,7 +349,7 @@ func _build_batches(chunk: Vector2i) -> void:
 	var cells: Dictionary = _batch_cells.get(chunk, {})
 	for cell: Vector2i in cells:
 		if _models.has(cell):
-			var path: String = _models[cell].path
+			var path: String = _models[cell].far_path if _models[cell].far else _models[cell].path
 			if not by_model.has(path):
 				by_model[path] = []
 			by_model[path].append(_models[cell].xf)
@@ -304,6 +361,8 @@ func _build_batches(chunk: Vector2i) -> void:
 	var made: Array[MultiMeshInstance3D] = []
 	for path: String in by_model:
 		var mesh := _prop_mesh(path)
+		if mesh == null and path.get_file().get_basename().ends_with(LodRule.FAR_SUFFIX):
+			mesh = _prop_mesh(path.replace(LodRule.FAR_SUFFIX, ""))  # a far file without a mesh: keep the near one
 		if mesh != null:
 			made.append(_make_batch("Props_%d_%d_%s" % [chunk.x, chunk.y, path.get_file().get_basename()], mesh, by_model[path]))
 	for m: int in by_clump:
@@ -311,6 +370,69 @@ func _build_batches(chunk: Vector2i) -> void:
 		mmi.material_override = _clump_mats[m]
 		made.append(mmi)
 	_batches[chunk] = made
+
+
+## Re-reads the camera scale once a frame. Nothing is re-checked while the zoom and yaw stay put, so a paused
+## world keeps its tiers until the player zooms (#343).
+func _follow_camera() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		set_view(Space.px_per_metre(cam), LodRule.view_forward(cam))
+
+
+## Tells the views how big a metre of ground is on screen (`px_per_m`) and where the camera looks (`forward`),
+## then moves every plant, rock and machine to the tier that size asks for. A no-op when the view barely changed.
+func set_view(px_per_m: float, forward: Vector3) -> void:
+	var turned := _view_fwd.angle_to(forward) > LodRule.MIN_VIEW_CHANGE
+	var zoomed := absf(px_per_m - _view_ppm) > _view_ppm * LodRule.MIN_VIEW_CHANGE
+	if not turned and not zoomed:
+		return
+	_view_ppm = px_per_m
+	_view_fwd = forward
+	for cell: Vector2i in _models:
+		var rec: Dictionary = _models[cell]
+		if rec.far_path == "":
+			continue
+		if turned:
+			rec.k = Space.screen_px(rec.size, (rec.xf as Transform3D).basis, 1.0, forward)
+		var far := LodRule.next_far(rec.group, float(rec.k) * px_per_m, rec.far)
+		if far != rec.far:
+			rec.far = far
+			_dirty_chunks[_chunk_of(cell)] = true
+	_flush_chunks()
+	for b: Building in _building_lods.keys():
+		if _buildings.has(b):
+			_retier_building(b)
+
+
+## Far meshes stay loaded only while an instance uses them: loading every far scene up front costs 40.5 MiB of textures.
+func _drop_unused_far_meshes() -> void:
+	var used := {}
+	for rec: Dictionary in _models.values():
+		if rec.far:
+			used[rec.far_path] = true
+	for path: String in _prop_meshes.keys():
+		if path.get_file().get_basename().ends_with(LodRule.FAR_SUFFIX) and not used.has(path):
+			_prop_meshes.erase(path)
+
+
+## True if the deposit model in `cell` currently draws its far mesh (for tests).
+func is_far_prop(cell: Vector2i) -> bool:
+	return _models.has(cell) and _models[cell].far
+
+
+## True if the machine `b` currently shows its far model (for tests).
+func is_far_building(b: Building) -> bool:
+	return _building_lods.has(b) and _building_lods[b].is_far
+
+
+## Number of far deposit meshes held in memory (for tests and the perf report).
+func far_mesh_count() -> int:
+	var total := 0
+	for path: String in _prop_meshes:
+		if path.get_file().get_basename().ends_with(LodRule.FAR_SUFFIX):
+			total += 1
+	return total
 
 
 func _make_batch(batch_name: String, mesh: Mesh, list: Array) -> MultiMeshInstance3D:
@@ -524,11 +646,27 @@ func add_player(p: Player) -> void:
 		if mi.name.begins_with(PICK_PREFIX):
 			picks.append(mi)
 	add_child(m)
+	var tool := _make_scanner_device()
+	m.add_child(tool.root)
 	add_xray(m, p.accent_color, 1.0)
-	_players[p] = {"model": m, "picks": picks, "anim": ap, "motion": PlayerMotion.new()}
+	_players[p] = {"model": m, "picks": picks, "anim": ap, "motion": PlayerMotion.new(), "scanner_tool": tool}
 	var ghost := BuildGhost.new()
 	add_child(ghost)
 	ghost.setup(p, world, terrain)
+	_players[p].ghost = ghost
+
+
+## Removes the model and build ghost of a player who left the run (local co-op).
+func remove_player(p: Player) -> void:
+	if not _players.has(p):
+		return
+	var v: Dictionary = _players[p]
+	(v.model as Node).queue_free()
+	(v.ghost as Node).queue_free()
+	_players.erase(p)
+	if _buddies.has(p):
+		(_buddies[p] as Node3D).queue_free()
+		_buddies.erase(p)
 
 
 ## Visitors keep their species when they move in. Residents are hidden indoors.
@@ -595,6 +733,21 @@ func _sync_settlers(delta: float) -> void:
 func _on_building_placed(b: Building) -> void:
 	refresh_prop(b.cell)
 	var model: String = Buildings.def(b.id).get("model", "")
+	var m := _make_building_model(b, model)
+	if m == null:
+		return
+	add_child(m)
+	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))  # the footprint centre
+	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
+	_buildings[b] = m
+	_collect_effects(b, m)
+	if b.id == "crash_pod":
+		_place_colony_banner(b)
+	_register_building_lod(b, model, m)
+
+
+## The model node of a building: the glTF at `model` ("" for the stand-ins), tinted and scaled, not yet in the tree.
+func _make_building_model(b: Building, model: String) -> Node3D:
 	var m: Node3D
 	if model != "":
 		m = ModelLoader.instance(model)
@@ -603,17 +756,75 @@ func _on_building_placed(b: Building) -> void:
 	else:
 		m = b.stopgap_model()
 	if m == null:
-		return
+		return null
 	m.name = "Building_%s_%d_%d" % [b.id, b.cell.x, b.cell.y]
 	var def := Buildings.def(b.id)
 	if def.has("tint"):
 		_tint_model(m, def.tint)
 	m.scale = def.get("model_scale", Vector3.ONE)
+	return m
+
+
+## Remembers a machine that has a far mesh, so `set_view` / `_retier_building` can switch it. The near model gives the bounding box.
+func _register_building_lod(b: Building, model: String, near: Node3D) -> void:
+	var far := LodRule.far_path(model)
+	if far == "":
+		return
+	_building_lods[b] = {"near_path": model, "far_path": far, "group": LodRule.group_of(model),
+		"size": LodRule.model_size(near), "is_far": false}
+	_retier_building(b)
+
+
+## Switches a machine to the tier its current on-screen height asks for.
+func _retier_building(b: Building) -> void:
+	var lod: Dictionary = _building_lods[b]
+	var m: Node3D = _buildings[b]
+	var px := Space.screen_px(lod.size, m.basis, _view_ppm, _view_fwd)
+	var far := _view_ppm > 0.0 and LodRule.next_far(lod.group, px, lod.is_far)
+	if far != lod.is_far:
+		_swap_building_model(b, far)
+
+
+## Replaces a machine's model by its near or far version. Lamp glow and spinner state carry over, so nothing jumps.
+func _swap_building_model(b: Building, far: bool) -> void:
+	var lod: Dictionary = _building_lods[b]
+	var m := _make_building_model(b, lod.far_path if far else lod.near_path)
+	if m == null:
+		return
+	var old: Node3D = _buildings[b]
+	var glows_before: Array = _glows.get(b, [])
+	var spinners_before: Array = _spinners.get(b, [])
+	var steam_before: Array = _steams.get(b, [])
+	remove_child(old)
 	add_child(m)
-	m.position = Space.to_3d(b.global_position, terrain.height_at_px(b.global_position))  # the footprint centre
-	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
+	m.transform = old.transform
 	_buildings[b] = m
+	_glows.erase(b)
+	_spinners.erase(b)
 	_collect_effects(b, m)
+	_carry_effect_state(_glows.get(b, []), glows_before, ["cur", "target", "span"])
+	for g: Dictionary in _glows.get(b, []):
+		g.last = -1.0  # the new material copy has not been given the carried glow yet
+	_carry_effect_state(_spinners.get(b, []), spinners_before, ["cur", "rate"])
+	for sp: Dictionary in _spinners.get(b, []):
+		for old_sp: Dictionary in spinners_before:
+			if old_sp.name == sp.name:
+				(sp.node as Node3D).rotation = (old_sp.node as Node3D).rotation  # keep the blade angle
+	if _steams.has(b):
+		_steams[b] = steam_before
+	old.queue_free()
+	lod.is_far = far
+	if _ranges != null:
+		_ranges.refresh()  # the overlay sat on the old node
+
+
+## Copies `keys` from the entries of `before` into the entry with the same name in `after`.
+static func _carry_effect_state(after: Array, before: Array, keys: Array[String]) -> void:
+	for entry: Dictionary in after:
+		for prev: Dictionary in before:
+			if prev.name == entry.name:
+				for key in keys:
+					entry[key] = prev[key]
 
 
 ## Stopgap look of a tier without its own model: every material but the glowing ones takes `tint`.
@@ -630,6 +841,7 @@ static func _tint_model(m: Node3D, tint: Color) -> void:
 
 ## Finds the emit_* materials (copied, so each building has its own) and anim_* nodes of a model.
 func _collect_effects(b: Building, m: Node3D) -> void:
+	var lamp_boost := 1.0 + FOG_LAMP_BOOST * Weather.intensity_now("fog")
 	var glows: Array[Dictionary] = []
 	for mi in ModelLoader.mesh_instances(m):
 		for i in mi.mesh.get_surface_count():
@@ -638,38 +850,165 @@ func _collect_effects(b: Building, m: Node3D) -> void:
 				continue
 			var copy := sm.duplicate() as StandardMaterial3D
 			mi.set_surface_override_material(i, copy)
-			glows.append({"mat": copy, "base": copy.emission_energy_multiplier, "name": sm.resource_name, "last": 1.0})
+			var init_k := b.emission_scale(sm.resource_name) * lamp_boost
+			glows.append({"mat": copy, "base": copy.emission_energy_multiplier, "name": sm.resource_name,
+				"cur": init_k, "target": init_k, "span": 0.0, "last": -1.0})
 	if not glows.is_empty():
 		_glows[b] = glows
 	var spinners: Array[Dictionary] = []
 	for n in m.find_children(ANIM_PREFIX + "*", "Node3D", true, false):
-		spinners.append({"node": n, "name": n.name})
+		spinners.append({"node": n, "name": n.name, "cur": 0.0, "rate": 0.0})
 	if not spinners.is_empty():
 		_spinners[b] = spinners
+	if b is Smelter:
+		_steams[b] = []
+		_ensure_steam_pool()
 
 
 func _update_effects(delta: float) -> void:
+	var dt := GameClock.scaled(delta)
 	var lamp_boost := 1.0 + FOG_LAMP_BOOST * Weather.intensity_now("fog")
 	for b: Building in _glows:
 		if not is_instance_valid(b):
 			continue
 		for g: Dictionary in _glows[b]:
-			var k := b.emission_scale(g.name) * lamp_boost
-			if absf(k - g.last) > 0.01:
-				g.last = k
-				(g.mat as StandardMaterial3D).emission_energy_multiplier = g.base * k
+			var target := b.emission_scale(g.name) * lamp_boost
+			var cur := float(g.cur)
+			if dt > 0.0:
+				var span := float(g.span)
+				if absf(target - cur) > 0.001:
+					if span == 0.0 or absf(target - float(g.target)) > 0.001:
+						span = maxf(absf(target - cur), 0.01)
+						g.span = span
+						g.target = target
+					cur = move_toward(cur, target, (span / EFFECT_EASE_SECONDS) * dt)
+					g.cur = cur
+				else:
+					cur = target
+					g.cur = cur
+					g.target = target
+					g.span = 0.0
+			if absf(cur - float(g.last)) > 0.001:
+				g.last = cur
+				(g.mat as StandardMaterial3D).emission_energy_multiplier = float(g.base) * cur
 	for b: Building in _spinners:
 		if not is_instance_valid(b):
 			continue
 		for sp: Dictionary in _spinners[b]:
-			var speed := b.spin_speed(sp.name)
-			if speed != 0.0:
-				(sp.node as Node3D).rotate_y(speed * GameClock.scaled(delta))
+			var target := b.spin_speed(sp.name)
+			var cur := float(sp.cur)
+			var rate := float(sp.rate)
+			if dt > 0.0:
+				if target != 0.0:
+					rate = maxf(rate, absf(target))
+				if rate > 0.0:
+					cur = move_toward(cur, target, (rate / EFFECT_EASE_SECONDS) * dt)
+					sp.cur = cur
+					sp.rate = rate if target != 0.0 or cur != 0.0 else 0.0
+				else:
+					cur = 0.0
+					sp.cur = 0.0
+			if cur != 0.0 and dt > 0.0:
+				(sp.node as Node3D).rotate_y(cur * dt)
+	_update_steam(dt)
+
+
+func _ensure_steam_pool() -> void:
+	if _steam_mmi != null:
+		return
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 6
+	mesh.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color.WHITE
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	mesh.material = mat
+	_steam_mm = MultiMesh.new()
+	_steam_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_steam_mm.use_colors = true
+	_steam_mm.mesh = mesh
+	_steam_mm.instance_count = STEAM_POOL_MAX
+	_steam_mm.visible_instance_count = 0
+	_steam_mmi = MultiMeshInstance3D.new()
+	_steam_mmi.name = "SmelterSteamPool"
+	_steam_mmi.multimesh = _steam_mm
+	_steam_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_steam_mmi)
+
+
+func _update_steam(dt: float) -> void:
+	if _steams.is_empty():
+		if _steam_mm != null:
+			_steam_mm.visible_instance_count = 0
+		return
+	_ensure_steam_pool()
+	var used := 0
+	for b: Building in _steams.keys():
+		if not is_instance_valid(b) or not _buildings.has(b):
+			_steams.erase(b)
+			continue
+		var puffs: Array = _steams[b]
+		if b.status_state() != Building.State.RUNNING:
+			puffs.clear()
+			continue
+		var m: Node3D = _buildings[b]
+		var origin := m.global_position + m.global_transform.basis * STEAM_CHIMNEY_LOCAL
+		if puffs.is_empty():
+			# Stagger initial ages so a running smelter immediately shows rising puffs.
+			for i in STEAM_MAX_PER_MACHINE:
+				puffs.append({
+					"age": float(i) * (STEAM_LIFETIME / float(STEAM_MAX_PER_MACHINE)),
+					"phase": float(i) * 1.1,
+				})
+		elif dt > 0.0:
+			for p: Dictionary in puffs:
+				p.age = fmod(float(p.age) + dt, STEAM_LIFETIME)
+		for p: Dictionary in puffs:
+			if used >= STEAM_POOL_MAX:
+				break
+			var t := clampf(float(p.age) / STEAM_LIFETIME, 0.0, 1.0)
+			var r := lerpf(STEAM_START_R, STEAM_END_R, t)
+			var ph := float(p.phase)
+			var off := Vector3(
+				sin(ph + t * 2.5) * STEAM_DRIFT_M * t,
+				t * STEAM_RISE_SPEED * STEAM_LIFETIME,
+				cos(ph + t * 2.1) * STEAM_DRIFT_M * t
+			)
+			var xf := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * r), origin + off)
+			var alpha := STEAM_COLOR.a * sin(t * PI)
+			_steam_mm.set_instance_transform(used, xf)
+			_steam_mm.set_instance_color(used, Color(STEAM_COLOR.r, STEAM_COLOR.g, STEAM_COLOR.b, alpha))
+			used += 1
+	_steam_mm.visible_instance_count = used
+
+
+## Active steam puff count for one building (0 when idle).
+func steam_count(b: Building) -> int:
+	if not _steams.has(b):
+		return 0
+	return (_steams[b] as Array).size()
+
+
+## Total active steam puffs currently drawn in the shared pool.
+func total_steam_count() -> int:
+	return _steam_mm.visible_instance_count if _steam_mm != null else 0
+
+
+## Maximum capacity of the shared steam MultiMesh pool.
+func steam_pool_capacity() -> int:
+	return STEAM_POOL_MAX
 
 
 func _on_building_removed(b: Building) -> void:
 	_glows.erase(b)
 	_spinners.erase(b)
+	_steams.erase(b)
+	_building_lods.erase(b)
 	refresh_prop(b.cell)
 	if _rings.has(b):
 		(_rings[b] as Node3D).queue_free()
@@ -678,9 +1017,102 @@ func _on_building_removed(b: Building) -> void:
 	if m != null:
 		m.queue_free()
 	_buildings.erase(b)
+	if b.id == "crash_pod":
+		_remove_colony_banner()
+
+
+func _place_colony_banner(pod: Building) -> void:
+	_remove_colony_banner()
+	var root := Node3D.new()
+	root.name = "ColonyBanner"
+	var base_mesh := CylinderMesh.new()
+	base_mesh.top_radius = 0.22
+	base_mesh.bottom_radius = 0.28
+	base_mesh.height = 0.14
+	var base_mat := StandardMaterial3D.new()
+	base_mat.albedo_color = BANNER_BASE_COLOR
+	base_mat.roughness = 0.72
+	var base := MeshInstance3D.new()
+	base.mesh = base_mesh
+	base.material_override = base_mat
+	base.position = Vector3(0.0, 0.07, 0.0)
+	root.add_child(base)
+
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = BANNER_POLE_R * 0.85
+	pole_mesh.bottom_radius = BANNER_POLE_R
+	pole_mesh.height = BANNER_POLE_H
+	var metal_mat := StandardMaterial3D.new()
+	metal_mat.albedo_color = BANNER_METAL_COLOR
+	metal_mat.metallic = 0.65
+	metal_mat.roughness = 0.35
+	var pole := MeshInstance3D.new()
+	pole.mesh = pole_mesh
+	pole.material_override = metal_mat
+	pole.position = Vector3(0.0, BANNER_POLE_H * 0.5, 0.0)
+	root.add_child(pole)
+
+	var bar_mesh := CylinderMesh.new()
+	bar_mesh.top_radius = BANNER_POLE_R * 0.65
+	bar_mesh.bottom_radius = BANNER_POLE_R * 0.65
+	bar_mesh.height = BANNER_CLOTH_SIZE.x + 0.18
+	var bar := MeshInstance3D.new()
+	bar.mesh = bar_mesh
+	bar.material_override = metal_mat
+	bar.position = Vector3(0.0, BANNER_POLE_H - 0.12, 0.0)
+	bar.rotation.z = PI * 0.5
+	root.add_child(bar)
+
+	var finial_mesh := SphereMesh.new()
+	finial_mesh.radius = BANNER_POLE_R * 1.5
+	finial_mesh.height = BANNER_POLE_R * 3.0
+	var finial := MeshInstance3D.new()
+	finial.mesh = finial_mesh
+	finial.material_override = metal_mat
+	finial.position = Vector3(0.0, BANNER_POLE_H + BANNER_POLE_R, 0.0)
+	root.add_child(finial)
+
+	var cloth_mesh := QuadMesh.new()
+	cloth_mesh.size = BANNER_CLOTH_SIZE
+	var cloth_mat := StandardMaterial3D.new()
+	cloth_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloth_mat.roughness = 0.82
+	var flag_tex := ColonyIdentity.make_flag_texture(world.colony_emblem, world.colony_palette)
+	cloth_mat.albedo_texture = flag_tex
+	cloth_mat.emission_enabled = true
+	cloth_mat.emission_texture = flag_tex
+	cloth_mat.emission_energy_multiplier = 0.35
+	var cloth := MeshInstance3D.new()
+	cloth.name = "FlagCloth"
+	cloth.mesh = cloth_mesh
+	cloth.material_override = cloth_mat
+	cloth.position = Vector3(0.0, BANNER_POLE_H - 0.12 - BANNER_CLOTH_SIZE.y * 0.5, 0.06)
+	root.add_child(cloth)
+
+	var pos_px := pod.global_position + BANNER_OFFSET_PX
+	var ground_y := terrain.height_at_px(pos_px)
+	root.position = Space.to_3d(pos_px, ground_y)
+	add_child(root)
+	_banner = root
+	_banner_cloth_mat = cloth_mat
+
+
+func _refresh_colony_banner() -> void:
+	if _banner_cloth_mat != null and world != null:
+		var flag_tex := ColonyIdentity.make_flag_texture(world.colony_emblem, world.colony_palette)
+		_banner_cloth_mat.albedo_texture = flag_tex
+		_banner_cloth_mat.emission_texture = flag_tex
+
+
+func _remove_colony_banner() -> void:
+	if _banner != null and is_instance_valid(_banner):
+		_banner.queue_free()
+	_banner = null
+	_banner_cloth_mat = null
 
 
 func _process(delta: float) -> void:
+	_follow_camera()
 	var turn_delta := 0.0 if GameClock.is_paused() else delta  # models stop turning mid-way on pause
 	_sync_players(turn_delta)
 	_sync_settlers(turn_delta)
@@ -710,6 +1142,7 @@ func _sync_players(delta: float) -> void:
 		var swinging := p.is_swinging()
 		for mi: MeshInstance3D in v.picks:
 			mi.visible = swinging
+		_sync_scanner_tool(p, v.scanner_tool, swinging)
 		var motion: PlayerMotion = v.motion
 		motion.update(m, ap, p.velocity, p.facing, swinging, delta)
 
@@ -889,3 +1322,78 @@ func _make_ring(hub: Building) -> Node3D:
 		strip.position = centre + side * half
 		root.add_child(strip)
 	return root
+
+
+## Stopgap handheld scanner device until the Codex set A model lands: slate housing, glowing sonar screen,
+## twin sensor prongs and a front lens ring that shifts to crystal blue once upgraded with a focus lens.
+func _make_scanner_device() -> Dictionary:
+	var root := Node3D.new()
+	root.name = "StopgapScanner"
+	root.position = SCANNER_POS
+	root.rotation.x = SCANNER_TILT
+	root.visible = false
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = SCANNER_BODY_COLOR
+	body_mat.roughness = SCANNER_BODY_ROUGHNESS
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = SCANNER_BODY_SIZE
+	body.mesh = bm
+	body.material_override = body_mat
+	root.add_child(body)
+
+	var screen_mat := StandardMaterial3D.new()
+	screen_mat.albedo_color = SCANNER_SCREEN_COLOR
+	screen_mat.emission_enabled = true
+	screen_mat.emission = SCANNER_SCREEN_COLOR
+	screen_mat.emission_energy_multiplier = SCANNER_EMIT_IDLE
+	var screen := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = SCANNER_SCREEN_SIZE
+	screen.mesh = sm
+	screen.position = SCANNER_SCREEN_OFFSET
+	screen.material_override = screen_mat
+	root.add_child(screen)
+
+	var lens_mat := StandardMaterial3D.new()
+	lens_mat.albedo_color = SCANNER_SCREEN_COLOR
+	lens_mat.emission_enabled = true
+	lens_mat.emission = SCANNER_SCREEN_COLOR
+	lens_mat.emission_energy_multiplier = SCANNER_LENS_EMIT_BASE
+	var lens := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = SCANNER_LENS_R_M
+	cm.bottom_radius = SCANNER_LENS_R_M
+	cm.height = SCANNER_LENS_H_M
+	lens.mesh = cm
+	lens.rotation.x = PI * 0.5
+	lens.position = SCANNER_LENS_OFFSET
+	lens.material_override = lens_mat
+	root.add_child(lens)
+
+	for side in [-1.0, 1.0]:
+		var prong := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = SCANNER_PRONG_SIZE
+		prong.mesh = pm
+		prong.position = Vector3(side * SCANNER_PRONG_OFFSET.x, SCANNER_PRONG_OFFSET.y, SCANNER_PRONG_OFFSET.z)
+		prong.rotation.y = -side * SCANNER_PRONG_YAW
+		prong.material_override = body_mat
+		root.add_child(prong)
+	return {"root": root, "screen_mat": screen_mat, "lens_mat": lens_mat}
+
+
+func _sync_scanner_tool(p: Player, tool: Dictionary, swinging: bool) -> void:
+	var root: Node3D = tool.root
+	var held := p.inventory.count(Scanner.ITEM) > 0 and not swinging and not p.fishing.is_active()
+	root.visible = held
+	if not held:
+		return
+	var active := p.scanner.is_ring_active()
+	var screen_mat: StandardMaterial3D = tool.screen_mat
+	screen_mat.emission_energy_multiplier = SCANNER_EMIT_ACTIVE if active else SCANNER_EMIT_IDLE
+	var lens_col := SCANNER_LENS_COLOR if p.scanner.upgraded else SCANNER_SCREEN_COLOR
+	var lens_mat: StandardMaterial3D = tool.lens_mat
+	lens_mat.albedo_color = lens_col
+	lens_mat.emission = lens_col
+	lens_mat.emission_energy_multiplier = SCANNER_LENS_EMIT_ACTIVE if active else (SCANNER_LENS_EMIT_UPGRADED if p.scanner.upgraded else SCANNER_LENS_EMIT_BASE)

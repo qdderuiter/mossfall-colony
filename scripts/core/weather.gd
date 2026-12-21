@@ -42,6 +42,7 @@ const EVENTS := {
 const RAMP_HOURS := 1.0  # an event fades in and out over this long
 const HOURS_PER_DAY := 24.0
 const MID_HOUR := 0.5  # game hours into an hour where `water_between` asks whether it rained
+const SEASON_PICK_STEPS := 10000  # resolution of the seasonal weighted pick
 const WIND_LEVELS := 1000  # distinct wind values an hour can take before they are scaled to 0..1
 
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
@@ -58,8 +59,35 @@ static func is_on_day(seed_value: int, id: String, day: int) -> bool:
 		return false
 	var cycle: int = e.cycle
 	var window := (day - first) / cycle
-	var pick := _mix(seed_value, id, window) % cycle
-	return day == first + window * cycle + pick
+	var window_start := first + window * cycle
+	return day == window_start + _pick_offset(seed_value, id, window, window_start, cycle)
+
+
+## Which day of a cycle window (0-based offset from `window_start`) event `id` falls on. Every window still holds
+## exactly one day, so the gap limits hold; with seasons on, days whose season favours the event are likelier.
+## The pick reads the setting, so flipping it (or loading a save from before seasons, which defaults to on) can move
+## the event of a window that is already running: a player-facing shift, not a save-format change.
+static func _pick_offset(seed_value: int, id: String, window: int, window_start: int, cycle: int) -> int:
+	var raw := _mix(seed_value, id, window)
+	if not GameSettings.seasons:
+		return raw % cycle
+	var weights: Array[float] = []
+	var total := 0.0
+	var even := true
+	for offset in cycle:
+		var weight := Seasons.event_weight(id, window_start + offset)
+		weights.append(weight)
+		total += weight
+		even = even and is_equal_approx(weight, weights[0])
+	if even:  # one season for the whole window: the plain pick, so such windows match the unseasoned schedule
+		return raw % cycle
+	var target := float(raw % SEASON_PICK_STEPS) / float(SEASON_PICK_STEPS) * total
+	var running := 0.0
+	for offset in cycle:
+		running += weights[offset]
+		if target < running:
+			return offset
+	return cycle - 1
 
 
 ## Hours into the run the event of day `day` starts at (the event must be on that day).
@@ -198,6 +226,61 @@ static func status_text(seed_value: int, hours: float) -> String:
 	return ""
 
 
+## Pure forecast for the next `n` days after `day` (day + 1 .. day + n) using `seed_value`.
+## Each entry: {day, events: [{id, name, start, hours, solar, grow, water, good, note}], primary_id}.
+static func forecast_for(seed_value: int, day: int, n := 3) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for offset in range(1, n + 1):
+		var d := day + offset
+		var events: Array[Dictionary] = []
+		var primary_id := ""
+		for id: String in EVENTS:
+			if is_on_day(seed_value, id, d):
+				var e: Dictionary = EVENTS[id]
+				events.append({
+					"id": id,
+					"name": str(e.name),
+					"start": float(e.start),
+					"hours": float(e.hours),
+					"solar": float(e.solar),
+					"grow": float(e.get("grow", 1.0)),
+					"water": int(e.get("water", 0)),
+					"good": bool(e.good),
+					"note": str(e.note),
+				})
+		if not events.is_empty():
+			primary_id = str(events[0].id)
+			for ev in events:
+				if not bool(ev.good):
+					primary_id = str(ev.id)
+					break
+		out.append({"day": d, "events": events, "primary_id": primary_id})
+	return out
+
+
+## Next `n` days of weather using the current world seed.
+static func forecast(day: int, n := 3) -> Array[Dictionary]:
+	return forecast_for(world_seed, day, n)
+
+
+## Hover card text for a forecast day entry, listing start hour and solar/grow effects from the data row.
+static func forecast_tooltip(entry: Dictionary) -> String:
+	var d := int(entry.get("day", 1))
+	var events: Array = entry.get("events", [])
+	if events.is_empty():
+		return "Day %d: Clear sky (solar 100%%, grow 100%%)" % d
+	var lines: Array[String] = ["Day %d:" % d]
+	for ev in events:
+		var h := int(ev.start)
+		var m := int((float(ev.start) - float(h)) * 60.0)
+		var solar_pct := roundi(float(ev.solar) * 100.0)
+		var grow_pct := roundi(float(ev.grow) * 100.0)
+		lines.append("%s at %02d:%02d — solar %d%%, grow %d%% (%s)" % [
+			str(ev.name), h, m, solar_pct, grow_pct, str(ev.note)
+		])
+	return "\n".join(lines)
+
+
 ## Today and the days before it that a run of event `id` could still have begun on.
 static func _days_back(id: String, today: int) -> Array[int]:
 	var out: Array[int] = []
@@ -220,7 +303,7 @@ static func event_start(seed_value: int, id: String, hours: float) -> float:
 # --- Now (this world, this clock) ------------------------------------------------
 
 static func solar_mult_now() -> float:
-	return solar_mult(world_seed, GameClock.absolute_hours())
+	return solar_mult(world_seed, GameClock.absolute_hours()) * Seasons.solar_mult_now()
 
 
 static func trickle_now() -> float:
@@ -254,6 +337,46 @@ static func storm_now() -> float:
 
 static func intensity_now(id: String) -> float:
 	return intensity(world_seed, id, GameClock.absolute_hours())
+
+
+## Returns warning and start dialog entries active at `abs_hour` (#442).
+static func dialog_events(seed_value: int, abs_hour: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var today := int(floor(abs_hour / HOURS_PER_DAY)) + 1
+	for d in range(maxi(1, today - 1), today + 2):
+		for id: String in EVENTS:
+			if not is_on_day(seed_value, id, d):
+				continue
+			var row: Dictionary = EVENTS[id]
+			var s := start_hour(id, d)
+			var warn_h := float(row.get("warn", 0.0))
+			var dur_h := float(row.get("hours", 0.0))
+			var icon := "☀" if id == "clear_spell" else ("☁" if id == "fog" or id == "rain" else ("✦" if id == "meteor_shower" or id == "aurora" else ("❀" if id == "jungle_bloom" else "▲")))
+			var col := Color(0.96, 0.72, 0.24) if not bool(row.get("good", false)) else Color(0.42, 0.88, 0.82)
+			var note_raw := str(row.note)
+			var note := note_raw.left(1).to_upper() + note_raw.substr(1)
+			if warn_h > 0.0 and abs_hour >= s - warn_h and abs_hour < s:
+				var tip := str(row.get("tip", ""))
+				out.append({
+					"key": "%s:%d:warn" % [id, d],
+					"id": id,
+					"phase": "warn",
+					"title": "%s approaching" % str(row.name),
+					"body": "%s. %s" % [note, tip] if tip != "" else note + ".",
+					"icon": icon,
+					"color": col,
+				})
+			elif abs_hour >= s and abs_hour < s + dur_h:
+				out.append({
+					"key": "%s:%d:start" % [id, d],
+					"id": id,
+					"phase": "start",
+					"title": str(row.name),
+					"body": note + ".",
+					"icon": icon,
+					"color": col,
+				})
+	return out
 
 
 ## Small integer hash of seed, event id and window number (stable across runs and platforms).

@@ -20,6 +20,8 @@ signal item_seen(item: String)
 signal fish_discovered(item: String)
 ## A wild plant was picked by hand (hook for a field journal).
 signal plant_foraged(item: String)
+## A hidden find was collected: `kind` is its Finds kind id (hook for the journal #202 and medals).
+signal find_collected(kind: String)
 ## A machine finished a batch: `n` of `item` went to its output.
 signal item_made(item: String, n: int)
 ## Something happened that the colony log may be waiting for (see GoalTracker.note).
@@ -33,11 +35,15 @@ signal craters_changed
 signal goal_finished
 ## A deposit was pinged by a scan. Hook for the scanner pulse (#223) to emit.
 signal scanned(cell: Vector2i)
+## The colony's name or flag changed (#245).
+signal colony_identity_changed
 
 const TILE := 64
 const WATER_SOURCE := 0
 const SAVE_VERSION := 6  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid, 5 no meteor craters); older versions still load
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
+const METEOR_CRYSTAL_CHANCE := 0.50  # chance a depleted meteor deposit drops a tuning crystal (#243)
+const CRYSTAL_DROP_CHANCE := 0.12  # chance a depleted highlands crystal deposit drops a tuning crystal (#243)
 const GIFT_SPREAD := 28.0  # px between gifted pickups that did not fit in the pod
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
 const METEOR_RADIUS_MAX := 9
@@ -80,6 +86,7 @@ var _drilled := {}  # Vector2i -> the deposit dictionary a building replaced, re
 var _variant_rank := {}  # type -> sheet rows ordered small, medium, big (by sprite area)
 var power := PowerGrid.new()
 var weather_seen := {}  # event id -> how many times it ran its course (saved)
+var weather_dialog_seen := {}  # "event_id:day:phase" -> true, shown EventDialog keys (saved)
 var _weather_active: Array[String] = []
 var _rain_hour := -1  # last whole game hour whose rain has been delivered; -1 = not looked yet
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
@@ -88,18 +95,25 @@ var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the 
 var colony := Colony.new()
 var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
+var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
+var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
+var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
 var prospected := {}  # cell -> deposit type, the deposits prospectors have marked
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
+var colony_name: String = ColonyIdentity.DEFAULT_NAME
+var colony_emblem: int = 0
+var colony_palette: int = 0
 
 
 func build(p_gen: WorldGen) -> void:
 	gen = p_gen
 	Weather.world_seed = gen.seed_value
 	colony.setup(self)
+	daily.setup(self)
 	_build_water_collision()
 	terrain_view = TerrainView.new()  # a Node3D: the 3D scene (main.gd) adds it
 	terrain_view.setup(gen)
@@ -117,6 +131,8 @@ func build(p_gen: WorldGen) -> void:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
 	forage.setup(self)
+	finds.setup(self)
+	forestry.setup(self)
 	fauna.setup(self)
 
 
@@ -201,21 +217,50 @@ func hit_deposit(cell: Vector2i) -> String:
 		terrain_view.update_deposit(cell)
 		if d.get("meteor", false):
 			goal_event.emit("meteor_mined", 1)
+		if Items.is_tree(d.type):
+			forestry.fell(cell)
 		deposit_depleted.emit(cell)
 	return item
+
+
+## Rolls a tuning crystal drop when a meteor or highlands crystal deposit is mined out (#243).
+func roll_tuning_crystal(is_meteor: bool, is_crystal: bool) -> String:
+	var chance := METEOR_CRYSTAL_CHANCE if is_meteor else (CRYSTAL_DROP_CHANCE if is_crystal else 0.0)
+	if chance <= 0.0 or randf() >= chance:
+		return ""
+	return Items.CRYSTALS[randi() % Items.CRYSTALS.size()]
+
+
+## Stands a tree of `type` on `cell` (grown from a sapling, or loaded).
+func grow_tree(cell: Vector2i, type: String, hits: int) -> void:
+	gen.deposits[cell] = {"type": type, "hits": hits, "size": 1, "jitter": 0}
+	gen.purity.erase(cell)  # trees have none, whatever was mined out here before
+	_set_deposit_tile(cell)
+	terrain_view.update_deposit(cell)
+	deposit_restored.emit(cell)
+
+
+func remove_tree(cell: Vector2i) -> void:
+	if gen.deposits.erase(cell):
+		_erase_resource(cell)
+		terrain_view.update_deposit(cell)
+		deposit_restored.emit(cell)
 
 
 func _process(delta: float) -> void:
 	power.update(buildings.values(), GameClock.scaled(delta))
 	colony.update()
 	forage.update()
+	forestry.update(GameClock.scaled(delta))
 	fauna.step(GameClock.scaled(delta), get_tree().get_nodes_in_group("players"))
+	daily.update()
 	_track_weather()
 	_track_fall(delta)
 	_track_rain()
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
+		terrain_view.set_season_tint(Seasons.tint_now())
 
 
 ## Gifts ({item: count}, goal rewards and festival treats) go into the crash pod, or onto the ground beside it when it is full.
@@ -276,6 +321,14 @@ func pick_plant(cell: Vector2i) -> String:
 	return item
 
 
+## Collects the hidden find at `cell` once. Returns its kind, or "" when there is nothing to collect.
+func collect_find(cell: Vector2i) -> String:
+	var kind := finds.collect(cell)
+	if kind != "":
+		find_collected.emit(kind)
+	return kind
+
+
 ## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power,
 ## the settlers, changed deposits, loose pickups and the colony log. Zones and logistics jobs are rebuilt from the
 ## seed and the buildings, not saved.
@@ -288,13 +341,26 @@ func snapshot() -> Dictionary:
 		for p in get_tree().get_nodes_in_group("pickups"):
 			drops.append(p.to_save())
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
+		"colony_name": colony_name, "colony_flag": {"emblem": colony_emblem, "palette": colony_palette},
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
-		"weather": {"seen": weather_seen.duplicate(), "meteors": _meteor_list(), "craters": _crater_list()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "fauna": fauna.to_save(),
+		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list()},
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
+
+
+func set_colony_identity(p_name: String, p_emblem: int, p_palette: int) -> void:
+	var norm := ColonyIdentity.normalize({"name": p_name, "emblem": p_emblem, "palette": p_palette})
+	colony_name = str(norm["name"])
+	colony_emblem = int(norm["emblem"])
+	colony_palette = int(norm["palette"])
+	colony_identity_changed.emit()
+
+
+func colony_identity() -> Dictionary:
+	return {"name": colony_name, "emblem": colony_emblem, "palette": colony_palette}
 
 
 ## A meteor starts to fall towards a free cell 5 to 9 cells from the colony centre (the crash pod). The
@@ -376,7 +442,8 @@ func _restore_craters(list: Array) -> void:
 
 
 func _meteor_fits(c: Vector2i) -> bool:
-	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c)
+	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c) \
+		and not forestry.saplings.has(c)
 
 
 ## Puts one meteor deposit on `c` (a big, rare one) and tells the views.
@@ -384,6 +451,7 @@ func _put_meteor(c: Vector2i, type: String, hits: int, jitter: int) -> void:
 	gen.deposits[c] = {"type": type, "hits": hits, "size": 2, "jitter": jitter, "meteor": true}
 	gen.purity.erase(c)  # a meteor is normal, whatever was mined out here before
 	_meteors[c] = true
+	forestry.clear_stumps([c])
 	_set_deposit_tile(c)
 	terrain_view.update_deposit(c)
 	deposit_restored.emit(c)
@@ -421,7 +489,7 @@ func _deposit_changes() -> Array:
 	var changes := []
 	for c: Vector2i in _pristine:
 		var now: Dictionary = gen.deposits.get(c, _drilled.get(c, {}))
-		var hits: int = now.get("hits", 0)
+		var hits: int = 0 if forestry.planted.has(c) else now.get("hits", 0)  # a regrown tree is saved by forestry
 		if hits != _pristine[c].hits:
 			changes.append([c.x, c.y, hits])
 	return changes
@@ -435,6 +503,17 @@ func restore(d: Dictionary) -> void:
 		goals.paused = true  # putting buildings back must not tick goals or pay rewards
 	power.defer = true  # networks are worked out once, after every building is back
 	gen.flat_purity = not bool(d.get("purity", false))
+	var raw_flag: Variant = d.get("colony_flag", {})
+	var flag_dict: Dictionary = raw_flag if raw_flag is Dictionary else {}
+	var norm_id := ColonyIdentity.normalize({
+		"name": d.get("colony_name", ""),
+		"emblem": flag_dict.get("emblem", 0),
+		"palette": flag_dict.get("palette", 0),
+	})
+	colony_name = str(norm_id["name"])
+	colony_emblem = int(norm_id["emblem"])
+	colony_palette = int(norm_id["palette"])
+	colony_identity_changed.emit()
 	for b: Building in buildings.values().duplicate():
 		remove_building(b.cell)
 	colony.from_save({})
@@ -448,17 +527,22 @@ func restore(d: Dictionary) -> void:
 	for p: Array in d.get("prospected", []):
 		prospected[Vector2i(int(p[0]), int(p[1]))] = str(p[2])
 	GameClock.elapsed = float(d.get("elapsed", 0.0))
+	forestry.clear()  # before the deposits: grown trees stand where the generated map may have something else
 	if d.has("deposits"):
 		_restore_deposits(d.deposits)
 	_restore_meteors(d.get("weather", {}).get("meteors", []))
 	_restore_craters(d.get("weather", {}).get("craters", []))
 	forage.from_save(d.get("forage", []))  # older saves have none: all plants are fresh
+	finds.from_save(d.get("finds", []))  # older saves have none: every find is still hidden
+	forestry.from_save(d.get("forestry", {}))
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
 	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
+	daily.from_save(d.get("daily", {}))  # older saves have none
+	daily.place_board()  # older saves have no board either
 	power.defer = false
 	power.legacy_shared_grid = bool(d.get("legacy_shared_grid", int(d.get("version", 1)) < 5))  # old saves keep one shared grid
 	power.rebuild(buildings.values())
@@ -469,6 +553,10 @@ func restore(d: Dictionary) -> void:
 	for id: String in saved_seen:
 		if Weather.EVENTS.has(id):
 			weather_seen[id] = int(saved_seen[id])
+	weather_dialog_seen.clear()  # older saves have no dialog_seen list
+	var saved_dialog_seen: Array = d.get("weather", {}).get("dialog_seen", [])
+	for k: Variant in saved_dialog_seen:
+		weather_dialog_seen[str(k)] = true
 	_rain_hour = -1
 	_weather_active = Weather.active_now()  # a save made mid-storm resumes it without a second start
 	# A meteor in the air is not saved, so it falls again. Saves without the craters key had theirs land at once.
@@ -490,7 +578,7 @@ func _restore_deposits(changes: Array) -> void:
 	for ch: Array in changes:
 		target[Vector2i(int(ch[0]), int(ch[1]))] = int(ch[2])
 	for c: Vector2i in _pristine:
-		var hits: int = target.get(c, _pristine[c].hits)
+		var hits: int = mini(target.get(c, _pristine[c].hits), _pristine[c].hits)  # trees took more hits in older saves
 		var had := gen.deposits.has(c)
 		if hits <= 0:
 			if had:
@@ -544,6 +632,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 			return "Something is already here"
 		if fauna.animal_at(c) != null:
 			return "An animal is standing there"
+		if forestry.saplings.has(c):
+			return "A sapling grows there"
 	if Buildings.is_unique(id) and find_building(id) != null:
 		return "Only one spire"
 	var limit := Buildings.max_of(id)
@@ -585,6 +675,8 @@ func upgrade_error(b: Building) -> String:
 			return "Something is already here"
 		if gen.deposits.has(c):
 			return "Clear the deposit first"
+		if forestry.saplings.has(c):
+			return "A sapling grows there"
 		if fauna.animal_at(c) != null:
 			return "An animal is standing there"
 		var rect := Rect2(center_of(c) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
@@ -603,6 +695,7 @@ func upgrade_building(b: Building) -> void:
 	b.position = (objects_parent if objects_parent else self).to_local(centre)
 	for c in b.cells():
 		_occupied[c] = b
+	forestry.clear_stumps(b.cells())
 	power.rebuild(buildings.values())
 	building_upgraded.emit(b)
 
@@ -651,6 +744,7 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 	buildings[anchor] = b
 	for c in b.cells():
 		_occupied[c] = b
+	forestry.clear_stumps(b.cells())
 	(objects_parent if objects_parent else self).add_child(b)
 	if id == "power_pole" and not power.defer:
 		power.legacy_shared_grid = false  # the first pole ends the old shared grid

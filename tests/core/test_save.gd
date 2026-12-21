@@ -6,6 +6,7 @@ func run() -> bool:
 	await _test_save()
 	await _test_save_files()
 	await _test_save_deposits()
+	await _test_fog()
 	return true
 
 
@@ -30,8 +31,8 @@ func _test_save() -> void:
 			break
 	var placed := {}
 	for id: String in Buildings.DEFS:
-		if id == "crash_pod":
-			placed[id] = world.find_building("crash_pod")
+		if id in ["crash_pod", DailyTasks.BOARD_ID]:  # already standing
+			placed[id] = world.find_building(id)
 			continue
 		var near := spawn + Vector2i(-6, -4)
 		if Buildings.place_rule(id) == "deposit":
@@ -98,6 +99,24 @@ func _test_save() -> void:
 	await get_tree().process_frame
 
 
+## A save with a format field reads back as written; one without it (older build) reads as layout 1.
+func _test_format_field(data: Dictionary) -> void:
+	var with_format := data.duplicate()
+	with_format["format"] = SaveSystem.FORMAT
+	_write_raw(1, with_format)
+	check(SaveSystem.read(1).get("format") == SaveSystem.FORMAT, "a save with a format version loads")
+	_write_raw(1, data)
+	var legacy := SaveSystem.read(1)
+	check(not legacy.is_empty() and legacy.format == SaveSystem.FORMAT and legacy.world.seed == 7, "a save without a format version loads as layout 1")
+	SaveSystem.delete(1)
+
+
+func _write_raw(slot: int, content: Dictionary) -> void:
+	var file := FileAccess.open(SaveSystem.slot_path(slot), FileAccess.WRITE)
+	file.store_string(JSON.stringify(content))
+	file.close()
+
+
 ## SaveSystem: slot files, summaries, newest slot, damaged files.
 func _test_save_files() -> void:
 	print("Save files")
@@ -108,6 +127,8 @@ func _test_save_files() -> void:
 	check(SaveSystem.write(2, data) == OK, "write a slot")
 	var back := SaveSystem.read(2)
 	check(back.world.seed == 7 and back.format == SaveSystem.FORMAT and back.has("saved_at") and back.has("game_version"), "a slot reads back what was written, plus format and time")
+	check(back.game_version == GameVersion.text(), "a slot records the game version")
+	_test_format_field(data)
 	var info := SaveSystem.summary(2)
 	check(not info.empty and info.text.begins_with("Day 4, 14:20 \u00b7 23 buildings \u00b7 3 settlers \u00b7 saved "), "summary line: " + info.text)
 	check(not FileAccess.file_exists(SaveSystem.slot_path(2) + ".tmp"), "no .tmp file is left behind")
@@ -191,4 +212,47 @@ func _test_save_deposits() -> void:
 	w2.restore(legacy)
 	check(w2.buildings.size() == kept and w2.building_at(o2_cell) == null, "a snapshot with an old oxygen generator loads and skips it (%d buildings)" % w2.buildings.size())
 	fresh.queue_free()
+	await get_tree().process_frame
+
+
+## Fog of war (#295): 24-cell reveal around player, buildings and settlers; compact RLE round trip (< 10 KB).
+func _test_fog() -> void:
+	print("Fog of war (#295)")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var fog := Fog.new()
+	var spawn := world.gen.spawn_cell
+	var hab_cell := _open_block(world, Vector2i(3, 3), 2)
+	var hab := world.place_building("habitat", hab_cell) as Habitat
+	var far_spot := spawn + Vector2i(80, 0)
+	var settler := world.colony.spawn_settler(hab)
+	settler.global_position = world.center_of(far_spot)
+	p.global_position = world.center_of(spawn + Vector2i(-40, 0))
+
+	var added := fog.reveal_world(world, [p])
+	check(added > 0, "reveal_world marks cells around player, buildings and settlers (%d)" % added)
+	check(fog.is_revealed(spawn + Vector2i(-40 + Fog.REVEAL_RADIUS, 0)), "player reveals at 24 cells")
+	check(not fog.is_revealed(spawn + Vector2i(-40 - Fog.REVEAL_RADIUS - 2, 0)), "beyond 24 cells stays hidden")
+	check(fog.is_revealed(hab_cell + Vector2i(0, Fog.REVEAL_RADIUS)), "building reveals at 24 cells")
+	check(fog.is_revealed(far_spot + Vector2i(Fog.REVEAL_RADIUS, 0)), "settler reveals at 24 cells")
+
+	# Compact RLE JSON round trip (< 10 KB even with multiple revealed disks).
+	var saved_json := JSON.stringify(fog.to_save())
+	var byte_len := saved_json.to_utf8_buffer().size()
+	check(byte_len < Fog.MAX_SAVE_BYTES, "fog save is compact (%d bytes < %d)" % [byte_len, Fog.MAX_SAVE_BYTES])
+	var loaded := Fog.new()
+	loaded.from_save(JSON.parse_string(saved_json))
+	var match_all := loaded.revealed_count() == fog.revealed_count()
+	if match_all:
+		for y in range(0, Fog.SIZE, 4):
+			for x in range(0, Fog.SIZE, 4):
+				if loaded.is_revealed(Vector2i(x, y)) != fog.is_revealed(Vector2i(x, y)):
+					match_all = false
+					break
+	check(match_all, "fog round-trips identically through JSON")
+	loaded.from_save({})
+	check(loaded.revealed_count() == 0, "empty legacy fog save loads cleared")
+
+	main.queue_free()
 	await get_tree().process_frame

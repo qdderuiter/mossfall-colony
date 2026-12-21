@@ -11,6 +11,7 @@ extends Node
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
+## scan=<0..1> (or scan=1 for 0.17) equips a scanner, fires a pulse and steps the 1.2 s ring decal to that fraction.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
@@ -22,6 +23,7 @@ extends Node
 ## the player at its left wall so the upgrade hint shows.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages.
+## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## buddy=1 gives the player the buddy bot; on a revision without it this adds nothing.
 ## hart=graze|flee|rest stands the player near a Luminant Hart, paused, with the Hart in that state (which=<n> picks one).
@@ -36,6 +38,8 @@ extends Node
 ## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## xray=0 turns the see-through colonist outline off.
+## coop=toast shows the local co-op join toast for the arrow keys; coop=far (with players=2) stands player 2 out of the
+## shared camera's reach, so the view is at its widest and the edge arrow points to them. A revision without co-op ignores it.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## names=1 turns "always show names" on for the shot (not saved).
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
@@ -48,6 +52,7 @@ extends Node
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
 
+const FORESTRY_ROW := 3  # sprout, young tree, stump
 ## Reference colony layout, in cells relative to the crash pod's cell: [building, rotation, anchor offset].
 ## Only buildings that exist in the build menu.
 const COLONY_LAYOUT: Array = [
@@ -60,6 +65,10 @@ const COLONY_LAYOUT: Array = [
 	["crate", 0, Vector2i(-7, 2)],
 	["burner_gen", 1, Vector2i(-6, 3)],
 ]
+const RUNNING_RECIPES: Array[String] = ["iron_plate", "copper_wire", "glass", "gold_bar"]  # running=N cycles through these smelter recipes
+const RUNNING_COLUMNS := 6
+const RUNNING_SPACING := Vector2i(3, 3)  # cells between running=N smelters
+const RUNNING_ORIGIN := Vector2i(-17, 4)  # cells from the crash pod to the first running=N smelter
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
 const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
@@ -77,7 +86,7 @@ const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 p
 const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
 const HOME_ROW := Vector2i(-5, 6)  # open meadow south of the seed-42 colony
 const HOME_SPACING := 3  # cells, wide enough for the Lodge
-const NOON_ELAPSED := 126.0  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
+const NOON_ELAPSED := 144.9  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
 const HART_VIEW_OFFSET := Vector2(-3.5, 1.0)  # cells from the Hart to the player
@@ -85,12 +94,14 @@ const HART_FLEE_TICKS := 25  # 0.1 s fauna steps: past the alert, a few strides 
 const HART_POSE_TIME := {"graze": 4.0, "flee": 0.3, "rest": 3.0}  # seconds into the clip that shows the pose
 const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
 const SPLIT_ORE := 4  # ore carried beside it
+const COOP_FAR_SPAN := 1.3  # coop=far: player 2 stands this many times the camera's widest span from player 1
 var args := {}
 var lineup: Array[Node3D] = []
 
 
 func _ready() -> void:
 	SaveSystem.dir = "user://screenshot_saves"  # a capture past midnight autosaves: keep the real saves safe
+	GameSettings.path = "user://screenshot_settings.cfg"  # never touch the real user://settings.cfg
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() == 2:
@@ -108,8 +119,19 @@ func _ready() -> void:
 	if args.get("players", "1") == "2":  # players=2 adds a second colonist, for the co-op HUD
 		var second := GameSession.character_for(2)
 		main.spawn_player(2, second.suit, second.accent)
+	if args.has("coop"):
+		_demo_coop(main, str(args.coop))
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
+	if args.has("pins"):  # pins=iron_plate,glass,circuit: pin recipes for the HUD checklist (#392)
+		var pin_ids: Array[String] = []
+		for pid: String in String(args.pins).split(",", false):
+			pin_ids.append(pid.strip_edges())
+		GameSettings.set_pinned_recipes(pin_ids, false)
+		if main.hud != null and main.hud.pinned_panel != null:
+			main.hud.pinned_panel.refresh()
+	if args.has("hint_size"):
+		GameSettings.hint_text_size = String(args.hint_size)
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
 		for mi in ModelLoader.mesh_instances(main):
 			mi.material_overlay = null
@@ -129,6 +151,8 @@ func _ready() -> void:
 		var placed := place_colony(main.world, main.get_node("Logic/Objects/Player1"))
 		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
+		if args.has("running"):  # running=N: N powered, stocked smelters in a grid left of the pod, each badged with its output (#517)
+			place_running_machines(main.world, int(args.running))
 		GameClock.set_speed_index(0)
 	elif args.get("unlinked", "0") == "1":
 		_demo_unlinked(main)
@@ -164,6 +188,22 @@ func _ready() -> void:
 		_demo_stats(main, str(args.stats), str(args.get("item", "iron_plate")))
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
+	if args.get("machine_panel", "0") in ["1", "empty"]:
+		var sm := main.world.find_building("smelter") as Machine
+		if sm != null:
+			if args.get("machine_panel", "0") == "1":
+				sm.queue_recipe("iron_plate", 10)
+				sm.queue_recipe("copper_wire", 5)
+				sm.queue[0].done = 3
+			var p1: Player = main.get_node("Logic/Objects/Player1")
+			p1.panel_machine = sm
+			p1.panel_index = 0
+			p1.machine_panel_changed.emit()
+	if args.get("recipe_book", "0") == "1":
+		main.hud.recipe_book.open({"iron_ore": true})
+	if args.get("world_map", "0") == "1":
+		var p1: Player = main.get_node("Logic/Objects/Player1")
+		main.hud.world_map.open(main.world, p1, null)
 	if args.get("pause", "0") == "1":
 		main.pause_menu.open()
 	if args.get("build_menu", "0") == "1":
@@ -202,10 +242,18 @@ func _ready() -> void:
 	if args.has("lineup"):
 		_settler_lineup(main)
 	_demo_gear(main)
+	if args.get("forestry", "0") == "1":
+		_demo_forestry(main)
 	if args.get("split", "0") == "1":  # split=1: face a smelter with plates to take and ore to load
 		_face_loadable_smelter(main)
 	if args.get("buddy", "0") == "1" and main.get_node("Logic/Objects/Player1").has_method("add_buddy"):
 		main.get_node("Logic/Objects/Player1").add_buddy()
+	if args.has("scan"):
+		var sp: Player = main.get_node("Logic/Objects/Player1")
+		if sp.inventory.count(Scanner.ITEM) == 0:
+			sp.inventory.add(Scanner.ITEM)
+		if args.get("lens", "0") == "1":
+			sp.inventory.add(Scanner.LENS_ITEM)
 	cam.snap_to_target()
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
@@ -218,6 +266,19 @@ func _ready() -> void:
 		if i >= frames / 2:  # the second half: loading and first-use stalls are over
 			frame_total += float(Time.get_ticks_usec() - t0) / 1000.0
 			frame_n += 1
+	if args.has("event_dialog"):  # event_dialog=<fog|meteor_shower> opens that Weather EventDialog (#442)
+		var ev_id: String = str(args.event_dialog)
+		if Weather.EVENTS.has(ev_id):
+			var row: Dictionary = Weather.EVENTS[ev_id]
+			var tip := str(row.get("tip", ""))
+			var note_raw := str(row.note)
+			var note := note_raw.left(1).to_upper() + note_raw.substr(1)
+			var body := "%s. %s" % [note, tip] if tip != "" else note + "."
+			var icon := "☀" if ev_id == "clear_spell" else ("☁" if ev_id == "fog" or ev_id == "rain" else ("✦" if ev_id == "meteor_shower" or ev_id == "aurora" else ("❀" if ev_id == "jungle_bloom" else "▲")))
+			var col := Color(0.96, 0.72, 0.24) if not bool(row.get("good", false)) else Color(0.42, 0.88, 0.82)
+			main.hud.event_dialog.enqueue({"key": "%s:1:warn" % ev_id, "id": ev_id, "phase": "warn",
+				"title": "%s approaching" % str(row.name), "body": body, "icon": icon, "color": col}, true)
+		await get_tree().process_frame
 	if args.has("toast"):  # shown last, because toasts run on real time and slow frames would expire it
 		var g: Dictionary = Goals.GOALS[int(args.toast) - 1]
 		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
@@ -232,6 +293,29 @@ func _ready() -> void:
 		main.hud._msg_time = TOAST_HOLD  # fully faded in, whatever the frame time
 		if args.get("burner", "0") == "1":
 			main.hud._info_time[0] = TOAST_HOLD
+		await get_tree().process_frame
+	if args.has("scan"):
+		var sp: Player = main.get_node("Logic/Objects/Player1")
+		var raw := float(args.scan)
+		var frac := 0.17 if is_equal_approx(raw, 1.0) else clampf(raw, 0.02, 0.95)
+		GameClock.set_speed_index(0)
+		sp.trigger_scan()
+		var dt := frac * Scanner.RING_DURATION
+		sp.scanner.tick(dt, main.world)
+		main.world.terrain_view.step_scan_rings(dt)
+		main.hud._msg_time = TOAST_HOLD
+		main.hud._panel.queue_redraw()
+		await get_tree().process_frame
+		await get_tree().process_frame
+	if args.has("pause_banner"):  # pause_banner=<reason> triggers an event pause so the HUD pause banner shows (#386)
+		GameClock.pause_for_event(str(args.pause_banner).replace("_", " "))
+		await get_tree().process_frame
+		await get_tree().process_frame
+	if args.has("speed"):  # speed=<0|1|2|3> sets GameClock speed index for speed chip captures (#384)
+		GameClock.set_speed_index(int(args.speed))
+		if main.hud != null:
+			main.hud._speed_pulse_t = 0.0
+		await get_tree().process_frame
 		await get_tree().process_frame
 	var out_path: String = args.get("out", "/tmp/shot.png")
 	var frame_ms := frame_total / maxi(frame_n, 1)
@@ -302,6 +386,26 @@ func _capture_species(main: Node, path: String) -> void:
 			var crop := Rect2i(Vector2i(focus) - Vector2i.ONE * (pixels / 2), Vector2i.ONE * pixels)
 			row.blit_rect(shot, crop, Vector2i.RIGHT * pixels * i)
 		row.save_png(_variant_path(path, value))
+
+
+## A sprout, a young tree and a stump in a row on open ground below the player.
+func _demo_forestry(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var here := world.cell_of(p.global_position)
+	var made := 0
+	for dy in range(1, 6):
+		for dx in range(-4, 5, 2):
+			var c := here + Vector2i(dx, dy)
+			if made >= FORESTRY_ROW or not world.forestry.can_plant(c):
+				continue
+			if made < FORESTRY_ROW - 1:
+				world.forestry.plant(c)
+				world.forestry.saplings[c] = Forestry.GROW_DAYS * Forestry.YOUNG_FROM * made
+				world.forestry.changed.emit(c)
+			else:
+				world.forestry.fell(c)
+			made += 1
 
 
 ## gear=<tier> dresses player 1 in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
@@ -408,6 +512,32 @@ static func place_colony(world: World, player: Player) -> Array[Building]:
 			placed.append(world.place_building(id, spot, entry[1]))
 	player.global_position = world.center_of(spawn) + COLONY_PLAYER * World.TILE
 	player.facing = Vector2.DOWN
+	return placed
+
+
+## `count` powered smelters on a grid beside the crash pod, each stocked for its recipe so the status lamp shows RUNNING (#517).
+static func place_running_machines(world: World, count: int) -> Array[Machine]:
+	var placed: Array[Machine] = []
+	world.power.legacy_shared_grid = true  # one shared grid, so the smelters need no cables
+	world.power.ratio = 1.0
+	for i in count:
+		var recipe: String = RUNNING_RECIPES[i % RUNNING_RECIPES.size()]
+		world.note_item(recipe)
+		var anchor := world.gen.spawn_cell + RUNNING_ORIGIN + Vector2i(i % RUNNING_COLUMNS, i / RUNNING_COLUMNS) * RUNNING_SPACING
+		for r in range(0, COLONY_SLACK + 1):
+			var spot := Vector2i(-1, -1)
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					var c := anchor + Vector2i(dx, dy)
+					if spot.x < 0 and maxi(absi(dx), absi(dy)) == r and world.placement_error("smelter", c) == "":
+						spot = c
+			if spot.x >= 0:
+				var m := world.place_building("smelter", spot) as Machine
+				m.set_recipe(recipe)
+				for item: String in Recipes.RECIPES[recipe]["in"]:
+					m.deliver(item, m.input_cap(item))  # a full buffer keeps it RUNNING through a long perf run
+				placed.append(m)
+				break
 	return placed
 
 
@@ -569,6 +699,7 @@ func _demo_base(main: Node) -> void:
 	var drill := world.place_building("drill", iron) as Drill
 	if args.get("drill_full", "0") == "1":
 		drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	var stock_smelter: bool = args.get("steam", "0") == "1"
 	var placed := 0
 	# [building, rotation]: the two burners show both orientations
 	for entry: Array in [["drone_hub", 0], ["smelter", 0], ["crate", 0], ["silo", 0], ["burner_gen", 0], ["burner_gen", 1], ["solar", 0], ["solar", 0], ["battery", 0]]:
@@ -578,7 +709,9 @@ func _demo_base(main: Node) -> void:
 			for dx in range(-r, r + 1):
 				var c := iron + Vector2i(dx, r)
 				if world.placement_error(id, c, entry[1]) == "":
-					world.place_building(id, c, entry[1])
+					var placed_b := world.place_building(id, c, entry[1])
+					if stock_smelter and id == "smelter" and placed_b is Machine:
+						(placed_b as Machine).deliver("iron_ore", 10)
 					done = true
 					break
 			if done:
@@ -620,7 +753,7 @@ func _demo_base(main: Node) -> void:
 		_demo_spire(main, float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
-	GameClock.set_speed_index(int(args.get("speed", "4")))
+	GameClock.set_speed_index(int(args.get("speed", "1")))
 
 
 ## Three garden plots side by side near `near`, at the seed, sprout and ripe stages.
@@ -866,7 +999,7 @@ func _demo_pump(main: Node) -> void:
 				best = c
 	world.place_building("shore_pump", best)
 	main.get_node("Logic/Objects/Player1").global_position = world.center_of(best + Vector2i(-2, 1))
-	GameClock.set_speed_index(int(args.get("speed", "4")))
+	GameClock.set_speed_index(int(args.get("speed", "1")))
 
 
 ## The player on the nearest west bank of a lake, facing the water with the line out.
@@ -996,3 +1129,18 @@ func _spawn_test_pickups(main: Node, count: int) -> void:
 		pk.settle()
 		main.objects.add_child(pk)
 		pk.global_position = p.global_position + Vector2.from_angle(angle) * (ring * float(World.TILE))
+
+
+## coop=toast: the join toast for the arrow keys. coop=far: player 2 beyond the widest shared view, right of player 1.
+func _demo_coop(main: Node, mode: String) -> void:
+	var coop: Coop = main.get("coop")
+	if coop == null:
+		return
+	if mode == "toast":
+		coop.show_toast(InputSetup.KEYS_RIGHT)
+	elif mode == "far" and coop.player(2) != null:
+		var p1 := coop.player(1)
+		var cam: CameraRig = main.camera
+		var world: World = main.world
+		var cell := world.cell_of(p1.global_position + Vector2(cam.max_span_px().x * COOP_FAR_SPAN, 0.0))
+		coop.player(2).global_position = world.center_of(Coop.spawn_cell(world, cell))

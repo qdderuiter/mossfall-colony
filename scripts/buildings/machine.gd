@@ -8,22 +8,41 @@ const INPUT_CAP_MIN := 10  # items of one input kept in the buffer
 const INPUT_CAP_BATCHES := 5  # or this many batches' worth, whichever is more
 const OUTPUT_SLOTS := 2
 const OUTPUT_MAX := 50  # of one output item before the machine stops
+const MAX_QUEUE := 3  # max queued recipes (#224)
+const QUEUE_COUNT_MIN := 1
+const QUEUE_COUNT_MAX := 99
+const QUEUE_STARVE_SECONDS := 10.0  # move to next queued recipe if input missing this long
 
 var recipe := ""
 var inputs := {}  # item -> count waiting in the buffer
 var progress := 0.0  # game seconds into the current batch
 var made := 0  # batches finished, for tests and stats
+var queue: Array[Dictionary] = []  # [{"recipe": String, "count": int, "done": int}]
+var _starve_timer := 0.0
+var _queue_stopped := false
+var crystal := ""  # the one tuning crystal slotted here (#243); "" when empty
+var _rng := RandomNumberGenerator.new()  # rolls the violet crystal's bonus; tests pin it with seed_rng
 
 
 func _on_setup() -> void:
 	storage = Inventory.new(OUTPUT_SLOTS)
+	_rng.randomize()
 	var list := Recipes.for_machine(machine_type())
 	if recipe == "" and not list.is_empty():
 		recipe = list[0]
 
 
 func _save_fields() -> Dictionary:
-	return {"recipe": recipe, "inputs": inputs.duplicate(), "progress": progress, "made": made}
+	return {
+		"recipe": recipe,
+		"inputs": inputs.duplicate(),
+		"progress": progress,
+		"made": made,
+		"queue": queue.duplicate(true),
+		"starve_timer": _starve_timer,
+		"queue_stopped": _queue_stopped,
+		"crystal": crystal,
+	}
 
 
 func _load_fields(d: Dictionary) -> void:
@@ -31,6 +50,33 @@ func _load_fields(d: Dictionary) -> void:
 	inputs = Building.counts_from(d.get("inputs", {}))
 	progress = float(d.get("progress", 0.0))
 	made = int(d.get("made", 0))
+	queue.clear()
+	var saved_q: Variant = d.get("queue", [])
+	if saved_q is Array:
+		for raw_entry in saved_q:
+			if raw_entry is Dictionary and raw_entry.has("recipe"):
+				var r_id := String(raw_entry.get("recipe", ""))
+				if Recipes.RECIPES.has(r_id) and Recipes.RECIPES[r_id].machine == machine_type():
+					queue.append({
+						"recipe": r_id,
+						"count": clampi(int(raw_entry.get("count", 1)), QUEUE_COUNT_MIN, QUEUE_COUNT_MAX),
+						"done": maxi(0, int(raw_entry.get("done", 0))),
+					})
+	_starve_timer = maxf(0.0, float(d.get("starve_timer", 0.0)))
+	_queue_stopped = bool(d.get("queue_stopped", false))
+	# Saves from before #243 have no "crystal" key, so they load with an empty slot.
+	var saved_crystal := String(d.get("crystal", ""))
+	crystal = saved_crystal if saved_crystal in Items.CRYSTALS else ""
+
+
+## Normalized progress (0..1) of the current recipe batch for HUD progress rings (#497).
+func progress_ratio() -> float:
+	if recipe == "" or not Recipes.RECIPES.has(recipe):
+		return 0.0
+	var total := float(Recipes.RECIPES[recipe].get("time", 0.0))
+	if total <= 0.0:
+		return 0.0
+	return clampf(progress / total, 0.0, 1.0)
 
 
 func can_be_tended() -> bool:
@@ -39,6 +85,12 @@ func can_be_tended() -> bool:
 
 func machine_type() -> String:
 	return Buildings.machine_of(id)
+
+
+## Power this machine draws at full speed: the azure crystal cuts it (#243).
+func power_use() -> float:
+	var base := super()
+	return base * (1.0 - Items.CRYSTAL_POWER_CUT) if crystal == Items.CRYSTAL_AZURE else base
 
 
 func _recipe() -> Dictionary:
@@ -70,6 +122,8 @@ func status_state() -> State:
 	# `world and` skips only the power_ratio() grid lookup; link_text() still needs a world.
 	if link_text() != "" or (world and power_ratio() <= 0.0):
 		return State.NO_POWER
+	if _queue_stopped:
+		return State.IDLE
 	if recipe == "":
 		return State.IDLE
 	if not has_inputs():
@@ -115,13 +169,15 @@ func output_has_room() -> bool:
 
 
 func working() -> bool:
-	return has_inputs() and output_has_room()
+	return not _queue_stopped and has_inputs() and output_has_room()
 
 
 ## Short reason the machine is idle, "" when it is running.
 func status() -> String:
 	if link_text() != "":
 		return link_text()
+	if _queue_stopped:
+		return "Queue done"
 	if recipe == "":
 		return "No recipe"
 	if not has_inputs():
@@ -134,10 +190,25 @@ func status() -> String:
 
 
 func _tick(dt: float) -> void:
+	if not queue.is_empty():
+		var head_recipe: String = String(queue[0].recipe)
+		if recipe != head_recipe:
+			recipe = head_recipe
+			progress = 0.0
+		if not has_inputs():
+			_starve_timer += dt
+			progress = 0.0
+			if _starve_timer >= QUEUE_STARVE_SECONDS and queue.size() > 1:
+				var skipped: Dictionary = queue.pop_front()
+				queue.append(skipped)
+				recipe = String(queue[0].recipe)
+				_starve_timer = 0.0
+			return
+		_starve_timer = 0.0
 	if not working():
 		progress = 0.0
 		return
-	progress += dt * power_ratio() * zone_mult * tend_mult()
+	progress += dt * power_ratio() * zone_mult * tend_mult() * crystal_speed_mult()
 	var time: float = _recipe().time
 	if progress < time:
 		return
@@ -147,20 +218,93 @@ func _tick(dt: float) -> void:
 		inputs[item] -= r["in"][item]
 		if world and world.stats:
 			world.stats.record_used(item, r["in"][item])
+	var extra := 1 if roll_bonus() else 0  # the violet crystal's bonus item, on top of each output
 	for item: String in r.out:
-		storage.add(item, r.out[item])
+		var amount: int = r.out[item] + extra
+		storage.add(item, amount)
 		if world:
 			world.note_item(item)
-			world.item_made.emit(item, r.out[item])
+			world.item_made.emit(item, amount)
 	made += 1
+	if not queue.is_empty():
+		var head: Dictionary = queue[0]
+		head.done = int(head.done) + 1
+		if int(head.done) >= int(head.count):
+			queue.pop_front()
+			progress = 0.0
+			_starve_timer = 0.0
+			if not queue.is_empty():
+				recipe = String(queue[0].recipe)
+			else:
+				_queue_stopped = true
 
 
-## Picks a recipe. Buffered inputs go back to `player` (or stay in the buffer when it is full).
+## Queues `count` (1..99) batches of `new_recipe` (up to MAX_QUEUE distinct entries).
+func queue_recipe(new_recipe: String, count := 1) -> bool:
+	if not Recipes.RECIPES.has(new_recipe):
+		return false
+	if Recipes.RECIPES[new_recipe].machine != machine_type():
+		return false
+	var add_n := clampi(count, QUEUE_COUNT_MIN, QUEUE_COUNT_MAX)
+	if not queue.is_empty() and String(queue[-1].recipe) == new_recipe:
+		queue[-1].count = mini(QUEUE_COUNT_MAX, int(queue[-1].count) + add_n)
+		_queue_stopped = false
+		return true
+	if queue.size() >= MAX_QUEUE:
+		return false
+	queue.append({"recipe": new_recipe, "count": add_n, "done": 0})
+	_queue_stopped = false
+	if queue.size() == 1:
+		recipe = new_recipe
+		progress = 0.0
+		_starve_timer = 0.0
+	return true
+
+
+## Clears the crafting queue; refunds buffered inputs to `player` if provided (keeps leftovers).
+func cancel_queue(player: Player = null) -> void:
+	queue.clear()
+	_starve_timer = 0.0
+	_queue_stopped = false
+	if player != null:
+		for item: String in inputs.keys():
+			var left := player.inventory.add(item, int(inputs[item]))
+			inputs[item] = left
+			if left == 0:
+				inputs.erase(item)
+
+
+## Remaining batches in the active queued recipe (0 when queue is empty).
+func queue_remaining() -> int:
+	if queue.is_empty():
+		return 0
+	return maxi(0, int(queue[0].count) - int(queue[0].done))
+
+
+## Short summary lines for the machine card UI.
+func queue_lines() -> PackedStringArray:
+	var out: PackedStringArray = []
+	if queue.is_empty():
+		return out
+	var head: Dictionary = queue[0]
+	var head_name := Recipes.recipe_name(String(head.recipe))
+	out.append("Queue: %s %d/%d (%d left)" % [head_name, int(head.done), int(head.count), queue_remaining()])
+	if queue.size() > 1:
+		var nxt: Dictionary = queue[1]
+		out.append("Next: %s x%d" % [Recipes.recipe_name(String(nxt.recipe)), int(nxt.count) - int(nxt.done)])
+	return out
+
+
+## Picks a recipe. Clears any active queue so `_tick` will not revert the player's choice.
+## Buffered inputs go back to `player` (or stay in the buffer when it is full).
 func set_recipe(new_recipe: String, player: Player = null) -> void:
 	if new_recipe == recipe or not Recipes.RECIPES.has(new_recipe):
 		return
 	if Recipes.RECIPES[new_recipe].machine != machine_type():
 		return
+	queue.clear()
+	_starve_timer = 0.0
+	_queue_stopped = false
 	if player:
 		for item: String in inputs.keys():
 			var left := player.inventory.add(item, inputs[item])
@@ -169,6 +313,50 @@ func set_recipe(new_recipe: String, player: Player = null) -> void:
 				inputs.erase(item)
 	recipe = new_recipe
 	progress = 0.0
+
+
+## Puts one tuning crystal from `source` into the empty slot (#243). Refused when the slot is taken,
+## the item is not a crystal, or `source` has none. Only one crystal fits, so the rest stay in `source`.
+func slot_crystal(item: String, source: Inventory) -> bool:
+	if crystal != "" or not item in Items.CRYSTALS or source.count(item) < 1:
+		return false
+	source.remove(item, 1)
+	crystal = item
+	if world != null:
+		world.goal_event.emit("machine_tuned", 1)
+	return true
+
+
+## Takes the slotted crystal back into `dest`. It stays slotted when `dest` has no room, since
+## Inventory.add(id, 1) either takes the crystal whole or leaves it. Returns the id taken, "" if none.
+func remove_crystal(dest: Inventory) -> String:
+	if crystal == "" or dest.add(crystal, 1) != 0:
+		return ""
+	var taken := crystal
+	crystal = ""
+	return taken
+
+
+## Speed multiplier from the slotted crystal: amber adds CRYSTAL_SPEED_BONUS, anything else 1.
+func crystal_speed_mult() -> float:
+	return (1.0 + Items.CRYSTAL_SPEED_BONUS) if crystal == Items.CRYSTAL_AMBER else 1.0
+
+
+## Chance that a finished batch yields one extra item: violet gives CRYSTAL_BONUS_CHANCE, else 0.
+func bonus_chance() -> float:
+	return Items.CRYSTAL_BONUS_CHANCE if crystal == Items.CRYSTAL_VIOLET else 0.0
+
+
+## Rolls the bonus for one finished batch. Draws from the RNG only when a violet crystal is slotted,
+## so machines without one keep the same random sequence as before #243.
+func roll_bonus() -> bool:
+	var chance := bonus_chance()
+	return chance > 0.0 and _rng.randf() < chance
+
+
+## Fixes the bonus rolls from now on, so tests get the same sequence on every run.
+func seed_rng(value: int) -> void:
+	_rng.seed = value
 
 
 ## Recipes this machine could run right now (unlocked ones), in table order.

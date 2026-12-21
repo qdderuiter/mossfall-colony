@@ -46,6 +46,9 @@ static func thoughts(s: Settler) -> Array[Dictionary]:
 		var holds := not s.festival_thought().is_empty() if row.has("duration") else _holds(s, row.condition)
 		if holds:
 			out.append({"id": row.id, "text": _text(s, row), "value": row.value})
+	var wish := s.wish_thought()  # a granted wish, for a few days (see Wishes)
+	if not wish.is_empty():
+		out.append({"id": "wish_granted", "text": wish.text, "value": wish.value})
 	return out
 
 

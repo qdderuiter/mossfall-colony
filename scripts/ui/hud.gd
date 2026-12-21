@@ -41,8 +41,17 @@ const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const WEATHER_Y := 44.0
-const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nMachines: use with nothing to take picks a recipe\n"
-const HELP_TAIL := "P  pause     [ ]  speed\nF11  fullscreen     H  close this help"
+const PAUSE_BANNER_Y := 136.0  # px from top edge, clear of TopBar and GoalOverlay
+const PAUSE_BANNER_FONT := 16
+const PAUSE_BANNER_HINT_FONT := 13
+const SPEED_CHIP_MIN_W := 44.0
+const SPEED_CHIP_H := 36.0
+const SPEED_CHIP_GAP := 8.0
+const SPEED_CHIP_FONT := 15
+const SPEED_PULSE_SECONDS := 0.32
+const SPEED_PULSE_SCALE := 0.18
+const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nT  quick-stack matching items into crates and silos within 3 cells\nMachines: use with nothing to take picks a recipe\n"
+const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
@@ -57,21 +66,36 @@ var _big_label: Label
 var _big_time := 0.0
 var _signal_shown := false
 var top_bar: TopBar
+var pause_banner: PanelContainer
+var _pause_label: Label
+var _pause_hint: Label
 var _info_target: Array[Building] = []  # per player: the building whose status toast is up
 var _info_time: Array[float] = []
 var _info_text: Array[String] = []
 var _help: Label
 var goal_overlay: GoalOverlay
+var event_dialog: EventDialog
+var _event_chip: Button
 var _weather_label: Label
+var _forecast_chip: Button
+var _forecast_days: Array[Dictionary] = []
+var speed_chip: PanelContainer
+var _speed_label: Label
+var _speed_pulse_t := 0.0
 var colony_log: ColonyLog
 var settler_card: SettlerCard
 var work_panel: WorkPanel
 var deposit_list: DepositList
+var pinned_panel: PinnedRecipesPanel
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
+var minimap: Minimap
+var world_map: WorldMap
+var recipe_book: RecipeBook
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
 var juice: Juice
+var sfx: Sfx
 var fishing_hud: FishingHud
 var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
 
@@ -92,6 +116,7 @@ func _smelter_help_line() -> String:
 
 
 func _ready() -> void:
+	GameSettings.apply_ui_scale(get_viewport())
 	icons.name = "ModelIcons"
 	add_child(icons)
 	icons.request_all()  # rendered a few per frame in the background, ready before the first B
@@ -106,6 +131,7 @@ func _ready() -> void:
 	top_bar = TopBar.new()
 	top_bar.name = "TopBar"
 	add_child(top_bar)
+	_build_pause_banner()
 	_big_label = Label.new()
 	_big_label.set_anchors_preset(Control.PRESET_CENTER)
 	_big_label.position = Vector2(-500, -120)
@@ -138,22 +164,40 @@ func _ready() -> void:
 	add_child(settler_card)
 	deposit_list = DepositList.new()
 	add_child(deposit_list)
+	pinned_panel = PinnedRecipesPanel.new()
+	pinned_panel.deposit_list = deposit_list
+	add_child(pinned_panel)
 	work_panel = WorkPanel.new()
 	add_child(work_panel)
 	fishing_hud = FishingHud.new()
 	add_child(fishing_hud)
+	minimap = Minimap.new()
+	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	minimap.position = Vector2(-Minimap.FRAME_PX - Minimap.MARGIN_PX, -Minimap.FRAME_PX - Minimap.MARGIN_PX)
+	add_child(minimap)
+	world_map = WorldMap.new()
+	world_map.set_anchors_preset(Control.PRESET_CENTER)
+	world_map.position = Vector2(-WorldMap.PANEL_SIZE.x * 0.5, -WorldMap.PANEL_SIZE.y * 0.5 + 32.0)
+	world_map.pins_changed.connect(func(p_pins: Array[Dictionary]) -> void:
+		if minimap != null:
+			minimap.set_pins(p_pins)
+	)
+	add_child(world_map)
 
 
-## Opens the settler card for `s` (used or clicked); a waiting visitor's card has Accept and Ask to wait.
+## Toggles the settler card for `s` (used or clicked); requesting the shown settler closes it, another swaps it (#443).
 func show_settler(s: Settler) -> void:
-	settler_card.open(s)
+	if settler_card.visible and settler_card.settler == s:
+		settler_card.close()
+	else:
+		settler_card.open(s)
 
 
 func _on_card_accepted() -> void:
 	var world := players[0].world if not players.is_empty() else null
 	if world != null and world.colony.accept_visitor():
 		show_message(settler_card.settler.settler_name + " moves in")
-		settler_card.open(settler_card.settler)
+		settler_card.close()
 	else:
 		show_message("No free bed. Build a habitat and stock its pantry")
 
@@ -168,27 +212,252 @@ func _on_card_waited() -> void:
 ## Toasts for arrivals: "Mira arrives" and, after a day of waiting, "Mira is still waiting".
 func _on_visitor_arrived(s: Settler) -> void:
 	show_message("%s arrives. Use them to answer" % s.settler_name)
+	GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "arrival:%s" % s.settler_name, "%s arrived" % s.settler_name)
 
 
 func _on_visitor_asked(s: Settler) -> void:
 	show_message("%s is still waiting for a bed" % s.settler_name)
 
 
-## The sky line under the help badge: a storm warning half a day ahead, or the event that is on.
+## Text shown on the event-pause banner ("" when hidden).
+func pause_banner_text() -> String:
+	if pause_banner == null or not pause_banner.visible or _pause_label == null:
+		return ""
+	return _pause_label.text
+
+
+func _build_pause_banner() -> void:
+	pause_banner = PanelContainer.new()
+	pause_banner.name = "PauseBanner"
+	pause_banner.visible = false
+	pause_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style: StyleBoxFlat = _glass(10, 0.9, Color(MenuTheme.SUN, 0.65))
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+	pause_banner.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	pause_banner.add_child(row)
+	_pause_label = Label.new()
+	_pause_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_label.add_theme_font_size_override("font_size", PAUSE_BANNER_FONT)
+	_pause_label.add_theme_color_override("font_color", MenuTheme.SUN)
+	row.add_child(_pause_label)
+	_pause_hint = Label.new()
+	_pause_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_hint.text = "Space to resume"
+	_pause_hint.add_theme_font_size_override("font_size", PAUSE_BANNER_HINT_FONT)
+	_pause_hint.add_theme_color_override("font_color", Color(MenuTheme.TEXT, 0.78))
+	row.add_child(_pause_hint)
+	add_child(pause_banner)
+
+
+func _update_pause_banner() -> void:
+	if pause_banner == null:
+		return
+	var show_banner: bool = GameClock.is_event_paused() and not GameSession.menu_open
+	pause_banner.visible = show_banner
+	if not show_banner:
+		return
+	_pause_label.text = "Paused: %s" % GameClock.pause_reason
+	var sz: Vector2 = pause_banner.get_combined_minimum_size()
+	pause_banner.size = sz
+	var view: Vector2 = _panel.get_viewport_rect().size
+	pause_banner.position = Vector2((view.x - sz.x) * 0.5, PAUSE_BANNER_Y)
+
+
+## Compact weather event icon button under the help badge; clicking reopens the last EventDialog (#442).
 func _build_weather_label() -> void:
 	_weather_label = _outlined_label()
-	_weather_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_weather_label.position = Vector2(-620, WEATHER_Y)
-	_weather_label.size = Vector2(604, 30)
-	_weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_weather_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
+	_weather_label.visible = false
 	add_child(_weather_label)
+	event_dialog = EventDialog.new()
+	event_dialog.name = "EventDialog"
+	event_dialog.set_anchors_preset(Control.PRESET_CENTER)
+	event_dialog.position = Vector2(-EventDialog.WIDTH * 0.5, -110.0)
+	add_child(event_dialog)
+	recipe_book = RecipeBook.new()
+	recipe_book.set_anchors_preset(Control.PRESET_CENTER)
+	recipe_book.position = -RecipeBook.PANEL_SIZE * 0.5
+	recipe_book.pins_changed.connect(func() -> void:
+		if pinned_panel != null:
+			pinned_panel.refresh()
+	)
+	add_child(recipe_book)
+	_event_chip = Button.new()
+	_event_chip.name = "LastEventChip"
+	_event_chip.text = "●"
+	_event_chip.visible = false
+	_event_chip.focus_mode = Control.FOCUS_NONE
+	_event_chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_event_chip.position = Vector2(-48.0, WEATHER_Y)
+	_event_chip.size = Vector2(32.0, 30.0)
+	_event_chip.add_theme_stylebox_override("normal", _glass(6, 0.7))
+	_event_chip.add_theme_stylebox_override("hover", _glass(6, 0.9))
+	_event_chip.pressed.connect(func() -> void: event_dialog.reopen_last())
+	add_child(_event_chip)
+	_forecast_chip = Button.new()
+	_forecast_chip.name = "WeatherForecastChip"
+	_forecast_chip.flat = false
+	_forecast_chip.focus_mode = Control.FOCUS_NONE
+	_forecast_chip.custom_minimum_size = Vector2(96, 36)
+	_forecast_chip.size = Vector2(96, 36)
+	_forecast_chip.add_theme_stylebox_override("normal", _glass(6, 0.65))
+	_forecast_chip.add_theme_stylebox_override("hover", _glass(6, 0.82))
+	_forecast_chip.add_theme_stylebox_override("pressed", _glass(6, 0.9))
+	_forecast_chip.pressed.connect(func() -> void:
+		if not players.is_empty():
+			players[0].log_open = true
+	)
+	_forecast_chip.draw.connect(_draw_forecast_chip)
+	add_child(_forecast_chip)
+	_build_speed_chip()
+	if not GameClock.speed_changed.is_connected(_on_speed_changed):
+		GameClock.speed_changed.connect(_on_speed_changed)
+
+
+func _exit_tree() -> void:
+	if GameClock != null and GameClock.speed_changed.is_connected(_on_speed_changed):
+		GameClock.speed_changed.disconnect(_on_speed_changed)
+
+
+## Current label text shown on the speed chip (e.g. "1x", "2x", "3x", "0x").
+func speed_chip_text() -> String:
+	return _speed_label.text if _speed_label != null else ""
+
+
+func _build_speed_chip() -> void:
+	speed_chip = PanelContainer.new()
+	speed_chip.name = "SpeedChip"
+	speed_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speed_chip.custom_minimum_size = Vector2(SPEED_CHIP_MIN_W, SPEED_CHIP_H)
+	speed_chip.size = Vector2(SPEED_CHIP_MIN_W, SPEED_CHIP_H)
+	_speed_label = Label.new()
+	_speed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_speed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_speed_label.add_theme_font_size_override("font_size", SPEED_CHIP_FONT)
+	speed_chip.add_child(_speed_label)
+	add_child(speed_chip)
+	_apply_speed_chip_visual()
+
+
+func _on_speed_changed(_new_index: int) -> void:
+	_apply_speed_chip_visual()
+	_speed_pulse_t = SPEED_PULSE_SECONDS
+
+
+func _apply_speed_chip_visual() -> void:
+	if speed_chip == null or _speed_label == null:
+		return
+	var sp := roundi(GameClock.speed())
+	_speed_label.text = "%dx" % sp
+	var col: Color = MenuTheme.TEXT
+	var border_col := Color(MenuTheme.SUN, 0.35)
+	if sp == 0:
+		col = MenuTheme.CORAL
+		border_col = Color(MenuTheme.CORAL, 0.65)
+	elif sp == 2:
+		col = MenuTheme.TEAL
+		border_col = Color(MenuTheme.TEAL, 0.65)
+	elif sp >= 3:
+		col = MenuTheme.SUN
+		border_col = Color(MenuTheme.SUN, 0.85)
+	_speed_label.add_theme_color_override("font_color", col)
+	var style := _glass(6, 0.72, border_col)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	speed_chip.add_theme_stylebox_override("panel", style)
+	speed_chip.size = Vector2(maxf(SPEED_CHIP_MIN_W, speed_chip.get_combined_minimum_size().x), SPEED_CHIP_H)
+	speed_chip.pivot_offset = speed_chip.size * 0.5
+
+
+func _update_speed_chip(delta: float) -> void:
+	if speed_chip == null:
+		return
+	var expected := "%dx" % roundi(GameClock.speed())
+	if _speed_label.text != expected:
+		_apply_speed_chip_visual()
+	if _speed_pulse_t > 0.0:
+		_speed_pulse_t = maxf(0.0, _speed_pulse_t - delta)
+		var k := 1.0 - _speed_pulse_t / SPEED_PULSE_SECONDS
+		var s := 1.0 + sin(k * PI) * SPEED_PULSE_SCALE
+		speed_chip.pivot_offset = speed_chip.size * 0.5
+		speed_chip.scale = Vector2(s, s)
+	else:
+		speed_chip.scale = Vector2.ONE
 
 
 func _update_weather() -> void:
-	var text := Weather.status_now()
-	_weather_label.text = text
-	_weather_label.visible = text != ""
+	# Verbose right-hand sky line is replaced by EventDialog + compact reopen chip (#442).
+	_weather_label.text = ""
+	_weather_label.visible = false
+	if not GameSession.menu_open and event_dialog != null:
+		if not players.is_empty() and players[0].world != null:
+			event_dialog.shown_keys = players[0].world.weather_dialog_seen
+		for ev: Dictionary in Weather.dialog_events(Weather.world_seed, GameClock.absolute_hours()):
+			if str(ev.get("id", "")) == "dust_storm" and str(ev.get("phase", "")) == "warn":
+				GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_STORM, str(ev.get("key", "")), str(ev.get("title", "Storm warning")))
+			event_dialog.enqueue(ev)
+	if _event_chip != null:
+		_event_chip.visible = event_dialog != null and not event_dialog.last_event.is_empty()
+		if _event_chip.visible:
+			_event_chip.text = str(event_dialog.last_event.get("icon", "●"))
+			_event_chip.tooltip_text = str(event_dialog.last_event.get("title", "Last event"))
+	var day := GameClock.day_number() if GameClock != null else 1
+	_forecast_days = Weather.forecast(day, 3)
+	var tips: Array[String] = []
+	for entry in _forecast_days:
+		tips.append(Weather.forecast_tooltip(entry))
+	_forecast_chip.tooltip_text = "\n".join(tips)
+	var anchor_x := top_bar.position.x + top_bar.size.x + 8.0 if top_bar != null else 16.0
+	var chip_extra := (speed_chip.size.x + SPEED_CHIP_GAP) if speed_chip != null else 0.0
+	if top_bar != null:
+		top_bar.companion_width = _forecast_chip.size.x + 8.0 + chip_extra
+	if goal_overlay != null:
+		goal_overlay.top_bar = top_bar
+		goal_overlay.forecast_chip = _forecast_chip
+	_forecast_chip.position = Vector2(anchor_x, TopBar.TOP + 1.0)
+	_forecast_chip.queue_redraw()
+	if speed_chip != null:
+		speed_chip.position = Vector2(_forecast_chip.position.x + _forecast_chip.size.x + SPEED_CHIP_GAP, TopBar.TOP + 1.0)
+
+
+func _draw_forecast_chip() -> void:
+	var slots: int = maxi(1, _forecast_days.size())
+	for i in range(slots):
+		var entry: Dictionary = _forecast_days[i] if i < _forecast_days.size() else {}
+		var id := str(entry.get("primary_id", ""))
+		var c := Vector2(20.0 + i * 28.0, 18.0)
+		match id:
+			"dust_storm":
+				_forecast_chip.draw_circle(c, 8.0, Color(0.86, 0.52, 0.24))
+				_forecast_chip.draw_line(c + Vector2(-9, 3), c + Vector2(9, 3), Color(0.98, 0.78, 0.52), 2.0)
+			"rain":
+				_forecast_chip.draw_circle(c + Vector2(0, -3), 7.0, Color(0.62, 0.74, 0.88))
+				_forecast_chip.draw_line(c + Vector2(-4, 5), c + Vector2(-6, 9), Color(0.55, 0.82, 1.0), 2.0)
+				_forecast_chip.draw_line(c + Vector2(2, 5), c + Vector2(0, 9), Color(0.55, 0.82, 1.0), 2.0)
+			"aurora":
+				_forecast_chip.draw_arc(c + Vector2(0, 4), 9.0, PI, TAU, 12, Color(0.42, 0.96, 0.76), 2.5)
+			"meteor_shower":
+				_forecast_chip.draw_line(c + Vector2(-7, -7), c + Vector2(6, 6), Color(1.0, 0.85, 0.55), 2.5)
+				_forecast_chip.draw_circle(c + Vector2(6, 6), 3.0, Color(1.0, 0.96, 0.8))
+			"jungle_bloom":
+				_forecast_chip.draw_circle(c, 8.0, Color(0.48, 0.88, 0.45))
+			"fog":
+				_forecast_chip.draw_line(c + Vector2(-8, -3), c + Vector2(8, -3), Color(0.88, 0.92, 0.96), 2.0)
+				_forecast_chip.draw_line(c + Vector2(-6, 2), c + Vector2(6, 2), Color(0.76, 0.82, 0.88), 2.0)
+			_:
+				# Sun icon for clear sky / no event within 3 days.
+				_forecast_chip.draw_circle(c, 6.0, Color(1.0, 0.86, 0.36))
+				for r in range(8):
+					var ang := r * TAU / 8.0
+					_forecast_chip.draw_line(c + Vector2.from_angle(ang) * 8.0, c + Vector2.from_angle(ang) * 11.0, Color(1.0, 0.9, 0.45), 1.5)
 
 
 ## Connects the colony log: the goal line, the toasts and the L panel (player 1 must exist).
@@ -201,7 +470,10 @@ func set_goals(tracker: GoalTracker) -> void:
 	colony_log.set_tracker(tracker)
 	add_child(colony_log)
 	deposit_list.colony_log = colony_log
+	if pinned_panel != null:
+		pinned_panel.colony_log = colony_log
 	tracker.goal_done.connect(_on_goal_done)
+	tracker.medal_earned.connect(_on_medal_earned)
 
 
 ## Connects the statistics panel (the G panel).
@@ -212,8 +484,16 @@ func set_stats(stats: Stats) -> void:
 
 
 func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
+	Sfx.trigger("goal_chime")
+	var gid := str(g.get("id", ""))
+	var gtitle := str(g.get("title", g.get("name", gid)))
+	GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_GOAL, "goal:%s" % gid, "Goal complete: %s" % gtitle)
 	if g.id == "send_signal":  # the last goal: the signal's big message
 		show_big(SignalSpire.MESSAGE)
+
+
+func _on_medal_earned(_m: Dictionary) -> void:
+	Sfx.trigger("goal_chime")
 
 
 func _connect_colony(colony: Colony) -> void:
@@ -241,8 +521,27 @@ func _unhandled_input(event: InputEvent) -> void:
 			var s := world.colony.settler_at(CameraRig.mouse_cell(cam, world, event.position, players[0].global_position))
 			if s != null:
 				show_settler(s)
+	if world_map != null and world_map.is_open and event.is_action_pressed("p1_cancel"):
+		world_map.close()
+		get_viewport().set_input_as_handled()
+		return
+	if recipe_book != null and recipe_book.is_open and event.is_action_pressed("p1_cancel"):
+		recipe_book.close()
+		get_viewport().set_input_as_handled()
+		return
+	if GameSession.typing:
+		return
+	if world_map != null and not GameSession.menu_open and event.is_action_pressed("toggle_world_map"):
+		var tex: ImageTexture = minimap.texture if minimap != null else null
+		if not players.is_empty():
+			world_map.toggle(players[0].world, players[0], tex)
+			get_viewport().set_input_as_handled()
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
+	if recipe_book != null and not GameSession.menu_open and event.is_action_pressed("toggle_recipe_book"):
+		var seen: Dictionary = players[0].world.seen_items if not players.is_empty() and players[0].world != null else {}
+		recipe_book.toggle(seen)
+		get_viewport().set_input_as_handled()
 	if stats_panel != null and not GameSession.menu_open:
 		if event.is_action_pressed("toggle_stats"):
 			stats_panel.toggle()
@@ -280,6 +579,19 @@ func add_player(p: Player) -> void:
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
 		deposit_list.world = p.world
+		if pinned_panel != null:
+			pinned_panel.player = p
+			pinned_panel.world = p.world
+			pinned_panel.refresh()
+		if minimap != null:
+			minimap.bind(p.world, p)
+		sfx = Sfx.new()
+		sfx.name = "Sfx"
+		sfx.world = p.world
+		sfx.listener = p
+		add_child(sfx)
+		p.world.building_placed.connect(func(_b: Building) -> void: sfx.play_sound("build_place"))
+		p.world.building_removed.connect(func(_b: Building) -> void: sfx.play_sound("build_remove"))
 	_info_target.append(null)
 	_info_time.append(0.0)
 	_info_text.append("")
@@ -292,6 +604,29 @@ func add_player(p: Player) -> void:
 	menus.append(menu)
 	alert_strip.menus.append(menu)
 	deposit_list.menus.append(menu)
+	if pinned_panel != null:
+		pinned_panel.menus.append(menu)
+	_panel.queue_redraw()
+
+
+## Takes a player who left the run (local co-op) off the HUD: their inventory bar, build dock and toasts.
+func remove_player(p: Player) -> void:
+	var i := players.find(p)
+	if i < 0:
+		return
+	players.remove_at(i)
+	bars[i].queue_free()
+	bars.remove_at(i)
+	alert_strip.menus.erase(menus[i])
+	deposit_list.menus.erase(menus[i])
+	if pinned_panel != null:
+		pinned_panel.menus.erase(menus[i])
+	menus[i].queue_free()
+	menus.remove_at(i)
+	fishing_hud.players.erase(p)
+	_info_target.remove_at(i)
+	_info_time.remove_at(i)
+	_info_text.remove_at(i)
 	_panel.queue_redraw()
 
 
@@ -329,6 +664,8 @@ func _process(delta: float) -> void:
 		top_bar.grid = players[0].world.power
 		top_bar.focus = players[0].world.building_at(players[0].target_cell)
 	_update_weather()
+	_update_speed_chip(delta)
+	_update_pause_banner()
 	if alert_strip != null and alert_strip.world == null and not players.is_empty():  # a bare HUD in a test has no strip
 		alert_strip.world = players[0].world
 	_update_status_toasts(delta)
@@ -451,12 +788,15 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 			var k: float = min((r.size.x - 10) / isz.x, (r.size.y - 12) / isz.y)
 			var dsz: Vector2 = isz * k
 			_panel.draw_texture_rect(icon, Rect2(r.get_center() - dsz / 2.0 + Vector2(0, -3), dsz), false)
+		elif s.id == Scanner.ITEM:
+			ScannerHud.draw_slot_icon(_panel, r.get_center() + Vector2(0, -4), p.scanner.upgraded, p.scanner.cooldown_left / Scanner.COOLDOWN)
 		else:
 			_draw_item_glyph(s.id, r.get_center() + Vector2(0, -4))
 		_panel.draw_string_outline(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
 			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14, 4, Color(0, 0, 0, 0.8))
 		_panel.draw_string(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
 			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14)
+	_draw_sort_button(_on_screen(bar, bar.sort_rect()), p.accent_color, bar.sort_rect().has_point(mouse - bar.position))
 	var index := 0
 	for slot: String in Gear.GEAR:
 		var r := _on_screen(bar, bar.gear_rect(index))
@@ -493,6 +833,24 @@ func _draw_slot(r: Rect2, accent: Color, filled: bool) -> void:
 	_panel.draw_rect(Rect2(r.position + Vector2(6, 2), Vector2(r.size.x - 12, 1)), Color(1, 1, 1, 0.08))
 
 
+## Compact bag sort button drawn with three decreasing horizontal bars.
+func _draw_sort_button(r: Rect2, accent: Color, hovered: bool) -> void:
+	var btn := StyleBoxFlat.new()
+	btn.bg_color = Color(0.14, 0.19, 0.24, 0.94) if hovered else Color(0.08, 0.11, 0.15, 0.88)
+	btn.set_corner_radius_all(8)
+	btn.border_color = accent * Color(1, 1, 1, 0.85 if hovered else 0.4)
+	btn.set_border_width_all(1)
+	btn.anti_aliasing = true
+	_panel.draw_style_box(btn, r)
+	var cx := r.get_center().x
+	var cy := r.get_center().y
+	var half_w := maxf(4.0, r.size.x * 0.28)
+	var col := MenuTheme.TEXT if hovered else Color(MenuTheme.TEXT, 0.78)
+	_panel.draw_line(Vector2(cx - half_w, cy - 6.0), Vector2(cx + half_w, cy - 6.0), col, 2.0)
+	_panel.draw_line(Vector2(cx - half_w, cy), Vector2(cx + half_w * 0.45, cy), col, 2.0)
+	_panel.draw_line(Vector2(cx - half_w, cy + 6.0), Vector2(cx - half_w * 0.1, cy + 6.0), col, 2.0)
+
+
 ## The one small "H help  L log" badge in the top-right corner.
 func _draw_help_badge(view: Vector2) -> void:
 	var font := MenuTheme.font(1, 0.2)
@@ -510,7 +868,7 @@ func _draw_toasts(view: Vector2) -> void:
 	var base := view.y - TOAST_BOTTOM
 	for m in menus:
 		if m.visible:
-			base = minf(base, view.y - BuildMenu.BOTTOM - BuildMenu.DOCK_H - TOAST_GAP)
+			base = minf(base, view.y - BuildMenu.BOTTOM - m.dock_height() - TOAST_GAP)
 	var row := 0.0  # px stacked so far
 	for i in players.size():
 		var text := _placing_text(players[i])
@@ -578,6 +936,62 @@ func _draw_item_glyph(id: String, c: Vector2) -> void:
 		_panel.draw_rect(Rect2(c - Vector2(11, 6), Vector2(22, 2)), Color(1, 1, 1, 0.45))
 
 
+const KEYCAP_CHIP_OFFSET := Vector2(44.0, 48.0)  # dock compact prompt chip bottom-right of footprint (#495)
+const KEYCAP_CHIP_FONT := 13  # compact keycap chip text size
+
+## Compacts a verbose building use_hint into a short keycap prompt chip for world space (#495).
+static func compact_use_hint(raw_hint: String) -> String:
+	if raw_hint.is_empty():
+		return ""
+	var parts: Array[String] = []
+	for seg: String in raw_hint.split(" · "):
+		var s := seg.strip_edges()
+		if s.is_empty():
+			continue
+		var colon := s.find(":")
+		if colon > 0 and colon <= 8:
+			var key := s.substr(0, colon).strip_edges()
+			var rest := s.substr(colon + 1).strip_edges()
+			var low := rest.to_lower()
+			if low.begins_with("take "):
+				var tokens := rest.split(" ")
+				if tokens.size() >= 2 and tokens[1].is_valid_int():
+					parts.append("[%s] ×%s" % [key, tokens[1]])
+				else:
+					parts.append("[%s] Take" % key)
+			elif low.begins_with("load"):
+				parts.append("[%s] Load" % key)
+			elif low.begins_with("store"):
+				parts.append("[%s] Store" % key)
+			elif low.begins_with("quick-stack"):
+				parts.append("[%s] Quick-stack" % key)
+			elif low.begins_with("pick a recipe"):
+				parts.append("[%s] Recipe" % key)
+			elif low.begins_with("use"):
+				parts.append("[%s] Use" % key)
+			else:
+				var comma := rest.find(",")
+				var short_rest := rest.substr(0, comma).strip_edges() if comma > 0 else rest
+				if short_rest.length() > 14:
+					short_rest = short_rest.substr(0, 12).strip_edges() + "…"
+				parts.append("[%s] %s" % [key, short_rest])
+		else:
+			if s.length() > 18:
+				s = s.substr(0, 16).strip_edges() + "…"
+			parts.append(s)
+	return "  ".join(parts)
+
+
+## Returns true if the world-space status text pill should be hidden to avoid duplicating a lamp or inspector (#495).
+func should_suppress_status_tag(b: Building) -> bool:
+	if b is Machine and status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
+		return true
+	for p in players:
+		if p.target_cell == b.cell and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
+			return true
+	return false
+
+
 ## Name tags over what the players target or the mouse points at.
 func _draw_world_overlays(mouse: Vector2) -> void:
 	var cam := get_viewport().get_camera_3d()
@@ -601,7 +1015,17 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 			continue
 		var h := world.terrain_view.height_at_px(world.center_of(c)) + (TREE_TAG_M if info.tree else TAG_M)
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
-		_queue_tag(info.name + _use_hint_at(world, c), at, cells[c])
+		var b := world.building_at(c)
+		if b != null:
+			var raw_hint := _raw_use_hint_at(world, c)
+			var chip := compact_use_hint(raw_hint)
+			if chip != "":
+				var foot_at := cam.unproject_position(Space.to_3d(world.center_of(c), world.terrain_view.height_at_px(world.center_of(c))))
+				_queue_tag(chip, foot_at + KEYCAP_CHIP_OFFSET, cells[c], 0.92, 0.96)
+			elif hover == c:
+				_queue_tag(info.name, at, cells[c])
+		else:
+			_queue_tag(info.name, at, cells[c])
 	for c: Vector2i in cells:  # a settler standing on a pointed-at cell shows its name and state
 		var s := world.colony.settler_at(c)
 		if s != null:
@@ -609,6 +1033,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 			_queue_tag(s.status_text(), at, cells[c])
 	if GameSettings.always_names:
 		_queue_near_names(cam, world, cells)
+	ScannerHud.draw_overlays(_panel, cam, players)
 	_flush_tags(cam, world)
 	if juice != null:
 		juice.draw_floating(_panel, cam)
@@ -646,16 +1071,21 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 		_queue_tag(text, cam.unproject_position(g.tag_position()), col, 1.0, 1.0, false, g.cost_parts(), g.placement_hint())
 
 
-## "  -  Space: take ..." for the building a player faces ("" for anything else or while a panel is open).
-func _use_hint_at(world: World, c: Vector2i) -> String:
+## Raw use_hint string for the building a player faces ("" for anything else or while a panel is open).
+func _raw_use_hint_at(world: World, c: Vector2i) -> String:
 	var b := world.building_at(c)
 	if b == null:
 		return ""
 	for p in players:
 		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
-			var hint := b.use_hint(p)
-			return "  -  " + hint if hint != "" else ""
+			return b.use_hint(p)
 	return ""
+
+
+## "  -  Space: take ..." kept for compatibility with callers expecting the formatted suffix.
+func _use_hint_at(world: World, c: Vector2i) -> String:
+	var hint := _raw_use_hint_at(world, c)
+	return "  -  " + hint if hint != "" else ""
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.
@@ -756,8 +1186,13 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 	var obstacles: Array[Rect2] = heads.duplicate()
 	if status_lamps != null:
 		obstacles.append_array(status_lamps.screen_rects(cam))
+		obstacles.append_array(status_lamps.output_icon_rects(cam))
 	if players.any(func(p: Player) -> bool: return p.build_state != Player.BuildState.NONE):
-		obstacles.append(TagLayout.dock_rect(view.size, BuildMenu.DOCK_H, BuildMenu.BOTTOM))
+		var dock_h := BuildMenu.DOCK_H
+		for m in menus:
+			if m.visible:
+				dock_h = maxf(dock_h, m.dock_height())
+		obstacles.append(TagLayout.dock_rect(view.size, dock_h, BuildMenu.BOTTOM))
 	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
 	for i in _queued_tags.size():
@@ -830,15 +1265,20 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var font := ThemeDB.fallback_font
 	var list := m.available_recipes()
 	var locked := Recipes.for_machine(m.machine_type()).size() - list.size()
+	var q_lines := m.queue_lines()
+	var q_extra := (q_lines.size() + 1) * 20.0 if not q_lines.is_empty() else 20.0
 	var rows := list.size() + (1 if locked > 0 else 0)
+	var crystal_extra := 22.0
 	var box := Rect2(Vector2(16.0 if pi == 0 else view.x - PANEL_W - 16.0, view.y * 0.5 - 140.0),
-		Vector2(PANEL_W, 92.0 + rows * PANEL_ROW + 28.0))
+		Vector2(PANEL_W, 106.0 + rows * PANEL_ROW + 28.0 + q_extra + crystal_extra))
 	_panel.draw_style_box(_glass(12, 0.85, p.accent_color * Color(1, 1, 1, 0.5)), box)
 	var x := box.position.x + 16.0
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
 	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick   Space choose   Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick · Space choose · Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
+	y += 14.0
+	_panel.draw_string(font, Vector2(x, y), "F +1 · Shift+F +10 · C crystal · X clears queue", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]
@@ -851,12 +1291,35 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	if locked > 0:
 		_panel.draw_string(font, Vector2(x, y), "+%d more unlock as you find new resources" % locked, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.9, 0.95, 0.5))
 		y += PANEL_ROW
+	for ql: String in q_lines:
+		_panel.draw_string(font, Vector2(x, y), ql, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 14, Color(0.55, 0.88, 1.0))
+		y += 20.0
+	if q_lines.is_empty():
+		_panel.draw_string(font, Vector2(x, y), "Queue: empty", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
+		y += 20.0
+	_draw_machine_crystal_line(font, x, y, m, p)
 	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running") + ("   " + m.tended_text() if m.tended_text() != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
 
 
-## "No input", "Output full" or "Low power" over each idle machine.
+## Draws the machine panel's tuning crystal slot status and effect line (#243).
+func _draw_machine_crystal_line(font: Font, x: float, y: float, m: Machine, p: Player) -> void:
+	if m.crystal != "":
+		var text := "Crystal: %s (%s) · C remove" % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
+		_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Items.item_color(m.crystal))
+		return
+	for c: String in Items.CRYSTALS:
+		if p.inventory.count(c) > 0:
+			var text := "Crystal: empty · C slot %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)]
+			_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.85, 0.92, 1.0, 0.85))
+			return
+	_panel.draw_string(font, Vector2(x, y), "Crystal: empty (meteors / crystal rocks)", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
+
+
+## "No input", "Output full" or "Low power" over each idle machine, suppressed when covered by a lamp or inspector (#495).
 func _draw_status_tags(cam: Camera3D, world: World) -> void:
 	for b: Building in world.buildings.values():
+		if should_suppress_status_tag(b):
+			continue
 		var why := b.link_text()
 		if why == "":
 			why = b.status_text()

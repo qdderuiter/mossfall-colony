@@ -16,12 +16,16 @@ var light: WorldLight
 var views: StopgapViews
 var meadow: MeadowScatter
 var forage_view: ForageView
+var finds_view: FindsView
+var forestry_view: ForestryView
 var fauna_view: FaunaView
 var juice: Juice
 var status_lamps: StatusLamps
+var settler_bubbles: SettlerBubbles
 var pause_menu: PauseMenu
 var goals: GoalTracker
 var stats: Stats
+var coop: Coop  # local co-op: devices, joining and leaving
 
 
 func _process(_delta: float) -> void:
@@ -39,14 +43,19 @@ func _ready() -> void:
 	GameSession.menu_open = false
 	GameClock.elapsed = 0.0
 	GameClock.set_speed_index(1)
-	var s := int(save.world.seed) if not save.is_empty() else (world_seed if world_seed != 0 else randi())
+	var run_seed := world_seed if world_seed != 0 else GameSession.world_seed
+	var s := int(save.world.seed) if not save.is_empty() else (run_seed if run_seed != 0 else randi())
 	gen = WorldGen.new().generate(s)
 	world.objects_parent = objects
 	world.build(gen)
 	if save.is_empty():
+		var cid := GameSession.colony_identity()
+		world.set_colony_identity(str(cid["name"]), int(cid["emblem"]), int(cid["palette"]))
 		world.place_building("crash_pod", gen.spawn_cell)  # a save already holds the pod
+		world.daily.place_board()
 	else:
 		world.restore(save.world)
+		GameSession.set_colony_identity(world.colony_name, world.colony_emblem, world.colony_palette)
 		GameClock.sync_day()
 	$Terrain.add_child(world.terrain_view)
 	light = WorldLight.new()
@@ -60,6 +69,12 @@ func _ready() -> void:
 	forage_view = ForageView.new()
 	add_child(forage_view)
 	forage_view.setup(world, world.terrain_view)
+	finds_view = FindsView.new()
+	add_child(finds_view)
+	finds_view.setup(world, world.terrain_view)
+	forestry_view = ForestryView.new()
+	add_child(forestry_view)
+	forestry_view.setup(world, world.terrain_view)
 	fauna_view = FaunaView.new()
 	add_child(fauna_view)
 	fauna_view.setup(world, world.terrain_view)
@@ -86,6 +101,8 @@ func _ready() -> void:
 		goals.from_save(save.world.get("goals", {}))  # an old save has none: starts empty, builds tick quietly
 	hud.set_goals(goals)
 	hud.set_stats(stats)
+	if not save.is_empty() and hud.world_map != null:
+		hud.world_map.load_pins(save.get("map_pins", []))
 	camera = CameraRig.new()
 	camera.player = p1
 	camera.terrain = world.terrain_view
@@ -98,6 +115,11 @@ func _ready() -> void:
 	add_child(status_lamps)
 	status_lamps.setup(world, world.terrain_view, camera)
 	hud.status_lamps = status_lamps
+	settler_bubbles = SettlerBubbles.new()
+	settler_bubbles.name = "SettlerBubbles"
+	add_child(settler_bubbles)
+	settler_bubbles.setup(world, camera, status_lamps)
+	world.colony.wishes.granted.connect(_on_wish_granted)
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera
@@ -121,6 +143,10 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	pause_menu.main = self
 	add_child(pause_menu)
+	coop = Coop.new()
+	coop.name = "Coop"
+	add_child(coop)
+	coop.setup(self)
 	GameClock.day_started.connect(_on_day_started)
 	print("World seed: ", s)
 
@@ -156,11 +182,13 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 	hud.add_player(p)
 	if views != null:
 		views.add_player(p)
+	if coop != null:  # a player joining mid-run; the run's first players are adopted in Coop.setup
+		coop.adopt(p)
 	return p
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if GameSession.menu_open:
+	if GameSession.menu_open or GameSession.typing:
 		return
 	if event.is_action_pressed("quick_save"):
 		autosave()
@@ -175,6 +203,13 @@ func _on_day_started(_day: int) -> void:
 	autosave()
 
 
+## A settler's wish came true: a thank-you bubble over them and a toast.
+func _on_wish_granted(s: Settler, w: Dictionary) -> void:
+	var thanks: String = w.thanks
+	settler_bubbles.say(s, thanks)
+	hud.show_message("%s: %s" % [s.settler_name, thanks])
+
+
 # --- Saving and loading -------------------------------------------------------
 
 ## The whole run as JSON-safe data: the world, every player and the line the slot list shows.
@@ -184,9 +219,12 @@ func save_data() -> Dictionary:
 	players.sort_custom(func(a: Player, b: Player) -> bool: return a.player_index < b.player_index)
 	for p: Player in players:
 		list.append(p.to_save())
-	return {"world": world.snapshot(), "players": list, "summary": {"day": GameClock.day_number(),
+	return {"world": world.snapshot(), "players": list, "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
+		"summary": {"day": GameClock.day_number(),
 		"minutes": GameClock.minutes_of_day(), "buildings": world.buildings.size(),
-		"settlers": world.colony.settlers.size()}}
+		"settlers": world.colony.settlers.size(),
+		"colony_name": world.colony_name,
+		"colony_flag": {"emblem": world.colony_emblem, "palette": world.colony_palette}}}
 
 
 ## Writes the run into `slot` and tells the player.

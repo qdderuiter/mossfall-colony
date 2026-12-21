@@ -12,39 +12,47 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 ## Controls
 
-| Action | Player 1 | Player 2 (later) |
+| Action | Player 1 | Player 2 |
 | --- | --- | --- |
-| Move | WASD or gamepad 1 stick | Arrow keys or gamepad 2 stick |
+| Join (local co-op, one shared screen): press anything on an unused device and a toast says how to join, then pick a colonist. The pause menu also has Join player 2. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join | none | Enter on the arrow keys, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
+| Leave: what you carry goes into the nearest crate, then the crash pod. Joining again brings back your colonist, gear and buddy bot. The pause menu also has Player 2 leaves | none (player 1 hosts the run) | Hold Backspace or gamepad Back for 1.5 s |
+| A gamepad unplugged mid-run pauses the game with a "reconnect controller" banner for its player; plug it (or another pad) in to carry on | automatic | same |
+| Move | WASD or gamepad 1 stick | Arrow keys or the gamepad that joined |
 | Walk slowly (so a wild animal does not bolt) | Hold Shift while moving, or tilt the stick lightly | Hold Numpad . while moving, or tilt the stick lightly |
 | Greet a calm Luminant Hart you face; with biomass you offer 1 (once a day per Hart) | Space or E, or gamepad A | Enter, or gamepad A |
 | Mine / collect water / use building (takes output, never loads, except that use on a Habitat stocks its pantry with your biomass and use on the Signal spire loads the parts you carry) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
 | Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
+| Quick-stack matching item types from your bag into crates and silos within 3 cells | T | Numpad 2 |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days; also gives a garden seed): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, hold to charge the power bar and release to cast (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | C, or gamepad d-pad right | Numpad 3, or gamepad d-pad right |
+| Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | V, or gamepad D-pad Up | Numpad 1, or gamepad D-pad Up |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
-| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down, Space to choose | same, with the second player's keys |
+| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |
-| Menu: switch tab | Q / E or 1-6, or gamepad bumpers; mouse click | Page Up / Page Down |
-| Menu: move focus, pick a building | WASD or arrows, Space or Enter; mouse hover and click | Arrow keys, Enter |
-| Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, quit) | Esc | Backspace (cancel only) |
+| Inventory bar: move a stack into the crate, silo, or crash pod you face (whole stack / half rounded up / 1 item), or sort your bag | Ctrl+click / Shift+click / Right click; sort button | the same mouse |
+| Menu: switch group tab | Q / E or gamepad bumpers; mouse click | Page Up / Page Down |
+| Menu: move focus, pick a building in the open group | WASD or arrows, 1-9, Space or Enter; mouse hover and click | Arrow keys, Numpad 1-9, Enter |
+| Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, join or leave, colony name / flag / banner, quit) | Esc, or gamepad B | Backspace or gamepad B (cancel only) |
 | Quick save / quick load (the autosave slot; the game also autosaves every dawn and when you quit) | F5 / F9 | same |
-| Place building / rotate if supported | Left click, Space, E or gamepad A / R | Enter or gamepad A / End |
+| Place building / rotate if supported | Left click, Space, E or gamepad A / R or gamepad right stick click | Enter or gamepad A / End or gamepad right stick click |
 | Remove building (refund limited by inventory space) | X (with the menu closed or while placing), or gamepad X | Delete or gamepad X |
 | Drone logistics on a crate, silo or the pod you face: E adds the next stored item to its filter (up to 4, then clears), Q steps priority low / normal / high; on any of those or a machine, Shift+E steps the request (item and target count) | E / Q / Shift+E | Page Down / Page Up / Shift+Page Down |
 | Upgrade a home you face (Habitat to Cottage to Lodge), then furnish the Lodge | Q | Page Up |
 | Build from storage: what you don't carry is taken from crates and silos anywhere on the map, nearest first (all or nothing). Undo and removal send it back, or to you when the storage is full. Loading a machine draws the same way, up to its input cap | automatic | same |
 | Buddy bot: craft its kit (1 circuit + 2 iron plates) in a fabricator and carry it. Face it: use takes what its 4-slot bag holds, the load key fills the bag, E switches follow-and-fetch / hold, Q empties it into crates within 6 cells | Space / E / Q / F, or gamepad A / RB / LB / d-pad down | Enter / Page Down / Page Up / Insert |
 | Adjacent hand-off: drills, extractors, pumps and machines push one item a second into a crate, silo or machine touching them, trying neighbours clockwise from north and respecting filters. An arrow on the build ghost shows where. Turn it off in Settings | automatic | same |
-| Pause (the world freezes; building still works) / slower / faster | P / [ or - / ] or = | same keys |
-| Zoom | Mouse wheel | same |
+| Pause (the world freezes; building still works) | P | same key |
+| Zoom. With two players the camera frames both and zooms out up to 1.6x; past that the one walking away is pulled back and an arrow at the screen edge points to them | Mouse wheel | same |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 | Show or hide the help text (hidden by default) | H | same |
 | Show or hide the FPS and frame-time readout (hidden by default, bottom right) | F3 | same |
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
-| Open or close the colony log (goals, hints and rewards; the next goal shows top left) | L | same |
+| Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) | same |
+| Open or close the colony log (goals, hints, rewards and the 30-medal shelf; the next goal shows top left) | L | same |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
+| Bulletin board by the crash pod: read the daily tasks, pick one and claim its reward (or click Claim). Build or remove, L or Esc closes. Player 2 claims everything that is done | Space or E, W/S, Space | Enter |
 | Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G | same |
 | Upgrade a drill you face (Drill to Mk2 to Mk3) | Q | Page Up |
 
@@ -74,15 +82,18 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 ## Survival basics
 
 - **Power:** the pod makes 6, solar panels up to 8 each in daylight. Batteries store the surplus for the night. Machines slow down when power runs short. Power is a network: buildings that touch, buildings within 6 cells of the pod, and buildings within 3 cells of a **power pole** (poles link to each other within 6 cells) share power. A machine with no link idles and shows "No power link". Old saves keep one shared grid until you place your first pole.
-- **Day and night:** a day lasts 10 minutes at 1x.
+- **Day and night:** a day lasts 11.5 minutes (690 s) at 1x.
 - **Settlers:** a Habitat dome (Colony tab, unlocks with your first frame) has 2 beds and a pantry for 10 biomass. From day 2, with a free bed and at least 1 biomass in a pantry, a visitor walks in about every 1 to 2 days and waits in the yard: use them (or click them) to open the settler card, then Accept (gives them a bed) or Ask to wait (they ask again after a day and never leave). Every settler has a name, two traits (for example Green thumb: +25% on grow domes), a liked item and a small portrait; E on a habitat shows its residents' cards, Esc closes the card. A resident's card also shows bars for food, rest, comfort and overall mood, red to green, with every mood thought and its value. Settlers work 07:00 to 19:00 at one job each (Night owls work until 22:00 and Early birds start at 05:00), eat 1 biomass each at 19:00 and sleep indoors at night. Without food they stay home with a "Hungry" tag. Use a settler to see its name and needs.
 - **Settler jobs:** a **technician** stands next to a linked machine, which then runs 25% faster (plus any trait bonus); a **farmer** does the same for a grow dome, and plants and harvests garden plots from and into your stores (plots come first); a **hauler** carries items by hand, 5 at a time, from full machines to the best storage or along a From / To route you pick; a **prospector** walks out up to 60 cells and marks deposits, listed at the top right of the HUD with their distance and direction. "Let settlers choose" (on by default) puts a technician on each machine, a farmer on each dome (and one for all garden plots) and spreads the rest; picking a job yourself turns it off. Open the Work panel with the **Work** button on the colony card of the pause menu; Esc closes it. Old saves keep technicians.
 - **Garden plots:** a 2x2 bed (Make tab, shown with your first iron plate; 8 rock, 2 iron plate; no power, land only). Picking a wild plant gives a seed: moss berry gives moss berry (2 days), sun herb gives sun bean (3 days), glow petal gives glow root (4 days). Face the plot and use it to plant (Q, or Page Up, picks which seed), use it again once ripe: you get the crop, some biomass and the seed back. Growth is 25% faster on fertile ground, in a jungle bloom and in rain, and stops in a dust storm.
+- **Trees and saplings:** hold use on a tree to chop it with your pick: 1.5 s per chop, 3 chops, 3 wood, and a 40% chance of a sapling (the stump stays a day). Use an empty spot of meadow, jungle floor or shore to plant a carried sapling; it is a tree again after 4 days, sooner in rain or a jungle bloom. X (demolish) digs a sapling back up.
 - **Home upgrades:** face a habitat and press Q to grow it in place: **Cottage** (3 beds; 6 glass, 10 iron plate), then **Lodge** (4 beds; 6 frames, 4 circuits), which is 3x2 and needs the column to its right free. Residents and pantry stay; the tag over the home shows the next cost or why it is blocked. A Lodge has one furniture slot: Q again places a bed upgrade (+2 comfort; 6 wood, 2 glass). Costs come from you and then any crate or silo, and removing the home returns all of them.
 - **Waypoint beacons:** unlocked once you have made a power cell and a focus lens (Base tab; 6 iron plate, 2 glass, 4 copper wire), up to 8. Use a beacon to travel to the chosen one (Q picks it). A trip takes 1.5 s, costs 1 power cell per 40 cells from your inventory and has a 20 s cooldown. The destination needs a power link.
 - **Mood and decor:** mood runs 0 to 10, starting at 5 and adding up the thoughts on the settler card (well fed +1, hungry -2, slept in a bed +1, in an upgraded home +1, comfortable bed +2, decor near home +1, a liked item by the door +1, festival +3). At 6 or better a settler works 10% faster, at 3 or lower 10% slower; nobody ever leaves over it. The Base tab has (from your first frame) a Lamp post, Bench, Planter and Small fountain; decor within 4 cells of a home adds comfort, and repeats of one kind count 100%, 50%, 25%. The pause menu's colony card shows the average mood.
 - **Bonfire and festival:** the Bonfire (Base tab, unlocks with your first iron plate) costs 8 wood and 6 rock. With a bonfire and at least 3 settlers, a festival starts at 18:00 on every 10th day and lasts 3 game hours: settlers leave their machines and gather round the fire. Each one who got there earns a +3 mood thought for 2 days and leaves you a crystal in the crash pod. Use the bonfire during a festival to send everyone back to their routine (no rewards).
+- **Wishes:** up to 3 settlers at a time ask for one small thing, shown as a pink heart over them and "Wish:" on their card: a bench, lamp post, planter or small fountain by their home, or a crate anywhere in the colony. Build it and they say thank you (a bubble and a toast) and get a +1 or +2 mood thought for 2 days. A wish nobody grants lapses after 3 days with no penalty, and each wish is asked for once per settler.
 - **Luminant Harts:** 2 to 4 two-headed deer live alone in the jungle, far from the crash site. They graze by day and rest at night. Walk up slowly and one turns curious; run at it (within 4 cells) and it gallops off, then walks home. Use it while calm to greet it; if you carry biomass you offer 1, once a day. After 3 offerings it no longer runs from your colony. Trust is saved.
+- **Bulletin board:** the wooden board beside the crash pod posts 3 tasks every morning (easy, medium, stretch), picked from what the colony can do already. Progress counts from the moment a task is posted. Claim rewards at the board; an unclaimed task stays for 2 days (its own day and the next). Claiming on 3 days in a row adds a bonus crystal (again on day 6, 9 and so on). Missing a day only resets the streak.
 - **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
 - **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
 
@@ -185,3 +196,21 @@ godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
 
 `export_presets.cfg` has a "Windows Desktop" preset (Forward+, pck embedded, starts fullscreen). With the 4.8.0 export
 templates installed: `godot --headless --path . --export-release "Windows Desktop" export/PlanetColonySurvivor.exe`.
+Do not commit `export/`.
+
+## Versions and playtest builds
+
+The version lives in the `VERSION` file and shows small on the main menu and the pause menu (`GameVersion.text()`, e.g. `v0.0.1`).
+
+| Version | Meaning |
+| --- | --- |
+| `0.0.x` | One per playtest build. Testers report bugs against this number. Saves may break between builds |
+| `0.1.0` | The playable MVP (end to end) |
+| `1.0.0` | Old saves are guaranteed to load. Until then a breaking save change bumps `SaveSystem.FORMAT` |
+
+Cut a playtest build (owner only, after the owner says it is ready):
+
+1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next `0.0.x` and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
+2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop preset with Godot 4.8 and attaches `planet-colony-survivor-vX.Y.Z-windows.zip`.
+
+`CHANGELOG.md` is written only by `changelog.yml`; release-please never touches it.

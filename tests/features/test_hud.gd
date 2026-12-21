@@ -8,6 +8,9 @@ func run() -> bool:
 	add_child(main)
 	await get_tree().process_frame
 	await _test_hud_names(main)
+	_test_stack_split_clicks(main)
+	_test_ui_scale_bounds(main)
+	_test_hint_text_size(main)
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_always_names()
@@ -25,7 +28,7 @@ func _test_status_lamps(main: Node) -> void:
 	var lamps: StatusLamps = main.status_lamps
 	check(lamps != null, "main wires StatusLamps")
 	check(StatusLamps.MAX_RADIUS_CELLS == 18.0, "status lamps are limited to 18 cells")
-	check(lamps.get_child_count() == 1 and lamps.batch_node() is MultiMeshInstance3D, "status lamps use one batched MultiMeshInstance3D draw")
+	check(lamps.get_child_count() == 2 and lamps.batch_node() is MultiMeshInstance3D, "status lamps use one batched MultiMeshInstance3D draw plus one for output badges (#517)")
 
 	var shapes := {}
 	var tiles := {}
@@ -71,8 +74,11 @@ func _test_status_lamps(main: Node) -> void:
 	check(lamps.lamp_state_for(near_sm) == Building.State.NO_INPUT, "lamp updates to NO_INPUT within 1 game second")
 
 	near_sm.inputs["iron_ore"] = 2
+	near_sm.progress = float(Recipes.RECIPES["iron_plate"].time) * 0.5
 	lamps._process(1.0)
 	check(lamps.lamp_state_for(near_sm) == Building.State.RUNNING, "lamp updates to RUNNING within 1 game second")
+	check(is_equal_approx(lamps.lamp_progress_for(near_sm), 0.5), "RUNNING lamp uploads live recipe progress ratio to MultiMesh (#497)")
+	near_sm.progress = 0.0
 
 	near_sm.storage.add("iron_plate", Machine.OUTPUT_MAX)
 	lamps._process(1.0)
@@ -90,6 +96,67 @@ func _test_status_lamps(main: Node) -> void:
 	var moved := TagLayout.resolve(on_lamp, lamp_rects, Rect2(-10000, -10000, 20000, 20000))
 	check(not TagLayout.blocked(moved[0], [] as Array[Rect2], lamp_rects), "a tag over a status lamp is moved clear of it")
 	check(main.hud.status_lamps == lamps, "the HUD lays its tags out around the status lamps")
+
+	# #369: Settings toggle for machine lamps and no lamp/name-tag overlap at 1600x900
+	var saved_lamps_setting := GameSettings.machine_lamps
+	GameSettings.machine_lamps = false
+	GameSettings.save()
+	GameSettings.machine_lamps = true
+	GameSettings.load_and_apply()
+	check(not GameSettings.machine_lamps, "machine_lamps setting saves and loads back")
+	lamps.refresh()
+	check(not lamps.batch_node().visible and lamps.visible_lamp_count() == 0, "machine_lamps=false hides status lamps")
+	GameSettings.machine_lamps = true
+	GameSettings.save()
+	lamps._process(0.01)
+	check(lamps.batch_node().visible and lamps.visible_lamp_count() > 0, "machine_lamps=true shows status lamps again")
+
+	var menu_lamps: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	add_child(menu_lamps)
+	menu_lamps._on_settings()
+	var lamp_toggle: CheckButton = null
+	for cb in menu_lamps._panel.find_children("*", "CheckButton", true, false):
+		if (cb as CheckButton).text == "MACHINE LAMPS":
+			lamp_toggle = cb as CheckButton
+			break
+	check(lamp_toggle != null and lamp_toggle.button_pressed == GameSettings.machine_lamps, "Settings menu has MACHINE LAMPS toggle reflecting current setting")
+	if lamp_toggle != null:
+		lamp_toggle.button_pressed = false
+		check(not GameSettings.machine_lamps, "toggling MACHINE LAMPS off updates GameSettings.machine_lamps")
+		lamps._process(0.01)
+		check(not lamps.batch_node().visible, "toggling MACHINE LAMPS off hides lamps")
+		lamp_toggle.button_pressed = true
+		check(GameSettings.machine_lamps, "toggling MACHINE LAMPS on restores GameSettings.machine_lamps")
+	menu_lamps.free()
+	lamps.refresh()
+
+	var cam3d: Camera3D = main.camera.camera if main.camera.get("camera") != null else main.get_viewport().get_camera_3d()
+	var view_1600 := Rect2(0, 0, 1600, 900)
+	var live_lamp_rects := lamps.screen_rects(cam3d)
+	check(not live_lamp_rects.is_empty(), "visible machine lamps report screen rects at 1600x900")
+	var wanted_tags: Array[Rect2] = []
+	for lr in live_lamp_rects:
+		wanted_tags.append(Rect2(lr.position + Vector2(-20, 2), Vector2(88, 22)))
+	var resolved_tags := TagLayout.resolve(wanted_tags, live_lamp_rects, view_1600)
+	var any_overlap := false
+	for tag_r in resolved_tags:
+		for lr in live_lamp_rects:
+			if tag_r.intersects(lr):
+				any_overlap = true
+	check(not any_overlap, "resolved name tags do not overlap status lamps at 1600x900")
+
+	GameSettings.machine_lamps = saved_lamps_setting
+	GameSettings.save()
+
+	# #495: compact keycap chips replace verbose sentence pills, and status tags do not duplicate active lamps
+	var chip_dual: String = main.hud.compact_use_hint("Space: take 3 iron plate · F: load iron ore")
+	check(chip_dual == "[Space] ×3  [F] Load", "compact_use_hint condenses dual smelter hint (%s)" % chip_dual)
+	var chip_recipe: String = main.hud.compact_use_hint("F: load iron ore · Space: pick a recipe")
+	check(chip_recipe == "[F] Load  [Space] Recipe", "compact_use_hint condenses load/recipe hint (%s)" % chip_recipe)
+	var chip_empty: String = main.hud.compact_use_hint("")
+	check(chip_empty == "", "compact_use_hint returns empty string for empty input")
+	lamps.refresh()
+	check(main.hud.should_suppress_status_tag(near_sm), "status text tag is suppressed when a live status lamp covers the machine")
 
 	world.remove_building(near_cell)
 	world.remove_building(far_cell)
@@ -115,30 +182,24 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	var pill_battery: Building = load("res://scripts/buildings/battery.gd").new()  # `stored` is the batteries' charge
 	grid._batteries.append(pill_battery)
 	grid.stored = 300.0
-	var m := TopBar.make_model(1, 515, 2, grid)
-	check(m.speed_index == 2 and not m.short and m.made == 26 and m.used == 8, "the pill model carries the speed and the power made / used")
+	var m := TopBar.make_model(1, 515, grid)
+	check(not m.has("speed_index") and not m.short and m.made == 26 and m.used == 8, "the pill model omits speed and carries the power made / used")
 	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
 	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
 	grid.supply = 4.0
 	grid.ratio = 0.5
-	check(TopBar.make_model(1, 0, 1, grid).short, "the pill turns coral (short) when power is short")
-	check(not TopBar.make_model(1, 0, 1, null).has_power, "no grid: the pill hides power")
+	check(TopBar.make_model(1, 0, grid).short, "the pill turns coral (short) when power is short")
+	check(not TopBar.make_model(1, 0, null).has_power, "no grid: the pill hides power")
 	grid._batteries.clear()
 	pill_battery.free()
-	check(TopBar.speed_label(0) == "" and TopBar.speed_label(1) == "1x" and TopBar.speed_label(4) == "5x", "speed buttons are labelled pause, 1x ... 5x")
-	GameClock.set_speed_index(1)
+	check(not bar.has_method("speed_label") and not bar.get_property_list().any(func(prop: Dictionary) -> bool: return prop.name == "_btns"), "the top bar has no speed buttons or speed label")
 	bar._process(0.0)
-	check(bar._btns.size() == GameClock.SPEEDS.size() and bar._model.speed_index == 1, "the pill lights the current speed")
-	check(bar.position.y == TopBar.TOP and absf(bar.position.x + bar.size.x * 0.5 - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the pill sits at the top centre")
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	click.position = bar._btns[3].get_center()
-	bar._gui_input(click)
-	check(GameClock.speed_index == 3, "clicking a speed button sets the speed")
-	click.position = bar._btns[0].get_center()
-	bar._gui_input(click)
-	check(GameClock.speed() == 0.0, "the pause button pauses")
+	var cluster_center := bar.position.x + (bar.size.x + bar.companion_width) * 0.5
+	check(bar.position.y == TopBar.TOP and absf(cluster_center - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the unified top bar cluster sits at the top centre")
+	var drawer_span: Vector2 = hud.goal_overlay._drawer_span(bar.get_viewport_rect().size.x, 400.0)
+	check(absf(drawer_span.x - (bar.position.x + GoalOverlay.DRAWER_INSET)) < 1.0
+		and absf(drawer_span.y - maxf(240.0, bar.size.x + bar.companion_width - GoalOverlay.DRAWER_INSET * 2.0)) < 1.0,
+		"the attached GoalOverlay drawer aligns flush with the unified TopBar cluster")
 	GameClock.set_speed_index(1)
 	# Toasts: messages fade away; a machine's status shows once when faced, not as a permanent line.
 	hud.show_message("Saved")
@@ -368,3 +429,171 @@ func _test_hud_names(main: Node) -> void:
 	await _test_top_bar(main)
 	print("Status lamps")
 	_test_status_lamps(main)
+
+
+func _bar_click(bar: InventoryBar, local_pos: Vector2, button: MouseButton, ctrl := false, shift := false) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	ev.position = local_pos
+	ev.global_position = bar.global_position + local_pos
+	ev.ctrl_pressed = ctrl
+	ev.shift_pressed = shift
+	bar._gui_input(ev)
+
+
+## #388: Ctrl-click moves 100%, Shift-click moves 50% (rounded up), right-click moves 1 item, sort button sorts the bag.
+func _test_stack_split_clicks(main: Node) -> void:
+	print("Stack split clicks")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var bar: InventoryBar = main.hud.bars[0]
+	var saved_target := p.target_cell
+	var saved_menu := GameSession.menu_open
+	GameSession.menu_open = false
+
+	var cell := _free_cell_near(world, world.gen.spawn_cell + Vector2i(5, 5), [])
+	var crate: Building = world.place_building("crate", cell)
+	p.target_cell = cell
+	crate.storage.clear()
+	p.inventory.clear()
+
+	# Helper unit checks for odd rounding
+	check(InventoryBar.transfer_amount(5, false, true, false) == 3 and InventoryBar.transfer_amount(3, false, true, false) == 2
+		and InventoryBar.transfer_amount(1, false, true, false) == 1 and InventoryBar.transfer_amount(10, true, false, false) == 10
+		and InventoryBar.transfer_amount(10, false, false, true) == 1,
+		"transfer_amount matches 100%, 50% rounded up, and 1 item")
+
+	# Right-click moves 1 item
+	p.inventory.slots[0] = {"id": "regolith", "count": 5}
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_RIGHT)
+	check(p.inventory.count("regolith") == 4 and crate.storage.count("regolith") == 1,
+		"right-click moves 1 item to faced crate")
+
+	# Shift-click moves 50% rounded up (5 -> 3)
+	p.inventory.clear()
+	crate.storage.clear()
+	p.inventory.slots[0] = {"id": "regolith", "count": 5}
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, false, true)
+	check(p.inventory.count("regolith") == 2 and crate.storage.count("regolith") == 3,
+		"Shift-click moves half of odd stack (5 -> 3 moved, 2 left)")
+
+	# Ctrl-click moves 100%
+	p.inventory.clear()
+	crate.storage.clear()
+	p.inventory.slots[0] = {"id": "iron_ore", "count": 17}
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, true, false)
+	check(p.inventory.count("iron_ore") == 0 and crate.storage.count("iron_ore") == 17,
+		"Ctrl-click moves entire stack (17 -> 17 moved, 0 left)")
+
+	# Full destination loses or duplicates nothing
+	p.inventory.clear()
+	crate.storage.clear()
+	for i in crate.storage.slots.size():
+		crate.storage.slots[i] = {"id": "glass", "count": Inventory.STACK_MAX}
+	crate.storage.slots[0] = {"id": "regolith", "count": Inventory.STACK_MAX - 2}
+	p.inventory.slots[0] = {"id": "regolith", "count": 10}
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, true, false)
+	check(p.inventory.count("regolith") == 8 and crate.storage.count("regolith") == Inventory.STACK_MAX,
+		"nearly full destination takes only what fits and keeps overflow in bag")
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_RIGHT)
+	check(p.inventory.count("regolith") == 8 and crate.storage.count("regolith") == Inventory.STACK_MAX,
+		"full destination rejects transfer with zero item loss")
+
+	# No storage targeted leaves items untouched
+	p.target_cell = cell + Vector2i(20, 20)
+	_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, true, false)
+	check(p.inventory.count("regolith") == 8, "Ctrl-click without faced storage keeps all items")
+
+	# Sort button uses Inventory.sort()
+	p.target_cell = cell
+	p.inventory.clear()
+	p.inventory.slots[2] = {"id": "glass", "count": 2}
+	p.inventory.slots[4] = {"id": "regolith", "count": 10}
+	p.inventory.slots[6] = {"id": "regolith", "count": 5}
+	_bar_click(bar, bar.sort_rect().get_center(), MOUSE_BUTTON_LEFT)
+	check(p.inventory.slots[0] == {"id": "regolith", "count": 15} and p.inventory.slots[1] == {"id": "glass", "count": 2},
+		"sort button merges and sorts bag deterministically")
+
+	# Works across UI scales 80% to 150%
+	var window := main.get_viewport() as Window
+	var saved_scale := window.content_scale_factor if window != null else 1.0
+	var scale_ok := true
+	for s: float in [0.8, 1.0, 1.25, 1.5]:
+		if window != null:
+			window.content_scale_factor = s
+		main.hud._fit_bars(Vector2(1600, 900) / s)
+		crate.storage.clear()
+		p.inventory.clear()
+		p.inventory.slots[0] = {"id": "iron_ore", "count": 7}
+		_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, false, true)
+		_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_RIGHT)
+		_bar_click(bar, bar.slot_rect(0).get_center(), MOUSE_BUTTON_LEFT, true, false)
+		scale_ok = scale_ok and p.inventory.count("iron_ore") == 0 and crate.storage.count("iron_ore") == 7
+	if window != null:
+		window.content_scale_factor = saved_scale
+	check(scale_ok, "Ctrl, Shift and right-click transfers work at UI scale 80% to 150%")
+
+	world.remove_building(cell)
+	p.target_cell = saved_target
+	GameSession.menu_open = saved_menu
+	p.inventory.clear()
+
+
+## #381: HUD, TopBar, InventoryBar, BuildMenu, and Minimap stay inside 1920x1080 and 1280x720 across 80%-150%.
+func _test_ui_scale_bounds(main: Node) -> void:
+	print("UI scale bounds")
+	var window := main.get_viewport() as Window
+	var saved_scale := GameSettings.ui_scale
+	var saved_content_scale := window.content_scale_factor if window != null else 1.0
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var hud = main.hud
+	var bar: InventoryBar = hud.bars[0]
+	var menu: BuildMenu = hud.menus[0]
+	var top_bar: TopBar = hud.top_bar
+	var prev_state := p.build_state
+	p.build_state = Player.BuildState.MENU
+	var clipped := []
+	for res: Vector2 in [Vector2(1920, 1080), Vector2(1280, 720)]:
+		for pct in [80, 90, 100, 110, 120, 130, 140, 150]:
+			var s := float(pct) / 100.0
+			GameSettings.ui_scale = s
+			GameSettings.apply_ui_scale(window)
+			# With stretch/mode="canvas_items" and aspect="expand" on 1600x900 base, both 16:9 sizes map to 1600x900 / s.
+			var target_view := Vector2(1600.0, 900.0) / s
+			var target_bounds := Rect2(Vector2.ZERO, target_view).grow(1.0)
+			top_bar._process(0.0)
+			hud._fit_bars(target_view)
+			menu._place_dock()
+			var vp_bounds := Rect2(Vector2.ZERO, menu.get_viewport_rect().size).grow(1.0)
+			var bar_rect := Rect2(bar.position, bar.size)
+			var menu_rect := Rect2(menu.position, menu.size)
+			var top_rect := Rect2(top_bar.position, top_bar.size)
+			if not target_bounds.encloses(bar_rect):
+				clipped.append("%dx%d @ %d%% InventoryBar %s outside %s" % [int(res.x), int(res.y), pct, bar_rect, target_view])
+			if not vp_bounds.encloses(menu_rect) or menu_rect.size.x > target_view.x - BuildMenu.MARGIN or menu_rect.size.y > target_view.y - BuildMenu.BOTTOM - BuildMenu.MARGIN:
+				clipped.append("%dx%d @ %d%% BuildMenu %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, menu_rect, target_view, vp_bounds.size])
+			if not vp_bounds.encloses(top_rect) or top_rect.size.x > target_view.x:
+				clipped.append("%dx%d @ %d%% TopBar %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, top_rect, target_view, vp_bounds.size])
+	p.build_state = prev_state
+	GameSettings.ui_scale = saved_scale
+	if window != null:
+		window.content_scale_factor = saved_content_scale
+	check(clipped.is_empty(), "HUD and BuildMenu fit inside 1920x1080 and 1280x720 at 80%-150% (%s)" % [clipped])
+
+
+## #382: HUD goal hint line scales font size and box height for small, normal and large.
+func _test_hint_text_size(main: Node) -> void:
+	print("Hint text size")
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	var saved := GameSettings.hint_text_size
+	var sample_hint := "Mine rock or iron ore nearby with Space to complete the first goal."
+	var fonts: Array[int] = []
+	var heights: Array[float] = []
+	for key: String in ["small", "normal", "large"]:
+		GameSettings.hint_text_size = key
+		fonts.append(overlay.hint_font_size())
+		heights.append(overlay.hint_box_height(sample_hint, 420.0))
+	GameSettings.hint_text_size = saved
+	check(fonts == [11, 13, 17] and heights[0] < heights[1] and heights[1] < heights[2],
+		"goal hint line scales across small, normal and large (fonts=%s heights=%s)" % [fonts, heights])

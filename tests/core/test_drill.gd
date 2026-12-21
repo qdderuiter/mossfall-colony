@@ -6,6 +6,8 @@ func run() -> bool:
 	await _test_drill()
 	_test_purity_maps()
 	await _test_purity_and_tiers()
+	await _test_machine_ease_and_glow()
+	await _test_smelter_steam()
 	return true
 
 
@@ -177,3 +179,131 @@ func _test_purity_and_tiers() -> void:
 	check(JSON.parse_string(JSON.stringify(world.snapshot())).purity == false, "and stays normal when saved again")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Machine ease in/out (0.5 s ± 0.1) and smelter furnace glow when running (#363).
+func _test_machine_ease_and_glow() -> void:
+	print("Machine ease and smelter glow")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	GameClock.set_speed_index(1)
+	world.power.ratio = 1.0
+
+	var spot := _open_block(world, Vector2i(3, 3), 2)
+	var smelter := world.place_building("smelter", spot) as Smelter
+	var drill_cell := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "":
+			drill_cell = c
+			break
+	var drill := world.place_building("drill", drill_cell) as Drill
+	await get_tree().process_frame
+
+	# Smelter idle vs running emit strength
+	var idle_emit := smelter.emission_scale(Smelter.FURNACE_MAT)
+	check(smelter.status_state() != Building.State.RUNNING, "empty smelter starts idle")
+	smelter.deliver("iron_ore", 10)
+	smelter.deliver("coal", 10)
+	var run_emit := smelter.emission_scale(Smelter.FURNACE_MAT)
+	if smelter.status_state() != Building.State.RUNNING:
+		# Pick a recipe that uses iron_ore or coal
+		for r: String in Recipes.for_machine("smelter"):
+			for item: String in Recipes.RECIPES[r]["in"]:
+				smelter.deliver(item, 10)
+			if smelter.status_state() == Building.State.RUNNING:
+				run_emit = smelter.emission_scale(Smelter.FURNACE_MAT)
+				break
+	check(smelter.status_state() == Building.State.RUNNING and run_emit > idle_emit,
+		"smelter emit strength is higher when running (%.2f > %.2f)" % [run_emit, idle_emit])
+	check(smelter.emission_scale("emit_other") == 1.0, "other smelter materials are untouched")
+
+	# Ease-in over 0.5 s ± 0.1 for drill spinner and smelter glow
+	var d_spin: Dictionary = views._spinners[drill][0]
+	var s_glow: Dictionary = views._glows[smelter][0]
+	d_spin.cur = 0.0
+	d_spin.rate = 0.0
+	s_glow.cur = idle_emit
+	s_glow.target = idle_emit
+	s_glow.span = 0.0
+	var ease_in_time := 0.0
+	for _i in 60:
+		views._update_effects(0.05)
+		ease_in_time += 0.05
+		if is_equal_approx(float(d_spin.cur), Drill.SPIN_SPEED) and is_equal_approx(float(s_glow.cur), run_emit):
+			break
+	check(absf(ease_in_time - 0.5) <= 0.1, "ease in takes ~0.5 s (%.2f s)" % ease_in_time)
+
+	# Ease-out over 0.5 s ± 0.1 when drill stops (power loss) and smelter stops (no input)
+	world.power.ratio = 0.0
+	var ease_out_time := 0.0
+	for _i in 60:
+		views._update_effects(0.05)
+		ease_out_time += 0.05
+		if float(d_spin.cur) <= 0.001:
+			break
+	check(absf(ease_out_time - 0.5) <= 0.1, "ease out takes ~0.5 s (%.2f s)" % ease_out_time)
+
+	main.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+
+
+## Pooled smelter chimney steam puffs (#364): <= 6 per machine, 0 when idle, 30-machine frame cost.
+func _test_smelter_steam() -> void:
+	print("Smelter steam puffs")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var views: StopgapViews = main.views
+	GameClock.set_speed_index(1)
+	world.power.ratio = 1.0
+
+	var spot := _open_block(world, Vector2i(3, 3), 2)
+	var smelter := world.place_building("smelter", spot) as Smelter
+	await get_tree().process_frame
+	views._update_steam(0.05)
+	check(views.steam_count(smelter) == 0, "idle smelter emits no steam puffs")
+	check(views.steam_pool_capacity() == 180, "shared steam pool capacity is 180 (30x6)")
+
+	smelter.deliver("iron_ore", 10)
+	if smelter.status_state() != Building.State.RUNNING:
+		for r: String in Recipes.for_machine("smelter"):
+			for item: String in Recipes.RECIPES[r]["in"]:
+				smelter.deliver(item, 10)
+			if smelter.status_state() == Building.State.RUNNING:
+				break
+	views._update_steam(0.05)
+	check(views.steam_count(smelter) == StopgapViews.STEAM_MAX_PER_MACHINE and views.steam_count(smelter) <= 6,
+		"running smelter emits at most 6 pooled puffs (%d)" % views.steam_count(smelter))
+
+	# Stopping the smelter clears its puffs back to 0.
+	world.power.ratio = 0.0
+	views._update_steam(0.05)
+	check(views.steam_count(smelter) == 0 and views.total_steam_count() == 0,
+		"stopping smelter drops steam count to 0")
+
+	# Benchmark 30 running smelters in the shared MultiMesh pool.
+	world.power.ratio = 1.0
+	var extra: Array[Smelter] = [smelter]
+	for ry in range(-20, 25, 3):
+		for rx in range(-20, 25, 3):
+			if extra.size() >= 30:
+				break
+			var c := world.gen.spawn_cell + Vector2i(rx, ry)
+			if world.placement_error("smelter", c) == "":
+				var s := world.place_building("smelter", c) as Smelter
+				s.deliver("iron_ore", 10)
+				extra.append(s)
+		if extra.size() >= 30:
+			break
+	await get_tree().process_frame
+	var t0 := Time.get_ticks_usec()
+	for _i in 60:
+		views._update_steam(0.016)
+	var avg_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / 60.0
+	check(extra.size() == 30 and views.total_steam_count() <= 30 * 6,
+		"30 running smelters stay within pooled limit (%d puffs, %.3f ms/update)" % [views.total_steam_count(), avg_ms])
+
+	main.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)

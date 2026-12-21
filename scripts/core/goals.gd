@@ -21,7 +21,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Press B, Make, Smelter (15 rock, 5 iron ore).",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
-		"hint": "Walk up to the smelter holding iron ore and press F to load it, then Space to collect.",
+		"hint": "Walk up to the smelter and press F to auto-load iron ore from your inventory, then Space to collect.",
 		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
@@ -104,6 +104,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "happy_colony", "chapter": 5, "title": "Colony mood above 7", "optional": true,
 		"hint": "Press B, Base, Planter. Lamp posts, benches and fountains near homes help too.",
 		"check": {"kind": "mood", "above": 7}},
+	{"id": "tune_machine", "chapter": 5, "title": "Tune a machine with a crystal", "optional": true,
+		"hint": "Mine a meteor or crystal deposit for a tuning crystal, then open a machine and press C to slot it.",
+		"check": {"kind": "event", "name": "machine_tuned"}},
 
 	{"id": "build_spire", "chapter": 6, "title": "Build the Signal spire",
 		"hint": "Needs a circuit. Press B, Base, Signal spire.",
@@ -116,7 +119,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Two settlers can arrive a day now. Build a habitat for every 2 and keep their pantries stocked with biomass.",
 		"check": {"kind": "settlers"}},
 	{"id": "plate_day", "chapter": 7, "title": "Make 60 iron plates in one day", "count": 60,
-		"hint": "A day is 10 minutes. More drills and a second smelter, with a drone hub to feed them.",
+		"hint": "A day is 11.5 minutes. More drills and a second smelter, with a drone hub to feed them.",
 		"check": {"kind": "daily", "item": "iron_plate"}, "reward": {"iron_plate": 6}},
 	{"id": "stock_plates", "chapter": 7, "title": "Keep 100 iron plates in storage", "count": 100,
 		"hint": "Drones fill crates and silos; plates in your hands and in machines do not count.",
@@ -174,6 +177,12 @@ static func is_optional(g: Dictionary) -> bool:
 ## How many of this goal are needed.
 static func count_of(g: Dictionary) -> int:
 	return int(g.get("count", 1))
+
+
+## Does a counter check (collect, make or event) count this happening? `key` is the item or event name.
+## Shared by the colony log and the bulletin board.
+static func counts(check: Dictionary, kind: String, key: String) -> bool:
+	return check.kind == kind and check.get("name" if kind == "event" else "item") == key
 
 
 ## "6 iron plate" style text for a reward bundle.

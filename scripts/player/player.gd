@@ -13,6 +13,7 @@ signal fish_caught(item: String, cm: int, first: bool)  # a fish was landed: the
 ## PLACING: a building is chosen and follows the cursor.
 enum BuildState { NONE, MENU, PLACING }
 
+const CRATE := preload("res://scripts/buildings/crate.gd")
 const SPEED := 240.0
 const ACCEL := 1800.0
 const SLOW_SPEED := 96.0  # px/s while the slow-walk key is held: under Fauna.FAST_SPEED, so animals stay
@@ -21,6 +22,7 @@ const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can p
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
+const CHOP_TOOL := "tool"  # gear slot whose tool fells trees: the pick every colonist carries
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
 const SWING_IMPACT := 5.5 / 8.0  # phase of the "mine" clip where the pick hits (colonist_motion.py)
@@ -48,12 +50,17 @@ var panel_machine: Machine = null  # the machine whose recipe panel is open (blo
 var panel_index := 0
 var _card_turn := -1  # which resident of a habitat the next E shows
 var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
+var board_open := false  # the colony log panel shows the bulletin board instead of the goals
+var board_index := 0  # the task picked on the board
 var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
+var scanner := Scanner.new()
 var _prefix := "p1_"
+var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
+var _scan_ping: ScannerPing
 var _undo: Dictionary = {}  # the last build or removal: {kind, epoch, entries}; one step deep, per player
 var _stroke_open := false  # a drag-place stroke is going on (the place key or button is held)
 var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
@@ -61,6 +68,8 @@ var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
 
 func _ready() -> void:
 	_prefix = "p%d_" % player_index
+	if colonist_name == "":
+		colonist_name = GameSession.name_for(player_index)
 	if world:
 		fishing.seed_rng(world.gen.seed_value + player_index)
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
@@ -71,17 +80,23 @@ func _ready() -> void:
 	add_child(shape)
 	_steps = Footsteps.new()
 	add_child(_steps)
+	_scan_ping = ScannerPing.new()
+	add_child(_scan_ping)
+	scanner.pulsed.connect(_on_scanner_pulsed)
+	scanner.deposit_pinged.connect(_on_scanner_deposit_pinged)
 
 
 ## The colonist as JSON-safe data (build state, panels and mining progress are not saved).
 func to_save() -> Dictionary:
-	return {"character": GameSession.character_for(player_index).id, "x": global_position.x, "y": global_position.y,
+	return {"character": GameSession.character_for(player_index).id, "name": colonist_name, "x": global_position.x, "y": global_position.y,
 		"facing": [facing.x, facing.y], "inventory": inventory.to_save(), "recent_buildings": recent_buildings.duplicate(),
-		"gear": gear.duplicate(), "buddy": buddy.to_save() if buddy != null else {}}
+		"gear": gear.duplicate(), "buddy": buddy.to_save() if buddy != null else {}, "scanner_upgraded": scanner.upgraded}
 
 
 ## Puts the colonist back as `to_save` described it.
 func from_save(d: Dictionary) -> void:
+	var fallback_name := colonist_name if colonist_name != "" else GameSession.name_for(player_index)
+	colonist_name = Characters.sanitize_name(str(d.get("name", "")), fallback_name)
 	global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
 	var f: Array = d.get("facing", [facing.x, facing.y])
 	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
@@ -95,6 +110,8 @@ func from_save(d: Dictionary) -> void:
 		if Buildings.DEFS.has(id) and not recent_buildings.has(id) and recent_buildings.size() < HOTBAR_SIZE:
 			recent_buildings.append(id)
 	_restore_buddy(d.get("buddy", {}))
+	scanner.upgraded = bool(d.get("scanner_upgraded", false))
+	scanner.reset_active()
 	fishing.stop()
 	travel.stop()
 	velocity = Vector2.ZERO
@@ -118,11 +135,14 @@ func _restore_buddy(d: Dictionary) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if GameSession.menu_open:  # the pause menu is up: ignore every key, keep the state for resuming
+	if GameSession.menu_open or GameSession.typing or GameSession.map_open:  # pause menu, text field or world map active: ignore keys
+		velocity = Vector2.ZERO
 		return
 	if GameClock.is_paused():  # nobody walks or mines, but planning works: recipes, the build dock, placing
 		if panel_machine != null:
 			_process_panel()
+		elif board_open:
+			_process_board()
 		elif not log_open:
 			_process_build_input(delta)
 		return
@@ -133,9 +153,14 @@ func _physics_process(delta: float) -> void:
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var blocked := panel_open or log_open
+	if board_open:  # checked before use can open it, so the opening press does not also claim
+		_process_board()
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
 		dir = Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
+		var cam := get_viewport().get_camera_3d() as CameraRig
+		if cam != null:
+			dir = cam.map_move_input(dir)
 	if panel_open:
 		_process_panel()
 	if world:
@@ -155,6 +180,7 @@ func _physics_process(delta: float) -> void:
 		_steps.walk(moved, world.gen.region_at(world.cell_of(global_position)))
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
 	_process_fishing(delta, dir.length() > 0.1 or blocked or build_state != BuildState.NONE)
+	scanner.tick(GameClock.scaled(delta), world)
 	if blocked:
 		mine_progress = 0.0
 	else:
@@ -244,9 +270,72 @@ func _process_panel() -> void:
 		panel_machine.set_recipe(list[panel_index], self)
 		message.emit("%s: %s" % [panel_machine.display_name(), Recipes.recipe_name(list[panel_index])])
 		close_panel()
+	elif Input.is_action_just_pressed(_prefix + "load"):
+		var qty := 10 if Input.is_key_pressed(KEY_SHIFT) else 1
+		var r_id: String = list[panel_index]
+		if panel_machine.queue_recipe(r_id, qty):
+			message.emit("Queued %d %s" % [qty, Recipes.recipe_name(r_id)])
+		else:
+			message.emit("Queue full (%d max)" % Machine.MAX_QUEUE)
+	elif Input.is_action_just_pressed(_prefix + "fish"):
+		_toggle_panel_crystal()
+	elif Input.is_action_just_pressed(_prefix + "demolish") and not panel_machine.queue.is_empty():
+		panel_machine.cancel_queue(self)
+		message.emit("Queue cleared")
 	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish") \
 			or Input.is_action_just_pressed(_prefix + "cancel"):
 		close_panel()
+
+
+## Slots the first held tuning crystal into `panel_machine`, or removes the slotted one (#243).
+func _toggle_panel_crystal() -> void:
+	if panel_machine.crystal != "":
+		var taken := panel_machine.remove_crystal(inventory)
+		if taken != "":
+			message.emit("Removed %s" % Items.item_name(taken))
+		else:
+			message.emit("Inventory full")
+		return
+	for c: String in Items.CRYSTALS:
+		if inventory.count(c) > 0 and panel_machine.slot_crystal(c, inventory):
+			message.emit("Slotted %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)])
+			return
+	message.emit("No tuning crystal in inventory")
+
+
+## Shows the bulletin board in the log panel, on the first reward that can be claimed.
+func open_board() -> void:
+	log_open = true
+	board_open = true
+	mine_progress = 0.0
+	var waiting := world.daily.tasks.filter(DailyTasks.is_claimable)
+	board_index = world.daily.tasks.find(waiting[0]) if not waiting.is_empty() else 0
+
+
+func close_board() -> void:
+	log_open = false
+	board_open = false
+
+
+## Up and down pick a task, use claims it; build or remove closes (Esc and L are handled with the log).
+func _process_board() -> void:
+	var n := world.daily.tasks.size()
+	if n == 0:
+		return
+	if Input.is_action_just_pressed(_prefix + "down"):
+		board_index = (board_index + 1) % n
+	if Input.is_action_just_pressed(_prefix + "up"):
+		board_index = (board_index - 1 + n) % n
+	if Input.is_action_just_pressed(_prefix + "use"):
+		claim_task(board_index)
+	elif Input.is_action_just_pressed(_prefix + "build") or Input.is_action_just_pressed(_prefix + "demolish"):
+		close_board()
+
+
+func claim_task(index: int) -> void:
+	var thanks := world.daily.claim(index)
+	if thanks != "":
+		message.emit(thanks)
 
 
 ## Closes the panel or ends placement; back to walking and mining.
@@ -371,7 +460,31 @@ func _release_cast() -> void:
 	message.emit("Line cast")
 
 
+## Quick-stacks matching items from the bag into crates and silos within 3 cells.
+func quick_stack() -> int:
+	if world == null:
+		return 0
+	var moved: int = CRATE.quick_stack_nearby(self)
+	if moved > 0:
+		message.emit("Quick-stacked %d items" % moved)
+	else:
+		var here: Array[Vector2i] = [world.cell_of(global_position)]
+		var has_nearby := false
+		for b: Building in Logistics.build_storages(world, here):
+			if Logistics.cell_gap(here, b.cells()) <= CRATE.QUICK_STACK_RANGE:
+				has_nearby = true
+				break
+		message.emit("Nothing matched nearby storage" if has_nearby else "No crate or silo within %d cells" % CRATE.QUICK_STACK_RANGE)
+	return moved
+
+
 func _process_normal(delta: float) -> void:
+	if panel_machine != null:
+		return
+	if Input.is_action_just_pressed(_prefix + "scan"):
+		trigger_scan()
+	if Input.is_action_just_pressed(_prefix + "quick_stack"):
+		quick_stack()
 	if fishing.is_charging():
 		mine_progress = 0.0
 		if not Input.is_action_pressed(_prefix + "fish"):
@@ -557,6 +670,8 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 	if not world.gen.in_bounds(c) or world.gen.is_water(c) or world.building_at(c) != null:
 		return false
 	var rule := Buildings.place_rule(placing_id)
+	if world.forestry.saplings.has(c):
+		return false
 	if world.gen.deposits.has(c):
 		var tree := Items.is_tree(world.gen.deposits[c].type)
 		return rule == "deposit" and not tree or rule == "zone_vein" and not tree
@@ -565,14 +680,15 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 
 ## Ctrl+1..5 picks from the hotbar; L toggles the colony log and Esc closes it (player 1). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
-	if player_index == 1 and not GameSession.menu_open:
+	if player_index == 1 and not GameSession.menu_open and not GameSession.typing:
 		if event.is_action_pressed("toggle_log"):
 			log_open = not log_open
+			board_open = false
 			mine_progress = 0.0
 			get_viewport().set_input_as_handled()
 			return
 		if log_open and event.is_action_pressed(_prefix + "cancel"):
-			log_open = false
+			close_board()
 			get_viewport().set_input_as_handled()
 			return
 		for i in HOTBAR_SIZE:
@@ -601,8 +717,10 @@ func _unhandled_input(event: InputEvent) -> void:
 ## (the crash pod stays). One undo step.
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
-	if b and b.id == "crash_pod":
-		message.emit("The crash pod stays")
+	if b == null and world.forestry.saplings.has(cell):
+		_take_sapling(cell)
+	elif b and Buildings.is_fixed(b.id):
+		message.emit("The %s stays" % b.display_name().to_lower())
 	elif b:
 		var state := b.to_save()
 		var paid := _paid_for(b)
@@ -833,7 +951,33 @@ func can_mine_target() -> bool:
 		or world.building_at(target_cell) != null or world.forage.can_pick(target_cell)
 
 
+## Digs the sapling at `cell` back up, so a badly placed one never blocks building.
+func _take_sapling(cell: Vector2i) -> void:
+	if inventory.add(Forestry.SAPLING_ITEM) != 0:
+		message.emit("Inventory full")
+		return
+	world.forestry.take(cell)
+	message.emit("Dug up the sapling")
+
+
+## Plants a carried sapling on the target cell. False when there is none or the ground does not take it.
+func plant_sapling() -> bool:
+	if world == null or inventory.count(Forestry.SAPLING_ITEM) == 0 or not world.forestry.can_plant(target_cell):
+		return false
+	inventory.remove(Forestry.SAPLING_ITEM, 1)
+	world.forestry.plant(target_cell)
+	message.emit("Planted a sapling")
+	return true
+
+
 func _process_use(delta: float) -> void:
+	if Input.is_action_just_pressed(_prefix + "use") and plant_sapling():
+		mine_progress = 0.0
+		return
+	if Input.is_action_just_pressed(_prefix + "use") and world != null and world.finds.is_visible_at(target_cell):
+		_collect_find(target_cell)
+		mine_progress = 0.0
+		return
 	if not Input.is_action_pressed(_prefix + "use") or not can_mine_target():
 		mine_progress = 0.0
 		return
@@ -841,6 +985,10 @@ func _process_use(delta: float) -> void:
 		_process_pick(delta)
 		return
 	var deposit := world.deposit_at(target_cell)
+	var tree: bool = not deposit.is_empty() and Items.is_tree(deposit.type)
+	if tree and not gear.has(CHOP_TOOL):
+		mine_progress = 0.0
+		return
 	var item: String = "water" if deposit.is_empty() else Items.DEPOSITS[deposit.type].item
 	if not inventory.can_add(item):
 		mine_progress = 0.0
@@ -858,9 +1006,29 @@ func _process_use(delta: float) -> void:
 	if deposit.is_empty():
 		collect_pickup("water")
 	else:
+		var was_meteor := bool(deposit.get("meteor", false))
+		var was_crystal := String(deposit.get("type", "")) == "crystal"
 		var dropped := world.hit_deposit(target_cell)
 		if dropped != "":
 			_spawn_pickup(dropped, world.center_of(target_cell))
+		if world.deposit_at(target_cell).is_empty():
+			if tree and world.forestry.roll_sapling():
+				_spawn_pickup(Forestry.SAPLING_ITEM, world.center_of(target_cell))
+			var tuning := world.roll_tuning_crystal(was_meteor, was_crystal)
+			if tuning != "":
+				_spawn_pickup(tuning, world.center_of(target_cell))
+
+
+## One press of use on a hidden find collects it: its reward goes to the inventory and its note is shown.
+func _collect_find(cell: Vector2i) -> void:
+	var item := Finds.reward_of(world.finds.spots[cell])
+	if not inventory.can_add(item):
+		message.emit("Inventory full")
+		return
+	var kind := world.collect_find(cell)
+	collect_pickup(item)
+	var entry: Dictionary = Finds.KINDS[kind]
+	message.emit("%s: %s" % [entry.name, entry.lore])
 
 
 ## Holding use on a ripe wild plant picks it by hand, straight into the inventory.
@@ -895,3 +1063,33 @@ func _spawn_pickup(item: String, at: Vector2) -> void:
 	p.item_id = item
 	p.global_position = at
 	get_parent().add_child(p)
+
+
+## Fires the handheld resource scanner if carried and off cooldown (fitting a carried focus lens first).
+func trigger_scan() -> bool:
+	if world == null or inventory.count(Scanner.ITEM) <= 0:
+		return false
+	if scanner.cooldown_left > 0.0:
+		message.emit("Scanner recharging (%d s)" % maxi(1, ceili(scanner.cooldown_left)))
+		return false
+	var fitted := not scanner.upgraded and inventory.count(Scanner.LENS_ITEM) > 0
+	var found := scanner.pulse(world, world.cell_of(global_position), inventory, global_position)
+	if _scan_ping != null:
+		_scan_ping.play_pulse()
+	if fitted:
+		message.emit("Focus lens fitted (45 cells)  -  %d deposits pinged" % found.size())
+	elif found.is_empty():
+		message.emit("No deposits within %d cells" % scanner.pulse_range)
+	else:
+		message.emit("Pinged %d %s" % [found.size(), "deposit" if found.size() == 1 else "deposits"])
+	return true
+
+
+func _on_scanner_pulsed(_origin: Vector2i, range_cells: int, _found: Array[Vector2i], _arrow: Vector2i) -> void:
+	if world != null and world.terrain_view != null:
+		world.terrain_view.spawn_scan_ring(scanner.pulse_pos_px, range_cells, Scanner.RING_DURATION)
+
+
+func _on_scanner_deposit_pinged(_cell: Vector2i, deposit_type: String) -> void:
+	if _scan_ping != null:
+		_scan_ping.play_find(Scanner.is_rare_mineral(deposit_type))

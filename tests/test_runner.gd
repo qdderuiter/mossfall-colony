@@ -7,9 +7,9 @@ extends "res://tests/test_base.gd"
 
 const MODEL_TESTS := preload("res://tests/art/test_models.gd")
 const AREAS := {
-	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "building", "drill", "colony", "save", "goals", "sim", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world"],
-	"features": ["hud", "pause", "menus", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood"],
-	"art": ["models", "scenery", "drone_rotors", "validation"],
+	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "building", "drill", "colony", "save", "goals", "sim", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world", "game_version", "game_rules", "crystals", "seasons"],
+	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "daily_tasks", "event_dialog", "minimap", "recipe_book", "pinned_recipes", "output_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals"],
+	"art": ["sky", "models", "scenery", "drone_rotors", "validation"],
 }
 const SMOKE := "smoke"  # runs with every tier and area selection
 const VALID_TIERS := ["all", "core", "features", "art"]
@@ -87,12 +87,28 @@ func _run_areas(tier: String, wanted: Array[String]) -> bool:
 		print(empty[0])
 	print("Running test tier: %s" % tier)
 
+	# The total is the length of the selected list, so `[n/total]` counts 1..total with no gaps.
+	var sections := _selected_areas(tier, wanted)
+	for index in sections.size():
+		print("[%d/%d] %s" % [index + 1, sections.size(), _area_name(sections[index])])
+		await _run_area(sections[index])
+	return true
+
+
+## Paths of the areas to run, in AREAS order. Smoke always runs.
+func _selected_areas(tier: String, wanted: Array[String]) -> Array[String]:
+	var paths: Array[String] = []
 	for area_tier: String in AREAS:
 		for area_name: String in AREAS[area_tier]:
 			var selected := (tier == "all" or tier == area_tier) and (wanted.is_empty() or area_name in wanted)
 			if selected or area_name == SMOKE:
-				await _run_area("res://tests/%s/test_%s.gd" % [area_tier, area_name])
-	return true
+				paths.append("res://tests/%s/test_%s.gd" % [area_tier, area_name])
+	return paths
+
+
+## The name the log shows for an area, e.g. "gear" for res://tests/features/test_gear.gd.
+func _area_name(path: String) -> String:
+	return path.get_file().get_basename().trim_prefix("test_")
 
 
 func _run_area(path: String) -> void:
@@ -101,7 +117,8 @@ func _run_area(path: String) -> void:
 		check(false, "%s did not load; see the parse errors above" % path)
 		return
 	var area: Node = script.new()
-	print(AREA_HEADER, path.get_file().get_basename().trim_prefix("test_"))
+	GameSettings.seasons = _area_name(path) == "seasons"  # other areas assume the unseasoned calendar; the seasons area turns it on
+	print(AREA_HEADER, _area_name(path))
 	add_child(area)  # stays in the tree: freeing it would change what later tests see
 	if await area.run() != true:
 		check(false, "%s stopped before its last test" % path)

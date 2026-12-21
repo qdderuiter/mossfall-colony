@@ -17,11 +17,11 @@ const KIT_DIR := "res://assets/models/meadow/"
 ## scale: random size range (the meshes are 0.3 to 0.8 m wide); shadow: casts a real shadow (off for all plants:
 ## 55k tiny casters cost a lot of shadow-pass triangles and their shadows are barely visible).
 const KIT := {
-	"grass": {"weight": 46, "flower": 0, "scale": Vector2(1.3, 2.2), "shadow": false},
-	"tuft": {"weight": 30, "flower": 0, "scale": Vector2(1.1, 1.8), "shadow": false},
-	"rosette": {"weight": 14, "flower": 0, "scale": Vector2(0.9, 1.5), "shadow": false},
-	"lime": {"weight": 20, "flower": 0, "scale": Vector2(1.0, 1.6), "shadow": false},
-	"blossom": {"weight": 16, "flower": 1, "scale": Vector2(1.0, 1.6), "shadow": false},
+	"grass": {"weight": 48, "flower": 0, "scale": Vector2(1.55, 2.65), "shadow": false},
+	"tuft": {"weight": 34, "flower": 0, "scale": Vector2(1.35, 2.25), "shadow": false},
+	"rosette": {"weight": 16, "flower": 0, "scale": Vector2(1.05, 1.7), "shadow": false},
+	"lime": {"weight": 24, "flower": 0, "scale": Vector2(1.2, 1.95), "shadow": false},
+	"blossom": {"weight": 24, "flower": 1, "scale": Vector2(1.15, 1.85), "shadow": false},
 }
 ## Region -> share of the full density (regions not listed stay bare).
 const REGION_DENSITY := {
@@ -29,14 +29,14 @@ const REGION_DENSITY := {
 	WorldGen.Region.JUNGLE: 0.55,
 	WorldGen.Region.SHORE: 0.35,
 }
-const PATCH_FREQ := 0.055  # patch noise: about 18 cells between dense and sparse
-const CLUMP_FREQ := 0.19  # finer noise that breaks patches into clusters
+const PATCH_FREQ := 0.12  # patch noise: about 8 cells between dense and sparse (avoids large bare flats)
+const CLUMP_FREQ := 0.24  # finer noise that breaks patches into clusters
 const FLOWER_FREQ := 0.09  # noise that decides where flowers grow
-const FLOWER_MIN := 0.25  # flower noise above this lets blossoms grow
-const CLEARING := -0.12  # patch noise below this is an open clearing
-const FULL_AT := 0.35  # patch noise at which the cover is at full density
-const MAX_PER_CELL := 9.0  # plants in a full-density cell
-const CLUMP_MIX := 0.85  # how much the fine noise modulates density (0 = none)
+const FLOWER_MIN := -0.15  # flower noise above this lets blossoms grow
+const CLEARING := -0.48  # patch noise below this is an open clearing
+const FULL_AT := 0.08  # patch noise at which the cover is at full density
+const MAX_PER_CELL := 19.0  # plants in a full-density cell
+const CLUMP_MIX := 0.50  # how much the fine noise modulates density (0 = none)
 const BLOCK_MARGIN := 2  # cells around a building that stay open (colony negative space)
 const SPAWN_CLEAR := 3  # cells around the crash site that stay open
 const EDGE := 0.04  # fraction of a cell kept clear at its border, so a plant never straddles two cells
@@ -46,15 +46,15 @@ const TINT_SHADE := Color(0.72, 0.98, 0.9)  # tint in shaded patches
 const TINT_VALUE := Vector2(0.78, 1.08)  # random brightness range
 ## Edge cover: small stones (the deposit rock model scaled down) and kit blossoms on surface borders.
 const STONE_MODEL := "res://assets/models/deposits/rock.glb"  # swapped for the pebble kit once it exists
-const STONE_SCALE := Vector2(0.09, 0.24)  # the rock mesh is 1.4 m wide: 0.13 to 0.33 m stones
+const STONE_SCALE := Vector2(0.06, 0.15)  # the rock mesh is 1.4 m wide: 0.08 to 0.21 m pebbles
 const STONE_SQUASH := Vector2(0.55, 0.95)  # height relative to width
 const STONE_SINK_M := 0.03  # stones sit slightly in the ground
 const FLOWER_SCALE := Vector2(0.9, 1.5)  # edge blossoms, relative to the kit size
-const YARD_STONES := 3.2  # stones per cell on the sharpest yard rim
-const YARD_PATH_STONES := 0.25  # share of that inside the solid yard (small stones on worn ground)
-const YARD_FLOWERS := 1.0  # blossoms per cell on the grass side of the yard rim
+const YARD_STONES := 2.8  # stones per cell on the sharpest yard rim
+const YARD_PATH_STONES := 0.18  # share of that inside the solid yard (small stones on worn ground)
+const YARD_FLOWERS := 1.4  # blossoms per cell on the grass side of the yard rim
 const PATCH_STONES := 0.55  # stones per cell on the border of a grass patch
-const PATCH_FLOWERS := 0.45  # blossoms per cell on the border of a grass patch
+const PATCH_FLOWERS := 0.85  # blossoms per cell on the border of a grass patch
 const PATCH_EDGE := 0.12  # plant density that counts as the patch border
 const PATCH_BAND := 0.12  # and how far from it (in density) the border reaches
 const SOIL_MIN := 0.03  # yard opacity that counts as soil being nearby
@@ -67,6 +67,45 @@ const SEED_PATCH := 4101  # noise seed offsets
 const SEED_CLUMP := 4102
 const SEED_FLOWER := 4103
 const SEED_TINT := 4104
+## Highlands layer: clustered mineral pebbles (pebbles.glb + sparse small rock.glb) and hardy low flora.
+## Kept separate from REGION_DENSITY and yard edge cover so PR #535's meadow and yard values stay untouched.
+const PEBBLE_MODEL := "res://assets/models/meadow/pebbles.glb"
+const HIGHLAND_BATCH := 4  # chunks per side per MultiMesh batch (keeps draw calls low across the 256x256 map)
+const HIGHLAND_PEBBLE_FREQ := 0.16  # scree drift noise (~6 cells across)
+const HIGHLAND_PEBBLE_MIN := -0.18  # below this stays open bare ground between drifts
+const HIGHLAND_PEBBLE_FULL := 0.42
+const HIGHLAND_MAX_PEBBLES := 5.0  # pebble chip clusters per cell at peak scree density
+const HIGHLAND_PEBBLE_SCALE := Vector2(0.95, 2.35)  # pebbles.glb spans ~0.35 m wide
+const HIGHLAND_PEBBLE_SQUASH := Vector2(0.65, 1.05)
+const HIGHLAND_PEBBLE_SINK_M := 0.015
+const HIGHLAND_STONE_SCALE := Vector2(0.08, 0.19)  # small angular scree chips from rock.glb
+const HIGHLAND_STONE_SQUASH := Vector2(0.45, 0.85)
+const HIGHLAND_STONE_CHANCE := 0.55  # share of dense pebble cells that add a larger shadow-casting chip
+const HIGHLAND_STONE_THRESHOLD := 0.45  # pebble density above which scree chips join the drift
+const HIGHLAND_PEBBLE_TINT_A := Color(0.76, 0.70, 0.60)  # warm muted ochre-slate (never bleached cream)
+const HIGHLAND_PEBBLE_TINT_B := Color(0.56, 0.55, 0.53)  # cool dark slate-grey
+const HIGHLAND_PEBBLE_VALUE := Vector2(0.64, 0.96)
+const HIGHLAND_FLORA_FREQ := 0.13  # sparse wind-swept flora pockets (~7-8 cells across)
+const HIGHLAND_FLORA_MIN := -0.05  # roughly half of open highland cells stay rocky and bare
+const HIGHLAND_FLORA_FULL := 0.45
+const HIGHLAND_MAX_FLORA := 7.0  # much sparser than the meadow's 19/cell
+const HIGHLAND_FLORA_BIAS := 0.30  # share of pebble drift noise mixed in so flora shelters by stones
+const HIGHLAND_KIT := {
+	"tuft": {"weight": 38, "flower": 0, "scale": Vector2(0.95, 1.55)},
+	"grass": {"weight": 30, "flower": 0, "scale": Vector2(0.90, 1.45)},
+	"rosette": {"weight": 18, "flower": 0, "scale": Vector2(0.80, 1.30)},
+	"lime": {"weight": 8, "flower": 0, "scale": Vector2(0.80, 1.25)},
+	"blossom": {"weight": 6, "flower": 1, "scale": Vector2(0.80, 1.20)},
+}
+const HIGHLAND_TINT_OLIVE := Color(0.76, 0.72, 0.54)  # desaturated olive-lichen, avoids lime/cream glare
+const HIGHLAND_TINT_RUST := Color(0.80, 0.58, 0.42)  # warm russet echoing golden highland trees
+const HIGHLAND_TINT_VALUE := Vector2(0.62, 0.90)
+const HIGHLAND_CLUSTER_SPREAD := 0.36  # max offset (cells) of each pebble from its cell's drift anchor
+const HIGHLAND_MAX_ITEMS := 12  # cap per cell (pebbles + stones + flora)
+const HIGHLAND_IDS := ["pebbles", "stone", "tuft", "grass", "rosette", "lime", "blossom"]
+const SEED_HIGHLAND_PEBBLE := 4106
+const SEED_HIGHLAND_FLORA := 4107
+const SEED_HIGHLAND_TINT := 4108
 const HASH_X := 73856093
 const HASH_Y := 19349663
 const HASH_K := 83492791
@@ -92,6 +131,16 @@ var _edge_data := {}  # Vector2i chunk -> {"stone"/"blossom" -> PackedFloat32Arr
 var _edge_dirty := {}  # Vector2i batch -> true
 var _edge_items := {}  # Vector2i chunk -> Array of {id, cell, pos}
 var _edge_pending := {}  # Vector2i chunk -> true, rebuilt at the end of the frame
+var _pebble_mesh: Mesh
+var _pebble_mat: StandardMaterial3D  # matte vertex-colour material so stones never sway in wind
+var _highland_pebble: FastNoiseLite
+var _highland_flora: FastNoiseLite
+var _highland_tint: FastNoiseLite
+var _highland_chunks := {}  # Vector2i batch -> Array of MultiMeshInstance3D
+var _highland_data := {}  # Vector2i chunk -> {id -> PackedFloat32Array}
+var _highland_dirty := {}  # Vector2i batch -> true
+var _highland_items := {}  # Vector2i chunk -> Array of {id, cell, pos}
+var _applied_scatter_density := 1.0
 
 
 func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) -> void:
@@ -99,6 +148,7 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	terrain = p_terrain
 	yard = p_yard
 	name = "MeadowScatter"
+	_applied_scatter_density = clampf(GameSettings.scatter_density, 0.0, 1.0)
 	_load_kit()
 	var s := world.gen.seed_value
 	_patch = patch_noise(s)
@@ -106,6 +156,9 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	_flower = _make_noise(s + SEED_FLOWER, FLOWER_FREQ)
 	_tint = _make_noise(s + SEED_TINT, PATCH_FREQ)
 	_edge = _make_noise(s + SEED_EDGE, CLUMP_FREQ)
+	_highland_pebble = _make_noise(s + SEED_HIGHLAND_PEBBLE, HIGHLAND_PEBBLE_FREQ)
+	_highland_flora = _make_noise(s + SEED_HIGHLAND_FLORA, HIGHLAND_FLORA_FREQ)
+	_highland_tint = _make_noise(s + SEED_HIGHLAND_TINT, HIGHLAND_FLORA_FREQ)
 	for b: Building in world.buildings.values():
 		_set_block(b, 1)
 	world.building_placed.connect(_on_building_placed)
@@ -114,10 +167,12 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	world.building_upgraded.connect(_on_building_placed)  # then block the grown one
 	world.deposit_depleted.connect(_refresh_cell)
 	world.deposit_restored.connect(_refresh_cell)
+	world.forestry.changed.connect(_refresh_cell)
 	var n := ceili(float(WorldGen.SIZE) / CHUNK)
 	for cy in n:
 		for cx in n:
 			_build_chunk(Vector2i(cx, cy))
+			_build_highland_chunk(Vector2i(cx, cy))
 	_flush_render()
 	if yard != null:
 		yard.rebuild_dirty()  # the mask must exist before edge cover reads it
@@ -127,13 +182,26 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	_flush_render()
 	if yard != null:
 		yard.tiles_rebuilt.connect(_on_yard_tiles_rebuilt)
+	GameSettings.add_listener(_on_graphics_changed)
 
 
-## Rebuilds the plants and edge cover of every chunk from scratch (for tests: must equal the incremental state).
+func _exit_tree() -> void:
+	GameSettings.remove_listener(_on_graphics_changed)
+
+
+func _on_graphics_changed() -> void:
+	var target := clampf(GameSettings.scatter_density, 0.0, 1.0)
+	if not is_equal_approx(target, _applied_scatter_density):
+		_applied_scatter_density = target
+		rebuild_all()
+
+
+## Rebuilds the plants, edge cover and highland scatter of every chunk from scratch (for tests: must equal the incremental state).
 func rebuild_all() -> void:
 	for chunk: Vector2i in _data.keys():
 		_build_chunk(chunk)
 		_build_edge_chunk(chunk)
+		_build_highland_chunk(chunk)
 	_flush_render()
 
 
@@ -148,7 +216,7 @@ func instance_count() -> int:
 
 ## True if a plant may stand in `cell`: land in a meadow region, no deposit, not near a building.
 func cell_is_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _blocked.has(cell):
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _blocked.has(cell) or _has_forestry(cell):
 		return false
 	if maxi(absi(cell.x - world.gen.spawn_cell.x), absi(cell.y - world.gen.spawn_cell.y)) <= SPAWN_CLEAR:
 		return false
@@ -192,6 +260,21 @@ func _load_kit() -> void:
 	if not stone_meshes.is_empty():
 		_stone_mesh = stone_meshes[0].mesh
 	stone.free()
+	var pebbles := ModelLoader.instance(PEBBLE_MODEL)
+	var pebble_meshes := ModelLoader.mesh_instances(pebbles)
+	if not pebble_meshes.is_empty():
+		_pebble_mesh = pebble_meshes[0].mesh
+	pebbles.free()
+	_pebble_mat = StandardMaterial3D.new()
+	_pebble_mat.vertex_color_use_as_albedo = true
+	_pebble_mat.roughness = 0.92
+	_pebble_mat.metallic = 0.0
+	_pebble_mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+
+
+## Saplings and stumps keep their cell bare, or grass would hide them.
+func _has_forestry(cell: Vector2i) -> bool:
+	return world.forestry.saplings.has(cell) or world.forestry.stumps.has(cell)
 
 
 func _on_building_placed(b: Building) -> void:
@@ -232,6 +315,7 @@ func _refresh_around(cells: Array[Vector2i]) -> void:
 				todo[_chunk_of(c + Vector2i(dx, dy))] = true
 	for chunk: Vector2i in todo:
 		_build_chunk(chunk)
+		_build_highland_chunk(chunk)
 	_flush_render()
 
 
@@ -240,7 +324,11 @@ func _chunk_of(cell: Vector2i) -> Vector2i:
 
 
 func _hash(cell: Vector2i, k: int) -> int:
-	return ((cell.x * HASH_X) ^ (cell.y * HASH_Y) ^ ((k + world.gen.seed_value) * HASH_K)) & HASH_MASK
+	# Bit-avalanche mix so sequential k values don't collide modulo 1024 and stack plants inside a cell.
+	var h := ((cell.x * HASH_X) ^ (cell.y * HASH_Y) ^ ((k + world.gen.seed_value) * HASH_K)) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	h = h ^ (h >> 16)
+	return h & HASH_MASK
 
 
 func _hash01(cell: Vector2i, k: int) -> float:
@@ -287,7 +375,7 @@ func _scatter_cell(cell: Vector2i, groups: Dictionary) -> bool:
 	var d := density_at(cell)
 	if d <= 0.0:
 		return false
-	var n := int(d * MAX_PER_CELL + _hash01(cell, 1))
+	var n := int(d * MAX_PER_CELL * _applied_scatter_density + _hash01(cell, 1))
 	var p := Vector2(cell) + Vector2(0.5, 0.5)
 	var flowers := _flower.get_noise_2d(p.x, p.y) > FLOWER_MIN
 	var shade := _tint.get_noise_2d(p.x, p.y) * 0.5 + 0.5
@@ -327,7 +415,7 @@ func _pick(roll: float, flowers: bool) -> String:
 
 ## Joins the instance buffers of a batch's chunks (in a fixed order, so the result never depends on build order)
 ## into one MultiMesh per model.
-func _make_batch(batch: Vector2i, size: int, ids: Array, data: Dictionary, mesh_of: Callable, prefix: String, shadow: Callable) -> Array[MultiMeshInstance3D]:
+func _make_batch(batch: Vector2i, size: int, ids: Array, data: Dictionary, mesh_of: Callable, prefix: String, shadow: Callable, material_of := Callable()) -> Array[MultiMeshInstance3D]:
 	var made: Array[MultiMeshInstance3D] = []
 	for id: String in ids:
 		var buf := PackedFloat32Array()
@@ -348,6 +436,10 @@ func _make_batch(batch: Vector2i, size: int, ids: Array, data: Dictionary, mesh_
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "%s_%d_%d_%s" % [prefix, batch.x, batch.y, id]
 		mmi.multimesh = mm
+		if material_of.is_valid():
+			var mat: Material = material_of.call(id)
+			if mat != null:
+				mmi.material_override = mat
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow.call(id) \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
@@ -370,6 +462,13 @@ func _flush_render() -> void:
 			func(id: String) -> Mesh: return _stone_mesh if id == "stone" else _meshes["blossom"],
 			"Edge", func(_id: String) -> bool: return true)
 	_edge_dirty.clear()
+	for batch: Vector2i in _highland_dirty:
+		for mmi: MultiMeshInstance3D in _highland_chunks.get(batch, []):
+			mmi.queue_free()
+		_highland_chunks[batch] = _make_batch(batch, HIGHLAND_BATCH, HIGHLAND_IDS, _highland_data,
+			_highland_mesh_of, "Highland", func(id: String) -> bool: return id == "stone",
+			func(id: String) -> Material: return _pebble_mat if id == "pebbles" else null)
+	_highland_dirty.clear()
 
 
 ## Number of edge cover instances (stones and blossoms), for tests.
@@ -405,7 +504,7 @@ func edge_hash() -> int:
 
 ## True if edge cover may stand in `cell`: meadow land off the water line, no deposit, clear of buildings.
 func edge_cell_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell):
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _has_forestry(cell):
 		return false
 	for d: Vector2i in World.NEIGHBOURS:
 		if world.gen.is_water(cell + d):
@@ -523,6 +622,176 @@ func _edge_cell(cell: Vector2i, groups: Dictionary, items: Array[Dictionary]) ->
 			basis = Basis(Vector3.UP, yaw).scaled(Vector3(s, s * lerpf(0.9, 1.2, _hash01(cell, k + 5)), s))
 			tint = Color(1.0, 1.0, 1.0).lerp(TINT_SUN, 0.5) * lerpf(TINT_VALUE.x, TINT_VALUE.y, _hash01(cell, k + 6))
 			tint.a = 1.0
+		if not groups.has(id):
+			groups[id] = PackedFloat32Array()
+		_append(groups[id], Transform3D(basis, pos), tint)
+		items.append({"id": id, "cell": cell, "pos": Vector2(cell) + frac})
+
+
+## True if highland pebbles or flora may stand in `cell`: highland land off the water line, no deposit or forestry, clear of buildings.
+func highland_cell_open(cell: Vector2i) -> bool:
+	if world.gen.region_at(cell) != WorldGen.Region.HIGHLANDS or world.gen.deposits.has(cell) or _has_forestry(cell):
+		return false
+	for d: Vector2i in World.NEIGHBOURS:
+		if world.gen.is_water(cell + d):
+			return false
+	for dy in range(-BUILDING_GAP, BUILDING_GAP + 1):
+		for dx in range(-BUILDING_GAP, BUILDING_GAP + 1):
+			if world.building_at(cell + Vector2i(dx, dy)) != null:
+				return false
+	return true
+
+
+## Number of highland pebbles, stones or flora instances (empty `id` counts all).
+func highland_count(id: String = "") -> int:
+	var total := 0
+	for chunk: Vector2i in _highland_items:
+		for item: Dictionary in _highland_items[chunk]:
+			if id == "" or item.id == id:
+				total += 1
+	return total
+
+
+## Every highland scatter item of a kind (or all when `id` is empty): {id, cell, pos} in cell units.
+func highland_items(id: String = "") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for chunk: Vector2i in _highland_items:
+		for item: Dictionary in _highland_items[chunk]:
+			if id == "" or item.id == id:
+				out.append(item)
+	return out
+
+
+## A stable hash of all highland pebble and flora positions, for determinism and rebuild checks.
+func highland_hash() -> int:
+	var keys: Array = _highland_items.keys()
+	keys.sort()
+	var h := 0
+	for k: Vector2i in keys:
+		for item: Dictionary in _highland_items[k]:
+			h = hash([h, item.id, item.pos])
+	return h
+
+
+## Local pebble cluster density (0..1) in a highland cell.
+func highland_pebble_density(cell: Vector2i) -> float:
+	var p := Vector2(cell) + Vector2(0.5, 0.5)
+	return smoothstep(HIGHLAND_PEBBLE_MIN, HIGHLAND_PEBBLE_FULL, _highland_pebble.get_noise_2d(p.x, p.y))
+
+
+## Local sparse flora density (0..1) in a highland cell, slightly favouring sheltered rocky pockets.
+func highland_flora_density(cell: Vector2i) -> float:
+	var p := Vector2(cell) + Vector2(0.5, 0.5)
+	var base := _highland_flora.get_noise_2d(p.x, p.y)
+	var rock := _highland_pebble.get_noise_2d(p.x, p.y)
+	return smoothstep(HIGHLAND_FLORA_MIN, HIGHLAND_FLORA_FULL, lerpf(base, rock, HIGHLAND_FLORA_BIAS))
+
+
+func _highland_mesh_of(id: String) -> Mesh:
+	if id == "pebbles":
+		return _pebble_mesh
+	if id == "stone":
+		return _stone_mesh
+	return _meshes.get(id) as Mesh
+
+
+func _pick_highland_flora(roll: float, flowers: bool) -> String:
+	var total := 0
+	for id: String in HIGHLAND_KIT:
+		var spec: Dictionary = HIGHLAND_KIT[id]
+		if int(spec.flower) == 0 or flowers:
+			total += int(spec.weight)
+	var at := roll * total
+	for id: String in HIGHLAND_KIT:
+		var spec: Dictionary = HIGHLAND_KIT[id]
+		if int(spec.flower) == 0 or flowers:
+			at -= int(spec.weight)
+			if at < 0.0:
+				return id
+	return "tuft"
+
+
+func _build_highland_chunk(chunk: Vector2i) -> void:
+	var groups := {}
+	var items: Array[Dictionary] = []
+	var origin := chunk * CHUNK
+	for y in range(origin.y, mini(origin.y + CHUNK, WorldGen.SIZE)):
+		for x in range(origin.x, mini(origin.x + CHUNK, WorldGen.SIZE)):
+			var cell := Vector2i(x, y)
+			if highland_cell_open(cell):
+				_highland_cell(cell, groups, items)
+	_highland_data[chunk] = groups
+	_highland_items[chunk] = items
+	_highland_dirty[_batch_of(chunk, HIGHLAND_BATCH)] = true
+
+
+func _highland_cell(cell: Vector2i, groups: Dictionary, items: Array[Dictionary]) -> void:
+	var pd := highland_pebble_density(cell)
+	var fd := highland_flora_density(cell)
+	if pd <= 0.0 and fd <= 0.0:
+		return
+	var n_pebbles := int(pd * HIGHLAND_MAX_PEBBLES + _hash01(cell, 1201)) if pd > 0.0 else 0
+	var n_stones := 1 if (pd >= HIGHLAND_STONE_THRESHOLD and _hash01(cell, 1202) < HIGHLAND_STONE_CHANCE * pd) else 0
+	var n_flora := int(fd * HIGHLAND_MAX_FLORA * _applied_scatter_density + _hash01(cell, 1203)) if fd > 0.0 else 0
+	var total := mini(n_pebbles + n_stones + n_flora, HIGHLAND_MAX_ITEMS)
+	n_pebbles = mini(n_pebbles, total)
+	n_stones = mini(n_stones, total - n_pebbles)
+	n_flora = mini(n_flora, total - n_pebbles - n_stones)
+	# Each drift cell gets its own hashed anchor so pebbles form tight irregular pockets instead of a grid.
+	var anchor := Vector2(_hash01(cell, 1204), _hash01(cell, 1205)).clamp(Vector2(0.18, 0.18), Vector2(0.82, 0.82))
+	var p := Vector2(cell) + Vector2(0.5, 0.5)
+	var shade := _highland_tint.get_noise_2d(p.x, p.y) * 0.5 + 0.5
+	var flowers := fd > 0.55 and _flower.get_noise_2d(p.x, p.y) > 0.1
+	for i in n_pebbles + n_stones + n_flora:
+		var k := 1300 + i * 9
+		var id: String
+		var frac: Vector2
+		var sink := SINK_M
+		var basis: Basis
+		var tint := Color.WHITE
+		if i < n_pebbles:
+			id = "pebbles"
+			if _pebble_mesh == null:
+				continue
+			var ang := _hash01(cell, k) * TAU
+			var dist := sqrt(_hash01(cell, k + 1)) * HIGHLAND_CLUSTER_SPREAD
+			frac = (anchor + Vector2.from_angle(ang) * dist).clamp(Vector2.ONE * EDGE, Vector2.ONE * (1.0 - EDGE))
+			var s := lerpf(HIGHLAND_PEBBLE_SCALE.x, HIGHLAND_PEBBLE_SCALE.y, pow(_hash01(cell, k + 2), 1.6))
+			var flat := lerpf(HIGHLAND_PEBBLE_SQUASH.x, HIGHLAND_PEBBLE_SQUASH.y, _hash01(cell, k + 3))
+			basis = Basis(Vector3.UP, _hash01(cell, k + 4) * TAU).scaled(Vector3(s, s * flat, s * lerpf(0.75, 1.15, _hash01(cell, k + 5))))
+			tint = HIGHLAND_PEBBLE_TINT_A.lerp(HIGHLAND_PEBBLE_TINT_B, _hash01(cell, k + 6))
+			tint *= lerpf(HIGHLAND_PEBBLE_VALUE.x, HIGHLAND_PEBBLE_VALUE.y, _hash01(cell, k + 7))
+			tint.a = 1.0
+			sink = HIGHLAND_PEBBLE_SINK_M
+		elif i < n_pebbles + n_stones:
+			id = "stone"
+			if _stone_mesh == null:
+				continue
+			var ang := _hash01(cell, k) * TAU
+			var dist := _hash01(cell, k + 1) * HIGHLAND_CLUSTER_SPREAD * 0.8
+			frac = (anchor + Vector2.from_angle(ang) * dist).clamp(Vector2.ONE * EDGE, Vector2.ONE * (1.0 - EDGE))
+			var s := lerpf(HIGHLAND_STONE_SCALE.x, HIGHLAND_STONE_SCALE.y, pow(_hash01(cell, k + 2), 1.8))
+			var flat := lerpf(HIGHLAND_STONE_SQUASH.x, HIGHLAND_STONE_SQUASH.y, _hash01(cell, k + 3))
+			basis = Basis(Vector3.UP, _hash01(cell, k + 4) * TAU).scaled(Vector3(s, s * flat, s * lerpf(0.7, 1.05, _hash01(cell, k + 5))))
+			tint = HIGHLAND_PEBBLE_TINT_A.lerp(HIGHLAND_PEBBLE_TINT_B, _hash01(cell, k + 6))
+			tint *= lerpf(HIGHLAND_PEBBLE_VALUE.x, HIGHLAND_PEBBLE_VALUE.y, _hash01(cell, k + 7))
+			tint.a = 1.0
+			sink = STONE_SINK_M
+		else:
+			id = _pick_highland_flora(_hash01(cell, k + 2), flowers)
+			if not _meshes.has(id):
+				continue
+			frac = Vector2(_hash01(cell, k), _hash01(cell, k + 1)).clamp(Vector2.ONE * EDGE, Vector2.ONE * (1.0 - EDGE))
+			var spec: Dictionary = HIGHLAND_KIT[id]
+			var sc: Vector2 = spec.scale
+			var s := lerpf(sc.x, sc.y, _hash01(cell, k + 3)) * lerpf(0.75, 1.0, fd)
+			basis = Basis(Vector3.UP, _hash01(cell, k + 4) * TAU).scaled(Vector3(s, s * lerpf(0.8, 1.15, _hash01(cell, k + 5)), s))
+			tint = HIGHLAND_TINT_OLIVE.lerp(HIGHLAND_TINT_RUST, clampf(shade + (_hash01(cell, k + 6) - 0.5) * 0.45, 0.0, 1.0))
+			tint *= lerpf(HIGHLAND_TINT_VALUE.x, HIGHLAND_TINT_VALUE.y, _hash01(cell, k + 7))
+			tint.a = 1.0
+			sink = SINK_M
+		var px := (Vector2(cell) + frac) * float(World.TILE)
+		var pos := Space.to_3d(px, terrain.height_at_px(px) - sink)
 		if not groups.has(id):
 			groups[id] = PackedFloat32Array()
 		_append(groups[id], Transform3D(basis, pos), tint)

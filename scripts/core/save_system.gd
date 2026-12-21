@@ -6,7 +6,10 @@ class_name SaveSystem
 const SLOTS := 3
 const AUTOSAVE := 0
 const DIR := "user://saves"
-const FORMAT := 1  # version of the save file layout
+const FORMAT := 1  # version of the save file layout; bump it when a change would break older saves
+const MAX_MAP_PINS := 12
+const MAX_MAP_PIN_NAME := 20
+const MAP_PIN_ICONS: Array[String] = ["marker", "ore", "water", "home", "danger", "star"]
 const MONTHS: Array[String] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 const SECONDS_PER_MINUTE := 60
 
@@ -28,8 +31,9 @@ static func write(slot: int, data: Dictionary) -> Error:
 		return err
 	var full := data.duplicate()
 	full["format"] = FORMAT
-	full["game_version"] = str(ProjectSettings.get_setting("application/config/version", ""))
+	full["game_version"] = GameVersion.text()
 	full["saved_at"] = int(Time.get_unix_time_from_system())
+	full["map_pins"] = normalize_map_pins(full.get("map_pins", []))
 	var path := slot_path(slot)
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
@@ -49,9 +53,48 @@ static func read(slot: int) -> Dictionary:
 	if json.parse(FileAccess.get_file_as_string(path)) != OK:
 		return {}
 	var data = json.data
-	if not data is Dictionary or not data.has("format") or not data.get("world") is Dictionary:
+	if not data is Dictionary or not data.get("world") is Dictionary:
 		return {}
+	if not data.has("format"):
+		data["format"] = FORMAT  # saves from before the format field was added share layout 1
+	data["map_pins"] = normalize_map_pins(data.get("map_pins", []))
 	return data
+
+
+## Sanitizes raw saved map pins into JSON-safe entries (`{"cell": [x, y], "name": str, "icon": str}`), capped at MAX_MAP_PINS.
+static func normalize_map_pins(raw: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not raw is Array:
+		return out
+	for entry: Variant in raw:
+		if out.size() >= MAX_MAP_PINS:
+			break
+		if not entry is Dictionary:
+			continue
+		var d: Dictionary = entry
+		var raw_cell: Variant = d.get("cell", null)
+		var cx := -1
+		var cy := -1
+		if raw_cell is Array and (raw_cell as Array).size() >= 2:
+			var arr: Array = raw_cell
+			cx = int(arr[0])
+			cy = int(arr[1])
+		elif raw_cell is Vector2i:
+			var v: Vector2i = raw_cell
+			cx = v.x
+			cy = v.y
+		else:
+			continue
+		cx = clampi(cx, 0, WorldGen.SIZE - 1)
+		cy = clampi(cy, 0, WorldGen.SIZE - 1)
+		var icon := str(d.get("icon", MAP_PIN_ICONS[0]))
+		if not icon in MAP_PIN_ICONS:
+			icon = MAP_PIN_ICONS[0]
+		var pin_name := str(d.get("name", "")).strip_edges().left(MAX_MAP_PIN_NAME)
+		if pin_name.is_empty():
+			pin_name = "Pin %d" % (out.size() + 1)
+		out.append({"cell": [cx, cy], "name": pin_name, "icon": icon})
+	return out
 
 
 ## What the slot list shows: {"empty", "text", "saved_at"} plus day, minutes, buildings, settlers and "saved" (date text) when not empty.
@@ -60,6 +103,14 @@ static func summary(slot: int) -> Dictionary:
 	if data.is_empty():
 		return {"empty": true, "text": "Empty", "saved_at": 0}
 	var s: Dictionary = data.get("summary", {})
+	var w: Dictionary = data.get("world", {})
+	var raw_flag: Variant = w.get("colony_flag", s.get("colony_flag", {}))
+	var flag_dict: Dictionary = raw_flag if raw_flag is Dictionary else {}
+	var identity := ColonyIdentity.normalize({
+		"name": w.get("colony_name", s.get("colony_name", "")),
+		"emblem": flag_dict.get("emblem", 0),
+		"palette": flag_dict.get("palette", 0),
+	})
 	var buildings := int(s.get("buildings", 0))
 	var settlers := int(s.get("settlers", 0))
 	var minutes := int(s.get("minutes", 0))
@@ -68,7 +119,10 @@ static func summary(slot: int) -> Dictionary:
 		int(s.get("day", 1)), minutes / 60, minutes % 60, buildings, "" if buildings == 1 else "s",
 		settlers, "" if settlers == 1 else "s", _time_text(saved_at)]
 	return {"empty": false, "text": text, "saved_at": saved_at, "day": int(s.get("day", 1)), "minutes": minutes,
-		"buildings": buildings, "settlers": settlers, "saved": _time_text(saved_at)}
+		"buildings": buildings, "settlers": settlers, "saved": _time_text(saved_at),
+		"colony_name": str(identity["name"]),
+		"colony_emblem": int(identity["emblem"]),
+		"colony_palette": int(identity["palette"])}
 
 
 ## The slot saved most recently, or -1 when there are no saves.

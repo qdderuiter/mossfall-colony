@@ -4,7 +4,9 @@ extends Control
 ## amber toast that replaces it when a goal is finished. Sunrise-orbit style, see MenuTheme. Real-time, so it
 ## keeps running while the game is paused.
 
-const LINE_GAP := 6.0  # px between the top bar and the chip
+const LINE_GAP := 0.0  # flush drawer tab attached directly under the unified TopBar
+const DRAWER_INSET := TopBar.HEIGHT * 0.5  # tucked cleanly inside TopBar's rounded pill ends
+const DRAWER_RADIUS := 12.0
 const LINE_H := 30.0
 const LINE_MAX_W := 520.0
 const LINE_PAD := 12.0
@@ -27,6 +29,8 @@ const COL_TOAST_TEXT := Color(0.14, 0.08, 0.04)
 const COL_TOAST_END := Color(1.0, 0.83, 0.5)
 
 var tracker: GoalTracker
+var top_bar: TopBar  # set by HUD so the drawer aligns to the unified TopBar cluster
+var forecast_chip: Control  # set by HUD so the drawer spans TopBar + forecast chip
 var toasts: Array[Dictionary] = []  # {text, age}; the first one is showing
 var _shown_id := ""
 var _slide := 1.0
@@ -40,6 +44,7 @@ func _ready() -> void:
 func set_tracker(t: GoalTracker) -> void:
 	tracker = t
 	t.goal_done.connect(_on_goal_done)
+	t.medal_earned.connect(_on_medal_earned)
 
 
 ## The text of the toast on screen ("" when none).
@@ -56,6 +61,10 @@ func _on_goal_done(g: Dictionary, reward: Dictionary) -> void:
 	if not reward.is_empty():
 		text += "   +" + Goals.reward_text(reward) + " at the crash pod"
 	show_toast(text)
+
+
+func _on_medal_earned(m: Dictionary) -> void:
+	show_toast("Medal earned: " + str(m.name))
 
 
 func _process(delta: float) -> void:
@@ -81,6 +90,44 @@ func _draw() -> void:
 		_draw_line(goal)
 
 
+func _drawer_span(view_w: float, fallback_w: float) -> Vector2:
+	if top_bar != null and is_instance_valid(top_bar) and top_bar.size.x > 0.0:
+		var cluster_w := top_bar.size.x + top_bar.companion_width
+		var w := maxf(240.0, cluster_w - DRAWER_INSET * 2.0)
+		return Vector2(top_bar.position.x + DRAWER_INSET, w)
+	return Vector2((view_w - fallback_w) * 0.5, fallback_w)
+
+
+func _drawer_box(r: Rect2, bg: Color, border: Color, show_border: bool) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.corner_radius_top_left = 0
+	sb.corner_radius_top_right = 0
+	sb.corner_radius_bottom_left = int(DRAWER_RADIUS)
+	sb.corner_radius_bottom_right = int(DRAWER_RADIUS)
+	if show_border:
+		sb.border_color = border
+		sb.border_width_top = 0
+		sb.border_width_left = 1
+		sb.border_width_right = 1
+		sb.border_width_bottom = 1
+	sb.anti_aliasing = true
+	draw_style_box(sb, r)
+
+
+## Pixel font size currently used for the goal hint line (follows GameSettings.hint_text_size).
+func hint_font_size() -> int:
+	return GameSettings.hint_font_px()
+
+
+## Height in pixels of the hint line box for `hint` at `max_w`.
+func hint_box_height(hint: String, max_w: float) -> float:
+	if hint == "":
+		return 0.0
+	var font := MenuTheme.font(1, 0.2)
+	return font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, max_w, hint_font_size()).y + HINT_GAP
+
+
 func _draw_line(goal: Dictionary) -> void:
 	var font := MenuTheme.font(1, 0.2)
 	var title: String = goal.title
@@ -90,20 +137,21 @@ func _draw_line(goal: Dictionary) -> void:
 	var label_w := font.get_string_size(GOAL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x + LABEL_GAP
 	var title_w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x
 	var count_w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x + 12.0 if counter != "" else 0.0
-	var w := minf(LINE_PAD * 2.0 + label_w + title_w + count_w, LINE_MAX_W)
+	var natural_w := minf(LINE_PAD * 2.0 + label_w + title_w + count_w, LINE_MAX_W)
 	var hint: String = "" if _menu_open() else goal.get("hint", "")  # the build menu covers the area and has its own help
 	var waiting := waiting_note(tracker)
 	if hint != "" and waiting != "":
 		hint += "\n" + waiting
+	var span := _drawer_span(get_viewport_rect().size.x, LINE_MAX_W if hint != "" else natural_w)
+	var w := span.y
+	var hint_font := hint_font_size()
 	var hint_size := Vector2.ZERO
 	if hint != "":
-		w = LINE_MAX_W
-		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT)
+		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, hint_font)
 	var h := LINE_H + (hint_size.y + HINT_GAP if hint != "" else 0.0)
-	var r := Rect2(Vector2((get_viewport_rect().size.x - w) * 0.5, TOAST_Y + (1.0 - slide_k) * -SLIDE_DIST), Vector2(w, h))
+	var r := Rect2(Vector2(span.x, TOAST_Y + (1.0 - slide_k) * -SLIDE_DIST), Vector2(w, h))
 	var a := slide_k
-	MenuTheme.draw_gradient_box(self, r, minf(LINE_H, h) * 0.5, Color(COL_LINE_BG, COL_LINE_BG.a * a), Color(MenuTheme.DEEP, 0.85 * a))
-	MenuTheme.draw_rounded_outline(self, r, minf(LINE_H, h) * 0.5, Color(MenuTheme.SUN, 0.4 * a), 1.0)
+	_drawer_box(r, Color(COL_LINE_BG, COL_LINE_BG.a * a), Color(MenuTheme.SUN, 0.4 * a), true)
 	var x := r.position.x + LINE_PAD
 	var base := r.position.y + LINE_H * 0.5 + TITLE_FONT * 0.35
 	draw_string(font, Vector2(x, base), GOAL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT, Color(MenuTheme.SUN, a))
@@ -112,8 +160,8 @@ func _draw_line(goal: Dictionary) -> void:
 	if counter != "":
 		draw_string(font, Vector2(r.end.x - LINE_PAD - count_w + 12.0, base), counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT, Color(MenuTheme.TEAL, a))
 	if hint != "":
-		draw_multiline_string(font, Vector2(r.position.x + LINE_PAD, r.position.y + LINE_H - 2.0 + HINT_FONT), hint,
-			HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, HINT_FONT, -1, Color(MenuTheme.TEXT, HINT_TEXT_ALPHA * a))
+		draw_multiline_string(font, Vector2(r.position.x + LINE_PAD, r.position.y + LINE_H - 2.0 + hint_font), hint,
+			HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, hint_font, -1, Color(MenuTheme.TEXT, HINT_TEXT_ALPHA * a))
 
 
 ## "Already done, waiting on this chapter: ..." when something from the next chapter is already built, else "".
@@ -138,10 +186,11 @@ func _draw_toast(t: Dictionary) -> void:
 	var age: float = t.age
 	var fade := minf(minf(age / TOAST_FADE, (TOAST_SECONDS - age) / TOAST_FADE), 1.0)
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT).x
-	var w := tw + 44.0
-	var rise := (1.0 - fade) * -10.0
-	var r := Rect2(Vector2((get_viewport_rect().size.x - w) * 0.5, TOAST_Y + rise), Vector2(w, TOAST_H))  # the viewport, since the HUD parent may have no size
-	MenuTheme.draw_gradient_bar(self, r.grow(2.0), Color(0, 0, 0, 0.25 * fade), Color(0, 0, 0, 0.25 * fade))
-	MenuTheme.draw_gradient_bar(self, r, Color(MenuTheme.SUN, fade), Color(COL_TOAST_END, fade))
-	draw_string(font, Vector2(r.position.x + 22.0, r.position.y + TOAST_H * 0.5 + TOAST_FONT * 0.35), text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT, Color(COL_TOAST_TEXT, fade))
+	var span := _drawer_span(get_viewport_rect().size.x, tw + 44.0)
+	var w := maxf(span.y, tw + 32.0)
+	var x := span.x - (w - span.y) * 0.5
+	var rise := (1.0 - fade) * -6.0
+	var r := Rect2(Vector2(x, TOAST_Y + rise), Vector2(w, TOAST_H))
+	_drawer_box(r, Color(MenuTheme.SUN, fade), Color(COL_TOAST_END, fade), false)
+	draw_string(font, Vector2(r.position.x, r.position.y + TOAST_H * 0.5 + TOAST_FONT * 0.35), text,
+		HORIZONTAL_ALIGNMENT_CENTER, w, TOAST_FONT, Color(COL_TOAST_TEXT, fade))

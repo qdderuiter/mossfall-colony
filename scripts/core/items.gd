@@ -17,7 +17,12 @@ const ITEMS := {
 	"water": {"name": "Water", "color": Color(0.30, 0.75, 0.90)},
 	"biomass": {"name": "Biomass", "color": Color(0.35, 0.80, 0.40)},
 	"wood": {"name": "Wood", "color": Color(0.55, 0.38, 0.24)},
+	"sapling": {"name": "Sapling", "color": Color(0.45, 0.72, 0.28)},
 	"crystal": {"name": "Crystal", "color": Color(1.00, 0.70, 0.30)},
+	# Tuning crystals slotted into a machine (see Machine, #243).
+	"crystal_amber": {"name": "Amber crystal", "color": Color(1.00, 0.72, 0.22)},
+	"crystal_azure": {"name": "Azure crystal", "color": Color(0.30, 0.68, 1.00)},
+	"crystal_violet": {"name": "Violet crystal", "color": Color(0.68, 0.45, 0.95)},
 	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
 	# Picked from wild plants by hand (see Forage).
 	"moss_berry": {"name": "Moss berry", "color": Color(0.46, 0.27, 0.78)},
@@ -43,6 +48,7 @@ const ITEMS := {
 	"circuit": {"name": "Circuit", "color": Color(0.25, 0.65, 0.45)},
 	"power_cell": {"name": "Power cell", "color": Color(0.95, 0.65, 0.30)},
 	"focus_lens": {"name": "Focus lens", "color": Color(0.60, 0.85, 1.00)},
+	"scanner": {"name": "Scanner", "color": Color(0.32, 0.90, 0.85)},
 	"hull_panel": {"name": "Hull panel", "color": Color(0.45, 0.55, 0.62)},
 	# Gear the colonist wears (see Gear).
 	"tool_mk2": {"name": "Pick Mk2", "color": Color(0.55, 0.75, 0.90)},
@@ -81,10 +87,14 @@ const FISH := {
 	"moon_ray": {"region": WorldGen.Region.OCEAN, "light": Light.NIGHT, "weight": FISH_RARE, "item": "moon_ray", "cm": Vector2i(60, 160)},
 }
 
+const TREE_HITS := 3  # chops to fell a tree, one wood each
+const CHOP_SECONDS := 1.5  # one chop, in game time, with the starting pick
+
 ## Deposits sit on the map and drop items when mined.
 ## hits: how many hits until it is used up (one item per hit).
 ## hit_time: seconds of mining per hit, in game time.
-## tree: drawn from the tall tree sheet, and drills can't go on it.
+## tree: drawn from the tall tree sheet, and drills can't go on it. Every tree falls after TREE_HITS chops
+## and leaves a sapling now and then (see Forestry).
 const DEPOSITS := {
 	# Red plains
 	"rock": {"item": "regolith", "hits": 4, "hit_time": 0.45, "color": Color(0.62, 0.36, 0.28)},
@@ -95,17 +105,17 @@ const DEPOSITS := {
 	"coal": {"item": "coal", "hits": 5, "hit_time": 0.6, "color": Color(0.12, 0.12, 0.14)},
 	"bauxite": {"item": "bauxite", "hits": 5, "hit_time": 0.7, "color": Color(0.75, 0.42, 0.25)},
 	"plant": {"item": "biomass", "hits": 3, "hit_time": 0.35, "color": Color(0.20, 0.65, 0.40)},
-	"tree_jungle": {"item": "wood", "hits": 5, "hit_time": 0.8, "color": Color(0.20, 0.45, 0.20), "tree": true},
+	"tree_jungle": {"item": "wood", "hits": TREE_HITS, "hit_time": CHOP_SECONDS, "color": Color(0.20, 0.45, 0.20), "tree": true},
 	# Golden highlands
 	"crystal": {"item": "crystal", "hits": 4, "hit_time": 1.2, "color": Color(0.98, 0.62, 0.25)},
 	"sulfur": {"item": "sulfur", "hits": 4, "hit_time": 0.6, "color": Color(0.85, 0.78, 0.30)},
 	"gold": {"item": "gold_ore", "hits": 4, "hit_time": 1.3, "color": Color(0.90, 0.85, 0.75)},
 	"uranium": {"item": "uranium_ore", "hits": 3, "hit_time": 1.5, "color": Color(0.20, 0.25, 0.15)},
-	"tree_golden": {"item": "wood", "hits": 5, "hit_time": 0.8, "color": Color(0.90, 0.60, 0.15), "tree": true},
+	"tree_golden": {"item": "wood", "hits": TREE_HITS, "hit_time": CHOP_SECONDS, "color": Color(0.90, 0.60, 0.15), "tree": true},
 	# Shores
 	"salt": {"item": "salt", "hits": 4, "hit_time": 0.5, "color": Color(0.90, 0.85, 0.82)},
 	"lithium": {"item": "lithium_ore", "hits": 4, "hit_time": 1.0, "color": Color(0.75, 0.55, 0.85)},
-	"tree_palm": {"item": "wood", "hits": 4, "hit_time": 0.8, "color": Color(0.30, 0.50, 0.20), "tree": true},
+	"tree_palm": {"item": "wood", "hits": TREE_HITS, "hit_time": CHOP_SECONDS, "color": Color(0.30, 0.50, 0.20), "tree": true},
 }
 
 ## Display names of the deposits as the player sees them on the map (the item they drop has its own name).
@@ -125,6 +135,15 @@ const VARIANTS := 3
 
 ## Seconds to fill one unit of water from a water tile.
 const WATER_COLLECT_TIME := 0.9
+
+## Tuning crystals (#243): a machine holds one and each changes exactly one stat (see Machine).
+const CRYSTAL_AMBER := "crystal_amber"
+const CRYSTAL_AZURE := "crystal_azure"
+const CRYSTAL_VIOLET := "crystal_violet"
+const CRYSTALS: Array[String] = [CRYSTAL_AMBER, CRYSTAL_AZURE, CRYSTAL_VIOLET]
+const CRYSTAL_SPEED_BONUS := 0.25  # amber: +25% machine speed
+const CRYSTAL_POWER_CUT := 0.30  # azure: -30% power draw
+const CRYSTAL_BONUS_CHANCE := 0.20  # violet: 20% chance a finished batch yields one extra item
 
 
 ## Plants and rocks use the stable variant selected for each cell.
@@ -159,4 +178,17 @@ func is_tree(deposit_type: String) -> bool:
 ## Name shown for a deposit type on the map.
 func deposit_name(type: String) -> String:
 	return DEPOSIT_NAMES.get(type, type.capitalize())
+
+
+## Short player-facing effect line for a tuning crystal (#243).
+func crystal_effect(id: String) -> String:
+	match id:
+		CRYSTAL_AMBER:
+			return "+%d%% speed" % roundi(CRYSTAL_SPEED_BONUS * 100.0)
+		CRYSTAL_AZURE:
+			return "-%d%% power draw" % roundi(CRYSTAL_POWER_CUT * 100.0)
+		CRYSTAL_VIOLET:
+			return "%d%% bonus output" % roundi(CRYSTAL_BONUS_CHANCE * 100.0)
+		_:
+			return ""
 

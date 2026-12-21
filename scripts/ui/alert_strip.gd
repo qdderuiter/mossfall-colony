@@ -15,7 +15,7 @@ const GLYPH_FONT := 17
 const COUNT_FONT := 12
 const TIP_FONT := 15
 const TIP_PAD := 10.0
-const SCAN_SECONDS := 0.1  # real seconds between scans, so an alert shows within about 2 game seconds even at 5x
+const SCAN_SECONDS := 0.1  # real seconds between scans, so new alerts appear promptly without polling every frame
 const COL_FILL := Color(0.06, 0.07, 0.16, 0.82)
 const COL_RING := {"warn": Color(1.0, 0.72, 0.38), "info": Color(0.32, 0.86, 0.78)}
 const CHIME_HZ := 660.0
@@ -70,11 +70,15 @@ func refresh() -> void:
 	var now := {}
 	var fresh := false
 	for g: Dictionary in shown.rows:
-		now[g.id] = true
-		fresh = fresh or not _known.has(g.id)
+		var aid := str(g.id)
+		now[aid] = true
+		if not _known.has(aid):
+			fresh = true
+			GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ALERT, "alert:%s" % aid, str(g.get("text", aid)))
 	_known = now
 	if fresh and GameSettings.alert_chime and _chime.is_inside_tree():
-		_chime.play()
+		if not Sfx.trigger("alert_chime"):
+			_chime.play()
 	queue_redraw()
 
 
@@ -115,6 +119,7 @@ func _notification(what: int) -> void:
 
 ## Centres the camera on the nearest place of row `i` (the next nearest on each further click).
 func click_row(i: int) -> void:
+	Sfx.trigger("ui_click")
 	var g: Dictionary = shown.rows[i]
 	var targets: Array = g.targets
 	if targets.is_empty():

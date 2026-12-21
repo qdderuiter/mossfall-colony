@@ -35,8 +35,6 @@ const DAY_GROUND_HORIZON := Color(0.30, 0.48, 0.36)  # bounced meadow emerald on
 const DAY_GROUND_BOTTOM := Color(0.25, 0.40, 0.31)  # lifted cool-green underside fill so crevices never go black
 const NIGHT_GROUND_HORIZON := Color(0.24, 0.33, 0.58)  # moonlit ground bounce at night
 const NIGHT_GROUND_BOTTOM := Color(0.19, 0.27, 0.48)  # lifted underside floor at midnight
-const SKY_CURVE := 0.15  # horizon-to-zenith blend steepness
-const GROUND_CURVE := 0.08  # smooth horizon-to-nadir ground bounce blend
 const DAY_SKY_ENERGY := 0.76  # keeps sky fill well below sun key so cast shadows read clearly
 const NIGHT_SKY_ENERGY := 1.26  # lifts night sky hemisphere so dark props stay readable
 const SKY_CONTRIBUTION := 0.82  # share of ambient light from the 3D sky hemisphere vs flat tint
@@ -64,10 +62,9 @@ const SSAO_POWER := 1.20  # smooth falloff curve
 const SSAO_LIGHT_AFFECT := 0.18  # keeps a subtle grounded contact cushion on sunlit building edges
 const SSIL_RADIUS := 3.5  # metres (~2.4 cells) for local meadow and machine colour bounce
 const SSIL_INTENSITY := 0.90  # visible indirect bounce under overhangs and between machines
-const VIEWPORT_MSAA := Viewport.MSAA_2X  # clean 3D silhouette and solar-grid geometry edges
-const SCREEN_SPACE_AA := Viewport.SCREEN_SPACE_AA_SMAA  # smooths shader micro-detail without HUD blur
+const VOLUMETRIC_FOG_DENSITY := 0.006  # subtle atmospheric depth for rain/dusk/storms or Ultra
 
-const CLOUD_WIND := Vector2(0.35, 0.15)  # m per game second; a day is 600 s, so shade drifts about 200 m a day
+const CLOUD_WIND := Vector2(0.35, 0.15)  # m per game second; a day is 690 s, so shade drifts about 240 m a day
 const CLOUD_WARP := 9.0  # metres of domain warp so the shade edges are not straight bands
 const CLOUD_LOW := 0.35  # wave sum below this is open sun, above CLOUD_HIGH full shade
 const CLOUD_HIGH := 1.5
@@ -79,7 +76,10 @@ const HAZE_AMBIENT_MIX := 0.8  # how far a full haze pulls sky and ambient light
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var env: Environment
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
+## Event strengths for the sky, from 0 to 1.
+var comet_intensity := 0.0
+var eclipse_factor := 0.0
 var haze_color := Color.WHITE  # weather tint (Weather.haze); strength 0 = clear
 var haze_strength := 0.0
 var _daylight := 1.0
@@ -121,9 +121,8 @@ func _ready() -> void:
 	moon.light_color = MOON_COLOR
 	moon.rotation_degrees = Vector3(MOON_PITCH, MOON_YAW, 0.0)
 	add_child(moon)
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_curve = SKY_CURVE
-	sky_mat.ground_curve = GROUND_CURVE
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = preload("res://scripts/world/night_sky.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
@@ -145,24 +144,62 @@ func _ready() -> void:
 	env.adjustment_color_correction = curve
 	env.glow_enabled = true
 	env.glow_intensity = GLOW_INTENSITY
-	env.ssao_enabled = true  # Forward+ only; the Compatibility renderer ignores it
+	env.ssao_enabled = GameSettings.ssao_enabled  # Forward+ only; the Compatibility renderer ignores it
 	env.ssao_radius = SSAO_RADIUS
 	env.ssao_intensity = SSAO_INTENSITY
 	env.ssao_power = SSAO_POWER
 	env.ssao_light_affect = SSAO_LIGHT_AFFECT
-	env.ssil_enabled = true  # Forward+ only
+	env.ssil_enabled = GameSettings.ssil_enabled  # Forward+ only
 	env.ssil_radius = SSIL_RADIUS
 	env.ssil_intensity = SSIL_INTENSITY
+	env.sdfgi_enabled = GameSettings.sdfgi_enabled
+	env.ssr_enabled = GameSettings.ssr_enabled
+	env.volumetric_fog_density = VOLUMETRIC_FOG_DENSITY
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
 	we.environment = env
 	add_child(we)
 	var vp := get_viewport()
 	if vp != null:
-		vp.msaa_3d = VIEWPORT_MSAA
-		vp.screen_space_aa = SCREEN_SPACE_AA
 		vp.use_debanding = true
+	apply_graphics_settings()
+	GameSettings.add_listener(apply_graphics_settings)
 	set_daylight(1.0)
+
+
+func _exit_tree() -> void:
+	GameSettings.remove_listener(apply_graphics_settings)
+
+
+## Applies live GameSettings graphics options to the sun, environment and viewport.
+func apply_graphics_settings() -> void:
+	if sun != null:
+		sun.directional_shadow_mode = GameSettings.shadow_mode as DirectionalLight3D.ShadowMode
+	if env != null:
+		env.ssao_enabled = GameSettings.ssao_enabled
+		env.ssil_enabled = GameSettings.ssil_enabled
+		env.sdfgi_enabled = GameSettings.sdfgi_enabled
+		env.ssr_enabled = GameSettings.ssr_enabled
+		_update_volumetric_fog()
+	GameSettings.apply_to_viewport(get_viewport())
+
+
+func _update_volumetric_fog() -> void:
+	if env == null:
+		return
+	match GameSettings.volumetric_fog_mode:
+		GameSettings.VOLUMETRIC_FOG_OFF:
+			env.volumetric_fog_enabled = false
+		GameSettings.VOLUMETRIC_FOG_ON:
+			env.volumetric_fog_enabled = true
+		_:
+			var weather_active: bool = (
+				haze_strength > 0.0
+				or _daylight < SUN_FADE_END
+				or Weather.intensity_now("rain") > 0.0
+				or Weather.intensity_now("fog") > 0.0
+			)
+			env.volumetric_fog_enabled = weather_active
 
 
 ## Cloud shade 0..1 at a world position in metres (x, z) at game time `t` seconds. Same formula as
@@ -195,8 +232,19 @@ func set_haze(color: Color, strength: float) -> void:
 	set_daylight(_daylight)
 
 
+func _process(_delta: float) -> void:
+	if sky_mat == null:
+		return
+	sky_mat.set_shader_parameter("clock_time", GameClock.time_of_day())
+	sky_mat.set_shader_parameter("moon_phase_a", fposmod(float(GameClock.day_number()) / 8.0, 1.0))
+	sky_mat.set_shader_parameter("moon_phase_b", fposmod(float(GameClock.day_number()) / 13.0, 1.0))
+	sky_mat.set_shader_parameter("comet_intensity", clampf(comet_intensity, 0.0, 1.0))
+	sky_mat.set_shader_parameter("eclipse_factor", clampf(eclipse_factor, 0.0, 1.0))
+
+
 func set_daylight(light: float) -> void:
 	_daylight = light
+	sky_mat.set_shader_parameter("daylight", light)
 	var day := smoothstep(0.0, SUN_FADE_END, light)
 	# Morning and evening share a daylight curve. Sample the clock even after a save jump.
 	var twilight := DAWN if GameClock.time_of_day() < MIDDAY else DUSK
@@ -218,6 +266,7 @@ func set_daylight(light: float) -> void:
 		sun.light_energy *= 1.0 - HAZE_SUN_DIM * haze_strength
 		env.background_color = env.background_color.lerp(haze_color, haze_strength * HAZE_AMBIENT_MIX)
 		env.ambient_light_color = env.ambient_light_color.lerp(haze_color, haze_strength * HAZE_AMBIENT_MIX)
+	_update_volumetric_fog()
 	_update_sky(light, twilight)
 
 
@@ -242,9 +291,8 @@ func _update_sky(light: float, twilight: Environment) -> void:
 		horizon = horizon.lerp(haze_color, mix_t)
 		ground_h = ground_h.lerp(haze_color, mix_t)
 		ground_b = ground_b.lerp(haze_color, mix_t)
-	sky_mat.sky_top_color = top
-	sky_mat.sky_horizon_color = horizon
-	sky_mat.ground_horizon_color = ground_h
-	sky_mat.ground_bottom_color = ground_b
-	sky_mat.sky_energy_multiplier = lerpf(NIGHT_SKY_ENERGY, DAY_SKY_ENERGY, light)
-	sky_mat.ground_energy_multiplier = lerpf(NIGHT_SKY_ENERGY, DAY_SKY_ENERGY, light)
+	sky_mat.set_shader_parameter("sky_top", top)
+	sky_mat.set_shader_parameter("sky_horizon", horizon)
+	sky_mat.set_shader_parameter("ground_horizon", ground_h)
+	sky_mat.set_shader_parameter("ground_bottom", ground_b)
+	sky_mat.set_shader_parameter("sky_energy", lerpf(NIGHT_SKY_ENERGY, DAY_SKY_ENERGY, light))
