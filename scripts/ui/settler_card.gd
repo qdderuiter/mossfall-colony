@@ -30,6 +30,7 @@ var need_bars := {}  # bar name -> NeedBar, only on a resident's card
 var reason_labels: Array[Label] = []
 var name_input: LineEdit
 var _editing_name := false
+var _shown_wish := ""
 var _reason_box: HFlowContainer
 var _box: VBoxContainer
 
@@ -122,6 +123,8 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(settler):  # it was removed while the card was open
 		close()
 		return
+	if not _editing_name and settler.wish != _shown_wish:
+		_rebuild()
 	_refresh_needs()
 
 
@@ -154,6 +157,7 @@ func _home_text() -> String:
 
 
 func _rebuild() -> void:
+	_shown_wish = settler.wish
 	need_bars.clear()
 	reason_labels.clear()
 	for c in _box.get_children():
