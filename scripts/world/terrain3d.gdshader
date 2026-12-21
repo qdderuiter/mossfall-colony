@@ -32,12 +32,12 @@ const float PUDDLE_SPECULAR = 0.5;
 varying vec2 v_cell;
 
 // --- palette: green and blue, with soft Venus gold in the highlands ---
-const vec3 MEADOW_A = vec3(0.45, 0.61, 0.32);  // warm base grass
-const vec3 MEADOW_B = vec3(0.38, 0.56, 0.33);
-const vec3 MEADOW_CLAY = vec3(0.64, 0.55, 0.39);
-const vec3 MEADOW_LIGHT = vec3(0.60, 0.72, 0.29);  // sunny yellow-green fields
-const vec3 MEADOW_MOSS = vec3(0.30, 0.48, 0.34);  // shaded blue-green fields
-const vec3 MEADOW_OLIVE = vec3(0.47, 0.54, 0.28);  // muted olive fields
+const vec3 MEADOW_A = vec3(0.41, 0.57, 0.32);  // deeper warm meadow green
+const vec3 MEADOW_B = vec3(0.34, 0.52, 0.32);  // deeper cool meadow green
+const vec3 MEADOW_CLAY = vec3(0.56, 0.50, 0.36);  // subdued warm patch
+const vec3 MEADOW_LIGHT = vec3(0.50, 0.63, 0.31);  // sunlit meadow green
+const vec3 MEADOW_MOSS = vec3(0.27, 0.45, 0.33);  // deep blue-green shaded fields
+const vec3 MEADOW_OLIVE = vec3(0.42, 0.51, 0.29);  // muted sage-olive fields
 const vec3 JUNGLE_DEEP = vec3(0.09, 0.30, 0.22);
 const vec3 JUNGLE_MID = vec3(0.15, 0.43, 0.32);
 const vec3 JUNGLE_TOP = vec3(0.32, 0.60, 0.36);
@@ -87,15 +87,15 @@ vec3 land_color(vec2 cell, vec4 lw, float wet) {
 	float grain = fbm(sp * 6.0, 3) - 0.5;
 
 	// Meadow: soft colour fields, 6 to 20 cells across, in world space (no tiling, no chunk seams).
-	// Sunny yellow-green, muted olive and shaded blue-green blend smoothly; the quiet middle stays warm green.
+	// Deeper meadow greens, muted olive and blue-green shade blend smoothly without drifting into pale yellow-lime.
 	vec3 meadow = mix(MEADOW_B, MEADOW_A, smoothstep(0.3, 0.7, mid));
 	float sunny = fbm(cell * 0.075 + 41.0, 3);  // ~13 cell wavelength
 	float shade = fbm(cell * 0.055 + 133.0, 3);  // ~18 cell wavelength
 	float olive = fbm(cell * 0.11 + 87.0, 3);  // ~9 cell wavelength
-	meadow = mix(meadow, MEADOW_OLIVE, smoothstep(0.45, 0.7, olive) * 0.6);
-	meadow = mix(meadow, MEADOW_LIGHT, smoothstep(0.46, 0.7, sunny) * 0.7);
-	meadow = mix(meadow, MEADOW_MOSS, smoothstep(0.44, 0.66, shade) * 0.8);
-	meadow = mix(meadow, MEADOW_CLAY, smoothstep(0.65, 0.8, big) * 0.15);
+	meadow = mix(meadow, MEADOW_OLIVE, smoothstep(0.45, 0.7, olive) * 0.55);
+	meadow = mix(meadow, MEADOW_LIGHT, smoothstep(0.48, 0.72, sunny) * 0.65);
+	meadow = mix(meadow, MEADOW_MOSS, smoothstep(0.42, 0.66, shade) * 0.82);
+	meadow = mix(meadow, MEADOW_CLAY, smoothstep(0.65, 0.8, big) * 0.12);
 	// very low contrast fine grain, so the lawn stays calm
 	meadow *= 0.985 + 0.02 * fine + 0.02 * grain;
 	// tiny pale blue blossoms scattered in the lusher patches
@@ -107,11 +107,17 @@ vec3 land_color(vec2 cell, vec4 lw, float wet) {
 	meadow = mix(meadow, vec3(0.80, 0.86, 0.95), flower * 0.15);
 
 	// Jungle: layered canopy, dark gaps between lit crowns.
+	// Soften the teal moss tint and high-contrast canopy mottling smoothly into the local meadow
+	// across the feathered edge so no dark or hard teal-to-green band remains.
+	float jungle_core = smoothstep(0.32, 0.92, lw.g);
 	float crowns = fbm(cell * 0.9 + 11.0, 4);
-	vec3 jungle = mix(JUNGLE_DEEP, JUNGLE_MID, smoothstep(0.35, 0.55, crowns));
-	jungle = mix(jungle, JUNGLE_TOP, smoothstep(0.58, 0.75, crowns) * 0.8);
-	jungle = mix(jungle, vec3(0.10, 0.40, 0.42), smoothstep(0.55, 0.75, big) * 0.35);  // teal moss
-	jungle *= 0.9 + 0.16 * fine + 0.1 * grain;
+	float soft_crowns = mix(0.52, crowns, mix(0.35, 1.0, jungle_core));
+	vec3 jungle = mix(JUNGLE_DEEP, JUNGLE_MID, smoothstep(0.35, 0.55, soft_crowns));
+	jungle = mix(jungle, JUNGLE_TOP, smoothstep(0.58, 0.75, soft_crowns) * 0.8 * mix(0.25, 1.0, jungle_core));
+	jungle = mix(jungle, vec3(0.10, 0.40, 0.42), smoothstep(0.55, 0.75, big) * 0.35 * jungle_core);  // teal moss
+	jungle = mix(meadow, jungle, smoothstep(0.12, 0.82, lw.g));
+	float j_grain = mix(0.02, 0.16, jungle_core);
+	jungle *= mix(0.985, 0.9, jungle_core) + j_grain * fine + mix(0.02, 0.1, jungle_core) * grain;
 
 	// Highlands: pale gold haze with mint lichen and soft rock strata.
 	float strata = sin((cell.y + mid * 6.0) * 1.7) * 0.5 + 0.5;
@@ -316,6 +322,52 @@ float cloud_mask(vec2 p_m, float t) {
 	return smoothstep(0.35, 1.5, s);
 }
 
+void accum_jp(vec2 uv, float weight, inout float sum_g, inout float sum_w) {
+	vec4 s = texture(land_tex, uv);
+	float s_jp = s.r + s.g;
+	if (s_jp > 0.001) {
+		float ww = weight * s_jp;
+		sum_g += (s.g / s_jp) * ww;
+		sum_w += ww;
+	}
+}
+
+// Feathers the jungle-to-plains weight split with an organic noise warp and soft multi-tap filter,
+// keeping shore (lw.a), highlands (lw.b), and total meadow+jungle mass unchanged.
+vec4 feather_jungle_edge(vec2 cell, vec2 wuv, vec4 lw) {
+	float jp = lw.r + lw.g;
+	if (jp < 0.001) {
+		return lw;
+	}
+	float inv_map = 1.0 / map_cells;
+	vec2 jp_warp = (vec2(fbm(cell * 0.11 + 19.3, 3), fbm(cell * 0.11 + 57.1, 3)) - 0.5) * 4.6;
+	jp_warp += (vec2(fbm(cell * 0.36 + 73.1, 2), fbm(cell * 0.36 + 109.7, 2)) - 0.5) * 1.6;
+	vec2 base_uv = wuv + jp_warp * inv_map;
+	float sum_g = 0.0;
+	float sum_w = 0.0;
+	accum_jp(base_uv, 0.20, sum_g, sum_w);
+	accum_jp(base_uv + vec2(3.0, 0.0) * inv_map, 0.12, sum_g, sum_w);
+	accum_jp(base_uv + vec2(-3.0, 0.0) * inv_map, 0.12, sum_g, sum_w);
+	accum_jp(base_uv + vec2(0.0, 3.0) * inv_map, 0.12, sum_g, sum_w);
+	accum_jp(base_uv + vec2(0.0, -3.0) * inv_map, 0.12, sum_g, sum_w);
+	accum_jp(base_uv + vec2(3.8, 3.8) * inv_map, 0.08, sum_g, sum_w);
+	accum_jp(base_uv + vec2(-3.8, 3.8) * inv_map, 0.08, sum_g, sum_w);
+	accum_jp(base_uv + vec2(3.8, -3.8) * inv_map, 0.08, sum_g, sum_w);
+	accum_jp(base_uv + vec2(-3.8, -3.8) * inv_map, 0.08, sum_g, sum_w);
+	float j_raw = (sum_w > 0.001) ? (sum_g / sum_w) : (lw.g / jp);
+	if (j_raw <= 0.001 || j_raw >= 0.999) {
+		lw.g = jp * j_raw;
+		lw.r = jp - lw.g;
+		return lw;
+	}
+	float dapple = (fbm(cell * 0.26 + 29.0, 3) - 0.5) * 0.7 + (fbm(cell * 0.62 + 61.0, 3) - 0.5) * 0.3;
+	float edge_band = 4.0 * j_raw * (1.0 - j_raw);
+	float j_soft = smoothstep(0.0, 1.0, clamp(j_raw + dapple * 0.52 * edge_band, 0.0, 1.0));
+	lw.g = jp * j_soft;
+	lw.r = jp - lw.g;
+	return lw;
+}
+
 void vertex() {
 	v_cell = UV * map_cells;
 	VERTEX.y = surface_height(v_cell);
@@ -329,6 +381,7 @@ void fragment() {
 
 	vec4 lw = texture(land_tex, wuv);
 	lw /= max(lw.r + lw.g + lw.b + lw.a, 0.001);
+	lw = feather_jungle_edge(cell, wuv, lw);
 	float grassy = lw.a * 0.2;
 	lw.a -= grassy;
 	lw.r += grassy;
@@ -356,9 +409,11 @@ void fragment() {
 	col = col * (1.0 - zone.a * zone_overlay) + zone.rgb * zone_overlay;
 	vec4 reach = texture(range_tex, cell / map_cells);  // over the zones, so it reads on any of them
 	col = col * (1.0 - reach.a * range_overlay) + reach.rgb * range_overlay;
-	// soft broad cloud shade: dims only the ground colour, never the water glints, and fades out with the day
+	// soft broad cloud shade: dims only the ground colour, never the water glints, and fades out with the day.
+	// On meadow grass, clouds cool into a deeper blue-green shade while other biomes keep the neutral dim.
 	float shade = cloud_mask(cell * cell_m, cloud_time) * smoothstep(0.0, 0.35, sun);
-	col *= 1.0 - 0.14 * shade;
+	vec3 cloud_dim = mix(vec3(1.0 - 0.14 * shade), mix(vec3(1.0), vec3(0.80, 0.86, 0.89), shade), lw.r * (1.0 - is_water));
+	col *= cloud_dim;
 	// rain: soil and grass darken a little, puddles gather in the noise hollows (none on sand or water)
 	float soaked = wetness * (1.0 - is_water) * (1.0 - lw.a);
 	float puddle = soaked * smoothstep(PUDDLE_EDGE_LOW, PUDDLE_EDGE_HIGH, fbm(cell * PUDDLE_SCALE + 57.0, 3));  // 57: its own noise patch

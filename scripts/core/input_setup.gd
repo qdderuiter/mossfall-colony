@@ -4,14 +4,14 @@ extends Node
 ## A player's actions are bound to whole devices (a keyboard half or one gamepad), so a device
 ## drives exactly one player; `bind_player` moves a device when someone joins (see Coop).
 
-const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel", "undo", "load", "fish", "slow"]
+const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel", "undo", "load", "fish", "slow", "scan"]
 
 const KEYBOARD := {
 	1: {"up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "use": KEY_SPACE,
-		"build": KEY_B, "next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE, "undo": KEY_U, "load": KEY_F, "fish": KEY_C, "slow": KEY_SHIFT},
+		"build": KEY_B, "next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE, "undo": KEY_U, "load": KEY_F, "fish": KEY_C, "slow": KEY_SHIFT, "scan": KEY_V},
 	2: {"up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "use": KEY_ENTER,
 		"build": KEY_KP_0, "next": KEY_PAGEDOWN, "prev": KEY_PAGEUP, "demolish": KEY_DELETE,
-		"rotate": KEY_END, "cancel": KEY_BACKSPACE, "undo": KEY_HOME, "load": KEY_INSERT, "fish": KEY_KP_3, "slow": KEY_KP_PERIOD},
+		"rotate": KEY_END, "cancel": KEY_BACKSPACE, "undo": KEY_HOME, "load": KEY_INSERT, "fish": KEY_KP_3, "slow": KEY_KP_PERIOD, "scan": KEY_KP_1},
 }
 
 ## Gamepad buttons, the same for every player. "next"/"prev" also switch menu tabs. A pad has no
@@ -20,7 +20,7 @@ const PAD_BUTTONS := {
 	"use": JOY_BUTTON_A, "build": JOY_BUTTON_Y, "next": JOY_BUTTON_RIGHT_SHOULDER,
 	"prev": JOY_BUTTON_LEFT_SHOULDER, "demolish": JOY_BUTTON_X, "undo": JOY_BUTTON_LEFT_STICK,
 	"load": JOY_BUTTON_DPAD_DOWN, "fish": JOY_BUTTON_DPAD_RIGHT, "rotate": JOY_BUTTON_RIGHT_STICK,
-	"cancel": JOY_BUTTON_B,
+	"cancel": JOY_BUTTON_B, "scan": JOY_BUTTON_DPAD_UP,
 }
 
 const PAD_AXES := {

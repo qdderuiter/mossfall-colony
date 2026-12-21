@@ -18,6 +18,8 @@ const COLUMN_GAP := 22
 const CARD_WIDTH := 330.0
 const SKY_HEIGHT := 104.0
 const CARD_GAP := 14
+const VERSION_FONT := 14  # same small size as the main menu version
+const VERSION_MARGIN := 40.0
 const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.MAX_PLAYERS)
 const LEAVE_TEXT := "PLAYER 2 LEAVES"
 const SUBTITLES := {
@@ -70,6 +72,10 @@ func _ready() -> void:
 	_card.custom_minimum_size.x = CARD_WIDTH
 	_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	columns.add_child(_card)
+	var version := MenuTheme.label(GameVersion.text(), VERSION_FONT, MenuTheme.DIM, 4)
+	version.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	version.position = Vector2(VERSION_MARGIN, -VERSION_MARGIN - VERSION_FONT)
+	_root.add_child(version)
 
 
 func _exit_tree() -> void:
