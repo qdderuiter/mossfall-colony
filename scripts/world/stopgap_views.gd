@@ -177,6 +177,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgrading.connect(_on_building_removed)  # drop the old tier's model,
 	world.building_upgraded.connect(_on_building_placed)  # then add the new one
+	world.building_painted.connect(_on_building_painted)
 	world.colony_identity_changed.connect(_refresh_colony_banner)
 	var ranges := DroneRangeView.new()  # after the connects above, so it sees each new model
 	add_child(ranges)
@@ -674,8 +675,23 @@ func _on_building_placed(b: Building) -> void:
 	m.rotation.y = b.rot * -PI / 2.0  # a quarter turn takes the model's long X axis onto map y
 	_buildings[b] = m
 	_collect_effects(b, m)
+	_apply_building_paint(b, m)
 	if b.id == "crash_pod":
 		_place_colony_banner(b)
+
+
+func _on_building_painted(b: Building) -> void:
+	var m: Node3D = _buildings.get(b)
+	_apply_building_paint(b, m)
+
+
+static func _apply_building_paint(b: Building, m: Node3D) -> void:
+	if m == null:
+		return
+	if b.paint_color != "":
+		ModelLoader.paint_materials(m, b.get_paint_color())
+	else:
+		ModelLoader.clear_paint_materials(m)
 
 
 ## Stopgap look of a tier without its own model: every material but the glowing ones takes `tint`.

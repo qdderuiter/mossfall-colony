@@ -18,11 +18,15 @@ const GAP := 6.0  # between cards in the grid
 const TAB_H := 28.0  # height of the group tabs row
 const TAB_GAP := 6.0  # gap between tab buttons
 const TAB_PAD_X := 12.0  # horizontal padding inside each tab
-const SECTION_GAP := 8.0  # vertical gap between info strip, tabs, and grid
+const SECTION_GAP := 8.0  # vertical gap between info strip, tabs, grid, and paint strip
 const INFO_H := 48.0  # the info strip of the focused card (2 lines + hints)
+const PAINT_ROW_H := 28.0  # bottom paint swatch picker bar (#244)
+const PAINT_SWATCH_SIZE := 22.0
+const PAINT_GAP := 6.0
+const PAINT_RESET_W := 54.0
 const MIN_W := 960.0  # kept for legacy info-line width checks (test_building.gd)
 const DOCK_MIN_W := 600.0  # minimum rendered dock width so the info strip reads cleanly
-const DOCK_H := PAD + INFO_H + SECTION_GAP + TAB_H + SECTION_GAP + (2.0 * CARD_H + GAP) + PAD
+const DOCK_H := PAD + INFO_H + SECTION_GAP + TAB_H + SECTION_GAP + (2.0 * CARD_H + GAP) + SECTION_GAP + PAINT_ROW_H + PAD
 const MAX_HOTKEYS := 9  # keys 1-9 pick the nth card in the open group
 const MAX_GRID_DIM := 8  # largest square grid dimension (8x8 = 64)
 const FONT_LABEL := 11
@@ -38,7 +42,7 @@ const COL_DIM := Color(0.94, 0.98, 1.0, 0.6)
 const COL_OK := Color(0.55, 0.95, 0.60)
 const COL_SHORT := Color(1.0, 0.50, 0.42)
 const SHORT_ALPHA := 0.5  # opacity of a card the colony can't pay for yet
-const HINT_TEXT := "Arrows move  Q/E group  1-9 pick  Space place  R rotate  X remove  Esc leave"
+const HINT_TEXT := "Arrows move  Q/E group  1-9 pick  Space place  R rotate  X remove  Paint (Shift: all)  Esc leave"
 
 ## Keys that pick the nth card: the number row for player 1, the keypad for player 2.
 const DIGIT_KEYS := {
@@ -99,10 +103,10 @@ func dock_width() -> float:
 	return maxf(DOCK_MIN_W, 2.0 * PAD + _layout().width)
 
 
-## Height needed by the info strip, tab row, and active group's grid rows.
+## Height needed by the info strip, tab row, active group's grid rows, and paint swatch bar.
 func dock_height() -> float:
 	var lay := _layout()
-	return _grid_top() + float(lay.height) + PAD
+	return _grid_top() + float(lay.height) + SECTION_GAP + PAINT_ROW_H + PAD
 
 
 # --- Model -----------------------------------------------------------------
@@ -328,6 +332,14 @@ func _gui_input(event: InputEvent) -> void:
 		set_group(tab_hit)
 		queue_redraw()
 		return
+	var paint_hit := paint_swatch_at(click.position)
+	if paint_hit >= 0:
+		if paint_hit < ModelLoader.PAINT_PALETTE.size():
+			player.start_painting(String(ModelLoader.PAINT_PALETTE[paint_hit]["hex"]))
+		else:
+			player.start_painting("")
+		Sfx.trigger("build_pick")
+		return
 	var card_hit := _card_at(click.position)
 	if card_hit >= 0:
 		focus = card_hit
@@ -417,6 +429,29 @@ func _card_at(pos: Vector2) -> int:
 	return -1
 
 
+## Rectangles for the 12 paint swatches followed by the Reset pill button (index 12).
+func paint_swatch_rects() -> Array[Rect2]:
+	var lay := _layout()
+	var top_y := _grid_top() + float(lay.height) + SECTION_GAP
+	var cy := top_y + (PAINT_ROW_H - PAINT_SWATCH_SIZE) * 0.5
+	var x := PAD + 48.0
+	var out: Array[Rect2] = []
+	for _i in ModelLoader.PAINT_PALETTE.size():
+		out.append(Rect2(Vector2(x, cy), Vector2(PAINT_SWATCH_SIZE, PAINT_SWATCH_SIZE)))
+		x += PAINT_SWATCH_SIZE + PAINT_GAP
+	out.append(Rect2(Vector2(x + 4.0, cy), Vector2(PAINT_RESET_W, PAINT_SWATCH_SIZE)))
+	return out
+
+
+## Returns swatch index 0..11, 12 for Reset, or -1 if `pos` is outside the paint strip.
+func paint_swatch_at(pos: Vector2) -> int:
+	var rects := paint_swatch_rects()
+	for i in rects.size():
+		if rects[i].has_point(pos):
+			return i
+	return -1
+
+
 # --- Drawing ---------------------------------------------------------------
 
 func _glass(radius: int, bg: Color, border: Color) -> StyleBoxFlat:
@@ -454,6 +489,35 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, FONT_TAB, COL_TEXT if active else COL_DIM)
 	for i in open.size():
 		_draw_card(open[i], lay.rects[i], g_indices[i] == focus, accent, i)
+	_draw_paint_bar(lay, accent)
+
+
+func _draw_paint_bar(lay: Dictionary, accent: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var line_y := _grid_top() + float(lay.height) + SECTION_GAP * 0.5
+	draw_line(Vector2(PAD, line_y), Vector2(size.x - PAD, line_y), accent * Color(1, 1, 1, 0.22), 1.0)
+	var rects := paint_swatch_rects()
+	var row_y := line_y + SECTION_GAP * 0.5
+	draw_string(font, Vector2(PAD, row_y + PAINT_ROW_H * 0.5 + FONT_INFO * 0.35), "Paint",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_INFO, COL_DIM)
+	for i in ModelLoader.PAINT_PALETTE.size():
+		var swatch: Dictionary = ModelLoader.PAINT_PALETTE[i]
+		var col: Color = swatch["color"]
+		var hex := String(swatch["hex"])
+		var active := player.paint_color == hex and player.build_state == Player.BuildState.PAINTING
+		var border := accent if active else Color(1, 1, 1, 0.28)
+		var sb := _glass(5, col, border)
+		if active:
+			sb.set_border_width_all(2)
+		draw_style_box(sb, rects[i])
+	var reset_rect := rects[ModelLoader.PAINT_PALETTE.size()]
+	var reset_active := player.paint_color == "" and player.build_state == Player.BuildState.PAINTING
+	var reset_sb := _glass(5, Color(0.10, 0.14, 0.18, 0.90), accent if reset_active else Color(1, 1, 1, 0.22))
+	if reset_active:
+		reset_sb.set_border_width_all(2)
+	draw_style_box(reset_sb, reset_rect)
+	draw_string(font, reset_rect.position + Vector2(0.0, PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35), "Reset",
+		HORIZONTAL_ALIGNMENT_CENTER, reset_rect.size.x, FONT_LABEL, COL_TEXT if reset_active else COL_DIM)
 
 
 ## The info strip: name, size, power and full cost (have/need) on line 1; description on line 2;
