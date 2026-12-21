@@ -31,6 +31,7 @@ func run() -> bool:
 	_test_errors()
 	_test_idle_cost()
 	_test_typing_lock()
+	_test_map_close_keeps_chat_lock()
 	_test_refused_send()
 	_test_timeout()
 	return true
@@ -135,6 +136,25 @@ func _test_typing_lock() -> void:
 	chat.set_open(true)
 	chat.set_open(false)
 	check(not GameSession.typing, tag + "keys work again once the panel closes")
+	chat.queue_free()
+
+
+func _test_map_close_keeps_chat_lock() -> void:
+	var tag := "dev chat: "
+	var chat := _new_chat(StubCli.new())
+	var map := WorldMap.new()
+	add_child(map)
+	map.open(null, null)
+	chat.set_open(true)
+	map.close()
+	check(GameSession.typing and chat._input.has_focus(), tag + "closing the world map while the chat has focus keeps the typing lock")
+	chat.set_open(false)
+	map.open(null, null)
+	map._name_edit.grab_focus()
+	check(GameSession.typing, tag + "the map's own name field locks game input")
+	map.close()
+	check(not GameSession.typing, tag + "closing the map clears the lock its own field held")
+	map.queue_free()
 	chat.queue_free()
 
 

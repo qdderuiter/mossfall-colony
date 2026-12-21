@@ -1,4 +1,4 @@
-﻿# Dev chat
+# Dev chat
 
 Status: active. A development tool, not a player feature. Press `F10` in a running debug build, type a change request and it lands in the T3 Code thread that works on the game. The thread's next reply shows in the same window.
 
