@@ -44,6 +44,7 @@ func _ready() -> void:
 func set_tracker(t: GoalTracker) -> void:
 	tracker = t
 	t.goal_done.connect(_on_goal_done)
+	t.medal_earned.connect(_on_medal_earned)
 
 
 ## The text of the toast on screen ("" when none).
@@ -60,6 +61,10 @@ func _on_goal_done(g: Dictionary, reward: Dictionary) -> void:
 	if not reward.is_empty():
 		text += "   +" + Goals.reward_text(reward) + " at the crash pod"
 	show_toast(text)
+
+
+func _on_medal_earned(m: Dictionary) -> void:
+	show_toast("Medal earned: " + str(m.name))
 
 
 func _process(delta: float) -> void:
