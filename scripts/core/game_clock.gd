@@ -11,6 +11,7 @@ const SPEEDS := [0.0, 1.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
 
 var speed_index := 1
+var pause_reason: String = ""  # non-empty when paused by an event (drives the HUD pause banner)
 var elapsed := 0.0  # total game seconds
 ## Real seconds the world has run unpaused. Shader and cosmetic animation reads this (global shader
 ## uniform `anim_time`) instead of TIME or the system clock, so it stops on pause.
@@ -73,12 +74,25 @@ func is_paused() -> bool:
 	return speed() == 0.0
 
 
+## True when paused by an event (a non-empty pause reason is active).
+func is_event_paused() -> bool:
+	return is_paused() and not pause_reason.is_empty()
+
+
+## Pause the game because of an event, showing `reason` in the HUD pause banner.
+func pause_for_event(reason: String) -> void:
+	pause_reason = reason.strip_edges()
+	set_speed_index(0)
+
+
 func scaled(delta: float) -> float:
 	return delta * speed()
 
 
 func set_speed_index(i: int) -> void:
 	speed_index = clampi(i, 0, SPEEDS.size() - 1)
+	if not is_paused():
+		pause_reason = ""
 
 
 func _process(delta: float) -> void:
@@ -97,3 +111,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("game_pause"):
 		set_speed_index(1 if speed_index == 0 else 0)
+	elif is_event_paused() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
+		set_speed_index(1)
+		get_viewport().set_input_as_handled()

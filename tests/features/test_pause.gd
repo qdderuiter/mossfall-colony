@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_pause_menu()
+	await _test_pause_banner()
 	return true
 
 
@@ -51,6 +52,58 @@ func _test_pause_menu() -> void:
 	pm._unhandled_input(esc)
 	check(pm.is_open and pm._page == "main", "Esc in the slot list steps back to the main page")
 	pm.close()
+	main.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+
+
+## Event pause banner (#386): hidden unless paused by an event, shows reason + Space hint, Space resumes.
+func _test_pause_banner() -> void:
+	print("Pause banner")
+	var main := await _fresh_run()
+	var hud: CanvasLayer = main.hud
+	GameClock.set_speed_index(1)
+	await get_tree().process_frame
+	check(not hud.pause_banner.visible and hud.pause_banner_text() == "", "pause banner is hidden during normal play")
+
+	GameClock.set_speed_index(0)
+	await get_tree().process_frame
+	check(not GameClock.is_event_paused() and not hud.pause_banner.visible, "pause banner is hidden on manual pause without an event reason")
+
+	GameClock.pause_for_event("Storm in 12 h")
+	await get_tree().process_frame
+	check(GameClock.is_event_paused() and hud.pause_banner.visible and hud.pause_banner_text() == "Paused: Storm in 12 h", "pause banner shows Paused: <reason> when paused by an event")
+	check(hud._pause_hint.text.to_lower().contains("space"), "pause banner shows the Space hint")
+
+	GameSession.menu_open = true
+	await get_tree().process_frame
+	check(not hud.pause_banner.visible, "pause banner is hidden while the pause menu is open")
+	GameSession.menu_open = false
+	await get_tree().process_frame
+	check(hud.pause_banner.visible, "pause banner returns when the pause menu closes")
+
+	var space := InputEventKey.new()
+	space.keycode = KEY_SPACE
+	space.pressed = true
+	GameClock._unhandled_input(space)
+	await get_tree().process_frame
+	check(GameClock.speed_index == 1 and GameClock.pause_reason == "" and not hud.pause_banner.visible, "Space resumes from an event pause and hides the banner")
+
+	var dlg: EventDialog = hud.event_dialog
+	check(dlg.enqueue({"key": "banner_test:1:warn", "title": "Dust storm", "body": "Take cover.", "icon": "!"}, true), "event dialog opens for pause banner check")
+	await get_tree().process_frame
+	check(GameClock.is_event_paused() and GameClock.pause_reason == "Dust storm", "event dialog pauses GameClock with its title as pause_reason")
+	check(hud.pause_banner.visible and hud.pause_banner_text() == "Paused: Dust storm", "pause banner displays while event dialog is open")
+	dlg.dismiss()
+	await get_tree().process_frame
+	check(not GameClock.is_event_paused() and GameClock.pause_reason == "" and not hud.pause_banner.visible, "dismissing event dialog clears pause_reason and hides the banner")
+
+	GameClock.set_speed_index(0)
+	check(dlg.enqueue({"key": "banner_manual_pause:1:warn", "title": "Solar flare", "body": "Shields down.", "icon": "!"}, true), "event dialog opens while manually paused")
+	dlg.dismiss()
+	await get_tree().process_frame
+	check(GameClock.speed_index == 0 and GameClock.pause_reason == "" and not hud.pause_banner.visible, "dismissing event dialog opened during manual pause keeps game paused without stale banner")
+
 	main.queue_free()
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)
