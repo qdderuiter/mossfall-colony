@@ -140,6 +140,7 @@ var _highland_chunks := {}  # Vector2i batch -> Array of MultiMeshInstance3D
 var _highland_data := {}  # Vector2i chunk -> {id -> PackedFloat32Array}
 var _highland_dirty := {}  # Vector2i batch -> true
 var _highland_items := {}  # Vector2i chunk -> Array of {id, cell, pos}
+var _applied_scatter_density := 1.0
 
 
 func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) -> void:
@@ -147,6 +148,7 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	terrain = p_terrain
 	yard = p_yard
 	name = "MeadowScatter"
+	_applied_scatter_density = clampf(GameSettings.scatter_density, 0.0, 1.0)
 	_load_kit()
 	var s := world.gen.seed_value
 	_patch = patch_noise(s)
@@ -180,6 +182,18 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	_flush_render()
 	if yard != null:
 		yard.tiles_rebuilt.connect(_on_yard_tiles_rebuilt)
+	GameSettings.add_listener(_on_graphics_changed)
+
+
+func _exit_tree() -> void:
+	GameSettings.remove_listener(_on_graphics_changed)
+
+
+func _on_graphics_changed() -> void:
+	var target := clampf(GameSettings.scatter_density, 0.0, 1.0)
+	if not is_equal_approx(target, _applied_scatter_density):
+		_applied_scatter_density = target
+		rebuild_all()
 
 
 ## Rebuilds the plants, edge cover and highland scatter of every chunk from scratch (for tests: must equal the incremental state).
@@ -361,7 +375,7 @@ func _scatter_cell(cell: Vector2i, groups: Dictionary) -> bool:
 	var d := density_at(cell)
 	if d <= 0.0:
 		return false
-	var n := int(d * MAX_PER_CELL + _hash01(cell, 1))
+	var n := int(d * MAX_PER_CELL * _applied_scatter_density + _hash01(cell, 1))
 	var p := Vector2(cell) + Vector2(0.5, 0.5)
 	var flowers := _flower.get_noise_2d(p.x, p.y) > FLOWER_MIN
 	var shade := _tint.get_noise_2d(p.x, p.y) * 0.5 + 0.5
@@ -718,7 +732,7 @@ func _highland_cell(cell: Vector2i, groups: Dictionary, items: Array[Dictionary]
 		return
 	var n_pebbles := int(pd * HIGHLAND_MAX_PEBBLES + _hash01(cell, 1201)) if pd > 0.0 else 0
 	var n_stones := 1 if (pd >= HIGHLAND_STONE_THRESHOLD and _hash01(cell, 1202) < HIGHLAND_STONE_CHANCE * pd) else 0
-	var n_flora := int(fd * HIGHLAND_MAX_FLORA + _hash01(cell, 1203)) if fd > 0.0 else 0
+	var n_flora := int(fd * HIGHLAND_MAX_FLORA * _applied_scatter_density + _hash01(cell, 1203)) if fd > 0.0 else 0
 	var total := mini(n_pebbles + n_stones + n_flora, HIGHLAND_MAX_ITEMS)
 	n_pebbles = mini(n_pebbles, total)
 	n_stones = mini(n_stones, total - n_pebbles)

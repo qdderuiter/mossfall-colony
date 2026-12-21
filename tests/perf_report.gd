@@ -52,6 +52,8 @@ func _ready() -> void:
 		var kv := a.split("=")
 		if kv.size() == 2:
 			args[kv[0]] = kv[1]
+	if args.has("preset") and GameSettings.GRAPHICS_PRESETS.has(String(args.preset)):
+		GameSettings.apply_graphics_preset(String(args.preset), true, false)
 	if args.get("far") == "1":
 		for model: String in LOD_MODELS:
 			var far := load(MODEL_PATH % (model + "_lod")) as PackedScene

@@ -11,6 +11,99 @@ const MUTE_THRESHOLD := 0.001  # linear gain at or below which a bus is muted
 const MIN_LINEAR_GAIN := 0.0001  # floor passed to linear_to_db to avoid -INF
 const CAMERA_ZOOM_MIN := 0.8
 const CAMERA_ZOOM_MAX := 2.4
+const PRESET_CUSTOM := "Custom"
+const DEFAULT_PRESET := "High"
+const GRAPHICS_PRESET_ORDER: Array[String] = ["Low", "Medium", "High", "Ultra"]
+const VOLUMETRIC_FOG_OFF := 0
+const VOLUMETRIC_FOG_WEATHER := 1
+const VOLUMETRIC_FOG_ON := 2
+const RENDER_SCALE_MIN := 0.5
+const RENDER_SCALE_MAX := 1.0
+const DENSITY_MIN := 0.2
+const DENSITY_MAX := 1.0
+
+const GRAPHICS_PRESETS: Dictionary = {
+	"Low": {
+		"shadow_atlas_size": 1024,
+		"shadow_filter_quality": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+		"shadow_mode": DirectionalLight3D.SHADOW_ORTHOGONAL,
+		"msaa_3d": Viewport.MSAA_DISABLED,
+		"screen_space_aa": Viewport.SCREEN_SPACE_AA_DISABLED,
+		"use_taa": false,
+		"render_scale": 0.7,
+		"scaling_3d_mode": Viewport.SCALING_3D_MODE_BILINEAR,
+		"anisotropic_filtering": Viewport.ANISOTROPY_2X,
+		"ssao_enabled": false,
+		"ssao_quality": RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
+		"ssil_enabled": false,
+		"sdfgi_enabled": false,
+		"ssr_enabled": false,
+		"volumetric_fog_mode": VOLUMETRIC_FOG_OFF,
+		"scatter_density": 0.4,
+		"particle_density": 0.4,
+		"fps_cap": 60,
+	},
+	"Medium": {
+		"shadow_atlas_size": 2048,
+		"shadow_filter_quality": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+		"msaa_3d": Viewport.MSAA_2X,
+		"screen_space_aa": Viewport.SCREEN_SPACE_AA_FXAA,
+		"use_taa": false,
+		"render_scale": 0.85,
+		"scaling_3d_mode": Viewport.SCALING_3D_MODE_BILINEAR,
+		"anisotropic_filtering": Viewport.ANISOTROPY_4X,
+		"ssao_enabled": false,
+		"ssao_quality": RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
+		"ssil_enabled": false,
+		"sdfgi_enabled": false,
+		"ssr_enabled": false,
+		"volumetric_fog_mode": VOLUMETRIC_FOG_OFF,
+		"scatter_density": 0.7,
+		"particle_density": 0.7,
+		"fps_cap": 0,
+	},
+	"High": {
+		"shadow_atlas_size": 4096,
+		"shadow_filter_quality": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM,
+		"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+		"msaa_3d": Viewport.MSAA_2X,
+		"screen_space_aa": Viewport.SCREEN_SPACE_AA_SMAA,
+		"use_taa": false,
+		"render_scale": 1.0,
+		"scaling_3d_mode": Viewport.SCALING_3D_MODE_BILINEAR,
+		"anisotropic_filtering": Viewport.ANISOTROPY_8X,
+		"ssao_enabled": true,
+		"ssao_quality": RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
+		"ssil_enabled": true,
+		"sdfgi_enabled": false,
+		"ssr_enabled": false,
+		"volumetric_fog_mode": VOLUMETRIC_FOG_OFF,
+		"scatter_density": 1.0,
+		"particle_density": 1.0,
+		"fps_cap": 0,
+	},
+	"Ultra": {
+		"shadow_atlas_size": 8192,
+		"shadow_filter_quality": RenderingServer.SHADOW_QUALITY_SOFT_HIGH,
+		"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
+		"msaa_3d": Viewport.MSAA_8X,
+		"screen_space_aa": Viewport.SCREEN_SPACE_AA_FXAA,
+		"use_taa": false,
+		"render_scale": 1.0,
+		"scaling_3d_mode": Viewport.SCALING_3D_MODE_BILINEAR,
+		"anisotropic_filtering": Viewport.ANISOTROPY_16X,
+		"ssao_enabled": true,
+		"ssao_quality": RenderingServer.ENV_SSAO_QUALITY_HIGH,
+		"ssil_enabled": true,
+		"sdfgi_enabled": false,
+		"ssr_enabled": true,
+		"volumetric_fog_mode": VOLUMETRIC_FOG_ON,
+		"scatter_density": 1.0,
+		"particle_density": 1.0,
+		"fps_cap": 0,
+	},
+}
 
 static var master_volume: float = 0.8
 static var music_volume: float = 0.7
@@ -32,6 +125,165 @@ static var camera_zoom := 1.25:
 		camera_zoom = clampf(value, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX)
 static var camera_edge_pan := false  # pan the camera when the mouse nears the screen edge
 static var camera_screen_relative_move := true  # WASD follows camera yaw (false = world axes)
+
+static var graphics_preset: String = DEFAULT_PRESET
+static var shadow_atlas_size: int = 4096
+static var shadow_filter_quality: int = RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
+static var shadow_mode: int = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+static var msaa_3d: int = int(GRAPHICS_PRESETS[DEFAULT_PRESET]["msaa_3d"])
+static var screen_space_aa: int = int(GRAPHICS_PRESETS[DEFAULT_PRESET]["screen_space_aa"])
+static var use_taa: bool = false
+static var render_scale: float = 1.0
+static var scaling_3d_mode: int = Viewport.SCALING_3D_MODE_BILINEAR
+static var anisotropic_filtering: int = Viewport.ANISOTROPY_8X
+static var ssao_enabled: bool = true
+static var ssao_quality: int = RenderingServer.ENV_SSAO_QUALITY_MEDIUM
+static var ssil_enabled: bool = bool(GRAPHICS_PRESETS[DEFAULT_PRESET]["ssil_enabled"])
+static var sdfgi_enabled: bool = false
+static var ssr_enabled: bool = false
+static var volumetric_fog_mode: int = int(GRAPHICS_PRESETS[DEFAULT_PRESET]["volumetric_fog_mode"])
+static var scatter_density: float = 1.0
+static var particle_density: float = 1.0
+static var fps_cap: int = 0
+
+static var _listeners: Array[Callable] = []
+
+
+## Registers a callback invoked whenever `apply()` finishes (e.g. WorldLight, MeadowScatter).
+static func add_listener(cb: Callable) -> void:
+	if cb.is_valid() and cb not in _listeners:
+		_listeners.append(cb)
+
+
+static func remove_listener(cb: Callable) -> void:
+	_listeners.erase(cb)
+
+
+static func _notify_listeners() -> void:
+	var alive: Array[Callable] = []
+	for cb: Callable in _listeners:
+		if cb.is_valid():
+			cb.call()
+			alive.append(cb)
+	_listeners = alive
+
+
+## Applies a named graphics preset (`Low`, `Medium`, `High`, `Ultra`) to all individual fields.
+static func apply_graphics_preset(preset_name: String, should_apply := true, should_save := true) -> void:
+	if not GRAPHICS_PRESETS.has(preset_name):
+		return
+	var preset: Dictionary = GRAPHICS_PRESETS[preset_name]
+	shadow_atlas_size = int(preset["shadow_atlas_size"])
+	shadow_filter_quality = int(preset["shadow_filter_quality"])
+	shadow_mode = int(preset["shadow_mode"])
+	msaa_3d = int(preset["msaa_3d"])
+	screen_space_aa = int(preset["screen_space_aa"])
+	use_taa = bool(preset["use_taa"])
+	render_scale = float(preset["render_scale"])
+	scaling_3d_mode = int(preset["scaling_3d_mode"])
+	anisotropic_filtering = int(preset["anisotropic_filtering"])
+	ssao_enabled = bool(preset["ssao_enabled"])
+	ssao_quality = int(preset["ssao_quality"])
+	ssil_enabled = bool(preset["ssil_enabled"])
+	sdfgi_enabled = bool(preset["sdfgi_enabled"])
+	ssr_enabled = bool(preset["ssr_enabled"])
+	volumetric_fog_mode = int(preset["volumetric_fog_mode"])
+	scatter_density = float(preset["scatter_density"])
+	particle_density = float(preset["particle_density"])
+	fps_cap = int(preset["fps_cap"])
+	graphics_preset = preset_name
+	if should_apply:
+		apply()
+	if should_save:
+		save()
+
+
+## Returns the matching preset name if current values equal one, or `Custom`.
+static func detect_graphics_preset() -> String:
+	for preset_name: String in GRAPHICS_PRESET_ORDER:
+		var preset: Dictionary = GRAPHICS_PRESETS[preset_name]
+		if (
+			shadow_atlas_size == int(preset["shadow_atlas_size"])
+			and shadow_filter_quality == int(preset["shadow_filter_quality"])
+			and shadow_mode == int(preset["shadow_mode"])
+			and msaa_3d == int(preset["msaa_3d"])
+			and screen_space_aa == int(preset["screen_space_aa"])
+			and use_taa == bool(preset["use_taa"])
+			and is_equal_approx(render_scale, float(preset["render_scale"]))
+			and scaling_3d_mode == int(preset["scaling_3d_mode"])
+			and anisotropic_filtering == int(preset["anisotropic_filtering"])
+			and ssao_enabled == bool(preset["ssao_enabled"])
+			and ssao_quality == int(preset["ssao_quality"])
+			and ssil_enabled == bool(preset["ssil_enabled"])
+			and sdfgi_enabled == bool(preset["sdfgi_enabled"])
+			and ssr_enabled == bool(preset["ssr_enabled"])
+			and volumetric_fog_mode == int(preset["volumetric_fog_mode"])
+			and is_equal_approx(scatter_density, float(preset["scatter_density"]))
+			and is_equal_approx(particle_density, float(preset["particle_density"]))
+			and fps_cap == int(preset["fps_cap"])
+		):
+			return preset_name
+	return PRESET_CUSTOM
+
+
+## Updates one individual graphics option and switches `graphics_preset` to `Custom`.
+static func set_graphics_option(key: String, value: Variant, should_apply := true, should_save := true) -> void:
+	match key:
+		"shadow_atlas_size":
+			shadow_atlas_size = maxi(256, int(value))
+		"shadow_filter_quality":
+			shadow_filter_quality = int(value)
+		"shadow_mode":
+			shadow_mode = int(value)
+		"msaa_3d":
+			msaa_3d = int(value)
+		"screen_space_aa":
+			screen_space_aa = int(value)
+		"use_taa":
+			use_taa = bool(value)
+		"render_scale":
+			render_scale = clampf(float(value), RENDER_SCALE_MIN, RENDER_SCALE_MAX)
+		"scaling_3d_mode":
+			scaling_3d_mode = int(value)
+		"anisotropic_filtering":
+			anisotropic_filtering = int(value)
+		"ssao_enabled":
+			ssao_enabled = bool(value)
+		"ssao_quality":
+			ssao_quality = int(value)
+		"ssil_enabled":
+			ssil_enabled = bool(value)
+		"sdfgi_enabled":
+			sdfgi_enabled = bool(value)
+		"ssr_enabled":
+			ssr_enabled = bool(value)
+		"volumetric_fog_mode":
+			volumetric_fog_mode = clampi(int(value), VOLUMETRIC_FOG_OFF, VOLUMETRIC_FOG_ON)
+		"scatter_density":
+			scatter_density = clampf(float(value), DENSITY_MIN, DENSITY_MAX)
+		"particle_density":
+			particle_density = clampf(float(value), DENSITY_MIN, DENSITY_MAX)
+		"fps_cap":
+			fps_cap = maxi(0, int(value))
+		_:
+			return
+	graphics_preset = PRESET_CUSTOM
+	if should_apply:
+		apply()
+	if should_save:
+		save()
+
+
+## Applies viewport-level AA, scaling, and anisotropic filtering settings (no-op in headless mode).
+static func apply_to_viewport(vp: Viewport) -> void:
+	if vp == null or DisplayServer.get_name() == "headless":
+		return
+	vp.msaa_3d = msaa_3d as Viewport.MSAA
+	vp.screen_space_aa = screen_space_aa as Viewport.ScreenSpaceAA
+	vp.use_taa = use_taa
+	vp.scaling_3d_mode = scaling_3d_mode as Viewport.Scaling3DMode
+	vp.scaling_3d_scale = clampf(render_scale, RENDER_SCALE_MIN, RENDER_SCALE_MAX)
+	vp.anisotropic_filtering_level = anisotropic_filtering as Viewport.AnisotropicFiltering
 
 
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
@@ -62,22 +314,41 @@ static func load_and_apply() -> void:
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 		ambience_volume = clampf(float(cfg.get_value("audio", "ambience_volume", ambience_volume)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 1.0)
-		fullscreen = cfg.get_value("display", "fullscreen", fullscreen)
-		vsync = cfg.get_value("display", "vsync", vsync)
-		always_names = cfg.get_value("ui", "always_names", always_names)
-		show_fps = cfg.get_value("ui", "show_fps", show_fps)
-		floating_numbers = cfg.get_value("ui", "floating_numbers", floating_numbers)
-		machine_lamps = cfg.get_value("ui", "machine_lamps", machine_lamps)
-		chatter = cfg.get_value("ui", "chatter", chatter)
+		fullscreen = bool(cfg.get_value("display", "fullscreen", fullscreen))
+		vsync = bool(cfg.get_value("display", "vsync", vsync))
+		always_names = bool(cfg.get_value("ui", "always_names", always_names))
+		show_fps = bool(cfg.get_value("ui", "show_fps", show_fps))
+		floating_numbers = bool(cfg.get_value("ui", "floating_numbers", floating_numbers))
+		machine_lamps = bool(cfg.get_value("ui", "machine_lamps", machine_lamps))
+		chatter = bool(cfg.get_value("ui", "chatter", chatter))
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
-		alert_chime = cfg.get_value("alerts", "chime", alert_chime)
-		adjacent_handoff = cfg.get_value("game", "adjacent_handoff", adjacent_handoff)
-		buildings_placed = cfg.get_value("game", "buildings_placed", buildings_placed)
-		camera_zoom = cfg.get_value("camera", "zoom", camera_zoom)
-		camera_edge_pan = cfg.get_value("camera", "edge_pan", camera_edge_pan)
-		camera_screen_relative_move = cfg.get_value("camera", "screen_relative_move", camera_screen_relative_move)
+		alert_chime = bool(cfg.get_value("alerts", "chime", alert_chime))
+		adjacent_handoff = bool(cfg.get_value("game", "adjacent_handoff", adjacent_handoff))
+		buildings_placed = int(cfg.get_value("game", "buildings_placed", buildings_placed))
+		camera_zoom = float(cfg.get_value("camera", "zoom", camera_zoom))
+		camera_edge_pan = bool(cfg.get_value("camera", "edge_pan", camera_edge_pan))
+		camera_screen_relative_move = bool(cfg.get_value("camera", "screen_relative_move", camera_screen_relative_move))
+		graphics_preset = String(cfg.get_value("graphics", "preset", graphics_preset))
+		shadow_atlas_size = maxi(256, int(cfg.get_value("graphics", "shadow_atlas_size", shadow_atlas_size)))
+		shadow_filter_quality = int(cfg.get_value("graphics", "shadow_filter_quality", shadow_filter_quality))
+		shadow_mode = int(cfg.get_value("graphics", "shadow_mode", shadow_mode))
+		msaa_3d = int(cfg.get_value("graphics", "msaa_3d", msaa_3d))
+		screen_space_aa = int(cfg.get_value("graphics", "screen_space_aa", screen_space_aa))
+		use_taa = bool(cfg.get_value("graphics", "use_taa", use_taa))
+		render_scale = clampf(float(cfg.get_value("graphics", "render_scale", render_scale)), RENDER_SCALE_MIN, RENDER_SCALE_MAX)
+		scaling_3d_mode = int(cfg.get_value("graphics", "scaling_3d_mode", scaling_3d_mode))
+		anisotropic_filtering = int(cfg.get_value("graphics", "anisotropic_filtering", anisotropic_filtering))
+		ssao_enabled = bool(cfg.get_value("graphics", "ssao_enabled", ssao_enabled))
+		ssao_quality = int(cfg.get_value("graphics", "ssao_quality", ssao_quality))
+		ssil_enabled = bool(cfg.get_value("graphics", "ssil_enabled", ssil_enabled))
+		sdfgi_enabled = bool(cfg.get_value("graphics", "sdfgi_enabled", sdfgi_enabled))
+		ssr_enabled = bool(cfg.get_value("graphics", "ssr_enabled", ssr_enabled))
+		volumetric_fog_mode = clampi(int(cfg.get_value("graphics", "volumetric_fog_mode", volumetric_fog_mode)), VOLUMETRIC_FOG_OFF, VOLUMETRIC_FOG_ON)
+		scatter_density = clampf(float(cfg.get_value("graphics", "scatter_density", scatter_density)), DENSITY_MIN, DENSITY_MAX)
+		particle_density = clampf(float(cfg.get_value("graphics", "particle_density", particle_density)), DENSITY_MIN, DENSITY_MAX)
+		fps_cap = maxi(0, int(cfg.get_value("graphics", "fps_cap", fps_cap)))
 	apply()
 
 
@@ -87,12 +358,19 @@ static func apply() -> void:
 	_apply_bus(BUS_MUSIC, music_volume)
 	_apply_bus(BUS_AMBIENCE, ambience_volume)
 	_apply_bus(BUS_SFX, sfx_volume)
+	Engine.max_fps = maxi(0, fps_cap)
 	if DisplayServer.get_name() == "headless":
+		_notify_listeners()
 		return
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	RenderingServer.directional_shadow_atlas_set_size(shadow_atlas_size, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(shadow_filter_quality as RenderingServer.ShadowQuality)
+	var half_size: bool = ssao_quality != RenderingServer.ENV_SSAO_QUALITY_HIGH
+	RenderingServer.environment_set_ssao_quality(ssao_quality as RenderingServer.EnvironmentSSAOQuality, half_size, 0.5, 2, 50.0, 300.0)
+	_notify_listeners()
 
 
 static func save() -> void:
@@ -115,6 +393,25 @@ static func save() -> void:
 	cfg.set_value("camera", "zoom", camera_zoom)
 	cfg.set_value("camera", "edge_pan", camera_edge_pan)
 	cfg.set_value("camera", "screen_relative_move", camera_screen_relative_move)
+	cfg.set_value("graphics", "preset", graphics_preset)
+	cfg.set_value("graphics", "shadow_atlas_size", shadow_atlas_size)
+	cfg.set_value("graphics", "shadow_filter_quality", shadow_filter_quality)
+	cfg.set_value("graphics", "shadow_mode", shadow_mode)
+	cfg.set_value("graphics", "msaa_3d", msaa_3d)
+	cfg.set_value("graphics", "screen_space_aa", screen_space_aa)
+	cfg.set_value("graphics", "use_taa", use_taa)
+	cfg.set_value("graphics", "render_scale", render_scale)
+	cfg.set_value("graphics", "scaling_3d_mode", scaling_3d_mode)
+	cfg.set_value("graphics", "anisotropic_filtering", anisotropic_filtering)
+	cfg.set_value("graphics", "ssao_enabled", ssao_enabled)
+	cfg.set_value("graphics", "ssao_quality", ssao_quality)
+	cfg.set_value("graphics", "ssil_enabled", ssil_enabled)
+	cfg.set_value("graphics", "sdfgi_enabled", sdfgi_enabled)
+	cfg.set_value("graphics", "ssr_enabled", ssr_enabled)
+	cfg.set_value("graphics", "volumetric_fog_mode", volumetric_fog_mode)
+	cfg.set_value("graphics", "scatter_density", scatter_density)
+	cfg.set_value("graphics", "particle_density", particle_density)
+	cfg.set_value("graphics", "fps_cap", fps_cap)
 	cfg.save(PATH)
 
 
@@ -134,5 +431,6 @@ static func reset_defaults() -> void:
 	muted_alerts.clear()
 	alert_chime = false
 	adjacent_handoff = true
+	apply_graphics_preset(DEFAULT_PRESET, false, false)
 	apply()
 	save()
