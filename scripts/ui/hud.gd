@@ -157,6 +157,10 @@ func _ready() -> void:
 	world_map = WorldMap.new()
 	world_map.set_anchors_preset(Control.PRESET_CENTER)
 	world_map.position = Vector2(-WorldMap.PANEL_SIZE.x * 0.5, -WorldMap.PANEL_SIZE.y * 0.5 + 32.0)
+	world_map.pins_changed.connect(func(p_pins: Array[Dictionary]) -> void:
+		if minimap != null:
+			minimap.set_pins(p_pins)
+	)
 	add_child(world_map)
 
 
