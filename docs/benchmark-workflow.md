@@ -199,7 +199,7 @@ Slot timeouts (exit 75): 0. Killed jobs (exit 124/137): 2.
 
 #### Notes on run 1
 
-- **Window** chosen as the 24 hours since 2026-12-14T12:00Z with the most merged ticket PRs (67; the optimum started 05:36Z, rounded to 05:00Z).
+- **Window** chosen as the 24 hours with the most merged ticket PRs (67; the optimum started 2026-12-20T05:36:58Z, rounded to 05:00Z).
 - **Total lines** are the sum of the Lines column. #472 (15,335) and #475 (18,978) look generated or asset-heavy, so the median is the fairer size figure.
 - **Commits after opening** rose, but 56 change requests were posted on PRs, so more review feedback is now visible than in run 0. The two are not directly comparable.
 - **Quota and tokens** are not recorded: no provider "daily % left" figures were supplied.
