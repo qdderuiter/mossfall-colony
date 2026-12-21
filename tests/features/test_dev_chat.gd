@@ -154,6 +154,12 @@ func _test_map_close_keeps_chat_lock() -> void:
 	check(GameSession.typing, tag + "the map's own name field locks game input")
 	map.close()
 	check(not GameSession.typing, tag + "closing the map clears the lock its own field held")
+	chat.set_open(true)
+	map.open(null, null)
+	map._name_edit.grab_focus()
+	chat.set_open(false)
+	check(GameSession.typing, tag + "hiding the chat keeps the lock held by the map's name field")
+	map.close()
 	map.queue_free()
 	chat.queue_free()
 

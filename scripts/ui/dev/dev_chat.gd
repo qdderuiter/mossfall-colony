@@ -70,12 +70,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func set_open(open: bool) -> void:
+	var held_lock := _input.has_focus()
 	visible = open
 	if open:
 		_input.grab_focus()
 	else:
 		_input.release_focus()
-		GameSession.typing = false  # a hidden field may never report losing focus
+		if held_lock:
+			GameSession.typing = false  # a hidden field may never report losing focus; another field's lock stays
 
 
 func _exit_tree() -> void:
