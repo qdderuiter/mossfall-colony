@@ -216,6 +216,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 		action_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		action_lbl.clip_text = true
 		action_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		action_lbl.tooltip_text = String(pair[0])
 		var key_lbl := MenuTheme.label(String(pair[1]), 13, MenuTheme.TEXT, 1)
 		row.add_child(action_lbl)
 		row.add_child(key_lbl)
@@ -395,6 +396,7 @@ static func _toggle(text: String, value: bool, setter: Callable) -> CheckButton:
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cb.clip_text = true
 	cb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cb.tooltip_text = text
 	cb.add_theme_font_size_override("font_size", 18)
 	cb.toggled.connect(func(on: bool):
 		setter.call(on)
@@ -573,13 +575,20 @@ func _sync_graphics_ui() -> void:
 	_syncing_graphics = false
 
 
+static func _sync_option_tooltip(opt: OptionButton) -> void:
+	if opt.selected >= 0 and opt.selected < opt.item_count:
+		opt.tooltip_text = opt.get_item_text(opt.selected)
+
+
 static func _select_option_by_meta(opt: OptionButton, target: Variant) -> void:
 	for i in opt.item_count:
 		if opt.get_item_metadata(i) == target:
 			opt.select(i)
+			_sync_option_tooltip(opt)
 			return
 	if opt.item_count > 0:
 		opt.select(0)
+		_sync_option_tooltip(opt)
 
 
 func _add_option_row(parent: Control, label_text: String, node_name: String, items: Array[Dictionary], current: Variant, on_select: Callable, desc: String) -> OptionButton:
@@ -590,6 +599,7 @@ func _add_option_row(parent: Control, label_text: String, node_name: String, ite
 	lbl.custom_minimum_size.x = OPTION_LABEL_W
 	lbl.clip_text = true
 	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.tooltip_text = label_text
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var opt := OptionButton.new()
 	opt.name = node_name
@@ -604,6 +614,7 @@ func _add_option_row(parent: Control, label_text: String, node_name: String, ite
 		opt.set_item_metadata(i, item["value"])
 	_select_option_by_meta(opt, current)
 	opt.item_selected.connect(func(idx: int):
+		_sync_option_tooltip(opt)
 		if _syncing_graphics:
 			return
 		on_select.call(opt.get_item_metadata(idx)))
@@ -630,6 +641,7 @@ func _add_graphics_toggle(parent: Control, label_text: String, node_name: String
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cb.clip_text = true
 	cb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cb.tooltip_text = label_text
 	cb.add_theme_font_size_override("font_size", 15)
 	cb.toggled.connect(func(on: bool):
 		if _syncing_graphics:
@@ -650,6 +662,7 @@ func _add_scale_slider(parent: Control, label_text: String, node_name: String, m
 	lbl.custom_minimum_size.x = OPTION_LABEL_W
 	lbl.clip_text = true
 	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.tooltip_text = label_text
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var slider := HSlider.new()
 	slider.name = node_name
@@ -683,6 +696,7 @@ func _add_graphics_slider(parent: Control, label_text: String, node_name: String
 	lbl.custom_minimum_size.x = OPTION_LABEL_W
 	lbl.clip_text = true
 	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.tooltip_text = label_text
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var slider := HSlider.new()
 	slider.name = node_name

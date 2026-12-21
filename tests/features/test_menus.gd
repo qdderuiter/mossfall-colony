@@ -180,6 +180,8 @@ func _test_menus() -> void:
 			if not is_equal_approx(menu._panel.size.x, base_panel_w) or not is_equal_approx(video_tab.size.x, base_tab_w):
 				width_ok = false
 				width_reason = "preset %s panel=%.1f tab=%.1f" % [preset_opt.get_item_text(i), menu._panel.size.x, video_tab.size.x]
+	var readable_ok := true
+	var readable_reason := ""
 	for ob_node: Node in video_tab.find_children("*", "OptionButton", true, false):
 		var ob := ob_node as OptionButton
 		var longest_i := 0
@@ -192,9 +194,21 @@ func _test_menus() -> void:
 		ob.select(longest_i)
 		ob.item_selected.emit(longest_i)
 		await get_tree().process_frame
+		var full_val := ob.get_item_text(longest_i)
 		if not is_equal_approx(menu._panel.size.x, base_panel_w) or not is_equal_approx(video_tab.size.x, base_tab_w) or not ob.clip_text or ob.fit_to_longest_item:
 			width_ok = false
-			width_reason = "option %s='%s' panel=%.1f tab=%.1f clip=%s fit=%s" % [ob.name, ob.get_item_text(longest_i), menu._panel.size.x, video_tab.size.x, str(ob.clip_text), str(ob.fit_to_longest_item)]
+			width_reason = "option %s='%s' panel=%.1f tab=%.1f clip=%s fit=%s" % [ob.name, full_val, menu._panel.size.x, video_tab.size.x, str(ob.clip_text), str(ob.fit_to_longest_item)]
+		var font := ob.get_theme_font("font")
+		var fsize := ob.get_theme_font_size("font_size")
+		var text_w: float = font.get_string_size(full_val, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x if font != null else 0.0
+		if ob.text.is_empty() or ob.tooltip_text != full_val or ob.size.x <= text_w:
+			readable_ok = false
+			readable_reason = "%s text='%s' tip='%s' w=%.1f text_w=%.1f" % [ob.name, ob.text, ob.tooltip_text, ob.size.x, text_w]
+		var row_lbl := ob.get_parent().get_child(0) as Label
+		if row_lbl != null and (row_lbl.text.is_empty() or row_lbl.tooltip_text != row_lbl.text):
+			readable_ok = false
+			readable_reason = "label '%s' tip='%s'" % [row_lbl.text if row_lbl != null else "", row_lbl.tooltip_text if row_lbl != null else ""]
+	check(readable_ok, "longest option values and row labels remain readable with full tooltips (%s)" % readable_reason)
 	if video_scroll != null and video_scroll.get_h_scroll_bar().visible:
 		width_ok = false
 		width_reason = "horizontal scrollbar visible"
