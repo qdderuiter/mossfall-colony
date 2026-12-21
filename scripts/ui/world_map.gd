@@ -207,9 +207,10 @@ func close() -> void:
 	is_open = false
 	visible = false
 	_dragging = false
+	# Releasing focus clears the lock through focus_exited. Another field (the dev chat) may own the lock now.
 	if _name_edit != null and _name_edit.has_focus():
 		_name_edit.release_focus()
-	GameSession.typing = false
+		GameSession.typing = false
 	GameSession.map_open = false
 
 
