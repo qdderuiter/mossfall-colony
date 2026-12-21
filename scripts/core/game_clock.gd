@@ -16,6 +16,8 @@ const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' bui
 
 var speed_index := 1
 var pause_reason: String = ""  # non-empty when paused by an event (drives the HUD pause banner)
+var _resume_speed := 1  # non-zero speed index restored when resuming from pause
+var _paused_event_keys: Dictionary = {}  # event_key -> true so each trigger pauses once per event
 var elapsed := 0.0  # total game seconds
 ## Real seconds the world has run unpaused. Shader and cosmetic animation reads this (global shader
 ## uniform `anim_time`) instead of TIME or the system clock, so it stops on pause.
@@ -83,10 +85,42 @@ func is_event_paused() -> bool:
 	return is_paused() and not pause_reason.is_empty()
 
 
+## The non-zero speed index that resuming restores.
+func resume_speed_index() -> int:
+	return clampi(_resume_speed, 1, SPEEDS.size() - 1)
+
+
+## Forget previously auto-paused event keys (call on a new run or test reset).
+func clear_auto_pause_history() -> void:
+	_paused_event_keys.clear()
+
+
 ## Pause the game because of an event, showing `reason` in the HUD pause banner.
 func pause_for_event(reason: String) -> void:
+	if not is_paused():
+		_resume_speed = speed_index
 	pause_reason = reason.strip_edges()
 	set_speed_index(0)
+
+
+## Pause once for `event_key` if auto-pause is enabled for `trigger`.
+## Returns true when this call paused the game.
+func request_auto_pause(trigger: String, event_key: String, reason: String) -> bool:
+	if not GameSettings.auto_pause_enabled(trigger):
+		return false
+	if event_key != "" and _paused_event_keys.has(event_key):
+		return false
+	if event_key != "":
+		_paused_event_keys[event_key] = true
+	if is_paused() and not is_event_paused():
+		return false
+	pause_for_event(reason)
+	return true
+
+
+## Resume play at the speed that was active before pausing.
+func resume_from_pause() -> void:
+	set_speed_index(resume_speed_index())
 
 
 func scaled(delta: float) -> float:
@@ -95,7 +129,12 @@ func scaled(delta: float) -> float:
 
 func set_speed_index(i: int) -> void:
 	var prev := speed_index
-	speed_index = clampi(i, 0, SPEEDS.size() - 1)
+	var target := clampi(i, 0, SPEEDS.size() - 1)
+	if target > 0:
+		_resume_speed = target
+	elif not is_paused():
+		_resume_speed = speed_index
+	speed_index = target
 	if not is_paused():
 		pause_reason = ""
 	if speed_index != prev:
@@ -119,9 +158,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if GameSession.menu_open or GameSession.typing:  # pause menu or text input active
 		return
 	if event.is_action_pressed("game_pause"):
-		set_speed_index(1 if speed_index == 0 else 0)
+		set_speed_index(resume_speed_index() if speed_index == 0 else 0)
 	elif is_event_paused() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
-		set_speed_index(1)
+		resume_from_pause()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if _build_dock_open():

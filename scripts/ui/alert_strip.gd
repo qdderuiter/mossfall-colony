@@ -70,8 +70,11 @@ func refresh() -> void:
 	var now := {}
 	var fresh := false
 	for g: Dictionary in shown.rows:
-		now[g.id] = true
-		fresh = fresh or not _known.has(g.id)
+		var aid := str(g.id)
+		now[aid] = true
+		if not _known.has(aid):
+			fresh = true
+			GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ALERT, "alert:%s" % aid, str(g.get("text", aid)))
 	_known = now
 	if fresh and GameSettings.alert_chime and _chime.is_inside_tree():
 		if not Sfx.trigger("alert_chime"):
