@@ -248,22 +248,22 @@ func _clamp_focus() -> void:
 
 
 ## Polled by the player while the panel is open. Returns the chosen building id, or "".
-func handle_input(prefix: String) -> String:
-	var next := Input.is_action_just_pressed(prefix + "next")
+func handle_input(frame: PlayerInput) -> String:
+	var next := frame.pressed.has("next")
 	if next:
 		jump_group(1)
-	elif Input.is_action_just_pressed(prefix + "prev"):
+	elif frame.pressed.has("prev"):
 		jump_group(-1)
-	if Input.is_action_just_pressed(prefix + "left"):
+	if frame.pressed.has("left"):
 		move_focus(-1, 0)
-	if Input.is_action_just_pressed(prefix + "right"):
+	if frame.pressed.has("right"):
 		move_focus(1, 0)
-	if Input.is_action_just_pressed(prefix + "up"):
+	if frame.pressed.has("up"):
 		move_focus(0, -1)
-	if Input.is_action_just_pressed(prefix + "down"):
+	if frame.pressed.has("down"):
 		move_focus(0, 1)
 	# E is both "next group" and "use" for player 1: the jump wins that frame.
-	if Input.is_action_just_pressed(prefix + "use") and not next:
+	if frame.pressed.has("use") and not next:
 		return _pick(focused_id())
 	var nth := _digit_pressed()
 	if nth >= 0:
