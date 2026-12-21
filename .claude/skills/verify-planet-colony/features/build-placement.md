@@ -23,5 +23,5 @@ The build dock (B) lists buildings by group; choosing one shows a placement ghos
 ## Gotchas
 
 - The harness stages the ghost; it does not press B or Space. It proves how the ghost renders, not that placing consumes items: use the `building` test area for that.
-- `rot=<0..3>` sets the ghost rotation; `drag=<n>` is ignored with `ghost_bad=1`.
+- `rot=<0..3>` sets the ghost rotation; `drag=<n>` is ignored with `ghost_bad=1` and lays a row only for the row pieces (`Buildings.is_draggable`: crate, solar, power_pole, lamp_post, planter); a machine stays one.
 - Building ids come from `scripts/core/buildings.gd`; an unknown id gives no ghost.

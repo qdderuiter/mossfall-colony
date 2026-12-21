@@ -3,7 +3,7 @@ extends Node
 ## Optional fields (read them through the helpers below, never index a missing key):
 ## category (menu group, "" = not in the menu), reveal (item id: the menu lists it once the colony has seen that item), size (Vector2i footprint in cells before rotation),
 ## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id} or {"items": [ids]}),
-## rotatable (bool), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
+## rotatable (bool), drag (bool: holding place and moving lays a row; see is_draggable), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
 ## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
 ## fixed (bool: part of the crash site, cannot be removed), upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
@@ -26,6 +26,7 @@ const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that sti
 const POLE_REACH := 3  # cells from a pole to a building it powers
 const POD_REACH := 6  # the crash pod is a free hub
 const DECOR_RADIUS := 4  # cells from a home within which decor adds comfort
+const DRAG_MAX_COST := 10  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
 
 ## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
 var test_defs := {}
@@ -35,6 +36,7 @@ const DEFS := {
 		"category": "base",
 		"name": "Storage crate",
 		"cost": {"regolith": 8},
+		"drag": true,
 		"script": "res://scripts/buildings/crate.gd",
 		"model": "res://assets/models/buildings/crate.glb",
 		"color": Color(0.70, 0.55, 0.38),
@@ -199,6 +201,7 @@ const DEFS := {
 		"reveal": "iron_plate",
 		"name": "Solar panel",
 		"cost": {"regolith": 4, "iron_plate": 6},
+		"drag": true,
 		"script": "res://scripts/buildings/solar.gd",
 		"model": "res://assets/models/buildings/solar.glb",
 		"zone_bonus": {"zone": "sunny", "mult": 1.25},
@@ -232,6 +235,7 @@ const DEFS := {
 		"reveal": "copper_wire",
 		"name": "Power pole",
 		"cost": {"iron_plate": 1, "copper_wire": 2},
+		"drag": true,
 		"script": "res://scripts/buildings/power_pole.gd",
 		"model": "res://assets/models/buildings/power_pole.glb",
 		"power_link": POLE_LINK,
@@ -312,6 +316,7 @@ const DEFS := {
 		"reveal": "frame",
 		"name": "Lamp post",
 		"cost": {"iron_plate": 2, "glass": 1},
+		"drag": true,
 		"script": "res://scripts/buildings/decor.gd",
 		"model": "res://assets/models/buildings/lamp_post.glb",
 		"comfort": 1,
@@ -339,6 +344,7 @@ const DEFS := {
 		"reveal": "frame",
 		"name": "Planter",
 		"cost": {"wood": 2, "regolith": 2},
+		"drag": true,
 		"script": "res://scripts/buildings/decor.gd",
 		"model": "res://assets/models/buildings/planter.glb",
 		"comfort": 1,
@@ -493,6 +499,14 @@ func unlock_of(id: String) -> Dictionary:
 
 func zone_bonus_of(id: String) -> Dictionary:
 	return def(id).get("zone_bonus", {})
+
+
+## Holding place and moving lays a row of these: only cheap single-cell pieces that opt in with `drag`.
+func is_draggable(id: String) -> bool:
+	var items := 0
+	for item: String in def(id).cost:
+		items += int(def(id).cost[item])
+	return def(id).get("drag", false) and size_of(id, 0) == Vector2i.ONE and items <= DRAG_MAX_COST
 
 
 ## Rotation with R is allowed for non-square footprints unless the def says otherwise.

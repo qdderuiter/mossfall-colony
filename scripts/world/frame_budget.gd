@@ -1,0 +1,23 @@
+class_name FrameBudget
+## Time per frame for visual rebuilds that may trail the world by a few frames (meadow chunks, the yard's trails). The
+## systems share it, so together they add at most BUDGET_USEC to a frame (#616: placing a machine hitched the game).
+
+const BUDGET_USEC := 3000  # 3 ms of a 16.7 ms frame: with a placement (about 3 ms) the frame stays under 16 ms
+const NONE := -1  # a deadline that never passes: do all the work now
+
+static var _frame := -1  # Engine.get_process_frames() when _deadline was set
+static var _deadline := 0
+
+
+## The Time.get_ticks_usec() at which this frame's share is used up. The first caller in a frame starts the clock.
+static func deadline() -> int:
+	var frame := Engine.get_process_frames()
+	if frame != _frame:
+		_frame = frame
+		_deadline = Time.get_ticks_usec() + BUDGET_USEC
+	return _deadline
+
+
+## True once `deadline_usec` has passed; never for NONE.
+static func passed(deadline_usec: int) -> bool:
+	return deadline_usec != NONE and Time.get_ticks_usec() >= deadline_usec

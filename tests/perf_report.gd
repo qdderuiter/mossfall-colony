@@ -9,6 +9,8 @@ extends Node
 ## times pass --resolution 1920x1080 --disable-vsync and frames=600; the run waits WARMUP_FRAMES before sampling.
 ## render_gpu_ms_avg close to frame_ms_avg means the GPU sets the frame rate; compare script cost with --headless --fixed-fps 60 then.
 ## tests/screenshot.gd calls PerfReport.collect() with perf=1 for the real Forward+ numbers (lavapipe).
+## place=N (with colony=1) has the player place each of PLACE_IDS N times and reports the median and worst placement
+## frame in place_ms (#616); compare script cost with --headless --fixed-fps 60.
 
 const MONITORS := {
 	"fps": Performance.TIME_FPS,
@@ -41,6 +43,9 @@ const STRESS_HALF_EXTENT := Vector2(14.0, 12.0)  # metres round the player, roug
 const STRESS_SEED := 99
 const FRAME_PERCENTILE := 0.95
 const SCREENSHOT_TOOL := preload("res://tests/screenshot.gd")
+const PLACE_IDS: Array[String] = ["smelter", "drill", "fabricator", "silo"]  # the machines #616 times
+const PLACE_TAIL_FRAMES := 2  # frames after a placement that also count, so work deferred to them is timed too
+const PLACE_SEARCH := 40  # cells round the crash pod searched for free spots
 
 var args := {}
 var _far_scenes: Array[PackedScene] = []  # Hold the temporary cache entries until the report finishes.
@@ -81,6 +86,7 @@ func _ready() -> void:
 		SCREENSHOT_TOOL.place_running_machines(main.world, int(args.running))
 	if stress:
 		_add_stress(main)
+	main.meadow.finish_pending()  # the staged colony's soil and cover, so the sampled frames are steady ones
 	for i in WARMUP_FRAMES:
 		await get_tree().process_frame
 	var frames := maxi(1, int(args.get("frames", "10")))
@@ -99,6 +105,8 @@ func _ready() -> void:
 		render_cpu += RenderingServer.viewport_get_measured_render_time_cpu(root)
 		render_gpu += RenderingServer.viewport_get_measured_render_time_gpu(root)
 	var report := collect(main, (last - start) / USEC_PER_MS / frames)
+	if args.has("place"):
+		report["place_ms"] = await time_placing(main, int(args.place))
 	times.sort()
 	report["frame_ms_p95"] = times[ceili(frames * FRAME_PERCENTILE) - 1]  # nearest-rank percentile
 	report["render_cpu_ms_avg"] = render_cpu / frames
@@ -116,6 +124,56 @@ func _ready() -> void:
 		var f := FileAccess.open(args.out, FileAccess.WRITE)
 		f.store_string(text)
 	get_tree().quit()
+
+
+## Has player 1 place each of PLACE_IDS `count` times, paid from its own inventory, and times each placement frame:
+## the place call and the rest of its frame, or the slowest of the PLACE_TAIL_FRAMES after it when that is worse.
+## Returns {id: {placed, median, worst}} in ms. tests/features/test_place_stroke.gd checks the same numbers.
+static func time_placing(main: Node, count: int) -> Dictionary:
+	var tree := main.get_tree()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for item: String in Items.ITEMS:
+		world.note_item(item)  # unlocks every building on the list
+	var out := {}
+	for id in PLACE_IDS:
+		var times := PackedFloat32Array()
+		var cost: Dictionary = Buildings.def(id).cost
+		for _i in count:
+			var anchor := _free_anchor(world, id)
+			if anchor == Player.NO_CELL:
+				break
+			p.inventory = Inventory.new(Gear.BASE_SLOTS)
+			for item: String in cost:
+				p.inventory.add(item, cost[item])
+			p.start_placing(id)
+			await tree.process_frame
+			var start := Time.get_ticks_usec()
+			p.cursor_cell = anchor + (Buildings.size_of(id, 0) - Vector2i.ONE) / 2  # ghost_anchor() of this cursor is `anchor`
+			p.place_here()
+			await tree.process_frame
+			var slowest := Time.get_ticks_usec() - start  # usec
+			for _k in PLACE_TAIL_FRAMES:
+				var tail_start := Time.get_ticks_usec()
+				await tree.process_frame
+				slowest = maxi(slowest, Time.get_ticks_usec() - tail_start)
+			times.append(slowest / USEC_PER_MS)
+		p.close_build()
+		times.sort()
+		out[id] = {"placed": times.size(), "median": times[times.size() / 2] if times.size() > 0 else -1.0,
+			"worst": times[times.size() - 1] if times.size() > 0 else -1.0}
+	return out
+
+
+## The free anchor for `id` nearest the crash pod, NO_CELL when there is none in PLACE_SEARCH cells.
+static func _free_anchor(world: World, id: String) -> Vector2i:
+	for r in PLACE_SEARCH:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := world.gen.spawn_cell + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) == r and world.placement_error(id, c) == "":
+					return c
+	return Player.NO_CELL
 
 
 ## A full map's worth of props in view, so later runs compare the same heavy scene.
