@@ -13,7 +13,6 @@ const LAMP_LIT := 3.0  # and after dark
 const COLONIST_PELVIS_REST_Y := 0.965  # ANKLE (0.125) + 2 * LEG (0.42)
 const COLONIST_HIPS_BOTTOM_BELOW_PELVIS := 0.142  # hips centre -0.012 - half-height 0.13
 const COLONIST_THIGH_RADIUS_M := 0.119  # capsule radius of trousers
-const COLONIST_LEG_LEN_M := 0.42  # hip-to-knee and knee-to-ankle length
 const COLONIST_ANKLE_HEIGHT_M := 0.125  # boot sole bottom below ankle pivot
 
 ## Bench geometry measured from tools/blender/building_models.py (_bench) and bench.glb (m, front = +Z).
@@ -26,7 +25,6 @@ const BENCH_CLIP_OFFSET_Z := 0.65  # model origin for colonist.glb `sit` clip (p
 
 ## Bonfire stopgap geometry from scripts/buildings/bonfire.gd (m).
 const BONFIRE_LOG_RADIUS_M := 0.35  # half-length of the 0.7 m crossed logs
-const BONFIRE_FLAME_RADIUS_M := 0.20  # flame cone bottom radius
 const BONFIRE_SIT_OFFSET_X := -1.45  # west side of fire on ground, keeping toes clear outside lantern-post ring (-0.55)
 
 ## Data-driven seat anchors per seat id, in building-local metres (front = +Z, Y up, origin = footprint centre).
