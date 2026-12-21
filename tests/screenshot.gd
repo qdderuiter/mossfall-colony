@@ -296,6 +296,10 @@ func _ready() -> void:
 		main.hud._panel.queue_redraw()
 		await get_tree().process_frame
 		await get_tree().process_frame
+	if args.has("pause_banner"):  # pause_banner=<reason> triggers an event pause so the HUD pause banner shows (#386)
+		GameClock.pause_for_event(str(args.pause_banner).replace("_", " "))
+		await get_tree().process_frame
+		await get_tree().process_frame
 	var out_path: String = args.get("out", "/tmp/shot.png")
 	var frame_ms := frame_total / maxi(frame_n, 1)
 	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)

@@ -137,18 +137,25 @@ func dismiss() -> void:
 	else:
 		is_open = false
 		visible = false
+		if GameClock.is_event_paused():
+			GameClock.pause_reason = ""
 		GameClock.set_speed_index(_prev_speed)
 
 
 func _show_next() -> void:
 	if queue.is_empty():
 		return
-	if not is_open:
+	var was_open := is_open
+	if not was_open:
 		_prev_speed = GameClock.speed_index
-		GameClock.set_speed_index(0)
 		is_open = true
 	current_event = queue.pop_front()
 	last_event = current_event.duplicate()
+	var title: String = str(current_event.get("title", "Event")).strip_edges()
+	if title.is_empty():
+		title = "Event"
+	if not was_open or GameClock.is_event_paused():
+		GameClock.pause_for_event(title)
 	_icon_label.text = str(current_event.get("icon", "●"))
 	_icon_label.add_theme_color_override("font_color", current_event.get("color", MenuTheme.SUN))
 	_title_label.text = str(current_event.get("title", "Event"))
