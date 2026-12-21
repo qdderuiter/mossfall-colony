@@ -38,13 +38,18 @@ jobs:
           TIER_INPUT: ${{ inputs.tier }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          CORE: '{"name":"core","args":"tier=core"}'
+          # The slowest tier, so it runs as two jobs.
+          FEATURES: '{"name":"features-1","args":"tier=features shard=1/2"},{"name":"features-2","args":"tier=features shard=2/2"}'
+          ART: '{"name":"art","args":"tier=art"}'
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            if [ "$TIER_INPUT" = "all" ]; then
-              echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
-            else
-              echo "tiers=[\"${TIER_INPUT}\"]" >> "$GITHUB_OUTPUT"
-            fi
+            case "$TIER_INPUT" in
+              core) jobs="$CORE" ;;
+              features) jobs="$FEATURES" ;;
+              art) jobs="$ART" ;;
+              *) jobs="$CORE,$FEATURES,$ART" ;;
+            esac
           elif [ "$EVENT_NAME" = "pull_request" ]; then
             # Note: GitHub's pulls/{n}/files endpoint caps at 3000 files.
             files=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename') || {
@@ -52,16 +57,18 @@ jobs:
               exit 1
             }
             if printf '%s\n' "$files" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
-              echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
+              jobs="$CORE,$FEATURES,$ART"
             else
-              echo 'tiers=["core","features"]' >> "$GITHUB_OUTPUT"
+              jobs="$CORE,$FEATURES"
             fi
           else
             # push trigger is restricted to branches: [main], so run all tiers.
-            echo 'tiers=["core","features","art"]' >> "$GITHUB_OUTPUT"
+            jobs="$CORE,$FEATURES,$ART"
           fi
+          echo "tiers=[$jobs]" >> "$GITHUB_OUTPUT"
 
   tests:
+    name: tests (${{ matrix.tier.name }})
     needs: select-tiers
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -76,16 +83,18 @@ jobs:
         uses: ./.github/actions/setup-godot
 
       - name: Verify power cable spans
-        if: matrix.tier == 'art'
+        if: matrix.tier.name == 'art'
         run: python3 tests/test_power_cable.py
 
-      - name: Run headless tests (${{ matrix.tier }})
+      - name: Run headless tests (${{ matrix.tier.name }})
         env:
           GODOT_BIN: ${{ steps.godot.outputs.godot-bin }}
-          TIER: ${{ matrix.tier }}
+          TIER: ${{ matrix.tier.name }}
+          RUNNER_ARGS: ${{ matrix.tier.args }}
         run: |
           set -o pipefail
-          "$GODOT_BIN" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- "tier=${TIER}" 2>&1 | tee "test-${TIER}.log"
+          # Unquoted on purpose: "tier=features shard=1/2" is two arguments.
+          "$GODOT_BIN" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $RUNNER_ARGS 2>&1 | tee "test-${TIER}.log"
           rc=${PIPESTATUS[0]}
           # A script error aborts only its own test function, so the runner can still print ALL PASSED.
           # The runner also fails on them (#353); this catches errors outside the runner's logger.
@@ -100,11 +109,25 @@ jobs:
           fi
           exit "$rc"
 
-      - name: Upload test log (${{ matrix.tier }})
+      - name: Upload test log (${{ matrix.tier.name }})
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: godot-test-log-${{ matrix.tier }}-${{ github.run_id }}
-          path: test-${{ matrix.tier }}.log
+          name: godot-test-log-${{ matrix.tier.name }}-${{ github.run_id }}
+          path: test-${{ matrix.tier.name }}.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # Protect main requires a check called "tests (features)"; this reports the two shards under that name.
+  features:
+    name: tests (features)
+    needs: tests
+    if: always() && (github.event_name != 'workflow_dispatch' || inputs.tier == 'all' || inputs.tier == 'features')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the test jobs
+        env:
+          RESULT: ${{ needs.tests.result }}
+        run: |
+          echo "Test jobs: $RESULT"
+          [ "$RESULT" = "success" ]

@@ -54,3 +54,15 @@ A review of all agent-facing files found these gaps; the owner asked to fix all 
 | 94 worktrees (53 idle and merged), 1.4 GB of legacy `.agent-workspaces/`, and a fresh import dirtying about 180 `.import` files | `tools/prune-worktrees.ps1`; legacy folders archived; Godot 4.8 import metadata committed | coordinator guide "Housekeeping", PR #427 |
 | `local-compute.ps1` gates every local job but had no check | Parse and PSScriptAnalyzer error rules on PRs | `repo-hygiene.yml` |
 
+## Follow-up, 2026-12-22: queue speed
+
+The owner asked for a check of the whole workflow and approved every fix below. Measured on 21 and 22 December.
+
+| Gap | Fix | Where |
+|---|---|---|
+| Commit e8c46193 dropped the "run the tests means read CI" rule, so agents ran full suites locally: 136 of 310 general-lane minutes | Rule restored; only matching areas and captures run locally | AGENTS.md, COLLABORATION.md |
+| Strict up-to-date checks made each merge restart CI on every other PR | Setting turned off; all tiers run on `main` after each merge, and merging stops while `main` is red | "Protect main" ruleset, coordinator guide "Merging" |
+| About half of 37 rejections were evidence bookkeeping, docs or PR text | Only bugs, unmet acceptance, missing or misleading evidence, and conflicts block | COLLABORATION.md "Review and merge" |
+| Reviews waited for CI | Review starts when the PR is ready | coordinator guide "Review dispatch" |
+| `features` took 11.5 minutes against 5.5 for `core` | Two shards (`shard=1/2`, `shard=2/2`), reported as `tests (features)` | `godot-tests.yml`, `tests/test_runner.gd` |
+| Docs still named 5.5 models and the old Claude/Gemini split | Current routing in one place | coordinator guide, issue templates |

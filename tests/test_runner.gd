@@ -2,19 +2,22 @@ extends "res://tests/test_base.gd"
 ## Headless checks. Run with:
 ##   godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
 ## `-- tier=core|features|art|all` picks a tier, `-- area=<name>[,<name>]` picks areas (plus smoke).
+## `-- shard=1/2` runs the first half of the selected areas (CI splits the features tier this way).
 ## Each area is tests/<tier>/test_<area>.gd.
 ## Exits with code 0 when everything passes, 1 otherwise.
 
 const MODEL_TESTS := preload("res://tests/art/test_models.gd")
 const AREAS := {
 	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "building", "drill", "colony", "save", "goals", "sim", "mirror", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world", "game_version", "game_rules", "crystals", "seasons"],
-	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "sit", "daily_tasks", "letters", "event_dialog", "minimap", "recipe_book", "pinned_recipes", "output_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals", "building_paint", "dev_chat", "net_session"],
+	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "sit", "daily_tasks", "letters", "event_dialog", "minimap", "recipe_book", "pinned_recipes", "output_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals", "building_paint", "dev_chat", "net_session", "place_stroke"],
 	"art": ["sky", "models", "scenery", "drone_rotors", "validation"],
 }
 const SMOKE := "smoke"  # runs with every tier and area selection
 const VALID_TIERS := ["all", "core", "features", "art"]
 
 var _script_errors := ScriptErrorLog.new()
+var _shard := 1
+var _shard_count := 1
 
 
 ## Collects engine script errors: one aborts its function without touching `failures`.
@@ -39,6 +42,10 @@ func _ready() -> void:
 		elif arg.begins_with("area="):
 			for area_name in arg.substr(5).to_lower().split(",", false):
 				wanted.append(area_name.strip_edges())
+		elif arg.begins_with("shard=") and not _parse_shard(arg.substr(6)):
+			printerr("Bad shard '%s'. Use shard=<n>/<count>, e.g. shard=1/2." % arg.substr(6))
+			get_tree().quit(1)
+			return
 	if not (tier in VALID_TIERS):
 		printerr("Unknown tier '%s'. Valid tiers: %s" % [tier, ", ".join(VALID_TIERS)])
 		get_tree().quit(1)
@@ -70,6 +77,16 @@ func _ready() -> void:
 	get_tree().quit(1 if failures else 0)
 
 
+## Reads "1/2" into the shard fields; false when it is not a valid shard.
+func _parse_shard(text: String) -> bool:
+	var parts := text.split("/")
+	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+		return false
+	_shard = parts[0].to_int()
+	_shard_count = parts[1].to_int()
+	return _shard >= 1 and _shard <= _shard_count
+
+
 ## Why `wanted` cannot run, or "" when it can.
 func _area_problem(wanted: Array[String], tier: String) -> String:
 	var known: Array = []
@@ -92,7 +109,7 @@ func _run_areas(tier: String, wanted: Array[String]) -> bool:
 	print("Running test tier: %s" % tier)
 
 	# The total is the length of the selected list, so `[n/total]` counts 1..total with no gaps.
-	var sections := _selected_areas(tier, wanted)
+	var sections := _shard_areas(_selected_areas(tier, wanted))
 	for index in sections.size():
 		print("[%d/%d] %s" % [index + 1, sections.size(), _area_name(sections[index])])
 		await _run_area(sections[index])
@@ -108,6 +125,16 @@ func _selected_areas(tier: String, wanted: Array[String]) -> Array[String]:
 			if selected or area_name == SMOKE:
 				paths.append("res://tests/%s/test_%s.gd" % [area_tier, area_name])
 	return paths
+
+
+## This shard's part of `paths`: consecutive areas, so every area lands in exactly one shard. Smoke runs in all of them.
+func _shard_areas(paths: Array[String]) -> Array[String]:
+	var smoke := paths.filter(func(path: String) -> bool: return _area_name(path) == SMOKE)
+	var others := paths.filter(func(path: String) -> bool: return _area_name(path) != SMOKE)
+	var per_shard := others.size() / float(_shard_count)
+	var part: Array[String] = []
+	part.assign(smoke + others.slice(roundi(per_shard * (_shard - 1)), roundi(per_shard * _shard)))
+	return part
 
 
 ## The name the log shows for an area, e.g. "gear" for res://tests/features/test_gear.gd.

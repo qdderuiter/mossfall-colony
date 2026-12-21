@@ -7,6 +7,8 @@ extends Node3D
 ## chunk is rebuilt when a building or deposit changes. Purely visual: no collision, never picked.
 ## A second, separate layer ("edge cover") places small stones and a few wildflowers where surfaces
 ## meet: along the rim of the ColonyYard soil (read from its mask) and on the borders of grass patches.
+## Rebuilds after a change are queued and done a few rows per frame within FrameBudget (#616), plants first, edge cover
+## once the yard soil is done; the counts and hashes below finish the queue first.
 
 const CHUNK := 16  # cells per chunk side: the unit that is rebuilt when something changes
 const BATCH := 1  # chunks per side of one plant MultiMesh (more would draw more off-screen plants for fewer draw calls)
@@ -130,7 +132,9 @@ var _edge_chunks := {}  # Vector2i batch -> Array of MultiMeshInstance3D
 var _edge_data := {}  # Vector2i chunk -> {"stone"/"blossom" -> PackedFloat32Array}
 var _edge_dirty := {}  # Vector2i batch -> true
 var _edge_items := {}  # Vector2i chunk -> Array of {id, cell, pos}
-var _edge_pending := {}  # Vector2i chunk -> true, rebuilt at the end of the frame
+var _edge_pending := {}  # Vector2i chunk -> true: edge chunks rebuilt once the yard soil is done
+var _plant_pending := {}  # Vector2i chunk -> true: chunks whose plants wait for a rebuild
+var _plant_job := {}  # the chunk being rebuilt row by row (see _chunk_job), {} when none
 var _pebble_mesh: Mesh
 var _pebble_mat: StandardMaterial3D  # matte vertex-colour material so stones never sway in wind
 var _highland_pebble: FastNoiseLite
@@ -185,6 +189,36 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	GameSettings.add_listener(_on_graphics_changed)
 
 
+func _process(_delta: float) -> void:
+	_work_until(FrameBudget.deadline())
+
+
+## Does every queued rebuild now: the yard soil, then plants and edge cover.
+func finish_pending() -> void:
+	if yard != null:
+		yard.rebuild_dirty()
+	_work_until(FrameBudget.NONE)
+
+
+## Rebuilds queued plant chunks row by row, then queued edge chunks once the yard soil is done, until `deadline`.
+func _work_until(deadline: int) -> void:
+	while not (_plant_job.is_empty() and _plant_pending.is_empty()) and not FrameBudget.passed(deadline):
+		if _plant_job.is_empty():
+			var chunk: Vector2i = _plant_pending.keys()[0]
+			_plant_pending.erase(chunk)
+			_plant_job = _chunk_job(chunk)
+		if _step_chunk(_plant_job, deadline):
+			_build_highland_chunk(_plant_job.chunk)
+			_plant_job = {}
+	if yard == null or not yard.is_busy():
+		for chunk: Vector2i in _edge_pending.keys():
+			if FrameBudget.passed(deadline):
+				break
+			_build_edge_chunk(chunk)
+			_edge_pending.erase(chunk)
+	_flush_render()
+
+
 func _exit_tree() -> void:
 	GameSettings.remove_listener(_on_graphics_changed)
 
@@ -198,6 +232,9 @@ func _on_graphics_changed() -> void:
 
 ## Rebuilds the plants, edge cover and highland scatter of every chunk from scratch (for tests: must equal the incremental state).
 func rebuild_all() -> void:
+	_plant_pending.clear()
+	_plant_job = {}
+	_edge_pending.clear()
 	for chunk: Vector2i in _data.keys():
 		_build_chunk(chunk)
 		_build_edge_chunk(chunk)
@@ -207,6 +244,7 @@ func rebuild_all() -> void:
 
 ## Number of plants drawn in total (for tests and the frame cost check).
 func instance_count() -> int:
+	finish_pending()
 	var total := 0
 	for chunk: Vector2i in _chunks:
 		for mmi: MultiMeshInstance3D in _chunks[chunk]:
@@ -228,6 +266,7 @@ func cell_is_open(cell: Vector2i) -> bool:
 
 ## Cells (not instances) that currently hold plants, for tests.
 func planted_cells() -> Dictionary:
+	finish_pending()
 	var out := {}
 	for chunk: Vector2i in _planted:
 		out.merge(_planted[chunk])
@@ -306,17 +345,12 @@ func _refresh_cell(cell: Vector2i) -> void:
 	_queue_edge([cell] as Array[Vector2i])
 
 
-## Rebuilds every chunk touched by `cells` or the margin around them.
+## Queues every chunk touched by `cells` or the margin around them for a rebuild.
 func _refresh_around(cells: Array[Vector2i]) -> void:
-	var todo := {}
 	for c in cells:
 		for dy in [-BLOCK_MARGIN, 0, BLOCK_MARGIN]:
 			for dx in [-BLOCK_MARGIN, 0, BLOCK_MARGIN]:
-				todo[_chunk_of(c + Vector2i(dx, dy))] = true
-	for chunk: Vector2i in todo:
-		_build_chunk(chunk)
-		_build_highland_chunk(chunk)
-	_flush_render()
+				_plant_pending[_chunk_of(c + Vector2i(dx, dy))] = true
 
 
 func _chunk_of(cell: Vector2i) -> Vector2i:
@@ -337,18 +371,35 @@ func _hash01(cell: Vector2i, k: int) -> float:
 
 ## Recomputes the plants of one chunk from the current state of the world and marks its batch for a MultiMesh rebuild.
 func _build_chunk(chunk: Vector2i) -> void:
-	var groups := {}  # kit id -> PackedFloat32Array of instances
+	_step_chunk(_chunk_job(chunk), FrameBudget.NONE)
+
+
+## A plant rebuild of `chunk` that has not started: groups is kit id -> PackedFloat32Array of instances, cells the
+## planted cells, y the next row (from the chunk's top).
+func _chunk_job(chunk: Vector2i) -> Dictionary:
+	return {"chunk": chunk, "y": 0, "groups": {}, "cells": {}}
+
+
+## Scatters the rows of `job` until `deadline`; true once the chunk is done and its batch marked for a MultiMesh rebuild.
+func _step_chunk(job: Dictionary, deadline: int) -> bool:
+	var chunk: Vector2i = job.chunk
+	var groups: Dictionary = job.groups
+	var cells: Dictionary = job.cells
 	var origin := chunk * CHUNK
-	var cells := {}
-	for y in range(origin.y, mini(origin.y + CHUNK, WorldGen.SIZE)):
+	while origin.y + int(job.y) < mini(origin.y + CHUNK, WorldGen.SIZE):
+		if FrameBudget.passed(deadline):
+			return false
+		var y := origin.y + int(job.y)
 		for x in range(origin.x, mini(origin.x + CHUNK, WorldGen.SIZE)):
 			var cell := Vector2i(x, y)
 			if cell_is_open(cell):
 				if _scatter_cell(cell, groups):
 					cells[cell] = true
+		job.y = int(job.y) + 1
 	_data[chunk] = groups
 	_planted[chunk] = cells
 	_dirty[_batch_of(chunk)] = true
+	return true
 
 
 func _batch_of(chunk: Vector2i, size := BATCH) -> Vector2i:
@@ -473,6 +524,7 @@ func _flush_render() -> void:
 
 ## Number of edge cover instances (stones and blossoms), for tests.
 func edge_count(id: String = "") -> int:
+	finish_pending()
 	var total := 0
 	for chunk: Vector2i in _edge_items:
 		for item: Dictionary in _edge_items[chunk]:
@@ -483,6 +535,7 @@ func edge_count(id: String = "") -> int:
 
 ## Every edge cover item of a kind ("stone" or "blossom"): {id, cell, pos} with pos in cell units.
 func edge_items(id: String) -> Array[Dictionary]:
+	finish_pending()
 	var out: Array[Dictionary] = []
 	for chunk: Vector2i in _edge_items:
 		for item: Dictionary in _edge_items[chunk]:
@@ -493,6 +546,7 @@ func edge_items(id: String) -> Array[Dictionary]:
 
 ## A stable hash of all edge cover positions, to compare scatters built in different ways.
 func edge_hash() -> int:
+	finish_pending()
 	var keys: Array = _edge_items.keys()
 	keys.sort()
 	var h := 0
@@ -521,19 +575,6 @@ func _queue_edge(cells: Array[Vector2i]) -> void:
 		for dy in [-EDGE_REACH, 0, EDGE_REACH]:
 			for dx in [-EDGE_REACH, 0, EDGE_REACH]:
 				_edge_pending[_chunk_of(c + Vector2i(dx, dy))] = true
-	_flush_edge.call_deferred()
-
-
-## Rebuilds the queued edge chunks once the yard has caught up with the building changes.
-func _flush_edge() -> void:
-	if _edge_pending.is_empty():
-		return
-	if yard != null:
-		yard.rebuild_dirty()
-	for chunk: Vector2i in _edge_pending:
-		_build_edge_chunk(chunk)
-	_edge_pending.clear()
-	_flush_render()
 
 
 ## Trails and rims move with the buildings, so any chunk under a rebuilt soil tile reads new soil.
@@ -544,8 +585,6 @@ func _on_yard_tiles_rebuilt(rects: Array[Rect2i]) -> void:
 			_edge_pending[_chunk_of(cell)] = true
 		for cell: Vector2i in [Vector2i(r.position.x, r.end.y - 1), Vector2i(r.end.x - 1, r.position.y)]:
 			_edge_pending[_chunk_of(cell)] = true
-	if not _edge_pending.is_empty():
-		_flush_edge.call_deferred()
 
 
 func _soil(cell: Vector2i) -> float:
@@ -644,6 +683,7 @@ func highland_cell_open(cell: Vector2i) -> bool:
 
 ## Number of highland pebbles, stones or flora instances (empty `id` counts all).
 func highland_count(id: String = "") -> int:
+	finish_pending()
 	var total := 0
 	for chunk: Vector2i in _highland_items:
 		for item: Dictionary in _highland_items[chunk]:
@@ -654,6 +694,7 @@ func highland_count(id: String = "") -> int:
 
 ## Every highland scatter item of a kind (or all when `id` is empty): {id, cell, pos} in cell units.
 func highland_items(id: String = "") -> Array[Dictionary]:
+	finish_pending()
 	var out: Array[Dictionary] = []
 	for chunk: Vector2i in _highland_items:
 		for item: Dictionary in _highland_items[chunk]:
@@ -664,6 +705,7 @@ func highland_items(id: String = "") -> Array[Dictionary]:
 
 ## A stable hash of all highland pebble and flora positions, for determinism and rebuild checks.
 func highland_hash() -> int:
+	finish_pending()
 	var keys: Array = _highland_items.keys()
 	keys.sort()
 	var h := 0

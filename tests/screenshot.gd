@@ -277,6 +277,7 @@ func _ready() -> void:
 	_apply_zoom(cam, float(args.get("zoom", "1.25")))
 	if args.has("weather"):  # weather=<event id> [weather_at=<hours after its start, negative = before>]
 		_set_weather(args.weather, float(args.get("weather_at", "4")))
+	main.meadow.finish_pending()  # the buildings staged above get their soil and cover now, not over the next frames
 	var frame_total := 0.0
 	var frame_n := 0
 	var frames := int(args.get("frames", "90"))
