@@ -47,9 +47,107 @@ func _test_menus() -> void:
 		"settings opens on VIDEO tab with 4 tabs")
 	check(video_tab.visible and not audio_tab.visible and not controls_tab.visible and not gameplay_tab.visible,
 		"VIDEO tab is visible and other tabs are hidden initially")
+	# #569 AC1: VIDEO tab lists no gameplay/HUD toggles; the four moved toggles appear in GAMEPLAY with unchanged behaviour.
+	var moved_toggles: Array[String] = ["SHOW FPS (F3)", "ALWAYS SHOW NAMES", "FLOATING NUMBERS", "MACHINE LAMPS"]
 	var video_labels := video_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
-	for want: String in ["FULLSCREEN", "V-SYNC", "SHOW FPS (F3)", "ALWAYS SHOW NAMES", "FLOATING NUMBERS", "MACHINE LAMPS"]:
-		check(want in video_labels, "VIDEO tab has toggle: " + want)
+	for want: String in ["FULLSCREEN", "V-SYNC"]:
+		check(want in video_labels, "VIDEO tab has display toggle: " + want)
+	for moved: String in moved_toggles:
+		check(moved not in video_labels, "VIDEO tab does not list gameplay/HUD toggle: " + moved)
+	# #569 AC2: VIDEO has resolution selector, shadow quality, anti-aliasing mode, and one control per GameSettings rendering option.
+	var expected_video_controls: Array[String] = [
+		"ResolutionOption", "UiScaleSlider", "GraphicsPresetOption",
+		"ShadowAtlasOption", "ShadowFilterOption", "ShadowModeOption",
+		"Msaa3DOption", "ScreenSpaceAAOption", "TaaToggle",
+		"RenderScaleSlider", "ScalingModeOption", "AnisoOption",
+		"SsaoToggle", "SsaoQualityOption", "SsilToggle", "SdfgiToggle", "SsrToggle",
+		"VolumetricFogOption", "ScatterDensitySlider", "ParticleDensitySlider", "FpsCapOption",
+	]
+	var missing_video_controls: Array[String] = []
+	for cname: String in expected_video_controls:
+		if video_tab.find_child(cname, true, false) == null:
+			missing_video_controls.append(cname)
+	check(missing_video_controls.is_empty(), "VIDEO tab exposes resolution, shadows, AA, preset, UI scale and all GameSettings rendering controls (missing=%s)" % [missing_video_controls])
+	# #569 AC3: Changing any control sets graphics_preset to Custom, as the presets do today.
+	var saved_preset := GameSettings.graphics_preset
+	var saved_res := GameSettings.resolution
+	var graphics_controls: Array[String] = [
+		"ResolutionOption",
+		"ShadowAtlasOption", "ShadowFilterOption", "ShadowModeOption",
+		"Msaa3DOption", "ScreenSpaceAAOption", "TaaToggle",
+		"RenderScaleSlider", "ScalingModeOption", "AnisoOption",
+		"SsaoToggle", "SsaoQualityOption", "SsilToggle", "SdfgiToggle", "SsrToggle",
+		"VolumetricFogOption", "ScatterDensitySlider", "ParticleDensitySlider", "FpsCapOption",
+	]
+	var custom_failed: Array[String] = []
+	for cname: String in graphics_controls:
+		GameSettings.apply_graphics_preset("High", false, false)
+		menu._settings_panel._sync_graphics_ui()
+		var ctrl_node := video_tab.find_child(cname, true, false)
+		if ctrl_node is OptionButton:
+			var ob := ctrl_node as OptionButton
+			var next_idx := (ob.selected + 1) % ob.item_count
+			ob.select(next_idx)
+			ob.item_selected.emit(next_idx)
+		elif ctrl_node is CheckButton:
+			var cb := ctrl_node as CheckButton
+			cb.button_pressed = not cb.button_pressed
+		elif ctrl_node is HSlider:
+			var sl := ctrl_node as HSlider
+			sl.value = sl.min_value if is_equal_approx(sl.value, sl.max_value) else sl.max_value
+		if GameSettings.graphics_preset != GameSettings.PRESET_CUSTOM:
+			custom_failed.append(cname)
+	GameSettings.resolution = saved_res
+	GameSettings.apply_graphics_preset(saved_preset if GameSettings.GRAPHICS_PRESETS.has(saved_preset) else GameSettings.DEFAULT_PRESET, true, false)
+	menu._settings_panel._sync_graphics_ui()
+	check(custom_failed.is_empty(), "changing any control sets graphics_preset to Custom (failed=%s)" % [custom_failed])
+	var ui_scale_slider: HSlider = video_tab.find_child("UiScaleSlider", true, false)
+	var ui_scale_label: Label = video_tab.find_child("UiScaleSliderValue", true, false)
+	var steps_ok := ui_scale_slider != null and is_equal_approx(ui_scale_slider.min_value, 0.8) and is_equal_approx(ui_scale_slider.max_value, 1.5) and is_equal_approx(ui_scale_slider.step, 0.1)
+	if steps_ok:
+		var saved_ui_scale := GameSettings.ui_scale
+		for pct in [80, 90, 100, 110, 120, 130, 140, 150]:
+			var target := float(pct) / 100.0
+			ui_scale_slider.value = target
+			steps_ok = steps_ok and is_equal_approx(GameSettings.ui_scale, target) and ui_scale_label != null and ui_scale_label.text == "%d%%" % pct
+		GameSettings.ui_scale = saved_ui_scale
+		GameSettings.apply()
+	check(steps_ok, "UI scale slider selects 80% to 150% in 10% steps")
+	var saved_clamp_scale := GameSettings.ui_scale
+	GameSettings.ui_scale = 0.5
+	var low_clamped := GameSettings.ui_scale
+	GameSettings.ui_scale = 2.0
+	var high_clamped := GameSettings.ui_scale
+	GameSettings.ui_scale = 1.23
+	var mid_snapped := GameSettings.ui_scale
+	GameSettings.ui_scale = saved_clamp_scale
+	GameSettings.apply()
+	check(is_equal_approx(low_clamped, 0.8) and is_equal_approx(high_clamped, 1.5) and is_equal_approx(mid_snapped, 1.2)
+		and is_equal_approx(GameSettings.clamp_ui_scale(0.1), 0.8) and is_equal_approx(GameSettings.clamp_ui_scale(3.0), 1.5),
+		"UI scale clamps to 80%-150% and snaps to 10% steps")
+	var hint_opt: OptionButton = video_tab.find_child("HintTextSizeOption", true, false)
+	var hint_items: Array[String] = []
+	if hint_opt != null:
+		for i in hint_opt.item_count:
+			hint_items.append(String(hint_opt.get_item_metadata(i)))
+	var hint_ok := hint_opt != null and hint_items == ["small", "normal", "large"]
+	if hint_ok:
+		var saved_hint_size := GameSettings.hint_text_size
+		var overlay := GoalOverlay.new()
+		var sizes: Array[int] = []
+		for i in hint_opt.item_count:
+			hint_opt.select(i)
+			hint_opt.item_selected.emit(i)
+			hint_ok = hint_ok and GameSettings.hint_text_size == hint_items[i] and overlay.hint_font_size() == int(GameSettings.HINT_TEXT_PX[hint_items[i]])
+			sizes.append(overlay.hint_font_size())
+		hint_ok = hint_ok and sizes[0] < sizes[1] and sizes[1] < sizes[2]
+		GameSettings.hint_text_size = "huge"
+		hint_ok = hint_ok and GameSettings.hint_text_size == GameSettings.HINT_TEXT_NORMAL
+		overlay.free()
+		GameSettings.hint_text_size = saved_hint_size
+		GameSettings.apply()
+		GameSettings.save()
+	check(hint_ok, "Settings offers hint text size small, normal and large, and the hint line follows the choice")
 	menu.select_settings_tab(1)
 	check(menu.settings_tab_index() == 1 and audio_tab.visible, "switching to AUDIO tab shows AUDIO page")
 	var sliders := audio_tab.find_children("*", "HSlider", true, false).map(func(c: Node) -> String: return c.name)
@@ -83,9 +181,42 @@ func _test_menus() -> void:
 	menu._settings_panel.tab_buttons[1].gui_input.emit(ev_left)
 	check(menu.settings_tab_index() == 0, "Left arrow moves back from AUDIO to VIDEO tab")
 	menu.select_settings_tab(3)
-	var gp_cbs := gameplay_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
-	check(gameplay_tab.visible and "ADJACENT HAND-OFF" in gp_cbs and "CHATTER" in gp_cbs and "SEASONS" in gp_cbs and gp_cbs.size() == 3 + Alerts.ALERTS.size(),
-		"GAMEPLAY tab has ADJACENT HAND-OFF, CHATTER, SEASONS, and alert filters")
+	var gp_cb_nodes := gameplay_tab.find_children("*", "CheckButton", true, false)
+	var gp_cbs := gp_cb_nodes.map(func(c: Node) -> String: return (c as CheckButton).text)
+	check(gameplay_tab.visible and "ADJACENT HAND-OFF" in gp_cbs and "CHATTER" in gp_cbs and "SEASONS" in gp_cbs
+		and "SHOW FPS (F3)" in gp_cbs and "ALWAYS SHOW NAMES" in gp_cbs and "FLOATING NUMBERS" in gp_cbs and "MACHINE LAMPS" in gp_cbs
+		and gp_cbs.size() == 7 + Alerts.ALERTS.size(),
+		"GAMEPLAY tab has ADJACENT HAND-OFF, CHATTER, SEASONS, the 4 moved toggles, and alert filters")
+	# Verify toggling each moved control in GAMEPLAY updates GameSettings directly (#569 AC1)
+	var saved_moved := {
+		"show_fps": GameSettings.show_fps, "always_names": GameSettings.always_names,
+		"floating_numbers": GameSettings.floating_numbers, "machine_lamps": GameSettings.machine_lamps,
+	}
+	var moved_map := {
+		"SHOW FPS (F3)": "show_fps", "ALWAYS SHOW NAMES": "always_names",
+		"FLOATING NUMBERS": "floating_numbers", "MACHINE LAMPS": "machine_lamps",
+	}
+	var moved_ok := true
+	for cb_node: Node in gp_cb_nodes:
+		var cb := cb_node as CheckButton
+		if moved_map.has(cb.text):
+			var before_val := cb.button_pressed
+			cb.button_pressed = not before_val
+			var key: String = moved_map[cb.text]
+			var actual_val := false
+			match key:
+				"show_fps": actual_val = GameSettings.show_fps
+				"always_names": actual_val = GameSettings.always_names
+				"floating_numbers": actual_val = GameSettings.floating_numbers
+				"machine_lamps": actual_val = GameSettings.machine_lamps
+			moved_ok = moved_ok and actual_val == (not before_val)
+			cb.button_pressed = before_val
+	GameSettings.show_fps = saved_moved.show_fps
+	GameSettings.always_names = saved_moved.always_names
+	GameSettings.floating_numbers = saved_moved.floating_numbers
+	GameSettings.machine_lamps = saved_moved.machine_lamps
+	GameSettings.save()
+	check(moved_ok, "the 4 moved toggles in GAMEPLAY update GameSettings with unchanged behaviour")
 	# Focus updates helper description
 	var desc_lbl: Label = menu._panel.find_child("SettingsDescLabel", true, false)
 	var first_cb := video_tab.find_children("*", "CheckButton", true, false)[0] as Control
@@ -96,21 +227,61 @@ func _test_menus() -> void:
 		"master": GameSettings.master_volume, "music": GameSettings.music_volume,
 		"ambience": GameSettings.ambience_volume, "sfx": GameSettings.sfx_volume,
 		"fullscreen": GameSettings.fullscreen, "vsync": GameSettings.vsync,
+		"resolution": GameSettings.resolution,
 		"always_names": GameSettings.always_names, "show_fps": GameSettings.show_fps,
 		"floating_numbers": GameSettings.floating_numbers, "machine_lamps": GameSettings.machine_lamps,
+		"hint_text_size": GameSettings.hint_text_size,
 		"muted_alerts": GameSettings.muted_alerts.duplicate(), "alert_chime": GameSettings.alert_chime,
 		"adjacent_handoff": GameSettings.adjacent_handoff, "seasons": GameSettings.seasons,
+		"ui_scale": GameSettings.ui_scale,
+		"pinned_recipes": GameSettings.pinned_recipes.duplicate(),
 	}
+	# #569 AC4: Existing saved settings (without display/resolution) load unchanged; resolution persists.
+	var legacy_cfg := ConfigFile.new()
+	legacy_cfg.set_value("audio", "master_volume", 0.45)
+	legacy_cfg.set_value("display", "fullscreen", false)
+	legacy_cfg.set_value("display", "vsync", false)
+	legacy_cfg.set_value("ui", "show_fps", true)
+	legacy_cfg.set_value("ui", "always_names", true)
+	legacy_cfg.set_value("ui", "floating_numbers", false)
+	legacy_cfg.set_value("ui", "machine_lamps", false)
+	legacy_cfg.set_value("graphics", "preset", "Medium")
+	legacy_cfg.set_value("graphics", "shadow_atlas_size", 2048)
+	legacy_cfg.save(GameSettings.path)
+	GameSettings.resolution = Vector2i(1280, 720)
+	GameSettings.load_and_apply()
+	var legacy_ok := (
+		is_equal_approx(GameSettings.master_volume, 0.45)
+		and not GameSettings.fullscreen
+		and not GameSettings.vsync
+		and GameSettings.show_fps
+		and GameSettings.always_names
+		and not GameSettings.floating_numbers
+		and not GameSettings.machine_lamps
+		and GameSettings.graphics_preset == "Medium"
+		and GameSettings.shadow_atlas_size == 2048
+		and GameSettings.resolution == Vector2i(1280, 720)
+	)
+	GameSettings.resolution = Vector2i(1920, 1080)
+	GameSettings.save()
+	GameSettings.resolution = Vector2i(1280, 720)
+	GameSettings.load_and_apply()
+	legacy_ok = legacy_ok and GameSettings.resolution == Vector2i(1920, 1080)
+	check(legacy_ok, "existing saved settings load unchanged and resolution persists (#569)")
 	GameSettings.master_volume = 0.25
 	GameSettings.music_volume = 0.25
 	GameSettings.ambience_volume = 0.25
 	GameSettings.sfx_volume = 0.25
 	GameSettings.fullscreen = false
 	GameSettings.vsync = false
+	GameSettings.resolution = Vector2i(1280, 720)
 	GameSettings.always_names = true
 	GameSettings.show_fps = true
 	GameSettings.floating_numbers = false
 	GameSettings.machine_lamps = false
+	GameSettings.ui_scale = 1.4
+	GameSettings.hint_text_size = GameSettings.HINT_TEXT_LARGE
+	GameSettings.pinned_recipes = ["iron_ingot"]
 	GameSettings.muted_alerts = ["low_power"]
 	GameSettings.alert_chime = true
 	GameSettings.adjacent_handoff = false
@@ -122,29 +293,38 @@ func _test_menus() -> void:
 		and is_equal_approx(GameSettings.sfx_volume, 0.8)
 		and GameSettings.fullscreen
 		and GameSettings.vsync
+		and GameSettings.resolution == GameSettings.DEFAULT_RESOLUTION
 		and not GameSettings.always_names
 		and not GameSettings.show_fps
 		and GameSettings.floating_numbers
 		and GameSettings.machine_lamps
+		and is_equal_approx(GameSettings.ui_scale, GameSettings.UI_SCALE_DEFAULT)
+		and GameSettings.pinned_recipes.is_empty()
+		and GameSettings.hint_text_size == GameSettings.HINT_TEXT_DEFAULT
 		and GameSettings.muted_alerts.is_empty()
 		and not GameSettings.alert_chime
 		and GameSettings.adjacent_handoff
 	)
-	check(reset_ok, "reset_defaults restores all 13 player-facing settings")
+	check(reset_ok, "reset_defaults restores all 17 player-facing settings")
 	GameSettings.master_volume = snap.master
 	GameSettings.music_volume = snap.music
 	GameSettings.ambience_volume = snap.ambience
 	GameSettings.sfx_volume = snap.sfx
 	GameSettings.fullscreen = snap.fullscreen
 	GameSettings.vsync = snap.vsync
+	GameSettings.resolution = snap.resolution
 	GameSettings.always_names = snap.always_names
 	GameSettings.show_fps = snap.show_fps
 	GameSettings.floating_numbers = snap.floating_numbers
 	GameSettings.machine_lamps = snap.machine_lamps
+	GameSettings.ui_scale = snap.ui_scale
+	GameSettings.hint_text_size = snap.hint_text_size
+	GameSettings.pinned_recipes = snap.pinned_recipes
 	GameSettings.muted_alerts = snap.muted_alerts
 	GameSettings.alert_chime = snap.alert_chime
 	GameSettings.adjacent_handoff = snap.adjacent_handoff
 	GameSettings.seasons = snap.seasons
+	GameSettings.apply()
 	GameSettings.save()
 	# Verify PauseMenu opens the same shared SettingsPanel
 	var pm := PauseMenu.new()
@@ -193,3 +373,32 @@ func _test_menus() -> void:
 	game.queue_free()
 	await get_tree().process_frame
 	GameSession.character_ids.clear()
+
+	# #379: Game options screen between character select and game
+	print("Game options (#379)")
+	var prev_rules: Dictionary = GameSession.rules.duplicate(true)
+	var prev_seed: int = GameSession.world_seed
+	var opts: Control = load("res://scenes/menu/game_options.tscn").instantiate()
+	add_child(opts)
+	await get_tree().process_frame
+	var all_descs_ok := true
+	for pid: String in GameRules.preset_ids():
+		var desc_node: Label = opts.preset_descriptions.get(pid)
+		var expected_desc: String = str(GameRules.preset(pid)["description"])
+		if desc_node == null or not desc_node.visible or desc_node.text != expected_desc:
+			all_descs_ok = false
+	check(all_descs_ok and opts.seed_input is LineEdit and opts.seed_input.visible and opts.back_button is NeonButton and opts.CHARACTER_SELECT == "res://scenes/menu/character_select.tscn",
+		"options screen shows a description per preset, the seed field, and Back targets character select (#379)")
+	opts.select_preset("challenge")
+	opts.seed_input.text = "42"
+	opts.apply_to_session()
+	check(GameSession.rules["id"] == "challenge" and GameSession.world_seed == 42,
+		"options screen applies selected preset and world seed to GameSession (#379)")
+	opts.wildlife_toggle.button_pressed = true
+	opts._on_wildlife_toggled(true)
+	check(opts.wildlife_toggle.disabled and not GameRules.wildlife_enabled(GameSession.rules) and not GameRules.WILDLIFE_SUPPORTED,
+		"wildlife richness is a guarded no-op until #163 unblocks (#379)")
+	opts.queue_free()
+	await get_tree().process_frame
+	GameSession.rules = prev_rules
+	GameSession.world_seed = prev_seed

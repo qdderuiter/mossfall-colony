@@ -96,10 +96,17 @@ const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
 const SPLIT_ORE := 4  # ore carried beside it
 const COOP_FAR_SPAN := 1.3  # coop=far: player 2 stands this many times the camera's widest span from player 1
 var args := {}
+var _demo_battery: Building
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_demo_battery):
+		_demo_battery.free()
 
 
 func _ready() -> void:
 	SaveSystem.dir = "user://screenshot_saves"  # a capture past midnight autosaves: keep the real saves safe
+	GameSettings.path = "user://screenshot_settings.cfg"  # never touch the real user://settings.cfg
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() == 2:
@@ -121,6 +128,17 @@ func _ready() -> void:
 		_demo_coop(main, str(args.coop))
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
+	if args.has("hint_size"):
+		GameSettings.hint_text_size = String(args.hint_size)
+	if args.has("pins"):  # pins=iron_plate,glass,circuit: pin recipes for the HUD checklist (#392)
+		var pin_ids: Array[String] = []
+		for pid: String in String(args.pins).split(",", false):
+			pin_ids.append(pid.strip_edges())
+		GameSettings.set_pinned_recipes(pin_ids, false)
+		if main.hud != null and main.hud.pinned_panel != null:
+			main.hud.pinned_panel.refresh()
+	if args.has("hint_size"):
+		GameSettings.hint_text_size = String(args.hint_size)
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
 		for mi in ModelLoader.mesh_instances(main):
 			mi.material_overlay = null
@@ -300,6 +318,14 @@ func _ready() -> void:
 		GameClock.pause_for_event(str(args.pause_banner).replace("_", " "))
 		await get_tree().process_frame
 		await get_tree().process_frame
+	if args.has("speed"):  # speed=<0|1|2|3> sets GameClock speed index for speed chip captures (#384)
+		GameClock.set_speed_index(int(args.speed))
+		if main.hud != null:
+			main.hud._speed_pulse_t = 0.0
+		await get_tree().process_frame
+		await get_tree().process_frame
+	if args.get("alerts_demo", "0") == "1":  # alerts_demo=1 shows warn/info alerts and short/low-battery/unlinked power (#383)
+		await _demo_alerts_and_power(main)
 	var out_path: String = args.get("out", "/tmp/shot.png")
 	var frame_ms := frame_total / maxi(frame_n, 1)
 	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)
@@ -311,8 +337,65 @@ func _ready() -> void:
 			cam.snap_to_target()
 			for i in ZOOM_SETTLE_FRAMES:
 				await get_tree().process_frame
+			if args.get("alerts_demo", "0") == "1":
+				_pin_demo_power(main.world, main.hud.top_bar, main.hud._forecast_chip)
 			await _capture_variants(main, _variant_path(out_path, "z" + z), frame_ms)
 	get_tree().quit()
+
+
+## Stages warn + info alerts (full drill, idle smelter, full crate) and short / low-battery / unlinked power (#383).
+func _demo_alerts_and_power(main: Node) -> void:
+	var world: World = main.world
+	GameClock.set_speed_index(0)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "":
+			var drill := world.place_building("drill", c) as Drill
+			drill.storage.add(drill.item_id(), Drill.CAPACITY)
+			break
+	var sm := world.find_building("smelter") as Machine
+	if sm != null:
+		sm.set_recipe("iron_plate")
+		sm.inputs.clear()
+	var crate := world.find_building("crate")
+	if crate != null:
+		for slot in crate.storage.slots.size():
+			crate.storage.add("iron_ore", Inventory.STACK_MAX)
+	var strip: AlertStrip = main.hud.alert_strip
+	strip.set_process(false)
+	strip.world = world
+	strip.board.update(world, GameClock.elapsed)
+	strip.board.update(world, GameClock.elapsed + 2.0)  # clear machine_idle cooldown
+	strip.shown = strip.board.shown()
+	var rows := (strip.shown.rows as Array).size() + (1 if strip.shown.more > 0 else 0)
+	strip.size = Vector2(AlertStrip.ICON, rows * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP if rows > 0 else 0.0)
+	strip.queue_redraw()
+	main.hud.set_process(false)
+	_pin_demo_power(world, main.hud.top_bar, main.hud._forecast_chip)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _pin_demo_power(world: World, top_bar: TopBar, forecast_chip: Control = null) -> void:
+	world.power.supply = 4.0
+	world.power.demand = 20.0
+	world.power.ratio = 0.2
+	world.power.capacity = 600.0
+	world.power.unlinked = 2
+	var demo := PowerGrid.new()
+	demo.supply = 4.0
+	demo.demand = 20.0
+	demo.ratio = 0.2
+	demo.capacity = 600.0
+	demo.unlinked = 2
+	if not is_instance_valid(_demo_battery):
+		_demo_battery = load("res://scripts/buildings/battery.gd").new()
+	_demo_battery.charge = 60.0  # 10%, below TopBar.LOW_BATTERY (0.2)
+	demo._batteries.append(_demo_battery)
+	top_bar.grid = demo
+	top_bar.set_process(false)
+	top_bar._process(0.0)
+	if forecast_chip != null:
+		forecast_chip.position = Vector2(top_bar.position.x + top_bar.size.x + 8.0, TopBar.TOP + 1.0)
 
 
 ## Picks every wild plant within a screen of player 1, to show the bare versions.

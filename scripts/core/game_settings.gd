@@ -2,6 +2,7 @@ class_name GameSettings
 ## Player settings, saved to user://settings.cfg and applied on startup.
 
 const PATH := "user://settings.cfg"
+const MAX_PINNED_RECIPES := 3
 const BUS_MASTER := "Master"
 const BUS_MUSIC := "Music"
 const BUS_AMBIENCE := "Ambience"
@@ -19,8 +20,31 @@ const VOLUMETRIC_FOG_WEATHER := 1
 const VOLUMETRIC_FOG_ON := 2
 const RENDER_SCALE_MIN := 0.5
 const RENDER_SCALE_MAX := 1.0
+const DEFAULT_RESOLUTION := Vector2i(1600, 900)
+const RESOLUTIONS: Array[Vector2i] = [
+	Vector2i(1280, 720),
+	Vector2i(1366, 768),
+	Vector2i(1600, 900),
+	Vector2i(1920, 1080),
+	Vector2i(2560, 1440),
+	Vector2i(3840, 2160),
+]
+const UI_SCALE_MIN := 0.8
+const UI_SCALE_MAX := 1.5
+const UI_SCALE_STEP := 0.1
+const UI_SCALE_DEFAULT := 1.0
 const DENSITY_MIN := 0.2
 const DENSITY_MAX := 1.0
+const HINT_TEXT_SMALL := "small"
+const HINT_TEXT_NORMAL := "normal"
+const HINT_TEXT_LARGE := "large"
+const HINT_TEXT_DEFAULT := HINT_TEXT_NORMAL
+const HINT_TEXT_ORDER: Array[String] = [HINT_TEXT_SMALL, HINT_TEXT_NORMAL, HINT_TEXT_LARGE]
+const HINT_TEXT_PX: Dictionary = {
+	HINT_TEXT_SMALL: 11,
+	HINT_TEXT_NORMAL: 13,
+	HINT_TEXT_LARGE: 17,
+}
 
 const GRAPHICS_PRESETS: Dictionary = {
 	"Low": {
@@ -105,19 +129,39 @@ const GRAPHICS_PRESETS: Dictionary = {
 	},
 }
 
+static var path: String = PATH  # overridden by tests so real settings.cfg is never touched
 static var master_volume: float = 0.8
 static var music_volume: float = 0.7
 static var ambience_volume: float = 0.8
 static var sfx_volume: float = 0.8
 static var fullscreen: bool = true
 static var vsync: bool = true
+static var resolution: Vector2i = DEFAULT_RESOLUTION:
+	set(value):
+		resolution = value if (value.x >= 640 and value.y >= 360) else DEFAULT_RESOLUTION
 static var always_names: bool = false  # keep name tags of everything near the camera on screen (key N)
 static var show_fps: bool = false  # F3 FPS and frame-time readout
 static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
 static var machine_lamps: bool = true  # show status lamps above nearby machines
 static var chatter: bool = true  # show small speech bubbles above nearby settlers
+static var pinned_recipes: Array[String] = []  # up to MAX_PINNED_RECIPES recipe ids pinned to the HUD checklist
+static var ui_scale: float = UI_SCALE_DEFAULT:
+	set(value):
+		ui_scale = clamp_ui_scale(value)
+static var hint_text_size: String = HINT_TEXT_DEFAULT:  # small, normal, or large HUD hint line
+	set(value):
+		hint_text_size = normalize_hint_text_size(value)
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
+const AUTO_PAUSE_STORM := "storm_warning"
+const AUTO_PAUSE_ARRIVAL := "arrival"
+const AUTO_PAUSE_GOAL := "goal"
+const AUTO_PAUSE_ALERT := "alert"
+
+static var auto_pause_storm_warning := false  # pause once when a storm warning starts
+static var auto_pause_arrival := false  # pause once when a settler visitor arrives
+static var auto_pause_goal := false  # pause once when a colony goal completes
+static var auto_pause_alert := false  # pause once when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
 static var seasons := true  # four seasons of 8 days (see Seasons); off keeps the lush look all year
 static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
@@ -287,6 +331,33 @@ static func apply_to_viewport(vp: Viewport) -> void:
 	vp.anisotropic_filtering_level = anisotropic_filtering as Viewport.AnisotropicFiltering
 
 
+## Clamps a UI scale factor to [UI_SCALE_MIN, UI_SCALE_MAX] (80%..150%) in 10% steps.
+static func clamp_ui_scale(value: float) -> float:
+	return snappedf(clampf(value, UI_SCALE_MIN, UI_SCALE_MAX), UI_SCALE_STEP)
+
+
+## Applies `ui_scale` to `vp` (or the SceneTree root window when null).
+static func apply_ui_scale(vp: Viewport = null) -> void:
+	var target := vp
+	if target == null:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null:
+			target = tree.root
+	if target is Window:
+		(target as Window).content_scale_factor = clamp_ui_scale(ui_scale)
+
+
+## Normalizes a hint text size key to one of `small`, `normal`, or `large`.
+static func normalize_hint_text_size(value: String) -> String:
+	var low := value.to_lower()
+	return low if low in HINT_TEXT_ORDER else HINT_TEXT_DEFAULT
+
+
+## Returns the pixel font size for the HUD hint line matching `hint_text_size`.
+static func hint_font_px() -> int:
+	return int(HINT_TEXT_PX.get(normalize_hint_text_size(hint_text_size), int(HINT_TEXT_PX[HINT_TEXT_DEFAULT])))
+
+
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
 static func ensure_buses() -> void:
 	for i in range(1, AUDIO_BUSES.size()):
@@ -297,6 +368,21 @@ static func ensure_buses() -> void:
 			idx = AudioServer.bus_count - 1
 			AudioServer.set_bus_name(idx, bus_name)
 		AudioServer.set_bus_send(idx, BUS_MASTER)
+
+
+## Returns true if auto-pause is enabled for `trigger` (`storm_warning`, `arrival`, `goal`, `alert`).
+static func auto_pause_enabled(trigger: String) -> bool:
+	match trigger:
+		AUTO_PAUSE_STORM:
+			return auto_pause_storm_warning
+		AUTO_PAUSE_ARRIVAL:
+			return auto_pause_arrival
+		AUTO_PAUSE_GOAL:
+			return auto_pause_goal
+		AUTO_PAUSE_ALERT:
+			return auto_pause_alert
+		_:
+			return false
 
 
 static func _apply_bus(bus_name: String, linear: float) -> void:
@@ -310,22 +396,32 @@ static func _apply_bus(bus_name: String, linear: float) -> void:
 
 static func load_and_apply() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) == OK:
+	if cfg.load(path) == OK:
 		master_volume = clampf(float(cfg.get_value("audio", "master_volume", master_volume)), 0.0, 1.0)
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 		ambience_volume = clampf(float(cfg.get_value("audio", "ambience_volume", ambience_volume)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 1.0)
 		fullscreen = bool(cfg.get_value("display", "fullscreen", fullscreen))
 		vsync = bool(cfg.get_value("display", "vsync", vsync))
+		var saved_res: Variant = cfg.get_value("display", "resolution", resolution)
+		if saved_res is Vector2i:
+			resolution = saved_res as Vector2i
 		always_names = bool(cfg.get_value("ui", "always_names", always_names))
 		show_fps = bool(cfg.get_value("ui", "show_fps", show_fps))
 		floating_numbers = bool(cfg.get_value("ui", "floating_numbers", floating_numbers))
 		machine_lamps = bool(cfg.get_value("ui", "machine_lamps", machine_lamps))
 		chatter = bool(cfg.get_value("ui", "chatter", chatter))
+		set_pinned_recipes(_packed_to_strings(cfg.get_value("ui", "pinned_recipes", PackedStringArray())), false)
+		ui_scale = float(cfg.get_value("ui", "ui_scale", ui_scale))
+		hint_text_size = String(cfg.get_value("ui", "hint_text_size", hint_text_size))
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
 		alert_chime = bool(cfg.get_value("alerts", "chime", alert_chime))
+		auto_pause_storm_warning = bool(cfg.get_value("auto_pause", "storm_warning", auto_pause_storm_warning))
+		auto_pause_arrival = bool(cfg.get_value("auto_pause", "arrival", auto_pause_arrival))
+		auto_pause_goal = bool(cfg.get_value("auto_pause", "goal", auto_pause_goal))
+		auto_pause_alert = bool(cfg.get_value("auto_pause", "alert", auto_pause_alert))
 		adjacent_handoff = bool(cfg.get_value("game", "adjacent_handoff", adjacent_handoff))
 		seasons = bool(cfg.get_value("game", "seasons", seasons))
 		buildings_placed = int(cfg.get_value("game", "buildings_placed", buildings_placed))
@@ -361,12 +457,15 @@ static func apply() -> void:
 	_apply_bus(BUS_AMBIENCE, ambience_volume)
 	_apply_bus(BUS_SFX, sfx_volume)
 	Engine.max_fps = maxi(0, fps_cap)
+	apply_ui_scale()
 	if DisplayServer.get_name() == "headless":
 		_notify_listeners()
 		return
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
+	if not fullscreen and DisplayServer.window_get_size() != resolution:
+		DisplayServer.window_set_size(resolution)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	RenderingServer.directional_shadow_atlas_set_size(shadow_atlas_size, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(shadow_filter_quality as RenderingServer.ShadowQuality)
@@ -383,13 +482,21 @@ static func save() -> void:
 	cfg.set_value("audio", "sfx_volume", clampf(sfx_volume, 0.0, 1.0))
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("display", "vsync", vsync)
+	cfg.set_value("display", "resolution", resolution)
 	cfg.set_value("ui", "always_names", always_names)
 	cfg.set_value("ui", "show_fps", show_fps)
 	cfg.set_value("ui", "floating_numbers", floating_numbers)
 	cfg.set_value("ui", "machine_lamps", machine_lamps)
 	cfg.set_value("ui", "chatter", chatter)
+	cfg.set_value("ui", "pinned_recipes", PackedStringArray(pinned_recipes))
+	cfg.set_value("ui", "ui_scale", clamp_ui_scale(ui_scale))
+	cfg.set_value("ui", "hint_text_size", normalize_hint_text_size(hint_text_size))
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
+	cfg.set_value("auto_pause", "storm_warning", auto_pause_storm_warning)
+	cfg.set_value("auto_pause", "arrival", auto_pause_arrival)
+	cfg.set_value("auto_pause", "goal", auto_pause_goal)
+	cfg.set_value("auto_pause", "alert", auto_pause_alert)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
 	cfg.set_value("game", "seasons", seasons)
 	cfg.set_value("game", "buildings_placed", buildings_placed)
@@ -415,7 +522,55 @@ static func save() -> void:
 	cfg.set_value("graphics", "scatter_density", scatter_density)
 	cfg.set_value("graphics", "particle_density", particle_density)
 	cfg.set_value("graphics", "fps_cap", fps_cap)
-	cfg.save(PATH)
+	cfg.save(path)
+
+
+## True when `id` is currently in the pinned recipe checklist.
+static func is_recipe_pinned(id: String) -> bool:
+	return id in pinned_recipes
+
+
+## Toggles `id` in `pinned_recipes` (capped at MAX_PINNED_RECIPES).
+## Returns true when toggled, false when the cap prevented adding a new pin.
+static func toggle_pinned_recipe(id: String, should_save := true) -> bool:
+	if id == "":
+		return false
+	if id in pinned_recipes:
+		pinned_recipes.erase(id)
+		if should_save:
+			save()
+		return true
+	if pinned_recipes.size() >= MAX_PINNED_RECIPES:
+		return false
+	pinned_recipes.append(id)
+	if should_save:
+		save()
+	return true
+
+
+## Replaces `pinned_recipes` with a deduplicated slice of at most MAX_PINNED_RECIPES ids.
+static func set_pinned_recipes(ids: Array[String], should_save := true) -> void:
+	var next: Array[String] = []
+	for id: String in ids:
+		if id == "" or id in next:
+			continue
+		next.append(id)
+		if next.size() >= MAX_PINNED_RECIPES:
+			break
+	pinned_recipes = next
+	if should_save:
+		save()
+
+
+static func _packed_to_strings(raw: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if raw is PackedStringArray:
+		for s: String in raw:
+			out.append(s)
+	elif raw is Array:
+		for v: Variant in raw:
+			out.append(String(v))
+	return out
 
 
 ## Restores player-facing settings to their default values, preserving internal progress counters.
@@ -426,13 +581,21 @@ static func reset_defaults() -> void:
 	sfx_volume = 0.8
 	fullscreen = true
 	vsync = true
+	resolution = DEFAULT_RESOLUTION
 	always_names = false
 	show_fps = false
 	floating_numbers = true
 	machine_lamps = true
 	chatter = true
+	pinned_recipes.clear()
+	ui_scale = UI_SCALE_DEFAULT
+	hint_text_size = HINT_TEXT_DEFAULT
 	muted_alerts.clear()
 	alert_chime = false
+	auto_pause_storm_warning = false
+	auto_pause_arrival = false
+	auto_pause_goal = false
+	auto_pause_alert = false
 	adjacent_handoff = true
 	seasons = true
 	apply_graphics_preset(DEFAULT_PRESET, false, false)

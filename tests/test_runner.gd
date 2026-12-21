@@ -8,7 +8,7 @@ extends "res://tests/test_base.gd"
 const MODEL_TESTS := preload("res://tests/art/test_models.gd")
 const AREAS := {
 	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "building", "drill", "colony", "save", "goals", "sim", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world", "game_version", "game_rules", "crystals", "seasons"],
-	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "daily_tasks", "event_dialog", "minimap", "recipe_book", "output_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals"],
+	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "daily_tasks", "event_dialog", "minimap", "recipe_book", "pinned_recipes", "output_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals"],
 	"art": ["sky", "models", "scenery", "drone_rotors", "validation"],
 }
 const SMOKE := "smoke"  # runs with every tier and area selection
@@ -50,8 +50,11 @@ func _ready() -> void:
 		return
 	OS.add_logger(_script_errors)
 	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
+	DirAccess.make_dir_recursive_absolute(TEST_SAVE_DIR)  # ConfigFile.save does not create the folder
+	GameSettings.path = RUNNER_SETTINGS_PATH  # nor the real settings
 	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
 	_clear_test_saves()
+	_clear_test_settings()
 
 	# An aborted function hands its caller null instead of true.
 	var completed: Variant = await _run_areas(tier, wanted)
@@ -61,6 +64,7 @@ func _ready() -> void:
 		check(false, "script error at %s" % error)
 
 	_clear_test_saves()
+	_clear_test_settings()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
 	get_tree().quit(1 if failures else 0)
