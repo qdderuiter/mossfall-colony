@@ -44,6 +44,12 @@ const WEATHER_Y := 44.0
 const PAUSE_BANNER_Y := 136.0  # px from top edge, clear of TopBar and GoalOverlay
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
+const SPEED_CHIP_MIN_W := 44.0
+const SPEED_CHIP_H := 36.0
+const SPEED_CHIP_GAP := 8.0
+const SPEED_CHIP_FONT := 15
+const SPEED_PULSE_SECONDS := 0.32
+const SPEED_PULSE_SCALE := 0.18
 const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nT  quick-stack matching items into crates and silos within 3 cells\nMachines: use with nothing to take picks a recipe\n"
 const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
 
@@ -73,6 +79,9 @@ var _event_chip: Button
 var _weather_label: Label
 var _forecast_chip: Button
 var _forecast_days: Array[Dictionary] = []
+var speed_chip: PanelContainer
+var _speed_label: Label
+var _speed_pulse_t := 0.0
 var colony_log: ColonyLog
 var settler_card: SettlerCard
 var work_panel: WorkPanel
@@ -303,6 +312,83 @@ func _build_weather_label() -> void:
 	)
 	_forecast_chip.draw.connect(_draw_forecast_chip)
 	add_child(_forecast_chip)
+	_build_speed_chip()
+	if not GameClock.speed_changed.is_connected(_on_speed_changed):
+		GameClock.speed_changed.connect(_on_speed_changed)
+
+
+func _exit_tree() -> void:
+	if GameClock != null and GameClock.speed_changed.is_connected(_on_speed_changed):
+		GameClock.speed_changed.disconnect(_on_speed_changed)
+
+
+## Current label text shown on the speed chip (e.g. "1x", "2x", "3x", "0x").
+func speed_chip_text() -> String:
+	return _speed_label.text if _speed_label != null else ""
+
+
+func _build_speed_chip() -> void:
+	speed_chip = PanelContainer.new()
+	speed_chip.name = "SpeedChip"
+	speed_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speed_chip.custom_minimum_size = Vector2(SPEED_CHIP_MIN_W, SPEED_CHIP_H)
+	speed_chip.size = Vector2(SPEED_CHIP_MIN_W, SPEED_CHIP_H)
+	_speed_label = Label.new()
+	_speed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_speed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_speed_label.add_theme_font_size_override("font_size", SPEED_CHIP_FONT)
+	speed_chip.add_child(_speed_label)
+	add_child(speed_chip)
+	_apply_speed_chip_visual()
+
+
+func _on_speed_changed(_new_index: int) -> void:
+	_apply_speed_chip_visual()
+	_speed_pulse_t = SPEED_PULSE_SECONDS
+
+
+func _apply_speed_chip_visual() -> void:
+	if speed_chip == null or _speed_label == null:
+		return
+	var sp := roundi(GameClock.speed())
+	_speed_label.text = "%dx" % sp
+	var col: Color = MenuTheme.TEXT
+	var border_col := Color(MenuTheme.SUN, 0.35)
+	if sp == 0:
+		col = MenuTheme.CORAL
+		border_col = Color(MenuTheme.CORAL, 0.65)
+	elif sp == 2:
+		col = MenuTheme.TEAL
+		border_col = Color(MenuTheme.TEAL, 0.65)
+	elif sp >= 3:
+		col = MenuTheme.SUN
+		border_col = Color(MenuTheme.SUN, 0.85)
+	_speed_label.add_theme_color_override("font_color", col)
+	var style := _glass(6, 0.72, border_col)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	speed_chip.add_theme_stylebox_override("panel", style)
+	speed_chip.size = Vector2(maxf(SPEED_CHIP_MIN_W, speed_chip.get_combined_minimum_size().x), SPEED_CHIP_H)
+	speed_chip.pivot_offset = speed_chip.size * 0.5
+
+
+func _update_speed_chip(delta: float) -> void:
+	if speed_chip == null:
+		return
+	var expected := "%dx" % roundi(GameClock.speed())
+	if _speed_label.text != expected:
+		_apply_speed_chip_visual()
+	if _speed_pulse_t > 0.0:
+		_speed_pulse_t = maxf(0.0, _speed_pulse_t - delta)
+		var k := 1.0 - _speed_pulse_t / SPEED_PULSE_SECONDS
+		var s := 1.0 + sin(k * PI) * SPEED_PULSE_SCALE
+		speed_chip.pivot_offset = speed_chip.size * 0.5
+		speed_chip.scale = Vector2(s, s)
+	else:
+		speed_chip.scale = Vector2.ONE
 
 
 func _update_weather() -> void:
@@ -326,13 +412,16 @@ func _update_weather() -> void:
 		tips.append(Weather.forecast_tooltip(entry))
 	_forecast_chip.tooltip_text = "\n".join(tips)
 	var anchor_x := top_bar.position.x + top_bar.size.x + 8.0 if top_bar != null else 16.0
+	var chip_extra := (speed_chip.size.x + SPEED_CHIP_GAP) if speed_chip != null else 0.0
 	if top_bar != null:
-		top_bar.companion_width = _forecast_chip.size.x + 8.0
+		top_bar.companion_width = _forecast_chip.size.x + 8.0 + chip_extra
 	if goal_overlay != null:
 		goal_overlay.top_bar = top_bar
 		goal_overlay.forecast_chip = _forecast_chip
 	_forecast_chip.position = Vector2(anchor_x, TopBar.TOP + 1.0)
 	_forecast_chip.queue_redraw()
+	if speed_chip != null:
+		speed_chip.position = Vector2(_forecast_chip.position.x + _forecast_chip.size.x + SPEED_CHIP_GAP, TopBar.TOP + 1.0)
 
 
 func _draw_forecast_chip() -> void:
@@ -568,6 +657,7 @@ func _process(delta: float) -> void:
 		top_bar.grid = players[0].world.power
 		top_bar.focus = players[0].world.building_at(players[0].target_cell)
 	_update_weather()
+	_update_speed_chip(delta)
 	_update_pause_banner()
 	if alert_strip != null and alert_strip.world == null and not players.is_empty():  # a bare HUD in a test has no strip
 		alert_strip.world = players[0].world

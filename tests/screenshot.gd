@@ -308,6 +308,12 @@ func _ready() -> void:
 		GameClock.pause_for_event(str(args.pause_banner).replace("_", " "))
 		await get_tree().process_frame
 		await get_tree().process_frame
+	if args.has("speed"):  # speed=<0|1|2|3> sets GameClock speed index for speed chip captures (#384)
+		GameClock.set_speed_index(int(args.speed))
+		if main.hud != null:
+			main.hud._speed_pulse_t = 0.0
+		await get_tree().process_frame
+		await get_tree().process_frame
 	var out_path: String = args.get("out", "/tmp/shot.png")
 	var frame_ms := frame_total / maxi(frame_n, 1)
 	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)
