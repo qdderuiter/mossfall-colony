@@ -8,6 +8,7 @@ signal machine_panel_changed
 signal settler_card_requested(s: Settler)  # a settler was used: the HUD opens its card
 signal buddy_bag_requested(bot: BuddyBot)  # the buddy bot was used: hook for a bag panel
 signal fish_caught(item: String, cm: int, first: bool)  # a fish was landed: the HUD shows the catch card
+signal settler_bark_requested(s: Settler, text: String)  # sitting near a settler triggers a short bark
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
 ## PLACING: a building is chosen and follows the cursor. PAINTING: a paint swatch is active.
@@ -26,6 +27,10 @@ const CHOP_TOOL := "tool"  # gear slot whose tool fells trees: the pick every co
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
 const SWING_IMPACT := 5.5 / 8.0  # phase of the "mine" clip where the pick hits (colonist_motion.py)
+const SIT_TIME_SCALE := 4.0  # fast-forward speed while sitting at dusk (or toggled on)
+const SIT_SOCIAL_RADIUS_CELLS := 4.0  # cells from the seat within which settlers react
+const SIT_DUSK_HOUR_START := 17.0  # evening start, matching Barks.time_band
+const SIT_DUSK_HOUR_END := 21.0
 
 ## What one try at placing a building came to.
 enum PlaceResult { PLACED, BLOCKED, BROKE }
@@ -57,6 +62,9 @@ var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
 var scanner := Scanner.new()
+var sitting_on: Building = null  # the bench/bonfire/hot spring this player is sitting on
+var sit_fast_forward := false  # true while sitting drives GameClock at SIT_TIME_SCALE
+var _pre_sit_speed_index := 1  # GameClock.speed_index saved on sit so stand restores it
 var _prefix := "p1_"
 var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
@@ -115,6 +123,7 @@ func from_save(d: Dictionary) -> void:
 	scanner.reset_active()
 	fishing.stop()
 	travel.stop()
+	stand()
 	velocity = Vector2.ZERO
 
 
@@ -149,6 +158,22 @@ func _physics_process(delta: float) -> void:
 		return
 	travel.tick(self, delta)
 	if travel.is_active():  # mid-trip: stand still and ignore every key
+		velocity = Vector2.ZERO
+		mine_progress = 0.0
+		return
+	if sitting_on != null:
+		if not is_instance_valid(sitting_on) or sitting_on.is_queued_for_deletion() \
+				or sitting_on.world == null or world == null or world.building_at(sitting_on.cell) != sitting_on \
+				or is_storm_warning():
+			stand()
+		else:
+			var move_dir := Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
+			if move_dir.length() > 0.1 or Input.is_action_just_pressed(_prefix + "cancel"):
+				stand()
+			elif Input.is_action_just_pressed(_prefix + "next"):  # E is bound to both next and use for player 1: 4x toggle wins
+				toggle_sit_fast_forward()
+			elif Input.is_action_just_pressed(_prefix + "use"):
+				stand()
 		velocity = Vector2.ZERO
 		mine_progress = 0.0
 		return
@@ -192,6 +217,111 @@ func _physics_process(delta: float) -> void:
 func is_swinging() -> bool:
 	return build_state == BuildState.NONE and mine_progress > 0.0 and world != null \
 		and not world.deposit_at(target_cell).is_empty()
+
+
+## True while sitting on a valid bench, bonfire, or hot spring.
+func is_sitting() -> bool:
+	return sitting_on != null and is_instance_valid(sitting_on)
+
+
+## True while a dust storm warning is active (or a storm is blowing).
+static func is_storm_warning() -> bool:
+	var w := Weather.warning(Weather.world_seed, GameClock.absolute_hours())
+	return str(w.get("id", "")) == "dust_storm" or Weather.storm_now() > 0.0
+
+
+## True during dusk/evening hours when sitting can fast-forward time at 4x.
+static func is_dusk_hour(hour: float) -> bool:
+	var h := fposmod(hour, 24.0)
+	return h >= SIT_DUSK_HOUR_START and h < SIT_DUSK_HOUR_END
+
+
+## Sits on `target` (a bench, bonfire, or hot spring) if allowed. Returns a short status message.
+func try_sit(target: Building) -> String:
+	if target == null or not is_instance_valid(target):
+		return ""
+	if is_sitting():
+		stand()
+		return ""
+	if is_storm_warning():
+		return "Storm warning: too windy to sit"
+	sitting_on = target
+	var seat := Decor.seat_world_transform(target.id, Vector3.ZERO, target.rot)
+	if not seat.is_empty():
+		var seat_facing: Vector2 = seat["facing_2d"]
+		facing = _snap_facing(seat_facing)
+	build_state = BuildState.NONE
+	placing_id = ""
+	mine_progress = 0.0
+	velocity = Vector2.ZERO
+	_pre_sit_speed_index = GameClock.speed_index
+	if is_dusk_hour(GameClock.time_of_day() * 24.0):
+		set_sit_fast_forward(true)
+	_react_nearby_settlers(target)
+	var toggle_key := _action_key_label("next")
+	var suffix := " (4x time, %s toggles)" % toggle_key if sit_fast_forward else " (move to stand, %s for 4x)" % toggle_key
+	return "Sitting by the %s%s" % [target.display_name().to_lower(), suffix]
+
+
+## Keyboard label for this player's `action` (e.g. "E" for P1 `next`, "PageDown" for P2 `next`).
+func _action_key_label(action: String) -> String:
+	var keys: Dictionary = InputSetup.KEYBOARD.get(player_index, InputSetup.KEYBOARD[1])
+	return OS.get_keycode_string(int(keys.get(action, KEY_E)))
+
+
+## Enables or disables 4x time while sitting.
+func set_sit_fast_forward(enabled: bool) -> void:
+	if not is_sitting():
+		return
+	if enabled and not sit_fast_forward:
+		_pre_sit_speed_index = GameClock.speed_index
+		sit_fast_forward = true
+		GameClock.set_speed_override(SIT_TIME_SCALE, player_index)
+	elif not enabled and sit_fast_forward:
+		sit_fast_forward = false
+		if GameClock.clear_speed_override(player_index):
+			GameClock.set_speed_index(_pre_sit_speed_index)
+
+
+## Toggles 4x time fast-forward while sitting.
+func toggle_sit_fast_forward() -> void:
+	set_sit_fast_forward(not sit_fast_forward)
+	if sit_fast_forward:
+		message.emit("Passing time at 4x")
+	else:
+		message.emit("Back to normal time speed")
+
+
+## Stands up from the current seat and restores the previous game speed. Safe to call when not sitting.
+func stand() -> void:
+	if sit_fast_forward:
+		sit_fast_forward = false
+		if GameClock.clear_speed_override(player_index):
+			GameClock.set_speed_index(_pre_sit_speed_index)
+	sitting_on = null
+	velocity = Vector2.ZERO
+
+
+func _react_nearby_settlers(target: Building) -> void:
+	if world == null or world.colony == null:
+		return
+	var reach_sq := (SIT_SOCIAL_RADIUS_CELLS * float(World.TILE)) * (SIT_SOCIAL_RADIUS_CELLS * float(World.TILE))
+	var barked := false
+	for s: Settler in world.colony.settlers:
+		if not is_instance_valid(s) or s.at_home:
+			continue
+		if s.global_position.distance_squared_to(target.global_position) > reach_sq:
+			continue
+		if s.apply_social_sit() and not barked:
+			var ctx := Barks.context_for(s, world)
+			var near: Array = ctx.get("near_buildings", [])
+			if not near.has(target.id):
+				near.append(target.id)
+				ctx["near_buildings"] = near
+			var row := Barks.pick_line(s.settler_name, GameClock.day_number(), world.gen.seed_value, ctx, 0)
+			if not row.is_empty():
+				settler_bark_requested.emit(s, str(row.text))
+				barked = true
 
 
 ## Puts on `tier` of a gear slot; its numbers apply at once.

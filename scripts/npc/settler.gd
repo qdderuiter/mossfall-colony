@@ -42,6 +42,8 @@ var wish_until := 0.0  # GameClock.elapsed when that wish lapses unless it is gr
 var wishes_used: Array[String] = []  # wishes asked for and then granted or lapsed: never asked for again
 var wish_mood := 0  # mood the last granted wish is worth
 var wish_mood_until := 0.0  # GameClock.elapsed until which that thought lasts
+var social_mood_until := 0.0  # GameClock.elapsed until which the +1 social thought lasts
+var last_social_hour := -1  # floor(GameClock.absolute_hours()) when +1 social was last applied
 var facing := Vector2.DOWN
 var moving := false  # moved during the last step, for the walk animation
 var _path: Array[Vector2] = []  # world positions still to visit
@@ -125,6 +127,24 @@ func wish_thought() -> Dictionary:
 	if wish_mood <= 0 or GameClock.elapsed >= wish_mood_until:
 		return {}
 	return {"text": Wishes.MOOD_TEXT, "value": wish_mood}
+
+
+## Applies the +1 social mood bonus from sitting near a player, at most once per game hour.
+## Returns true when the bonus was applied on this call.
+func apply_social_sit() -> bool:
+	var cur_hour := int(floorf(GameClock.absolute_hours()))
+	if last_social_hour == cur_hour:
+		return false
+	last_social_hour = cur_hour
+	social_mood_until = GameClock.elapsed + GameClock.DAY_LENGTH / 24.0
+	return true
+
+
+## The mood thought from sitting together with a player, {text, value}; {} once it has worn off.
+func social_thought() -> Dictionary:
+	if GameClock.elapsed >= social_mood_until:
+		return {}
+	return {"text": "Relaxed together", "value": 1}
 
 
 ## Lets go of the machine, the claimed trip and the prospecting target (end of the working day,

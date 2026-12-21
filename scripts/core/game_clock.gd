@@ -15,6 +15,7 @@ const SPEEDS := [0.0, 1.0, 2.0, 3.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
 
 var speed_index := 1
+var _speed_overrides: Dictionary = {}  # owner_id -> multiplier while a temporary override (e.g. sitting at 4x) is active
 var pause_reason: String = ""  # non-empty when paused by an event (drives the HUD pause banner)
 var _resume_speed := 1  # non-zero speed index restored when resuming from pause
 var _paused_event_keys: Dictionary = {}  # event_key -> true so each trigger pauses once per event
@@ -72,7 +73,37 @@ func sync_day() -> void:
 
 
 func speed() -> float:
+	if speed_index == 0:
+		return 0.0
+	if not _speed_overrides.is_empty():
+		var best := 0.0
+		for v: Variant in _speed_overrides.values():
+			best = maxf(best, float(v))
+		if best > 0.0:
+			return best
 	return SPEEDS[speed_index]
+
+
+## Temporarily overrides the simulation speed multiplier for `owner_id` (e.g. player index while sitting at 4x).
+func set_speed_override(mult: float, owner_id: int = 0) -> void:
+	if mult > 0.0:
+		_speed_overrides[owner_id] = mult
+	else:
+		_speed_overrides.erase(owner_id)
+
+
+## Clears the temporary speed override held by `owner_id`; returns true when no overrides remain.
+func clear_speed_override(owner_id: int = 0) -> bool:
+	_speed_overrides.erase(owner_id)
+	return _speed_overrides.is_empty()
+
+
+## Clears every temporary speed override and resets any player's sit fast-forward flag.
+func clear_speed_overrides() -> void:
+	_speed_overrides.clear()
+	for n: Node in get_tree().get_nodes_in_group("players"):
+		if n is Player:
+			(n as Player).sit_fast_forward = false
 
 
 ## True at speed 0 (the pause key, or the pause menu): nothing in the world may move.
@@ -167,12 +198,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match event.keycode:
 			KEY_1:
+				clear_speed_overrides()
 				set_speed_index(1)
 				get_viewport().set_input_as_handled()
 			KEY_2:
+				clear_speed_overrides()
 				set_speed_index(2)
 				get_viewport().set_input_as_handled()
 			KEY_3:
+				clear_speed_overrides()
 				set_speed_index(3)
 				get_viewport().set_input_as_handled()
 

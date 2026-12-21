@@ -169,3 +169,13 @@ static func find_animation_player(n: Node) -> AnimationPlayer:
 		if r != null:
 			return r
 	return null
+
+
+static func find_skeleton(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n as Skeleton3D
+	for c in n.get_children():
+		var r := find_skeleton(c)
+		if r != null:
+			return r
+	return null
