@@ -48,6 +48,15 @@ const WIND_LEVELS := 1000  # distinct wind values an hour can take before they a
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
 static var world_seed := 0
 
+# The schedule only depends on the seed and the seasons setting, but every frame asks for it dozens of times.
+static var _picks := {}  # event id -> {cycle window: day offset}, for _picks_seed and _picks_seasons
+static var _picks_seed := 0
+static var _picks_seasons := false
+static var _strengths := {}  # what `_strengths_at` last returned, for the three values below
+static var _strengths_seed := 0
+static var _strengths_seasons := false
+static var _strengths_hours := NAN  # equals nothing, so the first question is always worked out
+
 
 # --- Schedule -------------------------------------------------------------------
 
@@ -60,7 +69,19 @@ static func is_on_day(seed_value: int, id: String, day: int) -> bool:
 	var cycle: int = e.cycle
 	var window := (day - first) / cycle
 	var window_start := first + window * cycle
-	return day == window_start + _pick_offset(seed_value, id, window, window_start, cycle)
+	return day == window_start + _offset_of(seed_value, id, window, window_start, cycle)
+
+
+## `_pick_offset`, worked out once per window.
+static func _offset_of(seed_value: int, id: String, window: int, window_start: int, cycle: int) -> int:
+	if seed_value != _picks_seed or GameSettings.seasons != _picks_seasons:
+		_picks.clear()
+		_picks_seed = seed_value
+		_picks_seasons = GameSettings.seasons
+	var picks: Dictionary = _picks.get_or_add(id, {})
+	if not picks.has(window):
+		picks[window] = _pick_offset(seed_value, id, window, window_start, cycle)
+	return picks[window]
 
 
 ## Which day of a cycle window (0-based offset from `window_start`) event `id` falls on. Every window still holds
@@ -107,7 +128,7 @@ static func first_day_of(seed_value: int, id: String, limit := 40) -> int:
 static func intensity(seed_value: int, id: String, hours: float) -> float:
 	var e: Dictionary = EVENTS[id]
 	var today := int(floorf(hours / HOURS_PER_DAY)) + 1
-	for day in _days_back(id, today):  # an event that began earlier may run past midnight
+	for day in range(today, today - _reach_days(id) - 1, -1):  # an event that began earlier may run past midnight
 		if day < 1 or not is_on_day(seed_value, id, day):
 			continue
 		var begin := start_hour(id, day)
@@ -117,12 +138,27 @@ static func intensity(seed_value: int, id: String, hours: float) -> float:
 	return 0.0
 
 
+## {event id: strength} of the events that are on at absolute hour `hours`, in `EVENTS` order. Do not change the
+## result: the many callers that ask about the same moment share it.
+static func _strengths_at(seed_value: int, hours: float) -> Dictionary:
+	if hours == _strengths_hours and seed_value == _strengths_seed and GameSettings.seasons == _strengths_seasons:
+		return _strengths
+	var out := {}
+	for id: String in EVENTS:
+		var s := intensity(seed_value, id, hours)
+		if s > 0.0:
+			out[id] = s
+	_strengths = out
+	_strengths_hours = hours
+	_strengths_seed = seed_value
+	_strengths_seasons = GameSettings.seasons
+	return out
+
+
 ## Ids of the events that are on at absolute hour `hours`.
 static func active_ids(seed_value: int, hours: float) -> Array[String]:
 	var out: Array[String] = []
-	for id: String in EVENTS:
-		if intensity(seed_value, id, hours) > 0.0:
-			out.append(id)
+	out.assign(_strengths_at(seed_value, hours).keys())
 	return out
 
 
@@ -153,20 +189,18 @@ static func warning(seed_value: int, hours: float) -> Dictionary:
 ## Multiplier on solar output (1 = clear sky).
 static func solar_mult(seed_value: int, hours: float) -> float:
 	var m := 1.0
-	for id: String in EVENTS:
-		var s := intensity(seed_value, id, hours)
-		if s > 0.0:
-			m *= lerpf(1.0, float(EVENTS[id].solar), s)
+	var strengths := _strengths_at(seed_value, hours)
+	for id: String in strengths:
+		m *= lerpf(1.0, float(EVENTS[id].solar), strengths[id])
 	return m
 
 
 ## Multiplier on grow dome speed (1 = no bloom).
 static func grow_mult(seed_value: int, hours: float) -> float:
 	var m := 1.0
-	for id: String in EVENTS:
-		var s := intensity(seed_value, id, hours)
-		if s > 0.0:
-			m *= lerpf(1.0, float(EVENTS[id].get("grow", 1.0)), s)
+	var strengths := _strengths_at(seed_value, hours)
+	for id: String in strengths:
+		m *= lerpf(1.0, float(EVENTS[id].get("grow", 1.0)), strengths[id])
 	return m
 
 
@@ -184,8 +218,9 @@ static func water_between(seed_value: int, from_hour: int, to_hour: int) -> int:
 ## Battery charge per game second as a share of total capacity (the aurora trickle).
 static func trickle(seed_value: int, hours: float) -> float:
 	var t := 0.0
-	for id: String in EVENTS:
-		t += float(EVENTS[id].trickle) * intensity(seed_value, id, hours)
+	var strengths := _strengths_at(seed_value, hours)
+	for id: String in strengths:
+		t += float(EVENTS[id].trickle) * float(strengths[id])
 	return t
 
 
@@ -206,8 +241,9 @@ static func _wind_at_hour(seed_value: int, hour: int) -> float:
 ## Sky tint {color, strength}: the strongest haze among the active events (strength 0 = clear).
 static func haze(seed_value: int, hours: float) -> Dictionary:
 	var best := {"color": Color.WHITE, "strength": 0.0}
-	for id: String in EVENTS:
-		var s := intensity(seed_value, id, hours) * float(EVENTS[id].haze_strength)
+	var strengths := _strengths_at(seed_value, hours)
+	for id: String in strengths:
+		var s := float(strengths[id]) * float(EVENTS[id].haze_strength)
 		if s > float(best.strength):
 			best = {"color": EVENTS[id].haze, "strength": s}
 	return best
@@ -281,18 +317,15 @@ static func forecast_tooltip(entry: Dictionary) -> String:
 	return "\n".join(lines)
 
 
-## Today and the days before it that a run of event `id` could still have begun on.
-static func _days_back(id: String, today: int) -> Array[int]:
-	var out: Array[int] = []
-	for back in range(int(ceilf(float(EVENTS[id].hours) / HOURS_PER_DAY)) + 1):
-		out.append(today - back)
-	return out
+## How many days before today a run of event `id` that is still on can have begun.
+static func _reach_days(id: String) -> int:
+	return ceili(float(EVENTS[id].hours) / HOURS_PER_DAY)
 
 
 ## Start hour of the run of event `id` that contains `hours` (the event must be on).
 static func event_start(seed_value: int, id: String, hours: float) -> float:
 	var today := int(floorf(hours / HOURS_PER_DAY)) + 1
-	for day in _days_back(id, today):
+	for day in range(today, today - _reach_days(id) - 1, -1):
 		if day >= 1 and is_on_day(seed_value, id, day):
 			var begin := start_hour(id, day)
 			if hours >= begin and hours <= begin + float(EVENTS[id].hours):
@@ -328,11 +361,11 @@ static func wind_now() -> float:
 
 ## Dust storm strength 0..1 right now (wind turbines read it).
 static func storm_now() -> float:
-	return intensity(world_seed, "dust_storm", GameClock.absolute_hours())
+	return intensity_now("dust_storm")
 
 
 static func intensity_now(id: String) -> float:
-	return intensity(world_seed, id, GameClock.absolute_hours())
+	return _strengths_at(world_seed, GameClock.absolute_hours()).get(id, 0.0)
 
 
 ## Returns warning and start dialog entries active at `abs_hour` (#442).

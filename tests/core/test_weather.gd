@@ -4,7 +4,34 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_weather()
+	_test_schedule_cache()
 	return true
+
+
+## The schedule is worked out once per seed and setting (#525): switching either never leaves an old answer behind.
+func _test_schedule_cache() -> void:
+	var old_seed := Weather.world_seed
+	var old_seasons := GameSettings.seasons
+	var picks_ok := true
+	var now_ok := true
+	for hours: float in [12.0, 60.5, 107.0, 250.0, 420.0]:
+		GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+		for with_seasons: bool in [true, false]:
+			GameSettings.seasons = with_seasons
+			for seed_value: int in [42, 7]:
+				Weather.world_seed = seed_value
+				for id: String in Weather.EVENTS:
+					now_ok = now_ok and Weather.intensity_now(id) == Weather.intensity(seed_value, id, GameClock.absolute_hours())
+					var first: int = Weather.EVENTS[id].first_day
+					var cycle: int = Weather.EVENTS[id].cycle
+					for window in 12:
+						var start := first + window * cycle
+						picks_ok = picks_ok and Weather.is_on_day(seed_value, id, start + Weather._pick_offset(seed_value, id, window, start, cycle))
+	Weather.world_seed = old_seed
+	GameSettings.seasons = old_seasons
+	GameClock.elapsed = 0.0
+	check(picks_ok, "the remembered schedule matches the worked-out one after switching seed and seasons")
+	check(now_ok, "event strengths right now follow the clock, the seed and the seasons setting")
 
 
 ## Weather events: deterministic schedule, solar and battery effects, HUD text, haze, colony log goals, saving.
