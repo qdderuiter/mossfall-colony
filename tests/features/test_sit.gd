@@ -101,6 +101,10 @@ func _test_sit() -> void:
 	check(blocked_during_warn,
 		"does not allow sitting during a storm warning (day=%d msg=%s)" % [storm_day, warn_msg])
 
+	GameClock.set_speed_index(0)
+	main.queue_free()
+	await get_tree().process_frame
+
 
 func _set_hour(day: int, hour: float) -> void:
 	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
