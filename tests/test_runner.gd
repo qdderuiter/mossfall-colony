@@ -51,7 +51,7 @@ func _ready() -> void:
 	OS.add_logger(_script_errors)
 	SaveSystem.dir = TEST_SAVE_DIR  # never touch the real saves
 	DirAccess.make_dir_recursive_absolute(TEST_SAVE_DIR)  # ConfigFile.save does not create the folder
-	GameSettings.path = TEST_SETTINGS_PATH  # nor the real settings
+	GameSettings.path = RUNNER_SETTINGS_PATH  # nor the real settings
 	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
 	_clear_test_saves()
 	_clear_test_settings()

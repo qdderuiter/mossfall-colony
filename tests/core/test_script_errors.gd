@@ -74,4 +74,4 @@ func _test_run_leaves_real_settings_alone() -> void:
 	var after := [FileAccess.get_sha256(GameSettings.PATH), FileAccess.get_modified_time(GameSettings.PATH)]
 	check(result[0] == 0 and before == after,
 		"area=menus,hud leaves the real %s byte-identical or absent (exit %d)" % [GameSettings.PATH, result[0]])
-	check(GameSettings.path == TEST_SETTINGS_PATH, "the runner points GameSettings at the test save folder")
+	check(GameSettings.path == RUNNER_SETTINGS_PATH, "the runner points GameSettings at the test save folder")
