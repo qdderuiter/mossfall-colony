@@ -1,7 +1,7 @@
 # Shoreline scatter kit: reeds, cattails and lily pads (#337)
 
 Three-piece low-poly shoreline scatter kit (`assets/models/meadow/reeds.glb`, `cattails.glb`, `lily_pads.glb`), designed to match the faceted meadow flora in `docs/art-direction/reference.png` and `tools/blender/meadow_palms.py`.
-Mockup views present all three assets side by side in one consistent row (left: reeds, centre: cattails, right: lily pads) at true relative scale.
+Mockup views present all three assets side by side in one consistent row (left: reeds, centre: cattails, right: lily pads). Relative scale is true in `game.png`, `elevations.png` and `three-quarter.png`; `scale.png` is an exception (see below).
 Combined kit presentation footprint: `~2.1 × 0.7` cells (`3.1 × 1.0` m), max height `1.15` m (`1 cell = 1.47 m`). Front: open fan of the reed clump, tallest cattail heads forward-right, hero notched lily pad with lotus blossom angled toward the front.
 
 | Part | Tier | Colour | Size (m) | Views |
@@ -25,3 +25,6 @@ Combined kit presentation footprint: `~2.1 × 0.7` cells (`3.1 × 1.0` m), max h
 - `game.png`, `elevations.png`, and `three-quarter.png`: Nano Banana (image-generator).
 
 ## Accepted deviations (owner)
+
+- 2026-12-21: image generator switch. The owner said to use OpenAI image generation when Gemini cannot produce the mockups, as long as the set stays consistent and uses the reference art. `top.png` and `scale.png` were made that way after the Gemini image quota ran out.
+- 2026-12-21: the owner authorised merging this mockup draft after a review. The oversized lily pads in `scale.png` and the symmetry in `top.png` listed above are accepted for the mockup step; the 3D models must follow the sizes in the table, not `scale.png`.
