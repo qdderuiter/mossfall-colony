@@ -30,7 +30,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |
-| Inventory bar: move a stack into the crate or silo you face (whole stack / half rounded up / 1 item), or sort your bag | Ctrl+click / Shift+click / Right click; sort button | the same mouse |
+| Inventory bar: move a stack into the crate, silo, or crash pod you face (whole stack / half rounded up / 1 item), or sort your bag | Ctrl+click / Shift+click / Right click; sort button | the same mouse |
 | Menu: switch group tab | Q / E or gamepad bumpers; mouse click | Page Up / Page Down |
 | Menu: move focus, pick a building in the open group | WASD or arrows, 1-9, Space or Enter; mouse hover and click | Arrow keys, Numpad 1-9, Enter |
 | Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, join or leave, quit) | Esc, or gamepad B | Backspace or gamepad B (cancel only) |
