@@ -19,6 +19,9 @@ Combined kit presentation footprint: `~2.1 × 0.7` cells (`3.1 × 1.0` m), max h
 ## Known mockup differences
 
 - `elevations.png`: the three scatter pieces sit slightly closer together horizontally than in `game.png` so all four orthographic views fit cleanly in four equal-width columns without shrinking the assets.
-- `top.png` and `scale.png`: not yet generated — `image-generator` hit HTTP 429 `RESOURCE_EXHAUSTED` ("You have exhausted your capacity on this model. Your quota will reset after 4h49m31s.") on Turn 4 (`top.png`). Generate these two remaining views in a follow-up once image quota resets.
+- `top.png`: OpenAI image generation; the reed and cattail blades are more symmetrical than in `game.png`, and some counts are obscured. The view retains slight visible side faces.
+
+- `scale.png`: OpenAI image generation; lily pads appear oversized relative to the reeds and cattails, and exact scale against the colonist and silo cannot be verified from the image. Some blade counts are obscured.
+- `game.png`, `elevations.png`, and `three-quarter.png`: Nano Banana (image-generator).
 
 ## Accepted deviations (owner)
