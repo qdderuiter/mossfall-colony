@@ -11,6 +11,7 @@ func run() -> bool:
 	_test_stack_split_clicks(main)
 	_test_ui_scale_bounds(main)
 	_test_hint_text_size(main)
+	await _test_idle_redraws(main)
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_always_names()
@@ -587,6 +588,35 @@ func _test_ui_scale_bounds(main: Node) -> void:
 	if window != null:
 		window.content_scale_factor = saved_content_scale
 	check(clipped.is_empty(), "HUD and BuildMenu fit inside 1920x1080 and 1280x720 at 80%-150% (%s)" % [clipped])
+
+
+## #525: with the clock stopped the pill is not redrawn and the goal chip only looks for changes on its timer.
+func _test_idle_redraws(main: Node) -> void:
+	print("Idle HUD redraws")
+	var bar: TopBar = main.hud.top_bar
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	overlay.toasts.clear()
+	GameClock.set_speed_index(0)
+	await get_tree().create_timer(GoalOverlay.SLIDE_SECONDS * 2.0).timeout
+	var draws := {"bar": 0, "goal": 0}
+	bar.draw.connect(func() -> void: draws.bar += 1)
+	overlay.draw.connect(func() -> void: draws.goal += 1)
+	const IDLE_SECONDS := 0.5
+	await get_tree().create_timer(IDLE_SECONDS).timeout
+	var allowed := int(IDLE_SECONDS / GoalOverlay.REFRESH_SECONDS) + 1
+	check(draws.bar == 0 and draws.goal >= 1 and draws.goal <= allowed,
+		"an idle HUD leaves the pill alone and checks the goal chip on its timer (%s in %.1f s)" % [draws, IDLE_SECONDS])
+	GameClock.elapsed += GameClock.DAY_LENGTH / 24.0  # one game hour
+	for i in 3:
+		await get_tree().process_frame
+	check(draws.bar == 1 and bar._model.time_text == "%02d:%02d" % [GameClock.minutes_of_day() / 60, GameClock.minutes_of_day() % 60],
+		"the pill is redrawn once when the clock moves on (%d, %s)" % [draws.bar, bar._model.time_text])
+	draws.goal = 0
+	overlay.show_toast("Test")
+	for i in 5:
+		await get_tree().process_frame
+	check(draws.goal >= 4, "a toast still animates on every frame (%d)" % draws.goal)
+	overlay.toasts.clear()
 
 
 ## #382: HUD goal hint line scales font size and box height for small, normal and large.

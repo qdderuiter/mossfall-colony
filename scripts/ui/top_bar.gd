@@ -15,6 +15,7 @@ const SUN_RAYS := 8
 const FONT_MAIN := 18
 const FONT_SMALL := 12
 const LOW_BATTERY := 0.2  # the bar turns coral below this share
+const BATTERY_STEP := 0.1 / BAR_W  # the bar is redrawn when its fill moved a tenth of a pixel
 const BOLT: PackedVector2Array = [Vector2(2, -8), Vector2(-5, 2), Vector2(-1, 2), Vector2(-3, 9), Vector2(5, -2), Vector2(1, -2)]
 const WARN_TRIANGLE: PackedVector2Array = [Vector2(0, -6.5), Vector2(6.5, 5.5), Vector2(-6.5, 5.5)]
 const COL_BG := Color(0.06, 0.07, 0.16, 0.9)
@@ -71,14 +72,18 @@ static func make_model(day: int, minutes: int, grid: PowerGrid, focus: Building 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE  # no buttons remain, so clicks pass through to the world
+	get_viewport().size_changed.connect(queue_redraw)  # text is rasterised for the new UI scale
 
 
 func _process(_delta: float) -> void:
-	_model = make_model(GameClock.day_number(), GameClock.minutes_of_day(), grid, focus)
-	_measure()
+	var now := make_model(GameClock.day_number(), GameClock.minutes_of_day(), grid, focus)
+	now.battery_k = snappedf(now.battery_k, BATTERY_STEP)
+	if now != _model:
+		_model = now
+		_measure()
+		queue_redraw()
 	var view := get_viewport_rect().size
 	position = Vector2((view.x - (size.x + companion_width)) * 0.5, TOP)
-	queue_redraw()
 
 
 ## Lays the sections out left to right: fills `_lay` and this control's size.
