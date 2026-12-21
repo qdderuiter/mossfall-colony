@@ -49,6 +49,9 @@ static func thoughts(s: Settler) -> Array[Dictionary]:
 	var wish := s.wish_thought()  # a granted wish, for a few days (see Wishes)
 	if not wish.is_empty():
 		out.append({"id": "wish_granted", "text": wish.text, "value": wish.value})
+	var social := s.social_thought()  # sitting together with a player, once per game hour
+	if not social.is_empty():
+		out.append({"id": "social_sit", "text": social.text, "value": social.value})
 	return out
 
 

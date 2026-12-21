@@ -11,6 +11,7 @@ const ZOOM_MAX := GameSettings.CAMERA_ZOOM_MAX
 const ZOOM_STEP := 1.1  # multiplier per wheel notch
 const ZOOM_SMOOTH_TIME := 0.12  # seconds time constant for smooth zoom interpolation
 const MINE_ZOOM := 1.08  # extra zoom factor while mining
+const SIT_ZOOM := 1.1  # extra zoom factor while sitting on a bench or bonfire
 const FOLLOW_SPEED := 8.0
 const PITCH_DEG := 48.0
 const YAW_STEP_DEG := 90.0
@@ -219,7 +220,8 @@ func _process(delta: float) -> void:
 		far_player = _far_player()
 	elif need < COOP_ZOOM_OUT - FAR_RELEASE:  # a margin, so the arrow does not flicker at the limit
 		far_player = null
-	var want := base_zoom * (MINE_ZOOM if player != null and player.is_swinging() else 1.0) / clampf(need, 1.0, COOP_ZOOM_OUT)
+	var factor := MINE_ZOOM if player != null and player.is_swinging() else (SIT_ZOOM if player != null and player.is_sitting() else 1.0)
+	var want := base_zoom * factor / clampf(need, 1.0, COOP_ZOOM_OUT)
 	zoom = lerpf(zoom, want, 1.0 - exp(-delta / ZOOM_SMOOTH_TIME))
 	_focus = _focus.lerp(_target(), 1.0 - exp(-FOLLOW_SPEED * delta))
 	_apply()
