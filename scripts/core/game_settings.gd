@@ -128,6 +128,15 @@ static var ui_scale: float = UI_SCALE_DEFAULT:
 		ui_scale = clamp_ui_scale(value)
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
+const AUTO_PAUSE_STORM := "storm_warning"
+const AUTO_PAUSE_ARRIVAL := "arrival"
+const AUTO_PAUSE_GOAL := "goal"
+const AUTO_PAUSE_ALERT := "alert"
+
+static var auto_pause_storm_warning := false  # pause once when a storm warning starts
+static var auto_pause_arrival := false  # pause once when a settler visitor arrives
+static var auto_pause_goal := false  # pause once when a colony goal completes
+static var auto_pause_alert := false  # pause once when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
 static var seasons := true  # four seasons of 8 days (see Seasons); off keeps the lush look all year
 static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
@@ -325,6 +334,21 @@ static func ensure_buses() -> void:
 		AudioServer.set_bus_send(idx, BUS_MASTER)
 
 
+## Returns true if auto-pause is enabled for `trigger` (`storm_warning`, `arrival`, `goal`, `alert`).
+static func auto_pause_enabled(trigger: String) -> bool:
+	match trigger:
+		AUTO_PAUSE_STORM:
+			return auto_pause_storm_warning
+		AUTO_PAUSE_ARRIVAL:
+			return auto_pause_arrival
+		AUTO_PAUSE_GOAL:
+			return auto_pause_goal
+		AUTO_PAUSE_ALERT:
+			return auto_pause_alert
+		_:
+			return false
+
+
 static func _apply_bus(bus_name: String, linear: float) -> void:
 	var idx := AudioServer.get_bus_index(bus_name)
 	if idx == -1:
@@ -354,6 +378,10 @@ static func load_and_apply() -> void:
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
 		alert_chime = bool(cfg.get_value("alerts", "chime", alert_chime))
+		auto_pause_storm_warning = bool(cfg.get_value("auto_pause", "storm_warning", auto_pause_storm_warning))
+		auto_pause_arrival = bool(cfg.get_value("auto_pause", "arrival", auto_pause_arrival))
+		auto_pause_goal = bool(cfg.get_value("auto_pause", "goal", auto_pause_goal))
+		auto_pause_alert = bool(cfg.get_value("auto_pause", "alert", auto_pause_alert))
 		adjacent_handoff = bool(cfg.get_value("game", "adjacent_handoff", adjacent_handoff))
 		seasons = bool(cfg.get_value("game", "seasons", seasons))
 		buildings_placed = int(cfg.get_value("game", "buildings_placed", buildings_placed))
@@ -421,6 +449,10 @@ static func save() -> void:
 	cfg.set_value("ui", "ui_scale", clamp_ui_scale(ui_scale))
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
+	cfg.set_value("auto_pause", "storm_warning", auto_pause_storm_warning)
+	cfg.set_value("auto_pause", "arrival", auto_pause_arrival)
+	cfg.set_value("auto_pause", "goal", auto_pause_goal)
+	cfg.set_value("auto_pause", "alert", auto_pause_alert)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
 	cfg.set_value("game", "seasons", seasons)
 	cfg.set_value("game", "buildings_placed", buildings_placed)
@@ -514,6 +546,10 @@ static func reset_defaults() -> void:
 	ui_scale = UI_SCALE_DEFAULT
 	muted_alerts.clear()
 	alert_chime = false
+	auto_pause_storm_warning = false
+	auto_pause_arrival = false
+	auto_pause_goal = false
+	auto_pause_alert = false
 	adjacent_handoff = true
 	seasons = true
 	apply_graphics_preset(DEFAULT_PRESET, false, false)
