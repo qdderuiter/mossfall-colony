@@ -189,8 +189,17 @@ func focus_px() -> Vector2:
 	return Space.to_2d(_focus)
 
 
+## True while holding a view sent by `centre_on`.
+func is_panning() -> bool:
+	return _pan_left > 0.0
+
+
 func _process(delta: float) -> void:
-	_pan_left = maxf(_pan_left - delta, 0.0)
+	if _pan_left > 0.0:
+		if player != null and player.velocity.length() > 1.0:
+			_pan_left = 0.0
+		else:
+			_pan_left = maxf(_pan_left - delta, 0.0)
 	if _yaw_anim_t < 1.0:
 		_yaw_anim_t = minf(_yaw_anim_t + delta / YAW_EASE_TIME, 1.0)
 		var eased := _yaw_anim_t * _yaw_anim_t * (3.0 - 2.0 * _yaw_anim_t)

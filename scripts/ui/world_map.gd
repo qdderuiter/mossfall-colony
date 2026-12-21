@@ -4,6 +4,7 @@ extends Control
 ## Toggled with M, zooms 1x..4x, pans with drag or keys. Reuses Minimap's terrain texture.
 
 signal pins_changed(pins: Array[Dictionary])
+signal jump_requested(cell: Vector2i)
 
 const PANEL_SIZE := Vector2(912.0, 668.0)
 const MAP_AREA := Vector2(600.0, 600.0)
@@ -14,6 +15,8 @@ const ZOOM_MIN := 1.0
 const ZOOM_MAX := 4.0
 const ZOOM_STEP := 1.25
 const PAN_KEY_SPEED := 380.0
+const DRAG_THRESHOLD_PX := 6.0  # mouse motion below this counts as a click to jump the camera
+const PIN_HIT_PX := 12.0  # click tolerance around a drawn pin marker
 const MAX_PINS := SaveSystem.MAX_MAP_PINS
 const MAX_NAME_LENGTH := SaveSystem.MAX_MAP_PIN_NAME
 
@@ -44,6 +47,8 @@ var selected_pin := -1
 
 var _new_pin_icon: String = "marker"
 var _dragging := false
+var _press_pos := Vector2.ZERO
+var _press_moved := false
 var _last_mouse := Vector2.ZERO
 var _status_notice := ""
 
@@ -412,7 +417,12 @@ func _refresh_sidebar() -> void:
 		name_btn.clip_text = true
 		if i == selected_pin:
 			name_btn.add_theme_color_override("font_color", col)
-		name_btn.pressed.connect(func() -> void: select_pin(idx))
+		name_btn.pressed.connect(func() -> void:
+			select_pin(idx)
+			var p_cell: Vector2i = pins[idx].cell as Vector2i
+			centre_view_on_cell(p_cell)
+			jump_to_cell(p_cell)
+		)
 		row.add_child(name_btn)
 
 		var del_btn := Button.new()
@@ -468,6 +478,45 @@ func local_to_cell(local_pos: Vector2) -> Vector2i:
 	return Vector2i(int(u * WorldGen.SIZE), int(v * WorldGen.SIZE))
 
 
+## Returns the index of the closest pin within PIN_HIT_PX of `local_pos`, or -1.
+func pick_pin_at(local_pos: Vector2) -> int:
+	var best_idx := -1
+	var best_dist := PIN_HIT_PX
+	for i in pins.size():
+		var pin: Dictionary = pins[i]
+		if not pin.has("cell"):
+			continue
+		var d := cell_to_map(pin.cell as Vector2i).distance_to(local_pos)
+		if d <= best_dist:
+			best_dist = d
+			best_idx = i
+	return best_idx
+
+
+## Pans the zoomed map view so `cell` sits near the centre of the map area.
+func centre_view_on_cell(cell: Vector2i) -> void:
+	var u := clampf((float(cell.x) + 0.5) / float(WorldGen.SIZE), 0.0, 1.0)
+	var v := clampf((float(cell.y) + 0.5) / float(WorldGen.SIZE), 0.0, 1.0)
+	pan_offset = (Vector2(0.5, 0.5) - Vector2(u, v)) * (MAP_AREA * zoom)
+	_clamp_pan()
+	queue_redraw()
+
+
+## Centres the active CameraRig on `cell` and emits `jump_requested`.
+func jump_to_cell(cell: Vector2i) -> void:
+	if world == null:
+		return
+	var clamped := Vector2i(
+		clampi(cell.x, 0, WorldGen.SIZE - 1),
+		clampi(cell.y, 0, WorldGen.SIZE - 1)
+	)
+	var cam := get_viewport().get_camera_3d() as CameraRig if is_inside_tree() else null
+	if cam != null:
+		cam.centre_on(world.center_of(clamped))
+	Sfx.trigger("ui_click")
+	jump_requested.emit(clamped)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not is_open:
 		return
@@ -485,16 +534,28 @@ func _gui_input(event: InputEvent) -> void:
 				if _name_edit != null and _name_edit.has_focus():
 					_name_edit.release_focus()
 				_dragging = true
+				_press_pos = mb.position
+				_press_moved = false
 				_last_mouse = mb.position
 				accept_event()
 			elif not mb.pressed:
+				var was_click := _dragging and not _press_moved
 				_dragging = false
+				if was_click and map_rect.has_point(mb.position):
+					var hit_pin := pick_pin_at(mb.position)
+					if hit_pin >= 0:
+						select_pin(hit_pin)
+						jump_to_cell(pins[hit_pin].cell as Vector2i)
+					else:
+						jump_to_cell(local_to_cell(mb.position))
 				accept_event()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and map_rect.has_point(mb.position):
 			add_pin(local_to_cell(mb.position))
 			accept_event()
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
+		if not _press_moved and mm.position.distance_to(_press_pos) >= DRAG_THRESHOLD_PX:
+			_press_moved = true
 		pan_by(mm.position - _last_mouse)
 		_last_mouse = mm.position
 		accept_event()

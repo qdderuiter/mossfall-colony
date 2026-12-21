@@ -7,6 +7,7 @@ func run() -> bool:
 	await _test_corner_minimap()
 	await _test_world_map()
 	await _test_world_map_pins()
+	await _test_minimap_camera_jump()
 	return true
 
 
@@ -215,5 +216,121 @@ func _test_world_map_pins() -> void:
 	wm.close()
 	check(not GameSession.typing, "closing WorldMap leaves GameSession.typing false")
 	_clear_test_saves()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Click-to-centre (#374): minimap click, pin click, WorldMap click/drag, and return-to-follow on move.
+func _test_minimap_camera_jump() -> void:
+	print("Minimap camera jump")
+	var main := await _fresh_run()
+	var hud: Node = main.hud
+	var world: World = main.world
+	var p1: Player = main.get_node("Logic/Objects/Player1")
+	var cam: CameraRig = main.camera
+	var mm: Minimap = hud.minimap
+	var wm: WorldMap = hud.world_map
+	while not mm.is_ready():
+		await get_tree().process_frame
+
+	cam.snap_to_target()
+	var start_focus := cam.focus_px()
+	var jumped: Array[Vector2i] = []
+	mm.jump_requested.connect(func(cell: Vector2i) -> void: jumped.append(cell))
+
+	# 1. Left-click on the corner minimap centres the camera on the clicked cell.
+	var target_cell := Vector2i(140, 110)
+	var click_pos := mm.cell_to_local(target_cell)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = click_pos
+	mm._gui_input(press)
+	check(jumped.size() == 1 and jumped[0] == target_cell, "minimap click emits jump_requested for clicked cell")
+	check(cam.is_panning(), "minimap click activates camera pan hold")
+	for _i in 60:
+		cam._process(1.0 / 60.0)
+	var expected_px := world.center_of(target_cell)
+	check(cam.focus_px().distance_to(expected_px) < World.TILE,
+		"camera centres on minimap clicked cell (got %s, want %s)" % [cam.focus_px(), expected_px])
+	check(cam.focus_px().distance_to(start_focus) > World.TILE * 2.0,
+		"camera moved away from player after minimap click")
+
+	# 2. Moving the player returns the camera to follow the player immediately.
+	p1.velocity = Vector2(120.0, 0.0)
+	cam._process(1.0 / 60.0)
+	check(not cam.is_panning(), "player movement cancels minimap pan hold")
+	for _i in 60:
+		cam._process(1.0 / 60.0)
+	p1.velocity = Vector2.ZERO
+	check(cam.focus_px().distance_to(p1.global_position) < World.TILE,
+		"camera returns to follow player after moving (got %s, want %s)" % [cam.focus_px(), p1.global_position])
+
+	# 3. Clicking near a pin on the minimap snaps to that exact pin cell.
+	var pin_cell := Vector2i(90, 150)
+	wm.open(world, p1, mm.texture)
+	wm.add_pin(pin_cell, "South Site", "star")
+	wm.close()
+	var near_pin := InputEventMouseButton.new()
+	near_pin.button_index = MOUSE_BUTTON_LEFT
+	near_pin.pressed = true
+	near_pin.position = mm.cell_to_local(pin_cell) + Vector2(3.0, -2.0)
+	mm._gui_input(near_pin)
+	check(jumped.size() == 2 and jumped[1] == pin_cell, "clicking near a minimap pin snaps to the pin cell")
+
+	# 4. WorldMap: drag pans without jumping; clicking a pin centres the camera there.
+	var wm_jumped: Array[Vector2i] = []
+	wm.jump_requested.connect(func(cell: Vector2i) -> void: wm_jumped.append(cell))
+	wm.open(world, p1, mm.texture)
+	wm.set_zoom(2.0)
+	var drag_start := InputEventMouseButton.new()
+	drag_start.button_index = MOUSE_BUTTON_LEFT
+	drag_start.pressed = true
+	drag_start.position = WorldMap.MAP_ORIGIN + WorldMap.MAP_AREA * 0.5
+	wm._gui_input(drag_start)
+	var drag_move := InputEventMouseMotion.new()
+	drag_move.position = drag_start.position + Vector2(40.0, 0.0)
+	wm._gui_input(drag_move)
+	var drag_end := InputEventMouseButton.new()
+	drag_end.button_index = MOUSE_BUTTON_LEFT
+	drag_end.pressed = false
+	drag_end.position = drag_move.position
+	wm._gui_input(drag_end)
+	check(wm_jumped.is_empty(), "dragging WorldMap pans without triggering camera jump")
+
+	wm.set_zoom(1.0)
+	var pin_map_pos := wm.cell_to_map(pin_cell)
+	var pin_down := InputEventMouseButton.new()
+	pin_down.button_index = MOUSE_BUTTON_LEFT
+	pin_down.pressed = true
+	pin_down.position = pin_map_pos
+	wm._gui_input(pin_down)
+	var pin_up := InputEventMouseButton.new()
+	pin_up.button_index = MOUSE_BUTTON_LEFT
+	pin_up.pressed = false
+	pin_up.position = pin_map_pos
+	wm._gui_input(pin_up)
+	check(wm_jumped.size() == 1 and wm_jumped[0] == pin_cell, "clicking a pin on WorldMap jumps camera to that pin")
+	for _i in 60:
+		cam._process(1.0 / 60.0)
+	check(cam.focus_px().distance_to(world.center_of(pin_cell)) < World.TILE,
+		"camera centres on clicked WorldMap pin")
+
+	# 5. Clicking empty WorldMap canvas jumps camera to that cell.
+	var empty_cell := Vector2i(170, 70)
+	var empty_pos := wm.cell_to_map(empty_cell)
+	var e_down := InputEventMouseButton.new()
+	e_down.button_index = MOUSE_BUTTON_LEFT
+	e_down.pressed = true
+	e_down.position = empty_pos
+	wm._gui_input(e_down)
+	var e_up := InputEventMouseButton.new()
+	e_up.button_index = MOUSE_BUTTON_LEFT
+	e_up.pressed = false
+	e_up.position = empty_pos
+	wm._gui_input(e_up)
+	check(wm_jumped.size() == 2 and wm_jumped[1] == empty_cell, "clicking WorldMap canvas jumps camera to clicked cell")
+
+	wm.close()
 	main.queue_free()
 	await get_tree().process_frame
