@@ -11,7 +11,20 @@ const XRAY_SHADER := preload("res://scripts/player/xray_outline.gdshader")
 const XRAY_SETTLER_STRENGTH := 0.6  # settlers' see-through silhouette is fainter than the players'
 const FACE_TURN := 12.0  # exponential yaw response per second
 const CLIP_BLEND := 0.15
-const SIT_DROP_M := 0.22  # fallback crouch offset (m) when the GLB lacks a "sit" clip (PR #552)
+## Fallback Skeleton3D pose angles (radians, right-hand X axis: + tilts +Y toward +Z front, - tilts -Y toward +Z front)
+## used when colonist.glb has no "sit" animation clip (draft PR #552). Verified against bench.glb and bonfire.gd.
+const SIT_CHAIR_CHEST_PITCH := 0.15  # slight forward lean so backpack vents clear backrest (-0.17 m)
+const SIT_CHAIR_HEAD_PITCH := -0.10  # counter-tilt so visor faces forward
+const SIT_CHAIR_THIGH_PITCH := -PI * 0.5  # thighs horizontal forward (+Z)
+const SIT_CHAIR_SHIN_PITCH_REL := PI * 0.5  # shins hang vertically down (-Y)
+const SIT_CHAIR_ARM_PITCH := -0.35  # upper arms angled slightly forward
+const SIT_CHAIR_ELBOW_PITCH_REL := -1.05  # forearms rest forward over thighs, clear of seat/armrests
+const SIT_GROUND_CHEST_PITCH := 0.08  # relaxed forward lean by the campfire
+const SIT_GROUND_HEAD_PITCH := -0.04
+const SIT_GROUND_THIGH_PITCH := -2.35  # knees raised cleanly in front of chest
+const SIT_GROUND_SHIN_PITCH_REL := 1.58  # boots planted flat near y = 0.01 m, clear of fire logs
+const SIT_GROUND_ARM_PITCH := -0.55  # upper arms reach toward raised knees
+const SIT_GROUND_ELBOW_PITCH_REL := -0.85  # forearms rest across knees, clear of ground
 const STOP_HOLD := 0.08  # seconds to carry the stride through a brief input gap
 const STOP_BLEND := 0.22  # seconds to transfer weight back to idle
 const MIN_CADENCE := 0.3  # keep the last step moving during the blend
@@ -642,6 +655,7 @@ func add_player(p: Player) -> void:
 	ModelLoader.tint_colonist(m, p.suit_color, p.accent_color)
 	m.name = "Colonist%d" % p.player_index
 	var ap := _loop_from_idle(m)
+	var skel := ModelLoader.find_skeleton(m)
 	var picks: Array[MeshInstance3D] = []
 	for mi in ModelLoader.mesh_instances(m):
 		if mi.name.begins_with(PICK_PREFIX):
@@ -650,7 +664,8 @@ func add_player(p: Player) -> void:
 	var tool := _make_scanner_device()
 	m.add_child(tool.root)
 	add_xray(m, p.accent_color, 1.0)
-	_players[p] = {"model": m, "picks": picks, "anim": ap, "motion": PlayerMotion.new(), "scanner_tool": tool}
+	_players[p] = {"model": m, "picks": picks, "anim": ap, "skel": skel, "motion": PlayerMotion.new(),
+		"scanner_tool": tool, "using_sit_pose": false}
 	var ghost := BuildGhost.new()
 	add_child(ghost)
 	ghost.setup(p, world, terrain)
@@ -1129,6 +1144,45 @@ func _process(delta: float) -> void:
 				(n as Sprite3D).modulate = SPRITE_SHADE.lerp(Color.WHITE, light)
 
 
+## Applies a procedural seated pose directly onto `skel` when no "sit" clip is present on colonist.glb.
+## `pose_kind` is "chair" (bench) or "ground" (bonfire); `pelvis_y` is height (m) above the ground pivot.
+static func apply_sit_pose(skel: Skeleton3D, pose_kind: String, pelvis_y: float) -> void:
+	if skel == null:
+		return
+	var is_ground := pose_kind == "ground"
+	var chest_pitch := SIT_GROUND_CHEST_PITCH if is_ground else SIT_CHAIR_CHEST_PITCH
+	var head_pitch := SIT_GROUND_HEAD_PITCH if is_ground else SIT_CHAIR_HEAD_PITCH
+	var thigh_pitch := SIT_GROUND_THIGH_PITCH if is_ground else SIT_CHAIR_THIGH_PITCH
+	var shin_pitch_rel := SIT_GROUND_SHIN_PITCH_REL if is_ground else SIT_CHAIR_SHIN_PITCH_REL
+	var boot_pitch_rel := -(thigh_pitch + shin_pitch_rel)  # keep boot soles horizontal
+	var arm_pitch := SIT_GROUND_ARM_PITCH if is_ground else SIT_CHAIR_ARM_PITCH
+	var elbow_pitch_rel := SIT_GROUND_ELBOW_PITCH_REL if is_ground else SIT_CHAIR_ELBOW_PITCH_REL
+	var pelvis_idx := skel.find_bone("anim_pelvis")
+	if pelvis_idx >= 0:
+		skel.set_bone_pose_position(pelvis_idx, Vector3(0.0, pelvis_y - Decor.COLONIST_PELVIS_REST_Y, 0.0))
+		skel.set_bone_pose_rotation(pelvis_idx, skel.get_bone_rest(pelvis_idx).basis.get_rotation_quaternion())
+	var rots := {
+		"anim_chest": Quaternion(Vector3.RIGHT, chest_pitch),
+		"anim_head": Quaternion(Vector3.RIGHT, head_pitch),
+		"anim_thigh_l": Quaternion(Vector3.RIGHT, thigh_pitch),
+		"anim_thigh_r": Quaternion(Vector3.RIGHT, thigh_pitch),
+		"anim_shin_l": Quaternion(Vector3.RIGHT, shin_pitch_rel),
+		"anim_shin_r": Quaternion(Vector3.RIGHT, shin_pitch_rel),
+		"anim_boot_l": Quaternion(Vector3.RIGHT, boot_pitch_rel),
+		"anim_boot_r": Quaternion(Vector3.RIGHT, boot_pitch_rel),
+		"anim_arm_l": Quaternion(Vector3.RIGHT, arm_pitch),
+		"anim_arm_r": Quaternion(Vector3.RIGHT, arm_pitch),
+		"anim_sleeve_l": Quaternion(Vector3.RIGHT, elbow_pitch_rel),
+		"anim_sleeve_r": Quaternion(Vector3.RIGHT, elbow_pitch_rel),
+		"anim_glove_l": Quaternion.IDENTITY,
+		"anim_glove_r": Quaternion.IDENTITY,
+	}
+	for bone_name: String in rots:
+		var idx := skel.find_bone(bone_name)
+		if idx >= 0:
+			skel.set_bone_pose_rotation(idx, rots[bone_name] as Quaternion)
+
+
 func _sync_players(delta: float) -> void:
 	for p: Player in _players:
 		if not is_instance_valid(p):
@@ -1138,16 +1192,55 @@ func _sync_players(delta: float) -> void:
 		_sync_buddy(p)
 		var m: Node3D = v.model
 		var ap: AnimationPlayer = v.anim
+		var skel: Skeleton3D = v.skel
+		var motion: PlayerMotion = v.motion
 		var sitting := p.is_sitting()
-		var sit_drop := SIT_DROP_M if sitting and (ap == null or not ap.has_animation("sit")) else 0.0
-		m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position) - sit_drop)
+		var seat_b: Building = p.sitting_on if sitting else null
+		var seat: Dictionary = {}
+		if seat_b != null and Decor.is_seat_id(seat_b.id):
+			seat = Decor.seat_world_transform(seat_b.id, Space.to_3d(seat_b.global_position, 0.0), seat_b.rot, 0.0)
+		var has_sit_clip := ap != null and ap.has_animation("sit")
+		if sitting and not seat.is_empty():
+			var seat_pos: Vector3 = seat["position"]
+			var ground_y := terrain.height_at_px(Space.to_2d(seat_pos)) if bool(seat["ground_at_seat"]) \
+				else terrain.height_at_px(seat_b.global_position)
+			var seat_yaw: float = float(seat["yaw"])
+			var seat_facing: Vector2 = seat["facing_2d"]
+			motion.heading = seat_facing
+			motion.last_facing = p.facing
+			m.rotation.y = seat_yaw
+			if not has_sit_clip:
+				m.position = Vector3(seat_pos.x, ground_y, seat_pos.z)
+				if ap != null:
+					ap.active = false
+				v["using_sit_pose"] = true
+				for mi: MeshInstance3D in v.picks:
+					mi.visible = false
+				_sync_scanner_tool(p, v.scanner_tool, false)
+				apply_sit_pose(skel, str(seat["pose"]), float(seat["pelvis_y"]))
+				continue
+			m.position = Vector3(seat_pos.x, ground_y + float(seat["clip_height_offset"]), seat_pos.z)
+			if bool(v["using_sit_pose"]):
+				v["using_sit_pose"] = false
+				if ap != null:
+					ap.active = true
+		else:
+			if bool(v["using_sit_pose"]):
+				v["using_sit_pose"] = false
+				if skel != null:
+					var pelvis_idx := skel.find_bone("anim_pelvis")
+					if pelvis_idx >= 0:
+						skel.set_bone_pose_position(pelvis_idx, skel.get_bone_rest(pelvis_idx).origin)
+				if ap != null:
+					ap.active = true
+					ap.play("idle", CLIP_BLEND)
+			m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position))
 		if ap != null and not _run_animation(ap):
 			continue  # paused: the pose and the pick stay as they are
 		var swinging := p.is_swinging()
 		for mi: MeshInstance3D in v.picks:
 			mi.visible = swinging
 		_sync_scanner_tool(p, v.scanner_tool, swinging)
-		var motion: PlayerMotion = v.motion
 		motion.update(m, ap, p.velocity, p.facing, swinging, delta, sitting)
 
 

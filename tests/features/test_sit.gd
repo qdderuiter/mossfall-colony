@@ -6,6 +6,12 @@ func run() -> bool:
 	print("Sit on benches")
 	await _test_sit()
 	await _test_reload_while_seated()
+	_test_seat_anchor_coverage_and_rotatable()
+	_test_bench_seat_top_matches_glb()
+	_test_bench_pose_clear_for_all_rotations()
+	_test_multicell_seat_transform()
+	_test_bonfire_ground_sit_clear()
+	await _test_stopgap_views_seat_sync()
 	return true
 
 
@@ -173,4 +179,171 @@ func _test_reload_while_seated() -> void:
 		"a new run after loading while seated starts at normal speed (seated=%.1f new=%.1f)" % [seated_speed, GameClock.speed()])
 	GameClock.set_speed_index(0)
 	new_run.queue_free()
+	await get_tree().process_frame
+
+
+const SEAT_TOLERANCE_M := 0.01  # 1 cm tolerance for mesh/pose contact checks
+const SEAT_BAND_MIN_Y := 0.35  # lower bound (m) isolating bench seat slats from backrest
+const SEAT_BAND_MAX_Y := 0.55  # upper bound (m) isolating bench seat slats from backrest
+
+
+func _test_seat_anchor_coverage_and_rotatable() -> void:
+	var all_covered := true
+	for seat_id: String in Decor.SEAT_IDS:
+		var a := Decor.seat_anchor(seat_id)
+		if a.is_empty() or not a.has("offset") or not a.has("seat_height") or not a.has("facing") or not a.has("pose"):
+			all_covered = false
+	check(all_covered, "every seat id in Decor.SEAT_IDS has a complete seat anchor")
+	check(Buildings.is_rotatable("bench"), "bench can be rotated with R so all 4 facings work in-game")
+
+
+func _test_bench_seat_top_matches_glb() -> void:
+	var bench_model := ModelLoader.instance("res://assets/models/buildings/bench.glb")
+	var meshes := ModelLoader.mesh_instances(bench_model)
+	var seat_top := -1.0
+	var seat_front := -999.0
+	var back_front := -999.0
+	if not meshes.is_empty():
+		var mesh := meshes[0].mesh
+		# Surface 2 is the trim (orange seat slats and backrest slats).
+		var arrays := mesh.surface_get_arrays(2)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for v: Vector3 in verts:
+			if v.y >= SEAT_BAND_MIN_Y and v.y <= SEAT_BAND_MAX_Y:
+				seat_top = maxf(seat_top, v.y)
+				seat_front = maxf(seat_front, v.z)
+			elif v.y > 0.60:
+				back_front = maxf(back_front, v.z)
+	bench_model.free()
+	var anchor_h := float(Decor.seat_anchor("bench")["seat_height"])
+	check(absf(anchor_h - seat_top) <= SEAT_TOLERANCE_M
+		and absf(Decor.BENCH_SEAT_FRONT_Z - seat_front) <= SEAT_TOLERANCE_M
+		and absf(Decor.BENCH_BACK_FRONT_Z - back_front) <= SEAT_TOLERANCE_M,
+		"bench seat anchor matches bench.glb seat top (anchor=%.3f glb_top=%.3f glb_front=%.3f back_front=%.3f)" % [anchor_h, seat_top, seat_front, back_front])
+
+
+func _bone_model_pos(root: Node3D, skel: Skeleton3D, bone_name: String) -> Vector3:
+	var xf := skel.get_bone_global_pose(skel.find_bone(bone_name))
+	var n: Node = skel
+	while n != null and n != root:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf.origin
+
+
+func _test_bench_pose_clear_for_all_rotations() -> void:
+	var colonist := ModelLoader.instance("res://assets/models/characters/colonist.glb")
+	var skel := ModelLoader.find_skeleton(colonist)
+	var seat0 := Decor.seat_world_transform("bench", Vector3.ZERO, 0, 0.0)
+	StopgapViews.apply_sit_pose(skel, str(seat0["pose"]), float(seat0["pelvis_y"]))
+	skel.force_update_all_bone_transforms()
+
+	var pelvis_pos := _bone_model_pos(colonist, skel, "anim_pelvis")
+	var thigh_r := _bone_model_pos(colonist, skel, "anim_thigh_r")
+	var shin_r := _bone_model_pos(colonist, skel, "anim_shin_r")
+	var boot_r := _bone_model_pos(colonist, skel, "anim_boot_r")
+	var glove_r := _bone_model_pos(colonist, skel, "anim_glove_r")
+	colonist.free()
+
+	# In colonist local space (+Z forward), hips bottom touches seat top, knees clear front board, shins/boots are outside bench.
+	var seat_local_off: Vector3 = Decor.seat_anchor("bench")["offset"]
+	var hips_bottom_y := pelvis_pos.y - Decor.COLONIST_HIPS_BOTTOM_BELOW_PELVIS
+	var thigh_bottom_y := minf(thigh_r.y, shin_r.y) - Decor.COLONIST_THIGH_RADIUS_M
+	var shin_back_z := seat_local_off.z + shin_r.z - 0.109
+	var boot_bottom_y := boot_r.y - Decor.COLONIST_ANKLE_HEIGHT_M
+	var within_arms := absf(glove_r.x) < Decor.BENCH_CLEAR_HALF_WIDTH_X and absf(thigh_r.x) + Decor.COLONIST_THIGH_RADIUS_M < Decor.BENCH_CLEAR_HALF_WIDTH_X
+
+	var all_rot_ok := true
+	for rot in 4:
+		var s := Decor.seat_world_transform("bench", Vector3.ZERO, rot, 0.0)
+		var expected_fwd := Vector2.DOWN.rotated(float(rot) * PI * 0.5)
+		var got_fwd: Vector2 = s["facing_2d"]
+		var got_pos: Vector3 = s["position"]
+		var bldg_basis := Basis(Vector3.UP, float(rot) * -PI * 0.5)
+		var expected_off := bldg_basis * seat_local_off
+		if got_fwd.distance_to(expected_fwd) > 0.001 or got_pos.distance_to(expected_off) > 0.001:
+			all_rot_ok = false
+	check(absf(hips_bottom_y - Decor.BENCH_SEAT_TOP_Y) <= SEAT_TOLERANCE_M,
+		"seated colonist hips rest on bench seat top (hips_bottom=%.3f seat_top=%.3f)" % [hips_bottom_y, Decor.BENCH_SEAT_TOP_Y])
+	check(thigh_bottom_y >= Decor.BENCH_SEAT_TOP_Y - SEAT_TOLERANCE_M,
+		"seated colonist thighs do not clip through bench seat (thigh_bottom=%.3f seat_top=%.3f)" % [thigh_bottom_y, Decor.BENCH_SEAT_TOP_Y])
+	check(shin_back_z >= Decor.BENCH_SEAT_FRONT_Z and boot_bottom_y >= 0.0 and within_arms,
+		"seated colonist shins/boots clear bench front board, floor and armrests (shin_back_z=%.3f front=%.3f boot_y=%.3f)" % [shin_back_z, Decor.BENCH_SEAT_FRONT_Z, boot_bottom_y])
+	check(all_rot_ok, "bench seat anchor offset and facing match all 4 quarter-turn rotations")
+
+
+func _test_multicell_seat_transform() -> void:
+	# A synthetic 1x2 building rotated through 0..3 stays anchored relative to its footprint centre.
+	var anchor_cell := Vector2i(10, 20)
+	var all_ok := true
+	for rot in 4:
+		var size := Vector2i(1, 2) if rot % 2 == 0 else Vector2i(2, 1)
+		var centre_px := (Vector2(anchor_cell) + Vector2(0.5, 0.5)) * float(World.TILE) + Vector2(size - Vector2i.ONE) * float(World.TILE) * 0.5
+		var centre_3d := Space.to_3d(centre_px, 0.0)
+		var s := Decor.seat_world_transform("bench", centre_3d, rot, 0.0)
+		var pos: Vector3 = s["position"]
+		var off := pos - centre_3d
+		if absf(off.length() - Decor.BENCH_SEAT_OFFSET_Z) > 0.001:
+			all_ok = false
+	check(all_ok, "seat anchor stays centred on multi-cell 1x2 / 2x1 footprints across all 4 rotations")
+
+
+func _test_bonfire_ground_sit_clear() -> void:
+	var colonist := ModelLoader.instance("res://assets/models/characters/colonist.glb")
+	var skel := ModelLoader.find_skeleton(colonist)
+	var seat := Decor.seat_world_transform("bonfire", Vector3.ZERO, 0, 0.0)
+	StopgapViews.apply_sit_pose(skel, str(seat["pose"]), float(seat["pelvis_y"]))
+	skel.force_update_all_bone_transforms()
+
+	var pelvis_pos := _bone_model_pos(colonist, skel, "anim_pelvis")
+	var boot_r := _bone_model_pos(colonist, skel, "anim_boot_r")
+	colonist.free()
+
+	var seat_pos: Vector3 = seat["position"]
+	var facing_3d: Vector3 = seat["facing_3d"]
+	var hips_bottom_y := pelvis_pos.y - Decor.COLONIST_HIPS_BOTTOM_BELOW_PELVIS
+	var boot_bottom_y := boot_r.y - Decor.COLONIST_ANKLE_HEIGHT_M
+	# Distance from the fire centre (0, 0, 0) to the nearest boot toe along the facing axis.
+	var toe_world := seat_pos + facing_3d * (boot_r.z + 0.228)
+	var toe_dist_to_fire := Vector2(toe_world.x, toe_world.z).length()
+	var faces_fire := facing_3d.dot((-seat_pos).normalized()) > 0.99
+	var post_ring_x := absf(Bonfire.LANTERN_POSTS[0].x) + 0.025  # post centre (0.55) + half-width (0.025)
+	var toe_outside_posts := toe_dist_to_fire > post_ring_x
+	var clear_of_posts := true
+	for post: Vector2 in Bonfire.LANTERN_POSTS:
+		if Vector2(seat_pos.x, seat_pos.z).distance_to(post) < 0.50:
+			clear_of_posts = false
+	check(absf(hips_bottom_y) <= SEAT_TOLERANCE_M and boot_bottom_y >= -SEAT_TOLERANCE_M
+		and toe_outside_posts and toe_dist_to_fire > Decor.BONFIRE_LOG_RADIUS_M and faces_fire and clear_of_posts,
+		"bonfire ground-sit rests on ground, faces fire and clears logs/lantern posts (hips_y=%.3f boot_y=%.3f toe_r=%.3f)" % [hips_bottom_y, boot_bottom_y, toe_dist_to_fire])
+
+
+func _test_stopgap_views_seat_sync() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p := main.camera.player as Player
+	var views: StopgapViews = main.views
+	_set_hour(1, 12.0)
+	var bench_cell := _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(3, 0))
+	var bench := world.place_building("bench", bench_cell, 3) as Decor
+	var pre_pos := p.global_position
+	bench.interact(p)
+	views._sync_players(0.016)
+	var v: Dictionary = views._players[p]
+	var model: Node3D = v["model"]
+	var ap: AnimationPlayer = v["anim"]
+	var expected := Decor.seat_world_transform("bench", Space.to_3d(bench.global_position, 0.0), bench.rot, 0.0)
+	var exp_pos: Vector3 = expected["position"]
+	var pos_ok := Vector2(model.position.x, model.position.z).distance_to(Vector2(exp_pos.x, exp_pos.z)) < 0.005
+	var yaw_ok := absf(angle_difference(model.rotation.y, float(expected["yaw"]))) < 0.005
+	var ap_paused_for_fallback := ap == null or ap.has_animation("sit") or not ap.active
+	var logic_kept_safe := p.global_position.is_equal_approx(pre_pos)
+	p.stand()
+	views._sync_players(0.016)
+	var resumed := ap == null or ap.active
+	check(pos_ok and yaw_ok and ap_paused_for_fallback and logic_kept_safe and resumed,
+		"StopgapViews seats player at bench anchor facing bench front without moving physics body (pos=%s yaw=%s fallback=%s safe=%s resumed=%s)" % [pos_ok, yaw_ok, ap_paused_for_fallback, logic_kept_safe, resumed])
+	GameClock.set_speed_index(0)
+	main.queue_free()
 	await get_tree().process_frame

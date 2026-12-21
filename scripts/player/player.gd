@@ -244,6 +244,10 @@ func try_sit(target: Building) -> String:
 	if is_storm_warning():
 		return "Storm warning: too windy to sit"
 	sitting_on = target
+	var seat := Decor.seat_world_transform(target.id, Vector3.ZERO, target.rot)
+	if not seat.is_empty():
+		var seat_facing: Vector2 = seat["facing_2d"]
+		facing = _snap_facing(seat_facing)
 	build_state = BuildState.NONE
 	placing_id = ""
 	mine_progress = 0.0

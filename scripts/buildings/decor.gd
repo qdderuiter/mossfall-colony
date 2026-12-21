@@ -9,6 +9,54 @@ const LAMP_MATERIAL := "emit_lantern"
 const LAMP_OFF := 0.15  # emission multiplier of the lantern in daylight
 const LAMP_LIT := 3.0  # and after dark
 
+## Colonist rest-pose geometry from tools/blender/colonist_motion.py and colonist_model.py (m).
+const COLONIST_PELVIS_REST_Y := 0.965  # ANKLE (0.125) + 2 * LEG (0.42)
+const COLONIST_HIPS_BOTTOM_BELOW_PELVIS := 0.142  # hips centre -0.012 - half-height 0.13
+const COLONIST_THIGH_RADIUS_M := 0.119  # capsule radius of trousers
+const COLONIST_LEG_LEN_M := 0.42  # hip-to-knee and knee-to-ankle length
+const COLONIST_ANKLE_HEIGHT_M := 0.125  # boot sole bottom below ankle pivot
+
+## Bench geometry measured from tools/blender/building_models.py (_bench) and bench.glb (m, front = +Z).
+const BENCH_SEAT_TOP_Y := 0.49  # seat slat centre 0.44 + half-thickness 0.05
+const BENCH_SEAT_FRONT_Z := 0.295  # front seat slat outer edge (0.17 + 0.125)
+const BENCH_BACK_FRONT_Z := -0.17  # backrest slat inner face (-0.23 + 0.06)
+const BENCH_CLEAR_HALF_WIDTH_X := 0.57  # inner face of armrests (0.63 - 0.06)
+const BENCH_SEAT_OFFSET_Z := 0.22  # keeps backpack vents clear of backrest (-0.17) while hips rest on seat
+
+## Bonfire stopgap geometry from scripts/buildings/bonfire.gd (m).
+const BONFIRE_LOG_RADIUS_M := 0.35  # half-length of the 0.7 m crossed logs
+const BONFIRE_FLAME_RADIUS_M := 0.20  # flame cone bottom radius
+const BONFIRE_SIT_OFFSET_X := -1.45  # west side of fire on ground, keeping toes clear outside lantern-post ring (-0.55)
+
+## Data-driven seat anchors per seat id, in building-local metres (front = +Z, Y up, origin = footprint centre).
+## Using the footprint centre keeps multi-cell seats aligned without special cases.
+const SEAT_ANCHORS := {
+	"bench": {
+		"offset": Vector3(0.0, 0.0, BENCH_SEAT_OFFSET_Z),
+		"seat_height": BENCH_SEAT_TOP_Y,
+		"facing": Vector3(0.0, 0.0, 1.0),
+		"pose": "chair",
+		"clip_height_offset": 0.0,
+		"ground_at_seat": false,
+	},
+	"bonfire": {
+		"offset": Vector3(BONFIRE_SIT_OFFSET_X, 0.0, 0.0),
+		"seat_height": 0.0,
+		"facing": Vector3(1.0, 0.0, 0.0),
+		"pose": "ground",
+		"clip_height_offset": 0.0,
+		"ground_at_seat": true,
+	},
+	"hot_spring": {
+		"offset": Vector3.ZERO,
+		"seat_height": 0.0,
+		"facing": Vector3(0.0, 0.0, 1.0),
+		"pose": "chair",
+		"clip_height_offset": 0.0,
+		"ground_at_seat": true,
+	},
+}
+
 
 ## The decor whose radius reaches `spot` (cells), as {building id: how many}.
 static func near(p_world: World, spot: Rect2i) -> Dictionary:
@@ -36,6 +84,37 @@ func info_text() -> String:
 ## True when players can sit on a building with id `building_id`.
 static func is_seat_id(building_id: String) -> bool:
 	return SEAT_IDS.has(building_id)
+
+
+## Data-driven seat anchor for `building_id` (empty when the building is not a seat).
+static func seat_anchor(building_id: String) -> Dictionary:
+	return SEAT_ANCHORS.get(building_id, {})
+
+
+## World-space seat placement for `building_id` centred at `center_3d` (m) with quarter-turn `rot`.
+## Matches StopgapViews' building yaw (`rot * -PI / 2.0`), so all 4 rotations and multi-cell footprints stay aligned.
+static func seat_world_transform(building_id: String, center_3d: Vector3, rot: int, ground_height := 0.0) -> Dictionary:
+	var anchor := seat_anchor(building_id)
+	if anchor.is_empty():
+		return {}
+	var bldg_yaw := float(posmod(rot, 4)) * -PI * 0.5
+	var basis := Basis(Vector3.UP, bldg_yaw)
+	var local_off: Vector3 = anchor["offset"]
+	var world_off := basis * local_off
+	var local_fwd: Vector3 = anchor["facing"]
+	var world_fwd := (basis * local_fwd).normalized()
+	var seat_y: float = float(anchor["seat_height"])
+	return {
+		"position": Vector3(center_3d.x + world_off.x, ground_height, center_3d.z + world_off.z),
+		"seat_height": seat_y,
+		"pelvis_y": seat_y + COLONIST_HIPS_BOTTOM_BELOW_PELVIS,
+		"facing_3d": world_fwd,
+		"facing_2d": Vector2(world_fwd.x, world_fwd.z),
+		"yaw": atan2(world_fwd.x, world_fwd.z),
+		"pose": str(anchor["pose"]),
+		"clip_height_offset": float(anchor["clip_height_offset"]),
+		"ground_at_seat": bool(anchor["ground_at_seat"]),
+	}
 
 
 func is_seat() -> bool:

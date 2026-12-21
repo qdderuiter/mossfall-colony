@@ -121,6 +121,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
+	if args.has("cam_yaw"):
+		cam.target_yaw_deg = float(args.cam_yaw)
 	if args.get("players", "1") == "2":  # players=2 adds a second colonist, for the co-op HUD
 		var second := GameSession.character_for(2)
 		main.spawn_player(2, second.suit, second.accent)
@@ -606,6 +608,27 @@ func _free_spot(world: World, id: String, near: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## Open cell whose 3x3 neighbourhood is free of buildings and deposits, so close-up sit shots are unobstructed.
+func _open_seat_spot(world: World, id: String, near: Vector2i) -> Vector2i:
+	for r in 10:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := near + Vector2i(dx, dy)
+				if world.placement_error(id, c) != "":
+					continue
+				var clear := true
+				for oy in range(-1, 2):
+					for ox in range(-1, 2):
+						if ox == 0 and oy == 0:
+							continue
+						var n := c + Vector2i(ox, oy)
+						if not world.gen.is_walkable(n) or world.building_at(n) != null or world.gen.deposits.has(n):
+							clear = false
+				if clear:
+					return c
+	return _free_spot(world, id, near)
+
+
 ## Places `id` on a free cell of the zone of `type` (and `ore`) nearest the crash site and stands beside it.
 func _zone_demo(main: Node, id: String, type: String, ore: String) -> void:
 	var world: World = main.world
@@ -765,13 +788,18 @@ func _demo_base(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
 	if (args.get("sit", "0") == "1" or args.get("bench", "0") == "1") and Buildings.DEFS.has("bench"):
-		var bench_cell := _free_spot(world, "bench", world.cell_of(p.global_position))
-		if bench_cell != Vector2i(-1, -1):
-			var bench := world.place_building("bench", bench_cell)
-			p.global_position = world.center_of(bench_cell)
+		var seat_id := "bonfire" if args.get("sit_bonfire", "0") == "1" and Buildings.DEFS.has("bonfire") else "bench"
+		var seat_rot := int(args.get("sit_rot", "0"))
+		var near_cell := world.cell_of(p.global_position)
+		if args.get("sit_clear", "0") == "1":
+			near_cell = _open_seat_spot(world, seat_id, iron + Vector2i(-4, 2))
+		var seat_cell := near_cell if args.get("sit_clear", "0") == "1" else _free_spot(world, seat_id, near_cell)
+		if seat_cell != Vector2i(-1, -1):
+			var seat_b := world.place_building(seat_id, seat_cell, seat_rot)
+			p.global_position = world.center_of(seat_cell)
 			p.facing = Vector2.DOWN
 			if args.get("sit", "0") == "1" and p.has_method("try_sit"):
-				p.try_sit(bench)
+				p.try_sit(seat_b)
 	if args.has("hotbar"):  # hotbar=id,id,...: recently placed buildings, newest first
 		var ids: PackedStringArray = args.hotbar.split(",")
 		for i in range(ids.size() - 1, -1, -1):
