@@ -129,6 +129,8 @@ func _ready() -> void:
 		GameSettings.set_pinned_recipes(pin_ids, false)
 		if main.hud != null and main.hud.pinned_panel != null:
 			main.hud.pinned_panel.refresh()
+	if args.has("hint_size"):
+		GameSettings.hint_text_size = String(args.hint_size)
 	if args.get("xray", "1") == "0":  # xray=0 drops the see-through colonist outline, for before/after shots
 		for mi in ModelLoader.mesh_instances(main):
 			mi.material_overlay = null

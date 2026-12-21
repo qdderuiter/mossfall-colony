@@ -26,6 +26,16 @@ const UI_SCALE_STEP := 0.1
 const UI_SCALE_DEFAULT := 1.0
 const DENSITY_MIN := 0.2
 const DENSITY_MAX := 1.0
+const HINT_TEXT_SMALL := "small"
+const HINT_TEXT_NORMAL := "normal"
+const HINT_TEXT_LARGE := "large"
+const HINT_TEXT_DEFAULT := HINT_TEXT_NORMAL
+const HINT_TEXT_ORDER: Array[String] = [HINT_TEXT_SMALL, HINT_TEXT_NORMAL, HINT_TEXT_LARGE]
+const HINT_TEXT_PX: Dictionary = {
+	HINT_TEXT_SMALL: 11,
+	HINT_TEXT_NORMAL: 13,
+	HINT_TEXT_LARGE: 17,
+}
 
 const GRAPHICS_PRESETS: Dictionary = {
 	"Low": {
@@ -126,6 +136,9 @@ static var pinned_recipes: Array[String] = []  # up to MAX_PINNED_RECIPES recipe
 static var ui_scale: float = UI_SCALE_DEFAULT:
 	set(value):
 		ui_scale = clamp_ui_scale(value)
+static var hint_text_size: String = HINT_TEXT_DEFAULT:  # small, normal, or large HUD hint line
+	set(value):
+		hint_text_size = normalize_hint_text_size(value)
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 const AUTO_PAUSE_STORM := "storm_warning"
@@ -322,6 +335,17 @@ static func apply_ui_scale(vp: Viewport = null) -> void:
 		(target as Window).content_scale_factor = clamp_ui_scale(ui_scale)
 
 
+## Normalizes a hint text size key to one of `small`, `normal`, or `large`.
+static func normalize_hint_text_size(value: String) -> String:
+	var low := value.to_lower()
+	return low if low in HINT_TEXT_ORDER else HINT_TEXT_DEFAULT
+
+
+## Returns the pixel font size for the HUD hint line matching `hint_text_size`.
+static func hint_font_px() -> int:
+	return int(HINT_TEXT_PX.get(normalize_hint_text_size(hint_text_size), int(HINT_TEXT_PX[HINT_TEXT_DEFAULT])))
+
+
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
 static func ensure_buses() -> void:
 	for i in range(1, AUDIO_BUSES.size()):
@@ -374,6 +398,7 @@ static func load_and_apply() -> void:
 		chatter = bool(cfg.get_value("ui", "chatter", chatter))
 		set_pinned_recipes(_packed_to_strings(cfg.get_value("ui", "pinned_recipes", PackedStringArray())), false)
 		ui_scale = float(cfg.get_value("ui", "ui_scale", ui_scale))
+		hint_text_size = String(cfg.get_value("ui", "hint_text_size", hint_text_size))
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
@@ -447,6 +472,7 @@ static func save() -> void:
 	cfg.set_value("ui", "chatter", chatter)
 	cfg.set_value("ui", "pinned_recipes", PackedStringArray(pinned_recipes))
 	cfg.set_value("ui", "ui_scale", clamp_ui_scale(ui_scale))
+	cfg.set_value("ui", "hint_text_size", normalize_hint_text_size(hint_text_size))
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("auto_pause", "storm_warning", auto_pause_storm_warning)
@@ -544,6 +570,7 @@ static func reset_defaults() -> void:
 	chatter = true
 	pinned_recipes.clear()
 	ui_scale = UI_SCALE_DEFAULT
+	hint_text_size = HINT_TEXT_DEFAULT
 	muted_alerts.clear()
 	alert_chime = false
 	auto_pause_storm_warning = false
