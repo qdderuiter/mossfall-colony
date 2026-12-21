@@ -138,6 +138,28 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	for c: Control in [fs_cb, vs_cb, fps_cb, nm_cb, fn_cb, ml_cb]:
 		video_content.add_child(c)
 
+	var ui_scale_slider := ctrl._add_scale_slider(video_content, "UI SCALE", "UiScaleSlider",
+		GameSettings.UI_SCALE_MIN, GameSettings.UI_SCALE_MAX, GameSettings.UI_SCALE_STEP,
+		GameSettings.ui_scale,
+		func(v: float) -> void:
+			GameSettings.ui_scale = v
+			GameSettings.apply()
+			GameSettings.save(),
+		"Scales the HUD, menus and build dock from 80% to 150% in 10% steps.")
+	ui_scale_slider.set_meta("is_ui_scale", true)
+
+	var hint_size_items: Array[Dictionary] = [
+		{"label": "Small", "value": GameSettings.HINT_TEXT_SMALL},
+		{"label": "Normal", "value": GameSettings.HINT_TEXT_NORMAL},
+		{"label": "Large", "value": GameSettings.HINT_TEXT_LARGE},
+	]
+	ctrl._add_option_row(video_content, "HINT TEXT SIZE", "HintTextSizeOption", hint_size_items, GameSettings.hint_text_size,
+		func(val: Variant) -> void:
+			GameSettings.hint_text_size = String(val)
+			GameSettings.apply()
+			GameSettings.save(),
+		"Sets the HUD goal hint line text size: Small, Normal or Large.")
+
 	video_content.add_child(MenuTheme.label("GRAPHICS PRESET & QUALITY", 14, MenuTheme.DIM, 3))
 	ctrl._build_graphics_controls(video_content)
 	stack.add_child(video_page)
@@ -557,6 +579,36 @@ func _add_graphics_toggle(parent: Control, label_text: String, node_name: String
 	parent.add_child(cb)
 	_graphics_sync_callbacks.append(func(): cb.button_pressed = bool(getter.call()))
 	return cb
+
+
+func _add_scale_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, current: float, on_change: Callable, desc: String) -> HSlider:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var lbl := MenuTheme.label(label_text, 14, MenuTheme.DIM, 1)
+	lbl.custom_minimum_size.x = 180.0
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var slider := HSlider.new()
+	slider.name = node_name
+	slider.min_value = min_v
+	slider.max_value = max_v
+	slider.step = step_v
+	slider.value = current
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var val_lbl := MenuTheme.label("%d%%" % roundi(slider.value * 100.0), 14)
+	val_lbl.name = node_name + "Value"
+	val_lbl.custom_minimum_size.x = 52.0
+	val_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.value_changed.connect(func(v: float) -> void:
+		var clamped := GameSettings.clamp_ui_scale(v)
+		val_lbl.text = "%d%%" % roundi(clamped * 100.0)
+		on_change.call(clamped))
+	bind_desc(slider, desc)
+	row.add_child(lbl)
+	row.add_child(slider)
+	row.add_child(val_lbl)
+	parent.add_child(row)
+	return slider
 
 
 func _add_graphics_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, getter: Callable, fmt: Callable, key: String, desc: String) -> HSlider:
