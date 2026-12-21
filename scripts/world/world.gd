@@ -15,6 +15,7 @@ signal building_placed(b: Building)
 signal building_removed(b: Building)
 signal building_upgrading(b: Building)  # about to grow: it still has its old id and footprint
 signal building_upgraded(b: Building)
+signal building_painted(b: Building)
 signal item_seen(item: String)
 ## A species was caught for the first time (hook for a field journal).
 signal fish_discovered(item: String)

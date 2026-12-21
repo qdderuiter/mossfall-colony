@@ -24,11 +24,13 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
 | Quick-stack matching item types from your bag into crates and silos within 3 cells | T | Numpad 2 |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days; also gives a garden seed): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
+| Sit on a bench, or on a bonfire (with no festival active): camera eases in, nearby settlers get +1 social mood once per hour; at dusk (17:00-21:00) time runs at 4x automatically | Space or E, or gamepad A (E or gamepad RB toggles 4x while seated; move, Esc or Space to stand) | Enter, or gamepad A (Page Down or gamepad RB toggles 4x while seated; move, Backspace or Enter to stand) |
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, hold to charge the power bar and release to cast (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | C, or gamepad d-pad right | Numpad 3, or gamepad d-pad right |
 | Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | V, or gamepad D-pad Up | Numpad 1, or gamepad D-pad Up |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue | same, with the second player's keys |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
+| Paint buildings: pick one of 12 colour swatches (or Reset) at the bottom of the build dock, click or Space a building (Shift to paint all of that type, U or Ctrl+Z to undo, Esc or right-click to cancel). No cost | Mouse / Space / Shift | same |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |
 | Inventory bar: move a stack into the crate, silo, or crash pod you face (whole stack / half rounded up / 1 item), or sort your bag | Ctrl+click / Shift+click / Right click; sort button | the same mouse |

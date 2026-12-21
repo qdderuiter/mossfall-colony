@@ -1,0 +1,80 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/cinematic/space_backdrop.gd" id="1"]
+[ext_resource type="Shader" path="res://scripts/cinematic/orbit_sky.gdshader" id="2"]
+[ext_resource type="Shader" path="res://scripts/cinematic/planet.gdshader" id="3"]
+[ext_resource type="Shader" path="res://scripts/cinematic/clouds.gdshader" id="4"]
+[ext_resource type="Shader" path="res://scripts/cinematic/sun_flare.gdshader" id="5"]
+
+[sub_resource type="ShaderMaterial" id="Starfield"]
+shader = ExtResource("2")
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("Starfield")
+
+[sub_resource type="Environment" id="Space"]
+background_mode = 2
+sky = SubResource("Sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.53, 0.62, 0.86, 1)
+ambient_light_energy = 0.65
+reflected_light_source = 1
+
+[sub_resource type="ShaderMaterial" id="Continents"]
+shader = ExtResource("3")
+
+[sub_resource type="SphereMesh" id="Globe"]
+material = SubResource("Continents")
+radius = 6.5
+height = 13.0
+radial_segments = 96
+rings = 47
+
+[sub_resource type="ShaderMaterial" id="Atmosphere"]
+shader = ExtResource("4")
+
+[sub_resource type="SphereMesh" id="Shell"]
+material = SubResource("Atmosphere")
+radius = 6.72
+height = 13.44
+radial_segments = 96
+rings = 47
+
+[sub_resource type="ShaderMaterial" id="Flare"]
+shader = ExtResource("5")
+
+[sub_resource type="QuadMesh" id="SunSprite"]
+material = SubResource("Flare")
+size = Vector2(70, 70)
+
+[node name="SpaceBackdrop" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Space" type="WorldEnvironment" parent="."]
+environment = SubResource("Space")
+
+[node name="Planet" type="MeshInstance3D" parent="."]
+position = Vector3(4, -0.2, -18)
+cast_shadow = 0
+mesh = SubResource("Globe")
+
+[node name="Clouds" type="MeshInstance3D" parent="Planet"]
+cast_shadow = 0
+mesh = SubResource("Shell")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+position = Vector3(4, -0.2, -18)
+rotation_degrees = Vector3(-16, -144, 0)
+light_color = Color(1, 0.86, 0.66, 1)
+light_energy = 1.65
+
+[node name="Flare" type="MeshInstance3D" parent="Sun"]
+position = Vector3(0, 0, 120)
+cast_shadow = 0
+mesh = SubResource("SunSprite")
+
+[node name="PodRim" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-22, 139, 0)
+light_color = Color(0.49, 0.79, 1, 1)
+light_energy = 1.35
+light_angular_distance = 8.0

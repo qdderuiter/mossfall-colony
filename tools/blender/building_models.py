@@ -4,6 +4,7 @@ Used by export_glb.py. Footprint is about one grid cell (1.47 m); Blender Z is u
 model faces -Y, which becomes +Z (toward the camera) in the glb. Part names carry hints for the game:
 - `anim_*`  node the game rotates or moves (drill bit, fan, rotors, solar tracker).
 - `lamp_*`  empty where the game puts an OmniLight3D.
+- `paint_*` accent material that takes the player's chosen building colour.
 - `emit_*`  material that glows; the game raises its emission at night or when the machine runs.
 """
 import bpy
@@ -153,7 +154,7 @@ def _batch(k, anchor, *details):
 
 
 def _crate(k):
-	body = k.finish("crate_panel", ORANGE)
+	body = k.finish("paint_crate_panel", ORANGE)
 	strap = k.finish("crate_strap", CHARCOAL)
 	trim = k.finish("crate_trim", CHARCOAL)
 	k.box("body", (1.07, 1.07, 0.53), (0, 0, 0.37), body, bevel=0.055)
@@ -166,14 +167,14 @@ def _crate(k):
 		for y in (-0.55, 0.55):
 			k.box("side_strap", (0.115, 0.05, 0.82), (x, y, 0.51), strap, bevel=0.012)
 	k.box("label", (0.37, 0.054, 0.19), (0, -0.55, 0.39), trim)
-	k.box("handle", (0.25, 0.05, 0.065), (0, -0.59, 0.39), k.finish("crate_label", ORANGE), bevel=0.01)
+	k.box("handle", (0.25, 0.05, 0.065), (0, -0.59, 0.39), k.finish("paint_crate_label", ORANGE), bevel=0.01)
 	for x in (-0.28, 0.28):
 		k.box("skid", (0.56, 1.13, 0.14), (x, 0, 0.07), trim, bevel=0.018)
 
 
 def _smelter(k):
 	body = k.finish("smelter_shell", IVORY)
-	band = k.finish("smelter_band", ORANGE)
+	band = k.finish("paint_smelter_band", ORANGE)
 	graphite = k.finish("smelter_graphite", CHARCOAL)
 	dark = k.finish("smelter_dark", CHARCOAL)
 	glow = k.mat("emit_furnace", (1.0, 0.45, 0.12), 0.4, emit=3.0)
@@ -206,7 +207,7 @@ def _smelter(k):
 
 def _drill(k):
 	ivory = k.finish("drill_ivory", IVORY)
-	orange = k.finish("drill_orange", ORANGE)
+	orange = k.finish("paint_drill_orange", ORANGE)
 	steel = k.finish("drill_steel", BRUSHED)
 	dark = k.finish("drill_dark", CHARCOAL)
 	for x in (-0.43, 0.43):
@@ -233,7 +234,7 @@ def _drone_hub(k):
 	dark = k.finish("hub_dark", CHARCOAL)
 	blue = k.finish("emit_hub", CYAN)
 	_plinth(k, 1.3, 1.3, 0.06)
-	orange = k.finish("hub_band", ORANGE)
+	orange = k.finish("paint_hub_band", ORANGE)
 	k.cyl("pad_frame", 0.629, 0.092, (0, 0, 0.106), orange, seg=40, bevel=0.01)
 	k.cyl("pad", 0.57, 0.037, (0, 0, 0.15), dark, seg=40, bevel=0.006)
 	k.torus("pad_ring", 0.438, 0.028, (0, 0, 0.17), hull)
@@ -250,7 +251,7 @@ def _drone_hub(k):
 
 def _solar(k):
 	cell = k.mat("solar_cell", (0.023, 0.093, 0.34), 0.52, 0.06, linear=True)  # deep cobalt
-	frame = k.mat("solar_frame", (0.87, 0.82, 0.67), 0.8, 0.0, linear=True)  # matte ivory, the dividers too
+	frame = k.mat("paint_solar_frame", (0.87, 0.82, 0.67), 0.8, 0.0, linear=True)  # matte ivory, the dividers too
 	dark = k.finish("solar_post", CHARCOAL)
 	ivory = k.finish("solar_box", IVORY)
 	k.box("pedestal_foot", (1.36, 1.06, 0.12), (0, 0, 0.06), dark)
@@ -282,7 +283,7 @@ def _solar(k):
 
 
 def _battery(k):
-	enamel = k.mat("battery_glass", (0.98, 0.62, 0.08))
+	enamel = k.mat("paint_battery_glass", (0.98, 0.62, 0.08))
 	glow = k.finish("emit_battery", CYAN)
 	dark = k.finish("battery_dark", CHARCOAL)
 	ivory = k.finish("battery_meter", IVORY)
@@ -340,7 +341,7 @@ def _shore_pump(k):
 			k.box("leg", (0.09, 0.09, 0.3), (sx * 0.3, sy * 0.24, 0.2), dark, bevel=0.012)
 	k.box("housing", (0.84, 0.66, 0.46), (0, 0.04, 0.57), hull, bevel=0.05)
 	k.box("housing_lid", (0.9, 0.72, 0.06), (0, 0.04, 0.83), trim, bevel=0.02)
-	k.box("motor", (0.34, 0.3, 0.26), (-0.18, 0.08, 1.0), k.finish("pump_motor", ORANGE), bevel=0.04)
+	k.box("motor", (0.34, 0.3, 0.26), (-0.18, 0.08, 1.0), k.finish("paint_pump_motor", ORANGE), bevel=0.04)
 	k.cyl("motor_cap", 0.1, 0.08, (-0.18, 0.08, 1.16), dark, seg=16, bevel=0.01)
 	k.cyl("outlet", 0.08, 0.5, (0.18, 0.2, 1.0), steel, seg=16)  # pipe stub up and out the back
 	k.cyl("sight_back", 0.1, 0.5, (0.2, -0.3, 0.6), dark, seg=16, bevel=0.01)
@@ -364,7 +365,7 @@ def _silo(k):
 	hull = k.finish("silo_hull", IVORY)
 	dark = k.finish("silo_dark", CHARCOAL)
 	steel = k.finish("silo_steel", BRUSHED)
-	band = k.finish("silo_band", ORANGE)
+	band = k.finish("paint_silo_band", ORANGE)
 	glow = k.finish("emit_fill", CYAN)
 	blue = k.finish("emit_pad", CYAN)
 	k.cyl("plinth", 1.26, 0.1, (0, 0, 0.05), k.finish("plinth", CHARCOAL), seg=48, bevel=0.02)
@@ -408,7 +409,7 @@ def _burner_gen(k):
 	dark = k.finish("burner_dark", CHARCOAL)
 	steel = k.finish("burner_steel", BRUSHED)
 	fire = k.mat("emit_fire", AMBER, 0.4, emit=3.2)
-	enamel = k.finish("burner_hopper", ORANGE)
+	enamel = k.finish("paint_burner_hopper", ORANGE)
 	for x in (-0.94, 1.0):
 		for y in (-0.37, 0.37):
 			k.box("foot", (0.39, 0.27, 0.12), (x, y, 0.06), dark, bevel=0.01)
@@ -444,7 +445,7 @@ def _refinery(k):
 	hull = k.finish("ref_hull", IVORY)
 	dark = k.finish("ref_dark", CHARCOAL)
 	pipe = k.finish("ref_pipe", BRUSHED)
-	sulfur = k.finish("ref_band", ORANGE)
+	sulfur = k.finish("paint_ref_band", ORANGE)
 	glass = k.mat("emit_glass", (0.70, 0.92, 0.25), 0.2, emit=1.6)
 	_plinth(k, 2.7, 2.5, 0.1)
 	for i, x in enumerate((-0.75, 0.2)):  # two upright tanks
@@ -477,7 +478,7 @@ def _refinery(k):
 def _fabricator(k):
 	"""2x2 footprint, low workshop: glass roof strip, a gantry arm over the work bed, blue status strip."""
 	hull = k.finish("fab_hull", IVORY)
-	dark = k.finish("fab_dark", CHARCOAL)
+	dark = k.finish("paint_fab_dark", CHARCOAL)
 	blue = k.finish("emit_status", CYAN)
 	glass = k.mat("fab_roof", GLASS, 0.1, 0.0, alpha=0.55)
 	steel = k.finish("fab_steel", BRUSHED)
@@ -504,7 +505,7 @@ def _fabricator(k):
 def _home(k, lodge=False):
 	"""Shared round hall and porch, with two sleeping wings on the wider Lodge."""
 	hull = k.finish("home_hull", IVORY)
-	trim = k.finish("home_trim", ORANGE)
+	trim = k.finish("paint_home_trim", ORANGE)
 	frame = k.finish("home_frame", CHARCOAL)
 	hatch = k.finish("emit_skylight", CYAN)
 	glow = k.mat("emit_window", (1.0, 0.79, 0.42), 0.3, emit=0.65)
@@ -582,7 +583,7 @@ def _habitat(k):
 	wall = k.mat("hab_wall", (0.36, 0.56, 0.56), 0.55, 0.15)
 	dark = k.finish("hab_dark", CHARCOAL)
 	steel = k.finish("hab_steel", BRUSHED)
-	warm = k.finish("hab_trim", ORANGE)
+	warm = k.finish("paint_hab_trim", ORANGE)
 	door = k.mat("hab_door", WOOD, 0.6)
 	glow = k.mat("emit_window", (1.0, 0.72, 0.30), 0.3, emit=0.6)
 	lamp = k.mat("emit_lamp", (1.0, 0.85, 0.5), 0.3, emit=1.2)
@@ -631,7 +632,7 @@ def _beacon(k):
 	"""One-cell waypoint. Keep the two illuminated lenses on one switchable surface."""
 	hull = k.finish("ivory", IVORY)
 	trim = k.finish("slate", CHARCOAL)
-	accent = k.finish("orange", ORANGE)
+	accent = k.finish("paint_orange", ORANGE)
 	light = k.mat("emit_ring", (0.12, 0.88, 1.0), rough=0.3, emit=2.2)
 	lamp_height = 1.55
 
@@ -666,7 +667,7 @@ def _wind_turbine(k):
 	shaft = (math.pi / 2, 0, 0)
 	ivory = k.finish("tower", IVORY)
 	trim = k.finish("frame", CHARCOAL)
-	orange = k.finish("safety", ORANGE)
+	orange = k.finish("paint_safety", ORANGE)
 	steel = k.finish("steel", BRUSHED)
 
 	base = k.box("wind_turbine", (2.12, 2.12, 0.22), (0, 0, 0.11), trim, bevel=0.055)
@@ -724,7 +725,7 @@ def _bulletin_board(k):
 	# One cell across, two deep (1.47 x 2.94 m), 1.94 m high. Exposed timber per #264.
 	timber = k.mat("timber", WOOD, 0.6)
 	trim = k.finish("iron", CHARCOAL)
-	cap = k.finish("post_cap", ORANGE)
+	cap = k.finish("paint_post_cap", ORANGE)
 	paper = k.finish("paper", IVORY)
 	for x in (-1.20, 1.20):
 		k.box("shoe", (0.50, 0.58, 0.30), (x, 0, 0.15), trim, bevel=0.035)
@@ -757,7 +758,7 @@ def _signal_spire(k):
 	hull = k.finish("spire_hull", IVORY)
 	dark = k.finish("spire_dark", CHARCOAL)
 	steel = k.finish("spire_steel", BRUSHED)
-	warm = k.finish("spire_trim", ORANGE)
+	warm = k.finish("paint_spire_trim", ORANGE)
 	lens = k.mat("emit_lens", AMBER, 0.1, emit=1.0)
 	k.cyl("plinth", 2.1, 0.16, (0, 0, 0.08), k.finish("plinth", CHARCOAL), seg=48, bevel=0.02)
 	k.cyl("plinth_top", 1.75, 0.08, (0, 0, 0.2), dark, seg=48, bevel=0.015)
@@ -805,7 +806,7 @@ def _vein_extractor(k):
 	hull = k.finish("vex_hull", IVORY)
 	dark = k.finish("vex_dark", CHARCOAL)
 	steel = k.finish("vex_steel", BRUSHED)
-	hazard = k.finish("vex_hazard", ORANGE)
+	hazard = k.finish("paint_vex_hazard", ORANGE)
 	ore = k.mat("vex_ore", (0.55, 0.40, 0.30), 0.85)
 	beacon = k.mat("emit_beacon", (1.0, 0.45, 0.25), 0.2, emit=3.0)
 	_plinth(k, 2.7, 2.5, 0.1)
@@ -851,7 +852,7 @@ def _grow_dome(k):
 	leaf = k.mat("gd_leaf", (0.30, 0.62, 0.30), 0.6)
 	leaf2 = k.mat("gd_leaf2", (0.45, 0.72, 0.32), 0.6)
 	glass = k.mat("gd_glass", (0.70, 0.90, 0.95), 0.05, 0.0, alpha=0.25)
-	tank = k.mat("gd_tank", (0.40, 0.62, 0.72), 0.3, 0.3)
+	tank = k.mat("paint_gd_tank", (0.40, 0.62, 0.72), 0.3, 0.3)
 	lamp = k.mat("emit_lamp_grow", (1.0, 0.82, 0.55), 0.2, emit=3.0)
 	_plinth(k, 2.7, 2.5, 0.1)
 	k.cyl("ring", 1.12, 0.3, (-0.1, 0, 0.25), hull, seg=48)
@@ -883,7 +884,7 @@ def _grow_dome(k):
 def _power_pole(k):
 	hull = k.finish("ivory", IVORY)
 	trim = k.finish("slate", CHARCOAL)
-	orange = k.finish("orange", ORANGE)
+	orange = k.finish("paint_orange", ORANGE)
 	soil = k.mat("soil", (0.53, 0.39, 0.26), rough=1.0)
 	status = k.mat("emit_status", (0.30, 1.0, 0.16), emit=1.4)
 	lamp_height = 2.64
@@ -1054,7 +1055,8 @@ PROPS = {"bed_small": _bed_small, "table": _table, "shelf": _shelf,
 
 
 def _prop(k, name):
-	PROPS[name](k, k.finish("frame", CHARCOAL), k.finish("shell", IVORY), k.finish("accent", ORANGE))
+	accent = "paint_accent" if name in ("bench", "planter", "lamp_post") else "accent"
+	PROPS[name](k, k.finish("frame", CHARCOAL), k.finish("shell", IVORY), k.finish(accent, ORANGE))
 	_batch(k, *(part for part in k.objs if part.type == "MESH"))
 	mesh = k.objs[0]
 	mesh.name = name + "_body"

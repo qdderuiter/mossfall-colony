@@ -141,10 +141,21 @@ static func _by_cell(a: Building, b: Building) -> bool:
 ## Every job the hub could start, best first, plus the items that are stuck for want of a storage.
 func _plan(hub: Building, carry: int) -> Dictionary:
 	var near: Array[Building] = []
+	var offers := {}  # Building -> {item: count}, for the buildings something can be picked up from
+	var reach := DroneHub.range_cells(hub.cell)
 	for b: Building in hub.world.buildings.values():
-		if b != hub and hub.in_range(b):
+		if b != hub and reach.has_point(b.cell):
 			near.append(b)
+			if b.has_offer():
+				offers[b] = b.output_counts()
+	if offers.is_empty():  # idle drones ask on every frame
+		return {"jobs": [], "blocked": []}
 	near.sort_custom(_by_cell)
+	var producers: Array[Building] = []
+	var stores: Array[Building] = []
+	for b in near:
+		if offers.has(b):
+			(stores if b.is_storage() else producers).append(b)
 	var requests: Array = []  # {dest, item, n}
 	for b in near:
 		var w := b.all_wants()
@@ -158,10 +169,10 @@ func _plan(hub: Building, carry: int) -> Dictionary:
 	# Tier 0 and 1: serve requests, from producers first and then from storage.
 	for tier in 2:
 		for r in requests:
-			for s in near:
-				if s.is_storage() != (tier == 1) or not s.has_offer() or s == r.dest:
+			for s in (stores if tier == 1 else producers):
+				if s == r.dest:
 					continue
-				var avail := free_units(s, r.item)
+				var avail: int = offers[s].get(r.item, 0) - _reserved(_out, s, r.item)
 				if tier == 1:
 					avail -= _kept(s, r.item)
 				if avail <= 0:
@@ -170,14 +181,12 @@ func _plan(hub: Building, carry: int) -> Dictionary:
 				found.append({"job": {"source": s, "dest": r.dest, "item": r.item, "count": mini(mini(avail, r.n), carry)}, "tier": tier, "score": d})
 	# Tier 2: clear producer output into storage (the best place by priority, rank, then distance).
 	var blocked: Array[String] = []
-	for s in near:
-		if s.is_storage() or not s.has_offer():
-			continue
-		var counts := s.output_counts()
+	for s in producers:
+		var counts: Dictionary = offers[s]
 		var items: Array = counts.keys()
 		items.sort()
 		for item: String in items:
-			var avail := free_units(s, item)
+			var avail: int = counts[item] - _reserved(_out, s, item)
 			if avail <= 0:
 				continue
 			var dest := _storage_for(near, s, item)

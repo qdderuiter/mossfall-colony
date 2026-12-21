@@ -6,7 +6,8 @@ from mathutils import Euler, Vector
 
 FPS = 60
 WALK_FRAMES = 24
-CYCLES = {"idle": 144, "walk": WALK_FRAMES, "mine": 48}
+SETTLER_CYCLES = {"idle_a": 240, "idle_b": 210, "sit": 180, "wave": 120, "cheer": 108}
+CYCLES = {"idle": 144, "walk": WALK_FRAMES, "mine": 48, **SETTLER_CYCLES}
 # Player.SPEED in px/s, Space.PX_TO_M in metres/px. Test the imported track against both.
 STRIDE = 240 * (1.47 / 64) * WALK_FRAMES / FPS
 CONTACT = 0.40  # fraction of one stride with each boot fixed in world space
@@ -20,6 +21,9 @@ ANKLE = 0.125
 LEG = 0.42  # hip to knee and knee to ankle
 ARM = 0.345  # shoulder to elbow and elbow to palm
 HIP = ANKLE + 2 * LEG
+SEATED_HIP = 0.49 + 0.142  # bench top plus depth below the pelvis pivot in colonist_model
+REST_DROP = 0.017  # keep the knees slightly flexed
+CHEER_DIP = 0.13  # metres of compression before the rebound
 HIP_OFFSET = 0.129
 SHOULDER_OFFSET = 0.303
 PELVIS = Vector((0, 0, HIP))
@@ -119,21 +123,75 @@ def _swing(phase):
 			return Vector((-0.12, -depth, height)), tool, pitch, drop
 
 
+def _settler_body(clip, phase, pelvis):
+	"""World-space torso poses. Keep the stance centred over the same boot sockets as idle."""
+	beat = tau * phase
+	lift = sin(pi * phase) ** 2
+	if clip == "idle_a":
+		# The eyes lead the shoulders as weight transfers from one leg to the other.
+		sway = sin(beat)
+		pelvis.x += WEIGHT_SHIFT * sway
+		chest = _rotation(0.02, -0.07 * sway, 0.14 * sway)
+		return pelvis, chest, _rotation(-0.09 * lift, 0, 0.62 * sin(beat + 0.3))
+	if clip == "idle_b":
+		return pelvis, _rotation(0.13 * lift, 0, -0.12 * lift), _rotation(0.49 * lift, 0, -0.33 * lift)
+	if clip == "sit":
+		# Move the hips back a thigh length, keeping the shins upright and the boots at rest.
+		pelvis.y, pelvis.z = LEG, SEATED_HIP
+		return pelvis, _rotation(0.13 + 0.05 * lift), _rotation(0.09 * lift, 0, 0.29 * sin(beat))
+	if clip == "wave":
+		return pelvis, _rotation(0, 0.1 * lift, -0.11 * lift), _rotation(0, 0.16 * lift, -0.24 * lift)
+	# Compress at the knees before throwing both fists up, then rebound once.
+	dip = sin(beat) ** 2
+	pelvis.z = HIP - REST_DROP - CHEER_DIP * dip
+	return pelvis, _rotation(0.24 * dip - 0.08 * lift), _rotation(0.18 * dip - 0.29 * lift)
+
+
+def _settler_arm(clip, phase, side):
+	beat = tau * phase
+	lift = sin(pi * phase) ** 2
+	arm = _rotation(0.15, -side * 0.13)
+	sleeve = _rotation(-0.17 - 0.07 * lift, -side * 0.15)
+	if clip == "idle_a":
+		arm = _rotation(0.14 - side * 0.18 * sin(beat), -side * 0.16)
+	elif clip == "idle_b" and side < 0:
+		# Raise the right cuff into the line of sight, then turn it inward.
+		arm = _rotation(0.15 - 0.74 * lift, 0.13)
+		sleeve = _rotation(-0.17 - 2.08 * lift, 0.15, 0.58 * lift)
+	elif clip == "sit":
+		arm = _rotation(-0.23, -side * 0.14)
+		sleeve = _rotation(-1.49, 0, -side * 0.49)
+	elif clip == "wave" and side < 0:
+		# Hold the elbow high while the forearm sweeps twice across the greeting.
+		raise_arm = 1 - (1 - lift) ** 4
+		arm = _rotation(0.15 - 0.47 * raise_arm, 0.13 + 1.65 * raise_arm)
+		sleeve = _rotation(-0.18, 0.15 + raise_arm * (2.91 + 0.48 * sin(4 * beat)))
+	elif clip == "cheer":
+		# Stagger the fists slightly and let the forearms lead out of the crouch.
+		punch = sin(pi * (phase + side * 0.022)) ** 6
+		arm = _rotation(0.15 - 0.51 * lift, -side * (0.16 + 2.06 * punch))
+		sleeve = _rotation(-0.17 - 1.29 * (lift - punch), -side * (0.15 + 2.79 * punch))
+	return arm, sleeve
+
+
 def _pose(clip, phase):
 	walk = clip == "walk"
 	mining = clip == "mine"
 	breath = 1 - cos(tau * phase)
 	stride = sin(tau * phase) if walk else 0
 	pitch = 0.095 if walk else 0.018
-	drop = STANCE_DROP + (STRIDE_DROP - STANCE_DROP) * stride ** 2 if walk else 0.017 + 0.006 * breath
+	drop = STANCE_DROP + (STRIDE_DROP - STANCE_DROP) * stride ** 2 if walk else REST_DROP + 0.006 * breath
 	if mining:
 		grip, tool, pitch, drop = _swing(phase)
 	pelvis = PELVIS - UP * drop
 	if walk:
 		pelvis.x -= WEIGHT_SHIFT * cos(tau * phase)
-	chest = _rotation(pitch, 0, -0.17 if mining else -0.095 * stride)
-	pose = {"anim_pelvis": _rotation(), "anim_chest": chest,
-			"anim_head": _rotation(pitch * 0.55, 0, 0.035 * stride)}
+	if clip in SETTLER_CYCLES:
+		pelvis, chest, head = _settler_body(clip, phase, pelvis)
+	else:
+		chest = _rotation(pitch, 0, -0.17 if mining else -0.095 * stride)
+		head = _rotation(pitch * 0.55, 0, 0.035 * stride)
+	pose = {"anim_pelvis": _rotation(), "anim_chest": chest, "anim_head": head}
 	for suffix, side in SIDES.items():
 		hip = pelvis + Vector((side * HIP_OFFSET, 0, 0))
 		y, lift, toe = _step(phase + (0.5 if side > 0 else 0)) if walk else (0, 0, 0)
@@ -151,6 +209,8 @@ def _pose(clip, phase):
 		if mining:
 			hand = grip if side < 0 else grip + tool @ (UP * GRIP_SPACING)
 			arm, sleeve = _bend(shoulder, hand, Vector((side, 0.32, -0.85)), ARM)
+		elif clip in SETTLER_CYCLES:
+			arm, sleeve = _settler_arm(clip, phase, side)
 		else:
 			swing = side * stride
 			follow = side * sin(tau * phase - ARM_LAG) if walk else 0
