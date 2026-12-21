@@ -44,7 +44,7 @@ const WEATHER_Y := 44.0
 const PAUSE_BANNER_Y := 136.0  # px from top edge, clear of TopBar and GoalOverlay
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
-const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nMachines: use with nothing to take picks a recipe\n"
+const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nT  quick-stack matching items into crates and silos within 3 cells\nMachines: use with nothing to take picks a recipe\n"
 const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -843,6 +843,8 @@ static func compact_use_hint(raw_hint: String) -> String:
 				parts.append("[%s] Load" % key)
 			elif low.begins_with("store"):
 				parts.append("[%s] Store" % key)
+			elif low.begins_with("quick-stack"):
+				parts.append("[%s] Quick-stack" % key)
 			elif low.begins_with("pick a recipe"):
 				parts.append("[%s] Recipe" % key)
 			elif low.begins_with("use"):

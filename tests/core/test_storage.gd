@@ -7,6 +7,7 @@ func run() -> bool:
 	await _test_silo_pays_anywhere()
 	await _test_load_from_storage()
 	await _test_take_and_load()
+	await _test_quick_stack()
 	return true
 
 
@@ -259,5 +260,74 @@ func _test_build_from_storage() -> void:
 	p.close_build()  # the ghost must not outlive the test building
 	p.recent_buildings.clear()  # nor may the hotbar
 	Buildings.test_defs.erase("_c10")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Issue #389: quick-stack moves only matching item types into crates and silos within 3 cells.
+func _test_quick_stack() -> void:
+	var tag := "quick-stack: "
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var base := Vector2i(-1, -1)
+	for r in range(4, 40):
+		for dx in range(-r, r + 1):
+			var c := world.gen.spawn_cell + Vector2i(dx - 5, r)
+			if base.x < 0 and range(10).all(func(i: int) -> bool:
+				return world.placement_error("crate", c + Vector2i(i, 0)) == "" and world.placement_error("silo", c + Vector2i(i, 1)) == ""):
+				base = c
+	check(base.x >= 0, tag + "found a free area for quick-stack test")
+	var crate_in := world.place_building("crate", base + Vector2i(3, 0))
+	var crate_out := world.place_building("crate", base + Vector2i(4, 0))
+	var silo_edge := world.place_building("silo", base + Vector2i(3, 1))
+	p.global_position = world.center_of(base)
+	p.inventory = Inventory.new(8)
+	crate_in.storage.add("regolith", 5)
+	crate_out.storage.add("wood", 5)
+	silo_edge.storage.add("iron_ore", 5)
+	p.inventory.add("regolith", 12)
+	p.inventory.add("wood", 7)
+	p.inventory.add("iron_ore", 9)
+	p.inventory.add("glass", 4)
+	# Crate at 3 cells and silo with cell gap 3 accept only their matching items; crate at 4 cells and unmatched glass stay.
+	var moved := p.quick_stack()
+	check(moved == 21
+		and crate_in.storage.count("regolith") == 17 and p.inventory.count("regolith") == 0
+		and silo_edge.storage.count("iron_ore") == 14 and p.inventory.count("iron_ore") == 0
+		and crate_out.storage.count("wood") == 5 and p.inventory.count("wood") == 7
+		and p.inventory.count("glass") == 4,
+		tag + "moves only matching types into crate/silo within 3 cells (moved=%d)" % moved)
+	# Key press triggers quick-stack as well (building keys are ignored while paused).
+	GameClock.set_speed_index(1)
+	p.inventory.add("regolith", 3)
+	await _tap_key(KEY_T)
+	check(crate_in.storage.count("regolith") == 20 and p.inventory.count("regolith") == 0,
+		tag + "pressing T triggers quick-stack")
+	GameClock.set_speed_index(0)
+	# Hint reflects quick-stack on a crate with items when carrying items.
+	p.inventory.add("glass", 1)
+	check(crate_in.use_hint(p).contains("T: quick-stack"),
+		tag + "crate use_hint advertises T: quick-stack (%s)" % crate_in.use_hint(p))
+	# Full storage keeps overflow with zero item loss.
+	for i in crate_in.storage.slots.size():
+		crate_in.storage.slots[i] = {"id": "coal", "count": Inventory.STACK_MAX}
+	crate_in.storage.slots[0] = {"id": "regolith", "count": Inventory.STACK_MAX - 2}
+	p.inventory.clear()
+	p.inventory.add("regolith", 10)
+	var partial := p.quick_stack()
+	check(partial == 2 and crate_in.storage.count("regolith") == Inventory.STACK_MAX and p.inventory.count("regolith") == 8,
+		tag + "nearly full crate takes only what fits and keeps overflow (%d moved)" % partial)
+	var rejected := p.quick_stack()
+	check(rejected == 0 and crate_in.storage.count("regolith") == Inventory.STACK_MAX and p.inventory.count("regolith") == 8,
+		tag + "full crate rejects quick-stack with zero item loss")
+	# Empty crate receives nothing.
+	crate_in.storage.clear()
+	silo_edge.storage.clear()
+	var none := p.quick_stack()
+	check(none == 0 and p.inventory.count("regolith") == 8, tag + "empty nearby storage takes nothing")
 	main.queue_free()
 	await get_tree().process_frame
