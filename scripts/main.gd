@@ -20,6 +20,7 @@ var forestry_view: ForestryView
 var fauna_view: FaunaView
 var juice: Juice
 var status_lamps: StatusLamps
+var settler_bubbles: SettlerBubbles
 var pause_menu: PauseMenu
 var goals: GoalTracker
 var stats: Stats
@@ -104,6 +105,10 @@ func _ready() -> void:
 	add_child(status_lamps)
 	status_lamps.setup(world, world.terrain_view, camera)
 	hud.status_lamps = status_lamps
+	settler_bubbles = SettlerBubbles.new()
+	settler_bubbles.name = "SettlerBubbles"
+	add_child(settler_bubbles)
+	settler_bubbles.setup(world, camera, status_lamps)
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera

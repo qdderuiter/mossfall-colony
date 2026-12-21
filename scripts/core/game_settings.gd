@@ -22,6 +22,7 @@ static var always_names: bool = false  # keep name tags of everything near the c
 static var show_fps: bool = false  # F3 FPS and frame-time readout
 static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
 static var machine_lamps: bool = true  # show status lamps above nearby machines
+static var chatter: bool = true  # show small speech bubbles above nearby settlers
 static var muted_alerts: Array[String] = []  # alert ids the player hid (see Alerts.ALERTS)
 static var alert_chime := false  # a soft tone when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
@@ -67,6 +68,7 @@ static func load_and_apply() -> void:
 		show_fps = cfg.get_value("ui", "show_fps", show_fps)
 		floating_numbers = cfg.get_value("ui", "floating_numbers", floating_numbers)
 		machine_lamps = cfg.get_value("ui", "machine_lamps", machine_lamps)
+		chatter = cfg.get_value("ui", "chatter", chatter)
 		muted_alerts.clear()
 		for id: String in cfg.get_value("alerts", "muted", PackedStringArray()):
 			muted_alerts.append(id)
@@ -105,6 +107,7 @@ static func save() -> void:
 	cfg.set_value("ui", "show_fps", show_fps)
 	cfg.set_value("ui", "floating_numbers", floating_numbers)
 	cfg.set_value("ui", "machine_lamps", machine_lamps)
+	cfg.set_value("ui", "chatter", chatter)
 	cfg.set_value("alerts", "muted", PackedStringArray(muted_alerts))
 	cfg.set_value("alerts", "chime", alert_chime)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
@@ -127,6 +130,7 @@ static func reset_defaults() -> void:
 	show_fps = false
 	floating_numbers = true
 	machine_lamps = true
+	chatter = true
 	muted_alerts.clear()
 	alert_chime = false
 	adjacent_handoff = true
