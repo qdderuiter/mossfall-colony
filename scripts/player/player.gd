@@ -252,8 +252,15 @@ func try_sit(target: Building) -> String:
 	if is_dusk_hour(GameClock.time_of_day() * 24.0):
 		set_sit_fast_forward(true)
 	_react_nearby_settlers(target)
-	var suffix := " (4x time, R toggles)" if sit_fast_forward else " (move to stand, R for 4x)"
+	var toggle_key := _action_key_label("next")
+	var suffix := " (4x time, %s toggles)" % toggle_key if sit_fast_forward else " (move to stand, %s for 4x)" % toggle_key
 	return "Sitting by the %s%s" % [target.display_name().to_lower(), suffix]
+
+
+## Keyboard label for this player's `action` (e.g. "E" for P1 `next`, "PageDown" for P2 `next`).
+func _action_key_label(action: String) -> String:
+	var keys: Dictionary = InputSetup.KEYBOARD.get(player_index, InputSetup.KEYBOARD[1])
+	return OS.get_keycode_string(int(keys.get(action, KEY_E)))
 
 
 ## Enables or disables 4x time while sitting.
@@ -263,11 +270,11 @@ func set_sit_fast_forward(enabled: bool) -> void:
 	if enabled and not sit_fast_forward:
 		_pre_sit_speed_index = GameClock.speed_index
 		sit_fast_forward = true
-		GameClock.set_speed_override(SIT_TIME_SCALE)
+		GameClock.set_speed_override(SIT_TIME_SCALE, player_index)
 	elif not enabled and sit_fast_forward:
 		sit_fast_forward = false
-		GameClock.clear_speed_override()
-		GameClock.set_speed_index(_pre_sit_speed_index)
+		if GameClock.clear_speed_override(player_index):
+			GameClock.set_speed_index(_pre_sit_speed_index)
 
 
 ## Toggles 4x time fast-forward while sitting.
@@ -283,8 +290,8 @@ func toggle_sit_fast_forward() -> void:
 func stand() -> void:
 	if sit_fast_forward:
 		sit_fast_forward = false
-		GameClock.clear_speed_override()
-		GameClock.set_speed_index(_pre_sit_speed_index)
+		if GameClock.clear_speed_override(player_index):
+			GameClock.set_speed_index(_pre_sit_speed_index)
 	sitting_on = null
 	velocity = Vector2.ZERO
 

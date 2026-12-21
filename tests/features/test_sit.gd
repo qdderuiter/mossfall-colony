@@ -27,6 +27,7 @@ func _test_sit() -> void:
 	# 1. Sit and stand transitions work and never trap the player (bench, bonfire, removal).
 	var bench_msg := bench.interact(p)
 	var sat_bench := p.is_sitting() and p.sitting_on == bench and bench_msg.begins_with("Sitting")
+	var p1_msg_ok := bench_msg.contains("E for 4x") and not bench_msg.contains("R ")
 	p.stand()
 	var stood_bench := not p.is_sitting() and p.sitting_on == null
 	var fire_msg := bonfire.interact(p)
@@ -40,7 +41,8 @@ func _test_sit() -> void:
 	# 2. Time speed returns to the previous value on stand (dusk 4x auto-enable and explicit toggle).
 	GameClock.set_speed_index(2)  # 2x speed before sitting
 	_set_hour(1, 18.0)  # dusk hour
-	bench.interact(p)
+	var dusk_msg := bench.interact(p)
+	var dusk_msg_ok := dusk_msg.contains("E toggles") and not dusk_msg.contains("R ")
 	var during_dusk_speed := GameClock.speed()
 	var during_ff := p.sit_fast_forward
 	p.stand()
@@ -49,6 +51,27 @@ func _test_sit() -> void:
 	check(during_ff and is_equal_approx(during_dusk_speed, Player.SIT_TIME_SCALE)
 		and restored_idx == 2 and is_equal_approx(restored_speed, 2.0),
 		"time speed jumps to %.1fx at dusk and returns to previous value on stand (during=%.1f after=%.1f)" % [Player.SIT_TIME_SCALE, during_dusk_speed, restored_speed])
+	check(p1_msg_ok and dusk_msg_ok,
+		"sit message names the `next` key instead of R (day=%s dusk=%s)" % [bench_msg, dusk_msg])
+
+	# 2b. Co-op: two players seated at dusk; first standing keeps 4x, second standing restores previous speed.
+	GameClock.set_speed_index(2)
+	_set_hour(1, 18.0)
+	var p2 := main.spawn_player(2, Color.WHITE, Color.CYAN) as Player
+	var bench2_cell := _spot_near(world, "bench", bench.cell + Vector2i(2, 0))
+	var bench2 := world.place_building("bench", bench2_cell) as Decor
+	bench.interact(p)
+	var p2_dusk_msg := bench2.interact(p2)
+	var p2_msg_ok := p2_dusk_msg.contains("PageDown toggles") and not p2_dusk_msg.contains("R ")
+	var both_speed := GameClock.speed()
+	p.stand()
+	var after_p1_stands := GameClock.speed()
+	p2.stand()
+	var after_p2_stands := GameClock.speed()
+	check(p2_msg_ok and is_equal_approx(both_speed, Player.SIT_TIME_SCALE)
+		and is_equal_approx(after_p1_stands, Player.SIT_TIME_SCALE)
+		and GameClock.speed_index == 2 and is_equal_approx(after_p2_stands, 2.0),
+		"co-op speed override stays 4x until the last seated player stands (both=%.1f p1_stood=%.1f p2_stood=%.1f p2_msg=%s)" % [both_speed, after_p1_stands, after_p2_stands, p2_dusk_msg])
 
 	# 3. Mood bonus (+1 social) applied once per hour and triggers a bark near settlers.
 	_set_hour(1, 12.0)
