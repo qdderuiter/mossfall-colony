@@ -168,11 +168,12 @@ func _physics_process(delta: float) -> void:
 			stand()
 		else:
 			var move_dir := Input.get_vector(_prefix + "left", _prefix + "right", _prefix + "up", _prefix + "down")
-			if move_dir.length() > 0.1 or Input.is_action_just_pressed(_prefix + "cancel") \
-					or Input.is_action_just_pressed(_prefix + "use"):
+			if move_dir.length() > 0.1 or Input.is_action_just_pressed(_prefix + "cancel"):
 				stand()
-			elif Input.is_action_just_pressed(_prefix + "next"):
+			elif Input.is_action_just_pressed(_prefix + "next"):  # E is bound to both next and use for player 1: 4x toggle wins
 				toggle_sit_fast_forward()
+			elif Input.is_action_just_pressed(_prefix + "use"):
+				stand()
 		velocity = Vector2.ZERO
 		mine_progress = 0.0
 		return

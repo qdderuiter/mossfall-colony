@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	print("Sit on benches")
 	await _test_sit()
+	await _test_sit_key_actions()
 	await _test_reload_while_seated()
 	_test_seat_anchor_coverage_and_rotatable()
 	_test_bench_seat_top_matches_glb()
@@ -319,31 +320,273 @@ func _test_bonfire_ground_sit_clear() -> void:
 		"bonfire ground-sit rests on ground, faces fire and clears logs/lantern posts (hips_y=%.3f boot_y=%.3f toe_r=%.3f)" % [hips_bottom_y, boot_bottom_y, toe_dist_to_fire])
 
 
+func _send_key(keycode: Key, pressed: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = keycode
+	ev.keycode = keycode
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+func _physics_ticks(count: int) -> void:
+	for _i in count:
+		await get_tree().physics_frame
+
+
+## Drives the real input action path (Input.parse_input_event) so E/PageDown collisions are caught.
+func _test_sit_key_actions() -> void:
+	InputSetup.reset_bindings()
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p1 := main.camera.player as Player
+	var p2 := main.spawn_player(2, Color.WHITE, Color.CYAN) as Player
+	_set_hour(1, 12.0)  # midday: 4x starts OFF so E / PageDown toggles it ON then OFF
+	GameClock.set_speed_index(1)
+	var bench1 := world.place_building("bench", _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(3, 0))) as Decor
+	var bench2 := world.place_building("bench", _spot_near(world, "bench", bench1.cell + Vector2i(2, 0))) as Decor
+
+	# Player 1: E is bound to BOTH p1_next and p1_use; E must toggle 4x without standing.
+	bench1.interact(p1)
+	await _physics_ticks(2)
+	_send_key(KEY_E, true)
+	await _physics_ticks(2)
+	var p1_e_on_sit := p1.is_sitting()
+	var p1_e_on_ff := p1.sit_fast_forward and is_equal_approx(GameClock.speed(), Player.SIT_TIME_SCALE)
+	var p1_e_on_speed := GameClock.speed()
+	_send_key(KEY_E, false)
+	await _physics_ticks(2)
+	_send_key(KEY_E, true)
+	await _physics_ticks(2)
+	var p1_e_off_sit := p1.is_sitting()
+	var p1_e_off_ff := not p1.sit_fast_forward and is_equal_approx(GameClock.speed(), 1.0)
+	var p1_e_off_speed := GameClock.speed()
+	_send_key(KEY_E, false)
+	await _physics_ticks(2)
+	check(p1_e_on_sit and p1_e_on_ff and p1_e_off_sit and p1_e_off_ff,
+		"P1 E key toggles 4x on and off without standing (on=%s/%.1f off=%s/%.1f)" % [p1_e_on_sit, p1_e_on_speed, p1_e_off_sit, p1_e_off_speed])
+
+	# Separate stand paths for P1: Space (use), W (move), Esc (cancel without opening pause menu).
+	_send_key(KEY_SPACE, true)
+	await _physics_ticks(2)
+	var p1_space_stood := not p1.is_sitting()
+	_send_key(KEY_SPACE, false)
+	await _physics_ticks(2)
+
+	bench1.interact(p1)
+	await _physics_ticks(2)
+	_send_key(KEY_W, true)
+	await _physics_ticks(2)
+	var p1_move_stood := not p1.is_sitting()
+	_send_key(KEY_W, false)
+	await _physics_ticks(2)
+
+	bench1.interact(p1)
+	await _physics_ticks(2)
+	_send_key(KEY_ESCAPE, true)
+	await _physics_ticks(2)
+	var p1_esc_stood: bool = not p1.is_sitting() and not bool(main.pause_menu.is_open)
+	_send_key(KEY_ESCAPE, false)
+	await _physics_ticks(2)
+	check(p1_space_stood and p1_move_stood and p1_esc_stood,
+		"P1 stands via Space, W movement, or Esc without opening pause (space=%s move=%s esc=%s pause=%s)" % [p1_space_stood, p1_move_stood, p1_esc_stood, main.pause_menu.is_open])
+
+	# Player 2: PageDown toggles 4x without standing; Enter stands.
+	bench2.interact(p2)
+	await _physics_ticks(2)
+	_send_key(KEY_PAGEDOWN, true)
+	await _physics_ticks(2)
+	var p2_pd_on_sit := p2.is_sitting()
+	var p2_pd_on_ff := p2.sit_fast_forward and is_equal_approx(GameClock.speed(), Player.SIT_TIME_SCALE)
+	_send_key(KEY_PAGEDOWN, false)
+	await _physics_ticks(2)
+	_send_key(KEY_PAGEDOWN, true)
+	await _physics_ticks(2)
+	var p2_pd_off_sit := p2.is_sitting()
+	var p2_pd_off_ff := not p2.sit_fast_forward and is_equal_approx(GameClock.speed(), 1.0)
+	_send_key(KEY_PAGEDOWN, false)
+	await _physics_ticks(2)
+	_send_key(KEY_ENTER, true)
+	await _physics_ticks(2)
+	var p2_enter_stood := not p2.is_sitting()
+	_send_key(KEY_ENTER, false)
+	await _physics_ticks(2)
+	check(p2_pd_on_sit and p2_pd_on_ff and p2_pd_off_sit and p2_pd_off_ff and p2_enter_stood,
+		"P2 PageDown toggles 4x without standing and Enter stands (on=%s/%s off=%s/%s stood=%s)" % [p2_pd_on_sit, p2_pd_on_ff, p2_pd_off_sit, p2_pd_off_ff, p2_enter_stood])
+
+	InputSetup.release_player(1)
+	InputSetup.release_player(2)
+	GameClock.set_speed_index(0)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Bench part AABBs in building-local space (front = +Z, Y up), matching tools/blender/building_models.py (_bench).
+func _bench_part_boxes() -> Array[Dictionary]:
+	return [
+		{"name": "seat_back", "box": AABB(Vector3(-0.59, 0.39, -0.225), Vector3(1.18, 0.10, 0.25))},
+		{"name": "seat_front", "box": AABB(Vector3(-0.59, 0.39, 0.045), Vector3(1.18, 0.10, 0.25))},
+		{"name": "back_low", "box": AABB(Vector3(-0.59, 0.60, -0.29), Vector3(1.18, 0.20, 0.12))},
+		{"name": "back_high", "box": AABB(Vector3(-0.59, 0.82, -0.29), Vector3(1.18, 0.20, 0.12))},
+		{"name": "arm_l", "box": AABB(Vector3(-0.69, 0.585, -0.295), Vector3(0.12, 0.09, 0.59))},
+		{"name": "arm_r", "box": AABB(Vector3(0.57, 0.585, -0.295), Vector3(0.12, 0.09, 0.59))},
+		{"name": "leg_fl", "box": AABB(Vector3(-0.68, 0.0, 0.195), Vector3(0.10, 0.60, 0.10))},
+		{"name": "leg_fr", "box": AABB(Vector3(0.58, 0.0, 0.195), Vector3(0.10, 0.60, 0.10))},
+		{"name": "leg_bl", "box": AABB(Vector3(-0.68, 0.0, -0.295), Vector3(0.10, 0.60, 0.10))},
+		{"name": "leg_br", "box": AABB(Vector3(0.58, 0.0, -0.295), Vector3(0.10, 0.60, 0.10))},
+		{"name": "support_l", "box": AABB(Vector3(-0.68, 0.51, -0.295), Vector3(0.10, 0.52, 0.10))},
+		{"name": "support_r", "box": AABB(Vector3(0.58, 0.51, -0.295), Vector3(0.10, 0.52, 0.10))},
+		{"name": "rail_l", "box": AABB(Vector3(-0.70, 0.305, -0.28), Vector3(0.14, 0.09, 0.56))},
+		{"name": "rail_r", "box": AABB(Vector3(0.56, 0.305, -0.28), Vector3(0.14, 0.09, 0.56))},
+	]
+
+
+## Transforms every vertex of the live skinned `suit` mesh into `bench`'s local space (origin = footprint centre, y = ground).
+func _check_live_mesh_vs_bench(model: Node3D, skel: Skeleton3D, bench_origin: Vector3, bench_rot: int, label: String) -> Dictionary:
+	var suit_mi: MeshInstance3D = null
+	for mi: MeshInstance3D in ModelLoader.mesh_instances(model):
+		if mi.name == "suit" and mi.skin != null:
+			suit_mi = mi
+			break
+	if suit_mi == null or skel == null:
+		return {"ok": false, "detail": "missing suit mesh or skeleton"}
+	skel.force_update_all_bone_transforms()
+	var skin := suit_mi.skin
+	var joint_mats: Array[Transform3D] = []
+	for bi in skin.get_bind_count():
+		var bname := skin.get_bind_name(bi)
+		var bidx := skel.find_bone(bname) if bname != "" else skin.get_bind_bone(bi)
+		joint_mats.append(skel.get_bone_global_pose(bidx) * skin.get_bind_pose(bi))
+	var skel_to_world := skel.global_transform
+	var bldg_basis_inv := Basis(Vector3.UP, float(posmod(bench_rot, 4)) * -PI * 0.5).inverse()
+	var boxes := _bench_part_boxes()
+	var worst_depth := 0.0
+	var worst_detail := ""
+	var hips_min_y := 999.0
+	var boot_min_y := 999.0
+	var shin_min_z := 999.0
+	var chest_min_z := 999.0
+	var mesh := suit_mi.mesh
+	for s in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var bstride := 4 if bones.size() == verts.size() * 4 else 8
+		for vi in verts.size():
+			var base_b := vi * bstride
+			var best_j := bones[base_b]
+			var best_w := weights[base_b]
+			for k in range(1, bstride):
+				if weights[base_b + k] > best_w:
+					best_w = weights[base_b + k]
+					best_j = bones[base_b + k]
+			var local_p := joint_mats[best_j] * verts[vi]
+			var world_p := skel_to_world * local_p
+			var bench_p := bldg_basis_inv * (world_p - bench_origin)
+			var jname := String(skin.get_bind_name(best_j))
+			if jname == "anim_pelvis":
+				hips_min_y = minf(hips_min_y, bench_p.y)
+			elif jname.begins_with("anim_boot_"):
+				boot_min_y = minf(boot_min_y, bench_p.y)
+			elif jname.begins_with("anim_shin_"):
+				shin_min_z = minf(shin_min_z, bench_p.z)
+			elif jname == "anim_chest":
+				chest_min_z = minf(chest_min_z, bench_p.z)
+			for entry: Dictionary in boxes:
+				var box: AABB = entry["box"]
+				var bmin := box.position
+				var bmax := box.position + box.size
+				if bench_p.x > bmin.x and bench_p.x < bmax.x and bench_p.y > bmin.y and bench_p.y < bmax.y and bench_p.z > bmin.z and bench_p.z < bmax.z:
+					var dx := minf(bench_p.x - bmin.x, bmax.x - bench_p.x)
+					var dy := minf(bench_p.y - bmin.y, bmax.y - bench_p.y)
+					var dz := minf(bench_p.z - bmin.z, bmax.z - bench_p.z)
+					var d := minf(dx, minf(dy, dz))
+					if d > worst_depth:
+						worst_depth = d
+						worst_detail = "%s %s vs %s d=%.4f at %s" % [label, jname, entry["name"], d, bench_p]
+	var contact_ok := absf(hips_min_y - Decor.BENCH_SEAT_TOP_Y) <= SEAT_TOLERANCE_M \
+		and boot_min_y >= -SEAT_TOLERANCE_M and shin_min_z >= Decor.BENCH_SEAT_FRONT_Z \
+		and chest_min_z >= Decor.BENCH_BACK_FRONT_Z
+	return {
+		"ok": worst_depth <= 0.001 and contact_ok,
+		"worst_depth": worst_depth,
+		"detail": worst_detail if worst_depth > 0.001 else "hips_y=%.3f boot_y=%.3f shin_z=%.3f pack_z=%.3f" % [hips_min_y, boot_min_y, shin_min_z, chest_min_z],
+	}
+
+
 func _test_stopgap_views_seat_sync() -> void:
 	var main := await _fresh_run()
 	var world: World = main.world
 	var p := main.camera.player as Player
 	var views: StopgapViews = main.views
 	_set_hour(1, 12.0)
-	var bench_cell := _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(3, 0))
-	var bench := world.place_building("bench", bench_cell, 3) as Decor
+	GameClock.set_speed_index(1)
 	var pre_pos := p.global_position
-	bench.interact(p)
-	views._sync_players(0.016)
 	var v: Dictionary = views._players[p]
 	var model: Node3D = v["model"]
 	var ap: AnimationPlayer = v["anim"]
-	var expected := Decor.seat_world_transform("bench", Space.to_3d(bench.global_position, 0.0), bench.rot, 0.0)
-	var exp_pos: Vector3 = expected["position"]
-	var pos_ok := Vector2(model.position.x, model.position.z).distance_to(Vector2(exp_pos.x, exp_pos.z)) < 0.005
-	var yaw_ok := absf(angle_difference(model.rotation.y, float(expected["yaw"]))) < 0.005
-	var ap_paused_for_fallback := ap == null or ap.has_animation("sit") or not ap.active
-	var logic_kept_safe := p.global_position.is_equal_approx(pre_pos)
+	var skel: Skeleton3D = v["skel"]
+	var clip_present := ap != null and ap.has_animation("sit")
+	var all_ok := true
+	var summary := ""
+	var failures: Array[String] = []
+	for rot in 4:
+		var bench_cell := _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(3, 0))
+		var bench := world.place_building("bench", bench_cell, rot) as Decor
+		bench.interact(p)
+		views._sync_players(0.016)
+		var expected := Decor.seat_world_transform("bench", Space.to_3d(bench.global_position, 0.0), bench.rot, 0.0)
+		var use_clip := clip_present and bool(expected["use_sit_clip"])
+		var exp_pos: Vector3 = expected["clip_position"] if use_clip else expected["position"]
+		var pos_ok := Vector2(model.position.x, model.position.z).distance_to(Vector2(exp_pos.x, exp_pos.z)) < 0.005
+		var yaw_ok := absf(angle_difference(model.rotation.y, float(expected["yaw"]))) < 0.005
+		var mode_ok := (ap.active and ap.current_animation == "sit") if use_clip else (ap == null or not ap.active)
+		var logic_kept_safe := p.global_position.is_equal_approx(pre_pos)
+		var bench_ground_y := views.terrain.height_at_px(bench.global_position)
+		var bench_origin := Space.to_3d(bench.global_position, bench_ground_y)
+		var geo_ok := true
+		if use_clip:
+			var clip_len := ap.get_animation("sit").length
+			for frac: float in [0.0, 0.25, 0.5, 0.75]:
+				ap.play("sit", 0.0)
+				ap.seek(clip_len * frac, true)
+				var res := _check_live_mesh_vs_bench(model, skel, bench_origin, rot, "rot%d@%.2f" % [rot, frac])
+				if not bool(res["ok"]):
+					geo_ok = false
+					failures.append(String(res["detail"]))
+				elif rot == 0 and frac == 0.0:
+					summary = String(res["detail"])
+		else:
+			var res := _check_live_mesh_vs_bench(model, skel, bench_origin, rot, "rot%d_proc" % rot)
+			geo_ok = bool(res["ok"])
+			if not geo_ok:
+				failures.append(String(res["detail"]))
+			else:
+				summary = String(res["detail"])
+		if not (pos_ok and yaw_ok and mode_ok and logic_kept_safe and geo_ok):
+			all_ok = false
+			failures.append("rot%d(pos=%s yaw=%s mode=%s safe=%s geo=%s)" % [rot, pos_ok, yaw_ok, mode_ok, logic_kept_safe, geo_ok])
+		p.stand()
+		views._sync_players(0.016)
+		world.remove_building(bench.cell)
+	var resumed := ap == null or ap.active
+	var diag := summary if failures.is_empty() else "; ".join(failures)
+	check(all_ok and resumed,
+		"StopgapViews seats player on bench with live pose and zero clipping across all 4 rotations (clip=%s resumed=%s %s)" % [clip_present, resumed, diag])
+
+	# Bonfire must stay on the procedural ground pose (the sit clip floats 0.49 m above ground).
+	var fire_cell := _spot_near(world, "bonfire", world.gen.spawn_cell + Vector2i(5, 0))
+	var fire := world.place_building("bonfire", fire_cell) as Bonfire
+	fire.interact(p)
+	views._sync_players(0.016)
+	var fire_uses_ground_pose := ap == null or not ap.active
+	var fire_hips_y := _bone_model_pos(model, skel, "anim_pelvis").y - Decor.COLONIST_HIPS_BOTTOM_BELOW_PELVIS
 	p.stand()
 	views._sync_players(0.016)
-	var resumed := ap == null or ap.active
-	check(pos_ok and yaw_ok and ap_paused_for_fallback and logic_kept_safe and resumed,
-		"StopgapViews seats player at bench anchor facing bench front without moving physics body (pos=%s yaw=%s fallback=%s safe=%s resumed=%s)" % [pos_ok, yaw_ok, ap_paused_for_fallback, logic_kept_safe, resumed])
+	var fire_resumed := ap == null or ap.active
+	check(fire_uses_ground_pose and absf(fire_hips_y) <= SEAT_TOLERANCE_M and fire_resumed,
+		"StopgapViews uses procedural ground pose for bonfire instead of floating chair clip (ground_pose=%s hips_y=%.3f resumed=%s)" % [fire_uses_ground_pose, fire_hips_y, fire_resumed])
 	GameClock.set_speed_index(0)
 	main.queue_free()
 	await get_tree().process_frame

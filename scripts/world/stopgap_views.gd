@@ -1218,8 +1218,9 @@ func _sync_players(delta: float) -> void:
 		if seat_b != null and Decor.is_seat_id(seat_b.id):
 			seat = Decor.seat_world_transform(seat_b.id, Space.to_3d(seat_b.global_position, 0.0), seat_b.rot, 0.0)
 		var has_sit_clip := ap != null and ap.has_animation("sit")
+		var use_sit_clip := has_sit_clip and not seat.is_empty() and bool(seat.get("use_sit_clip", false))
 		if sitting and not seat.is_empty():
-			var seat_pos: Vector3 = seat["position"]
+			var seat_pos: Vector3 = seat["clip_position"] if use_sit_clip else seat["position"]
 			var ground_y := terrain.height_at_px(Space.to_2d(seat_pos)) if bool(seat["ground_at_seat"]) \
 				else terrain.height_at_px(seat_b.global_position)
 			var seat_yaw: float = float(seat["yaw"])
@@ -1227,7 +1228,7 @@ func _sync_players(delta: float) -> void:
 			motion.heading = seat_facing
 			motion.last_facing = p.facing
 			m.rotation.y = seat_yaw
-			if not has_sit_clip:
+			if not use_sit_clip:
 				m.position = Vector3(seat_pos.x, ground_y, seat_pos.z)
 				if ap != null:
 					ap.active = false

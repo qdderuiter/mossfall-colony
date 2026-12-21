@@ -21,7 +21,8 @@ const BENCH_SEAT_TOP_Y := 0.49  # seat slat centre 0.44 + half-thickness 0.05
 const BENCH_SEAT_FRONT_Z := 0.295  # front seat slat outer edge (0.17 + 0.125)
 const BENCH_BACK_FRONT_Z := -0.17  # backrest slat inner face (-0.23 + 0.06)
 const BENCH_CLEAR_HALF_WIDTH_X := 0.57  # inner face of armrests (0.63 - 0.06)
-const BENCH_SEAT_OFFSET_Z := 0.22  # keeps backpack vents clear of backrest (-0.17) while hips rest on seat
+const BENCH_SEAT_OFFSET_Z := 0.22  # pelvis target for procedural chair pose (keeps backpack vents clear of backrest -0.17)
+const BENCH_CLIP_OFFSET_Z := 0.65  # model origin for colonist.glb `sit` clip (pelvis baked at z = -0.42; backpack clears -0.17 by 7.5 mm)
 
 ## Bonfire stopgap geometry from scripts/buildings/bonfire.gd (m).
 const BONFIRE_LOG_RADIUS_M := 0.35  # half-length of the 0.7 m crossed logs
@@ -33,6 +34,8 @@ const BONFIRE_SIT_OFFSET_X := -1.45  # west side of fire on ground, keeping toes
 const SEAT_ANCHORS := {
 	"bench": {
 		"offset": Vector3(0.0, 0.0, BENCH_SEAT_OFFSET_Z),
+		"clip_offset": Vector3(0.0, 0.0, BENCH_CLIP_OFFSET_Z),
+		"use_sit_clip": true,
 		"seat_height": BENCH_SEAT_TOP_Y,
 		"facing": Vector3(0.0, 0.0, 1.0),
 		"pose": "chair",
@@ -41,6 +44,8 @@ const SEAT_ANCHORS := {
 	},
 	"bonfire": {
 		"offset": Vector3(BONFIRE_SIT_OFFSET_X, 0.0, 0.0),
+		"clip_offset": Vector3(BONFIRE_SIT_OFFSET_X, 0.0, 0.0),
+		"use_sit_clip": false,  # `sit` clip holds hips at bench height (0.49 m); use procedural ground pose
 		"seat_height": 0.0,
 		"facing": Vector3(1.0, 0.0, 0.0),
 		"pose": "ground",
@@ -49,6 +54,8 @@ const SEAT_ANCHORS := {
 	},
 	"hot_spring": {
 		"offset": Vector3.ZERO,
+		"clip_offset": Vector3.ZERO,
+		"use_sit_clip": false,
 		"seat_height": 0.0,
 		"facing": Vector3(0.0, 0.0, 1.0),
 		"pose": "chair",
@@ -101,11 +108,15 @@ static func seat_world_transform(building_id: String, center_3d: Vector3, rot: i
 	var basis := Basis(Vector3.UP, bldg_yaw)
 	var local_off: Vector3 = anchor["offset"]
 	var world_off := basis * local_off
+	var local_clip_off: Vector3 = anchor.get("clip_offset", local_off)
+	var world_clip_off := basis * local_clip_off
 	var local_fwd: Vector3 = anchor["facing"]
 	var world_fwd := (basis * local_fwd).normalized()
 	var seat_y: float = float(anchor["seat_height"])
 	return {
 		"position": Vector3(center_3d.x + world_off.x, ground_height, center_3d.z + world_off.z),
+		"clip_position": Vector3(center_3d.x + world_clip_off.x, ground_height, center_3d.z + world_clip_off.z),
+		"use_sit_clip": bool(anchor.get("use_sit_clip", false)),
 		"seat_height": seat_y,
 		"pelvis_y": seat_y + COLONIST_HIPS_BOTTOM_BELOW_PELVIS,
 		"facing_3d": world_fwd,
