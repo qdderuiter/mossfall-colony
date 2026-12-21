@@ -6,6 +6,7 @@ func run() -> bool:
 	await _test_map_texture_async()
 	await _test_corner_minimap()
 	await _test_world_map()
+	await _test_world_map_pins()
 	return true
 
 
@@ -153,5 +154,66 @@ func _test_world_map() -> void:
 	hud._unhandled_input(esc_ev)
 	check(not wm.is_open and not GameSession.map_open and not main.pause_menu.is_open, "Esc closes WorldMap, unlocks movement, and does not open PauseMenu")
 
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Saved world map pins (#373): up to 12 pins, 6 icons, rename, delete, SaveSystem round trip, legacy save.
+func _test_world_map_pins() -> void:
+	print("World map pins")
+	_clear_test_saves()
+	var main := await _fresh_run()
+	var hud: Node = main.hud
+	var wm: WorldMap = hud.world_map
+	var mm: Minimap = hud.minimap
+	wm.open(main.world, main.get_node("Logic/Objects/Player1"), mm.texture)
+
+	var icons := WorldMap.icon_ids()
+	check(icons.size() == 6, "world map provides 6 pin icons")
+	for i in WorldMap.MAX_PINS:
+		var added := wm.add_pin(Vector2i(10 + i * 8, 20 + i * 5), "Site %d" % (i + 1), icons[i % icons.size()])
+		check(added, "pin %d/%d added" % [i + 1, WorldMap.MAX_PINS])
+	check(wm.pin_count() == WorldMap.MAX_PINS, "world map holds 12 pins")
+	check(mm.pins.size() == WorldMap.MAX_PINS, "corner minimap stays synced with world map pins")
+	check(not wm.add_pin(Vector2i(200, 200), "Too many", "marker"), "13th pin is rejected by 12-pin cap")
+	check(wm.pin_count() == WorldMap.MAX_PINS, "pin count stays capped at 12")
+
+	check(wm.rename_pin(0, "Iron Ridge"), "pin 0 can be renamed")
+	check(not wm.rename_pin(0, "   "), "blank rename is rejected")
+	check(str(wm.pins[0].name) == "Iron Ridge", "renamed pin keeps new name")
+	check(wm.set_pin_icon(0, "danger"), "pin 0 icon can be changed to danger")
+	check(str(wm.pins[0].icon) == "danger", "pin 0 keeps updated icon")
+	check(not wm.set_pin_icon(0, "nonexistent"), "invalid icon id is rejected")
+
+	# Persist via SaveSystem and round-trip into a fresh load.
+	var data: Dictionary = main.save_data()
+	check(SaveSystem.write(1, data) == OK, "save with map pins writes to slot 1")
+	var loaded := SaveSystem.read(1)
+	check((loaded.get("map_pins", []) as Array).size() == WorldMap.MAX_PINS, "SaveSystem reads back all 12 map pins")
+	wm.load_pins(loaded.get("map_pins", []))
+	check(wm.pin_count() == WorldMap.MAX_PINS and str(wm.pins[0].name) == "Iron Ridge" and str(wm.pins[0].icon) == "danger",
+		"reloaded pins keep count, name, and icon")
+	check((wm.pins[0].cell as Vector2i) == Vector2i(10, 20), "reloaded pin keeps exact cell")
+
+	# Delete a pin and confirm cap frees a slot.
+	check(wm.remove_pin(1), "pin 1 can be deleted")
+	check(wm.pin_count() == WorldMap.MAX_PINS - 1, "deleting reduces pin count to 11")
+	check(wm.add_pin(Vector2i(99, 88), "New Base", "home"), "deleting frees a slot for a new pin")
+	check(wm.pin_count() == WorldMap.MAX_PINS, "pin count returns to 12")
+
+	# Legacy save without map_pins loads cleanly with 0 pins.
+	var legacy := {"world": {"seed": 42}, "players": [], "summary": {"day": 1, "minutes": 480, "buildings": 1, "settlers": 0}}
+	var legacy_file := FileAccess.open(SaveSystem.slot_path(2), FileAccess.WRITE)
+	legacy_file.store_string(JSON.stringify(legacy))
+	legacy_file.close()
+	var legacy_loaded := SaveSystem.read(2)
+	check(legacy_loaded.has("map_pins") and (legacy_loaded.get("map_pins", [1]) as Array).is_empty(),
+		"legacy save without map_pins loads cleanly with empty array")
+	wm.load_pins(legacy_loaded.get("map_pins", []))
+	check(wm.pin_count() == 0 and mm.pins.is_empty(), "loading legacy save clears pins on WorldMap and Minimap")
+
+	wm.close()
+	check(not GameSession.typing, "closing WorldMap leaves GameSession.typing false")
+	_clear_test_saves()
 	main.queue_free()
 	await get_tree().process_frame

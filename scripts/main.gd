@@ -93,6 +93,8 @@ func _ready() -> void:
 		goals.from_save(save.world.get("goals", {}))  # an old save has none: starts empty, builds tick quietly
 	hud.set_goals(goals)
 	hud.set_stats(stats)
+	if not save.is_empty() and hud.world_map != null:
+		hud.world_map.load_pins(save.get("map_pins", []))
 	camera = CameraRig.new()
 	camera.player = p1
 	camera.terrain = world.terrain_view
@@ -201,7 +203,8 @@ func save_data() -> Dictionary:
 	players.sort_custom(func(a: Player, b: Player) -> bool: return a.player_index < b.player_index)
 	for p: Player in players:
 		list.append(p.to_save())
-	return {"world": world.snapshot(), "players": list, "summary": {"day": GameClock.day_number(),
+	return {"world": world.snapshot(), "players": list, "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
+		"summary": {"day": GameClock.day_number(),
 		"minutes": GameClock.minutes_of_day(), "buildings": world.buildings.size(),
 		"settlers": world.colony.settlers.size()}}
 
