@@ -16,9 +16,9 @@ const TITLE_FONT := 16
 const COUNT_FONT := 14
 const SLIDE_SECONDS := 0.45  # the line slides in when the goal changes
 const SLIDE_DIST := 14.0  # px it drops
-const HINT_FONT := 13
 const HINT_GAP := 4.0  # px between the title row and the how-to line
 const HINT_TEXT_ALPHA := 0.75
+const REFRESH_SECONDS := 0.1  # real seconds between looks at the goal: nothing signals when a counter moves
 const TOAST_SECONDS := 3.0
 const TOAST_FADE := 0.5
 const TOAST_Y := TopBar.TOP + TopBar.HEIGHT + LINE_GAP  # where the chip sits
@@ -34,6 +34,8 @@ var forecast_chip: Control  # set by HUD so the drawer spans TopBar + forecast c
 var toasts: Array[Dictionary] = []  # {text, age}; the first one is showing
 var _shown_id := ""
 var _slide := 1.0
+var _since_draw := 0.0
+var _drawn_layout := []  # `_layout_state()` at the last redraw
 
 
 func _ready() -> void:
@@ -68,12 +70,23 @@ func _on_medal_earned(m: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	_since_draw += delta
+	var layout := _layout_state()
+	if _slide < 1.0 or not toasts.is_empty() or _since_draw >= REFRESH_SECONDS or layout != _drawn_layout:
+		_since_draw = 0.0
+		_drawn_layout = layout
+		queue_redraw()
 	_slide = minf(_slide + delta / SLIDE_SECONDS, 1.0)
 	if not toasts.is_empty():
 		toasts[0].age += delta
 		if toasts[0].age >= TOAST_SECONDS:
 			toasts.remove_at(0)
-	queue_redraw()
+
+
+## What the chip's place and size follow. A change shows on the same frame, so the chip never trails the top bar.
+func _layout_state() -> Array:
+	var bar := Rect2(top_bar.position, top_bar.size) if is_instance_valid(top_bar) else Rect2()
+	return [get_viewport_rect().size, bar, top_bar.companion_width if is_instance_valid(top_bar) else 0.0, _menu_open()]
 
 
 func _draw() -> void:

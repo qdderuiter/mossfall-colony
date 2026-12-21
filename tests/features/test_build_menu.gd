@@ -132,6 +132,18 @@ func _test_hotbar_clicks(hotbar: QuickHotbar, p: Player, messages: Array[String]
 	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "silo", "clicking an unaffordable slot starts placing it")
 	check(messages == ([Buildings.missing_text("silo", p.inventory)] as Array[String]) and messages[0] != "", "and says what is missing")
 	p.close_build()
+	var draws := [0]
+	hotbar.draw.connect(func() -> void: draws[0] += 1)
+	for i in 3:  # the last change above is drawn first
+		await get_tree().process_frame
+	draws[0] = 0
+	for i in 10:
+		await get_tree().process_frame
+	var idle_draws: int = draws[0]
+	p.inventory.remove("regolith", 1)  # one short of a crate
+	for i in 3:
+		await get_tree().process_frame
+	check(idle_draws == 0 and draws[0] == 1, "the hotbar redraws when a slot changes, not on every frame (%d idle, %d after)" % [idle_draws, draws[0]])
 
 
 ## With the build dock open a bare digit picks the nth card, Ctrl+digit does not.

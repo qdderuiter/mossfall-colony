@@ -3,8 +3,6 @@ class_name Medals
 ## Pure data; GoalTracker checks and saves them alongside colony log goals.
 ## Row: id, name, text, check, hidden (bool). Hidden medals show no text until earned.
 
-const TOTAL_COUNT := 30
-const HIDDEN_COUNT := 10
 const VALID_CHECKS: Array[String] = [
 	"collect", "make", "build", "build_any", "settlers", "stock", "mood", "daily",
 	"event", "fish_rare", "fish_all", "finds", "goals", "day",

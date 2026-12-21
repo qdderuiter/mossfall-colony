@@ -38,6 +38,7 @@ func request(id: String) -> void:
 	if not _can_render() or _cache.has(id) or id in _queue or _jobs.any(func(j: Dictionary) -> bool: return j.id == id):
 		return
 	_queue.append(id)
+	set_process(true)
 
 
 ## Queues every building the menu offers.
@@ -63,6 +64,7 @@ func _process(_delta: float) -> void:
 	while started < PER_FRAME and not _queue.is_empty():
 		_start(_queue.pop_front())
 		started += 1
+	set_process(not _jobs.is_empty() or not _queue.is_empty())
 
 
 func _swatch(id: String) -> Texture2D:

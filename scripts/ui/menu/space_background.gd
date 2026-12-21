@@ -79,7 +79,8 @@ func _process(delta: float) -> void:
 	for s in _shooting:
 		s.t += delta
 		s.p += s.d * 900.0 * delta
-	_shooting = _shooting.filter(func(s): return s.t < 0.9)
+	if not _shooting.is_empty():
+		_shooting = _shooting.filter(func(s): return s.t < 0.9)
 	for m in _motes:
 		m.p.y -= m.v * delta / maxf(view.y, 1.0)
 		m.p.x += sin(m.p.y * 12.0 + m.v) * 0.00008
