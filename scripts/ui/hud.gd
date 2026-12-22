@@ -36,6 +36,10 @@ const CARD_TOP := -352.0  # settler card, from the vertical centre; high, so a l
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
 const PANEL_FONT := 17
+const COST_PREFIX := "Cost:"  # starts the placing toast's line that lists the building's materials
+const NEED_PREFIX := "Need "  # with NEED_JOIN, the shape of a shortage: "Need 2 more Iron plate"
+const NEED_JOIN := " more "
+const TAG_TEXT := Color(0.94, 0.98, 1.0)
 const TOAST_SECONDS := 2.5  # status and message toasts near the bottom
 const TOAST_FADE := 0.5
 const TOAST_FONT := 16
@@ -954,40 +958,90 @@ func _draw_toasts(view: Vector2) -> void:
 			fade = clampf(minf(_info_time[i], TOAST_SECONDS - _info_time[i]) / TOAST_FADE, 0.0, 1.0) if text != "" else 0.0
 		if text == "":
 			continue
-		var h := _toast_height(text)
-		var w := _toast_width(text)
+		var cost: Array[Dictionary] = []
+		var p := players[i]
+		if p.build_state == Player.BuildState.PLACING and p.world != null:
+			cost = Buildings.cost_lines(p.placing_id, p.inventory, p.count_sources())
+		var rows := toast_rows(text, cost)
+		var h := _toast_height(rows)
+		var w := _toast_width(rows)
 		var x := BADGE_MARGIN if i == 0 else view.x - w - BADGE_MARGIN
-		_paint_toast(text, Vector2(x, base - h), players[i].accent_color, fade)
+		_paint_toast(rows, Vector2(x, base - h), players[i].accent_color, fade)
 		row = maxf(row, h + TOAST_GAP)
 	if _msg_time > 0.0 and _msg_text != "":
 		var fade := clampf(minf(_msg_time, TOAST_SECONDS - _msg_time) / TOAST_FADE, 0.0, 1.0)
-		var h := _toast_height(_msg_text)
-		_paint_toast(_msg_text, Vector2((view.x - _toast_width(_msg_text)) * 0.5, base - row - h), MenuTheme.SUN, fade)
+		var rows := toast_rows(_msg_text)
+		var h := _toast_height(rows)
+		_paint_toast(rows, Vector2((view.x - _toast_width(rows)) * 0.5, base - row - h), MenuTheme.SUN, fade)
 
 
-func _toast_width(text: String) -> float:
+## A toast's lines as rows of tag parts. A shortage gets its material's icon, and `cost` (Buildings.cost_lines)
+## turns the "Cost:" line into icons; every other sentence stays text only.
+static func toast_rows(text: String, cost: Array[Dictionary] = []) -> Array[Array]:
+	var rows: Array[Array] = []
+	for line in text.split("\n"):
+		if line.begins_with(COST_PREFIX) and not cost.is_empty():
+			rows.append(cost_row(cost))
+			continue
+		var need := need_part(line)
+		var row: Array[Dictionary] = [need if not need.is_empty() else {"text": line, "color": MenuTheme.TEXT}]
+		rows.append(row)
+	return rows
+
+
+## "Cost:" then each material's icon, name and have/need.
+static func cost_row(cost: Array[Dictionary]) -> Array[Dictionary]:
+	var row: Array[Dictionary] = []
+	for line in cost:
+		row.append({"icon": line.item, "text": "%s %d/%d" % [line.name, line.have, line.need], "color": MenuTheme.TEXT})
+	row[0]["lead"] = COST_PREFIX
+	return row
+
+
+## "Need 2 more Iron plate" as lead text, icon and name; {} for any other line.
+static func need_part(line: String) -> Dictionary:
+	var at := line.find(NEED_JOIN)
+	if not line.begins_with(NEED_PREFIX) or not line.substr(NEED_PREFIX.length(), at - NEED_PREFIX.length()).is_valid_int():
+		return {}
+	var material := line.substr(at + NEED_JOIN.length())
+	for item: String in Items.ITEMS:
+		if Items.item_name(item) == material:
+			# The lead keeps "more" and drops the space after it, which the icon gap replaces.
+			return {"lead": line.left(at + NEED_JOIN.length() - 1), "icon": item, "text": material, "color": MenuTheme.TEXT}
+	return {}
+
+
+func _toast_width(rows: Array[Array]) -> float:
 	var font := MenuTheme.font(1, 0.2)
 	var w := 0.0
-	for line in text.split("\n"):
-		w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT).x)
+	for row: Array[Dictionary] in rows:
+		w = maxf(w, _parts_row_width(font, TOAST_FONT, row))
 	return w + TOAST_PAD.x * 2.0
 
 
-func _toast_height(text: String) -> float:
-	return text.count("\n") * TOAST_LINE + TOAST_LINE + TOAST_PAD.y * 2.0
+func _toast_row_height(font: Font, row: Array[Dictionary]) -> float:
+	return maxf(TOAST_LINE, _parts_row_height(font, TOAST_FONT, row))
+
+
+func _toast_height(rows: Array[Array]) -> float:
+	var font := MenuTheme.font(1, 0.2)
+	var h := TOAST_PAD.y * 2.0
+	for row: Array[Dictionary] in rows:
+		h += _toast_row_height(font, row)
+	return h
 
 
 ## A rounded glass toast with its top-left corner at `at`, faded by `fade` (0..1).
-func _paint_toast(text: String, at: Vector2, accent: Color, fade: float) -> void:
+func _paint_toast(rows: Array[Array], at: Vector2, accent: Color, fade: float) -> void:
 	var font := MenuTheme.font(1, 0.2)
-	var r := Rect2(at, Vector2(_toast_width(text), _toast_height(text)))
+	var r := Rect2(at, Vector2(_toast_width(rows), _toast_height(rows)))
 	var radius := minf(TOAST_LINE, r.size.y * 0.5)
 	MenuTheme.draw_gradient_box(_panel, r, radius, Color(TopBar.COL_BG, 0.9 * fade), Color(MenuTheme.DEEP, 0.92 * fade))
 	MenuTheme.draw_rounded_outline(_panel, r, radius, Color(accent, 0.5 * fade), 1.0)
-	var y := r.position.y + TOAST_PAD.y + TOAST_FONT
-	for line in text.split("\n"):
-		_panel.draw_string(font, Vector2(r.position.x + TOAST_PAD.x, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT, Color(MenuTheme.TEXT, fade))
-		y += TOAST_LINE
+	var y := r.position.y + TOAST_PAD.y
+	for row: Array[Dictionary] in rows:
+		_paint_part_row(font, TOAST_FONT, row, Vector2(r.position.x + TOAST_PAD.x, y), fade)
+		y += _toast_row_height(font, row)
 
 
 const KEYCAP_CHIP_OFFSET := Vector2(44.0, 48.0)  # dock compact prompt chip bottom-right of footprint (#495)
@@ -1092,7 +1146,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	ScannerHud.draw_overlays(_panel, cam, players)
 	_flush_tags(cam, world)
 	if juice != null:
-		juice.draw_floating(_panel, cam)
+		juice.draw_floating(_panel, cam, icons)
 
 
 ## Zone names floating at their centres while the overlay is on.
@@ -1126,6 +1180,11 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 			if link_hint != "":
 				parts.insert(0, {"text": link_hint, "color": BuildGhost.COST_OK, "own_row": true})
 		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
+		var need := need_part(err)
+		if not need.is_empty():  # the shortage moves from the title to its own row, so it can carry the icon
+			need.merge({"color": TAG_TEXT, "own_row": true}, true)
+			parts.insert(0, need)
+			text = ""
 		_queue_tag(text, cam.unproject_position(g.tag_position()), col, 1.0, 1.0, false, parts, g.placement_hint())
 
 
@@ -1300,20 +1359,24 @@ func _tag_content_size(font: Font, text: String, fs: int, cost_parts: Array[Dict
 	var h := font.get_height(fs) if text != "" else 0.0
 	if not cost_parts.is_empty():
 		var cfs := fs - 1
-		var sep_w := font.get_string_size("  ", HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
 		for row: Array[Dictionary] in _part_rows(cost_parts):
-			var row_w := sep_w * (row.size() - 1)
-			for c: Dictionary in row:
-				row_w += _part_lead_width(font, cfs, c) + _part_icon_width(c)
-				if str(c.text) != "":
-					row_w += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
-			w = maxf(w, row_w)
+			w = maxf(w, _parts_row_width(font, cfs, row))
 			var row_h := _parts_row_height(font, cfs, row)
 			h += (row_h + TAG_ROW_GAP) if h > 0.0 else row_h
 	if hint != "":
 		w = maxf(w, font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x)
 		h += font.get_height(fs - 2) + 2.0
 	return Vector2(w, h)
+
+
+## Width of one row of tag parts, with the gaps between them.
+func _parts_row_width(font: Font, font_size: int, row: Array[Dictionary]) -> float:
+	var w := font.get_string_size("  ", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * (row.size() - 1)
+	for c: Dictionary in row:
+		w += _part_lead_width(font, font_size, c) + _part_icon_width(c)
+		if str(c.text) != "":
+			w += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	return w
 
 
 ## Splits tag parts into rows: an `own_row` part (the deposit) stands alone, costs go TAG_COSTS_PER_ROW to a row.
@@ -1370,12 +1433,12 @@ func _paint_tag(text: String, box: Rect2, accent: Color, scale := 1.0, alpha := 
 	_panel.draw_style_box(sb, box)
 	var fs := roundi(TAG_FONT * scale)
 	if cost_parts.is_empty() and hint == "":
-		_panel.draw_string(font, box.position + Vector2(8.0, box.size.y - 7.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.94, 0.98, 1.0, alpha))
+		_panel.draw_string(font, box.position + Vector2(8.0, box.size.y - 7.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(TAG_TEXT, alpha))
 		return
 	var y := box.position.y + 3.0
 	if text != "":
 		y += font.get_ascent(fs)
-		_panel.draw_string(font, Vector2(box.position.x + 8.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.94, 0.98, 1.0, alpha))
+		_panel.draw_string(font, Vector2(box.position.x + 8.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(TAG_TEXT, alpha))
 		y += font.get_descent(fs) + 2.0
 	if not cost_parts.is_empty():
 		var cfs := fs - 1
