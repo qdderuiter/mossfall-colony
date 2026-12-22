@@ -199,6 +199,12 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		mine_progress = 0.0
 		return
+	if is_sleeping():
+		if _input_frame.direction.length() > 0.1 or _input_frame.pressed.has("cancel"):
+			world.sleep.wake()
+		velocity = Vector2.ZERO
+		mine_progress = 0.0
+		return
 	if sitting_on != null:
 		if not is_instance_valid(sitting_on) or sitting_on.is_queued_for_deletion() \
 				or sitting_on.world == null or world == null or world.building_at(sitting_on.cell) != sitting_on \
@@ -261,6 +267,11 @@ func is_swinging() -> bool:
 ## True while sitting on a valid bench, bonfire, or hot spring.
 func is_sitting() -> bool:
 	return sitting_on != null and is_instance_valid(sitting_on)
+
+
+## True while this player is in bed and the night is passing.
+func is_sleeping() -> bool:
+	return world != null and world.sleep != null and world.sleep.sleeper == self
 
 
 ## True while a dust storm warning is active (or a storm is blowing).
@@ -1056,6 +1067,8 @@ func _toggle_log() -> void:
 
 ## Ctrl+1..5 picks from the hotbar; L toggles the colony log and Esc closes it (player 1). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
+	if is_sleeping():  # only moving or cancelling does anything, and _physics_process handles that
+		return
 	var event_frame := PlayerInput.capture_event(self, _prefix, event)
 	if player_index == 1 and not GameSession.menu_open and not GameSession.typing:
 		if event_frame.pressed.has("toggle_log"):

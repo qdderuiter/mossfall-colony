@@ -21,6 +21,7 @@ extends Node
 ## scan=<0..1> (or scan=1 for 0.17) equips a scanner, fires a pulse and steps the 1.2 s ring decal to that fraction.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
+## sleep=1 (with settlers=1, which leaves a bed free) puts player 1 to bed; elapsed=432 is 22:00, elapsed=605 is 04:00.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
 ## mood=happy|unhappy (with card=settler) feeds or starves that settler; happy also furnishes its home.
 ## decor=1 (with settlers=<n>) puts a lamp post, bench, planter and fountain round that habitat.
@@ -959,6 +960,8 @@ func _demo_base(main: Node) -> void:
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
 		_demo_home(main, args)
+		if args.get("sleep", "0") == "1":
+			_demo_sleep(main)
 		if args.get("decor", "0") == "1":
 			_demo_decor(main)
 		_demo_mood(main, args.get("mood", ""))
@@ -1085,6 +1088,13 @@ func _demo_home(main: Node, args: Dictionary) -> void:
 		var p: Player = main.get_node("Logic/Objects/Player1")
 		p.global_position = world.center_of(hab.cell + Vector2i(-1, 0))
 		p.facing = Vector2.RIGHT
+
+
+## Player 1 goes to bed in the demo habitat; `elapsed` picks the hour, and enough `frames` reach the dawn card.
+func _demo_sleep(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	world.sleep.try_sleep(p, world.find_building("habitat") as Habitat)
 
 
 ## Decor in a row in front of the demo habitat (none on a revision without it).
