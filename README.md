@@ -53,6 +53,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Adjacent hand-off: drills, extractors, pumps and machines push one item a second into a crate, silo or machine touching them, trying neighbours clockwise from north and respecting filters. An arrow on the build ghost shows where. Turn it off in Settings | automatic | same |
 | Pause (the world freezes; building still works) | P | same key |
 | Zoom. With two players the camera frames both and zooms out up to 1.6x; past that the one walking away is pulled back and an arrow at the screen edge points to them | Mouse wheel | same |
+| Photo mode (also on the pause menu): hides the HUD and stops time (online the colony keeps running). Pan with the move keys, Q/E orbit, R/F tilt, Z/C roll, - / = or the wheel zoom, drag to orbit (left) or pan (right), Tab for the warm, cool and golden hour filters, G depth of field, Space saves a PNG at twice the window size to `user://photos/`, O opens that folder. Pad: sticks pan and orbit, triggers zoom, LB/RB roll, X filter, Y depth of field, A save | F12 (Esc leaves) | same (gamepad: from the pause menu, B leaves) |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 | Show or hide the help text (hidden by default) | H | same |
 | Show or hide the FPS and frame-time readout (hidden by default, bottom right) | F3 | same |

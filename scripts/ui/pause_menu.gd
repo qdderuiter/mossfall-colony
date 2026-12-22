@@ -28,7 +28,7 @@ const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.MAX_PL
 const LEAVE_TEXT := "PLAYER 2 LEAVES"
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
-	"SETTINGS": "Video, audio and controls", "WORK": "Give your settlers jobs",
+	"PHOTO MODE": "Frame and save a picture", "SETTINGS": "Video, audio and controls", "WORK": "Give your settlers jobs",
 	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first",
 	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage"}
 
@@ -141,6 +141,9 @@ func _something_open() -> bool:
 func open() -> void:
 	if is_open:
 		return
+	var photo: PhotoMode = main.get("photo_mode") if main != null else null
+	if photo != null:
+		photo.close()  # first, so the speed this menu puts back is the one from before the photo
 	is_open = true
 	_sync_clock_hold()
 	GameSession.menu_open = true
@@ -222,6 +225,7 @@ func _show_main() -> void:
 	_add_button("SAVE GAME", _show_slots.bind(true))
 	var load_button := _add_button("LOAD GAME", _show_slots.bind(false))
 	load_button.disabled = not SaveSystem.has_any()
+	_add_button("PHOTO MODE", _open_photo_mode)
 	_add_button("SETTINGS", _show_settings.bind(0))
 	_add_coop_button()
 	_add_button("QUIT TO MENU", _quit_to_menu)
@@ -465,6 +469,11 @@ func _stat_row(name: String, value: String, tint: Color) -> HBoxContainer:
 	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(v)
 	return row
+
+
+func _open_photo_mode() -> void:
+	close()
+	main.photo_mode.open()
 
 
 ## Leaves the menu (game time runs again) and opens the Work panel over the game.

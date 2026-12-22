@@ -29,6 +29,16 @@ const EDGE_PAN_RETURN_DELAY := 3.0  # seconds of player movement before edge pan
 
 const NO_CELL := Vector2i(-1, -1)
 
+# Photo mode (see PhotoMode): a free camera kept apart from the follow state, so leaving it snaps straight back.
+const PHOTO_ZOOM_MIN := 0.6
+const PHOTO_ZOOM_MAX := 4.0
+const PHOTO_PITCH_MIN := 25.0  # any flatter looks under the ground at the screen's bottom edge
+const PHOTO_PITCH_MAX := 85.0
+const PHOTO_ROLL_MAX := 45.0
+const DOF_SHARP := 0.2  # depth kept sharp each side of the focus, as a share of the view height
+const DOF_RAMP := 0.3  # further depth over which the blur builds up, also as a share of the view height
+const DOF_BLUR := 0.08
+
 const COOP_ZOOM_OUT := 1.6  # the shared view may widen to 1.6x the chosen zoom to keep every player on screen
 const FRAME_MARGIN_PX := 140.0  # logic px kept between a framed player and the view edge, clear of the HUD bars
 const FAR_SWITCH_PX := 24.0  # the other player must be this much farther out to take over as the far one
@@ -54,6 +64,12 @@ var _edge_move_timer := 0.0  # seconds player has been moving while edge-panned
 var players: Array[Player] = []
 ## The player the view can no longer fit (nudged back, shown with an edge arrow); null while everyone fits.
 var far_player: Player = null
+var photo_active := false
+var photo_yaw := 0.0
+var photo_pitch := PITCH_DEG
+var photo_roll := 0.0
+var photo_zoom := 1.25
+var photo_focus := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -67,7 +83,63 @@ func _ready() -> void:
 	current = true
 
 
+func start_photo() -> void:
+	photo_active = true
+	photo_yaw = yaw_deg
+	photo_pitch = PITCH_DEG
+	photo_roll = 0.0
+	photo_zoom = zoom
+	photo_focus = _focus
+	_apply()
+
+
+func end_photo() -> void:
+	photo_active = false
+	attributes = null
+	_apply()
+
+
+## `turn.x` orbits round the focus, `turn.y` tilts (positive looks flatter); degrees.
+func photo_orbit(turn: Vector2) -> void:
+	photo_yaw = fposmod(photo_yaw + turn.x, 360.0)
+	photo_pitch = clampf(photo_pitch - turn.y, PHOTO_PITCH_MIN, PHOTO_PITCH_MAX)
+	_apply()
+
+
+func photo_roll_by(degrees: float) -> void:
+	photo_roll = clampf(photo_roll + degrees, -PHOTO_ROLL_MAX, PHOTO_ROLL_MAX)
+	_apply()
+
+
+func photo_zoom_by(factor: float) -> void:
+	photo_zoom = clampf(photo_zoom * factor, PHOTO_ZOOM_MIN, PHOTO_ZOOM_MAX)
+	_apply()
+
+
+## Slides the focus along the ground in a screen direction, staying on the map.
+func photo_pan(dir: Vector2, delta: float) -> void:
+	if dir.is_zero_approx():
+		return
+	var step := map_move_input_for_yaw(dir, photo_yaw, true) * (EDGE_PAN_SPEED / photo_zoom) * delta
+	photo_focus.x = clampf(photo_focus.x + step.x, limit.position.x, limit.end.x)
+	photo_focus.z = clampf(photo_focus.z + step.y, limit.position.y, limit.end.y)
+	_apply()
+
+
+func set_photo_depth_of_field(on: bool) -> void:
+	var blur: CameraAttributesPractical = null
+	if on and photo_active:
+		blur = CameraAttributesPractical.new()
+		blur.dof_blur_far_enabled = true
+		blur.dof_blur_near_enabled = true
+		blur.dof_blur_amount = DOF_BLUR
+	attributes = blur
+	_apply()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if photo_active:
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom_by(ZOOM_STEP, true)
@@ -199,6 +271,8 @@ func is_panning() -> bool:
 
 
 func _process(delta: float) -> void:
+	if photo_active:
+		return
 	if _pan_left > 0.0:
 		if _pan_cancel_on_move and player != null and player.velocity.length() > 1.0:
 			_pan_left = 0.0
@@ -376,12 +450,20 @@ func _view_size(at_zoom := zoom) -> float:
 
 
 func _apply() -> void:
-	rotation_degrees = Vector3(-PITCH_DEG, yaw_deg, 0.0)
-	size = _view_size()
-	var yaw_rad := deg_to_rad(yaw_deg)
-	var pitch_rad := deg_to_rad(PITCH_DEG)
+	var yaw := photo_yaw if photo_active else yaw_deg
+	var pitch := photo_pitch if photo_active else PITCH_DEG
+	rotation_degrees = Vector3(-pitch, yaw, photo_roll if photo_active else 0.0)
+	size = _view_size(photo_zoom if photo_active else zoom)
+	var yaw_rad := deg_to_rad(yaw)
+	var pitch_rad := deg_to_rad(pitch)
 	var back := Vector3(sin(yaw_rad) * cos(pitch_rad), sin(pitch_rad), cos(yaw_rad) * cos(pitch_rad))
-	position = _focus + back * DISTANCE
+	position = (photo_focus if photo_active else _focus) + back * DISTANCE
+	var blur := attributes as CameraAttributesPractical
+	if blur != null:  # the focus sits DISTANCE away; the sharp band grows with the view
+		blur.dof_blur_near_distance = DISTANCE - size * DOF_SHARP
+		blur.dof_blur_near_transition = size * DOF_RAMP
+		blur.dof_blur_far_distance = DISTANCE + size * DOF_SHARP
+		blur.dof_blur_far_transition = size * DOF_RAMP
 
 
 ## The map cell under a screen position (the mouse), or NO_CELL when it is off the screen or off the map.

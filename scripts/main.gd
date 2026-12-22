@@ -26,6 +26,7 @@ var juice: Juice
 var status_lamps: StatusLamps
 var settler_bubbles: SettlerBubbles
 var pause_menu: PauseMenu
+var photo_mode: PhotoMode
 var goals: GoalTracker
 var stats: Stats
 var coop: Coop  # local co-op: devices, joining and leaving
@@ -178,6 +179,10 @@ func _ready() -> void:
 	add_child(dawn_card)
 	dawn_card.toggled.connect(hud.event_dialog.set_covered)
 	world.sleep.dawn.connect(dawn_card.open)
+	photo_mode = PhotoMode.new()  # last, so it gets every key first while open
+	photo_mode.name = "PhotoMode"
+	photo_mode.main = self
+	add_child(photo_mode)
 	GameClock.day_started.connect(_on_day_started)
 	if GameSession.host_online:
 		GameSession.host_online = false  # loading another save ends the session and does not open a new one

@@ -3,6 +3,8 @@ extends Node
 ##   godot --path . res://tests/screenshot.tscn -- out=/tmp/shot.png seed=42 zoom=1.25
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
+## photo=<filter index> enters photo mode (dof=0, photo_tilt=, photo_yaw=, photo_roll= adjust the view); with photo_save=1
+## `out` gets the picture photo mode saves, one per filter for photo=0,1,2,3.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
 ## keys=p1_use:J,p1_build:I rebinds those actions before the run starts.
 ## tips=1 (with pause=1) opens the Tips page. settings_tab=2 (with pause=1) opens Settings on that tab; rebind=p1_build then presses Z for that action.
@@ -392,6 +394,8 @@ func _ready() -> void:
 	if args.get("alerts_demo", "0") == "1":  # alerts_demo=1 shows warn/info alerts and short/low-battery/unlinked power (#383)
 		await _demo_alerts_and_power(main)
 	var out_path: String = args.get("out", "/tmp/shot.png")
+	if args.has("photo"):  # photo=<filter index>: photo mode with that filter; dof=0, photo_tilt=, photo_yaw=, photo_roll= adjust it
+		_demo_photo(main)
 	var frame_ms := frame_total / maxi(frame_n, 1)
 	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)
 	if not lineup.is_empty() and args.has("sizes"):
@@ -401,6 +405,8 @@ func _ready() -> void:
 	else:  # zooms=1.25,2.0: one launch, one world, a capture per zoom
 		for z in zooms:
 			_apply_zoom(cam, float(z))
+			if cam.photo_active:
+				cam.photo_zoom_by(float(z) / cam.photo_zoom)
 			for i in ZOOM_SETTLE_FRAMES:
 				await get_tree().process_frame
 			if args.get("alerts_demo", "0") == "1":
@@ -572,6 +578,30 @@ func _demo_gear(main: Node) -> void:
 		main.world.note_item(item)
 
 
+func _demo_photo(main: Node) -> void:
+	var photo: PhotoMode = main.photo_mode
+	photo.depth_of_field = args.get("dof", "1") == "1"
+	photo.open()
+	photo.set_filter(int(args.photo))  # a list (0,1,2,3) picks the last here; photo_save=1 saves every one
+	var cam: CameraRig = main.camera
+	cam.photo_orbit(Vector2(float(args.get("photo_yaw", "0")), float(args.get("photo_tilt", "0"))))
+	cam.photo_roll_by(float(args.get("photo_roll", "0")))
+
+
+## The pictures photo mode itself saves, one per filter in `photo`: a.png -> a_f1.png when there are several.
+func _save_photos(photo: PhotoMode, path: String) -> void:
+	PhotoMode.dir = "user://screenshot_saves/photos"
+	var filters: PackedStringArray = str(args.photo).split(",", false)
+	for filter in filters:
+		photo.set_filter(int(filter))
+		await photo.take()
+		var saved := DirAccess.get_files_at(PhotoMode.dir)
+		saved.sort()
+		var file := PhotoMode.dir.path_join(saved[-1])
+		DirAccess.copy_absolute(file, path if filters.size() == 1 else _variant_path(path, "f" + filter))
+		DirAccess.remove_absolute(file)
+
+
 ## Saves the HUD shot, the clean shot, or both (clean=both) at `path`; clean=both adds "_clean" to the second.
 func _capture_variants(main: Node, path: String, frame_ms: float) -> void:
 	var mode: String = args.get("clean", "0")
@@ -588,6 +618,9 @@ func _capture_variants(main: Node, path: String, frame_ms: float) -> void:
 
 ## Saves the next drawn frame as `path` (and `<path>.json` with perf=1).
 func _capture(main: Node, path: String, frame_ms: float) -> void:
+	if args.get("photo_save", "0") == "1":
+		await _save_photos(main.photo_mode, path)
+		return
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	if args.get("perf", "0") == "1":
