@@ -10,7 +10,8 @@ extends Node
 ## statistics panel (tests/features/test_section_stream.gd), "do <act> [arguments]" with what this side's player was told,
 ## after using that panel or key here, and "screen" with what this side's own player has open
 ## (tests/features/test_requests.gd), "menu" with the scene this side is in, its notice and whether it has any save
-## (tests/features/test_net_session.gd).
+## (tests/features/test_net_session.gd), "trail" with where this side's own colonist was at the start of each physics
+## tick since "mark" (tests/features/test_prediction.gd).
 
 const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
@@ -218,8 +219,8 @@ class Panels:
 			"lie":  # about where it is, what it wears and how fast it goes
 				me.global_position += Vector2(LIE_PX, LIE_PX)
 				me.gear.boots = Gear.max_tier("boots")
-				world.requests._session.movers.holding.rpc_id(1, Vector2(NAN, 0), Vector2.ZERO, 0)
-				world.requests._session.movers.holding.rpc_id(1, Vector2(LIE_PX, 0), Vector2.ZERO, 0)
+				world.requests._session.movers.holding.rpc_id(1, 0, Vector2(NAN, 0), Vector2.ZERO, 0)
+				world.requests._session.movers.holding.rpc_id(1, 0, Vector2(LIE_PX, 0), Vector2.ZERO, 0)
 			"wear_best_tool":  # on this side only
 				me.gear.tool = Gear.max_tier("tool")
 
@@ -347,6 +348,7 @@ class Driver extends Node:
 	var times: Array = []  # [unix seconds, GameClock.elapsed] each frame
 	var toasts: Array = []
 	var told: Array = []  # messages to this side's own colonist
+	var trail := {"pressed": 0, "ticks": [], "spots": []}  # pressed: the tick after which the last "do hold" came
 
 	func _ready() -> void:
 		get_tree().root.add_child.call_deferred(session)
@@ -358,6 +360,7 @@ class Driver extends Node:
 		session.closed.connect(func(reason: String) -> void: ended = reason)
 		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
 		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
+		get_tree().physics_frame.connect(_note_spot)
 		get_tree().create_timer(WATCHDOG_SECONDS).timeout.connect(get_tree().quit.bind(1))
 		if args.has("refused"):
 			_write(await _try_mismatches())
@@ -397,6 +400,12 @@ class Driver extends Node:
 		session.join(LOOPBACK, int(args.port))
 		return await session.closed
 
+	func _note_spot() -> void:
+		if joined and ended.is_empty():
+			var me: Player = get_tree().current_scene.coop.player(Panels.SEAT)
+			trail.ticks.append(Engine.get_physics_frames())
+			trail.spots.append(me.global_position)
+
 	func _answer() -> void:
 		var ask := FileAccess.open(str(args.out) + ".ask", FileAccess.READ)
 		var question: String = ask.get_var()
@@ -413,12 +422,18 @@ class Driver extends Node:
 		if question == "menu":
 			_write(_title_screen(main), str(args.out) + ".reply")
 			return
+		if question == "mark":
+			trail = {"pressed": 0, "ticks": [], "spots": []}
+		if question.begins_with("do hold"):
+			trail.pressed = Engine.get_physics_frames()
 		if question.begins_with("do "):
 			Panels.use(main, question.trim_prefix("do "))
 		var reply: Dictionary
 		match question:
 			"movers":
 				reply = Movers.of(main)
+			"mark", "trail":
+				reply = trail
 			"world":
 				reply = Map.of(main)
 			"screen":
