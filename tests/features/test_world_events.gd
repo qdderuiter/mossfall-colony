@@ -8,6 +8,9 @@ const DROP := "regolith"
 const DROP_CELLS := 8  # from the nearer player, well past Pickup.MAGNET_CELLS
 const BESIDE_PX := 80.0  # both players stand this close to the drop, inside Pickup.MAGNET_RANGE
 const APART_PX := 40.0  # and this far from each other
+const SAPLINGS := 40  # over the bandwidth budget at the old cost (#710)
+const SAPLING_SECONDS := 10.0  # game seconds a send rate is measured over: two growth messages
+const MAX_SAPLING_BYTES := 30.0  # a second for each growing sapling; about 370 before #710
 
 
 func _run_tests() -> bool:
@@ -43,6 +46,7 @@ func _test_world_events() -> void:
 
 	await _test_pickup(main)
 	await _test_meteor(main)
+	await _test_sapling_bandwidth(main)
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real streams
 
@@ -112,6 +116,31 @@ func _test_meteor(main: Node) -> void:
 	check(seen_falling and theirs.falling.is_empty() and theirs.snapshot.weather.meteors == mine.snapshot.weather.meteors
 		and theirs.snapshot.weather.craters == mine.snapshot.weather.craters and mine.snapshot.weather.meteors.size() == 1,
 		"a meteor is seen falling on the client, then lands there with the host's deposit and crater")
+
+
+func _test_sapling_bandwidth(main: Node) -> void:
+	var world: World = main.world
+	await _sent_per_second()  # not measured: what the meteor test left to send goes out
+	var without := await _sent_per_second()
+	for i in SAPLINGS:
+		world.forestry.plant(_plantable(world))
+	await _stopped_world()  # the planting itself is not measured
+	var growing := await _sent_per_second()
+	var each := (growing - without) / SAPLINGS
+	var theirs := await _stopped_world()
+	check(each <= MAX_SAPLING_BYTES and _same(NET_CLIENT.Map.of(main), theirs, ["forestry"] as Array[String]),
+		"%d growing saplings cost %.0f B/s each (at most %.0f; the host sends %.0f B/s with them, %.0f without) and the client has the host's growth once the clock stops"
+		% [SAPLINGS, each, MAX_SAPLING_BYTES, growing, without])
+
+
+## Bytes a second the host sends while the colony plays at 1x.
+func _sent_per_second() -> float:
+	var host := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).host
+	GameClock.set_speed_index(1)
+	host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA)
+	for i in roundi(SAPLING_SECONDS * FPS):
+		await _frame()
+	return host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA) / SAPLING_SECONDS
 
 
 ## Stops the clock, gives the messages SETTLE to arrive and returns what the client then shows.
