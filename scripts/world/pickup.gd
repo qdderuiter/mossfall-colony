@@ -74,7 +74,7 @@ func is_in_arc() -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	if GameSession.menu_open:
+	if GameClock.menu_freezes_world():
 		return
 	step(GameClock.scaled(delta))
 

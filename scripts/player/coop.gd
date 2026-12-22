@@ -61,6 +61,15 @@ func players() -> Array[Player]:
 	return out
 
 
+## The players who share this screen (the camera frames these); online that is only one's own colonist.
+func screen_players() -> Array[Player]:
+	var out: Array[Player] = []
+	for p in players():
+		if main.is_on_screen(p.player_index):
+			out.append(p)
+	return out
+
+
 func player(index: int) -> Player:
 	for p in players():
 		if p.player_index == index:
@@ -129,7 +138,7 @@ func join(device: String) -> void:
 
 ## Seats network peer `id` in the next free slot: as the colonist their `install` left with, else as whoever
 ## left the slot, else as a colonist nobody wears. Returns the slot, or 0 when the run is full.
-func join_remote(id: int, install: String) -> int:
+func join_remote(id: int, install := "") -> int:
 	var index := free_index()
 	if index == 0:
 		return 0
@@ -424,7 +433,7 @@ func _unbind(index: int) -> void:
 func _sync_camera() -> void:
 	var cam: CameraRig = main.camera if main != null else null
 	if cam != null:
-		cam.players = players()
+		cam.players = screen_players()
 		if cam.far_player != null and not cam.players.has(cam.far_player):
 			cam.far_player = null
 
@@ -463,6 +472,7 @@ func _respawn(index: int, kept: Dictionary, key: Variant) -> void:
 func _spawn(index: int, saved: Dictionary) -> void:
 	var c := GameSession.character_for(index)
 	var p: Player = main.spawn_player(index, c.suit, c.accent)
+	p.remote = remotes.has(index)
 	if not saved.is_empty():
 		p.from_save(saved)
 	var host := player(1)

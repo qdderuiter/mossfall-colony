@@ -135,6 +135,7 @@ func _test_rejoin() -> void:
 	friend.wear("tool", 2)
 	friend.inventory.add("glass", BAG_GLASS)
 	var kit := _kit(main)
+	await _ask("do save_settings")  # rewriting the settings keeps the install id
 	await _drop_client(main)
 
 	await _client(["install=other"])

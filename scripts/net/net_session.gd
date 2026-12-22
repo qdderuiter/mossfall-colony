@@ -15,10 +15,6 @@ const PROTOCOL := 8  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads; ENet's default drops it
-# Once loaded, silence means gone. ENet looks only when it resends, each wait twice the last, so it can notice at
-# nearly twice the minimum: 4 s keeps a killed client under 10 s and still forgives a shorter stall.
-const PLAY_TIMEOUT_MIN_MS := 4000
-const PLAY_TIMEOUT_MAX_MS := 8000
 const GOODBYE_MS := 500  # a closing host waits at most this long for the other side to hear it
 const GOODBYE_POLL_MS := 5
 const MENU := "res://scenes/menu/main_menu.tscn"
@@ -42,6 +38,8 @@ var buildings := BuildingStream.new()  # what is built, the power numbers and th
 var events := WorldEvents.new()  # deposits, trees, plants, finds, meteors and pickups
 var sections := SectionStream.new()  # bags, gear, the colony log, board, letters and settlers
 var requests := Requests.new()  # what a client's player wants done
+var beacon := LanBeacon.new()  # host: tells the local network about this game
+var presence := Presence.new()  # notices a client that is gone, and says when the host quits
 var seat := 0  # client: the player slot of this side's own colonist
 var _run: Node  # main.gd of the run this session belongs to; null while a client is still joining
 var _map_hash := ""  # host: of the map as generated
@@ -66,6 +64,8 @@ func _init() -> void:
 	add_child(events)
 	add_child(sections)
 	add_child(requests)
+	add_child(beacon)
+	add_child(presence)
 
 
 func _ready() -> void:
@@ -96,6 +96,7 @@ func host_run(run: Node, port := DEFAULT_PORT, bind_ip := "*") -> Error:
 	multiplayer.multiplayer_peer = enet
 	_hosting = true
 	_follow(run)
+	beacon.announce(_beacon_info, LanBeacon.BROADCAST if bind_ip == "*" else bind_ip)  # a test stays on loopback
 	return OK
 
 
@@ -123,6 +124,8 @@ func close() -> void:
 	events.reset()
 	sections.reset()
 	requests.reset()
+	beacon.stop()
+	presence.reset()
 	if was_hosting:
 		_say_goodbye()
 	seat = 0
@@ -140,11 +143,6 @@ func is_remote_player(id: int) -> bool:
 	return multiplayer.is_server() and _run != null and (_run.coop as Coop).remote_index(id) != 0
 
 
-## Host: peer `id` has loaded the run; if it goes silent from now on, its colonist leaves soon.
-func player_loaded(id: int) -> void:
-	_enet_peer(id).set_timeout(0, PLAY_TIMEOUT_MIN_MS, PLAY_TIMEOUT_MAX_MS)
-
-
 ## Client: the host is closing its game.
 func host_ended() -> void:
 	_end(HOST_ENDED)
@@ -158,6 +156,15 @@ func bound_port() -> int:
 ## This game's side of CHECKS; the map hash follows once the seed is known.
 func local_info() -> Dictionary:
 	return {"protocol": PROTOCOL, "version": GameVersion.text(), "format": SaveSystem.FORMAT, "save_version": World.SAVE_VERSION}
+
+
+## What the host's beacon says; the name is the colonist's, never the computer's or the account's.
+func _beacon_info() -> Dictionary:
+	var coop: Coop = _run.coop
+	var info := local_info()
+	info.merge({"name": coop.player(1).colonist_name, "players": coop.players().size(), "limit": Coop.MAX_PLAYERS,
+		"port": bound_port()})
+	return info
 
 
 ## Why a client with `theirs` can't join a host with `mine`, or "" when it can. Only the keys in `mine` are compared.
@@ -284,7 +291,7 @@ func _refuse(id: int, reason: String) -> void:
 ## Host: tells every connected player the game is over, and gives that a moment to arrive before the port closes.
 func _say_goodbye() -> void:
 	for id in multiplayer.get_peers():
-		requests.ended.rpc_id(id)
+		presence.ended.rpc_id(id)
 		_enet_peer(id).peer_disconnect_later()
 	var deadline := Time.get_ticks_msec() + GOODBYE_MS
 	while not multiplayer.get_peers().is_empty() and Time.get_ticks_msec() < deadline:

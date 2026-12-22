@@ -13,7 +13,7 @@ const INTERVAL := 0.5  # seconds between updates
 var _watchers: Array[int] = []  # host: peers whose run is loaded
 var _since := 0.0  # host: seconds since the last update
 var _sent := {}  # host: anchor cell -> [the building's instance id, its to_save() as last sent]
-var _clock: Array = []  # host: [speed index, speed, pause reason] as last sent
+var _clock: Array = []  # host: [speed index, speed, pause reason, paused by] as last sent
 @onready var _session := get_parent() as NetSession
 
 
@@ -37,7 +37,7 @@ func _process(delta: float) -> void:
 	var main := _session.followed_run()
 	if main == null or _watchers.is_empty():
 		return
-	var now: Array = [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason]
+	var now: Array = [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason, GameClock.paused_by]
 	if now != _clock:
 		_clock = now
 		for peer in _watchers:
@@ -67,10 +67,10 @@ func watch() -> void:
 
 ## Host to client: the host's pause and speed.
 @rpc("authority", "call_remote", "reliable")
-func clock(speed_index: int, speed: float, pause_reason: String, elapsed: float) -> void:
+func clock(speed_index: int, speed: float, pause_reason: String, paused_by: String, elapsed: float) -> void:
 	if _session.followed_run() == null:
 		return
-	GameClock.follow_host(speed_index, speed, pause_reason)
+	GameClock.follow_host(speed_index, speed, pause_reason, paused_by)
 	GameClock.elapsed = elapsed
 
 
@@ -144,9 +144,9 @@ func _send_state(peer: int, update: Dictionary) -> void:
 	state.rpc_id(peer, update)
 
 
-## `speed` is [speed index, speed, pause reason].
+## `speed` is [speed index, speed, pause reason, paused by].
 func _send_clock(peer: int, speed: Array) -> void:
-	clock.rpc_id(peer, speed[0], speed[1], speed[2], GameClock.elapsed)
+	clock.rpc_id(peer, speed[0], speed[1], speed[2], speed[3], GameClock.elapsed)
 
 
 # --- Client -------------------------------------------------------------------

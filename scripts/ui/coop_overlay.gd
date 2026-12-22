@@ -2,7 +2,8 @@ class_name CoopOverlay
 extends CanvasLayer
 ## What local co-op puts on screen: the join toast, the colonist choice of a joining player, the
 ## "reconnect controller" banner, each player's name over their head, the hold-to-leave ring and the edge
-## arrow towards a player the camera can no longer fit. Coop owns it; it reads Coop and the camera only.
+## arrow towards a player the camera can no longer fit, or an online partner out of view. Coop owns it; it reads
+## Coop and the camera only.
 
 const LAYER := PauseMenu.LAYER + 1  # the banner stays readable over the pause menu a disconnect opens
 const EDGE := 24.0  # px kept from the screen edge
@@ -66,7 +67,9 @@ func _process(_delta: float) -> void:
 	banner.visible = not lines.is_empty()
 	banner_label.text = "\n".join(lines)
 	var cam := _camera()
-	arrow_player = cam.far_player if cam != null and not GameSession.menu_open else null
+	arrow_player = null
+	if cam != null and not GameSession.menu_open:
+		arrow_player = cam.far_player if cam.far_player != null else _partner_out_of_view(cam)
 	_place_panels(_canvas.get_viewport_rect().size)
 	_canvas.queue_redraw()
 
@@ -183,6 +186,15 @@ func _pill(accent: Color) -> PanelContainer:
 	pill.add_child(label)
 	add_child(pill)
 	return pill
+
+
+## The player on another screen who is outside this view, null when there is none.
+func _partner_out_of_view(cam: Camera3D) -> Player:
+	var view := _canvas.get_viewport_rect()
+	for p in coop.players():
+		if not coop.main.is_on_screen(p.player_index) and not view.has_point(_ground_px(cam, coop.main.world, p)):
+			return p
+	return null
 
 
 func _camera() -> CameraRig:

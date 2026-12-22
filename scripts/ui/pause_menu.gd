@@ -2,8 +2,8 @@ class_name PauseMenu
 extends CanvasLayer
 ## The Esc menu in a run: Resume, Save game, Load game, local co-op Join or Leave, Quit to menu, Quit to desktop. Built in code
 ## like the main menu, with the same glass panels and NeonButtons, over a blurred, warm-tinted view of
-## the game, and a colony card beside the buttons. While it is open game time is paused (speed 0)
-## and `GameSession.menu_open` keeps the players still.
+## the game, and a colony card beside the buttons. While it is open `GameSession.menu_open` keeps this
+## machine's players still, and game time is paused (speed 0) unless the run is shared online.
 
 signal opened
 signal closed
@@ -44,6 +44,7 @@ var _box: VBoxContainer
 var _card: GlassPanel  # the colony card on the right
 var _badges := 0  # buttons added on this page, to colour their badges
 var _return_speed := 1
+var _holds_clock := false  # true while this menu is what keeps time stopped
 var _page := "main"
 
 
@@ -126,8 +127,7 @@ func open() -> void:
 	if is_open:
 		return
 	is_open = true
-	_return_speed = GameClock.speed_index
-	GameClock.set_speed_index(0)
+	_sync_clock_hold()
 	GameSession.menu_open = true
 	_root.visible = true
 	_show_main()
@@ -139,10 +139,26 @@ func close() -> void:
 		return
 	is_open = false
 	GameSession.menu_open = false
-	GameClock.set_speed_index(_return_speed)
+	_sync_clock_hold()
 	_root.visible = false
 	closed.emit()
 
+
+func _process(_delta: float) -> void:
+	_sync_clock_hold()  # a player on another machine may join or leave while the menu is open
+
+
+## Stops time while the menu is open offline, and puts the speed back when that no longer holds.
+func _sync_clock_hold() -> void:
+	var hold := is_open and not GameClock.is_shared_online()
+	if hold == _holds_clock:
+		return
+	_holds_clock = hold
+	if hold:
+		_return_speed = GameClock.speed_index
+		GameClock.set_speed_index(0)
+	else:
+		GameClock.set_speed_index(_return_speed)
 
 
 ## Empties the panel and starts a new page with a title.
