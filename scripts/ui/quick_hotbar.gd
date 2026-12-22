@@ -7,7 +7,6 @@ extends Control
 const SLOT := 52  # same size as an inventory slot
 const GAP := 6
 const PAD := 10.0  # glass frame round the slots
-const MARGIN := 16.0  # from the screen bottom, like the inventory bar
 const ICON_INSET := 6.0
 const SHORT_ALPHA := 0.4  # opacity of a building the player can't pay for
 const KEY_FONT := 11
@@ -15,6 +14,7 @@ const KEY_FONT := 11
 var player: Player
 var icons: ModelIcons
 var left := 0.0  # screen x of the frame's left edge, set by the HUD
+var bottom := 0.0  # screen y of the frame's bottom edge, set by the HUD
 var _drawn := []  # `_look()` at the last redraw
 
 
@@ -28,9 +28,8 @@ func _process(_delta: float) -> void:
 	visible = player != null and not player.recent_buildings.is_empty()
 	if not visible:
 		return
-	var n := player.recent_buildings.size()
-	size = Vector2(n * SLOT + (n - 1) * GAP, SLOT) + Vector2.ONE * PAD * 2.0
-	position = Vector2(left, get_viewport_rect().size.y - MARGIN - SLOT - PAD)
+	size = frame_size(player.recent_buildings.size())
+	position = Vector2(left, bottom - size.y)
 	var look := _look()
 	if look != _drawn:
 		_drawn = look
@@ -44,6 +43,11 @@ func _look() -> Array:
 	for id in player.recent_buildings:
 		out.append_array([id, icons.icon_for(id), Buildings.can_afford(id, player.inventory, sources)])
 	return out
+
+
+## Size of the frame round `n` slots.
+static func frame_size(n: int) -> Vector2:
+	return Vector2(n * SLOT + (n - 1) * GAP, SLOT) + Vector2.ONE * PAD * 2.0
 
 
 ## Rect of slot `i` in this control's coordinates.

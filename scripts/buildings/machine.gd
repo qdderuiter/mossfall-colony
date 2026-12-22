@@ -208,7 +208,7 @@ func _tick(dt: float) -> void:
 	if not working():
 		progress = 0.0
 		return
-	progress += dt * power_ratio() * zone_mult * tend_mult() * crystal_speed_mult()
+	progress += dt * _work_rate()
 	var time: float = _recipe().time
 	if progress < time:
 		return
@@ -237,6 +237,16 @@ func _tick(dt: float) -> void:
 				recipe = String(queue[0].recipe)
 			else:
 				_queue_stopped = true
+
+
+## Seconds of recipe time done per game second.
+func _work_rate() -> float:
+	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult()
+
+
+func _run_clocks(dt: float) -> void:
+	if status_state() == State.RUNNING:
+		progress = minf(progress + dt * _work_rate(), float(_recipe().time))  # the host says when the batch is done
 
 
 ## Queues `count` (1..99) batches of `new_recipe` (up to MAX_QUEUE distinct entries).

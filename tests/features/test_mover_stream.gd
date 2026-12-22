@@ -96,11 +96,9 @@ func _test_mover_stream() -> void:
 	theirs = await _stopped()
 	var moved_in: bool = theirs.get("visitor") == "" and theirs.get("residents") == world.colony.settlers.size()
 	var housed_worst := _worst(NET_CLIENT.Movers.of(main), theirs)
-	theirs = await _ask([["drone_hub", new_cell]])  # as the building stream (#592) will: its drones take over, none twice
-	var built_worst := _worst(NET_CLIENT.Movers.of(main), theirs)
-	check(arrived and drawn and moved_in and theirs.get("drone_models") == DRONES and maxf(changed_worst, maxf(housed_worst, built_worst)) <= MAX_ERROR_PX,
-		"a settler, two buddy bots and a new hub's drones appear, a removed hub's drones and settler disappear (arrived %s, moved in %s, worst %.2f, %.2f, %.2f px)"
-		% [arrived, moved_in, changed_worst, housed_worst, built_worst])
+	check(arrived and drawn and moved_in and theirs.get("drone_models") == DRONES and maxf(changed_worst, housed_worst) <= MAX_ERROR_PX,
+		"a settler, two buddy bots and a new hub's drones appear, a removed hub's drones and settler disappear (arrived %s, moved in %s, worst %.2f, %.2f px)"
+		% [arrived, moved_in, changed_worst, housed_worst])
 
 	stream.loss = LOSS
 	await _play(main, LOSSY)
@@ -176,17 +174,17 @@ func _stopped() -> Dictionary:
 	GameClock.set_speed_index(0)
 	for i in roundi(SETTLE * FPS):
 		await _frame()
-	return await _ask([])
+	return await _ask("movers")
 
 
-## What moves on the client (see `NET_CLIENT.Movers.of`) once it has placed `place`, {} when it did not answer.
-func _ask(place: Array) -> Dictionary:
-	var question := _answer_path() + ".ask"
-	var told := _answer_path() + ".movers"
-	var file := FileAccess.open(question + ".tmp", FileAccess.WRITE)
-	file.store_var(place)
+## The client's answer to `question` (see tests/net_client.gd), {} when it did not answer.
+func _ask(question: String) -> Dictionary:
+	var asked := _answer_path() + ".ask"
+	var told := _answer_path() + ".reply"
+	var file := FileAccess.open(asked + ".tmp", FileAccess.WRITE)
+	file.store_var(question)
 	file.close()
-	DirAccess.rename_absolute(question + ".tmp", question)
+	DirAccess.rename_absolute(asked + ".tmp", asked)
 	await _until(func() -> bool: return FileAccess.file_exists(told))
 	if not FileAccess.file_exists(told):
 		return {}

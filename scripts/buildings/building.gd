@@ -19,6 +19,8 @@ const PRIORITY_NORMAL := 1
 const PRIORITY_HIGH := 2
 const PRIORITY_NAMES: Array[String] = ["low", "normal", "high"]
 const REQUEST_TARGETS: Array[int] = [5, 10, 20]  # target counts the request key steps through
+## The `to_save` fields that are running timers: they change all the time, so BuildingStream does not send them for that.
+const CLOCKS: Array[String] = ["timer", "progress", "starve_timer", "charge", "left", "growth"]
 
 var id := ""
 var cell := Vector2i.ZERO  # anchor: the top-left cell of the footprint
@@ -401,6 +403,8 @@ func spin_speed(_node_name: String) -> float:
 
 func _process(delta: float) -> void:
 	if world != null and world.mirror_mode:
+		if GameClock.following_host:
+			_run_clocks(GameClock.scaled(delta))
 		return
 	var dt := GameClock.scaled(delta)
 	_tick(dt)
@@ -421,6 +425,11 @@ func hand_off(dt: float) -> void:
 
 
 func _tick(_dt: float) -> void:
+	pass
+
+
+## A co-op client: moves the progress a player sees on between the host's updates, and nothing else.
+func _run_clocks(_dt: float) -> void:
 	pass
 
 
