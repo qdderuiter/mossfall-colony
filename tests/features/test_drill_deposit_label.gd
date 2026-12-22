@@ -12,6 +12,8 @@ func run() -> bool:
 	_test_placement_toast_names_deposit(main)
 	_test_follows_ghost_same_frame_and_single_cell_rule(main)
 	_test_name_and_icon_settings(main)
+	_test_icons_are_the_hud_resource_icons(main)
+	_test_off_screen_drills_get_no_badge(main)
 	await _test_no_overlap_with_hud_strips(main)
 	main.queue_free()
 	await get_tree().process_frame
@@ -199,26 +201,26 @@ func _test_name_and_icon_settings(main: Node) -> void:
 	p.start_placing("drill")
 	p.cursor_cell = iron
 
-	# Both on: text + swatch.
+	# Both on: text + icon.
 	GameSettings.drill_deposit_name = true
 	GameSettings.drill_deposit_icon = true
 	var both_part: Dictionary = ghost.deposit_part()
-	check(both_part.text == "On: Iron ore (rich)" and both_part.has("swatch"),
-		"both toggles on shows name and icon swatch")
+	check(both_part.text == "On: Iron ore (rich)" and both_part.get("icon", "") == "iron_ore",
+		"both toggles on shows name and Iron ore icon")
 
 	# Name hidden, icon on.
 	GameSettings.drill_deposit_name = false
 	GameSettings.drill_deposit_icon = true
 	var icon_only: Dictionary = ghost.deposit_part()
-	check(icon_only.text == "" and icon_only.has("swatch"),
-		"name off / icon on hides name and keeps swatch")
+	check(icon_only.text == "" and icon_only.get("icon", "") == "iron_ore",
+		"name off / icon on hides name and keeps the Iron ore icon")
 
 	# Name on, icon hidden.
 	GameSettings.drill_deposit_name = true
 	GameSettings.drill_deposit_icon = false
 	var name_only: Dictionary = ghost.deposit_part()
-	check(name_only.text == "On: Iron ore (rich)" and not name_only.has("swatch"),
-		"name on / icon off shows name without swatch")
+	check(name_only.text == "On: Iron ore (rich)" and not name_only.has("icon"),
+		"name on / icon off shows name without icon")
 
 	# Both off: deposit part hidden completely.
 	GameSettings.drill_deposit_name = false
@@ -232,21 +234,22 @@ func _test_name_and_icon_settings(main: Node) -> void:
 	world.gen.purity[drill_cell] = "normal"
 	var placed := world.place_building("drill", drill_cell) as Drill
 	p.global_position = world.center_of(drill_cell + Vector2i(0, 1))
+	cam.snap_to_target()
 	var queued: Array = hud.get("_queued_tags")
 
 	GameSettings.drill_deposit_name = true
 	GameSettings.drill_deposit_icon = true
 	queued.clear()
 	hud.call("_draw_drill_deposit_badges", cam, world)
-	check(queued.size() == 1 and str(queued[0].cost_parts[0].text) == "Copper ore (normal)" and queued[0].cost_parts[0].has("swatch"),
-		"placed drill queues name and icon swatch when both settings are on")
+	check(queued.size() == 1 and str(queued[0].cost_parts[0].text) == "Copper ore (normal)" and queued[0].cost_parts[0].get("icon", "") == "copper_ore",
+		"placed drill queues name and Copper ore icon when both settings are on")
 
 	GameSettings.drill_deposit_name = false
 	GameSettings.drill_deposit_icon = true
 	queued.clear()
 	hud.call("_draw_drill_deposit_badges", cam, world)
-	check(queued.size() == 1 and str(queued[0].cost_parts[0].text) == "" and queued[0].cost_parts[0].has("swatch"),
-		"placed drill queues icon only when name setting is off")
+	check(queued.size() == 1 and str(queued[0].cost_parts[0].text) == "" and queued[0].cost_parts[0].get("icon", "") == "copper_ore",
+		"placed drill queues Copper ore icon only when name setting is off")
 
 	GameSettings.drill_deposit_name = true
 	GameSettings.drill_deposit_icon = false
@@ -276,6 +279,69 @@ func _test_name_and_icon_settings(main: Node) -> void:
 	GameSettings.drill_deposit_name = prev_name
 	GameSettings.drill_deposit_icon = prev_icon
 	GameSettings.save()
+
+
+## Icon-only mode must tell deposits apart, so each one needs its own crop of the deposit sheet (rock and
+## bauxite have nearly the same item colour).
+func _test_icons_are_the_hud_resource_icons(main: Node) -> void:
+	var hud: CanvasLayer = main.hud
+	var regions := {}
+	for dep_type: String in Items.DEPOSITS:
+		if Items.is_tree(dep_type):
+			continue
+		var part := BuildGhost.format_deposit_part(dep_type, "normal", false, true)
+		var icon := hud.call("_icon_for", str(part.get("icon", ""))) as AtlasTexture
+		check(icon != null and icon.atlas == World.DEPOSIT_SHEET, "%s icon is its deposit sheet picture" % dep_type)
+		if icon != null:
+			regions[icon.region] = dep_type
+	var drillable := Items.DEPOSITS.keys().filter(func(type: String) -> bool: return not Items.is_tree(type))
+	check(regions.size() == drillable.size(), "all %d drillable deposits have a different icon" % drillable.size())
+
+	var font := ThemeDB.fallback_font
+	var icon_only: Array[Dictionary] = [BuildGhost.format_deposit_part("rock", "normal", false, true)]
+	var name_only: Array[Dictionary] = [BuildGhost.format_deposit_part("rock", "normal", true, false)]
+	var icon_size: Vector2 = hud.get("DEPOSIT_ICON_SIZE")
+	var font_size: int = hud.get("TAG_FONT")
+	var icon_box: Vector2 = hud.call("_tag_content_size", font, "", font_size, icon_only, "")
+	var name_box: Vector2 = hud.call("_tag_content_size", font, "", font_size, name_only, "")
+	check(icon_box == icon_size, "name hidden: the tag is just the icon (%s)" % icon_box)
+	check(name_box.x == font.get_string_size("On: Rock (normal)", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size - 1).x,
+		"icon hidden: the tag leaves no room for an icon (%s)" % name_box)
+
+
+## A badge whose drill is off screen is not queued at all, so TagLayout can't clamp it to the screen edge.
+func _test_off_screen_drills_get_no_badge(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var hud: CanvasLayer = main.hud
+	var cam: CameraRig = main.camera
+	var cell := _find_deposit_of_type(world, "iron")
+	var placed := world.place_building("drill", cell) as Drill
+	var queued: Array = hud.get("_queued_tags")
+	var view := main.get_viewport().get_visible_rect()
+	var badge_h := world.terrain_view.height_at_px(placed.global_position) + float(hud.get("DRILL_BADGE_M"))
+	var badge_pos := Space.to_3d(placed.global_position, badge_h)
+	var range_sq: float = hud.get("DRILL_BADGE_RANGE_SQ")
+	var seen_off_screen := false
+	const STEP_CELLS := 17  # inside the 18-cell badge range, past the edge of the default view
+	for dir: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		p.global_position = world.center_of(cell + dir * STEP_CELLS)
+		cam.snap_to_target()
+		var in_range := placed.global_position.distance_squared_to(p.global_position) <= range_sq
+		if not in_range or view.has_point(cam.unproject_position(badge_pos)):
+			continue
+		seen_off_screen = true
+		queued.clear()
+		hud.call("_draw_drill_deposit_badges", cam, world)
+		check(queued.is_empty(), "off-screen drill %s of the player queues no badge" % (-dir))
+	check(seen_off_screen, "a drill in badge range but off screen was tested")
+	p.global_position = world.center_of(cell + Vector2i.DOWN)
+	cam.snap_to_target()
+	queued.clear()
+	hud.call("_draw_drill_deposit_badges", cam, world)
+	check(queued.size() == 1 and view.has_point(queued[0].at), "the same drill on screen queues its badge")
+	queued.clear()
+	world.remove_building(cell)
 
 
 func _test_no_overlap_with_hud_strips(main: Node) -> void:

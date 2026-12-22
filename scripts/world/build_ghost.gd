@@ -156,7 +156,7 @@ static func format_deposit_part(deposit_type: String, purity: String, show_name 
 		"color": COST_OK,
 	}
 	if show_icon:
-		part["swatch"] = Items.item_color(item_id)
+		part["icon"] = item_id  # the HUD draws this item's inventory icon
 	return part
 
 

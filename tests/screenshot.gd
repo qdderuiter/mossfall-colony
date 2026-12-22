@@ -9,6 +9,7 @@ extends Node
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## at=<x>,<y> stands the player on that cell. picked=1 picks every wild plant on screen first.
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, ghost_deposit=<type|none>: target deposit or empty ground, rot=<0..3>).
+## drill_name=0 and drill_icon=0 turn off the matching DRILL DEPOSIT gameplay setting for the shot (not saved).
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
 ## scan=<0..1> (or scan=1 for 0.17) equips a scanner, fires a pulse and steps the 1.2 s ring decal to that fraction.
@@ -132,6 +133,8 @@ func _ready() -> void:
 		_demo_coop(main, str(args.coop))
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
+	GameSettings.drill_deposit_name = args.get("drill_name", "1") == "1"
+	GameSettings.drill_deposit_icon = args.get("drill_icon", "1") == "1"
 	if args.has("hint_size"):
 		GameSettings.hint_text_size = String(args.hint_size)
 	if args.has("pins"):  # pins=iron_plate,glass,circuit: pin recipes for the HUD checklist (#392)
