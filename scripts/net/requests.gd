@@ -7,7 +7,7 @@ extends Node
 ## NetSession owns this node, at the same path on both sides.
 
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
-	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE }
+	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE }
 
 const NODE_NAME := "Requests"
 const REACH_CELLS := 1  # a player's target cell is at most this far from the cell they stand on (Player.REACH)
@@ -35,6 +35,7 @@ var _handlers := {
 	Act.PLACE: [_place, [TYPE_STRING, TYPE_VECTOR2I, TYPE_INT, TYPE_VECTOR2I]],
 	Act.PRESS: [_press, [TYPE_VECTOR2I, TYPE_STRING, TYPE_BOOL]],
 	Act.RECIPE: [_pick_recipe, [TYPE_VECTOR2I, TYPE_STRING]],
+	Act.PAUSE: [_pause, [TYPE_BOOL]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -45,6 +46,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	_session.joined.connect(_follow_host)
+	GameClock.pause_asked.connect(_ask_pause)
 
 
 ## Forgets the session's run.
@@ -57,6 +59,10 @@ func reset() -> void:
 ## Client: asks the host to do `act` for `player`, or for this side's own colonist when it is about the whole colony.
 func ask(act: Act, args: Array = [], player: Player = null) -> void:
 	request.rpc_id(1, player.player_index if player != null else _session.seat, act, args)
+
+
+func _ask_pause(paused: bool) -> void:
+	ask(Act.PAUSE, [paused])
 
 
 ## Client: how a request names settler `s`.
@@ -287,6 +293,10 @@ func _press(player: Player, cell: Vector2i, key: String, shift: bool) -> void:
 		var text := player.press_on(b, key, shift)
 		if text != "":
 			player.message.emit(text)
+
+
+func _pause(player: Player, paused: bool) -> void:
+	GameClock.pause_by_player(paused, player.colonist_name)
 
 
 func _pick_recipe(player: Player, cell: Vector2i, recipe: String) -> void:

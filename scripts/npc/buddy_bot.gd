@@ -56,7 +56,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not GameSession.menu_open and not GameClock.is_paused():
+	if not GameClock.menu_freezes_world() and not GameClock.is_paused():
 		step(delta)
 
 

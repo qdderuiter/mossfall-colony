@@ -55,7 +55,7 @@ func can_sleep(habitat: Habitat) -> bool:
 func try_sleep(player: Player, habitat: Habitat) -> String:
 	if not is_bedtime(GameClock.minutes_of_day()) or habitat.free_beds() <= 0:
 		return ""
-	if GameClock.following_host or coop.remotes.has(player.player_index):  # until #596 a client cannot change time
+	if GameClock.following_host or coop.remotes.has(player.player_index):  # only the host's player sleeps online
 		return "Only the host can sleep the night away"
 	if is_active():
 		return "Someone is already asleep, time is passing"

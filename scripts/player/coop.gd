@@ -441,6 +441,7 @@ func _respawn(index: int) -> void:
 func _spawn(index: int, saved: Dictionary) -> void:
 	var c := GameSession.character_for(index)
 	var p: Player = main.spawn_player(index, c.suit, c.accent)
+	p.remote = remotes.has(index)
 	if not saved.is_empty():
 		p.from_save(saved)
 	var host := player(1)

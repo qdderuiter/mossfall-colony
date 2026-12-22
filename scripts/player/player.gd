@@ -73,6 +73,7 @@ var _prefix := "p1_"
 var _input_frame := PlayerInput.new()
 var _injected_frame: PlayerInput
 var colonist_name := ""  # custom display name from character select (#478)
+var remote := false  # host: played from another machine (see Coop.join_remote)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
 var _scan_ping: ScannerPing
@@ -167,7 +168,8 @@ func _physics_process(delta: float) -> void:
 	var injected := _injected_frame != null
 	_input_frame = _injected_frame if _injected_frame != null else PlayerInput.capture(self, _prefix, _mouse_age + delta < MOUSE_IDLE)
 	_injected_frame = null
-	if GameSession.menu_open or GameSession.typing or GameSession.map_open:  # pause menu, text field or world map active: ignore keys
+	# The pause menu, a text field or the world map of this machine: ignore keys. A player elsewhere keeps theirs.
+	if not remote and (GameSession.menu_open or GameSession.typing or GameSession.map_open):
 		velocity = Vector2.ZERO
 		return
 	if injected and player_index == 1:
