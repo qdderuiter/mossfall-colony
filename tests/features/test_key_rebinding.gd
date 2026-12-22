@@ -112,6 +112,17 @@ func _test_key_hints() -> void:
 			and chip.begins_with("[PageUp] Store") and goal_shown and "\nJ  load a machine" in help
 			and "F7  close this help" in help and main.hud.badge_text().begins_with("F7 help"),
 		"prompts, goal hints and the H help name each player's bound keys (%s | %s | %s | goal=%s)" % [prompt, prompt2, chip, goal_shown])
+	var saved_goal_pause := GameSettings.auto_pause_goal
+	GameSettings.auto_pause_goal = true
+	InputSetup.rebind("toggle_zones", KEY_F8)
+	GameClock.set_speed_index(1)  # an event pause never takes over a manual one
+	main.goals.goal_done.emit(Goals.row("zones"), {})
+	await get_tree().process_frame
+	var banner: String = main.hud.pause_banner_text()
+	check(banner == "Paused: Goal complete: Open the zone view with F8",
+		"the goal auto-pause banner names the bound zones key (%s)" % banner)
+	GameClock.resume_from_pause()
+	GameSettings.auto_pause_goal = saved_goal_pause
 	main.queue_free()
 	await get_tree().process_frame
 	InputSetup.reset_key_bindings()

@@ -527,7 +527,7 @@ func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 	Sfx.trigger("goal_chime")
 	var gid := str(g.get("id", ""))
 	var gtitle := str(g.get("title", g.get("name", gid)))
-	GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_GOAL, "goal:%s" % gid, "Goal complete: %s" % gtitle)
+	GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_GOAL, "goal:%s" % gid, "Goal complete: %s" % InputSetup.with_keys(gtitle))
 	if g.id == "send_signal":  # the last goal: the signal's big message
 		show_big(SignalSpire.MESSAGE)
 
