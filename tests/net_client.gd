@@ -188,6 +188,8 @@ class Panels:
 				me.start_placing(words[1])
 				me.cursor_cell = cell
 				me.place_here()
+			"ask_demolish":
+				world.requests.ask(Requests.Act.DEMOLISH, [cell], me)
 			"press":
 				me.press_on(world.building_at(cell), words[1])
 			"recipe":
