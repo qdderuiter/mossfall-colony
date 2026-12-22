@@ -35,8 +35,9 @@ func setup(p_world: World) -> void:
 	GameClock.season_changed.connect(func(_id: String) -> void: _note("%s season began" % Seasons.season_at(GameClock.day_number()).name))
 
 
+## A night is being slept through (also in the frame a leaving co-op player's colonist is freed).
 func is_active() -> bool:
-	return sleeper != null
+	return _wake_at > 0.0
 
 
 static func is_bedtime(minute_of_day: int) -> bool:
@@ -80,15 +81,15 @@ func try_sleep(player: Player, habitat: Habitat) -> String:
 func wake(reason := "You got up") -> void:
 	if not is_active():
 		return
-	var who := sleeper
+	if is_instance_valid(sleeper):
+		sleeper.message.emit(reason)
 	_end()
-	if is_instance_valid(who):
-		who.message.emit(reason)
 
 
 func _end() -> void:
 	sleeper = null
 	bed = null
+	_wake_at = 0.0
 	GameClock.clear_speed_override(GameClock.SLEEP_OVERRIDE)
 
 
