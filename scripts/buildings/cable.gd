@@ -1,6 +1,6 @@
 class_name Cable
 extends Building
-## One cell of ground power cable. It joins whatever it touches (see PowerGrid) and is drawn by CableView.
+## One cell of ground power cable. It joins what is at most a tile away (see PowerGrid) and is drawn by CableView.
 
 
 ## Lies flat on the ground: people walk over it.

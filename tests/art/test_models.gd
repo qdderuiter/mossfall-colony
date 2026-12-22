@@ -257,7 +257,7 @@ func _test_models() -> void:
 	paths.append("res://assets/models/buildings/habitat_lodge.glb")
 	paths.append("res://assets/models/buildings/power_cable.glb")
 	paths.append("res://assets/models/buildings/power_unlinked.glb")
-	paths.append(CableView.RUN_MODEL)
+	paths.append("res://assets/models/buildings/power_run.glb")
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
 	for path in paths:
