@@ -82,6 +82,8 @@ var tree_layer: TileMapLayer
 var _deposit_source_id := 0
 var _tree_source_id := 1
 var buildings := {}  # anchor Vector2i -> Building (each building once)
+var _storages: Array[Building] = []  # cache for storages()
+var _storages_stale := true
 var _occupied := {}  # every covered Vector2i -> Building
 var _pristine := {}  # Vector2i -> deposit dictionary as generated, to tell what a save changed
 var restore_count := 0  # how many times a save was loaded into this world
@@ -706,6 +708,7 @@ func upgrade_error(b: Building) -> String:
 func upgrade_building(b: Building) -> void:
 	building_upgrading.emit(b)
 	b.change_id(Buildings.upgrade_of(b.id).to)
+	_storages_stale = true
 	var centre := center_of(b.cell) + Vector2(b.size - Vector2i.ONE) * TILE / 2.0
 	b.position = (objects_parent if objects_parent else self).to_local(centre)
 	for c in b.cells():
@@ -757,6 +760,7 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 				terrain_view.update_deposit(c)
 	b.setup(id, anchor, self, rot)
 	buildings[anchor] = b
+	_storages_stale = true
 	for c in b.cells():
 		_occupied[c] = b
 	forestry.clear_stumps(b.cells())
@@ -768,12 +772,24 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 	return b
 
 
+## Every crate and silo, unordered. The HUD asks each frame, so the map is only walked after the buildings change.
+func storages() -> Array[Building]:
+	if _storages_stale:
+		_storages_stale = false
+		_storages.clear()
+		for b: Building in buildings.values():
+			if Logistics.BUILD_STORAGE_IDS.has(b.id):
+				_storages.append(b)
+	return _storages
+
+
 ## Removes the building covering `cell` (any of its cells) and frees all of them.
 func remove_building(cell: Vector2i) -> Building:
 	var b: Building = _occupied.get(cell)
 	if b == null:
 		return null
 	buildings.erase(b.cell)
+	_storages_stale = true
 	for c in b.cells():
 		_occupied.erase(c)
 	power.rebuild(buildings.values())

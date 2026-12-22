@@ -43,10 +43,7 @@ static func cell_gap(a: Array[Vector2i], b: Array[Vector2i]) -> int:
 
 ## Every crate and silo on the map, which may all pay for a building on `footprint` or feed a machine there, nearest first (ties by map cell).
 static func build_storages(world: World, footprint: Array[Vector2i]) -> Array[Building]:
-	var found: Array[Building] = []
-	for b: Building in world.buildings.values():
-		if BUILD_STORAGE_IDS.has(b.id):
-			found.append(b)
+	var found := world.storages().duplicate()
 	found.sort_custom(func(a: Building, b: Building) -> bool:
 		var gap_a := cell_gap(footprint, a.cells())
 		var gap_b := cell_gap(footprint, b.cells())

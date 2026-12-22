@@ -40,8 +40,9 @@ func _process(_delta: float) -> void:
 ## Everything `_draw` shows: the accent, the building being placed, and each slot's picture and whether it is affordable.
 func _look() -> Array:
 	var out := [player.accent_color, player.placing_id if player.build_state == Player.BuildState.PLACING else ""]
+	var sources := player.count_sources()
 	for id in player.recent_buildings:
-		out.append_array([id, icons.icon_for(id), Buildings.can_afford(id, player.inventory)])
+		out.append_array([id, icons.icon_for(id), Buildings.can_afford(id, player.inventory, sources)])
 	return out
 
 
@@ -72,10 +73,11 @@ func _draw() -> void:
 		return
 	var accent := player.accent_color
 	draw_style_box(_box(12, Color(0.04, 0.07, 0.10, 0.55), accent * Color(1, 1, 1, 0.35)), Rect2(Vector2.ZERO, size))
+	var sources := player.count_sources()
 	for i in player.recent_buildings.size():
 		var id := player.recent_buildings[i]
 		var r := slot_rect(i)
-		var affordable := Buildings.can_afford(id, player.inventory)
+		var affordable := Buildings.can_afford(id, player.inventory, sources)
 		var fade := Color(1, 1, 1, 1.0 if affordable else SHORT_ALPHA)
 		var active := player.build_state == Player.BuildState.PLACING and player.placing_id == id
 		draw_style_box(_box(8, Color(0.11, 0.15, 0.19, 0.92), accent if active else accent * Color(1, 1, 1, 0.55)), r)

@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	await _test_build_menu_model()
 	await _test_storage_costs()
+	await _test_hud_storage_costs()
 	await _test_quick_hotbar()
 	await _test_drag_undo()
 	await _test_build_ghost_cost()
@@ -99,6 +100,46 @@ func _test_storage_costs() -> void:
 	check(p.menu.entries()[index].affordable and not p2.menu.entries()[index].affordable, "co-op menus count only their own player bag")
 	silo.storage.add("regolith", 8)
 	check(p2.menu.entries()[index].affordable, "shared silo stock contributes to the second player's menu")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The HUD cost line and quick hotbar count the player's own bag plus every crate and silo (#630).
+func _test_hud_storage_costs() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	main.coop.join(InputSetup.KEYS_RIGHT)
+	main.coop.finish_join(main.coop.overlay.picker_choice())
+	var p2: Player = main.coop.player(2)
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 1)
+	p2.inventory = Inventory.new(8)
+	p2.inventory.add("regolith", 4)
+	var silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(12, 12)))
+	silo.storage.add("regolith", 4)
+	p.start_placing("crate")
+	p2.start_placing("crate")
+	var hud: Node = main.hud
+	var line: String = hud._placing_text(p)
+	var line2: String = hud._placing_text(p2)
+	world.remove_building(silo.cell)
+	var emptied: String = hud._placing_text(p)
+	check(line.ends_with("Cost: Rock 5/8") and line2.ends_with("Cost: Rock 8/8") and emptied.ends_with("Cost: Rock 1/8"), "the HUD cost line counts the own bag plus shared storage (#630)")
+	p.close_build()
+	var messages: Array[String] = []
+	p.message.connect(func(text: String) -> void: messages.append(text))
+	p.remember_building("crate")
+	var hotbar: QuickHotbar = hud.hotbar
+	hotbar.player = p
+	var short_look: bool = hotbar._look()[4]
+	p.use_hotbar(0)
+	p.close_build()
+	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell))
+	crate.storage.add("regolith", 7)
+	var stocked_look: bool = hotbar._look()[4]
+	p.use_hotbar(0)
+	check(not short_look and stocked_look and messages == (["Need 7 more Rock"] as Array[String]), "the quick hotbar affordability and message count the own bag plus shared storage (#630)")
 	main.queue_free()
 	await get_tree().process_frame
 

@@ -1101,6 +1101,8 @@ func _start_ghost(main: Node, id: String) -> void:
 	if not bad:
 		for item: String in Buildings.def(id).cost:
 			p.inventory.add(item, Buildings.def(id).cost[item])
+	if args.get("storage_cost", "0") == "1":
+		_pay_from_silo(main, p)
 	p.start_placing(id)
 	p.cursor_cell = found
 	p._mouse_age = Player.MOUSE_IDLE
@@ -1155,11 +1157,7 @@ func _open_reach_strip(world: World) -> Vector2i:
 func _open_build_menu(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	if args.get("storage_cost", "0") == "1":
-		p.inventory = Inventory.new(8)
-		for b: Building in main.world.buildings.values():
-			if b.id == "silo":
-				b.storage.add("regolith", 8)
-				break
+		_pay_from_silo(main, p)
 	else:
 		p.inventory.add("regolith", 12)
 		p.inventory.add("iron_plate", 5)
@@ -1173,6 +1171,15 @@ func _open_build_menu(main: Node) -> void:
 			if Buildings.category_of(ids[i]) == args.tab:
 				p.menu.focus = i
 				break
+
+
+## Empties the bag and puts a crate's worth of rock in the silo, so only storage can pay.
+func _pay_from_silo(main: Node, p: Player) -> void:
+	p.inventory = Inventory.new(8)
+	for b: Building in main.world.buildings.values():
+		if b.id == "silo":
+			b.storage.add("regolith", 8)
+			break
 
 
 ## A full drill, a smelter and a crate in a row near the crash pod, and a smelter ghost east of the crate.

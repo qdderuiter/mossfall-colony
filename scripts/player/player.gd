@@ -586,7 +586,7 @@ func use_hotbar(slot: int) -> void:
 		return
 	var id := recent_buildings[slot]
 	start_placing(id)
-	var missing := Buildings.missing_text(id, inventory)
+	var missing := Buildings.missing_text(id, inventory, count_sources())
 	if missing != "":
 		message.emit(missing)
 
@@ -883,6 +883,11 @@ func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
 ## This player's inventory, then every crate and silo on the map, nearest to `footprint` first.
 func stock_sources(footprint: Array[Vector2i]) -> Array[Inventory]:
 	return _pay_sources(Logistics.build_storages(world, footprint))
+
+
+## The same inventories as `stock_sources`, unsorted: enough for totals, and cheap enough to ask while drawing.
+func count_sources() -> Array[Inventory]:
+	return _pay_sources(world.storages())
 
 
 ## "Need 2 more Iron plate" for the first cost item the player and storage are short of at `anchor`,
