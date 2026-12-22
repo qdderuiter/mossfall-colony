@@ -2,10 +2,11 @@ class_name PlayerInput
 extends RefCounted
 ## A single player's controls, sampled in map space for one physics tick.
 
-const ACTIONS := ["left", "right", "up", "down", "slow", "cancel", "next", "prev", "use", "load", "fish", "demolish", "build", "undo", "scan", "quick_stack", "rotate"]
+const ACTIONS := ["left", "right", "up", "down", "slow", "cancel", "next", "prev", "use", "load", "fish", "demolish", "build", "undo", "scan", "quick_stack", "rotate", "item_next", "item_prev"]
 const NO_CELL := Vector2i(-1, -1)
 
 var direction := Vector2.ZERO
+var aim := Vector2.ZERO  # right stick tilt in map space
 var held: Array[String] = []
 var pressed: Array[String] = []
 var shift := false
@@ -21,10 +22,12 @@ var cursor_cell := NO_CELL
 static func capture(player: Player, prefix: String, mouse_active: bool) -> PlayerInput:
 	var frame := PlayerInput.new()
 	frame.direction = Input.get_vector(prefix + "left", prefix + "right", prefix + "up", prefix + "down")
+	frame.aim = Input.get_vector(prefix + "aim_left", prefix + "aim_right", prefix + "aim_up", prefix + "aim_down")
 	var cam := player.get_viewport().get_camera_3d()
 	var rig := cam as CameraRig
 	if rig != null:
 		frame.direction = rig.map_move_input(frame.direction)
+		frame.aim = rig.map_move_input(frame.aim)
 	for action: String in ACTIONS:
 		if Input.is_action_pressed(prefix + action):
 			frame.held.append(action)

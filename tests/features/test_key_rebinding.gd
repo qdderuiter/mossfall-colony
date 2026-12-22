@@ -22,7 +22,8 @@ func _test_key_rebinding() -> void:
 	for action: String in InputMap.get_actions():
 		var ours := action.begins_with("p1_") or action.begins_with("p2_") or action.begins_with("hotbar_") \
 				or InputSetup.SHARED_KEYS.has(action)
-		if ours and not action.ends_with("_" + InputSetup.LEAVE):
+		var pad_only := InputSetup.PAD_ONLY.any(func(name: String) -> bool: return action.ends_with("_" + name))
+		if ours and not pad_only and not action.ends_with("_" + InputSetup.LEAVE):
 			every_action.append(action)
 	var stuck: Array[String] = []
 	for action: String in every_action:
