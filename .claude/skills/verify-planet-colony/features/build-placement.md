@@ -11,7 +11,7 @@ The build dock (B) lists buildings by group; choosing one shows a placement ghos
 
 ## How to get to it (user POV)
 
-- Press B, switch group with Q/E, pick a card with 1-9 (or player 1's WASD), rotate with R, place with Space. The dock hint reads `Arrows move`; that is player 2's key set.
+- Press B, switch group with Q/E, pick a card with 1-9 (or player 1's WASD), rotate with R, place with Space. Each player's dock names their own keys: `WASD move · Space place · R rotate · Esc leave` for player 1, `Arrows move · Enter place · End rotate · Backspace leave` for player 2.
 
 ## Driving it with verify.ps1
 
