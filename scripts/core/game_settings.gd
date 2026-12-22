@@ -148,6 +148,7 @@ static var machine_lamps: bool = true  # show status lamps above nearby machines
 static var drill_deposit_name: bool = true  # show the deposit name on drill ghosts and placed drills
 static var drill_deposit_icon: bool = true  # show the deposit resource icon on drill ghosts and placed drills
 static var chatter: bool = true  # show small speech bubbles above nearby settlers
+static var footprints: bool = true  # footprints, walk dust and grass bending round walkers (FootprintView)
 static var pinned_recipes: Array[String] = []  # up to MAX_PINNED_RECIPES recipe ids pinned to the HUD checklist
 static var ui_scale: float = UI_SCALE_DEFAULT:
 	set(value):
@@ -424,6 +425,7 @@ static func load_and_apply() -> void:
 		drill_deposit_name = bool(cfg.get_value("ui", "drill_deposit_name", drill_deposit_name))
 		drill_deposit_icon = bool(cfg.get_value("ui", "drill_deposit_icon", drill_deposit_icon))
 		chatter = bool(cfg.get_value("ui", "chatter", chatter))
+		footprints = bool(cfg.get_value("ui", "footprints", footprints))
 		set_pinned_recipes(_packed_to_strings(cfg.get_value("ui", "pinned_recipes", PackedStringArray())), false)
 		ui_scale = float(cfg.get_value("ui", "ui_scale", ui_scale))
 		hint_text_size = String(cfg.get_value("ui", "hint_text_size", hint_text_size))
@@ -531,6 +533,7 @@ static func save() -> void:
 	cfg.set_value("ui", "drill_deposit_name", drill_deposit_name)
 	cfg.set_value("ui", "drill_deposit_icon", drill_deposit_icon)
 	cfg.set_value("ui", "chatter", chatter)
+	cfg.set_value("ui", "footprints", footprints)
 	cfg.set_value("ui", "pinned_recipes", PackedStringArray(pinned_recipes))
 	cfg.set_value("ui", "ui_scale", clamp_ui_scale(ui_scale))
 	cfg.set_value("ui", "hint_text_size", normalize_hint_text_size(hint_text_size))
@@ -634,6 +637,7 @@ static func reset_defaults() -> void:
 	drill_deposit_name = true
 	drill_deposit_icon = true
 	chatter = true
+	footprints = true
 	pinned_recipes.clear()
 	ui_scale = UI_SCALE_DEFAULT
 	hint_text_size = HINT_TEXT_DEFAULT

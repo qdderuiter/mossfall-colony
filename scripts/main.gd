@@ -18,6 +18,7 @@ var light: WorldLight
 var views: StopgapViews
 var cable_view: CableView
 var meadow: MeadowScatter
+var footprints: FootprintView
 var forage_view: ForageView
 var finds_view: FindsView
 var forestry_view: ForestryView
@@ -80,6 +81,9 @@ func _ready() -> void:
 	meadow = MeadowScatter.new()
 	add_child(meadow)
 	meadow.setup(world, world.terrain_view, views.yard)
+	footprints = FootprintView.new()
+	add_child(footprints)
+	footprints.setup(world, world.terrain_view, views.yard)
 	forage_view = ForageView.new()
 	add_child(forage_view)
 	forage_view.setup(world, world.terrain_view)
