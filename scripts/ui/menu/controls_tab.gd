@@ -4,8 +4,9 @@ extends VBoxContainer
 ## a key already in use warns and offers to swap (see InputSetup.rebind).
 
 const SCROLL_H := 222.0
-const KEY_BUTTON_W := 112.0
+const KEY_BUTTON_W := 92.0
 const PROMPT_H := 40.0  # two lines, so a long conflict warning does not move the list
+const TOP_GAP := 14  # keeps SWAP, CANCEL and RESET KEYS from reading as one word
 const FONT := 13
 const IDLE_TEXT := "Click a key to change it."
 ## A lone modifier binds when released, so that Ctrl+1 can still be pressed as one key.
@@ -55,6 +56,7 @@ func _init(describe: Callable) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 6)
 	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", TOP_GAP)
 	prompt = MenuTheme.label(IDLE_TEXT, FONT, MenuTheme.DIM, 1)
 	prompt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -80,7 +82,7 @@ func _build_list(describe: Callable) -> ScrollContainer:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 4)
 	for entry: Array in controls_rows():
 		var row := HBoxContainer.new()
