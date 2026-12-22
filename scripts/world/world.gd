@@ -676,7 +676,7 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 	var size := Buildings.size_of(id, rot)
 	var rect := Rect2(center_of(anchor) - Vector2.ONE * TILE / 2.0, Vector2(size) * TILE).grow(-2)
 	for p in get_tree().get_nodes_in_group("players"):
-		if rect.has_point(p.global_position):
+		if id != Buildings.CABLE and rect.has_point(p.global_position):  # people walk over cables
 			return "Step out of the way"
 	return ""
 
@@ -770,6 +770,17 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 	power.rebuild(buildings.values())
 	building_placed.emit(b)
 	return b
+
+
+## Lays one cable on each of `cells`; the networks are worked out once, after the last.
+func lay_cable(cells: Array[Vector2i]) -> Array[Building]:
+	var laid: Array[Building] = []
+	power.defer = true
+	for c in cells:
+		laid.append(place_building(Buildings.CABLE, c))
+	power.defer = false
+	power.rebuild(buildings.values())
+	return laid
 
 
 ## Every crate and silo, unordered. The HUD asks each frame, so the map is only walked after the buildings change.

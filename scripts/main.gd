@@ -14,6 +14,7 @@ var gen: WorldGen
 var camera: CameraRig
 var light: WorldLight
 var views: StopgapViews
+var cable_view: CableView
 var meadow: MeadowScatter
 var forage_view: ForageView
 var finds_view: FindsView
@@ -66,6 +67,9 @@ func _ready() -> void:
 	views = StopgapViews.new()
 	add_child(views)
 	views.setup(world, world.terrain_view)
+	cable_view = CableView.new()
+	add_child(cable_view)
+	cable_view.setup(world, world.terrain_view)
 	meadow = MeadowScatter.new()
 	add_child(meadow)
 	meadow.setup(world, world.terrain_view, views.yard)

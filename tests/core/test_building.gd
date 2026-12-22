@@ -726,6 +726,9 @@ func _test_production(main: Node) -> void:
 	check(info_fits, "every building's info text fits in one line of the build dock info strip")
 	for r in Recipes.RECIPES:
 		var rec: Dictionary = Recipes.RECIPES[r]
+		if rec.machine == Recipes.HAND:
+			check(rec.time == 0.0, "recipe %s is made by hand, at once" % r)
+			continue
 		check(rec.time > 0.0, "recipe %s has a time" % r)
 		var mach := false
 		for b in Buildings.DEFS:

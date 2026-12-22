@@ -749,6 +749,8 @@ func _sync_settlers(delta: float) -> void:
 
 func _on_building_placed(b: Building) -> void:
 	refresh_prop(b.cell)
+	if b.id == Buildings.CABLE:
+		return  # CableView draws the whole route
 	var model: String = Buildings.def(b.id).get("model", "")
 	var m := _make_building_model(b, model)
 	if m == null:

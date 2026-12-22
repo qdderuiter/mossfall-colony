@@ -36,6 +36,7 @@ const ITEMS := {
 	"glow_root": {"name": "Glow root", "color": Color(0.45, 0.92, 0.95)},
 	# Made by machines (see Recipes).
 	"copper_wire": {"name": "Copper wire", "color": Color(0.85, 0.52, 0.30)},
+	"cable": {"name": "Cable", "color": Color(0.28, 0.34, 0.42)},
 	"glass": {"name": "Glass", "color": Color(0.70, 0.92, 0.95)},
 	"gold_bar": {"name": "Gold bar", "color": Color(0.98, 0.80, 0.25)},
 	"aluminium": {"name": "Aluminium", "color": Color(0.82, 0.86, 0.90)},

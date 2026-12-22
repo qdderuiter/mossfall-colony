@@ -184,8 +184,8 @@ func cost_parts() -> Array[Dictionary]:
 	var anchor := player.ghost_anchor()
 	var footprint := Buildings.footprint(player.placing_id, anchor, player.placing_rot)
 	var sources := player.stock_sources(footprint)
-	var parts := format_cost_parts(Buildings.def(player.placing_id).cost,
-		func(item: String) -> int: return Inventory.total_in(sources, item))
+	var parts := format_cost_parts(player.placing_cost(),
+		func(item: String) -> int: return Recipes.in_stock(item, sources))
 	var dep := deposit_part()
 	if not dep.is_empty():
 		parts.insert(0, dep)
@@ -220,7 +220,7 @@ func _process(_delta: float) -> void:
 	_model_mat.albedo_color = Color(tint, ALPHA)
 	_model_mat.emission = tint
 	var valid := player.ghost_valid()
-	var cells := Buildings.footprint(id, anchor, rot)
+	var cells := player.ghost_cells()
 	for i in _cells.size():
 		var on := i < cells.size()
 		_cells[i].visible = on
@@ -309,7 +309,7 @@ func _rebuild(id: String) -> void:
 		box = mi.global_transform * mi.get_aabb() if first else box.merge(mi.global_transform * mi.get_aabb())
 		first = false
 	_top = box.end.y if not first else DEFAULT_TOP
-	var cell_count := Buildings.size_of(id, 0).x * Buildings.size_of(id, 0).y
+	var cell_count := CableRoute.MAX_CELLS if id == Buildings.CABLE else Buildings.size_of(id, 0).x * Buildings.size_of(id, 0).y
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * Space.CELL_M * CELL_FILL
 	for i in cell_count:
