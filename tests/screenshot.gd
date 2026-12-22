@@ -58,6 +58,9 @@ extends Node
 ## pickup=<item>:<n> shows the "+n item" floating label over the player.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## names=1 turns "always show names" on for the shot (not saved).
+## labels=1 (with demo=1) puts a named sign post, crate, silo and two beacons beside the player; on a revision without
+## names it places what that revision has, unnamed.
+## write=1 (with demo=1 labels=1) opens the naming field on the sign post; write=map opens the world map instead.
 ## crate_labels=1 builds a row of crates and a silo, each filtered to (so labelled with) a different item, on the
 ## paused game at noon, with those items in the bag and three buildings in the hotbar (#611).
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
@@ -97,6 +100,9 @@ const RESTOCK_STOCK := 40  # units of every input in the restock= silo
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
 const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
+## labels=1: [building, written name, cells from the demo drill]
+const LABEL_DEMO: Array[Array] = [["sign_post", "Home sweet home", Vector2i(-3, 1)], ["crate", "Spare rock", Vector2i(-4, 3)],
+	["silo", "Ore overflow", Vector2i(-7, 2)], ["beacon", "Frost camp", Vector2i(-5, 0)], ["beacon", "North mine", Vector2i(1, -2)]]
 const BEACON_OFFSETS: Array[Vector2i] = [Vector2i(-4, 1), Vector2i(1, -2)]  # cells from the demo drill
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
 const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
@@ -941,6 +947,22 @@ func _demo_crate_labels(main: Node) -> void:
 	p.global_position = world.center_of(anchor + Vector2i(CRATE_LABEL_ITEMS.size() / 2, 2))
 
 
+func _demo_names(world: World, iron: Vector2i) -> void:
+	for item: String in Items.ITEMS:
+		world.note_item(item)  # the sign post and beacon are locked until their parts were seen
+	for entry: Array in LABEL_DEMO:
+		if not Buildings.DEFS.has(entry[0]):
+			continue
+		var spot: Vector2i = iron + entry[2]
+		world.gen.deposits.erase(spot)
+		var cell := _free_spot(world, entry[0], spot)
+		if cell == Vector2i(-1, -1):
+			continue
+		var b := world.place_building(entry[0], cell)
+		if b.has_method("set_given_name"):
+			b.call("set_given_name", entry[1])
+
+
 func _demo_base(main: Node) -> void:
 	var world: World = main.world
 	var spawn := world.gen.spawn_cell
@@ -979,8 +1001,16 @@ func _demo_base(main: Node) -> void:
 			var spot := iron + offset
 			world.gen.deposits.erase(spot)
 			world.place_building("beacon", spot)
+	if args.get("labels", "0") == "1":
+		_demo_names(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.get("write", "0") == "1":
+		for b: Building in world.buildings.values():
+			if b is SignPost:
+				main.hud.name_dialog.open(p, b)
+	elif args.get("write", "0") == "map":
+		main.hud.world_map.open(world, p)
 	if (args.get("sit", "0") == "1" or args.get("bench", "0") == "1") and Buildings.DEFS.has("bench"):
 		var seat_id := "bonfire" if args.get("sit_bonfire", "0") == "1" and Buildings.DEFS.has("bonfire") else "bench"
 		var seat_rot := int(args.get("sit_rot", "0"))

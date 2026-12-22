@@ -8,8 +8,8 @@ extends Node
 
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
-	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK }
-enum View { RECIPES, BOARD, MAILBOX, SCAN }  # what the host has a client open for its player
+	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING }
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -53,6 +53,7 @@ var _handlers := {
 	Act.CRYSTAL: [_toggle_crystal, [TYPE_VECTOR2I]],
 	Act.READ_LETTER: [_read_letter, [TYPE_STRING]],
 	Act.DRAG_STACK: [_drag_stack, [TYPE_INT, TYPE_STRING, TYPE_INT]],
+	Act.NAME_BUILDING: [_name_building, [TYPE_VECTOR2I, TYPE_STRING]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -151,7 +152,7 @@ func placing(id: String) -> void:
 		player.start_placing(id)
 
 
-## Host to client: its player used something that opens `view`; `cell` is the machine for RECIPES.
+## Host to client: its player used something that opens `view`; `cell` is the machine for RECIPES, the building for NAME.
 @rpc("authority", "call_remote", "reliable")
 func opened(view: int, cell: Vector2i) -> void:
 	var player := _own_player()
@@ -169,6 +170,10 @@ func opened(view: int, cell: Vector2i) -> void:
 		var machine := player.world.building_at(cell) as Machine
 		if machine != null:
 			player.open_panel(machine)
+	elif view == View.NAME:
+		var building := player.world.building_at(cell)
+		if building != null and building.can_name():
+			player.name_requested.emit(building)
 
 
 ## Host to client: its player used the settler with mover stream id `id`.
@@ -468,6 +473,12 @@ func _toggle_crystal(player: Player, cell: Vector2i) -> void:
 
 func _read_letter(player: Player, id: String) -> void:
 	player.world.letters.mark_read(id)  # refuses one that was not delivered
+
+
+func _name_building(player: Player, cell: Vector2i, text: String) -> void:
+	var b := _building_in_reach(player, cell)
+	if b != null and b.can_name():
+		b.set_given_name(text)
 
 
 func _drag_stack(player: Player, from: int, item: String, to: int) -> void:

@@ -559,7 +559,7 @@ func _test_beacons() -> void:
 	p.travel.tick(p, 1.0)
 	check(early.begins_with("Beacon recharging") and p.travel.cooldown_left == 0.0, "the cooldown lasts 20 s")
 	GameClock.set_speed_index(0)
-	far.rename("North mine")
+	far.set_given_name("North mine")
 	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
 	world.restore(data)
 	var names := Beacon.all(world).map(func(b: Beacon) -> String: return b.beacon_name)

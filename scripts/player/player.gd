@@ -6,6 +6,7 @@ extends CharacterBody2D
 signal message(text: String)
 signal machine_panel_changed
 signal settler_card_requested(s: Settler)  # a settler was used: the HUD opens its card
+signal name_requested(b: Building)  # the HUD opens the naming field for `b`
 signal buddy_bag_requested(bot: BuddyBot)  # the buddy bot was used: hook for a bag panel
 signal fish_caught(item: String, cm: int, first: bool)  # a fish was landed: the HUD shows the catch card
 signal settler_bark_requested(s: Settler, text: String)  # sitting near a settler triggers a short bark
@@ -990,6 +991,9 @@ func press_on(b: Building, key: String, shift := false) -> String:
 		return ""
 	match key:
 		"use":
+			if b.can_name() and (shift or b is SignPost):
+				open_name_editor(b)
+				return ""
 			return b.interact(self)
 		"next":
 			return b.request_interact(self) if shift else b.alt_interact(self)
@@ -998,6 +1002,17 @@ func press_on(b: Building, key: String, shift := false) -> String:
 		"load":
 			return b.load_interact(self)
 	return ""
+
+
+func open_name_editor(b: Building) -> void:
+	if not _show_on_client(Requests.View.NAME, b.cell):
+		name_requested.emit(b)
+
+
+## What the naming field was closed with.
+func name_building(b: Building, text: String) -> void:
+	if not _ask_host(Requests.Act.NAME_BUILDING, [b.cell, text]):
+		b.set_given_name(text)
 
 
 ## True when the buddy is in front and nothing to mine, pick or cast into is in the target cell.

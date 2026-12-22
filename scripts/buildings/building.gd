@@ -11,6 +11,7 @@ const RANK_HUB := 3
 enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE, STORAGE_NEARLY_FULL, STORAGE_FULL }
 const NO_LINK_TEXT := "No power link"
 const HINT_SEPARATOR := " · "
+const NAME_MAX := 24  # characters a player can write on a sign, crate, silo or beacon
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
 const HAND_OFF_SECONDS := 1.0  # game seconds per item pushed into an adjacent building
 const PRIORITY_LOW := 0  # drone delivery priority of a storage: low, normal, high
@@ -32,6 +33,7 @@ var zone_mult := 1.0  # zone bonus (sunny, spring, fertile) fixed when it is pla
 var request := {}  # {item, count}: ask drones to keep this many of an item here; {} = no request
 var drawn: Array[Dictionary] = []  # build cost taken from storage, so it can go back: {cell, item, count}
 var paint_color := ""  # normalized 6-digit hex without '#', or "" for the model's default accent (#244)
+var custom_name := ""  # what a player wrote on it (see `can_name`), "" = none
 var _hand_off_timer := 0.0
 var _shape: CollisionShape2D
 
@@ -158,6 +160,32 @@ func set_paint(hex: String) -> void:
 		world.building_painted.emit(self)
 
 
+## Can a player write a name on this building?
+func can_name() -> bool:
+	return false
+
+
+## The player's name for this building, "" when it has none.
+func given_name() -> String:
+	return custom_name
+
+
+## An empty text clears the name.
+func set_given_name(text: String) -> void:
+	custom_name = clean_name(text)
+
+
+## One line of at most NAME_MAX characters, e.g. "  North\nore " becomes "North ore".
+static func clean_name(raw: String) -> String:
+	return raw.replace("\r", "").replace("\n", " ").replace("\t", " ").strip_edges().left(NAME_MAX).strip_edges()
+
+
+## What the name tag says: the player's name, else the building's.
+func tag_name() -> String:
+	var given := given_name()
+	return given if given != "" else str(Buildings.def(id).name)
+
+
 ## The building as plain JSON-safe data (id, cell, rotation, storage and the subclass fields).
 ## Nothing in it points at a node, so a saved game can rebuild the building from it.
 func to_save() -> Dictionary:
@@ -171,6 +199,8 @@ func to_save() -> Dictionary:
 			return {"cell": [s.cell.x, s.cell.y], "item": s.item, "count": s.count})
 	if paint_color != "":
 		d["paint"] = paint_color
+	if given_name() != "":
+		d["name"] = given_name()
 	d.merge(_save_fields())
 	return d
 
@@ -188,6 +218,8 @@ func from_save(d: Dictionary) -> void:
 	var saved_paint := ModelLoader.normalize_paint_hex(d.get("paint", ""))
 	if saved_paint != paint_color:
 		set_paint(saved_paint)
+	if can_name():
+		set_given_name(str(d.get("name", "")))  # a missing key clears it, e.g. a name the host removed
 	_load_fields(d)
 
 

@@ -4,7 +4,6 @@ extends Building
 ## The travel rules live in BeaconTravel. Art is a stopgap built in code until the set A model is in.
 
 const NAME_PREFIX := "Beacon"
-const NAME_MAX := 24  # characters a beacon name can hold
 const MAST := Color(0.55, 0.60, 0.66)
 const LIGHT := Color(0.45, 0.90, 0.95)
 
@@ -34,11 +33,19 @@ func _free_name() -> String:
 	return "%s %d" % [NAME_PREFIX, n]
 
 
-## Hook for the naming field. An empty name is ignored.
-func rename(text: String) -> void:
-	var trimmed := text.strip_edges().left(NAME_MAX)
-	if trimmed != "":
-		beacon_name = trimmed
+func can_name() -> bool:
+	return true
+
+
+func given_name() -> String:
+	return beacon_name
+
+
+## A beacon always has a name, so an empty one is ignored.
+func set_given_name(text: String) -> void:
+	var cleaned := clean_name(text)
+	if cleaned != "":
+		beacon_name = cleaned
 
 
 func destinations() -> Array[Beacon]:
@@ -83,14 +90,6 @@ func interact(player: Player) -> String:
 func prev_interact(_player: Player) -> String:
 	_choice += 1
 	return info_text()
-
-
-func _save_fields() -> Dictionary:
-	return {"name": beacon_name}
-
-
-func _load_fields(d: Dictionary) -> void:
-	rename(str(d.get("name", "")))
 
 
 func stopgap_model() -> Node3D:

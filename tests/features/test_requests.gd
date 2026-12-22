@@ -69,6 +69,7 @@ func _test_requests() -> void:
 	await _test_building_keys(main, field)
 	await _test_other_keys(main, field)
 	await _test_use_key_on_machine(main, field)
+	await _test_naming(main, field)
 	await _test_lens_scan(main, field)
 	await _test_edge_of_range(main, field)
 	await _test_row_range(main, field)
@@ -506,6 +507,29 @@ func _test_use_key_on_machine(main: Node, field: Vector2i) -> void:
 	check(took and after_taking == Player.NO_CELL and when_empty == smelter.cell and guest.panel_machine == null,
 		"the use key on a machine that hands over its output opens no recipe panel on the client, and on an empty one it does (took %s, panel then %s, panel when empty %s)"
 		% [took, after_taking != Player.NO_CELL, when_empty == smelter.cell])
+
+
+## #251: the joined player names a crate, and a name the host writes reaches them.
+func _test_naming(main: Node, field: Vector2i) -> void:
+	var world: World = main.world
+	var here := field + Vector2i(1, 1)
+	var crate := world.place_building("crate", here + Vector2i.UP)
+	await _place_guest(main, here, Vector2.UP)
+	await _second()
+	await _ask("do shift_use" + _on(crate.cell))
+	await _second()
+	await _ask("do write_name " + NEW_NAME)
+	var written := await _soon(func() -> bool: return crate.given_name() == NEW_NAME)
+	var sign_post := world.place_building("sign_post", here + Vector2i.LEFT)
+	sign_post.set_given_name(COLONY_NAME)
+	await _second()
+	var theirs: Dictionary = (await _ask("buildings")).get("buildings", {})
+	var crate_seen: String = theirs.get(crate.cell, {}).get("name", "")
+	var sign_seen: String = theirs.get(sign_post.cell, {}).get("name", "")
+	check(written and crate_seen == NEW_NAME and sign_seen == COLONY_NAME,
+		"a joined player names a crate through the host, and reads that name and the host's sign (%s, %s, %s)" % [written, crate_seen, sign_seen])
+	world.remove_building(crate.cell)
+	world.remove_building(sign_post.cell)
 
 
 ## #684: the lens is fitted by the host's scan, and the client's own ring must reach as far.
