@@ -16,12 +16,14 @@ var cargo := 0
 
 
 func _ready() -> void:
+	add_to_group("drones")
 	top_level = true
 	global_position = home
 
 
 func _process(delta: float) -> void:
-	if hub.world.mirror_mode or GameClock.is_paused():  # a zero step would still load or unload a drone that is already there
+	# A drone without a hub is a copy of one on a co-op host (see MoverStream).
+	if hub == null or hub.world.mirror_mode or GameClock.is_paused():  # a zero step would still load or unload a drone that is already there
 		return
 	var dt: float = GameClock.scaled(delta) * hub.power_ratio()
 	if cargo > 0:
