@@ -38,9 +38,10 @@ foreach ($wt in ($worktrees | Select-Object -Skip 1)) {
     # Last checkout or commit in this worktree, from its own HEAD reflog (Unix seconds).
     $lastMove = git -C $wt.Path reflog -1 --format=%ct HEAD
     if ($lastMove -and [DateTimeOffset]::FromUnixTimeSeconds([long]$lastMove) -gt [DateTimeOffset]::UtcNow.AddHours(-$MinIdleHours)) { continue }
-    # A fresh import rewrites .import files; anything else (edits, untracked files) is someone's work.
+    # A fresh import rewrites .import files and creates missing ones; anything else is someone's work.
+    # A new asset still counts: its source file is untracked next to the .import.
     $changes = @(git -C $wt.Path status --porcelain)
-    $real = @($changes | Where-Object { $_ -notmatch '^ M .*\.import$' })
+    $real = @($changes | Where-Object { $_ -notmatch '^( M|\?\?) .*\.import$' })
     if ($real.Count -gt 0) { continue }
     $branch = $wt.Branch
     $reason = $null
