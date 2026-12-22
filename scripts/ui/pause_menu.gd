@@ -2,8 +2,8 @@ class_name PauseMenu
 extends CanvasLayer
 ## The Esc menu in a run: Resume, Save game, Load game, local co-op Join or Leave, Quit to menu, Quit to desktop. Built in code
 ## like the main menu, with the same glass panels and NeonButtons, over a blurred, warm-tinted view of
-## the game, and a colony card beside the buttons. While it is open game time is paused (speed 0)
-## and `GameSession.menu_open` keeps the players still.
+## the game, and a colony card beside the buttons. While it is open `GameSession.menu_open` keeps this
+## machine's players still, and game time is paused (speed 0) unless the run is shared online.
 
 signal opened
 signal closed
@@ -20,6 +20,7 @@ const SKY_HEIGHT := 104.0
 const CARD_GAP := 14
 const VERSION_FONT := 14  # same small size as the main menu version
 const VERSION_MARGIN := 40.0
+const REPLAY_SECONDS := 6.0  # long enough to read a full tip
 const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.MAX_PLAYERS)
 const LEAVE_TEXT := "PLAYER 2 LEAVES"
 const SUBTITLES := {
@@ -34,6 +35,8 @@ var _colony_edit_flag: ColonyFlagView = null
 var _colony_edit_emblem := 0
 var _colony_edit_palette := 0
 var _colony_suggest_idx := 0
+var _tip_card := GlassPanel.new()  # a random tip under the columns
+var _tip: Dictionary = {}  # the tip picked when the menu opened
 
 var main: Node  # the run (main.gd): save_to, load_slot, autosave
 var is_open := false
@@ -44,6 +47,7 @@ var _box: VBoxContainer
 var _card: GlassPanel  # the colony card on the right
 var _badges := 0  # buttons added on this page, to colour their badges
 var _return_speed := 1
+var _holds_clock := false  # true while this menu is what keeps time stopped
 var _page := "main"
 
 
@@ -65,9 +69,15 @@ func _ready() -> void:
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(centre)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", COLUMN_GAP)
+	centre.add_child(rows)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", COLUMN_GAP)
-	centre.add_child(columns)
+	columns.alignment = BoxContainer.ALIGNMENT_CENTER
+	rows.add_child(columns)
+	_tip_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rows.add_child(_tip_card)
 	panel = GlassPanel.new()
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", PANEL_GAP)
@@ -126,10 +136,10 @@ func open() -> void:
 	if is_open:
 		return
 	is_open = true
-	_return_speed = GameClock.speed_index
-	GameClock.set_speed_index(0)
+	_sync_clock_hold()
 	GameSession.menu_open = true
 	_root.visible = true
+	_tip = Tips.random(_seen_items())
 	_show_main()
 	opened.emit()
 
@@ -139,10 +149,26 @@ func close() -> void:
 		return
 	is_open = false
 	GameSession.menu_open = false
-	GameClock.set_speed_index(_return_speed)
+	_sync_clock_hold()
 	_root.visible = false
 	closed.emit()
 
+
+func _process(_delta: float) -> void:
+	_sync_clock_hold()  # a player on another machine may join or leave while the menu is open
+
+
+## Stops time while the menu is open offline, and puts the speed back when that no longer holds.
+func _sync_clock_hold() -> void:
+	var hold := is_open and not GameClock.is_shared_online()
+	if hold == _holds_clock:
+		return
+	_holds_clock = hold
+	if hold:
+		_return_speed = GameClock.speed_index
+		GameClock.set_speed_index(0)
+	else:
+		GameClock.set_speed_index(_return_speed)
 
 
 ## Empties the panel and starts a new page with a title.
@@ -157,6 +183,7 @@ func _begin_page(page: String, title: String) -> void:
 	gap.custom_minimum_size.y = TITLE_GAP
 	_box.add_child(gap)
 	_card.visible = false
+	_tip_card.visible = false
 
 
 func _add_button(text: String, action: Callable, parent: Control = null) -> NeonButton:
@@ -188,7 +215,42 @@ func _show_main() -> void:
 	_add_button("QUIT TO MENU", _quit_to_menu)
 	_add_button("QUIT TO DESKTOP", _quit_to_desktop)
 	_build_card()
+	_build_tip_card()
 	_focus_later(first)
+
+
+func _seen_items() -> Dictionary:
+	var world: World = main.get("world") if main != null else null
+	return world.seen_items if world != null else {}
+
+
+func _build_tip_card() -> void:
+	for c in _tip_card.get_children():
+		_tip_card.remove_child(c)
+		c.queue_free()
+	_tip_card.visible = true
+	var row := TipViews.row(_tip)
+	_add_button(Tips.OPEN_BUTTON, _show_tips, row)
+	_tip_card.add_child(row)
+
+
+func _show_tips() -> void:
+	_begin_page("tips", Tips.PAGE_TITLE)
+	var tips := Tips.unlocked(_seen_items())
+	var list := TipViews.list(tips, _replay_tip)
+	_box.add_child(list)
+	if tips.size() < Tips.TIPS.size():
+		_box.add_child(MenuTheme.label(Tips.LOCKED_NOTE % (Tips.TIPS.size() - tips.size()), VERSION_FONT, MenuTheme.DIM, 2))
+	var back := _add_button(Tips.BACK_BUTTON, _show_main)
+	back.subtitle = Tips.BACK_SUBTITLE
+	_focus_later(list.find_child(TipViews.REPLAY_NAME, true, false) as Control)
+
+
+## Closes the menu and shows the tip again as a toast over the game. Changes nothing else.
+func _replay_tip(tip: Dictionary) -> void:
+	close()
+	if main != null and main.get("hud") != null:
+		main.hud.show_message(Tips.text_of(tip), REPLAY_SECONDS)
 
 
 ## Join for a free seat with a free device, Leave once player 2 is in; nothing outside a run.

@@ -1,15 +1,147 @@
-extends "res://tests/test_base.gd"
-## The pause menu.
+extends "res://tests/features/test_mover_stream.gd"
+## The pause menu, the pause key and the clock, offline and shared online (#596).
+
+const GUEST := 2  # the client's slot
+const WALK_FRAMES := 20
+const WALKED_PX := 8.0  # further than a settling body drifts
+const BANNER_FRAMES := 20  # for the clock message to arrive and the HUD to draw it
 
 
-func run() -> bool:
+func _run_tests() -> bool:
 	await _test_pause_menu()
 	await _test_pause_banner()
 	await _test_speed_keys()
 	await _test_auto_pause_once_per_event()
 	await _test_auto_pause_resume_speed()
 	await _test_auto_pause_settings_persist()
+	await _test_shared_time()
 	return true
+
+
+## #596: one check per acceptance box, with a real client on 127.0.0.1.
+func _test_shared_time() -> void:
+	print("Shared time online")
+	var main := await _fresh_run()
+	var session := NetSession.of(get_tree())
+	GameClock.set_speed_index(1)
+	main.pause_menu.open()  # open while the guest joins: it must let go of the clock
+	var joined := session.host_run(main, 0, LOOPBACK) == OK and not (await _client([])).is_empty()
+	check(joined, "a client joins the run")
+	if joined:
+		await _test_own_menus(main)
+		await _test_shared_pause_key(main)
+		await _test_shared_sitting(main)
+	await _end_run(main)
+	session.close()
+	GameClock.set_speed_index(0)
+
+
+func _test_own_menus(main: Node) -> void:
+	var host: Player = main.coop.player(1)
+	var guest: Player = main.coop.player(GUEST)
+	await get_tree().process_frame
+	var results: Array[String] = []
+	var ok := true
+	for screen: String in ["pause menu", "world map", "rename field"]:
+		match screen:
+			"world map":
+				main.pause_menu.close()
+				main.hud.world_map.open(main.world, host)
+			"rename field":
+				main.hud.world_map.close()
+				GameSession.typing = true
+		var before := GameClock.elapsed
+		var walked := await _walk([host, guest])
+		var passed: bool = walked[0] < 0.5 and walked[1] > WALKED_PX and GameClock.speed() == 1.0 and GameClock.elapsed > before
+		ok = ok and passed
+		results.append("%s: own %.0f px, friend %.0f px" % [screen, walked[0], walked[1]])
+	GameSession.typing = false
+	var theirs := await _ask("do menu_open")
+	var before := GameClock.elapsed
+	var walked := await _walk([host])
+	ok = ok and theirs.get("clock", [])[1] == 1.0 and walked[0] > WALKED_PX and GameClock.speed() == 1.0 and GameClock.elapsed > before
+	await _ask("do menu_close")
+	check(ok, "online, a pause menu, world map or rename field stops only that player's input, and the clock runs (%s; friend's menu: host %.0f px)"
+		% [", ".join(results), walked[0]])
+
+
+## How far each player walks with a direction held, in px; each tries whichever side is open.
+func _walk(players: Array) -> Array[float]:
+	var far: Array[float] = []
+	far.resize(players.size())
+	for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP]:
+		var from: Array = players.map(func(p: Player) -> Vector2: return p.global_position)
+		for i in WALK_FRAMES:
+			for p: Player in players:
+				var frame := PlayerInput.new()
+				frame.direction = direction
+				p.inject_input(frame)
+			await get_tree().physics_frame
+		for i in players.size():
+			far[i] = maxf(far[i], (players[i] as Player).global_position.distance_to(from[i]))
+	return far
+
+
+func _test_shared_pause_key(main: Node) -> void:
+	var host: Player = main.coop.player(1)
+	var guest: Player = main.coop.player(GUEST)
+	var press := InputEventAction.new()
+	press.action = "game_pause"
+	press.pressed = true
+	GameClock._unhandled_input(press)
+	var theirs := await _banner()
+	var by_host := "Paused by %s" % host.colonist_name
+	var ok: bool = GameClock.speed() == 0.0 and main.hud.pause_banner_text() == by_host and theirs.banner == by_host and theirs.clock[1] == 0.0
+	await _ask("do pause_key")  # the guest resumes the host's pause
+	await _until(func() -> bool: return not GameClock.is_paused())
+	ok = ok and GameClock.speed() == 1.0 and (await _banner()).banner == ""
+	await _ask("do pause_key")
+	await _until(func() -> bool: return GameClock.is_paused())
+	theirs = await _banner()
+	var by_guest := "Paused by %s" % guest.colonist_name
+	ok = ok and GameClock.speed() == 0.0 and main.hud.pause_banner_text() == by_guest and theirs.banner == by_guest
+	GameClock._unhandled_input(press)  # the host resumes the guest's pause
+	theirs = await _banner()
+	ok = ok and GameClock.speed() == 1.0 and theirs.clock[1] == 1.0 and theirs.banner == ""
+	check(ok, "the pause key stops time for both, the banner reads \"%s\" or \"%s\", and either player resumes" % [by_host, by_guest])
+
+
+## The client's clock and banner once the host's latest has reached it.
+func _banner() -> Dictionary:
+	for i in BANNER_FRAMES:
+		await _frame()
+	return await _ask("built")
+
+
+func _test_shared_sitting(main: Node) -> void:
+	var world: World = main.world
+	var host: Player = main.coop.player(1)
+	var guest: Player = main.coop.player(GUEST)
+	var saved := GameSettings.auto_pause_arrival
+	for p: Player in [host, guest]:
+		var seat := world.place_building("bench", _spot_near(world, "bench", world.cell_of(p.global_position)))
+		p.try_sit(seat)
+	guest.set_sit_fast_forward(true)
+	var guest_alone := GameClock.speed()
+	var theirs := await _banner()
+	var seen_by_guest: float = theirs.clock[1]
+	host.set_sit_fast_forward(true)
+	guest.stand()
+	var host_alone := GameClock.speed()
+	host.stand()
+	var ok := guest_alone == Player.SIT_TIME_SCALE and seen_by_guest == Player.SIT_TIME_SCALE \
+			and host_alone == Player.SIT_TIME_SCALE and GameClock.speed() == 1.0
+	GameSettings.auto_pause_arrival = false
+	await _ask("do auto_pause")  # on at the guest's machine only
+	await _banner()
+	ok = ok and not GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "", "Mira arrived") and GameClock.speed() == 1.0
+	GameSettings.auto_pause_arrival = true
+	ok = ok and GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "", "Mira arrived")
+	theirs = await _banner()
+	ok = ok and theirs.clock[1] == 0.0 and theirs.banner == "Paused: Mira arrived"
+	GameSettings.auto_pause_arrival = saved
+	GameClock.resume_from_pause()
+	check(ok, "online, one player sitting at 4x sets it for both as in local co-op, and only the host's auto-pause settings count")
 
 
 ## Esc opens the pause menu only when nothing else is open; Esc again closes it.

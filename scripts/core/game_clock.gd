@@ -10,6 +10,8 @@ signal day_started(day: int)
 signal season_changed(season_id: String)
 ## The speed index changed (0 = paused, 1 = 1x, 2 = 2x, 3 = 3x).
 signal speed_changed(speed_index: int)
+## Online co-op client: its player used the pause key; the host decides (see Requests).
+signal pause_asked(paused: bool)
 
 const SPEEDS := [0.0, 1.0, 2.0, 3.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
@@ -21,6 +23,7 @@ var _speed_overrides: Dictionary = {}  # owner_id -> multiplier while a temporar
 ## A co-op client (see BuildingStream): pause and speed are the host's, so what this side asks for is ignored.
 var following_host := false
 var pause_reason: String = ""  # non-empty when paused by an event (drives the HUD pause banner)
+var paused_by := ""  # who used the pause key while the run was shared online; the HUD banner names them
 var _resume_speed := 1  # non-zero speed index restored when resuming from pause
 var _paused_event_keys: Dictionary = {}  # event_key -> true so each trigger pauses once per event
 var elapsed := 0.0  # total game seconds
@@ -112,6 +115,17 @@ func clear_speed_overrides() -> void:
 			(n as Player).sit_fast_forward = false
 
 
+## True while a player on another machine shares this run, on either side.
+func is_shared_online() -> bool:
+	return following_host or get_tree().get_nodes_in_group("players").any(
+			func(n: Node) -> bool: return n is Player and (n as Player).remote)
+
+
+## True while this side's pause menu also stops the world. Online it stops only its own player's input.
+func menu_freezes_world() -> bool:
+	return GameSession.menu_open and not is_shared_online()
+
+
 ## True while the night is being slept through (see NightSleep).
 func is_asleep() -> bool:
 	return _speed_overrides.has(SLEEP_OVERRIDE)
@@ -145,6 +159,15 @@ func pause_for_event(reason: String) -> void:
 		_resume_speed = speed_index
 	pause_reason = reason.strip_edges()
 	set_speed_index(0)
+
+
+## The pause key of a player: stops time or resumes it. `by` is named in the banner, "" offline.
+func pause_by_player(paused: bool, by: String) -> void:
+	if not paused:
+		resume_from_pause()
+	elif speed_index != 0:  # already paused: the first name stays
+		set_speed_index(0)
+		paused_by = by
 
 
 ## Pause once for `event_key` if auto-pause is enabled for `trigger`.
@@ -183,16 +206,18 @@ func set_speed_index(i: int) -> void:
 	speed_index = target
 	if not is_paused():
 		pause_reason = ""
+		paused_by = ""
 	if speed_index != prev:
 		speed_changed.emit(speed_index)
 
 
 ## Takes over the host's pause and speed. `multiplier` is what it runs at, e.g. 4.0 while a seated player passes time.
-func follow_host(index: int, multiplier: float, reason: String) -> void:
+func follow_host(index: int, multiplier: float, reason: String, by: String = "") -> void:
 	following_host = true
 	var changed := index != speed_index
 	speed_index = index
 	pause_reason = reason
+	paused_by = by
 	_speed_overrides = {HOST_OVERRIDE: multiplier} if multiplier > 0.0 and multiplier != SPEEDS[index] else {}
 	if index > 0:
 		_resume_speed = index  # for the pause key once the session ends
@@ -220,13 +245,15 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if following_host or GameSession.menu_open or GameSession.typing:  # the host's clock, pause menu or text input
+	if GameSession.menu_open or GameSession.typing:  # pause menu or text input
 		return
 	if event.is_action_pressed("game_pause"):
-		set_speed_index(resume_speed_index() if speed_index == 0 else 0)
-	elif is_event_paused() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
-		resume_from_pause()
+		_press_pause(speed_index != 0)
+	elif (is_event_paused() or paused_by != "") and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
+		_press_pause(false)
 		get_viewport().set_input_as_handled()
+	elif following_host:  # the speed is the host's
+		return
 	elif event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if _build_dock_open():
 			return
@@ -243,6 +270,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				clear_speed_overrides()
 				set_speed_index(3)
 				get_viewport().set_input_as_handled()
+
+
+func _press_pause(paused: bool) -> void:
+	if following_host:
+		pause_asked.emit(paused)
+		return
+	var by := ""
+	if is_shared_online():  # the keys at the host's machine are player 1's
+		for n: Node in get_tree().get_nodes_in_group("players"):
+			if n is Player and (n as Player).player_index == 1:
+				by = (n as Player).colonist_name
+	pause_by_player(paused, by)
 
 
 ## True while any player has the build dock open (digits 1-9 belong to the dock).

@@ -129,10 +129,22 @@ class Panels:
 	static func use(main: Node, what: String) -> void:
 		var world: World = main.world
 		var me: Player = main.coop.player(SEAT)
-		var bar: InventoryBar = main.hud.bars[SEAT - 1]
+		var bar: InventoryBar = main.hud.bars[0]  # only its own colonist has a bar here
 		var words := what.split(" ")
 		var cell := Vector2i(int(words[-2]), int(words[-1])) if words.size() > 2 else Player.NO_CELL
 		match words[0]:
+			"pause_key":
+				var press := InputEventAction.new()
+				press.action = "game_pause"
+				press.pressed = true
+				GameClock._unhandled_input(press)
+			"menu_open":
+				main.pause_menu.open()
+			"menu_close":
+				main.pause_menu.close()
+			"auto_pause":  # this side's setting is on, and a settler arrives
+				GameSettings.auto_pause_arrival = true
+				GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "", "Mine")
 			"accept_visitor", "wait_visitor":
 				main.hud.show_settler(world.colony.visitor)
 				var card: SettlerCard = main.hud.settler_card
@@ -336,7 +348,8 @@ class Driver extends Node:
 				reply["placing"] = (main.coop.player(Panels.SEAT) as Player).placing_id
 			_:
 				reply = {"buildings": Built.of(main.world), "updates": updates, "times": times,
-					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason]}
+					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason],
+					"banner": main.hud.pause_banner_text()}
 		_write(reply, str(args.out) + ".reply")
 
 	## Under its final name only when complete, because the test reads it as soon as it exists.

@@ -72,6 +72,7 @@ var icons := ModelIcons.new()
 var _panel: Control
 var _msg_text := ""
 var _msg_time := 0.0
+var _msg_seconds := TOAST_SECONDS  # how long the current message toast lasts
 var _big_label: Label
 var _big_time := 0.0
 var _signal_shown := false
@@ -292,11 +293,12 @@ func _build_pause_banner() -> void:
 func _update_pause_banner() -> void:
 	if pause_banner == null:
 		return
-	var show_banner: bool = GameClock.is_event_paused() and not GameSession.menu_open
+	var by_player := GameClock.is_paused() and not GameClock.paused_by.is_empty()
+	var show_banner: bool = (GameClock.is_event_paused() or by_player) and not GameSession.menu_open
 	pause_banner.visible = show_banner
 	if not show_banner:
 		return
-	_pause_label.text = "Paused: %s" % GameClock.pause_reason
+	_pause_label.text = "Paused: %s" % GameClock.pause_reason if GameClock.is_event_paused() else "Paused by %s" % GameClock.paused_by
 	var sz: Vector2 = pause_banner.get_combined_minimum_size()
 	pause_banner.size = sz
 	var view: Vector2 = _panel.get_viewport_rect().size
@@ -692,9 +694,10 @@ func remove_player(p: Player) -> void:
 
 
 ## A short toast near the bottom of the screen.
-func show_message(text: String) -> void:
+func show_message(text: String, seconds := TOAST_SECONDS) -> void:
 	_msg_text = text
-	_msg_time = TOAST_SECONDS
+	_msg_time = seconds
+	_msg_seconds = seconds
 
 
 ## The message toast on screen ("" when none).
@@ -979,7 +982,7 @@ func _draw_toasts(view: Vector2) -> void:
 		_paint_toast(rows, Vector2(x, base - h), players[i].accent_color, fade)
 		row = maxf(row, h + TOAST_GAP)
 	if _msg_time > 0.0 and _msg_text != "":
-		var fade := clampf(minf(_msg_time, TOAST_SECONDS - _msg_time) / TOAST_FADE, 0.0, 1.0)
+		var fade := clampf(minf(_msg_time, _msg_seconds - _msg_time) / TOAST_FADE, 0.0, 1.0)
 		var rows := toast_rows(_msg_text)
 		var h := _toast_height(rows)
 		_paint_toast(rows, Vector2((view.x - _toast_width(rows)) * 0.5, base - row - h), MenuTheme.SUN, fade)
