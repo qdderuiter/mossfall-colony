@@ -3,7 +3,7 @@ extends Node
 ## Local co-op on one screen: which input device drives which player, joining (a press on an unused
 ## device, or the pause menu), leaving and rejoining, a gamepad that drops out, and pulling back a player
 ## the shared camera can no longer fit. Player state stays on each Player; this node only binds devices
-## and keeps the slots of players who left, so online co-op (#522) can put a remote peer where a device is.
+## and keeps the slots of players who left. A player on another machine (see NetSession) takes a slot without a device.
 
 signal joined(p: Player)
 signal left(index: int)
@@ -20,6 +20,7 @@ var main: Node  # main.gd: world, hud, views, camera, pause_menu, spawn_player
 var overlay: CoopOverlay
 var devices := {}  # player index -> Array[String] of InputSetup device ids, for players in the run or choosing
 var pads: Array[int] = []  # connected gamepads, as far as this node has heard
+var remotes := {}  # player index -> network peer id, for players on another machine
 var waiting := {}  # player index -> true while their gamepad is gone (the reconnect banner shows)
 var toast_device := ""  # the unused device the join toast speaks to
 var picker_index := 0  # the player choosing a colonist before they join; 0 = nobody
@@ -118,13 +119,34 @@ func join(device: String) -> void:
 	var bound: Array[String] = [device]
 	_bind(index, bound)
 	if _left.has(index):
-		var saved: Dictionary = _left[index]
-		_left.erase(index)
-		GameSession.set_character(index, str(saved.get("character", GameSession.character_for(index).id)))  # a loaded run has not set it
-		_spawn(index, saved)
+		_respawn(index)
 		return
 	picker_index = index
 	overlay.open_picker(index, device, _first_free_preset(index))
+
+
+## Seats network peer `id` in the next free slot, as whoever left it or else a colonist nobody wears.
+## Returns the slot, or 0 when the run is full.
+func join_remote(id: int) -> int:
+	var index := free_index()
+	if index == 0:
+		return 0
+	remotes[index] = id
+	var none: Array[String] = []
+	_bind(index, none)
+	if _left.has(index):
+		_respawn(index)
+	else:
+		_spawn_new(index, _first_free_preset(index))
+	return index
+
+
+## The slot network peer `id` sits in, 0 when it has none.
+func remote_index(id: int) -> int:
+	for index: int in remotes:
+		if remotes[index] == id:
+			return index
+	return 0
 
 
 ## Player `picker_index` picked preset `id`: they step out of the pod beside player 1.
@@ -134,9 +156,7 @@ func finish_join(id: String) -> void:
 		return
 	picker_index = 0
 	overlay.close_picker()
-	GameSession.set_character(index, id)
-	GameSession.set_character_name(index, "")  # the preset's first name
-	_spawn(index, {})
+	_spawn_new(index, id)
 
 
 ## Backs out of the colonist choice: the device is free again.
@@ -150,11 +170,12 @@ func cancel_join() -> void:
 
 ## Player `index` leaves: what they carry goes into the nearest crate, then the crash pod (anything that
 ## still does not fit waits in their slot), and the rest of them is kept for a rejoin. Player 1 hosts the run.
-func leave(index: int) -> void:
+## With `keep_items` everything waits in their slot: a dropped connection must not empty someone's pockets.
+func leave(index: int, keep_items := false) -> void:
 	var p := player(index)
 	if index <= 1 or p == null:
 		return
-	var stored := drop_inventory(p)
+	var stored := 0 if keep_items else drop_inventory(p)
 	p.fishing.stop()
 	p.close_build()
 	GameClock.clear_speed_override(index)  # not stand(): that also sets the speed index, which would end a pause
@@ -166,11 +187,12 @@ func leave(index: int) -> void:
 	p.remove_from_group("players")
 	p.queue_free()
 	_unbind(index)
+	remotes.erase(index)
 	waiting.erase(index)
 	_leave_held.erase(index)
 	_sync_camera()
 	_resume_if_reconnected()
-	main.hud.show_message("%s left (%d items put in storage)" % [p.colonist_name, stored])
+	main.hud.show_message("%s left" % p.colonist_name if keep_items else "%s left (%d items put in storage)" % [p.colonist_name, stored])
 	left.emit(index)
 
 
@@ -391,6 +413,20 @@ func _first_free_preset(index: int) -> String:
 		if not taken.has(id):
 			return id
 	return String(Characters.PRESETS[0].id)
+
+
+func _spawn_new(index: int, preset: String) -> void:
+	GameSession.set_character(index, preset)
+	GameSession.set_character_name(index, "")  # the preset's first name
+	_spawn(index, {})
+
+
+## Brings back the player who left slot `index`.
+func _respawn(index: int) -> void:
+	var saved: Dictionary = _left[index]
+	_left.erase(index)
+	GameSession.set_character(index, str(saved.get("character", GameSession.character_for(index).id)))  # a loaded run has not set it
+	_spawn(index, saved)
 
 
 func _spawn(index: int, saved: Dictionary) -> void:
