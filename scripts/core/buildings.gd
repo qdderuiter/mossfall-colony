@@ -235,7 +235,7 @@ const DEFS := {
 		"category": "power",
 		"reveal": "crystal",
 		"name": "Wind turbine",
-		"cost": {"iron_plate": 6, "frame": 2, "copper_wire": 4},
+		"cost": {"iron_plate": 6, "copper_wire": 4},
 		"size": Vector2i(2, 2),
 		"needs_link": true,
 		"script": "res://scripts/buildings/wind_turbine.gd",
