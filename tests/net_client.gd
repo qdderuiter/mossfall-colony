@@ -1,14 +1,16 @@
 extends Node
 ## The joining game of tests/features/test_net_session.gd, which starts this scene as a second process:
-##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [refused=1]
+##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [refused=1] [install=<name>]
 ## Joins 127.0.0.1 and writes what it got to `out` with store_var. `refused=1` tries every mismatch instead.
+## `install=<name>` keeps settings, and so the install id, apart from the other clients of this user folder.
 ## While `out` exists, a file `<out>.ask` is answered in `<out>.reply`: "movers" with what moves here
 ## (tests/features/test_mover_stream.gd), "built" and "meddle" with what is built and what time it is
 ## (tests/features/test_building_stream.gd), "world" with the map and what lies on it
 ## (tests/features/test_world_events.gd), "sections" with the records and toasts and "open_stats" after opening the
 ## statistics panel (tests/features/test_section_stream.gd), "do <act> [arguments]" with what this side's player was told,
 ## after using that panel or key here, and "screen" with what this side's own player has open
-## (tests/features/test_requests.gd).
+## (tests/features/test_requests.gd), "menu" with the scene this side is in, its notice and whether it has any save
+## (tests/features/test_net_session.gd).
 
 const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
@@ -136,6 +138,10 @@ class Panels:
 		var words := what.split(" ")
 		var cell := Vector2i(int(words[-2]), int(words[-1])) if words.size() > 2 else Player.NO_CELL
 		match words[0]:
+			"save":
+				main.autosave()
+			"save_settings":
+				GameSettings.save()
 			"pause_key":
 				var press := InputEventAction.new()
 				press.action = "game_pause"
@@ -404,6 +410,9 @@ class Driver extends Node:
 			GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "", "Mine")
 		if question == "open_stats":
 			main.hud.stats_panel.toggle()
+		if question == "menu":
+			_write(_title_screen(main), str(args.out) + ".reply")
+			return
 		if question.begins_with("do "):
 			Panels.use(main, question.trim_prefix("do "))
 		var reply: Dictionary
@@ -425,6 +434,12 @@ class Driver extends Node:
 					"banner": main.hud.pause_banner_text()}
 		_write(reply, str(args.out) + ".reply")
 
+	## What the player sees after being sent out of a run; `scene` is "" while the screen is changing.
+	func _title_screen(scene: Node) -> Dictionary:
+		var notice: Label = scene.get("notice") if scene != null else null
+		return {"scene": scene.scene_file_path if scene != null else "",
+			"notice": notice.text if notice != null else "", "saves": SaveSystem.has_any()}
+
 	## Under its final name only when complete, because the test reads it as soon as it exists.
 	func _write(result: Dictionary, out := str(args.out)) -> void:
 		var file := FileAccess.open(out + ".tmp", FileAccess.WRITE)
@@ -435,8 +450,9 @@ class Driver extends Node:
 
 func _ready() -> void:
 	SaveSystem.dir = TEST_SAVE_DIR  # on top of the user folder of its own the test gives this process
-	GameSettings.path = TEST_SAVE_DIR + "/settings.cfg"
+	DirAccess.make_dir_recursive_absolute(TEST_SAVE_DIR)  # ConfigFile.save does not create the folder
 	var driver := Driver.new()
 	for arg: String in OS.get_cmdline_user_args():
 		driver.args[arg.get_slice("=", 0)] = arg.trim_prefix(arg.get_slice("=", 0) + "=")
+	GameSettings.path = "%s/settings%s.cfg" % [TEST_SAVE_DIR, driver.args.get("install", "")]
 	get_tree().root.add_child.call_deferred(driver)

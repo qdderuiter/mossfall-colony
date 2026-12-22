@@ -3,6 +3,7 @@ class_name GameSettings
 
 const PATH := "user://settings.cfg"
 const MAX_PINNED_RECIPES := 3
+const INSTALL_ID_BYTES := 16  # random bytes in an install id: 128 bits, so two installs never share one
 const BUS_MASTER := "Master"
 const BUS_MUSIC := "Music"
 const BUS_AMBIENCE := "Ambience"
@@ -490,8 +491,25 @@ static func apply() -> void:
 	_notify_listeners()
 
 
-static func save() -> void:
+## A random id of this install, made on first use, kept in the settings file and never shown. An online host saves it
+## with a player's colonist, so they get it back. It is not derived from anything about the computer or its user.
+static func install_id() -> String:
 	var cfg := ConfigFile.new()
+	cfg.load(path)  # a missing file leaves it empty
+	var id := str(cfg.get_value("game", "install_id", ""))
+	if id.is_empty():
+		id = Crypto.new().generate_random_bytes(INSTALL_ID_BYTES).hex_encode()
+		cfg.set_value("game", "install_id", id)
+		cfg.save(path)
+	return id
+
+
+static func save() -> void:
+	var stored := ConfigFile.new()
+	stored.load(path)
+	var cfg := ConfigFile.new()
+	if stored.has_section_key("game", "install_id"):  # only `install_id` makes one; a rewrite must not lose it
+		cfg.set_value("game", "install_id", stored.get_value("game", "install_id"))
 	cfg.set_value("audio", "master_volume", clampf(master_volume, 0.0, 1.0))
 	cfg.set_value("audio", "music_volume", clampf(music_volume, 0.0, 1.0))
 	cfg.set_value("audio", "ambience_volume", clampf(ambience_volume, 0.0, 1.0))
