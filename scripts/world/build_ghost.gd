@@ -112,7 +112,7 @@ func _outline_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## "Needs a pole within 3 cells" while the ghost is a powered building with nothing to connect to, else "".
+## PowerGrid.NO_POWER_HINT while the ghost is a powered building with nothing to connect to, else "".
 func link_hint() -> String:
 	return _link_hint
 

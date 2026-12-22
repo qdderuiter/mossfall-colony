@@ -1,6 +1,6 @@
 shader_type spatial;
-// The status lens on a cable junction: glows and slowly pulses on a powered network, dark otherwise.
-// One material for every post: the instance's custom data says whether it is powered.
+// The plug on a ground cable: glows and slowly pulses on a powered network, dark otherwise.
+// One material for every plug: the instance's custom data says whether it is powered.
 
 uniform vec4 lit : source_color = vec4(0.36, 0.93, 1.0, 1.0);
 uniform vec4 unlit : source_color = vec4(0.05, 0.20, 0.25, 1.0);

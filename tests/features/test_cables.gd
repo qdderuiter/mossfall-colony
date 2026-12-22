@@ -40,6 +40,7 @@ func _test_cables() -> void:
 	await _check_placing(world, p, pole, hub, said)
 	_check_ghost(main, p, pole, hub)
 	_check_reach(world, pole, hub)
+	await _check_quiet_look(main, hub)  # before _check_wires, whose restores free `hub`
 	await _check_wires(main, pole, hub)
 	main.queue_free()
 	await get_tree().process_frame
@@ -110,6 +111,43 @@ func _check_ghost(main: Node, p: Player, pole: Building, hub: Building) -> void:
 		"End at a building, pole or cable", "Pick another building to connect to", "Already connected", "Need 4 more Cable",
 		"No free way through", "Too far, 32 cells at most"],
 		"the ghost shows the 5-cell route with its price and says why a link is refused (%s)" % [reasons])
+
+
+## #733: a corner is a curve of short pieces, a loose end gets a plug, and a run with no source is not lit.
+## How flat it lies is checked in a capture: headless cannot read instance transforms.
+func _check_quiet_look(main: Node, hub: Building) -> void:
+	var world: World = main.world
+	var view: CableView = main.cable_view
+	await get_tree().process_frame
+	var runs_before := view._runs.instance_count
+	var plugs_before := view._posts.instance_count
+	var lit_before := view.run_powered.count(true)
+	var corner := _spot_near(world, "cable", hub.cell + Vector2i(0, 10))
+	for cell: Vector2i in [corner + Vector2i.LEFT, corner, corner + Vector2i.DOWN]:
+		world.place_building(Buildings.CABLE, cell)
+	await get_tree().process_frame
+	var added := view._runs.instance_count - runs_before
+	check(added == CableView.CURVE_STEPS + 2, "a cable corner is a curve (%d pieces)" % added)
+	check(view._posts.instance_count - plugs_before == 2 and not view.posts.has(corner),
+		"small plugs at the two loose ends and none on the corner")
+	check(lit_before > 0 and view.run_powered.count(true) == lit_before and view.run_powered.size() == runs_before + added,
+		"the light runs on powered cable only")
+	for cell: Vector2i in [corner + Vector2i.LEFT, corner, corner + Vector2i.DOWN]:
+		world.remove_building(cell)
+	await get_tree().process_frame
+
+	# a turn on the last cell into a building, then that cell's cable alone beside it
+	world.place_building(Buildings.CABLE, corner + Vector2i.LEFT)
+	world.place_building(Buildings.CABLE, corner)
+	world.place_building("crate", corner + Vector2i.DOWN)
+	await get_tree().process_frame
+	added = view._runs.instance_count - runs_before
+	check(added == CableView.CURVE_STEPS + 2, "a turn into a building is a curve too (%d pieces)" % added)
+	world.remove_building(corner + Vector2i.LEFT)
+	await get_tree().process_frame
+	check(view._posts.instance_count - plugs_before == 2, "a single cable beside a building is plugged at both ends")
+	world.remove_building(corner)
+	world.remove_building(corner + Vector2i.DOWN)
 
 
 ## #608's reach rule: a panel goes beside a powered cable, not beside one without a source. Poles 6 apart link alone.
