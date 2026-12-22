@@ -32,7 +32,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, hold to charge the power bar and release to cast (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | C, or gamepad d-pad right | Numpad 3, or gamepad d-pad right |
 | Sleep until 06:00: face a habitat with a free bed between 20:00 and 04:00 (stocking biomass comes first). The screen dims and time runs at 8x while the colony keeps working; a storm warning, moving or cancelling gets you up, and a morning summary closes with any key | Space, or gamepad A (move or Esc to get up) | Enter, or gamepad A (move or Backspace to get up) |
 | Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | V, or gamepad right trigger | Numpad 1, or gamepad right trigger |
-| Name a sign post, crate, silo or beacon you face (up to 24 characters; Enter saves, Esc leaves it) | Space on a sign post, Shift+Space on the others; a gamepad cannot write (A on a sign post opens the field, B closes it) | Enter on a sign post, Shift+Enter on the others |
+| Name a sign post, crate, silo or beacon you face (up to 24 characters; Enter saves, Esc leaves it) | Space on a sign post, Shift+Space on the others; gamepad A on a sign post, left trigger on any of them, then D-pad or left stick over the on-screen keys, A types, B leaves | Enter on a sign post, Shift+Enter on the others; gamepad as for player 1 |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue | same, with the second player's keys |
 | Rebind keys: Settings > Controls, click a key, press the new one. A key already in use warns and offers to swap; Reset keys restores all defaults. Both players' keyboard keys can change; gamepad buttons are fixed. Keys in this table are the defaults; in-game hints name your bound keys | mouse | mouse |
@@ -66,6 +66,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Turn the camera | Q / E | same keys |
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
 | Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) | same |
+| Footprints, walk dust and bending grass on / off | Settings -> Gameplay (`FOOTPRINTS`) | same |
 | Open or close the colony log (goals, hints, rewards and the 33-medal shelf; the next goal shows top left) | L, or gamepad 1 d-pad left | same (player 1's log) |
 | Mailbox beside the crash pod (a postcard from orbit arrives every few days; its red flag is up while mail is unread): face it and use to read; arrows step between postcards, use claims the enclosed parcel, build or demolish closes. The colony log has a Letters tab to reread them | Space or E, arrows, Space or E, B or X | Enter, arrows, Enter, B or X |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
@@ -88,6 +89,7 @@ Names follow an Xbox pad. Buttons are fixed. Each player uses their own pad; the
 | X | Remove a building |
 | Y | Build menu |
 | RB / LB | Next / previous: building while placing, group tab in the build menu, and the Q / E actions on what you face |
+| Left trigger | Name the sign post, crate, silo or beacon you face |
 | Right trigger | Scanner pulse |
 | D-pad left | Colony log |
 | D-pad up | World map |

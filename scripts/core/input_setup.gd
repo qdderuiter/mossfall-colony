@@ -26,8 +26,9 @@ const PAD_BUTTONS := {
 }
 
 ## Actions only a pad has, so they stay out of ACTIONS (and the Controls tab): the right stick aims,
-## the bumpers step through the buildings while placing one.
-const PAD_ONLY := ["aim_up", "aim_down", "aim_left", "aim_right", "item_next", "item_prev"]
+## the bumpers step through the buildings while placing one, the left trigger names what you face (the keyboard's
+## Shift+use).
+const PAD_ONLY := ["aim_up", "aim_down", "aim_left", "aim_right", "item_next", "item_prev", "name"]
 const PAD_ONLY_BUTTONS := {"item_next": JOY_BUTTON_RIGHT_SHOULDER, "item_prev": JOY_BUTTON_LEFT_SHOULDER}
 
 ## Shared actions that player 1's pad presses too: only player 1 has the log and the map.
@@ -38,7 +39,7 @@ const PAD_AXES := {
 	"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
 	"aim_up": [JOY_AXIS_RIGHT_Y, -1.0], "aim_down": [JOY_AXIS_RIGHT_Y, 1.0],
 	"aim_left": [JOY_AXIS_RIGHT_X, -1.0], "aim_right": [JOY_AXIS_RIGHT_X, 1.0],
-	"scan": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
+	"scan": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "name": [JOY_AXIS_TRIGGER_LEFT, 1.0],
 }
 
 const DEADZONE := 0.25
