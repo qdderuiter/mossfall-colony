@@ -37,7 +37,8 @@ const TIPS: Array[Dictionary] = [
 	{"id": "night_power", "needs": "iron_plate", "icon": "iron_plate", "text": "Solar panels rest at night. A crystal battery keeps the lights on."},
 	{"id": "power_link", "needs": "copper_wire", "icon": "copper_wire", "text": "\"No power link\"? Run power poles from a generator to the machine."},
 	{"id": "wind", "needs": "crystal", "icon": "crystal", "text": "Wind turbines turn day and night, and work even better in a dust storm."},
-	{"id": "storm", "needs": "crystal", "icon": "crystal", "text": "Storms dim solar power. Watch the forecast and fill your batteries first."},
+	{"id": "storm", "needs": "crystal", "icon": "crystal", "text": "Storms dim solar power. Watch the forecast and fill your batteries first.",
+		"harmless_text": "Dust storms slow nothing here. The forecast still tells you when one is coming."},
 	{"id": "garden", "needs": "biomass", "icon": "moss_berry_seed", "text": "Wild plants give seeds. Plant them in a garden plot with {use}."},
 	{"id": "fishing", "needs": "fishing_rod", "icon": "fishing_rod", "text": "At the shore, hold {fish} and let go to cast your line."},
 	{"id": "scanner", "needs": "scanner", "icon": "scanner", "text": "Press {scan} to send a scanner pulse and find what is nearby."},
@@ -59,6 +60,9 @@ static func random(seen: Dictionary) -> Dictionary:
 	return unlocked(seen).pick_random()
 
 
-## The tip's text with player 1's keys.
+## The tip's text with player 1's keys; `harmless_text` replaces it when storms slow nothing (Creative).
 static func text_of(tip: Dictionary) -> String:
-	return InputSetup.with_keys(tip.text)
+	var text: String = tip.text
+	if not Weather.storm_slows():
+		text = tip.get("harmless_text", text)
+	return InputSetup.with_keys(text)
