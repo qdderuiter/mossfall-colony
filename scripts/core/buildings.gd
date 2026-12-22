@@ -538,18 +538,18 @@ func cost_text(id: String, inv: Inventory) -> String:
 
 
 ## One entry per cost item: {item, name, have, need, ok} for the build menu.
-func cost_lines(id: String, inv: Inventory) -> Array[Dictionary]:
+func cost_lines(id: String, inv: Inventory, sources: Array[Inventory] = []) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for item: String in def(id).cost:
-		var have := inv.count(item) if inv else 0
+		var have := Inventory.total_in(sources, item) if not sources.is_empty() else (inv.count(item) if inv else 0)
 		var need: int = def(id).cost[item]
 		out.append({"item": item, "name": Items.item_name(item), "have": have, "need": need, "ok": have >= need})
 	return out
 
 
 ## "Need 2 more Iron plate" for the first missing cost item, "" when everything is there.
-func missing_text(id: String, inv: Inventory) -> String:
-	for line in cost_lines(id, inv):
+func missing_text(id: String, inv: Inventory, sources: Array[Inventory] = []) -> String:
+	for line in cost_lines(id, inv, sources):
 		if not line.ok:
 			return "Need %d more %s" % [line.need - line.have, line.name]
 	return ""
