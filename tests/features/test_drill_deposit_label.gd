@@ -14,6 +14,7 @@ func run() -> bool:
 	_test_name_and_icon_settings(main)
 	_test_icons_are_the_hud_resource_icons(main)
 	_test_off_screen_drills_get_no_badge(main)
+	_test_cost_goes_under_the_deposit(main)
 	await _test_no_overlap_with_hud_strips(main)
 	main.queue_free()
 	await get_tree().process_frame
@@ -65,8 +66,8 @@ func _test_all_drill_tiers_show_deposit_and_purity(main: Node) -> void:
 				var parts := ghost.cost_parts()
 				check(not parts.is_empty(), "%s ghost has cost_parts over %s (%s)" % [tier, dep_type, purity])
 				var dep_part: Dictionary = parts[0]
-				var expected := "On: %s (%s)" % [expected_item, purity]
-				check(dep_part.text == expected, "%s over %s (%s) shows '%s' (got '%s')" % [tier, dep_type, purity, expected, dep_part.text])
+				var expected := "%s (%s)" % [expected_item, purity]
+				check(dep_part.lead == "On:" and dep_part.text == expected, "%s over %s (%s) shows 'On: %s' (got '%s')" % [tier, dep_type, purity, expected, dep_part.text])
 				check(not dep_part.missing and dep_part.color == BuildGhost.COST_OK,
 					"%s valid deposit part uses COST_OK and missing=false" % tier)
 	p.start_placing("smelter")
@@ -176,7 +177,7 @@ func _test_follows_ghost_same_frame_and_single_cell_rule(main: Node) -> void:
 	var t2: String = ghost.cost_parts()[0].text
 	p.cursor_cell = empty
 	var t3: String = ghost.cost_parts()[0].text
-	check(t1 == "On: Iron ore (rich)" and t2 == "On: Copper ore (normal)" and t3 == BuildGhost.NO_DEPOSIT_TEXT,
+	check(t1 == "Iron ore (rich)" and t2 == "Copper ore (normal)" and t3 == BuildGhost.NO_DEPOSIT_TEXT,
 		"deposit label updates immediately on the same frame (%s -> %s -> %s)" % [t1, t2, t3])
 	p.close_build()
 	ghost.free()
@@ -205,7 +206,7 @@ func _test_name_and_icon_settings(main: Node) -> void:
 	GameSettings.drill_deposit_name = true
 	GameSettings.drill_deposit_icon = true
 	var both_part: Dictionary = ghost.deposit_part()
-	check(both_part.text == "On: Iron ore (rich)" and both_part.get("icon", "") == "iron_ore",
+	check(both_part.lead == "On:" and both_part.text == "Iron ore (rich)" and both_part.get("icon", "") == "iron_ore",
 		"both toggles on shows name and Iron ore icon")
 
 	# Name hidden, icon on.
@@ -219,7 +220,7 @@ func _test_name_and_icon_settings(main: Node) -> void:
 	GameSettings.drill_deposit_name = true
 	GameSettings.drill_deposit_icon = false
 	var name_only: Dictionary = ghost.deposit_part()
-	check(name_only.text == "On: Iron ore (rich)" and not name_only.has("icon"),
+	check(name_only.lead == "On:" and name_only.text == "Iron ore (rich)" and not name_only.has("icon"),
 		"name on / icon off shows name without icon")
 
 	# Both off: deposit part hidden completely.
@@ -306,7 +307,7 @@ func _test_icons_are_the_hud_resource_icons(main: Node) -> void:
 	var name_box: Vector2 = hud.call("_tag_content_size", font, "", font_size, name_only, "")
 	var lead_w := font.get_string_size("On:", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size - 1).x + float(hud.get("DEPOSIT_ICON_GAP"))
 	check(icon_box == Vector2(lead_w + icon_size.x, icon_size.y), "name hidden: the tag is just 'On:' and the icon (%s)" % icon_box)
-	check(name_box.x == font.get_string_size("On: Rock (normal)", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size - 1).x,
+	check(name_box.x == lead_w + font.get_string_size("Rock (normal)", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size - 1).x,
 		"icon hidden: the tag leaves no room for an icon (%s)" % name_box)
 
 
@@ -343,6 +344,39 @@ func _test_off_screen_drills_get_no_badge(main: Node) -> void:
 	check(queued.size() == 1 and view.has_point(queued[0].at), "the same drill on screen queues its badge")
 	queued.clear()
 	world.remove_building(cell)
+
+
+## The deposit has its own row with the cost under it, and a long cost wraps, so ghost tags stay narrow.
+func _test_cost_goes_under_the_deposit(main: Node) -> void:
+	var hud: CanvasLayer = main.hud
+	var stocked := func(_item: String) -> int: return 99
+	for dep_type: String in ["iron", ""]:  # on a deposit, and "No deposit here"
+		var parts: Array[Dictionary] = [BuildGhost.format_deposit_part(dep_type, "normal")]
+		parts.append_array(BuildGhost.format_cost_parts(Buildings.def("drill").cost, stocked))
+		var rows: Array = hud.call("_part_rows", parts)
+		check(rows.size() == 2 and rows[0] == [parts[0]] and rows[1] == parts.slice(1),
+			"'%s' has its own row with the drill cost under it" % parts[0].text)
+	var four_items := {"wood": 12, "regolith": 12, "glass": 4, "frame": 2}
+	var cost_rows: Array = hud.call("_part_rows", BuildGhost.format_cost_parts(four_items, stocked))
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var ghost: BuildGhost = get_tree().get_nodes_in_group("build_ghosts")[0]
+	var iron := _find_deposit_of_type(main.world, "iron")
+	p.global_position = main.world.center_of(iron + Vector2i(-2, 0))
+	for item: String in Buildings.def("drill").cost:
+		p.inventory.add(item, int(Buildings.def("drill").cost[item]))
+	p.start_placing("drill")
+	p.cursor_cell = iron
+	check(p.ghost_error() == "", "the drill can be placed (%s)" % p.ghost_error())
+	ghost.visible = true
+	ghost._link_hint = "Needs a pole within 3 cells"
+	var queued: Array = hud.get("_queued_tags")
+	queued.clear()
+	hud.call("_draw_ghost_tags", main.camera)
+	check(queued.size() == 1 and queued[0].text == "Drill" and queued[0].cost_parts[0].text == ghost.link_hint() \
+			and queued[0].cost_parts[0].own_row, "a missing pole is named on its own row under the building name")
+	queued.clear()
+	p.close_build()
+	check(cost_rows.map(func(row: Array) -> int: return row.size()) == [2, 2], "a four-item cost wraps to two rows of two")
 
 
 func _test_no_overlap_with_hud_strips(main: Node) -> void:
