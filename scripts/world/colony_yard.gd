@@ -6,6 +6,8 @@ extends Node3D
 ## grassy recesses and sparse grit. Deterministic from footprints + world seed, so demolishing,
 ## rebuilding and loading give the same result. Decals only paint terrain chunks (render layer
 ## TerrainView.RENDER_LAYER), never models, deposits, plants or colonists, and never water cells.
+## Dirty tiles are drawn on WorkerThreadPool threads from a snapshot of the footprints and trails (#616: placing a
+## machine hitched the game); rebuild_dirty() waits for them.
 
 const NODE_NAME := "ColonyYard"
 const TILE_CELLS := 12  # cells per decal tile side
@@ -45,6 +47,7 @@ const TRAIL_MIN_LEN := 2.5  # shorter trails are dropped
 const DEPTH_M := 2.4  # projection depth, centred on the ground height at the tile centre
 const FADE_M := 0.4  # upper and lower fade of the projection
 const NOISE_SEED := 4242  # offset added to the world seed
+const PROCESS_BEFORE_MEADOW := -1  # process priority: the trails get FrameBudget before a busy MeadowScatter (0) uses it up
 
 ## Emitted after soil tiles were rebuilt, with the cell rectangle of each tile (so neighbours such as the meadow
 ## scatter can refresh what they read from the soil, trails included).
@@ -58,6 +61,9 @@ var _images: Dictionary = {}  # Vector2i tile -> Image (RGBA8, only tiles with s
 var _dirty: Dictionary = {}  # Vector2i tile -> true
 var _segments: Array[Dictionary] = []  # trail pieces: {a, b, wa, wb} (cell units, half widths)
 var _trails_stale := true
+var _tasks := {}  # Vector2i tile -> {"id": WorkerThreadPool task id, "job": the snapshot it draws from (see _start_tile)}
+var _built: Array[Rect2i] = []  # cell rects of the tiles built since the decals were last composed
+var _trail_sources := PackedVector2Array()  # cell centres of the generated deposits that are not trees (see _compute_trails)
 
 
 func setup(p_world: World, p_terrain: TerrainView) -> void:
@@ -68,6 +74,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise.frequency = 1.0
 	_noise.seed = world.gen.seed_value + NOISE_SEED
+	process_priority = PROCESS_BEFORE_MEADOW
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_changed)
 	world.building_upgraded.connect(_on_building_changed)
@@ -76,20 +83,51 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 
 
 func _process(_delta: float) -> void:
-	rebuild_dirty()
+	_rebuild(FrameBudget.deadline())
+
+
+func _exit_tree() -> void:
+	for t: Vector2i in _tasks:
+		WorkerThreadPool.wait_for_task_completion(_tasks[t].id)  # every task must be waited for once
+		_finish_tile(t, _tasks[t].job)
+	_tasks.clear()
 
 
 ## Rebuilds every tile touched by a building change since the last call.
 func rebuild_dirty() -> void:
+	_rebuild(FrameBudget.NONE)
+
+
+## True while tiles wait for a rebuild (edge cover reads the soil, so it waits for them).
+func is_busy() -> bool:
+	return _trails_stale or not _dirty.is_empty() or not _tasks.is_empty()
+
+
+## Starts a task for each dirty tile and takes in the finished ones (with FrameBudget.NONE it waits for them all); once
+## none is left it composes the decals and reports the tiles. A tile keeps its old soil until its new image is done.
+func _rebuild(deadline: int) -> void:
 	if _trails_stale:
+		if FrameBudget.passed(deadline):
+			return  # the trails take a few ms: they wait for a frame with budget left
 		_refresh_trails()
-	if _dirty.is_empty():
+	var wait := deadline == FrameBudget.NONE
+	while true:
+		for t: Vector2i in _dirty.keys():
+			if not _tasks.has(t):  # a tile whose task is still running is started again once that one is in
+				_dirty.erase(t)
+				_start_tile(t)
+		for t: Vector2i in _tasks.keys():
+			var id: int = _tasks[t].id
+			if wait or WorkerThreadPool.is_task_completed(id):
+				WorkerThreadPool.wait_for_task_completion(id)
+				_finish_tile(t, _tasks[t].job)
+				_tasks.erase(t)
+		if not wait or _dirty.is_empty():
+			break
+	if _built.is_empty() or not _tasks.is_empty() or not _dirty.is_empty():
 		return
-	var rects: Array[Rect2i] = []
-	for t: Vector2i in _dirty:
-		_build_tile(t)
-		rects.append(Rect2i(t * TILE_CELLS, Vector2i(TILE_CELLS, TILE_CELLS)))
-	_dirty.clear()
+	var rects := _built
+	_built = []
 	_compose()
 	tiles_rebuilt.emit(rects)
 
@@ -189,13 +227,14 @@ func _compute_trails() -> Array[Dictionary]:
 	var centre := sum / rects.size()
 	var targets: Array[Vector2] = []
 	var best: Dictionary = {}  # bucket -> Vector2i nearest deposit
-	for c: Vector2i in world._pristine:  # pristine: the same set whether or not deposits were mined
-		var info: Dictionary = world._pristine[c]
-		if Items.is_tree(info.type):
-			continue
-		var p := Vector2(c) + Vector2(0.5, 0.5)
+	if _trail_sources.is_empty():  # world._pristine is fixed once the world is built: filter it once, not per change
+		for c: Vector2i in world._pristine:  # pristine: the same set whether or not deposits were mined
+			if not Items.is_tree(world._pristine[c].type):
+				_trail_sources.append(Vector2(c) + Vector2(0.5, 0.5))
+	for p: Vector2 in _trail_sources:
 		if p.distance_to(centre) > TRAIL_RADIUS:
 			continue
+		var c := Vector2i(floori(p.x), floori(p.y))
 		var key := Vector2i(floori(float(c.x) / TRAIL_BUCKET), floori(float(c.y) / TRAIL_BUCKET))
 		if not best.has(key) or _closer(p, Vector2(best[key]) + Vector2(0.5, 0.5), centre):
 			best[key] = c
@@ -307,7 +346,8 @@ static func _rect_of(b: Building) -> Rect2:
 	return Rect2(Vector2(lo), Vector2(hi - lo + Vector2i.ONE))
 
 
-func _build_tile(t: Vector2i) -> void:
+## Snapshots what tile `t` is drawn from and hands the drawing to a worker thread (see _draw_tile).
+func _start_tile(t: Vector2i) -> void:
 	var origin := Vector2(t * TILE_CELLS)
 	var reach := Rect2(origin - Vector2.ONE * PAD_CELLS, Vector2.ONE * (TILE_CELLS + 2.0 * PAD_CELLS))
 	var rects: Array[Rect2] = []
@@ -320,9 +360,39 @@ func _build_tile(t: Vector2i) -> void:
 	for s in _segments:
 		if trail_reach.intersects(Rect2(s.a, Vector2.ZERO).expand(s.b)):
 			segs.append(s)
-	_clear_tile(t)
+	var job := {"origin": origin, "rects": rects, "segs": segs, "any": false}
 	if rects.is_empty() and segs.is_empty():
+		_finish_tile(t, job)  # no soil reaches it
 		return
+	var water := PackedByteArray()
+	water.resize(TILE_CELLS * TILE_CELLS)
+	for cy in TILE_CELLS:
+		for cx in TILE_CELLS:
+			var c := t * TILE_CELLS + Vector2i(cx, cy)
+			water[cy * TILE_CELLS + cx] = 1 if (not world.gen.in_bounds(c) or world.gen.is_water(c)) else 0
+	job.water = water
+	job.noise = _noise.duplicate()  # the thread's own copy: same seed and settings, so the same values
+	var draw := Callable(ColonyYard, "_draw_tile").bind(job)
+	_tasks[t] = {"job": job, "id": WorkerThreadPool.add_task(draw, false, "yard tile")}  # low priority: leaves cores to the game
+
+
+## Stores the image a finished `job` drew for tile `t` (or clears the tile when it holds no soil).
+func _finish_tile(t: Vector2i, job: Dictionary) -> void:
+	if job.any:
+		_images[t] = job.img
+	else:
+		_clear_tile(t)
+	_built.append(Rect2i(t * TILE_CELLS, Vector2i(TILE_CELLS, TILE_CELLS)))
+
+
+## Draws the soil of one tile from the snapshot in `job` (see _start_tile) and puts the image in job.img, with job.any
+## set when it holds any soil. Runs on a worker thread: it reads nothing but `job` and constants.
+static func _draw_tile(job: Dictionary) -> void:
+	var noise: FastNoiseLite = job.noise
+	var origin: Vector2 = job.origin
+	var rects: Array[Rect2] = job.rects
+	var segs: Array[Dictionary] = job.segs
+	var water: PackedByteArray = job.water
 	var mask_n := (TILE_CELLS + 2 * PAD_CELLS) * MASK_PPC
 	var mask := PackedFloat32Array()
 	mask.resize(mask_n * mask_n)
@@ -330,7 +400,7 @@ func _build_tile(t: Vector2i) -> void:
 	for j in mask_n:
 		for i in mask_n:
 			var p := mask_origin + (Vector2(i, j) + Vector2(0.5, 0.5)) / MASK_PPC
-			var wobble := _noise.get_noise_2d(p.x * WOBBLE_FREQ, p.y * WOBBLE_FREQ) * DIST_WOBBLE
+			var wobble := noise.get_noise_2d(p.x * WOBBLE_FREQ, p.y * WOBBLE_FREQ) * DIST_WOBBLE
 			var open := 1.0  # product of (1 - v): the soft union of all footprints
 			for r in rects:
 				var dx := maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0)
@@ -339,14 +409,8 @@ func _build_tile(t: Vector2i) -> void:
 				open *= smoothstep(REACH_IN, REACH_OUT, d + wobble)
 			var soil := 1.0 - open
 			if not segs.is_empty():
-				soil = 1.0 - (1.0 - soil) * (1.0 - _trail_value(p, segs))
+				soil = 1.0 - (1.0 - soil) * (1.0 - _trail_value(p, segs, noise))
 			mask[j * mask_n + i] = soil
-	var water := PackedByteArray()
-	water.resize(TILE_CELLS * TILE_CELLS)
-	for cy in TILE_CELLS:
-		for cx in TILE_CELLS:
-			var c := t * TILE_CELLS + Vector2i(cx, cy)
-			water[cy * TILE_CELLS + cx] = 1 if (not world.gen.in_bounds(c) or world.gen.is_water(c)) else 0
 	var n := TILE_CELLS * TEX_PPC
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	img.fill(Color(DIRT_DARK.r, DIRT_DARK.g, DIRT_DARK.b, 0.0))  # clear texels keep a dirt colour, so filtering never bleeds black
@@ -361,12 +425,12 @@ func _build_tile(t: Vector2i) -> void:
 			var f := _sample(mask, mask_n, (p - mask_origin) * MASK_PPC - Vector2(0.5, 0.5))
 			if f <= 0.0:
 				continue
-			var rim := _noise.get_noise_2d(p.x * EDGE_FREQ + 91.0, p.y * EDGE_FREQ) * EDGE_NOISE
-			var recess := _noise.get_noise_2d(p.x * RECESS_FREQ - 57.0, p.y * RECESS_FREQ + 13.0) * RECESS_AMOUNT
+			var rim := noise.get_noise_2d(p.x * EDGE_FREQ + 91.0, p.y * EDGE_FREQ) * EDGE_NOISE
+			var recess := noise.get_noise_2d(p.x * RECESS_FREQ - 57.0, p.y * RECESS_FREQ + 13.0) * RECESS_AMOUNT
 			var a := smoothstep(EDGE_LO, EDGE_HI, f + rim * (1.0 - f) + recess * (1.0 - f)) * MAX_ALPHA
 			if a <= 0.01:
 				continue
-			var tone := clampf(_noise.get_noise_2d(p.x * TONE_FREQ + 33.0, p.y * TONE_FREQ - 71.0) * 1.2 + 0.5, 0.0, 1.0)
+			var tone := clampf(noise.get_noise_2d(p.x * TONE_FREQ + 33.0, p.y * TONE_FREQ - 71.0) * 1.2 + 0.5, 0.0, 1.0)
 			var col := DIRT_DARK.lerp(DIRT_LIGHT, tone).lerp(DIRT_LIGHT, 1.0 - smoothstep(0.5, 1.0, f))
 			var g := _hash(Vector2i(floori(p.x * TEX_PPC), floori(p.y * TEX_PPC)))
 			if a > 0.5 and g < GRIT_CHANCE:
@@ -374,13 +438,12 @@ func _build_tile(t: Vector2i) -> void:
 				a = maxf(a, 0.95)
 			img.set_pixel(x, y, Color(col.r, col.g, col.b, a))
 			any = true
-	if not any:
-		return
-	_images[t] = img
+	job.img = img
+	job.any = any
 
 
 ## Mask value (0..1) of the trail pieces at p: narrow, feathered and broken into worn and grassy stretches.
-func _trail_value(p: Vector2, segs: Array[Dictionary]) -> float:
+static func _trail_value(p: Vector2, segs: Array[Dictionary], noise: FastNoiseLite) -> float:
 	var v := 0.0
 	for s in segs:
 		var a: Vector2 = s.a
@@ -391,7 +454,7 @@ func _trail_value(p: Vector2, segs: Array[Dictionary]) -> float:
 		v = maxf(v, 1.0 - smoothstep(hw * 0.5, hw + TRAIL_FEATHER, d))
 	if v <= 0.0:
 		return 0.0
-	var gap := _noise.get_noise_2d(p.x * TRAIL_GAP_FREQ - 29.0, p.y * TRAIL_GAP_FREQ + 47.0)
+	var gap := noise.get_noise_2d(p.x * TRAIL_GAP_FREQ - 29.0, p.y * TRAIL_GAP_FREQ + 47.0)
 	return v * TRAIL_STRENGTH * smoothstep(-0.5, -0.05, gap)
 
 

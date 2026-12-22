@@ -1,6 +1,6 @@
 ---
 name: Claude story
-about: Core gameplay, simulation, AI, logistics or save/load
+about: Anything except 3D models and mockup images
 title: "[P2 · NN] [Claude] "
 labels: ["agent:claude", "model:claude-sonnet", "effort:medium"]
 ---
@@ -9,8 +9,8 @@ Replace NN with the next sequence for the chosen priority.
 
 ## Routing
 - **Agent:** Claude
-- **Provider / Model:** `antigravity` / `claude-sonnet-5-5` *(fallback: `claudeAgent` / `claude-sonnet-5-5`; use `claude-opus-5-5` for cross-cutting architecture or `claudeAgent` / `claude-haiku-5-5` for small Tier 1 loops)*
-- **Effort:** `medium` (`thought_level: medium` / `effort: medium`)
+- **Provider / Model:** `claudeAgent` / `claude-sonnet-5-6` *(use `claude-opus-5-6` for cross-cutting or hard work)*
+- **Effort:** `medium` (`effort: medium`)
 
 ## Player outcome
 

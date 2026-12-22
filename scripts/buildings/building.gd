@@ -8,7 +8,7 @@ const RANK_MACHINE := 0
 const RANK_SILO := 1
 const RANK_CRATE := 2
 const RANK_HUB := 3
-enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE }
+enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE, STORAGE_NEARLY_FULL, STORAGE_FULL }
 const NO_LINK_TEXT := "No power link"
 const LOAD_HINT_KEY := "F"  # player 1's load key in HUD hints; bound as "load" in input_setup.gd
 const HINT_SEPARATOR := " · "

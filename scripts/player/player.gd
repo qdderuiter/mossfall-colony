@@ -25,6 +25,7 @@ const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power ad
 const NO_CELL := Vector2i(-1, -1)
 const CHOP_TOOL := "tool"  # gear slot whose tool fells trees: the pick every colonist carries
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
+const DRAG_FRAME_CELLS := 3  # most cells a held stroke walks in one frame; a longer cursor jump (a hitch) lays nothing
 const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
 const SWING_IMPACT := 5.5 / 8.0  # phase of the "mine" clip where the pick hits (colonist_motion.py)
 const SIT_TIME_SCALE := 4.0  # fast-forward speed while sitting at dusk (or toggled on)
@@ -834,7 +835,7 @@ func _process_placing(delta: float) -> void:
 	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
 		place_here()
 	elif held and _stroke_open and cursor_cell != _drag_cell:
-		drag_place_to(cursor_cell)  # holding the button and moving lays a row
+		_stroke_step(cursor_cell)  # holding the button and moving lays a row
 	elif not held:
 		_stroke_open = false
 
@@ -1141,9 +1142,23 @@ static func drag_cells(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	return out
 
 
+## One frame of a held stroke: lays the cells the cursor crossed since the last frame, unless it jumped further than
+## DRAG_FRAME_CELLS (#616: a frame hitch must not lay a row nobody aimed at). The stroke goes on from `cell` either way.
+func _stroke_step(cell: Vector2i) -> void:
+	var jump := cell - _drag_cell
+	if maxi(absi(jump.x), absi(jump.y)) <= DRAG_FRAME_CELLS:
+		drag_place_to(cell)
+	else:
+		_drag_cell = cell
+
+
 ## Drag step: builds on every free valid cell from the last handled cursor cell to `cell`, one per cell, and
-## stops at the first one that cannot be paid for. Returns how many were built.
+## stops at the first one that cannot be paid for. Only buildings that opt in are dragged (Buildings.is_draggable):
+## for any other one press places one. Returns how many were built.
 func drag_place_to(cell: Vector2i) -> int:
+	if not Buildings.is_draggable(placing_id):
+		_drag_cell = cell
+		return 0
 	var built := 0
 	var broke_at := NO_CELL  # the anchor that could not be paid for
 	var from := _drag_cell if _drag_cell != NO_CELL else cell

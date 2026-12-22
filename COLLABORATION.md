@@ -1,22 +1,22 @@
 # Working together
 
-How an agent works one ticket, from claim to merge. The shared rules (git, tests, GDScript) are in [AGENTS.md](AGENTS.md). Dispatch, routing, quota and review dispatch are the coordinator's job, in [docs/coordinator.md](docs/coordinator.md).
+How an agent works one ticket, from claim to merge. The shared rules (git, tests, GDScript, verification) are in [AGENTS.md](AGENTS.md). Dispatch, routing, quota and review dispatch are the coordinator's job, in [docs/coordinator.md](docs/coordinator.md).
 
 ## Responsibilities
 
 | Owner | Scope |
 | --- | --- |
-| Claude | Gameplay, simulation, power, production, logistics, AI, save/load, co-op, docs, and ticket refinement |
-| Gemini | UI, HUD, menus, accessibility, camera, VFX, audio, catalogs, and Godot visual hookups |
-| Codex | Blender assets, rigs, animations, LODs, asset shaders, cinematics, and art direction |
+| Claude | Everything except the rows below: gameplay, simulation, UI, HUD, camera, VFX, audio, save/load, co-op, docs, and ticket refinement |
+| Codex | 3D models, rigs, animations, LODs, and their asset shaders |
+| Gemini | Mockup images |
 
-For shared assets, Codex supplies the asset and import settings, Gemini wires visual nodes and playback, and Claude wires simulation and persistence. Agree on shared file edits in the issue so each PR can merge independently.
+For shared assets, Codex supplies the asset and import settings, and Claude wires visual nodes, playback, simulation and persistence. Agree on shared file edits in the issue so each PR can merge independently.
 
 ## Story shape
 
 One independently testable player outcome, about three listed files, at most three concrete acceptance bullets with one `check()` each in a single test function, and an evidence level. Asset creation and its runtime use are separate tickets so each can be verified on its own.
 
-**Test policy:** lock simulation, saves, and player progression; never iterating art (no pixel/RGB/shader-string/vertex-normal assertions). Verify the look with screenshots. Tests run in 3 tiers via `-- tier=core|features|art|all`. `core` and `features` run in parallel on every PR; `art` runs on `main` and on asset/shader PRs.
+**Test policy:** lock simulation, saves, and player progression; never iterating art (no pixel/RGB/shader-string/vertex-normal assertions). Verify the look with screenshots. Tests run in 3 tiers via `-- tier=core|features|art|all`. `core` and `features` (split in two shards) run in parallel on every PR; `art` runs on `main` and on asset/shader PRs.
 
 ## Start a session
 
@@ -39,12 +39,12 @@ The repository is public, so free GitHub Actions (`ubuntu-latest`) does the para
 - **`repo-hygiene.yml`**: Conventional Commit PR titles, no committed `tmp_*.png*` / `__pycache__/` / `*.pyc`, `tools/*.ps1` parse and analyzer checks, and a warning for open issues without routing labels.
 - **`changelog.yml`** keeps one rolling `chore/changelog` PR with `## Unreleased`; **`release.yml`** (`release-please`) stays manual until a playable MVP.
 
-Use `powershell -NoProfile -File tools/local-compute.ps1` only to playtest, measure #283 hardware FPS, sign off visuals, or reproduce a CI failure. It routes jobs into lanes within a dynamic 80% CPU/RAM cap: **`fast`** (1 slot: Blender exports and standalone `--import`), **`general`** (2 slots: tests and screenshots), **`soak`** (1 low-priority slot: `playtest_sim mode=spire`), and **`exclusive`** (`-Exclusive` or `perf_report.tscn`: drains every lane for clean FPS numbers). Output streams to `%LOCALAPPDATA%\planet-colony-survivor\logs\`.
+Never run the full suite or a whole tier locally: CI runs both on every push. Use `powershell -NoProfile -File tools/local-compute.ps1` only for the affected test areas, captures, playtests, #283 hardware FPS, or to reproduce a CI failure. It routes jobs into lanes within a dynamic 80% CPU/RAM cap: **`fast`** (1 slot: Blender exports and standalone `--import`), **`general`** (2 slots: tests and screenshots), **`soak`** (1 low-priority slot: `playtest_sim mode=spire`), and **`exclusive`** (`-Exclusive` or `perf_report.tscn`: drains every lane for clean FPS numbers). Output streams to `%LOCALAPPDATA%\planet-colony-survivor\logs\`.
 
 ```powershell
 powershell -NoProfile -File tools/local-compute.ps1 -Status -Tail 20
 powershell -NoProfile -File tools/local-compute.ps1 -Label "import" -Exe godot -ArgList "--headless --path . --import"
-powershell -NoProfile -File tools/local-compute.ps1 -Label "#N tests" -ImportFirst -Exe godot -ArgList "--headless --path . res://tests/test_runner.tscn --fixed-fps 60"
+powershell -NoProfile -File tools/local-compute.ps1 -Label "#N tests" -ImportFirst -Exe godot -ArgList "--headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- area=power,drill"
 powershell -NoProfile -File tools/local-compute.ps1 -Label "#N capture" -ImportFirst -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- out=tmp.png seed=42 zooms=1.25 clean=both"
 powershell -NoProfile -File tools/local-compute.ps1 -Label "#283 perf" -Exclusive -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/perf_report.tscn -- seed=42"
 ```
@@ -61,12 +61,14 @@ powershell -NoProfile -File tools/local-compute.ps1 -Label "#283 perf" -Exclusiv
 | `UI` | One labeled Before and After capture of the affected HUD/screen only. |
 | `visual` | Focused labeled Before and After of the affected asset, surface, or view (`seed=42`, one zoom and region unless the ticket names more). |
 
-If the ticket names no level, use `logic` for invisible changes and `visual` for visible ones. Use the base revision for Before and the PR revision for After, with matching settings and reproduction steps. Use a rendered Godot window, because headless mode produces no screenshots. Inspect the images you describe and check they render in the PR. Embed the evidence in the PR and the linked issue before review. If captures are blocked, keep the PR in draft, record the blocker, and finish the pair before marking it ready.
+If the ticket names no level, use `logic` for invisible changes and `visual` for visible ones. Use the base revision for Before and the PR revision for After, with matching settings and reproduction steps. Use a rendered Godot window, because headless mode produces no screenshots. Inspect the images you describe and check they render in the PR. Name the commit you captured at. Captures stay valid after later commits or merges from `main` that don't change what they show. Embed the evidence in the PR and the linked issue before review. If captures are blocked, keep the PR in draft, record the blocker, and finish the pair before marking it ready.
 
 ## Review and merge
 
 - The author opens the PR and stops. A separate reviewer (spawned by the coordinator, see [docs/coordinator.md](docs/coordinator.md#review-dispatch)) checks the diff, acceptance, evidence, and mergeability against rules read from `origin/main`. For images it starts with the UI After or the visual After (at 1.25× when the ticket asks for several zooms) and opens others only if needed.
-- The reviewer can reuse the author's passing CI run when it names the tested head and the `main` changes since then touch none of the PR's files. Otherwise it reruns CI (`workflow_dispatch` or "Update branch") before using a local Godot slot.
+- Review starts as soon as the PR is ready, while CI runs. Auto-merge waits for the required checks, so the reviewer doesn't wait for or rerun them.
+- **Only these block:** a code bug shown by a failing test, command output or an exact code path; an unmet acceptance bullet; required evidence that is missing or misleading; a merge conflict. Wording, typos, PR text and capture commits that don't mislead are listed as notes under an approval, and the coordinator fixes them.
+- A branch that is only behind `main` is fine. Merge `main` in only to resolve a conflict or when the PR needs a change from it.
 - The reviewer posts one comment whose **first line** is either `APPROVED @ <full or short head sha>` or `CHANGES NEEDED`, with reasons below it. The approval turns the required `review-approved` check green. Only merges from `main` may follow the approved commit; any other new commit needs a new review.
 - Every PR has squash auto-merge on (`gh pr merge --squash --auto --delete-branch`), so it merges once `conventional-pr`, `tests (core)`, `tests (features)` and `review-approved` are green. After merge, remove `status:review` and the ticket worktree.
 - If evidence or checks cannot be verified, the PR stays open. Approval does not replace the owner's mockup gate.
