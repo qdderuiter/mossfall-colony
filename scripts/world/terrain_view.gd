@@ -12,6 +12,9 @@ const RENDER_LAYER_MASK := 1 << (RENDER_LAYER - 1)
 const CHUNK_CELLS := 32  # cells per chunk side
 const SUBDIV := 2  # vertices per cell side; relief is baked per cell so more would add nothing
 const DEPTH_CELLS := 6.0  # water this many cells from land counts as fully deep
+## Cells: farther than the jungle edge feather in terrain3d.gdshader samples (3.8 of taps, 2.8 of noise warp, 1 of
+## warp and filtering), with slack.
+const JUNGLE_REACH := 10
 # Relief in metres. Rolling hills come from noise, highlands and jungle sit higher, ponds are
 # sunk below the shore so they get banks.
 const HILL_SEED := 777
@@ -76,6 +79,7 @@ func setup(gen: WorldGen) -> void:
 	_gen = gen
 	var land_img := _land_weights(gen)
 	var water_img := _water_data(gen)
+	_mark_jungle_reach(water_img, land_img)
 	_height_img = _height_map(gen, land_img, water_img)
 	_deposit_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
 	for c in gen.deposits:
@@ -97,6 +101,8 @@ func setup(gen: WorldGen) -> void:
 	material.set_shader_parameter("range_tex", _range_tex)
 	material.set_shader_parameter("map_cells", float(WorldGen.SIZE))
 	material.set_shader_parameter("cell_m", Space.CELL_M)
+	material.set_shader_parameter("detail_tex", MeadowDetail.texture())
+	material.set_shader_parameter("detail_cells", MeadowDetail.TILE_CELLS)
 	var n := WorldGen.SIZE / CHUNK_CELLS
 	for cy in n:
 		for cx in n:
@@ -324,7 +330,40 @@ func _land_weights(gen: WorldGen) -> Image:
 	return img
 
 
-## R water mask, G depth (distance from land), B lake vs ocean.
+## Writes the water image's alpha: 1 where any jungle weight lies within JUNGLE_REACH cells (a square), else 0.
+## terrain3d.gdshader only runs its costly jungle edge feather there; everywhere else it would change nothing.
+static func _mark_jungle_reach(water: Image, land: Image) -> void:
+	var n := land.get_width()
+	var jungle := PackedByteArray()
+	jungle.resize(n * n)
+	for y in n:
+		for x in n:
+			jungle[y * n + x] = 1 if land.get_pixel(x, y).g > 0.0 else 0
+	var reach := _dilate(_dilate(jungle, n, 1, n), n, n, 1)  # along the rows, then along the columns
+	for y in n:
+		for x in n:
+			var data := water.get_pixel(x, y)
+			data.a = reach[y * n + x]
+			water.set_pixel(x, y, data)
+
+
+## Sets every cell of an n*n mask that has a set cell within JUNGLE_REACH along one axis: `step` is the index
+## distance between neighbours on that axis, `line_step` the distance between the starts of its lines.
+static func _dilate(src: PackedByteArray, n: int, step: int, line_step: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(src.size())
+	for line in n:
+		for direction: int in [1, -1]:
+			var left := 0  # cells the last set cell still reaches
+			for i in n:
+				var at := line * line_step + (i if direction > 0 else n - 1 - i) * step
+				left = JUNGLE_REACH + 1 if src[at] > 0 else left - 1
+				if left > 0:
+					out[at] = 1
+	return out
+
+
+## R water mask, G depth (distance from land), B lake vs ocean, A jungle nearby (set by _mark_jungle_reach).
 func _water_data(gen: WorldGen) -> Image:
 	var n := WorldGen.SIZE
 	var dist := PackedFloat32Array()

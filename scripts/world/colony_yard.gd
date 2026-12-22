@@ -2,8 +2,8 @@ class_name ColonyYard
 extends Node3D
 ## One shared worn-soil yard under all buildings, drawn as a few Decals on the terrain. A low-res
 ## mask is built per 12-cell tile from the footprints (soft union of distance falloffs, wobbled by
-## noise so close buildings share one yard); the decal texture adds an irregular feathered rim with
-## grassy recesses and sparse grit. Deterministic from footprints + world seed, so demolishing,
+## noise so close buildings share one yard); the decal texture adds a ragged rim with grassy recesses,
+## mottled earth and pebbles. Deterministic from footprints + world seed, so demolishing,
 ## rebuilding and loading give the same result. Decals only paint terrain chunks (render layer
 ## TerrainView.RENDER_LAYER), never models, deposits, plants or colonists, and never water cells.
 ## Dirty tiles are drawn on WorkerThreadPool threads from a snapshot of the footprints and trails (#616: placing a
@@ -13,7 +13,7 @@ const NODE_NAME := "ColonyYard"
 const TILE_CELLS := 12  # cells per decal tile side
 const PAD_CELLS := 3  # mask margin around a tile so neighbours blend; at least REACH_OUT + wobble
 const MASK_PPC := 4  # mask pixels per cell
-const TEX_PPC := 24  # decal texture pixels per cell
+const TEX_PPC := 32  # decal texture pixels per cell: 4.6 cm, so a small pebble still spans two
 const REACH_IN := 0.15  # soil is solid this far (cells) from a footprint
 const REACH_OUT := 0.90  # and fades to nothing at this distance
 const DIST_WOBBLE := 0.30  # cells; noise added to the distance so the yard has bays and lobes
@@ -22,15 +22,23 @@ const EDGE_NOISE := 0.32  # how far (in mask units) rim noise moves the soil edg
 const EDGE_FREQ := 1.3  # rim noise frequency (per cell)
 const RECESS_FREQ := 0.45  # low-frequency grassy recess noise (per cell)
 const RECESS_AMOUNT := 0.35
-const EDGE_LO := 0.38  # mask value where soil starts to show
-const EDGE_HI := 0.68  # and where it is fully opaque
-const MAX_ALPHA := 0.88  # densest soil still lets a little grass through
-const DIRT_DARK := Color(0.49, 0.36, 0.22)  # warm packed earth
-const DIRT_LIGHT := Color(0.62, 0.47, 0.30)  # drier packed dirt
+const FRAY_NOISE := 0.3  # extra rim noise (mask units) that tears the edge into small tongues
+const FRAY_FREQ := 5.0  # its frequency (per cell)
+const EDGE_LO := 0.42  # mask value where soil starts to show
+const EDGE_HI := 0.62  # and where it is fully opaque
+const MAX_ALPHA := 0.92  # densest soil still lets a little grass through
+const DIRT_DARK := Color(0.42, 0.29, 0.18)  # warm packed earth
+const DIRT_LIGHT := Color(0.67, 0.51, 0.33)  # drier packed dirt
 const TONE_FREQ := 2.1  # dirt tone noise (per cell)
-const GRIT_CHANCE := 0.007  # share of soil pixels that carry a pebble
-const GRIT_LIGHT := Color(0.68, 0.60, 0.48)
-const GRIT_DARK := Color(0.36, 0.28, 0.20)
+const MOTTLE_FREQ := 7.0  # finer blotches on top of it (per cell)
+const GRIT_CHANCE := 0.09  # share of soil pixels nudged lighter or darker, the grain of the earth
+const GRIT_SHIFT := 0.14
+const PEBBLE_GRID := 0.2  # cells per side of a square that holds at most one pebble
+const PEBBLE_CHANCE := 0.34  # share of those squares that do
+const PEBBLE_RADIUS := Vector2(0.026, 0.07)  # cells; most are small
+const PEBBLE_COLORS: Array[Color] = [Color(0.74, 0.65, 0.52), Color(0.56, 0.53, 0.50), Color(0.35, 0.26, 0.18)]
+const PEBBLE_RELIEF := 0.28  # brightness swing from the lit top-left to the shaded bottom-right
+const PEBBLE_SHADOW := 0.7  # brightness of the soil in a pebble's shadow
 const TRAIL_RADIUS := 17.0  # cells from the colony centre within which deposits get a trail
 const TRAIL_MAX := 6  # most trails per yard (the crash site counts as one)
 const TRAIL_BUCKET := 5  # deposits in one bucket of this many cells share a trail
@@ -425,21 +433,48 @@ static func _draw_tile(job: Dictionary) -> void:
 			var f := _sample(mask, mask_n, (p - mask_origin) * MASK_PPC - Vector2(0.5, 0.5))
 			if f <= 0.0:
 				continue
-			var rim := noise.get_noise_2d(p.x * EDGE_FREQ + 91.0, p.y * EDGE_FREQ) * EDGE_NOISE
+			var rim := noise.get_noise_2d(p.x * EDGE_FREQ + 91.0, p.y * EDGE_FREQ) * EDGE_NOISE \
+				+ noise.get_noise_2d(p.x * FRAY_FREQ - 11.0, p.y * FRAY_FREQ + 29.0) * FRAY_NOISE
 			var recess := noise.get_noise_2d(p.x * RECESS_FREQ - 57.0, p.y * RECESS_FREQ + 13.0) * RECESS_AMOUNT
 			var a := smoothstep(EDGE_LO, EDGE_HI, f + rim * (1.0 - f) + recess * (1.0 - f)) * MAX_ALPHA
 			if a <= 0.01:
 				continue
-			var tone := clampf(noise.get_noise_2d(p.x * TONE_FREQ + 33.0, p.y * TONE_FREQ - 71.0) * 1.2 + 0.5, 0.0, 1.0)
-			var col := DIRT_DARK.lerp(DIRT_LIGHT, tone).lerp(DIRT_LIGHT, 1.0 - smoothstep(0.5, 1.0, f))
+			var tone := clampf(noise.get_noise_2d(p.x * TONE_FREQ + 33.0, p.y * TONE_FREQ - 71.0) * 1.1
+				+ noise.get_noise_2d(p.x * MOTTLE_FREQ - 3.0, p.y * MOTTLE_FREQ + 57.0) * 0.8 + 0.5, 0.0, 1.0)
+			var col := DIRT_DARK.lerp(DIRT_LIGHT, tone).lerp(DIRT_LIGHT, 0.5 * (1.0 - smoothstep(0.5, 1.0, f)))
 			var g := _hash(Vector2i(floori(p.x * TEX_PPC), floori(p.y * TEX_PPC)))
-			if a > 0.5 and g < GRIT_CHANCE:
-				col = GRIT_LIGHT if g < GRIT_CHANCE * 0.6 else GRIT_DARK
-				a = maxf(a, 0.95)
+			if g < GRIT_CHANCE:
+				col = col.lightened(GRIT_SHIFT) if g < GRIT_CHANCE * 0.5 else col.darkened(GRIT_SHIFT)
+			if a > 0.5:
+				var stone := _pebbled(col, p)
+				if stone != col:
+					col = stone
+					a = maxf(a, 0.95)
 			img.set_pixel(x, y, Color(col.r, col.g, col.b, a))
 			any = true
 	job.img = img
 	job.any = any
+
+
+## `soil` as seen at p (cells) with the pebble of p's grid square: the stone itself, its shadow or the bare soil.
+## The pebble sits far enough inside its square that no neighbour has to be checked.
+static func _pebbled(soil: Color, p: Vector2) -> Color:
+	var square := Vector2i(floori(p.x / PEBBLE_GRID), floori(p.y / PEBBLE_GRID))
+	if _hash(square) >= PEBBLE_CHANCE:
+		return soil
+	var size := _hash(square + Vector2i(17, 0))
+	var radius := lerpf(PEBBLE_RADIUS.x, PEBBLE_RADIUS.y, size * size)
+	var room := PEBBLE_GRID - 2.0 * radius
+	var at := Vector2(_hash(square + Vector2i(0, 31)), _hash(square + Vector2i(43, 7)))
+	var centre := Vector2(square) * PEBBLE_GRID + Vector2.ONE * radius + at * room
+	var q := (p - centre) / radius
+	if q.length_squared() <= 1.0:
+		var color: Color = PEBBLE_COLORS[int(_hash(square + Vector2i(5, 53)) * (PEBBLE_COLORS.size() - 0.01))]
+		var lit := clampf(-(q.x + q.y), -1.0, 1.0) * PEBBLE_RELIEF
+		return color.lightened(lit) if lit > 0.0 else color.darkened(-lit)
+	if (q - Vector2(0.45, 0.55)).length_squared() <= 1.0:
+		return soil * Color(PEBBLE_SHADOW, PEBBLE_SHADOW, PEBBLE_SHADOW)
+	return soil
 
 
 ## Mask value (0..1) of the trail pieces at p: narrow, feathered and broken into worn and grassy stretches.

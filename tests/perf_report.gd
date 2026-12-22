@@ -265,6 +265,7 @@ static func collect(main: Node, frame_ms := -1.0) -> Dictionary:
 	for key: String in MONITORS:
 		mon[key] = Performance.get_monitor(MONITORS[key])
 	out["monitors"] = mon
+	out["shadow_pass"] = _shadow_pass(main.get_viewport().get_viewport_rid())
 	out["total_tree_nodes"] = tree.get_node_count()
 	var multi := {"instances": 0, "multimeshes": 0}
 	var meadow: MeadowScatter = main.get("meadow")
@@ -303,6 +304,14 @@ static func collect(main: Node, frame_ms := -1.0) -> Dictionary:
 		out["yard_tiles"] = views.yard.tile_count()
 		out["yard_decals"] = views.yard.find_children("*", "Decal", true, false).size()
 	return out
+
+
+## What the shadow maps alone drew last frame; the monitors above count all passes together.
+static func _shadow_pass(viewport: RID) -> Dictionary:
+	var info := func(what: RenderingServer.ViewportRenderInfo) -> int:
+		return RenderingServer.viewport_get_render_info(viewport, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, what)
+	return {"triangles": info.call(RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),
+		"draw_calls": info.call(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)}
 
 
 static func count_nodes(root: Node) -> int:
