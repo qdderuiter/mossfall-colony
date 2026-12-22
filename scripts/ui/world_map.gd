@@ -51,6 +51,7 @@ var _press_pos := Vector2.ZERO
 var _press_moved := false
 var _last_mouse := Vector2.ZERO
 var _status_notice := ""
+var _storage_redraw_timer := 0.0
 
 var _sidebar: PanelContainer = null
 var _pin_header: Label = null
@@ -563,7 +564,14 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_open or GameSession.typing:
+	if not is_open:
+		return
+	if world != null:
+		_storage_redraw_timer += delta
+		if _storage_redraw_timer >= 0.25:
+			_storage_redraw_timer = 0.0
+			queue_redraw()
+	if GameSession.typing:
 		return
 	var move := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
@@ -634,6 +642,22 @@ func _draw_pin_icon(pt: Vector2, icon_id: String, p_col: Color, selected: bool) 
 			draw_polyline(diamond, outline, 1.2)
 
 
+## Returns counts of storage fullness badges shown on the world map (used by tests).
+func storage_marker_counts() -> Dictionary:
+	var full := 0
+	var nearly_full := 0
+	if world != null:
+		for b: Building in world.buildings.values():
+			if b == null or not b.is_storage():
+				continue
+			var st := b.status_state()
+			if st == Building.State.STORAGE_FULL:
+				full += 1
+			elif st == Building.State.STORAGE_NEARLY_FULL:
+				nearly_full += 1
+	return {"storage_full": full, "storage_nearly_full": nearly_full}
+
+
 func _draw() -> void:
 	var outer := Rect2(Vector2.ZERO, PANEL_SIZE)
 	draw_rect(outer, BG_COLOR, true)
@@ -660,6 +684,8 @@ func _draw() -> void:
 			draw_texture_rect_region(texture, vis, Rect2(src_x, src_y, src_w, src_h))
 
 	if world != null:
+		var full_pts: Array[Vector2] = []
+		var near_pts: Array[Vector2] = []
 		for b: Building in world.buildings.values():
 			if b == null:
 				continue
@@ -671,6 +697,16 @@ func _draw() -> void:
 				draw_rect(Rect2(pt - Vector2(2.8, 2.8), Vector2(5.6, 5.6)), Minimap.POD_COLOR, true)
 			else:
 				draw_rect(Rect2(pt - Vector2(2.2, 2.2), Vector2(4.4, 4.4)), Minimap.BUILDING_COLOR, true)
+				if b.is_storage():
+					var st := b.status_state()
+					if st == Building.State.STORAGE_FULL:
+						full_pts.append(pt)
+					elif st == Building.State.STORAGE_NEARLY_FULL:
+						near_pts.append(pt)
+		for pt: Vector2 in near_pts:
+			Minimap.draw_storage_badge(self, pt, Building.State.STORAGE_NEARLY_FULL, 4.8)
+		for pt: Vector2 in full_pts:
+			Minimap.draw_storage_badge(self, pt, Building.State.STORAGE_FULL, 5.2)
 
 	for i in pins.size():
 		var pin: Dictionary = pins[i]
