@@ -195,5 +195,13 @@ func _test_shift_paint_save_and_undo() -> void:
 	check(painted_home != tier_colors and _accent_colors(home) == tier_colors,
 		"reset restores the cottage's tier tint on its accent surfaces")
 
+	var cable := world.place_building(Buildings.CABLE, _spot_near(world, Buildings.CABLE, c1 + Vector2i(0, 6)))
+	var said: Array[String] = []
+	p.message.connect(func(text: String) -> void: said.append(text))
+	p.start_painting(swatch_hex)
+	check(p.paint_at(cable.cell) == 0 and p.paint_at(cable.cell, true) == 0 and cable.paint_color == ""
+		and said.has("Power cable can't be painted"),
+		"a power cable is not offered for painting: click and Shift+click say so and leave it unpainted")
+
 	main.queue_free()
 	await get_tree().process_frame

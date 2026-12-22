@@ -817,6 +817,9 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 	var target := world.building_at(cell)
 	if target == null:
 		return 0
+	if not target.can_paint():
+		message.emit("%s can't be painted" % Buildings.def(target.id).name)
+		return 0
 	var next_hex := ModelLoader.normalize_paint_hex(paint_color)
 	var targets: Array[Building] = []
 	if all_of_type:
