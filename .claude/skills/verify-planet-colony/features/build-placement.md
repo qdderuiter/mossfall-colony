@@ -11,14 +11,15 @@ The build dock (B) lists buildings by group; choosing one shows a placement ghos
 
 ## How to get to it (user POV)
 
-- Press B, switch group with Q/E, pick a card with 1-9 (or the arrows), rotate with R, place with Space.
+- Press B, switch group with Q/E, pick a card with 1-9 (or player 1's WASD), rotate with R, place with Space. The dock hint reads `Arrows move`; that is player 2's key set.
 
 ## Driving it with verify.ps1
 
-- **Dock.** `-ShotArgs "seed=42 build_menu=1 build_all=1 tab=make"`. The PNG shows the dock with the Make group focused and the Smelter card selected (`need 3 Rock`). Without `build_all=1` the dock lists only the Gather group (Drill, Shore pump) and `tab=make` changes nothing.
-- **Valid ghost.** `-ShotArgs "seed=42 ghost=smelter"`. The PNG shows a green smelter ghost in front of the player, a tag `Smelter / Rock 15/15  Iron ore 5/5`, and the bottom bar `Placing Smelter  R rotate  Space or click place  X remove  Esc cancel`.
+- **Dock.** `-ShotArgs "seed=42 build_menu=1 build_all=1 tab=make"`. The PNG shows the dock with the Make group focused and the Smelter card selected (`need 3 Rock`). Without `build_all=1` the tabs hold fewer cards (`Gather 2  Make 2  Power 2  Base 4`) and the same args still show the Gather cards (Drill, Shore pump).
+- **Valid ghost.** `-ShotArgs "seed=42 ghost=smelter"`. The PNG shows a green smelter ghost in front of the player, a tag `Smelter / Rock 15/15  Iron ore 5/5`, and the bottom bar `Placing Smelter  R rotate  Space or click place  X remove  Esc cancel` over a `Cost:` line.
 - **Blocked ghost.** `-ShotArgs "seed=42 ghost=smelter ghost_bad=1"`. The ghost is red on a lake and the tag reads `Can't build on water`.
-- **Logic.** `verify.ps1 -Cmd tests -Areas building,build_menu`.
+- **Logic.** `verify.ps1 -Cmd tests -Areas building,build_menu,building_paint`.
+- The dock's `Paint` button (bottom left) is covered only by the `building_paint` area.
 
 ## Gotchas
 
