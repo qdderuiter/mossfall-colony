@@ -140,6 +140,6 @@ spire stands, because chapter 6 opens only after chapter 5.
 - **Suggested fix:** when the cursor is not mouse-aimed, have `ghost_anchor` shift the footprint along `facing`
   so that its near edge, not its middle, is on `target_cell`.
 
-The ten-minute run fails one budget on `main` as of 2026-12-19, without the spire mode: the bonfire card is
-affordable 556 s after it shows up (budget 420 s), because the bot never gathers wood. The first two minutes,
-which the main test runner plays, do not check card budgets.
+Without the spire mode, the bot chops wood after the battery and builds a bonfire (affordable at about
+t = 231 s, 187 s after its card shows up; issue #639). The first two minutes, which the main test runner plays,
+do not check card budgets.
