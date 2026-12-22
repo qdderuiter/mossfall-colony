@@ -888,7 +888,7 @@ func stock_sources(footprint: Array[Vector2i]) -> Array[Inventory]:
 ## "Need 2 more Iron plate" for the first cost item the player and storage are short of at `anchor`,
 ## "" when the building can be paid for.
 func _cost_error(anchor: Vector2i) -> String:
-	return _short_text(Buildings.def(placing_id).cost, _pay_sources(_storages_for(anchor)))
+	return _short_text(Buildings.def(placing_id).cost, stock_sources(Buildings.footprint(placing_id, anchor, placing_rot)))
 
 
 func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
