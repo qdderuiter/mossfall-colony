@@ -72,6 +72,7 @@ var icons := ModelIcons.new()
 var _panel: Control
 var _msg_text := ""
 var _msg_time := 0.0
+var _msg_seconds := TOAST_SECONDS  # how long the current message toast lasts
 var _big_label: Label
 var _big_time := 0.0
 var _signal_shown := false
@@ -684,9 +685,10 @@ func remove_player(p: Player) -> void:
 
 
 ## A short toast near the bottom of the screen.
-func show_message(text: String) -> void:
+func show_message(text: String, seconds := TOAST_SECONDS) -> void:
 	_msg_text = text
-	_msg_time = TOAST_SECONDS
+	_msg_time = seconds
+	_msg_seconds = seconds
 
 
 ## The message toast on screen ("" when none).
@@ -969,7 +971,7 @@ func _draw_toasts(view: Vector2) -> void:
 		_paint_toast(rows, Vector2(x, base - h), players[i].accent_color, fade)
 		row = maxf(row, h + TOAST_GAP)
 	if _msg_time > 0.0 and _msg_text != "":
-		var fade := clampf(minf(_msg_time, TOAST_SECONDS - _msg_time) / TOAST_FADE, 0.0, 1.0)
+		var fade := clampf(minf(_msg_time, _msg_seconds - _msg_time) / TOAST_FADE, 0.0, 1.0)
 		var rows := toast_rows(_msg_text)
 		var h := _toast_height(rows)
 		_paint_toast(rows, Vector2((view.x - _toast_width(rows)) * 0.5, base - row - h), MenuTheme.SUN, fade)
