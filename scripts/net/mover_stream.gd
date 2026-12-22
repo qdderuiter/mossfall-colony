@@ -91,8 +91,7 @@ func _process(delta: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func watch() -> void:
 	var id := multiplayer.get_remote_sender_id()
-	var main := _session.followed_run()
-	if not multiplayer.is_server() or main == null or (main.coop as Coop).remote_index(id) == 0 or _watchers.has(id):
+	if not _session.is_remote_player(id) or _watchers.has(id):
 		return
 	_watchers.append(id)
 	_roster.clear()  # so the next tick sends the roster and every mover
@@ -387,6 +386,8 @@ func _ease(world: World, delta: float) -> void:
 			continue
 		if shown.row[0] == Kind.DRONE and (shown.mover as Drone).hub == null:
 			_give_hub(world, shown)
+		if shown.row[0] == Kind.SETTLER and (shown.mover as Settler).home == null and shown.row[4] != NO_HOME:
+			_house(world, shown.mover as Settler, shown.row[4])  # its habitat was built after the roster came
 		if shown.to.is_finite():
 			shown.age += delta
 			_move(world, shown.mover, shown.from.lerp(shown.to, minf(shown.age / INTERVAL, 1.0)))

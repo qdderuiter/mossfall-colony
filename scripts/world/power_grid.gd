@@ -231,8 +231,52 @@ func _update_net(net: Net, dt: float) -> void:
 			net.ratio = clampf((net.supply * dt + from_battery) / (net.demand * dt), 0.0, 1.0)
 		elif net.stored <= 0.0:
 			net.ratio = clampf(net.supply / net.demand, 0.0, 1.0)  # paused: show what it would be
-	for b in net.batteries:  # spread the charge over the batteries for display
+	_spread_charge(net)
+
+
+## Spreads a network's charge over its batteries for display.
+static func _spread_charge(net: Net) -> void:
+	for b in net.batteries:
 		b.charge = net.stored * b.battery_capacity() / net.capacity
+
+
+## The ratio of a network with no supply, demand or charge.
+static func _empty_ratio(net: Net) -> float:
+	return 1.0 if net.linked else 0.0
+
+
+## What the networks hold, for a co-op client: [a member's anchor cell, supply, demand, stored, ratio] for each one
+## with anything to show. `mirror` gives a network that is left out nothing and `_empty_ratio`.
+func numbers() -> Array:
+	var out := []
+	for net in nets:
+		if [net.supply, net.demand, net.stored, net.ratio] != [0.0, 0.0, 0.0, _empty_ratio(net)]:
+			out.append([net.members[0].cell, net.supply, net.demand, net.stored, net.ratio])
+	return out
+
+
+## A co-op client: takes the host's `numbers` for `buildings` instead of working them out.
+func mirror(buildings: Array, legacy: bool, rows: Array) -> void:
+	legacy_shared_grid = legacy
+	rebuild(buildings)
+	var net_at := {}  # anchor cell -> Net
+	for net in nets:
+		net.ratio = _empty_ratio(net)
+		for b: Building in net.members:
+			net_at[b.cell] = net
+			net.capacity += b.battery_capacity()
+			if b.power_use() > 0.0:
+				net.consumers += 1
+	for row: Array in rows:
+		var net: Net = net_at.get(row[0])
+		if net != null:
+			net.supply = row[1]
+			net.demand = row[2]
+			net.stored = row[3]
+			net.ratio = row[4]
+	for net in nets:
+		_spread_charge(net)
+	_refresh_totals()
 
 
 ## The colony-wide numbers: networks that can run add up, the worst busy network sets `ratio`.
