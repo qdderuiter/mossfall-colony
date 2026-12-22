@@ -1,0 +1,758 @@
+extends "res://tests/features/test_mover_stream.gd"
+## Online co-op soak (#602): this process hosts the spike's typical colony, a second one joins through a relay that
+## delays and drops its packets, and a bot plays on each side. Every MARK_SECONDS both sides hash what the client
+## mirrors, at the same place in the order of the reliable messages, and the hashes must be equal.
+##   godot --headless --max-fps 60 --path . res://tests/net_soak.tscn -- [minutes=60] [rtt=100] [loss=2] [saplings=4]
+## Not --fixed-fps: the delay is real time, so the game must run in real time too. Exits 1 when a check fails.
+
+const SCENE := "res://tests/net_soak.tscn"
+const SOAK_DIR := "user://net_soak"
+const MARK_SECONDS := 10.0  # game seconds between checksums
+const MAX_WIRE_BYTES_PER_SECOND := 10000.0  # host to one client, packet headers included
+const UDP_IP_HEADER_BYTES := 28
+const MAX_END_ERROR_PX := 1.0  # once everything has stopped, as in test_mover_stream
+const END_SETTLE_MS := 3000
+const UPKEEP_SECONDS := 30.0
+const METEOR_SECONDS := 300.0
+const ARRIVAL_SECONDS := 420.0
+const RESIDENTS := 8  # over this many, one leaves again, so the colony stays the typical size
+## Kept growing on the map. The typical colony has none, and each costs about 370 B/s (see docs/plan-online-coop.md).
+const SAPLINGS := 4
+const SAPLING_RADIUS := 12  # cells around the spawn cell they are planted in
+const PROGRESS_MARKS := 6  # a progress line once a game minute
+const SHOWN_DIFFERENCES := 8
+const SPARE_STOCK := 40  # of each building material in the client's bag, so its requests can be paid
+const MATERIALS: Array[String] = ["regolith", "iron_plate", "copper_wire", "wood", "crystal", "coal"]
+
+var _args := {}
+var _is_driver := false  # the client's node under the root, which outlives the change to the joined run
+var _relay: Relay
+var _probe: Probe
+
+
+## A UDP relay between the client and the host, on its own thread so that the games' frames don't add to the delay.
+class Relay extends RefCounted:
+	const POLL_USEC := 1000
+	const LOOPBACK_IP := "127.0.0.1"
+
+	var port := 0  # where the client connects
+	var down_bytes := 0  # host to client, payload of every packet the host sent
+	var down_packets := 0
+	var down_dropped := 0
+	var up_packets := 0
+	var up_dropped := 0
+	var first_down_ms := 0
+	var last_down_ms := 0
+	var _front := PacketPeerUDP.new()  # the client's side
+	var _back := PacketPeerUDP.new()  # the host's side
+	var _down: Array = []  # [due at msec, packet], oldest first
+	var _up: Array = []
+	var _delay_ms := 0.0  # one way
+	var _loss := 0.0  # share of packets dropped, each way
+	var _dice := RandomNumberGenerator.new()
+	var _thread := Thread.new()
+	var _running := true
+	var _client_ip := ""
+	var _client_port := 0
+
+	func start(host_port: int, rtt_ms: float, loss: float) -> Error:
+		_delay_ms = rtt_ms / 2.0
+		_loss = loss
+		_dice.seed = 602
+		var err := _front.bind(0, LOOPBACK_IP)
+		if err == OK:
+			err = _back.connect_to_host(LOOPBACK_IP, host_port)
+		if err == OK:
+			port = _front.get_local_port()
+			err = _thread.start(_run)
+		return err
+
+	func stop() -> void:
+		_running = false
+		if _thread.is_started():
+			_thread.wait_to_finish()
+
+	func _run() -> void:
+		while _running:
+			var now := Time.get_ticks_msec()
+			while _front.get_available_packet_count() > 0:
+				var packet := _front.get_packet()
+				_client_ip = _front.get_packet_ip()
+				_client_port = _front.get_packet_port()
+				up_packets += 1
+				if _dice.randf() < _loss:
+					up_dropped += 1
+				else:
+					_up.append([now + _delay_ms, packet])
+			while _back.get_available_packet_count() > 0:
+				var packet := _back.get_packet()
+				down_packets += 1
+				down_bytes += packet.size()
+				first_down_ms = now if first_down_ms == 0 else first_down_ms
+				last_down_ms = now
+				if _dice.randf() < _loss:
+					down_dropped += 1
+				else:
+					_down.append([now + _delay_ms, packet])
+			while not _up.is_empty() and _up[0][0] <= now:
+				_back.put_packet(_up.pop_front()[1])
+			while not _down.is_empty() and _down[0][0] <= now:
+				_front.set_dest_address(_client_ip, _client_port)
+				_front.put_packet(_down.pop_front()[1])
+			OS.delay_usec(POLL_USEC)
+
+
+## The soak's own messages. It sits under NetSession on both sides, so a `mark` arrives after every reliable state
+## message the host sent before it, and before every one it sends after.
+class Probe extends Node:
+	const KEPT_MARKS := 3  # states the client keeps to explain a mismatch
+
+	var soak: Node  # this file's script, on either side
+	var is_ready := false  # host: the client is in the run
+	var answers := {}  # host: mark -> [section -> hash, round trip ms, movers or {}]
+	var explained := {}  # host: mark -> the client's sections
+	var finished := false  # client: the host is done
+	var _kept := {}  # client: mark -> section -> value
+
+	## Every node has had its _process. Between a build and the World's own, the power numbers are still zero.
+	signal frame_ended
+
+	func _init() -> void:
+		name = "Soak"
+		process_priority = 1000  # after the run's nodes
+
+	func _process(_delta: float) -> void:
+		frame_ended.emit()
+
+	@rpc("any_peer", "call_remote", "reliable")
+	func joined() -> void:
+		is_ready = true
+
+	@rpc("authority", "call_remote", "reliable")
+	func mark(number: int, is_last: bool) -> void:
+		var main := NetSession.of(get_tree()).followed_run()
+		var state: Dictionary = soak.state_of(main)
+		_kept[number] = state
+		_kept.erase(number - KEPT_MARKS)
+		var link := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(1)
+		var movers: Dictionary = soak.NET_CLIENT.Movers.of(main) if is_last else {}
+		summed.rpc_id(1, number, soak.hashes(state), link.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME), movers)
+
+	@rpc("any_peer", "call_remote", "reliable")
+	func summed(number: int, sums: Dictionary, rtt_ms: float, movers: Dictionary) -> void:
+		answers[number] = [sums, rtt_ms, movers]
+
+	@rpc("authority", "call_remote", "reliable")
+	func explain(number: int) -> void:
+		explanation.rpc_id(1, number, _kept.get(number, {}))
+
+	@rpc("any_peer", "call_remote", "reliable")
+	func explanation(number: int, state: Dictionary) -> void:
+		explained[number] = state
+
+	@rpc("authority", "call_remote", "reliable")
+	func finish() -> void:
+		finished = true
+
+
+## Plays one colonist: walks to a cell, holds the use key when it is a deposit, then picks the next thing to do.
+class Bot extends RefCounted:
+	const SEGMENT_MS := 5000  # real time: game time stands still while paused
+	const ARRIVED_PX := 24.0
+	const MINING_PX := 100.0
+	const ROAM_CELLS := 14  # from the spawn cell, so the colony stays in reach
+
+	var main: Node
+	var me: Player
+	var chores: Array[Callable] = []  # each gets this bot
+	var done := {}  # what it did -> how often
+	var target := Vector2i.ZERO
+	var is_mining := false
+	var on_arrival := Callable()
+	var _dice := RandomNumberGenerator.new()
+	var _next_ms := 0
+	var _turn := 0
+
+	func _init(p_main: Node, p_me: Player, seed_value: int) -> void:
+		main = p_main
+		me = p_me
+		_dice.seed = seed_value
+		target = (main.world as World).gen.spawn_cell
+
+	func roll(count: int) -> int:
+		return _dice.randi_range(0, count - 1)
+
+	func note(what: String) -> void:
+		done[what] = int(done.get(what, 0)) + 1
+
+	## One physics tick of play.
+	func tick() -> void:
+		var world: World = main.world
+		# The dawn card and the like would swallow the keys, and nobody is here to close them.
+		GameSession.menu_open = false
+		GameSession.typing = false
+		GameSession.map_open = false
+		if Time.get_ticks_msec() >= _next_ms:
+			_next_segment(world)
+		var to := world.center_of(target) - me.global_position
+		var frame := PlayerInput.new()
+		if to.length() > ARRIVED_PX:
+			frame.direction = to.normalized()
+		if is_mining and to.length() <= MINING_PX:
+			frame.held.append("use")
+		if on_arrival.is_valid() and to.length() <= MINING_PX:
+			on_arrival.call()
+			on_arrival = Callable()
+		me.inject_input(frame)
+
+	func _next_segment(world: World) -> void:
+		_next_ms = Time.get_ticks_msec() + SEGMENT_MS
+		on_arrival = Callable()
+		is_mining = false
+		_turn += 1
+		var spawn := world.gen.spawn_cell
+		var roam := spawn + Vector2i(roll(ROAM_CELLS * 2) - ROAM_CELLS, roll(ROAM_CELLS * 2) - ROAM_CELLS)
+		if _turn % 3 == 0:
+			var nearest := Vector2i.MAX
+			for c: Vector2i in world.gen.deposits:
+				if c.distance_squared_to(roam) < nearest.distance_squared_to(roam):
+					nearest = c
+			target = nearest
+			is_mining = true
+			note("mine")
+		else:
+			target = roam
+			note("walk")
+		if not chores.is_empty():
+			chores[roll(chores.size())].call(self)
+
+
+func _ready() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		_args[arg.get_slice("=", 0)] = arg.trim_prefix(arg.get_slice("=", 0) + "=")
+	SaveSystem.dir = TEST_SAVE_DIR  # never the real saves
+	DirAccess.make_dir_recursive_absolute(TEST_SAVE_DIR)
+	GameSettings.path = TEST_SAVE_DIR + "/settings_soak_%s.cfg" % _args.get("role", "host")
+	PowerGrid.new_world_legacy = true  # the typical colony is built without power poles, as in the stream tests
+	if _is_driver:
+		await _play_client()
+	elif _args.get("role", "") == "client":
+		var driver: Node = (get_script() as GDScript).new()
+		driver._is_driver = true
+		get_tree().root.add_child.call_deferred(driver)
+	else:
+		await _soak()
+
+
+# --- Host ---------------------------------------------------------------------
+
+func _soak() -> void:
+	var minutes := float(_args.get("minutes", 60))
+	var rtt := float(_args.get("rtt", 100))
+	var loss := float(_args.get("loss", 2)) / 100.0
+	var errors: Logger = preload("res://tests/test_runner.gd").ScriptErrorLog.new()
+	OS.add_logger(errors)
+	print("Soak: %.0f game minutes, typical colony, %.0f ms round trip added, %.0f%% packet loss" % [minutes, rtt, loss * 100])
+	var main := await _typical_run()
+	var session := NetSession.of(get_tree())
+	_probe = Probe.new()
+	_probe.soak = self
+	session.add_child(_probe)
+	GameClock.set_speed_index(1)
+	_relay = Relay.new()
+	if session.host_run(main, 0, LOOPBACK) != OK or _relay.start(session.bound_port(), rtt, loss) != OK:
+		check(false, "the host or the relay could not open a port")
+		await _quit(main)
+		return
+	var asked_at := Time.get_ticks_msec()
+	var log_path := _start_client(minutes)
+	await _until(func() -> bool: return _probe.is_ready)
+	if not _probe.is_ready:
+		check(false, "the client did not join")
+		print(FileAccess.get_file_as_string(log_path))
+		await _quit(main)
+		return
+	print("  client in the run %.1f s after it was started" % ((Time.get_ticks_msec() - asked_at) / 1000.0))
+	await _play_marks(main, minutes * 60.0)
+	_probe.finish.rpc()
+	await _until(func() -> bool: return not OS.is_process_running(_pids.back()))
+	var client_log := FileAccess.get_file_as_string(log_path)
+	var host_errors: Array = errors.found
+	for error: String in host_errors:
+		print("  host script error at ", error)
+	print("  client log:\n", client_log)
+	check(host_errors.is_empty() and not client_log.is_empty() and not client_log.contains("SCRIPT ERROR"),
+		"the run logs no SCRIPT ERROR on either side")
+	await _quit(main)
+
+
+func _quit(main: Node) -> void:
+	if _relay != null:
+		_relay.stop()
+	await _end_run(main)
+	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
+	get_tree().quit(1 if failures else 0)
+
+
+## Starts the client with a user folder of its own; returns its log file.
+func _start_client(minutes: float) -> String:
+	var dir := ProjectSettings.globalize_path(SOAK_DIR)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var log_path := dir.path_join("client.log")
+	var args: Array[String] = ["--headless", "--max-fps", "60", "--path", ProjectSettings.globalize_path("res://"),
+		"--log-file", log_path, SCENE, "--", "role=client", "port=%d" % _relay.port, "minutes=%f" % minutes]
+	var home := "APPDATA" if OS.get_name() == "Windows" else "XDG_DATA_HOME"
+	var own := OS.get_environment(home)
+	OS.set_environment(home, dir)
+	_pids.append(OS.create_process(OS.get_executable_path(), args))
+	if own.is_empty():
+		OS.unset_environment(home)
+	else:
+		OS.set_environment(home, own)
+	return log_path
+
+
+## Plays `seconds` of game time, takes a checksum every MARK_SECONDS and one more once everything has stopped.
+func _play_marks(main: Node, seconds: float) -> void:
+	var world: World = main.world
+	var bot := Bot.new(main, main.coop.player(1), 1)
+	bot.chores = [_host_build, _host_demolish, _host_upgrade, _host_drop, _host_pause]
+	var tick := bot.tick
+	get_tree().physics_frame.connect(tick)
+	var start := GameClock.elapsed
+	var next_upkeep := start
+	var next_meteor := start + METEOR_SECONDS / 2.0
+	var next_arrival := start + ARRIVAL_SECONDS / 2.0
+	var unanswered := {}  # mark -> the host's section -> value
+	var seen := {}  # checksum -> true: how often the mirrored state changed between marks
+	var mismatched: Array[int] = []
+	var round_trips: Array[float] = []
+	var meteors := 0
+	var number := 0
+	var next_mark := start + MARK_SECONDS
+	while GameClock.elapsed - start < seconds and OS.is_process_running(_pids.back()) and not multiplayer.get_peers().is_empty():
+		await _probe.frame_ended
+		if GameClock.elapsed >= next_upkeep:
+			next_upkeep += UPKEEP_SECONDS
+			_upkeep(main)
+		if GameClock.elapsed >= next_meteor:
+			next_meteor += METEOR_SECONDS
+			meteors += 1
+			world.spawn_meteor(meteors)
+		if GameClock.elapsed >= next_arrival:
+			next_arrival += ARRIVAL_SECONDS
+			world.colony._next_arrival_day = GameClock.day_number()
+			world.colony.arrive()
+		if GameClock.elapsed >= next_mark:
+			next_mark += MARK_SECONDS
+			number += 1
+			unanswered[number] = _mark(main, number, false)
+			seen[hashes(unanswered[number])] = true
+		for answered: int in _probe.answers.keys():
+			if unanswered.has(answered):
+				await _compare(main, answered, unanswered[answered], start, mismatched, round_trips)
+				unanswered.erase(answered)
+	var played := GameClock.elapsed - start
+	var was_connected := not multiplayer.get_peers().is_empty()
+	get_tree().physics_frame.disconnect(tick)
+	GameClock.set_speed_index(0)
+	await _settle()
+	await _probe.frame_ended
+	number += 1
+	unanswered[number] = _mark(main, number, true)
+	await _until(func() -> bool: return _probe.answers.has(number) or not OS.is_process_running(_pids.back()))
+	var theirs: Dictionary = (_probe.answers.get(number, [{}, 0.0, {}]) as Array)[2]
+	for answered: int in unanswered:
+		if _probe.answers.has(answered):
+			await _compare(main, answered, unanswered[answered], start, mismatched, round_trips)
+		else:
+			mismatched.append(answered)  # no answer is no match
+	round_trips.sort()
+	var median: float = 0.0 if round_trips.is_empty() else round_trips[round_trips.size() / 2]
+	_report(bot, meteors, seen.size(), round_trips)
+	check(was_connected and played >= seconds and number >= int(seconds / MARK_SECONDS) and mismatched.is_empty(),
+		"%.1f game minutes with %.0f ms median round trip and %d of %d packets to the client dropped: %d checksums, one every %.0f s, %d do not match %s"
+		% [played / 60.0, median, _relay.down_dropped, _relay.down_packets, number, MARK_SECONDS, mismatched.size(), mismatched.slice(0, SHOWN_DIFFERENCES)])
+	var worst := _worst(NET_CLIENT.Movers.of(main), theirs)
+	check(worst <= MAX_END_ERROR_PX, "once everything stops, every player, drone, settler and animal is within %.2f px on the client" % worst)
+	var wire_seconds := _wire_seconds()
+	var wire := _wire_bytes_per_second()
+	check(wire <= MAX_WIRE_BYTES_PER_SECOND,
+		"the host sends the client %.2f kB/s on average over %.0f s (%.2f kB/s without UDP/IP headers, %.1f packets a second), at most %.0f kB/s"
+		% [wire / 1000.0, wire_seconds, _relay.down_bytes / wire_seconds / 1000.0, _relay.down_packets / wire_seconds, MAX_WIRE_BYTES_PER_SECOND / 1000.0])
+
+
+func _report(bot: Bot, meteors: int, states: int, round_trips: Array[float]) -> void:
+	print("  host bot: %s; %d meteors; the mirrored state differed between marks %d times" % [bot.done, meteors, states])
+	if not round_trips.is_empty():
+		print("  round trip on the client: %.0f to %.0f ms; client to host: %d of %d packets dropped"
+			% [round_trips.front(), round_trips.back(), _relay.up_dropped, _relay.up_packets])
+
+
+func _wire_seconds() -> float:
+	return maxf((_relay.last_down_ms - _relay.first_down_ms) / 1000.0, 1.0)
+
+
+## Host to client on average since it connected, every packet the host sent with its UDP/IP headers.
+func _wire_bytes_per_second() -> float:
+	return (_relay.down_bytes + _relay.down_packets * UDP_IP_HEADER_BYTES) / _wire_seconds()
+
+
+## Sends what the streams still have to send, then the mark; returns the host's state at that point.
+func _mark(main: Node, number: int, is_last: bool) -> Dictionary:
+	var session := NetSession.of(get_tree())
+	for peer in multiplayer.get_peers():
+		session.movers._send(main)
+		session.buildings._process(0.0)  # a changed clock
+		session.buildings._send_state(peer, session.buildings._update(main.world))
+		session.sections._send_changes(main)
+		session.events._note_growth(WorldEvents.GROWTH_INTERVAL)
+		session.events._send_cells()
+		session.events._send_drop_changes()
+		session.events._send_fall_change()
+		_probe.mark.rpc_id(peer, number, is_last)
+	return state_of(main)
+
+
+func _compare(main: Node, number: int, mine: Dictionary, start: float, mismatched: Array[int], round_trips: Array[float]) -> void:
+	var answer: Array = _probe.answers[number]
+	_probe.answers.erase(number)
+	round_trips.append(answer[1])
+	var own := hashes(mine)
+	var sums: Dictionary = answer[0]
+	var wrong := own.keys().filter(func(section: String) -> bool: return sums.get(section) != own[section])
+	if wrong.is_empty():
+		if number % PROGRESS_MARKS == 0:
+			print("  mark %d at %.0f s: %s match, %d buildings, %.2f kB/s so far" % [number, number * MARK_SECONDS, str(own).md5_text().left(8),
+				main.world.buildings.size(), _wire_bytes_per_second() / 1000.0])
+		return
+	mismatched.append(number)
+	printerr("  mark %d at %.0f s (game %.0f s): %s differ" % [number, number * MARK_SECONDS, GameClock.elapsed - start, wrong])
+	for peer in multiplayer.get_peers():
+		_probe.explain.rpc_id(peer, number)
+		await _until(func() -> bool: return _probe.explained.has(number))
+	var theirs: Dictionary = _probe.explained.get(number, {})
+	for section: String in wrong:
+		var found: Array[String] = []
+		_differences(mine[section], theirs.get(section), section, found)
+		for line in found.slice(0, SHOWN_DIFFERENCES):
+			printerr("    ", line)
+
+
+func _differences(mine: Variant, theirs: Variant, path: String, found: Array[String]) -> void:
+	if mine is Dictionary and theirs is Dictionary:
+		var keys: Dictionary = (mine as Dictionary).merged(theirs)
+		for key: String in keys:
+			_differences(mine.get(key), theirs.get(key), "%s/%s" % [path, key], found)
+	elif typeof(mine) != typeof(theirs) or mine != theirs:
+		found.append("%s: host %s, client %s" % [path, mine, theirs])
+
+
+func _settle() -> void:
+	var deadline := Time.get_ticks_msec() + END_SETTLE_MS
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+
+
+## Keeps the colony busy and the client's bag stocked for an hour.
+func _upkeep(main: Node) -> void:
+	var world: World = main.world
+	for b: Building in world.buildings.values():
+		if b is BurnerGen:
+			b.deliver("coal", BurnerGen.MAX_FUEL)
+		elif b is Habitat:
+			(b as Habitat).pantry = PANTRY
+		elif b.storage != null and b.id != "crash_pod":
+			b.storage.clear()
+	var guest: Player = main.coop.player(2)
+	if guest == null:  # the client has just dropped
+		return
+	for item in MATERIALS:
+		guest.inventory.add(item, maxi(0, SPARE_STOCK - guest.inventory.count(item)))
+	while world.colony.settlers.size() > RESIDENTS:
+		world.colony.remove_settler(world.colony.settlers.back())
+	_keep_saplings(world)
+
+
+func _keep_saplings(world: World) -> void:
+	var wanted := int(_args.get("saplings", SAPLINGS))
+	for y in range(-SAPLING_RADIUS, SAPLING_RADIUS):
+		for x in range(-SAPLING_RADIUS, SAPLING_RADIUS):
+			var cell := world.gen.spawn_cell + Vector2i(x, y)
+			if world.forestry.saplings.size() >= wanted:
+				return
+			if not world.forestry.saplings.has(cell) and world.placement_error("crate", cell) == "":
+				world.forestry.plant(cell)
+
+
+func _host_build(bot: Bot) -> void:
+	var world: World = bot.main.world
+	var id: String = ["crate", "solar", "battery"][bot.roll(3)]
+	var cell := _spot_near(world, id, world.cell_of(bot.me.global_position))
+	if cell != Vector2i(-1, -1):
+		world.place_building(id, cell)
+		bot.note("build")
+
+
+## Takes one of the kinds the bots add back out, down to the typical colony.
+func _host_demolish(bot: Bot) -> void:
+	var world: World = bot.main.world
+	for id: String in ["crate", "solar", "battery"]:
+		var built: Array = world.buildings.values().filter(func(b: Building) -> bool: return b.id == id)
+		if built.size() > int(TYPICAL[id]):
+			world.remove_building((built.back() as Building).cell)
+			bot.note("demolish")
+
+
+func _host_upgrade(bot: Bot) -> void:
+	var world: World = bot.main.world
+	for b: Building in world.buildings.values():
+		var next: String = Buildings.upgrade_of(b.id).get("to", "")
+		if next != "" and b.id != "crate":
+			world.upgrade_building(b)
+			bot.note("upgrade")
+			return
+
+
+func _host_drop(bot: Bot) -> void:
+	bot.me._spawn_pickup("regolith", bot.me.global_position + Vector2(World.TILE * 3, 0))
+	bot.note("drop")
+
+
+func _host_pause(bot: Bot) -> void:
+	if bot.roll(4) != 0:
+		return
+	GameClock.pause_by_player(true, bot.me.colonist_name)
+	get_tree().create_timer(1.0).timeout.connect(GameClock.pause_by_player.bind(false, bot.me.colonist_name))
+	bot.note("pause")
+
+
+# --- Client -------------------------------------------------------------------
+
+func _play_client() -> void:
+	var session := NetSession.of(get_tree())
+	await get_tree().process_frame
+	_probe = Probe.new()
+	_probe.soak = self
+	session.add_child(_probe)
+	var minutes := float(_args.get("minutes", 60))
+	get_tree().create_timer(minutes * 120.0 + 600.0).timeout.connect(get_tree().quit.bind(1))  # if the host died
+	var ended: Array[String] = []
+	session.closed.connect(func(reason: String) -> void: ended.append(reason))
+	var is_in: Array[bool] = []
+	session.joined.connect(func() -> void: is_in.append(true))
+	session.join(LOOPBACK, int(_args.port))
+	while is_in.is_empty() and ended.is_empty():
+		await get_tree().process_frame
+	if not ended.is_empty():
+		print("Could not join: ", ended[0])
+		return get_tree().quit(1)
+	var main := get_tree().current_scene
+	var bot := Bot.new(main, main.coop.player(NET_CLIENT.Panels.SEAT), 2)
+	bot.chores = [_client_build, _client_demolish, _client_bag, _client_machine, _client_settler, _client_claim,
+		_client_paint, _client_colony, _client_pause]
+	var told := {}  # message the host sent this player -> how often
+	bot.me.message.connect(func(text: String) -> void: told[text] = int(told.get(text, 0)) + 1)
+	var tick := bot.tick
+	get_tree().physics_frame.connect(tick)
+	_probe.joined.rpc_id(1)
+	while not _probe.finished and ended.is_empty():
+		await get_tree().process_frame
+	print("client bot: ", bot.done)
+	print("client was told: ", told)
+	if not ended.is_empty():
+		print("Disconnected: ", ended[0])
+	get_tree().physics_frame.disconnect(tick)
+	session.close()
+	get_tree().quit()
+
+
+func _ask_host(bot: Bot, act: Requests.Act, args: Array) -> void:
+	(bot.main.world as World).requests.ask(act, args, bot.me)
+	bot.note(str(Requests.Act.find_key(act)).to_lower())
+
+
+## A building of `kind` picked by the bot, null when there is none.
+func _some(bot: Bot, kind: Callable) -> Building:
+	var found: Array = (bot.main.world as World).buildings.values().filter(kind)
+	return null if found.is_empty() else found[bot.roll(found.size())]
+
+
+## Walks to `b` and calls `then` with it there, unless the host has removed it by then.
+func _visit(bot: Bot, b: Building, then: Callable) -> void:
+	if b == null:
+		return
+	var cell := b.cell
+	var id := b.id
+	bot.target = cell
+	bot.is_mining = false
+	bot.on_arrival = func() -> void:
+		var now := (bot.main.world as World).building_at(cell)
+		if now != null and now.id == id:
+			then.call(now)
+
+
+func _client_build(bot: Bot) -> void:
+	var world: World = bot.main.world
+	var id: String = ["crate", "solar", "battery"][bot.roll(3)]
+	var cell := _spot_near(world, id, world.cell_of(bot.me.global_position))
+	if cell != Vector2i(-1, -1):
+		_ask_host(bot, Requests.Act.PLACE, [id, cell, 0, Player.NO_CELL])
+
+
+func _client_demolish(bot: Bot) -> void:
+	var b := _some(bot, func(it: Building) -> bool: return it.id in ["solar", "battery"])
+	_visit(bot, b, func(there: Building) -> void: _ask_host(bot, Requests.Act.DEMOLISH, [there.cell]))
+	if bot.roll(3) == 0:
+		_ask_host(bot, Requests.Act.UNDO, [])
+
+
+func _client_bag(bot: Bot) -> void:
+	_ask_host(bot, Requests.Act.SORT_BAG, [])
+	var slot: Variant = bot.me.inventory.slots[0]
+	if slot != null:
+		_ask_host(bot, Requests.Act.DRAG_STACK, [0, str(slot.id), bot.me.inventory.slots.size() - 1])
+	var crate := _some(bot, func(it: Building) -> bool: return it.id == "crate")
+	_visit(bot, crate, func(there: Building) -> void:
+		var held: Variant = bot.me.inventory.slots[0]
+		if held != null:
+			_ask_host(bot, Requests.Act.MOVE_STACK, [0, str(held.id), there.cell, false, true, false])
+		_ask_host(bot, Requests.Act.QUICK_STACK, []))
+
+
+func _client_machine(bot: Bot) -> void:
+	var machine := _some(bot, func(it: Building) -> bool: return it is Machine and not (it as Machine).available_recipes().is_empty()) as Machine
+	_visit(bot, machine, func(there: Machine) -> void:
+		var recipes := there.available_recipes()
+		var recipe: String = recipes[bot.roll(recipes.size())]
+		_ask_host(bot, Requests.Act.RECIPE, [there.cell, recipe])
+		_ask_host(bot, Requests.Act.QUEUE, [there.cell, recipe, bot.roll(2) == 0])
+		_ask_host(bot, Requests.Act.PRESS, [there.cell, PlayerInput.to_bits(["load"]), false]))
+
+
+func _client_settler(bot: Bot) -> void:
+	var colony: Colony = (bot.main.world as World).colony
+	if colony.visitor != null:
+		_ask_host(bot, Requests.Act.ACCEPT_VISITOR if bot.roll(2) == 0 else Requests.Act.WAIT_VISITOR, [])
+	if colony.settlers.is_empty():
+		return
+	var id := (bot.main.world as World).requests.settler_id(colony.settlers[bot.roll(colony.settlers.size())])
+	var jobs: Array = Jobs.JOBS.keys()
+	match bot.roll(4):
+		0:
+			_ask_host(bot, Requests.Act.JOB, [id, str(jobs[bot.roll(jobs.size())])])
+		1:
+			_ask_host(bot, Requests.Act.AUTO_JOBS, [bot.roll(2) == 0])
+		2:
+			_ask_host(bot, Requests.Act.RENAME_SETTLER, [id, "Soak %d" % bot.roll(100)])
+		3:
+			var crate := _some(bot, func(it: Building) -> bool: return it.id == "crate")
+			_ask_host(bot, Requests.Act.ROUTE, [id, bot.roll(2) == 0, crate.cell if crate != null else Settler.NO_CELL])
+
+
+func _client_claim(bot: Bot) -> void:
+	var letters := (bot.main.world as World).letters
+	_ask_host(bot, Requests.Act.CLAIM_TASK, [bot.roll(3)])
+	if not letters.delivered.is_empty():
+		var id: String = letters.delivered[bot.roll(letters.delivered.size())]
+		_ask_host(bot, Requests.Act.READ_LETTER, [id])
+		_ask_host(bot, Requests.Act.CLAIM_GIFT, [id])
+
+
+func _client_paint(bot: Bot) -> void:
+	var b := _some(bot, func(it: Building) -> bool: return it.id != "crash_pod")
+	var swatch: String = ModelLoader.PAINT_PALETTE[bot.roll(ModelLoader.PAINT_PALETTE.size())].hex
+	_visit(bot, b, func(there: Building) -> void: _ask_host(bot, Requests.Act.PAINT, [there.cell, swatch, false]))
+
+
+func _client_colony(bot: Bot) -> void:
+	if bot.roll(4) == 0:
+		_ask_host(bot, Requests.Act.IDENTITY, ["Soak %d" % bot.roll(100), bot.roll(3), bot.roll(3)])
+	elif not bot.me.recent_buildings.is_empty():
+		_ask_host(bot, Requests.Act.HOTBAR, [0])
+
+
+func _client_pause(bot: Bot) -> void:
+	if bot.roll(4) != 0:
+		return
+	_ask_host(bot, Requests.Act.PAUSE, [true])
+	get_tree().create_timer(1.0).timeout.connect(_ask_host.bind(bot, Requests.Act.PAUSE, [false]))
+
+
+# --- The checksum -------------------------------------------------------------
+
+## What the client mirrors, section by section, in a form in which equal states read the same. Left out: the running
+## timers and game time, which each side counts for itself, positions and what drones carry, which come over the
+## unreliable mover stream and are compared once everything has stopped, and statistics, which are sent on request.
+func state_of(main: Node) -> Dictionary:
+	var world: World = main.world
+	var session := NetSession.of(get_tree())
+	if session.seat != 0:
+		session.sections._apply_waiting(main)
+	var snapshot := world.snapshot()
+	var movers: Array = NET_CLIENT.Movers.of(main).at.keys()
+	var drops: Array = []
+	for p: Pickup in get_tree().get_nodes_in_group("pickups"):
+		if not p.is_queued_for_deletion():
+			drops.append([p.item_id, p.magnet_target.player_index if is_instance_valid(p.magnet_target) else 0])
+	var records := {}
+	var kept: Dictionary = session.sections._records(main)
+	for key: Array in kept:
+		var section: Dictionary = records.get_or_add(str(key[0]), {})
+		var value: Variant = kept[key]
+		if key[2] in ["seen_items", "caught_fish"]:
+			value = _unordered(value)
+		section["%s/%s" % [key[1], key[2]]] = value
+	var weather: Dictionary = snapshot.weather
+	var forestry: Dictionary = snapshot.forestry
+	var out := {
+		"buildings": NET_CLIENT.Built.of(world),
+		"power": NET_CLIENT.Built.nets(world),
+		"clock": [GameClock.speed_index, GameClock.pause_reason],
+		"movers": _unordered(movers),
+		"pickups": _unordered(drops),
+		"deposits": _unordered(snapshot.deposits),
+		"meteors": _unordered(weather.meteors),
+		"craters": _unordered(weather.craters),
+		"forage": _unordered(snapshot.forage),
+		"finds": _unordered(snapshot.finds),
+		"animals": snapshot.fauna,
+	}
+	for part: String in forestry:
+		out["forestry " + part] = _unordered(forestry[part]) if forestry[part] is Array else forestry[part]
+	for section: String in records:
+		out["records " + section] = records[section]
+	for section: String in out.keys():
+		out[section] = _plain(out[section])
+	return out
+
+
+## Section -> hash of its value.
+func hashes(state: Dictionary) -> Dictionary:
+	var out := {}
+	for section: String in state:
+		out[section] = JSON.stringify(state[section], "", true, true).md5_text()
+	return out
+
+
+## For lists whose order depends on when each entry arrived.
+static func _unordered(list: Array) -> Array:
+	var out := list.duplicate()
+	out.sort_custom(func(a: Variant, b: Variant) -> bool: return var_to_str(_plain(a)) < var_to_str(_plain(b)))
+	return out
+
+
+## A loaded game holds floats where a played one holds ints, and a message keeps either: compare them as floats.
+static func _plain(value: Variant) -> Variant:
+	if value is int:
+		return float(value)
+	if value is StringName:
+		return String(value)
+	if value is Array:
+		return (value as Array).map(_plain)
+	if value is Dictionary:
+		var out := {}
+		for key: Variant in value:
+			out[var_to_str(_plain(key))] = _plain(value[key])
+		return out
+	return value

@@ -252,3 +252,46 @@ That is 3 small, 11 medium and 3 large tickets. The longest chain to a playable 
 | Online pause: your menu stops only you, the pause key stops both | Yes | Yes, as planned | #596 |
 | Random install id stored in the host's save | Yes; it holds nothing personal | Yes, a random id | #599 |
 | Steamworks account, $100 fee, GodotSteam dependency | Decide after #602 and a test on app ID 480 | Yes, plan it for later | #603 |
+
+## 8. Soak test results (#602)
+
+### Two processes on one PC
+
+`tests/net_soak.tscn` hosts the typical colony of section 3 and starts a second game that joins it through a UDP relay. The relay holds every packet 50 ms each way and drops 2% of them, and a bot plays on each side. Every 10 game seconds both sides hash what the client mirrors, at the same place in the order of the reliable messages. It takes a little over an hour, locally or in CI (the "playtest soak sim" workflow with `mode=net`):
+
+```
+godot --headless --max-fps 60 --path . res://tests/net_soak.tscn
+```
+
+Run on 2026-12-22 at `37397127`, on the PC of section 3 with other jobs beside it:
+
+| Measure | Result | Limit |
+|---|---|---|
+| Length | 60.0 game minutes at 1x | |
+| Round trip on the client | 122 ms median (100 ms added plus both games' frames), 113 to 1520 ms | |
+| Packets dropped | 2,103 of 104,628 to the client, 1,902 of 96,800 to the host | |
+| Checksums | 361, none differ | all match |
+| Positions once everything stops | within 0.16 px | |
+| Host to client, average | 7.03 kB/s with UDP/IP headers, 6.24 without | 10 kB/s |
+| `SCRIPT ERROR` | none | none |
+
+- **Not in the checksum:** running timers and game time (each side counts its own), positions and drone cargo while things move (compared once everything has stopped), and statistics (sent on request).
+- **Saplings break the bandwidth budget (#710).** Each growing one costs about 370 B/s. The soak keeps 4 growing; a 3-minute run with `saplings=40` sent 19.81 kB/s.
+- **Not covered:** a real network, a second processor, fishing, taming, LAN discovery, and dropping out and rejoining.
+
+### Two PCs on one network
+
+**Not done yet.** It needs the owner and two PCs.
+
+1. Run the same build on both; another version is refused.
+2. On the first PC: **Multiplayer**, then **Host saved** or **Host new**. Allow the Windows firewall prompt.
+3. On the second PC: **Multiplayer**, then pick the game under **Games on your network**, or **Join by address**.
+4. Play an evening and fill in the table.
+
+| Question | Answer |
+|---|---|
+| Date and game version | |
+| Found in the list, or address typed | |
+| Join time, from pressing join to standing in the colony | |
+| Dropouts | |
+| Anything that differed between the two screens | |
