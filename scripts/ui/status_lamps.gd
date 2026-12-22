@@ -714,37 +714,56 @@ static func item_icon(item: String) -> Texture2D:
 
 ## RGBA8 atlas (ICON_COLUMNS tiles wide) with one tile per item: its hand-built glyph, else its deposit
 ## sheet picture, else a plate in its colour. Mipmapped so badges stay smooth at about half their size.
+## It is drawn before the first frame, so the tiles are painted in parallel (#689).
 static func icon_atlas_image() -> Image:
 	if _icon_atlas != null:
 		return _icon_atlas
 	var items := icon_items()
+	# read here, once each: a sheet comes back from the GPU, and decompressing it per tile cost 0.3 s
+	var trees := _readable(World.TREE_SHEET)
+	var deposits := _readable(World.DEPOSIT_SHEET)
+	var tiles: Array[Image] = []
+	tiles.resize(items.size())
+	var paint := func(tile: int) -> void: tiles[tile] = _icon_tile_image(items[tile], trees, deposits)
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(paint, items.size()))
 	var img := Image.create(ICON_COLUMNS * ATLAS_TILE_PX, icon_rows() * ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
 	for tile in items.size():
 		var origin := Vector2i(tile % ICON_COLUMNS, tile / ICON_COLUMNS) * ATLAS_TILE_PX
-		var layers := _glyph_layers(items[tile])
-		if layers.is_empty():
-			var art := _deposit_art(items[tile])
-			if art != null:
-				img.blit_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), origin)
-				continue
-			layers = _plate(Items.item_color(items[tile]))
-		_paint_glyph(img, origin, layers)
+		img.blit_rect(tiles[tile], Rect2i(Vector2i.ZERO, tiles[tile].get_size()), origin)
 	img.generate_mipmaps()
 	_icon_atlas = img
 	return img
 
 
+static func _readable(texture: Texture2D) -> Image:
+	var sheet := texture.get_image()
+	if sheet.is_compressed():
+		sheet.decompress()
+	sheet.convert(Image.FORMAT_RGBA8)
+	return sheet
+
+
+## `item`'s atlas tile. Runs on a worker thread, so it only reads the sheets.
+static func _icon_tile_image(item: String, trees: Image, deposits: Image) -> Image:
+	var layers := _glyph_layers(item)
+	if layers.is_empty():
+		var art := _deposit_art(item, trees, deposits)
+		if art != null:
+			return art
+		layers = _plate(Items.item_color(item))
+	var img := Image.create(ATLAS_TILE_PX, ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_paint_glyph(img, Vector2i.ZERO, layers)
+	return img
+
+
 ## A tile with the rimmed deposit (or tree) picture of the deposit that drops `item`, or null when none does.
-static func _deposit_art(item: String) -> Image:
+static func _deposit_art(item: String, trees: Image, deposits: Image) -> Image:
 	for type: String in Items.DEPOSITS:
 		if Items.DEPOSITS[type].item != item:
 			continue
 		var tree := Items.is_tree(type)
-		var sheet: Image = (World.TREE_SHEET if tree else World.DEPOSIT_SHEET).get_image()
-		if sheet.is_compressed():
-			sheet.decompress()
-		sheet.convert(Image.FORMAT_RGBA8)
+		var sheet := trees if tree else deposits
 		var column := (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type)
 		var crop := TREE_CROP if tree else DEPOSIT_CROP
 		crop.position.x += column * (World.TREE_CELL.x if tree else World.DEPOSIT_CELL.x)
