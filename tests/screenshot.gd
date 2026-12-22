@@ -510,13 +510,14 @@ func _demo_forestry(main: Node) -> void:
 			made += 1
 
 
-## gear=<tier> dresses player 1 in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
+## gear=<tier> dresses every player in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
 ## a spare piece of gear in it. Both work on a revision without gear, for before/after shots.
 func _demo_gear(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	if args.has("gear") and p.has_method("wear"):
-		for slot: String in ["tool", "backpack", "boots"]:
-			p.call("wear", slot, int(args.gear))
+		for wearer: Player in main.hud.players:  # players=2: both colonists, so co-op bars are at their longest
+			for slot: String in ["tool", "backpack", "boots"]:
+				wearer.call("wear", slot, int(args.gear))
 	if args.get("bag", "0") != "1":
 		return
 	var items := ["regolith", "iron_ore", "iron_plate", "copper_wire", "glass", "wood", "biomass"]
