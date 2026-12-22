@@ -38,7 +38,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Inventory bar: move a stack into the crate, silo, or crash pod you face (whole stack / half rounded up / 1 item), or sort your bag | Ctrl+click / Shift+click / Right click; sort button | the same mouse |
 | Menu: switch group tab | Q / E or gamepad bumpers; mouse click | Page Up / Page Down |
 | Menu: move focus, pick a building in the open group | WASD or arrows, 1-9, Space or Enter; mouse hover and click | Arrow keys, Numpad 1-9, Enter |
-| Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, join or leave, colony name / flag / banner, quit) | Esc, or gamepad B | Backspace or gamepad B (cancel only) |
+| Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, join or leave, colony name / flag / banner, a random tip with the All tips page, quit) | Esc, or gamepad B | Backspace or gamepad B (cancel only) |
 | Quick save / quick load (the autosave slot; the game also autosaves every dawn and when you quit) | F5 / F9 | same |
 | Place building / rotate if supported | Left click, Space, E or gamepad A / R or gamepad right stick click | Enter or gamepad A / End or gamepad right stick click |
 | Remove building (refund limited by inventory space) | X (with the menu closed or while placing), or gamepad X | Delete or gamepad X |

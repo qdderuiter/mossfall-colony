@@ -68,7 +68,7 @@ func _on_setup() -> void:
 
 ## What removing this building gives back.
 func build_cost() -> Dictionary:
-	return Buildings.total_cost(id)
+	return Buildings.price(Buildings.total_cost(id))
 
 
 ## Every map cell the building covers.

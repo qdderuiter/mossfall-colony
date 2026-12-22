@@ -569,11 +569,21 @@ func power_of(id: String) -> float:
 	return float(def(id).get("power_make", 0)) - float(def(id).get("power", 0))
 
 
+## What `cost` asks for in this run: nothing when the rules make building free (Creative).
+func price(cost: Dictionary) -> Dictionary:
+	return {} if is_zero_approx(GameRules.building_cost_multiplier(GameSession.rules)) else cost
+
+
+## The price of placing `id` in this run.
+func cost_of(id: String) -> Dictionary:
+	return price(def(id).cost)
+
+
 func cost_text(id: String, inv: Inventory, sources: Array[Inventory] = []) -> String:
 	var parts: PackedStringArray = []
 	for line in cost_lines(id, inv, sources):
 		parts.append("%s %d/%d" % [line.name, line.have, line.need])
-	return ", ".join(parts)
+	return "free" if parts.is_empty() else ", ".join(parts)
 
 
 ## One entry per cost item: {item, name, have, need, ok} for the build menu.
@@ -582,9 +592,10 @@ func cost_lines(id: String, inv: Inventory, sources: Array[Inventory] = []) -> A
 	var stock := sources
 	if stock.is_empty() and inv != null:
 		stock = [inv]
-	for item: String in def(id).cost:
+	var cost := cost_of(id)
+	for item: String in cost:
 		var have := Recipes.in_stock(item, stock)
-		var need: int = def(id).cost[item]
+		var need: int = cost[item]
 		out.append({"item": item, "name": Items.item_name(item), "have": have, "need": need, "ok": have >= need})
 	return out
 
@@ -646,7 +657,7 @@ func list_text(cost: Dictionary) -> String:
 	var parts: PackedStringArray = []
 	for item: String in cost:
 		parts.append("%d %s" % [cost[item], Items.item_name(item)])
-	return " + ".join(parts)
+	return "free" if parts.is_empty() else " + ".join(parts)
 
 
 ## Returns how many items did not fit in the inventory.

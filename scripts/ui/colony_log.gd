@@ -282,8 +282,9 @@ func _goal_row(g: Dictionary) -> Control:
 	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.DIM if done else MenuTheme.TEXT))
 	if not done:
 		col.add_child(_wrapped(InputSetup.with_keys(g.hint), HINT_SIZE, MenuTheme.DIM))
-		if g.has("reward"):
-			col.add_child(_wrapped("Reward: " + Goals.reward_text(g.reward), HINT_SIZE, MenuTheme.SUN))
+		var reward := Goals.reward_of(g)
+		if not reward.is_empty():
+			col.add_child(_wrapped("Reward: " + Goals.reward_text(reward), HINT_SIZE, MenuTheme.SUN))
 	row.add_child(col)
 	return row
 

@@ -338,7 +338,7 @@ func refresh() -> void:
 
 func _finish(g: Dictionary) -> void:
 	done[g.id] = float(GameClock.day_number()) + GameClock.time_of_day()
-	var reward: Dictionary = {} if _silent else g.get("reward", {})
+	var reward: Dictionary = {} if _silent else Goals.reward_of(g)
 	if not reward.is_empty():
 		world.give_items(reward)
 	if not _silent:
@@ -367,7 +367,7 @@ func mirror(table: String, entries: Dictionary) -> void:
 				done[id] = float(entries[id])
 				if is_new:
 					var g := Goals.row(id)
-					goal_done.emit(g, g.get("reward", {}))
+					goal_done.emit(g, Goals.reward_of(g))
 					world.goal_finished.emit()
 		"medals_done":
 			for id: String in entries:

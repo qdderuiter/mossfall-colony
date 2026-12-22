@@ -14,7 +14,7 @@ func use_hint(player: Player) -> String:
 
 
 func interact(player: Player) -> String:
-	if player.player_index == 1:
+	if player.controls_index() == 1:
 		player.open_board()
 		return InputSetup.with_keys("Bulletin board: pick a task to claim, {cancel} closes", player)
 	var thanks: PackedStringArray = []

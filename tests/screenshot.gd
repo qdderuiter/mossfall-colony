@@ -5,7 +5,7 @@ extends Node
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
 ## keys=p1_use:J,p1_build:I rebinds those actions before the run starts.
-## settings_tab=2 (with pause=1) opens Settings on that tab; rebind=p1_build then presses Z for that action.
+## tips=1 (with pause=1) opens the Tips page. settings_tab=2 (with pause=1) opens Settings on that tab; rebind=p1_build then presses Z for that action.
 ## paused=1 gives no input and stops the clock without a menu, e.g. with region=shore.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
@@ -22,6 +22,7 @@ extends Node
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## sleep=1 (with settlers=1, which leaves a bed free) puts player 1 to bed; elapsed=432 is 22:00, elapsed=605 is 04:00.
+## rules=<preset id> starts the run with those GameRules, e.g. rules=creative.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
 ## mood=happy|unhappy (with card=settler) feeds or starves that settler; happy also furnishes its home.
 ## decor=1 (with settlers=<n>) puts a lamp post, bench, planter and fountain round that habitat.
@@ -136,6 +137,8 @@ func _ready() -> void:
 			args[kv[0]] = kv[1]
 	if args.has("char"):  # preset id, e.g. char=juno
 		GameSession.set_character(1, args.char)
+	if args.has("rules"):
+		GameSession.apply_preset(str(args.rules))
 	if args.has("wind_strength"):
 		RenderingServer.global_shader_parameter_set("wind_strength", float(args.wind_strength))
 	for pair in str(args.get("keys", "")).split(",", false):
@@ -256,6 +259,8 @@ func _ready() -> void:
 		main.hud.world_map.open(main.world, p1, null)
 	if args.get("pause", "0") == "1":
 		main.pause_menu.open()
+		if args.get("tips", "0") == "1":
+			main.pause_menu._show_tips()
 		if args.has("settings_tab"):
 			main.pause_menu._show_settings(int(args.settings_tab))
 		if args.has("rebind"):

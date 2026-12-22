@@ -39,6 +39,8 @@ const EVENTS := {
 		"note": "solar up 15%", "tip": ""},
 }
 
+# What a dust storm's row says instead when the rules turn weather damage off (Creative).
+const HARMLESS_STORM := {"solar": 1.0, "note": "no slowdown here", "tip": ""}
 const RAMP_HOURS := 1.0  # an event fades in and out over this long
 const HOURS_PER_DAY := 24.0
 const MID_HOUR := 0.5  # game hours into an hour where `water_between` asks whether it rained
@@ -59,6 +61,18 @@ static var _strengths_hours := NAN  # equals nothing, so the first question is a
 
 
 # --- Schedule -------------------------------------------------------------------
+
+## False when the rules turn weather damage off: a storm still blows, but slows nothing down.
+static func storm_slows() -> bool:
+	return GameRules.has_weather_damage(GameSession.rules)
+
+
+## The `EVENTS` row of `id` as this run feels it.
+static func row_of(id: String) -> Dictionary:
+	if id == "dust_storm" and not storm_slows():
+		return EVENTS[id].merged(HARMLESS_STORM, true)
+	return EVENTS[id]
+
 
 ## True when event `id` falls on day `day` (1-based) of a world with this seed.
 static func is_on_day(seed_value: int, id: String, day: int) -> bool:
@@ -191,7 +205,7 @@ static func solar_mult(seed_value: int, hours: float) -> float:
 	var m := 1.0
 	var strengths := _strengths_at(seed_value, hours)
 	for id: String in strengths:
-		m *= lerpf(1.0, float(EVENTS[id].solar), strengths[id])
+		m *= lerpf(1.0, float(row_of(id).solar), strengths[id])
 	return m
 
 
@@ -252,12 +266,12 @@ static func haze(seed_value: int, hours: float) -> Dictionary:
 ## The HUD line for this moment ("" when the sky is calm): a warning ahead of an event, or what is on now.
 static func status_text(seed_value: int, hours: float) -> String:
 	for id in active_ids(seed_value, hours):
-		var e: Dictionary = EVENTS[id]
+		var e := row_of(id)
 		var end := fposmod(event_start(seed_value, id, hours) + float(e.hours), HOURS_PER_DAY)
 		return "%s until %02d:%02d: %s" % [e.name, int(end), int((end - floorf(end)) * 60.0), e.note]
 	var w := warning(seed_value, hours)
 	if not w.is_empty():
-		var e: Dictionary = EVENTS[w.id]
+		var e := row_of(w.id)
 		return ("%s in %d h: %s. %s" % [e.name, int(ceilf(float(w.in_hours))), e.note, e.tip]).strip_edges()
 	return ""
 
@@ -272,7 +286,7 @@ static func forecast_for(seed_value: int, day: int, n := 3) -> Array[Dictionary]
 		var primary_id := ""
 		for id: String in EVENTS:
 			if is_on_day(seed_value, id, d):
-				var e: Dictionary = EVENTS[id]
+				var e := row_of(id)
 				events.append({
 					"id": id,
 					"name": str(e.name),
@@ -364,6 +378,11 @@ static func storm_now() -> float:
 	return intensity_now("dust_storm")
 
 
+## `storm_now` for whatever a storm holds back: 0 when storms slow nothing.
+static func slowing_storm_now() -> float:
+	return storm_now() if storm_slows() else 0.0
+
+
 static func intensity_now(id: String) -> float:
 	return _strengths_at(world_seed, GameClock.absolute_hours()).get(id, 0.0)
 
@@ -376,7 +395,7 @@ static func dialog_events(seed_value: int, abs_hour: float) -> Array[Dictionary]
 		for id: String in EVENTS:
 			if not is_on_day(seed_value, id, d):
 				continue
-			var row: Dictionary = EVENTS[id]
+			var row := row_of(id)
 			var s := start_hour(id, d)
 			var warn_h := float(row.get("warn", 0.0))
 			var dur_h := float(row.get("hours", 0.0))

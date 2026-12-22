@@ -1,5 +1,5 @@
 extends "res://tests/features/test_mover_stream.gd"
-## Client requests (#595): this process hosts and tests/net_client.gd uses its panels and keys. What that does is
+## Client requests (#595, #667): this process hosts and tests/net_client.gd uses its panels and keys. What that does is
 ## checked in the host's run, and on the client where it shows the answer.
 
 const GUEST := 2  # the client's slot
@@ -9,6 +9,12 @@ const NEW_NAME := "Zephyr"
 const COLONY_NAME := "Cobalt"
 const HAND_GEAR := "boots_1"
 const ANSWER_MS := 5000  # a request and its answer take a few frames
+const FIELD := Vector2i(9, 6)  # open ground in cells, clear of the pod, for the guest's own keys
+const WALK_FRAMES := 60
+const SAME_SPOT_PX := 1.0
+const HIT_SLACK := 0.05  # game seconds: a hit lands on a frame
+const TAP_FRAMES := 20  # host frames in which a tap of a key on the client is over
+const SWATCH := "e85d4a"  # coral, the first of ModelLoader.PAINT_PALETTE
 const KEPT: Array[String] = ["players", "goals", "daily", "letters", "colony", "seen", "identity"]  # what a cheat must leave alone
 
 
@@ -55,6 +61,14 @@ func _test_requests() -> void:
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
+	GameClock.set_speed_index(1)
+	await _tap("p1_cancel")  # the client is still placing what the hotbar gave it
+	var field := _open_block(world, FIELD, 3)
+	await _test_walking(main, field)
+	await _test_mining(main)
+	await _test_building_keys(main, field)
+	await _test_other_keys(main, field)
+	await _test_use_key_on_machine(main, field)
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real requests
 
@@ -277,6 +291,216 @@ func _test_panels(main: Node, crate: Building) -> void:
 	var clean := log.contains("World seed") and not log.contains("SCRIPT ERROR")
 	check(missing.is_empty() and differs.is_empty() and clean,
 		"every direct UI write in the plan reaches the host as a request from the client and shows on both sides (missing: %s, differs: %s)" % [missing, differs])
+
+
+## A short press of the key of `action` at the client; over when this returns.
+func _tap(action: String) -> void:
+	await _ask("do tap " + action)
+	for i in TAP_FRAMES:
+		await _frame()
+
+
+## Puts the guest on `cell` in the host's run and waits until the client shows it there.
+func _place_guest(main: Node, cell: Vector2i, facing: Vector2) -> void:
+	_stand(main.world, main.coop.player(GUEST), cell, facing)
+	await _second()
+
+
+func _test_walking(main: Node, field: Vector2i) -> void:
+	var guest: Player = main.coop.player(GUEST)
+	await _place_guest(main, field + Vector2i(1, 1), Vector2.RIGHT)
+	var start := guest.global_position
+	await _ask("do lie")
+	await _ask("do hold p1_right")
+	var fastest := 0.0
+	for i in WALK_FRAMES:
+		await _frame()
+		fastest = maxf(fastest, guest.velocity.length())
+	await _ask("do release p1_right")
+	await _second()
+	var end := guest.global_position
+	await _second()
+	var stopped := guest.global_position == end
+	var theirs: Vector2 = (await _ask("movers")).get("at", {}).get("player %d" % GUEST, Vector2.INF)
+	var walked := end - start
+	check(walked.x > World.TILE and absf(walked.y) < SAME_SPOT_PX and walked.length() < NET_CLIENT.Panels.LIE_PX / 2.0
+		and fastest <= guest.walk_speed() + SAME_SPOT_PX and stopped and theirs.distance_to(end) <= SAME_SPOT_PX,
+		"the host walks the client's colonist while the client holds a direction, at the host's speed and whatever position the client claims (%.0f px at %.0f px/s, client shows it %.2f px off)"
+		% [walked.x, fastest, theirs.distance_to(end)])
+	await _ask("do hold p1_aim_down")
+	await _soon(func() -> bool: return guest.facing == Vector2.DOWN)
+	await _ask("do release p1_aim_down")
+	await _second()  # a message still on its way would turn it again
+	check(guest.facing == Vector2.DOWN and guest.global_position.distance_to(end) <= SAME_SPOT_PX,
+		"the client's right stick turns its colonist on the host without walking it")
+
+
+func _test_mining(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var rock := _rock_near(world, world.find_building("crash_pod").cell)
+	var hits: int = world.deposit_at(rock).hits
+	await _place_guest(main, rock + Vector2i.LEFT, Vector2.RIGHT)
+	await _ask("do wear_best_tool")
+	var mined_at: Array[float] = []
+	var note := func(cell: Vector2i, _item: String) -> void:
+		if cell == rock:
+			mined_at.append(GameClock.elapsed)
+	world.deposit_mined.connect(note)
+	await _ask("do hold p1_use")
+	await _soon(func() -> bool: return mined_at.size() >= 3)
+	await _ask("do release p1_use")
+	world.deposit_mined.disconnect(note)
+	var fastest := INF
+	for i in range(1, mined_at.size()):
+		fastest = minf(fastest, mined_at[i] - mined_at[i - 1])
+	var expected := guest.hit_time("rock")
+	await _second()
+	var left: int = world.deposit_at(rock).get("hits", 0)
+	check(mined_at.size() >= 3 and left == hits - mined_at.size() and absf(fastest - expected) <= HIT_SLACK,
+		"holding use at a deposit on the client mines it in the host's run at the host's mining speed (%d hits, %.2f s each, the host's tool takes %.2f s)"
+		% [mined_at.size(), fastest, expected])
+
+
+## The untouched rock nearest `near` with room to stand left of it.
+func _rock_near(world: World, near: Vector2i) -> Vector2i:
+	var rocks := world.gen.deposits.keys().filter(func(c: Vector2i) -> bool:
+		var deposit: Dictionary = world.gen.deposits[c]
+		return deposit.type == "rock" and deposit.hits >= Items.DEPOSITS.rock.hits and world.colony.is_open(c + Vector2i.LEFT))
+	rocks.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.distance_squared_to(near) < b.distance_squared_to(near))
+	return rocks[0]
+
+
+func _test_building_keys(main: Node, field: Vector2i) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var here := field + Vector2i(1, 1)
+	var by_key := here + Vector2i.RIGHT
+	var by_click := here + Vector2i(1, 2)
+	guest.inventory.clear()
+	guest.inventory.add("regolith", 2 * int(Buildings.def("crate").cost.regolith))
+	await _place_guest(main, here, Vector2.RIGHT)
+	await _tap("p1_build")
+	var dock: bool = (await _ask("screen")).get("dock", false)
+	await _ask("do card crate")
+	await _tap("p1_use")
+	var ghost := await _ask("screen")
+	var untouched := world.building_at(by_key) == null
+	await _tap("p1_use")
+	var placed := await _soon(func() -> bool: return _crate_at(world, by_key) != null)
+	await _ask("do click" + _on(by_click))
+	var clicked := await _soon(func() -> bool: return _crate_at(world, by_click) != null)
+	await _tap("p1_cancel")
+	var closed: bool = (await _ask("screen")).get("placing", "?") == ""
+	var paid := guest.inventory.count("regolith") == 0
+	check(dock and ghost.get("ghost", false) and ghost.get("placing") == "crate" and ghost.get("ghost_error") == "" and untouched and placed and clicked and paid and closed,
+		"the client's keys open its build menu, pick a crate and show its ghost, and the use key and a click each place one the host builds and charges (menu %s, ghost %s, key %s, click %s, paid %s, closed %s)"
+		% [dock, ghost, placed, clicked, paid, closed])
+
+
+func _crate_at(world: World, cell: Vector2i) -> Building:
+	var b := world.building_at(cell)
+	return b if b != null and b.id == "crate" else null
+
+
+## Each key action #595 left out, one after the other on a crate and a smelter in the field.
+func _test_other_keys(main: Node, field: Vector2i) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var missing: Array[String] = []
+	var expect := func(what: String, done: Callable) -> void:
+		if not await _soon(done):
+			missing.append(what)
+	var here := field + Vector2i(1, 1)
+	var at := here + Vector2i.RIGHT  # the crate the test before this one placed
+	var crate := _crate_at(world, at)
+	guest.inventory.clear()
+	crate.storage.clear()
+	crate.storage.add("wood", 1)
+	guest.inventory.slots[0] = {"id": "wood", "count": 4}
+	await _place_guest(main, here, Vector2.RIGHT)
+	await _tap("p1_quick_stack")
+	await expect.call("quick stack", func() -> bool: return crate.storage.count("wood") == 5 and guest.inventory.count("wood") == 0)
+	await _ask("do swatch " + SWATCH)
+	await _tap("p1_use")
+	await expect.call("paint", func() -> bool: return crate.paint_color == SWATCH)
+	await _tap("p1_undo")
+	await expect.call("undo paint", func() -> bool: return crate.paint_color == "")
+	await _tap("p1_cancel")
+	await _tap("p1_demolish")
+	await expect.call("demolish", func() -> bool: return world.building_at(at) == null)
+	await _tap("p1_undo")
+	await expect.call("undo", func() -> bool: return _crate_at(world, at) != null and _crate_at(world, at).storage.count("wood") == 5)
+
+	guest.inventory.clear()
+	guest.inventory.add("regolith", 2 * int(Buildings.def("crate").cost.regolith))
+	await _tap("p1_build")
+	await _ask("do card crate")
+	await _tap("p1_use")
+	var row := here + Vector2i(3, 2)
+	await _ask("do stroke" + _on(row))
+	await expect.call("place a row", func() -> bool: return _crate_at(world, row) != null and _crate_at(world, row + Vector2i.DOWN) != null)
+	await _tap("p1_cancel")
+	await _tap("p1_undo")
+	await expect.call("undo a row", func() -> bool: return _crate_at(world, row) == null and _crate_at(world, row + Vector2i.DOWN) == null)
+
+	guest.inventory.clear()
+	guest.inventory.slots[0] = {"id": "wood", "count": 4}
+	guest.inventory.slots[1] = {"id": "glass", "count": 2}
+	await _second()
+	await _ask("do drag_stack 0 1")
+	await expect.call("drag to a taken slot", func() -> bool: return guest.inventory.slots[1].id == "wood" and guest.inventory.slots[0].id == "glass")
+	await _ask("do drag_stack 0 3")
+	await _second()
+	await _ask("do drag_stack 0 3")
+	await expect.call("drag to a free slot", func() -> bool: return guest.inventory.slots[0] == null and guest.inventory.slots[3] != null)
+
+	var smelter: Machine = world.place_building("smelter", field + Vector2i(5, 1))
+	guest.inventory.add(Items.CRYSTAL_AMBER, 1)
+	await _place_guest(main, smelter.cell + Vector2i.LEFT, Vector2.RIGHT)
+	await _tap("p1_use")
+	await _tap("p1_load")
+	await expect.call("queue", func() -> bool: return smelter.queue.size() == 1 and int(smelter.queue[0].count) == 1)
+	await _tap("p1_fish")
+	await expect.call("crystal", func() -> bool: return smelter.crystal == Items.CRYSTAL_AMBER and guest.inventory.count(Items.CRYSTAL_AMBER) == 0)
+	await _second()  # the client sees the queue before the key that clears it, which closes the panel of an empty one
+	await _tap("p1_demolish")
+	await expect.call("clear queue", func() -> bool: return smelter.queue.is_empty())
+	await _tap("p1_cancel")
+
+	var mailbox := world.find_building("mailbox")
+	world.letters.read.clear()
+	await _second()
+	var unread := world.letters.unread_ids()
+	var beside: Array = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].filter(
+		func(side: Vector2i) -> bool: return world.colony.is_open(mailbox.cell + side))
+	await _place_guest(main, mailbox.cell + beside[0], Vector2(-beside[0]))
+	await _tap("p1_use")
+	await expect.call("mark letter read", func() -> bool: return not unread.is_empty() and world.letters.read.has(unread[0]))
+	var reader: bool = (await _ask("screen")).get("reader", false)
+	await _tap("p1_build")  # closes it
+	check(missing.is_empty() and reader and not _client_log().contains("SCRIPT ERROR"),
+		"quick stack, demolish, undo, paint, recipe queue and clear, tuning crystal, mark letter read and dragging bag slots on the client all reach the host (missing: %s, postcard reader open: %s)" % [missing, reader])
+
+
+func _test_use_key_on_machine(main: Node, field: Vector2i) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var smelter := world.building_at(field + Vector2i(5, 1)) as Machine
+	smelter.storage.add("iron_plate", 3)
+	guest.inventory.clear()
+	await _place_guest(main, smelter.cell + Vector2i.LEFT, Vector2.RIGHT)
+	await _tap("p1_use")
+	var took := await _soon(func() -> bool: return guest.inventory.count("iron_plate") == 3 and smelter.storage.count("iron_plate") == 0)
+	await _second()
+	var after_taking: Vector2i = (await _ask("screen")).get("recipes", smelter.cell)
+	await _tap("p1_use")
+	await _second()
+	var when_empty: Vector2i = (await _ask("screen")).get("recipes", Player.NO_CELL)
+	await _tap("p1_cancel")
+	check(took and after_taking == Player.NO_CELL and when_empty == smelter.cell and guest.panel_machine == null,
+		"the use key on a machine that hands over its output opens no recipe panel on the client, and on an empty one it does (took %s, panel then %s, panel when empty %s)"
+		% [took, after_taking != Player.NO_CELL, when_empty == smelter.cell])
 
 
 func _client_log() -> String:

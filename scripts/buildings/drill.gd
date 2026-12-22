@@ -88,7 +88,7 @@ func use_hint(player: Player) -> String:
 		parts.append("{use}: take the %s" % Items.item_name(item_id()).to_lower())
 	var up := Buildings.upgrade_of(id)
 	if not up.is_empty():
-		parts.append("{prev}: %s, %s" % [Buildings.def(up.to).tier, Buildings.list_text(up.cost)])
+		parts.append("{prev}: %s, %s" % [Buildings.def(up.to).tier, Buildings.list_text(Buildings.price(up.cost))])
 	return InputSetup.with_keys("   ".join(parts), player)
 
 

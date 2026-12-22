@@ -313,7 +313,7 @@ func pick_nth(n: int) -> String:
 
 func _poll_digits() -> Array[bool]:
 	var out: Array[bool] = []
-	for key: Key in DIGIT_KEYS[clampi(player.player_index, 1, 2)]:
+	for key: Key in DIGIT_KEYS[clampi(player.controls_index(), 1, 2)]:
 		out.append(Input.is_physical_key_pressed(key))
 	return out
 
@@ -327,7 +327,7 @@ func _digit_pressed() -> int:
 		if now[i] and not was and hit < 0:
 			hit = i
 	_digit_down = now
-	if player.player_index == 1 and Input.is_physical_key_pressed(KEY_CTRL):
+	if player.controls_index() == 1 and Input.is_physical_key_pressed(KEY_CTRL):
 		return -1  # Ctrl+digit belongs to the quick-build hotbar
 	return hit
 
@@ -476,7 +476,7 @@ func header_line_count() -> int:
 ## The first key this player's `action` is bound to now ("Space"), else its pad button, else "".
 func _bound_name(action: String) -> String:
 	var pad_name := ""
-	for event in InputMap.action_get_events("p%d_%s" % [player.player_index, action]):
+	for event in InputMap.action_get_events("p%d_%s" % [player.controls_index(), action]):
 		if event is InputEventKey:
 			var key := InputSetup.key_text((event as InputEventKey).get_physical_keycode_with_modifiers())
 			return "Esc" if key == "Escape" else key

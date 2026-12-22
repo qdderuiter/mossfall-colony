@@ -3,6 +3,7 @@ extends Node
 ## Online co-op (docs/plan-online-coop.md): the host sends where every player, buddy bot, drone, settler and animal
 ## is, 20 times a second, and the client moves its own copies there. A reliable `roster` says who each stream id is
 ## whenever that set changes; an unreliable `movers` message carries packed records for those that moved.
+## The other way, the client says at the same pace what its player holds; the host moves that colonist itself.
 ## NetSession owns this node, at the same path on both sides.
 
 enum Kind { PLAYER, BUDDY, DRONE, SETTLER, ANIMAL }  # first element of a roster row
@@ -49,6 +50,10 @@ var _records := {}  # host: stream id -> [record as Vector3i(x, y, flags), tick 
 var _tick := 0
 var _since := 0.0  # host: seconds since the last tick
 var _shown := {}  # client: stream id -> Shown
+var _direction := Vector2.ZERO  # client: where its player walked since the last message
+var _aim := Vector2.ZERO  # client: where its right stick pointed since the last message
+var _held := 0  # client: the keys held since the last message, as PlayerInput.to_bits
+var _releases := 0  # client: messages left that say everything was let go
 @onready var _session := get_parent() as NetSession
 
 
@@ -68,6 +73,10 @@ func reset() -> void:
 	_roster.clear()
 	_records.clear()
 	_shown.clear()
+	_direction = Vector2.ZERO
+	_aim = Vector2.ZERO
+	_held = 0
+	_releases = 0
 
 
 ## The stream id of `mover` on either side, 0 when it has none (yet).
@@ -90,17 +99,30 @@ func copy_of(id: int) -> Object:
 	return shown.mover if shown != null and is_instance_valid(shown.mover) else null
 
 
+## Client: its player holds these now. They add up until the next message, so a short tap is not lost.
+func hold(direction: Vector2, aim: Vector2, held: int) -> void:
+	if direction != Vector2.ZERO:
+		_direction = direction
+	if aim != Vector2.ZERO:
+		_aim = aim
+	_held |= held
+
+
 func _process(delta: float) -> void:
 	var main := _session.followed_run()
 	if main == null:
 		return
 	_ease(main.world, delta)
-	if _watchers.is_empty():
+	var is_client := _session.seat != 0
+	if not is_client and _watchers.is_empty():
 		return
 	_since += delta
 	if _since < INTERVAL - INTERVAL_SLACK:
 		return
 	_since = minf(_since - INTERVAL, INTERVAL)  # one message after a slow frame, not a burst
+	if is_client:
+		_send_held()
+		return
 	_tick += 1
 	_send(main)
 
@@ -115,6 +137,16 @@ func watch() -> void:
 		return
 	_watchers.append(id)
 	_roster.clear()  # so the next tick sends the roster and every mover
+
+
+## Client to host: the direction, right stick and keys its player holds. Where that takes the colonist is the host's to work out.
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func holding(direction: Vector2, aim: Vector2, held: int) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not _session.is_remote_player(id) or not direction.is_finite() or not aim.is_finite():
+		return
+	var coop: Coop = _session.followed_run().coop
+	coop.player(coop.remote_index(id)).hold_remotely(direction.limit_length(), aim.limit_length(), PlayerInput.from_bits(held, Player.HELD_KEYS))
 
 
 ## Host to client: every mover there is, stream id -> [Kind, what identifies it].
@@ -270,6 +302,20 @@ static func _position(world: World, mover: Object) -> Vector2:
 
 # --- Client -------------------------------------------------------------------
 
+## Sent while anything is held and RESEND_TICKS times after, so a lost message does no harm.
+func _send_held() -> void:
+	if _direction != Vector2.ZERO or _aim != Vector2.ZERO or _held != 0:
+		_releases = RESEND_TICKS
+	elif _releases > 0:
+		_releases -= 1
+	else:
+		return
+	holding.rpc_id(1, _direction, _aim, _held)
+	_direction = Vector2.ZERO
+	_aim = Vector2.ZERO
+	_held = 0
+
+
 ## This side's copy of a roster row: the one the snapshot brought, else a new one. Null when it can't have one.
 func _find(main: Node, row: Array, claimed: Dictionary) -> Object:
 	var world: World = main.world
@@ -279,7 +325,7 @@ func _find(main: Node, row: Array, claimed: Dictionary) -> Object:
 			if p == null:
 				return null
 			var body: Node = p if row[0] == Kind.PLAYER else p.add_buddy()
-			body.set_physics_process(false)  # only the host moves it
+			body.set_physics_process(body is Player and p.player_index == _session.seat)  # reads its keys; only the host moves it
 			return body
 		Kind.DRONE:
 			var own := _hub_drone(world, row[1], row[2])

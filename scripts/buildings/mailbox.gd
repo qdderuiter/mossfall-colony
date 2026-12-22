@@ -28,7 +28,7 @@ func has_mail_flag() -> bool:
 
 
 func interact(player: Player) -> String:
-	if player.player_index == 1:
+	if player.controls_index() == 1:
 		player.open_mailbox()
 		return InputSetup.with_keys("Mailbox: reading postcards, {cancel} closes", player)
 	var notes: PackedStringArray = []

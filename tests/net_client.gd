@@ -8,8 +8,9 @@ extends Node
 ## (tests/features/test_building_stream.gd), "world" with the map and what lies on it
 ## (tests/features/test_world_events.gd), "sections" with the records and toasts and "open_stats" after opening the
 ## statistics panel (tests/features/test_section_stream.gd), "do <act> [arguments]" with what this side's player was told,
-## after using that panel or key here (tests/features/test_requests.gd), "menu" with the scene this side is in, its
-## notice and whether it has any save (tests/features/test_net_session.gd).
+## after using that panel or key here, and "screen" with what this side's own player has open
+## (tests/features/test_requests.gd), "menu" with the scene this side is in, its notice and whether it has any save
+## (tests/features/test_net_session.gd).
 
 const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
@@ -126,6 +127,8 @@ class Sections:
 class Panels:
 	const SEAT := 2
 	const NO_ACT := 999
+	const TAP_SECONDS := 0.1
+	const LIE_PX := 2000.0  # how far this side moves its own copy of the colonist, and how hard it says it walks
 
 	## `what` is an act and its arguments, separated by spaces.
 	static func use(main: Node, what: String) -> void:
@@ -192,6 +195,60 @@ class Panels:
 					me.inventory.add(item, Buildings.def(words[1]).cost[item])
 			"cheat":
 				_cheat(world, me, cell)
+			"tap":  # a short press of a real key
+				_key(words[1], true)
+				main.get_tree().create_timer(TAP_SECONDS).timeout.connect(_key.bind(words[1], false))
+			"hold":
+				_key(words[1], true)
+			"release":
+				_key(words[1], false)
+			"click":
+				_press_mouse(me, cell, true)
+			"stroke":  # pressed on `cell` and dragged to the one below it
+				_press_mouse(me, cell, true)
+				await main.get_tree().physics_frame
+				await main.get_tree().physics_frame  # the first one is the frame that takes the press
+				_press_mouse(me, cell + Vector2i.DOWN, false)
+			"card":  # the mouse over that card of the build dock
+				me.menu.focus = me.menu.card_ids().find(words[1])
+			"swatch":
+				me.start_painting(words[1])
+			"drag_stack":
+				me.drag_stack(int(words[1]), int(words[2]))
+			"lie":  # about where it is, what it wears and how fast it goes
+				me.global_position += Vector2(LIE_PX, LIE_PX)
+				me.gear.boots = Gear.max_tier("boots")
+				world.requests._session.movers.holding.rpc_id(1, Vector2(NAN, 0), Vector2.ZERO, 0)
+				world.requests._session.movers.holding.rpc_id(1, Vector2(LIE_PX, 0), Vector2.ZERO, 0)
+			"wear_best_tool":  # on this side only
+				me.gear.tool = Gear.max_tier("tool")
+
+	## What the player sitting here has on screen.
+	static func screen(main: Node) -> Dictionary:
+		var me: Player = main.coop.player(SEAT)
+		return {"dock": me.menu.visible, "placing": me.placing_id, "ghost": (main.views._players[me].ghost as BuildGhost).visible,
+			"ghost_error": me.ghost_error(), "recipes": me.panel_machine.cell if me.panel_machine != null else Player.NO_CELL,
+			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell}
+
+	static func _key(action: String, down: bool) -> void:
+		if action.contains("_aim_"):  # only a stick has these, no key
+			if down:
+				Input.action_press(action)
+			else:
+				Input.action_release(action)
+			return
+		var event := InputEventKey.new()
+		event.physical_keycode = InputSetup.keys_of(action)[0] as Key
+		event.pressed = down
+		Input.parse_input_event(event)
+
+	## One frame with the mouse button down over `cell`, just now or still; a headless game has no mouse position of its own.
+	static func _press_mouse(me: Player, cell: Vector2i, just_now: bool) -> void:
+		var frame := PlayerInput.new()
+		frame.mouse_left_pressed = just_now
+		frame.mouse_left = true
+		frame.cursor_cell = cell
+		me.inject_input(frame)
 
 	static func _click(bar: InventoryBar, at: Rect2, shift: bool) -> void:
 		var click := InputEventMouseButton.new()
@@ -240,9 +297,23 @@ class Panels:
 			[SEAT, Requests.Act.PLACE, ["crate", here + Vector2i(2, 2), 7, Player.NO_CELL]],
 			[SEAT, Requests.Act.PLACE, ["crate", here + Vector2i(40, 0), 0, Player.NO_CELL]],
 			[SEAT, Requests.Act.PLACE, ["cable", here + Vector2i(2, 2), 0, Player.NO_CELL]],
-			[SEAT, Requests.Act.PRESS, [far, "use", false]],
-			[SEAT, Requests.Act.PRESS, [far, "load", false]],
+			[SEAT, Requests.Act.PRESS, [far, PlayerInput.to_bits(["use"]), false]],
+			[SEAT, Requests.Act.PRESS, [far, PlayerInput.to_bits(["load"]), false]],
 			[SEAT, Requests.Act.RECIPE, [far, "iron_plate"]],
+			[1, Requests.Act.QUICK_STACK, []],
+			[1, Requests.Act.UNDO, []],
+			[SEAT, Requests.Act.KEYS, [-1, "yes"]],
+			[SEAT, Requests.Act.PLACE_ROW, ["crate", here + Vector2i(40, 0), 0, here + Vector2i(39, 0)]],
+			[SEAT, Requests.Act.PLACE_ROW, ["crash_pod", here + Vector2i(2, 2), 0, here + Vector2i(2, 1)]],
+			[SEAT, Requests.Act.DEMOLISH, [far]],
+			[SEAT, Requests.Act.PAINT, [here + Vector2i.RIGHT, "123456", true]],
+			[SEAT, Requests.Act.PAINT, [far, "e85d4a", false]],
+			[SEAT, Requests.Act.QUEUE, [far, "iron_plate", true]],
+			[SEAT, Requests.Act.CLEAR_QUEUE, [far]],
+			[SEAT, Requests.Act.CRYSTAL, [far]],
+			[SEAT, Requests.Act.READ_LETTER, ["none"]],
+			[SEAT, Requests.Act.DRAG_STACK, [0, "circuit", 1]],
+			[SEAT, Requests.Act.DRAG_STACK, [0, held.id, NO_ACT]],
 		]:
 			requests.request.rpc_id(1, row[0], row[1], row[2])
 
@@ -350,6 +421,8 @@ class Driver extends Node:
 				reply = Movers.of(main)
 			"world":
 				reply = Map.of(main)
+			"screen":
+				reply = Panels.screen(main)
 			"sections", "open_stats":
 				reply = Sections.of(main)
 				reply["toasts"] = toasts

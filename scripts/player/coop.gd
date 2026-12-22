@@ -350,7 +350,8 @@ func _process(delta: float) -> void:
 		hide_toast()
 	for p in players():
 		var index := p.player_index
-		if index > 1 and not GameSession.menu_open and Input.is_action_pressed("p%d_%s" % [index, InputSetup.LEAVE]):
+		var is_online := p.world != null and p.world.requests != null  # a client's seat is the host's to clear
+		if index > 1 and not is_online and not GameSession.menu_open and Input.is_action_pressed("p%d_%s" % [index, InputSetup.LEAVE]):
 			var held: float = _leave_held.get(index, 0.0)
 			_leave_held[index] = held + delta
 			if held + delta >= LEAVE_HOLD:
