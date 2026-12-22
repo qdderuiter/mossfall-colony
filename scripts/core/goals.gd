@@ -2,6 +2,7 @@ class_name Goals
 ## The colony log's goals: eight chapters of small steps that teach the game. Pure data; GoalTracker
 ## ticks them off. A chapter opens when every goal of the one before it is done.
 ## Row: id, chapter (1-based), title, hint (names keys as "{action}", see InputSetup.with_keys), check, optional count and reward.
+## A "harmless_hint" stands in for a hint that claims storm harm, see `hint_of`.
 ## A goal with "optional" never holds its chapter back and stays open after the chapter is done.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
@@ -52,6 +53,7 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "event", "name": "night_powered"}},
 	{"id": "storm_survived", "chapter": 3, "title": "Survive your first dust storm with batteries",
 		"hint": "A storm cuts solar output by 70% for most of a day and is announced half a day ahead. Build batteries and keep power above half.",
+		"harmless_hint": "A dust storm is announced half a day ahead and slows nothing here. Build batteries and keep power above half.",
 		"check": {"kind": "event", "name": "storm_survived"}, "reward": {"regolith": 6}},
 	{"id": "turbine_storm", "chapter": 3, "title": "Run a turbine through a storm",
 		"hint": "Wind turbines make power day and night, and more in a dust storm. Press {build}, Power, Wind turbine, and keep it standing through one.",
@@ -183,6 +185,12 @@ static func count_of(g: Dictionary) -> int:
 ## Shared by the colony log and the bulletin board.
 static func counts(check: Dictionary, kind: String, key: String) -> bool:
 	return check.kind == kind and check.get("name" if kind == "event" else "item") == key
+
+
+## The hint of goal `g` as this run feels it: `harmless_hint` replaces it when storms slow nothing (Creative).
+static func hint_of(g: Dictionary) -> String:
+	var hint: String = g.get("hint", "")
+	return hint if Weather.storm_slows() else str(g.get("harmless_hint", hint))
 
 
 ## What finishing goal `g` pays in this run: nothing when the rules turn goal rewards off (Creative).

@@ -49,6 +49,14 @@ func _test_creative_mode() -> void:
 	var label: Label = main.hud.creative_label
 	check(label.is_visible_in_tree() and label.text == "Creative", "Creative: the label is visible on the HUD")
 
+	var storm_goal := Goals.row("storm_survived")
+	var log_row: Control = main.hud.colony_log._goal_row(storm_goal)
+	var log_text := " ".join(log_row.find_children("*", "Label", true, false).map(
+		func(l: Label) -> String: return l.text))
+	log_row.free()
+	check(log_text.contains("slows nothing") and not log_text.contains("cuts solar"),
+		"Creative: the storm goal's hint claims no solar cut (%s)" % log_text)
+
 	main.queue_free()
 	await get_tree().process_frame
 	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
