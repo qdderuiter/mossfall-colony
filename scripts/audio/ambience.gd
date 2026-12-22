@@ -178,9 +178,9 @@ func _process(delta: float) -> void:
 	step_crossfade(delta)
 
 
-## True whenever the pause menu is up or game speed is 0 (pause key or pause menu, #346).
+## True when game speed is 0 (pause key or pause menu, #346) or the pause menu holds the world; online it does not (#678).
 static func is_game_paused() -> bool:
-	return GameSession.menu_open or GameClock.is_paused()
+	return GameClock.menu_freezes_world() or GameClock.is_paused()
 
 
 ## Sets a new target gain dictionary and begins a 3.0 s linear crossfade if any layer changed.

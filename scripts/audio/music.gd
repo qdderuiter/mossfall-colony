@@ -109,9 +109,9 @@ func _process(delta: float) -> void:
 	advance(delta, GameClock.time_of_day() * HOURS_PER_DAY, is_game_paused())
 
 
-## True whenever the pause menu is up or game speed is 0 (pause key or pause menu, #346).
+## True when game speed is 0 (pause key or pause menu, #346) or the pause menu holds the world; online it does not (#678).
 static func is_game_paused() -> bool:
-	return GameSession.menu_open or GameClock.is_paused()
+	return GameClock.menu_freezes_world() or GameClock.is_paused()
 
 
 ## Advances pad chord crossfades and pluck scheduling by `delta` seconds. Returns true if a pluck fired.

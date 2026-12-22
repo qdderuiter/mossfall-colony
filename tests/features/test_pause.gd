@@ -38,6 +38,8 @@ func _test_shared_time() -> void:
 
 
 func _test_own_menus(main: Node) -> void:
+	await _test_menu_title(main)  # #678, while the menu from before the join is still up
+	await _test_menu_audio(main)
 	var host: Player = main.coop.player(1)
 	var guest: Player = main.coop.player(GUEST)
 	await get_tree().process_frame
@@ -482,3 +484,28 @@ func _test_auto_pause_settings_persist() -> void:
 	GameSettings.auto_pause_arrival = prev[1]
 	GameSettings.auto_pause_goal = prev[2]
 	GameSettings.auto_pause_alert = prev[3]
+
+
+## #678: the menu was opened before the guest joined, so its title has to change while it is up.
+func _test_menu_title(main: Node) -> void:
+	await get_tree().process_frame
+	var labels: Array = main.pause_menu.panel.find_children("*", "Label", true, false).map(
+			func(l: Label) -> String: return l.text)
+	check(main.pause_menu.is_open and labels.has(PauseMenu.ONLINE_TITLE) and not labels.has(PauseMenu.HOLD_TITLE),
+		"online, the pause menu title does not say the colony is on hold (%s)" % [labels])
+
+
+## #678: footsteps, ambience and music go on under your own menu while the clock runs.
+func _test_menu_audio(main: Node) -> void:
+	var music := main.get_node("Music") as Music
+	var ambience := main.get_node("Ambience") as Ambience
+	for i in BANNER_FRAMES:
+		await get_tree().process_frame
+	var steps := Footsteps.new()
+	add_child(steps)
+	var stepped := steps.walk(Footsteps.STRIDE, WorldGen.Region.RED_PLAINS)
+	steps.queue_free()
+	var full_pad: bool = is_equal_approx(music._target_pad_gains[music.active_phase], Music.PAD_GAIN)
+	check(main.pause_menu.is_open and GameClock.speed() == 1.0 and stepped and full_pad and not ambience._last_paused,
+		"online, footsteps, ambience and music keep playing under your own menu (step %s, music full %s, ambience paused %s)"
+		% [stepped, full_pad, ambience._last_paused])
