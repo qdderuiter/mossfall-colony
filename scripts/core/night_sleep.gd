@@ -13,6 +13,7 @@ const WAKE_HOUR := 6.0
 const SPEED := 8.0
 
 var world: World
+var coop: Coop  # tells which players are on another machine
 var sleeper: Player  # null while nobody sleeps
 var bed: Habitat
 var _wake_at := 0.0  # GameClock.elapsed at which the sleeper gets up
@@ -54,7 +55,7 @@ func can_sleep(habitat: Habitat) -> bool:
 func try_sleep(player: Player, habitat: Habitat) -> String:
 	if not is_bedtime(GameClock.minutes_of_day()) or habitat.free_beds() <= 0:
 		return ""
-	if GameClock.following_host:  # until #596 a co-op client cannot change time
+	if GameClock.following_host or coop.remotes.has(player.player_index):  # until #596 a client cannot change time
 		return "Only the host can sleep the night away"
 	if is_active():
 		return "Someone is already asleep, time is passing"

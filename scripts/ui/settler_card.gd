@@ -31,6 +31,7 @@ var reason_labels: Array[Label] = []
 var name_input: LineEdit
 var _editing_name := false
 var _shown_wish := ""
+var _shown_name := ""
 var _reason_box: HFlowContainer
 var _box: VBoxContainer
 
@@ -72,7 +73,11 @@ func confirm_rename(raw: String) -> String:
 	if settler == null:
 		return ""
 	var cleaned := Characters.sanitize_name(raw, settler.settler_name)
-	settler.settler_name = cleaned
+	var requests := settler.world.requests if settler.world != null else null
+	if requests != null:
+		requests.ask(Requests.Act.RENAME_SETTLER, [requests.settler_id(settler), cleaned])
+	else:
+		settler.settler_name = cleaned
 	_stop_editing_name()
 	_rebuild()
 	settler_renamed.emit(cleaned)
@@ -123,7 +128,7 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(settler):  # it was removed while the card was open
 		close()
 		return
-	if not _editing_name and settler.wish != _shown_wish:
+	if not _editing_name and (settler.wish != _shown_wish or settler.settler_name != _shown_name):
 		_rebuild()
 	_refresh_needs()
 
@@ -158,6 +163,7 @@ func _home_text() -> String:
 
 func _rebuild() -> void:
 	_shown_wish = settler.wish
+	_shown_name = settler.settler_name
 	need_bars.clear()
 	reason_labels.clear()
 	for c in _box.get_children():

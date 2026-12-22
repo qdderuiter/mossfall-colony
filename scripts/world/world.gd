@@ -74,6 +74,7 @@ const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3),
 
 ## A client mirror draws host state without advancing the colony or writing saves.
 var mirror_mode: bool = false
+var requests: Requests  # a co-op client's line to its host; null when this game runs the colony itself
 var gen: WorldGen
 var terrain: TileMapLayer
 var terrain_view: TerrainView

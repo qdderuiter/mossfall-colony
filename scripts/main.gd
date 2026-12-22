@@ -159,6 +159,7 @@ func _ready() -> void:
 	coop.name = "Coop"
 	add_child(coop)
 	coop.setup(self)
+	world.sleep.coop = coop
 	coop.left_from_save(save.get("left_players", {}))  # an old save has none
 	var sleep_fade := SleepFade.new()
 	sleep_fade.name = "SleepFade"

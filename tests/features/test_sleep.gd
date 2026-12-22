@@ -100,6 +100,9 @@ func _test_sleep() -> void:
 	p._physics_process(0.016)
 	var cancelled := not sleep.is_active() and is_equal_approx(GameClock.speed(), 1.0)
 	var guest := main.spawn_player(2, Color.WHITE, Color.CYAN) as Player
+	main.coop.remotes[2] = 999  # as if the guest played from another machine
+	var client_refused := sleep.try_sleep(guest, habitat).begins_with("Only the host") and not sleep.is_active()
+	main.coop.remotes.erase(2)
 	sleep.try_sleep(guest, habitat)
 	main.coop.leave(2)
 	for i in 2:
@@ -110,8 +113,8 @@ func _test_sleep() -> void:
 	await get_tree().process_frame
 	var stormed := not sleep.is_active() and is_equal_approx(GameClock.speed(), 1.0)
 	var refused := sleep.try_sleep(p, habitat).begins_with("Storm warning") and not sleep.is_active()
-	check(moved_up and cancelled and left and stormed and refused,
-		"sleep ends at once on a storm warning, moving or cancelling (move=%s cancel=%s left=%s storm=%s refused=%s)" % [moved_up, cancelled, left, stormed, refused])
+	check(moved_up and cancelled and client_refused and left and stormed and refused,
+		"sleep ends at once on a storm warning, moving or cancelling (move=%s cancel=%s client=%s left=%s storm=%s refused=%s)" % [moved_up, cancelled, client_refused, left, stormed, refused])
 
 	# 5. The day rollover inside a slept night still autosaves exactly once.
 	SaveSystem.delete(SaveSystem.AUTOSAVE)
