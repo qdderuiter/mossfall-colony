@@ -32,6 +32,7 @@ const ARROW_LIFT := 0.5  # metres above the terrain
 const ARROW_COLOR := Color(0.1, 0.45, 1.0, 0.95)  # blue, apart from the yellow link lines and the green ghost
 const COST_MISSING := Color(1.0, 0.45, 0.4)  # readable red/coral for unaffordable ingredients
 const COST_OK := Color(0.94, 0.98, 1.0)  # neutral/bright for affordable ingredients
+const DEPOSIT_LEAD := "On:"
 const NO_DEPOSIT_TEXT := "No deposit here"
 const HINT_TEXT := "Space place, R rotate"
 const HINT_LIMIT := 3  # show placement controls hint only for the first 3 placements
@@ -152,11 +153,13 @@ static func format_deposit_part(deposit_type: String, purity: String, show_name 
 		"have": 0,
 		"need": 0,
 		"missing": false,
-		"text": "On: %s (%s)" % [Items.item_name(item_id), purity] if show_name else "",
+		"text": "%s %s (%s)" % [DEPOSIT_LEAD, Items.item_name(item_id), purity] if show_name else "",
 		"color": COST_OK,
 	}
 	if show_icon:
 		part["icon"] = item_id  # the HUD draws this item's inventory icon
+		if not show_name:
+			part["lead"] = DEPOSIT_LEAD  # without it the icon looks like it belongs to the cost text after it
 	return part
 
 

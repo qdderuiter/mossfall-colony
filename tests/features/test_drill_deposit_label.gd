@@ -212,8 +212,8 @@ func _test_name_and_icon_settings(main: Node) -> void:
 	GameSettings.drill_deposit_name = false
 	GameSettings.drill_deposit_icon = true
 	var icon_only: Dictionary = ghost.deposit_part()
-	check(icon_only.text == "" and icon_only.get("icon", "") == "iron_ore",
-		"name off / icon on hides name and keeps the Iron ore icon")
+	check(icon_only.text == "" and icon_only.get("icon", "") == "iron_ore" and icon_only.get("lead", "") == "On:",
+		"name off / icon on hides name and keeps 'On:' with the Iron ore icon")
 
 	# Name on, icon hidden.
 	GameSettings.drill_deposit_name = true
@@ -304,7 +304,8 @@ func _test_icons_are_the_hud_resource_icons(main: Node) -> void:
 	var font_size: int = hud.get("TAG_FONT")
 	var icon_box: Vector2 = hud.call("_tag_content_size", font, "", font_size, icon_only, "")
 	var name_box: Vector2 = hud.call("_tag_content_size", font, "", font_size, name_only, "")
-	check(icon_box == icon_size, "name hidden: the tag is just the icon (%s)" % icon_box)
+	var lead_w := font.get_string_size("On:", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size - 1).x + float(hud.get("DEPOSIT_ICON_GAP"))
+	check(icon_box == Vector2(lead_w + icon_size.x, icon_size.y), "name hidden: the tag is just 'On:' and the icon (%s)" % icon_box)
 	check(name_box.x == font.get_string_size("On: Rock (normal)", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size - 1).x,
 		"icon hidden: the tag leaves no room for an icon (%s)" % name_box)
 
@@ -355,17 +356,22 @@ func _test_no_overlap_with_hud_strips(main: Node) -> void:
 	p.facing = Vector2.DOWN
 	p.start_placing("drill")
 	p.cursor_cell = iron
+	cam.snap_to_target()
 	await get_tree().process_frame
+	var canvas := main.get_viewport().get_visible_rect().size  # square when headless, unlike the views below
 	for view_size: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 900)]:
 		var view := Vector2(view_size)
 		var g: BuildGhost = get_tree().get_nodes_in_group("build_ghosts")[0]
 		var font := ThemeDB.fallback_font
 		var size: Vector2 = hud.call("_tag_content_size", font, "Drill", int(hud.get("TAG_FONT")), g.cost_parts(), g.placement_hint())
-		var at: Vector2 = cam.unproject_position(g.tag_position())
-		var tag_box: Rect2 = hud.call("_tag_box", size, at)
+		# The camera keeps the same height in metres, so distances from the centre scale with the view height.
+		var from_centre := cam.unproject_position(g.tag_position()) - canvas * 0.5
+		var at := view * 0.5 + from_centre * (view.y / canvas.y)
 		var alert_strip: Control = hud.get("alert_strip")
 		var alert_rect := Rect2(alert_strip.position, alert_strip.size)
 		var dock_rect := TagLayout.dock_rect(view, BuildMenu.DOCK_H, BuildMenu.BOTTOM)
+		var wanted: Array[Rect2] = [hud.call("_tag_box", size, at)]
+		var tag_box := TagLayout.resolve(wanted, [dock_rect], Rect2(Vector2.ZERO, view))[0]  # as _flush_tags draws it
 		check(tag_box.size.x < view.x * 0.5, "ghost tag fits comfortably at %dx%d (w=%.1f)" % [view_size.x, view_size.y, tag_box.size.x])
 		check(not alert_rect.intersects(tag_box), "ghost tag does not overlap alert strip at %dx%d" % [view_size.x, view_size.y])
 		check(not dock_rect.intersects(tag_box), "ghost tag does not overlap build dock at %dx%d" % [view_size.x, view_size.y])

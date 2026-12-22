@@ -12,7 +12,7 @@ const HEAD_M := 2.0  # height above the ground (m) where a settler's tag floats
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
-const DEPOSIT_ICON_SIZE := Vector2(24.0, 21.0)  # px, the 8:7 shape of the deposit crops from _icon_for
+const DEPOSIT_ICON_SIZE := Vector2(32.0, 28.0)  # px, the 8:7 shape of the deposit crops from _icon_for
 const DEPOSIT_ICON_GAP := 5.0
 const DRILL_BADGE_M := 2.4  # metres above a placed drill for its deposit badge
 const DRILL_BADGE_RANGE_SQ := (18.0 * float(World.TILE)) * (18.0 * float(World.TILE))
@@ -1263,7 +1263,7 @@ func _tag_content_size(font: Font, text: String, fs: int, cost_parts: Array[Dict
 			var c: Dictionary = cost_parts[i]
 			if i > 0:
 				row_w += sep_w
-			row_w += _part_icon_width(c)
+			row_w += _part_lead_width(font, cfs, c) + _part_icon_width(c)
 			if str(c.text) != "":
 				row_w += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
 		w = maxf(w, row_w)
@@ -1273,6 +1273,13 @@ func _tag_content_size(font: Font, text: String, fs: int, cost_parts: Array[Dict
 		w = maxf(w, font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x)
 		h += font.get_height(fs - 2) + 2.0
 	return Vector2(w, h)
+
+
+## Width of the short text a tag part shows before its icon, with the gap after it; 0 for a part without one.
+func _part_lead_width(font: Font, font_size: int, part: Dictionary) -> float:
+	if not part.has("lead"):
+		return 0.0
+	return font.get_string_size(str(part.lead), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + DEPOSIT_ICON_GAP
 
 
 ## Width the resource icon of a tag part takes, with the gap before its text; 0 for a part without an icon.
@@ -1323,6 +1330,9 @@ func _paint_tag(text: String, box: Rect2, accent: Color, scale := 1.0, alpha := 
 		var sep_w := font.get_string_size("  ", HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
 		for i in cost_parts.size():
 			var c: Dictionary = cost_parts[i]
+			if c.has("lead"):
+				_panel.draw_string(font, Vector2(cx, cy), str(c.lead), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(c.color, alpha))
+				cx += _part_lead_width(font, cfs, c)
 			if c.has("icon"):
 				var icon_at := Vector2(cx, y + (row_h - DEPOSIT_ICON_SIZE.y) * 0.5)
 				_panel.draw_texture_rect(_icon_for(str(c.icon)), Rect2(icon_at, DEPOSIT_ICON_SIZE), false, Color(1.0, 1.0, 1.0, alpha))
