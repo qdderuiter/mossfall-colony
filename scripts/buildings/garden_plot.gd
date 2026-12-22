@@ -32,7 +32,7 @@ var _shown := STAGE_EMPTY
 func _tick(dt: float) -> void:
 	if crop == "" or is_ripe():
 		return
-	var rate := Crops.growth_rate(zone_mult, Weather.intensity_now("jungle_bloom"), Weather.intensity_now("rain"), Weather.storm_now(), Seasons.grow_mult_now())
+	var rate := Crops.growth_rate(zone_mult, Weather.intensity_now("jungle_bloom"), Weather.intensity_now("rain"), Weather.slowing_storm_now(), Seasons.grow_mult_now())
 	growth += dt / GameClock.DAY_LENGTH * rate
 	_show_stage()
 

@@ -78,6 +78,7 @@ var _big_time := 0.0
 var _signal_shown := false
 var top_bar: TopBar
 var pause_banner: PanelContainer
+var creative_label: Label
 var _pause_label: Label
 var _pause_hint: Label
 var _info_target: Array[Building] = []  # per player: the building whose status toast is up
@@ -137,11 +138,7 @@ func _update_key_texts() -> void:
 ## "Smelter: B, Make group  15 Rock + 5 Iron ore", from the smelter definition.
 func _smelter_help_line() -> String:
 	var cat := Buildings.category_of("smelter")
-	var parts: Array[String] = []
-	var cost: Dictionary = Buildings.def("smelter").cost
-	for item: String in cost:
-		parts.append("%d %s" % [cost[item], Items.item_name(item)])
-	return "Smelter: {build}, %s group  %s" % [Buildings.CATEGORY_NAMES[cat], " + ".join(parts)]
+	return "Smelter: {build}, %s group  %s" % [Buildings.CATEGORY_NAMES[cat], Buildings.list_text(Buildings.cost_of("smelter"))]
 
 
 func _ready() -> void:
@@ -161,6 +158,7 @@ func _ready() -> void:
 	top_bar.name = "TopBar"
 	add_child(top_bar)
 	_build_pause_banner()
+	_build_creative_label()
 	_big_label = Label.new()
 	_big_label.set_anchors_preset(Control.PRESET_CENTER)
 	_big_label.position = Vector2(-500, -120)
@@ -306,6 +304,16 @@ func _update_pause_banner() -> void:
 	var view: Vector2 = _panel.get_viewport_rect().size
 	var goal_end := goal_overlay.bottom() + HUD_GAP if goal_overlay != null else 0.0
 	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, goal_end))
+
+
+## The "Creative" tag in the top-left corner, above the alert strip.
+func _build_creative_label() -> void:
+	creative_label = _outlined_label()
+	creative_label.text = "Creative"
+	creative_label.position = Vector2(BADGE_MARGIN, TopBar.TOP)
+	creative_label.add_theme_stylebox_override("normal", _glass(8, 0.75, MenuTheme.SUN))
+	creative_label.visible = false
+	add_child(creative_label)
 
 
 ## Compact weather event icon button under the help badge; clicking reopens the last EventDialog (#442).
@@ -709,6 +717,8 @@ func show_big(text: String) -> void:
 
 
 func _process(delta: float) -> void:
+	# Not set in _ready: main picks a loaded run's rules after the HUD is ready.
+	creative_label.visible = GameRules.is_creative(GameSession.rules)
 	_near_age += delta
 	_big_time -= delta
 	_big_label.modulate.a = clampf(_big_time, 0.0, 1.0)
