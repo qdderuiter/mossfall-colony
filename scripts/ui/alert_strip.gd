@@ -53,11 +53,11 @@ func _process(delta: float) -> void:
 	refresh()
 
 
-## x of the strip: the screen margin, or just right of an open build menu on the left side.
+## x of the strip: the screen margin, or just right of an open build menu that reaches up into it on the left side.
 func _left_edge() -> float:
 	var x := POS.x
 	for m in menus:
-		if m.visible and m.player.player_index != 2:
+		if m.visible and m.player.player_index != 2 and m.position.y < POS.y + size.y + GAP:
 			x = maxf(x, m.position.x + m.size.x + GAP)
 	return x
 
