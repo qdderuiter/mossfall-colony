@@ -9,6 +9,8 @@ extends Node
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## at=<x>,<y> stands the player on that cell. picked=1 picks every wild plant on screen first.
 ## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
+## reach=<n> (with ghost) puts a power pole far from the crash pod and the ghost n cells east of it. Leave the clock running (no speed=0),
+## so the cursor follows the player to the faced cell.
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
 ## scan=<0..1> (or scan=1 for 0.17) equips a scanner, fires a pulse and steps the 1.2 s ring decal to that fraction.
@@ -228,7 +230,9 @@ func _ready() -> void:
 		main.pause_menu.open()
 	if args.get("build_menu", "0") == "1":
 		_open_build_menu(main)
-	if args.has("ghost"):
+	if args.has("reach"):
+		_start_reach_ghost(main, args.ghost, int(args.reach))
+	elif args.has("ghost"):
 		_start_ghost(main, args.ghost)
 	if args.get("handoff", "0") == "1":
 		_demo_hand_off(main)
@@ -1082,6 +1086,42 @@ func _start_ghost(main: Node, id: String) -> void:
 		p.drag_place_to(p.cursor_cell + Vector2i(size.x * drag, 0))
 		p.cursor_cell += Vector2i(size.x * drag + size.x, 0)
 	GameClock.set_speed_index(int(args.get("speed", "1")))
+
+
+## A lone power pole on open ground away from the crash pod, and the ghost of `id` `cells` east of it.
+func _start_reach_ghost(main: Node, id: String, cells: int) -> void:
+	var world: World = main.world
+	var pole := _open_reach_strip(world)
+	world.place_building("power_pole", pole)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(pole + Vector2i(cells, -1))
+	p.facing = Vector2.DOWN
+	p.inventory = Inventory.new(8)
+	for item: String in Buildings.def(id).cost:
+		p.inventory.add(item, Buildings.def(id).cost[item])
+	p.start_placing(id)
+	GameClock.set_speed_index(int(args.get("speed", "1")))
+
+
+## The west end of the first clear strip for _start_reach_ghost, searching in rings round the crash pod.
+func _open_reach_strip(world: World) -> Vector2i:
+	const NEAREST := 12  # cells from the pod, so its own reach plays no part
+	const LENGTH := 10  # cells east of the pole the ghost may go
+	for r in range(NEAREST, 50):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var west := world.gen.spawn_cell + Vector2i(dx, dy)
+				var clear := true
+				for y in range(-2, 3):
+					for x in range(-2, LENGTH):
+						var c := west + Vector2i(x, y)
+						clear = clear and world.gen.in_bounds(c) and world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.building_at(c) == null
+				if clear:
+					return west
+	push_warning("screenshot: no clear strip for the reach ghost")
+	return world.gen.spawn_cell
 
 
 func _open_build_menu(main: Node) -> void:

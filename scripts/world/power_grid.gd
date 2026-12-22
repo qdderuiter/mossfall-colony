@@ -97,8 +97,23 @@ func preview(id: String, anchor: Vector2i, rot: int) -> Dictionary:
 			powered = powered or is_linked(b)
 	var hint := ""
 	if uses and not powered:
-		hint = "Needs a pole within %d cells" % Buildings.POLE_REACH
+		hint = pole_hint()
 	return {"links": links, "hint": hint}
+
+
+## The ghost's short advice when something is out of reach of the grid.
+static func pole_hint() -> String:
+	return "Needs a pole within %d cells" % Buildings.POLE_REACH
+
+
+## Would `id` placed at `anchor` be on a network at once: within reach of a pole or the pod, or touching a
+## linked building? A pole counts even before anything feeds it. Always true on the old shared grid.
+func would_join(id: String, anchor: Vector2i, rot: int) -> bool:
+	if legacy_shared_grid:
+		return true
+	var size := Buildings.size_of(id, rot)
+	return _all.any(func(b: Building) -> bool:
+		return (Buildings.power_link_of(b.id) > 0 or is_linked(b)) and _connects(id, anchor, size, b.id, b.cell, b.size))
 
 
 ## Works out which buildings share a network (union-find). Call after any building is placed or removed.

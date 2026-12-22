@@ -634,7 +634,8 @@ func building_at(cell: Vector2i) -> Building:
 
 
 ## Returns "" if the building can go here, otherwise the reason it can't. `anchor` is the top-left cell.
-func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
+## `putting_back` skips the power reach rule, so undo can return a panel that stood before the rule did.
+func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := false) -> String:
 	var rule := Buildings.place_rule(id)
 	var cells := Buildings.footprint(id, anchor, rot)
 	for c in cells:
@@ -668,6 +669,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 		return "Needs water next to it"
 	if rule == "zone_vein" and not _one_vein_zone(cells):
 		return "Needs a vein zone"
+	if not putting_back and Buildings.needs_link(id) and not power.would_join(id, anchor, rot):
+		return PowerGrid.pole_hint()
 	var size := Buildings.size_of(id, rot)
 	var rect := Rect2(center_of(anchor) - Vector2.ONE * TILE / 2.0, Vector2(size) * TILE).grow(-2)
 	for p in get_tree().get_nodes_in_group("players"):

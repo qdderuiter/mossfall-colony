@@ -6,6 +6,7 @@ extends Node
 ## rotatable (bool), drag (bool: holding place and moving lays a row; see is_draggable), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
 ## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
+## needs_link (bool: a producer that may only be placed where it joins a power network),
 ## fixed (bool: part of the crash site, cannot be removed), upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
 ## tier (short name of a home or upgrade step), rate (drills: output multiplier), tint and model_scale
 ## (stopgap look of a tier without its own model), comfort, comfort_radius and likes (decor, see Decor).
@@ -202,6 +203,7 @@ const DEFS := {
 		"name": "Solar panel",
 		"cost": {"regolith": 4, "iron_plate": 6},
 		"drag": true,
+		"needs_link": true,
 		"script": "res://scripts/buildings/solar.gd",
 		"model": "res://assets/models/buildings/solar.glb",
 		"zone_bonus": {"zone": "sunny", "mult": 1.25},
@@ -215,6 +217,7 @@ const DEFS := {
 		"name": "Wind turbine",
 		"cost": {"iron_plate": 6, "frame": 2, "copper_wire": 4},
 		"size": Vector2i(2, 2),
+		"needs_link": true,
 		"script": "res://scripts/buildings/wind_turbine.gd",
 		"color": Color(0.80, 0.84, 0.86),
 		"power_make": 3,
@@ -516,6 +519,10 @@ func is_rotatable(id: String) -> bool:
 
 
 ## Cells within which a hub (pole, crash pod) joins another hub, 0 for a building that is not a hub.
+func needs_link(id: String) -> bool:
+	return def(id).get("needs_link", false)
+
+
 func power_link_of(id: String) -> int:
 	return def(id).get("power_link", 0)
 
