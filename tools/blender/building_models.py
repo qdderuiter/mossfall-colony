@@ -944,7 +944,7 @@ def _power_junction(k):
 	trim = k.finish("slate", CHARCOAL)
 	k.box("foot", (0.48, 0.48, 0.12), (0, 0, 0.06), trim, bevel=0.03)
 	k.box("body", (0.30, 0.30, 0.75), (0, 0, 0.495), hull, bevel=0.03)
-	k.box("band", (0.32, 0.32, 0.10), (0, 0, 0.25), k.finish("orange", ORANGE), bevel=0.02)
+	k.box("band", (0.32, 0.32, 0.10), (0, 0, 0.25), k.finish("paint_junction_band", ORANGE), bevel=0.02)
 	k.box("collar", (0.40, 0.40, 0.12), (0, 0, 0.86), trim, bevel=0.03)
 	k.cyl("bezel", 0.125, 0.05, (0, 0, 0.94), trim, seg=16, bevel=0)
 	k.cyl("lens", 0.09, 0.08, (0, 0, 0.96), k.finish("emit_status", CYAN), seg=16, bevel=0)
