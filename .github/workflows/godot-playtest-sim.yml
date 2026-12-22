@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "playtest_sim mode (e.g. spire)"
+        description: "playtest_sim mode (e.g. spire), or net for the two-process co-op soak (tests/net_soak.gd)"
         required: false
         default: "spire"
         type: string
@@ -16,7 +16,7 @@ on:
         default: "42"
         type: string
       extra_args:
-        description: "Optional extra playtest_sim.gd args"
+        description: "Optional extra args, e.g. minutes=10 for mode=net"
         required: false
         default: ""
         type: string
@@ -31,7 +31,8 @@ permissions:
 jobs:
   soak:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The co-op soak plays 60 game minutes at 1x in real time.
+    timeout-minutes: ${{ inputs.mode == 'net' && 90 || 45 }}
     steps:
       - uses: actions/checkout@v7
 
@@ -39,6 +40,7 @@ jobs:
         uses: ./.github/actions/setup-godot
 
       - name: Run playtest simulation (mode=${{ inputs.mode }})
+        if: inputs.mode != 'net'
         env:
           GODOT_BIN: ${{ steps.godot.outputs.godot-bin }}
           MODE: ${{ inputs.mode }}
@@ -53,6 +55,25 @@ jobs:
           "$GODOT_BIN" --headless --path . res://tests/playtest_sim.tscn --fixed-fps 60 -- \
             "mode=${MODE}" "seed=${SEED}" "${extra[@]}" 2>&1 | tee "playtest-${MODE}.log"
           rc=${PIPESTATUS[0]}
+          exit "$rc"
+
+      - name: Run the co-op soak
+        if: inputs.mode == 'net'
+        env:
+          GODOT_BIN: ${{ steps.godot.outputs.godot-bin }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+        run: |
+          set -o pipefail
+          extra=()
+          if [ -n "$EXTRA_ARGS" ]; then
+            read -r -a extra <<< "$EXTRA_ARGS"
+          fi
+          # --max-fps, not --fixed-fps: the added network delay is real time.
+          "$GODOT_BIN" --headless --max-fps 60 --path . res://tests/net_soak.tscn -- "${extra[@]}" 2>&1 | tee "playtest-net.log"
+          rc=${PIPESTATUS[0]}
+          if grep -q "SCRIPT ERROR" playtest-net.log || ! grep -q "ALL PASSED" playtest-net.log; then
+            exit 1
+          fi
           exit "$rc"
 
       - name: Upload simulation log
