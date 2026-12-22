@@ -107,6 +107,9 @@ func interact(player: Player) -> String:
 	if n > 0:
 		pantry += player.inventory.remove(FOOD, n)
 		return "Stocked %d biomass" % n
+	var asleep := world.sleep.try_sleep(player, self) if world.sleep != null else ""
+	if asleep != "":
+		return asleep
 	if residents.is_empty():
 		return "Nobody lives here yet. Needs 3 biomass."
 	var names: PackedStringArray = []
@@ -115,8 +118,20 @@ func interact(player: Player) -> String:
 	return "Residents: " + ", ".join(names)
 
 
-## What Q would do now: the next tier with its cost, or why it cannot grow; then the empty furniture slot.
+## "Sleep" while use would put the player to bed, then what Q would do.
 func use_hint(player: Player) -> String:
+	var parts: PackedStringArray = []
+	var stocks := player.inventory.count(FOOD) > 0 and pantry < PANTRY_MAX  # use stocks the pantry first
+	if not stocks and world.sleep != null and world.sleep.can_sleep(self):
+		parts.append(InputSetup.with_keys("{use}: Sleep", player))
+	var grow := _grow_hint(player)
+	if grow != "":
+		parts.append(grow)
+	return " · ".join(parts)
+
+
+## What Q would do now: the next tier with its cost, or why it cannot grow; then the empty furniture slot.
+func _grow_hint(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)
 	if not up.is_empty():
 		var tier: String = Buildings.def(up.to).tier

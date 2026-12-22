@@ -105,6 +105,7 @@ var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
 var letters := Letters.new()  # daily orbital postcards and gift claims (saved with the snapshot)
+var sleep: NightSleep  # the night being slept through, set by main.gd; null in a bare world
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)

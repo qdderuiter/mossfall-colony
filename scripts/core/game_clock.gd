@@ -14,6 +14,7 @@ signal speed_changed(speed_index: int)
 const SPEEDS := [0.0, 1.0, 2.0, 3.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
 const HOST_OVERRIDE := 0  # owner of a followed host's speed in `_speed_overrides`; players are 1 and 2
+const SLEEP_OVERRIDE := 3  # owner of the night's fast-forward (see NightSleep)
 
 var speed_index := 1
 var _speed_overrides: Dictionary = {}  # owner_id -> multiplier while a temporary override (e.g. sitting at 4x) is active
@@ -111,6 +112,11 @@ func clear_speed_overrides() -> void:
 			(n as Player).sit_fast_forward = false
 
 
+## True while the night is being slept through (see NightSleep).
+func is_asleep() -> bool:
+	return _speed_overrides.has(SLEEP_OVERRIDE)
+
+
 ## True at speed 0 (the pause key, or the pause menu): nothing in the world may move.
 func is_paused() -> bool:
 	return speed() == 0.0
@@ -142,9 +148,9 @@ func pause_for_event(reason: String) -> void:
 
 
 ## Pause once for `event_key` if auto-pause is enabled for `trigger`.
-## Returns true when this call paused the game.
+## Returns true when this call paused the game. A sleeping colony is never paused: the dawn card reports instead.
 func request_auto_pause(trigger: String, event_key: String, reason: String) -> bool:
-	if following_host or not GameSettings.auto_pause_enabled(trigger):
+	if following_host or is_asleep() or not GameSettings.auto_pause_enabled(trigger):
 		return false
 	if event_key != "" and _paused_event_keys.has(event_key):
 		return false

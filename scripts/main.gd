@@ -106,6 +106,11 @@ func _ready() -> void:
 		goals.refresh()
 	else:
 		goals.from_save(save.world.get("goals", {}))  # an old save has none: starts empty, builds tick quietly
+	var sleep := NightSleep.new()
+	sleep.name = "NightSleep"
+	add_child(sleep)
+	sleep.setup(world)
+	world.sleep = sleep
 	hud.set_goals(goals)
 	hud.set_stats(stats)
 	if not save.is_empty() and hud.world_map != null:
@@ -155,6 +160,14 @@ func _ready() -> void:
 	add_child(coop)
 	coop.setup(self)
 	coop.left_from_save(save.get("left_players", {}))  # an old save has none
+	var sleep_fade := SleepFade.new()
+	sleep_fade.name = "SleepFade"
+	sleep_fade.sleep = world.sleep
+	add_child(sleep_fade)
+	var dawn_card := DawnCard.new()  # after the pause menu, so it gets a key first
+	dawn_card.name = "DawnCard"
+	add_child(dawn_card)
+	world.sleep.dawn.connect(dawn_card.open)
 	GameClock.day_started.connect(_on_day_started)
 	print("World seed: ", s)
 

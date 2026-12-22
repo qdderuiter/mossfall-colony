@@ -433,7 +433,7 @@ func _update_weather() -> void:
 	# Verbose right-hand sky line is replaced by EventDialog + compact reopen chip (#442).
 	_weather_label.text = ""
 	_weather_label.visible = false
-	if not GameSession.menu_open and event_dialog != null:
+	if not GameSession.menu_open and not GameClock.is_asleep() and event_dialog != null:  # its popups pause
 		if not players.is_empty() and players[0].world != null:
 			event_dialog.shown_keys = players[0].world.weather_dialog_seen
 		for ev: Dictionary in Weather.dialog_events(Weather.world_seed, GameClock.absolute_hours()):
