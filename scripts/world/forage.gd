@@ -87,6 +87,22 @@ func is_picked(cell: Vector2i) -> bool:
 	return _regrow_at.has(cell)
 
 
+## GameClock.elapsed at which the picked plant at `cell` is back, null when it is not picked.
+func regrow_at(cell: Vector2i) -> Variant:
+	return _regrow_at.get(cell)
+
+
+## A client mirror takes the host's `regrow_at`.
+func mirror_cell(cell: Vector2i, at: Variant) -> void:
+	if at == regrow_at(cell):
+		return
+	if at == null:
+		_regrow_at.erase(cell)
+	else:
+		_regrow_at[cell] = at
+	changed.emit(cell)
+
+
 func can_pick(cell: Vector2i) -> bool:
 	return is_visible_at(cell) and not is_picked(cell)
 

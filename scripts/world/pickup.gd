@@ -19,6 +19,7 @@ var world: World
 var height := 0.0  # current pop height above ground in logic px
 var age := 0.0  # game seconds elapsed since spawn
 var magnet_target: Player = null
+var streamed := false  # a client mirror's copy of a host pickup: it pops and flies, but is never collected here
 var _vel := Vector2.ZERO
 var _arc_peak := 22.0
 var _settled := false
@@ -35,6 +36,27 @@ func _ready() -> void:
 ## What a save needs to drop this item again: its id and ground position (px).
 func to_save() -> Dictionary:
 	return {"item": item_id, "x": global_position.x, "y": global_position.y}
+
+
+## What a client mirror needs to show the same pop: item, ground position, velocity, arc peak and age.
+func to_stream() -> Array:
+	return [item_id, global_position, _vel, _arc_peak, age]
+
+
+## Makes this the copy of a host pickup, before it enters the tree; the caller places it at `row[1]`.
+func from_stream(row: Array) -> void:
+	streamed = true
+	_settled = true  # the host has rolled the pop
+	item_id = row[0]
+	_vel = row[2]
+	_arc_peak = row[3]
+	age = row[4]
+	height = _arc_height()
+
+
+func _arc_height() -> float:
+	var u := clampf(age / ARC_TIME, 0.0, 1.0)
+	return 4.0 * _arc_peak * u * (1.0 - u)
 
 
 ## Lies still on the ground instead of popping out of a deposit (used when a save is loaded).
@@ -59,7 +81,8 @@ func _physics_process(delta: float) -> void:
 
 ## Advances the pop arc and magnet flight by `dt` game seconds.
 func step(dt: float) -> void:
-	if dt <= 0.0 or (world != null and world.mirror_mode):
+	var mirrored := world != null and world.mirror_mode
+	if dt <= 0.0 or (mirrored and not streamed):
 		return
 	var prev_age := age
 	age += dt
@@ -68,20 +91,21 @@ func step(dt: float) -> void:
 		var arc_dt := minf(dt, ARC_TIME - prev_age)
 		global_position += _vel * arc_dt
 		if age < ARC_TIME - ARC_EPS:
-			var u := clampf(age / ARC_TIME, 0.0, 1.0)
-			height = 4.0 * _arc_peak * u * (1.0 - u)
-			magnet_target = null
+			height = _arc_height()
+			if not mirrored:
+				magnet_target = null
 			return
 		age = maxf(age, ARC_TIME)
 		height = 0.0
 		_vel = Vector2.ZERO
 		fly_dt = maxf(0.0, age - ARC_TIME)
-	magnet_target = _nearest_player()
-	if magnet_target != null:
+	if not mirrored:
+		magnet_target = _nearest_player()  # a mirror is told by the host
+	if is_instance_valid(magnet_target):
 		var to := magnet_target.global_position - global_position
 		var dist := to.length()
 		if dist <= COLLECT_DIST or FLY_SPEED * fly_dt >= dist - COLLECT_DIST:
-			if magnet_target.collect_pickup(item_id):
+			if not mirrored and magnet_target.collect_pickup(item_id):
 				queue_free()
 				return
 		elif fly_dt > 0.0 and dist > 0.0:
