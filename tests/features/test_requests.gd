@@ -70,6 +70,7 @@ func _test_requests() -> void:
 	await _test_other_keys(main, field)
 	await _test_use_key_on_machine(main, field)
 	await _test_lens_scan(main, field)
+	await _test_edge_of_range(main, field)
 	await _test_row_range(main, field)
 	await _test_stroke_runs_out(main, field)
 	await _test_panel_overlap(main, field)
@@ -239,7 +240,7 @@ func _test_cheats(main: Node) -> void:
 
 ## Where a silo fits out of `player`'s reach.
 func _spot_far(world: World, player: Player) -> Vector2i:
-	return _spot_near(world, "silo", world.cell_of(player.global_position) + Vector2i(6, 6))
+	return _spot_near(world, "silo", world.cell_of(player.global_position) + Vector2i(8, 8))
 
 
 ## Every row of "UI that writes to the world directly" in docs/plan-online-coop.md, one after the other.
@@ -521,18 +522,57 @@ func _test_lens_scan(main: Node, field: Vector2i) -> void:
 
 
 ## #684: a row whose start is past the build range places nothing, as a press past it does.
+## #694: the client's colonist walks ahead of the host's copy, so a cell at the edge of range on the client's screen
+## can be one cell past it on the host.
+func _test_edge_of_range(main: Node, field: Vector2i) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var here := field + Vector2i(1, 1)
+	await _place_guest(main, here, Vector2.RIGHT)
+	var reach := int(Player.BUILD_RANGE)
+	var side := _side_past_range(world, here)
+	var ahead := here + side * (reach + 1)
+	guest.inventory.clear()
+	guest.inventory.add("regolith", 3 * int(Buildings.def("crate").cost.regolith))
+	await _second()
+	await _ask("do place crate" + _on(ahead))
+	await _second()
+	var pressed := _crate_at(world, ahead) != null
+	await _ask("do ask_demolish" + _on(ahead))
+	await _second()
+	var removed := _crate_at(world, ahead) == null
+	await _ask("do row%s%s" % [_on(ahead), _on(here + side * reach)])
+	await _second()
+	var dragged := _crate_at(world, ahead) != null
+	check(pressed and removed and dragged,
+		"a walking client's press, demolish and drag one cell past the host's range are done (%s, %s, %s)" % [pressed, removed, dragged])
+	var far := here + side * (reach + 2)
+	await _ask("do place crate" + _on(far))
+	await _second()
+	var told := await _last_told()
+	check(_crate_at(world, far) == null and told == Requests.TOO_FAR,
+		"a hand-made press two cells past the range is refused (told \"%s\")" % told)
+	if dragged:
+		world.remove_building(ahead)
+	await _tap("p1_cancel")  # the client is still placing
+
+
+## A side of `here` with three free cells across the edge of the build range.
+func _side_past_range(world: World, here: Vector2i) -> Vector2i:
+	var reach := int(Player.BUILD_RANGE)
+	for dir: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
+		if range(reach, reach + 3).all(func(i: int) -> bool: return world.placement_error("crate", here + dir * i, 0) == ""):
+			return dir
+	return Vector2i.DOWN
+
+
 func _test_row_range(main: Node, field: Vector2i) -> void:
 	var world: World = main.world
 	var guest: Player = main.coop.player(GUEST)
 	var here := field + Vector2i(1, 1)
 	await _place_guest(main, here, Vector2.RIGHT)
 	var reach := int(Player.BUILD_RANGE)
-	var side := Vector2i.DOWN  # any side with three free cells across the edge of the range
-	for dir: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
-		var free := range(reach, reach + 3).all(func(i: int) -> bool: return world.placement_error("crate", here + dir * i, 0) == "")
-		if free:
-			side = dir
-			break
+	var side := _side_past_range(world, here)
 	var to := here + side * reach
 	var from := here + side * (reach + 3)
 	guest.inventory.clear()
