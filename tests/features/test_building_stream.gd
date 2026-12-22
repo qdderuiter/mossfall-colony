@@ -115,7 +115,8 @@ func _change_buildings(world: World, crate: Building) -> void:
 	world.remove_building(freed)
 	world.place_building("crate", freed)  # another building on the same cell
 	world.remove_building(world.find_building("fabricator").cell)
-	world.place_building("power_pole", _spot_near(world, "power_pole", near))
+	var pole := world.place_building("power_pole", _spot_near(world, "power_pole", near))
+	world.lay_cable([_spot_near(world, Buildings.CABLE, pole.cell)])
 	var iron: Array = world.gen.deposits.keys().filter(func(c: Vector2i) -> bool:
 		return world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "")
 	world.upgrade_building(world.place_building("drill", iron[0]))

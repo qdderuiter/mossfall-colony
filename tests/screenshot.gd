@@ -12,6 +12,8 @@ extends Node
 ## drill_name=0 and drill_icon=0 turn off the matching DRILL DEPOSIT gameplay setting for the shot (not saved).
 ## reach=<n> (with ghost) puts a power pole far from the crash pod and the ghost n cells east of it. Leave the clock running (no speed=0),
 ## so the cursor follows the player to the faced cell.
+## cables=<laid|ghost|bad> builds two linked poles with machines, a powered cable run and one without a source, on open
+## ground; ghost holds a cable from a smelter to a crate, bad ends it on open ground. Without the building only the poles stand.
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
 ## scan=<0..1> (or scan=1 for 0.17) equips a scanner, fires a pulse and steps the 1.2 s ring decal to that fraction.
@@ -249,7 +251,9 @@ func _ready() -> void:
 		main.pause_menu.open()
 	if args.get("build_menu", "0") == "1":
 		_open_build_menu(main)
-	if args.has("reach"):
+	if args.has("cables"):
+		_show_cables(main, str(args.cables))
+	elif args.has("reach"):
 		_start_reach_ghost(main, args.ghost, int(args.reach))
 	elif args.has("ghost"):
 		_start_ghost(main, args.ghost)
@@ -1203,6 +1207,42 @@ func _start_reach_ghost(main: Node, id: String, cells: int) -> void:
 		p.inventory.add(item, Buildings.def(id).cost[item])
 	p.start_placing(id)
 	GameClock.set_speed_index(int(args.get("speed", "1")))
+
+
+## Two linked poles feeding machines, a cable from the second pole to a smelter, and one between a smelter and a crate that
+## no source feeds. The cables are laid with the player's own place key code.
+func _show_cables(main: Node, mode: String) -> void:
+	var world: World = main.world
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	var west := _open_reach_strip(world)
+	var at := func(x: int, y: int) -> Vector2i: return west + Vector2i(x, y)
+	var pole: Vector2i = at.call(5, -1)
+	world.place_building("power_pole", at.call(0, -1))
+	world.place_building("power_pole", pole)
+	world.place_building("solar", at.call(-1, 1))
+	world.place_building("battery", at.call(1, 1))
+	world.place_building("smelter", at.call(9, 1))
+	world.place_building("smelter", at.call(1, 4))
+	world.place_building("crate", at.call(6, 4))
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(at.call(4, 2))
+	p.inventory = Inventory.new(8)
+	p.inventory.add("wood", 6)
+	GameClock.set_speed_index(int(args.get("speed", "0")))
+	if not Buildings.DEFS.has("cable"):
+		return
+	p.start_placing("cable")
+	for cell: Vector2i in [pole, at.call(9, 1), at.call(1, 4), at.call(6, 4)]:
+		p.cursor_cell = cell
+		p.place_here()
+	if mode == "laid":
+		p.close_build()
+		return
+	p.cursor_cell = at.call(9, 1)
+	p.place_here()
+	p.set_physics_process(false)  # the real mouse must not move the cursor away
+	p.cursor_cell = at.call(6, 4) if mode == "ghost" else at.call(7, 3)
 
 
 ## The west end of the first clear strip for _start_reach_ghost, searching in rings round the crash pod.

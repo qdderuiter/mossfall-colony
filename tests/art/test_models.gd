@@ -257,6 +257,7 @@ func _test_models() -> void:
 	paths.append("res://assets/models/buildings/habitat_lodge.glb")
 	paths.append("res://assets/models/buildings/power_cable.glb")
 	paths.append("res://assets/models/buildings/power_unlinked.glb")
+	paths.append(CableView.RUN_MODEL)
 	paths.append(Buildings.DRONE_MODEL)
 	paths.append(Characters.MODEL)
 	for path in paths:
@@ -285,6 +286,12 @@ func _test_models() -> void:
 		elif id == "power_cable":
 			check(is_zero_approx(box.position.z) and is_equal_approx(box.end.z, 1.0) and box.position.y < -box.end.y,
 				"cable starts at the origin and droops over one metre along +Z")
+		elif id == "power_run":
+			check(is_equal_approx(box.end.z, 1.0) and absf(box.position.x + box.end.x) < GROUND_TOLERANCE_M,
+				"ground cable runs one metre along +Z, centred on its axis")
+		elif id == "power_junction":
+			check(absf(box.position.y) < GROUND_TOLERANCE_M and is_equal_approx(box.end.y, 1.0) and box.size.x < Space.CELL_M,
+				"junction post stands on the ground, one metre high, inside its cell")
 		elif id == "power_unlinked":
 			check(absf(box.position.y) < GROUND_TOLERANCE_M and box.size.x < Space.CELL_M and box.size.y < Space.CELL_M,
 				"unlinked marker has a grounded pivot and fits within one cell")

@@ -68,6 +68,7 @@ var active_loops: Array[Dictionary] = []
 
 var _streams := {}
 var _ui_voices: Array[AudioStreamPlayer] = []
+var _last_frame := {}  # sound id -> process frame it last started in
 var _ui_index := 0
 var _loop_voices: Array[AudioStreamPlayer] = []
 var _loop_timer := 0.0
@@ -182,7 +183,9 @@ func play_sound(id: String) -> bool:
 	var entry: Dictionary = SOUNDS[id]
 	var pitch := sample_pitch(id)
 	var vol_db := float(entry.get("volume_db", -12.0))
-	if not _ui_voices.is_empty() and is_inside_tree():
+	var again: bool = _last_frame.get(id, -1) == Engine.get_process_frames()  # a cable route places many pieces at once
+	_last_frame[id] = Engine.get_process_frames()
+	if not again and not _ui_voices.is_empty() and is_inside_tree():
 		var voice := _ui_voices[_ui_index]
 		_ui_index = (_ui_index + 1) % _ui_voices.size()
 		voice.stream = _stream_for(id)

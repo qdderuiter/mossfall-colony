@@ -939,6 +939,44 @@ def _power_cable(k):
 	k.objs.append(cable)
 
 
+def _power_junction(k):
+	hull = k.finish("ivory", IVORY)
+	trim = k.finish("slate", CHARCOAL)
+	k.box("foot", (0.48, 0.48, 0.12), (0, 0, 0.06), trim, bevel=0.03)
+	k.box("body", (0.30, 0.30, 0.75), (0, 0, 0.495), hull, bevel=0.03)
+	k.box("band", (0.32, 0.32, 0.10), (0, 0, 0.25), k.finish("paint_junction_band", ORANGE), bevel=0.02)
+	k.box("collar", (0.40, 0.40, 0.12), (0, 0, 0.86), trim, bevel=0.03)
+	k.cyl("bezel", 0.125, 0.05, (0, 0, 0.94), trim, seg=16, bevel=0)
+	k.cyl("lens", 0.09, 0.08, (0, 0, 0.96), k.finish("emit_status", CYAN), seg=16, bevel=0)
+	for x in (-0.20, 0.20):  # 0.12 m of each port shows outside the body, at PORT_HEIGHT_M in cable_view.gd
+		k.cyl("port", 0.06, 0.14, (x, 0, 0.40), k.finish("steel", BRUSHED), rot=(0, math.pi / 2, 0), seg=12, bevel=0)
+	_join(k, "power_junction")
+
+
+def _power_run(k):
+	# One metre of ground cable along Blender -Y (Godot +Z), scaled to half a cell by the game. The round start closes
+	# corners, and the half coupler at the end meets the one of the next cell.
+	along = (math.pi / 2, 0, 0)
+	radius = 0.05
+	rubber = k.finish("insulation", CHARCOAL)
+	k.cyl("cable", radius, 1.0, (0, -0.5, 0), rubber, rot=along, seg=8, bevel=0)
+	k.sphere("elbow", radius, (0, 0, 0), rubber, seg=8)
+	k.cyl("coupler", 0.08, 0.12, (0, -0.94, 0), k.finish("steel", BRUSHED), rot=along, seg=10, bevel=0)
+	_join(k, "power_run")
+
+
+def _join(k, name):
+	"""One static mesh, so a MultiMesh can draw it and pieces with the same finish share a surface."""
+	bpy.ops.object.select_all(action="SELECT")
+	bpy.context.view_layer.objects.active = k.objs[0]
+	bpy.ops.object.convert(target="MESH")
+	bpy.ops.object.join()
+	joined = bpy.context.active_object
+	joined.name = name
+	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+	k.objs = [joined]
+
+
 UNLINKED_TILT_DEG = 48.0  # matches the game camera's pitch below the horizon
 
 
@@ -1072,7 +1110,8 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 	"habitat_cottage": _home, "habitat_lodge": lambda k: _home(k, lodge=True),
 	"habitat": _habitat, "signal_spire": _signal_spire, "bulletin_board": _bulletin_board,
 	"wind_turbine": _wind_turbine, "beacon": _beacon,
-	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked}
+	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked,
+	"power_junction": _power_junction, "power_run": _power_run}
 
 
 def build(name):

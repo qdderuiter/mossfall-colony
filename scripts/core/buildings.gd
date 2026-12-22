@@ -20,11 +20,12 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
-	"solar", "wind_turbine", "burner_gen", "battery", "power_pole",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
 	"bonfire", "beacon", "signal_spire",
 ]
 const DEFAULT_PLACE := "land"
+const CABLE := "cable"  # laid as a route between two structures (see CableRoute), one per cell
 const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that still join
 const POLE_REACH := 3  # cells from a pole to a building it powers
 const POD_REACH := 6  # the crash pod is a free hub
@@ -265,6 +266,16 @@ const DEFS := {
 		"power_reach": POLE_REACH,
 		"color": Color(0.55, 0.55, 0.58),
 		"info": "Joins buildings into a power network. Links to poles within 6 cells and powers buildings within 3. Machines with no link idle.",
+	},
+	"cable": {
+		"category": "power",
+		"reveal": "wood",
+		"name": "Power cable",
+		"cost": {"cable": 1},
+		"script": "res://scripts/buildings/cable.gd",
+		"model": "res://assets/models/buildings/power_junction.glb",
+		"color": Color(0.28, 0.34, 0.42),
+		"info": "Drag from one structure to another, or click both, to join their power. 1 wood makes 4 cables, by hand.",
 	},
 	"burner_gen": {
 		"category": "power",
@@ -567,8 +578,11 @@ func cost_text(id: String, inv: Inventory, sources: Array[Inventory] = []) -> St
 ## One entry per cost item: {item, name, have, need, ok} for the build menu.
 func cost_lines(id: String, inv: Inventory, sources: Array[Inventory] = []) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var stock := sources
+	if stock.is_empty() and inv != null:
+		stock = [inv]
 	for item: String in def(id).cost:
-		var have := Inventory.total_in(sources, item) if not sources.is_empty() else (inv.count(item) if inv else 0)
+		var have := Recipes.in_stock(item, stock)
 		var need: int = def(id).cost[item]
 		out.append({"item": item, "name": Items.item_name(item), "have": have, "need": need, "ok": have >= need})
 	return out

@@ -1,7 +1,9 @@
 extends Node
 ## Machine recipes. Autoloaded as `Recipes`. Adding content means adding a row here.
-## machine: which building group runs it. in/out: item -> count. time: game seconds per batch.
+## machine: which building group runs it, or HAND for one the player makes while placing (see Player). in/out: item -> count. time: game seconds per batch.
 ## unlock: optional {"item": id}; without it a recipe unlocks once the colony has seen all its inputs.
+
+const HAND := "hand"
 
 const RECIPES := {
 	"iron_plate": {"machine": "smelter", "in": {"iron_ore": 1}, "out": {"iron_plate": 1}, "time": 3.0},
@@ -32,6 +34,7 @@ const RECIPES := {
 	"buddy_bot": {"machine": "fabricator", "in": {"circuit": 1, "iron_plate": 2}, "out": {"buddy_bot": 1}, "time": 10.0,
 		"unlock": {"item": "circuit"}},
 	"scanner": {"machine": "fabricator", "in": {"circuit": 1, "glass": 1}, "out": {"scanner": 1}, "time": 6.0},
+	"cable": {"machine": HAND, "in": {"wood": 1}, "out": {"cable": 4}, "time": 0.0},
 }
 
 
@@ -42,6 +45,23 @@ func for_machine(machine: String) -> Array[String]:
 		if RECIPES[id].machine == machine:
 			out.append(id)
 	return out
+
+
+## Batches of the hand recipe `id` that make at least `count` items.
+func hand_batches(id: String, count: int) -> int:
+	return ceili(float(count) / float(RECIPES[id].out[id]))
+
+
+## Units of `item` that `sources` can pay for: what they hold, plus what can be made from it by hand.
+func in_stock(item: String, sources: Array[Inventory]) -> int:
+	var held := Inventory.total_in(sources, item)
+	var r: Dictionary = RECIPES.get(item, {})
+	if r.get("machine", "") != HAND:
+		return held
+	var batches := Inventory.STACK_MAX
+	for input: String in r["in"]:
+		batches = mini(batches, Inventory.total_in(sources, input) / int(r["in"][input]))
+	return held + batches * int(r.out[item])
 
 
 func recipe_name(id: String) -> String:

@@ -77,6 +77,9 @@ var _steps: Footsteps
 var _scan_ping: ScannerPing
 var _undo: Dictionary = {}  # the last build or removal: {kind, epoch, entries}; one step deep, per player
 var _stroke_open := false  # a drag-place stroke is going on (the place key or button is held)
+var cable_from := NO_CELL  # the structure the cable being laid starts at, NO_CELL until one is picked
+var _route: CableRoute  # the route to the cursor, planned again when _route_key changes
+var _route_key := []
 var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
 
 
@@ -553,10 +556,19 @@ func close_build() -> void:
 	_update_zone_hint()
 
 
+## Cancel first drops the picked start of a cable, then leaves build mode.
+func _cancel_placing() -> void:
+	if cable_from != NO_CELL:
+		cable_from = NO_CELL
+	else:
+		close_build()
+
+
 ## Starts placing `id` (chosen from the panel).
 func start_placing(id: String) -> void:
 	placing_id = id
 	placing_rot = 0
+	cable_from = NO_CELL
 	build_state = BuildState.PLACING
 	mine_progress = 0.0
 	_update_zone_hint()
@@ -610,7 +622,7 @@ func _process_build_input(delta: float) -> void:
 			close_build()
 		return
 	if build_state != BuildState.NONE and (_input_frame.pressed.has("cancel") or _input_frame.mouse_right_pressed):
-		close_build()
+		_cancel_placing()
 		return
 	if build_state != BuildState.MENU and _input_frame.pressed.has("undo"):
 		undo_last()
@@ -839,7 +851,7 @@ func _process_placing(delta: float) -> void:
 	elif held and _stroke_open and cursor_cell != _drag_cell:
 		_stroke_step(cursor_cell)  # holding the button and moving lays a row
 	elif not held:
-		_stroke_open = false
+		_end_stroke()
 
 
 ## The mouse cell if it is on the map and within BUILD_RANGE of the colonist, else the cell it faces.
@@ -866,8 +878,26 @@ func ghost_error() -> String:
 		return "Nothing chosen"
 	if Buildings.upgrade_from(placing_id) != "":
 		return _upgrade_card_error()
-	var err := world.placement_error(placing_id, ghost_anchor(), placing_rot)
+	var err := cable_route().error if placing_id == Buildings.CABLE \
+		else world.placement_error(placing_id, ghost_anchor(), placing_rot)
 	return err if err != "" else _cost_error(ghost_anchor())
+
+
+## The cells the thing being placed covers: a footprint, or the route of a cable (the cursor until it has one).
+func ghost_cells() -> Array[Vector2i]:
+	if placing_id == Buildings.CABLE:
+		var cells := cable_route().cells
+		if cells.is_empty():
+			cells = [cursor_cell]
+		return cells
+	return Buildings.footprint(placing_id, ghost_anchor(), placing_rot)
+
+
+## What placing at the cursor costs: a cable is paid per cell of its route.
+func placing_cost() -> Dictionary:
+	if placing_id == Buildings.CABLE:
+		return {Buildings.CABLE: ghost_cells().size()}
+	return Buildings.def(placing_id).cost
 
 
 ## Why the chosen upgrade card does nothing at the cursor ("" when it can): it needs the building it grows from, then the cost.
@@ -906,12 +936,12 @@ func count_sources() -> Array[Inventory]:
 ## "Need 2 more Iron plate" for the first cost item the player and storage are short of at `anchor`,
 ## "" when the building can be paid for.
 func _cost_error(anchor: Vector2i) -> String:
-	return _short_text(Buildings.def(placing_id).cost, stock_sources(Buildings.footprint(placing_id, anchor, placing_rot)))
+	return _short_text(placing_cost(), stock_sources(Buildings.footprint(placing_id, anchor, placing_rot)))
 
 
 func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
 	for item: String in cost:
-		var short: int = cost[item] - Inventory.total_in(sources, item)
+		var short: int = cost[item] - Recipes.in_stock(item, sources)
 		if short <= 0:
 			continue
 		return "Need %d more %s" % [short, Items.item_name(item)]
@@ -1002,10 +1032,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_process_placing(0.0)  # refresh the cursor under the click
 		get_viewport().set_input_as_handled()
 	elif event_frame.mouse_right_pressed:
-		close_build()
+		_cancel_placing()
 		get_viewport().set_input_as_handled()
 	elif event_frame.mouse_left_released:
-		_stroke_open = false  # released: the next click starts a new undo step
+		cursor_cell = pick_cursor(event_frame.cursor_cell)
+		_end_stroke()  # the next click starts a new undo step
 
 
 ## Removes the building covering `cell` and refunds its cost to where it came from, as far as it fits
@@ -1091,6 +1122,9 @@ func _reclaim(shares: Array[Dictionary]) -> String:
 ## Places the chosen building at the ghost if it is allowed and paid for; placement stays active.
 ## Pressing starts a drag stroke: holding and moving then lays more of the same.
 func place_here() -> void:
+	if placing_id == Buildings.CABLE:
+		_press_cable()
+		return
 	_stroke_open = true
 	_drag_cell = cursor_cell
 	if Buildings.upgrade_from(placing_id) != "":
@@ -1127,6 +1161,82 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 		_undo.entries.append(entry)
 	PlacePulse.spawn(world, b)
 	return PlaceResult.PLACED
+
+
+## The route of the cable being laid, from the picked start to the cursor.
+func cable_route() -> CableRoute:
+	var key := [cable_from, cursor_cell, world.buildings.size(), world.gen.deposits.size(), world.forestry.saplings.size()]
+	if _route == null or key != _route_key:
+		_route_key = key
+		_route = CableRoute.plan(world, world.building_at(cable_from), cursor_cell)
+	return _route
+
+
+## The place key on a cable: the first press picks the structure to start at, the next one lays the route.
+func _press_cable() -> void:
+	if world.building_at(cable_from) != null:
+		_lay_cable()
+		return
+	var err := ghost_error()
+	if err == "":
+		cable_from = cursor_cell
+		_stroke_open = true
+	message.emit(err if err != "" else "Now pick what to connect it to")
+
+
+## The place key or button was let go. A cable dragged onto another structure is laid; after a plain click the
+## start stays picked and waits for the second click.
+func _end_stroke() -> void:
+	var was_open := _stroke_open
+	_stroke_open = false
+	if was_open and placing_id == Buildings.CABLE and cable_from != NO_CELL:
+		var over := world.building_at(cursor_cell)
+		if over != null and over != world.building_at(cable_from):
+			_lay_cable()
+
+
+## Pays for the planned route and lays it as one undo step. Cables that are short are made by hand on the spot.
+func _lay_cable() -> void:
+	_route = null  # plan again: an animal may have moved since
+	var err := ghost_error()
+	if err != "":
+		message.emit(err)
+		return
+	var cells := cable_route().cells
+	var storages := Logistics.build_storages(world, cells)
+	var sources := _pay_sources(storages)
+	var short := maxi(0, cells.size() - Inventory.total_in(sources, Buildings.CABLE))
+	var spare := _make_by_hand(Buildings.CABLE, short, sources) - short
+	var shares := Inventory.take_across(sources, {Buildings.CABLE: cells.size() - short})
+	for i in inventory.add(Buildings.CABLE, spare):
+		_spawn_pickup(Buildings.CABLE, global_position)
+	var laid := world.lay_cable(cells)
+	var next := 0
+	for share in shares:
+		for i: int in share.count:
+			if share.source > 0:  # source 0 is the player
+				laid[next].drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": 1})
+			next += 1
+	cable_from = NO_CELL
+	remember_building(Buildings.CABLE)
+	GameSettings.buildings_placed += 1
+	_set_undo("place", cells.map(func(c: Vector2i) -> Dictionary: return {"id": Buildings.CABLE, "anchor": c, "rot": 0}))
+	PlacePulse.spawn(world, laid.back())
+	_announce_built(cells.size())
+
+
+## Makes at least `need` of `item` with its hand recipe from what `sources` hold. Returns how many were made.
+func _make_by_hand(item: String, need: int, sources: Array[Inventory]) -> int:
+	if need <= 0:
+		return 0
+	var recipe: Dictionary = Recipes.RECIPES[item]
+	var batches := Recipes.hand_batches(item, need)
+	for input: String in recipe["in"]:
+		Inventory.take_across(sources, {input: int(recipe["in"][input]) * batches})
+	var made: int = batches * int(recipe.out[item])
+	world.note_item(item)
+	world.item_made.emit(item, made)
+	return made
 
 
 func _announce_built(count: int) -> void:
