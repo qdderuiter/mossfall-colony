@@ -8,7 +8,8 @@ extends Node
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## at=<x>,<y> stands the player on that cell. picked=1 picks every wild plant on screen first.
-## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, rot=<0..3>).
+## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, ghost_deposit=<type|none>: target deposit or empty ground, rot=<0..3>).
+## drill_name=0 and drill_icon=0 turn off the matching DRILL DEPOSIT gameplay setting for the shot (not saved).
 ## reach=<n> (with ghost) puts a power pole far from the crash pod and the ghost n cells east of it. Leave the clock running (no speed=0),
 ## so the cursor follows the player to the faced cell.
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
@@ -134,6 +135,8 @@ func _ready() -> void:
 		_demo_coop(main, str(args.coop))
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
+	GameSettings.drill_deposit_name = args.get("drill_name", "1") == "1"
+	GameSettings.drill_deposit_icon = args.get("drill_icon", "1") == "1"
 	if args.has("hint_size"):
 		GameSettings.hint_text_size = String(args.hint_size)
 	if args.has("pins"):  # pins=iron_plate,glass,circuit: pin recipes for the HUD checklist (#392)
@@ -1057,6 +1060,28 @@ func _start_ghost(main: Node, id: String) -> void:
 				best = Vector2(z.centre).distance_to(Vector2(spawn))
 				spawn = z.centre
 	var found := Vector2i(-1, -1)
+	var want_dep: String = str(args.get("ghost_deposit", ""))
+	if want_dep != "" and Buildings.place_rule(id) == "deposit":
+		if want_dep == "none":
+			for r in range(3, 40):
+				for dy in range(-r, r + 1):
+					for dx in range(-r, r + 1):
+						if found.x >= 0 or (absi(dx) != r and absi(dy) != r):
+							continue
+						var c := spawn + Vector2i(dx, dy)
+						var above := c + Vector2i(0, -1)
+						if world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.building_at(c) == null \
+								and world.gen.is_walkable(above) and not world.gen.deposits.has(above) and world.building_at(above) == null:
+							found = c
+		else:
+			var best_d := 1e9
+			for c: Vector2i in world.gen.deposits:
+				var d := Vector2(c).distance_to(Vector2(spawn))
+				var above := c + Vector2i(0, -1)
+				if d < best_d and world.gen.deposits[c].type == want_dep and world.placement_error(id, c, rot) == "" \
+						and world.gen.is_walkable(above) and not world.gen.deposits.has(above) and world.building_at(above) == null:
+					best_d = d
+					found = c
 	for r in range(3, 40):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
@@ -1071,11 +1096,14 @@ func _start_ghost(main: Node, id: String) -> void:
 						found = c
 	p.global_position = world.center_of(found + Vector2i(0, -1))
 	p.facing = Vector2.DOWN
+	p.target_cell = found
 	p.inventory = Inventory.new(8)
 	if not bad:
 		for item: String in Buildings.def(id).cost:
 			p.inventory.add(item, Buildings.def(id).cost[item])
 	p.start_placing(id)
+	p.cursor_cell = found
+	p._mouse_age = Player.MOUSE_IDLE
 	p.placing_rot = rot
 	var drag := int(args.get("drag", "0"))
 	if drag > 0 and not bad:

@@ -1111,6 +1111,12 @@ func _announce_built(count: int) -> void:
 	world.power.update(world.buildings.values(), 0.0)  # so the new building counts in the load
 	var warning := world.power.shortage_hint(GameClock.daylight() > DAY_LIGHT_MIN)
 	var text: String = "Built " + Buildings.def(placing_id).name + (" x%d" % count if count > 1 else "")
+	if count == 1 and _undo.get("kind", "") == "place" and not (_undo.entries as Array).is_empty():
+		var e: Dictionary = _undo.entries.back()
+		var placed := world.building_at(e.anchor)
+		if placed is Drill:
+			var drill := placed as Drill
+			text += " on %s (%s)" % [Items.item_name(drill.item_id()), drill.purity()]
 	message.emit(text + ("  " + warning if warning != "" else ""))
 
 

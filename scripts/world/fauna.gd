@@ -64,6 +64,8 @@ class Animal extends RefCounted:
 	var trust := 0  # offerings accepted
 	var offered_day := 0  # day number of the last offering
 	var rng := RandomNumberGenerator.new()
+	var mirrored_at := Vector2.INF  # a co-op client: where the host has it (see MoverStream), INF = on its cells
+	var mirrored_facing := Vector2.ZERO
 
 	func is_calm() -> bool:
 		return state != "alert" and state != "gallop"
@@ -174,6 +176,8 @@ func animal_at(c: Vector2i) -> Animal:
 
 ## Logic position (px) of the middle of the body.
 func position_of(a: Animal) -> Vector2:
+	if a.mirrored_at.is_finite():
+		return a.mirrored_at
 	var here := (world.center_of(a.tail) + world.center_of(a.cell)) / 2.0
 	if a.next == NO_CELL:
 		return here
@@ -182,6 +186,8 @@ func position_of(a: Animal) -> Vector2:
 
 ## The direction the body points.
 func facing_of(a: Animal) -> Vector2:
+	if a.mirrored_at.is_finite():
+		return a.mirrored_facing
 	var ahead := a.cell - a.tail if a.next == NO_CELL else a.next - a.cell
 	return Vector2(ahead).normalized()
 

@@ -1,11 +1,13 @@
 # Minimap and HUD
 
-The corner minimap shows the island with the player, pod, buildings and pins; the top HUD shows day, time, power and the goal card.
+The corner minimap shows the island with the player, pod, buildings and pins; the top HUD shows day, time, season, power, weather, speed and the goal card.
 
 ## Sub-features
 
 - `minimap-corner` minimap bottom-right, clear of the goal card and alert strip at 1600x900.
-- `hud-top` day/time, power, weather, goal card.
+- `hud-top` day/time, season, power, forecast chips, speed chip, goal card.
+- `pause-banner` and `pinned-recipes`.
+- Clicking the minimap is covered only by the `minimap` test area.
 
 ## How to get to it (user POV)
 
@@ -13,9 +15,10 @@ The corner minimap shows the island with the player, pod, buildings and pins; th
 
 ## Driving it with verify.ps1
 
-- **Default view.** `-ShotArgs "seed=42"`. The PNG shows the minimap bottom-right with a white player dot, `Day 1 07:01`, the goal card and the hotbar.
+- **Default view.** `-ShotArgs "seed=42"`. The PNG shows the minimap bottom-right with a white player dot, `Day 1 07:00`, `Blossom 1/8`, the `1x` chip, the goal card and the hotbar.
+- **Paused with pins.** `-ShotArgs "seed=42 paused=1 pins=iron_plate,glass,circuit hint_size=large pause_banner=Storm_in_12_h"`. A `Paused: Storm in 12 h  Space to resume` banner, a `Pinned recipes (3/3)` panel top right and a `0x` speed chip.
 - **Clean vs HUD.** `-ShotArgs "seed=42 colony=1 clean=both"` writes `<name>.png` (HUD on) and `<name>_clean.png` (HUD hidden) in the same evidence folder.
-- **Logic.** `verify.ps1 -Cmd tests -Areas minimap,hud`. Expect the `minimap clears goal line at 1600x900` ok lines and `ALL PASSED`.
+- **Logic.** `verify.ps1 -Cmd tests -Areas minimap,hud,pause,pinned_recipes`. Expect the `minimap clears goal line at 1600x900` ok lines and `ALL PASSED`.
 
 ## Gotchas
 

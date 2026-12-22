@@ -14,14 +14,13 @@ Powered, stocked machines (smelter, drill) run and show the material they make a
 
 ## Driving it with verify.ps1
 
-- **Running badges.** `-ShotArgs "seed=42 colony=1 running=4 zoom=1.25"`. The PNG shows badged smelters in a row left of the base: orange disc, glass and gold bar badges.
-- **Unlinked.** `-ShotArgs "seed=42 unlinked=1"`. A smelter with a plug marker beside its status lamp, and the HUD power chip reads `1 unlinked`.
-- **Full drill.** `-ShotArgs "seed=42 demo=1 drill_full=1 face_drill=1 frames=10"`. The bottom card reads `Drill (Iron ore, normal x1.0): 20/20  FULL`, the prompt reads `[Space] Take`, and the drill's beacon is lit.
+- **Running badges.** `-ShotArgs "seed=42 colony=1 running=4 zoom=1.0"`. The PNG shows four badged smelters in a row left of the base. At the default zoom 1.25 the fourth is off screen.
+- **Unlinked.** `-ShotArgs "seed=42 unlinked=1"`. A smelter with a plug marker beside its status lamp, and the HUD power chip reads `1 unlinked`. The plug model is added by the harness; the game's own signals are the lamp, the tag and the HUD count.
+- **Full drill.** `-ShotArgs "seed=42 demo=1 drill_full=1 face_drill=1 frames=10"`. A faint (fading in) bottom card reads `Drill (Iron ore, normal x1.0): 20/20  FULL`, the prompt reads `[Space] Take`, and the drill's beacon is lit.
 - **Logic.** `verify.ps1 -Cmd tests -Areas power,drill,output_icons`.
 
 ## Gotchas
 
 - `colony=1` builds the base with a staging helper, not by playing. It proves rendering and badges, not the build flow.
 - `running=N` needs `colony=1`.
-- **Open gap:** `colony=1 running=4` at seed 42 shows three badged smelters, not four. The cause is not investigated (the fourth grid cell may be blocked by the base layout); `place_running_machines` is in `tests/screenshot.gd`. Do not claim four until it is explained.
 - `drill_full=1` with the default `frames=90` captures `0/20`: the demo drone hub hauls the output away first. Use `frames=10`.
