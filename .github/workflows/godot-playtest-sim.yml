@@ -71,7 +71,8 @@ jobs:
           # --max-fps, not --fixed-fps: the added network delay is real time.
           "$GODOT_BIN" --headless --max-fps 60 --path . res://tests/net_soak.tscn -- "${extra[@]}" 2>&1 | tee "playtest-net.log"
           rc=${PIPESTATUS[0]}
-          if grep -q "SCRIPT ERROR" playtest-net.log || ! grep -q "ALL PASSED" playtest-net.log; then
+          # With the colon: only the engine writes "SCRIPT ERROR:", the soak's passing line names it without one.
+          if grep -q "SCRIPT ERROR:" playtest-net.log || ! grep -q "ALL PASSED" playtest-net.log; then
             exit 1
           fi
           exit "$rc"
