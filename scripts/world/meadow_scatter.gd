@@ -16,15 +16,19 @@ const EDGE_BATCH := 4  # chunks per side of one edge cover MultiMesh (stones and
 const FLOATS := 16  # floats per instance in a MultiMesh buffer: 12 transform (3 rows of 4) and 4 colour
 const KIT_DIR := "res://assets/models/meadow/"
 ## The kit models. weight: share among the plain picks; flower: 1 means only inside flower patches;
-## scale: random size range (the meshes are 0.3 to 0.8 m wide); shadow: casts a real shadow (off for all plants:
-## 55k tiny casters cost a lot of shadow-pass triangles and their shadows are barely visible).
+## cluster: 1 means only inside rosette clumps; scale: random size range; height: extra vertical stretch;
+## shadow: casts a real shadow (off for all plants: 55k tiny casters cost a lot of shadow-pass triangles and
+## their shadows are barely visible). Scale and height keep every plant inside the sizes of the #498 spec, e.g.
+## a grass clump 0.25 to 0.42 m wide and 0.14 to 0.28 m high; change them together with the mesh sizes.
 const KIT := {
-	"grass": {"weight": 48, "flower": 0, "scale": Vector2(1.55, 2.65), "shadow": false},
-	"tuft": {"weight": 34, "flower": 0, "scale": Vector2(1.35, 2.25), "shadow": false},
-	"rosette": {"weight": 16, "flower": 0, "scale": Vector2(1.05, 1.7), "shadow": false},
-	"lime": {"weight": 24, "flower": 0, "scale": Vector2(1.2, 1.95), "shadow": false},
-	"blossom": {"weight": 24, "flower": 1, "scale": Vector2(1.15, 1.85), "shadow": false},
+	"grass": {"weight": 46, "flower": 0, "cluster": 0, "scale": Vector2(0.95, 1.2), "height": 1.58, "shadow": false},
+	"tuft": {"weight": 24, "flower": 0, "cluster": 0, "scale": Vector2(0.52, 0.7), "height": 0.94, "shadow": false},
+	"rosette": {"weight": 62, "flower": 0, "cluster": 1, "scale": Vector2(0.74, 0.91), "height": 1.4, "shadow": false},
+	"lime": {"weight": 20, "flower": 0, "cluster": 0, "scale": Vector2(0.48, 0.66), "height": 1.28, "shadow": false},
+	"blossom": {"weight": 18, "flower": 1, "cluster": 0, "scale": Vector2(1.15, 1.25), "height": 0.95, "shadow": false},
 }
+const ROSETTE_CLUMP_MIN := 0.22  # clump noise above this grows a rosette cluster (about a fifth of the meadow)
+const THIN_SCALE := 0.9  # plant size at the thinnest density, relative to the densest
 ## Region -> share of the full density (regions not listed stay bare).
 const REGION_DENSITY := {
 	WorldGen.Region.RED_PLAINS: 1.0,
@@ -35,9 +39,9 @@ const PATCH_FREQ := 0.12  # patch noise: about 8 cells between dense and sparse 
 const CLUMP_FREQ := 0.24  # finer noise that breaks patches into clusters
 const FLOWER_FREQ := 0.09  # noise that decides where flowers grow
 const FLOWER_MIN := -0.15  # flower noise above this lets blossoms grow
-const CLEARING := -0.48  # patch noise below this is an open clearing
-const FULL_AT := 0.08  # patch noise at which the cover is at full density
-const MAX_PER_CELL := 19.0  # plants in a full-density cell
+const CLEARING := -0.62  # patch noise below this is an open clearing
+const FULL_AT := -0.04  # patch noise at which the cover is at full density
+const MAX_PER_CELL := 21.0  # plants in a full-density cell
 const CLUMP_MIX := 0.50  # how much the fine noise modulates density (0 = none)
 const BLOCK_MARGIN := 2  # cells around a building that stay open (colony negative space)
 const SPAWN_CLEAR := 3  # cells around the crash site that stay open
@@ -51,7 +55,7 @@ const STONE_MODEL := "res://assets/models/deposits/rock.glb"  # swapped for the 
 const STONE_SCALE := Vector2(0.06, 0.15)  # the rock mesh is 1.4 m wide: 0.08 to 0.21 m pebbles
 const STONE_SQUASH := Vector2(0.55, 0.95)  # height relative to width
 const STONE_SINK_M := 0.03  # stones sit slightly in the ground
-const FLOWER_SCALE := Vector2(0.9, 1.5)  # edge blossoms, relative to the kit size
+const FLOWER_SCALE := Vector2(0.95, 1.18)  # edge blossoms, relative to the kit size: stems stay 0.10 to 0.20 m
 const YARD_STONES := 2.8  # stones per cell on the sharpest yard rim
 const YARD_PATH_STONES := 0.18  # share of that inside the solid yard (small stones on worn ground)
 const YARD_FLOWERS := 1.4  # blossoms per cell on the grass side of the yard rim
@@ -97,7 +101,7 @@ const HIGHLAND_KIT := {
 	"grass": {"weight": 30, "flower": 0, "scale": Vector2(0.90, 1.45)},
 	"rosette": {"weight": 18, "flower": 0, "scale": Vector2(0.80, 1.30)},
 	"lime": {"weight": 8, "flower": 0, "scale": Vector2(0.80, 1.25)},
-	"blossom": {"weight": 6, "flower": 1, "scale": Vector2(0.80, 1.20)},
+	"blossom": {"weight": 6, "flower": 1, "scale": Vector2(1.50, 2.00)},
 }
 const HIGHLAND_TINT_OLIVE := Color(0.76, 0.72, 0.54)  # desaturated olive-lichen, avoids lime/cream glare
 const HIGHLAND_TINT_RUST := Color(0.80, 0.58, 0.42)  # warm russet echoing golden highland trees
@@ -429,17 +433,18 @@ func _scatter_cell(cell: Vector2i, groups: Dictionary) -> bool:
 	var n := int(d * MAX_PER_CELL * _applied_scatter_density + _hash01(cell, 1))
 	var p := Vector2(cell) + Vector2(0.5, 0.5)
 	var flowers := _flower.get_noise_2d(p.x, p.y) > FLOWER_MIN
+	var rosettes := _clump.get_noise_2d(p.x, p.y) > ROSETTE_CLUMP_MIN
 	var shade := _tint.get_noise_2d(p.x, p.y) * 0.5 + 0.5
 	for i in n:
 		var k := 10 + i * 7
 		var frac := Vector2(_hash01(cell, k), _hash01(cell, k + 1)).clamp(Vector2.ONE * EDGE, Vector2.ONE * (1.0 - EDGE))
-		var id := _pick(_hash01(cell, k + 2), flowers)
+		var id := _pick(_hash01(cell, k + 2), flowers, rosettes)
 		var spec: Dictionary = KIT[id]
 		var sc: Vector2 = spec.scale
-		var s := lerpf(sc.x, sc.y, _hash01(cell, k + 3)) * lerpf(0.7, 1.0, d)
+		var s := lerpf(sc.x, sc.y, _hash01(cell, k + 3)) * lerpf(THIN_SCALE, 1.0, d)
 		var px := (Vector2(cell) + frac) * float(World.TILE)
 		var pos := Space.to_3d(px, terrain.height_at_px(px) - SINK_M)
-		var basis := Basis(Vector3.UP, _hash01(cell, k + 4) * TAU).scaled(Vector3(s, s * lerpf(0.85, 1.2, _hash01(cell, k + 5)), s))
+		var basis := Basis(Vector3.UP, _hash01(cell, k + 4) * TAU).scaled(Vector3(s, s * float(spec.height) * lerpf(0.85, 1.2, _hash01(cell, k + 5)), s))
 		var tint := TINT_SUN.lerp(TINT_SHADE, clampf(shade + (_hash01(cell, k + 6) - 0.5) * 0.4, 0.0, 1.0))
 		tint *= lerpf(TINT_VALUE.x, TINT_VALUE.y, _hash01(cell, k + 7))
 		tint.a = 1.0
@@ -449,19 +454,23 @@ func _scatter_cell(cell: Vector2i, groups: Dictionary) -> bool:
 	return n > 0
 
 
-## A kit id by weight; flower models only count when `flowers` is true.
-func _pick(roll: float, flowers: bool) -> String:
+## A kit id by weight; flower models only count when `flowers` is true, cluster models when `rosettes` is.
+func _pick(roll: float, flowers: bool, rosettes: bool) -> String:
 	var total := 0
 	for id: String in KIT:
-		if int(KIT[id].flower) == 0 or flowers:
+		if _grows(KIT[id], flowers, rosettes):
 			total += int(KIT[id].weight)
 	var at := roll * total
 	for id: String in KIT:
-		if int(KIT[id].flower) == 0 or flowers:
+		if _grows(KIT[id], flowers, rosettes):
 			at -= int(KIT[id].weight)
 			if at < 0.0:
 				return id
 	return "grass"
+
+
+func _grows(spec: Dictionary, flowers: bool, rosettes: bool) -> bool:
+	return (int(spec.flower) == 0 or flowers) and (int(spec.cluster) == 0 or rosettes)
 
 
 ## Joins the instance buffers of a batch's chunks (in a fixed order, so the result never depends on build order)
@@ -511,7 +520,7 @@ func _flush_render() -> void:
 			mmi.queue_free()
 		_edge_chunks[batch] = _make_batch(batch, EDGE_BATCH, ["stone", "blossom"], _edge_data,
 			func(id: String) -> Mesh: return _stone_mesh if id == "stone" else _meshes["blossom"],
-			"Edge", func(_id: String) -> bool: return true)
+			"Edge", func(id: String) -> bool: return id == "stone")  # blossoms are small plants: no shadow
 	_edge_dirty.clear()
 	for batch: Vector2i in _highland_dirty:
 		for mmi: MultiMeshInstance3D in _highland_chunks.get(batch, []):

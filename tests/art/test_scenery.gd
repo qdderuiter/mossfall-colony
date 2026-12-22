@@ -178,6 +178,11 @@ func _test_meadow_scatter() -> void:
 		for m: MultiMeshInstance3D in chunk:
 			all_plain = all_plain and m.get_child_count() == 0 and m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	check(all_plain, "meadow instances carry no collision or pick bodies")
+	var unshadowed := true
+	for chunk: Array in scatter._chunks.values():
+		for m: MultiMeshInstance3D in chunk:
+			unshadowed = unshadowed and m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	check(unshadowed, "no meadow plant casts a shadow (#498)")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -356,6 +361,12 @@ func _test_edge_cover() -> void:
 		for m: MultiMeshInstance3D in chunk:
 			plain = plain and m.get_child_count() == 0
 	check(plain, "edge cover has no collision or pick bodies")
+	var blossoms_unshadowed := true
+	for chunk: Array in scatter._edge_chunks.values():
+		for m: MultiMeshInstance3D in chunk:
+			if m.name.ends_with("_blossom"):
+				blossoms_unshadowed = blossoms_unshadowed and m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	check(blossoms_unshadowed, "edge blossoms cast no shadow (#498)")
 	main.queue_free()
 	await get_tree().process_frame
 

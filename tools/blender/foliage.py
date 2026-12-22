@@ -134,19 +134,53 @@ def make_cards(crowns, mat, name, rng, leaf_size, up=0.55):
 
 
 # Meadow ground cover uses solid-colour geometry. One unit is one metre.
-# Leaf count, length, width, elevation range in degrees, linear RGB at the tip.
+# Leaf count, length, width, elevation range in degrees, sRGB root and tip colour (#498 spec).
 MEADOW = {
-	"grass": (7, .18, .045, (30, 66), (.34, .54, .075)),
-	"tuft": (11, .33, .068, (43, 82), (.16, .40, .055)),
-	"rosette": (12, .39, .165, (25, 68), (.028, .255, .225)),
-	"lime": (9, .30, .14, (32, 75), (.43, .64, .075)),
-	"blossom": (7, .23, .095, (27, 55), (.14, .39, .10)),
+	"grass": (7, .18, .045, (30, 66), "#3E7546", "#6BA84A"),
+	"tuft": (11, .33, .09, (43, 82), "#5C9948", "#84BD4C"),
+	"rosette": (12, .39, .165, (25, 68), "#2D826E", "#469E7E"),
+	"lime": (9, .30, .14, (32, 75), "#5C9948", "#84BD4C"),
+	"blossom": (3, .085, .05, (20, 45), "#3E7546", "#6BA84A"),
 }
+# Pinpoint flower heads of the blossom cluster: sRGB petal colour, x, y, height in metres.
+# Heads are 0.06 to 0.08 m wide on 0.10 to 0.20 m stems once MeadowScatter has scaled them, so the
+# heights here stay close together.
+FLOWER_HEADS = [
+	("#F4F1DC", -.085, .010, .135), ("#B8D9F2", .045, .075, .13), ("#F2D26B", .080, -.040, .125),
+	("#F4F1DC", -.015, -.085, .12), ("#B8D9F2", -.050, .085, .128), ("#F4F1DC", .020, .005, .14),
+	("#E88B7D", .105, .045, .122),
+]
+FLOWER_EYE = "#E9B84A"  # the yellow centre of every head
+HEAD_RADIUS = .032  # metres, so a head reads at 0.06 m and stays above the 0.04 m silhouette floor
+STEM_HALF = .008  # metres, half the width of a stem strip
+
+
+def _lin(hex_colour):
+	"""'#RRGGBB' in sRGB to the linear RGB that vertex colours store."""
+	channels = (int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+	return tuple(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in channels)
+
+
+def _flower_heads(point, faces, stem_colour):
+	for petal, x, y, height in FLOWER_HEADS:
+		foot = Vector((x * .5, y * .5, 0))
+		head = Vector((x, y, height))
+		across = Vector((-y, x, 0)).normalized() * STEM_HALF
+		stem = [point(foot - across, stem_colour), point(foot + across, stem_colour),
+			point(head + across, stem_colour), point(head - across, stem_colour)]
+		faces.append(tuple(stem))
+		centre = point(head + Vector((0, 0, .008)), _lin(FLOWER_EYE))
+		colour = _lin(petal)
+		ring = [point(head + Vector((math.cos(a), math.sin(a), 0)) * HEAD_RADIUS, colour)
+			for a in (i * math.tau / 5 for i in range(5))]
+		for i in range(5):
+			faces.append((centre, ring[i], ring[(i + 1) % 5]))
 
 
 def meadow_model(kind):
 	"""Folded leaves in a spiral, with the old rock clump as the medium scale."""
-	count, length, width, pitch, tint = MEADOW[kind]
+	count, length, width, pitch, root, tip_colour = MEADOW[kind]
+	root, tip_colour = _lin(root), _lin(tip_colour)
 	rng = random.Random(kind)
 	verts, colours, faces = [], [], []
 	up = Vector((0, 0, 1))
@@ -169,45 +203,23 @@ def meadow_model(kind):
 		mid = base + (out * math.cos(angle) + up * math.sin(angle)) * size * .57
 		tip = mid + (out * math.cos(bend) + up * math.sin(bend)) * size * .43
 		tip += across * rng.uniform(-half, half)
-		colour = tuple(channel * rng.uniform(.78, 1.16) for channel in tint)
-		a = point(base - across * half * .34, colour, .30)
-		b = point(base + across * half * .34, colour, .30)
-		c = point(mid - across * half, colour, .64)
-		d = point(mid + across * half, colour, .82)
-		e = point(tip, colour, 1.12)
+		value = rng.uniform(.9, 1.1)
+		low = tuple(channel * value for channel in root)
+		high = tuple(channel * value for channel in tip_colour)
+		half_way = tuple((a + b) * .5 for a, b in zip(low, high))
+		a = point(base - across * half * .34, low)
+		b = point(base + across * half * .34, low)
+		c = point(mid - across * half, half_way, .88)  # one side darker, so the folded leaf reads as faceted
+		d = point(mid + across * half, half_way, 1.1)
+		e = point(tip, high)
 		if kind in ("grass", "tuft"):
 			faces.extend([(a, c, b), (b, c, d), (c, e, d)])
 		else:
-			ridge = point(mid + up * half * .46, colour, .94)
+			ridge = point(mid + up * half * .46, half_way)
 			faces.extend([(a, c, ridge), (a, ridge, b), (b, ridge, d), (c, e, ridge), (ridge, e, d)])
 
 	if kind == "blossom":
-		for head, petal in [(Vector((-.093, .02, .44)), (.96, .24, .38)),
-				(Vector((.086, -.04, .32)), (.94, .85, .62))]:
-			# Triangular stems stay visible from any camera azimuth.
-			for i in range(3):
-				angle = i * math.tau / 3
-				offset = Vector((math.cos(angle), math.sin(angle), 0)) * .012
-				point(offset, tint, .5)
-				point(head + offset, tint)
-			start = len(verts) - 6
-			for i in range(3):
-				a, b = start + i * 2, start + (i + 1) % 3 * 2
-				faces.append((a, b, b + 1, a + 1))
-			centre = point(head + up * .035, (1, .59, .08))
-			ring = []
-			for i in range(5):
-				angle = i * math.tau / 5
-				out = Vector((math.cos(angle), math.sin(angle), 0))
-				side = up.cross(out) * .032
-				end = head + out * .067 + up * (.023 + out.y * .017)
-				root = point(head, petal, .6)
-				left = point(end - side, petal)
-				right = point(end + side, petal)
-				ring.append(point(head + out * .025 + up * .022, (1, .42, .04)))
-				faces.append((root, left, right))
-			for i in range(5):
-				faces.append((centre, ring[i], ring[(i+1) % 5]))
+		_flower_heads(point, faces, root)
 
 	mesh = bpy.data.meshes.new(kind)
 	mesh.from_pydata(verts, [], faces)
