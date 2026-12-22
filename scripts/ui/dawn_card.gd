@@ -3,6 +3,9 @@ extends CanvasLayer
 ## The morning summary after a slept night, over the pause blur. The game keeps running behind it; any key,
 ## button or click closes it.
 
+## The card went up or came down.
+signal toggled(open: bool)
+
 const CARD_LAYER := 55  # above the HUD, under the pause menu
 const WIDTH := 460.0
 const TITLE_SIZE := 30
@@ -60,10 +63,12 @@ func open(summary: Dictionary) -> void:
 		_box.add_child(label)
 	_box.add_child(MenuTheme.label("Press any key", TEXT_SIZE, MenuTheme.DIM, 1))
 	_root.visible = true
+	toggled.emit(true)
 
 
 func close() -> void:
 	_root.visible = false
+	toggled.emit(false)
 
 
 ## The lines the card shows, for the tests.

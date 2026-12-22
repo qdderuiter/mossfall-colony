@@ -165,6 +165,7 @@ func _ready() -> void:
 	coop.setup(self)
 	world.sleep.coop = coop
 	coop.left_from_save(save.get("left_players", {}))  # an old save has none
+	coop.away_from_save(save.get("away_players", {}))  # likewise
 	var sleep_fade := SleepFade.new()
 	sleep_fade.name = "SleepFade"
 	sleep_fade.sleep = world.sleep
@@ -172,6 +173,7 @@ func _ready() -> void:
 	var dawn_card := DawnCard.new()  # after the pause menu, so it gets a key first
 	dawn_card.name = "DawnCard"
 	add_child(dawn_card)
+	dawn_card.toggled.connect(hud.event_dialog.set_covered)
 	world.sleep.dawn.connect(dawn_card.open)
 	GameClock.day_started.connect(_on_day_started)
 	print("World seed: ", s)
@@ -272,7 +274,7 @@ func save_data() -> Dictionary:
 func save_to(slot: int) -> bool:
 	if world.mirror_mode:
 		return false
-	var ok := SaveSystem.write(slot, save_data()) == OK
+	var ok := SaveSystem.write(slot, coop.park_remotes(save_data())) == OK
 	hud.show_message("Saved" if ok else "Could not save")
 	return ok
 

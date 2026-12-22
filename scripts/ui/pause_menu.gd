@@ -122,7 +122,7 @@ func _something_open() -> bool:
 		return true
 	for p in get_tree().get_nodes_in_group("players"):
 		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open \
-				or (p.player_index == 1 and (p.is_sitting() or p.is_sleeping())):  # Esc gets player 1 up; another player's seat or bed is not theirs
+				or (p.player_index == 1 and (p.is_sitting() or (p.is_sleeping() and not GameClock.is_paused()))):  # Esc gets player 1 up (a paused sleeper gets the menu); another player's seat or bed is not theirs
 			return true
 	var hud: Node = main.hud
 	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible
@@ -500,13 +500,18 @@ func _save_and_close(slot: int) -> void:
 
 
 func _quit_to_menu() -> void:
-	if main != null:
-		main.autosave()
+	_leave_run()
 	close()
 	Transition.go(self, MAIN_MENU)
 
 
 func _quit_to_desktop() -> void:
+	_leave_run()
+	get_tree().quit()
+
+
+## Saves, then ends an online game while the run still stands, so the other player hears why.
+func _leave_run() -> void:
 	if main != null:
 		main.autosave()
-	get_tree().quit()
+	NetSession.of(get_tree()).close()

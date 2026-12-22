@@ -18,6 +18,7 @@ var current_event: Dictionary = {}
 var last_event: Dictionary = {}
 var shown_keys: Dictionary = {}  # "event_id:day:phase" -> true
 var is_open := false
+var covered := false  # true while the dawn card is up: the popup waits, hidden, and takes no keys
 
 var _prev_speed := 1
 var _box: VBoxContainer
@@ -142,6 +143,15 @@ func dismiss() -> void:
 		GameClock.set_speed_index(_prev_speed)
 
 
+## Hides an open popup under a full-screen card and brings it back afterwards. Hiding also drops its button focus,
+## so the key that closes the card cannot press OK.
+func set_covered(value: bool) -> void:
+	covered = value
+	visible = is_open and not covered
+	if visible:
+		_ok_btn.grab_focus.call_deferred()
+
+
 func _show_next() -> void:
 	if queue.is_empty():
 		return
@@ -162,7 +172,7 @@ func _show_next() -> void:
 	_body_label.text = str(current_event.get("body", ""))
 	var target: Variant = current_event.get("target_cell", null)
 	_show_btn.visible = target is Vector2i
-	visible = true
+	visible = not covered
 	if is_inside_tree():
 		_ok_btn.grab_focus.call_deferred()
 
