@@ -2,13 +2,13 @@
 
 The maintained source for verifying user-facing behavior. Read this index, then the feature file for the recipe. Every recipe runs through `../verify.ps1` (see `../SKILL.md`), from the repo root.
 
-Status: every recipe below was driven live and its PNG read on 2026-12-21 (revision 91d725f, seed 42), and every listed test area passed. One harness gap is open: `running=4` shows three smelters (see `machines`).
+Status: every recipe below was driven live and its PNG read on 2026-12-22 (seed 42), and every listed test area passed.
 
 ## Baseline preconditions
 
 - `verify.ps1 -Cmd doctor` shows Godot 4.8 and a free `general` lane.
 - Use `seed=42` and the default zoom (1.25) unless the recipe says otherwise.
-- The harness boots `scenes/main.tscn` directly, so it skips the main menu and character select (`tests/menu_screenshot.tscn` covers those; not wrapped by `verify.ps1`).
+- The harness boots `scenes/main.tscn` directly, so it skips the main menu and character select (see `menus`, which uses `tests/menu_screenshot.tscn`).
 
 ## Driving conventions
 
@@ -30,3 +30,5 @@ Status: every recipe below was driven live and its PNG read on 2026-12-21 (revis
 | `machines` | Powered machines running with output badges | [machines.md](machines.md) |
 | `fishing` | Cast, bite and catch at a shore | [fishing.md](fishing.md) |
 | `minimap-hud` | Corner minimap and HUD layout | [minimap-hud.md](minimap-hud.md) |
+| `menus` | Settings, game options, load and pause menus | [menus.md](menus.md) |
+| `coop` | Two local players on one screen | [coop.md](coop.md) |
