@@ -141,5 +141,7 @@ spire stands, because chapter 6 opens only after chapter 5.
   so that its near edge, not its middle, is on `target_cell`.
 
 Without the spire mode, the bot chops wood after the battery and builds a bonfire (affordable at about
-t = 231 s, 187 s after its card shows up; issue #639). The first two minutes, which the main test runner plays,
+t = 231 s, 187 s after its card shows up; issue #639). Then it makes copper wire and builds a wind turbine
+(built at about t = 269 s; issue #644, which dropped the 2 frames from its cost because they need the
+fabricator and its whole supply chain). The first two minutes, which the main test runner plays,
 do not check card budgets.

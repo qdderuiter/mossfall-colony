@@ -14,7 +14,7 @@ const SILHOUETTE_COLOR := Color(0.04, 0.06, 0.09, 1.0)
 const TEXT_COLOR := Color(0.92, 0.95, 0.98)
 const MUTED_COLOR := Color(0.62, 0.70, 0.80)
 const LOCKED_TEXT := "???"
-const MACHINE_ORDER: Array[String] = ["smelter", "refinery", "fabricator", "grow_dome"]
+const MACHINE_ORDER: Array[String] = ["smelter", "refinery", "fabricator", "grow_dome", "hand"]  # "hand" is Recipes.HAND
 
 var is_open := false
 var seen_items: Dictionary = {}
@@ -187,13 +187,17 @@ static func entry_data(id: String, seen: Dictionary) -> Dictionary:
 		"locked": false,
 		"id": id,
 		"label": Recipes.recipe_name(id),
-		"machine": Buildings.def(String(r.machine)).name if Buildings.DEFS.has(String(r.machine)) else String(r.machine),
+		"machine": _machine_name(String(r.machine)),
 		"time": float(r.time),
 		"inputs": (r["in"] as Dictionary).duplicate(),
 		"outputs": out_dict.duplicate(),
 		"raw_needs": Recipes.raw_needs(out_item, 1),
 		"used_in": uses,
 	}
+
+
+static func _machine_name(machine: String) -> String:
+	return String(Buildings.def(machine).name) if Buildings.DEFS.has(machine) else machine.capitalize()
 
 
 func refresh() -> void:
@@ -210,7 +214,7 @@ func refresh() -> void:
 		var ids := Recipes.for_machine(m)
 		if ids.is_empty():
 			continue
-		var m_name: String = String(Buildings.def(m).name) if Buildings.DEFS.has(m) else m.capitalize()
+		var m_name := _machine_name(m)
 		var rows: Array[Control] = []
 		for id: String in ids:
 			total += 1

@@ -1,0 +1,177 @@
+extends "res://tests/test_base.gd"
+## Power cables (#609): one check per acceptance bullet, with the real costs and link ranges.
+
+const BLOCK := Vector2i(20, 6)  # open ground every scene here fits on
+const GAP := 8  # cells from the crash pod, so its own reach plays no part
+const HUB_AT := Vector2i(10, 2)  # a drone hub this many cells from the block's corner; the pole stands on column 2
+const POLE_AT := Vector2i(2, 2)
+const ROUTE_CELLS := 7  # free cells between those two
+const FAR := CableRoute.MAX_CELLS + 10  # cells to a building no single run reaches
+const WOOD_FOR_ROUTE := 2  # 4 cables per wood: 8 made, 1 left over
+
+
+func run() -> bool:
+	await _test_cables()
+	return true
+
+
+func _test_cables() -> void:
+	print("Power cables")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var o := _open_block(world, BLOCK, GAP)
+	check(o.x >= 0, "found open ground for the cables")
+	if o.x < 0:
+		main.queue_free()
+		return
+	p.global_position = world.center_of(o + Vector2i(5, 2))  # on the route: people stand and walk on cables
+	var pole := world.place_building("power_pole", o + POLE_AT)
+	world.place_building("battery", o + POLE_AT + Vector2i(0, 1))
+	var hub := world.place_building("drone_hub", o + HUB_AT)
+	var said: Array[String] = []
+	p.message.connect(func(text: String) -> void: said.append(text))
+
+	_check_recipe(p)
+	await _check_placing(world, p, pole, hub, said)
+	_check_ghost(main, p, pole, hub)
+	_check_reach(world, pole, hub)
+	await _check_wires(main, pole, hub)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _check_recipe(p: Player) -> void:
+	var recipe: Dictionary = Recipes.RECIPES[Buildings.CABLE]
+	p.inventory.clear()
+	p.inventory.add("wood", WOOD_FOR_ROUTE)
+	check(recipe["in"] == {"wood": 1} and recipe.out == {"cable": 4} and recipe.machine == Recipes.HAND and recipe.time == 0.0
+		and Items.ITEMS.has("cable") and Buildings.def("cable").cost == {"cable": 1} and Buildings.is_listed("cable", {"wood": true})
+		and Recipes.in_stock("cable", [p.inventory] as Array[Inventory]) == 8,
+		"1 Wood makes 4 Cable by hand at once, 1 Cable per cell, in the menu as soon as wood was seen")
+
+
+## Two clicks, then the same route again as one drag, all as mouse input. Undo in between.
+func _check_placing(world: World, p: Player, pole: Building, hub: Building, said: Array[String]) -> void:
+	p.start_placing(Buildings.CABLE)
+	await _mouse(p, pole.cell, pole.cell)
+	var waiting := _cables(world)
+	await _mouse(p, hub.cell, hub.cell)
+	var clicked := _cables(world)
+	var joined := world.power.net_of(hub) == world.power.net_of(pole) and world.power.is_linked(hub)
+	var paid := p.inventory.count("wood") == 0 and p.inventory.count("cable") == 8 - ROUTE_CELLS
+	var walkable := world.building_at(pole.cell + Vector2i.RIGHT).collision_layer == 0
+	p.undo_last()
+	var undone := _cables(world) == 0 and p.inventory.count("cable") == 8 and not world.power.is_linked(hub)
+	await _mouse(p, pole.cell, hub.cell)
+	check(waiting == 0 and clicked == ROUTE_CELLS and joined and paid and walkable and undone and _cables(world) == ROUTE_CELLS
+		and p.inventory.count("cable") == 8 - ROUTE_CELLS and said.has("Built Power cable x%d" % ROUTE_CELLS),
+		"two clicks or one drag join a pole and a drone hub %d cells apart for 2 Wood, 1 Cable left; one undo takes it back" % ROUTE_CELLS)
+
+
+## The ghost paints the planned cells and gives one readable reason per kind of invalid link.
+func _check_ghost(main: Node, p: Player, pole: Building, hub: Building) -> void:
+	var world: World = main.world
+	var ghost: BuildGhost = main.find_children("*", "BuildGhost", true, false)[0]
+	var open := hub.cell + Vector2i(4, 1)
+	p.start_placing(Buildings.CABLE)
+	p.cursor_cell = open
+	var reasons := [p.ghost_error()]
+	p.place_here()  # nothing under the cursor yet
+	p.cursor_cell = hub.cell
+	p.place_here()
+	for cell: Vector2i in [open, hub.cell, pole.cell]:
+		p.cursor_cell = cell
+		reasons.append(p.ghost_error())
+	var crate := world.place_building("crate", hub.cell + Vector2i(6, 0))
+	p.cursor_cell = crate.cell
+	ghost._process(0.0)
+	var shown := ghost._cells.filter(func(cell: MeshInstance3D) -> bool: return cell.visible).size()
+	var cost: Dictionary = ghost.cost_parts()[0]
+	reasons.append(p.ghost_error())  # 5 cells, 1 cable in the bag
+	p.inventory.add("wood", 1)
+	var valid := p.ghost_error() == ""
+	for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		world.place_building("lamp_post", crate.cell + side)
+	reasons.append(p.ghost_error())
+	for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		world.remove_building(crate.cell + side)
+	world.remove_building(crate.cell)
+	var away := FAR if hub.cell.x < WorldGen.SIZE / 2 else -FAR
+	var distant := world.place_building("crate", _spot_near(world, "crate", hub.cell + Vector2i(away, 0)))
+	p.cursor_cell = distant.cell
+	reasons.append(p.ghost_error())
+	world.remove_building(distant.cell)
+	check(shown == 5 and cost.text == "Cable 1/5" and valid and reasons == ["Start at a building, pole or cable",
+		"End at a building, pole or cable", "Pick another building to connect to", "Already connected", "Need 4 more Cable",
+		"No free way through", "Too far, 32 cells at most"],
+		"the ghost shows the 5-cell route with its price and says why a link is refused (%s)" % [reasons])
+
+
+## #608's reach rule: a panel goes beside a powered cable, not beside one without a source. Poles 6 apart link alone.
+func _check_reach(world: World, pole: Building, hub: Building) -> void:
+	var beside := pole.cell + Vector2i(5, 1)  # 5 cells from the pole, touching the cable
+	var powered := world.placement_error("solar", beside)
+	for i in Buildings.POLE_REACH:  # the pole also reaches over a smaller gap
+		world.remove_building(pole.cell + Vector2i(i + 1, 0))
+	var dead := world.placement_error("solar", beside)
+	for i in Buildings.POLE_REACH:
+		world.place_building(Buildings.CABLE, pole.cell + Vector2i(i + 1, 0))
+	var second := world.place_building("power_pole", pole.cell + Vector2i(Buildings.POLE_LINK, -2))
+	var pairs := CableView.wire_pairs(world)
+	var auto := pairs.has([pole, second]) and world.power.net_of(second) == world.power.net_of(pole)
+	world.remove_building(second.cell)
+	var far := world.place_building("power_pole", pole.cell + Vector2i(Buildings.POLE_LINK + 1, -2))
+	var too_far := CableView.wire_pairs(world).has([pole, far])
+	world.remove_building(far.cell)
+	check(powered == "" and dead == "Needs a pole within 3 cells" and auto and not too_far and world.power.is_linked(hub),
+		"a solar panel goes beside a powered cable but not a dead one, and poles link by themselves at 6 cells, not 7")
+
+
+## The wires and posts follow the network, also after a save and in the snapshot a co-op client joins with.
+func _check_wires(main: Node, pole: Building, hub: Building) -> void:
+	var world: World = main.world
+	var view: CableView = main.cable_view
+	await get_tree().process_frame
+	var source := pole.cell + Vector2i.DOWN  # the battery
+	var first := pole.cell + Vector2i.RIGHT
+	var last := hub.cell + Vector2i.LEFT
+	var battery := world.building_at(source)
+	var drawn := view.posts == {first: true, last: true} and view._runs.instance_count == ROUTE_CELLS * 2 \
+		and CableView.wire_pairs(world).has([pole, battery]) and view._wires.instance_count == CableView.wire_pairs(world).size()
+	var save: Dictionary = main.save_data()
+	var raw := var_to_bytes(save)
+	var joined := NetSession.unpack(raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size())
+	var wires := view._wires.instance_count
+	world.restore(JSON.parse_string(JSON.stringify(save.world)))
+	await get_tree().process_frame
+	var restored := view.posts == {first: true, last: true} and view._runs.instance_count == ROUTE_CELLS * 2 and view._wires.instance_count == wires
+	world.restore(joined.world)
+	await get_tree().process_frame
+	var client := view.posts == {first: true, last: true} and view._runs.instance_count == ROUTE_CELLS * 2
+	world.remove_building(source)  # the only one
+	await get_tree().process_frame
+	check(drawn and restored and client and view.posts == {first: false, last: false} and not view._dirty,
+		"wires, runs and posts match the network after a save and a co-op join, and the posts go dark without a source")
+
+
+func _cables(world: World) -> int:
+	return world.buildings.values().filter(func(b: Building) -> bool: return b is Cable).size()
+
+
+## Presses the left button over `from` and lets it go over `to`, one physics tick each, back to back: a tick in between
+## would read the idle local mouse and count as letting go.
+func _mouse(p: Player, from: Vector2i, to: Vector2i) -> void:
+	await get_tree().physics_frame  # the start of a tick: the players have not read their input yet
+	var released := false
+	for cell: Vector2i in [from, to]:
+		var frame := PlayerInput.new()
+		frame.cursor_cell = cell
+		frame.mouse_left_pressed = not released
+		released = true
+		p.inject_input(frame)
+		await get_tree().physics_frame
