@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## #194: sleep in a free habitat bed to pass the night, with a dawn summary.
+## #194: sleep in a free habitat bed to pass the night, with a dawn summary. #672: pause and popups around it.
 
 const FRAME_LIMIT := 4000  # frames a slept night may take; 20:00 to 06:00 at 8x and 60 fps is about 2160
 const BEDTIME := 20.01  # just past 20:00, so float error cannot land on 19:59
@@ -9,6 +9,7 @@ const DAWN_MINUTE := 360
 func run() -> bool:
 	print("Sleep the night away")
 	await _test_sleep()
+	await _test_polish()
 	return true
 
 
@@ -131,6 +132,71 @@ func _test_sleep() -> void:
 
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _test_polish() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p := main.camera.player as Player
+	var sleep := world.sleep
+	var card := main.get_node("DawnCard") as DawnCard
+	var popup: EventDialog = main.hud.event_dialog
+	var habitat := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(3, 0))) as Habitat
+
+	# Esc while paused mid-sleep.
+	_set_hour(1, BEDTIME)
+	GameClock.set_speed_index(1)
+	sleep.try_sleep(p, habitat)
+	GameClock.set_speed_index(0)  # the pause key
+	_press(KEY_ESCAPE)
+	await get_tree().process_frame
+	var opened: bool = main.pause_menu.is_open
+	check(opened or not sleep.is_active(), "Esc while paused mid-sleep opens the pause menu or wakes the player (menu=%s)" % opened)
+	main.pause_menu.close()
+	sleep.wake()
+
+	# A popup left open over the night (the pause key resumed play under it), then one that is due at 06:00.
+	var held: Array[bool] = []
+	for left_open: bool in [true, false]:
+		while popup.is_open:
+			popup.dismiss()
+		world.weather_dialog_seen.clear()
+		_set_hour(_night_with_dawn_popup(), BEDTIME)
+		if left_open:
+			popup.enqueue({"key": "test:left_open", "title": "Left open"})
+		GameClock.set_speed_index(1)
+		sleep.try_sleep(p, habitat)
+		await _sleep_out(sleep)
+		for i in 3:  # the HUD queues due popups, and the popup takes focus
+			await get_tree().process_frame
+		var under := card.is_open() and popup.visible
+		_press(KEY_SPACE)
+		var first_key_to_card := not card.is_open()
+		for i in 3:
+			await get_tree().process_frame
+		held.append(not under and first_key_to_card and popup.is_open and popup.visible)
+	check(held == [true, true], "the dawn card and weather popups never stack with the popup hidden underneath (left open=%s due at dawn=%s)" % held)
+
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _press(key: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = pressed
+		get_viewport().push_input(event)
+
+
+## The first evening whose next 06:00 has a weather popup due, with no storm warning to keep the sleeper up.
+func _night_with_dawn_popup() -> int:
+	for day in range(2, 80):
+		if not Weather.is_on_day(Weather.world_seed, "dust_storm", day + 1) \
+				and not Weather.dialog_events(Weather.world_seed, day * Weather.HOURS_PER_DAY + NightSleep.WAKE_HOUR).is_empty():
+			return day
+	return 0
 
 
 func _sleep_out(sleep: NightSleep) -> void:

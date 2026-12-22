@@ -173,6 +173,7 @@ func _ready() -> void:
 	var dawn_card := DawnCard.new()  # after the pause menu, so it gets a key first
 	dawn_card.name = "DawnCard"
 	add_child(dawn_card)
+	dawn_card.toggled.connect(hud.event_dialog.set_covered)
 	world.sleep.dawn.connect(dawn_card.open)
 	GameClock.day_started.connect(_on_day_started)
 	print("World seed: ", s)
