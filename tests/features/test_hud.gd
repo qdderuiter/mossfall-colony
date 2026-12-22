@@ -965,5 +965,27 @@ func _test_online_own_colonist() -> void:
 	check(host_hides and hud.bars.size() == 1 and hud.bars[0].player == p2 and main.coop.players().size() == 2
 		and main.coop.overlay.arrow_player == p1 and main.coop.overlay.arrow_tip().is_finite(),
 		"the other player's bar is hidden; they keep their name tag and get an edge arrow")
+
+	hud._forecast_chip.pressed.emit()
+	var opened := p2.log_open
+	_press_key(KEY_ESCAPE)
+	var closed: bool = not p2.log_open and not main.pause_menu.is_open
+	_press_key(KEY_ESCAPE)
+	var paused: bool = main.pause_menu.is_open
+	main.pause_menu.close()
+	_press_key(KEY_L)
+	var by_key := p2.log_open and not p1.log_open
+	_press_key(KEY_L)
+	check(opened and closed and paused and by_key and not p2.log_open,
+		"a client closes the log it opened with Esc or L, and Esc then opens the pause menu")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _press_key(code: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		get_viewport().push_input(event)

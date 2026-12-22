@@ -56,7 +56,8 @@ var menu: BuildMenu  # set by the HUD
 var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
 var panel_index := 0
 var _card_turn := -1  # which resident of a habitat the next E shows
-var log_open := false  # the colony log is open (player 1 only): blocks movement and mining
+var log_open := false  # the colony log is open (the screen's own colonist only): blocks movement and mining
+var owns_screen := false  # set by main: the colonist L and Esc act for at this screen (player 1, or a joined client's seat)
 var board_open := false  # the colony log panel shows the bulletin board instead of the goals
 var board_index := 0  # the task picked on the board
 var mailbox_open := false  # the paper postcard reader is open (player 1 only)
@@ -1065,21 +1066,23 @@ func _toggle_log() -> void:
 	mine_progress = 0.0
 
 
-## Ctrl+1..5 picks from the hotbar; L toggles the colony log and Esc closes it (player 1). While placing: move wakes the mouse cursor, left places, right cancels.
+## Ctrl+1..5 picks from the hotbar; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
 	if is_sleeping():  # only moving or cancelling does anything, and _physics_process handles that
 		return
 	var event_frame := PlayerInput.capture_event(self, _prefix, event)
-	if player_index == 1 and not GameSession.menu_open and not GameSession.typing:
-		if event_frame.pressed.has("toggle_log"):
+	if owns_screen and not GameSession.menu_open and not GameSession.typing:
+		# Esc is p1_cancel, also on a joined screen whose own colonist is player 2.
+		var cancelled := event_frame.pressed.has("cancel") or event.is_action_pressed("p1_cancel")
+		if event.is_action_pressed("toggle_log"):
 			_toggle_log()
 			get_viewport().set_input_as_handled()
 			return
-		if mailbox_open and event_frame.pressed.has("cancel"):
+		if mailbox_open and cancelled:
 			close_mailbox()
 			get_viewport().set_input_as_handled()
 			return
-		if log_open and event_frame.pressed.has("cancel"):
+		if log_open and cancelled:
 			close_board()
 			get_viewport().set_input_as_handled()
 			return
