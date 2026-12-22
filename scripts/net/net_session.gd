@@ -11,7 +11,7 @@ signal joined
 signal closed(reason: String)
 
 const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
-const PROTOCOL := 6  # raise it whenever a network message changes
+const PROTOCOL := 7  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads; ENet's default drops it
@@ -34,6 +34,7 @@ var buildings := BuildingStream.new()  # what is built, the power numbers and th
 var events := WorldEvents.new()  # deposits, trees, plants, finds, meteors and pickups
 var sections := SectionStream.new()  # bags, gear, the colony log, board, letters and settlers
 var requests := Requests.new()  # what a client's player wants done
+var beacon := LanBeacon.new()  # host: tells the local network about this game
 var seat := 0  # client: the player slot of this side's own colonist
 var _run: Node  # main.gd of the run this session belongs to; null while a client is still joining
 var _map_hash := ""  # host: of the map as generated
@@ -57,6 +58,7 @@ func _init() -> void:
 	add_child(events)
 	add_child(sections)
 	add_child(requests)
+	add_child(beacon)
 
 
 func _ready() -> void:
@@ -75,9 +77,11 @@ func host_run(run: Node, port := DEFAULT_PORT, bind_ip := "*") -> Error:
 	if err != OK:
 		return err
 	# Built again from the seed: the run's own map has been mined and built on.
-	_map_hash = map_hash(_generate((run.world as World).gen.seed_value))
+	var gen := (run.world as World).gen
+	_map_hash = map_hash(_generate(gen.seed_value, gen.map_size))
 	multiplayer.multiplayer_peer = enet
 	_follow(run)
+	beacon.announce(_beacon_info, LanBeacon.BROADCAST if bind_ip == "*" else bind_ip)  # a test stays on loopback
 	return OK
 
 
@@ -103,6 +107,7 @@ func close() -> void:
 	events.reset()
 	sections.reset()
 	requests.reset()
+	beacon.stop()
 	seat = 0
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -126,6 +131,15 @@ func bound_port() -> int:
 ## This game's side of CHECKS; the map hash follows once the seed is known.
 func local_info() -> Dictionary:
 	return {"protocol": PROTOCOL, "version": GameVersion.text(), "format": SaveSystem.FORMAT, "save_version": World.SAVE_VERSION}
+
+
+## What the host's beacon says; the name is the colonist's, never the computer's or the account's.
+func _beacon_info() -> Dictionary:
+	var coop: Coop = _run.coop
+	var info := local_info()
+	info.merge({"name": coop.player(1).colonist_name, "players": coop.players().size(), "limit": Coop.MAX_PLAYERS,
+		"port": bound_port()})
+	return info
 
 
 ## Why a client with `theirs` can't join a host with `mine`, or "" when it can. Only the keys in `mine` are compared.
@@ -170,13 +184,14 @@ func hello(info: Dictionary) -> void:
 		_refuse(id, reason)
 		return
 	_checked[id] = true
-	build_map.rpc_id(id, (_run.world as World).gen.seed_value)
+	var gen := (_run.world as World).gen
+	build_map.rpc_id(id, gen.seed_value, gen.map_size)
 
 
-## Host to client: build the map of this seed and send back its hash.
+## Host to client: build the map of this seed and size and send back its hash.
 @rpc("authority", "call_remote", "reliable")
-func build_map(world_seed: int) -> void:
-	map_built.rpc_id(1, map_hash(_generate(world_seed)))
+func build_map(world_seed: int, map_size: int) -> void:
+	map_built.rpc_id(1, map_hash(_generate(world_seed, map_size)))
 
 
 ## Client to host: the last check. A client that passes takes a player slot and gets the run.
@@ -250,8 +265,8 @@ func _enet_peer(id: int) -> ENetPacketPeer:
 	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
 
 
-func _generate(world_seed: int) -> WorldGen:
-	return WorldGen.new().generate(world_seed)
+func _generate(world_seed: int, map_size: int) -> WorldGen:
+	return WorldGen.new().generate(world_seed, map_size)
 
 
 ## Client: enters the host's run through the normal load, as a mirror.

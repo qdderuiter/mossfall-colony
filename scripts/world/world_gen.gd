@@ -1,7 +1,7 @@
 class_name WorldGen
 extends RefCounted
 ## Generates a fixed-size planet map: an ocean ring around four land regions,
-## lakes, and resource deposits. Pure data, no nodes, so it is easy to test.
+## lakes, and resource deposits. The chosen map size shrinks the island, not the grid. Pure data, no nodes, so it is easy to test.
 ## Deposits are grown as natural clusters (one big anchor, smaller satellites,
 ## loose stragglers, empty meadow between) instead of per-cell dice rolls.
 
@@ -72,6 +72,7 @@ const COMPASS := ["East", "South-east", "South", "South-west", "West", "North-we
 const LINES := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]
 
 var seed_value: int
+var map_size := SIZE  # width of the island in cells (GameRules.MAP_SIZES); the grid stays SIZE wide
 var regions := PackedByteArray()  # Region per cell, row-major
 ## Vector2i -> {"type": String, "hits": int, "size": int (0 small, 1 medium, 2 big), "jitter": int (index into World.JITTERS)}
 var deposits := {}
@@ -93,8 +94,9 @@ var _centres: Array[Dictionary] = []  # accepted cluster centres {"pos": Vector2
 var _buckets := {}  # Vector2i -> Array of indices into _centres
 
 
-func generate(p_seed: int) -> WorldGen:
+func generate(p_seed: int, p_map_size := SIZE) -> WorldGen:
 	seed_value = p_seed
+	map_size = GameRules.clamp_map_size(p_map_size)
 	_rng.seed = p_seed
 	regions.resize(SIZE * SIZE)
 	_make_regions()
@@ -190,7 +192,7 @@ func _make_regions() -> void:
 	for y in SIZE:
 		for x in SIZE:
 			var p := Vector2(x, y)
-			var d := p.distance_to(center) / (SIZE / 2.0)  # 0 at centre, 1 at edge
+			var d := p.distance_to(center) / (map_size / 2.0)  # 0 at centre, 1 at the island edge
 			var r: int
 			if d + coast.get_noise_2d(x, y) * 0.18 > 0.88:
 				r = Region.OCEAN
@@ -353,7 +355,7 @@ func _main_type(pos: Vector2, recipe: String, style: Dictionary) -> String:
 
 ## Weighted ore choice: base weight boosted where that ore's low-frequency vein noise is high.
 func _pick_ore(pos: Vector2, style: Dictionary) -> String:
-	var far := pos.distance_to(Vector2(SIZE, SIZE) / 2.0) / (SIZE / 2.0)
+	var far := pos.distance_to(Vector2(SIZE, SIZE) / 2.0) / (map_size / 2.0)
 	var weights := {}
 	for ore in style.ores:
 		if far < ORE_FAR.get(ore, 0.0):

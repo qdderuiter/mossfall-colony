@@ -57,6 +57,9 @@ static func read(slot: int) -> Dictionary:
 		return {}
 	if not data.has("format"):
 		data["format"] = FORMAT  # saves from before the format field was added share layout 1
+	var raw_rules: Variant = data.world.get("rules")
+	# Saves from before rules were stored have none: normalize({}) is Standard.
+	data.world["rules"] = GameRules.normalize(raw_rules if raw_rules is Dictionary else {})
 	data["map_pins"] = normalize_map_pins(data.get("map_pins", []))
 	return data
 

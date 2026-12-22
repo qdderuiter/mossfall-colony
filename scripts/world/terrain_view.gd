@@ -133,7 +133,7 @@ func _process(delta: float) -> void:
 	if range_overlay != range_target:
 		range_overlay = move_toward(range_overlay, range_target, delta * ZONE_FADE_SPEED)
 		material.set_shader_parameter("range_overlay", range_overlay)
-	if not GameSession.menu_open:
+	if not GameClock.menu_freezes_world():
 		step_scan_rings(GameClock.scaled(delta))
 
 

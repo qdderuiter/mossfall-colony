@@ -89,7 +89,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 
 
 func _process(delta: float) -> void:
-	if not GameSession.menu_open:
+	if not GameClock.menu_freezes_world():
 		step(GameClock.scaled(delta))
 	_sync_pickups()
 

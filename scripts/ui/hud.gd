@@ -295,11 +295,12 @@ func _build_pause_banner() -> void:
 func _update_pause_banner() -> void:
 	if pause_banner == null:
 		return
-	var show_banner: bool = GameClock.is_event_paused() and not GameSession.menu_open
+	var by_player := GameClock.is_paused() and not GameClock.paused_by.is_empty()
+	var show_banner: bool = (GameClock.is_event_paused() or by_player) and not GameSession.menu_open
 	pause_banner.visible = show_banner
 	if not show_banner:
 		return
-	_pause_label.text = "Paused: %s" % GameClock.pause_reason
+	_pause_label.text = "Paused: %s" % GameClock.pause_reason if GameClock.is_event_paused() else "Paused by %s" % GameClock.paused_by
 	var sz: Vector2 = pause_banner.get_combined_minimum_size()
 	pause_banner.size = sz
 	var view: Vector2 = _panel.get_viewport_rect().size

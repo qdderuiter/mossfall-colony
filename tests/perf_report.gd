@@ -159,10 +159,19 @@ static func time_placing(main: Node, count: int) -> Dictionary:
 				slowest = maxi(slowest, Time.get_ticks_usec() - tail_start)
 			times.append(slowest / USEC_PER_MS)
 		p.close_build()
-		times.sort()
-		out[id] = {"placed": times.size(), "median": times[times.size() / 2] if times.size() > 0 else -1.0,
-			"worst": times[times.size() - 1] if times.size() > 0 else -1.0}
+		out[id] = placing_stats(times)
 	return out
+
+
+## Summary of placement frame times in ms, -1 when nothing was placed. "second_worst" is the slowest frame left
+## after dropping the single worst, so one scheduling spike does not show in it.
+static func placing_stats(times: PackedFloat32Array) -> Dictionary:
+	var sorted := times.duplicate()
+	sorted.sort()
+	var n := sorted.size()
+	if n == 0:
+		return {"placed": 0, "median": -1.0, "second_worst": -1.0, "worst": -1.0}
+	return {"placed": n, "median": sorted[n / 2], "second_worst": sorted[maxi(n - 2, 0)], "worst": sorted[n - 1]}
 
 
 ## The free anchor for `id` nearest the crash pod, NO_CELL when there is none in PLACE_SEARCH cells.

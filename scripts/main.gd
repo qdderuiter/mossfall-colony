@@ -27,6 +27,7 @@ var pause_menu: PauseMenu
 var goals: GoalTracker
 var stats: Stats
 var coop: Coop  # local co-op: devices, joining and leaving
+var seat := 0  # joined online: the slot of this screen's own colonist; 0 = the host or local play
 
 
 func _process(_delta: float) -> void:
@@ -47,7 +48,9 @@ func _ready() -> void:
 	GameClock.set_speed_index(1)
 	var run_seed := world_seed if world_seed != 0 else GameSession.world_seed
 	var s := int(save.world.seed) if not save.is_empty() else (run_seed if run_seed != 0 else randi())
-	gen = WorldGen.new().generate(s)
+	if not save.is_empty():
+		GameSession.set_rules(save.world.get("rules", {}))  # no rules: Standard
+	gen = WorldGen.new().generate(s, int(GameSession.rules["map_size"]))
 	world.objects_parent = objects
 	world.mirror_mode = bool(save.get("mirror", false))  # a run joined online (see NetSession); never in a save file
 	world.build(gen)
@@ -89,7 +92,8 @@ func _ready() -> void:
 	add_child(juice)
 	juice.setup(world, world.terrain_view)
 	hud.juice = juice
-	var p1 := _spawn_players(save)
+	seat = int(save.get("seat", 0))
+	var own := _spawn_players(save)  # the camera, HUD and sound of this screen follow them
 	stats = Stats.new()
 	stats.name = "Stats"
 	add_child(stats)
@@ -116,7 +120,7 @@ func _ready() -> void:
 	if not save.is_empty() and hud.world_map != null:
 		hud.world_map.load_pins(save.get("map_pins", []))
 	camera = CameraRig.new()
-	camera.player = p1
+	camera.player = own
 	camera.terrain = world.terrain_view
 	var rect := world.map_rect()
 	camera.limit = Rect2(Space.to_3d(rect.position).x, Space.to_3d(rect.position).z,
@@ -138,15 +142,15 @@ func _ready() -> void:
 	weather_fx.terrain = world.terrain_view
 	weather_fx.world = world
 	add_child(weather_fx)
-	p1.travel.arrived.connect(camera.snap_to_target)
-	var beacon_fade := BeaconFade.new()  # player 1 only: the shared camera follows player 1
+	own.travel.arrived.connect(camera.snap_to_target)
+	var beacon_fade := BeaconFade.new()  # one player only: the one the camera follows
 	beacon_fade.name = "BeaconFade"
-	beacon_fade.travel = p1.travel
+	beacon_fade.travel = own.travel
 	add_child(beacon_fade)
 	var ambience := Ambience.new()
 	ambience.name = "Ambience"
 	ambience.world = world
-	ambience.player = p1
+	ambience.player = own
 	ambience.camera = camera
 	add_child(ambience)
 	var music := Music.new()
@@ -173,7 +177,7 @@ func _ready() -> void:
 	print("World seed: ", s)
 
 
-## Player 1 (chosen on the character select screen) or every player in the save. Returns player 1.
+## Player 1 (chosen on the character select screen) or every player in the save. Returns the first one on this screen.
 func _spawn_players(save: Dictionary) -> Player:
 	var saved: Array = save.get("players", [])
 	if saved.is_empty():
@@ -186,7 +190,7 @@ func _spawn_players(save: Dictionary) -> Player:
 		var c := GameSession.character_for(i + 1)
 		var p := spawn_player(i + 1, c.suit, c.accent)
 		p.from_save(pd)
-		if first == null:
+		if first == null and is_on_screen(p.player_index):
 			first = p
 	return first
 
@@ -198,16 +202,25 @@ func spawn_player(index: int, suit: Color, accent: Color) -> Player:
 	p.suit_color = suit
 	p.accent_color = accent
 	p.world = world
+	p.owns_screen = index == (seat if seat != 0 else 1)
 	p.add_to_group("players")
 	p.global_position = world.center_of(gen.spawn_cell + Vector2i(0, 1)) + Vector2((index - 1) * 40, 8)
 	p.settler_bark_requested.connect(_on_settler_bark)
 	objects.add_child(p)
-	hud.add_player(p)
+	if is_on_screen(index):
+		hud.add_player(p)
 	if views != null:
 		views.add_player(p)
 	if coop != null:  # a player joining mid-run; the run's first players are adopted in Coop.setup
 		coop.adopt(p)
 	return p
+
+
+## Is slot `index` played at this screen? False for the other side of an online run.
+func is_on_screen(index: int) -> bool:
+	if seat != 0:
+		return index == seat
+	return coop == null or not coop.remotes.has(index)
 
 
 func _unhandled_input(event: InputEvent) -> void:
