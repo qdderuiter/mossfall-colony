@@ -1,6 +1,6 @@
 class_name PowerGrid
 extends RefCounted
-## The colony's power networks. Buildings join a network by touching, by standing within reach of a
+## The colony's power networks. Buildings join a network by standing at most one tile apart, by standing within reach of a
 ## power pole, or by standing within reach of the crash pod (a free hub). Each network runs its own
 ## supply, demand, battery and `ratio`. The aggregate fields (`supply`, `demand`, `capacity`, `ratio`)
 ## sum or take the worst of the networks that can run, for the HUD, goals and shortage hints.
@@ -18,6 +18,9 @@ class Net extends RefCounted:
 	var has_source := false  # at least one producer or battery: without one the machines are "unlinked"
 	var linked := true  # false for a network with no source (its consumers show "No power link")
 	var consumers := 0
+
+const AUTO_LINK := 2  # footprint distance that joins by itself: 1 is touching, 2 leaves one empty tile
+const NO_POWER_HINT := "No power: place it next to a powered structure, or run a cable"
 
 ## Tests set this so worlds made after it start on the old single shared grid.
 static var new_world_legacy := false
@@ -60,7 +63,7 @@ static func cell_distance(a: Building, b: Building) -> int:
 	return maxi(_gap(a.cell.x, a.size.x, b.cell.x, b.size.x), _gap(a.cell.y, a.size.y, b.cell.y, b.size.y))
 
 
-## Do two buildings share a network? Touching edge to edge, or within the reach of a pole or the pod.
+## Do two buildings share a network? At most one empty tile apart, or within the reach of a pole or the pod.
 static func connects(a: Building, b: Building) -> bool:
 	return _connects(a.id, a.cell, a.size, b.id, b.cell, b.size)
 
@@ -68,9 +71,9 @@ static func connects(a: Building, b: Building) -> bool:
 static func _connects(id_a: String, cell_a: Vector2i, size_a: Vector2i, id_b: String, cell_b: Vector2i, size_b: Vector2i) -> bool:
 	var gx := _gap(cell_a.x, size_a.x, cell_b.x, size_b.x)
 	var gy := _gap(cell_a.y, size_a.y, cell_b.y, size_b.y)
-	if gx + gy <= 1:
-		return true  # edge to edge
 	var d := maxi(gx, gy)
+	if d <= AUTO_LINK:
+		return true
 	var la := Buildings.power_link_of(id_a)
 	var lb := Buildings.power_link_of(id_b)
 	if la > 0 and lb > 0:
@@ -97,17 +100,12 @@ func preview(id: String, anchor: Vector2i, rot: int) -> Dictionary:
 			powered = powered or is_linked(b)
 	var hint := ""
 	if uses and not powered:
-		hint = pole_hint()
+		hint = NO_POWER_HINT
 	return {"links": links, "hint": hint}
 
 
-## The ghost's short advice when something is out of reach of the grid.
-static func pole_hint() -> String:
-	return "Needs a pole within %d cells" % Buildings.POLE_REACH
-
-
-## Would `id` placed at `anchor` be on a network at once: within reach of a pole or the pod, or touching a
-## linked building? A pole counts even before anything feeds it. Always true on the old shared grid.
+## Would `id` placed at `anchor` be on a network at once: within reach of a pole or the pod, or a tile
+## from a linked building? A pole counts even before anything feeds it. Always true on the old shared grid.
 func would_join(id: String, anchor: Vector2i, rot: int) -> bool:
 	if legacy_shared_grid:
 		return true
@@ -137,10 +135,12 @@ func rebuild(buildings: Array) -> void:
 		for i in n:
 			var b: Building = _all[i]
 			for c: Vector2i in b.cells():
-				for step in [Vector2i.RIGHT, Vector2i.DOWN]:
-					var j: int = at.get(c + step, -1)
-					if j >= 0 and j != i:
-						_union(parent, i, j)
+				# half of the square round `c`: the other half is reached from the other building's side
+				for dy in range(0, AUTO_LINK + 1):
+					for dx in range(-AUTO_LINK if dy > 0 else 1, AUTO_LINK + 1):
+						var j: int = at.get(c + Vector2i(dx, dy), -1)
+						if j >= 0 and j != i:
+							_union(parent, i, j)
 			if Buildings.power_link_of(b.id) > 0:
 				for j in n:
 					if j != i and connects(b, _all[j]):
