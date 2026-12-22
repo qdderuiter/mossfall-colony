@@ -14,6 +14,7 @@ const BUTTON_NAMES := {
 
 func run() -> bool:
 	await _test_gamepad_run()
+	await _test_pause_menu_pad()
 	_test_controls_docs()
 	return true
 
@@ -25,9 +26,7 @@ func _test_gamepad_run() -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var hud: Node = main.hud
 	GameClock.set_speed_index(1)
-	main.coop.pads.assign([PAD])  # as if the pad was plugged in before the run: player 1 keeps it
-	main.coop.devices.erase(1)
-	main.coop.adopt(p)
+	_give_player_1_the_pad(main)
 
 	var from := p.global_position
 	await _tilt(JOY_AXIS_LEFT_X, -1.0, 30)
@@ -83,6 +82,40 @@ func _test_gamepad_run() -> void:
 	check(failed.is_empty(), "a scripted gamepad run walks, aims, mines, places, steps buildings with the bumpers, opens the log and map and cancels (failed=%s)" % [failed])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## #699: the pause menu's pages with A and B only, and the run keeps those buttons once it is closed.
+func _test_pause_menu_pad() -> void:
+	print("Pause menu with a gamepad (#699)")
+	var main := await _fresh_run()
+	var menu: PauseMenu = main.pause_menu
+	_give_player_1_the_pad(main)
+	await _press(JOY_BUTTON_B)
+	var opened := menu.is_open
+	await _press(JOY_BUTTON_DPAD_DOWN)  # RESUME -> SAVE GAME
+	await _press(JOY_BUTTON_A)
+	var picked := menu._page == "save"
+	await _press(JOY_BUTTON_B)
+	var back := menu.is_open and menu._page == "main"
+	await _press(JOY_BUTTON_A)  # RESUME has the focus again
+	var resumed := not menu.is_open
+	var released := not _any_pad_has("ui_accept") and not _any_pad_has("ui_cancel")
+	var steps := {"open": opened, "select": picked, "back": back, "resume": resumed, "release": released}
+	var failed := steps.keys().filter(func(step: String) -> bool: return not steps[step])
+	check(failed.is_empty(), "the pause menu is usable with a gamepad: A selects, B goes back (failed=%s)" % [failed])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## As if the pad was plugged in before the run (headless runs have no real pads): player 1 keeps it.
+func _give_player_1_the_pad(main: Node) -> void:
+	main.coop.pads.assign([PAD])
+	main.coop.devices.erase(1)
+	main.coop.adopt(main.get_node("Logic/Objects/Player1"))
+
+
+func _any_pad_has(action: String) -> bool:
+	return InputMap.action_get_events(action).any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton)
 
 
 ## A mineable deposit with a free walkable cell to its left.

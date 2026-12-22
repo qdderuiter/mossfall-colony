@@ -3,7 +3,7 @@ extends CanvasLayer
 ## The Esc menu in a run: Resume, Save game, Load game, local co-op Join or Leave, Quit to menu, Quit to desktop. Built in code
 ## like the main menu, with the same glass panels and NeonButtons, over a blurred, warm-tinted view of
 ## the game, and a colony card beside the buttons. While it is open `GameSession.menu_open` keeps this
-## machine's players still, and game time is paused (speed 0) unless the run is shared online.
+## machine's players still, and game time is paused (speed 0) unless the run is shared online. Any pad can use it.
 
 signal opened
 signal closed
@@ -95,13 +95,15 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if is_open:
+		InputSetup.set_menu_pad(false)
 		GameSession.menu_open = false
 		GameSession.typing = false
 
 
 ## Esc: closes the menu (or steps back from a slot list), or opens it when nothing else in the run is open.
+## While it is open, B on any pad goes back too (`ui_cancel`), not only player 1's.
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("p1_cancel"):
+	if not (event.is_action_pressed("p1_cancel") or (is_open and event.is_action_pressed("ui_cancel"))):
 		return
 	if is_open:
 		Sfx.trigger("ui_back")
@@ -138,6 +140,7 @@ func open() -> void:
 	is_open = true
 	_sync_clock_hold()
 	GameSession.menu_open = true
+	InputSetup.set_menu_pad(true)
 	_root.visible = true
 	_tip = Tips.random(_seen_items())
 	_show_main()
@@ -149,6 +152,7 @@ func close() -> void:
 		return
 	is_open = false
 	GameSession.menu_open = false
+	InputSetup.set_menu_pad(false)
 	_sync_clock_hold()
 	_root.visible = false
 	closed.emit()
@@ -253,13 +257,15 @@ func _replay_tip(tip: Dictionary) -> void:
 		main.hud.show_message(Tips.text_of(tip), REPLAY_SECONDS)
 
 
-## Join for a free seat with a free device, Leave once player 2 is in; nothing outside a run.
+## Join for a free seat with a free device, Leave once a local player 2 is in; nothing outside a run.
+## Online the second seat is the other machine's, which leaves by quitting.
 func _add_coop_button() -> void:
 	var coop: Coop = main.get("coop") if main != null else null
 	if coop == null:
 		return
 	if coop.player(Coop.MAX_PLAYERS) != null:
-		_add_button(LEAVE_TEXT, _coop_leave.bind(coop))
+		if not GameClock.is_shared_online():
+			_add_button(LEAVE_TEXT, _coop_leave.bind(coop))
 	elif coop.can_join():
 		_add_button(JOIN_TEXT, _coop_join.bind(coop))
 
