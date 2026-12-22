@@ -13,9 +13,12 @@ signal speed_changed(speed_index: int)
 
 const SPEEDS := [0.0, 1.0, 2.0, 3.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
+const HOST_OVERRIDE := 0  # owner of a followed host's speed in `_speed_overrides`; players are 1 and 2
 
 var speed_index := 1
 var _speed_overrides: Dictionary = {}  # owner_id -> multiplier while a temporary override (e.g. sitting at 4x) is active
+## A co-op client (see BuildingStream): pause and speed are the host's, so what this side asks for is ignored.
+var following_host := false
 var pause_reason: String = ""  # non-empty when paused by an event (drives the HUD pause banner)
 var _resume_speed := 1  # non-zero speed index restored when resuming from pause
 var _paused_event_keys: Dictionary = {}  # event_key -> true so each trigger pauses once per event
@@ -86,6 +89,8 @@ func speed() -> float:
 
 ## Temporarily overrides the simulation speed multiplier for `owner_id` (e.g. player index while sitting at 4x).
 func set_speed_override(mult: float, owner_id: int = 0) -> void:
+	if following_host:
+		return
 	if mult > 0.0:
 		_speed_overrides[owner_id] = mult
 	else:
@@ -128,6 +133,8 @@ func clear_auto_pause_history() -> void:
 
 ## Pause the game because of an event, showing `reason` in the HUD pause banner.
 func pause_for_event(reason: String) -> void:
+	if following_host:
+		return
 	if not is_paused():
 		_resume_speed = speed_index
 	pause_reason = reason.strip_edges()
@@ -137,7 +144,7 @@ func pause_for_event(reason: String) -> void:
 ## Pause once for `event_key` if auto-pause is enabled for `trigger`.
 ## Returns true when this call paused the game.
 func request_auto_pause(trigger: String, event_key: String, reason: String) -> bool:
-	if not GameSettings.auto_pause_enabled(trigger):
+	if following_host or not GameSettings.auto_pause_enabled(trigger):
 		return false
 	if event_key != "" and _paused_event_keys.has(event_key):
 		return false
@@ -159,6 +166,8 @@ func scaled(delta: float) -> float:
 
 
 func set_speed_index(i: int) -> void:
+	if following_host:
+		return
 	var prev := speed_index
 	var target := clampi(i, 0, SPEEDS.size() - 1)
 	if target > 0:
@@ -170,6 +179,25 @@ func set_speed_index(i: int) -> void:
 		pause_reason = ""
 	if speed_index != prev:
 		speed_changed.emit(speed_index)
+
+
+## Takes over the host's pause and speed. `multiplier` is what it runs at, e.g. 4.0 while a seated player passes time.
+func follow_host(index: int, multiplier: float, reason: String) -> void:
+	following_host = true
+	var changed := index != speed_index
+	speed_index = index
+	pause_reason = reason
+	_speed_overrides = {HOST_OVERRIDE: multiplier} if multiplier > 0.0 and multiplier != SPEEDS[index] else {}
+	if index > 0:
+		_resume_speed = index  # for the pause key once the session ends
+	if changed:
+		speed_changed.emit(speed_index)
+
+
+func stop_following_host() -> void:
+	if following_host:
+		following_host = false
+		_speed_overrides.clear()
 
 
 func _process(delta: float) -> void:
@@ -186,7 +214,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if GameSession.menu_open or GameSession.typing:  # pause menu or text input active
+	if following_host or GameSession.menu_open or GameSession.typing:  # the host's clock, pause menu or text input
 		return
 	if event.is_action_pressed("game_pause"):
 		set_speed_index(resume_speed_index() if speed_index == 0 else 0)

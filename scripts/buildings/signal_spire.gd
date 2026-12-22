@@ -81,6 +81,11 @@ func _tick(dt: float) -> void:
 		world.goal_event.emit("signal_sent", 1)
 
 
+func _run_clocks(dt: float) -> void:
+	if is_charging():
+		charge = minf(charge + dt * power_ratio(), charge_seconds())  # the host says when the signal is out
+
+
 ## Loads the parts the player carries.
 func interact(player: Player) -> String:
 	var parts: PackedStringArray = []
