@@ -132,12 +132,20 @@ func _skip_to(hours: float) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	_leave_field_on_outside_click(event)
 	if GameSession.menu_open or (GameSession.typing and not _owns_focus()):
 		return
 	if event.is_action_pressed("creative_tools") or (is_open and event.is_action_pressed("p1_cancel")):
 		if is_open or GameRules.is_creative(GameSession.rules):
 			toggle()
 			get_viewport().set_input_as_handled()
+
+
+## A click on the world hands the keys back to the game; Godot keeps a text field focused until told otherwise.
+func _leave_field_on_outside_click(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click != null and click.pressed and _owns_focus() and not _panel.get_global_rect().has_point(click.position):
+		get_viewport().gui_release_focus()
 
 
 func _process(_delta: float) -> void:

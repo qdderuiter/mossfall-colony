@@ -94,6 +94,15 @@ func _test_creative_tools() -> void:
 	_press_f1()
 	check(opened and not panel.is_open, "Creative tools: F1 opens and closes the panel in Creative mode")
 
+	panel.toggle()
+	await get_tree().process_frame
+	panel._search.grab_focus()
+	var typing := GameSession.typing
+	_click(get_viewport().get_visible_rect().size * 0.75)  # open ground, well right of the panel
+	check(typing and not GameSession.typing and panel.is_open,
+		"Creative tools: clicking the world leaves the search field and keeps the panel open")
+	panel.toggle()
+
 	bag.from_save([])
 	var added := panel.spawn_item("circuit", 37)
 	check(added and bag.count("circuit") == 37, "Creative tools: spawning 37 circuits adds exactly 37 (%d)" % bag.count("circuit"))
