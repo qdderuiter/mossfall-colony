@@ -18,6 +18,20 @@ var mouse_right_pressed := false
 var cursor_cell := NO_CELL
 
 
+## `keys` as one number for a network message: bit i stands for ACTIONS[i].
+static func to_bits(keys: Array) -> int:
+	var bits := 0
+	for i in ACTIONS.size():
+		if keys.has(ACTIONS[i]):
+			bits |= 1 << i
+	return bits
+
+
+## The keys in `bits` that `allowed` lists too.
+static func from_bits(bits: int, allowed: Array[String]) -> Array[String]:
+	return allowed.filter(func(key: String) -> bool: return bits & (1 << ACTIONS.find(key)) != 0)
+
+
 ## Reads the local device once; remote frames can provide the same data directly.
 static func capture(player: Player, prefix: String, mouse_active: bool) -> PlayerInput:
 	var frame := PlayerInput.new()
@@ -34,8 +48,8 @@ static func capture(player: Player, prefix: String, mouse_active: bool) -> Playe
 		if Input.is_action_just_pressed(prefix + action):
 			frame.pressed.append(action)
 	frame.shift = Input.is_key_pressed(KEY_SHIFT)
-	frame.mouse_left = player.player_index == 1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	if player.player_index == 1 and mouse_active and cam != null and player.world != null:
+	frame.mouse_left = player.controls_index() == 1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if player.controls_index() == 1 and mouse_active and cam != null and player.world != null:
 		frame.cursor_cell = CameraRig.mouse_cell(cam, player.world, player.get_viewport().get_mouse_position(), player.global_position)
 	return frame
 
@@ -47,7 +61,7 @@ static func capture_event(player: Player, prefix: String, event: InputEvent) -> 
 	for action: String in ACTIONS:
 		if event.is_action_pressed(prefix + action):
 			frame.pressed.append(action)
-	if player.player_index == 1:
+	if player.controls_index() == 1:
 		if event.is_action_pressed("toggle_log"):
 			frame.pressed.append("toggle_log")
 		for i in Player.HOTBAR_SIZE:

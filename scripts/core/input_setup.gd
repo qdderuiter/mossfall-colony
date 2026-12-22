@@ -173,7 +173,7 @@ static func key_name(action: String) -> String:
 static func with_keys(text: String, player: Player = null) -> String:
 	if not "{" in text:
 		return text
-	var layout := player.player_index if player != null and KEYBOARD.has(player.player_index) else 1
+	var layout := player.controls_index() if player != null and KEYBOARD.has(player.controls_index()) else 1
 	var names := {}
 	for action: String in ACTIONS:
 		names[action] = _hint_key(keys_of("p%d_%s" % [layout, action])[0])
