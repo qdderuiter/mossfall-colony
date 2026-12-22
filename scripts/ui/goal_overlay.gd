@@ -161,7 +161,7 @@ func _draw_line(goal: Dictionary) -> void:
 	var title_w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x
 	var count_w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x + 12.0 if counter != "" else 0.0
 	var natural_w := minf(LINE_PAD * 2.0 + label_w + title_w + count_w, LINE_MAX_W)
-	var hint: String = "" if _menu_open() else InputSetup.with_keys(goal.get("hint", ""))  # the build menu covers the area and has its own help
+	var hint: String = "" if _menu_open() else InputSetup.with_keys(Goals.hint_of(goal))  # the build menu covers the area and has its own help
 	var waiting := waiting_note(tracker)
 	if hint != "" and waiting != "":
 		hint += "\n" + waiting
