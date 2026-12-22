@@ -1347,31 +1347,28 @@ func _sync_drones(delta: float) -> void:
 		if not is_instance_valid(d):
 			(_drones[d].node as Node3D).queue_free()
 			_drones.erase(d)
-	for b: Building in world.buildings.values():
-		if not "drones" in b:
-			continue
-		for d: Drone in b.drones:
-			if not _drones.has(d):
-				var m := ModelLoader.instance(Buildings.DRONE_MODEL)
-				m.name = "Drone"
-				add_child(m)
-				var ball := _ball(CARGO_R_M, Color.WHITE)  # takes the cargo's colour below
-				ball.position = Vector3(0, -0.3, 0)
-				m.add_child(ball)
-				var rotors := m.find_children("anim_rotor_*", "Node3D", true, false)
-				_drones[d] = {"node": m, "rotors": rotors, "ball": ball, "cargo_id": "-"}
-			var v: Dictionary = _drones[d]
-			for rotor: Node3D in v.rotors:
-				rotor.rotate_y(turn)
-			var n: Node3D = v.node
-			n.position = Space.to_3d(d.global_position, terrain.height_at_px(d.global_position) + DRONE_ALT_M)
-			var ball: MeshInstance3D = v.ball
-			ball.visible = d.cargo > 0
-			if d.cargo > 0 and v.cargo_id != d.cargo_id:
-				v.cargo_id = d.cargo_id
-				var mat := StandardMaterial3D.new()
-				mat.albedo_color = Items.item_color(d.cargo_id)
-				ball.material_override = mat
+	for d: Drone in get_tree().get_nodes_in_group("drones"):  # a co-op client also has some without a hub
+		if not _drones.has(d):
+			var m := ModelLoader.instance(Buildings.DRONE_MODEL)
+			m.name = "Drone"
+			add_child(m)
+			var ball := _ball(CARGO_R_M, Color.WHITE)  # takes the cargo's colour below
+			ball.position = Vector3(0, -0.3, 0)
+			m.add_child(ball)
+			var rotors := m.find_children("anim_rotor_*", "Node3D", true, false)
+			_drones[d] = {"node": m, "rotors": rotors, "ball": ball, "cargo_id": "-"}
+		var v: Dictionary = _drones[d]
+		for rotor: Node3D in v.rotors:
+			rotor.rotate_y(turn)
+		var n: Node3D = v.node
+		n.position = Space.to_3d(d.global_position, terrain.height_at_px(d.global_position) + DRONE_ALT_M)
+		var ball: MeshInstance3D = v.ball
+		ball.visible = d.cargo > 0
+		if d.cargo > 0 and v.cargo_id != d.cargo_id:
+			v.cargo_id = d.cargo_id
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Items.item_color(d.cargo_id)
+			ball.material_override = mat
 
 
 ## Stand-in wind turbine: a grey tower with a three-blade rotor on an `anim_rotor` node, so `_collect_effects`

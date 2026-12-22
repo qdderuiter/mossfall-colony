@@ -2,12 +2,44 @@ extends Node
 ## The joining game of tests/features/test_net_session.gd, which starts this scene as a second process:
 ##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [refused=1]
 ## Joins 127.0.0.1 and writes what it got to `out` with store_var. `refused=1` tries every mismatch instead.
+## While `out` exists, a file `<out>.ask` is answered in `<out>.movers` with what moves here (tests/features/test_mover_stream.gd).
 
 const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
 const WATCHDOG_SECONDS := 150.0  # the test kills this process; this is for a test run that died itself
 const WARM_UP_SECONDS := 3.0  # before a block; see PING_MS in the test
 const SETTLE_SECONDS := 2.0  # a dropped connection shows within this time after a block
+const PLACE_SECONDS := 0.2  # a building placed on this side shows up in the stream's copies well within this
+
+
+## What moves in a run; the test asks the host's and the client's the same way.
+class Movers:
+	## Everything that moves in the run of `main`, under names that are the same on a host and on its client:
+	## {at: name -> position, cargo: drone name -> item, visitor: its name or "", drone_models: drones the view draws}.
+	static func of(main: Node) -> Dictionary:
+		var world: World = main.world
+		var at := {}
+		var cargo := {}
+		for p: Player in main.coop.players():
+			at["player %d" % p.player_index] = p.global_position
+			if p.buddy != null:
+				at["buddy %d" % p.player_index] = p.buddy.global_position
+		for d: Drone in main.get_tree().get_nodes_in_group("drones"):
+			if d.is_queued_for_deletion():
+				continue
+			var label := str(d.name)  # a copy without a hub is named after it
+			if d.hub != null:
+				label = "Drone_%d_%d_%d" % [d.hub.cell.x, d.hub.cell.y, d.hub.drones.find(d)]
+			at[label] = d.global_position
+			cargo[label] = d.cargo_id if d.cargo > 0 else ""
+		for s: Settler in main.get_tree().get_nodes_in_group("settlers"):
+			if not s.is_queued_for_deletion():
+				at["settler " + s.settler_name] = s.global_position
+		for i in world.fauna.animals.size():
+			at["animal %d" % i] = world.fauna.position_of(world.fauna.animals[i])
+		var visitor := world.colony.visitor
+		return {"at": at, "cargo": cargo, "visitor": visitor.settler_name if visitor != null else "",
+			"residents": world.colony.settlers.size(), "drone_models": main.views._drones.size()}
 
 
 ## A client that can lie about itself and freeze while it loads.
@@ -47,6 +79,8 @@ class Driver extends Node:
 		else:
 			_write(await _join())
 		while FileAccess.file_exists(str(args.out)):  # stays connected until the test has read it
+			if FileAccess.file_exists(str(args.out) + ".ask"):
+				await _report_movers()
 			await get_tree().process_frame
 		session.close()
 		get_tree().quit()
@@ -78,9 +112,21 @@ class Driver extends Node:
 		session.join(LOOPBACK, int(args.port))
 		return await session.closed
 
+	## Places the buildings the question names, as the building stream would, then tells what moves here.
+	func _report_movers() -> void:
+		var ask := FileAccess.open(str(args.out) + ".ask", FileAccess.READ)
+		var place: Array = ask.get_var()
+		ask.close()
+		DirAccess.remove_absolute(str(args.out) + ".ask")
+		var main := get_tree().current_scene
+		for row: Array in place:
+			main.world.place_building(row[0], row[1])
+		if not place.is_empty():
+			await get_tree().create_timer(PLACE_SECONDS).timeout
+		_write(Movers.of(main), str(args.out) + ".movers")
+
 	## Under its final name only when complete, because the test reads it as soon as it exists.
-	func _write(result: Dictionary) -> void:
-		var out := str(args.out)
+	func _write(result: Dictionary, out := str(args.out)) -> void:
 		var file := FileAccess.open(out + ".tmp", FileAccess.WRITE)
 		file.store_var(result)
 		file.close()
