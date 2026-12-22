@@ -8,7 +8,6 @@ const MAX_FILTERS := 4
 const NEARLY_FULL_RATIO := 0.8  # at least 80% of slots used warns before drones stall (silo: 20/24, crate: 13/16)
 const NO_LABEL := "none"  # picked label that hides the icon of a filtered crate
 const QUICK_STACK_RANGE := 3  # cells from player to a crate or silo
-const QUICK_STACK_HINT_KEY := "T"  # player 1's quick-stack key in HUD hints; bound as "quick_stack" in input_setup.gd
 
 var filters: Array[String] = []  # item ids drones bring here, empty = anything
 var priority := PRIORITY_NORMAL
@@ -26,12 +25,12 @@ func _has_items(inventory: Inventory) -> bool:
 func use_hint(player: Player) -> String:
 	var parts: PackedStringArray = []
 	if _has_items(storage):
-		parts.append("Space: take  (%s)" % storage_text())
+		parts.append("{use}: take  (%s)" % storage_text())
 	if _has_items(player.inventory):
-		parts.append("%s: store what you carry" % LOAD_HINT_KEY)
+		parts.append("{load}: store what you carry")
 	if _has_items(storage) and _has_items(player.inventory):
-		parts.append("%s: quick-stack" % QUICK_STACK_HINT_KEY)
-	return HINT_SEPARATOR.join(parts) if not parts.is_empty() else "Empty. Drones fill it"
+		parts.append("{quick_stack}: quick-stack")
+	return InputSetup.with_keys(HINT_SEPARATOR.join(parts), player) if not parts.is_empty() else "Empty. Drones fill it"
 
 
 func interact(player: Player) -> String:

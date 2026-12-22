@@ -121,7 +121,7 @@ func _rebuild() -> void:
 		_box.add_child(scroll)
 		# Measured once in the tree, where the theme's real font sizes apply.
 		scroll.custom_minimum_size.y = minf(rows.get_combined_minimum_size().y, LIST_HEIGHT)
-	_box.add_child(MenuTheme.label("Esc to close", HINT_SIZE, MenuTheme.DIM, TEXT_SPACING))
+	_box.add_child(MenuTheme.label(InputSetup.with_keys("{cancel} to close"), HINT_SIZE, MenuTheme.DIM, TEXT_SPACING))
 	size = Vector2.ZERO  # shrink to the content
 	position = ((get_viewport_rect().size - get_combined_minimum_size()) / 2.0).floor() if is_inside_tree() else Vector2.ZERO
 

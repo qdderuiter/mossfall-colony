@@ -14,8 +14,8 @@ func info_text() -> String:
 	return "Bonfire: settlers gather here every %dth day at %02d:00" % [f.day_interval, f.start_hour]
 
 
-func use_hint(_player: Player) -> String:
-	return "Space: send everyone back to work" if world.colony.festivals.active else "Space: sit"
+func use_hint(player: Player) -> String:
+	return InputSetup.with_keys("{use}: send everyone back to work" if world.colony.festivals.active else "{use}: sit", player)
 
 
 func interact(player: Player) -> String:

@@ -153,16 +153,16 @@ func interact(player: Player) -> String:
 
 
 ## What Space takes or why drones idle, then what Q does: the upgrade with its cost, or on a Mk2 the stock level.
-func use_hint(_player: Player) -> String:
+func use_hint(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)
-	if not up.is_empty():
-		return _status_hint() + HINT_SEPARATOR + "Q: Upgrade, %s" % Buildings.list_text(up.cost)
-	return _status_hint() + HINT_SEPARATOR + "Q: Stock level, %s" % _stock_level_text()
+	var second := "{prev}: Upgrade, %s" % Buildings.list_text(up.cost) if not up.is_empty() \
+			else "{prev}: Stock level, %s" % _stock_level_text()
+	return InputSetup.with_keys(_status_hint() + HINT_SEPARATOR + second, player)
 
 
 func _status_hint() -> String:
 	if storage_text() != "empty":
-		return "Space: take  (%s)" % storage_text()
+		return "{use}: take  (%s)" % storage_text()
 	var why := idle_reason()
 	return why if why.begins_with(REASON_BLOCKED) else "Drones carry output to a crate or the pod"
 

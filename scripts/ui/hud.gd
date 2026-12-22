@@ -43,7 +43,7 @@ const TOAST_LINE := 22.0
 const TOAST_PAD := Vector2(14.0, 6.0)
 const TOAST_GAP := 6.0  # px between stacked toasts
 const BADGE_FONT := 13
-const BADGE_TEXT := "H help   L log"
+const BADGE_TEXT := "{toggle_help} help   {toggle_log} log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const BADGE_OUTLINE_ALPHA := 0.3
@@ -56,8 +56,8 @@ const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
-const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, Q/E group, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row of crates, poles, solar panels, lamps or planters\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nT  quick-stack matching items into crates and silos within 3 cells    Shift+Q  crate icon\nMachines: use with nothing to take picks a recipe\n"
-const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
+const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps or planters\nHold {fish} at the shore and release to cast a fishing line; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon\nMachines: use with nothing to take picks a recipe\n"
+const HELP_TAIL := "{game_pause}  pause\nF11  fullscreen     {toggle_help}  close this help"
 
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
@@ -79,6 +79,7 @@ var _info_target: Array[Building] = []  # per player: the building whose status 
 var _info_time: Array[float] = []
 var _info_text: Array[String] = []
 var _help: Label
+var _badge_text := ""  # as last laid out: a rebind changes the badge's width
 var goal_overlay: GoalOverlay
 var event_dialog: EventDialog
 var _event_chip: Button
@@ -108,9 +109,24 @@ var fishing_hud: FishingHud
 var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
 
 
-## The full help text; the smelter line is built from the building data so its cost never goes stale.
+## The full help text with player 1's keys; the smelter line is built from the building data so its cost never goes stale.
 func help_text() -> String:
-	return HELP_HEAD + _smelter_help_line() + "\n" + HELP_TAIL
+	return InputSetup.with_keys(HELP_HEAD + _smelter_help_line() + "\n" + HELP_TAIL)
+
+
+func badge_text() -> String:
+	return InputSetup.with_keys(BADGE_TEXT)
+
+
+## Keeps the help panel and the badge naming the keys bound now.
+func _update_key_texts() -> void:
+	if _help.visible:
+		_help.text = help_text()
+	if badge_text() == _badge_text:
+		return
+	_badge_text = badge_text()
+	top_bar.right_clear = -log_badge_rect(0.0).position.x  # a zero-width view gives the badge's distance from the right edge
+	_place_event_chip()
 
 
 ## "Smelter: B, Make group  15 Rock + 5 Iron ore", from the smelter definition.
@@ -120,7 +136,7 @@ func _smelter_help_line() -> String:
 	var cost: Dictionary = Buildings.def("smelter").cost
 	for item: String in cost:
 		parts.append("%d %s" % [cost[item], Items.item_name(item)])
-	return "Smelter: B, %s group  %s" % [Buildings.CATEGORY_NAMES[cat], " + ".join(parts)]
+	return "Smelter: {build}, %s group  %s" % [Buildings.CATEGORY_NAMES[cat], " + ".join(parts)]
 
 
 func _ready() -> void:
@@ -138,7 +154,6 @@ func _ready() -> void:
 	add_child(hotbar)
 	top_bar = TopBar.new()
 	top_bar.name = "TopBar"
-	top_bar.right_clear = -log_badge_rect(0.0).position.x  # a zero-width view gives the badge's distance from the right edge
 	add_child(top_bar)
 	_build_pause_banner()
 	_big_label = Label.new()
@@ -154,7 +169,6 @@ func _ready() -> void:
 	add_child(_big_label)
 	# Instructions stay hidden; a small hint tells how to open them.
 	_help = Label.new()
-	_help.text = help_text()
 	_help.position = Vector2(16, 52)
 	_help.visible = false
 	_help.add_theme_font_size_override("font_size", 15)
@@ -162,6 +176,7 @@ func _ready() -> void:
 	_help.add_theme_stylebox_override("normal", _glass(8, 0.6))
 	add_child(_help)
 	_build_weather_label()
+	_update_key_texts()
 	alert_strip = AlertStrip.new()
 	alert_strip.message.connect(show_message)
 	add_child(alert_strip)
@@ -330,13 +345,7 @@ func _exit_tree() -> void:
 
 ## Makes the last-event chip a twin of the "H help  L log" badge, directly under it.
 func _style_event_chip() -> void:
-	# A zero-width view gives offsets relative to the top-right anchor.
-	var badge := log_badge_rect(0.0)
 	_event_chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_event_chip.offset_left = badge.position.x
-	_event_chip.offset_right = badge.end.x
-	_event_chip.offset_top = badge.end.y + HUD_GAP
-	_event_chip.offset_bottom = badge.end.y + HUD_GAP + badge.size.y
 	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 		_event_chip.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_event_chip.add_theme_font_override("font", MenuTheme.font(1, 0.2))
@@ -353,6 +362,15 @@ func _style_event_chip() -> void:
 	_event_chip.mouse_entered.connect(frame.queue_redraw)
 	_event_chip.mouse_exited.connect(frame.queue_redraw)
 	_event_chip.add_child(frame)
+
+
+func _place_event_chip() -> void:
+	# A zero-width view gives offsets relative to the top-right anchor.
+	var badge := log_badge_rect(0.0)
+	_event_chip.offset_left = badge.position.x
+	_event_chip.offset_right = badge.end.x
+	_event_chip.offset_top = badge.end.y + HUD_GAP
+	_event_chip.offset_bottom = badge.end.y + HUD_GAP + badge.size.y
 
 
 ## Current label text shown on the speed chip (e.g. "1x", "2x", "3x", "0x").
@@ -560,6 +578,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
+		_update_key_texts()
 	if recipe_book != null and not GameSession.menu_open and event.is_action_pressed("toggle_recipe_book"):
 		var seen: Dictionary = players[0].world.seen_items if not players.is_empty() and players[0].world != null else {}
 		recipe_book.toggle(seen)
@@ -691,6 +710,7 @@ func _process(delta: float) -> void:
 	if alert_strip != null and alert_strip.world == null and not players.is_empty():  # a bare HUD in a test has no strip
 		alert_strip.world = players[0].world
 	_update_status_toasts(delta)
+	_update_key_texts()
 	_fit_bars(_panel.get_viewport_rect().size)
 	_panel.queue_redraw()
 
@@ -774,11 +794,11 @@ func _placing_text(p: Player) -> String:
 	if p.world == null:
 		return ""
 	if p.build_state == Player.BuildState.PAINTING:
-		return "Painting %s   Space or click paint   Shift+click paint all of type   U undo   Esc cancel" % [
+		return InputSetup.with_keys("Painting %s   {use} or click paint   Shift+click paint all of type   {undo} undo   {cancel} cancel", p) % [
 			ModelLoader.paint_name(p.paint_color)]
 	if p.build_state != Player.BuildState.PLACING:
 		return ""
-	return "Placing %s   R rotate   Space or click place   X remove   Esc cancel\nCost: %s" % [
+	return InputSetup.with_keys("Placing %s   {rotate} rotate   {use} or click place   {demolish} remove   {cancel} cancel\nCost: %s", p) % [
 		Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory, p.count_sources())]
 
 
@@ -891,7 +911,7 @@ func _draw_sort_button(r: Rect2, accent: Color, hovered: bool) -> void:
 
 ## Where the "H help  L log" badge sits in a view `view_width` wide.
 func log_badge_rect(view_width: float) -> Rect2:
-	var w := MenuTheme.font(1, 0.2).get_string_size(BADGE_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT).x + 24.0
+	var w := MenuTheme.font(1, 0.2).get_string_size(badge_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT).x + 24.0
 	return Rect2(view_width - w - BADGE_MARGIN, TopBar.TOP + (TopBar.HEIGHT - BADGE_H) * 0.5, w, BADGE_H)
 
 
@@ -906,7 +926,7 @@ func _draw_help_badge(view: Vector2) -> void:
 	var font := MenuTheme.font(1, 0.2)
 	var r := log_badge_rect(view.x)
 	_draw_badge_frame(_panel, r)
-	_panel.draw_string(font, Vector2(r.position.x + 12.0, r.get_center().y + BADGE_FONT * 0.35), BADGE_TEXT,
+	_panel.draw_string(font, Vector2(r.position.x + 12.0, r.get_center().y + BADGE_FONT * 0.35), badge_text(),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT, MenuTheme.TEXT)
 
 
@@ -975,8 +995,9 @@ static func compact_use_hint(raw_hint: String) -> String:
 		if s.is_empty():
 			continue
 		var colon := s.find(":")
-		if colon > 0 and colon <= 8:
-			var key := s.substr(0, colon).strip_edges()
+		var key := s.substr(0, maxi(colon, 0)).strip_edges()
+		# Only a key name before the colon makes a chip: "PageDown: take", not "Lodge blocked: ...".
+		if key == "Esc" or OS.find_keycode_from_string(key) != KEY_NONE:
 			var rest := s.substr(colon + 1).strip_edges()
 			var low := rest.to_lower()
 			if low.begins_with("take "):
@@ -1397,9 +1418,9 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
 	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), "Q/E or up/down pick · Space choose · Esc or B closes", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{prev}/{next} or {up}/{down} pick · {use} choose · {cancel} or {build} closes", p), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 14.0
-	_panel.draw_string(font, Vector2(x, y), "F +1 · Shift+F +10 · C crystal · X clears queue", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{load} +1 · Shift+{load} +10 · {fish} crystal · {demolish} clears queue", p), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]
@@ -1425,12 +1446,12 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 ## Draws the machine panel's tuning crystal slot status and effect line (#243).
 func _draw_machine_crystal_line(font: Font, x: float, y: float, m: Machine, p: Player) -> void:
 	if m.crystal != "":
-		var text := "Crystal: %s (%s) · C remove" % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
+		var text := InputSetup.with_keys("Crystal: %s (%s) · {fish} remove", p) % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
 		_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Items.item_color(m.crystal))
 		return
 	for c: String in Items.CRYSTALS:
 		if p.inventory.count(c) > 0:
-			var text := "Crystal: empty · C slot %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)]
+			var text := InputSetup.with_keys("Crystal: empty · {fish} slot %s (%s)", p) % [Items.item_name(c), Items.crystal_effect(c)]
 			_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.85, 0.92, 1.0, 0.85))
 			return
 	_panel.draw_string(font, Vector2(x, y), "Crystal: empty (meteors / crystal rocks)", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))

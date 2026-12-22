@@ -93,7 +93,7 @@ func _rebuild() -> void:
 			_build_power()
 		_:
 			_build_colony()
-	_box.add_child(_text("G or Esc to close. One sample per game hour, the last %d hours." % Stats.HOURS_KEPT, HINT_SIZE, MenuTheme.DIM))
+	_box.add_child(_text(InputSetup.with_keys("{toggle_stats} or {cancel} to close. One sample per game hour, the last %d hours." % Stats.HOURS_KEPT), HINT_SIZE, MenuTheme.DIM))
 
 
 func _tab_row() -> Control:

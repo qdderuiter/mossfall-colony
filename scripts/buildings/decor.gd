@@ -130,8 +130,8 @@ func is_seat() -> bool:
 	return is_seat_id(id)
 
 
-func use_hint(_player: Player) -> String:
-	return "Space: sit" if is_seat() else ""
+func use_hint(player: Player) -> String:
+	return InputSetup.with_keys("{use}: sit", player) if is_seat() else ""
 
 
 func interact(player: Player) -> String:

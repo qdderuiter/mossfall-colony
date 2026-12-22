@@ -740,7 +740,7 @@ func _process_normal(delta: float) -> void:
 				message.emit(msg)
 			elif b is Machine:
 				open_panel(b)
-				message.emit("Pick a recipe, Esc closes")
+				message.emit(InputSetup.with_keys("Pick a recipe, {cancel} closes", self))
 		elif _input_frame.pressed.has("next"):
 			var target := world.building_at(target_cell)
 			var alt := target.request_interact(self) if _input_frame.shift else target.alt_interact(self)

@@ -101,7 +101,7 @@ func _ready() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(spacer)
-	_close_btn.text = "Close (Esc)"
+	_close_btn.text = InputSetup.with_keys("Close ({cancel})")
 	_close_btn.focus_mode = Control.FOCUS_NONE
 	_close_btn.pressed.connect(func() -> void:
 		if player != null:

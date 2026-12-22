@@ -318,8 +318,8 @@ func shortage_hint(daylight: bool) -> String:
 	if capacity > 0.0 or demand <= supply:
 		return ""
 	if daylight:
-		return "Power is short, machines run slower. Add solar panels (B, Power)."
-	return "Power is short tonight. Add a battery or burner generator (B, Power)."
+		return InputSetup.with_keys("Power is short, machines run slower. Add solar panels ({build}, Power).")
+	return InputSetup.with_keys("Power is short tonight. Add a battery or burner generator ({build}, Power).")
 
 
 ## The HUD line: the network `focus` belongs to (the building under the cursor), else the whole colony.

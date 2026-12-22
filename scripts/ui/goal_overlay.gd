@@ -61,7 +61,7 @@ func show_toast(text: String) -> void:
 
 
 func _on_goal_done(g: Dictionary, reward: Dictionary) -> void:
-	var text: String = "Goal done: " + g.title
+	var text: String = "Goal done: " + InputSetup.with_keys(g.title)
 	if not reward.is_empty():
 		text += "   +" + Goals.reward_text(reward) + " at the crash pod"
 	show_toast(text)
@@ -153,7 +153,7 @@ func hint_box_height(hint: String, max_w: float) -> float:
 
 func _draw_line(goal: Dictionary) -> void:
 	var font := MenuTheme.font(1, 0.2)
-	var title: String = goal.title
+	var title := InputSetup.with_keys(goal.title)
 	var count := Goals.count_of(goal)
 	var counter := "%d / %d" % [tracker.progress_of(goal), count] if count > 1 else ""
 	var slide_k := 1.0 - pow(1.0 - _slide, 3.0)
@@ -161,7 +161,7 @@ func _draw_line(goal: Dictionary) -> void:
 	var title_w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x
 	var count_w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x + 12.0 if counter != "" else 0.0
 	var natural_w := minf(LINE_PAD * 2.0 + label_w + title_w + count_w, LINE_MAX_W)
-	var hint: String = "" if _menu_open() else goal.get("hint", "")  # the build menu covers the area and has its own help
+	var hint: String = "" if _menu_open() else InputSetup.with_keys(goal.get("hint", ""))  # the build menu covers the area and has its own help
 	var waiting := waiting_note(tracker)
 	if hint != "" and waiting != "":
 		hint += "\n" + waiting
@@ -192,7 +192,7 @@ func _draw_line(goal: Dictionary) -> void:
 static func waiting_note(t: GoalTracker) -> String:
 	for g in Goals.in_chapter(t.current_chapter() + 1):
 		if g.check.kind in ["build", "build_any"] and not t.is_done(g.id) and t.progress_of(g) > 0:
-			return "Already done, waiting on this chapter: %s" % g.title
+			return "Already done, waiting on this chapter: %s" % InputSetup.with_keys(g.title)
 	return ""
 
 

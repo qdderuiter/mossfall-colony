@@ -16,11 +16,11 @@ func info_text() -> String:
 	return "Mailbox: %d letter%s collected" % [total, "" if total == 1 else "s"]
 
 
-func use_hint(_player: Player) -> String:
+func use_hint(player: Player) -> String:
 	var unread := world.letters.unread_count()
 	if unread > 0:
-		return "Space: read %d new letter%s" % [unread, "" if unread == 1 else "s"]
-	return "Space: open mailbox"
+		return InputSetup.with_keys("{use}: read %d new letter%s" % [unread, "" if unread == 1 else "s"], player)
+	return InputSetup.with_keys("{use}: open mailbox", player)
 
 
 func has_mail_flag() -> bool:
@@ -30,7 +30,7 @@ func has_mail_flag() -> bool:
 func interact(player: Player) -> String:
 	if player.player_index == 1:
 		player.open_mailbox()
-		return "Mailbox: reading postcards, Esc closes"
+		return InputSetup.with_keys("Mailbox: reading postcards, {cancel} closes", player)
 	var notes: PackedStringArray = []
 	for id: String in world.letters.unread_ids():
 		var data := Letters.entry(id)

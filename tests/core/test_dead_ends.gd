@@ -46,7 +46,7 @@ func _test_dead_ends() -> void:
 	sm.load_interact(p)
 	sm.storage.add("iron_plate", 2)
 	check(sm.use_hint(p).contains("take 2 iron plate"), tag + "finished plates say take (%s)" % sm.use_hint(p))
-	check(FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("Esc or B closes"), tag + "the recipe panel says how to close")
+	check(FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("{cancel} or {build} closes"), tag + "the recipe panel says how to close")
 	# drones: the hub and the machine explain where output goes
 	var hub: DroneHub = world.place_building("drone_hub", _spot_near(world, "drone_hub", sm.cell + Vector2i(3, 2)))
 	check(hub.use_hint(p).contains("crate or the pod"), tag + "the hub says output goes to a crate or the pod")

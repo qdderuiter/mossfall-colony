@@ -10,7 +10,6 @@ const RANK_CRATE := 2
 const RANK_HUB := 3
 enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE, STORAGE_NEARLY_FULL, STORAGE_FULL }
 const NO_LINK_TEXT := "No power link"
-const LOAD_HINT_KEY := "F"  # player 1's load key in HUD hints; bound as "load" in input_setup.gd
 const HINT_SEPARATOR := " · "
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
 const HAND_OFF_SECONDS := 1.0  # game seconds per item pushed into an adjacent building

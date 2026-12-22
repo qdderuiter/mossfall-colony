@@ -1,9 +1,10 @@
 extends "res://tests/test_base.gd"
-## Rebinding keys in the Controls tab (#300).
+## Rebinding keys in the Controls tab (#300), and the hints that name them (#659).
 
 
 func run() -> bool:
 	await _test_key_rebinding()
+	await _test_key_hints()
 	return true
 
 
@@ -79,6 +80,43 @@ func _test_key_rebinding() -> void:
 	GameSettings.key_bindings = saved_bindings
 	InputSetup.apply_key_bindings()
 	GameSettings.save()
+
+
+## #659: prompts, goal hints and the H help name the keys bound now, each player's own.
+func _test_key_hints() -> void:
+	print("Key hints follow rebinding (#659)")
+	var saved_bindings := GameSettings.key_bindings.duplicate()
+	InputSetup.reset_key_bindings()
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	main.coop.join(InputSetup.KEYS_RIGHT)
+	main.coop.finish_join(main.coop.overlay.picker_choice())
+	var p2: Player = main.coop.player(2)
+	InputSetup.rebind("p1_load", KEY_J)
+	InputSetup.rebind("p2_load", KEY_PAGEUP)
+	InputSetup.rebind("toggle_help", KEY_F7)
+	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(12, 12)))
+	p.inventory.add("regolith", 1)
+	p2.inventory.add("regolith", 1)
+	var prompt := crate.use_hint(p)
+	var prompt2 := crate.use_hint(p2)
+	var chip: String = main.hud.compact_use_hint(prompt2)
+	p.log_open = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var goal_shown: bool = main.hud.colony_log.find_children("*", "Label", true, false).any(
+		func(label: Label) -> bool: return "press J to auto-load" in label.text)
+	var help: String = main.hud.help_text()
+	check(prompt.begins_with("J: store what you carry") and prompt2.begins_with("PageUp: store what you carry")
+			and chip.begins_with("[PageUp] Store") and goal_shown and "\nJ  load a machine" in help
+			and "F7  close this help" in help and main.hud.badge_text().begins_with("F7 help"),
+		"prompts, goal hints and the H help name each player's bound keys (%s | %s | %s | goal=%s)" % [prompt, prompt2, chip, goal_shown])
+	main.queue_free()
+	await get_tree().process_frame
+	InputSetup.reset_key_bindings()
+	GameSettings.key_bindings = saved_bindings
+	InputSetup.apply_key_bindings()
 
 
 ## A key press and release as the engine delivers it, `code` with its modifier mask.

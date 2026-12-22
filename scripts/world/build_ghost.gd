@@ -34,7 +34,7 @@ const COST_MISSING := Color(1.0, 0.45, 0.4)  # readable red/coral for unaffordab
 const COST_OK := Color(0.94, 0.98, 1.0)  # neutral/bright for affordable ingredients
 const DEPOSIT_LEAD := "On:"
 const NO_DEPOSIT_TEXT := "No deposit here"
-const HINT_TEXT := "Space place, R rotate"
+const HINT_TEXT := "{use} place, {rotate} rotate"  # key names filled in by InputSetup.with_keys
 const UPGRADE_HINT := "Upgrade: keeps drones and settings"
 const HINT_LIMIT := 3  # show placement controls hint only for the first 3 placements
 
@@ -198,7 +198,7 @@ func cost_parts() -> Array[Dictionary]:
 func placement_hint() -> String:
 	if player != null and player.placing_id != "" and Buildings.upgrade_from(player.placing_id) != "":
 		return UPGRADE_HINT
-	return HINT_TEXT if GameSettings.buildings_placed < HINT_LIMIT else ""
+	return InputSetup.with_keys(HINT_TEXT, player) if GameSettings.buildings_placed < HINT_LIMIT else ""
 
 
 ## Where the player's tag over the ghost should hang (3D).
