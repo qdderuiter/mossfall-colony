@@ -68,9 +68,9 @@ func status_text() -> String:
 	return "" if world.power.is_linked(self) else NO_LINK_TEXT
 
 
-func use_hint(_player: Player) -> String:
+func use_hint(player: Player) -> String:
 	var to := chosen()
-	return "" if to == null else "Space: travel to %s  Q: next" % BeaconTravel.describe(self, to)
+	return "" if to == null else InputSetup.with_keys("{use}: travel to %s  {prev}: next", player) % BeaconTravel.describe(self, to)
 
 
 func interact(player: Player) -> String:

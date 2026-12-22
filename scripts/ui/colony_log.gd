@@ -149,7 +149,7 @@ func _rebuild() -> void:
 	if open > Goals.chapter_count():
 		_scroll_box.add_child(_wrapped("Every chapter is done. The colony is yours.", HINT_SIZE, MenuTheme.TEAL))
 	_add_medal_shelf()
-	_footer_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
+	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
 
 
 func _tab_row() -> Control:
@@ -175,7 +175,7 @@ func _rebuild_letters() -> void:
 	var letters := tracker.world.letters
 	if letters.delivered.is_empty():
 		_scroll_box.add_child(_wrapped("No postcards from orbit yet. Check the mailbox after sunrise.", HINT_SIZE, MenuTheme.DIM))
-		_footer_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
+		_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
 		return
 	for i in letters.delivered.size():
 		var id: String = letters.delivered[i]
@@ -203,7 +203,7 @@ func _rebuild_letters() -> void:
 		letter_buttons[i] = read_btn
 		row.add_child(read_btn)
 		_scroll_box.add_child(row)
-	_footer_box.add_child(_wrapped("L or Esc to close", HINT_SIZE - 1, MenuTheme.DIM))
+	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
 
 
 func _rebuild_board() -> void:
@@ -215,7 +215,7 @@ func _rebuild_board() -> void:
 		CHAPTER_SIZE, MenuTheme.TEAL, 2, 0.3))
 	for i in daily.tasks.size():
 		_scroll_box.add_child(_task_row(daily, i))
-	_footer_box.add_child(_wrapped("W/S pick, Space claims, Esc closes", HINT_SIZE - 1, MenuTheme.DIM))
+	_footer_box.add_child(_wrapped(InputSetup.with_keys("{up}/{down} pick, {use} claims, {cancel} closes"), HINT_SIZE - 1, MenuTheme.DIM))
 
 
 func _task_row(daily: DailyTasks, index: int) -> Control:
@@ -276,12 +276,12 @@ func _goal_row(g: Dictionary) -> Control:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 1)
 	var count := Goals.count_of(g)
-	var title: String = g.title
+	var title := InputSetup.with_keys(g.title)
 	if count > 1 and not done:
 		title += "   %d / %d" % [tracker.progress_of(g), count]
 	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.DIM if done else MenuTheme.TEXT))
 	if not done:
-		col.add_child(_wrapped(g.hint, HINT_SIZE, MenuTheme.DIM))
+		col.add_child(_wrapped(InputSetup.with_keys(g.hint), HINT_SIZE, MenuTheme.DIM))
 		if g.has("reward"):
 			col.add_child(_wrapped("Reward: " + Goals.reward_text(g.reward), HINT_SIZE, MenuTheme.SUN))
 	row.add_child(col)

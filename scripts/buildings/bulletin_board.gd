@@ -8,15 +8,15 @@ func info_text() -> String:
 	return "Bulletin board: %d of %d tasks done" % [done, world.daily.tasks.size()]
 
 
-func use_hint(_player: Player) -> String:
+func use_hint(player: Player) -> String:
 	var ready := world.daily.tasks.filter(DailyTasks.is_claimable).size()
-	return "Space: claim %d rewards" % ready if ready > 0 else "Space: read the board"
+	return InputSetup.with_keys("{use}: claim %d rewards" % ready if ready > 0 else "{use}: read the board", player)
 
 
 func interact(player: Player) -> String:
 	if player.player_index == 1:
 		player.open_board()
-		return "Bulletin board: pick a task to claim, Esc closes"
+		return InputSetup.with_keys("Bulletin board: pick a task to claim, {cancel} closes", player)
 	var thanks: PackedStringArray = []
 	for i in world.daily.tasks.size():
 		var message := world.daily.claim(i)

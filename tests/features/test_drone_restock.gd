@@ -246,7 +246,7 @@ func _test_coop_shares_drones() -> void:
 	var streamed: Array = stream._movers(_main).values().filter(func(entry: Array) -> bool: return entry[1] is Drone)
 	stream.free()
 	check(other.world == _player.world and streamed.map(func(entry: Array) -> Object: return entry[1]) == hub.drones
-		and smelter.use_hint(_player) == smelter.use_hint(other) and smelter.use_hint(_player).contains("Auto-restock"),
+		and smelter.use_hint(_player).contains("Q: Auto-restock") and smelter.use_hint(other).contains("PageUp: Auto-restock"),
 		"both players share one fleet of %d drones, each streamed once, and one toggle per machine" % streamed.size())
 	await _stop()
 

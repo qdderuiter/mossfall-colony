@@ -152,14 +152,14 @@ func prev_interact(_player: Player) -> String:
 
 func use_hint(player: Player) -> String:
 	if is_ripe():
-		return "Space: harvest"
+		return InputSetup.with_keys("{use}: harvest", player)
 	if crop != "":
 		return ""
 	var sources: Array[Inventory] = [player.inventory]
 	var id := Crops.plantable(choice, sources)
 	if id == "":
 		return "Needs a seed (pick wild plants)"
-	return "Space: plant %s%sQ: other seed" % [Crops.CROPS[id].name.to_lower(), HINT_SEPARATOR]
+	return InputSetup.with_keys("{use}: plant %s%s{prev}: other seed" % [Crops.CROPS[id].name.to_lower(), HINT_SEPARATOR], player)
 
 
 func info_text() -> String:

@@ -4,6 +4,7 @@ extends Node
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
+## keys=p1_use:J,p1_build:I rebinds those actions before the run starts.
 ## settings_tab=2 (with pause=1) opens Settings on that tab; rebind=p1_build then presses Z for that action.
 ## paused=1 gives no input and stops the clock without a menu, e.g. with region=shore.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
@@ -134,6 +135,8 @@ func _ready() -> void:
 		GameSession.set_character(1, args.char)
 	if args.has("wind_strength"):
 		RenderingServer.global_shader_parameter_set("wind_strength", float(args.wind_strength))
+	for pair in str(args.get("keys", "")).split(",", false):
+		InputSetup.rebind(pair.get_slice(":", 0), OS.find_keycode_from_string(pair.get_slice(":", 1)))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)

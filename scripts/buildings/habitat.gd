@@ -116,15 +116,15 @@ func interact(player: Player) -> String:
 
 
 ## What Q would do now: the next tier with its cost, or why it cannot grow; then the empty furniture slot.
-func use_hint(_player: Player) -> String:
+func use_hint(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)
 	if not up.is_empty():
 		var tier: String = Buildings.def(up.to).tier
 		var err := world.upgrade_error(self)
-		return "%s blocked: %s" % [tier, err] if err != "" else "Q: %s, %s" % [tier, Buildings.list_text(up.cost)]
+		return "%s blocked: %s" % [tier, err] if err != "" else InputSetup.with_keys("{prev}: %s, %s" % [tier, Buildings.list_text(up.cost)], player)
 	if furniture.size() < furniture_slots():
 		var bed: Dictionary = FURNITURE.bed_upgrade
-		return "Q: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(bed.cost)]
+		return InputSetup.with_keys("{prev}: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(bed.cost)], player)
 	return ""
 
 

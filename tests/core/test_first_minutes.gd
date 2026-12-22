@@ -17,7 +17,7 @@ func _test_first_minutes() -> void:
 	print("First minutes (playtest)")
 	var group_names: Array = Buildings.CATEGORY_NAMES.values()
 	var hints_ok := true
-	var rx := RegEx.create_from_string("B, (\\w+), ([A-Za-z ]+)")
+	var rx := RegEx.create_from_string("\\{build\\}, (\\w+), ([A-Za-z ]+)")
 	for g in Goals.GOALS:
 		var hint: String = g.hint
 		if "tab" in hint.to_lower().split(" ") or "tab," in hint:

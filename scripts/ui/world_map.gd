@@ -665,7 +665,7 @@ func _draw() -> void:
 
 	var font := ThemeDB.fallback_font
 	draw_string(font, Vector2(20.0, 32.0), "World map", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, TEXT_COLOR)
-	var status := "Zoom %.1fx  ·  Scroll zoom  ·  Drag / WASD pan  ·  Right-click pin  ·  M / Esc close" % zoom
+	var status := "Zoom %.1fx  ·  Scroll zoom  ·  Drag / WASD pan  ·  Right-click pin  ·  %s close" % [zoom, InputSetup.with_keys("{toggle_world_map} / {cancel}")]
 	draw_string(font, Vector2(140.0, 31.0), status, HORIZONTAL_ALIGNMENT_RIGHT, PANEL_SIZE.x - 160.0, 12, MUTED_COLOR)
 
 	var clip := Rect2(MAP_ORIGIN, MAP_AREA)

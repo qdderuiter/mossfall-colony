@@ -477,10 +477,10 @@ func _loadable(sources: Array[Inventory]) -> Array[String]:
 
 ## Tag text: what Space and the load key do, and what Q does when a Mk2 hub reaches this machine.
 func use_hint(player: Player) -> String:
-	var hint := _load_hint(player)
+	var hint := InputSetup.with_keys(_load_hint(player), player)
 	if _restock_hubs().is_empty():
 		return hint
-	return hint + HINT_SEPARATOR + ("Q: Stop restock" if auto_restock else "Q: Auto-restock")
+	return hint + HINT_SEPARATOR + InputSetup.with_keys("{prev}: Stop restock" if auto_restock else "{prev}: Auto-restock", player)
 
 
 ## What Space takes and what the load key puts in, else what Space opens.
@@ -491,12 +491,12 @@ func _load_hint(player: Player) -> String:
 			goods.append("%d %s" % [stack.count, Items.item_name(stack.id).to_lower()])
 	var parts: PackedStringArray = []
 	if not goods.is_empty():
-		parts.append("Space: take %s" % ", ".join(goods))
+		parts.append("{use}: take %s" % ", ".join(goods))
 	var loads := _loadable(player.stock_sources(cells())).map(func(item: String) -> String: return Items.item_name(item).to_lower())
 	if not loads.is_empty():
-		parts.append("%s: load %s" % [LOAD_HINT_KEY, ", ".join(loads)])
+		parts.append("{load}: load %s" % ", ".join(loads))
 		if goods.is_empty():
-			parts.append("Space: pick a recipe")
+			parts.append("{use}: pick a recipe")
 	if not parts.is_empty():
 		return HINT_SEPARATOR.join(parts)
 	var out := ""
@@ -507,8 +507,8 @@ func _load_hint(player: Player) -> String:
 		for item: String in _recipe().get("in", {}):
 			if inputs.get(item, 0) < _recipe().get("in", {})[item]:
 				need.append(Items.item_name(item).to_lower())
-		return "Needs %s. Space picks a recipe" % " and ".join(need) + out if not need.is_empty() else "Space: pick a recipe"
-	return "Space: pick a recipe (Esc closes)" + out
+		return "Needs %s. {use} picks a recipe" % " and ".join(need) + out if not need.is_empty() else "{use}: pick a recipe"
+	return "{use}: pick a recipe ({cancel} closes)" + out
 
 
 func _hub_in_range() -> bool:

@@ -82,14 +82,14 @@ func status_text() -> String:
 
 
 ## What Space and Q would do now: collect, and the next tier with its cost.
-func use_hint(_player: Player) -> String:
+func use_hint(player: Player) -> String:
 	var parts: PackedStringArray = []
 	if storage.count(item_id()) > 0:
-		parts.append("Space: take the %s" % Items.item_name(item_id()).to_lower())
+		parts.append("{use}: take the %s" % Items.item_name(item_id()).to_lower())
 	var up := Buildings.upgrade_of(id)
 	if not up.is_empty():
-		parts.append("Q: %s, %s" % [Buildings.def(up.to).tier, Buildings.list_text(up.cost)])
-	return "   ".join(parts)
+		parts.append("{prev}: %s, %s" % [Buildings.def(up.to).tier, Buildings.list_text(up.cost)])
+	return InputSetup.with_keys("   ".join(parts), player)
 
 
 ## Q: upgrade to the next tier. The footprint stays one cell, so there is no room to check.

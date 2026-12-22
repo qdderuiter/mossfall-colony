@@ -509,9 +509,9 @@ func _test_build_ghost_cost() -> void:
 	var saved_count := GameSettings.buildings_placed
 	var ghost := BuildGhost.new()
 	GameSettings.buildings_placed = 0
-	var show0 := ghost.placement_hint() == BuildGhost.HINT_TEXT
+	var show0 := ghost.placement_hint() == InputSetup.with_keys(BuildGhost.HINT_TEXT)
 	GameSettings.buildings_placed = 2
-	var show2 := ghost.placement_hint() == BuildGhost.HINT_TEXT
+	var show2 := ghost.placement_hint() == InputSetup.with_keys(BuildGhost.HINT_TEXT)
 	GameSettings.buildings_placed = 3
 	var hide3 := ghost.placement_hint() == ""
 	GameSettings.buildings_placed = saved_count

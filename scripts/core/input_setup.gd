@@ -154,6 +154,50 @@ static func key_name(action: String) -> String:
 	return key_text(keys_of(action)[0])
 
 
+## `text` with each "{action}" replaced by that action's key now on `player`'s keyboard half, so hints
+## follow a rebind: "{load}: load ore" -> "F: load ore". Also takes "{move}" ("WASD"), "{use_keys}" and
+## "{undo_keys}" (every key, "Space / E") and "{hotbar}" ("Ctrl+1-5"). No player means player 1.
+static func with_keys(text: String, player: Player = null) -> String:
+	if not "{" in text:
+		return text
+	var layout := player.player_index if player != null and KEYBOARD.has(player.player_index) else 1
+	var names := {}
+	for action: String in ACTIONS:
+		names[action] = _hint_key(keys_of("p%d_%s" % [layout, action])[0])
+	for action: String in SHARED_KEYS:
+		names[action] = _hint_key(keys_of(action)[0])
+	for action: String in ["use", "undo"]:
+		names[action + "_keys"] = " / ".join(keys_of("p%d_%s" % [layout, action]).map(_hint_key))
+	names["move"] = _move_text(layout)
+	names["hotbar"] = _hotbar_text()
+	return text.format(names)
+
+
+static func _hint_key(code: int) -> String:
+	var text := key_text(code)
+	return "Esc" if text == "Escape" else text
+
+
+static func _move_text(layout: int) -> String:
+	var names: Array[String] = []
+	for direction: String in ["up", "left", "down", "right"]:  # this order spells WASD
+		names.append(_hint_key(keys_of("p%d_%s" % [layout, direction])[0]))
+	if names == ["Up", "Left", "Down", "Right"]:
+		return "Arrows"
+	var letters := names.all(func(key: String) -> bool: return key.length() == 1)
+	return ("" if letters else "/").join(names)
+
+
+static func _hotbar_text() -> String:
+	var names: Array[String] = []
+	var untouched := true
+	for slot in Player.HOTBAR_SIZE:
+		var action := HOTBAR_PREFIX + str(slot + 1)
+		names.append(_hint_key(keys_of(action)[0]))
+		untouched = untouched and keys_of(action) == default_keys(action)
+	return "Ctrl+1-%d" % Player.HOTBAR_SIZE if untouched else " / ".join(names)
+
+
 ## The other actions that already use `code`.
 static func conflicts(action: String, code: int) -> Array[String]:
 	return rebindable_actions().filter(func(other: String) -> bool: return other != action and code in keys_of(other))
