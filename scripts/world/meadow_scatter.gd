@@ -47,7 +47,8 @@ const PATCH_FREQ := 0.12  # patch noise: about 8 cells between dense and sparse 
 const CLUMP_FREQ := 0.24  # finer noise that breaks patches into clusters
 const FLOWER_FREQ := 0.09  # noise that decides where flowers grow
 const FLOWER_MIN := -0.15  # flower noise above this lets blossoms grow
-const CLEARING := -0.65  # patch noise below this is an open clearing
+const CLEARING := -0.48  # Forage grows wild plants above this patch noise: gameplay, so art tuning leaves it alone
+const COVER_CLEARING := -0.65  # patch noise below this is an open clearing in the ground cover
 const FULL_AT := -0.2  # patch noise at which the cover is at full density
 const MAX_PER_CELL := 22.0  # loose plants in a full-density cell
 const CLUMP_MIX := 0.50  # how much the fine noise modulates density (0 = none)
@@ -429,7 +430,7 @@ func _append(buf: PackedFloat32Array, t: Transform3D, c: Color) -> void:
 func density_at(cell: Vector2i) -> float:
 	var p := Vector2(cell) + Vector2(0.5, 0.5)
 	var patch := _patch.get_noise_2d(p.x, p.y)
-	var d := smoothstep(CLEARING, FULL_AT, patch)
+	var d := smoothstep(COVER_CLEARING, FULL_AT, patch)
 	d *= 1.0 - CLUMP_MIX + CLUMP_MIX * (_clump.get_noise_2d(p.x, p.y) * 0.5 + 0.5) * 2.0
 	return clampf(d * float(REGION_DENSITY[world.gen.region_at(cell)]), 0.0, 1.0)
 
