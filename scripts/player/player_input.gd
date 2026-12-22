@@ -2,7 +2,7 @@ class_name PlayerInput
 extends RefCounted
 ## A single player's controls, sampled in map space for one physics tick.
 
-const ACTIONS := ["left", "right", "up", "down", "slow", "cancel", "next", "prev", "use", "load", "fish", "demolish", "build", "undo", "scan", "quick_stack", "rotate", "item_next", "item_prev"]
+const ACTIONS := ["left", "right", "up", "down", "slow", "cancel", "next", "prev", "use", "load", "fish", "demolish", "build", "undo", "scan", "quick_stack", "rotate", "item_next", "item_prev", "name"]
 const NO_CELL := Vector2i(-1, -1)
 
 var direction := Vector2.ZERO

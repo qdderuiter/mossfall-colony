@@ -26,8 +26,6 @@ const NOTE_WIDTH := 862.0  # the two columns and their gap
 const KEYS: Array[String] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", ":"]
 const KEY_COLUMNS := 3
 const KEY_SIZE := Vector2(88, 44)
-const ERASE_KEY := "ERASE"
-const CLEAR_KEY := "CLEAR"
 const MAX_ADDRESS_LEN := 64
 const MAX_PORT := 65535
 const MS_PER_SECOND := 1000
@@ -206,14 +204,13 @@ func _show_address() -> void:
 	address_input.text = GameSettings.last_address
 	address_input.placeholder_text = "192.168.1.20"
 	address_input.custom_minimum_size = Vector2(KEY_SIZE.x * KEY_COLUMNS, KEY_SIZE.y)
-	address_input.add_theme_stylebox_override("normal", _box(false))
-	address_input.add_theme_stylebox_override("focus", _box(true))
+	address_input.add_theme_stylebox_override("normal", Keypad.box(false))
+	address_input.add_theme_stylebox_override("focus", Keypad.box(true))
 	address_input.text_submitted.connect(func(_text: String) -> void: _join_typed())
 	left.add_child(address_input)
-	var grid := GridContainer.new()
-	grid.columns = KEY_COLUMNS
-	for key in KEYS + ([ERASE_KEY, CLEAR_KEY] as Array[String]):
-		grid.add_child(_key(key))
+	var grid := Keypad.new(KEYS + ([Keypad.ERASE_KEY, Keypad.CLEAR_KEY] as Array[String]), KEY_COLUMNS, KEY_SIZE)
+	grid.key_pressed.connect(func(key: String) -> void:
+		address_input.text = Keypad.typed(address_input.text, key, MAX_ADDRESS_LEN))
 	left.add_child(grid)
 	var right := _column(columns)
 	join_button = _button("JOIN", "Connect to this address", _join_typed, right)
@@ -314,39 +311,6 @@ func _button(text: String, subtitle: String, action: Callable, parent: Control) 
 	button.pressed.connect(func() -> void: action.call())
 	parent.add_child(button)
 	return button
-
-
-func _key(text: String) -> Button:
-	var key := Button.new()
-	key.text = text
-	key.custom_minimum_size = KEY_SIZE
-	key.add_theme_font_size_override("font_size", TEXT_SIZE)
-	key.add_theme_stylebox_override("normal", _box(false))
-	for state: String in ["hover", "focus", "pressed"]:
-		key.add_theme_stylebox_override(state, _box(true))
-	key.pressed.connect(_press_key.bind(text))
-	return key
-
-
-func _press_key(text: String) -> void:
-	match text:
-		ERASE_KEY:
-			address_input.text = address_input.text.left(-1)
-		CLEAR_KEY:
-			address_input.clear()
-		_:
-			address_input.text = (address_input.text + text).left(MAX_ADDRESS_LEN)
-
-
-func _box(lit: bool) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(MenuTheme.INDIGO, 0.92)
-	box.border_color = MenuTheme.SUN if lit else Color(MenuTheme.TEAL, 0.65)
-	box.set_border_width_all(2 if lit else 1)
-	box.set_corner_radius_all(8)
-	box.content_margin_left = 12.0
-	box.content_margin_right = 12.0
-	return box
 
 
 func _note(text: String, width: float) -> Label:
