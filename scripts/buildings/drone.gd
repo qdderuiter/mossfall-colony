@@ -73,6 +73,15 @@ func _deliver(dt: float) -> void:
 			_finish_delivery()
 
 
+## The hub is going away: gives up both claims and puts the cargo in storage, or on the ground at the hub.
+func shut_down() -> void:
+	_end_job()
+	_finish_delivery()
+	if cargo > 0:
+		hub.world.stow_items(cargo_id, cargo, hub.global_position)
+		cargo = 0
+
+
 ## Drops the delivery claim of the job that brought the cargo (else the destination stops asking for more).
 func _finish_delivery() -> void:
 	if not _delivery.is_empty():

@@ -3,7 +3,8 @@ extends Node3D
 ## Draws one batched billboard status lamp above each nearby machine using a single
 ## MultiMeshInstance3D (+1 draw call total, zero per-frame node allocations).
 ## Colour and shape both differ per Building.State so states remain readable at zoom 1.25.
-## A second batch (+1 draw call) badges every RUNNING machine with the item it is making (#517).
+## A second batch (+1 draw call) badges every RUNNING machine with the item it is making (#517) and every
+## labelled crate or silo with its label item (#611). Its atlas is also where the HUD gets item icons.
 
 const MAX_RADIUS_CELLS := 18.0
 const MAX_RADIUS_PX := MAX_RADIUS_CELLS * float(World.TILE)
@@ -25,6 +26,9 @@ const ICON_COLUMNS := 8
 const ICON_OUTLINE := 0.07  # dark rim round a glyph, in tile units (tile edge to edge is 2.0)
 const ICON_AA := 0.05
 const ICON_FILL_MARGIN := 1.05  # pixels farther than this from the tile centre are never part of a glyph
+const ART_PAD_PX := 4  # empty border of a deposit picture in its tile, so the rim has room
+const DEPOSIT_CROP := Rect2i(64, 192, 320, 280)  # the part of a deposit sheet cell that holds the deposit
+const TREE_CROP := Rect2i(64, 300, 320, 300)  # the trunk and lower crown of a tree sheet cell
 
 const STATE_COLORS := {
 	Building.State.RUNNING: Color(0.28, 0.88, 0.86),  # cyan-teal progress ring (#497)
@@ -208,17 +212,20 @@ var _mmi: MultiMeshInstance3D
 var _mm: MultiMesh
 var _icon_mmi: MultiMeshInstance3D
 var _icon_mm: MultiMesh
-var _last_icons := {}  # machine instance_id -> atlas tile of the badge it shows
+var _last_icons := {}  # building instance_id -> atlas tile of the badge it shows
 var _last_lamp_pos := {}  # machine instance_id -> world position of its lamp centre
 var _last_icon_pos := {}  # machine instance_id -> world position of that badge's centre
 var _refresh_age := REFRESH_INTERVAL
+var _lamps_shown := true  # the machine lamps setting at the last refresh
 var _last_states := {}  # machine instance_id -> Building.State
 var _last_progress := {}  # machine instance_id -> float (0..1)
 var _focus_fallback := Vector2.ZERO
 
-static var _icon_tiles := {}  # item id -> atlas tile, built on first use from Recipes.RECIPES
+static var _icon_tiles := {}  # item id -> atlas tile, built on first use from Items.ITEMS
 static var _model_bounds := {}  # "id/rot" -> AABB (m) of the building model as drawn, relative to its footprint centre
 static var _icon_atlas: Image  # drawn once per run: the glyphs never change
+static var _atlas_texture: ImageTexture  # the one texture behind world badges and HUD item icons
+static var _item_icons := {}  # item id -> its AtlasTexture on _atlas_texture
 
 
 func setup(p_world: World, p_terrain: TerrainView, p_camera: CameraRig = null) -> void:
@@ -307,7 +314,8 @@ func icon_position_for(b: Building) -> Vector3:
 	return _last_icon_pos.get(b.get_instance_id(), Vector3.INF)
 
 
-## Atlas tile of the badge `b` shows, or -1 when it shows none (not RUNNING, out of range or lamps off).
+## Atlas tile of the badge `b` shows, or -1 when it shows none (a machine that is not RUNNING or has lamps
+## off, a storage without a label, or out of range).
 func icon_tile_for(b: Building) -> int:
 	if b == null:
 		return -1
@@ -317,13 +325,8 @@ func icon_tile_for(b: Building) -> int:
 func _process(delta: float) -> void:
 	if world == null or _mm == null:
 		return
-	if not GameSettings.machine_lamps:
-		if _mmi.visible or _mm.visible_instance_count > 0 or _icon_mm.visible_instance_count > 0:
-			_hide_batches()
-		_refresh_age = REFRESH_INTERVAL
-		return
 	_refresh_age += GameClock.scaled(delta)
-	if _refresh_age >= REFRESH_INTERVAL:
+	if _refresh_age >= REFRESH_INTERVAL or GameSettings.machine_lamps != _lamps_shown:  # the toggle shows at once
 		_refresh_age = 0.0
 		refresh()
 
@@ -332,11 +335,8 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	if world == null or _mm == null:
 		return
-	if not GameSettings.machine_lamps:
-		_hide_batches()
-		_refresh_age = REFRESH_INTERVAL
-		return
-
+	var lamps_on := GameSettings.machine_lamps  # crate labels are the player's own, so they stay when off
+	_lamps_shown = lamps_on
 	var focus := _focus_px()
 	var count := 0
 	var icon_count := 0
@@ -350,6 +350,8 @@ func refresh() -> void:
 		if not is_instance_valid(b):
 			continue
 		if b is Machine:
+			if not lamps_on:
+				continue
 			var m := b as Machine
 			if m.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
 				continue
@@ -369,29 +371,34 @@ func refresh() -> void:
 			count += 1
 			var tile := icon_tile(output_item(m.recipe)) if state == Building.State.RUNNING else -1
 			if tile >= 0:
-				if icon_count >= _icon_mm.instance_count:
-					_grow_pool(_icon_mm, _icon_mm.instance_count * 2)
 				var icon_pos := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.badge_dx)
-				_icon_mm.set_instance_transform(icon_count, Transform3D(Basis.IDENTITY, icon_pos))
-				_icon_mm.set_instance_custom_data(icon_count, Color(0.0, 0.0, float(tile), 1.0))
-				_last_icons[m.get_instance_id()] = tile
-				_last_icon_pos[m.get_instance_id()] = icon_pos
+				_add_badge(icon_count, m, tile, icon_pos)
 				icon_count += 1
 		elif b.is_storage():
 			if b.global_position.distance_squared_to(focus) > STORAGE_MAX_RADIUS_SQ:
 				continue
 			var s_state := b.status_state()
-			if s_state != Building.State.STORAGE_FULL and s_state != Building.State.STORAGE_NEARLY_FULL:
+			var warns := lamps_on and (s_state == Building.State.STORAGE_FULL or s_state == Building.State.STORAGE_NEARLY_FULL)
+			var label_tile := icon_tile(str(b.call("shown_label"))) if b.has_method("shown_label") else -1
+			if not warns and label_tile < 0:
+				continue
+			var h := terrain.height_at_px(b.global_position) if terrain != null else 0.0
+			var box := model_bounds(b.id, b.rot)
+			var middle := box.position.x + box.size.x * 0.5
+			var roof := box.end.y  # what the lamp has to clear
+			if label_tile >= 0:
+				var label_h := roof + ICON_GAP_M + ICON_SIZE_M * 0.5
+				_add_badge(icon_count, b, label_tile, Space.to_3d(b.global_position, h + label_h) + Vector3.RIGHT * middle)
+				icon_count += 1
+				roof = label_h + ICON_SIZE_M * 0.5
+			if not warns:
 				continue
 			if count >= _mm.instance_count:
 				_grow_pool(_mm, _mm.instance_count * 2)
 			_last_states[b.get_instance_id()] = s_state
 			_last_progress[b.get_instance_id()] = 0.0
-			var h := terrain.height_at_px(b.global_position) if terrain != null else 0.0
-			var box := model_bounds(b.id, b.rot)
 			var scale_f := _storage_lamp_scale(s_state)
-			var lamp_h := maxf(LAMP_HEIGHT_M, box.end.y + ICON_GAP_M + LAMP_SIZE_M * 0.5 * scale_f)
-			var middle := box.position.x + box.size.x * 0.5
+			var lamp_h := maxf(LAMP_HEIGHT_M, roof + ICON_GAP_M + LAMP_SIZE_M * 0.5 * scale_f)
 			var pos3 := Space.to_3d(b.global_position, h + lamp_h) + Vector3.RIGHT * middle
 			_mm.set_instance_transform(count, Transform3D(Basis.from_scale(Vector3.ONE * scale_f), pos3))
 			_last_lamp_pos[b.get_instance_id()] = pos3
@@ -405,24 +412,21 @@ func refresh() -> void:
 	_icon_mmi.visible = icon_count > 0
 
 
+## Writes badge number `index` of the icon batch: atlas `tile` at `at`, shown by `b`.
+func _add_badge(index: int, b: Building, tile: int, at: Vector3) -> void:
+	if index >= _icon_mm.instance_count:
+		_grow_pool(_icon_mm, _icon_mm.instance_count * 2)
+	_icon_mm.set_instance_transform(index, Transform3D(Basis.IDENTITY, at))
+	_icon_mm.set_instance_custom_data(index, Color(0.0, 0.0, float(tile), 1.0))
+	_last_icons[b.get_instance_id()] = tile
+	_last_icon_pos[b.get_instance_id()] = at
+
+
 func _storage_lamp_scale(state: Building.State) -> float:
 	if camera == null or not is_instance_valid(camera):
 		return 1.0
 	var max_s := STORAGE_FULL_MAX_SCALE if state == Building.State.STORAGE_FULL else STORAGE_NEARLY_FULL_MAX_SCALE
 	return clampf(1.25 / maxf(camera.zoom, 0.5), 1.0, max_s)
-
-
-func _hide_batches() -> void:
-	if _mm == null:
-		return
-	_mm.visible_instance_count = 0
-	_icon_mm.visible_instance_count = 0
-	_last_states.clear()
-	_last_icons.clear()
-	_last_icon_pos.clear()
-	_last_lamp_pos.clear()
-	_mmi.visible = false
-	_icon_mmi.visible = false
 
 
 func _focus_px() -> Vector2:
@@ -499,7 +503,7 @@ func _build_icon_multimesh() -> void:
 	shader.code = ICON_SHADER
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
-	mat.set_shader_parameter("atlas_tex", ImageTexture.create_from_image(icon_atlas_image()))
+	mat.set_shader_parameter("atlas_tex", atlas_texture())
 	mat.set_shader_parameter("grid", Vector2(ICON_COLUMNS, icon_rows()))
 
 	_icon_mmi = MultiMeshInstance3D.new()
@@ -662,17 +666,14 @@ static func output_item(recipe_id: String) -> String:
 	return "" if outs.is_empty() else String(outs.keys()[0])
 
 
-## Every item some recipe makes, in recipe table order. Index in this list is the atlas tile.
+## Every item, in item table order. Index in this list is the atlas tile.
 static func icon_items() -> Array[String]:
 	var items: Array[String] = []
-	for id: String in Recipes.RECIPES:
-		for item: String in Recipes.RECIPES[id].out:
-			if not items.has(item):
-				items.append(item)
+	items.assign(Items.ITEMS.keys())
 	return items
 
 
-## Atlas tile for a recipe output, or -1 when `item` is not made by any recipe.
+## Atlas tile of `item`, or -1 when there is no such item.
 static func icon_tile(item: String) -> int:
 	if _icon_tiles.is_empty():
 		var items := icon_items()
@@ -690,8 +691,29 @@ static func has_icon_glyph(item: String) -> bool:
 	return not _glyph_layers(item).is_empty()
 
 
-## RGBA8 glyph atlas (ICON_COLUMNS tiles wide) with one tile per recipe output, mipmapped so the
-## badges stay smooth when they are drawn at about half their size.
+## The atlas as the one texture that world badges and HUD item icons both draw from.
+static func atlas_texture() -> ImageTexture:
+	if _atlas_texture == null:
+		_atlas_texture = ImageTexture.create_from_image(icon_atlas_image())
+	return _atlas_texture
+
+
+## `item`'s tile of the shared atlas, or null when there is no such item.
+static func item_icon(item: String) -> Texture2D:
+	if not _item_icons.has(item):
+		var tile := icon_tile(item)
+		if tile < 0:
+			return null
+		var icon := AtlasTexture.new()
+		icon.atlas = atlas_texture()
+		icon.region = Rect2(Vector2(tile % ICON_COLUMNS, tile / ICON_COLUMNS) * ATLAS_TILE_PX, Vector2.ONE * ATLAS_TILE_PX)
+		icon.filter_clip = true
+		_item_icons[item] = icon
+	return _item_icons[item]
+
+
+## RGBA8 atlas (ICON_COLUMNS tiles wide) with one tile per item: its hand-built glyph, else its deposit
+## sheet picture, else a plate in its colour. Mipmapped so badges stay smooth at about half their size.
 static func icon_atlas_image() -> Image:
 	if _icon_atlas != null:
 		return _icon_atlas
@@ -699,13 +721,49 @@ static func icon_atlas_image() -> Image:
 	var img := Image.create(ICON_COLUMNS * ATLAS_TILE_PX, icon_rows() * ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for tile in items.size():
+		var origin := Vector2i(tile % ICON_COLUMNS, tile / ICON_COLUMNS) * ATLAS_TILE_PX
 		var layers := _glyph_layers(items[tile])
 		if layers.is_empty():
-			layers = [["c", 0.0, 0.0, 0.5, Items.item_color(items[tile])]]
-		_paint_glyph(img, Vector2i(tile % ICON_COLUMNS, tile / ICON_COLUMNS) * ATLAS_TILE_PX, layers)
+			var art := _deposit_art(items[tile])
+			if art != null:
+				img.blit_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), origin)
+				continue
+			layers = _plate(Items.item_color(items[tile]))
+		_paint_glyph(img, origin, layers)
 	img.generate_mipmaps()
 	_icon_atlas = img
 	return img
+
+
+## A tile with the rimmed deposit (or tree) picture of the deposit that drops `item`, or null when none does.
+static func _deposit_art(item: String) -> Image:
+	for type: String in Items.DEPOSITS:
+		if Items.DEPOSITS[type].item != item:
+			continue
+		var tree := Items.is_tree(type)
+		var sheet: Image = (World.TREE_SHEET if tree else World.DEPOSIT_SHEET).get_image()
+		if sheet.is_compressed():
+			sheet.decompress()
+		sheet.convert(Image.FORMAT_RGBA8)
+		var column := (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type)
+		var crop := TREE_CROP if tree else DEPOSIT_CROP
+		crop.position.x += column * (World.TREE_CELL.x if tree else World.DEPOSIT_CELL.x)
+		var art := sheet.get_region(crop)
+		var fit := float(ATLAS_TILE_PX - 2 * ART_PAD_PX) / maxi(crop.size.x, crop.size.y)
+		art.resize(roundi(crop.size.x * fit), roundi(crop.size.y * fit), Image.INTERPOLATE_LANCZOS)
+		var tile := Image.create(ATLAS_TILE_PX, ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
+		tile.blit_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), (tile.get_size() - art.get_size()) / 2)
+		# ICON_OUTLINE is in tile units, where a tile is 2.0 wide, so this matches the glyph rim.
+		ModelIcons.add_rim(tile, ICON_OUTLINE * ATLAS_TILE_PX * 0.5)
+		return tile
+	return null
+
+
+## Layers of the stand-in for an item with neither a glyph nor deposit art: a plate with a highlight.
+static func _plate(color: Color) -> Array:
+	return [["b", 0.0, 0.0, 0.68, 0.46, 0.12, color.darkened(0.4)],
+		["b", 0.0, 0.0, 0.6, 0.38, 0.1, color],
+		["b", 0.0, -0.2, 0.48, 0.05, 0.0, color.lerp(Color.WHITE, 0.45)]]
 
 
 ## Paints `layers` (see _glyph_layers) into the ATLAS_TILE_PX square at `origin`, under a dark outline of their union.
@@ -763,9 +821,14 @@ static func _layer_sdf(layer: Array, p: Vector2) -> float:
 			return maxf(q.distance_to(Vector2(0.0, shift)), q.distance_to(Vector2(0.0, -shift))) - radius
 
 
-## Layers of the glyph for a recipe output (empty when it has none), painted first to last.
+## Layers of the hand-built glyph of `item` (empty when it has none), painted first to last.
 static func _glyph_layers(item: String) -> Array:
 	match item:
+		"water":
+			var water := Items.item_color(item)
+			return [["ob", 0.0, -0.16, 0.36, 0.36, 45.0, 0.04, water],
+				["c", 0.0, 0.18, 0.5, water],
+				["c", -0.17, 0.14, 0.13, water.lerp(Color.WHITE, 0.5)]]
 		"iron_plate":
 			return [["ob", 0.0, 0.32, 0.64, 0.2, 0.0, 0.05, Color(0.50, 0.56, 0.63)],
 				["ob", 0.0, -0.06, 0.64, 0.2, 0.0, 0.05, Color(0.84, 0.87, 0.91)]]

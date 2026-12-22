@@ -291,8 +291,8 @@ func _test_icons_are_the_hud_resource_icons(main: Node) -> void:
 		if Items.is_tree(dep_type):
 			continue
 		var part := BuildGhost.format_deposit_part(dep_type, "normal", false, true)
-		var icon := hud.call("_icon_for", str(part.get("icon", ""))) as AtlasTexture
-		check(icon != null and icon.atlas == World.DEPOSIT_SHEET, "%s icon is its deposit sheet picture" % dep_type)
+		var icon := (hud.get("icons") as ModelIcons).icon_for(str(part.get("icon", ""))) as AtlasTexture
+		check(icon != null and icon.atlas == StatusLamps.atlas_texture(), "%s icon is its item's shared icon" % dep_type)
 		if icon != null:
 			regions[icon.region] = dep_type
 	var drillable := Items.DEPOSITS.keys().filter(func(type: String) -> bool: return not Items.is_tree(type))

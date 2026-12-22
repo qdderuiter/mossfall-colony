@@ -239,6 +239,53 @@ func roll_tuning_crystal(is_meteor: bool, is_crystal: bool) -> String:
 	return Items.CRYSTALS[randi() % Items.CRYSTALS.size()]
 
 
+## The deposit at `cell`, also when a building covers it; {} when there is none.
+func deposit_under(cell: Vector2i) -> Dictionary:
+	return gen.deposits.get(cell, _drilled.get(cell, {}))
+
+
+## Everything the host can change about `cell`; a client mirror takes it in with `mirror_cell`.
+func cell_state(cell: Vector2i) -> Dictionary:
+	return {"deposit": deposit_under(cell), "sapling": forestry.saplings.get(cell), "stump": forestry.stumps.get(cell),
+		"planted": forestry.planted.has(cell), "regrow_at": forage.regrow_at(cell), "found": finds.is_collected(cell),
+		"crater": craters.get(cell)}
+
+
+func mirror_cell(cell: Vector2i, state: Dictionary) -> void:
+	_mirror_deposit(cell, state.deposit)
+	forestry.mirror_cell(cell, state.sapling, state.stump, state.planted)
+	forage.mirror_cell(cell, state.regrow_at)
+	finds.mirror_cell(cell, state.found)
+	if state.crater != null and not craters.has(cell):
+		craters[cell] = state.crater
+		craters_changed.emit()
+		meteor_landed.emit(cell)
+
+
+func _mirror_deposit(cell: Vector2i, d: Dictionary) -> void:
+	# A cell the host drills still reports its deposit, so a building here that disagrees is one the host removed.
+	if building_at(cell) != null and d.is_empty() == _drilled.has(cell):
+		remove_building(cell)
+	if _drilled.has(cell):
+		_drilled[cell] = d.duplicate()
+	elif d.is_empty():
+		if gen.deposits.erase(cell):
+			_erase_resource(cell)
+			terrain_view.update_deposit(cell)
+			deposit_depleted.emit(cell)
+	else:
+		var old: Dictionary = gen.deposits.get(cell, {})
+		gen.deposits[cell] = d.duplicate()
+		if d.get("meteor", false):
+			_meteors[cell] = true
+		if d.get("meteor", false) or Items.is_tree(d.type):
+			gen.purity.erase(cell)  # as in `grow_tree` and `_put_meteor`
+		if old.get("type") != d.type:
+			_set_deposit_tile(cell)
+			terrain_view.update_deposit(cell)
+			deposit_restored.emit(cell)
+
+
 ## Stands a tree of `type` on `cell` (grown from a sapling, or loaded).
 func grow_tree(cell: Vector2i, type: String, hits: int) -> void:
 	gen.deposits[cell] = {"type": type, "hits": hits, "size": 1, "jitter": 0}
@@ -256,6 +303,7 @@ func remove_tree(cell: Vector2i) -> void:
 
 
 func _process(delta: float) -> void:
+	_track_fall(delta)
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
 		colony.update()
@@ -265,7 +313,6 @@ func _process(delta: float) -> void:
 		daily.update()
 		letters.update()
 		_track_weather()
-		_track_fall(delta)
 		_track_rain()
 	if terrain_view:
 		var light := GameClock.daylight()
@@ -280,15 +327,29 @@ func give_items(items: Dictionary) -> void:
 		var left: int = items[item]
 		if pod != null and pod.storage != null:
 			left = pod.storage.add(item, left)
-		for i in left:
-			var p := preload("res://scripts/world/pickup.gd").new()
-			p.world = self
-			p.item_id = item
-			var parent := objects_parent if objects_parent else self
-			parent.add_child(p)
-			var base := pod.global_position + Vector2(0, TILE) if pod != null else Vector2.ZERO
-			p.global_position = base + Vector2((i % 5 - 2) * GIFT_SPREAD, 0)
-			p.settle()
+		_drop_pickups(item, left, pod.global_position + Vector2(0, TILE) if pod != null else Vector2.ZERO)
+
+
+## Puts `count` of `item` into the storages nearest to `at`; what none of them takes lies there as pickups.
+func stow_items(item: String, count: int, at: Vector2) -> void:
+	var stores := buildings.values().filter(func(b: Building) -> bool: return b.is_storage() and b.accepts_delivery(item))
+	stores.sort_custom(func(a: Building, b: Building) -> bool:
+		return at.distance_squared_to(a.global_position) < at.distance_squared_to(b.global_position))
+	for b: Building in stores:
+		if count > 0:
+			count = b.deliver(item, count)
+	_drop_pickups(item, count, at)
+
+
+func _drop_pickups(item: String, count: int, base: Vector2) -> void:
+	for i in count:
+		var p := preload("res://scripts/world/pickup.gd").new()
+		p.world = self
+		p.item_id = item
+		var parent := objects_parent if objects_parent else self
+		parent.add_child(p)
+		p.global_position = base + Vector2((i % 5 - 2) * GIFT_SPREAD, 0)
+		p.settle()
 
 
 ## Tells the colony log when a weather event starts or ends, and tallies the ones that ended.
@@ -355,11 +416,36 @@ func snapshot() -> Dictionary:
 		"colony_name": colony_name, "colony_flag": {"emblem": colony_emblem, "palette": colony_palette},
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
-		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
+		"drone_cargo": _drone_cargo_list(), "deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list()},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
+
+
+## Cargo in the air as [hub x, hub y, drone slot, item, count]. Kept out of the hub's own save data, which
+## undo and co-op reuse: an undone removal would bring back cargo that already went to storage.
+func _drone_cargo_list() -> Array:
+	var rows := []
+	for b: Building in buildings.values():
+		if b is DroneHub:
+			var fleet: Array = (b as DroneHub).drones
+			for slot in fleet.size():
+				var d: Drone = fleet[slot]
+				if d.cargo > 0:
+					rows.append([b.cell.x, b.cell.y, slot, d.cargo_id, d.cargo])
+	return rows
+
+
+## Puts the saved cargo back into the drones, which then look for a destination (old saves have none).
+func _restore_drone_cargo(rows: Array) -> void:
+	for row: Array in rows:
+		var hub := building_at(Vector2i(int(row[0]), int(row[1]))) as DroneHub
+		var slot := int(row[2])
+		if hub != null and slot < hub.drones.size() and Items.ITEMS.has(str(row[3])):
+			var d: Drone = hub.drones[slot]
+			d.cargo_id = str(row[3])
+			d.cargo = int(row[4])
 
 
 func set_colony_identity(p_name: String, p_emblem: int, p_palette: int) -> void:
@@ -434,9 +520,14 @@ func land_meteor() -> void:
 func _track_fall(delta: float) -> void:
 	if _falling.is_empty() or GameClock.is_paused():
 		return
-	_falling.left -= delta
-	if _falling.left <= 0.0:
+	_falling.left = maxf(_falling.left - delta, 0.0)
+	if _falling.left <= 0.0 and not mirror_mode:  # a client waits for the host's crater
 		land_meteor()
+
+
+## A client mirror shows the host's meteor in the air; `left` 0 means there is none.
+func mirror_fall(cell: Vector2i, left: float) -> void:
+	_falling = {"cell": cell, "left": left} if left > 0.0 else {}
 
 
 func _crater_list() -> Array:
@@ -499,7 +590,7 @@ func _restore_meteors(list: Array) -> void:
 func _deposit_changes() -> Array:
 	var changes := []
 	for c: Vector2i in _pristine:
-		var now: Dictionary = gen.deposits.get(c, _drilled.get(c, {}))
+		var now := deposit_under(c)
 		var hits: int = 0 if forestry.planted.has(c) else now.get("hits", 0)  # a regrown tree is saved by forestry
 		if hits != _pristine[c].hits:
 			changes.append([c.x, c.y, hits])
@@ -551,6 +642,7 @@ func restore(d: Dictionary) -> void:
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
+	_restore_drone_cargo(d.get("drone_cargo", []))
 	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
 	daily.from_save(d.get("daily", {}))  # older saves have none
 	daily.place_board()  # older saves have no board either
@@ -794,6 +886,7 @@ func remove_building(cell: Vector2i) -> Building:
 		_occupied.erase(c)
 	power.rebuild(buildings.values())
 	logistics.forget(b)
+	b.on_removed()  # after it left the map, so nothing is handed back to itself
 	if Buildings.place_rule(b.id) == "zone_vein":
 		for c in b.cells():
 			if _drilled.has(c):

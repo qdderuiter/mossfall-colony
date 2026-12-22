@@ -49,6 +49,8 @@ extends Node
 ## shared camera's reach, so the view is at its widest and the edge arrow points to them. A revision without co-op ignores it.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## names=1 turns "always show names" on for the shot (not saved).
+## crate_labels=1 builds a row of crates and a silo, each filtered to (so labelled with) a different item, on the
+## paused game at noon, with those items in the bag and three buildings in the hotbar (#611).
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
 ## game at noon (elapsed defaults to NOON_ELAPSED): silo near 57% of the width, the player left of it, two solar
 ## panels and a battery in front, the drone hub behind. clean=1 hides the HUD (every CanvasLayer), name tags and
@@ -76,6 +78,10 @@ const RUNNING_RECIPES: Array[String] = ["iron_plate", "copper_wire", "glass", "g
 const RUNNING_COLUMNS := 6
 const RUNNING_SPACING := Vector2i(3, 3)  # cells between running=N smelters
 const RUNNING_ORIGIN := Vector2i(-17, 4)  # cells from the crash pod to the first running=N smelter
+## Item each crate of the crate_labels=1 row is filtered to, then the silo's.
+const CRATE_LABEL_ITEMS: Array[String] = ["iron_ore", "iron_plate", "copper_wire", "wood", "glass"]
+const CRATE_LABEL_SILO_ITEM := "regolith"
+const CRATE_LABEL_STOCK := 12  # of each item, in its crate and in the bag
 const RESTOCK_RECIPES: Array[String] = ["copper_wire", "gold_bar", "iron_plate"]  # one restock= smelter each, so each cargo has its colour
 const RESTOCK_CENTRE := Vector2i(6, 0)  # cells from the west end of the clear strip to the hub
 const RESTOCK_STOCK := 40  # units of every input in the restock= silo
@@ -175,6 +181,9 @@ func _ready() -> void:
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
 		if args.has("running"):  # running=N: N powered, stocked smelters in a grid left of the pod, each badged with its output (#517)
 			place_running_machines(main.world, int(args.running))
+		GameClock.set_speed_index(0)
+	elif args.get("crate_labels", "0") == "1":
+		_demo_crate_labels(main)
 		GameClock.set_speed_index(0)
 	elif args.get("unlinked", "0") == "1":
 		_demo_unlinked(main)
@@ -849,6 +858,33 @@ func _demo_stats(main: Node, tab: String, item: String) -> void:
 	panel.set_tab(["items", "power", "colony"].find(tab))
 	if tab == "items":
 		panel.select_item(item)
+
+
+func _demo_crate_labels(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	GameClock.elapsed = NOON_ELAPSED
+	var width := CRATE_LABEL_ITEMS.size() + 2  # the crates, then the 2x2 silo
+	var anchor := Vector2i(-1, -1)
+	for r in range(0, 60):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := world.gen.spawn_cell + Vector2i(dx, dy)
+				var free := range(width * 3).all(func(i: int) -> bool:
+					return world.placement_error("crate", c + Vector2i(i % width, i / width)) == "")
+				if free and anchor.x < 0:
+					anchor = c
+	for i in CRATE_LABEL_ITEMS.size():
+		var item := CRATE_LABEL_ITEMS[i]
+		var crate := world.place_building("crate", anchor + Vector2i(i, 1))
+		crate.set("filters", [item] as Array[String])
+		crate.storage.add(item, CRATE_LABEL_STOCK)
+		p.inventory.add(item, CRATE_LABEL_STOCK)
+	var silo := world.place_building("silo", anchor + Vector2i(CRATE_LABEL_ITEMS.size(), 0))
+	silo.set("filters", [CRATE_LABEL_SILO_ITEM] as Array[String])
+	silo.storage.add(CRATE_LABEL_SILO_ITEM, CRATE_LABEL_STOCK)
+	p.recent_buildings.assign(["crate", "silo", "smelter"])
+	p.global_position = world.center_of(anchor + Vector2i(CRATE_LABEL_ITEMS.size() / 2, 2))
 
 
 func _demo_base(main: Node) -> void:

@@ -1,0 +1,87 @@
+extends "res://tests/test_base.gd"
+## One icon per id, shared by every place that draws it, and crate/silo icon labels (#611).
+
+
+func run() -> bool:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	print("Shared icons and crate labels")
+	_test_shared_icons(main)
+	main.queue_free()
+	await get_tree().process_frame
+	return true
+
+
+func _test_shared_icons(main: Node) -> void:
+	var world: World = main.world
+	var lamps: StatusLamps = main.status_lamps
+	var hud: CanvasLayer = main.hud
+	var icons: ModelIcons = hud.icons
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var near := world.cell_of(main.camera.focus_px())
+	var crate := world.place_building("crate", _free_cell_near(world, near + Vector2i(-3, 0), []))
+	var silo := world.place_building("silo", _spot_near(world, "silo", near + Vector2i(3, 0)))
+	crate.storage.add("iron_ore", 5)
+	silo.storage.add("copper_ore", 5)
+
+	# Label save/load: an explicit pick (crate) and the first filter item (silo), through JSON like a save file.
+	crate.call("cycle_label")
+	silo.call("alt_interact", p)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(crate.to_save()))
+	var reloaded := world.place_building("crate", _free_cell_near(world, near + Vector2i(0, 4), []))
+	reloaded.from_save(saved)
+	lamps.refresh()
+	check(reloaded.call("shown_label") == "iron_ore" and silo.call("shown_label") == "copper_ore"
+		and lamps.icon_tile_for(reloaded) == StatusLamps.icon_tile("iron_ore") and lamps.icon_tile_for(silo) == StatusLamps.icon_tile("copper_ore"),
+		"a crate's picked label survives save/load and a silo's filter labels it, both drawn in the world")
+
+	# Old save: no "label" key, nothing else about the crate changes.
+	var old := saved.duplicate(true)
+	old.erase("label")
+	old.cell = [float(reloaded.cell.x), float(reloaded.cell.y)]  # as JSON reads numbers
+	reloaded.from_save(old)
+	var again := reloaded.to_save()
+	again.erase("label")
+	lamps.refresh()
+	check(JSON.stringify(JSON.parse_string(JSON.stringify(again))) == JSON.stringify(old)
+		and reloaded.get("label") == "" and lamps.icon_tile_for(reloaded) == -1,
+		"a save from before labels loads unchanged and shows no icon")
+
+	# One source: the five places that draw an icon end at the same texture.
+	var smelter := world.place_building("smelter", _free_cell_near(world, near + Vector2i(0, -4), [])) as Machine
+	world.power.ratio = 1.0
+	smelter.set_recipe("iron_plate")
+	smelter.deliver("iron_ore", 1)
+	lamps.refresh()
+	var atlas: Texture2D = (lamps.icon_batch_node().material_override as ShaderMaterial).get_shader_parameter("atlas_tex")
+	var plate := icons.icon_for("iron_plate") as AtlasTexture  # what the inventory bar draws for a plate
+	var ore := icons.icon_for("iron_ore") as AtlasTexture
+	p.recent_buildings.assign(["crate"])
+	hud.hotbar.player = p
+	var slot_look: Array = hud.hotbar.call("_look")
+	check(plate == icons.icon_for("iron_plate") and plate.atlas == atlas and ore.atlas == atlas
+		and plate.region == _tile_region(lamps.icon_tile_for(smelter)) and ore.region == _tile_region(lamps.icon_tile_for(crate))
+		and hud.menus.all(func(m: BuildMenu) -> bool: return m.icons == icons) and hud.hotbar.icons == icons,
+		"inventory bar, hotbar, build menu, crate label and machine output draw from one icon source")
+	check(slot_look[2] == "crate" and slot_look[3] == icons.icon_for("crate"),
+		"the hotbar slot shows the shared building icon")
+
+	# Clearing: step a filtered crate to "no icon", and an unfiltered one back to no pick.
+	var steps := 0
+	while silo.get("label") != "none" and steps < Items.ITEMS.size():
+		silo.call("cycle_label")
+		steps += 1
+	while crate.get("label") != "" and steps < Items.ITEMS.size():
+		crate.call("cycle_label")
+		steps += 1
+	lamps.refresh()
+	check(lamps.icon_tile_for(silo) == -1 and lamps.icon_tile_for(crate) == -1
+		and lamps.icon_position_for(silo) == Vector3.INF,
+		"clearing the label removes the icon")
+
+
+func _tile_region(tile: int) -> Rect2:
+	var cell := Vector2(tile % StatusLamps.ICON_COLUMNS, tile / StatusLamps.ICON_COLUMNS)
+	return Rect2(cell * StatusLamps.ATLAS_TILE_PX, Vector2.ONE * StatusLamps.ATLAS_TILE_PX)
