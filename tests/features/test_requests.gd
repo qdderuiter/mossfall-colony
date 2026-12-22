@@ -69,6 +69,10 @@ func _test_requests() -> void:
 	await _test_building_keys(main, field)
 	await _test_other_keys(main, field)
 	await _test_use_key_on_machine(main, field)
+	await _test_lens_scan(main, field)
+	await _test_row_range(main, field)
+	await _test_stroke_runs_out(main, field)
+	await _test_panel_overlap(main, field)
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real requests
 
@@ -501,6 +505,91 @@ func _test_use_key_on_machine(main: Node, field: Vector2i) -> void:
 	check(took and after_taking == Player.NO_CELL and when_empty == smelter.cell and guest.panel_machine == null,
 		"the use key on a machine that hands over its output opens no recipe panel on the client, and on an empty one it does (took %s, panel then %s, panel when empty %s)"
 		% [took, after_taking != Player.NO_CELL, when_empty == smelter.cell])
+
+
+## #684: the lens is fitted by the host's scan, and the client's own ring must reach as far.
+func _test_lens_scan(main: Node, field: Vector2i) -> void:
+	var guest: Player = main.coop.player(GUEST)
+	guest.inventory.clear()
+	guest.inventory.add(Scanner.ITEM, 1)
+	guest.inventory.add(Scanner.LENS_ITEM, 1)
+	await _place_guest(main, field + Vector2i(1, 1), Vector2.RIGHT)
+	await _tap("p1_scan")
+	var drawn: int = (await _ask("screen")).get("scan_range", 0)
+	check(guest.scanner.pulse_range == Scanner.LENS_RANGE and drawn == Scanner.LENS_RANGE,
+		"the first scan after fitting a focus lens reaches 45 cells on the client as on the host (host %d, client %d)" % [guest.scanner.pulse_range, drawn])
+
+
+## #684: a row whose start is past the build range places nothing, as a press past it does.
+func _test_row_range(main: Node, field: Vector2i) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var here := field + Vector2i(1, 1)
+	await _place_guest(main, here, Vector2.RIGHT)
+	var reach := int(Player.BUILD_RANGE)
+	var side := Vector2i.DOWN  # any side with three free cells across the edge of the range
+	for dir: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
+		var free := range(reach, reach + 3).all(func(i: int) -> bool: return world.placement_error("crate", here + dir * i, 0) == "")
+		if free:
+			side = dir
+			break
+	var to := here + side * reach
+	var from := here + side * (reach + 3)
+	guest.inventory.clear()
+	guest.inventory.add("regolith", 3 * int(Buildings.def("crate").cost.regolith))
+	await _second()
+	var before := world.buildings.size()
+	await _ask("do row%s%s" % [_on(to), _on(from)])
+	await _second()
+	var told := await _last_told()
+	check(world.buildings.size() == before and told == Requests.TOO_FAR,
+		"a row that starts past the build range places nothing and says so (%d built, told \"%s\")" % [world.buildings.size() - before, told])
+	# Dragged at the edge of range while walking a cell away: the start is the cell the cursor was on before the step.
+	await _ask("do row%s%s" % [_on(to), _on(here + side * (reach + 1))])
+	await _second()
+	check(_crate_at(world, to) != null,
+		"a drag while walking at the edge of the build range lays its next cell, as on the host (%d built)" % (world.buildings.size() - before))
+
+
+## #684: the host's stroke ends when the materials do, with one message.
+func _test_stroke_runs_out(main: Node, field: Vector2i) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var start := field + Vector2i(3, 0)
+	guest.inventory.clear()
+	guest.inventory.add("regolith", int(Buildings.def("crate").cost.regolith))
+	await _place_guest(main, field + Vector2i(1, 1), Vector2.RIGHT)
+	var before := _shortages((await _ask("sections")).get("told", []))
+	await _tap("p1_build")
+	await _ask("do card crate")
+	await _tap("p1_use")
+	await _ask("do drag" + _on(start))
+	await _second()
+	var said := _shortages((await _ask("sections")).get("told", [])) - before
+	check(_crate_at(world, start) != null and said == 1,
+		"a stroke that runs out of materials says so once on the client, as on the host (said %d times)" % said)
+	await _tap("p1_cancel")
+
+
+func _shortages(told: Array) -> int:
+	return told.filter(func(text: String) -> bool: return text.begins_with("Need ")).size()
+
+
+## #684: the client's build dock and settler card take turns, and the goal hint steps aside, as on the host.
+func _test_panel_overlap(main: Node, field: Vector2i) -> void:
+	await _place_guest(main, field + Vector2i(1, 1), Vector2.RIGHT)
+	await _tap("p1_build")
+	var open := await _ask("screen")
+	await _ask("do settler_card")
+	await _second()
+	var carded := await _ask("screen")
+	await _tap("p1_build")
+	var reopened := await _ask("screen")
+	check(open.get("goal_hint_hidden", false) and carded.get("settler_card", false) and not carded.get("dock", true)
+		and reopened.get("dock", false) and not reopened.get("settler_card", true),
+		"the client's build menu hides the goal hint and only one of it and the settler card stays open (hint hidden %s, menu %s under card %s, card %s under menu %s)"
+		% [open.get("goal_hint_hidden"), carded.get("dock"), carded.get("settler_card"), reopened.get("settler_card"), reopened.get("dock")])
+	await _tap("p1_cancel")
 
 
 func _client_log() -> String:

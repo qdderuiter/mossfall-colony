@@ -196,10 +196,10 @@ static func waiting_note(t: GoalTracker) -> String:
 	return ""
 
 
-## Is player 1's build menu open (it sits under the goal line, so the how-to line steps aside)?
+## Is this screen's own build menu open (it sits under the goal line, so the how-to line steps aside)?
 func _menu_open() -> bool:
 	for p: Player in get_tree().get_nodes_in_group("players"):
-		if p.player_index == 1 and p.build_state == Player.BuildState.MENU:
+		if p.owns_screen and p.build_state == Player.BuildState.MENU:
 			return true
 	return false
 

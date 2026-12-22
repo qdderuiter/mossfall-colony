@@ -76,8 +76,8 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var is_open := player != null and player.build_state == Player.BuildState.MENU
-	# Player 1's dock covers the settler card's corner, so only the one asked for last stays open.
-	var card: SettlerCard = get_parent().get("settler_card") if player != null and player.player_index == 1 else null
+	# This screen's own dock covers the settler card's corner, so only the one asked for last stays open.
+	var card: SettlerCard = get_parent().get("settler_card") if player != null and player.owns_screen else null
 	if is_open and visible and card != null and card.visible:
 		player.close_build()
 		is_open = false
