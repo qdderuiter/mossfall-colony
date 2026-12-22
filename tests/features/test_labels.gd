@@ -148,10 +148,30 @@ func _test_typing() -> void:
 	check(held_off and text == typed and after_enter == typed and hotkey_back and post.given_name() == typed
 			and not hud.name_dialog.visible and not GameSession.typing and not main.pause_menu.is_open,
 		"hotkey letters go into the field and do nothing else; Enter saves, Esc leaves it and the hotkeys work again (%s)" % [[held_off, text, after_enter, hotkey_back, post.given_name(), hud.name_dialog.visible, GameSession.typing, main.pause_menu.is_open]])
+	await _test_pad_leaves(p, post, hud.name_dialog)
 	GameSettings.always_names = saved
 	GameSettings.save()
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## A pad opens the field with A but cannot type, so B has to give the player back.
+func _test_pad_leaves(p: Player, post: Building, dialog: NameDialog) -> void:
+	var before := post.given_name()
+	p.press_on(post, "use")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var opened := dialog.visible and GameSession.typing
+	for down: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.device = 1  # not only the first pad
+		event.button_index = JOY_BUTTON_B
+		event.pressed = down
+		get_viewport().push_input(event)
+	for i in 3:
+		await get_tree().physics_frame
+	check(opened and not dialog.visible and not GameSession.typing and post.given_name() == before,
+		"a pad's B closes the field, keeps the name and gives the player back")
 
 
 func _type(code: Key, unicode := 0) -> void:

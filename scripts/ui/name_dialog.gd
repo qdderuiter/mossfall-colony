@@ -1,6 +1,6 @@
 class_name NameDialog
 extends PanelContainer
-## The small field a player writes a sign post, crate, silo or beacon name in. Enter saves, Esc leaves it as it was.
+## The small field a player writes a sign post, crate, silo or beacon name in. Enter saves, Esc or a pad's B leaves it as it was.
 ## While it is open `GameSession.typing` is set, so letters do not act as hotkeys.
 
 const WIDTH := 340.0
@@ -50,6 +50,14 @@ func _ready() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(entry[1])
 		buttons.add_child(button)
+
+
+## A pad cannot type here, but it must be able to get out: B on any pad, since `ui_cancel` has no pad button in a run.
+func _input(event: InputEvent) -> void:
+	var button := event as InputEventJoypadButton
+	if visible and button != null and button.pressed and button.button_index == JOY_BUTTON_B:
+		cancel()
+		get_viewport().set_input_as_handled()
 
 
 func open(p_player: Player, p_building: Building) -> void:
