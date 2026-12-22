@@ -142,11 +142,8 @@ func _test_hud_non_overlap_1600x900() -> void:
 	check(p_rect.position.x >= 0.0 and p_rect.position.y >= 0.0 and p_rect.end.x <= 1600.0 and p_rect.end.y <= 900.0,
 		"pinned checklist fits inside 1600x900 viewport (%s)" % [p_rect])
 
-	# GoalOverlay drawer spans top-centre under TopBar (max width 520 + companion).
-	var goal_rect := Rect2(Vector2((1600.0 - GoalOverlay.LINE_MAX_W) * 0.5, GoalOverlay.TOAST_Y), Vector2(GoalOverlay.LINE_MAX_W, 80.0))
-	if hud.top_bar != null and hud.top_bar.size.x > 0.0:
-		var cluster_w: float = hud.top_bar.size.x + hud.top_bar.companion_width
-		goal_rect = Rect2(Vector2(hud.top_bar.position.x + GoalOverlay.DRAWER_INSET, GoalOverlay.TOAST_Y), Vector2(maxf(240.0, cluster_w - GoalOverlay.DRAWER_INSET * 2.0), 80.0))
+	# The goal line floats top-centre under TopBar.
+	var goal_rect: Rect2 = hud.goal_overlay.pill_rect(GoalOverlay.LINE_MAX_W, 80.0)
 	check(not p_rect.intersects(goal_rect),
 		"pinned checklist (%s) does not overlap goal line (%s)" % [p_rect, goal_rect])
 

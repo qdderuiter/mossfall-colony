@@ -4,9 +4,9 @@ extends Control
 ## amber toast that replaces it when a goal is finished. Sunrise-orbit style, see MenuTheme. Real-time, so it
 ## keeps running while the game is paused.
 
-const LINE_GAP := 0.0  # flush drawer tab attached directly under the unified TopBar
-const DRAWER_INSET := TopBar.HEIGHT * 0.5  # tucked cleanly inside TopBar's rounded pill ends
-const DRAWER_RADIUS := 12.0
+const LINE_GAP := 6.0  # px under the top bar's clusters, or under its status chip
+const PILL_RADIUS := 10
+const SCREEN_MARGIN := 16.0  # kept free at both sides of a narrow view
 const LINE_H := 30.0
 const LINE_MAX_W := 520.0
 const LINE_PAD := 12.0
@@ -21,20 +21,22 @@ const HINT_TEXT_ALPHA := 0.75
 const REFRESH_SECONDS := 0.1  # real seconds between looks at the goal: nothing signals when a counter moves
 const TOAST_SECONDS := 3.0
 const TOAST_FADE := 0.5
-const TOAST_Y := TopBar.TOP + TopBar.HEIGHT + LINE_GAP  # where the chip sits
+const TOAST_Y := TopBar.TOP + TopBar.HEIGHT + LINE_GAP  # where the chip sits, unless the top bar reaches lower
 const TOAST_FONT := 19
 const TOAST_H := 34.0
+const TOAST_PAD := 22.0  # px each side of the text
+const TOAST_RISE := 6.0  # px it drops while fading in
 const COL_LINE_BG := Color(0.06, 0.07, 0.16, 0.82)
 const COL_TOAST_TEXT := Color(0.14, 0.08, 0.04)
 const COL_TOAST_END := Color(1.0, 0.83, 0.5)
 
 var tracker: GoalTracker
-var top_bar: TopBar  # set by HUD so the drawer aligns to the unified TopBar cluster
-var forecast_chip: Control  # set by HUD so the drawer spans TopBar + forecast chip
+var top_bar: TopBar  # set by the HUD; the chip sits centred under it
 var toasts: Array[Dictionary] = []  # {text, age}; the first one is showing
 var _shown_id := ""
 var _slide := 1.0
 var _since_draw := 0.0
+var _bottom := TOAST_Y
 var _drawn_layout := []  # `_layout_state()` at the last redraw
 
 
@@ -85,8 +87,21 @@ func _process(delta: float) -> void:
 
 ## What the chip's place and size follow. A change shows on the same frame, so the chip never trails the top bar.
 func _layout_state() -> Array:
-	var bar := Rect2(top_bar.position, top_bar.size) if is_instance_valid(top_bar) else Rect2()
-	return [get_viewport_rect().size, bar, top_bar.companion_width if is_instance_valid(top_bar) else 0.0, _menu_open()]
+	return [get_viewport_rect().size, _centre_x(), top_y(), _menu_open()]
+
+
+## y of the chip's top edge: LINE_GAP under everything the top bar shows.
+func top_y() -> float:
+	return top_bar.bottom() + LINE_GAP if is_instance_valid(top_bar) else TOAST_Y
+
+
+## y under the chip as last drawn, for what the HUD places below it.
+func bottom() -> float:
+	return _bottom
+
+
+func _centre_x() -> float:
+	return top_bar.position.x + top_bar.size.x * 0.5 if is_instance_valid(top_bar) else get_viewport_rect().size.x * 0.5
 
 
 func _draw() -> void:
@@ -101,29 +116,24 @@ func _draw() -> void:
 		_draw_toast(toasts[0])  # takes the chip's place
 	elif not goal.is_empty():
 		_draw_line(goal)
+	else:
+		_bottom = top_y()
 
 
-func _drawer_span(view_w: float, fallback_w: float) -> Vector2:
-	if top_bar != null and is_instance_valid(top_bar) and top_bar.size.x > 0.0:
-		var cluster_w := top_bar.size.x + top_bar.companion_width
-		var w := maxf(240.0, cluster_w - DRAWER_INSET * 2.0)
-		return Vector2(top_bar.position.x + DRAWER_INSET, w)
-	return Vector2((view_w - fallback_w) * 0.5, fallback_w)
+## The chip's box at rest for a content width of `w`, centred under the top bar and kept inside the view.
+func pill_rect(w: float, h: float) -> Rect2:
+	var view_w := get_viewport_rect().size.x
+	var fit_w := minf(w, view_w - SCREEN_MARGIN * 2.0)
+	var x := clampf(_centre_x() - fit_w * 0.5, SCREEN_MARGIN, view_w - SCREEN_MARGIN - fit_w)
+	return Rect2(x, top_y(), fit_w, h)
 
 
-func _drawer_box(r: Rect2, bg: Color, border: Color, show_border: bool) -> void:
+func _draw_pill(r: Rect2, bg: Color, border: Color) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.corner_radius_top_left = 0
-	sb.corner_radius_top_right = 0
-	sb.corner_radius_bottom_left = int(DRAWER_RADIUS)
-	sb.corner_radius_bottom_right = int(DRAWER_RADIUS)
-	if show_border:
-		sb.border_color = border
-		sb.border_width_top = 0
-		sb.border_width_left = 1
-		sb.border_width_right = 1
-		sb.border_width_bottom = 1
+	sb.set_corner_radius_all(PILL_RADIUS)
+	sb.border_color = border
+	sb.set_border_width_all(1)
 	sb.anti_aliasing = true
 	draw_style_box(sb, r)
 
@@ -155,16 +165,17 @@ func _draw_line(goal: Dictionary) -> void:
 	var waiting := waiting_note(tracker)
 	if hint != "" and waiting != "":
 		hint += "\n" + waiting
-	var span := _drawer_span(get_viewport_rect().size.x, LINE_MAX_W if hint != "" else natural_w)
-	var w := span.y
+	var w := pill_rect(LINE_MAX_W if hint != "" else natural_w, LINE_H).size.x
 	var hint_font := hint_font_size()
 	var hint_size := Vector2.ZERO
 	if hint != "":
 		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, hint_font)
 	var h := LINE_H + (hint_size.y + HINT_GAP if hint != "" else 0.0)
-	var r := Rect2(Vector2(span.x, TOAST_Y + (1.0 - slide_k) * -SLIDE_DIST), Vector2(w, h))
+	var r := pill_rect(w, h)
+	_bottom = r.end.y
+	r.position.y -= (1.0 - slide_k) * SLIDE_DIST
 	var a := slide_k
-	_drawer_box(r, Color(COL_LINE_BG, COL_LINE_BG.a * a), Color(MenuTheme.SUN, 0.4 * a), true)
+	_draw_pill(r, Color(COL_LINE_BG, COL_LINE_BG.a * a), Color(MenuTheme.SUN, 0.4 * a))
 	var x := r.position.x + LINE_PAD
 	var base := r.position.y + LINE_H * 0.5 + TITLE_FONT * 0.35
 	draw_string(font, Vector2(x, base), GOAL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT, Color(MenuTheme.SUN, a))
@@ -199,11 +210,9 @@ func _draw_toast(t: Dictionary) -> void:
 	var age: float = t.age
 	var fade := minf(minf(age / TOAST_FADE, (TOAST_SECONDS - age) / TOAST_FADE), 1.0)
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT).x
-	var span := _drawer_span(get_viewport_rect().size.x, tw + 44.0)
-	var w := maxf(span.y, tw + 32.0)
-	var x := span.x - (w - span.y) * 0.5
-	var rise := (1.0 - fade) * -6.0
-	var r := Rect2(Vector2(x, TOAST_Y + rise), Vector2(w, TOAST_H))
-	_drawer_box(r, Color(MenuTheme.SUN, fade), Color(COL_TOAST_END, fade), false)
+	var r := pill_rect(tw + TOAST_PAD * 2.0, TOAST_H)
+	_bottom = r.end.y
+	r.position.y -= (1.0 - fade) * TOAST_RISE
+	_draw_pill(r, Color(MenuTheme.SUN, fade), Color(COL_TOAST_END, fade))
 	draw_string(font, Vector2(r.position.x, r.position.y + TOAST_H * 0.5 + TOAST_FONT * 0.35), text,
-		HORIZONTAL_ALIGNMENT_CENTER, w, TOAST_FONT, Color(COL_TOAST_TEXT, fade))
+		HORIZONTAL_ALIGNMENT_CENTER, r.size.x, TOAST_FONT, Color(COL_TOAST_TEXT, fade))

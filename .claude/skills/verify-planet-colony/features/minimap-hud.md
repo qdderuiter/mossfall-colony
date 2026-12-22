@@ -5,7 +5,7 @@ The corner minimap shows the island with the player, pod, buildings and pins; th
 ## Sub-features
 
 - `minimap-corner` minimap bottom-right, clear of the goal card and alert strip at 1600x900.
-- `hud-top` day/time, season, power, forecast chips, speed chip, goal card.
+- `hud-top` world cluster (day/time, season, forecast, speed), base cluster (power, battery), status chip (`alerts_demo=1`), goal card.
 - `pause-banner` and `pinned-recipes`.
 - Clicking the minimap is covered only by the `minimap` test area.
 
