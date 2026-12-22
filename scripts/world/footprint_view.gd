@@ -22,7 +22,7 @@ const MAX_BENDERS := 6  # the array size in wind.gdshader
 const BEND_RADIUS_M := Space.CELL_M  # one cell
 const MAX_PUFFS := 48
 const PUFF_SECONDS := 0.8
-const PUFF_SIZE_M := 0.5
+const PUFF_SIZE_M := 0.65
 const SOIL_OPAQUE := 0.5  # yard opacity from which the ground counts as soil
 ## Multiplied over the ground, so a print takes the surface's own colour and light.
 const REGION_TINT := {
@@ -34,7 +34,7 @@ const REGION_TINT := {
 const SOIL_TINT := Color(0.52, 0.4, 0.3)
 ## Regions dry enough to raise dust; yard soil does too.
 const DUSTY_REGIONS: Array[int] = [WorldGen.Region.HIGHLANDS, WorldGen.Region.SHORE]
-const DUST_COLOR := Color(0.82, 0.7, 0.52)
+const DUST_COLOR := Color(0.95, 0.88, 0.74)
 
 var world: World
 var terrain: TerrainView

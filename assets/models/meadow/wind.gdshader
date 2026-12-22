@@ -12,8 +12,8 @@ uniform int bender_count = 0;
 uniform float bend_radius_m = 1.47;  // one cell
 
 const float FULL_BEND_HEIGHT = 0.14; // Short grass reaches full bend near its tips.
-const float BEND_PUSH_M = 0.22; // how far the tips are pushed aside right under a walker
-const float BEND_FLATTEN = 0.65; // share of its height a plant loses right under a walker
+const float BEND_PUSH_M = 0.4; // how far the tips are pushed aside right under a walker
+const float BEND_FLATTEN = 0.85; // share of its height a plant loses right under a walker
 const float GUST_SPEED = 2.4; // radians per second
 const vec2 PHASE_GRADIENT = vec2(0.82, 0.47); // radians per metre
 
@@ -30,7 +30,7 @@ void vertex() {
 		vec2 away = root.xz - benders[i];
 		float dist = length(away);
 		if (dist < bend_radius_m) {
-			float push = 1.0 - smoothstep(0.3, 1.0, dist / bend_radius_m);
+			float push = 1.0 - smoothstep(0.55, 1.0, dist / bend_radius_m);
 			VERTEX.xz += away / max(dist, 0.0001) * (BEND_PUSH_M * push * bend);
 			VERTEX.y -= max(height, 0.0) * BEND_FLATTEN * push;
 		}

@@ -8,7 +8,7 @@ uniform float life_seconds = 0.8;
 
 const float START_SCALE = 0.4;  // of the quad, growing to 1
 const float RISE_M = 0.3;
-const float OPACITY = 0.45;
+const float OPACITY = 0.7;
 
 varying float life;  // 0 new, 1 gone
 
