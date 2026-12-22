@@ -377,11 +377,24 @@ func hit_time(deposit_type: String) -> float:
 	return Items.DEPOSITS[deposit_type].hit_time / Gear.value("tool", gear.tool)
 
 
+## On a co-op client: asks the host to do `act` for this player, and returns true. The host then runs the same method.
+func _ask_host(act: Requests.Act, args: Array = []) -> bool:
+	if world == null or world.requests == null:
+		return false
+	world.requests.ask(act, args, self)
+	return true
+
+
+func sort_bag() -> void:
+	if not _ask_host(Requests.Act.SORT_BAG):
+		inventory.sort()
+
+
 ## Wears the piece of gear in inventory slot `index`, handing the piece it replaces back to the inventory.
-## Only an upgrade is put on. Returns false when the slot holds no gear or nothing changed.
+## Only an upgrade is put on. Returns false when the slot holds no gear or nothing changed (yet, on a client).
 func equip(index: int) -> bool:
 	var stack = inventory.slots[index]
-	if stack == null or Gear.slot_of(stack.id) == "":
+	if stack == null or Gear.slot_of(stack.id) == "" or _ask_host(Requests.Act.EQUIP, [index, stack.id]):
 		return false
 	var item: String = stack.id
 	var slot := Gear.slot_of(item)
@@ -435,8 +448,7 @@ func _process_panel() -> void:
 	if _input_frame.pressed.has("prev") or _input_frame.pressed.has("up"):
 		panel_index = (panel_index - 1 + n) % n
 	if _input_frame.pressed.has("use") and not next:
-		panel_machine.set_recipe(list[panel_index], self)
-		message.emit("%s: %s" % [panel_machine.display_name(), Recipes.recipe_name(list[panel_index])])
+		pick_recipe(panel_machine, list[panel_index])
 		close_panel()
 	elif _input_frame.pressed.has("load"):
 		var qty := 10 if _input_frame.shift else 1
@@ -453,6 +465,13 @@ func _process_panel() -> void:
 	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish") \
 			or _input_frame.pressed.has("cancel"):
 		close_panel()
+
+
+func pick_recipe(m: Machine, recipe: String) -> void:
+	if _ask_host(Requests.Act.RECIPE, [m.cell, recipe]):
+		return
+	m.set_recipe(recipe, self)
+	message.emit("%s: %s" % [m.display_name(), Recipes.recipe_name(recipe)])
 
 
 ## Slots the first held tuning crystal into `panel_machine`, or removes the slotted one (#243).
@@ -501,6 +520,9 @@ func _process_board() -> void:
 
 
 func claim_task(index: int) -> void:
+	if world.requests != null:
+		world.requests.ask(Requests.Act.CLAIM_TASK, [index])  # the rewards are the colony's, so whose panel it is does not matter
+		return
 	var thanks := world.daily.claim(index)
 	if thanks != "":
 		message.emit(thanks)
@@ -549,6 +571,9 @@ func _process_mailbox() -> void:
 
 
 func claim_letter_gift(id: String) -> void:
+	if world.requests != null:
+		world.requests.ask(Requests.Act.CLAIM_GIFT, [id])  # the colony's too
+		return
 	var gift := world.letters.claim_gift(id)
 	if not gift.is_empty():
 		message.emit("Parcel claimed: %s" % Letters.gift_text(gift))
@@ -597,9 +622,11 @@ func remember_building(id: String) -> void:
 
 
 ## Starts placing the building in hotbar slot `slot` (0-based). One the player can't pay for still
-## starts placing, as in the build dock, and says what is missing.
+## starts placing, as in the build dock, and says what is missing. A client starts when the host answers.
 func use_hotbar(slot: int) -> void:
 	if GameSession.menu_open or log_open or panel_machine != null or slot >= recent_buildings.size():
+		return
+	if _ask_host(Requests.Act.HOTBAR, [slot]):
 		return
 	var id := recent_buildings[slot]
 	start_placing(id)
@@ -740,7 +767,7 @@ func _process_normal(delta: float) -> void:
 		mine_progress = 0.0
 		if _input_frame.pressed.has("use"):
 			var b := world.building_at(target_cell)
-			var msg := b.interact(self)
+			var msg := press_on(b, "use")
 			if msg != "":
 				message.emit(msg)
 			elif b is Machine:
@@ -748,20 +775,18 @@ func _process_normal(delta: float) -> void:
 				message.emit(InputSetup.with_keys("Pick a recipe, {cancel} closes", self))
 		elif _input_frame.pressed.has("next"):
 			var target := world.building_at(target_cell)
-			var alt := target.request_interact(self) if _input_frame.shift else target.alt_interact(self)
+			var alt := press_on(target, "next", _input_frame.shift)
 			if alt != "":
 				message.emit(alt)
 			elif target is Habitat and not (target as Habitat).residents.is_empty():  # E on a habitat: the residents' cards
 				_card_turn = (_card_turn + 1) % (target as Habitat).residents.size()
 				settler_card_requested.emit((target as Habitat).residents[_card_turn])
 		elif _input_frame.pressed.has("prev"):
-			var faced := world.building_at(target_cell)
-			var relabel := _input_frame.shift and faced.has_method("cycle_label")
-			var prio := str(faced.call("cycle_label")) if relabel else faced.prev_interact(self)
+			var prio := press_on(world.building_at(target_cell), "prev", _input_frame.shift)
 			if prio != "":
 				message.emit(prio)
 		elif _input_frame.pressed.has("load"):
-			var loaded := world.building_at(target_cell).load_interact(self)
+			var loaded := press_on(world.building_at(target_cell), "load")
 			if loaded != "":
 				message.emit(loaded)
 	elif world and world.colony.settler_at(target_cell) != null and world.deposit_at(target_cell).is_empty():
@@ -781,6 +806,23 @@ func _process_normal(delta: float) -> void:
 		_process_buddy_input()
 	else:
 		_process_use(delta, _input_frame)
+
+
+## What the `key` action ("use", "next", "prev" or "load") does to `b`, as a short message ("" when it does nothing
+## by itself, and on a co-op client, whose host sends the message).
+func press_on(b: Building, key: String, shift := false) -> String:
+	if _ask_host(Requests.Act.PRESS, [b.cell, key, shift]):
+		return ""
+	match key:
+		"use":
+			return b.interact(self)
+		"next":
+			return b.request_interact(self) if shift else b.alt_interact(self)
+		"prev":
+			return str(b.call("cycle_label")) if shift and b.has_method("cycle_label") else b.prev_interact(self)
+		"load":
+			return b.load_interact(self)
+	return ""
 
 
 ## True when the buddy is in front and nothing to mine, pick or cast into is in the target cell.
@@ -1133,6 +1175,8 @@ func place_here() -> void:
 	if placing_id == Buildings.CABLE:
 		_press_cable()
 		return
+	if _ask_host(Requests.Act.PLACE, _place_args()):
+		return
 	_stroke_open = true
 	_drag_cell = cursor_cell
 	if Buildings.upgrade_from(placing_id) != "":
@@ -1144,6 +1188,24 @@ func place_here() -> void:
 		_announce_built(1)
 	else:
 		message.emit(ghost_error())
+
+
+## What the host needs to know of a press of the place key: what, where the cursor is, and where a cable starts.
+func _place_args() -> Array:
+	return [placing_id, cursor_cell, placing_rot, cable_from]
+
+
+## Host: the press of the place key a co-op client sent (`_place_args`). On this side its colonist is not placing.
+func place_for_client(id: String, cell: Vector2i, rot: int, from: Vector2i) -> void:
+	placing_id = id
+	cursor_cell = cell
+	placing_rot = rot
+	cable_from = from
+	place_here()
+	placing_id = ""
+	placing_rot = 0
+	cable_from = NO_CELL
+	_stroke_open = false
 
 
 ## Tries one placement at `anchor`: placement rule first, then the cost. Pays (own inventory first, then
@@ -1205,6 +1267,9 @@ func _end_stroke() -> void:
 
 ## Pays for the planned route and lays it as one undo step. Cables that are short are made by hand on the spot.
 func _lay_cable() -> void:
+	if _ask_host(Requests.Act.PLACE, _place_args()):
+		cable_from = NO_CELL
+		return
 	_route = null  # plan again: an animal may have moved since
 	var err := ghost_error()
 	if err != "":

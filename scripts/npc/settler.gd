@@ -12,6 +12,7 @@ const WANDER_RADIUS := 3  # cells around the door for idle wandering
 const WANDER_PAUSE_MIN := 3.0  # game seconds between idle strolls
 const WANDER_PAUSE_MAX := 9.0
 const NO_CELL := Vector2i(-1, -1)  # "no cell chosen"
+const ROUTE_REACH := 20  # cells from home a route end may lie, inside the settlers' path grid
 const LAYER_SETTLER := 2  # collision layer bit
 
 var settler_name := ""
@@ -170,6 +171,22 @@ func release_haul() -> void:
 		world.logistics.release_source(haul)
 	world.logistics.release_dest(haul)
 	haul = {}
+
+
+## May `b` be an end of this settler's haul: a storage near home, or also a producer to haul from?
+func can_haul_at(b: Building, is_to: bool) -> bool:
+	var gap := maxi(absi(b.cell.x - home.cell.x), absi(b.cell.y - home.cell.y))
+	return gap <= ROUTE_REACH and (b.is_storage() or (not is_to and b.has_output()))
+
+
+## Picks one end of the haul; NO_CELL leaves it to the settler.
+func set_route_end(is_to: bool, cell: Vector2i) -> void:
+	release_haul()
+	if is_to:
+		haul_to = cell
+	else:
+		haul_from = cell
+	job_wait = 0.0
 
 
 ## Switches to another job; it starts on the next step.

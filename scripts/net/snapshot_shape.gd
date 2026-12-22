@@ -40,6 +40,7 @@ const SAVE := {
 	"players?": [{"facing?": CELL, "gear?": {}, "inventory?": [SLOT], "recent_buildings?": [TEXT],
 		"buddy?": {"hold?": CELL, "bag?": [SLOT]}}],
 	"left_players?": {},
+	"seat?": NUMBER,
 }
 
 

@@ -223,16 +223,24 @@ func show_settler(s: Settler) -> void:
 
 func _on_card_accepted() -> void:
 	var world := players[0].world if not players.is_empty() else null
-	if world != null and world.colony.accept_visitor():
+	if world != null and world.requests != null:
+		world.requests.ask(Requests.Act.ACCEPT_VISITOR)
+		settler_card.close()
+	elif world != null and world.colony.accept_visitor():
 		show_message(settler_card.settler.settler_name + " moves in")
 		settler_card.close()
 	else:
-		show_message("No free bed. Build a habitat and stock its pantry")
+		show_message(Colony.NO_BED)
 
 
 func _on_card_waited() -> void:
-	if not players.is_empty() and players[0].world != null:
-		players[0].world.colony.wait_visitor()
+	var world := players[0].world if not players.is_empty() else null
+	if world != null and world.requests != null:
+		world.requests.ask(Requests.Act.WAIT_VISITOR)
+		settler_card.close()
+		return
+	if world != null:
+		world.colony.wait_visitor()
 	show_message(settler_card.settler.settler_name + " will wait in the yard")
 	settler_card.close()
 

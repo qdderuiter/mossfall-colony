@@ -70,9 +70,18 @@ func reset() -> void:
 	_shown.clear()
 
 
-## Host: the stream id `mover` was last sent under, 0 when it never was.
+## The stream id of `mover` on either side, 0 when it has none (yet).
 func id_of(mover: Object) -> int:
+	for id: int in _shown:  # client; empty on the host
+		if (_shown[id] as Shown).mover == mover:
+			return id
 	return _ids.get(mover.get_instance_id(), 0)
+
+
+## Host: the mover sent under stream id `id`, null when there is none (any more).
+func mover_of(id: int) -> Object:
+	var instance: Variant = _ids.find_key(id)
+	return instance_from_id(instance) if instance != null and is_instance_id_valid(instance) else null
 
 
 ## Client: this side's copy of the host's mover `id`, null when it has none.
