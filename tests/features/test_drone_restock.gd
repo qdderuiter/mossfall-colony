@@ -232,7 +232,16 @@ func _test_coop_shares_drones() -> void:
 	_main.spawn_player(2, second.suit, second.accent)
 	await get_tree().process_frame
 	var other: Player = _main.get_node("Logic/Objects/Player2")
+	var before := smelter.to_save()
 	smelter.prev_interact(other)
+	var sent := BuildingStream._changed(before, smelter.to_save())
+	check(sent.get("auto_restock") == false, "the building stream sends an online client the machine's toggle %s" % sent)
+	var client_hub := _place("drone_hub") as DroneHub
+	var had := client_hub.drones.duplicate()
+	BuildingStream._upgrade(_world, client_hub, HUB_MK2)
+	check(client_hub.id == HUB_MK2 and client_hub.drones.size() == 5 and client_hub.drones.slice(0, had.size()) == had,
+		"a hub the host upgraded grows in place on the client: %d drones, the first %d kept" % [client_hub.drones.size(), had.size()])
+	_world.remove_building(client_hub.cell)
 	var stream := MoverStream.new()
 	var streamed: Array = stream._movers(_main).values().filter(func(entry: Array) -> bool: return entry[1] is Drone)
 	stream.free()

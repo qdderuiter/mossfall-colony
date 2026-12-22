@@ -145,6 +145,7 @@ static func format_deposit_part(deposit_type: String, purity: String, show_name 
 			"missing": true,
 			"text": NO_DEPOSIT_TEXT,
 			"color": COST_MISSING,
+			"own_row": true,
 		}
 	if not show_name and not show_icon:
 		return {}
@@ -154,13 +155,13 @@ static func format_deposit_part(deposit_type: String, purity: String, show_name 
 		"have": 0,
 		"need": 0,
 		"missing": false,
-		"text": "%s %s (%s)" % [DEPOSIT_LEAD, Items.item_name(item_id), purity] if show_name else "",
+		"lead": DEPOSIT_LEAD,
+		"text": "%s (%s)" % [Items.item_name(item_id), purity] if show_name else "",
 		"color": COST_OK,
+		"own_row": true,
 	}
 	if show_icon:
 		part["icon"] = item_id  # the HUD draws this item's inventory icon
-		if not show_name:
-			part["lead"] = DEPOSIT_LEAD  # without it the icon looks like it belongs to the cost text after it
 	return part
 
 
@@ -178,7 +179,7 @@ func deposit_part() -> Dictionary:
 
 
 ## Cost breakdown for the currently selected building at the ghost's anchor, counting player + storage.
-## Drill ghosts include the deposit and purity label at the start of the same tag row.
+## Drill ghosts start with the deposit and purity label, which the HUD puts on its own row above the cost.
 func cost_parts() -> Array[Dictionary]:
 	if player == null or world == null or player.placing_id == "":
 		return []

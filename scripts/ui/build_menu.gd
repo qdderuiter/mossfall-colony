@@ -57,6 +57,7 @@ const DIGIT_KEYS := {
 var player: Player
 var icons: ModelIcons  # set by the HUD; swatches are drawn without it
 var focus := 0  # index into card_ids() (the full unlocked list)
+var bottom := BOTTOM  # px kept free under the dock; the HUD raises it over a wrapped inventory bar
 var paint_expanded := false  # paint bar collapses to one compact button unless expanded or painting (#577)
 var _digit_down: Array[bool] = []  # last polled state of the number keys, for "just pressed"
 
@@ -99,9 +100,9 @@ func _place_dock() -> void:
 	var view := get_viewport_rect().size
 	var width := dock_width()
 	var height := dock_height()
-	size = Vector2(minf(width, view.x - 2.0 * MARGIN), minf(height, view.y - BOTTOM - MARGIN))
+	size = Vector2(minf(width, view.x - 2.0 * MARGIN), minf(height, view.y - bottom - MARGIN))
 	var x := view.x - size.x - MARGIN if player.player_index == 2 else (view.x - size.x) / 2.0
-	position = Vector2(x, view.y - BOTTOM - size.y)
+	position = Vector2(x, view.y - bottom - size.y)
 
 
 ## Width needed by the active group's grid (at least DOCK_MIN_W so the info strip reads comfortably).

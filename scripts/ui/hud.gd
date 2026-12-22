@@ -14,6 +14,8 @@ const TREE_TAG_M := 3.0
 const TAG_FONT := 15
 const DEPOSIT_ICON_SIZE := Vector2(32.0, 28.0)  # px, the 8:7 shape of the deposit crops from _icon_for
 const DEPOSIT_ICON_GAP := 5.0
+const TAG_COSTS_PER_ROW := 2  # cost items side by side in a ghost tag; more wrap, so the tag stays narrow
+const TAG_ROW_GAP := 2.0  # px between the rows of a tag
 const DRILL_BADGE_M := 2.4  # metres above a placed drill for its deposit badge
 const DRILL_BADGE_RANGE_SQ := (18.0 * float(World.TILE)) * (18.0 * float(World.TILE))
 const BIG_FONT := 38  # the centred "Signal sent" message
@@ -39,7 +41,6 @@ const TOAST_FONT := 16
 const TOAST_LINE := 22.0
 const TOAST_PAD := Vector2(14.0, 6.0)
 const TOAST_GAP := 6.0  # px between stacked toasts
-const TOAST_BOTTOM := 84.0  # a toast's bottom edge, px above the screen bottom (clear of the inventory bar)
 const BADGE_FONT := 13
 const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
@@ -99,6 +100,7 @@ var world_map: WorldMap
 var recipe_book: RecipeBook
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
+var _bar_clearance := BuildMenu.BOTTOM  # px above the screen bottom that clears the bars and the hotbar
 var juice: Juice
 var sfx: Sfx
 var fishing_hud: FishingHud
@@ -682,18 +684,58 @@ func _process(delta: float) -> void:
 	_panel.queue_redraw()
 
 
-## Sizes the inventory bars to a `view` of the screen and keeps the hotbar just right of player 1's. Later players
-## are sized first: player 1 gets what they and the hotbar leave.
+## Sizes the inventory bars to a `view` of the screen, clear of the minimap. Player 1's hotbar sits right of their
+## bar, or above it when the bars cannot fit beside it even wrapped. Later players are sized first: player 1 gets
+## what they and the hotbar leave.
 func _fit_bars(view: Vector2) -> void:
 	if players.is_empty():  # nobody to fit; a test empties the list while the bars still exist
 		return
-	var share := view.x / bars.size() - InventoryBar.EDGE
-	var hotbar_width := Player.HOTBAR_SIZE * (QuickHotbar.SLOT + QuickHotbar.GAP) + 2.0 * QuickHotbar.PAD
+	var span := _bar_span(view)
+	var room := span.y - span.x - InventoryBar.GAP * (bars.size() - 1)
+	var hotbar_size := QuickHotbar.frame_size(Player.HOTBAR_SIZE)
+	var beside := hotbar_size.x + InventoryBar.GAP
+	var share := (room - beside) / bars.size()
+	var hotbar_above := bars.any(func(b: InventoryBar) -> bool: return b.narrowest_width() > share)
+	if hotbar_above:
+		beside = 0.0
+		share = room / bars.size()
+	var left_over := room - beside
 	for i in range(1, bars.size()):
-		bars[i].fit(view, share)
-	bars[0].fit(view, share if bars.size() > 1 else view.x - hotbar_width - 2.0 * InventoryBar.EDGE)
+		bars[i].fit(view.y, span.y, share)
+		left_over -= bars[i].size.x
+	bars[0].fit(view.y, span.x, left_over)
 	hotbar.player = players[0]
-	hotbar.left = bars[0].position.x + bars[0].size.x + InventoryBar.GAP
+	hotbar.left = bars[0].position.x if hotbar_above else bars[0].position.x + bars[0].size.x + InventoryBar.GAP
+	hotbar.bottom = bars[0].position.y - InventoryBar.GAP if hotbar_above else view.y - (InventoryBar.EDGE - InventoryBar.PAD)
+	var top := hotbar.bottom - hotbar_size.y if hotbar_above else view.y
+	for bar in bars:
+		top = minf(top, bar.position.y)
+	_bar_clearance = maxf(BuildMenu.BOTTOM, view.y - top + InventoryBar.GAP)
+	for menu in menus:
+		menu.bottom = _bar_clearance
+
+
+## The left (x) and right (y) limits of the bottom bars on a `view`: the screen margins, cut short by the minimap
+## when it is shown in the bottom half.
+func _bar_span(view: Vector2) -> Vector2:
+	var margin := InventoryBar.EDGE - InventoryBar.PAD
+	var span := Vector2(margin, view.x - margin)
+	if minimap == null or not minimap.visible:
+		return span
+	var map := minimap_rect(view)
+	if map.get_center().y < view.y * 0.5:
+		return span
+	if map.get_center().x < view.x * 0.5:
+		span.x = maxf(span.x, map.end.x + InventoryBar.GAP)
+	else:
+		span.y = minf(span.y, map.position.x - InventoryBar.GAP)
+	return span
+
+
+## Where the minimap stands on a `view` of the screen, from its own anchors and offsets.
+func minimap_rect(view: Vector2) -> Rect2:
+	var anchor := view * Vector2(minimap.anchor_left, minimap.anchor_top)
+	return Rect2(anchor + Vector2(minimap.offset_left, minimap.offset_top), minimap.size)
 
 
 ## A machine's status line (no fuel, output full...) shows for a moment when a player faces
@@ -879,10 +921,10 @@ func _draw_help_badge(view: Vector2) -> void:
 ## Short toasts near the bottom: messages in the middle, each player's status or placing line on
 ## their own side. They sit above the build dock while it is open, so they never overlap it.
 func _draw_toasts(view: Vector2) -> void:
-	var base := view.y - TOAST_BOTTOM
+	var base := view.y - _bar_clearance
 	for m in menus:
 		if m.visible:
-			base = minf(base, view.y - BuildMenu.BOTTOM - m.dock_height() - TOAST_GAP)
+			base = minf(base, view.y - m.bottom - m.dock_height() - TOAST_GAP)
 	var row := 0.0  # px stacked so far
 	for i in players.size():
 		var text := _placing_text(players[i])
@@ -1075,15 +1117,17 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 		if not g.visible or g.player == null:
 			continue
 		var err := g.player.ghost_error()
+		var parts := g.cost_parts()
 		var text: String = Buildings.def(g.player.placing_id).name if err == "" else err
 		if err == "":
 			var bonus := Buildings.zone_bonus_text(g.player.placing_id, g.player.world.gen,
 				Buildings.footprint(g.player.placing_id, g.player.ghost_anchor(), g.player.placing_rot))
 			text += "  " + bonus if bonus != "" else ""
 			var link_hint: String = g.link_hint()
-			text += "  " + link_hint if link_hint != "" else ""
+			if link_hint != "":
+				parts.insert(0, {"text": link_hint, "color": BuildGhost.COST_OK, "own_row": true})
 		var col := BuildGhost.VALID if err == "" else BuildGhost.INVALID
-		_queue_tag(text, cam.unproject_position(g.tag_position()), col, 1.0, 1.0, false, g.cost_parts(), g.placement_hint())
+		_queue_tag(text, cam.unproject_position(g.tag_position()), col, 1.0, 1.0, false, parts, g.placement_hint())
 
 
 ## Compact deposit name/icon badge above nearby placed drills, obeying GameSettings toggles.
@@ -1240,7 +1284,7 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 		for m in menus:
 			if m.visible:
 				dock_h = maxf(dock_h, m.dock_height())
-		obstacles.append(TagLayout.dock_rect(view.size, dock_h, BuildMenu.BOTTOM))
+		obstacles.append(TagLayout.dock_rect(view.size, dock_h, _bar_clearance))
 	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
 	for i in _queued_tags.size():
@@ -1258,21 +1302,33 @@ func _tag_content_size(font: Font, text: String, fs: int, cost_parts: Array[Dict
 	if not cost_parts.is_empty():
 		var cfs := fs - 1
 		var sep_w := font.get_string_size("  ", HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
-		var row_w := 0.0
-		for i in cost_parts.size():
-			var c: Dictionary = cost_parts[i]
-			if i > 0:
-				row_w += sep_w
-			row_w += _part_lead_width(font, cfs, c) + _part_icon_width(c)
-			if str(c.text) != "":
-				row_w += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
-		w = maxf(w, row_w)
-		var row_h := _parts_row_height(font, cfs, cost_parts)
-		h += (row_h + 2.0) if h > 0.0 else row_h
+		for row: Array[Dictionary] in _part_rows(cost_parts):
+			var row_w := sep_w * (row.size() - 1)
+			for c: Dictionary in row:
+				row_w += _part_lead_width(font, cfs, c) + _part_icon_width(c)
+				if str(c.text) != "":
+					row_w += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
+			w = maxf(w, row_w)
+			var row_h := _parts_row_height(font, cfs, row)
+			h += (row_h + TAG_ROW_GAP) if h > 0.0 else row_h
 	if hint != "":
 		w = maxf(w, font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x)
 		h += font.get_height(fs - 2) + 2.0
 	return Vector2(w, h)
+
+
+## Splits tag parts into rows: an `own_row` part (the deposit) stands alone, costs go TAG_COSTS_PER_ROW to a row.
+func _part_rows(parts: Array[Dictionary]) -> Array[Array]:
+	var rows: Array[Array] = []
+	var row_open := false  # can the last row take another part?
+	for part in parts:
+		var alone: bool = part.get("own_row", false)
+		if alone or not row_open:
+			var row: Array[Dictionary] = []
+			rows.append(row)
+		rows.back().append(part)
+		row_open = not alone and rows.back().size() < TAG_COSTS_PER_ROW
+	return rows
 
 
 ## Width of the short text a tag part shows before its icon, with the gap after it; 0 for a part without one.
@@ -1324,28 +1380,32 @@ func _paint_tag(text: String, box: Rect2, accent: Color, scale := 1.0, alpha := 
 		y += font.get_descent(fs) + 2.0
 	if not cost_parts.is_empty():
 		var cfs := fs - 1
-		var row_h := _parts_row_height(font, cfs, cost_parts)
-		var cy := y + (row_h - font.get_height(cfs)) * 0.5 + font.get_ascent(cfs)
-		var cx := box.position.x + 8.0
-		var sep_w := font.get_string_size("  ", HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
-		for i in cost_parts.size():
-			var c: Dictionary = cost_parts[i]
-			if c.has("lead"):
-				_panel.draw_string(font, Vector2(cx, cy), str(c.lead), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(c.color, alpha))
-				cx += _part_lead_width(font, cfs, c)
-			if c.has("icon"):
-				var icon_at := Vector2(cx, y + (row_h - DEPOSIT_ICON_SIZE.y) * 0.5)
-				_panel.draw_texture_rect(_icon_for(str(c.icon)), Rect2(icon_at, DEPOSIT_ICON_SIZE), false, Color(1.0, 1.0, 1.0, alpha))
-				cx += _part_icon_width(c)
-			if str(c.text) != "":
-				_panel.draw_string(font, Vector2(cx, cy), str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(c.color, alpha))
-				cx += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
-			if i < cost_parts.size() - 1:
-				cx += sep_w
-		y += row_h + 2.0
+		for row: Array[Dictionary] in _part_rows(cost_parts):
+			_paint_part_row(font, cfs, row, Vector2(box.position.x + 8.0, y), alpha)
+			y += _parts_row_height(font, cfs, row) + TAG_ROW_GAP
 	if hint != "":
 		var hfs := fs - 2
 		_panel.draw_string(font, Vector2(box.position.x + 8.0, y + font.get_ascent(hfs)), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hfs, Color(0.75, 0.85, 0.92, 0.85 * alpha))
+
+
+## Draws one row of tag parts (lead text, resource icon, text) with its top left at `at`.
+func _paint_part_row(font: Font, font_size: int, row: Array[Dictionary], at: Vector2, alpha: float) -> void:
+	var row_h := _parts_row_height(font, font_size, row)
+	var baseline := at.y + (row_h - font.get_height(font_size)) * 0.5 + font.get_ascent(font_size)
+	var sep_w := font.get_string_size("  ", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var x := at.x
+	for c in row:
+		if c.has("lead"):
+			_panel.draw_string(font, Vector2(x, baseline), str(c.lead), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(c.color, alpha))
+			x += _part_lead_width(font, font_size, c)
+		if c.has("icon"):
+			var icon_at := Vector2(x, at.y + (row_h - DEPOSIT_ICON_SIZE.y) * 0.5)
+			_panel.draw_texture_rect(_icon_for(str(c.icon)), Rect2(icon_at, DEPOSIT_ICON_SIZE), false, Color(1.0, 1.0, 1.0, alpha))
+			x += _part_icon_width(c)
+		if str(c.text) != "":
+			_panel.draw_string(font, Vector2(x, baseline), str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(c.color, alpha))
+			x += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		x += sep_w
 
 
 ## Recipe picker for the machine a player is using: pick with Q/R or up/down, Space to choose.

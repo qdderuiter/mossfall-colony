@@ -37,6 +37,10 @@ func _tick(dt: float) -> void:
 	_show_stage()
 
 
+func _run_clocks(dt: float) -> void:
+	_tick(dt)  # growing is all a tick does
+
+
 func days_needed() -> float:
 	return Crops.CROPS[crop].days if crop != "" else 0.0
 

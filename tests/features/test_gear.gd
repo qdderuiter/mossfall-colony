@@ -147,8 +147,8 @@ func _test_gear() -> void:
 	var inside := screen.encloses(bar.get_rect())
 	for i in p.inventory.slots.size():
 		inside = inside and Rect2(Vector2.ZERO, bar.size).encloses(bar.slot_rect(i))
-	var hotbar_right: float = hud.hotbar.left + Player.HOTBAR_SIZE * (QuickHotbar.SLOT + QuickHotbar.GAP) + 2.0 * QuickHotbar.PAD
-	check(inside and bar.slot_size == InventoryBar.SLOT and hotbar_right <= view.x,
+	var hotbar_right: float = hud.hotbar.left + QuickHotbar.frame_size(Player.HOTBAR_SIZE).x
+	check(inside and bar.slot_size >= InventoryBar.MIN_SLOT and hotbar_right <= hud.minimap_rect(view).position.x,
 		"16 slots, the gear slots and a full hotbar fit at 1600x900 (%s, hotbar to %.0f)" % [bar.get_rect(), hotbar_right])
 	var second := GameSession.character_for(2)
 	main.spawn_player(2, second.suit, second.accent)

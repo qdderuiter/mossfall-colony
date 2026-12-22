@@ -2,14 +2,15 @@ extends Node
 ## The joining game of tests/features/test_net_session.gd, which starts this scene as a second process:
 ##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [refused=1]
 ## Joins 127.0.0.1 and writes what it got to `out` with store_var. `refused=1` tries every mismatch instead.
-## While `out` exists, a file `<out>.ask` is answered in `<out>.movers` with what moves here (tests/features/test_mover_stream.gd).
+## While `out` exists, a file `<out>.ask` is answered in `<out>.reply`: "movers" with what moves here
+## (tests/features/test_mover_stream.gd), "built" and "meddle" with what is built and what time it is
+## (tests/features/test_building_stream.gd).
 
 const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
 const WATCHDOG_SECONDS := 150.0  # the test kills this process; this is for a test run that died itself
 const WARM_UP_SECONDS := 3.0  # before a block; see PING_MS in the test
 const SETTLE_SECONDS := 2.0  # a dropped connection shows within this time after a block
-const PLACE_SECONDS := 0.2  # a building placed on this side shows up in the stream's copies well within this
 
 
 ## What moves in a run; the test asks the host's and the client's the same way.
@@ -42,6 +43,28 @@ class Movers:
 			"residents": world.colony.settlers.size(), "drone_models": main.views._drones.size()}
 
 
+## What is built in a run and what its power networks hold; the test asks the host's and the client's the same way.
+class Built:
+	## Anchor cell -> to_save() without the running timers.
+	static func of(world: World) -> Dictionary:
+		var out := {}
+		for cell: Vector2i in world.buildings:
+			var record: Dictionary = (world.buildings[cell] as Building).to_save()
+			for key: String in Building.CLOCKS:
+				record.erase(key)
+			out[cell] = record
+		return out
+
+	## First member cell -> [member cells, supply, demand, stored, capacity, ratio].
+	static func nets(world: World) -> Dictionary:
+		var out := {}
+		for net: PowerGrid.Net in world.power.nets:
+			var cells: Array = net.members.map(func(b: Building) -> Vector2i: return b.cell)
+			cells.sort()
+			out[cells[0]] = [cells, net.supply, net.demand, net.stored, net.capacity, net.ratio]
+		return out
+
+
 ## A client that can lie about itself and freeze while it loads.
 class FakeClient extends NetSession:
 	var fake_info := {}
@@ -67,12 +90,16 @@ class Driver extends Node:
 	var session := FakeClient.new()
 	var joined := false
 	var ended := ""  # why the session closed
+	var updates: Array = []  # this side's networks after each update of the building stream
+	var times: Array = []  # [unix seconds, GameClock.elapsed] each frame
 
 	func _ready() -> void:
 		get_tree().root.add_child.call_deferred(session)
 		await session.ready
 		session.joined.connect(func() -> void: joined = true)
 		session.closed.connect(func(reason: String) -> void: ended = reason)
+		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
+		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
 		get_tree().create_timer(WATCHDOG_SECONDS).timeout.connect(get_tree().quit.bind(1))
 		if args.has("refused"):
 			_write(await _try_mismatches())
@@ -80,7 +107,7 @@ class Driver extends Node:
 			_write(await _join())
 		while FileAccess.file_exists(str(args.out)):  # stays connected until the test has read it
 			if FileAccess.file_exists(str(args.out) + ".ask"):
-				await _report_movers()
+				_answer()
 			await get_tree().process_frame
 		session.close()
 		get_tree().quit()
@@ -112,18 +139,20 @@ class Driver extends Node:
 		session.join(LOOPBACK, int(args.port))
 		return await session.closed
 
-	## Places the buildings the question names, as the building stream would, then tells what moves here.
-	func _report_movers() -> void:
+	func _answer() -> void:
 		var ask := FileAccess.open(str(args.out) + ".ask", FileAccess.READ)
-		var place: Array = ask.get_var()
+		var question: String = ask.get_var()
 		ask.close()
 		DirAccess.remove_absolute(str(args.out) + ".ask")
 		var main := get_tree().current_scene
-		for row: Array in place:
-			main.world.place_building(row[0], row[1])
-		if not place.is_empty():
-			await get_tree().create_timer(PLACE_SECONDS).timeout
-		_write(Movers.of(main), str(args.out) + ".movers")
+		if question == "meddle":  # everything this side could do to the clock
+			GameClock.set_speed_index(2)
+			GameClock.set_speed_override(4.0, 2)
+			GameClock.pause_for_event("Mine")
+			GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "", "Mine")
+		var reply := Movers.of(main) if question == "movers" else {"buildings": Built.of(main.world), "updates": updates,
+			"times": times, "clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason]}
+		_write(reply, str(args.out) + ".reply")
 
 	## Under its final name only when complete, because the test reads it as soon as it exists.
 	func _write(result: Dictionary, out := str(args.out)) -> void:

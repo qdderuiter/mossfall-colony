@@ -167,6 +167,14 @@ func _play() -> void:
 		mark("4 crystal")
 	if await _build("battery", _site) != null:
 		mark("battery")
+	# The bonfire card shows with the first iron plate, but no goal sends a new player for its wood.
+	# The spire run checks no card budgets, so it keeps its own build order.
+	if not spire_mode:
+		var bonfire_cost: Dictionary = Buildings.def("bonfire").cost
+		for item: String in bonfire_cost:
+			await _gather(item, bonfire_cost[item])
+		if await _build("bonfire", _site) != null:
+			mark("bonfire")
 	if now() < run_seconds:
 		await _wait(run_seconds - now())
 
