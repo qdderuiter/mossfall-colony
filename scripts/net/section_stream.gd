@@ -76,7 +76,7 @@ func watch() -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not _session.is_remote_player(id) or _watchers.has(id):
 		return
-	_listen((_session.followed_run()).world)
+	_listen(_session.followed_run().world)
 	_watchers.append(id)
 	_sent.clear()  # so the next comparison sends every record
 	_since = 0.0
