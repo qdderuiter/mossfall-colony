@@ -53,7 +53,7 @@ const EVENTS := {
 		"note": "shooting stars everywhere", "tip": "Make a wish.", "rare": true, "icon": "★"},
 }
 
-# What a dust storm's row says instead when the rules turn weather damage off (Creative).
+# What a dust storm's or eclipse's row says instead when the rules turn weather damage off (Creative).
 const HARMLESS_STORM := {"solar": 1.0, "note": "no slowdown here", "tip": ""}
 const RAMP_HOURS := 1.0  # an event fades in and out over this long, unless its row has a `ramp`
 const HOURS_PER_DAY := 24.0
@@ -76,14 +76,15 @@ static var _strengths_hours := NAN  # equals nothing, so the first question is a
 
 # --- Schedule -------------------------------------------------------------------
 
-## False when the rules turn weather damage off: a storm still blows, but slows nothing down.
+## False when the rules turn weather damage off: a storm still blows and an eclipse still darkens, but neither
+## slows anything down.
 static func storm_slows() -> bool:
 	return GameRules.has_weather_damage(GameSession.rules)
 
 
 ## The `EVENTS` row of `id` as this run feels it.
 static func row_of(id: String) -> Dictionary:
-	if id == "dust_storm" and not storm_slows():
+	if (id == "dust_storm" or id == "eclipse") and not storm_slows():
 		return EVENTS[id].merged(HARMLESS_STORM, true)
 	return EVENTS[id]
 

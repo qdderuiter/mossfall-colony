@@ -40,6 +40,16 @@ func _test_sky_events() -> void:
 	check(is_equal_approx(Weather.solar_mult(42, GameClock.absolute_hours()), 0.4) and is_equal_approx(solar.power_output(), full * 0.4),
 		"solar makes 40%% during an eclipse (%.2f of %.2f)" % [solar.power_output(), full])
 
+	GameSession.apply_preset("creative")
+	_set_hours(Weather.start_hour("eclipse", eclipse_day) + 1.0)  # a new moment, so nothing is remembered
+	var popups := Weather.dialog_events(42, GameClock.absolute_hours()).filter(
+		func(e: Dictionary) -> bool: return e.id == "eclipse")
+	var body := str(popups[0].body) if not popups.is_empty() else ""
+	check(Weather.solar_mult(42, GameClock.absolute_hours()) == 1.0 and body == "No slowdown here."
+		and Weather.intensity_now("eclipse") == 1.0,
+		"in Creative an eclipse darkens the sky but leaves solar alone (%s)" % body)
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+
 	var shown := true
 	for id: String in SkyEvents.IDS:
 		var day := Weather.first_day_of(42, id)
