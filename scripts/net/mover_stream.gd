@@ -3,7 +3,8 @@ extends Node
 ## Online co-op (docs/plan-online-coop.md): the host sends where every player, buddy bot, drone, settler and animal
 ## is, 20 times a second, and the client moves its own copies there. A reliable `roster` says who each stream id is
 ## whenever that set changes; an unreliable `movers` message carries packed records for those that moved.
-## The other way, the client says at the same pace what its player holds; the host moves that colonist itself.
+## The other way, the client says at the same pace what its player holds, and at once when that changes; the host moves
+## that colonist itself. The client walks its own copy ahead of that and only corrects it (see Prediction).
 ## NetSession owns this node, at the same path on both sides.
 
 enum Kind { PLAYER, BUDDY, DRONE, SETTLER, ANIMAL }  # first element of a roster row
@@ -27,6 +28,7 @@ const FACING_MASK := 7
 const MOVING := 8
 const SWINGING := 16  # players
 const INDOORS := 16  # settlers
+const ROOTED := 32  # players: travelling, asleep or seated, so its keys don't walk it
 const STATE_SHIFT := 3  # animals: index in the species' `clips`
 
 
@@ -50,7 +52,12 @@ var _records := {}  # host: stream id -> [record as Vector3i(x, y, flags), tick 
 var _tick := 0
 var _since := 0.0  # host: seconds since the last tick
 var _shown := {}  # client: stream id -> Shown
-var _direction := Vector2.ZERO  # client: where its player walked since the last message
+var prediction := Prediction.new()  # client: its own colonist, ahead of the host
+var _followers := {}  # host: slot of a client's player -> Prediction.Follower
+var _hold_tick := 0  # client: the physics tick of the last `hold`
+var _direction := Vector2.ZERO  # client: where its player walks
+var _sent_direction := Vector2.ZERO  # client: the same, as the last message said
+var _sent_held := 0  # client: _held in the last message
 var _aim := Vector2.ZERO  # client: where its right stick pointed since the last message
 var _held := 0  # client: the keys held since the last message, as PlayerInput.to_bits
 var _releases := 0  # client: messages left that say everything was let go
@@ -73,7 +80,11 @@ func reset() -> void:
 	_roster.clear()
 	_records.clear()
 	_shown.clear()
+	prediction = Prediction.new()
+	_followers.clear()
 	_direction = Vector2.ZERO
+	_sent_direction = Vector2.ZERO
+	_sent_held = 0
 	_aim = Vector2.ZERO
 	_held = 0
 	_releases = 0
@@ -99,9 +110,13 @@ func copy_of(id: int) -> Object:
 	return shown.mover if shown != null and is_instance_valid(shown.mover) else null
 
 
-## Client: its player holds these now. They add up until the next message, so a short tap is not lost.
+## Client: its player holds these in this physics tick. A short tap stays until a message has told it. A start, a stop or
+## a turn goes out with this frame: waiting for the next message would have the host walk on for longer than this side.
 func hold(direction: Vector2, aim: Vector2, held: int) -> void:
-	if direction != Vector2.ZERO:
+	_hold_tick = Engine.get_physics_frames()
+	if Prediction.is_turn(_sent_direction, direction) or held != _sent_held:
+		_since = INTERVAL
+	if direction != Vector2.ZERO or _direction == _sent_direction:
 		_direction = direction
 	if aim != Vector2.ZERO:
 		_aim = aim
@@ -113,6 +128,7 @@ func _process(delta: float) -> void:
 	if main == null:
 		return
 	_ease(main.world, delta)
+	prediction.settle(delta)
 	var is_client := _session.seat != 0
 	if not is_client and _watchers.is_empty():
 		return
@@ -136,17 +152,21 @@ func watch() -> void:
 	if not _session.is_remote_player(id) or _watchers.has(id):
 		return
 	_watchers.append(id)
+	_followers.erase((_session.followed_run().coop as Coop).remote_index(id))  # of whoever sat there before
 	_roster.clear()  # so the next tick sends the roster and every mover
 
 
-## Client to host: the direction, right stick and keys its player holds. Where that takes the colonist is the host's to work out.
+## Client to host: the direction, right stick and keys its player holds at its physics tick `tick`. Where that takes the
+## colonist is the host's to work out.
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func holding(direction: Vector2, aim: Vector2, held: int) -> void:
+func holding(tick: int, direction: Vector2, aim: Vector2, held: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not _session.is_remote_player(id) or not direction.is_finite() or not aim.is_finite():
 		return
 	var coop: Coop = _session.followed_run().coop
-	coop.player(coop.remote_index(id)).hold_remotely(direction.limit_length(), aim.limit_length(), PlayerInput.from_bits(held, Player.HELD_KEYS))
+	var index := coop.remote_index(id)
+	(_followers.get_or_add(index, Prediction.Follower.new()) as Prediction.Follower).hear(tick, direction, held)
+	coop.player(index).hold_remotely(direction.limit_length(), aim.limit_length(), PlayerInput.from_bits(held, Player.HELD_KEYS))
 
 
 ## Host to client: every mover there is, stream id -> [Kind, what identifies it].
@@ -178,7 +198,7 @@ func roster(list: Dictionary) -> void:
 	_drop_unlisted(main, claimed)
 
 
-## Host to client: RECORD_BYTES per mover.
+## Host to client: the tick (u32) of this client that its own colonist's record belongs to, then RECORD_BYTES per mover.
 @rpc("authority", "call_remote", "unreliable_ordered")
 func movers(data: PackedByteArray) -> void:
 	var main := _session.followed_run()
@@ -186,13 +206,18 @@ func movers(data: PackedByteArray) -> void:
 		return
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
+	var tick := buf.get_u32()
 	while buf.get_available_bytes() >= RECORD_BYTES:
 		var id := buf.get_u16()
 		var x := buf.get_u16()
 		var y := buf.get_u16()
 		var flags := buf.get_u8()
 		var shown: Shown = _shown.get(id)
-		if shown != null and is_instance_valid(shown.mover):
+		if shown == null or not is_instance_valid(shown.mover):
+			continue
+		if shown.mover is Player and (shown.mover as Player).player_index == _session.seat:
+			_correct_own(shown.mover as Player, tick, Vector2(x, y) / QUANT, flags)
+		else:
 			_show(main.world, shown, Vector2(x, y) / QUANT, flags)
 
 
@@ -211,7 +236,10 @@ func _send(main: Node) -> void:
 	var data := _pack(main.world, found, changed or _tick % FULL_EVERY == 0)
 	if not data.is_empty():
 		for peer in _watchers:
-			_send_records(peer, data)
+			var follower: Prediction.Follower = _followers.get((main.coop as Coop).remote_index(peer))
+			var header := StreamPeerBuffer.new()
+			header.put_u32(follower.tick() if follower != null else 0)
+			_send_records(peer, header.data_array + data)
 
 
 func _send_roster(peer: int, list: Dictionary) -> void:
@@ -253,7 +281,8 @@ func _settler_row(s: Settler, home: Vector2i) -> Array:
 	return [Kind.SETTLER, s.settler_name, s.suit_color.to_html(false), s.accent_color.to_html(false), home, s.traits, s.like]
 
 
-## The records of the movers that changed in the last RESEND_TICKS ticks, or of all of them when `full`.
+## The records of the movers that changed in the last RESEND_TICKS ticks, or of all of them when `full`. A client's own
+## colonist is always among them while its player holds something: it may walk there and stand still here.
 func _pack(world: World, found: Dictionary, full: bool) -> PackedByteArray:
 	var buf := StreamPeerBuffer.new()
 	for id: int in found:
@@ -264,7 +293,8 @@ func _pack(world: World, found: Dictionary, full: bool) -> PackedByteArray:
 		if last.is_empty() or last[0] != record:
 			last = [record, _tick]
 			_records[id] = last
-		if full or _tick - int(last[1]) < RESEND_TICKS:
+		var follower: Prediction.Follower = _followers.get((mover as Player).player_index) if mover is Player else null
+		if full or _tick - int(last[1]) < RESEND_TICKS or (follower != null and follower.is_live()):
 			buf.put_u16(id)
 			buf.put_u16(record.x)
 			buf.put_u16(record.y)
@@ -282,7 +312,9 @@ func _flags(world: World, mover: Object) -> int:
 		return state << STATE_SHIFT | _eighths(world.fauna.facing_of(animal))
 	if mover is Player:
 		var p := mover as Player
-		return _eighths(p.facing) | (MOVING if p.velocity.length() > WALKING_SPEED else 0) | (SWINGING if p.is_swinging() else 0)
+		var is_rooted := p.travel.is_active() or p.is_sleeping() or p.is_sitting()
+		return _eighths(p.facing) | (MOVING if p.velocity.length() > WALKING_SPEED else 0) | (SWINGING if p.is_swinging() else 0) \
+			| (ROOTED if is_rooted else 0)
 	if mover is BuddyBot:
 		var bot := mover as BuddyBot
 		return _eighths(bot.velocity) | (MOVING if bot.velocity.length() > WALKING_SPEED else 0)
@@ -310,8 +342,9 @@ func _send_held() -> void:
 		_releases -= 1
 	else:
 		return
-	holding.rpc_id(1, _direction, _aim, _held)
-	_direction = Vector2.ZERO
+	holding.rpc_id(1, _hold_tick, _direction, _aim, _held)
+	_sent_direction = _direction
+	_sent_held = _held
 	_aim = Vector2.ZERO
 	_held = 0
 
@@ -325,7 +358,7 @@ func _find(main: Node, row: Array, claimed: Dictionary) -> Object:
 			if p == null:
 				return null
 			var body: Node = p if row[0] == Kind.PLAYER else p.add_buddy()
-			body.set_physics_process(body is Player and p.player_index == _session.seat)  # reads its keys; only the host moves it
+			body.set_physics_process(body is Player and p.player_index == _session.seat)  # reads its keys and walks ahead
 			return body
 		Kind.DRONE:
 			var own := _hub_drone(world, row[1], row[2])
@@ -419,8 +452,21 @@ func _show(world: World, shown: Shown, at: Vector2, flags: int) -> void:
 	shown.age = 0.0
 
 
+## Takes in one record of this side's own colonist, which walks ahead by itself (see Player).
+func _correct_own(p: Player, tick: int, at: Vector2, flags: int) -> void:
+	prediction.can_walk = flags & ROOTED == 0
+	if not prediction.can_walk or prediction.is_caught_up(tick):
+		p.facing = _facing_in(flags)
+	p.mine_progress = SWING_PROGRESS if flags & SWINGING != 0 else 0.0
+	prediction.correct(tick, at)
+
+
+static func _facing_in(flags: int) -> Vector2:
+	return Vector2.from_angle((flags & FACING_MASK) * TAU / FACINGS)
+
+
 func _pose(world: World, mover: Object, at: Vector2, flags: int) -> void:
-	var facing := Vector2.from_angle((flags & FACING_MASK) * TAU / FACINGS)
+	var facing := _facing_in(flags)
 	var moving := flags & MOVING != 0
 	if mover is Drone:
 		var drone := mover as Drone
