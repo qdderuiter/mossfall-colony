@@ -862,8 +862,19 @@ func ghost_anchor() -> Vector2i:
 func ghost_error() -> String:
 	if world == null or placing_id == "":
 		return "Nothing chosen"
+	if Buildings.upgrade_from(placing_id) != "":
+		return _upgrade_card_error()
 	var err := world.placement_error(placing_id, ghost_anchor(), placing_rot)
 	return err if err != "" else _cost_error(ghost_anchor())
+
+
+## Why the chosen upgrade card does nothing at the cursor ("" when it can): it needs the building it grows from, then the cost.
+func _upgrade_card_error() -> String:
+	var base := Buildings.upgrade_from(placing_id)
+	var b := world.building_at(ghost_anchor())
+	if b == null or b.id != base:
+		return "Point at a %s to upgrade it" % Buildings.def(base).name.to_lower()
+	return _cost_error(ghost_anchor())
 
 
 ## The storages that may help pay for the chosen building at `anchor`, in paying order.
@@ -1080,6 +1091,10 @@ func _reclaim(shares: Array[Dictionary]) -> String:
 func place_here() -> void:
 	_stroke_open = true
 	_drag_cell = cursor_cell
+	if Buildings.upgrade_from(placing_id) != "":
+		var err := ghost_error()
+		message.emit(err if err != "" else world.building_at(ghost_anchor()).prev_interact(self))  # Q on it upgrades too
+		return
 	var res := _place_at(ghost_anchor(), true)
 	if res == PlaceResult.PLACED:
 		_announce_built(1)

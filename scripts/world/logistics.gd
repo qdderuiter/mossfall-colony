@@ -8,9 +8,12 @@ extends RefCounted
 ## Requests are a machine's needs and the request slot of a machine, crate or silo. A storage keeps what its own
 ## request asks for. Candidates are listed in map-cell order, so the same state always gives the same job.
 ## Never storage -> storage except to fill a request, never back to the source.
+## A Mk2 hub (DroneHub.auto_restocks) also shares scarce inputs out: it asks for `Machine.restock_target` instead of
+## a machine's own `wants`, serves the machine with the fewest batches first and draws low priority storage down first.
 ## Without drones, producers also push into edge-adjacent buildings (`push_adjacent`).
 
 const RANK_PENALTY := 100000.0  # px added per storage rank (silo before crate); a matching filter beats any rank
+const RESTOCK_SHORT := "Needs %d %s: none in storage in range"
 const PRIORITY_PENALTY := 10000000.0  # px added per priority step below high: priority beats rank and filter
 const BUILD_STORAGE_IDS: Array[String] = ["crate", "silo"]  # storages a new building may be paid from
 
@@ -128,7 +131,39 @@ func idle_reason(hub: Building, carry: int, idle: int) -> String:
 		return "Jobs waiting for a free drone"
 	if not plan.blocked.is_empty():
 		return DroneHub.REASON_BLOCKED + Items.item_name(plan.blocked[0])
+	for b in _within(hub.world, hub.cell, DroneHub.RADIUS):
+		var short := restock_reason(hub as DroneHub, b as Machine) if b is Machine else ""
+		if short != "":
+			return "%s (%s)" % [short, b.display_name()]
 	return DroneHub.REASON_IDLE
+
+
+## "Needs 4 iron ore: none in storage in range" for the first input of `m` that auto-restock is short of and nothing
+## in range of `hub` offers; "" when nothing is wrong or `hub` does not restock `m`.
+func restock_reason(hub: DroneHub, m: Machine) -> String:
+	if not hub.auto_restocks() or not m.auto_restock:
+		return ""
+	for item: String in m.batch_inputs():
+		var short := m.restock_target(item, hub.restock_batches) - _covered(m, item)
+		if short > 0 and not _is_offered(hub, m, item):
+			return RESTOCK_SHORT % [short, Items.item_name(item).to_lower()]
+	return ""
+
+
+## Does anything in range of `hub`, other than `m`, have unclaimed `item` to give?
+func _is_offered(hub: DroneHub, m: Machine, item: String) -> bool:
+	return _within(hub.world, hub.cell, DroneHub.RADIUS).any(func(b: Building) -> bool:
+		return b != hub and b != m and b.has_offer() and _surplus(b, item, b.output_counts()) > 0)
+
+
+## Units of `item` in the machine's buffer plus those already on their way.
+func _covered(m: Machine, item: String) -> int:
+	return m.inputs.get(item, 0) + _reserved(_in, m, item)
+
+
+## Units of `item` among `counts`, the offer of `b`, that no job has claimed and no request of `b` keeps.
+func _surplus(b: Building, item: String, counts: Dictionary) -> int:
+	return counts.get(item, 0) - _reserved(_out, b, item) - (_kept(b, item) if b.is_storage() else 0)
 
 
 static func _by_cell(a: Building, b: Building) -> bool:
@@ -137,6 +172,7 @@ static func _by_cell(a: Building, b: Building) -> bool:
 
 ## Every job the hub could start, best first, plus the items that are stuck for want of a storage.
 func _plan(hub: Building, carry: int) -> Dictionary:
+	var restocker := hub as DroneHub if hub is DroneHub and (hub as DroneHub).auto_restocks() else null
 	var near: Array[Building] = []
 	var offers := {}  # Building -> {item: count}, for the buildings something can be picked up from
 	var reach := DroneHub.range_cells(hub.cell)
@@ -153,16 +189,21 @@ func _plan(hub: Building, carry: int) -> Dictionary:
 	for b in near:
 		if offers.has(b):
 			(stores if b.is_storage() else producers).append(b)
-	var requests: Array = []  # {dest, item, n}
+	var requests: Array = []  # {dest, item, n, level: batches a machine already has, 0 unless the hub restocks}
 	for b in near:
+		if restocker != null and b is Machine:
+			_add_restock_requests(requests, b as Machine, restocker.restock_batches)
+			continue
 		var w := b.all_wants()
 		var items: Array = w.keys()
 		items.sort()
 		for item: String in items:
 			var n: int = w[item] - _reserved(_in, b, item)
 			if n > 0:
-				requests.append({"dest": b, "item": item, "n": n})
-	var found: Array = []  # {job, tier, score}
+				requests.append({"dest": b, "item": item, "n": n, "level": 0.0})
+	if restocker != null:
+		requests = _share_out(requests, offers)
+	var found: Array = []  # {job, tier, level, drain, score}
 	# Tier 0 and 1: serve requests, from producers first and then from storage.
 	for tier in 2:
 		for r in requests:
@@ -175,7 +216,8 @@ func _plan(hub: Building, carry: int) -> Dictionary:
 				if avail <= 0:
 					continue
 				var d := s.global_position.distance_to(hub.global_position) + s.global_position.distance_to(r.dest.global_position)
-				found.append({"job": {"source": s, "dest": r.dest, "item": r.item, "count": mini(mini(avail, r.n), carry)}, "tier": tier, "score": d})
+				found.append({"job": {"source": s, "dest": r.dest, "item": r.item, "count": mini(mini(avail, r.n), carry)}, "tier": tier,
+					"level": r.level, "drain": s.delivery_priority() if restocker != null else 0, "score": d})
 	# Tier 2: clear producer output into storage (the best place by priority, rank, then distance).
 	var blocked: Array[String] = []
 	for s in producers:
@@ -194,14 +236,18 @@ func _plan(hub: Building, carry: int) -> Dictionary:
 					if not blocked.has(item):
 						blocked.append(item)
 					continue
-			found.append({"job": {"source": s, "dest": dest, "item": item, "count": mini(avail, carry)}, "tier": 2, "score": _score(s, dest, item)})
-	# Stable sort: equal tier and score keep the cell-then-item order they were found in.
+			found.append({"job": {"source": s, "dest": dest, "item": item, "count": mini(avail, carry)}, "tier": 2, "level": 0.0, "drain": 0, "score": _score(s, dest, item)})
+	# Stable sort: entries equal in all four keys keep the cell-then-item order they were found in.
 	var order: Array = range(found.size())
 	order.sort_custom(func(i: int, j: int) -> bool:
 		var a: Dictionary = found[i]
 		var b: Dictionary = found[j]
 		if a.tier != b.tier:
 			return a.tier < b.tier
+		if not is_equal_approx(a.level, b.level):
+			return a.level < b.level
+		if a.drain != b.drain:
+			return a.drain < b.drain
 		if not is_equal_approx(a.score, b.score):
 			return a.score < b.score
 		return i < j)
@@ -209,6 +255,45 @@ func _plan(hub: Building, carry: int) -> Dictionary:
 	for i in order:
 		jobs.append(found[i].job)
 	return {"jobs": jobs, "blocked": blocked}
+
+
+## What a Mk2 hub brings to `m`: once an input (with what is on its way) is below its target, enough to fill the
+## buffer, so drones fly full loads. The hand-set request counts too, and alone when auto-restock is off.
+func _add_restock_requests(requests: Array, m: Machine, batches: int) -> void:
+	var asked := m.request_wants()
+	var needs := m.batch_inputs()
+	for item: String in needs:
+		var covered := _covered(m, item)
+		var n: int = asked.get(item, 0) - _reserved(_in, m, item)
+		if m.auto_restock and covered < m.restock_target(item, batches):
+			n = maxi(n, m.input_cap(item) - covered)
+		if n > 0:
+			var batch: int = needs[item]
+			requests.append({"dest": m, "item": item, "n": n, "level": float(covered) / batch, "covered": covered, "batch": batch})
+
+
+## Splits what is on offer over the machines that ask for it. Each may be brought up to an equal level, rounded up
+## to a whole batch (half a batch helps nobody), so 10 ore for two empty smelters is 5 each and not 10 for the nearest.
+## Returns the requests that still get something; requests of other buildings pass unchanged.
+func _share_out(requests: Array, offers: Dictionary) -> Array:
+	var pool := {}  # item -> units on offer plus units the asking machines already have
+	var askers := {}  # item -> machines asking for it
+	for r: Dictionary in requests:
+		if r.has("batch"):
+			pool[r.item] = pool.get(r.item, 0) + r.covered
+			askers[r.item] = askers.get(r.item, 0) + 1
+	for s: Building in offers:
+		for item: String in offers[s]:
+			if askers.has(item):
+				pool[item] += maxi(0, _surplus(s, item, offers[s]))
+	var out: Array = []
+	for r: Dictionary in requests:
+		if r.has("batch"):
+			var share := ceili(float(pool[r.item]) / askers[r.item])
+			r.n = mini(r.n, ceili(float(share) / r.batch) * r.batch - r.covered)
+		if r.n > 0:
+			out.append(r)
+	return out
 
 
 ## Units of `item` a storage keeps for its own request (not surplus).

@@ -126,11 +126,17 @@ func entries() -> Array[Dictionary]:
 	var sources := player.count_sources()
 	for group in Buildings.CATEGORIES:
 		for id in Buildings.in_category(group):
-			if not Buildings.is_listed(id, player.world.seen_items):
+			if not Buildings.is_listed(id, player.world.seen_items) or not _has_upgrade_base(id):
 				continue
 			var missing := Buildings.missing_text(id, player.inventory, sources)
 			out.append({"id": id, "group": group, "locked": false, "affordable": missing == "", "missing": missing})
 	return out
+
+
+## An upgrade card (see Buildings.upgrade_from) shows once a building it grows from, or an upgraded one, stands.
+func _has_upgrade_base(id: String) -> bool:
+	var base := Buildings.upgrade_from(id)
+	return base == "" or player.world.find_building(base) != null or player.world.find_building(id) != null
 
 
 func card_ids() -> Array[String]:
@@ -694,6 +700,9 @@ func _draw_card(e: Dictionary, r: Rect2, focused: bool, accent: Color, index: in
 	name_text = _clip_text(name_text, r.size.x - 4.0, name_fs)
 	draw_string(font, r.position + Vector2(0.0, 4.0 + ICON + 13.0), name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, name_fs, COL_TEXT * fade)
 	var status_y := r.position.y + r.size.y - 7.0
+	if ok and Buildings.upgrade_from(id) != "":
+		draw_string(font, Vector2(r.position.x, status_y), "Upgrade", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FONT_LABEL, COL_OK)
+		return
 	if ok:
 		draw_circle(Vector2(r.get_center().x, status_y - 3.0), STATUS_DOT, COL_OK)
 		return

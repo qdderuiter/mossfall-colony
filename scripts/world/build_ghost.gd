@@ -35,6 +35,7 @@ const COST_OK := Color(0.94, 0.98, 1.0)  # neutral/bright for affordable ingredi
 const DEPOSIT_LEAD := "On:"
 const NO_DEPOSIT_TEXT := "No deposit here"
 const HINT_TEXT := "Space place, R rotate"
+const UPGRADE_HINT := "Upgrade: keeps drones and settings"
 const HINT_LIMIT := 3  # show placement controls hint only for the first 3 placements
 
 const HUB := preload("res://scripts/buildings/drone_hub.gd")
@@ -192,8 +193,10 @@ func cost_parts() -> Array[Dictionary]:
 	return parts
 
 
-## Short placement controls hint for the first HINT_LIMIT placements, else "".
+## Short placement controls hint for the first HINT_LIMIT placements, else "". An upgrade card always says what it does.
 func placement_hint() -> String:
+	if player != null and player.placing_id != "" and Buildings.upgrade_from(player.placing_id) != "":
+		return UPGRADE_HINT
 	return HINT_TEXT if GameSettings.buildings_placed < HINT_LIMIT else ""
 
 
@@ -327,7 +330,7 @@ func _rebuild(id: String) -> void:
 func _build_rings(id: String) -> void:
 	var tile := float(World.TILE)
 	var cells := 0.0
-	if id == "drone_hub":
+	if Buildings.counts_as(id, "drone_hub"):
 		cells = HUB.RADIUS
 	elif id == "power_pole":
 		cells = Buildings.POLE_REACH
