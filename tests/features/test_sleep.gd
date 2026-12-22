@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## #194: sleep in a free habitat bed to pass the night, with a dawn summary. #672: pause and popups around it.
+## #194: sleep in a free habitat bed to pass the night, with a dawn summary. #672: pause and popups around it. #687: the keys.
 
 const FRAME_LIMIT := 4000  # frames a slept night may take; 20:00 to 06:00 at 8x and 60 fps is about 2160
 const BEDTIME := 20.01  # just past 20:00, so float error cannot land on 19:59
@@ -10,6 +10,7 @@ func run() -> bool:
 	print("Sleep the night away")
 	await _test_sleep()
 	await _test_polish()
+	await _test_keys()
 	return true
 
 
@@ -176,6 +177,38 @@ func _test_polish() -> void:
 			await get_tree().process_frame
 		held.append(not under and first_key_to_card and popup.is_open and popup.visible)
 	check(held == [true, true], "the dawn card and weather popups never stack with the popup hidden underneath (left open=%s due at dawn=%s)" % held)
+
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _test_keys() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p := main.camera.player as Player
+	var coop: Coop = main.coop
+	var card := main.get_node("DawnCard") as DawnCard
+	var habitat := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(3, 0))) as Habitat
+
+	_set_hour(1, BEDTIME)
+	GameClock.set_speed_index(1)
+	world.sleep.try_sleep(p, habitat)
+	await _sleep_out(world.sleep)
+	var shown := card.is_open() and coop.can_join()
+	_press(KEY_ENTER)
+	await get_tree().process_frame
+	check(shown and not card.is_open() and coop.picker_index == 0 and coop.players().size() == 1,
+		"Enter on the dawn card closes it and adds no player (open=%s choosing=%d)" % [card.is_open(), coop.picker_index])
+	coop.cancel_join()
+
+	var bench := world.place_building("bench", _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(-3, 0))) as Decor
+	bench.interact(p)
+	GameClock.set_speed_index(0)  # the pause key
+	var sat := p.is_sitting()
+	_press(KEY_ESCAPE)
+	await get_tree().process_frame
+	check(sat and main.pause_menu.is_open, "Esc while paused and sitting opens the pause menu (sat=%s menu=%s)" % [sat, main.pause_menu.is_open])
+	main.pause_menu.close()
 
 	main.queue_free()
 	await get_tree().process_frame
