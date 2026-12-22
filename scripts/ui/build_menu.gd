@@ -44,7 +44,8 @@ const COL_OK := Color(0.55, 0.95, 0.60)
 const COL_SHORT := Color(1.0, 0.50, 0.42)
 const SHORT_ALPHA := 0.5  # opacity of a card the colony can't pay for yet
 const INFO_LINE_H := 17.0  # baseline distance between the two info header lines
-const HINT_ITEMS: Array[String] = ["Space place", "R rotate", "Esc leave"]  # shown after the move hint
+const HINT_ACTIONS := {"use": "place", "rotate": "rotate", "cancel": "leave"}  # action -> verb, shown after the move hint
+const PAD_HINT_NAMES := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_RIGHT_STICK: "RS"}  # the pad's HINT_ACTIONS buttons
 const HINT_SEPARATOR := "  ·  "
 
 ## Keys that pick the nth card: the number row for player 1, the keypad for player 2.
@@ -467,21 +468,34 @@ func header_line_count() -> int:
 	return _header_rows(focused_id()).size()
 
 
-## "WASD move", "Arrows move" or (pad only) "Stick move", from the keys this player's movement is bound to now.
+## The first key this player's `action` is bound to now ("Space"), else its pad button, else "".
+func _bound_name(action: String) -> String:
+	var pad_name := ""
+	for event in InputMap.action_get_events("p%d_%s" % [player.player_index, action]):
+		if event is InputEventKey:
+			var key := OS.get_keycode_string((event as InputEventKey).physical_keycode)
+			return "Esc" if key == "Escape" else key
+		if event is InputEventJoypadButton:
+			pad_name = PAD_HINT_NAMES.get((event as InputEventJoypadButton).button_index, "")
+	return pad_name
+
+
+## "WASD move", "Arrows move" or (pad only) "Stick move".
 func _move_hint() -> String:
 	var keys := ""
 	for direction: String in ["up", "left", "down", "right"]:  # this order spells WASD
-		for event in InputMap.action_get_events("p%d_%s" % [player.player_index, direction]):
-			if event is InputEventKey:
-				keys += OS.get_keycode_string((event as InputEventKey).physical_keycode)
+		keys += _bound_name(direction)
 	if keys == "UpLeftDownRight":
 		keys = "Arrows"
 	return "%s move" % (keys if keys != "" else "Stick")
 
 
-## The single hint line drawn in the collapsed paint bar: the move hint, then HINT_ITEMS.
+## The single hint line drawn in the collapsed paint bar: the move hint, then HINT_ACTIONS.
 func _hint_line() -> String:
-	return HINT_SEPARATOR.join([_move_hint()] + HINT_ITEMS)
+	var hints := PackedStringArray([_move_hint()])
+	for action: String in HINT_ACTIONS:
+		hints.append("%s %s" % [_bound_name(action), HINT_ACTIONS[action]])
+	return HINT_SEPARATOR.join(hints)
 
 
 ## The compact control hints shown in the dock right now (move, place, rotate, leave), read back from the drawn line.

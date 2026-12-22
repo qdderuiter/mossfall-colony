@@ -305,6 +305,14 @@ func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
 	menu.player.player_index = own_index
 	check(hints[0] == "WASD move" and p2_hints[0] == "Arrows move",
 		"each player's build dock names their own movement keys (%s / %s)" % [hints[0], p2_hints[0]])
+	menu.player.player_index = 2
+	InputSetup.bind_player(2, [InputSetup.pad_device(1)])  # pad only: proves the names follow the input map
+	var pad_hints := menu.visible_hints()
+	InputSetup.reset_bindings()
+	menu.player.player_index = own_index
+	check(p2_hints.slice(1) == PackedStringArray(["Enter place", "End rotate", "Backspace leave"])
+		and pad_hints.slice(1) == PackedStringArray(["A place", "RS rotate", "B leave"]),
+		"each player's build dock names their own place, rotate and leave keys (%s / %s)" % [p2_hints, pad_hints])
 	const MAIN_DOCK_H := 306.0
 	check(BuildMenu.DOCK_H <= MAIN_DOCK_H,
 		"build dock height does not grow vs main (%.0f <= %.0f)" % [BuildMenu.DOCK_H, MAIN_DOCK_H])
