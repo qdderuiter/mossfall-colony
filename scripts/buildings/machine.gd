@@ -21,6 +21,7 @@ var queue: Array[Dictionary] = []  # [{"recipe": String, "count": int, "done": i
 var _starve_timer := 0.0
 var _queue_stopped := false
 var crystal := ""  # the one tuning crystal slotted here (#243); "" when empty
+var auto_restock := true  # a Mk2 drone hub in range may bring inputs (#617); Q toggles it
 var _rng := RandomNumberGenerator.new()  # rolls the violet crystal's bonus; tests pin it with seed_rng
 
 
@@ -42,6 +43,7 @@ func _save_fields() -> Dictionary:
 		"starve_timer": _starve_timer,
 		"queue_stopped": _queue_stopped,
 		"crystal": crystal,
+		"auto_restock": auto_restock,
 	}
 
 
@@ -67,6 +69,7 @@ func _load_fields(d: Dictionary) -> void:
 	# Saves from before #243 have no "crystal" key, so they load with an empty slot.
 	var saved_crystal := String(d.get("crystal", ""))
 	crystal = saved_crystal if saved_crystal in Items.CRYSTALS else ""
+	auto_restock = bool(d.get("auto_restock", true))  # saves from before #617 have no key
 
 
 ## Normalized progress (0..1) of the current recipe batch for HUD progress rings (#497).
@@ -110,6 +113,50 @@ func wants() -> Dictionary:
 		if have * 2 < input_cap(item):
 			out[item] = input_cap(item) - have
 	return out
+
+
+## What one batch of the chosen recipe takes, {} without a recipe.
+func batch_inputs() -> Dictionary:
+	return _recipe().get("in", {})
+
+
+## The level of `item` a Mk2 hub keeps this machine at: `batches` batches on top of the buffer, which is the
+## half-full mark below which `wants` asks. Iron ore for plates at 1 batch: 1 + 10 / 2 = 6, of at most 10.
+func restock_target(item: String, batches: int) -> int:
+	var cap := input_cap(item)
+	return mini(cap, int(batch_inputs().get(item, 0)) * batches + cap / 2)
+
+
+## The Mk2 hubs that reach this machine.
+func _restock_hubs() -> Array[DroneHub]:
+	var out: Array[DroneHub] = []
+	for b: Building in world.buildings.values() if world != null else []:
+		if b is DroneHub and (b as DroneHub).auto_restocks() and (b as DroneHub).in_range(self):
+			out.append(b)
+	return out
+
+
+## "Auto-restock on", "off" or what is missing; "" when no Mk2 hub reaches this machine.
+func restock_text() -> String:
+	var hubs := _restock_hubs()
+	if hubs.is_empty():
+		return ""
+	if not auto_restock:
+		return "Auto-restock off"
+	var why := ""
+	for hub in hubs:
+		why = world.logistics.restock_reason(hub, self)
+		if why == "":
+			return "Auto-restock on"  # one hub that can stock it is enough
+	return "Auto-restock: " + why
+
+
+## Q: lets Mk2 drones bring inputs, or stops them.
+func prev_interact(_player: Player) -> String:
+	if _restock_hubs().is_empty():
+		return ""
+	auto_restock = not auto_restock
+	return "%s: %s" % [display_name(), restock_text()]
 
 
 func status_text() -> String:
@@ -428,8 +475,16 @@ func _loadable(sources: Array[Inventory]) -> Array[String]:
 	return out
 
 
-## Tag text: what Space takes and what the load key puts in, else what Space opens.
+## Tag text: what Space and the load key do, and what Q does when a Mk2 hub reaches this machine.
 func use_hint(player: Player) -> String:
+	var hint := _load_hint(player)
+	if _restock_hubs().is_empty():
+		return hint
+	return hint + HINT_SEPARATOR + ("Q: Stop restock" if auto_restock else "Q: Auto-restock")
+
+
+## What Space takes and what the load key puts in, else what Space opens.
+func _load_hint(player: Player) -> String:
 	var goods: PackedStringArray = []
 	for stack in storage.stacks():
 		if stack != null:
@@ -479,4 +534,7 @@ func info_text() -> String:
 		s += "  (%s)" % bonus
 	if not request.is_empty():
 		s += "  [%s]" % request_text()
+	var restock := restock_text()
+	if restock != "":
+		s += "  [%s]" % restock
 	return s + ("  [%s]" % why if why != "" else "")

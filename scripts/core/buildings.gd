@@ -8,6 +8,8 @@ extends Node
 ## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
 ## needs_link (bool: a producer that may only be placed where it joins a power network),
 ## fixed (bool: part of the crash site, cannot be removed), upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
+## upgrade_from (id: a menu card that is not placed on free ground but turns a standing `upgrade_from` into this one),
+## drones, carry and auto_restock (drone hub tiers, see DroneHub),
 ## tier (short name of a home or upgrade step), rate (drills: output multiplier), tint and model_scale
 ## (stopgap look of a tier without its own model), comfort, comfort_radius and likes (decor, see Decor).
 
@@ -19,7 +21,7 @@ const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole",
-	"crate", "silo", "drone_hub", "habitat", "lamp_post", "bench", "planter", "fountain",
+	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
 	"bonfire", "beacon", "signal_spire",
 ]
 const DEFAULT_PLACE := "land"
@@ -27,6 +29,7 @@ const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that sti
 const POLE_REACH := 3  # cells from a pole to a building it powers
 const POD_REACH := 6  # the crash pod is a free hub
 const DECOR_RADIUS := 4  # cells from a home within which decor adds comfort
+const DRONE_HUB_MK2_COST := {"iron_plate": 12, "circuit": 3}  # what a standing hub still costs to become a Mk2
 const DRAG_MAX_COST := 10  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
 
 ## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
@@ -194,8 +197,25 @@ const DEFS := {
 		"script": "res://scripts/buildings/drone_hub.gd",
 		"model": "res://assets/models/buildings/drone_hub.glb",
 		"power": 2,
+		"upgrade": {"to": "drone_hub_mk2", "cost": DRONE_HUB_MK2_COST},
 		"color": Color(0.55, 0.70, 0.78),
 		"info": "3 drones carry items between drills, machines and crates within 10 tiles: producers to machines that need them, the rest to storage.",
+	},
+	"drone_hub_mk2": {
+		"category": "base",
+		"name": "Drone hub Mk2",
+		"tier": "Drone hub Mk2",
+		"upgrade_from": "drone_hub",
+		"cost": DRONE_HUB_MK2_COST,
+		"script": "res://scripts/buildings/drone_hub.gd",
+		"model": "res://assets/models/buildings/drone_hub.glb",
+		"tint": Color(0.55, 0.80, 1.0),  # the blue of a Drill Mk2
+		"power": 4,
+		"drones": 5,
+		"carry": 15,
+		"auto_restock": true,
+		"color": Color(0.40, 0.62, 0.90),
+		"info": "Upgrades a placed hub: 5 drones carry 15 each and keep machines within 10 tiles stocked from storage. Draws 4 power.",
 	},
 	"solar": {
 		"category": "power",
@@ -576,6 +596,11 @@ func upgrade_of(id: String) -> Dictionary:
 	return def(id).get("upgrade", {})
 
 
+## The standing building this menu card turns into `id`, "" for a card that is placed on free ground.
+func upgrade_from(id: String) -> String:
+	return def(id).get("upgrade_from", "")
+
+
 ## Is `id` the building `base`, or an upgrade of it? A Lodge still counts as a habitat.
 func counts_as(id: String, base: String) -> bool:
 	var at := base
@@ -589,7 +614,8 @@ func counts_as(id: String, base: String) -> bool:
 
 ## Everything spent to get this building standing: its own cost plus every tier and upgrade below it.
 func total_cost(id: String) -> Dictionary:
-	var out: Dictionary = def(id).cost.duplicate()
+	# An upgrade card's own cost is the `upgrade` cost of the tier below, which the loop adds.
+	var out: Dictionary = {} if upgrade_from(id) != "" else def(id).cost.duplicate()
 	for prev: String in DEFS:
 		var up := upgrade_of(prev)
 		if up.get("to", "") != id:

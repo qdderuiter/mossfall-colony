@@ -1,7 +1,7 @@
 class_name Drone
 extends Node2D
 ## A small hauler drone owned by a DroneHub. Flies in straight lines (ignores terrain),
-## carries up to CARRY items per trip. Jobs come from the world's Logistics; moves in game time.
+## carries up to CARRY items per trip (more from a Mk2 hub, see DroneHub.carry). Jobs come from the world's Logistics; moves in game time.
 
 const SPEED := 150.0  # px per game second
 const CARRY := 10
