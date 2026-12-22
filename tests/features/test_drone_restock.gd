@@ -297,9 +297,12 @@ func _test_ui_and_card() -> void:
 	await _start()
 	var menu := _player.menu
 	for item: String in Items.ITEMS:
-		_world.note_item(item)
+		if item != "circuit":
+			_world.note_item(item)
 	var hidden := not HUB_MK2 in menu.card_ids()
 	var hub := _place(HUB) as DroneHub
+	check(not HUB_MK2 in menu.card_ids(), "the Mk2 card stays out of the menu until the colony has made a circuit")
+	_world.note_item("circuit")
 	var listed := HUB_MK2 in menu.card_ids()
 	var hint := hub.use_hint(_player)
 	# The card: point at the placed hub, pay the difference, and the same building is a Mk2.
@@ -315,7 +318,7 @@ func _test_ui_and_card() -> void:
 	check(hidden and listed and hint.contains("Q: Upgrade, 12 Iron plate + 3 Circuit") and aimed_off == "Point at a drone hub to upgrade it"
 		and broke == "Need 12 more Iron plate" and ready and _world.building_at(hub.cell) == hub and hub.id == HUB_MK2
 		and menu.icons.icon_for(HUB_MK2) != null,
-		"the build menu lists the Mk2 once a hub stands and its card upgrades that hub in place (%s; %s)" % [aimed_off, broke])
+		"the build menu lists the Mk2 once a hub stands and a circuit was made, and its card upgrades that hub in place (%s; %s)" % [aimed_off, broke])
 
 	var smelter := _place("smelter") as Machine
 	smelter.inputs[ORE] = 2  # of the 6 the drones keep there

@@ -174,7 +174,8 @@ power; **Mk3** (4 circuits, 2 frames, 1 power cell) mines twice as fast as a Dri
 upgrade keeps the stored ore, takes parts from you and then storage, and removing the drill
 returns them.
 
-**Drone hub Mk2:** upgrade a placed hub (12 iron plates, 3 circuits). It flies 5 drones that carry 15 each, draws 4
+**Drone hub Mk2:** upgrade a placed hub (12 iron plates, 3 circuits). Its build card shows once
+you have made a circuit. It flies 5 drones that carry 15 each, draws 4
 power, and keeps every machine with a recipe within 10 tiles stocked from crates, silos and the pod: one batch on top of a
 half-full buffer (Q on the hub: 1, 2 or 3 batches). Scarce inputs are split evenly between machines, and low priority storage
 is emptied first. Face a machine or the hub to read what is missing.
