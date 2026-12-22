@@ -294,8 +294,8 @@ func try_sit(target: Building) -> String:
 
 ## Keyboard label for this player's `action` (e.g. "E" for P1 `next`, "PageDown" for P2 `next`).
 func _action_key_label(action: String) -> String:
-	var keys: Dictionary = InputSetup.KEYBOARD.get(player_index, InputSetup.KEYBOARD[1])
-	return OS.get_keycode_string(int(keys.get(action, KEY_E)))
+	var layout := player_index if InputSetup.KEYBOARD.has(player_index) else 1
+	return InputSetup.key_name("p%d_%s" % [layout, action])
 
 
 ## Enables or disables 4x time while sitting.

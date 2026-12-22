@@ -85,9 +85,9 @@ func _place_panels(view: Vector2) -> void:
 func open_picker(index: int, device: String, first_id: String) -> void:
 	_picker_title.text = "PLAYER %d  //  CHOOSE YOUR COLONIST" % index
 	if InputSetup.HALVES.has(device):
-		var keys: Dictionary = InputSetup.KEYBOARD[InputSetup.HALVES[device]]
-		_picker_hint.text = "%s %s choose   ·   %s join   ·   %s cancel" % [OS.get_keycode_string(keys.left),
-			OS.get_keycode_string(keys.right), OS.get_keycode_string(keys.use), OS.get_keycode_string(keys.cancel)]
+		var half := "p%d_" % InputSetup.HALVES[device]
+		_picker_hint.text = "%s %s choose   ·   %s join   ·   %s cancel" % [InputSetup.key_name(half + "left"),
+			InputSetup.key_name(half + "right"), InputSetup.key_name(half + "use"), InputSetup.key_name(half + "cancel")]
 	else:
 		_picker_hint.text = "Stick choose   ·   A join   ·   B cancel"
 	picker_focus = 0

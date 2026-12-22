@@ -86,7 +86,7 @@ func _draw() -> void:
 		var active := player.build_state == Player.BuildState.PLACING and player.placing_id == id
 		draw_style_box(_box(8, Color(0.11, 0.15, 0.19, 0.92), accent if active else accent * Color(1, 1, 1, 0.55)), r)
 		draw_texture_rect(icons.icon_for(id), r.grow(-ICON_INSET), false, fade)
-		var key := "^%d" % (i + 1)  # ^ is the usual short form of Ctrl
+		var key := InputSetup.key_name("hotbar_%d" % (i + 1)).replace("Ctrl+", "^")  # "Ctrl+1" -> "^1", the usual short form
 		var at := r.position + Vector2(4.0, 13.0)
 		draw_string_outline(ThemeDB.fallback_font, at, key, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_FONT, 4, Color(0, 0, 0, 0.8))
 		draw_string(ThemeDB.fallback_font, at, key, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_FONT)

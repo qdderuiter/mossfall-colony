@@ -3,6 +3,8 @@ extends Node
 ## prefix ("p1_", "p2_") and co-op can be added without touching player code.
 ## A player's actions are bound to whole devices (a keyboard half or one gamepad), so a device
 ## drives exactly one player; `bind_player` moves a device when someone joins (see Coop).
+## Keyboard keys can be rebound (see `rebind`). A key is a physical keycode plus modifier mask,
+## e.g. KEY_MASK_CTRL | KEY_1; the changed ones live in `GameSettings.key_bindings`.
 
 const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel", "undo", "load", "quick_stack", "fish", "slow", "scan"]
 
@@ -30,6 +32,16 @@ const PAD_AXES := {
 
 const DEADZONE := 0.25
 
+## Shared pause, overlay and camera actions and their default keys.
+const SHARED_KEYS := {
+	"game_pause": KEY_P, "toggle_help": KEY_H, "toggle_zones": KEY_Z, "toggle_names": KEY_N,
+	"toggle_log": KEY_L, "toggle_stats": KEY_G, "toggle_recipe_book": KEY_K, "toggle_world_map": KEY_M,
+	"quick_save": KEY_F5, "quick_load": KEY_F9, "camera_rotate_left": KEY_Q, "camera_rotate_right": KEY_E,
+}
+const HOTBAR_PREFIX := "hotbar_"  # Ctrl+1..5: player 1's quick-build hotbar
+## Fixed shortcuts (FPS overlay, dev chat, fullscreen) that no action may take.
+const RESERVED_KEYS: Array[int] = [KEY_F3, KEY_F10, KEY_F11]
+
 ## Devices a player can be bound to: a keyboard half, or one gamepad as PAD_PREFIX + its device id.
 const KEYS_LEFT := "keys_left"  # the WASD half, with the mouse: always player 1's
 const KEYS_RIGHT := "keys_right"  # the arrow-key half
@@ -45,33 +57,16 @@ const PAD_JOIN_TEXT := "A"
 const AXIS_WAKE := 0.5  # stick tilt that counts as someone picking up an unused pad
 
 
+var _devices := {}  # player -> the devices `bind_player` last gave them
+
+
 func _ready() -> void:
 	add_child(FpsCounter.new())  # here because this autoload outlives every scene
 	DevChat.attach(self)  # debug builds with user://dev_chat.cfg only
-	reset_bindings()
-	for slot in Player.HOTBAR_SIZE:  # Ctrl+1..5: player 1's quick-build hotbar
-		var action := "hotbar_%d" % (slot + 1)
+	for action: String in _global_actions():
 		InputMap.add_action(action)
-		var ctrl_digit := InputEventKey.new()
-		ctrl_digit.physical_keycode = (KEY_1 + slot) as Key
-		ctrl_digit.ctrl_pressed = true
-		InputMap.action_add_event(action, ctrl_digit)
-	# Shared pause, overlay, and camera keys.
-	for a in ["game_pause", "toggle_help", "toggle_zones", "toggle_names", "toggle_log", "toggle_stats", "toggle_recipe_book", "toggle_world_map", "quick_save", "quick_load", "camera_rotate_left", "camera_rotate_right"]:
-		if not InputMap.has_action(a):
-			InputMap.add_action(a)
-	_add_key("game_pause", KEY_P)
-	_add_key("toggle_help", KEY_H)
-	_add_key("toggle_zones", KEY_Z)
-	_add_key("toggle_names", KEY_N)
-	_add_key("toggle_log", KEY_L)
-	_add_key("toggle_stats", KEY_G)
-	_add_key("toggle_recipe_book", KEY_K)
-	_add_key("toggle_world_map", KEY_M)
-	_add_key("quick_save", KEY_F5)
-	_add_key("quick_load", KEY_F9)
-	_add_key("camera_rotate_left", KEY_Q)
-	_add_key("camera_rotate_right", KEY_E)
+	apply_key_bindings()
+	reset_bindings()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -94,6 +89,7 @@ func reset_bindings() -> void:
 
 ## Binds player `player`'s actions to exactly `devices` (KEYS_LEFT, KEYS_RIGHT, pad_device(id)); [] unbinds them.
 func bind_player(player: int, devices: Array[String]) -> void:
+	_devices[player] = devices
 	var prefix := "p%d_" % player
 	for action: String in ACTIONS + [LEAVE]:
 		var name := prefix + action
@@ -112,6 +108,108 @@ func bind_player(player: int, devices: Array[String]) -> void:
 func release_player(player: int) -> void:
 	for action: String in ACTIONS + [LEAVE]:
 		Input.action_release("p%d_%s" % [player, action])
+
+
+## Every action whose keyboard key can be changed. LEAVE is not one: it follows the player's cancel key.
+static func rebindable_actions() -> Array[String]:
+	var out: Array[String] = []
+	for action: String in ACTIONS:
+		out.append("p1_" + action)
+	out.append_array(_global_actions())
+	for action: String in ACTIONS:
+		out.append("p2_" + action)
+	return out
+
+
+static func default_keys(action: String) -> Array[int]:
+	var keys: Array[int] = []
+	if SHARED_KEYS.has(action):
+		keys.append(SHARED_KEYS[action])
+	elif action.begins_with(HOTBAR_PREFIX):
+		keys.append(KEY_MASK_CTRL | (KEY_1 + int(action.trim_prefix(HOTBAR_PREFIX)) - 1))
+	else:
+		var layout := int(action.substr(1, 1))  # "p2_up" -> 2
+		var move := action.substr(3)  # "p2_up" -> "up"
+		keys.append(KEYBOARD[layout][move])
+		if layout == 1 and move == "use":
+			keys.append(KEY_E)  # a second key for using and mining
+		elif layout == 1 and move == "undo":
+			keys.append(KEY_MASK_CTRL | KEY_Z)  # Ctrl+Z undoes too
+	return keys
+
+
+## The keys `action` has now, the main one first.
+static func keys_of(action: String) -> Array[int]:
+	var keys: Array[int] = []
+	keys.assign(GameSettings.key_bindings.get(action, default_keys(action)))
+	return keys
+
+
+static func key_text(code: int) -> String:
+	return OS.get_keycode_string(code)  # e.g. "Ctrl+1"
+
+
+## The main key of `action` as hints show it, e.g. "PageDown".
+static func key_name(action: String) -> String:
+	return key_text(keys_of(action)[0])
+
+
+## The other actions that already use `code`.
+static func conflicts(action: String, code: int) -> Array[String]:
+	return rebindable_actions().filter(func(other: String) -> bool: return other != action and code in keys_of(other))
+
+
+## Makes `code` the only key of `action`. If other actions use `code`, it trades places with the
+## action's old main key in all of them, so a swap never creates a new clash.
+func rebind(action: String, code: int) -> void:
+	var old := keys_of(action)[0]
+	if code != old and not conflicts(action, code).is_empty():
+		for other: String in rebindable_actions():
+			if other != action:
+				_store_keys(other, _exchanged(keys_of(other), old, code))
+	var only: Array[int] = [code]
+	_store_keys(action, only)
+	apply_key_bindings()
+
+
+func reset_key_bindings() -> void:
+	GameSettings.key_bindings.clear()
+	apply_key_bindings()
+
+
+## Rebuilds the InputMap after `GameSettings.key_bindings` changed; devices stay with their players.
+func apply_key_bindings() -> void:
+	for action: String in _global_actions():
+		InputMap.action_erase_events(action)
+		for code in keys_of(action):
+			_add_key(action, code)
+	for player: int in _devices:
+		bind_player(player, _devices[player])
+
+
+static func _global_actions() -> Array[String]:
+	var out: Array[String] = []
+	out.assign(SHARED_KEYS.keys())
+	for slot in Player.HOTBAR_SIZE:
+		out.append(HOTBAR_PREFIX + str(slot + 1))
+	return out
+
+
+static func _exchanged(keys: Array[int], first: int, second: int) -> Array[int]:
+	var out: Array[int] = []
+	for code in keys:
+		var swapped := second if code == first else (first if code == second else code)
+		if not swapped in out:
+			out.append(swapped)
+	return out
+
+
+## Stores only keys that differ from the default, so settings.cfg holds the player's changes.
+static func _store_keys(action: String, keys: Array[int]) -> void:
+	if keys == default_keys(action):
+		GameSettings.key_bindings.erase(action)
+	else:
+		GameSettings.key_bindings[action] = PackedInt32Array(keys)
 
 
 static func pad_device(id: int) -> String:
@@ -145,36 +243,32 @@ static func is_join_press(event: InputEvent, device: String) -> bool:
 	if not event.is_pressed() or event.is_echo():
 		return false
 	if HALVES.has(device):
-		return event is InputEventKey and (event as InputEventKey).physical_keycode == KEYBOARD[HALVES[device]].use
+		return event is InputEventKey and (event as InputEventKey).physical_keycode == keys_of("p%d_use" % HALVES[device])[0]
 	return event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == PAD_JOIN
 
 
 ## What the join toast tells `device` to press ("Enter", "A").
 static func join_text(device: String) -> String:
 	if HALVES.has(device):
-		return OS.get_keycode_string(KEYBOARD[HALVES[device]].use)
+		return key_name("p%d_use" % HALVES[device])
 	return PAD_JOIN_TEXT
 
 
-## Every key of keyboard layout `layout`, the extra player 1 keys included.
+## Every unmodified key of keyboard layout `layout`, the extra player 1 keys included.
 static func _half_keys(layout: int) -> Array:
-	var keys: Array = KEYBOARD[layout].values()
-	if layout == 1:
-		keys.append(KEY_E)  # E also uses
-	return keys
+	var out: Array = []
+	for action: String in ACTIONS:
+		for code in keys_of("p%d_%s" % [layout, action]):
+			if code & KEY_MODIFIER_MASK == 0:
+				out.append(code)
+	return out
 
 
 func _bind_keys(prefix: String, layout: int) -> void:
-	var keys: Dictionary = KEYBOARD[layout]
 	for action: String in ACTIONS:
-		_add_key(prefix + action, keys[action])
-	_add_key(prefix + LEAVE, keys.cancel)
-	if layout == 1:
-		_add_key(prefix + "use", KEY_E)  # a second key for using and mining
-		var ctrl_z := InputEventKey.new()  # Ctrl+Z undoes too
-		ctrl_z.physical_keycode = KEY_Z
-		ctrl_z.ctrl_pressed = true
-		InputMap.action_add_event(prefix + "undo", ctrl_z)
+		for code in keys_of("p%d_%s" % [layout, action]):
+			_add_key(prefix + action, code)
+	_add_key(prefix + LEAVE, keys_of("p%d_cancel" % layout)[0])
 
 
 func _bind_pad(prefix: String, id: int) -> void:
@@ -197,7 +291,10 @@ func _add_button(action: String, id: int, button: JoyButton) -> void:
 	InputMap.action_add_event(action, ev)
 
 
-func _add_key(action: String, key: Key) -> void:
+func _add_key(action: String, code: int) -> void:
 	var ev := InputEventKey.new()
-	ev.physical_keycode = key
+	ev.physical_keycode = (code & KEY_CODE_MASK) as Key
+	ev.ctrl_pressed = code & KEY_MASK_CTRL != 0
+	ev.shift_pressed = code & KEY_MASK_SHIFT != 0
+	ev.alt_pressed = code & KEY_MASK_ALT != 0
 	InputMap.action_add_event(action, ev)
