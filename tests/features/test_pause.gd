@@ -64,6 +64,7 @@ func _test_shared_time() -> void:
 func _test_own_menus(main: Node) -> void:
 	await _test_menu_title(main)  # #678, while the menu from before the join is still up
 	await _test_menu_audio(main)
+	await _test_menu_sound_timers(main)
 	var host: Player = main.coop.player(1)
 	var guest: Player = main.coop.player(GUEST)
 	await get_tree().process_frame
@@ -533,3 +534,20 @@ func _test_menu_audio(main: Node) -> void:
 	check(main.pause_menu.is_open and GameClock.speed() == 1.0 and stepped and full_pad and not ambience._last_paused,
 		"online, footsteps, ambience and music keep playing under your own menu (step %s, music full %s, ambience paused %s)"
 		% [stepped, full_pad, ambience._last_paused])
+
+
+## #706: a scan's ping gap and the chime's pitch streak run on under your own menu while the clock runs.
+func _test_menu_sound_timers(main: Node) -> void:
+	var ping := ScannerPing.new()
+	var chime := PickupChime.new()
+	add_child(ping)
+	add_child(chime)
+	ping.play_find(false)
+	chime.next_pitch()
+	for i in BANNER_FRAMES:
+		await get_tree().process_frame
+	check(main.pause_menu.is_open and ping._cooldown == 0.0 and chime.idle_time > 0.0,
+		"online, scan pings and pickup chimes keep running under your own menu (ping gap left %.2f s, chime idle %.2f s)"
+		% [ping._cooldown, chime.idle_time])
+	ping.queue_free()
+	chime.queue_free()

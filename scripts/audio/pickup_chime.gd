@@ -39,7 +39,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if GameSession.menu_open:
+	if GameClock.menu_freezes_world():
 		return
 	advance(GameClock.scaled(delta))
 
