@@ -8,6 +8,8 @@ static var loading: LoadingPlanet  # the planet of the loading screen while a ru
 
 
 static func go(from: Node, scene_path: String, duration := 0.35) -> void:
+	if is_instance_valid(loading):  # a run is on its way: a second press would strand its cover on screen
+		return
 	var tree := from.get_tree()
 	var loading_run := scene_path == GAME_SCENE
 	var layer := cover(loading_run)

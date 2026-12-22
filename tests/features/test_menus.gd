@@ -648,6 +648,10 @@ func _test_loading_screen() -> void:
 	var planet := LoadingPlanet.new()
 	add_child(planet)
 	Transition.loading = planet
+	var covers := get_tree().root.get_child_count()
+	Transition.go(self, Transition.GAME_SCENE)
+	check(get_tree().root.get_child_count() == covers and Transition.loading == planet,
+		"a second launch while a run loads is ignored")
 	var done: Array[bool] = [false]
 	planet.finished.connect(func() -> void: done[0] = true)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
