@@ -376,7 +376,7 @@ func _ready() -> void:
 			for i in ZOOM_SETTLE_FRAMES:
 				await get_tree().process_frame
 			if args.get("alerts_demo", "0") == "1":
-				_pin_demo_power(main.world, main.hud.top_bar, main.hud._forecast_chip)
+				_pin_demo_power(main.world, main.hud.top_bar)
 			await _capture_variants(main, _variant_path(out_path, "z" + z), frame_ms)
 	get_tree().quit()
 
@@ -420,12 +420,12 @@ func _demo_alerts_and_power(main: Node) -> void:
 	strip.size = Vector2(AlertStrip.ICON, rows * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP if rows > 0 else 0.0)
 	strip.queue_redraw()
 	main.hud.set_process(false)
-	_pin_demo_power(world, main.hud.top_bar, main.hud._forecast_chip)
+	_pin_demo_power(world, main.hud.top_bar)
 	await get_tree().process_frame
 	await get_tree().process_frame
 
 
-func _pin_demo_power(world: World, top_bar: TopBar, forecast_chip: Control = null) -> void:
+func _pin_demo_power(world: World, top_bar: TopBar) -> void:
 	world.power.supply = 4.0
 	world.power.demand = 20.0
 	world.power.ratio = 0.2
@@ -444,8 +444,6 @@ func _pin_demo_power(world: World, top_bar: TopBar, forecast_chip: Control = nul
 	top_bar.grid = demo
 	top_bar.set_process(false)
 	top_bar._process(0.0)
-	if forecast_chip != null:
-		forecast_chip.position = Vector2(top_bar.position.x + top_bar.size.x + 8.0, TopBar.TOP + 1.0)
 
 
 ## Picks every wild plant within a screen of player 1, to show the bare versions.

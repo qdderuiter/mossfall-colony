@@ -16,6 +16,7 @@ func run() -> bool:
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_log_column()
+	await _test_top_clusters()
 	await _test_always_names()
 	_test_fps_counter()
 	await _test_beacons()
@@ -54,9 +55,8 @@ func _test_log_column() -> void:
 		misses.append("chip %s not under badge %s" % [rect, badge])
 	for size: Vector2 in [Vector2(1280, 720), Vector2(1600, 900)]:
 		var at := Rect2(rect.position + Vector2(size.x - view.x, 0.0), rect.size)
-		var cluster_end: float = (size.x + hud.top_bar.size.x + hud.top_bar.companion_width) * 0.5
 		var others := {
-			"forecast and speed chips": Rect2(cluster_end - hud.top_bar.companion_width, TopBar.TOP, hud.top_bar.companion_width, TopBar.HEIGHT),
+			"top bar clusters": Rect2((size.x - hud.top_bar.size.x) * 0.5, TopBar.TOP, hud.top_bar.size.x, TopBar.HEIGHT),
 			"alert strip": Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON, size.y - AlertStrip.POS.y)),
 			"minimap": hud.minimap_rect(size),
 			"deposit list and pins": Rect2(0.0, minf(DepositList.TOP, PinnedRecipesPanel.TOP), size.x, size.y),
@@ -73,6 +73,126 @@ func _test_log_column() -> void:
 		"the chip still hides until an event, shows its icon and title, and reopens it on click")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## #607: the world and base clusters of the top bar. One check per acceptance bullet of the ticket.
+const LONG_DAY := 999
+const LAST_MINUTE := 23 * 60 + 59
+const ALERT_TIP_W := 260.0  # room for an alert's hover text beside its icon
+
+
+func _test_top_clusters() -> void:
+	print("Top bar clusters")
+	var main := await _fresh_run()
+	var hud = main.hud
+	var badge_w: float = hud.top_bar.right_clear
+	var saved_seasons := GameSettings.seasons
+	GameSettings.seasons = true  # the season chip is the widest part of the world cluster
+	var grid := PowerGrid.new()
+	var quiet := TopBar.make_model(1, 7 * 60, grid)
+	grid.supply = 4.0
+	grid.demand = 20.0
+	grid.ratio = 0.2
+	grid.unlinked = 12
+	var long := TopBar.make_model(LONG_DAY, LAST_MINUTE, grid)
+	long.merge({"season_text": TopBar.SEASON_WIDEST, "made": 9999, "used": 9999, "stored": 99999, "capacity": 99999,
+		"has_battery": true, "battery_low": true, "solar": 0.3}, true)
+
+	var bar := _top_bar_in(Vector2(1600, 900), badge_w)
+	_show_model(bar, quiet)
+	var world_box := bar.world_rect()
+	var base_box := bar.base_rect()
+	check(world_box.position.y == TopBar.TOP and base_box.position.y == TopBar.TOP and world_box.size.y == TopBar.HEIGHT and base_box.size.y == TopBar.HEIGHT
+		and is_equal_approx(base_box.position.x - world_box.end.x, TopBar.CLUSTER_GAP) and is_equal_approx(world_box.position.x + base_box.end.x, 1600.0),
+		"the two clusters share one top edge and height, CLUSTER_GAP apart, centred as a pair (%s, %s)" % [world_box, base_box])
+
+	var moved: Array[String] = []
+	var parts := bar._lay.duplicate()
+	var models: Array[Dictionary] = [long]
+	for day in range(1, Seasons.DAYS_PER_SEASON * 4 + 1):
+		models.append(TopBar.make_model(day, LAST_MINUTE, grid))
+	for m in models:
+		_show_model(bar, m)
+		if bar.world_rect() != world_box or bar.base_rect() != base_box:
+			moved.append("%s: %s %s" % [m.season_text, bar.world_rect(), bar.base_rect()])
+		for part: String in ["time_x", "season_x", "forecast_x", "speed_x", "slash_x", "used_x", "bar_x", "batt_x"]:
+			if bar._lay[part] != parts[part]:
+				moved.append("%s: %s" % [m.season_text, part])
+	check(moved.is_empty(), "no cluster and no value moves between the shortest and longest texts, any season, low power and unlinked (%s)" % [moved])
+
+	var hits: Array[String] = []
+	for view: Vector2 in [Vector2(1600, 900), Vector2(1280, 720)]:
+		hits.append_array(_top_bar_hits(hud, long, view, ALERT_TIP_W))
+	check(hits.is_empty(), "with alerts, long texts and the status chip, nothing in the top bar meets the Log column, alerts, minimap or goal line at 1600x900 and 1280x720 (%s)" % [hits])
+
+	check(quiet.power_shape == "bolt" and long.power_shape == "bolt_slash" and quiet.battery_shape == "bar"
+		and TopBar.make_model(1, 0, _low_battery_grid()).battery_shape == "warning_bar" and long.unlinked_icon and bar._lay.unlinked_text == "12 unlinked",
+		"low power shows as a slashed bolt, a warning triangle and a labelled broken link, not by colour alone")
+
+	var coop_hits: Array[String] = []
+	for view: Vector2 in [Vector2(800, 900), Vector2(640, 720)]:  # half of a 1600x900 and of a 1280x720 screen
+		coop_hits.append_array(_top_bar_hits(hud, long, view, 0.0))
+	check(coop_hits.is_empty(), "in each half-width co-op viewport the clusters stay whole and clear of the Log column and alerts (%s)" % [coop_hits])
+	GameSettings.seasons = saved_seasons
+	for viewport in find_children("TopBarView*", "SubViewport", false, false):
+		viewport.queue_free()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## A top bar of its own in a viewport of size `view`, with `right_clear` px taken by the Log badge.
+func _top_bar_in(view: Vector2, right_clear: float) -> TopBar:
+	var viewport := SubViewport.new()
+	viewport.name = "TopBarView%d" % get_child_count()
+	viewport.size = Vector2i(view)
+	add_child(viewport)
+	var bar := TopBar.new()
+	bar.right_clear = right_clear
+	viewport.add_child(bar)
+	bar.set_process(false)  # keeps the model set by _show_model
+	return bar
+
+
+func _show_model(bar: TopBar, model: Dictionary) -> void:
+	bar._model = model
+	bar._measure()
+	bar._place(bar.get_viewport_rect().size.x)
+
+
+func _low_battery_grid() -> PowerGrid:
+	var grid := PowerGrid.new()
+	grid.capacity = 600.0  # nothing stored
+	return grid
+
+
+## Everything in the top bar that meets another HUD control, or each other, or leaves the screen, in a `view` with its own HUD.
+func _top_bar_hits(hud: Node, model: Dictionary, view: Vector2, tip_w: float) -> Array[String]:
+	var bar := _top_bar_in(view, hud.top_bar.right_clear)
+	_show_model(bar, model)
+	var goal := GoalOverlay.new()
+	goal.top_bar = bar
+	bar.get_parent().add_child(goal)
+	var badge: Rect2 = hud.log_badge_rect(view.x)
+	var alert_rows := Alerts.MAX_SHOWN + 1  # the last one is the "+N" chip
+	var rects := {
+		"world": bar.world_rect(),
+		"base": bar.base_rect(),
+		"status": bar.status_rect(),
+		"goal line": goal.pill_rect(GoalOverlay.LINE_MAX_W, GoalOverlay.LINE_H),
+		"log badge": badge,
+		"event chip": Rect2(badge.position + Vector2(0.0, badge.size.y + hud.HUD_GAP), badge.size),
+		"alerts": Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON + tip_w, alert_rows * (AlertStrip.ICON + AlertStrip.GAP))),
+		"minimap": hud.minimap_rect(view),
+	}
+	var out: Array[String] = []
+	var screen := Rect2(Vector2.ZERO, view)
+	for top: String in ["world", "base", "status"]:
+		if not rects[top].has_area() or not screen.encloses(rects[top]):
+			out.append("%s %s missing or off a %s screen" % [top, rects[top], view])
+		for other: String in rects:
+			if other != top and rects[top].intersects(rects[other]):
+				out.append("%s meets %s at %s" % [top, other, view])
+	return out
 
 
 ## Status lamps above machines (#368): 18-cell cap, single MultiMesh batch, distinct shapes, blue OUTPUT_FULL, <= 1s update, zero node allocations.
@@ -254,12 +374,16 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	pill_battery.free()
 	check(not bar.has_method("speed_label") and not bar.get_property_list().any(func(prop: Dictionary) -> bool: return prop.name == "_btns"), "the top bar has no speed buttons or speed label")
 	bar._process(0.0)
-	var cluster_center := bar.position.x + (bar.size.x + bar.companion_width) * 0.5
-	check(bar.position.y == TopBar.TOP and absf(cluster_center - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the unified top bar cluster sits at the top centre")
-	var drawer_span: Vector2 = hud.goal_overlay._drawer_span(bar.get_viewport_rect().size.x, 400.0)
-	check(absf(drawer_span.x - (bar.position.x + GoalOverlay.DRAWER_INSET)) < 1.0
-		and absf(drawer_span.y - maxf(240.0, bar.size.x + bar.companion_width - GoalOverlay.DRAWER_INSET * 2.0)) < 1.0,
-		"the attached GoalOverlay drawer aligns flush with the unified TopBar cluster")
+	var cluster_center := bar.position.x + bar.size.x * 0.5
+	check(bar.position.y == TopBar.TOP and absf(cluster_center - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the pair of top bar clusters sits at the top centre")
+	var goal_pill: Rect2 = hud.goal_overlay.pill_rect(GoalOverlay.LINE_MAX_W, GoalOverlay.LINE_H)
+	check(absf(goal_pill.get_center().x - cluster_center) < 1.0 and is_equal_approx(goal_pill.position.y, bar.bottom() + GoalOverlay.LINE_GAP),
+		"the goal line floats centred, LINE_GAP under the top bar (%s)" % goal_pill)
+	hud._update_weather()
+	var forecast_box := Rect2(hud._forecast_chip.position, hud._forecast_chip.size)
+	var speed_box := Rect2(hud.speed_chip.position, hud.speed_chip.size)  # not get_rect(), which includes the pulse's scale
+	check(bar.world_rect().encloses(forecast_box) and bar.world_rect().encloses(speed_box) and not forecast_box.intersects(speed_box),
+		"the forecast and the speed chip sit side by side in the world cluster")
 	GameClock.set_speed_index(1)
 	# Toasts: messages fade away; a machine's status shows once when faced, not as a permanent line.
 	hud.show_message("Saved")
