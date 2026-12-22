@@ -136,8 +136,17 @@ func cancel() -> void:
 
 ## Runs before the menus see the key, so Esc or an arrow being bound does not also act on them.
 func _input(event: InputEvent) -> void:
+	if _action.is_empty() or not is_visible_in_tree():
+		return
+	# Pad B backs out of the capture or the conflict warning only, not out of the whole panel.
+	if event is InputEventJoypadButton and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		var button: Button = key_buttons[_action]
+		cancel()
+		button.grab_focus()
+		return
 	var key := event as InputEventKey
-	if key == null or _action.is_empty() or _pending_key != 0 or not is_visible_in_tree():
+	if key == null or _pending_key != 0:
 		return
 	get_viewport().set_input_as_handled()
 	if key.echo:

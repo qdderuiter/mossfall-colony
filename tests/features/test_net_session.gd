@@ -45,6 +45,7 @@ func _run_tests() -> bool:
 	await _test_killed_client()
 	await _test_rejoin()
 	await _test_host_quits()
+	await _test_full_colony_toast()
 	_test_unpack()
 	_test_broken_snapshots()
 	return true
@@ -330,6 +331,17 @@ func _hosted_run() -> Node:
 	if err != OK:
 		check(false, "the host could not open a port (error %d)" % err)
 	return main
+
+
+## #700: a save with a local player 2 has no slot left for a friend.
+func _test_full_colony_toast() -> void:
+	var main := await _fresh_run()
+	main.spawn_player(2, Color.RED, Color.BLUE)
+	main._open_to_network(0, LOOPBACK)
+	var toast: String = main.hud.message_toast()
+	check(toast.contains("colony is full") and not toast.contains("can join"),
+		"hosting a full colony does not invite a friend (%s)" % toast)
+	await _end_run(main)
 
 
 func _end_run(main: Node) -> void:
