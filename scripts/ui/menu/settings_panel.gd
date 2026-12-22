@@ -426,6 +426,11 @@ func _build_graphics_controls(parent: Control) -> void:
 		func(v: float) -> String: return "%d%%" % roundi(v * 100.0),
 		"render_scale",
 		"3D viewport resolution scale (0.50–1.00). Lower values boost FPS on modest GPUs.")
+	var limit_cb := _toggle("LIMIT 3D RESOLUTION", GameSettings.limit_resolution, func(on: bool):
+		GameSettings.limit_resolution = on
+		GameSettings.apply())
+	bind_desc(limit_cb, "On screens larger than 2560x1440, draws the 3D view at a lower resolution and upscales it for much higher FPS. Menus stay sharp.")
+	parent.add_child(limit_cb)
 
 	var scaling_modes: Array[Dictionary] = [
 		{"label": "Bilinear", "value": Viewport.SCALING_3D_MODE_BILINEAR},

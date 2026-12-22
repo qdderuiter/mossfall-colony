@@ -4,6 +4,7 @@ extends Node3D
 ## deposits as lit glTF models, trees as upright sprites, buildings and colonists as their glTF models.
 ## Everything here reads the 2D logic and never changes it. Deleted piece by piece.
 
+const EFFECT_MARGIN := 200.0  # px past the screen edge where a tall model can still show
 const LOADING_SLICE_MS := 50  # longest run of prop making between two frames of the loading screen
 const SPRITE_SHADE := Color(0.18, 0.2, 0.34)  # sprite tint at night (they are pre-lit, so we dim them by hand)
 const TINT_STEP := 0.02  # daylight change that triggers a sprite re-tint
@@ -916,8 +917,11 @@ func _update_effects(delta: float) -> void:
 			(b as Mailbox).sync_flag(_buildings[b] as Node3D)
 	var dt := GameClock.scaled(delta)
 	var lamp_boost := 1.0 + FOG_LAMP_BOOST * Weather.intensity_now("fog")
+	# off screen nothing is animated: with hundreds of machines that was half the frame. They ease in when seen.
+	var cam := get_viewport().get_camera_3d()
+	var screen := get_viewport().get_visible_rect().grow(EFFECT_MARGIN)
 	for b: Building in _glows:
-		if not is_instance_valid(b):
+		if not is_instance_valid(b) or not _in_view(b, cam, screen):
 			continue
 		for g: Dictionary in _glows[b]:
 			var target := b.emission_scale(g.name) * lamp_boost
@@ -940,7 +944,7 @@ func _update_effects(delta: float) -> void:
 				g.last = cur
 				(g.mat as StandardMaterial3D).emission_energy_multiplier = float(g.base) * cur
 	for b: Building in _spinners:
-		if not is_instance_valid(b):
+		if not is_instance_valid(b) or not _in_view(b, cam, screen):
 			continue
 		for sp: Dictionary in _spinners[b]:
 			var target := b.spin_speed(sp.name)
@@ -959,6 +963,12 @@ func _update_effects(delta: float) -> void:
 			if cur != 0.0 and dt > 0.0:
 				(sp.node as Node3D).rotate_y(cur * dt)
 	_update_steam(dt)
+
+
+## Is `b`'s model on `screen`? Without a camera (a bare test view) everything counts as seen.
+func _in_view(b: Building, cam: Camera3D, screen: Rect2) -> bool:
+	var model := _buildings.get(b) as Node3D
+	return cam == null or model == null or screen.has_point(cam.unproject_position(model.global_position))
 
 
 func _ensure_steam_pool() -> void:

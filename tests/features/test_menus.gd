@@ -9,6 +9,7 @@ const UNUSED_PORT := 9  # nobody answers there
 func run() -> bool:
 	await _test_menus()
 	await _test_loading_screen()
+	await _test_frame_rate_limits()
 	return true
 
 
@@ -684,5 +685,36 @@ func _test_loading_screen() -> void:
 	check(planet.spin() > before and not planet.dust.is_empty(), "a click spins it up and throws off dust")
 	main.queue_free()
 	planet.queue_free()
+	await get_tree().process_frame
+
+
+## #729: off-screen machines get no status tag, and a big screen renders the 3D view smaller.
+func _test_frame_rate_limits() -> void:
+	print("Frame rate limits")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	var world: World = main.world
+	var lamps := GameSettings.machine_lamps
+	GameSettings.machine_lamps = false  # lamps stand in for tags near the player
+	world.power.legacy_shared_grid = true
+	var near: Building = world.place_building("smelter", world.gen.spawn_cell + Vector2i(3, 0))
+	var far: Building = world.place_building("smelter", world.gen.spawn_cell + Vector2i(60, 0))
+	await get_tree().process_frame
+	var hud = main.get_node("HUD")
+	var cam := get_viewport().get_camera_3d()
+	hud._queued_tags.clear()
+	hud._draw_status_tags(cam, world)
+	check(near != null and far != null and hud._queued_tags.size() == 1, "only the machine on screen gets a status tag (%d)" % hud._queued_tags.size())
+	var big := GameSettings.effective_render_scale(Vector2i(5120, 2160))
+	var small := GameSettings.effective_render_scale(Vector2i(2560, 1440))
+	GameSettings.limit_resolution = false
+	var unlimited := GameSettings.effective_render_scale(Vector2i(5120, 2160))
+	GameSettings.limit_resolution = true
+	check(absf(big - 0.577) < 0.01 and small == GameSettings.render_scale and unlimited == GameSettings.render_scale,
+		"a 5120x2160 window renders the 3D view at %.2f, 2560x1440 and the setting off keep %.2f" % [big, unlimited])
+	GameSettings.machine_lamps = lamps
+	main.queue_free()
 	await get_tree().process_frame
 

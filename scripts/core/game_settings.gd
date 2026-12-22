@@ -21,6 +21,7 @@ const VOLUMETRIC_FOG_WEATHER := 1
 const VOLUMETRIC_FOG_ON := 2
 const RENDER_SCALE_MIN := 0.5
 const RENDER_SCALE_MAX := 1.0
+const MAX_3D_PIXELS := 2560 * 1440  # with limit_resolution the 3D view renders no more than this and is upscaled
 const DEFAULT_RESOLUTION := Vector2i(1600, 900)
 const RESOLUTIONS: Array[Vector2i] = [
 	Vector2i(1280, 720),
@@ -184,6 +185,7 @@ static var msaa_3d: int = int(GRAPHICS_PRESETS[DEFAULT_PRESET]["msaa_3d"])
 static var screen_space_aa: int = int(GRAPHICS_PRESETS[DEFAULT_PRESET]["screen_space_aa"])
 static var use_taa: bool = false
 static var render_scale: float = 1.0
+static var limit_resolution := true  # keep big screens fast (see effective_render_scale)
 static var scaling_3d_mode: int = Viewport.SCALING_3D_MODE_BILINEAR
 static var anisotropic_filtering: int = Viewport.ANISOTROPY_8X
 static var ssao_enabled: bool = true
@@ -333,9 +335,23 @@ static func apply_to_viewport(vp: Viewport) -> void:
 	vp.msaa_3d = msaa_3d as Viewport.MSAA
 	vp.screen_space_aa = screen_space_aa as Viewport.ScreenSpaceAA
 	vp.use_taa = use_taa
-	vp.scaling_3d_mode = scaling_3d_mode as Viewport.Scaling3DMode
-	vp.scaling_3d_scale = clampf(render_scale, RENDER_SCALE_MIN, RENDER_SCALE_MAX)
+	var window := vp as Window
+	var pixels: Vector2i = window.size if window != null else (vp as SubViewport).size
+	var scale := effective_render_scale(pixels)
+	# FSR keeps an image the limit shrank sharper than a plain stretch would
+	var stretched := scale < render_scale and scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if stretched else scaling_3d_mode as Viewport.Scaling3DMode
+	vp.scaling_3d_scale = scale
 	vp.anisotropic_filtering_level = anisotropic_filtering as Viewport.AnisotropicFiltering
+
+
+## The 3D render scale for a window of `pixels`: the chosen one, lowered when limit_resolution is on and the
+## window holds more than MAX_3D_PIXELS. A 5120x2160 window renders at 0.58.
+static func effective_render_scale(pixels: Vector2i) -> float:
+	var chosen := clampf(render_scale, RENDER_SCALE_MIN, RENDER_SCALE_MAX)
+	if not limit_resolution or pixels.x * pixels.y <= MAX_3D_PIXELS:
+		return chosen
+	return minf(chosen, maxf(RENDER_SCALE_MIN, sqrt(float(MAX_3D_PIXELS) / (pixels.x * pixels.y))))
 
 
 ## Clamps a UI scale factor to [UI_SCALE_MIN, UI_SCALE_MAX] (80%..150%) in 10% steps.
@@ -459,6 +475,7 @@ static func load_and_apply() -> void:
 		sdfgi_enabled = bool(cfg.get_value("graphics", "sdfgi_enabled", sdfgi_enabled))
 		ssr_enabled = bool(cfg.get_value("graphics", "ssr_enabled", ssr_enabled))
 		volumetric_fog_mode = clampi(int(cfg.get_value("graphics", "volumetric_fog_mode", volumetric_fog_mode)), VOLUMETRIC_FOG_OFF, VOLUMETRIC_FOG_ON)
+		limit_resolution = bool(cfg.get_value("graphics", "limit_resolution", limit_resolution))
 		scatter_density = clampf(float(cfg.get_value("graphics", "scatter_density", scatter_density)), DENSITY_MIN, DENSITY_MAX)
 		particle_density = clampf(float(cfg.get_value("graphics", "particle_density", particle_density)), DENSITY_MIN, DENSITY_MAX)
 		fps_cap = maxi(0, int(cfg.get_value("graphics", "fps_cap", fps_cap)))
@@ -557,6 +574,7 @@ static func save() -> void:
 	cfg.set_value("graphics", "screen_space_aa", screen_space_aa)
 	cfg.set_value("graphics", "use_taa", use_taa)
 	cfg.set_value("graphics", "render_scale", render_scale)
+	cfg.set_value("graphics", "limit_resolution", limit_resolution)
 	cfg.set_value("graphics", "scaling_3d_mode", scaling_3d_mode)
 	cfg.set_value("graphics", "anisotropic_filtering", anisotropic_filtering)
 	cfg.set_value("graphics", "ssao_enabled", ssao_enabled)
@@ -638,6 +656,7 @@ static func reset_defaults() -> void:
 	drill_deposit_icon = true
 	chatter = true
 	footprints = true
+	limit_resolution = true
 	pinned_recipes.clear()
 	ui_scale = UI_SCALE_DEFAULT
 	hint_text_size = HINT_TEXT_DEFAULT
