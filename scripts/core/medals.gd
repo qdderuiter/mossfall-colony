@@ -51,7 +51,7 @@ const MEDALS: Array[Dictionary] = [
 	{"id": "long_stay", "name": "Ten dawns", "text": "Reach day 10 on the colony.",
 		"check": {"kind": "day", "count": 10}, "hidden": false},
 
-	# --- Hidden milestones (10) ---
+	# --- Hidden milestones (13) ---
 	{"id": "first_find", "name": "Curiosity", "text": "Uncover a hidden find.",
 		"check": {"kind": "finds", "count": 1}, "hidden": true},
 	{"id": "relic_hunter", "name": "Relic hunter", "text": "Uncover 5 hidden finds.",
@@ -72,6 +72,12 @@ const MEDALS: Array[Dictionary] = [
 		"check": {"kind": "fish_all"}, "hidden": true},
 	{"id": "signal_sent", "name": "Hello out there", "text": "Send the Signal spire transmission.",
 		"check": {"kind": "event", "name": "signal_sent"}, "hidden": true},
+	{"id": "comet_wisher", "name": "Comet wisher", "text": "Be there for a comet night.",
+		"check": {"kind": "event", "name": "comet_seen"}, "hidden": true},
+	{"id": "midday_dusk", "name": "Midday dusk", "text": "Be there for an eclipse.",
+		"check": {"kind": "event", "name": "eclipse_seen"}, "hidden": true},
+	{"id": "star_bather", "name": "Star bather", "text": "Be there for a star rain.",
+		"check": {"kind": "event", "name": "star_rain_seen"}, "hidden": true},
 ]
 
 

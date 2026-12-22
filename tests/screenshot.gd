@@ -57,6 +57,7 @@ extends Node
 ## ghost_short=1 (with ghost) empties the bag, so the ghost says what is missing.
 ## pickup=<item>:<n> shows the "+n item" floating label over the player.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
+## dismiss_events=1 presses OK on every queued event popup, so the sky behind it shows.
 ## names=1 turns "always show names" on for the shot (not saved).
 ## labels=1 (with demo=1) puts a named sign post, crate, silo and two beacons beside the player; on a revision without
 ## names it places what that revision has, unnamed.
@@ -341,6 +342,11 @@ func _ready() -> void:
 		if i >= frames / 2:  # the second half: loading and first-use stalls are over
 			frame_total += float(Time.get_ticks_usec() - t0) / 1000.0
 			frame_n += 1
+	if args.get("dismiss_events", "0") == "1":
+		while main.hud.event_dialog.is_open:
+			main.hud.event_dialog.dismiss()
+		for i in ZOOM_SETTLE_FRAMES * 4:  # let the unpaused particles get going
+			await get_tree().process_frame
 	if args.has("event_dialog"):  # event_dialog=<fog|meteor_shower> opens that Weather EventDialog (#442)
 		var ev_id: String = str(args.event_dialog)
 		if Weather.EVENTS.has(ev_id):
@@ -400,6 +406,11 @@ func _ready() -> void:
 	if args.get("alerts_demo", "0") == "1":  # alerts_demo=1 shows warn/info alerts and short/low-battery/unlinked power (#383)
 		await _demo_alerts_and_power(main)
 	var out_path: String = args.get("out", "/tmp/shot.png")
+	if args.get("creative_panel", "0") == "1":  # creative_panel=1 (with rules=creative) opens the F1 tools; map=1 reveals and opens the world map
+		main.creative_panel.toggle()
+		if args.get("map", "0") == "1":
+			main.creative_panel.reveal_map()
+			main.hud.world_map.open(main.world, main.hud.players[0])
 	if args.has("photo"):  # photo=<filter index>: photo mode with that filter; dof=0, photo_tilt=, photo_yaw=, photo_roll= adjust it
 		_demo_photo(main)
 	var frame_ms := frame_total / maxi(frame_n, 1)

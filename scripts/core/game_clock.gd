@@ -35,6 +35,8 @@ var _last_day := 1
 ## One full day in game seconds (11.5 minutes at 1x, ~13% slower than 600 s). Runs start in the morning.
 const DAY_LENGTH := 690.0
 const START_TIME := 0.29  # fraction of a day, 0.29 = about 07:00
+## Game seconds a jump lands past its mark, so float error can't read 12:00 as 11:59.
+const JUMP_NUDGE := 0.001
 
 
 ## 0..1 through the current day, 0 = midnight, 0.5 = noon.
@@ -71,6 +73,17 @@ func minutes_of_day() -> int:
 func clock_text() -> String:
 	var minutes := minutes_of_day()
 	return "Day %d  %02d:%02d" % [day_number(), minutes / 60, minutes % 60]
+
+
+## The absolute hour (see `absolute_hours`) at which the clock next reads `hour_of_day` (0..24).
+func next_hours_at(hour_of_day: float) -> float:
+	var now := absolute_hours()
+	return now + fposmod(hour_of_day - fposmod(now, 24.0), 24.0)
+
+
+## Skips ahead to absolute hour `hours`. Never goes back: timers in the run only count up.
+func jump_to_hours(hours: float) -> void:
+	elapsed = maxf(elapsed, (hours / 24.0 - START_TIME) * DAY_LENGTH + JUMP_NUDGE)
 
 
 ## Forget the day that was last announced; call after jumping `elapsed` (a loaded save) so no

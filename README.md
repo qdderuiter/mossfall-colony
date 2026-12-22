@@ -55,6 +55,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Pause (the world freezes; building still works) | P | same key |
 | Zoom. With two players the camera frames both and zooms out up to 1.6x; past that the one walking away is pulled back and an arrow at the screen edge points to them | Mouse wheel | same |
 | Photo mode (also on the pause menu): hides the HUD and stops time (online the colony keeps running). Pan with the move keys, Q/E orbit, R/F tilt, Z/C roll, - / = or the wheel zoom, drag to orbit (left) or pan (right), Tab for the warm, cool and golden hour filters, G depth of field, Space saves a PNG at twice the window size to `user://photos/`, O opens that folder. Pad: sticks pan and orbit, triggers zoom, LB/RB roll, X filter, Y depth of field, A save | F12 (Esc leaves) | same (gamepad: from the pause menu, B leaves) |
+| Creative tools (Creative runs only; online only for the host): spawn any item, skip forward to a time of day, a weather, a calm sky or a season, and mark every mineral deposit on the world map | F1 (Esc closes) | same key |
 | Fullscreen on/off (starts fullscreen) | F11 or Alt+Enter | same |
 | Show or hide the help text (hidden by default) | H | same |
 | Show or hide the FPS and frame-time readout (hidden by default, bottom right) | F3 | same |
@@ -66,7 +67,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
 | Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) | same |
 | Footprints, walk dust and bending grass on / off | Settings -> Gameplay (`FOOTPRINTS`) | same |
-| Open or close the colony log (goals, hints, rewards and the 30-medal shelf; the next goal shows top left) | L, or gamepad 1 d-pad left | same (player 1's log) |
+| Open or close the colony log (goals, hints, rewards and the 33-medal shelf; the next goal shows top left) | L, or gamepad 1 d-pad left | same (player 1's log) |
 | Mailbox beside the crash pod (a postcard from orbit arrives every few days; its red flag is up while mail is unread): face it and use to read; arrows step between postcards, use claims the enclosed parcel, build or demolish closes. The colony log has a Letters tab to reread them | Space or E, arrows, Space or E, B or X | Enter, arrows, Enter, B or X |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
 | Bulletin board by the crash pod: read the daily tasks, pick one and claim its reward (or click Claim). Build or remove, L or Esc closes. Player 2 claims everything that is done | Space or E, W/S, Space | Enter |
