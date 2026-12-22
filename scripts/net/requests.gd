@@ -7,7 +7,9 @@ extends Node
 ## NetSession owns this node, at the same path on both sides.
 
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
-	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE }
+	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
+	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK }
+enum View { RECIPES, BOARD, MAILBOX, SCAN }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 const REACH_CELLS := 1  # a player's target cell is at most this far from the cell they stand on (Player.REACH)
@@ -33,9 +35,20 @@ var _handlers := {
 	Act.CLAIM_GIFT: [_claim_gift, [TYPE_STRING]],
 	Act.IDENTITY: [_set_identity, [TYPE_STRING, TYPE_INT, TYPE_INT]],
 	Act.PLACE: [_place, [TYPE_STRING, TYPE_VECTOR2I, TYPE_INT, TYPE_VECTOR2I]],
-	Act.PRESS: [_press, [TYPE_VECTOR2I, TYPE_STRING, TYPE_BOOL]],
+	Act.PRESS: [_press, [TYPE_VECTOR2I, TYPE_INT, TYPE_BOOL]],
 	Act.RECIPE: [_pick_recipe, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.PAUSE: [_pause, [TYPE_BOOL]],
+	Act.KEYS: [_press_keys, [TYPE_INT, TYPE_BOOL]],
+	Act.PLACE_ROW: [_place_row, [TYPE_STRING, TYPE_VECTOR2I, TYPE_INT, TYPE_VECTOR2I]],
+	Act.DEMOLISH: [_demolish, [TYPE_VECTOR2I]],
+	Act.UNDO: [_undo, []],
+	Act.PAINT: [_paint, [TYPE_VECTOR2I, TYPE_STRING, TYPE_BOOL]],
+	Act.QUICK_STACK: [_quick_stack, []],
+	Act.QUEUE: [_queue_recipe, [TYPE_VECTOR2I, TYPE_STRING, TYPE_BOOL]],
+	Act.CLEAR_QUEUE: [_clear_queue, [TYPE_VECTOR2I]],
+	Act.CRYSTAL: [_toggle_crystal, [TYPE_VECTOR2I]],
+	Act.READ_LETTER: [_read_letter, [TYPE_STRING]],
+	Act.DRAG_STACK: [_drag_stack, [TYPE_INT, TYPE_STRING, TYPE_INT]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -65,6 +78,16 @@ func _ask_pause(paused: bool) -> void:
 	ask(Act.PAUSE, [paused])
 
 
+## Client: is `player` the colonist of whoever sits here?
+func is_own(player: Player) -> bool:
+	return player.player_index == _session.seat
+
+
+## Client: what its player holds now (keys as PlayerInput.to_bits); the mover stream takes it to the host.
+func hold(direction: Vector2, aim: Vector2, held: int) -> void:
+	_session.movers.hold(direction, aim, held)
+
+
 ## Client: how a request names settler `s`.
 func settler_id(s: Settler) -> int:
 	return _session.movers.id_of(s)
@@ -72,16 +95,21 @@ func settler_id(s: Settler) -> int:
 
 # --- Messages -----------------------------------------------------------------
 
-## Client to host: the run is loaded; what the host's copy of its colonist says is for the client's screen.
+## Client to host: the run is loaded. Its colonist here now follows its keys, and what that colonist says and opens
+## is for the client's screen.
 @rpc("any_peer", "call_remote", "reliable")
 func watch() -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not _session.is_remote_player(id):
 		return
-	var main := _session.followed_run()
 	var player := _player_of(id)
-	if not player.message.is_connected(_tell.bind(id)):  # the host's HUD never listens to a remote player
-		player.message.connect(_tell.bind(id))
+	if player.message.is_connected(_tell.bind(id)):
+		return
+	# The host's HUD never listens to a remote player.
+	player.message.connect(_tell.bind(id))
+	player.settler_card_requested.connect(_show_card.bind(id))
+	player.fish_caught.connect(_show_catch.bind(id))
+	player.screen_requested.connect(_show_view.bind(id))
 
 
 ## Client to host: `act` for the player in slot `index`, which must be the sender's own.
@@ -113,10 +141,48 @@ func placing(id: String) -> void:
 		player.start_placing(id)
 
 
+## Host to client: its player used something that opens `view`; `cell` is the machine for RECIPES.
+@rpc("authority", "call_remote", "reliable")
+func opened(view: int, cell: Vector2i) -> void:
+	var player := _own_player()
+	if player == null:
+		return
+	if view == View.SCAN:
+		player.show_scan()
+	elif player.build_state != Player.BuildState.NONE or player.panel_machine != null:
+		return  # the player has opened something else since
+	elif view == View.BOARD:
+		player.open_board()
+	elif view == View.MAILBOX:
+		player.open_mailbox()
+	elif view == View.RECIPES:
+		var machine := player.world.building_at(cell) as Machine
+		if machine != null:
+			player.open_panel(machine)
+
+
+## Host to client: its player used the settler with mover stream id `id`.
+@rpc("authority", "call_remote", "reliable")
+func card_opened(id: int) -> void:
+	var player := _own_player()
+	var settler := _session.movers.copy_of(id) as Settler
+	if player != null and settler != null:
+		player.settler_card_requested.emit(settler)
+
+
+## Host to client: its player landed a fish.
+@rpc("authority", "call_remote", "reliable")
+func landed(item: String, cm: int, first: bool) -> void:
+	var player := _own_player()
+	if player != null:
+		player.fish_caught.emit(item, cm, first)
+
+
 # --- Client -------------------------------------------------------------------
 
 func _follow_host() -> void:
-	_world = _session.followed_run().world
+	var main := _session.followed_run()
+	_world = main.world
 	_world.requests = self
 	watch.rpc_id(1)
 
@@ -136,6 +202,21 @@ func _player_of(peer: int) -> Player:
 func _tell(text: String, peer: int) -> void:
 	if multiplayer.get_peers().has(peer):
 		told.rpc_id(peer, text)
+
+
+func _show_view(view: View, cell: Vector2i, peer: int) -> void:
+	if multiplayer.get_peers().has(peer):
+		opened.rpc_id(peer, view, cell)
+
+
+func _show_card(settler: Settler, peer: int) -> void:
+	if multiplayer.get_peers().has(peer):
+		card_opened.rpc_id(peer, _session.movers.id_of(settler))
+
+
+func _show_catch(item: String, cm: int, first: bool, peer: int) -> void:
+	if multiplayer.get_peers().has(peer):
+		landed.rpc_id(peer, item, cm, first)
 
 
 func _is_well_formed(act: int, args: Array) -> bool:
@@ -162,6 +243,14 @@ func _building_in_reach(player: Player, cell: Vector2i) -> Building:
 		player.message.emit(TOO_FAR)
 		return null
 	return b
+
+
+## Is `cell` where `player` could have put the cursor? If not, the player hears so.
+func _is_in_build_range(player: Player, cell: Vector2i) -> bool:
+	if player.travel.is_active() or Vector2(cell - player.world.cell_of(player.global_position)).length() > Player.BUILD_RANGE:
+		player.message.emit(TOO_FAR)
+		return false
+	return true
 
 
 ## Is `item` what the host has in slot `slot` of the bag? The bag may have changed since the client clicked.
@@ -264,17 +353,20 @@ func _set_identity(player: Player, colony_name: String, emblem: int, palette: in
 	GameSession.set_colony_identity(world.colony_name, world.colony_emblem, world.colony_palette)
 
 
+## Could the build menu have offered `id`, turned by `rot`?
+func _is_on_menu(id: String, rot: int) -> bool:
+	if not Buildings.menu_ids().has(id):  # e.g. the crash pod, which costs nothing
+		return false
+	return rot == 0 or (rot > 0 and rot < QUARTER_TURNS and Buildings.is_rotatable(id))
+
+
 ## `cell` is where the cursor was, `from` the structure a cable starts at. The placement rule and the cost are
 ## checked by `Player.place_here`, as for the host's own ghost.
 func _place(player: Player, id: String, cell: Vector2i, rot: int, from: Vector2i) -> void:
-	if not Buildings.menu_ids().has(id):  # e.g. the crash pod, which costs nothing
-		return
-	if rot != 0 and (rot < 0 or rot >= QUARTER_TURNS or not Buildings.is_rotatable(id)):
+	if not _is_on_menu(id, rot) or not _is_in_build_range(player, cell):
 		return
 	var world := player.world
-	if player.travel.is_active() or Vector2(cell - world.cell_of(player.global_position)).length() > Player.BUILD_RANGE:
-		player.message.emit(TOO_FAR)
-	elif Buildings.upgrade_from(id) != "" and not Buildings.is_unlocked(id, world.seen_items):
+	if Buildings.upgrade_from(id) != "" and not Buildings.is_unlocked(id, world.seen_items):
 		player.message.emit(Buildings.unlock_hint(id, world.seen_items))  # an upgrade card has no placement rule to say so
 	elif id == Buildings.CABLE and world.building_at(from) == null:
 		player.message.emit(CableRoute.PICK_START)
@@ -282,17 +374,54 @@ func _place(player: Player, id: String, cell: Vector2i, rot: int, from: Vector2i
 		player.place_for_client(id, cell, rot, from)
 
 
-func _press(player: Player, cell: Vector2i, key: String, shift: bool) -> void:
+## A stroke held from cell `from` to `cell`; `Player.drag_for_client` checks its length, the rule and the cost.
+func _place_row(player: Player, id: String, cell: Vector2i, rot: int, from: Vector2i) -> void:
+	if _is_on_menu(id, rot) and _is_in_build_range(player, cell):
+		player.drag_for_client(id, cell, rot, from)
+
+
+## `bits`: the keys pressed at the building on `cell`, as PlayerInput.to_bits.
+func _press(player: Player, cell: Vector2i, bits: int, shift: bool) -> void:
 	if GameClock.is_paused():  # as for a player at this machine: using things is part of the frozen world
 		return
-	if player.is_sitting():
-		player.stand()
+	if player.is_sitting():  # then the keys are about the seat
+		_press_keys(player, bits, shift)
 		return
 	var b := _building_in_reach(player, cell)
 	if b != null:
-		var text := player.press_on(b, key, shift)
-		if text != "":
-			player.message.emit(text)
+		player.use_building(b, PlayerInput.from_bits(bits, Player.BUILDING_KEYS), shift)
+
+
+## Keys pressed at whatever the host has in front of the player.
+func _press_keys(player: Player, bits: int, shift: bool) -> void:
+	player.press_remotely(PlayerInput.from_bits(bits, Player.PRESS_KEYS), shift)
+
+
+func _demolish(player: Player, cell: Vector2i) -> void:
+	if _is_in_build_range(player, cell):
+		player.demolish_at(cell)
+
+
+func _undo(player: Player) -> void:
+	player.undo_last()
+
+
+func _paint(player: Player, cell: Vector2i, hex: String, all_of_type: bool) -> void:
+	var is_swatch := ModelLoader.PAINT_PALETTE.any(func(swatch: Dictionary) -> bool: return swatch.hex == hex)
+	if (hex == "" or is_swatch) and _is_in_build_range(player, cell):
+		player.paint_color = hex
+		player.paint_at(cell, all_of_type)
+
+
+func _quick_stack(player: Player) -> void:
+	if not GameClock.is_paused() and not player.travel.is_active():
+		player.quick_stack()
+
+
+## The machine on `cell` when `player` can reach it and it makes `recipe`, else null.
+func _machine_for(player: Player, cell: Vector2i, recipe: String) -> Machine:
+	var machine := _building_in_reach(player, cell) as Machine
+	return machine if machine != null and machine.available_recipes().has(recipe) else null
 
 
 func _pause(player: Player, paused: bool) -> void:
@@ -300,6 +429,33 @@ func _pause(player: Player, paused: bool) -> void:
 
 
 func _pick_recipe(player: Player, cell: Vector2i, recipe: String) -> void:
-	var machine := _building_in_reach(player, cell) as Machine
-	if machine != null and machine.available_recipes().has(recipe):
+	var machine := _machine_for(player, cell, recipe)
+	if machine != null:
 		player.pick_recipe(machine, recipe)
+
+
+func _queue_recipe(player: Player, cell: Vector2i, recipe: String, many: bool) -> void:
+	var machine := _machine_for(player, cell, recipe)
+	if machine != null:
+		player.queue_recipe(machine, recipe, many)
+
+
+func _clear_queue(player: Player, cell: Vector2i) -> void:
+	var machine := _building_in_reach(player, cell) as Machine
+	if machine != null and not machine.queue.is_empty():
+		player.clear_queue(machine)
+
+
+func _toggle_crystal(player: Player, cell: Vector2i) -> void:
+	var machine := _building_in_reach(player, cell) as Machine
+	if machine != null:
+		player.toggle_crystal(machine)
+
+
+func _read_letter(player: Player, id: String) -> void:
+	player.world.letters.mark_read(id)  # refuses one that was not delivered
+
+
+func _drag_stack(player: Player, from: int, item: String, to: int) -> void:
+	if _holds(player, from, item) and to >= 0 and to < player.inventory.slots.size():
+		player.drag_stack(from, to)
