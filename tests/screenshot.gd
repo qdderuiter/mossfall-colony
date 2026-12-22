@@ -45,7 +45,7 @@ extends Node
 ## that building; frames=230 catches the first loads in the air. restock=upgrade keeps the plain hub and aims the Mk2 card at it. On a revision without the Mk2 it places the plain hub.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
-## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
+## build_menu=1 opens the build dock, one per player (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
 ## paint=1 (with demo=1) applies a different swatch to each demo machine before opening the dock.
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## xray=0 turns the see-through colonist outline off.
@@ -1293,6 +1293,9 @@ func _open_build_menu(main: Node) -> void:
 		for item in Items.ITEMS:
 			main.world.note_item(item)
 	p.open_menu()
+	for other: Player in main.hud.players:  # players=2: both docks, to check the co-op layout
+		if other != p:
+			other.open_menu()
 	if args.has("focus"):
 		p.menu.focus = maxi(0, p.menu.card_ids().find(args.focus))
 	elif args.has("tab"):

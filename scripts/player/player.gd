@@ -899,7 +899,7 @@ func ghost_error() -> String:
 		return _upgrade_card_error()
 	var err := cable_route().error if placing_id == Buildings.CABLE \
 		else world.placement_error(placing_id, ghost_anchor(), placing_rot)
-	return err if err != "" else _cost_error(ghost_anchor())
+	return err if err != "" else _cost_error()
 
 
 ## The cells the thing being placed covers: a footprint, or the route of a cable (the cursor until it has one).
@@ -925,7 +925,7 @@ func _upgrade_card_error() -> String:
 	var b := world.building_at(ghost_anchor())
 	if b == null or b.id != base:
 		return "Point at a %s to upgrade it" % Buildings.def(base).name.to_lower()
-	return _cost_error(ghost_anchor())
+	return _cost_error()
 
 
 ## The storages that may help pay for the chosen building at `anchor`, in paying order.
@@ -952,10 +952,10 @@ func count_sources() -> Array[Inventory]:
 	return _pay_sources(world.storages())
 
 
-## "Need 2 more Iron plate" for the first cost item the player and storage are short of at `anchor`,
-## "" when the building can be paid for.
-func _cost_error(anchor: Vector2i) -> String:
-	return _short_text(placing_cost(), stock_sources(Buildings.footprint(placing_id, anchor, placing_rot)))
+## "Need 2 more Iron plate" for the first cost item the player and storage are short of,
+## "" when the chosen building can be paid for.
+func _cost_error() -> String:
+	return _short_text(placing_cost(), count_sources())
 
 
 func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
@@ -1165,7 +1165,7 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	var id := placing_id
 	if world == null or id == "" or world.placement_error(id, anchor, placing_rot) != "":
 		return PlaceResult.BLOCKED
-	if _cost_error(anchor) != "":
+	if _cost_error() != "":
 		return PlaceResult.BROKE
 	var storages := _storages_for(anchor)  # found before placing, so a new crate never pays for itself
 	var shares := Inventory.take_across(_pay_sources(storages), Buildings.def(id).cost)
@@ -1313,7 +1313,7 @@ func drag_place_to(cell: Vector2i) -> int:
 		_drag_cell = cell
 		return 0
 	var built := 0
-	var broke_at := NO_CELL  # the anchor that could not be paid for
+	var broke := false  # the stroke ran out of materials
 	var from := _drag_cell if _drag_cell != NO_CELL else cell
 	for c in drag_cells(from, cell):
 		var anchor := c - (Buildings.size_of(placing_id, placing_rot) - Vector2i.ONE) / 2
@@ -1321,13 +1321,13 @@ func drag_place_to(cell: Vector2i) -> int:
 		if res == PlaceResult.PLACED:
 			built += 1
 		elif res == PlaceResult.BROKE:
-			broke_at = anchor
+			broke = true
 			break
 	_drag_cell = cell
 	if built > 0:
 		_announce_built(_undo.entries.size() if _undo.get("kind", "") == "place" else built)
-	if broke_at != NO_CELL:
-		message.emit(_cost_error(broke_at))
+	if broke:
+		message.emit(_cost_error())
 		_stroke_open = false  # out of materials: the stroke ends until the key is pressed again
 	return built
 

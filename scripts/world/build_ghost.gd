@@ -183,9 +183,7 @@ func deposit_part() -> Dictionary:
 func cost_parts() -> Array[Dictionary]:
 	if player == null or world == null or player.placing_id == "":
 		return []
-	var anchor := player.ghost_anchor()
-	var footprint := Buildings.footprint(player.placing_id, anchor, player.placing_rot)
-	var sources := player.stock_sources(footprint)
+	var sources := player.count_sources()
 	var parts := format_cost_parts(player.placing_cost(),
 		func(item: String) -> int: return Recipes.in_stock(item, sources))
 	var dep := deposit_part()
