@@ -272,7 +272,6 @@ const DEFS := {
 	},
 	"cable": {
 		"category": "power",
-		"reveal": "wood",
 		"name": "Power cable",
 		"cost": {"cable": 1},
 		"script": "res://scripts/buildings/cable.gd",

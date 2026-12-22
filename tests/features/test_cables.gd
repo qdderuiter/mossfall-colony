@@ -128,7 +128,7 @@ func _check_reach(world: World, pole: Building, hub: Building) -> void:
 	var far := world.place_building("power_pole", pole.cell + Vector2i(Buildings.POLE_LINK + 1, -2))
 	var too_far := CableView.wire_pairs(world).has([pole, far])
 	world.remove_building(far.cell)
-	check(powered == "" and dead == "Needs a pole within 3 cells" and auto and not too_far and world.power.is_linked(hub),
+	check(powered == "" and dead == PowerGrid.NO_POWER_HINT and auto and not too_far and world.power.is_linked(hub),
 		"a solar panel goes beside a powered cable but not a dead one, and poles link by themselves at 6 cells, not 7")
 
 

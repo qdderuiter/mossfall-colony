@@ -368,7 +368,7 @@ func _test_cost_goes_under_the_deposit(main: Node) -> void:
 	p.cursor_cell = iron
 	check(p.ghost_error() == "", "the drill can be placed (%s)" % p.ghost_error())
 	ghost.visible = true
-	ghost._link_hint = "Needs a pole within 3 cells"
+	ghost._link_hint = PowerGrid.NO_POWER_HINT
 	var queued: Array = hud.get("_queued_tags")
 	queued.clear()
 	hud.call("_draw_ghost_tags", main.camera)

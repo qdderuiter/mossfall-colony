@@ -793,7 +793,7 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 	if rule == "zone_vein" and not _one_vein_zone(cells):
 		return "Needs a vein zone"
 	if not putting_back and Buildings.needs_link(id) and not power.would_join(id, anchor, rot):
-		return PowerGrid.pole_hint()
+		return PowerGrid.NO_POWER_HINT
 	var size := Buildings.size_of(id, rot)
 	var rect := Rect2(center_of(anchor) - Vector2.ONE * TILE / 2.0, Vector2(size) * TILE).grow(-2)
 	for p in get_tree().get_nodes_in_group("players"):

@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_power_poles()
+	await _test_one_tile_reach()
 	await _test_producer_reach()
 	return true
 
@@ -78,13 +79,13 @@ func _test_power_poles() -> void:
 	# Removing the only pole splits the network the same frame; rebuilding merges it again.
 	var hub_net := grid.net_of(hubs[0])
 	world.remove_building(pole.cell)
-	check(grid.net_of(hubs[0]) != grid.net_of(near2) and hubs[0].power_ratio() == 0.0 and hubs[0].link_text() == "No power link", "removing the only pole splits the network on the same frame")
+	check(grid.net_of(hubs[0]) != grid.net_of(near2) and near2.power_ratio() == 0.0 and near2.link_text() == "No power link", "removing the only pole splits the network on the same frame")
 	var again := world.place_building("power_pole", at.call(3, 4))
 	check(grid.net_of(hubs[0]) == grid.net_of(near2) and hubs[0].power_ratio() > 0.0 and again != null and hub_net != null, "rebuilding the pole merges it again")
 	# The ghost: link lines, the reach ring and the hint.
 	var ghost: BuildGhost = main.find_children("*", "BuildGhost", true, false)[0]
 	var preview := grid.preview("drone_hub", at.call(12, 4), 0)
-	check(preview.hint == "Needs a pole within 3 cells" and preview.links.is_empty(), "a powered building out of reach says what is missing")
+	check(preview.hint == PowerGrid.NO_POWER_HINT and preview.links.is_empty(), "a powered building out of reach says what is missing")
 	preview = grid.preview("drone_hub", at.call(5, 6), 0)
 	check(preview.hint == "" and preview.links.size() > 0, "a powered building in reach has no hint and shows its links")
 	check(grid.preview("crate", at.call(12, 4), 0).hint == "", "a building that needs no power has no hint")
@@ -95,7 +96,7 @@ func _test_power_poles() -> void:
 	check(ghost._rings.size() == 4 and drawn.size() > 0, "the pole ghost draws its reach ring and link lines (%d)" % drawn.size())
 	ghost._rebuild("drone_hub")
 	ghost._update_links("drone_hub", at.call(12, 14), 0)
-	check(ghost.link_hint() == "Needs a pole within 3 cells", "the ghost hint reads Needs a pole within 3 cells")
+	check(ghost.link_hint() == PowerGrid.NO_POWER_HINT, "the ghost hint asks for power or a cable")
 	# Saves.
 	for b: Building in world.buildings.values():
 		if b.battery_capacity() > 0.0:
@@ -143,6 +144,37 @@ func _test_power_poles() -> void:
 	check(thin == 0, "every one of %d maps has room for a smelter, hub and crate within the pod's reach (farthest iron deposit %d cells)" % [POLE_PROBE_SEEDS, nearest])
 
 
+## #731: a one-tile gap joins by itself, a new run has cables, and the warning says what to do.
+func _test_one_tile_reach() -> void:
+	print("Power across a one-tile gap")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	var player: Player = get_tree().get_nodes_in_group("players")[0]
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	var block := _open_block(world, POLE_BLOCK, 8)
+	check(block.x >= 0, "found open ground for the gap test")
+	if block.x < 0:
+		main.queue_free()
+		return
+	var at := func(x: int, y: int) -> Vector2i: return block + Vector2i(x, y)
+	var first := world.place_building("drone_hub", at.call(2, 2))
+	var one_gap := world.place_building("drone_hub", at.call(4, 2))
+	var diagonal := world.place_building("drone_hub", at.call(6, 4))
+	var two_gap := world.place_building("drone_hub", at.call(9, 4))
+	var grid := world.power
+	check(grid.net_of(first) == grid.net_of(one_gap) and grid.net_of(one_gap) == grid.net_of(diagonal) and grid.net_of(diagonal) != grid.net_of(two_gap),
+		"one empty tile joins, also diagonally, and two do not")
+	check(Buildings.is_listed("cable", {}) and player.inventory.count("cable") == 20 and Recipes.RECIPES["cable"]["in"] == {"wood": 1} and Recipes.RECIPES["cable"]["out"] == {"cable": 4},
+		"a new run starts with 20 cables, and 1 wood still makes 4")
+	check(grid.preview("drone_hub", at.call(12, 12), 0).hint == "No power: place it next to a powered structure, or run a cable",
+		"a structure with nothing to connect to says what to do")
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## #608: solar panels and wind turbines are only placed where they join a network.
 func _test_producer_reach() -> void:
 	print("Producers only within reach")
@@ -152,7 +184,7 @@ func _test_producer_reach() -> void:
 	var world: World = main.world
 	for item: String in Items.ITEMS:
 		world.note_item(item)
-	var refusal := "Needs a pole within 3 cells"
+	var refusal := PowerGrid.NO_POWER_HINT
 	var pod := world.find_building("crash_pod")
 	# A straight line out from the pod with dry land 6 and 7 cells away.
 	var out := Vector2i.ZERO
