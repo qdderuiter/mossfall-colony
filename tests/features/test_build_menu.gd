@@ -296,9 +296,15 @@ func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
 	check(menu.header_line_count() == 2 and menu._header_rows("").is_empty(),
 		"build dock header draws 2 lines for a focused building, none without (%d)" % menu.header_line_count())
 	var hints := menu.visible_hints()
-	check(hints.size() == 4 and hints.has("Arrows move") and hints.has("Space place")
+	check(hints.size() == 4 and hints.has("WASD move") and hints.has("Space place")
 		and hints.has("R rotate") and hints.has("Esc leave"),
 		"build dock shows only the 4 relevant-now hints (%s)" % [hints])
+	var own_index := menu.player.player_index
+	menu.player.player_index = 2
+	var p2_hints := menu.visible_hints()
+	menu.player.player_index = own_index
+	check(hints[0] == "WASD move" and p2_hints[0] == "Arrows move",
+		"each player's build dock names their own movement keys (%s / %s)" % [hints[0], p2_hints[0]])
 	const MAIN_DOCK_H := 306.0
 	check(BuildMenu.DOCK_H <= MAIN_DOCK_H,
 		"build dock height does not grow vs main (%.0f <= %.0f)" % [BuildMenu.DOCK_H, MAIN_DOCK_H])

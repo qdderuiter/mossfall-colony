@@ -44,7 +44,7 @@ const COL_OK := Color(0.55, 0.95, 0.60)
 const COL_SHORT := Color(1.0, 0.50, 0.42)
 const SHORT_ALPHA := 0.5  # opacity of a card the colony can't pay for yet
 const INFO_LINE_H := 17.0  # baseline distance between the two info header lines
-const HINT_ITEMS: Array[String] = ["Arrows move", "Space place", "R rotate", "Esc leave"]
+const HINT_ITEMS: Array[String] = ["Space place", "R rotate", "Esc leave"]  # shown after the move hint
 const HINT_SEPARATOR := "  ·  "
 
 ## Keys that pick the nth card: the number row for player 1, the keypad for player 2.
@@ -467,9 +467,21 @@ func header_line_count() -> int:
 	return _header_rows(focused_id()).size()
 
 
-## The single hint line drawn in the collapsed paint bar, built from HINT_ITEMS.
+## "WASD move", "Arrows move" or (pad only) "Stick move", from the keys this player's movement is bound to now.
+func _move_hint() -> String:
+	var keys := ""
+	for direction: String in ["up", "left", "down", "right"]:  # this order spells WASD
+		for event in InputMap.action_get_events("p%d_%s" % [player.player_index, direction]):
+			if event is InputEventKey:
+				keys += OS.get_keycode_string((event as InputEventKey).physical_keycode)
+	if keys == "UpLeftDownRight":
+		keys = "Arrows"
+	return "%s move" % (keys if keys != "" else "Stick")
+
+
+## The single hint line drawn in the collapsed paint bar: the move hint, then HINT_ITEMS.
 func _hint_line() -> String:
-	return HINT_SEPARATOR.join(HINT_ITEMS)
+	return HINT_SEPARATOR.join([_move_hint()] + HINT_ITEMS)
 
 
 ## The compact control hints shown in the dock right now (move, place, rotate, leave), read back from the drawn line.
