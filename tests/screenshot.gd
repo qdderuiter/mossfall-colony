@@ -50,6 +50,8 @@ extends Node
 ## xray=0 turns the see-through colonist outline off.
 ## coop=toast shows the local co-op join toast for the arrow keys; coop=far (with players=2) stands player 2 out of the
 ## shared camera's reach, so the view is at its widest and the edge arrow points to them. A revision without co-op ignores it.
+## ghost_short=1 (with ghost) empties the bag, so the ghost says what is missing.
+## pickup=<item>:<n> shows the "+n item" floating label over the player.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## names=1 turns "always show names" on for the shot (not saved).
 ## crate_labels=1 builds a row of crates and a silo, each filtered to (so labelled with) a different item, on the
@@ -265,6 +267,9 @@ func _ready() -> void:
 		_start_reach_ghost(main, args.ghost, int(args.reach))
 	elif args.has("ghost"):
 		_start_ghost(main, args.ghost)
+	if args.get("ghost_short", "0") == "1":  # empties the bag, so the ghost says what is missing
+		var bag: Inventory = main.get_node("Logic/Objects/Player1").inventory
+		bag.slots.fill(null)
 	if args.get("handoff", "0") == "1":
 		_demo_hand_off(main)
 	if args.has("pickups"):
@@ -349,6 +354,11 @@ func _ready() -> void:
 		main.hud._msg_time = TOAST_HOLD  # fully faded in, whatever the frame time
 		if args.get("burner", "0") == "1":
 			main.hud._info_time[0] = TOAST_HOLD
+		await get_tree().process_frame
+	if args.has("pickup"):  # late, because the label lives one game second
+		var pick: PackedStringArray = str(args.pickup).split(":")
+		main.juice.record_pickup(pick[0], int(pick[1]), main.get_node("Logic/Objects/Player1"), false)
+		await get_tree().process_frame
 		await get_tree().process_frame
 	if args.has("scan"):
 		var sp: Player = main.get_node("Logic/Objects/Player1")
