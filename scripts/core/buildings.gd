@@ -206,6 +206,7 @@ const DEFS := {
 		"category": "base",
 		"name": "Drone hub Mk2",
 		"tier": "Drone hub Mk2",
+		"reveal": "circuit",  # 3 of them are the cost, so the card waits until the colony can make one (#657)
 		"upgrade_from": "drone_hub",
 		"cost": DRONE_HUB_MK2_COST,
 		"script": "res://scripts/buildings/drone_hub.gd",
