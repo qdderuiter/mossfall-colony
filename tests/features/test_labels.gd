@@ -1,10 +1,12 @@
 extends "res://tests/test_base.gd"
-## #251: names a player writes on sign posts, crates, silos and beacons. One function per acceptance bullet.
+## #251 and #720: names a player writes on sign posts, crates, silos and beacons. One function per acceptance bullet.
 
 const KINDS: Array[String] = ["sign_post", "crate", "silo", "beacon"]
 const LONG_TEXT := "North iron ore overflow store"  # 29 characters
 const CUT_TEXT := "North iron ore overflow"  # its first 24, without the trailing space
 const NAME_ZOOM := 1.25
+const PAD := 0  # player 1's pad
+const PAD_STEPS := 30  # more D-pad presses than any two controls of the field are apart
 const HOTKEYS: Array[Key] = [KEY_N, KEY_H, KEY_M, KEY_P, KEY_G, KEY_K, KEY_Z, KEY_B, KEY_Q, KEY_E]
 
 
@@ -15,6 +17,7 @@ func run() -> bool:
 	await _test_name_tags()
 	await _test_beacon_list()
 	await _test_typing()
+	await _test_pad_writes()
 	_clear_test_saves()
 	return true
 
@@ -119,6 +122,7 @@ func _test_typing() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var yaw: float = main.camera.target_yaw_deg
+	(hud.name_dialog.keypad.get_child(0) as Control).grab_focus()  # as after a click on a key: still types
 	var typed := ""
 	for code in HOTKEYS:
 		var letter := OS.get_keycode_string(code).to_lower()
@@ -172,6 +176,91 @@ func _test_pad_leaves(p: Player, post: Building, dialog: NameDialog) -> void:
 		await get_tree().physics_frame
 	check(opened and not dialog.visible and not GameSession.typing and post.given_name() == before,
 		"a pad's B closes the field, keeps the name and gives the player back")
+
+
+## With pad events only: each kind gets a name, then that name is changed.
+func _test_pad_writes() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var places := _named_places(world)
+	var dialog: NameDialog = main.hud.name_dialog
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	main.coop.pads.assign([PAD])  # as if plugged in before the run: headless runs have no real pads
+	main.coop.devices.erase(1)
+	main.coop.adopt(p)
+	GameClock.set_speed_index(1)  # paused, a player does not turn to the building
+	var written: Array[String] = []
+	for b in places:
+		p.global_position = world.center_of(b.cell + Vector2i.LEFT)
+		p.facing = Vector2.RIGHT
+		for i in 3:
+			await get_tree().physics_frame
+		# A new name over the old one, then one more letter on the next visit.
+		for keys: Array in [[Keypad.CLEAR_KEY, NameDialog.SHIFT_KEY, "a"], [NameDialog.SPACE_KEY, "b"]]:
+			if b is SignPost:
+				await _pad_press(JOY_BUTTON_A)
+			else:
+				await _pad_left_trigger()
+			for key: String in keys:
+				await _pad_to(dialog, _key_of(dialog, key))
+				await _pad_press(JOY_BUTTON_A)
+			await _pad_to(dialog, dialog.find_children("*", "Button", true, false).filter(
+				func(button: Button) -> bool: return button.text == "Save")[0])
+			await _pad_press(JOY_BUTTON_A)
+			written.append(b.given_name())
+	var wanted: Array[String] = []
+	for b in places:
+		wanted.append_array(["A", "A b"])  # the shift key is back off on the next visit
+	check(written == wanted and not dialog.visible and not GameSession.typing,
+		"with only a gamepad a name is written and changed on a sign post, crate, silo and beacon (%s)" % [written])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The keypad button that reads `key`, in either case.
+func _key_of(dialog: NameDialog, key: String) -> Button:
+	for button: Button in dialog.keypad.get_children():
+		if button.text.to_lower() == key.to_lower():
+			return button
+	return null
+
+
+## Walks the focus to `target` with the D-pad.
+func _pad_to(dialog: NameDialog, target: Control) -> void:
+	for i in PAD_STEPS:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused == target:
+			return
+		var button := JOY_BUTTON_DPAD_DOWN  # also what leaves the field
+		if focused != null and focused != dialog.input and dialog.is_ancestor_of(focused):
+			var gap := target.get_global_rect().get_center() - focused.get_global_rect().get_center()
+			if absf(gap.y) < target.size.y / 2.0:  # same row
+				button = JOY_BUTTON_DPAD_RIGHT if gap.x > 0.0 else JOY_BUTTON_DPAD_LEFT
+			elif gap.y < 0.0:
+				button = JOY_BUTTON_DPAD_UP
+		await _pad_press(button)
+
+
+func _pad_press(index: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.device = PAD
+		event.button_index = index
+		event.pressed = down
+		Input.parse_input_event(event)
+		for i in 3:
+			await get_tree().physics_frame
+
+
+func _pad_left_trigger() -> void:
+	for value: float in [1.0, 0.0]:
+		var event := InputEventJoypadMotion.new()
+		event.device = PAD
+		event.axis = JOY_AXIS_TRIGGER_LEFT
+		event.axis_value = value
+		Input.parse_input_event(event)
+		for i in 3:
+			await get_tree().physics_frame
 
 
 func _type(code: Key, unicode := 0) -> void:

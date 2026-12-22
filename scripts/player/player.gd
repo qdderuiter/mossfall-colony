@@ -35,9 +35,9 @@ const SIT_SOCIAL_RADIUS_CELLS := 4.0  # cells from the seat within which settler
 const SIT_DUSK_HOUR_START := 17.0  # evening start, matching Barks.time_band
 const SIT_DUSK_HOUR_END := 21.0
 const QUEUE_MANY := 10  # batches that Shift adds to a machine's queue at once
-const BUILDING_KEYS: Array[String] = ["use", "next", "prev", "load"]  # first pressed wins: E is both use and next
+const BUILDING_KEYS: Array[String] = ["use", "next", "prev", "load", "name"]  # first pressed wins: E is both use and next
 ## What a co-op client's player presses and holds while walking; the host does what it means there.
-const PRESS_KEYS: Array[String] = ["use", "next", "prev", "load", "fish", "scan"]
+const PRESS_KEYS: Array[String] = ["use", "next", "prev", "load", "fish", "scan", "name"]
 const HELD_KEYS: Array[String] = ["use", "fish", "slow"]
 const REMOTE_TIMEOUT := 0.5  # seconds without a word from the client after which its held keys count as let go
 
@@ -984,7 +984,7 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 		return
 
 
-## What the `key` action ("use", "next", "prev" or "load") does to `b`, as a short message ("" when it does nothing
+## What the `key` action ("use", "next", "prev", "load" or "name") does to `b`, as a short message ("" when it does nothing
 ## by itself, and on a co-op client, whose host sends the message).
 func press_on(b: Building, key: String, shift := false) -> String:
 	if _ask_host(Requests.Act.PRESS, [b.cell, PlayerInput.to_bits([key]), shift]):
@@ -1001,6 +1001,9 @@ func press_on(b: Building, key: String, shift := false) -> String:
 			return str(b.call("cycle_label")) if shift and b.has_method("cycle_label") else b.prev_interact(self)
 		"load":
 			return b.load_interact(self)
+		"name":
+			if b.can_name():
+				open_name_editor(b)
 	return ""
 
 

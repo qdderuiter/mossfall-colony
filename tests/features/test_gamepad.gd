@@ -138,7 +138,7 @@ func _test_controls_docs() -> void:
 	for button: int in buttons:
 		if not _has_word(layout, BUTTON_NAMES[button]):
 			missing.append(BUTTON_NAMES[button])
-	for name: String in ["Left stick", "Right stick", "Right trigger"]:
+	for name: String in ["Left stick", "Right stick", "Left trigger", "Right trigger"]:
 		if not _has_word(layout, name):
 			missing.append(name)
 	for action: String in InputSetup.SHARED_KEYS:
