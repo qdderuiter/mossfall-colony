@@ -366,6 +366,9 @@ static func hint_font_px() -> int:
 
 ## Ensures Master, Music, Ambience and SFX buses exist on AudioServer and send to Master.
 static func ensure_buses() -> void:
+	# The engine writes a bus's send without locking, even when the value is unchanged. The audio thread reading it
+	# then dereferences a null bus and crashes (#692), so the lock holds it off.
+	AudioServer.lock()
 	for i in range(1, AUDIO_BUSES.size()):
 		var bus_name: String = AUDIO_BUSES[i]
 		var idx := AudioServer.get_bus_index(bus_name)
@@ -374,6 +377,7 @@ static func ensure_buses() -> void:
 			idx = AudioServer.bus_count - 1
 			AudioServer.set_bus_name(idx, bus_name)
 		AudioServer.set_bus_send(idx, BUS_MASTER)
+	AudioServer.unlock()
 
 
 ## Returns true if auto-pause is enabled for `trigger` (`storm_warning`, `arrival`, `goal`, `alert`).

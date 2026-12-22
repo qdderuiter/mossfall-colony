@@ -8,6 +8,7 @@ func run() -> bool:
 	await _test_ui_and_machine_sfx()
 	await _test_water_wave_ambience()
 	await _test_soft_footsteps()
+	_test_bus_setup_while_mixing()
 	return true
 
 
@@ -21,6 +22,18 @@ func _test_intro_cues() -> void:
 		check(stream != null and stream.get_length() > 0.0 and not stream.loop
 			and sheet.contains(filename) and credits.contains(filename),
 			"audio: %s loads once and appears in the cue sheet and credits (#314)" % filename)
+
+
+## Every settings apply runs ensure_buses while the audio thread mixes; an unlocked write there crashed the
+## engine (#692). The crash is a race, so the calls are repeated for long enough to hit it.
+func _test_bus_setup_while_mixing() -> void:
+	const HAMMER_MS := 3000  # unlocked, the crash came within a few seconds
+	var until := Time.get_ticks_msec() + HAMMER_MS
+	while Time.get_ticks_msec() < until:
+		GameSettings.ensure_buses()
+	var sfx := AudioServer.get_bus_index(GameSettings.BUS_SFX)
+	check(AudioServer.get_bus_send(sfx) == GameSettings.BUS_MASTER,
+		"audio: setting up the buses while the mixer runs does not crash it (#692)")
 
 
 ## Adaptive 5-layer ambience, 3 s <= -3 dB crossfades, generative music, 4 audio buses/sliders, CC0 credits, < 1 ms/frame (#216).
