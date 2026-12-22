@@ -234,6 +234,8 @@ func _physics_process(delta: float) -> void:
 			message.emit("%s is online" % add_buddy().buddy_name)
 	if dir.length() > 0.1:
 		facing = _snap_facing(dir)
+	if build_state != BuildState.MENU and not blocked and _input_frame.aim.length() > 0.1:
+		facing = _snap_facing(_input_frame.aim)  # aiming wins over walking, so you can strafe
 	var speed := SLOW_SPEED if _input_frame.held.has("slow") else walk_speed()
 	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
 	var before := global_position
@@ -849,6 +851,9 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 func _process_placing(delta: float) -> void:
 	_mouse_age += delta
 	cursor_cell = pick_cursor(_input_frame.cursor_cell)
+	var step := int(_input_frame.pressed.has("item_next")) - int(_input_frame.pressed.has("item_prev"))
+	if step != 0:
+		cycle_placing(step)
 	if _input_frame.pressed.has("rotate"):
 		rotate_placing()
 	if _input_frame.pressed.has("demolish"):
@@ -867,6 +872,16 @@ func pick_cursor(mouse: Vector2i) -> Vector2i:
 	if mouse != NO_CELL and world != null and Vector2(mouse - world.cell_of(global_position)).length() <= BUILD_RANGE:
 		return mouse
 	return target_cell
+
+
+## Switches the placement to the unlocked build dock card `step` places on, wrapping at both ends.
+func cycle_placing(step: int) -> void:
+	if menu == null:
+		return
+	var unlocked := menu.card_ids().filter(func(id: String) -> bool: return not menu.is_locked(id))
+	var at := unlocked.find(placing_id)
+	if at >= 0:
+		start_placing(unlocked[posmod(at + step, unlocked.size())])
 
 
 ## A quarter turn of the building being placed, if its shape allows it.

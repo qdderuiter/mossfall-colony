@@ -22,12 +22,23 @@ const PAD_BUTTONS := {
 	"use": JOY_BUTTON_A, "build": JOY_BUTTON_Y, "next": JOY_BUTTON_RIGHT_SHOULDER,
 	"prev": JOY_BUTTON_LEFT_SHOULDER, "demolish": JOY_BUTTON_X, "undo": JOY_BUTTON_LEFT_STICK,
 	"load": JOY_BUTTON_DPAD_DOWN, "fish": JOY_BUTTON_DPAD_RIGHT, "rotate": JOY_BUTTON_RIGHT_STICK,
-	"cancel": JOY_BUTTON_B, "scan": JOY_BUTTON_DPAD_UP,
+	"cancel": JOY_BUTTON_B,
 }
+
+## Actions only a pad has, so they stay out of ACTIONS (and the Controls tab): the right stick aims,
+## the bumpers step through the buildings while placing one.
+const PAD_ONLY := ["aim_up", "aim_down", "aim_left", "aim_right", "item_next", "item_prev"]
+const PAD_ONLY_BUTTONS := {"item_next": JOY_BUTTON_RIGHT_SHOULDER, "item_prev": JOY_BUTTON_LEFT_SHOULDER}
+
+## Shared actions that player 1's pad presses too: only player 1 has the log and the map.
+const PAD_SHARED_BUTTONS := {"toggle_log": JOY_BUTTON_DPAD_LEFT, "toggle_world_map": JOY_BUTTON_DPAD_UP}
 
 const PAD_AXES := {
 	"up": [JOY_AXIS_LEFT_Y, -1.0], "down": [JOY_AXIS_LEFT_Y, 1.0],
 	"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
+	"aim_up": [JOY_AXIS_RIGHT_Y, -1.0], "aim_down": [JOY_AXIS_RIGHT_Y, 1.0],
+	"aim_left": [JOY_AXIS_RIGHT_X, -1.0], "aim_right": [JOY_AXIS_RIGHT_X, 1.0],
+	"scan": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 }
 
 const DEADZONE := 0.25
@@ -91,7 +102,7 @@ func reset_bindings() -> void:
 func bind_player(player: int, devices: Array[String]) -> void:
 	_devices[player] = devices
 	var prefix := "p%d_" % player
-	for action: String in ACTIONS + [LEAVE]:
+	for action: String in ACTIONS + PAD_ONLY + [LEAVE]:
 		var name := prefix + action
 		if InputMap.has_action(name):
 			InputMap.action_erase_events(name)
@@ -102,11 +113,13 @@ func bind_player(player: int, devices: Array[String]) -> void:
 			_bind_keys(prefix, HALVES[device])
 		elif device.begins_with(PAD_PREFIX):
 			_bind_pad(prefix, int(device.trim_prefix(PAD_PREFIX)))
+	if player == 1:
+		_bind_shared_pad(devices)
 
 
 ## Lets go of every action of player `player`, so a pad that vanished mid-press leaves nothing held.
 func release_player(player: int) -> void:
-	for action: String in ACTIONS + [LEAVE]:
+	for action: String in ACTIONS + PAD_ONLY + [LEAVE]:
 		Input.action_release("p%d_%s" % [player, action])
 
 
@@ -325,7 +338,7 @@ func _bind_keys(prefix: String, layout: int) -> void:
 
 
 func _bind_pad(prefix: String, id: int) -> void:
-	for action: String in ACTIONS:
+	for action: String in ACTIONS + PAD_ONLY:
 		if action in PAD_AXES:
 			var motion := InputEventJoypadMotion.new()
 			motion.device = id
@@ -334,7 +347,20 @@ func _bind_pad(prefix: String, id: int) -> void:
 			InputMap.action_add_event(prefix + action, motion)
 		elif PAD_BUTTONS.has(action):
 			_add_button(prefix + action, id, PAD_BUTTONS[action])
+		elif PAD_ONLY_BUTTONS.has(action):
+			_add_button(prefix + action, id, PAD_ONLY_BUTTONS[action])
 	_add_button(prefix + LEAVE, id, PAD_LEAVE)
+
+
+## Swaps the pad buttons of the shared actions for those of player 1's pads; their keys stay.
+func _bind_shared_pad(devices: Array[String]) -> void:
+	for action: String in PAD_SHARED_BUTTONS:
+		for event in InputMap.action_get_events(action):
+			if event is InputEventJoypadButton:
+				InputMap.action_erase_event(action, event)
+		for device in devices:
+			if device.begins_with(PAD_PREFIX):
+				_add_button(action, int(device.trim_prefix(PAD_PREFIX)), PAD_SHARED_BUTTONS[action])
 
 
 func _add_button(action: String, id: int, button: JoyButton) -> void:

@@ -26,10 +26,10 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days; also gives a garden seed): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
 | Sit on a bench, or on a bonfire (with no festival active): camera eases in, nearby settlers get +1 social mood once per hour; at dusk (17:00-21:00) time runs at 4x automatically | Space or E, or gamepad A (E or gamepad RB toggles 4x while seated; move, Esc or Space to stand) | Enter, or gamepad A (Page Down or gamepad RB toggles 4x while seated; move, Backspace or Enter to stand) |
 | Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, hold to charge the power bar and release to cast (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | C, or gamepad d-pad right | Numpad 3, or gamepad d-pad right |
-| Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | V, or gamepad D-pad Up | Numpad 1, or gamepad D-pad Up |
+| Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | V, or gamepad right trigger | Numpad 1, or gamepad right trigger |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue | same, with the second player's keys |
-| Rebind keys: Settings > Controls, click a key, press the new one. A key already in use warns and offers to swap; Reset keys restores all defaults. Both players' keyboard keys can change; gamepad buttons are fixed. Keys in this table are the defaults, and most in-game hint text still names them | mouse | mouse |
+| Rebind keys: Settings > Controls, click a key, press the new one. A key already in use warns and offers to swap; Reset keys restores all defaults. Both players' keyboard keys can change; gamepad buttons are fixed. Keys in this table are the defaults; in-game hints name your bound keys | mouse | mouse |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Paint buildings: pick one of 12 colour swatches (or Reset) at the bottom of the build dock, click or Space a building (Shift to paint all of that type, U or Ctrl+Z to undo, Esc or right-click to cancel). No cost | Mouse / Space / Shift | same |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
@@ -52,9 +52,13 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Show or hide the help text (hidden by default) | H | same |
 | Show or hide the FPS and frame-time readout (hidden by default, bottom right) | F3 | same |
 | Dev chat to a T3 Code thread (debug builds with `user://dev_chat.cfg` only, see [docs/dev-chat.md](docs/dev-chat.md)) | F10 | same |
+| Open or close the world map | M, or gamepad 1 d-pad up | same (player 1's map) |
+| Open or close the recipe book | K | same key |
+| Always show names on / off | N | same key |
+| Turn the camera | Q / E | same keys |
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
 | Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) | same |
-| Open or close the colony log (goals, hints, rewards and the 30-medal shelf; the next goal shows top left) | L | same |
+| Open or close the colony log (goals, hints, rewards and the 30-medal shelf; the next goal shows top left) | L, or gamepad 1 d-pad left | same (player 1's log) |
 | Mailbox beside the crash pod (a postcard from orbit arrives every few days; its red flag is up while mail is unread): face it and use to read; arrows step between postcards, use claims the enclosed parcel, build or demolish closes. The colony log has a Letters tab to reread them | Space or E, arrows, Space or E, B or X | Enter, arrows, Enter, B or X |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
 | Bulletin board by the crash pod: read the daily tasks, pick one and claim its reward (or click Claim). Build or remove, L or Esc closes. Player 2 claims everything that is done | Space or E, W/S, Space | Enter |
@@ -62,6 +66,28 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Upgrade a drill you face (Drill to Mk2 to Mk3) | Q | Page Up |
 | Upgrade a drone hub you face to Mk2 (or pick the Mk2 card in the build menu and point at the hub); on a Mk2, step how far ahead it stocks machines | Q | Page Up |
 | Switch auto-restock off or on for a machine you face, when a Mk2 hub reaches it | Q | Page Up |
+
+### Gamepad layout
+
+Names follow an Xbox pad. Buttons are fixed. Each player uses their own pad; the log and map are player 1's.
+
+| Control | Does |
+| --- | --- |
+| Left stick | Walk (tilt lightly to walk slowly); move the focus in menus |
+| Right stick | Aim: turn to face a direction without walking, which moves the target marker |
+| A | Use, mine (hold), pick, place |
+| B | Cancel: close the log, map, menu, placement or panel; with nothing open, the pause menu (player 1) |
+| X | Remove a building |
+| Y | Build menu |
+| RB / LB | Next / previous: building while placing, group tab in the build menu, and the Q / E actions on what you face |
+| Right trigger | Scanner pulse |
+| D-pad left | Colony log |
+| D-pad up | World map |
+| D-pad down | Load what you face |
+| D-pad right | Fishing |
+| Left stick click | Undo |
+| Right stick click | Rotate |
+| Back | Player 2: hold to leave |
 
 ## Project layout
 
