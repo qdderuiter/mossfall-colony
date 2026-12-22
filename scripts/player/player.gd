@@ -229,7 +229,10 @@ func _physics_process(delta: float) -> void:
 	_input_frame = _next_frame(delta)
 	# The pause menu, a text field or the world map of this machine: ignore keys. A player elsewhere keeps theirs.
 	if not remote and (GameSession.menu_open or GameSession.typing or GameSession.map_open):
-		velocity = Vector2.ZERO
+		if world != null and world.requests != null:
+			_walk_ahead(false, delta)  # comes to a stop as it will on the host
+		else:
+			velocity = Vector2.ZERO
 		return
 	if injected and controls_index() == 1:
 		if _input_frame.pressed.has("toggle_log"):
@@ -248,8 +251,7 @@ func _physics_process(delta: float) -> void:
 			return
 	if world != null and world.requests != null:
 		scanner.tick(GameClock.scaled(delta), world)
-		if _process_in_place(delta):
-			_hold_on_host()
+		_walk_ahead(_process_in_place(delta), delta)
 		return
 	if GameClock.is_paused():  # nobody walks or mines, but planning works: recipes, the build dock, placing
 		_process_in_place(delta)
@@ -298,17 +300,8 @@ func _physics_process(delta: float) -> void:
 				world.note_item(slot.id)
 		if buddy == null and inventory.remove(BuddyBot.KIT_ITEM, 1) > 0:
 			message.emit("%s is online" % add_buddy().buddy_name)
-	if dir.length() > 0.1:
-		facing = _snap_facing(dir)
-	if build_state != BuildState.MENU and not blocked and _input_frame.aim.length() > 0.1:
-		facing = _snap_facing(_input_frame.aim)  # aiming wins over walking, so you can strafe
-	var speed := SLOW_SPEED if _input_frame.held.has("slow") else walk_speed()
-	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
-	var before := global_position
-	move_and_slide()
-	var moved := global_position.distance_to(before)
-	if world and moved > 0.5:
-		_steps.walk(moved, world.gen.region_at(world.cell_of(global_position)))
+	_face(dir, _input_frame.aim if build_state != BuildState.MENU and not blocked else Vector2.ZERO)
+	_walk(dir, delta)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
 	_process_fishing(delta, dir.length() > 0.1 or blocked or build_state != BuildState.NONE)
 	scanner.tick(GameClock.scaled(delta), world)
@@ -332,13 +325,43 @@ func _process_in_place(delta: float) -> bool:
 	return false
 
 
-## Co-op client: tells the host what is held, as far as it moves the colonist or its pick. The host does the rest.
-func _hold_on_host() -> void:
-	var in_menu := build_state == BuildState.MENU  # there the movement keys move the focus
-	var direction := Vector2.ZERO if in_menu else _input_frame.direction
-	var aim := Vector2.ZERO if in_menu else _input_frame.aim
-	var keys := HELD_KEYS if build_state == BuildState.NONE else (["slow"] as Array[String])
+func _face(dir: Vector2, aim: Vector2) -> void:
+	if dir.length() > 0.1:
+		facing = _snap_facing(dir)
+	if aim.length() > 0.1:
+		facing = _snap_facing(aim)  # aiming wins over walking, so you can strafe
+
+
+## One step of walking towards `dir`. A co-op client takes the same step ahead of the host, so both must use this.
+func _walk(dir: Vector2, delta: float) -> void:
+	var speed := SLOW_SPEED if _input_frame.held.has("slow") else walk_speed()
+	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
+	var before := global_position
+	move_and_slide()
+	var moved := global_position.distance_to(before)
+	if world and moved > 0.5:
+		_steps.walk(moved, world.gen.region_at(world.cell_of(global_position)))
+
+
+## Co-op client: tells the host what is held, as far as it moves the colonist or its pick, and walks without waiting for
+## the answer. The host does the rest. `has_keys`: no panel or menu has them.
+func _walk_ahead(has_keys: bool, delta: float) -> void:
+	var is_moving := has_keys and build_state != BuildState.MENU  # there the movement keys move the focus
+	var direction := _input_frame.direction if is_moving else Vector2.ZERO
+	var aim := _input_frame.aim if is_moving else Vector2.ZERO
+	var keys: Array[String] = []
+	if has_keys:
+		keys = HELD_KEYS if build_state == BuildState.NONE else (["slow"] as Array[String])
 	world.requests.hold(direction, aim, PlayerInput.to_bits(keys.filter(_input_frame.held.has)))
+	var prediction := world.requests.prediction()
+	if not prediction.can_walk:
+		velocity = Vector2.ZERO
+	elif not GameClock.is_paused():
+		_face(direction, aim)
+		if direction != Vector2.ZERO or velocity != Vector2.ZERO:  # at rest a correction may cross a corner; don't push it back
+			_walk(direction, delta)
+	target_cell = world.cell_of(global_position + facing * REACH)
+	prediction.note(self, direction != Vector2.ZERO or aim != Vector2.ZERO)
 
 
 ## True while the pickaxe is out: mining a deposit (not collecting water).

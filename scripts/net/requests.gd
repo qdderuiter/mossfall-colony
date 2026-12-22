@@ -93,6 +93,11 @@ func hold(direction: Vector2, aim: Vector2, held: int) -> void:
 	_session.movers.hold(direction, aim, held)
 
 
+## Client: keeps its own colonist, which walks ahead, to where the host has it.
+func prediction() -> Prediction:
+	return _session.movers.prediction
+
+
 ## Client: how a request names settler `s`.
 func settler_id(s: Settler) -> int:
 	return _session.movers.id_of(s)

@@ -122,7 +122,7 @@ func _something_open() -> bool:
 		return true
 	for p in get_tree().get_nodes_in_group("players"):
 		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open \
-				or (p.player_index == 1 and (p.is_sitting() or (p.is_sleeping() and not GameClock.is_paused()))):  # Esc gets player 1 up (a paused sleeper gets the menu); another player's seat or bed is not theirs
+				or (p.player_index == 1 and (p.is_sitting() or p.is_sleeping()) and not GameClock.is_paused()):  # Esc gets player 1 up (paused, they cannot get up, so they get the menu); another player's seat or bed is not theirs
 			return true
 	var hud: Node = main.hud
 	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible
