@@ -2,7 +2,7 @@ extends "res://tests/features/test_mover_stream.gd"
 ## Online co-op soak (#602): this process hosts the spike's typical colony, a second one joins through a relay that
 ## delays and drops its packets, and a bot plays on each side. Every MARK_SECONDS both sides hash what the client
 ## mirrors, at the same place in the order of the reliable messages, and the hashes must be equal.
-##   godot --headless --max-fps 60 --path . res://tests/net_soak.tscn -- [minutes=60] [rtt=100] [loss=2]
+##   godot --headless --max-fps 60 --path . res://tests/net_soak.tscn -- [minutes=60] [rtt=100] [loss=2] [saplings=4]
 ## Not --fixed-fps: the delay is real time, so the game must run in real time too. Exits 1 when a check fails.
 
 const SCENE := "res://tests/net_soak.tscn"
@@ -16,6 +16,9 @@ const UPKEEP_SECONDS := 30.0
 const METEOR_SECONDS := 300.0
 const ARRIVAL_SECONDS := 420.0
 const RESIDENTS := 8  # over this many, one leaves again, so the colony stays the typical size
+## Kept growing on the map. The typical colony has none, and each costs about 370 B/s (see docs/plan-online-coop.md).
+const SAPLINGS := 4
+const SAPLING_RADIUS := 12  # cells around the spawn cell they are planted in
 const PROGRESS_MARKS := 6  # a progress line once a game minute
 const SHOWN_DIFFERENCES := 8
 const SPARE_STOCK := 40  # of each building material in the client's bag, so its requests can be paid
@@ -111,8 +114,15 @@ class Probe extends Node:
 	var finished := false  # client: the host is done
 	var _kept := {}  # client: mark -> section -> value
 
+	## Every node has had its _process. Between a build and the World's own, the power numbers are still zero.
+	signal frame_ended
+
 	func _init() -> void:
 		name = "Soak"
+		process_priority = 1000  # after the run's nodes
+
+	func _process(_delta: float) -> void:
+		frame_ended.emit()
 
 	@rpc("any_peer", "call_remote", "reliable")
 	func joined() -> void:
@@ -306,7 +316,7 @@ func _start_client(minutes: float) -> String:
 func _play_marks(main: Node, seconds: float) -> void:
 	var world: World = main.world
 	var bot := Bot.new(main, main.coop.player(1), 1)
-	bot.chores = [_host_build, _host_demolish, _host_upgrade, _host_plant, _host_drop, _host_pause]
+	bot.chores = [_host_build, _host_demolish, _host_upgrade, _host_drop, _host_pause]
 	var tick := bot.tick
 	get_tree().physics_frame.connect(tick)
 	var start := GameClock.elapsed
@@ -321,7 +331,7 @@ func _play_marks(main: Node, seconds: float) -> void:
 	var number := 0
 	var next_mark := start + MARK_SECONDS
 	while GameClock.elapsed - start < seconds and OS.is_process_running(_pids.back()) and not multiplayer.get_peers().is_empty():
-		await get_tree().process_frame
+		await _probe.frame_ended
 		if GameClock.elapsed >= next_upkeep:
 			next_upkeep += UPKEEP_SECONDS
 			_upkeep(main)
@@ -347,6 +357,7 @@ func _play_marks(main: Node, seconds: float) -> void:
 	get_tree().physics_frame.disconnect(tick)
 	GameClock.set_speed_index(0)
 	await _settle()
+	await _probe.frame_ended
 	number += 1
 	unanswered[number] = _mark(main, number, true)
 	await _until(func() -> bool: return _probe.answers.has(number) or not OS.is_process_running(_pids.back()))
@@ -364,8 +375,8 @@ func _play_marks(main: Node, seconds: float) -> void:
 		% [played / 60.0, median, _relay.down_dropped, _relay.down_packets, number, MARK_SECONDS, mismatched.size(), mismatched.slice(0, SHOWN_DIFFERENCES)])
 	var worst := _worst(NET_CLIENT.Movers.of(main), theirs)
 	check(worst <= MAX_END_ERROR_PX, "once everything stops, every player, drone, settler and animal is within %.2f px on the client" % worst)
-	var wire_seconds := maxf((_relay.last_down_ms - _relay.first_down_ms) / 1000.0, 1.0)
-	var wire := (_relay.down_bytes + _relay.down_packets * UDP_IP_HEADER_BYTES) / wire_seconds
+	var wire_seconds := _wire_seconds()
+	var wire := _wire_bytes_per_second()
 	check(wire <= MAX_WIRE_BYTES_PER_SECOND,
 		"the host sends the client %.2f kB/s on average over %.0f s (%.2f kB/s without UDP/IP headers, %.1f packets a second), at most %.0f kB/s"
 		% [wire / 1000.0, wire_seconds, _relay.down_bytes / wire_seconds / 1000.0, _relay.down_packets / wire_seconds, MAX_WIRE_BYTES_PER_SECOND / 1000.0])
@@ -376,6 +387,15 @@ func _report(bot: Bot, meteors: int, states: int, round_trips: Array[float]) -> 
 	if not round_trips.is_empty():
 		print("  round trip on the client: %.0f to %.0f ms; client to host: %d of %d packets dropped"
 			% [round_trips.front(), round_trips.back(), _relay.up_dropped, _relay.up_packets])
+
+
+func _wire_seconds() -> float:
+	return maxf((_relay.last_down_ms - _relay.first_down_ms) / 1000.0, 1.0)
+
+
+## Host to client on average since it connected, every packet the host sent with its UDP/IP headers.
+func _wire_bytes_per_second() -> float:
+	return (_relay.down_bytes + _relay.down_packets * UDP_IP_HEADER_BYTES) / _wire_seconds()
 
 
 ## Sends what the streams still have to send, then the mark; returns the host's state at that point.
@@ -403,7 +423,8 @@ func _compare(main: Node, number: int, mine: Dictionary, start: float, mismatche
 	var wrong := own.keys().filter(func(section: String) -> bool: return sums.get(section) != own[section])
 	if wrong.is_empty():
 		if number % PROGRESS_MARKS == 0:
-			print("  mark %d at %.0f s: %s match, %d buildings" % [number, number * MARK_SECONDS, str(own).md5_text().left(8), main.world.buildings.size()])
+			print("  mark %d at %.0f s: %s match, %d buildings, %.2f kB/s so far" % [number, number * MARK_SECONDS, str(own).md5_text().left(8),
+				main.world.buildings.size(), _wire_bytes_per_second() / 1000.0])
 		return
 	mismatched.append(number)
 	printerr("  mark %d at %.0f s (game %.0f s): %s differ" % [number, number * MARK_SECONDS, GameClock.elapsed - start, wrong])
@@ -450,6 +471,18 @@ func _upkeep(main: Node) -> void:
 		guest.inventory.add(item, maxi(0, SPARE_STOCK - guest.inventory.count(item)))
 	while world.colony.settlers.size() > RESIDENTS:
 		world.colony.remove_settler(world.colony.settlers.back())
+	_keep_saplings(world)
+
+
+func _keep_saplings(world: World) -> void:
+	var wanted := int(_args.get("saplings", SAPLINGS))
+	for y in range(-SAPLING_RADIUS, SAPLING_RADIUS):
+		for x in range(-SAPLING_RADIUS, SAPLING_RADIUS):
+			var cell := world.gen.spawn_cell + Vector2i(x, y)
+			if world.forestry.saplings.size() >= wanted:
+				return
+			if not world.forestry.saplings.has(cell) and world.placement_error("crate", cell) == "":
+				world.forestry.plant(cell)
 
 
 func _host_build(bot: Bot) -> void:
@@ -479,14 +512,6 @@ func _host_upgrade(bot: Bot) -> void:
 			world.upgrade_building(b)
 			bot.note("upgrade")
 			return
-
-
-func _host_plant(bot: Bot) -> void:
-	var world: World = bot.main.world
-	var cell := _free_cell_near(world, world.cell_of(bot.me.global_position), [])
-	if cell != Vector2i(-1, -1):
-		world.forestry.plant(cell)
-		bot.note("plant")
 
 
 func _host_drop(bot: Bot) -> void:
