@@ -57,6 +57,15 @@ func _test_creative_mode() -> void:
 	check(log_text.contains("slows nothing") and not log_text.contains("cuts solar"),
 		"Creative: the storm goal's hint claims no solar cut (%s)" % log_text)
 
+	var storm_tip: Dictionary = Tips.TIPS.filter(func(t: Dictionary) -> bool: return t.id == "storm")[0]
+	var tip_text := Tips.text_of(storm_tip)
+	var menu := BuildMenu.new()
+	menu.player = player
+	var plot_text := " ".join(menu._header_rows("garden_plot")[1].map(func(seg: Dictionary) -> String: return seg.text))
+	menu.free()
+	check(not tip_text.contains("dim solar") and not plot_text.contains("pause"),
+		"Creative: neither the storm tip nor the garden plot claims storm harm (%s | %s)" % [tip_text, plot_text])
+
 	main.queue_free()
 	await get_tree().process_frame
 	GameSession.apply_preset(GameRules.DEFAULT_PRESET)

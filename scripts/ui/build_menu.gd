@@ -643,7 +643,7 @@ func _header_rows(id: String) -> Array[Array]:
 		var text := "%d/%d %s" % [line.have, line.need, line.name]
 		first_row.append({"text": text, "font": FONT_INFO, "color": COL_TEXT if line.ok else COL_SHORT, "gap": 10.0, "fit": false, "full_advance": false})
 	rows.append(first_row)
-	var info := String(d.get("info", ""))
+	var info := Buildings.info_of(id)
 	if info != "":
 		rows.append([{"text": info, "font": FONT_INFO, "color": COL_DIM, "gap": 0.0, "fit": true, "full_advance": false}])
 	return rows
