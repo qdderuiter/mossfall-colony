@@ -1,6 +1,7 @@
 class_name ModelIcons
 extends Node
-## Small pictures of the building models for the build menu. Each model is rendered once, at the game's
+## The one source of icons: `icon_for` takes any item or building id, and every place that draws one asks it.
+## Items come from the shared atlas (StatusLamps.item_icon). Each building model is rendered once, at the game's
 ## camera pitch and with the game's sun direction, into a transparent SubViewport and cached as a texture.
 ## A few render per frame so the menu never hitches. Where rendering is unavailable (headless) or the
 ## picture is not ready yet, `icon_for` returns a swatch of the building's colour.
@@ -11,6 +12,9 @@ const WARMUP_FRAMES := 2  # rendered frames before the picture is read back
 const PER_FRAME := 1  # new renders started per frame
 const SWATCH_SIZE := 64
 const SWATCH_RADIUS := 10
+const SLOT_ICON_SHARE := 40.0 / 52.0  # icon width over slot width, the same in the hotbar and inventory bar
+const RIM_ALPHA_CUT := 0.5  # pixels at least this opaque count as the model when the rim is measured
+const DIAGONAL_STEP := 1.41421356  # distance to a diagonal neighbour, in px
 const KEY_ENERGY := WorldLight.SUN_ENERGY
 const FILL_ENERGY := 0.3  # soft light from the opposite side so the shaded faces keep their shape
 const FILL_YAW := 45.0
@@ -23,14 +27,56 @@ var _queue: Array[String] = []
 var _jobs: Array[Dictionary] = []  # {id, viewport, frames}
 
 
-## The icon of a building: its rendered picture, or a colour swatch while that is pending or impossible.
+## The icon of an item or building. A building's is its rendered picture, or a colour swatch while that is
+## pending or impossible.
 func icon_for(id: String) -> Texture2D:
+	if Items.ITEMS.has(id):
+		return StatusLamps.item_icon(id)
 	if _cache.has(id):
 		return _cache[id]
 	if not _can_render():
 		return _swatch(id)
 	request(id)
 	return _swatch(id)
+
+
+## The square an icon fills inside a square `slot`.
+static func icon_rect(slot: Rect2) -> Rect2:
+	return slot.grow(-slot.size.x * (1.0 - SLOT_ICON_SHARE) * 0.5)
+
+
+## Puts the glyphs' dark rim, `radius` px wide, behind everything opaque in an RGBA8 `img`.
+static func add_rim(img: Image, radius: float) -> void:
+	var w := img.get_width()
+	var h := img.get_height()
+	var dist := PackedFloat32Array()  # px from each pixel to the nearest opaque one (two-pass chamfer)
+	dist.resize(w * h)
+	for y in h:
+		for x in w:
+			dist[y * w + x] = 0.0 if img.get_pixel(x, y).a >= RIM_ALPHA_CUT else INF
+	for step: int in [1, -1]:  # forward, then backward
+		for j in h:
+			var y := j if step > 0 else h - 1 - j
+			for i in w:
+				var x := i if step > 0 else w - 1 - i
+				var d := dist[y * w + x]
+				var px := x - step
+				var py := y - step
+				if px >= 0 and px < w:
+					d = minf(d, dist[y * w + px] + 1.0)
+				if py >= 0 and py < h:
+					d = minf(d, dist[py * w + x] + 1.0)
+					if px >= 0 and px < w:
+						d = minf(d, dist[py * w + px] + DIAGONAL_STEP)
+					if x + step >= 0 and x + step < w:
+						d = minf(d, dist[py * w + x + step] + DIAGONAL_STEP)
+				dist[y * w + x] = d
+	var rim := StatusLamps.RIM_COLOR
+	for y in h:
+		for x in w:
+			var cover := clampf(radius + 0.5 - dist[y * w + x], 0.0, 1.0)
+			if cover > 0.0:
+				img.set_pixel(x, y, Color(rim.r, rim.g, rim.b, cover).blend(img.get_pixel(x, y)))
 
 
 ## Queues the render of one building (no-op when done, queued or impossible).
@@ -156,6 +202,11 @@ func _frame(cam: Camera3D, model: Node3D) -> void:
 func _finish(job: Dictionary) -> void:
 	var vp: SubViewport = job.viewport
 	var img := vp.get_texture().get_image()
-	_cache[job.id] = ImageTexture.create_from_image(img) if img != null and not img.is_empty() else _swatch(job.id)
+	if img == null or img.is_empty():
+		_cache[job.id] = _swatch(job.id)
+	else:
+		img.convert(Image.FORMAT_RGBA8)
+		add_rim(img, StatusLamps.ICON_OUTLINE * SIZE * 0.5)  # the same rim as item icons
+		_cache[job.id] = ImageTexture.create_from_image(img)
 	vp.queue_free()
 	_jobs.erase(job)

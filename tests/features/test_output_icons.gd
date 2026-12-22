@@ -111,6 +111,7 @@ func _test_no_icon_unless_running(main: Node) -> void:
 
 func _test_every_recipe_output_has_a_tile() -> void:
 	var tiles := {}
+	var outputs := {}
 	var missing: Array[String] = []
 	for id: String in Recipes.RECIPES:
 		for item: String in Recipes.RECIPES[id]["out"]:
@@ -118,11 +119,12 @@ func _test_every_recipe_output_has_a_tile() -> void:
 			if tile < 0 or not StatusLamps.has_icon_glyph(item):
 				missing.append("%s (%s)" % [item, id])
 			tiles[tile] = true
+			outputs[item] = true
 	check(missing.is_empty(), "every Recipes.RECIPES output has an atlas tile and glyph (missing: %s)" % ", ".join(missing))
-	check(tiles.size() == StatusLamps.icon_items().size(), "each recipe output has its own atlas tile")
+	check(tiles.size() == outputs.size(), "each recipe output has its own atlas tile")
 	var atlas := StatusLamps.icon_atlas_image()
 	check(atlas.get_width() == StatusLamps.ICON_COLUMNS * StatusLamps.ATLAS_TILE_PX
-		and atlas.get_height() == StatusLamps.icon_rows() * StatusLamps.ATLAS_TILE_PX, "the output atlas holds one tile per output")
+		and atlas.get_height() == StatusLamps.icon_rows() * StatusLamps.ATLAS_TILE_PX, "the icon atlas holds one tile per item")
 
 
 func _test_one_extra_batch(main: Node) -> void:
