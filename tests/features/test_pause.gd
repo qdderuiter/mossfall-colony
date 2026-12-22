@@ -9,6 +9,7 @@ const BANNER_FRAMES := 20  # for the clock message to arrive and the HUD to draw
 
 func _run_tests() -> bool:
 	await _test_pause_menu()
+	await _test_rules_line()
 	await _test_pause_banner()
 	await _test_speed_keys()
 	await _test_auto_pause_once_per_event()
@@ -16,6 +17,29 @@ func _run_tests() -> bool:
 	await _test_auto_pause_settings_persist()
 	await _test_shared_time()
 	return true
+
+
+## #380: the rules picked are saved with the world and read back onto the pause menu.
+func _test_rules_line() -> void:
+	print("Rules on the pause menu (#380)")
+	GameSession.set_rules({"id": "cozy", "storm_frequency": 0.3, "map_size": 128})
+	var main := await _fresh_run()
+	SaveSystem.write(1, {"world": main.world.snapshot()})
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)  # only the save still knows the choice
+	GameSession.pending_load = SaveSystem.read(1)
+	main = await _fresh_run()
+	main.pause_menu.open()
+	var line := main.pause_menu.find_child("CardRules", true, false) as Label
+	var text := line.text if line != null else ""
+	check(line != null and line.is_visible_in_tree() and text == "COZY  ·  RES 1.5x  ·  STORMS 0.3x  ·  MAP 128",
+		"the chosen rules are saved with the world and shown on the pause menu (\"%s\")" % text)
+	main.pause_menu.close()
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	SaveSystem.delete(1)
 
 
 ## #596: one check per acceptance box, with a real client on 127.0.0.1.

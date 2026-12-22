@@ -20,6 +20,7 @@ const COLUMN_GAP := 22
 const CARD_WIDTH := 330.0
 const SKY_HEIGHT := 104.0
 const CARD_GAP := 14
+const RULES_FONT := 12  # small enough for the whole rules line to fit the card
 const VERSION_FONT := 14  # same small size as the main menu version
 const VERSION_MARGIN := 40.0
 const REPLAY_SECONDS := 6.0  # long enough to read a full tip
@@ -298,7 +299,7 @@ func _show_settings(start_tab := 0) -> void:
 	_focus_later(_settings_panel.tab_buttons[_settings_panel.tab_index])
 
 
-## The colony card: the day and clock, a sky strip and four numbers. Hidden without a run.
+## The colony card: the day and clock, a sky strip, four numbers and the world's rules. Hidden without a run.
 func _build_card() -> void:
 	for c in _card.get_children():
 		_card.remove_child(c)
@@ -353,8 +354,18 @@ func _build_card() -> void:
 		supply += b.power_output()
 		demand += b.power_use()
 	box.add_child(_stat_row("Power", "%d / %d" % [roundi(supply), roundi(demand)], MenuTheme.BADGE_COLORS[1]))
+	var rules := MenuTheme.label(_rules_line(GameSession.rules), RULES_FONT, MenuTheme.TEAL, 1)
+	rules.name = "CardRules"
+	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(rules)
 	_add_button("WORK", _open_work, box)
 	_card.add_child(box)
+
+
+## The preset's name with the values picked, since the sliders can move off the preset (#380).
+func _rules_line(rules: Dictionary) -> String:
+	return "%s  ·  RES %.1fx  ·  STORMS %.1fx  ·  MAP %d" % [
+		str(rules["label"]).to_upper(), float(rules["resource_richness"]), float(rules["storm_frequency"]), int(rules["map_size"])]
 
 
 func _show_colony_editor() -> void:
