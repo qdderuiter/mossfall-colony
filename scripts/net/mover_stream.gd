@@ -70,6 +70,17 @@ func reset() -> void:
 	_shown.clear()
 
 
+## Host: the stream id `mover` was last sent under, 0 when it never was.
+func id_of(mover: Object) -> int:
+	return _ids.get(mover.get_instance_id(), 0)
+
+
+## Client: this side's copy of the host's mover `id`, null when it has none.
+func copy_of(id: int) -> Object:
+	var shown: Shown = _shown.get(id)
+	return shown.mover if shown != null and is_instance_valid(shown.mover) else null
+
+
 func _process(delta: float) -> void:
 	var main := _session.followed_run()
 	if main == null:

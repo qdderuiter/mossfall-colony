@@ -163,6 +163,9 @@ func drop_job() -> void:
 func release_haul() -> void:
 	if haul.is_empty():
 		return
+	if world.mirror_mode:  # the claim is the host's
+		haul = {}
+		return
 	if cargo.is_empty():  # not picked up yet: the units are still claimed at the source
 		world.logistics.release_source(haul)
 	world.logistics.release_dest(haul)
@@ -181,9 +184,9 @@ func set_job(id: String) -> void:
 
 ## Puts what the hauler holds back into the colony's stores, so no item is lost.
 func return_cargo() -> void:
-	if not cargo.is_empty():
+	if not cargo.is_empty() and not world.mirror_mode:  # a client's copy leaves that to the host
 		world.give_items({cargo.item: cargo.count})
-		cargo = {}
+	cargo = {}
 
 
 ## Does the settler stand within one cell of the building's footprint?
@@ -298,6 +301,42 @@ func to_save() -> Dictionary:
 		"job": job_id, "cargo": cargo.duplicate(), "route": [haul_from.x, haul_from.y, haul_to.x, haul_to.y],
 		"wish": wish, "wish_day": wish_day, "wish_until": wish_until, "wishes_used": wishes_used.duplicate(),
 		"wish_mood": wish_mood, "wish_mood_until": wish_mood_until}
+
+
+## What a co-op client shows of this settler: `to_save` without what the mover stream carries (home and colours), and
+## what it is doing now. The visitor in the yard has only who it is.
+func to_mirror() -> Dictionary:
+	if visitor:
+		return {"name": settler_name, "traits": traits.duplicate(), "like": like}
+	var out := to_save()
+	for key: String in ["home", "suit", "accent"]:
+		out.erase(key)
+	out["traits"] = traits.duplicate()
+	out["job_cell"] = job.cell if job != null and is_instance_valid(job) else NO_CELL
+	out["haul_item"] = haul.get("item", "")
+	out["prospect"] = prospect
+	out["gathering"] = _gathering
+	out["social_mood_until"] = social_mood_until
+	return out
+
+
+## Takes over the host's `to_mirror`.
+func from_mirror(d: Dictionary) -> void:
+	settler_name = d.name
+	traits.assign(d.traits)
+	like = d.like
+	if not d.has("job"):  # the visitor
+		return
+	hungry = d.hungry
+	festival_attended = d.festival_attended
+	festival_mood_until = d.festival_mood_until
+	load_job(d)
+	load_wish(d)
+	job = world.building_at(d.job_cell)
+	haul = {} if d.haul_item == "" else {"item": d.haul_item}
+	prospect = d.prospect
+	_gathering = d.gathering
+	social_mood_until = d.social_mood_until
 
 
 ## Restores the wish board state from `to_save` data; an old save has none, so nobody has a wish yet.

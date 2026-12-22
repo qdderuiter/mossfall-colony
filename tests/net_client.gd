@@ -5,7 +5,8 @@ extends Node
 ## While `out` exists, a file `<out>.ask` is answered in `<out>.reply`: "movers" with what moves here
 ## (tests/features/test_mover_stream.gd), "built" and "meddle" with what is built and what time it is
 ## (tests/features/test_building_stream.gd), "world" with the map and what lies on it
-## (tests/features/test_world_events.gd).
+## (tests/features/test_world_events.gd), "sections" with the records and toasts and "open_stats" after opening the
+## statistics panel (tests/features/test_section_stream.gd).
 
 const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
@@ -80,6 +81,44 @@ class Map:
 		return {"snapshot": world.snapshot(), "drops": drops, "falling": world.falling_meteor(), "bags": bags}
 
 
+## The records of a run; the test asks the host's and the client's the same way.
+class Sections:
+	## {players: index -> bag, gear, hotbar and bot, goals, daily, letters, colony: to_save() with the settlers by name,
+	## activities: name -> what a settler card says, seen, fish, prospected, stats}.
+	static func of(main: Node) -> Dictionary:
+		var world: World = main.world
+		var players := {}
+		for p: Player in main.coop.players():
+			var kit := p.to_save()
+			for key: String in ["x", "y", "facing", "character", "name"]:
+				kit.erase(key)
+			for key: String in ["x", "y", "hold"]:
+				(kit.buddy as Dictionary).erase(key)
+			players[p.player_index] = kit
+		var colony := world.colony.to_save()
+		(colony.settlers as Array).sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.name < b.name)
+		var activities := {}
+		for s: Settler in world.colony.settlers:
+			activities[s.settler_name] = s.activity_text()
+		var seen := world.seen_items.keys()
+		seen.sort()
+		var fish := world.caught_fish.keys()
+		fish.sort()
+		return {"players": players, "goals": main.goals.to_save(), "daily": world.daily.to_save(),
+			"letters": world.letters.to_save(), "colony": colony, "activities": activities, "seen": seen, "fish": fish,
+			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save()}
+
+	## Everything that puts a toast on the screen of the run of `main`, appended to `log` as it happens.
+	static func note_toasts(main: Node, log: Array) -> void:
+		var world: World = main.world
+		main.goals.goal_done.connect(func(g: Dictionary, _reward: Dictionary) -> void: log.append("goal " + str(g.id)))
+		main.goals.medal_earned.connect(func(m: Dictionary) -> void: log.append("medal " + str(m.id)))
+		world.colony.visitor_arrived.connect(func(s: Settler) -> void: log.append("arrival " + s.settler_name))
+		world.colony.visitor_asked.connect(func(s: Settler) -> void: log.append("still waiting " + s.settler_name))
+		world.item_picked_up.connect(func(p: Player, item: String, count: int) -> void:
+			log.append("pickup %d %s %d" % [p.player_index, item, count]))
+
+
 ## A client that can lie about itself and freeze while it loads.
 class FakeClient extends NetSession:
 	var fake_info := {}
@@ -107,11 +146,14 @@ class Driver extends Node:
 	var ended := ""  # why the session closed
 	var updates: Array = []  # this side's networks after each update of the building stream
 	var times: Array = []  # [unix seconds, GameClock.elapsed] each frame
+	var toasts: Array = []
 
 	func _ready() -> void:
 		get_tree().root.add_child.call_deferred(session)
 		await session.ready
-		session.joined.connect(func() -> void: joined = true)
+		session.joined.connect(func() -> void:
+			joined = true
+			Sections.note_toasts(get_tree().current_scene, toasts))
 		session.closed.connect(func(reason: String) -> void: ended = reason)
 		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
 		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
@@ -165,12 +207,17 @@ class Driver extends Node:
 			GameClock.set_speed_override(4.0, 2)
 			GameClock.pause_for_event("Mine")
 			GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "", "Mine")
+		if question == "open_stats":
+			main.hud.stats_panel.toggle()
 		var reply: Dictionary
 		match question:
 			"movers":
 				reply = Movers.of(main)
 			"world":
 				reply = Map.of(main)
+			"sections", "open_stats":
+				reply = Sections.of(main)
+				reply["toasts"] = toasts
 			_:
 				reply = {"buildings": Built.of(main.world), "updates": updates, "times": times,
 					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason]}

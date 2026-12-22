@@ -85,7 +85,6 @@ func _test_pickup(main: Node) -> void:
 	var same_pop: bool = mine.drops.size() == 1 and theirs.drops.size() == 1 \
 		and theirs.drops[0].slice(0, 4) == mine.drops[0].slice(0, 4)
 	var carried := _sum(mine.bags)
-	var client_carried := _sum(theirs.bags)
 	GameClock.set_speed_index(1)
 	for i in FPS:  # past the pop arc, with nobody in reach
 		await _frame()
@@ -97,7 +96,7 @@ func _test_pickup(main: Node) -> void:
 	theirs = await _stopped_world()
 	mine = NET_CLIENT.Map.of(main)
 	check(same_pop and mine.drops.is_empty() and theirs.drops.is_empty() and _sum(mine.bags) == carried + 1
-		and _sum(theirs.bags) == client_carried,
+		and theirs.bags == mine.bags,  # the host's bags reach the client (#594), and the client collects nothing
 		"a pickup shows on both screens with the host's pop direction and goes to one player only (host bags %s, client %s)" % [mine.bags, theirs.bags])
 
 

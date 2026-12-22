@@ -7,6 +7,8 @@ extends Node
 
 ## A sample was pushed (the panel redraws).
 signal sampled
+## The statistics panel was opened; a co-op client then asks the host for the numbers.
+signal wanted
 
 const HOURS_KEPT := 72  # three game days of samples
 const HOURS_PER_DAY := 24

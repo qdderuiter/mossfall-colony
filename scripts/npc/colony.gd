@@ -300,13 +300,30 @@ func to_save() -> Dictionary:
 	var list: Array[Dictionary] = []
 	for s in settlers:
 		list.append(s.to_save())
-	var d := {"arrivals": arrivals, "signal_sent": signal_sent, "arrival_day": _arrival_day,
-		"next_arrival_day": _next_arrival_day, "meal_day": _meal_day, "settlers": list,
-		"festival": festivals.to_save(), "auto_jobs": auto_jobs}
+	var d := counters_to_save()
+	d["settlers"] = list
 	if visitor != null:
 		d["visitor"] = {"name": visitor.settler_name, "suit": visitor.suit_color.to_html(false),
 			"accent": visitor.accent_color.to_html(false), "traits": visitor.traits, "like": visitor.like}
 	return d
+
+
+## What `to_save` holds besides the settlers and the visitor.
+func counters_to_save() -> Dictionary:
+	return {"arrivals": arrivals, "signal_sent": signal_sent, "arrival_day": _arrival_day,
+		"next_arrival_day": _next_arrival_day, "meal_day": _meal_day, "festival": festivals.to_save(),
+		"auto_jobs": auto_jobs}
+
+
+## Restores `counters_to_save` data; an old save lacks some.
+func load_counters(d: Dictionary) -> void:
+	arrivals = int(d.get("arrivals", 0))
+	signal_sent = bool(d.get("signal_sent", false))
+	_arrival_day = int(d.get("arrival_day", 0))
+	_next_arrival_day = int(d.get("next_arrival_day", FIRST_ARRIVAL_DAY))
+	_meal_day = int(d.get("meal_day", 0))
+	auto_jobs = bool(d.get("auto_jobs", not d.has("settlers")))  # an old save keeps its technicians
+	festivals.from_save(d.get("festival", {}))
 
 
 ## Replaces the settlers with the saved ones; each moves into the habitat at its home cell and sleeps there.
@@ -317,13 +334,7 @@ func from_save(d: Dictionary) -> void:
 	if visitor != null:
 		visitor.queue_free()
 		visitor = null
-	arrivals = int(d.get("arrivals", 0))
-	signal_sent = bool(d.get("signal_sent", false))
-	_arrival_day = int(d.get("arrival_day", 0))
-	_next_arrival_day = int(d.get("next_arrival_day", FIRST_ARRIVAL_DAY))
-	_meal_day = int(d.get("meal_day", 0))
-	auto_jobs = bool(d.get("auto_jobs", not d.has("settlers")))  # an old save keeps its technicians
-	festivals.from_save(d.get("festival", {}))
+	load_counters(d)
 	for sd: Dictionary in d.get("settlers", []):
 		var home := world.building_at(Vector2i(int(sd.home[0]), int(sd.home[1])))
 		if not home is Habitat:
