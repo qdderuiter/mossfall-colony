@@ -46,6 +46,7 @@ const HOURS_PER_DAY := 24.0
 const MID_HOUR := 0.5  # game hours into an hour where `water_between` asks whether it rained
 const SEASON_PICK_STEPS := 10000  # resolution of the seasonal weighted pick
 const WIND_LEVELS := 1000  # distinct wind values an hour can take before they are scaled to 0..1
+const SEARCH_DAYS := 40  # how far ahead a skip looks; every event comes round within 2 * cycle days
 
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
 static var world_seed := 0
@@ -167,6 +168,28 @@ static func _strengths_at(seed_value: int, hours: float) -> Dictionary:
 	_strengths_seed = seed_value
 	_strengths_seasons = GameSettings.seasons
 	return out
+
+
+## The first absolute hour from `from` on at which event `id` is at full strength, -1 if none is near.
+static func next_full_hour(seed_value: int, id: String, from: float) -> float:
+	if intensity(seed_value, id, from) >= 1.0:
+		return from
+	var today := int(floorf(from / HOURS_PER_DAY)) + 1
+	for day in range(maxi(1, today - _reach_days(id)), today + SEARCH_DAYS):
+		if is_on_day(seed_value, id, day) and start_hour(id, day) + RAMP_HOURS >= from:
+			return start_hour(id, day) + RAMP_HOURS
+	return -1.0
+
+
+## The first absolute hour from `from` on with no event at all, then or half an hour later; -1 if none is near.
+static func next_calm_hour(seed_value: int, from: float) -> float:
+	var hours := from
+	while hours < from + SEARCH_DAYS * HOURS_PER_DAY:
+		# Half an hour on too: an event has no strength yet at the very moment it starts.
+		if active_ids(seed_value, hours).is_empty() and active_ids(seed_value, hours + MID_HOUR).is_empty():
+			return hours
+		hours = floorf(hours) + 1.0
+	return -1.0
 
 
 ## Ids of the events that are on at absolute hour `hours`.
