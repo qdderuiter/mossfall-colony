@@ -19,6 +19,7 @@ const TOO_FAR := "Too far away"
 const NO_ROUTE_END := "They can't haul to or from there"
 
 var _world: World  # client: the world whose panels ask through this node
+var _spent_strokes := {}  # host: player index -> true, its held stroke ran out of materials until the next press
 ## Act -> [the host's method for it, the types of the arguments after the player].
 var _handlers := {
 	Act.ACCEPT_VISITOR: [_accept_visitor, []],
@@ -67,6 +68,7 @@ func reset() -> void:
 	if is_instance_valid(_world):
 		_world.requests = null
 	_world = null
+	_spent_strokes.clear()
 
 
 ## Client: asks the host to do `act` for `player`, or for this side's own colonist when it is about the whole colony.
@@ -363,6 +365,7 @@ func _is_on_menu(id: String, rot: int) -> bool:
 ## `cell` is where the cursor was, `from` the structure a cable starts at. The placement rule and the cost are
 ## checked by `Player.place_here`, as for the host's own ghost.
 func _place(player: Player, id: String, cell: Vector2i, rot: int, from: Vector2i) -> void:
+	_spent_strokes.erase(player.player_index)  # a press starts a new stroke
 	if not _is_on_menu(id, rot) or not _is_in_build_range(player, cell):
 		return
 	var world := player.world
@@ -374,10 +377,13 @@ func _place(player: Player, id: String, cell: Vector2i, rot: int, from: Vector2i
 		player.place_for_client(id, cell, rot, from)
 
 
-## A stroke held from cell `from` to `cell`; `Player.drag_for_client` checks its length, the rule and the cost.
+## A stroke held from cell `from` to `cell`; `Player.drag_for_client` checks its length, the rule and the cost. The
+## client does not know when its stroke has run out, so what it still sends is dropped without another message.
 func _place_row(player: Player, id: String, cell: Vector2i, rot: int, from: Vector2i) -> void:
-	if _is_on_menu(id, rot) and _is_in_build_range(player, cell):
-		player.drag_for_client(id, cell, rot, from)
+	if _spent_strokes.has(player.player_index) or not _is_on_menu(id, rot):
+		return
+	if _is_in_build_range(player, cell) and _is_in_build_range(player, from) and player.drag_for_client(id, cell, rot, from):
+		_spent_strokes[player.player_index] = true
 
 
 ## `bits`: the keys pressed at the building on `cell`, as PlayerInput.to_bits.

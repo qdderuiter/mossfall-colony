@@ -126,6 +126,7 @@ class Panels:
 	const SEAT := 2
 	const NO_ACT := 999
 	const TAP_SECONDS := 0.1
+	const DRAG_CELLS := 4  # cursor moves of a "drag", one cell down each
 	const LIE_PX := 2000.0  # how far this side moves its own copy of the colonist, and how hard it says it walks
 
 	## `what` is an act and its arguments, separated by spaces.
@@ -203,6 +204,17 @@ class Panels:
 				await main.get_tree().physics_frame
 				await main.get_tree().physics_frame  # the first one is the frame that takes the press
 				_press_mouse(me, cell + Vector2i.DOWN, false)
+			"drag":  # pressed on `cell`, then moved down a cell per physics frame
+				_press_mouse(me, cell, true)
+				await main.get_tree().physics_frame
+				for i in DRAG_CELLS:
+					await main.get_tree().physics_frame
+					_press_mouse(me, cell + Vector2i.DOWN * (i + 1), false)
+			"row":  # a stroke request from the cell in the last two words to the one before them
+				var to := Vector2i(int(words[-4]), int(words[-3]))
+				world.requests.ask(Requests.Act.PLACE_ROW, ["crate", to, 0, cell], me)
+			"settler_card":
+				main.hud.show_settler(world.colony.settlers[0])
 			"card":  # the mouse over that card of the build dock
 				me.menu.focus = me.menu.card_ids().find(words[1])
 			"swatch":
@@ -222,7 +234,8 @@ class Panels:
 		var me: Player = main.coop.player(SEAT)
 		return {"dock": me.menu.visible, "placing": me.placing_id, "ghost": (main.views._players[me].ghost as BuildGhost).visible,
 			"ghost_error": me.ghost_error(), "recipes": me.panel_machine.cell if me.panel_machine != null else Player.NO_CELL,
-			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell}
+			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
+			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open()}
 
 	static func _key(action: String, down: bool) -> void:
 		if action.contains("_aim_"):  # only a stick has these, no key

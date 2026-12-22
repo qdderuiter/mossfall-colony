@@ -1380,13 +1380,17 @@ func place_for_client(id: String, cell: Vector2i, rot: int, from: Vector2i) -> v
 	_forget_client_placing()
 
 
-## Host: a co-op client's held stroke moved from cell `from` to `cell`; see `_stroke_step`.
-func drag_for_client(id: String, cell: Vector2i, rot: int, from: Vector2i) -> void:
+## Host: a co-op client's held stroke moved from cell `from` to `cell`; see `_stroke_step`. True when it ran out of
+## materials, which ends the stroke.
+func drag_for_client(id: String, cell: Vector2i, rot: int, from: Vector2i) -> bool:
 	placing_id = id
 	placing_rot = rot
 	_drag_cell = from
+	_stroke_open = true
 	_stroke_step(cell)
+	var ran_out := not _stroke_open
 	_forget_client_placing()
+	return ran_out
 
 
 func _forget_client_placing() -> void:
@@ -1799,6 +1803,7 @@ func trigger_scan() -> bool:
 ## Co-op client: draws the pulse the host has just fired for this player.
 func show_scan() -> void:
 	scanner.cooldown_left = 0.0  # the host has checked its own
+	scanner.upgrade(inventory)  # a lens the host has just fitted is still in this bag, its record comes later
 	scanner.pulse(world, world.cell_of(global_position), null, global_position)
 	_scan_ping.play_pulse()
 
