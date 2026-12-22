@@ -2,14 +2,17 @@ extends Building
 ## Storage crate. Use takes everything out; the load key puts everything carried in.
 ## Drone settings: up to MAX_FILTERS items drones may bring here (none = anything), a delivery
 ## priority and an optional request slot. The player can always put anything in by hand.
+## Label: the crate shows the icon of `label`, or of its first filter item while no label was picked.
 
 const MAX_FILTERS := 4
 const NEARLY_FULL_RATIO := 0.8  # at least 80% of slots used warns before drones stall (silo: 20/24, crate: 13/16)
+const NO_LABEL := "none"  # picked label that hides the icon of a filtered crate
 const QUICK_STACK_RANGE := 3  # cells from player to a crate or silo
 const QUICK_STACK_HINT_KEY := "T"  # player 1's quick-stack key in HUD hints; bound as "quick_stack" in input_setup.gd
 
 var filters: Array[String] = []  # item ids drones bring here, empty = anything
 var priority := PRIORITY_NORMAL
+var label := ""  # "" follows the first filter item, else an item id or NO_LABEL
 
 
 func _on_setup() -> void:
@@ -75,8 +78,34 @@ static func quick_stack_nearby(player: Player, max_range: int = QUICK_STACK_RANG
 	return moved
 
 
+## The item whose icon the crate shows, or "" for none.
+func shown_label() -> String:
+	if label == NO_LABEL:
+		return ""
+	if label != "":
+		return label
+	return "" if filters.is_empty() else filters[0]
+
+
+## Steps the label: no pick, each filtered or stored item, then (only when filtered) no icon.
+func cycle_label() -> String:
+	var options: Array[String] = [""]
+	for item in filters:
+		options.append(item)
+	for s in storage.slots:
+		if s != null and not options.has(str(s.id)):
+			options.append(str(s.id))
+	if not filters.is_empty():
+		options.append(NO_LABEL)  # without a filter, no pick already shows no icon
+	if options.size() == 1 and label == "":
+		return "Store an item first, then pick its label"
+	label = options[(options.find(label) + 1) % options.size()]
+	var shown := shown_label()
+	return "Label: " + (Items.item_name(shown) if shown != "" else "no icon")
+
+
 func _save_fields() -> Dictionary:
-	return {"filters": filters.duplicate(), "priority": priority}
+	return {"filters": filters.duplicate(), "priority": priority, "label": label}
 
 
 func _load_fields(d: Dictionary) -> void:
@@ -88,6 +117,8 @@ func _load_fields(d: Dictionary) -> void:
 	if legacy != "" and filters.is_empty():
 		filters.append(legacy)
 	priority = clampi(int(d.get("priority", PRIORITY_NORMAL)), PRIORITY_LOW, PRIORITY_HIGH)
+	var saved_label := str(d.get("label", ""))
+	label = saved_label if saved_label == NO_LABEL or Items.ITEMS.has(saved_label) else ""
 
 
 func is_storage() -> bool:

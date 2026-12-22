@@ -7,12 +7,13 @@ const GEAR_LABEL_Y := 0.4  # text baselines inside a gear slot, as a share of it
 const GEAR_BADGE_Y := 0.8
 const GEAR_LABEL_ALPHA := 0.65  # the slot's name is quieter than its tier
 const GEAR_EMPTY_ALPHA := 0.45  # tier badge of a slot with nothing upgraded
+const SLOT_ICON_LIFT := 3.0  # px an inventory icon sits above centre, clear of the stack count
 const TAG_PAD_X := 8.0  # px of pill on each side of a tag's text (see _tag_box)
 const HEAD_M := 2.0  # height above the ground (m) where a settler's tag floats
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
-const DEPOSIT_ICON_SIZE := Vector2(32.0, 28.0)  # px, the 8:7 shape of the deposit crops from _icon_for
+const DEPOSIT_ICON_SIZE := Vector2(32.0, 32.0)  # px, square like every shared item icon
 const DEPOSIT_ICON_GAP := 5.0
 const TAG_COSTS_PER_ROW := 2  # cost items side by side in a ghost tag; more wrap, so the tag stays narrow
 const TAG_ROW_GAP := 2.0  # px between the rows of a tag
@@ -56,7 +57,7 @@ const SPEED_CHIP_GAP := 8.0
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
-const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, Q/E group, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row of crates, poles, solar panels, lamps or planters\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nT  quick-stack matching items into crates and silos within 3 cells\nMachines: use with nothing to take picks a recipe\n"
+const HELP_HEAD := "WASD  move\nShift  walk slowly, so wild animals stay\nSpace / E  mine, collect, use\nV  scanner pulse (with a crafted scanner)\nB  build dock  (arrows or mouse choose, Q/E group, 1-9 pick the nth card, Space or click place, keep placing, Esc leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\nCtrl+1-5  place a recent building again\nHold Space or the mouse and move: place a row of crates, poles, solar panels, lamps or planters\nHold C at the shore and release to cast a fishing line; C or Space reels in\nU or Ctrl+Z  undo the last build or removal\nZ  zones (veins, springs, fertile, sunny)\nL  colony log (goals and hints)\nClick gear in the inventory bar to wear it\nG  colony stats (production, power)\nN  always show names\nR  rotate     X  remove\nEsc  cancel, or the pause menu (save, load, quit)\nF5  quick save     F9  quick load\nThe menu does not pause the game\nF  load a machine, crate or burner\nT  quick-stack matching items into crates and silos within 3 cells    Shift+Q  crate icon\nMachines: use with nothing to take picks a recipe\n"
 const HELP_TAIL := "P  pause\nF11  fullscreen     H  close this help"
 
 var players: Array[Player] = []
@@ -812,30 +813,6 @@ func _glass(radius: int, alpha: float, border := Color(0.55, 0.85, 0.95, 0.25)) 
 	return sb
 
 
-## Icon for an item: the matching rendered deposit or tree, cropped from its sheet.
-var _icons := {}
-func _icon_for(id: String) -> Texture2D:
-	if _icons.has(id):
-		return _icons[id]
-	var tex: Texture2D = null
-	for t in Items.DEPOSITS:
-		if Items.DEPOSITS[t].item != id:
-			continue
-		var at := AtlasTexture.new()
-		if Items.is_tree(t):
-			at.atlas = World.TREE_SHEET
-			var col := Items.TREE_SHEET.find(t)
-			at.region = Rect2(col * World.TREE_CELL.x + 64, 300, 320, 300)  # the trunk and lower crown
-		else:
-			at.atlas = World.DEPOSIT_SHEET
-			var col := Items.DEPOSIT_SHEET.find(t)
-			at.region = Rect2(col * World.DEPOSIT_CELL.x + 64, 192, 320, 280)
-		tex = at
-		break
-	_icons[id] = tex
-	return tex
-
-
 func _draw_panel() -> void:
 	var view := _panel.get_viewport_rect().size
 	var font := ThemeDB.fallback_font
@@ -862,16 +839,11 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 		_draw_slot(r, p.accent_color, s != null)
 		if s == null:
 			continue
-		var icon := _icon_for(s.id)
-		if icon:
-			var isz := icon.get_size()
-			var k: float = min((r.size.x - 10) / isz.x, (r.size.y - 12) / isz.y)
-			var dsz: Vector2 = isz * k
-			_panel.draw_texture_rect(icon, Rect2(r.get_center() - dsz / 2.0 + Vector2(0, -3), dsz), false)
-		elif s.id == Scanner.ITEM:
-			ScannerHud.draw_slot_icon(_panel, r.get_center() + Vector2(0, -4), p.scanner.upgraded, p.scanner.cooldown_left / Scanner.COOLDOWN)
-		else:
-			_draw_item_glyph(s.id, r.get_center() + Vector2(0, -4))
+		var icon_at := ModelIcons.icon_rect(r)
+		icon_at.position.y -= SLOT_ICON_LIFT
+		_panel.draw_texture_rect(icons.icon_for(s.id), icon_at, false)
+		if s.id == Scanner.ITEM:
+			ScannerHud.draw_slot_overlay(_panel, icon_at.get_center(), p.scanner.upgraded, p.scanner.cooldown_left / Scanner.COOLDOWN)
 		_panel.draw_string_outline(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
 			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14, 4, Color(0, 0, 0, 0.8))
 		_panel.draw_string(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
@@ -1002,28 +974,6 @@ func _paint_toast(text: String, at: Vector2, accent: Color, fade: float) -> void
 	for line in text.split("\n"):
 		_panel.draw_string(font, Vector2(r.position.x + TOAST_PAD.x, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT, Color(MenuTheme.TEXT, fade))
 		y += TOAST_LINE
-
-
-## Items with no deposit art (water, crafted plates) get a small drawn glyph.
-func _draw_item_glyph(id: String, c: Vector2) -> void:
-	var col := Items.item_color(id)
-	if id == "water":
-		var pts := PackedVector2Array()
-		for k in 20:
-			var a := k * TAU / 20.0
-			pts.append(c + Vector2(cos(a) * 10, sin(a) * 10 + 3))
-		pts[15] = c + Vector2(0, -15)  # the drop's tip
-		_panel.draw_colored_polygon(pts, col)
-		_panel.draw_circle(c + Vector2(-3, 2), 3, Color(1, 1, 1, 0.5))
-	else:
-		var plate := StyleBoxFlat.new()
-		plate.bg_color = col
-		plate.set_corner_radius_all(3)
-		plate.border_color = col.darkened(0.4)
-		plate.set_border_width_all(1)
-		plate.anti_aliasing = true
-		_panel.draw_style_box(plate, Rect2(c - Vector2(14, 9), Vector2(28, 18)))
-		_panel.draw_rect(Rect2(c - Vector2(11, 6), Vector2(22, 2)), Color(1, 1, 1, 0.45))
 
 
 const KEYCAP_CHIP_OFFSET := Vector2(44.0, 48.0)  # dock compact prompt chip bottom-right of footprint (#495)
@@ -1434,7 +1384,7 @@ func _paint_part_row(font: Font, font_size: int, row: Array[Dictionary], at: Vec
 			x += _part_lead_width(font, font_size, c)
 		if c.has("icon"):
 			var icon_at := Vector2(x, at.y + (row_h - DEPOSIT_ICON_SIZE.y) * 0.5)
-			_panel.draw_texture_rect(_icon_for(str(c.icon)), Rect2(icon_at, DEPOSIT_ICON_SIZE), false, Color(1.0, 1.0, 1.0, alpha))
+			_panel.draw_texture_rect(icons.icon_for(str(c.icon)), Rect2(icon_at, DEPOSIT_ICON_SIZE), false, Color(1.0, 1.0, 1.0, alpha))
 			x += _part_icon_width(c)
 		if str(c.text) != "":
 			_panel.draw_string(font, Vector2(x, baseline), str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(c.color, alpha))

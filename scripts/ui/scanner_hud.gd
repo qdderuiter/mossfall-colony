@@ -1,7 +1,7 @@
 class_name ScannerHud
 extends RefCounted
 ## Draws the scanner's 2D HUD elements: 20 s floating deposit icons over revealed finds, a faint
-## directional arrow around the player toward the nearest unseen mineral, and the inventory slot glyph.
+## directional arrow around the player toward the nearest unseen mineral, and the inventory slot overlay.
 
 const PING_HEIGHT_M := 1.45  # world height (m) above ground where each deposit ping icon floats
 const SCREEN_MARGIN := 24.0  # px margin inside the viewport within which ping icons are drawn
@@ -51,22 +51,10 @@ const ARROW_CYAN_TINT := Color(0.45, 0.96, 0.92)  # calm cyan blended into miner
 const ARROW_TINT_MIX := 0.40  # share of ARROW_CYAN_TINT mixed into the mineral colour
 const MIN_DIR_SQ := 0.001  # minimum squared vector length before normalizing
 
-const SLOT_BODY_COLOR := Color(0.20, 0.30, 0.36)  # inventory icon housing colour
-const SLOT_SCREEN_BG := Color(0.08, 0.22, 0.25)  # inventory icon screen background
 const SLOT_TRIM_BASE := Color(0.32, 0.90, 0.85)  # base scanner cyan trim
 const SLOT_TRIM_LENS := Color(0.55, 0.92, 1.00)  # upgraded focus-lens sky-blue trim
 const SLOT_LENS_GEM := Color(0.68, 0.90, 1.00)  # lens gem dot colour
-const SLOT_PING_DOT := Color(0.88, 1.00, 0.98)  # centre dot on the mini sonar screen
-const SLOT_BOX_HALF := 10.0  # half-width (px) of the 20x20 slot device body
-const SLOT_BOX_TOP := 8.0  # top offset (px) above slot icon centre
-const SLOT_CORNER_R := 4  # corner radius (px) of the slot device body
-const SLOT_SCREEN_RECT := Rect2(-7.0, -5.0, 14.0, 9.0)  # sonar screen rect relative to icon centre
-const SLOT_PRONG_BASE := Vector2(6.0, -7.0)  # sensor prong base offset
-const SLOT_PRONG_TIP := Vector2(9.0, -14.0)  # sensor prong tip offset
-const SLOT_PRONG_W := 2.0  # prong stroke width and tip radius (px)
-const SLOT_WAVE_Y := 2.0  # vertical offset (px) of the mini sonar arc centre
-const SLOT_WAVE_R := 4.5  # radius (px) of the mini sonar arc
-const SLOT_DOT_R := 1.6  # radius (px) of the mini sonar dot
+const SLOT_BOX_HALF := 10.0  # half-width (px) of the cooldown bar
 const SLOT_GEM_Y := -10.5  # vertical offset (px) of the upgraded lens gem
 const SLOT_GEM_R := 2.8  # radius (px) of the upgraded lens gem
 const SLOT_BAR_Y := 14.0  # vertical offset (px) of the cooldown progress bar
@@ -220,23 +208,9 @@ static func _draw_mineral_arrow(canvas: Control, cam: Camera3D, world: World, p:
 	canvas.draw_polyline(PackedVector2Array([head[1], tip, head[3]]), Color(1.0, 1.0, 1.0, fade * ARROW_EDGE_ALPHA), ARROW_EDGE_W, true)
 
 
-## Draws the handheld scanner glyph inside an inventory slot, plus lens badge and cooldown bar.
-static func draw_slot_icon(canvas: Control, c: Vector2, upgraded: bool, cooldown_ratio: float) -> void:
+## Draws the upgraded lens gem and the cooldown bar over the scanner's inventory icon, centred on `c`.
+static func draw_slot_overlay(canvas: Control, c: Vector2, upgraded: bool, cooldown_ratio: float) -> void:
 	var trim_col := SLOT_TRIM_LENS if upgraded else SLOT_TRIM_BASE
-	canvas.draw_line(c + Vector2(-SLOT_PRONG_BASE.x, SLOT_PRONG_BASE.y), c + Vector2(-SLOT_PRONG_TIP.x, SLOT_PRONG_TIP.y), trim_col, SLOT_PRONG_W)
-	canvas.draw_line(c + SLOT_PRONG_BASE, c + SLOT_PRONG_TIP, trim_col, SLOT_PRONG_W)
-	canvas.draw_circle(c + Vector2(-SLOT_PRONG_TIP.x, SLOT_PRONG_TIP.y), SLOT_PRONG_W, trim_col.lightened(LIGHTEN_BADGE))
-	canvas.draw_circle(c + SLOT_PRONG_TIP, SLOT_PRONG_W, trim_col.lightened(LIGHTEN_BADGE))
-	var box := StyleBoxFlat.new()
-	box.bg_color = SLOT_BODY_COLOR
-	box.set_corner_radius_all(SLOT_CORNER_R)
-	box.border_color = trim_col.darkened(DARKEN_FACET)
-	box.set_border_width_all(1)
-	box.anti_aliasing = true
-	canvas.draw_style_box(box, Rect2(c - Vector2(SLOT_BOX_HALF, SLOT_BOX_TOP), Vector2(SLOT_BOX_HALF * 2.0, SLOT_BOX_HALF * 2.0)))
-	canvas.draw_rect(Rect2(c + SLOT_SCREEN_RECT.position, SLOT_SCREEN_RECT.size), SLOT_SCREEN_BG)
-	canvas.draw_arc(c + Vector2(0.0, SLOT_WAVE_Y), SLOT_WAVE_R, -PI * 0.85, -PI * 0.15, 10, trim_col.lightened(LIGHTEN_BADGE), RIM_WIDTH_PX)
-	canvas.draw_circle(c + Vector2(0.0, SLOT_WAVE_Y), SLOT_DOT_R, SLOT_PING_DOT)
 	if upgraded:
 		canvas.draw_circle(c + Vector2(0.0, SLOT_GEM_Y), SLOT_GEM_R, SLOT_LENS_GEM)
 	if cooldown_ratio > MIN_COOLDOWN_SHOW:
