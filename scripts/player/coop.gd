@@ -314,6 +314,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if get_viewport().gui_get_focus_owner() != null:  # Enter or A belongs to a focused panel button
 		return
+	var dawn_card := main.get_node_or_null("DawnCard") as DawnCard
+	if dawn_card != null and dawn_card.is_open():  # any key closes the card, so Enter or A joins nobody
+		return
 	var device := InputSetup.device_of(event)
 	if device == "" or owner_of(device) != 0 or free_index() == 0:
 		return
