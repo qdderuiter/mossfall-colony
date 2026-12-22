@@ -468,7 +468,7 @@ func _bound_name(action: String) -> String:
 	var pad_name := ""
 	for event in InputMap.action_get_events("p%d_%s" % [player.player_index, action]):
 		if event is InputEventKey:
-			var key := OS.get_keycode_string((event as InputEventKey).physical_keycode)
+			var key := InputSetup.key_text((event as InputEventKey).get_physical_keycode_with_modifiers())
 			return "Esc" if key == "Escape" else key
 		if event is InputEventJoypadButton:
 			pad_name = PAD_HINT_NAMES.get((event as InputEventJoypadButton).button_index, "")

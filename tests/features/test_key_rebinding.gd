@@ -1,0 +1,102 @@
+extends "res://tests/test_base.gd"
+## Rebinding keys in the Controls tab (#300).
+
+
+func run() -> bool:
+	await _test_key_rebinding()
+	return true
+
+
+func _test_key_rebinding() -> void:
+	print("Key rebinding (#300)")
+	var saved_bindings := GameSettings.key_bindings.duplicate()
+	InputSetup.reset_key_bindings()
+	var host := VBoxContainer.new()
+	add_child(host)
+	var panel := SettingsPanel.build_into(host, func() -> void: pass, func(_tab: int) -> void: pass, 2)
+	await get_tree().process_frame
+	var tab: ControlsTab = host.find_child("ControlsTab", true, false)
+
+	var every_action: Array[String] = []
+	for action: String in InputMap.get_actions():
+		var ours := action.begins_with("p1_") or action.begins_with("p2_") or action.begins_with("hotbar_") \
+				or InputSetup.SHARED_KEYS.has(action)
+		if ours and not action.ends_with("_" + InputSetup.LEAVE):
+			every_action.append(action)
+	var stuck: Array[String] = []
+	for action: String in every_action:
+		if not tab.key_buttons.has(action):
+			stuck.append(action)
+			continue
+		(tab.key_buttons[action] as Button).pressed.emit()
+		_press(KEY_F7)
+		if not _has_key(action, KEY_F7):
+			stuck.append(action)
+		tab.reset_button.pressed.emit()
+	check(every_action.size() == InputSetup.rebindable_actions().size() and stuck.is_empty(),
+		"every action in input_setup.gd can be rebound from the Controls tab (%d actions, stuck=%s)" % [every_action.size(), stuck])
+
+	(tab.key_buttons["p1_build"] as Button).pressed.emit()
+	_press(KEY_Z)  # toggle_zones holds Z
+	var warned := tab.swap_button.visible and "already used by Zones" in tab.prompt.text and _has_key("p1_build", KEY_B)
+	tab.swap_button.pressed.emit()
+	check(warned and _has_key("p1_build", KEY_Z) and _has_key("toggle_zones", KEY_B) and not _has_key("toggle_zones", KEY_Z),
+		"a key already in use warns, and SWAP trades the two keys")
+
+	(tab.key_buttons["hotbar_1"] as Button).pressed.emit()
+	_press(KEY_MASK_SHIFT | KEY_J)
+	tab.reset_button.pressed.emit()
+	check(GameSettings.key_bindings.is_empty() and _has_key("p1_build", KEY_B) and _has_key("toggle_zones", KEY_Z)
+			and _has_key("hotbar_1", KEY_MASK_CTRL | KEY_1) and _has_key("p1_use", KEY_E)
+			and (tab.key_buttons["p1_use"] as Button).text == "Space / E",
+		"RESET KEYS puts every default key back")
+
+	(tab.key_buttons["p1_slow"] as Button).pressed.emit()
+	_press(KEY_CTRL)  # a lone modifier
+	(tab.key_buttons["p2_use"] as Button).pressed.emit()
+	_press(KEY_J)
+	var written := ConfigFile.new()
+	var on_disk := written.load(GameSettings.path) == OK and written.has_section_key("controls", "p2_use")
+	GameSettings.key_bindings.clear()
+	InputSetup.apply_key_bindings()
+	var cleared := _has_key("p2_use", KEY_ENTER)
+	GameSettings.load_and_apply()
+	check(on_disk and cleared and _has_key("p2_use", KEY_J) and _has_key("p1_slow", KEY_CTRL)
+			and InputSetup.join_text(InputSetup.KEYS_RIGHT) == "J"
+			and InputSetup.device_of(_key_event(KEY_J, true)) == InputSetup.KEYS_RIGHT,
+		"rebound keys are saved in settings.cfg and load back")
+
+	InputSetup.rebind("p2_use", KEY_MASK_CTRL | KEY_J)
+	var combo := _key_event(KEY_MASK_CTRL | KEY_J, true)
+	var plain := _key_event(KEY_J, true)
+	check(InputSetup.device_of(combo) == InputSetup.KEYS_RIGHT and InputSetup.is_join_press(combo, InputSetup.KEYS_RIGHT)
+			and InputSetup.device_of(plain) == "" and not InputSetup.is_join_press(plain, InputSetup.KEYS_RIGHT),
+		"player 2 can join with a Use key rebound to a combo")
+
+	panel.select_tab(0)
+	host.queue_free()
+	InputSetup.reset_key_bindings()
+	GameSettings.key_bindings = saved_bindings
+	InputSetup.apply_key_bindings()
+	GameSettings.save()
+
+
+## A key press and release as the engine delivers it, `code` with its modifier mask.
+func _press(code: int) -> void:
+	for down: bool in [true, false]:
+		get_viewport().push_input(_key_event(code, down))
+
+
+func _key_event(code: int, down: bool) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = (code & KEY_CODE_MASK) as Key
+	event.ctrl_pressed = code & KEY_MASK_CTRL != 0
+	event.shift_pressed = code & KEY_MASK_SHIFT != 0
+	event.pressed = down
+	return event
+
+
+## Whether the InputMap, which the game reads, has `code` on `action`.
+func _has_key(action: String, code: int) -> bool:
+	return InputMap.action_get_events(action).any(func(e: InputEvent) -> bool:
+		return e is InputEventKey and (e as InputEventKey).get_physical_keycode_with_modifiers() == code)

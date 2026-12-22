@@ -18,57 +18,12 @@ const VOLUME_LABEL_SPACING := 2
 const VOLUME_PCT_FONT := 16
 const VOLUME_MAX_PCT := 100.0
 const VOLUME_STEP_PCT := 5.0
-const ACTION_LABELS := {
-	"up": "Move up", "down": "Move down", "left": "Move left", "right": "Move right",
-	"use": "Use / Mine / Greet", "build": "Build menu", "next": "Next", "prev": "Previous",
-	"demolish": "Demolish", "rotate": "Rotate building", "cancel": "Cancel / Pause menu",
-	"undo": "Undo build", "load": "Load machine / crate", "fish": "Fish at shore",
-	"slow": "Walk slowly", "game_pause": "Pause world", "toggle_help": "Help",
-	"toggle_zones": "Zones", "toggle_names": "Always show names", "toggle_log": "Colony log",
-	"toggle_stats": "Stats", "quick_save": "Quick save", "quick_load": "Quick load",
-	"game_faster": "Speed up", "game_slower": "Slow down",
-}
-
-const GLOBAL_ACTIONS := [
-	"game_pause", "toggle_help", "toggle_zones", "toggle_names",
-	"toggle_log", "toggle_stats", "quick_save", "quick_load",
-	"game_faster", "game_slower",
-]
-
-
-## Builds the read-only Controls binding list directly from InputSetup + InputMap (#449).
-static func controls_rows() -> Array[Array]:
-	var rows: Array[Array] = []
-	for action: String in InputSetup.ACTIONS:
-		var full := "p1_" + action
-		var key_text := _format_action_keys(full)
-		if key_text != "":
-			rows.append([ACTION_LABELS.get(action, action.capitalize()), key_text])
-	for action: String in GLOBAL_ACTIONS:
-		if InputMap.has_action(action):
-			var key_text := _format_action_keys(action)
-			if key_text != "":
-				rows.append([ACTION_LABELS.get(action, action.capitalize()), key_text])
-	rows.append(["FPS overlay", "F3"])
-	return rows
-
-
-static func _format_action_keys(action: String) -> String:
-	if not InputMap.has_action(action):
-		return ""
-	var seen: Array[String] = []
-	for ev: InputEvent in InputMap.action_get_events(action):
-		if ev is InputEventKey:
-			var label := (ev as InputEventKey).as_text_physical_keycode()
-			if label != "" and label not in seen:
-				seen.append(label)
-	return " / ".join(seen)
-
 var tab_index := 0
 var tab_buttons: Array[Button] = []
 var tab_pages: Array[Control] = []
 var desc_label: Label = null
 var _preset_option: OptionButton = null
+var _controls: ControlsTab = null
 var _syncing_graphics := false
 var _graphics_sync_callbacks: Array[Callable] = []
 
@@ -200,30 +155,10 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	ctrl.tab_pages.append(audio_page)
 
 	# --- CONTROLS tab ---
-	var controls_page := VBoxContainer.new()
-	controls_page.name = "ControlsTab"
-	controls_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	controls_page.add_theme_constant_override("separation", 4)
-	var ctrl_grid := GridContainer.new()
-	ctrl_grid.columns = 2
-	ctrl_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ctrl_grid.add_theme_constant_override("h_separation", 28)
-	ctrl_grid.add_theme_constant_override("v_separation", 4)
-	for pair: Array in controls_rows():
-		var row := HBoxContainer.new()
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var action_lbl := MenuTheme.label(String(pair[0]), 13, MenuTheme.DIM, 1)
-		action_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		action_lbl.clip_text = true
-		action_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		action_lbl.tooltip_text = String(pair[0])
-		var key_lbl := MenuTheme.label(String(pair[1]), 13, MenuTheme.TEXT, 1)
-		row.add_child(action_lbl)
-		row.add_child(key_lbl)
-		ctrl_grid.add_child(row)
-	controls_page.add_child(ctrl_grid)
-	stack.add_child(controls_page)
-	ctrl.tab_pages.append(controls_page)
+	ctrl._controls = ControlsTab.new(ctrl.bind_desc)
+	ctrl._controls.name = "ControlsTab"
+	stack.add_child(ctrl._controls)
+	ctrl.tab_pages.append(ctrl._controls)
 
 	# --- GAMEPLAY tab ---
 	var gameplay_page := VBoxContainer.new()
@@ -337,6 +272,8 @@ func select_tab(idx: int) -> void:
 	if tab_pages.is_empty():
 		return
 	tab_index = clampi(idx, 0, tab_pages.size() - 1)
+	if _controls != null:
+		_controls.cancel()
 	for i in tab_pages.size():
 		tab_pages[i].visible = (i == tab_index)
 	for i in tab_buttons.size():

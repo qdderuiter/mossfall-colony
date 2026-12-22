@@ -4,6 +4,7 @@ extends Node
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
+## settings_tab=2 (with pause=1) opens Settings on that tab; rebind=p1_build then presses Z for that action.
 ## paused=1 gives no input and stops the clock without a menu, e.g. with region=shore.
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
@@ -249,6 +250,10 @@ func _ready() -> void:
 		main.hud.world_map.open(main.world, p1, null)
 	if args.get("pause", "0") == "1":
 		main.pause_menu.open()
+		if args.has("settings_tab"):
+			main.pause_menu._show_settings(int(args.settings_tab))
+		if args.has("rebind"):
+			_press_z_for(main.pause_menu, str(args.rebind))
 	if args.get("build_menu", "0") == "1":
 		_open_build_menu(main)
 	if args.has("cables"):
@@ -1484,3 +1489,14 @@ func _demo_coop(main: Node, mode: String) -> void:
 		var world: World = main.world
 		var cell := world.cell_of(p1.global_position + Vector2(cam.max_span_px().x * COOP_FAR_SPAN, 0.0))
 		coop.player(2).global_position = world.center_of(Coop.spawn_cell(world, cell))
+
+
+## Clicks the Controls button of `action` and presses Z, which the Zones action already uses.
+func _press_z_for(menu: PauseMenu, action: String) -> void:
+	var tab: ControlsTab = menu.find_child("ControlsTab", true, false)
+	(tab.key_buttons[action] as Button).pressed.emit()
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_Z
+	key.pressed = true
+	get_viewport().push_input(key)
+

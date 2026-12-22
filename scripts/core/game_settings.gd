@@ -192,6 +192,8 @@ static var volumetric_fog_mode: int = int(GRAPHICS_PRESETS[DEFAULT_PRESET]["volu
 static var scatter_density: float = 1.0
 static var particle_density: float = 1.0
 static var fps_cap: int = 0
+## Rebound keys: action -> PackedInt32Array of keys (see InputSetup). Unchanged actions are absent.
+static var key_bindings: Dictionary = {}
 
 static var _listeners: Array[Callable] = []
 
@@ -451,7 +453,17 @@ static func load_and_apply() -> void:
 		scatter_density = clampf(float(cfg.get_value("graphics", "scatter_density", scatter_density)), DENSITY_MIN, DENSITY_MAX)
 		particle_density = clampf(float(cfg.get_value("graphics", "particle_density", particle_density)), DENSITY_MIN, DENSITY_MAX)
 		fps_cap = maxi(0, int(cfg.get_value("graphics", "fps_cap", fps_cap)))
+		_load_key_bindings(cfg)
 	apply()
+
+
+static func _load_key_bindings(cfg: ConfigFile) -> void:
+	key_bindings.clear()
+	for action: String in InputSetup.rebindable_actions():
+		var saved: Variant = cfg.get_value("controls", action, PackedInt32Array())
+		if saved is PackedInt32Array and not (saved as PackedInt32Array).is_empty():
+			key_bindings[action] = saved
+	InputSetup.apply_key_bindings()
 
 
 static func apply() -> void:
@@ -528,6 +540,8 @@ static func save() -> void:
 	cfg.set_value("graphics", "scatter_density", scatter_density)
 	cfg.set_value("graphics", "particle_density", particle_density)
 	cfg.set_value("graphics", "fps_cap", fps_cap)
+	for action: String in key_bindings:
+		cfg.set_value("controls", action, key_bindings[action])
 	cfg.save(path)
 
 
@@ -607,5 +621,6 @@ static func reset_defaults() -> void:
 	adjacent_handoff = true
 	seasons = true
 	apply_graphics_preset(DEFAULT_PRESET, false, false)
+	InputSetup.reset_key_bindings()
 	apply()
 	save()

@@ -235,7 +235,7 @@ func _test_menus() -> void:
 	var audio_cbs := audio_tab.find_children("*", "CheckButton", true, false).map(func(c: Node) -> String: return (c as CheckButton).text)
 	check("SOFT CHIME FOR NEW ALERTS" in audio_cbs, "AUDIO tab has SOFT CHIME FOR NEW ALERTS toggle")
 	menu.select_settings_tab(2)
-	check(controls_tab.visible and controls_tab.find_children("*", "Label", true, false).size() >= SettingsPanel.controls_rows().size() * 2,
+	check(controls_tab.visible and controls_tab.find_children("*", "Label", true, false).size() >= ControlsTab.controls_rows().size(),
 		"CONTROLS tab lists live action/key pairs from InputSetup")
 	# Keyboard tab switching (E / Right forward, Q / Left backward)
 	menu.select_settings_tab(0)
