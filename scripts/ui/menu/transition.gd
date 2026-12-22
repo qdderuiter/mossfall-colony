@@ -2,7 +2,9 @@ class_name Transition
 ## Fades the screen to black, swaps the scene, then fades back in.
 
 const GAME_SCENE := "res://scenes/main.tscn"
-const LOADING_TIP_SECONDS := 1.5  # the black screen holds this long into a run so the tip can be read
+const PLANET_HEIGHT := 0.74  # where the loading planet sits, as a share of the screen height, under the tip
+
+static var loading: LoadingPlanet  # the planet of the loading screen while a run is built behind it
 
 
 static func go(from: Node, scene_path: String, duration := 0.35) -> void:
@@ -15,8 +17,23 @@ static func go(from: Node, scene_path: String, duration := 0.35) -> void:
 	var tw := layer.create_tween()
 	tw.tween_property(rect, "modulate:a", 1.0, duration)
 	tw.tween_callback(func(): tree.change_scene_to_file(scene_path))
-	tw.tween_interval(LOADING_TIP_SECONDS if loading_run else 0.1)
-	tw.tween_property(rect, "modulate:a", 0.0, duration)
+	if not loading_run:
+		tw.tween_interval(0.1)
+		tw.tween_callback(_reveal.bind(layer, duration))
+		return
+	loading = LoadingPlanet.new()
+	loading.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	loading.anchor_top = PLANET_HEIGHT
+	loading.anchor_bottom = PLANET_HEIGHT
+	rect.add_child(loading)
+	loading.finished.connect(_reveal.bind(layer, duration), CONNECT_ONE_SHOT)
+
+
+## Fades the cover away and frees it.
+static func _reveal(layer: CanvasLayer, duration: float) -> void:
+	loading = null
+	var tw := layer.create_tween()
+	tw.tween_property(layer.get_child(0), "modulate:a", 0.0, duration)
 	tw.tween_callback(layer.queue_free)
 
 

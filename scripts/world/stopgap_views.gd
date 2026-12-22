@@ -4,6 +4,7 @@ extends Node3D
 ## deposits as lit glTF models, trees as upright sprites, buildings and colonists as their glTF models.
 ## Everything here reads the 2D logic and never changes it. Deleted piece by piece.
 
+const LOADING_SLICE_MS := 50  # longest run of prop making between two frames of the loading screen
 const SPRITE_SHADE := Color(0.18, 0.2, 0.34)  # sprite tint at night (they are pre-lit, so we dim them by hand)
 const TINT_STEP := 0.02  # daylight change that triggers a sprite re-tint
 const MOVE_SPEED_MIN := 5.0  # px/s above which the colonist plays the walk cycle
@@ -170,13 +171,19 @@ var _banner: Node3D = null  # procedural colony banner beside the crash pod (#24
 var _banner_cloth_mat: StandardMaterial3D = null
 
 
-func setup(p_world: World, p_terrain: TerrainView) -> void:
+## With `frames` the props are made over several frames, for the loading screen.
+func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> void:
 	world = p_world
 	terrain = p_terrain
 	name = "StopgapViews"
 	_bulk = true
+	var slice_start := Time.get_ticks_msec()
 	for c: Vector2i in world.gen.deposits:
 		refresh_prop(c)
+		# by time, not count: the first prop of each model also loads it
+		if frames != null and Time.get_ticks_msec() - slice_start >= LOADING_SLICE_MS:
+			await frames.process_frame
+			slice_start = Time.get_ticks_msec()
 	_bulk = false
 	_flush_chunks()
 	yard = ColonyYard.new()

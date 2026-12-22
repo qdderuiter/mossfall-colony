@@ -160,7 +160,8 @@ var _highland_items := {}  # Vector2i chunk -> Array of {id, cell, pos}
 var _applied_scatter_density := 1.0
 
 
-func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) -> void:
+## With `frames` the wait for the worker threads lets frames through, for the loading screen.
+func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null, frames: SceneTree = null) -> void:
 	world = p_world
 	terrain = p_terrain
 	yard = p_yard
@@ -186,13 +187,15 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	world.deposit_restored.connect(_refresh_cell)
 	world.forestry.changed.connect(_refresh_cell)
 	var chunks := _all_chunks()
-	for job: Dictionary in _scatter_all(chunks, _scatter_chunk):
+	for job: Dictionary in await _scatter_all(chunks, _scatter_chunk, frames):
 		_store_chunk(job)
 		_store_highland(job.chunk, job.highland)
 	_flush_render()
+	if frames != null:
+		await frames.process_frame
 	if yard != null:
 		yard.rebuild_dirty()  # the mask must exist before edge cover reads it
-	for edge: Dictionary in _scatter_all(chunks, _scatter_edge):
+	for edge: Dictionary in await _scatter_all(chunks, _scatter_edge, frames):
 		_store_edge(edge)
 	_flush_render()
 	if yard != null:
@@ -266,12 +269,15 @@ func _all_chunks() -> Array[Vector2i]:
 ## Runs `scatter` (chunk -> Dictionary) for every chunk on the worker threads and returns the results in chunk
 ## order, so the first frame does not wait on one core (#689). `scatter` may only read: the world, the yard and
 ## this node must not change until this returns. The caller stores the results.
-func _scatter_all(chunks: Array[Vector2i], scatter: Callable) -> Array[Dictionary]:
+func _scatter_all(chunks: Array[Vector2i], scatter: Callable, frames: SceneTree) -> Array[Dictionary]:
 	var results: Array[Dictionary] = []
 	results.resize(chunks.size())
 	var task := func(i: int) -> void: results[i] = scatter.call(chunks[i])
 	# high priority: nothing else can happen until the scatter is done
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(task, chunks.size(), -1, true))
+	var group := WorkerThreadPool.add_group_task(task, chunks.size(), -1, true)
+	while frames != null and not WorkerThreadPool.is_group_task_completed(group):
+		await frames.process_frame
+	WorkerThreadPool.wait_for_group_task_completion(group)
 	return results
 
 
