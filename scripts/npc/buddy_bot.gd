@@ -98,7 +98,7 @@ func step(delta: float) -> void:
 func _stray_drop() -> Node2D:
 	var best: Node2D = null
 	for p: Node2D in get_tree().get_nodes_in_group("pickups"):
-		if player.inventory.can_add(p.item_id) or not bag.can_add(p.item_id):
+		if p.streamed or player.inventory.can_add(p.item_id) or not bag.can_add(p.item_id):
 			continue
 		if player.global_position.distance_to(p.global_position) > FETCH_RANGE:
 			continue
