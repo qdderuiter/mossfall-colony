@@ -35,6 +35,9 @@ var seat := 0  # joined online: the slot of this screen's own colonist; 0 = the 
 
 
 func _process(_delta: float) -> void:
+	light.comet_intensity = Weather.intensity_now("comet")
+	light.eclipse_factor = Weather.intensity_now("eclipse")
+	light.star_rain_intensity = Weather.intensity_now("star_rain")
 	light.set_daylight(GameClock.daylight())
 	if camera.player != null:
 		var focus := Space.to_3d(camera.player.global_position)

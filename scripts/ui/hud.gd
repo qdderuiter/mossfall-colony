@@ -510,6 +510,16 @@ func _draw_forecast_chip() -> void:
 			"meteor_shower":
 				_forecast_chip.draw_line(c + Vector2(-7, -7), c + Vector2(6, 6), Color(1.0, 0.85, 0.55), 2.5)
 				_forecast_chip.draw_circle(c + Vector2(6, 6), 3.0, Color(1.0, 0.96, 0.8))
+			"comet":
+				_forecast_chip.draw_line(c + Vector2(-9, -7), c + Vector2(3, 3), Color(0.55, 0.85, 1.0, 0.8), 3.0)
+				_forecast_chip.draw_circle(c + Vector2(4, 4), 4.5, Color(0.86, 0.97, 1.0))
+			"eclipse":
+				_forecast_chip.draw_circle(c, 8.0, Color(1.0, 0.82, 0.38))
+				_forecast_chip.draw_circle(c + Vector2(3, -2), 6.5, Color(0.12, 0.14, 0.24))
+			"star_rain":
+				for offset: Vector2 in [Vector2(-5, -5), Vector2(4, -2), Vector2(-2, 5)]:
+					_forecast_chip.draw_line(c + offset + Vector2(-4, -3), c + offset, Color(0.8, 0.86, 1.0, 0.7), 1.5)
+					_forecast_chip.draw_circle(c + offset, 2.0, Color(1.0, 0.98, 0.86))
 			"jungle_bloom":
 				_forecast_chip.draw_circle(c, 8.0, Color(0.48, 0.88, 0.45))
 			"fog":
