@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_power_poles()
+	await _test_producer_reach()
 	return true
 
 
@@ -140,3 +141,72 @@ func _test_power_poles() -> void:
 				best = mini(best, maxi(absi(c.x - gen.spawn_cell.x), absi(c.y - gen.spawn_cell.y)))
 		nearest = maxi(nearest, best)
 	check(thin == 0, "every one of %d maps has room for a smelter, hub and crate within the pod's reach (farthest iron deposit %d cells)" % [POLE_PROBE_SEEDS, nearest])
+
+
+## #608: solar panels and wind turbines are only placed where they join a network.
+func _test_producer_reach() -> void:
+	print("Producers only within reach")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	var refusal := "Needs a pole within 3 cells"
+	var pod := world.find_building("crash_pod")
+	# A straight line out from the pod with dry land 6 and 7 cells away.
+	var out := Vector2i.ZERO
+	for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		if not world.gen.is_water(pod.cell + dir * 6) and not world.gen.is_water(pod.cell + dir * 7):
+			out = dir
+	var block := _open_block(world, POLE_BLOCK, 10)
+	check(out != Vector2i.ZERO and block.x >= 0, "found ground beside the pod and far from it")
+	if out == Vector2i.ZERO or block.x < 0:
+		main.queue_free()
+		return
+	var pod_edge := pod.cell + out * 6
+	var pod_miss := pod.cell + out * 7
+	world.gen.deposits.erase(pod_edge)
+	world.gen.deposits.erase(pod_miss)
+	var at := func(x: int, y: int) -> Vector2i: return block + Vector2i(x, y)
+	world.place_building("power_pole", at.call(3, 4))
+	world.place_building("crate", at.call(15, 4))  # nothing powers it
+	var error := func(id: String, c: Vector2i) -> String: return world.placement_error(id, c)
+	var pole_edge: Vector2i = at.call(6, 4)  # 3 cells from the pole
+	var pole_miss: Vector2i = at.call(7, 4)  # 4 cells from the pole
+	var by_lone: Vector2i = at.call(16, 4)
+	var bare_pole: bool = error.call("solar", pole_edge) == ""  # nothing feeds the pole yet
+	world.place_building("battery", at.call(2, 4))  # a source on the pole's network
+	var crate := world.place_building("crate", pole_edge)
+	check(bare_pole and error.call("solar", pod_edge) == "" and error.call("solar", pod_miss) == refusal
+		and error.call("solar", at.call(3, 7)) == "" and error.call("solar", at.call(3, 8)) == refusal
+		and error.call("solar", pole_miss) == "" and error.call("solar", by_lone) == refusal,
+		"solar goes 6 from the pod, 3 from a pole or touching a powered building, not 7, 4 or beside a dead crate, and says why")
+	# The rule is the grid's own membership: what is allowed joins the network it was promised.
+	var panel := world.place_building("solar", pole_miss)
+	check(world.power.net_of(panel) == world.power.net_of(crate) and world.power.is_linked(panel) and not world.power.would_join("solar", by_lone, 0),
+		"an allowed panel is on the powered network as soon as it stands")
+	check(error.call("wind_turbine", by_lone) == refusal and error.call("wind_turbine", pod_edge) == ""
+		and error.call("burner_gen", by_lone) == "" and error.call("battery", by_lone) == "",
+		"wind turbines follow the same rule, burner generators and batteries stay free to place")
+	var players := get_tree().get_nodes_in_group("players")
+	var same_anywhere := not players.is_empty()
+	for stand: Vector2i in [at.call(17, 6), pod.cell + Vector2i(1, 1)]:
+		for p: Node2D in players:
+			p.global_position = world.center_of(stand)
+		same_anywhere = same_anywhere and error.call("solar", by_lone) == refusal and error.call("solar", at.call(3, 7)) == ""
+	check(same_anywhere, "the shared network decides, wherever a player stands")
+	world.place_building("solar", at.call(20, 8))  # far from everything, as an older save may hold
+	var parsed: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(parsed.duplicate(true))
+	var kept: bool = world.building_at(at.call(20, 8)) != null and not world.power.legacy_shared_grid
+	var old: Dictionary = parsed.duplicate(true)
+	old.version = 4  # from before power networks existed
+	old.erase("legacy_shared_grid")
+	old.buildings = (old.buildings as Array).filter(func(bd: Dictionary) -> bool: return bd.id != "power_pole")
+	world.restore(old)
+	check(kept and world.building_at(at.call(20, 8)) != null and world.building_at(at.call(20, 8)).id == "solar"
+		and world.placement_error("solar", by_lone, 0, true) == "",
+		"saves keep a far solar panel, old and new, and undo may put one back")
+	main.queue_free()
+	await get_tree().process_frame
