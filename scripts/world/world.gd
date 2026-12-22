@@ -239,6 +239,53 @@ func roll_tuning_crystal(is_meteor: bool, is_crystal: bool) -> String:
 	return Items.CRYSTALS[randi() % Items.CRYSTALS.size()]
 
 
+## The deposit at `cell`, also when a building covers it; {} when there is none.
+func deposit_under(cell: Vector2i) -> Dictionary:
+	return gen.deposits.get(cell, _drilled.get(cell, {}))
+
+
+## Everything the host can change about `cell`; a client mirror takes it in with `mirror_cell`.
+func cell_state(cell: Vector2i) -> Dictionary:
+	return {"deposit": deposit_under(cell), "sapling": forestry.saplings.get(cell), "stump": forestry.stumps.get(cell),
+		"planted": forestry.planted.has(cell), "regrow_at": forage.regrow_at(cell), "found": finds.is_collected(cell),
+		"crater": craters.get(cell)}
+
+
+func mirror_cell(cell: Vector2i, state: Dictionary) -> void:
+	_mirror_deposit(cell, state.deposit)
+	forestry.mirror_cell(cell, state.sapling, state.stump, state.planted)
+	forage.mirror_cell(cell, state.regrow_at)
+	finds.mirror_cell(cell, state.found)
+	if state.crater != null and not craters.has(cell):
+		craters[cell] = state.crater
+		craters_changed.emit()
+		meteor_landed.emit(cell)
+
+
+func _mirror_deposit(cell: Vector2i, d: Dictionary) -> void:
+	# A cell the host drills still reports its deposit, so a building here that disagrees is one the host removed.
+	if building_at(cell) != null and d.is_empty() == _drilled.has(cell):
+		remove_building(cell)
+	if _drilled.has(cell):
+		_drilled[cell] = d.duplicate()
+	elif d.is_empty():
+		if gen.deposits.erase(cell):
+			_erase_resource(cell)
+			terrain_view.update_deposit(cell)
+			deposit_depleted.emit(cell)
+	else:
+		var old: Dictionary = gen.deposits.get(cell, {})
+		gen.deposits[cell] = d.duplicate()
+		if d.get("meteor", false):
+			_meteors[cell] = true
+		if d.get("meteor", false) or Items.is_tree(d.type):
+			gen.purity.erase(cell)  # as in `grow_tree` and `_put_meteor`
+		if old.get("type") != d.type:
+			_set_deposit_tile(cell)
+			terrain_view.update_deposit(cell)
+			deposit_restored.emit(cell)
+
+
 ## Stands a tree of `type` on `cell` (grown from a sapling, or loaded).
 func grow_tree(cell: Vector2i, type: String, hits: int) -> void:
 	gen.deposits[cell] = {"type": type, "hits": hits, "size": 1, "jitter": 0}
@@ -256,6 +303,7 @@ func remove_tree(cell: Vector2i) -> void:
 
 
 func _process(delta: float) -> void:
+	_track_fall(delta)
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
 		colony.update()
@@ -265,7 +313,6 @@ func _process(delta: float) -> void:
 		daily.update()
 		letters.update()
 		_track_weather()
-		_track_fall(delta)
 		_track_rain()
 	if terrain_view:
 		var light := GameClock.daylight()
@@ -434,9 +481,14 @@ func land_meteor() -> void:
 func _track_fall(delta: float) -> void:
 	if _falling.is_empty() or GameClock.is_paused():
 		return
-	_falling.left -= delta
-	if _falling.left <= 0.0:
+	_falling.left = maxf(_falling.left - delta, 0.0)
+	if _falling.left <= 0.0 and not mirror_mode:  # a client waits for the host's crater
 		land_meteor()
+
+
+## A client mirror shows the host's meteor in the air; `left` 0 means there is none.
+func mirror_fall(cell: Vector2i, left: float) -> void:
+	_falling = {"cell": cell, "left": left} if left > 0.0 else {}
 
 
 func _crater_list() -> Array:
@@ -499,7 +551,7 @@ func _restore_meteors(list: Array) -> void:
 func _deposit_changes() -> Array:
 	var changes := []
 	for c: Vector2i in _pristine:
-		var now: Dictionary = gen.deposits.get(c, _drilled.get(c, {}))
+		var now := deposit_under(c)
 		var hits: int = 0 if forestry.planted.has(c) else now.get("hits", 0)  # a regrown tree is saved by forestry
 		if hits != _pristine[c].hits:
 			changes.append([c.x, c.y, hits])

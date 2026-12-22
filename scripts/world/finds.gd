@@ -97,6 +97,21 @@ func collected_count() -> int:
 	return _collected.size()
 
 
+func is_collected(cell: Vector2i) -> bool:
+	return _collected.has(cell)
+
+
+## A client mirror takes the host's word on whether the find at `cell` is collected.
+func mirror_cell(cell: Vector2i, collected: bool) -> void:
+	if collected == is_collected(cell):
+		return
+	if collected:
+		_collected[cell] = true
+	else:
+		_collected.erase(cell)
+	changed.emit(cell)
+
+
 ## True when a find lies at `cell`, is not collected yet and no building covers it.
 func is_visible_at(cell: Vector2i) -> bool:
 	return spots.has(cell) and not _collected.has(cell) and world.building_at(cell) == null

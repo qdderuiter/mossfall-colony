@@ -4,7 +4,8 @@ extends Node
 ## Joins 127.0.0.1 and writes what it got to `out` with store_var. `refused=1` tries every mismatch instead.
 ## While `out` exists, a file `<out>.ask` is answered in `<out>.reply`: "movers" with what moves here
 ## (tests/features/test_mover_stream.gd), "built" and "meddle" with what is built and what time it is
-## (tests/features/test_building_stream.gd).
+## (tests/features/test_building_stream.gd), "world" with the map and what lies on it
+## (tests/features/test_world_events.gd).
 
 const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
@@ -63,6 +64,20 @@ class Built:
 			cells.sort()
 			out[cells[0]] = [cells, net.supply, net.demand, net.stored, net.capacity, net.ratio]
 		return out
+
+
+## The map's state in a run; the test asks the host's and the client's the same way.
+class Map:
+	## {snapshot: World.snapshot(), drops: Pickup.to_stream() of each, falling: the meteor in the air,
+	## bags: how many of `item` each player carries}.
+	static func of(main: Node, item := "regolith") -> Dictionary:
+		var world: World = main.world
+		var drops: Array = []
+		for p: Pickup in main.get_tree().get_nodes_in_group("pickups"):
+			if not p.is_queued_for_deletion():
+				drops.append(p.to_stream())
+		var bags: Array = main.coop.players().map(func(p: Player) -> int: return p.inventory.count(item))
+		return {"snapshot": world.snapshot(), "drops": drops, "falling": world.falling_meteor(), "bags": bags}
 
 
 ## A client that can lie about itself and freeze while it loads.
@@ -150,8 +165,15 @@ class Driver extends Node:
 			GameClock.set_speed_override(4.0, 2)
 			GameClock.pause_for_event("Mine")
 			GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "", "Mine")
-		var reply := Movers.of(main) if question == "movers" else {"buildings": Built.of(main.world), "updates": updates,
-			"times": times, "clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason]}
+		var reply: Dictionary
+		match question:
+			"movers":
+				reply = Movers.of(main)
+			"world":
+				reply = Map.of(main)
+			_:
+				reply = {"buildings": Built.of(main.world), "updates": updates, "times": times,
+					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason]}
 		_write(reply, str(args.out) + ".reply")
 
 	## Under its final name only when complete, because the test reads it as soon as it exists.

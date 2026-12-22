@@ -74,6 +74,23 @@ func clear_stumps(cells: Array[Vector2i]) -> void:
 			changed.emit(cell)
 
 
+## A client mirror takes the host's sapling and stump at `cell` (null = none) and whether its tree was planted.
+func mirror_cell(cell: Vector2i, sapling: Variant, stump: Variant, is_planted: bool) -> void:
+	var before := [stage(cell), stumps.has(cell)]
+	_put(saplings, cell, sapling)
+	_put(stumps, cell, stump)
+	_put(planted, cell, true if is_planted else null)
+	if [stage(cell), stumps.has(cell)] != before:
+		changed.emit(cell)
+
+
+static func _put(entries: Dictionary, cell: Vector2i, value: Variant) -> void:
+	if value == null:
+		entries.erase(cell)
+	else:
+		entries[cell] = value
+
+
 ## STAGE_SPROUT or STAGE_YOUNG for a sapling, "" where there is none.
 func stage(cell: Vector2i) -> String:
 	if not saplings.has(cell):

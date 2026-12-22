@@ -11,7 +11,7 @@ signal joined
 signal closed(reason: String)
 
 const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
-const PROTOCOL := 3  # raise it whenever a network message changes
+const PROTOCOL := 4  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads; ENet's default drops it
@@ -31,6 +31,7 @@ const LOST := "The connection to the host was lost"
 
 var movers := MoverStream.new()  # where players, drones, settlers and animals are
 var buildings := BuildingStream.new()  # what is built, the power numbers and the clock
+var events := WorldEvents.new()  # deposits, trees, plants, finds, meteors and pickups
 var _run: Node  # main.gd of the run this session belongs to; null while a client is still joining
 var _map_hash := ""  # host: of the map as generated
 var _address := ""  # client: where it is joining, for the failure text
@@ -50,6 +51,7 @@ func _init() -> void:
 	name = NODE_NAME
 	add_child(movers)
 	add_child(buildings)
+	add_child(events)
 
 
 func _ready() -> void:
@@ -93,6 +95,7 @@ func close() -> void:
 	_checked.clear()
 	movers.reset()
 	buildings.reset()
+	events.reset()
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
@@ -182,6 +185,7 @@ func map_built(client_hash: String) -> void:
 		return
 	var save: Dictionary = _run.save_data()
 	save.erase("map_pins")  # pins are each player's own
+	events.admit(id, _run.world)
 	var raw := var_to_bytes(save)
 	load_run.rpc_id(id, raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size())
 
