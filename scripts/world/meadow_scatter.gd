@@ -185,17 +185,15 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null) ->
 	world.deposit_depleted.connect(_refresh_cell)
 	world.deposit_restored.connect(_refresh_cell)
 	world.forestry.changed.connect(_refresh_cell)
-	var n := ceili(float(WorldGen.SIZE) / CHUNK)
-	for cy in n:
-		for cx in n:
-			_build_chunk(Vector2i(cx, cy))
-			_build_highland_chunk(Vector2i(cx, cy))
+	var chunks := _all_chunks()
+	for job: Dictionary in _scatter_all(chunks, _scatter_chunk):
+		_store_chunk(job)
+		_store_highland(job.chunk, job.highland)
 	_flush_render()
 	if yard != null:
 		yard.rebuild_dirty()  # the mask must exist before edge cover reads it
-	for cy in n:
-		for cx in n:
-			_build_edge_chunk(Vector2i(cx, cy))
+	for edge: Dictionary in _scatter_all(chunks, _scatter_edge):
+		_store_edge(edge)
 	_flush_render()
 	if yard != null:
 		yard.tiles_rebuilt.connect(_on_yard_tiles_rebuilt)
@@ -253,6 +251,36 @@ func rebuild_all() -> void:
 		_build_edge_chunk(chunk)
 		_build_highland_chunk(chunk)
 	_flush_render()
+
+
+## Every chunk of the map, row by row.
+func _all_chunks() -> Array[Vector2i]:
+	var chunks: Array[Vector2i] = []
+	var n := ceili(float(WorldGen.SIZE) / CHUNK)
+	for cy in n:
+		for cx in n:
+			chunks.append(Vector2i(cx, cy))
+	return chunks
+
+
+## Runs `scatter` (chunk -> Dictionary) for every chunk on the worker threads and returns the results in chunk
+## order, so the first frame does not wait on one core (#689). `scatter` may only read: the world, the yard and
+## this node must not change until this returns. The caller stores the results.
+func _scatter_all(chunks: Array[Vector2i], scatter: Callable) -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	results.resize(chunks.size())
+	var task := func(i: int) -> void: results[i] = scatter.call(chunks[i])
+	# high priority: nothing else can happen until the scatter is done
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(task, chunks.size(), -1, true))
+	return results
+
+
+## The plant job of `chunk` run to the end, with its highland scatter under "highland".
+func _scatter_chunk(chunk: Vector2i) -> Dictionary:
+	var job := _chunk_job(chunk)
+	_scatter_rows(job, FrameBudget.NONE)
+	job.highland = _scatter_highland(chunk)
+	return job
 
 
 ## Number of plants drawn in total (for tests and the frame cost check).
@@ -395,6 +423,14 @@ func _chunk_job(chunk: Vector2i) -> Dictionary:
 
 ## Scatters the rows of `job` until `deadline`; true once the chunk is done and its batch marked for a MultiMesh rebuild.
 func _step_chunk(job: Dictionary, deadline: int) -> bool:
+	if not _scatter_rows(job, deadline):
+		return false
+	_store_chunk(job)
+	return true
+
+
+## Fills `job` row by row until `deadline`; true once every row is done. Changes nothing but `job`.
+func _scatter_rows(job: Dictionary, deadline: int) -> bool:
 	var chunk: Vector2i = job.chunk
 	var groups: Dictionary = job.groups
 	var cells: Dictionary = job.cells
@@ -409,10 +445,14 @@ func _step_chunk(job: Dictionary, deadline: int) -> bool:
 				if _scatter_cell(cell, groups):
 					cells[cell] = true
 		job.y = int(job.y) + 1
-	_data[chunk] = groups
-	_planted[chunk] = cells
-	_dirty[_batch_of(chunk)] = true
 	return true
+
+
+func _store_chunk(job: Dictionary) -> void:
+	var chunk: Vector2i = job.chunk
+	_data[chunk] = job.groups
+	_planted[chunk] = job.cells
+	_dirty[_batch_of(chunk)] = true
 
 
 func _batch_of(chunk: Vector2i, size := BATCH) -> Vector2i:
@@ -633,6 +673,11 @@ func _soil(cell: Vector2i) -> float:
 
 
 func _build_edge_chunk(chunk: Vector2i) -> void:
+	_store_edge(_scatter_edge(chunk))
+
+
+## The edge cover of `chunk` as {chunk, groups, items}. Changes nothing, so it can run on a worker thread.
+func _scatter_edge(chunk: Vector2i) -> Dictionary:
 	var groups := {}  # "stone" / "blossom" -> PackedFloat32Array of instances
 	var items: Array[Dictionary] = []
 	var origin := chunk * CHUNK
@@ -641,8 +686,13 @@ func _build_edge_chunk(chunk: Vector2i) -> void:
 			var cell := Vector2i(x, y)
 			if edge_cell_open(cell):
 				_edge_cell(cell, groups, items)
-	_edge_data[chunk] = groups
-	_edge_items[chunk] = items
+	return {"chunk": chunk, "groups": groups, "items": items}
+
+
+func _store_edge(edge: Dictionary) -> void:
+	var chunk: Vector2i = edge.chunk
+	_edge_data[chunk] = edge.groups
+	_edge_items[chunk] = edge.items
 	_edge_dirty[_batch_of(chunk, EDGE_BATCH)] = true
 
 
@@ -795,6 +845,11 @@ func _pick_highland_flora(roll: float, flowers: bool) -> String:
 
 
 func _build_highland_chunk(chunk: Vector2i) -> void:
+	_store_highland(chunk, _scatter_highland(chunk))
+
+
+## The highland scatter of `chunk` as {groups, items}. Changes nothing, so it can run on a worker thread.
+func _scatter_highland(chunk: Vector2i) -> Dictionary:
 	var groups := {}
 	var items: Array[Dictionary] = []
 	var origin := chunk * CHUNK
@@ -803,8 +858,12 @@ func _build_highland_chunk(chunk: Vector2i) -> void:
 			var cell := Vector2i(x, y)
 			if highland_cell_open(cell):
 				_highland_cell(cell, groups, items)
-	_highland_data[chunk] = groups
-	_highland_items[chunk] = items
+	return {"groups": groups, "items": items}
+
+
+func _store_highland(chunk: Vector2i, highland: Dictionary) -> void:
+	_highland_data[chunk] = highland.groups
+	_highland_items[chunk] = highland.items
 	_highland_dirty[_batch_of(chunk, HIGHLAND_BATCH)] = true
 
 

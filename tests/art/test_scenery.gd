@@ -116,6 +116,10 @@ func _test_meadow_scatter() -> void:
 	var world: World = main.world
 	var scatter: MeadowScatter = main.meadow
 	check(scatter != null and scatter.instance_count() > 1000, "seed 42 grows meadow plants (%d)" % scatter.instance_count())
+	# setup scatters on worker threads (#689); rebuild_all() does the same work on this one
+	var threaded := hash([scatter._data, scatter._edge_data])
+	scatter.rebuild_all()
+	check(hash([scatter._data, scatter._edge_data]) == threaded, "the threaded scatter matches a rebuild on the main thread")
 	var dense := 0
 	var clear := 0
 	for y in range(0, WorldGen.SIZE, 2):
