@@ -18,6 +18,12 @@ static var pending_load: Dictionary = {}
 ## Why the last run ended without the player asking, for the title screen to show once; "" mostly.
 static var menu_notice := ""
 
+## The next run starts open to another player online (main menu, Multiplayer); `main.gd` consumes and clears it.
+static var host_online := false
+
+## A join failed after the menu was left, so the title screen opens Multiplayer again; consumed there.
+static var reopen_multiplayer := false
+
 ## True while the pause menu is open: the players ignore input and the clock keys are off.
 static var menu_open := false
 

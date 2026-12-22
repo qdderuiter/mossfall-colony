@@ -65,6 +65,7 @@ const LEAVE := "leave"
 const PAD_LEAVE := JOY_BUTTON_BACK
 const PAD_JOIN := JOY_BUTTON_A  # what an unused pad presses to join
 const PAD_JOIN_TEXT := "A"
+const MENU_PAD_BUTTONS := {"ui_accept": JOY_BUTTON_A, "ui_cancel": JOY_BUTTON_B}  # the engine only maps keys
 const AXIS_WAKE := 0.5  # stick tilt that counts as someone picking up an unused pad
 
 
@@ -305,6 +306,18 @@ static func is_join_press(event: InputEvent, device: String) -> bool:
 	if HALVES.has(device):
 		return event is InputEventKey and _presses(event as InputEventKey, keys_of("p%d_use" % HALVES[device])[0])
 	return event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == PAD_JOIN
+
+
+## Lets any pad confirm and go back in the menus. Off in a run, where A and B belong to the players.
+static func set_menu_pad(on: bool) -> void:
+	for action: String in MENU_PAD_BUTTONS:
+		var press := InputEventJoypadButton.new()
+		press.device = -1  # every pad
+		press.button_index = MENU_PAD_BUTTONS[action]
+		if on and not InputMap.action_has_event(action, press):
+			InputMap.action_add_event(action, press)
+		elif not on and InputMap.action_has_event(action, press):
+			InputMap.action_erase_event(action, press)
 
 
 ## What the join toast tells `device` to press ("Enter", "A").

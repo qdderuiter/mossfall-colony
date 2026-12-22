@@ -131,6 +131,7 @@ const GRAPHICS_PRESETS: Dictionary = {
 }
 
 static var path: String = PATH  # overridden by tests so real settings.cfg is never touched
+static var last_address := ""  # the host address last joined by hand, offered again next time
 static var master_volume: float = 0.8
 static var music_volume: float = 0.7
 static var ambience_volume: float = 0.8
@@ -411,6 +412,7 @@ static func load_and_apply() -> void:
 		var saved_res: Variant = cfg.get_value("display", "resolution", resolution)
 		if saved_res is Vector2i:
 			resolution = saved_res as Vector2i
+		last_address = str(cfg.get_value("net", "last_address", last_address))
 		always_names = bool(cfg.get_value("ui", "always_names", always_names))
 		show_fps = bool(cfg.get_value("ui", "show_fps", show_fps))
 		floating_numbers = bool(cfg.get_value("ui", "floating_numbers", floating_numbers))
@@ -510,6 +512,7 @@ static func save() -> void:
 	var cfg := ConfigFile.new()
 	if stored.has_section_key("game", "install_id"):  # only `install_id` makes one; a rewrite must not lose it
 		cfg.set_value("game", "install_id", stored.get_value("game", "install_id"))
+	cfg.set_value("net", "last_address", last_address)
 	cfg.set_value("audio", "master_volume", clampf(master_volume, 0.0, 1.0))
 	cfg.set_value("audio", "music_volume", clampf(music_volume, 0.0, 1.0))
 	cfg.set_value("audio", "ambience_volume", clampf(ambience_volume, 0.0, 1.0))

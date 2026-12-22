@@ -5,6 +5,8 @@ extends Node
 ## The messages here must keep their names: the engine numbers a node's RPCs by name, so an older client could not
 ## even be told why it is refused. State streams belong on nodes of their own.
 
+## Client: the host's run arrived and is about to load, which blocks for seconds.
+signal loading
 ## Client: the host's colony is loaded.
 signal joined
 ## Client: refused, unreachable or cut off; `reason` is text for the player.
@@ -249,6 +251,7 @@ func load_run(packed: PackedByteArray, raw_size: int) -> void:
 		_end(UNREADABLE)
 		return
 	seat = int(save.get("seat", 0))
+	loading.emit()
 	await _load(save)
 	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:  # cut off while loading; `closed` has said so
 		return

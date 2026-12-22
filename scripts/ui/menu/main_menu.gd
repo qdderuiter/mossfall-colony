@@ -14,19 +14,22 @@ const SETTINGS_PANEL_TOP := 274.0  # settings has four volume sliders, seven tog
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
 	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",
-	"multi": "Soon: bring a friend", "settings": "Sound and screen", "quit": "See you in orbit"}
+	"multi": "Play with a friend", "settings": "Sound and screen", "quit": "See you in orbit"}
 
 var buttons: Dictionary = {}  # name -> NeonButton
 var notice: Label  # GameSession.menu_notice; null when there is nothing to say
 var _menu: Control
 var _title: Control
 var _panel: GlassPanel  # the open sub-panel (settings / multiplayer), if any
+var _multiplayer: MultiplayerPanel  # inside `_panel` while Multiplayer is open
 var _telemetry: Label
 var _telemetry_time := 0.0
 
 
 func _ready() -> void:
 	GameSettings.load_and_apply()
+	GameSession.host_online = false  # only the Multiplayer panel asks for it, on the way into a run
+	InputSetup.set_menu_pad(true)  # through character select and game options; `main.gd` turns it off
 	theme = MenuTheme.make()
 	set_anchors_preset(PRESET_FULL_RECT)
 	add_child(SpaceBackground.new(SpaceBackground.Layout.HERO))
@@ -36,6 +39,9 @@ func _ready() -> void:
 	_build_notice()
 	_intro()
 	(buttons.continue if buttons.has("continue") else buttons.single).grab_focus.call_deferred()
+	if GameSession.reopen_multiplayer:  # a join failed after it left the menu
+		GameSession.reopen_multiplayer = false
+		_on_multi.call_deferred()
 
 
 func _build_title() -> void:
@@ -94,7 +100,6 @@ func _build_menu() -> void:
 		buttons[it[0]] = b
 		rows.append(b)
 		n += 1
-	buttons.multi.tag = "SOON"
 	if saves:
 		buttons.continue.subtitle = _continue_subtitle()
 	orbit.setup(rows)
@@ -177,7 +182,8 @@ func _intro() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _panel and event.is_action_pressed("ui_cancel"):
-		_close_panel()
+		if _multiplayer == null or not _multiplayer.back():
+			_close_panel()
 		get_viewport().set_input_as_handled()
 
 
@@ -204,12 +210,13 @@ func _on_load() -> void:
 	list.focus_first()
 
 
-## Starts the game from the save in `slot`.
-func _start_from(slot: int) -> void:
+## Starts the game from the save in `slot`, open to another player online when `hosting`.
+func _start_from(slot: int, hosting := false) -> void:
 	var d := SaveSystem.read(slot)
 	if d.is_empty():
 		return
 	GameSession.pending_load = d
+	GameSession.host_online = hosting
 	Transition.go(self, GAME)
 
 
@@ -219,19 +226,18 @@ func _on_quit() -> void:
 
 func _on_multi() -> void:
 	var box := _open_panel("MULTIPLAYER", buttons.multi)
-	var info := MenuTheme.label("Local co-op is on the way: two colonists on one\nscreen, keyboard and gamepads. Online play with\nfriends comes after that.", 18, MenuTheme.TEXT, 1)
-	box.add_child(info)
-	var local := NeonButton.new("LOCAL CO-OP")
-	local.subtitle = "Two colonists, one screen"
-	local.disabled = true
-	local.tag = "SOON"
-	box.add_child(local)
-	var online := NeonButton.new("ONLINE")
-	online.badge_color = MenuTheme.BADGE_COLORS[3]
-	online.disabled = true
-	online.tag = "LATER"
-	box.add_child(online)
-	_add_back(box)
+	_panel.position.y = LOAD_PANEL_TOP  # the keypad and the slot cards need the room too
+	_multiplayer = MultiplayerPanel.new()
+	_multiplayer.host_new_requested.connect(_on_host_new)
+	_multiplayer.host_slot_chosen.connect(_start_from.bind(true))
+	_multiplayer.closed.connect(_close_panel)
+	_multiplayer.page_changed.connect(func() -> void: _panel.reset_size.call_deferred())
+	box.add_child(_multiplayer)
+
+
+func _on_host_new() -> void:
+	GameSession.host_online = true
+	_on_single()
 
 
 var _settings_panel: SettingsPanel = null
@@ -296,6 +302,7 @@ func _close_panel() -> void:
 		return
 	_panel.queue_free()
 	_panel = null
+	_multiplayer = null
 	_menu.visible = true
 	if _return_focus:
 		_return_focus.grab_focus()

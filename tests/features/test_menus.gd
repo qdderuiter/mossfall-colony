@@ -1,5 +1,9 @@
 extends "res://tests/test_base.gd"
-## Main menu, settings and save slots.
+## Main menu, settings, the multiplayer panel and save slots.
+
+const LOOPBACK := "127.0.0.1"
+const UNUSED_PORT := 9  # nobody answers there
+
 
 
 func run() -> bool:
@@ -31,10 +35,9 @@ func _test_menus() -> void:
 	for action in InputSetup.ACTIONS:
 		var bindings := InputMap.action_get_events("p2_" + action)
 		check(not bindings.is_empty(), "player two binding: " + action)
-	menu._on_multi()
-	var options: Array = menu._panel.find_children("*", "Button", true, false)
-	check(options.size() == 3 and options[0].disabled and options[1].disabled, "co-op and online remain disabled")
-	menu._close_panel()
+	await _test_multiplayer_gamepad(menu)
+	await _test_multiplayer_join_failures(menu)
+	await _test_multiplayer_texts(menu)
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
@@ -482,3 +485,157 @@ func _test_menus() -> void:
 	await get_tree().process_frame
 	GameSession.rules = prev_rules
 	GameSession.world_seed = prev_seed
+
+
+## #601 AC1: everything on the Multiplayer panel is offered and reached with a gamepad.
+func _test_multiplayer_gamepad(menu: Control) -> void:
+	var saved_address := GameSettings.last_address
+	GameSettings.last_address = ""
+	SaveSystem.write(1, {"world": {"seed": 42}, "players": [], "summary": {}})
+	menu._on_multi()
+	var panel: MultiplayerPanel = menu._multiplayer
+	panel.host_new_requested.disconnect(menu._on_host_new)  # it would swap the test runner's scene away
+	for c: Dictionary in panel.host_slot_chosen.get_connections():
+		panel.host_slot_chosen.disconnect(c.callable)
+	var hosted: Array = []
+	panel.host_new_requested.connect(func() -> void: hosted.append("new"))
+	panel.host_slot_chosen.connect(func(slot: int) -> void: hosted.append(slot))
+	panel.beacon.port = 0
+	panel.beacon.listen(LOOPBACK)
+	var game := NetSession.of(get_tree()).local_info()
+	game.merge({"name": "Ada", "players": 1, "limit": 2, "port": UNUSED_PORT})
+	panel.beacon._receive(JSON.stringify(game).to_utf8_buffer(), LOOPBACK)
+	panel.refresh_games()
+	await _frames()
+	var listed: NeonButton = panel.game_buttons.get("%s:%d" % [LOOPBACK, UNUSED_PORT])
+	var reached := _reachable(panel.host_new_button)
+	var back: Array = panel.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "BACK")
+	var main_ok: bool = listed != null and listed.text == "JOIN ADA" and panel.host_new_button.text == "HOST NEW" \
+		and panel.host_saved_button.text == "HOST SAVED" and panel.address_button.text == "JOIN BY ADDRESS" \
+		and [panel.host_new_button, panel.host_saved_button, panel.address_button, listed, back[0]].all(
+			func(c: Control) -> bool: return c in reached)
+
+	await _pad(JOY_BUTTON_A)  # focus starts on Host new
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)  # Host saved opens the slots
+	await _pad(JOY_BUTTON_A)
+	await _pad(JOY_BUTTON_B)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)  # Join by address
+	var on_address := panel.page == MultiplayerPanel.PAGE_ADDRESS
+	var keys := panel.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return not b is NeonButton)
+	var from_keys := _reachable(keys[0])
+	var keypad_ok := keys.size() == MultiplayerPanel.KEYS.size() + 2 and panel.join_button in from_keys \
+		and keys.all(func(k: Button) -> bool: return k in from_keys)
+	await _pad(JOY_BUTTON_A)  # "1"
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
+	await _pad(JOY_BUTTON_A)  # "2"
+	var typed: String = panel.address_input.text
+	await _pad(JOY_BUTTON_B)
+	var stepped_back: bool = panel.page == MultiplayerPanel.PAGE_MAIN and menu._multiplayer == panel
+	await _pad(JOY_BUTTON_B)
+	var closed: bool = menu._panel == null
+	check(main_ok and hosted == ["new", 1] and on_address and keypad_ok and typed == "12" and stepped_back and closed,
+		"Multiplayer offers Host new, Host saved, the network list and Join by address, all usable with a gamepad (%s)"
+		% [[main_ok, hosted, on_address, keypad_ok, typed, stepped_back, closed]])
+	GameSettings.last_address = saved_address
+	SaveSystem.delete(1)
+
+
+## #601 AC2: progress while joining, then the reason and the panel again.
+func _test_multiplayer_join_failures(menu: Control) -> void:
+	menu._on_multi()
+	var panel: MultiplayerPanel = menu._multiplayer
+	var session := NetSession.of(get_tree())
+	var version: String = NetSession.CHECKS["version"] % ["v1.1.0", "v1.0.0"]
+	var cases := {
+		version: session.refuse.bind(version),
+		NetSession.FULL: session.refuse.bind(NetSession.FULL),
+		"No answer from %s:%d" % [LOOPBACK, UNUSED_PORT]: func() -> void: session.multiplayer.connection_failed.emit(),
+	}
+	var wrong: Array[String] = []
+	for why: String in cases:
+		panel.join(LOOPBACK, UNUSED_PORT)
+		await _frames()
+		var shows_progress := panel.page == MultiplayerPanel.PAGE_JOINING and panel.progress.text.begins_with("Connecting to %s:%d" % [LOOPBACK, UNUSED_PORT])
+		(cases[why] as Callable).call()
+		await _frames()
+		if not (shows_progress and panel.page == MultiplayerPanel.PAGE_MAIN and menu._multiplayer == panel
+				and panel.reason_label.visible and panel.reason_label.text == why):
+			wrong.append(why)
+	var reopens: Array[bool] = []  # after a session lost while loading, then after one lost once loaded
+	for loaded: bool in [false, true]:
+		panel.join(LOOPBACK, UNUSED_PORT)
+		session.loading.emit()
+		if loaded:
+			_emit_joined_without_a_run(session)
+			await _frames()
+		session.closed.emit(NetSession.LOST)
+		reopens.append(GameSession.reopen_multiplayer)
+		GameSession.reopen_multiplayer = false
+		session.close()
+		await _frames()
+		menu._close_panel()
+		menu._on_multi()
+		panel = menu._multiplayer
+	check(wrong.is_empty() and reopens == ([true, false] as Array[bool]),
+		"joining shows progress, and a refusal (version, full) or no answer says why on the panel (wrong: %s, reopens: %s)" % [wrong, reopens])
+	menu._close_panel()
+	await _frames()
+
+
+## `joined` for the menu's listeners only: the session's own expect a real run behind it.
+func _emit_joined_without_a_run(session: NetSession) -> void:
+	var own := session.joined.get_connections().filter(func(c: Dictionary) -> bool:
+		var listener: Object = (c.callable as Callable).get_object()
+		return listener is Node and (listener == session or (listener as Node).get_parent() == session))
+	for c: Dictionary in own:
+		session.joined.disconnect(c.callable)
+	session.joined.emit()
+	for c: Dictionary in own:
+		session.joined.connect(c.callable, c.flags)
+
+
+## #601 AC3: the old promises are gone and local co-op says how to join.
+func _test_multiplayer_texts(menu: Control) -> void:
+	menu._on_multi()
+	await _frames()
+	var texts: Array = menu._panel.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	texts.append_array(menu._panel.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text))
+	texts.append(menu.buttons.multi.subtitle)
+	var all := " ".join(texts)
+	var how := "press %s on the arrow keys or %s on a free gamepad" % [InputSetup.join_text(InputSetup.KEYS_RIGHT), InputSetup.PAD_JOIN_TEXT]
+	check(not all.contains("bring a friend") and not all.contains("on the way") and menu.buttons.multi.tag == "" and all.contains(how),
+		"\"Soon: bring a friend\" and \"Local co-op is on the way\" are gone, and local co-op says how to join in a run")
+	menu._close_panel()
+	await _frames()
+
+
+## Every control the d-pad can walk to from `start`.
+func _reachable(start: Control) -> Array[Control]:
+	var seen: Array[Control] = [start]
+	var i := 0
+	while i < seen.size():
+		for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			var next := seen[i].find_valid_focus_neighbor(side)
+			if next != null and not next in seen:
+				seen.append(next)
+		i += 1
+	return seen
+
+
+## A short press of a gamepad button.
+func _pad(button: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = down
+		Input.parse_input_event(event)
+		await _frames()
+
+
+## Two frames: deferred focus and page changes are done.
+func _frames() -> void:
+	for i in 2:
+		await get_tree().process_frame
