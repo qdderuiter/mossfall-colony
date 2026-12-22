@@ -84,7 +84,7 @@ func _test_storage_costs() -> void:
 	check(lines[0].have == 7 and Buildings.missing_text("crate", p.inventory, sources) == "Need 1 more Rock" and ghost_parts[0].have == 7 and header[0][1].text == "7/8 Rock", "info and ghost counts include silo stock and preserve the missing wording")
 	ghost.free()
 	silo.storage.add("regolith", 1)
-	check(p.menu.entries()[index].affordable and p._cost_error(spot) == "", "stocking the silo immediately brightens the card and allows payment")
+	check(p.menu.entries()[index].affordable and p._cost_error() == "", "stocking the silo immediately brightens the card and allows payment")
 	p._place_at(spot, true)
 	check(world.building_at(spot) != null and silo.storage.count("regolith") == 0, "placement consumes the stock shown by the card")
 	check(not p.menu.entries()[index].affordable, "consuming storage immediately dims the card")
