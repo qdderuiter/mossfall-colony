@@ -8,7 +8,7 @@ extends Control
 
 signal message(text: String)
 
-const POS := Vector2(16.0, 46.0)  # under the "H help   L log" hint, left of the goal line
+const POS := Vector2(16.0, 54.0)  # below the top bar, so its hover text never meets a cluster; left of the goal line
 const ICON := 34.0  # icon diameter
 const GAP := 6.0
 const GLYPH_FONT := 17

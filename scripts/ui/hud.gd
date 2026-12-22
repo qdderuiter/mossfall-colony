@@ -48,12 +48,11 @@ const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
 const BADGE_OUTLINE_ALPHA := 0.3
 const HUD_GAP := 6.0  # px between stacked top-right HUD controls
-const PAUSE_BANNER_Y := 136.0  # px from top edge, clear of TopBar and GoalOverlay
+const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the goal chip reaches further down
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
-const SPEED_CHIP_MIN_W := 44.0
-const SPEED_CHIP_H := 36.0
-const SPEED_CHIP_GAP := 8.0
+const FORECAST_ICON_SCALE := 0.8  # the icons are drawn 22 px wide or more, for a slot of TopBar.FORECAST_SLOT_W
+const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
@@ -139,6 +138,7 @@ func _ready() -> void:
 	add_child(hotbar)
 	top_bar = TopBar.new()
 	top_bar.name = "TopBar"
+	top_bar.right_clear = -log_badge_rect(0.0).position.x  # a zero-width view gives the badge's distance from the right edge
 	add_child(top_bar)
 	_build_pause_banner()
 	_big_label = Label.new()
@@ -275,7 +275,8 @@ func _update_pause_banner() -> void:
 	var sz: Vector2 = pause_banner.get_combined_minimum_size()
 	pause_banner.size = sz
 	var view: Vector2 = _panel.get_viewport_rect().size
-	pause_banner.position = Vector2((view.x - sz.x) * 0.5, PAUSE_BANNER_Y)
+	var goal_end := goal_overlay.bottom() + HUD_GAP if goal_overlay != null else 0.0
+	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, goal_end))
 
 
 ## Compact weather event icon button under the help badge; clicking reopens the last EventDialog (#442).
@@ -306,13 +307,11 @@ func _build_weather_label() -> void:
 	add_child(_event_chip)
 	_forecast_chip = Button.new()
 	_forecast_chip.name = "WeatherForecastChip"
-	_forecast_chip.flat = false
 	_forecast_chip.focus_mode = Control.FOCUS_NONE
-	_forecast_chip.custom_minimum_size = Vector2(96, 36)
-	_forecast_chip.size = Vector2(96, 36)
-	_forecast_chip.add_theme_stylebox_override("normal", _glass(6, 0.65))
-	_forecast_chip.add_theme_stylebox_override("hover", _glass(6, 0.82))
-	_forecast_chip.add_theme_stylebox_override("pressed", _glass(6, 0.9))
+	# The world cluster is its background; only the pointer lights it up.
+	_forecast_chip.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	_forecast_chip.add_theme_stylebox_override("hover", _glass(FORECAST_HOVER_RADIUS, 0.4))
+	_forecast_chip.add_theme_stylebox_override("pressed", _glass(FORECAST_HOVER_RADIUS, 0.7))
 	_forecast_chip.pressed.connect(func() -> void:
 		if not players.is_empty():
 			players[0].log_open = true
@@ -365,8 +364,7 @@ func _build_speed_chip() -> void:
 	speed_chip = PanelContainer.new()
 	speed_chip.name = "SpeedChip"
 	speed_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	speed_chip.custom_minimum_size = Vector2(SPEED_CHIP_MIN_W, SPEED_CHIP_H)
-	speed_chip.size = Vector2(SPEED_CHIP_MIN_W, SPEED_CHIP_H)
+	speed_chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())  # it sits in the world cluster's glass
 	_speed_label = Label.new()
 	_speed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -388,25 +386,13 @@ func _apply_speed_chip_visual() -> void:
 	var sp := roundi(GameClock.speed())
 	_speed_label.text = "%dx" % sp
 	var col: Color = MenuTheme.TEXT
-	var border_col := Color(MenuTheme.SUN, 0.35)
 	if sp == 0:
 		col = MenuTheme.CORAL
-		border_col = Color(MenuTheme.CORAL, 0.65)
 	elif sp == 2:
 		col = MenuTheme.TEAL
-		border_col = Color(MenuTheme.TEAL, 0.65)
 	elif sp >= 3:
 		col = MenuTheme.SUN
-		border_col = Color(MenuTheme.SUN, 0.85)
 	_speed_label.add_theme_color_override("font_color", col)
-	var style := _glass(6, 0.72, border_col)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 4
-	style.content_margin_bottom = 4
-	speed_chip.add_theme_stylebox_override("panel", style)
-	speed_chip.size = Vector2(maxf(SPEED_CHIP_MIN_W, speed_chip.get_combined_minimum_size().x), SPEED_CHIP_H)
-	speed_chip.pivot_offset = speed_chip.size * 0.5
 
 
 func _update_speed_chip(delta: float) -> void:
@@ -442,22 +428,19 @@ func _update_weather() -> void:
 			_event_chip.text = str(event_dialog.last_event.get("icon", "●"))
 			_event_chip.tooltip_text = str(event_dialog.last_event.get("title", "Last event"))
 	var day := GameClock.day_number() if GameClock != null else 1
-	_forecast_days = Weather.forecast(day, 3)
+	_forecast_days = Weather.forecast(day, TopBar.FORECAST_DAYS)
 	var tips: Array[String] = []
 	for entry in _forecast_days:
 		tips.append(Weather.forecast_tooltip(entry))
 	_forecast_chip.tooltip_text = "\n".join(tips)
-	var anchor_x := top_bar.position.x + top_bar.size.x + 8.0 if top_bar != null else 16.0
-	var chip_extra := (speed_chip.size.x + SPEED_CHIP_GAP) if speed_chip != null else 0.0
-	if top_bar != null:
-		top_bar.companion_width = _forecast_chip.size.x + 8.0 + chip_extra
-	if goal_overlay != null:
-		goal_overlay.top_bar = top_bar
-		goal_overlay.forecast_chip = _forecast_chip
-	_forecast_chip.position = Vector2(anchor_x, TopBar.TOP + 1.0)
+	_place_on(_forecast_chip, top_bar.forecast_rect())
 	_forecast_chip.queue_redraw()
-	if speed_chip != null:
-		speed_chip.position = Vector2(_forecast_chip.position.x + _forecast_chip.size.x + SPEED_CHIP_GAP, TopBar.TOP + 1.0)
+	_place_on(speed_chip, top_bar.speed_rect())
+
+
+func _place_on(control: Control, slot: Rect2) -> void:
+	control.position = slot.position
+	control.size = slot.size
 
 
 func _draw_forecast_chip() -> void:
@@ -465,7 +448,9 @@ func _draw_forecast_chip() -> void:
 	for i in range(slots):
 		var entry: Dictionary = _forecast_days[i] if i < _forecast_days.size() else {}
 		var id := str(entry.get("primary_id", ""))
-		var c := Vector2(20.0 + i * 28.0, 18.0)
+		var c := Vector2.ZERO  # the icon is drawn round the origin, which the transform puts in its slot
+		var at := Vector2((i + 0.5) * TopBar.FORECAST_SLOT_W, _forecast_chip.size.y * 0.5)
+		_forecast_chip.draw_set_transform(at, 0.0, Vector2.ONE * FORECAST_ICON_SCALE)
 		match id:
 			"dust_storm":
 				_forecast_chip.draw_circle(c, 8.0, Color(0.86, 0.52, 0.24))
@@ -495,6 +480,7 @@ func _draw_forecast_chip() -> void:
 ## Connects the colony log: the goal line, the toasts and the L panel (player 1 must exist).
 func set_goals(tracker: GoalTracker) -> void:
 	goal_overlay = GoalOverlay.new()
+	goal_overlay.top_bar = top_bar
 	goal_overlay.set_tracker(tracker)
 	add_child(goal_overlay)
 	colony_log = ColonyLog.new()
