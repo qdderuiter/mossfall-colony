@@ -143,6 +143,8 @@ static var always_names: bool = false  # keep name tags of everything near the c
 static var show_fps: bool = false  # F3 FPS and frame-time readout
 static var floating_numbers: bool = true  # "+N Item" labels floating up when items are collected
 static var machine_lamps: bool = true  # show status lamps above nearby machines
+static var drill_deposit_name: bool = true  # show the deposit name on drill ghosts and placed drills
+static var drill_deposit_icon: bool = true  # show the deposit resource icon on drill ghosts and placed drills
 static var chatter: bool = true  # show small speech bubbles above nearby settlers
 static var pinned_recipes: Array[String] = []  # up to MAX_PINNED_RECIPES recipe ids pinned to the HUD checklist
 static var ui_scale: float = UI_SCALE_DEFAULT:
@@ -410,6 +412,8 @@ static func load_and_apply() -> void:
 		show_fps = bool(cfg.get_value("ui", "show_fps", show_fps))
 		floating_numbers = bool(cfg.get_value("ui", "floating_numbers", floating_numbers))
 		machine_lamps = bool(cfg.get_value("ui", "machine_lamps", machine_lamps))
+		drill_deposit_name = bool(cfg.get_value("ui", "drill_deposit_name", drill_deposit_name))
+		drill_deposit_icon = bool(cfg.get_value("ui", "drill_deposit_icon", drill_deposit_icon))
 		chatter = bool(cfg.get_value("ui", "chatter", chatter))
 		set_pinned_recipes(_packed_to_strings(cfg.get_value("ui", "pinned_recipes", PackedStringArray())), false)
 		ui_scale = float(cfg.get_value("ui", "ui_scale", ui_scale))
@@ -487,6 +491,8 @@ static func save() -> void:
 	cfg.set_value("ui", "show_fps", show_fps)
 	cfg.set_value("ui", "floating_numbers", floating_numbers)
 	cfg.set_value("ui", "machine_lamps", machine_lamps)
+	cfg.set_value("ui", "drill_deposit_name", drill_deposit_name)
+	cfg.set_value("ui", "drill_deposit_icon", drill_deposit_icon)
 	cfg.set_value("ui", "chatter", chatter)
 	cfg.set_value("ui", "pinned_recipes", PackedStringArray(pinned_recipes))
 	cfg.set_value("ui", "ui_scale", clamp_ui_scale(ui_scale))
@@ -586,6 +592,8 @@ static func reset_defaults() -> void:
 	show_fps = false
 	floating_numbers = true
 	machine_lamps = true
+	drill_deposit_name = true
+	drill_deposit_icon = true
 	chatter = true
 	pinned_recipes.clear()
 	ui_scale = UI_SCALE_DEFAULT

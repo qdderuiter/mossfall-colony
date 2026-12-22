@@ -32,6 +32,8 @@ const ARROW_LIFT := 0.5  # metres above the terrain
 const ARROW_COLOR := Color(0.1, 0.45, 1.0, 0.95)  # blue, apart from the yellow link lines and the green ghost
 const COST_MISSING := Color(1.0, 0.45, 0.4)  # readable red/coral for unaffordable ingredients
 const COST_OK := Color(0.94, 0.98, 1.0)  # neutral/bright for affordable ingredients
+const DEPOSIT_LEAD := "On:"
+const NO_DEPOSIT_TEXT := "No deposit here"
 const HINT_TEXT := "Space place, R rotate"
 const HINT_LIMIT := 3  # show placement controls hint only for the first 3 placements
 
@@ -132,15 +134,62 @@ static func format_cost_parts(cost: Dictionary, have_fn: Callable) -> Array[Dict
 	return parts
 
 
+## Formats the deposit line for a drill ghost using the real item name from Items.DEPOSITS and purity key.
+static func format_deposit_part(deposit_type: String, purity: String, show_name := true, show_icon := true) -> Dictionary:
+	if deposit_type == "" or Items.is_tree(deposit_type) or not Items.DEPOSITS.has(deposit_type):
+		return {
+			"item": "",
+			"have": 0,
+			"need": 0,
+			"missing": true,
+			"text": NO_DEPOSIT_TEXT,
+			"color": COST_MISSING,
+		}
+	if not show_name and not show_icon:
+		return {}
+	var item_id: String = Items.DEPOSITS[deposit_type].item
+	var part := {
+		"item": item_id,
+		"have": 0,
+		"need": 0,
+		"missing": false,
+		"text": "%s %s (%s)" % [DEPOSIT_LEAD, Items.item_name(item_id), purity] if show_name else "",
+		"color": COST_OK,
+	}
+	if show_icon:
+		part["icon"] = item_id  # the HUD draws this item's inventory icon
+		if not show_name:
+			part["lead"] = DEPOSIT_LEAD  # without it the icon looks like it belongs to the cost text after it
+	return part
+
+
+## Deposit label for drill-style ghosts at the current cursor cell, or {} for other buildings.
+func deposit_part() -> Dictionary:
+	if player == null or world == null or player.placing_id == "":
+		return {}
+	if Buildings.place_rule(player.placing_id) != "deposit":
+		return {}
+	var anchor := player.ghost_anchor()
+	var dep: Dictionary = world.gen.deposits.get(anchor, {})
+	var dep_type := str(dep.get("type", ""))
+	var purity := world.gen.purity_at(anchor) if dep_type != "" and not Items.is_tree(dep_type) else ""
+	return format_deposit_part(dep_type, purity, GameSettings.drill_deposit_name, GameSettings.drill_deposit_icon)
+
+
 ## Cost breakdown for the currently selected building at the ghost's anchor, counting player + storage.
+## Drill ghosts include the deposit and purity label at the start of the same tag row.
 func cost_parts() -> Array[Dictionary]:
 	if player == null or world == null or player.placing_id == "":
 		return []
 	var anchor := player.ghost_anchor()
 	var footprint := Buildings.footprint(player.placing_id, anchor, player.placing_rot)
 	var sources := player.stock_sources(footprint)
-	return format_cost_parts(Buildings.def(player.placing_id).cost,
+	var parts := format_cost_parts(Buildings.def(player.placing_id).cost,
 		func(item: String) -> int: return Inventory.total_in(sources, item))
+	var dep := deposit_part()
+	if not dep.is_empty():
+		parts.insert(0, dep)
+	return parts
 
 
 ## Short placement controls hint for the first HINT_LIMIT placements, else "".
