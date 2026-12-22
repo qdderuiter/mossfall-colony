@@ -6,6 +6,7 @@ const LONG_TEXT := "North iron ore overflow store"  # 29 characters
 const CUT_TEXT := "North iron ore overflow"  # its first 24, without the trailing space
 const NAME_ZOOM := 1.25
 const PAD := 0  # player 1's pad
+const OTHER_PAD := 1
 const PAD_STEPS := 30  # more D-pad presses than any two controls of the field are apart
 const HOTKEYS: Array[Key] = [KEY_N, KEY_H, KEY_M, KEY_P, KEY_G, KEY_K, KEY_Z, KEY_B, KEY_Q, KEY_E]
 
@@ -18,6 +19,7 @@ func run() -> bool:
 	await _test_beacon_list()
 	await _test_typing()
 	await _test_pad_writes()
+	await _test_menu_over_field()
 	_clear_test_saves()
 	return true
 
@@ -217,6 +219,41 @@ func _test_pad_writes() -> void:
 	await get_tree().process_frame
 
 
+## A pad unplugged with the field open brings up the pause menu over it, which then has the input: A from another pad
+## and Enter press RESUME, and the field under it neither moves nor saves.
+func _test_menu_over_field() -> void:
+	var main := await _fresh_run()
+	var post: Building = _named_places(main.world)[0]
+	var dialog: NameDialog = main.hud.name_dialog
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var menu: PauseMenu = main.pause_menu
+	main.coop.pads.assign([PAD, OTHER_PAD])
+	main.coop.devices.erase(1)
+	main.coop.adopt(p)
+	var resumed: Array[bool] = []
+	for press: Callable in [_pad_press.bind(JOY_BUTTON_A, OTHER_PAD), _type.bind(KEY_ENTER)]:
+		p.open_name_editor(post)
+		for i in 3:
+			await get_tree().physics_frame
+		dialog.input.text = "Not saved"
+		Input.joy_connection_changed.emit(PAD, false)
+		for i in 3:
+			await get_tree().physics_frame
+		var was_open := menu.is_open
+		await press.call()
+		for i in 3:
+			await get_tree().physics_frame
+		resumed.append(was_open and not menu.is_open and dialog.visible and GameSession.typing)
+		Input.joy_connection_changed.emit(PAD, true)
+		dialog.cancel()
+		for i in 3:
+			await get_tree().physics_frame
+	check(resumed == [true, true] and post.given_name() == "My sign_post",
+		"a pause menu over the field keeps its input: another pad's A and Enter resume, nothing is saved (%s)" % [[resumed, post.given_name()]])
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## The keypad button that reads `key`, in either case.
 func _key_of(dialog: NameDialog, key: String) -> Button:
 	for button: Button in dialog.keypad.get_children():
@@ -241,10 +278,10 @@ func _pad_to(dialog: NameDialog, target: Control) -> void:
 		await _pad_press(button)
 
 
-func _pad_press(index: JoyButton) -> void:
+func _pad_press(index: JoyButton, device := PAD) -> void:
 	for down: bool in [true, false]:
 		var event := InputEventJoypadButton.new()
-		event.device = PAD
+		event.device = device
 		event.button_index = index
 		event.pressed = down
 		Input.parse_input_event(event)

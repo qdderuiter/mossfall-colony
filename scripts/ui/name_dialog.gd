@@ -64,9 +64,10 @@ func _ready() -> void:
 
 
 ## Any pad works the field, and a keyboard keeps typing wherever a pad or a click left the focus. A and B are read
-## here because `ui_accept` and `ui_cancel` have no pad buttons in a run.
+## here because `ui_accept` and `ui_cancel` have no pad buttons in a run. A pause menu lying over the field (a pad
+## unplugged) has the input to itself.
 func _input(event: InputEvent) -> void:
-	if not visible or not event.is_pressed():
+	if not visible or GameSession.menu_open or not event.is_pressed():
 		return
 	var key := event as InputEventKey
 	if key != null:
@@ -157,7 +158,7 @@ func _unlock_after_press() -> void:
 func _process(_delta: float) -> void:
 	if not visible:
 		return
-	GameSession.typing = true  # a pause menu closing over the field (pad unplugged) would have cleared it
+	GameSession.typing = true  # the colony name field of a pause menu over this one clears it on losing focus
 	if not is_instance_valid(building) or building.is_queued_for_deletion():
 		cancel()
 
