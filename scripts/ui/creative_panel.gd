@@ -13,6 +13,10 @@ const WIDTH := 300.0
 const LEFT := 16.0
 const LIST_H := 120.0
 const FONT := 14
+const PAD := 16  # px between the panel's edge and its rows
+const CHIP_RADIUS := 8
+const CHIP_PAD := Vector2(10.0, 4.0)  # px of chip around a button's text
+const CHIP_ALPHA := {"normal": 0.10, "hover": 0.22, "pressed": 0.32}  # how white each button state's chip is
 const NOON := 12
 
 var main: Node  # the run (main.gd): world, hud
@@ -170,7 +174,7 @@ func _fill_items(filter: String) -> void:
 
 func _build_ui() -> void:
 	var root := Control.new()
-	root.theme = MenuTheme.make()
+	root.theme = _make_theme()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -214,6 +218,7 @@ func _build_ui() -> void:
 	_hour.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_hour.value_changed.connect(func(v: float) -> void: _hour_label.text = "%02d:00" % int(v))
 	_hour.value = NOON
+	_hour_label.text = "%02d:00" % NOON
 	time.add_child(_hour)
 	_button(time, "Set time", func() -> void: set_time(_hour.value))
 
@@ -238,6 +243,26 @@ func _build_ui() -> void:
 	var hint := MenuTheme.label(InputSetup.with_keys("{creative_tools} closes · skips only go forward"), 12, MenuTheme.DIM, 1)
 	column.add_child(hint)
 	_fill_items("")
+
+
+## The menu theme at HUD size, with chips behind the buttons (the menu's own buttons draw themselves).
+static func _make_theme() -> Theme:
+	var theme := MenuTheme.make()
+	theme.default_font_size = FONT
+	theme.set_font_size("font_size", "Button", FONT)
+	for state: String in CHIP_ALPHA:
+		var chip := StyleBoxFlat.new()
+		chip.bg_color = Color(1, 1, 1, CHIP_ALPHA[state])
+		chip.set_corner_radius_all(CHIP_RADIUS)
+		chip.content_margin_left = CHIP_PAD.x
+		chip.content_margin_right = CHIP_PAD.x
+		chip.content_margin_top = CHIP_PAD.y
+		chip.content_margin_bottom = CHIP_PAD.y
+		theme.set_stylebox(state, "Button", chip)
+	var margins := StyleBoxEmpty.new()
+	margins.set_content_margin_all(PAD)
+	theme.set_stylebox("panel", "PanelContainer", margins)
+	return theme
 
 
 ## Keeps the game's letter keys quiet while `field` has the cursor.
