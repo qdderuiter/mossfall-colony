@@ -2,6 +2,7 @@ extends Building
 ## Storage crate. Use takes everything out; the load key puts everything carried in.
 ## Drone settings: up to MAX_FILTERS items drones may bring here (none = anything), a delivery
 ## priority and an optional request slot. The player can always put anything in by hand.
+## Name: a player can write one (`custom_name`), shown as its name tag.
 ## Label: the crate shows the icon of `label`, or of its first filter item while no label was picked.
 
 const MAX_FILTERS := 4
@@ -16,6 +17,10 @@ var label := ""  # "" follows the first filter item, else an item id or NO_LABEL
 
 func _on_setup() -> void:
 	storage = Inventory.new(16)
+
+
+func can_name() -> bool:
+	return true
 
 
 func _has_items(inventory: Inventory) -> bool:

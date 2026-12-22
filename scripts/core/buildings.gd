@@ -23,7 +23,7 @@ const MENU_ORDER: Array[String] = [
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
-	"bonfire", "beacon", "signal_spire",
+	"bonfire", "beacon", "sign_post", "signal_spire",
 ]
 const DEFAULT_PLACE := "land"
 const CABLE := "cable"  # laid as a route between two structures (see CableRoute), one per cell
@@ -415,6 +415,15 @@ const DEFS := {
 		"unlock": {"items": ["power_cell", "focus_lens"]},
 		"color": Color(0.45, 0.90, 0.95),
 		"info": "Travel between up to 8 beacons for power cells. Arrival needs a power link. Q picks where.",
+	},
+	"sign_post": {
+		"category": "base",
+		"reveal": "wood",
+		"name": "Sign post",
+		"cost": {"wood": 2},
+		"script": "res://scripts/buildings/sign_post.gd",
+		"color": Color(0.86, 0.72, 0.50),
+		"info": "A post with your own words, shown with the name tags. Use to write.",
 	},
 	"signal_spire": {
 		"category": "base",

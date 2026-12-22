@@ -60,7 +60,7 @@ const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
-const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps or planters\nHold {fish} at the shore and release to cast a fishing line; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon\nMachines: use with nothing to take picks a recipe\n"
+const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps or planters\nHold {fish} at the shore and release to cast a fishing line; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon     Shift+{use}  name a crate, silo or beacon\nMachines: use with nothing to take picks a recipe\n"
 const HELP_TAIL := "{game_pause}  pause\nF11  fullscreen     {toggle_help}  close this help"
 
 var players: Array[Player] = []
@@ -98,6 +98,7 @@ var _speed_pulse_t := 0.0
 var colony_log: ColonyLog
 var mailbox_dialog: MailboxDialog
 var settler_card: SettlerCard
+var name_dialog: NameDialog
 var work_panel: WorkPanel
 var deposit_list: DepositList
 var pinned_panel: PinnedRecipesPanel
@@ -189,6 +190,11 @@ func _ready() -> void:
 	settler_card.accepted.connect(_on_card_accepted)
 	settler_card.waited.connect(_on_card_waited)
 	add_child(settler_card)
+	name_dialog = NameDialog.new()
+	name_dialog.set_anchors_preset(Control.PRESET_CENTER)
+	name_dialog.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	name_dialog.grow_vertical = Control.GROW_DIRECTION_BOTH
+	add_child(name_dialog)
 	deposit_list = DepositList.new()
 	add_child(deposit_list)
 	pinned_panel = PinnedRecipesPanel.new()
@@ -638,6 +644,7 @@ func add_player(p: Player) -> void:
 	bars.append(bar)
 	add_child(bar)
 	p.settler_card_requested.connect(show_settler)
+	p.name_requested.connect(func(b: Building) -> void: name_dialog.open(p, b))
 	fishing_hud.add_player(p)
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
@@ -1145,7 +1152,8 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 			if chip != "":
 				var foot_at := cam.unproject_position(Space.to_3d(world.center_of(c), world.terrain_view.height_at_px(world.center_of(c))))
 				_queue_tag(chip, foot_at + KEYCAP_CHIP_OFFSET, cells[c], 0.92, 0.96)
-			elif hover == c:
+			# A name the player wrote shows whenever the building is pointed at or faced.
+			if b.given_name() != "" or (chip == "" and hover == c):
 				_queue_tag(info.name, at, cells[c])
 		else:
 			_queue_tag(info.name, at, cells[c])
@@ -1259,7 +1267,7 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 		return {"name": world.deposit_label(c), "tree": Items.is_tree(type)}
 	var b := world.building_at(c)
 	if b:
-		return {"name": Buildings.def(b.id).name, "tree": false}
+		return {"name": b.tag_name(), "tree": false}
 	if world.is_water(c):
 		return {"name": "Water", "tree": false}
 	return {}
@@ -1323,7 +1331,7 @@ func _scan_near_names(world: World) -> Array[Dictionary]:
 	for b: Building in world.buildings.values():
 		var d := b.global_position.distance_to(from)
 		if d <= reach:
-			out.append({"text": Buildings.def(b.id).name, "pos": b.global_position, "h": TAG_M, "dist": d,
+			out.append({"text": b.tag_name(), "pos": b.global_position, "h": TAG_M, "dist": d,
 				"rank": NAMES_RANK.building, "accent": Color(0.55, 0.85, 0.95), "cell": b.cell, "building": b})
 	for pk in get_tree().get_nodes_in_group("pickups"):
 		var d: float = pk.global_position.distance_to(from)
