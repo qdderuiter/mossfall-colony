@@ -126,6 +126,7 @@ static func format_cost_parts(cost: Dictionary, have_fn: Callable) -> Array[Dict
 		var missing := have < need
 		parts.append({
 			"item": item,
+			"icon": item,
 			"have": have,
 			"need": need,
 			"missing": missing,

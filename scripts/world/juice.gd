@@ -35,10 +35,11 @@ const FLOAT_LIFETIME := 1.0  # game seconds for a floating "+N Item" label to ri
 const FLOAT_FADE_START := 0.52  # fraction of FLOAT_LIFETIME after which alpha fades to 0
 const FLOAT_HEAD_M := 2.2  # world height (m) above terrain where floating numbers start
 const FLOAT_RISE_PX := 34.0  # upward screen drift (px) over FLOAT_LIFETIME
-const FLOAT_STACK_PX := 25.0  # vertical spacing (px) between simultaneous distinct item labels
+const FLOAT_STACK_PX := 32.0  # vertical spacing (px) between simultaneous distinct item labels
 const FLOAT_FONT := 16  # label font size (px)
 const FLOAT_PAD := Vector2(10.0, 4.0)  # horizontal/vertical pill padding (px)
-const FLOAT_DOT_R := 4.5  # item colour dot radius inside the floating pill (px)
+const FLOAT_ICON_PX := 22.0  # material icon side inside the floating pill (px)
+const FLOAT_ICON_GAP := 5.0  # px between the amount, the icon and the name
 const TIME_EPS := 1.0e-5  # tolerance so exact 0.8 s / 1.0 s steps finish cleanly
 
 var world: World
@@ -191,8 +192,13 @@ func record_pickup(item_id: String, count := 1, player: Player = null, play_soun
 	})
 
 
+## A floating label's pieces: the icon sits between the amount and the name, "+4 [icon] Iron plate".
+static func label_parts(item_id: String, count: int) -> Dictionary:
+	return {"lead": "+%d" % count, "icon": item_id, "text": Items.item_name(item_id)}
+
+
 ## Draws all active "+N Item" floating labels onto the HUD overlay canvas.
-func draw_floating(canvas: Control, cam: Camera3D) -> void:
+func draw_floating(canvas: Control, cam: Camera3D, icons: ModelIcons) -> void:
 	if not GameSettings.floating_numbers or _floats.is_empty() or cam == null:
 		return
 	var font := MenuTheme.font(2, 0.25)
@@ -217,12 +223,14 @@ func draw_floating(canvas: Control, cam: Camera3D) -> void:
 		var ease_rise := 1.0 - pow(1.0 - t, 2.0)
 		var scale_pop := 1.0 + 0.16 * float(f.pop)
 		var font_sz := roundi(float(FLOAT_FONT) * scale_pop)
-		var text: String = f.text
+		var parts := label_parts(str(f.item_id), int(f.count))
+		var text: String = parts.text
 		var item_col := Items.item_color(str(f.item_id)).lightened(0.12)
 		var text_sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz)
-		var dot_space := FLOAT_DOT_R * 2.0 + 6.0
-		var box_w := text_sz.x + dot_space + FLOAT_PAD.x * 2.0
-		var box_h := maxf(text_sz.y, float(font_sz)) + FLOAT_PAD.y * 2.0
+		var lead_w := font.get_string_size(parts.lead, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz).x + FLOAT_ICON_GAP
+		var icon_space := FLOAT_ICON_PX + FLOAT_ICON_GAP
+		var box_w := lead_w + icon_space + text_sz.x + FLOAT_PAD.x * 2.0
+		var box_h := maxf(maxf(text_sz.y, float(font_sz)), FLOAT_ICON_PX) + FLOAT_PAD.y * 2.0
 		var screen_pt := cam.unproject_position(world_pt)
 		screen_pt.y -= ease_rise * FLOAT_RISE_PX + float(stack_idx) * FLOAT_STACK_PX
 		var rect := Rect2(Vector2(screen_pt.x - box_w * 0.5, screen_pt.y - box_h), Vector2(box_w, box_h))
@@ -230,13 +238,14 @@ func draw_floating(canvas: Control, cam: Camera3D) -> void:
 		MenuTheme.draw_gradient_box(canvas, rect, radius,
 			Color(0.04, 0.07, 0.10, 0.62 * alpha), Color(0.07, 0.11, 0.15, 0.68 * alpha))
 		MenuTheme.draw_rounded_outline(canvas, rect, radius, Color(item_col, 0.55 * alpha), 1.0)
-		var dot_c := Vector2(rect.position.x + FLOAT_PAD.x + FLOAT_DOT_R, rect.get_center().y)
-		canvas.draw_circle(dot_c, FLOAT_DOT_R + 1.0, Color(0.0, 0.0, 0.0, 0.45 * alpha))
-		canvas.draw_circle(dot_c, FLOAT_DOT_R, Color(item_col, alpha))
 		var text_col := Color(1.0, 0.96, 0.82, alpha) if int(f.count) > 1 else Color(0.96, 0.99, 1.0, alpha)
-		var text_pos := Vector2(rect.position.x + FLOAT_PAD.x + dot_space, rect.get_center().y + float(font_sz) * 0.35)
-		canvas.draw_string_outline(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz, 4, Color(0.02, 0.04, 0.06, 0.85 * alpha))
-		canvas.draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz, text_col)
+		var baseline := rect.get_center().y + float(font_sz) * 0.35
+		var lead_at := Vector2(rect.position.x + FLOAT_PAD.x, baseline)
+		var icon_at := Vector2(lead_at.x + lead_w, rect.get_center().y - FLOAT_ICON_PX * 0.5)
+		canvas.draw_texture_rect(icons.icon_for(parts.icon), Rect2(icon_at, Vector2.ONE * FLOAT_ICON_PX), false, Color(1.0, 1.0, 1.0, alpha))
+		for piece: Array in [[parts.lead, lead_at], [text, Vector2(icon_at.x + icon_space, baseline)]]:
+			canvas.draw_string_outline(font, piece[1], piece[0], HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz, 4, Color(0.02, 0.04, 0.06, 0.85 * alpha))
+			canvas.draw_string(font, piece[1], piece[0], HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz, text_col)
 
 
 func _on_deposit_mined(cell: Vector2i, item_id: String) -> void:
