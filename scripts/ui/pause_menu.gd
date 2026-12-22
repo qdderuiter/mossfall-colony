@@ -12,6 +12,8 @@ const MAIN_MENU := "res://scenes/menu/main_menu.tscn"
 const LAYER := 60  # above the HUD and the build panel
 const BLUR_SHADER := preload("res://scripts/ui/menu/pause_blur.gdshader")
 const TITLE_FONT := 28
+const HOLD_TITLE := "COLONY ON HOLD"
+const ONLINE_TITLE := "GAME MENU"  # online the clock keeps running under the menu
 const PANEL_GAP := 8
 const TITLE_GAP := 8  # extra room under the page title
 const COLUMN_GAP := 22
@@ -49,6 +51,7 @@ var _badges := 0  # buttons added on this page, to colour their badges
 var _return_speed := 1
 var _holds_clock := false  # true while this menu is what keeps time stopped
 var _page := "main"
+var _title_label: Label  # the current page's title
 
 
 func _ready() -> void:
@@ -164,6 +167,8 @@ func _sync_clock_hold() -> void:
 	if hold == _holds_clock:
 		return
 	_holds_clock = hold
+	if _page == "main" and is_instance_valid(_title_label):
+		_title_label.text = _main_title()
 	if hold:
 		_return_speed = GameClock.speed_index
 		GameClock.set_speed_index(0)
@@ -178,7 +183,9 @@ func _begin_page(page: String, title: String) -> void:
 	for c in _box.get_children():
 		_box.remove_child(c)
 		c.queue_free()
-	_box.add_child(MenuTheme.title_row(title, TITLE_FONT))
+	var title_row := MenuTheme.title_row(title, TITLE_FONT)
+	_title_label = title_row.get_child(1) as Label
+	_box.add_child(title_row)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = TITLE_GAP
 	_box.add_child(gap)
@@ -205,7 +212,7 @@ func _focus_later(c: Control) -> void:
 
 
 func _show_main() -> void:
-	_begin_page("main", "COLONY ON HOLD")
+	_begin_page("main", _main_title())
 	var first := _add_button("RESUME", close)
 	_add_button("SAVE GAME", _show_slots.bind(true))
 	var load_button := _add_button("LOAD GAME", _show_slots.bind(false))
@@ -217,6 +224,10 @@ func _show_main() -> void:
 	_build_card()
 	_build_tip_card()
 	_focus_later(first)
+
+
+func _main_title() -> String:
+	return ONLINE_TITLE if GameClock.is_shared_online() else HOLD_TITLE
 
 
 func _seen_items() -> Dictionary:

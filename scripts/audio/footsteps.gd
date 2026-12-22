@@ -33,7 +33,7 @@ func _ready() -> void:
 
 ## Call each physics frame with the distance moved and the region under the feet.
 func walk(distance: float, region: int, now_ms: int = -1) -> bool:
-	if GameClock.is_paused() or GameSession.menu_open:
+	if GameClock.is_paused() or GameClock.menu_freezes_world():
 		return false
 	_walked += distance
 	if _walked < STRIDE:
