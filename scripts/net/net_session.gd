@@ -11,7 +11,7 @@ signal joined
 signal closed(reason: String)
 
 const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
-const PROTOCOL := 5  # raise it whenever a network message changes
+const PROTOCOL := 6  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads; ENet's default drops it
@@ -33,6 +33,8 @@ var movers := MoverStream.new()  # where players, drones, settlers and animals a
 var buildings := BuildingStream.new()  # what is built, the power numbers and the clock
 var events := WorldEvents.new()  # deposits, trees, plants, finds, meteors and pickups
 var sections := SectionStream.new()  # bags, gear, the colony log, board, letters and settlers
+var requests := Requests.new()  # what a client's player wants done
+var seat := 0  # client: the player slot of this side's own colonist
 var _run: Node  # main.gd of the run this session belongs to; null while a client is still joining
 var _map_hash := ""  # host: of the map as generated
 var _address := ""  # client: where it is joining, for the failure text
@@ -54,6 +56,7 @@ func _init() -> void:
 	add_child(buildings)
 	add_child(events)
 	add_child(sections)
+	add_child(requests)
 
 
 func _ready() -> void:
@@ -99,6 +102,8 @@ func close() -> void:
 	buildings.reset()
 	events.reset()
 	sections.reset()
+	requests.reset()
+	seat = 0
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
@@ -188,6 +193,7 @@ func map_built(client_hash: String) -> void:
 		return
 	var save: Dictionary = _run.save_data()
 	save.erase("map_pins")  # pins are each player's own
+	save["seat"] = (_run.coop as Coop).remote_index(id)
 	events.admit(id, _run.world)
 	var raw := var_to_bytes(save)
 	load_run.rpc_id(id, raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size())
@@ -200,6 +206,7 @@ func load_run(packed: PackedByteArray, raw_size: int) -> void:
 	if save.is_empty():
 		_end(UNREADABLE)
 		return
+	seat = int(save.get("seat", 0))
 	await _load(save)
 	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:  # cut off while loading; `closed` has said so
 		return

@@ -15,6 +15,7 @@ const GOALS := "goals"  # id: a table of GoalTracker.to_save(), field: goal or m
 const DAILY := "daily"  # id: META, or TASKS with the task's place in the list as field
 const LETTERS := "letters"
 const KNOWLEDGE := "world"  # what the colony has seen, caught and prospected
+const IDENTITY := "identity"  # the colony's name and flag
 const META := "meta"
 const TASKS := "tasks"
 const ONLY := 0  # the id of a section with one entry
@@ -199,6 +200,7 @@ func _records(main: Node) -> Dictionary:
 	daily.erase("tasks")
 	_put(out, DAILY, META, daily)
 	_put(out, LETTERS, ONLY, world.letters.to_save())
+	_put(out, IDENTITY, ONLY, world.colony_identity())
 	_put(out, KNOWLEDGE, ONLY, {"seen_items": world.seen_items.keys(), "caught_fish": world.caught_fish.keys(),
 		"prospected": world.prospected.duplicate()})
 	return out
@@ -273,6 +275,8 @@ func _apply(main: Node, section: String, id: Variant) -> bool:
 			world.daily.from_save(daily)
 		LETTERS:
 			world.letters.from_save(fields)
+		IDENTITY:
+			world.set_colony_identity(fields.name, fields.emblem, fields.palette)
 		KNOWLEDGE:
 			_apply_knowledge(world, fields)
 	return true

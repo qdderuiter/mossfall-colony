@@ -6,7 +6,8 @@ extends Node
 ## (tests/features/test_mover_stream.gd), "built" and "meddle" with what is built and what time it is
 ## (tests/features/test_building_stream.gd), "world" with the map and what lies on it
 ## (tests/features/test_world_events.gd), "sections" with the records and toasts and "open_stats" after opening the
-## statistics panel (tests/features/test_section_stream.gd).
+## statistics panel (tests/features/test_section_stream.gd), "do <act> [arguments]" with what this side's player was told,
+## after using that panel or key here (tests/features/test_requests.gd).
 
 const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
@@ -84,7 +85,7 @@ class Map:
 ## The records of a run; the test asks the host's and the client's the same way.
 class Sections:
 	## {players: index -> bag, gear, hotbar and bot, goals, daily, letters, colony: to_save() with the settlers by name,
-	## activities: name -> what a settler card says, seen, fish, prospected, stats}.
+	## activities: name -> what a settler card says, seen, fish, prospected, stats, identity}.
 	static func of(main: Node) -> Dictionary:
 		var world: World = main.world
 		var players := {}
@@ -106,7 +107,7 @@ class Sections:
 		fish.sort()
 		return {"players": players, "goals": main.goals.to_save(), "daily": world.daily.to_save(),
 			"letters": world.letters.to_save(), "colony": colony, "activities": activities, "seen": seen, "fish": fish,
-			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save()}
+			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save(), "identity": world.colony_identity()}
 
 	## Everything that puts a toast on the screen of the run of `main`, appended to `log` as it happens.
 	static func note_toasts(main: Node, log: Array) -> void:
@@ -117,6 +118,115 @@ class Sections:
 		world.colony.visitor_asked.connect(func(s: Settler) -> void: log.append("still waiting " + s.settler_name))
 		world.item_picked_up.connect(func(p: Player, item: String, count: int) -> void:
 			log.append("pickup %d %s %d" % [p.player_index, item, count]))
+
+
+## Uses this side's panels and keys, as the player sitting here would.
+class Panels:
+	const SEAT := 2
+	const NO_ACT := 999
+
+	## `what` is an act and its arguments, separated by spaces.
+	static func use(main: Node, what: String) -> void:
+		var world: World = main.world
+		var me: Player = main.coop.player(SEAT)
+		var bar: InventoryBar = main.hud.bars[SEAT - 1]
+		var words := what.split(" ")
+		var cell := Vector2i(int(words[-2]), int(words[-1])) if words.size() > 2 else Player.NO_CELL
+		match words[0]:
+			"accept_visitor", "wait_visitor":
+				main.hud.show_settler(world.colony.visitor)
+				var card: SettlerCard = main.hud.settler_card
+				(card.accepted if words[0] == "accept_visitor" else card.waited).emit()
+			"auto_jobs":
+				main.hud.work_panel.open(world)
+				main.hud.work_panel.auto_box.button_pressed = words[1] == "on"
+			"job":
+				main.hud.work_panel.choose(world.colony.settlers[0], words[1])
+			"route_from", "route_to":
+				main.hud.work_panel.set_route_end(world.colony.settlers[0], words[0] == "route_to", cell)
+			"rename_settler":
+				main.hud.show_settler(world.colony.settlers[0])
+				main.hud.settler_card.confirm_rename("  %s  " % words[1])
+			"move_stack":
+				_click(bar, bar.slot_rect(int(words[1])), true)
+			"sort_bag":
+				_click(bar, bar.sort_rect(), false)
+			"equip":
+				_click(bar, bar.slot_rect(int(words[1])), false)
+			"hotbar":
+				me.use_hotbar(int(words[1]))
+			"claim_task":
+				main.hud.colony_log.player.claim_task(int(words[1]))
+			"claim_gift":
+				main.hud.mailbox_dialog.player.claim_letter_gift(words[1])
+			"identity":
+				_edit_colony(main.pause_menu, words[1], int(words[2]), int(words[3]))
+			"place":
+				me.start_placing(words[1])
+				me.cursor_cell = cell
+				me.place_here()
+			"press":
+				me.press_on(world.building_at(cell), words[1])
+			"recipe":
+				me.pick_recipe(world.building_at(cell) as Machine, words[1])
+			"pretend":  # this side now believes the bag holds what `words[1]` costs
+				for item: String in Buildings.def(words[1]).cost:
+					me.inventory.add(item, Buildings.def(words[1]).cost[item])
+			"cheat":
+				_cheat(world, me, cell)
+
+	static func _click(bar: InventoryBar, at: Rect2, shift: bool) -> void:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.shift_pressed = shift
+		click.position = at.get_center()
+		bar._gui_input(click)
+
+	static func _edit_colony(menu: PauseMenu, colony_name: String, emblem: int, palette: int) -> void:
+		menu.open()
+		menu._show_colony_editor()
+		menu._colony_edit_name.text = colony_name
+		menu._colony_edit_emblem = emblem
+		menu._colony_edit_palette = palette
+		for button: NeonButton in menu.find_children("*", "NeonButton", true, false):
+			if button.text == "APPLY":
+				button.pressed.emit()
+		menu.close()
+
+	## Requests no panel of the game would send; `far` is a storage out of this player's reach.
+	static func _cheat(world: World, me: Player, far: Vector2i) -> void:
+		var requests := world.requests
+		var here := world.cell_of(me.global_position)
+		var settler := requests.settler_id(world.colony.settlers[0])
+		var held: Dictionary = me.inventory.slots[0]
+		for row: Array in [
+			[1, Requests.Act.SORT_BAG, []],  # the host's bag
+			[1, Requests.Act.PLACE, ["crate", here + Vector2i(2, 2), 0, Player.NO_CELL]],
+			[SEAT, NO_ACT, []],
+			[SEAT, Requests.Act.JOB, []],
+			[SEAT, Requests.Act.JOB, ["1", 2]],
+			[SEAT, Requests.Act.JOB, [settler, "king"]],
+			[SEAT, Requests.Act.JOB, [NO_ACT, "farmer"]],
+			[SEAT, Requests.Act.ROUTE, [settler, true, here]],
+			[SEAT, Requests.Act.MOVE_STACK, [-1, held.id, far, true, false, false]],
+			[SEAT, Requests.Act.MOVE_STACK, [0, "circuit", far, true, false, false]],
+			[SEAT, Requests.Act.MOVE_STACK, [0, held.id, far, true, false, false]],
+			[SEAT, Requests.Act.EQUIP, [NO_ACT, "tool_mk3"]],
+			[SEAT, Requests.Act.EQUIP, [0, "tool_mk3"]],
+			[SEAT, Requests.Act.HOTBAR, [-1]],
+			[SEAT, Requests.Act.CLAIM_TASK, [-1]],
+			[SEAT, Requests.Act.CLAIM_GIFT, ["none"]],
+			[SEAT, Requests.Act.PLACE, ["crash_pod", here + Vector2i(2, 2), 0, Player.NO_CELL]],
+			[SEAT, Requests.Act.PLACE, ["nothing", here + Vector2i(2, 2), 0, Player.NO_CELL]],
+			[SEAT, Requests.Act.PLACE, ["crate", here + Vector2i(2, 2), 7, Player.NO_CELL]],
+			[SEAT, Requests.Act.PLACE, ["crate", here + Vector2i(40, 0), 0, Player.NO_CELL]],
+			[SEAT, Requests.Act.PLACE, ["cable", here + Vector2i(2, 2), 0, Player.NO_CELL]],
+			[SEAT, Requests.Act.PRESS, [far, "use", false]],
+			[SEAT, Requests.Act.PRESS, [far, "load", false]],
+			[SEAT, Requests.Act.RECIPE, [far, "iron_plate"]],
+		]:
+			requests.request.rpc_id(1, row[0], row[1], row[2])
 
 
 ## A client that can lie about itself and freeze while it loads.
@@ -147,13 +257,15 @@ class Driver extends Node:
 	var updates: Array = []  # this side's networks after each update of the building stream
 	var times: Array = []  # [unix seconds, GameClock.elapsed] each frame
 	var toasts: Array = []
+	var told: Array = []  # messages to this side's own colonist
 
 	func _ready() -> void:
 		get_tree().root.add_child.call_deferred(session)
 		await session.ready
 		session.joined.connect(func() -> void:
 			joined = true
-			Sections.note_toasts(get_tree().current_scene, toasts))
+			Sections.note_toasts(get_tree().current_scene, toasts)
+			(get_tree().current_scene.coop.player(Panels.SEAT) as Player).message.connect(func(text: String) -> void: told.append(text)))
 		session.closed.connect(func(reason: String) -> void: ended = reason)
 		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
 		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
@@ -209,6 +321,8 @@ class Driver extends Node:
 			GameClock.request_auto_pause(GameSettings.AUTO_PAUSE_ARRIVAL, "", "Mine")
 		if question == "open_stats":
 			main.hud.stats_panel.toggle()
+		if question.begins_with("do "):
+			Panels.use(main, question.trim_prefix("do "))
 		var reply: Dictionary
 		match question:
 			"movers":
@@ -218,6 +332,8 @@ class Driver extends Node:
 			"sections", "open_stats":
 				reply = Sections.of(main)
 				reply["toasts"] = toasts
+				reply["told"] = told
+				reply["placing"] = (main.coop.player(Panels.SEAT) as Player).placing_id
 			_:
 				reply = {"buildings": Built.of(main.world), "updates": updates, "times": times,
 					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason]}
