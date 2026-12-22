@@ -1,7 +1,7 @@
 extends Node
 ## Saves a screenshot of a menu screen. Needs a display (not --headless):
 ##   godot --path . res://tests/menu_screenshot.tscn -- scene=menu out=/tmp/menu.png
-## scene: menu | settings | multi | characters | options | pause | load
+## scene: menu | settings | multi | characters | options | pause | load | loading (the tip on the black screen)
 ## saves=1 writes two fake saves first (scene=load always does), so the menu shows Continue.
 
 func _ready() -> void:
@@ -28,6 +28,8 @@ func _ready() -> void:
 	else:
 		screen = load(path).instantiate()
 	add_child(screen)
+	if which == "loading":
+		add_child(Transition.cover(true))
 	for i in 70:
 		await get_tree().process_frame
 	match which:
