@@ -89,6 +89,8 @@ func _ready() -> void:
 	main.meadow.finish_pending()  # the staged colony's soil and cover, so the sampled frames are steady ones
 	for i in WARMUP_FRAMES:
 		await get_tree().process_frame
+	if args.get("footprints") == "1":  # footprints=1: a full ring of prints and six grass benders in view (#256)
+		_add_footprints(main)
 	var frames := maxi(1, int(args.get("frames", "10")))
 	var times := PackedFloat32Array()
 	var root := get_viewport().get_viewport_rid()
@@ -183,6 +185,25 @@ static func _free_anchor(world: World, id: String) -> Vector2i:
 				if maxi(absi(dx), absi(dy)) == r and world.placement_error(id, c) == "":
 					return c
 	return Player.NO_CELL
+
+
+## The worst case of FootprintView. A revision without it adds nothing, so the same args compare before and after.
+func _add_footprints(main: Node) -> void:
+	var view: Variant = main.get("footprints")
+	if view == null:
+		return
+	view.set_process(false)  # frozen, so its own walkers do not replace these
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	var feet := PackedVector2Array()
+	for i in FootprintView.MAX_PRINTS:
+		var px := player.global_position + Vector2(i % 20 - 10, i / 20 - 5) * World.TILE * 0.5
+		view.add_print(px, Vector2.RIGHT, 1, GameClock.elapsed)
+		if i % 35 == 0:
+			feet.append(px)
+	view.set_benders(feet)
+	for ring: MultiMeshInstance3D in [view.prints, view.puffs]:
+		(ring.material_override as ShaderMaterial).set_shader_parameter("now", GameClock.elapsed)
+	view.prints.visible = true
 
 
 ## A full map's worth of props in view, so later runs compare the same heavy scene.
