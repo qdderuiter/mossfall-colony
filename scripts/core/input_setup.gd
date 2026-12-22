@@ -225,9 +225,12 @@ static func device_of(event: InputEvent) -> String:
 	var key := event as InputEventKey
 	if key == null:
 		return ""
-	for half: String in HALVES:
-		if _half_keys(HALVES[half]).has(key.physical_keycode):
-			return half
+	# Combos first: with J on one half and Ctrl+J on the other, pressing Ctrl+J means the Ctrl+J half.
+	for combos: bool in [true, false]:
+		for half: String in HALVES:
+			for code: int in _half_keys(HALVES[half]):
+				if (code & KEY_MODIFIER_MASK != 0) == combos and _presses(key, code):
+					return half
 	return ""
 
 
@@ -243,7 +246,7 @@ static func is_join_press(event: InputEvent, device: String) -> bool:
 	if not event.is_pressed() or event.is_echo():
 		return false
 	if HALVES.has(device):
-		return event is InputEventKey and (event as InputEventKey).physical_keycode == keys_of("p%d_use" % HALVES[device])[0]
+		return event is InputEventKey and _presses(event as InputEventKey, keys_of("p%d_use" % HALVES[device])[0])
 	return event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == PAD_JOIN
 
 
@@ -254,13 +257,19 @@ static func join_text(device: String) -> String:
 	return PAD_JOIN_TEXT
 
 
-## Every unmodified key of keyboard layout `layout`, the extra player 1 keys included.
+## Whether `event` is the key `code`. Like the InputMap, extra held modifiers do not matter,
+## but the ones in `code` must be held: Shift+Enter presses Enter, plain J does not press Ctrl+J.
+static func _presses(event: InputEventKey, code: int) -> bool:
+	return event.physical_keycode == (code & KEY_CODE_MASK) \
+			and code & KEY_MODIFIER_MASK & ~event.get_modifiers_mask() == 0
+
+
+## Every key of keyboard layout `layout`, the extra player 1 keys included.
 static func _half_keys(layout: int) -> Array:
 	var out: Array = []
 	for action: String in ACTIONS:
 		for code in keys_of("p%d_%s" % [layout, action]):
-			if code & KEY_MODIFIER_MASK == 0:
-				out.append(code)
+			out.append(code)
 	return out
 
 

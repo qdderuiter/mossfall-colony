@@ -66,6 +66,13 @@ func _test_key_rebinding() -> void:
 			and InputSetup.device_of(_key_event(KEY_J, true)) == InputSetup.KEYS_RIGHT,
 		"rebound keys are saved in settings.cfg and load back")
 
+	InputSetup.rebind("p2_use", KEY_MASK_CTRL | KEY_J)
+	var combo := _key_event(KEY_MASK_CTRL | KEY_J, true)
+	var plain := _key_event(KEY_J, true)
+	check(InputSetup.device_of(combo) == InputSetup.KEYS_RIGHT and InputSetup.is_join_press(combo, InputSetup.KEYS_RIGHT)
+			and InputSetup.device_of(plain) == "" and not InputSetup.is_join_press(plain, InputSetup.KEYS_RIGHT),
+		"player 2 can join with a Use key rebound to a combo")
+
 	panel.select_tab(0)
 	host.queue_free()
 	InputSetup.reset_key_bindings()
