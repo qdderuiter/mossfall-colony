@@ -5,6 +5,12 @@ extends Node3D
 ## `GameSession.pending_load` (a save); this node also writes saves and owns the pause menu.
 
 const HOST_TOAST_SECONDS := 8.0  # long enough to read the port out to a friend
+# share of the load done after each step, for the loading screen (#725)
+const LOADED_WORLD_GEN := 0.1
+const LOADED_TERRAIN := 0.42
+const LOADED_WORLD := 0.48
+const LOADED_VIEWS := 0.57
+const LOADED_COVER := 0.88
 
 @export var world_seed := 0  # 0 = random each run
 
@@ -33,6 +39,7 @@ var goals: GoalTracker
 var stats: Stats
 var coop: Coop  # local co-op: devices, joining and leaving
 var seat := 0  # joined online: the slot of this screen's own colonist; 0 = the host or local play
+var _loading: LoadingPlanet  # set behind a loading screen: _ready then lets frames through between its slow steps
 
 
 func _process(_delta: float) -> void:
@@ -47,22 +54,31 @@ func _process(_delta: float) -> void:
 	light.set_haze(sky.color, sky.strength)
 
 
+## Without a loading screen this returns with the run built; with one it takes several frames and ends with
+## `_loading.finish()`. The run stands still until then.
 func _ready() -> void:
+	_loading = Transition.loading if is_instance_valid(Transition.loading) else null
+	if _loading != null:
+		process_mode = Node.PROCESS_MODE_DISABLED  # a half-built run must not process or take input
 	var save := GameSession.pending_load
 	GameSession.pending_load = {}
 	GameSession.menu_open = false
 	InputSetup.set_menu_pad(false)
 	GameClock.elapsed = 0.0
 	GameClock.clear_speed_overrides()  # a seated player's 4x must not outlive the scene it was set in
-	GameClock.set_speed_index(1)
+	GameClock.set_speed_index(1 if _loading == null else 0)
 	var run_seed := world_seed if world_seed != 0 else GameSession.world_seed
 	var s := int(save.world.seed) if not save.is_empty() else (run_seed if run_seed != 0 else randi())
 	if not save.is_empty():
 		GameSession.set_rules(save.world.get("rules", {}))  # no rules: Standard
-	gen = WorldGen.new().generate(s, int(GameSession.rules["map_size"]))
+	gen = WorldGen.new()
+	await _run_off_main(gen.generate.bind(s, int(GameSession.rules["map_size"])), LOADED_WORLD_GEN)
 	world.objects_parent = objects
 	world.mirror_mode = bool(save.get("mirror", false))  # a run joined online (see NetSession); never in a save file
-	world.build(gen)
+	var terrain_view := TerrainView.new()
+	await _run_off_main(terrain_view.setup.bind(gen), LOADED_TERRAIN)  # most of the world build, and not in the tree yet
+	await world.build(gen, terrain_view, get_tree() if _loading != null else null)
+	await _show_loaded(LOADED_WORLD)
 	if save.is_empty():
 		var cid := GameSession.colony_identity()
 		world.set_colony_identity(str(cid["name"]), int(cid["emblem"]), int(cid["palette"]))
@@ -78,13 +94,15 @@ func _ready() -> void:
 	add_child(light)
 	views = StopgapViews.new()
 	add_child(views)
-	views.setup(world, world.terrain_view)
+	await views.setup(world, world.terrain_view, get_tree() if _loading != null else null)
+	await _show_loaded(LOADED_VIEWS)
 	cable_view = CableView.new()
 	add_child(cable_view)
 	cable_view.setup(world, world.terrain_view)
 	meadow = MeadowScatter.new()
 	add_child(meadow)
-	meadow.setup(world, world.terrain_view, views.yard)
+	await meadow.setup(world, world.terrain_view, views.yard, get_tree() if _loading != null else null)
+	await _show_loaded(LOADED_COVER)
 	footprints = FootprintView.new()
 	add_child(footprints)
 	footprints.setup(world, world.terrain_view, views.yard)
@@ -200,6 +218,29 @@ func _ready() -> void:
 		GameSession.host_online = false  # loading another save ends the session and does not open a new one
 		_open_to_network.call_deferred()  # the session node can't join the root while the scene is being set up
 	print("World seed: ", s)
+	if _loading != null:
+		process_mode = Node.PROCESS_MODE_INHERIT
+		GameClock.set_speed_index(1)
+		_loading.finish()
+
+
+## Runs `work`, which must not touch the scene tree: at once, or behind a loading screen on a worker thread
+## while frames go on.
+func _run_off_main(work: Callable, loaded: float) -> void:
+	if _loading == null:
+		work.call()
+		return
+	var task := WorkerThreadPool.add_task(work, true)
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	await _show_loaded(loaded)
+
+
+func _show_loaded(share: float) -> void:
+	if _loading != null:
+		_loading.progress = share
+		await get_tree().process_frame
 
 
 ## Lets another player join this run, and says on screen whether that worked. Tests pass a free port on loopback.

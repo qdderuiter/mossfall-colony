@@ -118,15 +118,17 @@ var colony_emblem: int = 0
 var colony_palette: int = 0
 
 
-func build(p_gen: WorldGen) -> void:
+func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree = null) -> void:
 	gen = p_gen
 	Weather.world_seed = gen.seed_value
 	colony.setup(self)
 	daily.setup(self)
 	letters.setup(self)
 	_build_water_collision()
-	terrain_view = TerrainView.new()  # a Node3D: the 3D scene (main.gd) adds it
-	terrain_view.setup(gen)
+	terrain_view = prepared_view  # a Node3D: the 3D scene (main.gd) adds it
+	if terrain_view == null:
+		terrain_view = TerrainView.new()
+		terrain_view.setup(gen)
 
 	_variant_rank.clear()
 	for type in Items.DEPOSITS:
@@ -140,10 +142,11 @@ func build(p_gen: WorldGen) -> void:
 	for c in gen.deposits:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
-	forage.setup(self)
-	finds.setup(self)
-	forestry.setup(self)
-	fauna.setup(self)
+	# one at a time, so a loading screen gets a frame between them (and after the tile layers above)
+	for part: Callable in [forage.setup, finds.setup, forestry.setup, fauna.setup]:
+		if frames != null:
+			await frames.process_frame
+		part.call(self)
 
 
 func _exit_tree() -> void:

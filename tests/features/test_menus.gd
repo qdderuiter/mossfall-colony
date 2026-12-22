@@ -8,6 +8,7 @@ const UNUSED_PORT := 9  # nobody answers there
 
 func run() -> bool:
 	await _test_menus()
+	await _test_loading_screen()
 	return true
 
 
@@ -639,3 +640,49 @@ func _pad(button: JoyButton) -> void:
 func _frames() -> void:
 	for i in 2:
 		await get_tree().process_frame
+
+
+## #725: behind a loading screen a run is built over several frames, and the planet turns and reacts.
+func _test_loading_screen() -> void:
+	print("Loading screen")
+	var planet := LoadingPlanet.new()
+	add_child(planet)
+	Transition.loading = planet
+	var covers := get_tree().root.get_child_count()
+	Transition.go(self, Transition.GAME_SCENE)
+	check(get_tree().root.get_child_count() == covers and Transition.loading == planet,
+		"a second launch while a run loads is ignored")
+	var done: Array[bool] = [false]
+	planet.finished.connect(func() -> void: done[0] = true)
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	var frames := 0
+	var worst_ms := 0
+	var last := Time.get_ticks_msec()
+	var turned := 0.0
+	while not done[0]:
+		var from := planet.angle
+		await get_tree().process_frame
+		worst_ms = maxi(worst_ms, Time.get_ticks_msec() - last)
+		last = Time.get_ticks_msec()
+		turned += absf(angle_difference(from, planet.angle))
+		frames += 1
+	Transition.loading = null
+	check(frames > 10 and turned > 0.0 and main.meadow.instance_count() > 1000 and main.process_mode == Node.PROCESS_MODE_INHERIT,
+		"the planet keeps turning while the run is built (%d frames, longest %d ms)" % [frames, worst_ms])
+	planet.boost = 0.0
+	planet.progress = 0.0
+	var slow := planet.spin()
+	planet.progress = LoadingPlanet.FAST_FROM
+	check(planet.spin() > slow * 3.0, "it turns faster near the end (%.1f, then %.1f rad/s)" % [slow, planet.spin()])
+	var before := planet.spin()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	planet._gui_input(click)
+	check(planet.spin() > before and not planet.dust.is_empty(), "a click spins it up and throws off dust")
+	main.queue_free()
+	planet.queue_free()
+	await get_tree().process_frame
+
