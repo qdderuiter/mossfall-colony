@@ -66,6 +66,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if is_open:  # the scene changed under us, e.g. the host left
 		GameSession.menu_open = false
+		GameSession.photo_open = false
 
 
 func open() -> void:
@@ -75,6 +76,7 @@ func open() -> void:
 	_leaving = false
 	_sync_clock_hold()
 	GameSession.menu_open = true
+	GameSession.photo_open = true
 	_hide_hud()
 	main.camera.start_photo()
 	main.camera.set_photo_depth_of_field(depth_of_field)
@@ -89,6 +91,7 @@ func close() -> void:
 		return
 	is_open = false
 	GameSession.menu_open = false
+	GameSession.photo_open = false
 	_sync_clock_hold()
 	main.camera.end_photo()
 	for node: Node in _hidden:
@@ -275,7 +278,6 @@ func _on_mouse(event: InputEvent) -> void:
 func _hide_hud() -> void:
 	var nodes := get_tree().root.find_children("*", "CanvasLayer", true, false).filter(
 			func(n: Node) -> bool: return (n as CanvasLayer).layer > 0 and n != _filter_layer and n != _ui_layer)
-	nodes.append_array(get_tree().get_nodes_in_group("build_ghosts"))
 	nodes.append(main.status_lamps)
 	for node: Node in nodes:
 		if node != null and node.get("visible"):

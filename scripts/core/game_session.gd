@@ -33,6 +33,9 @@ static var typing := false
 ## True while the full world map is open: players ignore movement/action keys (#372).
 static var map_open := false
 
+## True while photo mode is open (see PhotoMode): whatever sets its own visibility every frame stays out of the picture.
+static var photo_open := false
+
 ## Active game rules for the next run (see GameRules). Defaults to Standard.
 static var rules: Dictionary = GameRules.preset(GameRules.DEFAULT_PRESET)
 

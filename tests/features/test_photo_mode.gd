@@ -13,7 +13,7 @@ func _run_tests() -> bool:
 	_test_restore(main, photo)
 	_test_saved_png(photo)
 	_test_filters(photo)
-	_test_hidden_hud(main, photo)
+	await _test_hidden_hud(main, photo)
 	await _test_no_leak(main, photo)
 	await _test_online(main, photo)
 	await _end_run(main)
@@ -81,6 +81,29 @@ func _test_hidden_hud(main: Node, photo: PhotoMode) -> void:
 	photo.close()
 	check(hidden and hud.visible and main.status_lamps.visible,
 		"the HUD and markers are hidden in photo mode and back after it (still shown: %s)" % [shown])
+	await _test_hidden_per_frame(main, photo)
+
+
+## The placement ghost and the FPS readout set their own visibility every frame, so they are checked a frame later.
+func _test_hidden_per_frame(main: Node, photo: PhotoMode) -> void:
+	var player: Player = main.coop.player(1)
+	var ghost: BuildGhost = get_tree().get_nodes_in_group("build_ghosts")[0]
+	var counter: FpsCounter = InputSetup.find_children("*", "CanvasLayer", false, false).filter(
+			func(n: Node) -> bool: return n is FpsCounter)[0]
+	var fps_setting := GameSettings.show_fps
+	GameSettings.show_fps = true
+	player.start_placing("crate")
+	await _frames(1)
+	var before := ghost.visible and counter.visible
+	photo.open()
+	await _frames(1)
+	var during := not ghost.visible and not counter.visible
+	photo.close()
+	await _frames(1)
+	check(before and during and ghost.visible and counter.visible,
+		"the placement ghost and the FPS readout stay out of photo mode and come back after it (%s)" % [[before, during, ghost.visible, counter.visible]])
+	player.close_build()
+	GameSettings.show_fps = fps_setting
 
 
 func _test_no_leak(main: Node, photo: PhotoMode) -> void:
