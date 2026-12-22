@@ -21,7 +21,7 @@ powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd 
 powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd tests -Areas minimap,hud
 ```
 
-- The first call runs `--import` (about a minute on a fresh worktree; needed so new `class_name` scripts register). Later calls reuse `.godot/`.
+- Every call runs `--import` first (needed so new `class_name` scripts and assets register). It takes about a minute on a fresh worktree and reuses `.godot/` after that.
 - `-ShotArgs` is one quoted, space-separated string of `key=value` pairs. A comma list or a PowerShell array silently becomes one bad argument and the capture shows the default scene.
 - Ready = the script printed `RESULT: PASS`. A `shot` opens a real window for a few seconds (headless Godot writes no pixels).
 - Exit code 0 pass, 1 fail, 75 no compute slot in time (nothing ran: retry, do not call it a failure).
@@ -37,10 +37,10 @@ Read-only. Shows the Godot exe and version (must be 4.8), the repo commit and di
 
 ## Drive
 
-Pick the feature file in [features/README.md](features/README.md), copy its `-ShotArgs`, run it. The harness pre-places the player (for example `mine=right` stands the player left of the nearest deposit, facing it, then holds `p1_use`), so the real mining code runs. Stable handles are the screenshot arg names and the `p1_*` input actions in `scripts/core/input_setup.gd` (`up down left right use build next prev demolish rotate cancel undo load fish slow`).
+Pick the feature file in [features/README.md](features/README.md), copy its `-ShotArgs`, run it. The harness pre-places the player (for example `mine=right` stands the player left of the nearest deposit, facing it, then holds `p1_use`), so the real mining code runs. Stable handles are the screenshot arg names and the `p1_*` input actions in `scripts/core/input_setup.gd` (`up down left right use build next prev demolish rotate cancel undo load quick_stack fish slow scan`).
 
 Rules:
-- Use the arg that exercises the real code path (`mine=`, `walk=`, `ghost=`, `fish=1`, `demo=1`). Do not set state through test-only args when a real-input arg exists.
+- Use the arg that exercises the real code path (`mine=`, `walk=`; `ghost=`, `fish=1` and `demo=1` only stage the state, so prove their input with the test area). Do not set state through test-only args when a real-input arg exists.
 - `seed=42` for comparison shots. `frames=N` is the number of frames the harness waits; 60 fps, so mining a deposit needs about 240.
 - For logic changes also run the matching test area: `-Cmd tests -Areas <area>`; areas are `tests/{core,features,art}/test_<area>.gd`. Smoke always runs.
 - Open the PNG and describe what you see. A PASS only means the PNG exists and no `SCRIPT ERROR` was logged.
@@ -66,4 +66,4 @@ Two instances can run side by side only through the wrapper's two `general` slot
 
 ## Helpers
 
-`verify.ps1`, invocation shown above: `-Cmd doctor|tests|shot`, `-Areas`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` even when the runner printed `ALL PASSED`.
+`verify.ps1`, invocation shown above: `-Cmd doctor|tests|shot`, `-Areas`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).

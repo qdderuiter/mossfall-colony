@@ -14,7 +14,7 @@ With a rod (a smelter recipe: 3 wood + 1 iron plate, 3 s), face water at a shore
 
 ## Driving it with verify.ps1
 
-- **Cast.** `-ShotArgs "seed=42 fish=1"`. The player stands at the nearest shore beside a lake, the rod is in inventory slot 1, a red float sits on the water and a `Water` tag shows.
+- **Cast.** `-ShotArgs "seed=42 fish=1"`. The player stands at the nearest shore beside a lake, the rod is in inventory slot 2 (the starting cables hold slot 1), a red float sits on the water and a `Water` tag shows.
 - **Charge bar.** `-ShotArgs "seed=42 fish=1 charge=0.6"`. A `60%` bar floats over the player (full charge takes 1.2 s).
 - **Catch card.** `-ShotArgs "seed=42 fish=1 catch=reed_minnow"`. A `New!  Reed minnow  14 cm` card shows in the upper middle of the screen, under the goal card.
 - **Logic.** `verify.ps1 -Cmd tests -Areas fishing`.

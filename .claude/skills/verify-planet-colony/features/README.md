@@ -2,7 +2,7 @@
 
 The maintained source for verifying user-facing behavior. Read this index, then the feature file for the recipe. Every recipe runs through `../verify.ps1` (see `../SKILL.md`), from the repo root.
 
-Status: every recipe below was driven live and its PNG read on 2026-12-22 (seed 42), and every listed test area passed.
+Status: every recipe below was driven live and its PNG read on 2026-12-23 (seed 42). Every listed test area passed, except the wall-clock silo check in `place_stroke` (see [build-placement.md](build-placement.md)).
 
 ## Baseline preconditions
 
@@ -13,7 +13,7 @@ Status: every recipe below was driven live and its PNG read on 2026-12-22 (seed 
 ## Driving conventions
 
 - `-ShotArgs` is one quoted string of space-separated `key=value` pairs.
-- Prefer real-input args (`mine=`, `walk=`, `fish=1`) over staging args (`demo=1`, `colony=1`) when the claim is about player behavior.
+- Prefer real-input args (`mine=`, `walk=`) over staging args (`fish=1`, `demo=1`, `colony=1`) when the claim is about player behavior.
 - Open the PNG and read the visible state; a PASS only means the file exists and no `SCRIPT ERROR` was logged.
 
 ## Proof and skip reporting
@@ -30,5 +30,5 @@ Status: every recipe below was driven live and its PNG read on 2026-12-22 (seed 
 | `machines` | Powered machines running with output badges | [machines.md](machines.md) |
 | `fishing` | Cast, bite and catch at a shore | [fishing.md](fishing.md) |
 | `minimap-hud` | Corner minimap and HUD layout | [minimap-hud.md](minimap-hud.md) |
-| `menus` | Settings, game options, load and pause menus | [menus.md](menus.md) |
+| `menus` | Settings, game options, load, multiplayer and pause menus | [menus.md](menus.md) |
 | `coop` | Two local players on one screen | [coop.md](coop.md) |

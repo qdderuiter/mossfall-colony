@@ -9,13 +9,13 @@ A second player joins from the pause menu and shares the screen.
 
 ## How to get to it (user POV)
 
-- Pause, choose `Join player 2`, pick a character.
+- Pause, choose `Join player 2`, pick a character. Or press Enter on the arrow keys, or A on a free gamepad.
 
 ## Driving it with verify.ps1
 
-- **Far apart.** `-ShotArgs "seed=42 players=2 coop=far"`. Labels `P1 Nova` and `P2 Kael`, two hotbars and a blue arrow at the left edge.
+- **Far apart.** `-ShotArgs "seed=42 players=2 coop=far"`. Labels `P1 Nova` and `P2 Kael`, two hotbars and a blue `P1` arrow at the left edge.
 - **Logic.** `verify.ps1 -Cmd tests -Areas coop`.
 
 ## Gotchas
 
-- The harness stages the join; it does not use the menu. Online co-op is covered only by test areas, not by this capture.
+- The harness stages the join; it does not use the menu. This capture does not cover online co-op: run `-Areas net_session,lan_beacon,mover_stream,prediction,building_stream,world_events,section_stream,requests`. Its menu is in [menus.md](menus.md) (`scene=multi`).
