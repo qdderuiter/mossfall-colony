@@ -112,7 +112,7 @@ func _something_open() -> bool:
 		return true
 	for p in get_tree().get_nodes_in_group("players"):
 		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open \
-				or (p.player_index == 1 and p.is_sitting()):  # Esc stands player 1 up; another player's seat is not theirs to close
+				or (p.player_index == 1 and (p.is_sitting() or p.is_sleeping())):  # Esc gets player 1 up; another player's seat or bed is not theirs
 			return true
 	var hud: Node = main.hud
 	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible

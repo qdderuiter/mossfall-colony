@@ -78,12 +78,16 @@ func record_used(item: String, n := 1) -> void:
 
 ## How many of `item` were made within the last `seconds` game seconds (at most one game day is kept).
 func made_within(item: String, seconds: float) -> int:
-	var from := GameClock.elapsed - seconds
-	var total := 0
+	return int(made_since(GameClock.elapsed - seconds).get(item, 0))
+
+
+## {item: count} of everything made since `from` (a GameClock.elapsed within the last game day).
+func made_since(from: float) -> Dictionary:
+	var out := {}
 	for e: Array in _recent:
-		if float(e[0]) >= from and e[1] == item:
-			total += int(e[2])
-	return total
+		if float(e[0]) >= from:
+			out[e[1]] = int(out.get(e[1], 0)) + int(e[2])
+	return out
 
 
 # --- Sampling -----------------------------------------------------------------
