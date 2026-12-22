@@ -350,8 +350,11 @@ func _show_colony_editor() -> void:
 	var save_btn := _add_button("APPLY", func() -> void:
 		GameSession.typing = false
 		var chosen := ColonyIdentity.sanitize_name(_colony_edit_name.text, world.colony_name)
-		world.set_colony_identity(chosen, _colony_edit_emblem, _colony_edit_palette)
-		GameSession.set_colony_identity(world.colony_name, world.colony_emblem, world.colony_palette)
+		if world.requests != null:
+			world.requests.ask(Requests.Act.IDENTITY, [chosen, _colony_edit_emblem, _colony_edit_palette])
+		else:
+			world.set_colony_identity(chosen, _colony_edit_emblem, _colony_edit_palette)
+			GameSession.set_colony_identity(world.colony_name, world.colony_emblem, world.colony_palette)
 		_show_main())
 	save_btn.subtitle = "Update flag and banner"
 	_add_button("BACK", func() -> void:

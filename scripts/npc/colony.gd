@@ -23,6 +23,7 @@ const PROSPECT_RANGE := 60  # cells from the crash pod a prospector looks for de
 const MARK_RADIUS := 6  # one mark stands for every deposit of its type this close
 const WORK_RANGE := 12  # cells from home within which a settler looks for a machine
 const SPAWN_SEARCH := 4  # cells around the pod to look for a free spawn cell
+const NO_BED := "No free bed. Build a habitat and stock its pantry"  # why a visitor can't move in
 
 var world: World
 var festivals: Festivals

@@ -96,7 +96,8 @@ func transfer_destination() -> Inventory:
 	return null
 
 
-## Moves part or all of slot `index` into the faced storage using `Inventory.move_stack`. Returns items moved.
+## Moves part or all of slot `index` into the faced storage using `Inventory.move_stack`. Returns items moved
+## (0 on a co-op client, whose host moves them).
 func move_slot(index: int, ctrl: bool, shift: bool, right_click: bool) -> int:
 	if player == null or index < 0 or index >= player.inventory.slots.size():
 		return 0
@@ -108,6 +109,9 @@ func move_slot(index: int, ctrl: bool, shift: bool, right_click: bool) -> int:
 		return 0
 	var amount := transfer_amount(int(s.count), ctrl, shift, right_click)
 	if amount <= 0:
+		return 0
+	if player.world.requests != null:
+		player.world.requests.ask(Requests.Act.MOVE_STACK, [index, s.id, player.target_cell, ctrl, shift, right_click], player)
 		return 0
 	return player.inventory.move_stack(index, amount, dest)
 
@@ -141,7 +145,7 @@ func _gui_input(event: InputEvent) -> void:
 	if click == null or not click.pressed or GameSession.menu_open:
 		return
 	if click.button_index == MOUSE_BUTTON_LEFT and sort_rect().has_point(click.position):
-		player.inventory.sort()
+		player.sort_bag()
 		accept_event()
 		return
 	var right_click := click.button_index == MOUSE_BUTTON_RIGHT

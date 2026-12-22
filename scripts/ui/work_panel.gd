@@ -24,7 +24,6 @@ const SELECTED_OUTLINE := 2.0  # px border round the current job's icon
 const GAP := 8
 const PAD := 20
 const REFRESH := 0.25  # s between updates of what the settlers are doing
-const ROUTE_REACH := 20  # cells from home a route end may lie, inside the settlers' path grid
 
 var world: World
 var auto_box: CheckButton
@@ -103,9 +102,7 @@ func _rebuild() -> void:
 	auto_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	auto_box.add_theme_font_size_override("font_size", HEADING_SIZE)
 	auto_box.button_pressed = world.colony.auto_jobs
-	auto_box.toggled.connect(func(on: bool) -> void:
-		world.colony.set_auto_jobs(on)
-		world.colony.rebalance_if_needed())
+	auto_box.toggled.connect(_let_choose)
 	_box.add_child(auto_box)
 	if world.colony.settlers.is_empty():
 		_box.add_child(MenuTheme.label("No settlers yet. Build a habitat and stock its pantry.", TEXT_SIZE, MenuTheme.DIM, TEXT_SPACING))
@@ -187,8 +184,20 @@ func _job_button(s: Settler, id: String) -> Button:
 	return b
 
 
+## The "Let settlers choose" switch was used.
+func _let_choose(on: bool) -> void:
+	if world.requests != null:
+		world.requests.ask(Requests.Act.AUTO_JOBS, [on])
+		return
+	world.colony.set_auto_jobs(on)
+	world.colony.rebalance_if_needed()
+
+
 ## The player picks a job: the settlers stop choosing for themselves.
 func choose(s: Settler, id: String) -> void:
+	if world.requests != null:
+		world.requests.ask(Requests.Act.JOB, [world.requests.settler_id(s), id])
+		return
 	world.colony.set_auto_jobs(false)
 	s.set_job(id)
 	refresh()
@@ -203,8 +212,7 @@ func _route_box(s: Settler, is_to: bool) -> OptionButton:
 	var cells: Array[Vector2i] = [Settler.NO_CELL]
 	var chosen := s.haul_to if is_to else s.haul_from
 	for b: Building in world.buildings.values():
-		var gap := maxi(absi(b.cell.x - s.home.cell.x), absi(b.cell.y - s.home.cell.y))
-		if gap > ROUTE_REACH or not (b.is_storage() or (not is_to and b.has_output())):
+		if not s.can_haul_at(b, is_to):
 			continue
 		cells.append(b.cell)
 		box.add_item("%s (%d, %d)" % [b.display_name(), b.cell.x - s.home.cell.x, b.cell.y - s.home.cell.y])
@@ -215,9 +223,7 @@ func _route_box(s: Settler, is_to: bool) -> OptionButton:
 
 
 func set_route_end(s: Settler, is_to: bool, cell: Vector2i) -> void:
-	s.release_haul()
-	if is_to:
-		s.haul_to = cell
+	if world.requests != null:
+		world.requests.ask(Requests.Act.ROUTE, [world.requests.settler_id(s), is_to, cell])
 	else:
-		s.haul_from = cell
-	s.job_wait = 0.0
+		s.set_route_end(is_to, cell)
