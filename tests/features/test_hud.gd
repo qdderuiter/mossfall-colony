@@ -15,6 +15,7 @@ func run() -> bool:
 	await _test_idle_redraws(main)
 	main.queue_free()
 	await get_tree().process_frame
+	await _test_log_column()
 	await _test_always_names()
 	_test_fps_counter()
 	await _test_beacons()
@@ -22,6 +23,56 @@ func run() -> bool:
 
 
 const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
+
+
+## #606: the last-event chip is a twin of the "H help  L log" badge, directly under it, in co-op too.
+func _test_log_column() -> void:
+	print("Icon under the Log badge")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = 42
+	add_child(main)
+	await get_tree().process_frame
+	var second := GameSession.character_for(2)
+	main.spawn_player(2, second.suit, second.accent)
+	var hud = main.hud
+	var chip: Button = hud._event_chip
+	var hidden_before := not chip.visible
+	hud.event_dialog.last_event = {"key": "fog:1:warn", "id": "fog", "icon": "☁", "title": "Morning fog approaching",
+		"body": "Hard to see far.", "color": Color.WHITE}
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var view: Vector2 = chip.get_viewport_rect().size
+	var badge: Rect2 = hud.log_badge_rect(view.x)
+	var rect := chip.get_global_rect()
+	check(rect.size.is_equal_approx(badge.size) and chip.get_theme_stylebox("normal") is StyleBoxEmpty
+		and chip.get_child_count() == 1 and (chip.get_child(0) as Control).show_behind_parent,
+		"the event chip has the Log badge's size and draws its pill frame (%s, badge %s)" % [rect.size, badge.size])
+
+	var misses: Array[String] = []
+	if not (is_equal_approx(rect.end.x, badge.end.x) and is_equal_approx(rect.position.y - badge.end.y, hud.HUD_GAP)):
+		misses.append("chip %s not under badge %s" % [rect, badge])
+	for size: Vector2 in [Vector2(1280, 720), Vector2(1600, 900)]:
+		var at := Rect2(rect.position + Vector2(size.x - view.x, 0.0), rect.size)
+		var cluster_end: float = (size.x + hud.top_bar.size.x + hud.top_bar.companion_width) * 0.5
+		var others := {
+			"forecast and speed chips": Rect2(cluster_end - hud.top_bar.companion_width, TopBar.TOP, hud.top_bar.companion_width, TopBar.HEIGHT),
+			"alert strip": Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON, size.y - AlertStrip.POS.y)),
+			"minimap": hud.minimap_rect(size),
+			"deposit list and pins": Rect2(0.0, minf(DepositList.TOP, PinnedRecipesPanel.TOP), size.x, size.y),
+			"log badge": hud.log_badge_rect(size.x),
+		}
+		for other: String in others:
+			if at.intersects(others[other]):
+				misses.append("meets %s at %s" % [other, size])
+	check(hud.players.size() == 2 and misses.is_empty(),
+		"co-op: the chip shares the Log badge's right edge, HUD_GAP below it, clear of other controls at 1280x720 and 1600x900 %s" % [misses])
+
+	chip.pressed.emit()
+	check(hidden_before and chip.visible and chip.tooltip_text == "Morning fog approaching" and chip.text == "☁" and hud.event_dialog.is_open,
+		"the chip still hides until an event, shows its icon and title, and reopens it on click")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## Status lamps above machines (#368): 18-cell cap, single MultiMesh batch, distinct shapes, blue OUTPUT_FULL, <= 1s update, zero node allocations.

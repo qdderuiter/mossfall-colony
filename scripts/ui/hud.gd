@@ -45,7 +45,8 @@ const BADGE_FONT := 13
 const BADGE_TEXT := "H help   L log"
 const BADGE_H := 26.0
 const BADGE_MARGIN := 16.0
-const WEATHER_Y := 44.0
+const BADGE_OUTLINE_ALPHA := 0.3
+const HUD_GAP := 6.0  # px between stacked top-right HUD controls
 const PAUSE_BANNER_Y := 136.0  # px from top edge, clear of TopBar and GoalOverlay
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
@@ -299,11 +300,7 @@ func _build_weather_label() -> void:
 	_event_chip.text = "●"
 	_event_chip.visible = false
 	_event_chip.focus_mode = Control.FOCUS_NONE
-	_event_chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_event_chip.position = Vector2(-48.0, WEATHER_Y)
-	_event_chip.size = Vector2(32.0, 30.0)
-	_event_chip.add_theme_stylebox_override("normal", _glass(6, 0.7))
-	_event_chip.add_theme_stylebox_override("hover", _glass(6, 0.9))
+	_style_event_chip()
 	_event_chip.pressed.connect(func() -> void: event_dialog.reopen_last())
 	add_child(_event_chip)
 	_forecast_chip = Button.new()
@@ -329,6 +326,33 @@ func _build_weather_label() -> void:
 func _exit_tree() -> void:
 	if GameClock != null and GameClock.speed_changed.is_connected(_on_speed_changed):
 		GameClock.speed_changed.disconnect(_on_speed_changed)
+
+
+## Makes the last-event chip a twin of the "H help  L log" badge, directly under it.
+func _style_event_chip() -> void:
+	# A zero-width view gives offsets relative to the top-right anchor.
+	var badge := log_badge_rect(0.0)
+	_event_chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_event_chip.offset_left = badge.position.x
+	_event_chip.offset_right = badge.end.x
+	_event_chip.offset_top = badge.end.y + HUD_GAP
+	_event_chip.offset_bottom = badge.end.y + HUD_GAP + badge.size.y
+	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+		_event_chip.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	_event_chip.add_theme_font_override("font", MenuTheme.font(1, 0.2))
+	_event_chip.add_theme_font_size_override("font_size", BADGE_FONT)
+	for color: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_event_chip.add_theme_color_override(color, MenuTheme.TEXT)
+	var frame := Control.new()
+	frame.show_behind_parent = true  # under the chip's icon
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.draw.connect(func() -> void:
+		_draw_badge_frame(frame, Rect2(Vector2.ZERO, frame.size), 0.6 if _event_chip.is_hovered() else BADGE_OUTLINE_ALPHA)
+	)
+	_event_chip.mouse_entered.connect(frame.queue_redraw)
+	_event_chip.mouse_exited.connect(frame.queue_redraw)
+	_event_chip.add_child(frame)
 
 
 ## Current label text shown on the speed chip (e.g. "1x", "2x", "3x", "0x").
@@ -907,13 +931,23 @@ func _draw_sort_button(r: Rect2, accent: Color, hovered: bool) -> void:
 	_panel.draw_line(Vector2(cx - half_w, cy + 6.0), Vector2(cx - half_w * 0.1, cy + 6.0), col, 2.0)
 
 
+## Where the "H help  L log" badge sits in a view `view_width` wide.
+func log_badge_rect(view_width: float) -> Rect2:
+	var w := MenuTheme.font(1, 0.2).get_string_size(BADGE_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT).x + 24.0
+	return Rect2(view_width - w - BADGE_MARGIN, TopBar.TOP + (TopBar.HEIGHT - BADGE_H) * 0.5, w, BADGE_H)
+
+
+## The pill behind the top-right badge and the last-event chip under it.
+func _draw_badge_frame(ci: CanvasItem, r: Rect2, outline_alpha := BADGE_OUTLINE_ALPHA) -> void:
+	MenuTheme.draw_gradient_box(ci, r, BADGE_H * 0.5, Color(TopBar.COL_BG, 0.82), Color(MenuTheme.DEEP, 0.85))
+	MenuTheme.draw_rounded_outline(ci, r, BADGE_H * 0.5, Color(MenuTheme.SUN, outline_alpha), 1.0)
+
+
 ## The one small "H help  L log" badge in the top-right corner.
 func _draw_help_badge(view: Vector2) -> void:
 	var font := MenuTheme.font(1, 0.2)
-	var w := font.get_string_size(BADGE_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT).x + 24.0
-	var r := Rect2(view.x - w - BADGE_MARGIN, TopBar.TOP + (TopBar.HEIGHT - BADGE_H) * 0.5, w, BADGE_H)
-	MenuTheme.draw_gradient_box(_panel, r, BADGE_H * 0.5, Color(TopBar.COL_BG, 0.82), Color(MenuTheme.DEEP, 0.85))
-	MenuTheme.draw_rounded_outline(_panel, r, BADGE_H * 0.5, Color(MenuTheme.SUN, 0.3), 1.0)
+	var r := log_badge_rect(view.x)
+	_draw_badge_frame(_panel, r)
 	_panel.draw_string(font, Vector2(r.position.x + 12.0, r.get_center().y + BADGE_FONT * 0.35), BADGE_TEXT,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT, MenuTheme.TEXT)
 
