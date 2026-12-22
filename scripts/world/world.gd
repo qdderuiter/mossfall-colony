@@ -94,6 +94,7 @@ var power := PowerGrid.new()
 var weather_seen := {}  # event id -> how many times it ran its course (saved)
 var weather_dialog_seen := {}  # "event_id:day:phase" -> true, shown EventDialog keys (saved)
 var _weather_active: Array[String] = []
+var _comet_rewarded := -1  # start hour of the last comet whose crystals fell (saved)
 var _rain_hour := -1  # last whole game hour whose rain has been delivered; -1 = not looked yet
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
 var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
@@ -345,13 +346,18 @@ func stow_items(item: String, count: int, at: Vector2) -> void:
 
 func _drop_pickups(item: String, count: int, base: Vector2) -> void:
 	for i in count:
-		var p := preload("res://scripts/world/pickup.gd").new()
-		p.world = self
-		p.item_id = item
-		var parent := objects_parent if objects_parent else self
-		parent.add_child(p)
-		p.global_position = base + Vector2((i % 5 - 2) * GIFT_SPREAD, 0)
-		p.settle()
+		_drop_pickup(item, base + Vector2((i % 5 - 2) * GIFT_SPREAD, 0))
+
+
+## One item lying still on the ground at `at`.
+func _drop_pickup(item: String, at: Vector2) -> void:
+	var p := preload("res://scripts/world/pickup.gd").new()
+	p.world = self
+	p.item_id = item
+	var parent := objects_parent if objects_parent else self
+	parent.add_child(p)
+	p.global_position = at
+	p.settle()
 
 
 ## Tells the colony log when a weather event starts or ends, and tallies the ones that ended.
@@ -365,6 +371,10 @@ func _track_weather() -> void:
 		if not id in _weather_active:
 			if id == "meteor_shower":
 				_drop_shower_meteor()
+			elif id == "comet":
+				_drop_comet_crystals()
+			if id in SkyEvents.IDS:
+				goal_event.emit(id + "_seen", 1)  # medal hook
 			weather_started.emit(id)
 	_weather_active = now
 
@@ -374,6 +384,18 @@ func _drop_shower_meteor() -> void:
 	var salt := int(Weather.event_start(Weather.world_seed, "meteor_shower", GameClock.absolute_hours()))
 	if not salt in craters.values():
 		spawn_meteor(salt)
+
+
+## The crystals of the comet that is on, unless they already fell.
+func _drop_comet_crystals() -> void:
+	var salt := int(Weather.event_start(Weather.world_seed, "comet", GameClock.absolute_hours()))
+	if salt == _comet_rewarded:
+		return
+	_comet_rewarded = salt
+	var pod := find_building("crash_pod")
+	var centre := pod.cell if pod != null else gen.spawn_cell
+	for cell: Vector2i in SkyEvents.crystal_cells(gen.seed_value, salt, centre, _meteor_fits):
+		_drop_pickup(SkyEvents.COMET_ITEM, center_of(cell))
 
 
 ## Once per game hour, rain tops up everything that takes water. Not saved: a load starts at its own hour.
@@ -421,7 +443,7 @@ func snapshot() -> Dictionary:
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"drone_cargo": _drone_cargo_list(), "deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
-		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list()},
+		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
@@ -665,6 +687,7 @@ func restore(d: Dictionary) -> void:
 	var saved_dialog_seen: Array = d.get("weather", {}).get("dialog_seen", [])
 	for k: Variant in saved_dialog_seen:
 		weather_dialog_seen[str(k)] = true
+	_comet_rewarded = int(d.get("weather", {}).get("comet_reward", -1))  # older saves have none
 	_rain_hour = -1
 	_weather_active = Weather.active_now()  # a save made mid-storm resumes it without a second start
 	# A meteor in the air is not saved, so it falls again. Saves without the craters key had theirs land at once.

@@ -21,7 +21,7 @@ const ACTION_LABELS := {
 	"toggle_stats": "Stats", "toggle_recipe_book": "Recipe book", "toggle_world_map": "World map",
 	"quick_save": "Quick save", "quick_load": "Quick load",
 	"camera_rotate_left": "Camera turn left", "camera_rotate_right": "Camera turn right",
-	"photo_mode": "Photo mode",
+	"photo_mode": "Photo mode", "creative_tools": "Creative tools",
 }
 
 var key_buttons := {}  # action -> Button showing its keys
