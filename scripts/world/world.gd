@@ -327,15 +327,29 @@ func give_items(items: Dictionary) -> void:
 		var left: int = items[item]
 		if pod != null and pod.storage != null:
 			left = pod.storage.add(item, left)
-		for i in left:
-			var p := preload("res://scripts/world/pickup.gd").new()
-			p.world = self
-			p.item_id = item
-			var parent := objects_parent if objects_parent else self
-			parent.add_child(p)
-			var base := pod.global_position + Vector2(0, TILE) if pod != null else Vector2.ZERO
-			p.global_position = base + Vector2((i % 5 - 2) * GIFT_SPREAD, 0)
-			p.settle()
+		_drop_pickups(item, left, pod.global_position + Vector2(0, TILE) if pod != null else Vector2.ZERO)
+
+
+## Puts `count` of `item` into the storages nearest to `at`; what none of them takes lies there as pickups.
+func stow_items(item: String, count: int, at: Vector2) -> void:
+	var stores := buildings.values().filter(func(b: Building) -> bool: return b.is_storage() and b.accepts_delivery(item))
+	stores.sort_custom(func(a: Building, b: Building) -> bool:
+		return at.distance_squared_to(a.global_position) < at.distance_squared_to(b.global_position))
+	for b: Building in stores:
+		if count > 0:
+			count = b.deliver(item, count)
+	_drop_pickups(item, count, at)
+
+
+func _drop_pickups(item: String, count: int, base: Vector2) -> void:
+	for i in count:
+		var p := preload("res://scripts/world/pickup.gd").new()
+		p.world = self
+		p.item_id = item
+		var parent := objects_parent if objects_parent else self
+		parent.add_child(p)
+		p.global_position = base + Vector2((i % 5 - 2) * GIFT_SPREAD, 0)
+		p.settle()
 
 
 ## Tells the colony log when a weather event starts or ends, and tallies the ones that ended.
@@ -402,11 +416,36 @@ func snapshot() -> Dictionary:
 		"colony_name": colony_name, "colony_flag": {"emblem": colony_emblem, "palette": colony_palette},
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
-		"deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
+		"drone_cargo": _drone_cargo_list(), "deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list()},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
+
+
+## Cargo in the air as [hub x, hub y, drone slot, item, count]. Kept out of the hub's own save data, which
+## undo and co-op reuse: an undone removal would bring back cargo that already went to storage.
+func _drone_cargo_list() -> Array:
+	var rows := []
+	for b: Building in buildings.values():
+		if b is DroneHub:
+			var fleet: Array = (b as DroneHub).drones
+			for slot in fleet.size():
+				var d: Drone = fleet[slot]
+				if d.cargo > 0:
+					rows.append([b.cell.x, b.cell.y, slot, d.cargo_id, d.cargo])
+	return rows
+
+
+## Puts the saved cargo back into the drones, which then look for a destination (old saves have none).
+func _restore_drone_cargo(rows: Array) -> void:
+	for row: Array in rows:
+		var hub := building_at(Vector2i(int(row[0]), int(row[1]))) as DroneHub
+		var slot := int(row[2])
+		if hub != null and slot < hub.drones.size() and Items.ITEMS.has(str(row[3])):
+			var d: Drone = hub.drones[slot]
+			d.cargo_id = str(row[3])
+			d.cargo = int(row[4])
 
 
 func set_colony_identity(p_name: String, p_emblem: int, p_palette: int) -> void:
@@ -603,6 +642,7 @@ func restore(d: Dictionary) -> void:
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
+	_restore_drone_cargo(d.get("drone_cargo", []))
 	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
 	daily.from_save(d.get("daily", {}))  # older saves have none
 	daily.place_board()  # older saves have no board either
@@ -846,6 +886,7 @@ func remove_building(cell: Vector2i) -> Building:
 		_occupied.erase(c)
 	power.rebuild(buildings.values())
 	logistics.forget(b)
+	b.on_removed()  # after it left the map, so nothing is handed back to itself
 	if Buildings.place_rule(b.id) == "zone_vein":
 		for c in b.cells():
 			if _drilled.has(c):
