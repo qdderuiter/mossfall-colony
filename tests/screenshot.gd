@@ -394,6 +394,11 @@ func _ready() -> void:
 	if args.get("alerts_demo", "0") == "1":  # alerts_demo=1 shows warn/info alerts and short/low-battery/unlinked power (#383)
 		await _demo_alerts_and_power(main)
 	var out_path: String = args.get("out", "/tmp/shot.png")
+	if args.get("creative_panel", "0") == "1":  # creative_panel=1 (with rules=creative) opens the F1 tools; map=1 reveals and opens the world map
+		main.creative_panel.toggle()
+		if args.get("map", "0") == "1":
+			main.creative_panel.reveal_map()
+			main.hud.world_map.open(main.world, main.hud.players[0])
 	if args.has("photo"):  # photo=<filter index>: photo mode with that filter; dof=0, photo_tilt=, photo_yaw=, photo_roll= adjust it
 		_demo_photo(main)
 	var frame_ms := frame_total / maxi(frame_n, 1)

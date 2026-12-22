@@ -27,6 +27,7 @@ var status_lamps: StatusLamps
 var settler_bubbles: SettlerBubbles
 var pause_menu: PauseMenu
 var photo_mode: PhotoMode
+var creative_panel: CreativePanel
 var goals: GoalTracker
 var stats: Stats
 var coop: Coop  # local co-op: devices, joining and leaving
@@ -179,6 +180,10 @@ func _ready() -> void:
 	add_child(dawn_card)
 	dawn_card.toggled.connect(hud.event_dialog.set_covered)
 	world.sleep.dawn.connect(dawn_card.open)
+	creative_panel = CreativePanel.new()  # after the pause menu, so Esc closes it first
+	creative_panel.name = "CreativePanel"
+	creative_panel.main = self
+	add_child(creative_panel)
 	photo_mode = PhotoMode.new()  # last, so it gets every key first while open
 	photo_mode.name = "PhotoMode"
 	photo_mode.main = self

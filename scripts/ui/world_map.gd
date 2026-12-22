@@ -7,6 +7,7 @@ signal pins_changed(pins: Array[Dictionary])
 signal jump_requested(cell: Vector2i)
 
 const PANEL_SIZE := Vector2(912.0, 668.0)
+const DEPOSIT_DOT := 2.0  # px radius of a marked deposit in Creative
 const MAP_AREA := Vector2(600.0, 600.0)
 const MAP_ORIGIN := Vector2(20.0, 50.0)
 const SIDEBAR_ORIGIN := Vector2(636.0, 50.0)
@@ -707,6 +708,13 @@ func _draw() -> void:
 			Minimap.draw_storage_badge(self, pt, Building.State.STORAGE_NEARLY_FULL, 4.8)
 		for pt: Vector2 in full_pts:
 			Minimap.draw_storage_badge(self, pt, Building.State.STORAGE_FULL, 5.2)
+
+	# Creative only: what "Reveal map" (CreativePanel) and the scanner have marked.
+	if world != null and GameRules.is_creative(GameSession.rules):
+		for cell: Vector2i in DepositList.marked_cells(world):
+			var mark := cell_to_map(cell)
+			if clip.has_point(mark):
+				draw_circle(mark, DEPOSIT_DOT, Items.ITEMS[Items.DEPOSITS[world.prospected[cell]].item].color)
 
 	for i in pins.size():
 		var pin: Dictionary = pins[i]
