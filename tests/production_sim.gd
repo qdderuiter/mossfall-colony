@@ -34,6 +34,7 @@ const LOGISTICS_BUILDINGS := 150
 const LOGISTICS_MS_MAX := 1.0
 const MID_BASE: Array[String] = ["drill", "drill", "shore_pump", "smelter", "smelter", "refinery", "fabricator", "drone_hub", "drone_hub",
 	"solar", "solar", "solar", "solar", "battery", "battery", "burner_gen"]
+const MID_BASE_OFFSET := Vector2i(-6, -4)  # from the spawn cell: the mid base goes up north west of the pod
 
 @export var autorun := true
 
@@ -207,29 +208,57 @@ func run_line(minutes: float) -> Dictionary:
 	return result
 
 
+## Places MID_BASE on seed deposits and near the pod, fuels the burner and wires it all to one grid.
+func _build_mid_base(world: World) -> void:
+	var spawn := world.gen.spawn_cell
+	var iron := _nearest_deposit(world, "iron", spawn, [])
+	var copper := _nearest_deposit(world, "copper", spawn, [])
+	var drills := 0
+	for id in MID_BASE:
+		var b: Building
+		if id == "drill":
+			b = world.place_building(id, iron if drills == 0 else copper)
+			drills += 1
+		else:
+			b = place_near(world, id, spawn + MID_BASE_OFFSET)
+		check(b != null, "mid base: %s placed" % id)
+		if id == "burner_gen" and b != null:
+			(b as BurnerGen).deliver("coal", BurnerGen.MAX_FUEL)
+	_wire_to_pod(world)
+
+
+## Lays power poles from the crash pod until every generator, battery and machine shares its grid, as a
+## player would: the copper drill and the shore pump stand far outside the pod's reach.
+func _wire_to_pod(world: World) -> void:
+	var pod := world.find_building("crash_pod")
+	var unwired := 0
+	for b: Building in world.buildings.values():
+		if not (b.is_power_source() or b.power_use() > 0.0):
+			continue
+		var from := pod
+		while from != null and world.power.net_of(b) != world.power.net_of(pod):
+			from = _place_pole_towards(world, from.cell, b.cell)
+		unwired += 0 if from != null else 1
+	check(unwired == 0, "mid base: every generator and machine is wired to the crash pod (%d unwired)" % unwired)
+
+
+## A pole within link range of `from`, as close to `target` as it fits; null when none gets any closer.
+func _place_pole_towards(world: World, from: Vector2i, target: Vector2i) -> Building:
+	var best := from
+	for dy in range(-Buildings.POLE_LINK, Buildings.POLE_LINK + 1):
+		for dx in range(-Buildings.POLE_LINK, Buildings.POLE_LINK + 1):
+			var c := from + Vector2i(dx, dy)
+			if c.distance_squared_to(target) < best.distance_squared_to(target) and world.placement_error("power_pole", c) == "":
+				best = c
+	return world.place_building("power_pole", best) if best != from else null
+
+
 ## The mid base (2 drills, pump, 2 smelters, refinery, fabricator, 2 hubs) on 4 solar, 2 batteries and a burner through a night.
 func run_night() -> Dictionary:
 	var main := await _new_main()
 	var world: World = main.world
 	GameClock.elapsed = GameClock.DAY_LENGTH * (START_HOUR / 24.0 - GameClock.START_TIME)
-	var spawn := world.gen.spawn_cell
-	var iron := _nearest_deposit(world, "iron", spawn, [])
-	var copper := _nearest_deposit(world, "copper", spawn, [])
-	var drills := 0
-	var burner: BurnerGen = null
-	for id in MID_BASE:
-		var b: Building
-		if id == "drill":
-			var c := iron if drills == 0 else copper
-			drills += 1
-			b = world.place_building(id, c)
-		else:
-			b = place_near(world, id, spawn + Vector2i(-6, -4))
-		check(b != null, "mid base: %s placed" % id)
-		if id == "burner_gen" and b != null:
-			burner = b as BurnerGen
-	if burner != null:
-		burner.deliver("coal", BurnerGen.MAX_FUEL)
+	_build_mid_base(world)
 	var demand := 0.0
 	for b: Building in world.buildings.values():
 		demand += b.power_use()
@@ -348,22 +377,7 @@ func run_storm() -> Dictionary:
 	var start := Weather.start_hour("dust_storm", storm_day)
 	var end: float = start + float(Weather.EVENTS.dust_storm.hours)
 	GameClock.elapsed = (start / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
-	var spawn := world.gen.spawn_cell
-	var iron := _nearest_deposit(world, "iron", spawn, [])
-	var copper := _nearest_deposit(world, "copper", spawn, [])
-	var drills := 0
-	var burner: BurnerGen = null
-	for id in MID_BASE:
-		var b: Building
-		if id == "drill":
-			b = world.place_building(id, iron if drills == 0 else copper)
-			drills += 1
-		else:
-			b = place_near(world, id, spawn + Vector2i(-6, -4))
-		if id == "burner_gen" and b != null:
-			burner = b as BurnerGen
-	if burner != null:
-		burner.deliver("coal", BurnerGen.MAX_FUEL)
+	_build_mid_base(world)
 	world.power.update(world.buildings.values(), 0.0)
 	world.power.stored = world.power.capacity
 	var frames := int((GameClock.DAY_LENGTH * (end - start) / 24.0) / FRAME_GAME_SECONDS)

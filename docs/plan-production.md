@@ -153,7 +153,7 @@ Run `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` (
 | First iron plate by hand < 2 game min | about 75 s (6 ore, 15 regolith, 60 s walking allowance, 3 s smelt) |
 | Drill + hub + smelter affordable by day 1 evening (12 game hours = 300 s) | about 170 s |
 | Automated iron line | 18 plates/min (smelter limit 20/min, drone trips included) |
-| Mid base (2 drills, pump, 2 smelters, refinery, fabricator, 2 hubs = 29 power) through 20:00-05:00 on 4 solar, 2 batteries and 1 burner | night ratio average 0.77, lowest 0.55, spare power at noon 19 |
+| Mid base (2 drills, pump, 2 smelters, refinery, fabricator, 2 hubs = 29 power) through 20:00-05:00 on 4 solar, 2 batteries and 1 burner, all wired to the pod with power poles | night ratio average 0.74, lowest 0.55, spare power at noon 19 (690 s day, #623) |
 | Signal spire in about 6-10 game days | about 6.4 days (13 raw kinds x 0.25 day to find and tap, slowest machine kind at 50% duty, 2 charging days) |
 | Logistics lookups with 150 buildings < 1 ms | about 0.35 ms (hub source + destination lookup and a power update) |
 The one number changed by the pass: the crystal battery stores 600 (was 300), because 2 x 300 could not carry the 13 missing power over a 225 s night. Machine time for one spire is only 216 s (fabricator), 359 s (smelter) and 82 s (refinery), so the pacing comes from finding and tapping the 13 raw resources and from the 2 charging days, not from recipe times. The by-hand and spire figures are estimates from the data tables (walking and exploring are assumptions named in the script); the line, night and logistics figures are measured in the running game.
