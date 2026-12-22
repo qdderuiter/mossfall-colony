@@ -113,8 +113,18 @@ func _add_cable(b: Building, runs: Array[Transform3D], plugs: Array[Transform3D]
 	var joined := SIDES.filter(func(side: Vector2i) -> bool: return world.building_at(b.cell + side) != null)
 	var half := World.TILE / 2.0
 	var middle := b.global_position
-	var cables := joined.filter(func(side: Vector2i) -> bool: return world.building_at(b.cell + side) is Cable)
-	if cables.size() == 2 and joined.size() == 2 and joined[0] != -joined[1]:
+	var corner: bool = joined.size() == 2 and joined[0] != -joined[1]
+	for side: Vector2i in joined:
+		var edge := middle + Vector2(side) * half
+		var end := _low(edge)
+		if not world.building_at(b.cell + side) is Cable:
+			plugs.append(Transform3D(Basis(), _ground(edge) + Vector3.UP * PLUG_HEIGHT_M / 2.0))
+			end += Vector3(side.x, 0.0, side.y) * INTO_BUILDING_M
+			if corner:
+				runs.append(_between(_low(edge), end))  # the curve stops at the edge
+		if not corner:
+			runs.append(_between(_low(middle), end))
+	if corner:
 		var from := _low(middle + Vector2(joined[0]) * half)
 		for step in range(1, CURVE_STEPS + 1):
 			# a quadratic Bezier from one cell edge to the other, pulled towards the middle
@@ -123,15 +133,7 @@ func _add_cable(b: Building, runs: Array[Transform3D], plugs: Array[Transform3D]
 			var to := _low(px)
 			runs.append(_between(from, to))
 			from = to
-		return
-	for side: Vector2i in joined:
-		var edge := middle + Vector2(side) * half
-		var end := _low(edge)
-		if not world.building_at(b.cell + side) is Cable:
-			plugs.append(Transform3D(Basis(), _ground(edge) + Vector3.UP * PLUG_HEIGHT_M / 2.0))
-			end += Vector3(side.x, 0.0, side.y) * INTO_BUILDING_M
-		runs.append(_between(_low(middle), end))
-	if joined.size() < 2 and cables.size() == joined.size():  # a loose end, joined to nothing on one side
+	if joined.size() < 2:  # the bare end in the middle of the cell
 		plugs.append(Transform3D(Basis(), _ground(middle) + Vector3.UP * PLUG_HEIGHT_M / 2.0))
 
 

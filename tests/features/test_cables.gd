@@ -134,6 +134,20 @@ func _check_quiet_look(main: Node, hub: Building) -> void:
 		"the light runs on powered cable only")
 	for cell: Vector2i in [corner + Vector2i.LEFT, corner, corner + Vector2i.DOWN]:
 		world.remove_building(cell)
+	await get_tree().process_frame
+
+	# a turn on the last cell into a building, then that cell's cable alone beside it
+	world.place_building(Buildings.CABLE, corner + Vector2i.LEFT)
+	world.place_building(Buildings.CABLE, corner)
+	world.place_building("crate", corner + Vector2i.DOWN)
+	await get_tree().process_frame
+	added = view._runs.instance_count - runs_before
+	check(added == CableView.CURVE_STEPS + 2, "a turn into a building is a curve too (%d pieces)" % added)
+	world.remove_building(corner + Vector2i.LEFT)
+	await get_tree().process_frame
+	check(view._posts.instance_count - plugs_before == 2, "a single cable beside a building is plugged at both ends")
+	world.remove_building(corner)
+	world.remove_building(corner + Vector2i.DOWN)
 
 
 ## #608's reach rule: a panel goes beside a powered cable, not beside one without a source. Poles 6 apart link alone.
