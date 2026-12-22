@@ -192,6 +192,11 @@ class Panels:
 				world.requests.ask(Requests.Act.DEMOLISH, [cell], me)
 			"press":
 				me.press_on(world.building_at(cell), words[1])
+			"shift_use":
+				me.press_on(world.building_at(cell), "use", true)
+			"write_name":
+				main.hud.name_dialog.input.text = words[1]
+				main.hud.name_dialog.confirm()
 			"recipe":
 				me.pick_recipe(world.building_at(cell) as Machine, words[1])
 			"pretend":  # this side now believes the bag holds what `words[1]` costs

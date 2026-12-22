@@ -29,13 +29,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	GameSettings.show_fps = not GameSettings.show_fps
 	GameSettings.save()
-	visible = GameSettings.show_fps
+	visible = _shown()
 	get_viewport().set_input_as_handled()
+
+
+func _shown() -> bool:
+	return GameSettings.show_fps and not GameSession.photo_open
 
 
 func _process(delta: float) -> void:
 	# Settings load after this autoload is created, so follow them every frame.
-	visible = GameSettings.show_fps
+	visible = _shown()
 	# delta is scaled by game speed, so undo that to measure real frames.
 	_age += delta / maxf(Engine.time_scale, 0.001)
 	_frames += 1

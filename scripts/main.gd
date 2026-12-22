@@ -26,6 +26,8 @@ var juice: Juice
 var status_lamps: StatusLamps
 var settler_bubbles: SettlerBubbles
 var pause_menu: PauseMenu
+var photo_mode: PhotoMode
+var creative_panel: CreativePanel
 var goals: GoalTracker
 var stats: Stats
 var coop: Coop  # local co-op: devices, joining and leaving
@@ -33,6 +35,9 @@ var seat := 0  # joined online: the slot of this screen's own colonist; 0 = the 
 
 
 func _process(_delta: float) -> void:
+	light.comet_intensity = Weather.intensity_now("comet")
+	light.eclipse_factor = Weather.intensity_now("eclipse")
+	light.star_rain_intensity = Weather.intensity_now("star_rain")
 	light.set_daylight(GameClock.daylight())
 	if camera.player != null:
 		var focus := Space.to_3d(camera.player.global_position)
@@ -178,6 +183,14 @@ func _ready() -> void:
 	add_child(dawn_card)
 	dawn_card.toggled.connect(hud.event_dialog.set_covered)
 	world.sleep.dawn.connect(dawn_card.open)
+	creative_panel = CreativePanel.new()  # after the pause menu, so Esc closes it first
+	creative_panel.name = "CreativePanel"
+	creative_panel.main = self
+	add_child(creative_panel)
+	photo_mode = PhotoMode.new()  # last, so it gets every key first while open
+	photo_mode.name = "PhotoMode"
+	photo_mode.main = self
+	add_child(photo_mode)
 	GameClock.day_started.connect(_on_day_started)
 	if GameSession.host_online:
 		GameSession.host_online = false  # loading another save ends the session and does not open a new one
@@ -185,12 +198,16 @@ func _ready() -> void:
 	print("World seed: ", s)
 
 
-## Lets another player join this run, and says on screen whether that worked.
-func _open_to_network() -> void:
-	if NetSession.of(get_tree()).host_run(self) == OK:
-		hud.show_message("Hosting on port %d. A friend can join from Multiplayer" % NetSession.DEFAULT_PORT, HOST_TOAST_SECONDS)
+## Lets another player join this run, and says on screen whether that worked. Tests pass a free port on loopback.
+func _open_to_network(port := NetSession.DEFAULT_PORT, bind_ip := "*") -> void:
+	var session := NetSession.of(get_tree())
+	if session.host_run(self, port, bind_ip) == OK:
+		# A loaded save may already hold a local player 2; a friend would then be refused as full.
+		var note := "The colony is full, so a friend can't join" if coop.free_index() == 0 \
+				else "A friend can join from Multiplayer"
+		hud.show_message("Hosting on port %d. %s" % [session.bound_port(), note], HOST_TOAST_SECONDS)
 	else:
-		hud.show_message("Could not open port %d, so nobody can join this run" % NetSession.DEFAULT_PORT, HOST_TOAST_SECONDS)
+		hud.show_message("Could not open port %d, so nobody can join this run" % port, HOST_TOAST_SECONDS)
 
 
 ## Player 1 (chosen on the character select screen) or every player in the save. Returns the first one on this screen.

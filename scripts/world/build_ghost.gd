@@ -207,7 +207,7 @@ func tag_position() -> Vector3:
 
 func _process(_delta: float) -> void:
 	var active := player != null and is_instance_valid(player) and player.build_state == Player.BuildState.PLACING
-	visible = active
+	visible = active and not GameSession.photo_open
 	if not active:
 		return
 	var id := player.placing_id

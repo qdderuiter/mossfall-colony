@@ -7,6 +7,7 @@ signal pins_changed(pins: Array[Dictionary])
 signal jump_requested(cell: Vector2i)
 
 const PANEL_SIZE := Vector2(912.0, 668.0)
+const DEPOSIT_DOT := 2.0  # px radius of a marked deposit in Creative
 const MAP_AREA := Vector2(600.0, 600.0)
 const MAP_ORIGIN := Vector2(20.0, 50.0)
 const SIDEBAR_ORIGIN := Vector2(636.0, 50.0)
@@ -16,6 +17,7 @@ const ZOOM_MAX := 4.0
 const ZOOM_STEP := 1.25
 const PAN_KEY_SPEED := 380.0
 const DRAG_THRESHOLD_PX := 6.0  # mouse motion below this counts as a click to jump the camera
+const NAME_FONT := 11
 const PIN_HIT_PX := 12.0  # click tolerance around a drawn pin marker
 const MAX_PINS := SaveSystem.MAX_MAP_PINS
 const MAX_NAME_LENGTH := SaveSystem.MAX_MAP_PIN_NAME
@@ -642,6 +644,29 @@ func _draw_pin_icon(pt: Vector2, icon_id: String, p_col: Color, selected: bool) 
 			draw_polyline(diamond, outline, 1.2)
 
 
+## `text` beside the map mark at `at`, with a shadow so it reads on any ground.
+func _draw_place_name(at: Vector2, text: String) -> void:
+	var font := ThemeDB.fallback_font
+	var baseline := at + Vector2(10.0, 4.0)
+	draw_string(font, baseline + Vector2.ONE, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_FONT, Color(0, 0, 0, 0.85))
+	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_FONT, TEXT_COLOR)
+
+
+## {cell, text} of every building a player named (beacons always are), beacons first so their names win the room.
+func named_places() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if world != null:
+		for b: Building in world.buildings.values():
+			if b == null or b.given_name() == "":
+				continue
+			var entry := {"cell": b.cell, "text": b.given_name()}
+			if b is Beacon:
+				out.push_front(entry)
+			else:
+				out.append(entry)
+	return out
+
+
 ## Returns counts of storage fullness badges shown on the world map (used by tests).
 func storage_marker_counts() -> Dictionary:
 	var full := 0
@@ -708,6 +733,22 @@ func _draw() -> void:
 		for pt: Vector2 in full_pts:
 			Minimap.draw_storage_badge(self, pt, Building.State.STORAGE_FULL, 5.2)
 
+	# Creative only: what "Reveal map" (CreativePanel) and the scanner have marked.
+	if world != null and GameRules.is_creative(GameSession.rules):
+		for cell: Vector2i in DepositList.marked_cells(world):
+			var mark := cell_to_map(cell)
+			if clip.has_point(mark):
+				draw_circle(mark, DEPOSIT_DOT, Items.ITEMS[Items.DEPOSITS[world.prospected[cell]].item].color)
+
+	var drawn_names: Array[Rect2] = []
+	for place in named_places():
+		var at := cell_to_map(place.cell)
+		var box := Rect2(at + Vector2(10.0, -7.0), font.get_string_size(place.text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_FONT))
+		# Names that would cover each other are left out; zooming in makes room for them.
+		if clip.has_point(at) and not TagLayout.blocked(box, drawn_names, [] as Array[Rect2]):
+			drawn_names.append(box)
+			_draw_place_name(at, place.text)
+
 	for i in pins.size():
 		var pin: Dictionary = pins[i]
 		if not pin.has("cell"):
@@ -720,10 +761,7 @@ func _draw() -> void:
 		_draw_pin_icon(pt, icon_id, p_col, i == selected_pin)
 		var label_text: String = str(pin.get("name", ""))
 		if not label_text.is_empty():
-			var lx := pt.x + 10.0
-			var ly := pt.y + 4.0
-			draw_string(font, Vector2(lx + 1.0, ly + 1.0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0, 0, 0, 0.85))
-			draw_string(font, Vector2(lx, ly), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT_COLOR)
+			_draw_place_name(pt, label_text)
 
 	if player != null and world != null:
 		var p_pt := cell_to_map(world.cell_of(player.global_position))

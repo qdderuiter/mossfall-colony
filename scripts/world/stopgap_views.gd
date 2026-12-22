@@ -1417,7 +1417,7 @@ func _sync_rings() -> void:
 		if not _rings.has(b):
 			_rings[b] = _make_ring(b)
 	for b: Building in _rings:
-		(_rings[b] as Node3D).visible = targeted.has(b)
+		(_rings[b] as Node3D).visible = targeted.has(b) and not GameSession.photo_open
 
 
 func _make_ring(hub: Building) -> Node3D:

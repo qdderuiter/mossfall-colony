@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	await _test_key_rebinding()
 	await _test_key_hints()
+	await _test_pad_back_while_rebinding()
 	return true
 
 
@@ -81,6 +82,31 @@ func _test_key_rebinding() -> void:
 	GameSettings.key_bindings = saved_bindings
 	InputSetup.apply_key_bindings()
 	GameSettings.save()
+
+
+## #700: pad B while the tab waits for a key drops the capture and leaves the settings panel open.
+func _test_pad_back_while_rebinding() -> void:
+	print("Pad B while rebinding (#700)")
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	menu._on_settings()
+	menu.select_settings_tab(SettingsPanel.TAB_NAMES.find("CONTROLS"))
+	await get_tree().process_frame  # the menu focuses its tab button a frame late
+	var tab: ControlsTab = menu.find_child("ControlsTab", true, false)
+	var button: Button = tab.key_buttons["p1_build"]
+	button.pressed.emit()
+	for down: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = JOY_BUTTON_B
+		event.pressed = down
+		get_viewport().push_input(event)
+	await get_tree().process_frame
+	var still_open: bool = is_instance_valid(tab) and tab.is_visible_in_tree()
+	check(still_open and tab.prompt.text == ControlsTab.IDLE_TEXT and not tab.cancel_button.visible and button.has_focus(),
+		"pad B while waiting for a key cancels only the rebinding (settings open=%s)" % still_open)
+	menu.queue_free()
+	await get_tree().process_frame
 
 
 ## #659: prompts, goal hints and the H help name the keys bound now, each player's own.

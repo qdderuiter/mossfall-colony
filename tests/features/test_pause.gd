@@ -9,6 +9,7 @@ const BANNER_FRAMES := 20  # for the clock message to arrive and the HUD to draw
 
 func _run_tests() -> bool:
 	await _test_pause_menu()
+	await _test_rules_line()
 	await _test_pause_banner()
 	await _test_speed_keys()
 	await _test_auto_pause_once_per_event()
@@ -16,6 +17,29 @@ func _run_tests() -> bool:
 	await _test_auto_pause_settings_persist()
 	await _test_shared_time()
 	return true
+
+
+## #380: the rules picked are saved with the world and read back onto the pause menu.
+func _test_rules_line() -> void:
+	print("Rules on the pause menu (#380)")
+	GameSession.set_rules({"id": "cozy", "storm_frequency": 0.3, "map_size": 128})
+	var main := await _fresh_run()
+	SaveSystem.write(1, {"world": main.world.snapshot()})
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)  # only the save still knows the choice
+	GameSession.pending_load = SaveSystem.read(1)
+	main = await _fresh_run()
+	main.pause_menu.open()
+	var line := main.pause_menu.find_child("CardRules", true, false) as Label
+	var text := line.text if line != null else ""
+	check(line != null and line.is_visible_in_tree() and text == "COZY  ·  RES 1.5x  ·  STORMS 0.3x  ·  MAP 128",
+		"the chosen rules are saved with the world and shown on the pause menu (\"%s\")" % text)
+	main.pause_menu.close()
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	SaveSystem.delete(1)
 
 
 ## #596: one check per acceptance box, with a real client on 127.0.0.1.
@@ -40,6 +64,7 @@ func _test_shared_time() -> void:
 func _test_own_menus(main: Node) -> void:
 	await _test_menu_title(main)  # #678, while the menu from before the join is still up
 	await _test_menu_audio(main)
+	await _test_menu_sound_timers(main)
 	var host: Player = main.coop.player(1)
 	var guest: Player = main.coop.player(GUEST)
 	await get_tree().process_frame
@@ -509,3 +534,20 @@ func _test_menu_audio(main: Node) -> void:
 	check(main.pause_menu.is_open and GameClock.speed() == 1.0 and stepped and full_pad and not ambience._last_paused,
 		"online, footsteps, ambience and music keep playing under your own menu (step %s, music full %s, ambience paused %s)"
 		% [stepped, full_pad, ambience._last_paused])
+
+
+## #706: a scan's ping gap and the chime's pitch streak run on under your own menu while the clock runs.
+func _test_menu_sound_timers(main: Node) -> void:
+	var ping := ScannerPing.new()
+	var chime := PickupChime.new()
+	add_child(ping)
+	add_child(chime)
+	ping.play_find(false)
+	chime.next_pitch()
+	for i in BANNER_FRAMES:
+		await get_tree().process_frame
+	check(main.pause_menu.is_open and ping._cooldown == 0.0 and chime.idle_time > 0.0,
+		"online, scan pings and pickup chimes keep running under your own menu (ping gap left %.2f s, chime idle %.2f s)"
+		% [ping._cooldown, chime.idle_time])
+	ping.queue_free()
+	chime.queue_free()

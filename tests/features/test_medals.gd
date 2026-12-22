@@ -12,8 +12,8 @@ func run() -> bool:
 
 func _test_catalog() -> void:
 	print("Medals: catalog (#246)")
-	check(Medals.MEDALS.size() == 30, "30 medals are defined (%d)" % Medals.MEDALS.size())
-	check(Medals.hidden_count() == 10, "10 medals are hidden (%d)" % Medals.hidden_count())
+	check(Medals.MEDALS.size() == 33, "33 medals are defined (%d)" % Medals.MEDALS.size())
+	check(Medals.hidden_count() == 13, "13 medals are hidden (%d)" % Medals.hidden_count())
 	var seen := {}
 	var valid := true
 	var made_items := {}
@@ -109,7 +109,7 @@ func _test_hidden_and_shelf_layout() -> void:
 	player.log_open = true
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check(log_panel.medal_pins.size() == 30, "ColonyLog shelf displays all 30 medal pins (%d)" % log_panel.medal_pins.size())
+	check(log_panel.medal_pins.size() == 33, "ColonyLog shelf displays all 33 medal pins (%d)" % log_panel.medal_pins.size())
 	var hidden_leaked := false
 	for m: Dictionary in Medals.MEDALS:
 		if Medals.is_hidden(m) and not tracker.is_medal_done(str(m.id)):

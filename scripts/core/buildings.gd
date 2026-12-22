@@ -7,6 +7,7 @@ extends Node
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
 ## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
 ## needs_link (bool: a producer that may only be placed where it joins a power network),
+## info (build menu description), harmless_info (replaces info when storms slow nothing, see info_of),
 ## fixed (bool: part of the crash site, cannot be removed), upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
 ## upgrade_from (id: a menu card that is not placed on free ground but turns a standing `upgrade_from` into this one),
 ## drones, carry and auto_restock (drone hub tiers, see DroneHub),
@@ -22,7 +23,7 @@ const MENU_ORDER: Array[String] = [
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
-	"bonfire", "beacon", "signal_spire",
+	"bonfire", "beacon", "sign_post", "signal_spire",
 ]
 const DEFAULT_PLACE := "land"
 const CABLE := "cable"  # laid as a route between two structures (see CableRoute), one per cell
@@ -121,6 +122,7 @@ const DEFS := {
 		"zone_bonus": {"zone": "fertile", "mult": Crops.FERTILE_MULT},
 		"color": Color(0.55, 0.38, 0.24),
 		"info": "Plant a seed (wild plants give them) and harvest when ripe. Dust storms pause it.",
+		"harmless_info": "Plant a seed (wild plants give them) and harvest when ripe.",
 	},
 	"drill": {
 		"category": "gather",
@@ -414,6 +416,15 @@ const DEFS := {
 		"color": Color(0.45, 0.90, 0.95),
 		"info": "Travel between up to 8 beacons for power cells. Arrival needs a power link. Q picks where.",
 	},
+	"sign_post": {
+		"category": "base",
+		"reveal": "wood",
+		"name": "Sign post",
+		"cost": {"wood": 2},
+		"script": "res://scripts/buildings/sign_post.gd",
+		"color": Color(0.86, 0.72, 0.50),
+		"info": "A post with your own words, shown with the name tags. Use to write.",
+	},
 	"signal_spire": {
 		"category": "base",
 		"name": "Signal spire",
@@ -650,6 +661,13 @@ func total_cost(id: String) -> Dictionary:
 			for item: String in part:
 				out[item] = out.get(item, 0) + part[item]
 	return out
+
+
+## The build menu's description of `id`, "" when it has none. Creative swaps in `harmless_info`.
+func info_of(id: String) -> String:
+	var d := def(id)
+	var info: String = d.get("info", "")
+	return info if Weather.storm_slows() else str(d.get("harmless_info", info))
 
 
 ## "6 Glass + 10 Iron plate"

@@ -84,6 +84,12 @@ func mirror_cell(cell: Vector2i, sapling: Variant, stump: Variant, is_planted: b
 		changed.emit(cell)
 
 
+## A client mirror takes how far the host's saplings have grown. It redraws nothing: a new stage comes by `mirror_cell`.
+func mirror_growth(cells: PackedVector2Array, days: PackedFloat64Array) -> void:
+	for i in cells.size():
+		saplings[Vector2i(cells[i])] = days[i]
+
+
 static func _put(entries: Dictionary, cell: Vector2i, value: Variant) -> void:
 	if value == null:
 		entries.erase(cell)

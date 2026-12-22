@@ -3,6 +3,8 @@ extends Node
 ##   godot --path . res://tests/screenshot.tscn -- out=/tmp/shot.png seed=42 zoom=1.25
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
 ## mine=<left|right|up|down> to swing at the nearest deposit from that side.
+## photo=<filter index> enters photo mode (dof=0, photo_tilt=, photo_yaw=, photo_roll= adjust the view); with photo_save=1
+## `out` gets the picture photo mode saves, one per filter for photo=0,1,2,3.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
 ## keys=p1_use:J,p1_build:I rebinds those actions before the run starts.
 ## tips=1 (with pause=1) opens the Tips page. settings_tab=2 (with pause=1) opens Settings on that tab; rebind=p1_build then presses Z for that action.
@@ -55,7 +57,11 @@ extends Node
 ## ghost_short=1 (with ghost) empties the bag, so the ghost says what is missing.
 ## pickup=<item>:<n> shows the "+n item" floating label over the player.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
+## dismiss_events=1 presses OK on every queued event popup, so the sky behind it shows.
 ## names=1 turns "always show names" on for the shot (not saved).
+## labels=1 (with demo=1) puts a named sign post, crate, silo and two beacons beside the player; on a revision without
+## names it places what that revision has, unnamed.
+## write=1 (with demo=1 labels=1) opens the naming field on the sign post; write=map opens the world map instead.
 ## crate_labels=1 builds a row of crates and a silo, each filtered to (so labelled with) a different item, on the
 ## paused game at noon, with those items in the bag and three buildings in the hotbar (#611).
 ## colony=1 builds the reference colony (docs/art-direction/reference.png) round the crash pod, on the paused
@@ -95,6 +101,9 @@ const RESTOCK_STOCK := 40  # units of every input in the restock= silo
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
 const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
+## labels=1: [building, written name, cells from the demo drill]
+const LABEL_DEMO: Array[Array] = [["sign_post", "Home sweet home", Vector2i(-3, 1)], ["crate", "Spare rock", Vector2i(-4, 3)],
+	["silo", "Ore overflow", Vector2i(-7, 2)], ["beacon", "Frost camp", Vector2i(-5, 0)], ["beacon", "North mine", Vector2i(1, -2)]]
 const BEACON_OFFSETS: Array[Vector2i] = [Vector2i(-4, 1), Vector2i(1, -2)]  # cells from the demo drill
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
 const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
@@ -333,6 +342,11 @@ func _ready() -> void:
 		if i >= frames / 2:  # the second half: loading and first-use stalls are over
 			frame_total += float(Time.get_ticks_usec() - t0) / 1000.0
 			frame_n += 1
+	if args.get("dismiss_events", "0") == "1":
+		while main.hud.event_dialog.is_open:
+			main.hud.event_dialog.dismiss()
+		for i in ZOOM_SETTLE_FRAMES * 4:  # let the unpaused particles get going
+			await get_tree().process_frame
 	if args.has("event_dialog"):  # event_dialog=<fog|meteor_shower> opens that Weather EventDialog (#442)
 		var ev_id: String = str(args.event_dialog)
 		if Weather.EVENTS.has(ev_id):
@@ -392,6 +406,13 @@ func _ready() -> void:
 	if args.get("alerts_demo", "0") == "1":  # alerts_demo=1 shows warn/info alerts and short/low-battery/unlinked power (#383)
 		await _demo_alerts_and_power(main)
 	var out_path: String = args.get("out", "/tmp/shot.png")
+	if args.get("creative_panel", "0") == "1":  # creative_panel=1 (with rules=creative) opens the F1 tools; map=1 reveals and opens the world map
+		main.creative_panel.toggle()
+		if args.get("map", "0") == "1":
+			main.creative_panel.reveal_map()
+			main.hud.world_map.open(main.world, main.hud.players[0])
+	if args.has("photo"):  # photo=<filter index>: photo mode with that filter; dof=0, photo_tilt=, photo_yaw=, photo_roll= adjust it
+		_demo_photo(main)
 	var frame_ms := frame_total / maxi(frame_n, 1)
 	var zooms: PackedStringArray = str(args.get("zooms", "")).split(",", false)
 	if not lineup.is_empty() and args.has("sizes"):
@@ -401,6 +422,8 @@ func _ready() -> void:
 	else:  # zooms=1.25,2.0: one launch, one world, a capture per zoom
 		for z in zooms:
 			_apply_zoom(cam, float(z))
+			if cam.photo_active:
+				cam.photo_zoom_by(float(z) / cam.photo_zoom)
 			for i in ZOOM_SETTLE_FRAMES:
 				await get_tree().process_frame
 			if args.get("alerts_demo", "0") == "1":
@@ -572,6 +595,30 @@ func _demo_gear(main: Node) -> void:
 		main.world.note_item(item)
 
 
+func _demo_photo(main: Node) -> void:
+	var photo: PhotoMode = main.photo_mode
+	photo.depth_of_field = args.get("dof", "1") == "1"
+	photo.open()
+	photo.set_filter(int(args.photo))  # a list (0,1,2,3) picks the last here; photo_save=1 saves every one
+	var cam: CameraRig = main.camera
+	cam.photo_orbit(Vector2(float(args.get("photo_yaw", "0")), float(args.get("photo_tilt", "0"))))
+	cam.photo_roll_by(float(args.get("photo_roll", "0")))
+
+
+## The pictures photo mode itself saves, one per filter in `photo`: a.png -> a_f1.png when there are several.
+func _save_photos(photo: PhotoMode, path: String) -> void:
+	PhotoMode.dir = "user://screenshot_saves/photos"
+	var filters: PackedStringArray = str(args.photo).split(",", false)
+	for filter in filters:
+		photo.set_filter(int(filter))
+		await photo.take()
+		var saved := DirAccess.get_files_at(PhotoMode.dir)
+		saved.sort()
+		var file := PhotoMode.dir.path_join(saved[-1])
+		DirAccess.copy_absolute(file, path if filters.size() == 1 else _variant_path(path, "f" + filter))
+		DirAccess.remove_absolute(file)
+
+
 ## Saves the HUD shot, the clean shot, or both (clean=both) at `path`; clean=both adds "_clean" to the second.
 func _capture_variants(main: Node, path: String, frame_ms: float) -> void:
 	var mode: String = args.get("clean", "0")
@@ -588,6 +635,9 @@ func _capture_variants(main: Node, path: String, frame_ms: float) -> void:
 
 ## Saves the next drawn frame as `path` (and `<path>.json` with perf=1).
 func _capture(main: Node, path: String, frame_ms: float) -> void:
+	if args.get("photo_save", "0") == "1":
+		await _save_photos(main.photo_mode, path)
+		return
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	if args.get("perf", "0") == "1":
@@ -908,6 +958,22 @@ func _demo_crate_labels(main: Node) -> void:
 	p.global_position = world.center_of(anchor + Vector2i(CRATE_LABEL_ITEMS.size() / 2, 2))
 
 
+func _demo_names(world: World, iron: Vector2i) -> void:
+	for item: String in Items.ITEMS:
+		world.note_item(item)  # the sign post and beacon are locked until their parts were seen
+	for entry: Array in LABEL_DEMO:
+		if not Buildings.DEFS.has(entry[0]):
+			continue
+		var spot: Vector2i = iron + entry[2]
+		world.gen.deposits.erase(spot)
+		var cell := _free_spot(world, entry[0], spot)
+		if cell == Vector2i(-1, -1):
+			continue
+		var b := world.place_building(entry[0], cell)
+		if b.has_method("set_given_name"):
+			b.call("set_given_name", entry[1])
+
+
 func _demo_base(main: Node) -> void:
 	var world: World = main.world
 	var spawn := world.gen.spawn_cell
@@ -946,8 +1012,16 @@ func _demo_base(main: Node) -> void:
 			var spot := iron + offset
 			world.gen.deposits.erase(spot)
 			world.place_building("beacon", spot)
+	if args.get("labels", "0") == "1":
+		_demo_names(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.get("write", "0") == "1":
+		for b: Building in world.buildings.values():
+			if b is SignPost:
+				main.hud.name_dialog.open(p, b)
+	elif args.get("write", "0") == "map":
+		main.hud.world_map.open(world, p)
 	if (args.get("sit", "0") == "1" or args.get("bench", "0") == "1") and Buildings.DEFS.has("bench"):
 		var seat_id := "bonfire" if args.get("sit_bonfire", "0") == "1" and Buildings.DEFS.has("bonfire") else "bench"
 		var seat_rot := int(args.get("sit_rot", "0"))

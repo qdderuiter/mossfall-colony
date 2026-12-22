@@ -50,7 +50,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not GameSession.menu_open:
+	if not GameClock.menu_freezes_world():
 		_cooldown = maxf(0.0, _cooldown - GameClock.scaled(delta))
 
 

@@ -135,9 +135,10 @@ func _process(delta: float) -> void:
 	if zone_overlay != zone_overlay_target:
 		zone_overlay = move_toward(zone_overlay, zone_overlay_target, delta * ZONE_FADE_SPEED)
 		material.set_shader_parameter("zone_overlay", zone_overlay)
-	var range_target := 1.0 if zone_overlay_user else 0.0
+	var range_target := 1.0 if zone_overlay_user and not GameSession.photo_open else 0.0
 	if range_overlay != range_target:
-		range_overlay = move_toward(range_overlay, range_target, delta * ZONE_FADE_SPEED)
+		# no fade on the way into photo mode: a picture saved right away must not catch the overlay half faded
+		range_overlay = move_toward(range_overlay, range_target, 1.0 if GameSession.photo_open else delta * ZONE_FADE_SPEED)
 		material.set_shader_parameter("range_overlay", range_overlay)
 	if not GameClock.menu_freezes_world():
 		step_scan_rings(GameClock.scaled(delta))

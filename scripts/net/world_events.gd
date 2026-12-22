@@ -6,7 +6,8 @@ extends Node
 ## NetSession owns this node, at the same path on both sides.
 
 const NODE_NAME := "WorldEvents"
-const GROWTH_INTERVAL := 0.5  # seconds between updates of how far the saplings have grown
+# Seconds between updates of how far the saplings have grown. A client shows only their stage, which arrives at once.
+const GROWTH_INTERVAL := 5.0
 const NO_CELL := Vector2i(-1, -1)  # where no meteor is in the air
 
 var _world: World  # host: the world whose changes are noted
@@ -15,6 +16,7 @@ var _watchers: Array[int] = []  # host: peers whose run is loaded
 var _drops := {}  # host: pickup's instance id -> index of the player it flies to (0 = none), as last sent
 var _growth := {}  # host: sapling cell -> game days of growth, as last noted
 var _since := 0.0  # host: seconds since the saplings were last looked at
+var _growth_due := false  # host: the watchers have yet to get the growth of the saplings
 var _fall := NO_CELL  # host: where the meteor in the air was last said to be heading
 var _copies := {}  # client: the host's pickup id -> this side's Pickup
 @onready var _session := get_parent() as NetSession
@@ -46,6 +48,7 @@ func reset() -> void:
 	_watchers.clear()
 	_drops.clear()
 	_growth.clear()
+	_growth_due = false
 	_copies.clear()
 	_fall = NO_CELL
 
@@ -69,6 +72,7 @@ func watch() -> void:
 		return
 	_send_drop_changes()  # to the others, so `_drops` is current
 	_watchers.append(id)
+	_growth_due = true  # its snapshot's numbers are from before it loaded
 	var rows := {}
 	for drop: int in _drops:
 		rows[drop] = (instance_from_id(drop) as Pickup).to_stream()
@@ -84,6 +88,14 @@ func cells(states: Dictionary) -> void:
 		return
 	for cell: Vector2i in states:
 		(main.world as World).mirror_cell(cell, states[cell])
+
+
+## Host to client: how far the sapling on each cell has grown, in game days.
+@rpc("authority", "call_remote", "reliable")
+func growth(cells_grown: PackedVector2Array, days: PackedFloat64Array) -> void:
+	var main := _session.followed_run()
+	if main != null:
+		(main.world as World).forestry.mirror_growth(cells_grown, days)
 
 
 ## Host to client: pickups that appeared (id -> Pickup.to_stream()), the ids of those that are gone and
@@ -142,18 +154,20 @@ func _note_hit(cell: Vector2i, _item: String) -> void:
 	_note(cell)
 
 
-## Saplings grow between their stage changes, which no signal reports.
+## Saplings grow between their stage changes, which no signal reports. A stopped clock has nothing left to wait for,
+## so the client has the host's numbers whenever the game is paused.
 func _note_growth(delta: float) -> void:
 	_since += delta
-	if _since < GROWTH_INTERVAL:
+	if _since < GROWTH_INTERVAL and GameClock.scaled(delta) > 0.0:
 		return
 	_since = 0.0
-	for cell: Vector2i in _world.forestry.saplings:
-		if _growth.get(cell) != _world.forestry.saplings[cell]:
-			_growth[cell] = _world.forestry.saplings[cell]
-			_note(cell)
+	if _world.forestry.saplings != _growth:
+		_growth = _world.forestry.saplings.duplicate()
+		_growth_due = true
 
 
+## Sends the changed cells whole and then the saplings' growth, in that order: a new stage has to arrive with its
+## cell, which redraws it, not with the number.
 func _send_cells() -> void:
 	for peer in _watchers:
 		var dirty: Dictionary = _changed[peer]
@@ -164,6 +178,12 @@ func _send_cells() -> void:
 			states[cell] = _world.cell_state(cell)
 		dirty.clear()
 		cells.rpc_id(peer, states)
+	if not _growth_due:
+		return
+	_growth_due = false
+	var saplings := _world.forestry.saplings
+	for peer in _watchers:
+		growth.rpc_id(peer, PackedVector2Array(saplings.keys()), PackedFloat64Array(saplings.values()))
 
 
 ## Compares the pickups on the ground with those last sent.
