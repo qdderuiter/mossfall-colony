@@ -1,6 +1,10 @@
 extends "res://tests/test_base.gd"
 ## Building data, world generation, resources and zones.
 
+const START_SEEDS := 20  # seeds 1..START_SEEDS are tried at every map size
+const START_IRON_CELLS := 20.0  # a new colony must find iron this close to the crash site, cells
+const COAST_REACH := 0.54  # share of the map size from the middle past which all is ocean (island edge plus coast noise)
+
 
 func run() -> bool:
 	print("Building data")
@@ -9,6 +13,7 @@ func run() -> bool:
 	_test_resources()
 	_test_regolith_findable()
 	_check_zones()
+	await _test_start_areas_and_old_saves()
 	return true
 
 
@@ -237,3 +242,89 @@ func _test_building_data() -> void:
 		distinct[c] = true
 	check(fp.size() == 4 and distinct.size() == 4 and Vector2i(11, 11) in fp, "a 2x2 footprint has four distinct cells")
 	Buildings.test_defs.clear()
+
+## Every map size starts on flat land with iron and water in reach, and a save without rules loads as Standard.
+func _test_start_areas_and_old_saves() -> void:
+	print("Start areas and old saves")
+	var bad: Array[String] = []
+	for size: int in GameRules.MAP_SIZES:
+		for s in range(1, START_SEEDS + 1):
+			var g := WorldGen.new().generate(s, size)
+			var beyond := g.spawn_cell + Vector2i(ceili(size * COAST_REACH), 0)
+			if g.map_size != size or g.region_at(beyond) != WorldGen.Region.OCEAN \
+					or not (_start_is_flat(g) and _iron_near_start(g) and _water_reachable(g)):
+				bad.append("seed %d size %d" % [s, size])
+	check(bad.is_empty(), "%d seeds give a valid start area (flat land, iron within %d cells, water reachable) at map sizes %s (bad: %s)" \
+		% [START_SEEDS, int(START_IRON_CELLS), GameRules.MAP_SIZES, bad])
+
+	var main := await _fresh_run()
+	var old_world: Dictionary = main.world.snapshot()
+	old_world.erase("rules")
+	SaveSystem.write(1, {"world": old_world})
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.apply_preset("challenge")  # left over from another run; the old save must not inherit it
+	var data := SaveSystem.read(1)
+	var loaded := await _load_run(data)
+	check(data.world.rules == GameRules.preset("standard") and GameSession.rules == GameRules.preset("standard") \
+		and loaded.world.gen.map_size == GameRules.DEFAULT_MAP_SIZE, "a save without rules loads with Standard rules")
+	loaded.queue_free()
+	await get_tree().process_frame
+
+	var small := GameRules.MAP_SIZES[0]
+	GameSession.set_rules({"map_size": small})
+	main = await _fresh_run()
+	SaveSystem.write(1, {"world": main.world.snapshot()})
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	loaded = await _load_run(SaveSystem.read(1))
+	check(loaded.world.gen.map_size == small, "a saved %d map loads at the same size" % small)
+	loaded.queue_free()
+	await get_tree().process_frame
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	SaveSystem.delete(1)
+
+
+## The main scene started from the save `data`.
+func _load_run(data: Dictionary) -> Node:
+	GameSession.pending_load = data
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	return main
+
+
+## The crash site and everything closer than SPAWN_CLEAR is dry land without deposits.
+func _start_is_flat(g: WorldGen) -> bool:
+	var reach := ceili(WorldGen.SPAWN_CLEAR)
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var c := g.spawn_cell + Vector2i(dx, dy)
+			if Vector2(dx, dy).length() < WorldGen.SPAWN_CLEAR and not g.is_walkable(c):
+				return false
+	return true
+
+
+func _iron_near_start(g: WorldGen) -> bool:
+	return g.deposits.keys().any(func(c: Vector2i) -> bool:
+		return g.deposits[c].type == "iron" and Vector2(c).distance_to(Vector2(g.spawn_cell)) <= START_IRON_CELLS)
+
+
+## Flood fill over walkable cells from the crash site until one borders water.
+func _water_reachable(g: WorldGen) -> bool:
+	var queue: Array[Vector2i] = [g.spawn_cell]
+	var seen := {g.spawn_cell: true}
+	var head := 0
+	while head < queue.size():
+		var c := queue[head]
+		head += 1
+		for step: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+			var n := c + step
+			if g.is_water(n):
+				return true
+			if g.is_walkable(n) and not seen.has(n):
+				seen[n] = true
+				queue.append(n)
+	return false
