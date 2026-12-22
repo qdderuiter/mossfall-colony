@@ -726,7 +726,7 @@ func _placing_text(p: Player) -> String:
 	if p.build_state != Player.BuildState.PLACING:
 		return ""
 	return "Placing %s   R rotate   Space or click place   X remove   Esc cancel\nCost: %s" % [
-		Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory)]
+		Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory, p.count_sources())]
 
 
 ## Dark frosted-glass box with rounded corners, used for every HUD panel.

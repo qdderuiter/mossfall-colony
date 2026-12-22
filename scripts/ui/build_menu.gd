@@ -58,8 +58,6 @@ var icons: ModelIcons  # set by the HUD; swatches are drawn without it
 var focus := 0  # index into card_ids() (the full unlocked list)
 var paint_expanded := false  # paint bar collapses to one compact button unless expanded or painting (#577)
 var _digit_down: Array[bool] = []  # last polled state of the number keys, for "just pressed"
-var _sources: Array[Inventory] = []  # cache for _stock()
-var _sources_key := Vector2i(-1, -1)  # (process frame, building count) the cache was built for
 
 
 ## Smallest square grid dimension that fits `count` cards: <= 4 -> 2, <= 9 -> 3, <= 16 -> 4, ... up to 8.
@@ -95,16 +93,6 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
-## Gathering sorts every storage on the map and each draw asks many times, so it runs once per frame.
-## The building count rebuilds it when a crate or silo appears mid-frame; item counts stay live.
-func _stock() -> Array[Inventory]:
-	var key := Vector2i(Engine.get_process_frames(), player.world.buildings.size())
-	if key != _sources_key:
-		_sources_key = key
-		_sources = player.stock_sources([player.cursor_cell] as Array[Vector2i])
-	return _sources
-
-
 ## Bottom centre above the inventory bar; player 2's dock sits at the right edge.
 func _place_dock() -> void:
 	var view := get_viewport_rect().size
@@ -134,7 +122,7 @@ func entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if player == null or player.world == null:
 		return out
-	var sources := _stock()
+	var sources := player.count_sources()
 	for group in Buildings.CATEGORIES:
 		for id in Buildings.in_category(group):
 			if not Buildings.is_listed(id, player.world.seen_items):
@@ -608,7 +596,7 @@ func _header_rows(id: String) -> Array[Array]:
 	var power_text := "" if power == 0.0 else ("   makes %d power" % roundi(power) if power > 0.0 else "   uses %d power" % roundi(-power))
 	var head := "%s   %dx%d%s" % [d.name, size_cells.x, size_cells.y, power_text]
 	var first_row: Array = [{"text": head, "font": FONT_TITLE, "color": COL_TEXT, "gap": 14.0, "fit": false, "full_advance": true}]
-	for line: Dictionary in Buildings.cost_lines(id, player.inventory, _stock()):
+	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.count_sources()):
 		var text := "%d/%d %s" % [line.have, line.need, line.name]
 		first_row.append({"text": text, "font": FONT_INFO, "color": COL_TEXT if line.ok else COL_SHORT, "gap": 10.0, "fit": false, "full_advance": false})
 	rows.append(first_row)
@@ -683,7 +671,7 @@ func _draw_card(e: Dictionary, r: Rect2, focused: bool, accent: Color, index: in
 	if ok:
 		draw_circle(Vector2(r.get_center().x, status_y - 3.0), STATUS_DOT, COL_OK)
 		return
-	for line: Dictionary in Buildings.cost_lines(id, player.inventory, _stock()):
+	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.count_sources()):
 		if not line.ok:  # only the first missing item
 			var text := "need %d %s" % [line.need - line.have, line.name]
 			var fs := _fit_font(text, r.size.x - 4.0, FONT_LABEL)

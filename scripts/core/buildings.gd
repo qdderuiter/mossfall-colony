@@ -530,9 +530,9 @@ func power_of(id: String) -> float:
 	return float(def(id).get("power_make", 0)) - float(def(id).get("power", 0))
 
 
-func cost_text(id: String, inv: Inventory) -> String:
+func cost_text(id: String, inv: Inventory, sources: Array[Inventory] = []) -> String:
 	var parts: PackedStringArray = []
-	for line in cost_lines(id, inv):
+	for line in cost_lines(id, inv, sources):
 		parts.append("%s %d/%d" % [line.name, line.have, line.need])
 	return ", ".join(parts)
 
@@ -555,11 +555,8 @@ func missing_text(id: String, inv: Inventory, sources: Array[Inventory] = []) ->
 	return ""
 
 
-func can_afford(id: String, inv: Inventory) -> bool:
-	for item in def(id).cost:
-		if inv.count(item) < def(id).cost[item]:
-			return false
-	return true
+func can_afford(id: String, inv: Inventory, sources: Array[Inventory] = []) -> bool:
+	return missing_text(id, inv, sources) == ""
 
 
 func pay(id: String, inv: Inventory) -> void:
