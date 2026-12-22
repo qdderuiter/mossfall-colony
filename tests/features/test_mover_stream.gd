@@ -177,24 +177,6 @@ func _stopped() -> Dictionary:
 	return await _ask("movers")
 
 
-## The client's answer to `question` (see tests/net_client.gd), {} when it did not answer.
-func _ask(question: String) -> Dictionary:
-	var asked := _answer_path() + ".ask"
-	var told := _answer_path() + ".reply"
-	var file := FileAccess.open(asked + ".tmp", FileAccess.WRITE)
-	file.store_var(question)
-	file.close()
-	DirAccess.rename_absolute(asked + ".tmp", asked)
-	await _until(func() -> bool: return FileAccess.file_exists(told))
-	if not FileAccess.file_exists(told):
-		return {}
-	var answer := FileAccess.open(told, FileAccess.READ)
-	var result: Dictionary = answer.get_var()
-	answer.close()
-	DirAccess.remove_absolute(told)
-	return result
-
-
 ## The farthest a client's mover is from the host's of the same name, INF when the two sides have different ones
 ## or a drone carries something else.
 func _worst(mine: Dictionary, theirs: Dictionary) -> float:

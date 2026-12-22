@@ -438,13 +438,18 @@ func _save_and_close(slot: int) -> void:
 
 
 func _quit_to_menu() -> void:
-	if main != null:
-		main.autosave()
+	_leave_run()
 	close()
 	Transition.go(self, MAIN_MENU)
 
 
 func _quit_to_desktop() -> void:
+	_leave_run()
+	get_tree().quit()
+
+
+## Saves, then ends an online game while the run still stands, so the other player hears why.
+func _leave_run() -> void:
 	if main != null:
 		main.autosave()
-	get_tree().quit()
+	NetSession.of(get_tree()).close()

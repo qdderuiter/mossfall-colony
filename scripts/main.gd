@@ -163,6 +163,7 @@ func _ready() -> void:
 	coop.setup(self)
 	world.sleep.coop = coop
 	coop.left_from_save(save.get("left_players", {}))  # an old save has none
+	coop.away_from_save(save.get("away_players", {}))  # likewise
 	var sleep_fade := SleepFade.new()
 	sleep_fade.name = "SleepFade"
 	sleep_fade.sleep = world.sleep
@@ -261,7 +262,7 @@ func save_data() -> Dictionary:
 func save_to(slot: int) -> bool:
 	if world.mirror_mode:
 		return false
-	var ok := SaveSystem.write(slot, save_data()) == OK
+	var ok := SaveSystem.write(slot, coop.park_remotes(save_data())) == OK
 	hud.show_message("Saved" if ok else "Could not save")
 	return ok
 

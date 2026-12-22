@@ -72,6 +72,7 @@ func watch() -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not _session.is_remote_player(id):
 		return
+	_session.player_loaded(id)
 	var main := _session.followed_run()
 	var player := _player_of(id)
 	if player.message.is_connected(main.hud.show_message):
@@ -106,6 +107,12 @@ func placing(id: String) -> void:
 	var player := _own_player()
 	if player != null:
 		player.start_placing(id)
+
+
+## Host to client: the host is closing its game.
+@rpc("authority", "call_remote", "reliable")
+func ended() -> void:
+	_session.host_ended()
 
 
 # --- Client -------------------------------------------------------------------

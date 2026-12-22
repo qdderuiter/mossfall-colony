@@ -9,6 +9,7 @@ const MENU_GAP := 12
 const MENU_TOP_SAVES := 330.0  # the same with the two extra buttons, which need the room
 const MENU_GAP_SAVES := 6
 const LOAD_PANEL_TOP := 322.0  # the slot cards are tall, so their panel sits higher than the other panels
+const NOTICE_TOP := 56.0
 const SETTINGS_PANEL_TOP := 274.0  # settings has four volume sliders, seven toggles and the alerts grid, so lift it clear of the footer
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
@@ -16,6 +17,7 @@ const SUBTITLES := {
 	"multi": "Soon: bring a friend", "settings": "Sound and screen", "quit": "See you in orbit"}
 
 var buttons: Dictionary = {}  # name -> NeonButton
+var notice: Label  # GameSession.menu_notice; null when there is nothing to say
 var _menu: Control
 var _title: Control
 var _panel: GlassPanel  # the open sub-panel (settings / multiplayer), if any
@@ -31,6 +33,7 @@ func _ready() -> void:
 	_build_title()
 	_build_menu()
 	_build_hud_details()
+	_build_notice()
 	_intro()
 	(buttons.continue if buttons.has("continue") else buttons.single).grab_focus.call_deferred()
 
@@ -135,6 +138,18 @@ func _build_hud_details() -> void:
 	_telemetry.position = Vector2(-60, 56)
 	_telemetry.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_telemetry)
+
+
+## Says why the player is back here when it was not their choice, e.g. an online host ended the game.
+func _build_notice() -> void:
+	if GameSession.menu_notice.is_empty():
+		return
+	notice = MenuTheme.label(GameSession.menu_notice, 22, MenuTheme.SUN, 3, 0.3)
+	GameSession.menu_notice = ""
+	notice.set_anchors_preset(PRESET_CENTER_TOP)
+	notice.grow_horizontal = GROW_DIRECTION_BOTH
+	notice.offset_top = NOTICE_TOP
+	add_child(notice)
 
 
 func _process(delta: float) -> void:

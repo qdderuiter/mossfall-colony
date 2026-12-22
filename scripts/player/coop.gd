@@ -26,6 +26,8 @@ var toast_device := ""  # the unused device the join toast speaks to
 var picker_index := 0  # the player choosing a colonist before they join; 0 = nobody
 var _toast_left := 0.0
 var _left := {}  # player index -> Player.to_save() of a player who left, restored when they rejoin
+var _installs := {}  # player index -> install id of the player on another machine (see GameSettings.install_id)
+var _away := {}  # install id -> Player.to_save() of a player on another machine who left: theirs, whoever sits there next
 var _leave_held := {}  # player index -> seconds the leave button has been held
 var _paused_for_pad := false  # the pause menu was opened because a gamepad dropped out
 
@@ -119,23 +121,26 @@ func join(device: String) -> void:
 	var bound: Array[String] = [device]
 	_bind(index, bound)
 	if _left.has(index):
-		_respawn(index)
+		_respawn(index, _left, index)
 		return
 	picker_index = index
 	overlay.open_picker(index, device, _first_free_preset(index))
 
 
-## Seats network peer `id` in the next free slot, as whoever left it or else a colonist nobody wears.
-## Returns the slot, or 0 when the run is full.
-func join_remote(id: int) -> int:
+## Seats network peer `id` in the next free slot: as the colonist their `install` left with, else as whoever
+## left the slot, else as a colonist nobody wears. Returns the slot, or 0 when the run is full.
+func join_remote(id: int, install: String) -> int:
 	var index := free_index()
 	if index == 0:
 		return 0
 	remotes[index] = id
+	_installs[index] = install
 	var none: Array[String] = []
 	_bind(index, none)
-	if _left.has(index):
-		_respawn(index)
+	if _away.has(install):
+		_respawn(index, _away, install)
+	elif _left.has(index):
+		_respawn(index, _left, index)
 	else:
 		_spawn_new(index, _first_free_preset(index))
 	return index
@@ -179,7 +184,11 @@ func leave(index: int, keep_items := false) -> void:
 	p.fishing.stop()
 	p.close_build()
 	GameClock.clear_speed_override(index)  # not stand(): that also sets the speed index, which would end a pause
-	_left[index] = p.to_save()
+	var install: String = _installs.get(index, "")
+	if install.is_empty():
+		_left[index] = p.to_save()
+	else:
+		_away[install] = p.to_save()
 	if p.buddy != null:
 		p.buddy.queue_free()
 	main.hud.remove_player(p)
@@ -188,6 +197,7 @@ func leave(index: int, keep_items := false) -> void:
 	p.queue_free()
 	_unbind(index)
 	remotes.erase(index)
+	_installs.erase(index)
 	waiting.erase(index)
 	_leave_held.erase(index)
 	_sync_camera()
@@ -209,6 +219,27 @@ func left_from_save(d: Dictionary) -> void:
 	_left.clear()
 	for key: String in d:
 		_left[int(key)] = d[key]
+
+
+## `save` as it goes to a file: the colonist of a player on another machine waits for them in `away_players`
+## instead of standing in `players`, so whoever loads the file plays on alone until they are back.
+func park_remotes(save: Dictionary) -> Dictionary:
+	var here: Array[Dictionary] = []
+	var away := _away.duplicate()
+	for p in players():
+		var install: String = _installs.get(p.player_index, "")
+		if install.is_empty():
+			here.append(p.to_save())
+		else:
+			away[install] = p.to_save()
+	save["players"] = here
+	save["away_players"] = away
+	return save
+
+
+## Puts back the players on other machines who left, as `park_remotes` wrote them.
+func away_from_save(d: Dictionary) -> void:
+	_away = d.duplicate()
 
 
 ## Moves `p`'s inventory into the nearest crate, then the next, then the crash pod. Returns the items moved.
@@ -421,10 +452,10 @@ func _spawn_new(index: int, preset: String) -> void:
 	_spawn(index, {})
 
 
-## Brings back the player who left slot `index`.
-func _respawn(index: int) -> void:
-	var saved: Dictionary = _left[index]
-	_left.erase(index)
+## Brings the colonist kept under `key` in `kept` (`_left` or `_away`) back into slot `index`.
+func _respawn(index: int, kept: Dictionary, key: Variant) -> void:
+	var saved: Dictionary = kept[key]
+	kept.erase(key)
 	GameSession.set_character(index, str(saved.get("character", GameSession.character_for(index).id)))  # a loaded run has not set it
 	_spawn(index, saved)
 

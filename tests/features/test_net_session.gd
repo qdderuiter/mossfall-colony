@@ -11,6 +11,9 @@ const BLOCK_MS := 15000  # the ticket's 15 s load
 const PING_MS := 20
 const WAIT_MS := 120000  # a client start, a blocked load and a slow machine
 const FRAME_WAIT_MS := 5  # --fixed-fps does not pace headless frames; waiting for a process should not take a whole core
+const NOTICE_MS := 10000  # #599: a killed client is noticed within 10 s
+const BAG_GLASS := 7
+const REJOIN_SLOT := 3
 
 var _pids: Array[int] = []
 
@@ -39,6 +42,9 @@ func _run_tests() -> bool:
 	await _test_join_snapshot()
 	await _test_refusals()
 	await _test_blocked_load()
+	await _test_killed_client()
+	await _test_rejoin()
+	await _test_host_quits()
 	_test_unpack()
 	_test_broken_snapshots()
 	return true
@@ -98,6 +104,137 @@ func _test_blocked_load() -> void:
 	check(result.get("ended") == "" and result.get("players") == 2 and int(result.get("load_ms", 0)) >= BLOCK_MS and still_seated,
 		"a client that blocks for 15 s while loading stays connected (loaded in %d ms, still on the host: %s)" % [result.get("load_ms", 0), still_seated])
 	await _end_run(main)
+
+
+## #599: a client that dies without a word is noticed, and only its colonist leaves; the bag waits.
+func _test_killed_client() -> void:
+	var main := await _hosted_run()
+	await _client([])
+	var coop: Coop = main.coop
+	coop.player(2).inventory.add("glass", BAG_GLASS)
+	GameClock.set_speed_override(Player.SIT_TIME_SCALE, 2)
+	var killed_at := Time.get_ticks_msec()
+	OS.kill(_pids.back())
+	await _until(func() -> bool: return coop.player(2) == null)
+	var noticed_ms := Time.get_ticks_msec() - killed_at
+	GameClock.set_speed_index(1)
+	var speed := GameClock.speed()
+	GameClock.set_speed_index(0)
+	var waiting: Array = coop.park_remotes({}).away_players.values()
+	check(noticed_ms <= NOTICE_MS and coop.player(2) == null and waiting.size() == 1 and _glass(waiting[0]) == BAG_GLASS and speed == 1.0,
+		"a killed client is noticed after %d ms (at most %d), its colonist leaves, its bag waits and its 4x is gone (speed %.0f)" % [noticed_ms, NOTICE_MS, speed])
+	await _end_run(main)
+
+
+## #599: the colonist belongs to the install, through drop-outs and the host's save.
+func _test_rejoin() -> void:
+	var main := await _hosted_run()
+	await _client([])
+	var friend: Player = main.coop.player(2)
+	friend.wear("backpack", 1)
+	friend.wear("tool", 2)
+	friend.inventory.add("glass", BAG_GLASS)
+	var kit := _kit(main)
+	await _drop_client(main)
+
+	await _client(["install=other"])
+	var stranger: Player = main.coop.player(2)
+	var fresh: bool = stranger != null and stranger.inventory.count("glass") == 0 and stranger.gear.tool == 0
+	await _drop_client(main)
+
+	await _client([])
+	var back := _kit(main) == kit
+	await _drop_client(main)
+	main.save_to(REJOIN_SLOT)
+	await _end_run(main)
+
+	var old := SaveSystem.read(REJOIN_SLOT)
+	old.erase("away_players")  # as saved before this key existed
+	GameSession.pending_load = old
+	main = await _fresh_run()
+	var old_loads: bool = main.coop.players().size() == 1
+	await _end_run(main)
+
+	GameSession.pending_load = SaveSystem.read(REJOIN_SLOT)
+	main = await _fresh_run()
+	NetSession.of(get_tree()).host_run(main, 0, LOOPBACK)
+	await _client([])
+	var after_load := _kit(main) == kit
+	check(fresh and back and old_loads and after_load,
+		"the same install rejoins with its bag and gear (%s), also after the host saved and loaded (%s); another install gets a free slot with its own colonist (%s); an older save loads (%s)"
+		% [back, after_load, fresh, old_loads])
+	await _end_run(main)
+	SaveSystem.delete(REJOIN_SLOT)
+
+
+## #599: both ways a host quits.
+func _test_host_quits() -> void:
+	var results: Array[String] = []
+	var good := true
+	for way: String in ["pause menu", "window"]:
+		var main := await _hosted_run()
+		SaveSystem.delete(SaveSystem.AUTOSAVE)
+		await _client([])
+		main.coop.player(2).inventory.add("glass", BAG_GLASS)
+		await _ask("do save")  # the client tries
+		var saved_first: Array[bool] = []  # was the save there when the client was let go?
+		main.multiplayer.peer_disconnected.connect(func(_id: int) -> void:
+			saved_first.append(FileAccess.file_exists(SaveSystem.slot_path(SaveSystem.AUTOSAVE))), CONNECT_ONE_SHOT)
+		if way == "window":
+			get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+		else:
+			main.pause_menu._leave_run()
+		var waiting: Array = SaveSystem.read(SaveSystem.AUTOSAVE).get("away_players", {}).values()
+		var theirs := await _ask("menu")
+		var deadline := Time.get_ticks_msec() + WAIT_MS
+		while theirs.get("scene", NetSession.MENU) != NetSession.MENU and Time.get_ticks_msec() < deadline:
+			theirs = await _ask("menu")
+		var passed: bool = saved_first == ([true] as Array[bool]) and waiting.size() == 1 and _glass(waiting[0]) == BAG_GLASS \
+				and theirs.get("scene") == NetSession.MENU and theirs.get("notice") == "The host ended the game" and theirs.get("saves") == false
+		good = good and passed
+		results.append("%s: saved first %s, client reads \"%s\", has a save %s" % [way, saved_first, theirs.get("notice"), theirs.get("saves")])
+		await _end_run(main)
+	SaveSystem.delete(SaveSystem.AUTOSAVE)
+	check(good, "a quitting host saves first and the client returns to the main menu with \"The host ended the game\", writing no save (%s)" % "; ".join(results))
+
+
+## The bag and gear of the colonist in slot 2.
+func _kit(main: Node) -> Array:
+	var friend: Player = main.coop.player(2)
+	return [] if friend == null else [friend.inventory.to_save(), friend.gear.duplicate()]
+
+
+## Glass in the bag of a Player.to_save() record; a loaded one holds floats.
+func _glass(record: Dictionary) -> int:
+	var total := 0
+	for stack: Variant in record.inventory:
+		if stack != null and stack.id == "glass":
+			total += int(stack.count)
+	return total
+
+
+## The client quits on its own; waits until the host has let go of its colonist.
+func _drop_client(main: Node) -> void:
+	_let_client_quit()
+	await _until(func() -> bool: return main.coop.player(2) == null)
+
+
+## The client's answer to `question` (see tests/net_client.gd), {} when it did not answer.
+func _ask(question: String) -> Dictionary:
+	var asked := _answer_path() + ".ask"
+	var told := _answer_path() + ".reply"
+	var file := FileAccess.open(asked + ".tmp", FileAccess.WRITE)
+	file.store_var(question)
+	file.close()
+	DirAccess.rename_absolute(asked + ".tmp", asked)
+	await _until(func() -> bool: return FileAccess.file_exists(told))
+	if not FileAccess.file_exists(told):
+		return {}
+	var answer := FileAccess.open(told, FileAccess.READ)
+	var result: Dictionary = answer.get_var()
+	answer.close()
+	DirAccess.remove_absolute(told)
+	return result
 
 
 ## The snapshot comes from another machine: capped, and never decoded with objects.
