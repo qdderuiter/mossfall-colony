@@ -3,6 +3,7 @@ extends "res://tests/features/test_mover_stream.gd"
 
 const PHOTO_DIR := "user://test_saves/photos"
 const HELD_FRAMES := 20
+const RANGE_FADE_SECONDS := 0.5  # the Z overlay fades in 1 / TerrainView.ZONE_FADE_SPEED = 0.25 s
 
 
 func _run_tests() -> bool:
@@ -14,6 +15,7 @@ func _run_tests() -> bool:
 	_test_saved_png(photo)
 	_test_filters(photo)
 	await _test_hidden_hud(main, photo)
+	await _test_hidden_ranges(main, photo)
 	await _test_no_leak(main, photo)
 	await _test_online(main, photo)
 	await _end_run(main)
@@ -104,6 +106,39 @@ func _test_hidden_per_frame(main: Node, photo: PhotoMode) -> void:
 		"the placement ghost and the FPS readout stay out of photo mode and come back after it (%s)" % [[before, during, ghost.visible, counter.visible]])
 	player.close_build()
 	GameSettings.show_fps = fps_setting
+
+
+## Both drone hub range outlines (#715): around a targeted hub, and on the ground under the Z overlay.
+func _test_hidden_ranges(main: Node, photo: PhotoMode) -> void:
+	print("Photo mode hides the drone hub ranges (#715)")
+	var world: World = main.world
+	var tv: TerrainView = world.terrain_view
+	var player: Player = main.coop.player(1)
+	var cell := _spot_near(world, "drone_hub", world.gen.spawn_cell)
+	var hub := world.place_building("drone_hub", cell)
+	player.target_cell = cell  # the clock is stopped, so nothing moves the target again
+	tv.zone_overlay_user = true
+	var shown := func() -> Array:
+		var ring: Node3D = main.views._rings.get(hub)
+		return [ring != null and ring.visible, tv.range_overlay > 0.0]
+	await _seconds(RANGE_FADE_SECONDS)
+	var before: Array = shown.call()
+	photo.open()
+	await _frames(1)  # no wait for the fade: a picture can be saved at once
+	var during: Array = shown.call()
+	photo.close()
+	await _seconds(RANGE_FADE_SECONDS)
+	var after: Array = shown.call()
+	check(before == [true, true] and during == [false, false] and after == [true, true],
+		"no drone hub range outline shows in photo mode, and both return on exit (%s)" % [[before, during, after]])
+	tv.zone_overlay_user = false
+	world.remove_building(cell)
+
+
+## Lets the ground overlay finish its fade, which runs on frame time and not on frame count.
+func _seconds(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+	await _frames(1)
 
 
 func _test_no_leak(main: Node, photo: PhotoMode) -> void:
