@@ -415,6 +415,7 @@ func snapshot() -> Dictionary:
 		for p in get_tree().get_nodes_in_group("pickups"):
 			drops.append(p.to_save())
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
+		"rules": GameSession.rules.merged({"map_size": gen.map_size}, true),  # the size rebuilds this map from the seed
 		"colony_name": colony_name, "colony_flag": {"emblem": colony_emblem, "palette": colony_palette},
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal

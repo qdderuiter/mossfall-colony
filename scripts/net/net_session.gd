@@ -11,7 +11,7 @@ signal joined
 signal closed(reason: String)
 
 const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
-const PROTOCOL := 6  # raise it whenever a network message changes
+const PROTOCOL := 7  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads; ENet's default drops it
@@ -75,7 +75,8 @@ func host_run(run: Node, port := DEFAULT_PORT, bind_ip := "*") -> Error:
 	if err != OK:
 		return err
 	# Built again from the seed: the run's own map has been mined and built on.
-	_map_hash = map_hash(_generate((run.world as World).gen.seed_value))
+	var gen := (run.world as World).gen
+	_map_hash = map_hash(_generate(gen.seed_value, gen.map_size))
 	multiplayer.multiplayer_peer = enet
 	_follow(run)
 	return OK
@@ -170,13 +171,14 @@ func hello(info: Dictionary) -> void:
 		_refuse(id, reason)
 		return
 	_checked[id] = true
-	build_map.rpc_id(id, (_run.world as World).gen.seed_value)
+	var gen := (_run.world as World).gen
+	build_map.rpc_id(id, gen.seed_value, gen.map_size)
 
 
-## Host to client: build the map of this seed and send back its hash.
+## Host to client: build the map of this seed and size and send back its hash.
 @rpc("authority", "call_remote", "reliable")
-func build_map(world_seed: int) -> void:
-	map_built.rpc_id(1, map_hash(_generate(world_seed)))
+func build_map(world_seed: int, map_size: int) -> void:
+	map_built.rpc_id(1, map_hash(_generate(world_seed, map_size)))
 
 
 ## Client to host: the last check. A client that passes takes a player slot and gets the run.
@@ -250,8 +252,8 @@ func _enet_peer(id: int) -> ENetPacketPeer:
 	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
 
 
-func _generate(world_seed: int) -> WorldGen:
-	return WorldGen.new().generate(world_seed)
+func _generate(world_seed: int, map_size: int) -> WorldGen:
+	return WorldGen.new().generate(world_seed, map_size)
 
 
 ## Client: enters the host's run through the normal load, as a mirror.
