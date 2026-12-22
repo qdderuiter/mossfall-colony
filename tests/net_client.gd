@@ -129,7 +129,7 @@ class Panels:
 	static func use(main: Node, what: String) -> void:
 		var world: World = main.world
 		var me: Player = main.coop.player(SEAT)
-		var bar: InventoryBar = main.hud.bars[SEAT - 1]
+		var bar: InventoryBar = main.hud.bars[0]  # only its own colonist has a bar here
 		var words := what.split(" ")
 		var cell := Vector2i(int(words[-2]), int(words[-1])) if words.size() > 2 else Player.NO_CELL
 		match words[0]:
