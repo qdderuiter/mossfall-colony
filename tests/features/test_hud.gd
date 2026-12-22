@@ -20,6 +20,7 @@ func run() -> bool:
 	await _test_always_names()
 	_test_fps_counter()
 	await _test_beacons()
+	await _test_online_own_colonist()
 	return true
 
 
@@ -903,3 +904,66 @@ func _test_hint_text_size(main: Node) -> void:
 	GameSettings.hint_text_size = saved
 	check(fonts == [11, 13, 17] and heights[0] < heights[1] and heights[1] < heights[2],
 		"goal hint line scales across small, normal and large (fonts=%s heights=%s)" % [fonts, heights])
+
+
+const PARTNER_AWAY := Vector2(40.0, 0.0)  # cells the other colonist walks off, far outside any view
+
+
+## #597: online, the camera and HUD belong to the colonist of the player at this screen.
+func _test_online_own_colonist() -> void:
+	print("Own colonist online")
+	var host: Node = load("res://scenes/main.tscn").instantiate()
+	host.world_seed = 42
+	add_child(host)
+	await get_tree().process_frame
+	host.coop.join_remote(7)
+	var host_p1: Player = host.coop.player(1)
+	var host_p2: Player = host.coop.player(2)
+	host_p2.set_physics_process(false)
+	host_p2.global_position += PARTNER_AWAY * World.TILE
+	for i in 3:
+		await get_tree().process_frame
+	var host_follows: bool = host.camera.player == host_p1 and host.camera.needed_zoom_out() == 1.0 \
+		and host.camera.far_player == null
+	var host_hides: bool = host.hud.bars.size() == 1 and host.hud.bars[0].player == host_p1 \
+		and host.coop.overlay.arrow_player == host_p2
+	host_p2.global_position = host_p1.global_position
+	var save: Dictionary = host.save_data()
+	save["seat"] = 2
+	save["mirror"] = true
+	host.free()
+
+	GameSession.pending_load = save
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	var p1: Player = main.coop.player(1)
+	var p2: Player = main.coop.player(2)
+	p1.set_physics_process(false)
+	p2.set_physics_process(false)
+	var world: World = main.world
+	var crate_cell := world.gen.spawn_cell + Vector2i(3, 3)
+	var crate := world.place_building("crate", crate_cell)
+	p1.target_cell = world.gen.spawn_cell
+	p2.target_cell = crate_cell
+	await get_tree().process_frame
+	var hud = main.hud
+	check(hud.players == ([p2] as Array[Player]) and hud.hotbar.player == p2 and hud.minimap.player == p2
+		and hud.should_suppress_status_tag(crate) and hud.top_bar.focus == crate,
+		"a client in slot 2 has its own hotbar, minimap, tags and top bar")
+
+	var partner_at := p2.global_position + PARTNER_AWAY * World.TILE
+	p1.global_position = partner_at
+	main.camera.snap_to_target()
+	for i in 3:
+		await get_tree().physics_frame
+		await get_tree().process_frame
+	check(host_follows and main.camera.player == p2 and main.camera.needed_zoom_out() == 1.0
+		and main.camera.far_player == null and p1.global_position == partner_at
+		and main.camera.focus_px().distance_to(p2.global_position) < main.camera.focus_px().distance_to(partner_at),
+		"each screen's camera follows its own colonist, without zooming out or pulling the other back")
+	check(host_hides and hud.bars.size() == 1 and hud.bars[0].player == p2 and main.coop.players().size() == 2
+		and main.coop.overlay.arrow_player == p1 and main.coop.overlay.arrow_tip().is_finite(),
+		"the other player's bar is hidden; they keep their name tag and get an edge arrow")
+	main.queue_free()
+	await get_tree().process_frame

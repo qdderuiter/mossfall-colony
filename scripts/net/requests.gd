@@ -74,8 +74,7 @@ func watch() -> void:
 		return
 	var main := _session.followed_run()
 	var player := _player_of(id)
-	if player.message.is_connected(main.hud.show_message):
-		player.message.disconnect(main.hud.show_message)
+	if not player.message.is_connected(_tell.bind(id)):  # the host's HUD never listens to a remote player
 		player.message.connect(_tell.bind(id))
 
 
