@@ -17,6 +17,7 @@ const DRAG_SPIN := 0.012  # radians the planet turns per pixel dragged
 const BURST_DUST := 14  # motes a click throws off
 const DRAG_DUST := 2  # motes a drag step throws off
 const DUST_LIFE := 0.7  # seconds
+const MAX_DUST := 60  # a fast mouse sends hundreds of drag steps a second: unlimited motes stalled the game
 const DUST_SPEED := Vector2(60.0, 190.0)  # px per second, slowest and fastest
 const DUST_SIZE := 3.5
 const MOON_RADIUS := 10.0
@@ -54,7 +55,7 @@ func finish() -> void:
 
 func burst(motes := BURST_DUST) -> void:
 	boost = minf(boost + CLICK_SPIN * motes / BURST_DUST, MAX_BOOST)
-	for i in motes:
+	for i in mini(motes, MAX_DUST - dust.size()):
 		var way := Vector2.from_angle(randf() * TAU)
 		dust.append({"pos": size / 2.0 + way * RADIUS, "velocity": way * randf_range(DUST_SPEED.x, DUST_SPEED.y), "life": DUST_LIFE})
 

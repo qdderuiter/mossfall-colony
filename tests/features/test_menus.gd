@@ -682,6 +682,9 @@ func _test_loading_screen() -> void:
 	click.pressed = true
 	planet._gui_input(click)
 	check(planet.spin() > before and not planet.dust.is_empty(), "a click spins it up and throws off dust")
+	for i in 500:  # a second or so of dragging with a fast mouse
+		planet.burst(LoadingPlanet.DRAG_DUST)
+	check(planet.dust.size() == LoadingPlanet.MAX_DUST, "dragging never piles up more than %d motes (%d)" % [LoadingPlanet.MAX_DUST, planet.dust.size()])
 	main.queue_free()
 	planet.queue_free()
 	await get_tree().process_frame
