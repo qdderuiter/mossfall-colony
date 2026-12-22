@@ -10,6 +10,10 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 2. Click **Import**, pick `project.godot` in this folder, then **Import & Edit**.
 3. Press **F5** (or the play button) to run. The game opens on the main menu: pick **Single player**, choose a colonist, then **Launch**.
 
+## Online co-op
+
+**Multiplayer** on the main menu hosts a new or saved colony for one friend, lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.
+
 ## Controls
 
 | Action | Player 1 | Player 2 |

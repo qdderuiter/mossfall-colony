@@ -4,6 +4,8 @@ extends Node3D
 ## you see is 3D: terrain chunks, sun, camera and the stop-gap views. A run starts new, or from
 ## `GameSession.pending_load` (a save); this node also writes saves and owns the pause menu.
 
+const HOST_TOAST_SECONDS := 8.0  # long enough to read the port out to a friend
+
 @export var world_seed := 0  # 0 = random each run
 
 @onready var world: World = $Logic/World
@@ -43,6 +45,7 @@ func _ready() -> void:
 	var save := GameSession.pending_load
 	GameSession.pending_load = {}
 	GameSession.menu_open = false
+	InputSetup.set_menu_pad(false)
 	GameClock.elapsed = 0.0
 	GameClock.clear_speed_overrides()  # a seated player's 4x must not outlive the scene it was set in
 	GameClock.set_speed_index(1)
@@ -176,7 +179,18 @@ func _ready() -> void:
 	dawn_card.toggled.connect(hud.event_dialog.set_covered)
 	world.sleep.dawn.connect(dawn_card.open)
 	GameClock.day_started.connect(_on_day_started)
+	if GameSession.host_online:
+		GameSession.host_online = false  # loading another save ends the session and does not open a new one
+		_open_to_network.call_deferred()  # the session node can't join the root while the scene is being set up
 	print("World seed: ", s)
+
+
+## Lets another player join this run, and says on screen whether that worked.
+func _open_to_network() -> void:
+	if NetSession.of(get_tree()).host_run(self) == OK:
+		hud.show_message("Hosting on port %d. A friend can join from Multiplayer" % NetSession.DEFAULT_PORT, HOST_TOAST_SECONDS)
+	else:
+		hud.show_message("Could not open port %d, so nobody can join this run" % NetSession.DEFAULT_PORT, HOST_TOAST_SECONDS)
 
 
 ## Player 1 (chosen on the character select screen) or every player in the save. Returns the first one on this screen.
