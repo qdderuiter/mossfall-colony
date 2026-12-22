@@ -171,11 +171,14 @@ func _ready() -> void:
 		vp.use_debanding = true
 	apply_graphics_settings()
 	GameSettings.add_listener(apply_graphics_settings)
+	# the 3D resolution limit depends on the window's size, which changes on a resize or a switch to fullscreen
+	get_viewport().size_changed.connect(apply_graphics_settings)
 	set_daylight(1.0)
 
 
 func _exit_tree() -> void:
 	GameSettings.remove_listener(apply_graphics_settings)
+	get_viewport().size_changed.disconnect(apply_graphics_settings)
 
 
 ## Applies live GameSettings graphics options to the sun, environment and viewport.

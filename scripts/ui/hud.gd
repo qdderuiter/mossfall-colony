@@ -22,6 +22,7 @@ const DRILL_BADGE_RANGE_SQ := (18.0 * float(World.TILE)) * (18.0 * float(World.T
 const BIG_FONT := 38  # the centred "Signal sent" message
 const BIG_SECONDS := 9.0
 const STATUS_TAG_M := 3.0  # height (m) of a machine status tag
+const STATUS_TAG_MARGIN := 120.0  # px past the screen edge where a status tag is still partly visible
 const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
 const HEAD_CLEAR := Vector2(44.0, 78.0)  # px box over a player's head and shoulders that tags keep clear of
 const NAMES_CAP := 24  # most always-on name tags at once
@@ -1561,14 +1562,16 @@ func _draw_machine_crystal_line(font: Font, x: float, y: float, m: Machine, p: P
 
 ## "No input", "Output full" or "Low power" over each idle machine, suppressed when covered by a lamp or inspector (#495).
 func _draw_status_tags(cam: Camera3D, world: World) -> void:
+	# only what can be seen: laying out a tag for every machine on the map cost most of the frame
+	var screen := get_viewport().get_visible_rect().grow(STATUS_TAG_MARGIN)
 	for b: Building in world.buildings.values():
-		if should_suppress_status_tag(b):
+		var h := world.terrain_view.height_at_px(b.global_position) + STATUS_TAG_M
+		var at := cam.unproject_position(Space.to_3d(b.global_position, h))
+		if not screen.has_point(at) or should_suppress_status_tag(b):
 			continue
 		var why := b.link_text()
 		if why == "":
 			why = b.status_text()
 		if why == "":
 			continue
-		var h := world.terrain_view.height_at_px(b.global_position) + STATUS_TAG_M
-		var at := cam.unproject_position(Space.to_3d(b.global_position, h))
 		_queue_tag(why, at, Color(1.0, 0.75, 0.35))
