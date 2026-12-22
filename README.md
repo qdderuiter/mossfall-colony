@@ -24,6 +24,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Move | WASD or gamepad 1 stick | Arrow keys or the gamepad that joined |
 | Walk slowly (so a wild animal does not bolt) | Hold Shift while moving, or tilt the stick lightly | Hold Numpad . while moving, or tilt the stick lightly |
 | Greet a calm Luminant Hart you face; with biomass you offer 1 (once a day per Hart) | Space or E, or gamepad A | Enter, or gamepad A |
+| Mine a rock or tree next to you with the mouse | hold the left button on it | the same mouse |
 | Mine / collect water / use building (takes output, never loads, except that use on a Habitat stocks its pantry with your biomass and use on the Signal spire loads the parts you carry) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
 | Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
 | Quick-stack matching item types from your bag into crates and silos within 3 cells | T | Numpad 2 |

@@ -22,6 +22,8 @@ const ACCEL := 1800.0
 const SLOW_SPEED := 96.0  # px/s while the slow-walk key is held: under Fauna.FAST_SPEED, so animals stay
 const REACH := 56.0  # how far in front of the feet the target cell is picked
 const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can place
+## Metres above the ground at which a click may have hit an object, nearest first: rock body, ground, tree canopy.
+const CLICK_LIFTS: Array[float] = [0.5, 0.0, 1.5]
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
@@ -82,6 +84,7 @@ var _remote_frame := PlayerInput.new()  # host: the keys of that client
 var _remote_age := 0.0  # seconds since that client was last heard
 var _input_frame := PlayerInput.new()
 var _injected_frame: PlayerInput
+var _mine_click := false  # the left button went down on the world (not on the HUD) and is still held
 var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
@@ -208,7 +211,7 @@ func _next_frame(delta: float) -> PlayerInput:
 	_injected_frame = null
 	if frame != null:
 		return frame
-	return _next_remote_frame(delta) if remote else PlayerInput.capture(self, _prefix(), _mouse_age + delta < MOUSE_IDLE)
+	return _next_remote_frame(delta) if remote else PlayerInput.capture(self, _prefix(), _mine_click or _mouse_age + delta < MOUSE_IDLE)
 
 
 func _next_remote_frame(delta: float) -> PlayerInput:
@@ -235,6 +238,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity = Vector2.ZERO
 		return
+	var click_target := _aim_click_mining()
 	if injected and controls_index() == 1:
 		if _input_frame.pressed.has("toggle_log"):
 			_toggle_log()
@@ -304,12 +308,40 @@ func _physics_process(delta: float) -> void:
 	_face(dir, _input_frame.aim if build_state != BuildState.MENU and not blocked else Vector2.ZERO)
 	_walk(dir, delta)
 	target_cell = world.cell_of(global_position + facing * REACH) if world else Vector2i.ZERO
+	if click_target != PlayerInput.NO_CELL:
+		target_cell = click_target  # a diagonal neighbour is never the cell ahead
 	_process_fishing(delta, dir.length() > 0.1 or blocked or build_state != BuildState.NONE)
 	scanner.tick(GameClock.scaled(delta), world)
 	if blocked:
 		mine_progress = 0.0
 	else:
 		_process_build_input(delta)
+
+
+## Holding the left button on a deposit next to the colonist turns to it and holds use. Returns its cell, or NO_CELL.
+func _aim_click_mining() -> Vector2i:
+	_mine_click = _mine_click and _input_frame.mouse_left and build_state == BuildState.NONE
+	if not _mine_click or world == null:
+		return PlayerInput.NO_CELL
+	var here := world.cell_of(global_position)
+	for cell in _clicked_cells():
+		var offset := cell - here
+		if maxi(absi(offset.x), absi(offset.y)) == 1 and not world.deposit_at(cell).is_empty():
+			_input_frame.aim = Vector2(offset).normalized()
+			_input_frame.held.append("use")
+			return cell
+	return PlayerInput.NO_CELL
+
+
+func _clicked_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var cam := get_viewport().get_camera_3d()
+	for lift in CLICK_LIFTS:
+		if lift == 0.0:
+			cells.append(_input_frame.cursor_cell)
+		elif cam != null:
+			cells.append(CameraRig.mouse_cell(cam, world, get_viewport().get_mouse_position(), global_position, lift))
+	return cells
 
 
 ## What the keys do without moving the colonist: the open panel, else building. False while a panel has them.
@@ -1273,6 +1305,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				use_hotbar(i)
 				get_viewport().set_input_as_handled()
 				return
+	if build_state == BuildState.NONE and controls_index() == 1 and event_frame.mouse_left_pressed:
+		_mine_click = true
+		return
 	if build_state == BuildState.PAINTING and controls_index() == 1:
 		if event_frame.mouse_moved:
 			_mouse_age = 0.0
