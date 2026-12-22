@@ -750,7 +750,9 @@ func _process_normal(delta: float) -> void:
 				_card_turn = (_card_turn + 1) % (target as Habitat).residents.size()
 				settler_card_requested.emit((target as Habitat).residents[_card_turn])
 		elif _input_frame.pressed.has("prev"):
-			var prio := world.building_at(target_cell).prev_interact(self)
+			var faced := world.building_at(target_cell)
+			var relabel := _input_frame.shift and faced.has_method("cycle_label")
+			var prio := str(faced.call("cycle_label")) if relabel else faced.prev_interact(self)
 			if prio != "":
 				message.emit(prio)
 		elif _input_frame.pressed.has("load"):

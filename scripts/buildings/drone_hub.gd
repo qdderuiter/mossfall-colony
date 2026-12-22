@@ -41,6 +41,14 @@ func _fill_fleet() -> void:
 		drones.append(d)
 
 
+## On a co-op client the drones are copies of the host's, which hands the cargo back itself.
+func on_removed() -> void:
+	if world.mirror_mode:
+		return
+	for d: Drone in drones:
+		d.shut_down()
+
+
 func fleet_size() -> int:
 	return Buildings.def(id).get("drones", DRONES)
 

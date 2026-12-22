@@ -188,6 +188,11 @@ func from_save(d: Dictionary) -> void:
 
 
 ## Subclasses return their own state here (plain numbers, strings, arrays, dictionaries).
+## Called once the building is off the map, before it is freed.
+func on_removed() -> void:
+	pass
+
+
 func _save_fields() -> Dictionary:
 	return {}
 

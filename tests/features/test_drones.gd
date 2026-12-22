@@ -5,7 +5,88 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	await _test_drone_controls()
 	await _test_drone_range_overlay()
+	await _test_cargo_is_kept()
 	return true
+
+
+## Every unit of `item` in the world: in buildings, in the drones' grip and on the ground.
+func _units(world: World, item: String) -> int:
+	var n := 0
+	for b: Building in world.buildings.values():
+		if b.storage != null:
+			n += b.storage.count(item)
+	for d: Drone in get_tree().get_nodes_in_group("drones"):
+		if d.cargo_id == item and not d.is_queued_for_deletion() and not d.hub.is_queued_for_deletion():
+			n += d.cargo
+	for p in get_tree().get_nodes_in_group("pickups"):
+		if p.item_id == item and not p.is_queued_for_deletion():
+			n += 1
+	return n
+
+
+## A hub whose first drone carries plates out of a smelter and whose second is still on its way to them.
+func _hub_mid_trip(world: World) -> DroneHub:
+	var near := world.find_building("crash_pod").cell
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", near)) as DroneHub
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", hub.cell))
+	world.place_building("crate", _spot_near(world, "crate", hub.cell))
+	smelter.storage.add("iron_plate", 25)
+	var carrier: Drone = hub.drones[0]
+	carrier.job = hub.request_job()
+	carrier.global_position = smelter.global_position + Vector2(0, -30)  # where a drone picks up
+	carrier._pick_up(0.0)
+	(hub.drones[1] as Drone).job = hub.request_job()
+	return hub
+
+
+## Issue #649: cargo survives the hub being removed and a save and load.
+func _test_cargo_is_kept() -> void:
+	print("Drone cargo is kept")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var hub := _hub_mid_trip(world)
+	var carrier: Drone = hub.drones[0]
+	var pending: Dictionary = (hub.drones[1] as Drone).job
+	var source: Building = pending.source
+	var dest: Building = pending.dest
+	var total := _units(world, "iron_plate")
+	var carried := carrier.cargo
+	world.remove_building(hub.cell)
+	var claims: int = world.logistics._reserved(world.logistics._out, source, "iron_plate") + world.logistics._reserved(world.logistics._in, dest, "iron_plate")
+	var stowed := _units(world, "iron_plate")
+	for b: Building in world.buildings.values():
+		if b.is_storage():
+			b.storage.clear()
+			for i in b.storage.slots.size():
+				b.storage.slots[i] = {"id": "coal", "count": Inventory.STACK_MAX}
+	var before_drop := _units(world, "iron_plate")
+	world.stow_items("iron_plate", carried, dest.global_position)
+	var dropped := _units(world, "iron_plate") - before_drop
+	check(carried == 10 and stowed == total and claims == 0 and dropped == carried,
+		"removing a hub mid-trip puts the %d carried plates in storage, or on the ground when it is full, and releases the claims (%d of %d, %d claimed, %d dropped)"
+		% [carried, stowed, total, claims, dropped])
+	main.queue_free()
+	await get_tree().process_frame
+
+	main = await _fresh_run()
+	world = main.world
+	hub = _hub_mid_trip(world)
+	total = _units(world, "iron_plate")
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	var live: int = (hub.drones[0] as Drone).cargo
+	world.restore(snap)
+	var back := world.building_at(hub.cell) as DroneHub
+	var loaded: int = (back.drones[0] as Drone).cargo
+	var kept := _units(world, "iron_plate")
+	var old := snap.duplicate(true)
+	old.erase("drone_cargo")  # what a save from before #649 looks like
+	var shapes := SnapshotShape.fits({"world": snap}, SnapshotShape.SAVE) and SnapshotShape.fits({"world": old}, SnapshotShape.SAVE)
+	world.restore(old)
+	var old_hub := world.building_at(hub.cell) as DroneHub
+	check(live == 10 and loaded == 10 and kept == total and shapes and old_hub != null and old_hub.active_drones() == 0,
+		"saving and loading mid-trip keeps every plate, saving leaves the drone flying, and an old save still loads (%d of %d, %d carried)" % [kept, total, loaded])
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.

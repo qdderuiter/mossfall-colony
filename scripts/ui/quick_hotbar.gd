@@ -7,7 +7,6 @@ extends Control
 const SLOT := 52  # same size as an inventory slot
 const GAP := 6
 const PAD := 10.0  # glass frame round the slots
-const ICON_INSET := 6.0
 const SHORT_ALPHA := 0.4  # opacity of a building the player can't pay for
 const KEY_FONT := 11
 
@@ -85,7 +84,7 @@ func _draw() -> void:
 		var fade := Color(1, 1, 1, 1.0 if affordable else SHORT_ALPHA)
 		var active := player.build_state == Player.BuildState.PLACING and player.placing_id == id
 		draw_style_box(_box(8, Color(0.11, 0.15, 0.19, 0.92), accent if active else accent * Color(1, 1, 1, 0.55)), r)
-		draw_texture_rect(icons.icon_for(id), r.grow(-ICON_INSET), false, fade)
+		draw_texture_rect(icons.icon_for(id), ModelIcons.icon_rect(r), false, fade)
 		var key := "^%d" % (i + 1)  # ^ is the usual short form of Ctrl
 		var at := r.position + Vector2(4.0, 13.0)
 		draw_string_outline(ThemeDB.fallback_font, at, key, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_FONT, 4, Color(0, 0, 0, 0.8))
