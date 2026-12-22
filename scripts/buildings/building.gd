@@ -137,6 +137,11 @@ func bonus_text() -> String:
 	return Buildings.zone_bonus_text(id, world.gen, cells())
 
 
+## False for a building the paint tool leaves alone.
+func can_paint() -> bool:
+	return true
+
+
 ## True when this building has a custom paint colour applied.
 func has_paint() -> bool:
 	return paint_color != ""
