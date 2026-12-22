@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- The same mark for 24 px and below: one thick sprout, no habitat, star or thin bands. -->
+  <defs>
+    <linearGradient id="sky" x1="128" y1="14" x2="128" y2="150" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#12264a"/><stop offset="1" stop-color="#1f8a94"/></linearGradient>
+    <clipPath id="ball"><circle cx="128" cy="128" r="120"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="128" fill="#14172c"/>
+  <g clip-path="url(#ball)">
+    <rect x="0" y="0" width="256" height="160" fill="url(#sky)"/>
+    <path d="M128 160V84" fill="none" stroke="#c6f27a" stroke-width="26"/>
+    <path d="M130 112C82 114 48 88 44 44C94 42 128 66 130 112Z" fill="#8fdc5a"/>
+    <path d="M126 100C126 58 158 30 212 32C214 76 178 102 126 100Z" fill="#d2f78c"/>
+    <rect x="0" y="144" width="256" height="112" fill="#ff9f45"/>
+    <path d="M0 144H256V164H0Z" fill="#fff0c8"/>
+    <path d="M0 208C80 224 170 184 256 192V256H0Z" fill="#d1464a"/>
+  </g>
+</svg>

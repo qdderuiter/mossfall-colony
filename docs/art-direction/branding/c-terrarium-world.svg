@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="128" y1="14" x2="128" y2="140" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#12264a"/><stop offset="0.55" stop-color="#1b7285"/><stop offset="1" stop-color="#7fe0c4"/></linearGradient>
+    <linearGradient id="cloud" x1="50" y1="140" x2="190" y2="250" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd484"/><stop offset="0.5" stop-color="#ff9f45"/><stop offset="1" stop-color="#d1464a"/></linearGradient>
+    <linearGradient id="hull" x1="150" y1="84" x2="206" y2="138" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#cbc1b0"/></linearGradient>
+    <clipPath id="ball"><circle cx="128" cy="128" r="114"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="124" fill="#14172c"/>
+  <g clip-path="url(#ball)">
+    <rect x="10" y="10" width="236" height="136" fill="url(#sky)"/>
+    <path d="M176 36L181 49L194 54L181 59L176 72L171 59L158 54L171 49Z" fill="#fff4d6"/>
+    <path d="M10 134C60 108 100 116 128 122C170 112 210 116 246 132V150H10Z" fill="#3f9a5c"/>
+    <path d="M154 140V122A32 32 0 0 1 218 122V140Z" fill="url(#hull)"/>
+    <rect x="150" y="126" width="72" height="12" rx="4" fill="#ff7a2f"/>
+    <rect x="164" y="106" width="44" height="13" rx="6.5" fill="#14172c"/>
+    <path d="M171 112.500H179M182 112.500H190M193 112.500H201" fill="none" stroke="#52dbd0" stroke-width="6"/>
+    <path d="M104 140C104 112 104 96 108 78" fill="none" stroke="#b9ec6a" stroke-width="11" stroke-linecap="round"/>
+    <path d="M106 92C78 94 60 78 57 50C86 49 105 63 106 92Z" fill="#8fdc5a"/>
+    <path d="M107 78C108 50 126 34 152 32C154 60 136 78 107 78Z" fill="#c6f27a"/>
+    <rect x="10" y="150" width="236" height="96" fill="url(#cloud)"/>
+    <path d="M10 170C70 192 128 158 246 168V186C150 176 90 214 10 194Z" fill="#fff0c8" fill-opacity="0.8"/>
+    <path d="M40 216C100 226 150 196 230 200V218C160 214 110 246 60 240Z" fill="#a93240" fill-opacity="0.55"/>
+  </g>
+  <rect x="8" y="138" width="240" height="20" rx="10" fill="#14172c"/>
+  <rect x="14" y="142" width="228" height="12" rx="6" fill="#f3ead8"/>
+  <path d="M27 108A103 103 0 0 1 46 66" fill="none" stroke="#fff" stroke-opacity="0.75" stroke-width="8" stroke-linecap="round"/>
+</svg>
