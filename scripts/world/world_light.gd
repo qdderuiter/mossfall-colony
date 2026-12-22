@@ -64,6 +64,12 @@ const SSIL_RADIUS := 3.5  # metres (~2.4 cells) for local meadow and machine col
 const SSIL_INTENSITY := 0.90  # visible indirect bounce under overhangs and between machines
 const VOLUMETRIC_FOG_DENSITY := 0.006  # subtle atmospheric depth for rain/dusk/storms or Ultra
 
+const ECLIPSE_SUN_DIM := 0.65  # share of sun energy a full eclipse takes away
+const ECLIPSE_AMBIENT_DIM := 0.3  # share of ambient light it takes away, gentle enough to keep the base readable
+const COMET_COLOR := Color(0.62, 0.92, 1.0)  # icy cyan the comet washes over the night
+const COMET_MOON_BOOST := 0.8  # extra moonlight under a full comet, as a share of the moon's own
+const COMET_AMBIENT_BOOST := 0.18  # extra ambient energy under a full comet
+
 const CLOUD_WIND := Vector2(0.35, 0.15)  # m per game second; a day is 690 s, so shade drifts about 240 m a day
 const CLOUD_WARP := 9.0  # metres of domain warp so the shade edges are not straight bands
 const CLOUD_LOW := 0.35  # wave sum below this is open sun, above CLOUD_HIGH full shade
@@ -77,9 +83,10 @@ var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var env: Environment
 var sky_mat: ShaderMaterial
-## Event strengths for the sky, from 0 to 1.
+## Event strengths for the sky, from 0 to 1. Set them before `set_daylight`.
 var comet_intensity := 0.0
 var eclipse_factor := 0.0
+var star_rain_intensity := 0.0
 var haze_color := Color.WHITE  # weather tint (Weather.haze); strength 0 = clear
 var haze_strength := 0.0
 var _daylight := 1.0
@@ -238,7 +245,8 @@ func _process(_delta: float) -> void:
 	sky_mat.set_shader_parameter("clock_time", GameClock.time_of_day())
 	sky_mat.set_shader_parameter("moon_phase_a", fposmod(float(GameClock.day_number()) / 8.0, 1.0))
 	sky_mat.set_shader_parameter("moon_phase_b", fposmod(float(GameClock.day_number()) / 13.0, 1.0))
-	sky_mat.set_shader_parameter("comet_intensity", clampf(comet_intensity, 0.0, 1.0))
+	# The shader's one streak control: it fills the sky with shooting stars for both events (#257 hand-off).
+	sky_mat.set_shader_parameter("comet_intensity", clampf(maxf(comet_intensity, star_rain_intensity), 0.0, 1.0))
 	sky_mat.set_shader_parameter("eclipse_factor", clampf(eclipse_factor, 0.0, 1.0))
 
 
@@ -261,6 +269,7 @@ func set_daylight(light: float) -> void:
 	env.background_color = NIGHT_SKY.lerp(DAY_SKY, light)
 	env.ambient_light_color = NIGHT_AMBIENT.lerp(DAY_AMBIENT, light) * tint
 	env.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, light)
+	_apply_sky_events(light)
 	if haze_strength > 0.0:
 		sun.light_color = sun.light_color.lerp(haze_color, haze_strength)
 		sun.light_energy *= 1.0 - HAZE_SUN_DIM * haze_strength
@@ -268,6 +277,16 @@ func set_daylight(light: float) -> void:
 		env.ambient_light_color = env.ambient_light_color.lerp(haze_color, haze_strength * HAZE_AMBIENT_MIX)
 	_update_volumetric_fog()
 	_update_sky(light, twilight)
+
+
+## An eclipse dims sun and sky fill; a comet brightens the night (no effect by day).
+func _apply_sky_events(light: float) -> void:
+	sun.light_energy *= 1.0 - ECLIPSE_SUN_DIM * eclipse_factor
+	env.ambient_light_energy *= 1.0 - ECLIPSE_AMBIENT_DIM * eclipse_factor
+	var comet_night := comet_intensity * (1.0 - smoothstep(0.0, MOON_FADE_END, light))
+	moon.light_color = MOON_COLOR.lerp(COMET_COLOR, comet_night)
+	moon.light_energy *= 1.0 + COMET_MOON_BOOST * comet_night
+	env.ambient_light_energy += COMET_AMBIENT_BOOST * comet_night
 
 
 func _update_sky(light: float, twilight: Environment) -> void:

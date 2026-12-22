@@ -9,7 +9,9 @@ extends RefCounted
 ## solar (multiplier on solar output), trickle (battery charge per game second as a share of capacity),
 ## haze (tint colour) and haze_strength (0..1 at full effect), good (a positive event), note (HUD line),
 ## tip (what the warning adds), grow (optional multiplier on grow domes, default 1), water (optional units of water
-## per game hour that reach shore pump tanks and machines that run on water, default 0).
+## per game hour that reach shore pump tanks and machines that run on water, default 0), ramp (optional hours the
+## event takes to fade in and out, default RAMP_HOURS), rare (optional; wins the day's forecast icon), icon
+## (optional dialog glyph).
 
 const EVENTS := {
 	"dust_storm": {"name": "Dust storm", "first_day": 3, "cycle": 4, "start": 6.0, "hours": 13.0, "warn": 12.0,
@@ -37,11 +39,23 @@ const EVENTS := {
 	"clear_spell": {"name": "Clear spell", "first_day": 2, "cycle": 5, "start": 8.0, "hours": 9.0, "warn": 0.0,
 		"solar": 1.15, "trickle": 0.0, "haze": Color(1.0, 0.95, 0.8), "haze_strength": 0.0, "good": true,
 		"note": "solar up 15%", "tip": ""},
+	# Rare sky events (#254, see `SkyEvents`). Comet: a lit night, and 3 crystals land near the base.
+	"comet": {"name": "Comet night", "first_day": 6, "cycle": 20, "start": 21.0, "hours": 8.0, "warn": 12.0,
+		"solar": 1.0, "trickle": 0.0, "haze": Color.WHITE, "haze_strength": 0.0, "good": true,
+		"note": "a comet drops crystals near the base", "tip": "Look around the crash pod.", "rare": true, "icon": "☄"},
+	# A short gentle dimming around midday; the quick ramp keeps solar at its full cut for most of it.
+	"eclipse": {"name": "Eclipse", "first_day": 9, "cycle": 30, "start": 11.0, "hours": 2.0, "warn": 12.0,
+		"solar": 0.4, "trickle": 0.0, "haze": Color.WHITE, "haze_strength": 0.0, "good": true,
+		"note": "solar down 60% for 2 hours", "tip": "Charge your batteries!", "ramp": 0.25, "rare": true, "icon": "◐"},
+	# A meteor shower's harmless cousin: nothing lands, the sky just fills with shooting stars.
+	"star_rain": {"name": "Star rain", "first_day": 7, "cycle": 12, "start": 22.0, "hours": 4.0, "warn": 6.0,
+		"solar": 1.0, "trickle": 0.0, "haze": Color.WHITE, "haze_strength": 0.0, "good": true,
+		"note": "shooting stars everywhere", "tip": "Make a wish.", "rare": true, "icon": "★"},
 }
 
 # What a dust storm's row says instead when the rules turn weather damage off (Creative).
 const HARMLESS_STORM := {"solar": 1.0, "note": "no slowdown here", "tip": ""}
-const RAMP_HOURS := 1.0  # an event fades in and out over this long
+const RAMP_HOURS := 1.0  # an event fades in and out over this long, unless its row has a `ramp`
 const HOURS_PER_DAY := 24.0
 const MID_HOUR := 0.5  # game hours into an hour where `water_between` asks whether it rained
 const SEASON_PICK_STEPS := 10000  # resolution of the seasonal weighted pick
@@ -148,7 +162,7 @@ static func intensity(seed_value: int, id: String, hours: float) -> float:
 		var begin := start_hour(id, day)
 		var end: float = begin + float(e.hours)
 		if hours >= begin and hours <= end:
-			return clampf(minf(hours - begin, end - hours) / RAMP_HOURS, 0.0, 1.0)
+			return clampf(minf(hours - begin, end - hours) / float(e.get("ramp", RAMP_HOURS)), 0.0, 1.0)
 	return 0.0
 
 
@@ -299,13 +313,20 @@ static func forecast_for(seed_value: int, day: int, n := 3) -> Array[Dictionary]
 					"note": str(e.note),
 				})
 		if not events.is_empty():
-			primary_id = str(events[0].id)
-			for ev in events:
-				if not bool(ev.good):
-					primary_id = str(ev.id)
-					break
+			primary_id = _icon_event(events)
 		out.append({"day": d, "events": events, "primary_id": primary_id})
 	return out
+
+
+## The event a forecast day shows: a rare one, else a hard one, else the first.
+static func _icon_event(events: Array[Dictionary]) -> String:
+	for ev in events:
+		if EVENTS[ev.id].get("rare", false):
+			return str(ev.id)
+	for ev in events:
+		if not bool(ev.good):
+			return str(ev.id)
+	return str(events[0].id)
 
 
 ## Next `n` days of weather using the current world seed.
@@ -400,6 +421,7 @@ static func dialog_events(seed_value: int, abs_hour: float) -> Array[Dictionary]
 			var warn_h := float(row.get("warn", 0.0))
 			var dur_h := float(row.get("hours", 0.0))
 			var icon := "☀" if id == "clear_spell" else ("☁" if id == "fog" or id == "rain" else ("✦" if id == "meteor_shower" or id == "aurora" else ("❀" if id == "jungle_bloom" else "▲")))
+			icon = str(row.get("icon", icon))
 			var col := Color(0.96, 0.72, 0.24) if not bool(row.get("good", false)) else Color(0.42, 0.88, 0.82)
 			var note_raw := str(row.note)
 			var note := note_raw.left(1).to_upper() + note_raw.substr(1)

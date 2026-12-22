@@ -28,7 +28,7 @@ const SAVE := {
 		"prospected?": [[NUMBER, NUMBER, TEXT]],
 		"seen_items?": [TEXT],
 		"caught_fish?": [TEXT],
-		"weather?": {"seen?": {}, "dialog_seen?": [], "meteors?": [[NUMBER, NUMBER, TEXT, NUMBER, NUMBER]], "craters?": [TIMED_CELL]},
+		"weather?": {"seen?": {}, "dialog_seen?": [], "meteors?": [[NUMBER, NUMBER, TEXT, NUMBER, NUMBER]], "craters?": [TIMED_CELL], "comet_reward?": NUMBER},
 		"forage?": [TIMED_CELL],
 		"finds?": [CELL],
 		"forestry?": {"trees?": [[NUMBER, NUMBER, TEXT, NUMBER]], "saplings?": [TIMED_CELL], "stumps?": [TIMED_CELL]},

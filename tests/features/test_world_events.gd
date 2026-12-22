@@ -46,6 +46,7 @@ func _test_world_events() -> void:
 
 	await _test_pickup(main)
 	await _test_meteor(main)
+	await _test_comet(main)
 	await _test_sapling_bandwidth(main)
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real streams
@@ -116,6 +117,24 @@ func _test_meteor(main: Node) -> void:
 	check(seen_falling and theirs.falling.is_empty() and theirs.snapshot.weather.meteors == mine.snapshot.weather.meteors
 		and theirs.snapshot.weather.craters == mine.snapshot.weather.craters and mine.snapshot.weather.meteors.size() == 1,
 		"a meteor is seen falling on the client, then lands there with the host's deposit and crater")
+
+
+## A comet on the host: the joined player sees the same night and the same crystals.
+func _test_comet(main: Node) -> void:
+	var world: World = main.world
+	var before := GameClock.elapsed
+	var day := Weather.first_day_of(world.gen.seed_value, "comet")
+	GameClock.elapsed = ((Weather.start_hour("comet", day) + 1.0) / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	world._process(0.016)
+	var theirs := await _stopped_world()
+	var mine := NET_CLIENT.Map.of(main)
+	check(mine.drops.size() == SkyEvents.COMET_CRYSTALS and theirs.drops.size() == mine.drops.size(),
+		"a comet's crystals show on the joined player's screen too (%d of %d)" % [theirs.drops.size(), mine.drops.size()])
+	GameClock.elapsed = before
+	for p in get_tree().get_nodes_in_group("pickups"):
+		p.remove_from_group("pickups")
+		p.queue_free()
+	await _stopped_world()
 
 
 func _test_sapling_bandwidth(main: Node) -> void:

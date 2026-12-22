@@ -1,7 +1,8 @@
 class_name WeatherFx
 extends Node3D
 ## What the weather looks like around the camera: falling rain, wet ground, the morning fog veil and the
-## storm wind in the foliage, plus the falling meteor, its impact and the craters it leaves. The rules live in
+## storm wind in the foliage, the comet and star rain streaks (#254), plus the falling meteor, its impact and the
+## craters it leaves. The rules live in
 ## `Weather` and `World`; this only reads them.
 
 const VEIL_SHADER := preload("res://scripts/world/fog_veil.gdshader")
@@ -24,6 +25,25 @@ const FOG_LAYER := 0  # above the 3D world, below every HUD layer
 
 const WIND_CALM := 0.03  # metres of peak foliage travel (the `wind_strength` shader global)
 const WIND_STORM := 0.08
+
+# Comet: a slow bright head high over the view, crossing from left to right during its night.
+const COMET_TRAVEL_M := 14.0  # sideways distance it covers
+const COMET_OFFSET_M := Vector3(0.0, 4.0, -3.0)  # from the camera focus: upper part of the screen
+const COMET_HEAD_R_M := 0.35
+const COMET_TAIL_M := 5.0
+const COMET_TAIL_DIR := Vector3(-1.0, 0.25, -0.35)  # trails behind and up-screen
+const COMET_HEAD_COLOR := Color(0.9, 0.98, 1.0)
+const COMET_TAIL_COLOR := Color(0.45, 0.8, 1.0, 0.45)
+const COMET_HALO_M := 2.6
+# Star rain: short bright streaks falling slantwise all over the view.
+const STARS := 70
+const STAR_SECONDS := 0.9
+const STAR_SPEED_M := 11.0
+const STAR_DIR := Vector3(0.7, -0.6, 0.4)
+const STAR_LENGTH_M := 1.3
+const STAR_RADIUS_M := 0.035
+const STAR_HEIGHT_M := 6.0
+const STAR_COLOR := Color(1.0, 0.97, 0.85, 0.9)
 
 const METEOR_FROM_M := Vector3(-7.0, 11.0, -5.0)  # where the streak appears, relative to its target
 const METEOR_HEAD_R_M := 0.3
@@ -57,6 +77,9 @@ var camera: CameraRig
 var terrain: TerrainView
 var world: World
 var meteor: Node3D  # the falling streak, hidden between falls
+var comet: Node3D  # hidden outside comet nights
+var star_rain: GPUParticles3D
+var _star_box: ParticleProcessMaterial
 var crater_decals := {}  # cell -> Decal
 var glows := {}  # cell -> Node3D: halo and light over a meteor deposit not yet mined out
 var _crater_texture: ImageTexture
@@ -71,6 +94,8 @@ func _ready() -> void:
 	_build_rain()
 	_build_veil()
 	_build_meteor()
+	_build_comet()
+	_build_star_rain()
 	world.meteor_landed.connect(_impact)
 	world.craters_changed.connect(_sync_craters)
 	world.building_placed.connect(func(_b: Building) -> void: _sync_craters())
@@ -92,6 +117,8 @@ func _process(_delta: float) -> void:
 		_follow_camera()
 	_update_veil(Weather.intensity_now("fog"))
 	_update_meteor()
+	_update_comet()
+	_update_star_rain()
 	var wind := lerpf(WIND_CALM, WIND_STORM, Weather.storm_now())
 	if wind != _wind:  # written on change only, so a screenshot's wind_strength= preview survives calm weather
 		_wind = wind
@@ -180,6 +207,84 @@ func _update_meteor() -> void:
 	if meteor.visible:
 		var target := _ground_at(fall.cell)
 		meteor.position = (target + METEOR_FROM_M).lerp(target, fall.progress)
+
+
+func _update_comet() -> void:
+	var strength := Weather.intensity_now("comet")
+	comet.visible = strength > 0.0
+	if not comet.visible:
+		return
+	var hours := GameClock.absolute_hours()
+	var begin := Weather.event_start(Weather.world_seed, "comet", hours)
+	var progress := clampf((hours - begin) / float(Weather.EVENTS.comet.hours), 0.0, 1.0)
+	comet.position = Space.to_3d(camera.focus_px()) + COMET_OFFSET_M + Vector3.RIGHT * (progress - 0.5) * COMET_TRAVEL_M
+	comet.scale = Vector3.ONE * strength  # swells in and shrinks away with the event
+
+
+func _update_star_rain() -> void:
+	var strength := Weather.intensity_now("star_rain")
+	star_rain.emitting = strength > 0.0
+	star_rain.visible = star_rain.emitting
+	if not star_rain.emitting:
+		return
+	star_rain.amount_ratio = clampf(strength * GameSettings.particle_density, 0.0, 1.0)
+	star_rain.speed_scale = 0.0 if GameClock.is_paused() else 1.0
+	var view := get_viewport().get_visible_rect().size
+	var half_w := camera.size * view.x / maxf(view.y, 1.0) * 0.5
+	var half_d := camera.size / sin(deg_to_rad(CameraRig.PITCH_DEG)) * 0.5
+	star_rain.position = Space.to_3d(camera.focus_px()) + Vector3.UP * STAR_HEIGHT_M
+	_star_box.emission_box_extents = Vector3(half_w, RAIN_BOX_THICKNESS_M, half_d)
+
+
+func _build_comet() -> void:
+	comet = Node3D.new()
+	comet.name = "Comet"
+	comet.visible = false
+	add_child(comet)
+	var head := SphereMesh.new()
+	head.radius = COMET_HEAD_R_M
+	head.height = COMET_HEAD_R_M * 2.0
+	head.material = _glow_material(COMET_HEAD_COLOR)
+	comet.add_child(_mesh_node(head))
+	comet.add_child(_mesh_node(_halo(COMET_TAIL_COLOR, COMET_HALO_M)))
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = COMET_HEAD_R_M
+	cone.height = COMET_TAIL_M
+	cone.material = _glow_material(COMET_TAIL_COLOR)
+	var tail := _mesh_node(cone)
+	var back := COMET_TAIL_DIR.normalized()
+	tail.quaternion = Quaternion(Vector3.UP, back)  # the cone's tip is its +Y end
+	tail.position = back * COMET_TAIL_M * 0.5
+	comet.add_child(tail)
+
+
+func _build_star_rain() -> void:
+	var streak := CylinderMesh.new()
+	streak.top_radius = STAR_RADIUS_M  # +Y is aligned to the velocity: a thick head and a thin tail
+	streak.bottom_radius = 0.0
+	streak.height = STAR_LENGTH_M
+	streak.material = _glow_material(STAR_COLOR)
+	_star_box = ParticleProcessMaterial.new()
+	_star_box.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_star_box.direction = STAR_DIR.normalized()
+	_star_box.spread = 0.0
+	_star_box.gravity = Vector3.ZERO
+	_star_box.initial_velocity_min = STAR_SPEED_M
+	_star_box.initial_velocity_max = STAR_SPEED_M
+	_star_box.particle_flag_align_y = true
+	star_rain = GPUParticles3D.new()
+	star_rain.name = "StarRain"
+	star_rain.amount = STARS
+	star_rain.lifetime = STAR_SECONDS
+	star_rain.preprocess = STAR_SECONDS
+	star_rain.local_coords = false
+	star_rain.visibility_aabb = RAIN_AABB
+	star_rain.process_material = _star_box
+	star_rain.draw_pass_1 = streak
+	star_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	star_rain.emitting = false
+	add_child(star_rain)
 
 
 ## A head ball with a tapered tail pointing back the way it came.

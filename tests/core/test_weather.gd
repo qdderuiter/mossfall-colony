@@ -5,7 +5,78 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	await _test_weather()
 	_test_schedule_cache()
+	await _test_sky_events()
 	return true
+
+
+## Rare sky events (#254): one check per acceptance bullet.
+func _test_sky_events() -> void:
+	print("Rare sky events")
+	# Same days per seed: worked out twice, with another seed in between so nothing is remembered.
+	var first_run := _sky_days(42)
+	var other := _sky_days(7)
+	check(first_run == _sky_days(42) and first_run != other, "rare sky events fall on the same days per seed (%s)" % [first_run])
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var comet_day := Weather.first_day_of(42, "comet")
+	_set_hours(Weather.start_hour("comet", comet_day) + 0.5)
+	world._process(0.016)
+	var dropped := _crystals_on_ground()
+	world._process(0.016)
+	world._weather_active = []  # the same night starting a second time
+	world._process(0.016)
+	var again := _crystals_on_ground()
+	world.restore(JSON.parse_string(JSON.stringify(world.snapshot())))
+	world._weather_active = []
+	world._process(0.016)
+	check(dropped == 3 and again == 3 and _crystals_on_ground() == 3 and main.goals.is_medal_done("comet_wisher"),
+		"a comet's crystals are given once, also after a save and reload (%d, %d, %d)" % [dropped, again, _crystals_on_ground()])
+
+	var solar := world.place_building("solar", _spot_near(world, "solar", world.gen.spawn_cell + Vector2i(-6, 4)))
+	var eclipse_day := Weather.first_day_of(42, "eclipse")
+	_set_hours(Weather.start_hour("eclipse", eclipse_day) + 1.0)
+	var full: float = preload("res://scripts/buildings/solar.gd").MAX_POWER * solar.zone_mult * GameClock.daylight()
+	check(is_equal_approx(Weather.solar_mult(42, GameClock.absolute_hours()), 0.4) and is_equal_approx(solar.power_output(), full * 0.4),
+		"solar makes 40%% during an eclipse (%.2f of %.2f)" % [solar.power_output(), full])
+
+	var shown := true
+	for id: String in SkyEvents.IDS:
+		var day := Weather.first_day_of(42, id)
+		var entry: Dictionary = Weather.forecast_for(42, day - 3, 3)[2]
+		shown = shown and entry.day == day and entry.primary_id == id
+	check(shown, "the forecast shows each rare event 3 days ahead")
+
+	# Old saves: no reward key and a mid-comet clock. Nothing is dropped, and the older events keep their days.
+	_set_hours(Weather.start_hour("comet", comet_day) + 0.5)
+	var old: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	old.weather.erase("comet_reward")
+	old.pickups = []
+	world.restore(old)
+	world._process(0.016)
+	var storm_days := range(1, 40).filter(func(d: int) -> bool: return Weather.is_on_day(42, "dust_storm", d))
+	check(_crystals_on_ground() == 0 and world.buildings.size() == old.buildings.size() and storm_days == [6, 9, 14, 17, 21, 25, 27, 32, 38],
+		"an old save loads unchanged and keeps its storm days (%s)" % [storm_days])
+	GameClock.elapsed = 0.0
+	_clear_test_saves()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _sky_days(seed_value: int) -> Dictionary:
+	var out := {}
+	for id: String in SkyEvents.IDS:
+		out[id] = range(1, 100).filter(func(d: int) -> bool: return Weather.is_on_day(seed_value, id, d))
+	return out
+
+
+func _set_hours(hours: float) -> void:
+	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+
+
+func _crystals_on_ground() -> int:
+	return get_tree().get_nodes_in_group("pickups").filter(func(p: Pickup) -> bool:
+		return p.item_id == SkyEvents.COMET_ITEM and not p.is_queued_for_deletion()).size()
 
 
 ## The schedule is worked out once per seed and setting (#525): switching either never leaves an old answer behind.
