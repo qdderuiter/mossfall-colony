@@ -15,19 +15,27 @@ const BATCH := 1  # chunks per side of one plant MultiMesh (more would draw more
 const EDGE_BATCH := 4  # chunks per side of one edge cover MultiMesh (stones and blossoms are sparse, so big batches are cheap)
 const FLOATS := 16  # floats per instance in a MultiMesh buffer: 12 transform (3 rows of 4) and 4 colour
 const KIT_DIR := "res://assets/models/meadow/"
-## The kit models. weight: share among the plain picks; flower: 1 means only inside flower patches;
-## cluster: 1 means only inside rosette clumps; scale: random size range; height: extra vertical stretch;
+## The kit models. weight: share among the loose picks (0: only grows in clumps); flower: 1 means only inside
+## flower patches; scale: random size range; height: extra vertical stretch; hue: tint over the model's colours;
 ## shadow: casts a real shadow (off for all plants: 55k tiny casters cost a lot of shadow-pass triangles and
 ## their shadows are barely visible). Scale and height keep every plant inside the sizes of the #498 spec, e.g.
 ## a grass clump 0.25 to 0.42 m wide and 0.14 to 0.28 m high; change them together with the mesh sizes.
 const KIT := {
-	"grass": {"weight": 46, "flower": 0, "cluster": 0, "scale": Vector2(0.95, 1.2), "height": 1.58, "shadow": false},
-	"tuft": {"weight": 24, "flower": 0, "cluster": 0, "scale": Vector2(0.52, 0.7), "height": 0.94, "shadow": false},
-	"rosette": {"weight": 62, "flower": 0, "cluster": 1, "scale": Vector2(0.74, 0.91), "height": 1.4, "shadow": false},
-	"lime": {"weight": 20, "flower": 0, "cluster": 0, "scale": Vector2(0.48, 0.66), "height": 1.28, "shadow": false},
-	"blossom": {"weight": 18, "flower": 1, "cluster": 0, "scale": Vector2(1.15, 1.25), "height": 0.95, "shadow": false},
+	"grass": {"weight": 46, "flower": 0, "scale": Vector2(0.95, 1.2), "height": 1.58, "hue": Color(1.22, 1.1, 0.8), "shadow": false},
+	"tuft": {"weight": 24, "flower": 0, "scale": Vector2(0.51, 0.71), "height": 0.94, "hue": Color(1.12, 1.05, 0.85), "shadow": false},
+	"rosette": {"weight": 0, "flower": 0, "scale": Vector2(0.71, 0.91), "height": 1.35, "hue": Color(1.4, 1.3, 1.15), "shadow": false},
+	"lime": {"weight": 20, "flower": 0, "scale": Vector2(0.48, 0.66), "height": 1.28, "hue": Color(1.1, 1.05, 0.9), "shadow": false},
+	"blossom": {"weight": 18, "flower": 1, "scale": Vector2(1.15, 1.25), "height": 0.95, "hue": Color.WHITE, "shadow": false},
 }
-const ROSETTE_CLUMP_MIN := 0.22  # clump noise above this grows a rosette cluster (about a fifth of the meadow)
+const CLUMP_CHANCE := 0.42  # share of full-density cells that grow a leafy clump
+const CLUMP_CHANCE_DENSE := 0.95  # the same inside the thickets, where the clump noise is above THICKET_MIN
+const THICKET_MIN := 0.22
+const CLUMP_PLANTS := Vector2i(3, 7)  # fewest and most plants in a clump
+const CLUMP_RADIUS := 0.23  # cells from a clump's middle to its outermost plant's root
+const CLUMP_OLIVE_SHARE := 0.4  # clumps of olive leaves; the others are teal
+const CLUMP_OLIVE := Color(5.5, 1.6, 0.3)  # turns the teal rosette leaves olive
+const CLUMP_LIME_EVERY := 3  # every third plant of an olive clump is a small lime, for a ragged outline
+const CLUMP_KEY := 500  # first per-cell hash key of a clump's plants, clear of the loose plants' keys
 const THIN_SCALE := 0.9  # plant size at the thinnest density, relative to the densest
 ## Region -> share of the full density (regions not listed stay bare).
 const REGION_DENSITY := {
@@ -39,9 +47,9 @@ const PATCH_FREQ := 0.12  # patch noise: about 8 cells between dense and sparse 
 const CLUMP_FREQ := 0.24  # finer noise that breaks patches into clusters
 const FLOWER_FREQ := 0.09  # noise that decides where flowers grow
 const FLOWER_MIN := -0.15  # flower noise above this lets blossoms grow
-const CLEARING := -0.62  # patch noise below this is an open clearing
-const FULL_AT := -0.04  # patch noise at which the cover is at full density
-const MAX_PER_CELL := 21.0  # plants in a full-density cell
+const CLEARING := -0.65  # patch noise below this is an open clearing
+const FULL_AT := -0.2  # patch noise at which the cover is at full density
+const MAX_PER_CELL := 22.0  # loose plants in a full-density cell
 const CLUMP_MIX := 0.50  # how much the fine noise modulates density (0 = none)
 const BLOCK_MARGIN := 2  # cells around a building that stay open (colony negative space)
 const SPAWN_CLEAR := 3  # cells around the crash site that stay open
@@ -433,44 +441,67 @@ func _scatter_cell(cell: Vector2i, groups: Dictionary) -> bool:
 	var n := int(d * MAX_PER_CELL * _applied_scatter_density + _hash01(cell, 1))
 	var p := Vector2(cell) + Vector2(0.5, 0.5)
 	var flowers := _flower.get_noise_2d(p.x, p.y) > FLOWER_MIN
-	var rosettes := _clump.get_noise_2d(p.x, p.y) > ROSETTE_CLUMP_MIN
-	var shade := _tint.get_noise_2d(p.x, p.y) * 0.5 + 0.5
 	for i in n:
 		var k := 10 + i * 7
 		var frac := Vector2(_hash01(cell, k), _hash01(cell, k + 1)).clamp(Vector2.ONE * EDGE, Vector2.ONE * (1.0 - EDGE))
-		var id := _pick(_hash01(cell, k + 2), flowers, rosettes)
-		var spec: Dictionary = KIT[id]
-		var sc: Vector2 = spec.scale
-		var s := lerpf(sc.x, sc.y, _hash01(cell, k + 3)) * lerpf(THIN_SCALE, 1.0, d)
-		var px := (Vector2(cell) + frac) * float(World.TILE)
-		var pos := Space.to_3d(px, terrain.height_at_px(px) - SINK_M)
-		var basis := Basis(Vector3.UP, _hash01(cell, k + 4) * TAU).scaled(Vector3(s, s * float(spec.height) * lerpf(0.85, 1.2, _hash01(cell, k + 5)), s))
-		var tint := TINT_SUN.lerp(TINT_SHADE, clampf(shade + (_hash01(cell, k + 6) - 0.5) * 0.4, 0.0, 1.0))
-		tint *= lerpf(TINT_VALUE.x, TINT_VALUE.y, _hash01(cell, k + 7))
-		tint.a = 1.0
-		if not groups.has(id):
-			groups[id] = PackedFloat32Array()
-		_append(groups[id], Transform3D(basis, pos), tint)
-	return n > 0
+		var id := _pick(_hash01(cell, k + 2), flowers)
+		_plant(cell, groups, id, frac, k, d, KIT[id].hue)
+	var clumped := _scatter_clump(cell, d, groups)
+	return n > 0 or clumped
 
 
-## A kit id by weight; flower models only count when `flowers` is true, cluster models when `rosettes` is.
-func _pick(roll: float, flowers: bool, rosettes: bool) -> String:
+## A leafy clump of a few overlapping teal or olive rosettes in some cells; true if `cell` got one.
+func _scatter_clump(cell: Vector2i, d: float, groups: Dictionary) -> bool:
+	var p := Vector2(cell) + Vector2(0.5, 0.5)
+	var chance := CLUMP_CHANCE_DENSE if _clump.get_noise_2d(p.x, p.y) > THICKET_MIN else CLUMP_CHANCE
+	if _hash01(cell, 2) >= chance * d * _applied_scatter_density:
+		return false
+	var count := CLUMP_PLANTS.x + _hash(cell, 3) % (CLUMP_PLANTS.y - CLUMP_PLANTS.x + 1)
+	var margin := EDGE + CLUMP_RADIUS
+	var middle := Vector2(_hash01(cell, 4), _hash01(cell, 5)) * (1.0 - 2.0 * margin) + Vector2.ONE * margin
+	var olive := _hash01(cell, 6) < CLUMP_OLIVE_SHARE
+	for i in count:
+		var k := CLUMP_KEY + i * 8
+		var offset := Vector2.from_angle(_hash01(cell, k) * TAU) * sqrt(_hash01(cell, k + 1)) * CLUMP_RADIUS
+		var id := "lime" if olive and i % CLUMP_LIME_EVERY == 1 else "rosette"
+		var hue: Color = KIT[id].hue
+		if olive and id == "rosette":
+			hue = CLUMP_OLIVE
+		_plant(cell, groups, id, middle + offset, k, d, hue)
+	return true
+
+
+## Adds one `id` plant at `frac` of `cell` to `groups`; `k` picks its hashes, so two plants never share one.
+func _plant(cell: Vector2i, groups: Dictionary, id: String, frac: Vector2, k: int, d: float, hue: Color) -> void:
+	var p := Vector2(cell) + Vector2(0.5, 0.5)
+	var spec: Dictionary = KIT[id]
+	var sc: Vector2 = spec.scale
+	var s := lerpf(sc.x, sc.y, _hash01(cell, k + 3)) * lerpf(THIN_SCALE, 1.0, d)
+	var px := (Vector2(cell) + frac) * float(World.TILE)
+	var pos := Space.to_3d(px, terrain.height_at_px(px) - SINK_M)
+	var basis := Basis(Vector3.UP, _hash01(cell, k + 4) * TAU).scaled(Vector3(s, s * float(spec.height) * lerpf(0.85, 1.2, _hash01(cell, k + 5)), s))
+	var shade := _tint.get_noise_2d(p.x, p.y) * 0.5 + 0.5
+	var tint := TINT_SUN.lerp(TINT_SHADE, clampf(shade + (_hash01(cell, k + 6) - 0.5) * 0.4, 0.0, 1.0))
+	tint *= lerpf(TINT_VALUE.x, TINT_VALUE.y, _hash01(cell, k + 7)) * hue
+	tint.a = 1.0
+	if not groups.has(id):
+		groups[id] = PackedFloat32Array()
+	_append(groups[id], Transform3D(basis, pos), tint)
+
+
+## A kit id by weight; flower models only count when `flowers` is true.
+func _pick(roll: float, flowers: bool) -> String:
 	var total := 0
 	for id: String in KIT:
-		if _grows(KIT[id], flowers, rosettes):
+		if int(KIT[id].flower) == 0 or flowers:
 			total += int(KIT[id].weight)
 	var at := roll * total
 	for id: String in KIT:
-		if _grows(KIT[id], flowers, rosettes):
+		if int(KIT[id].flower) == 0 or flowers:
 			at -= int(KIT[id].weight)
 			if at < 0.0:
 				return id
 	return "grass"
-
-
-func _grows(spec: Dictionary, flowers: bool, rosettes: bool) -> bool:
-	return (int(spec.flower) == 0 or flowers) and (int(spec.cluster) == 0 or rosettes)
 
 
 ## Joins the instance buffers of a batch's chunks (in a fixed order, so the result never depends on build order)
