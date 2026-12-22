@@ -708,12 +708,13 @@ func _test_frame_rate_limits() -> void:
 	hud._draw_status_tags(cam, world)
 	check(near != null and far != null and hud._queued_tags.size() == 1, "only the machine on screen gets a status tag (%d)" % hud._queued_tags.size())
 	var big := GameSettings.effective_render_scale(Vector2i(5120, 2160))
+	var huge := GameSettings.effective_render_scale(Vector2i(7680, 4320))
 	var small := GameSettings.effective_render_scale(Vector2i(2560, 1440))
 	GameSettings.limit_resolution = false
 	var unlimited := GameSettings.effective_render_scale(Vector2i(5120, 2160))
 	GameSettings.limit_resolution = true
-	check(absf(big - 0.577) < 0.01 and small == GameSettings.render_scale and unlimited == GameSettings.render_scale,
-		"a 5120x2160 window renders the 3D view at %.2f, 2560x1440 and the setting off keep %.2f" % [big, unlimited])
+	check(absf(big - 0.577) < 0.01 and absf(huge - 0.333) < 0.01 and small == GameSettings.render_scale and unlimited == GameSettings.render_scale,
+		"a 5120x2160 window renders the 3D view at %.2f, 7680x4320 at %.2f, 2560x1440 and the setting off keep %.2f" % [big, huge, unlimited])
 	GameSettings.machine_lamps = lamps
 	main.queue_free()
 	await get_tree().process_frame

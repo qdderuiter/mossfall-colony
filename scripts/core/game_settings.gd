@@ -351,7 +351,8 @@ static func effective_render_scale(pixels: Vector2i) -> float:
 	var chosen := clampf(render_scale, RENDER_SCALE_MIN, RENDER_SCALE_MAX)
 	if not limit_resolution or pixels.x * pixels.y <= MAX_3D_PIXELS:
 		return chosen
-	return minf(chosen, maxf(RENDER_SCALE_MIN, sqrt(float(MAX_3D_PIXELS) / (pixels.x * pixels.y))))
+	# may go below RENDER_SCALE_MIN, which only bounds the player's own choice: a 7680x4320 window needs 0.33
+	return minf(chosen, sqrt(float(MAX_3D_PIXELS) / (pixels.x * pixels.y)))
 
 
 ## Clamps a UI scale factor to [UI_SCALE_MIN, UI_SCALE_MAX] (80%..150%) in 10% steps.
