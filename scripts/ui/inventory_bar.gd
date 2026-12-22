@@ -2,9 +2,11 @@ class_name InventoryBar
 extends Control
 ## Layout and clicks of one player's inventory row and gear slots along the bottom edge. The HUD draws
 ## them; this control says where each slot is and equips the gear you click. Slots shrink when a
-## backpack makes the row too long for the screen.
+## backpack makes the row too long for its room, and the slots wrap to a second row at MIN_SLOT.
 
 const SLOT := 52.0  # largest slot size
+const MIN_SLOT := 36.0  # smallest slot whose icon and count stay readable
+const WRAPPED_ROWS := 2  # inventory rows once one row would need slots under MIN_SLOT
 const SORT_W := 34.0  # compact sort button at the end of the inventory row
 const GAP := 6.0
 const EDGE := 16.0  # slots, from the screen's side and bottom edges
@@ -13,52 +15,62 @@ const PAD := 10.0  # the glass frame round the slots
 var player: Player
 var gear_first := false  # player 2 is right-aligned, so its gear slots sit left of the inventory
 var slot_size := SLOT
-var sort_width := SORT_W
+var rows := 1  # inventory rows; the gear slots and sort button stay on the bottom one
+var columns := Gear.BASE_SLOTS  # inventory slots per row
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-## Sizes the bar to fit `room` px of screen width and puts it in its bottom corner of `view`.
-func fit(view: Vector2, room: float) -> void:
+## Sizes the bar to fit `room` px of screen width and stands it on the bottom edge of a `view_height` screen.
+## `x` is its left edge, or its right edge for a gear-first bar.
+func fit(view_height: float, x: float, room: float) -> void:
 	var n := player.inventory.slots.size()
-	var cells := n + Gear.GEAR.size()
-	# both frames' padding, the gap between the frames, the gaps between slots, and the sort button
-	var fixed := 4.0 * PAD + GAP + (n - 1 + Gear.GEAR.size() - 1) * GAP + GAP
-	slot_size = minf(SLOT, floorf((room - fixed - SORT_W) / cells))
-	sort_width = minf(SORT_W, slot_size)
-	size = Vector2(cells * slot_size + sort_width + fixed, slot_size + 2.0 * PAD)
-	var left := view.x - EDGE + PAD - size.x if gear_first else EDGE - PAD
-	position = Vector2(left, view.y - EDGE - slot_size - PAD)
+	rows = 1 if _width_at(MIN_SLOT, n) <= room else WRAPPED_ROWS
+	columns = ceili(float(n) / rows)
+	var fixed := _width_at(0.0, columns)
+	slot_size = clampf(floorf((room - fixed) / (columns + Gear.GEAR.size())), MIN_SLOT, SLOT)
+	size = Vector2(_width_at(slot_size, columns), rows * slot_size + (rows - 1) * GAP + 2.0 * PAD)
+	position = Vector2(x - size.x if gear_first else x, view_height - (EDGE - PAD) - size.y)
+
+
+## The width of the bar at its most compact: MIN_SLOT slots, wrapped.
+func narrowest_width() -> float:
+	return _width_at(MIN_SLOT, ceili(float(player.inventory.slots.size()) / WRAPPED_ROWS))
 
 
 ## Inventory slot `i`, in this control's coordinates.
 func slot_rect(i: int) -> Rect2:
 	var x := _gear_width() + GAP if gear_first else 0.0
-	return Rect2(x + PAD + i * (slot_size + GAP), PAD, slot_size, slot_size)
+	var step := slot_size + GAP
+	return Rect2(x + PAD + (i % columns) * step, PAD + floorf(float(i) / columns) * step, slot_size, slot_size)
 
 
-## The bag sort button, right of the last inventory slot, in this control's coordinates.
+## The bag sort button, right of the bottom inventory row, in this control's coordinates.
 func sort_rect() -> Rect2:
-	var last := slot_rect(player.inventory.slots.size() - 1)
-	return Rect2(last.end.x + GAP, last.position.y, sort_width, slot_size)
+	return Rect2(slot_rect(columns - 1).end.x + GAP, _bottom_row_y(), SORT_W, slot_size)
 
 
 ## The `i`th gear slot (in `Gear.GEAR` order), in this control's coordinates.
 func gear_rect(i: int) -> Rect2:
 	var x := 0.0 if gear_first else _inventory_width() + GAP
-	return Rect2(x + PAD + i * (slot_size + GAP), PAD, slot_size, slot_size)
+	return Rect2(x + PAD + i * (slot_size + GAP), _bottom_row_y(), slot_size, slot_size)
 
 
 ## The glass frame round the inventory slots and sort button, in this control's coordinates.
 func inventory_frame() -> Rect2:
-	return slot_rect(0).merge(sort_rect()).grow(PAD)
+	return slot_rect(0).merge(slot_rect(columns - 1)).merge(sort_rect()).grow(PAD)
 
 
 ## The glass frame round the gear slots, in this control's coordinates.
 func gear_frame() -> Rect2:
 	return gear_rect(0).merge(gear_rect(Gear.GEAR.size() - 1)).grow(PAD)
+
+
+## Only the two frames take the mouse: above the gear slots of a wrapped bar, clicks reach the world.
+func _has_point(point: Vector2) -> bool:
+	return inventory_frame().has_point(point) or gear_frame().has_point(point)
 
 
 ## How many items a stack click should move: right-click moves 1, Ctrl moves 100%, Shift moves 50% (rounded up).
@@ -145,9 +157,19 @@ func _gui_input(event: InputEvent) -> void:
 			return
 
 
+func _bottom_row_y() -> float:
+	return PAD + (rows - 1) * (slot_size + GAP)
+
+
+## The bar's width with `per_row` inventory slots of `slot` px in a row.
+func _width_at(slot: float, per_row: int) -> float:
+	# both frames' padding, the gap between the frames, the gaps between slots, and the sort button
+	var fixed := 4.0 * PAD + GAP + (per_row - 1 + Gear.GEAR.size() - 1) * GAP + GAP + SORT_W
+	return (per_row + Gear.GEAR.size()) * slot + fixed
+
+
 func _inventory_width() -> float:
-	var n := player.inventory.slots.size()
-	return n * slot_size + (n - 1) * GAP + GAP + sort_width + 2.0 * PAD
+	return columns * slot_size + (columns - 1) * GAP + GAP + SORT_W + 2.0 * PAD
 
 
 func _gear_width() -> float:
