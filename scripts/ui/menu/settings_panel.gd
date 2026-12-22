@@ -263,7 +263,11 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	ctrl.bind_desc(fn_cb, "Shows '+N Item' popups when harvesting or collecting resources.")
 	var ml_cb := _toggle("MACHINE LAMPS", GameSettings.machine_lamps, func(on: bool): GameSettings.machine_lamps = on)
 	ctrl.bind_desc(ml_cb, "Shows compact status indicator badges above nearby machines.")
-	for c: Control in [fps_cb, nm_cb, fn_cb, ml_cb]:
+	var dn_cb := _toggle("DRILL DEPOSIT NAME", GameSettings.drill_deposit_name, func(on: bool): GameSettings.drill_deposit_name = on)
+	ctrl.bind_desc(dn_cb, "Shows the deposit name under the drill ghost and above placed drills.")
+	var di_cb := _toggle("DRILL DEPOSIT ICON", GameSettings.drill_deposit_icon, func(on: bool): GameSettings.drill_deposit_icon = on)
+	ctrl.bind_desc(di_cb, "Shows the resource icon next to the drill deposit name.")
+	for c: Control in [fps_cb, nm_cb, fn_cb, ml_cb, dn_cb, di_cb]:
 		gameplay_content.add_child(c)
 	gameplay_content.add_child(MenuTheme.label("SHOW ALERTS FOR", 14, MenuTheme.DIM, 3))
 	var alert_grid := GridContainer.new()
