@@ -355,6 +355,33 @@ func _earn_medal(m: Dictionary) -> void:
 		medal_earned.emit(m)
 
 
+# --- Mirroring ----------------------------------------------------------------
+
+## A co-op client takes over the host's `entries` (goal or medal id -> value) of one `to_save` table. A goal or medal
+## that is new here is announced as on the host, where its reward was paid.
+func mirror(table: String, entries: Dictionary) -> void:
+	match table:
+		"done":
+			for id: String in entries:
+				var is_new := not done.has(id)
+				done[id] = float(entries[id])
+				if is_new:
+					var g := Goals.row(id)
+					goal_done.emit(g, g.get("reward", {}))
+					world.goal_finished.emit()
+		"medals_done":
+			for id: String in entries:
+				var is_new := not medals_done.has(id)
+				medals_done[id] = float(entries[id])
+				if is_new:
+					medal_earned.emit(Medals.row(id))
+		"progress":
+			progress.merge(entries, true)
+		"medal_progress":
+			medal_progress.merge(entries, true)
+	changed.emit()
+
+
 # --- Saving -------------------------------------------------------------------
 
 func to_save() -> Dictionary:

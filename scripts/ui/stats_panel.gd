@@ -53,6 +53,8 @@ func is_open() -> bool:
 func toggle() -> void:
 	visible = not visible
 	_dirty = true
+	if visible and stats != null:
+		stats.wanted.emit()
 
 
 func close() -> void:

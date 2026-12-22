@@ -117,6 +117,17 @@ func from_save(d: Dictionary) -> void:
 	global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
 	var f: Array = d.get("facing", [facing.x, facing.y])
 	facing = _snap_facing(Vector2(float(f[0]), float(f[1])))
+	load_kit(d)
+	_restore_buddy(d.get("buddy", {}))
+	scanner.reset_active()
+	fishing.stop()
+	travel.stop()
+	stand()
+	velocity = Vector2.ZERO
+
+
+## The gear, bag, hotbar and scanner of `to_save` data; a co-op client takes over the host's with it.
+func load_kit(d: Dictionary) -> void:
 	var worn: Dictionary = d.get("gear", {})  # older saves have none: base tier
 	for slot: String in Gear.GEAR:
 		wear(slot, clampi(int(worn.get(slot, 0)), 0, Gear.max_tier(slot)))  # before the inventory, so it has room
@@ -126,13 +137,7 @@ func from_save(d: Dictionary) -> void:
 	for id: String in saved:
 		if Buildings.DEFS.has(id) and not recent_buildings.has(id) and recent_buildings.size() < HOTBAR_SIZE:
 			recent_buildings.append(id)
-	_restore_buddy(d.get("buddy", {}))
 	scanner.upgraded = bool(d.get("scanner_upgraded", false))
-	scanner.reset_active()
-	fishing.stop()
-	travel.stop()
-	stand()
-	velocity = Vector2.ZERO
 
 
 ## Puts this player's buddy bot into the world (one per player).
