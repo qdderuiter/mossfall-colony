@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_build_menu_model()
+	await _test_left_aligned_dock()
 	await _test_storage_costs()
 	await _test_hud_storage_costs()
 	await _test_quick_hotbar()
@@ -273,23 +274,18 @@ func _press_key(key: int, ctrl: bool) -> void:
 		Input.parse_input_event(event)
 
 
-## The build dock (#446): grouped square grids (2x2..8x8), no scrolling, tab switching, 1-9 in open group, 1280x720 fit.
+## The build dock (#446): grouped grids, no scrolling, tab switching, 1-9 in open group, 1280x720 fit.
 func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
-	# 1. Smallest square grid dimension helper: <=4 -> 2, <=9 -> 3, <=16 -> 4, ..., capped at 8.
-	check(
-		BuildMenu.grid_dim(0) == 2 and BuildMenu.grid_dim(1) == 2 and BuildMenu.grid_dim(4) == 2
-		and BuildMenu.grid_dim(5) == 3 and BuildMenu.grid_dim(9) == 3
-		and BuildMenu.grid_dim(10) == 4 and BuildMenu.grid_dim(16) == 4
-		and BuildMenu.grid_dim(17) == 5 and BuildMenu.grid_dim(64) == 8 and BuildMenu.grid_dim(99) == 8,
-		"grid_dim returns smallest square fitting cards (2..8)")
-	# 2. Active group lays cards out in a dim x dim grid with no sideways scrolling.
+	# 2. Active group lays cards out in rows of COLUMNS with no sideways scrolling.
 	menu.set_group("base")
 	var base_ids := menu.open_card_ids()
 	var lay: Dictionary = menu._layout()
 	var rects: Array[Rect2] = lay.rects
-	var dim: int = int(lay.dim)
-	check(dim == BuildMenu.grid_dim(base_ids.size()) and rects.size() == base_ids.size(),
-		"base group uses a %dx%d grid for %d cards with no scrolling" % [dim, dim, base_ids.size()])
+	var widest := 0.0
+	for r in rects:
+		widest = maxf(widest, r.end.x)
+	check(rects.size() == base_ids.size() and widest <= BuildMenu.DOCK_MIN_W - BuildMenu.PAD,
+		"base group shows all %d cards inside the dock with no scrolling" % base_ids.size())
 	check(lay.tabs.size() == menu.group_ids().size(), "each non-empty group has a clickable tab")
 	var no_overlap := true
 	for i in rects.size():
@@ -316,7 +312,7 @@ func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
 	var base_top := 720.0 - BuildMenu.BOTTOM - menu.dock_height()
 	check(max_top > goal_bottom and base_top > goal_bottom,
 		"grouped grid fits 1280x720 clear of top bar and goal overlay (base top %.0f > %.0f)" % [base_top, goal_bottom])
-	# 4b. Live dock_height() grows past the 2-row DOCK_H constant for 7+ card groups (HUD uses dock_height()).
+	# 4b. With everything unlocked every group still fits the reserved two rows.
 	var p_world: World = menu.player.world
 	var saved_seen := p_world.seen_items.duplicate()
 	for item_id: String in Items.ITEMS:
@@ -324,15 +320,16 @@ func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
 	menu.set_group("base")
 	var tall_h := menu.dock_height()
 	menu._place_dock()
-	check(menu.open_card_ids().size() >= 7 and tall_h > BuildMenu.DOCK_H and is_equal_approx(menu.size.y, tall_h),
-		"live dock_height() matches rendered 3+ row dock for base (%d cards, %.0f > %.0f)" % [menu.open_card_ids().size(), tall_h, BuildMenu.DOCK_H])
-	p_world.seen_items = saved_seen
+	check(menu.open_card_ids().size() >= 7 and is_equal_approx(tall_h, BuildMenu.DOCK_H) and is_equal_approx(menu.size.y, tall_h),
+		"all %d base cards fit the two reserved rows (%.0f)" % [menu.open_card_ids().size(), tall_h])
 	# 5. Arrow navigation stays inside the open group grid.
 	menu.set_group("base")
 	var b0 := menu.focused_id()
 	menu.move_focus(0, 1)
 	check(menu.active_group() == "base" and menu.focused_id() != b0,
 		"down moves to the next row inside the active group grid")
+	p_world.seen_items = saved_seen
+	menu.focus = 0
 	# 6. De-cluttered dock (#577): <=2 header lines, relevant-now hints, <=main DOCK_H (306), paint bar collapsed by default.
 	check(menu.header_line_count() == 2 and menu._header_rows("").is_empty(),
 		"build dock header draws 2 lines for a focused building, none without (%d)" % menu.header_line_count())
@@ -380,6 +377,84 @@ func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
 	menu.paint_expanded = false
 	menu.player.build_state = Player.BuildState.NONE
 	menu.focus = 0
+
+
+## #585: a bottom-left dock whose cards and tabs keep one left origin, no taller than before, clear of the HUD.
+func _test_left_aligned_dock() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var hud: CanvasLayer = main.hud
+	var p: Player = hud.players[0]
+	var menu: BuildMenu = hud.menus[0]
+	for item_id: String in Items.ITEMS:
+		world.note_item(item_id)
+	p.build_state = Player.BuildState.MENU
+	menu._process(0.0)
+	var views: Array[Vector2] = [Vector2(1280, 720), Vector2(1600, 900)]
+	var off_origin: Array[String] = []
+	var too_tall: Array[String] = []
+	for view in views:
+		for group in menu.group_ids():
+			menu.set_group(group)
+			menu._place_dock(view)
+			var lay: Dictionary = menu._layout()
+			var card: Rect2 = lay.rects[0]
+			var tab: Rect2 = lay.tabs[0].rect
+			if menu.position.x != BuildMenu.MARGIN or card.position.x != BuildMenu.PAD or tab.position.x != BuildMenu.PAD:
+				off_origin.append("%s %s: dock %.0f card %.0f tab %.0f" % [view, group, menu.position.x, card.position.x, tab.position.x])
+			if menu.size.y > BuildMenu.DOCK_H:
+				too_tall.append("%s %s: %.0f" % [view, group, menu.size.y])
+	check(menu.group_ids().size() == Buildings.CATEGORIES.size() and off_origin.is_empty(),
+		"first card and first tab sit on the dock's left padding on every tab and resolution %s" % [off_origin])
+	const MAIN_DOCK_H := 306.0
+	check(BuildMenu.DOCK_H <= MAIN_DOCK_H and too_tall.is_empty(),
+		"the dock is no taller than main's on any tab (%.0f <= %.0f) %s" % [BuildMenu.DOCK_H, MAIN_DOCK_H, too_tall])
+	var bad := _dock_overlaps(main, views)
+	var second := GameSession.character_for(2)
+	main.spawn_player(2, second.suit, second.accent)
+	hud.players[1].build_state = Player.BuildState.MENU
+	hud.menus[1]._process(0.0)
+	bad.append_array(_dock_overlaps(main, views))
+	check(bad.is_empty(), "open docks clear the inventory bars, the wrapped bar, the hotbar, alerts and minimap, solo and co-op %s" % [bad])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## One line per HUD rect an open dock meets, at every view and backpack tier (the top tier wraps the bar).
+func _dock_overlaps(main: Node, views: Array[Vector2]) -> Array[String]:
+	var hud: CanvasLayer = main.hud
+	var strip: AlertStrip = hud.alert_strip
+	# The tallest the alert column can get: MAX_SHOWN icons and the "+N" chip.
+	strip.size = Vector2(AlertStrip.ICON, (Alerts.MAX_SHOWN + 1) * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP)
+	var out: Array[String] = []
+	for view in views:
+		for tier in Gear.max_tier("backpack") + 1:
+			for p: Player in hud.players:
+				p.wear("backpack", tier)
+				p.remember_building("crate")
+			hud._fit_bars(view)
+			for group: String in Buildings.CATEGORIES:
+				for m: BuildMenu in hud.menus:
+					m.set_group(group)
+					m._place_dock(view)
+				var hotbar_size := QuickHotbar.frame_size(Player.HOTBAR_SIZE)
+				var rects := {
+					"minimap": hud.minimap_rect(view),
+					"hotbar": Rect2(Vector2(hud.hotbar.left, hud.hotbar.bottom - hotbar_size.y), hotbar_size),
+					"alerts": Rect2(Vector2(strip._left_edge(), AlertStrip.POS.y), strip.size),
+				}
+				for i in hud.bars.size():
+					var bar: InventoryBar = hud.bars[i]
+					rects["inventory %d" % (i + 1)] = Rect2(bar.position, bar.size)
+				for m: BuildMenu in hud.menus:
+					var dock := Rect2(m.position, m.size)
+					var at := "%s, %s, tier %d, %d players" % [view, group, tier, hud.players.size()]
+					if not Rect2(Vector2.ZERO, view).encloses(dock):
+						out.append("%s off screen at %s" % [m.name, at])
+					for other: String in rects:
+						if dock.intersects(rects[other]):
+							out.append("%s meets %s at %s" % [m.name, other, at])
+	return out
 
 
 ## Counts of every item in the inventory, for exact refund checks.

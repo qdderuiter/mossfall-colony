@@ -1,9 +1,9 @@
 class_name BuildMenu
 extends Control
 ## The build dock one player opens with B: grouped grids instead of one long scrolling row (#446).
-## Each group (Gather, Make, Power, Base) has a clickable tab (switchable with mouse or Q/E) and
-## lays its cards out in the smallest square grid that fits (n <= 4 -> 2x2, <= 9 -> 3x3, <= 16 -> 4x4,
-## up to 8x8), with zero sideways scrolling. An info strip above the tabs shows the focused card's
+## It sits in the bottom-left corner (player 2: bottom-right). Each group (Gather, Make, Power, Base)
+## has a clickable tab (switchable with mouse or Q/E) and lays its cards out from the left edge in rows
+## of COLUMNS, so no card moves between tabs (#585). An info strip above the tabs shows the focused card's
 ## name, size, power, full have/need cost, and description. Keys 1-9 pick the nth card in the open
 ## group. Affordable cards are bright; unaffordable ones are dimmed with the first missing item in
 ## red. Drawn in code like the rest of the HUD. It never pauses the game.
@@ -15,6 +15,8 @@ const MARGIN := 16.0  # distance from the screen edge
 const BOTTOM := 84.0  # leaves the inventory bar free
 const PAD := 8.0
 const GAP := 6.0  # between cards in the grid
+const COLUMNS := 6  # cards per row; six fit inside DOCK_MIN_W
+const RESERVED_ROWS := 2  # the dock keeps this height on every tab, so it does not jump on a tab switch
 const TAB_H := 28.0  # height of the group tabs row
 const TAB_GAP := 6.0  # gap between tab buttons
 const TAB_PAD_X := 12.0  # horizontal padding inside each tab
@@ -27,9 +29,8 @@ const PAINT_TOGGLE_W := 52.0  # compact Paint toggle chip when collapsed
 const PAINT_RESET_W := 54.0
 const MIN_W := 960.0  # kept for legacy info-line width checks (test_building.gd)
 const DOCK_MIN_W := 600.0  # minimum rendered dock width so the info strip reads cleanly
-const DOCK_H := PAD + INFO_H + SECTION_GAP + TAB_H + SECTION_GAP + (2.0 * CARD_H + GAP) + SECTION_GAP + PAINT_ROW_H + PAD
+const DOCK_H := PAD + INFO_H + SECTION_GAP + TAB_H + SECTION_GAP + (RESERVED_ROWS * CARD_H + (RESERVED_ROWS - 1) * GAP) + SECTION_GAP + PAINT_ROW_H + PAD
 const MAX_HOTKEYS := 9  # keys 1-9 pick the nth card in the open group
-const MAX_GRID_DIM := 8  # largest square grid dimension (8x8 = 64)
 const FONT_LABEL := 11
 const FONT_TAB := 13
 const FONT_NAME := 13
@@ -57,18 +58,13 @@ const DIGIT_KEYS := {
 var player: Player
 var icons: ModelIcons  # set by the HUD; swatches are drawn without it
 var focus := 0  # index into card_ids() (the full unlocked list)
-var bottom := BOTTOM  # px kept free under the dock; the HUD raises it over a wrapped inventory bar
+## px kept free under the dock: the HUD raises it over a wrapped inventory bar, and a dock above the minimap raises it too.
+var bottom := BOTTOM:
+	get:
+		return maxf(bottom, _minimap_clearance)
+var _minimap_clearance := 0.0  # set by _place_dock
 var paint_expanded := false  # paint bar collapses to one compact button unless expanded or painting (#577)
 var _digit_down: Array[bool] = []  # last polled state of the number keys, for "just pressed"
-
-
-## Smallest square grid dimension that fits `count` cards: <= 4 -> 2, <= 9 -> 3, <= 16 -> 4, ... up to 8.
-static func grid_dim(count: int) -> int:
-	var n := maxi(count, 1)
-	var d := 2
-	while d < MAX_GRID_DIM and d * d < n:
-		d += 1
-	return d
 
 
 func _ready() -> void:
@@ -95,14 +91,25 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
-## Bottom centre above the inventory bar; player 2's dock sits at the right edge.
-func _place_dock() -> void:
-	var view := get_viewport_rect().size
-	var width := dock_width()
-	var height := dock_height()
-	size = Vector2(minf(width, view.x - 2.0 * MARGIN), minf(height, view.y - bottom - MARGIN))
-	var x := view.x - size.x - MARGIN if player.player_index == 2 else (view.x - size.x) / 2.0
+## Bottom-left corner above the inventory bar; player 2's dock mirrors to the right edge.
+func _place_dock(view := get_viewport_rect().size) -> void:
+	size.x = minf(dock_width(), view.x - 2.0 * MARGIN)
+	var x := view.x - size.x - MARGIN if player.player_index == 2 else MARGIN
+	_minimap_clearance = _clearance_over_minimap(view, x, x + size.x)
+	size.y = minf(dock_height(), view.y - bottom - MARGIN)
 	position = Vector2(x, view.y - bottom - size.y)
+
+
+## px above the screen bottom that clears the minimap when the dock spans its columns (`left` to `right`), else 0.
+func _clearance_over_minimap(view: Vector2, left: float, right: float) -> float:
+	var hud := get_parent()
+	var minimap: Minimap = hud.get("minimap")
+	if minimap == null or not minimap.visible:
+		return 0.0
+	var map: Rect2 = hud.call("minimap_rect", view)
+	if right <= map.position.x or left >= map.end.x:
+		return 0.0
+	return view.y - map.position.y + GAP
 
 
 ## Width needed by the active group's grid (at least DOCK_MIN_W so the info strip reads comfortably).
@@ -110,7 +117,7 @@ func dock_width() -> float:
 	return maxf(DOCK_MIN_W, 2.0 * PAD + _layout().width)
 
 
-## Height needed by the info strip, tab row, active group's grid rows, and paint swatch bar.
+## Height needed by the info strip, tab row, grid rows (at least RESERVED_ROWS), and paint swatch bar.
 func dock_height() -> float:
 	var lay := _layout()
 	return _grid_top() + float(lay.height) + SECTION_GAP + PAINT_ROW_H + PAD
@@ -229,7 +236,7 @@ func jump_group(step: int) -> void:
 		Sfx.trigger("build_focus")
 
 
-## Moves focus inside the active group's square grid (wrapping cleanly within the group).
+## Moves focus inside the active group's grid (wrapping cleanly within the group).
 func move_focus(dx: int, dy: int) -> void:
 	var open := open_card_ids()
 	var n := open.size()
@@ -238,7 +245,7 @@ func move_focus(dx: int, dy: int) -> void:
 	var grp := active_group()
 	var cur_id := focused_id()
 	var local := maxi(0, open.find(cur_id))
-	var cols := grid_dim(n)
+	var cols := COLUMNS
 	if dx != 0:
 		local = posmod(local + dx, n)
 	if dy != 0:
@@ -387,8 +394,8 @@ func _grid_top() -> float:
 	return _tabs_top() + TAB_H + SECTION_GAP
 
 
-## Computes the active group's square-grid layout (no scrolling).
-## Returns: {group, dim, cols, rows, rects, tabs, width, height, global_indices}
+## Computes the active group's grid layout (no scrolling), from the left edge.
+## Returns: {group, cols, rows, rects, tabs, width, height, global_indices}
 func _layout() -> Dictionary:
 	var all_entries := entries()
 	var groups := group_ids()
@@ -403,19 +410,16 @@ func _layout() -> Dictionary:
 			open.append(all_entries[i])
 			global_indices.append(i)
 	var n := open.size()
-	var dim := grid_dim(n)
-	var cols := dim
-	var rows := maxi(1, ceili(float(n) / float(cols))) if n > 0 else 1
-	var grid_w := float(cols) * CARD_W + float(maxi(cols - 1, 0)) * GAP
-	var grid_h := float(rows) * CARD_H + float(maxi(rows - 1, 0)) * GAP
-	var dock_w := size.x if size.x > 0.0 else maxf(DOCK_MIN_W, 2.0 * PAD + grid_w)
-	var start_x := maxf(PAD, (dock_w - grid_w) * 0.5)
+	var cols := COLUMNS
+	var rows := maxi(RESERVED_ROWS, ceili(float(n) / float(cols)))
+	var grid_w := float(cols) * CARD_W + float(cols - 1) * GAP
+	var grid_h := float(rows) * CARD_H + float(rows - 1) * GAP
 	var top_y := _grid_top()
 	var rects: Array[Rect2] = []
 	for i in n:
 		var col := i % cols
 		var row := i / cols
-		var x := start_x + float(col) * (CARD_W + GAP)
+		var x := PAD + float(col) * (CARD_W + GAP)
 		var y := top_y + float(row) * (CARD_H + GAP)
 		rects.append(Rect2(Vector2(x, y), Vector2(CARD_W, CARD_H)))
 	var font := ThemeDB.fallback_font
@@ -430,7 +434,6 @@ func _layout() -> Dictionary:
 	var tabs_total_w := tx - TAB_GAP - PAD if not tabs.is_empty() else 0.0
 	return {
 		"group": grp,
-		"dim": dim,
 		"cols": cols,
 		"rows": rows,
 		"rects": rects,
