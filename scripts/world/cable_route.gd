@@ -64,7 +64,9 @@ static func _shortest(world: World, from: Array[Vector2i], ends: Array[Vector2i]
 				path.append(at)
 			path.reverse()
 			return path
-		if walked[at] > MAX_CELLS:
+		var away := (at - ends[0]).abs()
+		# The second half skips cells too far from the goal to matter, so the search stays small.
+		if walked[at] > MAX_CELLS or walked[at] + away.x + away.y > MAX_CELLS + ends.size():
 			continue
 		for step in STEPS:
 			var c := at + step
