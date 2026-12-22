@@ -388,7 +388,20 @@ func _test_left_aligned_dock() -> void:
 	var menu: BuildMenu = hud.menus[0]
 	for item_id: String in Items.ITEMS:
 		world.note_item(item_id)
-	p.build_state = Player.BuildState.MENU
+	var settler := Settler.new()
+	settler.world = world
+	settler.visitor = true
+	world.add_child(settler)
+	var settler_card: SettlerCard = hud.settler_card
+	hud.show_settler(settler)
+	p.open_menu()
+	menu._process(0.0)
+	var dock_closed_card := menu.visible and not settler_card.visible
+	hud.show_settler(settler)
+	menu._process(0.0)
+	check(dock_closed_card and settler_card.visible and not menu.visible and p.build_state == Player.BuildState.NONE,
+		"player 1's dock and the settler card are never open together: the one asked for last wins")
+	p.open_menu()
 	menu._process(0.0)
 	var views: Array[Vector2] = [Vector2(1280, 720), Vector2(1600, 900)]
 	var off_origin: Array[String] = []
@@ -443,6 +456,10 @@ func _dock_overlaps(main: Node, views: Array[Vector2]) -> Array[String]:
 					"hotbar": Rect2(Vector2(hud.hotbar.left, hud.hotbar.bottom - hotbar_size.y), hotbar_size),
 					"alerts": Rect2(Vector2(strip._left_edge(), AlertStrip.POS.y), strip.size),
 				}
+				if hud.settler_card.visible:
+					var card_ui: SettlerCard = hud.settler_card
+					var card_anchor := view * Vector2(card_ui.anchor_left, card_ui.anchor_top)  # anchored like the minimap, so placed per view
+					rects["settler card"] = Rect2(card_anchor + Vector2(card_ui.offset_left, card_ui.offset_top), card_ui.size)
 				for i in hud.bars.size():
 					var bar: InventoryBar = hud.bars[i]
 					rects["inventory %d" % (i + 1)] = Rect2(bar.position, bar.size)
