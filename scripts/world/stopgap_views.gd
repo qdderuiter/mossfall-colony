@@ -779,7 +779,7 @@ func _make_building_model(b: Building, model: String) -> Node3D:
 	m.name = "Building_%s_%d_%d" % [b.id, b.cell.x, b.cell.y]
 	var def := Buildings.def(b.id)
 	if def.has("tint"):
-		_tint_model(m, def.tint)
+		tint_model(m, def.tint)
 	m.scale = def.get("model_scale", Vector3.ONE)
 	return m
 
@@ -858,13 +858,13 @@ func _on_building_painted(b: Building) -> void:
 		ModelLoader.paint_materials(m, b.get_paint_color())
 	elif Buildings.def(b.id).has("tint"):
 		# Tier colours are overrides too. Rebuild them from the shared base mesh.
-		_tint_model(m, Buildings.def(b.id).tint)
+		tint_model(m, Buildings.def(b.id).tint)
 	else:
 		ModelLoader.clear_paint_materials(m)
 
 
 ## Stopgap look of a tier without its own model: every material but the glowing ones takes `tint`.
-static func _tint_model(m: Node3D, tint: Color) -> void:
+static func tint_model(m: Node3D, tint: Color) -> void:
 	for mi in ModelLoader.mesh_instances(m):
 		for i in mi.mesh.get_surface_count():
 			var sm := mi.mesh.surface_get_material(i) as StandardMaterial3D

@@ -36,9 +36,11 @@ extends Node
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## face_drill=1 (with demo=1) stands the player beside the demo drill, facing it, so its tag and card show.
 ## drill_mk=<2|3> (with demo=1) upgrades the demo drill to that tier.
+## restock=<smelter|hub|upgrade> builds a stocked silo, a Mk2 drone hub and empty smelters on open ground, with the player facing
+## that building; frames=230 catches the first loads in the air. restock=upgrade keeps the plain hub and aims the Mk2 card at it. On a revision without the Mk2 it places the plain hub.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
-## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group; build_all=1 lists every building).
+## build_menu=1 opens the build dock (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
 ## paint=1 (with demo=1) applies a different swatch to each demo machine before opening the dock.
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## xray=0 turns the see-through colonist outline off.
@@ -73,6 +75,9 @@ const RUNNING_RECIPES: Array[String] = ["iron_plate", "copper_wire", "glass", "g
 const RUNNING_COLUMNS := 6
 const RUNNING_SPACING := Vector2i(3, 3)  # cells between running=N smelters
 const RUNNING_ORIGIN := Vector2i(-17, 4)  # cells from the crash pod to the first running=N smelter
+const RESTOCK_RECIPES: Array[String] = ["copper_wire", "gold_bar", "iron_plate"]  # one restock= smelter each, so each cargo has its colour
+const RESTOCK_CENTRE := Vector2i(6, 0)  # cells from the west end of the clear strip to the hub
+const RESTOCK_STOCK := 40  # units of every input in the restock= silo
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
 const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
@@ -188,7 +193,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("split"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("split") or args.has("restock"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -196,6 +201,8 @@ func _ready() -> void:
 		main.world.terrain_view.zone_overlay_user = true
 	if args.get("drones", "0") == "1":  # drones=1: two overlapping drone hubs, a crate in range and one outside
 		_demo_drone_ranges(main)
+	if args.has("restock"):
+		_demo_restock(main, args.restock)
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
@@ -256,7 +263,7 @@ func _ready() -> void:
 			if args.homes == "base" and i > 0:
 				var tier := Buildings.def(homes[i])
 				home.scale = tier.get("model_scale", Vector3.ONE)
-				StopgapViews._tint_model(home, tier.get("tint", Color.WHITE))
+				StopgapViews.tint_model(home, tier.get("tint", Color.WHITE))
 		if args.get("props", "0") == "1":
 			const PROPS := ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 			const ROW_OFFSET := 2.0  # cells south of the homes, clear of the porches
@@ -661,6 +668,34 @@ func _demo_drone_ranges(main: Node) -> void:
 		var cell := _free_spot(world, entry[0], spawn + entry[1])
 		if cell != Vector2i(-1, -1):
 			world.place_building(entry[0], cell)
+
+
+## A hub between a silo full of ore and RESTOCK_RECIPES smelters with empty buffers, all on one grid.
+func _demo_restock(main: Node, facing: String) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var centre := _open_reach_strip(world) + RESTOCK_CENTRE
+	world.power.legacy_shared_grid = true  # one shared grid, so nothing needs a pole
+	for offset: Vector2i in [Vector2i(-2, 2), Vector2i(0, 2), Vector2i(2, 2), Vector2i(4, 2)]:
+		world.place_building("solar", _free_spot(world, "solar", centre + offset))
+	var hub := world.place_building("drone_hub", _free_spot(world, "drone_hub", centre))
+	if Buildings.DEFS.has("drone_hub_mk2") and facing != "upgrade":
+		world.upgrade_building(hub)
+	var silo := world.place_building("silo", _free_spot(world, "silo", centre + Vector2i(-6, -1)))
+	var smelter: Machine = null
+	for i in RESTOCK_RECIPES.size():
+		smelter = world.place_building("smelter", _free_spot(world, "smelter", centre + Vector2i(3, 2 * i - 3))) as Machine
+		smelter.recipe = RESTOCK_RECIPES[i]
+		for item: String in Recipes.RECIPES[smelter.recipe]["in"]:
+			world.note_item(item)
+			silo.storage.add(item, RESTOCK_STOCK)
+	p.target_cell = smelter.cell if facing == "smelter" else hub.cell
+	p.global_position = world.center_of(p.target_cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	if facing == "upgrade":
+		for item: String in Buildings.def("drone_hub_mk2").cost:
+			p.inventory.add(item, Buildings.def("drone_hub_mk2").cost[item])
+		p.start_placing("drone_hub_mk2")
 
 
 func _free_spot(world: World, id: String, near: Vector2i) -> Vector2i:
@@ -1166,7 +1201,9 @@ func _open_build_menu(main: Node) -> void:
 		for item in Items.ITEMS:
 			main.world.note_item(item)
 	p.open_menu()
-	if args.has("tab"):
+	if args.has("focus"):
+		p.menu.focus = maxi(0, p.menu.card_ids().find(args.focus))
+	elif args.has("tab"):
 		var ids := p.menu.card_ids()
 		for i in ids.size():
 			if Buildings.category_of(ids[i]) == args.tab:
