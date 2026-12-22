@@ -185,6 +185,11 @@ static func counts(check: Dictionary, kind: String, key: String) -> bool:
 	return check.kind == kind and check.get("name" if kind == "event" else "item") == key
 
 
+## What finishing goal `g` pays in this run: nothing when the rules turn goal rewards off (Creative).
+static func reward_of(g: Dictionary) -> Dictionary:
+	return g.get("reward", {}) if GameRules.has_goal_rewards(GameSession.rules) else {}
+
+
 ## "6 iron plate" style text for a reward bundle.
 static func reward_text(reward: Dictionary) -> String:
 	var parts: PackedStringArray = []

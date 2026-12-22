@@ -65,8 +65,9 @@ func decor_near() -> Dictionary:
 func build_cost() -> Dictionary:
 	var out := super()
 	for f in furniture:
-		for item: String in FURNITURE[f].cost:
-			out[item] = out.get(item, 0) + FURNITURE[f].cost[item]
+		var piece := Buildings.price(FURNITURE[f].cost)
+		for item: String in piece:
+			out[item] = out.get(item, 0) + piece[item]
 	return out
 
 
@@ -136,10 +137,10 @@ func _grow_hint(player: Player) -> String:
 	if not up.is_empty():
 		var tier: String = Buildings.def(up.to).tier
 		var err := world.upgrade_error(self)
-		return "%s blocked: %s" % [tier, err] if err != "" else InputSetup.with_keys("{prev}: %s, %s" % [tier, Buildings.list_text(up.cost)], player)
+		return "%s blocked: %s" % [tier, err] if err != "" else InputSetup.with_keys("{prev}: %s, %s" % [tier, Buildings.list_text(Buildings.price(up.cost))], player)
 	if furniture.size() < furniture_slots():
 		var bed: Dictionary = FURNITURE.bed_upgrade
-		return InputSetup.with_keys("{prev}: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(bed.cost)], player)
+		return InputSetup.with_keys("{prev}: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(Buildings.price(bed.cost))], player)
 	return ""
 
 

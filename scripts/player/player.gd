@@ -972,8 +972,8 @@ func ghost_cells() -> Array[Vector2i]:
 ## What placing at the cursor costs: a cable is paid per cell of its route.
 func placing_cost() -> Dictionary:
 	if placing_id == Buildings.CABLE:
-		return {Buildings.CABLE: ghost_cells().size()}
-	return Buildings.def(placing_id).cost
+		return Buildings.price({Buildings.CABLE: ghost_cells().size()})
+	return Buildings.cost_of(placing_id)
 
 
 ## Why the chosen upgrade card does nothing at the cursor ("" when it can): it needs the building it grows from, then the cost.
@@ -1027,6 +1027,7 @@ func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
 ## Pays `cost` for work on the standing building `b`, from this player first, then crates and silos.
 ## Storage shares are remembered on `b`, so removing it returns them there. "" when paid, else what is missing.
 func pay_for(b: Building, cost: Dictionary) -> String:
+	cost = Buildings.price(cost)
 	var storages := Logistics.build_storages(world, b.cells())
 	var sources := _pay_sources(storages)
 	var short := _short_text(cost, sources)
@@ -1245,7 +1246,7 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	if _cost_error() != "":
 		return PlaceResult.BROKE
 	var storages := _storages_for(anchor)  # found before placing, so a new crate never pays for itself
-	var shares := Inventory.take_across(_pay_sources(storages), Buildings.def(id).cost)
+	var shares := Inventory.take_across(_pay_sources(storages), Buildings.cost_of(id))
 	var b := world.place_building(id, anchor, placing_rot)
 	for share in shares:
 		if share.source > 0:  # source 0 is the player
@@ -1306,9 +1307,10 @@ func _lay_cable() -> void:
 	var cells := cable_route().cells
 	var storages := Logistics.build_storages(world, cells)
 	var sources := _pay_sources(storages)
-	var short := maxi(0, cells.size() - Inventory.total_in(sources, Buildings.CABLE))
+	var need: int = placing_cost().get(Buildings.CABLE, 0)  # 0 when building is free
+	var short := maxi(0, need - Inventory.total_in(sources, Buildings.CABLE))
 	var spare := _make_by_hand(Buildings.CABLE, short, sources) - short
-	var shares := Inventory.take_across(sources, {Buildings.CABLE: cells.size() - short})
+	var shares := Inventory.take_across(sources, {Buildings.CABLE: need - short})
 	for i in inventory.add(Buildings.CABLE, spare):
 		_spawn_pickup(Buildings.CABLE, global_position)
 	var laid := world.lay_cable(cells)
