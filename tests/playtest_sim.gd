@@ -175,6 +175,10 @@ func _play() -> void:
 			await _gather(item, bonfire_cost[item])
 		if await _build("bonfire", _site) != null:
 			mark("bonfire")
+	# The turbine card shows with the first crystal; its wire is a copper trip and a smelter batch.
+	if not spire_mode and now() < run_seconds and await _obtain_all(Buildings.def("wind_turbine").cost):
+		if await _build("wind_turbine", _site) != null:
+			mark("wind turbine")
 	if now() < run_seconds:
 		await _wait(run_seconds - now())
 
@@ -686,7 +690,7 @@ func _build(id: String, near: Vector2i) -> Building:
 	var cell := near if Buildings.place_rule(id) != "land" and near != Vector2i(-1, -1) else _free_cell(id, near)
 	if cell == Vector2i(-1, -1):
 		return null
-	if spire_mode and Buildings.size_of(id, 0) != Vector2i.ONE:
+	if Buildings.size_of(id, 0) != Vector2i.ONE:
 		return await _build_with_mouse(id, cell)
 	var stand := _stand_for(cell)
 	if stand == Vector2i(-1, -1):

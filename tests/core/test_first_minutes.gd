@@ -40,6 +40,9 @@ func _test_first_minutes() -> void:
 	check(grid.shortage_hint(true).contains("solar") and grid.shortage_hint(false).contains("battery"), "a short grid tells what to build, by day and by night")
 	grid.capacity = 600.0
 	check(grid.shortage_hint(true) == "", "no warning when a battery carries the load")
+	# #644: the card shows with the first crystal, so it must not wait for a fabricator part.
+	var turbine_parts: Array = Buildings.def("wind_turbine").cost.keys()
+	check(turbine_parts.all(func(item: String) -> bool: return Recipes.RECIPES[item].machine == "smelter"), "the wind turbine is built from smelter goods alone (%s)" % ", ".join(turbine_parts))
 	var main := await _fresh_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
