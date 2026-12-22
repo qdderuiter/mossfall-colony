@@ -59,6 +59,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Bulletin board by the crash pod: read the daily tasks, pick one and claim its reward (or click Claim). Build or remove, L or Esc closes. Player 2 claims everything that is done | Space or E, W/S, Space | Enter |
 | Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G | same |
 | Upgrade a drill you face (Drill to Mk2 to Mk3) | Q | Page Up |
+| Upgrade a drone hub you face to Mk2 (or pick the Mk2 card in the build menu and point at the hub); on a Mk2, step how far ahead it stocks machines | Q | Page Up |
+| Switch auto-restock off or on for a machine you face, when a Mk2 hub reaches it | Q | Page Up |
 
 ## Project layout
 
@@ -171,6 +173,11 @@ never poor. The name tag, zone tag and building card show it. Saves from before 
 power; **Mk3** (4 circuits, 2 frames, 1 power cell) mines twice as fast as a Drill and draws 6. The
 upgrade keeps the stored ore, takes parts from you and then storage, and removing the drill
 returns them.
+
+**Drone hub Mk2:** upgrade a placed hub (12 iron plates, 3 circuits). It flies 5 drones that carry 15 each, draws 4
+power, and keeps every machine with a recipe within 10 tiles stocked from crates, silos and the pod: one batch on top of a
+half-full buffer (Q on the hub: 1, 2 or 3 batches). Scarce inputs are split evenly between machines, and low priority storage
+is emptied first. Face a machine or the hub to read what is missing.
 
 `tools/blender/resource_sprites.py` builds them procedurally (fractured boulders, mineral crusts,
 crystal clusters, leaf-by-leaf trees) and renders them with the colonist's camera and lights:
