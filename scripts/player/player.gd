@@ -326,6 +326,9 @@ func _aim_click_mining() -> Vector2i:
 	var here := world.cell_of(global_position)
 	for cell in _clicked_cells():
 		var offset := cell - here
+		# The host of a joined player only gets the keys and mines the cell its colonist faces, so skip any other.
+		if world.requests != null and world.cell_of(global_position + _snap_facing(Vector2(offset)) * REACH) != cell:
+			continue
 		if maxi(absi(offset.x), absi(offset.y)) == 1 and not world.deposit_at(cell).is_empty():
 			_input_frame.aim = Vector2(offset).normalized()
 			_input_frame.held.append("use")

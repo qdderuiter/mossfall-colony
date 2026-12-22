@@ -45,6 +45,16 @@ func _test_click_mining(main: Node) -> void:
 	p.global_position = world.center_of(rock - Vector2i.ONE)
 	await _hold_click(p, rock)
 	check(p.target_cell == rock and p.mine_progress > 0.0, "holding the left button on a neighbouring rock mines it")
+	# A joined player: the host can only mine what the colonist faces, never a diagonal.
+	world.requests = Requests.new()
+	p._mine_click = true
+	p._input_frame = PlayerInput.new()
+	p._input_frame.mouse_left = true
+	p._input_frame.cursor_cell = rock
+	check(p._aim_click_mining() == PlayerInput.NO_CELL and p._input_frame.held.is_empty(), "a joined player's diagonal click holds nothing")
+	p._mine_click = false
+	world.requests.free()
+	world.requests = null
 	p.global_position = world.center_of(rock - Vector2i(3, 3))
 	await _hold_click(p, rock)
 	check(p.mine_progress == 0.0, "a rock three cells away is not mined")
