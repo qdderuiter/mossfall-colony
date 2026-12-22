@@ -12,6 +12,9 @@ enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, 
 enum View { RECIPES, BOARD, MAILBOX, SCAN }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
+## How far past BUILD_RANGE a stroke's start may lie: the cursor was there before the colonist's last step, at most
+## a cell, or 1.41 cells diagonally.
+const WALKED_CELLS := 1.5
 const REACH_CELLS := 1  # a player's target cell is at most this far from the cell they stand on (Player.REACH)
 const QUARTER_TURNS := 4
 const NOT_YOURS := "That is the other player's"
@@ -247,9 +250,9 @@ func _building_in_reach(player: Player, cell: Vector2i) -> Building:
 	return b
 
 
-## Is `cell` where `player` could have put the cursor? If not, the player hears so.
-func _is_in_build_range(player: Player, cell: Vector2i) -> bool:
-	if player.travel.is_active() or Vector2(cell - player.world.cell_of(player.global_position)).length() > Player.BUILD_RANGE:
+## Is `cell` where `player` could have put the cursor, `slack` cells allowed? If not, the player hears so.
+func _is_in_build_range(player: Player, cell: Vector2i, slack := 0.0) -> bool:
+	if player.travel.is_active() or Vector2(cell - player.world.cell_of(player.global_position)).length() > Player.BUILD_RANGE + slack:
 		player.message.emit(TOO_FAR)
 		return false
 	return true
@@ -382,7 +385,7 @@ func _place(player: Player, id: String, cell: Vector2i, rot: int, from: Vector2i
 func _place_row(player: Player, id: String, cell: Vector2i, rot: int, from: Vector2i) -> void:
 	if _spent_strokes.has(player.player_index) or not _is_on_menu(id, rot):
 		return
-	if _is_in_build_range(player, cell) and _is_in_build_range(player, from) and player.drag_for_client(id, cell, rot, from):
+	if _is_in_build_range(player, cell) and _is_in_build_range(player, from, WALKED_CELLS) and player.drag_for_client(id, cell, rot, from):
 		_spent_strokes[player.player_index] = true
 
 

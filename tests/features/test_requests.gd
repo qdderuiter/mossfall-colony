@@ -544,6 +544,11 @@ func _test_row_range(main: Node, field: Vector2i) -> void:
 	var told := await _last_told()
 	check(world.buildings.size() == before and told == Requests.TOO_FAR,
 		"a row that starts past the build range places nothing and says so (%d built, told \"%s\")" % [world.buildings.size() - before, told])
+	# Dragged at the edge of range while walking a cell away: the start is the cell the cursor was on before the step.
+	await _ask("do row%s%s" % [_on(to), _on(here + side * (reach + 1))])
+	await _second()
+	check(_crate_at(world, to) != null,
+		"a drag while walking at the edge of the build range lays its next cell, as on the host (%d built)" % (world.buildings.size() - before))
 
 
 ## #684: the host's stroke ends when the materials do, with one message.
