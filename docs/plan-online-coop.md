@@ -276,7 +276,7 @@ Run on 2026-12-22 at `37397127`, on the PC of section 3 with other jobs beside i
 | `SCRIPT ERROR` | none | none |
 
 - **Not in the checksum:** running timers and game time (each side counts its own), positions and drone cargo while things move (compared once everything has stopped), and statistics (sent on request).
-- **Saplings break the bandwidth budget (#710).** Each growing one costs about 370 B/s. The soak keeps 4 growing; a 3-minute run with `saplings=40` sent 19.81 kB/s.
+- **Saplings broke the bandwidth budget (#710, fixed since this run).** Each growing one cost about 370 B/s, and a 3-minute run with `saplings=40` sent 19.81 kB/s. Its cell now goes out only when something about it changes, with the growth numbers alone every 5 s and when the clock stops: the same run sends 5.23 kB/s.
 - **Not covered:** a real network, a second processor, fishing, taming, LAN discovery, and dropping out and rejoining.
 
 ### Two PCs on one network

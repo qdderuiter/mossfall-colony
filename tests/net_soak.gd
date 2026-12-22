@@ -16,7 +16,7 @@ const UPKEEP_SECONDS := 30.0
 const METEOR_SECONDS := 300.0
 const ARRIVAL_SECONDS := 420.0
 const RESIDENTS := 8  # over this many, one leaves again, so the colony stays the typical size
-## Kept growing on the map. The typical colony has none, and each costs about 370 B/s (see docs/plan-online-coop.md).
+## Kept growing on the map, so that growth is part of what is compared. The typical colony has none.
 const SAPLINGS := 4
 const SAPLING_RADIUS := 12  # cells around the spawn cell they are planted in
 const PROGRESS_MARKS := 6  # a progress line once a game minute
