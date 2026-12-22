@@ -29,6 +29,7 @@ func _test_shared_time() -> void:
 	check(joined, "a client joins the run")
 	if joined:
 		await _test_own_menus(main)
+		_test_no_remote_leave(main)
 		await _test_shared_pause_key(main)
 		await _test_shared_sitting(main)
 	await _end_run(main)
@@ -63,6 +64,16 @@ func _test_own_menus(main: Node) -> void:
 	await _ask("do menu_close")
 	check(ok, "online, a pause menu, world map or rename field stops only that player's input, and the clock runs (%s; friend's menu: host %.0f px)"
 		% [", ".join(results), walked[0]])
+
+
+## #699: the second seat is the other machine's, so the menu has no local leave button for it.
+func _test_no_remote_leave(main: Node) -> void:
+	main.pause_menu.open()
+	var labels: Array = main.pause_menu.panel.find_children("*", "Button", true, false).map(
+			func(b: Button) -> String: return b.text)
+	main.pause_menu.close()
+	check(main.coop.player(GUEST) != null and labels.has("RESUME") and not labels.has(PauseMenu.LEAVE_TEXT),
+		"online, the pause menu does not offer to remove the remote player (%s)" % [labels])
 
 
 ## How far each player walks with a direction held, in px; each tries whichever side is open.
