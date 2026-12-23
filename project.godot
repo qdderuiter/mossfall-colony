@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Planet Colony Survivor"
+config/name="Mossfall Colony"
 run/main_scene="res://scenes/menu/main_menu.tscn"
 config/features=PackedStringArray("4.8")
 boot_splash/bg_color=Color(0, 0, 0.02, 1)

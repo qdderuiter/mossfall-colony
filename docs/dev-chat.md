@@ -5,7 +5,7 @@ Status: active. A development tool, not a player feature. Press `F10` in a runni
 ## Setup
 
 1. Find the thread id with `t3 thread list`.
-2. Create `user://dev_chat.cfg` (on Windows `%APPDATA%\Godot\app_userdata\Planet Colony Survivor\dev_chat.cfg`; it lives outside the repo, so no id or path is committed):
+2. Create `user://dev_chat.cfg` (on Windows `%APPDATA%\Godot\app_userdata\Mossfall Colony\dev_chat.cfg`; it lives outside the repo, so no id or path is committed):
 
 ```ini
 [t3]

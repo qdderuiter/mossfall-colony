@@ -1,4 +1,4 @@
-# Drives Planet Colony Survivor for verification through tools/local-compute.ps1 (the repo's compute-slot wrapper).
+# Drives Mossfall Colony for verification through tools/local-compute.ps1 (the repo's compute-slot wrapper).
 #   verify.ps1 doctor
 #   verify.ps1 tests [-Areas hud,minimap]        headless test runner; smoke always runs; no -Areas = every area
 #   verify.ps1 tests -Tests power_poles          only those _test_ functions, without smoke; the fastest check

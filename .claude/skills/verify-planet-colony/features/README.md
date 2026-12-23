@@ -1,4 +1,4 @@
-# Planet Colony Survivor verification map
+# Mossfall Colony verification map
 
 The maintained source for verifying user-facing behavior. Read this index, then the feature file for the recipe. Every recipe runs through `../verify.ps1` (see `../SKILL.md`), from the repo root.
 
