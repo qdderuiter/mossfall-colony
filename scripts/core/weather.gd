@@ -20,10 +20,14 @@ const EVENTS := {
 	"aurora": {"name": "Aurora night", "first_day": 2, "cycle": 5, "start": 21.0, "hours": 8.0, "warn": 0.0,
 		"solar": 1.0, "trickle": 0.0025, "haze": Color(0.45, 0.95, 0.75), "haze_strength": 0.0, "good": true,
 		"note": "batteries charge from the sky", "tip": ""},
-	# A few hours after dusk: shooting stars, and a rare deposit lands near the base (World.spawn_meteor). Harmless.
+	# A few hours after dusk: a rare deposit (World.spawn_meteor) and star shards (`SkyEvents`) land near the base. Harmless.
 	"meteor_shower": {"name": "Meteor shower", "first_day": 4, "cycle": 8, "start": 22.0, "hours": 3.0, "warn": 6.0,
 		"solar": 1.0, "trickle": 0.0, "haze": Color(0.95, 0.8, 0.6), "haze_strength": 0.0, "good": true,
-		"note": "a rare deposit lands near the base", "tip": "Watch the night sky."},
+		"note": "a rare deposit and star shards land near the base", "tip": "Gather them before they fade."},
+	# From orbit, by parachute: a crate with a gift (see `SkyEvents`). It is gone again when the event ends.
+	"supply_drop": {"name": "Supply drop", "first_day": 3, "cycle": 4, "start": 10.0, "hours": 8.0, "warn": 3.0,
+		"solar": 1.0, "trickle": 0.0, "haze": Color.WHITE, "haze_strength": 0.0, "good": true,
+		"note": "a crate lands away from the base", "tip": "Follow the map marker and open it before 18:00.", "icon": "▼"},
 	# Two days of lush growth: grow domes run faster.
 	"jungle_bloom": {"name": "Jungle bloom", "first_day": 5, "cycle": 8, "start": 6.0, "hours": 48.0, "warn": 12.0,
 		"solar": 1.0, "trickle": 0.0, "haze": Color(0.55, 0.9, 0.5), "haze_strength": 0.0, "good": true,
