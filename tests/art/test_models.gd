@@ -59,6 +59,10 @@ func _check_drone_anchor(model: Node3D, anchor: String, expected: Vector3) -> vo
 	check(node != null and model.to_local(node.global_position).is_equal_approx(expected), anchor + " keeps its model-space pivot")
 
 
+const DEPOSIT_FOOTPRINTS_M := {"rock": Vector2(1.387, 1.009), "iron": Vector2(1.4, 1.001)}  # width, depth
+const FOOTPRINT_TOLERANCE_M := 0.01
+
+
 ## Mineral GLBs carry one surface with baked colour and normal maps (#780).
 func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 	const MAX_TRIANGLES := 2600  # GAME_TRIANGLES in tools/blender/deposit_models.py
@@ -74,6 +78,9 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 	var indices: PackedInt32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
 	check(not indices.is_empty() and indices.size() <= MAX_TRIANGLES * INDICES_PER_TRIANGLE,
 		id + " stays within the triangle budget")
+	if id in DEPOSIT_FOOTPRINTS_M:  # #780: the same footprint as the faceted model it replaced
+		var expected: Vector2 = DEPOSIT_FOOTPRINTS_M[id]
+		check(Vector2(box.size.x, box.size.z).distance_to(expected) < FOOTPRINT_TOLERANCE_M, id + " keeps its footprint")
 
 
 # Triangle counts before the #282 detail pass, measured from the exported indices.

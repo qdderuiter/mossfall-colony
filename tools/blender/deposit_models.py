@@ -326,7 +326,7 @@ def _ore_materials(kind):
 
 
 def _cluster(kind, radius, height):
-	rnd = random.Random(kind)
+	"""The main stones, plus the material and seed their rubble uses."""
 	seed = sum(map(ord, kind))
 
 	def piece(name, spec, mat, voxel, index):
@@ -346,11 +346,21 @@ def _cluster(kind, radius, height):
 		rubble_material = host if host_layout else ore
 		parts = [piece("host%d" % i, spec, host, 0.012, i) for i, spec in enumerate(HOSTS.get(host_layout, []))]
 		parts += [piece("ore%d" % i, spec, ore, 0.008, 40 + i) for i, spec in enumerate(ores)]
-	for i in range(14):  # rubble at the foot
-		angle, distance = rnd.uniform(0, math.tau), rnd.uniform(0.7, 1.02) * radius
-		size = rnd.uniform(0.035, 0.085) * radius
-		parts.append(_chunk("rubble%d" % i, "boulder", (distance * math.cos(angle), distance * math.sin(angle), size * 0.5),
-			(size, size, size * 0.7), rubble_material, seed + 100 + i, 0.008))
+	return parts, rubble_material, seed
+
+
+def _rubble(kind, size_m, mat, seed):
+	"""Loose pieces at the foot, inside the footprint so they never widen it."""
+	rnd = random.Random(kind)
+	half_width, half_depth = size_m[0] / 2, size_m[1] / 2
+	parts = []
+	for i in range(14):
+		angle, reach = rnd.uniform(0, math.tau), rnd.uniform(0.85, 1.0)
+		size = rnd.uniform(0.02, 0.05) * size_m[0]
+		# The noise can push a piece past its radius, hence the margin of two sizes.
+		centre = ((half_width - 2 * size) * reach * math.cos(angle), (half_depth - 2 * size) * reach * math.sin(angle),
+			size * 0.5)
+		parts.append(_chunk("rubble%d" % i, "boulder", centre, (size, size, size * 0.7), mat, seed + 100 + i, 0.008))
 	return parts
 
 
@@ -433,40 +443,43 @@ def _game_material(mat, maps):
 	nt.links.new(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
 
 
-def _fit(obj, width, height):
-	"""Centres the mesh on its pivot, stands it on the ground and gives it the given size."""
+def _fit(obj, size_m):
+	"""Centres the mesh on its pivot, stands it on the ground and gives it the given width, depth and height."""
 	points = np.array([v.co for v in obj.data.vertices])
 	low, high = points.min(axis=0), points.max(axis=0)
-	span = high - low
-	scale = width / max(span[0], span[1])
 	centre = (low + high) / 2
 	for v in obj.data.vertices:
-		v.co.x = (v.co.x - centre[0]) * scale
-		v.co.y = (v.co.y - centre[1]) * scale
-		v.co.z = max(0.0, v.co.z) * height / high[2]
+		v.co.x = (v.co.x - centre[0]) * size_m[0] / (high[0] - low[0])
+		v.co.y = (v.co.y - centre[1]) * size_m[1] / (high[1] - low[1])
+		v.co.z = max(0.0, v.co.z) * size_m[2] / high[2]
 
 
 def _footprint(kind):
-	"""Width and height of the faceted model, so the detailed one takes the same space."""
+	"""Width, depth and height of the faceted model, so the detailed one takes the same space."""
 	obj = minerals.build(kind)
 	points = np.array([v.co for v in obj.data.vertices])
 	bpy.data.objects.remove(obj)
-	span = points.max(axis=0) - points.min(axis=0)
-	return max(span[0], span[1]), span[2]
+	return points.max(axis=0) - points.min(axis=0)
+
+
+def _joined(parts):
+	_select(parts, parts[0])
+	bpy.ops.object.join()
+	return parts[0]
 
 
 def build(kind):
 	"""One opaque mesh with baked albedo, normal and ORM maps."""
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	bpy.context.scene.render.engine = "CYCLES"
-	width, height = _footprint(kind)
-	height *= HEIGHT_GAIN
-	parts = _cluster(kind, width / 2 * 1.25, height)  # angular hulls fill less of their radius
-	_select(parts, parts[0])
-	bpy.ops.object.join()
-	high = parts[0]
+	size_m = _footprint(kind)
+	size_m[2] *= HEIGHT_GAIN
+	# angular hulls fill less of their radius
+	stones, rubble_material, seed = _cluster(kind, max(size_m[0], size_m[1]) / 2 * 1.25, size_m[2])
+	body = _joined(stones)
+	_fit(body, size_m)  # before the rubble, which must not count towards the footprint
+	high = _joined([body] + _rubble(kind, size_m, rubble_material, seed))
 	high.name = kind + "_high"
-	_fit(high, width, height)
 	low = high.copy()
 	low.data = high.data.copy()
 	low.name = kind
@@ -476,7 +489,7 @@ def build(kind):
 	modifier = low.modifiers.new("decimate", "DECIMATE")
 	modifier.ratio = GAME_TRIANGLES / triangles
 	bpy.ops.object.modifier_apply(modifier=modifier.name)
-	_fit(low, width, height)  # decimation can move the extremes a little
+	_fit(low, size_m)  # decimation can move the extremes a little
 	atlas = bpy.data.materials.new(kind)
 	atlas.use_nodes = True
 	atlas.node_tree.nodes.new("ShaderNodeTexImage").name = "target"
