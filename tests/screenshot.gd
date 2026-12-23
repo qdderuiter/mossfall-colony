@@ -1290,15 +1290,17 @@ func _demo_reward(main: Node) -> void:
 		_place_near(world, asked[i], s.home.door_cell())
 	world.colony.wishes.update()
 	var p: Player = main.get_node("Logic/Objects/Player1")
+	var column := -2  # cells beside the player; they stand in a row south of them, clear of the base
 	for id: String in world.colony.wishes.rewards:
-		_place_near(world, id, world.cell_of(p.global_position))
+		_place_near(world, id, world.cell_of(p.global_position) + Vector2i(column, 4))
+		column += 2
 
 
-## Places `id` on the first free spot spiralling out from `near`, leaving a cell between neighbours.
+## Places `id` on the first free spot spiralling out from `near`.
 func _place_near(world: World, id: String, near: Vector2i) -> void:
-	for r in range(2, 12, 2):
-		for dy in range(-r, r + 1, 2):
-			for dx in range(-r, r + 1, 2):
+	for r in range(0, 12):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
 				if world.placement_error(id, near + Vector2i(dx, dy)) == "":
 					world.place_building(id, near + Vector2i(dx, dy))
 					return
