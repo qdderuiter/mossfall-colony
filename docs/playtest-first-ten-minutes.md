@@ -129,7 +129,7 @@ spire stands, because chapter 6 opens only after chapter 5.
 - A smelter has two output slots. Leftover plates and wire fill both and the next recipe waits at "Output full"
   until the player takes them.
 
-### Game bug: keyboard and gamepad cannot place the Signal spire (not fixed here)
+### Game bug: keyboard and gamepad could not place the Signal spire (since fixed)
 
 - **Repro:** unlock the spire (make a circuit) and hold 6 frames and 6 titanium bars. B, Base, Signal spire. Do not
   touch the mouse. Facing any way on open ground the ghost says "Step out of the way" and use builds nothing.
@@ -138,8 +138,8 @@ spire stands, because chapter 6 opens only after chapter 5.
 - **Cause:** `Player.target_cell` is at most one cell ahead (`REACH` 56 px < `World.TILE` 64 px), and
   `Player.ghost_anchor` centres the 3x3 footprint on it, so the footprint always covers the colonist.
   By the same geometry a 2x2 building is blocked when facing left or up.
-- **Suggested fix:** when the cursor is not mouse-aimed, have `ghost_anchor` shift the footprint along `facing`
-  so that its near edge, not its middle, is on `target_cell`.
+- **Fix:** without a mouse the placement cursor now sits ahead of `target_cell` along `facing`,
+  so the footprint's near edge, not its middle, is on the faced cell.
 
 Without the spire mode, the bot chops wood after the battery and builds a bonfire (affordable at about
 t = 231 s, 187 s after its card shows up; issue #639). Then it makes copper wire and builds a wind turbine

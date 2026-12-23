@@ -260,6 +260,7 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	await _test_placement(main)
+	await _test_faced_footprint(main)
 
 
 ## Shore pump, silo and burner generator.
@@ -361,6 +362,32 @@ func _test_new_buildings(main: Node) -> void:
 	world.remove_building(spot + Vector2i(1, 0))
 	check(world.building_at(spot) == null, "removing from the second cell frees the burner")
 	Buildings.test_defs.clear()
+
+
+## Without a mouse a multi-cell footprint starts on the faced cell, whichever way the colonist faces.
+func _test_faced_footprint(main: Node) -> void:
+	print("Faced footprint")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var here := world.cell_of(world.center_of(world.gen.spawn_cell + Vector2i(0, 8)))
+	p.global_position = world.center_of(here)
+	for id: String in ["signal_spire", "silo"]:
+		for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			p.facing = dir
+			p.start_placing(id)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var cells := p.ghost_cells()
+			check(cells.has(p.target_cell) and not cells.has(here) and p.ghost_error() != "Step out of the way",
+				"a %s placed facing %s starts on the faced cell, clear of the colonist" % [id, dir])
+	var pod := world.find_building(Coop.POD_ID)
+	p.global_position = world.center_of(pod.cell + Vector2i(0, 4))
+	p.facing = Vector2.DOWN
+	p.start_placing("silo")
+	await get_tree().physics_frame
+	p._input_frame.cursor_cell = pod.cell
+	check(p.pipette_target() == pod, "copy while placing takes the building the mouse aims at, also after walking")
+	p.close_build()
 
 
 ## Placing with the ghost: validity, mouse fallback, rotation, keeping the tool, Esc and placing while paused.
