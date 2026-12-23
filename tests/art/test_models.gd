@@ -185,7 +185,7 @@ func _test_wind_turbine_model() -> void:
 	const FOOTPRINT := 2 * Space.CELL_M
 	const HEIGHT := 5 * Space.CELL_M
 	const DRAW_BUDGET := 1.5
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved wind turbine mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.jpg"), "approved wind turbine mockup is present")
 	var turbine := ModelLoader.instance("res://assets/models/buildings/wind_turbine.glb")
 	add_child(turbine)
 	var rotor := turbine.find_child("anim_rotor", true, false) as Node3D
@@ -205,7 +205,7 @@ func _test_wind_turbine_model() -> void:
 
 func _test_beacon_model() -> void:
 	const DRAW_BUDGET := 1.5
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved beacon mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.jpg"), "approved beacon mockup is present")
 	var beacon := ModelLoader.instance("res://assets/models/buildings/beacon.glb")
 	add_child(beacon)
 	var stats := _lod_stats(beacon)
@@ -441,7 +441,7 @@ func _check_species(reference: AnimationPlayer, habitat_slots: int) -> void:
 	var sizes := {}
 	for id: String in ["elf", "dwarf", "orc", "minotaur"]:
 		for suffix: String in ["", "-sheet"]:
-			check(FileAccess.file_exists("res://docs/art-direction/mockups/461-%s%s.png" % [id, suffix]), id + " has concept " + suffix)
+			check(FileAccess.file_exists("res://docs/art-direction/mockups/461-%s%s.jpg" % [id, suffix]), id + " has concept " + suffix)
 		var path := "res://assets/models/characters/%s.glb" % id
 		check(ResourceLoader.exists(path), id + " model exists")
 		if not ResourceLoader.exists(path):
