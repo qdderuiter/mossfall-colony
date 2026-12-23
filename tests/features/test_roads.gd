@@ -11,6 +11,7 @@ const RATIO_TOLERANCE := 0.01
 
 func run() -> bool:
 	await _test_place_and_remove()
+	await _test_confirm_and_paste()
 	await _test_walk_speed()
 	await _test_settler_paths()
 	await _test_never_blocks_and_saves()
@@ -43,6 +44,35 @@ func _test_place_and_remove() -> void:
 	check(world.roads.mask_at(start + Vector2i(1, 0)) == 1 << Roads.ARMS.find(Vector2i.RIGHT)
 		and world.roads.mask_at(start + Vector2i(2, 0)) == (1 << Roads.ARMS.find(Vector2i.RIGHT)) | (1 << Roads.ARMS.find(Vector2i.LEFT)),
 		"a road joins its road neighbours: an end has one arm, a straight two")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Removing a road asks like any structure (#743), and a layout can't smuggle a road into a paste (#760).
+func _test_confirm_and_paste() -> void:
+	print("Roads: remove question and paste")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell := _stand_at_block(world, p) + Vector2i(2, ROW)
+	var asked_before := GameSettings.confirm_remove
+	GameSettings.confirm_remove = true
+	world.roads.lay(cell)
+	p.request_removal(cell)
+	var asked := world.roads.has(cell) and p.removal_cell == cell and p.removal_name() == "Road"
+	p.cancel_removal()
+	var kept := world.roads.has(cell)
+	p.request_removal(cell)
+	p.confirm_removal()
+	check(asked and kept and not world.roads.has(cell), "removing a road asks first: cancel keeps it, confirm removes it")
+	GameSettings.confirm_remove = asked_before
+	p.inventory = Inventory.new(Gear.BASE_SLOTS)
+	p.inventory.add("regolith", 5)
+	var pasted: Array = [{"id": Roads.ID, "offset": Vector2i.ZERO, "rot": 0}]
+	var clean := Blueprint.sanitize(pasted)
+	p.paste_for_client(clean, cell)
+	check(not Blueprint.can_copy(Roads.ID) and clean.is_empty() and p.inventory.count("regolith") == 5,
+		"a pasted road piece is rejected and takes no rock")
 	main.queue_free()
 	await get_tree().process_frame
 

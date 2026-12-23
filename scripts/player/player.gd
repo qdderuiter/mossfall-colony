@@ -1614,13 +1614,19 @@ func _removal_target_at(cell: Vector2i) -> String:
 	var b := world.building_at(cell)
 	if b != null:
 		return "%s@%s" % [b.id, b.cell]
-	return Forestry.SAPLING_ITEM if world.forestry.saplings.has(cell) else ""
+	if world.forestry.saplings.has(cell):
+		return Forestry.SAPLING_ITEM
+	return Roads.ID if world.roads.has(cell) else ""
 
 
 ## The name of the structure the question is about.
 func removal_name() -> String:
 	var b := world.building_at(removal_cell)
-	return b.display_name() if b != null else Items.item_name(Forestry.SAPLING_ITEM)
+	if b != null:
+		return b.display_name()
+	if world.forestry.saplings.has(removal_cell):
+		return Items.item_name(Forestry.SAPLING_ITEM)
+	return Buildings.def(Roads.ID).name
 
 
 func confirm_removal() -> void:
