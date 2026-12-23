@@ -97,6 +97,7 @@ func _ready() -> void:
 	_build_comet()
 	_build_star_rain()
 	world.meteor_landed.connect(_impact)
+	world.sky_drops.landed.connect(_on_drop_landed)
 	world.craters_changed.connect(_sync_craters)
 	world.building_placed.connect(func(_b: Building) -> void: _sync_craters())
 	world.building_removed.connect(func(_b: Building) -> void: _sync_craters())
@@ -287,17 +288,21 @@ func _build_star_rain() -> void:
 	add_child(star_rain)
 
 
-## A head ball with a tapered tail pointing back the way it came.
 func _build_meteor() -> void:
-	meteor = Node3D.new()
+	meteor = meteor_streak()
 	meteor.name = "Meteor"
 	meteor.visible = false
 	add_child(meteor)
+
+
+## A head ball with a tapered tail pointing back the way it came.
+static func meteor_streak() -> Node3D:
+	var streak := Node3D.new()
 	var head := SphereMesh.new()
 	head.radius = METEOR_HEAD_R_M
 	head.height = METEOR_HEAD_R_M * 2.0
 	head.material = _glow_material(METEOR_HEAD_COLOR)
-	meteor.add_child(_mesh_node(head))
+	streak.add_child(_mesh_node(head))
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.0
 	cone.bottom_radius = METEOR_HEAD_R_M
@@ -307,7 +312,16 @@ func _build_meteor() -> void:
 	var back := METEOR_FROM_M.normalized()
 	tail.quaternion = Quaternion(Vector3.UP, back)  # the cone's tip is its +Y end
 	tail.position = back * METEOR_TAIL_M * 0.5
-	meteor.add_child(tail)
+	streak.add_child(tail)
+	return streak
+
+
+## A star shard hits like a small meteor; a crate on its parachute only stirs up dust.
+func _on_drop_landed(kind: String, cell: Vector2i) -> void:
+	if kind == SkyEvents.SHARD:
+		_impact(cell)
+	else:
+		_puff_dust(_ground_at(cell))
 
 
 ## Flash and dust puff on the ground; both free themselves.

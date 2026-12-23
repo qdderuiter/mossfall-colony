@@ -60,6 +60,8 @@ extends Node
 ## pickup=<item>:<n> shows the "+n item" floating label over the player.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
 ## dismiss_events=1 presses OK on every queued event popup, so the sky behind it shows.
+## sky_frames=<n> (with weather=supply_drop|meteor_shower dismiss_events=1) then lets n frames pass; sky_away=<cells> stands
+## the player that far below the first thing that falls. Without sky_away it also runs on a revision without sky drops.
 ## names=1 turns "always show names" on for the shot (not saved).
 ## labels=1 (with demo=1) puts a named sign post, crate, silo and two beacons beside the player; on a revision without
 ## names it places what that revision has, unnamed.
@@ -355,6 +357,8 @@ func _ready() -> void:
 			main.hud.event_dialog.dismiss()
 		for i in ZOOM_SETTLE_FRAMES * 4:  # let the unpaused particles get going
 			await get_tree().process_frame
+	if args.has("sky_frames"):
+		await _watch_sky_drop(main, int(args.sky_frames))
 	if args.has("event_dialog"):  # event_dialog=<fog|meteor_shower> opens that Weather EventDialog (#442)
 		var ev_id: String = str(args.event_dialog)
 		if Weather.EVENTS.has(ev_id):
@@ -1613,6 +1617,16 @@ func _set_weather(id: String, hours_in: float) -> void:
 	var hours := Weather.start_hour(id, day) + hours_in
 	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
 	GameClock.sync_day()
+
+
+func _watch_sky_drop(main: Node, frames: int) -> void:
+	if args.has("sky_away"):
+		var cell: Vector2i = main.world.sky_drops.drops.keys()[0]
+		print("First sky drop at %s" % cell)
+		main.coop.player(1).global_position = main.world.center_of(cell) + Vector2(0.0, float(args.sky_away) * World.TILE)
+		main.camera.snap_to_target()
+	for i in frames:
+		await get_tree().process_frame
 
 
 func _mark_goals(main: Node, n: int) -> void:

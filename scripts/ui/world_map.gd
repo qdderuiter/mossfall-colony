@@ -732,6 +732,10 @@ func _draw() -> void:
 			Minimap.draw_storage_badge(self, pt, Building.State.STORAGE_NEARLY_FULL, 4.8)
 		for pt: Vector2 in full_pts:
 			Minimap.draw_storage_badge(self, pt, Building.State.STORAGE_FULL, 5.2)
+		for cell: Vector2i in world.sky_drops.drops:
+			var fallen := cell_to_map(cell)
+			if clip.has_point(fallen):
+				Minimap.draw_sky_marker(self, fallen, world.sky_drops.drops[cell].kind, 7.0)
 
 	# Creative only: what "Reveal map" (CreativePanel) and the scanner have marked.
 	if world != null and GameRules.is_creative(GameSession.rules):
