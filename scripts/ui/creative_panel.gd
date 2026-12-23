@@ -15,7 +15,7 @@ const LIST_H := 120.0
 const FONT := 14
 const PAD := UiSpace.L  # px between the panel's edge and its rows
 const CHIP_RADIUS := 8
-const CHIP_PAD := Vector2(10.0, 4.0)  # px of chip around a button's text
+const CHIP_PAD := Vector2(UiSpace.S, UiSpace.TIGHT)  # px of chip around a button's text
 const CHIP_ALPHA := {"normal": 0.10, "hover": 0.22, "pressed": 0.32}  # how white each button state's chip is
 const NOON := 12
 

@@ -19,7 +19,7 @@ const COLUMNS := 6  # cards per row; six fit inside DOCK_MIN_W
 const RESERVED_ROWS := 2  # the dock keeps this height on every tab, so it does not jump on a tab switch
 const TAB_H := 28.0  # height of the group tabs row
 const TAB_GAP := float(UiSpace.S)  # gap between tab buttons
-const TAB_PAD_X := 12.0  # horizontal padding inside each tab
+const TAB_PAD_X := float(UiSpace.S)  # horizontal padding inside each tab
 const SECTION_GAP := float(UiSpace.TIGHT)  # vertical gap between info strip, tabs, grid, and paint strip
 const INFO_H := 38.0  # the info strip of the focused card (2 lines: name/cost + description)
 const PAINT_ROW_H := 22.0  # bottom paint toggle/swatch bar (#244, #577)
@@ -328,8 +328,8 @@ func _digit_pressed() -> int:
 		if now[i] and not was and hit < 0:
 			hit = i
 	_digit_down = now
-	if player.controls_index() == 1 and Input.is_physical_key_pressed(KEY_CTRL):
-		return -1  # Ctrl+digit belongs to the quick-build hotbar
+	if player.controls_index() == 1 and (Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_META)):
+		return -1  # Ctrl+digit (Cmd on macOS) sets the game speed
 	return hit
 
 

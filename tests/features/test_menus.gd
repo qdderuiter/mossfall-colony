@@ -414,6 +414,12 @@ func _test_menus() -> void:
 	pm._show_settings(0)
 	check(pm._settings_panel != null and pm._settings_panel.tab_pages.size() == 4,
 		"PauseMenu opens the shared 4-tab SettingsPanel")
+	# #805: only Settings is full screen; the pause page it goes back to stays a small pop-up.
+	pm._begin_page("main", "PAUSED")  # the step every other page starts with; a bare menu has no run to show
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(pm.panel.size.x < pm.get_viewport().get_visible_rect().size.x / 2.0,
+		"the pause panel shrinks again after Settings (%.0f px)" % pm.panel.size.x)
 	pm.queue_free()
 	menu.select_settings_tab(0)
 	menu._close_panel()
@@ -793,11 +799,18 @@ func _test_frame_rate_limits() -> void:
 ## #802: every gap and padding in a menu, dialog or panel comes from UiSpace, so no screen drifts.
 func _test_spacing_scale() -> void:
 	var raw := RegEx.create_from_string(
-		"(separation|margin_right)\", [1-9]|content_margin_[a-z]+ = [0-9]|margin_all\\([0-9]")
+		"(separation|margin_[a-z]+)\", [1-9]|content_margin_[a-z]+ = [1-9]|margin_all\\([1-9]")
+	# A gap or padding hidden in a constant; NAME_* spaces the world-anchored names.
+	var raw_const := RegEx.create_from_string("(?m)^const (?!NAME_)[A-Z_]*(GAP|PAD)[A-Z_]* :?= (Vector2\\()?[0-9]")
+	var panels := ["build_menu.gd", "coop_overlay.gd", "creative_panel.gd", "pause_menu.gd", "multiplayer_panel.gd",
+		"neon_button.gd", "settings_panel.gd", "slot_card.gd", "work_panel.gd"]
 	var skipped := ["goal_overlay.gd", "settler_bubbles.gd"]  # world-anchored labels
 	var found: Array[String] = []
 	for dir: String in ["res://scripts/ui", "res://scripts/ui/menu", "res://scripts/ui/dev"]:
 		for file: String in DirAccess.get_files_at(dir):
-			if file.ends_with(".gd") and file not in skipped and raw.search(FileAccess.get_file_as_string(dir + "/" + file)):
+			if not file.ends_with(".gd") or file in skipped:
+				continue
+			var code := FileAccess.get_file_as_string(dir + "/" + file)
+			if raw.search(code) or (file in panels and raw_const.search(code)):
 				found.append(file)
 	check(found.is_empty(), "menus, dialogs and panels take their spacing from UiSpace (raw numbers in %s)" % [found])

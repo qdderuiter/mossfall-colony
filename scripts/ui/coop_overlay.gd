@@ -19,7 +19,7 @@ const ARROW_SIZE := 18.0
 const RING_RADIUS := 14.0
 const RING_WIDTH := 4.0
 const CARD_SCALE := 0.55  # character-select cards, shrunk to sit beside the game
-const CARD_GAP := 18
+const CARD_GAP := UiSpace.M
 const TEXT_SIZE := 17
 const PANEL_ALPHA := 0.88
 

@@ -61,14 +61,23 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 
 
 ## Keeps `panel` filling the window, whatever the window and interface size. `panel` must be in the tree.
-static func fill_screen(panel: Control) -> void:
+## Call the result to give the panel its own size back before it shows something else.
+static func fill_screen(panel: Control) -> Callable:
 	var viewport := panel.get_viewport()
+	var own_size := panel.custom_minimum_size
 	var fit := func() -> void:
 		panel.custom_minimum_size = panel.get_viewport_rect().size - Vector2.ONE * 2 * SCREEN_INSET
 		panel.reset_size.call_deferred()
 	fit.call()
 	viewport.size_changed.connect(fit)
-	panel.tree_exiting.connect(func() -> void: viewport.size_changed.disconnect(fit))
+	var release := func() -> void:
+		if not viewport.size_changed.is_connected(fit):
+			return
+		viewport.size_changed.disconnect(fit)
+		panel.custom_minimum_size = own_size
+		panel.reset_size.call_deferred()
+	panel.tree_exiting.connect(release, CONNECT_ONE_SHOT)
+	return release
 
 
 func select_tab(idx: int) -> void:
@@ -210,6 +219,7 @@ static func _add_field(parent: Control, label_text: String, desc: String) -> VBo
 ## A switch with its explanation under it.
 static func _add_switch(parent: Control, cb: CheckButton, desc: String) -> void:
 	var item := VBoxContainer.new()
+	item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	item.add_theme_constant_override("separation", UiSpace.TIGHT)
 	item.add_child(cb)
 	item.add_child(_desc_label(desc))
@@ -286,7 +296,7 @@ func _build_audio(page: Control) -> void:
 	_add_volume(volume, "MUSIC", GameSettings.music_volume, func(v: float): GameSettings.music_volume = v,
 		"The day and night colony soundtrack.")
 	_add_volume(volume, "AMBIENCE", GameSettings.ambience_volume, func(v: float): GameSettings.ambience_volume = v,
-		"Wind, water, rain, birds and night insects.")
+		"Wind, water and rain.")
 	_add_volume(volume, "SFX", GameSettings.sfx_volume, func(v: float): GameSettings.sfx_volume = v,
 		"Footsteps, mining, clicks and machines.")
 	var alerts := _section(page, "ALERT SOUNDS")
@@ -344,8 +354,7 @@ func _build_gameplay(page: Control) -> void:
 				GameSettings.muted_alerts.erase(id)
 			elif id not in GameSettings.muted_alerts:
 				GameSettings.muted_alerts.append(id))
-		cb.tooltip_text = "Show '%s' alerts on the HUD strip." % String(Alerts.ALERTS[id].short)
-		alert_grid.add_child(cb)
+		_add_switch(alert_grid, cb, String(Alerts.ALERTS[id].text_one) + ".")
 	screen.add_child(alert_grid)
 
 

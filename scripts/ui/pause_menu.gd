@@ -15,7 +15,7 @@ const TITLE_FONT := 28
 const HOLD_TITLE := "COLONY ON HOLD"
 const ONLINE_TITLE := "GAME MENU"  # online the clock keeps running under the menu
 const PANEL_GAP := UiSpace.S
-const TITLE_GAP := 8  # extra room under the page title
+const TITLE_GAP := UiSpace.S  # extra room under the page title
 const COLUMN_GAP := UiSpace.L
 const CARD_WIDTH := 330.0
 const SKY_HEIGHT := 104.0
@@ -34,6 +34,7 @@ const SUBTITLES := {
 
 var _settings_panel: SettingsPanel = null
 var _version: Label
+var _release_screen := Callable()  # undoes the full-screen size the settings page gives `panel`
 var _colony_edit_name: LineEdit = null
 var _colony_edit_flag: ColonyFlagView = null
 var _colony_edit_emblem := 0
@@ -187,6 +188,9 @@ func _sync_clock_hold() -> void:
 
 ## Empties the panel and starts a new page with a title.
 func _begin_page(page: String, title: String) -> void:
+	if _release_screen.is_valid():
+		_release_screen.call()
+		_release_screen = Callable()
 	_page = page
 	_badges = 0
 	for c in _box.get_children():
@@ -301,7 +305,7 @@ func _coop_leave(coop: Coop) -> void:
 
 func _show_settings(start_tab := 0) -> void:
 	_begin_page("settings", "SETTINGS")
-	SettingsPanel.fill_screen(panel)
+	_release_screen = SettingsPanel.fill_screen(panel)
 	_version.visible = false  # it would sit on RESET DEFAULTS
 	_settings_panel = SettingsPanel.build_into(_box, _show_main, _show_settings, start_tab)
 	_focus_later(_settings_panel.tab_buttons[_settings_panel.tab_index])

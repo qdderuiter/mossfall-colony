@@ -254,6 +254,11 @@ static func add_xray(model: Node, color: Color, strength: float) -> ShaderMateri
 	for mi in ModelLoader.mesh_instances(model):
 		if not mi.name.begins_with(PICK_PREFIX):
 			mi.material_overlay = mat
+	# Models only leave the tree to be deleted. Taking the overlay off first keeps the headless renderer from
+	# logging 'Parameter "material" is null' for each tinted surface.
+	model.tree_exiting.connect(func() -> void:
+		for mi in ModelLoader.mesh_instances(model):
+			mi.material_overlay = null)
 	return mat
 
 
