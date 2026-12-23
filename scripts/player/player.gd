@@ -911,7 +911,7 @@ func pipette_target() -> Building:
 	if _pointer_at != NO_POINTER and cam != null:
 		cell = CameraRig.mouse_cell(cam, world, _pointer_at, global_position)
 	if cell == NO_CELL and build_state != BuildState.NONE:
-		cell = cursor_cell
+		cell = target_cell if build_state == BuildState.PLACING else cursor_cell  # the faced building, not the footprint's middle
 	return world.building_at(cell) if cell != NO_CELL else null
 
 
@@ -991,9 +991,10 @@ func paste_origin() -> Vector2i:
 	return cursor_cell - (Blueprint.bounds(paste_pieces) - Vector2i.ONE) / 2
 
 
-## How far past the faced cell the middle of the layout goes, so that it starts there instead of covering the player.
-func _paste_lead() -> Vector2i:
-	var span := Blueprint.bounds(paste_pieces) - Vector2i.ONE
+## How far past the faced cell the middle of a `size` footprint goes, so that it starts there instead of covering
+## the player.
+func _lead(size: Vector2i) -> Vector2i:
+	var span := size - Vector2i.ONE
 	var near := span / 2  # cells from the middle back to the top-left edge
 	var far := span - near  # and on to the bottom-right edge
 	var ahead := Vector2i(facing.round())
@@ -1006,7 +1007,7 @@ func _process_pasting(delta: float) -> void:
 	_mouse_age += delta
 	cursor_cell = pick_cursor(_input_frame.cursor_cell)
 	if cursor_cell != _input_frame.cursor_cell:  # keyboard or pad: the cursor is the faced cell, not the mouse's
-		cursor_cell += _paste_lead()
+		cursor_cell += _lead(Blueprint.bounds(paste_pieces))
 	if _input_frame.pressed.has("rotate"):
 		paste_pieces = Blueprint.rotated(paste_pieces)
 	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
@@ -1408,14 +1409,18 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 
 func _process_placing(delta: float) -> void:
 	_mouse_age += delta
-	cursor_cell = pick_cursor(_input_frame.cursor_cell)
+	var aimed := pick_cursor(_input_frame.cursor_cell)
 	var step := int(_input_frame.pressed.has("item_next")) - int(_input_frame.pressed.has("item_prev"))
 	if step != 0:
 		cycle_placing(step)
 	if _input_frame.pressed.has("rotate"):
 		rotate_placing()
+	cursor_cell = aimed
+	# keyboard or pad: build ahead of the faced cell; an upgrade goes on the faced building itself
+	if aimed != _input_frame.cursor_cell and Buildings.upgrade_from(placing_id) == "":
+		cursor_cell += _lead(Buildings.size_of(placing_id, placing_rot))
 	if _input_frame.pressed.has("demolish"):
-		request_removal(cursor_cell)
+		request_removal(aimed)
 		if removal_cell != NO_CELL:
 			return
 	var held := _input_frame.held.has("use") or _input_frame.mouse_left
