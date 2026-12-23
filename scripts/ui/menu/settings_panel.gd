@@ -219,7 +219,6 @@ static func _add_field(parent: Control, label_text: String, desc: String) -> VBo
 ## A switch with its explanation under it.
 static func _add_switch(parent: Control, cb: CheckButton, desc: String) -> void:
 	var item := VBoxContainer.new()
-	item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	item.add_theme_constant_override("separation", UiSpace.TIGHT)
 	item.add_child(cb)
 	item.add_child(_desc_label(desc))
@@ -343,10 +342,6 @@ func _build_gameplay(page: Control) -> void:
 	_add_switch(screen, _toggle("DRILL DEPOSIT ICON", GameSettings.drill_deposit_icon, func(on: bool): GameSettings.drill_deposit_icon = on),
 		"The resource icon next to that name.")
 	screen.add_child(MenuTheme.label("SHOW ALERTS FOR", ROW_FONT, MenuTheme.TEAL, 3))
-	var alert_grid := GridContainer.new()
-	alert_grid.columns = 2
-	alert_grid.add_theme_constant_override("h_separation", BLOCK_GAP)
-	alert_grid.add_theme_constant_override("v_separation", UiSpace.M)
 	for id: String in Alerts.ALERTS:
 		var shown_now: bool = id not in GameSettings.muted_alerts
 		var cb := _toggle(String(Alerts.ALERTS[id].short).to_upper(), shown_now, func(on: bool):
@@ -354,8 +349,7 @@ func _build_gameplay(page: Control) -> void:
 				GameSettings.muted_alerts.erase(id)
 			elif id not in GameSettings.muted_alerts:
 				GameSettings.muted_alerts.append(id))
-		_add_switch(alert_grid, cb, String(Alerts.ALERTS[id].text_one) + ".")
-	screen.add_child(alert_grid)
+		_add_switch(screen, cb, String(Alerts.ALERTS[id].text_one) + ".")
 
 
 func _add_volume(parent: Control, bus_label: String, current: float, setter: Callable, desc: String) -> void:

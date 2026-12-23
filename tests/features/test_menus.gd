@@ -421,6 +421,20 @@ func _test_menus() -> void:
 	check(pm.panel.size.x < pm.get_viewport().get_visible_rect().size.x / 2.0,
 		"the pause panel shrinks again after Settings (%.0f px)" % pm.panel.size.x)
 	pm.queue_free()
+	# #805: at the largest interface size every category still fits across the window.
+	var saved_scale := GameSettings.ui_scale
+	GameSettings.ui_scale = GameSettings.UI_SCALE_MAX
+	GameSettings.apply()
+	var too_wide: Array[String] = []
+	for i in SettingsPanel.TAB_NAMES.size():
+		menu.select_settings_tab(i)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if menu._panel.size.x > menu.get_viewport_rect().size.x:
+			too_wide.append("%s %.0f in %.0f" % [SettingsPanel.TAB_NAMES[i], menu._panel.size.x, menu.get_viewport_rect().size.x])
+	check(too_wide.is_empty(), "settings fit across the window at the largest interface size (%s)" % [too_wide])
+	GameSettings.ui_scale = saved_scale
+	GameSettings.apply()
 	menu.select_settings_tab(0)
 	menu._close_panel()
 	check(menu._panel == null and menu._menu.visible, "back closes the settings panel")
