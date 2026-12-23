@@ -357,7 +357,6 @@ func _process(delta: float) -> void:
 	sky_drops.update(delta)
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
-		_see_sites()
 		colony.update()
 		forage.update()
 		forestry.update(GameClock.scaled(delta))
@@ -366,6 +365,7 @@ func _process(delta: float) -> void:
 		letters.update()
 		_track_weather()
 		_track_rain()
+	_see_sites()
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
@@ -490,7 +490,8 @@ func _see_sites() -> void:
 	var cells: Array[Vector2i] = []
 	for p: Node2D in get_tree().get_nodes_in_group("players"):
 		cells.append(cell_of(p.global_position))
-	poi.see(cells)
+	if not mirror_mode:  # a co-op client hears about sites from its host
+		poi.see(cells)
 	vents.see(cells)
 
 

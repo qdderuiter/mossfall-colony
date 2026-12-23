@@ -134,6 +134,19 @@ func _check_map_and_journal(main: Node, vent: Vector2i) -> void:
 		"a vent walked close to gets a map pin and a line in the journal (%s)" % ", ".join(lines))
 
 
+## A joined client gets no vent messages, so it marks the vents its mirrored colonists walk up to itself.
+func _check_coop_client(main: Node) -> void:
+	var world: World = main.world
+	var unseen: Vector2i = world.vents.spots.keys()[1]
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	var before := world.vents.mapped_cells().has(unseen)
+	world.mirror_mode = true
+	player.global_position = world.center_of(unseen + Vector2i.DOWN * Vents.SIZE_CELLS)
+	world._process(0.0)
+	world.mirror_mode = false
+	check(not before and world.vents.mapped_cells().has(unseen), "a co-op client maps the vents its colonists walk up to")
+
+
 func _check_save(main: Node) -> void:
 	var world: World = main.world
 	var vent: Vector2i = world.vents.mapped_cells()[0]
@@ -146,6 +159,7 @@ func _check_save(main: Node) -> void:
 	var fresh := await _fresh_run()
 	var loaded: World = fresh.world
 	loaded.restore(parsed)
+	_check_coop_client(fresh)
 	var round_trip := loaded.vents.spots == spots and loaded.vents.mapped_cells().has(vent) \
 		and loaded.building_at(vent) is GeothermalTap and SnapshotShape.fits(parsed, SnapshotShape.SAVE.world)
 	var old: Dictionary = parsed.duplicate(true)
