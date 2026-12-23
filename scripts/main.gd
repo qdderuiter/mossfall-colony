@@ -69,6 +69,8 @@ func _ready() -> void:
 	GameSession.pending_load = {}
 	var intro_wanted := GameSession.play_intro
 	GameSession.play_intro = false
+	var same_screen := GameSession.same_screen
+	GameSession.same_screen = false
 	GameSession.menu_open = false
 	InputSetup.set_menu_pad(false)
 	GameClock.elapsed = 0.0
@@ -221,11 +223,13 @@ func _ready() -> void:
 	add_child(pause_menu)
 	coop = Coop.new()
 	coop.name = "Coop"
+	coop.same_screen = same_screen
 	add_child(coop)
 	coop.setup(self)
 	world.sleep.coop = coop
 	coop.left_from_save(save.get("left_players", {}))  # an old save has none
 	coop.away_from_save(save.get("away_players", {}))  # likewise
+	coop.set_aside_player_2()
 	var sleep_fade := SleepFade.new()
 	sleep_fade.name = "SleepFade"
 	sleep_fade.sleep = world.sleep
@@ -400,6 +404,7 @@ func autosave() -> bool:
 ## Starts over from `d` (a SaveSystem.read result) by reloading the scene.
 func load_data(d: Dictionary) -> void:
 	GameSession.pending_load = d
+	GameSession.same_screen = coop.same_screen  # the two at this screen load it together
 	get_tree().reload_current_scene()
 
 
