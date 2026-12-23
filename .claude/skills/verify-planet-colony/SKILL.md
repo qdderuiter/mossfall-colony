@@ -21,7 +21,7 @@ powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd 
 powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd tests -Areas minimap,hud
 ```
 
-- Every call runs `--import` first (needed so new `class_name` scripts and assets register). It takes about a minute on a fresh worktree and reuses `.godot/` after that.
+- Every call runs `--import` first (needed so new `class_name` scripts and assets register), unless only Markdown changed since the last one. A worktree without `.godot/` first gets the cache of the most recently imported worktree (`tools/seed-godot-cache.ps1`), so only changed assets are imported.
 - `-ShotArgs` is one quoted, space-separated string of `key=value` pairs. A comma list or a PowerShell array silently becomes one bad argument and the capture shows the default scene.
 - Ready = the script printed `RESULT: PASS`. A `shot` opens a real window for a few seconds (headless Godot writes no pixels).
 - Exit code 0 pass, 1 fail, 75 no compute slot in time (nothing ran: retry, do not call it a failure).

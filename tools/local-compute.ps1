@@ -503,14 +503,29 @@ try {
     $logWriter = New-Object System.IO.StreamWriter($logPath, $true, [Text.UTF8Encoding]::new($false))
     $logWriter.AutoFlush = $true
 
+    if (-not $isBlender -and (& (Join-Path $PSScriptRoot 'seed-godot-cache.ps1')) -eq 'seeded') {
+        # The copied cache may come from another branch, so an import has to bring it up to date first.
+        $ImportFirst = $ArgList -notmatch '(?i)--import(\s|$)'
+    }
+
     if ($ImportFirst) {
         if ($isBlender) {
             Write-Warning '-ImportFirst only applies to Godot; skipping import step for Blender.'
         } else {
-            $importExit = Invoke-ManagedProcess $exePath '--headless --path . --import' "$Label (import)" $resolvedLane $slotName $false $MaxMinutes $logPath $jobStartedIso $logWriter
-            if ($importExit -ne 0) {
-                $jobExit = $importExit
-                exit $importExit
+            $stampFile = Join-Path (Get-Location).Path '.godot\import-stamp'
+            $fingerprint = & (Join-Path $PSScriptRoot 'import-fingerprint.ps1')
+            # A different Godot version imports differently, so the executable is part of the stamp.
+            $stamp = "$exePath $fingerprint"
+            if ($fingerprint -and (Test-Path -LiteralPath $stampFile) -and (Get-Content -Raw -LiteralPath $stampFile).Trim() -eq $stamp) {
+                Write-Host 'Nothing changed since the last import, so it is skipped.'
+            } else {
+                $importExit = Invoke-ManagedProcess $exePath '--headless --path . --import' "$Label (import)" $resolvedLane $slotName $false $MaxMinutes $logPath $jobStartedIso $logWriter
+                if ($importExit -ne 0) {
+                    $jobExit = $importExit
+                    exit $importExit
+                }
+                # Taken before the import: a file edited while it ran is imported again next time.
+                if ($fingerprint) { Set-Content -Encoding UTF8 -LiteralPath $stampFile -Value $stamp }
             }
         }
     }
