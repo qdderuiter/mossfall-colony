@@ -16,7 +16,7 @@ const NIGHT_START := 20.0  # hour the night check starts
 const NIGHT_END := 5.0  # hour it ends and the check is made
 const NIGHT_MIN_POWER := 0.5  # grid ratio that must hold in between
 const STORM_STOCK_MIN := 0.33  # share of battery capacity left when a storm ends, for "storm_stocked"
-const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock (nothing signals when it changes)
+const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock or mood (nothing signals when they change)
 
 var world: World
 var done := {}  # goal id -> day it was finished (day number plus fraction of the day)
@@ -206,18 +206,16 @@ func _on_made(item: String, n: int) -> void:
 		return
 	# "Made N in one day": the best total over a sliding game day (counted by `Stats`), kept as the goal's counter.
 	var total := world.stats.made_within(item, GameClock.DAY_LENGTH) if world.stats != null else 0
-	var rose := false
+	var reached := false
 	for g in Goals.GOALS:
 		if not done.has(g.id) and g.check.kind == "daily" and g.check.item == item and total > int(progress.get(g.id, 0)):
-			progress[g.id] = total
-			rose = true
+			reached = _set_counter(progress, str(g.id), total, Goals.count_of(g)) or reached
 	for m: Dictionary in Medals.MEDALS:
 		var id: String = str(m.id)
 		var c: Dictionary = m.check
 		if not medals_done.has(id) and str(c.kind) == "daily" and str(c.get("item", "")) == item and total > int(medal_progress.get(id, 0)):
-			medal_progress[id] = total
-			rose = true
-	if rose:  # _count_where has just refreshed for everything else
+			reached = _set_counter(medal_progress, id, total, Medals.count_of(m)) or reached
+	if reached:
 		refresh()
 
 
@@ -242,18 +240,29 @@ func _on_fish_discovered(_item: String) -> void:
 	refresh()
 
 
-## Adds `n` to the counter of every unfinished goal or medal whose check `match_check` accepts.
+## Adds `n` to the counter of every unfinished goal or medal whose check `match_check` accepts. Refreshes only when one
+## reaches its count: this runs for every item a colony makes, and a refresh walks every building and settler (#525).
 func _count_where(match_check: Callable, n: int) -> void:
 	if paused or world.mirror_mode:
 		return
+	var reached := false
 	for g in Goals.GOALS:
 		if not done.has(g.id) and match_check.call(g.check):
-			progress[g.id] = int(progress.get(g.id, 0)) + n
+			reached = _set_counter(progress, str(g.id), int(progress.get(g.id, 0)) + n, Goals.count_of(g)) or reached
 	for m: Dictionary in Medals.MEDALS:
 		var id: String = str(m.id)
 		if not medals_done.has(id) and match_check.call(m.check):
-			medal_progress[id] = int(medal_progress.get(id, 0)) + n
-	refresh()
+			reached = _set_counter(medal_progress, id, int(medal_progress.get(id, 0)) + n, Medals.count_of(m)) or reached
+	if reached:
+		refresh()
+
+
+## Stores a counter. True when it reaches `target` with this step: later steps, while the chapter is still closed, do
+## not count, because opening a chapter checks its goals anyway.
+func _set_counter(counts_table: Dictionary, id: String, value: int, target: int) -> bool:
+	var before := int(counts_table.get(id, 0))
+	counts_table[id] = value
+	return before < target and value >= target
 
 
 ## The current value of a goal's counter.
