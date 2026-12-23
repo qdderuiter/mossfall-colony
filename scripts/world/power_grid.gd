@@ -85,6 +85,11 @@ static func _connects(id_a: String, cell_a: Vector2i, size_a: Vector2i, id_b: St
 	return false
 
 
+## `connects` for two buildings that do not stand yet.
+static func would_connect(id_a: String, cell_a: Vector2i, rot_a: int, id_b: String, cell_b: Vector2i, rot_b: int) -> bool:
+	return _connects(id_a, cell_a, Buildings.size_of(id_a, rot_a), id_b, cell_b, Buildings.size_of(id_b, rot_b))
+
+
 ## What placing `id` at `anchor` would join: {"links": the buildings it would connect to, "hint": what is
 ## missing ("" when fine or when the building does not use the grid)}. For the build ghost.
 func preview(id: String, anchor: Vector2i, rot: int) -> Dictionary:

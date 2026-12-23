@@ -8,7 +8,7 @@ extends Node
 
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
-	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING }
+	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE }
 enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
@@ -54,6 +54,7 @@ var _handlers := {
 	Act.READ_LETTER: [_read_letter, [TYPE_STRING]],
 	Act.DRAG_STACK: [_drag_stack, [TYPE_INT, TYPE_STRING, TYPE_INT]],
 	Act.NAME_BUILDING: [_name_building, [TYPE_VECTOR2I, TYPE_STRING]],
+	Act.PASTE: [_paste, [TYPE_ARRAY, TYPE_VECTOR2I]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -397,6 +398,13 @@ func _place_row(player: Player, id: String, cell: Vector2i, rot: int, from: Vect
 		return
 	if _is_in_build_range(player, cell) and _is_in_build_range(player, from) and player.drag_for_client(id, cell, rot, from):
 		_spent_strokes[player.player_index] = true
+
+
+## `pieces`: the client's copied layout, `cell` where its cursor was.
+func _paste(player: Player, pieces: Array, cell: Vector2i) -> void:
+	var layout := Blueprint.sanitize(pieces)
+	if not layout.is_empty() and _is_in_build_range(player, cell):
+		player.paste_for_client(layout, cell)
 
 
 ## `bits`: the keys pressed at the building on `cell`, as PlayerInput.to_bits.

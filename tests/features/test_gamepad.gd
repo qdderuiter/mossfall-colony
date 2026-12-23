@@ -149,7 +149,8 @@ func _test_controls_docs() -> void:
 
 
 func _has_word(text: String, word: String) -> bool:
-	var pattern := RegEx.create_from_string("\\b%s\\b" % word)
+	# A "+" in a chord such as "Ctrl+V" is a regex quantifier unless escaped.
+	var pattern := RegEx.create_from_string("\\b%s\\b" % word.replace("+", "\\+"))
 	return pattern.search(text) != null
 
 

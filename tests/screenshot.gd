@@ -51,6 +51,8 @@ extends Node
 ## build_menu=1 opens the build dock, one per player (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
 ## paint=1 (with demo=1) applies a different swatch to each demo machine before opening the dock.
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
+## paste=1 (with demo=1) Shift-drags over part of the demo base and pastes it beside the player with Ctrl+V, with
+## materials for some of the pieces; on a revision without copy and paste only the base shows.
 ## xray=0 turns the see-through colonist outline off.
 ## coop=toast shows the local co-op join toast for the arrow keys; coop=far (with players=2) stands player 2 out of the
 ## shared camera's reach, so the view is at its widest and the edge arrow points to them. A revision without co-op ignores it.
@@ -108,6 +110,10 @@ const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days 
 ## labels=1: [building, written name, cells from the demo drill]
 const LABEL_DEMO: Array[Array] = [["sign_post", "Home sweet home", Vector2i(-3, 1)], ["crate", "Spare rock", Vector2i(-4, 3)],
 	["silo", "Ore overflow", Vector2i(-7, 2)], ["beacon", "Frost camp", Vector2i(-5, 0)], ["beacon", "North mine", Vector2i(1, -2)]]
+const PASTE_DEMO_FROM := Vector2i(1, -1)  # paste=1: the drag over the demo base, in cells from the player
+const PASTE_DEMO_TO := Vector2i(5, 1)
+const PASTE_DEMO_STAND := Vector2i(-1, 4)  # cells from where the player copied to where they paste
+const PASTE_DEMO_BAG := {"regolith": 40, "iron_plate": 14, "iron_ore": 10}
 const BEACON_OFFSETS: Array[Vector2i] = [Vector2i(-4, 1), Vector2i(1, -2)]  # cells from the demo drill
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
 const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
@@ -298,6 +304,8 @@ func _ready() -> void:
 		bag.slots.fill(null)
 	if args.get("handoff", "0") == "1":
 		_demo_hand_off(main)
+	if args.get("paste", "0") == "1":
+		await _demo_paste(main)
 	if args.has("pickups"):
 		_spawn_test_pickups(main, int(args.pickups))
 	# homes=base|tiers previews the static assets before the gameplay hookup. props=1 stages the six props in front.
@@ -985,6 +993,55 @@ func _demo_names(world: World, iron: Vector2i) -> void:
 		var b := world.place_building(entry[0], cell)
 		if b.has_method("set_given_name"):
 			b.call("set_given_name", entry[1])
+
+
+## Copies part of the demo base with a real Shift-drag and pastes it below the player, who holds materials for
+## some of it.
+func _demo_paste(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	main.camera.snap_to_target()
+	await get_tree().process_frame
+	var at := world.cell_of(p.global_position)
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.shift_pressed = true
+		var corner := at + (PASTE_DEMO_FROM if down else PASTE_DEMO_TO)
+		if not down:
+			var motion := InputEventMouseMotion.new()
+			motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+			_send_mouse(main, motion, corner)
+		_send_mouse(main, click, corner)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+	p.inventory = Inventory.new(Gear.BASE_SLOTS)
+	for item: String in PASTE_DEMO_BAG:
+		p.inventory.add(item, PASTE_DEMO_BAG[item])
+	# Below the base: open ground, so a red ghost means short of materials and the original stays in view.
+	p.global_position = world.center_of(at + PASTE_DEMO_STAND)
+	p.facing = Vector2.DOWN
+	main.camera.snap_to_target()
+	for down: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_V
+		key.ctrl_pressed = true
+		key.pressed = down
+		Input.parse_input_event(key)
+		Input.flush_buffered_events()
+		await get_tree().physics_frame
+
+
+## Sends a mouse event over `cell`, as the OS would: in window coordinates.
+func _send_mouse(main: Node, event: InputEventMouse, cell: Vector2i) -> void:
+	var world: World = main.world
+	var px := world.center_of(cell)
+	var on_screen: Vector2 = main.camera.unproject_position(Space.to_3d(px, world.terrain_view.height_at_px(px)))
+	event.position = get_viewport().get_final_transform() * on_screen
+	event.global_position = event.position
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 func _demo_base(main: Node) -> void:
