@@ -325,7 +325,8 @@ func to_save() -> Dictionary:
 func counters_to_save() -> Dictionary:
 	return {"arrivals": arrivals, "signal_sent": signal_sent, "arrival_day": _arrival_day,
 		"next_arrival_day": _next_arrival_day, "meal_day": _meal_day, "festival": festivals.to_save(),
-		"auto_jobs": auto_jobs, "milestones": milestones.to_save()}
+		"auto_jobs": auto_jobs, "milestones": milestones.to_save(),
+		"wish_rewards": wishes.rewards.duplicate()}
 
 
 ## Restores `counters_to_save` data; an old save lacks some.
@@ -338,6 +339,7 @@ func load_counters(d: Dictionary) -> void:
 	auto_jobs = bool(d.get("auto_jobs", not d.has("settlers")))  # an old save keeps its technicians
 	festivals.from_save(d.get("festival", {}))
 	milestones.from_save(d.get("milestones", {}))
+	wishes.load_rewards(d.get("wish_rewards", {}))
 
 
 ## A co-op client takes over the host's `counters_to_save`; a stage that is new here is announced as on the host.

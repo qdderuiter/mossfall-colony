@@ -31,6 +31,8 @@ func _test_save() -> void:
 			break
 	var placed := {}
 	for id: String in Buildings.DEFS:
+		if Buildings.is_reward(id):
+			world.colony.wishes.rewards[id] = 1  # only granted wishes earn a copy to place
 		if id in ["crash_pod", DailyTasks.BOARD_ID, Letters.MAILBOX_ID]:  # already standing
 			placed[id] = world.find_building(id)
 			continue

@@ -346,7 +346,7 @@ func _on_day_started(_day: int) -> void:
 func _on_wish_granted(s: Settler, w: Dictionary) -> void:
 	var thanks: String = w.thanks
 	settler_bubbles.say(s, thanks)
-	hud.show_message("%s: %s" % [s.settler_name, thanks])
+	hud.show_message("%s: %s. %s" % [s.settler_name, thanks, Wishes.reward_text(w)])
 
 
 ## Sitting near a settler triggers a short speech bubble bark.

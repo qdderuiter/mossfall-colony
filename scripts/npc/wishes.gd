@@ -2,25 +2,29 @@ class_name Wishes
 extends RefCounted
 ## The wish board: each resident may ask for one small thing at a time (a bench by the door, a planter...).
 ## At most MAX_ACTIVE are up across the colony, and each settler is offered one a day. A wish is granted once its
-## check holds: a thank-you bubble and toast, and a mood thought for a few days. A wish left alone lapses with no
-## penalty and is never asked for again. Per-settler state lives on Settler (saved with the colony); this owns the rules.
+## check holds: a thank-you bubble and toast, a mood thought for a few days, and one copy of a reward decoration that
+## can be had no other way. A wish left alone lapses with no penalty and is never asked for again. Per-settler state
+## lives on Settler, the earned rewards here (both saved with the colony); this owns the rules.
 
 signal granted(s: Settler, wish: Dictionary)  # the check held; the mood thought is already set
 
 const MAX_ACTIVE := 3  # wishes up at once across the colony
 const MOOD_DAYS := 2.0  # game days the thank-you thought lasts, as the festival thought does
 const MOOD_TEXT := "Wish granted"
+const EARN_HINT := "Grant a settler's wish to earn another"
 ## `check` is {kind, id}: "decor" means near the settler's home, "building" means anywhere in the colony.
 ## `mood` is the thought's value. `cooldown` is the game days a wish stays up before it lapses.
+## `reward` is a reward building (see Buildings.is_reward): granting earns the colony one copy to place.
 const WISHES: Array[Dictionary] = [
-	{"id": "bench", "text": "A bench by the door", "check": {"kind": "decor", "id": "bench"}, "mood": 2, "cooldown": 3.0, "thanks": "A bench! Thank you"},
-	{"id": "lamp_post", "text": "A lamp post by the door", "check": {"kind": "decor", "id": "lamp_post"}, "mood": 2, "cooldown": 3.0, "thanks": "Now I can see the way home. Thank you"},
-	{"id": "planter", "text": "A planter by the door", "check": {"kind": "decor", "id": "planter"}, "mood": 1, "cooldown": 3.0, "thanks": "Something green. Thank you"},
-	{"id": "fountain", "text": "A small fountain nearby", "check": {"kind": "decor", "id": "fountain"}, "mood": 2, "cooldown": 3.0, "thanks": "I love the sound of water. Thank you"},
-	{"id": "crate", "text": "A crate to keep things in", "check": {"kind": "building", "id": "crate"}, "mood": 1, "cooldown": 3.0, "thanks": "Somewhere to keep things. Thank you"},
+	{"id": "bench", "text": "A bench by the door", "check": {"kind": "decor", "id": "bench"}, "reward": "wind_chime", "mood": 2, "cooldown": 3.0, "thanks": "A bench! Thank you"},
+	{"id": "lamp_post", "text": "A lamp post by the door", "check": {"kind": "decor", "id": "lamp_post"}, "reward": "star_lantern", "mood": 2, "cooldown": 3.0, "thanks": "Now I can see the way home. Thank you"},
+	{"id": "planter", "text": "A planter by the door", "check": {"kind": "decor", "id": "planter"}, "reward": "flower_arch", "mood": 1, "cooldown": 3.0, "thanks": "Something green. Thank you"},
+	{"id": "fountain", "text": "A small fountain nearby", "check": {"kind": "decor", "id": "fountain"}, "reward": "flower_arch", "mood": 2, "cooldown": 3.0, "thanks": "I love the sound of water. Thank you"},
+	{"id": "crate", "text": "A crate to keep things in", "check": {"kind": "building", "id": "crate"}, "reward": "star_lantern", "mood": 1, "cooldown": 3.0, "thanks": "Somewhere to keep things. Thank you"},
 ]
 
 var world: World
+var rewards := {}  # reward building id -> copies the colony has earned
 
 
 func _init(p_world: World = null) -> void:
@@ -33,6 +37,25 @@ static func row(id: String) -> Dictionary:
 		if w.id == id:
 			return w
 	return {}
+
+
+## "Reward: Wind chime decoration", what the player gets for granting `w`.
+static func reward_text(w: Dictionary) -> String:
+	var reward: String = w.reward
+	return "Reward: %s decoration" % Buildings.def(reward).name
+
+
+## How many copies of the reward building `id` the colony has earned.
+func earned(id: String) -> int:
+	return rewards.get(id, 0)
+
+
+## Restores `rewards` from save data; an old save has none. JSON hands the counts back as floats.
+func load_rewards(d: Dictionary) -> void:
+	rewards.clear()
+	for id: String in d:
+		if Buildings.DEFS.has(id) and Buildings.is_reward(id):
+			rewards[id] = int(d[id])
 
 
 ## Is the check of wish `w` true for `s` right now?
@@ -95,6 +118,8 @@ func update() -> void:
 
 
 func _grant(s: Settler, w: Dictionary) -> void:
+	var reward: String = w.reward
+	rewards[reward] = earned(reward) + 1
 	s.wish_mood = int(w.mood)
 	s.wish_mood_until = GameClock.elapsed + MOOD_DAYS * GameClock.DAY_LENGTH
 	_close(s)

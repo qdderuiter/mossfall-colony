@@ -178,12 +178,9 @@ static func _spot_error(world: World, entry: Dictionary, placed: Array[Dictionar
 	var error := world.placement_error(id, entry.cell, entry.rot, true)  # true: power is checked below
 	if error != "":
 		return error
-	var limit := Buildings.max_of(id)
-	if limit > 0:
-		var standing := world.buildings.values().filter(func(b: Building) -> bool: return b.id == id).size()
-		var coming := placed.filter(func(p: Dictionary) -> bool: return p.id == id).size()
-		if standing + coming >= limit:
-			return "Only %d of these can stand" % limit
+	var full := world.limit_error(id, placed.filter(func(p: Dictionary) -> bool: return p.id == id).size())
+	if full != "":
+		return full
 	if Buildings.needs_link(id) and not world.power.would_join(id, entry.cell, entry.rot) \
 			and not placed.any(func(p: Dictionary) -> bool: return p.joined and _touches(entry, p)):
 		return PowerGrid.NO_POWER_HINT

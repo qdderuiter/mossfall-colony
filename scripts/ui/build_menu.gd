@@ -143,6 +143,8 @@ func entries() -> Array[Dictionary]:
 		for id in Buildings.in_category(group):
 			if not Buildings.is_listed(id, player.world.seen_items) or not _has_upgrade_base(id):
 				continue
+			if Buildings.is_reward(id) and player.world.colony.wishes.earned(id) == 0:
+				continue
 			var missing := Buildings.missing_text(id, player.inventory, sources)
 			out.append({"id": id, "group": group, "locked": false, "affordable": missing == "", "missing": missing})
 	return out
