@@ -342,5 +342,5 @@ func _build_ui() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(hint)
 	var margin := Control.new()
-	margin.custom_minimum_size.y = 8
+	margin.custom_minimum_size.y = UiSpace.S
 	column.add_child(margin)

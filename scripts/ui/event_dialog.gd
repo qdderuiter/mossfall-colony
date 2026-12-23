@@ -49,7 +49,7 @@ func _init() -> void:
 
 	_body_label = MenuTheme.label("", BODY_SIZE, MenuTheme.DIM, 1)
 	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body_label.custom_minimum_size = Vector2(WIDTH - 56.0, 0)
+	_body_label.custom_minimum_size = Vector2(WIDTH - UiSpace.L * 2, 0)
 	_box.add_child(_body_label)
 
 	var buttons := HBoxContainer.new()
