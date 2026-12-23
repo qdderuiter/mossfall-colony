@@ -6,6 +6,7 @@ func run() -> bool:
 	await _test_power_poles()
 	await _test_one_tile_reach()
 	await _test_producer_reach()
+	await _test_sums_count_every_building()
 	return true
 
 
@@ -240,5 +241,43 @@ func _test_producer_reach() -> void:
 	check(kept and world.building_at(at.call(20, 8)) != null and world.building_at(at.call(20, 8)).id == "solar"
 		and world.placement_error("solar", by_lone, 0, true) == "",
 		"saves keep a far solar panel, old and new, and undo may put one back")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #525: a network asks only the members that can make, draw or store power, so none may be missed.
+func _test_sums_count_every_building() -> void:
+	print("Power sums count every building")
+	var main := await _fresh_run()
+	var world: World = main.world
+	for item: String in Items.ITEMS:
+		world.note_item(item)
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon, so solar panels work
+	var pod := world.find_building("crash_pod")
+	var unplaced: Array[String] = []
+	for id: String in Buildings.DEFS:
+		var spot := _spot_near(world, id, pod.cell)
+		if spot.x >= 0:
+			world.place_building(id, spot)
+		elif world.find_building(id) == null:
+			unplaced.append(id)
+	world.find_building("burner_gen").deliver("coal", 1)
+	(world.find_building("signal_spire") as SignalSpire).delivered = SignalSpire.NEEDS.duplicate()  # full: it charges
+	(world.find_building("smelter") as Machine).crystal = Items.CRYSTAL_AZURE  # draws less than its definition says
+	world.power.update(world.buildings.values(), 0.0)
+	var made := 0.0
+	var used := 0.0
+	var held := 0.0
+	var consumers := 0
+	for b: Building in world.buildings.values():
+		made += b.power_output()
+		used += b.power_use()
+		held += b.battery_capacity()
+		consumers += 1 if b.power_use() > 0.0 else 0
+	check(unplaced.is_empty(), "every kind of building stands on the map (missing: %s)" % ", ".join(unplaced))
+	check(made > 0.0 and is_equal_approx(world.power.supply, made), "supply counts everything that makes power (%.1f of %.1f)" % [world.power.supply, made])
+	check(used > 0.0 and is_equal_approx(world.power.demand, used), "demand counts everything that draws power (%.1f of %.1f)" % [world.power.demand, used])
+	check(held > 0.0 and is_equal_approx(world.power.capacity, held), "capacity counts every battery (%.0f of %.0f)" % [world.power.capacity, held])
+	check(consumers == world.power.net_of(pod).consumers, "every running consumer is counted (%d)" % consumers)
 	main.queue_free()
 	await get_tree().process_frame
