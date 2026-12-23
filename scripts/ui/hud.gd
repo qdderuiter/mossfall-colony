@@ -61,7 +61,7 @@ const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
-const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps or planters\nHold {fish} at the shore and release to cast a fishing line; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon     Shift+{use}  name a crate, silo or beacon\nMachines: use with nothing to take picks a recipe\n"
+const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nShift+drag  copy buildings, {paste_layout} pastes them     {prev} or middle click on a building  place another\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps or planters\nHold {fish} at the shore and release to cast a fishing line; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon     Shift+{use}  name a crate, silo or beacon\nMachines: use with nothing to take picks a recipe\n"
 const HELP_TAIL := "{game_pause}  pause\nF11  fullscreen     {toggle_help}  close this help"
 
 var players: Array[Player] = []
@@ -849,6 +849,9 @@ func _placing_text(p: Player) -> String:
 	if p.build_state == Player.BuildState.PAINTING:
 		return InputSetup.with_keys("Painting %s   {use} or click paint   Shift+click paint all of type   {undo} undo   {cancel} cancel", p) % [
 			ModelLoader.paint_name(p.paint_color)]
+	if p.build_state == Player.BuildState.PASTING:
+		return InputSetup.with_keys("Pasting %d buildings   {rotate} turn   {use} or click place   {cancel} cancel\nCost: %s", p) % [
+			p.paste_pieces.size(), Buildings.list_text(Blueprint.layout_cost(p.paste_pieces))]
 	if p.build_state != Player.BuildState.PLACING:
 		return ""
 	return InputSetup.with_keys("Placing %s   {rotate} rotate   {use} or click place   {demolish} remove   {cancel} cancel\nCost: %s", p) % [
@@ -1003,6 +1006,8 @@ func _draw_toasts(view: Vector2) -> void:
 		var p := players[i]
 		if p.build_state == Player.BuildState.PLACING and p.world != null:
 			cost = Buildings.cost_lines(p.placing_id, p.inventory, p.count_sources())
+		elif p.build_state == Player.BuildState.PASTING and p.world != null:
+			cost = Blueprint.cost_lines(p.paste_pieces, p.count_sources())
 		var rows := toast_rows(text, cost)
 		var h := _toast_height(rows)
 		var w := _toast_width(rows)
@@ -1152,6 +1157,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 	_draw_status_tags(cam, world)
 	_draw_zone_tags(cam, world)
 	_draw_ghost_tags(cam)
+	_draw_paste_tags(cam)
 	_draw_drill_deposit_badges(cam, world)
 	var cells := {}
 	for p in players:
@@ -1228,6 +1234,29 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 			parts.insert(0, need)
 			text = ""
 		_queue_tag(text, cam.unproject_position(g.tag_position()), col, 1.0, 1.0, false, parts, g.placement_hint())
+
+
+## The tag over a pasted layout: how many pieces would be placed, what all of it costs against what there is, and
+## what is in the way.
+func _draw_paste_tags(cam: Camera3D) -> void:
+	for g: PasteGhost in get_tree().get_nodes_in_group("paste_ghosts"):
+		if not g.is_visible_in_tree() or g.plan.is_empty():
+			continue
+		var placeable := 0
+		var blocked := 0
+		var reason := ""
+		for piece in g.plan:
+			if piece.error == "":
+				placeable += 1
+			elif piece.error != Blueprint.SHORT:
+				blocked += 1
+				reason = piece.error
+		var sources := g.player.count_sources()
+		var parts := BuildGhost.format_cost_parts(Blueprint.layout_cost(g.player.paste_pieces),
+			func(item: String) -> int: return Recipes.in_stock(item, sources))
+		var col := BuildGhost.VALID if placeable == g.plan.size() else BuildGhost.INVALID
+		_queue_tag("Paste %d of %d" % [placeable, g.plan.size()], cam.unproject_position(g.tag_position()), col, 1.0, 1.0,
+			false, parts, "%d blocked: %s" % [blocked, reason] if blocked > 0 else "")
 
 
 ## Compact deposit name/icon badge above nearby placed drills, obeying GameSettings toggles.

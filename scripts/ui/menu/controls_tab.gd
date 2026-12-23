@@ -17,7 +17,7 @@ const ACTION_LABELS := {
 	"demolish": "Demolish", "rotate": "Rotate building", "cancel": "Cancel / Pause menu",
 	"undo": "Undo build", "load": "Load machine / crate", "quick_stack": "Quick-stack", "fish": "Fish at shore",
 	"slow": "Walk slowly", "scan": "Scanner pulse", "game_pause": "Pause world", "toggle_help": "Help",
-	"toggle_zones": "Zones", "toggle_names": "Always show names", "toggle_log": "Colony log",
+	"paste_layout": "Paste layout", "toggle_zones": "Zones", "toggle_names": "Always show names", "toggle_log": "Colony log",
 	"toggle_stats": "Stats", "toggle_recipe_book": "Recipe book", "toggle_world_map": "World map",
 	"quick_save": "Quick save", "quick_load": "Quick load",
 	"camera_rotate_left": "Camera turn left", "camera_rotate_right": "Camera turn right",
