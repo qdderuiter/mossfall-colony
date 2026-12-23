@@ -48,6 +48,13 @@ camera, HUD and keys back, and the intro can be freed. `skip()` goes straight th
 Caps: shake never passes 1 (0.55° of camera turn), one `Burst` throws at most 120 bits, plasma never passes
 `ENERGY_CAP`, and the picture flashes once, for 0.3 s at 16.2.
 
+## Measured cost
+
+Measured for #315 on 2026-12-23 at 1600×900, Forward+ on an RX 6650 XT, vsync off. Every frame stays under 33 ms
+with a warm driver cache. The slowest is the switch to the running game at 16.5 s (30–31 ms; gameplay averages
+3.8 ms). Scene, models, audio and code are about 2 MB. Stills and the hand-off are in
+[docs/evidence/315](../evidence/315/strip.jpg).
+
 ## Sound
 
 The four clips in `res://assets/audio/` were made for the 55-second cut, so each shot starts its own part of
