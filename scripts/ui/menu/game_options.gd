@@ -8,6 +8,8 @@ const PANEL_W := 960.0
 const PRESET_COL_W := 460.0
 const OPTIONS_COL_W := 390.0
 const RADIO_ICON_PX := 16  # the size of the theme's picked radio icon
+const CHOSEN_GREEN := Color(0.45, 0.92, 0.45)  # the picked map size, mark and name
+const CHECK_HALF_WIDTH := 0.1  # of the check mark's stroke, as a share of the icon
 
 var preset_buttons: Dictionary = {}  # id -> Button
 var preset_descriptions: Dictionary = {}  # id -> Label
@@ -196,12 +198,16 @@ func _build_options_column() -> VBoxContainer:
 	size_row.add_theme_constant_override("separation", 8)
 	var one_of := ButtonGroup.new()  # makes the boxes radio buttons
 	var empty_ring := _empty_radio_icon()  # the built-in one is nearly invisible on the dark panel
+	var check_mark := _check_icon()
 	for sz: int in GameRules.MAP_SIZES:
 		var radio := CheckBox.new()
 		radio.name = "MapSize" + GameRules.map_size_name(sz)
 		radio.text = GameRules.map_size_name(sz)
 		radio.button_group = one_of
 		radio.add_theme_icon_override("radio_unchecked", empty_ring)
+		radio.add_theme_icon_override("radio_checked", check_mark)
+		for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
+			radio.add_theme_color_override(state, CHOSEN_GREEN)
 		radio.add_theme_font_size_override("font_size", 15)
 		radio.toggled.connect(_on_map_size_toggled.bind(sz))
 		size_row.add_child(radio)
@@ -339,6 +345,21 @@ static func _empty_radio_icon() -> Texture2D:
 	icon.fill_from = Vector2(0.5, 0.5)
 	icon.fill_to = Vector2(1.0, 0.5)
 	return icon
+
+
+## A green check mark, the look of the radio button that is picked.
+static func _check_icon() -> Texture2D:
+	var image := Image.create_empty(RADIO_ICON_PX, RADIO_ICON_PX, false, Image.FORMAT_RGBA8)
+	var tip := Vector2(0.4, 0.8) * RADIO_ICON_PX  # the low point, where the two strokes meet
+	var ends: Array[Vector2] = [Vector2(0.1, 0.5) * RADIO_ICON_PX, Vector2(0.92, 0.18) * RADIO_ICON_PX]
+	for y in RADIO_ICON_PX:
+		for x in RADIO_ICON_PX:
+			var at := Vector2(x, y) + Vector2(0.5, 0.5)
+			var far := minf(at.distance_to(Geometry2D.get_closest_point_to_segment(at, ends[0], tip)),
+				at.distance_to(Geometry2D.get_closest_point_to_segment(at, tip, ends[1])))
+			var cover := clampf(RADIO_ICON_PX * CHECK_HALF_WIDTH + 0.5 - far, 0.0, 1.0)  # a soft edge one px wide
+			image.set_pixel(x, y, Color(CHOSEN_GREEN, cover))
+	return ImageTexture.create_from_image(image)
 
 
 func _on_map_size_toggled(on: bool, map_size: int) -> void:

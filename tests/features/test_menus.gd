@@ -487,6 +487,10 @@ func _test_menus() -> void:
 	opts.apply_to_session()
 	check(int(GameSession.rules["map_size"]) == 512 and radios.filter(func(r: CheckBox) -> bool: return r.button_pressed).size() == 1,
 		"picking Large selects that radio button only and starts a 512 map")
+	var mark := (opts.map_size_buttons[512] as CheckBox).get_theme_icon("radio_checked").get_image()
+	var tip := mark.get_pixel(int(mark.get_width() * 0.4), int(mark.get_height() * 0.8))  # where the two strokes meet
+	check(tip.g > tip.r and tip.g > tip.b and tip.a > 0.9 and mark.get_pixel(0, 0).a == 0.0,
+		"the picked map size shows a green check mark")
 	opts.wildlife_toggle.button_pressed = true
 	opts._on_wildlife_toggled(true)
 	check(opts.wildlife_toggle.disabled and not GameRules.WILDLIFE_SUPPORTED,
