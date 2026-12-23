@@ -58,13 +58,13 @@ Mining iron from real input, then a running base with two settlers (staged by th
 | Player faces the camera, upright and stiff; the reference figure stands at an angle | Art | Idle pose and the staged facing. |
 | Dusk washes everything magenta and turns dirt crimson; it does not read as golden or dusty evening | Tuning | The dusk colour grade and twilight sky colours. |
 | Night is a flat blue with no warm pools of light from machines or windows in this view | Art and tuning | These machines have small emissive details but cast no light. Lights and emissive strength are work we have not done; Godot supports both. Their frame cost still has to be measured. |
-| Palms stay bright green at night and dull olive at dusk, unlike their surroundings | Tuning | The leaf material responds differently to the grade. |
+| Palms are greener than their surroundings at night and dull olive at dusk | Tuning | The leaf material responds differently to the grade. |
 
 Not gaps: the mailbox, bulletin board and flag are game objects the reference predates, and the reference's medical station is not in the staged layout.
 
 ## Frame times
 
-RX 6650 XT, which is in the same class as the plan's "high" reference machine (RTX 3060). Each figure is the median of 3 runs of 1800 frames with V-sync off. The runs of one row differ by under 1 ms.
+RX 6650 XT, which is in the same class as the plan's "high" reference machine (RTX 3060). Each figure is the median of 3 runs of 1800 frames with V-sync off. The frame averages of one row differ by under 1 ms between runs. The tails vary more: up to 5.6 ms at p95 and 21.6 ms at p99, both in the large base on Medium at 1440p.
 
 Budgets from [plan-visual-target.md](plan-visual-target.md): **High** 7 ms GPU and 120 fps at 1440p. **Medium** 12 ms GPU and 60 fps at 1080p (on a slower GTX 1660 / RX 5600-class card). CPU 4 ms at 500 buildings and 30 settlers.
 
@@ -88,7 +88,7 @@ Headless (no rendering), one game tick per frame.
 
 | Scene | Frame avg | Frame p95 | Budget |
 | --- | ---: | ---: | --- |
-| Colony, 11 buildings (1 run) | 1.7 ms | 2.0 ms | none set |
+| Colony, 11 buildings (median of 3) | 1.7 ms | 2.0 ms | none set |
 | Large base, 500 buildings and 30 settlers (median of 3) | 15.0 ms | 25.9 ms | 4 ms, **about 3.7x over** |
 
 ### Speed gaps
@@ -96,7 +96,7 @@ Headless (no rendering), one game tick per frame.
 | Gap | Label | Reason |
 | --- | --- | --- |
 | Large base CPU time, and so its 52 to 56 fps | Tuning (our code), partly unknown | Every item a machine produces re-checks all goals and medals, which walks every building: about 2.6 ms per item at 500 buildings (timed with a temporary print). At roughly 65 items a second that is an estimated 3 of the 15 ms. The rest has not been profiled, so GDScript speed itself is not ruled out. |
-| Freezes of 0.3 to 1.4 s when many machines finish in the same frame | Tuning (our code) | The same check, once per item, was about half of the stall in the one run where it was timed; the rest of the per-item work was not broken down. This appeared when all staged smelters started together. The tables here stagger them, as play mostly would. |
+| Freezes of 0.3 to 1.4 s when many machines finish in the same frame | Tuning (our code) | It is the same check, once per item. When timed, its calls added up to 0.08 to 0.32 s per burst. That run had longer stalls of its own, so this is a comparison with the 0.3 to 1.4 s stalls of the untimed runs: the check is part of each stall, and the rest was not broken down. This appeared when all staged smelters started together. The tables here stagger them, as play mostly would. |
 | Large base GPU time over the High budget | Tuning, not profiled | About 1,670 draw calls against 640 for the colony. Batching repeated buildings is the usual remedy in Godot. |
 | Colony at 1440p High is 1.1 ms over the GPU budget | Tuning | Medium renders the same view in 3.8 ms with fewer effects and at 0.85 scale, so settings can recover it. Which one costs most was not measured. |
 
