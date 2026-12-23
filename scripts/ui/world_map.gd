@@ -732,6 +732,10 @@ func _draw() -> void:
 			Minimap.draw_storage_badge(self, pt, Building.State.STORAGE_NEARLY_FULL, 4.8)
 		for pt: Vector2 in full_pts:
 			Minimap.draw_storage_badge(self, pt, Building.State.STORAGE_FULL, 5.2)
+		for cell: Vector2i in world.poi.mapped_cells():
+			var site := cell_to_map(cell)
+			if clip.has_point(site):
+				Minimap.draw_site_marker(self, site, world.poi.is_opened(cell), 5.0)
 		for cell: Vector2i in world.sky_drops.drops:
 			var fallen := cell_to_map(cell)
 			if clip.has_point(fallen):

@@ -2064,6 +2064,10 @@ func _process_use(delta: float, frame: PlayerInput = null) -> void:
 		_collect_find(target_cell)
 		mine_progress = 0.0
 		return
+	if _input_frame.pressed.has("use") and world != null and world.poi.can_open(target_cell):
+		_open_site(target_cell)
+		mine_progress = 0.0
+		return
 	if not _input_frame.held.has("use") or not can_mine_target():
 		mine_progress = 0.0
 		return
@@ -2116,6 +2120,17 @@ func _collect_find(cell: Vector2i) -> void:
 	collect_pickup(item)
 	var entry: Dictionary = Finds.KINDS[kind]
 	message.emit("%s: %s" % [entry.name, entry.lore])
+
+
+## One press of use on a site opens it: what does not fit in the bag drops beside it.
+func _open_site(cell: Vector2i) -> void:
+	var site: Dictionary = Poi.SITES[world.poi.open(cell)]
+	var left := inventory.add(site.item, site.count)
+	if left < site.count:
+		world.item_picked_up.emit(self, site.item, site.count - left)
+	for i in left:
+		_spawn_pickup(site.item, world.center_of(cell))
+	message.emit("%s: %s" % [site.name, site.lore])
 
 
 ## Holding use on a ripe wild plant picks it by hand, straight into the inventory.

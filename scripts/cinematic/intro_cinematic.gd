@@ -9,7 +9,7 @@ signal finished
 signal skipped
 
 const ANIMATION := &"intro"
-const MARKER_LENGTH := 7  # "shot_01" of "shot_01_drift"
+const MARKER_LENGTH := 7  # "shot_01" of "shot_01_approach"
 const SOUND_FADE_SECONDS := 1.2
 const SILENT_DB := -60.0
 
@@ -76,11 +76,16 @@ func _compose() -> void:
 	var pod_at := shot.flight.pod_position()
 	_pod.global_position = pod_at
 	_pod.rotation_degrees = shot.pod_turn
-	_pod.scale = Vector3.ONE * shot.pod_scale
-	_pod.show_at(clock)
-	_backdrop.dress(shot.to_global(shot.planet_at), shot.planet_turn, shot.sun_angles)
-	_backdrop.light_pod(pod_at, shot.camera)
-	_show_flare(shot.camera)
+	_pod.scorched = shot.scorched
+	_pod.show_at(clock, shot.wind)
+	_backdrop.visible = shot.stage == null
+	if shot.stage == null:
+		_backdrop.dress(shot.to_global(shot.planet_at), shot.planet_turn, shot.sun_angles)
+		_backdrop.light_pod(pod_at, shot.camera)
+		_show_flare(shot.camera)
+	else:
+		_flare.hide()
+		shot.stage.show_at(clock, _pod)
 	var motes := _dust.material_override as ShaderMaterial
 	motes.set_shader_parameter("travel", shot.dust_flow * clock)
 	motes.set_shader_parameter("streak", shot.dust_flow * shot.dust_streak)
