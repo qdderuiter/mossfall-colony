@@ -1,7 +1,7 @@
 class_name Building
 extends StaticBody2D
 ## Base for everything the player can place. Subclasses override the hooks
-## below. The model on screen is built by StopgapViews in 3D; nothing here is drawn.
+## below. The model on screen is built by BuildingView in 3D; nothing here is drawn.
 
 ## Drone delivery order among places that accept an item: machines, silos, crates, hubs.
 const RANK_MACHINE := 0

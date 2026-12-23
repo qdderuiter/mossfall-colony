@@ -106,7 +106,7 @@ func _test_colony_yard() -> void:
 	var decals := yard.find_children("Yard_*", "Decal", false, false)
 	check(not decals.is_empty() and decals.all(func(d: Decal) -> bool: return d.cull_mask == TerrainView.RENDER_LAYER_MASK), "yard decals only cull the terrain layer")
 	check(views.terrain.chunks.all(func(m: MeshInstance3D) -> bool: return m.layers == TerrainView.RENDER_LAYER_MASK), "terrain chunks sit on the decal layer")
-	var model: Node3D = views._buildings[a]
+	var model: Node3D = views.buildings._buildings[a]
 	check(ModelLoader.mesh_instances(model).all(func(m: MeshInstance3D) -> bool: return (m.layers & TerrainView.RENDER_LAYER_MASK) == 0), "building models are not on the decal layer")
 	var h0 := yard.image_hash()
 	var far := yard.soil_at(spawn + Vector2i(20, 20))

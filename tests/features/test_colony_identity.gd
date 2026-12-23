@@ -94,7 +94,7 @@ func _test_banner_and_menus() -> void:
 	var world: World = main.world
 	var views: StopgapViews = main.views
 	var pod := world.find_building("crash_pod")
-	var banner := views.find_child("ColonyBanner", false, false) as Node3D
+	var banner := views.buildings.find_child("ColonyBanner", false, false) as Node3D
 	check(pod != null and banner != null, "colony banner appears next to the crash pod")
 	var cloth := banner.find_child("FlagCloth", false, false) as MeshInstance3D if banner != null else null
 	check(cloth != null and cloth.material_override is StandardMaterial3D
