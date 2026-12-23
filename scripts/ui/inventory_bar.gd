@@ -118,25 +118,46 @@ func move_slot(index: int, ctrl: bool, shift: bool, right_click: bool) -> int:
 
 ## What to say about the inventory, sort button or gear slot under `at` (local), "" when there is none.
 func hover_text(at: Vector2) -> String:
+	var slot := _gear_at(at)
+	if slot != "":
+		var worn: Dictionary = Gear.row(slot, player.gear[slot])
+		var item: String = worn.item
+		return "%s: %s" % [Items.item_name(item) if item != "" else Gear.GEAR[slot].label, worn.effect]
+	if sort_rect().has_point(at):
+		return "Sort bag"
+	var held := _item_at(at)
+	if held == "":
+		return ""
+	var hint := ""
+	if Gear.slot_of(held) != "":
+		hint += "  -  click to equip"
+	if transfer_destination() != null:
+		hint += "  -  Ctrl: all, Shift: half, Right: 1"
+	return Items.item_name(held) + hint
+
+
+## The story of the gear piece or item under `at` (local), "" when there is neither.
+func hover_story(at: Vector2) -> String:
+	var slot := _gear_at(at)
+	return Stories.of(Gear.icon(slot, player.gear[slot]) if slot != "" else _item_at(at))
+
+
+## The gear slot drawn under `at`, "" when there is none.
+func _gear_at(at: Vector2) -> String:
 	var i := 0
 	for slot: String in Gear.GEAR:
 		if gear_rect(i).has_point(at):
-			var worn: Dictionary = Gear.row(slot, player.gear[slot])
-			var item: String = worn.item
-			return "%s: %s" % [Items.item_name(item) if item != "" else Gear.GEAR[slot].label, worn.effect]
+			return slot
 		i += 1
-	if sort_rect().has_point(at):
-		return "Sort bag"
-	var has_target := transfer_destination() != null
+	return ""
+
+
+## The id of the inventory item under `at`, "" over an empty slot or none.
+func _item_at(at: Vector2) -> String:
 	for k in player.inventory.slots.size():
 		var s = player.inventory.slots[k]
 		if s != null and slot_rect(k).has_point(at):
-			var hint := ""
-			if Gear.slot_of(s.id) != "":
-				hint += "  -  click to equip"
-			if has_target:
-				hint += "  -  Ctrl: all, Shift: half, Right: 1"
-			return Items.item_name(s.id) + hint
+			return s.id
 	return ""
 
 

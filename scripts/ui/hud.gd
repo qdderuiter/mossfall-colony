@@ -9,6 +9,9 @@ const HEAD_M := 2.0  # height above the ground (m) where a settler's tag floats
 const TAG_M := 1.5  # height (m) of a name tag above a deposit; trees get TREE_TAG_M
 const TREE_TAG_M := 3.0
 const TAG_FONT := 15
+const STORY_FONT := 14
+const STORY_WIDTH := 360.0  # px a hover story wraps at: two sentences take about three lines
+const STORY_COLOR := Color(0.75, 0.85, 0.92)
 const DEPOSIT_ICON_SIZE := Vector2(32.0, 32.0)  # px, square like every shared item icon
 const DEPOSIT_ICON_GAP := 5.0
 const TAG_COSTS_PER_ROW := 2  # cost items side by side in a ghost tag; more wrap, so the tag stays narrow
@@ -884,6 +887,8 @@ func _draw_panel() -> void:
 	_draw_world_overlays(mouse)
 	_draw_help_badge(view)
 	_draw_toasts(view)
+	for bar in bars:
+		_draw_hover(bar, mouse, view)  # last, so a tall story is not hidden by a toast
 
 
 ## One player's inventory slots and gear slots, where `bar` says they are.
@@ -921,12 +926,41 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 		_panel.draw_string_outline(font, badge_at, badge, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4, GEAR_BADGE_FONT, 4, Color(0, 0, 0, 0.8))
 		_panel.draw_string(font, badge_at, badge, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4, GEAR_BADGE_FONT, MenuTheme.TEXT if tier > 0 else Color(MenuTheme.TEXT, GEAR_EMPTY_ALPHA))
 		index += 1
-	var hover := bar.hover_text(mouse - bar.position)
-	if hover != "":
-		# kept on screen at the edges
-		var half := ThemeDB.fallback_font.get_string_size(hover, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT).x / 2.0 + TAG_PAD_X
-		var x := clampf(mouse.x, half, _panel.get_viewport_rect().size.x - half)
-		_draw_tag(hover, Vector2(x, bar.position.y - 4.0), p.accent_color)
+
+
+## The tag over the hovered slot of `bar`: its name, and under it the story of a gear piece or item.
+func _draw_hover(bar: InventoryBar, mouse: Vector2, view: Vector2) -> void:
+	var title := bar.hover_text(mouse - bar.position)
+	if title == "":
+		return
+	var story := bar.hover_story(mouse - bar.position)
+	var font := ThemeDB.fallback_font
+	var size := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT)
+	var story_size := Vector2.ZERO
+	if story != "":
+		story_size = font.get_multiline_string_size(story, HORIZONTAL_ALIGNMENT_LEFT, STORY_WIDTH, STORY_FONT)
+	# kept on screen at the edges
+	var half := maxf(size.x, story_size.x) / 2.0 + TAG_PAD_X
+	var x := clampf(mouse.x, half, view.x - half)
+	if story == "":
+		_draw_tag(title, Vector2(x, bar.position.y - 4.0), bar.player.accent_color)
+		return
+	# clear of the hotbar and an open build dock, which are drawn over this panel
+	var box := _tag_box(Vector2(half * 2.0 - 2.0 * TAG_PAD_X, size.y + story_size.y), Vector2(x, _overlay_base(view)))
+	_paint_tag("", box, bar.player.accent_color)
+	var at := box.position + Vector2(TAG_PAD_X, 3.0 + font.get_ascent(TAG_FONT))
+	_panel.draw_string(font, at, title, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT, TAG_TEXT)
+	at.y += font.get_descent(TAG_FONT) + font.get_ascent(STORY_FONT)
+	_panel.draw_multiline_string(font, at, story, HORIZONTAL_ALIGNMENT_LEFT, STORY_WIDTH, STORY_FONT, -1, STORY_COLOR)
+
+
+## The screen y that toasts and hover stories stand on: above the bars, the hotbar and any open build dock.
+func _overlay_base(view: Vector2) -> float:
+	var base := view.y - _bar_clearance
+	for m in menus:
+		if m.visible:
+			base = minf(base, view.y - m.bottom - m.dock_height() - TOAST_GAP)
+	return base
 
 
 ## `rect` of `bar`, in screen coordinates.
@@ -989,10 +1023,7 @@ func _draw_help_badge(view: Vector2) -> void:
 ## Short toasts near the bottom: messages in the middle, each player's status or placing line on
 ## their own side. They sit above the build dock while it is open, so they never overlap it.
 func _draw_toasts(view: Vector2) -> void:
-	var base := view.y - _bar_clearance
-	for m in menus:
-		if m.visible:
-			base = minf(base, view.y - m.bottom - m.dock_height() - TOAST_GAP)
+	var base := _overlay_base(view)
 	var row := 0.0  # px stacked so far
 	for i in players.size():
 		var text := _placing_text(players[i])

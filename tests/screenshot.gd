@@ -64,6 +64,7 @@ extends Node
 ## dismiss_events=1 presses OK on every queued event popup, so the sky behind it shows.
 ## sky_frames=<n> (with weather=supply_drop|meteor_shower dismiss_events=1) then lets n frames pass; sky_away=<cells> stands
 ## the player that far below the first thing that falls. Without sky_away it also runs on a revision without sky drops.
+## hover=gear<n> or hover=<item id> rests the mouse on that gear slot, or on that item put in the first inventory slot.
 ## names=1 turns "always show names" on for the shot (not saved).
 ## labels=1 (with demo=1) puts a named sign post, crate, silo and two beacons beside the player; on a revision without
 ## names it places what that revision has, unnamed.
@@ -430,6 +431,8 @@ func _ready() -> void:
 		await get_tree().process_frame
 	if args.get("alerts_demo", "0") == "1":  # alerts_demo=1 shows warn/info alerts and short/low-battery/unlinked power (#383)
 		await _demo_alerts_and_power(main)
+	if args.has("hover"):
+		await _hover_bar(main, str(args.hover))
 	var out_path: String = args.get("out", "/tmp/shot.png")
 	if args.get("creative_panel", "0") == "1":  # creative_panel=1 (with rules=creative) opens the F1 tools; map=1 reveals and opens the world map
 		main.creative_panel.toggle()
@@ -455,6 +458,21 @@ func _ready() -> void:
 				_pin_demo_power(main.world, main.hud.top_bar)
 			await _capture_variants(main, _variant_path(out_path, "z" + z), frame_ms)
 	get_tree().quit()
+
+
+func _hover_bar(main: Node, what: String) -> void:
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var bar: InventoryBar = main.hud.bars[0]
+	var at := Vector2.ZERO
+	if what.begins_with("gear"):
+		at = bar.gear_rect(int(what.trim_prefix("gear"))).get_center()
+	else:
+		p.inventory.slots[0] = {"id": what, "count": 1}
+		p.inventory.changed.emit()
+		at = bar.slot_rect(0).get_center()
+	bar.get_viewport().warp_mouse(bar.get_global_transform_with_canvas() * at)
+	for i in ZOOM_SETTLE_FRAMES:
+		await get_tree().process_frame
 
 
 ## Sets camera zoom to `target_z`; with `no_sit_zoom=1`, cancels CameraRig.SIT_ZOOM so Before/After sit shots match.
