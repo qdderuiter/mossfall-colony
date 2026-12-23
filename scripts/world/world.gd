@@ -97,6 +97,7 @@ var _weather_active: Array[String] = []
 var _comet_rewarded := -1  # start hour of the last comet whose crystals fell (saved)
 var _rain_hour := -1  # last whole game hour whose rain has been delivered; -1 = not looked yet
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
+var sky_drops := SkyDrops.new()  # what fell from the sky and is still there to collect (saved)
 var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
 var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the air (not saved: it falls again)
 var colony := Colony.new()
@@ -124,6 +125,7 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	colony.setup(self)
 	daily.setup(self)
 	letters.setup(self)
+	sky_drops.setup(self)
 	_build_water_collision()
 	terrain_view = prepared_view  # a Node3D: the 3D scene (main.gd) adds it
 	if terrain_view == null:
@@ -310,6 +312,7 @@ func remove_tree(cell: Vector2i) -> void:
 
 func _process(delta: float) -> void:
 	_track_fall(delta)
+	sky_drops.update(delta)
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
 		colony.update()
@@ -354,13 +357,18 @@ func _drop_pickups(item: String, count: int, base: Vector2) -> void:
 
 ## One item lying still on the ground at `at`.
 func _drop_pickup(item: String, at: Vector2) -> void:
+	pop_pickup(item, at).settle()
+
+
+## One item that pops out of the ground at `at`.
+func pop_pickup(item: String, at: Vector2) -> Pickup:
 	var p := preload("res://scripts/world/pickup.gd").new()
 	p.world = self
 	p.item_id = item
 	var parent := objects_parent if objects_parent else self
 	parent.add_child(p)
 	p.global_position = at
-	p.settle()
+	return p
 
 
 ## Tells the colony log when a weather event starts or ends, and tallies the ones that ended.
@@ -376,6 +384,9 @@ func _track_weather() -> void:
 				_drop_shower_meteor()
 			elif id == "comet":
 				_drop_comet_crystals()
+			if SkyEvents.FALLS.has(id):
+				var salt := int(Weather.event_start(Weather.world_seed, id, GameClock.absolute_hours()))
+				sky_drops.begin(id, salt, _colony_centre(), _meteor_fits)
 			if id in SkyEvents.IDS:
 				goal_event.emit(id + "_seen", 1)  # medal hook
 			weather_started.emit(id)
@@ -395,10 +406,14 @@ func _drop_comet_crystals() -> void:
 	if salt == _comet_rewarded:
 		return
 	_comet_rewarded = salt
-	var pod := find_building("crash_pod")
-	var centre := pod.cell if pod != null else gen.spawn_cell
-	for cell: Vector2i in SkyEvents.crystal_cells(gen.seed_value, salt, centre, _meteor_fits):
+	for cell: Vector2i in SkyEvents.crystal_cells(gen.seed_value, salt, _colony_centre(), _meteor_fits):
 		_drop_pickup(SkyEvents.COMET_ITEM, center_of(cell))
+
+
+## The cell sky events aim round: the crash pod.
+func _colony_centre() -> Vector2i:
+	var pod := find_building("crash_pod")
+	return pod.cell if pod != null else gen.spawn_cell
 
 
 ## Once per game hour, rain tops up everything that takes water. Not saved: a load starts at its own hour.
@@ -446,7 +461,8 @@ func snapshot() -> Dictionary:
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"drone_cargo": _drone_cargo_list(), "deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
-		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded},
+		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
+			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
@@ -493,10 +509,7 @@ func colony_identity() -> Dictionary:
 ## The spot and mineral follow from the world seed and `salt` (the event's start hour), so a run repeats.
 ## Returns the cell, or (-1, -1) when nothing fits.
 func spawn_meteor(salt: int) -> Vector2i:
-	var centre := gen.spawn_cell
-	var pod := find_building("crash_pod")
-	if pod != null:
-		centre = pod.cell
+	var centre := _colony_centre()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = gen.seed_value * 7919 + salt
 	var type: String = METEOR_TYPES[rng.randi() % METEOR_TYPES.size()]
@@ -542,7 +555,18 @@ func land_meteor() -> void:
 	_put_meteor(cell, meteor.type, Items.DEPOSITS[meteor.type].hits, meteor.jitter)
 	craters[cell] = meteor.salt
 	craters_changed.emit()
+	sky_drops.track_meteor(cell)
 	meteor_landed.emit(cell)
+
+
+## A meteor deposit nobody mined out in time falls to dust; its crater stays.
+func crumble_meteor(cell: Vector2i) -> void:
+	if not deposit_at(cell).get("meteor", false):
+		return
+	gen.deposits.erase(cell)
+	_erase_resource(cell)
+	terrain_view.update_deposit(cell)
+	deposit_depleted.emit(cell)
 
 
 func _track_fall(delta: float) -> void:
@@ -573,7 +597,7 @@ func _restore_craters(list: Array) -> void:
 
 func _meteor_fits(c: Vector2i) -> bool:
 	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c) \
-		and not forestry.saplings.has(c)
+		and not forestry.saplings.has(c) and not sky_drops.drops.has(c)
 
 
 ## Puts one meteor deposit on `c` (a big, rare one) and tells the views.
@@ -691,6 +715,7 @@ func restore(d: Dictionary) -> void:
 	for k: Variant in saved_dialog_seen:
 		weather_dialog_seen[str(k)] = true
 	_comet_rewarded = int(d.get("weather", {}).get("comet_reward", -1))  # older saves have none
+	sky_drops.from_save(d.get("weather", {}))  # older saves have none: their meteor deposits stay
 	_rain_hour = -1
 	_weather_active = Weather.active_now()  # a save made mid-storm resumes it without a second start
 	# A meteor in the air is not saved, so it falls again. Saves without the craters key had theirs land at once.
@@ -770,6 +795,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 			return "An animal is standing there"
 		if forestry.saplings.has(c):
 			return "A sapling grows there"
+		if sky_drops.blocks(c):
+			return SkyDrops.BLOCKED_HINT
 	if Buildings.is_unique(id) and find_building(id) != null:
 		return "Only one spire"
 	var limit := Buildings.max_of(id)
@@ -815,6 +842,8 @@ func upgrade_error(b: Building) -> String:
 			return "Clear the deposit first"
 		if forestry.saplings.has(c):
 			return "A sapling grows there"
+		if sky_drops.blocks(c):
+			return SkyDrops.BLOCKED_HINT
 		if fauna.animal_at(c) != null:
 			return "An animal is standing there"
 		var rect := Rect2(center_of(c) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)

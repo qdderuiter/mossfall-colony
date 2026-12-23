@@ -1,7 +1,7 @@
 class_name WorldEvents
 extends Node
 ## Online co-op (docs/plan-online-coop.md): the host sends what changes on the map (deposits, trees, saplings, plants,
-## finds, meteors) and on the ground (pickups), with the results of its own dice, so the client rolls none. A cell
+## finds, meteors, sky drops) and on the ground (pickups), with the results of its own dice, so the client rolls none. A cell
 ## travels as its whole new state, so what changed while a client was loading is sent once it has loaded.
 ## NetSession owns this node, at the same path on both sides.
 
@@ -18,6 +18,8 @@ var _growth := {}  # host: sapling cell -> game days of growth, as last noted
 var _since := 0.0  # host: seconds since the saplings were last looked at
 var _growth_due := false  # host: the watchers have yet to get the growth of the saplings
 var _fall := NO_CELL  # host: where the meteor in the air was last said to be heading
+var _sky_due := false  # host: the watchers have yet to get the current sky drops
+var _opened: Array[Vector2i] = []  # host: sky drops collected since the last message; the others that went ran out of time
 var _copies := {}  # client: the host's pickup id -> this side's Pickup
 @onready var _session := get_parent() as NetSession
 
@@ -43,6 +45,8 @@ func reset() -> void:
 		for noted: Signal in _cell_signals(_world):
 			noted.disconnect(_note)
 		_world.deposit_mined.disconnect(_note_hit)
+		_world.sky_drops.changed.disconnect(_note_sky)
+		_world.sky_drops.gone.disconnect(_note_sky_gone)
 	_world = null
 	_changed.clear()
 	_watchers.clear()
@@ -51,6 +55,8 @@ func reset() -> void:
 	_growth_due = false
 	_copies.clear()
 	_fall = NO_CELL
+	_sky_due = false
+	_opened.clear()
 
 
 func _process(delta: float) -> void:
@@ -60,6 +66,7 @@ func _process(delta: float) -> void:
 	_send_cells()
 	_send_drop_changes()
 	_send_fall_change()
+	_send_sky_change()
 
 
 # --- Messages -----------------------------------------------------------------
@@ -78,6 +85,7 @@ func watch() -> void:
 		rows[drop] = (instance_from_id(drop) as Pickup).to_stream()
 	drops.rpc_id(id, rows, [], _drops, true)
 	_send_fall(id)
+	sky.rpc_id(id, _world.sky_drops.to_save(), [] as Array[Vector2i])
 
 
 ## Host to client: cell -> World.cell_state().
@@ -128,6 +136,14 @@ func falling(cell: Vector2i, left: float) -> void:
 		(main.world as World).mirror_fall(cell, left)
 
 
+## Host to client: every sky drop there is (SkyDrops.to_save()) and the cells of those just collected.
+@rpc("authority", "call_remote", "reliable")
+func sky(rows: Array, opened: Array[Vector2i]) -> void:
+	var main := _session.followed_run()
+	if main != null:
+		(main.world as World).sky_drops.mirror(rows, opened)
+
+
 # --- Host ---------------------------------------------------------------------
 
 ## The signals that carry one cell: whatever they name has changed.
@@ -143,6 +159,8 @@ func _listen(world: World) -> void:
 	for noted: Signal in _cell_signals(world):
 		noted.connect(_note)
 	world.deposit_mined.connect(_note_hit)
+	world.sky_drops.changed.connect(_note_sky)
+	world.sky_drops.gone.connect(_note_sky_gone)
 
 
 func _note(cell: Vector2i) -> void:
@@ -152,6 +170,15 @@ func _note(cell: Vector2i) -> void:
 
 func _note_hit(cell: Vector2i, _item: String) -> void:
 	_note(cell)
+
+
+func _note_sky() -> void:
+	_sky_due = true
+
+
+func _note_sky_gone(_kind: String, cell: Vector2i, opened: bool) -> void:
+	if opened:
+		_opened.append(cell)
 
 
 ## Saplings grow between their stage changes, which no signal reports. A stopped clock has nothing left to wait for,
@@ -225,6 +252,15 @@ func _send_fall(peer: int) -> void:
 	var fall := _world.falling_meteor()
 	var left: float = 0.0 if fall.is_empty() else (1.0 - float(fall.progress)) * World.METEOR_FALL_SECONDS
 	falling.rpc_id(peer, fall.get("cell", NO_CELL), left)
+
+
+func _send_sky_change() -> void:
+	if not _sky_due:
+		return
+	_sky_due = false
+	for peer in _watchers:
+		sky.rpc_id(peer, _world.sky_drops.to_save(), _opened)
+	_opened.clear()
 
 
 func _forget(peer: int) -> void:
