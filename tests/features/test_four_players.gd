@@ -8,6 +8,7 @@ const DRIVE_FRAMES := 40
 const NEAR_PX := 4.0
 const TRADE_HOUR := 10.0
 const TRADE_DAY := 2
+const AWAY := Vector2i(20, 0)  # where the host stands while the others join
 
 
 func _run_tests() -> bool:
@@ -54,6 +55,8 @@ func _test_four() -> void:
 	var main := await _colony_run()
 	var world: World = main.world
 	var session := NetSession.of(get_tree())
+	var pod := world.find_building("crash_pod")
+	main.coop.player(1).global_position = world.center_of(pod.cell + AWAY)
 	var joined := session.host_run(main, 0, LOOPBACK) == OK
 	for i in range(1, CLIENTS + 1):
 		joined = joined and await _join_as(i)
@@ -66,7 +69,9 @@ func _test_four() -> void:
 	var cells := {}
 	for p: Player in main.coop.players():
 		cells[world.cell_of(p.global_position)] = true
-	check(cells.size() == 4, "everyone stands on a cell of their own by the pod")
+	var by_pod: bool = main.coop.players().slice(1).all(func(p: Player) -> bool:
+		return Vector2(world.cell_of(p.global_position) - pod.cell).length() <= Coop.SPAWN_CELLS)
+	check(cells.size() == 4 and by_pod, "a new player online appears by the pod, on a cell of their own, wherever the host is")
 	for i in range(1, CLIENTS + 1):
 		var seats := await _seats_of(i)
 		var apart := await _apart(main, i)

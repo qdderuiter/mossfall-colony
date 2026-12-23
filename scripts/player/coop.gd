@@ -10,7 +10,7 @@ signal left(index: int)
 
 const MAX_PLAYERS := 4  # in one run; more than LOCAL_PLAYERS only online
 const LOCAL_PLAYERS := 2  # on one shared screen; split screen is #521
-const SPAWN_CELLS := 3.0  # a joining player appears within this many cells of player 1
+const SPAWN_CELLS := 3.0  # a joining player appears within this many cells of player 1, a new one online of the pod
 const LEAVE_HOLD := 1.5  # seconds the leave button (cancel key or pad Back) is held to leave
 const TOAST_SECONDS := 4.0
 const NUDGE_RATE := 10.0  # 1/s: a player past the camera's reach is pulled back over about 0.1 s
@@ -514,11 +514,13 @@ func _spawn(index: int, saved: Dictionary) -> void:
 		p.from_save(saved)
 	var host := player(1)
 	if host != null:
+		var pod: Building = main.world.find_building(POD_ID) if p.remote and saved.is_empty() else null
+		var near: Vector2i = pod.cell if pod != null else main.world.cell_of(host.global_position)
 		var taken: Array[Vector2i] = []
 		for other in players():
 			if other != p:
 				taken.append(main.world.cell_of(other.global_position))
-		p.global_position = main.world.center_of(spawn_cell(main.world, main.world.cell_of(host.global_position), taken))
+		p.global_position = main.world.center_of(spawn_cell(main.world, near, taken))
 	_sync_camera()
 	if main.camera != null:
 		(main.camera as CameraRig).snap_to_target()
