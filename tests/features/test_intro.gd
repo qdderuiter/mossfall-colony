@@ -148,6 +148,8 @@ func _test_handoff(intro: IntroCinematic) -> void:
 		same = same and _matches(get_viewport().get_camera_3d(), rig) and _picture_is_clear(intro)
 		intro.skip()
 	check(same, "intro: the last frame has the CameraRig's place, angle and size at zoom 1.25 and 2.0, with nothing over it (#313)")
+	# Seeking to the end can leave skip() nothing to stop, and later areas need the keys (GameSession.typing).
+	(intro.get_node("Shots/shot_05_aftermath/Set") as AftermathSet).hand_over()
 	main.free()
 
 
