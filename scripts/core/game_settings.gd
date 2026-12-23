@@ -30,6 +30,7 @@ const RESOLUTIONS: Array[Vector2i] = [
 	Vector2i(1920, 1080),
 	Vector2i(2560, 1440),
 	Vector2i(3840, 2160),
+	Vector2i(5120, 2160),  # 5K ultrawide
 ]
 const UI_SCALE_MIN := 0.8
 const UI_SCALE_MAX := 1.5
@@ -114,7 +115,7 @@ const GRAPHICS_PRESETS: Dictionary = {
 		"shadow_filter_quality": RenderingServer.SHADOW_QUALITY_SOFT_HIGH,
 		"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
 		"msaa_3d": Viewport.MSAA_8X,
-		"screen_space_aa": Viewport.SCREEN_SPACE_AA_FXAA,
+		"screen_space_aa": Viewport.SCREEN_SPACE_AA_SMAA,
 		"use_taa": false,
 		"render_scale": 1.0,
 		"scaling_3d_mode": Viewport.SCALING_3D_MODE_BILINEAR,
@@ -490,6 +491,8 @@ static func load_and_apply() -> void:
 		scatter_density = clampf(float(cfg.get_value("graphics", "scatter_density", scatter_density)), DENSITY_MIN, DENSITY_MAX)
 		particle_density = clampf(float(cfg.get_value("graphics", "particle_density", particle_density)), DENSITY_MIN, DENSITY_MAX)
 		fps_cap = maxi(0, int(cfg.get_value("graphics", "fps_cap", fps_cap)))
+		# a named preset means today's values for it, not the ones saved when it was picked
+		apply_graphics_preset(graphics_preset, false, false)
 		_load_key_bindings(cfg)
 	apply()
 
