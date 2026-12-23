@@ -68,6 +68,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z | same |
 | Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) | same |
 | Footprints, walk dust and bending grass on / off | Settings -> Gameplay (`FOOTPRINTS`) | same |
+| Slight camera nudge on every mining hit on / off | Settings -> Gameplay (`MINING CAMERA NUDGE`) | same |
 | Open or close the colony log (goals, hints, rewards and the 33-medal shelf; the next goal shows top left) | L, or gamepad 1 d-pad left | same (player 1's log) |
 | Mailbox beside the crash pod (a postcard from orbit arrives every few days; its red flag is up while mail is unread): face it and use to read; arrows step between postcards, use claims the enclosed parcel, build or demolish closes. The colony log has a Letters tab to reread them | Space or E, arrows, Space or E, B or X | Enter, arrows, Enter, B or X |
 | Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse | same |
@@ -207,6 +208,9 @@ Every deposit except a tree is **poor**, **normal** or **rich** (about 25 / 55 /
 world seed): a drill on it works at 0.5x, 1x or 2x. Vein zones have their own purity, which the vein
 extractor uses. Rich finds are commoner in the highlands and in veins, and iron near the crash pod is
 never poor. The name tag, zone tag and building card show it. Saves from before purity stay normal.
+
+About 1 in 20 rocks and ores is a **sparkling vein**, also fixed by the world seed: every hit by hand drops 2
+items instead of 1. A drill on it gets no bonus.
 
 **Drill tiers:** face a drill and press Q. **Mk2** (2 circuits, 1 frame) mines 50% faster and draws 4
 power; **Mk3** (4 circuits, 2 frames, 1 power cell) mines twice as fast as a Drill and draws 6. The

@@ -183,7 +183,7 @@ static func mismatch(mine: Dictionary, theirs: Dictionary) -> String:
 
 ## Short fingerprint of a freshly generated map, e.g. "9f3a01c4". Not a security check: it catches generators that differ.
 static func map_hash(gen: WorldGen) -> String:
-	return "%08x" % hash(var_to_bytes([gen.regions, gen.deposits, gen.purity, gen.zone_id, gen.zones]))
+	return "%08x" % hash(var_to_bytes([gen.regions, gen.deposits, gen.purity, gen.rare_veins, gen.zone_id, gen.zones]))
 
 
 ## The save in a packed snapshot, or {} when it is too big, damaged or misses something the load needs. It comes from another

@@ -2,7 +2,7 @@ extends Node
 ## Saves a screenshot of the game after a few seconds. Needs a display (not --headless):
 ##   godot --path . res://tests/screenshot.tscn -- out=/tmp/shot.png seed=42 zoom=1.25
 ## Optional: char=<preset id> to play as that colonist, walk=<left|right|up|down>,
-## mine=<left|right|up|down> to swing at the nearest deposit from that side.
+## mine=<left|right|up|down> to swing at the nearest deposit from that side; with at=<x>,<y> from that cell instead.
 ## photo=<filter index> enters photo mode (dof=0, photo_tilt=, photo_yaw=, photo_roll= adjust the view); with photo_save=1
 ## `out` gets the picture photo mode saves, one per filter for photo=0,1,2,3.
 ## help=1 opens the H help panel. pause=1 opens the pause menu (Esc).
@@ -1521,7 +1521,8 @@ func _stand_by_deposit(main: Node, side: String) -> void:
 		if world.gen.is_walkable(stand) and not world.gen.deposits.has(stand) and dist < best_d:
 			best_d = dist
 			best = c
-	p.global_position = world.center_of(best - d)
+	if not args.has("at"):  # at= has already put the player beside a chosen deposit
+		p.global_position = world.center_of(best - d)
 	p.facing = Vector2(d)
 
 

@@ -54,6 +54,7 @@ var _posted_day := 0
 func setup(p_world: World) -> void:
 	world = p_world
 	world.deposit_mined.connect(func(_cell: Vector2i, item: String) -> void: _count("collect", item, 1))
+	world.vein_bonus.connect(func(_cell: Vector2i, item: String, n: int) -> void: _count("collect", item, n))
 	world.item_made.connect(func(item: String, n: int) -> void: _count("make", item, n))
 	world.goal_event.connect(func(event: String, n: int) -> void: _count("event", event, n))
 
