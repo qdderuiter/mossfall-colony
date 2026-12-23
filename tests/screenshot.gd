@@ -602,6 +602,7 @@ func _demo_forestry(main: Node) -> void:
 
 ## gear=<tier> dresses every player in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
 ## a spare piece of gear in it. Both work on a revision without gear, for before/after shots.
+## spares=1 (with bag=1) puts every upgrade item in the first inventory slots.
 func _demo_gear(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	if args.has("gear") and p.has_method("wear"):
@@ -615,6 +616,12 @@ func _demo_gear(main: Node) -> void:
 		items.insert(1, "boots_2")
 	for i in mini(items.size() * 2, p.inventory.slots.size() - 2):
 		p.inventory.slots[i] = {"id": items[i % items.size()], "count": 1 if items[i % items.size()] == "boots_2" else 50 - i * 2}
+	if args.get("spares", "0") == "1":
+		var spare := 0
+		for slot: String in Gear.GEAR:
+			for tier in range(1, Gear.max_tier(slot) + 1):
+				p.inventory.slots[spare] = {"id": Gear.row(slot, tier).item, "count": 1}
+				spare += 1
 	p.inventory.changed.emit()
 	for item: String in Items.ITEMS:  # every recipe shows in an open machine panel
 		main.world.note_item(item)
