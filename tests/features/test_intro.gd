@@ -154,9 +154,9 @@ func _picture_is_clear(intro: IntroCinematic) -> bool:
 		if not is_zero_approx(film.get_shader_parameter(effect)):
 			return false
 	for burst: Burst in intro.get_node("Shots/shot_05_aftermath/Set/Bursts").get_children():
-		for i in burst.multimesh.instance_count:
-			if not burst.multimesh.get_instance_transform(i).basis.x.is_zero_approx():
-				return false
+		# The headless renderer keeps no instance transforms, so go by the moment the last bit dies.
+		if burst.life <= 0.0 or burst.starts + burst.lasts + burst.life > intro.length():
+			return false
 	var body := get_tree().root.find_child("Colonist1", true, false).get_node("footprint") as Node3D
 	return body.is_visible_in_tree() and body.transform.is_equal_approx(Transform3D.IDENTITY)
 
