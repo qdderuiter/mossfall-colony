@@ -10,6 +10,7 @@ extends RefCounted
 ## Never storage -> storage except to fill a request, never back to the source.
 ## A Mk2 hub (DroneHub.auto_restocks) also shares scarce inputs out: it asks for `Machine.restock_target` instead of
 ## a machine's own `wants`, serves the machine with the fewest batches first and draws low priority storage down first.
+## Trucks between two depots (see Truck) load by the same requests, priorities, filters and claims (`find_load`).
 ## Without drones, producers also push into edge-adjacent buildings (`push_adjacent`).
 
 const RANK_PENALTY := 100000.0  # px added per storage rank (silo before crate); a matching filter beats any rank
@@ -350,6 +351,52 @@ func find_haul(world: World, center: Vector2i, reach: int, carry: int, from: Bui
 			if dest != null and dest != s and dest.accepts_delivery(item):
 				best = {"source": s, "dest": dest, "item": item, "count": count}
 	return _reserve(best) if not best.is_empty() else {}
+
+
+## What a truck with room for `stacks` should take from the depot `from` to the depot `to`, item -> count, nothing
+## claimed yet. First what a request of `to` still misses, counting what drones already bring; then what `to` ranks above
+## `from` for: a higher priority, or at the same priority a filter that names the item. Equal depots trade nothing, so
+## no item goes back and forth. It never takes more than `to` has room for.
+func find_load(from: Building, to: Building, stacks: int) -> Dictionary:
+	var room := Inventory.new(to.storage.slots.size())
+	room.from_save(to.storage.to_save())
+	for item: String in _in.get(to, {}):
+		room.add(item, _reserved(_in, to, item))
+	var bed := Inventory.new(stacks)
+	var offer := from.output_counts()
+	var items: Array = offer.keys()
+	items.sort()
+	var asked := to.request_wants()
+	var out := {}
+	for item: String in items:
+		_add_to_load(out, item, mini(_surplus(from, item, offer), asked.get(item, 0) - _reserved(_in, to, item)), bed, room)
+	for item: String in items:
+		if to.accepts_delivery(item) and _outranks(to, from, item):
+			_add_to_load(out, item, _surplus(from, item, offer) - out.get(item, 0), bed, room)
+	return out
+
+
+## Adds up to `count` of `item` to the load `out`, as far as both the truck `bed` and the `room` at the depot hold it.
+static func _add_to_load(out: Dictionary, item: String, count: int, bed: Inventory, room: Inventory) -> void:
+	if count <= 0:
+		return
+	var aboard := count - bed.add(item, count)
+	var too_many := room.add(item, aboard)
+	bed.remove(item, too_many)
+	if aboard > too_many:
+		out[item] = out.get(item, 0) + aboard - too_many
+
+
+## Is `item` better kept in `a` than in `b`? The order of `_score`: priority first, then a matching filter.
+static func _outranks(a: Building, b: Building, item: String) -> bool:
+	if a.delivery_priority() != b.delivery_priority():
+		return a.delivery_priority() > b.delivery_priority()
+	return a.prefers_item(item) and not b.prefers_item(item)
+
+
+## Claims the delivery of `count` of `item` that is on its way to `dest`; `release_dest` drops it.
+func claim_dest(dest: Building, item: String, count: int) -> void:
+	_add(_in, dest, item, count)
 
 
 ## Where to put down `count` of `item` already in a hauler's hands, claimed: {source: home, dest, item, count} or {}.

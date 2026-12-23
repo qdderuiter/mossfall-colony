@@ -6,6 +6,7 @@ const NET_CLIENT := preload("res://tests/net_client.gd")
 const TYPICAL := {"drill": 5, "shore_pump": 1, "smelter": 3, "refinery": 1, "fabricator": 1, "drone_hub": 3, "solar": 8,
 	"battery": 4, "burner_gen": 1, "crate": 4, "silo": 1, "habitat": 3, "grow_dome": 1, "wind_turbine": 1}
 const PANTRY := 10
+const TRUCK_BLOCK := Vector2i(18, 3)  # open ground for two depots over a road that takes the truck about 4 s
 const MOVERS := 19  # 2 players, 9 drones, 6 settlers, 2 animals
 const DRONES := 9  # three hubs of three
 const MAX_BYTES_PER_SECOND := 2500.0
@@ -73,6 +74,7 @@ func _test_mover_stream() -> void:
 		"at %.1f Hz, %d movers cost %.2f kB/s of payload (at most 2.5) and settle within %.2f px (at most 1)" % [hz, theirs.get("at", {}).size(), rate / 1000.0, worst])
 
 	# A hub built and one removed (the first, so every later drone moves up the list), a settler gone, another arriving.
+	var truck := _truck_route(world)  # with a loaded truck that drives off meanwhile
 	var old_hub := world.find_building("drone_hub") as DroneHub
 	var new_cell := _spot_near(world, "drone_hub", old_hub.cell)
 	world.place_building("drone_hub", new_cell)
@@ -90,6 +92,7 @@ func _test_mover_stream() -> void:
 	var mine := NET_CLIENT.Movers.of(main)
 	var arrived: bool = visitor != null and theirs.get("visitor") == visitor.settler_name
 	var changed_worst := _worst(mine, theirs)
+	var truck_drove := truck.moving or not truck.parked
 	var drawn: bool = theirs.get("drone_models") == DRONES and not theirs.get("at", {}).has("settler " + gone_name)
 	world.colony.accept_visitor()
 	await _play(main, CHANGED)
@@ -99,6 +102,9 @@ func _test_mover_stream() -> void:
 	check(arrived and drawn and moved_in and theirs.get("drone_models") == DRONES and maxf(changed_worst, housed_worst) <= MAX_ERROR_PX,
 		"a settler, two buddy bots and a new hub's drones appear, a removed hub's drones and settler disappear (arrived %s, moved in %s, worst %.2f, %.2f px)"
 		% [arrived, moved_in, changed_worst, housed_worst])
+
+	check(truck_drove and mine.at.has("truck %s" % HaulRoutes.home_of(truck)) and changed_worst <= MAX_ERROR_PX,
+		"a haul truck of depots built after joining drives on the client too, within %.2f px" % changed_worst)
 
 	stream.loss = LOSS
 	await _play(main, LOSSY)
@@ -110,6 +116,20 @@ func _test_mover_stream() -> void:
 
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real stream
+
+
+## Two depots joined by a road with ore to haul; returns their truck.
+func _truck_route(world: World) -> Truck:
+	var at := _find_block(world, world.gen.spawn_cell, TRUCK_BLOCK.x, TRUCK_BLOCK.y)
+	for x in TRUCK_BLOCK.x:
+		world.roads.lay(at + Vector2i(x, 2))
+	var from := world.place_building("depot", at)
+	from.storage.add("iron_ore", Inventory.STACK_MAX)
+	world.place_building("depot", at + Vector2i(TRUCK_BLOCK.x - 2, 0)).request = {"item": "iron_ore", "count": Inventory.STACK_MAX}
+	world.haul.update(0.0)
+	var truck: Truck = world.haul.trucks()[0]
+	truck.wait = 0.0  # loads and leaves at once
+	return truck
 
 
 ## A seed 42 run with the typical colony, at ten in the morning.

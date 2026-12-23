@@ -623,7 +623,7 @@ static func model_bounds(id: String, rot := 0) -> AABB:
 	if not _model_bounds.has(key):
 		var def := Buildings.def(id)
 		var path: String = def.get("model", "")
-		var box := AABB()
+		var box: AABB = def.get("stopgap_bounds", AABB())
 		if path != "":
 			var model := ModelLoader.instance(path)
 			var first := true

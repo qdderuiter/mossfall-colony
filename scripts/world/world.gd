@@ -115,6 +115,7 @@ var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect
 var poi := Poi.new()  # wrecks, ruins and the grotto (saved as the seen and opened flags)
 var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var roads := Roads.new()  # road cells (saved)
+var haul := HaulRoutes.new()  # depot pairs and their trucks (saved)
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
 var letters := Letters.new()  # daily orbital postcards and gift claims (saved with the snapshot)
@@ -133,6 +134,7 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	gen = p_gen
 	Weather.world_seed = gen.seed_value
 	roads.setup(self)
+	haul.setup(self)
 	colony.setup(self)
 	daily.setup(self)
 	letters.setup(self)
@@ -357,6 +359,7 @@ func _process(delta: float) -> void:
 	sky_drops.update(delta)
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
+		haul.update(GameClock.scaled(delta))
 		_see_sites()
 		colony.update()
 		forage.update()
@@ -513,7 +516,7 @@ func snapshot() -> Dictionary:
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "trucks": haul.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
@@ -747,6 +750,7 @@ func restore(d: Dictionary) -> void:
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
 	_restore_drone_cargo(d.get("drone_cargo", []))
+	haul.from_save(d.get("trucks", []))  # older saves have none
 	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
 	daily.from_save(d.get("daily", {}))  # older saves have none
 	daily.place_board()  # older saves have no board either

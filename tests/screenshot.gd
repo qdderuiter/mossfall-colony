@@ -38,6 +38,8 @@ extends Node
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
 ## rover=1 (with demo=1) parks a rover by the player; rover=drive puts the player in it. A revision without the rover ignores it.
 ## roads=1 (with demo=1) lays roads through the demo base: a long run, a crossing, a tee, corners, ends and a 2x2 patch.
+## depots=1 (with demo=1) puts two depots on open ground near the demo base, joined by a road with a loaded truck on it, and
+## stands the player beside them (depots=blocked takes a road cell out); a revision without the building shows only the road.
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## buddy=1 gives the player the buddy bot; on a revision without it this adds nothing.
 ## hart=graze|flee|rest stands the player near a Luminant Hart, paused, with the Hart in that state (which=<n> picks one).
@@ -122,6 +124,11 @@ const PASTE_DEMO_STAND := Vector2i(-1, 4)  # cells from where the player copied 
 const PASTE_DEMO_BAG := {"regolith": 40, "iron_plate": 14, "iron_ore": 10}
 const ROAD_DEMO: Array[Rect2i] = [Rect2i(-8, 3, 15, 1), Rect2i(-5, 0, 1, 7), Rect2i(-5, 6, 5, 1),
 	Rect2i(1, 3, 1, 3), Rect2i(6, 0, 1, 4), Rect2i(-8, 4, 2, 2)]
+const DEPOT_DEMO_BLOCK := Vector2i(11, 6)  # open cells the depots=1 route needs
+const DEPOT_DEMO_FAR := 9  # cells from the first depot to the second
+const DEPOT_DEMO_ROW := 3  # the road's line in the block, one below the depots' feet
+const DEPOT_DEMO_STOCK := {"iron_ore": 200, "coal": 60}
+const DEPOT_DEMO_DRIVE := 3.4  # game seconds of hauling before the shot: loaded and on the way
 const BEACON_OFFSETS: Array[Vector2i] = [Vector2i(-4, 1), Vector2i(1, -2)]  # cells from the demo drill
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
 const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
@@ -1107,6 +1114,41 @@ func _demo_roads(world: World, from: Vector2i) -> void:
 					world.roads.lay(cell)
 
 
+## Two depots, a bent road between them and the truck on it (#198). Returns the cell for the player to stand on.
+func _demo_depots(world: World, near: Vector2i) -> Vector2i:
+	var at := _open_block_near(world, near, DEPOT_DEMO_BLOCK)
+	for x in range(0, DEPOT_DEMO_BLOCK.x):
+		world.roads.lay(at + Vector2i(x, DEPOT_DEMO_ROW))
+	for x: int in [0, DEPOT_DEMO_BLOCK.x - 1]:
+		world.roads.lay(at + Vector2i(x, DEPOT_DEMO_ROW - 1))
+	if Buildings.DEFS.has("depot"):
+		var from := world.place_building("depot", at)
+		var to := world.place_building("depot", at + Vector2i(DEPOT_DEMO_FAR, 0))
+		for item: String in DEPOT_DEMO_STOCK:
+			from.storage.add(item, DEPOT_DEMO_STOCK[item])
+		to.request = {"item": "iron_ore", "count": 100}
+		var haul: Object = world.get("haul")
+		haul.call("update", DEPOT_DEMO_DRIVE - 1.0)
+		haul.call("update", 1.0)
+		if args.depots == "blocked":
+			world.roads.lift(at + Vector2i(DEPOT_DEMO_BLOCK.x - 3, DEPOT_DEMO_ROW))
+	return at + Vector2i(DEPOT_DEMO_BLOCK.x / 2, DEPOT_DEMO_ROW + 1)
+
+
+## The first top-left cell round `near` with `size` cells free to build on.
+func _open_block_near(world: World, near: Vector2i, size: Vector2i) -> Vector2i:
+	for r in range(3, 40):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var at := near + Vector2i(dx, dy)
+				var cells := range(size.x * size.y).map(func(i: int) -> Vector2i: return at + Vector2i(i % size.x, i / size.x))
+				if cells.all(func(c: Vector2i) -> bool: return world.placement_error("crate", c) == ""):
+					return at
+	return near
+
+
 func _demo_base(main: Node) -> void:
 	var world: World = main.world
 	var spawn := world.gen.spawn_cell
@@ -1151,6 +1193,8 @@ func _demo_base(main: Node) -> void:
 		_demo_roads(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.has("depots"):
+		p.global_position = world.center_of(_demo_depots(world, iron))
 	if args.get("write", "0") == "1":
 		for b: Building in world.buildings.values():
 			if b is SignPost:

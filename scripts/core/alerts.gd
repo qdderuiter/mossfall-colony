@@ -18,6 +18,8 @@ const ALERTS := {
 		"check": "machine_idle", "cooldown": 1.0, "glyph": "M"},
 	"storage_full": {"short": "Storage full", "text_one": "A crate or silo is full", "text": "%d crates or silos full", "severity": "warn",
 		"check": "storage_full", "cooldown": 0.0, "glyph": "S"},
+	"route_blocked": {"short": "Truck route blocked", "text_one": "A truck route is blocked", "text": "%d truck routes blocked", "severity": "warn",
+		"check": "route_blocked", "cooldown": 0.0, "glyph": "T"},
 	"pantry_empty": {"short": "Pantry empty", "text_one": "A pantry is empty", "text": "%d pantries empty", "severity": "warn",
 		"check": "pantry_empty", "cooldown": 0.0, "glyph": "P"},
 	"battery_empty": {"short": "Battery empty", "text_one": "The battery is empty at dusk", "text": "%d batteries empty at dusk", "severity": "warn",
@@ -112,6 +114,8 @@ static func _matches(check: String, b: Building, world: World) -> bool:
 			return b is Machine and b.recipe != "" and not b.has_inputs()
 		"storage_full":
 			return b.is_storage() and not b is Machine and _is_full(b.storage)
+		"route_blocked":
+			return b is Depot and world.haul.is_home(b as Depot) and world.haul.is_blocked(b as Depot)
 		"pantry_empty":
 			return b is Habitat and not b.residents.is_empty() and b.pantry <= 0
 		"battery_empty":
