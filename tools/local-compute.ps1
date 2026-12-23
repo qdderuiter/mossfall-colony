@@ -28,7 +28,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $MaxShare = 0.80                        # hard 80% ceiling on owner's PC (owner, 2026-12-13)
-$MinThreads = 2                         # healthy floor so jobs make progress
+$MinThreads = 4                         # healthy floor so jobs make progress
 $ReserveRamBytes = [int64](3.5GB)       # keep >= 3.5 GB free for OS/IDE/browser
 $EmergencyFreeRamBytes = [int64](1.5GB) # kill job if system free RAM drops below 1.5 GB
 $MinRamCapBytes = [int64](2.0GB)
@@ -315,6 +315,25 @@ function Resolve-Tool([string]$name) {
     throw "Cannot find '$name'. Set BLENDER_EXE or GODOT_EXE, or pass a full path."
 }
 
+# Godot's *_console.exe only launches the real engine as a child, which keeps its own affinity and priority.
+function Get-JobTree([int]$rootId) {
+    $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$rootId" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.ProcessId })
+    $tree = @($rootId)
+    foreach ($id in $children) { $tree += Get-JobTree $id }
+    return $tree
+}
+
+function Set-JobScheduling([int[]]$processIds, [IntPtr]$affinity, [string]$priority) {
+    foreach ($id in $processIds) {
+        $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if (-not $p) { continue }
+        try {
+            $p.PriorityClass = $priority
+            $p.ProcessorAffinity = $affinity
+        } catch { }  # it exited between the lookup and the change
+    }
+}
+
 function Invoke-ManagedProcess(
     [string]$exePath,
     [string]$stepArgs,
@@ -423,10 +442,11 @@ function Invoke-ManagedProcess(
             $lastScaleCheck = $runTime.Elapsed.TotalMilliseconds
             $live = Get-DynamicBudget
             $targetThreads = Get-LaneThreadTarget $resolvedLane $live
+            $tree = @(Get-JobTree $proc.Id)
+            # Every check, not only on a change: a child that started since the last one has the old values.
+            Set-JobScheduling $tree (Get-AffinityMask $slotName $targetThreads $Logical) (Get-JobPriority $resolvedLane $live.CpuBusyPct)
             if ($targetThreads -ne $currentThreads -and -not $proc.HasExited) {
                 try {
-                    $proc.ProcessorAffinity = Get-AffinityMask $slotName $targetThreads $Logical
-                    $proc.PriorityClass = Get-JobPriority $resolvedLane $live.CpuBusyPct
                     Write-Host "Scaled '$stepLabel' [$slotName] threads: $currentThreads -> $targetThreads/$Logical (CPU $($live.CpuBusyPct)% busy, Free RAM $($live.FreeRamGB) GB)."
                     $currentThreads = $targetThreads
                     Write-SlotState $slotName @{
@@ -446,7 +466,6 @@ function Invoke-ManagedProcess(
                 } catch { }
             }
 
-            $tree = @($proc.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id)" -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessId })
             $ws = [int64]0
             foreach ($id in $tree) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p) { $ws += $p.WorkingSet64 } }
             if ($ws -gt $live.RamCapBytes -or $live.FreeRamBytes -lt $EmergencyFreeRamBytes) {
