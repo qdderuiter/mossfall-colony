@@ -12,6 +12,10 @@ const MAX_QUEUE := 3  # max queued recipes (#224)
 const QUEUE_COUNT_MIN := 1
 const QUEUE_COUNT_MAX := 99
 const QUEUE_STARVE_SECONDS := 10.0  # move to next queued recipe if input missing this long
+const TURN_FRAMES := 4  # a machine works once in this many frames, on all the time since its last turn
+const WAIT_MAX := 0.1  # real seconds; when frames are slow a machine works before its turn, so its steps stay short
+
+static var _set_up := 0  # machines so far, to spread their turns evenly over the frames
 
 var recipe := ""
 var inputs := {}  # item -> count waiting in the buffer
@@ -22,10 +26,14 @@ var _starve_timer := 0.0
 var _queue_stopped := false
 var crystal := ""  # the one tuning crystal slotted here (#243); "" when empty
 var auto_restock := true  # a Mk2 drone hub in range may bring inputs (#617); Q toggles it
+var _frame := 0  # counts up to TURN_FRAMES, then it is this machine's turn
+var _waited := 0.0  # real seconds since its last turn
 var _rng := RandomNumberGenerator.new()  # rolls the violet crystal's bonus; tests pin it with seed_rng
 
 
 func _on_setup() -> void:
+	_frame = _set_up % TURN_FRAMES
+	_set_up += 1
 	storage = Inventory.new(OUTPUT_SLOTS)
 	_rng.randomize()
 	var list := Recipes.for_machine(machine_type())
@@ -234,6 +242,17 @@ func status() -> String:
 	if world and power_ratio() < 0.99:
 		return "Low power"
 	return ""
+
+
+## A big colony runs hundreds of machines, so they take turns instead of all working in every frame.
+func _process(delta: float) -> void:
+	_waited += delta
+	_frame = (_frame + 1) % TURN_FRAMES
+	if _frame != 0 and _waited < WAIT_MAX:
+		return
+	var since_last_turn := _waited
+	_waited = 0.0
+	super(since_last_turn)
 
 
 func _tick(dt: float) -> void:
