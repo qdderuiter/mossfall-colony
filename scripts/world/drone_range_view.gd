@@ -8,7 +8,7 @@ const REACHED_A := 0.16  # tint strength on a building inside some hub's range
 
 var _world: World
 var _terrain: TerrainView
-var _models: Dictionary  # Building -> Node3D, owned by StopgapViews
+var _models: Dictionary  # Building -> Node3D, owned by BuildingView
 var _hub_mat := _tint()
 var _reached_mat := _tint()
 var _dirty := true  # buildings changed since the last paint

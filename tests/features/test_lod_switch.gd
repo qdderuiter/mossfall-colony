@@ -91,28 +91,28 @@ func _test_machine(main: Node) -> void:
 		return
 	var b := world.place_building("refinery", spot)
 	views.set_view(BIG_PX_PER_M, Vector3.FORWARD)
-	var near_model: Node3D = views._buildings[b]
+	var near_model: Node3D = views.buildings._buildings[b]
 	var lamps := _names(near_model.find_children("lamp_*", "Node3D", true, false))
-	var glows := _entry_names(views._glows.get(b, []))
-	var spinners := _entry_names(views._spinners.get(b, []))
-	var steam_state: Array = views._steams.get(b, [])
+	var glows := _entry_names(views.buildings._glows.get(b, []))
+	var spinners := _entry_names(views.buildings._spinners.get(b, []))
+	var steam_state: Array = views.buildings._steams.get(b, [])
 	check(not glows.is_empty() and not spinners.is_empty() and not lamps.is_empty(), "the near refinery has glows, spinners and lamps to carry")
-	check(not views.is_far_building(b), "a machine close up uses its near model")
+	check(not views.buildings.is_far_building(b), "a machine close up uses its near model")
 	views.set_view(TINY_PX_PER_M, Vector3.FORWARD)
-	var far_model: Node3D = views._buildings[b]
-	check(views.is_far_building(b) and far_model != near_model and far_model.name == near_model.name, "a distant machine swaps to the far model")
+	var far_model: Node3D = views.buildings._buildings[b]
+	check(views.buildings.is_far_building(b) and far_model != near_model and far_model.name == near_model.name, "a distant machine swaps to the far model")
 	check(_names(far_model.find_children("lamp_*", "Node3D", true, false)) == lamps, "the far model has the same lamp_ nodes")
-	check(_entry_names(views._glows.get(b, [])) == glows, "the far model has the same emit_ materials")
-	check(_entry_names(views._spinners.get(b, [])) == spinners, "the far model has the same anim_ nodes")
-	check(views._steams.get(b, []) == steam_state, "steam state survives the swap")
+	check(_entry_names(views.buildings._glows.get(b, [])) == glows, "the far model has the same emit_ materials")
+	check(_entry_names(views.buildings._spinners.get(b, [])) == spinners, "the far model has the same anim_ nodes")
+	check(views.buildings._steams.get(b, []) == steam_state, "steam state survives the swap")
 	check(far_model.transform.is_equal_approx(near_model.transform), "the far model stands where the near one did")
-	var gap_ppm := lerpf(225.0, 250.0, GAP_FRACTION) / Space.screen_px(views._building_lods[b].size, far_model.basis, 1.0, Vector3.FORWARD)
+	var gap_ppm := lerpf(225.0, 250.0, GAP_FRACTION) / Space.screen_px(views.buildings._building_lods[b].size, far_model.basis, 1.0, Vector3.FORWARD)
 	views.set_view(gap_ppm, Vector3.FORWARD)
-	check(views.is_far_building(b), "inside the gap a far machine stays far")
-	views._ranges._dirty = false
+	check(views.buildings.is_far_building(b), "inside the gap a far machine stays far")
+	views.buildings._ranges._dirty = false
 	views.set_view(BIG_PX_PER_M, Vector3.FORWARD)
-	check(not views.is_far_building(b), "a machine zoomed in gets its near model back")
-	check(views._ranges._dirty, "a tier swap makes the drone range view repaint the new node")
+	check(not views.buildings.is_far_building(b), "a machine zoomed in gets its near model back")
+	check(views.buildings._ranges._dirty, "a tier swap makes the drone range view repaint the new node")
 	await get_tree().process_frame
 
 

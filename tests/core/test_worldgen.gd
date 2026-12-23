@@ -199,7 +199,7 @@ func _test_building_data() -> void:
 		var cat := Buildings.category_of(id)
 		all_ok = all_ok and cat in Buildings.CATEGORIES and Buildings.CATEGORY_NAMES.has(cat)
 		var model: String = Buildings.DEFS[id].get("model", "")
-		if model == "" and id != "wind_turbine" and id != Roads.ID:  # the turbine's stand-in is built by StopgapViews
+		if model == "" and id != "wind_turbine" and id != Roads.ID:  # the turbine's stand-in is built by BuildingView
 			var probe: Building = load(Buildings.DEFS[id].script).new()
 			var stop := probe.stopgap_model()
 			all_ok = all_ok and stop != null

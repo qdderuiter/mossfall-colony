@@ -123,12 +123,12 @@ func _test_rain_and_fog() -> void:
 	_jump_to_hour(fog_start + 3.0)
 	await get_tree().process_frame
 	GameClock.set_speed_index(1)
-	views._update_effects(StopgapViews.EFFECT_EASE_SECONDS)
+	views.buildings._update_effects(BuildingView.EFFECT_EASE_SECONDS)
 	GameClock.set_speed_index(0)
-	check(fx.veil.visible and not views._glows.is_empty(), "fog draws the veil over the far map")
-	var lamp: Dictionary = views._glows.values()[0][0]
-	var lit: float = views._glows.keys()[0].emission_scale(lamp.name)
-	check(lit == 0.0 or is_equal_approx(lamp.mat.emission_energy_multiplier, lamp.base * lit * (1.0 + StopgapViews.FOG_LAMP_BOOST)),
+	check(fx.veil.visible and not views.buildings._glows.is_empty(), "fog draws the veil over the far map")
+	var lamp: Dictionary = views.buildings._glows.values()[0][0]
+	var lit: float = views.buildings._glows.keys()[0].emission_scale(lamp.name)
+	check(lit == 0.0 or is_equal_approx(lamp.mat.emission_energy_multiplier, lamp.base * lit * (1.0 + BuildingView.FOG_LAMP_BOOST)),
 		"and lamps glow brighter in it")
 	_jump_to_hour(fog_start - 0.5)
 	await get_tree().process_frame

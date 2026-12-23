@@ -219,8 +219,8 @@ func _test_machine_ease_and_glow() -> void:
 	check(smelter.emission_scale("emit_other") == 1.0, "other smelter materials are untouched")
 
 	# Ease-in over 0.5 s ± 0.1 for drill spinner and smelter glow
-	var d_spin: Dictionary = views._spinners[drill][0]
-	var s_glow: Dictionary = views._glows[smelter][0]
+	var d_spin: Dictionary = views.buildings._spinners[drill][0]
+	var s_glow: Dictionary = views.buildings._glows[smelter][0]
 	d_spin.cur = 0.0
 	d_spin.rate = 0.0
 	s_glow.cur = idle_emit
@@ -228,7 +228,7 @@ func _test_machine_ease_and_glow() -> void:
 	s_glow.span = 0.0
 	var ease_in_time := 0.0
 	for _i in 60:
-		views._update_effects(0.05)
+		views.buildings._update_effects(0.05)
 		ease_in_time += 0.05
 		if is_equal_approx(float(d_spin.cur), Drill.SPIN_SPEED) and is_equal_approx(float(s_glow.cur), run_emit):
 			break
@@ -238,7 +238,7 @@ func _test_machine_ease_and_glow() -> void:
 	world.power.ratio = 0.0
 	var ease_out_time := 0.0
 	for _i in 60:
-		views._update_effects(0.05)
+		views.buildings._update_effects(0.05)
 		ease_out_time += 0.05
 		if float(d_spin.cur) <= 0.001:
 			break
@@ -261,9 +261,9 @@ func _test_smelter_steam() -> void:
 	var spot := _open_block(world, Vector2i(3, 3), 2)
 	var smelter := world.place_building("smelter", spot) as Smelter
 	await get_tree().process_frame
-	views._update_steam(0.05)
-	check(views.steam_count(smelter) == 0, "idle smelter emits no steam puffs")
-	check(views.steam_pool_capacity() == 180, "shared steam pool capacity is 180 (30x6)")
+	views.buildings._update_steam(0.05)
+	check(views.buildings.steam_count(smelter) == 0, "idle smelter emits no steam puffs")
+	check(views.buildings.steam_pool_capacity() == 180, "shared steam pool capacity is 180 (30x6)")
 
 	smelter.deliver("iron_ore", 10)
 	if smelter.status_state() != Building.State.RUNNING:
@@ -272,14 +272,14 @@ func _test_smelter_steam() -> void:
 				smelter.deliver(item, 10)
 			if smelter.status_state() == Building.State.RUNNING:
 				break
-	views._update_steam(0.05)
-	check(views.steam_count(smelter) == StopgapViews.STEAM_MAX_PER_MACHINE and views.steam_count(smelter) <= 6,
-		"running smelter emits at most 6 pooled puffs (%d)" % views.steam_count(smelter))
+	views.buildings._update_steam(0.05)
+	check(views.buildings.steam_count(smelter) == BuildingView.STEAM_MAX_PER_MACHINE and views.buildings.steam_count(smelter) <= 6,
+		"running smelter emits at most 6 pooled puffs (%d)" % views.buildings.steam_count(smelter))
 
 	# Stopping the smelter clears its puffs back to 0.
 	world.power.ratio = 0.0
-	views._update_steam(0.05)
-	check(views.steam_count(smelter) == 0 and views.total_steam_count() == 0,
+	views.buildings._update_steam(0.05)
+	check(views.buildings.steam_count(smelter) == 0 and views.buildings.total_steam_count() == 0,
 		"stopping smelter drops steam count to 0")
 
 	# Benchmark 30 running smelters in the shared MultiMesh pool.
@@ -299,10 +299,10 @@ func _test_smelter_steam() -> void:
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_usec()
 	for _i in 60:
-		views._update_steam(0.016)
+		views.buildings._update_steam(0.016)
 	var avg_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / 60.0
-	check(extra.size() == 30 and views.total_steam_count() <= 30 * 6,
-		"30 running smelters stay within pooled limit (%d puffs, %.3f ms/update)" % [views.total_steam_count(), avg_ms])
+	check(extra.size() == 30 and views.buildings.total_steam_count() <= 30 * 6,
+		"30 running smelters stay within pooled limit (%d puffs, %.3f ms/update)" % [views.buildings.total_steam_count(), avg_ms])
 
 	main.queue_free()
 	await get_tree().process_frame
