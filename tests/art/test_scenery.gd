@@ -238,14 +238,14 @@ func _test_deposit_models() -> void:
 		if tree_cell.x < 0 and Items.is_tree(kind) and kind != "tree_palm":  # palms are models (#111)
 			tree_cell = c
 	check(cell.x >= 0, "seed 42 has an iron deposit")
-	check(views.has_model_prop(cell) and views.batch_count() > 0, "a deposit cell has a batched model prop")
-	if views.has_model_prop(cell):
+	check(views.props.has_model_prop(cell) and views.props.batch_count() > 0, "a deposit cell has a batched model prop")
+	if views.props.has_model_prop(cell):
 		var ground := world.terrain_view.height_at_px((Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (world.sprite_info(cell).jitter as Vector2))
-		check(views.model_transform(cell).origin.y <= ground + 0.001, "the model never floats above the ground under its centre")
-		for mmi in views.find_children("Props_*", "MultiMeshInstance3D", false, false):
+		check(views.props.model_transform(cell).origin.y <= ground + 0.001, "the model never floats above the ground under its centre")
+		for mmi in views.props.find_children("Props_*", "MultiMeshInstance3D", false, false):
 			check((mmi as MultiMeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "deposit models cast real shadows")
 			break
-	check(views.batch_count() * 4 < world.gen.deposits.size(), "deposit models are batched: %d MultiMeshes for %d deposits" % [views.batch_count(), world.gen.deposits.size()])
+	check(views.props.batch_count() * 4 < world.gen.deposits.size(), "deposit models are batched: %d MultiMeshes for %d deposits" % [views.props.batch_count(), world.gen.deposits.size()])
 	check(main.meadow.get_child_count() < 1200 and main.meadow.instance_count() > 0, "meadow draws from a bounded number of MultiMeshes (%d)" % main.meadow.get_child_count())
 	var plant_cell := Vector2i(-1, -1)
 	for c: Vector2i in world.gen.deposits:
@@ -253,27 +253,27 @@ func _test_deposit_models() -> void:
 			plant_cell = c
 			break
 	if plant_cell.x >= 0:
-		check(views.has_model_prop(plant_cell), "plants are models too")
+		check(views.props.has_model_prop(plant_cell), "plants are models too")
 	if tree_cell.x >= 0:
-		check(views._props[tree_cell] is Sprite3D, "trees without a model keep the sprite fallback")
-	var models_before := views.batched_count() - views.batched_count(true)
-	var children_before := views.get_child_count()
+		check(views.props._props[tree_cell] is Sprite3D, "trees without a model keep the sprite fallback")
+	var models_before := views.props.batched_count() - views.props.batched_count(true)
+	var children_before := views.props.get_child_count()
 	for i in 20:
 		if world.gen.deposits.has(cell):
 			world.hit_deposit(cell)
 	await get_tree().process_frame
-	check(not views.has_prop(cell), "mining a deposit out removes its prop")
-	check(views.batched_count() - views.batched_count(true) == models_before - 1, "no model is left behind after mining")
+	check(not views.props.has_prop(cell), "mining a deposit out removes its prop")
+	check(views.props.batched_count() - views.props.batched_count(true) == models_before - 1, "no model is left behind after mining")
 	world.gen.deposits[cell] = {"type": "iron", "hits": 3, "size": 1, "jitter": 0}
 	world.deposit_restored.emit(cell)
-	check(views.has_model_prop(cell), "restoring the deposit brings the model back")
-	check(views.batched_count() - views.batched_count(true) == models_before, "exactly one model after restore")
+	check(views.props.has_model_prop(cell), "restoring the deposit brings the model back")
+	check(views.props.batched_count() - views.props.batched_count(true) == models_before, "exactly one model after restore")
 	var crate := world.place_building("crate", cell)
 	if crate != null:
-		check(not views.has_prop(cell), "covering a deposit hides its model")
+		check(not views.props.has_prop(cell), "covering a deposit hides its model")
 		world.remove_building(cell)
-		check(views.has_model_prop(cell), "removing the building shows the model again")
-	check(views.get_child_count() >= children_before - 1, "child count stays sane")
+		check(views.props.has_model_prop(cell), "removing the building shows the model again")
+	check(views.props.get_child_count() >= children_before - 1, "child count stays sane")
 	main.queue_free()
 
 

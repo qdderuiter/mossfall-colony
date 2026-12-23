@@ -166,3 +166,16 @@ static func find_skeleton(n: Node) -> Skeleton3D:
 		if r != null:
 			return r
 	return null
+
+
+## A plain ball of one colour, for small things that have no model.
+static func ball(radius: float, color: Color) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = mat
+	return node

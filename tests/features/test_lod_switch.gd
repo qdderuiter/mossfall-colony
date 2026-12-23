@@ -50,24 +50,24 @@ func _test_runtime() -> void:
 	if rock == Vector2i(-1, -1) or plant == Vector2i(-1, -1):
 		main.queue_free()
 		return
-	var batched := views.batched_count()
+	var batched := views.props.batched_count()
 	views.set_view(TINY_PX_PER_M, Vector3.FORWARD)
-	check(views.is_far_prop(rock) and views.is_far_prop(plant) and views.far_mesh_count() > 0, "zoomed far out, rocks and plants use far meshes")
-	check(views.batched_count() == batched, "switching tiers keeps every instance")
-	var rock_k: float = views._models[rock].k
+	check(views.props.is_far_prop(rock) and views.props.is_far_prop(plant) and views.props.far_mesh_count() > 0, "zoomed far out, rocks and plants use far meshes")
+	check(views.props.batched_count() == batched, "switching tiers keeps every instance")
+	var rock_k: float = views.props._models[rock].k
 	var mid_ppm := lerpf(66.0, 80.0, GAP_FRACTION) / rock_k
 	views.set_view(mid_ppm, Vector3.FORWARD)
-	check(views.is_far_prop(rock), "inside the gap a far rock stays far")
+	check(views.props.is_far_prop(rock), "inside the gap a far rock stays far")
 	views.set_view(BIG_PX_PER_M, Vector3.FORWARD)
-	check(not views.is_far_prop(rock) and views.far_mesh_count() == 0, "zoomed in, near meshes return and unused far meshes unload")
+	check(not views.props.is_far_prop(rock) and views.props.far_mesh_count() == 0, "zoomed in, near meshes return and unused far meshes unload")
 	views.set_view(mid_ppm, Vector3.FORWARD)
-	check(not views.is_far_prop(rock), "inside the gap a near rock stays near")
+	check(not views.props.is_far_prop(rock), "inside the gap a near rock stays near")
 	var rock_enter: float = LodRule.GROUPS.rock[LodRule.ENTER_PX]
 	var rock_restore: float = LodRule.GROUPS.rock[LodRule.RESTORE_PX]
 	views.set_view((rock_enter - PROBE_MARGIN_PX) / rock_k, Vector3.FORWARD)
-	check(views.is_far_prop(rock), "a rock just under its enter height goes far")
+	check(views.props.is_far_prop(rock), "a rock just under its enter height goes far")
 	views.set_view((rock_restore + PROBE_MARGIN_PX) / rock_k, Vector3.FORWARD)
-	check(not views.is_far_prop(rock), "a rock just over its restore height is near again")
+	check(not views.props.is_far_prop(rock), "a rock just over its restore height is near again")
 	await _test_machine(main)
 	await _test_paused(main, rock)
 	main.queue_free()
@@ -75,7 +75,7 @@ func _test_runtime() -> void:
 
 func _model_cell(world: World, views: StopgapViews, type: String) -> Vector2i:
 	for cell: Vector2i in world.gen.deposits:
-		if world.gen.deposits[cell].type == type and views.has_model_prop(cell) and views._models[cell].far_path != "":
+		if world.gen.deposits[cell].type == type and views.props.has_model_prop(cell) and views.props._models[cell].far_path != "":
 			return cell
 	return Vector2i(-1, -1)
 
@@ -138,12 +138,12 @@ func _test_paused(main: Node, rock: Vector2i) -> void:
 	cam.zoom = ZOOM_NEAR
 	cam.size = cam._view_size(ZOOM_NEAR)
 	views._follow_camera()
-	var before := views.is_far_prop(rock)
+	var before := views.props.is_far_prop(rock)
 	for i in 5:
 		views._process(0.1)
-	check(views.is_far_prop(rock) == before, "a paused world at a steady zoom keeps its tiers")
+	check(views.props.is_far_prop(rock) == before, "a paused world at a steady zoom keeps its tiers")
 	cam.zoom = ZOOM_FAR
 	cam.size = cam._view_size(ZOOM_FAR)
 	views._follow_camera()
-	var rock_px: float = float(views._models[rock].k) * Space.px_per_metre(cam)
-	check(views.is_far_prop(rock) == LodRule.next_far("rock", rock_px, before), "zooming while paused re-checks the tiers")
+	var rock_px: float = float(views.props._models[rock].k) * Space.px_per_metre(cam)
+	check(views.props.is_far_prop(rock) == LodRule.next_far("rock", rock_px, before), "zooming while paused re-checks the tiers")
