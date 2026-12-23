@@ -40,7 +40,7 @@ func info_text() -> String:
 	return "Rover: " + storage_text()
 
 
-## The placeholder model has no accent to paint.
+## No paint: the copy under a driver would not carry the colour.
 func can_paint() -> bool:
 	return false
 
@@ -48,7 +48,3 @@ func can_paint() -> bool:
 ## Drones leave the trunk alone.
 func has_output() -> bool:
 	return false
-
-
-func stopgap_model() -> Node3D:
-	return RoverModel.new()

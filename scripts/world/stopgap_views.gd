@@ -811,7 +811,9 @@ func _on_building_placed(b: Building) -> void:
 ## The model node of a building: the glTF at `model` ("" for the stand-ins), tinted and scaled, not yet in the tree.
 func _make_building_model(b: Building, model: String) -> Node3D:
 	var m: Node3D
-	if model != "":
+	if b is Rover:
+		m = RoverModel.new()  # its glTF model plus the headlight beams
+	elif model != "":
 		m = ModelLoader.instance(model)
 	elif b.id == "wind_turbine":
 		m = _make_turbine()  # no model yet (#238): a stand-in whose anim_rotor turns with the output

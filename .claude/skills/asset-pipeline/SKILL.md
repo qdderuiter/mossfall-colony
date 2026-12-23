@@ -11,7 +11,7 @@ Read current numbers (dimensions, triangle budgets, palette, names) from the gen
 
 ## Where the truth lives
 
-- Generators: `building_models.py` (buildings and drone), `minerals.py` (faceted deposits), `foliage.py` / `meadow_palms.py` (trees and palms), `meadow_stones.py`, `colonist_model.py` / `colonist_motion.py` (colonist and its `idle`, `walk`, `mine` clips, plus `idle_pick` and `walk_pick` with the pick in hand), `model_lods.py`.
+- Generators: `building_models.py` (buildings and drone), `vehicle_models.py` (rover, haul truck, depot; group `vehicles`), `minerals.py` (faceted deposits), `foliage.py` / `meadow_palms.py` (trees and palms), `meadow_stones.py`, `colonist_model.py` / `colonist_motion.py` (colonist and its `idle`, `walk`, `mine` clips, plus `idle_pick` and `walk_pick` with the pick in hand), `model_lods.py`.
 - Exporter: `tools/blender/export_glb.py`. Its docstring lists the asset names and groups (`minerals`, `deposits`, `trees`, `buildings`, `colonist`, `meadow`, `lods`, `all`).
 - Game side: `Items.model_path()`, `Buildings.DEFS[id].model`, `Buildings.DRONE_MODEL`, `Characters.MODEL`; load with `ModelLoader.instance(path)`. Runtime hooks rely on the names `anim_*` (rotated by the game), `lamp_*` (get an OmniLight3D), `emit_*` (glowing materials), `pick_*` and `tint_suit__*` / `tint_visor__*` / `tint_accent__*` (colonist recolour).
 - Scale: one cell is 1.47 m (`scripts/world/space.gd`). Blender is Z up, front -Y; the glb is Y up, front +Z.

@@ -2,7 +2,7 @@
 
 Run: `python tools/blender/export_glb.py --asset <name>[,<name>...]|trees|minerals|deposits|buildings|colonist|all`
 (needs `pip install bpy pillow numpy`, headless, no Blender install). Names: see ASSETS below.
-Output goes to assets/models/{trees,deposits,buildings,characters}/. 1 unit = 1 m, Y-up in the glb;
+Output goes to assets/models/{trees,deposits,buildings,characters,vehicles}/. 1 unit = 1 m, Y-up in the glb;
 the front of a model faces +Z (toward the camera). Cycles bakes colour + normal into one atlas per
 material group (decimated) for vegetation. Minerals use flat facets with vertex colours.
 Buildings and the colonist keep plain Principled materials.
@@ -305,6 +305,18 @@ BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "cras
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
 
+# vehicle_models.py builds these; the depot goes with the buildings
+VEHICLES = {"rover": "vehicles", "truck": "vehicles", "depot": "buildings"}
+
+
+def _vehicle(name):
+	import vehicle_models
+	vehicle_models.export(name, _out(VEHICLES[name], name), _export_plain)
+
+
+for _v_name in VEHICLES:
+	ASSETS[_v_name] = lambda n=_v_name: _vehicle(n)
+
 PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
 for _state in PODS:
 	ASSETS[_state] = lambda state=_state: _pod(state)
@@ -346,6 +358,7 @@ GROUPS = {
 	"minerals": MINERALS,
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],
 	"buildings": BUILDINGS,
+	"vehicles": list(VEHICLES),
 	"all": list(ASSETS),
 }
 

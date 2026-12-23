@@ -5,12 +5,53 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	print("3D models")
 	_test_models()
+	_test_vehicle_models()
 	_test_luminant_hart()
 	_test_buddy_model()
 	_test_model_lods()
 	_test_meadow_kit()
 	_test_palm_wind()
 	return true
+
+
+## The rover, haul truck (#325) and depot (#326): footprint, node names and wheels that turn on their axles.
+func _test_vehicle_models() -> void:
+	var cells := {"vehicles/rover": Vector2i(2, 2), "vehicles/truck": Vector2i(2, 3), "buildings/depot": Vector2i(2, 2)}
+	for key: String in cells:
+		var id := key.get_file()
+		var model := ModelLoader.instance("res://assets/models/%s.glb" % key)
+		add_child(model)
+		var box := AABB()
+		var materials: Array[String] = []
+		for mi in ModelLoader.mesh_instances(model):
+			var bounds: AABB = mi.global_transform * mi.get_aabb()
+			box = box.merge(bounds) if box.has_volume() else bounds
+			for i in mi.mesh.get_surface_count():
+				materials.append(mi.mesh.surface_get_material(i).resource_name)
+		var half: Vector2 = Vector2(cells[key]) * Space.CELL_M / 2.0
+		check(absf(box.position.y) < TYRE_TREAD_TOLERANCE_M and maxf(-box.position.x, box.end.x) <= half.x
+			and maxf(-box.position.z, box.end.z) <= half.y, "%s stands on the ground inside %s cells: %s" % [id, cells[key], box])
+		if id == "depot":
+			check(model.find_child("lamp_yard", true, false) != null, "depot has its lamp_ anchor")
+		else:
+			var lamp := model.find_child("lamp_head", true, false) as Node3D
+			check(lamp != null and lamp.position.z > 0.0 and materials.has("emit_headlight"),
+				id + " faces +Z with an emit_headlight and a lamp_head anchor")
+			for tag: String in ["fl", "fr", "rl", "rr"]:
+				_check_wheel(model, id, "anim_wheel_" + tag)
+		model.queue_free()
+
+
+func _check_wheel(model: Node3D, id: String, wheel_name: String) -> void:
+	var wheel := model.find_child(wheel_name, true, false) as Node3D
+	var meshes: Array[MeshInstance3D] = [] if wheel == null else ModelLoader.mesh_instances(wheel)
+	var box := AABB()
+	for mi in meshes:
+		var bounds: AABB = wheel.global_transform.affine_inverse() * mi.global_transform * mi.get_aabb()
+		box = box.merge(bounds) if box.has_volume() else bounds
+	var centre := box.get_center()
+	check(not meshes.is_empty() and Vector2(centre.y, centre.z).length() < TYRE_TREAD_TOLERANCE_M,
+		"%s %s turns on its axle" % [id, wheel_name])
 
 
 func _check_drone_anchor(model: Node3D, anchor: String, expected: Vector3) -> void:
@@ -44,6 +85,7 @@ const BUILDING_DETAIL_LIMIT := 1.5
 const SILO_FOOTPRINT := Vector2i(2, 2)
 const BUILDING_ANCHORS := {"solar": "anim_panel", "silo": "lamp_pad", "smelter": "lamp_furnace", "battery": "lamp_battery"}
 const GROUND_TOLERANCE_M := 0.001
+const TYRE_TREAD_TOLERANCE_M := 0.02  # the tread blocks sit a little proud of the tyre
 
 
 func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
