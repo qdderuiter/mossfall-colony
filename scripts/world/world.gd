@@ -45,6 +45,8 @@ signal scanned(cell: Vector2i)
 signal colony_identity_changed
 
 const TILE := 64
+const SOLID_LAYER := 1  # collision layer bit of what stops everyone: water, rocks and buildings
+const SOFT_LAYER := 4  # trees and bio plants: they stop people on foot, a rover drives over them (2 is settlers)
 const WATER_SOURCE := 0
 const SAVE_VERSION := 6  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid, 5 no meteor craters); older versions still load
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
@@ -115,6 +117,7 @@ var poi := Poi.new()  # wrecks, ruins and the grotto (saved as the seen and open
 var vents := Vents.new()  # geothermal vents (saved as the seen flags; none in older saves)
 var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var roads := Roads.new()  # road cells (saved)
+var haul := HaulRoutes.new()  # depot pairs and their trucks (saved)
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
 var letters := Letters.new()  # daily orbital postcards and gift claims (saved with the snapshot)
@@ -133,6 +136,7 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	gen = p_gen
 	Weather.world_seed = gen.seed_value
 	roads.setup(self)
+	haul.setup(self)
 	colony.setup(self)
 	daily.setup(self)
 	letters.setup(self)
@@ -357,6 +361,7 @@ func _process(delta: float) -> void:
 	sky_drops.update(delta)
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
+		haul.update(GameClock.scaled(delta))
 		colony.update()
 		forage.update()
 		forestry.update(GameClock.scaled(delta))
@@ -515,7 +520,7 @@ func snapshot() -> Dictionary:
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "trucks": haul.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 	if vents.enabled:  # a save from before vents keeps none, so no key
 		data["vents"] = vents.to_save()
@@ -753,6 +758,7 @@ func restore(d: Dictionary) -> void:
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
 	_restore_drone_cargo(d.get("drone_cargo", []))
+	haul.from_save(d.get("trucks", []))  # older saves have none
 	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
 	daily.from_save(d.get("daily", {}))  # older saves have none
 	daily.place_board()  # older saves have no board either
@@ -1141,12 +1147,15 @@ func _make_deposit_tileset() -> TileSet:
 	var ts := TileSet.new()
 	ts.tile_size = Vector2i(DEPOSIT_TILE, DEPOSIT_TILE)
 	ts.add_physics_layer()
+	ts.add_physics_layer()  # 1: bio plants
+	ts.set_physics_layer_collision_layer(1, SOFT_LAYER)
 	# Rocks block most of their cell (shape in deposit render px).
 	var blob := PackedVector2Array()
 	for k in 8:
 		var dir := Vector2.from_angle(k * TAU / 8.0)
 		blob.append(dir * Vector2(120, 80) + Vector2(0, DEPOSIT_GROUND_DROP - 16))
-	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, blob, DEPOSIT_SCALE)
+	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, blob, DEPOSIT_SCALE,
+		Items.DEPOSIT_SHEET.find("plant"))
 	return ts
 
 
@@ -1154,6 +1163,7 @@ func _make_tree_tileset() -> TileSet:
 	var ts := TileSet.new()
 	ts.tile_size = Vector2i(RES_TILE, RES_TILE)
 	ts.add_physics_layer()
+	ts.set_physics_layer_collision_layer(0, SOFT_LAYER)
 	# Trees only block at the trunk.
 	var trunk := PackedVector2Array()
 	for k in 8:
@@ -1166,7 +1176,8 @@ func _make_tree_tileset() -> TileSet:
 ## Adds one sheet (columns = types, rows = variants) as an atlas source.
 ## Alternative tile j is the same tile with its collision shape moved towards JITTERS[j] (world px, converted
 ## by the layer scale).
-func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, shape: PackedVector2Array, layer_scale: float) -> int:
+func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, shape: PackedVector2Array, layer_scale: float,
+		soft_col := -1) -> int:
 	var src := TileSetAtlasSource.new()
 	src.texture = tex
 	src.texture_region_size = cell
@@ -1180,9 +1191,10 @@ func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, shape: P
 					src.create_alternative_tile(coords, j)
 				var off := JITTERS[j] / layer_scale  # render px
 				var td := src.get_tile_data(coords, j)
-				td.add_collision_polygon(0)
+				var physics := 1 if col == soft_col else 0
+				td.add_collision_polygon(physics)
 				var moved := PackedVector2Array()
 				for pt in shape:
 					moved.append(pt + off * 0.5)  # half shift keeps the blob mostly in its own cell
-				td.set_collision_polygon_points(0, 0, moved)
+				td.set_collision_polygon_points(physics, 0, moved)
 	return id

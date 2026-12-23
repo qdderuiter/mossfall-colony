@@ -40,6 +40,8 @@ class Movers:
 				label = "Drone_%d_%d_%d" % [d.hub.cell.x, d.hub.cell.y, d.hub.drones.find(d)]
 			at[label] = d.global_position
 			cargo[label] = d.cargo_id if d.cargo > 0 else ""
+		for t: Truck in world.haul.trucks():
+			at["truck %s" % HaulRoutes.home_of(t)] = t.global_position
 		for s: Settler in main.get_tree().get_nodes_in_group("settlers"):
 			if not s.is_queued_for_deletion():
 				at["settler " + s.settler_name] = s.global_position

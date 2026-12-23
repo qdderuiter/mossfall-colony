@@ -13,6 +13,7 @@ extends Node
 ## drones, carry and auto_restock (drone hub tiers, see DroneHub),
 ## tier (short name of a home or upgrade step), rate (drills: output multiplier), tint and model_scale
 ## (stopgap look of a tier without its own model), comfort, comfort_radius and likes (decor, see Decor),
+## stopgap_bounds (AABB in metres of a code-built model that carries a lamp or badge),
 ## reward (bool: only granting settler wishes earns copies of it, see Wishes).
 
 ## Build menu groups, in display order (four plain groups on one flat panel).
@@ -20,9 +21,9 @@ const CATEGORIES: Array[String] = ["gather", "make", "power", "base"]
 const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "base": "Base"}
 ## Order of the cards inside a group: the early game first, later buildings after.
 const MENU_ORDER: Array[String] = [
-	"drill", "shore_pump", "vein_extractor",
+	"drill", "shore_pump", "vein_extractor", "rover",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
-	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "geothermal_tap", "hot_spring",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot", "geothermal_tap", "hot_spring",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
 	"bonfire", "beacon", "sign_post", "signal_spire",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
@@ -501,6 +502,17 @@ const DEFS := {
 		"color": Color(0.85, 0.72, 0.40),
 		"info": "The goal. Deliver frames, circuits, hull panels, power cells, lenses and isotope pellets, then it charges for 2 days and sends the signal. Only one.",
 	},
+	"rover": {
+		"category": "gather",
+		"name": "Rover",
+		"cost": {"rover_kit": 1},
+		"script": "res://scripts/buildings/rover.gd",
+		"size": Vector2i(2, 2),
+		"rotatable": true,
+		"unlock": {"item": "rover_kit"},
+		"color": Color(0.93, 0.52, 0.18),
+		"info": "Use to drive, three times as fast as walking. Load stores items in its trunk, Q takes them out.",
+	},
 	# Not a Building: a set of cells (see Roads).
 	"road": {
 		"category": "power",
@@ -509,6 +521,17 @@ const DEFS := {
 		"drag": true,
 		"color": Color(0.66, 0.62, 0.55),
 		"info": "Walk 30% faster. Settlers prefer it. Hold to lay a row.",
+	},
+	"depot": {
+		"category": "power",  # beside the road it needs
+		"reveal": "circuit",
+		"name": "Depot",
+		"cost": {"regolith": 20, "iron_plate": 10, "circuit": 1},
+		"size": Vector2i(2, 2),
+		"script": "res://scripts/buildings/depot.gd",
+		"stopgap_bounds": AABB(Vector3(-1.4, 0.0, -1.4), Vector3(2.8, 1.7, 2.8)),
+		"color": Color(0.93, 0.52, 0.20),
+		"info": "Join two with a road and a truck hauls between them. Filters, priorities and requests say what goes where.",
 	},
 	# Not in the build menu: placed at the crash site when a run starts.
 	"bulletin_board": {

@@ -81,6 +81,8 @@ var mailbox_index := 0  # index into world.letters.delivered
 var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
+var rover := RoverDrive.new()
+var body_shape: CircleShape2D  # this colonist's collision circle, bigger while driving
 var scanner := Scanner.new()
 var sitting_on: Building = null  # the bench/bonfire/hot spring this player is sitting on
 var sit_fast_forward := false  # true while sitting drives GameClock at SIT_TIME_SCALE
@@ -112,10 +114,10 @@ func _ready() -> void:
 		fishing.seed_rng(world.gen.seed_value + player_index)
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	var shape := CollisionShape2D.new()
-	var circle := CircleShape2D.new()
-	circle.radius = 14
-	shape.shape = circle
+	body_shape = CircleShape2D.new()
+	shape.shape = body_shape
 	add_child(shape)
+	rover.apply_body(self)
 	_steps = Footsteps.new()
 	add_child(_steps)
 	_scan_ping = ScannerPing.new()
@@ -128,7 +130,8 @@ func _ready() -> void:
 func to_save() -> Dictionary:
 	return {"character": GameSession.character_for(player_index).id, "name": colonist_name, "x": global_position.x, "y": global_position.y,
 		"facing": [facing.x, facing.y], "inventory": inventory.to_save(), "recent_buildings": recent_buildings.duplicate(),
-		"gear": gear.duplicate(), "buddy": buddy.to_save() if buddy != null else {}, "scanner_upgraded": scanner.upgraded}
+		"gear": gear.duplicate(), "buddy": buddy.to_save() if buddy != null else {}, "scanner_upgraded": scanner.upgraded,
+		"rover": rover.record.duplicate(true)}
 
 
 ## Puts the colonist back as `to_save` described it.
@@ -159,6 +162,7 @@ func load_kit(d: Dictionary) -> void:
 		if Buildings.DEFS.has(id) and not recent_buildings.has(id) and recent_buildings.size() < HOTBAR_SIZE:
 			recent_buildings.append(id)
 	scanner.upgraded = bool(d.get("scanner_upgraded", false))
+	rover.set_record(self, d.get("rover", {}))  # older saves have none: on foot
 
 
 ## Puts this player's buddy bot into the world (one per player).
@@ -336,7 +340,7 @@ func _physics_process(delta: float) -> void:
 
 ## Holding the left button on a deposit next to the colonist turns to it and holds use. Returns its cell, or NO_CELL.
 func _aim_click_mining() -> Vector2i:
-	_mine_click = _mine_click and _input_frame.mouse_left and build_state == BuildState.NONE
+	_mine_click = _mine_click and _input_frame.mouse_left and build_state == BuildState.NONE and not rover.is_driving()
 	if not _mine_click or world == null:
 		return PlayerInput.NO_CELL
 	var here := world.cell_of(global_position)
@@ -387,13 +391,15 @@ func _face(dir: Vector2, aim: Vector2) -> void:
 ## One step of walking towards `dir`. A co-op client takes the same step ahead of the host, so both must use this.
 func _walk(dir: Vector2, delta: float) -> void:
 	var speed := SLOW_SPEED if _input_frame.held.has("slow") else walk_speed()
+	if rover.is_driving():
+		speed *= RoverDrive.SPEED_MULT
 	if world:
 		speed *= world.roads.speed_mult(world.cell_of(global_position))
 	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
 	var before := global_position
 	move_and_slide()
 	var moved := global_position.distance_to(before)
-	if world and moved > 0.5:
+	if world and moved > 0.5 and not rover.is_driving():
 		_steps.walk(moved, world.gen.region_at(world.cell_of(global_position)))
 
 
@@ -810,6 +816,8 @@ func _cancel_placing() -> void:
 
 ## Starts placing `id` (chosen from the panel).
 func start_placing(id: String) -> void:
+	if rover.is_driving():
+		return
 	placing_id = id
 	placing_rot = 0
 	cable_from = NO_CELL
@@ -921,7 +929,7 @@ func _copy_selection() -> void:
 
 ## Ghosts of the copied layout follow the cursor until it is placed or cancelled.
 func start_paste() -> void:
-	if GameSession.menu_open or log_open or panel_machine != null:
+	if GameSession.menu_open or log_open or panel_machine != null or rover.is_driving():
 		return
 	var pieces := Blueprint.sanitize(GameSettings.copied_layout)
 	if pieces.is_empty():
@@ -1063,6 +1071,9 @@ func _update_zone_hint() -> void:
 
 ## One frame of build input: B and cancel, the panel, placing and removing, or normal use and mining.
 func _process_build_input(delta: float) -> void:
+	if rover.is_driving():  # no building, mining or using from the driver's seat
+		rover.handle_input(self, _input_frame)
+		return
 	if _process_layout_mouse(_input_frame):
 		return
 	var was := build_state
