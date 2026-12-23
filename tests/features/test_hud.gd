@@ -868,14 +868,22 @@ func _test_idle_redraws(main: Node) -> void:
 	overlay.toasts.clear()
 	GameClock.set_speed_index(0)
 	await get_tree().create_timer(GoalOverlay.SLIDE_SECONDS * 2.0).timeout
-	var draws := {"bar": 0, "goal": 0}
+	var draws := {"bar": 0, "goal": 0, "items": 0}
 	bar.draw.connect(func() -> void: draws.bar += 1)
+	(main.hud._bar_canvas as Control).draw.connect(func() -> void: draws.items += 1)
 	overlay.draw.connect(func() -> void: draws.goal += 1)
 	const IDLE_SECONDS := 0.5
 	await get_tree().create_timer(IDLE_SECONDS).timeout
 	var allowed := int(IDLE_SECONDS / GoalOverlay.REFRESH_SECONDS) + 1
 	check(draws.bar == 0 and draws.goal >= 1 and draws.goal <= allowed,
 		"an idle HUD leaves the pill alone and checks the goal chip on its timer (%s in %.1f s)" % [draws, IDLE_SECONDS])
+	var idle_draws: int = draws.items
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.inventory.add("iron_ore", 1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(idle_draws == 0 and draws.items == 1,
+		"the inventory bar is drawn again only when its content changes (idle %d, after one item %d)" % [idle_draws, draws.items])
 	GameClock.elapsed += GameClock.DAY_LENGTH / 24.0  # one game hour
 	for i in 3:
 		await get_tree().process_frame
