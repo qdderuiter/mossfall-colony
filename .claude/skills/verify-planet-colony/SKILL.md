@@ -43,6 +43,7 @@ Rules:
 - Use the arg that exercises the real code path (`mine=`, `walk=`; `ghost=`, `fish=1` and `demo=1` only stage the state, so prove their input with the test area). Do not set state through test-only args when a real-input arg exists.
 - `seed=42` for comparison shots. `frames=N` is the number of frames the harness waits; 60 fps, so mining a deposit needs about 240.
 - For logic changes also run the matching test area: `-Cmd tests -Areas <area>`; areas are `tests/{core,features,art}/test_<area>.gd`. Smoke always runs.
+- While writing a test, `-Cmd tests -Tests <name>` runs only `_test_<name>`, without smoke. Run the area before reporting done.
 - Open the PNG and describe what you see. A PASS only means the PNG exists and no `SCRIPT ERROR` was logged.
 
 ## Evidence
@@ -66,4 +67,4 @@ Two instances can run side by side only through the wrapper's two `general` slot
 
 ## Helpers
 
-`verify.ps1`, invocation shown above: `-Cmd doctor|tests|shot`, `-Areas`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).
+`verify.ps1`, invocation shown above: `-Cmd doctor|tests|shot`, `-Areas`, `-Tests`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).

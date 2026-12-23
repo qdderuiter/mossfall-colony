@@ -1,12 +1,14 @@
 # Drives Planet Colony Survivor for verification through tools/local-compute.ps1 (the repo's compute-slot wrapper).
 #   verify.ps1 doctor
 #   verify.ps1 tests [-Areas hud,minimap]        headless test runner; smoke always runs; no -Areas = every area
+#   verify.ps1 tests -Tests power_poles          only those _test_ functions, without smoke; the fastest check
 #   verify.ps1 shot  -Name <label> [-ShotArgs "seed=42 mine=right ..."]   one rendered capture of the real game
 # Evidence (PNG + the Godot log copy) goes to %LOCALAPPDATA%\planet-colony-survivor\verify\<run>\ and is never cleaned up.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('doctor', 'tests', 'shot')][string]$Cmd,
     [string]$Areas = '',
+    [string]$Tests = '',
     [string]$Name = 'shot',
     [string]$ShotArgs = ''  # space-separated key=value pairs for tests/screenshot.gd, in one quoted string
 )
@@ -53,8 +55,11 @@ switch ($Cmd) {
     'tests' {
         if (-not $PSBoundParameters.ContainsKey('Name')) { $Name = 'tests' }
         $dir = New-EvidenceDir
-        $areaArg = if ($Areas) { " -- area=$Areas" } else { '' }
-        $run = Invoke-Compute "verify tests $Areas" "--headless --path . res://tests/test_runner.tscn --fixed-fps 60$areaArg"
+        $picks = @()
+        if ($Areas) { $picks += "area=$Areas" }
+        if ($Tests) { $picks += "test=$Tests" }
+        $areaArg = if ($picks) { " -- $picks" } else { '' }
+        $run = Invoke-Compute "verify tests $Areas$Tests" "--headless --path . res://tests/test_runner.tscn --fixed-fps 60$areaArg"
         if ($run.Log) { Copy-Item $run.Log (Join-Path $dir 'tests.log') }
         $text = if ($run.Log) { Get-Content $run.Log -Raw } else { '' }
         $passed = ($run.Exit -eq 0) -and $text.Contains($CompletedMarker) -and -not $text.Contains($ScriptErrorMarker)

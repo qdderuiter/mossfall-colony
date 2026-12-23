@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## Headless checks. Run with:
 ##   godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
 ## `-- tier=core|features|art|all` picks a tier, `-- area=<name>[,<name>]` picks areas (plus smoke).
+## `-- test=<name>[,<name>]` runs only those test functions, e.g. test=power_poles for _test_power_poles.
 ## `-- shard=1/2` runs the first half of the selected areas (CI splits the features tier this way).
 ## Each area is tests/<tier>/test_<area>.gd.
 ## Exits with code 0 when everything passes, 1 otherwise.
@@ -36,12 +37,16 @@ class ScriptErrorLog extends Logger:
 func _ready() -> void:
 	var tier := "all"
 	var wanted: Array[String] = []
+	var picked: Array[String] = []
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("tier="):
 			tier = arg.substr(5).strip_edges().to_lower()
 		elif arg.begins_with("area="):
 			for area_name in arg.substr(5).to_lower().split(",", false):
 				wanted.append(area_name.strip_edges())
+		elif arg.begins_with("test="):
+			for test_name in arg.substr(5).to_lower().split(",", false):
+				picked.append("_test_" + test_name.strip_edges().trim_prefix("_test_"))
 		elif arg.begins_with("shard=") and not _parse_shard(arg.substr(6)):
 			printerr("Bad shard '%s'. Use shard=<n>/<count>, e.g. shard=1/2." % arg.substr(6))
 			get_tree().quit(1)
@@ -51,6 +56,12 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	var problem := _area_problem(wanted, tier)
+	var found := {}  # area path -> the picked test functions in it
+	if problem.is_empty() and not picked.is_empty():
+		if tier != "all" or not wanted.is_empty() or _shard_count > 1:
+			problem = "test= picks single tests; drop tier=, area= and shard=."
+		else:
+			problem = _find_tests(picked, found)
 	if not problem.is_empty():
 		printerr(problem)
 		get_tree().quit(1)
@@ -64,7 +75,11 @@ func _ready() -> void:
 	_clear_test_settings()
 
 	# An aborted function hands its caller null instead of true.
-	var completed: Variant = await _run_areas(tier, wanted)
+	var completed: Variant = null
+	if picked.is_empty():
+		completed = await _run_areas(tier, wanted)
+	else:
+		completed = await _run_tests(found)
 	if completed != true:
 		check(false, "the run stopped before the last test")
 	for error in _script_errors.found:
@@ -98,6 +113,49 @@ func _area_problem(wanted: Array[String], tier: String) -> String:
 		if tier != "all" and area_name != SMOKE and not area_name in AREAS[tier]:
 			return "Area '%s' is not in tier '%s'." % [area_name, tier]
 	return ""
+
+
+## Fills `found` with the areas of every picked test; returns why one cannot run, or "" when all can.
+## Areas may share a test name, so each one that has it runs.
+func _find_tests(picked: Array[String], found: Dictionary) -> String:
+	var needs_setup := {}  # test name -> areas whose function of that name takes what the area sets up
+	var runnable := {}  # test names found in at least one area that can run them alone
+	for path in _selected_areas("all", []):
+		# Loading all the area scripts takes seconds, so only those that name a picked test are loaded.
+		var source := FileAccess.get_file_as_string(path)
+		if not picked.any(func(test_name: String) -> bool: return source.contains("func %s(" % test_name)):
+			continue
+		var script: GDScript = load(path)
+		for method: Dictionary in script.get_script_method_list():
+			var test_name: String = method.name
+			if not test_name in picked:
+				continue
+			if method.args.size() > method.default_args.size():
+				needs_setup.get_or_add(test_name, []).append(_area_name(path))
+			else:
+				runnable[test_name] = true
+				found.get_or_add(path, []).append(test_name)
+	for test_name in picked:
+		var short := test_name.trim_prefix("_test_")
+		var areas := ",".join(needs_setup.get(test_name, []))
+		if not runnable.has(test_name):
+			if areas.is_empty():
+				return "Unknown test '%s'. Test names are the _test_ functions in tests/*/test_*.gd." % short
+			return "Test '%s' needs what its area sets up. Run area=%s instead." % [short, areas]
+		if not areas.is_empty():
+			print("Not run: '%s' in area=%s needs what its area sets up." % [short, areas])
+	return ""
+
+
+## Runs single test functions, without smoke; returns true only when it got through all of them.
+func _run_tests(found: Dictionary) -> bool:
+	for path: String in found:
+		var area := _add_area(path)
+		if area == null:
+			continue
+		for test_name: String in found[path]:
+			await area.call(test_name)
+	return true
 
 
 ## Runs the selected areas; returns true only when it got through all of them.
@@ -142,15 +200,23 @@ func _area_name(path: String) -> String:
 	return path.get_file().get_basename().trim_prefix("test_")
 
 
-func _run_area(path: String) -> void:
+## The area's node, ready to run its tests, or null when its script does not load.
+func _add_area(path: String) -> Node:
 	var script: GDScript = load(path)
 	if script == null or not script.can_instantiate():
 		check(false, "%s did not load; see the parse errors above" % path)
-		return
+		return null
 	var area: Node = script.new()
 	GameSettings.seasons = _area_name(path) == "seasons"  # other areas assume the unseasoned calendar; the seasons area turns it on
 	print(AREA_HEADER, _area_name(path))
 	add_child(area)  # stays in the tree: freeing it would change what later tests see
+	return area
+
+
+func _run_area(path: String) -> void:
+	var area := _add_area(path)
+	if area == null:
+		return
 	if await area.run() != true:
 		check(false, "%s stopped before its last test" % path)
 	if area is MODEL_TESTS:
