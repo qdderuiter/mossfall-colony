@@ -492,7 +492,7 @@ const DEFS := {
 		"cost": {"regolith": 20, "iron_plate": 10, "circuit": 1},
 		"size": Vector2i(2, 2),
 		"script": "res://scripts/buildings/depot.gd",
-		"stopgap_bounds": AABB(Vector3(-1.4, 0.0, -1.4), Vector3(2.8, 1.5, 2.8)),
+		"stopgap_bounds": AABB(Vector3(-1.4, 0.0, -1.4), Vector3(2.8, 1.7, 2.8)),
 		"color": Color(0.93, 0.52, 0.20),
 		"info": "Join two with a road and a truck hauls between them. Filters, priorities and requests say what goes where.",
 	},
