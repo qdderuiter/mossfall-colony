@@ -51,6 +51,7 @@ func setup(p_world: World) -> void:
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgraded.connect(_on_building_upgraded)
+	world.roads.changed.connect(_on_road_changed)
 
 
 func update() -> void:
@@ -444,6 +445,11 @@ func grid_for(center: Vector2i, window := PATH_WINDOW) -> AStarGrid2D:
 			var c := Vector2i(x, y)
 			if not is_open(c):
 				g.set_point_solid(c, true)
+	if not world.roads.cells.is_empty():
+		g.fill_weight_scale_region(region, Roads.OFF_ROAD_WEIGHT)
+		for c: Vector2i in world.roads.cells:
+			if region.has_point(c):
+				g.set_point_weight_scale(c, 1.0)
 	_grids[region] = g
 	return g
 
@@ -463,6 +469,12 @@ func find_path(center: Vector2i, from: Vector2i, to: Vector2i) -> Array[Vector2i
 	for c in g.get_id_path(from, to):
 		out.append(c)
 	return out
+
+
+## Walkers plan again, over the new weights.
+func _on_road_changed(_cell: Vector2i) -> void:
+	_grids.clear()
+	grid_version += 1
 
 
 func _on_building_changed(_b: Building) -> void:
