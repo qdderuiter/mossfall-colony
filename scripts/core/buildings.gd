@@ -510,7 +510,7 @@ const DEFS := {
 		"info": "Walk 30% faster. Settlers prefer it. Hold to lay a row.",
 	},
 	"depot": {
-		"category": "power",
+		"category": "make",
 		"reveal": "circuit",
 		"name": "Depot",
 		"cost": {"regolith": 20, "iron_plate": 10, "circuit": 1},
