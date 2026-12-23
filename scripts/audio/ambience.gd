@@ -16,6 +16,7 @@ extends Node
 
 const DIR := "res://assets/audio/"
 const LAYERS: Array[String] = ["wind", "birds", "crickets", "water", "storm"]
+const MUTED_LAYERS: Array[String] = ["birds", "crickets"]  # their loops chirp on repeat; off until re-recorded
 const CHECK_INTERVAL := 0.25  # seconds between world/weather scans
 const CROSSFADE_SECONDS := 3.0  # seconds for a complete crossfade between target layer states
 const TARGET_EPSILON := 0.002  # minimum linear gain delta that triggers a fresh 3 s crossfade
@@ -152,6 +153,7 @@ func _ready() -> void:
 	for layer: String in LAYERS:
 		var g: float = current_gains[layer]
 		_players[layer] = _loop(layer, gain_to_db(g))
+	_apply_player_volumes()
 	_rain = _loop("rain", SILENT_DB)
 
 
@@ -265,7 +267,7 @@ func _apply_player_volumes() -> void:
 		var g: float = current_gains.get(layer, 0.0)
 		if layer == "water":
 			g *= swell
-		p.volume_db = gain_to_db(g)
+		p.volume_db = SILENT_DB if layer in MUTED_LAYERS else gain_to_db(g)
 
 
 func _look_around() -> void:
