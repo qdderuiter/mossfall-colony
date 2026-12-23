@@ -1,7 +1,9 @@
 extends Node
 ## The joining game of tests/features/test_net_session.gd, which starts this scene as a second process:
-##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [refused=1] [install=<name>] [watchdog=<s>]
+##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [stall_load=1] [refused=1] [host=1] [install=<name>] [watchdog=<s>]
 ## Joins 127.0.0.1 and writes what it got to `out` with store_var. `refused=1` tries every mismatch instead.
+## `stall_load=1` stays in the loading of the colony, still running frames, and writes once it is there.
+## `host=1` hosts a run of its own instead and writes its port, for a test that kills the host.
 ## `install=<name>` keeps settings, and so the install id, apart from the other clients of this user folder.
 ## While `out` exists, a file `<out>.ask` is answered in `<out>.reply`: "movers" with what moves here
 ## (tests/features/test_mover_stream.gd), "built" and "meddle" with what is built and what time it is
@@ -9,7 +11,8 @@ extends Node
 ## (tests/features/test_world_events.gd), "sections" with the records and toasts and "open_stats" after opening the
 ## statistics panel (tests/features/test_section_stream.gd), "do <act> [arguments]" with what this side's player was told,
 ## after using that panel or key here, and "screen" with what this side's own player has open
-## (tests/features/test_requests.gd), "menu" with the scene this side is in, its notice and whether it has any save
+## (tests/features/test_requests.gd), "menu" with the scene this side is in, its notice, whether it has any save and
+## when it showed that it waits for the host and lost it
 ## (tests/features/test_net_session.gd), "trail" with where this side's own colonist was at the start of each physics
 ## tick since "mark" (tests/features/test_prediction.gd).
 
@@ -348,6 +351,8 @@ class FakeClient extends NetSession:
 	var fake_info := {}
 	var seed_shift := 0  # builds another map than the seed says, like a generator that differs
 	var block_ms := 0
+	var stall_load := false
+	signal never  # what a stalled load waits for
 
 	func local_info() -> Dictionary:
 		return super().merged(fake_info, true)
@@ -356,6 +361,8 @@ class FakeClient extends NetSession:
 		return super(world_seed + seed_shift, map_size)
 
 	func _load(save: Dictionary) -> void:
+		if stall_load:
+			await never
 		if block_ms > 0:
 			await get_tree().create_timer(WARM_UP_SECONDS).timeout
 			OS.delay_msec(block_ms)
@@ -373,6 +380,8 @@ class Driver extends Node:
 	var toasts: Array = []
 	var told: Array = []  # messages to this side's own colonist
 	var trail := {"pressed": 0, "ticks": [], "spots": []}  # pressed: the tick after which the last "do hold" came
+	var waited_at := 0.0  # unix seconds when "Waiting for the host" first showed
+	var lost_at := 0.0  # unix seconds when the session closed
 
 	func _ready() -> void:
 		get_tree().root.add_child.call_deferred(session)
@@ -381,12 +390,19 @@ class Driver extends Node:
 			joined = true
 			Sections.note_toasts(get_tree().current_scene, toasts)
 			(get_tree().current_scene.coop.player(get_tree().current_scene.seat) as Player).message.connect(func(text: String) -> void: told.append(text)))
-		session.closed.connect(func(reason: String) -> void: ended = reason)
+		session.closed.connect(func(reason: String) -> void:
+			ended = reason
+			lost_at = Time.get_unix_time_from_system())
+		get_tree().process_frame.connect(_note_waiting)
 		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
 		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
 		get_tree().physics_frame.connect(_note_spot)
 		get_tree().create_timer(float(args.get("watchdog", WATCHDOG_SECONDS))).timeout.connect(get_tree().quit.bind(1))
-		if args.has("refused"):
+		if args.has("host"):
+			_write(await _host())
+		elif args.has("stall_load"):
+			_write(await _stall())
+		elif args.has("refused"):
 			_write(await _try_mismatches())
 		else:
 			_write(await _join())
@@ -409,6 +425,23 @@ class Driver extends Node:
 		var main := get_tree().current_scene
 		await get_tree().create_timer(SETTLE_SECONDS).timeout
 		return {"ended": ended, "load_ms": load_ms, "mirror": main.world.mirror_mode, "players": main.coop.players().size(), "snapshot": main.world.snapshot()}
+
+	func _host() -> Dictionary:
+		get_tree().change_scene_to_file(NetSession.GAME)
+		await get_tree().scene_changed
+		session.host_run(get_tree().current_scene, 0, LOOPBACK)
+		return {"port": session.bound_port()}
+
+	func _stall() -> Dictionary:
+		session.stall_load = true
+		session.join(LOOPBACK, int(args.port))
+		await session.loading
+		return {"loading": true}
+
+	func _note_waiting() -> void:
+		if waited_at == 0.0 and joined and ended.is_empty() \
+				and get_tree().current_scene.hud.message_toast() == Presence.WAITING_TEXT:
+			waited_at = Time.get_unix_time_from_system()
 
 	## Joins once per mismatch; returns what each attempt was told.
 	func _try_mismatches() -> Dictionary:
@@ -477,7 +510,8 @@ class Driver extends Node:
 	func _title_screen(scene: Node) -> Dictionary:
 		var notice: Label = scene.get("notice") if scene != null else null
 		return {"scene": scene.scene_file_path if scene != null else "",
-			"notice": notice.text if notice != null else "", "saves": SaveSystem.has_any()}
+			"notice": notice.text if notice != null else "", "saves": SaveSystem.has_any(),
+			"waited_at": waited_at, "lost_at": lost_at}
 
 	## Under its final name only when complete, because the test reads it as soon as it exists.
 	func _write(result: Dictionary, out := str(args.out)) -> void:

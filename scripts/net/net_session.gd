@@ -13,7 +13,7 @@ signal joined
 signal closed(reason: String)
 
 const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
-const PROTOCOL := 15  # raise it whenever a network message changes
+const PROTOCOL := 16  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads; ENet's default drops it
@@ -41,7 +41,7 @@ var events := WorldEvents.new()  # deposits, trees, plants, finds, meteors and p
 var sections := SectionStream.new()  # bags, gear, the colony log, board, letters and settlers
 var requests := Requests.new()  # what a client's player wants done
 var beacon := LanBeacon.new()  # host: tells the local network about this game
-var presence := Presence.new()  # notices a client that is gone, and says when the host quits
+var presence := Presence.new()  # notices a client or host that is gone, and says when the host quits
 var seat := 0  # client: the player slot of this side's own colonist
 var _run: Node  # main.gd of the run this session belongs to; null while a client is still joining
 var _map_hash := ""  # host: of the map as generated
@@ -148,6 +148,11 @@ func is_remote_player(id: int) -> bool:
 ## Client: the host is closing its game.
 func host_ended() -> void:
 	_end(HOST_ENDED)
+
+
+## Client: the host has gone quiet for too long.
+func host_lost() -> void:
+	_end(LOST)
 
 
 ## Host: the UDP port it listens on.

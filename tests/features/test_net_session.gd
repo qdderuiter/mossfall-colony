@@ -11,7 +11,11 @@ const BLOCK_MS := 15000  # the ticket's 15 s load
 const PING_MS := 20
 const WAIT_MS := 120000  # a client start, a blocked load and a slow machine
 const FRAME_WAIT_MS := 5  # --fixed-fps does not pace headless frames; waiting for a process should not take a whole core
-const NOTICE_MS := 10000  # #599: a killed client is noticed within 10 s
+const NOTICE_MS := 10000  # #599, #841: a killed client or host is noticed within 10 s
+const WAITING_S := 3.0  # #841: silence after which a client says it waits
+const BEAT_S := 1.0  # the host's last word can be this much older than its death
+const LATE_S := 1.0  # frames and process start-up on a slow machine
+const LOADING_LIMIT_MS := 60000  # #841: what a loading client still waits
 const BAG_GLASS := 7
 const REJOIN_SLOT := 3
 
@@ -46,6 +50,7 @@ func _run_tests() -> bool:
 	await _test_killed_client()
 	await _test_rejoin()
 	await _test_host_quits()
+	await _test_killed_host()
 	await _test_full_colony_toast()
 	_test_unpack()
 	_test_broken_snapshots()
@@ -199,6 +204,44 @@ func _test_host_quits() -> void:
 		await _end_run(main)
 	SaveSystem.delete(SaveSystem.AUTOSAVE)
 	check(good, "a quitting host saves first and the client returns to the main menu with \"The host ended the game\", writing no save (%s)" % "; ".join(results))
+
+
+## #841: a host that dies without a word. The host is a process of its own here, so it can be killed.
+func _test_killed_host() -> void:
+	var port := await _host_process()
+	var loading := await _client(["stall_load=1"], port)
+	OS.kill(_pids.front())
+	var patient_until := Time.get_ticks_msec() + NOTICE_MS + int(LATE_S * 1000)
+	await _until(func() -> bool: return Time.get_ticks_msec() >= patient_until)
+	var stalled := await _ask("menu")
+	_kill_clients()
+
+	port = await _host_process()
+	await _client([], port)
+	var killed_at := Time.get_unix_time_from_system()
+	OS.kill(_pids.front())
+	var theirs := await _ask("menu")
+	var deadline := Time.get_ticks_msec() + WAIT_MS
+	while theirs.get("scene", NetSession.MENU) != NetSession.MENU and Time.get_ticks_msec() < deadline:
+		theirs = await _ask("menu")
+	var lost_s: float = theirs.get("lost_at", 0.0) - killed_at
+	var waited_s: float = theirs.get("waited_at", 0.0) - killed_at
+	_kill_clients()
+
+	check(theirs.get("notice") == NetSession.LOST and lost_s > 0.0 and lost_s <= NOTICE_MS / 1000.0,
+		"after the host process is killed the client reads \"%s\" after %.1f s (at most %d)" % [theirs.get("notice"), lost_s, NOTICE_MS / 1000])
+	check(loading.get("loading") == true and stalled.get("lost_at") == 0.0 and NetSession.LOAD_TIMEOUT_MS == LOADING_LIMIT_MS,
+		"a client still loading the colony is not dropped after %d ms of silence, its limit stays %d ms" % [NOTICE_MS, NetSession.LOAD_TIMEOUT_MS])
+	check(waited_s >= WAITING_S - BEAT_S and waited_s <= WAITING_S + LATE_S,
+		"the client shows \"Waiting for the host\" %.1f s after the kill, 3 s after its last word" % waited_s)
+
+
+## Starts a host in a process of its own, the first of `_pids`, and returns its port.
+func _host_process() -> int:
+	_client_dir = CLIENT_DIR.path_join("host")
+	var answer := await _client(["host=1"], UNUSED_PORT)  # it joins nobody
+	_client_dir = CLIENT_DIR
+	return int(answer.get("port", 0))
 
 
 ## The bag and gear of the colonist in slot 2.
@@ -357,14 +400,14 @@ func _hash_of(world_seed: int) -> String:
 
 
 ## Starts a client on this host and returns what it wrote, {} when it did not answer in time. It stays
-## connected until `_let_client_quit` or `_kill_clients`.
-func _client(extra: Array[String]) -> Dictionary:
+## connected until `_let_client_quit` or `_kill_clients`. It joins `port`, or this process's host when 0.
+func _client(extra: Array[String], port := 0) -> Dictionary:
 	var dir := ProjectSettings.globalize_path(_client_dir)
 	DirAccess.make_dir_recursive_absolute(dir)
 	_let_client_quit()  # no answer of an earlier client is left
 	var args: Array[String] = ["--headless", "--max-fps", "60", "--path", ProjectSettings.globalize_path("res://"),
 		"--log-file", dir.path_join("client.log"), "res://tests/net_client.tscn", "--",
-		"port=%d" % NetSession.of(get_tree()).bound_port(), "out=" + _answer_path()]
+		"port=%d" % (port if port > 0 else NetSession.of(get_tree()).bound_port()), "out=" + _answer_path()]
 	args.append_array(extra)
 	# The child inherits the environment, and user:// follows this variable: it gets a user folder of its own.
 	var home := "APPDATA" if OS.get_name() == "Windows" else "XDG_DATA_HOME"
