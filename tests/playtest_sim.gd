@@ -582,6 +582,10 @@ func _wait(seconds: float) -> void:
 
 
 func _observe() -> void:
+	var popup: EventDialog = main.hud.event_dialog
+	if popup.is_open:  # a storm or sky event pauses the game until the player presses OK
+		print("    %s  closed popup \"%s\"" % [GameClock.clock_text(), popup.current_event.get("title", "")])
+		popup.dismiss()
 	min_power_ratio = minf(min_power_ratio, world.power.ratio)
 	if spire_mode and world.colony.visitor != null:
 		world.colony.accept_visitor()  # the player's "welcome" button
