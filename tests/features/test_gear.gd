@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> bool:
+	_test_icons()
 	await _test_gear()
 	return true
 
@@ -159,3 +160,23 @@ func _test_gear() -> void:
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Issue #747: an icon of its own for every gear slot tier and upgrade item. Readability is checked by capture.
+func _test_icons() -> void:
+	var ids: Array[String] = []
+	var looks := {}  # glyph layers as text -> true; two tiers with the same picture would share a key
+	var own := true
+	var bare := ModelIcons.new()
+	for slot: String in Gear.GEAR:
+		for tier in Gear.max_tier(slot) + 1:
+			var id := Gear.icon(slot, tier)
+			var item: String = Gear.row(slot, tier).item
+			ids.append(id)
+			looks[str(StatusLamps._glyph_layers(id))] = true
+			own = own and (tier == 0 or id == item) and StatusLamps.has_icon_glyph(id) \
+				and bare.icon_for(id) == StatusLamps.item_icon(id)
+	bare.free()
+	check(own and looks.size() == ids.size() and ids == ["tool_mk1", "tool_mk2", "tool_mk3", "backpack_0",
+		"backpack_1", "backpack_2", "boots_0", "boots_1", "boots_2"],
+		"every gear slot tier, empty or worn, and every upgrade item has its own glyph icon %s" % [ids])

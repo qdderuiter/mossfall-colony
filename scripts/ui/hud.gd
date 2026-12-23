@@ -1,11 +1,7 @@
 extends CanvasLayer
 ## Shows each player's inventory along the bottom edge, plus short messages.
 
-const GEAR_LABEL_FONT := 11
-const GEAR_BADGE_FONT := 14
-const GEAR_LABEL_Y := 0.4  # text baselines inside a gear slot, as a share of its height
-const GEAR_BADGE_Y := 0.8
-const GEAR_LABEL_ALPHA := 0.65  # the slot's name is quieter than its tier
+const GEAR_BADGE_FONT := 11
 const GEAR_EMPTY_ALPHA := 0.45  # tier badge of a slot with nothing upgraded
 const SLOT_ICON_LIFT := 3.0  # px an inventory icon sits above centre, clear of the stack count
 const TAG_PAD_X := 8.0  # px of pill on each side of a tag's text (see _tag_box)
@@ -916,10 +912,13 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 		var r := _on_screen(bar, bar.gear_rect(index))
 		var tier: int = p.gear[slot]
 		_draw_slot(r, p.accent_color, tier > 0)
-		_panel.draw_string(font, r.position + Vector2(0, r.size.y * GEAR_LABEL_Y), Gear.GEAR[slot].label,
-			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, GEAR_LABEL_FONT, Color(MenuTheme.TEXT, GEAR_LABEL_ALPHA))
-		_panel.draw_string(font, r.position + Vector2(0, r.size.y * GEAR_BADGE_Y), Gear.row(slot, tier).badge,
-			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, GEAR_BADGE_FONT, MenuTheme.TEXT if tier > 0 else Color(MenuTheme.TEXT, GEAR_EMPTY_ALPHA))
+		var icon_at := ModelIcons.icon_rect(r)
+		icon_at.position.y -= SLOT_ICON_LIFT
+		_panel.draw_texture_rect(icons.icon_for(Gear.icon(slot, tier)), icon_at, false)
+		var badge: String = Gear.row(slot, tier).badge
+		var badge_at := r.position + Vector2(2, r.size.y - 4)
+		_panel.draw_string_outline(font, badge_at, badge, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4, GEAR_BADGE_FONT, 4, Color(0, 0, 0, 0.8))
+		_panel.draw_string(font, badge_at, badge, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4, GEAR_BADGE_FONT, MenuTheme.TEXT if tier > 0 else Color(MenuTheme.TEXT, GEAR_EMPTY_ALPHA))
 		index += 1
 	var hover := bar.hover_text(mouse - bar.position)
 	if hover != "":

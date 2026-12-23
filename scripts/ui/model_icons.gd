@@ -30,7 +30,7 @@ var _jobs: Array[Dictionary] = []  # {id, viewport, frames}
 ## The icon of an item or building. A building's is its rendered picture, or a colour swatch while that is
 ## pending or impossible.
 func icon_for(id: String) -> Texture2D:
-	if Items.ITEMS.has(id):
+	if StatusLamps.icon_tile(id) >= 0:  # items, and the base gear
 		return StatusLamps.item_icon(id)
 	if _cache.has(id):
 		return _cache[id]
