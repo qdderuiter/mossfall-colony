@@ -15,6 +15,9 @@ static var colony_palette: int = 0
 ## Save data (see SaveSystem) the next run should start from. The menus fill it, `main.gd` consumes and clears it.
 static var pending_load: Dictionary = {}
 
+## The next run is a new game started from the menus, so it opens with the intro; `main.gd` consumes and clears it.
+static var play_intro := false
+
 ## Why the last run ended without the player asking, for the title screen to show once; "" mostly.
 static var menu_notice := ""
 
