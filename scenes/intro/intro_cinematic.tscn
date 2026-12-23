@@ -1,0 +1,681 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/cinematic/intro_cinematic.gd" id="1_emttg"]
+[ext_resource type="PackedScene" path="res://scenes/cinematic/space_backdrop.tscn" id="2_qbypn"]
+[ext_resource type="Script" path="res://scripts/cinematic/space_backdrop.gd" id="3_gjdnh"]
+[ext_resource type="Script" path="res://scripts/cinematic/intro_pod.gd" id="4_26u6f"]
+[ext_resource type="PackedScene" path="res://assets/models/cinematic/pod_pristine.glb" id="5_yyaft"]
+[ext_resource type="Shader" path="res://scripts/cinematic/soft_card.gdshader" id="6_xpoql"]
+[ext_resource type="Script" path="res://scripts/cinematic/thruster_jet.gd" id="7_t3sje"]
+[ext_resource type="Shader" path="res://scripts/cinematic/space_dust.gdshader" id="8_g6ysg"]
+[ext_resource type="Shader" path="res://scripts/cinematic/lens_flare.gdshader" id="9_6mo5m"]
+[ext_resource type="Script" path="res://scripts/cinematic/cinematic_shot.gd" id="10_6h6nu"]
+[ext_resource type="Script" path="res://scripts/cinematic/flight_path.gd" id="11_o1v8q"]
+[ext_resource type="Shader" path="res://scripts/cinematic/film.gdshader" id="12_pev0t"]
+[ext_resource type="AudioStream" path="res://assets/audio/intro_flight.ogg" id="13_jkrem"]
+[ext_resource type="AudioStream" path="res://assets/audio/intro_score.ogg" id="14_ye327"]
+
+[sub_resource type="Animation" id="Animation_n8kpk"]
+length = 28.0
+markers = [{
+"color": Color(1, 1, 1, 1),
+"name": &"shot_01",
+"time": 0.0
+}, {
+"color": Color(1, 1, 1, 1),
+"name": &"shot_02",
+"time": 6.0
+}, {
+"color": Color(1, 1, 1, 1),
+"name": &"shot_03",
+"time": 12.0
+}, {
+"color": Color(1, 1, 1, 1),
+"name": &"shot_04",
+"time": 20.0
+}]
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:clock")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 28),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 28.0]
+}
+tracks/1/type = "method"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sound/Flight")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [],
+"method": &"play"
+}]
+}
+tracks/2/type = "method"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sound/Score")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(6),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [],
+"method": &"play"
+}]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Film/Picture:material:shader_parameter/fade")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0, 0.3, 2.6),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [1.0, 1.0, 0.0]
+}
+tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("Shots/shot_01_drift/Flight:progress")
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(0, 6),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 1.0]
+}
+tracks/5/type = "value"
+tracks/5/imported = false
+tracks/5/enabled = true
+tracks/5/path = NodePath("Shots/shot_01_drift:eye")
+tracks/5/interp = 2
+tracks/5/loop_wrap = true
+tracks/5/keys = {
+"times": PackedFloat32Array(0, 6),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(0, 0, 1.5), Vector3(0.4, 0.1, -4)]
+}
+tracks/6/type = "value"
+tracks/6/imported = false
+tracks/6/enabled = true
+tracks/6/path = NodePath("Shots/shot_01_drift:aim")
+tracks/6/interp = 2
+tracks/6/loop_wrap = true
+tracks/6/keys = {
+"times": PackedFloat32Array(0, 6),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(0, 0, -30), Vector3(0.6, 0, -30)]
+}
+tracks/7/type = "value"
+tracks/7/imported = false
+tracks/7/enabled = true
+tracks/7/path = NodePath("Shots/shot_01_drift:pod_turn")
+tracks/7/interp = 2
+tracks/7/loop_wrap = true
+tracks/7/keys = {
+"times": PackedFloat32Array(0, 6),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(14, -30, -18), Vector3(24, 12, -4)]
+}
+tracks/8/type = "value"
+tracks/8/imported = false
+tracks/8/enabled = true
+tracks/8/path = NodePath("Shots/shot_02_first_sight/Flight:progress")
+tracks/8/interp = 2
+tracks/8/loop_wrap = true
+tracks/8/keys = {
+"times": PackedFloat32Array(6, 7, 8, 9, 9.6, 10.4, 11.2, 12),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [0.0, 0.1101, 0.313, 0.5499, 0.6867, 0.8438, 0.9535, 1.0]
+}
+tracks/9/type = "value"
+tracks/9/imported = false
+tracks/9/enabled = true
+tracks/9/path = NodePath("Shots/shot_02_first_sight:eye")
+tracks/9/interp = 1
+tracks/9/loop_wrap = true
+tracks/9/keys = {
+"times": PackedFloat32Array(6, 12),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(0, 0, 0), Vector3(1, 0.4, -1)]
+}
+tracks/10/type = "value"
+tracks/10/imported = false
+tracks/10/enabled = true
+tracks/10/path = NodePath("Shots/shot_02_first_sight:aim")
+tracks/10/interp = 2
+tracks/10/loop_wrap = true
+tracks/10/keys = {
+"times": PackedFloat32Array(6, 7, 8, 9, 9.6, 10.4, 11.2, 12),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(-51.5, 0, -85.72), Vector3(-48.09, 0, -87.75), Vector3(-38.74, 0, -92.38), Vector3(-25.38, 0, -97.09), Vector3(-16.86, 0, -99.06), Vector3(-6.75, 0, -100.45), Vector3(0.2, 0, -100.86), Vector3(2.75, 0, -100.98)]
+}
+tracks/11/type = "value"
+tracks/11/imported = false
+tracks/11/enabled = true
+tracks/11/path = NodePath("Shots/shot_02_first_sight:pod_turn")
+tracks/11/interp = 2
+tracks/11/loop_wrap = true
+tracks/11/keys = {
+"times": PackedFloat32Array(6, 12),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(16, -28, 10), Vector3(20, 14, -6)]
+}
+tracks/12/type = "value"
+tracks/12/imported = false
+tracks/12/enabled = true
+tracks/12/path = NodePath("Pod:window_light")
+tracks/12/interp = 1
+tracks/12/loop_wrap = true
+tracks/12/keys = {
+"times": PackedFloat32Array(6, 8.6, 8.66, 8.74, 8.98, 9.04, 9.12, 9.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [0.0, 0.0, 0.8, 0.05, 0.05, 0.9, 0.25, 1.0]
+}
+tracks/13/type = "value"
+tracks/13/imported = false
+tracks/13/enabled = true
+tracks/13/path = NodePath("Shots/shot_03_gravity/Flight:progress")
+tracks/13/interp = 2
+tracks/13/loop_wrap = true
+tracks/13/keys = {
+"times": PackedFloat32Array(12, 16, 20),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [0.29, 0.63, 1.0]
+}
+tracks/14/type = "value"
+tracks/14/imported = false
+tracks/14/enabled = true
+tracks/14/path = NodePath("Shots/shot_03_gravity:eye")
+tracks/14/interp = 2
+tracks/14/loop_wrap = true
+tracks/14/keys = {
+"times": PackedFloat32Array(12, 16, 20),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector3(-2, 6, 20), Vector3(3, 7, 18), Vector3(8, 6.5, 14)]
+}
+tracks/15/type = "value"
+tracks/15/imported = false
+tracks/15/enabled = true
+tracks/15/path = NodePath("Shots/shot_03_gravity:aim")
+tracks/15/interp = 2
+tracks/15/loop_wrap = true
+tracks/15/keys = {
+"times": PackedFloat32Array(12, 16, 20),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector3(7.12967, 0.7905545, -8.098236), Vector3(7.0839553, 0.76264954, -11.058851), Vector3(1.9479251, -0.75765705, -14.472773)]
+}
+tracks/16/type = "value"
+tracks/16/imported = false
+tracks/16/enabled = true
+tracks/16/path = NodePath("Shots/shot_03_gravity:planet_at")
+tracks/16/interp = 2
+tracks/16/loop_wrap = true
+tracks/16/keys = {
+"times": PackedFloat32Array(12, 16, 20),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector3(335.2904, -60.898216, -519.7775), Vector3(149.51675, -53.90186, -371.70447), Vector3(12.524949, -38.75968, -226.51335)]
+}
+tracks/17/type = "value"
+tracks/17/imported = false
+tracks/17/enabled = true
+tracks/17/path = NodePath("Shots/shot_03_gravity:pod_turn")
+tracks/17/interp = 2
+tracks/17/loop_wrap = true
+tracks/17/keys = {
+"times": PackedFloat32Array(12, 13, 14.6, 16.4, 17.6, 20),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(30, 168, -8), Vector3(32, 172, -14), Vector3(36, 184, 12), Vector3(34, 188, 2), Vector3(44, 196, 16), Vector3(58, 214, 34)]
+}
+tracks/18/type = "value"
+tracks/18/imported = false
+tracks/18/enabled = true
+tracks/18/path = NodePath("Shots/shot_03_gravity:shake")
+tracks/18/interp = 2
+tracks/18/loop_wrap = true
+tracks/18/keys = {
+"times": PackedFloat32Array(12, 16, 20),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [0.04, 0.12, 0.5]
+}
+tracks/19/type = "value"
+tracks/19/imported = false
+tracks/19/enabled = true
+tracks/19/path = NodePath("Shots/shot_03_gravity:roll")
+tracks/19/interp = 2
+tracks/19/loop_wrap = true
+tracks/19/keys = {
+"times": PackedFloat32Array(12, 20),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, -7.0]
+}
+tracks/20/type = "value"
+tracks/20/imported = false
+tracks/20/enabled = true
+tracks/20/path = NodePath("Shots/shot_04_orbit/Flight:progress")
+tracks/20/interp = 1
+tracks/20/loop_wrap = true
+tracks/20/keys = {
+"times": PackedFloat32Array(20, 25.3, 28),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [0.8804, 0.9501, 1.0]
+}
+tracks/21/type = "value"
+tracks/21/imported = false
+tracks/21/enabled = true
+tracks/21/path = NodePath("Shots/shot_04_orbit:eye")
+tracks/21/interp = 2
+tracks/21/loop_wrap = true
+tracks/21/keys = {
+"times": PackedFloat32Array(20, 28),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(0, 20, 250), Vector3(6, 22, 244)]
+}
+tracks/22/type = "value"
+tracks/22/imported = false
+tracks/22/enabled = true
+tracks/22/path = NodePath("Shots/shot_04_orbit:aim")
+tracks/22/interp = 2
+tracks/22/loop_wrap = true
+tracks/22/keys = {
+"times": PackedFloat32Array(20, 28),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(50, 6, 0), Vector3(54, 8, 0)]
+}
+tracks/23/type = "value"
+tracks/23/imported = false
+tracks/23/enabled = true
+tracks/23/path = NodePath("Shots/shot_04_orbit:sun_angles")
+tracks/23/interp = 2
+tracks/23/loop_wrap = true
+tracks/23/keys = {
+"times": PackedFloat32Array(20, 25, 28),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector2(-5, 169), Vector2(-6, 158.5), Vector2(-7, 153)]
+}
+tracks/24/type = "value"
+tracks/24/imported = false
+tracks/24/enabled = true
+tracks/24/path = NodePath("Shots/shot_04_orbit:pod_turn")
+tracks/24/interp = 2
+tracks/24/loop_wrap = true
+tracks/24/keys = {
+"times": PackedFloat32Array(20, 28),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(20, -40, -20), Vector3(40, 60, 20)]
+}
+tracks/25/type = "value"
+tracks/25/imported = false
+tracks/25/enabled = true
+tracks/25/path = NodePath("Shots/shot_04_orbit:shake")
+tracks/25/interp = 2
+tracks/25/loop_wrap = true
+tracks/25/keys = {
+"times": PackedFloat32Array(20, 25, 28),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [0.0, 0.02, 0.22]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_0dkap"]
+_data = {
+&"intro": SubResource("Animation_n8kpk")
+}
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_wsrt1"]
+render_priority = 2
+shader = ExtResource("6_xpoql")
+shader_parameter/falloff = 26.0
+shader_parameter/hot_core = 0.6
+shader_parameter/lift = 0.12
+
+[sub_resource type="QuadMesh" id="QuadMesh_kx8kl"]
+size = Vector2(2, 2)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_q2uy7"]
+render_priority = 2
+shader = ExtResource("6_xpoql")
+shader_parameter/falloff = 20.0
+shader_parameter/hot_core = 0.35
+shader_parameter/lift = 0.12
+
+[sub_resource type="QuadMesh" id="QuadMesh_3ds7c"]
+size = Vector2(2.4, 2.4)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_whbcp"]
+render_priority = 2
+shader = ExtResource("6_xpoql")
+shader_parameter/falloff = 7.0
+shader_parameter/hot_core = null
+shader_parameter/lift = 0.25
+
+[sub_resource type="QuadMesh" id="QuadMesh_f1ipd"]
+size = Vector2(1.9, 1.9)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_1ofu3"]
+render_priority = 2
+shader = ExtResource("6_xpoql")
+shader_parameter/falloff = 4.0
+shader_parameter/hot_core = null
+shader_parameter/lift = null
+
+[sub_resource type="QuadMesh" id="QuadMesh_huhj1"]
+
+[sub_resource type="MultiMesh" id="MultiMesh_i5v6l"]
+transform_format = 1
+use_colors = true
+instance_count = 64
+mesh = SubResource("QuadMesh_huhj1")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_7c8x3"]
+render_priority = 2
+shader = ExtResource("6_xpoql")
+shader_parameter/falloff = 4.0
+shader_parameter/hot_core = null
+shader_parameter/lift = null
+
+[sub_resource type="QuadMesh" id="QuadMesh_tqt7p"]
+
+[sub_resource type="MultiMesh" id="MultiMesh_47q14"]
+transform_format = 1
+use_colors = true
+instance_count = 64
+mesh = SubResource("QuadMesh_tqt7p")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_map5f"]
+render_priority = 2
+shader = ExtResource("6_xpoql")
+shader_parameter/falloff = 4.0
+shader_parameter/hot_core = null
+shader_parameter/lift = null
+
+[sub_resource type="QuadMesh" id="QuadMesh_qyuir"]
+
+[sub_resource type="MultiMesh" id="MultiMesh_ehgck"]
+transform_format = 1
+use_colors = true
+instance_count = 64
+mesh = SubResource("QuadMesh_qyuir")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_nmylv"]
+render_priority = 2
+shader = ExtResource("8_g6ysg")
+shader_parameter/box = 60.0
+shader_parameter/travel = null
+shader_parameter/streak = null
+shader_parameter/energy = 3.0
+
+[sub_resource type="QuadMesh" id="QuadMesh_ywwtt"]
+
+[sub_resource type="MultiMesh" id="MultiMesh_3yg3k"]
+transform_format = 1
+instance_count = 600
+mesh = SubResource("QuadMesh_ywwtt")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dmeol"]
+render_priority = 100
+shader = ExtResource("9_6mo5m")
+shader_parameter/sun_uv = null
+shader_parameter/strength = null
+
+[sub_resource type="QuadMesh" id="QuadMesh_mhyym"]
+size = Vector2(2, 2)
+
+[sub_resource type="Curve3D" id="Curve3D_tmceq"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -14, -1.2, -22, 0, 0, 0, 0, 0, 0, -3, 0.7, -22),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Curve3D_nwh8i"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -13.25, 0.2, -26, 0, 0, 0, 0, 0, 0, 5.17, 1.6, -26),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Curve3D_07yp4"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -14, 0, 0, -5.9, 0, 0, 5.9, 0, 0, 0, 0, 0, -3.8, 0, 4.53, 3.8, 0, -4.53, 15.3, -0.3, -7.14, 1.03, 0, 5.8, 0, 0, 0, 19.7, -1, -23.5),
+"tilts": PackedFloat32Array(0, 0, 0, 0)
+}
+point_count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_lns5t"]
+shader = ExtResource("12_pev0t")
+shader_parameter/fade = 0.0
+shader_parameter/letterbox = 1.0
+shader_parameter/vignette = null
+shader_parameter/grain = null
+
+[node name="IntroCinematic" type="Node3D" unique_id=1506832426]
+script = ExtResource("1_emttg")
+
+[node name="Timeline" type="AnimationPlayer" parent="." unique_id=1744074523]
+libraries/ = SubResource("AnimationLibrary_0dkap")
+
+[node name="SpaceBackdrop" type="Node3D" parent="." unique_id=971773516 instance=ExtResource("2_qbypn")]
+transform = Transform3D(15.384615, 0, 0, 0, 15.384615, 0, 0, 0, 15.384615, 0, 0, 0)
+script = ExtResource("3_gjdnh")
+
+[node name="Pod" type="Node3D" parent="." unique_id=870050038]
+script = ExtResource("4_26u6f")
+
+[node name="Model" type="Node3D" parent="Pod" unique_id=888039797 instance=ExtResource("5_yyaft")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.84, 0)
+
+[node name="NavHalo" type="MeshInstance3D" parent="Pod" unique_id=791528495]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.41, 0.84, -0.285)
+material_override = SubResource("ShaderMaterial_wsrt1")
+cast_shadow = 0
+mesh = SubResource("QuadMesh_kx8kl")
+
+[node name="Light" type="OmniLight3D" parent="Pod/NavHalo" unique_id=771529049]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0)
+light_color = Color(0.22, 0.9, 1, 1)
+light_energy = 0.0
+omni_range = 2.2
+
+[node name="WarnHalo" type="MeshInstance3D" parent="Pod" unique_id=433002359]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.41, 1.14, -0.285)
+material_override = SubResource("ShaderMaterial_q2uy7")
+cast_shadow = 0
+mesh = SubResource("QuadMesh_3ds7c")
+
+[node name="Light" type="OmniLight3D" parent="Pod/WarnHalo" unique_id=1139293065]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0)
+light_color = Color(1, 0.6, 0.1, 1)
+light_energy = 0.0
+omni_range = 2.8
+
+[node name="WindowHalo" type="MeshInstance3D" parent="Pod" unique_id=1856275817]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.72)
+material_override = SubResource("ShaderMaterial_whbcp")
+cast_shadow = 0
+mesh = SubResource("QuadMesh_f1ipd")
+
+[node name="Jets" type="Node3D" parent="Pod" unique_id=2011700351]
+
+[node name="Port" type="MultiMeshInstance3D" parent="Pod/Jets" unique_id=2018931726]
+transform = Transform3D(-4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0, 1, -0.86, -0.1, 0)
+material_override = SubResource("ShaderMaterial_1ofu3")
+cast_shadow = 0
+custom_aabb = AABB(-6, -6, -6, 12, 12, 12)
+multimesh = SubResource("MultiMesh_i5v6l")
+script = ExtResource("7_t3sje")
+bursts = Array[Vector3]([Vector3(13, 0.85, 1)])
+
+[node name="Flash" type="OmniLight3D" parent="Pod/Jets/Port" unique_id=447867050]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.35, 0)
+light_color = Color(1, 0.86, 0.68, 1)
+light_energy = 0.0
+omni_range = 3.0
+
+[node name="Starboard" type="MultiMeshInstance3D" parent="Pod/Jets" unique_id=167725689]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.86, -0.1, 0)
+material_override = SubResource("ShaderMaterial_7c8x3")
+cast_shadow = 0
+custom_aabb = AABB(-6, -6, -6, 12, 12, 12)
+multimesh = SubResource("MultiMesh_47q14")
+script = ExtResource("7_t3sje")
+bursts = Array[Vector3]([Vector3(14.6, 0.75, 0.9)])
+
+[node name="Flash" type="OmniLight3D" parent="Pod/Jets/Starboard" unique_id=1958861956]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.35, 0)
+light_color = Color(1, 0.86, 0.68, 1)
+light_energy = 0.0
+omni_range = 3.0
+
+[node name="Main" type="MultiMeshInstance3D" parent="Pod/Jets" unique_id=936701676]
+transform = Transform3D(1.35, 0, 0, 0, 1.35, 0, 0, 0, 1.35, 0, -0.72, 0)
+material_override = SubResource("ShaderMaterial_map5f")
+cast_shadow = 0
+custom_aabb = AABB(-6, -6, -6, 12, 12, 12)
+multimesh = SubResource("MultiMesh_ehgck")
+script = ExtResource("7_t3sje")
+bursts = Array[Vector3]([Vector3(16.4, 0.26, 1), Vector3(16.72, 0.2, 0.7), Vector3(17, 0.15, 0.45), Vector3(17.25, 0.12, 0.25)])
+
+[node name="Flash" type="OmniLight3D" parent="Pod/Jets/Main" unique_id=1372673548]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.35, 0)
+light_color = Color(1, 0.86, 0.68, 1)
+light_energy = 0.0
+omni_range = 3.0
+
+[node name="SpaceDust" type="MultiMeshInstance3D" parent="." unique_id=1977021631]
+material_override = SubResource("ShaderMaterial_nmylv")
+cast_shadow = 0
+custom_aabb = AABB(-5000, -5000, -5000, 10000, 10000, 10000)
+multimesh = SubResource("MultiMesh_3yg3k")
+
+[node name="LensFlare" type="MeshInstance3D" parent="." unique_id=1297451643]
+material_override = SubResource("ShaderMaterial_dmeol")
+cast_shadow = 0
+custom_aabb = AABB(-5000, -5000, -5000, 10000, 10000, 10000)
+mesh = SubResource("QuadMesh_mhyym")
+
+[node name="Shots" type="Node3D" parent="." unique_id=1666851801]
+
+[node name="shot_01_drift" type="Node3D" parent="Shots" unique_id=148350425]
+script = ExtResource("10_6h6nu")
+planet_at = Vector3(480, -150, -1310)
+planet_turn = Vector3(0, 60, 12)
+sun_angles = Vector2(8.6, 103)
+dust_flow = Vector3(-0.5, 0, 0)
+
+[node name="Camera" type="Camera3D" parent="Shots/shot_01_drift" unique_id=868240707]
+fov = 36.0
+near = 0.1
+far = 6000.0
+
+[node name="Flight" type="Path3D" parent="Shots/shot_01_drift" unique_id=877132250]
+curve = SubResource("Curve3D_tmceq")
+script = ExtResource("11_o1v8q")
+
+[node name="shot_02_first_sight" type="Node3D" parent="Shots" unique_id=924990293]
+script = ExtResource("10_6h6nu")
+planet_at = Vector3(77, -46, -168)
+sun_angles = Vector2(-21.8, -113.6)
+dust_flow = Vector3(-2.5, 0, 0)
+
+[node name="Camera" type="Camera3D" parent="Shots/shot_02_first_sight" unique_id=206019386]
+fov = 40.0
+near = 0.1
+far = 6000.0
+
+[node name="Flight" type="Path3D" parent="Shots/shot_02_first_sight" unique_id=1598286479]
+curve = SubResource("Curve3D_nwh8i")
+script = ExtResource("11_o1v8q")
+
+[node name="shot_03_gravity" type="Node3D" parent="Shots" unique_id=1790155466]
+script = ExtResource("10_6h6nu")
+rides_flight = true
+planet_turn = Vector3(0, 30, 0)
+sun_angles = Vector2(-21, -83)
+dust_flow = Vector3(-6, 1, 11)
+dust_streak = 0.05
+
+[node name="Camera" type="Camera3D" parent="Shots/shot_03_gravity" unique_id=1867820533]
+fov = 50.0
+near = 0.1
+far = 6000.0
+
+[node name="Flight" type="Path3D" parent="Shots/shot_03_gravity" unique_id=629040230]
+curve = SubResource("Curve3D_07yp4")
+script = ExtResource("11_o1v8q")
+ribbon_tail = 34.0
+ribbon_width = 0.5
+ribbon_energy = 1.0
+
+[node name="shot_04_orbit" type="Node3D" parent="Shots" unique_id=1145510041]
+script = ExtResource("10_6h6nu")
+pod_scale = 5.0
+planet_turn = Vector3(0, 40, 0)
+
+[node name="Camera" type="Camera3D" parent="Shots/shot_04_orbit" unique_id=1381902942]
+fov = 46.0
+near = 0.1
+far = 6000.0
+
+[node name="Flight" type="Path3D" parent="Shots/shot_04_orbit" unique_id=1416518014]
+transform = Transform3D(0.9702957, -0.2419219, 0, 0.23894344, 0.9583498, 0.15643448, -0.037844926, -0.1517877, 0.98768836, 0, 0, 0)
+script = ExtResource("11_o1v8q")
+ribbon_tail = 1300.0
+ribbon_width = 2.0
+ribbon_energy = 1.0
+turns = 2.6
+start_angle = -851.0
+start_radius = 158.0
+end_radius = 114.0
+
+[node name="Film" type="CanvasLayer" parent="." unique_id=1888440036]
+layer = 5
+
+[node name="Picture" type="ColorRect" parent="Film" unique_id=2084171131]
+material = SubResource("ShaderMaterial_lns5t")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Sound" type="Node" parent="." unique_id=1746125277]
+
+[node name="Flight" type="AudioStreamPlayer" parent="Sound" unique_id=1171879321]
+stream = ExtResource("13_jkrem")
+
+[node name="Score" type="AudioStreamPlayer" parent="Sound" unique_id=1523782978]
+stream = ExtResource("14_ye327")
