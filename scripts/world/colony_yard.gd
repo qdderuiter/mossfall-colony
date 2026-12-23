@@ -27,6 +27,7 @@ const FRAY_FREQ := 5.0  # its frequency (per cell)
 const EDGE_LO := 0.42  # mask value where soil starts to show
 const EDGE_HI := 0.62  # and where it is fully opaque
 const MAX_ALPHA := 0.92  # densest soil still lets a little grass through
+const ROAD_SOIL_CUT := 0.8  # share of the soil taken off a road: the rest dusts its surface, so road and trail blend
 const DIRT_DARK := Color(0.42, 0.29, 0.18)  # warm packed earth
 const DIRT_LIGHT := Color(0.67, 0.51, 0.33)  # drier packed dirt
 const TONE_FREQ := 2.1  # dirt tone noise (per cell)
@@ -86,8 +87,11 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_changed)
 	world.building_upgraded.connect(_on_building_changed)
+	world.roads.changed.connect(_mark_road)
 	for b: Building in world.buildings.values():
 		_mark_building(b)
+	for c: Vector2i in world.roads.cells:
+		_mark_road(c)
 
 
 func _process(_delta: float) -> void:
@@ -181,6 +185,11 @@ static func _tile_of(cell: Vector2i) -> Vector2i:
 func _on_building_changed(b: Building) -> void:
 	_trails_stale = true
 	_mark_building(b)
+
+
+## A road cell and the arms of its neighbours change what the soil is cut by.
+func _mark_road(cell: Vector2i) -> void:
+	_mark_span(Vector2(cell), Vector2(cell + Vector2i.ONE))
 
 
 ## Number of trail pieces, and the cells they cover (for tests and neighbours that read the yard).
@@ -374,11 +383,15 @@ func _start_tile(t: Vector2i) -> void:
 		return
 	var water := PackedByteArray()
 	water.resize(TILE_CELLS * TILE_CELLS)
+	var roads := {}  # index into `water` -> Roads.mask_at of that road cell
 	for cy in TILE_CELLS:
 		for cx in TILE_CELLS:
 			var c := t * TILE_CELLS + Vector2i(cx, cy)
 			water[cy * TILE_CELLS + cx] = 1 if (not world.gen.in_bounds(c) or world.gen.is_water(c)) else 0
+			if world.roads.has(c):
+				roads[cy * TILE_CELLS + cx] = world.roads.mask_at(c)
 	job.water = water
+	job.roads = roads
 	job.noise = _noise.duplicate()  # the thread's own copy: same seed and settings, so the same values
 	var draw := Callable(ColonyYard, "_draw_tile").bind(job)
 	_tasks[t] = {"job": job, "id": WorkerThreadPool.add_task(draw, false, "yard tile")}  # low priority: leaves cores to the game
@@ -401,6 +414,7 @@ static func _draw_tile(job: Dictionary) -> void:
 	var rects: Array[Rect2] = job.rects
 	var segs: Array[Dictionary] = job.segs
 	var water: PackedByteArray = job.water
+	var roads: Dictionary = job.roads
 	var mask_n := (TILE_CELLS + 2 * PAD_CELLS) * MASK_PPC
 	var mask := PackedFloat32Array()
 	mask.resize(mask_n * mask_n)
@@ -450,6 +464,9 @@ static func _draw_tile(job: Dictionary) -> void:
 				if stone != col:
 					col = stone
 					a = maxf(a, 0.95)
+			var road_mask: int = roads.get(cy * TILE_CELLS + cx, -1)
+			if road_mask >= 0:
+				a *= 1.0 - Roads.cover(p - p.floor() - Vector2(0.5, 0.5), road_mask) * ROAD_SOIL_CUT
 			img.set_pixel(x, y, Color(col.r, col.g, col.b, a))
 			any = true
 	job.img = img

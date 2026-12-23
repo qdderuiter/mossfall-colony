@@ -56,12 +56,22 @@ func _test_rover() -> void:
 		and parked.cells().has(p.target_cell) and world.building_at(world.cell_of(p.global_position)) == null,
 		"Use gets in, the move keys drive (%.0f px) and Use gets out beside it" % driven)
 
-	# Speed against walking on the same open grass.
+	# Speed against walking on the same ground, grass and then road.
 	var walk := _top_speed(p, world.center_of(strip + Vector2i(1, 2)))
 	p.rover.enter(p, parked as Rover)
 	var drive := _top_speed(p, world.center_of(strip + Vector2i(1, 1)))
-	check(is_equal_approx(walk, p.walk_speed()) and is_equal_approx(drive, walk * 3.0),
-		"driving is 3x walking on grass (%.0f against %.0f px/s)" % [drive, walk])
+	for x in STRIP.x:
+		world.roads.lay(strip + Vector2i(x, 1))
+	var road_drive := _top_speed(p, world.center_of(strip + Vector2i(1, 1)))
+	var trunk := p.rover.record
+	p.rover.set_record(p, {})
+	var road_walk := _top_speed(p, world.center_of(strip + Vector2i(1, 1)))
+	p.rover.set_record(p, trunk)
+	for x in STRIP.x:
+		world.roads.lift(strip + Vector2i(x, 1))
+	check(is_equal_approx(walk, p.walk_speed()) and is_equal_approx(drive, walk * 3.0)
+		and is_equal_approx(road_walk, walk * Roads.SPEED_MULT) and is_equal_approx(road_drive, road_walk * 3.0),
+		"driving is 3x walking on grass (%.0f/%.0f px/s) and 3x walking on roads (%.0f/%.0f px/s)" % [drive, walk, road_drive, road_walk])
 
 	_check_collisions(world, p)
 

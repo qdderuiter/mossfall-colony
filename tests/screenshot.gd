@@ -37,6 +37,7 @@ extends Node
 ## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages.
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
 ## rover=1 (with demo=1) parks a rover by the player; rover=drive puts the player in it. A revision without the rover ignores it.
+## roads=1 (with demo=1) lays roads through the demo base: a long run, a crossing, a tee, corners, ends and a 2x2 patch.
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## buddy=1 gives the player the buddy bot; on a revision without it this adds nothing.
 ## hart=graze|flee|rest stands the player near a Luminant Hart, paused, with the Hart in that state (which=<n> picks one).
@@ -119,6 +120,8 @@ const PASTE_DEMO_FROM := Vector2i(1, -1)  # paste=1: the drag over the demo base
 const PASTE_DEMO_TO := Vector2i(5, 1)
 const PASTE_DEMO_STAND := Vector2i(-1, 4)  # cells from where the player copied to where they paste
 const PASTE_DEMO_BAG := {"regolith": 40, "iron_plate": 14, "iron_ore": 10}
+const ROAD_DEMO: Array[Rect2i] = [Rect2i(-8, 3, 15, 1), Rect2i(-5, 0, 1, 7), Rect2i(-5, 6, 5, 1),
+	Rect2i(1, 3, 1, 3), Rect2i(6, 0, 1, 4), Rect2i(-8, 4, 2, 2)]
 const BEACON_OFFSETS: Array[Vector2i] = [Vector2i(-4, 1), Vector2i(1, -2)]  # cells from the demo drill
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
 const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
@@ -1094,6 +1097,16 @@ func _demo_rover(main: Node, drive: bool) -> void:
 				return
 
 
+## Roads on every free cell of ROAD_DEMO (cells from the demo drill).
+func _demo_roads(world: World, from: Vector2i) -> void:
+	for rect: Rect2i in ROAD_DEMO:
+		for y in range(rect.position.y, rect.end.y):
+			for x in range(rect.position.x, rect.end.x):
+				var cell := from + Vector2i(x, y)
+				if world.roads.placement_error(cell) == "":
+					world.roads.lay(cell)
+
+
 func _demo_base(main: Node) -> void:
 	var world: World = main.world
 	var spawn := world.gen.spawn_cell
@@ -1134,6 +1147,8 @@ func _demo_base(main: Node) -> void:
 			world.place_building("beacon", spot)
 	if args.get("labels", "0") == "1":
 		_demo_names(world, iron)
+	if args.get("roads", "0") == "1":
+		_demo_roads(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
 	if args.get("write", "0") == "1":

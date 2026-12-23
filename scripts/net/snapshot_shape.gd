@@ -36,6 +36,7 @@ const SAVE := {
 		"poi?": {"seen?": [CELL], "opened?": [CELL]},
 		"forestry?": {"trees?": [[NUMBER, NUMBER, TEXT, NUMBER]], "saplings?": [TIMED_CELL], "stumps?": [TIMED_CELL]},
 		"fauna?": [{"home?": CELL}],
+		"roads?": [CELL],
 		"daily?": {"tasks?": [{"day": NUMBER, "id": TEXT, "count": NUMBER, "progress": NUMBER, "claimed": FLAG}]},
 		"letters?": {},
 		"goals?": {},

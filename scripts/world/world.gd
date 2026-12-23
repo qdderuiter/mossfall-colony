@@ -114,6 +114,7 @@ var forage := Forage.new()  # wild plants to pick by hand
 var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
 var poi := Poi.new()  # wrecks, ruins and the grotto (saved as the seen and opened flags)
 var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
+var roads := Roads.new()  # road cells (saved)
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
 var letters := Letters.new()  # daily orbital postcards and gift claims (saved with the snapshot)
@@ -131,6 +132,7 @@ var colony_palette: int = 0
 func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree = null) -> void:
 	gen = p_gen
 	Weather.world_seed = gen.seed_value
+	roads.setup(self)
 	colony.setup(self)
 	daily.setup(self)
 	letters.setup(self)
@@ -281,7 +283,7 @@ func cell_state(cell: Vector2i) -> Dictionary:
 	return {"deposit": deposit_under(cell), "sapling": forestry.saplings.get(cell), "stump": forestry.stumps.get(cell),
 		"planted": forestry.planted.has(cell), "regrow_at": forage.regrow_at(cell), "found": finds.is_collected(cell),
 		"poi_seen": poi.is_seen(cell), "poi_opened": poi.is_opened(cell),
-		"crater": craters.get(cell)}
+		"crater": craters.get(cell), "road": roads.has(cell)}
 
 
 func mirror_cell(cell: Vector2i, state: Dictionary) -> void:
@@ -290,6 +292,7 @@ func mirror_cell(cell: Vector2i, state: Dictionary) -> void:
 	forage.mirror_cell(cell, state.regrow_at)
 	finds.mirror_cell(cell, state.found)
 	poi.mirror_cell(cell, state.poi_seen, state.poi_opened)
+	roads.mirror_cell(cell, state.road)
 	if state.crater != null and not craters.has(cell):
 		craters[cell] = state.crater
 		craters_changed.emit()
@@ -510,7 +513,7 @@ func snapshot() -> Dictionary:
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
@@ -737,6 +740,7 @@ func restore(d: Dictionary) -> void:
 	finds.from_save(d.get("finds", []))  # older saves have none: every find is still hidden
 	poi.from_save(d.get("poi", {}))  # older saves have none: no site seen or opened
 	forestry.from_save(d.get("forestry", {}))
+	roads.from_save(d.get("roads", []))  # older saves have none
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue
@@ -844,6 +848,8 @@ func limit_error(id: String, coming := 0) -> String:
 ## Returns "" if the building can go here, otherwise the reason it can't. `anchor` is the top-left cell.
 ## `putting_back` skips the power reach rule, so undo can return a panel that stood before the rule did.
 func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := false) -> String:
+	if id == Roads.ID:
+		return roads.placement_error(anchor)
 	var rule := Buildings.place_rule(id)
 	var cells := Buildings.footprint(id, anchor, rot)
 	for c in cells:

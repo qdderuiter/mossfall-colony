@@ -31,6 +31,8 @@ func _test_save() -> void:
 			break
 	var placed := {}
 	for id: String in Buildings.DEFS:
+		if id == Roads.ID:
+			continue  # a cell set, not a building (test_roads saves it)
 		if Buildings.is_reward(id):
 			world.colony.wishes.rewards[id] = 1  # only granted wishes earn a copy to place
 		if id in ["crash_pod", DailyTasks.BOARD_ID, Letters.MAILBOX_ID]:  # already standing
@@ -45,7 +47,7 @@ func _test_save() -> void:
 		check(spot.x >= 0, "a spot for %s to save" % id)
 		if spot.x >= 0:
 			placed[id] = world.place_building(id, spot)
-	check(placed.size() == Buildings.DEFS.size(), "every building id is on the map for the save test")
+	check(placed.size() == Buildings.DEFS.size() - 1, "every building id is on the map for the save test")
 	# Give them some state.
 	var smelter := placed.smelter as Machine
 	smelter.set_recipe("copper_wire")
@@ -82,7 +84,7 @@ func _test_save() -> void:
 	world.restore(parsed)
 	var after := JSON.stringify(world.snapshot())
 	check(after == text, "snapshot, clear, restore gives the same snapshot" + ("" if after == text else "\n    before: %s\n    after:  %s" % [text.substr(0, 400), after.substr(0, 400)]))
-	check(world.buildings.size() == Buildings.DEFS.size(), "the same number of buildings after restore (%d)" % world.buildings.size())
+	check(world.buildings.size() == Buildings.DEFS.size() - 1, "the same number of buildings after restore (%d)" % world.buildings.size())
 	var sm2 := world.find_building("smelter") as Machine
 	check(sm2.recipe == "copper_wire" and sm2.inputs.get("copper_ore") == 3 and is_equal_approx(sm2.progress, 1.5) and sm2.storage.count("copper_wire") == 4, "the smelter keeps recipe, inputs, progress and output")
 	check(world.find_building("crate").storage.count("regolith") == 33 and world.find_building("silo").storage.count("iron_plate") == 12, "crate and silo keep their stacks")

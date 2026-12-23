@@ -393,6 +393,8 @@ func _walk(dir: Vector2, delta: float) -> void:
 	var speed := SLOW_SPEED if _input_frame.held.has("slow") else walk_speed()
 	if rover.is_driving():
 		speed *= RoverDrive.SPEED_MULT
+	if world:
+		speed *= world.roads.speed_mult(world.cell_of(global_position))
 	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
 	var before := global_position
 	move_and_slide()
@@ -1042,6 +1044,15 @@ func _take_cost(cost: Dictionary, sources: Array[Inventory]) -> Array[Dictionary
 	return shares
 
 
+## `shares` of a payment as {cell, item, count}: the storage that paid, NO_CELL for the player.
+func _shares_by_cell(shares: Array[Dictionary], storages: Array[Building]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for share in shares:
+		var cell: Vector2i = storages[share.source - 1].cell if share.source > 0 else NO_CELL  # source 0 is the player
+		out.append({"cell": cell, "item": share.item, "count": share.count})
+	return out
+
+
 ## Remembers on `b` what storage paid, so removing it returns it there.
 func _note_drawn(b: Building, shares: Array[Dictionary], storages: Array[Building]) -> void:
 	for share in shares:
@@ -1498,6 +1509,8 @@ func ghost_valid() -> bool:
 func ghost_cell_ok(c: Vector2i) -> bool:
 	if world == null or placing_id == "":
 		return false
+	if placing_id == Roads.ID:
+		return world.roads.placement_error(c) == ""
 	if not world.gen.in_bounds(c) or world.gen.is_water(c) or world.building_at(c) != null:
 		return false
 	var rule := Buildings.place_rule(placing_id)
@@ -1612,13 +1625,19 @@ func _removal_target_at(cell: Vector2i) -> String:
 	var b := world.building_at(cell)
 	if b != null:
 		return "%s@%s" % [b.id, b.cell]
-	return Forestry.SAPLING_ITEM if world.forestry.saplings.has(cell) else ""
+	if world.forestry.saplings.has(cell):
+		return Forestry.SAPLING_ITEM
+	return Roads.ID if world.roads.has(cell) else ""
 
 
 ## The name of the structure the question is about.
 func removal_name() -> String:
 	var b := world.building_at(removal_cell)
-	return b.display_name() if b != null else Items.item_name(Forestry.SAPLING_ITEM)
+	if b != null:
+		return b.display_name()
+	if world.forestry.saplings.has(removal_cell):
+		return Items.item_name(Forestry.SAPLING_ITEM)
+	return Buildings.def(Roads.ID).name
 
 
 func confirm_removal() -> void:
@@ -1656,10 +1675,13 @@ func _process_removal(delta: float) -> void:
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
 	var sapling := b == null and world.forestry.saplings.has(cell)
-	if (b != null or sapling) and _ask_host(Requests.Act.DEMOLISH, [cell]):
+	var road := b == null and not sapling and world.roads.has(cell)
+	if (b != null or sapling or road) and _ask_host(Requests.Act.DEMOLISH, [cell]):
 		return
 	if sapling:
 		_take_sapling(cell)
+	elif road:
+		_take_road(cell)
 	elif b and Buildings.is_fixed(b.id):
 		message.emit("The %s stays" % b.display_name().to_lower())
 	elif b:
@@ -1669,6 +1691,18 @@ func demolish_at(cell: Vector2i) -> void:
 		var refund := _give_back(paid)
 		_set_undo("remove", [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refund.given}])
 		message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund.lost else ""])
+
+
+## Lifts the road on `cell`, giving its cost back to the player. One undo step.
+func _take_road(cell: Vector2i) -> void:
+	var shares: Array[Dictionary] = []
+	var cost := Buildings.cost_of(Roads.ID)
+	for item: String in cost:
+		shares.append({"cell": NO_CELL, "item": item, "count": cost[item]})
+	world.roads.lift(cell)
+	var refund := _give_back(shares)
+	_set_undo("remove", [{"id": Roads.ID, "anchor": cell, "rot": 0, "money": refund.given}])
+	message.emit("Removed Road%s" % (" (some refund lost, inventory full)" if refund.lost else ""))
 
 
 ## The cost of `b` as shares {cell, item, count}: what storage paid, the rest from the player (NO_CELL).
@@ -1800,16 +1834,22 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 		return PlaceResult.BROKE
 	var storages := _storages_for(anchor)  # found before placing, so a new crate never pays for itself
 	var shares := Inventory.take_across(_pay_sources(storages), Buildings.cost_of(id))
-	var b := world.place_building(id, anchor, placing_rot)
-	_note_drawn(b, shares, storages)
+	var entry := {"id": id, "anchor": anchor, "rot": placing_rot}
+	var b: Building = null
+	if id == Roads.ID:
+		world.roads.lay(anchor)
+		entry["money"] = _shares_by_cell(shares, storages)  # a road remembers no payer, its undo step does
+	else:
+		b = world.place_building(id, anchor, placing_rot)
+		_note_drawn(b, shares, storages)
 	remember_building(id)
 	GameSettings.buildings_placed += 1
-	var entry := {"id": id, "anchor": anchor, "rot": placing_rot}
 	if new_step or _undo.get("kind", "") != "place" or int(_undo.get("epoch", -1)) != world.restore_count:
 		_set_undo("place", [entry])
 	else:
 		_undo.entries.append(entry)
-	PlacePulse.spawn(world, b)
+	if b != null:
+		PlacePulse.spawn(world, b)
 	return PlaceResult.PLACED
 
 
@@ -1987,6 +2027,14 @@ func undo_last() -> bool:
 	if undo.kind == "place":
 		for i in range(entries.size() - 1, -1, -1):
 			var e: Dictionary = entries[i]
+			if e.id == Roads.ID:
+				if not world.roads.has(e.anchor):
+					continue
+				world.roads.lift(e.anchor)
+				lost = _give_back(e.money).lost or lost
+				name = "Road" if count == 0 or name == "Road" else "buildings"
+				count += 1
+				continue
 			var b := world.building_at(e.anchor)
 			if b == null or b.id != e.id or b.cell != e.anchor:
 				continue  # changed since: leave it alone
@@ -2025,9 +2073,12 @@ func undo_last() -> bool:
 		if err != "":
 			message.emit("Can't undo: " + err)
 			return false
-		var b := world.place_building(e.id, e.anchor, e.rot)
-		b.from_save(e.state)
-		PlacePulse.spawn(world, b)
+		if e.id == Roads.ID:
+			world.roads.lay(e.anchor)
+		else:
+			var b := world.place_building(e.id, e.anchor, e.rot)
+			b.from_save(e.state)
+			PlacePulse.spawn(world, b)
 		message.emit("Restored %s" % Buildings.def(e.id).name)
 	_undo = {}
 	return true

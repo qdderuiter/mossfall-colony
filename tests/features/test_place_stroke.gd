@@ -7,7 +7,7 @@ const ROW_B := 3  # line with a second row of single cells
 const JUMP_CELLS := 10  # how far the cursor jumps in one frame in the issue's reproduction
 const PLACEMENTS := 20  # placements of each machine timed, as the issue asks
 const FRAME_BUDGET_MS := 16.0  # the issue's limit for a placement frame (script time); one spike per machine may exceed it
-const DRAGGABLE: Array[String] = ["crate", "solar", "power_pole", "lamp_post", "planter"]  # in Buildings.DEFS order
+const DRAGGABLE: Array[String] = ["crate", "solar", "power_pole", "lamp_post", "planter", "road"]  # in Buildings.DEFS order
 const MACHINES: Array[String] = ["smelter", "drill", "fabricator", "silo"]
 
 
@@ -52,7 +52,7 @@ func _test_one_building_per_press() -> void:
 			for item: String in Buildings.def(id).cost:
 				items += int(Buildings.def(id).cost[item])
 			small_and_cheap = small_and_cheap and Buildings.size_of(id, 0) == Vector2i.ONE and items <= Buildings.DRAG_MAX_COST
-	check(opted == DRAGGABLE, "only crate, solar, power pole, lamp post and planter lay rows (%s)" % [opted])
+	check(opted == DRAGGABLE, "only crate, solar, power pole, lamp post, planter and road lay rows (%s)" % [opted])
 	check(small_and_cheap, "every row piece is one cell and costs at most %d items" % Buildings.DRAG_MAX_COST)
 	check(MACHINES.all(func(id: String) -> bool: return not Buildings.is_draggable(id)), "smelter, drill, fabricator and silo never lay rows")
 	Buildings.test_defs["big_crate"] = Buildings.def("crate").duplicate()
