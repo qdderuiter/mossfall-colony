@@ -295,7 +295,7 @@ def _export_plain(objs, path):
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = objs[0]
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
-		export_apply=True, export_image_format="JPEG", export_extras=True)
+		export_apply=True, export_image_format="JPEG", export_extras=True, export_animation_mode="NLA_TRACKS")
 	print("exported", path, os.path.getsize(path) // 1024, "KB")
 
 
@@ -305,8 +305,8 @@ BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "cras
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
 
-# vehicle_models.py builds these; the depot goes with the buildings
-VEHICLES = {"rover": "vehicles", "truck": "vehicles", "depot": "buildings"}
+# vehicle_models.py builds these; the depot and trade pad go with the buildings
+VEHICLES = {"rover": "vehicles", "truck": "vehicles", "depot": "buildings", "trade_pad": "buildings", "trade_ship": "vehicles"}
 
 
 def _vehicle(name):

@@ -1,5 +1,5 @@
-"""Rover, haul truck (#325) and depot (#326) in the house style. Front is -Y in Blender (+Z in Godot), ground is Z = 0.
-Exported through export_glb.py: `--asset rover,truck,depot`.
+"""Rover, haul truck (#325), depot (#326), trade pad (#330) and trade ship (#331) in the house style.
+Front is -Y in Blender (+Z in Godot), ground is Z = 0. Exported through export_glb.py: `--asset vehicles`.
 """
 import math
 
@@ -8,6 +8,11 @@ import bpy
 from building_models import AMBER, BRUSHED, CHARCOAL, CYAN, GLASS, IVORY, ORANGE, Kit
 
 ACROSS = (0, math.pi / 2, 0)  # turns a cylinder's axis to X, the axle direction
+ALONG = (math.pi / 2, 0, 0)  # turns a cylinder's axis to Y, front to back
+FPS = 24
+LAND_SECONDS = 5.0  # the ship's descent, ramp included
+LAND_HEIGHT = 9.0  # m above the pad where the descent starts
+RAMP_SECONDS = 1.2  # the ramp opens at the end of the descent
 
 
 class Palette:
@@ -205,6 +210,123 @@ def depot(k):
     k.empty("lamp_yard", (0, -0.45, 1.2))
 
 
+def trade_pad(k):
+    p = Palette(k)
+    paving = k.mat("pad_paving", (0.55, 0.53, 0.50), 0.85)
+    beacon = k.finish("emit_beacon", CYAN)
+    # 4 x 4 cells of 1.47 m: a raised octagonal deck on a square foot
+    k.box("plinth", (5.80, 5.80, 0.08), (0, 0, 0.04), p.dark, bevel=0.03)
+    for name, r, depth, z, mat, bevel in (("deck", 2.92, 0.14, 0.14, p.steel, 0.035), ("apron", 2.62, 0.06, 0.23, paving, 0.015)):
+        k.cyl(name, r, depth, (0, 0, z), mat, rot=(0, 0, math.pi / 8), seg=8, bevel=bevel)
+        # baked, so the joined mesh keeps a square bounding box
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    k.torus("ring_outer", 2.05, 0.055, (0, 0, 0.26), p.trim)
+    k.torus("ring_inner", 0.95, 0.045, (0, 0, 0.26), p.hull)
+    for x in (-0.42, 0.42):
+        k.box("mark_side", (0.20, 1.15, 0.03), (x, 0, 0.265), p.hull, bevel=0.008)
+    k.box("mark_bar", (0.66, 0.20, 0.03), (0, 0, 0.265), p.hull, bevel=0.008)
+    # corner beacons on stubby pylons
+    for i, (x, y) in enumerate(((-2.50, -2.50), (2.50, -2.50), (-2.50, 2.50), (2.50, 2.50))):
+        k.box("pylon_foot", (0.62, 0.62, 0.20), (x, y, 0.18), p.dark, bevel=0.06)
+        k.cyl("pylon", 0.20, 0.55, (x, y, 0.55), p.hull, seg=20, bevel=0.035)
+        k.cyl("pylon_band", 0.215, 0.11, (x, y, 0.58), p.trim, seg=20, bevel=0.02)
+        k.cyl("beacon", 0.12, 0.18, (x, y, 0.90), beacon, seg=16, bevel=0.03)
+        k.cyl("beacon_hat", 0.16, 0.07, (x, y, 1.02), p.dark, seg=16, bevel=0.015)
+        k.empty("lamp_beacon_%d" % i, (x, y, 1.15))
+    # guide lights along the edges
+    for t in (-1.2, -0.4, 0.4, 1.2):
+        for x, y in ((t, -2.72), (t, 2.72), (-2.72, t), (2.72, t)):
+            k.box("guide", (0.16, 0.16, 0.07), (x, y, 0.12), beacon, bevel=0.02)
+    # a small control post and waiting cargo at the front corner
+    k.box("console", (0.52, 0.36, 0.62), (1.60, -2.46, 0.45), p.hull, bevel=0.06)
+    k.box("console_top", (0.58, 0.42, 0.09), (1.60, -2.46, 0.80), p.trim, bevel=0.025)
+    k.box("console_screen", (0.34, 0.03, 0.20), (1.60, -2.66, 0.55), p.glow, bevel=0.008)
+    k.box("cargo_crate", (0.56, 0.50, 0.40), (-1.55, -2.42, 0.28), p.amber, bevel=0.05)
+    k.box("cargo_band", (0.12, 0.52, 0.42), (-1.55, -2.42, 0.28), p.dark, bevel=0.012)
+    k.box("cargo_small", (0.36, 0.36, 0.30), (-0.98, -2.48, 0.23), p.hull, bevel=0.045)
+
+
+def trade_ship(k):
+    p = Palette(k)
+    flame = k.mat("emit_thruster", (0.55, 0.85, 1.0), 0.4, emit=2.6)
+    ship = k.empty("ship", (0, 0, 0))
+
+    def box(name, size, at, mat, bevel=0.04, rot=(0, 0, 0), parent=ship):
+        return k.box(name, size, at, mat, rot=rot, bevel=bevel, parent=parent)
+
+    def cyl(name, r, depth, at, mat, **kw):
+        kw.setdefault("parent", ship)
+        return k.cyl(name, r, depth, at, mat, **kw)
+
+    # fat ivory cargo body with a rounded back and a sloped cockpit
+    box("hull", (2.20, 2.70, 1.20), (0, 0.20, 1.42), p.hull, bevel=0.20)
+    box("belly", (1.90, 2.50, 0.26), (0, 0.20, 0.80), p.dark, bevel=0.07)
+    box("band", (2.26, 2.74, 0.20), (0, 0.20, 1.22), p.trim, bevel=0.04)
+    nose = prism(k, "nose", [(-2.05, 1.00), (-2.05, 1.32), (-1.65, 1.82), (-1.05, 1.92), (-1.05, 0.90),
+                             (-1.75, 0.90)], 1.60, p.hull, 0.09)
+    nose.parent = ship
+    glass = prism(k, "canopy", [(-2.04, 1.37), (-1.97, 1.33), (-1.62, 1.78), (-1.68, 1.84)], 1.22, p.glass, 0.012)
+    glass.parent = ship
+    box("roof_hatch", (1.30, 1.50, 0.16), (0, 0.30, 2.07), p.trim, bevel=0.06)
+    box("roof_panel", (0.90, 1.00, 0.06), (0, 0.30, 2.17), p.dark, bevel=0.02)
+    cyl("mast", 0.035, 0.45, (0.62, 0.95, 2.28), p.steel, seg=10)
+    k.sphere("mast_tip", 0.07, (0.62, 0.95, 2.52), p.glow, seg=12, parent=ship)
+    for x in (-1.11, 1.11):
+        for y in (-0.35, 0.25, 0.85):
+            cyl("porthole_rim", 0.15, 0.06, (x, y, 1.62), p.dark, rot=ACROSS, seg=20)
+            cyl("porthole", 0.105, 0.08, (x, y, 1.62), p.glass, rot=ACROSS, seg=20)
+    # four engine pods on short wings, glowing underneath
+    for x in (-1.62, 1.62):
+        for y in (-0.62, 1.12):
+            box("wing", (0.70, 0.34, 0.16), (x * 0.78, y, 1.18), p.dark, bevel=0.05)
+            cyl("pod", 0.40, 0.86, (x, y, 1.20), p.hull, seg=28, bevel=0.10)
+            cyl("pod_band", 0.415, 0.16, (x, y, 1.34), p.trim, seg=28, bevel=0.025)
+            cyl("intake", 0.27, 0.12, (x, y, 1.66), p.dark, seg=24, bevel=0.025)
+            cyl("nozzle", 0.30, 0.22, (x, y, 0.70), p.dark, seg=24, r2=0.34, bevel=0.02)
+            cyl("thrust", 0.22, 0.05, (x, y, 0.58), flame, seg=24, bevel=0.01)
+    # landing legs
+    for x in (-0.82, 0.82):
+        for y in (-0.95, 1.25):
+            k.beam("leg", (x * 0.85, y, 0.85), (x * 1.12, y * 1.08, 0.12), 0.07, p.steel, parent=ship)
+            cyl("foot", 0.21, 0.09, (x * 1.12, y * 1.08, 0.045), p.dark, seg=16, bevel=0.025)
+    for x in (-0.60, 0.60):
+        box("headlight", (0.22, 0.05, 0.12), (x, -2.06, 1.14), p.head, bevel=0.015)
+        box("tail_lamp", (0.20, 0.05, 0.10), (x, 1.56, 1.80), p.tail, bevel=0.012)
+    # cargo bay at the back: a dark hold and a ramp hinged along its sill
+    box("hold", (1.34, 0.06, 0.82), (0, 1.555, 1.28), p.dark, bevel=0.01)
+    box("hold_crate", (0.40, 0.05, 0.34), (-0.34, 1.59, 1.06), p.amber, bevel=0.02)
+    ramp = k.empty("anim_ramp", (0, 1.62, 0.86), parent=ship)
+    k.box("ramp", (1.40, 0.08, 0.90), (0, 0, 0.45), p.trim, bevel=0.025, parent=ramp)
+    for z in (0.22, 0.45, 0.68):
+        k.box("ramp_step", (1.20, 0.035, 0.07), (0, 0.05, z), p.dark, bevel=0.008, parent=ramp)
+    k.empty("lamp_head", (0, -2.15, 1.14), parent=ship)
+    _animate_landing(ship, ramp)
+
+
+def _animate_landing(ship, ramp):
+    """One clip, `anim_land`: an eased descent to the idle landed pose, then the ramp folds down."""
+    end = int(LAND_SECONDS * FPS)
+    opens = end - int(RAMP_SECONDS * FPS)
+    bpy.context.scene.render.fps = FPS
+    bpy.context.scene.frame_start, bpy.context.scene.frame_end = 0, end
+    for i in range(0, opens + 1, 4):  # ease-out: fast from orbit, gentle at touchdown
+        ship.location.z = LAND_HEIGHT * (1.0 - i / opens) ** 2
+        ship.keyframe_insert("location", frame=i)
+    ship.location.z = 0.0
+    ship.keyframe_insert("location", frame=end)
+    # the hinge: 0 is shut against the hold, past 90 degrees the far end rests on the pad
+    for frame, angle in ((0, 0.0), (opens, 0.0), (end, -math.radians(118))):
+        ramp.rotation_euler.x = angle
+        ramp.keyframe_insert("rotation_euler", frame=frame)
+    for o in (ship, ramp):
+        action = o.animation_data.action
+        track = o.animation_data.nla_tracks.new()
+        track.name = "anim_land"
+        track.strips.new("anim_land", 0, action)
+        o.animation_data.action = None
+    bpy.context.scene.frame_set(0)
+
+
 def merge(k):
     """One mesh per (moving part, material), so a model costs a few draw calls instead of a hundred."""
     groups = {}
@@ -224,7 +346,7 @@ def merge(k):
             k.objs.remove(o)
 
 
-BUILDERS = {"rover": rover, "truck": truck, "depot": depot}
+BUILDERS = {"rover": rover, "truck": truck, "depot": depot, "trade_pad": trade_pad, "trade_ship": trade_ship}
 
 
 def export(name, path, export_fn):

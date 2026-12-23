@@ -38,6 +38,7 @@ extends Node
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
 ## rover=1 (with demo=1) parks a rover by the player; rover=drive puts the player in it. A revision without the rover ignores it.
 ## roads=1 (with demo=1) lays roads through the demo base: a long run, a crossing, a tee, corners, ends and a 2x2 patch.
+## trade=1 (with demo=1) puts a trade pad with the ship landed beside the demo base; trade=panel also opens the offers.
 ## depots=1 (with demo=1) puts two depots on open ground near the demo base, joined by a road with a loaded truck on it, and
 ## stands the player beside them (depots=blocked takes a road cell out); a revision without the building shows only the road.
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
@@ -126,6 +127,8 @@ const ROAD_DEMO: Array[Rect2i] = [Rect2i(-8, 3, 15, 1), Rect2i(-5, 0, 1, 7), Rec
 	Rect2i(1, 3, 1, 3), Rect2i(6, 0, 1, 4), Rect2i(-8, 4, 2, 2)]
 const DEPOT_DEMO_BLOCK := Vector2i(11, 6)  # open cells the depots=1 route needs
 const DEPOT_DEMO_FAR := 9  # cells from the first depot to the second
+const TRADE_DEMO_HOURS := 36.0  # noon of day 2, with the ship down
+const TRADE_DEMO_PAD := Vector2i(4, 5)  # the pad and a row to stand in
 const DEPOT_DEMO_ROW := 3  # the road's line in the block, one below the depots' feet
 const DEPOT_DEMO_STOCK := {"iron_ore": 200, "coal": 60}
 const DEPOT_DEMO_DRIVE := 3.4  # game seconds of hauling before the shot: loaded and on the way
@@ -1114,6 +1117,22 @@ func _demo_roads(world: World, from: Vector2i) -> void:
 					world.roads.lay(cell)
 
 
+## A trade pad with the ship on it (#199); trade=panel also opens the offers. Returns the cell for the player to stand on.
+func _demo_trade(world: World, near: Vector2i) -> Vector2i:
+	var at := _open_block_near(world, near, TRADE_DEMO_PAD)
+	if not Buildings.DEFS.has("trade_pad"):
+		return at
+	world.place_building("trade_pad", at)
+	GameClock.jump_to_hours(TRADE_DEMO_HOURS)
+	if args.trade == "panel":
+		var player: Player = get_tree().get_first_node_in_group("players")
+		player.inventory.add("iron_plate", 40)
+		player.inventory.add("circuit", 6)
+		player.inventory.add("biomass", 25)  # so one offer can be made and the others show faded
+		player.open_trade.call_deferred()
+	return at + Vector2i(TRADE_DEMO_PAD.x / 2, TRADE_DEMO_PAD.y - 1)
+
+
 ## Two depots, a bent road between them and the truck on it (#198). Returns the cell for the player to stand on.
 func _demo_depots(world: World, near: Vector2i) -> Vector2i:
 	var at := _open_block_near(world, near, DEPOT_DEMO_BLOCK)
@@ -1193,6 +1212,8 @@ func _demo_base(main: Node) -> void:
 		_demo_roads(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.has("trade"):
+		p.global_position = world.center_of(_demo_trade(world, iron))
 	if args.has("depots"):
 		p.global_position = world.center_of(_demo_depots(world, iron))
 	if args.get("write", "0") == "1":

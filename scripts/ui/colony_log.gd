@@ -64,6 +64,7 @@ func set_tracker(t: GoalTracker) -> void:
 	t.changed.connect(func() -> void: _dirty = true)
 	t.world.daily.changed.connect(func() -> void: _dirty = true)
 	t.world.letters.changed.connect(func() -> void: _dirty = true)
+	t.world.trade.changed.connect(func() -> void: _dirty = true)
 
 
 func set_journal_tab(tab: String) -> void:
@@ -81,7 +82,7 @@ func _process(delta: float) -> void:
 		_dirty = true
 	if not visible or tracker == null:
 		return
-	var board := "%s:%d:%s" % [player.board_open, player.board_index, journal_tab]
+	var board := "%s:%d:%s:%s" % [player.board_open, player.board_index, journal_tab, tracker.world.trade.is_visiting()]
 	if board != _shown_board:
 		_shown_board = board
 		_dirty = true
@@ -130,6 +131,7 @@ func _rebuild() -> void:
 	if journal_tab == "letters":
 		_rebuild_letters()
 		return
+	_add_trade_offers()
 	var open := tracker.current_chapter()
 	for chapter in range(1, Goals.chapter_count() + 1):
 		var chapter_name: String = Goals.CHAPTERS[chapter - 1]
@@ -150,6 +152,18 @@ func _rebuild() -> void:
 		_scroll_box.add_child(_wrapped("Every chapter is done. The colony is yours.", HINT_SIZE, MenuTheme.TEAL))
 	_add_medal_shelf()
 	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
+
+
+## While the trade ship is down, its offers head the log.
+func _add_trade_offers() -> void:
+	var trade := tracker.world.trade
+	if not trade.is_visiting():
+		return
+	_scroll_box.add_child(MenuTheme.label("TRADE SHIP AT THE PAD", CHAPTER_SIZE, MenuTheme.SUN, 2, 0.3))
+	for offer: Dictionary in trade.offers():
+		var done := "  (traded)" if trade.is_taken(offer.id) else ""
+		var line := "%s → %s%s" % [Trade.amounts_text(offer.give), Trade.reward_text(offer), done]
+		_scroll_box.add_child(_wrapped(line, HINT_SIZE, MenuTheme.TEAL))
 
 
 func _tab_row() -> Control:
