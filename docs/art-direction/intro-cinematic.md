@@ -18,6 +18,27 @@ Check them against the assembled edit in [#315](https://github.com/qdderuiter/pl
 | `shot_07` | 00:42.0–00:46.0 | Impact. Use a long lens at grass level, side on. Follow the graze, furrow, bounce and roll. Slow the last half-second of motion to 70% within the cut. Flash once, then cut. |
 | `shot_08` | 00:46.0–00:55.0 | Aftermath. Settle on the crash pod as dust clears and the colonist climbs out. Match the live orthographic `CameraRig` angle, size and position at `gen.spawn_cell` in day-start light. |
 
+## Scene
+
+[`intro_cinematic.tscn`](../../scenes/intro/intro_cinematic.tscn) holds shots 1 to 4 (#311). Call `play()` or `skip()` on
+its root and wait for `finished` or `skipped`. Both leave the last frame up.
+
+- The `intro` animation on `Timeline` carries the shot markers, the sound keys and every moving value. The root rebuilds
+  the picture from those values after each step, so seeking to a time shows exactly that frame.
+- Each shot is a node under `Shots`, named after its marker (`shot_03_gravity`). It has a `Camera`, a `Flight` path for the
+  pod, and fields for the camera's place and aim, the pod's turn, and where the planet and sun stand. The set moves per
+  shot, so distances are only true within one shot.
+- To add a shot, extend the animation, add its marker, and add a node under `Shots` in time order.
+- Letterbox and fade are `shader_parameter/letterbox` and `shader_parameter/fade` on `Film/Picture`.
+- Stills and frame times: `res://tests/intro_screenshot.tscn`, with its arguments in the script header.
+
+| Shot | Camera as built |
+| --- | --- |
+| 1 | 36° lens, 5.5 m dolly in over the whole shot. The pod covers 11 m from the left. |
+| 2 | 40° lens, 32° eased pan to the right. The pod meets the atmosphere rim at 00:09.6. |
+| 3 | 50° lens, rides three-quarters behind the pod, which turns 100° toward the planet. Shake rises from 0.04 to 0.5. |
+| 4 | 46° lens, parked with a 6 m drift. The pod crosses the sunrise at 00:25.3 and the sun clears the rim at 00:25.0. |
+
 ## Playback keys
 
 Start each original stereo Vorbis clip once at normal speed from `res://assets/audio/`.

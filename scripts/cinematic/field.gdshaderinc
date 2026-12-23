@@ -16,3 +16,20 @@ float field(vec3 p) {
 		mix(hash_cell(cell + vec3(0, 1, 1)), hash_cell(cell + vec3(1, 1, 1)), t.x), t.y);
 	return mix(front, back, t.z);
 }
+
+// Turn each octave against the last, so the lattice never lines up into visible squares.
+const mat3 OCTAVE_TURN = mat3(vec3(0.0, 0.8, 0.6), vec3(-0.8, 0.36, -0.48), vec3(-0.6, -0.48, 0.64));
+
+// Layered noise, 0 to 1 and centred near 0.5.
+float layers(vec3 p, int octaves) {
+	float sum = 0.0;
+	float weight = 0.5;
+	float total = 0.0;
+	for (int i = 0; i < octaves; i++) {
+		sum += weight * field(p);
+		total += weight;
+		weight *= 0.5;
+		p = OCTAVE_TURN * p * 2.03;
+	}
+	return sum / total;
+}
