@@ -537,7 +537,7 @@ func paint_swatch_rects() -> Array[Rect2]:
 	for _i in ModelLoader.PAINT_PALETTE.size():
 		out.append(Rect2(Vector2(x, cy), Vector2(PAINT_SWATCH_SIZE, PAINT_SWATCH_SIZE)))
 		x += PAINT_SWATCH_SIZE + PAINT_GAP
-	out.append(Rect2(Vector2(x + 4.0, cy), Vector2(PAINT_RESET_W, PAINT_SWATCH_SIZE)))
+	out.append(Rect2(Vector2(x + UiSpace.TIGHT, cy), Vector2(PAINT_RESET_W, PAINT_SWATCH_SIZE)))
 	return out
 
 
@@ -602,7 +602,7 @@ func _draw_paint_bar(lay: Dictionary, accent: Color) -> void:
 	draw_string(font, toggle.position + Vector2(0.0, PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35), "Paint",
 		HORIZONTAL_ALIGNMENT_CENTER, toggle.size.x, FONT_LABEL, COL_TEXT if expanded else COL_DIM)
 	if not expanded:
-		var hint_x := toggle.end.x + 12.0
+		var hint_x := toggle.end.x + UiSpace.M
 		var hint_w := maxf(0.0, size.x - PAD - hint_x)
 		draw_string(font, Vector2(hint_x, toggle.position.y + PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35),
 			_clip_text(_hint_line(), hint_w, FONT_LABEL), HORIZONTAL_ALIGNMENT_RIGHT, hint_w, FONT_LABEL, Color(COL_DIM, 0.68))
@@ -639,10 +639,10 @@ func _header_rows(id: String) -> Array[Array]:
 	var power := Buildings.power_of(id)
 	var power_text := "" if power == 0.0 else ("   makes %d power" % roundi(power) if power > 0.0 else "   uses %d power" % roundi(-power))
 	var head := "%s   %dx%d%s" % [d.name, size_cells.x, size_cells.y, power_text]
-	var first_row: Array = [{"text": head, "font": FONT_TITLE, "color": COL_TEXT, "gap": 14.0, "fit": false, "full_advance": true}]
+	var first_row: Array = [{"text": head, "font": FONT_TITLE, "color": COL_TEXT, "gap": float(UiSpace.M), "fit": false, "full_advance": true}]
 	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.count_sources()):
 		var text := "%d/%d %s" % [line.have, line.need, line.name]
-		first_row.append({"text": text, "font": FONT_INFO, "color": COL_TEXT if line.ok else COL_SHORT, "gap": 10.0, "fit": false, "full_advance": false})
+		first_row.append({"text": text, "font": FONT_INFO, "color": COL_TEXT if line.ok else COL_SHORT, "gap": float(UiSpace.S), "fit": false, "full_advance": false})
 	rows.append(first_row)
 	var info := Buildings.info_of(id)
 	if info != "":
@@ -708,8 +708,8 @@ func _draw_card(e: Dictionary, r: Rect2, focused: bool, accent: Color, index: in
 	if index < MAX_HOTKEYS:
 		draw_string(font, r.position + Vector2(5.0, 13.0), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_LABEL, COL_DIM)
 	var name_text: String = Buildings.def(id).name
-	var name_fs := _fit_font(name_text, r.size.x - 4.0, FONT_NAME)
-	name_text = _clip_text(name_text, r.size.x - 4.0, name_fs)
+	var name_fs := _fit_font(name_text, r.size.x - UiSpace.TIGHT * 2, FONT_NAME)
+	name_text = _clip_text(name_text, r.size.x - UiSpace.TIGHT * 2, name_fs)
 	draw_string(font, r.position + Vector2(0.0, 4.0 + ICON + 13.0), name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, name_fs, COL_TEXT * fade)
 	var status_y := r.position.y + r.size.y - 7.0
 	if ok and Buildings.upgrade_from(id) != "":
@@ -721,8 +721,8 @@ func _draw_card(e: Dictionary, r: Rect2, focused: bool, accent: Color, index: in
 	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.count_sources()):
 		if not line.ok:  # only the first missing item
 			var text := "need %d %s" % [line.need - line.have, line.name]
-			var fs := _fit_font(text, r.size.x - 4.0, FONT_LABEL)
-			draw_string(font, Vector2(r.position.x + 2.0, status_y), _clip_text(text, r.size.x - 4.0, fs), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4.0, fs, COL_SHORT)
+			var fs := _fit_font(text, r.size.x - UiSpace.TIGHT * 2, FONT_LABEL)
+			draw_string(font, Vector2(r.position.x + UiSpace.TIGHT, status_y), _clip_text(text, r.size.x - UiSpace.TIGHT * 2, fs), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - UiSpace.TIGHT * 2, fs, COL_SHORT)
 			break
 
 

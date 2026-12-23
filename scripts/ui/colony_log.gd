@@ -8,7 +8,7 @@ extends GlassPanel
 const WIDTH := 400.0
 const MARGIN := float(UiSpace.M)  # distance from the screen edge
 const TOP := 88.0  # below the clock, power readout, and toast
-const BOTTOM_GAP := 8.0  # clearance above the bottom-right minimap
+const BOTTOM_GAP := float(UiSpace.S)  # clearance above the bottom-right minimap
 const BOTTOM := Minimap.FRAME_PX + Minimap.MARGIN_PX + BOTTOM_GAP  # keeps the minimap clear
 const PAD := UiSpace.M
 const TITLE_SIZE := 21
@@ -273,7 +273,7 @@ func _chapter_line(chapter: int, chapter_name: String, note: String, color: Colo
 	if note != "":
 		text += ":  " + note
 	var l := MenuTheme.label(text.to_upper() if note == "" else text, CHAPTER_SIZE, color, 2, 0.3)
-	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - 12.0
+	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - UiSpace.M
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
@@ -305,7 +305,7 @@ func _goal_row(g: Dictionary) -> Control:
 
 func _wrapped(text: String, font_size: int, color: Color) -> Label:
 	var l := MenuTheme.label(text, font_size, color, 1)
-	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - TICK_W - 8.0 - 12.0
+	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - TICK_W - UiSpace.S - UiSpace.M
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 

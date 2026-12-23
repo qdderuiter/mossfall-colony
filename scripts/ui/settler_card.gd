@@ -241,7 +241,7 @@ func _rebuild() -> void:
 		_box.add_child(MenuTheme.label(d.name, TEXT_SIZE + 2, MenuTheme.TEAL, 2))
 		var text := MenuTheme.label(d.text, TEXT_SIZE, MenuTheme.TEXT, 1)
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.custom_minimum_size = Vector2(WIDTH - 60.0, 0)
+		text.custom_minimum_size = Vector2(WIDTH - UiSpace.L * 2, 0)
 		_box.add_child(text)
 	_box.add_child(MenuTheme.label("Now: " + settler.activity_text(), TEXT_SIZE, MenuTheme.GOLD, 1))
 	if _wish_text() != "":
@@ -274,7 +274,7 @@ func _add_needs() -> void:
 		_box.add_child(row)
 	_reason_box = HFlowContainer.new()  # side by side, so a long list does not stretch the card
 	_reason_box.add_theme_constant_override("h_separation", UiSpace.M)
-	_reason_box.custom_minimum_size = Vector2(WIDTH - 60.0, 0)
+	_reason_box.custom_minimum_size = Vector2(WIDTH - UiSpace.L * 2, 0)
 	_box.add_child(_reason_box)
 	_refresh_needs()
 

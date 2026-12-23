@@ -35,7 +35,7 @@ func _init(p_player: Player) -> void:
 	title.add_theme_font_size_override("font_size", TITLE_SIZE)
 	title.add_theme_color_override("font_color", MenuTheme.SUN)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.custom_minimum_size.x = WIDTH - 56.0  # the glass panel's margins
+	title.custom_minimum_size.x = WIDTH - UiSpace.L * 2  # the glass panel's margins
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	_hint.add_theme_font_size_override("font_size", HINT_SIZE)
