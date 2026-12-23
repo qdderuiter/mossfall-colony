@@ -3,7 +3,7 @@ class_name IntroCinematic
 extends Node3D
 ## Plays the intro on `Timeline`. The caller waits for `finished` or `skipped`; both leave the last frame up.
 ## The Timeline keys the numbers of each shot and `_compose` builds the picture from them, so every frame
-## depends only on the time and can be shown by seeking.
+## depends only on the time and can be shown by seeking. The last shot films the run that `play` was given.
 
 signal finished
 signal skipped
@@ -25,13 +25,17 @@ var _fade_out: Tween
 @onready var _dust: MultiMeshInstance3D = $SpaceDust
 @onready var _flare: MeshInstance3D = $LensFlare
 @onready var _shots: Array[Node] = $Shots.get_children()
+@onready var _aftermath: AftermathSet = $Shots/shot_05_aftermath/Set
 @onready var _sounds: Array[Node] = $Sound.get_children()
 
 
 func _ready() -> void:
 	var intro := _timeline.get_animation(ANIMATION)
-	for shot in _shots:
+	for shot: CinematicShot in _shots:
 		_starts.append(intro.get_marker_time(String(shot.name).left(MARKER_LENGTH)))
+		if shot.stage == null:
+			# A run brings its own world environment, so these cameras may not count on the one of the backdrop.
+			shot.camera.environment = ($SpaceBackdrop/Space as WorldEnvironment).environment
 	_timeline.mixer_applied.connect(_compose)
 	_timeline.animation_finished.connect(_on_animation_finished)
 	if Engine.is_editor_hint():
@@ -43,25 +47,38 @@ func _ready() -> void:
 		play()
 
 
-## Starts from the first black frame, also when it already ran.
-func play() -> void:
+## Starts from the first black frame, also when it already ran. `run` is a new game (the `Main` scene) that has
+## finished loading. The last shot films it, and it is playable once `finished` or `skipped` comes. Without a run
+## that shot has nothing but smoke to show.
+func play(run: Node3D = null) -> void:
 	_silence()
+	if run:
+		_aftermath.hold(run)
+	_active = null  # The run may have made its own camera current.
 	_timeline.stop()
 	_timeline.play(ANIMATION)
+	_timeline.advance(0.0)  # Black from this frame on, not the next.
 
 
 ## Jumps to the last frame and holds it. Does nothing when the intro is not playing.
 func skip() -> void:
 	if not _timeline.is_playing():
 		return
-	_timeline.seek(_timeline.get_animation(ANIMATION).length, true, true)
+	_timeline.seek(length(), true, true)
 	_timeline.pause()
 	_fade_sound()
+	_aftermath.hand_over()
 	skipped.emit()
+
+
+## Seconds from the first black frame to the handoff.
+func length() -> float:
+	return _timeline.get_animation(ANIMATION).length
 
 
 func _on_animation_finished(_animation: StringName) -> void:
 	_fade_sound()
+	_aftermath.hand_over()
 	finished.emit()
 
 
@@ -72,6 +89,10 @@ func _compose() -> void:
 		for other: CinematicShot in _shots:
 			other.visible = other == shot
 		shot.camera.make_current()
+		var in_game := shot.stage == _aftermath
+		_aftermath.roll(in_game)
+		_pod.visible = not in_game  # The game has its own.
+		_dust.visible = not in_game
 	shot.frame(clock)
 	var pod_at := shot.flight.pod_position()
 	_pod.global_position = pod_at

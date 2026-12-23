@@ -114,6 +114,15 @@ static func is_game_paused() -> bool:
 	return GameClock.menu_freezes_world() or GameClock.is_paused()
 
 
+## Starts the pad over from silence. It swells to its usual level in one crossfade.
+func fade_in() -> void:
+	pad_gains.fill(0.0)
+	_from_pad_gains.fill(0.0)
+	_fade_elapsed = 0.0
+	for pad in _pads:
+		pad.volume_db = SILENT_DB
+
+
 ## Advances pad chord crossfades and pluck scheduling by `delta` seconds. Returns true if a pluck fired.
 func advance(delta: float, hour: float, paused := false) -> bool:
 	var phase := phase_for_hour(hour)

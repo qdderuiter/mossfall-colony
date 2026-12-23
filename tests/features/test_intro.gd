@@ -1,8 +1,8 @@
 extends "res://tests/test_base.gd"
-## The intro cinematic: what the game flow hooks into (#311, #312).
+## The intro cinematic: what the game flow hooks into (#311, #312, #313).
 
 const INTRO := preload("res://scenes/intro/intro_cinematic.tscn")
-const SHOT_STARTS := {"shot_01": 0.0, "shot_02": 5.0, "shot_03": 9.0, "shot_04": 12.5}  # docs/art-direction/intro-cinematic.md
+const SHOT_STARTS := {"shot_01": 0.0, "shot_02": 5.0, "shot_03": 9.0, "shot_04": 12.5, "shot_05": 16.5}  # docs/art-direction/intro-cinematic.md
 const SAMPLES_PER_SECOND := 30.0
 const MAX_SHAKE := 1.0  # CinematicShot.SHAKE_DEGREES at its fullest
 const MAX_GLOW := 0.6  # glow_intensity of any environment in the intro
@@ -11,6 +11,8 @@ const MAX_FLASH_SECONDS := 0.35
 const CUT_OUTS: Array[BaseMaterial3D.Transparency] = [
 	BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, BaseMaterial3D.TRANSPARENCY_ALPHA_HASH,
 ]
+const HANDOFF_ZOOMS: Array[float] = [1.25, 2.0]
+const CLEAR_FILM: Array[String] = ["fade", "flash", "letterbox", "vignette", "grain"]  # each hides or tints the picture above 0
 const FAST := 40.0  # times normal speed, so the whole Timeline runs in under a second
 
 var _finished := 0
@@ -25,6 +27,7 @@ func run() -> bool:
 	_test_shots(intro)
 	await _test_play_and_skip(intro)
 	_test_fire_and_crash(intro)
+	await _test_handoff(intro)
 	intro.free()
 	return true
 
@@ -108,6 +111,54 @@ func _test_fire_and_crash(intro: IntroCinematic) -> void:
 		% [{"flashes": flash_starts, "shake": shake, "glow": glow, "bits": bits}])
 	var bad := _bare_or_cut_out(intro)
 	check(bad.is_empty(), "intro: every surface has a material and shader, and none is a cut-out card (#312) %s" % [bad])
+
+
+## The last shot films a real run and gives it back (#313).
+func _test_handoff(intro: IntroCinematic) -> void:
+	var main: Node3D = await _fresh_run()
+	var timeline := intro.get_node("Timeline") as AnimationPlayer
+	var rig: CameraRig = main.get("camera")
+	var hud: CanvasLayer = main.get("hud")
+	var animation := timeline.get_animation(IntroCinematic.ANIMATION)
+
+	intro.play(main)
+	var held := not main.visible and not main.can_process() and not hud.visible and GameSession.typing
+	intro.skip()
+	var given_back: bool = main.visible and main.can_process() and hud.visible and not GameSession.typing \
+			and rig.current and not GameClock.is_paused()
+	check(held and given_back and animation.has_marker("hatch_open")
+			and is_equal_approx(animation.get_marker_time("handoff"), intro.length()),
+		"intro: the run stands still and hidden until the handoff, which returns its camera, HUD and keys (#313)")
+
+	var same := true
+	for zoom in HANDOFF_ZOOMS:
+		rig.base_zoom = zoom
+		rig.snap_to_target()
+		intro.play(main)
+		timeline.seek(intro.length(), true, true)
+		same = same and _matches(get_viewport().get_camera_3d(), rig) and _picture_is_clear(intro)
+		intro.skip()
+	check(same, "intro: the last frame has the CameraRig's place, angle and size at zoom 1.25 and 2.0, with nothing over it (#313)")
+	main.free()
+
+
+func _matches(shot: Camera3D, rig: CameraRig) -> bool:
+	return shot != rig and shot.global_transform == rig.global_transform and shot.projection == rig.projection \
+			and shot.size == rig.size and shot.near == rig.near and shot.far == rig.far
+
+
+## Nothing of the intro covers the game: no film effect, no smoke, and the colonist stands where the game has it.
+func _picture_is_clear(intro: IntroCinematic) -> bool:
+	var film := (intro.get_node("Film/Picture") as CanvasItem).material as ShaderMaterial
+	for effect in CLEAR_FILM:
+		if not is_zero_approx(film.get_shader_parameter(effect)):
+			return false
+	for burst: Burst in intro.get_node("Shots/shot_05_aftermath/Set/Bursts").get_children():
+		for i in burst.multimesh.instance_count:
+			if not burst.multimesh.get_instance_transform(i).basis.x.is_zero_approx():
+				return false
+	var body := get_tree().root.find_child("Colonist1", true, false).get_node("footprint") as Node3D
+	return body.is_visible_in_tree() and body.transform.is_equal_approx(Transform3D.IDENTITY)
 
 
 ## A missing shader or texture draws magenta, and an alpha cut-out leaves a hard edge.
