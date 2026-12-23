@@ -14,6 +14,7 @@ func run() -> bool:
 	_test_regolith_findable()
 	_check_zones()
 	_test_grid_width()
+	_test_large_scatter()
 	await _test_start_areas_and_old_saves()
 	return true
 
@@ -254,6 +255,27 @@ func _test_grid_width() -> void:
 	var large := WorldGen.new().generate(42, WorldGen.MAX_GRID)
 	check(large.deposits.keys().any(func(c: Vector2i) -> bool: return c.x >= WorldGen.BASE_GRID),
 		"a Large map has deposits beyond the usual grid")
+
+
+## A Large map covers four usual grids, so it holds four times the usual ranges of each scattered thing.
+func _test_large_scatter() -> void:
+	var medium := WorldGen.new().generate(42)
+	var large := WorldGen.new().generate(42, WorldGen.MAX_GRID)
+	var finds := Finds.place(large).size()
+	check(finds >= 80 and finds <= 160, "a Large map hides 80 to 160 finds (%d)" % finds)
+	var sites := Poi.place(large).size()
+	check(sites >= 24 and sites <= 40, "a Large map has 24 to 40 points of interest (%d)" % sites)
+	var plants := Forage.place(large).size()
+	check(plants >= 168 and plants <= 360, "a Large map grows 168 to 360 wild plants (%d)" % plants)
+	var harts := Fauna.spawn_cells(large).size()
+	check(harts >= 8 and harts <= 16, "a Large map is home to 8 to 16 harts (%d)" % harts)
+	var usual := _vein_zone_count(medium)
+	var wide := _vein_zone_count(large)
+	check(wide >= usual * 2, "a Large map keeps far more vein zones (%d, Medium %d)" % [wide, usual])
+
+
+func _vein_zone_count(g: WorldGen) -> int:
+	return g.zones.filter(func(z: Dictionary) -> bool: return z.type == "vein").size()
 
 
 ## Every map size starts on flat land with iron and water in reach, and a save without rules loads as Standard.

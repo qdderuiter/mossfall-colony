@@ -24,7 +24,7 @@ const SITES := {
 }
 ## Fixed order: placement deals the kinds out in turn, so every map has each one.
 const KIND_IDS: Array[String] = ["wrecked_pod", "survey_station", "ruin_ring", "glowing_grotto"]
-const MIN_PER_MAP := 6
+const MIN_PER_MAP := 6  # on the usual grid; a Large map holds WorldGen.area_scale() times as many
 const MAX_PER_MAP := 10
 const MIN_POD_CELLS := 40.0  # no site is closer than this to any cell of the crash pod
 const POD_SPAN_CELLS := 2.0  # the pod reaches this far (rounded up) from the spawn cell its anchor stands on
@@ -56,7 +56,7 @@ static func place(gen: WorldGen, taken := {}) -> Dictionary:
 		land[i] = land[j]
 		land[j] = swap
 	var out := {}
-	var wanted := rng.randi_range(MIN_PER_MAP, MAX_PER_MAP)
+	var wanted := rng.randi_range(MIN_PER_MAP, MAX_PER_MAP) * gen.area_scale()
 	for i in wanted:
 		var kind := KIND_IDS[i % KIND_IDS.size()]
 		var cell: Variant = _first_free(gen, land, out, SITES[kind].regions)

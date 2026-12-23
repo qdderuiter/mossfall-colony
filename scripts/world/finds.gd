@@ -17,7 +17,7 @@ const KINDS := {
 		"lore": "It hums faintly in the soil, as if something below is still warm."},
 }
 const KIND_IDS: Array[String] = ["glyph_stone", "message_bottle", "buried_crystal"]  # fixed order: the seed picks by index
-const MIN_PER_MAP := 20
+const MIN_PER_MAP := 20  # on the usual grid; a Large map holds WorldGen.area_scale() times as many
 const MAX_PER_MAP := 40
 const SPACING := 3.0  # cells kept between two finds, so each is found on its own
 const SPARKLE_CELLS := 2  # a walker this close (in cells, square distance) makes the sparkle show
@@ -40,7 +40,7 @@ static func place(gen: WorldGen) -> Dictionary:
 	var land := _placeable_cells(gen)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = gen.seed_value * SEED_FACTOR
-	var wanted := rng.randi_range(MIN_PER_MAP, MAX_PER_MAP)
+	var wanted := rng.randi_range(MIN_PER_MAP, MAX_PER_MAP) * gen.area_scale()
 	for i in wanted * TRIES_PER_FIND:
 		if out.size() == wanted or land.is_empty():
 			break

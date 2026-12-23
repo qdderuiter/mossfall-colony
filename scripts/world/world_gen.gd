@@ -62,7 +62,7 @@ const RARE_VEIN_CHANCE := 0.05  # share of the rocks and ores that sparkle and p
 const RARE_VEIN_SEED_OFFSET := 41  # own random stream, so rare veins never move a deposit or its purity
 const ZONE_VEIN := 0.3  # vein noise above this marks ore-province land (noise rarely passes 0.45)
 const ZONE_MIN_CELLS := 30  # smallest vein zone worth an extractor
-const ZONE_MAX_PER_ORE := 4  # most vein zones kept per ore
+const ZONE_MAX_PER_ORE := 4  # most vein zones kept per ore on the usual grid (see area_scale)
 const VEIN_CLUSTER_SCALE := 0.45  # size factor of the extra ore cluster in a bare vein
 const START_VEIN_DIST := 40  # iron and copper veins this close to spawn are guaranteed
 const START_VEIN_RADIUS := 4.5  # stamped start vein ellipse radius, cells
@@ -121,6 +121,11 @@ func generate(p_seed: int, p_map_size := BASE_GRID) -> WorldGen:
 	_assign_purity()
 	_pick_rare_veins()
 	return self
+
+
+## How many usual grids this world covers: 1, or 4 on a Large map. Per-map amounts multiply by it.
+func area_scale() -> int:
+	return (grid * grid) / (BASE_GRID * BASE_GRID)
 
 
 ## The PURITY key of the deposit at `c`; normal where none was rolled (bare ground, trees, meteors).
@@ -682,7 +687,7 @@ func _zone_veins() -> void:
 						and noise.get_noise_2d(x, y) > ZONE_VEIN:
 					mask[i] = 1
 		var found := _components(mask, ZONE_MIN_CELLS)
-		for k in mini(found.size(), ZONE_MAX_PER_ORE):
+		for k in mini(found.size(), ZONE_MAX_PER_ORE * area_scale()):
 			var cells: Array[Vector2i] = []
 			cells.assign(found[k])
 			_add_zone("vein", ore, cells)
