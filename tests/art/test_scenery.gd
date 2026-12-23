@@ -25,8 +25,30 @@ func _test_terrain_shader() -> void:
 	check(shader != null and tv.material != null and tv.material.shader == shader and not tv.chunks.is_empty()
 		and tv.chunks.all(func(m: MeshInstance3D) -> bool: return m.material_override == tv.material),
 		"terrain shader loads and binds to terrain chunks")
+	var others: Array[Material] = []
+	for root: Node3D in [main.views, main.meadow]:
+		for mi: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
+			others.append_array(_opaque_materials(mi))
+	check(not others.is_empty() and others.all(func(m: Material) -> bool: return m.render_priority < tv.material.render_priority),
+		"the ground is drawn after all %d opaque prop and plant surfaces, so its shader skips what they hide" % others.size())
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## The materials a mesh or batch is drawn with, without the alpha-blended ones (those are drawn after all opaque ones).
+func _opaque_materials(node: GeometryInstance3D) -> Array[Material]:
+	var mesh: Mesh = null
+	if node is MeshInstance3D:
+		mesh = (node as MeshInstance3D).mesh
+	elif node is MultiMeshInstance3D and (node as MultiMeshInstance3D).multimesh != null:
+		mesh = (node as MultiMeshInstance3D).multimesh.mesh
+	var out: Array[Material] = []
+	for i in mesh.get_surface_count() if mesh != null else 0:
+		var material := node.material_override if node.material_override != null else mesh.surface_get_material(i)
+		var blended := material is BaseMaterial3D and (material as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
+		if material != null and not blended:
+			out.append(material)
+	return out
 
 
 ## #99: the reference colony layout used by tests/screenshot.gd colony=1 places its buildings and the player.

@@ -9,6 +9,9 @@ const RING_SHADER := preload("res://scripts/world/scanner_ring.gdshader")
 ## Terrain chunks live on their own render layer (not 1), so the ColonyYard decals paint only the ground.
 const RENDER_LAYER := 2
 const RENDER_LAYER_MASK := 1 << (RENDER_LAYER - 1)
+## Above every other opaque material (all 0), so the ground is drawn last. Its shader is the dearest on screen, and
+## drawn earlier it also runs under every tree, rock and building (measured in #525).
+const DRAW_LAST := 1
 const CHUNK_CELLS := 32  # cells per chunk side
 const SUBDIV := 2  # vertices per cell side; relief is baked per cell so more would add nothing
 const DEPTH_CELLS := 6.0  # water this many cells from land counts as fully deep
@@ -87,6 +90,7 @@ func setup(gen: WorldGen) -> void:
 	_deposit_tex = ImageTexture.create_from_image(_deposit_img)
 	material = ShaderMaterial.new()
 	material.shader = SHADER
+	material.render_priority = DRAW_LAST
 	material.set_shader_parameter("land_tex", ImageTexture.create_from_image(land_img))
 	material.set_shader_parameter("water_tex", ImageTexture.create_from_image(water_img))
 	_height_tex = ImageTexture.create_from_image(_height_img)
