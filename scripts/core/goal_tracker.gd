@@ -205,7 +205,7 @@ func _on_made(item: String, n: int) -> void:
 	if paused or world.mirror_mode:
 		return
 	# "Made N in one day": the best total over a sliding game day (counted by `Stats`), kept as the goal's counter.
-	var total := world.stats.made_within(item, GameClock.DAY_LENGTH) if world.stats != null else 0
+	var total := world.stats.made_last_day(item) if world.stats != null else 0
 	var reached := false
 	for g in Goals.GOALS:
 		if not done.has(g.id) and g.check.kind == "daily" and g.check.item == item and total > int(progress.get(g.id, 0)):
