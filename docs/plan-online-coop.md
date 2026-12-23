@@ -104,7 +104,7 @@ Local co-op (#530) did half of the preparation: players have an index, a device 
 
 - **Changes online:** no shared camera, no 1.6x zoom and no pulling a far player back; each screen follows its own colonist.
 - **Stays the same:** resting at 4x keeps "the fastest seat wins" (`GameClock.set_speed_override` is per player).
-- **Limit:** `Coop.MAX_PLAYERS` is 2, and this plan keeps two players in total: either two on one screen or two online. Nothing in the messages depends on two, but more players are untested.
+- **Limit:** this plan was for two players. Since #790 `Coop.MAX_PLAYERS` is 4 online; one shared screen still holds `Coop.LOCAL_PLAYERS`, 2.
 - **Bug found on the way (#588):** if player 2 leaves while resting, the game stays at 4x. A save made after they left does not contain them either.
 
 ## 3. Spike: measured bandwidth and object count

@@ -12,7 +12,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 ## Online co-op
 
-**Multiplayer** on the main menu hosts a new or saved colony for one friend, lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.
+**Multiplayer** on the main menu hosts a new or saved colony for up to three friends (four players, all starting at the one crash pod; one shared screen holds two), lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.
 
 ## Controls
 
