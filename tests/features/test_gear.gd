@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	_test_icons()
+	await _test_stories()
 	await _test_gear()
 	return true
 
@@ -158,6 +159,47 @@ func _test_gear() -> void:
 	hud._fit_bars(view)
 	check(screen.encloses(hud.bars[1].get_rect()) and not bar.get_rect().intersects(hud.bars[1].get_rect()),
 		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Issue #742: every item and gear piece has a short story of its own, shown when hovered.
+func _test_stories() -> void:
+	const MAX_SENTENCES := 2
+	var ids: Array = Items.ITEMS.keys()
+	for slot: String in Gear.GEAR:
+		for tier in Gear.max_tier(slot) + 1:
+			if not ids.has(Gear.icon(slot, tier)):
+				ids.append(Gear.icon(slot, tier))
+	var sentence_end := RegEx.create_from_string("[.!?](?=\\s|$)")  # "1.4x" is not an end, "arrived. It" is
+	var bad: Array[String] = []
+	var seen := {}
+	for id: String in ids:
+		var story := Stories.of(id)
+		var sentences := sentence_end.search_all(story).size()
+		if sentences < 1 or sentences > MAX_SENTENCES or seen.has(story):
+			bad.append(id)
+		seen[story] = true
+	check(bad.is_empty() and Stories.STORIES.size() == ids.size(),
+		"all %d item and gear ids have their own story of at most %d sentences %s" % [ids.size(), MAX_SENTENCES, bad])
+
+	var main := await _fresh_run()
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var bar: InventoryBar = main.hud.bars[0]
+	main.hud._fit_bars(Vector2(1600, 900))
+	var wrong: Array[String] = []
+	for id: String in Items.ITEMS:
+		p.inventory.slots[0] = {"id": id, "count": 1}
+		if bar.hover_story(bar.slot_rect(0).get_center()) != Stories.of(id):
+			wrong.append(id)
+	var index := 0
+	for slot: String in Gear.GEAR:
+		for tier in Gear.max_tier(slot) + 1:
+			p.wear(slot, tier)
+			if bar.hover_story(bar.gear_rect(index).get_center()) != Stories.of(Gear.icon(slot, tier)):
+				wrong.append(Gear.icon(slot, tier))
+		index += 1
+	check(wrong.is_empty(), "hovering an inventory slot or a gear slot shows that piece's story %s" % [wrong])
 	main.queue_free()
 	await get_tree().process_frame
 
