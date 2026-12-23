@@ -556,6 +556,7 @@ func set_goals(tracker: GoalTracker) -> void:
 		pinned_panel.colony_log = colony_log
 	tracker.goal_done.connect(_on_goal_done)
 	tracker.medal_earned.connect(_on_medal_earned)
+	tracker.world.colony.milestones.reached.connect(_on_milestone_reached)
 
 
 ## Connects the statistics panel (the G panel).
@@ -576,6 +577,11 @@ func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
 
 func _on_medal_earned(_m: Dictionary) -> void:
 	Sfx.trigger("goal_chime")
+
+
+func _on_milestone_reached(stage: Dictionary) -> void:
+	Sfx.trigger("goal_chime")
+	goal_overlay.show_toast(Milestones.announcement(stage))
 
 
 func _connect_colony(colony: Colony) -> void:

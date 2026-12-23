@@ -1,8 +1,8 @@
 class_name Juice
 extends Node3D
-## Mining and pickup feedback: one pooled MultiMesh of deposit-tinted 3D chunks with a 0.8 s gravity
-## arc, batched 3D pickup nuggets with soft ground shadows, a rising pickup chime, and "+N Item"
-## floating numbers that merge within 0.5 s and fade in 1.0 s. Respects pause.
+## Mining and pickup feedback: a hit sound and a camera nudge for hits by this screen's players, one
+## pooled MultiMesh of deposit-tinted 3D chunks with a 0.8 s gravity arc, batched 3D pickup
+## nuggets with soft ground shadows, a rising pickup chime, and "+N Item" floating numbers that merge within 0.5 s and fade in 1.0 s. Respects pause.
 
 const CHUNK_MIN := 6  # minimum chunks emitted per mining hit
 const CHUNK_MAX := 10  # maximum chunks emitted per mining hit
@@ -45,6 +45,8 @@ const TIME_EPS := 1.0e-5  # tolerance so exact 0.8 s / 1.0 s steps finish cleanl
 var world: World
 var terrain: TerrainView
 var chime: PickupChime
+var hit_sound: HitSound
+var camera: CameraRig  # set by main.gd; knows this screen's players
 
 var _chunk_mmi: MultiMeshInstance3D
 var _chunk_mm: MultiMesh
@@ -77,6 +79,9 @@ func _init() -> void:
 	chime = PickupChime.new()
 	chime.name = "PickupChime"
 	add_child(chime)
+	hit_sound = HitSound.new()
+	hit_sound.name = "HitSound"
+	add_child(hit_sound)
 
 
 ## Connects mining and pickup signals from `p_world` and uses `p_terrain` for 3D ground heights.
@@ -84,7 +89,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world = p_world
 	terrain = p_terrain
 	if world != null:
-		world.deposit_mined.connect(_on_deposit_mined)
+		world.deposit_struck.connect(_on_deposit_struck)
 		world.item_picked_up.connect(_on_item_picked_up)
 
 
@@ -248,7 +253,7 @@ func draw_floating(canvas: Control, cam: Camera3D, icons: ModelIcons) -> void:
 			canvas.draw_string(font, piece[1], piece[0], HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz, text_col)
 
 
-func _on_deposit_mined(cell: Vector2i, item_id: String) -> void:
+func _on_deposit_struck(cell: Vector2i, item_id: String) -> void:
 	if world == null:
 		return
 	var dep := world.deposit_at(cell)
@@ -260,6 +265,19 @@ func _on_deposit_mined(cell: Vector2i, item_id: String) -> void:
 	var info := world.sprite_info(cell)
 	var jitter: Vector2 = info.get("jitter", Vector2.ZERO)
 	emit_chunks(world.center_of(cell) + jitter, col)
+	var miner := _screen_player_facing(cell)
+	if miner != null:
+		hit_sound.play_hit()
+		camera.nudge(world.center_of(cell) - miner.global_position)
+
+
+## This screen's player who faces `cell`, or null: hits by a friend elsewhere on the map are not felt here.
+func _screen_player_facing(cell: Vector2i) -> Player:
+	if camera != null:
+		for p in camera.players:
+			if is_instance_valid(p) and p.target_cell == cell:
+				return p
+	return null
 
 
 func _on_item_picked_up(player: Player, item_id: String, count: int) -> void:

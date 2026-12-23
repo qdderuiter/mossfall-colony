@@ -31,7 +31,9 @@ var finds_view: FindsView
 var sky_drops_view: SkyDropsView
 var forestry_view: ForestryView
 var fauna_view: FaunaView
+var milestone_decor: MilestoneDecor
 var juice: Juice
+var vein_sparkle: VeinSparkle
 var status_lamps: StatusLamps
 var settler_bubbles: SettlerBubbles
 var pause_menu: PauseMenu
@@ -123,10 +125,16 @@ func _ready() -> void:
 	fauna_view = FaunaView.new()
 	add_child(fauna_view)
 	fauna_view.setup(world, world.terrain_view)
+	milestone_decor = MilestoneDecor.new()
+	add_child(milestone_decor)
+	milestone_decor.setup(world, world.terrain_view, meadow)
 	juice = Juice.new()
 	add_child(juice)
 	juice.setup(world, world.terrain_view)
 	hud.juice = juice
+	vein_sparkle = VeinSparkle.new()
+	add_child(vein_sparkle)
+	vein_sparkle.setup(world, world.terrain_view)
 	seat = int(save.get("seat", 0))
 	var own := _spawn_players(save)  # the camera, HUD and sound of this screen follow them
 	stats = Stats.new()
@@ -161,6 +169,7 @@ func _ready() -> void:
 	camera.limit = Rect2(Space.to_3d(rect.position).x, Space.to_3d(rect.position).z,
 		rect.size.x * Space.PX_TO_M, rect.size.y * Space.PX_TO_M)
 	add_child(camera)
+	juice.camera = camera
 	status_lamps = StatusLamps.new()
 	status_lamps.name = "StatusLamps"
 	add_child(status_lamps)
