@@ -297,11 +297,13 @@ func _spawn_players(save: Dictionary) -> Player:
 		starter.inventory.add("cable", START_CABLES)
 		return starter
 	var first: Player = null
+	var seats: Array = save.get("seats", [])  # only a joined run has it: a slot may be empty in between
 	for i in saved.size():
 		var pd: Dictionary = saved[i]
-		GameSession.set_character(i + 1, str(pd.get("character", Characters.PRESETS[0].id)))
-		var c := GameSession.character_for(i + 1)
-		var p := spawn_player(i + 1, c.suit, c.accent)
+		var index := int(seats[i]) if i < seats.size() else i + 1
+		GameSession.set_character(index, str(pd.get("character", Characters.PRESETS[0].id)))
+		var c := GameSession.character_for(index)
+		var p := spawn_player(index, c.suit, c.accent)
 		p.from_save(pd)
 		if first == null and is_on_screen(p.player_index):
 			first = p

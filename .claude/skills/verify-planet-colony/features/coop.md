@@ -9,7 +9,7 @@ A second player joins from the pause menu and shares the screen.
 
 ## How to get to it (user POV)
 
-- Pause, choose `Join player 2`, pick a character. Or press Enter on the arrow keys, or A on a free gamepad.
+- Pause, choose `Join player 2`, pick a character. Or press A on a free gamepad. The arrow keys join from the pause menu only.
 
 ## Driving it with verify.ps1
 

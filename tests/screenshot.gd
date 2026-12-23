@@ -60,7 +60,7 @@ extends Node
 ## paste=1 (with demo=1) Shift-drags over part of the demo base and pastes it beside the player with Ctrl+V, with
 ## materials for some of the pieces; on a revision without copy and paste only the base shows.
 ## xray=0 turns the see-through colonist outline off.
-## coop=toast shows the local co-op join toast for the arrow keys; coop=far (with players=2) stands player 2 out of the
+## coop=toast shows the local co-op join toast for a gamepad; coop=far (with players=2) stands player 2 out of the
 ## shared camera's reach, so the view is at its widest and the edge arrow points to them. A revision without co-op ignores it.
 ## remove=<building id> stands the player next to a fresh one, facing it, and presses the remove key; on a revision
 ## without the confirm question the building is simply gone.
@@ -1857,13 +1857,13 @@ func _spawn_test_pickups(main: Node, count: int) -> void:
 		pk.global_position = p.global_position + Vector2.from_angle(angle) * (ring * float(World.TILE))
 
 
-## coop=toast: the join toast for the arrow keys. coop=far: player 2 beyond the widest shared view, right of player 1.
+## coop=toast: the join toast for a gamepad. coop=far: player 2 beyond the widest shared view, right of player 1.
 func _demo_coop(main: Node, mode: String) -> void:
 	var coop: Coop = main.get("coop")
 	if coop == null:
 		return
 	if mode == "toast":
-		coop.show_toast(InputSetup.KEYS_RIGHT)
+		coop.show_toast(InputSetup.pad_device(0))
 	elif mode == "far" and coop.player(2) != null:
 		var p1 := coop.player(1)
 		var cam: CameraRig = main.camera

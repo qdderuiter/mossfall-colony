@@ -324,12 +324,10 @@ static func is_wake(event: InputEvent) -> bool:
 	return event.is_pressed() and not event.is_echo()
 
 
-## True when `event` presses the join button of `device`: its use key, or A on a pad.
-static func is_join_press(event: InputEvent, device: String) -> bool:
+## True when `event` presses the join button of a pad (A). The keyboard joins from the pause menu.
+static func is_join_press(event: InputEvent) -> bool:
 	if not event.is_pressed() or event.is_echo():
 		return false
-	if HALVES.has(device):
-		return event is InputEventKey and _presses(event as InputEventKey, keys_of("p%d_use" % HALVES[device])[0])
 	return event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == PAD_JOIN
 
 
@@ -343,13 +341,6 @@ static func set_menu_pad(on: bool) -> void:
 			InputMap.action_add_event(action, press)
 		elif not on and InputMap.action_has_event(action, press):
 			InputMap.action_erase_event(action, press)
-
-
-## What the join toast tells `device` to press ("Enter", "A").
-static func join_text(device: String) -> String:
-	if HALVES.has(device):
-		return key_name("p%d_use" % HALVES[device])
-	return PAD_JOIN_TEXT
 
 
 ## Whether `event` is the key `code`. Like the InputMap, extra held modifiers do not matter,

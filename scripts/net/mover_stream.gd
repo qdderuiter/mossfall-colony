@@ -256,7 +256,7 @@ func _movers(main: Node) -> Dictionary:
 	var world: World = main.world
 	var found := {}
 	for p: Player in (main.coop as Coop).players():
-		_add(found, p, [Kind.PLAYER, p.player_index])
+		_add(found, p, [Kind.PLAYER, p.player_index, str(GameSession.character_for(p.player_index).id), p.colonist_name])
 		if p.buddy != null:
 			_add(found, p.buddy, [Kind.BUDDY, p.player_index])
 	for b: Building in world.buildings.values():
@@ -360,7 +360,10 @@ func _find(main: Node, row: Array, claimed: Dictionary) -> Object:
 	var world: World = main.world
 	match row[0]:
 		Kind.PLAYER, Kind.BUDDY:
-			var p: Player = (main.coop as Coop).player(row[1])
+			var coop: Coop = main.coop
+			var p := coop.player(row[1])
+			if p == null and row[0] == Kind.PLAYER:  # joined after this side did
+				p = coop.mirror_join(row[1], row[2], row[3])
 			if p == null:
 				return null
 			var body: Node = p if row[0] == Kind.PLAYER else p.add_buddy()
@@ -445,6 +448,9 @@ func _drop_unlisted(main: Node, claimed: Dictionary) -> void:
 			drone.queue_free()
 	world.haul.drop_unlisted(claimed)
 	for p: Player in (main.coop as Coop).players():
+		if p.player_index != _session.seat and not claimed.has(p.get_instance_id()):  # left the host's run
+			(main.coop as Coop).mirror_leave(p.player_index)
+			continue
 		if p.buddy != null and not claimed.has(p.buddy.get_instance_id()):
 			p.buddy.queue_free()
 			p.buddy = null

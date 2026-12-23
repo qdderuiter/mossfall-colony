@@ -48,6 +48,7 @@ const SAVE := {
 		"buddy?": {"hold?": CELL, "bag?": [SLOT]}}],
 	"left_players?": {},
 	"seat?": NUMBER,
+	"seats?": [NUMBER],
 }
 
 

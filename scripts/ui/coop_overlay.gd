@@ -57,10 +57,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	toast.visible = coop.toast_showing() and not GameSession.menu_open
 	if toast.visible:
-		var device := coop.toast_device
-		var pad := not InputSetup.HALVES.has(device)
-		toast_label.text = "%s: press %s to join as player %d" % [
-			"Gamepad" if pad else "Arrow keys", InputSetup.join_text(device), coop.free_index()]
+		toast_label.text = "Gamepad: press %s to join as player %d" % [InputSetup.PAD_JOIN_TEXT, coop.free_index()]
 	var lines: PackedStringArray = []
 	for index: int in coop.waiting:
 		lines.append("PLAYER %d · RECONNECT CONTROLLER" % index)

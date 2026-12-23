@@ -16,6 +16,7 @@ const BAG_GLASS := 7
 const REJOIN_SLOT := 3
 
 var _pids: Array[int] = []
+var _client_dir := CLIENT_DIR  # of the client `_client` starts and `_ask` talks to
 
 
 ## Notes a load instead of doing it: the real one would change the scene and take the test runner with it.
@@ -333,10 +334,11 @@ func _hosted_run() -> Node:
 	return main
 
 
-## #700: a save with a local player 2 has no slot left for a friend.
+## #700: a run with every slot taken has none left for a friend.
 func _test_full_colony_toast() -> void:
 	var main := await _fresh_run()
-	main.spawn_player(2, Color.RED, Color.BLUE)
+	for index in range(2, Coop.MAX_PLAYERS + 1):
+		main.spawn_player(index, Color.RED, Color.BLUE)
 	main._open_to_network(0, LOOPBACK)
 	var toast: String = main.hud.message_toast()
 	check(toast.contains("colony is full") and not toast.contains("can join"),
@@ -357,7 +359,7 @@ func _hash_of(world_seed: int) -> String:
 ## Starts a client on this host and returns what it wrote, {} when it did not answer in time. It stays
 ## connected until `_let_client_quit` or `_kill_clients`.
 func _client(extra: Array[String]) -> Dictionary:
-	var dir := ProjectSettings.globalize_path(CLIENT_DIR)
+	var dir := ProjectSettings.globalize_path(_client_dir)
 	DirAccess.make_dir_recursive_absolute(dir)
 	_let_client_quit()  # no answer of an earlier client is left
 	var args: Array[String] = ["--headless", "--max-fps", "60", "--path", ProjectSettings.globalize_path("res://"),
@@ -390,7 +392,7 @@ func _let_client_quit() -> void:
 
 
 func _answer_path() -> String:
-	return ProjectSettings.globalize_path(CLIENT_DIR).path_join("answer.bin")
+	return ProjectSettings.globalize_path(_client_dir).path_join("answer.bin")
 
 
 ## Runs frames, so the host keeps serving the connection, until `done` or WAIT_MS of real time have passed.
