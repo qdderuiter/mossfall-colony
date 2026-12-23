@@ -36,6 +36,7 @@ extends Node
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages.
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
+## rover=1 (with demo=1) parks a rover by the player; rover=drive puts the player in it. A revision without the rover ignores it.
 ## roads=1 (with demo=1) lays roads through the demo base: a long run, a crossing, a tee, corners, ends and a 2x2 patch.
 ## depots=1 (with demo=1) puts two depots on open ground near the demo base, joined by a road with a loaded truck on it, and
 ## stands the player beside them (depots=blocked takes a road cell out); a revision without the building shows only the road.
@@ -245,6 +246,8 @@ func _ready() -> void:
 		GameClock.set_speed_index(0)
 	elif args.get("demo", "0") == "1":
 		_demo_base(main)
+		if args.has("rover") and Buildings.DEFS.has("rover"):
+			_demo_rover(main, str(args.rover) == "drive")
 	elif args.get("demo", "0") == "pump":  # a shore pump at the nearest lake edge
 		_demo_pump(main)
 	elif args.get("fish", "0") == "1":
@@ -1082,6 +1085,23 @@ func _send_mouse(main: Node, event: InputEventMouse, cell: Vector2i) -> void:
 	event.global_position = event.position
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
+
+
+## A rover on the first free spot right of the player, who drives it when `drive`.
+func _demo_rover(main: Node, drive: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	world.note_item("rover_kit")
+	var here := world.cell_of(p.global_position)
+	for r in range(2, 8):
+		for dy in range(-r, r + 1):
+			var anchor := here + Vector2i(r, dy)
+			if world.placement_error("rover", anchor) == "":
+				var rover := world.place_building("rover", anchor, 0)
+				if drive:
+					p.facing = Vector2.DOWN
+					p.rover.enter(p, rover as Rover)
+				return
 
 
 ## Roads on every free cell of ROAD_DEMO (cells from the demo drill).

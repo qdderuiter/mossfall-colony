@@ -697,7 +697,9 @@ func add_player(p: Player) -> void:
 		sfx.listener = p
 		add_child(sfx)
 		p.world.building_placed.connect(func(_b: Building) -> void: sfx.play_sound("build_place"))
-		p.world.building_removed.connect(func(_b: Building) -> void: sfx.play_sound("build_remove"))
+		p.world.building_removed.connect(func(b: Building) -> void:
+			if not (b is Rover and (b as Rover).boarding):
+				sfx.play_sound("build_remove"))
 	_info_target.append(null)
 	_info_time.append(0.0)
 	_info_text.append("")

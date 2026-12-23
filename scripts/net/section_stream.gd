@@ -19,7 +19,7 @@ const IDENTITY := "identity"  # the colony's name and flag
 const META := "meta"
 const TASKS := "tasks"
 const ONLY := 0  # the id of a section with one entry
-const KIT: Array[String] = ["inventory", "gear", "recent_buildings", "scanner_upgraded"]  # of Player.to_save()
+const KIT: Array[String] = ["inventory", "gear", "recent_buildings", "scanner_upgraded", "rover"]  # of Player.to_save()
 
 var _watchers: Array[int] = []  # host: peers whose run is loaded
 var _since := 0.0  # host: seconds since the last comparison
