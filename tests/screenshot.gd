@@ -28,6 +28,7 @@ extends Node
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
 ## mood=happy|unhappy (with card=settler) feeds or starves that settler; happy also furnishes its home.
 ## decor=1 (with settlers=<n>) puts a lamp post, bench, planter and fountain round that habitat.
+## reward=1 (with settlers=3) grants three settlers their wish and stands the three reward decorations by the player.
 ## marks=<n> (with settlers=<n>) has a prospector mark n deposits, for the HUD deposit list.
 ## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
@@ -1128,6 +1129,8 @@ func _demo_base(main: Node) -> void:
 		if args.get("decor", "0") == "1":
 			_demo_decor(main)
 		_demo_mood(main, args.get("mood", ""))
+		if args.get("reward", "0") == "1":
+			_demo_reward(main)
 		_demo_card(main, args.get("card", ""))
 		if args.has("marks"):
 			_demo_marks(main, int(args.marks))
@@ -1274,6 +1277,31 @@ func _demo_decor(main: Node) -> void:
 			if world.placement_error(ids[i], spot) == "":
 				world.place_building(ids[i], spot)
 				break
+
+
+## Three settlers ask for decor and get it, so the rewards are earned by the real rules, then placed by the player.
+func _demo_reward(main: Node) -> void:
+	var world: World = main.world
+	var asked: Array[String] = ["bench", "lamp_post", "planter"]
+	for i in asked.size():
+		var s := world.colony.settlers[i]
+		s.wish = asked[i]
+		s.wish_until = GameClock.elapsed + GameClock.DAY_LENGTH
+		_place_near(world, asked[i], s.home.door_cell())
+	world.colony.wishes.update()
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for id: String in world.colony.wishes.rewards:
+		_place_near(world, id, world.cell_of(p.global_position))
+
+
+## Places `id` on the first free spot spiralling out from `near`, leaving a cell between neighbours.
+func _place_near(world: World, id: String, near: Vector2i) -> void:
+	for r in range(2, 12, 2):
+		for dy in range(-r, r + 1, 2):
+			for dx in range(-r, r + 1, 2):
+				if world.placement_error(id, near + Vector2i(dx, dy)) == "":
+					world.place_building(id, near + Vector2i(dx, dy))
+					return
 
 
 ## Sets the first settler up as happy or unhappy, for the needs bars on its card.
