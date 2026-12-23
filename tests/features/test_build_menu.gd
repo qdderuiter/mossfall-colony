@@ -63,7 +63,7 @@ func _test_build_menu_model() -> void:
 
 ## Build costs use the same map-wide storages for the menu and placement.
 func _test_storage_costs() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.inventory = Inventory.new(8)
@@ -107,7 +107,7 @@ func _test_storage_costs() -> void:
 
 ## The HUD cost line and quick hotbar count the player's own bag plus every crate and silo (#630).
 func _test_hud_storage_costs() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	main.coop.join(InputSetup.KEYS_RIGHT)

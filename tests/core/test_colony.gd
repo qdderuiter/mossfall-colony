@@ -47,7 +47,7 @@ func _test_home_upgrades() -> void:
 	hab.prev_interact(p)
 	check(hab.id == "lodge" and hab.size == Vector2i(3, 2) and world.building_at(new_cell) == hab and hab.global_position == world.center_of(hab.cell) + Vector2(World.TILE, World.TILE / 2.0), "the lodge takes the new column")
 	check(world.colony.settlers == [resident] and resident.home == hab and world.building_at(world.cell_of(resident.global_position)) == null, "a settler outdoors on the new column steps aside and is not lost")
-	check((main.views._buildings[hab] as Node3D).scale.x == 1.5 and main.views._buildings.size() == world.buildings.size(), "one model per building, the lodge one stretched over 3 cells")
+	check((main.views.buildings._buildings[hab] as Node3D).scale.x == 1.5 and main.views.buildings._buildings.size() == world.buildings.size(), "one model per building, the lodge one stretched over 3 cells")
 
 	check(hab.comfort() == 0 and hab.use_hint(p) == "Q: Bed upgrade (+2 comfort), 6 Wood + 2 Glass", "the free slot offers the bed upgrade (%s)" % hab.use_hint(p))
 	inv.add("wood", 6)

@@ -345,7 +345,7 @@ func _ready() -> void:
 			if args.homes == "base" and i > 0:
 				var tier := Buildings.def(homes[i])
 				home.scale = tier.get("model_scale", Vector3.ONE)
-				StopgapViews.tint_model(home, tier.get("tint", Color.WHITE))
+				BuildingView.tint_model(home, tier.get("tint", Color.WHITE))
 		if args.get("props", "0") == "1":
 			const PROPS := ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 			const ROW_OFFSET := 2.0  # cells south of the homes, clear of the porches
@@ -1863,6 +1863,7 @@ func _demo_coop(main: Node, mode: String) -> void:
 	if coop == null:
 		return
 	if mode == "toast":
+		coop.same_screen = true
 		coop.show_toast(InputSetup.pad_device(0))
 	elif mode == "far" and coop.player(2) != null:
 		var p1 := coop.player(1)

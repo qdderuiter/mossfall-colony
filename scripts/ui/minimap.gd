@@ -46,6 +46,9 @@ var pins: Array[Dictionary] = []  # [{"cell": Vector2i, "color": Color}]
 var _thread: Thread = null
 var _start_usec: int = 0
 var _redraw_timer: float = 0.0
+var _base: Control  # frame, terrain and buildings, under the markers: drawn again only when one of those changes
+var _storages: Array[Building] = []  # the buildings that can wear a fullness badge
+var _buildings_stale := true  # one was placed or removed since `_gather_buildings`
 
 
 func _init() -> void:
@@ -54,6 +57,11 @@ func _init() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	custom_minimum_size = Vector2(FRAME_PX, FRAME_PX)
 	size = Vector2(FRAME_PX, FRAME_PX)
+	_base = Control.new()
+	_base.show_behind_parent = true
+	_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_base.draw.connect(_draw_base)
+	add_child(_base)
 
 
 func _exit_tree() -> void:
@@ -72,11 +80,29 @@ func _process(delta: float) -> void:
 
 ## Connects the minimap to the live world and player and starts building the terrain texture.
 func bind(p_world: World, p_player: Player) -> void:
+	if p_world != null and not p_world.building_placed.is_connected(_on_buildings_changed):
+		p_world.building_placed.connect(_on_buildings_changed)
+		p_world.building_removed.connect(_on_buildings_changed)
 	world = p_world
 	player = p_player
+	_on_buildings_changed()
 	if world != null and world.gen != null and texture == null and not is_building:
 		start_build(world.gen)
 	queue_redraw()
+
+
+func _on_buildings_changed(_b: Building = null) -> void:
+	_buildings_stale = true
+
+
+## Brings `_storages` and the base up to date. Every `_draw` starts here, so a removed building is never asked for its state.
+func _gather_buildings() -> void:
+	_buildings_stale = false
+	_storages.clear()
+	for b: Building in world.buildings.values():
+		if b.is_storage() and b.id != "crash_pod":
+			_storages.append(b)
+	_base.queue_redraw()
 
 
 ## Adds or updates a map pin marker (`{"cell": Vector2i, "color": Color}`).
@@ -224,33 +250,38 @@ static func draw_sky_marker(canvas: CanvasItem, pt: Vector2, kind: String, r: fl
 	canvas.draw_polyline(star, PLAYER_RING, 1.0)
 
 
-func _draw() -> void:
-	var outer := Rect2(Vector2.ZERO, Vector2(FRAME_PX, FRAME_PX))
-	draw_rect(outer, FRAME_BG, true)
-	var inner := Rect2(Vector2(BORDER_PX, BORDER_PX), Vector2(MAP_PX, MAP_PX))
+## The part that rarely changes. Its draw commands are kept, so a big base costs nothing until it is built on.
+func _draw_base() -> void:
+	_base.draw_rect(Rect2(Vector2.ZERO, Vector2(FRAME_PX, FRAME_PX)), FRAME_BG, true)
 	if texture != null:
-		draw_texture_rect(texture, inner, false)
+		_base.draw_texture_rect(texture, Rect2(Vector2(BORDER_PX, BORDER_PX), Vector2(MAP_PX, MAP_PX)), false)
+	if world == null:
+		return
+	var pod_pts: Array[Vector2] = []
+	for b: Building in world.buildings.values():
+		var pt := cell_to_local(b.cell)
+		if b.id == "crash_pod":
+			pod_pts.append(pt)
+		else:
+			_base.draw_rect(Rect2(pt - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), BUILDING_COLOR, true)
+	for pt: Vector2 in pod_pts:
+		_base.draw_rect(Rect2(pt - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), PLAYER_RING, true)
+		_base.draw_rect(Rect2(pt - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), POD_COLOR, true)
+
+
+## The markers that move or change by themselves, over `_draw_base`.
+func _draw() -> void:
 	if world != null:
-		var pod_pts: Array[Vector2] = []
+		if _buildings_stale:
+			_gather_buildings()
 		var full_pts: Array[Vector2] = []
 		var near_pts: Array[Vector2] = []
-		for b: Building in world.buildings.values():
-			if b == null:
-				continue
-			var pt := cell_to_local(b.cell)
-			if b.id == "crash_pod":
-				pod_pts.append(pt)
-			else:
-				draw_rect(Rect2(pt - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), BUILDING_COLOR, true)
-				if b.is_storage():
-					var st := b.status_state()
-					if st == Building.State.STORAGE_FULL:
-						full_pts.append(pt)
-					elif st == Building.State.STORAGE_NEARLY_FULL:
-						near_pts.append(pt)
-		for pt: Vector2 in pod_pts:
-			draw_rect(Rect2(pt - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), PLAYER_RING, true)
-			draw_rect(Rect2(pt - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), POD_COLOR, true)
+		for b in _storages:
+			var st := b.status_state()
+			if st == Building.State.STORAGE_FULL:
+				full_pts.append(cell_to_local(b.cell))
+			elif st == Building.State.STORAGE_NEARLY_FULL:
+				near_pts.append(cell_to_local(b.cell))
 		for pt: Vector2 in near_pts:
 			draw_storage_badge(self, pt, Building.State.STORAGE_NEARLY_FULL, 3.2)
 		for pt: Vector2 in full_pts:
@@ -278,13 +309,14 @@ func _draw() -> void:
 		var p_pos := cell_to_local(world.cell_of(player.global_position))
 		draw_circle(p_pos, 4.2, PLAYER_RING)
 		draw_circle(p_pos, 2.8, PLAYER_COLOR)
-	draw_rect(outer.grow(-0.5), FRAME_BORDER, false, 1.5)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(FRAME_PX, FRAME_PX)).grow(-0.5), FRAME_BORDER, false, 1.5)
 
 
 ## Starts building the map texture from `gen` on a worker thread.
 func start_build(gen: WorldGen) -> void:
 	_join_thread()
 	texture = null
+	_base.queue_redraw()
 	build_ms = 0.0
 	if gen == null or gen.regions.is_empty():
 		is_building = false
@@ -311,7 +343,7 @@ func poll() -> bool:
 	build_ms = float(Time.get_ticks_usec() - _start_usec) / 1000.0
 	if texture != null:
 		map_ready.emit(texture)
-		queue_redraw()
+		_base.queue_redraw()
 	return texture != null
 
 

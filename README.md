@@ -14,11 +14,15 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 **Multiplayer** on the main menu hosts a new or saved colony for up to three friends (four players, all starting at the one crash pod; one shared screen holds two), lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.
 
+## Local co-op
+
+**Multiplayer**, then **Same screen** on the main menu opens a new or saved colony for two players on one screen. Nobody can join in any other run. A two-player save opened with Continue or Load game keeps player 2 and their things stored until it is opened from Same screen again, where they join as below.
+
 ## Controls
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
-| Join (local co-op, one shared screen): pick Join player 2 in the pause menu, or press anything on a free gamepad and a toast says how to join; then pick a colonist. The arrow keys join through the pause menu only. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join | none | Pause menu, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
+| Join (local co-op, only in a colony opened from Multiplayer, Same screen): pick Join player 2 in the pause menu, or press anything on a free gamepad and a toast says how to join; then pick a colonist. The arrow keys join through the pause menu only. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join. In every other run a gamepad is player 1's, also when plugged in while playing | none | Pause menu, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
 | Leave: what you carry goes into the nearest crate, then the crash pod. Joining again brings back your colonist, gear and buddy bot. The pause menu also has Player 2 leaves | none (player 1 hosts the run) | Hold Backspace or gamepad Back for 1.5 s |
 | A gamepad unplugged mid-run pauses the game with a "reconnect controller" banner for its player; plug it (or another pad) in to carry on | automatic | same |
 | Move | WASD or gamepad 1 stick | Arrow keys or the gamepad that joined |
@@ -114,7 +118,7 @@ Names follow an Xbox pad. Buttons are fixed. Each player uses their own pad; the
 | `scripts/audio/`, `assets/audio/` | 5-layer adaptive ambience (`ambience.gd`, with rain droplets), generative day-phase pad & pluck music (`music.gd`), footsteps and rising pickup chime (`pickup_chime.gd`) across Master/Music/Ambience/SFX buses; CC0 WAVs synthesised by `tools/audio/make_sounds.py` (`docs/audio-credits.md`) |
 | `scripts/core/` | Building definitions, unlocks and costs in `buildings.gd`. Stack transfers in `inventory.gd`. Save slots in `save_system.gd`. |
 | `scripts/world/` | `world_gen.gd` generates maps. `world.gd` handles collision, placement, snapshots and spawning from building script paths. `logistics.gd` assigns drone jobs. |
-| 3D view | `space.gd` maps logic pixels to metres. `terrain_view.gd` draws terrain. `stopgap_views.gd` follows entities, `juice.gd` batches mining chunks, 3D pickups and floating pickup numbers, and `build_ghost.gd` draws placement previews. |
+| 3D view | `space.gd` maps logic pixels to metres. `terrain_view.gd` draws terrain. `prop_view.gd` draws deposits, palms and trees, `drone_view.gd` the drones, `building_view.gd` the buildings, `stopgap_views.gd` the colonists, `juice.gd` batches mining chunks, 3D pickups and floating pickup numbers, and `build_ghost.gd` draws placement previews. |
 | `scripts/player/` | Controls, survival and camera. Preview and construction both use `Player.ghost_error()` for placement and cost checks. |
 | `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
 | `assets/resources/` | Rendered ore, mineral and tree sprite sheets |

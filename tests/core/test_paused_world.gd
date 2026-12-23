@@ -9,7 +9,7 @@ func run() -> bool:
 
 ## The `node_name` model node the views turn for building `b`.
 func _spinner(views: StopgapViews, b: Building, node_name: String) -> Node3D:
-	for sp: Dictionary in views._spinners[b]:
+	for sp: Dictionary in views.buildings._spinners[b]:
 		if sp.name == node_name:
 			return sp.node
 	return null

@@ -325,14 +325,14 @@ func _test_ui_and_card() -> void:
 	var why := "Needs 4 iron ore: none in storage in range"
 	_world.terrain_view.zone_overlay_user = true
 	_world.terrain_view._process(1.0)
-	(_main.views.find_child("DroneRangeView", false, false) as DroneRangeView)._process(0.0)
+	(_main.views.buildings.find_child("DroneRangeView", false, false) as DroneRangeView)._process(0.0)
 	var edge := hub.cell + Vector2i(DroneHub.RADIUS, 0)
 	var shown := _world.terrain_view.range_img.get_pixelv(edge).a > 0.0 and is_zero_approx(_world.terrain_view.range_img.get_pixelv(edge + Vector2i.RIGHT).a)
 	check(smelter.info_text().contains(why) and hub.idle_reason() == why + " (Smelter)" and hub.card_text().contains("0/5 drones active")
 		and Buildings.def(HUB_MK2).info.contains("Draws 4 power") and shown,
 		"the machine and the hub say what is missing, and the Z overlay shows the Mk2 range (%s)" % hub.idle_reason())
 
-	var model: Node3D = _main.views._buildings[hub]
+	var model: Node3D = _main.views.buildings._buildings[hub]
 	var recoloured := ModelLoader.mesh_instances(model).any(func(mi: MeshInstance3D) -> bool: return mi.get_surface_override_material(0) != null)
 	check(recoloured, "the Mk2 pad is a recolour of the hub model")
 	await _stop()

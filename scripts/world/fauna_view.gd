@@ -6,7 +6,7 @@ extends Node3D
 const EMIT_PREFIX := "emit_"
 const DAY_GLOW := 0.6  # share of the exported emission in full daylight
 const NIGHT_GLOW := 1.6  # the same at night
-const FOG_GLOW_BOOST := 1.5  # extra share in full fog, like StopgapViews gives lamps
+const FOG_GLOW_BOOST := 1.5  # extra share in full fog, like BuildingView gives lamps
 const CLIP_BLEND := 0.3  # seconds
 const TURN_RATE := 6.0  # exponential yaw response per second
 ## Logic px per second the gait clips cover at speed 1, to keep hooves planted (hart_motion.py GAITS).

@@ -1,6 +1,11 @@
 extends "res://tests/test_base.gd"
 ## Colony yard, trails, meadow, deposits and visibility.
 
+## Lattice point -> byte that hash() in terrain3d.gdshader gives for it, read back from the GPU. The corners of the baked
+## window, one point near its middle, and one that wraps to 255 when a step is not rounded to 32 bits.
+const GROUND_HASHES := {Vector2i(-1408, -256): 129, Vector2i(639, 1791): 215, Vector2i(1, 0): 176, Vector2i(18, -25): 0}
+const YARD_FRAMES := 3000  # most frames the background soil may take; headless frames are short
+
 
 func run() -> bool:
 	await _test_terrain_shader()
@@ -25,8 +30,36 @@ func _test_terrain_shader() -> void:
 	check(shader != null and tv.material != null and tv.material.shader == shader and not tv.chunks.is_empty()
 		and tv.chunks.all(func(m: MeshInstance3D) -> bool: return m.material_override == tv.material),
 		"terrain shader loads and binds to terrain chunks")
+	var others: Array[Material] = []
+	for root: Node3D in [main.views, main.meadow]:
+		for mi: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
+			others.append_array(_opaque_materials(mi))
+	check(not others.is_empty() and others.all(func(m: Material) -> bool: return m.render_priority < tv.material.render_priority),
+		"the ground is drawn after all %d opaque prop and plant surfaces, so its shader skips what they hide" % others.size())
+	var noise := (tv.material.get_shader_parameter("noise_tex") as Texture2D).get_image()
+	check(noise.get_size() == Vector2i.ONE * int(tv.material.get_shader_parameter("noise_size")), "the ground shader knows the size of its baked noise")
+	for point: Vector2i in GROUND_HASHES:
+		var texel := Vector2i(posmod(point.x, GroundNoise.SIZE), posmod(point.y, GroundNoise.SIZE))
+		var baked := roundi(noise.get_pixelv(texel).r * 255.0)
+		check(baked == GROUND_HASHES[point], "baked ground noise at %s is the shader's hash (%d)" % [point, baked])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## The materials a mesh or batch is drawn with, without the alpha-blended ones (those are drawn after all opaque ones).
+func _opaque_materials(node: GeometryInstance3D) -> Array[Material]:
+	var mesh: Mesh = null
+	if node is MeshInstance3D:
+		mesh = (node as MeshInstance3D).mesh
+	elif node is MultiMeshInstance3D and (node as MultiMeshInstance3D).multimesh != null:
+		mesh = (node as MultiMeshInstance3D).multimesh.mesh
+	var out: Array[Material] = []
+	for i in mesh.get_surface_count() if mesh != null else 0:
+		var material := node.material_override if node.material_override != null else mesh.surface_get_material(i)
+		var blended := material is BaseMaterial3D and (material as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
+		if material != null and not blended:
+			out.append(material)
+	return out
 
 
 ## #99: the reference colony layout used by tests/screenshot.gd colony=1 places its buildings and the player.
@@ -74,7 +107,7 @@ func _test_colony_yard() -> void:
 	var decals := yard.find_children("Yard_*", "Decal", false, false)
 	check(not decals.is_empty() and decals.all(func(d: Decal) -> bool: return d.cull_mask == TerrainView.RENDER_LAYER_MASK), "yard decals only cull the terrain layer")
 	check(views.terrain.chunks.all(func(m: MeshInstance3D) -> bool: return m.layers == TerrainView.RENDER_LAYER_MASK), "terrain chunks sit on the decal layer")
-	var model: Node3D = views._buildings[a]
+	var model: Node3D = views.buildings._buildings[a]
 	check(ModelLoader.mesh_instances(model).all(func(m: MeshInstance3D) -> bool: return (m.layers & TerrainView.RENDER_LAYER_MASK) == 0), "building models are not on the decal layer")
 	var h0 := yard.image_hash()
 	var far := yard.soil_at(spawn + Vector2i(20, 20))
@@ -86,6 +119,7 @@ func _test_colony_yard() -> void:
 	world.place_building("crate", b_spot)
 	yard.rebuild_dirty()
 	check(yard.image_hash() == h0, "remove then place gives the identical yard")
+	await _test_yard_in_background(world, yard, b_spot)
 	# Restoring a snapshot, and a from-scratch rebuild, give the same yard.
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
 	world.restore(snap)
@@ -104,6 +138,35 @@ func _test_colony_yard() -> void:
 	check(painted_water == 0, "no soil on water cells")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Building must not stall a frame (#525): the soil textures are joined on another thread. The old soil shows until then,
+## the tiles are reported once, and the picture equals the one a direct rebuild gives.
+func _test_yard_in_background(world: World, yard: ColonyYard, spot: Vector2i) -> void:
+	var picture := func() -> Dictionary:  # position -> size and texture; not the node name, which two rebuilds in one frame change
+		var out := {}
+		for d in yard._decals:
+			out[d.position] = [d.size, hash(d.texture_albedo.get_image().get_data())]
+		return out
+	var direct: Dictionary = picture.call()
+	world.remove_building(spot)
+	yard.rebuild_dirty()
+	var bare: Dictionary = picture.call()
+	var reports: Array[int] = [0]
+	var count := func(_rects: Array[Rect2i]) -> void: reports[0] += 1
+	yard.tiles_rebuilt.connect(count)
+	world.place_building("crate", spot)
+	var joined_apart := false
+	for _i in YARD_FRAMES:
+		await get_tree().process_frame
+		if not yard._compose.is_empty():
+			joined_apart = joined_apart or (yard.is_busy() and reports[0] == 0 and picture.call() == bare)
+		if not yard.is_busy():
+			break
+	yard.tiles_rebuilt.disconnect(count)
+	check(joined_apart, "the old soil shows while the new textures are joined on another thread")
+	check(not yard.is_busy() and reports[0] == 1, "then the tiles are reported once (%d)" % reports[0])
+	check(bare != direct and picture.call() == direct, "and the soil is the same as after a direct rebuild")
 
 
 ## The meadow plant scatter: clusters and clearings, open ground only, rebuilt around buildings and deposits.
@@ -206,14 +269,14 @@ func _test_deposit_models() -> void:
 		if tree_cell.x < 0 and Items.is_tree(kind) and kind != "tree_palm":  # palms are models (#111)
 			tree_cell = c
 	check(cell.x >= 0, "seed 42 has an iron deposit")
-	check(views.has_model_prop(cell) and views.batch_count() > 0, "a deposit cell has a batched model prop")
-	if views.has_model_prop(cell):
+	check(views.props.has_model_prop(cell) and views.props.batch_count() > 0, "a deposit cell has a batched model prop")
+	if views.props.has_model_prop(cell):
 		var ground := world.terrain_view.height_at_px((Vector2(cell) + Vector2(0.5, 0.5)) * float(World.TILE) + (world.sprite_info(cell).jitter as Vector2))
-		check(views.model_transform(cell).origin.y <= ground + 0.001, "the model never floats above the ground under its centre")
-		for mmi in views.find_children("Props_*", "MultiMeshInstance3D", false, false):
+		check(views.props.model_transform(cell).origin.y <= ground + 0.001, "the model never floats above the ground under its centre")
+		for mmi in views.props.find_children("Props_*", "MultiMeshInstance3D", false, false):
 			check((mmi as MultiMeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "deposit models cast real shadows")
 			break
-	check(views.batch_count() * 4 < world.gen.deposits.size(), "deposit models are batched: %d MultiMeshes for %d deposits" % [views.batch_count(), world.gen.deposits.size()])
+	check(views.props.batch_count() * 4 < world.gen.deposits.size(), "deposit models are batched: %d MultiMeshes for %d deposits" % [views.props.batch_count(), world.gen.deposits.size()])
 	check(main.meadow.get_child_count() < 1200 and main.meadow.instance_count() > 0, "meadow draws from a bounded number of MultiMeshes (%d)" % main.meadow.get_child_count())
 	var plant_cell := Vector2i(-1, -1)
 	for c: Vector2i in world.gen.deposits:
@@ -221,27 +284,27 @@ func _test_deposit_models() -> void:
 			plant_cell = c
 			break
 	if plant_cell.x >= 0:
-		check(views.has_model_prop(plant_cell), "plants are models too")
+		check(views.props.has_model_prop(plant_cell), "plants are models too")
 	if tree_cell.x >= 0:
-		check(views._props[tree_cell] is Sprite3D, "trees without a model keep the sprite fallback")
-	var models_before := views.batched_count() - views.batched_count(true)
-	var children_before := views.get_child_count()
+		check(views.props._props[tree_cell] is Sprite3D, "trees without a model keep the sprite fallback")
+	var models_before := views.props.batched_count() - views.props.batched_count(true)
+	var children_before := views.props.get_child_count()
 	for i in 20:
 		if world.gen.deposits.has(cell):
 			world.hit_deposit(cell)
 	await get_tree().process_frame
-	check(not views.has_prop(cell), "mining a deposit out removes its prop")
-	check(views.batched_count() - views.batched_count(true) == models_before - 1, "no model is left behind after mining")
+	check(not views.props.has_prop(cell), "mining a deposit out removes its prop")
+	check(views.props.batched_count() - views.props.batched_count(true) == models_before - 1, "no model is left behind after mining")
 	world.gen.deposits[cell] = {"type": "iron", "hits": 3, "size": 1, "jitter": 0}
 	world.deposit_restored.emit(cell)
-	check(views.has_model_prop(cell), "restoring the deposit brings the model back")
-	check(views.batched_count() - views.batched_count(true) == models_before, "exactly one model after restore")
+	check(views.props.has_model_prop(cell), "restoring the deposit brings the model back")
+	check(views.props.batched_count() - views.props.batched_count(true) == models_before, "exactly one model after restore")
 	var crate := world.place_building("crate", cell)
 	if crate != null:
-		check(not views.has_prop(cell), "covering a deposit hides its model")
+		check(not views.props.has_prop(cell), "covering a deposit hides its model")
 		world.remove_building(cell)
-		check(views.has_model_prop(cell), "removing the building shows the model again")
-	check(views.get_child_count() >= children_before - 1, "child count stays sane")
+		check(views.props.has_model_prop(cell), "removing the building shows the model again")
+	check(views.props.get_child_count() >= children_before - 1, "child count stays sane")
 	main.queue_free()
 
 

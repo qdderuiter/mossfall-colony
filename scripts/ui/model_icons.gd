@@ -143,7 +143,7 @@ func _start(id: String) -> void:
 	vp.msaa_3d = Viewport.MSAA_4X
 	var model := ModelLoader.instance(path)
 	if Buildings.def(id).has("tint"):
-		StopgapViews.tint_model(model, Buildings.def(id).tint)
+		BuildingView.tint_model(model, Buildings.def(id).tint)
 	vp.add_child(model)
 	var key := DirectionalLight3D.new()
 	key.light_energy = KEY_ENERGY

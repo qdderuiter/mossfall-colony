@@ -25,7 +25,8 @@ var samples := 0  # entries in every buffer (at most HOURS_KEPT)
 var _hour := -1  # the game hour the running counts belong to
 var _made_now := {}  # item -> count since the last sample
 var _used_now := {}
-var _recent: Array = []  # [game second, item, n] of what was made within the last game day (not saved)
+var _recent: Array[Dictionary] = []  # {second, items: {item: count}} for each game second of the last game day in which something was made (not saved)
+var _last_day := {}  # item -> count over all of `_recent`, kept up to date because goals ask for every item made (#525)
 
 
 func _init() -> void:
@@ -48,6 +49,7 @@ func _clear() -> void:
 	_made_now.clear()
 	_used_now.clear()
 	_recent.clear()
+	_last_day.clear()
 	_hour = -1
 
 
@@ -62,31 +64,48 @@ static func hour_seconds() -> float:
 func record_made(item: String, n := 1) -> void:
 	if world != null and world.mirror_mode:
 		return
-	_made_now[item] = int(_made_now.get(item, 0)) + n
-	var now := GameClock.elapsed
-	_recent.append([now, item, n])
-	while not _recent.is_empty() and float(_recent[0][0]) < now - GameClock.DAY_LENGTH:
-		_recent.pop_front()
+	_add(_made_now, item, n)
+	var second := floori(GameClock.elapsed)
+	if _recent.is_empty() or int(_recent[-1].second) != second:
+		_recent.append({"second": second, "items": {}})
+	_add(_recent[-1].items, item, n)
+	_add(_last_day, item, n)
+	_drop_old()
+
+
+## Forgets what was made more than a game day ago.
+func _drop_old() -> void:
+	var oldest := floori(GameClock.elapsed - GameClock.DAY_LENGTH)
+	while not _recent.is_empty() and int(_recent[0].second) < oldest:
+		var items: Dictionary = _recent.pop_front().items
+		for item: String in items:
+			_add(_last_day, item, -int(items[item]))
+
+
+static func _add(counts: Dictionary, item: String, n: int) -> void:
+	counts[item] = int(counts.get(item, 0)) + n
 
 
 ## `n` of `item` was used up (a machine batch's inputs).
 func record_used(item: String, n := 1) -> void:
 	if world != null and world.mirror_mode:
 		return
-	_used_now[item] = int(_used_now.get(item, 0)) + n
+	_add(_used_now, item, n)
 
 
-## How many of `item` were made within the last `seconds` game seconds (at most one game day is kept).
-func made_within(item: String, seconds: float) -> int:
-	return int(made_since(GameClock.elapsed - seconds).get(item, 0))
+## How many of `item` were made within the last game day.
+func made_last_day(item: String) -> int:
+	_drop_old()
+	return int(_last_day.get(item, 0))
 
 
-## {item: count} of everything made since `from` (a GameClock.elapsed within the last game day).
+## {item: count} of everything made since the game second of `from` (a GameClock.elapsed within the last game day).
 func made_since(from: float) -> Dictionary:
 	var out := {}
-	for e: Array in _recent:
-		if float(e[0]) >= from:
-			out[e[1]] = int(out.get(e[1], 0)) + int(e[2])
+	for made_then: Dictionary in _recent:
+		if int(made_then.second) >= floori(from):
+			for item: String in made_then.items:
+				_add(out, item, made_then.items[item])
 	return out
 
 

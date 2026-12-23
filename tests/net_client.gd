@@ -49,7 +49,7 @@ class Movers:
 			at["animal %d" % i] = world.fauna.position_of(world.fauna.animals[i])
 		var visitor := world.colony.visitor
 		return {"at": at, "cargo": cargo, "visitor": visitor.settler_name if visitor != null else "",
-			"residents": world.colony.settlers.size(), "drone_models": main.views._drones.size()}
+			"residents": world.colony.settlers.size(), "drone_models": main.views.drones._drones.size()}
 
 
 ## What is built in a run and what its power networks hold; the test asks the host's and the client's the same way.

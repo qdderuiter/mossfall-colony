@@ -108,7 +108,7 @@ func _test_key_hints() -> void:
 	print("Key hints follow rebinding (#659)")
 	var saved_bindings := GameSettings.key_bindings.duplicate()
 	InputSetup.reset_key_bindings()
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	main.coop.join(InputSetup.KEYS_RIGHT)
