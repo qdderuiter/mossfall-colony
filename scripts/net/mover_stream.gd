@@ -12,7 +12,7 @@ enum Kind { PLAYER, BUDDY, DRONE, SETTLER, ANIMAL, TRUCK }  # first element of a
 const NODE_NAME := "Movers"
 const INTERVAL := 1.0 / 20.0  # seconds between messages
 const INTERVAL_SLACK := 0.001  # three frames of 1/60 s add up to a hair under INTERVAL
-const QUANT := 4.0  # a coordinate travels in quarter px: 256 cells x 64 px x 4 fills a u16
+const QUANT := 2.0  # a coordinate travels in half px: the Large map's 512 cells x 64 px x 2 fills a u16
 const MAX_COORD := 65535
 const RECORD_BYTES := 7  # u16 id, u16 x, u16 y, u8 flags
 const RESEND_TICKS := 5  # a changed record is sent this many ticks running, so a lost message does no harm

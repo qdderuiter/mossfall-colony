@@ -392,8 +392,8 @@ func _test_placement(main: Node) -> void:
 	check(p.pick_cursor(here + Vector2i(3, 2)) == here + Vector2i(3, 2), "a mouse cell in range is used")
 	# Water is invalid.
 	var wet := Vector2i(-1, -1)
-	for y in range(0, WorldGen.SIZE, 2):
-		for x in range(0, WorldGen.SIZE, 2):
+	for y in range(0, WorldGen.BASE_GRID, 2):
+		for x in range(0, WorldGen.BASE_GRID, 2):
 			if wet.x < 0 and world.gen.is_water(Vector2i(x, y)):
 				wet = Vector2i(x, y)
 	check(p.pick_cursor(wet) == p.target_cell, "the water cell is out of range from here")
@@ -537,20 +537,20 @@ func _test_3d_shell(main: Node) -> void:
 	check(Space.to_2d(v).is_equal_approx(Vector2(128.0, 64.0)), "Space round-trips 2D positions")
 	check(not main.get_node("Logic").visible and main.get_node("Logic/Objects") == main.objects, "game logic lives in the hidden Logic layer")
 	var tv: TerrainView = world.terrain_view
-	var per_side := WorldGen.SIZE / TerrainView.CHUNK_CELLS
+	var per_side := WorldGen.BASE_GRID / TerrainView.CHUNK_CELLS
 	check(tv.get_parent() == main.get_node("Terrain") and tv.chunks.size() == per_side * per_side, "terrain is %dx%d chunk meshes" % [per_side, per_side])
 	var lo := INF
 	var hi := -INF
-	for cy in range(0, WorldGen.SIZE, 4):
-		for cx in range(0, WorldGen.SIZE, 4):
+	for cy in range(0, WorldGen.BASE_GRID, 4):
+		for cx in range(0, WorldGen.BASE_GRID, 4):
 			var h := tv.height_at(Vector2(cx + 0.5, cy + 0.5))
 			lo = minf(lo, h)
 			hi = maxf(hi, h)
 	check(hi - lo > 0.8 and lo >= TerrainView.HEIGHT_MIN_M and hi <= TerrainView.HEIGHT_MAX_M, "terrain relief is %.2f m and fits the chunk bounds" % (hi - lo))
 	var wet := Vector2i(-1, -1)
 	var dry := Vector2i(-1, -1)
-	for y in range(0, WorldGen.SIZE, 3):
-		for x in range(0, WorldGen.SIZE, 3):
+	for y in range(0, WorldGen.BASE_GRID, 3):
+		for x in range(0, WorldGen.BASE_GRID, 3):
 			var c := Vector2i(x, y)
 			if wet.x < 0 and world.gen.region_at(c) == WorldGen.Region.LAKE:
 				wet = c

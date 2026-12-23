@@ -9,8 +9,8 @@ func run() -> bool:
 
 ## A land cell and the water cell beside it (in `side` direction) of the wanted water region.
 func _fishing_spot(world: World, region: int) -> Array[Vector2i]:
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var land := Vector2i(x, y)
 			var water := land + Vector2i.RIGHT
 			if world.gen.is_walkable(land) and world.gen.region_at(water) == region and world.building_at(land) == null:

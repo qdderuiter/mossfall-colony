@@ -73,8 +73,8 @@ func _test_rain_and_fog() -> void:
 	var fx: WeatherFx = main.get_node("WeatherFx")
 	var pump := world.place_building("shore_pump", _spot_near(world, "shore_pump", world.gen.spawn_cell)) as ShorePump
 	if pump == null:  # no water within reach of the spawn: take any shore on the map
-		for y in WorldGen.SIZE:
-			for x in WorldGen.SIZE:
+		for y in WorldGen.BASE_GRID:
+			for x in WorldGen.BASE_GRID:
 				if pump == null and world.placement_error("shore_pump", Vector2i(x, y)) == "":
 					pump = world.place_building("shore_pump", Vector2i(x, y)) as ShorePump
 	var dome := world.place_building("grow_dome", _spot_near(world, "grow_dome", world.gen.spawn_cell)) as GrowDome

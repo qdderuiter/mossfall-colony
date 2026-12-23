@@ -1666,8 +1666,8 @@ func _demo_pump(main: Node) -> void:
 	var spawn := world.gen.spawn_cell
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var c := Vector2i(x, y)
 			var d := Vector2(c).distance_to(Vector2(spawn))
 			if d < best_d and world.placement_error("shore_pump", c) == "" and world.gen.is_walkable(c + Vector2i(-1, 0)) and world.gen.is_walkable(c + Vector2i(-2, 0)):
@@ -1684,8 +1684,8 @@ func _demo_fishing(main: Node) -> void:
 	var spawn := world.gen.spawn_cell
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var c := Vector2i(x, y)
 			var d := Vector2(c).distance_to(Vector2(spawn))
 			if d < best_d and world.gen.is_walkable(c) and world.gen.region_at(c + Vector2i.RIGHT) == WorldGen.Region.LAKE \
@@ -1758,8 +1758,8 @@ func _go_to_region(main: Node, region_name: String) -> void:
 	var world: World = main.world
 	var best := world.gen.spawn_cell
 	var best_score := -1
-	for y in range(8, WorldGen.SIZE - 8, 3):
-		for x in range(8, WorldGen.SIZE - 8, 3):
+	for y in range(8, WorldGen.BASE_GRID - 8, 3):
+		for x in range(8, WorldGen.BASE_GRID - 8, 3):
 			var c := Vector2i(x, y)
 			if world.gen.region_at(c) != want or not world.gen.is_walkable(c):
 				continue

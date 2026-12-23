@@ -480,6 +480,13 @@ func _test_menus() -> void:
 	opts.apply_to_session()
 	check(GameSession.rules["id"] == "challenge" and GameSession.world_seed == 42,
 		"options screen applies selected preset and world seed to GameSession (#379)")
+	var radios: Array = opts.map_size_buttons.values()
+	check(radios.map(func(r: CheckBox) -> String: return r.text) == ["Smallest", "Small", "Medium", "Large"],
+		"map sizes are offered by name, smallest first")
+	(opts.map_size_buttons[512] as CheckBox).button_pressed = true
+	opts.apply_to_session()
+	check(int(GameSession.rules["map_size"]) == 512 and radios.filter(func(r: CheckBox) -> bool: return r.button_pressed).size() == 1,
+		"picking Large selects that radio button only and starts a 512 map")
 	opts.wildlife_toggle.button_pressed = true
 	opts._on_wildlife_toggled(true)
 	check(opts.wildlife_toggle.disabled and not GameRules.WILDLIFE_SUPPORTED,

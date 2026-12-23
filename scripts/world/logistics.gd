@@ -38,7 +38,7 @@ static func edge_cells(anchor: Vector2i, size: Vector2i) -> Array[Dictionary]:
 
 ## Cells between the closest cells of two footprints, counted as a square like the drone hub range.
 static func cell_gap(a: Array[Vector2i], b: Array[Vector2i]) -> int:
-	var best := WorldGen.SIZE
+	var best := WorldGen.MAX_GRID
 	for from in a:
 		for to in b:
 			best = mini(best, maxi(absi(from.x - to.x), absi(from.y - to.y)))

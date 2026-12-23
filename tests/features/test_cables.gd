@@ -102,7 +102,7 @@ func _check_ghost(main: Node, p: Player, pole: Building, hub: Building) -> void:
 	for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 		world.remove_building(crate.cell + side)
 	world.remove_building(crate.cell)
-	var away := FAR if hub.cell.x < WorldGen.SIZE / 2 else -FAR
+	var away := FAR if hub.cell.x < WorldGen.BASE_GRID / 2 else -FAR
 	var distant := world.place_building("crate", _spot_near(world, "crate", hub.cell + Vector2i(away, 0)))
 	p.cursor_cell = distant.cell
 	reasons.append(p.ghost_error())

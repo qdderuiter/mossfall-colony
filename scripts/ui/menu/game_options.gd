@@ -7,12 +7,13 @@ const CHARACTER_SELECT := "res://scenes/menu/character_select.tscn"
 const PANEL_W := 960.0
 const PRESET_COL_W := 460.0
 const OPTIONS_COL_W := 390.0
+const RADIO_ICON_PX := 16  # the size of the theme's picked radio icon
 
 var preset_buttons: Dictionary = {}  # id -> Button
 var preset_descriptions: Dictionary = {}  # id -> Label
 var selected_preset: String = GameRules.DEFAULT_PRESET
 var seed_input: LineEdit
-var map_size_option: OptionButton
+var map_size_buttons := {}  # map size -> its radio button
 var resource_slider: HSlider
 var resource_value_label: Label
 var storm_slider: HSlider
@@ -188,24 +189,25 @@ func _build_options_column() -> VBoxContainer:
 	col.add_child(seed_group)
 
 	# Map size
+	var size_group := VBoxContainer.new()
+	size_group.add_theme_constant_override("separation", 4)
+	size_group.add_child(MenuTheme.label("MAP SIZE", 13, MenuTheme.TEAL, 3))
 	var size_row := HBoxContainer.new()
-	size_row.add_theme_constant_override("separation", 12)
-	var size_lbl := MenuTheme.label("MAP SIZE", 13, MenuTheme.TEAL, 3)
-	size_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
-	size_row.add_child(size_lbl)
-	map_size_option = OptionButton.new()
-	map_size_option.name = "MapSizeOption"
-	map_size_option.custom_minimum_size = Vector2(140, 36)
-	map_size_option.add_theme_font_size_override("font_size", 15)
-	map_size_option.add_theme_stylebox_override("normal", box)
-	map_size_option.add_theme_stylebox_override("hover", box_focus)
-	map_size_option.add_theme_stylebox_override("focus", box_focus)
-	for i in GameRules.MAP_SIZES.size():
-		var sz: int = GameRules.MAP_SIZES[i]
-		map_size_option.add_item("%d × %d" % [sz, sz], sz)
-	map_size_option.item_selected.connect(_on_map_size_selected)
-	size_row.add_child(map_size_option)
-	col.add_child(size_row)
+	size_row.add_theme_constant_override("separation", 8)
+	var one_of := ButtonGroup.new()  # makes the boxes radio buttons
+	var empty_ring := _empty_radio_icon()  # the built-in one is nearly invisible on the dark panel
+	for sz: int in GameRules.MAP_SIZES:
+		var radio := CheckBox.new()
+		radio.name = "MapSize" + GameRules.map_size_name(sz)
+		radio.text = GameRules.map_size_name(sz)
+		radio.button_group = one_of
+		radio.add_theme_icon_override("radio_unchecked", empty_ring)
+		radio.add_theme_font_size_override("font_size", 15)
+		radio.toggled.connect(_on_map_size_toggled.bind(sz))
+		size_row.add_child(radio)
+		map_size_buttons[sz] = radio
+	size_group.add_child(size_row)
+	col.add_child(size_group)
 
 	# Resource richness slider
 	var res_group := VBoxContainer.new()
@@ -312,10 +314,7 @@ func _refresh_preset_styles() -> void:
 func _sync_controls_from_rules() -> void:
 	_syncing_ui = true
 	var sz: int = GameRules.clamp_map_size(int(_active_rules.get("map_size", GameRules.DEFAULT_MAP_SIZE)))
-	for i in map_size_option.item_count:
-		if map_size_option.get_item_id(i) == sz:
-			map_size_option.select(i)
-			break
+	(map_size_buttons[sz] as CheckBox).button_pressed = true
 	var richness: float = float(_active_rules.get("resource_richness", 1.0))
 	resource_slider.value = richness
 	resource_value_label.text = "%.1fx" % richness
@@ -326,10 +325,25 @@ func _sync_controls_from_rules() -> void:
 	_syncing_ui = false
 
 
-func _on_map_size_selected(index: int) -> void:
-	if _syncing_ui:
-		return
-	_active_rules["map_size"] = map_size_option.get_item_id(index)
+## A thin ring, the look of a radio button that is not picked.
+static func _empty_radio_icon() -> Texture2D:
+	var ring := Gradient.new()
+	ring.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	ring.offsets = PackedFloat32Array([0.0, 0.65, 0.95])  # shares of the radius: hole, ring, clear corners
+	ring.colors = PackedColorArray([Color.TRANSPARENT, MenuTheme.DIM, Color.TRANSPARENT])
+	var icon := GradientTexture2D.new()
+	icon.gradient = ring
+	icon.width = RADIO_ICON_PX
+	icon.height = RADIO_ICON_PX
+	icon.fill = GradientTexture2D.FILL_RADIAL
+	icon.fill_from = Vector2(0.5, 0.5)
+	icon.fill_to = Vector2(1.0, 0.5)
+	return icon
+
+
+func _on_map_size_toggled(on: bool, map_size: int) -> void:
+	if on and not _syncing_ui:
+		_active_rules["map_size"] = map_size
 
 
 func _on_resource_changed(value: float) -> void:

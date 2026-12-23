@@ -151,8 +151,8 @@ func _check_collisions(world: World, p: Player) -> void:
 ## The first cell matching `is_target` with clear land to its west, so only it can be in the way from there. With
 ## `open_around` the cells past it are clear too: a body that drives over it reaches into them.
 func _approachable(world: World, is_target: Callable, open_around := false) -> Vector2i:
-	for y in range(2, WorldGen.SIZE - 2):
-		for x in range(4, WorldGen.SIZE - 2):
+	for y in range(2, WorldGen.BASE_GRID - 2):
+		for x in range(4, WorldGen.BASE_GRID - 2):
 			var target := Vector2i(x, y)
 			if not is_target.call(target):
 				continue

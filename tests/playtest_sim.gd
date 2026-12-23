@@ -286,7 +286,7 @@ func _check_reachable() -> void:
 	for c: Vector2i in world.gen.deposits:
 		if land.has(c):
 			var item: String = Items.DEPOSITS[world.gen.deposits[c].type].item
-			nearest[item] = mini(nearest.get(item, WorldGen.SIZE * 2), roundi(Vector2(c - world.gen.spawn_cell).length()))
+			nearest[item] = mini(nearest.get(item, WorldGen.BASE_GRID * 2), roundi(Vector2(c - world.gen.spawn_cell).length()))
 	var missing: Array[String] = []
 	for type: String in Items.DEPOSITS:
 		var item: String = Items.DEPOSITS[type].item
@@ -423,7 +423,7 @@ func _craft(item: String, amount: int) -> void:
 ## Holds use on the nearest lake or sea cell.
 func _collect_water(amount: int) -> void:
 	var here := world.cell_of(player.global_position)
-	for r in range(1, WorldGen.SIZE):
+	for r in range(1, WorldGen.BASE_GRID):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				var c := here + Vector2i(dx, dy)
@@ -503,8 +503,8 @@ func _mine_out(cell: Vector2i) -> void:
 func _vein_anchor(id: String) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var c := Vector2i(x, y)
 			var d := Vector2(c - world.gen.spawn_cell).length()
 			if d < best_d and world.gen.zone_at(c).get("type", "") == "vein" and world.placement_error(id, c) == "" and _stand_for(c) != Vector2i(-1, -1):

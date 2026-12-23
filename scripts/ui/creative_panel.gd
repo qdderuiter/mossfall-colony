@@ -112,7 +112,7 @@ func reveal_map() -> bool:
 	if not is_available():
 		return false
 	var world: World = main.world
-	var cells := Scanner.deposits_in_range(world, world.gen.spawn_cell, WorldGen.SIZE * 2)
+	var cells := Scanner.deposits_in_range(world, world.gen.spawn_cell, world.gen.grid * 2)
 	cells.reverse()  # the deposit list shows the newest marks first: end with the nearest
 	for cell: Vector2i in cells:
 		world.prospected[cell] = world.gen.deposits[cell].type

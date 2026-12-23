@@ -199,7 +199,7 @@ func sprite_info(cell: Vector2i) -> Dictionary:
 
 
 func map_rect() -> Rect2:
-	return Rect2(global_position, Vector2.ONE * WorldGen.SIZE * TILE)
+	return Rect2(global_position, Vector2.ONE * gen.grid * TILE)
 
 
 func deposit_at(cell: Vector2i) -> Dictionary:
@@ -575,7 +575,7 @@ func spawn_meteor(salt: int) -> Vector2i:
 			spot = c
 			break
 	if spot.x < 0:  # crowded or watery: scan the rings in order
-		for r in range(METEOR_RADIUS_MIN, WorldGen.SIZE):
+		for r in range(METEOR_RADIUS_MIN, gen.grid):
 			for dy in range(-r, r + 1):
 				for dx in range(-r, r + 1):
 					if spot.x < 0 and maxi(absi(dx), absi(dy)) == r and _meteor_fits(centre + Vector2i(dx, dy)):
@@ -1120,8 +1120,8 @@ func _build_water_collision() -> void:
 	terrain.tile_set = tiles
 	terrain.visible = false
 	add_child(terrain)
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in gen.grid:
+		for x in gen.grid:
 			var cell := Vector2i(x, y)
 			if gen.is_water(cell):
 				terrain.set_cell(cell, WATER_SOURCE, Vector2i.ZERO)
