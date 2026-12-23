@@ -7,6 +7,7 @@ func run() -> bool:
 	_test_purity_maps()
 	await _test_purity_and_tiers()
 	await _test_machine_ease_and_glow()
+	await _test_effects_on_screen()
 	await _test_smelter_steam()
 	return true
 
@@ -247,6 +248,45 @@ func _test_machine_ease_and_glow() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)
+
+
+## The buildings on screen are looked up again only after the view moved SEEN_STEP px, and still none comes within
+## EFFECT_MARGIN of the screen without being animated.
+func _test_effects_on_screen() -> void:
+	print("Effects on screen")
+	const STEPS := 100
+	const STEP_PX := 30.0
+	var main := await _fresh_run()
+	var world: World = main.world
+	var view: BuildingView = main.views.buildings
+	var cam: CameraRig = main.camera
+	var smelter := world.place_building("smelter", _open_block(world, Vector2i(3, 3), 2))
+	view._update_effects(0.0)
+	check(view._seen.has(smelter), "a machine placed on screen is animated at once")
+
+	var step := cam.global_basis.x * STEP_PX / Space.px_per_metre(cam)
+	cam.global_position += step * STEPS
+	view._update_effects(0.0)
+	check(not view._seen.has(smelter), "%d px away it is not" % (STEPS * STEP_PX))
+	var screen := cam.get_viewport().get_visible_rect().grow(BuildingView.EFFECT_MARGIN)
+	var late := 0
+	var looks := 0
+	for i in STEPS:
+		cam.global_position -= step
+		var from := view._seen_from
+		view._update_effects(0.0)
+		looks += int(view._seen_from != from)
+		late += int(view._in_view(smelter, cam, screen) and not view._seen.has(smelter))
+	check(view._seen.has(smelter) and late == 0, "sliding back, it is animated in time (%d steps late)" % late)
+	check(looks > 0 and looks <= STEPS * STEP_PX / BuildingView.SEEN_STEP, "%d looks in %d steps" % [looks, STEPS])
+
+	cam.size *= 2.0
+	view._update_effects(0.0)
+	check(view._seen_view[-1] == cam.size, "a zoom looks again")
+	world.remove_building(smelter.cell)
+	check(not view._seen.has(smelter), "a removed machine leaves the list")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## Pooled smelter chimney steam puffs (#364): <= 6 per machine, 0 when idle, 30-machine frame cost.
