@@ -4,6 +4,9 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_graphics_presets()
+	check(int(GameSettings.GRAPHICS_PRESETS["Ultra"]["screen_space_aa"]) == Viewport.SCREEN_SPACE_AA_SMAA,
+		"Ultra smooths edges with SMAA, like High")
+	check(Vector2i(5120, 2160) in GameSettings.RESOLUTIONS, "5120 x 2160 can be picked")
 	return true
 
 
