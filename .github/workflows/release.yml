@@ -75,9 +75,13 @@ jobs:
           # macOS needs ASTC textures. Set here only, so nobody else's import has to build them.
           sed -i 's|^\[rendering\]$|[rendering]\ntextures/vram_compression/import_etc2_astc=true|' project.godot
           sed -i "s/^application\/short_version=.*/application\/short_version=\"${VERSION}\"/; s/^application\/version=.*/application\/version=\"${VERSION}\"/" export_presets.cfg
+          # The templates have one binary per processor, so there is one app for each.
           mkdir -p export-mac
-          "$GODOT_BIN" --headless --path . --export-release "macOS" export-mac/PlanetColonySurvivor-mac.zip
-          test -s export-mac/PlanetColonySurvivor-mac.zip
+          for arch in arm64 x86_64; do
+            sed -i "/^\[preset.1.options\]/,\$ s/^binary_format\/architecture=.*/binary_format\/architecture=\"${arch}\"/" export_presets.cfg
+            "$GODOT_BIN" --headless --path . --export-release "macOS" "export-mac/${arch}.zip"
+            test -s "export-mac/${arch}.zip"
+          done
 
       - name: Zip and attach to the release
         env:
@@ -87,6 +91,8 @@ jobs:
         run: |
           ZIP="planet-colony-survivor-v${VERSION}-windows.zip"
           (cd export && zip -r "../${ZIP}" . -x '*.import')
-          MAC_ZIP="planet-colony-survivor-v${VERSION}-macos.zip"
-          cp export-mac/PlanetColonySurvivor-mac.zip "$MAC_ZIP"
-          gh release upload "$TAG" "$ZIP" "$MAC_ZIP" --clobber --repo "$GITHUB_REPOSITORY"
+          ARM_ZIP="planet-colony-survivor-v${VERSION}-macos-apple-silicon.zip"
+          INTEL_ZIP="planet-colony-survivor-v${VERSION}-macos-intel.zip"
+          cp export-mac/arm64.zip "$ARM_ZIP"
+          cp export-mac/x86_64.zip "$INTEL_ZIP"
+          gh release upload "$TAG" "$ZIP" "$ARM_ZIP" "$INTEL_ZIP" --clobber --repo "$GITHUB_REPOSITORY"
