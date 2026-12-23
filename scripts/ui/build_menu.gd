@@ -328,8 +328,8 @@ func _digit_pressed() -> int:
 		if now[i] and not was and hit < 0:
 			hit = i
 	_digit_down = now
-	if player.controls_index() == 1 and Input.is_physical_key_pressed(KEY_CTRL):
-		return -1  # Ctrl+digit belongs to the quick-build hotbar
+	if player.controls_index() == 1 and (Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_META)):
+		return -1  # Ctrl+digit (Cmd on macOS) sets the game speed
 	return hit
 
 

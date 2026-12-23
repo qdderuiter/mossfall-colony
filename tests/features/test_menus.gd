@@ -61,31 +61,23 @@ func _test_menus() -> void:
 		check(want in video_labels, "VIDEO tab has display toggle: " + want)
 	for moved: String in moved_toggles:
 		check(moved not in video_labels, "VIDEO tab does not list gameplay/HUD toggle: " + moved)
-	# #569 AC2: VIDEO has resolution selector, shadow quality, anti-aliasing mode, and one control per GameSettings rendering option.
+	# #796: VIDEO keeps only what a player changes; the preset owns the other rendering options.
 	var expected_video_controls: Array[String] = [
-		"ResolutionOption", "UiScaleSlider", "GraphicsPresetOption",
-		"ShadowAtlasOption", "ShadowFilterOption", "ShadowModeOption",
-		"Msaa3DOption", "ScreenSpaceAAOption", "TaaToggle",
-		"RenderScaleSlider", "ScalingModeOption", "AnisoOption",
-		"SsaoToggle", "SsaoQualityOption", "SsilToggle", "SdfgiToggle", "SsrToggle",
-		"VolumetricFogOption", "ScatterDensitySlider", "ParticleDensitySlider", "FpsCapOption",
+		"GraphicsPresetOption", "ResolutionOption", "UiScaleSlider", "AdvancedButton",
+		"RenderScaleSlider", "ScatterDensitySlider", "FpsCapOption", "HintTextSizeOption",
 	]
 	var missing_video_controls: Array[String] = []
 	for cname: String in expected_video_controls:
 		if video_tab.find_child(cname, true, false) == null:
 			missing_video_controls.append(cname)
-	check(missing_video_controls.is_empty(), "VIDEO tab exposes resolution, shadows, AA, preset, UI scale and all GameSettings rendering controls (missing=%s)" % [missing_video_controls])
-	# #569 AC3: Changing any control sets graphics_preset to Custom, as the presets do today.
+	check(missing_video_controls.is_empty(), "VIDEO tab keeps preset, display rows and the few extra tweaks (missing=%s)" % [missing_video_controls])
+	var options := video_tab.find_child("AdvancedOptions", true, false) as Control
+	check(options != null and not options.visible and video_tab.find_child("SsaoToggle", true, false) == null,
+		"extra tweaks start folded away and the preset-owned options are gone")
+	# #569 AC3: Changing a graphics control sets graphics_preset to Custom, as the presets do today.
 	var saved_preset := GameSettings.graphics_preset
 	var saved_res := GameSettings.resolution
-	var graphics_controls: Array[String] = [
-		"ResolutionOption",
-		"ShadowAtlasOption", "ShadowFilterOption", "ShadowModeOption",
-		"Msaa3DOption", "ScreenSpaceAAOption", "TaaToggle",
-		"RenderScaleSlider", "ScalingModeOption", "AnisoOption",
-		"SsaoToggle", "SsaoQualityOption", "SsilToggle", "SdfgiToggle", "SsrToggle",
-		"VolumetricFogOption", "ScatterDensitySlider", "ParticleDensitySlider", "FpsCapOption",
-	]
+	var graphics_controls: Array[String] = ["RenderScaleSlider", "ScatterDensitySlider", "FpsCapOption"]
 	var custom_failed: Array[String] = []
 	for cname: String in graphics_controls:
 		GameSettings.apply_graphics_preset("High", false, false)
@@ -107,7 +99,7 @@ func _test_menus() -> void:
 	GameSettings.resolution = saved_res
 	GameSettings.apply_graphics_preset(saved_preset if GameSettings.GRAPHICS_PRESETS.has(saved_preset) else GameSettings.DEFAULT_PRESET, true, false)
 	menu._settings_panel._sync_graphics_ui()
-	check(custom_failed.is_empty(), "changing any control sets graphics_preset to Custom (failed=%s)" % [custom_failed])
+	check(custom_failed.is_empty(), "changing a graphics control sets graphics_preset to Custom (failed=%s)" % [custom_failed])
 	var ui_scale_slider: HSlider = video_tab.find_child("UiScaleSlider", true, false)
 	var ui_scale_label: Label = video_tab.find_child("UiScaleSliderValue", true, false)
 	var steps_ok := ui_scale_slider != null and is_equal_approx(ui_scale_slider.min_value, 0.8) and is_equal_approx(ui_scale_slider.max_value, 1.5) and is_equal_approx(ui_scale_slider.step, 0.1)
@@ -187,6 +179,8 @@ func _test_menus() -> void:
 			if not is_equal_approx(menu._panel.size.x, base_panel_w) or not is_equal_approx(video_tab.size.x, base_tab_w):
 				width_ok = false
 				width_reason = "preset %s panel=%.1f tab=%.1f" % [preset_opt.get_item_text(i), menu._panel.size.x, video_tab.size.x]
+	(video_tab.find_child("AdvancedButton", true, false) as Button).pressed.emit()
+	await get_tree().process_frame
 	var readable_ok := true
 	var readable_reason := ""
 	for ob_node: Node in video_tab.find_children("*", "OptionButton", true, false):

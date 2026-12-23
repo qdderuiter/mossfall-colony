@@ -1,7 +1,7 @@
 class_name QuickHotbar
 extends Control
 ## Player 1's quick-build row beside the inventory bar: the last buildings placed, newest first.
-## Click a slot or press Ctrl+1..5 to place that building again. Cards the player can't pay for
+## Click a slot or press 1..5 to place that building again. Cards the player can't pay for
 ## are dimmed. Drawn in code like the rest of the HUD.
 
 const SLOT := 52  # same size as an inventory slot

@@ -267,9 +267,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif following_host:  # the speed is the host's
 		return
-	elif event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-		if _build_dock_open():
-			return
+	elif event is InputEventKey and event.pressed and not event.echo and event.is_command_or_control_pressed() and not event.alt_pressed:  # Cmd on macOS
 		match event.keycode:
 			KEY_1:
 				clear_speed_overrides()
@@ -295,11 +293,3 @@ func _press_pause(paused: bool) -> void:
 			if n is Player and (n as Player).player_index == 1:
 				by = (n as Player).colonist_name
 	pause_by_player(paused, by)
-
-
-## True while any player has the build dock open (digits 1-9 belong to the dock).
-func _build_dock_open() -> bool:
-	for n: Node in get_tree().get_nodes_in_group("players"):
-		if n is Player and (n as Player).build_state == Player.BuildState.MENU:
-			return true
-	return false
