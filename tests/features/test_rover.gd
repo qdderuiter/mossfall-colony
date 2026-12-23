@@ -203,6 +203,11 @@ func _check_headlights(main: Node, p: Player, world: World) -> void:
 	var view: RoverView = main.views._players[p].rover
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var rolled := view.model.wheels()[0].rotation.x
+	p.global_position += Vector2.RIGHT * World.TILE / 4.0
+	await get_tree().process_frame
+	check(view.model.wheels().size() == 4 and not is_equal_approx(view.model.wheels()[0].rotation.x, rolled),
+		"the four wheels turn while the rover drives")
 	check(off_at_noon and parked_on and view.model.visible and view.model.lights_on and view.model.beams().size() == 2,
 		"headlights are off at noon and on at dusk, parked or driven")
 

@@ -13,7 +13,6 @@ extends Node
 ## drones, carry and auto_restock (drone hub tiers, see DroneHub),
 ## tier (short name of a home or upgrade step), rate (drills: output multiplier), tint and model_scale
 ## (stopgap look of a tier without its own model), comfort, comfort_radius and likes (decor, see Decor),
-## stopgap_bounds (AABB in metres of a code-built model that carries a lamp or badge),
 ## reward (bool: only granting settler wishes earns copies of it, see Wishes).
 
 ## Build menu groups, in display order (four plain groups on one flat panel).
@@ -481,6 +480,7 @@ const DEFS := {
 		"name": "Rover",
 		"cost": {"rover_kit": 1},
 		"script": "res://scripts/buildings/rover.gd",
+		"model": "res://assets/models/vehicles/rover.glb",
 		"size": Vector2i(2, 2),
 		"rotatable": true,
 		"unlock": {"item": "rover_kit"},
@@ -503,7 +503,7 @@ const DEFS := {
 		"cost": {"regolith": 20, "iron_plate": 10, "circuit": 1},
 		"size": Vector2i(2, 2),
 		"script": "res://scripts/buildings/depot.gd",
-		"stopgap_bounds": AABB(Vector3(-1.4, 0.0, -1.4), Vector3(2.8, 1.7, 2.8)),
+		"model": "res://assets/models/buildings/depot.glb",
 		"color": Color(0.93, 0.52, 0.20),
 		"info": "Join two with a road and a truck hauls between them. Filters, priorities and requests say what goes where.",
 	},
