@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 ## Lattice point -> byte that hash() in terrain3d.gdshader gives for it, read back from the GPU. The corners of the baked
 ## window, one point near its middle, and one that wraps to 255 when a step is not rounded to 32 bits.
 const GROUND_HASHES := {Vector2i(-1408, -256): 129, Vector2i(639, 1791): 215, Vector2i(1, 0): 176, Vector2i(18, -25): 0}
+const YARD_FRAMES := 3000  # most frames the background soil may take; headless frames are short
 
 
 func run() -> bool:
@@ -118,6 +119,7 @@ func _test_colony_yard() -> void:
 	world.place_building("crate", b_spot)
 	yard.rebuild_dirty()
 	check(yard.image_hash() == h0, "remove then place gives the identical yard")
+	await _test_yard_in_background(world, yard, b_spot)
 	# Restoring a snapshot, and a from-scratch rebuild, give the same yard.
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
 	world.restore(snap)
@@ -136,6 +138,35 @@ func _test_colony_yard() -> void:
 	check(painted_water == 0, "no soil on water cells")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Building must not stall a frame (#525): the soil textures are joined on another thread. The old soil shows until then,
+## the tiles are reported once, and the picture equals the one a direct rebuild gives.
+func _test_yard_in_background(world: World, yard: ColonyYard, spot: Vector2i) -> void:
+	var picture := func() -> Dictionary:  # position -> size and texture; not the node name, which two rebuilds in one frame change
+		var out := {}
+		for d in yard._decals:
+			out[d.position] = [d.size, hash(d.texture_albedo.get_image().get_data())]
+		return out
+	var direct: Dictionary = picture.call()
+	world.remove_building(spot)
+	yard.rebuild_dirty()
+	var bare: Dictionary = picture.call()
+	var reports: Array[int] = [0]
+	var count := func(_rects: Array[Rect2i]) -> void: reports[0] += 1
+	yard.tiles_rebuilt.connect(count)
+	world.place_building("crate", spot)
+	var joined_apart := false
+	for _i in YARD_FRAMES:
+		await get_tree().process_frame
+		if not yard._compose.is_empty():
+			joined_apart = joined_apart or (yard.is_busy() and reports[0] == 0 and picture.call() == bare)
+		if not yard.is_busy():
+			break
+	yard.tiles_rebuilt.disconnect(count)
+	check(joined_apart, "the old soil shows while the new textures are joined on another thread")
+	check(not yard.is_busy() and reports[0] == 1, "then the tiles are reported once (%d)" % reports[0])
+	check(bare != direct and picture.call() == direct, "and the soil is the same as after a direct rebuild")
 
 
 ## The meadow plant scatter: clusters and clearings, open ground only, rebuilt around buildings and deposits.
