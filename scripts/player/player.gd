@@ -32,7 +32,7 @@ const NO_POINTER := Vector2.INF  # the mouse has not moved since this player las
 const CHOP_TOOL := "tool"  # gear slot whose tool fells trees: the pick every colonist carries
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 const DRAG_FRAME_CELLS := 3  # most cells a held stroke walks in one frame; a longer cursor jump (a hitch) lays nothing
-const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
+const HOTBAR_SIZE := 5  # recently placed buildings kept for keys 1..5
 const SWING_IMPACT := 5.5 / 8.0  # phase of the "mine" clip where the pick hits (colonist_motion.py)
 const SIT_TIME_SCALE := 4.0  # fast-forward speed while sitting at dusk (or toggled on)
 const SIT_SOCIAL_RADIUS_CELLS := 4.0  # cells from the seat within which settlers react
@@ -1574,7 +1574,7 @@ func _toggle_log() -> void:
 	mine_progress = 0.0
 
 
-## Ctrl+1..5 picks from the hotbar; Ctrl+V pastes, Shift-drag copies, middle click is the pipette; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
+## 1..5 picks from the hotbar; Ctrl+V pastes, Shift-drag copies, middle click is the pipette; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
 	if remote:  # the keys and mouse of this machine are not theirs
 		return
@@ -1604,8 +1604,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			close_board()
 			get_viewport().set_input_as_handled()
 			return
+		var dock_digit: bool = build_state == BuildState.MENU and event is InputEventKey \
+				and (event as InputEventKey).physical_keycode in BuildMenu.DIGIT_KEYS[clampi(controls_index(), 1, 2)]
 		for i in HOTBAR_SIZE:
-			if event_frame.pressed.has("hotbar_%d" % (i + 1)):
+			if not dock_digit and event_frame.pressed.has("hotbar_%d" % (i + 1)):
 				use_hotbar(i)
 				get_viewport().set_input_as_handled()
 				return

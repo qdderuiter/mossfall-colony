@@ -10,7 +10,7 @@ const LIFT := 6.0
 const FOCUS_SCALE := 1.03
 const ART_TOP := 40.0
 const ART_HEIGHT := 94.0
-const ART_MARGIN := 12.0
+const ART_MARGIN := float(UiSpace.S)
 const RADIUS := 18.0
 
 var info: Dictionary
