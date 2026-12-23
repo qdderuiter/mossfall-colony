@@ -34,7 +34,7 @@ extends Node
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
 ## the player at its left wall so the upgrade hint shows.
 ## vent=open|built stands the player below the geothermal vent nearest the crash pod and marks every vent seen (for the
-## map pins); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
+## map pins; log=1 opens the journal on its Vents tab); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages.
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
@@ -216,8 +216,6 @@ func _ready() -> void:
 		main.get_node("Logic/Objects/Player1").global_position = main.world.center_of(Vector2i(int(xy[0]), int(xy[1])))
 	if args.get("picked", "0") == "1":
 		_pick_nearby(main)
-	if args.has("vent"):
-		_demo_vent(main, str(args.vent))
 	if args.get("vein", "0") == "1":  # vein=1: a vein extractor in the nearest iron vein
 		_zone_demo(main, "vein_extractor", "vein", "iron")
 	elif args.get("dome", "0") == "1":  # dome=1: a grow dome in the nearest fertile zone
@@ -256,6 +254,8 @@ func _ready() -> void:
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
+	if args.has("vent"):
+		_demo_vent(main, str(args.vent))
 	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
 		main.world.terrain_view.zone_overlay_user = true
 	if args.get("drones", "0") == "1":  # drones=1: two overlapping drone hubs, a crate in range and one outside
@@ -1611,7 +1611,10 @@ func _demo_vent(main: Node, mode: String) -> void:
 	var player: Player = main.get_node("Logic/Objects/Player1")
 	player.global_position = world.center_of(vent + VENT_STAND)
 	player.facing = Vector2.UP
-	world.vents.see(anchors)
+	for anchor: Vector2i in anchors:
+		world.vents.see([anchor])
+	if args.get("log", "0") == "1":
+		main.hud.colony_log.set_journal_tab("vents")
 	print("vent ", vent, " at=%d,%d" % [player.world.cell_of(player.global_position).x, player.world.cell_of(player.global_position).y])
 	if mode != "built":
 		return
