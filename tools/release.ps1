@@ -18,6 +18,9 @@ $IgnoredBranches = @($ReleaseBranch, 'chore/changelog')
 $PollSeconds = 30
 $RunAppearSeconds = 5
 $RunAppearTries = 24
+$RunHistory = 20
+# Check results that will never turn green by waiting.
+$DeadConclusions = @('FAILURE', 'CANCELLED', 'TIMED_OUT', 'STARTUP_FAILURE')
 
 # gh.exe failures do not throw by themselves.
 function Invoke-Gh {
@@ -78,7 +81,9 @@ function Merge-ReleasePullRequest($pr) {
         $now = Get-GhJson pr view $pr.number --json 'state,statusCheckRollup'
         if ($now.state -eq 'MERGED') { return }
         if ($now.state -eq 'CLOSED') { throw "Release PR #$($pr.number) was closed without merging." }
-        $failed = @($now.statusCheckRollup | Where-Object { $_.conclusion -eq 'FAILURE' })
+        # Only the required checks: a superseded review-gate run is cancelled without blocking anything.
+        $failed = @($now.statusCheckRollup | Where-Object {
+            ($_.name -like 'tests*' -or $_.name -eq 'conventional-pr') -and $DeadConclusions -contains $_.conclusion })
         if ($failed.Count -gt 0) {
             throw "Release PR #$($pr.number) has failed checks: $($failed.name -join ', '). Fix or re-run them, then run this again."
         }
@@ -92,9 +97,35 @@ function Get-LatestTag {
     if ($releases) { @($releases)[0].tagName }
 }
 
+function Test-HasDownloads($tag) {
+    @((Get-GhJson release view $tag --json assets).assets).Count -gt 0
+}
+
+# A build that failed after tagging leaves a release without downloads, and release.yml does not build
+# an existing tag again. Re-running the failed jobs of that run does.
+function Repair-Release($tag) {
+    if (Test-HasDownloads $tag) { return $true }
+    $runs = Get-GhJson run list --workflow $Workflow --event workflow_dispatch --limit $RunHistory --json 'databaseId,status,conclusion'
+    $broken = @($runs | Where-Object { $_ -and $_.conclusion -ne 'success' })
+    if ($broken.Count -eq 0) { return $false }
+    Write-Host "Release $tag has no downloads: building it again"
+    try {
+        # An unfinished run only needs watching.
+        if ($broken[0].status -eq 'completed') { Invoke-Gh run rerun $broken[0].databaseId --failed | Out-Host }
+        Start-Sleep -Seconds $RunAppearSeconds
+        Invoke-Gh run watch $broken[0].databaseId --exit-status --interval $PollSeconds | Out-Host
+    } catch {
+        # A broken build must not stop a newer release that fixes it.
+        Write-Warning "Building $tag again failed: $_"
+        return $false
+    }
+    Test-HasDownloads $tag
+}
+
 if (-not $NoWait) { Wait-OpenPullRequests }
 
 $tagBefore = Get-LatestTag
+$complete = -not $tagBefore -or (Repair-Release $tagBefore)
 Write-Host 'Step 1: preparing the release PR'
 Invoke-ReleaseWorkflow
 $pr = Get-ReleasePullRequest
@@ -108,6 +139,7 @@ if ($pr) {
 # With no release PR, step 1 itself publishes a release PR that was merged earlier.
 $tag = Get-LatestTag
 if ($tag -eq $tagBefore) {
+    if (-not $complete) { throw "Release $tag has no downloads. Check its run in the Actions tab." }
     Write-Host "No new release: nothing to release since $tagBefore."
     return
 }
