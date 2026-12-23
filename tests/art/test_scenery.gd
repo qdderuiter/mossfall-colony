@@ -1,6 +1,10 @@
 extends "res://tests/test_base.gd"
 ## Colony yard, trails, meadow, deposits and visibility.
 
+## Lattice point -> byte that hash() in terrain3d.gdshader gives for it, read back from the GPU. The corners of the baked
+## window, one point near its middle, and one that wraps to 255 when a step is not rounded to 32 bits.
+const GROUND_HASHES := {Vector2i(-1408, -256): 129, Vector2i(639, 1791): 215, Vector2i(1, 0): 176, Vector2i(18, -25): 0}
+
 
 func run() -> bool:
 	await _test_terrain_shader()
@@ -31,6 +35,12 @@ func _test_terrain_shader() -> void:
 			others.append_array(_opaque_materials(mi))
 	check(not others.is_empty() and others.all(func(m: Material) -> bool: return m.render_priority < tv.material.render_priority),
 		"the ground is drawn after all %d opaque prop and plant surfaces, so its shader skips what they hide" % others.size())
+	var noise := (tv.material.get_shader_parameter("noise_tex") as Texture2D).get_image()
+	check(noise.get_size() == Vector2i.ONE * int(tv.material.get_shader_parameter("noise_size")), "the ground shader knows the size of its baked noise")
+	for point: Vector2i in GROUND_HASHES:
+		var texel := Vector2i(posmod(point.x, GroundNoise.SIZE), posmod(point.y, GroundNoise.SIZE))
+		var baked := roundi(noise.get_pixelv(texel).r * 255.0)
+		check(baked == GROUND_HASHES[point], "baked ground noise at %s is the shader's hash (%d)" % [point, baked])
 	main.queue_free()
 	await get_tree().process_frame
 
