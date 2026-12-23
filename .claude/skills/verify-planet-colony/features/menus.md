@@ -7,7 +7,7 @@ Settings, new-game options, load slots, multiplayer and the in-game pause menu.
 - `settings` Video, Audio, Controls and Gameplay tabs.
 - `options` rule presets and world seed before launch.
 - `load` autosave and three slots.
-- `multiplayer` host new, host saved, join by address.
+- `multiplayer` host new, host saved, join by address, same screen.
 - `pause` resume, save, load, photo mode, settings, join player 2, quit, plus work, banner and tips.
 
 ## How to get to it (user POV)
@@ -18,7 +18,7 @@ Settings, new-game options, load slots, multiplayer and the in-game pause menu.
 
 - **Pause menu.** `-ShotArgs "seed=42 pause=1"`. A `COLONY ON HOLD` panel with the colony summary card (`GAME MENU` online).
 - **In-game settings.** `-ShotArgs "seed=42 pause=1 settings_tab=2"` shows the Controls tab (`0` to `3`: Video, Audio, Controls, Gameplay).
-- **Main menu screens.** `verify.ps1` does not wrap these. From the repo root, with `scene=settings`, `options`, `load`, `multi`, `menu`, `characters`, `pause` or `loading`. It prints no `RESULT` line, so check that the PNG exists and the log has no `SCRIPT ERROR`:
+- **Main menu screens.** `verify.ps1` does not wrap these. From the repo root, with `scene=settings`, `options`, `load`, `multi`, `same_screen`, `menu`, `characters`, `pause` or `loading`. It prints no `RESULT` line, so check that the PNG exists and the log has no `SCRIPT ERROR`:
   `powershell -NoProfile -File tools/local-compute.ps1 -Label menu -ImportFirst -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/menu_screenshot.tscn -- scene=settings out=C:/path/menu.png"`
 - **Logic.** `verify.ps1 -Cmd tests -Areas menus,save,pause`.
 

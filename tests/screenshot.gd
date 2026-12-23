@@ -1863,6 +1863,7 @@ func _demo_coop(main: Node, mode: String) -> void:
 	if coop == null:
 		return
 	if mode == "toast":
+		coop.same_screen = true
 		coop.show_toast(InputSetup.pad_device(0))
 	elif mode == "far" and coop.player(2) != null:
 		var p1 := coop.player(1)

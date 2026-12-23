@@ -24,6 +24,9 @@ static var menu_notice := ""
 ## The next run starts open to another player online (main menu, Multiplayer); `main.gd` consumes and clears it.
 static var host_online := false
 
+## The next run seats a second player at this screen (main menu, Multiplayer, Same screen); `main.gd` consumes and clears it.
+static var same_screen := false
+
 ## A join failed after the menu was left, so the title screen opens Multiplayer again; consumed there.
 static var reopen_multiplayer := false
 
@@ -44,6 +47,13 @@ static var rules: Dictionary = GameRules.preset(GameRules.DEFAULT_PRESET)
 
 ## World seed chosen on the options screen (0 = random each run).
 static var world_seed: int = 0
+
+
+## What the run being set up is, for the headers of the new-game screens.
+static func mode_title() -> String:
+	if host_online:
+		return "HOST A GAME"
+	return "SAME SCREEN" if same_screen else "SINGLE PLAYER"
 
 
 static func set_rules(raw: Dictionary) -> void:

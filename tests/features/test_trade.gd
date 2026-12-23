@@ -95,6 +95,7 @@ func _test_visits_and_offers() -> void:
 
 
 func _test_trading() -> void:
+	GameSession.same_screen = true  # a second player joins to find the pad taken
 	print("Trade: accepting and declining")
 	var main := await _padded_run()
 	var world: World = main.world
