@@ -134,8 +134,6 @@ static func normalize(raw: Dictionary) -> Dictionary:
 	return out
 
 
-
-
 ## True when the rules use Creative mode.
 static func is_creative(rules: Dictionary) -> bool:
 	return bool(rules.get("creative", false))
