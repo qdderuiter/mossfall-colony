@@ -360,6 +360,7 @@ func apply_to_session() -> void:
 func launch() -> void:
 	GameSession.typing = false
 	apply_to_session()
+	GameSession.play_intro = true
 	Transition.go(self, GAME)
 
 

@@ -67,6 +67,8 @@ func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED  # a half-built run must not process or take input
 	var save := GameSession.pending_load
 	GameSession.pending_load = {}
+	var intro_wanted := GameSession.play_intro
+	GameSession.play_intro = false
 	GameSession.menu_open = false
 	InputSetup.set_menu_pad(false)
 	GameClock.elapsed = 0.0
@@ -239,6 +241,9 @@ func _ready() -> void:
 	if _loading != null:
 		process_mode = Node.PROCESS_MODE_INHERIT
 		GameClock.set_speed_index(1)
+	if intro_wanted and save.is_empty() and GameSettings.play_intro:
+		add_child(IntroPlayback.new(self))
+	if _loading != null:
 		_loading.finish()
 
 

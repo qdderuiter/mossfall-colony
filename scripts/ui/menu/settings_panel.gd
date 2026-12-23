@@ -208,7 +208,9 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	ctrl.bind_desc(dn_cb, "Shows the deposit name under the drill ghost and above placed drills.")
 	var di_cb := _toggle("DRILL DEPOSIT ICON", GameSettings.drill_deposit_icon, func(on: bool): GameSettings.drill_deposit_icon = on)
 	ctrl.bind_desc(di_cb, "Shows the resource icon next to the drill deposit name.")
-	for c: Control in [fps_cb, nm_cb, fn_cb, ml_cb, dn_cb, di_cb]:
+	var intro_cb := _toggle("PLAY INTRO", GameSettings.play_intro, func(on: bool): GameSettings.play_intro = on)
+	ctrl.bind_desc(intro_cb, "Shows the crash landing when you start a new game. Any key or button skips it.")
+	for c: Control in [fps_cb, nm_cb, fn_cb, ml_cb, dn_cb, di_cb, intro_cb]:
 		gameplay_content.add_child(c)
 	gameplay_content.add_child(MenuTheme.label("SHOW ALERTS FOR", 14, MenuTheme.DIM, 3))
 	var alert_grid := GridContainer.new()

@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## The intro cinematic: what the game flow hooks into (#311, #312, #313).
+## The intro cinematic (#311, #312, #313) and how a new game plays it (#765).
 
 const INTRO := preload("res://scenes/intro/intro_cinematic.tscn")
 const SHOT_STARTS := {"shot_01": 0.0, "shot_02": 5.0, "shot_03": 9.0, "shot_04": 12.5, "shot_05": 16.5}  # docs/art-direction/intro-cinematic.md
@@ -14,6 +14,11 @@ const CUT_OUTS: Array[BaseMaterial3D.Transparency] = [
 const HANDOFF_ZOOMS: Array[float] = [1.25, 2.0]
 const CLEAR_FILM: Array[String] = ["fade", "flash", "letterbox", "vignette", "grain"]  # each hides or tints the picture above 0
 const FAST := 40.0  # times normal speed, so the whole Timeline runs in under a second
+const OPTIONS := preload("res://scenes/menu/game_options.tscn")
+const MAIN_MENU := preload("res://scenes/menu/main_menu.tscn")
+const CHOSEN := 2  # a character preset that is not the default one
+const SAVE_SLOT := 3
+const LAST_SHOT := 0.5  # seconds before the handoff, inside the shot that films the run
 
 var _finished := 0
 var _skipped := 0
@@ -29,6 +34,10 @@ func run() -> bool:
 	_test_fire_and_crash(intro)
 	await _test_handoff(intro)
 	intro.free()
+	await _test_new_game()
+	await _test_skip_devices()
+	await _test_setting()
+	await _test_load_and_join()
 	return true
 
 
@@ -183,3 +192,161 @@ func _materials_of(node: GeometryInstance3D) -> Array[Material]:
 	for i in mesh.get_surface_count():
 		materials.append(single.get_active_material(i) if single else mesh.surface_get_material(i))
 	return materials
+
+
+## Presses Launch on the options screen, with a loading planet standing in so `Transition.go` leaves the
+## test scene alone, and builds the run behind it as the game does.
+func _launch() -> Node3D:
+	var planet := LoadingPlanet.new()
+	add_child(planet)
+	Transition.loading = planet
+	var options: Control = OPTIONS.instantiate()
+	add_child(options)
+	options.launch()
+	options.free()
+	var done: Array[bool] = [false]
+	planet.finished.connect(func() -> void: done[0] = true)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.set("world_seed", 42)
+	add_child(main)
+	while not done[0]:
+		await get_tree().process_frame
+	Transition.loading = null
+	planet.free()
+	await get_tree().process_frame
+	return main
+
+
+func _playing(main: Node3D) -> IntroCinematic:
+	var playback := main.get_node_or_null("IntroPlayback")
+	return playback.get_child(0) as IntroCinematic if playback else null
+
+
+## The HUD, the keys, the sound and the camera are the player's and the clock runs.
+func _in_play(main: Node3D) -> bool:
+	var rig: CameraRig = main.get("camera")
+	var hud: CanvasLayer = main.get("hud")
+	return main.visible and main.can_process() and hud.visible and rig.current and not GameSession.typing \
+			and not GameSession.menu_open and not GameClock.is_paused() and main.get_node("Ambience").can_process() \
+			and main.get_node("Music").can_process()
+
+
+## Waits for the intro to remove itself, which it does once its sound has faded.
+func _gone(main: Node3D) -> bool:
+	await get_tree().create_timer(IntroCinematic.SOUND_FADE_SECONDS * 2.0).timeout
+	return main.get_node_or_null("IntroPlayback") == null
+
+
+func _test_new_game() -> void:
+	GameSession.set_character(1, Characters.PRESETS[CHOSEN].id)
+	var main := await _launch()
+	var intro := _playing(main)
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	var started := intro != null and intro.clock < 1.0 and not main.visible and not main.can_process() \
+			and player.suit_color == Characters.PRESETS[CHOSEN].suit
+	if started:
+		(intro.get_node("Timeline") as AnimationPlayer).speed_scale = FAST
+		await intro.finished
+	check(started and _in_play(main) and await _gone(main),
+		"intro: a new game plays it over the loaded run with the chosen colonist, then HUD, input and audio are back (#765)")
+	main.free()
+	GameSession.character_ids.clear()
+
+
+func _send(event: InputEvent, down: bool) -> void:
+	event.set("pressed", down)
+	Input.parse_input_event(event)
+	for i in 2:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+
+
+func _test_skip_devices() -> void:
+	var key := InputEventKey.new()
+	key.keycode = KEY_SPACE
+	key.physical_keycode = KEY_SPACE  # also p1_use, which must not fire in the game
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = get_viewport().get_visible_rect().size / 2.0
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_A
+	var same: Array[String] = []
+	for event: InputEvent in [key, click, pad]:
+		var main := await _launch()
+		var intro := _playing(main)
+		if intro == null:
+			main.free()
+			continue
+		(intro.get_node("Timeline") as AnimationPlayer).seek(intro.length() - LAST_SHOT, true, true)
+		var player: Player = main.get_node("Logic/Objects/Player1")
+		await _send(event, true)
+		var held := not _in_play(main) and not player.get("_mine_click")
+		await _send(event, false)
+		if held and _in_play(main) and not player.get("_mine_click") and not Input.is_action_pressed("p1_use") \
+				and is_equal_approx(intro.clock, intro.length()) and await _gone(main):
+			same.append(event.get_class())
+		main.free()
+	# A button held through the natural end of the last shot does not mine either.
+	var main := await _launch()
+	var intro := _playing(main)
+	var no_carry := false
+	if intro != null:
+		var timeline := intro.get_node("Timeline") as AnimationPlayer
+		timeline.seek(intro.length() - LAST_SHOT, true, true)
+		await _send(click, true)
+		await intro.finished
+		await get_tree().physics_frame
+		no_carry = not (main.get_node("Logic/Objects/Player1") as Player).get("_mine_click")
+		await _send(click, false)
+		no_carry = no_carry and _in_play(main)
+	main.free()
+	check(same.size() == 3 and no_carry,
+		"intro: keyboard, mouse and gamepad skip to the same play state as the end, with no click or use carried over (#765) %s" % [same])
+
+
+func _test_setting() -> void:
+	var was := GameSettings.play_intro
+	GameSettings.reset_defaults()
+	var on_by_default := GameSettings.play_intro
+	var menu: Control = MAIN_MENU.instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	menu._on_settings()
+	var toggle: CheckButton = null
+	for button: CheckButton in menu.find_children("*", "CheckButton", true, false):
+		if button.text == "PLAY INTRO":
+			toggle = button
+	if toggle != null:
+		toggle.button_pressed = false
+	menu.free()
+	GameSettings.play_intro = true
+	GameSettings.load_and_apply()
+	var saved_off := not GameSettings.play_intro
+	InputSetup.set_menu_pad(false)
+	var main := await _launch()
+	check(on_by_default and toggle != null and saved_off and _playing(main) == null and _in_play(main),
+		"intro: a saved settings toggle, on by default, turns it off (#765)")
+	main.free()
+	GameSettings.play_intro = was
+	GameSettings.save()
+
+
+func _test_load_and_join() -> void:
+	var first: Node3D = await _fresh_run()
+	var plain := _playing(first) == null and not GameSession.play_intro
+	first.save_to(SAVE_SLOT)
+	var data: Dictionary = first.save_data()
+	first.free()
+	var clean := true
+	for joined: bool in [false, true]:
+		GameSession.pending_load = SaveSystem.read(SAVE_SLOT)
+		if joined:
+			GameSession.pending_load = data.duplicate(true)
+			GameSession.pending_load["mirror"] = true
+			GameSession.pending_load["seat"] = 1
+		GameSession.play_intro = true  # even if a launch had asked for it
+		var main: Node3D = await _fresh_run()
+		clean = clean and _playing(main) == null and not GameSession.play_intro and main.visible
+		main.free()
+	SaveSystem.delete(SAVE_SLOT)
+	check(plain and clean, "intro: loading a save and joining a co-op game never play it (#765)")
