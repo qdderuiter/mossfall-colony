@@ -78,6 +78,8 @@ const AXIS_WAKE := 0.5  # stick tilt that counts as someone picking up an unused
 
 
 var _devices := {}  # player -> the devices `bind_player` last gave them
+static var _placeholders_of := {}  # keyboard half -> what `_placeholders` worked out, for _placeholders_for
+static var _placeholders_for := 0  # hash of the key bindings those names belong to
 
 
 func _ready() -> void:
@@ -185,6 +187,18 @@ static func with_keys(text: String, player: Player = null) -> String:
 	if not "{" in text:
 		return text
 	var layout := player.controls_index() if player != null and KEYBOARD.has(player.controls_index()) else 1
+	return text.format(_placeholders(layout))
+
+
+## {placeholder of `with_keys`: key name} for keyboard half `layout`. Hints ask on every frame, so the names are
+## kept until a binding changes.
+static func _placeholders(layout: int) -> Dictionary:
+	var bindings := GameSettings.key_bindings.hash()
+	if bindings != _placeholders_for:
+		_placeholders_for = bindings
+		_placeholders_of.clear()
+	if _placeholders_of.has(layout):
+		return _placeholders_of[layout]
 	var names := {}
 	for action: String in ACTIONS:
 		names[action] = _hint_key(keys_of("p%d_%s" % [layout, action])[0])
@@ -194,7 +208,8 @@ static func with_keys(text: String, player: Player = null) -> String:
 		names[action + "_keys"] = " / ".join(keys_of("p%d_%s" % [layout, action]).map(_hint_key))
 	names["move"] = _move_text(layout)
 	names["hotbar"] = _hotbar_text()
-	return text.format(names)
+	_placeholders_of[layout] = names
+	return names
 
 
 static func _hint_key(code: int) -> String:

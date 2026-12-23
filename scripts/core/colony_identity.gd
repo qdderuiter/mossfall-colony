@@ -64,12 +64,6 @@ const PALETTES: Array[Dictionary] = [
 ]
 
 
-## True when the trimmed name is between MIN_NAME_LEN and MAX_NAME_LEN characters.
-static func is_valid_name(raw: String) -> bool:
-	var n := raw.strip_edges().length()
-	return n >= MIN_NAME_LEN and n <= MAX_NAME_LEN
-
-
 ## Trims whitespace, caps to MAX_NAME_LEN, and returns `fallback` when empty.
 static func sanitize_name(raw: String, fallback: String = DEFAULT_NAME) -> String:
 	var clean := raw.strip_edges().left(MAX_NAME_LEN)

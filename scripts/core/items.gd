@@ -159,11 +159,6 @@ func model_path(deposit_type: String, variant: int = 0) -> String:
 	return "res://assets/models/deposits/%s.glb" % deposit_type
 
 
-## Cheap far-away version of a tree model (same path with `_lod`).
-func lod_model_path(deposit_type: String) -> String:
-	return model_path(deposit_type).replace(".glb", "_lod.glb")
-
-
 func item_name(id: String) -> String:
 	return ITEMS.get(id, {}).get("name", id)
 

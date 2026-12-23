@@ -38,11 +38,6 @@ GODOT_CALLBACKS = frozenset({
     "_input", "_log_error", "_log_message", "_make_custom_tooltip", "_notification", "_physics_process", "_process",
     "_ready", "_shortcut_input", "_to_string", "_unhandled_input", "_unhandled_key_input",
 })
-# Dead, but in a file that open PRs were changing. The #525 follow-up deletes them and this set.
-KNOWN_UNREFERENCED = frozenset({
-    ("scripts/ui/hud.gd", "KEYCAP_CHIP_FONT"),
-    ("scripts/ui/hud.gd", "_use_hint_at"),
-})
 
 
 def _tracked_files() -> list[pathlib.Path]:
@@ -96,7 +91,7 @@ def _unreferenced_symbols() -> list[str]:
     return [
         f"{rel}:{lineno}: '{name}' is never used; delete it"
         for rel, lineno, name in declared
-        if uses[name] <= declarations[name] and name not in GODOT_CALLBACKS and (rel, name) not in KNOWN_UNREFERENCED
+        if uses[name] <= declarations[name] and name not in GODOT_CALLBACKS
     ]
 
 

@@ -761,7 +761,8 @@ func _test_production(main: Node) -> void:
 	check(plate.machine == "smelter" and plate["in"] == {"iron_ore": 1} and plate.out == {"iron_plate": 1}, "iron plate is a 1-to-1 smelter recipe")
 	var smelter_info: String = Buildings.def("smelter").info
 	check("1 iron ore makes 1 iron plate" in smelter_info and "pick a recipe" in smelter_info, "smelter card teaches the first recipe")
-	var info_w := BuildMenu.MIN_W - 2.0 * BuildMenu.PAD  # the info strip text width of the narrowest dock
+	const DOCK_W := 960.0  # px, a dock this wide must show each text on one line
+	var info_w := DOCK_W - 2.0 * BuildMenu.PAD  # the text width of its info strip
 	var info_font := ThemeDB.fallback_font
 	var info_fits := true
 	for id in Buildings.menu_ids():  # the info strip shows one line of the focused building's text

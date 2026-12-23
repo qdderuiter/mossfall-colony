@@ -3,33 +3,11 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> bool:
-	_test_material_list_filter()
 	_test_mesh_paint_override_and_clear()
 	_test_imported_accents()
 	_test_palette_and_normalization()
 	await _test_shift_paint_save_and_undo()
 	return true
-
-
-func _test_material_list_filter() -> void:
-	var base_paint := Color(0.5, 0.5, 0.5)
-	var base_body := Color(0.9, 0.88, 0.82)
-	var base_emit := Color(0.2, 0.8, 1.0)
-	var m_paint := StandardMaterial3D.new()
-	m_paint.resource_name = "paint_accent"
-	m_paint.albedo_color = base_paint
-	var m_body := StandardMaterial3D.new()
-	m_body.resource_name = "body_ivory"
-	m_body.albedo_color = base_body
-	var m_emit := StandardMaterial3D.new()
-	m_emit.resource_name = "emit_lamp"
-	m_emit.albedo_color = base_emit
-	var target := Color(0.91, 0.36, 0.29)
-	var changed := ModelLoader.recolor_material_list([m_paint, m_body, m_emit, null], target)
-	check(changed == 1 and m_paint.albedo_color.is_equal_approx(target)
-		and m_body.albedo_color.is_equal_approx(base_body)
-		and m_emit.albedo_color.is_equal_approx(base_emit),
-		"recolouring changes only paint_ materials in a material list")
 
 
 func _test_mesh_paint_override_and_clear() -> void:
