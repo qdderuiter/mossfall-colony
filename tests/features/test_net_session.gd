@@ -334,10 +334,11 @@ func _hosted_run() -> Node:
 	return main
 
 
-## #700: a save with a local player 2 has no slot left for a friend.
+## #700: a run with every slot taken has none left for a friend.
 func _test_full_colony_toast() -> void:
 	var main := await _fresh_run()
-	main.spawn_player(2, Color.RED, Color.BLUE)
+	for index in range(2, Coop.MAX_PLAYERS + 1):
+		main.spawn_player(index, Color.RED, Color.BLUE)
 	main._open_to_network(0, LOOPBACK)
 	var toast: String = main.hud.message_toast()
 	check(toast.contains("colony is full") and not toast.contains("can join"),
