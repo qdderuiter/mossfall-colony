@@ -664,6 +664,7 @@ func add_player(p: Player) -> void:
 	bar.name = "InventoryBar%d" % p.player_index
 	bars.append(bar)
 	add_child(bar)
+	add_child(RemoveDialog.new(p))
 	p.settler_card_requested.connect(show_settler)
 	p.name_requested.connect(func(b: Building) -> void: name_dialog.open(p, b))
 	fishing_hud.add_player(p)
