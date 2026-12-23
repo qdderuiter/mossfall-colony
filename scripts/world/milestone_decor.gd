@@ -157,7 +157,7 @@ func _free_spot(near: Vector2i, taken: Dictionary) -> Vector2i:
 ## Open ground with nothing to pick, find or grow on it that a lamp would hide.
 func _is_bare(c: Vector2i) -> bool:
 	return world.colony.is_open(c) and not world.forestry.saplings.has(c) and not world.forage.plants.has(c) \
-		and not world.finds.spots.has(c)
+		and not world.finds.spots.has(c) and not world.poi.spots.has(c)
 
 
 # --- Drawing ------------------------------------------------------------------
