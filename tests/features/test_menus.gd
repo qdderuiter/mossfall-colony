@@ -799,7 +799,7 @@ func _test_frame_rate_limits() -> void:
 ## #802: every gap and padding in a menu, dialog or panel comes from UiSpace, so no screen drifts.
 func _test_spacing_scale() -> void:
 	var raw := RegEx.create_from_string(
-		"(separation|margin_[a-z]+)\", [1-9]|content_margin_[a-z]+ = [1-9]|margin_all\\([1-9]")
+		"(separation|margin_[a-z]+)\", [1-9]|content_margin_[a-z]+ = [1-9]|margin_all\\([1-9]|offset_(left|right|top|bottom) = -?[1-9]")
 	# A gap or padding hidden in a constant; NAME_* spaces the world-anchored names.
 	var raw_const := RegEx.create_from_string("(?m)^const (?!NAME_)[A-Z_]*(GAP|PAD)[A-Z_]* :?= (Vector2\\()?[0-9]")
 	var panels := ["build_menu.gd", "coop_overlay.gd", "creative_panel.gd", "pause_menu.gd", "multiplayer_panel.gd",
