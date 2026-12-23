@@ -9,19 +9,20 @@ const GOAL_EVENT := "gear_"  # plus the slot name, sent to the colony log when t
 
 ## slot -> {"label": short name on the gear bar, "tiers": [{"item", "value", "badge", "effect"}]}.
 ## value: tool = mining speed factor, backpack = extra inventory slots, boots = walk speed factor.
+## A base row also names its "icon": it has no item to take one from (see icon).
 const GEAR := {
 	"tool": {"label": "Pick", "tiers": [
-		{"item": "", "value": 1.0, "badge": "Mk1", "effect": "mines at normal speed"},
+		{"item": "", "icon": "tool_mk1", "value": 1.0, "badge": "Mk1", "effect": "mines at normal speed"},
 		{"item": "tool_mk2", "value": 1.4, "badge": "Mk2", "effect": "mines 1.4x as fast"},
 		{"item": "tool_mk3", "value": 2.0, "badge": "Mk3", "effect": "mines 2x as fast"},
 	]},
 	"backpack": {"label": "Pack", "tiers": [
-		{"item": "", "value": 0, "badge": "-", "effect": "no backpack"},
+		{"item": "", "icon": "backpack_0", "value": 0, "badge": "-", "effect": "no backpack"},
 		{"item": "backpack_1", "value": 4, "badge": "+4", "effect": "carries 4 more slots"},
 		{"item": "backpack_2", "value": 8, "badge": "+8", "effect": "carries 8 more slots"},
 	]},
 	"boots": {"label": "Boots", "tiers": [
-		{"item": "", "value": 1.0, "badge": "-", "effect": "walks at normal speed"},
+		{"item": "", "icon": "boots_0", "value": 1.0, "badge": "-", "effect": "walks at normal speed"},
 		{"item": "boots_1", "value": 1.1, "badge": "+10%", "effect": "walks 10% faster"},
 		{"item": "boots_2", "value": 1.2, "badge": "+20%", "effect": "walks 20% faster"},
 	]},
@@ -38,6 +39,12 @@ static func base() -> Dictionary:
 
 static func row(slot: String, tier: int) -> Dictionary:
 	return GEAR[slot].tiers[tier]
+
+
+## The icon id of a gear slot at `tier`: the worn item's, or the base row's own picture.
+static func icon(slot: String, tier: int) -> String:
+	var worn := row(slot, tier)
+	return worn.get("icon", worn.item)
 
 
 static func value(slot: String, tier: int) -> float:

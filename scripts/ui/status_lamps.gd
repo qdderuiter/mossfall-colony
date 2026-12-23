@@ -666,10 +666,12 @@ static func output_item(recipe_id: String) -> String:
 	return "" if outs.is_empty() else String(outs.keys()[0])
 
 
-## Every item, in item table order. Index in this list is the atlas tile.
+## Every item in item table order, then the icons of the base gear, which are not items. Index in this list is the atlas tile.
 static func icon_items() -> Array[String]:
 	var items: Array[String] = []
 	items.assign(Items.ITEMS.keys())
+	for slot: String in Gear.GEAR:
+		items.append(Gear.icon(slot, 0))
 	return items
 
 
@@ -906,14 +908,20 @@ static func _glyph_layers(item: String) -> Array:
 			return [["r", 0.0, 0.0, 0.6, 0.12, Color(0.80, 0.62, 0.30)],
 				["c", 0.0, 0.0, 0.5, Color(0.55, 0.80, 1.0)],
 				["c", -0.2, -0.2, 0.13, Color(0.96, 1.0, 1.0)]]
+		"tool_mk1":
+			return _pickaxe(Color(0.74, 0.78, 0.84), 1)
 		"tool_mk2":
 			return _pickaxe(Color(0.55, 0.75, 0.90), 2)
 		"tool_mk3":
 			return _pickaxe(Color(0.98, 0.76, 0.26), 3)
+		"backpack_0":
+			return _no_backpack()
 		"backpack_1":
 			return _backpack(Color(0.80, 0.60, 0.35), 1)
 		"backpack_2":
 			return _backpack(Color(0.35, 0.68, 0.62), 2)
+		"boots_0":
+			return _boots(Color(0.62, 0.66, 0.72), 0)
 		"boots_1":
 			return _boots(Color(0.74, 0.52, 0.30), 1)
 		"boots_2":
@@ -958,26 +966,57 @@ static func _chip() -> Array:
 	return layers
 
 
+## Each tier changes the head's outline, not only its colour: a straight bar, a curved two-point head,
+## then the curved head with a back spike and a gem.
 static func _pickaxe(head: Color, tier: int) -> Array:
-	var layers: Array = [["s", -0.5, 0.66, 0.3, -0.4, 0.08, Color(0.72, 0.50, 0.28)],
-		["s", -0.14, -0.73, 0.74, -0.07, 0.11, head]]
+	var layers: Array = [["s", -0.54, 0.6, 0.28, -0.42, 0.09, Color(0.72, 0.50, 0.28)]]
+	if tier == 1:
+		layers.append(["s", -0.02, -0.66, 0.6, -0.18, 0.1, head])
+	else:
+		layers.append(["s", -0.3, -0.7, 0.28, -0.44, 0.12, head])
+		layers.append(["s", 0.28, -0.44, 0.7, 0.1, 0.12, head])
+	if tier > 2:
+		layers.append(["s", 0.28, -0.44, 0.68, -0.8, 0.09, head])
+		layers.append(["c", 0.26, -0.42, 0.17, Color(0.32, 0.90, 0.85)])
 	layers.append_array(_tier_pips(tier))
 	return layers
 
 
+## The big pack carries a bedroll and side pockets.
 static func _backpack(body: Color, tier: int) -> Array:
 	var layers: Array = [["r", 0.0, -0.62, 0.17, 0.05, Color(0.50, 0.38, 0.26)],
 		["b", 0.0, 0.1, 0.5, 0.56, 0.18, body],
 		["b", 0.0, -0.16, 0.5, 0.26, 0.15, body.darkened(0.2)],
 		["b", 0.0, -0.02, 0.11, 0.09, 0.02, Color(0.96, 0.82, 0.30)]]
+	if tier > 1:
+		layers.append(["s", -0.52, -0.58, 0.52, -0.58, 0.17, Color(0.96, 0.55, 0.18)])
+		for side in [-1.0, 1.0]:
+			layers.append(["b", side * 0.64, 0.24, 0.15, 0.3, 0.07, body.darkened(0.2)])
 	layers.append_array(_tier_pips(tier))
 	return layers
 
 
+## No backpack: the hollow outline of one.
+static func _no_backpack() -> Array:
+	var cloth := Color(0.62, 0.66, 0.72)
+	var hole := Color(RIM_COLOR.r, RIM_COLOR.g, RIM_COLOR.b)
+	return [["r", 0.0, -0.62, 0.17, 0.06, cloth],
+		["b", 0.0, 0.12, 0.56, 0.6, 0.3, cloth],
+		["b", 0.0, 0.12, 0.42, 0.46, 0.2, hole],
+		["b", 0.0, 0.3, 0.27, 0.17, 0.07, cloth],
+		["b", 0.0, 0.33, 0.16, 0.07, 0.02, hole]]
+
+
+## The second upgrade has a wing at the heel.
 static func _boots(leather: Color, tier: int) -> Array:
-	var layers: Array = [["b", -0.2, -0.1, 0.28, 0.5, 0.06, leather],
-		["b", 0.1, 0.4, 0.58, 0.22, 0.1, leather],
-		["b", 0.1, 0.58, 0.58, 0.07, 0.02, Color(0.20, 0.22, 0.26)]]
+	var layers: Array = [["b", -0.14, -0.08, 0.26, 0.52, 0.06, leather],
+		["b", 0.1, 0.34, 0.5, 0.22, 0.08, leather],
+		["c", 0.5, 0.34, 0.24, leather],
+		["b", -0.14, -0.54, 0.34, 0.12, 0.05, leather.lightened(0.4)],
+		["b", 0.11, 0.57, 0.65, 0.08, 0.03, Color(0.20, 0.22, 0.26)]]
+	if tier > 1:
+		for wing: Array in [[-0.6, -0.34, 0.36, 28.0], [-0.62, -0.06, 0.28, 8.0]]:
+			layers.append(["l", wing[0], wing[1], wing[2], 0.13, wing[3], Color(0.96, 0.98, 1.0)])
 	layers.append_array(_tier_pips(tier))
 	return layers
 
