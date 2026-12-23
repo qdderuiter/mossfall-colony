@@ -7,7 +7,7 @@ extends Node3D
 ## rebuilding and loading give the same result. Decals only paint terrain chunks (render layer
 ## TerrainView.RENDER_LAYER), never models, deposits, plants or colonists, and never water cells.
 ## Dirty tiles are drawn on WorkerThreadPool threads from a snapshot of the footprints and trails (#616: placing a
-## machine hitched the game); rebuild_dirty() waits for them.
+## machine hitched the game), and so is the joining of the tiles into decal textures; rebuild_dirty() waits for them.
 
 const NODE_NAME := "ColonyYard"
 const TILE_CELLS := 12  # cells per decal tile side
@@ -71,7 +71,8 @@ var _dirty: Dictionary = {}  # Vector2i tile -> true
 var _segments: Array[Dictionary] = []  # trail pieces: {a, b, wa, wb} (cell units, half widths)
 var _trails_stale := true
 var _tasks := {}  # Vector2i tile -> {"id": WorkerThreadPool task id, "job": the snapshot it draws from (see _start_tile)}
-var _built: Array[Rect2i] = []  # cell rects of the tiles built since the decals were last composed
+var _built: Array[Rect2i] = []  # cell rects of the tiles built since the last _start_compose
+var _compose := {}  # the running _join_tiles, as {"id": task id, "job": its snapshot and result}; empty when none runs
 var _trail_sources := PackedVector2Array()  # cell centres of the generated deposits that are not trees (see _compute_trails)
 
 
@@ -103,6 +104,9 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(_tasks[t].id)  # every task must be waited for once
 		_finish_tile(t, _tasks[t].job)
 	_tasks.clear()
+	if not _compose.is_empty():
+		WorkerThreadPool.wait_for_task_completion(_compose.id)
+		_compose = {}
 
 
 ## Rebuilds every tile touched by a building change since the last call.
@@ -112,11 +116,11 @@ func rebuild_dirty() -> void:
 
 ## True while tiles wait for a rebuild (edge cover reads the soil, so it waits for them).
 func is_busy() -> bool:
-	return _trails_stale or not _dirty.is_empty() or not _tasks.is_empty()
+	return _trails_stale or not _dirty.is_empty() or not _tasks.is_empty() or not _compose.is_empty()
 
 
 ## Starts a task for each dirty tile and takes in the finished ones (with FrameBudget.NONE it waits for them all); once
-## none is left it composes the decals and reports the tiles. A tile keeps its old soil until its new image is done.
+## none is left a last task joins them for the decals, and then the tiles are reported. The old soil shows until that is done.
 func _rebuild(deadline: int) -> void:
 	if _trails_stale:
 		if FrameBudget.passed(deadline):
@@ -136,12 +140,13 @@ func _rebuild(deadline: int) -> void:
 				_tasks.erase(t)
 		if not wait or _dirty.is_empty():
 			break
-	if _built.is_empty() or not _tasks.is_empty() or not _dirty.is_empty():
+	if not _compose.is_empty() and (wait or WorkerThreadPool.is_task_completed(_compose.id)):
+		_finish_compose()
+	if _built.is_empty() or not _tasks.is_empty() or not _dirty.is_empty() or not _compose.is_empty():
 		return
-	var rects := _built
-	_built = []
-	_compose()
-	tiles_rebuilt.emit(rects)
+	_start_compose()
+	if wait:
+		_finish_compose()
 
 
 ## Rebuilds the whole yard from the current buildings (used after loading and by tests).
@@ -532,14 +537,48 @@ static func _hash(c: Vector2i) -> float:
 	return float(h & 0xffff) / 65535.0
 
 
-## One decal per group of touching soil tiles: the tile images are blitted into a single texture,
-## so no decal edge runs through the yard (adjacent decals would show a faint seam line).
-func _compose() -> void:
+## Starts the task that joins the tile images for the decals. In a big base that is tens of megabytes, too much for a frame.
+func _start_compose() -> void:
+	var sheets: Array[Dictionary] = []
+	var job := {"images": _images.duplicate(), "rects": _built, "sheets": sheets}  # an image is never drawn on again, so a shallow copy will do
+	_built = []
+	var join := Callable(ColonyYard, "_join_tiles").bind(job)
+	_compose = {"job": job, "id": WorkerThreadPool.add_task(join, false, "yard decals")}
+
+
+## Waits for the running compose task, swaps the old decals for its sheets and reports the tiles in them.
+func _finish_compose() -> void:
+	WorkerThreadPool.wait_for_task_completion(_compose.id)
+	var job: Dictionary = _compose.job
+	_compose = {}
 	for d in _decals:
 		d.queue_free()
 	_decals.clear()
-	var todo: Dictionary = _images.duplicate()
-	for start: Vector2i in _images.keys():
+	for sheet: Dictionary in job.sheets:
+		var lo: Vector2i = sheet.lo
+		var span: Vector2i = sheet.span
+		var d := Decal.new()
+		d.name = "Yard_%d_%d" % [lo.x, lo.y]
+		var size_m := Vector2(span) * TILE_CELLS * Space.CELL_M
+		d.size = Vector3(size_m.x, DEPTH_M, size_m.y)
+		d.texture_albedo = sheet.texture
+		d.upper_fade = FADE_M
+		d.lower_fade = FADE_M
+		d.cull_mask = TerrainView.RENDER_LAYER_MASK  # terrain only
+		add_child(d)
+		var centre := (Vector2(lo) + Vector2(span) * 0.5) * TILE_CELLS
+		d.position = Vector3(centre.x * Space.CELL_M, terrain.height_at(centre), centre.y * Space.CELL_M)
+		_decals.append(d)
+	tiles_rebuilt.emit(job.rects)
+
+
+## Joins each group of touching tiles in job.images into a single texture, so no decal edge runs through the yard
+## (adjacent decals would show a faint seam line), and puts it in job.sheets as {lo, span, texture}, in tiles.
+## Runs on a worker thread: it reads nothing but `job` and constants.
+static func _join_tiles(job: Dictionary) -> void:
+	var images: Dictionary = job.images
+	var todo: Dictionary = images.duplicate()
+	for start: Vector2i in images:
 		if not todo.has(start):
 			continue
 		var group: Array[Vector2i] = []
@@ -564,18 +603,7 @@ func _compose() -> void:
 		var img := Image.create(span.x * tex_px, span.y * tex_px, true, Image.FORMAT_RGBA8)
 		img.fill(Color(DIRT_DARK.r, DIRT_DARK.g, DIRT_DARK.b, 0.0))
 		for t in group:
-			var src: Image = _images[t]
+			var src: Image = images[t]
 			img.blit_rect(src, Rect2i(0, 0, tex_px, tex_px), (t - lo) * tex_px)
 		img.generate_mipmaps()
-		var d := Decal.new()
-		d.name = "Yard_%d_%d" % [lo.x, lo.y]
-		var size_m := Vector2(span) * TILE_CELLS * Space.CELL_M
-		d.size = Vector3(size_m.x, DEPTH_M, size_m.y)
-		d.texture_albedo = ImageTexture.create_from_image(img)
-		d.upper_fade = FADE_M
-		d.lower_fade = FADE_M
-		d.cull_mask = TerrainView.RENDER_LAYER_MASK  # terrain only
-		add_child(d)
-		var centre := (Vector2(lo) + Vector2(span) * 0.5) * TILE_CELLS
-		d.position = Vector3(centre.x * Space.CELL_M, terrain.height_at(centre), centre.y * Space.CELL_M)
-		_decals.append(d)
+		job.sheets.append({"lo": lo, "span": span, "texture": ImageTexture.create_from_image(img)})

@@ -1,7 +1,7 @@
 class_name ForestryView
 extends Node3D
 ## Draws what Forestry tracks: sprouts, young trees and stumps. Stop-gap art built in code until models exist;
-## full-grown trees are ordinary deposits and are drawn by StopgapViews.
+## full-grown trees are ordinary deposits and are drawn by PropView.
 
 const TRUNK := Color(0.42, 0.28, 0.18)
 const CUT_WOOD := Color(0.78, 0.60, 0.38)

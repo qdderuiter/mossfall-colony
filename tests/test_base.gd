@@ -64,6 +64,12 @@ func _fresh_run() -> Node:
 	return main
 
 
+## A fresh run opened from Multiplayer, Same screen, so a second player can join it.
+func _fresh_shared_run() -> Node:
+	GameSession.same_screen = true
+	return await _fresh_run()
+
+
 ## The first anchor around `near` where `id` can be placed right now.
 func _spot_near(world: World, id: String, near: Vector2i) -> Vector2i:
 	for r in range(0, 20):

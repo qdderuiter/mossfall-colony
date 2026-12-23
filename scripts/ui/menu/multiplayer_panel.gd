@@ -1,12 +1,17 @@
 class_name MultiplayerPanel
 extends VBoxContainer
 ## The main menu's Multiplayer panel (#601): host a new or saved colony, join a game found on the local network or
-## by address, and watch the join. Everything works with a gamepad, so an address can also be typed on a keypad.
+## by address, and watch the join, or open a colony for two on this screen. Everything works with a gamepad, so an
+## address can also be typed on a keypad.
 
 ## The player wants to host a new colony.
 signal host_new_requested
 ## The player wants to host the colony saved in `slot`.
 signal host_slot_chosen(slot: int)
+## The player wants a new colony for two on this screen.
+signal screen_new_requested
+## The player wants to play the colony saved in `slot` with two on this screen.
+signal screen_slot_chosen(slot: int)
 ## The player pressed Back on the first page.
 signal closed
 ## Another page is up, with another size.
@@ -16,6 +21,7 @@ const PAGE_MAIN := "main"
 const PAGE_SAVES := "saves"
 const PAGE_ADDRESS := "address"
 const PAGE_JOINING := "joining"
+const PAGE_SCREEN := "screen"
 const COLUMN_GAP := UiSpace.L
 const ROW_GAP := UiSpace.M
 const BUTTON_WIDTH := 420.0
@@ -36,6 +42,9 @@ var reason := ""  # why the last join failed; "" when there is nothing to say
 var host_new_button: NeonButton
 var host_saved_button: NeonButton
 var address_button: NeonButton
+var screen_button: NeonButton
+var screen_new_button: NeonButton  # on the Same screen page
+var screen_saved_button: NeonButton
 var address_input: LineEdit
 var join_button: NeonButton
 var cancel_button: NeonButton
@@ -45,6 +54,7 @@ var game_buttons := {}  # "address:port" -> NeonButton of a game on the network
 var _game_list: VBoxContainer
 var _empty_label: Label
 var _from_page := PAGE_MAIN  # where the join started, to return to when it fails
+var _saves_for_screen := false  # the saves page was opened from the Same screen page, not to host
 var _joining_target := ""
 var _join_started_ms := 0
 var _refresh_left := 0.0
@@ -84,6 +94,8 @@ func back() -> bool:
 			return false
 		PAGE_JOINING:
 			_cancel_join()
+		PAGE_SAVES when _saves_for_screen:
+			_show_same_screen()
 		_:
 			reason = ""
 			_show_main()
@@ -161,9 +173,10 @@ func _show_main() -> void:
 	var columns := _columns()
 	var left := _column(columns)
 	host_new_button = _button("HOST NEW", "Land on a new world together", host_new_requested.emit, left)
-	host_saved_button = _button("HOST SAVED", "Open a saved colony to a friend", _show_saves, left)
+	host_saved_button = _button("HOST SAVED", "Open a saved colony to a friend", _show_saves.bind(false), left)
 	host_saved_button.disabled = not SaveSystem.has_any()
 	address_button = _button("JOIN BY ADDRESS", "Type the host's IP address", _show_address, left)
+	screen_button = _button("SAME SCREEN", "Two players on this computer", _show_same_screen, left)
 	_button("BACK", "Back to the orbit", closed.emit, left)
 	var right := _column(columns)
 	right.add_child(MenuTheme.label("GAMES ON YOUR NETWORK", TEXT_SIZE, MenuTheme.TEAL, 4))
@@ -177,18 +190,29 @@ func _show_main() -> void:
 	scroll.add_child(_game_list)
 	_empty_label = _note("Looking for games…", BUTTON_WIDTH)
 	_game_list.add_child(_empty_label)
-	add_child(_note("Local co-op, on one screen: start or load a run, then pick Join player 2 in the pause menu, or press %s on a free gamepad." % InputSetup.PAD_JOIN_TEXT, NOTE_WIDTH))
 	refresh_games()
 	_focus_later(host_new_button)
 
 
-func _show_saves() -> void:
+func _show_same_screen() -> void:
+	_begin_page(PAGE_SCREEN)
+	screen_new_button = _button("NEW COLONY", "Land on a new world together", screen_new_requested.emit, self)
+	screen_saved_button = _button("SAVED COLONY", "Play a saved colony together", _show_saves.bind(true), self)
+	screen_saved_button.disabled = not SaveSystem.has_any()
+	_button("BACK", "Back to multiplayer", back, self)
+	add_child(_note("Player 2 joins once you are in the colony: pick Join player 2 in the pause menu, or press %s on a free gamepad." % InputSetup.PAD_JOIN_TEXT, BUTTON_WIDTH))
+	_focus_later(screen_new_button)
+
+
+## The saved colonies, to play with two on this screen when `for_screen`, else to host online.
+func _show_saves(for_screen: bool) -> void:
+	_saves_for_screen = for_screen
 	_begin_page(PAGE_SAVES)
 	var list := SaveSlotList.new()
 	list.setup(range(SaveSystem.AUTOSAVE, SaveSystem.SLOTS + 1), false)
-	list.slot_chosen.connect(host_slot_chosen.emit)
+	list.slot_chosen.connect(screen_slot_chosen.emit if for_screen else host_slot_chosen.emit)
 	add_child(list)
-	_button("BACK", "Back to multiplayer", back, self)
+	_button("BACK", "Back to same screen" if for_screen else "Back to multiplayer", back, self)
 	list.focus_first()
 
 

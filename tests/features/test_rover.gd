@@ -192,7 +192,7 @@ func _check_camera(main: Node, p: Player, from: Vector2) -> void:
 
 func _check_headlights(main: Node, p: Player, world: World) -> void:
 	var parked := world.find_building(Rover.ID) as Rover
-	var model: RoverModel = main.views._buildings[parked]
+	var model: RoverModel = main.views.buildings._buildings[parked]
 	_set_hour(NOON)
 	model.refresh_lights()
 	var off_at_noon := not model.lights_on and not model.beams()[0].visible

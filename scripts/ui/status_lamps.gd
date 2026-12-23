@@ -638,7 +638,7 @@ static func model_bounds(id: String, rot := 0) -> AABB:
 			model.free()
 		var model_scale: Vector3 = def.get("model_scale", Vector3.ONE)
 		box = Transform3D(Basis.from_scale(model_scale), Vector3.ZERO) * box
-		# a quarter turn takes the model's long X axis onto map y, as StopgapViews turns it
+		# a quarter turn takes the model's long X axis onto map y, as BuildingView turns it
 		_model_bounds[key] = Transform3D(Basis(Vector3.UP, rot * -PI / 2.0), Vector3.ZERO) * box
 	return _model_bounds[key]
 

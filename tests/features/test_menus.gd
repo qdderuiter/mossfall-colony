@@ -40,6 +40,7 @@ func _test_menus() -> void:
 		check(not bindings.is_empty(), "player two binding: " + action)
 	await _test_multiplayer_gamepad(menu)
 	await _test_multiplayer_join_failures(menu)
+	await _test_multiplayer_same_screen(menu)
 	await _test_multiplayer_texts(menu)
 	_test_spacing_scale()
 	menu._on_settings()
@@ -606,9 +607,44 @@ func _emit_joined_without_a_run(session: NetSession) -> void:
 		session.joined.connect(c.callable, c.flags)
 
 
+## Same screen, with a gamepad: a new or a saved colony for two, and B steps back page by page.
+func _test_multiplayer_same_screen(menu: Control) -> void:
+	SaveSystem.write(1, {"world": {"seed": 42}, "players": [], "summary": {}})
+	menu._on_multi()
+	var panel: MultiplayerPanel = menu._multiplayer
+	var opened: Array = []
+	for chosen: Signal in [panel.screen_new_requested, panel.screen_slot_chosen, panel.host_slot_chosen]:
+		for c: Dictionary in chosen.get_connections():
+			chosen.disconnect(c.callable)  # it would swap the test runner's scene away
+	panel.screen_new_requested.connect(func() -> void: opened.append("new"))
+	panel.screen_slot_chosen.connect(func(slot: int) -> void: opened.append(slot))
+	panel.host_slot_chosen.connect(func(_slot: int) -> void: opened.append("hosted"))
+	await _frames()
+	var reached := panel.screen_button in _reachable(panel.host_new_button)
+	panel.screen_button.grab_focus()
+	await _pad(JOY_BUTTON_A)
+	await _frames()
+	await _pad(JOY_BUTTON_A)  # focus starts on New colony
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)  # Saved colony opens the slots
+	await _frames()
+	await _pad(JOY_BUTTON_A)
+	var pages: Array[String] = [panel.page]
+	for step in 2:
+		await _pad(JOY_BUTTON_B)
+		pages.append(panel.page)
+	menu._close_panel()
+	await _frames()
+	check(reached and opened == ["new", 1]
+		and pages == ([MultiplayerPanel.PAGE_SAVES, MultiplayerPanel.PAGE_SCREEN, MultiplayerPanel.PAGE_MAIN] as Array[String]),
+		"Multiplayer, Same screen opens a new or saved colony for two, all with a gamepad (%s)" % [[reached, opened, pages]])
+	SaveSystem.delete(1)
+
+
 ## #601 AC3: the old promises are gone and local co-op says how to join.
 func _test_multiplayer_texts(menu: Control) -> void:
 	menu._on_multi()
+	menu._multiplayer.screen_button.pressed.emit()
 	await _frames()
 	var texts: Array = menu._panel.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 	texts.append_array(menu._panel.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text))

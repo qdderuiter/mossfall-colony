@@ -28,7 +28,8 @@ var _telemetry_time := 0.0
 
 func _ready() -> void:
 	GameSettings.load_and_apply()
-	GameSession.host_online = false  # only the Multiplayer panel asks for it, on the way into a run
+	GameSession.host_online = false  # only the Multiplayer panel asks for these two, on the way into a run
+	GameSession.same_screen = false
 	InputSetup.set_menu_pad(true)  # through character select and game options; `main.gd` turns it off
 	theme = MenuTheme.make()
 	set_anchors_preset(PRESET_FULL_RECT)
@@ -211,13 +212,14 @@ func _on_load() -> void:
 	list.focus_first()
 
 
-## Starts the game from the save in `slot`, open to another player online when `hosting`.
-func _start_from(slot: int, hosting := false) -> void:
+## Starts the game from the save in `slot`, open to another player online when `hosting` or at this screen when `same_screen`.
+func _start_from(slot: int, hosting := false, same_screen := false) -> void:
 	var d := SaveSystem.read(slot)
 	if d.is_empty():
 		return
 	GameSession.pending_load = d
 	GameSession.host_online = hosting
+	GameSession.same_screen = same_screen
 	Transition.go(self, GAME)
 
 
@@ -231,6 +233,8 @@ func _on_multi() -> void:
 	_multiplayer = MultiplayerPanel.new()
 	_multiplayer.host_new_requested.connect(_on_host_new)
 	_multiplayer.host_slot_chosen.connect(_start_from.bind(true))
+	_multiplayer.screen_new_requested.connect(_on_screen_new)
+	_multiplayer.screen_slot_chosen.connect(_start_from.bind(false, true))
 	_multiplayer.closed.connect(_close_panel)
 	_multiplayer.page_changed.connect(func() -> void: _panel.reset_size.call_deferred())
 	box.add_child(_multiplayer)
@@ -238,6 +242,11 @@ func _on_multi() -> void:
 
 func _on_host_new() -> void:
 	GameSession.host_online = true
+	_on_single()
+
+
+func _on_screen_new() -> void:
+	GameSession.same_screen = true
 	_on_single()
 
 

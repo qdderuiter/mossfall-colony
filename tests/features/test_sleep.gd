@@ -183,7 +183,7 @@ func _test_polish() -> void:
 
 
 func _test_keys() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	var world: World = main.world
 	var p := main.camera.player as Player
 	var coop: Coop = main.coop

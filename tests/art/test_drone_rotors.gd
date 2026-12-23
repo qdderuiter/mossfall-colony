@@ -30,7 +30,7 @@ func _test_drone_rotors() -> void:
 	var rotors: Array[Node3D] = []
 	var fleet := hub.drones.slice(0, FLEET_SIZE)
 	for drone: Drone in fleet:
-		var model: Node3D = main.views._drones[drone].node
+		var model: Node3D = main.views.drones._drones[drone].node
 		for pivot in model.find_children("anim_rotor_*", "Node3D", true, false):
 			rotors.append(pivot)
 	check(rotors.size() == FLEET_SIZE * ROTORS_PER_DRONE, "two drones expose four rotor pivots each")

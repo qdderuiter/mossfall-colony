@@ -78,7 +78,7 @@ func _build_header() -> void:
 	var header := VBoxContainer.new()
 	header.position = Vector2(110, 56)
 	header.add_theme_constant_override("separation", UiSpace.TIGHT)
-	header.add_child(MenuTheme.label("SINGLE PLAYER  //  STEP 2 OF 2", 14, MenuTheme.TEAL, 6))
+	header.add_child(MenuTheme.label("%s  //  STEP 2 OF 2" % GameSession.mode_title(), 14, MenuTheme.TEAL, 6))
 	header.add_child(MenuTheme.label("GAME OPTIONS", 48, MenuTheme.TEXT, 6, 0.5))
 	header.add_child(MenuTheme.label("Choose a rule preset and world seed before landing.", 16, MenuTheme.DIM, 1))
 	add_child(header)

@@ -69,6 +69,8 @@ func _ready() -> void:
 	GameSession.pending_load = {}
 	var intro_wanted := GameSession.play_intro
 	GameSession.play_intro = false
+	var same_screen := GameSession.same_screen
+	GameSession.same_screen = false
 	GameSession.menu_open = false
 	InputSetup.set_menu_pad(false)
 	GameClock.elapsed = 0.0
@@ -222,11 +224,13 @@ func _ready() -> void:
 	add_child(pause_menu)
 	coop = Coop.new()
 	coop.name = "Coop"
+	coop.same_screen = same_screen
 	add_child(coop)
 	coop.setup(self)
 	world.sleep.coop = coop
 	coop.left_from_save(save.get("left_players", {}))  # an old save has none
 	coop.away_from_save(save.get("away_players", {}))  # likewise
+	coop.set_aside_player_2()
 	var sleep_fade := SleepFade.new()
 	sleep_fade.name = "SleepFade"
 	sleep_fade.sleep = world.sleep
@@ -280,13 +284,15 @@ func _show_loaded(share: float) -> void:
 ## Lets another player join this run, and says on screen whether that worked. Tests pass a free port on loopback.
 func _open_to_network(port := NetSession.DEFAULT_PORT, bind_ip := "*") -> void:
 	var session := NetSession.of(get_tree())
+	var text := "Could not open port %d, so nobody can join this run" % port
 	if session.host_run(self, port, bind_ip) == OK:
 		# A loaded save may already hold a local player 2; a friend would then be refused as full.
 		var note := "The colony is full, so a friend can't join" if coop.free_index() == 0 \
 				else "A friend can join from Multiplayer"
-		hud.show_message("Hosting on port %d. %s" % [session.bound_port(), note], HOST_TOAST_SECONDS)
-	else:
-		hud.show_message("Could not open port %d, so nobody can join this run" % port, HOST_TOAST_SECONDS)
+		text = "Hosting on port %d. %s" % [session.bound_port(), note]
+	if coop.aside_note != "":  # there is one toast, and this one replaces it
+		text += "\n" + coop.aside_note
+	hud.show_message(text, HOST_TOAST_SECONDS)
 
 
 ## Player 1 (chosen on the character select screen) or every player in the save. Returns the first one on this screen.
@@ -401,6 +407,7 @@ func autosave() -> bool:
 ## Starts over from `d` (a SaveSystem.read result) by reloading the scene.
 func load_data(d: Dictionary) -> void:
 	GameSession.pending_load = d
+	GameSession.same_screen = coop.same_screen  # the two at this screen load it together
 	get_tree().reload_current_scene()
 
 
