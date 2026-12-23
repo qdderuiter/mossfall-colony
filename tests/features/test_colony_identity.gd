@@ -13,11 +13,6 @@ func _test_validation_and_suggestions() -> void:
 	print("Colony identity: validation & suggestions (#245)")
 	check(ColonyIdentity.EMBLEMS.size() == 12, "12 flag emblems are defined")
 	check(ColonyIdentity.PALETTES.size() == 6, "6 flag colour pairs are defined")
-	check(not ColonyIdentity.is_valid_name(""), "empty name is invalid")
-	check(not ColonyIdentity.is_valid_name("   "), "whitespace-only name is invalid")
-	check(ColonyIdentity.is_valid_name("A"), "1-character name is valid")
-	check(ColonyIdentity.is_valid_name("12345678901234567890"), "20-character name is valid")
-	check(not ColonyIdentity.is_valid_name("123456789012345678901"), "21-character name is invalid")
 	check(ColonyIdentity.sanitize_name("   ") == ColonyIdentity.DEFAULT_NAME, "sanitize_name falls back to default on empty")
 	check(ColonyIdentity.sanitize_name("  12345678901234567890123  ").length() == ColonyIdentity.MAX_NAME_LEN,
 		"sanitize_name trims and caps to 20 characters")

@@ -26,6 +26,8 @@ func _process(delta: float) -> void:
 	if hub == null or hub.world.mirror_mode or GameClock.is_paused():  # a zero step would still load or unload a drone that is already there
 		return
 	var dt: float = GameClock.scaled(delta) * hub.power_ratio()
+	if cargo > 0 or not job.is_empty():
+		hub.nothing_to_do = false  # a pick-up or delivery can make work for the next drone
 	if cargo > 0:
 		_deliver(dt)
 	elif not job.is_empty():

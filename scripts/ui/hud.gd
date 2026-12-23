@@ -66,7 +66,10 @@ var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, ce
 var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
 var icons := ModelIcons.new()
-var _panel: Control
+var _panel: Control  # redrawn on every frame: what follows the world and the pointer
+var _bar_canvas: Control  # the inventory bars, under `_panel`; redrawn when `_bar_looks()` changes
+var _drawn_bars := []  # `_bar_looks()` at the last redraw
+var _badge_canvas: Control  # the help badge, over `_panel`; redrawn when its text changes
 var _msg_text := ""
 var _msg_time := 0.0
 var _msg_seconds := TOAST_SECONDS  # how long the current message toast lasts
@@ -86,9 +89,9 @@ var _badge_text := ""  # as last laid out: a rebind changes the badge's width
 var goal_overlay: GoalOverlay
 var event_dialog: EventDialog
 var _event_chip: Button
-var _weather_label: Label
 var _forecast_chip: Button
 var _forecast_days: Array[Dictionary] = []
+var _forecast_for := []  # what `_forecast_days` was worked out from
 var speed_chip: PanelContainer
 var _speed_label: Label
 var _speed_pulse_t := 0.0
@@ -126,9 +129,11 @@ func badge_text() -> String:
 func _update_key_texts() -> void:
 	if _help.visible:
 		_help.text = help_text()
-	if badge_text() == _badge_text:
+	var text := badge_text()
+	if text == _badge_text:
 		return
-	_badge_text = badge_text()
+	_badge_text = text
+	_badge_canvas.queue_redraw()
 	top_bar.right_clear = -log_badge_rect(0.0).position.x  # a zero-width view gives the badge's distance from the right edge
 	_place_event_chip()
 
@@ -144,11 +149,9 @@ func _ready() -> void:
 	icons.name = "ModelIcons"
 	add_child(icons)
 	icons.request_all()  # rendered a few per frame in the background, ready before the first B
-	_panel = Control.new()
-	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.draw.connect(_draw_panel)
-	add_child(_panel)
+	_bar_canvas = _add_canvas(_draw_bars)
+	_panel = _add_canvas(_draw_panel)
+	_badge_canvas = _add_canvas(_draw_help_badge)
 	hotbar = QuickHotbar.new()
 	hotbar.icons = icons
 	add_child(hotbar)
@@ -176,7 +179,7 @@ func _ready() -> void:
 	_help.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.9))
 	_help.add_theme_stylebox_override("normal", _glass(8, 0.6))
 	add_child(_help)
-	_build_weather_label()
+	_build_weather_chips()
 	_update_key_texts()
 	alert_strip = AlertStrip.new()
 	alert_strip.message.connect(show_message)
@@ -213,6 +216,17 @@ func _ready() -> void:
 			minimap.set_pins(p_pins)
 	)
 	add_child(world_map)
+
+
+## A full-screen control that `draw` paints and the mouse passes through.
+func _add_canvas(draw: Callable) -> Control:
+	var canvas := Control.new()
+	canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.draw.connect(draw)
+	get_viewport().size_changed.connect(canvas.queue_redraw)  # text is rasterised for the new UI scale
+	add_child(canvas)
+	return canvas
 
 
 ## Toggles the settler card for `s` (used or clicked); requesting the shown settler closes it, another swaps it (#443).
@@ -320,10 +334,7 @@ func _build_creative_label() -> void:
 
 
 ## Compact weather event icon button under the help badge; clicking reopens the last EventDialog (#442).
-func _build_weather_label() -> void:
-	_weather_label = _outlined_label()
-	_weather_label.visible = false
-	add_child(_weather_label)
+func _build_weather_chips() -> void:
 	event_dialog = EventDialog.new()
 	event_dialog.name = "EventDialog"
 	event_dialog.set_anchors_preset(Control.PRESET_CENTER)
@@ -455,9 +466,6 @@ func _update_speed_chip(delta: float) -> void:
 
 
 func _update_weather() -> void:
-	# Verbose right-hand sky line is replaced by EventDialog + compact reopen chip (#442).
-	_weather_label.text = ""
-	_weather_label.visible = false
 	if not GameSession.menu_open and not GameClock.is_asleep() and event_dialog != null and not event_dialog.covered:  # its popups pause
 		if not players.is_empty() and players[0].world != null:
 			event_dialog.shown_keys = players[0].world.weather_dialog_seen
@@ -470,15 +478,23 @@ func _update_weather() -> void:
 		if _event_chip.visible:
 			_event_chip.text = str(event_dialog.last_event.get("icon", "●"))
 			_event_chip.tooltip_text = str(event_dialog.last_event.get("title", "Last event"))
-	var day := GameClock.day_number() if GameClock != null else 1
-	_forecast_days = Weather.forecast(day, TopBar.FORECAST_DAYS)
+	_update_forecast()
+	_place_on(_forecast_chip, top_bar.forecast_rect())
+	_place_on(speed_chip, top_bar.speed_rect())
+
+
+## The forecast chip's days and hover text, worked out again only when something they depend on changed.
+func _update_forecast() -> void:
+	var inputs := [GameClock.day_number(), Weather.world_seed, GameSettings.seasons, Weather.storm_slows()]
+	if inputs == _forecast_for:
+		return
+	_forecast_for = inputs
+	_forecast_days = Weather.forecast(GameClock.day_number(), TopBar.FORECAST_DAYS)
 	var tips: Array[String] = []
 	for entry in _forecast_days:
 		tips.append(Weather.forecast_tooltip(entry))
 	_forecast_chip.tooltip_text = "\n".join(tips)
-	_place_on(_forecast_chip, top_bar.forecast_rect())
 	_forecast_chip.queue_redraw()
-	_place_on(speed_chip, top_bar.speed_rect())
 
 
 func _place_on(control: Control, slot: Rect2) -> void:
@@ -652,7 +668,6 @@ func _outlined_label() -> Label:
 
 func add_player(p: Player) -> void:
 	players.append(p)
-	p.inventory.changed.connect(_panel.queue_redraw)
 	p.message.connect(show_message)
 	var bar := InventoryBar.new()
 	bar.player = p
@@ -694,7 +709,6 @@ func add_player(p: Player) -> void:
 	deposit_list.menus.append(menu)
 	if pinned_panel != null:
 		pinned_panel.menus.append(menu)
-	_panel.queue_redraw()
 
 
 ## Takes a player who left the run (local co-op) off the HUD: their inventory bar, build dock and toasts.
@@ -715,7 +729,6 @@ func remove_player(p: Player) -> void:
 	_info_target.remove_at(i)
 	_info_time.remove_at(i)
 	_info_text.remove_at(i)
-	_panel.queue_redraw()
 
 
 ## A short toast near the bottom of the screen.
@@ -762,6 +775,10 @@ func _process(delta: float) -> void:
 	_update_status_toasts(delta)
 	_update_key_texts()
 	_fit_bars(_panel.get_viewport_rect().size)
+	var looks := _bar_looks()
+	if looks != _drawn_bars:
+		_drawn_bars = looks
+		_bar_canvas.queue_redraw()
 	_panel.queue_redraw()
 
 
@@ -874,24 +891,43 @@ func _glass(radius: int, alpha: float, border := Color(0.55, 0.85, 0.95, 0.25)) 
 
 func _draw_panel() -> void:
 	var view := _panel.get_viewport_rect().size
-	var font := ThemeDB.fallback_font
 	var mouse := _panel.get_local_mouse_position()
 	for bar in bars:
-		_draw_inventory(bar, font, mouse)
+		_draw_hover(bar, mouse)
 	for pi in players.size():
 		if players[pi].panel_machine != null:
 			_draw_machine_panel(players[pi], pi, view)
 	_draw_world_overlays(mouse)
-	_draw_help_badge(view)
 	_draw_toasts(view)
+
+
+## Everything `_draw_inventory` shows of each bar: its owner's colour, items, gear and scanner, and its layout.
+func _bar_looks() -> Array:
+	var mouse := _panel.get_local_mouse_position()
+	var out := []
+	for bar in bars:
+		var p := bar.player
+		out.append([p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left,
+			bar.position, bar.slot_size, bar.rows, bar.columns, bar.gear_first, _sort_hovered(bar, mouse)])
+	return out
+
+
+func _sort_hovered(bar: InventoryBar, mouse: Vector2) -> bool:
+	return bar.sort_rect().has_point(mouse - bar.position)
+
+
+func _draw_bars() -> void:
+	var mouse := _bar_canvas.get_local_mouse_position()
+	for bar in bars:
+		_draw_inventory(bar, ThemeDB.fallback_font, mouse)
 
 
 ## One player's inventory slots and gear slots, where `bar` says they are.
 func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 	var p := bar.player
 	var frame_style := _glass(12, 0.55, p.accent_color * Color(1, 1, 1, 0.35))
-	_panel.draw_style_box(frame_style, _on_screen(bar, bar.inventory_frame()))
-	_panel.draw_style_box(frame_style, _on_screen(bar, bar.gear_frame()))
+	_bar_canvas.draw_style_box(frame_style, _on_screen(bar, bar.inventory_frame()))
+	_bar_canvas.draw_style_box(frame_style, _on_screen(bar, bar.gear_frame()))
 	for i in p.inventory.slots.size():
 		var r := _on_screen(bar, bar.slot_rect(i))
 		var s = p.inventory.slots[i]
@@ -900,14 +936,14 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 			continue
 		var icon_at := ModelIcons.icon_rect(r)
 		icon_at.position.y -= SLOT_ICON_LIFT
-		_panel.draw_texture_rect(icons.icon_for(s.id), icon_at, false)
+		_bar_canvas.draw_texture_rect(icons.icon_for(s.id), icon_at, false)
 		if s.id == Scanner.ITEM:
-			ScannerHud.draw_slot_overlay(_panel, icon_at.get_center(), p.scanner.upgraded, p.scanner.cooldown_left / Scanner.COOLDOWN)
-		_panel.draw_string_outline(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
+			ScannerHud.draw_slot_overlay(_bar_canvas, icon_at.get_center(), p.scanner.upgraded, p.scanner.cooldown_left / Scanner.COOLDOWN)
+		_bar_canvas.draw_string_outline(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
 			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14, 4, Color(0, 0, 0, 0.8))
-		_panel.draw_string(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
+		_bar_canvas.draw_string(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
 			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14)
-	_draw_sort_button(_on_screen(bar, bar.sort_rect()), p.accent_color, bar.sort_rect().has_point(mouse - bar.position))
+	_draw_sort_button(_on_screen(bar, bar.sort_rect()), p.accent_color, _sort_hovered(bar, mouse))
 	var index := 0
 	for slot: String in Gear.GEAR:
 		var r := _on_screen(bar, bar.gear_rect(index))
@@ -915,18 +951,22 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 		_draw_slot(r, p.accent_color, tier > 0)
 		var icon_at := ModelIcons.icon_rect(r)
 		icon_at.position.y -= SLOT_ICON_LIFT
-		_panel.draw_texture_rect(icons.icon_for(Gear.icon(slot, tier)), icon_at, false)
+		_bar_canvas.draw_texture_rect(icons.icon_for(Gear.icon(slot, tier)), icon_at, false)
 		var badge: String = Gear.row(slot, tier).badge
 		var badge_at := r.position + Vector2(2, r.size.y - 4)
-		_panel.draw_string_outline(font, badge_at, badge, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4, GEAR_BADGE_FONT, 4, Color(0, 0, 0, 0.8))
-		_panel.draw_string(font, badge_at, badge, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4, GEAR_BADGE_FONT, MenuTheme.TEXT if tier > 0 else Color(MenuTheme.TEXT, GEAR_EMPTY_ALPHA))
+		_bar_canvas.draw_string_outline(font, badge_at, badge, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4, GEAR_BADGE_FONT, 4, Color(0, 0, 0, 0.8))
+		_bar_canvas.draw_string(font, badge_at, badge, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4, GEAR_BADGE_FONT, MenuTheme.TEXT if tier > 0 else Color(MenuTheme.TEXT, GEAR_EMPTY_ALPHA))
 		index += 1
+
+
+## The name and use of the slot of `bar` under the pointer.
+func _draw_hover(bar: InventoryBar, mouse: Vector2) -> void:
 	var hover := bar.hover_text(mouse - bar.position)
 	if hover != "":
 		# kept on screen at the edges
 		var half := ThemeDB.fallback_font.get_string_size(hover, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT).x / 2.0 + TAG_PAD_X
 		var x := clampf(mouse.x, half, _panel.get_viewport_rect().size.x - half)
-		_draw_tag(hover, Vector2(x, bar.position.y - 4.0), p.accent_color)
+		_draw_tag(hover, Vector2(x, bar.position.y - 4.0), bar.player.accent_color)
 
 
 ## `rect` of `bar`, in screen coordinates.
@@ -942,9 +982,9 @@ func _draw_slot(r: Rect2, accent: Color, filled: bool) -> void:
 	slot.border_color = accent * Color(1, 1, 1, 0.55) if filled else Color(1, 1, 1, 0.10)
 	slot.set_border_width_all(1)
 	slot.anti_aliasing = true
-	_panel.draw_style_box(slot, r)
+	_bar_canvas.draw_style_box(slot, r)
 	# soft inner light at the top of each slot
-	_panel.draw_rect(Rect2(r.position + Vector2(6, 2), Vector2(r.size.x - 12, 1)), Color(1, 1, 1, 0.08))
+	_bar_canvas.draw_rect(Rect2(r.position + Vector2(6, 2), Vector2(r.size.x - 12, 1)), Color(1, 1, 1, 0.08))
 
 
 ## Compact bag sort button drawn with three decreasing horizontal bars.
@@ -955,14 +995,14 @@ func _draw_sort_button(r: Rect2, accent: Color, hovered: bool) -> void:
 	btn.border_color = accent * Color(1, 1, 1, 0.85 if hovered else 0.4)
 	btn.set_border_width_all(1)
 	btn.anti_aliasing = true
-	_panel.draw_style_box(btn, r)
+	_bar_canvas.draw_style_box(btn, r)
 	var cx := r.get_center().x
 	var cy := r.get_center().y
 	var half_w := maxf(4.0, r.size.x * 0.28)
 	var col := MenuTheme.TEXT if hovered else Color(MenuTheme.TEXT, 0.78)
-	_panel.draw_line(Vector2(cx - half_w, cy - 6.0), Vector2(cx + half_w, cy - 6.0), col, 2.0)
-	_panel.draw_line(Vector2(cx - half_w, cy), Vector2(cx + half_w * 0.45, cy), col, 2.0)
-	_panel.draw_line(Vector2(cx - half_w, cy + 6.0), Vector2(cx - half_w * 0.1, cy + 6.0), col, 2.0)
+	_bar_canvas.draw_line(Vector2(cx - half_w, cy - 6.0), Vector2(cx + half_w, cy - 6.0), col, 2.0)
+	_bar_canvas.draw_line(Vector2(cx - half_w, cy), Vector2(cx + half_w * 0.45, cy), col, 2.0)
+	_bar_canvas.draw_line(Vector2(cx - half_w, cy + 6.0), Vector2(cx - half_w * 0.1, cy + 6.0), col, 2.0)
 
 
 ## Where the "H help  L log" badge sits in a view `view_width` wide.
@@ -978,11 +1018,11 @@ func _draw_badge_frame(ci: CanvasItem, r: Rect2, outline_alpha := BADGE_OUTLINE_
 
 
 ## The one small "H help  L log" badge in the top-right corner.
-func _draw_help_badge(view: Vector2) -> void:
+func _draw_help_badge() -> void:
 	var font := MenuTheme.font(1, 0.2)
-	var r := log_badge_rect(view.x)
-	_draw_badge_frame(_panel, r)
-	_panel.draw_string(font, Vector2(r.position.x + 12.0, r.get_center().y + BADGE_FONT * 0.35), badge_text(),
+	var r := log_badge_rect(_badge_canvas.get_viewport_rect().size.x)
+	_draw_badge_frame(_badge_canvas, r)
+	_badge_canvas.draw_string(font, Vector2(r.position.x + 12.0, r.get_center().y + BADGE_FONT * 0.35), badge_text(),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT, MenuTheme.TEXT)
 
 
@@ -1091,7 +1131,6 @@ func _paint_toast(rows: Array[Array], at: Vector2, accent: Color, fade: float) -
 
 
 const KEYCAP_CHIP_OFFSET := Vector2(44.0, 48.0)  # dock compact prompt chip bottom-right of footprint (#495)
-const KEYCAP_CHIP_FONT := 13  # compact keycap chip text size
 
 ## Compacts a verbose building use_hint into a short keycap prompt chip for world space (#495).
 static func compact_use_hint(raw_hint: String) -> String:
@@ -1301,12 +1340,6 @@ func _raw_use_hint_at(world: World, c: Vector2i) -> String:
 		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
 			return b.use_hint(p)
 	return ""
-
-
-## "  -  Space: take ..." kept for compatibility with callers expecting the formatted suffix.
-func _use_hint_at(world: World, c: Vector2i) -> String:
-	var hint := _raw_use_hint_at(world, c)
-	return "  -  " + hint if hint != "" else ""
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.

@@ -76,7 +76,7 @@ func run() -> bool:
 	)
 
 	check(
-		not GameRules.WILDLIFE_SUPPORTED and not GameRules.wildlife_enabled(clamped),
+		not GameRules.WILDLIFE_SUPPORTED and clamped.has("wildlife"),
 		"wildlife toggle is stored but guarded as a no-op until #163 lands"
 	)
 

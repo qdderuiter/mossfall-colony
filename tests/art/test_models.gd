@@ -241,7 +241,7 @@ func _test_models() -> void:
 	for t: String in Items.DEPOSITS:
 		paths.append(Items.model_path(t))
 		if Items.is_tree(t):
-			paths.append(Items.lod_model_path(t))
+			paths.append(Items.model_path(t).replace(".glb", "_lod.glb"))
 	for v in Items.VARIANTS:
 		paths.append(Items.model_path("plant", v))
 		if v > 0:

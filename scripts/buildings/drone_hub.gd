@@ -18,6 +18,7 @@ const RANK_PENALTY := 100000.0  # px added per storage rank, so machines beat si
 
 var drones: Array = []
 var restock_batches := RESTOCK_BATCHES[0]  # how far ahead a Mk2 hub stocks the machines
+var nothing_to_do := false  # a drone found no job this frame and none has acted since, so the others need not look
 var _search_wait := 0.0  # game seconds until idle drones may look for work again
 
 
@@ -71,7 +72,9 @@ func _load_fields(d: Dictionary) -> void:
 	restock_batches = clampi(int(d.get("restock_batches", RESTOCK_BATCHES[0])), RESTOCK_BATCHES[0], RESTOCK_BATCHES[-1])
 
 
+## Runs before its drones on every frame.
 func _tick(dt: float) -> void:
+	nothing_to_do = false
 	_search_wait = maxf(0.0, _search_wait - dt)
 
 
@@ -87,10 +90,11 @@ func in_range(b: Building) -> bool:
 
 ## Next job for a drone, claimed in the world's job system ({} when idle).
 func request_job() -> Dictionary:
-	if _search_wait > 0.0:
+	if nothing_to_do or _search_wait > 0.0:
 		return NO_JOB
 	var job := world.logistics.find_job(self, carry())
-	if job.is_empty() and auto_restocks():
+	nothing_to_do = job.is_empty()
+	if nothing_to_do and auto_restocks():
 		_search_wait = SEARCH_INTERVAL
 	return job
 

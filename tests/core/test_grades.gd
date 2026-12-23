@@ -21,7 +21,8 @@ func _test_colour_grades() -> void:
 	for first: Environment in grades:
 		for second: Environment in grades:
 			for weight: float in [0.0, 0.5, 1.0]:
-				var blended := WorldLight.blend_grades(first, second, weight)
+				var blended := Environment.new()
+				WorldLight._apply_grade(blended, first, second, weight)
 				var exposure := blended.tonemap_exposure
 				var tint := blended.ambient_light_color
 				valid = valid and is_finite(exposure) and exposure >= 0.0 and exposure <= 16.0
