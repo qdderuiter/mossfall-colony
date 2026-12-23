@@ -10,7 +10,6 @@ const MENU_TOP_SAVES := 330.0  # the same with the two extra buttons, which need
 const MENU_GAP_SAVES := UiSpace.S
 const LOAD_PANEL_TOP := 322.0  # the slot cards are tall, so their panel sits higher than the other panels
 const NOTICE_TOP := 56.0
-const SETTINGS_PANEL_TOP := 32.0  # settings needs the height, so the title hides while it is open
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
 	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",
@@ -20,6 +19,7 @@ var buttons: Dictionary = {}  # name -> NeonButton
 var notice: Label  # GameSession.menu_notice; null when there is nothing to say
 var _menu: Control
 var _title: Control  # the game name, hidden while settings is open
+var _corner_text: Array[Label] = []  # version, key hints and telemetry: they would show through the settings screen
 var _panel: GlassPanel  # the open sub-panel (settings / multiplayer), if any
 var _multiplayer: MultiplayerPanel  # inside `_panel` while Multiplayer is open
 var _telemetry: Label
@@ -144,6 +144,7 @@ func _build_hud_details() -> void:
 	_telemetry.position = Vector2(-60, 56)
 	_telemetry.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_telemetry)
+	_corner_text = [ver, hint, _telemetry]
 
 
 ## Says why the player is back here when it was not their choice, e.g. an online host ended the game.
@@ -263,10 +264,9 @@ func select_settings_tab(idx: int) -> void:
 
 func _on_settings() -> void:
 	var keep_tab := settings_tab_index()
-	var box := _open_panel("SETTINGS", buttons.settings)
-	_panel.position.y = SETTINGS_PANEL_TOP
-	_title.visible = false
-	_panel.custom_minimum_size.x = SettingsPanel.PANEL_W
+	var box := _open_panel("SETTINGS", buttons.settings, Vector2.ONE * SettingsPanel.SCREEN_INSET)
+	_show_backdrop_text(false)
+	SettingsPanel.fill_screen(_panel)
 	_settings_panel = SettingsPanel.build_into(box, _close_panel, func(tab_i: int):
 		_close_panel()
 		_on_settings()
@@ -280,10 +280,10 @@ var _return_focus: Control
 
 
 ## Swaps the main buttons for a panel in the same spot. Returns its content box.
-func _open_panel(title: String, from: Control) -> VBoxContainer:
+func _open_panel(title: String, from: Control, at := Vector2(110, 350)) -> VBoxContainer:
 	_return_focus = from
 	_panel = GlassPanel.new()
-	_panel.position = Vector2(110, 350)
+	_panel.position = at
 	_panel.custom_minimum_size = Vector2(520, 0)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", UiSpace.M)
@@ -294,7 +294,7 @@ func _open_panel(title: String, from: Control) -> VBoxContainer:
 	_panel.modulate.a = 0.0
 	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_panel, "modulate:a", 1.0, 0.25)
-	tw.tween_property(_panel, "position:x", 110.0, 0.25).from(80.0)
+	tw.tween_property(_panel, "position:x", at.x, 0.25).from(at.x - 30.0)
 	return box
 
 
@@ -307,8 +307,14 @@ func _add_back(box: VBoxContainer) -> void:
 	back.grab_focus.call_deferred()
 
 
+func _show_backdrop_text(shown: bool) -> void:
+	_title.visible = shown
+	for label: Label in _corner_text:
+		label.visible = shown
+
+
 func _close_panel() -> void:
-	_title.visible = true
+	_show_backdrop_text(true)
 	if _panel == null:
 		return
 	_panel.queue_free()

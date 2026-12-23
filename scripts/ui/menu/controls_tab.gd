@@ -3,7 +3,7 @@ extends VBoxContainer
 ## The Settings "Controls" tab: every action with its key. Clicking a key captures the next one;
 ## a key already in use warns and offers to swap (see InputSetup.rebind).
 
-const SCROLL_H := 222.0
+const SCROLL_MIN_H := 120.0  # the list takes whatever height is left
 const KEY_BUTTON_W := 92.0
 const PROMPT_H := 40.0  # two lines, so a long conflict warning does not move the list
 const TOP_GAP := UiSpace.M  # keeps SWAP, CANCEL and RESET KEYS from reading as one word
@@ -78,7 +78,8 @@ func _build_list(describe: Callable) -> ScrollContainer:
 	var scroll := ScrollContainer.new()
 	scroll.name = "ControlsScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	scroll.custom_minimum_size.y = SCROLL_H
+	scroll.custom_minimum_size.y = SCROLL_MIN_H
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.follow_focus = true
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -105,7 +106,11 @@ func _build_list(describe: Callable) -> ScrollContainer:
 			key_buttons[action] = button
 			row.add_child(button)
 		grid.add_child(row)
-	scroll.add_child(grid)
+	var gutter := MarginContainer.new()  # keeps the scrollbar off the key names
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", UiSpace.M)
+	gutter.add_child(grid)
+	scroll.add_child(gutter)
 	return scroll
 
 

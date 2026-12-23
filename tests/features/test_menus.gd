@@ -49,7 +49,7 @@ func _test_menus() -> void:
 	# #449: four tabs (Video, Audio, Controls, Gameplay), real control assertions, PauseMenu sharing, helper desc, and full Reset Defaults restore.
 	var video_tab: Control = menu._panel.find_child("VideoTab", true, false)
 	var audio_tab: Control = menu._panel.find_child("AudioTab", true, false)
-	var controls_tab: Control = menu._panel.find_child("ControlsTab", true, false)
+	var controls_tab: Control = menu._panel.find_child("ControlsPage", true, false)
 	var gameplay_tab: Control = menu._panel.find_child("GameplayTab", true, false)
 	check(menu._settings_panel != null and menu._settings_panel.tab_pages.size() == 4 and menu.settings_tab_index() == 0,
 		"settings opens on VIDEO tab with 4 tabs")
@@ -160,7 +160,8 @@ func _test_menus() -> void:
 	await get_tree().process_frame
 	var base_panel_w: float = menu._panel.size.x
 	var base_tab_w: float = video_tab.size.x
-	var width_ok := is_equal_approx(base_panel_w, SettingsPanel.PANEL_W) and is_equal_approx(base_tab_w, SettingsPanel.CONTENT_W)
+	# #805: the settings screen fills the window, inset on both sides
+	var width_ok := is_equal_approx(base_panel_w, menu.get_viewport_rect().size.x - 2 * SettingsPanel.SCREEN_INSET)
 	var width_reason := ""
 	if not width_ok:
 		width_reason = "initial panel=%.1f tab=%.1f" % [base_panel_w, base_tab_w]
@@ -228,7 +229,7 @@ func _test_menus() -> void:
 	GameSettings.hint_text_size = saved_width_hint
 	GameSettings.apply_graphics_preset(saved_width_preset if GameSettings.GRAPHICS_PRESETS.has(saved_width_preset) else GameSettings.DEFAULT_PRESET, true, false)
 	width_sp._sync_graphics_ui()
-	check(width_ok, "Settings panel and Graphics tab keep fixed width %.0f across tabs, presets, longest options and descriptions (%s)" % [SettingsPanel.PANEL_W, width_reason])
+	check(width_ok, "settings fill the window and keep one width across tabs, presets and longest options (%s)" % width_reason)
 	menu.select_settings_tab(1)
 	check(menu.settings_tab_index() == 1 and audio_tab.visible, "switching to AUDIO tab shows AUDIO page")
 	var sliders := audio_tab.find_children("*", "HSlider", true, false).map(func(c: Node) -> String: return c.name)
@@ -239,13 +240,13 @@ func _test_menus() -> void:
 	menu.select_settings_tab(2)
 	check(controls_tab.visible and controls_tab.find_children("*", "Label", true, false).size() >= ControlsTab.controls_rows().size(),
 		"CONTROLS tab lists live action/key pairs from InputSetup")
-	# Keyboard tab switching (E / Right forward, Q / Left backward)
+	# Keyboard tab switching (E / Down forward, Q / Up backward)
 	menu.select_settings_tab(0)
 	var ev_right := InputEventKey.new()
 	ev_right.pressed = true
-	ev_right.keycode = KEY_RIGHT
+	ev_right.keycode = KEY_DOWN
 	menu._settings_panel.tab_buttons[0].gui_input.emit(ev_right)
-	check(menu.settings_tab_index() == 1, "Right arrow advances from VIDEO to AUDIO tab")
+	check(menu.settings_tab_index() == 1, "Down arrow advances from VIDEO to AUDIO tab")
 	var ev_e := InputEventKey.new()
 	ev_e.pressed = true
 	ev_e.keycode = KEY_E
@@ -258,9 +259,9 @@ func _test_menus() -> void:
 	check(menu.settings_tab_index() == 1, "Q key moves back from CONTROLS to AUDIO tab")
 	var ev_left := InputEventKey.new()
 	ev_left.pressed = true
-	ev_left.keycode = KEY_LEFT
+	ev_left.keycode = KEY_UP
 	menu._settings_panel.tab_buttons[1].gui_input.emit(ev_left)
-	check(menu.settings_tab_index() == 0, "Left arrow moves back from AUDIO to VIDEO tab")
+	check(menu.settings_tab_index() == 0, "Up arrow moves back from AUDIO to VIDEO tab")
 	menu.select_settings_tab(3)
 	var gp_cb_nodes := gameplay_tab.find_children("*", "CheckButton", true, false)
 	var gp_cbs := gp_cb_nodes.map(func(c: Node) -> String: return (c as CheckButton).text)
@@ -299,11 +300,10 @@ func _test_menus() -> void:
 	GameSettings.machine_lamps = saved_moved.machine_lamps
 	GameSettings.save()
 	check(moved_ok, "the 4 moved toggles in GAMEPLAY update GameSettings with unchanged behaviour")
-	# Focus updates helper description
-	var desc_lbl: Label = menu._panel.find_child("SettingsDescLabel", true, false)
-	var first_cb := video_tab.find_children("*", "CheckButton", true, false)[0] as Control
-	first_cb.focus_entered.emit()
-	check(desc_lbl.text.contains("fullscreen"), "focusing a row updates SettingsDescLabel (%s)" % desc_lbl.text)
+	# #805: every Video row explains itself in place
+	var shown := video_tab.find_children("*", "Label", true, false).map(func(c: Node) -> String: return (c as Label).text)
+	check("Borderless fullscreen instead of a window." in shown and "Scales the HUD and menus." in shown,
+		"VIDEO rows show their explanation under the name")
 	# Snapshot & restore ALL GameSettings fields around reset_defaults so developer settings.cfg is untouched
 	var snap := {
 		"master": GameSettings.master_volume, "music": GameSettings.music_volume,
@@ -414,7 +414,27 @@ func _test_menus() -> void:
 	pm._show_settings(0)
 	check(pm._settings_panel != null and pm._settings_panel.tab_pages.size() == 4,
 		"PauseMenu opens the shared 4-tab SettingsPanel")
+	# #805: only Settings is full screen; the pause page it goes back to stays a small pop-up.
+	pm._begin_page("main", "PAUSED")  # the step every other page starts with; a bare menu has no run to show
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(pm.panel.size.x < pm.get_viewport().get_visible_rect().size.x / 2.0,
+		"the pause panel shrinks again after Settings (%.0f px)" % pm.panel.size.x)
 	pm.queue_free()
+	# #805: at the largest interface size every category still fits across the window.
+	var saved_scale := GameSettings.ui_scale
+	GameSettings.ui_scale = GameSettings.UI_SCALE_MAX
+	GameSettings.apply()
+	var too_wide: Array[String] = []
+	for i in SettingsPanel.TAB_NAMES.size():
+		menu.select_settings_tab(i)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if menu._panel.size.x > menu.get_viewport_rect().size.x:
+			too_wide.append("%s %.0f in %.0f" % [SettingsPanel.TAB_NAMES[i], menu._panel.size.x, menu.get_viewport_rect().size.x])
+	check(too_wide.is_empty(), "settings fit across the window at the largest interface size (%s)" % [too_wide])
+	GameSettings.ui_scale = saved_scale
+	GameSettings.apply()
 	menu.select_settings_tab(0)
 	menu._close_panel()
 	check(menu._panel == null and menu._menu.visible, "back closes the settings panel")
