@@ -470,7 +470,7 @@ func _apply() -> void:
 
 ## The map cell under a screen position (the mouse), or NO_CELL when it is off the screen or off the map.
 ## `ref_px` is a logic position (usually the colonist) whose ground height seeds the ray hit.
-static func mouse_cell(cam: Camera3D, world: World, mouse: Vector2, ref_px: Vector2) -> Vector2i:
+static func mouse_cell(cam: Camera3D, world: World, mouse: Vector2, ref_px: Vector2, lift := 0.0) -> Vector2i:
 	if not cam.get_viewport().get_visible_rect().has_point(mouse):
 		return NO_CELL
 	var origin := cam.project_ray_origin(mouse)
@@ -480,7 +480,7 @@ static func mouse_cell(cam: Camera3D, world: World, mouse: Vector2, ref_px: Vect
 	var h := world.terrain_view.height_at_px(ref_px)
 	var hit := origin
 	for i in 2:  # one refinement with the ground height at the first hit
-		hit = origin + dir * ((h - origin.y) / dir.y)
+		hit = origin + dir * ((h + lift - origin.y) / dir.y)
 		h = world.terrain_view.height_at_px(Space.to_2d(hit))
 	var c := world.cell_of(Space.to_2d(hit))
 	return c if world.map_rect().has_point(world.center_of(c)) else NO_CELL

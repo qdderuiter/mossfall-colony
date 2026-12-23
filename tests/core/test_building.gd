@@ -12,6 +12,7 @@ func run() -> bool:
 	await get_tree().physics_frame
 	print("Building and drones")
 	await _test_buildings(main)
+	await _test_click_mining(main)
 	print("Production: recipes, machines, unlocks")
 	await _test_production(main)
 	print("Machine states")
@@ -29,6 +30,45 @@ func run() -> bool:
 	main.queue_free()
 	await get_tree().process_frame
 	return true
+
+
+func _test_click_mining(main: Node) -> void:
+	print("Click to mine")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	# A rock with open ground diagonally up-left of it, a cell the facing keys cannot reach.
+	var rock := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "rock" and world.gen.is_walkable(c - Vector2i.ONE) and world.deposit_at(c - Vector2i.ONE).is_empty():
+			rock = c
+			break
+	p.global_position = world.center_of(rock - Vector2i.ONE)
+	await _hold_click(p, rock)
+	check(p.target_cell == rock and p.mine_progress > 0.0, "holding the left button on a neighbouring rock mines it")
+	# A joined player: the host can only mine what the colonist faces, never a diagonal.
+	world.requests = Requests.new()
+	p._mine_click = true
+	p._input_frame = PlayerInput.new()
+	p._input_frame.mouse_left = true
+	p._input_frame.cursor_cell = rock
+	check(p._aim_click_mining() == PlayerInput.NO_CELL and p._input_frame.held.is_empty(), "a joined player's diagonal click holds nothing")
+	p._mine_click = false
+	world.requests.free()
+	world.requests = null
+	p.global_position = world.center_of(rock - Vector2i(3, 3))
+	await _hold_click(p, rock)
+	check(p.mine_progress == 0.0, "a rock three cells away is not mined")
+
+
+func _hold_click(p: Player, cell: Vector2i) -> void:
+	p._mine_click = true
+	for i in 3:
+		var frame := PlayerInput.new()
+		frame.mouse_left = true
+		frame.cursor_cell = cell
+		p.inject_input(frame)
+		await get_tree().physics_frame
+	p._mine_click = false
 
 
 func _test_buildings(main: Node) -> void:

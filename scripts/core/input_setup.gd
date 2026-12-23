@@ -44,6 +44,12 @@ const PAD_AXES := {
 
 const DEADZONE := 0.25
 
+## The game's own mouse pointers, larger than the system's so they stand out on the meadow.
+const CURSOR_ARROW := preload("res://assets/ui/cursor_arrow.svg")
+const CURSOR_HAND := preload("res://assets/ui/cursor_hand.svg")
+const ARROW_TIP := Vector2(5.5, 4.4)  # the click point, in drawn pixels (53 per 48 of viewBox)
+const FINGER_TIP := Vector2(18.8, 4.4)
+
 ## Shared pause, overlay and camera actions and their default keys.
 const SHARED_KEYS := {
 	"game_pause": KEY_P, "toggle_help": KEY_H, "toggle_zones": KEY_Z, "toggle_names": KEY_N,
@@ -77,6 +83,8 @@ var _devices := {}  # player -> the devices `bind_player` last gave them
 func _ready() -> void:
 	add_child(FpsCounter.new())  # here because this autoload outlives every scene
 	DevChat.attach(self)  # debug builds with user://dev_chat.cfg only
+	Input.set_custom_mouse_cursor(CURSOR_ARROW, Input.CURSOR_ARROW, ARROW_TIP)
+	Input.set_custom_mouse_cursor(CURSOR_HAND, Input.CURSOR_POINTING_HAND, FINGER_TIP)
 	for action: String in _global_actions():
 		InputMap.add_action(action)
 	apply_key_bindings()
