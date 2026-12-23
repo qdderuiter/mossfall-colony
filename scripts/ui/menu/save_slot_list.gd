@@ -6,7 +6,7 @@ extends VBoxContainer
 signal slot_chosen(slot: int)
 
 const PER_ROW := 4
-const CARD_GAP := 16
+const CARD_GAP := UiSpace.M
 
 var buttons := {}  # slot -> SlotCard (a NeonButton)
 var infos := {}  # slot -> SaveSystem.summary(slot)

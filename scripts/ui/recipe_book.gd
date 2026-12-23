@@ -43,18 +43,18 @@ func _build_ui() -> void:
 	panel_style.border_color = BORDER_COLOR
 	panel_style.set_border_width_all(2)
 	panel_style.set_corner_radius_all(12)
-	panel_style.content_margin_left = 18
-	panel_style.content_margin_right = 18
-	panel_style.content_margin_top = 14
-	panel_style.content_margin_bottom = 14
+	panel_style.content_margin_left = UiSpace.M
+	panel_style.content_margin_right = UiSpace.M
+	panel_style.content_margin_top = UiSpace.M
+	panel_style.content_margin_bottom = UiSpace.M
 	add_theme_stylebox_override("panel", panel_style)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
+	root.add_theme_constant_override("separation", UiSpace.M)
 	add_child(root)
 
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 10)
+	header.add_theme_constant_override("separation", UiSpace.S)
 	root.add_child(header)
 
 	_title = Label.new()
@@ -86,7 +86,7 @@ func _build_ui() -> void:
 	root.add_child(_search)
 
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 14)
+	body.add_theme_constant_override("separation", UiSpace.M)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(body)
 
@@ -97,7 +97,7 @@ func _build_ui() -> void:
 
 	_list_box = VBoxContainer.new()
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list_box.add_theme_constant_override("separation", 6)
+	_list_box.add_theme_constant_override("separation", UiSpace.M)
 	scroll.add_child(_list_box)
 
 	var detail_panel := PanelContainer.new()
@@ -106,10 +106,10 @@ func _build_ui() -> void:
 	var d_style := StyleBoxFlat.new()
 	d_style.bg_color = CARD_BG
 	d_style.set_corner_radius_all(8)
-	d_style.content_margin_left = 14
-	d_style.content_margin_right = 14
-	d_style.content_margin_top = 12
-	d_style.content_margin_bottom = 12
+	d_style.content_margin_left = UiSpace.M
+	d_style.content_margin_right = UiSpace.M
+	d_style.content_margin_top = UiSpace.M
+	d_style.content_margin_bottom = UiSpace.M
 	detail_panel.add_theme_stylebox_override("panel", d_style)
 	body.add_child(detail_panel)
 
@@ -119,7 +119,7 @@ func _build_ui() -> void:
 
 	_detail_box = VBoxContainer.new()
 	_detail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_detail_box.add_theme_constant_override("separation", 8)
+	_detail_box.add_theme_constant_override("separation", UiSpace.M)
 	d_scroll.add_child(_detail_box)
 
 
@@ -254,8 +254,8 @@ func _make_row(id: String, unlocked: bool) -> Control:
 	btn.custom_minimum_size = Vector2(0, 36)
 	var style := StyleBoxFlat.new()
 	style.set_corner_radius_all(6)
-	style.content_margin_left = 34
-	style.content_margin_right = 8
+	style.content_margin_left = UiSpace.L
+	style.content_margin_right = UiSpace.S
 
 	if unlocked:
 		style.bg_color = CARD_BG

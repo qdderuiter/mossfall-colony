@@ -64,7 +64,7 @@ static func make() -> Theme:
 
 	# GlassPanel paints the panel (gradient, rim, sweep); the box only carries the margins.
 	var panel := StyleBoxEmpty.new()
-	panel.set_content_margin_all(30)
+	panel.set_content_margin_all(UiSpace.L)
 	t.set_stylebox("panel", "PanelContainer", panel)
 
 	for name in ["CheckButton", "CheckBox"]:
@@ -86,13 +86,13 @@ static func make() -> Theme:
 
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(1, 1, 1, 0.12)
-	track.content_margin_top = 3
-	track.content_margin_bottom = 3
+	track.content_margin_top = UiSpace.TIGHT
+	track.content_margin_bottom = UiSpace.TIGHT
 	t.set_stylebox("slider", "HSlider", track)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = SUN
-	fill.content_margin_top = 3
-	fill.content_margin_bottom = 3
+	fill.content_margin_top = UiSpace.TIGHT
+	fill.content_margin_bottom = UiSpace.TIGHT
 	t.set_stylebox("grabber_area", "HSlider", fill)
 	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
 	return t
@@ -226,7 +226,7 @@ static func draw_badge(ci: CanvasItem, c: Vector2, radius: float, tint: Color, r
 ## A title row: a small badge planet in front of the text, in SUN.
 static func title_row(text: String, size := 28, tint := SUN) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", UiSpace.M)
 	var icon := BadgeIcon.new(tint)
 	row.add_child(icon)
 	var l := label(text, size, SUN, 6, 0.4)

@@ -5,8 +5,8 @@ extends Control
 ## are dimmed. Drawn in code like the rest of the HUD.
 
 const SLOT := 52  # same size as an inventory slot
-const GAP := 6
-const PAD := 10.0  # glass frame round the slots
+const GAP := UiSpace.TIGHT
+const PAD := float(UiSpace.TIGHT)  # glass frame round the slots
 const SHORT_ALPHA := 0.4  # opacity of a building the player can't pay for
 const KEY_FONT := 11
 

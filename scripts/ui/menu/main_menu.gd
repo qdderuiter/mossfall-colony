@@ -5,12 +5,12 @@ const CHARACTER_SELECT := "res://scenes/menu/character_select.tscn"
 const GAME := "res://scenes/main.tscn"
 const MENU_LEFT := 110.0  # x of the button column before the orbit bend
 const MENU_TOP := 388.0  # y of the button column, and its gap
-const MENU_GAP := 12
+const MENU_GAP := UiSpace.M
 const MENU_TOP_SAVES := 330.0  # the same with the two extra buttons, which need the room
-const MENU_GAP_SAVES := 6
+const MENU_GAP_SAVES := UiSpace.S
 const LOAD_PANEL_TOP := 322.0  # the slot cards are tall, so their panel sits higher than the other panels
 const NOTICE_TOP := 56.0
-const SETTINGS_PANEL_TOP := 236.0  # settings has four volume sliders, seven toggles and the alerts grid, so lift it clear of the footer
+const SETTINGS_PANEL_TOP := 32.0  # settings needs the height, so the title hides while it is open
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
 	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",
@@ -19,7 +19,7 @@ const SUBTITLES := {
 var buttons: Dictionary = {}  # name -> NeonButton
 var notice: Label  # GameSession.menu_notice; null when there is nothing to say
 var _menu: Control
-var _title: Control
+var _title: Control  # the game name, hidden while settings is open
 var _panel: GlassPanel  # the open sub-panel (settings / multiplayer), if any
 var _multiplayer: MultiplayerPanel  # inside `_panel` while Multiplayer is open
 var _telemetry: Label
@@ -265,6 +265,7 @@ func _on_settings() -> void:
 	var keep_tab := settings_tab_index()
 	var box := _open_panel("SETTINGS", buttons.settings)
 	_panel.position.y = SETTINGS_PANEL_TOP
+	_title.visible = false
 	_panel.custom_minimum_size.x = SettingsPanel.PANEL_W
 	_settings_panel = SettingsPanel.build_into(box, _close_panel, func(tab_i: int):
 		_close_panel()
@@ -285,7 +286,7 @@ func _open_panel(title: String, from: Control) -> VBoxContainer:
 	_panel.position = Vector2(110, 350)
 	_panel.custom_minimum_size = Vector2(520, 0)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", UiSpace.M)
 	box.add_child(MenuTheme.title_row(title))
 	_panel.add_child(box)
 	add_child(_panel)
@@ -307,6 +308,7 @@ func _add_back(box: VBoxContainer) -> void:
 
 
 func _close_panel() -> void:
+	_title.visible = true
 	if _panel == null:
 		return
 	_panel.queue_free()

@@ -4,7 +4,7 @@ extends PanelContainer
 ## Player owns `mailbox_open` and `mailbox_index`; this panel renders the active postcard.
 
 const WIDTH := 460.0
-const PAD := 26
+const PAD := UiSpace.L
 const PAPER_BG := Color(0.96, 0.92, 0.83)
 const PAPER_BORDER := Color(0.68, 0.56, 0.40)
 const INK := Color(0.20, 0.16, 0.12)
@@ -42,7 +42,7 @@ func _ready() -> void:
 	style.shadow_size = 14
 	add_theme_stylebox_override("panel", style)
 
-	_box.add_theme_constant_override("separation", 10)
+	_box.add_theme_constant_override("separation", UiSpace.M)
 	add_child(_box)
 
 	var header := HBoxContainer.new()
@@ -77,7 +77,7 @@ func _ready() -> void:
 	_box.add_child(_sender_label)
 
 	var gift_row := HBoxContainer.new()
-	gift_row.add_theme_constant_override("separation", 10)
+	gift_row.add_theme_constant_override("separation", UiSpace.S)
 	_gift_label.add_theme_color_override("font_color", GIFT_COLOR)
 	_gift_label.add_theme_font_size_override("font_size", 14)
 	_gift_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -89,7 +89,7 @@ func _ready() -> void:
 	_box.add_child(gift_row)
 
 	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 8)
+	footer.add_theme_constant_override("separation", UiSpace.S)
 	_prev_btn.text = "< Prev"
 	_prev_btn.focus_mode = Control.FOCUS_NONE
 	_prev_btn.pressed.connect(func() -> void: _step(-1))

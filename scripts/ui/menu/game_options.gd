@@ -59,10 +59,10 @@ func _init_card_styles() -> void:
 	_card_normal.border_color = Color(MenuTheme.DIM, 0.35)
 	_card_normal.set_border_width_all(1)
 	_card_normal.set_corner_radius_all(8)
-	_card_normal.content_margin_left = 14.0
-	_card_normal.content_margin_right = 14.0
-	_card_normal.content_margin_top = 10.0
-	_card_normal.content_margin_bottom = 10.0
+	_card_normal.content_margin_left = UiSpace.M
+	_card_normal.content_margin_right = UiSpace.M
+	_card_normal.content_margin_top = UiSpace.S
+	_card_normal.content_margin_bottom = UiSpace.S
 
 	_card_hover = _card_normal.duplicate() as StyleBoxFlat
 	_card_hover.bg_color = Color(0.09, 0.13, 0.2, 0.9)
@@ -77,7 +77,7 @@ func _init_card_styles() -> void:
 func _build_header() -> void:
 	var header := VBoxContainer.new()
 	header.position = Vector2(110, 56)
-	header.add_theme_constant_override("separation", 2)
+	header.add_theme_constant_override("separation", UiSpace.TIGHT)
 	header.add_child(MenuTheme.label("%s  //  STEP 2 OF 2" % GameSession.mode_title(), 14, MenuTheme.TEAL, 6))
 	header.add_child(MenuTheme.label("GAME OPTIONS", 48, MenuTheme.TEXT, 6, 0.5))
 	header.add_child(MenuTheme.label("Choose a rule preset and world seed before landing.", 16, MenuTheme.DIM, 1))
@@ -94,7 +94,7 @@ func _build_panel() -> void:
 	panel.position = Vector2(0, 14)
 
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 36)
+	cols.add_theme_constant_override("separation", UiSpace.L)
 	cols.add_child(_build_presets_column())
 	cols.add_child(_build_options_column())
 	panel.add_child(cols)
@@ -104,7 +104,7 @@ func _build_panel() -> void:
 func _build_presets_column() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size = Vector2(PRESET_COL_W, 0)
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", UiSpace.M)
 	col.add_child(MenuTheme.label("RULE PRESETS", 14, MenuTheme.SUN, 4, 0.3))
 
 	for id: String in GameRules.preset_ids():
@@ -119,11 +119,11 @@ func _build_presets_column() -> VBoxContainer:
 		var inner := VBoxContainer.new()
 		inner.set_anchors_preset(PRESET_FULL_RECT)
 		inner.mouse_filter = MOUSE_FILTER_IGNORE
-		inner.add_theme_constant_override("separation", 4)
-		inner.offset_left = 14
-		inner.offset_right = -14
-		inner.offset_top = 10
-		inner.offset_bottom = -8
+		inner.add_theme_constant_override("separation", UiSpace.TIGHT)
+		inner.offset_left = UiSpace.M
+		inner.offset_right = -UiSpace.M
+		inner.offset_top = UiSpace.S
+		inner.offset_bottom = -UiSpace.S
 
 		var top_row := HBoxContainer.new()
 		top_row.mouse_filter = MOUSE_FILTER_IGNORE
@@ -155,7 +155,7 @@ func _build_presets_column() -> VBoxContainer:
 func _build_options_column() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size = Vector2(OPTIONS_COL_W, 0)
-	col.add_theme_constant_override("separation", 14)
+	col.add_theme_constant_override("separation", UiSpace.M)
 	col.add_child(MenuTheme.label("WORLD & CUSTOM RULES", 14, MenuTheme.SUN, 4, 0.3))
 
 	var box := StyleBoxFlat.new()
@@ -163,17 +163,17 @@ func _build_options_column() -> VBoxContainer:
 	box.border_color = Color(MenuTheme.TEAL, 0.65)
 	box.set_border_width_all(1)
 	box.set_corner_radius_all(8)
-	box.content_margin_left = 12.0
-	box.content_margin_right = 12.0
-	box.content_margin_top = 6.0
-	box.content_margin_bottom = 6.0
+	box.content_margin_left = UiSpace.M
+	box.content_margin_right = UiSpace.M
+	box.content_margin_top = UiSpace.S
+	box.content_margin_bottom = UiSpace.S
 	var box_focus := box.duplicate() as StyleBoxFlat
 	box_focus.border_color = MenuTheme.SUN
 	box_focus.set_border_width_all(2)
 
 	# Seed field
 	var seed_group := VBoxContainer.new()
-	seed_group.add_theme_constant_override("separation", 4)
+	seed_group.add_theme_constant_override("separation", UiSpace.TIGHT)
 	seed_group.add_child(MenuTheme.label("WORLD SEED", 13, MenuTheme.TEAL, 3))
 	seed_input = LineEdit.new()
 	seed_input.name = "SeedInput"
@@ -192,10 +192,10 @@ func _build_options_column() -> VBoxContainer:
 
 	# Map size
 	var size_group := VBoxContainer.new()
-	size_group.add_theme_constant_override("separation", 4)
+	size_group.add_theme_constant_override("separation", UiSpace.TIGHT)
 	size_group.add_child(MenuTheme.label("MAP SIZE", 13, MenuTheme.TEAL, 3))
 	var size_row := HBoxContainer.new()
-	size_row.add_theme_constant_override("separation", 8)
+	size_row.add_theme_constant_override("separation", UiSpace.S)
 	var one_of := ButtonGroup.new()  # makes the boxes radio buttons
 	var empty_ring := _empty_radio_icon()  # the built-in one is nearly invisible on the dark panel
 	var check_mark := _check_icon()
@@ -217,7 +217,7 @@ func _build_options_column() -> VBoxContainer:
 
 	# Resource richness slider
 	var res_group := VBoxContainer.new()
-	res_group.add_theme_constant_override("separation", 4)
+	res_group.add_theme_constant_override("separation", UiSpace.TIGHT)
 	var res_header := HBoxContainer.new()
 	var res_lbl := MenuTheme.label("RESOURCE RICHNESS", 13, MenuTheme.TEAL, 3)
 	res_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -237,7 +237,7 @@ func _build_options_column() -> VBoxContainer:
 
 	# Storm frequency slider
 	var storm_group := VBoxContainer.new()
-	storm_group.add_theme_constant_override("separation", 4)
+	storm_group.add_theme_constant_override("separation", UiSpace.TIGHT)
 	var storm_header := HBoxContainer.new()
 	var storm_lbl := MenuTheme.label("STORM FREQUENCY", 13, MenuTheme.TEAL, 3)
 	storm_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -257,7 +257,7 @@ func _build_options_column() -> VBoxContainer:
 
 	# Wildlife richness toggle (guarded no-op until #163 unblocks)
 	var wildlife_group := VBoxContainer.new()
-	wildlife_group.add_theme_constant_override("separation", 2)
+	wildlife_group.add_theme_constant_override("separation", UiSpace.TIGHT)
 	wildlife_toggle = CheckButton.new()
 	wildlife_toggle.name = "WildlifeToggle"
 	wildlife_toggle.text = "WILDLIFE RICHNESS" if GameRules.WILDLIFE_SUPPORTED else "WILDLIFE RICHNESS (SOON)"

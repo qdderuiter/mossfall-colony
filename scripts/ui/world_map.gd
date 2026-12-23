@@ -102,15 +102,15 @@ func _build_sidebar() -> void:
 	style.bg_color = PANEL_BG
 	style.border_color = BORDER_COLOR
 	style.set_border_width_all(1)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
+	style.content_margin_left = UiSpace.M
+	style.content_margin_right = UiSpace.M
+	style.content_margin_top = UiSpace.S
+	style.content_margin_bottom = UiSpace.S
 	_sidebar.add_theme_stylebox_override("panel", style)
 	add_child(_sidebar)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.add_theme_constant_override("separation", UiSpace.M)
 	_sidebar.add_child(vbox)
 
 	_pin_header = Label.new()
@@ -125,7 +125,7 @@ func _build_sidebar() -> void:
 
 	_pin_list = VBoxContainer.new()
 	_pin_list.name = "PinList"
-	_pin_list.add_theme_constant_override("separation", 3)
+	_pin_list.add_theme_constant_override("separation", UiSpace.TIGHT)
 	_pin_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_pin_list)
 
@@ -139,7 +139,7 @@ func _build_sidebar() -> void:
 	vbox.add_child(icon_lbl)
 
 	var icon_row := HBoxContainer.new()
-	icon_row.add_theme_constant_override("separation", 4)
+	icon_row.add_theme_constant_override("separation", UiSpace.TIGHT)
 	vbox.add_child(icon_row)
 	_icon_buttons.clear()
 	for def: Dictionary in PIN_ICONS:
@@ -157,7 +157,7 @@ func _build_sidebar() -> void:
 		_icon_buttons.append(btn)
 
 	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 4)
+	name_row.add_theme_constant_override("separation", UiSpace.TIGHT)
 	vbox.add_child(name_row)
 
 	_name_edit = LineEdit.new()
@@ -400,7 +400,7 @@ func _refresh_sidebar() -> void:
 		var icon_id: String = str(pin.get("icon", "marker"))
 		var def := icon_def(icon_id)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
+		row.add_theme_constant_override("separation", UiSpace.TIGHT)
 		_pin_list.add_child(row)
 
 		var idx := i

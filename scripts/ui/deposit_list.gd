@@ -5,7 +5,7 @@ extends Control
 ## no marks, and while the colony log or a right-hand build dock needs that edge.
 
 const TOP := 84.0  # below the help badge and the weather line
-const MARGIN := 16.0  # distance from the right screen edge
+const MARGIN := float(UiSpace.M)  # distance from the right screen edge
 const PAD := Vector2(14.0, 8.0)
 const RADIUS := 12.0
 const TITLE_FONT := 14

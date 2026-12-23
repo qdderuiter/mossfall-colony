@@ -6,8 +6,8 @@ extends PanelContainer
 signal unpinned(recipe_id: String)
 
 const TOP := 84.0  # below Help badge and LastEventChip
-const MARGIN := 16.0  # distance from right screen edge
-const STACK_GAP := 8.0  # gap under DepositList when DepositList is visible
+const MARGIN := float(UiSpace.M)  # distance from right screen edge
+const STACK_GAP := float(UiSpace.S)  # gap under DepositList when DepositList is visible
 const PANEL_W := 248.0
 const TITLE_FONT := 13
 const ROW_FONT := 12
@@ -34,17 +34,17 @@ func _init() -> void:
 	style.border_color = Color(0.55, 0.85, 0.95, 0.28)
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(10)
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
+	style.content_margin_left = UiSpace.M
+	style.content_margin_right = UiSpace.M
+	style.content_margin_top = UiSpace.S
+	style.content_margin_bottom = UiSpace.S
 	style.shadow_color = Color(0, 0, 0, 0.25)
 	style.shadow_size = 6
 	style.anti_aliasing = true
 	add_theme_stylebox_override("panel", style)
 
 	_root = VBoxContainer.new()
-	_root.add_theme_constant_override("separation", 4)
+	_root.add_theme_constant_override("separation", UiSpace.TIGHT)
 	add_child(_root)
 
 
@@ -132,7 +132,7 @@ func refresh() -> void:
 
 	for id: String in pins:
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
+		row.add_theme_constant_override("separation", UiSpace.S)
 		var lbl := Label.new()
 		lbl.text = "• " + Recipes.recipe_name(id)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -159,7 +159,7 @@ func refresh() -> void:
 	var rows := checklist_rows(pins, player, world)
 	if not rows.is_empty():
 		var sep := HSeparator.new()
-		sep.add_theme_constant_override("separation", 4)
+		sep.add_theme_constant_override("separation", UiSpace.TIGHT)
 		_root.add_child(sep)
 		var sub := Label.new()
 		sub.text = "Raw needs"
@@ -168,7 +168,7 @@ func refresh() -> void:
 		_root.add_child(sub)
 		for entry: Dictionary in rows:
 			var r_box := HBoxContainer.new()
-			r_box.add_theme_constant_override("separation", 6)
+			r_box.add_theme_constant_override("separation", UiSpace.S)
 			var met := bool(entry.met)
 			var name_lbl := Label.new()
 			name_lbl.text = ("%s %s" % ["✓" if met else "○", String(entry.name)])

@@ -31,7 +31,7 @@ const NAMES_MIN_SCALE := 0.75  # the farthest tags are drawn this much smaller..
 const NAMES_MIN_ALPHA := 0.45  # ...and this much fainter
 const NAMES_ITEM_M := 0.4  # height (m) of the tag over a dropped item
 const NAMES_RANK := {"building": 0, "deposit": 1, "tree": 2, "item": 3}  # lower is more important
-const CARD_MARGIN := 16.0  # settler card, from the left edge
+const CARD_MARGIN := float(UiSpace.M)  # settler card, from the left edge
 const CARD_TOP := -352.0  # settler card, from the vertical centre; high, so a long thought list clears the inventory bar
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
@@ -45,13 +45,13 @@ const TOAST_FADE := 0.5
 const TOAST_FONT := 16
 const TOAST_LINE := 22.0
 const TOAST_PAD := Vector2(14.0, 6.0)
-const TOAST_GAP := 6.0  # px between stacked toasts
+const TOAST_GAP := float(UiSpace.S)  # px between stacked toasts
 const BADGE_FONT := 13
 const BADGE_TEXT := "{toggle_help} help   {toggle_log} log"
 const BADGE_H := 26.0
-const BADGE_MARGIN := 16.0
+const BADGE_MARGIN := float(UiSpace.M)
 const BADGE_OUTLINE_ALPHA := 0.3
-const HUD_GAP := 6.0  # px between stacked top-right HUD controls
+const HUD_GAP := float(UiSpace.S)  # px between stacked top-right HUD controls
 const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the goal chip reaches further down
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
@@ -288,14 +288,14 @@ func _build_pause_banner() -> void:
 	pause_banner.visible = false
 	pause_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style: StyleBoxFlat = _glass(10, 0.9, Color(MenuTheme.SUN, 0.65))
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
+	style.content_margin_left = UiSpace.M
+	style.content_margin_right = UiSpace.M
+	style.content_margin_top = UiSpace.S
+	style.content_margin_bottom = UiSpace.S
 	pause_banner.add_theme_stylebox_override("panel", style)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", UiSpace.M)
 	pause_banner.add_child(row)
 	_pause_label = Label.new()
 	_pause_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -891,10 +891,10 @@ func _glass(radius: int, alpha: float, border := Color(0.55, 0.85, 0.95, 0.25)) 
 	sb.set_corner_radius_all(radius)
 	sb.border_color = border
 	sb.set_border_width_all(1)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
+	sb.content_margin_left = UiSpace.S
+	sb.content_margin_right = UiSpace.S
+	sb.content_margin_top = UiSpace.TIGHT
+	sb.content_margin_bottom = UiSpace.TIGHT
 	sb.shadow_color = Color(0, 0, 0, 0.25)
 	sb.shadow_size = 6
 	sb.anti_aliasing = true

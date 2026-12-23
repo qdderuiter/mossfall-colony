@@ -8,9 +8,9 @@ const SLOT := 52.0  # largest slot size
 const MIN_SLOT := 36.0  # smallest slot whose icon and count stay readable
 const WRAPPED_ROWS := 2  # inventory rows once one row would need slots under MIN_SLOT
 const SORT_W := 34.0  # compact sort button at the end of the inventory row
-const GAP := 6.0
+const GAP := float(UiSpace.TIGHT)
 const EDGE := 16.0  # slots, from the screen's side and bottom edges
-const PAD := 10.0  # the glass frame round the slots
+const PAD := float(UiSpace.TIGHT)  # the glass frame round the slots
 
 var player: Player
 var gear_first := false  # player 2 is right-aligned, so its gear slots sit left of the inventory

@@ -4,8 +4,8 @@ extends PanelContainer
 ## `trade_index`, so keys, mouse and co-op all drive the same panel.
 
 const WIDTH := 520.0  # at least; a longer row widens the panel
-const PAD := 22
-const GAP := 8
+const PAD := UiSpace.L
+const GAP := UiSpace.S
 const ICON := Vector2(34, 34)
 const TITLE_SIZE := 22
 const TEXT_SIZE := 16
@@ -31,7 +31,7 @@ func _ready() -> void:
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(PAD)
 	add_theme_stylebox_override("panel", style)
-	_box.add_theme_constant_override("separation", GAP)
+	_box.add_theme_constant_override("separation", UiSpace.M)
 	add_child(_box)
 
 

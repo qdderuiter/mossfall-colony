@@ -42,6 +42,7 @@ func _test_menus() -> void:
 	await _test_multiplayer_join_failures(menu)
 	await _test_multiplayer_same_screen(menu)
 	await _test_multiplayer_texts(menu)
+	_test_spacing_scale()
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
@@ -788,3 +789,22 @@ func _test_frame_rate_limits() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 
+
+## #802: every gap and padding in a menu, dialog or panel comes from UiSpace, so no screen drifts.
+func _test_spacing_scale() -> void:
+	var raw := RegEx.create_from_string(
+		"(separation|margin_[a-z]+)\", [1-9]|content_margin_[a-z]+ = [1-9]|margin_all\\([1-9]|offset_(left|right|top|bottom) = -?[1-9]|\"gap\": [1-9]|custom_minimum_size\\.y = ([2-9]|[1-9][0-9])|WIDTH - [1-9]")
+	# A gap or padding hidden in a constant; NAME_* spaces the world-anchored names.
+	var raw_const := RegEx.create_from_string("(?m)^const (?!NAME_)[A-Z_]*(GAP|PAD|ROOM)[A-Z_]* :?= (Vector2\\()?[0-9]")
+	var panels := ["build_menu.gd", "coop_overlay.gd", "creative_panel.gd", "pause_menu.gd", "multiplayer_panel.gd",
+		"neon_button.gd", "settings_panel.gd", "slot_card.gd", "work_panel.gd", "colony_log.gd", "tip_views.gd"]
+	var skipped := ["goal_overlay.gd", "settler_bubbles.gd"]  # world-anchored labels
+	var found: Array[String] = []
+	for dir: String in ["res://scripts/ui", "res://scripts/ui/menu", "res://scripts/ui/dev"]:
+		for file: String in DirAccess.get_files_at(dir):
+			if not file.ends_with(".gd") or file in skipped:
+				continue
+			var code := FileAccess.get_file_as_string(dir + "/" + file)
+			if raw.search(code) or (file in panels and raw_const.search(code)):
+				found.append(file)
+	check(found.is_empty(), "menus, dialogs and panels take their spacing from UiSpace (raw numbers in %s)" % [found])
