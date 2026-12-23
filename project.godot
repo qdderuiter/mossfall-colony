@@ -20,6 +20,7 @@ config/windows_native_icon="res://assets/branding/icon.ico"
 
 [autoload]
 
+WindowIcon="*res://scripts/core/window_icon.gd"
 Items="*res://scripts/core/items.gd"
 InputSetup="*res://scripts/core/input_setup.gd"
 GameClock="*res://scripts/core/game_clock.gd"

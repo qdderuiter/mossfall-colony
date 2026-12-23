@@ -765,6 +765,9 @@ func _test_brand() -> void:
 		and preset.get_value("preset.0.options", "application/icon") == native_icon
 		and preset.get_value("preset.0.options", "application/modify_resources") == true,
 		"the window and the Windows .exe use the game's own icon")
+	var project := ConfigFile.new()
+	project.load("res://project.godot")
+	check(project.get_section_keys("autoload")[0] == "WindowIcon", "the icon is set by the first autoload, before anything else loads")
 	var splash: String = ProjectSettings.get_setting("application/boot_splash/image")
 	var layer := Transition.cover(true)
 	add_child(layer)
