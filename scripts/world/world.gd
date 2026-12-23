@@ -110,6 +110,7 @@ var colony := Colony.new()
 var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
 var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
+var poi := Poi.new()  # wrecks, ruins and the grotto (saved as the seen and opened flags)
 var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
@@ -151,7 +152,7 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
 	# one at a time, so a loading screen gets a frame between them (and after the tile layers above)
-	for part: Callable in [forage.setup, finds.setup, forestry.setup, fauna.setup]:
+	for part: Callable in [forage.setup, finds.setup, poi.setup, forestry.setup, fauna.setup]:
 		if frames != null:
 			await frames.process_frame
 		part.call(self)
@@ -277,6 +278,7 @@ func deposit_under(cell: Vector2i) -> Dictionary:
 func cell_state(cell: Vector2i) -> Dictionary:
 	return {"deposit": deposit_under(cell), "sapling": forestry.saplings.get(cell), "stump": forestry.stumps.get(cell),
 		"planted": forestry.planted.has(cell), "regrow_at": forage.regrow_at(cell), "found": finds.is_collected(cell),
+		"poi_seen": poi.is_seen(cell), "poi_opened": poi.is_opened(cell),
 		"crater": craters.get(cell)}
 
 
@@ -285,6 +287,7 @@ func mirror_cell(cell: Vector2i, state: Dictionary) -> void:
 	forestry.mirror_cell(cell, state.sapling, state.stump, state.planted)
 	forage.mirror_cell(cell, state.regrow_at)
 	finds.mirror_cell(cell, state.found)
+	poi.mirror_cell(cell, state.poi_seen, state.poi_opened)
 	if state.crater != null and not craters.has(cell):
 		craters[cell] = state.crater
 		craters_changed.emit()
@@ -349,6 +352,7 @@ func _process(delta: float) -> void:
 	sky_drops.update(delta)
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
+		_see_sites()
 		colony.update()
 		forage.update()
 		forestry.update(GameClock.scaled(delta))
@@ -477,6 +481,13 @@ func collect_find(cell: Vector2i) -> String:
 	return kind
 
 
+func _see_sites() -> void:
+	var cells: Array[Vector2i] = []
+	for p: Node2D in get_tree().get_nodes_in_group("players"):
+		cells.append(cell_of(p.global_position))
+	poi.see(cells)
+
+
 ## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power,
 ## the settlers, changed deposits, loose pickups and the colony log. Zones and logistics jobs are rebuilt from the
 ## seed and the buildings, not saved.
@@ -497,7 +508,7 @@ func snapshot() -> Dictionary:
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 
 
@@ -631,7 +642,7 @@ func _restore_craters(list: Array) -> void:
 
 func _meteor_fits(c: Vector2i) -> bool:
 	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c) \
-		and not forestry.saplings.has(c) and not sky_drops.drops.has(c)
+		and not poi.spots.has(c) and not forestry.saplings.has(c) and not sky_drops.drops.has(c)
 
 
 ## Puts one meteor deposit on `c` (a big, rare one) and tells the views.
@@ -722,6 +733,7 @@ func restore(d: Dictionary) -> void:
 	_restore_craters(d.get("weather", {}).get("craters", []))
 	forage.from_save(d.get("forage", []))  # older saves have none: all plants are fresh
 	finds.from_save(d.get("finds", []))  # older saves have none: every find is still hidden
+	poi.from_save(d.get("poi", {}))  # older saves have none: no site seen or opened
 	forestry.from_save(d.get("forestry", {}))
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
@@ -827,6 +839,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 			return "Something is already here"
 		if fauna.animal_at(c) != null:
 			return "An animal is standing there"
+		if poi.spots.has(c):
+			return "Something old lies here"
 		if forestry.saplings.has(c):
 			return "A sapling grows there"
 		if sky_drops.blocks(c):
@@ -874,6 +888,8 @@ func upgrade_error(b: Building) -> String:
 			return "Something is already here"
 		if gen.deposits.has(c):
 			return "Clear the deposit first"
+		if poi.spots.has(c):
+			return "Something old lies here"
 		if forestry.saplings.has(c):
 			return "A sapling grows there"
 		if sky_drops.blocks(c):

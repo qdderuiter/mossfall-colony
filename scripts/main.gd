@@ -28,6 +28,7 @@ var meadow: MeadowScatter
 var footprints: FootprintView
 var forage_view: ForageView
 var finds_view: FindsView
+var poi_view: PoiView
 var sky_drops_view: SkyDropsView
 var forestry_view: ForestryView
 var fauna_view: FaunaView
@@ -116,6 +117,9 @@ func _ready() -> void:
 	finds_view = FindsView.new()
 	add_child(finds_view)
 	finds_view.setup(world, world.terrain_view)
+	poi_view = PoiView.new()
+	add_child(poi_view)
+	poi_view.setup(world, world.terrain_view)
 	sky_drops_view = SkyDropsView.new()
 	add_child(sky_drops_view)
 	sky_drops_view.setup(world, world.terrain_view)

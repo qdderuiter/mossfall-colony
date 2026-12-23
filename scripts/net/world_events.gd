@@ -149,7 +149,7 @@ func sky(rows: Array, opened: Array[Vector2i]) -> void:
 ## The signals that carry one cell: whatever they name has changed.
 func _cell_signals(world: World) -> Array[Signal]:
 	return [world.deposit_depleted, world.deposit_restored, world.meteor_landed, world.forestry.changed,
-		world.forage.changed, world.finds.changed]
+		world.forage.changed, world.finds.changed, world.poi.changed]
 
 
 func _listen(world: World) -> void:

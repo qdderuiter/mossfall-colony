@@ -33,6 +33,7 @@ const SAVE := {
 			"sky_drops?": [[NUMBER, NUMBER, TEXT, NUMBER, NUMBER]], "sky_fallen?": {}},
 		"forage?": [TIMED_CELL],
 		"finds?": [CELL],
+		"poi?": {"seen?": [CELL], "opened?": [CELL]},
 		"forestry?": {"trees?": [[NUMBER, NUMBER, TEXT, NUMBER]], "saplings?": [TIMED_CELL], "stumps?": [TIMED_CELL]},
 		"fauna?": [{"home?": CELL}],
 		"daily?": {"tasks?": [{"day": NUMBER, "id": TEXT, "count": NUMBER, "progress": NUMBER, "claimed": FLAG}]},

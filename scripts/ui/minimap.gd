@@ -29,6 +29,8 @@ const POD_COLOR := Color(1.0, 0.44, 0.18)
 const SKY_CRATE_COLOR := Color(1.0, 0.62, 0.28)
 const SKY_STAR_COLOR := Color(1.0, 0.95, 0.62)
 const SKY_PULSE_SECONDS := 1.2  # the ring round a sky marker widens and fades this often
+const SITE_COLOR := Color(0.78, 0.56, 1.0)  # an unopened point of interest
+const SITE_OPENED_COLOR := Color(0.58, 0.58, 0.66)
 const PLAYER_COLOR := Color(0.96, 0.99, 1.0)
 const PLAYER_RING := Color(0.08, 0.16, 0.24)
 const DEFAULT_PIN_COLOR := Color(0.36, 0.88, 1.0)
@@ -165,6 +167,7 @@ func marker_counts() -> Dictionary:
 		"buildings": buildings,
 		"pins": pins.size(),
 		"sky_drops": world.sky_drops.drops.size() if world != null else 0,
+		"sites": world.poi.mapped_cells().size() if world != null else 0,
 		"storage_full": storage_full,
 		"storage_nearly_full": storage_nearly_full,
 	}
@@ -187,6 +190,14 @@ static func draw_storage_badge(canvas: CanvasItem, pt: Vector2, state: Building.
 		canvas.draw_colored_polygon(tri, STORAGE_NEARLY_FULL_COLOR)
 		tri.append(tri[0])
 		canvas.draw_polyline(tri, PLAYER_RING, 1.0)
+
+
+## Marker of a seen point of interest, for Minimap and WorldMap: a ringed square, greyed once opened.
+static func draw_site_marker(canvas: CanvasItem, pt: Vector2, opened: bool, r: float) -> void:
+	var square := Rect2(pt - Vector2.ONE * r, Vector2.ONE * r * 2.0)
+	canvas.draw_rect(square.grow(1.0), PLAYER_RING, true)
+	canvas.draw_rect(square, SITE_OPENED_COLOR if opened else SITE_COLOR, true)
+	canvas.draw_rect(square.grow(-r * 0.6), PLAYER_RING, true)
 
 
 ## Marker of something that fell from the sky, for Minimap and WorldMap: a parachute crate or a four-pointed star,
@@ -239,6 +250,8 @@ func _draw() -> void:
 			draw_storage_badge(self, pt, Building.State.STORAGE_NEARLY_FULL, 3.2)
 		for pt: Vector2 in full_pts:
 			draw_storage_badge(self, pt, Building.State.STORAGE_FULL, 3.6)
+		for cell: Vector2i in world.poi.mapped_cells():
+			draw_site_marker(self, cell_to_local(cell), world.poi.is_opened(cell), 3.2)
 		for cell: Vector2i in world.sky_drops.drops:
 			var kind: String = world.sky_drops.drops[cell].kind
 			draw_sky_marker(self, cell_to_local(cell), kind, 5.0 if kind == SkyEvents.CRATE else 3.6)
