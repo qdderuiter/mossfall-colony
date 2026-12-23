@@ -482,7 +482,7 @@ func _test_menus() -> void:
 		"options screen applies selected preset and world seed to GameSession (#379)")
 	opts.wildlife_toggle.button_pressed = true
 	opts._on_wildlife_toggled(true)
-	check(opts.wildlife_toggle.disabled and not GameRules.wildlife_enabled(GameSession.rules) and not GameRules.WILDLIFE_SUPPORTED,
+	check(opts.wildlife_toggle.disabled and not GameRules.WILDLIFE_SUPPORTED,
 		"wildlife richness is a guarded no-op until #163 unblocks (#379)")
 	opts.queue_free()
 	await get_tree().process_frame

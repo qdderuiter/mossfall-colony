@@ -206,15 +206,19 @@ func _on_made(item: String, n: int) -> void:
 		return
 	# "Made N in one day": the best total over a sliding game day (counted by `Stats`), kept as the goal's counter.
 	var total := world.stats.made_within(item, GameClock.DAY_LENGTH) if world.stats != null else 0
+	var rose := false
 	for g in Goals.GOALS:
-		if not done.has(g.id) and g.check.kind == "daily" and g.check.item == item:
-			progress[g.id] = maxi(int(progress.get(g.id, 0)), total)
+		if not done.has(g.id) and g.check.kind == "daily" and g.check.item == item and total > int(progress.get(g.id, 0)):
+			progress[g.id] = total
+			rose = true
 	for m: Dictionary in Medals.MEDALS:
 		var id: String = str(m.id)
 		var c: Dictionary = m.check
-		if not medals_done.has(id) and str(c.kind) == "daily" and str(c.get("item", "")) == item:
-			medal_progress[id] = maxi(int(medal_progress.get(id, 0)), total)
-	refresh()
+		if not medals_done.has(id) and str(c.kind) == "daily" and str(c.get("item", "")) == item and total > int(medal_progress.get(id, 0)):
+			medal_progress[id] = total
+			rose = true
+	if rose:  # _count_where has just refreshed for everything else
+		refresh()
 
 
 func _on_building_changed(_b: Building) -> void:
@@ -310,12 +314,15 @@ func _stored(item: String) -> int:
 
 
 func _built(ids: Array) -> int:
-	var n := 0
 	if world == null:
 		return 0
+	var standing := {}  # building id -> how many; a big colony has hundreds of buildings but few kinds
 	for b: Building in world.buildings.values():
-		if ids.any(func(id: String) -> bool: return Buildings.counts_as(b.id, id)):
-			n += 1
+		standing[b.id] = int(standing.get(b.id, 0)) + 1
+	var n := 0
+	for built_id: String in standing:
+		if ids.any(func(id: String) -> bool: return Buildings.counts_as(built_id, id)):
+			n += int(standing[built_id])
 	return n
 
 

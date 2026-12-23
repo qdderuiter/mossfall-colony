@@ -58,19 +58,6 @@ static func is_paint_material(mat: Material) -> bool:
 	return mat is StandardMaterial3D and (mat as StandardMaterial3D).resource_name.begins_with(PAINT_PREFIX)
 
 
-## Recolours only `paint_` materials inside a flat list; leaves every other material untouched.
-## Returns the number of materials changed.
-static func recolor_material_list(materials: Array, color: Color) -> int:
-	var changed := 0
-	for item: Variant in materials:
-		var mat := item as StandardMaterial3D
-		if mat == null or not is_paint_material(mat):
-			continue
-		mat.albedo_color = color
-		changed += 1
-	return changed
-
-
 ## Applies `color` to every `paint_` surface in `n` via per-instance overrides so buildings stay independent.
 ## Returns the number of surfaces recoloured.
 static func paint_materials(n: Node, color: Color) -> int:

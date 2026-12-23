@@ -13,7 +13,8 @@ func run() -> bool:
 func _test_catalog() -> void:
 	print("Medals: catalog (#246)")
 	check(Medals.MEDALS.size() == 33, "33 medals are defined (%d)" % Medals.MEDALS.size())
-	check(Medals.hidden_count() == 13, "13 medals are hidden (%d)" % Medals.hidden_count())
+	var hidden := Medals.MEDALS.filter(Medals.is_hidden).size()
+	check(hidden == 13, "13 medals are hidden (%d)" % hidden)
 	var seen := {}
 	var valid := true
 	var made_items := {}
@@ -98,11 +99,9 @@ func _test_hidden_and_shelf_layout() -> void:
 
 	var hidden_m := Medals.row("aurora_gazer")
 	check(Medals.display_name(hidden_m, false) == ""
-		and Medals.display_text(hidden_m, false) == ""
 		and Medals.tooltip_for(hidden_m, false) == "",
 		"hidden unearned medal exposes no text")
 	check(Medals.display_name(hidden_m, true) == "Aurora gazer"
-		and Medals.display_text(hidden_m, true) != ""
 		and Medals.tooltip_for(hidden_m, true) != "",
 		"hidden medal reveals its text once earned")
 

@@ -163,6 +163,7 @@ var _buildings := {}  # Building -> Node3D
 var _glows := {}  # Building -> Array of {mat, base, name, cur, target, span, last}: emit_* materials this building drives
 var _spinners := {}  # Building -> Array of {node, name, cur, rate}: anim_* nodes this building turns
 var _steams := {}  # Smelter -> Array[Dictionary]: pooled puff states (<= STEAM_MAX_PER_MACHINE each)
+var _mailboxes: Array[Building] = []  # their flag shows unread mail
 var _steam_mmi: MultiMeshInstance3D = null
 var _steam_mm: MultiMesh = null
 var _settlers := {}  # Settler -> {model, anim}
@@ -797,6 +798,7 @@ func _on_building_placed(b: Building) -> void:
 	if b.id == "crash_pod":
 		_place_colony_banner(b)
 	if b is Mailbox:
+		_mailboxes.append(b)
 		(b as Mailbox).sync_flag(m)
 	_register_building_lod(b, model, m)
 
@@ -938,8 +940,8 @@ func _collect_effects(b: Building, m: Node3D) -> void:
 
 
 func _update_effects(delta: float) -> void:
-	for b: Building in _buildings:
-		if is_instance_valid(b) and b is Mailbox:
+	for b: Building in _mailboxes:
+		if is_instance_valid(b):
 			(b as Mailbox).sync_flag(_buildings[b] as Node3D)
 	var dt := GameClock.scaled(delta)
 	var lamp_boost := 1.0 + FOG_LAMP_BOOST * Weather.intensity_now("fog")
@@ -1033,6 +1035,8 @@ func _update_steam(dt: float) -> void:
 	_ensure_steam_pool()
 	var used := 0
 	for b: Building in _steams.keys():
+		if used >= STEAM_POOL_MAX:  # nothing left to draw the other machines' puffs with
+			break
 		if not is_instance_valid(b) or not _buildings.has(b):
 			_steams.erase(b)
 			continue
@@ -1092,6 +1096,7 @@ func _on_building_removed(b: Building) -> void:
 	_glows.erase(b)
 	_spinners.erase(b)
 	_steams.erase(b)
+	_mailboxes.erase(b)
 	_building_lods.erase(b)
 	refresh_prop(b.cell)
 	if _rings.has(b):

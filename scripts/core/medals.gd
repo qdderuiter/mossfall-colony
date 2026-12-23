@@ -93,14 +93,6 @@ static func is_hidden(m: Dictionary) -> bool:
 	return bool(m.get("hidden", false))
 
 
-static func hidden_count() -> int:
-	var n := 0
-	for m: Dictionary in MEDALS:
-		if is_hidden(m):
-			n += 1
-	return n
-
-
 ## How many units this medal requires (defaults to 1).
 static func count_of(m: Dictionary) -> int:
 	var c: Dictionary = m.check
@@ -112,13 +104,6 @@ static func display_name(m: Dictionary, earned: bool) -> String:
 	if is_hidden(m) and not earned:
 		return ""
 	return str(m.name)
-
-
-## Description safe for UI display; hidden unearned medals expose no text.
-static func display_text(m: Dictionary, earned: bool) -> String:
-	if is_hidden(m) and not earned:
-		return ""
-	return str(m.text)
 
 
 ## Tooltip text safe for UI display; "" when hidden and unearned.

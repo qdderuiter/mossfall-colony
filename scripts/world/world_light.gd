@@ -4,10 +4,7 @@ extends Node3D
 ## of the 3D world. `set_daylight()` follows the game clock: 0 is night, 1 is full day. The sun
 ## keeps one direction for now; a rotating sun is phase G.
 ## Grade data lives in res://resources/grades/*.tres (Environment resources). Tune each
-## resource's ambient_light_color tint and tonemap_exposure in the inspector. Call
-## blend_grades(from_grade, to_grade, weight) with a 0..1 weight; it returns a new
-## Environment containing the interpolated tint and exposure. Blend a time grade with
-## a weather tint using the weather strength. This does not change the live environment.
+## resource's ambient_light_color tint and tonemap_exposure in the inspector.
 
 const SUN_YAW := -135.0  # light travels toward the lower right of the screen
 const SUN_PITCH_DAY := -52.0
@@ -97,13 +94,7 @@ var _sky_haze_color := Color.WHITE
 var _sky_haze_strength := -1.0
 
 
-## Interpolates grade data without mutating either shared resource.
-static func blend_grades(from_grade: Environment, to_grade: Environment, weight: float) -> Environment:
-	var result := Environment.new()
-	_apply_grade(result, from_grade, to_grade, weight)
-	return result
-
-
+## Writes the tint and exposure between two grades (weight 0..1) to `result`; neither shared resource changes.
 static func _apply_grade(result: Environment, from_grade: Environment, to_grade: Environment, weight: float) -> void:
 	var blend := clampf(weight, 0.0, 1.0)
 	result.ambient_light_color = from_grade.ambient_light_color.lerp(to_grade.ambient_light_color, blend)
