@@ -21,6 +21,7 @@ const POD_ID := "crash_pod"
 
 var main: Node  # main.gd: world, hud, views, camera, pause_menu, spawn_player
 var same_screen := false  # the run was opened from Multiplayer, Same screen; set by main before `setup`
+var aside_note := ""  # says where player 2 of this run's save is, "" when nobody was set aside
 var overlay: CoopOverlay
 var devices := {}  # player index -> Array[String] of InputSetup device ids, for players in the run or choosing
 var pads: Array[int] = []  # connected gamepads, as far as this node has heard
@@ -146,7 +147,8 @@ func set_aside_player_2() -> void:
 	if same_screen or main.seat != 0 or second == null:  # with a seat this is a run joined online, whose players are all there
 		return
 	leave(LOCAL_PLAYERS, true)
-	main.hud.show_message("%s is waiting: open this colony from Multiplayer, Same screen to play together" % second.colonist_name, ASIDE_TOAST_SECONDS)
+	aside_note = "%s is waiting: open this colony from Multiplayer, Same screen to play together" % second.colonist_name
+	main.hud.show_message(aside_note, ASIDE_TOAST_SECONDS)
 
 
 ## Starts a join from `device`: a returning player comes straight back, a new one picks a colonist first.

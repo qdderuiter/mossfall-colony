@@ -283,13 +283,15 @@ func _show_loaded(share: float) -> void:
 ## Lets another player join this run, and says on screen whether that worked. Tests pass a free port on loopback.
 func _open_to_network(port := NetSession.DEFAULT_PORT, bind_ip := "*") -> void:
 	var session := NetSession.of(get_tree())
+	var text := "Could not open port %d, so nobody can join this run" % port
 	if session.host_run(self, port, bind_ip) == OK:
 		# A loaded save may already hold a local player 2; a friend would then be refused as full.
 		var note := "The colony is full, so a friend can't join" if coop.free_index() == 0 \
 				else "A friend can join from Multiplayer"
-		hud.show_message("Hosting on port %d. %s" % [session.bound_port(), note], HOST_TOAST_SECONDS)
-	else:
-		hud.show_message("Could not open port %d, so nobody can join this run" % port, HOST_TOAST_SECONDS)
+		text = "Hosting on port %d. %s" % [session.bound_port(), note]
+	if coop.aside_note != "":  # there is one toast, and this one replaces it
+		text += "\n" + coop.aside_note
+	hud.show_message(text, HOST_TOAST_SECONDS)
 
 
 ## Player 1 (chosen on the character select screen) or every player in the save. Returns the first one on this screen.

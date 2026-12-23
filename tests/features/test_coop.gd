@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 
 const PAD := 1  # a synthetic gamepad no player holds (headless runs have no real pads)
 const SPARE_PAD := 2  # another one
+const LOOPBACK := "127.0.0.1"
 const FRIEND_PEER := 7  # a network peer id
 const SAVE_SLOT := 2
 const HOLD_FRAMES := 6  # physics frames a movement key is held: about 0.1 s, a few cells at most
@@ -316,11 +317,13 @@ func _test_two_player_save_alone() -> void:
 	_clear_test_saves()
 
 
-## Someone who joins online while player 2 is set aside gets a colonist of their own.
+## Host saved with a two-player save: the host reads that player 2 waits, and someone who joins online gets a colonist
+## of their own.
 func _test_online_friend_leaves_player_2_alone() -> void:
 	var main := await _fresh_shared_run()
 	GameClock.set_speed_index(1)
 	var p2 := await _join_with_keys(main)
+	p2.colonist_name = "Kael"
 	p2.inventory.add("glass", STOCK)
 	var save: Dictionary = main.save_data()
 	main.queue_free()
@@ -328,6 +331,11 @@ func _test_online_friend_leaves_player_2_alone() -> void:
 
 	GameSession.pending_load = save
 	var hosted := await _fresh_run()
+	hosted._open_to_network(0, LOOPBACK)
+	var told: String = hosted.hud.message_toast()
+	check(told.begins_with("Hosting on port") and told.contains("Kael is waiting"),
+		"hosting a two-player save says both that it is open and that player 2 waits (%s)" % told.replace("\n", " | "))
+	NetSession.of(get_tree()).close()
 	var coop: Coop = hosted.coop
 	var friend := coop.player(coop.join_remote(FRIEND_PEER, "friend"))
 	var kept: Dictionary = coop.left_to_save()
