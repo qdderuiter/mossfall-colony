@@ -5,6 +5,9 @@ extends Node
 ##   godot --headless --path . res://tests/perf_report.tscn -- seed=42 [out=/tmp/perf.json] [colony=1]
 ## hart=1 stands the player beside a Luminant Hart; harts=0 removes every animal (for with/without frame times).
 ## running=N places N running smelters beside the pod. meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
+## res=1920x1080 (or res=full) applies the preset in that window with V-sync off; without it preset= applies the settings defaults,
+## fullscreen and V-sync on. base=500 settlers=30 builds a large base of that many buildings and residents (#283).
+## elapsed=<game seconds> sets the time of day.
 ## colony=1 builds the reference colony. stress=1 does too and adds STRESS_COUNT trees and rocks round the player. For frame and load
 ## times pass --resolution 1920x1080 --disable-vsync and frames=600; the run waits WARMUP_FRAMES before sampling.
 ## render_gpu_ms_avg close to frame_ms_avg means the GPU sets the frame rate; compare script cost with --headless --fixed-fps 60 then.
@@ -46,6 +49,11 @@ const SCREENSHOT_TOOL := preload("res://tests/screenshot.gd")
 const PLACE_IDS: Array[String] = ["smelter", "drill", "fabricator", "silo"]  # the machines #616 times
 const PLACE_TAIL_FRAMES := 2  # frames after a placement that also count, so work deferred to them is timed too
 const PLACE_SEARCH := 40  # cells round the crash pod searched for free spots
+const BASE_CYCLE: Array[String] = ["smelter", "smelter", "solar", "crate"]  # base=N repeats this mix of machines, power and storage
+const BASE_SPACING := 3  # cells between base=N buildings, so a 2x2 smelter keeps a walkway
+const BASE_MAX_RINGS := 40  # rings of BASE_SPACING cells round the crash pod; 40 reaches the island's edge
+const BASE_HABITATS := 8  # homes the base=N settlers are split over
+const STAGGER_STEP := 0.618034  # golden ratio fraction: spreads batch start points evenly over a recipe
 
 var args := {}
 var _far_scenes: Array[PackedScene] = []  # Hold the temporary cache entries until the report finishes.
@@ -57,6 +65,8 @@ func _ready() -> void:
 		var kv := a.split("=")
 		if kv.size() == 2:
 			args[kv[0]] = kv[1]
+	if args.has("res"):
+		_use_window(String(args.res))
 	if args.has("preset") and GameSettings.GRAPHICS_PRESETS.has(String(args.preset)):
 		GameSettings.apply_graphics_preset(String(args.preset), true, false)
 	if args.get("far") == "1":
@@ -70,6 +80,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var load_ms := Time.get_ticks_msec()  # engine start to the first frame of a playable run
 	var batch := {}
+	if args.has("elapsed"):
+		GameClock.elapsed = float(args.elapsed)
 	if args.get("hart") == "1":
 		var p: Player = main.get_node("Logic/Objects/Player1")
 		p.global_position = main.world.fauna.position_of(main.world.fauna.animals[0]) + Vector2.LEFT * World.TILE * 3.0
@@ -86,6 +98,8 @@ func _ready() -> void:
 		SCREENSHOT_TOOL.place_running_machines(main.world, int(args.running))
 	if stress:
 		_add_stress(main)
+	if args.has("base"):
+		_add_large_base(main.world, int(args.base), int(args.get("settlers", "0")))
 	main.meadow.finish_pending()  # the staged colony's soil and cover, so the sampled frames are steady ones
 	for i in WARMUP_FRAMES:
 		await get_tree().process_frame
@@ -111,10 +125,19 @@ func _ready() -> void:
 		report["place_ms"] = await time_placing(main, int(args.place))
 	times.sort()
 	report["frame_ms_p95"] = times[ceili(frames * FRAME_PERCENTILE) - 1]  # nearest-rank percentile
+	report["frame_ms_p50"] = times[frames / 2]
+	report["frame_ms_p99"] = times[ceili(frames * 0.99) - 1]
+	report["frame_ms_max"] = times[frames - 1]
 	report["render_cpu_ms_avg"] = render_cpu / frames
 	report["render_gpu_ms_avg"] = render_gpu / frames
 	report["load_ms"] = load_ms
 	report["window"] = str(get_viewport().get_visible_rect().size)
+	report["window_px"] = str(DisplayServer.window_get_size())  # physical pixels; "window" is in UI units
+	report["vsync_mode"] = DisplayServer.window_get_vsync_mode()  # 0 is off
+	report["screen_refresh_hz"] = DisplayServer.screen_get_refresh_rate()
+	report["render_scale"] = get_viewport().scaling_3d_scale
+	report["preset"] = String(args.get("preset", ""))
+	report["settlers"] = main.world.colony.settlers.size()
 	if not batch.is_empty():
 		report["meadow_batch"] = batch
 	if args.has("shot"):
@@ -126,6 +149,50 @@ func _ready() -> void:
 		var f := FileAccess.open(args.out, FileAccess.WRITE)
 		f.store_string(text)
 	get_tree().quit()
+
+
+## Sets the window the next preset is applied in: windowed at `res` ("1920x1080") or fullscreen ("full"), V-sync off.
+static func _use_window(res: String) -> void:
+	GameSettings.path = "user://perf_settings.cfg"  # never touch the real user://settings.cfg
+	GameSettings.vsync = false
+	GameSettings.fullscreen = res == "full"
+	if res != "full":
+		GameSettings.resolution = Vector2i(int(res.get_slice("x", 0)), int(res.get_slice("x", 1)))
+
+
+## Fills rings round the crash pod with running machines until the world holds `total` buildings, then moves
+## `settlers` residents into the first BASE_HABITATS of them.
+static func _add_large_base(world: World, total: int, settlers: int) -> void:
+	world.note_item("frame")
+	world.power.legacy_shared_grid = true  # one shared grid, so the machines need no cables
+	world.power.ratio = 1.0
+	var homes: Array[Habitat] = []
+	for r in range(1, BASE_MAX_RINGS):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r or world.buildings.size() >= total:
+					continue
+				var cell := world.gen.spawn_cell + Vector2i(dx, dy) * BASE_SPACING
+				var is_home := homes.size() < BASE_HABITATS and settlers > 0
+				var id: String = "habitat" if is_home else BASE_CYCLE[world.buildings.size() % BASE_CYCLE.size()]
+				if world.placement_error(id, cell) != "":
+					continue
+				var placed := world.place_building(id, cell)
+				if is_home:
+					var home := placed as Habitat
+					home.pantry = Habitat.PANTRY_MAX
+					homes.append(home)
+				elif id == "smelter":
+					var machine := placed as Machine
+					var recipe: String = SCREENSHOT_TOOL.RUNNING_RECIPES[dx & 3]
+					machine.set_recipe(recipe)
+					for item: String in Recipes.RECIPES[recipe]["in"]:
+						machine.deliver(item, machine.input_cap(item))
+					# spread the batches, as in play: machines finishing on one frame stall it (see docs/engine-report.md)
+					machine.progress = fposmod(world.buildings.size() * STAGGER_STEP, 1.0) * float(Recipes.RECIPES[recipe].time)
+	for i in settlers:
+		if not homes.is_empty():
+			world.colony.spawn_settler(homes[i % homes.size()])
 
 
 ## Has player 1 place each of PLACE_IDS `count` times, paid from its own inventory, and times each placement frame:

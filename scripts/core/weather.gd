@@ -444,10 +444,12 @@ static func dialog_events(seed_value: int, abs_hour: float) -> Array[Dictionary]
 		for id: String in EVENTS:
 			if not is_on_day(seed_value, id, d):
 				continue
-			var row := row_of(id)
 			var s := start_hour(id, d)
-			var warn_h := float(row.get("warn", 0.0))
-			var dur_h := float(row.get("hours", 0.0))
+			var warn_h := float(EVENTS[id].get("warn", 0.0))
+			var dur_h := float(EVENTS[id].get("hours", 0.0))
+			if abs_hour < s - warn_h or abs_hour >= s + dur_h:
+				continue
+			var row := row_of(id)
 			var icon := "☀" if id == "clear_spell" else ("☁" if id == "fog" or id == "rain" else ("✦" if id == "meteor_shower" or id == "aurora" else ("❀" if id == "jungle_bloom" else "▲")))
 			icon = str(row.get("icon", icon))
 			var col := Color(0.96, 0.72, 0.24) if not bool(row.get("good", false)) else Color(0.42, 0.88, 0.82)

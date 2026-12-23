@@ -681,11 +681,6 @@ func can_afford(id: String, inv: Inventory, sources: Array[Inventory] = []) -> b
 	return missing_text(id, inv, sources) == ""
 
 
-func pay(id: String, inv: Inventory) -> void:
-	for item in def(id).cost:
-		inv.remove(item, def(id).cost[item])
-
-
 ## The `upgrade` row of a building ({"to": id, "cost": {...}}), {} when it cannot grow.
 func upgrade_of(id: String) -> Dictionary:
 	return def(id).get("upgrade", {})

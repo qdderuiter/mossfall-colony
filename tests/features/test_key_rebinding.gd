@@ -39,12 +39,14 @@ func _test_key_rebinding() -> void:
 	check(every_action.size() == InputSetup.rebindable_actions().size() and stuck.is_empty(),
 		"every action in input_setup.gd can be rebound from the Controls tab (%d actions, stuck=%s)" % [every_action.size(), stuck])
 
+	var hint_before := InputSetup.with_keys("{build}")
 	(tab.key_buttons["p1_build"] as Button).pressed.emit()
 	_press(KEY_Z)  # toggle_zones holds Z
 	var warned := tab.swap_button.visible and "already used by Zones" in tab.prompt.text and _has_key("p1_build", KEY_B)
 	tab.swap_button.pressed.emit()
 	check(warned and _has_key("p1_build", KEY_Z) and _has_key("toggle_zones", KEY_B) and not _has_key("toggle_zones", KEY_Z),
 		"a key already in use warns, and SWAP trades the two keys")
+	check(hint_before == "B" and InputSetup.with_keys("{build}") == "Z", "hint texts name the new key right after a rebind")
 
 	(tab.key_buttons["hotbar_1"] as Button).pressed.emit()
 	_press(KEY_MASK_SHIFT | KEY_J)

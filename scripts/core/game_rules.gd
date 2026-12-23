@@ -134,13 +134,6 @@ static func normalize(raw: Dictionary) -> Dictionary:
 	return out
 
 
-## True when the wildlife toggle is active AND wildlife is supported (#163). Guarded no-op for now.
-static func wildlife_enabled(rules: Dictionary) -> bool:
-	if not WILDLIFE_SUPPORTED:
-		return false
-	return bool(rules.get("wildlife", true))
-
-
 ## True when the rules use Creative mode.
 static func is_creative(rules: Dictionary) -> bool:
 	return bool(rules.get("creative", false))

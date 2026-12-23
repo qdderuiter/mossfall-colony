@@ -27,7 +27,6 @@ const PAINT_SWATCH_SIZE := 20.0
 const PAINT_GAP := 6.0
 const PAINT_TOGGLE_W := 52.0  # compact Paint toggle chip when collapsed
 const PAINT_RESET_W := 54.0
-const MIN_W := 960.0  # kept for legacy info-line width checks (test_building.gd)
 const DOCK_MIN_W := 600.0  # minimum rendered dock width so the info strip reads cleanly
 const DOCK_H := PAD + INFO_H + SECTION_GAP + TAB_H + SECTION_GAP + (RESERVED_ROWS * CARD_H + (RESERVED_ROWS - 1) * GAP) + SECTION_GAP + PAINT_ROW_H + PAD
 const MAX_HOTKEYS := 9  # keys 1-9 pick the nth card in the open group
