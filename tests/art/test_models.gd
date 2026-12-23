@@ -319,6 +319,7 @@ func _test_models() -> void:
 		for a in Characters.ANIMATIONS:
 			check(ap.has_animation(a), "colonist animation: " + a)
 		_check_colonist_rig(colonist, ap)
+		_check_colonist_carry(ModelLoader.find_skeleton(colonist), ap)
 		_check_species(ap, habitat_slots)
 	_check_colonist_suit(colonist)
 	ModelLoader.tint_colonist(colonist, Color.WHITE, Color.WHITE)
@@ -463,7 +464,7 @@ func _check_species(reference: AnimationPlayer, habitat_slots: int) -> void:
 		var player := ModelLoader.find_animation_player(model)
 		check(player != null, id + " animation player")
 		if player != null:
-			for clip in Characters.ANIMATIONS:
+			for clip: String in ["idle", "walk"]:  # settlers never mine, so only the player's swing is kept up to date
 				check(player.has_animation(clip) and _same_motion(reference.get_animation(clip), player.get_animation(clip)),
 					id + " shares colonist " + clip + " tracks")
 			check(player.has_animation("sit") and _same_motion(reference.get_animation("sit"), player.get_animation("sit")),
@@ -476,11 +477,14 @@ func _check_species(reference: AnimationPlayer, habitat_slots: int) -> void:
 		check(sizes.orc.x > sizes.elf.x, "orc has a broader silhouette than the elf")
 
 
+## The player's fists turn on the pick, so its clips all carry glove tracks. The settlers' import drops theirs as still.
 func _same_motion(reference: Animation, clip: Animation) -> bool:
-	if not is_equal_approx(reference.length, clip.length) or reference.get_track_count() != clip.get_track_count():
+	if not is_equal_approx(reference.length, clip.length) or clip.get_track_count() > reference.get_track_count():
 		return false
 	for i in reference.get_track_count():
 		var track := clip.find_track(reference.track_get_path(i), reference.track_get_type(i))
+		if track < 0 and reference.track_get_path(i).get_concatenated_subnames().begins_with("anim_glove_"):
+			continue
 		if track < 0 or clip.track_get_key_count(track) != reference.track_get_key_count(i):
 			return false
 		for key in reference.track_get_key_count(i):
@@ -642,6 +646,26 @@ func _check_colonist_pick(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -
 	model.rotation.y = 0
 	for side in ["l", "r"]:
 		check(absf(_joint_position(rig, "socket_boot_" + side).y) < JOINT_TOLERANCE, "braced mining boot on ground " + side)
+
+
+## Issue #741: the player keeps the pick in both hands between swings.
+func _check_colonist_carry(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const GRIP_SPACING := 0.265  # metres between the two hands on the shaft
+	const TIP_CLEARANCE := 0.5  # metres above the ground, so the pick never drags
+	for clip in Characters.CARRY_ANIMATIONS:
+		check(ap.has_animation(clip) and ap.get_animation(clip).loop_mode == Animation.LOOP_LINEAR, "colonist loops " + clip)
+		if not ap.has_animation(clip):
+			continue
+		ap.play(clip)
+		var held := true
+		var clear := true
+		for frame in roundi(ap.current_animation_length * COLONIST_FPS):
+			ap.seek(float(frame) / COLONIST_FPS, true)
+			var spacing := _joint_position(rig, "socket_hand_tool").distance_to(_joint_position(rig, "anim_glove_l"))
+			held = held and absf(spacing - GRIP_SPACING) < JOINT_TOLERANCE
+			clear = clear and _joint_position(rig, "socket_pick_tip").y > TIP_CLEARANCE
+		check(held, "both hands stay on the pickaxe through " + clip)
+		check(clear, "the pick stays off the ground through " + clip)
 
 
 func _joint_position(rig: Skeleton3D, joint: String) -> Vector3:

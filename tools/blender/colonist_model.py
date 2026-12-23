@@ -1,14 +1,17 @@
 ﻿"""Original explorer suit and pickaxe. Reuse the sprite kit's shapes, then skin rigid panels."""
-from math import pi
+from math import cos, pi, radians, sin
 
 import bpy
 
 from building_models import Kit
 import colonist_sprites as shapes
 from colonist_motion import armature, SIDES, LEG, ARM, PELVIS, HEAD_DISTANCE, BLADE_ROOT, BLADE_SPAN, SWEEP
+from settler_forms import strand
 
 FRONT = (pi / 2, 0, 0)
 SIDE = (0, pi / 2, 0)
+HAFT = 0.033  # radius of the pick handle, which the closed gloves wrap
+FINGER = 0.0205
 
 
 class Suit:
@@ -102,15 +105,33 @@ def _arm(arm, sleeve, glove, side, m):
 	shapes.sphere("elbow", 0.091, m.cloth, arm, (0, 0, -ARM), seg=20)
 	shapes.capsule("gauntlet", 0.089, 0.137, m.shell, sleeve, (0, 0, -0.038), taper=1.09)
 	shapes.cyl("band", 0.101, 0.042, m.pipe, sleeve, (0, 0, -0.186))
-	shapes.cyl("cuff", 0.096, 0.047, m.rubber, sleeve, (0, 0, -0.241))
-	shapes.box("glove", (0.146, 0.177, 0.188), m.rubber, glove, round_=0.45)
-	shapes.box("knuckles", (0.056, 0.141, 0.105), m.trim, glove, (0.055*side, 0, 0.01))
-	shapes.sphere("thumb", 0.047, m.trim, glove, (-0.042*side, -0.064, 0.012), (1, 1, 1.5), seg=16)
+	shapes.cyl("cuff", 0.078, 0.04, m.rubber, sleeve, (0, 0, -0.221), r2=0.09)
+	# The wrist turns inside this ball, so a cocked fist leaves no gap below the cuff.
+	shapes.sphere("wrist", 0.066, m.rubber, sleeve, (0, 0, -0.245), seg=20)
+	_fist(glove, side, m)
+
+
+def _fist(glove, side, m):
+	"""A loosely closed hand around the glove's fore-aft axis, where the haft runs."""
+	shapes.sphere("heel", 0.068, m.rubber, glove, (0.012*side, 0, 0.083), (1.0, 1.08, 0.78), seg=20)
+	shapes.box("palm", (0.056, 0.158, 0.118), m.rubber, glove, (0.062*side, 0, 0.026), round_=0.45)
+	shapes.box("knuckles", (0.034, 0.142, 0.083), m.trim, glove, (0.086*side, 0, 0.022), round_=0.4)
+	curl = HAFT + FINGER - 0.001  # a hair into the haft: contact without a visible gap
+	for finger in range(4):
+		y = (finger - 1.5) * 0.0375
+		# From the knuckles, under the haft and up the palm side.
+		strand(glove, "finger", m.rubber, [
+			(side*curl*cos(radians(turn)), y, -curl*sin(radians(turn)), FINGER*size)
+			for turn, size in [(-28, 1), (5, 1.1), (35, 1), (65, 1), (95, 1.07), (125, 1), (155, 0.98), (185, 0.9), (208, 0.5)]])
+	strand(glove, "thumb", m.trim, [(-side*x, y, z, r) for x, y, z, r in [
+		(-0.012, -0.05, 0.072, 0.03), (0.035, -0.066, 0.063, 0.03), (0.07, -0.064, 0.036, 0.027),
+		(0.086, -0.05, 0.002, 0.025), (0.085, -0.036, -0.024, 0.021), (0.081, -0.031, -0.04, 0.008)]])
 
 
 def _pick(pick, m):
-	shapes.cyl("haft", 0.033, 1.0, m.grip, pick, (0, 0, 0.33), seg=16)
-	for z in (-0.15, 0.126, 0.41, 0.701):
+	shapes.cyl("haft", HAFT, 0.93, m.grip, pick, (0, 0, 0.365), seg=16)
+	shapes.cyl("pommel", 0.041, 0.028, m.trim, pick, (0, 0, -0.096), seg=16)
+	for z in (0.126, 0.41, 0.701):
 		shapes.cyl("binding", 0.041, 0.053, m.trim, pick, (0, 0, z), seg=16)
 	shapes.box("socket", (0.136, 0.159, 0.145), m.trim, pick, (0, 0, HEAD_DISTANCE))
 	for side in SIDES.values():
