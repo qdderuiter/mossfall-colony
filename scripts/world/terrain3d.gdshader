@@ -25,6 +25,8 @@ uniform vec3 season_tint = vec3(1.0);  // colour multiplier of the season, white
 uniform float wetness = 0.0;  // 0..1 rain on the ground, set by TerrainView.set_wetness
 uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;  // see MeadowDetail for its channels
 uniform float detail_cells = 4.0;  // cells one detail tile spans
+uniform sampler2D noise_tex : filter_linear, repeat_enable;  // hash() of the lattice points, baked by GroundNoise
+uniform float noise_size = 2048.0;  // lattice points per side of noise_tex
 const float DETAIL_WARP = 1.2;  // cells the tile is bent by, so the repeat does not show as a grid
 const float DETAIL_VALUE = 0.6;  // the detail texture's R 0..1 gives -30 % to +30 % brightness
 const float BLADE_ROUGHNESS = 0.1;  // lit tips are glossier than roots by up to this
@@ -77,6 +79,7 @@ const vec3 DEEP_WATER = vec3(0.04, 0.24, 0.45);
 const vec3 LAKE_TINT = vec3(0.20, 0.66, 0.62);
 const vec3 SUN_GLINT = vec3(1.0, 0.97, 0.86);
 
+// Keep in sync with GroundNoise, which bakes it.
 float hash(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.1030));
 	p += dot(p, p.yx + 33.33);
@@ -91,13 +94,37 @@ float vnoise(vec2 p) {
 			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+// vnoise() for a fraction of the cost: one filtered lookup blends the four baked corner values. It is exact to about
+// 1/256 and repeats outside the baked window, so these stay on vnoise(): the warp, which bends the grass texture and
+// would shift its blades, moving water, and grain too fine for the window.
+float noise_baked(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	return textureLod(noise_tex, (i + f * f * (3.0 - 2.0 * f) + 0.5) / noise_size, 0.0).r;
+}
+
+vec2 next_octave(vec2 p) {
+	return mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p * 2.03 + 17.1;
+}
+
 float fbm(vec2 p, int octaves) {
 	float v = 0.0;
 	float a = 0.5;
-	mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 	for (int i = 0; i < octaves; i++) {
 		v += a * vnoise(p);
-		p = r * p * 2.03 + 17.1;
+		p = next_octave(p);
+		a *= 0.5;
+	}
+	return v;
+}
+
+// fbm() on noise_baked(): the same value, see there for when to use it.
+float fbm_baked(vec2 p, int octaves) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < octaves; i++) {
+		v += a * noise_baked(p);
+		p = next_octave(p);
 		a *= 0.5;
 	}
 	return v;
@@ -105,8 +132,8 @@ float fbm(vec2 p, int octaves) {
 
 // `fields` holds the baked patch noise (detail A) for the sunny, shaded and olive colour fields.
 vec3 land_color(vec2 cell, vec4 lw, float wet, vec3 fields) {
-	float big = fbm(cell * 0.09, 4);
-	float mid = fbm(cell * 0.45 + 7.0, 4);
+	float big = fbm_baked(cell * 0.09, 4);
+	float mid = fbm_baked(cell * 0.45 + 7.0, 4);
 	// fine and brush-stroke grain for the other biomes and wet shores; plains take theirs from the detail texture
 	float fine = 0.5;
 	float grain = 0.0;
@@ -237,10 +264,10 @@ vec2 tufts(vec2 p, float seed) {
 // Painted tufts, blades and pebbles for every biome but the plains, where the detail texture (meadow_detail)
 // draws the breakup for far less per pixel. `other` is the non-meadow share, so the two cross-fade at borders.
 vec3 painted_detail(vec3 c, vec2 cell, vec4 lw, float grassy, float other) {
-	float patchy = smoothstep(0.25, 0.65, fbm(cell * 0.7 + 4.0, 3));
+	float patchy = smoothstep(0.25, 0.65, fbm_baked(cell * 0.7 + 4.0, 3));
 	vec2 t1 = tufts(cell * 3.2, 0.0);
 	vec2 t2 = tufts(cell * 5.5 + 0.37, 17.0);
-	float quiet = smoothstep(0.35, 0.6, fbm(cell * 0.09 + 203.0, 3));  // open patches with almost no texture
+	float quiet = smoothstep(0.35, 0.6, fbm_baked(cell * 0.09 + 203.0, 3));  // open patches with almost no texture
 	float lawn = grassy * (0.55 + 0.45 * patchy) * (0.25 + 0.75 * quiet) * other;
 	// the tuft dots stay faint: broad colour fields carry the look, not a repeating pattern
 	c *= 1.0 + (t1.x * 0.05 + t2.x * 0.03) * lawn;
@@ -259,8 +286,8 @@ vec3 painted_detail(vec3 c, vec2 cell, vec4 lw, float grassy, float other) {
 vec3 micro_detail(vec3 c, vec2 cell, vec4 lw, float wet) {
 	float grassy = (lw.r + lw.g * 0.8 + lw.b * 0.35) * (1.0 - wet);
 	// sun-dried and lush patches drift across the lawn
-	float dry = smoothstep(0.55, 0.8, fbm(cell * 0.33 + 21.0, 4));
-	float lush = smoothstep(0.6, 0.85, fbm(cell * 0.5 + 57.0, 3));
+	float dry = smoothstep(0.55, 0.8, fbm_baked(cell * 0.33 + 21.0, 4));
+	float lush = smoothstep(0.6, 0.85, fbm_baked(cell * 0.5 + 57.0, 3));
 	c = mix(c, c * vec3(1.08, 1.04, 0.84), dry * 0.3 * grassy);
 	c = mix(c, c * vec3(0.86, 0.96, 0.94), lush * 0.3 * grassy);
 	// soil grain everywhere, strongest on sand and highland rock
@@ -292,6 +319,9 @@ vec3 meadow_detail(vec3 c, vec4 detail, float dapple, float meadow) {
 // --- ground around deposits and trees: disturbed soil, rubble, contact shade -
 
 const vec3 SOIL = vec3(0.45, 0.36, 0.26);  // lighter than 2D: 3D light is darker on average
+// Radii from its centre at which a deposit stops changing the ground: the widest ragged edge (0.65 + 0.7 * 0.875, the
+// most fbm() gives with 3 octaves) times the 1.9 of the halo.
+const float DEPOSIT_REACH = 2.4;
 
 vec3 deposit_ground(vec3 col, vec2 cell, float light) {
 	vec2 ci = floor(cell);
@@ -311,8 +341,9 @@ vec3 deposit_ground(vec3 col, vec2 cell, float light) {
 			vec2 ctr = vec2(n) + vec2(0.5, 0.6);
 			vec2 rel = (cell - ctr) * vec2(1.0, 1.45);
 			float r = length(rel);
-			float wob = fbm(cell * 3.0 + vec2(float(n.x) * 3.1, float(n.y) * 1.7), 3);
 			float radius = rock ? 0.46 : (tree ? 0.36 : 0.3);
+			if (r > radius * DEPOSIT_REACH) continue;
+			float wob = fbm(cell * 3.0 + vec2(float(n.x) * 3.1, float(n.y) * 1.7), 3);
 			float edge = radius * (0.65 + 0.7 * wob);
 			// soil fades out into the grass instead of ending in a hard rim
 			float p = 1.0 - smoothstep(edge * 0.45, edge, r);
@@ -440,8 +471,8 @@ vec4 feather_jungle_edge(vec2 cell, vec2 wuv, vec4 lw) {
 		return lw;
 	}
 	float inv_map = 1.0 / map_cells;
-	vec2 jp_warp = (vec2(fbm(cell * 0.11 + 19.3, 3), fbm(cell * 0.11 + 57.1, 3)) - 0.5) * 4.6;
-	jp_warp += (vec2(fbm(cell * 0.36 + 73.1, 2), fbm(cell * 0.36 + 109.7, 2)) - 0.5) * 1.6;
+	vec2 jp_warp = (vec2(fbm_baked(cell * 0.11 + 19.3, 3), fbm_baked(cell * 0.11 + 57.1, 3)) - 0.5) * 4.6;
+	jp_warp += (vec2(fbm_baked(cell * 0.36 + 73.1, 2), fbm_baked(cell * 0.36 + 109.7, 2)) - 0.5) * 1.6;
 	vec2 base_uv = wuv + jp_warp * inv_map;
 	float sum_g = 0.0;
 	float sum_w = 0.0;
@@ -460,7 +491,7 @@ vec4 feather_jungle_edge(vec2 cell, vec2 wuv, vec4 lw) {
 		lw.r = jp - lw.g;
 		return lw;
 	}
-	float dapple = (fbm(cell * 0.26 + 29.0, 3) - 0.5) * 0.7 + (fbm(cell * 0.62 + 61.0, 3) - 0.5) * 0.3;
+	float dapple = (fbm_baked(cell * 0.26 + 29.0, 3) - 0.5) * 0.7 + (fbm_baked(cell * 0.62 + 61.0, 3) - 0.5) * 0.3;
 	float edge_band = 4.0 * j_raw * (1.0 - j_raw);
 	float j_soft = smoothstep(0.0, 1.0, clamp(j_raw + dapple * 0.52 * edge_band, 0.0, 1.0));
 	lw.g = jp * j_soft;
@@ -533,7 +564,7 @@ void fragment() {
 	float soaked = wetness * (1.0 - is_water) * (1.0 - lw.a);
 	float puddle = 0.0;
 	if (soaked > 0.0) {
-		puddle = soaked * smoothstep(PUDDLE_EDGE_LOW, PUDDLE_EDGE_HIGH, fbm(cell * PUDDLE_SCALE + 57.0, 3));  // 57: its own noise patch
+		puddle = soaked * smoothstep(PUDDLE_EDGE_LOW, PUDDLE_EDGE_HIGH, fbm_baked(cell * PUDDLE_SCALE + 57.0, 3));  // 57: its own noise patch
 	}
 	col *= 1.0 - SOAKED_DARKEN * soaked;
 	col = mix(col, col * PUDDLE_TINT, puddle);

@@ -107,6 +107,8 @@ func setup(gen: WorldGen) -> void:
 	material.set_shader_parameter("cell_m", Space.CELL_M)
 	material.set_shader_parameter("detail_tex", MeadowDetail.texture())
 	material.set_shader_parameter("detail_cells", MeadowDetail.TILE_CELLS)
+	material.set_shader_parameter("noise_tex", GroundNoise.texture())
+	material.set_shader_parameter("noise_size", float(GroundNoise.SIZE))
 	var n := gen.grid / CHUNK_CELLS
 	for cy in n:
 		for cx in n:
