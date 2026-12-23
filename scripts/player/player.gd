@@ -2021,8 +2021,9 @@ func _process_use(delta: float, frame: PlayerInput = null) -> void:
 	else:
 		var was_meteor := bool(deposit.get("meteor", false))
 		var was_crystal := String(deposit.get("type", "")) == "crystal"
+		var count := world.hit_yield(target_cell)
 		var dropped := world.hit_deposit(target_cell)
-		if dropped != "":
+		for i in count if dropped != "" else 0:
 			_spawn_pickup(dropped, world.center_of(target_cell))
 		if world.deposit_at(target_cell).is_empty():
 			if tree and world.forestry.roll_sapling():

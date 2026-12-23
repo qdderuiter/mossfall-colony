@@ -11,6 +11,8 @@ const ZOOM_MAX := GameSettings.CAMERA_ZOOM_MAX
 const ZOOM_STEP := 1.1  # multiplier per wheel notch
 const ZOOM_SMOOTH_TIME := 0.12  # seconds time constant for smooth zoom interpolation
 const MINE_ZOOM := 1.08  # extra zoom factor while mining
+const NUDGE_M := 0.07  # metres the view jumps towards a deposit when a hit lands, about 4 px at zoom 1.25
+const NUDGE_SECONDS := 0.16  # time the view takes to slide back
 const SIT_ZOOM := 1.1  # extra zoom factor while sitting on a bench or bonfire
 const FOLLOW_SPEED := 8.0
 const PITCH_DEG := 48.0
@@ -64,12 +66,28 @@ var _edge_move_timer := 0.0  # seconds player has been moving while edge-panned
 var players: Array[Player] = []
 ## The player the view can no longer fit (nudged back, shown with an edge arrow); null while everyone fits.
 var far_player: Player = null
+var _nudge_dir := Vector3.ZERO  # ground direction of the last mining nudge
+var _nudge_left := 0.0  # seconds until the view is back in place
 var photo_active := false
 var photo_yaw := 0.0
 var photo_pitch := PITCH_DEG
 var photo_roll := 0.0
 var photo_zoom := 1.25
 var photo_focus := Vector3.ZERO
+
+
+## A mining hit landed in the logic direction `towards`: the view jumps slightly that way and slides back.
+func nudge(towards: Vector2) -> void:
+	if not GameSettings.camera_nudge:
+		return
+	_nudge_dir = Vector3(towards.x, 0.0, towards.y).normalized()
+	_nudge_left = NUDGE_SECONDS
+
+
+## How far the nudge moves the view right now (metres).
+func nudge_offset() -> Vector3:
+	var left := _nudge_left / NUDGE_SECONDS
+	return _nudge_dir * NUDGE_M * left * left  # squared: fast at first, then settling
 
 
 func _ready() -> void:
@@ -299,6 +317,7 @@ func _process(delta: float) -> void:
 	var factor := MINE_ZOOM if player != null and player.is_swinging() else (SIT_ZOOM if player != null and player.is_sitting() else 1.0)
 	var want := base_zoom * factor / clampf(need, 1.0, COOP_ZOOM_OUT)
 	zoom = lerpf(zoom, want, 1.0 - exp(-delta / ZOOM_SMOOTH_TIME))
+	_nudge_left = maxf(_nudge_left - delta, 0.0)
 	_focus = _focus.lerp(_target(), 1.0 - exp(-FOLLOW_SPEED * delta))
 	_apply()
 
@@ -459,7 +478,7 @@ func _apply() -> void:
 	var yaw_rad := deg_to_rad(yaw)
 	var pitch_rad := deg_to_rad(pitch)
 	var back := Vector3(sin(yaw_rad) * cos(pitch_rad), sin(pitch_rad), cos(yaw_rad) * cos(pitch_rad))
-	position = (photo_focus if photo_active else _focus) + back * DISTANCE
+	position = (photo_focus if photo_active else _focus + nudge_offset()) + back * DISTANCE
 	var blur := attributes as CameraAttributesPractical
 	if blur != null:  # the focus sits DISTANCE away; the sharp band grows with the view
 		blur.dof_blur_near_distance = DISTANCE - size * DOF_SHARP

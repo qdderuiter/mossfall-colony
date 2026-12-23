@@ -176,6 +176,7 @@ static var camera_zoom := 1.25:
 	set(value):
 		camera_zoom = clampf(value, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX)
 static var camera_edge_pan := false  # pan the camera when the mouse nears the screen edge
+static var camera_nudge := true  # the view jumps slightly when a mining hit lands
 static var camera_screen_relative_move := true  # WASD follows camera yaw (false = world axes)
 
 static var graphics_preset: String = DEFAULT_PRESET
@@ -463,6 +464,7 @@ static func load_and_apply() -> void:
 			copied_layout = layout
 		camera_zoom = float(cfg.get_value("camera", "zoom", camera_zoom))
 		camera_edge_pan = bool(cfg.get_value("camera", "edge_pan", camera_edge_pan))
+		camera_nudge = bool(cfg.get_value("camera", "nudge", camera_nudge))
 		camera_screen_relative_move = bool(cfg.get_value("camera", "screen_relative_move", camera_screen_relative_move))
 		graphics_preset = String(cfg.get_value("graphics", "preset", graphics_preset))
 		shadow_atlas_size = maxi(256, int(cfg.get_value("graphics", "shadow_atlas_size", shadow_atlas_size)))
@@ -571,6 +573,7 @@ static func save() -> void:
 	cfg.set_value("game", "copied_layout", copied_layout)
 	cfg.set_value("camera", "zoom", camera_zoom)
 	cfg.set_value("camera", "edge_pan", camera_edge_pan)
+	cfg.set_value("camera", "nudge", camera_nudge)
 	cfg.set_value("camera", "screen_relative_move", camera_screen_relative_move)
 	cfg.set_value("graphics", "preset", graphics_preset)
 	cfg.set_value("graphics", "shadow_atlas_size", shadow_atlas_size)
@@ -662,6 +665,7 @@ static func reset_defaults() -> void:
 	drill_deposit_icon = true
 	chatter = true
 	footprints = true
+	camera_nudge = true
 	limit_resolution = true
 	pinned_recipes.clear()
 	ui_scale = UI_SCALE_DEFAULT

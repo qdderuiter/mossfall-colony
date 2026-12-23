@@ -6,6 +6,11 @@ extends Node2D
 
 ## One hit on a deposit dropped `item_id` (the colony log counts what the players gather).
 signal deposit_mined(cell: Vector2i, item_id: String)
+## The same hit gave `count` more of `item_id`, because the deposit is a rare vein.
+signal vein_bonus(cell: Vector2i, item_id: String, count: int)
+## A hit landed on the deposit at `cell`, still there while this is emitted. For the views: unlike `deposit_mined`
+## a co-op client emits it too, when the host reports the hit.
+signal deposit_struck(cell: Vector2i, item_id: String)
 ## A player picked up `count` of `item_id` (drives the pickup chime and floating "+N Item" numbers).
 signal item_picked_up(player: Player, item_id: String, count: int)
 signal deposit_depleted(cell: Vector2i)
@@ -45,6 +50,7 @@ const SAVE_VERSION := 6  # format of `snapshot` (1 had no deposits and pickups, 
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
 const METEOR_CRYSTAL_CHANCE := 0.50  # chance a depleted meteor deposit drops a tuning crystal (#243)
 const CRYSTAL_DROP_CHANCE := 0.12  # chance a depleted highlands crystal deposit drops a tuning crystal (#243)
+const RARE_VEIN_BONUS := 1  # extra items per hit on a sparkling vein
 const GIFT_SPREAD := 28.0  # px between gifted pickups that did not fit in the pod
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
 const METEOR_RADIUS_MAX := 9
@@ -215,18 +221,33 @@ func deposit_label(cell: Vector2i) -> String:
 	var type: String = gen.deposits[cell].type
 	if Items.is_tree(type):
 		return Items.deposit_name(type)
-	return "%s (%s)" % [Items.deposit_name(type), gen.purity_at(cell)]
+	var traits := gen.purity_at(cell) + (", sparkling" if is_rare_vein(cell) else "")
+	return "%s (%s)" % [Items.deposit_name(type), traits]
 
 
-## One hit on a deposit. Returns the item it drops, or "" if nothing is there.
+## Is the deposit at `cell` one of the map's sparkling veins? Not once a meteor or a tree stands there instead.
+func is_rare_vein(cell: Vector2i) -> bool:
+	var d := deposit_at(cell)
+	return gen.rare_veins.has(cell) and not d.is_empty() and not d.get("meteor", false) and not Items.is_tree(d.type)
+
+
+## Items the next hit on the deposit at `cell` drops.
+func hit_yield(cell: Vector2i) -> int:
+	return 1 + (RARE_VEIN_BONUS if is_rare_vein(cell) else 0)
+
+
+## One hit on a deposit. Returns the item it drops (`hit_yield` of them, asked before the hit), or "" if nothing is there.
 func hit_deposit(cell: Vector2i) -> String:
 	var d: Dictionary = gen.deposits.get(cell, {})
 	if d.is_empty():
 		return ""
 	var item: String = Items.DEPOSITS[d.type].item
+	deposit_struck.emit(cell, item)
 	d.hits -= 1
 	if not mirror_mode:
 		deposit_mined.emit(cell, item)
+		if is_rare_vein(cell):
+			vein_bonus.emit(cell, item, RARE_VEIN_BONUS)
 	if d.hits <= 0:
 		gen.deposits.erase(cell)
 		_erase_resource(cell)
@@ -276,7 +297,9 @@ func _mirror_deposit(cell: Vector2i, d: Dictionary) -> void:
 		remove_building(cell)
 	if _drilled.has(cell):
 		_drilled[cell] = d.duplicate()
-	elif d.is_empty():
+		return
+	_show_mirrored_hit(cell, d)
+	if d.is_empty():
 		if gen.deposits.erase(cell):
 			_erase_resource(cell)
 			terrain_view.update_deposit(cell)
@@ -292,6 +315,17 @@ func _mirror_deposit(cell: Vector2i, d: Dictionary) -> void:
 			_set_deposit_tile(cell)
 			terrain_view.update_deposit(cell)
 			deposit_restored.emit(cell)
+
+
+## The host only sends what a deposit has become, so a client sees a hit as the same deposit with fewer hits left.
+func _show_mirrored_hit(cell: Vector2i, now: Dictionary) -> void:
+	var old := deposit_at(cell)
+	if old.is_empty():
+		return
+	var last_hit: bool = now.is_empty() and old.hits == 1  # more hits left: it was removed, not mined out
+	var one_of_many: bool = now.get("type") == old.type and int(now.get("hits", 0)) < int(old.hits)
+	if last_hit or one_of_many:
+		deposit_struck.emit(cell, Items.DEPOSITS[old.type].item)
 
 
 ## Stands a tree of `type` on `cell` (grown from a sapling, or loaded).
