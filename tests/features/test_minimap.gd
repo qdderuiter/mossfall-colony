@@ -109,8 +109,32 @@ func _test_corner_minimap() -> void:
 	var delta_ms := on_ms - off_ms
 	check(delta_ms <= 0.5, "minimap frame cost delta <= 0.5 ms (on %.3f ms, off %.3f ms, delta %.3f ms)" % [on_ms, off_ms, delta_ms])
 
+	await _test_minimap_base(world, mm)
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Terrain and building dots are drawn again only after a building was placed or removed (#525).
+func _test_minimap_base(world: World, mm: Minimap) -> void:
+	var draws: Array[int] = [0]
+	mm._base.draw.connect(func() -> void: draws[0] += 1)
+	var redraw := func() -> int:
+		draws[0] = 0
+		for _i in 3:
+			mm.queue_redraw()
+			await get_tree().process_frame
+		return draws[0]
+	await redraw.call()
+	check(await redraw.call() == 0, "a base nobody builds on is not drawn again")
+	var crate := world.place_building("crate", _open_block(world, Vector2i(1, 1), 2))
+	check(await redraw.call() == 1 and crate in mm._storages, "a placed crate is drawn once and can wear a badge")
+	mm.visible = false
+	world.remove_building(crate.cell)
+	for _i in 3:
+		await get_tree().process_frame
+	mm.visible = true
+	check(await redraw.call() >= 1 and mm._storages.all(func(b: Variant) -> bool: return is_instance_valid(b)),
+		"a crate removed while the minimap is hidden is gone when it shows again")
 
 
 ## Full world map (#372): M opens/toggles, zoom clamped 1x..4x, pan clamped, Esc closes before PauseMenu.
