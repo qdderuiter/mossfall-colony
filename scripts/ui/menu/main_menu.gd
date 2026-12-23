@@ -10,7 +10,7 @@ const MENU_TOP_SAVES := 330.0  # the same with the two extra buttons, which need
 const MENU_GAP_SAVES := 6
 const LOAD_PANEL_TOP := 322.0  # the slot cards are tall, so their panel sits higher than the other panels
 const NOTICE_TOP := 56.0
-const SETTINGS_PANEL_TOP := 274.0  # settings has four volume sliders, seven toggles and the alerts grid, so lift it clear of the footer
+const SETTINGS_PANEL_TOP := 236.0  # settings has four volume sliders, seven toggles and the alerts grid, so lift it clear of the footer
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
 	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",

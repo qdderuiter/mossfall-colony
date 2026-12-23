@@ -6,14 +6,14 @@ const ROW_GAP := 8
 const PANEL_W := 620.0
 const PANEL_MARGIN_X := 30.0
 const CONTENT_W := PANEL_W - PANEL_MARGIN_X * 2.0
-const OPTION_LABEL_W := 180.0
-const COLUMN_GAP := 12  # between a row's label and its control
-const ROW_H := 30.0  # every row, whatever its control, so the list keeps one rhythm
+const COLUMN_GAP := 12  # between parts side by side, such as a slider and its value
+const ROW_H := 30.0  # every control, so the list keeps one rhythm
 const ROW_FONT := 14
+const SECTION_H := 24.0
 const SUMMARY_MARGIN := 6  # keeps the Auto line clear of the dropdown and the next header
-const VIDEO_GAP := 4  # tighter than ROW_GAP so the folded VIDEO tab fits without scrolling
+const VIDEO_GAP := 2  # tighter than ROW_GAP so the folded VIDEO tab fits without scrolling
 const VALUE_W := 52.0  # the percentage after a slider
-const PAGE_H := 306.0  # the scrolling pages; fits the VIDEO tab with More options folded
+const PAGE_H := 350.0  # the scrolling pages; fits the VIDEO tab with More options folded
 const TAB_FONT := 14
 const DESC_FONT := 13
 const VOLUME_LABEL_W := 100.0
@@ -397,7 +397,7 @@ static func _style_toggle(cb: CheckButton) -> void:
 
 static func _add_section(parent: Control, title: String) -> void:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = ROW_H
+	row.custom_minimum_size.y = SECTION_H
 	row.add_theme_constant_override("separation", COLUMN_GAP)
 	row.add_child(MenuTheme.label(title, ROW_FONT, MenuTheme.TEAL, 3, 0.4))
 	var line := ColorRect.new()
@@ -409,19 +409,25 @@ static func _add_section(parent: Control, title: String) -> void:
 	parent.add_child(row)
 
 
-static func _add_row(parent: Control, label_text: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = ROW_H
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", COLUMN_GAP)
+## A label with its control under it, for dropdowns and sliders. Returns the box the control goes in.
+static func _add_field(parent: Control, label_text: String) -> VBoxContainer:
+	var field := VBoxContainer.new()
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.add_theme_constant_override("separation", 0)
 	var lbl := MenuTheme.label(label_text, ROW_FONT, MenuTheme.DIM, 1)
-	lbl.custom_minimum_size.x = OPTION_LABEL_W
 	lbl.clip_text = true
 	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lbl.tooltip_text = label_text
-	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(lbl)
-	parent.add_child(row)
+	field.add_child(lbl)
+	parent.add_child(field)
+	return field
+
+
+static func _add_slider_row(parent: Control, label_text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = ROW_H
+	row.add_theme_constant_override("separation", COLUMN_GAP)
+	_add_field(parent, label_text).add_child(row)
 	return row
 
 
@@ -471,9 +477,8 @@ func _build_preset_controls(parent: Control) -> void:
 	var summary := MenuTheme.label("", DESC_FONT, MenuTheme.DIM, 1)
 	summary.name = "PresetSummaryLabel"
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	summary.custom_minimum_size.x = OPTION_LABEL_W
+	summary.custom_minimum_size.x = CONTENT_W / 2.0  # an autowrap label needs a width to wrap against
 	var indent := MarginContainer.new()
-	indent.add_theme_constant_override("margin_left", int(OPTION_LABEL_W) + COLUMN_GAP)
 	for side: String in ["margin_top", "margin_bottom"]:
 		indent.add_theme_constant_override(side, SUMMARY_MARGIN)
 	indent.add_child(summary)
@@ -546,9 +551,10 @@ static func _select_option_by_meta(opt: OptionButton, target: Variant) -> void:
 
 
 func _add_option_row(parent: Control, label_text: String, node_name: String, items: Array[Dictionary], current: Variant, on_select: Callable, desc: String) -> OptionButton:
-	var row := _add_row(parent, label_text)
+	var field := _add_field(parent, label_text)
 	var opt := OptionButton.new()
 	opt.name = node_name
+	opt.custom_minimum_size.y = ROW_H
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opt.fit_to_longest_item = false
 	opt.clip_text = true
@@ -566,7 +572,7 @@ func _add_option_row(parent: Control, label_text: String, node_name: String, ite
 			return
 		on_select.call(opt.get_item_metadata(idx)))
 	bind_desc(opt, desc)
-	row.add_child(opt)
+	field.add_child(opt)
 	return opt
 
 
@@ -579,7 +585,7 @@ func _add_graphics_option(parent: Control, label_text: String, node_name: String
 
 
 func _add_scale_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, current: float, on_change: Callable, desc: String) -> HSlider:
-	var row := _add_row(parent, label_text)
+	var row := _add_slider_row(parent, label_text)
 	var slider := HSlider.new()
 	slider.name = node_name
 	slider.min_value = min_v
@@ -601,7 +607,7 @@ func _add_scale_slider(parent: Control, label_text: String, node_name: String, m
 
 
 func _add_graphics_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, getter: Callable, fmt: Callable, key: String, desc: String) -> HSlider:
-	var row := _add_row(parent, label_text)
+	var row := _add_slider_row(parent, label_text)
 	var slider := HSlider.new()
 	slider.name = node_name
 	slider.min_value = min_v
