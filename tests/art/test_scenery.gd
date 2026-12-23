@@ -203,7 +203,7 @@ func _test_deposit_models() -> void:
 		var kind: String = world.gen.deposits[c].type
 		if cell.x < 0 and kind == "iron" and world.building_at(c) == null:
 			cell = c
-		if tree_cell.x < 0 and Items.is_tree(kind):
+		if tree_cell.x < 0 and Items.is_tree(kind) and kind != "tree_palm":  # palms are models (#111)
 			tree_cell = c
 	check(cell.x >= 0, "seed 42 has an iron deposit")
 	check(views.has_model_prop(cell) and views.batch_count() > 0, "a deposit cell has a batched model prop")
@@ -223,7 +223,7 @@ func _test_deposit_models() -> void:
 	if plant_cell.x >= 0:
 		check(views.has_model_prop(plant_cell), "plants are models too")
 	if tree_cell.x >= 0:
-		check(views._props[tree_cell] is Sprite3D, "trees keep the sprite fallback")
+		check(views._props[tree_cell] is Sprite3D, "trees without a model keep the sprite fallback")
 	var models_before := views.batched_count() - views.batched_count(true)
 	var children_before := views.get_child_count()
 	for i in 20:
