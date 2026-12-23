@@ -22,9 +22,9 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
-	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
-	"bonfire", "beacon", "sign_post", "signal_spire", "road",
+	"bonfire", "beacon", "sign_post", "signal_spire",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
 ]
 const DEFAULT_PLACE := "land"
@@ -477,7 +477,7 @@ const DEFS := {
 	},
 	# Not a Building: a set of cells (see Roads).
 	"road": {
-		"category": "base",
+		"category": "power",
 		"name": "Road",
 		"cost": {"regolith": 1},
 		"drag": true,
