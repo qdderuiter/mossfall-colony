@@ -100,6 +100,15 @@ func _test_alerts() -> void:
 	world.power.stored = BATTERY_CAPACITY
 	board.update(world, now + 9.0)
 	check(_alert_count(board, "battery_empty") == 0, tag + "and clears when charged")
+	# The scan asks each building only the checks that fit it, so every check in the table needs a building that gets it.
+	var depot := world.place_building("depot", _spot_near(world, "depot", near + Vector2i(-6, 6)))
+	var asked := {"storm_warning": true}  # the sky's, not a building's
+	for b: Building in [drills[0], sm, crate, hab, bat, depot]:
+		for kind: String in Alerts._checks_of(b):
+			asked[kind] = true
+	for id: String in Alerts.ALERTS:
+		check(asked.has(Alerts.ALERTS[id].check), tag + "some building is asked about %s" % id)
+	check(Alerts._checks_of(depot) == (["storage_full", "route_blocked"] as Array[String]), tag + "a depot is asked about its storage and its route")
 	# Storm warning: find a day where dust_storm is on and stand 6 hours before it.
 	var storm_hour := -1.0
 	for day in range(1, 40):
