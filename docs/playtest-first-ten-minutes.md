@@ -95,28 +95,29 @@ What the bot does differently from the first ten minutes:
   uranium (67) are one trip each instead of one per machine batch.
 - It demolishes the drone hub after chapter 2 and turns adjacent hand-off off, then hand-carries every batch.
   With the hub standing, drones took aluminium to the fabricator's default frame recipe while the bot waited for it.
+- It presses OK on every storm and sky event popup at once, because an open popup pauses the game.
 - It welcomes each visitor at once, keeps every building within 6 cells of the crash pod (no poles), and runs at 1x.
 
 ### Days (seed 42)
 
 | Step | Day and time |
 | --- | --- |
-| Collection tour | day 2 10:00 to day 3 19:00 |
-| Fabricator / refinery | day 3 22:20 / day 4 00:03 |
-| 2 habitats / grow dome / wind turbine / vein extractor | day 4 02:33 to 18:28 |
-| Signal spire built | day 5 09:55 |
-| All 33 parts delivered | day 7 06:13 |
-| **Signal sent** | **day 9** (charging took a little over the nominal 2 days) |
+| Collection tour | day 2 05:47 to day 3 02:52 |
+| Fabricator / refinery | day 3 05:28 / day 3 06:52 |
+| 2 habitats / grow dome / wind turbine / vein extractor | day 3 08:52 to 18:34 |
+| Signal spire built | day 4 06:33 |
+| All 33 parts delivered | day 5 15:37 |
+| **Signal sent** | **day 7 22:58** (charging took a little over the nominal 2 days) |
 
 | Chapter | Complete on | What it waits for last |
 | --- | --- | --- |
 | 1 Landfall, 2 Hands off | day 1 | - |
 | 3 Lights on | day 6 | the first dust storm (ends day 6 19:00) |
 | 4 Industry | day 7 | an aurora night (day 7 05:00) |
-| 5 Neighbours | day 8 | the third settler (day 8 07:00) |
-| 6 The signal | day 9 | the charge |
+| 5 Neighbours | day 7 | the third settler (day 7 07:00) |
+| 6 The signal | day 7 | the charge |
 
-Only the optional gear goals stay open. The "Build the Signal spire" goal ticks on day 8, three days after the
+Only optional goals stay open. The "Build the Signal spire" goal ticks on day 7, three days after the
 spire stands, because chapter 6 opens only after chapter 5.
 
 ### Unreachable resources, stalls, power
