@@ -30,6 +30,7 @@ var forage_view: ForageView
 var finds_view: FindsView
 var forestry_view: ForestryView
 var fauna_view: FaunaView
+var milestone_decor: MilestoneDecor
 var juice: Juice
 var status_lamps: StatusLamps
 var settler_bubbles: SettlerBubbles
@@ -119,6 +120,9 @@ func _ready() -> void:
 	fauna_view = FaunaView.new()
 	add_child(fauna_view)
 	fauna_view.setup(world, world.terrain_view)
+	milestone_decor = MilestoneDecor.new()
+	add_child(milestone_decor)
+	milestone_decor.setup(world, world.terrain_view, meadow)
 	juice = Juice.new()
 	add_child(juice)
 	juice.setup(world, world.terrain_view)

@@ -72,6 +72,8 @@ extends Node
 ## the average frame time over the last frames (lavapipe is software: only compare runs on the same machine) and scene counts.
 ## zooms=1.25,2.0 captures each zoom in one launch (out=a.png -> a_z1.25.png, a_z2.0.png); clean=both saves the
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
+## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
+## stages it adds the same homes and settlers, with no decoration.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
 
 const FORESTRY_ROW := 3  # sprout, young tree, stump
@@ -120,6 +122,11 @@ const HOME_ROW := Vector2i(-5, 6)  # open meadow south of the seed-42 colony
 const HOME_SPACING := 3  # cells, wide enough for the Lodge
 const NOON_ELAPSED := 144.9  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
+
+const STAGE_GOALS := 8  # colony log goals done with stage=<n>; the first stage asks for them
+const STAGE_HOMES: Array[Vector2i] = [Vector2i(4, -6), Vector2i(-2, -5), Vector2i(4, 3)]  # cells from the crash pod
+const STAGE_PLAYER := Vector2(2.6, -0.6)  # cells from the crash pod: the view is then centred on the homes
+const STAGE_SETTLERS: Array[int] = [0, 2, 3, 6]  # residents that bring the colony to that stage
 
 const HART_VIEW_OFFSET := Vector2(-3.5, 1.0)  # cells from the Hart to the player
 const HART_FLEE_TICKS := 25  # 0.1 s fauna steps: past the alert, a few strides into the gallop
@@ -199,6 +206,8 @@ func _ready() -> void:
 		var placed := place_colony(main.world, main.get_node("Logic/Objects/Player1"))
 		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
+		if args.has("stage"):
+			_demo_stage(main, int(args.stage))
 		if args.has("running"):  # running=N: N powered, stocked smelters in a grid left of the pod, each badged with its output (#517)
 			place_running_machines(main.world, int(args.running))
 		GameClock.set_speed_index(0)
@@ -1563,6 +1572,24 @@ func _mark_goals(main: Node, n: int) -> void:
 	for i in mini(n, Goals.GOALS.size()):
 		tracker.done[Goals.GOALS[i].id] = float(i) * 0.1 + 1.2
 	tracker.changed.emit()
+
+
+## Homes, settlers and goals of colony stage `stage`; the game itself then reaches the stage.
+func _demo_stage(main: Node, stage: int) -> void:
+	var world: World = main.world
+	world.note_item("frame")
+	var homes: Array[Habitat] = []
+	for offset in STAGE_HOMES:
+		var home := world.place_building("habitat", _free_spot(world, "habitat", world.gen.spawn_cell + offset)) as Habitat
+		home.pantry = Habitat.PANTRY_MAX
+		homes.append(home)
+	for i in STAGE_SETTLERS[stage]:
+		var home := homes[i % homes.size()]
+		var s := world.colony.spawn_settler(home)
+		s.global_position = world.center_of(home.door_cell()) + Vector2.RIGHT * World.TILE * (i / homes.size())
+	_mark_goals(main, STAGE_GOALS)
+	(main.get_node("Logic/Objects/Player1") as Player).global_position = world.center_of(world.gen.spawn_cell) + STAGE_PLAYER * World.TILE
+	main.hud.goal_overlay.toasts.clear()  # the goals this base finished, so the stage's own toast comes first
 
 
 ## Scatters `count` settled pickups on screen outside the 2.5-cell magnet radius, for 50-pickup perf checks.

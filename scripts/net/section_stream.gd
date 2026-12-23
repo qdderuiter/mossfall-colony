@@ -263,7 +263,7 @@ func _apply(main: Node, section: String, id: Variant) -> bool:
 				return false
 			settler.from_mirror(fields)
 		COLONY:
-			world.colony.load_counters(fields)
+			world.colony.mirror_counters(fields)
 		GOALS:
 			(main.goals as GoalTracker).mirror(id, fields)
 		DAILY:
