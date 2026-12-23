@@ -218,7 +218,7 @@ items instead of 1. A drill on it gets no bonus.
 
 3 to 8 **geothermal vents** steam on the highlands, far from the crash pod, also fixed by the world seed. A
 **geothermal tap** (Power tab) stands only on a vent and makes 4 power day and night in any weather. A **hot
-spring** (Base tab) goes within 4 cells of a vent: settlers within 3 cells of it get a +2 mood thought, and you
+spring** (Power tab) goes within 4 cells of a vent: settlers within 3 cells of it get a +2 mood thought, and you
 can sit in it. A vent you walk close to gets a pin on the maps and a line on the Colony log's Vents tab. Saves
 from before vents existed have none on their map; start a new colony to get them.
 

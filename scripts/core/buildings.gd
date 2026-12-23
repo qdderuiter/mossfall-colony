@@ -22,9 +22,9 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
-	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "geothermal_tap",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "geothermal_tap", "hot_spring",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
-	"bonfire", "beacon", "sign_post", "signal_spire", "hot_spring",
+	"bonfire", "beacon", "sign_post", "signal_spire",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
 ]
 const DEFAULT_PLACE := "land"
@@ -306,7 +306,7 @@ const DEFS := {
 		"info": "Place on a steaming vent. Makes 4 power day and night, in any weather.",
 	},
 	"hot_spring": {
-		"category": "base",
+		"category": "power",  # beside the tap; the Base tab's two rows are full
 		"name": "Hot spring",
 		"cost": {"regolith": 16, "glass": 4},
 		"place": "near_vent",
