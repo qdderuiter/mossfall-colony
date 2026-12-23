@@ -192,8 +192,8 @@ func _test_tiers_and_turning() -> void:
 	await _key(KEY_R)
 	check(p.paste_pieces == turned, "R while pasting turns the ghost")
 	p.remember_building("crate")
-	await _key(KEY_1, true)
-	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "Ctrl+1 still picks from the hotbar while pasting")
+	await _key(KEY_1)
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "1 still picks from the hotbar while pasting")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -231,9 +231,9 @@ func _test_hotkeys() -> void:
 	var free := true
 	for slot in Player.HOTBAR_SIZE:
 		var action := InputSetup.HOTBAR_PREFIX + str(slot + 1)
-		var code: int = KEY_MASK_CTRL | (KEY_1 + slot)
+		var code: int = KEY_1 + slot
 		free = free and InputSetup.keys_of(action) == [code] and InputSetup.conflicts(action, code).is_empty()
-	check(free, "the quick-build hotbar keeps Ctrl+1..5 to itself")
+	check(free, "the quick-build hotbar keeps 1..5 to itself")
 
 
 ## The player in a block of open land, with the camera settled on them. Returns the block's top-left cell.

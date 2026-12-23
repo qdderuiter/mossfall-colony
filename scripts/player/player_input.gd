@@ -71,7 +71,7 @@ static func capture_event(player: Player, prefix: String, event: InputEvent) -> 
 			frame.pressed.append("paste_layout")
 		for i in Player.HOTBAR_SIZE:
 			var action := "hotbar_%d" % (i + 1)
-			if event.is_action_pressed(action):
+			if event.is_action_pressed(action, false, true):  # exact: Ctrl+1 sets the game speed, not slot 1
 				frame.pressed.append(action)
 	var cam := player.get_viewport().get_camera_3d()
 	if event is InputEventMouse and player.controls_index() == 1 and cam != null and player.world != null:
