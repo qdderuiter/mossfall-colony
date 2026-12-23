@@ -120,6 +120,7 @@ class Sections:
 		main.goals.medal_earned.connect(func(m: Dictionary) -> void: log.append("medal " + str(m.id)))
 		world.colony.visitor_arrived.connect(func(s: Settler) -> void: log.append("arrival " + s.settler_name))
 		world.colony.visitor_asked.connect(func(s: Settler) -> void: log.append("still waiting " + s.settler_name))
+		world.colony.milestones.reached.connect(func(row: Dictionary) -> void: log.append("stage " + str(row.name)))
 		world.item_picked_up.connect(func(p: Player, item: String, count: int) -> void:
 			log.append("pickup %d %s %d" % [p.player_index, item, count]))
 

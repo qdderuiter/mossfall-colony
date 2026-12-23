@@ -115,6 +115,7 @@ func _test_toasts(main: Node, toasts: Array) -> void:
 	world.place_building("smelter", _spot_near(world, "smelter", pod.cell))
 	var paid := pod.storage.count(item) - held
 	world.place_building("solar", _spot_near(world, "solar", pod.cell))
+	_finish_first_stage(main.goals)
 	world.colony._next_arrival_day = GameClock.day_number()
 	world.colony.arrive()
 	await _second()
@@ -124,14 +125,21 @@ func _test_toasts(main: Node, toasts: Array) -> void:
 	var theirs := await _ask("sections")
 	var shown: Array = theirs.get("toasts", [])
 	var visitor := world.colony.visitor
-	var expected := ["goal " + REWARD_GOAL, "medal " + REWARD_MEDAL, "arrival " + visitor.settler_name,
+	var expected := ["goal " + REWARD_GOAL, "medal " + REWARD_MEDAL, "stage " + str(Milestones.STAGES[0].name), "arrival " + visitor.settler_name,
 		"still waiting " + visitor.settler_name, "pickup 2 %s 1" % PICKED]
 	var once := expected.all(func(toast: String) -> bool: return toasts.count(toast) == 1 and shown.count(toast) == 1)
 	var client_built := await _ask("built")
 	var client_held: Array = client_built.get("buildings", {}).get(pod.cell, {}).get("storage", [])
 	check(once and _sorted(toasts) == _sorted(shown) and paid == int(reward[item]) and client_held == pod.storage.to_save(),
-		"goal, medal, arrival and pickup toasts show once on each screen and the reward is paid once, on the host (%d %s paid, client shows %s)"
+		"goal, medal, colony stage, arrival and pickup toasts show once on each screen and the reward is paid once, on the host (%d %s paid, client shows %s)"
 		% [paid, item, shown])
+
+
+## Finishes the goals the first colony stage asks for (#744).
+func _finish_first_stage(tracker: GoalTracker) -> void:
+	for g in Goals.GOALS.slice(0, int(Milestones.STAGES[0].check.count)):
+		if not tracker.is_done(g.id):
+			tracker._finish(g)
 
 
 func _test_statistics(main: Node, stream: CountingStream) -> void:

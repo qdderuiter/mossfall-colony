@@ -28,6 +28,7 @@ const NO_BED := "No free bed. Build a habitat and stock its pantry"  # why a vis
 var world: World
 var festivals: Festivals
 var wishes: Wishes
+var milestones: Milestones
 var settlers: Array[Settler] = []
 var signal_sent := false
 var arrivals := 0  # settlers that ever arrived, picks the next name and tint
@@ -46,6 +47,7 @@ func setup(p_world: World) -> void:
 	world = p_world
 	festivals = Festivals.new(world)
 	wishes = Wishes.new(world)
+	milestones = Milestones.new(world)
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgraded.connect(_on_building_upgraded)
@@ -66,6 +68,7 @@ func update() -> void:
 	rebalance_if_needed()
 	festivals.update()
 	wishes.update()
+	milestones.update()
 
 
 ## A habitat with a free bed and food in the pantry, or null.
@@ -88,18 +91,27 @@ func arrive() -> Array[Settler]:
 	var out: Array[Settler] = []
 	if not can_receive():
 		return out
-	var s := _make_settler(SettlerTraits.generate(world.gen.seed_value, arrivals))
-	arrivals += 1
+	var s := bring_visitor()
 	var gap := ARRIVAL_GAP_MIN if signal_sent else ARRIVAL_GAP_MIN + (world.gen.seed_value + arrivals) % (ARRIVAL_GAP_MAX - ARRIVAL_GAP_MIN + 1)
 	_next_arrival_day = GameClock.day_number() + gap
+	out.append(s)
+	return out
+
+
+## Someone walks up to the crash pod's side and waits for the player, bed or no bed. The yard must be free
+## (`visitor` is null).
+func bring_visitor() -> Settler:
+	var s := _make_settler(SettlerTraits.generate(world.gen.seed_value, arrivals))
+	arrivals += 1
 	s.visitor = true
 	visitor = s
 	_ask_at = GameClock.elapsed + WAIT_DAYS * GameClock.DAY_LENGTH
 	var pod := world.find_building("crash_pod")
-	_place(s, open_habitat().door_cell() if pod == null else pod.cell + Vector2i(1, 1))
+	var home := open_habitat()
+	var yard := world.gen.spawn_cell if home == null else home.door_cell()
+	_place(s, yard if pod == null else pod.cell + Vector2i(1, 1))
 	visitor_arrived.emit(s)
-	out.append(s)
-	return out
+	return s
 
 
 ## The player accepts the visitor: it gets a bed in an open habitat. False when no bed is free any more.
@@ -313,7 +325,7 @@ func to_save() -> Dictionary:
 func counters_to_save() -> Dictionary:
 	return {"arrivals": arrivals, "signal_sent": signal_sent, "arrival_day": _arrival_day,
 		"next_arrival_day": _next_arrival_day, "meal_day": _meal_day, "festival": festivals.to_save(),
-		"auto_jobs": auto_jobs}
+		"auto_jobs": auto_jobs, "milestones": milestones.to_save()}
 
 
 ## Restores `counters_to_save` data; an old save lacks some.
@@ -325,6 +337,14 @@ func load_counters(d: Dictionary) -> void:
 	_meal_day = int(d.get("meal_day", 0))
 	auto_jobs = bool(d.get("auto_jobs", not d.has("settlers")))  # an old save keeps its technicians
 	festivals.from_save(d.get("festival", {}))
+	milestones.from_save(d.get("milestones", {}))
+
+
+## A co-op client takes over the host's `counters_to_save`; a stage that is new here is announced as on the host.
+func mirror_counters(d: Dictionary) -> void:
+	var stage_before := milestones.stage
+	load_counters(d)
+	milestones.announce_since(stage_before)
 
 
 ## Replaces the settlers with the saved ones; each moves into the habitat at its home cell and sleeps there.
