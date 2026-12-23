@@ -5,26 +5,17 @@ extends Path3D
 ## moves `progress`; everything else is fixed for the shot.
 
 const RIBBON_SHADER := preload("res://scripts/cinematic/ribbon.gdshader")
-const RIBBON_STEPS := 600  # Enough to keep three tight orbits round.
-const ORBIT_POINTS_PER_TURN := 24
+const RIBBON_STEPS := 200
 
 @export_range(0.0, 1.0) var progress := 0.0  ## Share of the path flown.
 @export var ribbon_tail := 40.0  ## Metres of ribbon that stay visible.
 @export var ribbon_width := 0.3  ## Half the width of the glow, in metres.
 @export var ribbon_energy := 0.0  ## 0 leaves the ribbon out.
 
-@export_group("Decaying orbit")
-@export var turns := 0.0  ## Above 0 the path is a spiral round this node instead of the drawn curve.
-@export var start_angle := 0.0  ## Degrees round the Y axis, from +Z toward +X.
-@export var start_radius := 150.0
-@export var end_radius := 115.0
-
 var _ribbon_material: ShaderMaterial
 
 
 func _ready() -> void:
-	if turns > 0.0:
-		curve = _spiral()
 	if ribbon_energy > 0.0:
 		_build_ribbon()
 
@@ -40,21 +31,6 @@ func draw_ribbon() -> void:
 		return
 	_ribbon_material.set_shader_parameter("head", progress * curve.get_baked_length())
 	_ribbon_material.set_shader_parameter("energy", ribbon_energy)
-
-
-func _spiral() -> Curve3D:
-	var spiral := Curve3D.new()
-	var count := ceili(turns * ORBIT_POINTS_PER_TURN)
-	var step := TAU * turns / count
-	for i in count + 1:
-		var angle := deg_to_rad(start_angle) + step * i
-		var out := Vector3(sin(angle), 0.0, cos(angle))
-		var ahead := Vector3(cos(angle), 0.0, -sin(angle))
-		var reach := lerpf(start_radius, end_radius, float(i) / count)
-		# 4/3 tan(step / 4) is the handle length that makes a cubic Bezier follow a circle.
-		var handle := ahead * reach * 4.0 / 3.0 * tan(step / 4.0)
-		spiral.add_point(out * reach, -handle, handle)
-	return spiral
 
 
 ## A flat strip of quads along the curve. The shader turns it toward the camera.
