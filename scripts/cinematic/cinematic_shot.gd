@@ -2,7 +2,7 @@
 class_name CinematicShot
 extends Node3D
 ## One shot of the intro: a camera, the line the pod flies and how the set is dressed for it. The node name
-## starts with its Timeline marker (`shot_01_drift` starts at `shot_01`). The Timeline animates these fields.
+## starts with its Timeline marker (`shot_01_approach` starts at `shot_01`). The Timeline animates these fields.
 
 const SHAKE_DEGREES := 0.55  # Camera turn at full shake. More makes the pod hard to follow.
 const SHAKE_SPEED := 9.0
@@ -18,7 +18,8 @@ const DRIFT_SPEED := 0.35
 
 @export_group("Pod")
 @export var pod_turn := Vector3.ZERO  ## Degrees.
-@export var pod_scale := 1.0
+@export var scorched := false  ## Films the pod as it looks after the fire.
+@export var wind := Vector3.UP  ## Which way the air streams past the pod. Unit vector.
 
 @export_group("Set")
 @export var planet_at := Vector3.ZERO
@@ -31,10 +32,12 @@ var _noise := FastNoiseLite.new()
 
 @onready var camera: Camera3D = $Camera
 @onready var flight: FlightPath = $Flight
+@onready var stage := get_node_or_null("Set") as CinematicSet  ## Null for a shot in space.
 
 
 func _ready() -> void:
 	_noise.frequency = 1.0  # One feature per unit, so the speeds above are in shakes per second.
+
 
 ## Points the camera for one moment of the Timeline.
 func frame(clock: float) -> void:

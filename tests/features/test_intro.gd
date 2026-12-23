@@ -1,8 +1,16 @@
 extends "res://tests/test_base.gd"
-## The intro cinematic: what the game flow hooks into (#311).
+## The intro cinematic: what the game flow hooks into (#311, #312).
 
 const INTRO := preload("res://scenes/intro/intro_cinematic.tscn")
-const SHOT_STARTS := {"shot_01": 0.0, "shot_02": 6.0, "shot_03": 12.0, "shot_04": 20.0}  # docs/art-direction/intro-cinematic.md
+const SHOT_STARTS := {"shot_01": 0.0, "shot_02": 5.0, "shot_03": 9.0, "shot_04": 12.5}  # docs/art-direction/intro-cinematic.md
+const SAMPLES_PER_SECOND := 30.0
+const MAX_SHAKE := 1.0  # CinematicShot.SHAKE_DEGREES at its fullest
+const MAX_GLOW := 0.6  # glow_intensity of any environment in the intro
+const MAX_BITS := 450  # pieces of soil, leaf, dust and spark in the whole crash
+const MAX_FLASH_SECONDS := 0.35
+const CUT_OUTS: Array[BaseMaterial3D.Transparency] = [
+	BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, BaseMaterial3D.TRANSPARENCY_ALPHA_HASH,
+]
 const FAST := 40.0  # times normal speed, so the whole Timeline runs in under a second
 
 var _finished := 0
@@ -16,7 +24,7 @@ func run() -> bool:
 	intro.skipped.connect(func() -> void: _skipped += 1)
 	_test_shots(intro)
 	await _test_play_and_skip(intro)
-	_test_materials(intro)
+	_test_fire_and_crash(intro)
 	intro.free()
 	return true
 
@@ -34,14 +42,14 @@ func _test_shots(intro: IntroCinematic) -> void:
 		timeline.seek(start, true, true)
 		var camera := get_viewport().get_camera_3d()
 		on_camera = on_camera and camera != null and String(camera.get_parent().name).begins_with(marker)
-	check(on_time, "intro: Timeline has a marker for shots 1 to 4 at the cue sheet's times (#311)")
+	check(on_time, "intro: Timeline has a marker for every shot at the cue sheet's times (#311)")
 	check(on_camera, "intro: each shot marker switches to that shot's own camera (#311)")
 
 
 func _test_play_and_skip(intro: IntroCinematic) -> void:
 	var timeline := intro.get_node("Timeline") as AnimationPlayer
 	var length := timeline.get_animation(IntroCinematic.ANIMATION).length
-	var flight := intro.get_node("Sound/Flight") as AudioStreamPlayer
+	var flight := intro.get_node("Sound/Approach") as AudioStreamPlayer
 
 	intro.skip()
 	check(_skipped == 0, "intro: skip() does nothing before play() (#311)")
@@ -64,18 +72,63 @@ func _test_play_and_skip(intro: IntroCinematic) -> void:
 		"intro: playing again after a skip runs to the last frame and emits finished once (#311)")
 
 
-## A missing shader or texture draws magenta.
-func _test_materials(intro: IntroCinematic) -> void:
-	var bare: Array[String] = []
+## The two acceptance bullets of #312.
+func _test_fire_and_crash(intro: IntroCinematic) -> void:
+	var timeline := intro.get_node("Timeline") as AnimationPlayer
+	var animation := timeline.get_animation(IntroCinematic.ANIMATION)
+	var film := (intro.get_node("Film/Picture") as CanvasItem).material as ShaderMaterial
+	timeline.play(IntroCinematic.ANIMATION)
+	timeline.pause()
+	var shake := 0.0
+	var flash_starts: Array[float] = []
+	var flash_frames := 0
+	var lit := false
+	for i in int(animation.length * SAMPLES_PER_SECOND) + 1:
+		var time := i / SAMPLES_PER_SECOND
+		timeline.seek(time, true, true)
+		var shot := get_viewport().get_camera_3d().get_parent() as CinematicShot
+		shake = maxf(shake, shot.shake)
+		var flash: float = film.get_shader_parameter("flash")
+		if flash > 0.0:
+			flash_frames += 1
+			if not lit:
+				flash_starts.append(time)
+		lit = flash > 0.0
+	var bits := 0
+	for burst: Burst in intro.find_children("*", "Burst", true, false):
+		bits += burst.multimesh.instance_count
+	var glow := 0.0
+	for camera: Camera3D in intro.find_children("*", "Camera3D", true, false):
+		if camera.environment:
+			glow = maxf(glow, camera.environment.glow_intensity)
+	var one_flash := flash_starts.size() == 1 and flash_starts[0] > animation.get_marker_time("impact") \
+			and flash_frames / SAMPLES_PER_SECOND <= MAX_FLASH_SECONDS
+	check(one_flash and shake <= MAX_SHAKE and glow <= MAX_GLOW and bits > 0 and bits <= MAX_BITS,
+		"intro: reentry and impact stay within the caps for shake, bloom and bits, with one brief flash (#312) %s"
+		% [{"flashes": flash_starts, "shake": shake, "glow": glow, "bits": bits}])
+	var bad := _bare_or_cut_out(intro)
+	check(bad.is_empty(), "intro: every surface has a material and shader, and none is a cut-out card (#312) %s" % [bad])
+
+
+## A missing shader or texture draws magenta, and an alpha cut-out leaves a hard edge.
+func _bare_or_cut_out(intro: IntroCinematic) -> Array[String]:
+	var bad: Array[String] = []
 	for node: GeometryInstance3D in intro.find_children("*", "GeometryInstance3D", true, false):
-		var mesh_node := node as MeshInstance3D
-		var materials: Array[Material] = [node.material_override]
-		if node.material_override == null and mesh_node != null:
-			materials.clear()
-			for i in mesh_node.get_surface_override_material_count():
-				materials.append(mesh_node.get_active_material(i))
-		for material in materials:
+		for material in _materials_of(node):
 			var shaded := material as ShaderMaterial
-			if material == null or (shaded != null and shaded.shader == null):
-				bare.append(String(node.name))
-	check(bare.is_empty(), "intro: every surface has a material and shader (#311) %s" % [bare if not bare.is_empty() else ""])
+			var plain := material as BaseMaterial3D
+			if material == null or (shaded and shaded.shader == null) or (plain and plain.transparency in CUT_OUTS):
+				bad.append(String(node.name))
+	return bad
+
+
+func _materials_of(node: GeometryInstance3D) -> Array[Material]:
+	if node.material_override:
+		return [node.material_override]
+	var materials: Array[Material] = []
+	var single := node as MeshInstance3D
+	var many := node as MultiMeshInstance3D
+	var mesh: Mesh = many.multimesh.mesh if many else single.mesh
+	for i in mesh.get_surface_count():
+		materials.append(single.get_active_material(i) if single else mesh.surface_get_material(i))
+	return materials

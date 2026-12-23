@@ -1,11 +1,14 @@
 shader_type canvas_item;
 
-// The last layer over the picture: fade, vignette, a little grain and the 2.39:1 frame.
+// The last layer over the picture: fade, the impact flash, vignette, a little grain and the 2.39:1
+// frame.
 
 const float FRAME_ASPECT = 2.39;
 const vec3 BAR = vec3(0.008, 0.009, 0.018);
+const vec3 FLASH = vec3(0.97, 0.94, 0.88);
 
 uniform float fade : hint_range(0.0, 1.0) = 0.0;  // 1 hides the picture.
+uniform float flash : hint_range(0.0, 1.0) = 0.0;  // 1 whites the picture out.
 uniform float letterbox : hint_range(0.0, 1.0) = 1.0;
 uniform float vignette = 0.42;
 uniform float grain = 0.022;
@@ -29,6 +32,9 @@ void fragment() {
 	float under = max(dark, speckle) * (1.0 - fade);
 	float cover = under + fade;
 	color = mix(color, BAR, fade / max(cover, 0.0001));
+	float lit = cover * (1.0 - flash) + flash;
+	color = mix(color, FLASH, flash / max(lit, 0.0001));
+	cover = lit;
 
 	float bar = 0.5 * letterbox * max(0.0, 1.0 - pixels.x / pixels.y / FRAME_ASPECT);
 	float inside = step(bar, SCREEN_UV.y) * step(SCREEN_UV.y, 1.0 - bar);
