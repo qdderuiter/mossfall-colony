@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="hull" x1="50" y1="20" x2="210" y2="230" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#c4baa9"/></linearGradient>
+    <linearGradient id="sky" x1="128" y1="70" x2="128" y2="190" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1b1f45"/><stop offset="0.6" stop-color="#b4475a"/><stop offset="1" stop-color="#ffb14f"/></linearGradient>
+    <clipPath id="visor"><rect x="46" y="68" width="164" height="112" rx="54"/></clipPath>
+  </defs>
+  <path d="M128 8C58 8 16 58 16 124C16 190 54 246 128 246C202 246 240 190 240 124C240 58 198 8 128 8Z" fill="#14172c"/>
+  <path d="M128 16C64 16 24 62 24 124C24 186 60 238 128 238C196 238 232 186 232 124C232 62 192 16 128 16Z" fill="url(#hull)"/>
+  <path d="M116 16H140V60H116Z" fill="#ff7a2f"/>
+  <rect x="36" y="58" width="184" height="132" rx="64" fill="#2a3044"/>
+  <g clip-path="url(#visor)">
+    <rect x="46" y="68" width="164" height="112" fill="url(#sky)"/>
+    <circle cx="128" cy="172" r="54" fill="#ffd98a"/>
+    <path d="M60 150C100 162 140 136 200 146V160C150 152 110 176 60 166Z" fill="#e8604c" fill-opacity="0.8"/>
+    <path d="M46 176H210V190H46Z" fill="#3f9a5c"/>
+  </g>
+  <path d="M66 112A40 40 0 0 1 98 82" fill="none" stroke="#fff" stroke-opacity="0.85" stroke-width="10" stroke-linecap="round"/>
+  <rect x="100" y="208" width="56" height="14" rx="7" fill="#2a3044"/>
+</svg>
