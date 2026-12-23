@@ -2,8 +2,8 @@ class_name CharacterCard
 extends Button
 ## One selectable colonist on the character select screen, with a live preview.
 
-const PERK_TOP := 80.0  # first perk's baseline below the text block's top
-const PERK_STEP := 40.0  # baseline to baseline between perks
+const PERK_TOP := 76.0  # first perk's baseline below the text block's top
+const PERK_STEP := 38.0  # baseline to baseline between perks
 const PERK_LINE := 17.0  # perk name to its effect
 
 var character: Dictionary
@@ -80,7 +80,7 @@ func _draw() -> void:
 	# Text.
 	var font := MenuTheme.font(3, 0.3)
 	var font_small := MenuTheme.font(2)
-	var ty := lift + 300.0
+	var ty := lift + 290.0
 	draw_string(font, Vector2(0, ty + 26), String(character.name).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, s.x, 22, Color.WHITE)
 	draw_string(font_small, Vector2(0, ty + 52), String(character.role).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, s.x, 15, accent)
 	var perks: Array = character.perks

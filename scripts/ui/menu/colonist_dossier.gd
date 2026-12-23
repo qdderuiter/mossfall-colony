@@ -105,6 +105,9 @@ func show_colonist(index: int) -> void:
 	var c: Dictionary = Characters.PRESETS[shown]
 	for i in _tabs.size():
 		_tabs[i].set_pressed_no_signal(i == shown)
+		var tint: Color = c.accent if i == shown else MenuTheme.DIM
+		for state in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+			_tabs[i].add_theme_color_override(state, tint)
 	title.text = String(c.name).to_upper()
 	_role.text = String(c.role).to_upper()
 	_role.add_theme_color_override("font_color", c.accent)

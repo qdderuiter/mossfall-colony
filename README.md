@@ -10,6 +10,8 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 2. Click **Import**, pick `project.godot` in this folder, then **Import & Edit**.
 3. Press **F5** (or the play button) to run. The game opens on the main menu: pick **Single player**, choose a colonist, then **Launch**.
 
+Each colonist has two perks that apply to the player who picked them: **Nova** mines rock and ore 20% faster and scans 10 cells further; **Kael** speeds up a machine by 25% while standing beside it and builds 11 cells away; **Mira** gets 1 extra from wild plants and hand-harvested garden beds and always gets a sapling from a felled tree; **Juno** walks 10% faster and drives the rover 25% faster. **Dossier** on the colonist screen (I, or gamepad Y) shows everything about each one.
+
 ## Online co-op
 
 **Multiplayer** on the main menu hosts a new or saved colony for up to three friends (four players, all starting at the one crash pod; one shared screen holds two), lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.

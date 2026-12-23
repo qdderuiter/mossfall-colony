@@ -141,10 +141,10 @@ func _ready() -> void:
 	add_child(launch_button)
 	dossier_button = NeonButton.new("DOSSIER  (I)")
 	dossier_button.name = "DossierButton"
-	dossier_button.custom_minimum_size = Vector2(240, 54)
+	dossier_button.custom_minimum_size = Vector2(300, 54)
 	dossier_button.set_anchors_preset(PRESET_CENTER_BOTTOM)
 	dossier_button.grow_horizontal = GROW_DIRECTION_BOTH
-	dossier_button.position = Vector2(-120, -180)
+	dossier_button.position = Vector2(-150, -84)  # under the name bar
 	dossier_button.pressed.connect(open_dossier)
 	add_child(dossier_button)
 	# Keyboard/gamepad: down from the cards goes to the dossier, then Launch.
