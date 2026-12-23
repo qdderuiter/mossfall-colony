@@ -1664,11 +1664,9 @@ func _draw_status_tags(cam: Camera3D, world: World) -> void:
 	# only what can be seen: laying out a tag for every machine on the map cost most of the frame
 	var screen := get_viewport().get_visible_rect().grow(STATUS_TAG_MARGIN)
 	for b: Building in world.buildings.values():
-		if should_suppress_status_tag(b):
-			continue
 		var h := world.terrain_view.height_at_px(b.global_position) + STATUS_TAG_M
 		var at := cam.unproject_position(Space.to_3d(b.global_position, h))
-		if not screen.has_point(at):
+		if not screen.has_point(at) or should_suppress_status_tag(b):
 			continue
 		var why := b.link_text()
 		if why == "":
