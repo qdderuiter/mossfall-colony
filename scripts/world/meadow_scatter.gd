@@ -128,19 +128,20 @@ const PALM_PATH := "res://assets/models/trees/%s.glb"
 const PALM_IDS: Array[String] = ["palm_tall", "palm_leaning", "palm_pup"]
 const PALM_GRID := 6  # cells per side of the square that holds at most one cluster
 const PALM_BATCH := 4  # chunks per side per MultiMesh batch
-const PALM_CLEAR_CELLS := 8.0  # no palm trunk nearer the crash pod than this
-const PALM_RING_CELLS := 14.0  # out to here is the edge of the colony clearing
-const PALM_BUILDING_GAP := 4  # cells around a building without palms, so none hides it
+const PALM_CLEAR_CELLS := 7.0  # no palm trunk nearer the crash pod than this
+const PALM_RING_CELLS := 13.0  # out to here is the edge of the colony clearing, inside the 1.25 zoom view
+const PALM_FRONT_GAP := 4  # cells south of a building (toward the camera) without palms: one there would hide it
+const PALM_SIDE_GAP := 2  # cells on its other sides: about a canopy
 const PALM_DEPOSIT_GAP := 1  # cells around a deposit without palms, so none hides what can be mined
 const PALM_GROVE_REACH := 4  # a tree deposit this many cells away makes the spot a tree group
 const PALM_FRINGE_DENSITY := 0.3  # ground cover thinner than this is a meadow fringe
-const PALM_RING_CHANCE := 0.7  # share of squares that grow a cluster, by kind of site
-const PALM_GROVE_CHANCE := 0.6
+const PALM_RING_CHANCE := 0.14  # share of clearing-edge cells with a cluster: per cell, as rocks there block many
+const PALM_GROVE_CHANCE := 0.6  # share of squares beyond the edge that grow a cluster, by kind of site
 const PALM_FRINGE_CHANCE := 0.3
 const PALM_PUPS := Vector2i(1, 2)  # fewest and most pups at the foot of a palm
 const PALM_PUP_REACH := Vector2(0.7, 1.3)  # cells from the palm to a pup
 const PALM_SCALE := Vector2(0.7, 0.9)  # of the 3.4 to 4 m GLBs, so framing stays near silo height
-const PALM_KEY := 2000  # first per-square hash key, clear of the plant and stone keys
+const PALM_KEY := 2000  # first per-anchor hash key, clear of the plant and stone keys
 const HASH_X := 73856093
 const HASH_Y := 19349663
 const HASH_K := 83492791
@@ -184,6 +185,7 @@ var _palm_chunks := {}  # Vector2i batch -> Array of MultiMeshInstance3D
 var _palm_data := {}  # Vector2i chunk -> {palm id -> PackedFloat32Array}
 var _palm_items := {}  # Vector2i chunk -> Array of {id, cell, pos}
 var _palm_dirty := {}  # Vector2i batch -> true
+var _palm_pending := {}  # Vector2i chunk -> true: chunks whose palms wait for a rebuild
 
 
 ## With `frames` the wait for the worker threads lets frames through, for the loading screen.
@@ -252,6 +254,11 @@ func _work_until(deadline: int) -> void:
 			_build_highland_chunk(_plant_job.chunk)
 			_build_palm_chunk(_plant_job.chunk)
 			_plant_job = {}
+	for chunk: Vector2i in _palm_pending.keys():
+		if FrameBudget.passed(deadline):
+			break
+		_build_palm_chunk(chunk)
+		_palm_pending.erase(chunk)
 	if yard == null or not yard.is_busy():
 		for chunk: Vector2i in _edge_pending.keys():
 			if FrameBudget.passed(deadline):
@@ -277,6 +284,7 @@ func rebuild_all() -> void:
 	_plant_pending.clear()
 	_plant_job = {}
 	_edge_pending.clear()
+	_palm_pending.clear()
 	for chunk: Vector2i in _data.keys():
 		_build_chunk(chunk)
 		_build_edge_chunk(chunk)
@@ -674,17 +682,21 @@ func palm_items() -> Array[Dictionary]:
 	return out
 
 
-## The share of squares that grow a cluster at `cell`: 0 unless it is on the edge of the colony clearing, in a tree
+## The chance that a cluster grows on `cell` (per cell on the clearing edge, per square beyond it): 0 unless it is on the edge of the colony clearing, in a tree
 ## group or on a meadow fringe.
 func palm_site_chance(cell: Vector2i) -> float:
 	var from_pod := Vector2(cell - world.gen.spawn_cell).length()
 	if from_pod < PALM_CLEAR_CELLS or not REGION_DENSITY.has(world.gen.region_at(cell)):
 		return 0.0
-	if from_pod <= PALM_RING_CELLS:
+	if _on_clearing_edge(cell):
 		return PALM_RING_CHANCE
 	if _near_deposit(cell, PALM_GROVE_REACH, true):
 		return PALM_GROVE_CHANCE
 	return PALM_FRINGE_CHANCE if density_at(cell) < PALM_FRINGE_DENSITY else 0.0
+
+
+func _on_clearing_edge(cell: Vector2i) -> bool:
+	return Vector2(cell - world.gen.spawn_cell).length() <= PALM_RING_CELLS
 
 
 ## True if a framing palm may stand in `cell`: meadow land off the water line, clear of pod, deposits and buildings.
@@ -695,8 +707,8 @@ func palm_cell_open(cell: Vector2i) -> bool:
 	for d: Vector2i in World.NEIGHBOURS:
 		if world.gen.is_water(cell + d):
 			return false
-	for dy in range(-PALM_BUILDING_GAP, PALM_BUILDING_GAP + 1):
-		for dx in range(-PALM_BUILDING_GAP, PALM_BUILDING_GAP + 1):
+	for dy in range(-PALM_FRONT_GAP, PALM_SIDE_GAP + 1):  # negative dy: the building is north of the palm
+		for dx in range(-PALM_SIDE_GAP, PALM_SIDE_GAP + 1):
 			if world.building_at(cell + Vector2i(dx, dy)) != null:
 				return false
 	return true
@@ -711,17 +723,13 @@ func _near_deposit(cell: Vector2i, reach: int, trees_only := false) -> bool:
 	return false
 
 
-## Rebuilds at once (they are few) the palms of every chunk whose clusters `cells` can reach.
+## Queues every chunk whose palm clusters `cells` can reach.
 func _refresh_palms(cells: Array[Vector2i]) -> void:
-	var reach := PALM_BUILDING_GAP + ceili(PALM_PUP_REACH.y)  # a pup stands away from its chunk's palm
-	var chunks := {}
+	var reach := PALM_FRONT_GAP + ceili(PALM_PUP_REACH.y)  # a pup stands away from its chunk's palm
 	for c in cells:
 		for dy in [-reach, 0, reach]:
 			for dx in [-reach, 0, reach]:
-				chunks[_chunk_of(c + Vector2i(dx, dy))] = true
-	for chunk: Vector2i in chunks:
-		if _palm_data.has(chunk):
-			_build_palm_chunk(chunk)
+				_palm_pending[_chunk_of(c + Vector2i(dx, dy))] = true
 
 
 func _build_palm_chunk(chunk: Vector2i) -> void:
@@ -745,30 +753,35 @@ func _scatter_palms(chunk: Vector2i) -> Dictionary:
 		for x in range(first.x, last.x + 1):
 			var square := Vector2i(x, y)
 			var anchor := square * PALM_GRID + Vector2i(_hash(square, PALM_KEY) % PALM_GRID, _hash(square, PALM_KEY + 1) % PALM_GRID)
-			if area.has_point(anchor) and world.gen.in_bounds(anchor) \
+			if area.has_point(anchor) and world.gen.in_bounds(anchor) and not _on_clearing_edge(anchor) \
 					and _hash01(square, PALM_KEY + 2) < palm_site_chance(anchor):
-				_palm_cluster(square, anchor, groups, items)
+				_palm_cluster(anchor, groups, items)
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var cell := Vector2i(x, y)
+			if _on_clearing_edge(cell) and _hash01(cell, PALM_KEY + 2) < palm_site_chance(cell):
+				_palm_cluster(cell, groups, items)
 	return {"groups": groups, "items": items}
 
 
 ## One full palm on `anchor` with a pup or two at its foot.
-func _palm_cluster(square: Vector2i, anchor: Vector2i, groups: Dictionary, items: Array[Dictionary]) -> void:
+func _palm_cluster(anchor: Vector2i, groups: Dictionary, items: Array[Dictionary]) -> void:
 	var centre := Vector2(anchor) + Vector2(0.5, 0.5)
-	var pups := PALM_PUPS.x + _hash(square, PALM_KEY + 3) % (PALM_PUPS.y - PALM_PUPS.x + 1)
+	var pups := PALM_PUPS.x + _hash(anchor, PALM_KEY + 3) % (PALM_PUPS.y - PALM_PUPS.x + 1)
 	for i in 1 + pups:
 		var k := PALM_KEY + 10 + i * 5
-		var id := "palm_pup" if i > 0 else PALM_IDS[_hash(square, k) % 2]  # the first two ids are the full palms
+		var id := "palm_pup" if i > 0 else PALM_IDS[_hash(anchor, k) % 2]  # the first two ids are the full palms
 		var at := centre
 		if i > 0:
-			at += Vector2.from_angle(_hash01(square, k) * TAU) * lerpf(PALM_PUP_REACH.x, PALM_PUP_REACH.y, _hash01(square, k + 1))
+			at += Vector2.from_angle(_hash01(anchor, k) * TAU) * lerpf(PALM_PUP_REACH.x, PALM_PUP_REACH.y, _hash01(anchor, k + 1))
 		var cell := Vector2i(at.floor())
 		if not palm_cell_open(cell):
 			if i == 0:
 				return  # no pups without their palm
 			continue
-		var s := lerpf(PALM_SCALE.x, PALM_SCALE.y, _hash01(square, k + 2))
+		var s := lerpf(PALM_SCALE.x, PALM_SCALE.y, _hash01(anchor, k + 2))
 		var px := at * float(World.TILE)
-		var xf := Transform3D(Basis(Vector3.UP, _hash01(square, k + 3) * TAU).scaled(Vector3.ONE * s),
+		var xf := Transform3D(Basis(Vector3.UP, _hash01(anchor, k + 3) * TAU).scaled(Vector3.ONE * s),
 			Space.to_3d(px, terrain.height_at_px(px) - SINK_M))
 		if not groups.has(id):
 			groups[id] = PackedFloat32Array()

@@ -3,8 +3,8 @@ extends "res://tests/test_base.gd"
 
 const SEEDS: Array[int] = [42, 7]  # the reference seed and another one
 const PALM_MODELS: Array[String] = ["palm_tall", "palm_leaning", "palm_pup"]
-const VIEW_CELLS := 14.0  # cells from the pod that the 1.25 zoom still shows
-const MIN_VIEW_PALMS := 8  # framing palms inside that distance, to read as a frame
+const VIEW_HALF := Vector2i(10, 8)  # half the cells the 1.25 zoom shows at 1600x900, round the pod
+const MIN_VIEW_PALMS := 6  # framing palms inside that view, to read as a frame
 const PALM_WOOD := 3  # wood from one felled palm
 
 
@@ -57,12 +57,15 @@ func _test_palm_models(main: Node, s: int) -> void:
 func _test_framing(main: Node, s: int) -> void:
 	var world: World = main.world
 	var scatter: MeadowScatter = main.meadow
+	var shot: GDScript = load("res://tests/screenshot.gd")  # the reference colony: framing must survive a built base
+	shot.place_colony(world, main.get_node("Logic/Objects/Player1"))
 	var items := scatter.palm_items()
 	var in_view := 0
 	var off_site := 0
 	var full: Array = items.filter(func(item: Dictionary) -> bool: return item.id != "palm_pup")
 	for item: Dictionary in items:
-		if Vector2(item.cell - world.gen.spawn_cell).length() <= VIEW_CELLS:
+		var from_pod: Vector2i = (item.cell - world.gen.spawn_cell).abs()
+		if from_pod.x <= VIEW_HALF.x and from_pod.y <= VIEW_HALF.y:
 			in_view += 1
 	for item: Dictionary in full:
 		off_site += 0 if scatter.palm_site_chance(item.cell) > 0.0 else 1
@@ -93,13 +96,15 @@ func _test_clear_colony(main: Node, s: int) -> void:
 	var hiding := 0
 	for item: Dictionary in scatter.palm_items():
 		var gap: Vector2i = (item.cell - spot).abs()
-		hiding += 1 if maxi(gap.x, gap.y) <= MeadowScatter.PALM_BUILDING_GAP else 0
+		var south: int = item.cell.y - spot.y
+		hiding += 1 if gap.x <= MeadowScatter.PALM_SIDE_GAP and south >= -MeadowScatter.PALM_SIDE_GAP \
+			and south <= MeadowScatter.PALM_FRONT_GAP else 0
 	var fewer := scatter.palm_items().size() < items.size()
 	world.remove_building(spot)
 	var restored := hash(scatter.palm_items()) == before
 	check(nearest >= MeadowScatter.PALM_CLEAR_CELLS and crate != null and fewer and hiding == 0 and restored,
-		"seed %d: no palm within %.1f cells of the pod; a building clears its %d-cell surround (%d left) and removal restores it (%s)"
-		% [s, nearest, MeadowScatter.PALM_BUILDING_GAP, hiding, restored])
+		"seed %d: no palm within %.1f cells of the pod; a building clears the palms in front of and beside it (%d left) and removal restores them (%s)"
+		% [s, nearest, hiding, restored])
 
 
 ## Palm deposits still block building and movement, give their wood, stump and regrow; regions never change.
