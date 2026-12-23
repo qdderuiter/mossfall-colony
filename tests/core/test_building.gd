@@ -580,8 +580,8 @@ func _test_3d_shell(main: Node) -> void:
 	check(main.light.sun.light_energy < 0.05 and main.light.env.ambient_light_energy < 0.6, "night dims the sun and the ambient light")
 	main.light.set_daylight(1.0)
 	var any_cell := world.gen.deposits.keys()[0] as Vector2i
-	check(main.views.has_prop(any_cell), "every deposit has a stop-gap prop")
-	check(main.views.get_node("Colonist1") != null and main.views.batch_count() > 0 and main.views.has_prop(any_cell), "colonist and buildings have stop-gap models")
+	check(main.views.props.has_prop(any_cell), "every deposit has a stop-gap prop")
+	check(main.views.get_node("Colonist1") != null and main.views.props.batch_count() > 0 and main.views.props.has_prop(any_cell), "colonist and buildings have stop-gap models")
 	_test_rock_clumps(main)
 
 
@@ -590,7 +590,7 @@ func _test_rock_clumps(main: Node) -> void:
 	print("Rock grass clumps")
 	var world: World = main.world
 	var views: StopgapViews = main.views
-	var clumps: Dictionary = views._clumps
+	var clumps: Dictionary = views.props._clumps
 	check(clumps.size() > 0, "seed 42 has grass clumps (%d)" % clumps.size())
 	var all_rocks := true
 	for c: Vector2i in clumps:
@@ -602,7 +602,7 @@ func _test_rock_clumps(main: Node) -> void:
 		if world.gen.deposits[c].type == "rock" and world.gen.region_at(c) == WorldGen.Region.RED_PLAINS:
 			rocks += 1
 	check(rocks == clumps.size(), "every plains rock has exactly one clump (%d of %d)" % [clumps.size(), rocks])
-	var other := StopgapViews.new()
+	var other := PropView.new()
 	main.add_child(other)
 	other.setup(world, world.terrain_view)
 	var same: bool = other._clumps.size() == clumps.size()
@@ -632,7 +632,7 @@ func _test_rock_clumps(main: Node) -> void:
 
 ## Clump instances drawn by the batches (a freed batch that is still queued does not count).
 func _live_clump_nodes(views: StopgapViews) -> int:
-	return views.batched_count(true)
+	return views.props.batched_count(true)
 
 
 ## A free land cell inside a zone of `type` (no deposit, no building), or (-1, -1).

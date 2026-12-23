@@ -6,8 +6,8 @@ func _demo_base(main: Node) -> void:
 	super._demo_base(main)
 	var views: StopgapViews = main.views
 	var world: World = main.world
-	for cell: Vector2i in views._props:
-		var sprite := views._props[cell] as Sprite3D
+	for cell: Vector2i in views.props._props:
+		var sprite := views.props._props[cell] as Sprite3D
 		if sprite == null:
 			continue
 		var kind: String = world.gen.deposits[cell].type

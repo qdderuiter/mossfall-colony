@@ -64,7 +64,7 @@ func _palm_cells(world: World) -> Array[Vector2i]:
 
 
 func _model_id(views: StopgapViews, cell: Vector2i) -> String:
-	return str(views._models.get(cell, {}).get("path", "")).get_file().get_basename()
+	return str(views.props._models.get(cell, {}).get("path", "")).get_file().get_basename()
 
 
 func _test_palm_models(main: Node, s: int) -> void:
@@ -72,13 +72,13 @@ func _test_palm_models(main: Node, s: int) -> void:
 	var cells := _palm_cells(main.world)
 	var used := {}
 	var all_models := true
-	var again := StopgapViews.new()
+	var again := PropView.new()
 	again._palm_seed = s
 	for c in cells:
 		var id := _model_id(views, c)
 		used[id] = true
-		all_models = all_models and id in PALM_MODELS and not views._props.has(c) \
-			and again._model_path_for(c, "tree_palm") == views._models[c].path
+		all_models = all_models and id in PALM_MODELS and not views.props._props.has(c) \
+			and again._model_path_for(c, "tree_palm") == views.props._models[c].path
 	again.free()
 	check(not cells.is_empty() and all_models and used.size() == PALM_MODELS.size(),
 		"seed %d: all %d tree_palm sprites are seeded palm models, using %s" % [s, cells.size(), used.keys()])
@@ -146,7 +146,7 @@ func _test_tree_rules(main: Node, s: int) -> void:
 	var yielded := 0
 	while world.gen.deposits.has(cell):
 		yielded += 1 if world.hit_deposit(cell) == "wood" else 0
-	var felled: bool = not main.views.has_prop(cell) and world.forestry.stumps.has(cell)
+	var felled: bool = not main.views.props.has_prop(cell) and world.forestry.stumps.has(cell)
 	world.forestry.plant(cell)
 	world.forestry.update(Forestry.GROW_DAYS * GameClock.DAY_LENGTH)
 	var regrown := _model_id(main.views, cell) == id and world.tree_layer.get_cell_source_id(cell) != -1

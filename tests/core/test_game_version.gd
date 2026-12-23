@@ -53,11 +53,11 @@ func _loaded_assets(literals: Array[String], assets: Array[String], code: String
 	var loaded := literals.duplicate()
 	for species in Characters.SETTLER_SPECIES:
 		loaded.append(ASSET_DIR + "models/characters/%s.glb" % species)
-	var views := StopgapViews.new()
+	var props := PropView.new()
 	for type: String in Items.DEPOSITS:
 		for x in CELL_SAMPLES:
-			loaded.append(views._model_path_for(Vector2i(x, 0), type))
-	views.free()
+			loaded.append(props._model_path_for(Vector2i(x, 0), type))
+	props.free()
 	for path in assets:  # folder + name: the code holds the name ("water") or how it starts ("step_" + ground)
 		var folder := path.get_base_dir().trim_prefix(ASSET_DIR) + "/"
 		var stem := path.get_file().get_basename()

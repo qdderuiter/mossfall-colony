@@ -119,7 +119,7 @@ func _test_hidden_ranges(main: Node, photo: PhotoMode) -> void:
 	player.target_cell = cell  # the clock is stopped, so nothing moves the target again
 	tv.zone_overlay_user = true
 	var shown := func() -> Array:
-		var ring: Node3D = main.views._rings.get(hub)
+		var ring: Node3D = main.views.drones._rings.get(hub)
 		return [ring != null and ring.visible, tv.range_overlay > 0.0]
 	await _seconds(RANGE_FADE_SECONDS)
 	var before: Array = shown.call()
