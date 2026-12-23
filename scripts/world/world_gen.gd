@@ -57,6 +57,8 @@ const RICH_CHANCE := 0.14  # open ground; with RICH_CHANCE_DEEP about 20% of all
 const RICH_CHANCE_DEEP := 0.32  # highlands and vein zones
 const START_CLEAR_IRON := 20.0  # cells around the pod where iron is never poor
 const PURITY_SEED_OFFSET := 40  # own random stream, so purity never moves a deposit
+const RARE_VEIN_CHANCE := 0.05  # share of the rocks and ores that sparkle and pay a bonus when mined by hand
+const RARE_VEIN_SEED_OFFSET := 41  # own random stream, so rare veins never move a deposit or its purity
 const ZONE_VEIN := 0.3  # vein noise above this marks ore-province land (noise rarely passes 0.45)
 const ZONE_MIN_CELLS := 30  # smallest vein zone worth an extractor
 const ZONE_MAX_PER_ORE := 4  # most vein zones kept per ore
@@ -84,6 +86,7 @@ var zones: Array[Dictionary] = []
 ## Vector2i -> PURITY key for every generated deposit a drill can stand on (not trees). Kept apart
 ## from `deposits` so it survives a deposit being mined out or covered by a building.
 var purity := {}
+var rare_veins := {}  # Vector2i -> true for the generated rocks and ores that sparkle; kept apart from `deposits` like purity
 var flat_purity := false  # everything is normal: a save from before purity was loaded
 
 var _rng := RandomNumberGenerator.new()
@@ -112,6 +115,7 @@ func generate(p_seed: int, p_map_size := SIZE) -> WorldGen:
 	_ensure_minimums()
 	_make_zones()
 	_assign_purity()
+	_pick_rare_veins()
 	return self
 
 
@@ -153,6 +157,17 @@ func _assign_purity() -> void:
 			continue
 		if Vector2(i % SIZE, i / SIZE).distance_to(Vector2(spawn_cell)) <= START_CLEAR_IRON:
 			zones[id].purity = NORMAL_PURITY
+
+
+## Picks the sparkling veins. They follow from the seed alone, so co-op clients and old saves get the same ones.
+func _pick_rare_veins() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + RARE_VEIN_SEED_OFFSET
+	rare_veins.clear()
+	for c: Vector2i in deposits:
+		var type: String = deposits[c].type
+		if type != "plant" and not Items.is_tree(type) and rng.randf() < RARE_VEIN_CHANCE:
+			rare_veins[c] = true
 
 
 func in_bounds(c: Vector2i) -> bool:

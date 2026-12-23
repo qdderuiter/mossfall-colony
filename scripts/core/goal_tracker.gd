@@ -39,6 +39,7 @@ var _silent := false  # finishing goals while loading: no toast, no reward
 func setup(p_world: World) -> void:
 	world = p_world
 	world.deposit_mined.connect(_on_mined)
+	world.vein_bonus.connect(_on_vein_bonus)
 	world.item_made.connect(_on_made)
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_changed)
@@ -193,6 +194,10 @@ func note(event: String, n := 1) -> void:
 
 func _on_mined(_cell: Vector2i, item: String) -> void:
 	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "collect", item), 1)
+
+
+func _on_vein_bonus(_cell: Vector2i, item: String, n: int) -> void:
+	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "collect", item), n)
 
 
 func _on_made(item: String, n: int) -> void:

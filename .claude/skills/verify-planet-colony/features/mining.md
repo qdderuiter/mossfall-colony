@@ -17,7 +17,7 @@ Preconditions: seed 42 (deposits cluster west of the crash pod).
 
 - **Mine from the left side.** Run `verify.ps1 -Cmd shot -Name mine-right -ShotArgs "seed=42 mine=right frames=240"`. The harness stands the player left of the nearest deposit, facing right, and holds the real `p1_use` action. The PNG shows a `+1 Iron ore` toast over the player and the first hotbar slot filled with a count (4 at seed 42). `mine=` takes the nearest deposit of any kind, so the toast names that deposit's item (`+1 Rock` for rock); at seed 42 it is iron.
 - **Other sides.** Repeat with `mine=left`, `mine=up`, `mine=down` and a distinct `-Name`. Each side needs open ground to stand on, so another side can pick a different deposit.
-- **Logic.** Run `verify.ps1 -Cmd tests -Areas inventory,drill,goals,gear,juice`. Expect `ALL PASSED`. The end-to-end mining check is in `smoke`, which always runs.
+- **Logic.** Run `verify.ps1 -Cmd tests -Areas inventory,drill,goals,gear,juice,mining_feel`. Expect `ALL PASSED`. The end-to-end mining check is in `smoke`, which always runs.
 
 ## Gotchas
 
