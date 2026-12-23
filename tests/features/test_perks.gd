@@ -1,0 +1,109 @@
+extends "res://tests/test_base.gd"
+## Colonist perks and the dossier screen (#848).
+
+const HELD := 0.1  # seconds of held use for one mining step
+const EXPECTED := {
+	"nova": {"ore_sense": 1.2, "long_sweep": 10.0},
+	"kael": {"field_tune": 1.25, "long_reach": 11.0},
+	"mira": {"green_hands": 1.0, "seed_saver": 1.0},
+	"juno": {"light_step": 1.1, "hotshot": 1.25},
+}
+
+
+func run() -> bool:
+	await _test_perk_cards()
+	await _test_perk_effects()
+	await _test_dossier()
+	return true
+
+
+func _test_perk_cards() -> void:
+	print("Colonist perks (#848)")
+	var values := {}
+	var complete := true
+	for c: Dictionary in Characters.PRESETS:
+		values[c.id] = {}
+		for row: Dictionary in c.perks:
+			values[c.id][row.id] = row.value
+			complete = complete and row.name != "" and row.short != "" and row.text != ""
+	var sel: Control = load("res://scenes/menu/character_select.tscn").instantiate()
+	add_child(sel)
+	await get_tree().process_frame
+	var on_cards: bool = sel.cards.all(func(card: CharacterCard) -> bool: return card.character.perks.size() == 2)
+	check(values == EXPECTED and complete and on_cards, "every colonist has 2 named perks and a card with both (%s)" % values)
+	sel.queue_free()
+
+
+func _test_perk_effects() -> void:
+	GameSession.set_character(1, "nova")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var got := {}
+
+	got.ore = is_equal_approx(p.hit_time("iron"), Items.DEPOSITS.iron.hit_time / 1.2) \
+		and is_equal_approx(p.hit_time("tree_palm"), Items.DEPOSITS.tree_palm.hit_time)
+	p.inventory.add(Scanner.ITEM, 1)
+	p.trigger_scan()
+	got.sweep = p.scanner.pulse_range == Scanner.BASE_RANGE + 10
+
+	GameSession.set_character(1, "juno")
+	got.step = is_equal_approx(p.walk_speed(), Player.SPEED * 1.1)
+	got.hotshot = is_equal_approx(p.perk("hotshot", 1.0), 1.25)
+	got.others = is_equal_approx(p.hit_time("iron"), Items.DEPOSITS.iron.hit_time) and p.build_range() == Player.BUILD_RANGE
+
+	GameSession.set_character(1, "kael")
+	got.reach = p.build_range() == 11.0
+	var block := _find_block(world, world.cell_of(p.global_position), 4, 4)
+	var smelter := world.place_building("smelter", block)
+	p.global_position = world.center_of(block + Vector2i(-1, 0))
+	var tuned := smelter.tend_mult()
+	var says := smelter.tended_text()
+	p.global_position = world.center_of(block + Vector2i(-3, 0))
+	got.tune = is_equal_approx(tuned, 1.25) and says.begins_with("Tuned by") and smelter.tend_mult() == 1.0
+
+	GameSession.set_character(1, "mira")
+	var bed: GardenPlot = world.place_building("garden_plot", _find_block(world, block + Vector2i(30, 0), 2, 2))
+	bed.crop = Crops.CROPS.keys()[0]
+	bed.growth = 1000.0
+	var row: Dictionary = Crops.CROPS[bed.crop]
+	var item: String = row.yield.keys()[0]
+	p.inventory.clear()
+	bed.interact(p)
+	got.harvest = p.inventory.count(item) == int(row.yield[item]) + 1
+	got.saplings = p.perk("seed_saver", 0.0) > 0.0
+
+	var missed: Array = got.keys().filter(func(k: String) -> bool: return not got[k])
+	check(missed.is_empty(), "each perk changes the game by its number, only for its colonist (missed: %s)" % [missed])
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.character_ids.clear()
+
+
+func _test_dossier() -> void:
+	var sel: Control = load("res://scenes/menu/character_select.tscn").instantiate()
+	add_child(sel)
+	await get_tree().process_frame
+	sel.open_dossier()
+	var dossier: ColonistDossier = sel.dossier
+	var first := dossier.shown
+	var seen := {}
+	for i in Characters.PRESETS.size():
+		dossier.step(1)
+		seen[dossier.title.text] = true
+	var looped := dossier.shown == first
+	dossier.step(-1)
+	var picked := dossier.shown
+	dossier.choose()
+	await get_tree().process_frame
+	var chose: bool = sel.selected == sel.cards[picked] and sel.dossier == null
+	sel.open_dossier()
+	var cancel := InputEventAction.new()
+	cancel.action = "ui_cancel"
+	cancel.pressed = true
+	Input.parse_input_event(cancel)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(seen.size() == 4 and looped and chose and sel.dossier == null,
+		"the dossier flips through all 4, Choose selects the shown one and Esc closes it")
+	sel.queue_free()

@@ -2,6 +2,10 @@ class_name CharacterCard
 extends Button
 ## One selectable colonist on the character select screen, with a live preview.
 
+const PERK_TOP := 80.0  # first perk's baseline below the text block's top
+const PERK_STEP := 40.0  # baseline to baseline between perks
+const PERK_LINE := 17.0  # perk name to its effect
+
 var character: Dictionary
 var selected := false:
 	set(v):
@@ -79,8 +83,10 @@ func _draw() -> void:
 	var ty := lift + 300.0
 	draw_string(font, Vector2(0, ty + 26), String(character.name).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, s.x, 22, Color.WHITE)
 	draw_string(font_small, Vector2(0, ty + 52), String(character.role).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, s.x, 15, accent)
-	var lines: PackedStringArray = String(character.bio).split("\n")
-	for i in lines.size():
-		draw_string(font_small, Vector2(0, ty + 86 + i * 20), lines[i], HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, Color(MenuTheme.TEXT, 0.7))
+	var perks: Array = character.perks
+	for i in perks.size():
+		var y := ty + PERK_TOP + i * PERK_STEP
+		draw_string(font, Vector2(0, y), String(perks[i].name), HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, accent)
+		draw_string(font_small, Vector2(0, y + PERK_LINE), String(perks[i].short), HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, Color(MenuTheme.TEXT, 0.8))
 	if selected:
 		draw_string(font, Vector2(0, lift + 34), "SELECTED", HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, accent)

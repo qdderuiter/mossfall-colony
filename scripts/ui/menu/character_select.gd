@@ -7,6 +7,8 @@ const MENU := "res://scenes/menu/main_menu.tscn"
 var cards: Array[CharacterCard] = []
 var selected: CharacterCard
 var launch_button: NeonButton
+var dossier_button: NeonButton
+var dossier: ColonistDossier  # open over the screen, else null
 var name_input: LineEdit
 var colony_name_input: LineEdit
 var colony_flag_view: ColonyFlagView
@@ -30,7 +32,7 @@ func _ready() -> void:
 	header.add_theme_constant_override("separation", UiSpace.TIGHT)
 	header.add_child(MenuTheme.label("%s  //  STEP 1 OF 2" % GameSession.mode_title(), 14, MenuTheme.TEAL, 6))
 	header.add_child(MenuTheme.label("CHOOSE YOUR COLONIST", 48, MenuTheme.TEXT, 6, 0.5))
-	header.add_child(MenuTheme.label("Who steps out of the lander first? Roles are just for show in the prototype.", 16, MenuTheme.DIM, 1))
+	header.add_child(MenuTheme.label("Who steps out of the lander first? Each one has two perks of their own.", 16, MenuTheme.DIM, 1))
 	add_child(header)
 
 	_row = HBoxContainer.new()
@@ -137,10 +139,19 @@ func _ready() -> void:
 	launch_button.position = Vector2(-440, -130)
 	launch_button.pressed.connect(launch)
 	add_child(launch_button)
-	# Keyboard/gamepad: down from the cards goes to Launch.
+	dossier_button = NeonButton.new("DOSSIER  (I)")
+	dossier_button.name = "DossierButton"
+	dossier_button.custom_minimum_size = Vector2(240, 54)
+	dossier_button.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	dossier_button.grow_horizontal = GROW_DIRECTION_BOTH
+	dossier_button.position = Vector2(-120, -180)
+	dossier_button.pressed.connect(open_dossier)
+	add_child(dossier_button)
+	# Keyboard/gamepad: down from the cards goes to the dossier, then Launch.
 	for card in cards:
-		card.focus_neighbor_bottom = card.get_path_to(launch_button)
-	launch_button.focus_neighbor_top = launch_button.get_path_to(cards[0])
+		card.focus_neighbor_bottom = card.get_path_to(dossier_button)
+	dossier_button.focus_neighbor_bottom = dossier_button.get_path_to(launch_button)
+	launch_button.focus_neighbor_top = launch_button.get_path_to(dossier_button)
 	back.focus_neighbor_top = back.get_path_to(cards[0])
 
 	var start := 0
@@ -194,6 +205,24 @@ func _on_card_pressed(card: CharacterCard) -> void:
 		_select(card)
 
 
+## The selected colonist's dossier, over the screen.
+func open_dossier() -> void:
+	if dossier != null:
+		return
+	dossier = ColonistDossier.new(cards.find(selected))
+	dossier.chosen.connect(func(index: int) -> void: _close_dossier(index))
+	dossier.closed.connect(func() -> void: _close_dossier(cards.find(selected)))
+	add_child(dossier)
+
+
+func _close_dossier(index: int) -> void:
+	_select(cards[index])
+	remove_child(dossier)
+	dossier.queue_free()
+	dossier = null
+	cards[index].grab_focus()
+
+
 func _make_small_button(label_text: String, tip: String, normal: StyleBoxFlat, focus: StyleBoxFlat) -> Button:
 	var btn := Button.new()
 	btn.text = label_text
@@ -245,7 +274,13 @@ func _on_back() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	var key := event as InputEventKey
+	var pad := event as InputEventJoypadButton
+	if (key != null and key.pressed and not key.echo and key.keycode == KEY_I) \
+			or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_Y):
+		open_dossier()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_cancel"):
 		if name_input != null and name_input.has_focus():
 			name_input.release_focus()
 			get_viewport().set_input_as_handled()
