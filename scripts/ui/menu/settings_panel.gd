@@ -144,7 +144,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	var music_slider := _add_volume_cell(vol_list, "MUSIC", GameSettings.music_volume, func(v: float): GameSettings.music_volume = v)
 	ctrl.bind_desc(music_slider, "Volume of the adaptive day/night colony soundtrack.")
 	var amb_slider := _add_volume_cell(vol_list, "AMBIENCE", GameSettings.ambience_volume, func(v: float): GameSettings.ambience_volume = v)
-	ctrl.bind_desc(amb_slider, "Volume of wind, water, rain, birds and night insects.")
+	ctrl.bind_desc(amb_slider, "Volume of wind, water and rain.")
 	var sfx_slider := _add_volume_cell(vol_list, "SFX", GameSettings.sfx_volume, func(v: float): GameSettings.sfx_volume = v)
 	ctrl.bind_desc(sfx_slider, "Volume of footsteps, mining, UI clicks and machine sounds.")
 	audio_page.add_child(vol_list)

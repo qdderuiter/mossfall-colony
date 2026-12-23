@@ -70,6 +70,10 @@ func _test_adaptive_audio() -> void:
 	# 2. Crossfade takes exactly 3.0 s and never exceeds -3 dB sum clipping at any step.
 	var amb := Ambience.new()
 	add_child(amb)
+	amb.snap_to_gains(Ambience.layer_gains(6.0, WorldGen.Region.JUNGLE))
+	check(amb._players["birds"].volume_db == Ambience.SILENT_DB and amb._players["crickets"].volume_db == Ambience.SILENT_DB
+		and amb._players["wind"].volume_db > Ambience.SILENT_DB,
+		tag + "bird and cricket loops stay silent while wind plays")
 	var shore_gains := Ambience.layer_gains(12.0, WorldGen.Region.SHORE, 1.0, 0.0, 1.25, false, 0.8)
 	var storm_gains := Ambience.layer_gains(12.0, WorldGen.Region.HIGHLANDS, 1.0, 1.0, 0.8, false, 1.0)
 	amb.snap_to_gains(shore_gains)
