@@ -11,6 +11,7 @@ const RADIO_ICON_PX := 16  # the size of the theme's picked radio icon
 
 var preset_buttons: Dictionary = {}  # id -> Button
 var preset_descriptions: Dictionary = {}  # id -> Label
+var preset_checks: Dictionary = {}  # id -> Label, shown on the chosen preset
 var selected_preset: String = GameRules.DEFAULT_PRESET
 var seed_input: LineEdit
 var map_size_buttons := {}  # map size -> its radio button
@@ -125,6 +126,11 @@ func _build_presets_column() -> VBoxContainer:
 
 		var top_row := HBoxContainer.new()
 		top_row.mouse_filter = MOUSE_FILTER_IGNORE
+		var check := MenuTheme.label("✓", 18, MenuTheme.SUN, 0, 0.3)  # the chosen preset, whatever has focus
+		check.name = "PresetCheck_" + id
+		check.mouse_filter = MOUSE_FILTER_IGNORE
+		top_row.add_child(check)
+		preset_checks[id] = check
 		var title_lbl := MenuTheme.label(str(data["label"]).to_upper(), 18, MenuTheme.TEXT, 3, 0.3)
 		title_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
 		title_lbl.mouse_filter = MOUSE_FILTER_IGNORE
@@ -306,6 +312,7 @@ func _refresh_preset_styles() -> void:
 		btn.add_theme_stylebox_override("hover", _card_selected if is_sel else _card_hover)
 		btn.add_theme_stylebox_override("focus", _card_selected if is_sel else _card_hover)
 		btn.add_theme_stylebox_override("pressed", _card_selected)
+		(preset_checks[id] as Label).visible = is_sel
 		if preset_descriptions.has(id):
 			var lbl: Label = preset_descriptions[id]
 			lbl.add_theme_color_override("font_color", MenuTheme.TEXT if is_sel else MenuTheme.DIM)

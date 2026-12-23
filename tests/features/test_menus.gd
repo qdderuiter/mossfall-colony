@@ -476,6 +476,8 @@ func _test_menus() -> void:
 	check(all_descs_ok and opts.seed_input is LineEdit and opts.seed_input.visible and opts.back_button is NeonButton and opts.CHARACTER_SELECT == "res://scenes/menu/character_select.tscn",
 		"options screen shows a description per preset, the seed field, and Back targets character select (#379)")
 	opts.select_preset("challenge")
+	var checked: Array = GameRules.preset_ids().filter(func(id: String) -> bool: return (opts.preset_checks[id] as Label).visible)
+	check(checked == ["challenge"], "a check mark shows on the chosen preset only %s" % [checked])
 	opts.seed_input.text = "42"
 	opts.apply_to_session()
 	check(GameSession.rules["id"] == "challenge" and GameSession.world_seed == 42,
