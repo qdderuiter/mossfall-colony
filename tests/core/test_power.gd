@@ -7,12 +7,18 @@ func run() -> bool:
 	await _test_one_tile_reach()
 	await _test_producer_reach()
 	await _test_sums_count_every_building()
+	await _test_networks_follow_connects()
 	return true
 
 
 const POLE_PROBE_SEEDS := 20  # maps checked for the early goals without a pole
 const POD_ROOM := 5  # cells around the pod where the first machines go
 const POD_ROOM_MIN := 12  # free cells the early machines need there
+const SCATTER_IDS: Array[String] = ["power_pole", "power_pole", "cable", "cable", "smelter", "solar", "battery", "silo"]
+const SCATTER_SEED := 7
+const SCATTER_TRIES := 220
+const SCATTER_REACH := 30  # cells round the pod
+const SCATTER_MIN_NETS := 10  # fewer would test little
 
 
 ## Power poles: networks by touching, pole reach and link, the pod as a free hub, separate networks, saves.
@@ -284,5 +290,47 @@ func _test_sums_count_every_building() -> void:
 	check(used > 0.0 and is_equal_approx(world.power.demand, used), "demand counts everything that draws power (%.1f of %.1f)" % [world.power.demand, used])
 	check(held > 0.0 and is_equal_approx(world.power.capacity, held), "capacity counts every battery (%.0f of %.0f)" % [world.power.capacity, held])
 	check(consumers == world.power.net_of(pod).consumers, "every running consumer is counted (%d)" % consumers)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The networks are found by looking round each building (#525). They must be the ones `connects` gives when it is asked
+## about every pair: scattered poles, cables and machines of all sizes make many networks at every distance.
+func _test_networks_follow_connects() -> void:
+	print("Networks follow connects")
+	PowerGrid.new_world_legacy = false
+	var main := await _fresh_run()
+	PowerGrid.new_world_legacy = true
+	var world: World = main.world
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SCATTER_SEED
+	world.power.defer = true
+	for _i in SCATTER_TRIES:
+		var cell := world.gen.spawn_cell + Vector2i(rng.randi_range(-SCATTER_REACH, SCATTER_REACH), rng.randi_range(-SCATTER_REACH, SCATTER_REACH))
+		var id := SCATTER_IDS[rng.randi_range(0, SCATTER_IDS.size() - 1)]
+		if world.placement_error(id, cell) == "":
+			world.place_building(id, cell)
+	world.power.defer = false
+	world.power.rebuild(world.buildings.values())
+	var left := {}  # buildings no expected network holds yet
+	for b: Building in world.buildings.values():
+		left[b] = true
+	var expected := 0
+	var wrong := 0
+	while not left.is_empty():
+		var first: Building = left.keys()[0]
+		left.erase(first)
+		var group: Array[Building] = [first]
+		for b in group:  # grows while it is walked
+			for other: Building in left.keys():
+				if PowerGrid.connects(b, other):
+					left.erase(other)
+					group.append(other)
+		expected += 1
+		var net := world.power.net_of(first)
+		if net.members.size() != group.size() or not group.all(func(b: Building) -> bool: return world.power.net_of(b) == net):
+			wrong += 1
+	check(expected > SCATTER_MIN_NETS and world.power.nets.size() == expected and wrong == 0,
+		"%d scattered buildings form the %d networks `connects` gives (%d wrong)" % [world.buildings.size(), expected, wrong])
 	main.queue_free()
 	await get_tree().process_frame
