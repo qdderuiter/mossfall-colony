@@ -101,6 +101,7 @@ func _ready() -> void:
 	$Terrain.add_child(world.terrain_view)
 	light = WorldLight.new()
 	add_child(light)
+	add_child(AutoQuality.new())
 	views = StopgapViews.new()
 	add_child(views)
 	await views.setup(world, world.terrain_view, get_tree() if _loading != null else null)

@@ -193,7 +193,7 @@ func _update_volumetric_fog() -> void:
 			env.volumetric_fog_enabled = false
 		GameSettings.VOLUMETRIC_FOG_ON:
 			env.volumetric_fog_enabled = true
-		_:
+		GameSettings.VOLUMETRIC_FOG_WEATHER:
 			var weather_active: bool = (
 				haze_strength > 0.0
 				or _daylight < SUN_FADE_END
