@@ -108,6 +108,7 @@ const LABEL_DEMO: Array[Array] = [["sign_post", "Home sweet home", Vector2i(-3, 
 	["silo", "Ore overflow", Vector2i(-7, 2)], ["beacon", "Frost camp", Vector2i(-5, 0)], ["beacon", "North mine", Vector2i(1, -2)]]
 const PASTE_DEMO_FROM := Vector2i(1, -1)  # paste=1: the drag over the demo base, in cells from the player
 const PASTE_DEMO_TO := Vector2i(5, 1)
+const PASTE_DEMO_STAND := Vector2i(-1, 4)  # cells from where the player copied to where they paste
 const PASTE_DEMO_BAG := {"regolith": 40, "iron_plate": 14, "iron_ore": 10}
 const BEACON_OFFSETS: Array[Vector2i] = [Vector2i(-4, 1), Vector2i(1, -2)]  # cells from the demo drill
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
@@ -1005,7 +1006,10 @@ func _demo_paste(main: Node) -> void:
 	p.inventory = Inventory.new(Gear.BASE_SLOTS)
 	for item: String in PASTE_DEMO_BAG:
 		p.inventory.add(item, PASTE_DEMO_BAG[item])
+	# Below the base: open ground, so a red ghost means short of materials and the original stays in view.
+	p.global_position = world.center_of(at + PASTE_DEMO_STAND)
 	p.facing = Vector2.DOWN
+	main.camera.snap_to_target()
 	for down: bool in [true, false]:
 		var key := InputEventKey.new()
 		key.physical_keycode = KEY_V

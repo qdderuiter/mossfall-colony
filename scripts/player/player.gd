@@ -27,6 +27,7 @@ const CLICK_LIFTS: Array[float] = [0.5, 0.0, 1.5]
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
+const PASTE_LEAD_MAX := 7  # cells; with the faced cell it stays inside BUILD_RANGE, which a co-op host checks
 const NO_POINTER := Vector2.INF  # the mouse has not moved since this player last walked
 const CHOP_TOOL := "tool"  # gear slot whose tool fells trees: the pick every colonist carries
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
@@ -931,9 +932,22 @@ func paste_origin() -> Vector2i:
 	return cursor_cell - (Blueprint.bounds(paste_pieces) - Vector2i.ONE) / 2
 
 
+## How far past the faced cell the middle of the layout goes, so that it starts there instead of covering the player.
+func _paste_lead() -> Vector2i:
+	var span := Blueprint.bounds(paste_pieces) - Vector2i.ONE
+	var near := span / 2  # cells from the middle back to the top-left edge
+	var far := span - near  # and on to the bottom-right edge
+	var ahead := Vector2i(facing.round())
+	var lead := Vector2i(near.x if ahead.x > 0 else -far.x if ahead.x < 0 else 0,
+		near.y if ahead.y > 0 else -far.y if ahead.y < 0 else 0)
+	return lead.clampi(-PASTE_LEAD_MAX, PASTE_LEAD_MAX)
+
+
 func _process_pasting(delta: float) -> void:
 	_mouse_age += delta
 	cursor_cell = pick_cursor(_input_frame.cursor_cell)
+	if cursor_cell != _input_frame.cursor_cell:  # keyboard or pad: the cursor is the faced cell, not the mouse's
+		cursor_cell += _paste_lead()
 	if _input_frame.pressed.has("rotate"):
 		paste_pieces = Blueprint.rotated(paste_pieces)
 	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:

@@ -183,6 +183,12 @@ func _test_tiers_and_turning() -> void:
 	await _stand_in_block(world, p)
 	GameSettings.copied_layout = row
 	await _key(KEY_V, true)
+	p.facing = Vector2.LEFT
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var right_edge := p.paste_origin().x + Blueprint.bounds(p.paste_pieces).x - 1
+	check(right_edge == p.target_cell.x,
+		"with no mouse the pasted row ends at the faced cell, clear of the player (%s, %s)" % [p.paste_origin(), p.target_cell])
 	await _key(KEY_R)
 	check(p.paste_pieces == turned, "R while pasting turns the ghost")
 	p.remember_building("crate")
