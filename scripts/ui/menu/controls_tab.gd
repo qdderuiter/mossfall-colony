@@ -15,7 +15,7 @@ const ACTION_LABELS := {
 	"up": "Move up", "down": "Move down", "left": "Move left", "right": "Move right",
 	"use": "Use / Mine / Greet", "build": "Build menu", "next": "Next", "prev": "Previous",
 	"demolish": "Demolish", "rotate": "Rotate building", "cancel": "Cancel / Pause menu",
-	"undo": "Undo build", "load": "Load machine / crate", "quick_stack": "Quick-stack", "fish": "Fish at shore",
+	"undo": "Undo build", "load": "Load machine / crate", "quick_stack": "Quick-stack", "fish": "Long cast / crystal slot", "copy": "Copy building",
 	"slow": "Walk slowly", "scan": "Scanner pulse", "game_pause": "Pause world", "toggle_help": "Help",
 	"paste_layout": "Paste layout", "toggle_zones": "Zones", "toggle_names": "Always show names", "toggle_log": "Colony log",
 	"toggle_stats": "Stats", "toggle_recipe_book": "Recipe book", "toggle_world_map": "World map",

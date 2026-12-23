@@ -38,6 +38,7 @@ const SIT_TIME_SCALE := 4.0  # fast-forward speed while sitting at dusk (or togg
 const SIT_SOCIAL_RADIUS_CELLS := 4.0  # cells from the seat within which settlers react
 const SIT_DUSK_HOUR_START := 17.0  # evening start, matching Barks.time_band
 const SIT_DUSK_HOUR_END := 21.0
+const TAP_CAST_SECONDS := 0.25  # a use press this short casts; a longer hold fills water (Items.WATER_COLLECT_TIME)
 const QUEUE_MANY := 10  # batches that Shift adds to a machine's queue at once
 const BUILDING_KEYS: Array[String] = ["use", "next", "prev", "load", "name"]  # first pressed wins: E is both use and next
 ## What a co-op client's player presses and holds while walking; the host does what it means there.
@@ -81,6 +82,7 @@ var mailbox_index := 0  # index into world.letters.delivered
 var trade_open := false  # the trade ship's offers are up (blocks movement)
 var trade_index := 0  # the highlighted offer
 var fishing := Fishing.new()
+var _water_tap := -1.0  # seconds use has been held since a press at the shore, -1 when not timing one
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
 var rover := RoverDrive.new()
@@ -901,7 +903,7 @@ func use_hotbar(slot: int) -> void:
 		message.emit(missing)
 
 
-## The building Q picks, null when Q keeps its usual meaning: the one under the mouse if it moved since this player
+## The building the copy key picks, null when there is none: the one under the mouse if it moved since this player
 ## last walked, else, while placing or pasting, the one under the placement cursor.
 func pipette_target() -> Building:
 	if world == null or build_state == BuildState.MENU or build_state == BuildState.PAINTING:
@@ -1135,7 +1137,7 @@ func _process_build_input(delta: float) -> void:
 	if build_state != BuildState.MENU and _input_frame.pressed.has("undo"):
 		undo_last()
 		return
-	if _input_frame.pressed.has("prev") and not _input_frame.pressed.has("item_prev"):  # a pad's bumper is both
+	if _input_frame.pressed.has("copy") and not _input_frame.pressed.has("item_prev"):  # a pad's bumper is both
 		var target := pipette_target()
 		if target != null:
 			pipette(target)
@@ -1185,6 +1187,25 @@ func _reel_in() -> void:
 		fish_caught.emit(item, fishing.catch_cm, first)
 	else:
 		message.emit("Inventory full, the fish got away")
+
+
+## A quick tap of use at the shore with a rod casts a short line. True on the frame it casts.
+func _tap_cast(delta: float) -> bool:
+	if _input_frame.pressed.has("use") and inventory.count(Fishing.ROD) > 0 and world != null \
+			and world.is_water_edge(target_cell) and world.building_at(target_cell) == null:
+		_water_tap = 0.0
+	if _water_tap < 0.0:
+		return false
+	if _input_frame.held.has("use"):
+		_water_tap += delta
+		return false
+	var tapped := _water_tap <= TAP_CAST_SECONDS
+	_water_tap = -1.0
+	if not tapped or not world.is_water_edge(target_cell):
+		return false
+	_start_cast()
+	_release_cast()
+	return true
 
 
 ## The fish key was pressed: start charging a cast if there is a rod and water to throw it into.
@@ -1246,6 +1267,8 @@ func _process_normal(delta: float) -> void:
 		return
 	if world and _input_frame.pressed.has("fish"):
 		_start_cast()
+		return
+	if _tap_cast(delta):
 		return
 	if _input_frame.pressed.has("demolish"):
 		request_removal(target_cell)
@@ -1580,7 +1603,7 @@ func _toggle_log() -> void:
 	mine_progress = 0.0
 
 
-## 1..5 picks from the hotbar; Ctrl+V pastes, Shift-drag copies, middle click is the pipette; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
+## 1..5 picks from the hotbar; V pastes, Shift-drag copies, middle click is the pipette; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
 	if remote:  # the keys and mouse of this machine are not theirs
 		return

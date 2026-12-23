@@ -174,6 +174,8 @@ func _test_fishing() -> void:
 	for i in 3:
 		await get_tree().physics_frame
 	check(p.inventory.count("water") >= 1 and not p.fishing.is_active(), "holding use with a rod still fills water")
+	await _tap_use()
+	check(p.fishing.is_active() and p.fishing.cell == spot[1], "a quick tap of use at the shore casts")
 	main.queue_free()
 	await get_tree().process_frame
 	_clear_test_saves()

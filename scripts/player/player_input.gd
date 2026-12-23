@@ -2,7 +2,7 @@ class_name PlayerInput
 extends RefCounted
 ## A single player's controls, sampled in map space for one physics tick.
 
-const ACTIONS := ["left", "right", "up", "down", "slow", "cancel", "next", "prev", "use", "load", "fish", "demolish", "build", "undo", "scan", "quick_stack", "rotate", "item_next", "item_prev", "name"]
+const ACTIONS := ["left", "right", "up", "down", "slow", "cancel", "next", "prev", "use", "load", "fish", "demolish", "build", "undo", "scan", "quick_stack", "rotate", "item_next", "item_prev", "name", "copy"]
 const NO_CELL := Vector2i(-1, -1)
 
 var direction := Vector2.ZERO
@@ -48,8 +48,6 @@ static func capture(player: Player, prefix: String, mouse_active: bool) -> Playe
 			frame.held.append(action)
 		if Input.is_action_just_pressed(prefix + action):
 			frame.pressed.append(action)
-	if player.controls_index() == 1 and Input.is_action_just_pressed("paste_layout"):
-		frame.pressed.erase("scan")  # Ctrl+V also matches V
 	frame.shift = Input.is_key_pressed(KEY_SHIFT)
 	frame.mouse_left = player.controls_index() == 1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if player.controls_index() == 1 and mouse_active and cam != null and player.world != null:
