@@ -26,9 +26,12 @@
 [ext_resource type="Shader" path="res://scripts/cinematic/facet.gdshader" id="24_facet"]
 [ext_resource type="PackedScene" path="res://assets/models/trees/palm_tall.glb" id="25_palm"]
 [ext_resource type="AudioStream" path="res://assets/audio/intro_impact.ogg" id="26_impact"]
+[ext_resource type="Script" path="res://scripts/cinematic/aftermath_shot.gd" id="27_aftermath"]
+[ext_resource type="Script" path="res://scripts/cinematic/aftermath_set.gd" id="28_site"]
+[ext_resource type="AudioStream" path="res://assets/audio/intro_hatch.ogg" id="29_hatch"]
 
 [sub_resource type="Animation" id="Animation_n8kpk"]
-length = 16.5
+length = 20.0
 markers = [{
 "color": Color(1, 1, 1, 1),
 "name": &"shot_01",
@@ -49,6 +52,18 @@ markers = [{
 "color": Color(1, 1, 1, 1),
 "name": &"impact",
 "time": 13.5
+}, {
+"color": Color(1, 1, 1, 1),
+"name": &"shot_05",
+"time": 16.5
+}, {
+"color": Color(1, 1, 1, 1),
+"name": &"hatch_open",
+"time": 17.2
+}, {
+"color": Color(1, 1, 1, 1),
+"name": &"handoff",
+"time": 20.0
 }]
 tracks/0/type = "value"
 tracks/0/imported = false
@@ -57,10 +72,10 @@ tracks/0/path = NodePath(".:clock")
 tracks/0/interp = 1
 tracks/0/loop_wrap = true
 tracks/0/keys = {
-"times": PackedFloat32Array(0, 5, 9, 12.5, 16.5),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"times": PackedFloat32Array(0, 5, 9, 12.5, 16.5, 20),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [0.0, 5.0, 9.0, 12.5, 16.5]
+"values": [0.0, 5.0, 9.0, 12.5, 16.5, 20.0]
 }
 tracks/1/type = "method"
 tracks/1/imported = false
@@ -503,6 +518,104 @@ tracks/36/keys = {
 "transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
 "update": 0,
 "values": [0.12, 0.12, 0.5, 0.15, 0.42, 0.14, 0.03, 0.02]
+}
+tracks/37/type = "value"
+tracks/37/imported = false
+tracks/37/enabled = true
+tracks/37/path = NodePath("Shots/shot_05_aftermath:view_share")
+tracks/37/interp = 1
+tracks/37/loop_wrap = true
+tracks/37/keys = {
+"times": PackedFloat32Array(16.5, 18.5),
+"transitions": PackedFloat32Array(-2, 1),
+"update": 0,
+"values": [0.8, 1.0]
+}
+tracks/38/type = "value"
+tracks/38/imported = false
+tracks/38/enabled = true
+tracks/38/path = NodePath("Shots/shot_05_aftermath/Set:hatch")
+tracks/38/interp = 1
+tracks/38/loop_wrap = true
+tracks/38/keys = {
+"times": PackedFloat32Array(17.2, 18.1),
+"transitions": PackedFloat32Array(-2, 1),
+"update": 0,
+"values": [0.0, 1.0]
+}
+tracks/39/type = "value"
+tracks/39/imported = false
+tracks/39/enabled = true
+tracks/39/path = NodePath("Shots/shot_05_aftermath/Set:climb")
+tracks/39/interp = 1
+tracks/39/loop_wrap = true
+tracks/39/keys = {
+"times": PackedFloat32Array(18.2, 19.4),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 1.0]
+}
+tracks/40/type = "value"
+tracks/40/imported = false
+tracks/40/enabled = true
+tracks/40/path = NodePath("Film/Picture:material:shader_parameter/letterbox")
+tracks/40/interp = 1
+tracks/40/loop_wrap = true
+tracks/40/keys = {
+"times": PackedFloat32Array(16.5, 17.6),
+"transitions": PackedFloat32Array(-2, 1),
+"update": 0,
+"values": [1.0, 0.0]
+}
+tracks/41/type = "value"
+tracks/41/imported = false
+tracks/41/enabled = true
+tracks/41/path = NodePath("Film/Picture:material:shader_parameter/vignette")
+tracks/41/interp = 1
+tracks/41/loop_wrap = true
+tracks/41/keys = {
+"times": PackedFloat32Array(16.5, 18.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.42, 0.0]
+}
+tracks/42/type = "value"
+tracks/42/imported = false
+tracks/42/enabled = true
+tracks/42/path = NodePath("Film/Picture:material:shader_parameter/grain")
+tracks/42/interp = 1
+tracks/42/loop_wrap = true
+tracks/42/keys = {
+"times": PackedFloat32Array(16.5, 18.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.022, 0.0]
+}
+tracks/43/type = "value"
+tracks/43/imported = false
+tracks/43/enabled = true
+tracks/43/path = NodePath("Sound/Score:volume_db")
+tracks/43/interp = 1
+tracks/43/loop_wrap = true
+tracks/43/keys = {
+"times": PackedFloat32Array(16.5, 20),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, -30.0]
+}
+tracks/44/type = "method"
+tracks/44/imported = false
+tracks/44/enabled = true
+tracks/44/path = NodePath("Sound/Hatch")
+tracks/44/interp = 1
+tracks/44/loop_wrap = true
+tracks/44/keys = {
+"times": PackedFloat32Array(17.2),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [],
+"method": &"play"
+}]
 }
 
 [sub_resource type="AnimationLibrary" id="AnimationLibrary_0dkap"]
@@ -1163,6 +1276,90 @@ to_color = Color(0.86, 0.7, 0.52, 1)
 lands = false
 spin = 0.0
 
+[node name="shot_05_aftermath" type="Node3D" parent="Shots" unique_id=1204417733]
+script = ExtResource("27_aftermath")
+
+[node name="Camera" type="Camera3D" parent="Shots/shot_05_aftermath" unique_id=733019284]
+
+[node name="Flight" type="Path3D" parent="Shots/shot_05_aftermath" unique_id=1590273316]
+curve = SubResource("CrashPath")
+script = ExtResource("11_o1v8q")
+
+[node name="Set" type="Node3D" parent="Shots/shot_05_aftermath" unique_id=418265907]
+script = ExtResource("28_site")
+
+[node name="Bursts" type="Node3D" parent="Shots/shot_05_aftermath/Set" unique_id=1937450162]
+
+[node name="Dust" type="MultiMeshInstance3D" parent="Shots/shot_05_aftermath/Set/Bursts" unique_id=902518374]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+material_override = SubResource("Puffs")
+cast_shadow = 0
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Card")
+starts = 15.6
+lasts = 0.6
+pieces = 16
+life = 3.0
+spawn_box = Vector3(2.4, 0.2, 1.6)
+throw = Vector3(0.5, 0.25, 0)
+spread = Vector3(0.4, 0.15, 0.3)
+fall = -0.05
+drag = 0.8
+sizes = Vector2(0.6, 1.2)
+growth = 2.0
+strength = 0.9
+from_color = Color(0.6, 0.45, 0.31, 1)
+to_color = Color(0.86, 0.7, 0.52, 1)
+lands = false
+spin = 0.0
+
+[node name="Smoke" type="MultiMeshInstance3D" parent="Shots/shot_05_aftermath/Set/Bursts" unique_id=1476203985]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 1.1, -0.3)
+material_override = SubResource("Puffs")
+cast_shadow = 0
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Card")
+starts = 14.6
+lasts = 3.0
+pieces = 14
+life = 2.2
+spawn_box = Vector3(0.1, 0.05, 0.1)
+throw = Vector3(0.25, 0.9, 0)
+spread = Vector3(0.08, 0.12, 0.08)
+fall = -0.1
+drag = 0.3
+sizes = Vector2(0.3, 0.42)
+growth = 3.0
+strength = 0.9
+from_color = Color(0.5, 0.49, 0.52, 1)
+to_color = Color(0.68, 0.66, 0.68, 1)
+lands = false
+spin = 0.0
+
+[node name="Embers" type="MultiMeshInstance3D" parent="Shots/shot_05_aftermath/Set/Bursts" unique_id=655104238]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0.3)
+material_override = SubResource("Sparks")
+cast_shadow = 0
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Card")
+starts = 16.0
+lasts = 1.8
+pieces = 8
+life = 1.2
+spawn_box = Vector3(0.8, 0.1, 0.5)
+throw = Vector3(0.1, 0.6, 0)
+spread = Vector3(0.2, 0.2, 0.2)
+fall = -0.1
+drag = 0.5
+sizes = Vector2(0.04, 0.08)
+from_color = Color(1, 0.42, 0.1, 1)
+to_color = Color(1, 0.72, 0.32, 1)
+lands = false
+spin = 0.0
+
 [node name="Film" type="CanvasLayer" parent="." unique_id=1888440036]
 layer = 5
 
@@ -1193,4 +1390,8 @@ bus = &"SFX"
 
 [node name="Impact" type="AudioStreamPlayer" parent="Sound" unique_id=1545164736]
 stream = ExtResource("26_impact")
+bus = &"SFX"
+
+[node name="Hatch" type="AudioStreamPlayer" parent="Sound" unique_id=1320967548]
+stream = ExtResource("29_hatch")
 bus = &"SFX"

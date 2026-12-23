@@ -13,11 +13,12 @@ uniform vec3 shade : source_color = vec3(0.80, 0.76, 0.78);  // Multiplies the c
 uniform float contact = 0.5;  // Metres over which a puff thins out in front of something solid.
 varying vec4 tint;
 varying float seed;
+varying vec3 spot;  // In view space. VERTEX itself goes through the model-view matrix once more after vertex().
 
 void vertex() {
 	float size = length(MODEL_MATRIX[0].xyz);
-	VERTEX = MODELVIEW_MATRIX[3].xyz + VERTEX * size;
-	POSITION = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
+	spot = MODELVIEW_MATRIX[3].xyz + VERTEX * size;
+	POSITION = PROJECTION_MATRIX * vec4(spot, 1.0);
 	tint = COLOR;
 	seed = hash_cell(vec3(float(INSTANCE_ID), 4.0, 9.0)) * 40.0;
 }
@@ -33,7 +34,7 @@ void fragment() {
 	vec3 light = normalize(mat3(VIEW_MATRIX) * sunlight);
 	float lit = smoothstep(-0.55, 0.95, dot(normalize(normal + vec3(billow - 0.5) * 1.6), light));
 	vec3 solid = seen_point(depth_texture, SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
-	float gap = length(solid - CAMERA_POSITION_WORLD) - length(VERTEX);
+	float gap = length(solid - CAMERA_POSITION_WORLD) - length(spot);
 	ALBEDO = tint.rgb * mix(shade, vec3(1.0), lit);
 	ALPHA = clamp(tint.a * body * smoothstep(0.0, contact, gap), 0.0, 1.0);
 }
