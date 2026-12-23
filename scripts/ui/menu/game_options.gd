@@ -120,10 +120,10 @@ func _build_presets_column() -> VBoxContainer:
 		inner.set_anchors_preset(PRESET_FULL_RECT)
 		inner.mouse_filter = MOUSE_FILTER_IGNORE
 		inner.add_theme_constant_override("separation", UiSpace.TIGHT)
-		inner.offset_left = 14
-		inner.offset_right = -14
-		inner.offset_top = 10
-		inner.offset_bottom = -8
+		inner.offset_left = UiSpace.M
+		inner.offset_right = -UiSpace.M
+		inner.offset_top = UiSpace.S
+		inner.offset_bottom = -UiSpace.S
 
 		var top_row := HBoxContainer.new()
 		top_row.mouse_filter = MOUSE_FILTER_IGNORE
