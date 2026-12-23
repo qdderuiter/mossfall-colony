@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.0](https://github.com/qdderuiter/planet-colony-survivor/compare/v1.1.0...v1.2.0) (2026-12-23)
+
+
+### Features
+
+* **world:** add a Large 512 x 512 map and name the map sizes ([#785](https://github.com/qdderuiter/planet-colony-survivor/issues/785)) ([1daa139](https://github.com/qdderuiter/planet-colony-survivor/commit/1daa1391c798d3153487f11f52fd75741999f5db))
+* **world:** scale the scattered things with the area of a Large map ([#786](https://github.com/qdderuiter/planet-colony-survivor/issues/786)) ([630f43c](https://github.com/qdderuiter/planet-colony-survivor/commit/630f43c0f0c7a88c843687dadcdce00083829b40))
+
+
+### Fixes
+
+* **settings:** use SMAA on Ultra and offer 5120 x 2160 ([#784](https://github.com/qdderuiter/planet-colony-survivor/issues/784)) ([76621cd](https://github.com/qdderuiter/planet-colony-survivor/commit/76621cd43a9bf001667156aa638940b43f37494c))
+
 ## [1.1.0](https://github.com/qdderuiter/planet-colony-survivor/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 
