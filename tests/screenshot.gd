@@ -87,6 +87,8 @@ extends Node
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
 ## stages it adds the same homes and settlers, with no decoration.
+## tutorial=<1..5|done> plays the tutorial level from that step (combine with mine=right for 2, build_menu=1 focus=crate for 4);
+## done shows its last card. pad=1 plugs in a gamepad and names its controls, as after a press on it.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
 
 const FORESTRY_ROW := 3  # sprout, young tree, stump
@@ -185,10 +187,21 @@ func _ready() -> void:
 		RenderingServer.global_shader_parameter_set("wind_strength", float(args.wind_strength))
 	for pair in str(args.get("keys", "")).split(",", false):
 		InputSetup.rebind(pair.get_slice(":", 0), OS.find_keycode_from_string(pair.get_slice(":", 1)))
+	GameSession.tutorial = args.has("tutorial")
+	ControlHints.pad_in_use = args.get("pad", "0") == "1"
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
 	await get_tree().process_frame
+	if ControlHints.pad_in_use:
+		Input.joy_connection_changed.emit(0, true)  # as if one was plugged in
+	if args.has("tutorial"):
+		main.tutorial.step = Tutorial.STEPS.size() - 1 if args.tutorial == "done" else int(args.tutorial) - 1
+		if args.tutorial == "done":  # the last lesson: pause, then go on
+			GameClock.set_speed_index(0)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			GameClock.set_speed_index(1)
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
 	if args.has("cam_yaw"):

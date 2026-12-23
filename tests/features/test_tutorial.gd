@@ -1,0 +1,359 @@
+extends "res://tests/test_base.gd"
+## The skippable tutorial level for first-time players (#794), one test per acceptance bullet.
+
+const MAIN_MENU := preload("res://scenes/menu/main_menu.tscn")
+const GAME := preload("res://scenes/main.tscn")
+const OPTIONS := preload("res://scenes/menu/game_options.tscn")
+const PLAYED_SLOT := 2
+const PAD := 0  # player 1's pad
+const MINE_FRAMES := 600  # 10 s at 60 fps, room for the three items
+const SCENE_CHANGE_SECONDS := 10.0
+const NEAR_ROCK_CELLS := 8.0
+
+
+func run() -> bool:
+	await _test_tutorial_offered()
+	await _test_tutorial_leaves_to_new_game()
+	await _test_tutorial_hidden_after_playing()
+	await _test_tutorial_offered_without_playtime()
+	await _test_tutorial_teaches_controls()
+	await _test_tutorial_names_bound_controls()
+	await _test_tutorial_leaves_no_save()
+	return true
+
+
+func _test_tutorial_offered() -> void:
+	print("Tutorial (#794)")
+	_clear_test_saves()
+	var ways: Array[String] = []
+	for way: String in ["single", "host", "same_screen"]:
+		var menu := await _menu()
+		match way:
+			"single":
+				menu.buttons.single.pressed.emit()
+			"host":
+				menu._on_multi()
+				menu._on_host_new()
+			"same_screen":
+				menu._on_multi()
+				menu._on_screen_new()
+		if _button(menu, "PLAY TUTORIAL") != null and _button(menu, "SKIP TUTORIAL") != null:
+			ways.append(way)
+		menu.free()
+	var menu := await _menu()
+	menu.buttons.single.pressed.emit()
+	var main := await _follow(_button(menu, "PLAY TUTORIAL").pressed.emit)
+	var level: Tutorial = main.get("tutorial")
+	check(ways.size() == 3 and level != null and level.panel.visible and main.get_node_or_null("IntroPlayback") == null,
+		"tutorial: with no saves a new game offers it, and PLAY TUTORIAL opens the level (offered from %s)" % [ways])
+	main.free()
+	menu.free()
+	_reset_session()
+
+
+func _test_tutorial_leaves_to_new_game() -> void:
+	_clear_test_saves()
+	var menu := await _menu()
+	menu.buttons.single.pressed.emit()
+	var next := await _follow(_button(menu, "SKIP TUTORIAL").pressed.emit)
+	var declined := next.scene_file_path == Tutorial.CHARACTER_SELECT and not GameSession.tutorial
+	next.free()
+	menu.free()
+
+	var no_way_out: Array[int] = []
+	GameSession.apply_preset("cozy")
+	var main := await _tutorial_run()
+	var level: Tutorial = main.tutorial
+	for i in Tutorial.STEPS.size():
+		level.step = i
+		await get_tree().process_frame
+		main.pause_menu.open()
+		var in_menu := _button(main.pause_menu, PauseMenu.LEAVE_TUTORIAL_TEXT) != null
+		main.pause_menu.close()
+		var on_panel := level.panel.find_child("LeaveButton", true, false) as Button
+		if not in_menu or not on_panel.is_visible_in_tree():
+			no_way_out.append(i)
+	level.step = 0
+	main.pause_menu.open()
+	next = await _follow(_button(main.pause_menu, PauseMenu.LEAVE_TUTORIAL_TEXT).pressed.emit)
+	var left := next.scene_file_path == Tutorial.CHARACTER_SELECT
+	next.free()
+	main.free()
+	var rules_kept: bool = GameSession.rules["id"] == "cozy" and not GameSession.menu_open
+
+	var options: Control = OPTIONS.instantiate()
+	add_child(options)
+	var run := await _follow(options.launch)
+	var normal: bool = run.get("tutorial") == null and run.hud.goal_overlay.visible and run.save_to(SaveSystem.AUTOSAVE)
+	run.free()
+	options.free()
+	check(declined and no_way_out.is_empty() and left and rules_kept and normal,
+		"tutorial: declining and leaving at any step both lead into a normal new game %s" % [
+		{"declined": declined, "no_way_out": no_way_out, "left": left, "rules": rules_kept, "normal": normal}])
+	_clear_test_saves()
+	_reset_session()
+
+
+func _test_tutorial_hidden_after_playing() -> void:
+	var straight_on: Array[String] = []
+	var saves := {"played": {"world": {}, "playtime": SaveSystem.PLAYED_SECONDS}, "from before playtime was kept": {"world": {}}}
+	for kind: String in saves:
+		_clear_test_saves()
+		SaveSystem.write(PLAYED_SLOT, saves[kind])
+		var menu := await _menu()
+		var next := await _follow(menu.buttons.single.pressed.emit)
+		if next.scene_file_path == Tutorial.CHARACTER_SELECT and _button(menu, "PLAY TUTORIAL") == null:
+			straight_on.append(kind)
+		next.free()
+		menu.free()
+	check(straight_on.size() == 2, "tutorial: a save with playtime hides it, also one without the field (%s)" % [straight_on])
+	_clear_test_saves()
+
+
+func _test_tutorial_offered_without_playtime() -> void:
+	_clear_test_saves()
+	var main := await _fresh_run()  # leaves the clock stopped
+	var before: float = main.playtime
+	for i in 5:
+		await get_tree().process_frame
+	var stands_still: bool = main.playtime == before
+	GameClock.set_speed_index(1)
+	for i in 5:
+		await get_tree().process_frame
+	var counts: bool = main.playtime > before
+	main.save_to(SaveSystem.AUTOSAVE)
+	var kept := is_equal_approx(SaveSystem.playtime_of(SaveSystem.read(SaveSystem.AUTOSAVE)), main.playtime)
+	main.free()
+	var menu := await _menu()
+	menu.buttons.single.pressed.emit()
+	var offered := SaveSystem.has_any() and _button(menu, "PLAY TUTORIAL") != null
+	menu.free()
+	check(stands_still and counts and kept and offered, "tutorial: a save left right after landing does not hide it %s" % [
+		{"stands_still": stands_still, "counts": counts, "kept": kept, "offered": offered}])
+	_clear_test_saves()
+	_reset_session()
+
+
+## The whole level with real key events.
+func _test_tutorial_teaches_controls() -> void:
+	var main := await _tutorial_run()
+	var level: Tutorial = main.tutorial
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var ids := Tutorial.STEPS.map(func(row: Dictionary) -> String: return row.id)
+	var rock := _rock_near(world, world.gen.spawn_cell)
+	var rock_is_near := Vector2(rock).distance_to(Vector2(world.gen.spawn_cell)) <= NEAR_ROCK_CELLS
+	var after: Array[int] = [level.step]
+
+	await _key("p1_left", 60)
+	after.append(level.step)
+
+	p.global_position = world.center_of(rock + Vector2i.LEFT)
+	p.velocity = Vector2.ZERO
+	p.facing = Vector2.RIGHT
+	await _key("p1_use", MINE_FRAMES)
+	after.append(level.step)
+
+	var site := _find_block(world, world.cell_of(p.global_position), 3, 3)
+	p.global_position = world.center_of(site + Vector2i(0, 1))
+	p.velocity = Vector2.ZERO
+	await _key("p1_build")
+	after.append(level.step)
+
+	for i in Buildings.CATEGORIES.size():
+		if p.menu.active_group() == Buildings.def(Tutorial.PRACTICE_BUILDING).category:
+			break
+		await _key("p1_next")
+	await _key("p1_use")
+	var picked := p.placing_id
+	await _key("p1_use")
+	after.append(level.step)
+
+	await _key("game_pause")
+	var waits := GameClock.is_paused() and level.step == 4
+	await _key("game_pause")
+	after.append(level.step)
+	check(ids == ["move", "collect", "open_dock", "place", "pause"] and rock_is_near and after == ([0, 1, 2, 3, 4, 5] as Array[int])
+		and picked == Tutorial.PRACTICE_BUILDING and waits and level.is_finished() and level.card.start_button.is_visible_in_tree(),
+		"tutorial: playing it with the keys teaches move, mine, build dock, place and pause, then ends (steps %s, picked %s)" % [after, picked])
+	main.free()
+	_reset_session()
+
+
+func _test_tutorial_names_bound_controls() -> void:
+	var saved_bindings := GameSettings.key_bindings.duplicate()
+	var actions := {"move": ["p1_up"], "collect": ["p1_use"], "open_dock": ["p1_build"],
+		"place": ["p1_prev", "p1_next", "p1_use"], "pause": ["game_pause"]}
+	var pad_controls := {"move": ["left stick"], "collect": [" A."], "open_dock": [" Y "],
+		"place": ["LB", "RB", " A"], "pause": [" B "]}
+	var wrong: Array[String] = []
+	var main := await _tutorial_run()
+	var level: Tutorial = main.tutorial
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	level.set_process(false)  # the steps are set by hand
+	for rebound: bool in [false, true]:
+		if rebound:
+			var free_keys := [KEY_F2, KEY_F4, KEY_F6, KEY_F7, KEY_F8, KEY_I]
+			for action: String in ["p1_up", "p1_use", "p1_build", "p1_prev", "p1_next", "game_pause"]:
+				InputSetup.rebind(action, free_keys.pop_back())
+		ControlHints.note(_key_event(KEY_SPACE))
+		for i in Tutorial.STEPS.size():
+			var id: String = _show_step(level, p, i)
+			for action: String in actions[id]:
+				if not InputSetup.key_name(action) in level.instruction():
+					wrong.append("%s: %s" % [id, level.instruction()])
+	var with_keys := _all_instructions(level, p)
+	ControlHints.note(_pad_event(JOY_BUTTON_A))
+	var without_pad := _all_instructions(level, p) == with_keys
+	Input.joy_connection_changed.emit(PAD, true)  # plugged in during the tutorial
+	ControlHints.note(_key_event(KEY_SPACE))
+	var still_keys := _all_instructions(level, p) == with_keys
+	ControlHints.note(_pad_event(JOY_BUTTON_A))
+	for i in Tutorial.STEPS.size():
+		var id: String = _show_step(level, p, i)
+		for control: String in pad_controls[id]:
+			if not control in level.instruction() or "{" in level.instruction() or "mouse" in level.instruction():
+				wrong.append("pad %s: %s" % [id, level.instruction()])
+	var with_pad := wrong.is_empty()
+	InputMap.action_erase_events("p1_build")  # another button on the pad
+	InputMap.action_add_event("p1_build", _pad_event(JOY_BUTTON_X))
+	_show_step(level, p, 2)
+	if not " X " in level.instruction():
+		wrong.append("rebound pad: %s" % level.instruction())
+	Input.joy_connection_changed.emit(PAD, false)
+	main.pause_menu.close()  # losing a pad opens it, and a stopped clock has its own text
+	var unplugged := _all_instructions(level, p) == with_keys
+	check("mouse" in with_keys[1] and without_pad and unplugged,
+		"tutorial: with no controller connected, or once it is unplugged, it names keys and mouse only")
+	check(still_keys and with_pad, "tutorial: with a controller connected, it names the pad buttons once the pad is used")
+	check(wrong.is_empty(), "tutorial: every step names the bound keys, rebound keys and pad buttons (wrong=%s)" % [wrong])
+	main.free()
+	GameSettings.key_bindings = saved_bindings
+	InputSetup.apply_key_bindings()
+	_reset_session()
+
+
+func _test_tutorial_leaves_no_save() -> void:
+	_clear_test_saves()
+	var main := await _tutorial_run()
+	main.autosave()  # F5, dawn and quitting
+	GameClock.day_started.emit(2)
+	for slot in range(SaveSystem.AUTOSAVE, SaveSystem.SLOTS + 1):
+		main.save_to(slot)
+	main.pause_menu.open()
+	var no_save_button := _button(main.pause_menu, "SAVE GAME") == null
+	main.pause_menu._leave_run()  # what both quit buttons do first
+	main.pause_menu.close()
+	main.free()
+	check(no_save_button and not SaveSystem.has_any(), "tutorial: playing it leaves no save slot behind")
+	_reset_session()
+
+
+# --- Helpers ------------------------------------------------------------------
+
+func _menu() -> Control:
+	var menu: Control = MAIN_MENU.instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	return menu
+
+
+func _button(under: Node, text: String) -> NeonButton:
+	for button: NeonButton in under.find_children("*", "NeonButton", true, false):
+		if button.text == text and not button.is_queued_for_deletion():
+			return button
+	return null
+
+
+func _tutorial_run() -> Node:
+	GameSession.tutorial = true
+	var main: Node = GAME.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	return main
+
+
+## Runs `action` and returns the scene it changes to, with the test runner put back as the current scene.
+func _follow(action: Callable) -> Node:
+	var tree := get_tree()
+	var runner := tree.current_scene
+	var stand_in := Node.new()  # the scene change frees the current scene, which must not be the runner
+	tree.root.add_child(stand_in)
+	tree.current_scene = stand_in
+	action.call()
+	var deadline := Time.get_ticks_msec() + int(SCENE_CHANGE_SECONDS * 1000.0)
+	while Time.get_ticks_msec() < deadline and (tree.current_scene == null or is_instance_valid(stand_in)):
+		await tree.process_frame
+	while is_instance_valid(Transition.loading):  # a run is still being built
+		await tree.process_frame
+	var next := tree.current_scene
+	tree.current_scene = runner
+	return next
+
+
+## Shows step `i` in the state that has its own text: the dock is open for the building step only.
+func _show_step(level: Tutorial, p: Player, i: int) -> String:
+	level.step = i
+	var id: String = Tutorial.STEPS[i].id
+	p.build_state = Player.BuildState.MENU if id == "place" else Player.BuildState.NONE
+	return id
+
+
+func _all_instructions(level: Tutorial, p: Player) -> Array[String]:
+	var out: Array[String] = []
+	for i in Tutorial.STEPS.size():
+		_show_step(level, p, i)
+		out.append(level.instruction())
+	return out
+
+
+func _reset_session() -> void:
+	GameSession.tutorial = false
+	GameSession.host_online = false
+	GameSession.same_screen = false
+	GameSession.play_intro = false
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	ControlHints.pad_in_use = false
+	InputSetup.set_menu_pad(false)
+	GameClock.set_speed_index(1)
+
+
+## The rock nearest to `near` with open ground on its left.
+func _rock_near(world: World, near: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	for cell: Vector2i in world.gen.deposits:
+		var beside := cell + Vector2i.LEFT
+		if not Items.is_tree(world.gen.deposits[cell].type) and world.gen.is_walkable(beside) \
+				and not world.gen.deposits.has(beside) and world.building_at(beside) == null \
+				and Vector2(cell).distance_to(Vector2(near)) < Vector2(best).distance_to(Vector2(near)):
+			best = cell
+	return best
+
+
+func _key(action: String, frames := 2) -> void:
+	var event := _key_event(InputSetup.keys_of(action)[0])
+	Input.parse_input_event(event)
+	for i in frames:
+		await get_tree().physics_frame
+	event = event.duplicate()
+	event.pressed = false
+	Input.parse_input_event(event)
+	for i in 3:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+
+
+func _key_event(code: int) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = code as Key
+	event.keycode = code as Key
+	event.pressed = true
+	return event
+
+
+func _pad_event(button: JoyButton) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.device = PAD
+	event.button_index = button
+	event.pressed = true
+	return event

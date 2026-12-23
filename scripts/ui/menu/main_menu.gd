@@ -10,6 +10,9 @@ const MENU_TOP_SAVES := 330.0  # the same with the two extra buttons, which need
 const MENU_GAP_SAVES := UiSpace.S
 const LOAD_PANEL_TOP := 322.0  # the slot cards are tall, so their panel sits higher than the other panels
 const NOTICE_TOP := 56.0
+const OFFER_TITLE := "FIRST LANDING?"
+const OFFER_TEXT := "A short tutorial shows you how to walk, mine, build and pause. You can leave it at any time."
+const OFFER_FONT := 18
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
 	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",
@@ -30,6 +33,7 @@ func _ready() -> void:
 	GameSettings.load_and_apply()
 	GameSession.host_online = false  # only the Multiplayer panel asks for these two, on the way into a run
 	GameSession.same_screen = false
+	GameSession.tutorial = false
 	InputSetup.set_menu_pad(true)  # through character select and game options; `main.gd` turns it off
 	theme = MenuTheme.make()
 	set_anchors_preset(PRESET_FULL_RECT)
@@ -182,6 +186,10 @@ func _intro() -> void:
 		i += 1
 
 
+func _input(event: InputEvent) -> void:
+	ControlHints.note(event)  # the tutorial names the controls of the device that chose it
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _panel and event.is_action_pressed("ui_cancel"):
 		if _multiplayer == null or not _multiplayer.back():
@@ -192,6 +200,45 @@ func _unhandled_input(event: InputEvent) -> void:
 # --- Actions ----------------------------------------------------------------
 
 func _on_single() -> void:
+	_start_new(false, false)
+
+
+## Goes to the new-game screens, by way of the tutorial offer for someone who has not played yet.
+func _start_new(hosting: bool, same_screen: bool) -> void:
+	GameSession.host_online = hosting
+	GameSession.same_screen = same_screen
+	if SaveSystem.has_played():
+		_skip_tutorial()
+	else:
+		_offer_tutorial()
+
+
+func _offer_tutorial() -> void:
+	_close_panel()  # Multiplayer may be open
+	var box := _open_panel(OFFER_TITLE, buttons.single)
+	var text := MenuTheme.label(OFFER_TEXT, OFFER_FONT, MenuTheme.TEXT, 1)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(text)
+	var play := _add_offer_button(box, "PLAY TUTORIAL", "Learn the controls first", _play_tutorial)
+	_add_offer_button(box, "SKIP TUTORIAL", "Straight to a new game", _skip_tutorial)
+	_add_back(box)
+	play.grab_focus.call_deferred()
+
+
+func _add_offer_button(box: VBoxContainer, text: String, subtitle: String, action: Callable) -> NeonButton:
+	var button := NeonButton.new(text)
+	button.subtitle = subtitle
+	button.pressed.connect(action)
+	box.add_child(button)
+	return button
+
+
+func _play_tutorial() -> void:
+	GameSession.tutorial = true
+	Transition.go(self, GAME)
+
+
+func _skip_tutorial() -> void:
 	Transition.go(self, CHARACTER_SELECT)
 
 
@@ -241,13 +288,11 @@ func _on_multi() -> void:
 
 
 func _on_host_new() -> void:
-	GameSession.host_online = true
-	_on_single()
+	_start_new(true, false)
 
 
 func _on_screen_new() -> void:
-	GameSession.same_screen = true
-	_on_single()
+	_start_new(false, true)
 
 
 var _settings_panel: SettingsPanel = null

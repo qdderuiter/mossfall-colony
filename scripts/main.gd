@@ -43,11 +43,15 @@ var creative_panel: CreativePanel
 var goals: GoalTracker
 var stats: Stats
 var coop: Coop  # local co-op: devices, joining and leaving
+var tutorial: Tutorial  # set in the tutorial level only, which is never saved
+var playtime := 0.0  # real seconds this run has been played unpaused, over all its sessions
 var seat := 0  # joined online: the slot of this screen's own colonist; 0 = the host or local play
 var _loading: LoadingPlanet  # set behind a loading screen: _ready then lets frames through between its slow steps
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not GameClock.is_paused():
+		playtime += delta
 	light.comet_intensity = Weather.intensity_now("comet")
 	light.eclipse_factor = Weather.intensity_now("eclipse")
 	light.star_rain_intensity = Weather.intensity_now("star_rain")
@@ -69,17 +73,25 @@ func _ready() -> void:
 	GameSession.pending_load = {}
 	var intro_wanted := GameSession.play_intro
 	GameSession.play_intro = false
-	var same_screen := GameSession.same_screen
-	GameSession.same_screen = false
+	if GameSession.tutorial:
+		GameSession.tutorial = false
+		tutorial = Tutorial.new()
+		tutorial.main = self
+		add_child(tutorial)  # sets the rules the world is made with
+	var same_screen := GameSession.same_screen and tutorial == null
+	if tutorial == null:  # the new game after the tutorial still wants it
+		GameSession.same_screen = false
 	GameSession.menu_open = false
 	InputSetup.set_menu_pad(false)
 	GameClock.elapsed = 0.0
 	GameClock.clear_speed_overrides()  # a seated player's 4x must not outlive the scene it was set in
 	GameClock.set_speed_index(1 if _loading == null else 0)
-	var run_seed := world_seed if world_seed != 0 else GameSession.world_seed
+	var menu_seed := GameSession.world_seed if tutorial == null else Tutorial.SEED
+	var run_seed := world_seed if world_seed != 0 else menu_seed
 	var s := int(save.world.seed) if not save.is_empty() else (run_seed if run_seed != 0 else randi())
 	if not save.is_empty():
 		GameSession.set_rules(save.world.get("rules", {}))  # no rules: Standard
+		playtime = SaveSystem.playtime_of(save)
 	gen = WorldGen.new()
 	await _run_off_main(gen.generate.bind(s, int(GameSession.rules["map_size"])), LOADED_WORLD_GEN)
 	world.objects_parent = objects
@@ -249,7 +261,7 @@ func _ready() -> void:
 	photo_mode.main = self
 	add_child(photo_mode)
 	GameClock.day_started.connect(_on_day_started)
-	if GameSession.host_online:
+	if GameSession.host_online and tutorial == null:
 		GameSession.host_online = false  # loading another save ends the session and does not open a new one
 		_open_to_network.call_deferred()  # the session node can't join the root while the scene is being set up
 	print("World seed: ", s)
@@ -258,6 +270,8 @@ func _ready() -> void:
 		GameClock.set_speed_index(1)
 	if intro_wanted and save.is_empty() and GameSettings.play_intro:
 		add_child(IntroPlayback.new(self))
+	if tutorial != null:
+		tutorial.begin(own)
 	if _loading != null:
 		_loading.finish()
 
@@ -350,7 +364,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("quick_save"):
 		autosave()
-	elif event.is_action_pressed("quick_load"):
+	elif event.is_action_pressed("quick_load") and tutorial == null:  # the tutorial leads to a new game
 		if SaveSystem.read(SaveSystem.AUTOSAVE).is_empty():
 			hud.show_message("No quick save yet")
 		else:
@@ -382,7 +396,7 @@ func save_data() -> Dictionary:
 	players.sort_custom(func(a: Player, b: Player) -> bool: return a.player_index < b.player_index)
 	for p: Player in players:
 		list.append(p.to_save())
-	return {"world": world.snapshot(), "players": list, "left_players": coop.left_to_save(), "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
+	return {"world": world.snapshot(), "playtime": playtime, "players": list, "left_players": coop.left_to_save(), "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
 		"summary": {"day": GameClock.day_number(),
 		"minutes": GameClock.minutes_of_day(), "buildings": world.buildings.size(),
 		"settlers": world.colony.settlers.size(),
@@ -393,6 +407,9 @@ func save_data() -> Dictionary:
 ## Writes the run into `slot` and tells the player.
 func save_to(slot: int) -> bool:
 	if world.mirror_mode:
+		return false
+	if tutorial != null:
+		hud.show_message(Tutorial.NOT_SAVED)
 		return false
 	var ok := SaveSystem.write(slot, coop.park_remotes(save_data())) == OK
 	hud.show_message("Saved" if ok else "Could not save")

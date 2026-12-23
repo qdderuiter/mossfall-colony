@@ -32,6 +32,16 @@ func _test_tips() -> void:
 	var world: World = main.world
 	GameClock.set_speed_index(1)
 	pm.open()
+	var uneven: Array[String] = []
+	for tip in Tips.TIPS:
+		pm._tip = tip
+		pm._show_main()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var card := pm._tip_card.get_global_rect()
+		if absf(card.position.x - pm.panel.get_global_rect().position.x) > 1.0 or absf(card.end.x - pm._card.get_global_rect().end.x) > 1.0:
+			uneven.append(tip.id)
+	check(uneven.is_empty(), "the pause menu's tip card lines up with the two panels above it, whatever the tip (uneven=%s)" % [uneven])
 	pm._show_tips()
 	await get_tree().process_frame
 	await get_tree().process_frame
