@@ -3,7 +3,8 @@ extends Node3D
 ## The translucent copy of the building a player is placing: it snaps to the cursor cell, turns green when
 ## the spot is valid and affordable and red when not, and outlines the footprint cells on the ground.
 ## Drone hubs also show their range, and producers an arrow to the neighbour they would push output into.
-## One ghost per player; it only reads the player.
+## One ghost per player; it only reads the player. PasteGhost uses more of them, one per piece of a pasted layout,
+## which show what they are told instead (`show_piece`).
 
 const ALPHA := 0.45  # model opacity
 const VALID := Color(0.45, 1.0, 0.55)
@@ -57,14 +58,19 @@ var _link_mat := StandardMaterial3D.new()
 var _link_hint := ""
 var _link_unit := BoxMesh.new()  # one metre long, scaled to each link
 var _arrow := MeshInstance3D.new()  # on the edge the output would leave by
+var _is_piece := false
 
 
-func setup(p_player: Player, p_world: World, p_terrain: TerrainView) -> void:
+func setup(p_player: Player, p_world: World, p_terrain: TerrainView, is_piece := false) -> void:
 	player = p_player
 	world = p_world
 	terrain = p_terrain
-	name = "BuildGhost%d" % player.player_index
-	add_to_group("build_ghosts")
+	_is_piece = is_piece
+	if is_piece:
+		set_process(false)
+	else:
+		name = "BuildGhost%d" % player.player_index
+		add_to_group("build_ghosts")
 	_model_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_model_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS  # one clean shell, no inner parts showing through
 	_model_mat.emission_enabled = true
@@ -211,29 +217,39 @@ func _process(_delta: float) -> void:
 	if not active:
 		return
 	var id := player.placing_id
-	if id != _model_id:
-		_rebuild(id)
 	var rot := player.placing_rot
 	var anchor := player.ghost_anchor()
+	var valid := player.ghost_valid()
+	_pose(id, anchor, rot, VALID if valid else INVALID, player.ghost_cells(),
+		func(c: Vector2i) -> Color: return VALID if valid else (WAITING_CELL if player.ghost_cell_ok(c) else BLOCKED_CELL))
+	_update_links(id, anchor, rot)
+	_update_arrow(id, anchor, Buildings.size_of(id, rot))
+
+
+## A piece of a pasted layout: `id` on `anchor`, green when it would be placed and red when not.
+func show_piece(id: String, anchor: Vector2i, rot: int, ok: bool) -> void:
+	visible = true
+	var tint := VALID if ok else INVALID
+	_pose(id, anchor, rot, tint, Buildings.footprint(id, anchor, rot), func(_c: Vector2i) -> Color: return tint)
+
+
+## Puts the model of `id` on `anchor` in `tint`, and a footprint square on each of `cells` in `cell_tint` of it.
+func _pose(id: String, anchor: Vector2i, rot: int, tint: Color, cells: Array[Vector2i], cell_tint: Callable) -> void:
+	if id != _model_id:
+		_rebuild(id)
 	var size := Buildings.size_of(id, rot)
 	_centre_px = world.center_of(anchor) + Vector2(size - Vector2i.ONE) * World.TILE / 2.0
 	position = Space.to_3d(_centre_px, terrain.height_at_px(_centre_px))
 	_model.rotation.y = rot * -PI / 2.0
-	var tint := VALID if player.ghost_valid() else INVALID
 	_model_mat.albedo_color = Color(tint, ALPHA)
 	_model_mat.emission = tint
-	var valid := player.ghost_valid()
-	var cells := player.ghost_cells()
 	for i in _cells.size():
 		var on := i < cells.size()
 		_cells[i].visible = on
 		if on:
-			var cell_tint := VALID if valid else (WAITING_CELL if player.ghost_cell_ok(cells[i]) else BLOCKED_CELL)
-			(_cells[i].material_override as StandardMaterial3D).albedo_color = cell_tint
+			(_cells[i].material_override as StandardMaterial3D).albedo_color = cell_tint.call(cells[i])
 			var px := world.center_of(cells[i])
 			_cells[i].global_position = Space.to_3d(px, terrain.height_at_px(px) + CELL_LIFT)
-	_update_links(id, anchor, rot)
-	_update_arrow(id, anchor, size)
 
 
 ## Shows the arrow where the placed building would hand its output off, if anywhere.
@@ -292,7 +308,7 @@ func _rebuild(id: String) -> void:
 	for l in _links:
 		l.queue_free()
 	_links.clear()
-	for i in LINK_POOL:
+	for i in 0 if _is_piece else LINK_POOL:
 		var line := MeshInstance3D.new()
 		line.mesh = _link_unit
 		line.material_override = _link_mat
@@ -312,7 +328,8 @@ func _rebuild(id: String) -> void:
 		box = mi.global_transform * mi.get_aabb() if first else box.merge(mi.global_transform * mi.get_aabb())
 		first = false
 	_top = box.end.y if not first else DEFAULT_TOP
-	var cell_count := CableRoute.MAX_CELLS if id == Buildings.CABLE else Buildings.size_of(id, 0).x * Buildings.size_of(id, 0).y
+	var cell_count := CableRoute.MAX_CELLS if id == Buildings.CABLE and not _is_piece \
+		else Buildings.size_of(id, 0).x * Buildings.size_of(id, 0).y
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * Space.CELL_M * CELL_FILL
 	for i in cell_count:
@@ -323,7 +340,8 @@ func _rebuild(id: String) -> void:
 		add_child(mi)
 		mi.top_level = true
 		_cells.append(mi)
-	_build_rings(id)
+	if not _is_piece:  # a layout full of range rings would hide the layout
+		_build_rings(id)
 
 
 ## Range rings: a square for the drone hub and for what a power pole reaches.

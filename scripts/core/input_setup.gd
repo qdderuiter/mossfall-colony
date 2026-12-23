@@ -55,7 +55,7 @@ const SHARED_KEYS := {
 	"game_pause": KEY_P, "toggle_help": KEY_H, "toggle_zones": KEY_Z, "toggle_names": KEY_N,
 	"toggle_log": KEY_L, "toggle_stats": KEY_G, "toggle_recipe_book": KEY_K, "toggle_world_map": KEY_M,
 	"quick_save": KEY_F5, "quick_load": KEY_F9, "camera_rotate_left": KEY_Q, "camera_rotate_right": KEY_E,
-	"photo_mode": KEY_F12, "creative_tools": KEY_F1,
+	"photo_mode": KEY_F12, "creative_tools": KEY_F1, "paste_layout": KEY_MASK_CTRL | KEY_V,
 }
 const HOTBAR_PREFIX := "hotbar_"  # Ctrl+1..5: player 1's quick-build hotbar
 ## Fixed shortcuts (FPS overlay, dev chat, fullscreen) that no action may take.

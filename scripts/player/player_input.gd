@@ -15,6 +15,7 @@ var mouse_moved := false
 var mouse_left_pressed := false
 var mouse_left_released := false
 var mouse_right_pressed := false
+var mouse_middle_pressed := false
 var cursor_cell := NO_CELL
 
 
@@ -47,6 +48,8 @@ static func capture(player: Player, prefix: String, mouse_active: bool) -> Playe
 			frame.held.append(action)
 		if Input.is_action_just_pressed(prefix + action):
 			frame.pressed.append(action)
+	if player.controls_index() == 1 and Input.is_action_just_pressed("paste_layout"):
+		frame.pressed.erase("scan")  # Ctrl+V also matches V
 	frame.shift = Input.is_key_pressed(KEY_SHIFT)
 	frame.mouse_left = player.controls_index() == 1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if player.controls_index() == 1 and mouse_active and cam != null and player.world != null:
@@ -64,10 +67,16 @@ static func capture_event(player: Player, prefix: String, event: InputEvent) -> 
 	if player.controls_index() == 1:
 		if event.is_action_pressed("toggle_log"):
 			frame.pressed.append("toggle_log")
+		if event.is_action_pressed("paste_layout"):
+			frame.pressed.append("paste_layout")
 		for i in Player.HOTBAR_SIZE:
 			var action := "hotbar_%d" % (i + 1)
 			if event.is_action_pressed(action):
 				frame.pressed.append(action)
+	var cam := player.get_viewport().get_camera_3d()
+	if event is InputEventMouse and player.controls_index() == 1 and cam != null and player.world != null:
+		# the event's own position: where the click happened, not where the pointer is by now
+		frame.cursor_cell = CameraRig.mouse_cell(cam, player.world, event.position, player.global_position)
 	if event is InputEventMouseMotion:
 		frame.mouse_moved = true
 	elif event is InputEventMouseButton:
@@ -75,4 +84,5 @@ static func capture_event(player: Player, prefix: String, event: InputEvent) -> 
 		frame.mouse_left_pressed = event.button_index == MOUSE_BUTTON_LEFT and event.pressed
 		frame.mouse_left_released = event.button_index == MOUSE_BUTTON_LEFT and not event.pressed
 		frame.mouse_right_pressed = event.button_index == MOUSE_BUTTON_RIGHT and event.pressed
+		frame.mouse_middle_pressed = event.button_index == MOUSE_BUTTON_MIDDLE and event.pressed
 	return frame
