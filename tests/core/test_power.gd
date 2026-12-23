@@ -252,10 +252,13 @@ func _test_sums_count_every_building() -> void:
 	var world: World = main.world
 	for item: String in Items.ITEMS:
 		world.note_item(item)
+	world.note_item(Buildings.SIGNAL_SENT)  # unlocks the trade pad
 	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon, so solar panels work
 	var pod := world.find_building("crash_pod")
 	var unplaced: Array[String] = []
 	for id: String in Buildings.DEFS:
+		if id == Roads.ID or Buildings.is_reward(id):  # a road is no building, and reward decor must be earned first
+			continue
 		var spot := _spot_near(world, id, pod.cell)
 		if spot.x >= 0:
 			world.place_building(id, spot)
@@ -264,6 +267,8 @@ func _test_sums_count_every_building() -> void:
 	world.find_building("burner_gen").deliver("coal", 1)
 	(world.find_building("signal_spire") as SignalSpire).delivered = SignalSpire.NEEDS.duplicate()  # full: it charges
 	(world.find_building("smelter") as Machine).crystal = Items.CRYSTAL_AZURE  # draws less than its definition says
+	world.power.legacy_shared_grid = true  # the pole ended it; one network makes every sum count
+	world.power.rebuild(world.buildings.values())
 	world.power.update(world.buildings.values(), 0.0)
 	var made := 0.0
 	var used := 0.0
