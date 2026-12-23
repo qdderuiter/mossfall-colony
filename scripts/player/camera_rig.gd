@@ -189,8 +189,6 @@ func _can_rotate() -> bool:
 		var cell := player.target_cell
 		if player.world.building_at(cell) != null:
 			return false
-		if player.pipette_target() != null:  # Q picks that building instead
-			return false
 		if not player.world.deposit_at(cell).is_empty():
 			return false
 		if player.world.is_water(cell):

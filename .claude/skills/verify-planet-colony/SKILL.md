@@ -5,7 +5,7 @@ description: Drive the real Planet Colony Survivor game (Godot 4.8, 3D view over
 
 # Verify Planet Colony Survivor
 
-The game is a desktop Godot app. A user touches the main menu, then a top-down 3D view with keyboard input (WASD move, Space/E use, B build, F load, C fish). Two harnesses already exist in the repo and this skill wraps them:
+The game is a desktop Godot app. A user touches the main menu, then a top-down 3D view with keyboard input (WASD move, Space/E use, B build, F load, C copy). Two harnesses already exist in the repo and this skill wraps them:
 
 - `tests/test_runner.tscn`: headless logic checks, `ok` lines per check, ends with `ALL PASSED`.
 - `tests/screenshot.tscn`: boots the real `scenes/main.tscn`, presses the real `p1_*` input actions, then writes a PNG. The `key=value` args are listed in the header of `tests/screenshot.gd`.
@@ -37,7 +37,7 @@ Read-only. Shows the Godot exe and version (must be 4.8), the repo commit and di
 
 ## Drive
 
-Pick the feature file in [features/README.md](features/README.md), copy its `-ShotArgs`, run it. The harness pre-places the player (for example `mine=right` stands the player left of the nearest deposit, facing it, then holds `p1_use`), so the real mining code runs. Stable handles are the screenshot arg names and the `p1_*` input actions in `scripts/core/input_setup.gd` (`up down left right use build next prev demolish rotate cancel undo load quick_stack fish slow scan`).
+Pick the feature file in [features/README.md](features/README.md), copy its `-ShotArgs`, run it. The harness pre-places the player (for example `mine=right` stands the player left of the nearest deposit, facing it, then holds `p1_use`), so the real mining code runs. Stable handles are the screenshot arg names and the `p1_*` input actions in `scripts/core/input_setup.gd` (`up down left right use build next prev demolish rotate cancel undo load quick_stack fish slow scan copy`).
 
 Rules:
 - Use the arg that exercises the real code path (`mine=`, `walk=`; `ghost=`, `fish=1` and `demo=1` only stage the state, so prove their input with the test area). Do not set state through test-only args when a real-input arg exists.

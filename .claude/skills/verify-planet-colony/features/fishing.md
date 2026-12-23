@@ -1,6 +1,6 @@
 # Fishing
 
-With a rod (a smelter recipe: 3 wood + 1 iron plate, 3 s), face water at a shore, hold C to charge the power bar, release to cast, reel in within 1 s of the bite.
+With a rod (a smelter recipe: 3 wood + 1 iron plate, 3 s), face water at a shore, tap use for a short cast, or hold Y to charge the power bar and release, reel in within 1 s of the bite.
 
 ## Sub-features
 
@@ -10,7 +10,7 @@ With a rod (a smelter recipe: 3 wood + 1 iron plate, 3 s), face water at a shore
 
 ## How to get to it (user POV)
 
-- Walk to a lake shore, press and hold C, release, press C again on the bite. Use (Space/E) also reels in.
+- Walk to a lake shore, tap Space/E to cast (or hold Y and release), then press Space/E or Y on the bite.
 
 ## Driving it with verify.ps1
 
@@ -22,4 +22,4 @@ With a rod (a smelter recipe: 3 wood + 1 iron plate, 3 s), face water at a shore
 ## Gotchas
 
 - `catch=` takes a species id from `FISH` in `scripts/core/items.gd`: `reed_minnow`, `amber_perch`, `lantern_eel` (lake, night), `silver_dart`, `coral_flounder`, `moon_ray`.
-- The harness stages the cast; it does not press C. The bite timing (2 to 8 s, 1 s reel window) is covered by the `fishing` test area.
+- The harness stages the cast; it does not press Y. The bite timing (2 to 8 s, 1 s reel window) is covered by the `fishing` test area.

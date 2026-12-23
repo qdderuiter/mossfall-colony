@@ -61,10 +61,10 @@ func _test_scanner() -> void:
 		var db := (b - origin).length_squared()
 		return da < db if da != db else (a.y < b.y if a.y != b.y else a.x < b.x))
 
-	# Key/input path: p1_scan is bound to KEY_V, and pressing p1_scan fires the pulse at night in fog with zero power.
+	# Key/input path: p1_scan is bound to KEY_TAB, and pressing p1_scan fires the pulse at night in fog with zero power.
 	var has_v_key := InputMap.has_action("p1_scan") and InputMap.action_get_events("p1_scan").any(func(ev: InputEvent) -> bool:
-		return ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_V)
-	check(has_v_key, tag + "p1_scan input action is registered with KEY_V")
+		return ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_TAB)
+	check(has_v_key, tag + "p1_scan input action is registered with KEY_TAB")
 
 	world.power.ratio = 0.0
 	GameClock.elapsed = GameClock.DAY_LENGTH * 0.85  # deep night
