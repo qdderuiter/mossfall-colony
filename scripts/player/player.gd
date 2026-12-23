@@ -911,7 +911,8 @@ func pipette_target() -> Building:
 	if _pointer_at != NO_POINTER and cam != null:
 		cell = CameraRig.mouse_cell(cam, world, _pointer_at, global_position)
 	if cell == NO_CELL and build_state != BuildState.NONE:
-		cell = target_cell if build_state == BuildState.PLACING else cursor_cell  # the faced building, not the footprint's middle
+		# while placing, what is aimed at (mouse or faced cell), not the middle of a footprint shifted ahead of it
+		cell = pick_cursor(_input_frame.cursor_cell) if build_state == BuildState.PLACING else cursor_cell
 	return world.building_at(cell) if cell != NO_CELL else null
 
 

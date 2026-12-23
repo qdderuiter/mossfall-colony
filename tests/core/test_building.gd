@@ -380,6 +380,13 @@ func _test_faced_footprint(main: Node) -> void:
 			var cells := p.ghost_cells()
 			check(cells.has(p.target_cell) and not cells.has(here) and p.ghost_error() != "Step out of the way",
 				"a %s placed facing %s starts on the faced cell, clear of the colonist" % [id, dir])
+	var pod := world.find_building(Coop.POD_ID)
+	p.global_position = world.center_of(pod.cell + Vector2i(0, 4))
+	p.facing = Vector2.DOWN
+	p.start_placing("silo")
+	await get_tree().physics_frame
+	p._input_frame.cursor_cell = pod.cell
+	check(p.pipette_target() == pod, "copy while placing takes the building the mouse aims at, also after walking")
 	p.close_build()
 
 
