@@ -16,5 +16,13 @@ func use_hint(player: Player) -> String:
 func interact(player: Player) -> String:
 	if not world.trade.is_visiting():
 		return info_text()
+	if _other_is_trading(player):  # there is one trade screen, and an unseen one must not take their keys
+		return "The other player is trading"
 	player.open_trade()
 	return InputSetup.with_keys("Trading: {use} accepts, {cancel} closes", player)
+
+
+## A co-op client's screen is its own, so only players of this screen count.
+func _other_is_trading(player: Player) -> bool:
+	return not player.remote and player.get_tree().get_nodes_in_group("players").any(
+		func(p: Player) -> bool: return p != player and p.trade_open and not p.remote)

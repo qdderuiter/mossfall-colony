@@ -121,13 +121,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## True while a player has the build panel, a placement, a recipe panel or the colony log, a HUD panel or the catch card up:
+## True while a player has the build panel, a placement, a recipe panel, the trade screen or the colony log, a HUD panel or the catch card up:
 ## Esc closes those first.
 func _something_open() -> bool:
 	if GameSession.typing:
 		return true
 	for p in get_tree().get_nodes_in_group("players"):
-		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open or p.removal_cell != Player.NO_CELL \
+		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.trade_open or p.log_open or p.removal_cell != Player.NO_CELL \
 				or (p.player_index == 1 and (p.is_sitting() or p.is_sleeping()) and not GameClock.is_paused()):  # Esc gets player 1 up (paused, they cannot get up, so they get the menu); another player's seat or bed is not theirs
 			return true
 	var hud: Node = main.hud

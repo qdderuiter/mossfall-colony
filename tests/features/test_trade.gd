@@ -130,6 +130,15 @@ func _test_trading() -> void:
 	var logged: bool = main.hud.colony_log.find_children("*", "Label", true, false).any(
 		func(l: Label) -> bool: return l.text == "TRADE SHIP AT THE PAD")
 	check(shown and logged, "using the pad lists the offers, and the colony log shows them")
+	player.log_open = false
+	check(main.pause_menu._something_open(), "Esc goes to the open trade screen, not the pause menu")
+	var coop: Coop = main.coop
+	coop.join(InputSetup.KEYS_RIGHT)
+	coop.finish_join(Characters.PRESETS[1].id)
+	var second := coop.player(2)
+	var refused := pad.interact(second)
+	check(refused == "The other player is trading" and not second.trade_open,
+		"a second local player can't open a screen they would not see")
 	_jump(2, 21.0)
 	player._process_trade()
 	check(not player.trade_open and trade.accept(index, player.inventory) == "The trade ship has left",
