@@ -7,7 +7,6 @@ const SPEED_MULT := 3.0  # driving speed against walking speed on the same groun
 const BODY_RADIUS := 44.0  # collision circle in logic px: inside the 128 px footprint, wider than one cell
 const WALK_RADIUS := 14.0  # the colonist's own collision circle
 const PARK_REACH := 2  # cells around the driver's cell searched for a parking spot
-const NO_SPOT := Vector2i(-1, -1)
 const NO_ROOM := "No room to get out here"
 
 var record := {}  # the driven rover's Building.to_save(), empty on foot

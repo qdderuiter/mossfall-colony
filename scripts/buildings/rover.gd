@@ -40,6 +40,11 @@ func info_text() -> String:
 	return "Rover: " + storage_text()
 
 
+## The placeholder model has no accent to paint.
+func can_paint() -> bool:
+	return false
+
+
 ## Drones leave the trunk alone.
 func has_output() -> bool:
 	return false

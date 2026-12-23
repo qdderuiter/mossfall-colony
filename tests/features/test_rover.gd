@@ -123,8 +123,8 @@ func _top_speed(p: Player, from: Vector2) -> float:
 func _check_collisions(world: World, p: Player) -> void:
 	var water := _approachable(world, func(c: Vector2i) -> bool: return world.gen.is_water(c))
 	var rock := _approachable(world, func(c: Vector2i) -> bool: return world.deposit_at(c).get("type", "") == "rock")
-	var tree := _approachable(world, func(c: Vector2i) -> bool: return Items.is_tree(world.deposit_at(c).get("type", "rock")))
-	var plant := _approachable(world, func(c: Vector2i) -> bool: return world.deposit_at(c).get("type", "") == "plant")
+	var tree := _approachable(world, func(c: Vector2i) -> bool: return Items.is_tree(world.deposit_at(c).get("type", "rock")), true)
+	var plant := _approachable(world, func(c: Vector2i) -> bool: return world.deposit_at(c).get("type", "") == "plant", true)
 	var crate := _find_block(world, world.gen.spawn_cell, 4, 3) + Vector2i(2, 1)
 	world.place_building("crate", crate)
 	var hits := func(c: Vector2i) -> bool:
@@ -138,17 +138,20 @@ func _check_collisions(world: World, p: Player) -> void:
 		"the rover stops at water, deposits and buildings and drives over trees and plants %s %s %s" % [blocked, passed, on_foot])
 
 
-## The first cell matching `is_target` with clear land to its west, so only it can be in the way from there.
-func _approachable(world: World, is_target: Callable) -> Vector2i:
+## The first cell matching `is_target` with clear land to its west, so only it can be in the way from there. With
+## `open_around` the cells past it are clear too: a body that drives over it reaches into them.
+func _approachable(world: World, is_target: Callable, open_around := false) -> Vector2i:
 	for y in range(2, WorldGen.SIZE - 2):
 		for x in range(4, WorldGen.SIZE - 2):
 			var target := Vector2i(x, y)
 			if not is_target.call(target):
 				continue
 			var clear := true
-			for dx in range(-3, 0):
+			for dx in range(-3, 2 if open_around else 0):
 				for dy in range(-1, 2):
 					var c := target + Vector2i(dx, dy)
+					if c == target:
+						continue
 					clear = clear and world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.building_at(c) == null
 			if clear:
 				return target
