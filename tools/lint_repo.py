@@ -157,6 +157,12 @@ def main() -> int:
                 rel = glb.relative_to(ROOT).as_posix()
                 errors.append(f"{rel}: missing sibling {glb.name}.import")
 
+    # Without a committed .import, every fresh checkout imports the sound again under a new uid.
+    for wav in sorted((ROOT / "assets").rglob("*.wav")):
+        sidecar = wav.with_name(wav.name + ".import")
+        if sidecar not in tracked_files:
+            errors.append(f"{wav.relative_to(ROOT).as_posix()}: commit its {sidecar.name}")
+
     # Older approvals are individual PNGs. Only numbered directories use the five-view format.
     mockups = ROOT / "docs/art-direction/mockups"
     for folder in mockups.glob("*"):

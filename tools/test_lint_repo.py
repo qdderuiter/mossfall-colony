@@ -50,6 +50,12 @@ class RepoHygieneTests(unittest.TestCase):
         model.touch()
         self.assertIn("missing sibling pole.glb.import", self.lint()[1])
 
+    def test_sound_metadata(self):
+        sound = self.root / "assets/audio/chime.wav"
+        sound.parent.mkdir(parents=True)
+        sound.touch()
+        self.assertIn("commit its chime.wav.import", self.lint()[1])
+
     def test_broken_document_reference(self):
         (self.root / "README.md").write_text("[Removed](missing.md#section)")
         self.assertIn("broken relative link", self.lint()[1])
