@@ -184,7 +184,7 @@ static var camera_edge_pan := false  # pan the camera when the mouse nears the s
 static var camera_nudge := true  # the view jumps slightly when a mining hit lands
 static var camera_screen_relative_move := true  # WASD follows camera yaw (false = world axes)
 
-static var graphics_preset: String = DEFAULT_PRESET
+static var graphics_preset: String = FALLBACK_PRESET  # tools that load no settings must never run Auto
 static var auto_cap := ""  # the level Auto stepped down to on this GPU; empty while it never had to
 static var shadow_atlas_size: int = 4096
 static var shadow_filter_quality: int = RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
@@ -454,7 +454,9 @@ static func _apply_bus(bus_name: String, linear: float) -> void:
 
 static func load_and_apply() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(path) == OK:
+	if cfg.load(path) != OK:
+		graphics_preset = DEFAULT_PRESET
+	else:
 		master_volume = clampf(float(cfg.get_value("audio", "master_volume", master_volume)), 0.0, 1.0)
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 		ambience_volume = clampf(float(cfg.get_value("audio", "ambience_volume", ambience_volume)), 0.0, 1.0)
