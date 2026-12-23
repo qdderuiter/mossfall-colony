@@ -24,7 +24,7 @@ const RULES_FONT := 12  # small enough for the whole rules line to fit the card
 const VERSION_FONT := 14  # same small size as the main menu version
 const VERSION_MARGIN := 40.0
 const REPLAY_SECONDS := 6.0  # long enough to read a full tip
-const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.MAX_PLAYERS)
+const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.LOCAL_PLAYERS)
 const LEAVE_TEXT := "PLAYER 2 LEAVES"
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
@@ -274,12 +274,13 @@ func _replay_tip(tip: Dictionary) -> void:
 
 
 ## Join for a free seat with a free device, Leave once a local player 2 is in; nothing outside a run.
-## Online the second seat is the other machine's, which leaves by quitting.
+## Online the other seats are other machines', which leave by quitting.
 func _add_coop_button() -> void:
 	var coop: Coop = main.get("coop") if main != null else null
 	if coop == null:
 		return
-	if coop.player(Coop.MAX_PLAYERS) != null:
+	var second := coop.player(Coop.LOCAL_PLAYERS)
+	if second != null and not second.remote:
 		if not GameClock.is_shared_online():
 			_add_button(LEAVE_TEXT, _coop_leave.bind(coop))
 	elif coop.can_join():
@@ -293,7 +294,7 @@ func _coop_join(coop: Coop) -> void:
 
 func _coop_leave(coop: Coop) -> void:
 	close()
-	coop.leave(Coop.MAX_PLAYERS)
+	coop.leave(Coop.LOCAL_PLAYERS)
 
 
 func _show_settings(start_tab := 0) -> void:

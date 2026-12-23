@@ -59,6 +59,10 @@ func watch() -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not _session.is_remote_player(id) or _watchers.has(id):
 		return
+	if not _watchers.is_empty():  # the others get what changed before the record of it is dropped
+		var update := _update(_session.followed_run().world)
+		for peer in _watchers:
+			_send_state(peer, update)
 	_watchers.append(id)
 	_sent.clear()  # so the next frame sends every building and the clock
 	_clock = []

@@ -1,6 +1,6 @@
 extends Node
 ## The joining game of tests/features/test_net_session.gd, which starts this scene as a second process:
-##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [refused=1] [install=<name>]
+##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [refused=1] [install=<name>] [watchdog=<s>]
 ## Joins 127.0.0.1 and writes what it got to `out` with store_var. `refused=1` tries every mismatch instead.
 ## `install=<name>` keeps settings, and so the install id, apart from the other clients of this user folder.
 ## While `out` exists, a file `<out>.ask` is answered in `<out>.reply`: "movers" with what moves here
@@ -138,7 +138,7 @@ class Panels:
 	## `what` is an act and its arguments, separated by spaces.
 	static func use(main: Node, what: String) -> void:
 		var world: World = main.world
-		var me: Player = main.coop.player(SEAT)
+		var me: Player = main.coop.player(main.seat)
 		var bar: InventoryBar = main.hud.bars[0]  # only its own colonist has a bar here
 		var words := what.split(" ")
 		var cell := Vector2i(int(words[-2]), int(words[-1])) if words.size() > 2 else Player.NO_CELL
@@ -248,11 +248,12 @@ class Panels:
 
 	## What the player sitting here has on screen.
 	static func screen(main: Node) -> Dictionary:
-		var me: Player = main.coop.player(SEAT)
+		var me: Player = main.coop.player(main.seat)
 		return {"dock": me.menu.visible, "placing": me.placing_id, "ghost": (main.views._players[me].ghost as BuildGhost).visible,
 			"ghost_error": me.ghost_error(), "recipes": me.panel_machine.cell if me.panel_machine != null else Player.NO_CELL,
 			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
-			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open()}
+			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open(),
+			"trade": me.trade_open, "can_join": main.coop.can_join()}
 
 	static func _key(action: String, down: bool) -> void:
 		if action.contains("_aim_"):  # only a stick has these, no key
@@ -379,12 +380,12 @@ class Driver extends Node:
 		session.joined.connect(func() -> void:
 			joined = true
 			Sections.note_toasts(get_tree().current_scene, toasts)
-			(get_tree().current_scene.coop.player(Panels.SEAT) as Player).message.connect(func(text: String) -> void: told.append(text)))
+			(get_tree().current_scene.coop.player(get_tree().current_scene.seat) as Player).message.connect(func(text: String) -> void: told.append(text)))
 		session.closed.connect(func(reason: String) -> void: ended = reason)
 		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
 		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
 		get_tree().physics_frame.connect(_note_spot)
-		get_tree().create_timer(WATCHDOG_SECONDS).timeout.connect(get_tree().quit.bind(1))
+		get_tree().create_timer(float(args.get("watchdog", WATCHDOG_SECONDS))).timeout.connect(get_tree().quit.bind(1))
 		if args.has("refused"):
 			_write(await _try_mismatches())
 		else:
@@ -425,7 +426,7 @@ class Driver extends Node:
 
 	func _note_spot() -> void:
 		if joined and ended.is_empty():
-			var me: Player = get_tree().current_scene.coop.player(Panels.SEAT)
+			var me: Player = get_tree().current_scene.coop.player(get_tree().current_scene.seat)
 			trail.ticks.append(Engine.get_physics_frames())
 			trail.spots.append(me.global_position)
 
@@ -465,7 +466,7 @@ class Driver extends Node:
 				reply = Sections.of(main)
 				reply["toasts"] = toasts
 				reply["told"] = told
-				reply["placing"] = (main.coop.player(Panels.SEAT) as Player).placing_id
+				reply["placing"] = (main.coop.player(main.seat) as Player).placing_id
 			_:
 				reply = {"buildings": Built.of(main.world), "updates": updates, "times": times,
 					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason],

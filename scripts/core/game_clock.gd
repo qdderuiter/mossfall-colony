@@ -15,8 +15,8 @@ signal pause_asked(paused: bool)
 
 const SPEEDS := [0.0, 1.0, 2.0, 3.0]
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
-const HOST_OVERRIDE := 0  # owner of a followed host's speed in `_speed_overrides`; players are 1 and 2
-const SLEEP_OVERRIDE := 3  # owner of the night's fast-forward (see NightSleep)
+const HOST_OVERRIDE := 0  # owner of a followed host's speed in `_speed_overrides`; players are 1 to Coop.MAX_PLAYERS
+const SLEEP_OVERRIDE := -1  # owner of the night's fast-forward (see NightSleep)
 
 var speed_index := 1
 var _speed_overrides: Dictionary = {}  # owner_id -> multiplier while a temporary override (e.g. sitting at 4x) is active

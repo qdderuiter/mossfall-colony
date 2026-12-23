@@ -13,7 +13,7 @@ signal joined
 signal closed(reason: String)
 
 const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
-const PROTOCOL := 14  # raise it whenever a network message changes
+const PROTOCOL := 15  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads; ENet's default drops it
@@ -238,6 +238,7 @@ func map_built(client_hash: String) -> void:
 	var save: Dictionary = _run.save_data()
 	save.erase("map_pins")  # pins are each player's own
 	save["seat"] = (_run.coop as Coop).remote_index(id)
+	save["seats"] = (_run.coop as Coop).players().map(func(p: Player) -> int: return p.player_index)  # of save.players
 	events.admit(id, _run.world)
 	var raw := var_to_bytes(save)
 	load_run.rpc_id(id, raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size())

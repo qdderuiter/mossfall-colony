@@ -8,7 +8,8 @@ extends Node
 signal joined(p: Player)
 signal left(index: int)
 
-const MAX_PLAYERS := 2  # one shared screen; split screen is #521
+const MAX_PLAYERS := 4  # in one run; more than LOCAL_PLAYERS only online
+const LOCAL_PLAYERS := 2  # on one shared screen; split screen is #521
 const SPAWN_CELLS := 3.0  # a joining player appears within this many cells of player 1
 const LEAVE_HOLD := 1.5  # seconds the leave button (cancel key or pad Back) is held to leave
 const TOAST_SECONDS := 4.0
@@ -101,8 +102,14 @@ func free_device() -> String:
 	return InputSetup.KEYS_RIGHT if owner_of(InputSetup.KEYS_RIGHT) == 0 else ""
 
 
+## The free slot someone at this screen can take, 0 when the screen is full or it joined another machine's run.
+func local_index() -> int:
+	var index := free_index()
+	return index if main.seat == 0 and index <= LOCAL_PLAYERS else 0
+
+
 func can_join() -> bool:
-	return free_index() != 0 and free_device() != ""
+	return local_index() != 0 and free_device() != ""
 
 
 ## Gives a player who entered the run (start, save, test) their devices and a place in the camera's frame.
@@ -113,7 +120,7 @@ func adopt(p: Player) -> void:
 			wanted.append(InputSetup.KEYS_LEFT)
 			if pads.has(0):
 				wanted.append(InputSetup.pad_device(0))
-		else:
+		elif main.is_on_screen(p.player_index):  # another machine's colonist takes no device here
 			var device := free_device()
 			if device != "":
 				wanted.append(device)
@@ -123,7 +130,7 @@ func adopt(p: Player) -> void:
 
 ## Starts a join from `device`: a returning player comes straight back, a new one picks a colonist first.
 func join(device: String) -> void:
-	var index := free_index()
+	var index := local_index()
 	if index == 0 or device == "" or owner_of(device) != 0:
 		return
 	hide_toast()
@@ -199,6 +206,32 @@ func leave(index: int, keep_items := false) -> void:
 		_left[index] = p.to_save()
 	else:
 		_away[install] = p.to_save()
+	_remove(p)
+	main.hud.show_message("%s left" % p.colonist_name if keep_items else "%s left (%d items put in storage)" % [p.colonist_name, stored])
+	left.emit(index)
+
+
+## Client: the host's run has a player this side does not, as colonist `preset` called `display_name`.
+func mirror_join(index: int, preset: String, display_name: String) -> Player:
+	GameSession.set_character(index, preset)
+	GameSession.set_character_name(index, display_name)
+	_spawn(index, {})
+	return player(index)
+
+
+## Client: that player is gone from the host's run, which keeps what they had.
+func mirror_leave(index: int) -> void:
+	var p := player(index)
+	if p == null:
+		return
+	_remove(p)
+	main.hud.show_message("%s left" % p.colonist_name)
+	left.emit(index)
+
+
+## Takes `p` out of the run and frees their slot.
+func _remove(p: Player) -> void:
+	var index := p.player_index
 	if p.buddy != null:
 		p.buddy.queue_free()
 	main.hud.remove_player(p)
@@ -212,8 +245,6 @@ func leave(index: int, keep_items := false) -> void:
 	_leave_held.erase(index)
 	_sync_camera()
 	_resume_if_reconnected()
-	main.hud.show_message("%s left" % p.colonist_name if keep_items else "%s left (%d items put in storage)" % [p.colonist_name, stored])
-	left.emit(index)
 
 
 ## The players who left, as JSON-safe data: player index (as text, a JSON key) -> Player.to_save().
@@ -269,8 +300,9 @@ func drop_inventory(p: Player) -> int:
 	return moved
 
 
-## The walkable, empty cell nearest `near` (not `near` itself) within SPAWN_CELLS, or `near` when there is none.
-static func spawn_cell(world: World, near: Vector2i) -> Vector2i:
+## The walkable, empty cell nearest `near` (not `near` itself, nor one in `taken`) within SPAWN_CELLS, or `near`
+## when there is none.
+static func spawn_cell(world: World, near: Vector2i, taken: Array[Vector2i] = []) -> Vector2i:
 	var reach := int(SPAWN_CELLS)
 	var best := near
 	var best_d := INF
@@ -278,7 +310,7 @@ static func spawn_cell(world: World, near: Vector2i) -> Vector2i:
 		for dx in range(-reach, reach + 1):
 			var d := Vector2(dx, dy).length()
 			var c := near + Vector2i(dx, dy)
-			if d == 0.0 or d > SPAWN_CELLS or d >= best_d:
+			if d == 0.0 or d > SPAWN_CELLS or d >= best_d or taken.has(c):
 				continue
 			if world.gen.in_bounds(c) and world.gen.is_walkable(c) and world.building_at(c) == null:
 				best = c
@@ -319,7 +351,7 @@ func _input(event: InputEvent) -> void:
 	if dawn_card != null and dawn_card.is_open():  # any key closes the card, so Enter or A joins nobody
 		return
 	var device := InputSetup.device_of(event)
-	if device == "" or owner_of(device) != 0 or free_index() == 0:
+	if device == "" or owner_of(device) != 0 or local_index() == 0:
 		return
 	if InputSetup.is_join_press(event, device):
 		get_viewport().set_input_as_handled()
@@ -350,7 +382,7 @@ func _picker_input(event: InputEvent) -> bool:
 
 func _process(delta: float) -> void:
 	_toast_left = maxf(_toast_left - delta, 0.0)
-	if free_index() == 0:
+	if local_index() == 0:
 		hide_toast()
 	for p in players():
 		var index := p.player_index
@@ -388,7 +420,7 @@ func _on_joy_connection_changed(id: int, connected: bool) -> void:
 			waiting.erase(index)
 			_resume_if_reconnected()
 			return
-		if owner_of(pad) == 0 and free_index() != 0:
+		if owner_of(pad) == 0 and local_index() != 0:
 			show_toast(pad)
 		return
 	pads.erase(id)
@@ -482,7 +514,11 @@ func _spawn(index: int, saved: Dictionary) -> void:
 		p.from_save(saved)
 	var host := player(1)
 	if host != null:
-		p.global_position = main.world.center_of(spawn_cell(main.world, main.world.cell_of(host.global_position)))
+		var taken: Array[Vector2i] = []
+		for other in players():
+			if other != p:
+				taken.append(main.world.cell_of(other.global_position))
+		p.global_position = main.world.center_of(spawn_cell(main.world, main.world.cell_of(host.global_position), taken))
 	_sync_camera()
 	if main.camera != null:
 		(main.camera as CameraRig).snap_to_target()
