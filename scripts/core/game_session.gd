@@ -27,6 +27,9 @@ static var host_online := false
 ## The next run seats a second player at this screen (main menu, Multiplayer, Same screen); `main.gd` consumes and clears it.
 static var same_screen := false
 
+## The next run is the tutorial level (see Tutorial); `main.gd` consumes and clears it.
+static var tutorial := false
+
 ## A join failed after the menu was left, so the title screen opens Multiplayer again; consumed there.
 static var reopen_multiplayer := false
 

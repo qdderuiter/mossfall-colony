@@ -61,7 +61,7 @@ static func cover(with_tip: bool) -> CanvasLayer:
 	if with_tip:
 		var centre := CenterContainer.new()
 		centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-		centre.add_child(TipViews.row(Tips.random({}), Tips.LOADING_PREFIX))
+		centre.add_child(TipViews.row(Tips.random({}, not GameSession.tutorial), Tips.LOADING_PREFIX))
 		rect.add_child(centre)
 		place(GameLogo.new(), LOGO_HEIGHT, rect)
 	return layer
