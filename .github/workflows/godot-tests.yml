@@ -39,8 +39,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           CORE: '{"name":"core","args":"tier=core"}'
-          # The slowest tier, so it runs as two jobs.
-          FEATURES: '{"name":"features-1","args":"tier=features shard=1/2"},{"name":"features-2","args":"tier=features shard=2/2"}'
+          # The slowest tier, so it runs as three jobs.
+          FEATURES: '{"name":"features-1","args":"tier=features shard=1/3"},{"name":"features-2","args":"tier=features shard=2/3"},{"name":"features-3","args":"tier=features shard=3/3"}'
           ART: '{"name":"art","args":"tier=art"}'
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
@@ -93,7 +93,7 @@ jobs:
           RUNNER_ARGS: ${{ matrix.tier.args }}
         run: |
           set -o pipefail
-          # Unquoted on purpose: "tier=features shard=1/2" is two arguments.
+          # Unquoted on purpose: "tier=features shard=1/3" is two arguments.
           "$GODOT_BIN" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $RUNNER_ARGS 2>&1 | tee "test-${TIER}.log"
           rc=${PIPESTATUS[0]}
           # A script error aborts only its own test function, so the runner can still print ALL PASSED.
@@ -118,7 +118,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Protect main requires a check called "tests (features)"; this reports the two shards under that name.
+  # Protect main requires a check called "tests (features)"; this reports the three shards under that name.
   features:
     # A manual core or art run gets another name: it must not report on features, and GitHub counts a skipped check as passed.
     name: ${{ (inputs.tier == 'core' || inputs.tier == 'art') && 'tests (features not selected)' || 'tests (features)' }}
