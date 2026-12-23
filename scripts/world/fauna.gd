@@ -105,7 +105,7 @@ static func spawn_cells(gen: WorldGen, species := "luminant_hart") -> Array[Vect
 				open.append(c)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = gen.seed_value * SEED_FACTOR + species.hash()
-	var wanted := rng.randi_range(spec.count_min, spec.count_max)
+	var wanted := rng.randi_range(spec.count_min, spec.count_max) * gen.area_scale()
 	var out: Array[Vector2i] = []
 	while out.size() < wanted and not open.is_empty():
 		var i := rng.randi() % open.size()

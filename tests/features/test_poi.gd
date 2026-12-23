@@ -29,8 +29,9 @@ func _test_poi() -> void:
 			var placed := Poi.place(gen)
 			var land := Finds.reachable_land(gen)
 			var pod := Buildings.footprint("crash_pod", gen.spawn_cell, 0)
-			fewest = mini(fewest, placed.size())
-			most = maxi(most, placed.size())
+			# Per usual grid: a Large map covers four of them.
+			fewest = mini(fewest, placed.size() / gen.area_scale())
+			most = maxi(most, ceili(placed.size() / float(gen.area_scale())))
 			var kinds := {}
 			for c: Vector2i in placed:
 				kinds[placed[c]] = true
@@ -48,7 +49,7 @@ func _test_poi() -> void:
 		built += 0 if world.building_at(c) == null else 1
 	check(Poi.SITES.size() >= MIN_KINDS and fewest_kinds >= MIN_KINDS and fewest >= MIN_SITES and most <= MAX_SITES
 			and nearest >= POD_CLEAR_CELLS and misplaced == 0 and built == 0,
-		"%d kinds, %d to %d sites per map over %d seeds and every map size, nearest %.1f cells from the pod, %d on water or the pod, %d under a building"
+		"%d kinds, %d to %d sites per usual grid over %d seeds and every map size, nearest %.1f cells from the pod, %d on water or the pod, %d under a building"
 			% [fewest_kinds, fewest, most, SEEDS, nearest, misplaced, built])
 	var hostile := Poi.SITES.values().filter(func(s: Dictionary) -> bool: return s.has("enemy") or s.has("damage") or s.has("trap"))
 	check(unreachable == 0 and hostile.is_empty(), "every site is reachable on land (%d not) and none is hostile" % unreachable)
