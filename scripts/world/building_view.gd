@@ -4,6 +4,7 @@ extends Node3D
 ## steam. Reads the 2D logic and never changes it.
 
 const EFFECT_MARGIN := 200.0  # px past the screen edge where a tall model can still show
+const SEEN_STEP := 100.0  # px the view may slide before the buildings on screen are looked up again
 const EMIT_PREFIX := "emit_"
 const FOG_LAMP_BOOST := 1.5  # extra share of emission lamps get in full fog, so they glow through it
 const EFFECT_EASE_SECONDS := 0.5  # machine spin and glow ease in/out duration (#363)
@@ -35,6 +36,9 @@ var _buildings := {}  # Building -> Node3D
 var _glows := {}  # Building -> Array of {mat, base, name, cur, target, span, last}: emit_* materials this building drives
 var _spinners := {}  # Building -> Array of {node, name, cur, rate}: anim_* nodes this building turns
 var _steams := {}  # Smelter -> Array[Dictionary]: pooled puff states (<= STEAM_MAX_PER_MACHINE each)
+var _seen: Array[Building] = []  # the buildings on screen that have lamps or turning parts
+var _seen_view: Array = []  # camera, screen, basis and size `_seen` was made for; empty to look again
+var _seen_from := Vector3.ZERO  # where that camera stood
 var _mailboxes: Array[Building] = []  # their flag shows unread mail
 var _steam_mmi: MultiMeshInstance3D = null
 var _steam_mm: MultiMesh = null
@@ -229,6 +233,7 @@ func _collect_effects(b: Building, m: Node3D) -> void:
 		spinners.append({"node": n, "name": n.name, "cur": 0.0, "rate": 0.0})
 	if not spinners.is_empty():
 		_spinners[b] = spinners
+	_seen_view = []
 	if b is Smelter:
 		_steams[b] = []
 		_ensure_steam_pool()
@@ -240,52 +245,77 @@ func _update_effects(delta: float) -> void:
 			(b as Mailbox).sync_flag(_buildings[b] as Node3D)
 	var dt := GameClock.scaled(delta)
 	var lamp_boost := 1.0 + FOG_LAMP_BOOST * Weather.intensity_now("fog")
-	# off screen nothing is animated: with hundreds of machines that was half the frame. They ease in when seen.
-	var cam := get_viewport().get_camera_3d()
-	var screen := get_viewport().get_visible_rect().grow(EFFECT_MARGIN)
-	for b: Building in _glows:
-		if not is_instance_valid(b) or not _in_view(b, cam, screen):
-			continue
-		for g: Dictionary in _glows[b]:
-			var target := b.emission_scale(g.name) * lamp_boost
-			var cur := float(g.cur)
-			if dt > 0.0:
-				var span := float(g.span)
-				if absf(target - cur) > 0.001:
-					if span == 0.0 or absf(target - float(g.target)) > 0.001:
-						span = maxf(absf(target - cur), 0.01)
-						g.span = span
-						g.target = target
-					cur = move_toward(cur, target, (span / EFFECT_EASE_SECONDS) * dt)
-					g.cur = cur
-				else:
-					cur = target
-					g.cur = cur
-					g.target = target
-					g.span = 0.0
-			if absf(cur - float(g.last)) > 0.001:
-				g.last = cur
-				(g.mat as StandardMaterial3D).emission_energy_multiplier = float(g.base) * cur
-	for b: Building in _spinners:
-		if not is_instance_valid(b) or not _in_view(b, cam, screen):
-			continue
-		for sp: Dictionary in _spinners[b]:
-			var target := b.spin_speed(sp.name)
-			var cur := float(sp.cur)
-			var rate := float(sp.rate)
-			if dt > 0.0:
-				if target != 0.0:
-					rate = maxf(rate, absf(target))
-				if rate > 0.0:
-					cur = move_toward(cur, target, (rate / EFFECT_EASE_SECONDS) * dt)
-					sp.cur = cur
-					sp.rate = rate if target != 0.0 or cur != 0.0 else 0.0
-				else:
-					cur = 0.0
-					sp.cur = 0.0
-			if cur != 0.0 and dt > 0.0:
-				(sp.node as Node3D).rotate_y(cur * dt)
+	_refresh_seen()
+	for b in _seen:
+		if is_instance_valid(b):
+			_ease_glows(b, lamp_boost, dt)
+			_turn_spinners(b, dt)
 	_update_steam(dt)
+
+
+## Eases the lamps of `b` to the glow it asks for.
+func _ease_glows(b: Building, lamp_boost: float, dt: float) -> void:
+	for g: Dictionary in _glows.get(b, []):
+		var target := b.emission_scale(g.name) * lamp_boost
+		var cur := float(g.cur)
+		if dt > 0.0:
+			var span := float(g.span)
+			if absf(target - cur) > 0.001:
+				if span == 0.0 or absf(target - float(g.target)) > 0.001:
+					span = maxf(absf(target - cur), 0.01)
+					g.span = span
+					g.target = target
+				cur = move_toward(cur, target, (span / EFFECT_EASE_SECONDS) * dt)
+				g.cur = cur
+			else:
+				cur = target
+				g.cur = cur
+				g.target = target
+				g.span = 0.0
+		if absf(cur - float(g.last)) > 0.001:
+			g.last = cur
+			(g.mat as StandardMaterial3D).emission_energy_multiplier = float(g.base) * cur
+
+
+## Turns the moving parts of `b`, easing to the speed it asks for.
+func _turn_spinners(b: Building, dt: float) -> void:
+	for sp: Dictionary in _spinners.get(b, []):
+		var target := b.spin_speed(sp.name)
+		var cur := float(sp.cur)
+		var rate := float(sp.rate)
+		if dt > 0.0:
+			if target != 0.0:
+				rate = maxf(rate, absf(target))
+			if rate > 0.0:
+				cur = move_toward(cur, target, (rate / EFFECT_EASE_SECONDS) * dt)
+				sp.cur = cur
+				sp.rate = rate if target != 0.0 or cur != 0.0 else 0.0
+			else:
+				cur = 0.0
+				sp.cur = 0.0
+		if cur != 0.0 and dt > 0.0:
+			(sp.node as Node3D).rotate_y(cur * dt)
+
+
+## Looks up which buildings are on screen. Off screen nothing is animated: with hundreds of machines that was half the
+## frame, and they ease in when seen. The look itself is skipped until the view turns, zooms or slides SEEN_STEP px, so
+## it reaches that much past EFFECT_MARGIN. Without a flat (orthogonal) camera it looks every time.
+func _refresh_seen() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var screen := get_viewport().get_visible_rect()
+	var view: Array = []
+	if cam != null and cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		view = [cam, screen, cam.global_basis, cam.size]
+		var slid := cam.global_position.distance_to(_seen_from) * Space.px_per_metre(cam)
+		if view == _seen_view and slid < SEEN_STEP:
+			return
+		_seen_from = cam.global_position
+	_seen_view = view
+	_seen.clear()
+	var reach := screen.grow(EFFECT_MARGIN + SEEN_STEP)
+	for b: Building in _buildings:
+		if (_glows.has(b) or _spinners.has(b)) and _in_view(b, cam, reach):
+			_seen.append(b)
 
 
 ## Is `b`'s model on `screen`? Without a camera (a bare test view) everything counts as seen.
@@ -390,6 +420,7 @@ func steam_pool_capacity() -> int:
 func _on_building_removed(b: Building) -> void:
 	_glows.erase(b)
 	_spinners.erase(b)
+	_seen.erase(b)
 	_steams.erase(b)
 	_mailboxes.erase(b)
 	_building_lods.erase(b)
