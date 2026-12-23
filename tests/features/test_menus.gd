@@ -9,6 +9,7 @@ const UNUSED_PORT := 9  # nobody answers there
 func run() -> bool:
 	await _test_menus()
 	await _test_loading_screen()
+	await _test_brand()
 	await _test_frame_rate_limits()
 	return true
 
@@ -689,6 +690,30 @@ func _test_loading_screen() -> void:
 	main.queue_free()
 	planet.queue_free()
 	await get_tree().process_frame
+
+
+## #740: our own icon and boot splash, and the loading screen shows the same mark centred above the tip.
+func _test_brand() -> void:
+	print("Icon and logo")
+	var icon: String = ProjectSettings.get_setting("application/config/icon")
+	var native_icon: String = ProjectSettings.get_setting("application/config/windows_native_icon")
+	var preset := ConfigFile.new()
+	preset.load("res://export_presets.cfg")
+	check(icon == GameLogo.MARK.resource_path and FileAccess.file_exists(native_icon)
+		and preset.get_value("preset.0.options", "application/icon") == native_icon
+		and preset.get_value("preset.0.options", "application/modify_resources") == true,
+		"the window and the Windows .exe use the game's own icon")
+	var splash: String = ProjectSettings.get_setting("application/boot_splash/image")
+	var layer := Transition.cover(true)
+	add_child(layer)
+	await _frames()
+	var logos := layer.find_children("*", "GameLogo", true, false)
+	var centred := false
+	if logos.size() == 1:
+		var logo := logos[0] as GameLogo
+		centred = absf(logo.get_global_rect().get_center().x - get_viewport().get_visible_rect().get_center().x) < 1.0
+	check(FileAccess.file_exists(splash) and centred, "the boot splash is ours and the loading screen shows the logo, centred")
+	layer.queue_free()
 
 
 ## #729: off-screen machines get no status tag, and a big screen renders the 3D view smaller.

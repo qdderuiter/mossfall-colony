@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="cloud" x1="60" y1="20" x2="190" y2="170" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe0a0"/><stop offset="0.5" stop-color="#ffb14f"/><stop offset="1" stop-color="#e8604c"/></linearGradient>
+    <clipPath id="ball"><circle cx="128" cy="90" r="66"/></clipPath>
+  </defs>
+  <g transform="translate(0 -4)">
+  <path d="M128 160V236M88 204H168" fill="none" stroke="#14172c" stroke-width="40" stroke-linecap="round"/>
+  <circle cx="128" cy="90" r="88" fill="#14172c"/>
+  <path d="M128 164V236M88 204H168" fill="none" stroke="#f3ead8" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="128" cy="90" r="80" fill="#f3ead8"/>
+  <circle cx="128" cy="90" r="66" fill="url(#cloud)"/>
+  <g clip-path="url(#ball)">
+    <path d="M50 66C90 84 128 44 206 60V78C140 66 96 106 50 88Z" fill="#fff0c8" fill-opacity="0.75"/>
+    <path d="M50 118C96 128 136 88 206 98V120C146 110 100 148 50 138Z" fill="#c9453f" fill-opacity="0.65"/>
+  </g>
+  <circle cx="128" cy="204" r="9" fill="#ff7a2f"/>
+  </g>
+</svg>

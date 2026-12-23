@@ -2,7 +2,9 @@ class_name Transition
 ## Fades the screen to black, swaps the scene, then fades back in.
 
 const GAME_SCENE := "res://scenes/main.tscn"
-const PLANET_HEIGHT := 0.74  # where the loading planet sits, as a share of the screen height, under the tip
+const BACKGROUND := Color(0.0, 0.0, 0.02)  # also application/boot_splash/bg_color, so the splash has no seam
+const LOGO_HEIGHT := 0.25  # where the logo sits, as a share of the screen height, above the tip
+const PLANET_HEIGHT := 0.74  # the same for the loading planet, under the tip
 
 static var loading: LoadingPlanet  # the planet of the loading screen while a run is built behind it
 
@@ -24,11 +26,18 @@ static func go(from: Node, scene_path: String, duration := 0.35) -> void:
 		tw.tween_callback(_reveal.bind(layer, duration))
 		return
 	loading = LoadingPlanet.new()
-	loading.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-	loading.anchor_top = PLANET_HEIGHT
-	loading.anchor_bottom = PLANET_HEIGHT
-	rect.add_child(loading)
+	place(loading, PLANET_HEIGHT, rect)
 	loading.finished.connect(_reveal.bind(layer, duration), CONNECT_ONE_SHOT)
+
+
+## Adds `control` to `rect`, centred on `height` as a share of the screen height.
+static func place(control: Control, height: float, rect: Control) -> void:
+	control.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	control.anchor_top = height
+	control.anchor_bottom = height
+	control.grow_horizontal = Control.GROW_DIRECTION_BOTH  # text gets its real width only once it is in the tree
+	control.grow_vertical = Control.GROW_DIRECTION_BOTH
+	rect.add_child(control)
 
 
 ## Fades the cover away and frees it.
@@ -39,13 +48,13 @@ static func _reveal(layer: CanvasLayer, duration: float) -> void:
 	tw.tween_callback(layer.queue_free)
 
 
-## The black screen over a scene change, with a tip on it when `with_tip`. No colony is loaded yet, so
+## The black screen over a scene change, with the logo and a tip on it when `with_tip`. No colony is loaded yet, so
 ## only the always-unlocked tips show.
 static func cover(with_tip: bool) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	var rect := ColorRect.new()
-	rect.color = Color(0.0, 0.0, 0.02)
+	rect.color = BACKGROUND
 	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.add_child(rect)
@@ -54,4 +63,5 @@ static func cover(with_tip: bool) -> CanvasLayer:
 		centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 		centre.add_child(TipViews.row(Tips.random({}), Tips.LOADING_PREFIX))
 		rect.add_child(centre)
+		place(GameLogo.new(), LOGO_HEIGHT, rect)
 	return layer
