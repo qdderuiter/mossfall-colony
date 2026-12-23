@@ -14,6 +14,7 @@ func run() -> bool:
 	await _test_pipette()
 	await _test_copy_paste_undo()
 	await _test_tiers_and_turning()
+	await _test_host_paste()
 	_test_hotkeys()
 	GameSettings.copied_layout = saved_layout
 	GameSettings.save()
@@ -187,6 +188,30 @@ func _test_tiers_and_turning() -> void:
 	p.remember_building("crate")
 	await _key(KEY_1, true)
 	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "Ctrl+1 still picks from the hotbar while pasting")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The host of a co-op run pastes what a client asks for, making its cable by hand from wood.
+func _test_host_paste() -> void:
+	print("Paste for a co-op client")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var block := await _stand_in_block(world, p)
+	p.inventory = Inventory.new(Gear.BASE_SLOTS)
+	p.inventory.add("regolith", 8)
+	p.inventory.add("wood", 1)
+	var pieces: Array = [{"id": "crate", "offset": Vector2i.ZERO, "rot": 0}, {"id": "cable", "offset": Vector2i(1, 0), "rot": 0},
+		{"id": "crash_pod", "offset": Vector2i(2, 0), "rot": 0}]
+	var requests := Requests.new()
+	requests._perform(p, Requests.Act.PASTE, [pieces, block + Vector2i(4, 6)])
+	var crate := world.building_at(block + Vector2i(4, 6))
+	var cable := world.building_at(block + Vector2i(5, 6))
+	check(crate != null and crate.id == "crate" and cable != null and cable.id == "cable" and world.building_at(block + Vector2i(6, 6)) == null
+		and p.inventory.count("wood") == 0 and p.inventory.count("cable") == 3,
+		"the host pastes a client's pieces, drops what can't be copied and makes the cable from wood")
+	requests.free()
 	main.queue_free()
 	await get_tree().process_frame
 

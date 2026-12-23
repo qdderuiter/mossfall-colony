@@ -1232,20 +1232,20 @@ func _draw_paste_tags(cam: Camera3D) -> void:
 	for g: PasteGhost in get_tree().get_nodes_in_group("paste_ghosts"):
 		if not g.is_visible_in_tree() or g.plan.is_empty():
 			continue
-		var ready := 0
+		var placeable := 0
 		var blocked := 0
 		var reason := ""
 		for piece in g.plan:
 			if piece.error == "":
-				ready += 1
+				placeable += 1
 			elif piece.error != Blueprint.SHORT:
 				blocked += 1
 				reason = piece.error
 		var sources := g.player.count_sources()
 		var parts := BuildGhost.format_cost_parts(Blueprint.layout_cost(g.player.paste_pieces),
 			func(item: String) -> int: return Recipes.in_stock(item, sources))
-		var col := BuildGhost.VALID if ready == g.plan.size() else BuildGhost.INVALID
-		_queue_tag("Paste %d of %d" % [ready, g.plan.size()], cam.unproject_position(g.tag_position()), col, 1.0, 1.0,
+		var col := BuildGhost.VALID if placeable == g.plan.size() else BuildGhost.INVALID
+		_queue_tag("Paste %d of %d" % [placeable, g.plan.size()], cam.unproject_position(g.tag_position()), col, 1.0, 1.0,
 			false, parts, "%d blocked: %s" % [blocked, reason] if blocked > 0 else "")
 
 
