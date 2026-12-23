@@ -703,7 +703,7 @@ func _on_clearing_edge(cell: Vector2i) -> bool:
 ## True if a framing palm may stand in `cell`: meadow land off the water line, clear of pod, deposits, buildings and
 ## points of interest.
 func palm_cell_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or _has_forestry(cell) or _paved.has(cell) \
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or _has_forestry(cell) or _paved.has(cell) or world.roads.has(cell) \
 			or Vector2(cell - world.gen.spawn_cell).length() < PALM_CLEAR_CELLS or _near_deposit(cell, PALM_DEPOSIT_GAP):
 		return false
 	for d: Vector2i in World.NEIGHBOURS:
