@@ -20,6 +20,11 @@ float field(vec3 p) {
 // Turn each octave against the last, so the lattice never lines up into visible squares.
 const mat3 OCTAVE_TURN = mat3(vec3(0.0, 0.8, 0.6), vec3(-0.8, 0.36, -0.48), vec3(-0.6, -0.48, 0.64));
 
+// A soft bump: 1 at the middle and near 0 past `reach`.
+float bump(float away, float reach) {
+	return exp(-away * away / (reach * reach));
+}
+
 // Layered noise, 0 to 1 and centred near 0.5.
 float layers(vec3 p, int octaves) {
 	float sum = 0.0;

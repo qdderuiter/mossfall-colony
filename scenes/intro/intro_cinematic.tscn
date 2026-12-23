@@ -14,9 +14,21 @@
 [ext_resource type="Shader" path="res://scripts/cinematic/film.gdshader" id="12_pev0t"]
 [ext_resource type="AudioStream" path="res://assets/audio/intro_flight.ogg" id="13_jkrem"]
 [ext_resource type="AudioStream" path="res://assets/audio/intro_score.ogg" id="14_ye327"]
+[ext_resource type="PackedScene" path="res://assets/models/cinematic/pod_reentry.glb" id="15_burnt"]
+[ext_resource type="Script" path="res://scripts/cinematic/reentry_fire.gd" id="16_fire"]
+[ext_resource type="Shader" path="res://scripts/cinematic/plasma.gdshader" id="17_plasma"]
+[ext_resource type="Script" path="res://scripts/cinematic/descent_set.gd" id="18_descent"]
+[ext_resource type="Shader" path="res://scripts/cinematic/cloud_deck.gdshader" id="19_deck"]
+[ext_resource type="Shader" path="res://scripts/cinematic/day_sky.gdshader" id="20_sky"]
+[ext_resource type="Script" path="res://scripts/cinematic/impact_set.gd" id="21_impact"]
+[ext_resource type="Script" path="res://scripts/cinematic/burst.gd" id="22_burst"]
+[ext_resource type="Shader" path="res://scripts/cinematic/puff.gdshader" id="23_puff"]
+[ext_resource type="Shader" path="res://scripts/cinematic/facet.gdshader" id="24_facet"]
+[ext_resource type="PackedScene" path="res://assets/models/trees/palm_tall.glb" id="25_palm"]
+[ext_resource type="AudioStream" path="res://assets/audio/intro_impact.ogg" id="26_impact"]
 
 [sub_resource type="Animation" id="Animation_n8kpk"]
-length = 28.0
+length = 16.5
 markers = [{
 "color": Color(1, 1, 1, 1),
 "name": &"shot_01",
@@ -24,15 +36,19 @@ markers = [{
 }, {
 "color": Color(1, 1, 1, 1),
 "name": &"shot_02",
-"time": 6.0
+"time": 5.0
 }, {
 "color": Color(1, 1, 1, 1),
 "name": &"shot_03",
-"time": 12.0
+"time": 9.0
 }, {
 "color": Color(1, 1, 1, 1),
 "name": &"shot_04",
-"time": 20.0
+"time": 12.5
+}, {
+"color": Color(1, 1, 1, 1),
+"name": &"impact",
+"time": 13.5
 }]
 tracks/0/type = "value"
 tracks/0/imported = false
@@ -41,314 +57,452 @@ tracks/0/path = NodePath(".:clock")
 tracks/0/interp = 1
 tracks/0/loop_wrap = true
 tracks/0/keys = {
-"times": PackedFloat32Array(0, 28),
-"transitions": PackedFloat32Array(1, 1),
+"times": PackedFloat32Array(0, 5, 9, 12.5, 16.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
 "update": 0,
-"values": [0.0, 28.0]
+"values": [0.0, 5.0, 9.0, 12.5, 16.5]
 }
 tracks/1/type = "method"
 tracks/1/imported = false
 tracks/1/enabled = true
-tracks/1/path = NodePath("Sound/Flight")
+tracks/1/path = NodePath("Sound/Score")
 tracks/1/interp = 1
 tracks/1/loop_wrap = true
 tracks/1/keys = {
 "times": PackedFloat32Array(0),
 "transitions": PackedFloat32Array(1),
 "values": [{
-"args": [],
+"args": [9.0],
 "method": &"play"
 }]
 }
 tracks/2/type = "method"
 tracks/2/imported = false
 tracks/2/enabled = true
-tracks/2/path = NodePath("Sound/Score")
+tracks/2/path = NodePath("Sound/Approach")
 tracks/2/interp = 1
 tracks/2/loop_wrap = true
 tracks/2/keys = {
-"times": PackedFloat32Array(6),
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [12.8],
+"method": &"play"
+}]
+}
+tracks/3/type = "method"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Sound/Reentry")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(4.7),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [29.5],
+"method": &"play"
+}]
+}
+tracks/4/type = "method"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("Sound/Descent")
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(8.7),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [38.2],
+"method": &"play"
+}]
+}
+tracks/5/type = "method"
+tracks/5/imported = false
+tracks/5/enabled = true
+tracks/5/path = NodePath("Sound/Impact")
+tracks/5/interp = 1
+tracks/5/loop_wrap = true
+tracks/5/keys = {
+"times": PackedFloat32Array(13.5),
 "transitions": PackedFloat32Array(1),
 "values": [{
 "args": [],
 "method": &"play"
 }]
 }
-tracks/3/type = "value"
-tracks/3/imported = false
-tracks/3/enabled = true
-tracks/3/path = NodePath("Film/Picture:material:shader_parameter/fade")
-tracks/3/interp = 1
-tracks/3/loop_wrap = true
-tracks/3/keys = {
-"times": PackedFloat32Array(0, 0.3, 2.6),
-"transitions": PackedFloat32Array(1, 1, 1),
-"update": 0,
-"values": [1.0, 1.0, 0.0]
-}
-tracks/4/type = "value"
-tracks/4/imported = false
-tracks/4/enabled = true
-tracks/4/path = NodePath("Shots/shot_01_drift/Flight:progress")
-tracks/4/interp = 1
-tracks/4/loop_wrap = true
-tracks/4/keys = {
-"times": PackedFloat32Array(0, 6),
-"transitions": PackedFloat32Array(1, 1),
-"update": 0,
-"values": [0.0, 1.0]
-}
-tracks/5/type = "value"
-tracks/5/imported = false
-tracks/5/enabled = true
-tracks/5/path = NodePath("Shots/shot_01_drift:eye")
-tracks/5/interp = 2
-tracks/5/loop_wrap = true
-tracks/5/keys = {
-"times": PackedFloat32Array(0, 6),
-"transitions": PackedFloat32Array(1, 1),
-"update": 0,
-"values": [Vector3(0, 0, 1.5), Vector3(0.4, 0.1, -4)]
-}
 tracks/6/type = "value"
 tracks/6/imported = false
 tracks/6/enabled = true
-tracks/6/path = NodePath("Shots/shot_01_drift:aim")
-tracks/6/interp = 2
+tracks/6/path = NodePath("Sound/Approach:volume_db")
+tracks/6/interp = 1
 tracks/6/loop_wrap = true
 tracks/6/keys = {
-"times": PackedFloat32Array(0, 6),
+"times": PackedFloat32Array(4.7, 5.4),
 "transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [Vector3(0, 0, -30), Vector3(0.6, 0, -30)]
+"values": [0.0, -40.0]
 }
 tracks/7/type = "value"
 tracks/7/imported = false
 tracks/7/enabled = true
-tracks/7/path = NodePath("Shots/shot_01_drift:pod_turn")
-tracks/7/interp = 2
+tracks/7/path = NodePath("Sound/Reentry:volume_db")
+tracks/7/interp = 1
 tracks/7/loop_wrap = true
 tracks/7/keys = {
-"times": PackedFloat32Array(0, 6),
-"transitions": PackedFloat32Array(1, 1),
+"times": PackedFloat32Array(4.7, 5.1, 8.9, 9.7),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
 "update": 0,
-"values": [Vector3(14, -30, -18), Vector3(24, 12, -4)]
+"values": [-30.0, 0.0, 0.0, -40.0]
 }
 tracks/8/type = "value"
 tracks/8/imported = false
 tracks/8/enabled = true
-tracks/8/path = NodePath("Shots/shot_02_first_sight/Flight:progress")
-tracks/8/interp = 2
+tracks/8/path = NodePath("Sound/Descent:volume_db")
+tracks/8/interp = 1
 tracks/8/loop_wrap = true
 tracks/8/keys = {
-"times": PackedFloat32Array(6, 7, 8, 9, 9.6, 10.4, 11.2, 12),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
+"times": PackedFloat32Array(8.7, 9.1),
+"transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [0.0, 0.1101, 0.313, 0.5499, 0.6867, 0.8438, 0.9535, 1.0]
+"values": [-30.0, 0.0]
 }
 tracks/9/type = "value"
 tracks/9/imported = false
 tracks/9/enabled = true
-tracks/9/path = NodePath("Shots/shot_02_first_sight:eye")
+tracks/9/path = NodePath("Film/Picture:material:shader_parameter/fade")
 tracks/9/interp = 1
 tracks/9/loop_wrap = true
 tracks/9/keys = {
-"times": PackedFloat32Array(6, 12),
+"times": PackedFloat32Array(0, 0.9),
 "transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [Vector3(0, 0, 0), Vector3(1, 0.4, -1)]
+"values": [1.0, 0.0]
 }
 tracks/10/type = "value"
 tracks/10/imported = false
 tracks/10/enabled = true
-tracks/10/path = NodePath("Shots/shot_02_first_sight:aim")
-tracks/10/interp = 2
+tracks/10/path = NodePath("Film/Picture:material:shader_parameter/flash")
+tracks/10/interp = 1
 tracks/10/loop_wrap = true
 tracks/10/keys = {
-"times": PackedFloat32Array(6, 7, 8, 9, 9.6, 10.4, 11.2, 12),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
+"times": PackedFloat32Array(16.2, 16.3, 16.5),
+"transitions": PackedFloat32Array(1, 1, 1),
 "update": 0,
-"values": [Vector3(-51.5, 0, -85.72), Vector3(-48.09, 0, -87.75), Vector3(-38.74, 0, -92.38), Vector3(-25.38, 0, -97.09), Vector3(-16.86, 0, -99.06), Vector3(-6.75, 0, -100.45), Vector3(0.2, 0, -100.86), Vector3(2.75, 0, -100.98)]
+"values": [0.0, 1.0, 0.0]
 }
 tracks/11/type = "value"
 tracks/11/imported = false
 tracks/11/enabled = true
-tracks/11/path = NodePath("Shots/shot_02_first_sight:pod_turn")
+tracks/11/path = NodePath("Shots/shot_01_approach/Flight:progress")
 tracks/11/interp = 2
 tracks/11/loop_wrap = true
 tracks/11/keys = {
-"times": PackedFloat32Array(6, 12),
-"transitions": PackedFloat32Array(1, 1),
-"update": 0,
-"values": [Vector3(16, -28, 10), Vector3(20, 14, -6)]
-}
-tracks/12/type = "value"
-tracks/12/imported = false
-tracks/12/enabled = true
-tracks/12/path = NodePath("Pod:window_light")
-tracks/12/interp = 1
-tracks/12/loop_wrap = true
-tracks/12/keys = {
-"times": PackedFloat32Array(6, 8.6, 8.66, 8.74, 8.98, 9.04, 9.12, 9.3),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.0, 0.0, 0.8, 0.05, 0.05, 0.9, 0.25, 1.0]
-}
-tracks/13/type = "value"
-tracks/13/imported = false
-tracks/13/enabled = true
-tracks/13/path = NodePath("Shots/shot_03_gravity/Flight:progress")
-tracks/13/interp = 2
-tracks/13/loop_wrap = true
-tracks/13/keys = {
-"times": PackedFloat32Array(12, 16, 20),
+"times": PackedFloat32Array(0, 2.5, 5),
 "transitions": PackedFloat32Array(1, 1, 1),
 "update": 0,
 "values": [0.29, 0.63, 1.0]
 }
+tracks/12/type = "value"
+tracks/12/imported = false
+tracks/12/enabled = true
+tracks/12/path = NodePath("Shots/shot_01_approach:eye")
+tracks/12/interp = 2
+tracks/12/loop_wrap = true
+tracks/12/keys = {
+"times": PackedFloat32Array(0, 2.5, 5),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector3(-1.5, 4.4, 14), Vector3(1.5, 4.2, 12), Vector3(3, 3.6, 9.5)]
+}
+tracks/13/type = "value"
+tracks/13/imported = false
+tracks/13/enabled = true
+tracks/13/path = NodePath("Shots/shot_01_approach:aim")
+tracks/13/interp = 2
+tracks/13/loop_wrap = true
+tracks/13/keys = {
+"times": PackedFloat32Array(0, 2.5, 5),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector3(6.6, 0.7, -8.1), Vector3(6.2, 0.6, -11.06), Vector3(2.6, -0.4, -13.5)]
+}
 tracks/14/type = "value"
 tracks/14/imported = false
 tracks/14/enabled = true
-tracks/14/path = NodePath("Shots/shot_03_gravity:eye")
+tracks/14/path = NodePath("Shots/shot_01_approach:planet_at")
 tracks/14/interp = 2
 tracks/14/loop_wrap = true
 tracks/14/keys = {
-"times": PackedFloat32Array(12, 16, 20),
+"times": PackedFloat32Array(0, 2.5, 5),
 "transitions": PackedFloat32Array(1, 1, 1),
 "update": 0,
-"values": [Vector3(-2, 6, 20), Vector3(3, 7, 18), Vector3(8, 6.5, 14)]
+"values": [Vector3(335.29, -60.9, -519.78), Vector3(149.52, -53.9, -371.7), Vector3(12.52, -38.76, -226.51)]
 }
 tracks/15/type = "value"
 tracks/15/imported = false
 tracks/15/enabled = true
-tracks/15/path = NodePath("Shots/shot_03_gravity:aim")
+tracks/15/path = NodePath("Shots/shot_01_approach:pod_turn")
 tracks/15/interp = 2
 tracks/15/loop_wrap = true
 tracks/15/keys = {
-"times": PackedFloat32Array(12, 16, 20),
-"transitions": PackedFloat32Array(1, 1, 1),
+"times": PackedFloat32Array(0, 1, 2.2, 3.6, 5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
 "update": 0,
-"values": [Vector3(7.12967, 0.7905545, -8.098236), Vector3(7.0839553, 0.76264954, -11.058851), Vector3(1.9479251, -0.75765705, -14.472773)]
+"values": [Vector3(30, 168, -8), Vector3(32, 172, -14), Vector3(36, 183, 10), Vector3(37, 189, 3), Vector3(50, 202, 22)]
 }
 tracks/16/type = "value"
 tracks/16/imported = false
 tracks/16/enabled = true
-tracks/16/path = NodePath("Shots/shot_03_gravity:planet_at")
+tracks/16/path = NodePath("Shots/shot_01_approach:shake")
 tracks/16/interp = 2
 tracks/16/loop_wrap = true
 tracks/16/keys = {
-"times": PackedFloat32Array(12, 16, 20),
+"times": PackedFloat32Array(0, 2.5, 5),
 "transitions": PackedFloat32Array(1, 1, 1),
 "update": 0,
-"values": [Vector3(335.2904, -60.898216, -519.7775), Vector3(149.51675, -53.90186, -371.70447), Vector3(12.524949, -38.75968, -226.51335)]
+"values": [0.04, 0.12, 0.4]
 }
 tracks/17/type = "value"
 tracks/17/imported = false
 tracks/17/enabled = true
-tracks/17/path = NodePath("Shots/shot_03_gravity:pod_turn")
+tracks/17/path = NodePath("Shots/shot_01_approach:roll")
 tracks/17/interp = 2
 tracks/17/loop_wrap = true
 tracks/17/keys = {
-"times": PackedFloat32Array(12, 13, 14.6, 16.4, 17.6, 20),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"times": PackedFloat32Array(0, 5),
+"transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [Vector3(30, 168, -8), Vector3(32, 172, -14), Vector3(36, 184, 12), Vector3(34, 188, 2), Vector3(44, 196, 16), Vector3(58, 214, 34)]
+"values": [0.0, -6.0]
 }
 tracks/18/type = "value"
 tracks/18/imported = false
 tracks/18/enabled = true
-tracks/18/path = NodePath("Shots/shot_03_gravity:shake")
+tracks/18/path = NodePath("Shots/shot_02_reentry:pod_turn")
 tracks/18/interp = 2
 tracks/18/loop_wrap = true
 tracks/18/keys = {
-"times": PackedFloat32Array(12, 16, 20),
-"transitions": PackedFloat32Array(1, 1, 1),
+"times": PackedFloat32Array(5, 6.1, 7.2, 8.2, 9),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
 "update": 0,
-"values": [0.04, 0.12, 0.5]
+"values": [Vector3(-8.4226, -16.3819, 59.515), Vector3(-5.4226, -11.3819, 66.515), Vector3(-11.4226, -19.3819, 60.515), Vector3(-5.4226, -13.3819, 67.515), Vector3(-10.4226, -18.3819, 61.515)]
 }
 tracks/19/type = "value"
 tracks/19/imported = false
 tracks/19/enabled = true
-tracks/19/path = NodePath("Shots/shot_03_gravity:roll")
+tracks/19/path = NodePath("Shots/shot_02_reentry:eye")
 tracks/19/interp = 2
 tracks/19/loop_wrap = true
 tracks/19/keys = {
-"times": PackedFloat32Array(12, 20),
+"times": PackedFloat32Array(5, 9),
 "transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [0.0, -7.0]
+"values": [Vector3(1.6, -2.4, 10.5), Vector3(2.4, -2.9, 9)]
 }
 tracks/20/type = "value"
 tracks/20/imported = false
 tracks/20/enabled = true
-tracks/20/path = NodePath("Shots/shot_04_orbit/Flight:progress")
-tracks/20/interp = 1
+tracks/20/path = NodePath("Shots/shot_02_reentry:aim")
+tracks/20/interp = 2
 tracks/20/loop_wrap = true
 tracks/20/keys = {
-"times": PackedFloat32Array(20, 25.3, 28),
-"transitions": PackedFloat32Array(1, 1, 1),
+"times": PackedFloat32Array(5, 9),
+"transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [0.8804, 0.9501, 1.0]
+"values": [Vector3(-1.6, 0.5, 0), Vector3(-1, 0.35, 0)]
 }
 tracks/21/type = "value"
 tracks/21/imported = false
 tracks/21/enabled = true
-tracks/21/path = NodePath("Shots/shot_04_orbit:eye")
+tracks/21/path = NodePath("Shots/shot_02_reentry:shake")
 tracks/21/interp = 2
 tracks/21/loop_wrap = true
 tracks/21/keys = {
-"times": PackedFloat32Array(20, 28),
-"transitions": PackedFloat32Array(1, 1),
+"times": PackedFloat32Array(5, 8, 8.45, 9),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
 "update": 0,
-"values": [Vector3(0, 20, 250), Vector3(6, 22, 244)]
+"values": [0.25, 0.5, 0.9, 0.55]
 }
 tracks/22/type = "value"
 tracks/22/imported = false
 tracks/22/enabled = true
-tracks/22/path = NodePath("Shots/shot_04_orbit:aim")
-tracks/22/interp = 2
+tracks/22/path = NodePath("Shots/shot_02_reentry:planet_at")
+tracks/22/interp = 1
 tracks/22/loop_wrap = true
 tracks/22/keys = {
-"times": PackedFloat32Array(20, 28),
+"times": PackedFloat32Array(5, 9),
 "transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [Vector3(50, 6, 0), Vector3(54, 8, 0)]
+"values": [Vector3(-10, -92, -74), Vector3(-14, -89, -74)]
 }
 tracks/23/type = "value"
 tracks/23/imported = false
 tracks/23/enabled = true
-tracks/23/path = NodePath("Shots/shot_04_orbit:sun_angles")
-tracks/23/interp = 2
+tracks/23/path = NodePath("Pod/Fire:heat")
+tracks/23/interp = 1
 tracks/23/loop_wrap = true
 tracks/23/keys = {
-"times": PackedFloat32Array(20, 25, 28),
-"transitions": PackedFloat32Array(1, 1, 1),
+"times": PackedFloat32Array(0, 4.99, 5, 6.2, 8.99, 9, 9.55),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [Vector2(-5, 169), Vector2(-6, 158.5), Vector2(-7, 153)]
+"values": [0.0, 0.0, 0.45, 1.0, 0.95, 0.4, 0.0]
 }
 tracks/24/type = "value"
 tracks/24/imported = false
 tracks/24/enabled = true
-tracks/24/path = NodePath("Shots/shot_04_orbit:pod_turn")
-tracks/24/interp = 2
+tracks/24/path = NodePath("Shots/shot_03_descent/Flight:progress")
+tracks/24/interp = 1
 tracks/24/loop_wrap = true
 tracks/24/keys = {
-"times": PackedFloat32Array(20, 28),
-"transitions": PackedFloat32Array(1, 1),
+"times": PackedFloat32Array(9, 9.175, 9.35, 9.525, 9.7, 9.925, 10.15, 10.375, 10.6, 10.825, 11.05, 11.275, 11.5, 11.75, 12, 12.25, 12.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [Vector3(20, -40, -20), Vector3(40, 60, 20)]
+"values": [0.0, 0.0511, 0.1023, 0.1532, 0.2036, 0.2677, 0.3317, 0.3958, 0.4606, 0.5269, 0.5942, 0.6613, 0.7265, 0.7963, 0.8645, 0.9321, 1.0]
 }
 tracks/25/type = "value"
 tracks/25/imported = false
 tracks/25/enabled = true
-tracks/25/path = NodePath("Shots/shot_04_orbit:shake")
+tracks/25/path = NodePath("Shots/shot_03_descent:pod_turn")
 tracks/25/interp = 2
 tracks/25/loop_wrap = true
 tracks/25/keys = {
-"times": PackedFloat32Array(20, 25, 28),
+"times": PackedFloat32Array(9, 10, 10.6, 11.5, 12.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(38, 8, -6), Vector3(46, 14, 10), Vector3(30, 18, -14), Vector3(40, 10, 16), Vector3(34, 4, 22)]
+}
+tracks/26/type = "value"
+tracks/26/imported = false
+tracks/26/enabled = true
+tracks/26/path = NodePath("Shots/shot_03_descent:eye")
+tracks/26/interp = 2
+tracks/26/loop_wrap = true
+tracks/26/keys = {
+"times": PackedFloat32Array(9, 10.3, 12.5),
 "transitions": PackedFloat32Array(1, 1, 1),
 "update": 0,
-"values": [0.0, 0.02, 0.22]
+"values": [Vector3(-2.4, 6, 7.6), Vector3(-3.2, 4.6, 8.8), Vector3(-3.6, 3, 9.6)]
+}
+tracks/27/type = "value"
+tracks/27/imported = false
+tracks/27/enabled = true
+tracks/27/path = NodePath("Shots/shot_03_descent:aim")
+tracks/27/interp = 2
+tracks/27/loop_wrap = true
+tracks/27/keys = {
+"times": PackedFloat32Array(9, 10.3, 12.5),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector3(1, -4.2, -5), Vector3(1.8, -3.4, -9), Vector3(2, -0.8, -10)]
+}
+tracks/28/type = "value"
+tracks/28/imported = false
+tracks/28/enabled = true
+tracks/28/path = NodePath("Shots/shot_03_descent:shake")
+tracks/28/interp = 2
+tracks/28/loop_wrap = true
+tracks/28/keys = {
+"times": PackedFloat32Array(9, 10.1, 10.4, 12.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 0,
+"values": [0.6, 0.35, 0.5, 0.3]
+}
+tracks/29/type = "value"
+tracks/29/imported = false
+tracks/29/enabled = true
+tracks/29/path = NodePath("Shots/shot_03_descent:roll")
+tracks/29/interp = 2
+tracks/29/loop_wrap = true
+tracks/29/keys = {
+"times": PackedFloat32Array(9, 12.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [-5.0, 4.0]
+}
+tracks/30/type = "value"
+tracks/30/imported = false
+tracks/30/enabled = true
+tracks/30/path = NodePath("Pod:ring")
+tracks/30/interp = 1
+tracks/30/loop_wrap = true
+tracks/30/keys = {
+"times": PackedFloat32Array(9.1, 9.77),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 1.0]
+}
+tracks/31/type = "value"
+tracks/31/imported = false
+tracks/31/enabled = true
+tracks/31/path = NodePath("Shots/shot_04_impact/Set:action")
+tracks/31/interp = 1
+tracks/31/loop_wrap = true
+tracks/31/keys = {
+"times": PackedFloat32Array(12.5, 15.5, 16.5),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [12.5, 15.5, 16.2]
+}
+tracks/32/type = "value"
+tracks/32/imported = false
+tracks/32/enabled = true
+tracks/32/path = NodePath("Shots/shot_04_impact/Flight:progress")
+tracks/32/interp = 1
+tracks/32/loop_wrap = true
+tracks/32/keys = {
+"times": PackedFloat32Array(12.5, 12.6, 12.7, 12.8, 12.9, 12.975, 13.05, 13.125, 13.2, 13.275, 13.35, 13.425, 13.5, 13.525, 13.55, 13.575, 13.6, 13.63, 13.66, 13.69, 13.72, 13.7725, 13.825, 13.8775, 13.93, 13.985, 14.04, 14.095, 14.15, 14.2125, 14.275, 14.3375, 14.4, 14.4875, 14.575, 14.6625, 14.75, 14.8625, 14.975, 15.0875, 15.2, 15.3, 15.4, 15.5, 15.6429, 15.7321, 15.8214, 15.9107, 16, 16.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [0.0, 0.0575, 0.1152, 0.1725, 0.2293, 0.2716, 0.3136, 0.355, 0.3954, 0.4414, 0.4911, 0.5308, 0.547, 0.5517, 0.563, 0.577, 0.5897, 0.6028, 0.6163, 0.6294, 0.6419, 0.663, 0.684, 0.704, 0.7226, 0.7453, 0.7712, 0.7927, 0.8018, 0.8096, 0.8282, 0.8504, 0.8687, 0.8878, 0.9058, 0.922, 0.9357, 0.9502, 0.9624, 0.9727, 0.9814, 0.9873, 0.9912, 0.994, 0.9967, 0.998, 0.9988, 0.9993, 1.0, 1.0]
+}
+tracks/33/type = "value"
+tracks/33/imported = false
+tracks/33/enabled = true
+tracks/33/path = NodePath("Shots/shot_04_impact:pod_turn")
+tracks/33/interp = 2
+tracks/33/loop_wrap = true
+tracks/33/keys = {
+"times": PackedFloat32Array(12.5, 12.9, 13.5, 13.75, 14.15, 14.5, 14.85, 15.2, 15.45, 15.7143, 16),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0, -12, 38), Vector3(4, -12, 34), Vector3(-4, -14, 18), Vector3(6, -16, 2), Vector3(-5, -18, -60), Vector3(5, -20, -175), Vector3(-4, -20, -275), Vector3(2, -20, -338), Vector3(0, -20, -352), Vector3(0, -20, -343), Vector3(0, -20, -345.7)]
+}
+tracks/34/type = "value"
+tracks/34/imported = false
+tracks/34/enabled = true
+tracks/34/path = NodePath("Shots/shot_04_impact:eye")
+tracks/34/interp = 2
+tracks/34/loop_wrap = true
+tracks/34/keys = {
+"times": PackedFloat32Array(12.5, 16.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(-9, 1.5, 34), Vector3(2.5, 1.35, 31)]
+}
+tracks/35/type = "value"
+tracks/35/imported = false
+tracks/35/enabled = true
+tracks/35/path = NodePath("Shots/shot_04_impact:aim")
+tracks/35/interp = 2
+tracks/35/loop_wrap = true
+tracks/35/keys = {
+"times": PackedFloat32Array(12.5, 12.9, 13.5, 14.15, 14.8, 15.6, 16.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(-20.2, 5.5, 0), Vector3(-15.2, 3.9, 0), Vector3(-6.6, 2.2, 0), Vector3(0.6, 1.75, 0), Vector3(4.6, 1.5, 0), Vector3(6.2, 1.4, 0), Vector3(6.4, 1.4, 0)]
+}
+tracks/36/type = "value"
+tracks/36/imported = false
+tracks/36/enabled = true
+tracks/36/path = NodePath("Shots/shot_04_impact:shake")
+tracks/36/interp = 1
+tracks/36/loop_wrap = true
+tracks/36/keys = {
+"times": PackedFloat32Array(12.5, 13.48, 13.54, 14.05, 14.18, 15, 16, 16.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [0.12, 0.12, 0.5, 0.15, 0.42, 0.14, 0.03, 0.02]
 }
 
 [sub_resource type="AnimationLibrary" id="AnimationLibrary_0dkap"]
@@ -455,20 +609,6 @@ shader_parameter/strength = null
 [sub_resource type="QuadMesh" id="QuadMesh_mhyym"]
 size = Vector2(2, 2)
 
-[sub_resource type="Curve3D" id="Curve3D_tmceq"]
-_data = {
-"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -14, -1.2, -22, 0, 0, 0, 0, 0, 0, -3, 0.7, -22),
-"tilts": PackedFloat32Array(0, 0)
-}
-point_count = 2
-
-[sub_resource type="Curve3D" id="Curve3D_nwh8i"]
-_data = {
-"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -13.25, 0.2, -26, 0, 0, 0, 0, 0, 0, 5.17, 1.6, -26),
-"tilts": PackedFloat32Array(0, 0)
-}
-point_count = 2
-
 [sub_resource type="Curve3D" id="Curve3D_07yp4"]
 _data = {
 "points": PackedVector3Array(0, 0, 0, 0, 0, 0, -14, 0, 0, -5.9, 0, 0, 5.9, 0, 0, 0, 0, 0, -3.8, 0, 4.53, 3.8, 0, -4.53, 15.3, -0.3, -7.14, 1.03, 0, 5.8, 0, 0, 0, 19.7, -1, -23.5),
@@ -479,9 +619,135 @@ point_count = 4
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_lns5t"]
 shader = ExtResource("12_pev0t")
 shader_parameter/fade = 0.0
+shader_parameter/flash = 0.0
 shader_parameter/letterbox = 1.0
 shader_parameter/vignette = null
 shader_parameter/grain = null
+
+[sub_resource type="Curve3D" id="DescentPath"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0.6667, -50, -88.3333, 0, 475, 440, -1.4583, 39.375, 91.875, 1.875, -50.625, -118.125, 2, 325, 175, -4, 32.8333, 125.8333, 4, -32.8333, -125.8333, 10, 205, -190, -6.3158, 20.6842, 125.5263, 7.0175, -22.9825, -139.4737, 26, 128, -580, -8, 18, 135, 0, 0, 0, 50, 74, -985),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+}
+point_count = 5
+
+[sub_resource type="Curve3D" id="CrashPath"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 2.4, -0.75, 0, -24.8, 7, 0, -2.3238, 0.8476, 0, 1.7429, -0.6357, 0, -17.6, 4.75, 0, -1.6, 0.6883, 0, 1.6, -0.6883, 0, -12.6, 2.55, 0, 0, 0, 0, 0, 0, 0, -8, 0.62, 0, -0.4697, -0.0242, 0, 0.5636, 0.0291, 0, -6.6, 0.55, 0, -0.5091, -0.1297, 0, 0.8909, 0.227, 0, -4.9, 0.78, 0, -0.7977, 0.0195, 0, 0.8357, -0.0205, 0, -2.4, 1.62, 0, 0, 0, 0, 0, 0, 0, 0, 0.66, 0, -0.6111, -0.0111, 0, 0.8556, 0.0156, 0, 2.2, 0.6, 0, -0.5396, -0.0088, 0, 0.6937, 0.0113, 0, 4.4, 0.74, 0, -0.3529, 0.0247, 0, 0.3137, -0.022, 0, 5.9, 0.66, 0, -0.1231, 0.0205, 0, 0.0769, -0.0128, 0, 6.4, 0.6, 0, -0.0333, 0.0133, 0, 0, 0, 0, 6.5, 0.56, 0),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 13
+
+[sub_resource type="Curve3D" id="ReentryPath"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.8, -0.42, 0.3),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="QuadMesh" id="FullScreen"]
+size = Vector2(2, 2)
+
+[sub_resource type="ShaderMaterial" id="Plasma"]
+render_priority = 1
+shader = ExtResource("17_plasma")
+
+[sub_resource type="ShaderMaterial" id="DaySky"]
+shader = ExtResource("20_sky")
+
+[sub_resource type="Sky" id="DescentSky"]
+sky_material = SubResource("DaySky")
+radiance_size = 1
+
+[sub_resource type="Gradient" id="SafeRamp"]
+colors = PackedColorArray(0.025, 0.029, 0.04, 1, 0.97, 0.97, 0.97, 1)
+
+[sub_resource type="GradientTexture1D" id="SafeRange"]
+gradient = SubResource("SafeRamp")
+
+[sub_resource type="Environment" id="DescentAir"]
+background_mode = 2
+sky = SubResource("DescentSky")
+ambient_light_source = 3
+ambient_light_sky_contribution = 0.85
+ambient_light_color = Color(0.55, 0.66, 0.85, 1)
+ambient_light_energy = 0.75
+reflected_light_source = 1
+tonemap_mode = 4
+tonemap_agx_white = 2.4
+tonemap_agx_contrast = 1.3
+tonemap_exposure = 1.05
+glow_enabled = true
+glow_intensity = 0.35
+glow_bloom = 0.02
+glow_blend_mode = 0
+glow_hdr_threshold = 1.05
+fog_enabled = true
+fog_light_color = Color(0.68, 0.74, 0.78, 1)
+fog_sun_scatter = 0.12
+fog_density = 0.00022
+fog_aerial_perspective = 0.35
+fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_saturation = 1.25
+adjustment_color_correction = SubResource("SafeRange")
+
+[sub_resource type="Environment" id="MeadowAir"]
+background_mode = 2
+sky = SubResource("DescentSky")
+ambient_light_source = 3
+ambient_light_sky_contribution = 0.85
+ambient_light_color = Color(0.55, 0.66, 0.85, 1)
+ambient_light_energy = 0.8
+reflected_light_source = 1
+tonemap_mode = 4
+tonemap_agx_white = 2.4
+tonemap_agx_contrast = 1.3
+tonemap_exposure = 1.05
+glow_enabled = true
+glow_intensity = 0.35
+glow_bloom = 0.02
+glow_blend_mode = 0
+glow_hdr_threshold = 1.05
+fog_enabled = true
+fog_light_color = Color(0.80, 0.78, 0.70, 1)
+fog_sun_scatter = 0.12
+fog_density = 0.0008
+fog_aerial_perspective = 0.35
+fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_saturation = 1.25
+adjustment_color_correction = SubResource("SafeRange")
+
+[sub_resource type="ShaderMaterial" id="Deck"]
+shader = ExtResource("19_deck")
+
+[sub_resource type="ShaderMaterial" id="Facets"]
+shader = ExtResource("24_facet")
+
+[sub_resource type="ShaderMaterial" id="Puffs"]
+shader = ExtResource("23_puff")
+
+[sub_resource type="ShaderMaterial" id="Sparks"]
+render_priority = 1
+shader = ExtResource("6_xpoql")
+shader_parameter/falloff = 5.0
+shader_parameter/hot_core = 0.5
+
+[sub_resource type="SphereMesh" id="Clod"]
+radius = 0.5
+height = 0.8
+radial_segments = 5
+rings = 2
+
+[sub_resource type="PrismMesh" id="Leaf"]
+size = Vector3(0.32, 1, 0.03)
+
+[sub_resource type="BoxMesh" id="Twig"]
+size = Vector3(0.07, 1, 0.07)
+
+[sub_resource type="QuadMesh" id="Card"]
+size = Vector2(2, 2)
 
 [node name="IntroCinematic" type="Node3D" unique_id=1506832426]
 script = ExtResource("1_emttg")
@@ -495,6 +761,7 @@ script = ExtResource("3_gjdnh")
 
 [node name="Pod" type="Node3D" parent="." unique_id=870050038]
 script = ExtResource("4_26u6f")
+window_light = 1.0
 
 [node name="Model" type="Node3D" parent="Pod" unique_id=888039797 instance=ExtResource("5_yyaft")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.84, 0)
@@ -538,7 +805,7 @@ cast_shadow = 0
 custom_aabb = AABB(-6, -6, -6, 12, 12, 12)
 multimesh = SubResource("MultiMesh_i5v6l")
 script = ExtResource("7_t3sje")
-bursts = Array[Vector3]([Vector3(13, 0.85, 1)])
+bursts = Array[Vector3]([Vector3(0.2, 0.85, 1)])
 
 [node name="Flash" type="OmniLight3D" parent="Pod/Jets/Port" unique_id=447867050]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.35, 0)
@@ -553,7 +820,7 @@ cast_shadow = 0
 custom_aabb = AABB(-6, -6, -6, 12, 12, 12)
 multimesh = SubResource("MultiMesh_47q14")
 script = ExtResource("7_t3sje")
-bursts = Array[Vector3]([Vector3(14.6, 0.75, 0.9)])
+bursts = Array[Vector3]([Vector3(1.8, 0.75, 0.9)])
 
 [node name="Flash" type="OmniLight3D" parent="Pod/Jets/Starboard" unique_id=1958861956]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.35, 0)
@@ -568,13 +835,30 @@ cast_shadow = 0
 custom_aabb = AABB(-6, -6, -6, 12, 12, 12)
 multimesh = SubResource("MultiMesh_ehgck")
 script = ExtResource("7_t3sje")
-bursts = Array[Vector3]([Vector3(16.4, 0.26, 1), Vector3(16.72, 0.2, 0.7), Vector3(17, 0.15, 0.45), Vector3(17.25, 0.12, 0.25)])
+bursts = Array[Vector3]([Vector3(3.6, 0.26, 1), Vector3(3.92, 0.2, 0.7), Vector3(4.2, 0.15, 0.45), Vector3(4.45, 0.12, 0.25), Vector3(10.1, 1.3, 1)])
 
 [node name="Flash" type="OmniLight3D" parent="Pod/Jets/Main" unique_id=1372673548]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.35, 0)
 light_color = Color(1, 0.86, 0.68, 1)
 light_energy = 0.0
 omni_range = 3.0
+
+[node name="Scorched" type="Node3D" parent="Pod" instance=ExtResource("15_burnt") unique_id=1397695917]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.84, 0)
+
+[node name="Fire" type="Node3D" parent="Pod" unique_id=312982888]
+script = ExtResource("16_fire")
+
+[node name="Light" type="OmniLight3D" parent="Pod/Fire" unique_id=1411104084]
+light_color = Color(1, 0.46, 0.16, 1)
+light_energy = 0.0
+omni_range = 6.0
+
+[node name="Sheath" type="MeshInstance3D" parent="Pod/Fire" unique_id=821066219]
+material_override = SubResource("Plasma")
+cast_shadow = 0
+custom_aabb = AABB(-5000, -5000, -5000, 10000, 10000, 10000)
+mesh = SubResource("FullScreen")
 
 [node name="SpaceDust" type="MultiMeshInstance3D" parent="." unique_id=1977021631]
 material_override = SubResource("ShaderMaterial_nmylv")
@@ -590,38 +874,7 @@ mesh = SubResource("QuadMesh_mhyym")
 
 [node name="Shots" type="Node3D" parent="." unique_id=1666851801]
 
-[node name="shot_01_drift" type="Node3D" parent="Shots" unique_id=148350425]
-script = ExtResource("10_6h6nu")
-planet_at = Vector3(480, -150, -1310)
-planet_turn = Vector3(0, 60, 12)
-sun_angles = Vector2(8.6, 103)
-dust_flow = Vector3(-0.5, 0, 0)
-
-[node name="Camera" type="Camera3D" parent="Shots/shot_01_drift" unique_id=868240707]
-fov = 36.0
-near = 0.1
-far = 6000.0
-
-[node name="Flight" type="Path3D" parent="Shots/shot_01_drift" unique_id=877132250]
-curve = SubResource("Curve3D_tmceq")
-script = ExtResource("11_o1v8q")
-
-[node name="shot_02_first_sight" type="Node3D" parent="Shots" unique_id=924990293]
-script = ExtResource("10_6h6nu")
-planet_at = Vector3(77, -46, -168)
-sun_angles = Vector2(-21.8, -113.6)
-dust_flow = Vector3(-2.5, 0, 0)
-
-[node name="Camera" type="Camera3D" parent="Shots/shot_02_first_sight" unique_id=206019386]
-fov = 40.0
-near = 0.1
-far = 6000.0
-
-[node name="Flight" type="Path3D" parent="Shots/shot_02_first_sight" unique_id=1598286479]
-curve = SubResource("Curve3D_nwh8i")
-script = ExtResource("11_o1v8q")
-
-[node name="shot_03_gravity" type="Node3D" parent="Shots" unique_id=1790155466]
+[node name="shot_01_approach" type="Node3D" parent="Shots" unique_id=1790155466]
 script = ExtResource("10_6h6nu")
 rides_flight = true
 planet_turn = Vector3(0, 30, 0)
@@ -629,38 +882,286 @@ sun_angles = Vector2(-21, -83)
 dust_flow = Vector3(-6, 1, 11)
 dust_streak = 0.05
 
-[node name="Camera" type="Camera3D" parent="Shots/shot_03_gravity" unique_id=1867820533]
+[node name="Camera" type="Camera3D" parent="Shots/shot_01_approach" unique_id=1867820533]
 fov = 50.0
 near = 0.1
 far = 6000.0
 
-[node name="Flight" type="Path3D" parent="Shots/shot_03_gravity" unique_id=629040230]
+[node name="Flight" type="Path3D" parent="Shots/shot_01_approach" unique_id=629040230]
 curve = SubResource("Curve3D_07yp4")
 script = ExtResource("11_o1v8q")
 ribbon_tail = 34.0
 ribbon_width = 0.5
 ribbon_energy = 1.0
 
-[node name="shot_04_orbit" type="Node3D" parent="Shots" unique_id=1145510041]
+[node name="shot_02_reentry" type="Node3D" parent="Shots" unique_id=70569444]
 script = ExtResource("10_6h6nu")
-pod_scale = 5.0
-planet_turn = Vector3(0, 40, 0)
+rides_flight = true
+scorched = true
+wind = Vector3(-0.8403, 0.4412, -0.3151)
+planet_turn = Vector3(0, 30, 0)
+sun_angles = Vector2(-9, 148)
+dust_flow = Vector3(-21.8476, 11.47, -8.1928)
+dust_streak = 0.03
 
-[node name="Camera" type="Camera3D" parent="Shots/shot_04_orbit" unique_id=1381902942]
-fov = 46.0
+[node name="Camera" type="Camera3D" parent="Shots/shot_02_reentry" unique_id=1586149000]
+fov = 42.0
 near = 0.1
 far = 6000.0
 
-[node name="Flight" type="Path3D" parent="Shots/shot_04_orbit" unique_id=1416518014]
-transform = Transform3D(0.9702957, -0.2419219, 0, 0.23894344, 0.9583498, 0.15643448, -0.037844926, -0.1517877, 0.98768836, 0, 0, 0)
+[node name="Flight" type="Path3D" parent="Shots/shot_02_reentry" unique_id=319138928]
+curve = SubResource("ReentryPath")
 script = ExtResource("11_o1v8q")
-ribbon_tail = 1300.0
-ribbon_width = 2.0
-ribbon_energy = 1.0
-turns = 2.6
-start_angle = -851.0
-start_radius = 158.0
-end_radius = 114.0
+
+[node name="shot_03_descent" type="Node3D" parent="Shots" unique_id=703202452]
+script = ExtResource("10_6h6nu")
+rides_flight = true
+scorched = true
+wind = Vector3(-0.04, 0.45, 0.89)
+dust_flow = Vector3(-2, 24, 48)
+dust_streak = 0.02
+
+[node name="Camera" type="Camera3D" parent="Shots/shot_03_descent" unique_id=2086180040]
+environment = SubResource("DescentAir")
+fov = 52.0
+near = 0.1
+far = 9000.0
+
+[node name="Flight" type="Path3D" parent="Shots/shot_03_descent" unique_id=498661888]
+curve = SubResource("DescentPath")
+script = ExtResource("11_o1v8q")
+
+[node name="Set" type="Node3D" parent="Shots/shot_03_descent" unique_id=414425030]
+script = ExtResource("18_descent")
+
+[node name="Sun" type="DirectionalLight3D" parent="Shots/shot_03_descent/Set" unique_id=980449263]
+transform = Transform3D(-0.5736, 0.3332, -0.7483, 0, 0.9135, 0.4067, 0.8192, 0.2333, -0.524, 0, 0, 0)
+light_color = Color(1, 0.84, 0.62, 1)
+light_energy = 1.7
+
+[node name="Clouds" type="MeshInstance3D" parent="Shots/shot_03_descent/Set" unique_id=1476958888]
+material_override = SubResource("Deck")
+cast_shadow = 0
+custom_aabb = AABB(-5000, -5000, -5000, 10000, 10000, 10000)
+mesh = SubResource("FullScreen")
+
+[node name="shot_04_impact" type="Node3D" parent="Shots" unique_id=1842359312]
+script = ExtResource("10_6h6nu")
+scorched = true
+
+[node name="Camera" type="Camera3D" parent="Shots/shot_04_impact" unique_id=948167627]
+environment = SubResource("MeadowAir")
+fov = 14.0
+near = 0.5
+far = 2000.0
+
+[node name="Flight" type="Path3D" parent="Shots/shot_04_impact" unique_id=260714603]
+curve = SubResource("CrashPath")
+script = ExtResource("11_o1v8q")
+
+[node name="Set" type="Node3D" parent="Shots/shot_04_impact" unique_id=2077914479]
+script = ExtResource("21_impact")
+
+[node name="Sun" type="DirectionalLight3D" parent="Shots/shot_04_impact/Set" unique_id=640514372]
+transform = Transform3D(-0.7071, 0.3747, -0.5997, 0, 0.848, 0.5299, 0.7071, 0.3747, -0.5997, 0, 0, 0)
+light_color = Color(1, 0.83, 0.58, 1)
+light_energy = 2.4
+shadow_enabled = true
+shadow_blur = 2.0
+shadow_opacity = 0.85
+directional_shadow_mode = 0
+directional_shadow_max_distance = 80.0
+
+[node name="GrazedPalm" type="Node3D" parent="Shots/shot_04_impact/Set" instance=ExtResource("25_palm") unique_id=1481513815]
+transform = Transform3D(1.08, 0, 0, 0, 1.08, 0, 0, 0, 1.08, -17.9, 0, -0.6)
+
+[node name="Bursts" type="Node3D" parent="Shots/shot_04_impact/Set" unique_id=1843080600]
+
+[node name="Leaves" type="MultiMeshInstance3D" parent="Shots/shot_04_impact/Set/Bursts" unique_id=715163550]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17.4, 4.5, 0)
+material_override = SubResource("Facets")
+cast_shadow = 1
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Leaf")
+starts = 12.9
+lasts = 0.14
+pieces = 70
+spawn_box = Vector3(0.9, 0.5, 0.8)
+throw = Vector3(7, 1.5, 1.2)
+spread = Vector3(3, 1.8, 2.4)
+drag = 2.4
+sizes = Vector2(0.16, 0.42)
+spin = 9.0
+from_color = Color(0.03, 0.2, 0.1, 1)
+to_color = Color(0.22, 0.42, 0.08, 1)
+
+[node name="Twigs" type="MultiMeshInstance3D" parent="Shots/shot_04_impact/Set/Bursts" unique_id=2022423757]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17.2, 4.3, 0)
+material_override = SubResource("Facets")
+cast_shadow = 1
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Twig")
+starts = 12.9
+lasts = 0.1
+pieces = 14
+spawn_box = Vector3(0.5, 0.3, 0.5)
+throw = Vector3(7, 2, 0.8)
+spread = Vector3(2.4, 1.4, 1.8)
+drag = 0.5
+sizes = Vector2(0.16, 0.42)
+spin = 11.0
+from_color = Color(0.2, 0.09, 0.04, 1)
+to_color = Color(0.38, 0.2, 0.09, 1)
+
+[node name="SoilTouch" type="MultiMeshInstance3D" parent="Shots/shot_04_impact/Set/Bursts" unique_id=331216265]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.6, 0.1, 0)
+material_override = SubResource("Facets")
+cast_shadow = 1
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Clod")
+starts = 13.5
+lasts = 0.2
+pieces = 50
+spawn_box = Vector3(0.4, 0.1, 0.7)
+throw = Vector3(3.5, 3.6, 0.4)
+spread = Vector3(2, 1.3, 1.4)
+source_speed = Vector3(11, 0, 0)
+drag = 0.25
+sizes = Vector2(0.05, 0.22)
+spin = 9.0
+from_color = Color(0.13, 0.065, 0.03, 1)
+to_color = Color(0.36, 0.2, 0.1, 1)
+
+[node name="SoilSlide" type="MultiMeshInstance3D" parent="Shots/shot_04_impact/Set/Bursts" unique_id=13060938]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.1, 0)
+material_override = SubResource("Facets")
+cast_shadow = 1
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Clod")
+starts = 14.15
+lasts = 0.75
+pieces = 100
+spawn_box = Vector3(0.4, 0.1, 0.8)
+throw = Vector3(2.6, 3.2, 0.4)
+spread = Vector3(1.8, 1.2, 1.5)
+source_speed = Vector3(6.4, 0, 0)
+drag = 0.25
+sizes = Vector2(0.05, 0.26)
+spin = 9.0
+from_color = Color(0.13, 0.065, 0.03, 1)
+to_color = Color(0.36, 0.2, 0.1, 1)
+
+[node name="Tufts" type="MultiMeshInstance3D" parent="Shots/shot_04_impact/Set/Bursts" unique_id=686572233]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.1, 0)
+cast_shadow = 1
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Clod")
+starts = 13.52
+lasts = 1.1
+pieces = 34
+spawn_box = Vector3(5, 0.1, 0.9)
+throw = Vector3(3, 3.4, 0.5)
+spread = Vector3(1.6, 1, 1.3)
+drag = 0.7
+sizes = Vector2(0.5, 0.9)
+spin = 7.0
+
+[node name="SparksTouch" type="MultiMeshInstance3D" parent="Shots/shot_04_impact/Set/Bursts" unique_id=582335696]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.6, 0.2, 0.4)
+material_override = SubResource("Sparks")
+cast_shadow = 0
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Card")
+starts = 13.5
+lasts = 0.16
+pieces = 22
+life = 0.6
+spawn_box = Vector3(0.3, 0.1, 0.4)
+throw = Vector3(6, 2.2, 1)
+spread = Vector3(3, 1.4, 1.5)
+source_speed = Vector3(10, 0, 0)
+drag = 1.2
+sizes = Vector2(0.05, 0.1)
+spin = 0.0
+from_color = Color(1, 0.42, 0.1, 1)
+to_color = Color(1, 0.72, 0.32, 1)
+
+[node name="SparksSlide" type="MultiMeshInstance3D" parent="Shots/shot_04_impact/Set/Bursts" unique_id=1839449473]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.2, 0.4)
+material_override = SubResource("Sparks")
+cast_shadow = 0
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Card")
+starts = 14.15
+lasts = 0.4
+pieces = 26
+life = 0.7
+spawn_box = Vector3(0.3, 0.1, 0.4)
+throw = Vector3(5, 2.4, 1)
+spread = Vector3(3, 1.4, 1.5)
+source_speed = Vector3(7, 0, 0)
+drag = 1.2
+sizes = Vector2(0.05, 0.1)
+spin = 0.0
+from_color = Color(1, 0.42, 0.1, 1)
+to_color = Color(1, 0.72, 0.32, 1)
+
+[node name="DustTouch" type="MultiMeshInstance3D" parent="Shots/shot_04_impact/Set/Bursts" unique_id=1683041329]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.8, 0.35, -0.2)
+material_override = SubResource("Puffs")
+cast_shadow = 0
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Card")
+starts = 13.48
+lasts = 0.22
+pieces = 34
+life = 3.0
+spawn_box = Vector3(0.7, 0.2, 1.1)
+throw = Vector3(3.4, 1.9, 0.2)
+spread = Vector3(2, 0.9, 0.8)
+source_speed = Vector3(11, 0, 0)
+fall = -0.12
+drag = 2.0
+sizes = Vector2(0.75, 1.5)
+growth = 2.4
+strength = 0.72
+from_color = Color(0.6, 0.45, 0.31, 1)
+to_color = Color(0.86, 0.7, 0.52, 1)
+lands = false
+spin = 0.0
+
+[node name="DustSlide" type="MultiMeshInstance3D" parent="Shots/shot_04_impact/Set/Bursts" unique_id=2140293213]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.35, -0.2)
+material_override = SubResource("Puffs")
+cast_shadow = 0
+custom_aabb = AABB(-40, -10, -40, 80, 50, 80)
+script = ExtResource("22_burst")
+piece = SubResource("Card")
+starts = 14.15
+lasts = 1.2
+pieces = 60
+life = 3.6
+spawn_box = Vector3(0.5, 0.2, 1)
+throw = Vector3(1.4, 1.5, 0.2)
+spread = Vector3(1.1, 0.7, 0.8)
+source_speed = Vector3(5, 0, 0)
+fall = -0.12
+drag = 1.9
+sizes = Vector2(0.7, 1.45)
+growth = 2.4
+strength = 0.62
+from_color = Color(0.6, 0.45, 0.31, 1)
+to_color = Color(0.86, 0.7, 0.52, 1)
+lands = false
+spin = 0.0
 
 [node name="Film" type="CanvasLayer" parent="." unique_id=1888440036]
 layer = 5
@@ -672,10 +1173,24 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 
-[node name="Sound" type="Node" parent="." unique_id=1746125277]
+[node name="Sound" type="Node" parent="." unique_id=1787574760]
 
-[node name="Flight" type="AudioStreamPlayer" parent="Sound" unique_id=1171879321]
-stream = ExtResource("13_jkrem")
-
-[node name="Score" type="AudioStreamPlayer" parent="Sound" unique_id=1523782978]
+[node name="Score" type="AudioStreamPlayer" parent="Sound" unique_id=1642784119]
 stream = ExtResource("14_ye327")
+bus = &"Music"
+
+[node name="Approach" type="AudioStreamPlayer" parent="Sound" unique_id=1610684145]
+stream = ExtResource("13_jkrem")
+bus = &"SFX"
+
+[node name="Reentry" type="AudioStreamPlayer" parent="Sound" unique_id=351457114]
+stream = ExtResource("13_jkrem")
+bus = &"SFX"
+
+[node name="Descent" type="AudioStreamPlayer" parent="Sound" unique_id=1811165442]
+stream = ExtResource("13_jkrem")
+bus = &"SFX"
+
+[node name="Impact" type="AudioStreamPlayer" parent="Sound" unique_id=1545164736]
+stream = ExtResource("26_impact")
+bus = &"SFX"
