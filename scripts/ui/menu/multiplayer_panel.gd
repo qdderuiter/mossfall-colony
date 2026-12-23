@@ -177,8 +177,7 @@ func _show_main() -> void:
 	scroll.add_child(_game_list)
 	_empty_label = _note("Looking for games…", BUTTON_WIDTH)
 	_game_list.add_child(_empty_label)
-	add_child(_note("Local co-op, on one screen: start or load a run, then press %s on the arrow keys or %s on a free gamepad. The pause menu also has Join player 2." % [
-		InputSetup.join_text(InputSetup.KEYS_RIGHT), InputSetup.PAD_JOIN_TEXT], NOTE_WIDTH))
+	add_child(_note("Local co-op, on one screen: start or load a run, then pick Join player 2 in the pause menu, or press %s on a free gamepad." % InputSetup.PAD_JOIN_TEXT, NOTE_WIDTH))
 	refresh_games()
 	_focus_later(host_new_button)
 

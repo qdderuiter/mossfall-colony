@@ -1,7 +1,7 @@
 class_name Coop
 extends Node
 ## Local co-op on one screen: which input device drives which player, joining (a press on an unused
-## device, or the pause menu), leaving and rejoining, a gamepad that drops out, and pulling back a player
+## gamepad, or the pause menu), leaving and rejoining, a gamepad that drops out, and pulling back a player
 ## the shared camera can no longer fit. Player state stays on each Player; this node only binds devices
 ## and keeps the slots of players who left. A player on another machine (see NetSession) takes a slot without a device.
 
@@ -353,7 +353,9 @@ func _input(event: InputEvent) -> void:
 	var device := InputSetup.device_of(event)
 	if device == "" or owner_of(device) != 0 or local_index() == 0:
 		return
-	if InputSetup.is_join_press(event, device):
+	if device == InputSetup.KEYS_RIGHT:  # joins from the pause menu only, so a stray arrow press adds nobody
+		return
+	if InputSetup.is_join_press(event):
 		get_viewport().set_input_as_handled()
 		join(device)
 	else:

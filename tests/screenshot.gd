@@ -1857,13 +1857,13 @@ func _spawn_test_pickups(main: Node, count: int) -> void:
 		pk.global_position = p.global_position + Vector2.from_angle(angle) * (ring * float(World.TILE))
 
 
-## coop=toast: the join toast for the arrow keys. coop=far: player 2 beyond the widest shared view, right of player 1.
+## coop=toast: the join toast for a gamepad. coop=far: player 2 beyond the widest shared view, right of player 1.
 func _demo_coop(main: Node, mode: String) -> void:
 	var coop: Coop = main.get("coop")
 	if coop == null:
 		return
 	if mode == "toast":
-		coop.show_toast(InputSetup.KEYS_RIGHT)
+		coop.show_toast(InputSetup.pad_device(0))
 	elif mode == "far" and coop.player(2) != null:
 		var p1 := coop.player(1)
 		var cam: CameraRig = main.camera

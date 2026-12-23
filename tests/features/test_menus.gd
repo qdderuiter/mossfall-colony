@@ -615,7 +615,7 @@ func _test_multiplayer_texts(menu: Control) -> void:
 	texts.append_array(menu._panel.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text))
 	texts.append(menu.buttons.multi.subtitle)
 	var all := " ".join(texts)
-	var how := "press %s on the arrow keys or %s on a free gamepad" % [InputSetup.join_text(InputSetup.KEYS_RIGHT), InputSetup.PAD_JOIN_TEXT]
+	var how := "pick Join player 2 in the pause menu, or press %s on a free gamepad" % InputSetup.PAD_JOIN_TEXT
 	check(not all.contains("bring a friend") and not all.contains("on the way") and menu.buttons.multi.tag == "" and all.contains(how),
 		"\"Soon: bring a friend\" and \"Local co-op is on the way\" are gone, and local co-op says how to join in a run")
 	menu._close_panel()

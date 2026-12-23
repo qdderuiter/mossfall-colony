@@ -18,7 +18,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
-| Join (local co-op, one shared screen): press anything on an unused device and a toast says how to join, then pick a colonist. The pause menu also has Join player 2. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join | none | Enter on the arrow keys, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
+| Join (local co-op, one shared screen): pick Join player 2 in the pause menu, or press anything on a free gamepad and a toast says how to join; then pick a colonist. The arrow keys join through the pause menu only. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join | none | Pause menu, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
 | Leave: what you carry goes into the nearest crate, then the crash pod. Joining again brings back your colonist, gear and buddy bot. The pause menu also has Player 2 leaves | none (player 1 hosts the run) | Hold Backspace or gamepad Back for 1.5 s |
 | A gamepad unplugged mid-run pauses the game with a "reconnect controller" banner for its player; plug it (or another pad) in to carry on | automatic | same |
 | Move | WASD or gamepad 1 stick | Arrow keys or the gamepad that joined |
