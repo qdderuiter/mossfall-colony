@@ -1,7 +1,6 @@
 extends "res://tests/test_base.gd"
 ## Colonist perks and the dossier screen (#848).
 
-const HELD := 0.1  # seconds of held use for one mining step
 const EXPECTED := {
 	"nova": {"ore_sense": 1.2, "long_sweep": 10.0},
 	"kael": {"field_tune": 1.25, "long_reach": 11.0},

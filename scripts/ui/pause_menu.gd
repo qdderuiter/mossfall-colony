@@ -26,11 +26,13 @@ const VERSION_MARGIN := 40.0
 const REPLAY_SECONDS := 6.0  # long enough to read a full tip
 const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.LOCAL_PLAYERS)
 const LEAVE_TEXT := "PLAYER 2 LEAVES"
+const LEAVE_TUTORIAL_TEXT := "LEAVE TUTORIAL"
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
 	"PHOTO MODE": "Frame and save a picture", "SETTINGS": "Video, audio and controls", "WORK": "Give your settlers jobs",
 	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first",
-	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage"}
+	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage",
+	LEAVE_TUTORIAL_TEXT: "On to a new game"}
 
 var _settings_panel: SettingsPanel = null
 var _version: Label
@@ -40,7 +42,7 @@ var _colony_edit_flag: ColonyFlagView = null
 var _colony_edit_emblem := 0
 var _colony_edit_palette := 0
 var _colony_suggest_idx := 0
-var _tip_card := GlassPanel.new()  # a random tip under the columns
+var _tip_card := GlassPanel.new()  # a random tip under the columns, exactly as wide as the two together
 var _tip: Dictionary = {}  # the tip picked when the menu opened
 
 var main: Node  # the run (main.gd): save_to, load_slot, autosave
@@ -82,7 +84,6 @@ func _ready() -> void:
 	columns.add_theme_constant_override("separation", COLUMN_GAP)
 	columns.alignment = BoxContainer.ALIGNMENT_CENTER
 	rows.add_child(columns)
-	_tip_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rows.add_child(_tip_card)
 	panel = GlassPanel.new()
 	_box = VBoxContainer.new()
@@ -151,7 +152,7 @@ func open() -> void:
 	GameSession.menu_open = true
 	InputSetup.set_menu_pad(true)
 	_root.visible = true
-	_tip = Tips.random(_seen_items())
+	_tip = Tips.random(_seen_items(), _can_save())
 	_show_main()
 	opened.emit()
 
@@ -228,14 +229,20 @@ func _focus_later(c: Control) -> void:
 func _show_main() -> void:
 	_begin_page("main", _main_title())
 	var first := _add_button("RESUME", close)
-	_add_button("SAVE GAME", _show_slots.bind(true))
-	var load_button := _add_button("LOAD GAME", _show_slots.bind(false))
-	load_button.disabled = not SaveSystem.has_any()
+	var tutorial: Tutorial = main.get("tutorial") if main != null else null
+	if tutorial != null:
+		_add_button(LEAVE_TUTORIAL_TEXT, _leave_tutorial.bind(tutorial))
+	else:
+		_add_button("SAVE GAME", _show_slots.bind(true))
+		var load_button := _add_button("LOAD GAME", _show_slots.bind(false))
+		load_button.disabled = not SaveSystem.has_any()
 	_add_button("PHOTO MODE", _open_photo_mode)
 	_add_button("SETTINGS", _show_settings.bind(0))
 	_add_coop_button()
-	_add_button("QUIT TO MENU", _quit_to_menu)
-	_add_button("QUIT TO DESKTOP", _quit_to_desktop)
+	var quit_buttons: Array[NeonButton] = [_add_button("QUIT TO MENU", _quit_to_menu), _add_button("QUIT TO DESKTOP", _quit_to_desktop)]
+	if tutorial != null:
+		for button in quit_buttons:
+			button.subtitle = Tutorial.NOT_SAVED
 	_build_card()
 	_build_tip_card()
 	_focus_later(first)
@@ -250,23 +257,31 @@ func _seen_items() -> Dictionary:
 	return world.seen_items if world != null else {}
 
 
+func _can_save() -> bool:
+	return main == null or main.get("tutorial") == null
+
+
 func _build_tip_card() -> void:
 	for c in _tip_card.get_children():
 		_tip_card.remove_child(c)
 		c.queue_free()
 	_tip_card.visible = true
 	var row := TipViews.row(_tip)
+	var text := row.get_child(1) as Label
+	text.custom_minimum_size.x = 0.0  # its usual width would push the card past the columns; it wraps instead
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_add_button(Tips.OPEN_BUTTON, _show_tips, row)
 	_tip_card.add_child(row)
 
 
 func _show_tips() -> void:
 	_begin_page("tips", Tips.PAGE_TITLE)
-	var tips := Tips.unlocked(_seen_items())
+	var tips := Tips.unlocked(_seen_items(), _can_save())
+	var locked := Tips.TIPS.size() - Tips.unlocked(_seen_items()).size()
 	var list := TipViews.list(tips, _replay_tip)
 	_box.add_child(list)
-	if tips.size() < Tips.TIPS.size():
-		_box.add_child(MenuTheme.label(Tips.LOCKED_NOTE % (Tips.TIPS.size() - tips.size()), VERSION_FONT, MenuTheme.DIM, 2))
+	if locked > 0:
+		_box.add_child(MenuTheme.label(Tips.LOCKED_NOTE % locked, VERSION_FONT, MenuTheme.DIM, 2))
 	var back := _add_button(Tips.BACK_BUTTON, _show_main)
 	back.subtitle = Tips.BACK_SUBTITLE
 	_focus_later(list.find_child(TipViews.REPLAY_NAME, true, false) as Control)
@@ -296,6 +311,11 @@ func _add_coop_button() -> void:
 func _coop_join(coop: Coop) -> void:
 	close()
 	coop.join_from_menu()
+
+
+func _leave_tutorial(tutorial: Tutorial) -> void:
+	close()
+	tutorial.leave()
 
 
 func _coop_leave(coop: Coop) -> void:
