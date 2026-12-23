@@ -7,6 +7,12 @@ const PANEL_W := 620.0
 const PANEL_MARGIN_X := 30.0
 const CONTENT_W := PANEL_W - PANEL_MARGIN_X * 2.0
 const OPTION_LABEL_W := 180.0
+const COLUMN_GAP := 12  # between a row's label and its control
+const ROW_H := 30.0  # every row, whatever its control, so the list keeps one rhythm
+const ROW_FONT := 14
+const VIDEO_GAP := 4  # tighter than ROW_GAP so the folded VIDEO tab fits without scrolling
+const VALUE_W := 52.0  # the percentage after a slider
+const PAGE_H := 290.0  # the scrolling pages; fits the VIDEO tab with More options folded
 const TAB_FONT := 14
 const DESC_FONT := 13
 const VOLUME_LABEL_W := 100.0
@@ -60,7 +66,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 
 	# Page stack (all pages stay mounted inside parent so find_children works across tabs)
 	var stack := VBoxContainer.new()
-	stack.custom_minimum_size = Vector2(CONTENT_W, 228.0)
+	stack.custom_minimum_size = Vector2(CONTENT_W, PAGE_H)
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(stack)
 
@@ -73,7 +79,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	video_scroll.name = "VideoScroll"
 	video_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	video_scroll.clip_contents = true
-	video_scroll.custom_minimum_size = Vector2(CONTENT_W, 260.0)
+	video_scroll.custom_minimum_size = Vector2(CONTENT_W, PAGE_H)
 	video_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	video_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var video_margin := MarginContainer.new()
@@ -81,14 +87,14 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	video_margin.add_theme_constant_override("margin_right", 10)
 	var video_content := VBoxContainer.new()
 	video_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	video_content.add_theme_constant_override("separation", ROW_GAP)
+	video_content.add_theme_constant_override("separation", VIDEO_GAP)
 	video_margin.add_child(video_content)
 	video_scroll.add_child(video_margin)
 	video_page.add_child(video_scroll)
 
-	video_content.add_child(MenuTheme.label("GRAPHICS QUALITY", 14, MenuTheme.DIM, 3))
+	_add_section(video_content, "GRAPHICS")
 	ctrl._build_preset_controls(video_content)
-	video_content.add_child(MenuTheme.label("DISPLAY", 14, MenuTheme.DIM, 3))
+	_add_section(video_content, "DISPLAY")
 
 	var fs_cb := _toggle("FULLSCREEN", GameSettings.fullscreen, func(on: bool): GameSettings.fullscreen = on)
 	ctrl.bind_desc(fs_cb, "Switches between borderless fullscreen and windowed display.")
@@ -99,15 +105,17 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	var res_items: Array[Dictionary] = []
 	for res: Vector2i in GameSettings.RESOLUTIONS:
 		res_items.append({"label": "%d x %d" % [res.x, res.y], "value": res})
-	ctrl._add_option_row(video_content, "RESOLUTION", "ResolutionOption", res_items, GameSettings.resolution,
+	var res_opt := ctrl._add_option_row(video_content, "WINDOW SIZE", "ResolutionOption", res_items, GameSettings.resolution,
 		func(val: Variant) -> void:
 			GameSettings.resolution = val as Vector2i
 			GameSettings.apply()
 			GameSettings.save(),
-		"Sets the windowed display resolution (applied when Fullscreen is off).")
+		"Size of the game window. Turn Fullscreen off to change it.")
+	res_opt.disabled = GameSettings.fullscreen
+	fs_cb.toggled.connect(func(on: bool): res_opt.disabled = on)
 	video_content.add_child(vs_cb)
 
-	var ui_scale_slider := ctrl._add_scale_slider(video_content, "UI SCALE", "UiScaleSlider",
+	var ui_scale_slider := ctrl._add_scale_slider(video_content, "INTERFACE SIZE", "UiScaleSlider",
 		GameSettings.UI_SCALE_MIN, GameSettings.UI_SCALE_MAX, GameSettings.UI_SCALE_STEP,
 		GameSettings.ui_scale,
 		func(v: float) -> void:
@@ -119,13 +127,13 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 
 	var advanced := VBoxContainer.new()
 	advanced.name = "AdvancedOptions"
-	advanced.add_theme_constant_override("separation", ROW_GAP)
+	advanced.add_theme_constant_override("separation", VIDEO_GAP)
 	advanced.visible = GameSettings.graphics_preset == GameSettings.PRESET_CUSTOM
 	var advanced_cb := CheckButton.new()
 	advanced_cb.name = "AdvancedToggle"
 	advanced_cb.text = "MORE OPTIONS"
 	advanced_cb.button_pressed = advanced.visible
-	advanced_cb.add_theme_font_size_override("font_size", 15)
+	_style_toggle(advanced_cb)
 	advanced_cb.toggled.connect(func(on: bool): advanced.visible = on)
 	ctrl.bind_desc(advanced_cb, "A few extra tweaks. Changing a graphics one switches the preset to Custom.")
 	video_content.add_child(advanced_cb)
@@ -184,7 +192,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	gameplay_scroll.name = "GameplayScroll"
 	gameplay_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	gameplay_scroll.clip_contents = true
-	gameplay_scroll.custom_minimum_size = Vector2(CONTENT_W, 260.0)
+	gameplay_scroll.custom_minimum_size = Vector2(CONTENT_W, PAGE_H)
 	gameplay_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gameplay_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var gameplay_margin := MarginContainer.new()
@@ -364,12 +372,74 @@ static func _toggle(text: String, value: bool, setter: Callable) -> CheckButton:
 	cb.clip_text = true
 	cb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cb.tooltip_text = text
-	cb.add_theme_font_size_override("font_size", 18)
+	_style_toggle(cb)
 	cb.toggled.connect(func(on: bool):
 		setter.call(on)
 		GameSettings.apply()
 		GameSettings.save())
 	return cb
+
+
+static func _style_toggle(cb: CheckButton) -> void:
+	cb.custom_minimum_size.y = ROW_H
+	cb.add_theme_font_override("font", MenuTheme.font(1))
+	cb.add_theme_font_size_override("font_size", ROW_FONT)
+	# the label reads the same on or off; the switch shows the state
+	for color_name: String in ["font_color", "font_pressed_color"]:
+		cb.add_theme_color_override(color_name, MenuTheme.DIM)
+
+
+static func _add_section(parent: Control, title: String) -> void:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = ROW_H
+	row.add_theme_constant_override("separation", COLUMN_GAP)
+	row.add_child(MenuTheme.label(title, ROW_FONT, MenuTheme.TEAL, 3, 0.4))
+	var line := ColorRect.new()
+	line.color = Color(MenuTheme.TEAL, 0.25)
+	line.custom_minimum_size.y = 1.0
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(line)
+	parent.add_child(row)
+
+
+static func _add_row(parent: Control, label_text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = ROW_H
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", COLUMN_GAP)
+	var lbl := MenuTheme.label(label_text, ROW_FONT, MenuTheme.DIM, 1)
+	lbl.custom_minimum_size.x = OPTION_LABEL_W
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.tooltip_text = label_text
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(lbl)
+	parent.add_child(row)
+	return row
+
+
+static func _value_label(text: String) -> Label:
+	var lbl := MenuTheme.label(text, ROW_FONT)
+	lbl.custom_minimum_size.x = VALUE_W
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return lbl
+
+
+## A faint box, so a dropdown reads as something to click.
+static func _style_dropdown(opt: OptionButton) -> void:
+	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(1, 1, 1, 0.1 if state == "hover" else 0.05)
+		box.set_corner_radius_all(4)
+		box.content_margin_left = 10
+		box.content_margin_right = 10
+		if state == "focus":
+			box.draw_center = false
+			box.border_color = Color(MenuTheme.SUN, 0.7)
+			box.set_border_width_all(1)
+		opt.add_theme_stylebox_override(state, box)
 
 
 func _build_preset_controls(parent: Control) -> void:
@@ -381,7 +451,7 @@ func _build_preset_controls(parent: Control) -> void:
 		{"label": "Ultra", "value": "Ultra"},
 		{"label": GameSettings.PRESET_CUSTOM, "value": GameSettings.PRESET_CUSTOM},
 	]
-	_preset_option = _add_option_row(parent, "QUALITY PRESET", "GraphicsPresetOption", preset_items, GameSettings.graphics_preset, func(val: Variant):
+	_preset_option = _add_option_row(parent, "QUALITY", "GraphicsPresetOption", preset_items, GameSettings.graphics_preset, func(val: Variant):
 		var chosen := String(val)
 		if chosen == GameSettings.PRESET_AUTO:
 			GameSettings.auto_cap = ""  # picking Auto again gives the detected level a fresh try
@@ -396,20 +466,23 @@ func _build_preset_controls(parent: Control) -> void:
 	summary.name = "PresetSummaryLabel"
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.custom_minimum_size.x = OPTION_LABEL_W
-	parent.add_child(summary)
+	var indent := MarginContainer.new()
+	indent.add_theme_constant_override("margin_left", int(OPTION_LABEL_W) + COLUMN_GAP)
+	indent.add_child(summary)
+	parent.add_child(indent)
 	_graphics_sync_callbacks.append(func():
-		summary.visible = GameSettings.graphics_preset == GameSettings.PRESET_AUTO
-		summary.text = "Running on %s for %s" % [GameSettings.auto_level(), RenderingServer.get_video_adapter_name()])
+		indent.visible = GameSettings.graphics_preset == GameSettings.PRESET_AUTO
+		summary.text = "Auto chose %s for %s" % [GameSettings.auto_level(), RenderingServer.get_video_adapter_name()])
 
 
 func _build_graphics_controls(parent: Control) -> void:
-	_add_graphics_slider(parent, "RENDER SCALE", "RenderScaleSlider",
+	_add_graphics_slider(parent, "3D RESOLUTION", "RenderScaleSlider",
 		GameSettings.RENDER_SCALE_MIN, GameSettings.RENDER_SCALE_MAX, 0.05,
 		func() -> float: return GameSettings.render_scale,
 		func(v: float) -> String: return "%d%%" % roundi(v * 100.0),
 		"render_scale",
-		"3D viewport resolution scale (0.50–1.00). Lower values boost FPS on modest GPUs.")
-	var limit_cb := _toggle("LIMIT 3D RESOLUTION", GameSettings.limit_resolution, func(on: bool):
+		"Sharpness of the 3D world. Lower values run faster; menus stay sharp.")
+	var limit_cb := _toggle("CAP 3D AT 1440P", GameSettings.limit_resolution, func(on: bool):
 		GameSettings.limit_resolution = on
 		GameSettings.apply())
 	bind_desc(limit_cb, "On screens larger than 2560x1440, draws the 3D view at a lower resolution and upscales it for much higher FPS. Menus stay sharp.")
@@ -431,7 +504,7 @@ func _build_graphics_controls(parent: Control) -> void:
 		{"label": "165", "value": 165},
 		{"label": "240", "value": 240},
 	]
-	_add_graphics_option(parent, "FRAME RATE CAP", "FpsCapOption", fps_caps, "fps_cap",
+	_add_graphics_option(parent, "FRAME RATE LIMIT", "FpsCapOption", fps_caps, "fps_cap",
 		func() -> Variant: return GameSettings.fps_cap,
 		"Maximum frame rate limit (pairs with V-Sync and F3 FPS readout).")
 
@@ -465,22 +538,15 @@ static func _select_option_by_meta(opt: OptionButton, target: Variant) -> void:
 
 
 func _add_option_row(parent: Control, label_text: String, node_name: String, items: Array[Dictionary], current: Variant, on_select: Callable, desc: String) -> OptionButton:
-	var row := HBoxContainer.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 12)
-	var lbl := MenuTheme.label(label_text, 14, MenuTheme.DIM, 1)
-	lbl.custom_minimum_size.x = OPTION_LABEL_W
-	lbl.clip_text = true
-	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	lbl.tooltip_text = label_text
-	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := _add_row(parent, label_text)
 	var opt := OptionButton.new()
 	opt.name = node_name
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opt.fit_to_longest_item = false
 	opt.clip_text = true
 	opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	opt.add_theme_font_size_override("font_size", 14)
+	opt.add_theme_font_size_override("font_size", ROW_FONT)
+	_style_dropdown(opt)
 	for i in items.size():
 		var item: Dictionary = items[i]
 		opt.add_item(String(item["label"]), i)
@@ -492,9 +558,7 @@ func _add_option_row(parent: Control, label_text: String, node_name: String, ite
 			return
 		on_select.call(opt.get_item_metadata(idx)))
 	bind_desc(opt, desc)
-	row.add_child(lbl)
 	row.add_child(opt)
-	parent.add_child(row)
 	return opt
 
 
@@ -507,15 +571,7 @@ func _add_graphics_option(parent: Control, label_text: String, node_name: String
 
 
 func _add_scale_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, current: float, on_change: Callable, desc: String) -> HSlider:
-	var row := HBoxContainer.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 12)
-	var lbl := MenuTheme.label(label_text, 14, MenuTheme.DIM, 1)
-	lbl.custom_minimum_size.x = OPTION_LABEL_W
-	lbl.clip_text = true
-	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	lbl.tooltip_text = label_text
-	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := _add_row(parent, label_text)
 	var slider := HSlider.new()
 	slider.name = node_name
 	slider.min_value = min_v
@@ -524,32 +580,20 @@ func _add_scale_slider(parent: Control, label_text: String, node_name: String, m
 	slider.value = current
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var val_lbl := MenuTheme.label("%d%%" % roundi(slider.value * 100.0), 14)
+	var val_lbl := _value_label("%d%%" % roundi(slider.value * 100.0))
 	val_lbl.name = node_name + "Value"
-	val_lbl.custom_minimum_size.x = 52.0
-	val_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.value_changed.connect(func(v: float) -> void:
 		var clamped := GameSettings.clamp_ui_scale(v)
 		val_lbl.text = "%d%%" % roundi(clamped * 100.0)
 		on_change.call(clamped))
 	bind_desc(slider, desc)
-	row.add_child(lbl)
 	row.add_child(slider)
 	row.add_child(val_lbl)
-	parent.add_child(row)
 	return slider
 
 
 func _add_graphics_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, getter: Callable, fmt: Callable, key: String, desc: String) -> HSlider:
-	var row := HBoxContainer.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 12)
-	var lbl := MenuTheme.label(label_text, 14, MenuTheme.DIM, 1)
-	lbl.custom_minimum_size.x = OPTION_LABEL_W
-	lbl.clip_text = true
-	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	lbl.tooltip_text = label_text
-	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := _add_row(parent, label_text)
 	var slider := HSlider.new()
 	slider.name = node_name
 	slider.min_value = min_v
@@ -558,9 +602,7 @@ func _add_graphics_slider(parent: Control, label_text: String, node_name: String
 	slider.value = float(getter.call())
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var val_lbl := MenuTheme.label(String(fmt.call(slider.value)), 14)
-	val_lbl.custom_minimum_size.x = 52.0
-	val_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var val_lbl := _value_label(String(fmt.call(slider.value)))
 	slider.value_changed.connect(func(v: float):
 		val_lbl.text = String(fmt.call(v))
 		if _syncing_graphics:
@@ -568,10 +610,8 @@ func _add_graphics_slider(parent: Control, label_text: String, node_name: String
 		GameSettings.set_graphics_option(key, v, true, true)
 		_sync_graphics_ui())
 	bind_desc(slider, desc)
-	row.add_child(lbl)
 	row.add_child(slider)
 	row.add_child(val_lbl)
-	parent.add_child(row)
 	_graphics_sync_callbacks.append(func():
 		var cur: float = float(getter.call())
 		slider.value = cur
