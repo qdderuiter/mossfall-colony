@@ -1,0 +1,116 @@
+# Cuts a playtest release from the owner's PC: waits for open PRs, then runs release.yml twice
+# with the release PR merged in between (see "Cut a playtest build" in README.md). Needs `gh auth login`.
+# Safe to run again after an interruption or a failed step.
+# Usage:
+#   powershell -NoProfile -File tools/release.ps1          # wait for open PRs, then release
+#   powershell -NoProfile -File tools/release.ps1 -NoWait  # release what is on main now
+[CmdletBinding()]
+param(
+    [switch]$NoWait
+)
+$ErrorActionPreference = 'Stop'
+
+$Repo = 'qdderuiter/planet-colony-survivor'
+$Workflow = 'release.yml'
+$ReleaseBranch = 'release-please--branches--main'
+# The changelog PR is reopened after every merge, so waiting for it would never end.
+$IgnoredBranches = @($ReleaseBranch, 'chore/changelog')
+$PollSeconds = 30
+$RunAppearSeconds = 5
+$RunAppearTries = 24
+
+# gh.exe failures do not throw by themselves.
+function Invoke-Gh {
+    $output = gh @args --repo $Repo
+    if ($LASTEXITCODE -ne 0) { throw "gh $($args -join ' ') failed (exit $LASTEXITCODE)" }
+    $output
+}
+
+function Get-GhJson {
+    $parsed = (Invoke-Gh @args) -join "`n" | ConvertFrom-Json
+    $parsed
+}
+
+function Get-LatestRunId {
+    $runs = Get-GhJson run list --workflow $Workflow --event workflow_dispatch --limit 1 --json databaseId
+    if ($runs) { [long]@($runs)[0].databaseId } else { [long]0 }
+}
+
+function Invoke-ReleaseWorkflow {
+    $previous = Get-LatestRunId
+    Invoke-Gh workflow run $Workflow --ref main | Out-Host
+    for ($try = 0; $try -lt $RunAppearTries; $try++) {
+        Start-Sleep -Seconds $RunAppearSeconds
+        $id = Get-LatestRunId
+        if ($id -gt $previous) {
+            Invoke-Gh run watch $id --exit-status --interval $PollSeconds | Out-Host
+            return
+        }
+    }
+    throw "The $Workflow run did not appear. Check the Actions tab."
+}
+
+# Drafts are parked on purpose, so they do not hold a release back.
+function Wait-OpenPullRequests {
+    while ($true) {
+        $open = Get-GhJson pr list --state open --limit 50 --json 'number,title,isDraft,headRefName'
+        $blocking = @($open | Where-Object { $_ -and -not $_.isDraft -and $IgnoredBranches -notcontains $_.headRefName })
+        if ($blocking.Count -eq 0) { return }
+        Write-Host "$(Get-Date -Format HH:mm) waiting for $($blocking.Count) open PR(s):"
+        $blocking | ForEach-Object { Write-Host "  #$($_.number) $($_.title)" }
+        Start-Sleep -Seconds $PollSeconds
+    }
+}
+
+function Get-ReleasePullRequest {
+    $found = Get-GhJson pr list --head $ReleaseBranch --state open --json 'number,title,statusCheckRollup'
+    if ($found) { @($found)[0] }
+}
+
+function Merge-ReleasePullRequest($pr) {
+    # GitHub starts no CI for a PR a bot opened; closing and reopening it as the owner does.
+    if (@($pr.statusCheckRollup | Where-Object { $_.name -like 'tests*' }).Count -eq 0) {
+        Invoke-Gh pr close $pr.number | Out-Host
+        Invoke-Gh pr reopen $pr.number | Out-Host
+    }
+    Invoke-Gh pr merge $pr.number --squash --auto | Out-Host
+    while ($true) {
+        $now = Get-GhJson pr view $pr.number --json 'state,statusCheckRollup'
+        if ($now.state -eq 'MERGED') { return }
+        if ($now.state -eq 'CLOSED') { throw "Release PR #$($pr.number) was closed without merging." }
+        $failed = @($now.statusCheckRollup | Where-Object { $_.conclusion -eq 'FAILURE' })
+        if ($failed.Count -gt 0) {
+            throw "Release PR #$($pr.number) has failed checks: $($failed.name -join ', '). Fix or re-run them, then run this again."
+        }
+        Write-Host "$(Get-Date -Format HH:mm) waiting for release PR #$($pr.number) to merge"
+        Start-Sleep -Seconds $PollSeconds
+    }
+}
+
+function Get-LatestTag {
+    $releases = Get-GhJson release list --limit 1 --json tagName
+    if ($releases) { @($releases)[0].tagName }
+}
+
+if (-not $NoWait) { Wait-OpenPullRequests }
+
+$tagBefore = Get-LatestTag
+Write-Host 'Step 1: preparing the release PR'
+Invoke-ReleaseWorkflow
+$pr = Get-ReleasePullRequest
+if ($pr) {
+    Write-Host "Step 2: merging #$($pr.number) '$($pr.title)'"
+    Merge-ReleasePullRequest $pr
+    Write-Host 'Step 3: tagging and building'
+    Invoke-ReleaseWorkflow
+}
+
+# With no release PR, step 1 itself publishes a release PR that was merged earlier.
+$tag = Get-LatestTag
+if ($tag -eq $tagBefore) {
+    Write-Host "No new release: nothing to release since $tagBefore."
+    return
+}
+$release = Get-GhJson release view $tag --json 'url,assets'
+Write-Host "Released ${tag}: $($release.url)"
+$release.assets | ForEach-Object { Write-Host "  $($_.name)" }
