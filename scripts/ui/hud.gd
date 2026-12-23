@@ -1666,13 +1666,13 @@ func _draw_status_tags(cam: Camera3D, world: World) -> void:
 	for b: Building in world.buildings.values():
 		if should_suppress_status_tag(b):
 			continue
+		var h := world.terrain_view.height_at_px(b.global_position) + STATUS_TAG_M
+		var at := cam.unproject_position(Space.to_3d(b.global_position, h))
+		if not screen.has_point(at):
+			continue
 		var why := b.link_text()
 		if why == "":
 			why = b.status_text()
 		if why == "":
-			continue
-		var h := world.terrain_view.height_at_px(b.global_position) + STATUS_TAG_M
-		var at := cam.unproject_position(Space.to_3d(b.global_position, h))
-		if not screen.has_point(at):
 			continue
 		_queue_tag(why, at, Color(1.0, 0.75, 0.35))

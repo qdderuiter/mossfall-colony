@@ -1035,6 +1035,8 @@ func _update_steam(dt: float) -> void:
 	_ensure_steam_pool()
 	var used := 0
 	for b: Building in _steams.keys():
+		if used >= STEAM_POOL_MAX:  # nothing left to draw the other machines' puffs with
+			break
 		if not is_instance_valid(b) or not _buildings.has(b):
 			_steams.erase(b)
 			continue

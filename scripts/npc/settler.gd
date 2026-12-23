@@ -229,7 +229,7 @@ func cell_beside(b: Building) -> Vector2i:
 	var best_d := INF
 	var here := world.cell_of(global_position)
 	for c in _ring(b):
-		if colony.is_open(c) and Vector2(c - here).length() < best_d:
+		if Vector2(c - here).length() < best_d and colony.is_open(c):  # the cheap test first
 			best_d = Vector2(c - here).length()
 			best = c
 	return best
