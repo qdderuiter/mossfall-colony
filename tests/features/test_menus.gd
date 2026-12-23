@@ -271,8 +271,8 @@ func _test_menus() -> void:
 	check(gameplay_tab.visible and "ADJACENT HAND-OFF" in gp_cbs and "CHATTER" in gp_cbs and "SEASONS" in gp_cbs
 		and "SHOW FPS (F3)" in gp_cbs and "ALWAYS SHOW NAMES" in gp_cbs and "FLOATING NUMBERS" in gp_cbs and "MACHINE LAMPS" in gp_cbs
 		and "DRILL DEPOSIT NAME" in gp_cbs and "DRILL DEPOSIT ICON" in gp_cbs and "FOOTPRINTS" in gp_cbs and "MINING CAMERA NUDGE" in gp_cbs
-		and gp_cbs.size() == 11 + Alerts.ALERTS.size(),
-		"GAMEPLAY tab has ADJACENT HAND-OFF, CHATTER, SEASONS, the 4 moved toggles, drill deposit toggles, FOOTPRINTS, MINING CAMERA NUDGE, and alert filters")
+		and "CONFIRM BEFORE REMOVING" in gp_cbs and gp_cbs.size() == 12 + Alerts.ALERTS.size(),
+		"GAMEPLAY tab has ADJACENT HAND-OFF, CONFIRM BEFORE REMOVING, CHATTER, SEASONS, the 4 moved toggles, drill deposit toggles, FOOTPRINTS, MINING CAMERA NUDGE, and alert filters")
 	# Verify toggling each moved control in GAMEPLAY updates GameSettings directly (#569 AC1)
 	var saved_moved := {
 		"show_fps": GameSettings.show_fps, "always_names": GameSettings.always_names,
