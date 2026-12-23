@@ -212,6 +212,11 @@ never poor. The name tag, zone tag and building card show it. Saves from before 
 About 1 in 20 rocks and ores is a **sparkling vein**, also fixed by the world seed: every hit by hand drops 2
 items instead of 1. A drill on it gets no bonus.
 
+**Points of interest:** 6 to 10 sites lie at least 40 cells from the crash pod: wrecked pods, old survey stations,
+ruin rings and glowing grottos, fixed by the world seed. Come within 12 cells and the site appears on the minimap and
+world map (violet square, grey once searched). Face it and press use once for a rare reward and a story fragment:
+2 circuits, a focus lens, an azure crystal or 8 crystal. Nothing there is hostile, and nothing can be built on a site.
+
 **Drill tiers:** face a drill and press Q. **Mk2** (2 circuits, 1 frame) mines 50% faster and draws 4
 power; **Mk3** (4 circuits, 2 frames, 1 power cell) mines twice as fast as a Drill and draws 6. The
 upgrade keeps the stored ore, takes parts from you and then storage, and removing the drill

@@ -50,7 +50,7 @@ func fell(cell: Vector2i) -> void:
 func can_plant(cell: Vector2i) -> bool:
 	return world.gen.in_bounds(cell) and world.gen.region_at(cell) in PLANT_REGIONS and not world.gen.is_water(cell) \
 		and not saplings.has(cell) and not world.gen.deposits.has(cell) and world.building_at(cell) == null \
-		and not world.forage.plants.has(cell)
+		and not world.forage.plants.has(cell) and not world.poi.spots.has(cell)
 
 
 func plant(cell: Vector2i) -> void:
