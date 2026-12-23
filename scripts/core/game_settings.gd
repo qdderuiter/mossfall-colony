@@ -170,6 +170,7 @@ static var auto_pause_goal := false  # pause once when a colony goal completes
 static var auto_pause_alert := false  # pause once when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
 static var seasons := true  # four seasons of 8 days (see Seasons); off keeps the lush look all year
+static var confirm_remove := true  # ask before the remove key deletes a structure
 static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
 static var copied_layout: Array = []  # the one copy slot (see Blueprint), saved so it survives a restart
 static var camera_zoom := 1.25:
@@ -458,6 +459,7 @@ static func load_and_apply() -> void:
 		auto_pause_alert = bool(cfg.get_value("auto_pause", "alert", auto_pause_alert))
 		adjacent_handoff = bool(cfg.get_value("game", "adjacent_handoff", adjacent_handoff))
 		seasons = bool(cfg.get_value("game", "seasons", seasons))
+		confirm_remove = bool(cfg.get_value("game", "confirm_remove", confirm_remove))
 		buildings_placed = int(cfg.get_value("game", "buildings_placed", buildings_placed))
 		var layout: Variant = cfg.get_value("game", "copied_layout", copied_layout)
 		if layout is Array:
@@ -569,6 +571,7 @@ static func save() -> void:
 	cfg.set_value("auto_pause", "alert", auto_pause_alert)
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
 	cfg.set_value("game", "seasons", seasons)
+	cfg.set_value("game", "confirm_remove", confirm_remove)
 	cfg.set_value("game", "buildings_placed", buildings_placed)
 	cfg.set_value("game", "copied_layout", copied_layout)
 	cfg.set_value("camera", "zoom", camera_zoom)
@@ -678,6 +681,7 @@ static func reset_defaults() -> void:
 	auto_pause_alert = false
 	adjacent_handoff = true
 	seasons = true
+	confirm_remove = true
 	apply_graphics_preset(DEFAULT_PRESET, false, false)
 	InputSetup.reset_key_bindings()
 	apply()

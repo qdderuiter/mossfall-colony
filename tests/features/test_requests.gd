@@ -434,6 +434,7 @@ func _test_other_keys(main: Node, field: Vector2i) -> void:
 	await expect.call("undo paint", func() -> bool: return crate.paint_color == "")
 	await _tap("p1_cancel")
 	await _tap("p1_demolish")
+	await _tap("p1_use")  # the client answers "Are you sure?" before it sends the request (#743)
 	await expect.call("demolish", func() -> bool: return world.building_at(at) == null)
 	await _tap("p1_undo")
 	await expect.call("undo", func() -> bool: return _crate_at(world, at) != null and _crate_at(world, at).storage.count("wood") == 5)

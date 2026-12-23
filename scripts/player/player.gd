@@ -101,6 +101,8 @@ var cable_from := NO_CELL  # the structure the cable being laid starts at, NO_CE
 var _route: CableRoute  # the route to the cursor, planned again when _route_key changes
 var _route_key := []
 var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
+var removal_cell := NO_CELL  # the cell whose removal waits for an answer, NO_CELL when nothing is asked
+var _removal_target := ""  # what stood there when asked, so an answer never removes something else
 
 
 func _ready() -> void:
@@ -243,6 +245,9 @@ func _physics_process(delta: float) -> void:
 			_walk_ahead(false, delta)  # comes to a stop as it will on the host
 		else:
 			velocity = Vector2.ZERO
+		return
+	if removal_cell != NO_CELL:  # the question has the keys; the run goes on
+		_process_removal(delta)
 		return
 	var click_target := _aim_click_mining()
 	if injected and controls_index() == 1:
@@ -1175,7 +1180,9 @@ func _process_normal(delta: float) -> void:
 		_start_cast()
 		return
 	if _input_frame.pressed.has("demolish"):
-		demolish_at(target_cell)
+		request_removal(target_cell)
+		if removal_cell != NO_CELL:
+			return
 	if world and world.building_at(target_cell) != null:
 		mine_progress = 0.0
 		use_building(world.building_at(target_cell), _input_frame.pressed, _input_frame.shift)
@@ -1204,7 +1211,9 @@ func _press_on_host() -> void:
 	if _input_frame.pressed.has("quick_stack"):
 		quick_stack()
 	if _input_frame.pressed.has("demolish"):
-		demolish_at(target_cell)
+		request_removal(target_cell)
+		if removal_cell != NO_CELL:
+			return
 	var keys := PRESS_KEYS.filter(_input_frame.pressed.has)
 	if keys.is_empty():
 		return
@@ -1340,7 +1349,9 @@ func _process_placing(delta: float) -> void:
 	if _input_frame.pressed.has("rotate"):
 		rotate_placing()
 	if _input_frame.pressed.has("demolish"):
-		demolish_at(cursor_cell)
+		request_removal(cursor_cell)
+		if removal_cell != NO_CELL:
+			return
 	var held := _input_frame.held.has("use") or _input_frame.mouse_left
 	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
 		place_here()
@@ -1501,6 +1512,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_sleeping():  # only moving or cancelling does anything, and _physics_process handles that
 		return
 	var event_frame := PlayerInput.capture_event(self, _prefix(), event)
+	if removal_cell != NO_CELL and event is InputEventMouse:  # clicks on the world wait for the answer
+		if event_frame.mouse_right_pressed:
+			cancel_removal()
+		return
 	if owns_screen and not GameSession.menu_open and not GameSession.typing:
 		# Esc is p1_cancel, also on a joined screen whose own colonist is player 2.
 		var cancelled := event_frame.pressed.has("cancel") or event.is_action_pressed("p1_cancel")
@@ -1565,6 +1580,64 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event_frame.mouse_left_released:
 		cursor_cell = pick_cursor(event_frame.cursor_cell)
 		_end_stroke()  # the next click starts a new undo step
+
+
+## A player's remove key: asks first when GameSettings.confirm_remove is on, else removes at once. A co-op client asks
+## here too, so nothing is sent to the host before the answer.
+func request_removal(cell: Vector2i) -> void:
+	var target := _removal_target_at(cell)
+	var b := world.building_at(cell)
+	if target == "" or not GameSettings.confirm_remove or (b != null and Buildings.is_fixed(b.id)):
+		demolish_at(cell)  # nothing to lose: demolish_at does nothing, or says the building stays
+		return
+	_end_stroke()
+	removal_cell = cell
+	_removal_target = target
+	mine_progress = 0.0
+
+
+## "" when there is nothing to remove on `cell`, else text that changes when something else stands there.
+func _removal_target_at(cell: Vector2i) -> String:
+	var b := world.building_at(cell)
+	if b != null:
+		return "%s@%s" % [b.id, b.cell]
+	return Forestry.SAPLING_ITEM if world.forestry.saplings.has(cell) else ""
+
+
+## The name of the structure the question is about.
+func removal_name() -> String:
+	var b := world.building_at(removal_cell)
+	return b.display_name() if b != null else Items.item_name(Forestry.SAPLING_ITEM)
+
+
+func confirm_removal() -> void:
+	if removal_cell == NO_CELL:
+		return
+	var cell := removal_cell
+	var unchanged := _removal_target_at(cell) == _removal_target
+	removal_cell = NO_CELL
+	if unchanged:
+		demolish_at(cell)
+
+
+func cancel_removal() -> void:
+	removal_cell = NO_CELL
+
+
+## One frame with the question up: use confirms; cancel, build or remove again keeps the structure. The colonist
+## stands still.
+func _process_removal(delta: float) -> void:
+	if world.requests != null:
+		_walk_ahead(false, delta)
+	else:
+		velocity = Vector2.ZERO
+	var pressed := _input_frame.pressed
+	# An event popup takes Space and Enter for its OK button, which must not also delete.
+	if _removal_target_at(removal_cell) != _removal_target or GameClock.is_event_paused() \
+			or pressed.has("cancel") or pressed.has("build") or pressed.has("demolish"):
+		cancel_removal()
+	elif pressed.has("use"):
+		confirm_removal()
 
 
 ## Removes the building covering `cell` and refunds its cost to where it came from, as far as it fits
