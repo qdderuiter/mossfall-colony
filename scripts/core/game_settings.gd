@@ -14,7 +14,9 @@ const MIN_LINEAR_GAIN := 0.0001  # floor passed to linear_to_db to avoid -INF
 const CAMERA_ZOOM_MIN := 0.8
 const CAMERA_ZOOM_MAX := 2.4
 const PRESET_CUSTOM := "Custom"
-const DEFAULT_PRESET := "High"
+const PRESET_AUTO := "Auto"  # the preset that fits this PC (see HardwareTier and AutoQuality)
+const DEFAULT_PRESET := PRESET_AUTO
+const FALLBACK_PRESET := "High"  # the values before anything is loaded, and what a headless run counts as
 const GRAPHICS_PRESET_ORDER: Array[String] = ["Low", "Medium", "High", "Ultra"]
 const VOLUMETRIC_FOG_OFF := 0
 const VOLUMETRIC_FOG_WEATHER := 1
@@ -183,11 +185,12 @@ static var camera_nudge := true  # the view jumps slightly when a mining hit lan
 static var camera_screen_relative_move := true  # WASD follows camera yaw (false = world axes)
 
 static var graphics_preset: String = DEFAULT_PRESET
+static var auto_cap := ""  # the level Auto stepped down to on this GPU; empty while it never had to
 static var shadow_atlas_size: int = 4096
 static var shadow_filter_quality: int = RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
 static var shadow_mode: int = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-static var msaa_3d: int = int(GRAPHICS_PRESETS[DEFAULT_PRESET]["msaa_3d"])
-static var screen_space_aa: int = int(GRAPHICS_PRESETS[DEFAULT_PRESET]["screen_space_aa"])
+static var msaa_3d: int = int(GRAPHICS_PRESETS[FALLBACK_PRESET]["msaa_3d"])
+static var screen_space_aa: int = int(GRAPHICS_PRESETS[FALLBACK_PRESET]["screen_space_aa"])
 static var use_taa: bool = false
 static var render_scale: float = 1.0
 static var limit_resolution := true  # keep big screens fast (see effective_render_scale)
@@ -195,10 +198,10 @@ static var scaling_3d_mode: int = Viewport.SCALING_3D_MODE_BILINEAR
 static var anisotropic_filtering: int = Viewport.ANISOTROPY_8X
 static var ssao_enabled: bool = true
 static var ssao_quality: int = RenderingServer.ENV_SSAO_QUALITY_MEDIUM
-static var ssil_enabled: bool = bool(GRAPHICS_PRESETS[DEFAULT_PRESET]["ssil_enabled"])
+static var ssil_enabled: bool = bool(GRAPHICS_PRESETS[FALLBACK_PRESET]["ssil_enabled"])
 static var sdfgi_enabled: bool = false
 static var ssr_enabled: bool = false
-static var volumetric_fog_mode: int = int(GRAPHICS_PRESETS[DEFAULT_PRESET]["volumetric_fog_mode"])
+static var volumetric_fog_mode: int = int(GRAPHICS_PRESETS[FALLBACK_PRESET]["volumetric_fog_mode"])
 static var scatter_density: float = 1.0
 static var particle_density: float = 1.0
 static var fps_cap: int = 0
@@ -227,11 +230,33 @@ static func _notify_listeners() -> void:
 	_listeners = alive
 
 
-## Applies a named graphics preset (`Low`, `Medium`, `High`, `Ultra`) to all individual fields.
+## The named preset Auto stands for right now.
+static func auto_level() -> String:
+	var detected := FALLBACK_PRESET
+	if DisplayServer.get_name() != "headless":
+		detected = HardwareTier.recommend(HardwareTier.current_specs())
+	if auto_cap.is_empty():
+		return detected
+	var level := mini(GRAPHICS_PRESET_ORDER.find(detected), GRAPHICS_PRESET_ORDER.find(auto_cap))
+	return GRAPHICS_PRESET_ORDER[maxi(level, 0)]
+
+
+## Steps Auto down one level and remembers it. False when not on Auto or already on the lowest.
+static func lower_auto_quality() -> bool:
+	var level := GRAPHICS_PRESET_ORDER.find(auto_level())
+	if graphics_preset != PRESET_AUTO or level <= 0:
+		return false
+	auto_cap = GRAPHICS_PRESET_ORDER[level - 1]
+	apply_graphics_preset(PRESET_AUTO)
+	return true
+
+
+## Applies a graphics preset (`Auto`, `Low`, `Medium`, `High`, `Ultra`) to all individual fields.
 static func apply_graphics_preset(preset_name: String, should_apply := true, should_save := true) -> void:
-	if not GRAPHICS_PRESETS.has(preset_name):
+	var level := auto_level() if preset_name == PRESET_AUTO else preset_name
+	if not GRAPHICS_PRESETS.has(level):
 		return
-	var preset: Dictionary = GRAPHICS_PRESETS[preset_name]
+	var preset: Dictionary = GRAPHICS_PRESETS[level]
 	shadow_atlas_size = int(preset["shadow_atlas_size"])
 	shadow_filter_quality = int(preset["shadow_filter_quality"])
 	shadow_mode = int(preset["shadow_mode"])
@@ -472,6 +497,11 @@ static func load_and_apply() -> void:
 		camera_nudge = bool(cfg.get_value("camera", "nudge", camera_nudge))
 		camera_screen_relative_move = bool(cfg.get_value("camera", "screen_relative_move", camera_screen_relative_move))
 		graphics_preset = String(cfg.get_value("graphics", "preset", graphics_preset))
+		# "High" was the default before Auto existed, so a file from then holding it is not a choice
+		if graphics_preset == FALLBACK_PRESET and not cfg.has_section_key("graphics", "auto_gpu"):
+			graphics_preset = PRESET_AUTO
+		var same_gpu := str(cfg.get_value("graphics", "auto_gpu", "")) == RenderingServer.get_video_adapter_name()
+		auto_cap = str(cfg.get_value("graphics", "auto_cap", "")) if same_gpu else ""
 		shadow_atlas_size = maxi(256, int(cfg.get_value("graphics", "shadow_atlas_size", shadow_atlas_size)))
 		shadow_filter_quality = int(cfg.get_value("graphics", "shadow_filter_quality", shadow_filter_quality))
 		shadow_mode = int(cfg.get_value("graphics", "shadow_mode", shadow_mode))
@@ -491,9 +521,9 @@ static func load_and_apply() -> void:
 		scatter_density = clampf(float(cfg.get_value("graphics", "scatter_density", scatter_density)), DENSITY_MIN, DENSITY_MAX)
 		particle_density = clampf(float(cfg.get_value("graphics", "particle_density", particle_density)), DENSITY_MIN, DENSITY_MAX)
 		fps_cap = maxi(0, int(cfg.get_value("graphics", "fps_cap", fps_cap)))
-		# a named preset means today's values for it, not the ones saved when it was picked
-		apply_graphics_preset(graphics_preset, false, false)
 		_load_key_bindings(cfg)
+	# a named preset means today's values for it, not the ones saved when it was picked
+	apply_graphics_preset(graphics_preset, false, false)
 	apply()
 
 
@@ -585,6 +615,8 @@ static func save() -> void:
 	cfg.set_value("camera", "nudge", camera_nudge)
 	cfg.set_value("camera", "screen_relative_move", camera_screen_relative_move)
 	cfg.set_value("graphics", "preset", graphics_preset)
+	cfg.set_value("graphics", "auto_gpu", RenderingServer.get_video_adapter_name())
+	cfg.set_value("graphics", "auto_cap", auto_cap)
 	cfg.set_value("graphics", "shadow_atlas_size", shadow_atlas_size)
 	cfg.set_value("graphics", "shadow_filter_quality", shadow_filter_quality)
 	cfg.set_value("graphics", "shadow_mode", shadow_mode)
@@ -689,6 +721,7 @@ static func reset_defaults() -> void:
 	adjacent_handoff = true
 	seasons = true
 	confirm_remove = true
+	auto_cap = ""
 	apply_graphics_preset(DEFAULT_PRESET, false, false)
 	InputSetup.reset_key_bindings()
 	apply()

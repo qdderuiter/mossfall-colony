@@ -86,12 +86,15 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	video_scroll.add_child(video_margin)
 	video_page.add_child(video_scroll)
 
+	video_content.add_child(MenuTheme.label("GRAPHICS QUALITY", 14, MenuTheme.DIM, 3))
+	ctrl._build_preset_controls(video_content)
+	video_content.add_child(MenuTheme.label("DISPLAY", 14, MenuTheme.DIM, 3))
+
 	var fs_cb := _toggle("FULLSCREEN", GameSettings.fullscreen, func(on: bool): GameSettings.fullscreen = on)
 	ctrl.bind_desc(fs_cb, "Switches between borderless fullscreen and windowed display.")
 	var vs_cb := _toggle("V-SYNC", GameSettings.vsync, func(on: bool): GameSettings.vsync = on)
 	ctrl.bind_desc(vs_cb, "Synchronises frames with monitor refresh rate to prevent tearing.")
-	for c: Control in [fs_cb, vs_cb]:
-		video_content.add_child(c)
+	video_content.add_child(fs_cb)
 
 	var res_items: Array[Dictionary] = []
 	for res: Vector2i in GameSettings.RESOLUTIONS:
@@ -99,11 +102,10 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	ctrl._add_option_row(video_content, "RESOLUTION", "ResolutionOption", res_items, GameSettings.resolution,
 		func(val: Variant) -> void:
 			GameSettings.resolution = val as Vector2i
-			GameSettings.graphics_preset = GameSettings.PRESET_CUSTOM
 			GameSettings.apply()
-			GameSettings.save()
-			ctrl._sync_graphics_ui(),
+			GameSettings.save(),
 		"Sets the windowed display resolution (applied when Fullscreen is off).")
+	video_content.add_child(vs_cb)
 
 	var ui_scale_slider := ctrl._add_scale_slider(video_content, "UI SCALE", "UiScaleSlider",
 		GameSettings.UI_SCALE_MIN, GameSettings.UI_SCALE_MAX, GameSettings.UI_SCALE_STEP,
@@ -115,20 +117,33 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 		"Scales the HUD, menus and build dock from 80% to 150% in 10% steps.")
 	ui_scale_slider.set_meta("is_ui_scale", true)
 
+	var advanced := VBoxContainer.new()
+	advanced.name = "AdvancedOptions"
+	advanced.add_theme_constant_override("separation", ROW_GAP)
+	advanced.visible = GameSettings.graphics_preset == GameSettings.PRESET_CUSTOM
+	var advanced_cb := CheckButton.new()
+	advanced_cb.name = "AdvancedToggle"
+	advanced_cb.text = "MORE OPTIONS"
+	advanced_cb.button_pressed = advanced.visible
+	advanced_cb.add_theme_font_size_override("font_size", 15)
+	advanced_cb.toggled.connect(func(on: bool): advanced.visible = on)
+	ctrl.bind_desc(advanced_cb, "A few extra tweaks. Changing a graphics one switches the preset to Custom.")
+	video_content.add_child(advanced_cb)
+	video_content.add_child(advanced)
+	ctrl._build_graphics_controls(advanced)
+
 	var hint_size_items: Array[Dictionary] = [
 		{"label": "Small", "value": GameSettings.HINT_TEXT_SMALL},
 		{"label": "Normal", "value": GameSettings.HINT_TEXT_NORMAL},
 		{"label": "Large", "value": GameSettings.HINT_TEXT_LARGE},
 	]
-	ctrl._add_option_row(video_content, "HINT TEXT SIZE", "HintTextSizeOption", hint_size_items, GameSettings.hint_text_size,
+	ctrl._add_option_row(advanced, "HINT TEXT SIZE", "HintTextSizeOption", hint_size_items, GameSettings.hint_text_size,
 		func(val: Variant) -> void:
 			GameSettings.hint_text_size = String(val)
 			GameSettings.apply()
 			GameSettings.save(),
 		"Sets the HUD goal hint line text size: Small, Normal or Large.")
 
-	video_content.add_child(MenuTheme.label("GRAPHICS PRESET & QUALITY", 14, MenuTheme.DIM, 3))
-	ctrl._build_graphics_controls(video_content)
 	stack.add_child(video_page)
 	ctrl.tab_pages.append(video_page)
 
@@ -357,9 +372,9 @@ static func _toggle(text: String, value: bool, setter: Callable) -> CheckButton:
 	return cb
 
 
-func _build_graphics_controls(parent: Control) -> void:
-	# Preset selector
+func _build_preset_controls(parent: Control) -> void:
 	var preset_items: Array[Dictionary] = [
+		{"label": GameSettings.PRESET_AUTO, "value": GameSettings.PRESET_AUTO},
 		{"label": "Low", "value": "Low"},
 		{"label": "Medium", "value": "Medium"},
 		{"label": "High", "value": "High"},
@@ -368,66 +383,26 @@ func _build_graphics_controls(parent: Control) -> void:
 	]
 	_preset_option = _add_option_row(parent, "QUALITY PRESET", "GraphicsPresetOption", preset_items, GameSettings.graphics_preset, func(val: Variant):
 		var chosen := String(val)
+		if chosen == GameSettings.PRESET_AUTO:
+			GameSettings.auto_cap = ""  # picking Auto again gives the detected level a fresh try
 		if chosen == GameSettings.PRESET_CUSTOM:
 			GameSettings.graphics_preset = GameSettings.PRESET_CUSTOM
 			GameSettings.save()
 			return
 		GameSettings.apply_graphics_preset(chosen, true, true)
 		_sync_graphics_ui(),
-		"Selects a graphics preset (Low, Medium, High, Ultra). Changing any option switches to Custom.")
+		"Auto fits this PC and keeps headroom, stepping down if the game runs slow. Or pick Low to Ultra yourself.")
+	var summary := MenuTheme.label("", DESC_FONT, MenuTheme.DIM, 1)
+	summary.name = "PresetSummaryLabel"
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.custom_minimum_size.x = OPTION_LABEL_W
+	parent.add_child(summary)
+	_graphics_sync_callbacks.append(func():
+		summary.visible = GameSettings.graphics_preset == GameSettings.PRESET_AUTO
+		summary.text = "Running on %s for %s" % [GameSettings.auto_level(), RenderingServer.get_video_adapter_name()])
 
-	var shadow_sizes: Array[Dictionary] = [
-		{"label": "1024", "value": 1024},
-		{"label": "2048", "value": 2048},
-		{"label": "4096", "value": 4096},
-		{"label": "8192", "value": 8192},
-	]
-	_add_graphics_option(parent, "SHADOW ATLAS", "ShadowAtlasOption", shadow_sizes, "shadow_atlas_size",
-		func() -> Variant: return GameSettings.shadow_atlas_size,
-		"Directional shadow map resolution. Higher values sharpen shadows at extra GPU memory cost.")
 
-	var shadow_filters: Array[Dictionary] = [
-		{"label": "Soft Very Low", "value": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW},
-		{"label": "Soft Low", "value": RenderingServer.SHADOW_QUALITY_SOFT_LOW},
-		{"label": "Soft Medium", "value": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM},
-		{"label": "Soft High", "value": RenderingServer.SHADOW_QUALITY_SOFT_HIGH},
-	]
-	_add_graphics_option(parent, "SHADOW FILTER", "ShadowFilterOption", shadow_filters, "shadow_filter_quality",
-		func() -> Variant: return GameSettings.shadow_filter_quality,
-		"Controls directional shadow edge softness from crisp (Very Low) to velvety (High).")
-
-	var shadow_modes: Array[Dictionary] = [
-		{"label": "Orthogonal", "value": DirectionalLight3D.SHADOW_ORTHOGONAL},
-		{"label": "PSSM 2 Splits", "value": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS},
-		{"label": "PSSM 4 Splits", "value": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS},
-	]
-	_add_graphics_option(parent, "SHADOW SPLITS", "ShadowModeOption", shadow_modes, "shadow_mode",
-		func() -> Variant: return GameSettings.shadow_mode,
-		"Directional shadow cascade count. More splits reduce shimmer on close-up machines.")
-
-	var msaa_modes: Array[Dictionary] = [
-		{"label": "Off", "value": Viewport.MSAA_DISABLED},
-		{"label": "2x", "value": Viewport.MSAA_2X},
-		{"label": "4x", "value": Viewport.MSAA_4X},
-		{"label": "8x", "value": Viewport.MSAA_8X},
-	]
-	_add_graphics_option(parent, "MSAA 3D", "Msaa3DOption", msaa_modes, "msaa_3d",
-		func() -> Variant: return GameSettings.msaa_3d,
-		"Hardware multisample anti-aliasing for cleaner cables, foliage and silhouettes.")
-
-	var ssaa_modes: Array[Dictionary] = [
-		{"label": "Off", "value": Viewport.SCREEN_SPACE_AA_DISABLED},
-		{"label": "FXAA", "value": Viewport.SCREEN_SPACE_AA_FXAA},
-		{"label": "SMAA", "value": Viewport.SCREEN_SPACE_AA_SMAA},
-	]
-	_add_graphics_option(parent, "SCREEN-SPACE AA", "ScreenSpaceAAOption", ssaa_modes, "screen_space_aa",
-		func() -> Variant: return GameSettings.screen_space_aa,
-		"Post-process anti-aliasing that smooths specular and alpha-tested edges.")
-
-	_add_graphics_toggle(parent, "TAA (OPT-IN)", "TaaToggle", "use_taa",
-		func() -> bool: return GameSettings.use_taa,
-		"Temporal anti-aliasing. Kept off by default so edges stay crisp; opt-in under Custom.")
-
+func _build_graphics_controls(parent: Control) -> void:
 	_add_graphics_slider(parent, "RENDER SCALE", "RenderScaleSlider",
 		GameSettings.RENDER_SCALE_MIN, GameSettings.RENDER_SCALE_MAX, 0.05,
 		func() -> float: return GameSettings.render_scale,
@@ -440,71 +415,12 @@ func _build_graphics_controls(parent: Control) -> void:
 	bind_desc(limit_cb, "On screens larger than 2560x1440, draws the 3D view at a lower resolution and upscales it for much higher FPS. Menus stay sharp.")
 	parent.add_child(limit_cb)
 
-	var scaling_modes: Array[Dictionary] = [
-		{"label": "Bilinear", "value": Viewport.SCALING_3D_MODE_BILINEAR},
-		{"label": "FSR 2.2", "value": Viewport.SCALING_3D_MODE_FSR2},
-	]
-	_add_graphics_option(parent, "UPSCALING MODE", "ScalingModeOption", scaling_modes, "scaling_3d_mode",
-		func() -> Variant: return GameSettings.scaling_3d_mode,
-		"Filter used when Render Scale is below 100%: fast Bilinear or temporal FSR 2.2.")
-
-	var aniso_modes: Array[Dictionary] = [
-		{"label": "Off", "value": Viewport.ANISOTROPY_DISABLED},
-		{"label": "2x", "value": Viewport.ANISOTROPY_2X},
-		{"label": "4x", "value": Viewport.ANISOTROPY_4X},
-		{"label": "8x", "value": Viewport.ANISOTROPY_8X},
-		{"label": "16x", "value": Viewport.ANISOTROPY_16X},
-	]
-	_add_graphics_option(parent, "ANISOTROPIC FILTER", "AnisoOption", aniso_modes, "anisotropic_filtering",
-		func() -> Variant: return GameSettings.anisotropic_filtering,
-		"Sharpens terrain and meadow textures viewed at shallow angles.")
-
-	_add_graphics_toggle(parent, "SSAO", "SsaoToggle", "ssao_enabled",
-		func() -> bool: return GameSettings.ssao_enabled,
-		"Screen-space ambient occlusion adds soft contact shadows under machines, silos and rocks.")
-
-	var ssao_qualities: Array[Dictionary] = [
-		{"label": "Medium", "value": RenderingServer.ENV_SSAO_QUALITY_MEDIUM},
-		{"label": "High", "value": RenderingServer.ENV_SSAO_QUALITY_HIGH},
-	]
-	_add_graphics_option(parent, "SSAO QUALITY", "SsaoQualityOption", ssao_qualities, "ssao_quality",
-		func() -> Variant: return GameSettings.ssao_quality,
-		"Quality of SSAO contact grounding (Medium on High preset, High on Ultra).")
-
-	_add_graphics_toggle(parent, "SSIL", "SsilToggle", "ssil_enabled",
-		func() -> bool: return GameSettings.ssil_enabled,
-		"Screen-space indirect lighting adds soft colour bounce from glowing smelters and foliage.")
-
-	_add_graphics_toggle(parent, "SDFGI (HIGH GPU COST)", "SdfgiToggle", "sdfgi_enabled",
-		func() -> bool: return GameSettings.sdfgi_enabled,
-		"Real-time signed-distance-field global illumination (closest native RT-like GI; high GPU cost).")
-
-	_add_graphics_toggle(parent, "SSR REFLECTIONS", "SsrToggle", "ssr_enabled",
-		func() -> bool: return GameSettings.ssr_enabled,
-		"Screen-space reflections on water and brushed-metal surfaces.")
-
-	var fog_modes: Array[Dictionary] = [
-		{"label": "Off", "value": GameSettings.VOLUMETRIC_FOG_OFF},
-		{"label": "Weather Only", "value": GameSettings.VOLUMETRIC_FOG_WEATHER},
-		{"label": "On", "value": GameSettings.VOLUMETRIC_FOG_ON},
-	]
-	_add_graphics_option(parent, "VOLUMETRIC FOG", "VolumetricFogOption", fog_modes, "volumetric_fog_mode",
-		func() -> Variant: return GameSettings.volumetric_fog_mode,
-		"Atmospheric depth fog during rain/dusk/storms (Weather Only) or always on.")
-
-	_add_graphics_slider(parent, "SCATTER DENSITY", "ScatterDensitySlider",
+	_add_graphics_slider(parent, "PLANT DENSITY", "ScatterDensitySlider",
 		GameSettings.DENSITY_MIN, GameSettings.DENSITY_MAX, 0.1,
 		func() -> float: return GameSettings.scatter_density,
 		func(v: float) -> String: return "%d%%" % roundi(v * 100.0),
 		"scatter_density",
 		"Density of meadow grass, flowers and highland flora (rebuilds live).")
-
-	_add_graphics_slider(parent, "PARTICLE DENSITY", "ParticleDensitySlider",
-		GameSettings.DENSITY_MIN, GameSettings.DENSITY_MAX, 0.1,
-		func() -> float: return GameSettings.particle_density,
-		func(v: float) -> String: return "%d%%" % roundi(v * 100.0),
-		"particle_density",
-		"Density of rain streaks, impact dust and particle effects.")
 
 	var fps_caps: Array[Dictionary] = [
 		{"label": "Unlimited", "value": 0},
@@ -588,27 +504,6 @@ func _add_graphics_option(parent: Control, label_text: String, node_name: String
 		_sync_graphics_ui(), desc)
 	_graphics_sync_callbacks.append(func(): _select_option_by_meta(opt, getter.call()))
 	return opt
-
-
-func _add_graphics_toggle(parent: Control, label_text: String, node_name: String, key: String, getter: Callable, desc: String) -> CheckButton:
-	var cb := CheckButton.new()
-	cb.name = node_name
-	cb.text = label_text
-	cb.button_pressed = bool(getter.call())
-	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cb.clip_text = true
-	cb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	cb.tooltip_text = label_text
-	cb.add_theme_font_size_override("font_size", 15)
-	cb.toggled.connect(func(on: bool):
-		if _syncing_graphics:
-			return
-		GameSettings.set_graphics_option(key, on, true, true)
-		_sync_graphics_ui())
-	bind_desc(cb, desc)
-	parent.add_child(cb)
-	_graphics_sync_callbacks.append(func(): cb.button_pressed = bool(getter.call()))
-	return cb
 
 
 func _add_scale_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, current: float, on_change: Callable, desc: String) -> HSlider:
