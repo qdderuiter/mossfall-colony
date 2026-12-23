@@ -737,8 +737,10 @@ func _build_palm_chunk(chunk: Vector2i) -> void:
 
 
 func _store_palms(chunk: Vector2i, palms: Dictionary) -> void:
-	_palm_data[chunk] = palms.groups
 	_palm_items[chunk] = palms.items
+	if _palm_data.get(chunk) == palms.groups:
+		return  # most building changes move no palm: keep the MultiMeshes
+	_palm_data[chunk] = palms.groups
 	_palm_dirty[_batch_of(chunk, PALM_BATCH)] = true
 
 
