@@ -128,6 +128,8 @@ var _fade_elapsed := CROSSFADE_SECONDS
 var _water_swell_time := 0.0
 var _timer := 0.0
 var _last_paused := false
+var _water_cell := Vector2i.MAX  # the cell `_water_share` was counted round
+var _water_share := 0.0
 
 
 func _ready() -> void:
@@ -275,23 +277,30 @@ func _look_around() -> void:
 		zoom = cam.zoom
 	var cell := world.cell_of(focus)
 	var region := world.gen.region_at(cell)
-	var water_cells := 0
-	for dy in range(-WATER_RADIUS, WATER_RADIUS + 1):
-		for dx in range(-WATER_RADIUS, WATER_RADIUS + 1):
-			if world.is_water(cell + Vector2i(dx, dy)):
-				water_cells += 1
-	var water_share := clampf(float(water_cells) / WATER_FULL_CELLS, 0.0, 1.0)
+	if cell != _water_cell:  # water never moves, so standing still needs no new count
+		_water_cell = cell
+		_water_share = _water_share_round(cell)
 	var hour := GameClock.time_of_day() * HOURS_PER_DAY
 	var next := layer_gains(
 		hour,
 		region,
-		water_share,
+		_water_share,
 		Weather.storm_now(),
 		zoom,
 		is_game_paused(),
 		Weather.wind_now()
 	)
 	set_target_gains(next)
+
+
+## Share 0..1 of the water layer that the water cells within WATER_RADIUS of `cell` are worth.
+func _water_share_round(cell: Vector2i) -> float:
+	var water_cells := 0
+	for dy in range(-WATER_RADIUS, WATER_RADIUS + 1):
+		for dx in range(-WATER_RADIUS, WATER_RADIUS + 1):
+			if world.is_water(cell + Vector2i(dx, dy)):
+				water_cells += 1
+	return clampf(float(water_cells) / WATER_FULL_CELLS, 0.0, 1.0)
 
 
 func _resolve_camera() -> CameraRig:
