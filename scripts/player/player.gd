@@ -78,6 +78,8 @@ var board_open := false  # the colony log panel shows the bulletin board instead
 var board_index := 0  # the task picked on the board
 var mailbox_open := false  # the paper postcard reader is open (player 1 only)
 var mailbox_index := 0  # index into world.letters.delivered
+var trade_open := false  # the trade ship's offers are up (blocks movement)
+var trade_index := 0  # the highlighted offer
 var fishing := Fishing.new()
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
@@ -271,6 +273,9 @@ func _physics_process(delta: float) -> void:
 		if mailbox_open:
 			close_mailbox()
 			return
+		if trade_open:
+			close_trade()
+			return
 		if log_open:
 			close_board()
 			return
@@ -309,11 +314,13 @@ func _physics_process(delta: float) -> void:
 		mine_progress = 0.0
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
-	var blocked := panel_open or log_open or mailbox_open
+	var blocked := panel_open or log_open or mailbox_open or trade_open
 	if mailbox_open:  # checked before use can open it, so the opening press does not also claim
 		_process_mailbox()
 	elif board_open:  # checked before use can open it, so the opening press does not also claim
 		_process_board()
+	elif trade_open:  # likewise, so the opening press does not also trade
+		_process_trade()
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
 		dir = _input_frame.direction
@@ -375,6 +382,8 @@ func _process_in_place(delta: float) -> bool:
 		_process_mailbox()
 	elif board_open:
 		_process_board()
+	elif trade_open:
+		_process_trade()
 	elif not log_open:
 		_process_build_input(delta)
 		return true
@@ -787,6 +796,41 @@ func _process_mailbox() -> void:
 		claim_letter_gift(world.letters.delivered[clampi(mailbox_index, 0, n - 1)])
 	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
 		close_mailbox()
+
+
+func open_trade() -> void:
+	if _show_on_client(Requests.View.TRADE):
+		return
+	log_open = false
+	board_open = false
+	mailbox_open = false
+	trade_open = true
+	trade_index = 0
+	mine_progress = 0.0
+
+
+func close_trade() -> void:
+	trade_open = false
+
+
+func accept_offer(index: int) -> void:
+	if not _ask_host(Requests.Act.TRADE, [index]):
+		message.emit(world.trade.accept(index, inventory))
+
+
+func _process_trade() -> void:
+	if not world.trade.is_visiting():
+		close_trade()
+		return
+	var n := world.trade.offers().size()
+	if _input_frame.pressed.has("down") or _input_frame.pressed.has("right"):
+		trade_index = posmod(trade_index + 1, n)
+	elif _input_frame.pressed.has("up") or _input_frame.pressed.has("left"):
+		trade_index = posmod(trade_index - 1, n)
+	elif _input_frame.pressed.has("use"):
+		accept_offer(trade_index)
+	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
+		close_trade()
 
 
 func claim_letter_gift(id: String) -> void:
@@ -1526,6 +1570,7 @@ func _toggle_log() -> void:
 	log_open = not log_open
 	board_open = false
 	mailbox_open = false
+	trade_open = false
 	mine_progress = 0.0
 
 
@@ -1551,6 +1596,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			close_mailbox()
 			get_viewport().set_input_as_handled()
 			return
+		if trade_open and cancelled:
+			close_trade()
+			get_viewport().set_input_as_handled()
+			return
 		if log_open and cancelled:
 			close_board()
 			get_viewport().set_input_as_handled()
@@ -1567,7 +1616,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if controls_index() == 1:
 		if event is InputEventMouseMotion:
 			_pointer_at = event.position
-		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or mailbox_open
+		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or mailbox_open or trade_open
 		if event is InputEventMouse and not busy and _process_layout_mouse(event_frame):
 			get_viewport().set_input_as_handled()
 			return

@@ -26,7 +26,13 @@ func _load_fields(d: Dictionary) -> void:
 	charge = float(d.get("charge", 0.0))
 	signal_sent = bool(d.get("signal_sent", false))
 	if signal_sent and world != null:
-		world.colony.signal_sent = true
+		_announce_signal()
+
+
+## The colony knows the signal is out, which also unlocks the trade pad.
+func _announce_signal() -> void:
+	world.colony.signal_sent = true
+	world.note_item(Buildings.SIGNAL_SENT)
 
 
 func charge_seconds() -> float:
@@ -77,7 +83,7 @@ func _tick(dt: float) -> void:
 	if charge >= charge_seconds():
 		charge = charge_seconds()
 		signal_sent = true
-		world.colony.signal_sent = true
+		_announce_signal()
 		world.goal_event.emit("signal_sent", 1)
 
 

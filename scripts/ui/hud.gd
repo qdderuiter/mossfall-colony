@@ -100,6 +100,7 @@ var _speed_label: Label
 var _speed_pulse_t := 0.0
 var colony_log: ColonyLog
 var mailbox_dialog: MailboxDialog
+var trade_dialog: TradeDialog
 var settler_card: SettlerCard
 var name_dialog: NameDialog
 var work_panel: WorkPanel
@@ -566,6 +567,12 @@ func set_goals(tracker: GoalTracker) -> void:
 	mailbox_dialog.name = "MailboxDialog"
 	mailbox_dialog.setup(players[0], tracker.world)
 	add_child(mailbox_dialog)
+	trade_dialog = TradeDialog.new()
+	trade_dialog.name = "TradeDialog"
+	trade_dialog.players = players
+	trade_dialog.world = tracker.world
+	trade_dialog.icons = icons
+	add_child(trade_dialog)
 	deposit_list.colony_log = colony_log
 	if pinned_panel != null:
 		pinned_panel.colony_log = colony_log

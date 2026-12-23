@@ -8,8 +8,8 @@ extends Node
 
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
-	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME }  # what the host has a client open for its player
+	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE }
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -55,6 +55,7 @@ var _handlers := {
 	Act.DRAG_STACK: [_drag_stack, [TYPE_INT, TYPE_STRING, TYPE_INT]],
 	Act.NAME_BUILDING: [_name_building, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.PASTE: [_paste, [TYPE_ARRAY, TYPE_VECTOR2I]],
+	Act.TRADE: [_trade, [TYPE_INT]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -167,6 +168,8 @@ func opened(view: int, cell: Vector2i) -> void:
 		player.open_board()
 	elif view == View.MAILBOX:
 		player.open_mailbox()
+	elif view == View.TRADE:
+		player.open_trade()
 	elif view == View.RECIPES:
 		var machine := player.world.building_at(cell) as Machine
 		if machine != null:
@@ -477,6 +480,13 @@ func _toggle_crystal(player: Player, cell: Vector2i) -> void:
 	var machine := _building_in_reach(player, cell) as Machine
 	if machine != null:
 		player.toggle_crystal(machine)
+
+
+## `index`: which of today's offers. The host checks the reach, the visit and the bag.
+func _trade(player: Player, index: int) -> void:
+	var pad := player.world.trade.pad()
+	if pad != null and _building_in_reach(player, pad.cell) != null:
+		player.message.emit(player.world.trade.accept(index, player.inventory))
 
 
 func _read_letter(player: Player, id: String) -> void:

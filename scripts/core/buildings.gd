@@ -24,10 +24,11 @@ const MENU_ORDER: Array[String] = [
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
-	"bonfire", "beacon", "sign_post", "signal_spire",
+	"bonfire", "beacon", "sign_post", "signal_spire", "trade_pad",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
 ]
 const DEFAULT_PLACE := "land"
+const SIGNAL_SENT := "signal_sent"  # an unlock the Signal spire notes like a seen item
 const CABLE := "cable"  # laid as a route between two structures (see CableRoute), one per cell
 const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that still join
 const POLE_REACH := 3  # cells from a pole to a building it powers
@@ -475,6 +476,18 @@ const DEFS := {
 		"color": Color(0.85, 0.72, 0.40),
 		"info": "The goal. Deliver frames, circuits, hull panels, power cells, lenses and isotope pellets, then it charges for 2 days and sends the signal. Only one.",
 	},
+	"trade_pad": {
+		"category": "base",
+		"name": "Trade pad",
+		"cost": {"frame": 4, "hull_panel": 6, "circuit": 4},
+		"size": Vector2i(4, 4),
+		"script": "res://scripts/buildings/trade_pad.gd",
+		"model": "res://assets/models/buildings/trade_pad.glb",
+		"unique": true,
+		"unlock": {"item": SIGNAL_SENT},
+		"color": Color(0.55, 0.62, 0.70),
+		"info": "A trade ship lands every 2 days for half a day. Use to see its offers. Only one.",
+	},
 	"rover": {
 		"category": "gather",
 		"name": "Rover",
@@ -783,6 +796,8 @@ func is_listed(id: String, seen: Dictionary) -> bool:
 func unlock_hint(id: String, seen: Dictionary) -> String:
 	if is_unlocked(id, seen):
 		return ""
+	if _unseen_unlocks(id, seen) == [SIGNAL_SENT]:
+		return "Send the signal to unlock"
 	var names := _unseen_unlocks(id, seen).map(func(item: String) -> String: return Items.item_name(item))
 	return "Make %s to unlock" % " and ".join(PackedStringArray(names))
 
