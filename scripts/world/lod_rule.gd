@@ -9,9 +9,9 @@ const MODEL_EXT := ".glb"
 const ENTER_PX := "enter_px"  # at or below this projected height the far mesh is used
 const RESTORE_PX := "restore_px"  # at or above this the near mesh is back; in between the tier is kept (hysteresis)
 const MODELS := "models"
-## The "trees" row is reserved: jungle, golden and palm trees are billboard sprites on main (`StopgapViews._model_path_for`
-## returns "" for them, as the sprite sheets carry their look), so no tree reaches this rule yet. Their `*_lod.glb`
-## files exist; wiring them means switching trees from sprites to models, a visual change that is its own ticket.
+## Only palm deposits reach the "trees" row: jungle and golden trees are billboard sprites (`StopgapViews._model_path_for`
+## returns "" for them, as the sprite sheets carry their look). Their `*_lod.glb` files exist; wiring them means
+## switching those trees from sprites to models, a visual change that is its own ticket.
 const GROUPS := {
 	"trees": {MODELS: ["tree_jungle", "tree_golden", "tree_palm", "palm_tall", "palm_leaning"], ENTER_PX: 320.0, RESTORE_PX: 350.0},
 	"small_plants": {MODELS: ["palm_pup", "plant_0", "plant_1", "plant_2"], ENTER_PX: 90.0, RESTORE_PX: 105.0},

@@ -1,7 +1,7 @@
 class_name StopgapViews
 extends Node3D
 ## Temporary 3D stand-ins so the game is playable while the real views are ported (phases D to F):
-## deposits as lit glTF models, trees as upright sprites, buildings and colonists as their glTF models.
+## deposits and palms as lit glTF models, other trees as upright sprites, buildings and colonists as their glTF models.
 ## Everything here reads the 2D logic and never changes it. Deleted piece by piece.
 
 const EFFECT_MARGIN := 200.0  # px past the screen edge where a tall model can still show
@@ -30,6 +30,9 @@ const SIT_GROUND_ELBOW_PITCH_REL := -0.85  # forearms rest across knees, clear o
 const STOP_HOLD := 0.08  # seconds to carry the stride through a brief input gap
 const STOP_BLEND := 0.22  # seconds to transfer weight back to idle
 const MIN_CADENCE := 0.3  # keep the last step moving during the blend
+## Models of a harvestable palm, picked per cell: two of each full palm to one pup, so most read as trees.
+const PALM_VARIANTS: Array[String] = ["palm_tall", "palm_tall", "palm_leaning", "palm_leaning", "palm_pup"]
+const PALM_PUP_DEPOSIT_SCALE := 2.0  # the pup GLB is 0.38 m high: too small to read as a tree with wood in it
 const PICK_PREFIX := "pick_"
 const CARRY_SUFFIX := "_pick"  # the idle and walk clips with the pick in both hands
 const EMIT_PREFIX := "emit_"
@@ -141,13 +144,14 @@ const BANNER_METAL_COLOR := Color(0.58, 0.62, 0.66)
 
 var world: World
 var terrain: TerrainView
-var _props: Dictionary = {}  # Vector2i -> Sprite3D: deposits without a model (trees)
+var _props: Dictionary = {}  # Vector2i -> Sprite3D: deposits without a model (jungle and golden trees)
 var _models := {}  # Vector2i -> {path, xf}: deposits drawn as models, batched per chunk in _batches
 var _clumps := {}  # Vector2i -> {xf, mat}: grass clump beside a plains rock, batched per chunk too
 var _batches := {}  # Vector2i chunk -> Array of MultiMeshInstance3D (one per model path / clump material)
 var _batch_cells := {}  # Vector2i chunk -> {cell: true} for the cells in that chunk with a model or clump
 var _dirty_chunks := {}  # Vector2i chunk -> true, rebuilt by _flush_chunks
 var _bulk := false  # true while setup runs: chunks are built once at the end
+var _palm_seed := 0  # the world seed, so each world mixes the palm models its own way
 var _ranges: DroneRangeView  # tints machines inside drone range; told when a model node is replaced
 var _prop_meshes := {}  # model path -> Mesh (the one mesh of a deposit model, shared by every instance)
 var _view_ppm := 0.0  # screen pixels per metre of ground, 0 until a camera was seen (every model stays near)
@@ -178,6 +182,7 @@ func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> 
 	world = p_world
 	terrain = p_terrain
 	name = "StopgapViews"
+	_palm_seed = world.gen.seed_value
 	_bulk = true
 	var slice_start := Time.get_ticks_msec()
 	for c: Vector2i in world.gen.deposits:
@@ -275,8 +280,12 @@ func batch_count() -> int:
 	return total
 
 
-## The glTF model for a deposit cell, or "" when the type is drawn as a sprite (trees, missing files).
+## The glTF model for a deposit cell, or "" when the type is drawn as a sprite (other trees, missing files).
 func _model_path_for(cell: Vector2i, type: String) -> String:
+	if type == "tree_palm":
+		# Shifting x by the seed reshuffles the hash; the low byte is dropped because it barely varies.
+		var pick := (_cell_hash(cell + Vector2i(_palm_seed, 0)) >> 8) % PALM_VARIANTS.size()
+		return "res://assets/models/trees/%s.glb" % PALM_VARIANTS[pick]
 	if Items.is_tree(type):
 		return ""
 	var variant_hash := _cell_hash(cell)
@@ -322,6 +331,8 @@ func _set_model(cell: Vector2i, path: String) -> void:
 	var size: int = world.gen.deposits[cell].size
 	var uniform := MODEL_SIZE_SCALE[clampi(size, 0, MODEL_SIZE_SCALE.size() - 1)] \
 		* (1.0 + (float((h >> 14) % 9) / 8.0 - 0.5) * 2.0 * MODEL_SCALE_JITTER)
+	if path.ends_with("palm_pup.glb"):
+		uniform *= PALM_PUP_DEPOSIT_SCALE
 	var basis := Basis(Vector3.UP, float((h >> 6) % 360) * TAU / 360.0).scaled(Vector3.ONE * uniform)
 	var near_mesh := _prop_mesh(path)
 	var rec := {"path": path, "xf": Transform3D(basis, Space.to_3d(px, _footprint_ground(px) - MODEL_SINK_M)),
