@@ -20,7 +20,7 @@ const CATEGORIES: Array[String] = ["gather", "make", "power", "base"]
 const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "base": "Base"}
 ## Order of the cards inside a group: the early game first, later buildings after.
 const MENU_ORDER: Array[String] = [
-	"drill", "shore_pump", "vein_extractor",
+	"drill", "shore_pump", "vein_extractor", "rover",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
@@ -474,6 +474,17 @@ const DEFS := {
 		"unlock": {"item": "circuit"},
 		"color": Color(0.85, 0.72, 0.40),
 		"info": "The goal. Deliver frames, circuits, hull panels, power cells, lenses and isotope pellets, then it charges for 2 days and sends the signal. Only one.",
+	},
+	"rover": {
+		"category": "gather",
+		"name": "Rover",
+		"cost": {"rover_kit": 1},
+		"script": "res://scripts/buildings/rover.gd",
+		"size": Vector2i(2, 2),
+		"rotatable": true,
+		"unlock": {"item": "rover_kit"},
+		"color": Color(0.93, 0.52, 0.18),
+		"info": "Use to drive, three times as fast as walking. Load stores items in its trunk, Q takes them out.",
 	},
 	# Not in the build menu: placed at the crash site when a run starts.
 	"bulletin_board": {

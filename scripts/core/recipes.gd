@@ -34,6 +34,7 @@ const RECIPES := {
 	"buddy_bot": {"machine": "fabricator", "in": {"circuit": 1, "iron_plate": 2}, "out": {"buddy_bot": 1}, "time": 10.0,
 		"unlock": {"item": "circuit"}},
 	"scanner": {"machine": "fabricator", "in": {"circuit": 1, "glass": 1}, "out": {"scanner": 1}, "time": 6.0},
+	"rover_kit": {"machine": "fabricator", "in": {"frame": 2, "circuit": 1, "power_cell": 1}, "out": {"rover_kit": 1}, "time": 20.0},
 	"cable": {"machine": HAND, "in": {"wood": 1}, "out": {"cable": 4}, "time": 0.0},
 }
 

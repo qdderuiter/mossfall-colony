@@ -45,6 +45,8 @@ signal scanned(cell: Vector2i)
 signal colony_identity_changed
 
 const TILE := 64
+const SOLID_LAYER := 1  # collision layer bit of what stops everyone: water, rocks and buildings
+const SOFT_LAYER := 4  # trees and bio plants: they stop people on foot, a rover drives over them (2 is settlers)
 const WATER_SOURCE := 0
 const SAVE_VERSION := 6  # format of `snapshot` (1 had no deposits and pickups, 2 no weather tally, 3 no meteor deposits, 4 one shared power grid, 5 no meteor craters); older versions still load
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
@@ -1119,12 +1121,15 @@ func _make_deposit_tileset() -> TileSet:
 	var ts := TileSet.new()
 	ts.tile_size = Vector2i(DEPOSIT_TILE, DEPOSIT_TILE)
 	ts.add_physics_layer()
+	ts.add_physics_layer()  # 1: bio plants
+	ts.set_physics_layer_collision_layer(1, SOFT_LAYER)
 	# Rocks block most of their cell (shape in deposit render px).
 	var blob := PackedVector2Array()
 	for k in 8:
 		var dir := Vector2.from_angle(k * TAU / 8.0)
 		blob.append(dir * Vector2(120, 80) + Vector2(0, DEPOSIT_GROUND_DROP - 16))
-	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, blob, DEPOSIT_SCALE)
+	_deposit_source_id = _add_sheet(ts, DEPOSIT_SHEET, Items.DEPOSIT_SHEET.size(), DEPOSIT_CELL, blob, DEPOSIT_SCALE,
+		Items.DEPOSIT_SHEET.find("plant"))
 	return ts
 
 
@@ -1132,6 +1137,7 @@ func _make_tree_tileset() -> TileSet:
 	var ts := TileSet.new()
 	ts.tile_size = Vector2i(RES_TILE, RES_TILE)
 	ts.add_physics_layer()
+	ts.set_physics_layer_collision_layer(0, SOFT_LAYER)
 	# Trees only block at the trunk.
 	var trunk := PackedVector2Array()
 	for k in 8:
@@ -1144,7 +1150,8 @@ func _make_tree_tileset() -> TileSet:
 ## Adds one sheet (columns = types, rows = variants) as an atlas source.
 ## Alternative tile j is the same tile with its collision shape moved towards JITTERS[j] (world px, converted
 ## by the layer scale).
-func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, shape: PackedVector2Array, layer_scale: float) -> int:
+func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, shape: PackedVector2Array, layer_scale: float,
+		soft_col := -1) -> int:
 	var src := TileSetAtlasSource.new()
 	src.texture = tex
 	src.texture_region_size = cell
@@ -1158,9 +1165,10 @@ func _add_sheet(ts: TileSet, tex: Texture2D, cols: int, cell: Vector2i, shape: P
 					src.create_alternative_tile(coords, j)
 				var off := JITTERS[j] / layer_scale  # render px
 				var td := src.get_tile_data(coords, j)
-				td.add_collision_polygon(0)
+				var physics := 1 if col == soft_col else 0
+				td.add_collision_polygon(physics)
 				var moved := PackedVector2Array()
 				for pt in shape:
 					moved.append(pt + off * 0.5)  # half shift keeps the blob mostly in its own cell
-				td.set_collision_polygon_points(0, 0, moved)
+				td.set_collision_polygon_points(physics, 0, moved)
 	return id

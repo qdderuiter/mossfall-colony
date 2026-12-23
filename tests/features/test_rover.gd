@@ -1,0 +1,199 @@
+extends "res://tests/test_base.gd"
+## The rover (#197): building it, driving it, what stops it, its trunk, the camera and the headlights.
+
+const DT := 1.0 / 60.0
+const STRIP := Vector2i(26, 3)  # open land long enough for the drives below
+const PACE_TICKS := 40  # ticks to reach full speed (the rover needs 24)
+const CAMERA_TICKS := 90
+const NOON := 12.0
+const DUSK := 20.0  # hour: the light is half gone
+
+
+func run() -> bool:
+	await _test_rover()
+	return true
+
+
+func _test_rover() -> void:
+	print("Rover")
+	var elapsed := GameClock.elapsed
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.set_physics_process(false)  # ticked by hand
+	var strip := _find_block(world, world.gen.spawn_cell, STRIP.x, STRIP.y)
+	var spot := strip + Vector2i(2, 0)
+	var seat := spot + Vector2i(-1, 1)  # left of the rover's lower row
+	p.global_position = world.center_of(seat)
+	p.facing = Vector2.RIGHT
+	p.inventory = Inventory.new(24)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	# Built at the fabricator, placed, entered, driven and left.
+	var recipe: Dictionary = Recipes.RECIPES.rover_kit
+	p.inventory.add("rover_kit", 1)
+	world.note_item("rover_kit")
+	p.start_placing(Rover.ID)
+	p.cursor_cell = spot
+	p.place_here()
+	p.close_build()
+	var built := world.building_at(spot)
+	check(recipe.machine == "fabricator" and recipe["in"] == {"frame": 2, "circuit": 1, "power_cell": 1}
+		and built is Rover and built.size == Vector2i(2, 2) and p.inventory.count("rover_kit") == 0,
+		"a fabricator kit (2 frames, 1 circuit, 1 power cell) builds the 2x2 rover")
+	_tick(p, Vector2.ZERO)  # picks the faced cell
+	_tick(p, Vector2.ZERO, "use")
+	var entered := p.rover.is_driving() and world.building_at(spot) == null
+	var start := p.global_position
+	for i in PACE_TICKS:
+		_tick(p, Vector2.RIGHT)
+	var driven := p.global_position.x - start.x
+	_tick(p, Vector2.ZERO, "use")
+	var parked := world.find_building(Rover.ID)
+	check(entered and driven > World.TILE * 3 and not p.rover.is_driving() and parked != null
+		and parked.cells().has(p.target_cell) and world.building_at(world.cell_of(p.global_position)) == null,
+		"Use gets in, the move keys drive (%.0f px) and Use gets out beside it" % driven)
+
+	# Speed against walking on the same open grass.
+	var walk := _top_speed(p, world.center_of(strip + Vector2i(1, 2)))
+	p.rover.enter(p, parked as Rover)
+	var drive := _top_speed(p, world.center_of(strip + Vector2i(1, 1)))
+	check(is_equal_approx(walk, p.walk_speed()) and is_equal_approx(drive, walk * 3.0),
+		"driving is 3x walking on grass (%.0f against %.0f px/s)" % [drive, walk])
+
+	_check_collisions(world, p)
+
+	# The trunk.
+	p.global_position = world.center_of(seat)
+	p.facing = Vector2.RIGHT
+	p.rover.park(p)
+	var rover := world.find_building(Rover.ID) as Rover
+	p.inventory.clear()
+	p.inventory.add("iron_ore", 7)
+	_tick(p, Vector2.ZERO)
+	_tick(p, Vector2.ZERO, "load")
+	var stored := rover.storage.count("iron_ore")
+	_tick(p, Vector2.ZERO, "prev")
+	var taken := p.inventory.count("iron_ore")
+	_tick(p, Vector2.ZERO, "load")
+	var cell := rover.cell
+	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(snapshot)
+	var back := world.find_building(Rover.ID) as Rover
+	p.rover.enter(p, back)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
+	p.rover.set_record(p, {})
+	p.from_save(saved)
+	var still_driving := p.rover.is_driving() and p.collision_mask == World.SOLID_LAYER
+	p.rover.park(p)
+	var resumed := world.find_building(Rover.ID) as Rover
+	check(back != rover and rover.storage.slots.size() == 16 and stored == 7 and taken == 7 and back.cell == cell
+		and still_driving and resumed.storage.count("iron_ore") == 7,
+		"16 trunk slots load and unload from beside it; a save keeps a parked or driven rover's place and load")
+
+	await _check_camera(main, p, world.center_of(strip + Vector2i(1, 1)))
+	await _check_headlights(main, p, world)
+
+	GameClock.elapsed = elapsed
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## One physics tick with `direction` held and `key` pressed.
+func _tick(p: Player, direction: Vector2, key := "") -> void:
+	var frame := PlayerInput.new()
+	frame.direction = direction
+	if key != "":
+		frame.pressed.append(key)
+	p.inject_input(frame)
+	p._physics_process(DT)
+
+
+func _top_speed(p: Player, from: Vector2) -> float:
+	p.global_position = from
+	p.velocity = Vector2.ZERO
+	for i in PACE_TICKS:
+		_tick(p, Vector2.RIGHT)
+	return p.velocity.length()
+
+
+## The driving player's body against each kind of obstacle, two cells from its west.
+func _check_collisions(world: World, p: Player) -> void:
+	var water := _approachable(world, func(c: Vector2i) -> bool: return world.gen.is_water(c))
+	var rock := _approachable(world, func(c: Vector2i) -> bool: return world.deposit_at(c).get("type", "") == "rock")
+	var tree := _approachable(world, func(c: Vector2i) -> bool: return Items.is_tree(world.deposit_at(c).get("type", "rock")))
+	var plant := _approachable(world, func(c: Vector2i) -> bool: return world.deposit_at(c).get("type", "") == "plant")
+	var crate := _find_block(world, world.gen.spawn_cell, 4, 3) + Vector2i(2, 1)
+	world.place_building("crate", crate)
+	var hits := func(c: Vector2i) -> bool:
+		return p.test_move(Transform2D(0.0, world.center_of(c + Vector2i(-2, 0))), Vector2(World.TILE * 2, 0))
+	var blocked: Array = [water, rock, crate].map(hits)
+	var passed: Array = [tree, plant].map(hits)
+	p.rover.set_record(p, {})
+	var on_foot: Array = [tree, plant].map(hits)
+	p.rover.set_record(p, {"id": Rover.ID})
+	check(blocked == [true, true, true] and passed == [false, false] and on_foot == [true, true],
+		"the rover stops at water, deposits and buildings and drives over trees and plants %s %s %s" % [blocked, passed, on_foot])
+
+
+## The first cell matching `is_target` with clear land to its west, so only it can be in the way from there.
+func _approachable(world: World, is_target: Callable) -> Vector2i:
+	for y in range(2, WorldGen.SIZE - 2):
+		for x in range(4, WorldGen.SIZE - 2):
+			var target := Vector2i(x, y)
+			if not is_target.call(target):
+				continue
+			var clear := true
+			for dx in range(-3, 0):
+				for dy in range(-1, 2):
+					var c := target + Vector2i(dx, dy)
+					clear = clear and world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.building_at(c) == null
+			if clear:
+				return target
+	return Vector2i(-1, -1)
+
+
+func _check_camera(main: Node, p: Player, from: Vector2) -> void:
+	p.global_position = from
+	p.facing = Vector2.RIGHT
+	var camera: CameraRig = main.camera
+	camera.snap_to_target()
+	var worst := 0.0
+	var last := camera.focus_px()
+	var drives := 0
+	for i in CAMERA_TICKS:
+		if i == 1:
+			p.rover.set_record(p, {"id": Rover.ID})
+		drives += 1 if p.rover.is_driving() else 0
+		_tick(p, Vector2.RIGHT)
+		if i == CAMERA_TICKS - 10:
+			p.rover.park(p)  # getting out moves the driver a cell or two at once
+		await get_tree().process_frame
+		worst = maxf(worst, camera.focus_px().distance_to(last))
+		last = camera.focus_px()
+	check(drives > CAMERA_TICKS / 2 and worst > 0.0 and worst < World.TILE,
+		"the camera follows the drive and the get-out without a jump over 1 cell (worst %.1f px a frame)" % worst)
+
+
+func _check_headlights(main: Node, p: Player, world: World) -> void:
+	var parked := world.find_building(Rover.ID) as Rover
+	var model: RoverModel = main.views._buildings[parked]
+	_set_hour(NOON)
+	model.refresh_lights()
+	var off_at_noon := not model.lights_on and not model.beams()[0].visible
+	_set_hour(DUSK)
+	model.refresh_lights()
+	var parked_on := model.lights_on and model.beams().all(func(b: SpotLight3D) -> bool: return b.visible)
+	p.rover.enter(p, parked)
+	var view: RoverView = main.views._players[p].rover
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(off_at_noon and parked_on and view.model.visible and view.model.lights_on and view.model.beams().size() == 2,
+		"headlights are off at noon and on at dusk, parked or driven")
+
+
+func _set_hour(hour: float) -> void:
+	while absf(GameClock.time_of_day() * 24.0 - hour) > 0.25:
+		GameClock.elapsed += 1.0
