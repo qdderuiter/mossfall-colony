@@ -13,7 +13,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	name = "RoadView"
 	world = p_world
 	terrain = p_terrain
-	image = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RG8)
+	image = Image.create(world.gen.grid, world.gen.grid, false, Image.FORMAT_RG8)
 	_texture = ImageTexture.create_from_image(image)
 	terrain.material.set_shader_parameter("road_tex", _texture)
 	world.roads.changed.connect(_on_road_changed)

@@ -97,8 +97,8 @@ func setup(p_world: World) -> void:
 static func spawn_cells(gen: WorldGen, species := "luminant_hart") -> Array[Vector2i]:
 	var spec: Dictionary = SPECIES[species]
 	var open: Array[Vector2i] = []
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in gen.grid:
+		for x in gen.grid:
 			var c := Vector2i(x, y)
 			if gen.region_at(c) == spec.region and Vector2(c - gen.spawn_cell).length() >= POD_CLEAR_CELLS \
 					and _fits_home(gen, c, spec.region):

@@ -33,7 +33,7 @@ func _test_rules_line() -> void:
 	main.pause_menu.open()
 	var line := main.pause_menu.find_child("CardRules", true, false) as Label
 	var text := line.text if line != null else ""
-	check(line != null and line.is_visible_in_tree() and text == "COZY  ·  RES 1.5x  ·  STORMS 0.3x  ·  MAP 128",
+	check(line != null and line.is_visible_in_tree() and text == "COZY  ·  RES 1.5x  ·  STORMS 0.3x  ·  MAP SMALLEST",
 		"the chosen rules are saved with the world and shown on the pause menu (\"%s\")" % text)
 	main.pause_menu.close()
 	main.queue_free()

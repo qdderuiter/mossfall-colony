@@ -109,8 +109,8 @@ func _test_drone_range_overlay() -> void:
 
 	var probe := Building.new()
 	var exact := true
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			probe.cell = Vector2i(x, y)
 			var accepted := hubs.any(func(h: DroneHub) -> bool: return h.in_range(probe))
 			exact = exact and (tv.range_img.get_pixel(x, y).a > 0.0) == accepted

@@ -368,8 +368,8 @@ func _build_card() -> void:
 
 ## The preset's name with the values picked, since the sliders can move off the preset (#380).
 func _rules_line(rules: Dictionary) -> String:
-	return "%s  ·  RES %.1fx  ·  STORMS %.1fx  ·  MAP %d" % [
-		str(rules["label"]).to_upper(), float(rules["resource_richness"]), float(rules["storm_frequency"]), int(rules["map_size"])]
+	return "%s  ·  RES %.1fx  ·  STORMS %.1fx  ·  MAP %s" % [
+		str(rules["label"]).to_upper(), float(rules["resource_richness"]), float(rules["storm_frequency"]), GameRules.map_size_name(int(rules["map_size"])).to_upper()]
 
 
 func _show_colony_editor() -> void:

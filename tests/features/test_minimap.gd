@@ -38,8 +38,8 @@ func _test_map_texture_async() -> void:
 	var total_ms := float(Time.get_ticks_usec() - t_start) / 1000.0
 
 	check(minimap.is_ready() and got_signal[0], "map_ready fires once the texture is ready")
-	check(minimap.texture != null and minimap.texture.get_width() == WorldGen.SIZE and minimap.texture.get_height() == WorldGen.SIZE,
-		"map texture matches WorldGen.SIZE (%dx%d)" % [WorldGen.SIZE, WorldGen.SIZE])
+	check(minimap.texture != null and minimap.texture.get_width() == WorldGen.BASE_GRID and minimap.texture.get_height() == WorldGen.BASE_GRID,
+		"map texture matches WorldGen.BASE_GRID (%dx%d)" % [WorldGen.BASE_GRID, WorldGen.BASE_GRID])
 	check(total_ms < 1000.0, "map texture built in under 1 s (total %.2f ms, build %.2f ms)" % [total_ms, minimap.build_ms])
 	check(max_frame_ms <= 33.0, "no frame over 33 ms while building (max %.2f ms)" % max_frame_ms)
 
@@ -50,7 +50,7 @@ func _test_map_texture_async() -> void:
 	var corner_got := img.get_pixel(0, 0)
 	check(corner_got.is_equal_approx(corner_want), "corner pixel matches WorldGen region colour")
 	var sc := gen.spawn_cell
-	var spawn_reg: int = gen.regions[sc.y * WorldGen.SIZE + sc.x]
+	var spawn_reg: int = gen.regions[sc.y * WorldGen.BASE_GRID + sc.x]
 	var spawn_want: Color = Minimap.REGION_COLORS.get(spawn_reg, Minimap.FALLBACK_COLOR)
 	var spawn_got := img.get_pixel(sc.x, sc.y)
 	check(spawn_got.is_equal_approx(spawn_want), "spawn pixel matches WorldGen region colour")

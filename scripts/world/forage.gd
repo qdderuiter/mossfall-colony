@@ -56,8 +56,8 @@ static func place(gen: WorldGen) -> Dictionary:
 static func _leafy_cells(gen: WorldGen) -> Dictionary:
 	var patch := MeadowScatter.patch_noise(gen.seed_value)
 	var out := {}
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in gen.grid:
+		for x in gen.grid:
 			var cell := Vector2i(x, y)
 			var from_spawn := (cell - gen.spawn_cell).abs()
 			if maxi(from_spawn.x, from_spawn.y) <= MeadowScatter.SPAWN_CLEAR or gen.is_water(cell) \

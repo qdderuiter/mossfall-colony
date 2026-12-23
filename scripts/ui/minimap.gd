@@ -1,6 +1,6 @@
 class_name Minimap
 extends Control
-## Builds a 256x256 terrain ImageTexture from WorldGen off the main thread (#370),
+## Builds a one-pixel-per-cell terrain ImageTexture from WorldGen off the main thread (#370),
 ## ready for the corner minimap (#371) and full world map (#372).
 
 signal map_ready(tex: ImageTexture)
@@ -85,12 +85,17 @@ func set_pins(p_pins: Array[Dictionary]) -> void:
 	queue_redraw()
 
 
+## Cells a side of the shown world's grid.
+func _grid() -> int:
+	return world.gen.grid if world != null and world.gen != null else WorldGen.BASE_GRID
+
+
 ## Converts a map cell coordinate to local pixel coordinates inside this minimap control.
 func cell_to_local(cell: Vector2i) -> Vector2:
-	var inv := MAP_PX / float(WorldGen.SIZE)
+	var inv := MAP_PX / float(_grid())
 	return Vector2(
-		BORDER_PX + clampf(float(cell.x) + 0.5, 0.0, float(WorldGen.SIZE)) * inv,
-		BORDER_PX + clampf(float(cell.y) + 0.5, 0.0, float(WorldGen.SIZE)) * inv
+		BORDER_PX + clampf(float(cell.x) + 0.5, 0.0, float(_grid())) * inv,
+		BORDER_PX + clampf(float(cell.y) + 0.5, 0.0, float(_grid())) * inv
 	)
 
 
@@ -98,7 +103,7 @@ func cell_to_local(cell: Vector2i) -> Vector2:
 func local_to_cell(local_pos: Vector2) -> Vector2i:
 	var u := clampf((local_pos.x - BORDER_PX) / MAP_PX, 0.0, 0.9999)
 	var v := clampf((local_pos.y - BORDER_PX) / MAP_PX, 0.0, 0.9999)
-	return Vector2i(int(u * WorldGen.SIZE), int(v * WorldGen.SIZE))
+	return Vector2i(int(u * _grid()), int(v * _grid()))
 
 
 ## Returns the cell of the closest pin within PIN_HIT_PX, or the clicked map cell.
@@ -121,8 +126,8 @@ func jump_to_cell(cell: Vector2i) -> void:
 	if world == null:
 		return
 	var clamped := Vector2i(
-		clampi(cell.x, 0, WorldGen.SIZE - 1),
-		clampi(cell.y, 0, WorldGen.SIZE - 1)
+		clampi(cell.x, 0, _grid() - 1),
+		clampi(cell.y, 0, _grid() - 1)
 	)
 	var cam := get_viewport().get_camera_3d() as CameraRig if is_inside_tree() else null
 	if cam != null:
@@ -285,7 +290,7 @@ func start_build(gen: WorldGen) -> void:
 		is_building = false
 		return
 	var regions_copy: PackedByteArray = gen.regions.duplicate()
-	var map_size: int = WorldGen.SIZE
+	var map_size: int = gen.grid
 	_start_usec = Time.get_ticks_usec()
 	is_building = true
 	_thread = Thread.new()
@@ -322,7 +327,7 @@ func _join_thread() -> void:
 
 
 ## Pure static builder (thread-safe): converts a row-major Region byte array into an RGB8 Image.
-static func build_image(regions: PackedByteArray, map_size: int = WorldGen.SIZE) -> Image:
+static func build_image(regions: PackedByteArray, map_size: int = WorldGen.BASE_GRID) -> Image:
 	var expected: int = map_size * map_size
 	if map_size <= 0 or regions.size() < expected:
 		return Image.new()

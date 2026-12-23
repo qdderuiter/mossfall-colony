@@ -122,8 +122,8 @@ func _test_meadow_scatter() -> void:
 	check(hash([scatter._data, scatter._edge_data]) == threaded, "the threaded scatter matches a rebuild on the main thread")
 	var dense := 0
 	var clear := 0
-	for y in range(0, WorldGen.SIZE, 2):
-		for x in range(0, WorldGen.SIZE, 2):
+	for y in range(0, WorldGen.BASE_GRID, 2):
+		for x in range(0, WorldGen.BASE_GRID, 2):
 			var c := Vector2i(x, y)
 			if scatter.cell_is_open(c):
 				var d := scatter.density_at(c)
@@ -505,8 +505,8 @@ func _test_highlands_scatter() -> void:
 	var bare_pebble := 0
 	var bare_flora := 0
 	var build_spot := Vector2i(-1, -1)
-	for y in range(8, WorldGen.SIZE - 8):
-		for x in range(8, WorldGen.SIZE - 8):
+	for y in range(8, WorldGen.BASE_GRID - 8):
+		for x in range(8, WorldGen.BASE_GRID - 8):
 			var c := Vector2i(x, y)
 			if not scatter.highland_cell_open(c):
 				continue

@@ -52,6 +52,8 @@ func _run_tests() -> bool:
 
 
 func _test_mover_stream() -> void:
+	check((WorldGen.MAX_GRID * World.TILE - 1) * MoverStream.QUANT <= MoverStream.MAX_COORD,
+		"a mover anywhere on a Large map fits the wire format")
 	var main := await _typical_run()
 	var world: World = main.world
 	await _play(main, WARM_UP)

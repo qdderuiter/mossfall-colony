@@ -41,8 +41,8 @@ func _plant_top(model: Node3D) -> float:
 
 ## The first placeable anchor where the fertile bonus is `mult`.
 func _plot_cell(world: World, mult: float) -> Vector2i:
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var c := Vector2i(x, y)
 			if Buildings.zone_mult("garden_plot", world.gen, Buildings.footprint("garden_plot", c, 0)) == mult \
 					and world.placement_error("garden_plot", c) == "":
@@ -59,8 +59,8 @@ func _test_garden() -> void:
 
 	# Placement, planting and harvest (world seed 42).
 	var water := Vector2i(-1, -1)
-	for x in WorldGen.SIZE:
-		for y in WorldGen.SIZE:
+	for x in WorldGen.BASE_GRID:
+		for y in WorldGen.BASE_GRID:
 			if water.x < 0 and world.gen.is_water(Vector2i(x, y)):
 				water = Vector2i(x, y)
 	var rules := Buildings.size_of("garden_plot", 0) == Vector2i(2, 2) and Buildings.power_of("garden_plot") == 0.0 \

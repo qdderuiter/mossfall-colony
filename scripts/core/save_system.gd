@@ -88,8 +88,8 @@ static func normalize_map_pins(raw: Variant) -> Array[Dictionary]:
 			cy = v.y
 		else:
 			continue
-		cx = clampi(cx, 0, WorldGen.SIZE - 1)
-		cy = clampi(cy, 0, WorldGen.SIZE - 1)
+		cx = clampi(cx, 0, WorldGen.MAX_GRID - 1)
+		cy = clampi(cy, 0, WorldGen.MAX_GRID - 1)
 		var icon := str(d.get("icon", MAP_PIN_ICONS[0]))
 		if not icon in MAP_PIN_ICONS:
 			icon = MAP_PIN_ICONS[0]

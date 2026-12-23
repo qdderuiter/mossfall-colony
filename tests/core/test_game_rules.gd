@@ -6,8 +6,8 @@ func run() -> bool:
 	print("Game rules")
 	var expected_ids: Array[String] = ["cozy", "standard", "challenge", "creative"]
 	check(GameRules.preset_ids() == expected_ids, "four presets exist in order: Cozy, Standard, Challenge, Creative")
-	var expected_sizes: Array[int] = [128, 192, 256]
-	check(GameRules.MAP_SIZES == expected_sizes, "map size options are 128, 192, 256")
+	var expected_sizes: Array[int] = [128, 192, 256, 512]
+	check(GameRules.MAP_SIZES == expected_sizes, "map size options are 128, 192, 256, 512")
 	check(
 		is_equal_approx(GameRules.RESOURCE_RICHNESS_MIN, 0.5) and is_equal_approx(GameRules.RESOURCE_RICHNESS_MAX, 2.0),
 		"resource richness slider spans 0.5 to 2.0"

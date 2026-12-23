@@ -297,7 +297,7 @@ func rebuild_all() -> void:
 ## Every chunk of the map, row by row.
 func _all_chunks() -> Array[Vector2i]:
 	var chunks: Array[Vector2i] = []
-	var n := ceili(float(WorldGen.SIZE) / CHUNK)
+	var n := ceili(float(world.gen.grid) / CHUNK)
 	for cy in n:
 		for cx in n:
 			chunks.append(Vector2i(cx, cy))
@@ -500,11 +500,11 @@ func _scatter_rows(job: Dictionary, deadline: int) -> bool:
 	var groups: Dictionary = job.groups
 	var cells: Dictionary = job.cells
 	var origin := chunk * CHUNK
-	while origin.y + int(job.y) < mini(origin.y + CHUNK, WorldGen.SIZE):
+	while origin.y + int(job.y) < mini(origin.y + CHUNK, world.gen.grid):
 		if FrameBudget.passed(deadline):
 			return false
 		var y := origin.y + int(job.y)
-		for x in range(origin.x, mini(origin.x + CHUNK, WorldGen.SIZE)):
+		for x in range(origin.x, mini(origin.x + CHUNK, world.gen.grid)):
 			var cell := Vector2i(x, y)
 			if cell_is_open(cell):
 				if _scatter_cell(cell, groups):
@@ -872,8 +872,8 @@ func _scatter_edge(chunk: Vector2i) -> Dictionary:
 	var groups := {}  # "stone" / "blossom" -> PackedFloat32Array of instances
 	var items: Array[Dictionary] = []
 	var origin := chunk * CHUNK
-	for y in range(origin.y, mini(origin.y + CHUNK, WorldGen.SIZE)):
-		for x in range(origin.x, mini(origin.x + CHUNK, WorldGen.SIZE)):
+	for y in range(origin.y, mini(origin.y + CHUNK, world.gen.grid)):
+		for x in range(origin.x, mini(origin.x + CHUNK, world.gen.grid)):
 			var cell := Vector2i(x, y)
 			if edge_cell_open(cell):
 				_edge_cell(cell, groups, items)
@@ -1044,8 +1044,8 @@ func _scatter_highland(chunk: Vector2i) -> Dictionary:
 	var groups := {}
 	var items: Array[Dictionary] = []
 	var origin := chunk * CHUNK
-	for y in range(origin.y, mini(origin.y + CHUNK, WorldGen.SIZE)):
-		for x in range(origin.x, mini(origin.x + CHUNK, WorldGen.SIZE)):
+	for y in range(origin.y, mini(origin.y + CHUNK, world.gen.grid)):
+		for x in range(origin.x, mini(origin.x + CHUNK, world.gen.grid)):
 			var cell := Vector2i(x, y)
 			if highland_cell_open(cell):
 				_highland_cell(cell, groups, items)

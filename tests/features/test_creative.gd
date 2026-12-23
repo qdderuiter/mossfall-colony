@@ -128,7 +128,7 @@ func _test_creative_tools() -> void:
 	check(Seasons.index_at(GameClock.day_number()) == 3 and is_equal_approx(GameClock.time_of_day(), time_of_day),
 		"Creative tools: skipping to Frost keeps the time of day (day %d)" % GameClock.day_number())
 	panel.reveal_map()
-	var minerals := Scanner.deposits_in_range(world, world.gen.spawn_cell, WorldGen.SIZE * 2)
+	var minerals := Scanner.deposits_in_range(world, world.gen.spawn_cell, WorldGen.BASE_GRID * 2)
 	check(not minerals.is_empty() and minerals.all(func(c: Vector2i) -> bool: return world.prospected.has(c)),
 		"Creative tools: reveal map marks all %d mineral deposits" % minerals.size())
 
