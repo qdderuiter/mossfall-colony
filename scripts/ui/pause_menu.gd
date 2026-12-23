@@ -33,6 +33,7 @@ const SUBTITLES := {
 	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage"}
 
 var _settings_panel: SettingsPanel = null
+var _version: Label
 var _colony_edit_name: LineEdit = null
 var _colony_edit_flag: ColonyFlagView = null
 var _colony_edit_emblem := 0
@@ -91,10 +92,10 @@ func _ready() -> void:
 	_card.custom_minimum_size.x = CARD_WIDTH
 	_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	columns.add_child(_card)
-	var version := MenuTheme.label(GameVersion.text(), VERSION_FONT, MenuTheme.DIM, 4)
-	version.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	version.position = Vector2(VERSION_MARGIN, -VERSION_MARGIN - VERSION_FONT)
-	_root.add_child(version)
+	_version = MenuTheme.label(GameVersion.text(), VERSION_FONT, MenuTheme.DIM, 4)
+	_version.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_version.position = Vector2(VERSION_MARGIN, -VERSION_MARGIN - VERSION_FONT)
+	_root.add_child(_version)
 
 
 func _exit_tree() -> void:
@@ -199,6 +200,7 @@ func _begin_page(page: String, title: String) -> void:
 	_box.add_child(gap)
 	_card.visible = false
 	_tip_card.visible = false
+	_version.visible = true
 
 
 func _add_button(text: String, action: Callable, parent: Control = null) -> NeonButton:
@@ -299,7 +301,8 @@ func _coop_leave(coop: Coop) -> void:
 
 func _show_settings(start_tab := 0) -> void:
 	_begin_page("settings", "SETTINGS")
-	panel.custom_minimum_size.x = SettingsPanel.PANEL_W
+	SettingsPanel.fill_screen(panel)
+	_version.visible = false  # it would sit on RESET DEFAULTS
 	_settings_panel = SettingsPanel.build_into(_box, _show_main, _show_settings, start_tab)
 	_focus_later(_settings_panel.tab_buttons[_settings_panel.tab_index])
 
