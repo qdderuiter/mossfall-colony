@@ -152,7 +152,7 @@ func open() -> void:
 	GameSession.menu_open = true
 	InputSetup.set_menu_pad(true)
 	_root.visible = true
-	_tip = Tips.random(_seen_items())
+	_tip = Tips.random(_seen_items(), _can_save())
 	_show_main()
 	opened.emit()
 
@@ -257,6 +257,10 @@ func _seen_items() -> Dictionary:
 	return world.seen_items if world != null else {}
 
 
+func _can_save() -> bool:
+	return main == null or main.get("tutorial") == null
+
+
 func _build_tip_card() -> void:
 	for c in _tip_card.get_children():
 		_tip_card.remove_child(c)
@@ -272,11 +276,12 @@ func _build_tip_card() -> void:
 
 func _show_tips() -> void:
 	_begin_page("tips", Tips.PAGE_TITLE)
-	var tips := Tips.unlocked(_seen_items())
+	var tips := Tips.unlocked(_seen_items(), _can_save())
+	var locked := Tips.TIPS.size() - Tips.unlocked(_seen_items()).size()
 	var list := TipViews.list(tips, _replay_tip)
 	_box.add_child(list)
-	if tips.size() < Tips.TIPS.size():
-		_box.add_child(MenuTheme.label(Tips.LOCKED_NOTE % (Tips.TIPS.size() - tips.size()), VERSION_FONT, MenuTheme.DIM, 2))
+	if locked > 0:
+		_box.add_child(MenuTheme.label(Tips.LOCKED_NOTE % locked, VERSION_FONT, MenuTheme.DIM, 2))
 	var back := _add_button(Tips.BACK_BUTTON, _show_main)
 	back.subtitle = Tips.BACK_SUBTITLE
 	_focus_later(list.find_child(TipViews.REPLAY_NAME, true, false) as Control)

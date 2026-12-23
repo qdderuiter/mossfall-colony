@@ -13,6 +13,8 @@ const NOTICE_TOP := 56.0
 const OFFER_TITLE := "FIRST LANDING?"
 const OFFER_TEXT := "A short tutorial shows you how to walk, mine, build and pause. You can leave it at any time."
 const OFFER_FONT := 18
+const KEY_HINT := "ARROWS  SELECT     ENTER  CONFIRM     ESC  BACK"
+const PAD_HINT := "ARROWS / STICK  SELECT     ENTER / A  CONFIRM     ESC / B  BACK"  # with a gamepad connected
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
 	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",
@@ -25,6 +27,8 @@ var _title: Control  # the game name, hidden while settings is open
 var _corner_text: Array[Label] = []  # version, key hints and telemetry: they would show through the settings screen
 var _panel: GlassPanel  # the open sub-panel (settings / multiplayer), if any
 var _multiplayer: MultiplayerPanel  # inside `_panel` while Multiplayer is open
+var _hint: Label  # the footer that names the menu controls
+var _pads: Array[int] = []  # connected gamepads
 var _telemetry: Label
 var _telemetry_time := 0.0
 
@@ -138,17 +142,31 @@ func _build_hud_details() -> void:
 	ver.set_anchors_preset(PRESET_BOTTOM_LEFT)
 	ver.position = Vector2(60, -64)
 	add_child(ver)
-	var hint := MenuTheme.label("ARROWS / STICK  SELECT     ENTER / A  CONFIRM     ESC / B  BACK", 13, MenuTheme.DIM, 3)
-	hint.set_anchors_preset(PRESET_BOTTOM_LEFT)
-	hint.position = Vector2(60, -94)
-	add_child(hint)
+	_hint = MenuTheme.label("", 13, MenuTheme.DIM, 3)
+	_hint.set_anchors_preset(PRESET_BOTTOM_LEFT)
+	_hint.position = Vector2(60, -94)
+	add_child(_hint)
+	_pads.assign(Input.get_connected_joypads())
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	_show_hint()
 	_telemetry = MenuTheme.label("", 13, Color(MenuTheme.TEAL, 0.7), 3)
 	_telemetry.set_anchors_preset(PRESET_TOP_RIGHT)
 	_telemetry.grow_horizontal = GROW_DIRECTION_BEGIN
 	_telemetry.position = Vector2(-60, 56)
 	_telemetry.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_telemetry)
-	_corner_text = [ver, hint, _telemetry]
+	_corner_text = [ver, _hint, _telemetry]
+
+
+func _on_joy_connection_changed(id: int, connected: bool) -> void:
+	_pads.erase(id)
+	if connected:
+		_pads.append(id)
+	_show_hint()
+
+
+func _show_hint() -> void:
+	_hint.text = KEY_HINT if _pads.is_empty() else PAD_HINT
 
 
 ## Says why the player is back here when it was not their choice, e.g. an online host ended the game.
@@ -205,22 +223,21 @@ func _on_single() -> void:
 
 ## Goes to the new-game screens, by way of the tutorial offer for someone who has not played yet.
 func _start_new(hosting: bool, same_screen: bool) -> void:
-	GameSession.host_online = hosting
-	GameSession.same_screen = same_screen
 	if SaveSystem.has_played():
-		_skip_tutorial()
+		_skip_tutorial(hosting, same_screen)
 	else:
-		_offer_tutorial()
+		_offer_tutorial(hosting, same_screen)
 
 
-func _offer_tutorial() -> void:
+## The session flags wait for a choice: left set after BACK, they would make the next online join host instead.
+func _offer_tutorial(hosting: bool, same_screen: bool) -> void:
 	_close_panel()  # Multiplayer may be open
 	var box := _open_panel(OFFER_TITLE, buttons.single)
 	var text := MenuTheme.label(OFFER_TEXT, OFFER_FONT, MenuTheme.TEXT, 1)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
-	var play := _add_offer_button(box, "PLAY TUTORIAL", "Learn the controls first", _play_tutorial)
-	_add_offer_button(box, "SKIP TUTORIAL", "Straight to a new game", _skip_tutorial)
+	var play := _add_offer_button(box, "PLAY TUTORIAL", "Learn the controls first", _play_tutorial.bind(hosting, same_screen))
+	_add_offer_button(box, "SKIP TUTORIAL", "Straight to a new game", _skip_tutorial.bind(hosting, same_screen))
 	_add_back(box)
 	play.grab_focus.call_deferred()
 
@@ -233,12 +250,16 @@ func _add_offer_button(box: VBoxContainer, text: String, subtitle: String, actio
 	return button
 
 
-func _play_tutorial() -> void:
+func _play_tutorial(hosting: bool, same_screen: bool) -> void:
 	GameSession.tutorial = true
+	GameSession.host_online = hosting
+	GameSession.same_screen = same_screen
 	Transition.go(self, GAME)
 
 
-func _skip_tutorial() -> void:
+func _skip_tutorial(hosting: bool, same_screen: bool) -> void:
+	GameSession.host_online = hosting
+	GameSession.same_screen = same_screen
 	Transition.go(self, CHARACTER_SELECT)
 
 

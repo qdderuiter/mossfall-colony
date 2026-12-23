@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 const MAIN_MENU := preload("res://scenes/menu/main_menu.tscn")
 const GAME := preload("res://scenes/main.tscn")
 const OPTIONS := preload("res://scenes/menu/game_options.tscn")
+const TIP_PICKS := 200  # enough random picks to meet the save tip if it could be picked
 const PLAYED_SLOT := 2
 const PAD := 0  # player 1's pad
 const MINE_FRAMES := 600  # 10 s at 60 fps, room for the three items
@@ -13,12 +14,15 @@ const NEAR_ROCK_CELLS := 8.0
 
 func run() -> bool:
 	await _test_tutorial_offered()
+	await _test_offer_closed_without_choice()
+	await _test_menu_footer_names_connected_devices()
 	await _test_tutorial_leaves_to_new_game()
 	await _test_tutorial_hidden_after_playing()
 	await _test_tutorial_offered_without_playtime()
 	await _test_tutorial_teaches_controls()
 	await _test_tutorial_names_bound_controls()
 	await _test_tutorial_leaves_no_save()
+	await _test_tutorial_hides_save_tip()
 	return true
 
 
@@ -47,6 +51,60 @@ func _test_tutorial_offered() -> void:
 	check(ways.size() == 3 and level != null and level.panel.visible and main.get_node_or_null("IntroPlayback") == null,
 		"tutorial: with no saves a new game offers it, and PLAY TUTORIAL opens the level (offered from %s)" % [ways])
 	main.free()
+	menu.free()
+	_reset_session()
+
+
+## HOST NEW, then BACK, then joining a friend must not host: the flags are set by a choice only.
+func _test_offer_closed_without_choice() -> void:
+	_clear_test_saves()
+	var wrong: Array[String] = []
+	for way: String in ["host", "same_screen"]:
+		for exit: String in ["back", "esc"]:
+			var menu := await _menu()
+			menu._on_multi()
+			if way == "host":
+				menu._on_host_new()
+			else:
+				menu._on_screen_new()
+			var offered := _button(menu, "PLAY TUTORIAL") != null
+			if exit == "back":
+				_button(menu, "BACK").pressed.emit()
+			else:
+				menu._unhandled_input(_key_event(KEY_ESCAPE))
+			if not offered or menu._panel != null or GameSession.host_online or GameSession.same_screen:
+				wrong.append("%s, %s" % [way, exit])
+			menu.free()
+			_reset_session()
+	var kept: Array[String] = []
+	for choice: String in ["PLAY TUTORIAL", "SKIP TUTORIAL"]:
+		var menu := await _menu()
+		menu._on_multi()
+		menu._on_host_new()
+		var next := await _follow(_button(menu, choice).pressed.emit)
+		if GameSession.host_online and not GameSession.same_screen:
+			kept.append(choice)
+		next.free()
+		menu.free()
+		_reset_session()
+	check(wrong.is_empty() and kept.size() == 2,
+		"tutorial: BACK and Esc on the offer leave no host or same-screen flag, a choice keeps it (wrong=%s, kept=%s)" % [wrong, kept])
+
+
+func _test_menu_footer_names_connected_devices() -> void:
+	_clear_test_saves()
+	var menu := await _menu()
+	for pad in Input.get_connected_joypads():  # a real one on this machine
+		Input.joy_connection_changed.emit(pad, false)
+	menu.buttons.single.pressed.emit()
+	var without: String = menu._hint.text
+	Input.joy_connection_changed.emit(PAD, true)
+	var with_pad: String = menu._hint.text
+	Input.joy_connection_changed.emit(PAD, false)
+	var unplugged: String = menu._hint.text
+	check(menu._hint.is_visible_in_tree() and without == "ARROWS  SELECT     ENTER  CONFIRM     ESC  BACK" and unplugged == without
+		and "ENTER / A" in with_pad and "ESC / B" in with_pad,
+		"tutorial: the offer's footer names pad buttons only while a controller is connected (%s)" % without)
 	menu.free()
 	_reset_session()
 
@@ -246,6 +304,26 @@ func _test_tutorial_leaves_no_save() -> void:
 	main.pause_menu.close()
 	main.free()
 	check(no_save_button and not SaveSystem.has_any(), "tutorial: playing it leaves no save slot behind")
+	_reset_session()
+
+
+func _test_tutorial_hides_save_tip() -> void:
+	var main := await _tutorial_run()
+	var pm: PauseMenu = main.pause_menu
+	var shown := false
+	for i in TIP_PICKS:
+		pm.open()
+		shown = shown or pm._tip.id == Tips.SAVE_TIP
+		pm.close()
+	pm.open()
+	pm._show_tips()
+	var quick_save := InputSetup.key_name("quick_save")
+	for label: Label in pm.panel.find_children("*", "Label", true, false):
+		shown = shown or ("%s quick saves" % quick_save) in label.text
+	pm.close()
+	main.free()
+	var in_normal_run := Tips.unlocked({}).any(func(tip: Dictionary) -> bool: return tip.id == Tips.SAVE_TIP)
+	check(not shown and in_normal_run, "tutorial: its pause menu and tips page never show the quick save tip, a normal run does")
 	_reset_session()
 
 
