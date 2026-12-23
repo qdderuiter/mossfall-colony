@@ -56,6 +56,8 @@ extends Node
 ## xray=0 turns the see-through colonist outline off.
 ## coop=toast shows the local co-op join toast for the arrow keys; coop=far (with players=2) stands player 2 out of the
 ## shared camera's reach, so the view is at its widest and the edge arrow points to them. A revision without co-op ignores it.
+## remove=<building id> stands the player next to a fresh one, facing it, and presses the remove key; on a revision
+## without the confirm question the building is simply gone.
 ## ghost_short=1 (with ghost) empties the bag, so the ghost says what is missing.
 ## pickup=<item>:<n> shows the "+n item" floating label over the player.
 ## behind=1 (with colony=1) stands the player right behind the silo, hidden by it from the camera.
@@ -240,7 +242,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("split") or args.has("restock"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("split") or args.has("restock") or args.has("remove"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -299,6 +301,8 @@ func _ready() -> void:
 		_start_reach_ghost(main, args.ghost, int(args.reach))
 	elif args.has("ghost"):
 		_start_ghost(main, args.ghost)
+	if args.has("remove"):
+		await _press_remove(main, str(args.remove))
 	if args.get("ghost_short", "0") == "1":  # empties the bag, so the ghost says what is missing
 		var bag: Inventory = main.get_node("Logic/Objects/Player1").inventory
 		bag.slots.fill(null)
@@ -1293,6 +1297,26 @@ func _demo_card(main: Node, kind: String) -> void:
 			main.hud.show_settler(v[0])
 	elif kind == "settler" and not colony.settlers.is_empty():
 		main.hud.show_settler(colony.settlers[0])
+
+
+## Puts an `id` east of the player on open ground and taps the remove key.
+func _press_remove(main: Node, id: String) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for dx in range(2, 30):
+		var stand := world.gen.spawn_cell + Vector2i(dx, 2)
+		if world.gen.is_walkable(stand) and world.building_at(stand) == null \
+				and world.placement_error(id, stand + Vector2i.RIGHT) == "":
+			p.global_position = world.center_of(stand)
+			p.facing = Vector2.RIGHT
+			world.place_building(id, stand + Vector2i.RIGHT)
+			break
+	for i in 10:
+		await get_tree().physics_frame
+	Input.action_press("p1_demolish")
+	for i in 2:
+		await get_tree().physics_frame
+	Input.action_release("p1_demolish")
 
 
 ## Puts the player in front of a free spot (or the water with ghost_bad=1) placing `id`.

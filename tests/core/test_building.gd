@@ -429,6 +429,10 @@ func _test_placement(main: Node) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	Input.action_release("p1_demolish")
+	Input.action_press("p1_use")  # answers "Are you sure?" (#743)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_use")
 	check(world.building_at(free) == null and p.inventory.count("regolith") == regolith, "X removes the building under the cursor with a full refund")
 	GameClock.set_speed_index(1)
 	Input.action_press("p1_cancel")
