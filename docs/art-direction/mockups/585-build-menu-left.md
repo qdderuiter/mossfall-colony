@@ -4,7 +4,7 @@ Status: **Option B approved** on 2026-12-22 (coordinator, under the owner's inst
 
 ## Baseline (PR #605 / `feat/577-build-dock-declutter`)
 
-This mockup builds directly on the de-cluttered build dock from PR #605 (`docs/evidence/577/after_1600x900.png` and `after_1280x720.png`) and the translucent dark teal-indigo glass palette from `scripts/ui/menu/menu_theme.gd` and `docs/art-direction/mockups/449-settings-video.jpg`.
+This mockup builds directly on the de-cluttered build dock from PR #605 ([after_1600x900.png](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/evidence/577/after_1600x900.png) and [after_1280x720.png](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/evidence/577/after_1280x720.png)) and the translucent dark teal-indigo glass palette from `scripts/ui/menu/menu_theme.gd` and `docs/art-direction/mockups/449-settings-video.jpg`.
 
 In `feat/577-build-dock-declutter`, `BuildMenu._layout()` centers the card grid inside `DOCK_MIN_W` (`600.0 px`):
 

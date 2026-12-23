@@ -162,7 +162,7 @@ func _test_hand_scanner(models: MODEL_TESTS) -> void:
 	const PULSE_SIZE := 512  # Match the texture width in tools/blender/hand_scanner.py.
 	const INNER_RADIUS := 0.56  # Match the unit-disc radius in tools/blender/hand_scanner.py.
 	const MIN_RING_ALPHA := 0.9  # Allow small sampling differences across the bright core.
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.png"), "approved scanner mockup is present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/238.jpg"), "approved scanner mockup is present")
 	var scene := load("res://assets/models/items/hand_scanner.glb") as PackedScene
 	check(scene != null, "hand scanner GLB loads")
 	if scene == null:
