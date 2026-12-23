@@ -5,6 +5,7 @@ class_name Characters
 ## Colonist model (suit, visor, accent slots are tinted per preset; see ModelLoader) and its clips.
 const MODEL := "res://assets/models/characters/colonist.glb"
 const ANIMATIONS: Array[String] = ["idle", "walk", "mine"]
+const CARRY_ANIMATIONS: Array[String] = ["idle_pick", "walk_pick"]  # the player's, with the pick in both hands
 const MAX_NAME_LEN := 12  # max length for custom colonist and settler names (#478)
 
 

@@ -2,12 +2,14 @@
 from math import cos, sin, tau, pi, sqrt
 
 import bpy
-from mathutils import Euler, Vector
+from mathutils import Euler, Matrix, Vector
 
 FPS = 60
 WALK_FRAMES = 24
 SETTLER_CYCLES = {"idle_a": 240, "idle_b": 210, "sit": 180, "wave": 120, "cheer": 108}
-CYCLES = {"idle": 144, "walk": WALK_FRAMES, "mine": 48, **SETTLER_CYCLES}
+# The same idle and stride with the pick in both hands. The empty-handed clips stay for settlers and busy hands.
+CARRY_CYCLES = {"idle_pick": 144, "walk_pick": WALK_FRAMES}
+CYCLES = {"idle": 144, "walk": WALK_FRAMES, "mine": 48, **CARRY_CYCLES, **SETTLER_CYCLES}
 # Player.SPEED in px/s, Space.PX_TO_M in metres/px. Test the imported track against both.
 STRIDE = 240 * (1.47 / 64) * WALK_FRAMES / FPS
 CONTACT = 0.40  # fraction of one stride with each boot fixed in world space
@@ -15,6 +17,7 @@ WEIGHT_SHIFT = 0.035  # metres toward the supporting boot at mid-stance
 STANCE_DROP = 0.068  # metres below rest at mid-stance
 STRIDE_DROP = 0.165  # preserve hip height at full leg extension
 ARM_LAG = tau / WALK_FRAMES  # the forearm trails the shoulder by one baked frame
+STRIKE = 0.52  # PickSwing.STRIKE, the pick leaves the top of the wind-up
 IMPACT = 5.5 / 8  # Player.SWING_IMPACT
 SIDES = {"r": -1, "l": 1}
 ANKLE = 0.125
@@ -30,6 +33,7 @@ PELVIS = Vector((0, 0, HIP))
 SHOULDER = 0.455  # above pelvis
 HELMET = 0.765
 GRIP_SPACING = 0.265
+CARRY_NOD = 0.03  # radians the carried pick dips
 HEAD_DISTANCE = 0.83  # metres along the shaft from the rear hand
 BLADE_SPAN = 0.265
 BLADE_ROOT = 0.0525
@@ -105,22 +109,58 @@ def _step(phase):
 	return y, 0.19 * lift, lift * (0.32 + 0.5 * sin(tau * u))
 
 
+def _smooth(t):
+	return t * t * (3 - 2 * t)
+
+
+def _accelerate(t):
+	"""Reach full speed at the end, so the pick doesn't brake before it bites."""
+	return t ** 2.4
+
+
+class Hold:
+	"""Rear hand and handle angles, with the torso that supports them."""
+	FIELDS = ("elevation", "tilt", "across", "depth", "height", "pitch", "twist", "drop")
+
+	def __init__(self, *values):
+		self.values = values
+		for name, value in zip(self.FIELDS, values):
+			setattr(self, name, value)
+
+	def mix(self, other, t):
+		return Hold(*[a + (b - a) * t for a, b in zip(self.values, other.values)])
+
+	def grip(self):
+		return Vector((self.across, -self.depth, self.height))
+
+	def tool(self):
+		# Tilt across the body so the leading hand closes around the same handle.
+		return _rotation(pi / 2 - self.elevation) @ _rotation(y=self.tilt)
+
+
+# Radians: elevation (above the horizon), tilt (towards the left shoulder), pitch, twist. The rest are metres.
+#            elev   tilt  across depth height pitch  twist  drop
+CARRY = Hold(1.19, 0.93, -0.23, 0.34, 1.05, 0.018, 0.00, REST_DROP)
+READY = Hold(0.62, 0.40, -0.13, 0.41, 1.03, 0.10, -0.06, 0.045)
+RAISED = Hold(1.72, 0.36, -0.07, 0.44, 1.36, -0.10, 0.20, 0.022)
+COILED = Hold(1.86, 0.38, -0.06, 0.42, 1.38, -0.13, 0.25, 0.030)
+STRUCK = Hold(-0.42, 0.34, -0.14, 0.45, 0.90, 0.42, -0.35, 0.145)
+BITTEN = Hold(-0.38, 0.34, -0.14, 0.445, 0.905, 0.41, -0.34, 0.150)
+
+
 def _swing(phase):
 	"""A deliberate wind-up, quick strike and slower recovery. Both palms follow one shaft."""
-	# Phase, handle elevation, rear hand depth and height, torso pitch, crouch.
-	keys = [(0, 0.55, 0.40, 1.03, 0.10, 0.045),
-			(0.43, 1.29, 0.45, 1.31, -0.045, 0.026),
-			(IMPACT, -0.42, 0.42, 0.925, 0.46, 0.145),
-			(0.76, -0.39, 0.42, 0.93, 0.44, 0.14),
-			(1, 0.55, 0.40, 1.03, 0.10, 0.045)]
-	for a, b in zip(keys, keys[1:]):
-		if phase <= b[0]:
-			t = (phase - a[0]) / (b[0] - a[0])
-			ease = t * t * (3 - 2 * t)
-			angle, depth, height, pitch, drop = [x + (y - x) * ease for x, y in zip(a[1:], b[1:])]
-			# Tilt across the body so the leading hand closes around the same handle.
-			tool = _rotation(pi / 2 - angle) @ _rotation(y=0.36)
-			return Vector((-0.12, -depth, height)), tool, pitch, drop
+	keys = [(0, READY, None), (0.40, RAISED, _smooth), (STRIKE, COILED, _smooth),
+			(IMPACT, STRUCK, _accelerate), (0.77, BITTEN, _smooth), (1, READY, _smooth)]
+	for (start, a, _), (end, b, ease) in zip(keys, keys[1:]):
+		if phase <= end:
+			return a.mix(b, ease((phase - start) / (end - start)))
+
+
+def _fist(haft, forearm):
+	"""Close the glove around the haft: thumb side towards the pick head, wrist towards the elbow."""
+	wrist = (haft * forearm.dot(haft) - forearm).normalized()
+	return Matrix((wrist.cross(haft), -haft, wrist)).transposed().to_quaternion()
 
 
 def _settler_body(clip, phase, pelvis):
@@ -175,23 +215,32 @@ def _settler_arm(clip, phase, side):
 
 
 def _pose(clip, phase):
-	walk = clip == "walk"
+	walk = clip in ("walk", "walk_pick")
 	mining = clip == "mine"
+	carrying = clip in CARRY_CYCLES
 	breath = 1 - cos(tau * phase)
 	stride = sin(tau * phase) if walk else 0
 	pitch = 0.095 if walk else 0.018
 	drop = STANCE_DROP + (STRIDE_DROP - STANCE_DROP) * stride ** 2 if walk else REST_DROP + 0.006 * breath
+	twist = -0.095 * stride
+	hold = _swing(phase) if mining else CARRY
 	if mining:
-		grip, tool, pitch, drop = _swing(phase)
+		pitch, twist, drop = hold.pitch, hold.twist, hold.drop
 	pelvis = PELVIS - UP * drop
 	if walk:
 		pelvis.x -= WEIGHT_SHIFT * cos(tau * phase)
 	if clip in SETTLER_CYCLES:
 		pelvis, chest, head = _settler_body(clip, phase, pelvis)
 	else:
-		chest = _rotation(pitch, 0, -0.17 if mining else -0.095 * stride)
+		chest = _rotation(pitch, 0, twist)
 		head = _rotation(pitch * 0.55, 0, 0.035 * stride)
 	pose = {"anim_pelvis": _rotation(), "anim_chest": chest, "anim_head": head}
+	grip, tool = hold.grip(), hold.tool()
+	if carrying:
+		# The hands ride on the torso, and the heavy end nods with each breath or step.
+		nod = CARRY_NOD * (cos(2 * tau * phase) if walk else 0.5 * breath)
+		grip = pelvis + chest @ (grip - PELVIS)
+		tool = chest @ _rotation(nod) @ tool
 	for suffix, side in SIDES.items():
 		hip = pelvis + Vector((side * HIP_OFFSET, 0, 0))
 		y, lift, toe = _step(phase + (0.5 if side > 0 else 0)) if walk else (0, 0, 0)
@@ -206,9 +255,14 @@ def _pose(clip, phase):
 		pose["anim_boot_" + suffix] = _rotation(toe, 0, side * 0.08)
 
 		shoulder = pelvis + chest @ Vector((side * SHOULDER_OFFSET, 0, SHOULDER))
-		if mining:
-			hand = grip if side < 0 else grip + tool @ (UP * GRIP_SPACING)
-			arm, sleeve = _bend(shoulder, hand, Vector((side, 0.32, -0.85)), ARM)
+		glove = None
+		if mining or carrying:
+			haft = tool @ UP
+			hand = grip if side < 0 else grip + haft * GRIP_SPACING
+			# The rear elbow swings wide, so the butt of the handle passes the cuff.
+			pole = Vector((side, 0, -0.1)) if side < 0 else Vector((side, 0.32, -0.85))
+			arm, sleeve = _bend(shoulder, hand, pole, ARM)
+			glove = _fist(haft, sleeve @ DOWN)
 		elif clip in SETTLER_CYCLES:
 			arm, sleeve = _settler_arm(clip, phase, side)
 		else:
@@ -218,8 +272,8 @@ def _pose(clip, phase):
 			sleeve = _rotation(-0.17 + 0.75 * follow - (0.32 if walk else 0.018 * breath), -side * 0.15)
 		pose["anim_arm_" + suffix] = arm
 		pose["anim_sleeve_" + suffix] = sleeve
-		pose["anim_glove_" + suffix] = sleeve
-	pose["socket_hand_tool"] = tool if mining else pose["anim_glove_r"]
+		pose["anim_glove_" + suffix] = glove or sleeve
+	pose["socket_hand_tool"] = tool if mining or carrying else pose["anim_glove_r"]
 	return pelvis, pose
 
 
@@ -242,7 +296,7 @@ def animate(rig):
 				bone.keyframe_insert("rotation_quaternion", frame=frame)
 			# Settlers play idle/walk without toggling pick_* visibility.
 			pick = rig.pose.bones["anim_pick"]
-			pick.scale = (1.0 if clip == "mine" else 0.001,) * 3
+			pick.scale = (1.0 if clip == "mine" or clip in CARRY_CYCLES else 0.001,) * 3
 			pick.keyframe_insert("scale", frame=frame)
 		track = ad.nla_tracks.new()
 		track.name = clip

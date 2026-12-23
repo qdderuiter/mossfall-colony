@@ -267,10 +267,7 @@ func _on_loading() -> void:
 	var session := NetSession.of(get_tree())
 	var cover := Transition.cover(true)
 	var label := MenuTheme.label("Loading the host's colony…", TEXT_SIZE + 8, MenuTheme.SUN, 3)
-	label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	label.offset_top = 120.0
-	cover.get_child(0).add_child(label)
+	Transition.place(label, Transition.PLANET_HEIGHT, cover.get_child(0) as Control)  # a join has no planet to play with
 	get_tree().root.add_child(cover)
 	var lost_on_the_way := func(_why: String) -> void:
 		GameSession.reopen_multiplayer = true
