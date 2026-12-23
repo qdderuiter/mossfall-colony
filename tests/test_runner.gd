@@ -115,26 +115,36 @@ func _area_problem(wanted: Array[String], tier: String) -> String:
 	return ""
 
 
-## Fills `found` with the area of every picked test; returns why one cannot run, or "" when all can.
+## Fills `found` with the areas of every picked test; returns why one cannot run, or "" when all can.
+## Areas may share a test name, so each one that has it runs.
 func _find_tests(picked: Array[String], found: Dictionary) -> String:
-	var missing := picked.duplicate()
+	var needs_setup := {}  # test name -> areas whose function of that name takes what the area sets up
+	var runnable := {}  # test names found in at least one area that can run them alone
 	for path in _selected_areas("all", []):
 		# Loading all the area scripts takes seconds, so only those that name a picked test are loaded.
 		var source := FileAccess.get_file_as_string(path)
-		if not missing.any(func(test_name: String) -> bool: return source.contains("func %s(" % test_name)):
+		if not picked.any(func(test_name: String) -> bool: return source.contains("func %s(" % test_name)):
 			continue
 		var script: GDScript = load(path)
 		for method: Dictionary in script.get_script_method_list():
 			var test_name: String = method.name
-			if not test_name in missing:
+			if not test_name in picked:
 				continue
 			if method.args.size() > method.default_args.size():
-				return "Test '%s' needs what its area sets up. Run area=%s instead." % [test_name.trim_prefix("_test_"), _area_name(path)]
-			missing.erase(test_name)
-			found.get_or_add(path, []).append(test_name)
-	if missing.is_empty():
-		return ""
-	return "Unknown test '%s'. Test names are the _test_ functions in tests/*/test_*.gd." % missing[0].trim_prefix("_test_")
+				needs_setup.get_or_add(test_name, []).append(_area_name(path))
+			else:
+				runnable[test_name] = true
+				found.get_or_add(path, []).append(test_name)
+	for test_name in picked:
+		var short := test_name.trim_prefix("_test_")
+		var areas := ",".join(needs_setup.get(test_name, []))
+		if not runnable.has(test_name):
+			if areas.is_empty():
+				return "Unknown test '%s'. Test names are the _test_ functions in tests/*/test_*.gd." % short
+			return "Test '%s' needs what its area sets up. Run area=%s instead." % [short, areas]
+		if not areas.is_empty():
+			print("Not run: '%s' in area=%s needs what its area sets up." % [short, areas])
+	return ""
 
 
 ## Runs single test functions, without smoke; returns true only when it got through all of them.

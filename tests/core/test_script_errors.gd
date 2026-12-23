@@ -11,6 +11,7 @@ func run() -> bool:
 		_test_area_outside_tier_fails_run()
 		_test_test_argument_runs_only_that_test()
 		_test_unrunnable_test_fails_run()
+		_test_shared_test_name_runs_every_area()
 		_test_run_leaves_real_settings_alone()
 		_test_pause_run_leaves_real_settings_alone()
 	return true
@@ -82,6 +83,17 @@ func _test_unrunnable_test_fails_run() -> void:
 	check(unknown[0] != 0 and (unknown[1] as String).contains("Unknown test 'nope'")
 		and needs_setup[0] != 0 and (needs_setup[1] as String).contains("Run area=building instead"),
 		"test= names an unknown test, or the area to run for one that needs setup")
+
+
+## "rover" is in two areas, and only the rover area's runs alone.
+func _test_shared_test_name_runs_every_area() -> void:
+	var both := _run_selection_child(["test=save"])
+	var one := _run_selection_child(["test=rover"])
+	var both_text: String = both[1]
+	var one_text: String = one[1]
+	check(both[0] == 0 and both_text.contains(AREA_HEADER + "save") and both_text.contains(AREA_HEADER + "depots")
+		and one[0] == 0 and one_text.contains(AREA_HEADER + "rover") and one_text.contains("Not run: 'rover' in area=four_players"),
+		"test= runs a shared name in every area that can, and says which it skips (exits %d, %d)" % [both[0], one[0]])
 
 
 ## The real settings file is the player's, not the tests'. Compared by hash ("" when absent) and by write time,
