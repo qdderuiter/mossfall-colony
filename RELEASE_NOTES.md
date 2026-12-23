@@ -1,5 +1,51 @@
 # Changelog
 
+## [1.3.0](https://github.com/qdderuiter/planet-colony-survivor/compare/v1.2.0...v1.3.0) (2026-12-23)
+
+
+### Features
+
+* **art:** detailed baked models for every mineral deposit ([#829](https://github.com/qdderuiter/planet-colony-survivor/issues/829)) ([77496b3](https://github.com/qdderuiter/planet-colony-survivor/commit/77496b3d18aa6aba40edb050a0db34c89fa2ec2e))
+* **coop:** let four players share an online colony ([#792](https://github.com/qdderuiter/planet-colony-survivor/issues/792)) ([b57470a](https://github.com/qdderuiter/planet-colony-survivor/commit/b57470a94e204b6cd6e1848df6d42d55f12d2821))
+* **coop:** open local co-op only from Multiplayer, Same screen ([#816](https://github.com/qdderuiter/planet-colony-survivor/issues/816)) ([d63bf89](https://github.com/qdderuiter/planet-colony-survivor/commit/d63bf8950fc3a206ad1e3d1361444d0bc3b69956))
+* **production:** add the trade pad and orbital trade ships ([#789](https://github.com/qdderuiter/planet-colony-survivor/issues/789)) ([061af01](https://github.com/qdderuiter/planet-colony-survivor/commit/061af013a95cd7b6ee3a4b2bd9f56a242a2970b8))
+* **settings:** auto graphics preset and a smaller video menu ([#797](https://github.com/qdderuiter/planet-colony-survivor/issues/797)) ([91775b5](https://github.com/qdderuiter/planet-colony-survivor/commit/91775b50271ccfbe18eb9fe841ffefd39239848e))
+* **settings:** full-screen settings with categories on the left ([#814](https://github.com/qdderuiter/planet-colony-survivor/issues/814)) ([59b184d](https://github.com/qdderuiter/planet-colony-survivor/commit/59b184dc5c33ca232610bbe599e6d0de4cb49151))
+* **ui:** one spacing scale for every menu, dialog and panel ([#804](https://github.com/qdderuiter/planet-colony-survivor/issues/804)) ([6f937d8](https://github.com/qdderuiter/planet-colony-survivor/commit/6f937d8d41f80e205aeac0e73fd2f35311b63164))
+* **ui:** set game speed with Ctrl+1-3 (Cmd on macOS), hotbar on 1-5 ([#813](https://github.com/qdderuiter/planet-colony-survivor/issues/813)) ([cd65a62](https://github.com/qdderuiter/planet-colony-survivor/commit/cd65a621ee5e6aa64c8de3ab573a6d25ffb396d3))
+* **ui:** show the picked map size with a green check mark ([#793](https://github.com/qdderuiter/planet-colony-survivor/issues/793)) ([4dc407a](https://github.com/qdderuiter/planet-colony-survivor/commit/4dc407a1f941acf90f49707abac98fb1c795b803))
+
+
+### Fixes
+
+* **audio:** silence the ambient bird and cricket loops ([#800](https://github.com/qdderuiter/planet-colony-survivor/issues/800)) ([813e82c](https://github.com/qdderuiter/planet-colony-survivor/commit/813e82c3bc56abe3f7cabb0be6f1f41812bf4418))
+* **building:** place multi-cell buildings ahead of the colonist without a mouse ([#826](https://github.com/qdderuiter/planet-colony-survivor/issues/826)) ([1588531](https://github.com/qdderuiter/planet-colony-survivor/commit/15885316d764f6ca7636385f1787be58696a0521))
+* **sim:** let the playtest bot finish the Signal spire run again ([#817](https://github.com/qdderuiter/planet-colony-survivor/issues/817)) ([bf48d5d](https://github.com/qdderuiter/planet-colony-survivor/commit/bf48d5d001f10927e753343690d85f66e6fd542a))
+* **tools:** give local jobs the full 80% CPU pool ([#811](https://github.com/qdderuiter/planet-colony-survivor/issues/811)) ([8ba8ce2](https://github.com/qdderuiter/planet-colony-survivor/commit/8ba8ce2db7072daf8aaa8549185287097bd87363))
+* **world:** drop the x-ray overlay before a colonist model is freed ([#820](https://github.com/qdderuiter/planet-colony-survivor/issues/820)) ([4b673a2](https://github.com/qdderuiter/planet-colony-survivor/commit/4b673a26337d1358ac26fc7d379d67232aead984))
+
+
+### Performance
+
+* **buildings:** let machines take turns over four frames ([#809](https://github.com/qdderuiter/planet-colony-survivor/issues/809)) ([980fc04](https://github.com/qdderuiter/planet-colony-survivor/commit/980fc04092b9885df4a439d6d86c12bbe5d369bb))
+* **core:** check goals only when a count is reached ([#803](https://github.com/qdderuiter/planet-colony-survivor/issues/803)) ([b62c84f](https://github.com/qdderuiter/planet-colony-survivor/commit/b62c84ff1e539a34b29c95430a649305834dd807))
+* **core:** keep a running count of what was made in the last day ([#812](https://github.com/qdderuiter/planet-colony-survivor/issues/812)) ([c1c7a88](https://github.com/qdderuiter/planet-colony-survivor/commit/c1c7a88142e2acfb93cfa1a54231ebcac0503cbe))
+* **core:** look for alerts in one pass over the buildings ([#822](https://github.com/qdderuiter/planet-colony-survivor/issues/822)) ([1089e10](https://github.com/qdderuiter/planet-colony-survivor/commit/1089e10fd557241dcac4827bd092eb4e581fae4e))
+* **tests:** run single test functions with test=&lt;name&gt; ([#833](https://github.com/qdderuiter/planet-colony-survivor/issues/833)) ([afa0a52](https://github.com/qdderuiter/planet-colony-survivor/commit/afa0a5220f15bc2b2c64594f210eb13a92e105ff))
+* **ui:** redraw the minimap's buildings only when they change ([#823](https://github.com/qdderuiter/planet-colony-survivor/issues/823)) ([117fcee](https://github.com/qdderuiter/planet-colony-survivor/commit/117fcee57186df10149e78dd61b1000e4d92a319))
+* **world:** ask only power buildings each frame ([#806](https://github.com/qdderuiter/planet-colony-survivor/issues/806)) ([6a8ff08](https://github.com/qdderuiter/planet-colony-survivor/commit/6a8ff08166596ba648d579f29944442e2b536a93))
+* **world:** bake the ground's smooth noise into a texture ([#801](https://github.com/qdderuiter/planet-colony-survivor/issues/801)) ([69222d0](https://github.com/qdderuiter/planet-colony-survivor/commit/69222d0109fa2ac7a9441d5ada5e761eb4a97c18))
+* **world:** draw the ground after everything that hides it ([#799](https://github.com/qdderuiter/planet-colony-survivor/issues/799)) ([d958c9d](https://github.com/qdderuiter/planet-colony-survivor/commit/d958c9d677ec68e8d3a62d53aaf30640a72c5130))
+* **world:** find what a power pole links by looking round it ([#825](https://github.com/qdderuiter/planet-colony-survivor/issues/825)) ([461d922](https://github.com/qdderuiter/planet-colony-survivor/commit/461d922f4941bdf70e67070139290a2c57f7db2f))
+* **world:** join the soil under a base on another thread ([#824](https://github.com/qdderuiter/planet-colony-survivor/issues/824)) ([773dd5c](https://github.com/qdderuiter/planet-colony-survivor/commit/773dd5cd522a589eb87896d27c14e41112a677e1))
+* **world:** look up the buildings on screen only when the view moves ([#821](https://github.com/qdderuiter/planet-colony-survivor/issues/821)) ([6a63008](https://github.com/qdderuiter/planet-colony-survivor/commit/6a6300882934ea28c1908c128e6dc6f0bec06015))
+
+
+### Refactors
+
+* **world:** give buildings and the colony flag their own views ([#818](https://github.com/qdderuiter/planet-colony-survivor/issues/818)) ([29e634f](https://github.com/qdderuiter/planet-colony-survivor/commit/29e634f32f844e1f9bba3e672e3581bca5700b9f))
+* **world:** give props and drones their own views ([#815](https://github.com/qdderuiter/planet-colony-survivor/issues/815)) ([f0315ed](https://github.com/qdderuiter/planet-colony-survivor/commit/f0315ed7df259ad193a527849f93d6be25ba40f2))
+
 ## [1.2.0](https://github.com/qdderuiter/planet-colony-survivor/compare/v1.1.0...v1.2.0) (2026-12-23)
 
 
