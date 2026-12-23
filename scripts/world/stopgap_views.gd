@@ -31,6 +31,7 @@ const STOP_HOLD := 0.08  # seconds to carry the stride through a brief input gap
 const STOP_BLEND := 0.22  # seconds to transfer weight back to idle
 const MIN_CADENCE := 0.3  # keep the last step moving during the blend
 const PICK_PREFIX := "pick_"
+const CARRY_SUFFIX := "_pick"  # the idle and walk clips with the pick in both hands
 const EMIT_PREFIX := "emit_"
 const FOG_LAMP_BOOST := 1.5  # extra share of emission lamps get in full fog, so they glow through it
 const EFFECT_EASE_SECONDS := 0.5  # machine spin and glow ease in/out duration (#363)
@@ -621,6 +622,8 @@ class PlayerMotion:
 	var last_facing := Vector2.ZERO
 	var hold_left := 0.0
 	var cadence := 1.0
+	var swing := PickSwing.new()
+	var carrying := false  # the pick is in both hands between swings
 
 	func update(model: Node3D, ap: AnimationPlayer, velocity: Vector2, facing: Vector2, swinging: bool, delta: float, sitting := false) -> void:
 		var speed := velocity.length()
@@ -649,9 +652,16 @@ class PlayerMotion:
 			cadence = move_toward(cadence, 1.0, delta / STOP_BLEND)
 		ap.speed_scale = cadence
 		var clip := "mine" if swinging else ("sit" if sitting and ap.has_animation("sit") else ("walk" if walking or hold_left > 0.0 else "idle"))
+		if carrying and clip in ["walk", "idle"]:
+			clip += CARRY_SUFFIX
 		if ap.current_animation != clip:
-			var settling := clip == "idle" and ap.current_animation == "walk"
+			var settling := clip.begins_with("idle") and ap.current_animation.begins_with("walk")
 			ap.play(clip, STOP_BLEND if settling else CLIP_BLEND)
+		if swinging and delta > 0.0:
+			# The player advances the clip later this frame. This rate makes it arrive at the swing's phase.
+			var length := ap.current_animation_length
+			var gap := swing.phase * length - ap.current_animation_position
+			ap.speed_scale = wrapf(gap, -length / 2.0, length / 2.0) / delta
 
 
 static func _turn(yaw: float, heading: Vector2, delta: float) -> float:
@@ -1279,11 +1289,30 @@ func _sync_players(delta: float) -> void:
 			m.position = Space.to_3d(p.global_position, terrain.height_at_px(p.global_position))
 		if ap != null and not _run_animation(ap):
 			continue  # paused: the pose and the pick stay as they are
-		var swinging := p.is_swinging()
+		_sync_swing(p, motion.swing, delta)
+		var swinging := motion.swing.is_active()
+		motion.carrying = _carries_pick(p)
 		for mi: MeshInstance3D in v.picks:
-			mi.visible = swinging
+			mi.visible = swinging or motion.carrying
 		_sync_scanner_tool(p, v.scanner_tool, swinging)
 		motion.update(m, ap, p.velocity, p.facing, swinging, delta, sitting)
+
+
+## Keeps the pick in step with the hit under way, or lets the last one play out.
+func _sync_swing(p: Player, swing: PickSwing, delta: float) -> void:
+	if p.is_swinging():
+		var hit_seconds := p.hit_time(world.deposit_at(p.target_cell).type) / GameClock.speed()
+		swing.follow(swing.predict(delta / hit_seconds) if world.mirror_mode else p.mine_progress, hit_seconds)
+	elif p.velocity.length() > MOVE_SPEED_MIN or p.is_sitting():
+		swing.stop()
+	else:
+		swing.release(delta)
+
+
+## True when the pick is in the hands between swings: nothing else needs them.
+static func _carries_pick(p: Player) -> bool:
+	return p.gear.has(Player.CHOP_TOOL) and p.inventory.count(Scanner.ITEM) == 0 \
+		and not p.is_sitting() and not p.is_sleeping() and not p.fishing.is_active()
 
 
 ## Freezes `ap` while the game is paused. True while it runs, so the caller may switch clips.
