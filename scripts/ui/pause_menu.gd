@@ -289,7 +289,7 @@ func _add_coop_button() -> void:
 
 func _coop_join(coop: Coop) -> void:
 	close()
-	coop.join(coop.free_device())
+	coop.join_from_menu()
 
 
 func _coop_leave(coop: Coop) -> void:

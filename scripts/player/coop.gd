@@ -129,18 +129,31 @@ func adopt(p: Player) -> void:
 
 
 ## Starts a join from `device`: a returning player comes straight back, a new one picks a colonist first.
-func join(device: String) -> void:
+## `also` is a second device of the same player.
+func join(device: String, also := "") -> void:
 	var index := local_index()
 	if index == 0 or device == "" or owner_of(device) != 0:
 		return
 	hide_toast()
 	var bound: Array[String] = [device]
+	if also != "" and owner_of(also) == 0:
+		bound.append(also)
 	_bind(index, bound)
 	if _left.has(index):
 		_respawn(index, _left, index)
 		return
 	picker_index = index
 	overlay.open_picker(index, device, _first_free_preset(index))
+
+
+## The pause menu's join. It is the only way in for the arrow keys, so it takes them even with a gamepad free, and
+## that pad with them.
+func join_from_menu() -> void:
+	var pad := free_device()
+	if owner_of(InputSetup.KEYS_RIGHT) != 0:
+		join(pad)
+	else:
+		join(InputSetup.KEYS_RIGHT, "" if pad == InputSetup.KEYS_RIGHT else pad)
 
 
 ## Seats network peer `id` in the next free slot: as the colonist their `install` left with, else as whoever

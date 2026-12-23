@@ -95,6 +95,10 @@ func _test_local_coop() -> void:
 	check(coop.toast_showing() and coop.toast_device == InputSetup.pad_device(PAD) and coop.overlay.toast.visible
 		and coop.overlay.toast_label.text.begins_with("Gamepad"),
 		"plugging in a gamepad while playing shows the join toast")
+	await _join_from_pause_menu(main)
+	check(coop.owner_of(InputSetup.KEYS_RIGHT) == 2 and coop.owner_of(InputSetup.pad_device(PAD)) == 2,
+		"with a gamepad free, the pause menu's join still gives player 2 the arrow keys, and the pad too")
+	coop.cancel_join()
 
 	# 1b. Pad: A opens the colonist choice, the stick moves it, A joins.
 	await _tap(_button(JOY_BUTTON_A))
