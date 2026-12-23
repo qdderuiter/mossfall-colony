@@ -9,6 +9,9 @@ extends RefCounted
 ## One connected group of buildings.
 class Net extends RefCounted:
 	var members: Array = []
+	# The members `_update_net` asks every frame, picked out once: most of a big colony makes and draws nothing.
+	var sources: Array[Building] = []
+	var users: Array[Building] = []
 	var batteries: Array = []
 	var supply := 0.0
 	var demand := 0.0
@@ -169,6 +172,9 @@ func rebuild(buildings: Array) -> void:
 			_batteries.append(b)
 		if b.is_power_source():
 			net.has_source = true
+			net.sources.append(b)
+		if b.uses_power():
+			net.users.append(b)
 	for net in nets:
 		net.linked = legacy_shared_grid or net.has_source
 	_refresh_totals()
@@ -224,15 +230,16 @@ func _update_net(net: Net, dt: float) -> void:
 	net.capacity = 0.0
 	net.consumers = 0
 	net.stored = 0.0
-	for b in net.members:
+	for b in net.sources:
 		net.supply += b.power_output()
-		var use: float = b.power_use()
+	for b in net.users:
+		var use := b.power_use()
 		net.demand += use
 		if use > 0.0:
 			net.consumers += 1
+	for b in net.batteries:
 		net.capacity += b.battery_capacity()
-		if b.battery_capacity() > 0.0:
-			net.stored += b.charge
+		net.stored += b.charge
 	if not net.linked:
 		net.ratio = 0.0
 		return

@@ -78,12 +78,17 @@ func cells() -> Array[Vector2i]:
 	return Buildings.footprint(id, cell, rot)
 
 
+## Does this building ever draw power? Only then may `power_use` be above 0; it can be 0 for a while.
+func uses_power() -> bool:
+	return Buildings.def(id).get("power", 0) > 0
+
+
 ## Power this building needs to run at full speed.
 func power_use() -> float:
 	return Buildings.def(id).get("power", 0)
 
 
-## Power this building adds to the grid right now.
+## Power this building adds to the grid right now. Above 0 only for an `is_power_source`.
 func power_output() -> float:
 	return 0.0
 
@@ -104,7 +109,7 @@ func is_power_source() -> bool:
 
 ## "No power link" for a machine that is in no network with a power source, "" otherwise.
 func link_text() -> String:
-	if Buildings.def(id).get("power", 0) > 0 and not world.power.is_linked(self):
+	if uses_power() and not world.power.is_linked(self):
 		return NO_LINK_TEXT
 	return ""
 
