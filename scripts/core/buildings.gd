@@ -12,7 +12,8 @@ extends Node
 ## upgrade_from (id: a menu card that is not placed on free ground but turns a standing `upgrade_from` into this one),
 ## drones, carry and auto_restock (drone hub tiers, see DroneHub),
 ## tier (short name of a home or upgrade step), rate (drills: output multiplier), tint and model_scale
-## (stopgap look of a tier without its own model), comfort, comfort_radius and likes (decor, see Decor).
+## (stopgap look of a tier without its own model), comfort, comfort_radius and likes (decor, see Decor),
+## reward (bool: only granting settler wishes earns copies of it, see Wishes).
 
 ## Build menu groups, in display order (four plain groups on one flat panel).
 const CATEGORIES: Array[String] = ["gather", "make", "power", "base"]
@@ -24,6 +25,7 @@ const MENU_ORDER: Array[String] = [
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
 	"bonfire", "beacon", "sign_post", "signal_spire",
+	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
 ]
 const DEFAULT_PLACE := "land"
 const CABLE := "cable"  # laid as a route between two structures (see CableRoute), one per cell
@@ -405,6 +407,42 @@ const DEFS := {
 		"color": Color(0.45, 0.75, 0.90),
 		"info": "More comfort than other decor, for homes within 4 cells.",
 	},
+	"star_lantern": {
+		"category": "base",
+		"name": "Star lantern",
+		"cost": {},
+		"reward": true,
+		"script": "res://scripts/buildings/decor.gd",
+		"comfort": 2,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["lamps"],
+		"color": Color(1.0, 0.86, 0.36),
+		"info": "Wish reward. Comfort for homes within 4 cells.",
+	},
+	"flower_arch": {
+		"category": "base",
+		"name": "Flower arch",
+		"cost": {},
+		"reward": true,
+		"script": "res://scripts/buildings/decor.gd",
+		"comfort": 2,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["flowers"],
+		"color": Color(0.93, 0.52, 0.66),
+		"info": "Wish reward. Comfort for homes within 4 cells.",
+	},
+	"wind_chime": {
+		"category": "base",
+		"name": "Wind chime",
+		"cost": {},
+		"reward": true,
+		"script": "res://scripts/buildings/decor.gd",
+		"comfort": 2,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["benches"],
+		"color": Color(0.55, 0.82, 0.88),
+		"info": "Wish reward. Comfort for homes within 4 cells.",
+	},
 	"beacon": {
 		"category": "base",
 		"name": "Waypoint beacon",
@@ -684,6 +722,11 @@ func refund(id: String, inv: Inventory) -> int:
 	for item: String in cost:
 		left += inv.add(item, cost[item])
 	return left
+
+
+## Is `id` a decoration only settler wishes earn?
+func is_reward(id: String) -> bool:
+	return def(id).get("reward", false)
 
 
 ## Has the colony seen the item that unlocks this building? `seen` is World.seen_items.

@@ -22,7 +22,7 @@ const SAVE := {
 			"drawn?": [{"cell": CELL, "item": TEXT, "count": NUMBER}]}],
 		"colony?": {"settlers?": [{"name": TEXT, "suit": TEXT, "accent": TEXT, "home": CELL, "hungry": FLAG,
 			"cargo?": {}, "route?": [NUMBER, NUMBER, NUMBER, NUMBER]}], "visitor?": SETTLER, "festival?": {},
-			"milestones?": {"stage?": NUMBER, "arrivals_owed?": NUMBER}},
+			"milestones?": {"stage?": NUMBER, "arrivals_owed?": NUMBER}, "wish_rewards?": {}},
 		"drone_cargo?": [[NUMBER, NUMBER, NUMBER, TEXT, NUMBER]],
 		"deposits?": [TIMED_CELL],
 		"pickups?": [{"item": TEXT, "x": NUMBER, "y": NUMBER}],

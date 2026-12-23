@@ -2,12 +2,18 @@ class_name Decor
 extends Building
 ## Small comfort buildings (lamp post, bench, planter, fountain). The numbers are on their Buildings rows
 ## (comfort, comfort_radius, likes); a home's comfort is what the decor near it adds up to (see `comfort_of`).
+## The wish rewards (Buildings.is_reward) have no model yet and are built in code here.
 
 const REPEAT_SHARE := 0.5  # each further decor of the same kind counts this share of the one before
 const SEAT_IDS: Array[String] = ["bench", "bonfire", "hot_spring"]  # buildings a player can sit on
 const LAMP_MATERIAL := "emit_lantern"
 const LAMP_OFF := 0.15  # emission multiplier of the lantern in daylight
 const LAMP_LIT := 3.0  # and after dark
+
+const POLE := Color(0.36, 0.30, 0.42)
+const LEAF := Color(0.36, 0.62, 0.34)
+const BLOSSOM := Color(0.98, 0.72, 0.82)
+const CHIME := Color(0.80, 0.90, 0.94)
 
 ## Colonist rest-pose geometry from tools/blender/colonist_motion.py and colonist_model.py (m).
 const COLONIST_PELVIS_REST_Y := 0.965  # ANKLE (0.125) + 2 * LEG (0.42)
@@ -79,6 +85,37 @@ static func comfort_of(counts: Dictionary) -> float:
 		for i in int(counts[id]):
 			total += float(Buildings.def(id).comfort) * pow(REPEAT_SHARE, i)
 	return total
+
+
+## Stand-ins for the wish rewards, in metres. An unknown id gets the lantern.
+func stopgap_model() -> Node3D:
+	var root := Node3D.new()
+	match id:
+		"flower_arch":
+			for x: float in [-0.5, 0.5]:
+				_part(root, _box(Vector3(0.14, 1.5, 0.14)), LEAF, Vector3(x, 0.75, 0))
+			_part(root, _box(Vector3(1.14, 0.14, 0.14)), LEAF, Vector3(0, 1.55, 0))
+			for at: Vector3 in [Vector3(-0.5, 0.6, 0.1), Vector3(-0.5, 1.2, 0.1), Vector3(-0.25, 1.58, 0.1),
+					Vector3(0.2, 1.62, 0.1), Vector3(0.5, 1.1, 0.1), Vector3(0.5, 0.45, 0.1)]:
+				_part(root, _box(Vector3(0.2, 0.2, 0.12)), BLOSSOM, at)
+		"wind_chime":
+			_part(root, _box(Vector3(0.1, 1.6, 0.1)), POLE, Vector3(-0.3, 0.8, 0))
+			_part(root, _box(Vector3(0.75, 0.08, 0.1)), POLE, Vector3(0.02, 1.6, 0))
+			var drops: Array[float] = [0.55, 0.75, 0.45]  # tube lengths, uneven like a real chime
+			for i in drops.size():
+				_part(root, _box(Vector3(0.09, drops[i], 0.09)), CHIME, Vector3(-0.05 + i * 0.18, 1.45 - drops[i] / 2.0, 0))
+		_:
+			_part(root, _box(Vector3(0.12, 1.2, 0.12)), POLE, Vector3(0, 0.6, 0))
+			var gold: Color = Buildings.def("star_lantern").color
+			for turn: float in [0.0, PI / 4.0]:  # two crossed boxes read as an eight-pointed star
+				_part(root, _box(Vector3(0.42, 0.42, 0.16)), gold, Vector3(0, 1.4, 0), true).rotation.z = turn
+	return root
+
+
+static func _box(size: Vector3) -> BoxMesh:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	return mesh
 
 
 func info_text() -> String:

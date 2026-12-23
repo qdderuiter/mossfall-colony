@@ -148,12 +148,12 @@ func lines() -> PackedStringArray:
 	return out
 
 
-## "Wish: A bench by the door", "" when the settler has no wish up.
+## "Wish: A bench by the door" and the reward on the next line, "" when the settler has no wish up.
 func _wish_text() -> String:
 	if settler.wish == "":
 		return ""
-	var wish_name: String = Wishes.row(settler.wish).text
-	return "Wish: " + wish_name
+	var row := Wishes.row(settler.wish)
+	return "Wish: %s\n%s" % [row.text, Wishes.reward_text(row)]
 
 
 ## "Home: Lodge", "" for a visitor who has no bed yet.

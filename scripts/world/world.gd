@@ -827,6 +827,18 @@ func building_at(cell: Vector2i) -> Building:
 	return _occupied.get(cell)
 
 
+## Why one more `id` may not stand, counting `coming` of them not placed yet; "" when it may. A reward
+## decoration is limited to the copies earned, others to their `max`.
+func limit_error(id: String, coming := 0) -> String:
+	var reward := Buildings.is_reward(id)
+	var limit := colony.wishes.earned(id) if reward else Buildings.max_of(id)
+	if limit == 0 and not reward:
+		return ""
+	if buildings.values().filter(func(b: Building) -> bool: return b.id == id).size() + coming < limit:
+		return ""
+	return Wishes.EARN_HINT if reward else "Only %d of these can stand" % limit
+
+
 ## Returns "" if the building can go here, otherwise the reason it can't. `anchor` is the top-left cell.
 ## `putting_back` skips the power reach rule, so undo can return a panel that stood before the rule did.
 func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := false) -> String:
@@ -847,9 +859,9 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 			return SkyDrops.BLOCKED_HINT
 	if Buildings.is_unique(id) and find_building(id) != null:
 		return "Only one spire"
-	var limit := Buildings.max_of(id)
-	if limit > 0 and buildings.values().filter(func(b: Building) -> bool: return b.id == id).size() >= limit:
-		return "Only %d of these can stand" % limit
+	var full := limit_error(id)
+	if full != "":
+		return full
 	if not Buildings.is_unlocked(id, seen_items):
 		return Buildings.unlock_hint(id, seen_items)
 	for c in cells:

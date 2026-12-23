@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #250: settler wishes. One check per acceptance bullet: a wish per settler and day is deterministic, at most three
 ## are up and each is granted once, the reward is applied once and ignoring a wish costs nothing, the board is saved
 ## and an old save loads, and the hearts are big enough to read.
+## #748: the request names its reward, and the reward is earned only by granting, saved with the colony.
 
 const MIN_HEART_PX := 12.0  # smallest a wish heart may be on screen (the 1.25 zoom capture reads at this size)
 
@@ -35,6 +36,22 @@ func _test_wishes() -> void:
 	var asking := colony.settlers.filter(func(s: Settler) -> bool: return s.wish != "")
 	var asked_first: int = asking.size()
 
+	# #748: the request names what they want and what you get.
+	var card: SettlerCard = main.hud.settler_card
+	card.open(asking[0])
+	var want: String = Wishes.row(asking[0].wish).text
+	var reward: String = Wishes.row(asking[0].wish).reward
+	var reward_name: String = Buildings.def(reward).name
+	var card_text := "\n".join(PackedStringArray(card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)))
+	check(card_text.contains("Wish: " + want) and card_text.contains("Reward: %s decoration" % reward_name),
+		"a settler's request names what they want (%s) and what you get (%s)" % [want, reward_name])
+	card.close()
+
+	# #748: nothing earned, so the reward can't be built or picked in the build menu.
+	var menu: BuildMenu = main.hud.menus[0]
+	var chime_spot := _spot_near(world, "bench", hab.door_cell() + Vector2i(3, 3))
+	var locked := world.placement_error("wind_chime", chime_spot) == Wishes.EARN_HINT and not "wind_chime" in menu.card_ids()
+
 	# Granting: the first asker gets a bench by the door, and the wish is granted once and never again.
 	var target: Settler = asking[0]
 	var target_name := target.settler_name
@@ -53,6 +70,19 @@ func _test_wishes() -> void:
 		"at most three wishes are up, and a granted wish completes once (%d up, granted %s)" % [asked_first, granted])
 	check(thoughts.size() == 1 and int(thoughts[0].value) == int(Wishes.row("bench").mood) and bubbled and toasted,
 		"the reward is applied once, with a thank-you bubble and toast")
+
+	# #748: granting earned one wind chime, which builds once and no more, and survives a save and a load.
+	var listed: bool = "wind_chime" in menu.card_ids()
+	var buildable := world.placement_error("wind_chime", chime_spot) == ""
+	world.place_building("wind_chime", chime_spot)
+	var used_up := world.limit_error("wind_chime") == Wishes.EARN_HINT
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(kept)
+	var survived := colony.wishes.earned("wind_chime") == 1 and world.find_building("wind_chime") != null
+	kept.colony.erase("wish_rewards")
+	world.restore(kept)
+	check(locked and listed and buildable and used_up and survived and colony.wishes.earned("wind_chime") == 0 and world.find_building("wind_chime") != null,
+		"granting a request earns a decoration not available otherwise, saved with the colony (locked %s, built %s, saved %s)" % [locked, buildable, survived])
 
 	# Ignoring a wish: it lapses with no penalty and is never asked for again.
 	var waiting := colony.settlers.filter(func(s: Settler) -> bool: return s.wish != "")
