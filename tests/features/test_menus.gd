@@ -62,7 +62,7 @@ func _test_menus() -> void:
 		check(moved not in video_labels, "VIDEO tab does not list gameplay/HUD toggle: " + moved)
 	# #796: VIDEO keeps only what a player changes; the preset owns the other rendering options.
 	var expected_video_controls: Array[String] = [
-		"GraphicsPresetOption", "ResolutionOption", "UiScaleSlider", "AdvancedToggle",
+		"GraphicsPresetOption", "ResolutionOption", "UiScaleSlider", "AdvancedButton",
 		"RenderScaleSlider", "ScatterDensitySlider", "FpsCapOption", "HintTextSizeOption",
 	]
 	var missing_video_controls: Array[String] = []
@@ -178,7 +178,7 @@ func _test_menus() -> void:
 			if not is_equal_approx(menu._panel.size.x, base_panel_w) or not is_equal_approx(video_tab.size.x, base_tab_w):
 				width_ok = false
 				width_reason = "preset %s panel=%.1f tab=%.1f" % [preset_opt.get_item_text(i), menu._panel.size.x, video_tab.size.x]
-	(video_tab.find_child("AdvancedToggle", true, false) as CheckButton).button_pressed = true
+	(video_tab.find_child("AdvancedButton", true, false) as Button).pressed.emit()
 	await get_tree().process_frame
 	var readable_ok := true
 	var readable_reason := ""

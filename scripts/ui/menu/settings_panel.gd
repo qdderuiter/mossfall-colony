@@ -10,9 +10,10 @@ const OPTION_LABEL_W := 180.0
 const COLUMN_GAP := 12  # between a row's label and its control
 const ROW_H := 30.0  # every row, whatever its control, so the list keeps one rhythm
 const ROW_FONT := 14
+const SUMMARY_MARGIN := 6  # keeps the Auto line clear of the dropdown and the next header
 const VIDEO_GAP := 4  # tighter than ROW_GAP so the folded VIDEO tab fits without scrolling
 const VALUE_W := 52.0  # the percentage after a slider
-const PAGE_H := 290.0  # the scrolling pages; fits the VIDEO tab with More options folded
+const PAGE_H := 306.0  # the scrolling pages; fits the VIDEO tab with More options folded
 const TAB_FONT := 14
 const DESC_FONT := 13
 const VOLUME_LABEL_W := 100.0
@@ -129,14 +130,19 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	advanced.name = "AdvancedOptions"
 	advanced.add_theme_constant_override("separation", VIDEO_GAP)
 	advanced.visible = GameSettings.graphics_preset == GameSettings.PRESET_CUSTOM
-	var advanced_cb := CheckButton.new()
-	advanced_cb.name = "AdvancedToggle"
-	advanced_cb.text = "MORE OPTIONS"
-	advanced_cb.button_pressed = advanced.visible
-	_style_toggle(advanced_cb)
-	advanced_cb.toggled.connect(func(on: bool): advanced.visible = on)
-	ctrl.bind_desc(advanced_cb, "A few extra tweaks. Changing a graphics one switches the preset to Custom.")
-	video_content.add_child(advanced_cb)
+	var advanced_btn := Button.new()
+	advanced_btn.name = "AdvancedButton"
+	advanced_btn.custom_minimum_size.y = ROW_H
+	advanced_btn.add_theme_font_override("font", MenuTheme.font(1))
+	advanced_btn.add_theme_font_size_override("font_size", ROW_FONT)
+	_style_box(advanced_btn)
+	var caption := func() -> void: advanced_btn.text = "HIDE ADVANCED MODE" if advanced.visible else "ADVANCED MODE"
+	caption.call()
+	advanced_btn.pressed.connect(func():
+		advanced.visible = not advanced.visible
+		caption.call())
+	ctrl.bind_desc(advanced_btn, "A few extra tweaks. Changing a graphics one switches the preset to Custom.")
+	video_content.add_child(advanced_btn)
 	video_content.add_child(advanced)
 	ctrl._build_graphics_controls(advanced)
 
@@ -427,8 +433,8 @@ static func _value_label(text: String) -> Label:
 	return lbl
 
 
-## A faint box, so a dropdown reads as something to click.
-static func _style_dropdown(opt: OptionButton) -> void:
+## A faint box, so a dropdown or button reads as something to click.
+static func _style_box(button: Button) -> void:
 	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = Color(1, 1, 1, 0.1 if state == "hover" else 0.05)
@@ -439,7 +445,7 @@ static func _style_dropdown(opt: OptionButton) -> void:
 			box.draw_center = false
 			box.border_color = Color(MenuTheme.SUN, 0.7)
 			box.set_border_width_all(1)
-		opt.add_theme_stylebox_override(state, box)
+		button.add_theme_stylebox_override(state, box)
 
 
 func _build_preset_controls(parent: Control) -> void:
@@ -468,6 +474,8 @@ func _build_preset_controls(parent: Control) -> void:
 	summary.custom_minimum_size.x = OPTION_LABEL_W
 	var indent := MarginContainer.new()
 	indent.add_theme_constant_override("margin_left", int(OPTION_LABEL_W) + COLUMN_GAP)
+	for side: String in ["margin_top", "margin_bottom"]:
+		indent.add_theme_constant_override(side, SUMMARY_MARGIN)
 	indent.add_child(summary)
 	parent.add_child(indent)
 	_graphics_sync_callbacks.append(func():
@@ -546,7 +554,7 @@ func _add_option_row(parent: Control, label_text: String, node_name: String, ite
 	opt.clip_text = true
 	opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	opt.add_theme_font_size_override("font_size", ROW_FONT)
-	_style_dropdown(opt)
+	_style_box(opt)
 	for i in items.size():
 		var item: Dictionary = items[i]
 		opt.add_item(String(item["label"]), i)
