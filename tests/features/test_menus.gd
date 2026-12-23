@@ -41,6 +41,7 @@ func _test_menus() -> void:
 	await _test_multiplayer_gamepad(menu)
 	await _test_multiplayer_join_failures(menu)
 	await _test_multiplayer_texts(menu)
+	_test_spacing_scale()
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
@@ -752,3 +753,15 @@ func _test_frame_rate_limits() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 
+
+## #802: every gap and padding in a menu, dialog or panel comes from UiSpace, so no screen drifts.
+func _test_spacing_scale() -> void:
+	var raw := RegEx.create_from_string(
+		"(separation|margin_right)\", [1-9]|content_margin_[a-z]+ = [0-9]|margin_all\\([0-9]")
+	var skipped := ["goal_overlay.gd", "settler_bubbles.gd"]  # world-anchored labels
+	var found: Array[String] = []
+	for dir: String in ["res://scripts/ui", "res://scripts/ui/menu", "res://scripts/ui/dev"]:
+		for file: String in DirAccess.get_files_at(dir):
+			if file.ends_with(".gd") and file not in skipped and raw.search(FileAccess.get_file_as_string(dir + "/" + file)):
+				found.append(file)
+	check(found.is_empty(), "menus, dialogs and panels take their spacing from UiSpace (raw numbers in %s)" % [found])

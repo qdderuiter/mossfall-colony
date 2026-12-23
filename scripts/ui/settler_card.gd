@@ -16,7 +16,7 @@ const SKIN := Color(0.93, 0.78, 0.64)  # stopgap face until the real portrait ar
 const NAME_SIZE := 26
 const TEXT_SIZE := 16
 const THOUGHT_SIZE := 14
-const GAP := 8
+const GAP := UiSpace.S
 const HEAD_RADIUS := 0.26  # of the portrait width
 const BODY_RADIUS := 0.4
 const BUTTON_SIZE := Vector2(0, 40)
@@ -42,7 +42,7 @@ func _init() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", GAP)
+	_box.add_theme_constant_override("separation", UiSpace.M)
 	add_child(_box)
 
 
@@ -170,7 +170,7 @@ func _rebuild() -> void:
 		_box.remove_child(c)
 		c.queue_free()
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", GAP * 2)
+	head.add_theme_constant_override("separation", UiSpace.M)
 	var portrait := Control.new()
 	portrait.custom_minimum_size = PORTRAIT
 	portrait.clip_contents = true  # the shoulders are cut off by the frame
@@ -192,8 +192,8 @@ func _rebuild() -> void:
 		edit_box.border_color = MenuTheme.SUN
 		edit_box.set_border_width_all(1)
 		edit_box.set_corner_radius_all(6)
-		edit_box.content_margin_left = 8.0
-		edit_box.content_margin_right = 8.0
+		edit_box.content_margin_left = UiSpace.S
+		edit_box.content_margin_right = UiSpace.S
 		name_input.add_theme_stylebox_override("normal", edit_box)
 		name_input.add_theme_stylebox_override("focus", edit_box)
 		name_input.text_submitted.connect(func(t: String) -> void: confirm_rename(t))
@@ -208,7 +208,7 @@ func _rebuild() -> void:
 	else:
 		name_input = null
 		var name_row := HBoxContainer.new()
-		name_row.add_theme_constant_override("separation", 6)
+		name_row.add_theme_constant_override("separation", UiSpace.S)
 		name_row.add_child(MenuTheme.label(settler.settler_name, NAME_SIZE, MenuTheme.SUN, 3, 0.4))
 		var rename_btn := Button.new()
 		rename_btn.name = "RenameButton"
@@ -273,7 +273,7 @@ func _add_needs() -> void:
 		need_bars[bar_name] = bar
 		_box.add_child(row)
 	_reason_box = HFlowContainer.new()  # side by side, so a long list does not stretch the card
-	_reason_box.add_theme_constant_override("h_separation", GAP * 2)
+	_reason_box.add_theme_constant_override("h_separation", UiSpace.M)
 	_reason_box.custom_minimum_size = Vector2(WIDTH - 60.0, 0)
 	_box.add_child(_reason_box)
 	_refresh_needs()

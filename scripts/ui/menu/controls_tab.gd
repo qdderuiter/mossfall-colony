@@ -6,7 +6,7 @@ extends VBoxContainer
 const SCROLL_H := 222.0
 const KEY_BUTTON_W := 92.0
 const PROMPT_H := 40.0  # two lines, so a long conflict warning does not move the list
-const TOP_GAP := 14  # keeps SWAP, CANCEL and RESET KEYS from reading as one word
+const TOP_GAP := UiSpace.M  # keeps SWAP, CANCEL and RESET KEYS from reading as one word
 const FONT := 13
 const IDLE_TEXT := "Click a key to change it."
 ## A lone modifier binds when released, so that Ctrl+1 can still be pressed as one key.
@@ -55,7 +55,7 @@ static func action_label(action: String) -> String:
 
 func _init(describe: Callable) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 6)
+	add_theme_constant_override("separation", UiSpace.M)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", TOP_GAP)
 	prompt = MenuTheme.label(IDLE_TEXT, FONT, MenuTheme.DIM, 1)
@@ -83,8 +83,8 @@ func _build_list(describe: Callable) -> ScrollContainer:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("h_separation", UiSpace.M)
+	grid.add_theme_constant_override("v_separation", UiSpace.TIGHT)
 	for entry: Array in controls_rows():
 		var row := HBoxContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL

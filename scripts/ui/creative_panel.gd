@@ -13,7 +13,7 @@ const WIDTH := 300.0
 const LEFT := 16.0
 const LIST_H := 120.0
 const FONT := 14
-const PAD := 16  # px between the panel's edge and its rows
+const PAD := UiSpace.L  # px between the panel's edge and its rows
 const CHIP_RADIUS := 8
 const CHIP_PAD := Vector2(10.0, 4.0)  # px of chip around a button's text
 const CHIP_ALPHA := {"normal": 0.10, "hover": 0.22, "pressed": 0.32}  # how white each button state's chip is
@@ -193,7 +193,7 @@ func _build_ui() -> void:
 	_panel.custom_minimum_size.x = WIDTH
 	root.add_child(_panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", UiSpace.M)
 	_panel.add_child(column)
 	column.add_child(MenuTheme.label("CREATIVE TOOLS", 18, MenuTheme.SUN, 3, 0.4))
 
@@ -281,7 +281,7 @@ func _track_typing(field: LineEdit) -> void:
 
 static func _row(parent: Container) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UiSpace.S)
 	parent.add_child(row)
 	return row
 

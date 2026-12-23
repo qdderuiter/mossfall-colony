@@ -2,24 +2,24 @@ class_name SettingsPanel
 ## Shared tabbed settings content (Video, Audio, Controls, Gameplay) used by MainMenu and PauseMenu (#449).
 
 const TAB_NAMES := ["VIDEO", "AUDIO", "CONTROLS", "GAMEPLAY"]
-const ROW_GAP := 8
+const ROW_GAP := UiSpace.M
 const PANEL_W := 620.0
-const PANEL_MARGIN_X := 30.0
+const PANEL_MARGIN_X := float(UiSpace.L)  # the menu theme's panel padding
 const CONTENT_W := PANEL_W - PANEL_MARGIN_X * 2.0
-const COLUMN_GAP := 12  # between parts side by side, such as a slider and its value
-const ROW_H := 30.0  # every control, so the list keeps one rhythm
+const COLUMN_GAP := UiSpace.M  # between parts side by side, such as a slider and its value
+const ROW_H := float(UiSpace.CONTROL_H)
 const ROW_FONT := 14
-const SECTION_H := 24.0
-const SUMMARY_MARGIN := 6  # keeps the Auto line clear of the dropdown and the next header
-const VIDEO_GAP := 2  # tighter than ROW_GAP so the folded VIDEO tab fits without scrolling
+const SECTION_H := float(UiSpace.L)
 const VALUE_W := 52.0  # the percentage after a slider
-const PAGE_H := 350.0  # the scrolling pages; fits the VIDEO tab with More options folded
+const PAGE_H := 500.0  # the scrolling pages; fits the VIDEO tab with Advanced mode closed
+const PAGE_CHROME := 320.0  # the panel around the page and the room it keeps to the screen edges
+const PAGE_MIN_H := 160.0
 const TAB_FONT := 14
 const DESC_FONT := 13
 const VOLUME_LABEL_W := 100.0
 const VOLUME_SLIDER_SIZE := Vector2(240, 26)
 const VOLUME_PCT_W := 52.0
-const VOLUME_CELL_GAP := 12
+const VOLUME_CELL_GAP := UiSpace.M
 const VOLUME_LABEL_FONT := 15
 const VOLUME_LABEL_SPACING := 2
 const VOLUME_PCT_FONT := 16
@@ -38,11 +38,15 @@ var _graphics_sync_callbacks: Array[Callable] = []
 static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable, start_tab := 0) -> SettingsPanel:
 	var ctrl := SettingsPanel.new()
 	box.custom_minimum_size.x = CONTENT_W
-	box.add_theme_constant_override("separation", 10)
+	# a large interface size leaves less height: the pages then scroll rather than push BACK off the screen
+	var page_h := PAGE_H
+	if box.is_inside_tree():
+		page_h = clampf(box.get_viewport_rect().size.y - PAGE_CHROME, PAGE_MIN_H, PAGE_H)
+	box.add_theme_constant_override("separation", UiSpace.M)
 
 	# Tab bar
 	var tab_bar := HBoxContainer.new()
-	tab_bar.add_theme_constant_override("separation", 8)
+	tab_bar.add_theme_constant_override("separation", UiSpace.S)
 	for i in TAB_NAMES.size():
 		var tab_btn := Button.new()
 		tab_btn.text = TAB_NAMES[i]
@@ -67,7 +71,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 
 	# Page stack (all pages stay mounted inside parent so find_children works across tabs)
 	var stack := VBoxContainer.new()
-	stack.custom_minimum_size = Vector2(CONTENT_W, PAGE_H)
+	stack.custom_minimum_size = Vector2(CONTENT_W, page_h)
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(stack)
 
@@ -75,20 +79,20 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	var video_page := VBoxContainer.new()
 	video_page.name = "VideoTab"
 	video_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	video_page.add_theme_constant_override("separation", 6)
+	video_page.add_theme_constant_override("separation", UiSpace.M)
 	var video_scroll := ScrollContainer.new()
 	video_scroll.name = "VideoScroll"
 	video_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	video_scroll.clip_contents = true
-	video_scroll.custom_minimum_size = Vector2(CONTENT_W, PAGE_H)
+	video_scroll.custom_minimum_size = Vector2(CONTENT_W, page_h)
 	video_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	video_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var video_margin := MarginContainer.new()
 	video_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	video_margin.add_theme_constant_override("margin_right", 10)
+	video_margin.add_theme_constant_override("margin_right", UiSpace.S)
 	var video_content := VBoxContainer.new()
 	video_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	video_content.add_theme_constant_override("separation", VIDEO_GAP)
+	video_content.add_theme_constant_override("separation", ROW_GAP)
 	video_margin.add_child(video_content)
 	video_scroll.add_child(video_margin)
 	video_page.add_child(video_scroll)
@@ -128,7 +132,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 
 	var advanced := VBoxContainer.new()
 	advanced.name = "AdvancedOptions"
-	advanced.add_theme_constant_override("separation", VIDEO_GAP)
+	advanced.add_theme_constant_override("separation", ROW_GAP)
 	advanced.visible = GameSettings.graphics_preset == GameSettings.PRESET_CUSTOM
 	var advanced_btn := Button.new()
 	advanced_btn.name = "AdvancedButton"
@@ -193,17 +197,17 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	var gameplay_page := VBoxContainer.new()
 	gameplay_page.name = "GameplayTab"
 	gameplay_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gameplay_page.add_theme_constant_override("separation", 6)
+	gameplay_page.add_theme_constant_override("separation", UiSpace.M)
 	var gameplay_scroll := ScrollContainer.new()
 	gameplay_scroll.name = "GameplayScroll"
 	gameplay_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	gameplay_scroll.clip_contents = true
-	gameplay_scroll.custom_minimum_size = Vector2(CONTENT_W, PAGE_H)
+	gameplay_scroll.custom_minimum_size = Vector2(CONTENT_W, page_h)
 	gameplay_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gameplay_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var gameplay_margin := MarginContainer.new()
 	gameplay_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gameplay_margin.add_theme_constant_override("margin_right", 10)
+	gameplay_margin.add_theme_constant_override("margin_right", UiSpace.S)
 	var gameplay_content := VBoxContainer.new()
 	gameplay_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gameplay_content.add_theme_constant_override("separation", ROW_GAP)
@@ -248,7 +252,7 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	var alert_grid := GridContainer.new()
 	alert_grid.columns = 3
 	alert_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	alert_grid.add_theme_constant_override("h_separation", 12)
+	alert_grid.add_theme_constant_override("h_separation", UiSpace.M)
 	for id: String in Alerts.ALERTS:
 		var shown_now: bool = id not in GameSettings.muted_alerts
 		var cb := _toggle(String(Alerts.ALERTS[id].short).to_upper(), shown_now, func(on: bool):
@@ -272,10 +276,10 @@ static func build_into(box: VBoxContainer, on_back: Callable, on_reset: Callable
 	desc_sb.border_color = Color(MenuTheme.TEAL, 0.25)
 	desc_sb.set_border_width_all(1)
 	desc_sb.set_corner_radius_all(4)
-	desc_sb.content_margin_left = 10
-	desc_sb.content_margin_right = 10
-	desc_sb.content_margin_top = 6
-	desc_sb.content_margin_bottom = 6
+	desc_sb.content_margin_left = UiSpace.M
+	desc_sb.content_margin_right = UiSpace.M
+	desc_sb.content_margin_top = UiSpace.S
+	desc_sb.content_margin_bottom = UiSpace.S
 	desc_frame.add_theme_stylebox_override("panel", desc_sb)
 	ctrl.desc_label = MenuTheme.label("Hover or focus a setting to see what it does.", DESC_FONT, MenuTheme.DIM, 1)
 	ctrl.desc_label.name = "SettingsDescLabel"
@@ -327,10 +331,10 @@ func select_tab(idx: int) -> void:
 		sb.border_width_bottom = 2 if active else 0
 		sb.border_color = MenuTheme.SUN
 		sb.set_corner_radius_all(4)
-		sb.content_margin_left = 10
-		sb.content_margin_right = 10
-		sb.content_margin_top = 6
-		sb.content_margin_bottom = 6
+		sb.content_margin_left = UiSpace.M
+		sb.content_margin_right = UiSpace.M
+		sb.content_margin_top = UiSpace.S
+		sb.content_margin_bottom = UiSpace.S
 		btn.add_theme_stylebox_override("normal", sb)
 		btn.add_theme_stylebox_override("pressed", sb)
 		btn.add_theme_stylebox_override("hover", sb)
@@ -413,7 +417,7 @@ static func _add_section(parent: Control, title: String) -> void:
 static func _add_field(parent: Control, label_text: String) -> VBoxContainer:
 	var field := VBoxContainer.new()
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	field.add_theme_constant_override("separation", 0)
+	field.add_theme_constant_override("separation", UiSpace.S)
 	var lbl := MenuTheme.label(label_text, ROW_FONT, MenuTheme.DIM, 1)
 	lbl.clip_text = true
 	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -445,8 +449,8 @@ static func _style_box(button: Button) -> void:
 		var box := StyleBoxFlat.new()
 		box.bg_color = Color(1, 1, 1, 0.1 if state == "hover" else 0.05)
 		box.set_corner_radius_all(4)
-		box.content_margin_left = 10
-		box.content_margin_right = 10
+		box.content_margin_left = UiSpace.M
+		box.content_margin_right = UiSpace.M
 		if state == "focus":
 			box.draw_center = false
 			box.border_color = Color(MenuTheme.SUN, 0.7)
@@ -478,13 +482,9 @@ func _build_preset_controls(parent: Control) -> void:
 	summary.name = "PresetSummaryLabel"
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.custom_minimum_size.x = CONTENT_W / 2.0  # an autowrap label needs a width to wrap against
-	var indent := MarginContainer.new()
-	for side: String in ["margin_top", "margin_bottom"]:
-		indent.add_theme_constant_override(side, SUMMARY_MARGIN)
-	indent.add_child(summary)
-	parent.add_child(indent)
+	_preset_option.get_parent().add_child(summary)
 	_graphics_sync_callbacks.append(func():
-		indent.visible = GameSettings.graphics_preset == GameSettings.PRESET_AUTO
+		summary.visible = GameSettings.graphics_preset == GameSettings.PRESET_AUTO
 		summary.text = "Auto chose %s for %s" % [GameSettings.auto_level(), RenderingServer.get_video_adapter_name()])
 
 

@@ -140,7 +140,7 @@ func _build_picker() -> void:
 	picker.visible = false
 	picker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", UiSpace.S)
 	picker.add_child(box)
 	_picker_title = MenuTheme.label("", 22, MenuTheme.TEXT, 4, 0.4)
 	box.add_child(_picker_title)
@@ -173,10 +173,10 @@ func _pill(accent: Color) -> PanelContainer:
 	box.border_color = accent
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(10)
-	box.content_margin_left = 16.0
-	box.content_margin_right = 16.0
-	box.content_margin_top = 8.0
-	box.content_margin_bottom = 8.0
+	box.content_margin_left = UiSpace.M
+	box.content_margin_right = UiSpace.M
+	box.content_margin_top = UiSpace.S
+	box.content_margin_bottom = UiSpace.S
 	pill.add_theme_stylebox_override("panel", box)
 	var label := MenuTheme.label("", TEXT_SIZE, MenuTheme.TEXT, 2, 0.3)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

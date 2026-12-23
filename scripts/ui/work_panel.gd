@@ -21,8 +21,8 @@ const TEXT_SPACING := 1  # extra px between glyphs of body text
 const HEADING_SPACING := 2  # extra px between glyphs of a settler's name
 const HEADING_BOLD := 0.4  # embolden strength of a settler's name
 const SELECTED_OUTLINE := 2.0  # px border round the current job's icon
-const GAP := 8
-const PAD := 20
+const GAP := UiSpace.S
+const PAD := UiSpace.L
 const REFRESH := 0.25  # s between updates of what the settlers are doing
 
 var world: World
@@ -45,7 +45,7 @@ func _init() -> void:
 		margins.add_theme_constant_override("margin_" + side, PAD)
 	add_child(margins)
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", GAP)
+	_box.add_theme_constant_override("separation", UiSpace.M)
 	margins.add_child(_box)
 
 
@@ -110,7 +110,7 @@ func _rebuild() -> void:
 		var scroll := ScrollContainer.new()
 		var rows := VBoxContainer.new()
 		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rows.add_theme_constant_override("separation", GAP)
+		rows.add_theme_constant_override("separation", UiSpace.M)
 		for s in world.colony.settlers:
 			rows.add_child(_row(s))
 		scroll.add_child(rows)

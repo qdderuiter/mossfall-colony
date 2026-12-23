@@ -11,7 +11,7 @@ const WIDTH := 460.0
 const TITLE_SIZE := 22
 const BODY_SIZE := 16
 const ICON_SIZE := 28
-const GAP := 12
+const GAP := UiSpace.M
 
 var queue: Array[Dictionary] = []
 var current_event: Dictionary = {}
@@ -39,7 +39,7 @@ func _init() -> void:
 	add_child(_box)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
+	head.add_theme_constant_override("separation", UiSpace.S)
 	_icon_label = MenuTheme.label("!", ICON_SIZE, MenuTheme.SUN, 2, 0.4)
 	_title_label = MenuTheme.label("", TITLE_SIZE, MenuTheme.TEXT, 2, 0.4)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -53,7 +53,7 @@ func _init() -> void:
 	_box.add_child(_body_label)
 
 	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 10)
+	buttons.add_theme_constant_override("separation", UiSpace.S)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_show_btn = Button.new()
@@ -94,10 +94,10 @@ func _btn_box(bg: Color, border: Color) -> StyleBoxFlat:
 	sb.border_color = border
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 14.0
-	sb.content_margin_right = 14.0
-	sb.content_margin_top = 6.0
-	sb.content_margin_bottom = 6.0
+	sb.content_margin_left = UiSpace.M
+	sb.content_margin_right = UiSpace.M
+	sb.content_margin_top = UiSpace.S
+	sb.content_margin_bottom = UiSpace.S
 	return sb
 
 

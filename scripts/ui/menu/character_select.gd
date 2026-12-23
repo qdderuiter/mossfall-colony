@@ -27,14 +27,14 @@ func _ready() -> void:
 
 	var header := VBoxContainer.new()
 	header.position = Vector2(110, 70)
-	header.add_theme_constant_override("separation", 2)
+	header.add_theme_constant_override("separation", UiSpace.TIGHT)
 	header.add_child(MenuTheme.label("%s  //  STEP 1 OF 2" % ("HOST A GAME" if GameSession.host_online else "SINGLE PLAYER"), 14, MenuTheme.TEAL, 6))
 	header.add_child(MenuTheme.label("CHOOSE YOUR COLONIST", 48, MenuTheme.TEXT, 6, 0.5))
 	header.add_child(MenuTheme.label("Who steps out of the lander first? Roles are just for show in the prototype.", 16, MenuTheme.DIM, 1))
 	add_child(header)
 
 	_row = HBoxContainer.new()
-	_row.add_theme_constant_override("separation", 34)
+	_row.add_theme_constant_override("separation", UiSpace.L)
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_row.set_anchors_preset(PRESET_CENTER)
 	_row.grow_horizontal = GROW_DIRECTION_BOTH
@@ -55,7 +55,7 @@ func _ready() -> void:
 	name_panel.position = Vector2(0, -104)
 	name_panel.position.x = -36  # shift slightly left to balance wider LAUNCH AS label on the right
 	var name_bar := HBoxContainer.new()
-	name_bar.add_theme_constant_override("separation", 8)
+	name_bar.add_theme_constant_override("separation", UiSpace.S)
 	name_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	name_bar.add_child(MenuTheme.label("NAME", 13, MenuTheme.TEAL, 3))
 	name_input = LineEdit.new()
@@ -70,8 +70,8 @@ func _ready() -> void:
 	box.border_color = Color(MenuTheme.TEAL, 0.65)
 	box.set_border_width_all(1)
 	box.set_corner_radius_all(8)
-	box.content_margin_left = 12.0
-	box.content_margin_right = 12.0
+	box.content_margin_left = UiSpace.M
+	box.content_margin_right = UiSpace.M
 	name_input.add_theme_stylebox_override("normal", box)
 	var box_focus := box.duplicate() as StyleBoxFlat
 	box_focus.border_color = MenuTheme.SUN

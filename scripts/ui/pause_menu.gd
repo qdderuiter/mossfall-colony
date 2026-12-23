@@ -14,12 +14,12 @@ const BLUR_SHADER := preload("res://scripts/ui/menu/pause_blur.gdshader")
 const TITLE_FONT := 28
 const HOLD_TITLE := "COLONY ON HOLD"
 const ONLINE_TITLE := "GAME MENU"  # online the clock keeps running under the menu
-const PANEL_GAP := 8
+const PANEL_GAP := UiSpace.S
 const TITLE_GAP := 8  # extra room under the page title
-const COLUMN_GAP := 22
+const COLUMN_GAP := UiSpace.L
 const CARD_WIDTH := 330.0
 const SKY_HEIGHT := 104.0
-const CARD_GAP := 14
+const CARD_GAP := UiSpace.M
 const RULES_FONT := 12  # small enough for the whole rules line to fit the card
 const VERSION_FONT := 14  # same small size as the main menu version
 const VERSION_MARGIN := 40.0
@@ -319,7 +319,7 @@ func _build_card() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", CARD_GAP)
 	var id_row := HBoxContainer.new()
-	id_row.add_theme_constant_override("separation", 10)
+	id_row.add_theme_constant_override("separation", UiSpace.S)
 	var flag_view := ColonyFlagView.new(world.colony_emblem, world.colony_palette, Vector2(46, 32))
 	flag_view.name = "CardColonyFlag"
 	flag_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -381,7 +381,7 @@ func _show_colony_editor() -> void:
 	_colony_edit_palette = world.colony_palette
 	_begin_page("colony", "COLONY BANNER")
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
+	top.add_theme_constant_override("separation", UiSpace.M)
 	_colony_edit_flag = ColonyFlagView.new(_colony_edit_emblem, _colony_edit_palette, Vector2(68, 46))
 	_colony_edit_flag.name = "EditorFlagPreview"
 	top.add_child(_colony_edit_flag)
@@ -409,8 +409,8 @@ func _show_colony_editor() -> void:
 	_box.add_child(MenuTheme.label("EMBLEM", 13, MenuTheme.TEAL, 4))
 	var emblem_grid := GridContainer.new()
 	emblem_grid.columns = 6
-	emblem_grid.add_theme_constant_override("h_separation", 6)
-	emblem_grid.add_theme_constant_override("v_separation", 6)
+	emblem_grid.add_theme_constant_override("h_separation", UiSpace.S)
+	emblem_grid.add_theme_constant_override("v_separation", UiSpace.S)
 	for i in ColonyIdentity.EMBLEMS.size():
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(56, 38)
@@ -427,7 +427,7 @@ func _show_colony_editor() -> void:
 
 	_box.add_child(MenuTheme.label("COLOURS", 13, MenuTheme.TEAL, 4))
 	var pal_row := HBoxContainer.new()
-	pal_row.add_theme_constant_override("separation", 6)
+	pal_row.add_theme_constant_override("separation", UiSpace.S)
 	for i in ColonyIdentity.PALETTES.size():
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(56, 36)
@@ -460,7 +460,7 @@ func _show_colony_editor() -> void:
 
 func _stat_row(name: String, value: String, tint: Color) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", UiSpace.S)
 	row.add_child(BadgeIcon.new(tint))
 	var n := MenuTheme.label(name, 18, MenuTheme.DIM, 2)
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL

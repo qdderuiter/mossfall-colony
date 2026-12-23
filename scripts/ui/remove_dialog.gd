@@ -9,7 +9,7 @@ const STACK_STEP := 130.0  # a second local player's question sits under the fir
 const TITLE_SIZE := 20
 const HINT_SIZE := 14
 const BUTTON_SIZE := Vector2(116, 36)
-const GAP := 12
+const GAP := UiSpace.M
 
 var player: Player
 var title := Label.new()

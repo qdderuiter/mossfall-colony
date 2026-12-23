@@ -9,7 +9,7 @@ const ICON := Vector2(96, 64)
 const NAME_SIZE := 24
 const TEXT_SIZE := 16
 const BADGE_SIZE := 22
-const GAP := 8
+const GAP := UiSpace.S
 
 var item := ""
 var cm := 0

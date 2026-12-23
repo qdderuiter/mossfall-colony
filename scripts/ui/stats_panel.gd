@@ -6,14 +6,14 @@ extends GlassPanel
 ## blocks building; the HUD owns the open flag and feeds it a `Stats`.
 
 const WIDTH := 560.0
-const MARGIN := 16.0  # distance from the screen edge
+const MARGIN := float(UiSpace.M)  # distance from the screen edge
 const TOP := 140.0  # below the top bar and the goal card
-const PAD := 22
+const PAD := UiSpace.L
 const TITLE_SIZE := 22
 const TAB_SIZE := 16
 const ROW_SIZE := 16
 const HINT_SIZE := 13
-const ROW_GAP := 6
+const ROW_GAP := UiSpace.S
 const MAX_ROWS := 8  # items listed; the rest are summed up in a line
 const SWATCH := 14.0
 const NAME_W := 130.0
@@ -100,7 +100,7 @@ func _rebuild() -> void:
 
 func _tab_row() -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", UiSpace.S)
 	for i in TABS.size():
 		var b := Button.new()
 		b.text = TABS[i]
@@ -144,7 +144,7 @@ func _build_items() -> void:
 
 func _item_row(item: String) -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", UiSpace.S)
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	row.gui_input.connect(func(e: InputEvent) -> void:
