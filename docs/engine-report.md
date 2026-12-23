@@ -96,16 +96,16 @@ Headless (no rendering), one game tick per frame.
 | Gap | Label | Reason |
 | --- | --- | --- |
 | Large base CPU time, and so its 52 to 56 fps | Tuning (our code), partly unknown | Every item a machine produces re-checks all goals and medals, which walks every building: about 2.6 ms per item at 500 buildings (timed with a temporary print). At roughly 65 items a second that is an estimated 3 of the 15 ms. The rest has not been profiled, so GDScript speed itself is not ruled out. |
-| Freezes of 0.3 to 1.4 s when many machines finish in the same frame | Tuning (our code) | Same check, once per item. This appeared when all staged smelters started together. The table above staggers them, as play mostly would. |
+| Freezes of 0.3 to 1.4 s when many machines finish in the same frame | Tuning (our code) | The same check, once per item, was about half of the stall in the one run where it was timed; the rest of the per-item work was not broken down. This appeared when all staged smelters started together. The tables here stagger them, as play mostly would. |
 | Large base GPU time over the High budget | Tuning, not profiled | About 1,670 draw calls against 640 for the colony. Batching repeated buildings is the usual remedy in Godot. |
-| Colony at 1440p High is 1.1 ms over the GPU budget | Tuning | Medium renders the same view in 3.8 ms, so the cost is in High's optional settings. Which one costs most was not measured. |
+| Colony at 1440p High is 1.1 ms over the GPU budget | Tuning | Medium renders the same view in 3.8 ms with fewer effects and at 0.85 scale, so settings can recover it. Which one costs most was not measured. |
 
 ## How this was measured
 
 - Godot 4.8 stable, Forward+, commit `94401407` plus the capture arguments added to `tests/perf_report.gd`.
 - Ryzen 5 5600X, 16 GB, RX 6650 XT (driver 32.0.21043.5001). Display 5120x2160 at 120 Hz. Timed runs: windowed (except the fullscreen row), V-sync off, no fps cap, 3D at full scale on High and 0.85 on Medium.
 - Every run went through `tools/local-compute.ps1 -Exclusive`, one after another. The wrapper runs Godot at below-normal priority on part of the CPU threads, and programs outside it were still open, so treat the figures as slightly pessimistic.
-- Colony view: `colony=1` at noon, zoom as shipped. Large base: the colony plus machines up to 500 buildings (about half running smelters, then solar panels and crates), 8 habitats and 30 settlers. It is staged by the tool, not played, and only part of it is on screen.
+- Colony view: `colony=1` at noon, default zoom. Large base: the colony plus machines up to 500 buildings (about half running smelters, then solar panels and crates), 8 habitats and 30 settlers. It is staged by the tool, not played, and only part of it is on screen.
 - Low preset (integrated graphics) was not measured: there is no such hardware here.
 
 Reproduce one row:
