@@ -130,7 +130,7 @@ const PALM_GRID := 6  # cells per side of the square that holds at most one clus
 const PALM_BATCH := 4  # chunks per side per MultiMesh batch
 const PALM_CLEAR_CELLS := 7.0  # no palm trunk nearer the crash pod than this
 const PALM_RING_CELLS := 13.0  # out to here is the edge of the colony clearing, inside the 1.25 zoom view
-const PALM_FRONT_GAP := 4  # cells south of a building (toward the camera) without palms: one there would hide it
+const PALM_FRONT_GAP := 4  # cells south of a building or point of interest (toward the camera) without palms
 const PALM_SIDE_GAP := 2  # cells on its other sides: about a canopy
 const PALM_DEPOSIT_GAP := 1  # cells around a deposit without palms, so none hides what can be mined
 const PALM_GROVE_REACH := 4  # a tree deposit this many cells away makes the spot a tree group
@@ -699,7 +699,8 @@ func _on_clearing_edge(cell: Vector2i) -> bool:
 	return Vector2(cell - world.gen.spawn_cell).length() <= PALM_RING_CELLS
 
 
-## True if a framing palm may stand in `cell`: meadow land off the water line, clear of pod, deposits and buildings.
+## True if a framing palm may stand in `cell`: meadow land off the water line, clear of pod, deposits, buildings and
+## points of interest.
 func palm_cell_open(cell: Vector2i) -> bool:
 	if not REGION_DENSITY.has(world.gen.region_at(cell)) or _has_forestry(cell) or _paved.has(cell) \
 			or Vector2(cell - world.gen.spawn_cell).length() < PALM_CLEAR_CELLS or _near_deposit(cell, PALM_DEPOSIT_GAP):
@@ -709,7 +710,8 @@ func palm_cell_open(cell: Vector2i) -> bool:
 			return false
 	for dy in range(-PALM_FRONT_GAP, PALM_SIDE_GAP + 1):  # negative dy: the building is north of the palm
 		for dx in range(-PALM_SIDE_GAP, PALM_SIDE_GAP + 1):
-			if world.building_at(cell + Vector2i(dx, dy)) != null:
+			var near := cell + Vector2i(dx, dy)
+			if world.building_at(near) != null or world.poi.spots.has(near):  # a site is hidden like a building
 				return false
 	return true
 

@@ -5,6 +5,7 @@ const SEEDS: Array[int] = [42, 7]  # the reference seed and another one
 const PALM_MODELS: Array[String] = ["palm_tall", "palm_leaning", "palm_pup"]
 const VIEW_HALF := Vector2i(10, 8)  # half the cells the 1.25 zoom shows at 1600x900, round the pod
 const MIN_VIEW_PALMS := 6  # framing palms inside that view, to read as a frame
+const POI_SEEDS: Array[int] = [5, 7, 31, 42, 55]  # 31 and 55 grew palms on a point of interest
 const PALM_WOOD := 3  # wood from one felled palm
 
 
@@ -22,7 +23,36 @@ func run() -> bool:
 		_test_tree_rules(main, s)
 		main.queue_free()
 		await get_tree().process_frame
+	await _test_poi_clear()
 	return true
+
+
+## A point of interest gets the same clearance as a building: nothing on it, beside it or in front of it.
+func _test_poi_clear() -> void:
+	var hiding := {}  # seed -> palms in a site's clearance
+	var sites := 0
+	for s in POI_SEEDS:
+		var main: Node = load("res://scenes/main.tscn").instantiate()
+		main.world_seed = s
+		add_child(main)
+		await get_tree().process_frame
+		var spots: Dictionary = main.world.poi.spots
+		sites += spots.size()
+		for item: Dictionary in main.meadow.palm_items():
+			for site: Vector2i in spots:
+				if _in_clearance(item.cell, site):
+					hiding[s] = int(hiding.get(s, 0)) + 1
+		main.queue_free()
+		await get_tree().process_frame
+	check(sites > 0 and hiding.is_empty(),
+		"seeds %s: no palm on, beside or in front of any of the %d points of interest (%s)" % [POI_SEEDS, sites, hiding])
+
+
+## True if a palm in `palm` would stand on or hide what is in `cell`.
+func _in_clearance(palm: Vector2i, cell: Vector2i) -> bool:
+	var south := palm.y - cell.y
+	return absi(palm.x - cell.x) <= MeadowScatter.PALM_SIDE_GAP \
+		and south >= -MeadowScatter.PALM_SIDE_GAP and south <= MeadowScatter.PALM_FRONT_GAP
 
 
 func _palm_cells(world: World) -> Array[Vector2i]:
@@ -95,10 +125,7 @@ func _test_clear_colony(main: Node, s: int) -> void:
 	var crate := world.place_building("crate", spot)
 	var hiding := 0
 	for item: Dictionary in scatter.palm_items():
-		var gap: Vector2i = (item.cell - spot).abs()
-		var south: int = item.cell.y - spot.y
-		hiding += 1 if gap.x <= MeadowScatter.PALM_SIDE_GAP and south >= -MeadowScatter.PALM_SIDE_GAP \
-			and south <= MeadowScatter.PALM_FRONT_GAP else 0
+		hiding += 1 if _in_clearance(item.cell, spot) else 0
 	var fewer := scatter.palm_items().size() < items.size()
 	world.remove_building(spot)
 	var restored := hash(scatter.palm_items()) == before
