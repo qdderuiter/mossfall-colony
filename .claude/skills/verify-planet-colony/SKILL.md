@@ -1,9 +1,9 @@
 ---
 name: verify-planet-colony
-description: Drive the real Planet Colony Survivor game (Godot 4.8, 3D view over a hidden 2D Logic layer) to prove a change works. Use after changing gameplay, HUD, machines, world or art, to run the headless test areas and to capture the running game with real input (mining, walking, building ghosts, demo bases) as PNG evidence.
+description: Drive the real Mossfall Colony game (Godot 4.8, 3D view over a hidden 2D Logic layer) to prove a change works. Use after changing gameplay, HUD, machines, world or art, to run the headless test areas and to capture the running game with real input (mining, walking, building ghosts, demo bases) as PNG evidence.
 ---
 
-# Verify Planet Colony Survivor
+# Verify Mossfall Colony
 
 The game is a desktop Godot app. A user touches the main menu, then a top-down 3D view with keyboard input (WASD move, Space/E use, B build, F load, C copy). Two harnesses already exist in the repo and this skill wraps them:
 

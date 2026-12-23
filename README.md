@@ -1,4 +1,4 @@
-# Planet Colony Survivor
+# Mossfall Colony
 
 A cozy colony sim prototype (game logic in 2D, being ported to a 3D view, see `docs/plan-3d-port.md`) made with **Godot 4.8**. You crash-land on a lush alien planet, mine resources and build a colony.
 
@@ -267,7 +267,7 @@ godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
 ## Windows build
 
 `export_presets.cfg` has a "Windows Desktop" preset (Forward+, pck embedded, starts fullscreen). With the 4.8.0 export
-templates installed: `godot --headless --path . --export-release "Windows Desktop" export/PlanetColonySurvivor.exe`.
+templates installed: `godot --headless --path . --export-release "Windows Desktop" export/MossfallColony.exe`.
 Do not commit `export/`.
 
 ## Versions and playtest builds
@@ -283,6 +283,6 @@ The version lives in the `VERSION` file and shows small on the main menu and the
 Cut a playtest build (owner only, after the owner says it is ready): run `powershell -NoProfile -File tools/release.ps1`. It waits for open PRs (drafts and the changelog PR aside; `-NoWait` skips this) and does the steps below.
 
 1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next `0.0.x` and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
-2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop and macOS presets with Godot 4.8 and attaches `planet-colony-survivor-vX.Y.Z-windows.zip` plus `-macos-apple-silicon.zip` and `-macos-intel.zip`. The Mac app is not signed by Apple: on first start, allow it under System Settings, Privacy & Security.
+2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop and macOS presets with Godot 4.8 and attaches `mossfall-colony-vX.Y.Z-windows.zip` plus `-macos-apple-silicon.zip` and `-macos-intel.zip`. The Mac app is not signed by Apple: on first start, allow it under System Settings, Privacy & Security.
 
 `CHANGELOG.md` is written only by `changelog.yml`; release-please never touches it.

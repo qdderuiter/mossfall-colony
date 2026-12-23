@@ -24,8 +24,8 @@ func _init() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = MARK_GAP
 	add_child(gap)
-	add_child(_line("PLANET COLONY", NAME_FONT, MenuTheme.TEXT, 8, 0.6))
-	add_child(_line("S U R V I V O R", SUBNAME_FONT, MenuTheme.SUN, 8, 0.3))
+	add_child(_line("MOSSFALL", NAME_FONT, MenuTheme.TEXT, 8, 0.6))
+	add_child(_line("C O L O N Y", SUBNAME_FONT, MenuTheme.SUN, 8, 0.3))
 
 
 func _line(text: String, font_size: int, color: Color, spacing: int, bold: float) -> Label:

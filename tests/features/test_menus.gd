@@ -778,6 +778,9 @@ func _test_brand() -> void:
 		var logo := logos[0] as GameLogo
 		centred = absf(logo.get_global_rect().get_center().x - get_viewport().get_visible_rect().get_center().x) < 1.0
 	check(FileAccess.file_exists(splash) and centred, "the boot splash is ours and the loading screen shows the logo, centred")
+	check(ProjectSettings.get_setting("application/config/name") == "Mossfall Colony"
+		and preset.get_value("preset.0.options", "application/product_name") == "Mossfall Colony",
+		"the window and the Windows .exe are named Mossfall Colony")
 	layer.queue_free()
 
 
