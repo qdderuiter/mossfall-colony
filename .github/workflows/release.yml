@@ -46,14 +46,14 @@ jobs:
       - id: godot
         uses: ./.github/actions/setup-godot
 
-      - name: Install Windows export templates
+      - name: Install export templates
         run: |
           TEMPLATES="$RUNNER_TEMP/godot_templates.tpz"
           curl -fsSL -o "$TEMPLATES" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_export_templates.tpz"
           DEST="$HOME/.local/share/godot/export_templates/${TEMPLATES_DIR_NAME}"
           mkdir -p "$DEST"
-          unzip -q -o -j "$TEMPLATES" 'templates/windows_*' 'templates/version.txt' -d "$DEST"
+          unzip -q -o -j "$TEMPLATES" 'templates/windows_*' 'templates/macos.zip' 'templates/version.txt' -d "$DEST"
           rm -f "$TEMPLATES"
 
       - name: Export Windows Desktop build
@@ -67,6 +67,22 @@ jobs:
           "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" export/PlanetColonySurvivor.exe
           test -s export/PlanetColonySurvivor.exe
 
+      - name: Export macOS build
+        env:
+          GODOT_BIN: ${{ steps.godot.outputs.godot-bin }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          # macOS needs ASTC textures. Set here only, so nobody else's import has to build them.
+          sed -i 's|^\[rendering\]$|[rendering]\ntextures/vram_compression/import_etc2_astc=true|' project.godot
+          sed -i "s/^application\/short_version=.*/application\/short_version=\"${VERSION}\"/; s/^application\/version=.*/application\/version=\"${VERSION}\"/" export_presets.cfg
+          # The templates have one binary per processor, so there is one app for each.
+          mkdir -p export-mac
+          for arch in arm64 x86_64; do
+            sed -i "/^\[preset.1.options\]/,\$ s/^binary_format\/architecture=.*/binary_format\/architecture=\"${arch}\"/" export_presets.cfg
+            "$GODOT_BIN" --headless --path . --export-release "macOS" "export-mac/${arch}.zip"
+            test -s "export-mac/${arch}.zip"
+          done
+
       - name: Zip and attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -75,4 +91,8 @@ jobs:
         run: |
           ZIP="planet-colony-survivor-v${VERSION}-windows.zip"
           (cd export && zip -r "../${ZIP}" . -x '*.import')
-          gh release upload "$TAG" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
+          ARM_ZIP="planet-colony-survivor-v${VERSION}-macos-apple-silicon.zip"
+          INTEL_ZIP="planet-colony-survivor-v${VERSION}-macos-intel.zip"
+          cp export-mac/arm64.zip "$ARM_ZIP"
+          cp export-mac/x86_64.zip "$INTEL_ZIP"
+          gh release upload "$TAG" "$ZIP" "$ARM_ZIP" "$INTEL_ZIP" --clobber --repo "$GITHUB_REPOSITORY"
