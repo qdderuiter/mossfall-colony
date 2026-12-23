@@ -91,8 +91,12 @@ func _test_poi() -> void:
 	for i in SEE_CALLS:
 		world.poi.see(walkers)
 	var see_usec := float(Time.get_ticks_usec() - started) / SEE_CALLS
+	started = Time.get_ticks_usec()
+	Poi.place(world.gen)
+	var place_msec := float(Time.get_ticks_usec() - started) / 1000.0
 	check(meshes <= MAX_MESHES_PER_SITE,
-		"frame cost: at most %d meshes per site, %d sites, the seen check takes %.1f us per frame" % [meshes, world.poi.spots.size(), see_usec])
+		"frame cost: at most %d meshes per site, %d sites, the seen check takes %.1f us per frame, placement %.0f ms once at load"
+			% [meshes, world.poi.spots.size(), see_usec, place_msec])
 	for c: Vector2i in world.poi.spots:
 		print("  site %s %s" % [world.poi.spots[c], c])
 	main.queue_free()
