@@ -491,6 +491,8 @@ static func load_and_apply() -> void:
 		scatter_density = clampf(float(cfg.get_value("graphics", "scatter_density", scatter_density)), DENSITY_MIN, DENSITY_MAX)
 		particle_density = clampf(float(cfg.get_value("graphics", "particle_density", particle_density)), DENSITY_MIN, DENSITY_MAX)
 		fps_cap = maxi(0, int(cfg.get_value("graphics", "fps_cap", fps_cap)))
+		# a named preset means today's values for it, not the ones saved when it was picked
+		apply_graphics_preset(graphics_preset, false, false)
 		_load_key_bindings(cfg)
 	apply()
 

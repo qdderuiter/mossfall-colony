@@ -7,7 +7,20 @@ func run() -> bool:
 	check(int(GameSettings.GRAPHICS_PRESETS["Ultra"]["screen_space_aa"]) == Viewport.SCREEN_SPACE_AA_SMAA,
 		"Ultra smooths edges with SMAA, like High")
 	check(Vector2i(5120, 2160) in GameSettings.RESOLUTIONS, "5120 x 2160 can be picked")
+	_test_saved_ultra()
 	return true
+
+
+## A settings file from when Ultra used FXAA loads with today's Ultra.
+func _test_saved_ultra() -> void:
+	var snap := _snapshot()
+	GameSettings.apply_graphics_preset("Ultra", false, false)
+	GameSettings.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	GameSettings.save()
+	GameSettings.load_and_apply()
+	check(_matches_preset("Ultra") and GameSettings.screen_space_aa == Viewport.SCREEN_SPACE_AA_SMAA,
+		"a saved Ultra picks up its new smoothing")
+	_restore(snap)
 
 
 func _snapshot() -> Dictionary:
