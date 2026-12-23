@@ -679,6 +679,10 @@ func add_player(p: Player) -> void:
 	add_child(ghost)
 	ghost.setup(p, world, terrain)
 	_players[p].ghost = ghost
+	var paste := PasteGhost.new()
+	add_child(paste)
+	paste.setup(p, world, terrain)
+	_players[p].paste_ghost = paste
 
 
 ## Removes the model and build ghost of a player who left the run (local co-op).
@@ -688,6 +692,7 @@ func remove_player(p: Player) -> void:
 	var v: Dictionary = _players[p]
 	(v.model as Node).queue_free()
 	(v.ghost as Node).queue_free()
+	(v.paste_ghost as Node).queue_free()
 	_players.erase(p)
 	if _buddies.has(p):
 		(_buddies[p] as Node3D).queue_free()

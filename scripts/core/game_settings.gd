@@ -171,6 +171,7 @@ static var auto_pause_alert := false  # pause once when a new alert appears
 static var adjacent_handoff := true  # producers push output into the building next to them
 static var seasons := true  # four seasons of 8 days (see Seasons); off keeps the lush look all year
 static var buildings_placed := 0  # counts placements so the ghost control hint hides after the first 3
+static var copied_layout: Array = []  # the one copy slot (see Blueprint), saved so it survives a restart
 static var camera_zoom := 1.25:
 	set(value):
 		camera_zoom = clampf(value, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX)
@@ -457,6 +458,9 @@ static func load_and_apply() -> void:
 		adjacent_handoff = bool(cfg.get_value("game", "adjacent_handoff", adjacent_handoff))
 		seasons = bool(cfg.get_value("game", "seasons", seasons))
 		buildings_placed = int(cfg.get_value("game", "buildings_placed", buildings_placed))
+		var layout: Variant = cfg.get_value("game", "copied_layout", copied_layout)
+		if layout is Array:
+			copied_layout = layout
 		camera_zoom = float(cfg.get_value("camera", "zoom", camera_zoom))
 		camera_edge_pan = bool(cfg.get_value("camera", "edge_pan", camera_edge_pan))
 		camera_screen_relative_move = bool(cfg.get_value("camera", "screen_relative_move", camera_screen_relative_move))
@@ -564,6 +568,7 @@ static func save() -> void:
 	cfg.set_value("game", "adjacent_handoff", adjacent_handoff)
 	cfg.set_value("game", "seasons", seasons)
 	cfg.set_value("game", "buildings_placed", buildings_placed)
+	cfg.set_value("game", "copied_layout", copied_layout)
 	cfg.set_value("camera", "zoom", camera_zoom)
 	cfg.set_value("camera", "edge_pan", camera_edge_pan)
 	cfg.set_value("camera", "screen_relative_move", camera_screen_relative_move)

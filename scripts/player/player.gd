@@ -14,7 +14,7 @@ signal screen_requested(view: Requests.View, cell: Vector2i)  # host: what a co-
 
 ## NONE: walking and mining. MENU: the build panel is open (the player stands still).
 ## PLACING: a building is chosen and follows the cursor. PAINTING: a paint swatch is active.
-enum BuildState { NONE, MENU, PLACING, PAINTING }
+enum BuildState { NONE, MENU, PLACING, PAINTING, PASTING }
 
 const CRATE := preload("res://scripts/buildings/crate.gd")
 const SPEED := 240.0
@@ -25,6 +25,7 @@ const BUILD_RANGE := 8.0  # cells from the colonist within which the mouse can p
 const MOUSE_IDLE := 1.5  # seconds after the last mouse move during which the mouse picks the cell
 const DAY_LIGHT_MIN := 0.5  # daylight above this counts as day for the power advice
 const NO_CELL := Vector2i(-1, -1)
+const NO_POINTER := Vector2.INF  # the mouse has not moved since this player last walked
 const CHOP_TOOL := "tool"  # gear slot whose tool fells trees: the pick every colonist carries
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 const DRAG_FRAME_CELLS := 3  # most cells a held stroke walks in one frame; a longer cursor jump (a hitch) lays nothing
@@ -59,6 +60,10 @@ var placing_id := ""
 var placing_rot := 0  # quarter turns of the building being placed
 var paint_color := ""  # active paint swatch hex without '#', or "" to reset to default (#244)
 var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
+var paste_pieces: Array[Dictionary] = []  # the copied layout being pasted, turned as the player turned it (see Blueprint)
+var select_from := NO_CELL  # where the Shift-drag selection started, NO_CELL when none is going on
+var select_to := NO_CELL
+var _pointer_at := NO_POINTER  # where the mouse last moved on screen; Q then means the building under it
 var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse or facing)
 var menu: BuildMenu  # set by the HUD
 var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
@@ -243,6 +248,11 @@ func _physics_process(delta: float) -> void:
 			if _input_frame.pressed.has("hotbar_%d" % (i + 1)):
 				use_hotbar(i)
 				return
+		if _input_frame.pressed.has("paste_layout"):
+			start_paste()
+			return
+	if _input_frame.direction.length() > 0.1:
+		_pointer_at = NO_POINTER
 	if _input_frame.pressed.has("cancel"):
 		if mailbox_open:
 			close_mailbox()
@@ -743,6 +753,7 @@ func claim_letter_gift(id: String) -> void:
 func close_build() -> void:
 	build_state = BuildState.NONE
 	placing_id = ""
+	select_from = NO_CELL
 	_update_zone_hint()
 
 
@@ -795,6 +806,187 @@ func use_hotbar(slot: int) -> void:
 		message.emit(missing)
 
 
+## The building Q picks, null when Q keeps its usual meaning: the one under the mouse if it moved since this player
+## last walked, else, while placing or pasting, the one under the placement cursor.
+func pipette_target() -> Building:
+	if world == null or build_state == BuildState.MENU or build_state == BuildState.PAINTING:
+		return null
+	var cam := get_viewport().get_camera_3d()
+	var cell := NO_CELL
+	if _pointer_at != NO_POINTER and cam != null:
+		cell = CameraRig.mouse_cell(cam, world, _pointer_at, global_position)
+	if cell == NO_CELL and build_state != BuildState.NONE:
+		cell = cursor_cell
+	return world.building_at(cell) if cell != NO_CELL else null
+
+
+## Starts placing another `b`, turned the same way. A drill or home tier gives the building it grows from.
+func pipette(b: Building) -> void:
+	var id := Blueprint.base_id(b.id)
+	if not Buildings.menu_ids().has(id):
+		message.emit("The %s can't be built" % Buildings.def(b.id).name.to_lower())
+		return
+	start_placing(id)
+	placing_rot = b.rot if Buildings.is_rotatable(id) else 0
+	if id != b.id:
+		message.emit("Placing a %s: %s is an upgrade" % [Buildings.def(id).name, Buildings.def(b.id).name])
+
+
+## Shift-drag copying and the middle-click pipette. True when the frame belonged to one of them.
+func _process_layout_mouse(frame: PlayerInput) -> bool:
+	if select_from != NO_CELL:
+		if (frame.mouse_moved or frame.mouse_left_released) and frame.cursor_cell != NO_CELL:
+			select_to = frame.cursor_cell
+		var let_go := not (frame.mouse_left or frame.mouse_left_pressed or frame.mouse_moved)
+		if frame.mouse_right_pressed or frame.pressed.has("cancel"):
+			select_from = NO_CELL
+		elif frame.mouse_left_released or let_go:  # let go: the release itself may have gone to a panel
+			_copy_selection()
+		return true
+	if world == null or build_state == BuildState.PAINTING or (build_state == BuildState.MENU and not frame.mouse_middle_pressed):
+		return false
+	if frame.mouse_left_pressed and frame.shift and frame.cursor_cell != NO_CELL:
+		_stroke_open = false
+		select_from = frame.cursor_cell
+		select_to = frame.cursor_cell
+		return true
+	if frame.mouse_middle_pressed:
+		var b := world.building_at(frame.cursor_cell)
+		if b != null:
+			pipette(b)
+		return true
+	return false
+
+
+## Keeps the selected buildings as the copy to paste. It is saved with the settings, so it survives a restart.
+func _copy_selection() -> void:
+	var found := Blueprint.copy(world, Blueprint.rect_between(select_from, select_to))
+	select_from = NO_CELL
+	var pieces: Array[Dictionary] = found.pieces
+	var skipped: Array[String] = found.skipped
+	var lines: Array[String] = []
+	if not pieces.is_empty():
+		GameSettings.copied_layout = pieces
+		GameSettings.save()
+		lines.append(InputSetup.with_keys("Copied %d buildings, {paste_layout} pastes them" % pieces.size(), self))
+	if found.left_out > 0:
+		lines.append("%d more did not fit in one copy" % found.left_out)
+	if not skipped.is_empty():
+		lines.append("Skipped %s: one of a kind or tied to its spot" % ", ".join(skipped))
+	message.emit("No buildings there to copy" if lines.is_empty() else "\n".join(lines))
+
+
+## Ghosts of the copied layout follow the cursor until it is placed or cancelled.
+func start_paste() -> void:
+	if GameSession.menu_open or log_open or panel_machine != null:
+		return
+	var pieces := Blueprint.sanitize(GameSettings.copied_layout)
+	if pieces.is_empty():
+		message.emit("Nothing copied yet: Shift-drag over buildings to copy them")
+		return
+	close_build()
+	paste_pieces = pieces
+	cable_from = NO_CELL
+	build_state = BuildState.PASTING
+	mine_progress = 0.0
+
+
+## Top-left cell of the pasted layout, so the cursor sits in the middle of it.
+func paste_origin() -> Vector2i:
+	return cursor_cell - (Blueprint.bounds(paste_pieces) - Vector2i.ONE) / 2
+
+
+func _process_pasting(delta: float) -> void:
+	_mouse_age += delta
+	cursor_cell = pick_cursor(_input_frame.cursor_cell)
+	if _input_frame.pressed.has("rotate"):
+		paste_pieces = Blueprint.rotated(paste_pieces)
+	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
+		paste_here()
+
+
+## Places every piece of the pasted layout that fits and can be paid for, as one undo step, and says what the
+## layout costs, what is missing and what is in the way.
+func paste_here() -> void:
+	if world == null or paste_pieces.is_empty() or _ask_host(Requests.Act.PASTE, [paste_pieces, cursor_cell]):
+		return
+	var cost := Blueprint.layout_cost(paste_pieces)
+	var missing := Blueprint.missing(cost, count_sources())  # before anything is paid
+	var entries: Array[Dictionary] = []
+	var blocked := 0
+	var reason := ""
+	for piece in Blueprint.plan(world, paste_pieces, paste_origin(), count_sources()):
+		var error: String = piece.error
+		if error == "":
+			error = _build_piece(piece)
+		if error == "":
+			entries.append({"id": piece.id, "anchor": piece.cell, "rot": piece.rot})
+		elif error != Blueprint.SHORT:
+			blocked += 1
+			reason = error
+	if not entries.is_empty():
+		_set_undo("place", entries)
+		world.power.update(world.buildings.values(), 0.0)  # so the new buildings count in the load
+	var lines: Array[String] = ["Pasted %d of %d. Total cost: %s" % [entries.size(), paste_pieces.size(), Buildings.list_text(cost)]]
+	if not missing.is_empty():
+		lines.append("Missing: %s" % Buildings.list_text(missing))
+	if blocked > 0:
+		lines.append("%d blocked: %s" % [blocked, reason])
+	message.emit("\n".join(lines))
+
+
+## Pays for and places one planned piece; "" when done, else why not.
+func _build_piece(piece: Dictionary) -> String:
+	var error := world.placement_error(piece.id, piece.cell, piece.rot)
+	if error != "":
+		return error
+	var storages := Logistics.build_storages(world, Buildings.footprint(piece.id, piece.cell, piece.rot))
+	var sources := _pay_sources(storages)
+	var cost := Blueprint.piece_cost(piece.id)
+	if _short_text(cost, sources) != "":
+		return Blueprint.SHORT
+	var shares := _take_cost(cost, sources)
+	var b := world.place_building(piece.id, piece.cell, piece.rot)
+	_note_drawn(b, shares, storages)
+	remember_building(Blueprint.base_id(piece.id))  # the hotbar places what the menu places, never a tier
+	GameSettings.buildings_placed += 1
+	PlacePulse.spawn(world, b)
+	return ""
+
+
+## Host: the paste a co-op client asked for, its pieces already checked.
+func paste_for_client(pieces: Array[Dictionary], cell: Vector2i) -> void:
+	paste_pieces = pieces
+	cursor_cell = cell
+	paste_here()
+	paste_pieces = []
+
+
+## Takes `cost` from `sources`, first making by hand what is made that way and runs short (spares go to the bag).
+## Returns the shares taken, see Inventory.take_across.
+func _take_cost(cost: Dictionary, sources: Array[Inventory]) -> Array[Dictionary]:
+	var owed := cost.duplicate()
+	var spares := {}
+	for item: String in cost:
+		if Recipes.RECIPES.get(item, {}).get("machine", "") != Recipes.HAND:
+			continue
+		var short := maxi(0, int(cost[item]) - Inventory.total_in(sources, item))
+		spares[item] = _make_by_hand(item, short, sources) - short
+		owed[item] = int(cost[item]) - short
+	var shares := Inventory.take_across(sources, owed)
+	for item: String in spares:
+		for i in inventory.add(item, spares[item]):
+			_spawn_pickup(item, global_position)
+	return shares
+
+
+## Remembers on `b` what storage paid, so removing it returns it there.
+func _note_drawn(b: Building, shares: Array[Dictionary], storages: Array[Building]) -> void:
+	for share in shares:
+		if share.source > 0:  # source 0 is the player
+			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
+
+
 ## Fades the zone overlay in while placing a building that cares about zones, and out again after.
 func _update_zone_hint() -> void:
 	if world == null or world.terrain_view == null:
@@ -806,6 +998,8 @@ func _update_zone_hint() -> void:
 
 ## One frame of build input: B and cancel, the panel, placing and removing, or normal use and mining.
 func _process_build_input(delta: float) -> void:
+	if _process_layout_mouse(_input_frame):
+		return
 	var was := build_state
 	if _input_frame.pressed.has("build"):
 		if was == BuildState.NONE:
@@ -819,6 +1013,11 @@ func _process_build_input(delta: float) -> void:
 	if build_state != BuildState.MENU and _input_frame.pressed.has("undo"):
 		undo_last()
 		return
+	if _input_frame.pressed.has("prev") and not _input_frame.pressed.has("item_prev"):  # a pad's bumper is both
+		var target := pipette_target()
+		if target != null:
+			pipette(target)
+			return
 	match build_state:
 		BuildState.MENU:
 			if menu != null:
@@ -829,6 +1028,8 @@ func _process_build_input(delta: float) -> void:
 			_process_placing(delta)
 		BuildState.PAINTING:
 			_process_painting(delta)
+		BuildState.PASTING:
+			_process_pasting(delta)
 		_:
 			if not GameClock.is_paused():  # walking up to use, mine or remove is part of the frozen world
 				_process_normal(delta)
@@ -1213,9 +1414,7 @@ func pay_for(b: Building, cost: Dictionary) -> String:
 	var short := _short_text(cost, sources)
 	if short != "":
 		return short
-	for share in Inventory.take_across(sources, cost):
-		if share.source > 0:  # source 0 is the player
-			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
+	_note_drawn(b, Inventory.take_across(sources, cost), storages)
 	return ""
 
 
@@ -1246,7 +1445,7 @@ func _toggle_log() -> void:
 	mine_progress = 0.0
 
 
-## Ctrl+1..5 picks from the hotbar; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
+## Ctrl+1..5 picks from the hotbar; Ctrl+V pastes, Shift-drag copies, middle click is the pipette; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
 	if remote:  # the keys and mouse of this machine are not theirs
 		return
@@ -1273,6 +1472,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				use_hotbar(i)
 				get_viewport().set_input_as_handled()
 				return
+		if event_frame.pressed.has("paste_layout"):
+			start_paste()
+			get_viewport().set_input_as_handled()
+			return
+	if controls_index() == 1:
+		if event is InputEventMouseMotion:
+			_pointer_at = event.position
+		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or mailbox_open
+		if event is InputEventMouse and not busy and _process_layout_mouse(event_frame):
+			get_viewport().set_input_as_handled()
+			return
 	if build_state == BuildState.PAINTING and controls_index() == 1:
 		if event_frame.mouse_moved:
 			_mouse_age = 0.0
@@ -1285,14 +1495,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			close_build()
 			get_viewport().set_input_as_handled()
 		return
-	if build_state != BuildState.PLACING or controls_index() != 1:
+	if build_state != BuildState.PLACING and build_state != BuildState.PASTING or controls_index() != 1:
 		return
 	if event_frame.mouse_moved:
 		_mouse_age = 0.0
 	elif event_frame.mouse_left_pressed:
 		_mouse_age = 0.0
 		_input_frame = event_frame
-		_process_placing(0.0)  # refresh the cursor under the click
+		if build_state == BuildState.PASTING:
+			_process_pasting(0.0)
+		else:
+			_process_placing(0.0)  # refresh the cursor under the click
 		get_viewport().set_input_as_handled()
 	elif event_frame.mouse_right_pressed:
 		_cancel_placing()
@@ -1452,9 +1665,7 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	var storages := _storages_for(anchor)  # found before placing, so a new crate never pays for itself
 	var shares := Inventory.take_across(_pay_sources(storages), Buildings.cost_of(id))
 	var b := world.place_building(id, anchor, placing_rot)
-	for share in shares:
-		if share.source > 0:  # source 0 is the player
-			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
+	_note_drawn(b, shares, storages)
 	remember_building(id)
 	GameSettings.buildings_placed += 1
 	var entry := {"id": id, "anchor": anchor, "rot": placing_rot}
@@ -1511,12 +1722,7 @@ func _lay_cable() -> void:
 	var cells := cable_route().cells
 	var storages := Logistics.build_storages(world, cells)
 	var sources := _pay_sources(storages)
-	var need: int = placing_cost().get(Buildings.CABLE, 0)  # 0 when building is free
-	var short := maxi(0, need - Inventory.total_in(sources, Buildings.CABLE))
-	var spare := _make_by_hand(Buildings.CABLE, short, sources) - short
-	var shares := Inventory.take_across(sources, {Buildings.CABLE: need - short})
-	for i in inventory.add(Buildings.CABLE, spare):
-		_spawn_pickup(Buildings.CABLE, global_position)
+	var shares := _take_cost(placing_cost(), sources)  # {} when building is free
 	var laid := world.lay_cable(cells)
 	var next := 0
 	for share in shares:
@@ -1654,7 +1860,8 @@ func undo_last() -> bool:
 			var paid := _paid_for(b)
 			world.remove_building(e.anchor)
 			lost = _give_back(paid).lost or lost
-			name = Buildings.def(e.id).name
+			var label: String = Buildings.def(e.id).name
+			name = label if count == 0 or name == label else "buildings"  # a pasted layout mixes them
 			count += 1
 		if count == 0:
 			message.emit("Nothing left to undo")

@@ -39,6 +39,9 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Paint buildings: pick one of 12 colour swatches (or Reset) at the bottom of the build dock, click or Space a building (Shift to paint all of that type, U or Ctrl+Z to undo, Esc or right-click to cancel). No cost | Mouse / Space / Shift | same |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
+| Copy a layout: hold Shift and drag a box over buildings. Ids, rotations and positions are kept; unique buildings, the crash site and vein extractors are skipped. There is one copy, and it is still there after a restart | Shift+drag (mouse) | none |
+| Paste the copy: a ghost per building, green where it goes up and red where the spot is taken or the materials run out. Placing builds the green ones and says what all of it costs and what is missing; U or Ctrl+Z takes back the whole paste. An upgraded drill or home costs every step | Ctrl+V, then left click or Space; R turns it; Esc or right-click leaves | none |
+| Pipette: start placing the building under the mouse, turned the same way. Q does this while the mouse has moved since you last walked, or while building; otherwise Q keeps its use on the building you face | Middle click or Q | Page Up while placing |
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |
 | Inventory bar: move a stack into the crate, silo, or crash pod you face (whole stack / half rounded up / 1 item), or sort your bag | Ctrl+click / Shift+click / Right click; sort button | the same mouse |
 | Menu: switch group tab | Q / E or gamepad bumpers; mouse click | Page Up / Page Down |
