@@ -18,9 +18,9 @@ static func base_id(id: String) -> String:
 	return id
 
 
-## Unique buildings, the crash site and those tied to a vein zone stay where they are.
+## Unique buildings, the crash site and those tied to a vein zone stay where they are. Roads are not buildings.
 static func can_copy(id: String) -> bool:
-	return not Buildings.is_fixed(id) and not Buildings.is_unique(id) and Buildings.place_rule(id) != "zone_vein" \
+	return id != Roads.ID and not Buildings.is_fixed(id) and not Buildings.is_unique(id) and Buildings.place_rule(id) != "zone_vein" \
 		and Buildings.menu_ids().has(base_id(id))
 
 

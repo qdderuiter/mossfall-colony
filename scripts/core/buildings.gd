@@ -22,7 +22,7 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
-	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
 	"bonfire", "beacon", "sign_post", "signal_spire",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
@@ -474,6 +474,15 @@ const DEFS := {
 		"unlock": {"item": "circuit"},
 		"color": Color(0.85, 0.72, 0.40),
 		"info": "The goal. Deliver frames, circuits, hull panels, power cells, lenses and isotope pellets, then it charges for 2 days and sends the signal. Only one.",
+	},
+	# Not a Building: a set of cells (see Roads).
+	"road": {
+		"category": "power",
+		"name": "Road",
+		"cost": {"regolith": 1},
+		"drag": true,
+		"color": Color(0.66, 0.62, 0.55),
+		"info": "Walk 30% faster. Settlers prefer it. Hold to lay a row.",
 	},
 	# Not in the build menu: placed at the crash site when a run starts.
 	"bulletin_board": {

@@ -10,6 +10,7 @@ uniform sampler2D water_tex : filter_linear, repeat_disable;
 uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // per cell: RGB tint, A kind (1 rock, 0.66 plant, 0.33 tree)
 uniform sampler2D zone_tex : filter_linear, repeat_disable;  // per cell: premultiplied zone colour, A its strength (higher on the outline)
 uniform sampler2D range_tex : filter_linear, repeat_disable;  // per cell: premultiplied drone hub range
+uniform sampler2D road_tex : filter_nearest, repeat_disable;  // per cell: R road, G neighbour bits (RoadView)
 uniform float range_overlay = 0.0;  // 0..1 fade of range_tex, set by TerrainView (Z key only)
 uniform float zone_overlay = 0.0;  // 0..1 fade, set by TerrainView (Z key)
 uniform float map_cells = 256.0;
@@ -349,6 +350,56 @@ vec3 deposit_ground(vec3 col, vec2 cell, float light) {
 }
 
 
+// --- roads (#196): compacted paving that joins its road neighbours ------------
+
+const vec3 ROAD_STONE = vec3(0.56, 0.52, 0.46);
+const vec3 ROAD_DUST = vec3(0.50, 0.37, 0.24);  // the earth of the yard trails, so the two run into each other
+// Drawn shape, in cells: keep in sync with Roads.cover() in scripts/buildings/road.gd.
+const float ROAD_HALF = 0.36;
+const float ROAD_FEATHER = 0.06;
+
+// Distance in cells from the middle line of the road in this cell.
+float road_distance(vec2 p, int mask) {
+	float d = length(p);
+	const vec2 arms[4] = {vec2(0.0, -0.5), vec2(0.5, 0.0), vec2(0.0, 0.5), vec2(-0.5, 0.0)};
+	const vec2 corners[4] = {vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0), vec2(-1.0, -1.0)};
+	for (int i = 0; i < 4; i++) {
+		if ((mask & (1 << i)) != 0) {
+			float t = clamp(dot(p, arms[i]) / dot(arms[i], arms[i]), 0.0, 1.0);
+			d = min(d, length(p - arms[i] * t));
+		}
+	}
+	for (int i = 0; i < 4; i++) {
+		int sides = (1 << i) | (1 << ((i + 1) % 4));
+		if ((mask & (16 << i)) != 0 && (mask & sides) == sides && p.x * corners[i].x >= 0.0 && p.y * corners[i].y >= 0.0) {
+			d = 0.0;
+		}
+	}
+	return d;
+}
+
+vec3 road_ground(vec3 col, vec2 cell) {
+	ivec2 n = ivec2(floor(cell));
+	vec2 texel = texelFetch(road_tex, n, 0).rg;
+	if (texel.r < 0.5) return col;
+	float d = road_distance(fract(cell) - 0.5, int(round(texel.g * 255.0)));
+	// a ragged edge, and an apron of bare earth fading into the grass
+	d += (fbm(cell * 5.0, 3) - 0.5) * 0.09;
+	float apron = 1.0 - smoothstep(ROAD_HALF, ROAD_HALF + 0.14, d);
+	vec3 ground = mix(col, ROAD_DUST, apron * 0.75);
+	// uneven slabs with dark seams, rows shifted like brickwork
+	vec2 slab = cell * vec2(3.0, 4.0);
+	slab.x += 0.5 * mod(floor(slab.y), 2.0);
+	vec2 in_slab = abs(fract(slab) - 0.5);
+	float seam = smoothstep(0.40, 0.48, max(in_slab.x, in_slab.y));
+	vec3 stone = ROAD_STONE * (0.9 + 0.2 * hash(floor(slab))) * (1.0 - 0.22 * seam);
+	stone = mix(stone, ROAD_DUST, 0.35 * smoothstep(0.5, 0.8, fbm(cell * 1.7 + 11.0, 3)));
+	// a darker kerb along the edge
+	stone *= 1.0 - 0.18 * smoothstep(ROAD_HALF - 0.12, ROAD_HALF, d);
+	return mix(ground, stone, 1.0 - smoothstep(ROAD_HALF - ROAD_FEATHER, ROAD_HALF + ROAD_FEATHER, d));
+}
+
+
 // Ground height in metres at a point in cell units (texel i holds the height at cell centre i + 0.5).
 float surface_height(vec2 cell) {
 	return texture(height_tex, cell / map_cells).r;
@@ -455,6 +506,7 @@ void fragment() {
 		meadow_weight = lw.r * (1.0 - wet);
 		ground = meadow_detail(ground, detail, dapple, meadow_weight);
 		ground = deposit_ground(ground, cell, sun);
+		ground = road_ground(ground, cell);
 	}
 	vec3 water = vec3(0.0);
 	if (wr > 0.44) {

@@ -289,7 +289,7 @@ func walk_to(cell: Vector2i, dt: float) -> bool:
 
 
 func _follow(dt: float) -> void:
-	var left := SPEED * dt
+	var left := SPEED * dt * world.roads.speed_mult(world.cell_of(global_position))
 	while left > 0.0 and not _path.is_empty():
 		var to := _path[0] - global_position
 		var d := to.length()

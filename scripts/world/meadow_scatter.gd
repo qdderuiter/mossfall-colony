@@ -214,6 +214,7 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null, fr
 	world.deposit_depleted.connect(_refresh_cell)
 	world.deposit_restored.connect(_refresh_cell)
 	world.forestry.changed.connect(_refresh_cell)
+	world.roads.changed.connect(_refresh_cell)
 	var chunks := _all_chunks()
 	for job: Dictionary in await _scatter_all(chunks, _scatter_chunk, frames):
 		_store_chunk(job)
@@ -339,7 +340,7 @@ func instance_count() -> int:
 
 ## True if a plant may stand in `cell`: land in a meadow region, no deposit, not near a building.
 func cell_is_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _blocked.has(cell) or _paved.has(cell) or _has_forestry(cell):
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _blocked.has(cell) or _paved.has(cell) or world.roads.has(cell) or _has_forestry(cell):
 		return false
 	if maxi(absi(cell.x - world.gen.spawn_cell.x), absi(cell.y - world.gen.spawn_cell.y)) <= SPAWN_CLEAR:
 		return false
@@ -702,7 +703,7 @@ func _on_clearing_edge(cell: Vector2i) -> bool:
 ## True if a framing palm may stand in `cell`: meadow land off the water line, clear of pod, deposits, buildings and
 ## points of interest.
 func palm_cell_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or _has_forestry(cell) or _paved.has(cell) \
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or _has_forestry(cell) or _paved.has(cell) or world.roads.has(cell) \
 			or Vector2(cell - world.gen.spawn_cell).length() < PALM_CLEAR_CELLS or _near_deposit(cell, PALM_DEPOSIT_GAP):
 		return false
 	for d: Vector2i in World.NEIGHBOURS:
@@ -829,7 +830,7 @@ func edge_hash() -> int:
 
 ## True if edge cover may stand in `cell`: meadow land off the water line, no deposit, clear of buildings.
 func edge_cell_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _has_forestry(cell):
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or world.roads.has(cell) or _has_forestry(cell):
 		return false
 	for d: Vector2i in World.NEIGHBOURS:
 		if world.gen.is_water(cell + d):
