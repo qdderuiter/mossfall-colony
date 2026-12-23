@@ -1,13 +1,13 @@
 class_name MoverStream
 extends Node
-## Online co-op (docs/plan-online-coop.md): the host sends where every player, buddy bot, drone, settler and animal
+## Online co-op (docs/plan-online-coop.md): the host sends where every player, buddy bot, drone, truck, settler and animal
 ## is, 20 times a second, and the client moves its own copies there. A reliable `roster` says who each stream id is
 ## whenever that set changes; an unreliable `movers` message carries packed records for those that moved.
 ## The other way, the client says at the same pace what its player holds, and at once when that changes; the host moves
 ## that colonist itself. The client walks its own copy ahead of that and only corrects it (see Prediction).
 ## NetSession owns this node, at the same path on both sides.
 
-enum Kind { PLAYER, BUDDY, DRONE, SETTLER, ANIMAL }  # first element of a roster row
+enum Kind { PLAYER, BUDDY, DRONE, SETTLER, ANIMAL, TRUCK }  # first element of a roster row
 
 const NODE_NAME := "Movers"
 const INTERVAL := 1.0 / 20.0  # seconds between messages
@@ -28,13 +28,14 @@ const FACING_MASK := 7
 const MOVING := 8
 const SWINGING := 16  # players
 const INDOORS := 16  # settlers
+const LOADED := 16  # trucks
 const ROOTED := 32  # players: travelling, asleep or seated, so its keys don't walk it
 const STATE_SHIFT := 3  # animals: index in the species' `clips`
 
 
 ## Client: one copy of a host mover, easing from where it was to where the host last had it.
 class Shown extends RefCounted:
-	var mover: Object  # Player, BuddyBot, Drone, Settler or Fauna.Animal
+	var mover: Object  # Player, BuddyBot, Drone, Truck, Settler or Fauna.Animal
 	var row: Array  # its roster row
 	var from := Vector2.ZERO
 	var to := Vector2.INF  # INF until the first record
@@ -263,6 +264,8 @@ func _movers(main: Node) -> Dictionary:
 			var drones: Array = (b as DroneHub).drones
 			for slot in drones.size():
 				_add(found, drones[slot], [Kind.DRONE, b.cell, slot])
+	for truck: Truck in world.haul.trucks():
+		_add(found, truck, [Kind.TRUCK, HaulRoutes.home_of(truck)])
 	for s in world.colony.settlers:
 		_add(found, s, _settler_row(s, s.home.cell))
 	if world.colony.visitor != null:
@@ -306,6 +309,9 @@ func _flags(world: World, mover: Object) -> int:
 	if mover is Drone:
 		var drone := mover as Drone
 		return Items.ITEMS.keys().find(drone.cargo_id) + 1 if drone.cargo > 0 else 0
+	if mover is Truck:
+		var truck := mover as Truck
+		return _eighths(truck.facing) | (MOVING if truck.moving else 0) | (LOADED if truck.loaded else 0)
 	if mover is Fauna.Animal:
 		var animal := mover as Fauna.Animal
 		var state: int = Fauna.SPECIES[animal.species].clips.keys().find(animal.state)
@@ -363,6 +369,8 @@ func _find(main: Node, row: Array, claimed: Dictionary) -> Object:
 		Kind.DRONE:
 			var own := _hub_drone(world, row[1], row[2])
 			return own if own != null else _loose_drone(world, row[1], row[2])
+		Kind.TRUCK:
+			return world.haul.mirror_truck(row[1])
 		Kind.SETTLER:
 			return _settler(world, row, claimed)
 		Kind.ANIMAL:
@@ -423,7 +431,7 @@ func _house(world: World, s: Settler, home: Vector2i) -> void:
 	colony.settler_added.emit(s)
 
 
-## Removes the settlers, drones and buddy bots the host no longer has.
+## Removes the settlers, drones, trucks and buddy bots the host no longer has.
 func _drop_unlisted(main: Node, claimed: Dictionary) -> void:
 	var world: World = main.world
 	for s: Settler in get_tree().get_nodes_in_group("settlers"):
@@ -435,6 +443,7 @@ func _drop_unlisted(main: Node, claimed: Dictionary) -> void:
 			if drone.hub != null:
 				drone.hub.drones.erase(drone)
 			drone.queue_free()
+	world.haul.drop_unlisted(claimed)
 	for p: Player in (main.coop as Coop).players():
 		if p.buddy != null and not claimed.has(p.buddy.get_instance_id()):
 			p.buddy.queue_free()
@@ -472,6 +481,11 @@ func _pose(world: World, mover: Object, at: Vector2, flags: int) -> void:
 		var drone := mover as Drone
 		drone.cargo = 1 if flags > 0 else 0  # the view only shows whether and what
 		drone.cargo_id = str(Items.ITEMS.keys()[flags - 1]) if flags > 0 and flags <= Items.ITEMS.size() else ""
+	elif mover is Truck:
+		var truck := mover as Truck
+		truck.facing = facing
+		truck.moving = moving
+		truck.loaded = flags & LOADED != 0
 	elif mover is Fauna.Animal:
 		var animal := mover as Fauna.Animal
 		var states: Array = Fauna.SPECIES[animal.species].clips.keys()

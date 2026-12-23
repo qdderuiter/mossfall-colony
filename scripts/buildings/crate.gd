@@ -7,6 +7,7 @@ extends Building
 
 const MAX_FILTERS := 4
 const NEARLY_FULL_RATIO := 0.8  # at least 80% of slots used warns before drones stall (silo: 20/24, crate: 13/16)
+const EMPTY_HINT := "Empty. Drones fill it"
 const NO_LABEL := "none"  # picked label that hides the icon of a filtered crate
 const QUICK_STACK_RANGE := 3  # cells from player to a crate or silo
 
@@ -35,12 +36,12 @@ func use_hint(player: Player) -> String:
 		parts.append("{load}: store what you carry")
 	if _has_items(storage) and _has_items(player.inventory):
 		parts.append("{quick_stack}: quick-stack")
-	return InputSetup.with_keys(HINT_SEPARATOR.join(parts), player) if not parts.is_empty() else "Empty. Drones fill it"
+	return InputSetup.with_keys(HINT_SEPARATOR.join(parts), player) if not parts.is_empty() else EMPTY_HINT
 
 
 func interact(player: Player) -> String:
 	if not _has_items(storage):
-		return "Empty. Drones fill it"
+		return EMPTY_HINT
 	var moved := storage.transfer_all_to(player.inventory)
 	return "Took %d items" % moved if moved > 0 else "Inventory full"
 
