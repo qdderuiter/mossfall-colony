@@ -114,7 +114,7 @@ static func _holds(s: Settler, condition: String) -> bool:
 		"liked_nearby":
 			return _liked_decor(s) != ""
 		"near_hot_spring":
-			return HotSpring.warms(s.world, s.world.cell_of(s.global_position))
+			return s.world != null and HotSpring.warms(s.world, s.world.cell_of(s.global_position))
 		"in_daylight":
 			return not s.at_home and GameClock.daylight() >= Habitat.LIT_BELOW
 		"powered_home":
