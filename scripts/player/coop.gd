@@ -192,6 +192,7 @@ func leave(index: int, keep_items := false) -> void:
 	var stored := 0 if keep_items else drop_inventory(p)
 	p.fishing.stop()
 	p.close_build()
+	p.rover.park(p)  # so the others keep the rover; with no room it waits with them
 	GameClock.clear_speed_override(index)  # not stand(): that also sets the speed index, which would end a pause
 	var install: String = _installs.get(index, "")
 	if install.is_empty():

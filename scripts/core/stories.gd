@@ -65,6 +65,7 @@ const STORIES := {
 	"hull_panel": "A piece of the ship, made again from scratch. Looking at it, people stop talking about whether they will leave.",
 	# Tools, companions and catches.
 	"fishing_rod": "A cable offcut, a bent pin and a stick that was the right amount of bendy. The fish here have never seen one, which helps.",
+	"rover_kit": "Four wheels and a trunk, flat-packed with one bolt left over. Nobody has found where it goes.",
 	"buddy_bot": "Packed flat with a note reading 'assemble with a friend', which was awkward on arrival day. It fixed that itself.",
 	"reed_minnow": "It hides among the lake reeds and believes it is invisible. It is very nearly right.",
 	"amber_perch": "It suns itself in the shallows like it pays rent there. The cook calls it dinner, the gardener calls it Gerald.",

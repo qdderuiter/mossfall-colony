@@ -705,6 +705,10 @@ func add_player(p: Player) -> void:
 	add_child(paste)
 	paste.setup(p, world, terrain)
 	_players[p].paste_ghost = paste
+	var rover := RoverView.new()
+	add_child(rover)
+	rover.setup(p, terrain, m)
+	_players[p].rover = rover
 
 
 ## Removes the model and build ghost of a player who left the run (local co-op).
@@ -715,6 +719,7 @@ func remove_player(p: Player) -> void:
 	(v.model as Node).queue_free()
 	(v.ghost as Node).queue_free()
 	(v.paste_ghost as Node).queue_free()
+	(v.rover as Node).queue_free()
 	_players.erase(p)
 	if _buddies.has(p):
 		(_buddies[p] as Node3D).queue_free()
