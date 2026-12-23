@@ -134,6 +134,7 @@ var _data := {}  # Vector2i chunk -> {kit id -> PackedFloat32Array}: instance bu
 var _dirty := {}  # Vector2i batch -> true: batches whose MultiMeshes are rebuilt by _flush_render
 var _planted := {}  # Vector2i chunk -> {cell: true} for the cells that hold plants
 var _blocked := {}  # Vector2i cell -> number of buildings keeping it open
+var _paved := {}  # Vector2i cell -> true: a stone path of MilestoneDecor lies here
 var _patch: FastNoiseLite
 var _clump: FastNoiseLite
 var _flower: FastNoiseLite
@@ -301,7 +302,7 @@ func instance_count() -> int:
 
 ## True if a plant may stand in `cell`: land in a meadow region, no deposit, not near a building.
 func cell_is_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _blocked.has(cell) or _has_forestry(cell):
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _blocked.has(cell) or _paved.has(cell) or _has_forestry(cell):
 		return false
 	if maxi(absi(cell.x - world.gen.spawn_cell.x), absi(cell.y - world.gen.spawn_cell.y)) <= SPAWN_CLEAR:
 		return false
@@ -309,6 +310,17 @@ func cell_is_open(cell: Vector2i) -> bool:
 		if world.gen.is_water(cell + d):
 			return false
 	return true
+
+
+## Keeps the plants off `cells`, and lets them back where the paths were before.
+func set_paved(cells: Array) -> void:
+	var before := _paved
+	_paved = {}
+	for c: Vector2i in cells:
+		_paved[c] = true
+	for c: Vector2i in before.keys() + _paved.keys():
+		if before.has(c) != _paved.has(c):
+			_plant_pending[_chunk_of(c)] = true
 
 
 ## Cells (not instances) that currently hold plants, for tests.
