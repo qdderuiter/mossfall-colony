@@ -1397,6 +1397,10 @@ func rotate_placing() -> void:
 
 ## Top-left cell of the building being placed, so the cursor sits in the middle of its footprint.
 func ghost_anchor() -> Vector2i:
+	if placing_id != "" and world != null and Buildings.place_rule(placing_id) == "vent":
+		var vent: Variant = world.vents.anchor_at(cursor_cell)
+		if vent != null:
+			return vent  # a tap snaps onto the vent under the cursor
 	return cursor_cell - (Buildings.size_of(placing_id, placing_rot) - Vector2i.ONE) / 2
 
 
@@ -1505,6 +1509,8 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 	var rule := Buildings.place_rule(placing_id)
 	if world.forestry.saplings.has(c):
 		return false
+	if rule == "vent" or world.vents.covers(c):
+		return rule == "vent" and world.vents.covers(c)
 	if world.gen.deposits.has(c):
 		var tree := Items.is_tree(world.gen.deposits[c].type)
 		return rule == "deposit" and not tree or rule == "zone_vein" and not tree

@@ -736,6 +736,10 @@ func _draw() -> void:
 			var site := cell_to_map(cell)
 			if clip.has_point(site):
 				Minimap.draw_site_marker(self, site, world.poi.is_opened(cell), 5.0)
+		for cell: Vector2i in world.vents.mapped_cells():
+			var vent := cell_to_map(cell)
+			if clip.has_point(vent):
+				Minimap.draw_vent_pin(self, vent, 5.0)
 		for cell: Vector2i in world.sky_drops.drops:
 			var fallen := cell_to_map(cell)
 			if clip.has_point(fallen):

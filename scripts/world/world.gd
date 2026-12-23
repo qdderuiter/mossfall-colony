@@ -50,6 +50,7 @@ const SAVE_VERSION := 6  # format of `snapshot` (1 had no deposits and pickups, 
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
 const METEOR_CRYSTAL_CHANCE := 0.50  # chance a depleted meteor deposit drops a tuning crystal (#243)
 const CRYSTAL_DROP_CHANCE := 0.12  # chance a depleted highlands crystal deposit drops a tuning crystal (#243)
+const VENT_HINT := "A vent steams there"
 const RARE_VEIN_BONUS := 1  # extra items per hit on a sparkling vein
 const GIFT_SPREAD := 28.0  # px between gifted pickups that did not fit in the pod
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
@@ -111,6 +112,7 @@ var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
 var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
 var poi := Poi.new()  # wrecks, ruins and the grotto (saved as the seen and opened flags)
+var vents := Vents.new()  # geothermal vents (saved as the seen flags; none in older saves)
 var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var roads := Roads.new()  # road cells (saved)
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
@@ -154,7 +156,7 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
 	# one at a time, so a loading screen gets a frame between them (and after the tile layers above)
-	for part: Callable in [forage.setup, finds.setup, poi.setup, forestry.setup, fauna.setup]:
+	for part: Callable in [forage.setup, finds.setup, poi.setup, vents.setup, forestry.setup, fauna.setup]:
 		if frames != null:
 			await frames.process_frame
 		part.call(self)
@@ -489,6 +491,7 @@ func _see_sites() -> void:
 	for p: Node2D in get_tree().get_nodes_in_group("players"):
 		cells.append(cell_of(p.global_position))
 	poi.see(cells)
+	vents.see(cells)
 
 
 ## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power,
@@ -502,7 +505,7 @@ func snapshot() -> Dictionary:
 	if is_inside_tree():
 		for p in get_tree().get_nodes_in_group("pickups"):
 			drops.append(p.to_save())
-	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
+	var data := {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
 		"rules": GameSession.rules.merged({"map_size": gen.map_size}, true),  # the size rebuilds this map from the seed
 		"colony_name": colony_name, "colony_flag": {"emblem": colony_emblem, "palette": colony_palette},
 		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
@@ -513,6 +516,9 @@ func snapshot() -> Dictionary:
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
+	if vents.enabled:  # a save from before vents keeps none, so no key
+		data["vents"] = vents.to_save()
+	return data
 
 
 ## Cargo in the air as [hub x, hub y, drone slot, item, count]. Kept out of the hub's own save data, which
@@ -645,7 +651,7 @@ func _restore_craters(list: Array) -> void:
 
 func _meteor_fits(c: Vector2i) -> bool:
 	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c) \
-		and not poi.spots.has(c) and not forestry.saplings.has(c) and not sky_drops.drops.has(c)
+		and not poi.spots.has(c) and not vents.covers(c) and not forestry.saplings.has(c) and not sky_drops.drops.has(c)
 
 
 ## Puts one meteor deposit on `c` (a big, rare one) and tells the views.
@@ -739,6 +745,7 @@ func restore(d: Dictionary) -> void:
 	poi.from_save(d.get("poi", {}))  # older saves have none: no site seen or opened
 	forestry.from_save(d.get("forestry", {}))
 	roads.from_save(d.get("roads", []))  # older saves have none
+	vents.from_save(d.get("vents"))  # older saves have none: that map stays without vents
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue
@@ -859,6 +866,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 			return "An animal is standing there"
 		if poi.spots.has(c):
 			return "Something old lies here"
+		if rule != "vent" and vents.covers(c):
+			return VENT_HINT
 		if forestry.saplings.has(c):
 			return "A sapling grows there"
 		if sky_drops.blocks(c):
@@ -881,6 +890,10 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 				return "Chop the tree instead"  # other deposits are covered, not an obstacle
 		elif gen.deposits.has(c):
 			return "Clear the deposit first"
+	if rule == "vent" and not vents.is_vent(anchor):
+		return "Place it on a vent"
+	if rule == "near_vent" and not vents.near(cells, HotSpring.VENT_REACH_CELLS):
+		return HotSpring.NO_VENT_HINT
 	if rule == "water_edge" and not cells.any(_touches_water):
 		return "Needs water next to it"
 	if rule == "zone_vein" and not _one_vein_zone(cells):
@@ -908,6 +921,8 @@ func upgrade_error(b: Building) -> String:
 			return "Clear the deposit first"
 		if poi.spots.has(c):
 			return "Something old lies here"
+		if vents.covers(c):
+			return VENT_HINT
 		if forestry.saplings.has(c):
 			return "A sapling grows there"
 		if sky_drops.blocks(c):

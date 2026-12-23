@@ -29,6 +29,7 @@ const POD_COLOR := Color(1.0, 0.44, 0.18)
 const SKY_CRATE_COLOR := Color(1.0, 0.62, 0.28)
 const SKY_STAR_COLOR := Color(1.0, 0.95, 0.62)
 const SKY_PULSE_SECONDS := 1.2  # the ring round a sky marker widens and fades this often
+const VENT_COLOR := Color(1.0, 0.56, 0.2)  # the pin of a seen geothermal vent
 const SITE_COLOR := Color(0.78, 0.56, 1.0)  # an unopened point of interest
 const SITE_OPENED_COLOR := Color(0.58, 0.58, 0.66)
 const PLAYER_COLOR := Color(0.96, 0.99, 1.0)
@@ -168,6 +169,7 @@ func marker_counts() -> Dictionary:
 		"pins": pins.size(),
 		"sky_drops": world.sky_drops.drops.size() if world != null else 0,
 		"sites": world.poi.mapped_cells().size() if world != null else 0,
+		"vents": world.vents.mapped_cells().size() if world != null else 0,
 		"storage_full": storage_full,
 		"storage_nearly_full": storage_nearly_full,
 	}
@@ -198,6 +200,15 @@ static func draw_site_marker(canvas: CanvasItem, pt: Vector2, opened: bool, r: f
 	canvas.draw_rect(square.grow(1.0), PLAYER_RING, true)
 	canvas.draw_rect(square, SITE_OPENED_COLOR if opened else SITE_COLOR, true)
 	canvas.draw_rect(square.grow(-r * 0.6), PLAYER_RING, true)
+
+
+## Map pin of a seen vent, for Minimap and WorldMap: a round head on a point whose tip is at `pt`.
+static func draw_vent_pin(canvas: CanvasItem, pt: Vector2, r: float) -> void:
+	var head := pt + Vector2(0.0, -r * 1.7)
+	canvas.draw_colored_polygon(PackedVector2Array([head + Vector2(-r, 0.0), head + Vector2(r, 0.0), pt]), PLAYER_RING)
+	canvas.draw_circle(head, r + 1.0, PLAYER_RING)
+	canvas.draw_circle(head, r, VENT_COLOR)
+	canvas.draw_circle(head, r * 0.35, PLAYER_RING)
 
 
 ## Marker of something that fell from the sky, for Minimap and WorldMap: a parachute crate or a four-pointed star,
@@ -252,6 +263,8 @@ func _draw() -> void:
 			draw_storage_badge(self, pt, Building.State.STORAGE_FULL, 3.6)
 		for cell: Vector2i in world.poi.mapped_cells():
 			draw_site_marker(self, cell_to_local(cell), world.poi.is_opened(cell), 3.2)
+		for cell: Vector2i in world.vents.mapped_cells():
+			draw_vent_pin(self, cell_to_local(cell), 3.2)
 		for cell: Vector2i in world.sky_drops.drops:
 			var kind: String = world.sky_drops.drops[cell].kind
 			draw_sky_marker(self, cell_to_local(cell), kind, 5.0 if kind == SkyEvents.CRATE else 3.6)

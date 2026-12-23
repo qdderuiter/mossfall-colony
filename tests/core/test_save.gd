@@ -43,6 +43,8 @@ func _test_save() -> void:
 			near = iron
 		elif Buildings.place_rule(id) == "zone_vein":
 			near = vein_centre
+		elif Buildings.place_rule(id) in ["vent", "near_vent"]:
+			near = world.vents.spots.keys()[0]
 		var spot := _spot_near(world, id, near)
 		check(spot.x >= 0, "a spot for %s to save" % id)
 		if spot.x >= 0:

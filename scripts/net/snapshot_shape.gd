@@ -37,6 +37,7 @@ const SAVE := {
 		"forestry?": {"trees?": [[NUMBER, NUMBER, TEXT, NUMBER]], "saplings?": [TIMED_CELL], "stumps?": [TIMED_CELL]},
 		"fauna?": [{"home?": CELL}],
 		"roads?": [CELL],
+		"vents?": {"seen?": [CELL]},
 		"daily?": {"tasks?": [{"day": NUMBER, "id": TEXT, "count": NUMBER, "progress": NUMBER, "claimed": FLAG}]},
 		"letters?": {},
 		"goals?": {},
