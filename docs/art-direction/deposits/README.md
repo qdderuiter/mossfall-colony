@@ -28,15 +28,13 @@ godot --resolution 1600x900 --fixed-fps 60 res://tests/model_sheet.tscn -- group
 godot --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- seed=42 zoom=1.25 mine=right frames=90 out=hud.png
 ~~~
 
-## Model contract for #98
+## Model contract
 
-Use Items.model_path(id) at unit scale. Each static model in `assets/models/deposits/<id>.glb`
-has a ground pivot at Y = 0, one opaque mesh and one material. No shadow planes or texture
-atlases are needed. Keep the matching .glb.import files for vertex colours. Footprints span
-1.36–1.39 m across and 0.90–1.06 m deep. Heights range from 0.61 to 0.99 m.
+Use `Items.model_path(id)` at unit scale. Each static model in `assets/models/deposits/<id>.glb` has a ground
+pivot at Y = 0 and one opaque mesh with one material. `tools/blender/deposit_models.py` sculpts a detailed
+cluster and bakes it onto 2,600 triangles with 512 px albedo, normal and ORM (occlusion, roughness, metal) maps.
+The footprint comes from the faceted model in `minerals.py`; height is 15% taller. Keep the `.glb.import`
+files and the extracted `.jpg` files with theirs.
 
-Blender 5.3.0 produced identical hashes on repeat export. Across the 12 GLBs, indexed triangles
-fell from 41,221 to 1,940 and file size from 9,726,332 to 177,580 bytes. Each model still uses
-one surface per render pass. These are asset counts, not frame timing measurements.
-The Godot headless suite passed 837 checks, including ground height, surface count and colour
-import for every mineral.
+The sheet and comparison above show the earlier faceted models (#100). The meadow's edge pebbles still use
+that faceted boulder (`assets/models/meadow/edge_stone.glb`), because thousands are on screen.
