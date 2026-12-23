@@ -92,6 +92,10 @@ func _test_never_blocks_and_saves() -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var cell := _stand_at_block(world, p) + Vector2i(3, ROW)
 	world.roads.lay(cell)
+	var sent := world.cell_state(cell)
+	world.roads.lift(cell)
+	world.mirror_cell(cell, sent)
+	check(world.roads.has(cell), "a co-op client takes a road over from the host's cell state")
 	var open := world.colony.is_open(cell) and world.gen.is_walkable(cell) and world.placement_error("crate", cell) == ""
 	var old := world.snapshot()
 	old.erase("roads")  # a save from before roads
