@@ -280,7 +280,7 @@ func _test_skip_devices() -> void:
 		(intro.get_node("Timeline") as AnimationPlayer).seek(intro.length() - LAST_SHOT, true, true)
 		var player: Player = main.get_node("Logic/Objects/Player1")
 		await _send(event, true)
-		var held := not _in_play(main) and not player.get("_mine_click")
+		var held: bool = not _in_play(main) and not player.get("_mine_click")
 		await _send(event, false)
 		if held and _in_play(main) and not player.get("_mine_click") and not Input.is_action_pressed("p1_use") \
 				and is_equal_approx(intro.clock, intro.length()) and await _gone(main):
@@ -316,7 +316,8 @@ func _test_setting() -> void:
 	for button: CheckButton in menu.find_children("*", "CheckButton", true, false):
 		if button.text == "PLAY INTRO":
 			toggle = button
-	if toggle != null:
+	var listed := toggle != null
+	if listed:
 		toggle.button_pressed = false
 	menu.free()
 	GameSettings.play_intro = true
@@ -324,7 +325,7 @@ func _test_setting() -> void:
 	var saved_off := not GameSettings.play_intro
 	InputSetup.set_menu_pad(false)
 	var main := await _launch()
-	check(on_by_default and toggle != null and saved_off and _playing(main) == null and _in_play(main),
+	check(on_by_default and listed and saved_off and _playing(main) == null and _in_play(main),
 		"intro: a saved settings toggle, on by default, turns it off (#765)")
 	main.free()
 	GameSettings.play_intro = was
