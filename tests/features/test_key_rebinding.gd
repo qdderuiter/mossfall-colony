@@ -52,7 +52,7 @@ func _test_key_rebinding() -> void:
 	_press(KEY_MASK_SHIFT | KEY_J)
 	tab.reset_button.pressed.emit()
 	check(GameSettings.key_bindings.is_empty() and _has_key("p1_build", KEY_B) and _has_key("toggle_zones", KEY_Z)
-			and _has_key("hotbar_1", KEY_MASK_CTRL | KEY_1) and _has_key("p1_use", KEY_E)
+			and _has_key("hotbar_1", KEY_1) and _has_key("p1_use", KEY_E)
 			and (tab.key_buttons["p1_use"] as Button).text == "Space / E",
 		"RESET KEYS puts every default key back")
 

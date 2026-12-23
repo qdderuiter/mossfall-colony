@@ -57,7 +57,7 @@ const SHARED_KEYS := {
 	"quick_save": KEY_F5, "quick_load": KEY_F9, "camera_rotate_left": KEY_Q, "camera_rotate_right": KEY_E,
 	"photo_mode": KEY_F12, "creative_tools": KEY_F1, "paste_layout": KEY_MASK_CTRL | KEY_V,
 }
-const HOTBAR_PREFIX := "hotbar_"  # Ctrl+1..5: player 1's quick-build hotbar
+const HOTBAR_PREFIX := "hotbar_"  # 1..5: player 1's quick-build hotbar
 ## Fixed shortcuts (FPS overlay, dev chat, fullscreen) that no action may take.
 const RESERVED_KEYS: Array[int] = [KEY_F3, KEY_F10, KEY_F11]
 
@@ -152,7 +152,7 @@ static func default_keys(action: String) -> Array[int]:
 	if SHARED_KEYS.has(action):
 		keys.append(SHARED_KEYS[action])
 	elif action.begins_with(HOTBAR_PREFIX):
-		keys.append(KEY_MASK_CTRL | (KEY_1 + int(action.trim_prefix(HOTBAR_PREFIX)) - 1))
+		keys.append(KEY_1 + int(action.trim_prefix(HOTBAR_PREFIX)) - 1)
 	else:
 		var layout := int(action.substr(1, 1))  # "p2_up" -> 2
 		var move := action.substr(3)  # "p2_up" -> "up"
@@ -182,7 +182,7 @@ static func key_name(action: String) -> String:
 
 ## `text` with each "{action}" replaced by that action's key now on `player`'s keyboard half, so hints
 ## follow a rebind: "{load}: load ore" -> "F: load ore". Also takes "{move}" ("WASD"), "{use_keys}" and
-## "{undo_keys}" (every key, "Space / E") and "{hotbar}" ("Ctrl+1-5"). No player means player 1.
+## "{undo_keys}" (every key, "Space / E") and "{hotbar}" ("1-5"). No player means player 1.
 static func with_keys(text: String, player: Player = null) -> String:
 	if not "{" in text:
 		return text
@@ -234,7 +234,7 @@ static func _hotbar_text() -> String:
 		var action := HOTBAR_PREFIX + str(slot + 1)
 		names.append(_hint_key(keys_of(action)[0]))
 		untouched = untouched and keys_of(action) == default_keys(action)
-	return "Ctrl+1-%d" % Player.HOTBAR_SIZE if untouched else " / ".join(names)
+	return "1-%d" % Player.HOTBAR_SIZE if untouched else " / ".join(names)
 
 
 ## The other actions that already use `code`.

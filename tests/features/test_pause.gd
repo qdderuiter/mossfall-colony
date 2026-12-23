@@ -283,7 +283,7 @@ func _test_pause_banner() -> void:
 	GameClock.set_speed_index(0)
 
 
-## #384: Keys 1, 2 and 3 set 1x, 2x and 3x, and the speed chip shows the change and pulses once.
+## #810: Ctrl+1, Ctrl+2 and Ctrl+3 (Cmd on macOS) set 1x, 2x and 3x, and the speed chip shows the change and pulses once.
 func _test_speed_keys() -> void:
 	print("Speed keys")
 	var main := await _fresh_run()
@@ -295,15 +295,18 @@ func _test_speed_keys() -> void:
 	for row: Array in keys:
 		var ev := InputEventKey.new()
 		ev.keycode = row[0] as Key
+		ev.ctrl_pressed = true
 		ev.pressed = true
 		GameClock._unhandled_input(ev)
 		await get_tree().process_frame
 		all_ok = all_ok and GameClock.speed() == float(row[1]) and hud.speed_chip_text() == String(row[2])
-	check(all_ok, "keys 1, 2 and 3 set 1x, 2x and 3x on GameClock and the speed chip")
+	check(all_ok, "Ctrl+1, Ctrl+2 and Ctrl+3 set 1x, 2x and 3x on GameClock and the speed chip")
 
 	var ev2 := InputEventKey.new()
 	ev2.keycode = KEY_2
+	ev2.ctrl_pressed = true
 	ev2.pressed = true
+	GameClock.set_speed_index(1)
 	GameClock._unhandled_input(ev2)
 	hud._update_speed_chip(0.16)
 	var mid_scale: float = hud.speed_chip.scale.x
@@ -311,13 +314,13 @@ func _test_speed_keys() -> void:
 	var end_scale: float = hud.speed_chip.scale.x
 	check(mid_scale > 1.05 and is_equal_approx(end_scale, 1.0), "speed chip pulses once on change and settles back to 1.0 (mid=%.2f end=%.2f)" % [mid_scale, end_scale])
 
-	var ctrl2 := InputEventKey.new()
-	ctrl2.keycode = KEY_2
-	ctrl2.ctrl_pressed = true
-	ctrl2.pressed = true
-	GameClock.set_speed_index(1)
-	GameClock._unhandled_input(ctrl2)
-	check(GameClock.speed() == 1.0, "Ctrl+2 does not change game speed")
+	var bare_ok := true
+	for key: Key in [KEY_1, KEY_2, KEY_3]:
+		GameClock.set_speed_index(0 if key == KEY_1 else 1)
+		var before := GameClock.speed_index
+		await _send_key_tap(key)
+		bare_ok = bare_ok and GameClock.speed_index == before
+	check(bare_ok, "bare 1, 2 and 3 leave the game speed unchanged")
 
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	main.world.note_item("iron_plate")
@@ -330,21 +333,29 @@ func _test_speed_keys() -> void:
 	check(GameClock.speed_index == 1 and hud.speed_chip_text() == "1x", "bare 2 with build dock open leaves speed unchanged (speed=%d chip=%s)" % [GameClock.speed_index, hud.speed_chip_text()])
 	check(open_ids.size() >= 2 and p.build_state == Player.BuildState.PLACING and p.placing_id == open_ids[1], "bare 2 with build dock open still picks the second card (state=%d placing=%s open=%s)" % [p.build_state, p.placing_id, str(open_ids)])
 	p.close_build()
+	p.remember_building("crate")
+	p.remember_building("silo")  # so slot 2 has something a leaked Ctrl+2 would place
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	GameClock.set_speed_index(1)
-	await _send_key_tap(KEY_2)
-	check(GameClock.speed_index == 2 and hud.speed_chip_text() == "2x", "bare 2 with build dock closed sets speed to 2x")
+	await _send_key_tap(KEY_2, true)
+	check(GameClock.speed_index == 2 and p.build_state == Player.BuildState.NONE, "Ctrl+2 sets 2x and leaves the hotbar alone")
+	p.open_menu()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	await _send_key_tap(KEY_3, true)
+	check(GameClock.speed_index == 3 and p.build_state == Player.BuildState.MENU, "Ctrl+3 sets 3x with the build dock open")
 
 	main.queue_free()
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)
 
 
-func _send_key_tap(key: Key) -> void:
+func _send_key_tap(key: Key, ctrl := false) -> void:
 	var down := InputEventKey.new()
 	down.keycode = key
 	down.physical_keycode = key
+	down.ctrl_pressed = ctrl
 	down.pressed = true
 	Input.parse_input_event(down)
 	await get_tree().physics_frame
@@ -352,6 +363,7 @@ func _send_key_tap(key: Key) -> void:
 	var up := InputEventKey.new()
 	up.keycode = key
 	up.physical_keycode = key
+	up.ctrl_pressed = ctrl
 	up.pressed = false
 	Input.parse_input_event(up)
 	await get_tree().process_frame
