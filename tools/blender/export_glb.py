@@ -4,7 +4,7 @@ Run: `python tools/blender/export_glb.py --asset <name>[,<name>...]|trees|minera
 (needs `pip install bpy pillow numpy`, headless, no Blender install). Names: see ASSETS below.
 Output goes to assets/models/{trees,deposits,buildings,characters,vehicles}/. 1 unit = 1 m, Y-up in the glb;
 the front of a model faces +Z (toward the camera). Cycles bakes colour + normal into one atlas per
-material group (decimated) for vegetation. Minerals use flat facets with vertex colours.
+material group (decimated) for vegetation. Minerals bake a sculpted cluster to albedo, normal and ORM maps.
 Buildings and the colonist keep plain Principled materials.
 
 Use --asset pods for the intro and the matching gameplay crash pod.
@@ -247,12 +247,13 @@ def export_hart():
 
 # ---------------------------------------------------------------- registry
 
+import deposit_models
 import minerals
 
 MINERALS = list(minerals.MINERALS)
 ASSETS = {}
 for _k in MINERALS:
-	ASSETS[_k] = (lambda k=_k: _export([minerals.build(k)], _out("deposits", k)))
+	ASSETS[_k] = (lambda k=_k: deposit_models.export(k, _out("deposits", k)))
 for _v in range(3):
 	ASSETS["plant_%d" % _v] = (lambda v=_v: export_resource("plant", lambda m: 2500, 512, "plant_%d" % v, "deposits", single=True, variant=v))
 ASSETS["tree_jungle"] = lambda: export_tree_cards("tree_jungle", "tree_jungle")
@@ -331,6 +332,8 @@ def export_stones(kind):
 STONES = ["pebbles", "rock_skirt"]
 for _k in STONES:
 	ASSETS[_k] = (lambda k=_k: export_stones(k))
+# The meadow scatters this by the thousand, so it stays faceted and cheap.
+ASSETS["edge_stone"] = lambda: _export([minerals.build("rock")], _out("meadow", "edge_stone"))
 
 for _k in foliage.MEADOW:
 	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
@@ -353,7 +356,7 @@ GROUPS = {
 	"pods": PODS,
 	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
-	"meadow": list(foliage.MEADOW) + STONES,
+	"meadow": list(foliage.MEADOW) + STONES + ["edge_stone"],
 	"trees": [k for k in ASSETS if k.startswith("tree_")],
 	"minerals": MINERALS,
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],

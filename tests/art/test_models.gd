@@ -59,8 +59,10 @@ func _check_drone_anchor(model: Node3D, anchor: String, expected: Vector3) -> vo
 	check(node != null and model.to_local(node.global_position).is_equal_approx(expected), anchor + " keeps its model-space pivot")
 
 
-## Mineral GLBs need vertex albedo in the imported scene, even without runtime fixes.
+## Mineral GLBs carry one surface with baked colour and normal maps (#780).
 func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
+	const MAX_TRIANGLES := 2600  # GAME_TRIANGLES in tools/blender/deposit_models.py
+	const INDICES_PER_TRIANGLE := 3
 	var meshes := ModelLoader.mesh_instances(model)
 	check(absf(box.position.y) < 0.001, id + " rests on its ground pivot")
 	check(meshes.size() == 1 and meshes[0].mesh.get_surface_count() == 1, id + " uses one surface")
@@ -68,15 +70,10 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 		return
 	var mesh := meshes[0].mesh
 	var mat := mesh.surface_get_material(0) as StandardMaterial3D
-	check(mat != null and mat.vertex_color_use_as_albedo and mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR,
-		id + " shows its facet colours")
-	if id in ["rock", "rock_teal", "rock_brown", "iron", "copper", "coal"]:
-		var arrays := mesh.surface_get_arrays(0)
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		const BASELINE_MAX_TRIANGLES := 166  # Original coal, the largest of the four deposits.
-		const INDICES_PER_TRIANGLE := 3
-		check(not indices.is_empty() and indices.size() <= BASELINE_MAX_TRIANGLES * INDICES_PER_TRIANGLE,
-			id + " stays within the original triangle budget")
+	check(mat != null and mat.albedo_texture != null and mat.normal_texture != null, id + " shows its baked maps")
+	var indices: PackedInt32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+	check(not indices.is_empty() and indices.size() <= MAX_TRIANGLES * INDICES_PER_TRIANGLE,
+		id + " stays within the triangle budget")
 
 
 # Triangle counts before the #282 detail pass, measured from the exported indices.
