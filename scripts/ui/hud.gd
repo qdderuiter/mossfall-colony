@@ -511,6 +511,9 @@ func _draw_forecast_chip() -> void:
 			"meteor_shower":
 				_forecast_chip.draw_line(c + Vector2(-7, -7), c + Vector2(6, 6), Color(1.0, 0.85, 0.55), 2.5)
 				_forecast_chip.draw_circle(c + Vector2(6, 6), 3.0, Color(1.0, 0.96, 0.8))
+			"supply_drop":
+				_forecast_chip.draw_arc(c + Vector2(0, 1), 8.0, PI, TAU, 12, Color(1.0, 0.62, 0.28), 3.0)
+				_forecast_chip.draw_rect(Rect2(c + Vector2(-3.5, 4), Vector2(7, 6)), Color(0.94, 0.95, 0.92))
 			"comet":
 				_forecast_chip.draw_line(c + Vector2(-9, -7), c + Vector2(3, 3), Color(0.55, 0.85, 1.0, 0.8), 3.0)
 				_forecast_chip.draw_circle(c + Vector2(4, 4), 4.5, Color(0.86, 0.97, 1.0))
@@ -588,6 +591,7 @@ func _connect_colony(colony: Colony) -> void:
 		show_message("%s marked %s" % [s.settler_name, DepositList.mark_text(colony.world, cell)]))
 	colony.world.meteor_landed.connect(func(cell: Vector2i) -> void:
 		show_message("Meteor impact %s of the crash pod" % DepositList.bearing_text(colony.world, cell)))
+	colony.world.sky_drops.announced.connect(show_message)
 
 
 func _unhandled_input(event: InputEvent) -> void:

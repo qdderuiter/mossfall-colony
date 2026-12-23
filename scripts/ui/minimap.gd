@@ -26,6 +26,9 @@ const BUILDING_COLOR := Color(0.92, 0.68, 0.30)
 const STORAGE_NEARLY_FULL_COLOR := Color(0.98, 0.78, 0.28)
 const STORAGE_FULL_COLOR := Color(0.98, 0.36, 0.28)
 const POD_COLOR := Color(1.0, 0.44, 0.18)
+const SKY_CRATE_COLOR := Color(1.0, 0.62, 0.28)
+const SKY_STAR_COLOR := Color(1.0, 0.95, 0.62)
+const SKY_PULSE_SECONDS := 1.2  # the ring round a sky marker widens and fades this often
 const PLAYER_COLOR := Color(0.96, 0.99, 1.0)
 const PLAYER_RING := Color(0.08, 0.16, 0.24)
 const DEFAULT_PIN_COLOR := Color(0.36, 0.88, 1.0)
@@ -161,6 +164,7 @@ func marker_counts() -> Dictionary:
 		"crash_pod": 1 if has_pod else 0,
 		"buildings": buildings,
 		"pins": pins.size(),
+		"sky_drops": world.sky_drops.drops.size() if world != null else 0,
 		"storage_full": storage_full,
 		"storage_nearly_full": storage_nearly_full,
 	}
@@ -183,6 +187,25 @@ static func draw_storage_badge(canvas: CanvasItem, pt: Vector2, state: Building.
 		canvas.draw_colored_polygon(tri, STORAGE_NEARLY_FULL_COLOR)
 		tri.append(tri[0])
 		canvas.draw_polyline(tri, PLAYER_RING, 1.0)
+
+
+## Marker of something that fell from the sky, for Minimap and WorldMap: a parachute crate or a four-pointed star,
+## with a pulsing ring so it stands out from buildings and pins.
+static func draw_sky_marker(canvas: CanvasItem, pt: Vector2, kind: String, r: float) -> void:
+	var color := SKY_CRATE_COLOR if kind == SkyEvents.CRATE else SKY_STAR_COLOR
+	var pulse := fposmod(Time.get_ticks_msec() / 1000.0 / SKY_PULSE_SECONDS, 1.0)
+	canvas.draw_arc(pt, r * (1.0 + pulse), 0.0, TAU, 20, Color(color, 1.0 - pulse), 1.5)
+	if kind == SkyEvents.CRATE:
+		canvas.draw_circle(pt, r + 1.0, PLAYER_RING)
+		canvas.draw_arc(pt, r * 0.7, PI, TAU, 10, color, r * 0.5)
+		canvas.draw_rect(Rect2(pt + Vector2(-r * 0.4, r * 0.1), Vector2.ONE * r * 0.8), PLAYER_COLOR, true)
+		return
+	var star := PackedVector2Array()
+	for i in 8:
+		star.append(pt + Vector2.from_angle(i * TAU / 8.0) * (r if i % 2 == 0 else r * 0.4))
+	canvas.draw_colored_polygon(star, color)
+	star.append(star[0])
+	canvas.draw_polyline(star, PLAYER_RING, 1.0)
 
 
 func _draw() -> void:
@@ -216,6 +239,9 @@ func _draw() -> void:
 			draw_storage_badge(self, pt, Building.State.STORAGE_NEARLY_FULL, 3.2)
 		for pt: Vector2 in full_pts:
 			draw_storage_badge(self, pt, Building.State.STORAGE_FULL, 3.6)
+		for cell: Vector2i in world.sky_drops.drops:
+			var kind: String = world.sky_drops.drops[cell].kind
+			draw_sky_marker(self, cell_to_local(cell), kind, 5.0 if kind == SkyEvents.CRATE else 3.6)
 	for pin: Dictionary in pins:
 		if not pin.has("cell"):
 			continue
