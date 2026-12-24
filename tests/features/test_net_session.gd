@@ -306,8 +306,6 @@ func _test_client_watchdog() -> void:
 		asked_ms = Time.get_ticks_msec() - from
 	check(answered, "a client with a %d s watchdog still answers after %.1f s of questions (last one answered: %s)" % [WATCHDOG_S, asked_ms / 1000.0, answered])
 	var pid: int = _pids.back()
-	if not answered:
-		print("  the client stopped answering (still running: %s, answer file: %s); its log:\n" % [OS.is_process_running(pid), FileAccess.file_exists(_answer_path())], FileAccess.get_file_as_string(ProjectSettings.globalize_path(_client_dir).path_join("client.log")))
 	_let_client_quit()
 	await _until(func() -> bool: return not OS.is_process_running(pid))
 	from = Time.get_ticks_msec()
