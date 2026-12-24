@@ -36,6 +36,8 @@ func _test_recorded_sounds() -> void:
 	var uncredited := clips.filter(func(clip: String) -> bool:
 		return not Array(recorded.split("\n")).any(func(row: String) -> bool:
 			return row.contains(clip + ".wav") and row.contains("CC0-1.0") and row.contains("https://")))
+	var missing := clips.filter(func(clip: String) -> bool: return not load("res://assets/audio/%s.wav" % clip) is AudioStreamWAV)
+	check(missing.is_empty(), "audio: all recorded sounds load %s" % [missing])
 	check(uncredited.is_empty(), "audio: all %d recorded sounds are credited with source and licence %s" % [clips.size(), uncredited])
 
 	var hits := HitSound.new()
