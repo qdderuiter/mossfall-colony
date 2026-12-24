@@ -28,7 +28,9 @@ MOUND = (0.34, 0.23, 0.16)
 LEAF = (0.30, 0.62, 0.26)
 LEAF_LIGHT = (0.48, 0.74, 0.30)
 STEM = (0.34, 0.50, 0.22)
-CROP_COLOURS = {"moss_berry": (0.48, 0.36, 0.82), "sun_bean": (0.96, 0.76, 0.20), "glow_root": (0.16, 0.72, 0.80)}
+CROP_COLOURS = {"moss_berry": (0.54, 0.41, 0.90), "sun_bean": (1.00, 0.80, 0.16), "glow_root": (0.16, 0.72, 0.80)}
+# Lighter than the crop, so the small pips and buds stay readable on dark soil at the game's zoom.
+SEED_COLOURS = {"moss_berry": (0.72, 0.60, 1.00), "sun_bean": (1.00, 0.85, 0.30), "glow_root": (0.35, 0.92, 0.95)}
 STAGES = ("seed", "sprout", "ripe")
 # Moss berry bush as (centre, radius) of its lumps, each flattened by BUSH_FLATTEN.
 BUSH = (((0, 0, 0.20), 0.24), ((-0.14, -0.05, 0.14), 0.17), ((0.14, 0.06, 0.15), 0.18), ((0.02, -0.14, 0.13), 0.15))
@@ -44,7 +46,7 @@ def _bed(k):
 	caps = k.finish("paint_caps", ORANGE)
 	k.box("soil", (2.45, 2.45, SOIL_TOP), (0, 0, SOIL_TOP / 2), _matte(k, "soil", SOIL), bevel=0)
 	for row in (-1, 0, 1):
-		k.box("furrow", (2.3, 0.16, 0.03), (0, row * ROW_GAP + FURROW_OFFSET, SOIL_TOP), _matte(k, "furrow", FURROW), bevel=0)
+		k.box("furrow", (2.3, 0.16, 0.02), (0, row * ROW_GAP + FURROW_OFFSET, SOIL_TOP), _matte(k, "furrow", FURROW), bevel=0)
 	for side in (-1, 1):
 		k.box("plank", (2.5, 0.16, 0.24), (0, side * EDGE, 0.12), timber, bevel=0.035)
 		k.box("plank", (0.16, 2.5, 0.24), (side * EDGE, 0, 0.12), timber, bevel=0.035)
@@ -68,14 +70,14 @@ def _leaf_ring(k, count, radius, z, tilt, colours, length, first_yaw=0.0):
 
 def _seed(k, crop):
 	k.sphere("mound", 0.12, (0, 0, 0), _matte(k, "mound", MOUND), scale=(1.1, 1.1, 0.6), seg=10)
-	k.sphere("pip", 0.055, (0, 0, 0.085), _matte(k, "pip", CROP_COLOURS[crop]), seg=8)
+	k.sphere("pip", 0.07, (0, 0, 0.09), _matte(k, "pip", SEED_COLOURS[crop]), seg=8)
 
 
 def _sprout(k, crop):
 	height = 0.32 if crop == "sun_bean" else 0.18  # the climber shoots up first
 	k.cyl("stem", 0.024, height, (0, 0, height / 2), _matte(k, "stem", STEM), seg=6, bevel=0)
 	_leaf_ring(k, 4 if crop == "glow_root" else 2, 0.11, height, 0.4, (LEAF_LIGHT,), 0.14)
-	k.sphere("bud", 0.05, (0, 0, height + 0.03), _matte(k, "bud", CROP_COLOURS[crop]), seg=8)
+	k.sphere("bud", 0.07, (0, 0, height + 0.04), _matte(k, "bud", SEED_COLOURS[crop]), seg=8)
 
 
 def _bush_surface(direction):
@@ -110,11 +112,11 @@ def _ripe_sun_bean(k):
 	k.cyl("stake", 0.028, 1.05, (0, 0, 0.525), _matte(k, "stake", WOOD), seg=6, bevel=0)
 	for i in range(12):
 		yaw = i * GOLDEN_ANGLE
-		_leaf(k, math.cos(yaw) * 0.13, math.sin(yaw) * 0.13, 0.12 + i * 0.075, 0.25, yaw, (LEAF, LEAF_LIGHT)[i % 2], 0.16)
+		_leaf(k, math.cos(yaw) * 0.13, math.sin(yaw) * 0.13, 0.12 + i * 0.075, 0.25, yaw, (LEAF, LEAF_LIGHT)[i % 2], 0.14)
 	pod = _matte(k, "pod", CROP_COLOURS["sun_bean"])
 	for i in range(7):
 		yaw = i * GOLDEN_ANGLE + 1.1
-		k.sphere("pod", 1.0, (math.cos(yaw) * 0.16, math.sin(yaw) * 0.16, 0.3 + i * 0.1), pod, scale=(0.045, 0.045, 0.13), seg=6)
+		k.sphere("pod", 1.0, (math.cos(yaw) * 0.2, math.sin(yaw) * 0.2, 0.3 + i * 0.1), pod, scale=(0.06, 0.06, 0.15), seg=6)
 
 
 def _ripe_glow_root(k):
