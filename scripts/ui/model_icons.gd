@@ -3,8 +3,8 @@ extends Node
 ## The one source of icons: `icon_for` takes any item or building id, and every place that draws one asks it.
 ## Items come from the shared atlas (StatusLamps.item_icon). Each building model is rendered once, at the game's
 ## camera pitch and with the game's sun direction, into a transparent SubViewport and cached as a texture.
-## A few render per frame so the menu never hitches. Where rendering is unavailable (headless) or the
-## picture is not ready yet, `icon_for` returns a swatch of the building's colour.
+## A few render per frame and a worker thread paints their rims, so the game never hitches. Where rendering is
+## unavailable (headless) or the picture is not ready yet, `icon_for` returns a swatch of the building's colour.
 
 const SIZE := 128  # px, square
 const MARGIN := 0.04  # empty border around the model, as a fraction of its framed size
@@ -27,6 +27,20 @@ var _swatches := {}  # id -> placeholder Texture2D
 var _queue: Array[String] = []
 var _grays := {}  # colour texture -> its greyscale copy
 var _jobs: Array[Dictionary] = []  # {id, viewport, frames}
+var _rims: Array[Dictionary] = []  # {id, image, task}: rendered pictures whose rim a worker thread is painting
+
+
+func _init() -> void:
+	# Also while the run stands still behind the loading screen and the intro: the pictures are then done when the
+	# game shows, where they used to take 30 ms and more out of each of its first frames.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+## Every task has to be waited for once, also the ones whose picture nobody will see.
+func _exit_tree() -> void:
+	for rim in _rims:
+		WorkerThreadPool.wait_for_task_completion(rim.task)
+	_rims.clear()
 
 
 ## The icon of an item or building. A building's is its rendered picture, or a colour swatch while that is
@@ -94,7 +108,7 @@ static func add_rim(img: Image, radius: float) -> void:
 
 ## Queues the render of one building (no-op when done, queued or impossible).
 func request(id: String) -> void:
-	if not _can_render() or _cache.has(id) or id in _queue or _jobs.any(func(j: Dictionary) -> bool: return j.id == id):
+	if not _can_render() or _cache.has(id) or id in _queue or (_jobs + _rims).any(func(j: Dictionary) -> bool: return j.id == id):
 		return
 	_queue.append(id)
 	set_process(true)
@@ -119,11 +133,16 @@ func _process(_delta: float) -> void:
 		job.frames += 1
 		if job.frames >= WARMUP_FRAMES:
 			_finish(job)
+	for rim in _rims.duplicate():
+		if WorkerThreadPool.is_task_completed(rim.task):
+			WorkerThreadPool.wait_for_task_completion(rim.task)
+			_cache[rim.id] = ImageTexture.create_from_image(rim.image)
+			_rims.erase(rim)
 	var started := 0
 	while started < PER_FRAME and not _queue.is_empty():
 		_start(_queue.pop_front())
 		started += 1
-	set_process(not _jobs.is_empty() or not _queue.is_empty())
+	set_process(not _jobs.is_empty() or not _queue.is_empty() or not _rims.is_empty())
 
 
 func _swatch(id: String) -> Texture2D:
@@ -224,8 +243,15 @@ func _finish(job: Dictionary) -> void:
 	if img == null or img.is_empty():
 		_cache[job.id] = _swatch(job.id)
 	else:
-		img.convert(Image.FORMAT_RGBA8)
-		add_rim(img, StatusLamps.ICON_OUTLINE * SIZE * 0.5)  # the same rim as item icons
-		_cache[job.id] = ImageTexture.create_from_image(img)
+		_take_picture(job.id, img)
 	vp.queue_free()
 	_jobs.erase(job)
+
+
+## Takes the rendered picture of `id`. Its rim is painted pixel by pixel, 30 ms and more a picture, so a worker
+## thread does that and `_process` makes the texture once it is done.
+func _take_picture(id: String, img: Image) -> void:
+	img.convert(Image.FORMAT_RGBA8)
+	var paint := func() -> void: add_rim(img, StatusLamps.ICON_OUTLINE * SIZE * 0.5)  # the same rim as item icons
+	_rims.append({"id": id, "image": img, "task": WorkerThreadPool.add_task(paint)})
+	set_process(true)

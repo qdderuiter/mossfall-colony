@@ -34,7 +34,7 @@ func setup(p_world: World) -> void:
 	var taken: Dictionary = world.finds.spots.duplicate()
 	taken.merge(world.forage.plants)
 	taken.merge(world.poi.spots)
-	spots = place(world.gen, taken)
+	spots = WorldReuse.take_cells("vents", world.gen, taken, place.bind(world.gen, taken))
 
 
 ## The vent anchors of a generated map: {anchor: true}. Highlands first; a map with too little highland room

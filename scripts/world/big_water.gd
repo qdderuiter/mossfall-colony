@@ -65,6 +65,16 @@ func carve(gen: WorldGen) -> void:
 	_gen = null
 
 
+func copy() -> BigWater:
+	var out := BigWater.new()
+	out.parts = parts.duplicate()
+	out.mainland = mainland.duplicate()
+	out.island = island
+	out.river = river.duplicate()
+	out._grid = _grid
+	return out
+
+
 func part_at(c: Vector2i) -> int:
 	var inside := c.x >= 0 and c.y >= 0 and c.x < _grid and c.y < _grid
 	return parts[c.y * _grid + c.x] if inside else Part.NONE

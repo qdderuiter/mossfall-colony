@@ -306,7 +306,7 @@ godot --headless --max-fps 60 --path . res://tests/net_soak.tscn -- clients=3 st
 
 Add `frames=1800` to time the host's frames with and without the clients. That needs a free processor core for each game, so run it alone.
 
-Run in CI on 2026-12-24 at `503343ef` for 30 game minutes, all on one runner ([run 51522360741](https://github.com/qdderuiter/planet-colony-survivor/actions/runs/51522360741)):
+Run in CI on 2026-12-24 at `503343ef` for 30 game minutes, all on one runner ([run 51522360741](https://github.com/qdderuiter/mossfall-colony/actions/runs/51522360741)):
 
 | Measure | Result | Limit |
 |---|---|---|

@@ -72,6 +72,7 @@ func begin(player: Player) -> void:
 	panel.goal_overlay = hud.goal_overlay
 	panel.leave_pressed.connect(leave)
 	hud.add_child(panel)
+	hud.tutorial_panel = panel
 	hud.move_child(panel, hud.goal_overlay.get_index())  # under the map and the dialogs, as the goal line is
 
 

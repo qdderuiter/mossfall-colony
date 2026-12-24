@@ -58,6 +58,19 @@ const RING_DECAL_COLOR := Color(0.28, 0.95, 0.90)  # cyan-teal Decal emission ti
 ## The player switched the zone overlay on with Z.
 signal zones_opened
 
+
+## The part of the look that follows from the map as generated. Nothing changes it after `_bake_ground`, so views of the
+## same map can share it (see WorldReuse). What does change in play, deposits and hub ranges, is the view's own.
+class Ground:
+	var land_tex: ImageTexture
+	var water_tex: ImageTexture
+	var height_img: Image
+	var height_tex: ImageTexture
+	var zone_img: Image
+	var zone_tex: ImageTexture
+	var chunk_meshes: Array[ArrayMesh] = []  # row by row
+
+
 static var _decal_ring_tex: ImageTexture
 
 var zone_overlay := 0.0  # current fade 0..1, fed to the shader
@@ -80,10 +93,11 @@ var _scan_rings: Array[Dictionary] = []
 func setup(gen: WorldGen) -> void:
 	name = "TerrainView"
 	_gen = gen
-	var land_img := _land_weights(gen)
-	var water_img := _water_data(gen)
-	_mark_jungle_reach(water_img, land_img)
-	_height_img = _height_map(gen, land_img, water_img)
+	var ground: Ground = WorldReuse.take("ground", [gen.seed_value, gen.grid, hash(gen.regions), hash(gen.zone_id), hash(gen.zones)],
+		_bake_ground.bind(gen))
+	_height_img = ground.height_img
+	_height_tex = ground.height_tex
+	zone_img = ground.zone_img
 	_deposit_img = Image.create(gen.grid, gen.grid, false, Image.FORMAT_RGBA8)
 	for c in gen.deposits:
 		_paint_deposit(c)
@@ -91,13 +105,11 @@ func setup(gen: WorldGen) -> void:
 	material = ShaderMaterial.new()
 	material.shader = SHADER
 	material.render_priority = DRAW_LAST
-	material.set_shader_parameter("land_tex", ImageTexture.create_from_image(land_img))
-	material.set_shader_parameter("water_tex", ImageTexture.create_from_image(water_img))
-	_height_tex = ImageTexture.create_from_image(_height_img)
+	material.set_shader_parameter("land_tex", ground.land_tex)
+	material.set_shader_parameter("water_tex", ground.water_tex)
 	material.set_shader_parameter("height_tex", _height_tex)
 	material.set_shader_parameter("deposit_tex", _deposit_tex)
-	zone_img = _zone_image(gen)
-	material.set_shader_parameter("zone_tex", ImageTexture.create_from_image(zone_img))
+	material.set_shader_parameter("zone_tex", ground.zone_tex)
 	material.set_shader_parameter("zone_overlay", 0.0)
 	material.set_shader_parameter("range_overlay", 0.0)
 	range_img = Image.create(gen.grid, gen.grid, false, Image.FORMAT_RGBA8)
@@ -114,12 +126,30 @@ func setup(gen: WorldGen) -> void:
 		for cx in n:
 			var mi := MeshInstance3D.new()
 			mi.name = "Chunk_%d_%d" % [cx, cy]
-			mi.mesh = _chunk_mesh(Vector2i(cx, cy) * CHUNK_CELLS)
+			mi.mesh = ground.chunk_meshes[cy * n + cx]
 			mi.material_override = material
 			mi.layers = RENDER_LAYER_MASK
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # flat enough to skip
 			add_child(mi)
 			chunks.append(mi)
+
+
+func _bake_ground(gen: WorldGen) -> Ground:
+	var ground := Ground.new()
+	var land_img := _land_weights(gen)
+	var water_img := _water_data(gen)
+	_mark_jungle_reach(water_img, land_img)
+	ground.land_tex = ImageTexture.create_from_image(land_img)
+	ground.water_tex = ImageTexture.create_from_image(water_img)
+	ground.height_img = _height_map(gen, land_img, water_img)
+	ground.height_tex = ImageTexture.create_from_image(ground.height_img)
+	ground.zone_img = _zone_image(gen)
+	ground.zone_tex = ImageTexture.create_from_image(ground.zone_img)
+	var n := gen.grid / CHUNK_CELLS
+	for cy in n:
+		for cx in n:
+			ground.chunk_meshes.append(_chunk_mesh(Vector2i(cx, cy) * CHUNK_CELLS))
+	return ground
 
 
 ## The overlay fades to this (0 or 1): on while Z is on or a zone-aware building is being placed.

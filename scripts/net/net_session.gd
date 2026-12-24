@@ -13,7 +13,7 @@ signal joined
 signal closed(reason: String)
 
 const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
-const PROTOCOL := 19  # raise it whenever a network message changes
+const PROTOCOL := 20  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads
@@ -348,7 +348,7 @@ func _use(transport: NetTransport) -> void:
 
 ## Only for `map_hash`, so without the rules' richness: the client is asked before it has the host's rules.
 func _generate(world_seed: int, map_size: int, version: int) -> WorldGen:
-	return WorldGen.new().generate(world_seed, map_size, 1.0, version)
+	return WorldGen.made(world_seed, map_size, 1.0, version)
 
 
 ## Client: enters the host's run through the normal load, as a mirror.
