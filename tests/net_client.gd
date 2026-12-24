@@ -481,6 +481,8 @@ class Driver extends Node:
 
 	func _answer() -> void:
 		var ask := FileAccess.open(str(args.out) + ".ask", FileAccess.READ)
+		if ask == null:  # Windows refuses a file another program, e.g. a virus scanner, still has open; the next frame tries again
+			return
 		var question: String = ask.get_var()
 		ask.close()
 		DirAccess.remove_absolute(str(args.out) + ".ask")
