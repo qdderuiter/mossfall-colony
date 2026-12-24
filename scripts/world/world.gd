@@ -125,6 +125,7 @@ var stats: Stats  # production and power statistics, set by main.gd (saved with 
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
 var prospected := {}  # cell -> deposit type, the deposits prospectors have marked
+var drilled := {}  # cell -> items drills have taken there; outlives the drill, so rebuilding does not refill it
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
 var colony_name: String = ColonyIdentity.DEFAULT_NAME
 var colony_emblem: int = 0
@@ -519,7 +520,8 @@ func snapshot() -> Dictionary:
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "trucks": haul.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(), "trade": trade.to_save(),
-		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
+		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]]),
+		"drilled": drilled.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, drilled[c]])}
 
 
 ## Cargo in the air as [hub x, hub y, drone slot, item, count]. Kept out of the hub's own save data, which
@@ -735,6 +737,9 @@ func restore(d: Dictionary) -> void:
 	prospected.clear()  # older saves have none
 	for p: Array in d.get("prospected", []):
 		prospected[Vector2i(int(p[0]), int(p[1]))] = str(p[2])
+	drilled.clear()  # older saves have none: every deposit is fresh
+	for row: Array in d.get("drilled", []):
+		drilled[Vector2i(int(row[0]), int(row[1]))] = int(row[2])
 	GameClock.elapsed = float(d.get("elapsed", 0.0))
 	forestry.clear()  # before the deposits: grown trees stand where the generated map may have something else
 	if d.has("deposits"):

@@ -156,6 +156,11 @@ static func has_weather_damage(rules: Dictionary) -> bool:
 	return bool(rules.get("weather_damage", true))
 
 
+## True when drilled deposits run thin over time (#869). The relaxed presets keep them full.
+static func thins_deposits(rules: Dictionary) -> bool:
+	return not is_creative(rules) and str(rules.get("id", DEFAULT_PRESET)) != "cozy"
+
+
 ## True when completing colony goals grants item rewards (false in Creative mode).
 static func has_goal_rewards(rules: Dictionary) -> bool:
 	return bool(rules.get("goal_rewards", true))

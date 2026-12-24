@@ -7,6 +7,10 @@ const INTERVAL := 2.5  # game seconds per item
 const CAPACITY := 20
 const SPIN_SPEED := 6.0  # bit radians per game second at full speed
 const BEACON_MAT := "emit_beacon"  # model material that lights while the output is full
+const THIN_AFTER := 200  # items a near deposit gives before it runs thin (#869)
+const THIN_RATE := 0.25  # drill speed on a thin deposit: slower, never stopped
+const FAR_CELLS := 30.0  # a deposit this far from the crash pod is a rich one
+const FAR_THIN_MULT := 3  # ...and gives this many times as much before thinning
 
 var deposit_type := "rock"
 var _timer := 0.0
@@ -38,9 +42,21 @@ func purity() -> String:
 	return world.gen.purity_at(cell)
 
 
-## Output multiplier from the tier and the deposit's purity.
+## Items this deposit gives at full speed.
+func thin_after() -> int:
+	var pod := world.find_building("crash_pod")
+	var far := pod != null and Vector2(cell - pod.cell).length() >= FAR_CELLS
+	return THIN_AFTER * (FAR_THIN_MULT if far else 1)
+
+
+## True when so much has been drilled here that the deposit only trickles.
+func is_thin() -> bool:
+	return GameRules.thins_deposits(GameSession.rules) and int(world.drilled.get(cell, 0)) >= thin_after()
+
+
+## Output multiplier from the tier, the deposit's purity and how worked out it is.
 func rate_mult() -> float:
-	return Buildings.def(id).rate * WorldGen.PURITY[purity()].mult
+	return Buildings.def(id).rate * WorldGen.PURITY[purity()].mult * (THIN_RATE if is_thin() else 1.0)
 
 
 func is_full() -> bool:
@@ -60,6 +76,8 @@ func _tick(dt: float) -> void:
 	while _timer >= INTERVAL and not is_full():
 		_timer -= INTERVAL
 		storage.add(item_id())
+		if world:
+			world.drilled[cell] = int(world.drilled.get(cell, 0)) + 1
 		if world and world.stats:
 			world.stats.record_made(item_id())
 	if is_full():
@@ -110,5 +128,5 @@ func interact(player: Player) -> String:
 
 
 func info_text() -> String:
-	return "%s (%s, %s x%.1f): %d/%d%s" % [display_name(), Items.item_name(item_id()), purity(), WorldGen.PURITY[purity()].mult,
-		storage.count(item_id()), CAPACITY, "  FULL" if is_full() else ""]
+	return "%s (%s, %s x%.1f): %d/%d%s%s" % [display_name(), Items.item_name(item_id()), purity(), WorldGen.PURITY[purity()].mult,
+		storage.count(item_id()), CAPACITY, "  FULL" if is_full() else "", "  Deposit thin" if is_thin() else ""]
