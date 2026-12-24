@@ -3,8 +3,8 @@ extends Node
 ## Soft rising chime played when items are collected. Each pickup within RESET_IDLE game seconds
 ## steps the pitch up by one semitone, capped at +MAX_SEMITONES, and resets after RESET_IDLE idle.
 
-const RESET_IDLE := 1.5  # game seconds without a pickup before the pitch streak resets to +0
-const MAX_SEMITONES := 7  # maximum pitch rise (+7 semitones, a perfect fifth)
+const RESET_IDLE := 2.0  # game seconds without a pickup before the pitch streak resets to +0
+const MAX_SEMITONES := 8  # maximum pitch rise (+8 semitones, a minor sixth)
 const SEMITONES_PER_OCTAVE := 12.0  # equal-temperament semitones per octave
 const BASE_HZ := 587.33  # D5 fundamental frequency for the warm pickup chime
 const OCTAVE_MIX := 0.26  # amplitude of the soft octave harmonic relative to the fundamental
@@ -65,7 +65,7 @@ func reset() -> void:
 	_has_streak = false
 
 
-## Registers one collected item, stepping +1 semitone if still within RESET_IDLE (max +7), and returns pitch_scale.
+## Registers one collected item, stepping +1 semitone if still within RESET_IDLE (max +MAX_SEMITONES), and returns pitch_scale.
 func next_pitch() -> float:
 	if _has_streak and idle_time < RESET_IDLE:
 		semitones = mini(semitones + 1, MAX_SEMITONES)

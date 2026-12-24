@@ -70,10 +70,12 @@ uniform sampler2D atlas_tex : source_color, filter_linear_mipmap, repeat_disable
 uniform float tile_count = 7.0;
 varying float v_tile;
 varying float v_progress;
+varying float v_overdrive;
 
 void vertex() {
 	v_tile = floor(INSTANCE_CUSTOM.r + 0.5);
 	v_progress = clamp(INSTANCE_CUSTOM.g, 0.0, 1.0);
+	v_overdrive = INSTANCE_CUSTOM.b;
 	float sx = length(MODEL_MATRIX[0].xyz);
 	float sy = length(MODEL_MATRIX[1].xyz);
 	float sz = length(MODEL_MATRIX[2].xyz);
@@ -101,6 +103,11 @@ void fragment() {
 		float halo = smoothstep(1.0, 0.68, r) * (0.36 + 0.24 * pulse);
 		out_col = vec4(0.98, 0.36, 0.28, halo);
 	}
+	// Flame-orange rays that turn round the disc of an overdriven machine (#879)
+	if (v_overdrive > 0.5) {
+		float rays = smoothstep(-0.2, 0.5, sin(atan(p.y, p.x) * 8.0 + TIME * 5.0));
+		out_col = vec4(1.0, 0.52, 0.12, smoothstep(1.0, 0.9, r) * rays);
+	}
 
 	// Dark-slate circular glass badge disc + hairline border (#497)
 	float disc_a = smoothstep(0.86, 0.86 - aa, r);
@@ -112,6 +119,10 @@ void fragment() {
 		border_a = smoothstep(0.075, 0.025, abs(r - 0.81)) * 0.85;
 	} else if (abs(v_tile - 6.0) < 0.25) {
 		border_col = vec3(0.98, 0.36, 0.28);
+		border_a = smoothstep(0.085, 0.025, abs(r - 0.81)) * 0.95;
+	}
+	if (v_overdrive > 0.5) {
+		border_col = vec3(1.0, 0.52, 0.12);
 		border_a = smoothstep(0.085, 0.025, abs(r - 0.81)) * 0.95;
 	}
 	disc_rgb = mix(disc_rgb, border_col, border_a);
@@ -128,7 +139,7 @@ void fragment() {
 			float frac = angle < 0.0 ? (angle + 6.2831853) / 6.2831853 : angle / 6.2831853;
 			float filled = step(frac, max(v_progress, 0.02));
 			vec3 track = vec3(0.16, 0.26, 0.30);
-			vec3 arc_col = vec3(0.28, 0.88, 0.86);
+			vec3 arc_col = v_overdrive > 0.5 ? vec3(1.0, 0.62, 0.20) : vec3(0.28, 0.88, 0.86);
 			vec3 ring_rgb = mix(track, arc_col, filled);
 			out_col.rgb = mix(out_col.rgb, ring_rgb, ring_band);
 			out_col.a = max(out_col.a, ring_band * 0.96);
@@ -367,7 +378,7 @@ func refresh() -> void:
 			var pos3 := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.lamp_dx)
 			_mm.set_instance_transform(count, Transform3D(Basis.IDENTITY, pos3))
 			_last_lamp_pos[m.get_instance_id()] = pos3
-			_mm.set_instance_custom_data(count, Color(float(state_tile(state)), prog, 0.0, 1.0))
+			_mm.set_instance_custom_data(count, Color(float(state_tile(state)), prog, float(m.overdrive), 1.0))
 			_mm.set_instance_color(count, state_color(state))
 			count += 1
 			var tile := icon_tile(output_item(m.recipe)) if state == Building.State.RUNNING else -1
