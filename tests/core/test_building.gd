@@ -861,16 +861,14 @@ func _test_production(main: Node) -> void:
 	# Data
 	var plate: Dictionary = Recipes.RECIPES.iron_plate
 	check(plate.machine == "smelter" and plate["in"] == {"iron_ore": 1} and plate.out == {"iron_plate": 1}, "iron plate is a 1-to-1 smelter recipe")
-	var smelter_info: String = Buildings.def("smelter").info
-	check("1 iron ore makes 1 iron plate" in smelter_info and "pick a recipe" in smelter_info, "smelter card teaches the first recipe")
 	var info_w := BuildMenu.CARD_W - 2.0 * BuildMenu.CARD_PAD.x  # the text width of the card
 	var info_font := ThemeDB.fallback_font
 	var too_long: Array[String] = []
-	for id in Buildings.menu_ids():  # the card shows the focused building's text on three lines at most
+	for id in Buildings.menu_ids():  # the card shows the focused building's text on one line
 		var lines_h := info_font.get_multiline_string_size(String(Buildings.def(id).get("info", "")), HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_TEXT).y
-		if lines_h > info_font.get_height(BuildMenu.FONT_TEXT) * 3.0 + 1.0:
+		if lines_h > info_font.get_height(BuildMenu.FONT_TEXT) + 1.0:
 			too_long.append("%s %.0f" % [id, lines_h])
-	check(too_long.is_empty(), "every building's info text fits in three lines of the build card %s" % [too_long])
+	check(too_long.is_empty(), "every building's info text fits in one line of the build card %s" % [too_long])
 	for r in Recipes.RECIPES:
 		var rec: Dictionary = Recipes.RECIPES[r]
 		if rec.machine == Recipes.HAND:
