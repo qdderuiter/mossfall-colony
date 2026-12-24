@@ -117,6 +117,14 @@ func rebuild_dirty() -> void:
 	_rebuild(FrameBudget.NONE)
 
 
+## `rebuild_dirty` behind a loading screen: the tiles are made on their threads while `frames` go by, where waiting
+## for them held the screen still for a quarter of a second.
+func rebuild_dirty_over(frames: SceneTree) -> void:
+	while is_busy():
+		_rebuild(FrameBudget.loading_slice_end())
+		await frames.process_frame
+
+
 ## True while tiles wait for a rebuild (edge cover reads the soil, so it waits for them).
 func is_busy() -> bool:
 	return _trails_stale or not _dirty.is_empty() or not _tasks.is_empty() or not _compose.is_empty()

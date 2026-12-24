@@ -27,6 +27,8 @@ const ICON_OUTLINE := 0.07  # dark rim round a glyph, in tile units (tile edge t
 const ICON_AA := 0.05
 const ICON_FILL_MARGIN := 1.05  # pixels farther than this from the tile centre are never part of a glyph
 const ART_PAD_PX := 4  # empty border of a deposit or tree picture in its tile, so the rim has room
+const ALL_THREADS := -1  # WorkerThreadPool's word for "as many threads as it has"
+const AHEAD_THREADS := 3  # threads that paint the tiles ahead of time: few, so the menu on screen keeps its frames
 ## Finished mineral icon tiles rendered from the deposit models by tests/deposit_icons.tscn (#830).
 const DEPOSIT_ICON_SHEET_PATH := "res://assets/resources/deposit_icons.png"
 const TREE_CROP := Rect2i(64, 300, 320, 300)  # the trunk and lower crown of a tree sheet cell
@@ -236,6 +238,7 @@ var _focus_fallback := Vector2.ZERO
 static var _icon_tiles := {}  # item id -> atlas tile, built on first use from Items.ITEMS
 static var _model_bounds := {}  # "id/rot" -> AABB (m) of the building model as drawn, relative to its footprint centre
 static var _icon_atlas: Image  # drawn once per run: the glyphs never change
+static var _tiles_ahead := {}  # {tiles, group} of `paint_icons_ahead`, until `icon_atlas_image` takes them
 static var _atlas_texture: ImageTexture  # the one texture behind world badges and HUD item icons
 static var _item_icons := {}  # item id -> its AtlasTexture on _atlas_texture
 
@@ -732,6 +735,30 @@ static func item_icon(item: String) -> Texture2D:
 static func icon_atlas_image() -> Image:
 	if _icon_atlas != null:
 		return _icon_atlas
+	var job := _tiles_ahead if not _tiles_ahead.is_empty() else _start_tiles(ALL_THREADS)
+	_tiles_ahead = {}
+	WorkerThreadPool.wait_for_group_task_completion(job.group)
+	var tiles: Array[Image] = job.tiles
+	var img := Image.create(ICON_COLUMNS * ATLAS_TILE_PX, icon_rows() * ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
+	for tile in tiles.size():
+		var origin := Vector2i(tile % ICON_COLUMNS, tile / ICON_COLUMNS) * ATLAS_TILE_PX
+		img.blit_rect(tiles[tile], Rect2i(Vector2i.ZERO, tiles[tile].get_size()), origin)
+	img.generate_mipmaps()
+	_icon_atlas = img
+	return img
+
+
+## Starts painting the atlas tiles and returns at once. The main menu does this, so the first icon, the one of the
+## tip on the loading screen, finds them done: painting them held the click on Launch for a quarter of a second.
+## Whoever calls this also calls `icon_atlas_image` later, which takes the tiles in.
+static func paint_icons_ahead() -> void:
+	if _icon_atlas == null and _tiles_ahead.is_empty():
+		_tiles_ahead = _start_tiles(AHEAD_THREADS)
+
+
+## Paints one tile per item on `threads` worker threads. Returns {tiles, group}: the array the tiles end up in and
+## the group task to wait for before reading it.
+static func _start_tiles(threads: int) -> Dictionary:
 	var items := icon_items()
 	# read here, once each: a sheet comes back from the GPU, and decompressing it per tile cost 0.3 s
 	var trees := _readable(World.TREE_SHEET)
@@ -739,14 +766,7 @@ static func icon_atlas_image() -> Image:
 	var tiles: Array[Image] = []
 	tiles.resize(items.size())
 	var paint := func(tile: int) -> void: tiles[tile] = _icon_tile_image(items[tile], trees, minerals)
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(paint, items.size()))
-	var img := Image.create(ICON_COLUMNS * ATLAS_TILE_PX, icon_rows() * ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
-	for tile in items.size():
-		var origin := Vector2i(tile % ICON_COLUMNS, tile / ICON_COLUMNS) * ATLAS_TILE_PX
-		img.blit_rect(tiles[tile], Rect2i(Vector2i.ZERO, tiles[tile].get_size()), origin)
-	img.generate_mipmaps()
-	_icon_atlas = img
-	return img
+	return {"tiles": tiles, "group": WorkerThreadPool.add_group_task(paint, items.size(), threads)}
 
 
 static func _readable(texture: Texture2D) -> Image:

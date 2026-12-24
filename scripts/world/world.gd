@@ -145,17 +145,13 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	daily.setup(self)
 	letters.setup(self)
 	sky_drops.setup(self)
-	_build_water_collision()
+	await _build_water_collision(frames)
 	terrain_view = prepared_view  # a Node3D: the 3D scene (main.gd) adds it
 	if terrain_view == null:
 		terrain_view = TerrainView.new()
 		terrain_view.setup(gen)
 
-	_variant_rank.clear()
-	for type in Items.DEPOSITS:
-		var tree := Items.is_tree(type)
-		_variant_rank[type] = _rank_variants(TREE_SHEET if tree else DEPOSIT_SHEET, \
-			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
+	await FrameBudget.off_main(_rank_sheet_rows, frames)  # the tiles below ask for the ranks
 
 	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
 	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset())
@@ -163,10 +159,27 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	for c in gen.deposits:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
-	# one at a time, so a loading screen gets a frame between them (and after the tile layers above)
+	if frames != null:
+		await frames.process_frame  # the tile layers above get their frame first
+	await FrameBudget.off_main(_fill_map, frames)
+
+
+## Orders the pictures of every deposit type by size, for `_variant_for`.
+func _rank_sheet_rows() -> void:
+	_variant_rank.clear()
+	# read here, once each: a sheet comes back from the graphics card, and fetching it per type cost 0.3 s
+	var tree_pixels := TREE_SHEET.get_image()
+	var deposit_pixels := DEPOSIT_SHEET.get_image()
+	for type in Items.DEPOSITS:
+		var tree := Items.is_tree(type)
+		_variant_rank[type] = _rank_variants(tree_pixels if tree else deposit_pixels, \
+			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
+
+
+## Decides where the wild plants, finds, sites, vents and animals of the map are. Each step reads the whole map and
+## none touches the scene tree, so `build` may run this on a worker thread.
+func _fill_map() -> void:
 	for part: Callable in [forage.setup, finds.setup, poi.setup, vents.setup, forestry.setup, fauna.setup]:
-		if frames != null:
-			await frames.process_frame
 		part.call(self)
 
 
@@ -1109,9 +1122,8 @@ func _variant_for(type: String, c: Vector2i, size: int) -> int:
 	return rank[posmod(hash(c), 2)]
 
 
-## Sheet rows of one column ordered by painted area, smallest first.
-func _rank_variants(tex: Texture2D, cell: Vector2i, col: int) -> Array:
-	var img := tex.get_image()
+## Rows of one column of a sheet (`img` holds its pixels) ordered by painted area, smallest first.
+func _rank_variants(img: Image, cell: Vector2i, col: int) -> Array:
 	var areas := []
 	for row in Items.VARIANTS:
 		var used := img.get_region(Rect2i(col * cell.x, row * cell.y, cell.x, cell.y)).get_used_rect()
@@ -1135,7 +1147,8 @@ func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet) -
 	return layer
 
 
-func _build_water_collision() -> void:
+## With `frames` the water cells are laid over several frames, for the loading screen.
+func _build_water_collision(frames: SceneTree = null) -> void:
 	# The atlas needs a texture even though TerrainView draws the entire ground.
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
@@ -1157,11 +1170,19 @@ func _build_water_collision() -> void:
 	terrain.tile_set = tiles
 	terrain.visible = false
 	add_child(terrain)
+	var slice_end := FrameBudget.loading_slice_end()
 	for y in gen.grid:
 		for x in gen.grid:
 			var cell := Vector2i(x, y)
 			if gen.is_water(cell):
 				terrain.set_cell(cell, WATER_SOURCE, Vector2i.ZERO)
+		# The layer makes the shapes of its new cells at the end of the frame, 0.1 s for a whole map. Here it makes
+		# them now, once per band of whole physics quadrants, so that the bands can be shared out over frames.
+		if frames != null and (y + 1) % terrain.physics_quadrant_size == 0:
+			terrain.update_internals()
+			if FrameBudget.passed(slice_end):
+				await frames.process_frame
+				slice_end = FrameBudget.loading_slice_end()
 
 
 func _make_deposit_tileset() -> TileSet:

@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 const LOOPBACK := "127.0.0.1"
 const UNUSED_PORT := 9  # nobody answers there
+const TIP_OFF_CENTRE_PX := 2.0  # a tip row has a whole px width and place, and room for letter spacing after its last letter
 
 
 
@@ -10,6 +11,7 @@ func run() -> bool:
 	await _test_menus()
 	await _test_loading_screen()
 	await _test_brand()
+	await _test_loading_tip()
 	await _test_frame_rate_limits()
 	return true
 
@@ -716,11 +718,18 @@ func _test_loading_screen() -> void:
 	Transition.go(self, Transition.GAME_SCENE)
 	check(get_tree().root.get_child_count() == covers and Transition.loading == planet,
 		"a second launch while a run loads is ignored")
-	var done: Array[bool] = [false]
-	planet.finished.connect(func() -> void: done[0] = true)
-	var main: Node = load("res://scenes/main.tscn").instantiate()
+	ResourceLoader.load_threaded_request(Transition.GAME_SCENE)  # as the first launch did
+	var scene := await Transition.loaded_run(get_tree())
+	check(scene != null and scene.resource_path == Transition.GAME_SCENE, "the game scene comes from the thread that loads it during the fade")
+	var main: Node = scene.instantiate()
 	main.world_seed = 42
+	var done: Array[bool] = [false]
+	var settled: Array[bool] = [false]
+	planet.finished.connect(func() -> void:
+		done[0] = true
+		settled[0] = _settled_for_camera(main))
 	add_child(main)
+	var reading_ahead := PropView._ahead_task != PropView.NO_TASK and main.views == null
 	var frames := 0
 	var worst_ms := 0
 	var last := Time.get_ticks_msec()
@@ -735,6 +744,11 @@ func _test_loading_screen() -> void:
 	Transition.loading = null
 	check(frames > 10 and turned > 0.0 and main.meadow.instance_count() > 1000 and main.process_mode == Node.PROCESS_MODE_INHERIT,
 		"the planet keeps turning while the run is built (%d frames, longest %d ms)" % [frames, worst_ms])
+	check(settled[0], "the models and the vein glimmer stand ready for the camera before the loading screen lifts")
+	var let_go := PropView._ahead_task == PropView.NO_TASK and PropView._ahead_models.is_empty()
+	check(reading_ahead and let_go and Array(PropView.model_paths()).all(_holds_mesh.bind(main.views.props)),
+		"a worker thread reads the %d deposit models while the map is made, and they are let go once the props have their meshes"
+		% PropView.model_paths().size())
 	planet.boost = 0.0
 	planet.progress = 0.0
 	var slow := planet.spin()
@@ -752,6 +766,19 @@ func _test_loading_screen() -> void:
 	main.queue_free()
 	planet.queue_free()
 	await get_tree().process_frame
+
+
+## True if `props` draws nothing with the model `path`, or has its mesh.
+func _holds_mesh(path: String, props: PropView) -> bool:
+	return not props._prop_meshes.has(path) or props._prop_meshes[path] != null
+
+
+## True when the models of `main` have the detail tier its camera asks for and its rare veins glimmer: what the
+## first frame in view of the player would otherwise have to do.
+func _settled_for_camera(main: Node) -> bool:
+	var veins: Array = main.world.gen.rare_veins.keys()
+	var seen_px_per_m: float = main.views.get("_view_ppm")  # 0 until the views were told about a camera
+	return is_equal_approx(seen_px_per_m, Space.px_per_metre(main.camera)) and veins.any(main.vein_sparkle.has_glint)
 
 
 ## #740: our own icon and boot splash, and the loading screen shows the same mark centred above the tip.
@@ -782,6 +809,61 @@ func _test_brand() -> void:
 		and preset.get_value("preset.0.options", "application/product_name") == "Mossfall Colony",
 		"the window and the Windows .exe are named Mossfall Colony")
 	layer.queue_free()
+
+
+## The tip on the loading screen stands in the middle like the logo above it, whether it fills one line or two.
+func _test_loading_tip() -> void:
+	print("Loading tip")
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(centre)
+	var tips := Tips.unlocked({})  # the tips a loading screen can show: no colony is loaded yet
+	var short_off := INF
+	var worst_off := 0.0
+	var rewrapped := 0
+	var wrapped := 0
+	for tip in tips:
+		var row := TipViews.row(tip, Tips.LOADING_PREFIX, true)
+		var full_width := TipViews.row(tip, Tips.LOADING_PREFIX)
+		centre.add_child(row)
+		centre.add_child(full_width)
+		await _frames()
+		var lines := (row.get_child(1) as Label).get_line_count()
+		wrapped += int(lines > 1)
+		rewrapped += int(lines != (full_width.get_child(1) as Label).get_line_count())
+		var off := absf(_tip_off_centre(row))
+		worst_off = maxf(worst_off, off)
+		if tip.id == Tips.SAVE_TIP:
+			short_off = off
+		row.free()
+		full_width.free()
+	check(short_off <= TIP_OFF_CENTRE_PX, "the short tip about quick saves stands in the middle of the loading screen (%.1f px off)" % short_off)
+	check(worst_off <= TIP_OFF_CENTRE_PX and wrapped > 0 and rewrapped == 0,
+		"so does every other loading tip, and the %d of %d that need two lines still wrap as before (at most %.1f px off, %d wrap differently)" % [
+			wrapped, tips.size(), worst_off, rewrapped])
+	centre.queue_free()
+	var layer := Transition.cover(true)
+	add_child(layer)
+	await _frames()
+	var shown := layer.find_children("*", "CenterContainer", true, false)[0].get_child(0) as HBoxContainer
+	var logo := layer.find_children("*", "GameLogo", true, false)[0] as GameLogo
+	var under_logo := absf(_tip_off_centre(shown) - _off_centre(logo.get_global_rect().get_center().x))
+	check(under_logo <= TIP_OFF_CENTRE_PX, "the loading screen shows its tip that way, under the middle of the logo (%.1f px off)" % under_logo)
+	layer.queue_free()
+
+
+## Px the drawn part of a tip row, its picture and the ink of its text, stands right of the middle of the screen.
+func _tip_off_centre(row: HBoxContainer) -> float:
+	var label := row.get_child(1) as Label
+	var ink_end := 0.0  # right edge of the longest line, in the label
+	for i in label.text.length():
+		ink_end = maxf(ink_end, label.get_character_bounds(i).end.x)
+	var left := (row.get_child(0) as Control).get_global_rect().position.x
+	return _off_centre((left + label.get_global_rect().position.x + ink_end) / 2.0)
+
+
+func _off_centre(x: float) -> float:
+	return x - get_viewport().get_visible_rect().get_center().x
 
 
 ## #729: off-screen machines get no status tag, and a big screen renders the 3D view smaller.
