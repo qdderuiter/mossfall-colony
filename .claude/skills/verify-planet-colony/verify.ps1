@@ -23,9 +23,10 @@ $CompletedMarker = 'ALL PASSED'     # printed by tests/test_runner.gd when no ch
 $ScriptErrorMarker = 'SCRIPT ERROR' # Godot prints this when a script aborts; the test runner can still say ALL PASSED
 $SlotBusyExit = 75                   # local-compute.ps1 exit code when it could not get a slot in time
 $FailLine = '^\[stderr\]\s+FAIL '     # a failed check in a job log, e.g. "[stderr]   FAIL spawn is open land"
-$AreaLine = '^Area: (\S+)'            # the test runner's heading above an area's checks, e.g. "Area: prediction"
-$ScriptErrorSummary = 'FAIL script error at '  # the runner repeats each script error like this after the last area
-$FailedRunLine = '(?m)^\d+ FAILED\s*$'  # the runner's last line when it got through every area and checks failed
+# The test runner's list of areas to repeat, e.g. "FAILED AREAS: prediction,requests". It prints none when something
+# failed outside an area, e.g. a script that did not load, because repeating areas would then clear a real failure.
+$FailedAreasLine = '(?m)^FAILED AREAS: (\S+)\s*$'
+$ChecksFailedExit = 1                # the test runner's exit code after a full run with failures; a crash has another
 # Short on purpose: a co-op test nests its client's user folder inside its own, and a Windows path ends at 260 characters.
 $UserDirRoot = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\u'
 $UserDirKeepHours = 24               # longer than any run lasts, so an older folder is from a run stopped from outside
@@ -89,7 +90,7 @@ function Start-SuiteJob([string]$Title, [string]$Picks, [string]$EvidenceDir) {
         -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     $null = $process.Handle  # Windows PowerShell only keeps the exit code of a process whose handle it has read
     return [pscustomobject]@{ Title = $Title; Key = $key; Process = $process; Out = $out; UserDir = $userDir
-        Done = $false; Exit = -1; Passed = $false; FailedAreas = @(); CanRetry = $false }
+        Done = $false; Exit = -1; Passed = $false; FailedAreas = @() }
 }
 
 # Takes in a finished job: copies its log to the evidence, says how it went and removes what only the run needed.
@@ -109,15 +110,7 @@ function Complete-SuiteJob([object]$Job, [string]$EvidenceDir) {
     if (-not $Job.Passed -and $text) {
         $lines = $text -split "`n"
         $failed = @($lines | Where-Object { $_ -match $FailLine })
-        $area = ''
-        foreach ($line in $lines) {
-            if ($line -match $AreaLine) { $area = $Matches[1]; continue }
-            # A lost co-op client also shows as script errors in the area that waited for it.
-            $isFailure = ($line -match $FailLine -and -not $line.Contains($ScriptErrorSummary)) -or $line.Contains($ScriptErrorMarker)
-            if ($isFailure -and $area -and $Job.FailedAreas -notcontains $area) { $Job.FailedAreas += $area }
-        }
-        # A run that stopped halfway says nothing about the areas after that, so a second run of some areas can't clear it.
-        $Job.CanRetry = $Job.FailedAreas.Count -gt 0 -and $text -match $FailedRunLine
+        if ($Job.Exit -eq $ChecksFailedExit -and $text -match $FailedAreasLine) { $Job.FailedAreas = $Matches[1] -split ',' }
         # Without a failed check the end of the log says why, e.g. a parse error or an unknown area.
         if (-not $failed) { $failed = @($text.TrimEnd() -split "`n" | Select-Object -Last 5) }
         $failed | ForEach-Object { Write-Host "  $($_.TrimEnd())" }
@@ -182,7 +175,7 @@ switch ($Cmd) {
         $retried = @()
         # Checks against the clock (frame budgets, co-op clocks) fail when the shards crowd the CPU. So the areas with
         # a failure run once more, without the other shards, and only a failure there too fails the suite.
-        if ($failedJobs -and -not ($failedJobs | Where-Object { -not $_.CanRetry })) {
+        if ($failedJobs -and -not ($failedJobs | Where-Object { -not $_.FailedAreas })) {
             $retried = @($failedJobs | ForEach-Object { $_.FailedAreas } | Select-Object -Unique)
             Write-Host "retry: $($retried -join ',') once more, without the other shards"
             $jobs = @(Start-SuiteJob 'retry' "tier=$Tier area=$($retried -join ',')" $dir)

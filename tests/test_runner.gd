@@ -35,6 +35,8 @@ const VALID_TIERS := ["all", "core", "features", "art"]
 var _script_errors := ScriptErrorLog.new()
 var _shard := 1
 var _shard_count := 1
+var _failed_areas: Array[String] = []
+var _area_problems := 0  # how much of _problem_count() came up while an area ran
 var _watched_settings := GameSettings.PATH  # the player's file; the settings selftest watches a stand-in
 
 
@@ -111,6 +113,9 @@ func _ready() -> void:
 	_clear_test_saves()
 	_clear_test_settings()
 
+	# Every script error is a failure by now, so equal counts mean that nothing failed outside an area.
+	if failures > 0 and failures == _area_problems:
+		print("\n", FAILED_AREAS_HEADER, ",".join(_failed_areas))
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
 	get_tree().quit(1 if failures else 0)
 
@@ -262,10 +267,21 @@ func _run_area(path: String) -> void:
 	var area := _add_area(path)
 	if area == null:
 		return
+	var problems_before := _problem_count()
+	if FAILED_AREA_SELFTEST_ARG in OS.get_cmdline_user_args():
+		check(false, "failed on purpose")
 	if await area.run() != true:
 		check(false, "%s stopped before its last test" % path)
 	if area is MODEL_TESTS:
 		_test_hand_scanner(area as MODEL_TESTS)
+	if _problem_count() > problems_before:
+		_failed_areas.append(_area_name(path))
+		_area_problems += _problem_count() - problems_before
+
+
+## Failed checks plus the script errors that become failed checks at the end of the run.
+func _problem_count() -> int:
+	return failures + _script_errors.found.size()
 
 
 func _test_hand_scanner(models: MODEL_TESTS) -> void:
