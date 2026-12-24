@@ -31,7 +31,7 @@ One independently testable player outcome, about three listed files, at most thr
 
 [`tools/affected_areas.py`](tools/affected_areas.py) maps files whose effect stays within a few areas to those areas. When every changed file of a PR has an entry, CI runs only those areas plus smoke, as the one job `tests (affected)`. A `tests/<tier>/test_<area>.gd` picks its own area and the areas that extend it, and Markdown beside such files adds only the areas that read it. Documentation alone runs the full tiers. Any other file runs the full tiers, and so does a selection too long for one job. `tests (core)` and `tests (features)` report either way, and a push to `main` runs every tier.
 
-Add an entry only for a file with clear borders, naming every area that reaches it. Locally, `verify.ps1 -Cmd tests -Affected` runs the same choice.
+Every script under `scripts/` is either in that table or on its shared list, which runs everything; a test in `tools/test_affected_areas.py` fails otherwise. A script belongs on the shared list when its areas don't fit one job, when most of the game is built on it, or when you are unsure. An entry names every area that reaches its scripts, with one exception: the `scripts/audio/` and `scripts/ui/menu/` folder entries name the areas that check them, because sounds and widgets run almost everywhere. A new feature's folder, `scripts/features/<name>/`, gets one line. Locally, `verify.ps1 -Cmd tests -Affected` runs the same choice.
 
 A PR with picked areas can break an area it did not run, which then shows on `main` after the merge. Whoever turned on that PR's auto-merge reads the `main` run and, when it is red, opens the fix or revert PR before starting other work. The coordinator checks that this happened.
 
