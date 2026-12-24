@@ -72,22 +72,22 @@ const ITEMS := {
 	"moon_ray": {"name": "Moon ray", "color": Color(0.55, 0.55, 0.85)},
 }
 
-## When a species bites: only by day, only by night, or both.
-enum Light { ANY, DAY, NIGHT }
+## When a species bites. Fishing.open_windows says which of these are open right now.
+enum Bite { ANY, DAWN, NIGHT, RAIN }
 
 const FISH_COMMON := 60  # pick weight of a species against the others that bite in the same water
 const FISH_UNCOMMON := 30
 const FISH_RARE := 10
 
-## Species -> the water it lives in (WorldGen.Region), when it bites, its pick weight, the item caught and
+## Species -> the water it lives in (WorldGen.Region), when it bites (Bite), its pick weight, the item caught and
 ## its shortest and longest length in cm.
 const FISH := {
-	"reed_minnow": {"region": WorldGen.Region.LAKE, "light": Light.ANY, "weight": FISH_COMMON, "item": "reed_minnow", "cm": Vector2i(6, 14)},
-	"amber_perch": {"region": WorldGen.Region.LAKE, "light": Light.DAY, "weight": FISH_UNCOMMON, "item": "amber_perch", "cm": Vector2i(18, 40)},
-	"lantern_eel": {"region": WorldGen.Region.LAKE, "light": Light.NIGHT, "weight": FISH_RARE, "item": "lantern_eel", "cm": Vector2i(45, 110)},
-	"silver_dart": {"region": WorldGen.Region.OCEAN, "light": Light.ANY, "weight": FISH_COMMON, "item": "silver_dart", "cm": Vector2i(15, 35)},
-	"coral_flounder": {"region": WorldGen.Region.OCEAN, "light": Light.DAY, "weight": FISH_UNCOMMON, "item": "coral_flounder", "cm": Vector2i(25, 60)},
-	"moon_ray": {"region": WorldGen.Region.OCEAN, "light": Light.NIGHT, "weight": FISH_RARE, "item": "moon_ray", "cm": Vector2i(60, 160)},
+	"reed_minnow": {"region": WorldGen.Region.LAKE, "bite": Bite.ANY, "weight": FISH_COMMON, "item": "reed_minnow", "cm": Vector2i(6, 14)},
+	"amber_perch": {"region": WorldGen.Region.LAKE, "bite": Bite.DAWN, "weight": FISH_UNCOMMON, "item": "amber_perch", "cm": Vector2i(18, 40)},
+	"lantern_eel": {"region": WorldGen.Region.LAKE, "bite": Bite.NIGHT, "weight": FISH_RARE, "item": "lantern_eel", "cm": Vector2i(45, 110)},
+	"silver_dart": {"region": WorldGen.Region.OCEAN, "bite": Bite.ANY, "weight": FISH_COMMON, "item": "silver_dart", "cm": Vector2i(15, 35)},
+	"coral_flounder": {"region": WorldGen.Region.OCEAN, "bite": Bite.RAIN, "weight": FISH_UNCOMMON, "item": "coral_flounder", "cm": Vector2i(25, 60)},
+	"moon_ray": {"region": WorldGen.Region.OCEAN, "bite": Bite.NIGHT, "weight": FISH_RARE, "item": "moon_ray", "cm": Vector2i(60, 160)},
 }
 
 const TREE_HITS := 3  # chops to fell a tree, one wood each
