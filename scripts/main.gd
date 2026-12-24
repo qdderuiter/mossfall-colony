@@ -93,7 +93,7 @@ func _ready() -> void:
 		GameSession.set_rules(save.world.get("rules", {}))  # no rules: Standard
 		playtime = SaveSystem.playtime_of(save)
 	gen = WorldGen.new()
-	await _run_off_main(gen.generate.bind(s, int(GameSession.rules["map_size"])), LOADED_WORLD_GEN)
+	await _run_off_main(gen.generate.bind(s, int(GameSession.rules["map_size"]), float(GameSession.rules["resource_richness"])), LOADED_WORLD_GEN)
 	world.objects_parent = objects
 	world.mirror_mode = bool(save.get("mirror", false))  # a run joined online (see NetSession); never in a save file
 	var terrain_view := TerrainView.new()

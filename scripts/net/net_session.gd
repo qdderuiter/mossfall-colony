@@ -312,6 +312,7 @@ func _enet_peer(id: int) -> ENetPacketPeer:
 	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
 
 
+## Only for `map_hash`, so without the rules' richness: the client is asked before it has the host's rules.
 func _generate(world_seed: int, map_size: int) -> WorldGen:
 	return WorldGen.new().generate(world_seed, map_size)
 
