@@ -232,6 +232,12 @@ never poor. The name tag, zone tag and building card show it. Saves from before 
 About 1 in 20 rocks and ores is a **sparkling vein**, also fixed by the world seed: every hit by hand drops 2
 items instead of 1. A drill on it gets no bonus.
 
+3 to 8 **geothermal vents** steam on the highlands, far from the crash pod, also fixed by the world seed. A
+**geothermal tap** (Power tab) stands only on a vent and makes 4 power day and night in any weather. A **hot
+spring** (Power tab) goes within 4 cells of a vent: settlers within 3 cells of it get a +2 mood thought, and you
+can sit in it. A vent you walk close to gets a pin on the maps and a line on the Colony log's Vents tab. Saves
+from before vents existed have none on their map; start a new colony to get them.
+
 **Points of interest:** 6 to 10 sites lie at least 40 cells from the crash pod: wrecked pods, old survey stations,
 ruin rings and glowing grottos, fixed by the world seed. Come within 12 cells and the site appears on the minimap and
 world map (violet square, grey once searched). Face it and press use once for a rare reward and a story fragment:

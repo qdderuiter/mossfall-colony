@@ -10,6 +10,7 @@ func run() -> bool:
 	print("Shared icons and crate labels")
 	_test_shared_icons(main)
 	_test_material_icons(main)
+	_test_mineral_icon_sheet()
 	main.queue_free()
 	await get_tree().process_frame
 	return true
@@ -107,6 +108,20 @@ func _test_material_icons(main: Node) -> void:
 		var row: Array = hud.toast_rows(s)[0]
 		return row.size() == 1 and row[0].text == s and not row[0].has("icon")),
 		"sentences stay text only")
+
+
+## #830: mineral items are drawn from the sheet rendered from the deposit models.
+func _test_mineral_icon_sheet() -> void:
+	var sheet: Texture2D = load(StatusLamps.DEPOSIT_ICON_SHEET_PATH)
+	var missing: Array[String] = []
+	for type: String in Items.DEPOSITS:
+		if Items.is_tree(type) or type == "plant":  # wood and biomass are not minerals
+			continue
+		var column := Items.DEPOSIT_SHEET.find(type)
+		if StatusLamps.has_icon_glyph(Items.DEPOSITS[type].item) or (column + 1) * StatusLamps.ATLAS_TILE_PX > sheet.get_width():
+			missing.append(type)
+	check(missing.is_empty() and sheet.get_height() == StatusLamps.ATLAS_TILE_PX,
+		"every mineral has a tile in the deposit icon sheet (missing: %s)" % ", ".join(missing))
 
 
 func _tile_region(tile: int) -> Rect2:
