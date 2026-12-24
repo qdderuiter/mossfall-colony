@@ -13,6 +13,9 @@ const QUEUE_COUNT_MIN := 1
 const QUEUE_COUNT_MAX := 99
 const QUEUE_STARVE_SECONDS := 10.0  # move to next queued recipe if input missing this long
 const TURN_FRAMES := 4  # a machine works once in this many frames, on all the time since its last turn
+const OVERDRIVE_SPEED := 1.5
+const OVERDRIVE_POWER := 2.5  # times the normal draw
+const LOW_POWER_RATIO := 0.99  # below this the grid counts as short; just under 1 because the ratio is a rounded division
 const WAIT_MAX := 0.1  # real seconds; when frames are slow a machine works before its turn, so its steps stay short
 
 static var _set_up := 0  # machines so far, to spread their turns evenly over the frames
@@ -26,6 +29,7 @@ var _starve_timer := 0.0
 var _queue_stopped := false
 var crystal := ""  # the one tuning crystal slotted here (#243); "" when empty
 var auto_restock := true  # a Mk2 drone hub in range may bring inputs (#617); Q toggles it
+var overdrive := false  # faster for more power (#879); Shift+Q toggles it, a short grid turns it off
 var _frame := 0  # counts up to TURN_FRAMES, then it is this machine's turn
 var _waited := 0.0  # real seconds since its last turn
 var _rng := RandomNumberGenerator.new()  # rolls the violet crystal's bonus; tests pin it with seed_rng
@@ -52,6 +56,7 @@ func _save_fields() -> Dictionary:
 		"queue_stopped": _queue_stopped,
 		"crystal": crystal,
 		"auto_restock": auto_restock,
+		"overdrive": overdrive,
 	}
 
 
@@ -78,6 +83,7 @@ func _load_fields(d: Dictionary) -> void:
 	var saved_crystal := String(d.get("crystal", ""))
 	crystal = saved_crystal if saved_crystal in Items.CRYSTALS else ""
 	auto_restock = bool(d.get("auto_restock", true))  # saves from before #617 have no key
+	overdrive = bool(d.get("overdrive", false))  # nor do those from before #879
 
 
 ## Normalized progress (0..1) of the current recipe batch for HUD progress rings (#497).
@@ -98,9 +104,9 @@ func machine_type() -> String:
 	return Buildings.machine_of(id)
 
 
-## Power this machine draws at full speed: the azure crystal cuts it (#243).
+## Power this machine draws at full speed: overdrive raises it (#879) and the azure crystal cuts it (#243).
 func power_use() -> float:
-	var base := super()
+	var base := super() * (OVERDRIVE_POWER if overdrive else 1.0)
 	return base * (1.0 - Items.CRYSTAL_POWER_CUT) if crystal == Items.CRYSTAL_AZURE else base
 
 
@@ -165,6 +171,18 @@ func prev_interact(_player: Player) -> String:
 		return ""
 	auto_restock = not auto_restock
 	return "%s: %s" % [display_name(), restock_text()]
+
+
+## Shift+Q: overdrive on or off. Refused while the grid is short, since it would go off again at once.
+func toggle_overdrive() -> String:
+	if not overdrive and _is_power_short():
+		return "Not enough power for overdrive"
+	overdrive = not overdrive
+	return "%s: overdrive %s" % [display_name(), "on" if overdrive else "off"]
+
+
+func _is_power_short() -> bool:
+	return world != null and power_ratio() < LOW_POWER_RATIO
 
 
 func status_text() -> String:
@@ -239,7 +257,7 @@ func status() -> String:
 		return "No input"
 	if not output_has_room():
 		return "Output full"
-	if world and power_ratio() < 0.99:
+	if _is_power_short():
 		return "Low power"
 	return ""
 
@@ -256,6 +274,8 @@ func _process(delta: float) -> void:
 
 
 func _tick(dt: float) -> void:
+	if overdrive and _is_power_short():
+		overdrive = false
 	if not queue.is_empty():
 		var head_recipe: String = String(queue[0].recipe)
 		if recipe != head_recipe:
@@ -307,7 +327,7 @@ func _tick(dt: float) -> void:
 
 ## Seconds of recipe time done per game second.
 func _work_rate() -> float:
-	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult()
+	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult() * (OVERDRIVE_SPEED if overdrive else 1.0)
 
 
 func _run_clocks(dt: float) -> void:
@@ -494,9 +514,9 @@ func _loadable(sources: Array[Inventory]) -> Array[String]:
 	return out
 
 
-## Tag text: what Space and the load key do, and what Q does when a Mk2 hub reaches this machine.
+## Tag text: what Space, the load key and Shift+Q do, and what Q does when a Mk2 hub reaches this machine.
 func use_hint(player: Player) -> String:
-	var hint := InputSetup.with_keys(_load_hint(player), player)
+	var hint := InputSetup.with_keys(_load_hint(player) + HINT_SEPARATOR + "Shift+{prev}: overdrive %s" % ("off" if overdrive else "on"), player)
 	if _restock_hubs().is_empty():
 		return hint
 	return hint + HINT_SEPARATOR + InputSetup.with_keys("{prev}: Stop restock" if auto_restock else "{prev}: Auto-restock", player)
@@ -553,6 +573,8 @@ func info_text() -> String:
 		s += "  (%s)" % bonus
 	if not request.is_empty():
 		s += "  [%s]" % request_text()
+	if overdrive:
+		s += "  [Overdrive]"
 	var restock := restock_text()
 	if restock != "":
 		s += "  [%s]" % restock

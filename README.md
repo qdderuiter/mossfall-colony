@@ -42,6 +42,7 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Name a sign post, crate, silo or beacon you face (up to 24 characters; Enter saves, Esc leaves it) | Space on a sign post, Shift+Space on the others; gamepad A on a sign post, left trigger on any of them, then D-pad or left stick over the on-screen keys, A types, B leaves | Enter on a sign post, Shift+Enter on the others; gamepad as for player 1 |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue | same, with the second player's keys |
+| Overdrive on the machine you face: 1.5x speed for 2.5x power. It turns itself off when the grid runs short | Shift+Q | Shift+Page Up |
 | Rebind keys: Settings > Controls, click a key, press the new one. A key already in use warns and offers to swap; Reset keys restores all defaults. Both players' keyboard keys can change; gamepad buttons are fixed. Keys in this table are the defaults; in-game hints name your bound keys | mouse | mouse |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Paint buildings: pick one of 12 colour swatches (or Reset) at the bottom of the build dock, click or Space a building (Shift to paint all of that type, U or Ctrl+Z to undo, Esc or right-click to cancel). No cost | Mouse / Space / Shift | same |
