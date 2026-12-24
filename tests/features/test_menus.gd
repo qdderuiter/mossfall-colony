@@ -45,6 +45,7 @@ func _test_menus() -> void:
 	await _test_multiplayer_same_screen(menu)
 	await _test_multiplayer_texts(menu)
 	_test_spacing_scale()
+	_test_settings_hover_keeps_text_still()
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
@@ -896,6 +897,28 @@ func _test_frame_rate_limits() -> void:
 	GameSettings.machine_lamps = lamps
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## A toggled button under the mouse draws its "hover_pressed" box: with another inset its text jumps.
+func _test_settings_hover_keeps_text_still() -> void:
+	var host := VBoxContainer.new()
+	host.theme = MenuTheme.make()
+	add_child(host)
+	var panel := SettingsPanel.build_into(host, func() -> void: pass, func(_tab: int) -> void: pass)
+	var moved: Array[String] = []
+	for tab in SettingsPanel.TAB_NAMES.size():
+		panel.select_tab(tab)
+		for button: Button in host.find_children("*", "Button", true, false):
+			var resting := button.get_theme_stylebox("pressed" if button.button_pressed else "normal")
+			var hovered := button.get_theme_stylebox("hover_pressed" if button.button_pressed else "hover")
+			if hovered.get_margin(SIDE_LEFT) != resting.get_margin(SIDE_LEFT):
+				moved.append("%s %s" % [button.name, button.text])
+		for option: OptionButton in host.find_children("*", "OptionButton", true, false):
+			# open, it is toggled on and can still be under the mouse
+			if option.get_theme_stylebox("hover_pressed").get_margin(SIDE_LEFT) != option.get_theme_stylebox("normal").get_margin(SIDE_LEFT):
+				moved.append("open %s" % option.name)
+	check(moved.is_empty(), "hovering a settings button, selected or not, leaves its text in place (%s)" % [moved])
+	host.queue_free()
 
 
 ## #802: every gap and padding in a menu, dialog or panel comes from UiSpace, so no screen drifts.

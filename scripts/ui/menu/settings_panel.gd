@@ -101,7 +101,7 @@ func select_tab(idx: int) -> void:
 		sb.set_corner_radius_all(4)
 		sb.content_margin_left = UiSpace.M
 		sb.content_margin_right = UiSpace.M
-		for state: String in ["normal", "pressed", "hover"]:
+		for state: String in ["normal", "pressed", "hover", "hover_pressed"]:
 			btn.add_theme_stylebox_override(state, sb)
 
 
@@ -429,7 +429,7 @@ static func _box_button(text: String) -> Button:
 
 ## A faint box, so a dropdown or button reads as something to click.
 static func _style_box(button: Button) -> void:
-	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = Color(1, 1, 1, 0.1 if state == "hover" else 0.05)
 		box.set_corner_radius_all(4)
