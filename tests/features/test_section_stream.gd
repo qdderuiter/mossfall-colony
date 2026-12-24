@@ -47,6 +47,7 @@ func _test_section_stream() -> void:
 		"inventories, gear, goals, daily tasks, letters and settler records on the client equal the host's 1 s after a change (not changed by the test: %s)" % [untouched])
 
 	await _test_toasts(main, toasts)
+	await _test_closed_chapter(main)
 	await _test_statistics(main, stream)
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real streams
@@ -140,6 +141,17 @@ func _finish_first_stage(tracker: GoalTracker) -> void:
 	for g in Goals.GOALS.slice(0, int(Milestones.STAGES[0].check.count)):
 		if not tracker.is_done(g.id):
 			tracker._finish(g)
+
+
+## #927: a chapter the host has finished is finished on the client too, also with a goal in it that is not done.
+func _test_closed_chapter(main: Node) -> void:
+	var tracker: GoalTracker = main.goals
+	var open := tracker.current_chapter()
+	tracker.chapters_closed[str(open)] = GameClock.day_number()
+	await _second()
+	var shown := int((await _ask("sections")).get("chapter", 0))
+	check(tracker.current_chapter() > open and shown == tracker.current_chapter(),
+		"a client shows the same open chapter as the host after a chapter closes (%d, was %d)" % [shown, open])
 
 
 func _test_statistics(main: Node, stream: CountingStream) -> void:
