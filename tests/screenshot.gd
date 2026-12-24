@@ -59,7 +59,8 @@ extends Node
 ## that building; frames=230 catches the first loads in the air. restock=upgrade keeps the plain hub and aims the Mk2 card at it. On a revision without the Mk2 it places the plain hub.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
-## build_menu=1 opens the build dock, one per player (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
+## build_menu=1 opens the build bar, one per player (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
+## build_paint=1 (with build_menu=1) opens the Paint group of the build bar; build_place=<id> picks that building in it and holds the ghost.
 ## paint=1 (with demo=1) applies a different swatch to each demo machine before opening the dock.
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## paste=1 (with demo=1) Shift-drags over part of the demo base and pastes it beside the player with Ctrl+V, with
@@ -340,7 +341,7 @@ func _ready() -> void:
 		if args.has("rebind"):
 			_press_z_for(main.pause_menu, str(args.rebind))
 	if args.get("build_menu", "0") == "1":
-		_open_build_menu(main)
+		await _open_build_menu(main)
 	if args.has("cables"):
 		_show_cables(main, str(args.cables))
 	elif args.has("reach"):
@@ -1706,6 +1707,11 @@ func _open_build_menu(main: Node) -> void:
 			if Buildings.category_of(ids[i]) == args.tab:
 				p.menu.focus = i
 				break
+	if args.get("build_paint", "0") == "1":
+		await get_tree().process_frame  # the bar opens on its next frame
+		p.menu.set_group("paint")
+	if args.has("build_place"):
+		p.start_placing(args.build_place, true)
 
 
 ## Empties the bag and puts a crate's worth of rock in the silo, so only storage can pay.

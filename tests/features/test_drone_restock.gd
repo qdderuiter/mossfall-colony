@@ -329,7 +329,7 @@ func _test_ui_and_card() -> void:
 	var edge := hub.cell + Vector2i(DroneHub.RADIUS, 0)
 	var shown := _world.terrain_view.range_img.get_pixelv(edge).a > 0.0 and is_zero_approx(_world.terrain_view.range_img.get_pixelv(edge + Vector2i.RIGHT).a)
 	check(smelter.info_text().contains(why) and hub.idle_reason() == why + " (Smelter)" and hub.card_text().contains("0/5 drones active")
-		and Buildings.def(HUB_MK2).info.contains("Draws 4 power") and shown,
+		and is_equal_approx(absf(Buildings.power_of(HUB_MK2)), 4.0) and shown,
 		"the machine and the hub say what is missing, and the Z overlay shows the Mk2 range (%s)" % hub.idle_reason())
 
 	var model: Node3D = _main.views.buildings._buildings[hub]

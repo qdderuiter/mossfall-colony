@@ -57,8 +57,9 @@ func _process(delta: float) -> void:
 func _left_edge() -> float:
 	var x := POS.x
 	for m in menus:
-		if m.visible and m.player.player_index != 2 and m.position.y < POS.y + size.y + GAP:
-			x = maxf(x, m.position.x + m.size.x + GAP)
+		var dock := m.dock_rect() if m.visible else Rect2()  # the bar and the card over it
+		if m.visible and m.player.player_index != 2 and dock.position.y < POS.y + size.y + GAP:
+			x = maxf(x, dock.end.x + GAP)
 	return x
 
 

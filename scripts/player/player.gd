@@ -61,6 +61,7 @@ var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
 var build_state := BuildState.NONE
 var placing_id := ""
+var placing_from_menu := false  # picked in the build bar: cancel goes back to it
 var placing_rot := 0  # quarter turns of the building being placed
 var paint_color := ""  # active paint swatch hex without '#', or "" to reset to default (#244)
 var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
@@ -915,23 +916,30 @@ func claim_letter_gift(id: String) -> void:
 func close_build() -> void:
 	build_state = BuildState.NONE
 	placing_id = ""
+	placing_from_menu = false
 	select_from = NO_CELL
 	_update_zone_hint()
 
 
-## Cancel first drops the picked start of a cable, then leaves build mode.
+## Cancel first drops the picked start of a cable, then goes back to the build bar the building came from, or leaves
+## build mode.
 func _cancel_placing() -> void:
 	if cable_from != NO_CELL:
 		cable_from = NO_CELL
+	elif build_state == BuildState.PLACING and placing_from_menu:
+		placing_id = ""
+		_update_zone_hint()
+		open_menu()
 	else:
 		close_build()
 
 
-## Starts placing `id` (chosen from the panel).
-func start_placing(id: String) -> void:
+## Starts placing `id`. `from_menu`: picked in the build bar, so cancel goes back there.
+func start_placing(id: String, from_menu := false) -> void:
 	if rover.is_driving():
 		return
 	placing_id = id
+	placing_from_menu = from_menu
 	placing_rot = 0
 	cable_from = NO_CELL
 	build_state = BuildState.PLACING
@@ -1214,7 +1222,7 @@ func _process_build_input(delta: float) -> void:
 			if menu != null:
 				var id := menu.handle_input(_input_frame)
 				if id != "":
-					start_placing(id)
+					start_placing(id, true)
 		BuildState.PLACING:
 			_process_placing(delta)
 		BuildState.PAINTING:
@@ -1502,6 +1510,10 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 
 func _process_placing(delta: float) -> void:
 	_mouse_age += delta
+	if menu != null and menu.visible:  # the bar still shows its number keys
+		var picked := menu.pick_digit()
+		if picked != "" and picked != placing_id:
+			start_placing(picked, placing_from_menu)
 	var aimed := pick_cursor(_input_frame.cursor_cell)
 	var step := int(_input_frame.pressed.has("item_next")) - int(_input_frame.pressed.has("item_prev"))
 	if step != 0:
@@ -1539,7 +1551,7 @@ func cycle_placing(step: int) -> void:
 	var unlocked := menu.card_ids().filter(func(id: String) -> bool: return not menu.is_locked(id))
 	var at := unlocked.find(placing_id)
 	if at >= 0:
-		start_placing(unlocked[posmod(at + step, unlocked.size())])
+		start_placing(unlocked[posmod(at + step, unlocked.size())], placing_from_menu)
 
 
 ## A quarter turn of the building being placed. An upgrade card has no preview facing: the standing building keeps its own.
@@ -1708,7 +1720,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			close_board()
 			get_viewport().set_input_as_handled()
 			return
-		var dock_digit: bool = build_state == BuildState.MENU and event is InputEventKey \
+		var bar_open := build_state == BuildState.MENU or (build_state == BuildState.PLACING and menu != null and menu.visible)
+		var dock_digit: bool = bar_open and event is InputEventKey \
 				and (event as InputEventKey).physical_keycode in BuildMenu.DIGIT_KEYS[clampi(controls_index(), 1, 2)]
 		for i in HOTBAR_SIZE:
 			if not dock_digit and event_frame.pressed.has("hotbar_%d" % (i + 1)):

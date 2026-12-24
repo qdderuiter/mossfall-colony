@@ -14,6 +14,7 @@ var player: Player
 var icons: ModelIcons
 var left := 0.0  # screen x of the frame's left edge, set by the HUD
 var bottom := 0.0  # screen y of the frame's bottom edge, set by the HUD
+var is_covered := false  # a build bar is open where the hotbar stands, set by the HUD
 var _drawn := []  # `_look()` at the last redraw
 
 
@@ -24,7 +25,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	visible = player != null and not player.recent_buildings.is_empty()
+	visible = player != null and not is_covered and not player.recent_buildings.is_empty()
 	if not visible:
 		return
 	size = frame_size(player.recent_buildings.size())

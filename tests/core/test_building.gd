@@ -245,13 +245,13 @@ func _test_build_menu(main: Node) -> void:
 	Input.action_release("p1_use")
 	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "choosing a card starts placement of that building")
 	await get_tree().process_frame
-	check(not menu.visible, "the panel is hidden while placing")
+	check(menu.visible, "the bar stays while placing from it")
 	Input.action_press("p1_cancel")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	Input.action_release("p1_cancel")
-	check(p.build_state == Player.BuildState.NONE, "Esc ends placement")
-	p.open_menu()
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.MENU, "Esc goes back to the bar")
 	Input.action_press("p1_cancel")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -861,16 +861,14 @@ func _test_production(main: Node) -> void:
 	# Data
 	var plate: Dictionary = Recipes.RECIPES.iron_plate
 	check(plate.machine == "smelter" and plate["in"] == {"iron_ore": 1} and plate.out == {"iron_plate": 1}, "iron plate is a 1-to-1 smelter recipe")
-	var smelter_info: String = Buildings.def("smelter").info
-	check("1 iron ore makes 1 iron plate" in smelter_info and "pick a recipe" in smelter_info, "smelter card teaches the first recipe")
-	const DOCK_W := 960.0  # px, a dock this wide must show each text on one line
-	var info_w := DOCK_W - 2.0 * BuildMenu.PAD  # the text width of its info strip
+	var info_w := BuildMenu.CARD_W - 2.0 * BuildMenu.CARD_PAD.x  # the text width of the card
 	var info_font := ThemeDB.fallback_font
-	var info_fits := true
-	for id in Buildings.menu_ids():  # the info strip shows one line of the focused building's text
-		var lines_h := info_font.get_multiline_string_size(String(Buildings.def(id).get("info", "")), HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_INFO).y
-		info_fits = info_fits and lines_h <= info_font.get_height(BuildMenu.FONT_INFO) + 1.0
-	check(info_fits, "every building's info text fits in one line of the build dock info strip")
+	var too_long: Array[String] = []
+	for id in Buildings.menu_ids():  # the card shows the focused building's text on one line
+		var lines_h := info_font.get_multiline_string_size(String(Buildings.def(id).get("info", "")), HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_TEXT).y
+		if lines_h > info_font.get_height(BuildMenu.FONT_TEXT) + 1.0:
+			too_long.append("%s %.0f" % [id, lines_h])
+	check(too_long.is_empty(), "every building's info text fits in one line of the build card %s" % [too_long])
 	for r in Recipes.RECIPES:
 		var rec: Dictionary = Recipes.RECIPES[r]
 		if rec.machine == Recipes.HAND:

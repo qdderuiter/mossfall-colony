@@ -1,53 +1,62 @@
 class_name BuildMenu
 extends Control
-## The build dock one player opens with B: grouped grids instead of one long scrolling row (#446).
-## It sits in the bottom-left corner (player 2: bottom-right). Each group (Gather, Make, Power, Base)
-## has a clickable tab (switchable with mouse or Q/E) and lays its cards out from the left edge in rows
-## of COLUMNS, so no card moves between tabs (#585). An info strip above the tabs shows the focused card's
-## name, size, power, full have/need cost, and description. Keys 1-9 pick the nth card in the open
-## group. Affordable cards are in colour with white text; unaffordable ones are greyed out with the first
-## missing item in red. Drawn in code like the rest of the HUD. It never pauses the game.
+## The build bar one player opens with B. It stands where their bag bar was (player 2: on the right): group buttons,
+## then the open group's buildings in the same slots the bag uses, or the paint swatches in the Paint group. A card
+## over the bar tells about the selected slot. The bar stays while painting and while placing what was picked in it. The control's rect is the
+## bar; the card is drawn above it and takes the mouse too. Drawn in code like the rest of the HUD. It never pauses the game.
 
-const CARD_W := 84.0
-const CARD_H := 84.0
-const ICON := 40.0
-const MARGIN := float(UiSpace.M)  # distance from the screen edge
-const BOTTOM := 84.0  # leaves the inventory bar free
-const PAD := float(UiSpace.S)
-const GAP := float(UiSpace.TIGHT)  # between cards in the grid
-const COLUMNS := 6  # cards per row; six fit inside DOCK_MIN_W
-const RESERVED_ROWS := 2  # the dock keeps this height on every tab, so it does not jump on a tab switch
-const TAB_H := 28.0  # height of the group tabs row
-const TAB_GAP := float(UiSpace.S)  # gap between tab buttons
-const TAB_PAD_X := float(UiSpace.S)  # horizontal padding inside each tab
-const SECTION_GAP := float(UiSpace.TIGHT)  # vertical gap between info strip, tabs, grid, and paint strip
-const INFO_H := 38.0  # the info strip of the focused card (2 lines: name/cost + description)
-const PAINT_ROW_H := 22.0  # bottom paint toggle/swatch bar (#244, #577)
-const PAINT_SWATCH_SIZE := 20.0
-const PAINT_GAP := float(UiSpace.TIGHT)
-const PAINT_TOGGLE_W := 52.0  # compact Paint toggle chip when collapsed
-const PAINT_RESET_W := 54.0
-const DOCK_MIN_W := 600.0  # minimum rendered dock width so the info strip reads cleanly
-const DOCK_H := PAD + INFO_H + SECTION_GAP + TAB_H + SECTION_GAP + (RESERVED_ROWS * CARD_H + (RESERVED_ROWS - 1) * GAP) + SECTION_GAP + PAINT_ROW_H + PAD
-const MAX_HOTKEYS := 9  # keys 1-9 pick the nth card in the open group
-const FONT_LABEL := 11
-const FONT_TAB := 13
-const FONT_NAME := 13
-const FONT_INFO := 13
-const FONT_TITLE := 15
-const FONT_MIN := 9  # names shrink to this to fit a card, then get an ellipsis
+const SLOT := InventoryBar.SLOT  # the same size as a bag slot
+const SMALL_SLOT := 46.0  # with more than MANY slots in the group
+const MIN_SLOT := 40.0  # below this the slots wrap to more rows
+const MANY := 10
+const ICON_SHARE := 40.0 / 52.0  # icon width over slot width
+const GAP := float(UiSpace.TIGHT)  # between slots
+const PAD := float(UiSpace.TIGHT)  # panel edge to slots
+const GROUP := 52.0  # a group button is this wide and high
+const GROUP_ICON := 24.0
+const GROUP_COLUMNS := 3  # group buttons per row once the bar wraps
+const DIVIDER_W := 13.0  # the line between groups and slots, with its margins
+const SWATCH_W := 40.0
+const RESET_W := 56.0
+const RADIUS := 14.0
+const SLOT_RADIUS := 9
+const CARD_W := 400.0
+const CARD_GAP := float(UiSpace.S + UiSpace.TIGHT)  # bar to card
+const CARD_PAD := Vector2(UiSpace.L, UiSpace.L)
+const ROW_GAP := float(UiSpace.M)  # between the card's rows
+const POINTER := 8.0  # half width and height of the card's pointer
+const NAME_H := 24.0
+const COST_H := 26.0  # a cost icon, and the height of its row
+const KEY_H := 22.0
+const FOOT_CELL := 7.0  # px from one footprint square to the next
+const MARGIN := InventoryBar.EDGE - InventoryBar.PAD  # from the screen edges, as the bag bar
+const MAX_HOTKEYS := 9  # keys 1-9 pick the nth building in the open group
+const FONT_SMALL := 12
+const FONT_TEXT := 14
+const FONT_NAME := 19
+const SHORT_ALPHA := 0.42  # opacity of a building the colony can't pay for yet
+const PAINT := "paint"  # the pseudo group after the building groups
+const PAINT_NAME := "Paint"
+const PAINT_INFO := "Pick a colour, then click a building. Shift paints all of that type."
+const PAD_HINT_NAMES := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_RIGHT_STICK: "RS",
+	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB"}
+## Line icons of the groups on a 24x24 grid, as polylines.
+const GROUP_ICONS := {
+	"gather": [[Vector2(4, 9), Vector2(7, 6.2), Vector2(10, 4.8), Vector2(12, 4.5), Vector2(14, 4.8), Vector2(17, 6.2), Vector2(20, 9)],
+		[Vector2(12, 5), Vector2(12, 21)]],
+	"make": [[Vector2(4, 20), Vector2(4, 10), Vector2(9, 13), Vector2(9, 10), Vector2(14, 13), Vector2(14, 5), Vector2(19, 5), Vector2(19, 20), Vector2(4, 20)],
+		[Vector2(8, 17), Vector2(10, 17)], [Vector2(14, 17), Vector2(16, 17)]],
+	"power": [[Vector2(13, 3), Vector2(6, 13), Vector2(11, 13), Vector2(10, 21), Vector2(18, 10), Vector2(12, 10), Vector2(13, 3)]],
+	"base": [[Vector2(4, 11.5), Vector2(12, 5), Vector2(20, 11.5)], [Vector2(6.5, 10), Vector2(6.5, 20), Vector2(17.5, 20), Vector2(17.5, 10)],
+		[Vector2(10.5, 20), Vector2(10.5, 15), Vector2(13.5, 15), Vector2(13.5, 20)]],
+	"paint": [[Vector2(5, 4), Vector2(17, 4), Vector2(17, 9), Vector2(5, 9), Vector2(5, 4)],
+		[Vector2(17, 6), Vector2(20, 6), Vector2(20, 12), Vector2(12, 12), Vector2(12, 15)],
+		[Vector2(10.5, 15), Vector2(13.5, 15), Vector2(13.5, 21), Vector2(10.5, 21), Vector2(10.5, 15)]],
+}
+const BOLT: Array[Vector2] = [Vector2(13, 2), Vector2(5, 13), Vector2(11, 13), Vector2(10, 22), Vector2(19, 10), Vector2(12, 10)]
+const BOLT_SIZE := 15.0
 
-const COL_TEXT := Color(0.94, 0.98, 1.0)
-const COL_DIM := Color(0.94, 0.98, 1.0, 0.6)
-const COL_GRAYED := Color(0.58, 0.58, 0.58)  # name of a card the colony can't pay for
-const COL_SHORT := Color(1.0, 0.50, 0.42)
-const SHORT_ALPHA := 0.5  # opacity of a card the colony can't pay for yet
-const INFO_LINE_H := 17.0  # baseline distance between the two info header lines
-const HINT_ACTIONS := {"use": "place", "rotate": "rotate", "cancel": "leave"}  # action -> verb, shown after the move hint
-const PAD_HINT_NAMES := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_RIGHT_STICK: "RS"}  # the pad's HINT_ACTIONS buttons
-const HINT_SEPARATOR := "  ·  "
-
-## Keys that pick the nth card: the number row for player 1, the keypad for player 2.
+## Keys that pick the nth building: the number row for player 1, the keypad for player 2.
 const DIGIT_KEYS := {
 	1: [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9],
 	2: [KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9],
@@ -56,25 +65,32 @@ const DIGIT_KEYS := {
 var player: Player
 var icons: ModelIcons  # set by the HUD; swatches are drawn without it
 var focus := 0  # index into card_ids() (the full unlocked list)
-## px kept free under the dock: the HUD raises it over a wrapped inventory bar, and a dock above the minimap raises it too.
-var bottom := BOTTOM:
-	get:
-		return maxf(bottom, _minimap_clearance)
-var _minimap_clearance := 0.0  # set by _place_dock
-var paint_expanded := false  # paint bar collapses to one compact button unless expanded or painting (#577)
+var paint_open := false  # the Paint group is open instead of a building group
+var paint_focus := 0  # selected swatch; PAINT_PALETTE.size() is Reset
+var room := Vector2.ZERO  # left and right screen x the bar and card may use, set by the HUD; zero: the whole view
 var _digit_down: Array[bool] = []  # last polled state of the number keys, for "just pressed"
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	clip_contents = true
 	visible = false
-	set_process_input(true)
+
+
+## Does the player's build state call for the bar? The HUD asks this before `visible` follows in `_process`.
+func is_showing() -> bool:
+	if player == null:
+		return false
+	match player.build_state:
+		Player.BuildState.MENU, Player.BuildState.PAINTING:
+			return true
+		Player.BuildState.PLACING:
+			return player.placing_from_menu and player.placing_id in card_ids()
+	return false
 
 
 func _process(_delta: float) -> void:
-	var is_open := player != null and player.build_state == Player.BuildState.MENU
-	# This screen's own dock covers the settler card's corner, so only the one asked for last stays open.
+	var is_open := is_showing()
+	# This screen's own card covers the settler card's corner, so only the one asked for last stays open.
 	var card: SettlerCard = get_parent().get("settler_card") if player != null and player.owns_screen else null
 	if is_open and visible and card != null and card.visible:
 		player.close_build()
@@ -83,49 +99,58 @@ func _process(_delta: float) -> void:
 		visible = is_open
 		if is_open:
 			_clamp_focus()
-			paint_expanded = false
+			paint_open = false
 			_digit_down = _poll_digits()  # a key held while opening is not a pick
-			Sfx.trigger("build_open")
+			if player.build_state == Player.BuildState.MENU:
+				Sfx.trigger("build_open")
 			if card != null:
 				card.close()
 		else:
 			Sfx.trigger("build_close")
 	if not visible:
 		return
+	_follow_player()
 	_place_dock()
 	queue_redraw()
 
 
-## Bottom-left corner above the inventory bar; player 2's dock mirrors to the right edge.
+## While placing or painting, the selected slot is what the player holds.
+func _follow_player() -> void:
+	if player.build_state == Player.BuildState.PLACING:
+		paint_open = false
+		focus = maxi(0, card_ids().find(player.placing_id))
+	elif player.build_state == Player.BuildState.PAINTING:
+		paint_open = true
+		paint_focus = ModelLoader.PAINT_PALETTE.size()
+		for i in ModelLoader.PAINT_PALETTE.size():
+			if String(ModelLoader.PAINT_PALETTE[i]["hex"]) == player.paint_color:
+				paint_focus = i
+
+
+## Stands the bar on the bottom edge of `view`, at the left of its room; player 2's at the right.
 func _place_dock(view := get_viewport_rect().size) -> void:
-	size.x = minf(dock_width(), view.x - 2.0 * MARGIN)
-	var x := view.x - size.x - MARGIN if player.player_index == 2 else MARGIN
-	_minimap_clearance = _clearance_over_minimap(view, x, x + size.x)
-	size.y = minf(dock_height(), view.y - bottom - MARGIN)
-	position = Vector2(x, view.y - bottom - size.y)
+	size = _layout(view).size
+	var span := _span(view)
+	position = Vector2(span.y - size.x if player.player_index == 2 else span.x, view.y - MARGIN - size.y)
 
 
-## px above the screen bottom that clears the minimap when the dock spans its columns (`left` to `right`), else 0.
-func _clearance_over_minimap(view: Vector2, left: float, right: float) -> float:
-	var hud := get_parent()
-	var minimap: Minimap = hud.get("minimap")
-	if minimap == null or not minimap.visible:
-		return 0.0
-	var map: Rect2 = hud.call("minimap_rect", view)
-	if right <= map.position.x or left >= map.end.x:
-		return 0.0
-	return view.y - map.position.y + GAP
+func _span(view: Vector2) -> Vector2:
+	return room if room != Vector2.ZERO else Vector2(MARGIN, view.x - MARGIN)
 
 
-## Width needed by the active group's grid (at least DOCK_MIN_W so the info strip reads comfortably).
-func dock_width() -> float:
-	return maxf(DOCK_MIN_W, 2.0 * PAD + _layout().width)
-
-
-## Height needed by the info strip, tab row, grid rows (at least RESERVED_ROWS), and paint swatch bar.
+## Height of the bar and the card over it.
 func dock_height() -> float:
-	var lay := _layout()
-	return _grid_top() + float(lay.height) + SECTION_GAP + PAINT_ROW_H + PAD
+	return size.y + CARD_GAP + _card_height()
+
+
+## The bar and its card together, in screen coordinates.
+func dock_rect() -> Rect2:
+	var both := Rect2(Vector2.ZERO, size).merge(card_rect())
+	return Rect2(position + both.position, both.size)
+
+
+func _has_point(point: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, size).has_point(point) or card_rect().has_point(point)
 
 
 # --- Model -----------------------------------------------------------------
@@ -211,8 +236,21 @@ func _global_index_of(group_id: String, local_idx: int) -> int:
 	return -1
 
 
-## Switches the open tab to `group_id` and focuses its first card.
+## The group buttons: the building groups, then Paint.
+func tab_ids() -> Array[String]:
+	var out := group_ids()
+	out.append(PAINT)
+	return out
+
+
+## The open group button.
+func open_tab() -> String:
+	return PAINT if paint_open else active_group()
+
+
+## Opens the group `group_id` and selects its first building.
 func set_group(group_id: String) -> void:
+	paint_open = group_id == PAINT
 	var list := entries()
 	for i in list.size():
 		if String(list[i].group) == group_id:
@@ -230,21 +268,22 @@ func focused_id() -> String:
 	return ids[focus] if focus >= 0 and focus < ids.size() else ""
 
 
-## Steps across the non-empty group tabs (wrapping) and focuses the first card of the target group.
+## Steps across the group buttons, Paint included, wrapping.
 func jump_group(step: int) -> void:
-	var groups := group_ids()
-	if groups.is_empty():
-		return
-	var cur := groups.find(active_group())
-	var target := groups[posmod(cur + step, groups.size())]
-	var prev_focus := focus
-	set_group(target)
-	if focus != prev_focus:
+	var groups := tab_ids()
+	var was := open_tab()
+	set_group(groups[posmod(groups.find(was) + step, groups.size())])
+	if open_tab() != was:
 		Sfx.trigger("build_focus")
 
 
 ## Moves focus inside the active group's grid (wrapping cleanly within the group).
 func move_focus(dx: int, dy: int) -> void:
+	if paint_open:
+		var swatches := ModelLoader.PAINT_PALETTE.size() + 1
+		paint_focus = posmod(paint_focus + dx + dy * int(_layout().columns), swatches)
+		Sfx.trigger("build_focus")
+		return
 	var open := open_card_ids()
 	var n := open.size()
 	if n == 0:
@@ -252,7 +291,7 @@ func move_focus(dx: int, dy: int) -> void:
 	var grp := active_group()
 	var cur_id := focused_id()
 	var local := maxi(0, open.find(cur_id))
-	var cols := COLUMNS
+	var cols: int = _layout().columns
 	if dx != 0:
 		local = posmod(local + dx, n)
 	if dy != 0:
@@ -292,11 +331,17 @@ func handle_input(frame: PlayerInput) -> String:
 		move_focus(0, 1)
 	# E is both "next group" and "use" for player 1: the jump wins that frame.
 	if frame.pressed.has("use") and not next:
+		if paint_open:
+			pick_paint()
+			return ""
 		return _pick(focused_id())
+	return pick_digit()
+
+
+## The building whose number key went down since the last call, or "". Also polled while placing.
+func pick_digit() -> String:
 	var nth := _digit_pressed()
-	if nth >= 0:
-		return pick_nth(nth)
-	return ""
+	return pick_nth(nth) if nth >= 0 and not paint_open else ""
 
 
 ## Chooses the nth card (0-based, the 1-9 keys) in the open group; "" when none or locked.
@@ -347,107 +392,104 @@ func _pick(id: String) -> String:
 func _gui_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null:
-		var hit := _card_at(motion.position)
-		if hit >= 0 and hit != focus:
-			focus = hit
-			Sfx.trigger("ui_hover")
+		if player.build_state == Player.BuildState.MENU:  # while placing, the held building stays selected
+			_hover(slot_at(motion.position))
 		return
 	var click := event as InputEventMouseButton
 	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
 		return
-	var tab_hit := _tab_at(click.position)
-	if tab_hit != "":
-		set_group(tab_hit)
-		queue_redraw()
+	var group := _tab_at(click.position)
+	if group != "":
+		if player.build_state != Player.BuildState.MENU:
+			player.open_menu()
+		set_group(group)
 		return
-	if paint_toggle_rect().has_point(click.position):
-		paint_expanded = not paint_expanded
-		Sfx.trigger("build_focus")
-		queue_redraw()
+	var slot := slot_at(click.position)
+	if slot < 0:
 		return
-	var paint_hit := paint_swatch_at(click.position)
-	if paint_hit >= 0:
-		if paint_hit < ModelLoader.PAINT_PALETTE.size():
-			player.start_painting(String(ModelLoader.PAINT_PALETTE[paint_hit]["hex"]))
-		else:
-			player.start_painting("")
-		Sfx.trigger("build_pick")
+	if paint_open:
+		paint_focus = slot
+		pick_paint()
 		return
-	var card_hit := _card_at(click.position)
-	if card_hit >= 0:
-		focus = card_hit
-		var id := _pick(focused_id())
-		if id != "":
-			player.start_placing(id)
+	focus = _global_index_of(active_group(), slot)
+	var id := _pick(focused_id())
+	if id != "":
+		player.start_placing(id, true)
+
+
+func _hover(slot: int) -> void:
+	if slot < 0:
+		return
+	var was := selected_slot()
+	if paint_open:
+		paint_focus = slot
+	else:
+		focus = _global_index_of(active_group(), slot)
+	if selected_slot() != was:
+		Sfx.trigger("ui_hover")
+
+
+## Starts painting with the selected swatch.
+func pick_paint() -> void:
+	var is_reset := paint_focus >= ModelLoader.PAINT_PALETTE.size()
+	player.start_painting("" if is_reset else String(ModelLoader.PAINT_PALETTE[paint_focus]["hex"]))
+	Sfx.trigger("build_pick")
 
 
 func _get_tooltip(at_position: Vector2) -> String:
-	if paint_toggle_rect().has_point(at_position):
+	var group := _tab_at(at_position)
+	if group == PAINT:
 		return "Paint building accent (Shift: all of type, Reset: default)"
-	if _tab_at(at_position) != "":
-		return "Q/E switches group"
-	if _card_at(at_position) >= 0:
-		return "1-9 picks card · X removes buildings"
-	return ""
+	if group != "":
+		return InputSetup.with_keys("{prev}/{next} switches group", player)
+	var slot := slot_at(at_position)
+	if slot < 0:
+		return ""
+	if paint_open:
+		return ModelLoader.paint_name("" if slot >= ModelLoader.PAINT_PALETTE.size() else String(ModelLoader.PAINT_PALETTE[slot]["hex"]))
+	return InputSetup.with_keys("1-9 picks a building · {demolish} removes buildings", player)
 
 
 # --- Layout ----------------------------------------------------------------
 
-func _tabs_top() -> float:
-	return PAD + INFO_H + SECTION_GAP
-
-
-func _grid_top() -> float:
-	return _tabs_top() + TAB_H + SECTION_GAP
-
-
-## Computes the active group's grid layout (no scrolling), from the left edge.
-## Returns: {group, cols, rows, rects, tabs, width, height, global_indices}
-func _layout() -> Dictionary:
-	var all_entries := entries()
-	var groups := group_ids()
-	var grp := active_group()
-	var open: Array[Dictionary] = []
-	var global_indices: Array[int] = []
-	var counts := {}
-	for i in all_entries.size():
-		var eg: String = all_entries[i].group
-		counts[eg] = int(counts.get(eg, 0)) + 1
-		if eg == grp:
-			open.append(all_entries[i])
-			global_indices.append(i)
-	var n := open.size()
-	var cols := COLUMNS
-	var rows := maxi(RESERVED_ROWS, ceili(float(n) / float(cols)))
-	var grid_w := float(cols) * CARD_W + float(cols - 1) * GAP
-	var grid_h := float(rows) * CARD_H + float(rows - 1) * GAP
-	var top_y := _grid_top()
-	var rects: Array[Rect2] = []
-	for i in n:
-		var col := i % cols
-		var row := i / cols
-		var x := PAD + float(col) * (CARD_W + GAP)
-		var y := top_y + float(row) * (CARD_H + GAP)
-		rects.append(Rect2(Vector2(x, y), Vector2(CARD_W, CARD_H)))
-	var font := ThemeDB.fallback_font
+## Where everything in the bar is, in this control's coordinates: {size, tabs: [{group, rect}], slots: [Rect2], columns, divider}.
+## One row when the slots fit at MIN_SLOT or more, else more rows with the group buttons GROUP_COLUMNS to a row.
+func _layout(view := get_viewport_rect().size if is_inside_tree() else Vector2(1600, 900)) -> Dictionary:
+	var span := _span(view)
+	var inner := span.y - span.x - 2.0 * PAD - DIVIDER_W
+	var groups := tab_ids()
+	var n := ModelLoader.PAINT_PALETTE.size() + 1 if paint_open else open_card_ids().size()
+	var extra := RESET_W - SWATCH_W if paint_open else 0.0  # Reset is the last slot and wider
+	var slot_w := SWATCH_W if paint_open else (SMALL_SLOT if n > MANY else SLOT)
+	var group_columns := groups.size()
+	var columns := maxi(1, n)
+	var beside := inner - group_columns * GROUP - extra
+	if columns * (slot_w + GAP) - GAP > beside:
+		var shrunk := floorf((beside + GAP) / columns - GAP)
+		if shrunk >= MIN_SLOT:
+			slot_w = shrunk
+		else:
+			group_columns = mini(GROUP_COLUMNS, groups.size())
+			beside = inner - group_columns * GROUP - extra
+			columns = clampi(floori((beside + GAP) / (slot_w + GAP)), 1, columns)
+	var slot_h := SLOT if paint_open else slot_w
+	var slot_rows := ceili(float(maxi(1, n)) / columns)
+	var group_rows := ceili(float(groups.size()) / group_columns)
+	var slots_h := slot_rows * (slot_h + GAP) - GAP
+	var groups_h := group_rows * (GROUP + GAP) - GAP
+	var inner_h := maxf(slots_h, groups_h)
 	var tabs: Array[Dictionary] = []
-	var tx := PAD
-	var ty := _tabs_top()
-	for g: String in groups:
-		var label := "%s  %d" % [Buildings.CATEGORY_NAMES[g], int(counts.get(g, 0))]
-		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TAB).x + TAB_PAD_X * 2.0
-		tabs.append({"group": g, "text": label, "rect": Rect2(Vector2(tx, ty), Vector2(tw, TAB_H))})
-		tx += tw + TAB_GAP
-	var tabs_total_w := tx - TAB_GAP - PAD if not tabs.is_empty() else 0.0
+	for i in groups.size():
+		var at := Vector2(PAD + (i % group_columns) * GROUP, PAD + (inner_h - groups_h) * 0.5 + (i / group_columns) * (GROUP + GAP))
+		tabs.append({"group": groups[i], "rect": Rect2(at, Vector2.ONE * GROUP)})
+	var left := PAD + group_columns * GROUP + DIVIDER_W
+	var slots: Array[Rect2] = []
+	for i in n:
+		var at := Vector2(left + (i % columns) * (slot_w + GAP), PAD + (inner_h - slots_h) * 0.5 + (i / columns) * (slot_h + GAP))
+		slots.append(Rect2(at, Vector2(slot_w + (extra if i == n - 1 else 0.0), slot_h)))
 	return {
-		"group": grp,
-		"cols": cols,
-		"rows": rows,
-		"rects": rects,
-		"tabs": tabs,
-		"global_indices": global_indices,
-		"width": maxf(grid_w, tabs_total_w),
-		"height": grid_h,
+		"size": Vector2(left + columns * (slot_w + GAP) - GAP + extra + PAD, inner_h + 2.0 * PAD),
+		"tabs": tabs, "slots": slots, "columns": columns, "divider": left - DIVIDER_W * 0.5,
 	}
 
 
@@ -458,19 +500,68 @@ func _tab_at(pos: Vector2) -> String:
 	return ""
 
 
-func _card_at(pos: Vector2) -> int:
-	var lay := _layout()
-	var rects: Array[Rect2] = lay.rects
-	var g_indices: Array[int] = lay.global_indices
-	for i in rects.size():
-		if rects[i].has_point(pos):
-			return g_indices[i]
+## The slot of the open group under `pos`, -1 when there is none.
+func slot_at(pos: Vector2) -> int:
+	var slots: Array[Rect2] = _layout().slots
+	for i in slots.size():
+		if slots[i].has_point(pos):
+			return i
 	return -1
 
 
-## Number of text lines drawn in the info header (name/cost, then description): the rows `_draw_info` draws.
-func header_line_count() -> int:
-	return _header_rows(focused_id()).size()
+## The selected slot in the open group, -1 when the group is empty.
+func selected_slot() -> int:
+	return paint_focus if paint_open else open_card_ids().find(focused_id())
+
+
+## The card over the bar, in this control's coordinates: over the selected slot, inside the room.
+func card_rect() -> Rect2:
+	var span := _span(get_viewport_rect().size if is_inside_tree() else Vector2(1600, 900))
+	var w := minf(CARD_W, span.y - span.x)
+	var h := _card_height()
+	var x := clampf(_pointer_x() - w * 0.5, span.x - position.x, maxf(span.x, span.y - w) - position.x)
+	return Rect2(x, -CARD_GAP - h, w, h)
+
+
+func _pointer_x() -> float:
+	var slots: Array[Rect2] = _layout().slots
+	var slot := selected_slot()
+	return slots[slot].get_center().x if slot >= 0 and slot < slots.size() else size.x * 0.5
+
+
+func _card_height() -> float:
+	var card := card_info()
+	var inner := _card_inner_w()
+	var key_rows := hint_rows(inner).size()
+	var h := 2.0 * CARD_PAD.y + NAME_H + ROW_GAP + key_rows * (KEY_H + GAP) - GAP
+	var cost_rows := _cost_rows(card.costs, inner).size()
+	if cost_rows > 0:
+		h += ROW_GAP + cost_rows * (COST_H + GAP) - GAP
+	if card.info != "":
+		h += ROW_GAP + _info_size(card.info, inner).y
+	return h
+
+
+func _card_inner_w() -> float:
+	var span := _span(get_viewport_rect().size if is_inside_tree() else Vector2(1600, 900))
+	return minf(CARD_W, span.y - span.x) - 2.0 * CARD_PAD.x
+
+
+func _info_size(text: String, width: float) -> Vector2:
+	return ThemeDB.fallback_font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, FONT_TEXT)
+
+
+## What the card says: {name, cells, power, costs: [{item, have, need, name, ok}], info}. `id` defaults to the
+## selected building, or the Paint group's text. The description steps aside while placing.
+func card_info(id := "" if paint_open else focused_id()) -> Dictionary:
+	var costs: Array[Dictionary] = []
+	if id == "":
+		var text := PAINT_INFO if paint_open else ""
+		return {"name": PAINT_NAME if paint_open else "Nothing to build yet", "cells": Vector2i.ZERO, "power": 0, "costs": costs, "info": text}
+	costs.assign(Buildings.cost_lines(id, player.inventory, player.count_sources()))
+	var is_placing := player.build_state == Player.BuildState.PLACING
+	return {"name": Buildings.def(id).name, "cells": Buildings.size_of(id, 0), "power": roundi(Buildings.power_of(id)),
+		"costs": costs, "info": "" if is_placing else Buildings.info_of(id)}
 
 
 ## The first key this player's `action` is bound to now ("Space"), else its pad button, else "".
@@ -485,249 +576,216 @@ func _bound_name(action: String) -> String:
 	return pad_name
 
 
-## "WASD move", "Arrows move" or (pad only) "Stick move".
-func _move_hint() -> String:
-	var keys := ""
-	for direction: String in ["up", "left", "down", "right"]:  # this order spells WASD
-		keys += _bound_name(direction)
-	if keys == "UpLeftDownRight":
-		keys = "Arrows"
-	return "%s move" % (keys if keys != "" else "Stick")
-
-
-## The single hint line drawn in the collapsed paint bar: the move hint, then HINT_ACTIONS.
-func _hint_line() -> String:
-	var hints := PackedStringArray([_move_hint()])
-	for action: String in HINT_ACTIONS:
-		hints.append("%s %s" % [_bound_name(action), HINT_ACTIONS[action]])
-	return HINT_SEPARATOR.join(hints)
-
-
-## The compact control hints shown in the dock right now (move, place, rotate, leave), read back from the drawn line.
-func visible_hints() -> PackedStringArray:
-	return PackedStringArray(_hint_line().split(HINT_SEPARATOR))
-
-
-## True while the paint swatch picker is expanded or the player is actively painting.
-func is_paint_expanded() -> bool:
-	return paint_expanded or (player != null and player.build_state == Player.BuildState.PAINTING)
-
-
-## Number of paint controls currently rendered: 1 compact toggle when collapsed, or toggle + 12 swatches + Reset when open.
-func visible_paint_controls() -> int:
-	return 1 + ModelLoader.PAINT_PALETTE.size() + 1 if is_paint_expanded() else 1
-
-
-## Rectangle for the compact Paint toggle pill on the left of the bottom bar.
-func paint_toggle_rect() -> Rect2:
-	var lay := _layout()
-	var top_y := _grid_top() + float(lay.height) + SECTION_GAP
-	var cy := top_y + (PAINT_ROW_H - PAINT_SWATCH_SIZE) * 0.5
-	return Rect2(Vector2(PAD, cy), Vector2(PAINT_TOGGLE_W, PAINT_SWATCH_SIZE))
-
-
-## Rectangles for the 12 paint swatches followed by the Reset pill button (index 12).
-func paint_swatch_rects() -> Array[Rect2]:
-	var lay := _layout()
-	var top_y := _grid_top() + float(lay.height) + SECTION_GAP
-	var cy := top_y + (PAINT_ROW_H - PAINT_SWATCH_SIZE) * 0.5
-	var x := PAD + PAINT_TOGGLE_W + PAINT_GAP
-	var out: Array[Rect2] = []
-	for _i in ModelLoader.PAINT_PALETTE.size():
-		out.append(Rect2(Vector2(x, cy), Vector2(PAINT_SWATCH_SIZE, PAINT_SWATCH_SIZE)))
-		x += PAINT_SWATCH_SIZE + PAINT_GAP
-	out.append(Rect2(Vector2(x + UiSpace.TIGHT, cy), Vector2(PAINT_RESET_W, PAINT_SWATCH_SIZE)))
+## The card's bottom row: {key, verb} of what works in this state. An unbound action is left out.
+func hints() -> Array[Dictionary]:
+	var wanted := {}  # verb -> keys
+	match player.build_state:
+		Player.BuildState.PLACING:
+			wanted["place"] = _bound_name("use")
+			if Buildings.is_rotatable(player.placing_id) and Buildings.upgrade_from(player.placing_id) == "":
+				wanted["rotate"] = _bound_name("rotate")
+			wanted["remove"] = _bound_name("demolish")
+			wanted["back"] = _bound_name("cancel")
+		Player.BuildState.PAINTING:
+			wanted = {"paint": _bound_name("use"), "undo": _bound_name("undo"), "close": _bound_name("cancel")}
+		_:
+			wanted = {"group": ("%s %s" % [_bound_name("prev"), _bound_name("next")]).strip_edges(),
+				"pick": _bound_name("use"), "close": _bound_name("cancel")}
+	var out: Array[Dictionary] = []
+	for verb: String in wanted:
+		if wanted[verb] != "":
+			out.append({"key": wanted[verb], "verb": verb})
 	return out
 
 
-## Returns swatch index 0..11, 12 for Reset, or -1 if collapsed or `pos` is outside the paint strip.
-func paint_swatch_at(pos: Vector2) -> int:
-	if not is_paint_expanded():
-		return -1
-	var rects := paint_swatch_rects()
-	for i in rects.size():
-		if rects[i].has_point(pos):
-			return i
-	return -1
+## The hints split into rows that fit `width`, each {key, verb, key_w, verb_w, w}. A second player's
+## longer key names ("PageUp PageDown") need two rows.
+func hint_rows(width: float) -> Array[Array]:
+	var font := ThemeDB.fallback_font
+	var rows: Array[Array] = []
+	var x := INF
+	for hint in hints():
+		var key_w := font.get_string_size(hint.key, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL).x + 2.0 * UiSpace.S
+		var verb_w := font.get_string_size(hint.verb, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT).x
+		var w := key_w + UiSpace.TIGHT + verb_w
+		if x + w > width:
+			rows.append([])
+			x = 0.0
+		rows[-1].append({"key": hint.key, "verb": hint.verb, "key_w": key_w, "verb_w": verb_w, "w": w})
+		x += w + UiSpace.M
+	return rows
 
 
 # --- Drawing ---------------------------------------------------------------
 
-func _glass(radius: int, bg: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(radius)
-	sb.border_color = border
-	sb.set_border_width_all(1)
-	sb.anti_aliasing = true
-	return sb
-
-
 func _draw() -> void:
 	if player == null:
 		return
-	var accent := player.accent_color
-	var font := ThemeDB.fallback_font
-	draw_style_box(_glass(12, Color(0.04, 0.07, 0.10, 0.90), accent * Color(1, 1, 1, 0.45)), Rect2(Vector2.ZERO, size))
 	var lay := _layout()
-	var open := open_entries()
-	var g_indices: Array[int] = lay.global_indices
-	if open.is_empty():
-		draw_string(font, Vector2(PAD, _grid_top() + 30.0), "Nothing to build yet", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TITLE, COL_DIM)
-	_draw_info(focused_id(), accent)
+	_draw_panel(Rect2(Vector2.ZERO, size))
 	for t: Dictionary in lay.tabs:
-		var tr: Rect2 = t.rect
-		var active: bool = String(t.group) == String(lay.group)
-		if active:
-			var sb := _glass(7, Color(accent.r, accent.g, accent.b, 0.22), accent * Color(1, 1, 1, 0.72))
-			draw_style_box(sb, tr)
-			draw_line(Vector2(tr.position.x + 8.0, tr.end.y - 1.0), Vector2(tr.end.x - 8.0, tr.end.y - 1.0), accent, 2.0)
-		draw_string(font, tr.position + Vector2(0.0, TAB_H * 0.5 + FONT_TAB * 0.35), String(t.text),
-			HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, FONT_TAB, COL_TEXT if active else Color(COL_DIM, 0.78))
-	for i in open.size():
-		_draw_card(open[i], lay.rects[i], g_indices[i] == focus, accent, i)
-	_draw_paint_bar(lay, accent)
+		_draw_tab(String(t.group), t.rect, String(t.group) == open_tab())
+	var x: float = lay.divider
+	draw_line(Vector2(x, PAD + GAP), Vector2(x, size.y - PAD - GAP), Color(1, 1, 1, 0.11), 1.0)
+	var slots: Array[Rect2] = lay.slots
+	if paint_open:
+		_draw_swatches(slots)
+	else:
+		var open := open_entries()
+		for i in open.size():
+			_draw_slot(open[i], slots[i], i)
+	_draw_card()
 
 
-func _draw_paint_bar(lay: Dictionary, accent: Color) -> void:
-	var font := ThemeDB.fallback_font
-	var line_y := _grid_top() + float(lay.height) + SECTION_GAP * 0.5
-	draw_line(Vector2(PAD, line_y), Vector2(size.x - PAD, line_y), accent * Color(1, 1, 1, 0.14), 1.0)
-	var expanded := is_paint_expanded()
-	var toggle := paint_toggle_rect()
-	var toggle_bg := Color(accent.r, accent.g, accent.b, 0.20) if expanded else Color(0.10, 0.14, 0.18, 0.55)
-	var toggle_border := accent * Color(1, 1, 1, 0.78) if expanded else Color(1, 1, 1, 0.16)
-	draw_style_box(_glass(5, toggle_bg, toggle_border), toggle)
-	draw_string(font, toggle.position + Vector2(0.0, PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35), "Paint",
-		HORIZONTAL_ALIGNMENT_CENTER, toggle.size.x, FONT_LABEL, COL_TEXT if expanded else COL_DIM)
-	if not expanded:
-		var hint_x := toggle.end.x + UiSpace.M
-		var hint_w := maxf(0.0, size.x - PAD - hint_x)
-		draw_string(font, Vector2(hint_x, toggle.position.y + PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35),
-			_clip_text(_hint_line(), hint_w, FONT_LABEL), HORIZONTAL_ALIGNMENT_RIGHT, hint_w, FONT_LABEL, Color(COL_DIM, 0.68))
-		return
-	var rects := paint_swatch_rects()
-	for i in ModelLoader.PAINT_PALETTE.size():
-		var swatch: Dictionary = ModelLoader.PAINT_PALETTE[i]
-		var col: Color = swatch["color"]
-		var hex := String(swatch["hex"])
-		var active := player.paint_color == hex and player.build_state == Player.BuildState.PAINTING
-		var border := accent if active else Color(1, 1, 1, 0.28)
-		var sb := _glass(5, col, border)
-		if active:
-			sb.set_border_width_all(2)
-		draw_style_box(sb, rects[i])
-	var reset_rect := rects[ModelLoader.PAINT_PALETTE.size()]
-	var reset_active := player.paint_color == "" and player.build_state == Player.BuildState.PAINTING
-	var reset_sb := _glass(5, Color(0.10, 0.14, 0.18, 0.90), accent if reset_active else Color(1, 1, 1, 0.22))
-	if reset_active:
-		reset_sb.set_border_width_all(2)
-	draw_style_box(reset_sb, reset_rect)
-	draw_string(font, reset_rect.position + Vector2(0.0, PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35), "Reset",
-		HORIZONTAL_ALIGNMENT_CENTER, reset_rect.size.x, FONT_LABEL, COL_TEXT if reset_active else COL_DIM)
+func _draw_panel(r: Rect2) -> void:
+	MenuTheme.draw_gradient_box(self, r, RADIUS, Color(MenuTheme.INDIGO, 0.94), Color(MenuTheme.DEEP, 0.94))
+	MenuTheme.draw_rounded_outline(self, r, RADIUS, Color(1, 1, 1, 0.07), 1.0)
 
 
-## The info header as rows of text segments, one row per drawn line: name/size/power then the
-## costs, then the description. Each segment is {text, font, color, gap, fit, full_advance}.
-func _header_rows(id: String) -> Array[Array]:
+func _draw_tab(group: String, r: Rect2, active: bool) -> void:
+	var color := MenuTheme.SUN if active else MenuTheme.DIM
+	var at := r.position + Vector2((GROUP - GROUP_ICON) * 0.5, GAP)
+	for line: Array in GROUP_ICONS[group]:
+		draw_polyline(Transform2D(0.0, at) * PackedVector2Array(line), color, 1.9, true)
+	draw_string(ThemeDB.fallback_font, Vector2(r.position.x, r.end.y - UiSpace.S), PAINT_NAME if group == PAINT else String(Buildings.CATEGORY_NAMES[group]),
+		HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FONT_SMALL, color)
+
+
+func _box(bg: Color, ring: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(SLOT_RADIUS)
+	if ring:
+		sb.border_color = MenuTheme.SUN
+		sb.set_border_width_all(2)
+	return sb
+
+
+func _draw_slot(e: Dictionary, r: Rect2, index: int) -> void:
+	var id: String = e.id
+	var selected := index == selected_slot()
+	draw_style_box(_box(Color(MenuTheme.SUN, 0.19) if selected else Color(1, 1, 1, 0.05), selected), r)
+	var ok: bool = e.affordable
+	var icon := r.grow(-r.size.x * (1.0 - ICON_SHARE) * 0.5)
+	var fade := Color(1, 1, 1, 1.0 if ok else SHORT_ALPHA)
+	if icons != null:
+		draw_texture_rect(icons.icon_for(id) if ok else icons.gray_icon_for(id), icon, false, fade)
+	else:
+		draw_style_box(_box(Buildings.def(id).color * fade, false), icon)
+	if index < MAX_HOTKEYS:
+		var at := r.position + Vector2(5.0, 14.0)
+		draw_string_outline(ThemeDB.fallback_font, at, str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, 4, Color(0, 0, 0, 0.8))
+		draw_string(ThemeDB.fallback_font, at, str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, MenuTheme.TEXT if selected else MenuTheme.DIM)
+	if Buildings.upgrade_from(id) != "":
+		var tip := Vector2(r.end.x - 10.0, r.position.y + 6.0)
+		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(5, 7), tip + Vector2(-5, 7)]), MenuTheme.TEAL)
+
+
+func _draw_swatches(slots: Array[Rect2]) -> void:
+	for i in slots.size():
+		var is_reset := i == ModelLoader.PAINT_PALETTE.size()
+		var color: Color = Color(1, 1, 1, 0.08) if is_reset else ModelLoader.PAINT_PALETTE[i]["color"]
+		draw_style_box(_box(color, i == paint_focus), slots[i])
+		if is_reset:
+			draw_string(ThemeDB.fallback_font, Vector2(slots[i].position.x, slots[i].get_center().y + FONT_TEXT * 0.35), "Reset",
+				HORIZONTAL_ALIGNMENT_CENTER, slots[i].size.x, FONT_TEXT, MenuTheme.TEXT)
+
+
+## The cost lines split into rows that fit `width`, each {line, w}.
+func _cost_rows(costs: Array[Dictionary], width: float) -> Array[Array]:
 	var rows: Array[Array] = []
-	if id == "":
-		return rows
-	var d := Buildings.def(id)
-	var size_cells := Buildings.size_of(id, 0)
-	var power := Buildings.power_of(id)
-	var power_text := "" if power == 0.0 else ("   makes %d power" % roundi(power) if power > 0.0 else "   uses %d power" % roundi(-power))
-	var head := "%s   %dx%d%s" % [d.name, size_cells.x, size_cells.y, power_text]
-	var first_row: Array = [{"text": head, "font": FONT_TITLE, "color": COL_TEXT, "gap": float(UiSpace.M), "fit": false, "full_advance": true}]
-	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.count_sources()):
+	var x := INF
+	for line in costs:
 		var text := "%d/%d %s" % [line.have, line.need, line.name]
-		first_row.append({"text": text, "font": FONT_INFO, "color": COL_TEXT if line.ok else COL_SHORT, "gap": float(UiSpace.S), "fit": false, "full_advance": false})
-	rows.append(first_row)
-	var info := Buildings.info_of(id)
-	if info != "":
-		rows.append([{"text": info, "font": FONT_INFO, "color": COL_DIM, "gap": 0.0, "fit": true, "full_advance": false}])
+		var w := COST_H + GAP + ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT).x
+		if x + w > width:
+			rows.append([])
+			x = 0.0
+		rows[-1].append({"line": line, "w": w})
+		x += w + UiSpace.M
 	return rows
 
 
-## The info strip: draws exactly the rows `_header_rows` returns, INFO_LINE_H apart.
-func _draw_info(id: String, accent: Color) -> void:
+func _draw_card() -> void:
+	var r := card_rect()
+	_draw_panel(r)
+	var tip := clampf(_pointer_x(), r.position.x + RADIUS + POINTER, r.end.x - RADIUS - POINTER)
+	draw_colored_polygon(PackedVector2Array([Vector2(tip - POINTER, r.end.y - 0.5), Vector2(tip + POINTER, r.end.y - 0.5), Vector2(tip, r.end.y + POINTER)]),
+		Color(MenuTheme.DEEP, 0.94))
 	var font := ThemeDB.fallback_font
-	var inner := size.x - 2.0 * PAD
-	var max_x := size.x - PAD
-	var rows := _header_rows(id)
-	for r in rows.size():
-		var y := PAD + 14.0 + INFO_LINE_H * float(r)
-		var x := PAD
-		for seg: Dictionary in rows[r]:
-			var rem := max_x - x
-			if rem < 20.0:
-				break
-			var text := String(seg.text)
-			var fs := _fit_font(text, inner, int(seg.font)) if seg.fit else int(seg.font)
-			var drawn := _clip_text(text, rem, fs)
-			draw_string(font, Vector2(x, y), drawn, HORIZONTAL_ALIGNMENT_LEFT, rem, fs, seg.color)
-			var advance_text := text if seg.full_advance else drawn
-			x += font.get_string_size(advance_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + float(seg.gap)
-	draw_line(Vector2(PAD, PAD + INFO_H + 1.0), Vector2(size.x - PAD, PAD + INFO_H + 1.0), accent * Color(1, 1, 1, 0.18), 1.0)
+	var card := card_info()
+	var inner := r.size.x - 2.0 * CARD_PAD.x
+	var at := r.position + CARD_PAD
+	draw_string(MenuTheme.font(0, 0.5), at + Vector2(0, FONT_NAME), card.name, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_NAME, Color.WHITE)
+	_draw_facts(card, Vector2(at.x + inner, at.y))
+	at.y += NAME_H
+	var rows := _cost_rows(card.costs, inner)
+	for i in rows.size():
+		at.y += ROW_GAP if i == 0 else GAP
+		_draw_cost_row(rows[i], at)
+		at.y += COST_H
+	if card.info != "":
+		at.y += ROW_GAP
+		draw_multiline_string(font, at + Vector2(0, font.get_ascent(FONT_TEXT)), card.info, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_TEXT, -1, Color(MenuTheme.TEXT, 0.8))
+		at.y += _info_size(card.info, inner).y
+	at.y += ROW_GAP
+	for row: Array in hint_rows(inner):
+		_draw_hint_row(row, at)
+		at.y += KEY_H + GAP
 
 
-## The text cut with an ellipsis until it fits `width` at font size `fs`.
-func _clip_text(text: String, width: float, fs: int) -> String:
+func _draw_hint_row(row: Array, at: Vector2) -> void:
 	var font := ThemeDB.fallback_font
-	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
-		return text
-	var cut := text
-	while cut.length() > 1:
-		cut = cut.left(cut.length() - 1)
-		if font.get_string_size(cut.strip_edges() + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
-			break
-	return cut.strip_edges() + "..."
+	for hint: Dictionary in row:
+		var key_w: float = hint.key_w
+		var cap := _box(Color(1, 1, 1, 0.1), false)
+		cap.set_corner_radius_all(5)
+		draw_style_box(cap, Rect2(at, Vector2(key_w, KEY_H)))
+		var line_y := at.y + KEY_H * 0.5 + FONT_SMALL * 0.38
+		draw_string(font, Vector2(at.x, line_y), hint.key, HORIZONTAL_ALIGNMENT_CENTER, key_w, FONT_SMALL, MenuTheme.TEXT)
+		at.x += key_w + UiSpace.TIGHT
+		draw_string(font, Vector2(at.x, line_y), hint.verb, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT, MenuTheme.DIM)
+		at.x += float(hint.verb_w) + UiSpace.M
 
 
-func _fit_font(text: String, width: float, start: int) -> int:
+## Footprint and power, right-aligned to `corner` on the name's row.
+func _draw_facts(card: Dictionary, corner: Vector2) -> void:
 	var font := ThemeDB.fallback_font
-	var fs := start
-	while fs > FONT_MIN and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
-		fs -= 1
-	return fs
-
-
-func _draw_card(e: Dictionary, r: Rect2, focused: bool, accent: Color, index: int) -> void:
-	var font := ThemeDB.fallback_font
-	var id: String = e.id
-	var ok: bool = e.affordable
-	var fade := Color(1, 1, 1, 1.0 if ok else SHORT_ALPHA)
-	var border := accent if focused else (Color(1, 1, 1, 0.08) if ok else Color(1, 1, 1, 0.04))
-	var bg := Color(0.14, 0.21, 0.27, 0.98) if focused else (Color(0.07, 0.10, 0.14, 0.68) if ok else Color(0.05, 0.08, 0.11, 0.48))
-	var sb := _glass(9, bg, border)
-	if focused:
-		sb.set_border_width_all(2)
-	draw_style_box(sb, r)
-	_draw_icon(id, Rect2(r.position + Vector2((r.size.x - ICON) / 2.0, 4.0), Vector2.ONE * ICON), fade, ok)
-	if index < MAX_HOTKEYS:
-		draw_string(font, r.position + Vector2(5.0, 13.0), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_LABEL, COL_DIM)
-	var name_text: String = Buildings.def(id).name
-	var name_fs := _fit_font(name_text, r.size.x - UiSpace.TIGHT * 2, FONT_NAME)
-	name_text = _clip_text(name_text, r.size.x - UiSpace.TIGHT * 2, name_fs)
-	draw_string(font, r.position + Vector2(0.0, 4.0 + ICON + 13.0), name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, name_fs, COL_TEXT if ok else COL_GRAYED)
-	var status_y := r.position.y + r.size.y - 7.0
-	if ok and Buildings.upgrade_from(id) != "":
-		draw_string(font, Vector2(r.position.x, status_y), "Upgrade", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FONT_LABEL, COL_TEXT)
+	var line_y := corner.y + FONT_NAME - 1.0
+	var x := corner.x
+	var power: int = card.power
+	if power != 0:
+		var color := MenuTheme.TEAL if power > 0 else MenuTheme.SUN
+		var text := "%s%d" % ["+" if power > 0 else "-", absi(power)]
+		x -= font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT).x
+		draw_string(font, Vector2(x, line_y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT, color)
+		x -= BOLT_SIZE
+		var bolt := PackedVector2Array(BOLT)
+		draw_colored_polygon(Transform2D(0.0, Vector2.ONE * BOLT_SIZE / 24.0, 0.0, Vector2(x, corner.y + UiSpace.TIGHT)) * bolt, color)
+		x -= UiSpace.S
+	var cells: Vector2i = card.cells
+	if cells == Vector2i.ZERO:
 		return
-	if ok:
-		return
-	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.count_sources()):
-		if not line.ok:  # only the first missing item
-			var text := "need %d %s" % [line.need - line.have, line.name]
-			var fs := _fit_font(text, r.size.x - UiSpace.TIGHT * 2, FONT_LABEL)
-			draw_string(font, Vector2(r.position.x + UiSpace.TIGHT, status_y), _clip_text(text, r.size.x - UiSpace.TIGHT * 2, fs), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - UiSpace.TIGHT * 2, fs, COL_SHORT)
-			break
+	var label := "%dx%d" % [cells.x, cells.y]
+	x -= font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT).x
+	draw_string(font, Vector2(x, line_y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT, MenuTheme.DIM)
+	x -= cells.x * FOOT_CELL + UiSpace.TIGHT
+	var top := corner.y + (NAME_H - cells.y * FOOT_CELL) * 0.5
+	for cy in cells.y:
+		for cx in cells.x:
+			draw_rect(Rect2(x + cx * FOOT_CELL, top + cy * FOOT_CELL, FOOT_CELL - 1.5, FOOT_CELL - 1.5), MenuTheme.DIM)
 
 
-## The building's picture: its rendered model, or a colour swatch while that is not ready.
-func _draw_icon(id: String, r: Rect2, fade: Color, ok: bool) -> void:
-	if icons != null:
-		draw_texture_rect(icons.icon_for(id) if ok else icons.gray_icon_for(id), r, false, fade)
-		return
-	var sb := _glass(10, Buildings.def(id).color * fade, Buildings.def(id).color.lightened(0.3) * fade)
-	draw_style_box(sb, r)
+func _draw_cost_row(row: Array, at: Vector2) -> void:
+	var font := ThemeDB.fallback_font
+	var x := at.x
+	var y := at.y + COST_H * 0.5 + FONT_TEXT * 0.35
+	for part: Dictionary in row:
+		var line: Dictionary = part.line
+		var tx := x + COST_H + GAP
+		if icons != null:
+			draw_texture_rect(icons.icon_for(line.item), Rect2(Vector2(x, at.y), Vector2.ONE * COST_H), false)
+		for piece: Array in [[str(line.have), MenuTheme.TEXT], ["/%d" % line.need, MenuTheme.DIM], [" %s" % line.name, MenuTheme.TEXT]]:
+			draw_string(font, Vector2(tx, y), piece[0], HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT, piece[1] if line.ok else MenuTheme.CORAL)
+			tx += font.get_string_size(piece[0], HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT).x
+		x += part.w + UiSpace.M

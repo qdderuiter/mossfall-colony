@@ -20,6 +20,8 @@ const FILL_ENERGY := 0.3  # soft light from the opposite side so the shaded face
 const FILL_YAW := 45.0
 const FILL_PITCH := -30.0
 const SATURATION := 0.7  # building icons are toned down a little
+const PAVING := Color(0.56, 0.52, 0.46)  # ROAD_STONE in terrain3d.gdshader
+const PAVING_TILES: Array[Rect2] = [Rect2(-0.5, -0.5, 0.56, 0.46), Rect2(0.1, -0.5, 0.4, 0.46), Rect2(-0.5, 0.0, 0.36, 0.5), Rect2(-0.1, 0.0, 0.6, 0.5)]  # metres
 const CAMERA_DISTANCE := 40.0  # metres back from the model; orthographic, only clipping matters
 
 var _cache := {}  # id -> rendered Texture2D
@@ -165,12 +167,45 @@ func _in_rounded_square(x: int, y: int) -> bool:
 
 func _start(id: String) -> void:
 	var path: String = Buildings.def(id).get("model", "")
-	if path == "":
+	var model := ModelLoader.instance(path) if path != "" else _stand_in(id)
+	if model == null:
 		return
-	var model := ModelLoader.instance(path)
 	if Buildings.def(id).has("tint"):
 		BuildingView.tint_model(model, Buildings.def(id).tint)
 	_jobs.append({"id": id, "viewport": open_studio(model, SATURATION), "frames": 0})
+
+
+## The code-built look of a building without a model file, as BuildingView shows it in the world, or null.
+static func _stand_in(id: String) -> Node3D:
+	if id == Roads.ID:
+		return _paving()
+	if id == "wind_turbine":
+		return BuildingView.make_turbine()
+	var script: String = Buildings.def(id).get("script", "")
+	if script == "":
+		return null
+	var building: Building = (load(script) as GDScript).new()
+	building.id = id
+	var model := building.stopgap_model()
+	building.free()
+	return model
+
+
+## A few flat stones: a road is drawn in the terrain shader and has no mesh.
+static func _paving() -> Node3D:
+	var root := Node3D.new()
+	for i in PAVING_TILES.size():
+		var tile := PAVING_TILES[i]
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(tile.size.x, 0.1, tile.size.y)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = PAVING.lightened(0.08 * (i % 2))
+		mesh.material = mat
+		var stone := MeshInstance3D.new()
+		stone.mesh = mesh
+		stone.position = Vector3(tile.get_center().x, 0.05, tile.get_center().y)
+		root.add_child(stone)
+	return root
 
 
 ## A transparent viewport, added as a child, that renders `model` lit and framed as an icon.

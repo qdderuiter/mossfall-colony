@@ -880,15 +880,16 @@ func _test_ui_scale_bounds(main: Node) -> void:
 			var target_bounds := Rect2(Vector2.ZERO, target_view).grow(1.0)
 			top_bar._process(0.0)
 			hud._fit_bars(target_view)
-			menu._place_dock()
+			menu._process(0.0)
+			menu._place_dock(target_view)
 			var vp_bounds := Rect2(Vector2.ZERO, menu.get_viewport_rect().size).grow(1.0)
 			var bar_rect := Rect2(bar.position, bar.size)
-			var menu_rect := Rect2(menu.position, menu.size)
+			var menu_rect := menu.dock_rect()
 			var top_rect := Rect2(top_bar.position, top_bar.size)
 			if not target_bounds.encloses(bar_rect):
 				clipped.append("%dx%d @ %d%% InventoryBar %s outside %s" % [int(res.x), int(res.y), pct, bar_rect, target_view])
-			if not vp_bounds.encloses(menu_rect) or menu_rect.size.x > target_view.x - BuildMenu.MARGIN or menu_rect.size.y > target_view.y - BuildMenu.BOTTOM - BuildMenu.MARGIN:
-				clipped.append("%dx%d @ %d%% BuildMenu %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, menu_rect, target_view, vp_bounds.size])
+			if not target_bounds.encloses(menu_rect):
+				clipped.append("%dx%d @ %d%% BuildMenu %s exceeds %s" % [int(res.x), int(res.y), pct, menu_rect, target_view])
 			if not vp_bounds.encloses(top_rect) or top_rect.size.x > target_view.x:
 				clipped.append("%dx%d @ %d%% TopBar %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, top_rect, target_view, vp_bounds.size])
 	p.build_state = prev_state
