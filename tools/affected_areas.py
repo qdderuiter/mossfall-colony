@@ -221,6 +221,8 @@ AREAS_BY_PATH = {
     "scripts/world/vents.gd": "building geothermal power save scenery script_errors world_reuse",
     "scripts/world/weather_fx.gd": "meteor net_session rain_fog settlers sky_drops spire world_events",
     "scripts/world/world_light.gd": "building grades graphics_presets sky weather",
+    # The capture tool, whose colony layout these tests place.
+    "tests/screenshot.gd": "palms scenery",
     # Documents that a test reads.
     "README.md": "gamepad",
     "docs/art-direction/intro-cinematic.md": "audio",

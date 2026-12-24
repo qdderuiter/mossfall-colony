@@ -31,8 +31,8 @@ class AffectedAreasTests(unittest.TestCase):
 
     def test_areas_that_read_a_whole_folder_join_its_mapped_files(self):
         for pattern in AREAS_BY_PATH:
-            if pattern.endswith(".md"):
-                continue  # a document takes no folder areas
+            if not pattern.startswith("scripts/"):
+                continue  # only scripts take folder areas
             areas = pick([pattern.replace("*", "x")]).split(",")
             with self.subTest(pattern):
                 self.assertIn("game_version", areas)
@@ -49,6 +49,12 @@ class AffectedAreasTests(unittest.TestCase):
 
     def test_test_file_runs_its_area(self):
         self.assertEqual(pick(["tests/features/test_trade.gd"]), "trade")
+
+    def test_capture_tool_runs_the_areas_that_load_it(self):
+        loads = [file for file in ROOT.glob("tests/*/test_*.gd")
+                 if "res://tests/screenshot.gd" in file.read_text(encoding="utf-8")]
+        areas = sorted(file.stem.removeprefix("test_") for file in loads)
+        self.assertEqual(pick(["tests/screenshot.gd"]), ",".join(areas))
 
     def test_inherited_test_file_runs_the_areas_that_extend_it(self):
         areas = pick(["tests/features/test_requests.gd"]).split(",")
