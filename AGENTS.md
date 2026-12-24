@@ -3,6 +3,7 @@
 - Simulation runs in a hidden 2D `Logic` layer; visuals render in 3D. Keep pixel-to-metre conversion in `scripts/world/space.gd`.
 - GDScript (Godot 4.8): use explicit types for values read from untyped Dictionaries (`:=` cannot infer them). Use typed vars, params, returns, and signals.
 - Keep sprite-sheet layout changes synced across `Items`, `World`, `ColonistSprite`, `hud.gd`, and sheet-size tests.
+- A new feature gets its own folder, `scripts/features/<name>/`, with one line in `tools/affected_areas.py`. An existing feature moves only when it gets major work anyway.
 - Run `python tools/lint_repo.py` for style, `.uid`/`.import`, header, and doc hygiene checks.
 - Never push to `main`. One worktree and one `<type>/<slug>` branch per ticket, Conventional Commit titles, squash auto-merge.
 - Every PR, with or without a ticket, merges by auto-merge once it is done and reviewed. Don't ask the owner first, and don't merge one that isn't ([Review and merge](COLLABORATION.md#review-and-merge)).
