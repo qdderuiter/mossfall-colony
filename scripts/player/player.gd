@@ -2147,7 +2147,7 @@ func undo_last() -> bool:
 		message.emit("Undid paint on %s%s" % [name, " x%d" % count if count > 1 else ""])
 	else:
 		var e: Dictionary = entries[0]
-		var err := world.placement_error(e.id, e.anchor, e.rot, true)
+		var err := world.placement_error(e.id, e.anchor, e.rot)
 		if err == "":
 			err = _reclaim(e.money)
 		if err != "":

@@ -150,15 +150,16 @@ func _check_quiet_look(main: Node, hub: Building) -> void:
 	world.remove_building(corner + Vector2i.DOWN)
 
 
-## #608's reach rule: a panel goes beside a powered cable, not beside one without a source. Poles 6 apart link alone.
+## A panel beside the run is on its network, and off it once the run is cut from the pole. Poles 6 apart link alone.
 func _check_reach(world: World, pole: Building, hub: Building) -> void:
-	var beside := pole.cell + Vector2i(5, 1)  # 5 cells from the pole, touching the cable
-	var powered := world.placement_error("solar", beside)
+	var panel := world.place_building("solar", pole.cell + Vector2i(5, 1))  # 5 cells from the pole, touching the cable
+	var powered := world.power.net_of(panel) == world.power.net_of(pole)
 	for i in Buildings.POLE_REACH:  # the pole also reaches over a smaller gap
 		world.remove_building(pole.cell + Vector2i(i + 1, 0))
-	var dead := world.placement_error("solar", beside)
+	var dead := not world.power.is_linked(panel)
 	for i in Buildings.POLE_REACH:
 		world.place_building(Buildings.CABLE, pole.cell + Vector2i(i + 1, 0))
+	world.remove_building(panel.cell)
 	var second := world.place_building("power_pole", pole.cell + Vector2i(Buildings.POLE_LINK, -2))
 	var pairs := CableView.wire_pairs(world)
 	var auto := pairs.has([pole, second]) and world.power.net_of(second) == world.power.net_of(pole)
@@ -166,8 +167,8 @@ func _check_reach(world: World, pole: Building, hub: Building) -> void:
 	var far := world.place_building("power_pole", pole.cell + Vector2i(Buildings.POLE_LINK + 1, -2))
 	var too_far := CableView.wire_pairs(world).has([pole, far])
 	world.remove_building(far.cell)
-	check(powered == "" and dead == PowerGrid.NO_POWER_HINT and auto and not too_far and world.power.is_linked(hub),
-		"a solar panel goes beside a powered cable but not a dead one, and poles link by themselves at 6 cells, not 7")
+	check(powered and dead and auto and not too_far and world.power.is_linked(hub),
+		"a panel on the run is powered until the run is cut, and poles link by themselves at 6 cells, not 7")
 
 
 ## The wires and posts follow the network, also after a save and in the snapshot a co-op client joins with.
