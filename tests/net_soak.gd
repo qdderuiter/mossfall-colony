@@ -334,7 +334,7 @@ func _soak() -> void:
 	_probe = Probe.new()
 	_probe.soak = self
 	session.add_child(_probe)
-	multiplayer.peer_disconnected.connect(func(id: int) -> void: _probe.ready_peers.erase(id))
+	multiplayer.peer_disconnected.connect(_note_left)
 	GameClock.set_speed_index(1)
 	var bot := Bot.new(main, main.coop.player(1), 1)
 	var tick := bot.tick
@@ -367,6 +367,7 @@ func _soak() -> void:
 	bot.chores = [_host_build, _host_demolish, _host_upgrade, _host_drop, _host_pause]
 	await _play_marks(main, bot, minutes, rtt, loss)
 	get_tree().physics_frame.disconnect(tick)
+	_probe.finished = true  # clients that leave from now on were told to
 	for peer: int in _probe.ready_peers:  # not a broadcast: ENet still lists the killed client for a while
 		_probe.finish.rpc_id(peer)
 	await _until(func() -> bool: return _clients.all(func(c: Client) -> bool: return not OS.is_process_running(c.pid)))
@@ -584,7 +585,20 @@ func _note_links() -> void:
 	for peer: int in multiplayer.get_peers():
 		var link := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(peer)
 		_throttle = mini(_throttle, int(link.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE)))
-		_heard_ms[peer] = NetSession.of(get_tree()).presence._heard.get(peer, Time.get_ticks_msec())
+		var heard: Dictionary = NetSession.of(get_tree()).presence._heard
+		if heard.has(peer):
+			_heard_ms[peer] = heard[peer]
+
+
+## A client the harness did not cut off is gone. A heartbeat some 8 s old means the host let go of a quiet client, a
+## recent one that the client left first.
+func _note_left(peer: int) -> void:
+	if not _probe.ready_peers.has(peer):
+		return
+	if not _probe.finished:
+		print("  client %d left %.0f s in, its last heartbeat %d ms ago" % [_probe.ready_peers[peer], GameClock.elapsed,
+			Time.get_ticks_msec() - int(_heard_ms.get(peer, 0))])
+	_probe.ready_peers.erase(peer)
 
 
 ## False once a client that was not dropped on purpose has left or its process has ended.
@@ -651,10 +665,6 @@ func _report(bot: Bot, meteors: int, states: int, round_trips: Array[float], fps
 	print("  host bot: %s; %d meteors; the mirrored state differed between marks %d times; host %.0f frames a second"
 		% [bot.done, meteors, states, fps])
 	print("  lowest ENet packet throttle on the host: %d of %d" % [_throttle, ENetPacketPeer.PACKET_THROTTLE_SCALE])
-	for client in _clients:
-		if not multiplayer.get_peers().has(client.peer):
-			print("  client %d left; its last heartbeat came %d ms before the play ended"
-				% [client.number, Time.get_ticks_msec() - int(_heard_ms.get(client.peer, 0))])
 	if not round_trips.is_empty():
 		print("  round trip on the clients: %.0f to %.0f ms" % [round_trips.front(), round_trips.back()])
 
@@ -836,6 +846,9 @@ func _play_client() -> void:
 	_probe.joined.rpc_id(1, number)
 	var throttle := ENetPacketPeer.PACKET_THROTTLE_SCALE
 	var silent_ms := 0
+	var quietest_ms := 0  # the longest wait for a heartbeat of the host
+	var slowest_ms := 0  # and the longest frame of this game
+	var frame_ms := Time.get_ticks_msec()
 	var is_timing: bool = _args.get("timing", "0") == "1"
 	while not _probe.finished and ended.is_empty():
 		if _probe.is_playing and bot.chores.is_empty():
@@ -844,12 +857,15 @@ func _play_client() -> void:
 		var link := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(1)
 		throttle = mini(throttle, int(link.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE)))
 		silent_ms = Time.get_ticks_msec() - session.presence._host_heard_ms
+		quietest_ms = maxi(quietest_ms, silent_ms)
+		slowest_ms = maxi(slowest_ms, Time.get_ticks_msec() - frame_ms)
+		frame_ms = Time.get_ticks_msec()
 		await get_tree().process_frame
 	print("client bot: ", bot.done)
 	print("client was told: ", told)
 	if not ended.is_empty():
 		print("Disconnected: %s (host silent %d ms)" % [ended[0], silent_ms])
-	print("lowest ENet packet throttle: ", throttle)
+	print("lowest ENet packet throttle %d, longest wait for a heartbeat %d ms, longest frame %d ms" % [throttle, quietest_ms, slowest_ms])
 	get_tree().physics_frame.disconnect(tick)
 	session.close()
 	get_tree().quit()
