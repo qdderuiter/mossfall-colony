@@ -156,7 +156,7 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 - **Luminant Harts:** 2 to 4 two-headed deer live alone in the jungle, far from the crash site. They graze by day and rest at night. Walk up slowly and one turns curious; run at it (within 4 cells) and it gallops off, then walks home. Use it while calm to greet it; if you carry biomass you offer 1, once a day. After 3 offerings it no longer runs from your colony. Trust is saved.
 - **Bulletin board:** the wooden board beside the crash pod posts 3 tasks every morning (easy, medium, stretch), picked from what the colony can do already. Progress counts from the moment a task is posted. Claim rewards at the board; an unclaimed task stays for 2 days (its own day and the next). Claiming on 3 days in a row adds a bonus crystal (again on day 6, 9 and so on). Missing a day only resets the streak.
 - **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
-- **Trade pad:** once the signal is sent, a 4x4 pad (Base group; 4 frames, 6 hull panels, 4 circuits; only one) brings a trade ship every second day from 08:00 to 20:00 with 3 or 4 offers. Use the pad, move with up and down, accept with use. One offer fits faster drones for good.
+- **Trade pad:** once the signal is sent, a 4x4 pad (Base group; 4 frames, 6 hull panels, 4 circuits; only one) brings a trade ship every second day from 08:00 to 20:00 with 3 or 4 offers and one thing found nowhere else: a prism crystal (amber and azure in one), an orbital chart (click it in your bag to put the nearest unopened site on the map) or a recall flare (click it to return to the crash pod). Use the pad, move with up and down, accept with use. One offer fits faster drones for good.
 - **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
 
 The colonist, ores and trees are rendered in Blender; terrain and buildings are still placeholder, painted in code.
@@ -290,9 +290,9 @@ The version lives in the `VERSION` file and shows small on the main menu and the
 | `0.1.0` | The playable MVP (end to end) |
 | `1.0.0` | Old saves are guaranteed to load. Until then a breaking save change bumps `SaveSystem.FORMAT` |
 
-Cut a playtest build (owner only, after the owner says it is ready): run `powershell -NoProfile -File tools/release.ps1`. It waits for open PRs (drafts and the changelog PR aside; `-NoWait` skips this) and does the steps below.
+Cut a playtest build (owner only, after the owner says it is ready): double-click `release.cmd` in the repo root, or run `powershell -NoProfile -File tools/release.ps1`. It waits for open PRs (drafts and the changelog PR aside; `-NoWait` skips this) and for the tests on `main` to pass, then does the steps below.
 
-1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next `0.0.x` and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
+1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next version (a feat raises the minor number, a fix the patch number) and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
 2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop and macOS presets with Godot 4.8 and attaches `mossfall-colony-vX.Y.Z-windows.zip` plus `-macos-apple-silicon.zip` and `-macos-intel.zip`. The Mac app is not signed by Apple: on first start, allow it under System Settings, Privacy & Security.
 
 `CHANGELOG.md` is written only by `changelog.yml`; release-please never touches it.

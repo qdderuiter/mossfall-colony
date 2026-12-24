@@ -135,6 +135,22 @@ func mapped_cells() -> Array[Vector2i]:
 	return out
 
 
+## The unopened site nearest to `from` that no map shows yet, NO_CELL when there is none.
+func nearest_unmapped(from: Vector2i) -> Vector2i:
+	var best := Player.NO_CELL
+	for cell: Vector2i in spots:
+		if can_open(cell) and not _seen.has(cell) \
+				and (best == Player.NO_CELL or from.distance_squared_to(cell) < from.distance_squared_to(best)):
+			best = cell
+	return best
+
+
+## Puts the site at `cell` on the maps.
+func reveal(cell: Vector2i) -> void:
+	_seen[cell] = true
+	changed.emit(cell)
+
+
 ## Opens the site at `cell` once. Returns its kind, or "" when there is nothing to open.
 func open(cell: Vector2i) -> String:
 	if not can_open(cell):

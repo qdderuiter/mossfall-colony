@@ -1,7 +1,7 @@
 # Intro cinematic cue sheet
 
 The intro lasts 20 seconds. The owner cut it down from the 55 seconds of
-[#123](https://github.com/qdderuiter/planet-colony-survivor/issues/123) on 2026-12-23, because most players skip it.
+[#123](https://github.com/qdderuiter/mossfall-colony/issues/123) on 2026-12-23, because most players skip it.
 Times are absolute seconds on `Timeline`, measured from the first black frame.
 
 ## Shots and camera
