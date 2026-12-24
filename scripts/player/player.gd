@@ -356,7 +356,7 @@ func _aim_click_mining() -> Vector2i:
 	if not _mine_click or world == null:
 		return PlayerInput.NO_CELL
 	var here := world.cell_of(global_position)
-	for cell in _clicked_cells():
+	for cell in _click_walk.held_on(world, _clicked_cells(), _input_frame.pointer):
 		var offset := cell - here
 		# The host of a joined player only gets the keys and mines the cell its colonist faces, so skip any other.
 		if world.requests != null and world.cell_of(global_position + _snap_facing(Vector2(offset)) * REACH) != cell:
@@ -373,8 +373,9 @@ func _walk_to_click(click_target: Vector2i) -> void:
 	if not _mine_click or world == null:
 		_click_walk.reset()
 		return
-	_input_frame.direction = _click_walk.steer(
-		world, global_position, _clicked_cells(), _input_frame.direction, click_target != PlayerInput.NO_CELL)
+	var held_on := _click_walk.held_on(world, _clicked_cells(), _input_frame.pointer)
+	_input_frame.direction = _click_walk.steer(world, global_position, held_on, _input_frame.direction,
+		click_target != PlayerInput.NO_CELL, _input_frame.pointer)
 
 
 func _clicked_cells() -> Array[Vector2i]:
@@ -384,7 +385,7 @@ func _clicked_cells() -> Array[Vector2i]:
 		if lift == 0.0:
 			cells.append(_input_frame.cursor_cell)
 		elif cam != null:
-			cells.append(CameraRig.mouse_cell(cam, world, get_viewport().get_mouse_position(), global_position, lift))
+			cells.append(CameraRig.mouse_cell(cam, world, _input_frame.pointer, global_position, lift))
 	return cells
 
 

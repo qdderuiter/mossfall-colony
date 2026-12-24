@@ -5,10 +5,12 @@ extends RefCounted
 
 const RANGE := 48  # cells the route search spreads from the colonist, more than one screen shows
 const ARRIVE_PX := 4.0  # this close to a cell's centre counts as there
+const MOVED_PX := 8.0  # screen pixels the mouse travels before it counts as pointed somewhere else
 const SIDES: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 
 var _goal := PlayerInput.NO_CELL  # the deposit walked to
 var _route: Array[Vector2i] = []  # cells still to walk through
+var _pointer := Vector2.ZERO  # where the mouse was on screen when it picked _goal
 var _keys_took_over := false  # a movement key was pressed: no more walking until the button is let go
 
 
@@ -19,19 +21,32 @@ func reset() -> void:
 	_keys_took_over = false
 
 
+## The cells the button counts as held on. The camera follows the walk, so a mouse held still drifts over other
+## cells: once a walk has a deposit, it stays that one until the mouse itself moves onto another.
+func held_on(world: World, clicked: Array[Vector2i], pointer: Vector2) -> Array[Vector2i]:
+	if _goal == PlayerInput.NO_CELL or _keys_took_over:
+		return clicked
+	if pointer.distance_to(_pointer) > MOVED_PX:
+		for cell in clicked:
+			if _is_target(world, cell):
+				_goal = PlayerInput.NO_CELL  # steer() takes the new one
+				return clicked
+	return [_goal] as Array[Vector2i]
+
+
 ## The direction to walk this tick while the button is held over `clicked` cells, `keys` being what the movement keys
 ## ask for. `in_reach`: the deposit under the cursor is next to the colonist already.
-func steer(world: World, from_px: Vector2, clicked: Array[Vector2i], keys: Vector2, in_reach: bool) -> Vector2:
+func steer(world: World, from_px: Vector2, clicked: Array[Vector2i], keys: Vector2, in_reach: bool, pointer: Vector2) -> Vector2:
 	_keys_took_over = _keys_took_over or keys != Vector2.ZERO
 	if _keys_took_over:
 		return keys
 	if in_reach:
-		_goal = PlayerInput.NO_CELL
 		return Vector2.ZERO
 	for cell in clicked:
 		if _is_target(world, cell):
 			if cell != _goal:
 				_goal = cell
+				_pointer = pointer
 				_route = route(world, world.cell_of(from_px), cell)
 			break
 	if not _is_target(world, _goal):  # mined out, or nothing picked yet

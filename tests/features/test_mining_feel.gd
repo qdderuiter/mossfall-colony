@@ -114,12 +114,12 @@ func _test_hold_to_walk() -> void:
 	_player.velocity = Vector2.ZERO
 	await _hold_on(rocks.second, func() -> bool: return _player.velocity != Vector2.ZERO, false)
 	var walking := _player.velocity != Vector2.ZERO
-	await _frames(rocks.second, true, 1, Vector2.UP)
-	await _frames(rocks.second, true, STOP_FRAMES)
+	await _frames(Vector2.ZERO, true, 1, Vector2.UP)
+	await _frames(Vector2.ZERO, true, STOP_FRAMES)
 	var after_key := _player.velocity
 	_player._mine_click = false
 	await _hold_on(rocks.second, func() -> bool: return _player.velocity != Vector2.ZERO, false)
-	await _frames(rocks.second, false, STOP_FRAMES)
+	await _frames(Vector2.ZERO, false, STOP_FRAMES)
 	check(walking and after_key == Vector2.ZERO and _player.velocity == Vector2.ZERO,
 		"releasing the button or pressing a movement key stops the walk at once")
 	_world.deposit_struck.disconnect(_note_struck)
@@ -146,22 +146,27 @@ func _walk_course() -> Dictionary:
 	return {"first": first, "second": second}
 
 
-## Holds the left button on `cell` until `done` answers true.
+## Puts the mouse over `cell` and holds the left button, the mouse kept still on screen, until `done` answers true.
 func _hold_on(cell: Vector2i, done: Callable, release := true) -> void:
+	_main.camera.snap_to_target()
+	var height := _world.terrain_view.height_at_px(_world.center_of(cell))
+	var pointer: Vector2 = _main.camera.unproject_position(Space.to_3d(_world.center_of(cell), height))
 	_player._mine_click = true
 	for i in MAX_FRAMES:
 		if done.call():
 			break
-		await _frames(cell, true, 1)
+		await _frames(pointer, true, 1)
 	if release:
-		await _frames(cell, true, 1)
+		await _frames(pointer, true, 1)
 
 
-func _frames(cell: Vector2i, held: bool, count: int, keys := Vector2.ZERO) -> void:
+## The camera follows the colonist, so the cell under a still `pointer` changes along the way, as it does in play.
+func _frames(pointer: Vector2, held: bool, count: int, keys := Vector2.ZERO) -> void:
 	for i in count:
 		var frame := PlayerInput.new()
 		frame.mouse_left = held
-		frame.cursor_cell = cell
+		frame.pointer = pointer
+		frame.cursor_cell = CameraRig.mouse_cell(_main.camera, _world, pointer, _player.global_position)
 		frame.direction = keys
 		_player.inject_input(frame)
 		await get_tree().physics_frame
