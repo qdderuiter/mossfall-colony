@@ -136,6 +136,8 @@ func generate(p_seed: int, p_map_size := BASE_GRID, p_richness := 1.0, p_version
 	_ensure_start_resources()
 	_ensure_minimums()
 	_make_zones()
+	if big_water != null:
+		_open_ways()
 	_assign_purity()
 	_pick_rare_veins()
 	return self
@@ -593,6 +595,56 @@ func _ensure_minimums() -> void:
 			tries += 1
 			var pos := Vector2(cells[_rng.randi() % cells.size()]) + Vector2(_rng.randf(), _rng.randf())
 			_grow_cluster(pos, recipe, type, 1.0)
+
+
+## Water leaves narrow necks of land that deposits can close. A type that no walker can reach gets a way cleared to it.
+func _open_ways() -> void:
+	var walk := _walkable_from_start()
+	for type: String in MIN_COUNT:
+		var found: Array[Vector2i] = []
+		for c: Vector2i in deposits:
+			if deposits[c].type == type and _in_reach(c):
+				found.append(c)
+		var beside := func(c: Vector2i) -> bool:
+			return World.NEIGHBOURS.any(func(d: Vector2i) -> bool: return in_bounds(c + d) and walk[(c.y + d.y) * grid + c.x + d.x] == 1)
+		if not found.is_empty() and not found.any(beside):
+			_clear_way(found[0], walk)
+			walk = _walkable_from_start()
+
+
+## 1 for every cell a walker can get to from the crash site around all deposits.
+func _walkable_from_start() -> PackedByteArray:
+	var walk := PackedByteArray()
+	walk.resize(grid * grid)
+	var queue: Array[Vector2i] = [spawn_cell]
+	walk[spawn_cell.y * grid + spawn_cell.x] = 1
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_back()
+		for d: Vector2i in World.NEIGHBOURS:
+			var n := c + d
+			if in_bounds(n) and walk[n.y * grid + n.x] == 0 and is_walkable(n):
+				walk[n.y * grid + n.x] = 1
+				queue.append(n)
+	return walk
+
+
+## Removes the deposits on the shortest way over land from the deposit at `from` to a cell set in `walk`.
+func _clear_way(from: Vector2i, walk: PackedByteArray) -> void:
+	var came := {from: from}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size():
+		var c := queue[head]
+		head += 1
+		if walk[c.y * grid + c.x] == 1:
+			while c != from:
+				deposits.erase(c)
+				c = came[c]
+			return
+		for d: Vector2i in World.NEIGHBOURS:
+			if not came.has(c + d) and not is_water(c + d):
+				came[c + d] = c
+				queue.append(c + d)
 
 
 ## The zone covering a cell as a Dictionary (see `zones`), empty when none.
