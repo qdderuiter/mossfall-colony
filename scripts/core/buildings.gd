@@ -3,7 +3,7 @@ extends Node
 ## Optional fields (read them through the helpers below, never index a missing key):
 ## category (menu group, "" = not in the menu), reveal (item id: the menu lists it once the colony has seen that item), size (Vector2i footprint in cells before rotation),
 ## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id} or {"items": [ids]}),
-## rotatable (bool), drag (bool: holding place and moving lays a row; see is_draggable), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
+## drag (bool: holding place and moving lays a row; see is_draggable), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
 ## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
 ## needs_link (bool: a producer that may only be placed where it joins a power network),
@@ -369,7 +369,6 @@ const DEFS := {
 		"reveal": "frame",
 		"name": "Bench",
 		"cost": {"wood": 4},
-		"rotatable": true,
 		"script": "res://scripts/buildings/decor.gd",
 		"model": "res://assets/models/buildings/bench.glb",
 		"comfort": 1,
@@ -495,7 +494,6 @@ const DEFS := {
 		"script": "res://scripts/buildings/rover.gd",
 		"model": "res://assets/models/vehicles/rover.glb",
 		"size": Vector2i(2, 2),
-		"rotatable": true,
 		"unlock": {"item": "rover_kit"},
 		"color": Color(0.93, 0.52, 0.18),
 		"info": "Use to drive, three times as fast as walking. Load stores items in its trunk, Q takes them out.",
@@ -637,10 +635,9 @@ func is_draggable(id: String) -> bool:
 	return def(id).get("drag", false) and size_of(id, 0) == Vector2i.ONE and items <= DRAG_MAX_COST
 
 
-## Rotation with R is allowed for non-square footprints unless the def says otherwise.
+## Everything with a facing turns with R; cables and roads join their neighbours instead.
 func is_rotatable(id: String) -> bool:
-	var size: Vector2i = def(id).get("size", Vector2i.ONE)
-	return def(id).get("rotatable", size.x != size.y)
+	return id != CABLE and id != Roads.ID
 
 
 ## Cells within which a hub (pole, crash pod) joins another hub, 0 for a building that is not a hub.

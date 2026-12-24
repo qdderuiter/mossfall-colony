@@ -12,7 +12,7 @@ extends Node
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## at=<x>,<y> stands the player on that cell. picked=1 picks every wild plant on screen first.
-## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, ghost_deposit=<type|none>: target deposit or empty ground, rot=<0..3>).
+## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, ghost_deposit=<type|none>: target deposit or empty ground, rot=<0..3>, turns=<n>: press rotate n times).
 ## drill_name=0 and drill_icon=0 turn off the matching DRILL DEPOSIT gameplay setting for the shot (not saved).
 ## reach=<n> (with ghost) puts a power pole far from the crash pod and the ghost n cells east of it. Leave the clock running (no speed=0),
 ## so the cursor follows the player to the faced cell.
@@ -332,6 +332,12 @@ func _ready() -> void:
 		_start_reach_ghost(main, args.ghost, int(args.reach))
 	elif args.has("ghost"):
 		_start_ghost(main, args.ghost)
+	for i in int(args.get("turns", "0")):  # turns=<n> presses the rotate key n times, unlike rot= which sets the turn
+		Input.action_press("p1_rotate")
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		Input.action_release("p1_rotate")
+		await get_tree().physics_frame
 	if args.has("remove"):
 		await _press_remove(main, str(args.remove))
 	if args.get("ghost_short", "0") == "1":  # empties the bag, so the ghost says what is missing

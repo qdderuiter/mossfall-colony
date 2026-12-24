@@ -1473,9 +1473,9 @@ func cycle_placing(step: int) -> void:
 		start_placing(unlocked[posmod(at + step, unlocked.size())])
 
 
-## A quarter turn of the building being placed, if its shape allows it.
+## A quarter turn of the building being placed. An upgrade card has no preview facing: the standing building keeps its own.
 func rotate_placing() -> void:
-	if placing_id != "" and Buildings.is_rotatable(placing_id):
+	if placing_id != "" and Buildings.is_rotatable(placing_id) and Buildings.upgrade_from(placing_id) == "":
 		placing_rot = (placing_rot + 1) % 4
 
 
