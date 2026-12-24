@@ -239,19 +239,26 @@ func _test_pause_banner() -> void:
 	GameClock.set_speed_index(1)
 	await get_tree().process_frame
 	check(not hud.pause_banner.visible and hud.pause_banner_text() == "", "pause banner is hidden during normal play")
+	var shade: ColorRect = hud.pause_backdrop
+	var title := shade.get_node("PauseTitle") as Label
+	check(not shade.visible, "pause backdrop is hidden during normal play")
 
 	GameClock.set_speed_index(0)
 	await get_tree().process_frame
 	check(not GameClock.is_event_paused() and not hud.pause_banner.visible, "pause banner is hidden on manual pause without an event reason")
+	check(title.is_visible_in_tree() and title.text == "Game paused" and shade.color == MenuTheme.PAUSE_SHADE, "a manual pause shows Game paused over the gray backdrop")
+	check(shade.mouse_filter == Control.MOUSE_FILTER_IGNORE and shade.get_index() < hud._bar_canvas.get_index(), "the pause backdrop sits under the HUD and lets the mouse through")
 
 	GameClock.pause_for_event("Storm in 12 h")
 	await get_tree().process_frame
 	check(GameClock.is_event_paused() and hud.pause_banner.visible and hud.pause_banner_text() == "Paused: Storm in 12 h", "pause banner shows Paused: <reason> when paused by an event")
 	check(hud._pause_hint.text.to_lower().contains("space"), "pause banner shows the Space hint")
+	check(title.is_visible_in_tree(), "an event pause shows Game paused too")
 
 	GameSession.menu_open = true
 	await get_tree().process_frame
 	check(not hud.pause_banner.visible, "pause banner is hidden while the pause menu is open")
+	check(not shade.visible, "pause backdrop is hidden while the pause menu is open")
 	GameSession.menu_open = false
 	await get_tree().process_frame
 	check(hud.pause_banner.visible, "pause banner returns when the pause menu closes")
@@ -262,6 +269,7 @@ func _test_pause_banner() -> void:
 	GameClock._unhandled_input(space)
 	await get_tree().process_frame
 	check(GameClock.speed_index == 1 and GameClock.pause_reason == "" and not hud.pause_banner.visible, "Space resumes from an event pause and hides the banner")
+	check(not shade.visible, "resuming hides Game paused and the backdrop")
 
 	var dlg: EventDialog = hud.event_dialog
 	check(dlg.enqueue({"key": "banner_test:1:warn", "title": "Dust storm", "body": "Take cover.", "icon": "!"}, true), "event dialog opens for pause banner check")

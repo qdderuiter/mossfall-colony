@@ -5,6 +5,7 @@ const GOLD := Color(1.0, 0.78, 0.38)
 const TEXT := Color(0.88, 0.95, 1.0)
 const DIM := Color(0.55, 0.68, 0.78)
 const SUN := Color(1.0, 0.72, 0.38)  # amber: focus and main accent
+const PAUSE_SHADE := Color(0.32, 0.34, 0.37, 0.3)  # light gray over the paused world
 const CORAL := Color(1.0, 0.48, 0.42)  # warm second tone, tags
 const TEAL := Color(0.32, 0.86, 0.78)  # cool second accent
 const INDIGO := Color(0.06, 0.07, 0.16)  # panel top and dark fills

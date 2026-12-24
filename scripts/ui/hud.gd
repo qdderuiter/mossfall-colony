@@ -55,6 +55,8 @@ const HUD_GAP := float(UiSpace.S)  # px between stacked top-right HUD controls
 const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the goal chip reaches further down
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
+const PAUSE_TITLE_FONT := 40
+const PAUSE_TITLE_AT := 0.28  # share of the screen height the title sits at
 const FORECAST_ICON_SCALE := 0.8  # the icons are drawn 22 px wide or more, for a slot of TopBar.FORECAST_SLOT_W
 const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
@@ -78,6 +80,7 @@ var _big_time := 0.0
 var _signal_shown := false
 var top_bar: TopBar
 var pause_banner: PanelContainer
+var pause_backdrop: ColorRect  # grays the world, under the rest of the HUD, while the game is paused
 var creative_label: Label
 var _pause_label: Label
 var _pause_hint: Label
@@ -144,6 +147,7 @@ func _ready() -> void:
 	icons.name = "ModelIcons"
 	add_child(icons)
 	icons.request_all()  # rendered a few per frame in the background, ready before the first B
+	_build_pause_backdrop()  # first, so the HUD draws over it
 	_bar_canvas = _add_canvas(_draw_bars)
 	_panel = _add_canvas(_draw_panel)
 	_badge_canvas = _add_canvas(_draw_help_badge)
@@ -269,6 +273,25 @@ func pause_banner_text() -> String:
 	return _pause_label.text
 
 
+func _build_pause_backdrop() -> void:
+	pause_backdrop = ColorRect.new()
+	pause_backdrop.name = "PauseBackdrop"
+	pause_backdrop.visible = false
+	pause_backdrop.color = MenuTheme.PAUSE_SHADE
+	pause_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title := MenuTheme.label("Game paused", PAUSE_TITLE_FONT, MenuTheme.TEXT, 4)
+	title.name = "PauseTitle"
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	title.add_theme_constant_override("outline_size", 8)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	title.anchor_top = PAUSE_TITLE_AT
+	title.anchor_bottom = PAUSE_TITLE_AT
+	pause_backdrop.add_child(title)
+	add_child(pause_backdrop)
+
+
 func _build_pause_banner() -> void:
 	pause_banner = PanelContainer.new()
 	pause_banner.name = "PauseBanner"
@@ -301,6 +324,7 @@ func _build_pause_banner() -> void:
 func _update_pause_banner() -> void:
 	if pause_banner == null:
 		return
+	pause_backdrop.visible = GameClock.is_paused() and not GameSession.menu_open
 	var by_player := GameClock.is_paused() and not GameClock.paused_by.is_empty()
 	var show_banner: bool = (GameClock.is_event_paused() or by_player) and not GameSession.menu_open
 	pause_banner.visible = show_banner
