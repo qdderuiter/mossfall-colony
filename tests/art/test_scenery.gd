@@ -18,6 +18,7 @@ func run() -> bool:
 	await _test_edge_cover()
 	await _test_meadow_and_yard_bounds()
 	await _test_highlands_scatter()
+	await _test_shore_scatter()
 	return true
 
 
@@ -616,3 +617,80 @@ func _test_highlands_scatter() -> void:
 		check(scatter.highland_hash() == h0, "removing the building restores highland scatter exactly")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## #337: reeds, cattails and lily pads along the coast, without touching what can be walked on.
+func _test_shore_scatter() -> void:
+	print("Shore scatter (#337)")
+	for id in ShoreScatter.KIT_IDS:
+		var model := ModelLoader.instance(MeadowScatter.KIT_DIR + id + ".glb")
+		var meshes := ModelLoader.mesh_instances(model)
+		check(meshes.size() == 1 and meshes[0].mesh.get_surface_count() == 1
+			and absf(meshes[0].mesh.get_aabb().position.y) < 0.001, id + " loads as one surface standing on the ground")
+		model.free()
+	var main := await _fresh_run()
+	await get_tree().physics_frame
+	var world: World = main.world
+	var scatter: ShoreScatter = main.shore_scatter
+	var shore: Array[Vector2i] = []
+	var coast: Array[Vector2i] = []  # the shore and the water cells beside it
+	for y in world.gen.grid:
+		for x in world.gen.grid:
+			var cell := Vector2i(x, y)
+			if world.gen.region_at(cell) == WorldGen.Region.SHORE:
+				shore.append(cell)
+				coast.append(cell)
+				for side in ShoreScatter.SIDES:
+					if world.gen.is_water(cell + side):
+						coast.append(cell + side)
+	var items := scatter.items()
+	var clumped := {}  # shore cell -> true
+	var floating := 0
+	var misplaced := 0
+	var blocked := 0
+	for item: Dictionary in items:
+		var origin: Vector3 = item.xform.origin
+		var ground := world.terrain_view.height_at_px(Space.to_2d(origin))
+		var on_water: bool = item.id == ShoreScatter.PADS
+		floating += 1 if origin.y > ground + (ShoreScatter.PAD_LIFT_M if on_water else 0.0) + 0.001 else 0
+		misplaced += 1 if world.gen.is_water(item.cell) != on_water else 0
+		if not on_water:
+			clumped[item.cell] = true
+			blocked += 1 if _is_solid(world, item.cell) or not world.gen.is_walkable(item.cell) else 0
+	check(not shore.is_empty() and clumped.size() >= shore.size() * 0.6,
+		"reeds or cattails stand on %d of %d shore cells (%.0f%%, at least 60%%)" % [clumped.size(), shore.size(), 100.0 * clumped.size() / shore.size()])
+	check(floating == 0 and misplaced == 0, "none of %d plants floats (%d) and only lily pads are on water (%d misplaced)" % [items.size(), floating, misplaced])
+	var with_plants := coast.map(func(c: Vector2i) -> bool: return _is_solid(world, c))
+	scatter.free()
+	await get_tree().physics_frame
+	var without_plants := coast.map(func(c: Vector2i) -> bool: return _is_solid(world, c))
+	scatter = ShoreScatter.new()
+	main.add_child(scatter)
+	scatter.setup(world, world.terrain_view)
+	main.shore_scatter = scatter
+	await get_tree().physics_frame
+	var replanted := coast.map(func(c: Vector2i) -> bool: return _is_solid(world, c))
+	check(blocked == 0 and with_plants == without_plants and replanted == without_plants and true in replanted and false in replanted
+		and scatter.find_children("*", "CollisionObject3D", true, false).is_empty(),
+		"walkable collision on %d coast cells is the same with and without the scatter, and no clump blocks its cell (%d)" % [coast.size(), blocked])
+	check(hash(scatter.items()) == hash(items), "a fresh scatter of the same seed places the same plants")
+	var spot := Vector2i(-1, -1)
+	for c: Vector2i in clumped:
+		if world.placement_error("crate", c) == "":
+			spot = c
+			break
+	var crate := world.place_building("crate", spot)
+	var near := scatter.items().filter(func(item: Dictionary) -> bool:
+		return maxi(absi(item.cell.x - spot.x), absi(item.cell.y - spot.y)) <= ShoreScatter.BUILDING_GAP).size()
+	world.remove_building(spot)
+	check(crate != null and near == 0 and hash(scatter.items()) == hash(items),
+		"a building on the shore clears the plants beside it (%d left) and removing it brings them back" % near)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## True if a physics body covers the middle of `cell`.
+func _is_solid(world: World, cell: Vector2i) -> bool:
+	var query := PhysicsPointQueryParameters2D.new()
+	query.position = world.center_of(cell)
+	return not world.terrain.get_world_2d().direct_space_state.intersect_point(query, 1).is_empty()

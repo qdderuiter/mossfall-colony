@@ -4,7 +4,7 @@ extends Node
 ## calls and memory):
 ##   godot --headless --path . res://tests/perf_report.tscn -- seed=42 [out=/tmp/perf.json] [colony=1]
 ## hart=1 stands the player beside a Luminant Hart; harts=0 removes every animal (for with/without frame times).
-## running=N places N running smelters beside the pod. meadow=1 centres the densest ground-cover batch. far=1 previews the authored LODs in this process only.
+## running=N places N running smelters beside the pod. meadow=1 centres the densest ground-cover batch. at=x,y stands the player on that cell, as in screenshot.gd. shore_plants=0 removes the shore scatter (for with/without frame times). far=1 previews the authored LODs in this process only.
 ## res=1920x1080 (or res=full) applies the preset in that window with V-sync off; without it preset= applies the settings defaults,
 ## fullscreen and V-sync on. base=500 settlers=30 builds a large base of that many buildings and residents (#283).
 ## elapsed=<game seconds> sets the time of day.
@@ -91,6 +91,12 @@ func _ready() -> void:
 		main.fauna_view.queue_free()
 	if args.get("meadow") == "1":
 		batch = _focus_meadow(main)
+	if args.has("at"):
+		var cell := String(args.at).split(",")
+		main.get_node("Logic/Objects/Player1").global_position = main.world.center_of(Vector2i(int(cell[0]), int(cell[1])))
+		main.camera.snap_to_target()
+	if args.get("shore_plants") == "0":
+		main.shore_scatter.free()
 	var stress: bool = args.get("stress") == "1"
 	if stress or args.get("colony") == "1":
 		SCREENSHOT_TOOL.place_colony(main.world, main.get_node("Logic/Objects/Player1"))
