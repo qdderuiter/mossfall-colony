@@ -46,7 +46,7 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Overdrive on the machine you face: 1.5x speed for 2.5x power. It turns itself off when the grid runs short | Shift+Q | Shift+Page Up |
 | Rebind keys: Settings > Controls, click a key, press the new one. A key already in use warns and offers to swap; Reset keys restores all defaults. Both players' keyboard keys can change; gamepad buttons are fixed. Keys in this table are the defaults; in-game hints name your bound keys | mouse | mouse |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
-| Paint buildings: pick one of 12 colour swatches (or Reset) at the bottom of the build dock, click or Space a building (Shift to paint all of that type, U or Ctrl+Z to undo, Esc or right-click to cancel). No cost | Mouse / Space / Shift | same |
+| Paint buildings: pick one of 12 colour swatches (or Reset) in the Paint group of the build bar (the bottom bar while B is open), click or Space a building (Shift to paint all of that type, U or Ctrl+Z to undo, Esc or right-click to cancel). No cost | Mouse / Space / Shift | same |
 | Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | 1 to 5 | none |
 | Game speed: 1x, 2x, 3x (in online co-op only the host) | Ctrl+1 to Ctrl+3 (Cmd on macOS) | none |
 | Copy a layout: hold Shift and drag a box over buildings. Ids, rotations and positions are kept; unique buildings, the crash site and vein extractors are skipped. There is one copy, and it is still there after a restart | Shift+drag (mouse) | none |

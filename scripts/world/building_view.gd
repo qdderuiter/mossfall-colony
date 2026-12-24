@@ -114,7 +114,7 @@ func _make_building_model(b: Building, model: String) -> Node3D:
 	elif model != "":
 		m = ModelLoader.instance(model)
 	elif b.id == "wind_turbine":
-		m = _make_turbine()  # no model yet (#238): a stand-in whose anim_rotor turns with the output
+		m = make_turbine()  # no model yet (#238): a stand-in whose anim_rotor turns with the output
 	else:
 		m = b.stopgap_model()
 	if m == null:
@@ -477,7 +477,7 @@ func _remove_colony_banner() -> void:
 
 ## Stand-in wind turbine: a grey tower with a three-blade rotor on an `anim_rotor` node, so `_collect_effects`
 ## finds it and `spin_speed` turns it like any model.
-func _make_turbine() -> Node3D:
+static func make_turbine() -> Node3D:
 	var root := Node3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = TURBINE_GREY

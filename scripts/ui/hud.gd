@@ -60,6 +60,8 @@ const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
+const MIN_BAR_CLEARANCE := 84.0  # px above the screen bottom the bags always keep free
+const TOAST_ROOM := 60.0  # px a paste toast needs over the bars, kept free of world tags
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
 var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, cell, building}: what is near, rescanned every NAMES_REFRESH
@@ -110,7 +112,7 @@ var world_map: WorldMap
 var recipe_book: RecipeBook
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
-var _bar_clearance := BuildMenu.BOTTOM  # px above the screen bottom that clears the bars and the hotbar
+var _bar_clearance := MIN_BAR_CLEARANCE  # px above the screen bottom that clears the bars and the hotbar
 var juice: Juice
 var sfx: Sfx
 var fishing_hud: FishingHud
@@ -807,9 +809,28 @@ func _fit_bars(view: Vector2) -> void:
 	var top := hotbar.bottom - hotbar_size.y if hotbar_above else view.y
 	for bar in bars:
 		top = minf(top, bar.position.y)
-	_bar_clearance = maxf(BuildMenu.BOTTOM, view.y - top + InventoryBar.GAP)
-	for menu in menus:
-		menu.bottom = _bar_clearance
+	_bar_clearance = maxf(MIN_BAR_CLEARANCE, view.y - top + InventoryBar.GAP)
+	_fit_build_bars(span)
+
+
+## An open build bar stands in for its player's bag bar and the hotbar. It gets the whole `span`, less the other
+## player's bag bar, or half of it when both build.
+func _fit_build_bars(span: Vector2) -> void:
+	var any_open := false
+	for i in menus.size():
+		bars[i].visible = not menus[i].is_showing()
+		any_open = any_open or not bars[i].visible
+	hotbar.is_covered = any_open
+	for i in menus.size():
+		menus[i].room = span
+		if menus.size() < 2:
+			continue
+		var other := 1 if i == 0 else 0
+		var half := (span.x + span.y) * 0.5
+		if i == 0:
+			menus[i].room.y = bars[other].position.x - InventoryBar.GAP if bars[other].visible else half - InventoryBar.GAP * 0.5
+		else:
+			menus[i].room.x = bars[other].get_rect().end.x + InventoryBar.GAP if bars[other].visible else half + InventoryBar.GAP * 0.5
 
 
 ## The left (x) and right (y) limits of the bottom bars on a `view`: the screen margins, cut short by the minimap
@@ -906,7 +927,7 @@ func _bar_looks() -> Array:
 	var out := []
 	for bar in bars:
 		var p := bar.player
-		out.append([p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left,
+		out.append([bar.visible, p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left,
 			bar.position, bar.slot_size, bar.rows, bar.columns, bar.gear_first, _sort_hovered(bar, mouse)])
 	return out
 
@@ -918,7 +939,8 @@ func _sort_hovered(bar: InventoryBar, mouse: Vector2) -> bool:
 func _draw_bars() -> void:
 	var mouse := _bar_canvas.get_local_mouse_position()
 	for bar in bars:
-		_draw_inventory(bar, ThemeDB.fallback_font, mouse)
+		if bar.visible:
+			_draw_inventory(bar, ThemeDB.fallback_font, mouse)
 
 
 ## One player's inventory slots and gear slots, where `bar` says they are.
@@ -960,7 +982,7 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 
 ## The tag over the hovered slot of `bar`: its name, and under it the story of a gear piece or item.
 func _draw_hover(bar: InventoryBar, mouse: Vector2, view: Vector2) -> void:
-	if not bar.get_rect().has_point(mouse):
+	if not bar.visible or not bar.get_rect().has_point(mouse):
 		return
 	var title := bar.hover_text(mouse - bar.position)
 	if title == "":
@@ -991,7 +1013,7 @@ func _overlay_base(view: Vector2) -> float:
 	var base := view.y - _bar_clearance
 	for m in menus:
 		if m.visible:
-			base = minf(base, view.y - m.bottom - m.dock_height() - TOAST_GAP)
+			base = minf(base, view.y - BuildMenu.MARGIN - m.dock_height() - TOAST_GAP)
 	return base
 
 
@@ -1058,7 +1080,7 @@ func _draw_toasts(view: Vector2) -> void:
 	var base := _overlay_base(view)
 	var row := 0.0  # px stacked so far
 	for i in players.size():
-		var text := _placing_text(players[i])
+		var text := "" if menus[i].is_showing() else _placing_text(players[i])  # the build card says it
 		var fade := 1.0
 		if text == "":
 			text = status_toast(i)
@@ -1496,11 +1518,10 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 		obstacles.append_array(status_lamps.screen_rects(cam))
 		obstacles.append_array(status_lamps.output_icon_rects(cam))
 	if players.any(func(p: Player) -> bool: return p.build_state != Player.BuildState.NONE):
-		var dock_h := BuildMenu.DOCK_H
+		obstacles.append(TagLayout.dock_rect(view.size, TOAST_ROOM, _bar_clearance))
 		for m in menus:
 			if m.visible:
-				dock_h = maxf(dock_h, m.dock_height())
-		obstacles.append(TagLayout.dock_rect(view.size, dock_h, _bar_clearance))
+				obstacles.append(m.dock_rect())
 	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
 	for i in _queued_tags.size():
