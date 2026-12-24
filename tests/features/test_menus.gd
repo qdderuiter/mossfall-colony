@@ -3,7 +3,7 @@ extends "res://tests/test_base.gd"
 
 const LOOPBACK := "127.0.0.1"
 const UNUSED_PORT := 9  # nobody answers there
-const TIP_OFF_CENTRE_PX := 4.0  # half a space: the longest line of a tip may end in the space it wraps at
+const TIP_OFF_CENTRE_PX := 2.0  # a tip row has a whole px width and place, and room for letter spacing after its last letter
 
 
 
@@ -718,10 +718,16 @@ func _test_loading_screen() -> void:
 	Transition.go(self, Transition.GAME_SCENE)
 	check(get_tree().root.get_child_count() == covers and Transition.loading == planet,
 		"a second launch while a run loads is ignored")
-	var done: Array[bool] = [false]
-	planet.finished.connect(func() -> void: done[0] = true)
-	var main: Node = load("res://scenes/main.tscn").instantiate()
+	ResourceLoader.load_threaded_request(Transition.GAME_SCENE)  # as the first launch did
+	var scene := await Transition.loaded_run(get_tree())
+	check(scene != null and scene.resource_path == Transition.GAME_SCENE, "the game scene comes from the thread that loads it during the fade")
+	var main: Node = scene.instantiate()
 	main.world_seed = 42
+	var done: Array[bool] = [false]
+	var settled: Array[bool] = [false]
+	planet.finished.connect(func() -> void:
+		done[0] = true
+		settled[0] = _settled_for_camera(main))
 	add_child(main)
 	var frames := 0
 	var worst_ms := 0
@@ -737,6 +743,7 @@ func _test_loading_screen() -> void:
 	Transition.loading = null
 	check(frames > 10 and turned > 0.0 and main.meadow.instance_count() > 1000 and main.process_mode == Node.PROCESS_MODE_INHERIT,
 		"the planet keeps turning while the run is built (%d frames, longest %d ms)" % [frames, worst_ms])
+	check(settled[0], "the models and the vein glimmer stand ready for the camera before the loading screen lifts")
 	planet.boost = 0.0
 	planet.progress = 0.0
 	var slow := planet.spin()
@@ -754,6 +761,14 @@ func _test_loading_screen() -> void:
 	main.queue_free()
 	planet.queue_free()
 	await get_tree().process_frame
+
+
+## True when the models of `main` have the detail tier its camera asks for and its rare veins glimmer: what the
+## first frame in view of the player would otherwise have to do.
+func _settled_for_camera(main: Node) -> bool:
+	var veins: Array = main.world.gen.rare_veins.keys()
+	var seen_px_per_m: float = main.views.get("_view_ppm")  # 0 until the views were told about a camera
+	return is_equal_approx(seen_px_per_m, Space.px_per_metre(main.camera)) and veins.any(main.vein_sparkle.has_glint)
 
 
 ## #740: our own icon and boot splash, and the loading screen shows the same mark centred above the tip.

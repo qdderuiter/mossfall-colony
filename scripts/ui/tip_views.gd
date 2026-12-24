@@ -13,7 +13,7 @@ const REPLAY_NAME := "Replay"
 
 
 ## One tip: its picture and its text. A `snug` row is as wide as its longest line of text, so centring the row
-## centres what the player reads; rows in a list keep `TEXT_WIDTH`, so their buttons line up.
+## centres what the player reads. The rows of a list keep `TEXT_WIDTH`, so their buttons line up.
 static func row(tip: Dictionary, prefix := "", snug := false) -> HBoxContainer:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", ROW_GAP)
@@ -25,20 +25,26 @@ static func row(tip: Dictionary, prefix := "", snug := false) -> HBoxContainer:
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(icon)
 	var label := MenuTheme.label(prefix + Tips.text_of(tip), TEXT_FONT, MenuTheme.TEXT, TEXT_SPACING)
-	label.custom_minimum_size.x = _longest_line(label.text) if snug else TEXT_WIDTH
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if snug:
+		label.text = _wrapped(label.text)  # a label that wraps by itself keeps the full width, however short its lines
+	else:
+		label.custom_minimum_size.x = TEXT_WIDTH
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(label)
 	return box
 
 
-## Px the longest line of `text` takes once it is wrapped at `TEXT_WIDTH`. The label wraps the same way at this
-## width, because no line needs more.
-static func _longest_line(text: String) -> float:
-	var lines := TextParagraph.new()
-	lines.width = TEXT_WIDTH
-	lines.add_string(text, MenuTheme.font(TEXT_SPACING), TEXT_FONT)
-	return ceilf(lines.get_size().x)
+## `text` with a line break at each place where it wraps at `TEXT_WIDTH`.
+static func _wrapped(text: String) -> String:
+	var paragraph := TextParagraph.new()
+	paragraph.width = TEXT_WIDTH
+	paragraph.add_string(text, MenuTheme.font(TEXT_SPACING), TEXT_FONT)
+	var lines := PackedStringArray()
+	for i in paragraph.get_line_count():
+		var span := paragraph.get_line_range(i)  # the index of its first character and of the one after its last
+		lines.append(text.substr(span.x, span.y - span.x).strip_edges())  # without the space it wraps at
+	return "\n".join(lines)
 
 
 ## A scrolling list of `tips`, each with a button that calls `replay` with its tip.

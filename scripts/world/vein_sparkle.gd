@@ -23,6 +23,7 @@ var world: World
 var props: PropView
 var _glints := {}  # Vector2i -> MeshInstance3D: the second copy of the deposit model that glimmers
 var _materials := {}  # mesh resource path -> ShaderMaterial; by path, so a far mesh PropView drops is not kept alive
+var _rim_shaders := {}  # stencil value -> Shader
 var _stale := true
 
 
@@ -102,10 +103,13 @@ func _material_for(mesh: Mesh) -> ShaderMaterial:
 
 
 ## The rim shader that draws where the stencil is below `stencil`: Godot takes that value only as a literal.
+## Every vein shares the one of its band, because the graphics card compiles each new Shader again.
 func _rim_shader(stencil: int) -> Shader:
-	var shader := Shader.new()
-	shader.code = RIM.code.replace("compare_greater, 1;", "compare_greater, %d;" % stencil)
-	return shader
+	if not _rim_shaders.has(stencil):
+		var shader := Shader.new()
+		shader.code = RIM.code.replace("compare_greater, 1;", "compare_greater, %d;" % stencil)
+		_rim_shaders[stencil] = shader
+	return _rim_shaders[stencil]
 
 
 ## FLECK_COUNT points on the model's upward facets, spread as far apart as they go.
