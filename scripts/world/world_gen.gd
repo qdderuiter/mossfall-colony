@@ -90,6 +90,7 @@ var zones: Array[Dictionary] = []
 var purity := {}
 var rare_veins := {}  # Vector2i -> true for the generated rocks and ores that sparkle; kept apart from `deposits` like purity
 var flat_purity := false  # everything is normal: a save from before purity was loaded
+var richness := 1.0  # the rules' resource_richness: how many hand-mining hits a generated deposit holds
 
 var _rng := RandomNumberGenerator.new()
 var _cluster_field: FastNoiseLite
@@ -99,8 +100,9 @@ var _centres: Array[Dictionary] = []  # accepted cluster centres {"pos": Vector2
 var _buckets := {}  # Vector2i -> Array of indices into _centres
 
 
-func generate(p_seed: int, p_map_size := BASE_GRID) -> WorldGen:
+func generate(p_seed: int, p_map_size := BASE_GRID, p_richness := 1.0) -> WorldGen:
 	seed_value = p_seed
+	richness = p_richness
 	map_size = GameRules.clamp_map_size(p_map_size)
 	grid = maxi(BASE_GRID, map_size)
 	spawn_cell = Vector2i(grid / 2, grid / 2)
@@ -265,9 +267,16 @@ func _make_noises() -> void:
 func _add(c: Vector2i, type: String, size: int) -> bool:
 	if not _can_place(c, Items.is_tree(type)):
 		return false
-	deposits[c] = {"type": type, "hits": Items.DEPOSITS[type].hits, "size": size,
+	deposits[c] = {"type": type, "hits": _hits_of(type), "size": size,
 		"jitter": _rng.randi_range(0, JITTER_COUNT - 1)}
 	return true
+
+
+## Hits a new deposit holds. Richness changes this and not the layout, so nothing lands under a saved building.
+## Trees regrow, so they keep their own count. E.g. iron, 5 hits: 8 at 1.5x, 4 at 0.7x.
+func _hits_of(type: String) -> int:
+	var hits: int = Items.DEPOSITS[type].hits
+	return hits if Items.is_tree(type) else maxi(1, roundi(hits * richness))
 
 
 ## Rejects water, occupied cells, the crash site, and anything that would look placed by hand:

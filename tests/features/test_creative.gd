@@ -26,6 +26,7 @@ func _test_creative_mode() -> void:
 	check(placed and world.building_at(cell) == null and not refunded,
 		"Creative: a smelter costs 0 with an empty inventory and removing it refunds nothing")
 
+	GameSession.rules["storm_frequency"] = 1.0  # a custom slider: the preset itself has no storms
 	var storm_hours := 0.0
 	for day in range(1, 60):
 		var noon := (day - 1) * Weather.HOURS_PER_DAY + 12.0
@@ -84,6 +85,7 @@ func _press_f1() -> void:
 func _test_creative_tools() -> void:
 	print("Creative tools (#252)")
 	GameSession.apply_preset("creative")
+	GameSession.rules["storm_frequency"] = 1.0  # a custom slider, so there is a storm to skip to
 	var main := await _fresh_run()
 	var panel: CreativePanel = main.creative_panel
 	var world: World = main.world

@@ -346,6 +346,7 @@ func _use(transport: NetTransport) -> void:
 	multiplayer.multiplayer_peer = transport.peer
 
 
+## Only for `map_hash`, so without the rules' richness: the client is asked before it has the host's rules.
 func _generate(world_seed: int, map_size: int) -> WorldGen:
 	return WorldGen.new().generate(world_seed, map_size)
 

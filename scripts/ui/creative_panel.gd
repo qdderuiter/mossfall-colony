@@ -90,7 +90,10 @@ func set_time(hour: float) -> bool:
 
 ## Skips to when weather event `id` (a Weather.EVENTS key) is next in full swing.
 func set_weather(id: String) -> bool:
-	return _skip_to(Weather.next_full_hour(Weather.world_seed, id, GameClock.absolute_hours()))
+	var hours := Weather.next_full_hour(Weather.world_seed, id, GameClock.absolute_hours())
+	if hours < 0.0 and is_available():  # e.g. a dust storm at 0x storm frequency, the Creative preset
+		_say("%s is not on the way in this world" % Weather.EVENTS[id].name)
+	return _skip_to(hours)
 
 
 ## Skips to the next calm sky.
