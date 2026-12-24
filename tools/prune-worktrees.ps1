@@ -61,9 +61,10 @@ foreach ($wt in ($worktrees | Select-Object -Skip 1)) {
         if ($LASTEXITCODE -ne 0) { continue }
         $reason = 'in origin/main'
     }
-    # Last checkout or commit in this worktree, from its own HEAD reflog (Unix seconds).
-    $lastMove = git -C $wt.Path reflog -1 --format=%ct HEAD
-    if ($lastMove -and [DateTimeOffset]::FromUnixTimeSeconds([long]$lastMove) -gt [DateTimeOffset]::UtcNow.AddHours(-$MinIdleHours)) { continue }
+    # When this worktree last moved HEAD, from the reflog entry itself: "HEAD@{<unix seconds>}". The commit's own
+    # date would make a new checkout of an old commit look idle.
+    $lastMove = git -C $wt.Path reflog -1 --date=unix --format=%gd HEAD
+    if ($lastMove -match '\{(\d+)\}' -and [DateTimeOffset]::FromUnixTimeSeconds([long]$Matches[1]) -gt [DateTimeOffset]::UtcNow.AddHours(-$MinIdleHours)) { continue }
     # A fresh import rewrites .import files and creates missing ones; anything else is someone's work.
     # A new asset still counts: its source file is untracked next to the .import.
     $changes = @(git -C $wt.Path status --porcelain)

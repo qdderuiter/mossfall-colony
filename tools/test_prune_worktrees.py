@@ -29,28 +29,29 @@ class PruneWorktreesTests(unittest.TestCase):
         self.git("push", "-q", "origin", "main")
         self.prs = []
 
-    def git(self, *args, cwd=None):
+    def git(self, *args, cwd=None, env=None):
         result = subprocess.run(["git", "-C", str(cwd or self.main), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                                check=True, capture_output=True, text=True)
+                                check=True, capture_output=True, text=True, env={**os.environ, **(env or {})})
         return result.stdout.strip()
 
-    def commit(self, tree, name):
+    def commit(self, tree, name, date=None):
         (tree / name).write_text(name, encoding="utf-8")
         self.git("add", ".", cwd=tree)
-        self.git("commit", "-qm", name, cwd=tree)
+        self.git("commit", "-qm", name, *(["--date", date] if date else []), cwd=tree,
+                 env={"GIT_COMMITTER_DATE": date} if date else {})
 
-    def review_checkout(self, state):
+    def review_checkout(self, state, committed=None):
         """A detached checkout of a PR head that is not in main, as a squash merge leaves it."""
         number = len(self.prs) + 1
         tree = self.temp / f"review-{number}"
         self.git("worktree", "add", "-q", "--detach", str(tree))
-        self.commit(tree, f"pr-{number}")
+        self.commit(tree, f"pr-{number}", committed)
         head = self.git("rev-parse", "HEAD", cwd=tree)
         self.git("push", "-q", "origin", f"{head}:refs/pull/{number}/head")
         self.prs.append({"number": number, "headRefName": f"feat/{number}", "headRefOid": head, "state": state})
         return tree
 
-    def prune(self, *args):
+    def prune(self, *args, idle_hours=0):
         # Stands in for the GitHub CLI, which needs a login.
         fake = self.temp / "bin"
         fake.mkdir(exist_ok=True)
@@ -60,13 +61,20 @@ class PruneWorktreesTests(unittest.TestCase):
         (fake / "gh").chmod(0o755)
         env = {**os.environ, "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"}
         subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                        str(self.main / "tools" / SCRIPT.name), "-MinIdleHours", "0", *args],
+                        str(self.main / "tools" / SCRIPT.name), "-MinIdleHours", str(idle_hours), *args],
                        check=True, capture_output=True, text=True, env=env)
 
     def test_removes_the_review_checkout_of_a_merged_pr(self):
         tree = self.review_checkout("MERGED")
         self.prune("-Apply")
         self.assertFalse(tree.exists())
+
+    def test_keeps_a_new_checkout_of_an_old_commit(self):
+        old = self.review_checkout("MERGED", committed="2020-01-01T00:00:00Z")
+        new = self.temp / "new-review"
+        self.git("worktree", "add", "-q", "--detach", str(new), self.git("rev-parse", "HEAD", cwd=old))
+        self.prune("-Apply", idle_hours=24)
+        self.assertTrue(new.exists())
 
     def test_lists_without_removing_by_default(self):
         tree = self.review_checkout("MERGED")
