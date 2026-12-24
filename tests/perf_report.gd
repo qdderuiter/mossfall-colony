@@ -8,6 +8,7 @@ extends Node
 ## res=1920x1080 (or res=full) applies the preset in that window with V-sync off; without it preset= applies the settings defaults,
 ## fullscreen and V-sync on. base=500 settlers=30 builds a large base of that many buildings and residents (#283).
 ## elapsed=<game seconds> sets the time of day.
+## rare=<type|1|all> stands the player beside a rare vein (see tests/screenshot.gd).
 ## colony=1 builds the reference colony. stress=1 does too and adds STRESS_COUNT trees and rocks round the player. For frame and load
 ## times pass --resolution 1920x1080 --disable-vsync and frames=600; the run waits WARMUP_FRAMES before sampling.
 ## render_gpu_ms_avg close to frame_ms_avg means the GPU sets the frame rate; compare script cost with --headless --fixed-fps 60 then.
@@ -86,6 +87,8 @@ func _ready() -> void:
 		var p: Player = main.get_node("Logic/Objects/Player1")
 		p.global_position = main.world.fauna.position_of(main.world.fauna.animals[0]) + Vector2.LEFT * World.TILE * 3.0
 		main.camera.snap_to_target()
+	if args.has("rare"):
+		SCREENSHOT_TOOL.stand_by_rare_vein(main, String(args.rare))
 	if args.get("harts") == "0":
 		main.world.fauna.animals.clear()
 		main.fauna_view.queue_free()

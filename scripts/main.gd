@@ -168,7 +168,7 @@ func _ready() -> void:
 	hud.juice = juice
 	vein_sparkle = VeinSparkle.new()
 	add_child(vein_sparkle)
-	vein_sparkle.setup(world, world.terrain_view)
+	vein_sparkle.setup(world, views.props)
 	seat = int(save.get("seat", 0))
 	var own := _spawn_players(save)  # the camera, HUD and sound of this screen follow them
 	stats = Stats.new()
