@@ -34,6 +34,7 @@ const REGION_STYLE := {
 		"ores": {"lithium": 1.0}, "tree": "tree_palm",
 		"singles": {"tree_palm": 0.012}},
 }
+const WET_MEADOW := 0.04  # added to `open` on the plains of a world with big water: less land, so more of it stays free to build on
 ## Cluster shapes: r (ellipse radius range, cells), a (aspect range), density, fringe type and ratio,
 ## outliers (loose satellites past the edge, count range).
 const RECIPES := {
@@ -382,9 +383,12 @@ func _place_clusters() -> void:
 			continue
 		_accept_centre(pos, spacing)
 		var f := _cluster_field.get_noise_2d(pos.x, pos.y)
-		if f < style.open:
+		var open: float = style.open
+		if big_water != null and region_at(c) == Region.RED_PLAINS:
+			open += WET_MEADOW
+		if f < open:
 			continue
-		var k := clampf(remap(f, style.open, 0.6, 0.7, 1.35), 0.7, 1.35)
+		var k := clampf(remap(f, open, 0.6, 0.7, 1.35), 0.7, 1.35)
 		var recipe := _pick_weighted(style.recipes)
 		_grow_cluster(pos, recipe, _main_type(pos, recipe, style), k)
 

@@ -139,7 +139,8 @@ func _check_organic_placement() -> void:
 					if not g._has_deposit_near(c, 3):
 						open += 1
 		check(float(open) / plains >= 0.35, "seed %d: open meadow share %.2f" % [s, float(open) / plains])
-		check(g.deposits.size() >= 2500 and g.deposits.size() <= 4500, "seed %d: total deposits %d" % [s, g.deposits.size()])
+		var density := g.deposits.size() / float(land)
+		check(density >= 0.07 and density <= 0.13, "seed %d: %d deposits, %.3f per land cell" % [s, g.deposits.size(), density])
 		check(anchored >= rocks * 0.3, "seed %d: rocks sit near a big anchor rock (%d of %d)" % [s, anchored, rocks])
 
 
