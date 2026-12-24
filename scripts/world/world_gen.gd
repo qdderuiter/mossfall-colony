@@ -9,8 +9,9 @@ enum Region { OCEAN, LAKE, SHORE, RED_PLAINS, JUNGLE, HIGHLANDS }
 
 ## How maps are made. A save stores the number and rebuilds its map the same way, so a change that moves anything needs
 ## a new number and must leave the older ones exactly as they are.
-const VERSION := 2  # 2: big lake, river and island (see BigWater)
+const VERSION := 3  # 2: big lake, river and island (see BigWater), 3: gold and rich lithium on their banks, uranium only far out
 const FIRST_VERSION := 1  # of a save that names none: scattered lakes only
+const RICH_BANKS_VERSION := 3
 const BASE_GRID := 256  # cells a side of the usual grid; smaller map sizes shrink the island, not the grid
 const MAX_GRID := 512  # cells a side of the Large map's grid
 const JITTER_COUNT := 8  # must equal World.JITTERS.size()
@@ -81,6 +82,10 @@ const LINES := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]
 
 const ISLAND_ORES: Array[String] = ["gold", "crystal"]  # what the lake's island may hold
 const ISLAND_SPOTS: Array[Vector2i] = [Vector2i.ZERO, Vector2i(2, 1), Vector2i(-1, 2)]  # its deposits, from its middle
+const BANK_ORES := {"gold": 3, "lithium": 1}  # ore -> clusters on the banks of the big lake and its river, on top of what grows there anyway
+const BANK_CLUSTER_SCALE := 0.6
+const BANK_CLUSTER_SPACING := 12.0  # cells between two bank clusters, so they lie spread along the water
+const BANK_TRIES := 200  # random bank cells tried per ore
 
 var seed_value: int
 var version := VERSION
@@ -132,6 +137,8 @@ func generate(p_seed: int, p_map_size := BASE_GRID, p_richness := 1.0, p_version
 	_seed_start_clusters()
 	if big_water != null:
 		_stock_island()
+		if version >= RICH_BANKS_VERSION:
+			_stock_banks()
 	_place_clusters()
 	_place_singles()
 	_ensure_start_resources()
@@ -216,6 +223,18 @@ func _assign_purity() -> void:
 			continue
 		if Vector2(i % grid, i / grid).distance_to(Vector2(spawn_cell)) <= START_CLEAR_IRON:
 			zones[id].purity = NORMAL_PURITY
+	if version >= RICH_BANKS_VERSION:
+		_enrich_bank_lithium()
+
+
+## Makes every other lithium deposit on the banks of the big water rich, so at least half of them are.
+func _enrich_bank_lithium() -> void:
+	var lift := true
+	for c: Vector2i in deposits:
+		if deposits[c].type == "lithium" and big_water.is_bank(c):
+			if lift:
+				purity[c] = "rich"
+			lift = not lift
 
 
 ## Picks the sparkling veins. They follow from the seed alone, so co-op clients and old saves get the same ones.
@@ -313,11 +332,16 @@ func _make_noises() -> void:
 
 ## The only writer of deposits: checks the spacing rules, picks a jitter, stores the entry.
 func _add(c: Vector2i, type: String, size: int) -> bool:
-	if not _can_place(c, Items.is_tree(type)):
+	if not _can_place(c, Items.is_tree(type)) or _uranium_too_near(type, c):
 		return false
 	deposits[c] = {"type": type, "hits": _hits_of(type), "size": size,
 		"jitter": _rng.randi_range(0, JITTER_COUNT - 1)}
 	return true
+
+
+## Uranium stays far from the middle. Before RICH_BANKS_VERSION its veins and the edges of its clusters could come closer.
+func _uranium_too_near(type: String, c: Vector2i) -> bool:
+	return version >= RICH_BANKS_VERSION and type == "uranium" and c.distance_to(spawn_cell) < ORE_FAR.uranium * map_size / 2.0
 
 
 ## Hits a new deposit holds. Richness changes this and not the layout, so nothing lands under a saved building.
@@ -385,6 +409,21 @@ func _stock_island() -> void:
 	var ore := ISLAND_ORES[_rng.randi() % ISLAND_ORES.size()]
 	for spot in ISLAND_SPOTS:
 		_add(big_water.island + spot, ore, 2 if spot == Vector2i.ZERO else 1)
+
+
+## Ore clusters along the big lake and its river, so following the water pays off.
+func _stock_banks() -> void:
+	var banks := big_water.banks()
+	for ore: String in BANK_ORES:
+		var missing: int = BANK_ORES[ore]
+		for i in BANK_TRIES:
+			if missing == 0:
+				break
+			var pos := Vector2(banks[_rng.randi() % banks.size()]) + Vector2(0.5, 0.5)
+			if _centre_free(pos, BANK_CLUSTER_SPACING):
+				_accept_centre(pos, BANK_CLUSTER_SPACING)
+				_grow_cluster(pos, "outcrop", ore, BANK_CLUSTER_SCALE)
+				missing -= 1
 
 
 ## Passes 1-3: Poisson-disc cluster centres, meadow gaps, then grow each cluster.
@@ -806,7 +845,7 @@ func _zone_veins() -> void:
 			for x in grid:
 				var i := y * grid + x
 				if home[regions[i]] == 1 and Vector2(x - spawn_cell.x, y - spawn_cell.y).length_squared() >= clear_sq \
-						and noise.get_noise_2d(x, y) > ZONE_VEIN:
+						and noise.get_noise_2d(x, y) > ZONE_VEIN and not _uranium_too_near(ore, Vector2i(x, y)):
 					mask[i] = 1
 		var found := _components(mask, ZONE_MIN_CELLS)
 		for k in mini(found.size(), ZONE_MAX_PER_ORE * area_scale()):
