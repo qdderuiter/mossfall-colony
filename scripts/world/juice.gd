@@ -258,8 +258,9 @@ func _on_deposit_struck(cell: Vector2i, item_id: String) -> void:
 		return
 	var dep := world.deposit_at(cell)
 	var col := Items.item_color(item_id)
+	var dep_type := ""
 	if not dep.is_empty():
-		var dep_type: String = dep.type
+		dep_type = dep.type
 		if Items.DEPOSITS.has(dep_type):
 			col = Items.DEPOSITS[dep_type].color
 	var info := world.sprite_info(cell)
@@ -267,7 +268,7 @@ func _on_deposit_struck(cell: Vector2i, item_id: String) -> void:
 	emit_chunks(world.center_of(cell) + jitter, col)
 	var miner := _screen_player_facing(cell)
 	if miner != null:
-		hit_sound.play_hit()
+		hit_sound.play_hit(dep_type, miner.hit_time(dep_type) if Items.DEPOSITS.has(dep_type) else 0.0)
 		camera.nudge(world.center_of(cell) - miner.global_position)
 
 

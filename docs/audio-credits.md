@@ -17,9 +17,25 @@ All on the `Music` bus. The files were set to the same loudness (-24 dB RMS) and
 
 All on the `SFX` bus. Each recording was cut to one hit, made 22050 Hz mono and put through a soft limiter, so that its loudest 50 ms is as loud as the synthesised clip it replaced. `pickup.wav` was also slowed down to ring at D6.
 
+The pickaxe clips (`hit_*.wav`) are made by [`tools/audio/make_hit_sounds.py`](../tools/audio/make_hit_sounds.py), matched to the loudness of the former `hit_rock.wav`. The metal clips mix the recording at 0.75 of the level of that stone knock, `bfh1_rock_hit_01`.
+
 | File | Plays | Recording and author | Licence | Source |
 | --- | --- | --- | --- | --- |
-| `assets/audio/hit_rock.wav` | Pickaxe on a deposit | `bfh1_rock_hit_01` by rubberduck | CC0-1.0 | <https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx> |
+| `assets/audio/hit_rock.wav` | Pickaxe on rock | `rock_break_0` by themightyglider | CC0-1.0 | <https://opengameart.org/content/breaking-rock> |
+| `assets/audio/hit_salt.wav` | Pickaxe on salt | `bfh1_rock_breaking_01` by rubberduck | CC0-1.0 | <https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx> |
+| `assets/audio/hit_coal.wav` | Pickaxe on coal | `sfx100v2_stones_03` by rubberduck | CC0-1.0 | <https://opengameart.org/content/100-cc0-sfx-2> |
+| `assets/audio/hit_sulfur.wav` | Pickaxe on sulfur | `Fantozzi-StoneL1` by Fantozzi | CC0-1.0 | <https://opengameart.org/content/fantozzis-footsteps-grasssand-stone> |
+| `assets/audio/hit_bauxite.wav` | Pickaxe on bauxite | `boulder_drop_0` by themightyglider | CC0-1.0 | <https://opengameart.org/content/moving-boulder> |
+| `assets/audio/hit_iron.wav` | Pickaxe on iron and lithium | `metal_08` by rubberduck; stone knock `bfh1_rock_hit_01` by rubberduck (<https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx>) | CC0-1.0 | <https://opengameart.org/content/100-cc0-sfx> |
+| `assets/audio/hit_copper.wav` | Pickaxe on copper | `bfh1_metal_falling_02` by rubberduck; stone knock `bfh1_rock_hit_01` by rubberduck (<https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx>) | CC0-1.0 | <https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx> |
+| `assets/audio/hit_titanium.wav` | Pickaxe on titanium | `cast iron clangs - Marker #29` by bart; stone knock `bfh1_rock_hit_01` by rubberduck (<https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx>) | CC0-1.0 | <https://opengameart.org/content/33-metal-clang-sounds-cast-iron-pans> |
+| `assets/audio/hit_gold.wav` | Pickaxe on gold | `cast iron clangs - Marker #17` by bart; stone knock `bfh1_rock_hit_01` by rubberduck (<https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx>) | CC0-1.0 | <https://opengameart.org/content/33-metal-clang-sounds-cast-iron-pans> |
+| `assets/audio/hit_uranium.wav` | Pickaxe on uranium | `cast iron clangs - Marker #20` by bart; stone knock `bfh1_rock_hit_01` by rubberduck (<https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx>) | CC0-1.0 | <https://opengameart.org/content/33-metal-clang-sounds-cast-iron-pans> |
+| `assets/audio/hit_crystal.wav` | Pickaxe on crystal | `bfh1_glass_breaking_03` by rubberduck | CC0-1.0 | <https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx> |
+| `assets/audio/hit_plant.wav` | Cutting a bio plant | `Fantozzi-SandL2` by Fantozzi | CC0-1.0 | <https://opengameart.org/content/fantozzis-footsteps-grasssand-stone> |
+| `assets/audio/hit_tree.wav` | Chopping a jungle or golden tree | `impactwood15` by qubodup | CC0-1.0 | <https://opengameart.org/content/35-wooden-crackshitsdestructions> |
+| `assets/audio/hit_tree_palm.wav` | Chopping a palm tree | `impactwood23` by qubodup | CC0-1.0 | <https://opengameart.org/content/35-wooden-crackshitsdestructions> |
+| `assets/audio/hit_thud.wav` | Under the hit on a tough deposit | `wood_hit_09` by rubberduck | CC0-1.0 | <https://opengameart.org/content/100-cc0-metal-and-wood-sfx> |
 | `assets/audio/pickup.wav` | Item picked up | `sfx100v2_glass_01` by rubberduck | CC0-1.0 | <https://opengameart.org/content/100-cc0-sfx-2> |
 | `assets/audio/build_place.wav` | Building placed | `bookPlace2` by Kenney | CC0-1.0 | <https://opengameart.org/content/50-rpg-sound-effects> |
 | `assets/audio/build_remove.wav` | Building removed | `bfh1_rock_falling_02` by rubberduck | CC0-1.0 | <https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx> |
