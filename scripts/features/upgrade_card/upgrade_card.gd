@@ -13,8 +13,8 @@ const SHORT_TEXT := "Not enough materials"
 var title := ""
 var amounts: Array[Label] = []  # "have/need", one per material
 var footer := ""
-var _shown := []  # what the labels were built from
-var _pictures := {}  # item id -> TextureRect
+var _built_from := []
+var _pictures: Dictionary[String, TextureRect] = {}
 
 
 func _init() -> void:
@@ -37,11 +37,11 @@ func show_offer(offer: Dictionary, player: Player, icons: ModelIcons) -> void:
 		have[item] = Recipes.in_stock(item, sources)
 	var key := InputSetup.with_keys("{prev}", player)
 	var shown := [offer.title, cost, have, offer.blocked, key]
-	if shown != _shown:
-		_shown = shown
+	if shown != _built_from:
+		_built_from = shown
 		_build(offer, have, key)
 	for item: String in _pictures:  # an icon starts as a swatch and turns into its model render
-		(_pictures[item] as TextureRect).texture = icons.icon_for(item)
+		_pictures[item].texture = icons.icon_for(item)
 
 
 func _build(offer: Dictionary, have: Dictionary, key: String) -> void:
