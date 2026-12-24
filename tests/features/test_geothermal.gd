@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 const SEEDS := 20
 const TAP_POWER := 4.0
+const VENT_MESHES := 2  # the stone and the melt
 const WARM_THOUGHT := "warm_spring"
 const WARM_MOOD := 2
 const WARM_REACH := 3  # cells from the pool's footprint
@@ -23,6 +24,7 @@ func _test_geothermal() -> void:
 	world.seen_items["glass"] = true
 	var anchors := world.vents.spots.keys()
 	var vent: Vector2i = anchors[0]
+	_check_vent_view(main, vent)
 	_check_tap(main, vent)
 	_check_models(main, vent)
 	_check_mood(main, vent)
@@ -52,6 +54,28 @@ func _check_placement_over_seeds() -> void:
 	check(fewest >= 3 and most <= 8 and nearest >= WorldGen.SPAWN_CLEAR and nearest >= Vents.MIN_POD_CELLS and bad == 0,
 		"3 to 8 vents per map and none within SPAWN_CLEAR over %d seeds and 3 map sizes (%d to %d vents, nearest cell %.1f)"
 		% [SEEDS, fewest, most, nearest])
+
+
+## Every vent draws the model, sharing one mesh; the tap covers its vent and removing the tap brings it back.
+func _check_vent_view(main: Node, vent: Vector2i) -> void:
+	var world: World = main.world
+	var view: VentView = main.vent_view
+	var meshes := {}
+	var glowing := 0
+	var steaming := 0
+	for root in view.get_children():
+		for mi in ModelLoader.mesh_instances(root):
+			meshes[mi.mesh] = true
+		glowing += root.find_children("emit_lava", "MeshInstance3D", true, false).size()
+		steaming += root.find_children("*", "CPUParticles3D", true, false).size()
+	var vents := world.vents.spots.size()
+	check(view.get_child_count() == vents and glowing == vents and steaming == vents and meshes.size() == VENT_MESHES,
+		"all %d vents draw the model with a glowing crack and steam, sharing %d meshes" % [vents, meshes.size()])
+	var bare := view.shows(vent)
+	var tap := world.place_building("geothermal_tap", vent)
+	var covered := not view.shows(vent)
+	world.remove_building(tap.cell)
+	check(bare and covered and view.shows(vent), "a vent hides under a tap and shows again when the tap is removed")
 
 
 ## The tap goes on a vent and nowhere else, makes 4 power in any weather, and survives copy/paste and removal rules.
