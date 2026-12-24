@@ -7,6 +7,8 @@ html,body{margin:0;height:100%}
   --line:rgba(170,165,240,.24);--fill:rgba(180,170,255,.07);--fill-hover:rgba(180,170,255,.14);--track:rgba(200,195,255,.16);--tint:rgba(150,130,255,.22);--tint-hover:rgba(150,130,255,.36);--warn-hover:rgba(255,122,107,.18)}
 :root[data-sky=day]{color-scheme:light;--bg:linear-gradient(#d8d6fb,#c6d3f7);--text:#15123a;--strong:#000;--dim:#3d4270;--sun:#6e3a00;--coral:#97180f;--warn:#7d130d;--teal:#064d42;
   --line:rgba(52,45,130,.3);--fill:rgba(255,255,255,.42);--fill-hover:rgba(255,255,255,.65);--track:rgba(52,45,130,.18);--tint:rgba(104,82,214,.2);--tint-hover:rgba(104,82,214,.3);--warn-hover:rgba(151,24,15,.12)}
+/* By day all text is black (owner request). Red and green stay on dots and borders. */
+:root[data-sky=day] .win,:root[data-sky=day] .win *{color:#000}
 .win{font-family:"Open Sans","Segoe UI",sans-serif;font-size:14px;line-height:1.45;color:var(--text);
   background:var(--bg)}
 .win button{font:inherit;color:inherit;cursor:pointer}
