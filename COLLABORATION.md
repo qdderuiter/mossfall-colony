@@ -29,7 +29,7 @@ One independently testable player outcome, about three listed files, at most thr
 
 ## Test areas of a pull request
 
-[`tools/affected_areas.py`](tools/affected_areas.py) maps files whose effect stays within a few areas to those areas. When every changed file of a PR has an entry, CI runs only those areas plus smoke, as the one job `tests (affected)`. A `tests/<tier>/test_<area>.gd` picks its own area and the areas that extend it, and Markdown beside such files adds nothing. Any other file runs the full tiers, and so does a selection too long for one job. `tests (core)` and `tests (features)` report either way, and a push to `main` runs every tier.
+[`tools/affected_areas.py`](tools/affected_areas.py) maps files whose effect stays within a few areas to those areas. When every changed file of a PR has an entry, CI runs only those areas plus smoke, as the one job `tests (affected)`. A `tests/<tier>/test_<area>.gd` picks its own area and the areas that extend it, and Markdown beside such files adds only the areas that read it. Documentation alone runs the full tiers. Any other file runs the full tiers, and so does a selection too long for one job. `tests (core)` and `tests (features)` report either way, and a push to `main` runs every tier.
 
 Add an entry only for a file with clear borders, naming every area that reaches it. Locally, `verify.ps1 -Cmd tests -Affected` runs the same choice.
 
