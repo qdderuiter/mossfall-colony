@@ -1202,7 +1202,7 @@ func _process_fishing(delta: float, interrupted: bool) -> void:
 
 ## Use while the line is out: land the fish in the window, or cast again if pressed too early.
 func _reel_in() -> void:
-	var item := fishing.reel(world.gen.region_at(fishing.cell), GameClock.daylight() > DAY_LIGHT_MIN)
+	var item := fishing.reel(world.gen.region_at(fishing.cell), Fishing.windows_now())
 	if item == "":
 		message.emit("Too soon, casting again")
 	elif inventory.can_add(item):
