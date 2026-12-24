@@ -381,6 +381,14 @@ func prev_interact(_player: Player) -> String:
 	return ""
 
 
+## What Q would upgrade here, for the upgrade card: {} or {"title", "cost" (as charged), "blocked" (why not, or "")}.
+func upgrade_offer(_player: Player) -> Dictionary:
+	var up := Buildings.upgrade_of(id)
+	if up.is_empty():
+		return {}
+	return {"title": "Upgrade to %s" % Buildings.def(up.to).tier, "cost": Buildings.price(up.cost), "blocked": ""}
+
+
 ## Drone delivery priority among storages (PRIORITY_*).
 func delivery_priority() -> int:
 	return PRIORITY_NORMAL

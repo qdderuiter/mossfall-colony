@@ -9,6 +9,7 @@ const PAUSE_SHADE_CENTRE := Color(0.16, 0.18, 0.24, 0.28)  # gray over the pause
 const PAUSE_SHADE_EDGE := Color(0.05, 0.06, 0.12, 0.68)  # and its darker vignette
 const CORAL := Color(1.0, 0.48, 0.42)  # warm second tone, tags
 const TEAL := Color(0.32, 0.86, 0.78)  # cool second accent
+const ENOUGH := Color(0.56, 0.9, 0.63)  # green: there is enough of a material
 const INDIGO := Color(0.06, 0.07, 0.16)  # panel top and dark fills
 const DEEP := Color(0.04, 0.12, 0.16, 0.9)  # panel bottom, deep teal-indigo
 ## Tints for the little planet badges, picked by button index.

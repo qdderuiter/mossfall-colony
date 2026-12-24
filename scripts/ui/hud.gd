@@ -76,6 +76,7 @@ var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, ce
 var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
 var icons := ModelIcons.new()
+var upgrade_cards := UpgradeCards.new()
 var _panel: Control  # redrawn on every frame: what follows the world and the pointer
 var _bar_canvas: Control  # the inventory bars, under `_panel`; redrawn when `_bar_looks()` changes
 var _drawn_bars := []  # `_bar_looks()` at the last redraw
@@ -162,6 +163,7 @@ func _ready() -> void:
 	_build_pause_backdrop()  # first, so the HUD draws over it
 	_bar_canvas = _add_canvas(_draw_bars)
 	_panel = _add_canvas(_draw_panel)
+	add_child(upgrade_cards)  # over the name tags, under the menus and dialogs
 	_badge_canvas = _add_canvas(_draw_help_badge)
 	hotbar = QuickHotbar.new()
 	hotbar.icons = icons
@@ -865,6 +867,7 @@ func _process(delta: float) -> void:
 	if alert_strip != null and alert_strip.world == null and not players.is_empty():  # a bare HUD in a test has no strip
 		alert_strip.world = players[0].world
 	_update_status_toasts(delta)
+	upgrade_cards.update(get_viewport().get_camera_3d(), players, icons)
 	_update_key_texts()
 	_fit_bars(_panel.get_viewport_rect().size)
 	var looks := _bar_looks()
@@ -1349,11 +1352,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
 		var b := world.building_at(c)
 		if b != null:
-			var raw_hint := _raw_use_hint_at(world, c)
-			var chip := compact_use_hint(raw_hint)
-			var remove := remove_hint(world, c)
-			if remove != "":
-				chip = remove if chip == "" else chip + "  " + remove
+			var chip := prompt_chip(world, c)
 			if chip != "":
 				var foot_at := cam.unproject_position(Space.to_3d(world.center_of(c), world.terrain_view.height_at_px(world.center_of(c))))
 				_queue_tag(chip, foot_at + KEYCAP_CHIP_OFFSET, cells[c], 0.92, 0.96)
@@ -1507,6 +1506,18 @@ func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
 			_queue_tag(label_text, at, Items.item_color(item_id), 0.9, 0.92, true)
 
 
+## The prompt under the structure at `c`: what its use hint and remove key offer, less what an upgrade card says.
+func prompt_chip(world: World, c: Vector2i) -> String:
+	var chip := compact_use_hint(_raw_use_hint_at(world, c))
+	var remove := remove_hint(world, c)
+	if remove != "":
+		chip = remove if chip == "" else chip + "  " + remove
+	for p in players:
+		if p.target_cell == c:
+			chip = upgrade_cards.trim_chip(chip, c, p)
+	return chip
+
+
 ## Raw use_hint string for the building a player faces ("" for anything else or while a panel is open).
 func _raw_use_hint_at(world: World, c: Vector2i) -> String:
 	var b := world.building_at(c)
@@ -1641,6 +1652,7 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 		var head := cam.unproject_position(Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position) + HEAD_M))
 		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
 	var obstacles: Array[Rect2] = heads.duplicate()
+	obstacles.append_array(upgrade_cards.rects())
 	if status_lamps != null:
 		obstacles.append_array(status_lamps.screen_rects(cam))
 		obstacles.append_array(status_lamps.output_icon_rects(cam))

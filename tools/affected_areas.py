@@ -27,6 +27,7 @@ JOB_BUDGET_SECONDS = 900
 # The audio and ui/menu entries name the areas that check them, not every area that happens to run a sound or a widget.
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
+    "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
         "power save scenery script_errors spire validation weather"),

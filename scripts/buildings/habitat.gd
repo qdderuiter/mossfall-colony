@@ -144,6 +144,16 @@ func _grow_hint(player: Player) -> String:
 	return ""
 
 
+func upgrade_offer(player: Player) -> Dictionary:
+	var offer := super(player)
+	if not offer.is_empty():
+		offer.blocked = world.upgrade_error(self)
+	elif furniture.size() < furniture_slots():
+		var bed: Dictionary = FURNITURE.bed_upgrade
+		offer = {"title": bed.name, "cost": Buildings.price(bed.cost), "blocked": ""}
+	return offer
+
+
 ## Q: upgrade to the next tier, or furnish a free slot.
 func prev_interact(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)
