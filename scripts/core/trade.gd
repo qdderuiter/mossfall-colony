@@ -1,8 +1,8 @@
 class_name Trade
 extends RefCounted
 ## The orbital trade ship (#199): when it lands, what it offers and what the colony bought. The visit days and
-## offers follow from the seed and the day, so only the traded offers and bought upgrades are saved. Needs a
-## TradePad on the map. Game logic only; TradeShipView draws the ship and TradeDialog the offers.
+## usual offers follow from the seed and the day, so only the ship's own item, the traded offers and bought upgrades
+## are saved. Needs a TradePad on the map. Game logic only; TradeShipView draws the ship and TradeDialog the offers.
 
 ## An offer was accepted, or the saved state was loaded.
 signal changed
@@ -41,6 +41,8 @@ var world: World
 var upgrades := {}  # upgrade id -> day it was bought
 var _taken := {}  # offer id -> true, for the visit of `_taken_day`
 var _taken_day := 0
+var _special := {}  # the SHIP_ONLY offer of `_special_day`
+var _special_day := 0
 
 
 func setup(p_world: World) -> void:
@@ -72,6 +74,12 @@ func next_visit_day() -> int:
 	return day + VISIT_EVERY_DAYS - day % VISIT_EVERY_DAYS
 
 
+## Host, every tick: picks the ship's own item as it lands, so no site mapped later that day can change it.
+func update() -> void:
+	if is_visiting():
+		_pick_special()
+
+
 ## Today's offers, the same all visit, with the one from SHIP_ONLY last. An upgrade bought on an earlier day is no longer offered.
 func offers() -> Array[Dictionary]:
 	var day := GameClock.day_number()
@@ -83,10 +91,22 @@ func offers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	while out.size() < wanted and not pool.is_empty():
 		out.append(pool.pop_at(rng.randi() % pool.size()))
-	var special := SHIP_ONLY.filter(func(o: Dictionary) -> bool:
-		return o.id != Items.ORBITAL_CHART or world.poi.nearest_unmapped(world.gen.spawn_cell) != Player.NO_CELL)
-	out.append(special[rng.randi() % special.size()])
+	_pick_special()
+	out.append(_special)
 	return out
+
+
+## Picks today's SHIP_ONLY offer, once a day. The chart takes part only while there is a site left to map.
+func _pick_special() -> void:
+	var day := GameClock.day_number()
+	if _special_day == day:
+		return
+	var pool := SHIP_ONLY.filter(func(o: Dictionary) -> bool:
+		return o.id != Items.ORBITAL_CHART or world.poi.nearest_unmapped(world.gen.spawn_cell) != Player.NO_CELL)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([world.gen.seed_value, SEED_FACTOR, day])
+	_special = pool[rng.randi() % pool.size()]
+	_special_day = day
 
 
 func is_taken(offer_id: String) -> bool:
@@ -156,7 +176,8 @@ func drone_speed_mult() -> float:
 
 
 func to_save() -> Dictionary:
-	return {"upgrades": upgrades.duplicate(), "day": _taken_day, "taken": _taken.keys()}
+	return {"upgrades": upgrades.duplicate(), "day": _taken_day, "taken": _taken.keys(),
+		"special": _special.get("id", ""), "special_day": _special_day}
 
 
 ## Older saves have none: nothing traded and no upgrades.
@@ -169,4 +190,10 @@ func from_save(d: Dictionary) -> void:
 	_taken.clear()
 	for id: String in d.get("taken", []):
 		_taken[id] = true
+	_special = {}
+	_special_day = 0  # an unknown item is picked again
+	for o in SHIP_ONLY:
+		if o.id == str(d.get("special", "")):
+			_special = o
+			_special_day = int(d.get("special_day", 0))
 	changed.emit()

@@ -16,15 +16,18 @@ func run() -> bool:
 	_test_only_from_the_ship(world, player, main.hud.trade_dialog)
 	_test_prism(world)
 	_test_flare(world, player)
+	_test_one_item_a_visit(world)
 	_test_chart(world, player)
 	_test_saved(world, player)
 	main.queue_free()
 	await get_tree().process_frame
 	GameClock.elapsed = elapsed_before
+	_clear_test_saves()  # the day jumps autosaved, which the menu tests must not see
 	return true
 
 
 func _offers_on(world: World, day: int) -> Array[Dictionary]:
+	GameClock.elapsed = 0.0  # a jump only goes forward
 	GameClock.jump_to_hours((day - 1) * HOURS_PER_DAY + NOON)
 	return world.trade.offers()
 
@@ -44,8 +47,9 @@ func _test_only_from_the_ship(world: World, player: Player, dialog: TradeDialog)
 	check(one_each and sold.size() == ITEMS.size(), "every visit offers exactly one of them, and all three come by %s" % [sold.keys()])
 
 	dialog._rebuild(player, _offers_on(world, Trade.VISIT_EVERY_DAYS))
-	var marks := dialog.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == "Only from the ship")
-	check(marks.size() == 1, "the trade screen marks it \"Only from the ship\"")
+	var titles := dialog.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == "EXCLUSIVE")
+	var above_item: bool = titles.size() == 1 and dialog.rows[-1].get_parent().get_parent() == titles[0].get_parent().get_parent()
+	check(above_item, "the trade screen has the subheading Exclusive right above it")
 
 
 func _test_prism(world: World) -> void:
@@ -99,10 +103,35 @@ func _test_chart(world: World, player: Player) -> void:
 		world.poi.open(cell)
 	player.inventory.add(Items.ORBITAL_CHART, 1)
 	player.use_slot(0)
+	world.trade.from_save({})
 	var kept := player.inventory.count(Items.ORBITAL_CHART) == 1
 	var offered := range(1, VISITS + 1).any(func(visit: int) -> bool:
 		return _offers_on(world, visit * Trade.VISIT_EVERY_DAYS).any(func(o: Dictionary) -> bool: return o.id == Items.ORBITAL_CHART))
 	check(kept and not offered, "with every site opened no chart is offered, and one you still have is not wasted")
+
+
+## Mapping the last site while the ship is here must not put a second item on sale.
+func _test_one_item_a_visit(world: World) -> void:
+	var trade := world.trade
+	world.poi.from_save({})
+	world.place_building("trade_pad", _open_block(world, Vector2i(4, 4), 2))
+	var chart_day := 0
+	for visit in range(1, VISITS + 1):
+		if _offers_on(world, visit * Trade.VISIT_EVERY_DAYS).back().id == Items.ORBITAL_CHART:
+			chart_day = visit * Trade.VISIT_EVERY_DAYS
+			break
+	trade.from_save({})
+	trade.update()  # the ship lands; nobody has looked at the offers yet
+	for cell: Vector2i in world.poi.spots:
+		world.poi.open(cell)
+	var bag := Inventory.new(3)
+	bag.add("copper_wire", 15)
+	bag.add("circuit", 2)
+	trade.accept(trade.offers().size() - 1, bag)
+	trade.from_save(JSON.parse_string(JSON.stringify(trade.to_save())))
+	var last: Dictionary = trade.offers().back()
+	check(chart_day > 0 and bag.count(Items.ORBITAL_CHART) == 1 and last.id == Items.ORBITAL_CHART and trade.is_taken(last.id),
+		"the ship keeps its one item all visit, also when the last site gets mapped and after save and load")
 
 
 func _test_saved(world: World, player: Player) -> void:

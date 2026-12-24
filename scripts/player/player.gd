@@ -652,7 +652,10 @@ func _fire_flare() -> String:
 		return "No room to arrive at the crash pod"
 	if is_sitting():
 		stand()
+	if is_sleeping():
+		world.sleep.wake()
 	travel.stop()
+	fishing.stop()
 	inventory.remove(Items.RECALL_FLARE, 1)
 	global_position = world.center_of(landing)
 	travel.arrived.emit()

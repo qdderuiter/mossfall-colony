@@ -381,6 +381,7 @@ func _process(delta: float) -> void:
 		power.update(buildings.values(), GameClock.scaled(delta))
 		haul.update(GameClock.scaled(delta))
 		machine_sparkle.update(GameClock.scaled(delta))
+		trade.update()
 		colony.update()
 		forage.update()
 		forestry.update(GameClock.scaled(delta))
