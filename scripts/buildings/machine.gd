@@ -89,7 +89,7 @@ func _load_fields(d: Dictionary) -> void:
 	_queue_stopped = bool(d.get("queue_stopped", false))
 	# Saves from before #243 have no "crystal" key, so they load with an empty slot.
 	var saved_crystal := String(d.get("crystal", ""))
-	crystal = saved_crystal if saved_crystal in Items.CRYSTALS else ""
+	crystal = saved_crystal if saved_crystal in Items.TUNING_CRYSTALS else ""
 	auto_restock = bool(d.get("auto_restock", true))  # saves from before #617 have no key
 	overdrive = bool(d.get("overdrive", false))  # nor do those from before #879
 	sparkle_left = clampf(float(d.get("sparkle_left", 0.0)), 0.0, SPARKLE_SECONDS)  # or #878
@@ -114,10 +114,10 @@ func machine_type() -> String:
 	return Buildings.machine_of(id)
 
 
-## Power this machine draws at full speed: overdrive raises it (#879) and the azure crystal cuts it (#243).
+## Power this machine draws at full speed: overdrive raises it (#879) and an azure or prism crystal cuts it (#243).
 func power_use() -> float:
 	var base := super() * (OVERDRIVE_POWER if overdrive else 1.0)
-	return base * (1.0 - Items.CRYSTAL_POWER_CUT) if crystal == Items.CRYSTAL_AZURE else base
+	return base * (1.0 - Items.CRYSTAL_POWER_CUT) if crystal in [Items.CRYSTAL_AZURE, Items.CRYSTAL_PRISM] else base
 
 
 func _recipe() -> Dictionary:
@@ -437,7 +437,7 @@ func set_recipe(new_recipe: String, player: Player = null) -> void:
 ## Puts one tuning crystal from `source` into the empty slot (#243). Refused when the slot is taken,
 ## the item is not a crystal, or `source` has none. Only one crystal fits, so the rest stay in `source`.
 func slot_crystal(item: String, source: Inventory) -> bool:
-	if crystal != "" or not item in Items.CRYSTALS or source.count(item) < 1:
+	if crystal != "" or not item in Items.TUNING_CRYSTALS or source.count(item) < 1:
 		return false
 	source.remove(item, 1)
 	crystal = item
@@ -456,9 +456,9 @@ func remove_crystal(dest: Inventory) -> String:
 	return taken
 
 
-## Speed multiplier from the slotted crystal: amber adds CRYSTAL_SPEED_BONUS, anything else 1.
+## Speed multiplier from the slotted crystal: amber and prism add CRYSTAL_SPEED_BONUS, anything else 1.
 func crystal_speed_mult() -> float:
-	return (1.0 + Items.CRYSTAL_SPEED_BONUS) if crystal == Items.CRYSTAL_AMBER else 1.0
+	return (1.0 + Items.CRYSTAL_SPEED_BONUS) if crystal in [Items.CRYSTAL_AMBER, Items.CRYSTAL_PRISM] else 1.0
 
 
 ## Chance that a finished batch yields one extra item: violet gives CRYSTAL_BONUS_CHANCE, else 0.

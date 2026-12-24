@@ -1678,7 +1678,7 @@ func _draw_machine_crystal_line(font: Font, x: float, y: float, m: Machine, p: P
 		var text := InputSetup.with_keys("Crystal: %s (%s) · {fish} remove", p) % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
 		_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Items.item_color(m.crystal))
 		return
-	for c: String in Items.CRYSTALS:
+	for c: String in Items.TUNING_CRYSTALS:
 		if p.inventory.count(c) > 0:
 			var text := InputSetup.with_keys("Crystal: empty · {fish} slot %s (%s)", p) % [Items.item_name(c), Items.crystal_effect(c)]
 			_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.85, 0.92, 1.0, 0.85))

@@ -345,7 +345,7 @@ func _sort_bag(player: Player) -> void:
 
 func _equip(player: Player, slot: int, item: String) -> void:
 	if _holds(player, slot, item):
-		player.equip(slot)
+		player.use_slot(slot)
 
 
 func _use_hotbar(player: Player, slot: int) -> void:
