@@ -97,6 +97,7 @@ var _remote_age := 0.0  # seconds since that client was last heard
 var _input_frame := PlayerInput.new()
 var _injected_frame: PlayerInput
 var _mine_click := false  # the left button went down on the world (not on the HUD) and is still held
+var _click_walk := ClickWalk.new()
 var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
@@ -282,6 +283,7 @@ func _physics_process(delta: float) -> void:
 			close_board()
 			return
 	if world != null and world.requests != null:
+		_walk_to_click(click_target)
 		scanner.tick(GameClock.scaled(delta), world)
 		_walk_ahead(_process_in_place(delta), delta)
 		return
@@ -315,6 +317,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		mine_progress = 0.0
 		return
+	_walk_to_click(click_target)
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var blocked := panel_open or log_open or mailbox_open or trade_open
 	if mailbox_open:  # checked before use can open it, so the opening press does not also claim
@@ -363,6 +366,15 @@ func _aim_click_mining() -> Vector2i:
 			_input_frame.held.append("use")
 			return cell
 	return PlayerInput.NO_CELL
+
+
+## Holding the left button on a deposit out of reach walks there, as if the movement keys were held (#828).
+func _walk_to_click(click_target: Vector2i) -> void:
+	if not _mine_click or world == null:
+		_click_walk.reset()
+		return
+	_input_frame.direction = _click_walk.steer(
+		world, global_position, _clicked_cells(), _input_frame.direction, click_target != PlayerInput.NO_CELL)
 
 
 func _clicked_cells() -> Array[Vector2i]:

@@ -7,10 +7,13 @@ const NUDGE_TOGGLE := "MINING CAMERA NUDGE"
 const HUE_SLACK := 0.01
 const FELT_M := CameraRig.NUDGE_M / 2.0  # a nudge one frame after the hit is still more than this
 const STILL_M := 0.001  # float noise in the camera position stays under this
+const WALK_CELLS := 5  # how far out of reach the deposit of the walking test is
+const STOP_FRAMES := 30  # half a second, ample for the colonist to brake
 
 var _main: Node
 var _world: World
 var _player: Player
+var _struck: Array[Vector2i] = []
 
 
 func run() -> bool:
@@ -48,6 +51,7 @@ func _test_mining_feel() -> void:
 
 	await _test_rare_vein()
 	_test_client_sees_hits()
+	await _test_hold_to_walk()
 	GameSettings.camera_nudge = had_nudge
 	GameSettings.save()
 	_main.queue_free()
@@ -87,6 +91,80 @@ func _test_client_sees_hits() -> void:
 	state.deposit.hits -= 1
 	_world.mirror_cell(rock, state)
 	check(unchanged == 0 and struck == [rock], "a co-op client shows a hit the host reports, once")
+	_world.mirror_mode = false
+
+
+## Holding the left button walks to a deposit out of reach and mines it (#828).
+func _test_hold_to_walk() -> void:
+	var rocks := _walk_course()
+	var start: Vector2i = rocks.first + Vector2i(-WALK_CELLS, 0)
+	var wall: Vector2i = start + Vector2i(2, 0)
+	_world.deposit_struck.connect(_note_struck)
+
+	_player.global_position = _world.center_of(start)
+	_player.velocity = Vector2.ZERO
+	await _hold_on(rocks.first, func() -> bool: return _world.deposit_at(rocks.first).is_empty())
+	check(_world.deposit_at(rocks.first).is_empty() and _world.building_at(wall) != null,
+		"holding the left button on a deposit 5 cells away walks around what is in the way and mines it")
+
+	await _hold_on(rocks.second, func() -> bool: return _struck.has(rocks.second))
+	check(_struck.has(rocks.second), "still holding, moving onto the next deposit walks there and mines it")
+
+	_player.global_position = _world.center_of(start)
+	_player.velocity = Vector2.ZERO
+	await _hold_on(rocks.second, func() -> bool: return _player.velocity != Vector2.ZERO, false)
+	var walking := _player.velocity != Vector2.ZERO
+	await _frames(rocks.second, true, 1, Vector2.UP)
+	await _frames(rocks.second, true, STOP_FRAMES)
+	var after_key := _player.velocity
+	_player._mine_click = false
+	await _hold_on(rocks.second, func() -> bool: return _player.velocity != Vector2.ZERO, false)
+	await _frames(rocks.second, false, STOP_FRAMES)
+	check(walking and after_key == Vector2.ZERO and _player.velocity == Vector2.ZERO,
+		"releasing the button or pressing a movement key stops the walk at once")
+	_world.deposit_struck.disconnect(_note_struck)
+
+
+func _note_struck(cell: Vector2i, _item: String) -> void:
+	_struck.append(cell)
+
+
+## Two rocks on cleared ground, the first 5 cells from where the walk starts with a crate in the way.
+func _walk_course() -> Dictionary:
+	var cells: Array[Vector2i] = []
+	for y in range(-2, 5):
+		for x in range(-WALK_CELLS - 1, 2):
+			cells.append(Vector2i(x, y))
+	var first := _find(func(c: Vector2i) -> bool: return _world.gen.deposits[c].type == "rock" and cells.all(
+		func(o: Vector2i) -> bool: return not _world.gen.is_water(c + o) and _world.building_at(c + o) == null))
+	var second := first + Vector2i(-2, 3)
+	for offset in cells:
+		if offset != Vector2i.ZERO:
+			_world.gen.deposits.erase(first + offset)
+	_world.gen.deposits[second] = _world.gen.deposits[first].duplicate()
+	_world.place_building("crate", first + Vector2i(-3, 0))
+	return {"first": first, "second": second}
+
+
+## Holds the left button on `cell` until `done` answers true.
+func _hold_on(cell: Vector2i, done: Callable, release := true) -> void:
+	_player._mine_click = true
+	for i in MAX_FRAMES:
+		if done.call():
+			break
+		await _frames(cell, true, 1)
+	if release:
+		await _frames(cell, true, 1)
+
+
+func _frames(cell: Vector2i, held: bool, count: int, keys := Vector2.ZERO) -> void:
+	for i in count:
+		var frame := PlayerInput.new()
+		frame.mouse_left = held
+		frame.cursor_cell = cell
+		frame.direction = keys
+		_player.inject_input(frame)
+		await get_tree().physics_frame
 
 
 ## Flips the switch the player uses, in the settings panel.
