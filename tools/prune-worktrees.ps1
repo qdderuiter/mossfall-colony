@@ -11,7 +11,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$repo = 'qdderuiter/planet-colony-survivor'
+$repo = 'qdderuiter/mossfall-colony'
 
 git -C $root fetch --quiet origin main
 if ($LASTEXITCODE -ne 0) { throw 'Fetch failed. Check GitHub access.' }

@@ -1,13 +1,13 @@
 # Faceted deposits · #100
 
-![The twelve minerals and three unchanged plants with their resource IDs](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/deposits/after-sheet.jpg)
+![The twelve minerals and three unchanged plants with their resource IDs](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/deposits/after-sheet.jpg)
 
-[Previous models](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/deposits/before-sheet.jpg) · [Normal mining with the HUD](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/deposits/hud.jpg)
+[Previous models](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/deposits/before-sheet.jpg) · [Normal mining with the HUD](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/deposits/hud.jpg)
 
 | Seed 42 demo | Previous GLBs | Faceted GLBs |
 | --- | --- | --- |
-| 1.25× | [Before](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/deposits/before-1.25.jpg) | [After](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/deposits/after-1.25.jpg) |
-| 2.0× | [Before](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/deposits/before-2.0.jpg) | [After](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/deposits/after-2.0.jpg) |
+| 1.25× | [Before](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/deposits/before-1.25.jpg) | [After](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/deposits/after-1.25.jpg) |
+| 2.0× | [Before](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/deposits/before-2.0.jpg) | [After](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/deposits/after-2.0.jpg) |
 
 ## Scope and reproduction
 

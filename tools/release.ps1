@@ -10,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$Repo = 'qdderuiter/planet-colony-survivor'
+$Repo = 'qdderuiter/mossfall-colony'
 $Workflow = 'release.yml'
 $ReleaseBranch = 'release-please--branches--main'
 # The changelog PR is reopened after every merge, so waiting for it would never end.
