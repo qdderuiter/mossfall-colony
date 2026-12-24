@@ -54,7 +54,8 @@ func _test_rain_and_fog() -> void:
 		var mid := -1.0
 		for day in _event_days(42, id):
 			var hour := Weather.start_hour(id, day) + 3.0
-			if Weather.active_ids(42, hour) == [id]:
+			# A distress signal changes neither sun nor growth, so it may share the hour.
+			if Weather.active_ids(42, hour).filter(func(other: String) -> bool: return other != "distress_signal") == [id]:
 				mid = hour
 				break
 		check(mid > 0.0 and is_equal_approx(Weather.solar_mult(42, mid), Weather.EVENTS[id].solar),
