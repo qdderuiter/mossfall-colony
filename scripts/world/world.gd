@@ -151,6 +151,33 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 		terrain_view = TerrainView.new()
 		terrain_view.setup(gen)
 
+	await _off_main(_rank_sheet_rows, frames)  # the tiles below ask for the ranks
+
+	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
+	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset())
+
+	for c in gen.deposits:
+		_set_deposit_tile(c)
+	_pristine = gen.deposits.duplicate(true)
+	if frames != null:
+		await frames.process_frame  # the tile layers above get their frame first
+	await _off_main(_fill_map, frames)
+
+
+## Runs `work`, which must not touch the scene tree: at once, or behind a loading screen on a worker thread while
+## its `frames` go by. That keeps the screen moving through work that takes tenths of a second.
+func _off_main(work: Callable, frames: SceneTree) -> void:
+	if frames == null:
+		work.call()
+		return
+	var task := WorkerThreadPool.add_task(work, true)
+	while not WorkerThreadPool.is_task_completed(task):
+		await frames.process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+
+
+## Orders the pictures of every deposit type by size, for `_variant_for`.
+func _rank_sheet_rows() -> void:
 	_variant_rank.clear()
 	# read here, once each: a sheet comes back from the graphics card, and fetching it per type cost 0.3 s
 	var tree_pixels := TREE_SHEET.get_image()
@@ -159,22 +186,6 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 		var tree := Items.is_tree(type)
 		_variant_rank[type] = _rank_variants(tree_pixels if tree else deposit_pixels, \
 			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
-
-	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
-	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset())
-
-	for c in gen.deposits:
-		_set_deposit_tile(c)
-	_pristine = gen.deposits.duplicate(true)
-	if frames == null:
-		_fill_map()
-		return
-	await frames.process_frame  # the tile layers above get their frame first
-	# on a worker thread, so the loading screen keeps its frames: these steps took 0.7 s of the main thread
-	var task := WorkerThreadPool.add_task(_fill_map, true)
-	while not WorkerThreadPool.is_task_completed(task):
-		await frames.process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
 
 
 ## Decides where the wild plants, finds, sites, vents and animals of the map are. Each step reads the whole map and

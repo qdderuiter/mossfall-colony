@@ -36,6 +36,7 @@ var _telemetry_time := 0.0
 func _ready() -> void:
 	GameSettings.load_and_apply()
 	MenuMusic.start(get_tree())
+	StatusLamps.paint_icons_ahead()  # for the tip on the loading screen, see _exit_tree
 	GameSession.host_online = false  # only the Multiplayer panel asks for these two, on the way into a run
 	GameSession.same_screen = false
 	GameSession.tutorial = false
@@ -52,6 +53,11 @@ func _ready() -> void:
 	if GameSession.reopen_multiplayer:  # a join failed after it left the menu
 		GameSession.reopen_multiplayer = false
 		_on_multi.call_deferred()
+
+
+## Takes in the icon tiles that `_ready` started, so that their task is waited for whichever way the menu is left.
+func _exit_tree() -> void:
+	StatusLamps.icon_atlas_image()
 
 
 func _build_title() -> void:
