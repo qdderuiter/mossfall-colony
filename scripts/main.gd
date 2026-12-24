@@ -24,6 +24,7 @@ var light: WorldLight
 var views: StopgapViews
 var cable_view: CableView
 var meadow: MeadowScatter
+var shore_scatter: ShoreScatter
 var footprints: FootprintView
 var forage_view: ForageView
 var finds_view: FindsView
@@ -133,6 +134,9 @@ func _ready() -> void:
 	meadow = MeadowScatter.new()
 	add_child(meadow)
 	await meadow.setup(world, world.terrain_view, views.yard, get_tree() if _loading != null else null)
+	shore_scatter = ShoreScatter.new()
+	add_child(shore_scatter)
+	shore_scatter.setup(world, world.terrain_view)
 	await _show_loaded(LOADED_COVER)
 	footprints = FootprintView.new()
 	add_child(footprints)
@@ -164,7 +168,7 @@ func _ready() -> void:
 	hud.juice = juice
 	vein_sparkle = VeinSparkle.new()
 	add_child(vein_sparkle)
-	vein_sparkle.setup(world, world.terrain_view)
+	vein_sparkle.setup(world, views.props)
 	seat = int(save.get("seat", 0))
 	var own := _spawn_players(save)  # the camera, HUD and sound of this screen follow them
 	stats = Stats.new()

@@ -174,7 +174,7 @@ into glTF models under `assets/models/`, headless, with no Blender install:
 
 ```
 python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
-/tmp/venv/bin/python tools/blender/export_glb.py --asset meadow          # five ground-cover models
+/tmp/venv/bin/python tools/blender/export_glb.py --asset meadow          # ground cover, stones and the shoreline kit
 /tmp/venv/bin/python tools/blender/export_glb.py --asset pods            # three intro states and the matching gameplay pod
 /tmp/venv/bin/python tools/blender/export_glb.py --asset copper          # one asset
 /tmp/venv/bin/python tools/blender/export_glb.py --asset deposits        # or trees, buildings, colonist, all
