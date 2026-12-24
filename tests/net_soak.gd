@@ -172,6 +172,7 @@ class Probe extends Node:
 	var answers := {}  # host: [mark, peer id] -> [section -> hash, round trip ms, movers or {}]
 	var explained := {}  # host: [mark, peer id] -> the client's sections
 	var is_playing := false  # both: the bots use panels and build, not only walk and mine
+	var is_resting := false  # client: the play is over, its bot lets go
 	var finished := false  # client: the host is done
 	var _kept := {}  # client: mark -> section -> value
 
@@ -195,6 +196,11 @@ class Probe extends Node:
 	@rpc("authority", "call_remote", "reliable")
 	func play() -> void:
 		is_playing = true
+
+	@rpc("authority", "call_remote", "reliable")
+	func rest() -> void:
+		is_playing = false
+		is_resting = true
 
 	@rpc("authority", "call_remote", "reliable")
 	func mark(number: int, is_last: bool) -> void:
@@ -543,6 +549,9 @@ func _play_marks(main: Node, bot: Bot, minutes: float, rtt: float, loss: float) 
 	for client in _clients:
 		client.relays.back().note_done()
 	bot.chores = []
+	for peer: int in _probe.ready_peers:  # or their bots walk, build and unpause on while the last answers come in
+		_probe.rest.rpc_id(peer)
+	await _settle()  # what they asked before that has arrived, a pause's end among it
 	GameClock.set_speed_index(0)
 	await _settle()
 	await _probe.frame_ended
@@ -853,6 +862,8 @@ func _play_client() -> void:
 	while not _probe.finished and ended.is_empty():
 		if _probe.is_playing and bot.chores.is_empty():
 			bot.chores = chores
+		if _probe.is_resting and get_tree().physics_frame.is_connected(tick):
+			get_tree().physics_frame.disconnect(tick)
 		Engine.max_fps = SAMPLING_CLIENT_FPS if is_timing and not _probe.is_playing else FPS
 		var link := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(1)
 		throttle = mini(throttle, int(link.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE)))
@@ -866,7 +877,8 @@ func _play_client() -> void:
 	if not ended.is_empty():
 		print("Disconnected: %s (host silent %d ms)" % [ended[0], silent_ms])
 	print("lowest ENet packet throttle %d, longest wait for a heartbeat %d ms, longest frame %d ms" % [throttle, quietest_ms, slowest_ms])
-	get_tree().physics_frame.disconnect(tick)
+	if get_tree().physics_frame.is_connected(tick):
+		get_tree().physics_frame.disconnect(tick)
 	session.close()
 	get_tree().quit()
 
