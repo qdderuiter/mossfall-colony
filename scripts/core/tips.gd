@@ -37,7 +37,7 @@ const TIPS: Array[Dictionary] = [
 	{"id": "stats", "needs": "iron_plate", "icon": "iron_plate", "text": "Press {toggle_stats} to see production and power over time."},
 	{"id": "recipes", "needs": "iron_plate", "icon": "iron_plate", "text": "Press {toggle_recipe_book} to look up how things are made."},
 	{"id": "night_power", "needs": "iron_plate", "icon": "iron_plate", "text": "Solar panels rest at night. A crystal battery keeps the lights on."},
-	{"id": "power_link", "needs": "copper_wire", "icon": "copper_wire", "text": "\"No power link\"? Run power poles from a generator to the machine."},
+	{"id": "power_link", "needs": "", "icon": "wood", "text": "\"No power link\"? Run a Power cable from a generator or the crash pod to the machine. 1 wood makes 4."},
 	{"id": "wind", "needs": "crystal", "icon": "crystal", "text": "Wind turbines turn day and night, and work even better in a dust storm."},
 	{"id": "storm", "needs": "crystal", "icon": "crystal", "text": "Storms dim solar power. Watch the forecast and fill your batteries first.",
 		"harmless_text": "Dust storms slow nothing here. The forecast still tells you when one is coming."},
