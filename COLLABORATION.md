@@ -16,7 +16,7 @@ For shared assets, Codex supplies the asset and import settings, and Claude wire
 
 One independently testable player outcome, about three listed files, at most three concrete acceptance bullets with one `check()` each in a single test function, and an evidence level. Asset creation and its runtime use are separate tickets so each can be verified on its own.
 
-**Test policy:** lock simulation, saves, and player progression; never iterating art (no pixel/RGB/shader-string/vertex-normal assertions). Verify the look with screenshots. Tests run in 3 tiers via `-- tier=core|features|art|all`. `core` and `features` (split in three shards) run in parallel on every PR; `art` runs on `main` and on asset/shader PRs.
+**Test policy:** lock simulation, saves, and player progression; never iterating art (no pixel/RGB/shader-string/vertex-normal assertions). Verify the look with screenshots. Tests run in 3 tiers via `-- tier=core|features|art|all`. `core` (two shards) and `features` (six shards) run in parallel on every PR; `art` runs on `main` and on asset/shader PRs.
 
 ## Start a session
 
