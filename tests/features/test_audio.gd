@@ -10,6 +10,7 @@ func run() -> bool:
 	await _test_water_wave_ambience()
 	await _test_soft_footsteps()
 	_test_recorded_sounds()
+	_test_mining_sounds()
 	_test_bus_setup_while_mixing()
 	return true
 
@@ -44,13 +45,89 @@ func _test_recorded_sounds() -> void:
 	var chime := PickupChime.new()
 	add_child(hits)
 	add_child(chime)
+	var first := hits.play_hit("rock")
 	var hit: AudioStreamPlayer = hits.get_child(0)
 	var ping: AudioStreamPlayer = chime.get_child(0)
 	check(hit.stream.resource_path.ends_with("hit_rock.wav") and ping.stream.resource_path.ends_with("pickup.wav")
-		and hit.bus == GameSettings.BUS_SFX and ping.bus == GameSettings.BUS_SFX and hits.play_hit() < hits.play_hit(),
+		and hit.bus == GameSettings.BUS_SFX and ping.bus == GameSettings.BUS_SFX and first < hits.play_hit("rock"),
 		"audio: mining and pickups play their recordings on the SFX bus, and hits in a row still climb in pitch")
 	hits.queue_free()
 	chime.queue_free()
+
+
+## Each deposit plays its own clip, a tougher one lower and with a thud under it (#997).
+func _test_mining_sounds() -> void:
+	var clips := {
+		"rock": "hit_rock", "salt": "hit_salt", "coal": "hit_coal", "sulfur": "hit_sulfur", "bauxite": "hit_bauxite",
+		"iron": "hit_iron", "lithium": "hit_iron", "copper": "hit_copper", "titanium": "hit_titanium",
+		"gold": "hit_gold", "uranium": "hit_uranium", "crystal": "hit_crystal", "plant": "hit_plant",
+		"tree_jungle": "hit_tree", "tree_golden": "hit_tree", "tree_palm": "hit_tree_palm",
+	}
+	const SITE := "https://opengameart.org/content/"
+	var sources := {
+		"hit_rock": "breaking-rock", "hit_salt": "75-cc0-breaking-falling-hit-sfx", "hit_coal": "100-cc0-sfx-2",
+		"hit_sulfur": "fantozzis-footsteps-grasssand-stone", "hit_bauxite": "moving-boulder", "hit_iron": "100-cc0-sfx",
+		"hit_copper": "75-cc0-breaking-falling-hit-sfx", "hit_titanium": "33-metal-clang-sounds-cast-iron-pans",
+		"hit_gold": "33-metal-clang-sounds-cast-iron-pans", "hit_uranium": "33-metal-clang-sounds-cast-iron-pans",
+		"hit_crystal": "75-cc0-breaking-falling-hit-sfx", "hit_plant": "fantozzis-footsteps-grasssand-stone",
+		"hit_tree": "35-wooden-crackshitsdestructions", "hit_tree_palm": "35-wooden-crackshitsdestructions",
+		"hit_thud": "100-cc0-metal-and-wood-sfx",
+	}
+	GameClock.set_speed_index(1)
+	var hits := HitSound.new()
+	add_child(hits)
+	hits.vary = false
+	var players := hits.get_children()
+	var voice := func() -> AudioStreamPlayer: return players[2 * ((hits._voice_index - 1) % HitSound.VOICE_POOL)]
+	var thud := func() -> AudioStreamPlayer: return players[2 * ((hits._voice_index - 1) % HitSound.VOICE_POOL) + 1]
+	var rows := Array(FileAccess.get_file_as_string("res://docs/audio-credits.md").split("\n"))
+	var wrong: Array = Items.DEPOSITS.keys().filter(func(type: String) -> bool:
+		hits.play_hit(type)
+		return not (clips.has(type) and voice.call().stream.resource_path == "res://assets/audio/%s.wav" % clips[type]
+			and voice.call().playing and voice.call().bus == GameSettings.BUS_SFX))
+	var uncredited := sources.keys().filter(func(clip: String) -> bool:
+		return not rows.any(func(row: String) -> bool:
+			return row.contains(clip + ".wav") and row.contains("CC0-1.0") and row.contains("<%s%s>" % [SITE, sources[clip]])))
+	check(wrong.is_empty() and uncredited.is_empty(),
+		"audio: all %d deposits play their own clip on the SFX bus and all new clips are credited %s %s" % [Items.DEPOSITS.size(), wrong, uncredited])
+
+	var first := func(type: String) -> float:
+		hits._idle_time = HitSound.RESET_IDLE
+		return log(hits.play_hit(type)) / log(2.0) * HitSound.SEMITONES_PER_OCTAVE
+	var soft := ["plant", "tree_jungle", "tree_golden", "tree_palm"].all(func(type: String) -> bool:
+		return is_zero_approx(first.call(type)) and thud.call().volume_db <= HitSound.SILENT_DB and not thud.call().playing)
+	var heavy: float = first.call("uranium")
+	check(soft and is_equal_approx(heavy, HitSound.TOUGH_SEMITONES) and thud.call().playing
+		and thud.call().stream.resource_path.ends_with("hit_thud.wav") and thud.call().bus == GameSettings.BUS_SFX
+		and is_equal_approx(thud.call().volume_db, voice.call().volume_db + HitSound.THUD_TOUGH_DB),
+		"audio: plants and trees hit at 0 semitones without a thud, uranium at %.2f with its thud at 0 dB" % heavy)
+
+	hits._idle_time = HitSound.RESET_IDLE
+	var combo := []
+	var thud_pitches := []
+	for i in HitSound.MAX_SEMITONES + 3:
+		combo.append(log(hits.play_hit("uranium")) / log(2.0) * HitSound.SEMITONES_PER_OCTAVE - HitSound.TOUGH_SEMITONES)
+		thud_pitches.append(thud.call().pitch_scale)
+	hits._process(HitSound.RESET_IDLE)
+	var rested := log(hits.play_hit("uranium")) / log(2.0) * HitSound.SEMITONES_PER_OCTAVE - HitSound.TOUGH_SEMITONES
+	var expected := [0, 1, 2, 3, 3, 3]
+	check(range(expected.size()).all(func(i: int) -> bool: return is_equal_approx(combo[i] + 1.0, expected[i] + 1.0))
+		and thud_pitches.all(func(p: float) -> bool: return p == HitSound.THUD_PITCH) and is_zero_approx(rested),
+		"audio: hits in a row rise one semitone each up to +3, reset after a pause, and the thud stays at 1.0 %s" % [combo.map(roundi)])
+
+	var long: Array = Items.DEPOSITS.keys().filter(func(type: String) -> bool:
+		var lowest := HitSound.TOUGH_SEMITONES * HitSound.toughness(type) - HitSound.PITCH_VARIATION
+		var played: float = HitSound.CLIPS[type].get_length() / pow(2.0, lowest / HitSound.SEMITONES_PER_OCTAVE)
+		var limit: float = Items.DEPOSITS[type].hit_time
+		return played > limit or (HitSound.toughness(type) > 0.0 and HitSound.THUD.get_length() > limit))
+	const SWING := 0.5  # shorter than the uranium clip, as with a fast pick
+	hits.play_hit("uranium", SWING)
+	hits._process(SWING - HitSound.FADE_OUT / 2.0)
+	var faded: bool = voice.call().playing and voice.call().volume_db < HitSound.VOLUME_DB
+	hits._process(HitSound.FADE_OUT)
+	check(long.is_empty() and faded and not voice.call().playing and not thud.call().playing,
+		"audio: every hit clip ends within its deposit's hit_time, and a faster pick fades it out before the next strike %s" % [long])
+	hits.queue_free()
 
 
 ## Every settings apply runs ensure_buses while the audio thread mixes; an unlocked write there crashed the
