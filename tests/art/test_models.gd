@@ -271,11 +271,38 @@ func _test_beacon_model() -> void:
 	crate.free()
 
 
+## The geothermal tap and hot spring (#335): runtime hooks, footprint and draw cost.
+func _test_geothermal_models() -> void:
+	const DRAW_BUDGET := 1.5
+	const CELLS := {"geothermal_tap": 2, "hot_spring": 3}
+	const HOOKS := {"geothermal_tap": ["anim_fan", "lamp_status"], "hot_spring": ["emit_steam", "lamp_*"]}
+	var silo := ModelLoader.instance("res://assets/models/buildings/silo.glb")
+	add_child(silo)
+	var silo_stats := _lod_stats(silo)
+	silo.free()
+	for id: String in CELLS:
+		var model := ModelLoader.instance("res://assets/models/buildings/%s.glb" % id)
+		add_child(model)
+		for hook: String in HOOKS[id]:
+			check(model.find_child(hook, true, false) is Node3D, "%s loads with %s" % [id, hook])
+		var stats := _lod_stats(model)
+		var bounds: AABB = stats.bounds
+		var half: float = CELLS[id] * Space.CELL_M / 2.0
+		check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+			and maxf(-bounds.position.z, bounds.end.z) <= half,
+			"%s stands on the ground within %dx%d cells: %s" % [id, CELLS[id], CELLS[id], bounds])
+		check(stats.slots <= DRAW_BUDGET * silo_stats.slots and stats.triangles <= DRAW_BUDGET * silo_stats.triangles,
+			"%s costs at most 1.5x the silo: %d surfaces and %d triangles against %d and %d"
+			% [id, stats.slots, stats.triangles, silo_stats.slots, silo_stats.triangles])
+		model.free()
+
+
 func _test_models() -> void:
 	_test_fishing_models()
 	_test_bulletin_board()
 	_test_wind_turbine_model()
 	_test_beacon_model()
+	_test_geothermal_models()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
