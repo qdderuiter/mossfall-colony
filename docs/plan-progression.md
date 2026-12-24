@@ -105,7 +105,7 @@ The per-chapter "Saves" lines below only list what goes beyond this table.
 
 - **Goals, in this order:** `first_glass`, `build_refinery`, `build_fabricator`, `first_circuit`, new `build_rover`, new `salvage_core`. `build_extractor` and `aurora_charge` become optional. The three gear goals stay optional.
 - **The core:** when the goal opens, the wrecked pod nearest to the crash pod is marked on the maps. Use on it with a rover parked within 10 cells puts the core in the trunk. It is too heavy to carry. The goal ticks when the rover is parked within 10 cells of the crash pod with the core aboard. The core then opens into **2 isotope pellets**, two of the three the spire needs.
-- **Why pellets:** the owner decided in #854 that the spire's 33 parts stay as they are, so the core must be parts from that list and not a 34th one. Uranium only occurs far from the middle of the map, so the trip is a real shortcut. The third pellet keeps the refinery recipe useful.
+- **Why pellets:** the owner decided in #854 that the spire's 33 parts stay as they are, so the core must be parts from that list and not a 34th one. Apart from the odd meteor, uranium only occurs far from the middle of the map, so the trip is a real shortcut. The third pellet keeps the refinery recipe useful.
 - **Reuses:** rover and trunk, the `wrecked_pod` site (`Poi` deals the four kinds out in turn, all 40+ cells out), map markers, roads and beacons for the way back.
 - **New:** a "sealed core" item, a second, one-time step on that site, a `salvaged` flag in `Poi`, and a "rover is near" check.
 - **Art:** the wreck is still a stopgap, so this waits on #332 (Codex, mockup first). The core itself needs a small prop on the wreck, best added to #332.
@@ -124,21 +124,6 @@ The per-chapter "Saves" lines below only list what goes beyond this table.
 - **Saves:** a save that has the "Wishmaker" medal gets the goal ticked on load.
 - **Ideas that fit:** #880 (settlers ask for projects) is the best upgrade of this goal later. #864 (favourite dish) with #863 (cookpot, overlaps #192), #881 (specialists), #882 (come along) and #883 (evenings at the fire) all deepen it.
 
-### Chapter 6 · The signal: pick the moment and hold out
-
-**The player does:** decides when to start the charge, prepares, and keeps the spire powered through a great storm that the signal itself draws.
-
-- **Goals:** repair and fill the spire as #854 defines it, then `send_signal`. New optional `hold_storm` "Keep the grid above half through the whole storm", which pays 2 crystals and a medal.
-- **How it plays:** a full spire no longer charges by itself. Use on it shows the forecast and asks to start. The great storm arrives 12 game hours after the charge starts and lasts 24. The charge takes 48 hours, or 24 with enough spare power (#860, in progress), so even the fastest charge spends half its time in the storm.
-- **Different from chapter 3:** there the date is given and the base only has to survive. Here the player picks the date and has to feed a 20-power load during the storm. Solar is down, so wind, burners and full batteries decide it.
-- **Reuses:** the spire, the called storm from chapter 3, dust storm effects, wind turbine, burner, batteries.
-- **New:** the start question, and a `great_storm` weather row with a 24-hour length.
-- **Fail state:** none. Low power slows the charge, as today. Nothing breaks and the charge never drops.
-- **Art:** a stronger storm look (denser haze, light arcs around the spire). It needs a mockup and is shader and VFX work. The spire's own looks belong to #854.
-- **Saves:** a spire already charging (`charge` above 0) finishes the old way without a storm. A sent signal stays sent. A full spire at 0 charge waits for the player to start.
-- **Creative, or storm frequency 0:** no storm; the charge just runs.
-- **Ideas that fit:** #887 (a named seasonal storm) can reuse the `great_storm` row, and should come *after* this so the signal storm is the first of its kind. #879 (overdrive) gives another power decision.
-
 ### The charter: choose who we are (after the first habitat)
 
 **The player does:** picks what kind of colony this is when the first habitat stands. The answer changes a few numbers at once, adds goals, and later adds one building. It is permanent for the run, and the dialog says so.
@@ -156,6 +141,21 @@ The per-chapter "Saves" lines below only list what goes beyond this table.
 - **Art:** each charter's extra building needs a model (Codex, mockup first). The choice, bonuses and goals need none.
 - **Saves:** an old save with a habitat is asked after loading and may answer later. Without an answer the charter goals stay hidden and hold nothing back. Opened sites count for `all_sites`. Older truck, crop and beacon use was never recorded, so those start at zero.
 - **Co-op:** the host chooses for the colony; clients see the result.
+
+### Chapter 6 · The signal: pick the moment and hold out
+
+**The player does:** decides when to start the charge, prepares, and keeps the spire powered through a great storm that the signal itself draws.
+
+- **Goals:** repair and fill the spire as #854 defines it, then `send_signal`. New optional `hold_storm` "Keep the grid above half through the whole storm", which pays 2 crystals and a medal.
+- **How it plays:** a full spire no longer charges by itself. Use on it shows the forecast and asks to start. The great storm arrives 12 game hours after the charge starts and lasts 24. The charge takes 48 hours, or 24 with enough spare power (#860, in progress), so even the fastest charge spends half its time in the storm.
+- **Different from chapter 3:** there the date is given and the base only has to survive. Here the player picks the date and has to feed a 20-power load during the storm. Solar is down, so wind, burners and full batteries decide it.
+- **Reuses:** the spire, the called storm from chapter 3, dust storm effects, wind turbine, burner, batteries.
+- **New:** the start question, and a `great_storm` weather row with a 24-hour length.
+- **Fail state:** none. Low power slows the charge, as today. Nothing breaks and the charge never drops.
+- **Art:** a stronger storm look (denser haze, light arcs around the spire). It needs a mockup and is shader and VFX work. The spire's own looks belong to #854.
+- **Saves:** a spire already charging (`charge` above 0) finishes the old way without a storm. A sent signal stays sent. A full spire at 0 charge waits for the player to start.
+- **Creative, or storm frequency 0:** no storm; the charge just runs.
+- **Ideas that fit:** #887 (a named seasonal storm) can reuse the `great_storm` row, and should come *after* this so the signal storm is the first of its kind. #879 (overdrive) gives another power decision.
 
 ### Chapter 7 · Beyond the signal: fill an order (proposed)
 
@@ -224,7 +224,7 @@ A comes first. B, C, D, E and J1 can follow without art or other open tickets, b
 
 ## 8. The open ideas (#863 to #896) and this plan
 
-Only #872 and #876 are approved, as part of this plan. The rest is only how they relate to the chapters.
+Only #872 and the choice and goals from #876 are approved, as part of this plan. The rest is only how they relate to the chapters.
 
 | Relation | Ideas |
 | --- | --- |
