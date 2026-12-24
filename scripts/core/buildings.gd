@@ -120,6 +120,7 @@ const DEFS := {
 		"cost": {"regolith": 8, "iron_plate": 2},
 		"size": Vector2i(2, 2),
 		"script": "res://scripts/buildings/garden_plot.gd",
+		"model": "res://assets/models/buildings/garden_plot.glb",
 		"zone_bonus": {"zone": "fertile", "mult": Crops.FERTILE_MULT},
 		"color": Color(0.55, 0.38, 0.24),
 		"info": "Plant a seed (wild plants give them) and harvest when ripe. Dust storms pause it.",

@@ -18,7 +18,14 @@ const SEED_FACTOR := 7411  # spreads neighbouring world seeds apart in the place
 
 var world: World
 var enabled := true
-var spots := {}  # Vector2i anchor (top-left cell) -> true, the same for a seed every time
+var spots := {}:  # Vector2i anchor (top-left cell) -> true, the same for a seed every time
+	set(value):
+		spots = value
+		_anchor_of.clear()
+		for anchor: Vector2i in spots:
+			for cell in cells_of(anchor):
+				_anchor_of[cell] = anchor
+var _anchor_of := {}  # Vector2i vent cell -> its anchor: the plant scatters ask for every cell of the map
 var _seen := {}  # Vector2i anchor -> true
 
 
@@ -88,14 +95,18 @@ func is_vent(anchor: Vector2i) -> bool:
 
 ## The anchor of the vent covering `cell` (a Vector2i), or null.
 func anchor_at(cell: Vector2i) -> Variant:
-	for offset in cells_of(Vector2i.ZERO):
-		if is_vent(cell - offset):
-			return cell - offset
-	return null
+	return _anchor_of.get(cell) if enabled else null
 
 
 func covers(cell: Vector2i) -> bool:
 	return anchor_at(cell) != null
+
+
+## The cells of every vent the seed placed, also while `enabled` is off.
+func all_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	out.assign(_anchor_of.keys())
+	return out
 
 
 ## Is some cell of a vent at most `reach` cells (square distance) from one of `cells`?

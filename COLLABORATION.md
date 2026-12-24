@@ -71,8 +71,8 @@ If the ticket names no level, use `logic` for invisible changes and `visual` for
 - A branch that is only behind `main` is fine. Merge `main` in only to resolve a conflict or when the PR needs a change from it.
 - The reviewer posts one comment whose **first line** is either `APPROVED @ <full or short head sha>` or `CHANGES NEEDED`, with reasons below it. The approval turns the required `review-approved` check green. Only merges from `main` may follow the approved commit; any other new commit needs a new review.
 - Save-format, co-op networking and release-pipeline PRs need a [second approval](docs/coordinator.md#review-dispatch): the first reviewer leaves auto-merge off.
-- Every PR has squash auto-merge on (`gh pr merge --squash --auto --delete-branch`), so it merges once `conventional-pr`, `tests (core)`, `tests (features)` and `review-approved` are green. After merge, remove `status:review` and the ticket worktree.
-- If evidence or checks cannot be verified, the PR stays open. Approval does not replace the owner's mockup gate.
+- **A PR that is done and reviewed merges by itself (owner, 2026-12-24).** This covers every PR, with or without a ticket, from any agent or thread: don't ask the owner first. Done means everything the ticket or request asks for is in the PR: acceptance met, required evidence embedded, no placeholder standing in for a missing asset, and any owner check the ticket names (a mockup pick, a prototype playtest) passed. Reviewed means approved as above, twice where a second approval is needed. Such a PR has squash auto-merge on (`gh pr merge --squash --auto --delete-branch`) and merges once `conventional-pr`, `tests (core)`, `tests (features)` and `review-approved` are green. After merge, remove `status:review` and the ticket worktree.
+- A PR that is not done stays in draft, or has auto-merge off, and says what is missing. Merging a PR that is not done or not reviewed is the owner's decision. If evidence or checks cannot be verified, the PR stays open. Approval does not replace the owner's mockup gate.
 
 ## Model contract
 
