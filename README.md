@@ -290,9 +290,9 @@ The version lives in the `VERSION` file and shows small on the main menu and the
 | `0.1.0` | The playable MVP (end to end) |
 | `1.0.0` | Old saves are guaranteed to load. Until then a breaking save change bumps `SaveSystem.FORMAT` |
 
-Cut a playtest build (owner only, after the owner says it is ready): run `powershell -NoProfile -File tools/release.ps1`. It waits for open PRs (drafts and the changelog PR aside; `-NoWait` skips this) and does the steps below.
+Cut a playtest build (owner only, after the owner says it is ready): double-click `release.cmd` in the repo root, or run `powershell -NoProfile -File tools/release.ps1`. It waits for open PRs (drafts and the changelog PR aside; `-NoWait` skips this) and for the tests on `main` to pass, then does the steps below.
 
-1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next `0.0.x` and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
+1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next version (a feat raises the minor number, a fix the patch number) and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
 2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop and macOS presets with Godot 4.8 and attaches `mossfall-colony-vX.Y.Z-windows.zip` plus `-macos-apple-silicon.zip` and `-macos-intel.zip`. The Mac app is not signed by Apple: on first start, allow it under System Settings, Privacy & Security.
 
 `CHANGELOG.md` is written only by `changelog.yml`; release-please never touches it.

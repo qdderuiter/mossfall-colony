@@ -1,7 +1,7 @@
-# Cuts a playtest release from the owner's PC: waits for open PRs, then runs release.yml twice
+# Cuts a playtest release from the owner's PC: waits for open PRs and green tests on main, then runs release.yml twice
 # with the release PR merged in between (see "Cut a playtest build" in README.md). Needs `gh auth login`.
 # Safe to run again after an interruption or a failed step.
-# Usage:
+# Usage (or double-click release.cmd in the repo root):
 #   powershell -NoProfile -File tools/release.ps1          # wait for open PRs, then release
 #   powershell -NoProfile -File tools/release.ps1 -NoWait  # release what is on main now
 [CmdletBinding()]
@@ -12,6 +12,7 @@ $ErrorActionPreference = 'Stop'
 
 $Repo = 'qdderuiter/planet-colony-survivor'
 $Workflow = 'release.yml'
+$TestWorkflow = 'godot-tests.yml'
 $ReleaseBranch = 'release-please--branches--main'
 # The changelog PR is reopened after every merge, so waiting for it would never end.
 $IgnoredBranches = @($ReleaseBranch, 'chore/changelog')
@@ -65,6 +66,28 @@ function Wait-OpenPullRequests {
     }
 }
 
+# A PR can merge after running only some test areas, so only the run on main covers the whole suite.
+function Wait-MainTests {
+    $sha = gh api "repos/$Repo/commits/main" --jq .sha
+    if ($LASTEXITCODE -ne 0) { throw "Could not read the head of main (exit $LASTEXITCODE)" }
+    $short = $sha.Substring(0, 8)
+    $missing = 0
+    while ($true) {
+        $runs = Get-GhJson run list --workflow $TestWorkflow --branch main --event push --commit $sha --limit 1 --json 'status,conclusion,url'
+        if ($runs) {
+            $run = @($runs)[0]
+            if ($run.status -eq 'completed') {
+                if ($run.conclusion -eq 'success') { return }
+                throw "Tests on main ($short) ended as $($run.conclusion): $($run.url). Fix or re-run them, then run this again."
+            }
+        } elseif (++$missing -ge $RunAppearTries) {
+            throw "No test run for main ($short). Check the Actions tab."
+        }
+        Write-Host "$(Get-Date -Format HH:mm) waiting for the tests on main ($short)"
+        Start-Sleep -Seconds $(if ($runs) { $PollSeconds } else { $RunAppearSeconds })
+    }
+}
+
 function Get-ReleasePullRequest {
     $found = Get-GhJson pr list --head $ReleaseBranch --state open --json 'number,title,statusCheckRollup'
     if ($found) { @($found)[0] }
@@ -83,7 +106,7 @@ function Merge-ReleasePullRequest($pr) {
         if ($now.state -eq 'CLOSED') { throw "Release PR #$($pr.number) was closed without merging." }
         # Only the required checks: a superseded review-gate run is cancelled without blocking anything.
         $failed = @($now.statusCheckRollup | Where-Object {
-            ($_.name -like 'tests*' -or $_.name -eq 'conventional-pr') -and $DeadConclusions -contains $_.conclusion })
+            ($_.name -like 'tests*' -or $_.name -in 'conventional-pr', 'hygiene') -and $DeadConclusions -contains $_.conclusion })
         if ($failed.Count -gt 0) {
             throw "Release PR #$($pr.number) has failed checks: $($failed.name -join ', '). Fix or re-run them, then run this again."
         }
@@ -123,6 +146,7 @@ function Repair-Release($tag) {
 }
 
 if (-not $NoWait) { Wait-OpenPullRequests }
+Wait-MainTests
 
 $tagBefore = Get-LatestTag
 $complete = -not $tagBefore -or (Repair-Release $tagBefore)
