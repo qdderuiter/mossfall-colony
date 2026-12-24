@@ -10,6 +10,8 @@ const PAD := 0  # player 1's pad
 const MINE_FRAMES := 600  # 10 s at 60 fps, room for the three items
 const SCENE_CHANGE_SECONDS := 10.0
 const NEAR_ROCK_CELLS := 8.0
+const NORTH_CELLS := 5.0  # a short walk north of the start
+const CAMERA_SETTLE_FRAMES := 120  # for the camera to catch up with a moved player
 
 
 func run() -> bool:
@@ -210,8 +212,11 @@ func _test_tutorial_teaches_controls() -> void:
 	await _key("camera_rotate_right")
 	after.append(level.step)
 
-	await _key("toggle_zones")
-	var shows_vein := level.step == 2 and "vein" in level.instruction()
+	var start_position := p.global_position
+	p.global_position += Vector2.UP * NORTH_CELLS * World.TILE  # where the start's veins are all out of view
+	await _key("toggle_zones", CAMERA_SETTLE_FRAMES)
+	var shows_vein := level.step == 2 and "vein" in level.instruction() and _names_a_vein(main)
+	p.global_position = start_position
 	await _key("toggle_zones")
 	after.append(level.step)
 
@@ -411,6 +416,15 @@ func _reset_session() -> void:
 	ControlHints.pad_in_use = false
 	InputSetup.set_menu_pad(false)
 	GameClock.set_speed_index(1)
+
+
+## True when a vein zone's name is in the part of the screen no panel covers.
+func _names_a_vein(main: Node) -> bool:
+	var hud: Node = main.hud
+	var view := get_viewport().get_visible_rect()
+	var clear := view.grow_individual(0.0, -hud.ZONE_PIN_TOP, 0.0, -hud.ZONE_PIN_BOTTOM)
+	return hud.zone_tags(get_viewport().get_camera_3d(), main.world).any(
+		func(tag: Dictionary) -> bool: return tag.type == "vein" and clear.has_point(tag.at))
 
 
 ## The rock nearest to `near` with open ground on its left.

@@ -143,6 +143,7 @@ func _process(_delta: float) -> void:
 		if is_finished():
 			_finish()
 			return
+	main.hud.pin_vein_name = STEPS[step].id == "zones"
 	if STEPS[step].id != "turn":
 		_yaw_before = main.camera.target_yaw_deg
 	panel.show_step(self)
