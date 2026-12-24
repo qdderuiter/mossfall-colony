@@ -1,8 +1,8 @@
 class_name GardenPlot
 extends Building
 ## A 2x2 bed for one crop (see `Crops`): use to plant a seed, use again to harvest when it is ripe.
-## Farmer settlers do both from the colony's stores. The bed is the building's model; the plants are one
-## MultiMesh per plot that changes with the crop and its stage.
+## Farmer settlers do both from the colony's stores. The bed is the building's model; the plants are a
+## MultiMesh that plots with the same crop and stage share.
 
 const STAGE_EMPTY := ""
 const STAGE_SEED := "seed"
