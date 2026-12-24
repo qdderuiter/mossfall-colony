@@ -271,11 +271,51 @@ func _test_beacon_model() -> void:
 	crate.free()
 
 
+## The geothermal tap and hot spring (#335): runtime hooks, footprint and draw cost.
+func _test_geothermal_models() -> void:
+	const DRAW_BUDGET := 1.5
+	const CELLS := {"geothermal_tap": 2, "hot_spring": 3}
+	const HOOKS := {"geothermal_tap": ["anim_fan", "lamp_status"], "hot_spring": ["emit_steam", "lamp_*"]}
+	# Godot metres. The game turns and lights these nodes at their origin.
+	const PIVOTS := {
+		"geothermal_tap": {"anim_fan": Vector3(-0.88, 0.81, -0.12), "anim_fan_2": Vector3(0.88, 0.81, -0.12),
+			"lamp_status": Vector3(0, 0.72, 0.8), "emit_steam": Vector3(0, 1.82, 0)},
+		"hot_spring": {"lamp_lantern": Vector3(1.35, 1.17, 1.55), "emit_steam": Vector3(0, 0.16, 0)}}
+	var silo := ModelLoader.instance("res://assets/models/buildings/silo.glb")
+	add_child(silo)
+	var silo_stats := _lod_stats(silo)
+	silo.free()
+	for id: String in CELLS:
+		var model := ModelLoader.instance("res://assets/models/buildings/%s.glb" % id)
+		add_child(model)
+		for hook: String in HOOKS[id]:
+			check(model.find_child(hook, true, false) is Node3D, "%s loads with %s" % [id, hook])
+		for pivot: String in PIVOTS[id]:
+			var node := model.find_child(pivot, true, false) as Node3D
+			var expected: Vector3 = PIVOTS[id][pivot]
+			check(node != null and node.global_position.is_equal_approx(expected), "%s %s has its origin at %s" % [id, pivot, expected])
+			if node != null and pivot.begins_with("anim_"):
+				var bar := ModelLoader.mesh_instances(node)
+				check(bar.size() == 1 and (bar[0].global_transform * bar[0].get_aabb()).get_center().is_equal_approx(expected),
+					"%s %s turns its bar on the spot" % [id, pivot])
+		var stats := _lod_stats(model)
+		var bounds: AABB = stats.bounds
+		var half: float = CELLS[id] * Space.CELL_M / 2.0
+		check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+			and maxf(-bounds.position.z, bounds.end.z) <= half,
+			"%s stands on the ground within %dx%d cells: %s" % [id, CELLS[id], CELLS[id], bounds])
+		check(stats.slots <= DRAW_BUDGET * silo_stats.slots and stats.triangles <= DRAW_BUDGET * silo_stats.triangles,
+			"%s costs at most 1.5x the silo: %d surfaces and %d triangles against %d and %d"
+			% [id, stats.slots, stats.triangles, silo_stats.slots, silo_stats.triangles])
+		model.free()
+
+
 func _test_models() -> void:
 	_test_fishing_models()
 	_test_bulletin_board()
 	_test_wind_turbine_model()
 	_test_beacon_model()
+	_test_geothermal_models()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
