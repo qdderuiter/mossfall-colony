@@ -49,6 +49,7 @@ var _map_hash := ""  # host: of the map as generated
 var _address := ""  # client: where it is joining, for the failure text
 var _checked := {}  # host: peer id -> its install id, between a good `hello` and its `map_built`
 var _hosting := false
+var _attempt := 0  # goes up on every close, so a lobby that opens too late is dropped
 
 
 ## The game's one session node, made on first use.
@@ -97,6 +98,22 @@ func host_run(run: Node, port := DEFAULT_PORT, bind_ip := "*") -> Error:
 	return OK
 
 
+## Opens `run` to Steam friends, who join by invite. Returns "" when it is open, or why it is not.
+func host_steam(run: Node) -> String:
+	close()
+	if not SteamTransport.start():
+		return SteamTransport.NOT_RUNNING
+	var attempt := _attempt
+	var transport := SteamTransport.new()
+	var problem: String = await transport.host(MAX_PEERS + 1)  # the host is a member too
+	var cancelled := attempt != _attempt or not is_instance_valid(run) or not run.is_inside_tree()
+	if cancelled or problem != "":
+		transport.release()
+		return problem
+	host_over(transport, run)
+	return ""
+
+
 ## Opens `run` to the players who reach it over `transport`, whose peer is already hosting.
 func host_over(transport: NetTransport, run: Node) -> void:
 	close()
@@ -118,6 +135,21 @@ func join(address: String, port := DEFAULT_PORT) -> Error:
 	return err
 
 
+## Joins the friend whose Steam `lobby` this player was invited to; `joined` or `closed` tells how it went.
+func join_steam(lobby: int) -> void:
+	close()
+	var attempt := _attempt
+	var transport := SteamTransport.new()
+	var problem: String = await transport.enter(lobby)
+	if attempt != _attempt:
+		transport.release()
+	elif problem != "":
+		transport.release()
+		closed.emit(problem)
+	else:
+		join_over(transport, transport.host_name)
+
+
 ## Joins the run at the other end of `transport`, whose peer is already connecting. `address` names it in the failure text.
 func join_over(transport: NetTransport, address: String) -> void:
 	close()
@@ -127,6 +159,7 @@ func join_over(transport: NetTransport, address: String) -> void:
 
 ## Ends the session on this side; the run itself goes on. A host tells the other player first.
 func close() -> void:
+	_attempt += 1
 	var was_hosting := _hosting
 	_hosting = false  # first: what arrives during the goodbye finds no run
 	if _run != null:
@@ -145,12 +178,19 @@ func close() -> void:
 	seat = 0
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if _transport != null:
+		_transport.release()
 	_transport = null
 
 
 ## main.gd of the run in this session, null when there is none (yet).
 func followed_run() -> Node:
 	return _run
+
+
+## Host: the Steam connection friends can be invited to, null when this run is not open on Steam.
+func steam_host() -> SteamTransport:
+	return _transport as SteamTransport if _hosting else null
 
 
 ## Host: is `id` a peer that was let in and has a colonist?

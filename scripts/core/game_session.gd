@@ -24,6 +24,9 @@ static var menu_notice := ""
 ## The next run starts open to another player online (main menu, Multiplayer); `main.gd` consumes and clears it.
 static var host_online := false
 
+## A run hosted online is for invited Steam friends instead of the network and addresses. Keeps the last choice.
+static var host_on_steam := false
+
 ## The next run seats a second player at this screen (main menu, Multiplayer, Same screen); `main.gd` consumes and clears it.
 static var same_screen := false
 

@@ -35,6 +35,8 @@ const KEY_SIZE := Vector2(88, 44)
 const MAX_ADDRESS_LEN := 64
 const MAX_PORT := 65535
 const MS_PER_SECOND := 1000
+const HOST_NETWORK := "HOST FOR: NETWORK"
+const HOST_STEAM := "HOST FOR: STEAM"
 
 var beacon := LanBeacon.new()  # listens for games on this network
 var page := ""
@@ -42,6 +44,7 @@ var reason := ""  # why the last join failed; "" when there is nothing to say
 var host_new_button: NeonButton
 var host_saved_button: NeonButton
 var address_button: NeonButton
+var steam_button: NeonButton  # who a hosted colony is for; null when Steam is not running
 var screen_button: NeonButton
 var screen_new_button: NeonButton  # on the Same screen page
 var screen_saved_button: NeonButton
@@ -67,6 +70,8 @@ func _ready() -> void:
 	var session := NetSession.of(get_tree())
 	session.closed.connect(_on_join_failed)
 	session.loading.connect(_on_loading)
+	# Steam starts only here: with the test app id it shows the player in another game.
+	GameSession.host_on_steam = SteamTransport.start() and GameSession.host_on_steam
 	_show_main()
 
 
@@ -81,6 +86,8 @@ func _process(delta: float) -> void:
 	if page == PAGE_JOINING:
 		var seconds := (Time.get_ticks_msec() - _join_started_ms) / MS_PER_SECOND
 		progress.text = "Connecting to %s…  %d s" % [_joining_target, seconds]
+	if SteamTransport.accepted_invite != 0 and page != PAGE_JOINING:
+		_join_invite()
 	_refresh_left -= delta
 	if page == PAGE_MAIN and _refresh_left <= 0.0:
 		_refresh_left = REFRESH_SECONDS
@@ -119,13 +126,25 @@ static func parse_address(text: String) -> Dictionary:
 
 ## Starts joining and shows the progress; `_on_join_failed` or `_on_loading` ends it.
 func join(address: String, port: int) -> void:
+	_start_joining("%s:%d" % [address, port])
+	if NetSession.of(get_tree()).join(address, port) != OK:
+		_on_join_failed("Can't reach %s" % _joining_target)
+
+
+## Joins the friend whose invite the player accepted in Steam.
+func _join_invite() -> void:
+	var lobby := SteamTransport.accepted_invite
+	SteamTransport.accepted_invite = 0
+	_start_joining("your Steam friend")
+	NetSession.of(get_tree()).join_steam(lobby)
+
+
+func _start_joining(target: String) -> void:
 	_from_page = page
-	_joining_target = "%s:%d" % [address, port]
+	_joining_target = target
 	_join_started_ms = Time.get_ticks_msec()
 	reason = ""
 	_show_joining()
-	if NetSession.of(get_tree()).join(address, port) != OK:
-		_on_join_failed("Can't reach %s" % _joining_target)
 
 
 ## Brings the network list up to date without taking the focus off a game that is still there.
@@ -190,8 +209,22 @@ func _show_main() -> void:
 	scroll.add_child(_game_list)
 	_empty_label = _note("Looking for games…", BUTTON_WIDTH)
 	_game_list.add_child(_empty_label)
+	if SteamTransport.api != null:
+		steam_button = _button("", "", _switch_host_target, right)  # the left column is as tall as the screen allows
+		_describe_host_target()
 	refresh_games()
 	_focus_later(host_new_button)
+
+
+func _switch_host_target() -> void:
+	GameSession.host_on_steam = not GameSession.host_on_steam
+	_describe_host_target()
+
+
+func _describe_host_target() -> void:
+	steam_button.text = HOST_STEAM if GameSession.host_on_steam else HOST_NETWORK
+	steam_button.subtitle = "Invited friends, no router setup" if GameSession.host_on_steam else "Your network, or by address"
+	steam_button.queue_redraw()
 
 
 func _show_same_screen() -> void:

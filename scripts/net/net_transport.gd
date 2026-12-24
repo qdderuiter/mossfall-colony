@@ -20,6 +20,11 @@ func disconnect_after_sending(id: int) -> void:
 	peer.disconnect_peer(id)
 
 
+## The session is over and its peer closed: lets go of whatever else the connection holds.
+func release() -> void:
+	pass
+
+
 ## Host: the UDP port it listens on, 0 when others don't reach it by port.
 func bound_port() -> int:
 	return 0

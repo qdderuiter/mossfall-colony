@@ -14,6 +14,12 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 **Multiplayer** on the main menu hosts a new or saved colony for up to three friends (four players, all starting at the one crash pod; one shared screen holds two), lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.
 
+### Steam invites (test)
+
+With the GodotSteam plug-in installed and Steam running, **Host for** on the Multiplayer panel switches a hosted colony from the network to Steam friends. The host picks **Invite friends** in the pause menu; the friend opens **Multiplayer** in the game and accepts the invite in Steam. No router setup is needed. Until the game has its own Steam app id it uses Valve's test app 480, so Steam shows both players in Spacewar, and accepting an invite while the game is closed does not start it.
+
+The plug-in is optional and not in git: run `python tools/install_godotsteam.py`, then `godot --headless --path . --import`. Release builds only get it when the release workflow runs with `steam` ticked.
+
 ## Local co-op
 
 **Multiplayer**, then **Same screen** on the main menu opens a new or saved colony for two players on one screen. Nobody can join in any other run. A two-player save opened with Continue or Load game keeps player 2 and their things stored until it is opened from Same screen again, where they join as below.

@@ -195,7 +195,7 @@ The snapshot comes from another machine, so the client treats it as untrusted: l
 ### What shipping on Steam needs
 
 1. **Prototype on the [shared test app ID 480](https://partner.steamgames.com/doc/sdk/api/example).** This needs no fee and no app of our own, only two Steam accounts. Lobbies on 480 are mixed with those of other developers, so filter on our own key.
-2. **Check the plug-in first.** [GodotSteam](https://godotsteam.com/) 4.24 (2026-11-08) supports Godot 4.8. Its documentation says the multiplayer peer is only in its own engine build, while the changelog of the plug-in version mentions fixes to it. If a custom engine build turns out to be needed, that affects CI, export and every contributor, and it is a new decision.
+2. **The plug-in is enough** (checked 2026-12-24): the GodotSteam 4.24 plug-in contains `SteamMultiplayerPeer` and loads in stock Godot 4.8, so no custom engine build is needed. `tools/install_godotsteam.py` pins the version.
 3. **Steamworks account and the $100 fee.** There are [21 days](https://partner.steamgames.com/doc/gettingstarted/onboarding) between paying and releasing, and the tax check can take up to 30.
 4. **Store page** public for [at least two weeks](https://partner.steamgames.com/doc/store/releasing) before release; review usually takes 3 to 5 working days.
 5. **The game must keep working without Steam**, with ENet as the fallback.
