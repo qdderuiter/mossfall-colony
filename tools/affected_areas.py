@@ -59,8 +59,14 @@ AREAS_BY_PATH = {
     "scripts/world/rover_view.gd": "rover",
     "scripts/world/vein_sparkle.gd": "menus mining_feel",
     # Documents that a test reads.
+    "README.md": "gamepad",
     "docs/art-direction/intro-cinematic.md": "audio",
     "docs/audio-credits.md": "audio",
+}
+# Areas that read every script below a folder. They join the areas of a file that has an entry above.
+AREAS_BY_FOLDER = {
+    "scripts/": "game_version",  # the asset paths named in code
+    "scripts/ui/": "menus",  # the spacing of panels
 }
 TEST_FILE = re.compile(r"tests/(?:core|features|art)/test_(\w+)\.gd$")
 EXTENDS = re.compile(r'^extends "res://(tests/[\w/]+\.gd)"', re.MULTILINE)
@@ -103,24 +109,26 @@ def _areas_of(path, root, known):
             return None
         return {TEST_FILE.match(member).group(1) for member in _with_heirs(path, root)}
     found = [areas.split() for pattern, areas in AREAS_BY_PATH.items() if fnmatch.fnmatchcase(path, pattern)]
-    return {name for areas in found for name in areas} if found else None
+    if not found:
+        return None
+    found += [areas.split() for folder, areas in AREAS_BY_FOLDER.items() if path.startswith(folder)]
+    return {name for areas in found for name in areas}
 
 
 def pick(files, root=ROOT):
     """The runner's area= value for these changed files, or "all"."""
     known = runner_areas(root)
+    paths = [file.strip().removesuffix(".uid") for file in files if file.strip()]
+    if all(path.endswith(".md") for path in paths):
+        return EVERYTHING  # documentation alone keeps running the full tiers
     picked = set()
-    for file in files:
-        path = file.strip().removesuffix(".uid")
-        if not path:
-            continue
+    for path in paths:
         areas = _areas_of(path, root, known)
         if areas is not None:
             picked |= areas
         elif not path.endswith(".md"):
             return EVERYTHING
-    # Documentation alone says nothing about the game, so it runs what it always has.
-    if not picked or _seconds(picked, root) > JOB_BUDGET_SECONDS:
+    if _seconds(picked, root) > JOB_BUDGET_SECONDS:
         return EVERYTHING
     return ",".join(sorted(picked))
 
