@@ -343,6 +343,7 @@ const DEFS := {
 		"name": "Bonfire",
 		"cost": {"wood": 8, "regolith": 6},
 		"script": "res://scripts/buildings/bonfire.gd",
+		"model": "res://assets/models/buildings/bonfire.glb",
 		"color": Color(1.0, 0.62, 0.22),
 		"info": "Settlers gather round it for a festival every 10th day at 18:00. Needs 3 settlers. Use during a festival to send them back to work.",
 	},
