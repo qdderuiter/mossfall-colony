@@ -1057,9 +1057,11 @@ def _geothermal_tap(k):
 	k.box("gauge_light", (0.28, 0.04, 0.09), (0, -0.67, 0.72), k.finish("emit_status", CYAN))
 	k.torus("valve", 0.15, 0.035, (0, -0.68, 0.32), band, rot=(math.pi / 2, 0, 0))
 	_join(k, "geothermal_tap")
-	# The game turns each fan round its own centre, so the fans stay out of the joined body.
+	# The game turns each fan round its node's origin. Kit.box leaves its own origin at the model's centre,
+	# so an empty holds the pivot.
 	for name, x in (("anim_fan", -0.88), ("anim_fan_2", 0.88)):
-		k.box(name, (0.3, 0.06, 0.04), (x, 0.12, 0.81), steel, bevel=0.01)
+		fan = k.empty(name, (x, 0.12, 0.81))
+		k.box("fan_bar", (0.3, 0.06, 0.04), (0, 0, 0), steel, bevel=0.01, parent=fan)
 	k.empty("lamp_status", (0, -0.8, 0.72))
 	k.empty("emit_steam", (0, 0, 1.82))
 
