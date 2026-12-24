@@ -3,21 +3,24 @@
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-.win{--sun:#ffb861;--text:#e0f2ff;--dim:#8cadc7;--coral:#ff7a6b;--teal:#52dbc7;--line:rgba(140,173,199,.2);
-  font-family:"Open Sans","Segoe UI",sans-serif;font-size:14px;line-height:1.45;color:var(--text);color-scheme:dark;
-  background:linear-gradient(#0f1229,#0a1f29)}
+:root{color-scheme:dark;--bg:linear-gradient(#1c1645,#0e1638);--text:#e8e8ff;--strong:#fff;--dim:#aab0e0;--sun:#ffb861;--coral:#ff8a7d;--warn:#ffc4bd;--teal:#5fdcc8;
+  --line:rgba(170,165,240,.24);--fill:rgba(180,170,255,.07);--fill-hover:rgba(180,170,255,.14);--track:rgba(200,195,255,.16);--tint:rgba(150,130,255,.22);--tint-hover:rgba(150,130,255,.36);--warn-hover:rgba(255,122,107,.18)}
+:root[data-sky=day]{color-scheme:light;--bg:linear-gradient(#d8d6fb,#c6d3f7);--text:#15123a;--strong:#000;--dim:#3d4270;--sun:#6e3a00;--coral:#97180f;--warn:#7d130d;--teal:#064d42;
+  --line:rgba(52,45,130,.3);--fill:rgba(255,255,255,.42);--fill-hover:rgba(255,255,255,.65);--track:rgba(52,45,130,.18);--tint:rgba(104,82,214,.2);--tint-hover:rgba(104,82,214,.3);--warn-hover:rgba(151,24,15,.12)}
+.win{font-family:"Open Sans","Segoe UI",sans-serif;font-size:14px;line-height:1.45;color:var(--text);
+  background:var(--bg)}
 .win button{font:inherit;color:inherit;cursor:pointer}
-.win :focus-visible{outline:2px solid #ffb861;outline-offset:2px}
+.win :focus-visible{outline:2px solid var(--sun);outline-offset:2px}
 h2{font-size:19px;font-weight:600;margin:0 0 4px;text-wrap:balance}
 h3{font-size:13px;font-weight:600;margin:16px 0 4px;color:var(--sun)}
 p{margin:0 0 16px;max-width:60ch}
 .dim{color:var(--dim)}.small{font-size:12.5px}
-.btn{min-height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
-.btn:hover{border-color:var(--dim);background:rgba(255,255,255,.08)}
-.btn.main{border:1.5px solid var(--sun);background:rgba(255,184,97,.2);color:#fff;font-weight:600}
-.btn.main:hover{background:rgba(255,184,97,.34)}
-.btn.warn{border-color:var(--coral);color:#ffc4bd}
-.btn.warn:hover{background:rgba(255,122,107,.18)}
+.btn{min-height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--line);background:var(--fill)}
+.btn:hover{border-color:var(--dim);background:var(--fill-hover)}
+.btn.main{border:1.5px solid var(--sun);background:var(--tint);color:var(--strong);font-weight:600}
+.btn.main:hover{background:var(--tint-hover)}
+.btn.warn{border-color:var(--coral);color:var(--warn)}
+.btn.warn:hover{background:var(--warn-hover)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px}
 .dl{display:grid;grid-template-columns:auto 1fr;gap:8px 24px;margin:0 0 16px}
 .dl dt{color:var(--dim)}.dl dd{margin:0}
@@ -28,17 +31,17 @@ p{margin:0 0 16px;max-width:60ch}
 .num{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .scroll{max-height:290px;overflow:auto;padding-right:12px}
 .pick{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer}
-.pick:has(:checked){border-color:var(--sun);background:rgba(255,184,97,.08)}
-.pick input{accent-color:#ffb861;margin:3px 0 0}
+.pick:has(:checked){border-color:var(--sun);background:var(--tint)}
+.pick input{accent-color:var(--sun);margin:3px 0 0}
 .pick small{display:block;color:var(--dim);font-size:12.5px}
 .steps{list-style:none;margin:0;padding:0}
 .steps li{display:flex;gap:12px;padding:5px 0;color:var(--dim)}
 .steps li::before{content:"";flex:none;width:14px;height:14px;margin-top:3px;border-radius:50%;border:1.5px solid var(--dim)}
 .steps .done{color:var(--text)}.steps .done::before{background:var(--teal);border-color:var(--teal)}
-.steps .now{color:#fff;font-weight:600}.steps .now::before{border-color:var(--sun);border-right-color:transparent;animation:s 1s linear infinite}
+.steps .now{color:var(--strong);font-weight:600}.steps .now::before{border-color:var(--sun);border-right-color:transparent;animation:s 1s linear infinite}
 .steps .fail{color:var(--coral)}.steps .fail::before{background:var(--coral);border-color:var(--coral)}
 @keyframes s{to{transform:rotate(1turn)}}
-.meter{height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+.meter{height:8px;border-radius:4px;background:var(--track);overflow:hidden}
 .meter div{height:100%;background:var(--sun);transition:width .2s linear}
 .ask{border:1px solid var(--sun);border-radius:10px;padding:12px 16px;margin-top:16px}
 .ask p{margin:0}
@@ -46,8 +49,8 @@ p{margin:0 0 16px;max-width:60ch}
 .win{min-height:100%;display:grid;grid-template-columns:204px 1fr}
 nav{padding:16px 8px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
 nav button{text-align:left;min-height:40px;padding:0 12px;border:0;border-radius:20px;background:none;color:var(--dim)}
-nav button:hover{color:#fff}
-nav button[aria-current=page]{color:#fff;background:linear-gradient(90deg,rgba(255,184,97,.3),transparent)}
+nav button:hover{color:var(--strong)}
+nav button[aria-current=page]{color:var(--strong);background:linear-gradient(90deg,var(--tint-hover),transparent)}
 main{padding:24px;min-width:0}
 .btn:disabled{opacity:.45;cursor:default}
 pre{margin:16px 0 0;padding:12px;border:1px solid var(--line);border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;font:12px/1.5 Consolas,monospace;color:var(--dim)}
@@ -71,6 +74,9 @@ const item=c=>`<li><span class="num">${c.number?'#'+esc(c.number):''}</span><spa
 const loading=title=>`<h2>${title}</h2>${s.errors.load?error('load')+`<div class="row">${b('load','Try again')}</div>`:'<p class="dim">Asking GitHub…</p>'}`;
 const nothing=title=>`<h2>${title}</h2><p class="dim">Nothing new since ${esc(s.data.notes.last)}, so there is nothing to release.</p>`;
 
+// Every way to start release.ps1 goes through this. A retry after the release exists has no next version.
+const confirmBox=next=>`<div class="ask"><p>This publishes ${next?'v'+esc(next):'the release'} as a release on GitHub.</p><div class="row">${b('go',next?'Publish v'+esc(next):'Publish','main')}${b('no','Cancel')}</div></div>`;
+
 const P={
 status(){if(!s.data)return loading('Status');const d=s.data,n=d.notes,[cls,text]=TESTS[d.tests],p=d.prs;
 return `<h2>Status</h2><p class="dim small">${s.loading?'Checking…':'Checked at '+s.checked}</p>${error('load')}
@@ -92,14 +98,14 @@ const note={on:'You can keep using the other screens. Closing the window stops t
 failed:'The output below says why. Starting again picks up where it left off.',stopped:'What GitHub already started carries on there, including a release PR set to merge itself. Starting again picks up where it left off.',nothing:'GitHub found no new changes.'}[r.state];
 return `<h2>${title}</h2><p class="${bad?'error':'dim'}">${note}</p>${error('release')}
 <ol class="steps">${STEPS.map((t,i)=>i<first?'':`<li class="${done||i<r.step?'done':i===r.step?(bad?'fail':r.state==='on'?'now':''):''}">${t}</li>`).join('')}</ol>
-<div class="row">${r.state==='on'?b('stop','Stop'):done?b('github','Open on GitHub','main')+b('close','Close'):b('go','Try again','main')+b('close','Back')}</div>
+${s.ask?confirmBox(s.data.notes.next):`<div class="row">${r.state==='on'?b('stop','Stop'):done?b('github','Open on GitHub','main')+b('close','Close'):b('ask','Try again','main')+b('close','Back')}</div>`}
 <pre id="log">${r.lines.map(esc).join('\n')||'Starting…'}</pre>`}
 if(!s.data)return loading('Create release');const n=s.data.notes,open=s.data.prs.blocking;if(!n.next)return nothing('Create release');
 const o=(v,t,d)=>`<label class="pick"><input type="radio" name="mode" value="${v}" ${s.mode===v?'checked':''}><span>${t}<small>${d}</small></span></label>`;
 return `<h2>Create release v${esc(n.next)}</h2><p class="dim">Last release: ${esc(n.last)}</p>
 ${s.data.tests==='failed'?'<p class="error">The tests on main failed. The release will stop until they pass.</p>':''}
 ${o('wait','Wait for open PRs first',open.length?`${open.length} open: ${open.map(p=>'#'+esc(p.number)).join(', ')}`:'None are open')}${o('now','Release what is on main now','Open PRs go into the next version')}
-${s.ask?`<div class="ask"><p>This publishes v${esc(n.next)} on GitHub, where anyone can download it.</p><div class="row">${b('go','Publish v'+esc(n.next),'main')}${b('no','Cancel')}</div></div>`:`<div class="row">${b('ask','Create release','main')}</div>`}`},
+${s.ask?confirmBox(n.next):`<div class="row">${b('ask','Create release','main')}</div>`}`},
 download(){if(!s.data)return loading('Download latest release');const last=esc(s.data.notes.last),d=s.dl;
 let body=`<div class="row">${b('download','Download '+last,'main')}</div>`;
 if(d&&d.name)body=`<p class="ok" style="margin:0">Downloaded ${esc(d.name)}.</p><div class="row">${b('reveal','Show in folder','main')}${b('download','Download again')}</div>`;
@@ -130,9 +136,9 @@ const notesText=n=>[`v${n.next}`,...n.groups.flatMap(g=>['',g.title,...g.items.m
 const ACT={
  load,
  copy(){const t=document.createElement('textarea');t.value=notesText(s.data.notes);document.body.append(t);t.select();document.execCommand('copy');t.remove();s.copied=true;setTimeout(()=>{s.copied=false;draw()},1500)},
- ask(){s.ask=true},no(){s.ask=false},
+ ask(){s.ask=true;load()},no(){s.ask=false},
  go(){const wait=s.run?s.run.wait:s.mode==='wait';s.ask=false;delete s.errors.release;s.run={state:'on',step:wait?0:1,wait,lines:[]};send('release',{wait})},
- stop(){send('stop')},close(){s.run=null;load()},github(){send('github')},
+ stop(){send('stop')},close(){s.run=null;s.ask=false;load()},github(){send('github')},
  download(){delete s.errors.download;s.dl={done:0,size:0};send('download')},reveal(){delete s.errors.reveal;send('reveal')},
  scan(){s.errors={...s.errors,scan:'',remove:''};s.removed='';s.busy='Looking at every worktree. This can take a minute.';send('scan')},
  remove(){s.busy='Removing…';send('remove')},keep(){s.trees=null}
@@ -160,5 +166,10 @@ document.addEventListener('click',e=>{
  draw();
 });
 document.addEventListener('change',e=>{if(e.target.name==='mode'){s.mode=e.target.value;s.ask=false;draw()}});
-load();draw();
+// Day is 07:00 to 19:00 on this PC's clock. A window left open changes over by itself.
+let sky;
+function lookUp(){const h=new Date().getHours(),now=h>=7&&h<19?'day':'night';
+ if(now!==sky){sky=now;document.documentElement.dataset.sky=now;send('sky',{day:now==='day'})}}
+setInterval(lookUp,60000);
+lookUp();load();draw();
 </script></body></html>

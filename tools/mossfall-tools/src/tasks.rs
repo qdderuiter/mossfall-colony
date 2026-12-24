@@ -90,6 +90,11 @@ impl App {
             let cmd = request["cmd"].as_str().unwrap_or_default();
             let result = match cmd {
                 "load" => self.load(),
+                // The window's title bar follows the page, see main.rs.
+                "sky" => {
+                    (self.send)(json!({ "ev": "sky", "day": request["day"] }));
+                    Ok(())
+                }
                 "release" => self.run_release(request["wait"] == true),
                 "stop" => {
                     self.stop_release();

@@ -10,7 +10,9 @@ A small Windows program for releases and repo chores. Double-click `mossfall-too
 | Download latest release | Saves the latest Windows zip in your Downloads folder |
 | Clean up worktrees | Runs [`tools/prune-worktrees.ps1`](../prune-worktrees.ps1); removes nothing until you say so |
 
-It needs `gh` signed in (`gh auth login`).
+It is light from 07:00 to 19:00 and dark at night, by the PC's clock.
+
+It needs `gh` signed in (`gh auth login`). It reads GitHub only through `gh`, so a private repo works too.
 
 ## Building
 

@@ -35,7 +35,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut builder = WindowBuilder::new()
         .with_title("Mossfall Tools")
-        .with_theme(Some(Theme::Dark))
         .with_inner_size(LogicalSize::new(880.0, 640.0))
         .with_min_inner_size(LogicalSize::new(640.0, 480.0));
     if let Some(root) = &app.root {
@@ -55,6 +54,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
+            Event::UserEvent(message) if message["ev"] == "sky" => {
+                window.set_theme(Some(if message["day"] == true { Theme::Light } else { Theme::Dark }));
+            }
             Event::UserEvent(message) => {
                 let _ = webview.evaluate_script(&format!("receive({message})"));
             }
