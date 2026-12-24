@@ -2,10 +2,10 @@
 [CmdletBinding(SupportsShouldProcess)]
 param()
 $ErrorActionPreference = 'Stop'
-$repo = 'qdderuiter/planet-colony-survivor'
+$repo = 'qdderuiter/mossfall-colony'
 $root = Split-Path -Parent $PSScriptRoot
 $origin = git -C $root remote get-url origin
-if ($LASTEXITCODE -ne 0 -or $origin -notmatch '^((https://github\.com/)|(git@github\.com:))qdderuiter/planet-colony-survivor(\.git)?$') {
+if ($LASTEXITCODE -ne 0 -or $origin -notmatch '^((https://github\.com/)|(git@github\.com:))qdderuiter/mossfall-colony(\.git)?$') {
     throw 'Check the origin URL before running setup.'
 }
 if ($PSCmdlet.ShouldProcess($repo, 'Fetch main')) {
