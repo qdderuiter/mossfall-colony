@@ -306,7 +306,7 @@ func _open_to_network(port := NetSession.DEFAULT_PORT, bind_ip := "*") -> void:
 	if session.host_run(self, port, bind_ip) == OK:
 		# A loaded save may already hold a local player 2; a friend would then be refused as full.
 		var note := "The colony is full, so a friend can't join" if coop.free_index() == 0 \
-				else "A friend can join from Multiplayer"
+				else "A friend can join from Co-op"
 		text = "Hosting on port %d. %s" % [session.bound_port(), note]
 	_announce_hosting(text)
 

@@ -31,7 +31,10 @@ func _test_menus() -> void:
 	var labels := []
 	for b in menu.buttons.values():
 		labels.append(b.text)
-	check(labels == ["SINGLE PLAYER", "MULTIPLAYER", "SETTINGS", "QUIT"], "main menu has the four options %s" % [labels])
+	var expected := ["SINGLE PLAYER", "CO-OP", "SETTINGS", "QUIT"]
+	if SteamTransport.installed():  # not in CI
+		expected.insert(2, "MULTIPLAYER")
+	check(labels == expected, "main menu has Single player, Co-op, Settings and Quit, and Multiplayer with the Steam plug-in %s" % [labels])
 	check(not menu.buttons.has("continue") and not menu.buttons.has("load"), "no Continue or Load game without a save")
 	check(menu.buttons.values().all(func(b: NeonButton) -> bool: return b.subtitle != ""), "every main menu button has a subtitle")
 	check(menu._panel == null and menu._menu.get_child(0) is OrbitPath, "the orbit line sits behind the main menu buttons")
@@ -517,12 +520,12 @@ func _test_menus() -> void:
 	GameSession.world_seed = prev_seed
 
 
-## #601 AC1: everything on the Multiplayer panel is offered and reached with a gamepad.
+## #601 AC1: everything on the Co-op panel is offered and reached with a gamepad.
 func _test_multiplayer_gamepad(menu: Control) -> void:
 	var saved_address := GameSettings.last_address
 	GameSettings.last_address = ""
 	SaveSystem.write(1, {"world": {"seed": 42}, "players": [], "summary": {}})
-	menu._on_multi()
+	menu._on_coop()
 	var panel: MultiplayerPanel = menu._multiplayer
 	panel.host_new_requested.disconnect(menu._on_host_new)  # it would swap the test runner's scene away
 	for c: Dictionary in panel.host_slot_chosen.get_connections():
@@ -567,7 +570,7 @@ func _test_multiplayer_gamepad(menu: Control) -> void:
 	await _pad(JOY_BUTTON_B)
 	var closed: bool = menu._panel == null
 	check(main_ok and hosted == ["new", 1] and on_address and keypad_ok and typed == "12" and stepped_back and closed,
-		"Multiplayer offers Host new, Host saved, the network list and Join by address, all usable with a gamepad (%s)"
+		"Co-op offers Host new, Host saved, the network list and Join by address, all usable with a gamepad (%s)"
 		% [[main_ok, hosted, on_address, keypad_ok, typed, stepped_back, closed]])
 	GameSettings.last_address = saved_address
 	SaveSystem.delete(1)
@@ -575,7 +578,7 @@ func _test_multiplayer_gamepad(menu: Control) -> void:
 
 ## #601 AC2: progress while joining, then the reason and the panel again.
 func _test_multiplayer_join_failures(menu: Control) -> void:
-	menu._on_multi()
+	menu._on_coop()
 	var panel: MultiplayerPanel = menu._multiplayer
 	var session := NetSession.of(get_tree())
 	var version: String = NetSession.CHECKS["version"] % ["v1.1.0", "v1.0.0"]
@@ -607,7 +610,7 @@ func _test_multiplayer_join_failures(menu: Control) -> void:
 		session.close()
 		await _frames()
 		menu._close_panel()
-		menu._on_multi()
+		menu._on_coop()
 		panel = menu._multiplayer
 	check(wrong.is_empty() and reopens == ([true, false] as Array[bool]),
 		"joining shows progress, and a refusal (version, full) or no answer says why on the panel (wrong: %s, reopens: %s)" % [wrong, reopens])
@@ -630,7 +633,7 @@ func _emit_joined_without_a_run(session: NetSession) -> void:
 ## Same screen, with a gamepad: a new or a saved colony for two, and B steps back page by page.
 func _test_multiplayer_same_screen(menu: Control) -> void:
 	SaveSystem.write(1, {"world": {"seed": 42}, "players": [], "summary": {}})
-	menu._on_multi()
+	menu._on_coop()
 	var panel: MultiplayerPanel = menu._multiplayer
 	var opened: Array = []
 	for chosen: Signal in [panel.screen_new_requested, panel.screen_slot_chosen, panel.host_slot_chosen]:
@@ -657,21 +660,21 @@ func _test_multiplayer_same_screen(menu: Control) -> void:
 	await _frames()
 	check(reached and opened == ["new", 1]
 		and pages == ([MultiplayerPanel.PAGE_SAVES, MultiplayerPanel.PAGE_SCREEN, MultiplayerPanel.PAGE_MAIN] as Array[String]),
-		"Multiplayer, Same screen opens a new or saved colony for two, all with a gamepad (%s)" % [[reached, opened, pages]])
+		"Co-op, Same screen opens a new or saved colony for two, all with a gamepad (%s)" % [[reached, opened, pages]])
 	SaveSystem.delete(1)
 
 
 ## #601 AC3: the old promises are gone and local co-op says how to join.
 func _test_multiplayer_texts(menu: Control) -> void:
-	menu._on_multi()
+	menu._on_coop()
 	menu._multiplayer.screen_button.pressed.emit()
 	await _frames()
 	var texts: Array = menu._panel.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 	texts.append_array(menu._panel.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text))
-	texts.append(menu.buttons.multi.subtitle)
+	texts.append(menu.buttons.coop.subtitle)
 	var all := " ".join(texts)
 	var how := "pick Join player 2 in the pause menu, or press %s on a free gamepad" % InputSetup.PAD_JOIN_TEXT
-	check(not all.contains("bring a friend") and not all.contains("on the way") and menu.buttons.multi.tag == "" and all.contains(how),
+	check(not all.contains("bring a friend") and not all.contains("on the way") and menu.buttons.coop.tag == "" and all.contains(how),
 		"\"Soon: bring a friend\" and \"Local co-op is on the way\" are gone, and local co-op says how to join in a run")
 	menu._close_panel()
 	await _frames()

@@ -1,7 +1,7 @@
 extends Node
 ## Saves a screenshot of a menu screen. Needs a display (not --headless):
 ##   godot --path . res://tests/menu_screenshot.tscn -- scene=menu out=/tmp/menu.png
-## scene: menu | tutorial_offer (SINGLE PLAYER without a played save) | settings | multi | multi_steam (Steam running, hosting for friends) | friends (the pause menu's invite page) | same_screen | characters | dossier | options | pause | load | loading (the logo, a tip and the planet)
+## scene: menu | tutorial_offer (SINGLE PLAYER without a played save) | settings | coop | multi (Steam running) | menu_steam (the menu with the Steam plug-in) | friends (the pause menu's invite page) | same_screen | characters | dossier | options | pause | load | loading (the logo, a tip and the planet)
 ## saves=1 writes two fake saves first (scene=load always does), so the menu shows Continue.
 
 func _ready() -> void:
@@ -21,9 +21,8 @@ func _ready() -> void:
 	elif which == "options":
 		path = "res://scenes/menu/game_options.tscn"
 	var screen: Node
-	if which in ["multi_steam", "friends"]:
+	if which in ["multi", "menu_steam", "friends"]:
 		SteamTransport.use(FakeSteam.new())
-		GameSession.host_on_steam = true
 	if which in ["pause", "friends"]:  # the pause menu over the same backdrop as the main menu
 		screen = Control.new()
 		screen.add_child(SpaceBackground.new(SpaceBackground.Layout.HERO))
@@ -42,17 +41,19 @@ func _ready() -> void:
 			screen._on_settings()
 		"tutorial_offer":
 			screen.buttons.single.pressed.emit()
-		"multi", "multi_steam":
+		"coop":
+			screen._on_coop()
+		"multi":
 			screen._on_multi()
 		"same_screen":
-			screen._on_multi()
+			screen._on_coop()
 			screen._multiplayer.screen_button.pressed.emit()
 		"characters":
 			screen.cards[1].grab_focus()
 		"dossier":
 			screen.cards[2].grab_focus()
 			screen.open_dossier()
-		"menu":
+		"menu", "menu_steam":
 			(screen.buttons.continue if screen.buttons.has("continue") else screen.buttons.single).grab_focus()
 		"load":
 			screen._on_load()

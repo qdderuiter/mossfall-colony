@@ -40,11 +40,16 @@ func _init() -> void:
 	super(sockets.make())
 
 
+## Is the plug-in part of this build? Does not start Steam.
+static func installed() -> bool:
+	return api != null or (Engine.has_singleton(PLUGIN) and ClassDB.class_exists(PEER_CLASS))
+
+
 ## Connects to the Steam client if it is there; safe to call again. False without the plug-in or without Steam.
 static func start() -> bool:
 	if api != null:
 		return true
-	if not Engine.has_singleton(PLUGIN) or not ClassDB.class_exists(PEER_CLASS):
+	if not installed():
 		return false
 	var steam := Engine.get_singleton(PLUGIN)
 	var answer: Dictionary = steam.call("steamInitEx", APP_ID, true)  # true: it delivers its own callbacks every frame

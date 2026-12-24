@@ -9,6 +9,7 @@ func _run_tests() -> bool:
 	var real_api := SteamTransport.api
 	SteamTransport.api = null
 	await _test_without_steam()
+	await _test_menu_choice()
 	await _test_steam_invite()
 	await _test_steam_refusals()
 	await _test_steam_silence()
@@ -19,7 +20,7 @@ func _run_tests() -> bool:
 	return true
 
 
-## Without the plug-in or Steam: no Steam choice, and hosting by address still works. test_net_session and
+## Without the plug-in or Steam: Multiplayer says so and hosts nothing, and hosting by address still works. test_net_session and
 ## test_lan_beacon cover the join and the network list, which run without Steam too.
 func _test_without_steam() -> void:
 	if SteamTransport.start():
@@ -27,18 +28,37 @@ func _test_without_steam() -> void:
 		SteamTransport.api = null
 		return
 	await get_tree().process_frame  # the session node can't join the root while the runner is being set up
-	GameSession.host_on_steam = true  # left over from an earlier choice
-	var panel := MultiplayerPanel.new()
+	var panel := MultiplayerPanel.new(true)
 	add_child(panel)
-	var offered := panel.steam_button != null or GameSession.host_on_steam
+	var offered := not (panel.host_new_button.disabled and panel.host_saved_button.disabled)
 	panel.queue_free()
 	var main := await _fresh_run()
 	var session := NetSession.of(get_tree())
 	var problem: String = await session.host_steam(main)
 	main._open_to_network(0, LOOPBACK)
 	check(not offered and problem == SteamTransport.NOT_RUNNING and session.bound_port() > 0 and session.steam_host() == null,
-		"without Steam the panel offers no Steam hosting, and a run still opens to the network (%s)" % [[offered, problem]])
+		"without Steam, Multiplayer offers no hosting, and a run still opens to the network (%s)" % [[offered, problem]])
 	await _end_run(main)
+
+
+## Co-op or Multiplayer on the main menu decides who a hosted colony is for; there is no switch on the panel.
+func _test_menu_choice() -> void:
+	_use_fake_steam()
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	add_child(menu)
+	await _frames_pass()
+	var hosts_on_steam: Array[bool] = []
+	var lists_network: Array[bool] = []
+	for choice: String in ["coop", "multi", "coop"]:
+		menu.buttons[choice].pressed.emit()
+		await _frames_pass()
+		hosts_on_steam.append(GameSession.host_on_steam and not menu._multiplayer.host_new_button.disabled)
+		lists_network.append(_button_named(menu, "JOIN BY ADDRESS") != null)
+		menu._close_panel()
+		await _frames_pass()
+	menu.free()
+	check(hosts_on_steam == ([false, true, false] as Array[bool]) and lists_network == ([true, false, true] as Array[bool]),
+		"Co-op hosts for the network and Multiplayer for Steam friends (%s, %s)" % [hosts_on_steam, lists_network])
 
 
 ## The whole way: open, invite from the pause menu, accept, join, leave.

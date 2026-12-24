@@ -1,5 +1,6 @@
 extends Control
-## Title screen: Continue and Load game (when a save exists), Single player, Multiplayer, Settings, Quit.
+## Title screen: Continue and Load game (when a save exists), Single player, Co-op, Multiplayer (with the Steam plug-in),
+## Settings, Quit.
 
 const CHARACTER_SELECT := "res://scenes/menu/character_select.tscn"
 const GAME := "res://scenes/main.tscn"
@@ -8,6 +9,7 @@ const MENU_TOP := 388.0  # y of the button column, and its gap
 const MENU_GAP := UiSpace.M
 const MENU_TOP_SAVES := 330.0  # the same with the two extra buttons, which need the room
 const MENU_GAP_SAVES := UiSpace.S
+const MENU_GAP_FULL := UiSpace.TIGHT  # with Multiplayer as well, or Quit runs into the key hints
 const LOAD_PANEL_TOP := 322.0  # the slot cards are tall, so their panel sits higher than the other panels
 const NOTICE_TOP := 56.0
 const OFFER_TITLE := "FIRST LANDING?"
@@ -18,15 +20,15 @@ const PAD_HINT := "ARROWS / STICK  SELECT     ENTER / A  CONFIRM     ESC / B  BA
 const BAR_SIZE := Vector2(260, 4)  # the sunrise bar under the title
 const SUBTITLES := {
 	"continue": "Back to the newest save", "single": "Land on a new world", "load": "Pick a saved colony",
-	"multi": "Play with a friend", "settings": "Sound and screen", "quit": "See you in orbit"}
+	"coop": "This screen or your network", "multi": "Play with Steam friends", "settings": "Sound and screen", "quit": "See you in orbit"}
 
 var buttons: Dictionary = {}  # name -> NeonButton
 var notice: Label  # GameSession.menu_notice; null when there is nothing to say
 var _menu: Control
 var _title: Control  # the game name, hidden while settings is open
 var _corner_text: Array[Label] = []  # version, key hints and telemetry: they would show through the settings screen
-var _panel: GlassPanel  # the open sub-panel (settings / multiplayer), if any
-var _multiplayer: MultiplayerPanel  # inside `_panel` while Multiplayer is open
+var _panel: GlassPanel  # the open sub-panel (settings / co-op / multiplayer), if any
+var _multiplayer: MultiplayerPanel  # inside `_panel` while Co-op or Multiplayer is open
 var _hint: Label  # the footer that names the menu controls
 var _pads: Array[int] = []  # connected gamepads
 var _telemetry: Label
@@ -35,7 +37,7 @@ var _telemetry_time := 0.0
 
 func _ready() -> void:
 	GameSettings.load_and_apply()
-	GameSession.host_online = false  # only the Multiplayer panel asks for these two, on the way into a run
+	GameSession.host_online = false  # only the Co-op and Multiplayer panels ask for these two, on the way into a run
 	GameSession.same_screen = false
 	GameSession.tutorial = false
 	InputSetup.set_menu_pad(true)  # through character select and game options; `main.gd` turns it off
@@ -50,7 +52,7 @@ func _ready() -> void:
 	(buttons.continue if buttons.has("continue") else buttons.single).grab_focus.call_deferred()
 	if GameSession.reopen_multiplayer:  # a join failed after it left the menu
 		GameSession.reopen_multiplayer = false
-		_on_multi.call_deferred()
+		_open_multiplayer.call_deferred(GameSession.host_on_steam)
 
 
 func _build_title() -> void:
@@ -88,12 +90,16 @@ func _build_menu() -> void:
 	items.append(["single", "SINGLE PLAYER", _on_single])
 	if saves:
 		items.append(["load", "LOAD GAME", _on_load])
+	items.append(["coop", "CO-OP", _on_coop])
+	if SteamTransport.installed():
+		items.append(["multi", "MULTIPLAYER", _on_multi])
 	items.append_array([
-		["multi", "MULTIPLAYER", _on_multi],
 		["settings", "SETTINGS", _on_settings],
 		["quit", "QUIT", _on_quit],
 	])
-	var gap := MENU_GAP_SAVES if saves else MENU_GAP
+	var gap := MENU_GAP
+	if saves:
+		gap = MENU_GAP_FULL if SteamTransport.installed() else MENU_GAP_SAVES
 	var rows: Array[NeonButton] = []
 	var orbit := OrbitPath.new()
 	_menu.add_child(orbit)
@@ -231,7 +237,7 @@ func _start_new(hosting: bool, same_screen: bool) -> void:
 
 ## The session flags wait for a choice: left set after BACK, they would make the next online join host instead.
 func _offer_tutorial(hosting: bool, same_screen: bool) -> void:
-	_close_panel()  # Multiplayer may be open
+	_close_panel()  # Co-op or Multiplayer may be open
 	var box := _open_panel(OFFER_TITLE, buttons.single)
 	var text := MenuTheme.label(OFFER_TEXT, OFFER_FONT, MenuTheme.TEXT, 1)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -295,10 +301,20 @@ func _on_quit() -> void:
 	get_tree().quit()
 
 
+func _on_coop() -> void:
+	_open_multiplayer(false)
+
+
 func _on_multi() -> void:
-	var box := _open_panel("MULTIPLAYER", buttons.multi)
+	_open_multiplayer(true)
+
+
+## Opens Multiplayer when `on_steam`, else Co-op. A colony hosted from the panel is then open to the same players.
+func _open_multiplayer(on_steam: bool) -> void:
+	GameSession.host_on_steam = on_steam
+	var box := _open_panel("MULTIPLAYER" if on_steam else "CO-OP", buttons.multi if on_steam else buttons.coop)
 	_panel.position.y = LOAD_PANEL_TOP  # the keypad and the slot cards need the room too
-	_multiplayer = MultiplayerPanel.new()
+	_multiplayer = MultiplayerPanel.new(on_steam)
 	_multiplayer.host_new_requested.connect(_on_host_new)
 	_multiplayer.host_slot_chosen.connect(_start_from.bind(true))
 	_multiplayer.screen_new_requested.connect(_on_screen_new)

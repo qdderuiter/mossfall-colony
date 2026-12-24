@@ -36,10 +36,10 @@ func _test_tutorial_offered() -> void:
 			"single":
 				menu.buttons.single.pressed.emit()
 			"host":
-				menu._on_multi()
+				menu._on_coop()
 				menu._on_host_new()
 			"same_screen":
-				menu._on_multi()
+				menu._on_coop()
 				menu._on_screen_new()
 		if _button(menu, "PLAY TUTORIAL") != null and _button(menu, "SKIP TUTORIAL") != null:
 			ways.append(way)
@@ -62,7 +62,7 @@ func _test_offer_closed_without_choice() -> void:
 	for way: String in ["host", "same_screen"]:
 		for exit: String in ["back", "esc"]:
 			var menu := await _menu()
-			menu._on_multi()
+			menu._on_coop()
 			if way == "host":
 				menu._on_host_new()
 			else:
@@ -79,7 +79,7 @@ func _test_offer_closed_without_choice() -> void:
 	var kept: Array[String] = []
 	for choice: String in ["PLAY TUTORIAL", "SKIP TUTORIAL"]:
 		var menu := await _menu()
-		menu._on_multi()
+		menu._on_coop()
 		menu._on_host_new()
 		var next := await _follow(_button(menu, choice).pressed.emit)
 		if GameSession.host_online and not GameSession.same_screen:
