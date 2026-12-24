@@ -2,7 +2,7 @@
 
 The maintained source for verifying user-facing behavior. Read this index, then the feature file for the recipe. Every recipe runs through `../verify.ps1` (see `../SKILL.md`), from the repo root.
 
-Status: every recipe below was driven live and its PNG read on 2026-12-23 (seed 42). Every listed test area passed, except the wall-clock silo check in `place_stroke` (see [build-placement.md](build-placement.md)).
+Status: every recipe below was driven live and its PNG read on 2026-12-24 (seed 42), and every listed test area passed. Recipes touched by the power cable change were driven again after it.
 
 ## Baseline preconditions
 
@@ -32,3 +32,5 @@ Status: every recipe below was driven live and its PNG read on 2026-12-23 (seed 
 | `minimap-hud` | Corner minimap and HUD layout | [minimap-hud.md](minimap-hud.md) |
 | `menus` | Settings, game options, load, multiplayer and pause menus | [menus.md](menus.md) |
 | `coop` | Two local players on one screen | [coop.md](coop.md) |
+| `vehicles` | Rover, depots, haul trucks and roads | [vehicles.md](vehicles.md) |
+| `trade` | Trade ship offers at the trade pad | [trade.md](trade.md) |

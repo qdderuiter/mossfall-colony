@@ -19,6 +19,7 @@ const KEY_ENERGY := WorldLight.SUN_ENERGY
 const FILL_ENERGY := 0.3  # soft light from the opposite side so the shaded faces keep their shape
 const FILL_YAW := 45.0
 const FILL_PITCH := -30.0
+const SATURATION := 0.7  # building icons are toned down a little
 const CAMERA_DISTANCE := 40.0  # metres back from the model; orthographic, only clipping matters
 
 var _cache := {}  # id -> rendered Texture2D
@@ -147,15 +148,21 @@ func _start(id: String) -> void:
 	var path: String = Buildings.def(id).get("model", "")
 	if path == "":
 		return
+	var model := ModelLoader.instance(path)
+	if Buildings.def(id).has("tint"):
+		BuildingView.tint_model(model, Buildings.def(id).tint)
+	_jobs.append({"id": id, "viewport": open_studio(model, SATURATION), "frames": 0})
+
+
+## A transparent viewport, added as a child, that renders `model` lit and framed as an icon.
+## The caller reads its texture after WARMUP_FRAMES and frees it.
+func open_studio(model: Node3D, saturation: float) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(SIZE, SIZE)
 	vp.own_world_3d = true
 	vp.transparent_bg = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp.msaa_3d = Viewport.MSAA_4X
-	var model := ModelLoader.instance(path)
-	if Buildings.def(id).has("tint"):
-		BuildingView.tint_model(model, Buildings.def(id).tint)
 	vp.add_child(model)
 	var key := DirectionalLight3D.new()
 	key.light_energy = KEY_ENERGY
@@ -173,7 +180,7 @@ func _start(id: String) -> void:
 	env.ambient_light_energy = WorldLight.DAY_AMBIENT_ENERGY
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.7
+	env.adjustment_saturation = saturation
 	var we := WorldEnvironment.new()
 	we.environment = env
 	vp.add_child(we)
@@ -186,7 +193,7 @@ func _start(id: String) -> void:
 	vp.add_child(cam)
 	add_child(vp)
 	_frame(cam, model)
-	_jobs.append({"id": id, "viewport": vp, "frames": 0})
+	return vp
 
 
 ## Aims the camera at the model's bounding box and sizes the view so the whole box fits with a margin.

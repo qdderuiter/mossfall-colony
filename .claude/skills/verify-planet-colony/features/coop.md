@@ -4,7 +4,7 @@ A second player joins from the pause menu and shares the screen, only in a run o
 
 ## Sub-features
 
-- `two-players` both players, names and hotbars.
+- `two-players` both players, names and inventory bars.
 - `far-apart` an edge arrow points to the other player.
 
 ## How to get to it (user POV)
@@ -14,9 +14,9 @@ A second player joins from the pause menu and shares the screen, only in a run o
 
 ## Driving it with verify.ps1
 
-- **Far apart.** `-ShotArgs "seed=42 players=2 coop=far"`. Labels `P1 Nova` and `P2 Kael`, two hotbars and a blue `P1` arrow at the left edge.
+- **Far apart.** `-ShotArgs "seed=42 players=2 coop=far"`. Labels `P1 Nova` and `P2 Kael`, two inventory bars and a blue `P1` arrow at the left edge.
 - **Logic.** `verify.ps1 -Cmd tests -Areas coop`.
 
 ## Gotchas
 
-- The harness stages the join; it does not use the menu. This capture does not cover online co-op: run `-Areas net_session,lan_beacon,mover_stream,prediction,building_stream,world_events,section_stream,requests`. Its menu is in [menus.md](menus.md) (`scene=multi`).
+- The harness stages the join; it does not use the menu. This capture does not cover online co-op: run `-Areas net_session,four_players,lan_beacon,mover_stream,prediction,building_stream,world_events,section_stream,requests`. Its menu is in [menus.md](menus.md) (`scene=multi`).
