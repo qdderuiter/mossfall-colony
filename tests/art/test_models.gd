@@ -109,20 +109,29 @@ func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
 
 
 func _check_power_pole(model: Node3D, box: AABB) -> void:
-	const MAX_HEIGHT_CELLS := 3
+	const HEIGHT_M := 3.92
+	const WIDTH_M := 2.05
+	const HANGING_M := 1.85  # the lowest cross-arm's insulators end just under 2 m
+	const SLACK_M := 0.05
 	var half_cell := Space.CELL_M / 2.0
-	check(Buildings.size_of("power_pole", 0) == Vector2i.ONE and absf(box.position.y) < GROUND_TOLERANCE_M
-		and box.position.x >= -half_cell and box.end.x <= half_cell and box.position.z >= -half_cell
-		and box.end.z <= half_cell and box.end.y <= MAX_HEIGHT_CELLS * Space.CELL_M, "pole fits one grounded cell and the height limit")
-	check(model.find_child("lamp_status", true, false) != null and ModelLoader.find_animation_player(model) == null,
-		"pole has a lamp anchor and no baked animation")
-	var lamps := 0
+	var base_fits := true
+	for part in ModelLoader.mesh_instances(model):
+		for point in part.mesh.get_faces():
+			var at := part.global_transform * point
+			if at.y < HANGING_M and maxf(absf(at.x), absf(at.z)) > half_cell:
+				base_fits = false
+	check(Buildings.size_of("power_pole", 0) == Vector2i.ONE and absf(box.position.y) < GROUND_TOLERANCE_M and base_fits,
+		"pylon stands on the ground and only its arms stick out of its cell")
+	check(absf(box.end.y - HEIGHT_M) < SLACK_M and absf(box.size.x - WIDTH_M) < SLACK_M and box.size.z <= Space.CELL_M,
+		"pylon is about 3.9 m high and 2.05 m across the arms %s" % box.size)
+	var glows := 0
 	for part in ModelLoader.mesh_instances(model):
 		for surface in part.mesh.get_surface_count():
 			var material := part.get_active_material(surface) as StandardMaterial3D
-			if material != null and material.resource_name == "emit_status" and material.emission_enabled:
-				lamps += 1
-	check(lamps == 1, "pole has one emissive status surface for runtime recolouring")
+			if material != null and material.emission_enabled:
+				glows += 1
+	check(glows == 0 and model.find_child("lamp_*", true, false) == null and ModelLoader.find_animation_player(model) == null,
+		"pylon has no lamp and no baked animation")
 
 
 const HOME_PROPS := ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"]

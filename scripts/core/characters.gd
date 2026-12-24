@@ -17,8 +17,6 @@ static func sanitize_name(raw: String, fallback: String) -> String:
 const PRESETS: Array[Dictionary] = [
 	{
 		"id": "nova", "name": "Nova Reyes", "role": "Geologist",
-		"bio": "Reads rock like a map.\nFirst out to the iron fields.",
-		"off_duty": "Labels pebbles. Every single one.",
 		"suit": Color(0.95, 0.92, 0.85), "accent": Color(0.25, 0.75, 0.85),
 		"perks": [
 			{"id": "ore_sense", "name": "Ore sense", "value": 1.2,
@@ -29,8 +27,6 @@ const PRESETS: Array[Dictionary] = [
 	},
 	{
 		"id": "kael", "name": "Kael Okoro", "role": "Engineer",
-		"bio": "Can build a drill out of a\ncrashed lander. Usually does.",
-		"off_duty": "Takes the radio apart to see why it works.",
 		"suit": Color(0.93, 0.55, 0.22), "accent": Color(1.0, 0.85, 0.35),
 		"perks": [
 			{"id": "field_tune", "name": "Field tune", "value": 1.25,
@@ -41,8 +37,6 @@ const PRESETS: Array[Dictionary] = [
 	},
 	{
 		"id": "mira", "name": "Mira Lindqvist", "role": "Botanist",
-		"bio": "Talks to the jungle.\nSometimes it talks back.",
-		"off_duty": "Sings to the seedlings after dark.",
 		"suit": Color(0.42, 0.68, 0.4), "accent": Color(0.75, 1.0, 0.45),
 		"perks": [
 			{"id": "green_hands", "name": "Green hands", "value": 1.0,
@@ -53,8 +47,6 @@ const PRESETS: Array[Dictionary] = [
 	},
 	{
 		"id": "juno", "name": "Juno Tak", "role": "Pilot",
-		"bio": "Flew the lander down.\nMostly in one piece.",
-		"off_duty": "Times every walk to the crash pod. Beats it.",
 		"suit": Color(0.62, 0.2, 0.26), "accent": Color(0.78, 0.55, 1.0),
 		"perks": [
 			{"id": "light_step", "name": "Light step", "value": 1.1,

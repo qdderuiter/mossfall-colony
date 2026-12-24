@@ -137,6 +137,7 @@ func _ready() -> void:
 	cable_view = CableView.new()
 	add_child(cable_view)
 	cable_view.setup(world, world.terrain_view)
+	cable_view.poles_turned.connect(views.buildings.turn_poles)
 	await _breathe()
 	meadow = MeadowScatter.new()
 	add_child(meadow)

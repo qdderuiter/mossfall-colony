@@ -18,6 +18,7 @@ extends Node
 ## so the cursor follows the player to the faced cell.
 ## cables=<laid|ghost|bad> builds two linked poles with machines, a powered cable run and one without a source, on open
 ## ground; ghost holds a cable from a smelter to a crate, bad ends it on open ground. Without the building only the poles stand.
+## cables=line is three poles in a slanting line with a smelter at one end.
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
 ## cast=0 (with fish=1) leaves the line in: the player only stands at the shore with the rod.
@@ -1627,6 +1628,14 @@ func _show_cables(main: Node, mode: String) -> void:
 		world.note_item(item)
 	var west := _open_reach_strip(world)
 	var at := func(x: int, y: int) -> Vector2i: return west + Vector2i(x, y)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	if mode == "line":
+		for cell: Vector2i in [at.call(0, -1), at.call(4, 0), at.call(8, 1)]:
+			world.place_building("power_pole", cell)
+		world.place_building("smelter", at.call(8, 3))
+		p.global_position = world.center_of(at.call(4, 2))
+		GameClock.set_speed_index(int(args.get("speed", "0")))
+		return
 	var pole: Vector2i = at.call(5, -1)
 	world.place_building("power_pole", at.call(0, -1))
 	world.place_building("power_pole", pole)
@@ -1635,7 +1644,6 @@ func _show_cables(main: Node, mode: String) -> void:
 	world.place_building("smelter", at.call(9, 1))
 	world.place_building("smelter", at.call(1, 4))
 	world.place_building("crate", at.call(6, 4))
-	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(at.call(4, 2))
 	p.inventory = Inventory.new(8)
 	p.inventory.add("wood", 6)

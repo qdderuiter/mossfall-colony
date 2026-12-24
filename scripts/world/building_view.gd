@@ -193,6 +193,14 @@ static func _carry_effect_state(after: Array, before: Array, keys: Array[String]
 					entry[key] = prev[key]
 
 
+## CableView turns each pole to face its line.
+func turn_poles(yaws: Dictionary) -> void:
+	for b: Building in yaws:
+		var m: Node3D = _buildings.get(b)
+		if m != null:
+			m.rotation.y = yaws[b]
+
+
 func _on_building_painted(b: Building) -> void:
 	var m: Node3D = _buildings.get(b)
 	if m == null:
