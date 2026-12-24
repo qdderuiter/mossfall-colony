@@ -9,14 +9,14 @@ extends "res://tests/test_base.gd"
 
 const MODEL_TESTS := preload("res://tests/art/test_models.gd")
 const AREAS := {
-	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "building", "drill", "colony", "save", "goals", "sim", "mirror", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world", "game_version", "game_rules", "crystals", "overdrive", "seasons"],
+	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "big_water", "building", "drill", "colony", "save", "goals", "sim", "mirror", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world", "game_version", "game_rules", "crystals", "overdrive", "seasons"],
 	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "drone_restock", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "sit", "sleep", "daily_tasks", "letters", "event_dialog", "minimap", "recipe_book", "pinned_recipes", "output_icons", "shared_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals", "milestones", "building_paint", "dev_chat", "net_session", "lan_beacon", "mover_stream", "prediction", "building_stream", "world_events", "sky_drops", "section_stream", "requests", "four_players", "drill_deposit_label", "photo_mode", "place_stroke", "key_rebinding", "cables", "gamepad", "creative", "tips", "labels", "footprints", "pick_swing", "blueprint", "mining_feel", "intro", "poi", "remove_confirm", "palms", "roads", "rover", "depots", "trade", "tutorial", "perks", "geothermal"],
 	"art": ["sky", "models", "scenery", "drone_rotors", "validation"],
 }
 ## Seconds each area takes in CI (median of 25 runs, 2026-12-23), to balance the shards. Refresh from the log
 ## timestamps when one shard grows much slower than the rest.
 const AREA_SECONDS := {
-	"net_session": 192, "worldgen": 139, "requests": 103, "poi": 97, "coop": 86, "scenery": 82,
+	"net_session": 192, "worldgen": 139, "big_water": 90, "requests": 103, "poi": 97, "coop": 86, "scenery": 82,
 	"script_errors": 80, "mover_stream": 70, "world_events": 66, "four_players": 65, "intro": 63,
 	"storage": 62, "palms": 50, "drone_restock": 48, "pause": 48, "power": 46, "hud": 45, "labels": 43,
 	"depots": 43, "drill": 40, "building_stream": 40, "build_menu": 40, "settlers": 37, "tutorial": 37,

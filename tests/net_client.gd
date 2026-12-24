@@ -360,8 +360,8 @@ class FakeClient extends NetSession:
 	func local_info() -> Dictionary:
 		return super().merged(fake_info, true)
 
-	func _generate(world_seed: int, map_size: int) -> WorldGen:
-		return super(world_seed + seed_shift, map_size)
+	func _generate(world_seed: int, map_size: int, version: int) -> WorldGen:
+		return super(world_seed + seed_shift, map_size, version)
 
 	func _load(save: Dictionary) -> void:
 		if stall_load:
