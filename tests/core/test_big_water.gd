@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## The big lake, its island and the river of new worlds, and the maps of older saves (#944).
+## The big lake, its island and the river of new worlds, and the maps of older saves (#944). That every site can be reached is checked by test_poi.
 
 const SEEDS := 20
 const SMALLEST := 128
@@ -16,19 +16,26 @@ func run() -> bool:
 	return true
 
 
+## Every seed at every size. The worlds are independent, so they are made and judged on worker threads.
 func _test_new_worlds() -> void:
-	var dry: Array[String] = []  # what is wrong with the big lake, its island or its river
-	var cut_off: Array[String] = []  # what is wrong with the ground
-	for size: int in GameRules.MAP_SIZES:
-		for s in range(1, SEEDS + 1):
-			var g := WorldGen.new().generate(s, size)
-			var land := Finds.reachable_land(g)
-			for fault in _water_faults(g, land):
-				dry.append("seed %d size %d: %s" % [s, size, fault])
-			for fault in _ground_faults(g, land):
-				cut_off.append("seed %d size %d: %s" % [s, size, fault])
+	var sizes := GameRules.MAP_SIZES
+	var faults: Array = []  # per world: [what is wrong with the water, what is wrong with the ground]
+	faults.resize(SEEDS * sizes.size())
+	var judge := func(i: int) -> void:
+		var g := WorldGen.new().generate(i / sizes.size() + 1, sizes[i % sizes.size()])
+		var land := Finds.reachable_land(g)
+		faults[i] = [_water_faults(g, land), _ground_faults(g, land)]
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(judge, faults.size()))
+	var dry: Array[String] = []
+	var cut_off: Array[String] = []
+	for i in faults.size():
+		var world_name := "seed %d size %d: " % [i / sizes.size() + 1, sizes[i % sizes.size()]]
+		for fault: String in faults[i][0]:
+			dry.append(world_name + fault)
+		for fault: String in faults[i][1]:
+			cut_off.append(world_name + fault)
 	check(dry.is_empty(), "%d seeds at every map size have a big lake with a rich island nobody can walk to, and a long river to the sea %s" % [SEEDS, dry.slice(0, 6)])
-	check(cut_off.is_empty(), "their water covers its share of the island, the start is dry, and every site and kind of deposit can be walked to %s" % [cut_off.slice(0, 6)])
+	check(cut_off.is_empty(), "their water covers its share of the island, the start is dry, and every kind of deposit can be walked to %s" % [cut_off.slice(0, 6)])
 
 
 func _water_faults(g: WorldGen, land: Dictionary) -> Array[String]:
@@ -84,8 +91,6 @@ func _ground_faults(g: WorldGen, land: Dictionary) -> Array[String]:
 	for type: String in WorldGen.MIN_COUNT:
 		if not kinds.get(type, false):
 			out.append("no %s in reach" % type)
-	if not Poi.place(g).keys().all(func(c: Vector2i) -> bool: return land.has(c)):
-		out.append("a site out of reach")
 	return out
 
 
