@@ -31,6 +31,7 @@ const ALL_THREADS := -1  # WorkerThreadPool's word for "as many threads as it ha
 const AHEAD_THREADS := 3  # threads that paint the tiles ahead of time: few, so the menu on screen keeps its frames
 ## Finished mineral icon tiles rendered from the deposit models by tests/deposit_icons.tscn (#830).
 const DEPOSIT_ICON_SHEET_PATH := "res://assets/resources/deposit_icons.png"
+const SPARKLE := "sparkle"  # the atlas tile a machine waiting for a tap shows instead of its output (#878)
 const TREE_CROP := Rect2i(64, 300, 320, 300)  # the trunk and lower crown of a tree sheet cell
 
 const STATE_COLORS := {
@@ -384,7 +385,7 @@ func refresh() -> void:
 			_mm.set_instance_custom_data(count, Color(float(state_tile(state)), prog, float(m.overdrive), 1.0))
 			_mm.set_instance_color(count, state_color(state))
 			count += 1
-			var tile := icon_tile(output_item(m.recipe)) if state == Building.State.RUNNING else -1
+			var tile := icon_tile(SPARKLE if m.sparkle_left > 0.0 else output_item(m.recipe)) if state == Building.State.RUNNING else -1
 			if tile >= 0:
 				var icon_pos := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.badge_dx)
 				_add_badge(icon_count, m, tile, icon_pos)
@@ -681,12 +682,13 @@ static func output_item(recipe_id: String) -> String:
 	return "" if outs.is_empty() else String(outs.keys()[0])
 
 
-## Every item in item table order, then the icons of the base gear, which are not items. Index in this list is the atlas tile.
+## Every item in item table order, then the icons of the base gear and the sparkle, which are not items. Index in this list is the atlas tile.
 static func icon_items() -> Array[String]:
 	var items: Array[String] = []
 	items.assign(Items.ITEMS.keys())
 	for slot: String in Gear.GEAR:
 		items.append(Gear.icon(slot, 0))
+	items.append(SPARKLE)
 	return items
 
 
@@ -882,6 +884,11 @@ static func _glyph_layers(item: String) -> Array:
 			return [["ob", 0.0, -0.16, 0.36, 0.36, 45.0, 0.04, water],
 				["c", 0.0, 0.18, 0.5, water],
 				["c", -0.17, 0.14, 0.13, water.lerp(Color.WHITE, 0.5)]]
+		SPARKLE:
+			var gold := Color(1.0, 0.86, 0.34)
+			return [["l", -0.12, 0.08, 0.76, 0.2, 90.0, gold], ["l", -0.12, 0.08, 0.6, 0.18, 0.0, gold],
+				["c", -0.12, 0.08, 0.15, Color.WHITE],
+				["l", 0.5, -0.5, 0.34, 0.1, 90.0, Color.WHITE], ["l", 0.5, -0.5, 0.28, 0.1, 0.0, Color.WHITE]]
 		"iron_plate":
 			return [["ob", 0.0, 0.32, 0.64, 0.2, 0.0, 0.05, Color(0.50, 0.56, 0.63)],
 				["ob", 0.0, -0.06, 0.64, 0.2, 0.0, 0.05, Color(0.84, 0.87, 0.91)]]

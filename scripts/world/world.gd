@@ -119,6 +119,7 @@ var poi := Poi.new()  # wrecks, ruins and the grotto (saved as the seen and open
 var vents := Vents.new()  # geothermal vents (saved as the seen flags; none in older saves)
 var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var roads := Roads.new()  # road cells (saved)
+var machine_sparkle := MachineSparkle.new(self)  # picks the machine that asks for a tap
 var haul := HaulRoutes.new()  # depot pairs and their trucks (saved)
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
@@ -379,6 +380,7 @@ func _process(delta: float) -> void:
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
 		haul.update(GameClock.scaled(delta))
+		machine_sparkle.update(GameClock.scaled(delta))
 		colony.update()
 		forage.update()
 		forestry.update(GameClock.scaled(delta))
