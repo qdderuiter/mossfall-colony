@@ -97,6 +97,8 @@ func _on_building_placed(b: Building) -> void:
 	if b is Mailbox:
 		_mailboxes.append(b)
 		(b as Mailbox).sync_flag(m)
+	if b is GardenPlot:
+		(b as GardenPlot).attach_plants(m)
 	_register_building_lod(b, model, m)
 
 

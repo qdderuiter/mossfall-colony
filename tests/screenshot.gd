@@ -35,7 +35,8 @@ extends Node
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
 ## the player at its left wall so the upgrade hint shows.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
-## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages.
+## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages. garden=all lays out nine on open ground
+## instead (a row per crop, a column per stage) and stands the player between them.
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
 ## rover=1 (with demo=1) parks a rover by the player; rover=drive puts the player in it. A revision without the rover ignores it.
 ## roads=1 (with demo=1) lays roads through the demo base: a long run, a crossing, a tee, corners, ends and a 2x2 patch.
@@ -121,6 +122,9 @@ const RESTOCK_STOCK := 40  # units of every input in the restock= silo
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
 const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
+const GARDEN_GRID_STEP := 3  # cells between garden=all plots, so each keeps a walkway
+const GARDEN_GRID_STAND := Vector2i(2, 5)  # the walkway cell, from the first plot, where the player stands
+const GARDEN_GRID_SEARCH := 30  # cells round the demo drill searched for open ground
 ## labels=1: [building, written name, cells from the demo drill]
 const LABEL_DEMO: Array[Array] = [["sign_post", "Home sweet home", Vector2i(-3, 1)], ["crate", "Spare rock", Vector2i(-4, 3)],
 	["silo", "Ore overflow", Vector2i(-7, 2)], ["beacon", "Frost camp", Vector2i(-5, 0)], ["beacon", "North mine", Vector2i(1, -2)]]
@@ -1236,6 +1240,8 @@ func _demo_base(main: Node) -> void:
 		_demo_roads(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.get("garden", "0") == "all":
+		p.global_position = world.center_of(_demo_garden_grid(world, iron) + GARDEN_GRID_STAND)
 	if args.has("trade"):
 		p.global_position = world.center_of(_demo_trade(world, iron))
 	if args.has("depots"):
@@ -1317,6 +1323,27 @@ func _demo_garden(world: World, near: Vector2i) -> void:
 			continue
 		var plot := world.place_building("garden_plot", spot)
 		plot.from_save({"crop": crops[i], "growth": GARDEN_GROWTH[i] * float(Crops.CROPS[crops[i]].days)})
+
+
+## Nine garden plots on the open ground nearest `near`: a row per crop, a column per stage. Returns the first plot's cell.
+func _demo_garden_grid(world: World, near: Vector2i) -> Vector2i:
+	var crops: Array = Crops.CROPS.keys()
+	var offsets: Array[Vector2i] = []
+	for i in crops.size() * GARDEN_GROWTH.size():
+		offsets.append(Vector2i(i % GARDEN_GROWTH.size(), i / GARDEN_GROWTH.size()) * GARDEN_GRID_STEP)
+	for r in GARDEN_GRID_SEARCH:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var first := near + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) < r or not offsets.all(func(o: Vector2i) -> bool: return world.placement_error("garden_plot", first + o) == ""):
+					continue
+				for i in offsets.size():
+					var crop: String = crops[i / GARDEN_GROWTH.size()]
+					var days: float = Crops.CROPS[crop].days
+					world.place_building("garden_plot", first + offsets[i]).from_save({"crop": crop, "growth": GARDEN_GROWTH[i % GARDEN_GROWTH.size()] * days})
+				return first
+	push_warning("screenshot: no room for nine garden plots")
+	return near
 
 
 ## A wind turbine on the free spot nearest `near`.
