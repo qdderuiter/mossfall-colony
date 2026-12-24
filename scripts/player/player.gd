@@ -1473,9 +1473,9 @@ func cycle_placing(step: int) -> void:
 		start_placing(unlocked[posmod(at + step, unlocked.size())])
 
 
-## A quarter turn of the building being placed, if its shape allows it.
+## A quarter turn of the building being placed. An upgrade card has no preview facing: the standing building keeps its own.
 func rotate_placing() -> void:
-	if placing_id != "" and Buildings.is_rotatable(placing_id):
+	if placing_id != "" and Buildings.is_rotatable(placing_id) and Buildings.upgrade_from(placing_id) == "":
 		placing_rot = (placing_rot + 1) % 4
 
 
@@ -2147,7 +2147,7 @@ func undo_last() -> bool:
 		message.emit("Undid paint on %s%s" % [name, " x%d" % count if count > 1 else ""])
 	else:
 		var e: Dictionary = entries[0]
-		var err := world.placement_error(e.id, e.anchor, e.rot, true)
+		var err := world.placement_error(e.id, e.anchor, e.rot)
 		if err == "":
 			err = _reclaim(e.money)
 		if err != "":

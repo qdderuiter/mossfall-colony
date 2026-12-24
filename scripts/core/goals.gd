@@ -19,7 +19,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Iron is the dark rusty rock. Hold {use} in front of it.",
 		"check": {"kind": "collect", "item": "iron_ore"}},
 	{"id": "build_smelter", "chapter": 1, "title": "Build a smelter",
-		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore).",
+		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore). Then chop a tree and drag a Power cable from the crash pod to it.",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
 		"hint": "Walk up to the smelter and press {load} to auto-load iron ore from your inventory, then {use} to collect.",
