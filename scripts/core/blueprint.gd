@@ -144,21 +144,13 @@ static func plan(world: World, pieces: Array[Dictionary], origin: Vector2i, sour
 		return [_power_rank(a.id), a.index] < [_power_rank(b.id), b.index])
 	var stock := _stock(sources, layout_cost(pieces))
 	var placed: Array[Dictionary] = []
-	var progressed := true
-	while progressed:  # again while something was added: it may power a piece that was refused before
-		progressed = false
-		var refused: Array[Dictionary] = []
-		for entry in waiting:
-			entry.error = _spot_error(world, entry, placed)
-			if entry.error == "" and not _spend(stock, piece_cost(entry.id)):
-				entry.error = SHORT
-			if entry.error == "":
-				_note_placed(world, entry, placed)
-				progressed = true
-			else:
-				refused.append(entry)
-		waiting = refused
-	placed.append_array(waiting)
+	var refused: Array[Dictionary] = []
+	for entry in waiting:
+		entry.error = _spot_error(world, entry, placed)
+		if entry.error == "" and not _spend(stock, piece_cost(entry.id)):
+			entry.error = SHORT
+		(placed if entry.error == "" else refused).append(entry)
+	placed.append_array(refused)
 	return placed
 
 
@@ -175,36 +167,10 @@ static func _spot_error(world: World, entry: Dictionary, placed: Array[Dictionar
 	var base := base_id(id)
 	if not Buildings.is_unlocked(base, world.seen_items):
 		return Buildings.unlock_hint(base, world.seen_items)
-	var error := world.placement_error(id, entry.cell, entry.rot, true)  # true: power is checked below
+	var error := world.placement_error(id, entry.cell, entry.rot)
 	if error != "":
 		return error
-	var full := world.limit_error(id, placed.filter(func(p: Dictionary) -> bool: return p.id == id).size())
-	if full != "":
-		return full
-	if Buildings.needs_link(id) and not world.power.would_join(id, entry.cell, entry.rot) \
-			and not placed.any(func(p: Dictionary) -> bool: return p.joined and _touches(entry, p)):
-		return PowerGrid.NO_POWER_HINT
-	return ""
-
-
-static func _touches(a: Dictionary, b: Dictionary) -> bool:
-	return PowerGrid.would_connect(a.id, a.cell, a.rot, b.id, b.cell, b.rot)
-
-
-## Adds `entry` to `placed`, marking who is on a power network once it stands.
-static func _note_placed(world: World, entry: Dictionary, placed: Array[Dictionary]) -> void:
-	entry.joined = Buildings.power_link_of(entry.id) > 0 or world.power.would_join(entry.id, entry.cell, entry.rot) \
-		or placed.any(func(p: Dictionary) -> bool: return p.joined and _touches(entry, p))
-	placed.append(entry)
-	var fresh: Array[Dictionary] = []
-	if entry.joined:
-		fresh.append(entry)
-	while not fresh.is_empty():  # a cable that reached nothing may reach the network through this one
-		var from: Dictionary = fresh.pop_back()
-		for other in placed:
-			if not other.joined and _touches(from, other):
-				other.joined = true
-				fresh.append(other)
+	return world.limit_error(id, placed.filter(func(p: Dictionary) -> bool: return p.id == id).size())
 
 
 ## What `sources` hold of everything `cost` asks for, and of what a hand-made item (cable) is made from.

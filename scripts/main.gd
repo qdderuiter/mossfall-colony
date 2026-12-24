@@ -5,7 +5,6 @@ extends Node3D
 ## `GameSession.pending_load` (a save); this node also writes saves and owns the pause menu.
 
 const HOST_TOAST_SECONDS := 8.0  # long enough to read the port out to a friend
-const START_CABLES := 20  # a new run can wire its first machines before chopping wood
 # share of the load done after each step, for the loading screen (#725)
 const LOADED_WORLD_GEN := 0.1
 const LOADED_TERRAIN := 0.42
@@ -315,7 +314,6 @@ func _spawn_players(save: Dictionary) -> Player:
 	if saved.is_empty():
 		var c1 := GameSession.character_for(1)
 		var starter := spawn_player(1, c1.suit, c1.accent)
-		starter.inventory.add("cable", START_CABLES)
 		return starter
 	var first: Player = null
 	var seats: Array = save.get("seats", [])  # only a joined run has it: a slot may be empty in between
