@@ -47,7 +47,8 @@ func _ready() -> void:
 
 
 func show_step(tutorial: Tutorial) -> void:
-	_step_label.text = STEP_LABEL % [tutorial.step + 1, Tutorial.STEPS.size()]
+	var steps := tutorial.available_steps()
+	_step_label.text = STEP_LABEL % [steps.find(tutorial.step) + 1, steps.size()]
 	_title.text = Tutorial.STEPS[tutorial.step].title
 	_counter.text = tutorial.counter()
 	_text.text = tutorial.instruction()

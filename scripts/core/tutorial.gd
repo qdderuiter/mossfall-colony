@@ -15,6 +15,11 @@ const PRACTICE_BUILDING := "crate"  # needs nothing but rock, and goes on any op
 ## names the mouse, or a key no pad button stands for.
 const STEPS: Array[Dictionary] = [
 	{"id": "move", "title": "Walk around", "text": "Move with {move}."},
+	{"id": "turn", "title": "Turn the camera", "text": "Press {camera_rotate_left} or {camera_rotate_right} to turn the camera."},
+	{"id": "zones", "title": "Look at the zones",
+		"text": "Press {toggle_zones} to see the zones of the ground, such as veins and springs."},
+	{"id": "scan", "title": "Scan for deposits",
+		"text": "Press {scan} to scan around you. Finds stay marked on your map. Outside the tutorial, make a scanner at the fabricator."},
 	{"id": "collect", "title": "Mine some rock", "text": "Walk up to a rock, face it and hold {use} or the left mouse button.",
 		"pad_text": "Walk up to a rock, face it and hold {use}."},
 	{"id": "open_dock", "title": "Open the build dock", "text": "Press {build} to see what you can build."},
@@ -23,6 +28,9 @@ const STEPS: Array[Dictionary] = [
 	{"id": "pause", "title": "Pause the world", "text": "Press {game_pause} to stop time whenever you want to think.",
 		"pad_text": "Press {cancel} to open the pause menu. Time stops while it is open."},
 ]
+const KEYBOARD_ONLY: Array[String] = ["turn", "zones"]  # no pad button does these, so a pad leaves them out
+const TURN_BLOCKED_TEXT := "Step back into the open first. Then press {camera_rotate_left} or {camera_rotate_right}."
+const ZONES_OPEN_TEXT := "A vein zone is named after its ore. A vein extractor built there mines it forever. Press {toggle_zones} to go on."
 const PLACING := {"text": "Click an open spot near you, or face one and press {use}. {rotate} turns the building.",
 	"pad_text": "Face an open spot and press {use} to put it down. {rotate} turns the building."}
 const PUT_AWAY_TEXT := "First press {cancel} to put the building away."
@@ -39,6 +47,8 @@ var _walked := 0.0  # px
 var _collected := 0
 var _has_built := false
 var _has_paused := false
+var _has_seen_zones := false
+var _yaw_before := 0.0  # where the camera looked before the turning lesson
 var _is_leaving := false
 
 
@@ -62,6 +72,7 @@ func begin(player: Player) -> void:
 	var cost: Dictionary = Buildings.cost_of(PRACTICE_BUILDING)
 	for item: String in cost:
 		player.inventory.add(item, int(cost[item]))  # so the building lesson never waits for more mining
+	player.inventory.add(Scanner.ITEM, 1)
 	var world: World = main.world
 	world.item_picked_up.connect(_on_item_picked_up)
 	world.building_placed.connect(func(_b: Building) -> void: _has_built = true)
@@ -87,6 +98,15 @@ func instruction() -> String:
 	var building: Dictionary = Buildings.def(PRACTICE_BUILDING)
 	text = text.format({"group": Buildings.CATEGORY_NAMES[building.category], "building": String(building.name).to_lower()})
 	return ControlHints.fill(text)
+
+
+## The steps the device in use can do, as indices into STEPS.
+func available_steps() -> Array[int]:
+	var out: Array[int] = []
+	for i in STEPS.size():
+		if not (ControlHints.names_pad() and STEPS[i].id in KEYBOARD_ONLY):
+			out.append(i)
+	return out
 
 
 ## "1 / 3" while collecting, else "".
@@ -115,12 +135,16 @@ func _process(_delta: float) -> void:
 		return
 	_walked += _player.global_position.distance_to(_last_position)
 	_last_position = _player.global_position
-	if _is_step_done():
+	if not step in available_steps():
+		step += 1  # silently: there was nothing to learn
+	elif _is_step_done():
 		step += 1
 		Sfx.trigger("goal_chime")
 		if is_finished():
 			_finish()
 			return
+	if STEPS[step].id != "turn":
+		_yaw_before = main.camera.target_yaw_deg
 	panel.show_step(self)
 
 
@@ -128,6 +152,13 @@ func _is_step_done() -> bool:
 	match STEPS[step].id:
 		"move":
 			return _walked >= WALK_CELLS * World.TILE
+		"turn":
+			return main.camera.target_yaw_deg != _yaw_before
+		"zones":  # done once the view is closed again, so the key is learned both ways
+			_has_seen_zones = _has_seen_zones or _are_zones_open()
+			return _has_seen_zones and not _are_zones_open()
+		"scan":
+			return _player.scanner.cooldown_left > 0.0  # a pulse starts the recharge
 		"collect":
 			return _collected >= ITEMS_TO_COLLECT
 		"open_dock":
@@ -144,6 +175,10 @@ func _is_step_done() -> bool:
 func _step_text() -> String:
 	var row := STEPS[step]
 	var building := _player.build_state
+	if row.id == "turn" and not main.camera.can_rotate():
+		return TURN_BLOCKED_TEXT
+	if row.id == "zones" and _are_zones_open():
+		return ZONES_OPEN_TEXT
 	if row.id == "place" and building == Player.BuildState.NONE:
 		return _text_of("open_dock")
 	if row.id == "place" and building == Player.BuildState.PLACING:
@@ -164,6 +199,10 @@ func _text_of(id: String) -> String:
 
 func _wording(row: Dictionary) -> String:
 	return row.get("pad_text", row.text) if ControlHints.names_pad() else row.text
+
+
+func _are_zones_open() -> bool:
+	return main.world.terrain_view.zone_overlay_user
 
 
 func _is_paused_by_player() -> bool:

@@ -206,6 +206,18 @@ func _test_tutorial_teaches_controls() -> void:
 	await _key("p1_left", 60)
 	after.append(level.step)
 
+	p.facing = Vector2.LEFT
+	await _key("camera_rotate_right")
+	after.append(level.step)
+
+	await _key("toggle_zones")
+	var shows_vein := level.step == 2 and "vein" in level.instruction()
+	await _key("toggle_zones")
+	after.append(level.step)
+
+	await _key("p1_scan")
+	after.append(level.step)
+
 	p.global_position = world.center_of(rock + Vector2i.LEFT)
 	p.velocity = Vector2.ZERO
 	p.facing = Vector2.RIGHT
@@ -228,21 +240,22 @@ func _test_tutorial_teaches_controls() -> void:
 	after.append(level.step)
 
 	await _key("game_pause")
-	var waits := GameClock.is_paused() and level.step == 4
+	var waits := GameClock.is_paused() and level.step == 7
 	await _key("game_pause")
 	after.append(level.step)
-	check(ids == ["move", "collect", "open_dock", "place", "pause"] and rock_is_near and after == ([0, 1, 2, 3, 4, 5] as Array[int])
+	check(ids == ["move", "turn", "zones", "scan", "collect", "open_dock", "place", "pause"] and rock_is_near and shows_vein
+		and after == ([0, 1, 2, 3, 4, 5, 6, 7, 8] as Array[int])
 		and picked == Tutorial.PRACTICE_BUILDING and waits and level.is_finished() and level.card.start_button.is_visible_in_tree(),
-		"tutorial: playing it with the keys teaches move, mine, build dock, place and pause, then ends (steps %s, picked %s)" % [after, picked])
+		"tutorial: playing it with the keys teaches move, turn, zones, scan, mine, build dock, place and pause, then ends (steps %s, picked %s)" % [after, picked])
 	main.free()
 	_reset_session()
 
 
 func _test_tutorial_names_bound_controls() -> void:
 	var saved_bindings := GameSettings.key_bindings.duplicate()
-	var actions := {"move": ["p1_up"], "collect": ["p1_use"], "open_dock": ["p1_build"],
+	var actions := {"move": ["p1_up"], "turn": ["camera_rotate_left", "camera_rotate_right"], "zones": ["toggle_zones"], "scan": ["p1_scan"], "collect": ["p1_use"], "open_dock": ["p1_build"],
 		"place": ["p1_prev", "p1_next", "p1_use"], "pause": ["game_pause"]}
-	var pad_controls := {"move": ["left stick"], "collect": [" A."], "open_dock": [" Y "],
+	var pad_controls := {"move": ["left stick"], "scan": ["Right trigger"], "collect": [" A."], "open_dock": [" Y "],
 		"place": ["LB", "RB", " A"], "pause": [" B "]}
 	var wrong: Array[String] = []
 	var main := await _tutorial_run()
@@ -251,8 +264,8 @@ func _test_tutorial_names_bound_controls() -> void:
 	level.set_process(false)  # the steps are set by hand
 	for rebound: bool in [false, true]:
 		if rebound:
-			var free_keys := [KEY_F2, KEY_F4, KEY_F6, KEY_F7, KEY_F8, KEY_I]
-			for action: String in ["p1_up", "p1_use", "p1_build", "p1_prev", "p1_next", "game_pause"]:
+			var free_keys := [KEY_Y, KEY_J, KEY_O, KEY_F1, KEY_F2, KEY_F4, KEY_F6, KEY_F7, KEY_F8, KEY_I]
+			for action: String in ["camera_rotate_left", "camera_rotate_right", "toggle_zones", "p1_scan", "p1_up", "p1_use", "p1_build", "p1_prev", "p1_next", "game_pause"]:
 				InputSetup.rebind(action, free_keys.pop_back())
 		ControlHints.note(_key_event(KEY_SPACE))
 		for i in Tutorial.STEPS.size():
@@ -269,19 +282,23 @@ func _test_tutorial_names_bound_controls() -> void:
 	ControlHints.note(_pad_event(JOY_BUTTON_A))
 	for i in Tutorial.STEPS.size():
 		var id: String = _show_step(level, p, i)
+		if id in Tutorial.KEYBOARD_ONLY:
+			if i in level.available_steps():
+				wrong.append("pad keeps %s" % id)
+			continue
 		for control: String in pad_controls[id]:
 			if not control in level.instruction() or "{" in level.instruction() or "mouse" in level.instruction():
 				wrong.append("pad %s: %s" % [id, level.instruction()])
 	var with_pad := wrong.is_empty()
 	InputMap.action_erase_events("p1_build")  # another button on the pad
 	InputMap.action_add_event("p1_build", _pad_event(JOY_BUTTON_X))
-	_show_step(level, p, 2)
+	_show_step(level, p, 5)
 	if not " X " in level.instruction():
 		wrong.append("rebound pad: %s" % level.instruction())
 	Input.joy_connection_changed.emit(PAD, false)
 	main.pause_menu.close()  # losing a pad opens it, and a stopped clock has its own text
 	var unplugged := _all_instructions(level, p) == with_keys
-	check("mouse" in with_keys[1] and without_pad and unplugged,
+	check("mouse" in with_keys[4] and without_pad and unplugged,
 		"tutorial: with no controller connected, or once it is unplugged, it names keys and mouse only")
 	check(still_keys and with_pad, "tutorial: with a controller connected, it names the pad buttons once the pad is used")
 	check(wrong.is_empty(), "tutorial: every step names the bound keys, rebound keys and pad buttons (wrong=%s)" % [wrong])

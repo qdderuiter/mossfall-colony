@@ -163,9 +163,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			zoom_by(ZOOM_STEP, true)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			zoom_by(1.0 / ZOOM_STEP, true)
-	elif event.is_action_pressed("camera_rotate_left") and _can_rotate():
+	elif event.is_action_pressed("camera_rotate_left") and can_rotate():
 		rotate_step(-1)
-	elif event.is_action_pressed("camera_rotate_right") and _can_rotate():
+	elif event.is_action_pressed("camera_rotate_right") and can_rotate():
 		rotate_step(1)
 
 
@@ -178,7 +178,7 @@ func _can_edge_pan() -> bool:
 		and not player.mailbox_open and player.build_state != Player.BuildState.MENU
 
 
-func _can_rotate() -> bool:
+func can_rotate() -> bool:
 	if not _can_edge_pan():
 		return false
 	if player == null:
