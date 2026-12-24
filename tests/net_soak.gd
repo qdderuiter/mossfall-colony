@@ -39,6 +39,8 @@ var _probe: Probe
 var _clients: Array[Client] = []  # host
 var _away_seconds := 0.0  # host: how long the dropped client was out, 0 until it is back
 var _max_residents := RESIDENTS  # host
+var _throttle := ENetPacketPeer.PACKET_THROTTLE_SCALE  # host: the lowest ENet let a connection fall to
+var _heard_ms := {}  # host: peer id -> when its last heartbeat came
 var _old_seat := 0  # host: the player number the dropped client had
 var _new_seat := 0  # host: and the one it got back
 
@@ -494,6 +496,7 @@ func _play_marks(main: Node, bot: Bot, minutes: float, rtt: float, loss: float) 
 	var first_frame := Engine.get_process_frames()
 	while GameClock.elapsed - start < seconds and _all_running(dropped):
 		await _probe.frame_ended
+		_note_links()
 		if GameClock.elapsed >= next_upkeep:
 			next_upkeep += UPKEEP_SECONDS
 			_upkeep(main)
@@ -523,7 +526,8 @@ func _play_marks(main: Node, bot: Bot, minutes: float, rtt: float, loss: float) 
 		if GameClock.elapsed >= next_mark and not _probe.ready_peers.is_empty():
 			next_mark += MARK_SECONDS
 			number += 1
-			_top_up(world)
+			if _top_up(world):
+				await _probe.frame_ended  # until then the new buildings' power numbers are zero
 			unanswered[number] = _mark(main, number, false)
 			seen[hashes(unanswered[number].state)] = true
 		for answered: Array in _probe.answers.keys():
@@ -537,7 +541,8 @@ func _play_marks(main: Node, bot: Bot, minutes: float, rtt: float, loss: float) 
 	GameClock.set_speed_index(0)
 	await _settle()
 	await _probe.frame_ended
-	_top_up(world)
+	if _top_up(world):
+		await _probe.frame_ended
 	number += 1
 	unanswered[number] = _mark(main, number, true)
 	var last_answers := _probe.ready_peers.keys().map(func(peer: int) -> Array: return [number, peer])
@@ -562,10 +567,20 @@ func _play_marks(main: Node, bot: Bot, minutes: float, rtt: float, loss: float) 
 
 
 ## Builds the colony back up to `structures`: the bots and the meteors take buildings down.
-func _top_up(world: World) -> void:
+func _top_up(world: World) -> bool:
 	var wanted := int(_args.get("structures", 0))
-	if world.buildings.size() < wanted:
-		PerfReport._add_large_base(world, wanted, 0)
+	if world.buildings.size() >= wanted:
+		return false
+	PerfReport._add_large_base(world, wanted, 0)
+	return true
+
+
+## Notes what says why a connection was lost: ENet drops unreliable packets, heartbeats among them, as its throttle falls.
+func _note_links() -> void:
+	for peer: int in multiplayer.get_peers():
+		var link := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(peer)
+		_throttle = mini(_throttle, int(link.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE)))
+		_heard_ms[peer] = NetSession.of(get_tree()).presence._heard.get(peer, Time.get_ticks_msec())
 
 
 ## False once a client that was not dropped on purpose has left or its process has ended.
@@ -630,6 +645,11 @@ func _check_bytes() -> void:
 func _report(bot: Bot, meteors: int, states: int, round_trips: Array[float], fps: float) -> void:
 	print("  host bot: %s; %d meteors; the mirrored state differed between marks %d times; host %.0f frames a second"
 		% [bot.done, meteors, states, fps])
+	print("  lowest ENet packet throttle on the host: %d of %d" % [_throttle, ENetPacketPeer.PACKET_THROTTLE_SCALE])
+	for client in _clients:
+		if not multiplayer.get_peers().has(client.peer):
+			print("  client %d left; its last heartbeat came %d ms before the play ended"
+				% [client.number, Time.get_ticks_msec() - int(_heard_ms.get(client.peer, 0))])
 	if not round_trips.is_empty():
 		print("  round trip on the clients: %.0f to %.0f ms" % [round_trips.front(), round_trips.back()])
 
@@ -809,14 +829,20 @@ func _play_client() -> void:
 	var tick := bot.tick
 	get_tree().physics_frame.connect(tick)
 	_probe.joined.rpc_id(1, number)
+	var throttle := ENetPacketPeer.PACKET_THROTTLE_SCALE
+	var silent_ms := 0
 	while not _probe.finished and ended.is_empty():
 		if _probe.is_playing and bot.chores.is_empty():
 			bot.chores = chores
+		var link := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(1)
+		throttle = mini(throttle, int(link.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE)))
+		silent_ms = Time.get_ticks_msec() - session.presence._host_heard_ms
 		await get_tree().process_frame
 	print("client bot: ", bot.done)
 	print("client was told: ", told)
 	if not ended.is_empty():
-		print("Disconnected: ", ended[0])
+		print("Disconnected: %s (host silent %d ms)" % [ended[0], silent_ms])
+	print("lowest ENet packet throttle: ", throttle)
 	get_tree().physics_frame.disconnect(tick)
 	session.close()
 	get_tree().quit()
