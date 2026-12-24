@@ -4,6 +4,7 @@ extends Node
 ## Joins 127.0.0.1 and writes what it got to `out` with store_var. `refused=1` tries every mismatch instead.
 ## `stall_load=1` stays in the loading of the colony, still running frames, and writes once it is there.
 ## `host=1` hosts a run of its own instead and writes its port, for a test that kills the host.
+## `watchdog=<s>`: it quits this long after its start or the last question, so it does not outlive a test run that died.
 ## `install=<name>` keeps settings, and so the install id, apart from the other clients of this user folder.
 ## While `out` exists, a file `<out>.ask` is answered in `<out>.reply`: "movers" with what moves here
 ## (tests/features/test_mover_stream.gd), "built" and "meddle" with what is built and what time it is
@@ -396,6 +397,7 @@ class Driver extends Node:
 	var trail := {"pressed": 0, "ticks": [], "spots": []}  # pressed: the tick after which the last "do hold" came
 	var waited_at := 0.0  # unix seconds when "Waiting for the host" first showed
 	var lost_at := 0.0  # unix seconds when the session closed
+	var watchdog: SceneTreeTimer
 
 	func _ready() -> void:
 		get_tree().root.add_child.call_deferred(session)
@@ -411,7 +413,8 @@ class Driver extends Node:
 		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
 		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
 		get_tree().physics_frame.connect(_note_spot)
-		get_tree().create_timer(float(args.get("watchdog", WATCHDOG_SECONDS))).timeout.connect(get_tree().quit.bind(1))
+		watchdog = get_tree().create_timer(_watchdog_seconds())
+		watchdog.timeout.connect(get_tree().quit.bind(1))
 		if args.has("host"):
 			_write(await _host())
 		elif args.has("stall_load"):
@@ -426,6 +429,9 @@ class Driver extends Node:
 			await get_tree().process_frame
 		session.close()
 		get_tree().quit()
+
+	func _watchdog_seconds() -> float:
+		return float(args.get("watchdog", WATCHDOG_SECONDS))
 
 	func _join() -> Dictionary:
 		session.block_ms = int(args.get("block_ms", 0))
@@ -486,6 +492,7 @@ class Driver extends Node:
 		var question: String = ask.get_var()
 		ask.close()
 		DirAccess.remove_absolute(str(args.out) + ".ask")
+		watchdog.time_left = _watchdog_seconds()
 		var main := get_tree().current_scene
 		if question == "meddle":  # everything this side could do to the clock
 			GameClock.set_speed_index(2)
