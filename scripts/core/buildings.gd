@@ -33,7 +33,7 @@ const POLE_LINK := 6  # cells between two poles that still join
 const POLE_REACH := 3  # cells from a pole to a building it powers
 const DECOR_RADIUS := 4  # cells from a home within which decor adds comfort
 const DRONE_HUB_MK2_COST := {"iron_plate": 12, "circuit": 3}  # what a standing hub still costs to become a Mk2
-const DRAG_MAX_COST := 10  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
+const DRAG_MAX_COST := 15  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
 
 ## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
 var test_defs := {}
