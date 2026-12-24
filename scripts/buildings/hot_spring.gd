@@ -35,4 +35,4 @@ func lamp_material() -> String:
 
 
 func make_steam() -> CPUParticles3D:
-	return Steam.make(STEAM_RADIUS_M, STEAM_PUFFS)
+	return SteamPuffs.make(STEAM_RADIUS_M, STEAM_PUFFS)
