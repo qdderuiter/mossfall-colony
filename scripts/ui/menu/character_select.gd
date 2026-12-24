@@ -24,6 +24,7 @@ var _colony_suggest_idx := 0
 
 
 func _ready() -> void:
+	MenuMusic.start(get_tree())  # reached straight from the tutorial too
 	theme = MenuTheme.make()
 	set_anchors_preset(PRESET_FULL_RECT)
 	add_child(SpaceBackground.new(SpaceBackground.Layout.HORIZON))

@@ -198,7 +198,8 @@ func _test_sums_count_every_building() -> void:
 	for id: String in Buildings.DEFS:
 		if id == Roads.ID or Buildings.is_reward(id):  # a road is no building, and reward decor must be earned first
 			continue
-		var spot := _spot_near(world, id, pod.cell)
+		var on_vent: bool = Buildings.place_rule(id) in ["vent", "near_vent"]
+		var spot := _spot_near(world, id, world.vents.spots.keys()[0] if on_vent else pod.cell)
 		if spot.x >= 0:
 			world.place_building(id, spot)
 		elif world.find_building(id) == null:

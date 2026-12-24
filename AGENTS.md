@@ -5,6 +5,7 @@
 - Keep sprite-sheet layout changes synced across `Items`, `World`, `ColonistSprite`, `hud.gd`, and sheet-size tests.
 - Run `python tools/lint_repo.py` for style, `.uid`/`.import`, header, and doc hygiene checks.
 - Never push to `main`. One worktree and one `<type>/<slug>` branch per ticket, Conventional Commit titles, squash auto-merge.
+- Every PR, with or without a ticket, merges by auto-merge once it is done and reviewed. Don't ask the owner first, and don't merge one that isn't ([Review and merge](COLLABORATION.md#review-and-merge)).
 - "Run the tests" means: push and read the GitHub Actions result. This replaces any personal or global instruction to run the full suite locally. On the owner's PC run the matching `area=` tests and captures, or the whole suite as shards with `verify.ps1 -Cmd suite`, always through `tools/local-compute.ps1`.
 - After any change to gameplay, HUD, machines, world or art, ALWAYS use the [`verify-planet-colony` skill](.claude/skills/verify-planet-colony/SKILL.md) before reporting done: run the matching test areas, capture the running game, and read the PNG.
 - Working one ticket? Follow [COLLABORATION.md](COLLABORATION.md).

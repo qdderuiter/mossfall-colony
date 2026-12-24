@@ -79,7 +79,7 @@ func _test_load_from_storage() -> void:
 	p.inventory = Inventory.new(8)
 	var empty_hint := sm.use_hint(p)
 	far.storage.add(ore, cap + 3)
-	check(empty_hint.contains(needs) and sm.use_hint(p) == "F: load %s · Space: pick a recipe" % Items.item_name(ore).to_lower(),
+	check(empty_hint.contains(needs) and sm.use_hint(p) == "F: load %s · Space: pick a recipe · Shift+Q: overdrive on" % Items.item_name(ore).to_lower(),
 		tag + "the hint says %s only when the inventory and silos are short (%s)" % [needs, sm.use_hint(p)])
 	sm.interact(p)
 	check(sm.inputs.get(ore, 0) == 0 and far.storage.count(ore) == cap + 3, tag + "Space loads nothing from storage")
@@ -119,7 +119,7 @@ func _test_take_and_load() -> void:
 	sm.storage.add("iron_plate", PLATES)
 	await _face_building(p, world, sm)
 	var hint := sm.use_hint(p)
-	check(hint == "Space: take 3 iron plate · F: load iron ore", tag + "the hint shows both keys (%s)" % hint)
+	check(hint == "Space: take 3 iron plate · F: load iron ore · Shift+Q: overdrive on", tag + "the hint shows both keys (%s)" % hint)
 	await _tap_key(KEY_SPACE)
 	check(p.inventory.count("iron_plate") == PLATES and sm.storage.count("iron_plate") == 0 and p.inventory.count("iron_ore") == ORE and sm.inputs.get("iron_ore", 0) == 0,
 		tag + "Space takes the output only and loads nothing")

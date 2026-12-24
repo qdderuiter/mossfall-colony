@@ -95,7 +95,7 @@ class Map:
 ## The records of a run; the test asks the host's and the client's the same way.
 class Sections:
 	## {players: index -> bag, gear, hotbar and bot, goals, daily, letters, colony: to_save() with the settlers by name,
-	## activities: name -> what a settler card says, seen, fish, prospected, stats, identity}.
+	## activities: name -> what a settler card says, chapter: the open one, seen, fish, prospected, stats, identity}.
 	static func of(main: Node) -> Dictionary:
 		var world: World = main.world
 		var players := {}
@@ -115,7 +115,7 @@ class Sections:
 		seen.sort()
 		var fish := world.caught_fish.keys()
 		fish.sort()
-		return {"players": players, "goals": main.goals.to_save(), "daily": world.daily.to_save(),
+		return {"players": players, "goals": main.goals.to_save(), "chapter": main.goals.current_chapter(), "daily": world.daily.to_save(),
 			"letters": world.letters.to_save(), "colony": colony, "activities": activities, "seen": seen, "fish": fish,
 			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save(), "identity": world.colony_identity()}
 
@@ -360,8 +360,8 @@ class FakeClient extends NetSession:
 	func local_info() -> Dictionary:
 		return super().merged(fake_info, true)
 
-	func _generate(world_seed: int, map_size: int) -> WorldGen:
-		return super(world_seed + seed_shift, map_size)
+	func _generate(world_seed: int, map_size: int, version: int) -> WorldGen:
+		return super(world_seed + seed_shift, map_size, version)
 
 	func _load(save: Dictionary) -> void:
 		if stall_load:

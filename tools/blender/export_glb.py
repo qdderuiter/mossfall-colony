@@ -9,6 +9,7 @@ Buildings and the colonist keep plain Principled materials.
 
 Use --asset pods for the intro and the matching gameplay crash pod.
 Use --asset lods after exporting the near models.
+Use --asset garden for the garden plot and its crops (assets/models/crops/).
 Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
 import bpy
@@ -319,6 +320,12 @@ def _vehicle(name):
 for _v_name in VEHICLES:
 	ASSETS[_v_name] = lambda n=_v_name: _vehicle(n)
 
+import garden_models
+
+ASSETS["garden_plot"] = lambda: _export_plain(garden_models.build("garden_plot"), _out("buildings", "garden_plot"))
+for _crop_name in garden_models.CROP_MODELS:
+	ASSETS[_crop_name] = lambda n=_crop_name: _export_plain(garden_models.build(n), _out("crops", n))
+
 PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
 for _state in PODS:
 	ASSETS[_state] = lambda state=_state: _pod(state)
@@ -347,8 +354,10 @@ for _k in SHORE:
 import model_lods
 import fishing_models
 import hand_scanner
+import vent_model
 
 ASSETS["hand_scanner"] = lambda: hand_scanner.export(_out("items", "hand_scanner"))
+ASSETS["geothermal_vent"] = lambda: vent_model.export(_out("deposits", "geothermal_vent"), _export_plain)
 
 for _item in fishing_models.ITEMS:
 	ASSETS[_item] = lambda n=_item: fishing_models.export(n, _out("items", n))
@@ -369,6 +378,7 @@ GROUPS = {
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],
 	"buildings": BUILDINGS,
 	"vehicles": list(VEHICLES),
+	"garden": ["garden_plot"] + list(garden_models.CROP_MODELS),
 	"all": list(ASSETS),
 }
 

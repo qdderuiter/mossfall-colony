@@ -34,8 +34,11 @@ extends Node
 ## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
 ## the player at its left wall so the upgrade hint shows.
+## vent=open|built stands the player below the geothermal vent nearest the crash pod and marks every vent seen (for the
+## map pins; log=1 opens the journal on its Vents tab); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
-## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages.
+## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages. garden=all lays out nine on open ground
+## instead (a row per crop, a column per stage) and stands the player between them.
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
 ## rover=1 (with demo=1) parks a rover by the player; rover=drive puts the player in it. A revision without the rover ignores it.
 ## roads=1 (with demo=1) lays roads through the demo base: a long run, a crossing, a tee, corners, ends and a 2x2 patch.
@@ -121,6 +124,9 @@ const RESTOCK_STOCK := 40  # units of every input in the restock= silo
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
 const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
+const GARDEN_GRID_STEP := 3  # cells between garden=all plots, so each keeps a walkway
+const GARDEN_GRID_STAND := Vector2i(2, 5)  # the walkway cell, from the first plot, where the player stands
+const GARDEN_GRID_SEARCH := 30  # cells round the demo drill searched for open ground
 ## labels=1: [building, written name, cells from the demo drill]
 const LABEL_DEMO: Array[Array] = [["sign_post", "Home sweet home", Vector2i(-3, 1)], ["crate", "Spare rock", Vector2i(-4, 3)],
 	["silo", "Ore overflow", Vector2i(-7, 2)], ["beacon", "Frost camp", Vector2i(-5, 0)], ["beacon", "North mine", Vector2i(1, -2)]]
@@ -148,6 +154,7 @@ const UNLINKED_MODEL := "res://assets/models/buildings/power_unlinked.glb"
 const UNLINKED_MARKER_AT := Vector3(0.75, 1.75, -0.27)
 const UNLINKED_REACH := 12  # cells round the crash site searched for a spot with no power
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
+const VENT_STAND := Vector2i(1, 4)  # vent=: cells from the vent anchor to the player
 const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
 const HOME_ROW := Vector2i(-5, 6)  # open meadow south of the seed-42 colony
 const HOME_SPACING := 3  # cells, wide enough for the Lodge
@@ -278,10 +285,12 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
+	if args.has("vent"):
+		_demo_vent(main, str(args.vent))
 	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
 		main.world.terrain_view.zone_overlay_user = true
 	if args.get("drones", "0") == "1":  # drones=1: two overlapping drone hubs, a crate in range and one outside
@@ -1236,6 +1245,8 @@ func _demo_base(main: Node) -> void:
 		_demo_roads(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.get("garden", "0") == "all":
+		p.global_position = world.center_of(_demo_garden_grid(world, iron) + GARDEN_GRID_STAND)
 	if args.has("trade"):
 		p.global_position = world.center_of(_demo_trade(world, iron))
 	if args.has("depots"):
@@ -1317,6 +1328,27 @@ func _demo_garden(world: World, near: Vector2i) -> void:
 			continue
 		var plot := world.place_building("garden_plot", spot)
 		plot.from_save({"crop": crops[i], "growth": GARDEN_GROWTH[i] * float(Crops.CROPS[crops[i]].days)})
+
+
+## Nine garden plots on the open ground nearest `near`: a row per crop, a column per stage. Returns the first plot's cell.
+func _demo_garden_grid(world: World, near: Vector2i) -> Vector2i:
+	var crops: Array = Crops.CROPS.keys()
+	var offsets: Array[Vector2i] = []
+	for i in crops.size() * GARDEN_GROWTH.size():
+		offsets.append(Vector2i(i % GARDEN_GROWTH.size(), i / GARDEN_GROWTH.size()) * GARDEN_GRID_STEP)
+	for r in GARDEN_GRID_SEARCH:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var first := near + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) < r or not offsets.all(func(o: Vector2i) -> bool: return world.placement_error("garden_plot", first + o) == ""):
+					continue
+				for i in offsets.size():
+					var crop: String = crops[i / GARDEN_GROWTH.size()]
+					var days: float = Crops.CROPS[crop].days
+					world.place_building("garden_plot", first + offsets[i]).from_save({"crop": crop, "growth": GARDEN_GROWTH[i % GARDEN_GROWTH.size()] * days})
+				return first
+	push_warning("screenshot: no room for nine garden plots")
+	return near
 
 
 ## A wind turbine on the free spot nearest `near`.
@@ -1703,6 +1735,32 @@ func _demo_hand_off(main: Node) -> void:
 	for item: String in Buildings.def("smelter").cost:
 		p.inventory.add(item, Buildings.def("smelter").cost[item])
 	p.start_placing("smelter")
+
+
+func _demo_vent(main: Node, mode: String) -> void:
+	var world: World = main.world
+	var anchors := world.vents.spots.keys()
+	anchors.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return Vector2(a - world.gen.spawn_cell).length() < Vector2(b - world.gen.spawn_cell).length())
+	var vent: Vector2i = anchors[0]
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	player.global_position = world.center_of(vent + VENT_STAND)
+	player.facing = Vector2.UP
+	for anchor: Vector2i in anchors:
+		world.vents.see([anchor])
+	if args.get("log", "0") == "1":
+		main.hud.colony_log.set_journal_tab("vents")
+	print("vent ", vent, " at=%d,%d" % [player.world.cell_of(player.global_position).x, player.world.cell_of(player.global_position).y])
+	if mode != "built":
+		return
+	world.seen_items["frame"] = true
+	world.seen_items["glass"] = true
+	world.place_building("geothermal_tap", vent)
+	for offset: Vector2i in [Vector2i(-4, 0), Vector2i(3, 0), Vector2i(-4, 2), Vector2i(3, 2), Vector2i(0, -4), Vector2i(-4, -2), Vector2i(3, -2)]:
+		if world.placement_error("hot_spring", vent + offset) == "":
+			world.place_building("hot_spring", vent + offset)
+			return
+	print("no room for a hot spring by the vent")
 
 
 ## Places a shore pump on the land cell beside the nearest water and stands the player next to it.

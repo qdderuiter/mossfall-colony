@@ -1202,7 +1202,7 @@ func _process_fishing(delta: float, interrupted: bool) -> void:
 
 ## Use while the line is out: land the fish in the window, or cast again if pressed too early.
 func _reel_in() -> void:
-	var item := fishing.reel(world.gen.region_at(fishing.cell), GameClock.daylight() > DAY_LIGHT_MIN)
+	var item := fishing.reel(world.gen.region_at(fishing.cell), Fishing.windows_now())
 	if item == "":
 		message.emit("Too soon, casting again")
 	elif inventory.can_add(item):
@@ -1374,6 +1374,8 @@ func press_on(b: Building, key: String, shift := false) -> String:
 		"next":
 			return b.request_interact(self) if shift else b.alt_interact(self)
 		"prev":
+			if shift and b is Machine:
+				return (b as Machine).toggle_overdrive()
 			return str(b.call("cycle_label")) if shift and b.has_method("cycle_label") else b.prev_interact(self)
 		"load":
 			return b.load_interact(self)
@@ -1507,6 +1509,10 @@ func rotate_placing() -> void:
 
 ## Top-left cell of the building being placed, so the cursor sits in the middle of its footprint.
 func ghost_anchor() -> Vector2i:
+	if placing_id != "" and world != null and Buildings.place_rule(placing_id) == "vent":
+		var vent: Variant = world.vents.anchor_at(cursor_cell)
+		if vent != null:
+			return vent  # a tap snaps onto the vent under the cursor
 	return cursor_cell - (Buildings.size_of(placing_id, placing_rot) - Vector2i.ONE) / 2
 
 
@@ -1615,6 +1621,8 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 	var rule := Buildings.place_rule(placing_id)
 	if world.forestry.saplings.has(c):
 		return false
+	if rule == "vent" or world.vents.covers(c):
+		return rule == "vent" and world.vents.covers(c)
 	if world.gen.deposits.has(c):
 		var tree := Items.is_tree(world.gen.deposits[c].type)
 		return rule == "deposit" and not tree or rule == "zone_vein" and not tree
