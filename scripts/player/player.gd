@@ -32,12 +32,13 @@ const NO_POINTER := Vector2.INF  # the mouse has not moved since this player las
 const CHOP_TOOL := "tool"  # gear slot whose tool fells trees: the pick every colonist carries
 const DRAG_MAX_CELLS := 64  # most cells one drag step walks over (a mouse flick across the screen)
 const DRAG_FRAME_CELLS := 3  # most cells a held stroke walks in one frame; a longer cursor jump (a hitch) lays nothing
-const HOTBAR_SIZE := 5  # recently placed buildings kept for Ctrl+1..5
+const HOTBAR_SIZE := 5  # recently placed buildings kept for keys 1..5
 const SWING_IMPACT := 5.5 / 8.0  # phase of the "mine" clip where the pick hits (colonist_motion.py)
 const SIT_TIME_SCALE := 4.0  # fast-forward speed while sitting at dusk (or toggled on)
 const SIT_SOCIAL_RADIUS_CELLS := 4.0  # cells from the seat within which settlers react
 const SIT_DUSK_HOUR_START := 17.0  # evening start, matching Barks.time_band
 const SIT_DUSK_HOUR_END := 21.0
+const TAP_CAST_SECONDS := 0.25  # a use press this short casts; a longer hold fills water (Items.WATER_COLLECT_TIME)
 const QUEUE_MANY := 10  # batches that Shift adds to a machine's queue at once
 const BUILDING_KEYS: Array[String] = ["use", "next", "prev", "load", "name"]  # first pressed wins: E is both use and next
 ## What a co-op client's player presses and holds while walking; the host does what it means there.
@@ -78,7 +79,10 @@ var board_open := false  # the colony log panel shows the bulletin board instead
 var board_index := 0  # the task picked on the board
 var mailbox_open := false  # the paper postcard reader is open (player 1 only)
 var mailbox_index := 0  # index into world.letters.delivered
+var trade_open := false  # the trade ship's offers are up (blocks movement)
+var trade_index := 0  # the highlighted offer
 var fishing := Fishing.new()
+var _water_tap := -1.0  # seconds use has been held since a press at the shore, -1 when not timing one
 var buddy: BuddyBot  # null until this player crafts its kit
 var travel := BeaconTravel.new()
 var rover := RoverDrive.new()
@@ -271,6 +275,9 @@ func _physics_process(delta: float) -> void:
 		if mailbox_open:
 			close_mailbox()
 			return
+		if trade_open:
+			close_trade()
+			return
 		if log_open:
 			close_board()
 			return
@@ -309,11 +316,13 @@ func _physics_process(delta: float) -> void:
 		mine_progress = 0.0
 		return
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
-	var blocked := panel_open or log_open or mailbox_open
+	var blocked := panel_open or log_open or mailbox_open or trade_open
 	if mailbox_open:  # checked before use can open it, so the opening press does not also claim
 		_process_mailbox()
 	elif board_open:  # checked before use can open it, so the opening press does not also claim
 		_process_board()
+	elif trade_open:  # likewise, so the opening press does not also trade
+		_process_trade()
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
 		dir = _input_frame.direction
@@ -375,6 +384,8 @@ func _process_in_place(delta: float) -> bool:
 		_process_mailbox()
 	elif board_open:
 		_process_board()
+	elif trade_open:
+		_process_trade()
 	elif not log_open:
 		_process_build_input(delta)
 		return true
@@ -789,6 +800,41 @@ func _process_mailbox() -> void:
 		close_mailbox()
 
 
+func open_trade() -> void:
+	if _show_on_client(Requests.View.TRADE):
+		return
+	log_open = false
+	board_open = false
+	mailbox_open = false
+	trade_open = true
+	trade_index = 0
+	mine_progress = 0.0
+
+
+func close_trade() -> void:
+	trade_open = false
+
+
+func accept_offer(index: int) -> void:
+	if not _ask_host(Requests.Act.TRADE, [index]):
+		message.emit(world.trade.accept(index, inventory))
+
+
+func _process_trade() -> void:
+	if not world.trade.is_visiting():
+		close_trade()
+		return
+	var n := world.trade.offers().size()
+	if _input_frame.pressed.has("down") or _input_frame.pressed.has("right"):
+		trade_index = posmod(trade_index + 1, n)
+	elif _input_frame.pressed.has("up") or _input_frame.pressed.has("left"):
+		trade_index = posmod(trade_index - 1, n)
+	elif _input_frame.pressed.has("use"):
+		accept_offer(trade_index)
+	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
+		close_trade()
+
+
 func claim_letter_gift(id: String) -> void:
 	if world.requests != null:
 		world.requests.ask(Requests.Act.CLAIM_GIFT, [id])  # the colony's too
@@ -857,7 +903,7 @@ func use_hotbar(slot: int) -> void:
 		message.emit(missing)
 
 
-## The building Q picks, null when Q keeps its usual meaning: the one under the mouse if it moved since this player
+## The building the copy key picks, null when there is none: the one under the mouse if it moved since this player
 ## last walked, else, while placing or pasting, the one under the placement cursor.
 func pipette_target() -> Building:
 	if world == null or build_state == BuildState.MENU or build_state == BuildState.PAINTING:
@@ -867,7 +913,8 @@ func pipette_target() -> Building:
 	if _pointer_at != NO_POINTER and cam != null:
 		cell = CameraRig.mouse_cell(cam, world, _pointer_at, global_position)
 	if cell == NO_CELL and build_state != BuildState.NONE:
-		cell = cursor_cell
+		# while placing, what is aimed at (mouse or faced cell), not the middle of a footprint shifted ahead of it
+		cell = pick_cursor(_input_frame.cursor_cell) if build_state == BuildState.PLACING else cursor_cell
 	return world.building_at(cell) if cell != NO_CELL else null
 
 
@@ -947,9 +994,10 @@ func paste_origin() -> Vector2i:
 	return cursor_cell - (Blueprint.bounds(paste_pieces) - Vector2i.ONE) / 2
 
 
-## How far past the faced cell the middle of the layout goes, so that it starts there instead of covering the player.
-func _paste_lead() -> Vector2i:
-	var span := Blueprint.bounds(paste_pieces) - Vector2i.ONE
+## How far past the faced cell the middle of a `size` footprint goes, so that it starts there instead of covering
+## the player.
+func _lead(size: Vector2i) -> Vector2i:
+	var span := size - Vector2i.ONE
 	var near := span / 2  # cells from the middle back to the top-left edge
 	var far := span - near  # and on to the bottom-right edge
 	var ahead := Vector2i(facing.round())
@@ -962,7 +1010,7 @@ func _process_pasting(delta: float) -> void:
 	_mouse_age += delta
 	cursor_cell = pick_cursor(_input_frame.cursor_cell)
 	if cursor_cell != _input_frame.cursor_cell:  # keyboard or pad: the cursor is the faced cell, not the mouse's
-		cursor_cell += _paste_lead()
+		cursor_cell += _lead(Blueprint.bounds(paste_pieces))
 	if _input_frame.pressed.has("rotate"):
 		paste_pieces = Blueprint.rotated(paste_pieces)
 	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
@@ -1089,7 +1137,7 @@ func _process_build_input(delta: float) -> void:
 	if build_state != BuildState.MENU and _input_frame.pressed.has("undo"):
 		undo_last()
 		return
-	if _input_frame.pressed.has("prev") and not _input_frame.pressed.has("item_prev"):  # a pad's bumper is both
+	if _input_frame.pressed.has("copy") and not _input_frame.pressed.has("item_prev"):  # a pad's bumper is both
 		var target := pipette_target()
 		if target != null:
 			pipette(target)
@@ -1139,6 +1187,25 @@ func _reel_in() -> void:
 		fish_caught.emit(item, fishing.catch_cm, first)
 	else:
 		message.emit("Inventory full, the fish got away")
+
+
+## A quick tap of use at the shore with a rod casts a short line. True on the frame it casts.
+func _tap_cast(delta: float) -> bool:
+	if _input_frame.pressed.has("use") and inventory.count(Fishing.ROD) > 0 and world != null \
+			and world.is_water_edge(target_cell) and world.building_at(target_cell) == null:
+		_water_tap = 0.0
+	if _water_tap < 0.0:
+		return false
+	if _input_frame.held.has("use"):
+		_water_tap += delta
+		return false
+	var tapped := _water_tap <= TAP_CAST_SECONDS
+	_water_tap = -1.0
+	if not tapped or not world.is_water_edge(target_cell):
+		return false
+	_start_cast()
+	_release_cast()
+	return true
 
 
 ## The fish key was pressed: start charging a cast if there is a rod and water to throw it into.
@@ -1200,6 +1267,8 @@ func _process_normal(delta: float) -> void:
 		return
 	if world and _input_frame.pressed.has("fish"):
 		_start_cast()
+		return
+	if _tap_cast(delta):
 		return
 	if _input_frame.pressed.has("demolish"):
 		request_removal(target_cell)
@@ -1364,14 +1433,18 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 
 func _process_placing(delta: float) -> void:
 	_mouse_age += delta
-	cursor_cell = pick_cursor(_input_frame.cursor_cell)
+	var aimed := pick_cursor(_input_frame.cursor_cell)
 	var step := int(_input_frame.pressed.has("item_next")) - int(_input_frame.pressed.has("item_prev"))
 	if step != 0:
 		cycle_placing(step)
 	if _input_frame.pressed.has("rotate"):
 		rotate_placing()
+	cursor_cell = aimed
+	# keyboard or pad: build ahead of the faced cell; an upgrade goes on the faced building itself
+	if aimed != _input_frame.cursor_cell and Buildings.upgrade_from(placing_id) == "":
+		cursor_cell += _lead(Buildings.size_of(placing_id, placing_rot))
 	if _input_frame.pressed.has("demolish"):
-		request_removal(cursor_cell)
+		request_removal(aimed)
 		if removal_cell != NO_CELL:
 			return
 	var held := _input_frame.held.has("use") or _input_frame.mouse_left
@@ -1400,9 +1473,9 @@ func cycle_placing(step: int) -> void:
 		start_placing(unlocked[posmod(at + step, unlocked.size())])
 
 
-## A quarter turn of the building being placed, if its shape allows it.
+## A quarter turn of the building being placed. An upgrade card has no preview facing: the standing building keeps its own.
 func rotate_placing() -> void:
-	if placing_id != "" and Buildings.is_rotatable(placing_id):
+	if placing_id != "" and Buildings.is_rotatable(placing_id) and Buildings.upgrade_from(placing_id) == "":
 		placing_rot = (placing_rot + 1) % 4
 
 
@@ -1532,10 +1605,11 @@ func _toggle_log() -> void:
 	log_open = not log_open
 	board_open = false
 	mailbox_open = false
+	trade_open = false
 	mine_progress = 0.0
 
 
-## Ctrl+1..5 picks from the hotbar; Ctrl+V pastes, Shift-drag copies, middle click is the pipette; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
+## 1..5 picks from the hotbar; V pastes, Shift-drag copies, middle click is the pipette; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
 func _unhandled_input(event: InputEvent) -> void:
 	if remote:  # the keys and mouse of this machine are not theirs
 		return
@@ -1557,12 +1631,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			close_mailbox()
 			get_viewport().set_input_as_handled()
 			return
+		if trade_open and cancelled:
+			close_trade()
+			get_viewport().set_input_as_handled()
+			return
 		if log_open and cancelled:
 			close_board()
 			get_viewport().set_input_as_handled()
 			return
+		var dock_digit: bool = build_state == BuildState.MENU and event is InputEventKey \
+				and (event as InputEventKey).physical_keycode in BuildMenu.DIGIT_KEYS[clampi(controls_index(), 1, 2)]
 		for i in HOTBAR_SIZE:
-			if event_frame.pressed.has("hotbar_%d" % (i + 1)):
+			if not dock_digit and event_frame.pressed.has("hotbar_%d" % (i + 1)):
 				use_hotbar(i)
 				get_viewport().set_input_as_handled()
 				return
@@ -1573,7 +1653,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if controls_index() == 1:
 		if event is InputEventMouseMotion:
 			_pointer_at = event.position
-		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or mailbox_open
+		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or mailbox_open or trade_open
 		if event is InputEventMouse and not busy and _process_layout_mouse(event_frame):
 			get_viewport().set_input_as_handled()
 			return

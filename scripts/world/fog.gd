@@ -1,10 +1,10 @@
 class_name Fog
 extends RefCounted
-## Fog-of-war reveal mask (#295): 1 bit per cell over WorldGen.SIZE x WorldGen.SIZE.
+## Fog-of-war reveal mask (#295): 1 bit per cell over WorldGen.BASE_GRID x WorldGen.BASE_GRID.
 ## Reveals a 24-cell radius around players, buildings and settlers. Saves as compact
 ## bit-run RLE encoded in base64 (well under 10 KB for realistic exploration masks).
 
-const SIZE := WorldGen.SIZE
+const SIZE := WorldGen.BASE_GRID
 const TOTAL_CELLS := SIZE * SIZE
 const REVEAL_RADIUS := 24
 const SAVE_VERSION := 1

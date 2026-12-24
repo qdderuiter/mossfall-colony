@@ -3,7 +3,7 @@ name: Release (manual playtest build)
 # Manual only (owner decision, 2026-12-19). Cutting a playtest build takes two dispatches:
 #   1. Run this workflow: release-please opens (or updates) a "release" PR that bumps VERSION to the next 0.0.x.
 #   2. Merge that PR, then run this workflow again: release-please tags vX.Y.Z and creates the GitHub Release,
-#      and the export job attaches planet-colony-survivor-vX.Y.Z-windows.zip to it.
+#      and the export job attaches mossfall-colony-vX.Y.Z-windows.zip to it.
 # CHANGELOG.md is written only by changelog.yml; release-please writes RELEASE_NOTES.md instead.
 on:
   workflow_dispatch:
@@ -46,14 +46,14 @@ jobs:
       - id: godot
         uses: ./.github/actions/setup-godot
 
-      - name: Install Windows export templates
+      - name: Install export templates
         run: |
           TEMPLATES="$RUNNER_TEMP/godot_templates.tpz"
           curl -fsSL -o "$TEMPLATES" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_export_templates.tpz"
           DEST="$HOME/.local/share/godot/export_templates/${TEMPLATES_DIR_NAME}"
           mkdir -p "$DEST"
-          unzip -q -o -j "$TEMPLATES" 'templates/windows_*' 'templates/version.txt' -d "$DEST"
+          unzip -q -o -j "$TEMPLATES" 'templates/windows_*' 'templates/macos.zip' 'templates/version.txt' -d "$DEST"
           rm -f "$TEMPLATES"
 
       - name: Export Windows Desktop build
@@ -64,8 +64,24 @@ jobs:
           # Stamp the exe's resource version in the CI checkout only; the preset in git is not changed.
           sed -i "s/^application\/file_version=.*/application\/file_version=\"${VERSION}.0\"/; s/^application\/product_version=.*/application\/product_version=\"${VERSION}.0\"/" export_presets.cfg
           mkdir -p export
-          "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" export/PlanetColonySurvivor.exe
-          test -s export/PlanetColonySurvivor.exe
+          "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" export/MossfallColony.exe
+          test -s export/MossfallColony.exe
+
+      - name: Export macOS build
+        env:
+          GODOT_BIN: ${{ steps.godot.outputs.godot-bin }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          # macOS needs ASTC textures. Set here only, so nobody else's import has to build them.
+          sed -i 's|^\[rendering\]$|[rendering]\ntextures/vram_compression/import_etc2_astc=true|' project.godot
+          sed -i "s/^application\/short_version=.*/application\/short_version=\"${VERSION}\"/; s/^application\/version=.*/application\/version=\"${VERSION}\"/" export_presets.cfg
+          # The templates have one binary per processor, so there is one app for each.
+          mkdir -p export-mac
+          for arch in arm64 x86_64; do
+            sed -i "/^\[preset.1.options\]/,\$ s/^binary_format\/architecture=.*/binary_format\/architecture=\"${arch}\"/" export_presets.cfg
+            "$GODOT_BIN" --headless --path . --export-release "macOS" "export-mac/${arch}.zip"
+            test -s "export-mac/${arch}.zip"
+          done
 
       - name: Zip and attach to the release
         env:
@@ -73,6 +89,10 @@ jobs:
           TAG: ${{ needs.release-please.outputs.tag_name }}
           VERSION: ${{ needs.release-please.outputs.version }}
         run: |
-          ZIP="planet-colony-survivor-v${VERSION}-windows.zip"
+          ZIP="mossfall-colony-v${VERSION}-windows.zip"
           (cd export && zip -r "../${ZIP}" . -x '*.import')
-          gh release upload "$TAG" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
+          ARM_ZIP="mossfall-colony-v${VERSION}-macos-apple-silicon.zip"
+          INTEL_ZIP="mossfall-colony-v${VERSION}-macos-intel.zip"
+          cp export-mac/arm64.zip "$ARM_ZIP"
+          cp export-mac/x86_64.zip "$INTEL_ZIP"
+          gh release upload "$TAG" "$ZIP" "$ARM_ZIP" "$INTEL_ZIP" --clobber --repo "$GITHUB_REPOSITORY"

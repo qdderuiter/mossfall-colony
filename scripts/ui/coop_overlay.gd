@@ -19,7 +19,7 @@ const ARROW_SIZE := 18.0
 const RING_RADIUS := 14.0
 const RING_WIDTH := 4.0
 const CARD_SCALE := 0.55  # character-select cards, shrunk to sit beside the game
-const CARD_GAP := 18
+const CARD_GAP := UiSpace.M
 const TEXT_SIZE := 17
 const PANEL_ALPHA := 0.88
 
@@ -57,10 +57,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	toast.visible = coop.toast_showing() and not GameSession.menu_open
 	if toast.visible:
-		var device := coop.toast_device
-		var pad := not InputSetup.HALVES.has(device)
-		toast_label.text = "%s: press %s to join as player %d" % [
-			"Gamepad" if pad else "Arrow keys", InputSetup.join_text(device), coop.free_index()]
+		toast_label.text = "Gamepad: press %s to join as player %d" % [InputSetup.PAD_JOIN_TEXT, coop.free_index()]
 	var lines: PackedStringArray = []
 	for index: int in coop.waiting:
 		lines.append("PLAYER %d · RECONNECT CONTROLLER" % index)
@@ -143,7 +140,7 @@ func _build_picker() -> void:
 	picker.visible = false
 	picker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", UiSpace.S)
 	picker.add_child(box)
 	_picker_title = MenuTheme.label("", 22, MenuTheme.TEXT, 4, 0.4)
 	box.add_child(_picker_title)
@@ -176,10 +173,10 @@ func _pill(accent: Color) -> PanelContainer:
 	box.border_color = accent
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(10)
-	box.content_margin_left = 16.0
-	box.content_margin_right = 16.0
-	box.content_margin_top = 8.0
-	box.content_margin_bottom = 8.0
+	box.content_margin_left = UiSpace.M
+	box.content_margin_right = UiSpace.M
+	box.content_margin_top = UiSpace.S
+	box.content_margin_bottom = UiSpace.S
 	pill.add_theme_stylebox_override("panel", box)
 	var label := MenuTheme.label("", TEXT_SIZE, MenuTheme.TEXT, 2, 0.3)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -1,7 +1,7 @@
 class_name VentView
 extends Node3D
 ## Draws the vents of Vents: a ring of dark rocks round a glowing crack, gently steaming. Hidden under a building
-## (the tap). Stop-gap art until the models exist (#335).
+## (the tap). Code-built: the bare vent has no model file.
 
 const RING_ROCKS := 9
 const RING_RADIUS_M := 1.0

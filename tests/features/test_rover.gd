@@ -151,8 +151,8 @@ func _check_collisions(world: World, p: Player) -> void:
 ## The first cell matching `is_target` with clear land to its west, so only it can be in the way from there. With
 ## `open_around` the cells past it are clear too: a body that drives over it reaches into them.
 func _approachable(world: World, is_target: Callable, open_around := false) -> Vector2i:
-	for y in range(2, WorldGen.SIZE - 2):
-		for x in range(4, WorldGen.SIZE - 2):
+	for y in range(2, WorldGen.BASE_GRID - 2):
+		for x in range(4, WorldGen.BASE_GRID - 2):
 			var target := Vector2i(x, y)
 			if not is_target.call(target):
 				continue
@@ -192,7 +192,7 @@ func _check_camera(main: Node, p: Player, from: Vector2) -> void:
 
 func _check_headlights(main: Node, p: Player, world: World) -> void:
 	var parked := world.find_building(Rover.ID) as Rover
-	var model: RoverModel = main.views._buildings[parked]
+	var model: RoverModel = main.views.buildings._buildings[parked]
 	_set_hour(NOON)
 	model.refresh_lights()
 	var off_at_noon := not model.lights_on and not model.beams()[0].visible
@@ -203,6 +203,11 @@ func _check_headlights(main: Node, p: Player, world: World) -> void:
 	var view: RoverView = main.views._players[p].rover
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var rolled := view.model.wheels()[0].rotation.x
+	p.global_position += Vector2.RIGHT * World.TILE / 4.0
+	await get_tree().process_frame
+	check(view.model.wheels().size() == 4 and not is_equal_approx(view.model.wheels()[0].rotation.x, rolled),
+		"the four wheels turn while the rover drives")
 	check(off_at_noon and parked_on and view.model.visible and view.model.lights_on and view.model.beams().size() == 2,
 		"headlights are off at noon and on at dusk, parked or driven")
 

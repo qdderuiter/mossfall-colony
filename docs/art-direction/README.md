@@ -22,7 +22,7 @@ Use this canonical direction in every Nano Banana mockup brief and every Codex (
   - **60%** `IVORY` — matte warm hull and primary body mass.
   - **30%** `CHARCOAL` / `BRUSHED` — slate structural frames, base plinths, collars, struts, and metal fittings.
   - **10%** `ORANGE` + `CYAN` — safety-orange industrial bands/accents and small recessed glowing cyan indicators.
-- **Avoid:** black ink outlines, cel-shading, rust/grime/weathering noise, photorealistic textures, floating or disconnected geometry, readable text or decals, and unreadable micro-greebles.
+- **Avoid:** black ink outlines, cel-shading, rust/grime/weathering noise, photorealistic textures (mineral deposits excepted, see below), floating or disconnected geometry, readable text or decals, and unreadable micro-greebles.
 
 ## Nano Banana mockup brief template
 
@@ -63,7 +63,7 @@ When implementing a model in `tools/blender/`, treat the ticket scope as an engi
 
 - **Buildings & machinery:** Seat onto a slightly wider `CHARCOAL` base plinth so they ground naturally on dirt. Give every roof a readable top feature (collar, hatch, vent, beacon, or solar frame) since players view primarily from above.
 - **Characters & colonists:** Exaggerate readability slightly (clear helmet visor, chunky backpack, distinct shoulder pads) and separate `IVORY` suit sections with `CHARCOAL` joints/boots so animations read at `1.25×`.
-- **Rocks, minerals & deposits:** Crisp flat facets, asymmetric clusters (one hero chunk + 2–3 flanking chunks), flat shading, and clear value contrast against the green meadow.
+- **Rocks, minerals & deposits:** Detailed, pseudo-realistic asymmetric clusters with baked colour, normal and roughness/metal maps (owner, 2026-12-23, `tools/blender/deposit_models.py`). Each mineral keeps its own colour and shape, with clear contrast against the green meadow.
 - **Trees & foliage:** Layered silhouette clusters/cards with distinct light and shadow canopy tiers—avoid uniform lollipop spheres.
 
 ## Comparison captures

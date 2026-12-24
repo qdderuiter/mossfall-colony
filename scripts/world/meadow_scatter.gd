@@ -61,8 +61,8 @@ const SINK_M := 0.02  # metres the roots sit below the ground
 const TINT_SUN := Color(1.0, 0.98, 0.78)  # tint in sunny patches
 const TINT_SHADE := Color(0.72, 0.98, 0.9)  # tint in shaded patches
 const TINT_VALUE := Vector2(0.78, 1.08)  # random brightness range
-## Edge cover: small stones (the deposit rock model scaled down) and kit blossoms on surface borders.
-const STONE_MODEL := "res://assets/models/deposits/rock.glb"  # swapped for the pebble kit once it exists
+## Edge cover: small stones (a faceted boulder scaled down) and kit blossoms on surface borders.
+const STONE_MODEL := "res://assets/models/meadow/edge_stone.glb"  # swapped for the pebble kit once it exists
 const STONE_SCALE := Vector2(0.06, 0.15)  # the rock mesh is 1.4 m wide: 0.08 to 0.21 m pebbles
 const STONE_SQUASH := Vector2(0.55, 0.95)  # height relative to width
 const STONE_SINK_M := 0.03  # stones sit slightly in the ground
@@ -84,7 +84,7 @@ const SEED_PATCH := 4101  # noise seed offsets
 const SEED_CLUMP := 4102
 const SEED_FLOWER := 4103
 const SEED_TINT := 4104
-## Highlands layer: clustered mineral pebbles (pebbles.glb + sparse small rock.glb) and hardy low flora.
+## Highlands layer: clustered mineral pebbles (pebbles.glb + sparse small edge_stone.glb) and hardy low flora.
 ## Kept separate from REGION_DENSITY and yard edge cover so PR #535's meadow and yard values stay untouched.
 const PEBBLE_MODEL := "res://assets/models/meadow/pebbles.glb"
 const HIGHLAND_BATCH := 4  # chunks per side per MultiMesh batch (keeps draw calls low across the 256x256 map)
@@ -297,7 +297,7 @@ func rebuild_all() -> void:
 ## Every chunk of the map, row by row.
 func _all_chunks() -> Array[Vector2i]:
 	var chunks: Array[Vector2i] = []
-	var n := ceili(float(WorldGen.SIZE) / CHUNK)
+	var n := ceili(float(world.gen.grid) / CHUNK)
 	for cy in n:
 		for cx in n:
 			chunks.append(Vector2i(cx, cy))
@@ -500,11 +500,11 @@ func _scatter_rows(job: Dictionary, deadline: int) -> bool:
 	var groups: Dictionary = job.groups
 	var cells: Dictionary = job.cells
 	var origin := chunk * CHUNK
-	while origin.y + int(job.y) < mini(origin.y + CHUNK, WorldGen.SIZE):
+	while origin.y + int(job.y) < mini(origin.y + CHUNK, world.gen.grid):
 		if FrameBudget.passed(deadline):
 			return false
 		var y := origin.y + int(job.y)
-		for x in range(origin.x, mini(origin.x + CHUNK, WorldGen.SIZE)):
+		for x in range(origin.x, mini(origin.x + CHUNK, world.gen.grid)):
 			var cell := Vector2i(x, y)
 			if cell_is_open(cell):
 				if _scatter_cell(cell, groups):
@@ -872,8 +872,8 @@ func _scatter_edge(chunk: Vector2i) -> Dictionary:
 	var groups := {}  # "stone" / "blossom" -> PackedFloat32Array of instances
 	var items: Array[Dictionary] = []
 	var origin := chunk * CHUNK
-	for y in range(origin.y, mini(origin.y + CHUNK, WorldGen.SIZE)):
-		for x in range(origin.x, mini(origin.x + CHUNK, WorldGen.SIZE)):
+	for y in range(origin.y, mini(origin.y + CHUNK, world.gen.grid)):
+		for x in range(origin.x, mini(origin.x + CHUNK, world.gen.grid)):
 			var cell := Vector2i(x, y)
 			if edge_cell_open(cell):
 				_edge_cell(cell, groups, items)
@@ -1044,8 +1044,8 @@ func _scatter_highland(chunk: Vector2i) -> Dictionary:
 	var groups := {}
 	var items: Array[Dictionary] = []
 	var origin := chunk * CHUNK
-	for y in range(origin.y, mini(origin.y + CHUNK, WorldGen.SIZE)):
-		for x in range(origin.x, mini(origin.x + CHUNK, WorldGen.SIZE)):
+	for y in range(origin.y, mini(origin.y + CHUNK, world.gen.grid)):
+		for x in range(origin.x, mini(origin.x + CHUNK, world.gen.grid)):
 			var cell := Vector2i(x, y)
 			if highland_cell_open(cell):
 				_highland_cell(cell, groups, items)

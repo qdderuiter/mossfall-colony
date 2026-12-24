@@ -2,9 +2,43 @@ extends "res://tests/test_base.gd"
 ## The colony log.
 
 
+## Counts how often every goal is checked: each time walks all buildings and settlers.
+class CountingTracker:
+	extends GoalTracker
+	var refreshes := 0
+
+	func refresh() -> void:
+		refreshes += 1
+		super()
+
+
 func run() -> bool:
 	await _test_goals()
+	await _test_goals_checked_when_reached()
 	return true
+
+
+## #525: a big colony makes many items a second, so an item only has all goals checked when it completes a count.
+func _test_goals_checked_when_reached() -> void:
+	print("Goals checked when a count is reached")
+	var main := await _fresh_run()
+	var tracker := CountingTracker.new()
+	add_child(tracker)
+	tracker.set_process(false)  # no one-second poll in between
+	tracker.setup(main.world)
+	var medal := Medals.row("iron_age")
+	var count := Medals.count_of(medal)
+	tracker.done["first_plate"] = 1.0  # so only the medal still counts plates
+	for i in count - 1:
+		tracker._on_made("iron_plate", 1)
+	check(tracker.refreshes == 0 and int(tracker.medal_progress.get(medal.id, 0)) == count - 1, "%d plates are counted without checking every goal" % (count - 1))
+	tracker._on_made("iron_plate", 1)
+	check(tracker.refreshes == 1 and tracker.is_medal_done(medal.id), "plate %d checks the goals once and earns '%s'" % [count, medal.name])
+	tracker._on_made("iron_plate", 1)
+	check(tracker.refreshes == 1, "plates nobody counts any more check nothing")
+	tracker.queue_free()
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## The colony log: goal table, ticking, rewards, chapters, saving, the L panel and the toast.

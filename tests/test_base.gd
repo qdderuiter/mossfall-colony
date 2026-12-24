@@ -16,6 +16,8 @@ const TEST_SAVE_DIR := "user://test_saves"
 const RUNNER_SETTINGS_PATH := TEST_SAVE_DIR + "/settings.cfg"
 const SELFTEST_ARG := "selftest=script_error"  # makes the run abort on purpose, see _test_script_error_fails_run
 const SELECTION_CHILD_ARG := "selftest=selection_child"  # marks a run started by the area= tests
+const SETTINGS_SELFTEST_ARG := "selftest=settings_write"  # makes the run write its watched settings file
+const SELFTEST_SETTINGS_PATH := TEST_SAVE_DIR + "/watched_settings.cfg"  # stands in for the player's file
 const AREA_HEADER := "Area: "  # printed before each area's checks
 
 
@@ -62,6 +64,12 @@ func _fresh_run() -> Node:
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)  # tests step time by hand
 	return main
+
+
+## A fresh run opened from Multiplayer, Same screen, so a second player can join it.
+func _fresh_shared_run() -> Node:
+	GameSession.same_screen = true
+	return await _fresh_run()
 
 
 ## The first anchor around `near` where `id` can be placed right now.

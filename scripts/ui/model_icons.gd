@@ -24,6 +24,7 @@ const CAMERA_DISTANCE := 40.0  # metres back from the model; orthographic, only 
 var _cache := {}  # id -> rendered Texture2D
 var _swatches := {}  # id -> placeholder Texture2D
 var _queue: Array[String] = []
+var _grays := {}  # colour texture -> its greyscale copy
 var _jobs: Array[Dictionary] = []  # {id, viewport, frames}
 
 
@@ -38,6 +39,17 @@ func icon_for(id: String) -> Texture2D:
 		return _swatch(id)
 	request(id)
 	return _swatch(id)
+
+
+## `icon_for` without its colour, for what the colony cannot pay for. Keyed by the colour texture, so a swatch
+## that has since been replaced by the render is greyed again.
+func gray_icon_for(id: String) -> Texture2D:
+	var colored := icon_for(id)
+	if not _grays.has(colored):
+		var img := colored.get_image()
+		img.convert(Image.FORMAT_LA8)  # luminance + alpha
+		_grays[colored] = ImageTexture.create_from_image(img)
+	return _grays[colored]
 
 
 ## The square an icon fills inside a square `slot`.
@@ -143,7 +155,7 @@ func _start(id: String) -> void:
 	vp.msaa_3d = Viewport.MSAA_4X
 	var model := ModelLoader.instance(path)
 	if Buildings.def(id).has("tint"):
-		StopgapViews.tint_model(model, Buildings.def(id).tint)
+		BuildingView.tint_model(model, Buildings.def(id).tint)
 	vp.add_child(model)
 	var key := DirectionalLight3D.new()
 	key.light_energy = KEY_ENERGY

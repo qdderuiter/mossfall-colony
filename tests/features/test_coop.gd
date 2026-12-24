@@ -1,8 +1,12 @@
 extends "res://tests/test_base.gd"
-## Local co-op (#200): a second player joins from an unused device, gets their own inventory and HUD,
-## shares the camera, leaves and rejoins, waits out a gamepad that drops out, and is saved.
+## Local co-op (#200): in a run opened from Multiplayer, Same screen a second player joins from an unused device, gets
+## their own inventory and HUD, shares the camera, leaves and rejoins, waits out a gamepad that drops out, and is saved.
+## In any other run nobody joins.
 
 const PAD := 1  # a synthetic gamepad no player holds (headless runs have no real pads)
+const SPARE_PAD := 2  # another one
+const LOOPBACK := "127.0.0.1"
+const FRIEND_PEER := 7  # a network peer id
 const SAVE_SLOT := 2
 const HOLD_FRAMES := 6  # physics frames a movement key is held: about 0.1 s, a few cells at most
 const SETTLE_FRAMES := 90  # process frames for the camera's smooth zoom and the nudge to settle (1.5 s)
@@ -19,30 +23,32 @@ func run() -> bool:
 	await _test_left_player_in_save()
 	await _test_save_without_left_players()
 	await _test_input_frames()
+	await _test_other_runs_stay_alone()
+	await _test_two_player_save_alone()
+	await _test_online_friend_leaves_player_2_alone()
 	return true
 
 
 func _test_local_coop() -> void:
 	print("Local co-op")
 	_clear_test_saves()
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	GameClock.set_speed_index(1)  # players only walk while game time runs
 	var coop: Coop = main.coop
 	var world: World = main.world
 	var p1 := coop.player(1)
 
-	# 1a. Arrow keys: a press shows the toast, Enter opens the colonist choice, Right then Enter joins.
+	# 1a. Arrow keys: a press adds nobody; the pause menu's join opens the colonist choice, Right then Enter joins.
 	await _tap(_key(KEY_DOWN))
-	var keys_toast := coop.toast_showing() and coop.toast_device == InputSetup.KEYS_RIGHT
-	await get_tree().process_frame
-	keys_toast = keys_toast and coop.overlay.toast.visible and "join" in coop.overlay.toast_label.text
 	await _tap(_key(KEY_ENTER))
+	var ignored := not coop.toast_showing() and coop.picker_index == 0 and coop.player(2) == null
+	await _join_from_pause_menu(main)
 	var picking := coop.picker_index == 2 and coop.overlay.picker.visible
 	await _tap(_key(KEY_RIGHT))
 	var chosen := coop.overlay.picker_choice()
 	await _tap(_key(KEY_ENTER))
 	var p2 := coop.player(2)
-	var keys_join := keys_toast and picking and _joined_near(world, p1, p2, chosen)
+	var keys_join := ignored and picking and _joined_near(world, p1, p2, chosen)
 
 	# 5. Separate inventories; storage, goals and power are the colony's.
 	p1.inventory.add("regolith", STOCK)
@@ -72,7 +78,7 @@ func _test_local_coop() -> void:
 		and p2.global_position.distance_to(p1.global_position) < gap_before,
 		"the camera frames both, stops zooming out at 1.6x, nudges the far player back and points an edge arrow at them (%.2f / %.2f)" % [cam.zoom, cam.base_zoom])
 
-	# 6. Holding Backspace leaves: the inventory goes into the nearest crate; Enter rejoins the same slot.
+	# 6. Holding Backspace leaves: the inventory goes into the nearest crate; joining again takes the same slot.
 	p2.global_position = world.center_of(Coop.spawn_cell(world, world.cell_of(p1.global_position)))
 	await _frames(SETTLE_FRAMES)
 	var name2 := p2.colonist_name
@@ -81,11 +87,11 @@ func _test_local_coop() -> void:
 	await _hold(_key(KEY_BACKSPACE), LEAVE_FRAMES)
 	var gone: bool = coop.player(2) == null and not is_instance_valid(p2) and main.hud.players.size() == 1
 	var stored := crate.storage.count("wood") == crate_wood + STOCK
-	await _tap(_key(KEY_ENTER))
+	await _join_from_pause_menu(main)
 	p2 = coop.player(2)
 	check(gone and stored and p2 != null and p2.colonist_name == name2 and p2.inventory.count("wood") == 0
 		and GameSession.character_for(2).id == chosen and not coop.overlay.picker.visible,
-		"holding cancel leaves, dropping the inventory into the nearest crate; Enter rejoins the same slot")
+		"holding cancel leaves, dropping the inventory into the nearest crate; joining again takes the same slot")
 
 	# 2. Plugging in a gamepad mid-run shows the join toast.
 	coop.leave(2)
@@ -96,6 +102,10 @@ func _test_local_coop() -> void:
 	check(coop.toast_showing() and coop.toast_device == InputSetup.pad_device(PAD) and coop.overlay.toast.visible
 		and coop.overlay.toast_label.text.begins_with("Gamepad"),
 		"plugging in a gamepad while playing shows the join toast")
+	await _join_from_pause_menu(main)
+	check(coop.owner_of(InputSetup.KEYS_RIGHT) == 2 and coop.owner_of(InputSetup.pad_device(PAD)) == 2,
+		"with a gamepad free, the pause menu's join still gives player 2 the arrow keys, and the pad too")
+	coop.cancel_join()
 
 	# 1b. Pad: A opens the colonist choice, the stick moves it, A joins.
 	await _tap(_button(JOY_BUTTON_A))
@@ -106,7 +116,7 @@ func _test_local_coop() -> void:
 	await _tap(_button(JOY_BUTTON_A))
 	p2 = coop.player(2)
 	check(keys_join and pad_picking and _joined_near(world, p1, p2, chosen),
-		"a press on the arrow keys or a free gamepad shows the toast; the join button spawns player 2 within 3 cells with the chosen preset")
+		"arrow keys join from the pause menu only and a free gamepad by its join button; player 2 spawns within 3 cells with the chosen preset")
 
 	# 3. Each device drives only its own player, and both can move in the same frames.
 	var s1 := p1.global_position
@@ -153,7 +163,7 @@ func _test_local_coop() -> void:
 	await get_tree().process_frame
 	var two_saved: bool = (data.get("players", []) as Array).size() == 2
 	GameSession.pending_load = data
-	var loaded := await _fresh_run()
+	var loaded := await _fresh_shared_run()
 	var lp2: Player = loaded.coop.player(2)
 	var two_back: bool = lp2 != null and lp2.inventory.count("glass") == STOCK and GameSession.character_for(2).id == chosen \
 		and loaded.coop.owner_of(InputSetup.KEYS_RIGHT) == 2 and loaded.camera.players.size() == 2
@@ -162,7 +172,7 @@ func _test_local_coop() -> void:
 	var old := data.duplicate(true)
 	old.players = [(data.players as Array)[0]]
 	GameSession.pending_load = old
-	var single := await _fresh_run()
+	var single := await _fresh_shared_run()
 	var one_back: bool = single.coop.players().size() == 1 and single.coop.player(1) != null and single.coop.free_index() == 2
 	single.queue_free()
 	await get_tree().process_frame
@@ -172,7 +182,7 @@ func _test_local_coop() -> void:
 
 ## #588: a player who leaves from their seat lets go of the 4x they held on the clock.
 func _test_leave_while_seated() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	GameClock.set_speed_index(1)
 	GameClock.elapsed = (DUSK_HOUR / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
 	var p2 := await _join_with_keys(main)
@@ -189,7 +199,7 @@ func _test_leave_while_seated() -> void:
 
 ## #588: a save made after player 2 left still holds them, so they rejoin the loaded run as themselves.
 func _test_left_player_in_save() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	GameClock.set_speed_index(1)
 	var p2 := await _join_with_keys(main)
 	var chosen: String = GameSession.character_for(2).id
@@ -205,10 +215,10 @@ func _test_left_player_in_save() -> void:
 	GameSession.character_ids.clear()  # a restarted game remembers no choices
 	GameSession.character_names.clear()
 	GameSession.pending_load = SaveSystem.read(SAVE_SLOT)
-	var loaded := await _fresh_run()
+	var loaded := await _fresh_shared_run()
 	GameClock.set_speed_index(1)
 	var away: bool = loaded.coop.player(2) == null
-	await _tap(_key(KEY_ENTER))
+	await _join_from_pause_menu(loaded)
 	var back: Player = loaded.coop.player(2)
 	check(away and back != null and back.colonist_name == "Juniper" and int(back.gear.boots) == 1 and back.inventory.count("glass") == STOCK
 		and GameSession.character_for(2).id == chosen and back.suit_color == Characters.by_id(chosen).suit,
@@ -223,7 +233,7 @@ func _test_left_player_in_save() -> void:
 
 ## #588: saves from before `left_players` load as they did: whoever was present is back, and the free slot picks a colonist.
 func _test_save_without_left_players() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	var p1: Player = main.coop.player(1)
 	p1.inventory.add("glass", STOCK)
 	var old: Dictionary = main.save_data()
@@ -233,11 +243,11 @@ func _test_save_without_left_players() -> void:
 	await get_tree().process_frame
 	var data := SaveSystem.read(SAVE_SLOT)
 	GameSession.pending_load = data
-	var loaded := await _fresh_run()
+	var loaded := await _fresh_shared_run()
 	GameClock.set_speed_index(1)
 	var host: Player = loaded.coop.player(1)
 	var host_back: bool = host != null and host.inventory.count("glass") == STOCK and loaded.coop.players().size() == 1
-	await _tap(_key(KEY_ENTER))
+	await _join_from_pause_menu(loaded)
 	check(not data.has("left_players") and host_back and loaded.coop.picker_index == 2,
 		"a save from before players who left were kept still loads, and player 2 picks a colonist")
 	loaded.queue_free()
@@ -245,12 +255,114 @@ func _test_save_without_left_players() -> void:
 	_clear_test_saves()
 
 
+## Not opened for two on this screen: a gamepad plugged in is player 1's, and no button or menu entry adds a player.
+func _test_other_runs_stay_alone() -> void:
+	print("A run that was not opened for two")
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var coop: Coop = main.coop
+	Input.joy_connection_changed.emit(PAD, true)
+	await _frames(2)
+	var pad_is_theirs := coop.owner_of(InputSetup.pad_device(PAD)) == 1 and not coop.toast_showing()
+	for press in 2:  # the first A opened the colonist choice, the second one joined
+		await _tap(_button(JOY_BUTTON_A))
+	Input.joy_connection_changed.emit(SPARE_PAD, true)
+	var spare := _button(JOY_BUTTON_A)
+	spare.device = SPARE_PAD
+	for press in 2:
+		await _tap(spare)
+	var quiet := not coop.toast_showing() and coop.picker_index == 0
+	main.pause_menu.open()
+	var labels: Array = main.pause_menu.panel.find_children("*", "Button", true, false).map(
+			func(b: Button) -> String: return b.text)
+	main.pause_menu.close()
+	coop.join_from_menu()
+	check(pad_is_theirs and quiet and labels.has("RESUME") and not labels.has(PauseMenu.JOIN_TEXT)
+		and coop.picker_index == 0 and coop.players().size() == 1,
+		"outside Same screen a plugged-in gamepad is player 1's, and neither A on a gamepad nor the pause menu adds a player (%s)" % [labels])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Continue and Load game: the save's player 2 waits with their things, also through the next save, until Same screen.
+func _test_two_player_save_alone() -> void:
+	var main := await _fresh_shared_run()
+	GameClock.set_speed_index(1)
+	var p2 := await _join_with_keys(main)
+	p2.colonist_name = "Juniper"
+	p2.inventory.add("glass", STOCK)
+	main.save_to(SAVE_SLOT)
+	main.queue_free()
+	await get_tree().process_frame
+
+	GameSession.pending_load = SaveSystem.read(SAVE_SLOT)
+	var alone := await _fresh_run()
+	await _frames(2)
+	var one: bool = alone.coop.players().size() == 1 and alone.hud.players.size() == 1 and alone.camera.players.size() == 1
+	var told: String = alone.hud.message_toast()
+	alone.save_to(SAVE_SLOT)
+	alone.queue_free()
+	await get_tree().process_frame
+
+	GameSession.pending_load = SaveSystem.read(SAVE_SLOT)
+	var together := await _fresh_shared_run()
+	GameClock.set_speed_index(1)
+	await _join_from_pause_menu(together)
+	var back: Player = together.coop.player(2)
+	check(one and told.begins_with("Juniper is waiting") and back != null and back.colonist_name == "Juniper"
+		and back.inventory.count("glass") == STOCK,
+		"a two-player save opened alone sets player 2 aside and says so; from Same screen they rejoin with their things (alone=%s \"%s\")" % [one, told])
+	together.queue_free()
+	await get_tree().process_frame
+	_clear_test_saves()
+
+
+## Host saved with a two-player save: the host reads that player 2 waits, and someone who joins online gets a colonist
+## of their own.
+func _test_online_friend_leaves_player_2_alone() -> void:
+	var main := await _fresh_shared_run()
+	GameClock.set_speed_index(1)
+	var p2 := await _join_with_keys(main)
+	p2.colonist_name = "Kael"
+	p2.inventory.add("glass", STOCK)
+	var save: Dictionary = main.save_data()
+	main.queue_free()
+	await get_tree().process_frame
+
+	GameSession.pending_load = save
+	var hosted := await _fresh_run()
+	hosted._open_to_network(0, LOOPBACK)
+	var told: String = hosted.hud.message_toast()
+	check(told.begins_with("Hosting on port") and told.contains("Kael is waiting"),
+		"hosting a two-player save says both that it is open and that player 2 waits (%s)" % told.replace("\n", " | "))
+	NetSession.of(get_tree()).close()
+	var coop: Coop = hosted.coop
+	var friend := coop.player(coop.join_remote(FRIEND_PEER, "friend"))
+	var kept: Dictionary = coop.left_to_save()
+	var bag := Inventory.new()
+	bag.from_save(kept.get("2", {}).get("inventory", []))
+	check(friend != null and friend.inventory.count("glass") == 0 and bag.count("glass") == STOCK,
+		"a friend who joins online gets their own colonist, and the set-aside player 2 keeps their things")
+	hosted.queue_free()
+	await get_tree().process_frame
+
+
 ## Player 2 joins on the arrow keys, one preset past the one first shown.
 func _join_with_keys(main: Node) -> Player:
-	await _tap(_key(KEY_ENTER))
+	await _join_from_pause_menu(main)
 	await _tap(_key(KEY_RIGHT))
 	await _tap(_key(KEY_ENTER))
 	return main.coop.player(2)
+
+
+## Player 1 presses Esc and picks the join button.
+func _join_from_pause_menu(main: Node) -> void:
+	await _tap(_key(KEY_ESCAPE))
+	for b: Button in main.pause_menu.panel.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text == PauseMenu.JOIN_TEXT:
+			b.pressed.emit()
+			break
+	await get_tree().process_frame
 
 
 ## Player 1 presses Esc and picks the leave button for player 2.
@@ -327,7 +439,7 @@ func _frames(n: int, physics := false) -> void:
 
 func _test_input_frames() -> void:
 	print("Per-player input frames")
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	GameClock.set_speed_index(1)
 	var coop: Coop = main.coop
 	coop.join(InputSetup.KEYS_RIGHT)

@@ -320,13 +320,13 @@ func _build_ui() -> void:
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	column.alignment = BoxContainer.ALIGNMENT_END
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", UiSpace.M)
 	root.add_child(column)
 	_toast = GlassPanel.new()
 	_toast.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(_toast)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", UiSpace.M)
 	_toast.add_child(row)
 	_toast_label = MenuTheme.label("", 15, MenuTheme.TEXT, 1)
 	row.add_child(_toast_label)
@@ -342,5 +342,5 @@ func _build_ui() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(hint)
 	var margin := Control.new()
-	margin.custom_minimum_size.y = 8
+	margin.custom_minimum_size.y = UiSpace.S
 	column.add_child(margin)

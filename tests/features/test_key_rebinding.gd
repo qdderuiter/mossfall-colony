@@ -52,7 +52,7 @@ func _test_key_rebinding() -> void:
 	_press(KEY_MASK_SHIFT | KEY_J)
 	tab.reset_button.pressed.emit()
 	check(GameSettings.key_bindings.is_empty() and _has_key("p1_build", KEY_B) and _has_key("toggle_zones", KEY_Z)
-			and _has_key("hotbar_1", KEY_MASK_CTRL | KEY_1) and _has_key("p1_use", KEY_E)
+			and _has_key("hotbar_1", KEY_1) and _has_key("p1_use", KEY_E)
 			and (tab.key_buttons["p1_use"] as Button).text == "Space / E",
 		"RESET KEYS puts every default key back")
 
@@ -67,16 +67,8 @@ func _test_key_rebinding() -> void:
 	var cleared := _has_key("p2_use", KEY_ENTER)
 	GameSettings.load_and_apply()
 	check(on_disk and cleared and _has_key("p2_use", KEY_J) and _has_key("p1_slow", KEY_CTRL)
-			and InputSetup.join_text(InputSetup.KEYS_RIGHT) == "J"
 			and InputSetup.device_of(_key_event(KEY_J, true)) == InputSetup.KEYS_RIGHT,
 		"rebound keys are saved in settings.cfg and load back")
-
-	InputSetup.rebind("p2_use", KEY_MASK_CTRL | KEY_J)
-	var combo := _key_event(KEY_MASK_CTRL | KEY_J, true)
-	var plain := _key_event(KEY_J, true)
-	check(InputSetup.device_of(combo) == InputSetup.KEYS_RIGHT and InputSetup.is_join_press(combo, InputSetup.KEYS_RIGHT)
-			and InputSetup.device_of(plain) == "" and not InputSetup.is_join_press(plain, InputSetup.KEYS_RIGHT),
-		"player 2 can join with a Use key rebound to a combo")
 
 	panel.select_tab(0)
 	host.queue_free()
@@ -116,7 +108,7 @@ func _test_key_hints() -> void:
 	print("Key hints follow rebinding (#659)")
 	var saved_bindings := GameSettings.key_bindings.duplicate()
 	InputSetup.reset_key_bindings()
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	main.coop.join(InputSetup.KEYS_RIGHT)

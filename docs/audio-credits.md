@@ -1,6 +1,6 @@
 # Audio Credits & Licences
 
-All audio in **Planet Colony Survivor** is **100% original procedural synthesis** created for this project—no external sample packs or third-party recordings are used. Every committed `.wav` asset is dedicated to the public domain under **CC0 1.0 Universal (CC0-1.0)**.
+All audio in **Mossfall Colony** is **100% original procedural synthesis** created for this project—no external sample packs or third-party recordings are used. Every committed `.wav` asset is dedicated to the public domain under **CC0 1.0 Universal (CC0-1.0)**.
 
 ## Imported Audio Assets (`assets/audio/`)
 

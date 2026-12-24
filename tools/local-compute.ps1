@@ -1,4 +1,5 @@
-# Runs local Blender/Godot jobs on the owner's PC with multi-lane scheduling, live logs, and dynamic resource scaling.
+# Runs local Blender/Godot jobs on the owner's PC with multi-lane scheduling, live logs, and resource limits.
+# All jobs share one CPU pool of 80% of the logical processors; the RAM cap follows free memory.
 # Lanes (auto-detected unless -Lane is passed):
 #   fast      (1 slot)  - Blender exports and standalone Godot --import (never blocked by soak/tests)
 #   general   (2 slots) - Focused Godot tests, screenshots, and batched -ImportFirst runs
@@ -28,14 +29,16 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $MaxShare = 0.80                        # hard 80% ceiling on owner's PC (owner, 2026-12-13)
-$MinThreads = 2                         # healthy floor so jobs make progress
 $ReserveRamBytes = [int64](3.5GB)       # keep >= 3.5 GB free for OS/IDE/browser
 $EmergencyFreeRamBytes = [int64](1.5GB) # kill job if system free RAM drops below 1.5 GB
 $MinRamCapBytes = [int64](2.0GB)
 $MaxLogFiles = 100
 
 $Logical = [Environment]::ProcessorCount
-$MaxThreads = [Math]::Max($MinThreads, [int][Math]::Floor($Logical * $MaxShare))
+# Rounded down to stay under the ceiling, e.g. 12 logical processors -> 9. One affinity mask holds at most 62.
+$JobThreads = [Math]::Max(1, [Math]::Min(62, [int][Math]::Floor($Logical * $MaxShare)))
+# The same processors for every job, so all jobs together never exceed the pool.
+$JobAffinity = [IntPtr](([int64]1 -shl $JobThreads) - 1)
 $TotalRamBytes = [int64](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
 $MaxRamBytes = [int64]($TotalRamBytes * $MaxShare)
 
@@ -69,10 +72,6 @@ function Get-DynamicBudget {
     $os = Get-CimInstance Win32_OperatingSystem
     $freeRam = [int64]$os.FreePhysicalMemory * 1024
 
-    $freeCpuFrac = [Math]::Max(0.15, (100 - $cpuBusy) / 100.0)
-    $threads = [int][Math]::Floor($freeCpuFrac * $Logical * $MaxShare)
-    $threads = [Math]::Max($MinThreads, [Math]::Min($MaxThreads, $threads))
-
     $ramCap = $freeRam - $ReserveRamBytes
     $ramCap = [Math]::Max($MinRamCapBytes, [Math]::Min($MaxRamBytes, $ramCap))
 
@@ -80,7 +79,6 @@ function Get-DynamicBudget {
         CpuBusyPct   = $cpuBusy
         FreeRamGB    = [Math]::Round($freeRam / 1GB, 2)
         FreeRamBytes = $freeRam
-        Threads      = $threads
         RamCapBytes  = $ramCap
         RamCapGB     = [Math]::Round($ramCap / 1GB, 2)
     }
@@ -170,39 +168,8 @@ function Resolve-Lane([bool]$isBlender, [string]$argList, [string]$requestedLane
     return 'general'
 }
 
-function Get-LaneThreadTarget([string]$resolvedLane, $budget) {
-    $activeCount = [Math]::Max(1, @(Get-ActiveSlotStates | Where-Object { $_.lane -ne 'soak' }).Count)
-    switch ($resolvedLane) {
-        'exclusive' { return $budget.Threads }
-        'soak'      { return [Math]::Max($MinThreads, [Math]::Min(3, $budget.Threads)) }
-        default     {
-            $share = [int][Math]::Floor($budget.Threads / $activeCount)
-            return [Math]::Max($MinThreads, [Math]::Min($budget.Threads, $share))
-        }
-    }
-}
-
-function Get-AffinityMask([string]$slotName, [int]$threads, [int]$logical) {
-    $cap = [Math]::Min(62, $logical)
-    $count = [Math]::Max(1, [Math]::Min($cap, $threads))
-    $offset = switch ($slotName) {
-        'general-1' { [Math]::Max(0, $cap - $count) }
-        'soak'      { [Math]::Max(0, $cap - $count) }
-        default     { 0 }
-    }
-    $mask = [int64]0
-    for ($i = $offset; $i -lt ($offset + $count); $i++) {
-        $mask = $mask -bor ([int64]1 -shl $i)
-    }
-    return [IntPtr]$mask
-}
-
-function Get-JobPriority([string]$resolvedLane, [int]$cpuBusyPct) {
-    if ($resolvedLane -eq 'soak') {
-        if ($cpuBusyPct -ge 50) { return 'Idle' }
-        return 'BelowNormal'
-    }
-    if ($cpuBusyPct -ge 85) { return 'Idle' }
+function Get-JobPriority([string]$resolvedLane) {
+    if ($resolvedLane -eq 'soak') { return 'Idle' }
     return 'BelowNormal'
 }
 
@@ -240,8 +207,8 @@ function Try-AcquireMutex([System.Threading.Mutex]$m, [int]$timeoutMs) {
 
 if ($Status) {
     $b = Get-DynamicBudget
-    Write-Host ("System: CPU busy {0}% | Free RAM {1} GB | Dynamic budget: {2}/{3} threads, {4} GB cap (max {7}% = {5}t/{6} GB)" -f `
-        $b.CpuBusyPct, $b.FreeRamGB, $b.Threads, $Logical, $b.RamCapGB, $MaxThreads, [Math]::Round($MaxRamBytes / 1GB, 1), [int]($MaxShare * 100))
+    Write-Host ("System: CPU busy {0}% | Free RAM {1} GB | Job pool: {2}/{3} threads shared, {4} GB RAM cap per job (max {5} GB)" -f `
+        $b.CpuBusyPct, $b.FreeRamGB, $JobThreads, $Logical, $b.RamCapGB, [Math]::Round($MaxRamBytes / 1GB, 1))
 
     $gateBusy = Test-MutexBusy $GateMutexName
     $legacyBusy = Test-MutexBusy $LegacyMutexName
@@ -328,9 +295,8 @@ function Invoke-ManagedProcess(
     [IO.StreamWriter]$logWriter
 ) {
     $budget = Get-DynamicBudget
-    $currentThreads = Get-LaneThreadTarget $resolvedLane $budget
     if ($isBlender -and $stepArgs -notmatch '(^|\s)(--threads|-t)\s') {
-        $stepArgs = "--threads $currentThreads $stepArgs"
+        $stepArgs = "--threads $JobThreads $stepArgs"
     }
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -350,8 +316,8 @@ function Invoke-ManagedProcess(
 
     $proc = [System.Diagnostics.Process]::Start($psi)
     try {
-        $proc.PriorityClass = Get-JobPriority $resolvedLane $budget.CpuBusyPct
-        $proc.ProcessorAffinity = Get-AffinityMask $slotName $currentThreads $Logical
+        $proc.PriorityClass = Get-JobPriority $resolvedLane
+        $proc.ProcessorAffinity = $JobAffinity
     } catch { if (-not $proc.HasExited) { throw } }
 
     Write-SlotState $slotName @{
@@ -364,17 +330,17 @@ function Invoke-ManagedProcess(
         cwd        = $psi.WorkingDirectory
         started    = $jobStartedIso
         updated    = (Get-Date).ToString('s')
-        threads    = $currentThreads
+        threads    = $JobThreads
         ramLimitGB = $budget.RamCapGB
         logPath    = $logPath
     }
-    Write-Host "Running '$stepLabel' [$resolvedLane/$slotName] (pid $($proc.Id)) on $currentThreads/$Logical threads (CPU $($budget.CpuBusyPct)% busy, RAM cap $($budget.RamCapGB) GB, Free $($budget.FreeRamGB) GB)."
+    Write-Host "Running '$stepLabel' [$resolvedLane/$slotName] (pid $($proc.Id)) on $JobThreads/$Logical shared threads (CPU $($budget.CpuBusyPct)% busy, RAM cap $($budget.RamCapGB) GB, Free $($budget.FreeRamGB) GB)."
     Write-Host "Log: $logPath"
 
     $outTask = $proc.StandardOutput.ReadLineAsync()
     $errTask = $proc.StandardError.ReadLineAsync()
     $runTime = [System.Diagnostics.Stopwatch]::StartNew()
-    $lastScaleCheck = $runTime.Elapsed.TotalMilliseconds
+    $lastRamCheck = $runTime.Elapsed.TotalMilliseconds
 
     while ($true) {
         $didIO = $false
@@ -419,33 +385,9 @@ function Invoke-ManagedProcess(
             return 124
         }
 
-        if (-not $proc.HasExited -and ($runTime.Elapsed.TotalMilliseconds - $lastScaleCheck) -ge 2000) {
-            $lastScaleCheck = $runTime.Elapsed.TotalMilliseconds
+        if (-not $proc.HasExited -and ($runTime.Elapsed.TotalMilliseconds - $lastRamCheck) -ge 2000) {
+            $lastRamCheck = $runTime.Elapsed.TotalMilliseconds
             $live = Get-DynamicBudget
-            $targetThreads = Get-LaneThreadTarget $resolvedLane $live
-            if ($targetThreads -ne $currentThreads -and -not $proc.HasExited) {
-                try {
-                    $proc.ProcessorAffinity = Get-AffinityMask $slotName $targetThreads $Logical
-                    $proc.PriorityClass = Get-JobPriority $resolvedLane $live.CpuBusyPct
-                    Write-Host "Scaled '$stepLabel' [$slotName] threads: $currentThreads -> $targetThreads/$Logical (CPU $($live.CpuBusyPct)% busy, Free RAM $($live.FreeRamGB) GB)."
-                    $currentThreads = $targetThreads
-                    Write-SlotState $slotName @{
-                        slot       = $slotName
-                        lane       = $resolvedLane
-                        label      = $stepLabel
-                        state      = 'running'
-                        pid        = $proc.Id
-                        exe        = $exePath
-                        cwd        = $psi.WorkingDirectory
-                        started    = $jobStartedIso
-                        updated    = (Get-Date).ToString('s')
-                        threads    = $currentThreads
-                        ramLimitGB = $live.RamCapGB
-                        logPath    = $logPath
-                    }
-                } catch { }
-            }
-
             $tree = @($proc.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id)" -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessId })
             $ws = [int64]0
             foreach ($id in $tree) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p) { $ws += $p.WorkingSet64 } }
@@ -561,14 +503,29 @@ try {
     $logWriter = New-Object System.IO.StreamWriter($logPath, $true, [Text.UTF8Encoding]::new($false))
     $logWriter.AutoFlush = $true
 
+    if (-not $isBlender -and (& (Join-Path $PSScriptRoot 'seed-godot-cache.ps1')) -eq 'seeded') {
+        # The copied cache may come from another branch, so an import has to bring it up to date first.
+        $ImportFirst = $ArgList -notmatch '(?i)--import(\s|$)'
+    }
+
     if ($ImportFirst) {
         if ($isBlender) {
             Write-Warning '-ImportFirst only applies to Godot; skipping import step for Blender.'
         } else {
-            $importExit = Invoke-ManagedProcess $exePath '--headless --path . --import' "$Label (import)" $resolvedLane $slotName $false $MaxMinutes $logPath $jobStartedIso $logWriter
-            if ($importExit -ne 0) {
-                $jobExit = $importExit
-                exit $importExit
+            $stampFile = Join-Path (Get-Location).Path '.godot\import-stamp'
+            $fingerprint = & (Join-Path $PSScriptRoot 'import-fingerprint.ps1')
+            # A different Godot version imports differently, so the executable is part of the stamp.
+            $stamp = "$exePath $fingerprint"
+            if ($fingerprint -and (Test-Path -LiteralPath $stampFile) -and (Get-Content -Raw -LiteralPath $stampFile).Trim() -eq $stamp) {
+                Write-Host 'Nothing changed since the last import, so it is skipped.'
+            } else {
+                $importExit = Invoke-ManagedProcess $exePath '--headless --path . --import' "$Label (import)" $resolvedLane $slotName $false $MaxMinutes $logPath $jobStartedIso $logWriter
+                if ($importExit -ne 0) {
+                    $jobExit = $importExit
+                    exit $importExit
+                }
+                # Taken before the import: a file edited while it ran is imported again next time.
+                if ($fingerprint) { Set-Content -Encoding UTF8 -LiteralPath $stampFile -Value $stamp }
             }
         }
     }

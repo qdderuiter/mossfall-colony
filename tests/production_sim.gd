@@ -160,7 +160,7 @@ func _free_main(main: Node) -> void:
 
 ## The first anchor where `id` can be placed, searching in rings around `near` (map-wide in the end).
 func place_near(world: World, id: String, near: Vector2i) -> Building:
-	for r in range(0, WorldGen.SIZE):
+	for r in range(0, WorldGen.BASE_GRID):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				if (absi(dx) == r or absi(dy) == r) and world.placement_error(id, near + Vector2i(dx, dy)) == "":

@@ -5,26 +5,26 @@ extends Control
 ## has a clickable tab (switchable with mouse or Q/E) and lays its cards out from the left edge in rows
 ## of COLUMNS, so no card moves between tabs (#585). An info strip above the tabs shows the focused card's
 ## name, size, power, full have/need cost, and description. Keys 1-9 pick the nth card in the open
-## group. Affordable cards are bright; unaffordable ones are dimmed with the first missing item in
-## red. Drawn in code like the rest of the HUD. It never pauses the game.
+## group. Affordable cards are in colour with white text; unaffordable ones are greyed out with the first
+## missing item in red. Drawn in code like the rest of the HUD. It never pauses the game.
 
 const CARD_W := 84.0
 const CARD_H := 84.0
 const ICON := 40.0
-const MARGIN := 16.0  # distance from the screen edge
+const MARGIN := float(UiSpace.M)  # distance from the screen edge
 const BOTTOM := 84.0  # leaves the inventory bar free
-const PAD := 8.0
-const GAP := 6.0  # between cards in the grid
+const PAD := float(UiSpace.S)
+const GAP := float(UiSpace.TIGHT)  # between cards in the grid
 const COLUMNS := 6  # cards per row; six fit inside DOCK_MIN_W
 const RESERVED_ROWS := 2  # the dock keeps this height on every tab, so it does not jump on a tab switch
 const TAB_H := 28.0  # height of the group tabs row
-const TAB_GAP := 6.0  # gap between tab buttons
-const TAB_PAD_X := 12.0  # horizontal padding inside each tab
-const SECTION_GAP := 6.0  # vertical gap between info strip, tabs, grid, and paint strip
+const TAB_GAP := float(UiSpace.S)  # gap between tab buttons
+const TAB_PAD_X := float(UiSpace.S)  # horizontal padding inside each tab
+const SECTION_GAP := float(UiSpace.TIGHT)  # vertical gap between info strip, tabs, grid, and paint strip
 const INFO_H := 38.0  # the info strip of the focused card (2 lines: name/cost + description)
 const PAINT_ROW_H := 22.0  # bottom paint toggle/swatch bar (#244, #577)
 const PAINT_SWATCH_SIZE := 20.0
-const PAINT_GAP := 6.0
+const PAINT_GAP := float(UiSpace.TIGHT)
 const PAINT_TOGGLE_W := 52.0  # compact Paint toggle chip when collapsed
 const PAINT_RESET_W := 54.0
 const DOCK_MIN_W := 600.0  # minimum rendered dock width so the info strip reads cleanly
@@ -36,11 +36,10 @@ const FONT_NAME := 13
 const FONT_INFO := 13
 const FONT_TITLE := 15
 const FONT_MIN := 9  # names shrink to this to fit a card, then get an ellipsis
-const STATUS_DOT := 4.0  # radius of the "ready" dot
 
 const COL_TEXT := Color(0.94, 0.98, 1.0)
 const COL_DIM := Color(0.94, 0.98, 1.0, 0.6)
-const COL_OK := Color(0.55, 0.95, 0.60)
+const COL_GRAYED := Color(0.58, 0.58, 0.58)  # name of a card the colony can't pay for
 const COL_SHORT := Color(1.0, 0.50, 0.42)
 const SHORT_ALPHA := 0.5  # opacity of a card the colony can't pay for yet
 const INFO_LINE_H := 17.0  # baseline distance between the two info header lines
@@ -328,8 +327,8 @@ func _digit_pressed() -> int:
 		if now[i] and not was and hit < 0:
 			hit = i
 	_digit_down = now
-	if player.controls_index() == 1 and Input.is_physical_key_pressed(KEY_CTRL):
-		return -1  # Ctrl+digit belongs to the quick-build hotbar
+	if player.controls_index() == 1 and (Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_META)):
+		return -1  # Ctrl+digit (Cmd on macOS) sets the game speed
 	return hit
 
 
@@ -537,7 +536,7 @@ func paint_swatch_rects() -> Array[Rect2]:
 	for _i in ModelLoader.PAINT_PALETTE.size():
 		out.append(Rect2(Vector2(x, cy), Vector2(PAINT_SWATCH_SIZE, PAINT_SWATCH_SIZE)))
 		x += PAINT_SWATCH_SIZE + PAINT_GAP
-	out.append(Rect2(Vector2(x + 4.0, cy), Vector2(PAINT_RESET_W, PAINT_SWATCH_SIZE)))
+	out.append(Rect2(Vector2(x + UiSpace.TIGHT, cy), Vector2(PAINT_RESET_W, PAINT_SWATCH_SIZE)))
 	return out
 
 
@@ -602,7 +601,7 @@ func _draw_paint_bar(lay: Dictionary, accent: Color) -> void:
 	draw_string(font, toggle.position + Vector2(0.0, PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35), "Paint",
 		HORIZONTAL_ALIGNMENT_CENTER, toggle.size.x, FONT_LABEL, COL_TEXT if expanded else COL_DIM)
 	if not expanded:
-		var hint_x := toggle.end.x + 12.0
+		var hint_x := toggle.end.x + UiSpace.M
 		var hint_w := maxf(0.0, size.x - PAD - hint_x)
 		draw_string(font, Vector2(hint_x, toggle.position.y + PAINT_SWATCH_SIZE * 0.5 + FONT_LABEL * 0.35),
 			_clip_text(_hint_line(), hint_w, FONT_LABEL), HORIZONTAL_ALIGNMENT_RIGHT, hint_w, FONT_LABEL, Color(COL_DIM, 0.68))
@@ -639,10 +638,10 @@ func _header_rows(id: String) -> Array[Array]:
 	var power := Buildings.power_of(id)
 	var power_text := "" if power == 0.0 else ("   makes %d power" % roundi(power) if power > 0.0 else "   uses %d power" % roundi(-power))
 	var head := "%s   %dx%d%s" % [d.name, size_cells.x, size_cells.y, power_text]
-	var first_row: Array = [{"text": head, "font": FONT_TITLE, "color": COL_TEXT, "gap": 14.0, "fit": false, "full_advance": true}]
+	var first_row: Array = [{"text": head, "font": FONT_TITLE, "color": COL_TEXT, "gap": float(UiSpace.M), "fit": false, "full_advance": true}]
 	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.count_sources()):
 		var text := "%d/%d %s" % [line.have, line.need, line.name]
-		first_row.append({"text": text, "font": FONT_INFO, "color": COL_TEXT if line.ok else COL_SHORT, "gap": 10.0, "fit": false, "full_advance": false})
+		first_row.append({"text": text, "font": FONT_INFO, "color": COL_TEXT if line.ok else COL_SHORT, "gap": float(UiSpace.S), "fit": false, "full_advance": false})
 	rows.append(first_row)
 	var info := Buildings.info_of(id)
 	if info != "":
@@ -697,39 +696,38 @@ func _draw_card(e: Dictionary, r: Rect2, focused: bool, accent: Color, index: in
 	var font := ThemeDB.fallback_font
 	var id: String = e.id
 	var ok: bool = e.affordable
-	var fade := Color(1, 1, 1, 1.0 if ok else SHORT_ALPHA)  # cards the colony can't pay for are dimmed
+	var fade := Color(1, 1, 1, 1.0 if ok else SHORT_ALPHA)
 	var border := accent if focused else (Color(1, 1, 1, 0.08) if ok else Color(1, 1, 1, 0.04))
 	var bg := Color(0.14, 0.21, 0.27, 0.98) if focused else (Color(0.07, 0.10, 0.14, 0.68) if ok else Color(0.05, 0.08, 0.11, 0.48))
 	var sb := _glass(9, bg, border)
 	if focused:
 		sb.set_border_width_all(2)
 	draw_style_box(sb, r)
-	_draw_icon(id, Rect2(r.position + Vector2((r.size.x - ICON) / 2.0, 4.0), Vector2.ONE * ICON), fade)
+	_draw_icon(id, Rect2(r.position + Vector2((r.size.x - ICON) / 2.0, 4.0), Vector2.ONE * ICON), fade, ok)
 	if index < MAX_HOTKEYS:
 		draw_string(font, r.position + Vector2(5.0, 13.0), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_LABEL, COL_DIM)
 	var name_text: String = Buildings.def(id).name
-	var name_fs := _fit_font(name_text, r.size.x - 4.0, FONT_NAME)
-	name_text = _clip_text(name_text, r.size.x - 4.0, name_fs)
-	draw_string(font, r.position + Vector2(0.0, 4.0 + ICON + 13.0), name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, name_fs, COL_TEXT * fade)
+	var name_fs := _fit_font(name_text, r.size.x - UiSpace.TIGHT * 2, FONT_NAME)
+	name_text = _clip_text(name_text, r.size.x - UiSpace.TIGHT * 2, name_fs)
+	draw_string(font, r.position + Vector2(0.0, 4.0 + ICON + 13.0), name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, name_fs, COL_TEXT if ok else COL_GRAYED)
 	var status_y := r.position.y + r.size.y - 7.0
 	if ok and Buildings.upgrade_from(id) != "":
-		draw_string(font, Vector2(r.position.x, status_y), "Upgrade", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FONT_LABEL, COL_OK)
+		draw_string(font, Vector2(r.position.x, status_y), "Upgrade", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FONT_LABEL, COL_TEXT)
 		return
 	if ok:
-		draw_circle(Vector2(r.get_center().x, status_y - 3.0), STATUS_DOT, COL_OK)
 		return
 	for line: Dictionary in Buildings.cost_lines(id, player.inventory, player.count_sources()):
 		if not line.ok:  # only the first missing item
 			var text := "need %d %s" % [line.need - line.have, line.name]
-			var fs := _fit_font(text, r.size.x - 4.0, FONT_LABEL)
-			draw_string(font, Vector2(r.position.x + 2.0, status_y), _clip_text(text, r.size.x - 4.0, fs), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4.0, fs, COL_SHORT)
+			var fs := _fit_font(text, r.size.x - UiSpace.TIGHT * 2, FONT_LABEL)
+			draw_string(font, Vector2(r.position.x + UiSpace.TIGHT, status_y), _clip_text(text, r.size.x - UiSpace.TIGHT * 2, fs), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - UiSpace.TIGHT * 2, fs, COL_SHORT)
 			break
 
 
 ## The building's picture: its rendered model, or a colour swatch while that is not ready.
-func _draw_icon(id: String, r: Rect2, fade: Color) -> void:
+func _draw_icon(id: String, r: Rect2, fade: Color, ok: bool) -> void:
 	if icons != null:
-		draw_texture_rect(icons.icon_for(id), r, false, fade)
+		draw_texture_rect(icons.icon_for(id) if ok else icons.gray_icon_for(id), r, false, fade)
 		return
 	var sb := _glass(10, Buildings.def(id).color * fade, Buildings.def(id).color.lightened(0.3) * fade)
 	draw_style_box(sb, r)

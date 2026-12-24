@@ -16,7 +16,7 @@ For shared assets, Codex supplies the asset and import settings, and Claude wire
 
 One independently testable player outcome, about three listed files, at most three concrete acceptance bullets with one `check()` each in a single test function, and an evidence level. Asset creation and its runtime use are separate tickets so each can be verified on its own.
 
-**Test policy:** lock simulation, saves, and player progression; never iterating art (no pixel/RGB/shader-string/vertex-normal assertions). Verify the look with screenshots. Tests run in 3 tiers via `-- tier=core|features|art|all`. `core` and `features` (split in three shards) run in parallel on every PR; `art` runs on `main` and on asset/shader PRs.
+**Test policy:** lock simulation, saves, and player progression; never iterating art (no pixel/RGB/shader-string/vertex-normal assertions). Verify the look with screenshots. Tests run in 3 tiers via `-- tier=core|features|art|all`. `core` (two shards) and `features` (six shards) run in parallel on every PR; `art` runs on `main` and on asset/shader PRs.
 
 ## Start a session
 
@@ -39,7 +39,7 @@ The repository is public, so free GitHub Actions (`ubuntu-latest`) does the para
 - **`repo-hygiene.yml`**: Conventional Commit PR titles, no committed `tmp_*.png*` / `__pycache__/` / `*.pyc`, `tools/*.ps1` parse and analyzer checks, and a warning for open issues without routing labels.
 - **`changelog.yml`** keeps one rolling `chore/changelog` PR with `## Unreleased`; **`release.yml`** (`release-please`) stays manual until a playable MVP.
 
-Never run the full suite or a whole tier locally: CI runs both on every push. Use `powershell -NoProfile -File tools/local-compute.ps1` only for the affected test areas, captures, playtests, #283 hardware FPS, or to reproduce a CI failure. It routes jobs into lanes within a dynamic 80% CPU/RAM cap: **`fast`** (1 slot: Blender exports and standalone `--import`), **`general`** (2 slots: tests and screenshots), **`soak`** (1 low-priority slot: `playtest_sim mode=spire`), and **`exclusive`** (`-Exclusive` or `perf_report.tscn`: drains every lane for clean FPS numbers). Output streams to `%LOCALAPPDATA%\planet-colony-survivor\logs\`.
+Never run the full suite or a whole tier locally: CI runs both on every push. Use `powershell -NoProfile -File tools/local-compute.ps1` only for the affected test areas, captures, playtests, #283 hardware FPS, or to reproduce a CI failure. It routes jobs into lanes that share 80% of the CPU threads, with an 80% RAM cap: **`fast`** (1 slot: Blender exports and standalone `--import`), **`general`** (2 slots: tests and screenshots), **`soak`** (1 low-priority slot: `playtest_sim mode=spire`), and **`exclusive`** (`-Exclusive` or `perf_report.tscn`: drains every lane for clean FPS numbers). A worktree without `.godot/` starts from the import cache of the most recently imported worktree, so only changed assets are imported. `-ImportFirst` does nothing when only Markdown changed since the last import. Output streams to `%LOCALAPPDATA%\planet-colony-survivor\logs\`.
 
 ```powershell
 powershell -NoProfile -File tools/local-compute.ps1 -Status -Tail 20
@@ -49,7 +49,7 @@ powershell -NoProfile -File tools/local-compute.ps1 -Label "#N capture" -ImportF
 powershell -NoProfile -File tools/local-compute.ps1 -Label "#283 perf" -Exclusive -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/perf_report.tscn -- seed=42"
 ```
 
-`-ImportFirst` runs `--import` and your test or capture under one slot instead of queueing twice. Import after creating a worktree or switching/merging branches so Godot registers new `class_name` scripts. Run only the affected test areas with `-- area=<name>[,<name>]` (`smoke` always runs); areas are `tests/{core,features,art}/test_<name>.gd`, listed in `tests/test_runner.gd`, with shared helpers in `tests/test_base.gd`. The wrapper stops each step after 30 minutes; raise `-MaxMinutes` only for a longer render or sim. Menu capture uses `tests/menu_screenshot.tscn` with `scene=menu|settings|multi|characters`. Use the screenshot script's args for region, dusk, movement, or a demo base, and capture everything a ticket needs in one launch per scene.
+`-ImportFirst` runs `--import` and your test or capture under one slot instead of queueing twice. Import after creating a worktree or switching/merging branches so Godot registers new `class_name` scripts. Run only the affected test areas with `-- area=<name>[,<name>]` (`smoke` always runs); areas are `tests/{core,features,art}/test_<name>.gd`, listed in `tests/test_runner.gd`, with shared helpers in `tests/test_base.gd`. While working on one test, `-- test=<name>[,<name>]` runs only those `_test_<name>` functions. The wrapper stops each step after 30 minutes; raise `-MaxMinutes` only for a longer render or sim. Menu capture uses `tests/menu_screenshot.tscn` with `scene=menu|settings|multi|characters`. Use the screenshot script's args for region, dusk, movement, or a demo base, and capture everything a ticket needs in one launch per scene.
 
 ## Pull request images
 
@@ -70,6 +70,7 @@ If the ticket names no level, use `logic` for invisible changes and `visual` for
 - **Only these block:** a code bug shown by a failing test, command output or an exact code path; an unmet acceptance bullet; required evidence that is missing or misleading; a merge conflict. Wording, typos, PR text and capture commits that don't mislead are listed as notes under an approval, and the coordinator fixes them.
 - A branch that is only behind `main` is fine. Merge `main` in only to resolve a conflict or when the PR needs a change from it.
 - The reviewer posts one comment whose **first line** is either `APPROVED @ <full or short head sha>` or `CHANGES NEEDED`, with reasons below it. The approval turns the required `review-approved` check green. Only merges from `main` may follow the approved commit; any other new commit needs a new review.
+- Save-format, co-op networking and release-pipeline PRs need a [second approval](docs/coordinator.md#review-dispatch): the first reviewer leaves auto-merge off.
 - Every PR has squash auto-merge on (`gh pr merge --squash --auto --delete-branch`), so it merges once `conventional-pr`, `tests (core)`, `tests (features)` and `review-approved` are green. After merge, remove `status:review` and the ticket worktree.
 - If evidence or checks cannot be verified, the PR stays open. Approval does not replace the owner's mockup gate.
 

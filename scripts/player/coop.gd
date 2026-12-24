@@ -1,22 +1,27 @@
 class_name Coop
 extends Node
 ## Local co-op on one screen: which input device drives which player, joining (a press on an unused
-## device, or the pause menu), leaving and rejoining, a gamepad that drops out, and pulling back a player
-## the shared camera can no longer fit. Player state stays on each Player; this node only binds devices
-## and keeps the slots of players who left. A player on another machine (see NetSession) takes a slot without a device.
+## gamepad, or the pause menu), leaving and rejoining, a gamepad that drops out, and pulling back a player
+## the shared camera can no longer fit. Nobody joins at this screen unless the run was opened for it (`same_screen`).
+## Player state stays on each Player; this node only binds devices and keeps the slots of players who left. A player on
+## another machine (see NetSession) takes a slot without a device.
 
 signal joined(p: Player)
 signal left(index: int)
 
-const MAX_PLAYERS := 2  # one shared screen; split screen is #521
-const SPAWN_CELLS := 3.0  # a joining player appears within this many cells of player 1
+const MAX_PLAYERS := 4  # in one run; more than LOCAL_PLAYERS only online
+const LOCAL_PLAYERS := 2  # on one shared screen; split screen is #521
+const SPAWN_CELLS := 3.0  # a joining player appears within this many cells of player 1, a new one online of the pod
 const LEAVE_HOLD := 1.5  # seconds the leave button (cancel key or pad Back) is held to leave
 const TOAST_SECONDS := 4.0
+const ASIDE_TOAST_SECONDS := 8.0  # long enough to read where to find a player who was set aside
 const NUDGE_RATE := 10.0  # 1/s: a player past the camera's reach is pulled back over about 0.1 s
 const STORE_ID := "crate"  # where a leaving player's things go first, nearest first; then the crash pod
 const POD_ID := "crash_pod"
 
 var main: Node  # main.gd: world, hud, views, camera, pause_menu, spawn_player
+var same_screen := false  # the run was opened from Multiplayer, Same screen; set by main before `setup`
+var aside_note := ""  # says where player 2 of this run's save is, "" when nobody was set aside
 var overlay: CoopOverlay
 var devices := {}  # player index -> Array[String] of InputSetup device ids, for players in the run or choosing
 var pads: Array[int] = []  # connected gamepads, as far as this node has heard
@@ -32,7 +37,7 @@ var _leave_held := {}  # player index -> seconds the leave button has been held
 var _paused_for_pad := false  # the pause menu was opened because a gamepad dropped out
 
 
-## Wires the run in: player 1 keeps the WASD half (and gamepad 0 when one is connected now); players
+## Wires the run in: player 1 keeps the WASD half (and a gamepad, see `_starting_pad`); players
 ## loaded from a save get the next free gamepad, else the arrow keys.
 func setup(m: Node) -> void:
 	main = m
@@ -101,8 +106,14 @@ func free_device() -> String:
 	return InputSetup.KEYS_RIGHT if owner_of(InputSetup.KEYS_RIGHT) == 0 else ""
 
 
+## The free slot someone at this screen can take, 0 when the screen is full or the run is not a same-screen one.
+func local_index() -> int:
+	var index := free_index()
+	return index if same_screen and index <= LOCAL_PLAYERS else 0
+
+
 func can_join() -> bool:
-	return free_index() != 0 and free_device() != ""
+	return local_index() != 0 and free_device() != ""
 
 
 ## Gives a player who entered the run (start, save, test) their devices and a place in the camera's frame.
@@ -111,9 +122,10 @@ func adopt(p: Player) -> void:
 		var wanted: Array[String] = []
 		if p.player_index == 1:
 			wanted.append(InputSetup.KEYS_LEFT)
-			if pads.has(0):
-				wanted.append(InputSetup.pad_device(0))
-		else:
+			var pad := _starting_pad()
+			if pad != "":
+				wanted.append(pad)
+		elif main.is_on_screen(p.player_index):  # another machine's colonist takes no device here
 			var device := free_device()
 			if device != "":
 				wanted.append(device)
@@ -121,13 +133,34 @@ func adopt(p: Player) -> void:
 	_sync_camera()
 
 
+## The gamepad player 1 starts with, "" for none. On a shared screen only gamepad 0: another one is player 2's to join with.
+func _starting_pad() -> String:
+	if pads.has(0):
+		return InputSetup.pad_device(0)
+	return "" if same_screen or pads.is_empty() else InputSetup.pad_device(pads[0])
+
+
+## A run that was not opened for two on this screen: a player 2 its save brought back waits in their slot with all
+## their things, until it is.
+func set_aside_player_2() -> void:
+	var second := player(LOCAL_PLAYERS)
+	if same_screen or main.seat != 0 or second == null:  # with a seat this is a run joined online, whose players are all there
+		return
+	leave(LOCAL_PLAYERS, true)
+	aside_note = "%s is waiting: open this colony from Multiplayer, Same screen to play together" % second.colonist_name
+	main.hud.show_message(aside_note, ASIDE_TOAST_SECONDS)
+
+
 ## Starts a join from `device`: a returning player comes straight back, a new one picks a colonist first.
-func join(device: String) -> void:
-	var index := free_index()
+## `also` is a second device of the same player.
+func join(device: String, also := "") -> void:
+	var index := local_index()
 	if index == 0 or device == "" or owner_of(device) != 0:
 		return
 	hide_toast()
 	var bound: Array[String] = [device]
+	if also != "" and owner_of(also) == 0:
+		bound.append(also)
 	_bind(index, bound)
 	if _left.has(index):
 		_respawn(index, _left, index)
@@ -136,8 +169,19 @@ func join(device: String) -> void:
 	overlay.open_picker(index, device, _first_free_preset(index))
 
 
-## Seats network peer `id` in the next free slot: as the colonist their `install` left with, else as whoever
-## left the slot, else as a colonist nobody wears. Returns the slot, or 0 when the run is full.
+## The pause menu's join. It is the only way in for the arrow keys, so it takes them even with a gamepad free, and
+## that pad with them.
+func join_from_menu() -> void:
+	var pad := free_device()
+	if owner_of(InputSetup.KEYS_RIGHT) != 0:
+		join(pad)
+	else:
+		join(InputSetup.KEYS_RIGHT, "" if pad == InputSetup.KEYS_RIGHT else pad)
+
+
+## Seats network peer `id` in the next free slot: as the colonist their `install` left with, else as a colonist nobody
+## wears. A player who left at this screen keeps their things (`_left`), whoever sits in the slot meanwhile.
+## Returns the slot, or 0 when the run is full.
 func join_remote(id: int, install := "") -> int:
 	var index := free_index()
 	if index == 0:
@@ -148,8 +192,6 @@ func join_remote(id: int, install := "") -> int:
 	_bind(index, none)
 	if _away.has(install):
 		_respawn(index, _away, install)
-	elif _left.has(index):
-		_respawn(index, _left, index)
 	else:
 		_spawn_new(index, _first_free_preset(index))
 	return index
@@ -199,6 +241,32 @@ func leave(index: int, keep_items := false) -> void:
 		_left[index] = p.to_save()
 	else:
 		_away[install] = p.to_save()
+	_remove(p)
+	main.hud.show_message("%s left" % p.colonist_name if keep_items else "%s left (%d items put in storage)" % [p.colonist_name, stored])
+	left.emit(index)
+
+
+## Client: the host's run has a player this side does not, as colonist `preset` called `display_name`.
+func mirror_join(index: int, preset: String, display_name: String) -> Player:
+	GameSession.set_character(index, preset)
+	GameSession.set_character_name(index, display_name)
+	_spawn(index, {})
+	return player(index)
+
+
+## Client: that player is gone from the host's run, which keeps what they had.
+func mirror_leave(index: int) -> void:
+	var p := player(index)
+	if p == null:
+		return
+	_remove(p)
+	main.hud.show_message("%s left" % p.colonist_name)
+	left.emit(index)
+
+
+## Takes `p` out of the run and frees their slot.
+func _remove(p: Player) -> void:
+	var index := p.player_index
 	if p.buddy != null:
 		p.buddy.queue_free()
 	main.hud.remove_player(p)
@@ -212,8 +280,6 @@ func leave(index: int, keep_items := false) -> void:
 	_leave_held.erase(index)
 	_sync_camera()
 	_resume_if_reconnected()
-	main.hud.show_message("%s left" % p.colonist_name if keep_items else "%s left (%d items put in storage)" % [p.colonist_name, stored])
-	left.emit(index)
 
 
 ## The players who left, as JSON-safe data: player index (as text, a JSON key) -> Player.to_save().
@@ -269,8 +335,9 @@ func drop_inventory(p: Player) -> int:
 	return moved
 
 
-## The walkable, empty cell nearest `near` (not `near` itself) within SPAWN_CELLS, or `near` when there is none.
-static func spawn_cell(world: World, near: Vector2i) -> Vector2i:
+## The walkable, empty cell nearest `near` (not `near` itself, nor one in `taken`) within SPAWN_CELLS, or `near`
+## when there is none.
+static func spawn_cell(world: World, near: Vector2i, taken: Array[Vector2i] = []) -> Vector2i:
 	var reach := int(SPAWN_CELLS)
 	var best := near
 	var best_d := INF
@@ -278,7 +345,7 @@ static func spawn_cell(world: World, near: Vector2i) -> Vector2i:
 		for dx in range(-reach, reach + 1):
 			var d := Vector2(dx, dy).length()
 			var c := near + Vector2i(dx, dy)
-			if d == 0.0 or d > SPAWN_CELLS or d >= best_d:
+			if d == 0.0 or d > SPAWN_CELLS or d >= best_d or taken.has(c):
 				continue
 			if world.gen.in_bounds(c) and world.gen.is_walkable(c) and world.building_at(c) == null:
 				best = c
@@ -319,9 +386,11 @@ func _input(event: InputEvent) -> void:
 	if dawn_card != null and dawn_card.is_open():  # any key closes the card, so Enter or A joins nobody
 		return
 	var device := InputSetup.device_of(event)
-	if device == "" or owner_of(device) != 0 or free_index() == 0:
+	if device == "" or owner_of(device) != 0 or local_index() == 0:
 		return
-	if InputSetup.is_join_press(event, device):
+	if device == InputSetup.KEYS_RIGHT:  # joins from the pause menu only, so a stray arrow press adds nobody
+		return
+	if InputSetup.is_join_press(event):
 		get_viewport().set_input_as_handled()
 		join(device)
 	else:
@@ -350,7 +419,7 @@ func _picker_input(event: InputEvent) -> bool:
 
 func _process(delta: float) -> void:
 	_toast_left = maxf(_toast_left - delta, 0.0)
-	if free_index() == 0:
+	if local_index() == 0:
 		hide_toast()
 	for p in players():
 		var index := p.player_index
@@ -381,15 +450,16 @@ func _on_joy_connection_changed(id: int, connected: bool) -> void:
 		if not pads.has(id):
 			pads.append(id)
 		for index: int in waiting.keys():  # the first player waiting for a pad gets this one
-			var kept: Array[String] = []
-			kept.assign(devices.get(index, []))
-			kept.append(pad)
-			_bind(index, kept)
+			_bind_also(index, pad)
 			waiting.erase(index)
 			_resume_if_reconnected()
 			return
-		if owner_of(pad) == 0 and free_index() != 0:
+		if owner_of(pad) != 0:
+			return
+		if local_index() != 0:
 			show_toast(pad)
+		elif not same_screen and not _has_pad(1):
+			_bind_also(1, pad)
 		return
 	pads.erase(id)
 	if toast_device == pad:
@@ -426,6 +496,18 @@ func _resume_if_reconnected() -> void:
 func _bind(index: int, list: Array[String]) -> void:
 	devices[index] = list
 	InputSetup.bind_player(index, list)
+
+
+## Gives player `index` `device` on top of what they hold.
+func _bind_also(index: int, device: String) -> void:
+	var kept: Array[String] = []
+	kept.assign(devices.get(index, []))
+	kept.append(device)
+	_bind(index, kept)
+
+
+func _has_pad(index: int) -> bool:
+	return (devices.get(index, []) as Array).any(func(device: String) -> bool: return device.begins_with(InputSetup.PAD_PREFIX))
 
 
 func _unbind(index: int) -> void:
@@ -482,7 +564,13 @@ func _spawn(index: int, saved: Dictionary) -> void:
 		p.from_save(saved)
 	var host := player(1)
 	if host != null:
-		p.global_position = main.world.center_of(spawn_cell(main.world, main.world.cell_of(host.global_position)))
+		var pod: Building = main.world.find_building(POD_ID) if p.remote and saved.is_empty() else null
+		var near: Vector2i = pod.cell if pod != null else main.world.cell_of(host.global_position)
+		var taken: Array[Vector2i] = []
+		for other in players():
+			if other != p:
+				taken.append(main.world.cell_of(other.global_position))
+		p.global_position = main.world.center_of(spawn_cell(main.world, near, taken))
 	_sync_camera()
 	if main.camera != null:
 		(main.camera as CameraRig).snap_to_target()

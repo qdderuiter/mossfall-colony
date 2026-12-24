@@ -1,12 +1,12 @@
 class_name QuickHotbar
 extends Control
 ## Player 1's quick-build row beside the inventory bar: the last buildings placed, newest first.
-## Click a slot or press Ctrl+1..5 to place that building again. Cards the player can't pay for
+## Click a slot or press 1..5 to place that building again. Cards the player can't pay for
 ## are dimmed. Drawn in code like the rest of the HUD.
 
 const SLOT := 52  # same size as an inventory slot
-const GAP := 6
-const PAD := 10.0  # glass frame round the slots
+const GAP := UiSpace.TIGHT
+const PAD := float(UiSpace.TIGHT)  # glass frame round the slots
 const SHORT_ALPHA := 0.4  # opacity of a building the player can't pay for
 const KEY_FONT := 11
 
@@ -84,7 +84,7 @@ func _draw() -> void:
 		var fade := Color(1, 1, 1, 1.0 if affordable else SHORT_ALPHA)
 		var active := player.build_state == Player.BuildState.PLACING and player.placing_id == id
 		draw_style_box(_box(8, Color(0.11, 0.15, 0.19, 0.92), accent if active else accent * Color(1, 1, 1, 0.55)), r)
-		draw_texture_rect(icons.icon_for(id), ModelIcons.icon_rect(r), false, fade)
+		draw_texture_rect(icons.icon_for(id) if affordable else icons.gray_icon_for(id), ModelIcons.icon_rect(r), false, fade)
 		var key := InputSetup.key_name("hotbar_%d" % (i + 1)).replace("Ctrl+", "^")  # "Ctrl+1" -> "^1", the usual short form
 		var at := r.position + Vector2(4.0, 13.0)
 		draw_string_outline(ThemeDB.fallback_font, at, key, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_FONT, 4, Color(0, 0, 0, 0.8))

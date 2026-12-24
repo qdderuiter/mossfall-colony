@@ -12,6 +12,7 @@ const MAX_MAP_PIN_NAME := 20
 const MAP_PIN_ICONS: Array[String] = ["marker", "ore", "water", "home", "danger", "star"]
 const MONTHS: Array[String] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 const SECONDS_PER_MINUTE := 60
+const PLAYED_SECONDS := 60.0  # a save with less playtime than this counts as never played
 
 ## Folder the slots live in. Tests point this at a scratch folder so they never touch real saves.
 static var dir := DIR
@@ -88,8 +89,8 @@ static func normalize_map_pins(raw: Variant) -> Array[Dictionary]:
 			cy = v.y
 		else:
 			continue
-		cx = clampi(cx, 0, WorldGen.SIZE - 1)
-		cy = clampi(cy, 0, WorldGen.SIZE - 1)
+		cx = clampi(cx, 0, WorldGen.MAX_GRID - 1)
+		cy = clampi(cy, 0, WorldGen.MAX_GRID - 1)
 		var icon := str(d.get("icon", MAP_PIN_ICONS[0]))
 		if not icon in MAP_PIN_ICONS:
 			icon = MAP_PIN_ICONS[0]
@@ -142,6 +143,20 @@ static func newest_slot() -> int:
 
 static func has_any() -> bool:
 	return newest_slot() >= 0
+
+
+## Unpaused seconds spent in the run of `data` (a `read` result). Saves from before playtime was kept count as played.
+static func playtime_of(data: Dictionary) -> float:
+	return float(data.get("playtime", PLAYED_SECONDS))
+
+
+## Is there a save someone really played? A run that was left right after landing is not one.
+static func has_played() -> bool:
+	for slot in range(AUTOSAVE, SLOTS + 1):
+		var data := read(slot)
+		if not data.is_empty() and playtime_of(data) >= PLAYED_SECONDS:
+			return true
+	return false
 
 
 static func delete(slot: int) -> void:

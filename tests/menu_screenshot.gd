@@ -1,7 +1,7 @@
 extends Node
 ## Saves a screenshot of a menu screen. Needs a display (not --headless):
 ##   godot --path . res://tests/menu_screenshot.tscn -- scene=menu out=/tmp/menu.png
-## scene: menu | settings | multi | characters | options | pause | load | loading (the logo, a tip and the planet)
+## scene: menu | tutorial_offer (SINGLE PLAYER without a played save) | settings | multi | same_screen | characters | options | pause | load | loading (the logo, a tip and the planet)
 ## saves=1 writes two fake saves first (scene=load always does), so the menu shows Continue.
 
 func _ready() -> void:
@@ -37,8 +37,13 @@ func _ready() -> void:
 	match which:
 		"settings":
 			screen._on_settings()
+		"tutorial_offer":
+			screen.buttons.single.pressed.emit()
 		"multi":
 			screen._on_multi()
+		"same_screen":
+			screen._on_multi()
+			screen._multiplayer.screen_button.pressed.emit()
 		"characters":
 			screen.cards[1].grab_focus()
 		"menu":

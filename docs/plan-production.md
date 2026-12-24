@@ -21,7 +21,7 @@ You crash-land, mine by hand, then slowly hand the work to machines: a drill or 
 - Items (scripts/core/items.gd): 12 minerals from deposits (regolith from rock, iron_ore, copper_ore, titanium_ore, coal, bauxite, sulfur, gold_ore, uranium_ore, salt, lithium_ore, crystal) plus water, biomass, wood and iron_plate. Regions: red plains (iron, copper, titanium), jungle (coal, bauxite, plants), highlands (crystal, sulfur, gold, uranium), shore (salt, lithium).
 - World (scripts/world/world.gd): `buildings` is a cell -> Building dictionary (every building is 1x1), `placement_error`, `place_building`, `remove_building`, `PowerGrid`. `WorldGen` already has per-ore vein noise (`_veins`) that makes ore provinces.
 - Build mode today (scripts/player/player.gd `_process_build`): B toggles, Q/R cycle `Buildings.ORDER`, Space places at the facing target cell, X demolishes with a full refund. HUD shows one line "BUILD name (n/N) Cost". The 3D ghost is drawn by `build_ghost.gd`. `hud.gd` already has `_mouse_cell` (camera ray to map cell).
-- 3D views: `StopgapViews._on_building_placed` loads `Buildings.DEFS[id].model`. Drones have no 3D view yet. 3D port phases D to H are still open; phase F planned "ghost, picking"; this plan's ghost issue replaces that part of phase F.
+- 3D views: `BuildingView._on_building_placed` loads `Buildings.DEFS[id].model`. Drones have no 3D view yet. 3D port phases D to H are still open; phase F planned "ghost, picking"; this plan's ghost issue replaces that part of phase F.
 - Models: `tools/blender/building_models.py` (Kit with box/cyl, `anim_*`, `lamp_*`, `emit_*` naming, palette HULL/SLATE/STEEL/... with `_lin`) and `export_glb.py` (`BUILDINGS` list, `--asset name`), output `assets/models/buildings/*.glb`. No save system exists.
 
 ## 3. Build menu UX
@@ -44,7 +44,6 @@ You crash-land, mine by hand, then slowly hand the work to machines: a drill or 
 | `place` | String | "land" (or "deposit" when `needs_deposit`) | `land`, `deposit`, `water_edge`, `zone_vein` |
 | `machine` | String | "" | Recipe group the building runs (`smelter`, `refinery`, `fabricator`, `grow_dome`) |
 | `unlock` | Dictionary | {} | `{"item": "glass"}`: unlocked once the colony has seen that item; {} = from the start |
-| `rotatable` | bool | true when size is not square | R allowed in placement |
 | `zone_bonus` | Dictionary | {} | `{"zone": "sunny", "mult": 1.25}` |
 
 New consts: `Buildings.CATEGORIES := ["extraction", "processing", "logistics", "power", "life", "colony"]` with display names; `Buildings.ORDER` is replaced by `Buildings.in_category(cat) -> Array[String]` (menu order = key order in DEFS). Helpers: `size_of(id, rot)`, `footprint(id, anchor, rot) -> Array[Vector2i]`.

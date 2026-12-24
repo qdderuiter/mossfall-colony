@@ -6,7 +6,8 @@ extends RefCounted
 const DEFAULT_PRESET: String = "standard"
 const PRESET_ORDER: Array[String] = ["cozy", "standard", "challenge", "creative"]
 
-const MAP_SIZES: Array[int] = [128, 192, 256]
+const MAP_SIZES: Array[int] = [128, 192, 256, 512]
+const MAP_SIZE_NAMES: Array[String] = ["Smallest", "Small", "Medium", "Large"]  # in MAP_SIZES order
 const DEFAULT_MAP_SIZE: int = 256
 const RESOURCE_RICHNESS_MIN: float = 0.5
 const RESOURCE_RICHNESS_MAX: float = 2.0
@@ -89,7 +90,12 @@ static func preset(id: String) -> Dictionary:
 	return fallback.duplicate(true)
 
 
-## Snaps a requested map size to the nearest allowed size (128, 192, or 256).
+## What players call a map size, e.g. 512 is "Large".
+static func map_size_name(size: int) -> String:
+	return MAP_SIZE_NAMES[MAP_SIZES.find(clamp_map_size(size))]
+
+
+## Snaps a requested map size to the nearest allowed size (see MAP_SIZES).
 static func clamp_map_size(size: int) -> int:
 	var best: int = MAP_SIZES[0]
 	var best_dist: int = absi(size - best)

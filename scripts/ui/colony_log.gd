@@ -6,20 +6,20 @@ extends GlassPanel
 ## Opened from the bulletin board (`Player.board_open`) it lists the daily tasks with claim buttons.
 
 const WIDTH := 400.0
-const MARGIN := 16.0  # distance from the screen edge
+const MARGIN := float(UiSpace.M)  # distance from the screen edge
 const TOP := 88.0  # below the clock, power readout, and toast
-const BOTTOM_GAP := 8.0  # clearance above the bottom-right minimap
+const BOTTOM_GAP := float(UiSpace.S)  # clearance above the bottom-right minimap
 const BOTTOM := Minimap.FRAME_PX + Minimap.MARGIN_PX + BOTTOM_GAP  # keeps the minimap clear
-const PAD := 12
+const PAD := UiSpace.M
 const TITLE_SIZE := 21
 const CHAPTER_SIZE := 13
 const GOAL_SIZE := 15
 const HINT_SIZE := 12
-const ROW_GAP := 3
+const ROW_GAP := UiSpace.S
 const TICK_W := 22.0
 const MEDAL_COLS := 11  # three rows of pins
 const MEDAL_PIN_SIZE := 24.0
-const MEDAL_GAP := 4
+const MEDAL_GAP := UiSpace.S
 const COL_DONE := Color(0.55, 0.95, 0.70)
 const COL_MEDAL_LOCKED := Color(0.32, 0.36, 0.48, 0.55)
 const COL_MEDAL_HIDDEN := Color(0.18, 0.21, 0.30, 0.65)
@@ -65,6 +65,7 @@ func set_tracker(t: GoalTracker) -> void:
 	t.world.daily.changed.connect(func() -> void: _dirty = true)
 	t.world.letters.changed.connect(func() -> void: _dirty = true)
 	t.world.vents.changed.connect(func() -> void: _dirty = true)
+	t.world.trade.changed.connect(func() -> void: _dirty = true)
 
 
 func set_journal_tab(tab: String) -> void:
@@ -82,7 +83,7 @@ func _process(delta: float) -> void:
 		_dirty = true
 	if not visible or tracker == null:
 		return
-	var board := "%s:%d:%s" % [player.board_open, player.board_index, journal_tab]
+	var board := "%s:%d:%s:%s" % [player.board_open, player.board_index, journal_tab, tracker.world.trade.is_visiting()]
 	if board != _shown_board:
 		_shown_board = board
 		_dirty = true
@@ -134,6 +135,7 @@ func _rebuild() -> void:
 	if journal_tab == "vents":
 		_rebuild_vents()
 		return
+	_add_trade_offers()
 	var open := tracker.current_chapter()
 	for chapter in range(1, Goals.chapter_count() + 1):
 		var chapter_name: String = Goals.CHAPTERS[chapter - 1]
@@ -156,9 +158,21 @@ func _rebuild() -> void:
 	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
 
 
+## While the trade ship is down, its offers head the log.
+func _add_trade_offers() -> void:
+	var trade := tracker.world.trade
+	if not trade.is_visiting():
+		return
+	_scroll_box.add_child(MenuTheme.label("TRADE SHIP AT THE PAD", CHAPTER_SIZE, MenuTheme.SUN, 2, 0.3))
+	for offer: Dictionary in trade.offers():
+		var done := "  (traded)" if trade.is_taken(offer.id) else ""
+		var line := "%s → %s%s" % [Trade.amounts_text(offer.give), Trade.reward_text(offer), done]
+		_scroll_box.add_child(_wrapped(line, HINT_SIZE, MenuTheme.TEAL))
+
+
 func _tab_row() -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UiSpace.S)
 	var goals_btn := Button.new()
 	goals_btn.text = "Goals"
 	goals_btn.focus_mode = Control.FOCUS_NONE
@@ -201,10 +215,10 @@ func _rebuild_letters() -> void:
 		var data := Letters.entry(id)
 		var is_new := not letters.is_read(id)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", UiSpace.S)
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 1)
+		col.add_theme_constant_override("separation", UiSpace.TIGHT)
 		var prefix := "[NEW] " if is_new else ""
 		var title := "%sDay %d · %s" % [prefix, int(data.get("day", 1)), str(data.get("subject", "Postcard"))]
 		col.add_child(_wrapped(title, GOAL_SIZE - 1, MenuTheme.SUN if is_new else MenuTheme.TEXT))
@@ -241,14 +255,14 @@ func _task_row(daily: DailyTasks, index: int) -> Control:
 	var task := daily.tasks[index]
 	var done := DailyTasks.is_done(task)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UiSpace.S)
 	var tick := Control.new()
 	tick.custom_minimum_size = Vector2(TICK_W, TICK_W)
 	tick.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	tick.draw.connect(_draw_tick.bind(tick, done))
 	row.add_child(tick)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 1)
+	col.add_theme_constant_override("separation", UiSpace.TIGHT)
 	var title := DailyTasks.text_of(task)
 	if not done:
 		title += "   %d / %d" % [task.progress, task.count]
@@ -278,7 +292,7 @@ func _chapter_line(chapter: int, chapter_name: String, note: String, color: Colo
 	if note != "":
 		text += ":  " + note
 	var l := MenuTheme.label(text.to_upper() if note == "" else text, CHAPTER_SIZE, color, 2, 0.3)
-	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - 12.0
+	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - UiSpace.M
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
@@ -286,14 +300,14 @@ func _chapter_line(chapter: int, chapter_name: String, note: String, color: Colo
 func _goal_row(g: Dictionary) -> Control:
 	var done := tracker.is_done(g.id)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UiSpace.S)
 	var tick := Control.new()
 	tick.custom_minimum_size = Vector2(TICK_W, TICK_W)
 	tick.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	tick.draw.connect(_draw_tick.bind(tick, done))
 	row.add_child(tick)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 1)
+	col.add_theme_constant_override("separation", UiSpace.TIGHT)
 	var count := Goals.count_of(g)
 	var title := InputSetup.with_keys(g.title)
 	if count > 1 and not done:
@@ -310,7 +324,7 @@ func _goal_row(g: Dictionary) -> Control:
 
 func _wrapped(text: String, font_size: int, color: Color) -> Label:
 	var l := MenuTheme.label(text, font_size, color, 1)
-	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - TICK_W - 8.0 - 12.0
+	l.custom_minimum_size.x = WIDTH - PAD * 2.0 - TICK_W - UiSpace.S - UiSpace.M
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 

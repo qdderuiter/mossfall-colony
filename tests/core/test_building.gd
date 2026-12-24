@@ -17,6 +17,8 @@ func run() -> bool:
 	await _test_production(main)
 	print("Machine states")
 	_test_machine_states(main)
+	print("Machine turns")
+	_test_machine_turns(main)
 	print("Zones: bonuses and grow dome")
 	_test_zone_buildings(main)
 	print("Survival: day, power")
@@ -222,7 +224,7 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().process_frame
 	menu.focus = menu.card_ids().find("crate")
 	check(GameClock.speed() == speed_before and GameClock.elapsed > elapsed, "game time keeps running while the panel is open")
-	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome,garden_plot", "the make group lists the machines in progression order")
+	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome,garden_plot,road,depot", "the make group lists the machines in progression order, then the road and depot")
 	world.seen_items.erase("glass")
 	check(menu.is_locked("refinery") and menu._pick("refinery") == "", "a locked building can't be picked from the panel")
 	world.note_item("glass")
@@ -258,6 +260,8 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	await _test_placement(main)
+	await _test_faced_footprint(main)
+	await _test_rotate_preview(main)
 
 
 ## Shore pump, silo and burner generator.
@@ -361,6 +365,104 @@ func _test_new_buildings(main: Node) -> void:
 	Buildings.test_defs.clear()
 
 
+## Without a mouse a multi-cell footprint starts on the faced cell, whichever way the colonist faces.
+func _test_faced_footprint(main: Node) -> void:
+	print("Faced footprint")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var here := world.cell_of(world.center_of(world.gen.spawn_cell + Vector2i(0, 8)))
+	p.global_position = world.center_of(here)
+	for id: String in ["signal_spire", "silo"]:
+		for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			p.facing = dir
+			p.start_placing(id)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var cells := p.ghost_cells()
+			check(cells.has(p.target_cell) and not cells.has(here) and p.ghost_error() != "Step out of the way",
+				"a %s placed facing %s starts on the faced cell, clear of the colonist" % [id, dir])
+	var pod := world.find_building(Coop.POD_ID)
+	p.global_position = world.center_of(pod.cell + Vector2i(0, 4))
+	p.facing = Vector2.DOWN
+	p.start_placing("silo")
+	await get_tree().physics_frame
+	p._input_frame.cursor_cell = pod.cell
+	check(p.pipette_target() == pod, "copy while placing takes the building the mouse aims at, also after walking")
+	p.close_build()
+
+
+## One rotate press turns the preview a quarter turn, for square footprints too, and the building keeps it (#851).
+func _test_rotate_preview(main: Node) -> void:
+	print("Rotate preview")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var ghost: BuildGhost = null
+	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
+		if g.player == p:
+			ghost = g
+	p.inventory = Inventory.new(8)
+	var stuck: Array[String] = []
+	var yaw_of := func(rot: int) -> float: return wrapf(rot * -PI / 2.0, -PI, PI)
+	for id in Buildings.menu_ids():
+		if id in [Buildings.CABLE, Roads.ID] or Buildings.upgrade_from(id) != "" or not Buildings.def(id).has("model"):
+			continue
+		p.start_placing(id)
+		var turns_ok := true
+		for press in range(1, 5):
+			await _press_rotate()
+			turns_ok = turns_ok and p.placing_rot == press % 4 and is_equal_approx(wrapf(ghost._model.rotation.y, -PI, PI), yaw_of.call(press % 4))
+		if not turns_ok:
+			stuck.append(id)
+	check(stuck.is_empty(), "each press of rotate turns the preview 90 degrees, four return it (stuck: %s)" % [stuck])
+
+	p.inventory.add("wood", 4)
+	var free := _find_anchor(world, "bench", 0, world.gen.spawn_cell + Vector2i(0, 16), func(fp: Array[Vector2i]) -> bool:
+		return world.placement_error("bench", fp[0]) == "" and world.gen.is_walkable(fp[0] + Vector2i(0, -1)))
+	p.global_position = world.center_of(free + Vector2i(0, -1))
+	p.facing = Vector2.DOWN
+	p.start_placing("smelter")
+	await _press_rotate()
+	var smelter_rot := p.placing_rot
+	p.start_placing("bench")
+	await _press_rotate()
+	Input.action_press("p1_use")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_use")
+	var placed := world.building_at(free)
+	var placed_yaw: float = main.views.buildings._buildings[placed].rotation.y if placed != null else 0.0
+	var preview_yaw: float = ghost._model.rotation.y
+	world.restore(JSON.parse_string(JSON.stringify(world.snapshot())))
+	var loaded := world.building_at(free)
+	check(smelter_rot == 1 and placed != null and is_equal_approx(placed_yaw, preview_yaw) and loaded != null and loaded.rot == 1
+			and is_equal_approx(main.views.buildings._buildings[loaded].rotation.y, preview_yaw), "the placed building faces like the preview, also after save and load")
+	world.remove_building(free)
+
+	var block := _find_block(world, world.gen.spawn_cell + Vector2i(0, 20), 3, 4)
+	p.global_position = world.center_of(block + Vector2i(1, -1))
+	p.start_placing("burner_gen")
+	await _press_rotate()
+	var cells := p.ghost_cells()
+	var crate := world.place_building("crate", cells[1])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var shown: Array = ghost._cells.map(func(m: MeshInstance3D) -> Vector2i: return world.cell_of(Vector2(m.global_position.x, m.global_position.z) / Space.PX_TO_M))
+	var colours: Array = ghost._cells.map(func(m: MeshInstance3D) -> Color: return (m.material_override as StandardMaterial3D).albedo_color)
+	check(cells[1] - cells[0] == Vector2i(0, 1) and shown == Array(cells) and colours == [BuildGhost.WAITING_CELL, BuildGhost.BLOCKED_CELL],
+		"a turned 2x1 shows turned footprint cells and their validity colours (%s %s)" % [shown, colours])
+	world.remove_building(crate.cell)
+	p.close_build()
+
+
+func _press_rotate() -> void:
+	Input.action_press("p1_rotate")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_rotate")
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
 ## Placing with the ghost: validity, mouse fallback, rotation, keeping the tool, Esc and placing while paused.
 func _test_placement(main: Node) -> void:
 	print("Placement ghost")
@@ -392,20 +494,17 @@ func _test_placement(main: Node) -> void:
 	check(p.pick_cursor(here + Vector2i(3, 2)) == here + Vector2i(3, 2), "a mouse cell in range is used")
 	# Water is invalid.
 	var wet := Vector2i(-1, -1)
-	for y in range(0, WorldGen.SIZE, 2):
-		for x in range(0, WorldGen.SIZE, 2):
+	for y in range(0, WorldGen.BASE_GRID, 2):
+		for x in range(0, WorldGen.BASE_GRID, 2):
 			if wet.x < 0 and world.gen.is_water(Vector2i(x, y)):
 				wet = Vector2i(x, y)
 	check(p.pick_cursor(wet) == p.target_cell, "the water cell is out of range from here")
 	p.cursor_cell = wet
 	check(not p.ghost_valid() and p.ghost_error() == "Can't build on water", "the ghost on water is invalid")
-	# Rotation: a 2x1 turns, a 1x1 does not.
+	# Rotation: a 2x1 turns its footprint.
 	p.start_placing("_g2x1")
 	p.rotate_placing()
 	check(p.placing_rot == 1 and Buildings.size_of("_g2x1", p.placing_rot) == Vector2i(1, 2), "R turns a 2x1 building")
-	p.start_placing("crate")
-	p.rotate_placing()
-	check(p.placing_rot == 0, "R does not turn a 1x1 building")
 	# The cursor sits in the middle of a 3x3 footprint and at the top-left of a 2x2.
 	Buildings.test_defs["_g3x3"] = {"name": "g", "cost": {}, "size": Vector2i(3, 3), "script": crate_def.script, "model": "", "color": Color.WHITE}
 	p.start_placing("_g3x3")
@@ -537,20 +636,20 @@ func _test_3d_shell(main: Node) -> void:
 	check(Space.to_2d(v).is_equal_approx(Vector2(128.0, 64.0)), "Space round-trips 2D positions")
 	check(not main.get_node("Logic").visible and main.get_node("Logic/Objects") == main.objects, "game logic lives in the hidden Logic layer")
 	var tv: TerrainView = world.terrain_view
-	var per_side := WorldGen.SIZE / TerrainView.CHUNK_CELLS
+	var per_side := WorldGen.BASE_GRID / TerrainView.CHUNK_CELLS
 	check(tv.get_parent() == main.get_node("Terrain") and tv.chunks.size() == per_side * per_side, "terrain is %dx%d chunk meshes" % [per_side, per_side])
 	var lo := INF
 	var hi := -INF
-	for cy in range(0, WorldGen.SIZE, 4):
-		for cx in range(0, WorldGen.SIZE, 4):
+	for cy in range(0, WorldGen.BASE_GRID, 4):
+		for cx in range(0, WorldGen.BASE_GRID, 4):
 			var h := tv.height_at(Vector2(cx + 0.5, cy + 0.5))
 			lo = minf(lo, h)
 			hi = maxf(hi, h)
 	check(hi - lo > 0.8 and lo >= TerrainView.HEIGHT_MIN_M and hi <= TerrainView.HEIGHT_MAX_M, "terrain relief is %.2f m and fits the chunk bounds" % (hi - lo))
 	var wet := Vector2i(-1, -1)
 	var dry := Vector2i(-1, -1)
-	for y in range(0, WorldGen.SIZE, 3):
-		for x in range(0, WorldGen.SIZE, 3):
+	for y in range(0, WorldGen.BASE_GRID, 3):
+		for x in range(0, WorldGen.BASE_GRID, 3):
 			var c := Vector2i(x, y)
 			if wet.x < 0 and world.gen.region_at(c) == WorldGen.Region.LAKE:
 				wet = c
@@ -578,8 +677,8 @@ func _test_3d_shell(main: Node) -> void:
 	check(main.light.sun.light_energy < 0.05 and main.light.env.ambient_light_energy < 0.6, "night dims the sun and the ambient light")
 	main.light.set_daylight(1.0)
 	var any_cell := world.gen.deposits.keys()[0] as Vector2i
-	check(main.views.has_prop(any_cell), "every deposit has a stop-gap prop")
-	check(main.views.get_node("Colonist1") != null and main.views.batch_count() > 0 and main.views.has_prop(any_cell), "colonist and buildings have stop-gap models")
+	check(main.views.props.has_prop(any_cell), "every deposit has a stop-gap prop")
+	check(main.views.get_node("Colonist1") != null and main.views.props.batch_count() > 0 and main.views.props.has_prop(any_cell), "colonist and buildings have stop-gap models")
 	_test_rock_clumps(main)
 
 
@@ -588,7 +687,7 @@ func _test_rock_clumps(main: Node) -> void:
 	print("Rock grass clumps")
 	var world: World = main.world
 	var views: StopgapViews = main.views
-	var clumps: Dictionary = views._clumps
+	var clumps: Dictionary = views.props._clumps
 	check(clumps.size() > 0, "seed 42 has grass clumps (%d)" % clumps.size())
 	var all_rocks := true
 	for c: Vector2i in clumps:
@@ -600,7 +699,7 @@ func _test_rock_clumps(main: Node) -> void:
 		if world.gen.deposits[c].type == "rock" and world.gen.region_at(c) == WorldGen.Region.RED_PLAINS:
 			rocks += 1
 	check(rocks == clumps.size(), "every plains rock has exactly one clump (%d of %d)" % [clumps.size(), rocks])
-	var other := StopgapViews.new()
+	var other := PropView.new()
 	main.add_child(other)
 	other.setup(world, world.terrain_view)
 	var same: bool = other._clumps.size() == clumps.size()
@@ -630,7 +729,7 @@ func _test_rock_clumps(main: Node) -> void:
 
 ## Clump instances drawn by the batches (a freed batch that is still queued does not count).
 func _live_clump_nodes(views: StopgapViews) -> int:
-	return views.batched_count(true)
+	return views.props.batched_count(true)
 
 
 ## A free land cell inside a zone of `type` (no deposit, no building), or (-1, -1).
@@ -916,6 +1015,35 @@ func _test_machine_states(main: Node) -> void:
 	world.power.ratio = prev_ratio
 	world.power.rebuild(world.buildings.values())
 	world.remove_building(cell)
+
+
+## #525: a machine works in one of every four frames, and makes as much as when it worked in all of them.
+func _test_machine_turns(main: Node) -> void:
+	var world: World = main.world
+	var near: Vector2i = world.gen.spawn_cell + Vector2i(0, 14)
+	var machines: Array[Machine] = []
+	for i in Machine.TURN_FRAMES:
+		machines.append(world.place_building("smelter", _spot_near(world, "smelter", near)) as Machine)
+		machines[i].inputs["iron_ore"] = 5
+	world.power.ratio = 1.0
+	const FRAME := 1.0 / 60.0
+	for i in Machine.TURN_FRAMES:
+		var worked := 0
+		for m in machines:
+			var before := m.progress
+			m._process(FRAME)
+			worked += 1 if m.progress > before else 0
+		check(worked == 1, "frame %d: one of the %d machines works" % [i + 1, machines.size()])
+	var sm := machines[0]
+	for i in 240 - Machine.TURN_FRAMES:  # 4 seconds in all, and a plate takes 3
+		sm._process(FRAME)
+	check(sm.storage.count("iron_plate") == 1 and absf(sm.progress - 1.0) <= Machine.TURN_FRAMES * FRAME,
+		"4 seconds of frames make one plate and a third of the next (%.2f s)" % sm.progress)
+	var slow_before := sm.progress
+	sm._process(Machine.WAIT_MAX)
+	check(sm.progress >= slow_before + Machine.WAIT_MAX, "a slow frame does not wait for the machine's turn")
+	for m in machines:
+		world.remove_building(m.cell)
 
 
 func _test_logistics(main: Node) -> void:

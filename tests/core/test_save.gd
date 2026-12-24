@@ -29,6 +29,7 @@ func _test_save() -> void:
 		if z.type == "vein" and z.ore == "iron":
 			vein_centre = z.centre
 			break
+	world.note_item(Buildings.SIGNAL_SENT)  # the trade pad waits for the spire's signal
 	var placed := {}
 	for id: String in Buildings.DEFS:
 		if id == Roads.ID:
@@ -94,7 +95,7 @@ func _test_save() -> void:
 	var bg := world.find_building("burner_gen") as BurnerGen
 	check(bg.fuel_count() == 4 and bg._left > 0.0, "the burner keeps its fuel and the burning unit")
 	check((world.find_building("signal_spire") as SignalSpire).delivered.get("frame") == 7 and is_equal_approx((world.find_building("signal_spire") as SignalSpire).charge, 12.5), "the spire keeps its parts and charge")
-	check(world.seen_items.size() == Items.ITEMS.size() and is_equal_approx(world.power.stored, 42.0), "unlocks and stored power come back")
+	check(world.seen_items.size() == Items.ITEMS.size() + 1 and is_equal_approx(world.power.stored, 42.0), "unlocks and stored power come back")
 	var drill2 := world.find_building("drill") as Drill
 	check(world.deposit_at(drill2.cell).is_empty() and drill2.storage.count(drill2.item_id()) == 6, "the drill is back on its deposit with its ore")
 	check(world.colony.settlers.size() == 1 and world.colony.settlers[0].settler_name == settler.settler_name and world.colony.settlers[0].hungry \

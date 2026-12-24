@@ -38,8 +38,8 @@ func _test_map_texture_async() -> void:
 	var total_ms := float(Time.get_ticks_usec() - t_start) / 1000.0
 
 	check(minimap.is_ready() and got_signal[0], "map_ready fires once the texture is ready")
-	check(minimap.texture != null and minimap.texture.get_width() == WorldGen.SIZE and minimap.texture.get_height() == WorldGen.SIZE,
-		"map texture matches WorldGen.SIZE (%dx%d)" % [WorldGen.SIZE, WorldGen.SIZE])
+	check(minimap.texture != null and minimap.texture.get_width() == WorldGen.BASE_GRID and minimap.texture.get_height() == WorldGen.BASE_GRID,
+		"map texture matches WorldGen.BASE_GRID (%dx%d)" % [WorldGen.BASE_GRID, WorldGen.BASE_GRID])
 	check(total_ms < 1000.0, "map texture built in under 1 s (total %.2f ms, build %.2f ms)" % [total_ms, minimap.build_ms])
 	check(max_frame_ms <= 33.0, "no frame over 33 ms while building (max %.2f ms)" % max_frame_ms)
 
@@ -50,7 +50,7 @@ func _test_map_texture_async() -> void:
 	var corner_got := img.get_pixel(0, 0)
 	check(corner_got.is_equal_approx(corner_want), "corner pixel matches WorldGen region colour")
 	var sc := gen.spawn_cell
-	var spawn_reg: int = gen.regions[sc.y * WorldGen.SIZE + sc.x]
+	var spawn_reg: int = gen.regions[sc.y * WorldGen.BASE_GRID + sc.x]
 	var spawn_want: Color = Minimap.REGION_COLORS.get(spawn_reg, Minimap.FALLBACK_COLOR)
 	var spawn_got := img.get_pixel(sc.x, sc.y)
 	check(spawn_got.is_equal_approx(spawn_want), "spawn pixel matches WorldGen region colour")
@@ -109,8 +109,32 @@ func _test_corner_minimap() -> void:
 	var delta_ms := on_ms - off_ms
 	check(delta_ms <= 0.5, "minimap frame cost delta <= 0.5 ms (on %.3f ms, off %.3f ms, delta %.3f ms)" % [on_ms, off_ms, delta_ms])
 
+	await _test_minimap_base(world, mm)
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Terrain and building dots are drawn again only after a building was placed or removed (#525).
+func _test_minimap_base(world: World, mm: Minimap) -> void:
+	var draws: Array[int] = [0]
+	mm._base.draw.connect(func() -> void: draws[0] += 1)
+	var redraw := func() -> int:
+		draws[0] = 0
+		for _i in 3:
+			mm.queue_redraw()
+			await get_tree().process_frame
+		return draws[0]
+	await redraw.call()
+	check(await redraw.call() == 0, "a base nobody builds on is not drawn again")
+	var crate := world.place_building("crate", _open_block(world, Vector2i(1, 1), 2))
+	check(await redraw.call() == 1 and crate in mm._storages, "a placed crate is drawn once and can wear a badge")
+	mm.visible = false
+	world.remove_building(crate.cell)
+	for _i in 3:
+		await get_tree().process_frame
+	mm.visible = true
+	check(await redraw.call() >= 1 and mm._storages.all(func(b: Variant) -> bool: return is_instance_valid(b)),
+		"a crate removed while the minimap is hidden is gone when it shows again")
 
 
 ## Full world map (#372): M opens/toggles, zoom clamped 1x..4x, pan clamped, Esc closes before PauseMenu.

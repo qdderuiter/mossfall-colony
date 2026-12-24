@@ -197,7 +197,7 @@ func _mine_out(world: World, type: String) -> void:
 
 
 func _plantable(world: World) -> Vector2i:
-	for r in range(2, WorldGen.SIZE):
+	for r in range(2, WorldGen.BASE_GRID):
 		for dx in range(-r, r + 1):
 			var cell := world.gen.spawn_cell + Vector2i(dx, r)
 			if world.forestry.can_plant(cell):

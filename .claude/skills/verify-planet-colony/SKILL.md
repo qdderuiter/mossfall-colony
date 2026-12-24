@@ -1,11 +1,11 @@
 ---
 name: verify-planet-colony
-description: Drive the real Planet Colony Survivor game (Godot 4.8, 3D view over a hidden 2D Logic layer) to prove a change works. Use after changing gameplay, HUD, machines, world or art, to run the headless test areas and to capture the running game with real input (mining, walking, building ghosts, demo bases) as PNG evidence.
+description: Drive the real Mossfall Colony game (Godot 4.8, 3D view over a hidden 2D Logic layer) to prove a change works. Use after changing gameplay, HUD, machines, world or art, to run the headless test areas and to capture the running game with real input (mining, walking, building ghosts, demo bases) as PNG evidence.
 ---
 
-# Verify Planet Colony Survivor
+# Verify Mossfall Colony
 
-The game is a desktop Godot app. A user touches the main menu, then a top-down 3D view with keyboard input (WASD move, Space/E use, B build, F load, C fish). Two harnesses already exist in the repo and this skill wraps them:
+The game is a desktop Godot app. A user touches the main menu, then a top-down 3D view with keyboard input (WASD move, Space/E use, B build, F load, C copy). Two harnesses already exist in the repo and this skill wraps them:
 
 - `tests/test_runner.tscn`: headless logic checks, `ok` lines per check, ends with `ALL PASSED`.
 - `tests/screenshot.tscn`: boots the real `scenes/main.tscn`, presses the real `p1_*` input actions, then writes a PNG. The `key=value` args are listed in the header of `tests/screenshot.gd`.
@@ -21,7 +21,7 @@ powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd 
 powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd tests -Areas minimap,hud
 ```
 
-- Every call runs `--import` first (needed so new `class_name` scripts and assets register). It takes about a minute on a fresh worktree and reuses `.godot/` after that.
+- Every call runs `--import` first (needed so new `class_name` scripts and assets register), unless only Markdown changed since the last one. A worktree without `.godot/` first gets the cache of the most recently imported worktree (`tools/seed-godot-cache.ps1`), so only changed assets are imported.
 - `-ShotArgs` is one quoted, space-separated string of `key=value` pairs. A comma list or a PowerShell array silently becomes one bad argument and the capture shows the default scene.
 - Ready = the script printed `RESULT: PASS`. A `shot` opens a real window for a few seconds (headless Godot writes no pixels).
 - Exit code 0 pass, 1 fail, 75 no compute slot in time (nothing ran: retry, do not call it a failure).
@@ -37,12 +37,13 @@ Read-only. Shows the Godot exe and version (must be 4.8), the repo commit and di
 
 ## Drive
 
-Pick the feature file in [features/README.md](features/README.md), copy its `-ShotArgs`, run it. The harness pre-places the player (for example `mine=right` stands the player left of the nearest deposit, facing it, then holds `p1_use`), so the real mining code runs. Stable handles are the screenshot arg names and the `p1_*` input actions in `scripts/core/input_setup.gd` (`up down left right use build next prev demolish rotate cancel undo load quick_stack fish slow scan`).
+Pick the feature file in [features/README.md](features/README.md), copy its `-ShotArgs`, run it. The harness pre-places the player (for example `mine=right` stands the player left of the nearest deposit, facing it, then holds `p1_use`), so the real mining code runs. Stable handles are the screenshot arg names and the `p1_*` input actions in `scripts/core/input_setup.gd` (`up down left right use build next prev demolish rotate cancel undo load quick_stack fish slow scan copy`).
 
 Rules:
 - Use the arg that exercises the real code path (`mine=`, `walk=`; `ghost=`, `fish=1` and `demo=1` only stage the state, so prove their input with the test area). Do not set state through test-only args when a real-input arg exists.
 - `seed=42` for comparison shots. `frames=N` is the number of frames the harness waits; 60 fps, so mining a deposit needs about 240.
 - For logic changes also run the matching test area: `-Cmd tests -Areas <area>`; areas are `tests/{core,features,art}/test_<area>.gd`. Smoke always runs.
+- While writing a test, `-Cmd tests -Tests <name>` runs only `_test_<name>`, without smoke. Run the area before reporting done.
 - Open the PNG and describe what you see. A PASS only means the PNG exists and no `SCRIPT ERROR` was logged.
 
 ## Evidence
@@ -66,4 +67,4 @@ Two instances can run side by side only through the wrapper's two `general` slot
 
 ## Helpers
 
-`verify.ps1`, invocation shown above: `-Cmd doctor|tests|shot`, `-Areas`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).
+`verify.ps1`, invocation shown above: `-Cmd doctor|tests|shot`, `-Areas`, `-Tests`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).

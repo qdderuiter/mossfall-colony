@@ -177,8 +177,8 @@ func _first_step(trail: Dictionary) -> int:
 func _nearest_blocking(world: World, is_solid: Callable) -> Vector2i:
 	var near := world.find_building("crash_pod").cell
 	var best := Player.NO_CELL
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var c := Vector2i(x, y)
 			if is_solid.call(c) and world.colony.is_open(c + Vector2i.LEFT) and world.colony.is_open(c + Vector2i.LEFT * 2) \
 					and (best == Player.NO_CELL or c.distance_squared_to(near) < best.distance_squared_to(near)):

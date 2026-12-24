@@ -134,7 +134,7 @@ static func seat_anchor(building_id: String) -> Dictionary:
 
 
 ## World-space seat placement for `building_id` centred at `center_3d` (m) with quarter-turn `rot`.
-## Matches StopgapViews' building yaw (`rot * -PI / 2.0`), so all 4 rotations and multi-cell footprints stay aligned.
+## Matches BuildingView's yaw (`rot * -PI / 2.0`), so all 4 rotations and multi-cell footprints stay aligned.
 static func seat_world_transform(building_id: String, center_3d: Vector3, rot: int, ground_height := 0.0) -> Dictionary:
 	var anchor := seat_anchor(building_id)
 	if anchor.is_empty():

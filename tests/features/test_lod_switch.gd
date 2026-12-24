@@ -50,24 +50,24 @@ func _test_runtime() -> void:
 	if rock == Vector2i(-1, -1) or plant == Vector2i(-1, -1):
 		main.queue_free()
 		return
-	var batched := views.batched_count()
+	var batched := views.props.batched_count()
 	views.set_view(TINY_PX_PER_M, Vector3.FORWARD)
-	check(views.is_far_prop(rock) and views.is_far_prop(plant) and views.far_mesh_count() > 0, "zoomed far out, rocks and plants use far meshes")
-	check(views.batched_count() == batched, "switching tiers keeps every instance")
-	var rock_k: float = views._models[rock].k
+	check(views.props.is_far_prop(rock) and views.props.is_far_prop(plant) and views.props.far_mesh_count() > 0, "zoomed far out, rocks and plants use far meshes")
+	check(views.props.batched_count() == batched, "switching tiers keeps every instance")
+	var rock_k: float = views.props._models[rock].k
 	var mid_ppm := lerpf(66.0, 80.0, GAP_FRACTION) / rock_k
 	views.set_view(mid_ppm, Vector3.FORWARD)
-	check(views.is_far_prop(rock), "inside the gap a far rock stays far")
+	check(views.props.is_far_prop(rock), "inside the gap a far rock stays far")
 	views.set_view(BIG_PX_PER_M, Vector3.FORWARD)
-	check(not views.is_far_prop(rock) and views.far_mesh_count() == 0, "zoomed in, near meshes return and unused far meshes unload")
+	check(not views.props.is_far_prop(rock) and views.props.far_mesh_count() == 0, "zoomed in, near meshes return and unused far meshes unload")
 	views.set_view(mid_ppm, Vector3.FORWARD)
-	check(not views.is_far_prop(rock), "inside the gap a near rock stays near")
+	check(not views.props.is_far_prop(rock), "inside the gap a near rock stays near")
 	var rock_enter: float = LodRule.GROUPS.rock[LodRule.ENTER_PX]
 	var rock_restore: float = LodRule.GROUPS.rock[LodRule.RESTORE_PX]
 	views.set_view((rock_enter - PROBE_MARGIN_PX) / rock_k, Vector3.FORWARD)
-	check(views.is_far_prop(rock), "a rock just under its enter height goes far")
+	check(views.props.is_far_prop(rock), "a rock just under its enter height goes far")
 	views.set_view((rock_restore + PROBE_MARGIN_PX) / rock_k, Vector3.FORWARD)
-	check(not views.is_far_prop(rock), "a rock just over its restore height is near again")
+	check(not views.props.is_far_prop(rock), "a rock just over its restore height is near again")
 	await _test_machine(main)
 	await _test_paused(main, rock)
 	main.queue_free()
@@ -75,7 +75,7 @@ func _test_runtime() -> void:
 
 func _model_cell(world: World, views: StopgapViews, type: String) -> Vector2i:
 	for cell: Vector2i in world.gen.deposits:
-		if world.gen.deposits[cell].type == type and views.has_model_prop(cell) and views._models[cell].far_path != "":
+		if world.gen.deposits[cell].type == type and views.props.has_model_prop(cell) and views.props._models[cell].far_path != "":
 			return cell
 	return Vector2i(-1, -1)
 
@@ -91,28 +91,28 @@ func _test_machine(main: Node) -> void:
 		return
 	var b := world.place_building("refinery", spot)
 	views.set_view(BIG_PX_PER_M, Vector3.FORWARD)
-	var near_model: Node3D = views._buildings[b]
+	var near_model: Node3D = views.buildings._buildings[b]
 	var lamps := _names(near_model.find_children("lamp_*", "Node3D", true, false))
-	var glows := _entry_names(views._glows.get(b, []))
-	var spinners := _entry_names(views._spinners.get(b, []))
-	var steam_state: Array = views._steams.get(b, [])
+	var glows := _entry_names(views.buildings._glows.get(b, []))
+	var spinners := _entry_names(views.buildings._spinners.get(b, []))
+	var steam_state: Array = views.buildings._steams.get(b, [])
 	check(not glows.is_empty() and not spinners.is_empty() and not lamps.is_empty(), "the near refinery has glows, spinners and lamps to carry")
-	check(not views.is_far_building(b), "a machine close up uses its near model")
+	check(not views.buildings.is_far_building(b), "a machine close up uses its near model")
 	views.set_view(TINY_PX_PER_M, Vector3.FORWARD)
-	var far_model: Node3D = views._buildings[b]
-	check(views.is_far_building(b) and far_model != near_model and far_model.name == near_model.name, "a distant machine swaps to the far model")
+	var far_model: Node3D = views.buildings._buildings[b]
+	check(views.buildings.is_far_building(b) and far_model != near_model and far_model.name == near_model.name, "a distant machine swaps to the far model")
 	check(_names(far_model.find_children("lamp_*", "Node3D", true, false)) == lamps, "the far model has the same lamp_ nodes")
-	check(_entry_names(views._glows.get(b, [])) == glows, "the far model has the same emit_ materials")
-	check(_entry_names(views._spinners.get(b, [])) == spinners, "the far model has the same anim_ nodes")
-	check(views._steams.get(b, []) == steam_state, "steam state survives the swap")
+	check(_entry_names(views.buildings._glows.get(b, [])) == glows, "the far model has the same emit_ materials")
+	check(_entry_names(views.buildings._spinners.get(b, [])) == spinners, "the far model has the same anim_ nodes")
+	check(views.buildings._steams.get(b, []) == steam_state, "steam state survives the swap")
 	check(far_model.transform.is_equal_approx(near_model.transform), "the far model stands where the near one did")
-	var gap_ppm := lerpf(225.0, 250.0, GAP_FRACTION) / Space.screen_px(views._building_lods[b].size, far_model.basis, 1.0, Vector3.FORWARD)
+	var gap_ppm := lerpf(225.0, 250.0, GAP_FRACTION) / Space.screen_px(views.buildings._building_lods[b].size, far_model.basis, 1.0, Vector3.FORWARD)
 	views.set_view(gap_ppm, Vector3.FORWARD)
-	check(views.is_far_building(b), "inside the gap a far machine stays far")
-	views._ranges._dirty = false
+	check(views.buildings.is_far_building(b), "inside the gap a far machine stays far")
+	views.buildings._ranges._dirty = false
 	views.set_view(BIG_PX_PER_M, Vector3.FORWARD)
-	check(not views.is_far_building(b), "a machine zoomed in gets its near model back")
-	check(views._ranges._dirty, "a tier swap makes the drone range view repaint the new node")
+	check(not views.buildings.is_far_building(b), "a machine zoomed in gets its near model back")
+	check(views.buildings._ranges._dirty, "a tier swap makes the drone range view repaint the new node")
 	await get_tree().process_frame
 
 
@@ -138,12 +138,12 @@ func _test_paused(main: Node, rock: Vector2i) -> void:
 	cam.zoom = ZOOM_NEAR
 	cam.size = cam._view_size(ZOOM_NEAR)
 	views._follow_camera()
-	var before := views.is_far_prop(rock)
+	var before := views.props.is_far_prop(rock)
 	for i in 5:
 		views._process(0.1)
-	check(views.is_far_prop(rock) == before, "a paused world at a steady zoom keeps its tiers")
+	check(views.props.is_far_prop(rock) == before, "a paused world at a steady zoom keeps its tiers")
 	cam.zoom = ZOOM_FAR
 	cam.size = cam._view_size(ZOOM_FAR)
 	views._follow_camera()
-	var rock_px: float = float(views._models[rock].k) * Space.px_per_metre(cam)
-	check(views.is_far_prop(rock) == LodRule.next_far("rock", rock_px, before), "zooming while paused re-checks the tiers")
+	var rock_px: float = float(views.props._models[rock].k) * Space.px_per_metre(cam)
+	check(views.props.is_far_prop(rock) == LodRule.next_far("rock", rock_px, before), "zooming while paused re-checks the tiers")

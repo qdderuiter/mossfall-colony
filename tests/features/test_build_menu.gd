@@ -30,6 +30,9 @@ func _test_build_menu_model() -> void:
 	check(not "silo" in ids and not "battery" in ids and not "refinery" in ids, "later buildings stay hidden until their item is seen")
 	var entry: Dictionary = menu.entries()[ids.find("crate")]
 	check(not entry.affordable and entry.missing == "Need 8 more Rock", "an unaffordable entry says what is missing")
+	var gray := menu.icons.gray_icon_for("crate").get_image()
+	var middle := gray.get_pixelv(gray.get_size() / 2)
+	check(middle.r == middle.g and middle.g == middle.b, "an unaffordable card draws a grey icon (%s)" % middle)
 	p.inventory.add("regolith", 8)
 	entry = menu.entries()[menu.card_ids().find("crate")]
 	check(entry.affordable and entry.missing == "", "the same entry is affordable once the items are there")
@@ -63,7 +66,7 @@ func _test_build_menu_model() -> void:
 
 ## Build costs use the same map-wide storages for the menu and placement.
 func _test_storage_costs() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.inventory = Inventory.new(8)
@@ -107,7 +110,7 @@ func _test_storage_costs() -> void:
 
 ## The HUD cost line and quick hotbar count the player's own bag plus every crate and silo (#630).
 func _test_hud_storage_costs() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_shared_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	main.coop.join(InputSetup.KEYS_RIGHT)
@@ -145,7 +148,7 @@ func _test_hud_storage_costs() -> void:
 	await get_tree().process_frame
 
 
-## Quick-build hotbar (#159): most-recent order, Ctrl+1..5, missing-cost message, save round trip.
+## Quick-build hotbar (#159): most-recent order, keys 1..5, missing-cost message, save round trip.
 func _test_quick_hotbar() -> void:
 	print("Quick hotbar")
 	var main := await _fresh_run()
@@ -169,14 +172,14 @@ func _test_quick_hotbar() -> void:
 	p.close_build()
 	p.inventory = Inventory.new(8)
 	for slot in Player.HOTBAR_SIZE:
-		_press_key(KEY_1 + slot, true)
+		_press_key(KEY_1 + slot, false)
 		await get_tree().process_frame
-		check(p.build_state == Player.BuildState.PLACING and p.placing_id == p.recent_buildings[slot], "Ctrl+%d starts placing slot %d" % [slot + 1, slot + 1])
+		check(p.build_state == Player.BuildState.PLACING and p.placing_id == p.recent_buildings[slot], "%d starts placing slot %d" % [slot + 1, slot + 1])
 		p.close_build()
 	check(messages.size() == Player.HOTBAR_SIZE and messages[0] == Buildings.missing_text("silo", p.inventory), "an unaffordable slot says what is missing")
-	_press_key(KEY_1, false)
+	_press_key(KEY_1, true)
 	await get_tree().process_frame
-	check(p.build_state == Player.BuildState.NONE, "1 without Ctrl leaves the hotbar alone")
+	check(p.build_state == Player.BuildState.NONE, "Ctrl+1 leaves the hotbar alone")
 	var co_op_clash := false
 	for slot in Player.HOTBAR_SIZE:
 		for key: Key in BuildMenu.DIGIT_KEYS[2]:
@@ -233,9 +236,9 @@ func _test_hotbar_clicks(hotbar: QuickHotbar, p: Player, messages: Array[String]
 	check(idle_draws == 0 and draws[0] == 1, "the hotbar redraws when a slot changes, not on every frame (%d idle, %d after)" % [idle_draws, draws[0]])
 
 
-## With the build dock open a bare digit picks the nth card, Ctrl+digit does not.
+## With the build dock open a bare digit picks the nth card (not the hotbar), Ctrl+digit does not.
 func _test_dock_ctrl_digits(p: Player) -> void:
-	p.recent_buildings.clear()  # so only the dock could react
+	p.recent_buildings.assign(["crate", "crate"])  # a bare 2 must not reach hotbar slot 2
 	p.open_menu()
 	await get_tree().process_frame
 	await get_tree().physics_frame

@@ -13,6 +13,8 @@ func run() -> bool:
 	_test_resources()
 	_test_regolith_findable()
 	_check_zones()
+	_test_grid_width()
+	_test_large_scatter()
 	await _test_start_areas_and_old_saves()
 	return true
 
@@ -129,8 +131,8 @@ func _check_organic_placement() -> void:
 		check(triples <= g.deposits.size() * 0.005, "seed %d: no rows of three (%d)" % [s, triples])
 		var plains := 0
 		var open := 0
-		for y in WorldGen.SIZE:
-			for x in WorldGen.SIZE:
+		for y in WorldGen.BASE_GRID:
+			for x in WorldGen.BASE_GRID:
 				var c := Vector2i(x, y)
 				if g.region_at(c) == WorldGen.Region.RED_PLAINS:
 					plains += 1
@@ -166,7 +168,7 @@ func _check_zones() -> void:
 					ok = ok or WorldGen.REGION_STYLE[region].ores.has(z.ore)
 				ore_ok = ore_ok and ok
 		for i in g.zone_id.size():
-			if g.zone_id[i] >= 0 and g.is_water(Vector2i(i % WorldGen.SIZE, i / WorldGen.SIZE)):
+			if g.zone_id[i] >= 0 and g.is_water(Vector2i(i % WorldGen.BASE_GRID, i / WorldGen.BASE_GRID)):
 				water_ok = false
 		check(types.size() == 4, "seed %d: all four zone types exist %s" % [s, types.keys()])
 		check(starts.has("iron") and starts.has("copper"), "seed %d: start iron and copper veins within %d cells" % [s, WorldGen.START_VEIN_DIST])
@@ -197,7 +199,7 @@ func _test_building_data() -> void:
 		var cat := Buildings.category_of(id)
 		all_ok = all_ok and cat in Buildings.CATEGORIES and Buildings.CATEGORY_NAMES.has(cat)
 		var model: String = Buildings.DEFS[id].get("model", "")
-		if model == "" and id != "wind_turbine" and id != Roads.ID:  # the turbine's stand-in is built by StopgapViews
+		if model == "" and id != "wind_turbine" and id != Roads.ID:  # the turbine's stand-in is built by BuildingView
 			var probe: Building = load(Buildings.DEFS[id].script).new()
 			var stop := probe.stopgap_model()
 			all_ok = all_ok and stop != null
@@ -228,13 +230,14 @@ func _test_building_data() -> void:
 	check(Buildings.size_of("crate", 0) == Vector2i.ONE and Buildings.size_of("crate", 3) == Vector2i.ONE, "buildings default to 1x1")
 	check(Buildings.place_rule("crate") == "land" and Buildings.place_rule("drill") == "deposit", "place rule defaults: land, and deposit for drills")
 	check(Buildings.power_of("drill") == -3.0 and Buildings.power_of("solar") == 8.0 and Buildings.power_of("crate") == 0.0, "power_of is signed")
-	check(not Buildings.is_rotatable("crate") and Buildings.machine_of("crate") == "" and Buildings.unlock_of("crate").is_empty(), "missing optional fields have defaults")
+	check(Buildings.machine_of("crate") == "" and Buildings.unlock_of("crate").is_empty(), "missing optional fields have defaults")
 	check(Buildings.footprint("crate", Vector2i(4, 5), 0) == [Vector2i(4, 5)], "a 1x1 footprint is its anchor cell")
 	# Size helpers on a test-only def (restored right after).
 	Buildings.test_defs["_test_2x1"] = {"name": "t", "cost": {}, "size": Vector2i(2, 1), "model": "", "color": Color.WHITE}
 	check(Buildings.size_of("_test_2x1", 0) == Vector2i(2, 1) and Buildings.size_of("_test_2x1", 1) == Vector2i(1, 2) \
 		and Buildings.size_of("_test_2x1", 2) == Vector2i(2, 1) and Buildings.size_of("_test_2x1", 3) == Vector2i(1, 2), "size_of swaps x and y on odd rotations")
-	check(Buildings.is_rotatable("_test_2x1"), "a 2x1 is rotatable by default")
+	check(Buildings.is_rotatable("_test_2x1"), "a 2x1 is rotatable")
+	check(not Buildings.is_rotatable(Buildings.CABLE) and not Buildings.is_rotatable(Roads.ID), "cables and roads have no facing")
 	Buildings.test_defs["_test_2x2"] = {"name": "t", "cost": {}, "size": Vector2i(2, 2), "model": "", "color": Color.WHITE}
 	var fp := Buildings.footprint("_test_2x2", Vector2i(10, 10), 0)
 	var distinct := {}
@@ -242,6 +245,39 @@ func _test_building_data() -> void:
 		distinct[c] = true
 	check(fp.size() == 4 and distinct.size() == 4 and Vector2i(11, 11) in fp, "a 2x2 footprint has four distinct cells")
 	Buildings.test_defs.clear()
+
+## Only the Large map widens the grid, so the other sizes generate as they always have.
+func _test_grid_width() -> void:
+	for size: int in GameRules.MAP_SIZES:
+		var g := WorldGen.new().generate(42, size)
+		var grid: int = WorldGen.MAX_GRID if size == 512 else WorldGen.BASE_GRID
+		check(g.grid == grid and g.regions.size() == grid * grid and g.spawn_cell == Vector2i(grid / 2, grid / 2),
+			"a %s map has a %d grid with the pod in the middle" % [GameRules.map_size_name(size), grid])
+	var large := WorldGen.new().generate(42, WorldGen.MAX_GRID)
+	check(large.deposits.keys().any(func(c: Vector2i) -> bool: return c.x >= WorldGen.BASE_GRID),
+		"a Large map has deposits beyond the usual grid")
+
+
+## A Large map covers four usual grids, so it holds four times the usual ranges of each scattered thing.
+func _test_large_scatter() -> void:
+	var medium := WorldGen.new().generate(42)
+	var large := WorldGen.new().generate(42, WorldGen.MAX_GRID)
+	var finds := Finds.place(large).size()
+	check(finds >= 80 and finds <= 160, "a Large map hides 80 to 160 finds (%d)" % finds)
+	var sites := Poi.place(large).size()
+	check(sites >= 24 and sites <= 40, "a Large map has 24 to 40 points of interest (%d)" % sites)
+	var plants := Forage.place(large).size()
+	check(plants >= 168 and plants <= 360, "a Large map grows 168 to 360 wild plants (%d)" % plants)
+	var harts := Fauna.spawn_cells(large).size()
+	check(harts >= 8 and harts <= 16, "a Large map is home to 8 to 16 harts (%d)" % harts)
+	var usual := _vein_zone_count(medium)
+	var wide := _vein_zone_count(large)
+	check(wide >= usual * 2, "a Large map keeps far more vein zones (%d, Medium %d)" % [wide, usual])
+
+
+func _vein_zone_count(g: WorldGen) -> int:
+	return g.zones.filter(func(z: Dictionary) -> bool: return z.type == "vein").size()
+
 
 ## Every map size starts on flat land with iron and water in reach, and a save without rules loads as Standard.
 func _test_start_areas_and_old_saves() -> void:
@@ -271,18 +307,21 @@ func _test_start_areas_and_old_saves() -> void:
 	loaded.queue_free()
 	await get_tree().process_frame
 
-	var small := GameRules.MAP_SIZES[0]
-	GameSession.set_rules({"map_size": small})
-	main = await _fresh_run()
-	SaveSystem.write(1, {"world": main.world.snapshot()})
-	main.queue_free()
-	await get_tree().process_frame
-	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
-	loaded = await _load_run(SaveSystem.read(1))
-	check(loaded.world.gen.map_size == small, "a saved %d map loads at the same size" % small)
-	loaded.queue_free()
-	await get_tree().process_frame
-	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	for size: int in [GameRules.MAP_SIZES.front(), GameRules.MAP_SIZES.back()]:
+		GameSession.set_rules({"map_size": size})
+		main = await _fresh_run()
+		var pin := {"cell": [main.world.gen.spawn_cell.x + 1, main.world.gen.spawn_cell.y], "name": "Camp"}
+		SaveSystem.write(1, {"world": main.world.snapshot(), "map_pins": [pin]})
+		main.queue_free()
+		await get_tree().process_frame
+		GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+		var saved := SaveSystem.read(1)
+		loaded = await _load_run(saved)
+		check(loaded.world.gen.map_size == size and loaded.world.gen.grid == maxi(WorldGen.BASE_GRID, size) \
+			and saved.map_pins[0].cell == pin.cell, "a saved %d map loads at the same size, its pins in place" % size)
+		loaded.queue_free()
+		await get_tree().process_frame
+		GameSession.apply_preset(GameRules.DEFAULT_PRESET)
 	SaveSystem.delete(1)
 
 

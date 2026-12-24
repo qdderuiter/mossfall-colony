@@ -12,6 +12,8 @@ const BACK_SUBTITLE := "Back to the pause menu"
 const LOADING_PREFIX := "Tip: "
 const LOCKED_NOTE := "%d more unlock as you find new things"
 
+const SAVE_TIP := "save"  # the id of the tip about quick save and quick load
+
 const TIPS: Array[Dictionary] = [
 	{"id": "mine", "needs": "", "icon": "regolith", "text": "Face a rock and hold {use} to mine it."},
 	{"id": "build", "needs": "", "icon": "regolith", "text": "Press {build} to build. {prev} and {next} switch groups, {cancel} leaves."},
@@ -40,24 +42,27 @@ const TIPS: Array[Dictionary] = [
 	{"id": "storm", "needs": "crystal", "icon": "crystal", "text": "Storms dim solar power. Watch the forecast and fill your batteries first.",
 		"harmless_text": "Dust storms slow nothing here. The forecast still tells you when one is coming."},
 	{"id": "garden", "needs": "biomass", "icon": "moss_berry_seed", "text": "Wild plants give seeds. Plant them in a garden plot with {use}."},
-	{"id": "fishing", "needs": "fishing_rod", "icon": "fishing_rod", "text": "At the shore, hold {fish} and let go to cast your line."},
+	{"id": "fishing", "needs": "fishing_rod", "icon": "fishing_rod", "text": "At the shore, tap {use} to cast, or hold {fish} and let go to cast further."},
 	{"id": "scanner", "needs": "scanner", "icon": "scanner", "text": "Press {scan} to send a scanner pulse and find what is nearby."},
 	{"id": "settlers", "needs": "glass", "icon": "glass", "text": "A habitat with food in its pantry welcomes settlers in the morning."},
 	{"id": "sleep", "needs": "glass", "icon": "glass", "text": "At night, press {use} at a habitat with a free bed to sleep until dawn."},
 ]
 
 
-## The tips the colony can see; `seen` is World.seen_items.
-static func unlocked(seen: Dictionary) -> Array[Dictionary]:
+## The tips the colony can see; `seen` is World.seen_items. The save tip is left out where the run `can_save` not
+## (the tutorial).
+static func unlocked(seen: Dictionary, can_save := true) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for tip in TIPS:
+		if tip.id == SAVE_TIP and not can_save:
+			continue
 		if tip.needs == "" or seen.has(tip.needs):
 			out.append(tip)
 	return out
 
 
-static func random(seen: Dictionary) -> Dictionary:
-	return unlocked(seen).pick_random()
+static func random(seen: Dictionary, can_save := true) -> Dictionary:
+	return unlocked(seen, can_save).pick_random()
 
 
 ## The tip's text with player 1's keys; `harmless_text` replaces it when storms slow nothing (Creative).

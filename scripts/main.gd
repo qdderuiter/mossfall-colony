@@ -44,11 +44,15 @@ var creative_panel: CreativePanel
 var goals: GoalTracker
 var stats: Stats
 var coop: Coop  # local co-op: devices, joining and leaving
+var tutorial: Tutorial  # set in the tutorial level only, which is never saved
+var playtime := 0.0  # real seconds this run has been played unpaused, over all its sessions
 var seat := 0  # joined online: the slot of this screen's own colonist; 0 = the host or local play
 var _loading: LoadingPlanet  # set behind a loading screen: _ready then lets frames through between its slow steps
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not GameClock.is_paused():
+		playtime += delta
 	light.comet_intensity = Weather.intensity_now("comet")
 	light.eclipse_factor = Weather.intensity_now("eclipse")
 	light.star_rain_intensity = Weather.intensity_now("star_rain")
@@ -70,15 +74,25 @@ func _ready() -> void:
 	GameSession.pending_load = {}
 	var intro_wanted := GameSession.play_intro
 	GameSession.play_intro = false
+	if GameSession.tutorial:
+		GameSession.tutorial = false
+		tutorial = Tutorial.new()
+		tutorial.main = self
+		add_child(tutorial)  # sets the rules the world is made with
+	var same_screen := GameSession.same_screen and tutorial == null
+	if tutorial == null:  # the new game after the tutorial still wants it
+		GameSession.same_screen = false
 	GameSession.menu_open = false
 	InputSetup.set_menu_pad(false)
 	GameClock.elapsed = 0.0
 	GameClock.clear_speed_overrides()  # a seated player's 4x must not outlive the scene it was set in
 	GameClock.set_speed_index(1 if _loading == null else 0)
-	var run_seed := world_seed if world_seed != 0 else GameSession.world_seed
+	var menu_seed := GameSession.world_seed if tutorial == null else Tutorial.SEED
+	var run_seed := world_seed if world_seed != 0 else menu_seed
 	var s := int(save.world.seed) if not save.is_empty() else (run_seed if run_seed != 0 else randi())
 	if not save.is_empty():
 		GameSession.set_rules(save.world.get("rules", {}))  # no rules: Standard
+		playtime = SaveSystem.playtime_of(save)
 	gen = WorldGen.new()
 	await _run_off_main(gen.generate.bind(s, int(GameSession.rules["map_size"])), LOADED_WORLD_GEN)
 	world.objects_parent = objects
@@ -100,6 +114,7 @@ func _ready() -> void:
 	$Terrain.add_child(world.terrain_view)
 	light = WorldLight.new()
 	add_child(light)
+	add_child(AutoQuality.new())
 	views = StopgapViews.new()
 	add_child(views)
 	await views.setup(world, world.terrain_view, get_tree() if _loading != null else null)
@@ -110,6 +125,10 @@ func _ready() -> void:
 	var truck_view := TruckView.new()
 	add_child(truck_view)
 	truck_view.setup(world.terrain_view)
+	var trade_ship_view := TradeShipView.new()
+	add_child(trade_ship_view)
+	trade_ship_view.setup(world)
+	trade_ship_view.landed.connect(func() -> void: hud.show_message("A trade ship has landed at your pad"))
 	cable_view = CableView.new()
 	add_child(cable_view)
 	cable_view.setup(world, world.terrain_view)
@@ -221,11 +240,13 @@ func _ready() -> void:
 	add_child(pause_menu)
 	coop = Coop.new()
 	coop.name = "Coop"
+	coop.same_screen = same_screen
 	add_child(coop)
 	coop.setup(self)
 	world.sleep.coop = coop
 	coop.left_from_save(save.get("left_players", {}))  # an old save has none
 	coop.away_from_save(save.get("away_players", {}))  # likewise
+	coop.set_aside_player_2()
 	var sleep_fade := SleepFade.new()
 	sleep_fade.name = "SleepFade"
 	sleep_fade.sleep = world.sleep
@@ -244,7 +265,7 @@ func _ready() -> void:
 	photo_mode.main = self
 	add_child(photo_mode)
 	GameClock.day_started.connect(_on_day_started)
-	if GameSession.host_online:
+	if GameSession.host_online and tutorial == null:
 		GameSession.host_online = false  # loading another save ends the session and does not open a new one
 		_open_to_network.call_deferred()  # the session node can't join the root while the scene is being set up
 	print("World seed: ", s)
@@ -253,6 +274,8 @@ func _ready() -> void:
 		GameClock.set_speed_index(1)
 	if intro_wanted and save.is_empty() and GameSettings.play_intro:
 		add_child(IntroPlayback.new(self))
+	if tutorial != null:
+		tutorial.begin(own)
 	if _loading != null:
 		_loading.finish()
 
@@ -279,13 +302,15 @@ func _show_loaded(share: float) -> void:
 ## Lets another player join this run, and says on screen whether that worked. Tests pass a free port on loopback.
 func _open_to_network(port := NetSession.DEFAULT_PORT, bind_ip := "*") -> void:
 	var session := NetSession.of(get_tree())
+	var text := "Could not open port %d, so nobody can join this run" % port
 	if session.host_run(self, port, bind_ip) == OK:
 		# A loaded save may already hold a local player 2; a friend would then be refused as full.
 		var note := "The colony is full, so a friend can't join" if coop.free_index() == 0 \
 				else "A friend can join from Multiplayer"
-		hud.show_message("Hosting on port %d. %s" % [session.bound_port(), note], HOST_TOAST_SECONDS)
-	else:
-		hud.show_message("Could not open port %d, so nobody can join this run" % port, HOST_TOAST_SECONDS)
+		text = "Hosting on port %d. %s" % [session.bound_port(), note]
+	if coop.aside_note != "":  # there is one toast, and this one replaces it
+		text += "\n" + coop.aside_note
+	hud.show_message(text, HOST_TOAST_SECONDS)
 
 
 ## Player 1 (chosen on the character select screen) or every player in the save. Returns the first one on this screen.
@@ -297,11 +322,13 @@ func _spawn_players(save: Dictionary) -> Player:
 		starter.inventory.add("cable", START_CABLES)
 		return starter
 	var first: Player = null
+	var seats: Array = save.get("seats", [])  # only a joined run has it: a slot may be empty in between
 	for i in saved.size():
 		var pd: Dictionary = saved[i]
-		GameSession.set_character(i + 1, str(pd.get("character", Characters.PRESETS[0].id)))
-		var c := GameSession.character_for(i + 1)
-		var p := spawn_player(i + 1, c.suit, c.accent)
+		var index := int(seats[i]) if i < seats.size() else i + 1
+		GameSession.set_character(index, str(pd.get("character", Characters.PRESETS[0].id)))
+		var c := GameSession.character_for(index)
+		var p := spawn_player(index, c.suit, c.accent)
 		p.from_save(pd)
 		if first == null and is_on_screen(p.player_index):
 			first = p
@@ -341,7 +368,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("quick_save"):
 		autosave()
-	elif event.is_action_pressed("quick_load"):
+	elif event.is_action_pressed("quick_load") and tutorial == null:  # the tutorial leads to a new game
 		if SaveSystem.read(SaveSystem.AUTOSAVE).is_empty():
 			hud.show_message("No quick save yet")
 		else:
@@ -373,7 +400,7 @@ func save_data() -> Dictionary:
 	players.sort_custom(func(a: Player, b: Player) -> bool: return a.player_index < b.player_index)
 	for p: Player in players:
 		list.append(p.to_save())
-	return {"world": world.snapshot(), "players": list, "left_players": coop.left_to_save(), "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
+	return {"world": world.snapshot(), "playtime": playtime, "players": list, "left_players": coop.left_to_save(), "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
 		"summary": {"day": GameClock.day_number(),
 		"minutes": GameClock.minutes_of_day(), "buildings": world.buildings.size(),
 		"settlers": world.colony.settlers.size(),
@@ -384,6 +411,9 @@ func save_data() -> Dictionary:
 ## Writes the run into `slot` and tells the player.
 func save_to(slot: int) -> bool:
 	if world.mirror_mode:
+		return false
+	if tutorial != null:
+		hud.show_message(Tutorial.NOT_SAVED)
 		return false
 	var ok := SaveSystem.write(slot, coop.park_remotes(save_data())) == OK
 	hud.show_message("Saved" if ok else "Could not save")
@@ -398,6 +428,7 @@ func autosave() -> bool:
 ## Starts over from `d` (a SaveSystem.read result) by reloading the scene.
 func load_data(d: Dictionary) -> void:
 	GameSession.pending_load = d
+	GameSession.same_screen = coop.same_screen  # the two at this screen load it together
 	get_tree().reload_current_scene()
 
 

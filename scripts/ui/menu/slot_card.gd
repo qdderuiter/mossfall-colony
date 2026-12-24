@@ -10,7 +10,7 @@ const LIFT := 6.0
 const FOCUS_SCALE := 1.03
 const ART_TOP := 40.0
 const ART_HEIGHT := 94.0
-const ART_MARGIN := 12.0
+const ART_MARGIN := float(UiSpace.S)
 const RADIUS := 18.0
 
 var info: Dictionary
@@ -63,9 +63,9 @@ func _draw() -> void:
 	draw_string(MenuTheme.font(3, 0.2), Vector2(strip.position.x + 37.0, strip.position.y + 18.0),
 		colony_name, HORIZONTAL_ALIGNMENT_LEFT, strip.size.x - 42.0, 13, Color(Color.WHITE, dim))
 	var y := art.end.y + 34.0
-	draw_string(MenuTheme.font(3, 0.5), Vector2(ART_MARGIN + 4.0, y), "DAY %d" % info.day, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(Color.WHITE, dim))
-	draw_string(MenuTheme.font(2, 0.3), Vector2(size.x - ART_MARGIN - 4.0 - 80.0, y), "%02d:%02d" % [info.minutes / 60, info.minutes % 60], HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 19, Color(MenuTheme.SUN, dim))
+	draw_string(MenuTheme.font(3, 0.5), Vector2(ART_MARGIN + UiSpace.TIGHT, y), "DAY %d" % info.day, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(Color.WHITE, dim))
+	draw_string(MenuTheme.font(2, 0.3), Vector2(size.x - ART_MARGIN - UiSpace.TIGHT - 80.0, y), "%02d:%02d" % [info.minutes / 60, info.minutes % 60], HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 19, Color(MenuTheme.SUN, dim))
 	var counts := "%d building%s · %d settler%s" % [info.buildings, "" if info.buildings == 1 else "s", info.settlers, "" if info.settlers == 1 else "s"]
-	draw_string(font, Vector2(ART_MARGIN + 4.0, y + 26.0), counts, HORIZONTAL_ALIGNMENT_LEFT, size.x - ART_MARGIN * 2.0, 14, Color(MenuTheme.TEXT, 0.85 * dim))
-	draw_string(font, Vector2(ART_MARGIN + 4.0, y + 48.0), "saved %s" % info.saved, HORIZONTAL_ALIGNMENT_LEFT, size.x - ART_MARGIN * 2.0, 13, Color(MenuTheme.DIM, dim))
+	draw_string(font, Vector2(ART_MARGIN + UiSpace.TIGHT, y + 26.0), counts, HORIZONTAL_ALIGNMENT_LEFT, size.x - ART_MARGIN * 2.0, 14, Color(MenuTheme.TEXT, 0.85 * dim))
+	draw_string(font, Vector2(ART_MARGIN + UiSpace.TIGHT, y + 48.0), "saved %s" % info.saved, HORIZONTAL_ALIGNMENT_LEFT, size.x - ART_MARGIN * 2.0, 13, Color(MenuTheme.DIM, dim))
 	draw_set_transform_matrix(Transform2D.IDENTITY)

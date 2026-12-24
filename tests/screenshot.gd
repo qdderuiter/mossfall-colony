@@ -12,7 +12,7 @@ extends Node
 ## region=<plains|jungle|highlands|shore> to start in the busiest spot of that region.
 ## wind_strength=<metres> to preview foliage motion (day 0.03, dust storm 0.08).
 ## at=<x>,<y> stands the player on that cell. picked=1 picks every wild plant on screen first.
-## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, ghost_deposit=<type|none>: target deposit or empty ground, rot=<0..3>).
+## ghost=<building id> starts placing it in front of the player (ghost_bad=1: on water, ghost_deposit=<type|none>: target deposit or empty ground, rot=<0..3>, turns=<n>: press rotate n times).
 ## drill_name=0 and drill_icon=0 turn off the matching DRILL DEPOSIT gameplay setting for the shot (not saved).
 ## reach=<n> (with ghost) puts a power pole far from the crash pod and the ghost n cells east of it. Leave the clock running (no speed=0),
 ## so the cursor follows the player to the faced cell.
@@ -40,6 +40,7 @@ extends Node
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
 ## rover=1 (with demo=1) parks a rover by the player; rover=drive puts the player in it. A revision without the rover ignores it.
 ## roads=1 (with demo=1) lays roads through the demo base: a long run, a crossing, a tee, corners, ends and a 2x2 patch.
+## trade=1 (with demo=1) puts a trade pad with the ship landed beside the demo base; trade=panel also opens the offers.
 ## depots=1 (with demo=1) puts two depots on open ground near the demo base, joined by a road with a loaded truck on it, and
 ## stands the player beside them (depots=blocked takes a road cell out); a revision without the building shows only the road.
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
@@ -61,7 +62,7 @@ extends Node
 ## paste=1 (with demo=1) Shift-drags over part of the demo base and pastes it beside the player with Ctrl+V, with
 ## materials for some of the pieces; on a revision without copy and paste only the base shows.
 ## xray=0 turns the see-through colonist outline off.
-## coop=toast shows the local co-op join toast for the arrow keys; coop=far (with players=2) stands player 2 out of the
+## coop=toast shows the local co-op join toast for a gamepad; coop=far (with players=2) stands player 2 out of the
 ## shared camera's reach, so the view is at its widest and the edge arrow points to them. A revision without co-op ignores it.
 ## remove=<building id> stands the player next to a fresh one, facing it, and presses the remove key; on a revision
 ## without the confirm question the building is simply gone.
@@ -88,6 +89,8 @@ extends Node
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
 ## stages it adds the same homes and settlers, with no decoration.
+## tutorial=<1..5|done> plays the tutorial level from that step (combine with mine=right for 2, build_menu=1 focus=crate for 4);
+## done shows its last card. pad=1 plugs in a gamepad and names its controls, as after a press on it.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
 
 const FORESTRY_ROW := 3  # sprout, young tree, stump
@@ -128,6 +131,8 @@ const ROAD_DEMO: Array[Rect2i] = [Rect2i(-8, 3, 15, 1), Rect2i(-5, 0, 1, 7), Rec
 	Rect2i(1, 3, 1, 3), Rect2i(6, 0, 1, 4), Rect2i(-8, 4, 2, 2)]
 const DEPOT_DEMO_BLOCK := Vector2i(11, 6)  # open cells the depots=1 route needs
 const DEPOT_DEMO_FAR := 9  # cells from the first depot to the second
+const TRADE_DEMO_HOURS := 36.0  # noon of day 2, with the ship down
+const TRADE_DEMO_PAD := Vector2i(4, 5)  # the pad and a row to stand in
 const DEPOT_DEMO_ROW := 3  # the road's line in the block, one below the depots' feet
 const DEPOT_DEMO_STOCK := {"iron_ore": 200, "coal": 60}
 const DEPOT_DEMO_DRIVE := 3.4  # game seconds of hauling before the shot: loaded and on the way
@@ -185,10 +190,21 @@ func _ready() -> void:
 		RenderingServer.global_shader_parameter_set("wind_strength", float(args.wind_strength))
 	for pair in str(args.get("keys", "")).split(",", false):
 		InputSetup.rebind(pair.get_slice(":", 0), OS.find_keycode_from_string(pair.get_slice(":", 1)))
+	GameSession.tutorial = args.has("tutorial")
+	ControlHints.pad_in_use = args.get("pad", "0") == "1"
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
 	await get_tree().process_frame
+	if ControlHints.pad_in_use:
+		Input.joy_connection_changed.emit(0, true)  # as if one was plugged in
+	if args.has("tutorial"):
+		main.tutorial.step = Tutorial.STEPS.size() - 1 if args.tutorial == "done" else int(args.tutorial) - 1
+		if args.tutorial == "done":  # the last lesson: pause, then go on
+			GameClock.set_speed_index(0)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			GameClock.set_speed_index(1)
 	var cam: CameraRig = main.camera
 	cam.base_zoom = float(args.get("zoom", "1.25"))
 	if args.has("cam_yaw"):
@@ -321,6 +337,12 @@ func _ready() -> void:
 		_start_reach_ghost(main, args.ghost, int(args.reach))
 	elif args.has("ghost"):
 		_start_ghost(main, args.ghost)
+	for i in int(args.get("turns", "0")):  # turns=<n> presses the rotate key n times, unlike rot= which sets the turn
+		Input.action_press("p1_rotate")
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		Input.action_release("p1_rotate")
+		await get_tree().physics_frame
 	if args.has("remove"):
 		await _press_remove(main, str(args.remove))
 	if args.get("ghost_short", "0") == "1":  # empties the bag, so the ghost says what is missing
@@ -347,7 +369,7 @@ func _ready() -> void:
 			if args.homes == "base" and i > 0:
 				var tier := Buildings.def(homes[i])
 				home.scale = tier.get("model_scale", Vector3.ONE)
-				StopgapViews.tint_model(home, tier.get("tint", Color.WHITE))
+				BuildingView.tint_model(home, tier.get("tint", Color.WHITE))
 		if args.get("props", "0") == "1":
 			const PROPS := ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 			const ROW_OFFSET := 2.0  # cells south of the homes, clear of the porches
@@ -1119,6 +1141,22 @@ func _demo_roads(world: World, from: Vector2i) -> void:
 					world.roads.lay(cell)
 
 
+## A trade pad with the ship on it (#199); trade=panel also opens the offers. Returns the cell for the player to stand on.
+func _demo_trade(world: World, near: Vector2i) -> Vector2i:
+	var at := _open_block_near(world, near, TRADE_DEMO_PAD)
+	if not Buildings.DEFS.has("trade_pad"):
+		return at
+	world.place_building("trade_pad", at)
+	GameClock.jump_to_hours(TRADE_DEMO_HOURS)
+	if args.trade == "panel":
+		var player: Player = get_tree().get_first_node_in_group("players")
+		player.inventory.add("iron_plate", 40)
+		player.inventory.add("circuit", 6)
+		player.inventory.add("biomass", 25)  # so one offer can be made and the others show faded
+		player.open_trade.call_deferred()
+	return at + Vector2i(TRADE_DEMO_PAD.x / 2, TRADE_DEMO_PAD.y - 1)
+
+
 ## Two depots, a bent road between them and the truck on it (#198). Returns the cell for the player to stand on.
 func _demo_depots(world: World, near: Vector2i) -> Vector2i:
 	var at := _open_block_near(world, near, DEPOT_DEMO_BLOCK)
@@ -1198,6 +1236,8 @@ func _demo_base(main: Node) -> void:
 		_demo_roads(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.has("trade"):
+		p.global_position = world.center_of(_demo_trade(world, iron))
 	if args.has("depots"):
 		p.global_position = world.center_of(_demo_depots(world, iron))
 	if args.get("write", "0") == "1":
@@ -1665,7 +1705,6 @@ func _demo_hand_off(main: Node) -> void:
 	p.start_placing("smelter")
 
 
-## Places a shore pump on the land cell beside the nearest water and stands the player next to it.
 func _demo_vent(main: Node, mode: String) -> void:
 	var world: World = main.world
 	var anchors := world.vents.spots.keys()
@@ -1692,13 +1731,14 @@ func _demo_vent(main: Node, mode: String) -> void:
 	print("no room for a hot spring by the vent")
 
 
+## Places a shore pump on the land cell beside the nearest water and stands the player next to it.
 func _demo_pump(main: Node) -> void:
 	var world: World = main.world
 	var spawn := world.gen.spawn_cell
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var c := Vector2i(x, y)
 			var d := Vector2(c).distance_to(Vector2(spawn))
 			if d < best_d and world.placement_error("shore_pump", c) == "" and world.gen.is_walkable(c + Vector2i(-1, 0)) and world.gen.is_walkable(c + Vector2i(-2, 0)):
@@ -1715,8 +1755,8 @@ func _demo_fishing(main: Node) -> void:
 	var spawn := world.gen.spawn_cell
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var c := Vector2i(x, y)
 			var d := Vector2(c).distance_to(Vector2(spawn))
 			if d < best_d and world.gen.is_walkable(c) and world.gen.region_at(c + Vector2i.RIGHT) == WorldGen.Region.LAKE \
@@ -1789,8 +1829,8 @@ func _go_to_region(main: Node, region_name: String) -> void:
 	var world: World = main.world
 	var best := world.gen.spawn_cell
 	var best_score := -1
-	for y in range(8, WorldGen.SIZE - 8, 3):
-		for x in range(8, WorldGen.SIZE - 8, 3):
+	for y in range(8, WorldGen.BASE_GRID - 8, 3):
+		for x in range(8, WorldGen.BASE_GRID - 8, 3):
 			var c := Vector2i(x, y)
 			if world.gen.region_at(c) != want or not world.gen.is_walkable(c):
 				continue
@@ -1867,13 +1907,14 @@ func _spawn_test_pickups(main: Node, count: int) -> void:
 		pk.global_position = p.global_position + Vector2.from_angle(angle) * (ring * float(World.TILE))
 
 
-## coop=toast: the join toast for the arrow keys. coop=far: player 2 beyond the widest shared view, right of player 1.
+## coop=toast: the join toast for a gamepad. coop=far: player 2 beyond the widest shared view, right of player 1.
 func _demo_coop(main: Node, mode: String) -> void:
 	var coop: Coop = main.get("coop")
 	if coop == null:
 		return
 	if mode == "toast":
-		coop.show_toast(InputSetup.KEYS_RIGHT)
+		coop.same_screen = true
+		coop.show_toast(InputSetup.pad_device(0))
 	elif mode == "far" and coop.player(2) != null:
 		var p1 := coop.player(1)
 		var cam: CameraRig = main.camera

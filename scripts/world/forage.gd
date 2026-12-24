@@ -8,15 +8,16 @@ extends RefCounted
 signal changed(cell: Vector2i)
 
 ## Plant id -> the region it grows in, the item it gives, game days to grow back, and `density`:
-## the share of that region's leafy cells that hold one (kept between PER_PLANT_MIN and PER_PLANT_MAX).
+## the share of that region's leafy cells that hold one (kept between PER_PLANT_MIN and PER_PLANT_MAX,
+## both times WorldGen.area_scale()).
 const PLANTS := {
 	"moss_berry": {"region": WorldGen.Region.JUNGLE, "item": "moss_berry", "regrow_days": 3, "density": 0.0035},
 	"sun_herb": {"region": WorldGen.Region.RED_PLAINS, "item": "sun_herb", "regrow_days": 3, "density": 0.0028},
 	"glow_petal": {"region": WorldGen.Region.HIGHLANDS, "item": "glow_petal", "regrow_days": 3, "density": 0.003},
 }
 const PICK_TIME := 0.6  # seconds of holding use, in game time
-const PER_PLANT_MIN := 14  # times 3 plants: at least 42 on a map
-const PER_PLANT_MAX := 30  # times 3 plants: at most 90 on a map
+const PER_PLANT_MIN := 14  # times 3 plants: at least 42 on the usual grid
+const PER_PLANT_MAX := 30  # times 3 plants: at most 90 on the usual grid
 const SPACING := 3.0  # cells kept between two plants, so they are found one by one
 const TRIES_PER_PLANT := 20  # random draws allowed for each wanted plant before giving up
 const SEED_FACTOR := 6151  # spreads neighbouring world seeds apart in the placement dice
@@ -39,7 +40,8 @@ static func place(gen: WorldGen) -> Dictionary:
 	rng.seed = gen.seed_value * SEED_FACTOR
 	for id: String in PLANTS:
 		var open: Array = ground.get(PLANTS[id].region, [])
-		var wanted := clampi(roundi(open.size() * float(PLANTS[id].density)), PER_PLANT_MIN, PER_PLANT_MAX)
+		var wanted := clampi(roundi(open.size() * float(PLANTS[id].density)),
+				PER_PLANT_MIN * gen.area_scale(), PER_PLANT_MAX * gen.area_scale())
 		var placed := 0
 		for i in wanted * TRIES_PER_PLANT:
 			if placed == wanted or open.is_empty():
@@ -56,8 +58,8 @@ static func place(gen: WorldGen) -> Dictionary:
 static func _leafy_cells(gen: WorldGen) -> Dictionary:
 	var patch := MeadowScatter.patch_noise(gen.seed_value)
 	var out := {}
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in gen.grid:
+		for x in gen.grid:
 			var cell := Vector2i(x, y)
 			var from_spawn := (cell - gen.spawn_cell).abs()
 			if maxi(from_spawn.x, from_spawn.y) <= MeadowScatter.SPAWN_CLEAR or gen.is_water(cell) \

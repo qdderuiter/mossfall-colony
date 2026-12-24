@@ -286,7 +286,7 @@ func _check_reachable() -> void:
 	for c: Vector2i in world.gen.deposits:
 		if land.has(c):
 			var item: String = Items.DEPOSITS[world.gen.deposits[c].type].item
-			nearest[item] = mini(nearest.get(item, WorldGen.SIZE * 2), roundi(Vector2(c - world.gen.spawn_cell).length()))
+			nearest[item] = mini(nearest.get(item, WorldGen.BASE_GRID * 2), roundi(Vector2(c - world.gen.spawn_cell).length()))
 	var missing: Array[String] = []
 	for type: String in Items.DEPOSITS:
 		var item: String = Items.DEPOSITS[type].item
@@ -423,7 +423,7 @@ func _craft(item: String, amount: int) -> void:
 ## Holds use on the nearest lake or sea cell.
 func _collect_water(amount: int) -> void:
 	var here := world.cell_of(player.global_position)
-	for r in range(1, WorldGen.SIZE):
+	for r in range(1, WorldGen.BASE_GRID):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				var c := here + Vector2i(dx, dy)
@@ -503,8 +503,8 @@ func _mine_out(cell: Vector2i) -> void:
 func _vein_anchor(id: String) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var c := Vector2i(x, y)
 			var d := Vector2(c - world.gen.spawn_cell).length()
 			if d < best_d and world.gen.zone_at(c).get("type", "") == "vein" and world.placement_error(id, c) == "" and _stand_for(c) != Vector2i(-1, -1):
@@ -582,6 +582,10 @@ func _wait(seconds: float) -> void:
 
 
 func _observe() -> void:
+	var popup: EventDialog = main.hud.event_dialog
+	if popup.is_open:  # a storm or sky event pauses the game until the player presses OK
+		print("    %s  closed popup \"%s\"" % [GameClock.clock_text(), popup.current_event.get("title", "")])
+		popup.dismiss()
 	min_power_ratio = minf(min_power_ratio, world.power.ratio)
 	if spire_mode and world.colony.visitor != null:
 		world.colony.accept_visitor()  # the player's "welcome" button
@@ -623,13 +627,16 @@ func _nearest_deposit(type: String, from := Vector2i(-1, -1), skipped := {}) -> 
 	return best
 
 
-## A free walkable cell next to `cell` (the one nearest the colonist), or (-1, -1).
+## A free walkable cell next to `cell`, or next to any side of the building on it (the one nearest the colonist),
+## or (-1, -1).
 func _stand_for(cell: Vector2i) -> Vector2i:
+	var b := world.building_at(cell)
+	var edges := Logistics.edge_cells(cell, Vector2i.ONE) if b == null else Logistics.edge_cells(b.cell, b.size)
 	var here := world.cell_of(player.global_position)
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for dir in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		var s: Vector2i = cell + dir
+	for edge in edges:
+		var s: Vector2i = edge.cell
 		if world.gen.is_walkable(s) and world.building_at(s) == null and here.distance_to(s) < best_d:
 			best_d = here.distance_to(s)
 			best = s
@@ -819,8 +826,8 @@ func _collect(machine: Building, item: String) -> void:
 
 
 func _use_machine(machine: Building, action := "p1_use") -> void:
-	var cell: Vector2i = machine.cell
-	var stand := _stand_for(cell)
+	var stand := _stand_for(machine.cell)
+	var cell := stand.clamp(machine.cell, machine.cell + machine.size - Vector2i.ONE)  # the part of it beside the stand
 	await _walk_near(cell, stand)
 	await _face(stand, cell)
 	await _press_use(2, action)

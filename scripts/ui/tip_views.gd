@@ -5,8 +5,8 @@ const ICON_PX := 40.0
 const TEXT_WIDTH := 520.0
 const LIST_HEIGHT := 440.0  # fits the page under the title and above BACK on the 900 px tall UI
 const TEXT_FONT := 17
-const ROW_GAP := 12
-const SCROLLBAR_ROOM := 16  # keeps the scrollbar off the replay buttons
+const ROW_GAP := UiSpace.M
+const SCROLLBAR_ROOM := UiSpace.M  # keeps the scrollbar off the replay buttons
 const REPLAY_SIZE := Vector2(90, 34)
 const REPLAY_NAME := "Replay"
 

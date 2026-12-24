@@ -24,6 +24,7 @@ func _test_geothermal() -> void:
 	var anchors := world.vents.spots.keys()
 	var vent: Vector2i = anchors[0]
 	_check_tap(main, vent)
+	_check_models(main, vent)
 	_check_mood(main, vent)
 	_check_map_and_journal(main, vent)
 	await _check_save(main)
@@ -94,6 +95,31 @@ func _check_tap(main: Node, vent: Vector2i) -> void:
 	player.confirm_removal()
 	check(asked and world.building_at(vent) == null and world.placement_error("geothermal_tap", vent) == "",
 		"removing a tap asks first and frees the vent")
+
+
+## The real models are driven by the game: fans turn, lamps light their lights and steam starts at `emit_steam`.
+func _check_models(main: Node, vent: Vector2i) -> void:
+	var world: World = main.world
+	var view: BuildingView = main.views.buildings
+	var tap := world.place_building("geothermal_tap", vent)
+	var pool := world.place_building("hot_spring", _spot_near(world, "hot_spring", vent))
+	var fans: Array[Node3D] = []
+	var steams := 0
+	var lamps := 0
+	for b: Building in [tap, pool]:
+		var model: Node3D = view._buildings[b]  # by name could find a removed one still waiting to be freed
+		var steam := model.find_child("emit_steam", true, false)
+		steams += steam.find_children("*", "CPUParticles3D", false, false).size()
+		lamps += model.find_child("lamp_*", true, false).find_children("*", "OmniLight3D", false, false).size()
+		for fan in model.find_children("anim_fan*", "Node3D", true, false):
+			fans.append(fan as Node3D)
+	var before := fans.map(func(f: Node3D) -> float: return f.rotation.y)
+	view._turn_spinners(tap, 0.1)
+	var turned := range(fans.size()).filter(func(i: int) -> bool: return fans[i].rotation.y != before[i])
+	check(fans.size() == 2 and turned.size() == 2 and steams == 2 and lamps == 2 and tap.emission_scale("emit_status") == 1.0 and not pool.can_paint(),
+		"the tap's two fans turn while it produces, and both models get their lamp light and steam")
+	world.remove_building(tap.cell)
+	world.remove_building(pool.cell)
 
 
 ## A settler near a hot spring gets the +2 thought; one a cell further does not; the player can sit in it.

@@ -7,7 +7,8 @@ extends RefCounted
 
 enum Region { OCEAN, LAKE, SHORE, RED_PLAINS, JUNGLE, HIGHLANDS }
 
-const SIZE := 256
+const BASE_GRID := 256  # cells a side of the usual grid; smaller map sizes shrink the island, not the grid
+const MAX_GRID := 512  # cells a side of the Large map's grid
 const JITTER_COUNT := 8  # must equal World.JITTERS.size()
 const SPAWN_CLEAR := 3.0  # cells around the crash site that stay empty
 const START_SIGHT_RADIUS := 10.0  # rock this close to the crash site is visible on landing, cells
@@ -61,7 +62,7 @@ const RARE_VEIN_CHANCE := 0.05  # share of the rocks and ores that sparkle and p
 const RARE_VEIN_SEED_OFFSET := 41  # own random stream, so rare veins never move a deposit or its purity
 const ZONE_VEIN := 0.3  # vein noise above this marks ore-province land (noise rarely passes 0.45)
 const ZONE_MIN_CELLS := 30  # smallest vein zone worth an extractor
-const ZONE_MAX_PER_ORE := 4  # most vein zones kept per ore
+const ZONE_MAX_PER_ORE := 4  # most vein zones kept per ore on the usual grid (see area_scale)
 const VEIN_CLUSTER_SCALE := 0.45  # size factor of the extra ore cluster in a bare vein
 const START_VEIN_DIST := 40  # iron and copper veins this close to spawn are guaranteed
 const START_VEIN_RADIUS := 4.5  # stamped start vein ellipse radius, cells
@@ -74,12 +75,13 @@ const COMPASS := ["East", "South-east", "South", "South-west", "West", "North-we
 const LINES := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]
 
 var seed_value: int
-var map_size := SIZE  # width of the island in cells (GameRules.MAP_SIZES); the grid stays SIZE wide
+var map_size := BASE_GRID  # width of the island in cells (GameRules.MAP_SIZES)
+var grid := BASE_GRID  # cells a side of this world's grid: wider than BASE_GRID only for a map that needs it
 var regions := PackedByteArray()  # Region per cell, row-major
 ## Vector2i -> {"type": String, "hits": int, "size": int (0 small, 1 medium, 2 big), "jitter": int (index into World.JITTERS)}
 var deposits := {}
-var spawn_cell := Vector2i(SIZE / 2, SIZE / 2)
-## Per cell index into `zones`, -1 for none (row-major, SIZE*SIZE).
+var spawn_cell := Vector2i(BASE_GRID / 2, BASE_GRID / 2)
+## Per cell index into `zones`, -1 for none (row-major, grid*grid).
 var zone_id := PackedInt32Array()
 ## {"id": int, "type": String, "ore": String, "centre": Vector2i, "cells": int, "name": String}; veins also "purity"
 var zones: Array[Dictionary] = []
@@ -97,11 +99,13 @@ var _centres: Array[Dictionary] = []  # accepted cluster centres {"pos": Vector2
 var _buckets := {}  # Vector2i -> Array of indices into _centres
 
 
-func generate(p_seed: int, p_map_size := SIZE) -> WorldGen:
+func generate(p_seed: int, p_map_size := BASE_GRID) -> WorldGen:
 	seed_value = p_seed
 	map_size = GameRules.clamp_map_size(p_map_size)
+	grid = maxi(BASE_GRID, map_size)
+	spawn_cell = Vector2i(grid / 2, grid / 2)
 	_rng.seed = p_seed
-	regions.resize(SIZE * SIZE)
+	regions.resize(grid * grid)
 	_make_regions()
 	_make_shores()
 	deposits.clear()
@@ -117,6 +121,11 @@ func generate(p_seed: int, p_map_size := SIZE) -> WorldGen:
 	_assign_purity()
 	_pick_rare_veins()
 	return self
+
+
+## How many usual grids this world covers: 1, or 4 on a Large map. Per-map amounts multiply by it.
+func area_scale() -> int:
+	return (grid * grid) / (BASE_GRID * BASE_GRID)
 
 
 ## The PURITY key of the deposit at `c`; normal where none was rolled (bare ground, trees, meteors).
@@ -151,11 +160,11 @@ func _assign_purity() -> void:
 	for z in zones:
 		if z.type == "vein":
 			z["purity"] = _roll_purity(rng, true)
-	for i in SIZE * SIZE:  # an iron vein reaching into the start area is not poor either
+	for i in grid * grid:  # an iron vein reaching into the start area is not poor either
 		var id := zone_id[i]
 		if id < 0 or zones[id].ore != "iron" or zones[id].purity != "poor":
 			continue
-		if Vector2(i % SIZE, i / SIZE).distance_to(Vector2(spawn_cell)) <= START_CLEAR_IRON:
+		if Vector2(i % grid, i / grid).distance_to(Vector2(spawn_cell)) <= START_CLEAR_IRON:
 			zones[id].purity = NORMAL_PURITY
 
 
@@ -171,13 +180,13 @@ func _pick_rare_veins() -> void:
 
 
 func in_bounds(c: Vector2i) -> bool:
-	return c.x >= 0 and c.y >= 0 and c.x < SIZE and c.y < SIZE
+	return c.x >= 0 and c.y >= 0 and c.x < grid and c.y < grid
 
 
 func region_at(c: Vector2i) -> int:
 	if not in_bounds(c):
 		return Region.OCEAN
-	return regions[c.y * SIZE + c.x]
+	return regions[c.y * grid + c.x]
 
 
 func is_water(c: Vector2i) -> bool:
@@ -203,9 +212,9 @@ func _make_regions() -> void:
 	var heat := _noise(2, 0.012)
 	var moist := _noise(3, 0.014)
 	var lakes := _noise(4, 0.03, 3)
-	var center := Vector2(SIZE, SIZE) / 2.0
-	for y in SIZE:
-		for x in SIZE:
+	var center := Vector2(grid, grid) / 2.0
+	for y in grid:
+		for x in grid:
 			var p := Vector2(x, y)
 			var d := p.distance_to(center) / (map_size / 2.0)  # 0 at centre, 1 at the island edge
 			var r: int
@@ -225,19 +234,19 @@ func _make_regions() -> void:
 					r = Region.JUNGLE
 				else:
 					r = Region.RED_PLAINS
-			regions[y * SIZE + x] = r
+			regions[y * grid + x] = r
 
 
 func _make_shores() -> void:
 	# Mark shores in place because changing land to shore never affects is_water().
-	for y in SIZE:
-		for x in SIZE:
+	for y in grid:
+		for x in grid:
 			var c := Vector2i(x, y)
 			if is_water(c):
 				continue
 			for n in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
 				if is_water(c + n):
-					regions[y * SIZE + x] = Region.SHORE
+					regions[y * grid + x] = Region.SHORE
 					break
 
 
@@ -317,13 +326,13 @@ func _seed_start_clusters() -> void:
 ## Passes 1-3: Poisson-disc cluster centres, meadow gaps, then grow each cluster.
 func _place_clusters() -> void:
 	var darts: Array[Vector2] = []
-	for i in int(SIZE * SIZE / 16.0):
-		darts.append(Vector2(_rng.randf() * SIZE, _rng.randf() * SIZE))
+	for i in int(grid * grid / 16.0):
+		darts.append(Vector2(_rng.randf() * grid, _rng.randf() * grid))
 	# Shore is a one-cell strip, so it gets its own darts along the coast.
 	var shore_cells: Array[Vector2i] = []
-	for y in SIZE:
-		for x in SIZE:
-			if regions[y * SIZE + x] == Region.SHORE:
+	for y in grid:
+		for x in grid:
+			if regions[y * grid + x] == Region.SHORE:
 				shore_cells.append(Vector2i(x, y))
 	for i in int(shore_cells.size() / 6.0):
 		darts.append(Vector2(shore_cells[_rng.randi() % shore_cells.size()]) + Vector2(_rng.randf(), _rng.randf()))
@@ -370,7 +379,7 @@ func _main_type(pos: Vector2, recipe: String, style: Dictionary) -> String:
 
 ## Weighted ore choice: base weight boosted where that ore's low-frequency vein noise is high.
 func _pick_ore(pos: Vector2, style: Dictionary) -> String:
-	var far := pos.distance_to(Vector2(SIZE, SIZE) / 2.0) / (map_size / 2.0)
+	var far := pos.distance_to(Vector2(grid, grid) / 2.0) / (map_size / 2.0)
 	var weights := {}
 	for ore in style.ores:
 		if far < ORE_FAR.get(ore, 0.0):
@@ -451,8 +460,8 @@ func _grow_cluster(centre: Vector2, recipe: String, main: String, k: float, thet
 
 ## Pass 4: a few lone deposits on open ground so meadows are not sterile.
 func _place_singles() -> void:
-	for y in SIZE:
-		for x in SIZE:
+	for y in grid:
+		for x in grid:
 			var c := Vector2i(x, y)
 			if is_water(c):
 				continue
@@ -529,9 +538,9 @@ func _ensure_minimums() -> void:
 	for type in MIN_COUNT:
 		var home := _home_region(type)
 		var cells: Array[Vector2i] = []
-		for y in SIZE:
-			for x in SIZE:
-				if regions[y * SIZE + x] == home:
+		for y in grid:
+			for x in grid:
+				if regions[y * grid + x] == home:
 					cells.append(Vector2i(x, y))
 		var recipe := "outcrop"
 		if type == "rock":
@@ -551,7 +560,7 @@ func _ensure_minimums() -> void:
 func zone_at(c: Vector2i) -> Dictionary:
 	if not in_bounds(c):
 		return {}
-	var id := zone_id[c.y * SIZE + c.x]
+	var id := zone_id[c.y * grid + c.x]
 	return zones[id] if id >= 0 else {}
 
 
@@ -560,13 +569,13 @@ func zone_at(c: Vector2i) -> Dictionary:
 ## Works on byte masks (one byte per cell) so a full generate stays fast.
 func _make_zones() -> void:
 	zones.clear()
-	zone_id.resize(SIZE * SIZE)
+	zone_id.resize(grid * grid)
 	zone_id.fill(-1)
 	var heat := _noise(2, 0.012)
 	var moist := _noise(3, 0.014)
 	var near_lake := _dilate(Region.LAKE, ZONE_SPRING_DIST)
 	var near_tree := PackedByteArray()
-	near_tree.resize(SIZE * SIZE)
+	near_tree.resize(grid * grid)
 	for c in deposits:
 		if Items.is_tree(deposits[c].type):
 			_stamp(near_tree, c, ZONE_TREE_GAP)
@@ -574,10 +583,10 @@ func _make_zones() -> void:
 	var fertile := PackedByteArray()
 	var sunny := PackedByteArray()
 	for m in [spring, fertile, sunny]:
-		m.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			var i := y * SIZE + x
+		m.resize(grid * grid)
+	for y in grid:
+		for x in grid:
+			var i := y * grid + x
 			var r := regions[i]
 			if r == Region.OCEAN or r == Region.LAKE:
 				continue
@@ -598,31 +607,31 @@ func _make_zones() -> void:
 ## Mask of cells within `radius` (square) of any cell of `region`.
 func _dilate(region: int, radius: int) -> PackedByteArray:
 	var out := PackedByteArray()
-	out.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			if regions[y * SIZE + x] == region:
+	out.resize(grid * grid)
+	for y in grid:
+		for x in grid:
+			if regions[y * grid + x] == region:
 				_stamp(out, Vector2i(x, y), radius)
 	return out
 
 
 func _stamp(mask: PackedByteArray, c: Vector2i, radius: int) -> void:
-	for y in range(maxi(c.y - radius, 0), mini(c.y + radius + 1, SIZE)):
-		for x in range(maxi(c.x - radius, 0), mini(c.x + radius + 1, SIZE)):
-			mask[y * SIZE + x] = 1
+	for y in range(maxi(c.y - radius, 0), mini(c.y + radius + 1, grid)):
+		for x in range(maxi(c.x - radius, 0), mini(c.x + radius + 1, grid)):
+			mask[y * grid + x] = 1
 
 
 func _zone_free(c: Vector2i) -> bool:
-	return in_bounds(c) and not is_water(c) and zone_id[c.y * SIZE + c.x] < 0
+	return in_bounds(c) and not is_water(c) and zone_id[c.y * grid + c.x] < 0
 
 
 ## Connected components (4-neighbours) of the cells set in `mask` and still free of zones,
 ## at least `min_cells` big, biggest first.
 func _components(mask: PackedByteArray, min_cells: int) -> Array[Array]:
 	var seen := PackedByteArray()
-	seen.resize(SIZE * SIZE)
+	seen.resize(grid * grid)
 	var found: Array[Array] = []
-	for start in SIZE * SIZE:
+	for start in grid * grid:
 		if mask[start] == 0 or seen[start] == 1 or zone_id[start] >= 0:
 			continue
 		var comp: Array[Vector2i] = []
@@ -632,11 +641,11 @@ func _components(mask: PackedByteArray, min_cells: int) -> Array[Array]:
 		while head < queue.size():
 			var i := queue[head]
 			head += 1
-			var x := i % SIZE
-			var y := i / SIZE
+			var x := i % grid
+			var y := i / grid
 			comp.append(Vector2i(x, y))
-			for n in [i - 1 if x > 0 else -1, i + 1 if x < SIZE - 1 else -1, i - SIZE, i + SIZE]:
-				if n >= 0 and n < SIZE * SIZE and mask[n] == 1 and seen[n] == 0 and zone_id[n] < 0:
+			for n in [i - 1 if x > 0 else -1, i + 1 if x < grid - 1 else -1, i - grid, i + grid]:
+				if n >= 0 and n < grid * grid and mask[n] == 1 and seen[n] == 0 and zone_id[n] < 0:
 					seen[n] = 1
 					queue.append(n)
 		if comp.size() >= min_cells:
@@ -658,7 +667,7 @@ func _add_zone(type: String, ore: String, cells: Array[Vector2i]) -> void:
 	var id := zones.size()
 	zones.append({"id": id, "type": type, "ore": ore, "centre": best, "cells": cells.size(), "name": ""})
 	for c in cells:
-		zone_id[c.y * SIZE + c.x] = id
+		zone_id[c.y * grid + c.x] = id
 
 
 func _zone_veins() -> void:
@@ -670,15 +679,15 @@ func _zone_veins() -> void:
 			home[region] = 1 if REGION_STYLE[region].ores.has(ore) else 0
 		var noise: FastNoiseLite = _veins[ore]
 		var mask := PackedByteArray()
-		mask.resize(SIZE * SIZE)
-		for y in SIZE:
-			for x in SIZE:
-				var i := y * SIZE + x
+		mask.resize(grid * grid)
+		for y in grid:
+			for x in grid:
+				var i := y * grid + x
 				if home[regions[i]] == 1 and Vector2(x - spawn_cell.x, y - spawn_cell.y).length_squared() >= clear_sq \
 						and noise.get_noise_2d(x, y) > ZONE_VEIN:
 					mask[i] = 1
 		var found := _components(mask, ZONE_MIN_CELLS)
-		for k in mini(found.size(), ZONE_MAX_PER_ORE):
+		for k in mini(found.size(), ZONE_MAX_PER_ORE * area_scale()):
 			var cells: Array[Vector2i] = []
 			cells.assign(found[k])
 			_add_zone("vein", ore, cells)
@@ -735,10 +744,10 @@ func _name_zones() -> void:
 func _enrich_veins() -> void:
 	var cells := {}  # zone id -> Array[Vector2i]
 	var ore_count := {}  # zone id -> deposits of its ore already inside
-	for i in SIZE * SIZE:
+	for i in grid * grid:
 		var id := zone_id[i]
 		if id >= 0 and zones[id].type == "vein":
-			var c := Vector2i(i % SIZE, i / SIZE)
+			var c := Vector2i(i % grid, i / grid)
 			if not cells.has(id):
 				cells[id] = []
 			cells[id].append(c)

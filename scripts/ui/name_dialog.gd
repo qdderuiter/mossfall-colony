@@ -5,7 +5,7 @@ extends PanelContainer
 ## While it is open `GameSession.typing` is set, so letters do not act as hotkeys.
 
 const WIDTH := 760.0
-const PAD := 16
+const PAD := UiSpace.L
 const TITLE_SIZE := 18
 const TEXT_SIZE := 18
 const HINT_SIZE := 14
@@ -34,7 +34,7 @@ func _ready() -> void:
 	style.set_content_margin_all(PAD)
 	add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", UiSpace.M)
 	add_child(box)
 	_title.add_theme_font_size_override("font_size", TITLE_SIZE)
 	_title.add_theme_color_override("font_color", MenuTheme.SUN)

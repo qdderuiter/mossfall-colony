@@ -101,7 +101,7 @@ func _end_job() -> void:
 ## Moves toward `target`; returns true once there.
 func _fly_to(target: Vector2, dt: float) -> bool:
 	var to := target - global_position
-	var step := SPEED * dt
+	var step: float = SPEED * hub.world.trade.drone_speed_mult() * dt
 	if to.length() <= step:
 		global_position = target
 		return true

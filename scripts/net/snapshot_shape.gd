@@ -41,7 +41,7 @@ const SAVE := {
 		"trucks?": [{"home": CELL, "away": CELL, "x": NUMBER, "y": NUMBER, "facing": CELL, "target": NUMBER, "parked": FLAG,
 			"wait": NUMBER, "cargo": [SLOT]}],
 		"daily?": {"tasks?": [{"day": NUMBER, "id": TEXT, "count": NUMBER, "progress": NUMBER, "claimed": FLAG}]},
-		"letters?": {},
+		"letters?": {}, "trade?": {},
 		"goals?": {},
 		"stats?": {},
 	},
@@ -49,6 +49,7 @@ const SAVE := {
 		"buddy?": {"hold?": CELL, "bag?": [SLOT]}}],
 	"left_players?": {},
 	"seat?": NUMBER,
+	"seats?": [NUMBER],
 }
 
 

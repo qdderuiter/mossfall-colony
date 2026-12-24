@@ -1,6 +1,6 @@
 # Local co-op
 
-A second player joins from the pause menu and shares the screen.
+A second player joins from the pause menu and shares the screen, only in a run opened from Multiplayer, Same screen.
 
 ## Sub-features
 
@@ -9,7 +9,8 @@ A second player joins from the pause menu and shares the screen.
 
 ## How to get to it (user POV)
 
-- Pause, choose `Join player 2`, pick a character. Or press Enter on the arrow keys, or A on a free gamepad.
+- Main menu: `Multiplayer`, `Same screen`, then a new or saved colony. In any other run nobody can join.
+- Pause, choose `Join player 2`, pick a character. Or press A on a free gamepad. The arrow keys join from the pause menu only.
 
 ## Driving it with verify.ps1
 

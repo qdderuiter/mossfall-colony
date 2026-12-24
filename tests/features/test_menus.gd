@@ -40,14 +40,16 @@ func _test_menus() -> void:
 		check(not bindings.is_empty(), "player two binding: " + action)
 	await _test_multiplayer_gamepad(menu)
 	await _test_multiplayer_join_failures(menu)
+	await _test_multiplayer_same_screen(menu)
 	await _test_multiplayer_texts(menu)
+	_test_spacing_scale()
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
 	# #449: four tabs (Video, Audio, Controls, Gameplay), real control assertions, PauseMenu sharing, helper desc, and full Reset Defaults restore.
 	var video_tab: Control = menu._panel.find_child("VideoTab", true, false)
 	var audio_tab: Control = menu._panel.find_child("AudioTab", true, false)
-	var controls_tab: Control = menu._panel.find_child("ControlsTab", true, false)
+	var controls_tab: Control = menu._panel.find_child("ControlsPage", true, false)
 	var gameplay_tab: Control = menu._panel.find_child("GameplayTab", true, false)
 	check(menu._settings_panel != null and menu._settings_panel.tab_pages.size() == 4 and menu.settings_tab_index() == 0,
 		"settings opens on VIDEO tab with 4 tabs")
@@ -60,31 +62,23 @@ func _test_menus() -> void:
 		check(want in video_labels, "VIDEO tab has display toggle: " + want)
 	for moved: String in moved_toggles:
 		check(moved not in video_labels, "VIDEO tab does not list gameplay/HUD toggle: " + moved)
-	# #569 AC2: VIDEO has resolution selector, shadow quality, anti-aliasing mode, and one control per GameSettings rendering option.
+	# #796: VIDEO keeps only what a player changes; the preset owns the other rendering options.
 	var expected_video_controls: Array[String] = [
-		"ResolutionOption", "UiScaleSlider", "GraphicsPresetOption",
-		"ShadowAtlasOption", "ShadowFilterOption", "ShadowModeOption",
-		"Msaa3DOption", "ScreenSpaceAAOption", "TaaToggle",
-		"RenderScaleSlider", "ScalingModeOption", "AnisoOption",
-		"SsaoToggle", "SsaoQualityOption", "SsilToggle", "SdfgiToggle", "SsrToggle",
-		"VolumetricFogOption", "ScatterDensitySlider", "ParticleDensitySlider", "FpsCapOption",
+		"GraphicsPresetOption", "ResolutionOption", "UiScaleSlider", "AdvancedButton",
+		"RenderScaleSlider", "ScatterDensitySlider", "FpsCapOption", "HintTextSizeOption",
 	]
 	var missing_video_controls: Array[String] = []
 	for cname: String in expected_video_controls:
 		if video_tab.find_child(cname, true, false) == null:
 			missing_video_controls.append(cname)
-	check(missing_video_controls.is_empty(), "VIDEO tab exposes resolution, shadows, AA, preset, UI scale and all GameSettings rendering controls (missing=%s)" % [missing_video_controls])
-	# #569 AC3: Changing any control sets graphics_preset to Custom, as the presets do today.
+	check(missing_video_controls.is_empty(), "VIDEO tab keeps preset, display rows and the few extra tweaks (missing=%s)" % [missing_video_controls])
+	var options := video_tab.find_child("AdvancedOptions", true, false) as Control
+	check(options != null and not options.visible and video_tab.find_child("SsaoToggle", true, false) == null,
+		"extra tweaks start folded away and the preset-owned options are gone")
+	# #569 AC3: Changing a graphics control sets graphics_preset to Custom, as the presets do today.
 	var saved_preset := GameSettings.graphics_preset
 	var saved_res := GameSettings.resolution
-	var graphics_controls: Array[String] = [
-		"ResolutionOption",
-		"ShadowAtlasOption", "ShadowFilterOption", "ShadowModeOption",
-		"Msaa3DOption", "ScreenSpaceAAOption", "TaaToggle",
-		"RenderScaleSlider", "ScalingModeOption", "AnisoOption",
-		"SsaoToggle", "SsaoQualityOption", "SsilToggle", "SdfgiToggle", "SsrToggle",
-		"VolumetricFogOption", "ScatterDensitySlider", "ParticleDensitySlider", "FpsCapOption",
-	]
+	var graphics_controls: Array[String] = ["RenderScaleSlider", "ScatterDensitySlider", "FpsCapOption"]
 	var custom_failed: Array[String] = []
 	for cname: String in graphics_controls:
 		GameSettings.apply_graphics_preset("High", false, false)
@@ -106,7 +100,7 @@ func _test_menus() -> void:
 	GameSettings.resolution = saved_res
 	GameSettings.apply_graphics_preset(saved_preset if GameSettings.GRAPHICS_PRESETS.has(saved_preset) else GameSettings.DEFAULT_PRESET, true, false)
 	menu._settings_panel._sync_graphics_ui()
-	check(custom_failed.is_empty(), "changing any control sets graphics_preset to Custom (failed=%s)" % [custom_failed])
+	check(custom_failed.is_empty(), "changing a graphics control sets graphics_preset to Custom (failed=%s)" % [custom_failed])
 	var ui_scale_slider: HSlider = video_tab.find_child("UiScaleSlider", true, false)
 	var ui_scale_label: Label = video_tab.find_child("UiScaleSliderValue", true, false)
 	var steps_ok := ui_scale_slider != null and is_equal_approx(ui_scale_slider.min_value, 0.8) and is_equal_approx(ui_scale_slider.max_value, 1.5) and is_equal_approx(ui_scale_slider.step, 0.1)
@@ -166,7 +160,8 @@ func _test_menus() -> void:
 	await get_tree().process_frame
 	var base_panel_w: float = menu._panel.size.x
 	var base_tab_w: float = video_tab.size.x
-	var width_ok := is_equal_approx(base_panel_w, SettingsPanel.PANEL_W) and is_equal_approx(base_tab_w, SettingsPanel.CONTENT_W)
+	# #805: the settings screen fills the window, inset on both sides
+	var width_ok := is_equal_approx(base_panel_w, menu.get_viewport_rect().size.x - 2 * SettingsPanel.SCREEN_INSET)
 	var width_reason := ""
 	if not width_ok:
 		width_reason = "initial panel=%.1f tab=%.1f" % [base_panel_w, base_tab_w]
@@ -186,6 +181,8 @@ func _test_menus() -> void:
 			if not is_equal_approx(menu._panel.size.x, base_panel_w) or not is_equal_approx(video_tab.size.x, base_tab_w):
 				width_ok = false
 				width_reason = "preset %s panel=%.1f tab=%.1f" % [preset_opt.get_item_text(i), menu._panel.size.x, video_tab.size.x]
+	(video_tab.find_child("AdvancedButton", true, false) as Button).pressed.emit()
+	await get_tree().process_frame
 	var readable_ok := true
 	var readable_reason := ""
 	for ob_node: Node in video_tab.find_children("*", "OptionButton", true, false):
@@ -232,7 +229,7 @@ func _test_menus() -> void:
 	GameSettings.hint_text_size = saved_width_hint
 	GameSettings.apply_graphics_preset(saved_width_preset if GameSettings.GRAPHICS_PRESETS.has(saved_width_preset) else GameSettings.DEFAULT_PRESET, true, false)
 	width_sp._sync_graphics_ui()
-	check(width_ok, "Settings panel and Graphics tab keep fixed width %.0f across tabs, presets, longest options and descriptions (%s)" % [SettingsPanel.PANEL_W, width_reason])
+	check(width_ok, "settings fill the window and keep one width across tabs, presets and longest options (%s)" % width_reason)
 	menu.select_settings_tab(1)
 	check(menu.settings_tab_index() == 1 and audio_tab.visible, "switching to AUDIO tab shows AUDIO page")
 	var sliders := audio_tab.find_children("*", "HSlider", true, false).map(func(c: Node) -> String: return c.name)
@@ -243,13 +240,13 @@ func _test_menus() -> void:
 	menu.select_settings_tab(2)
 	check(controls_tab.visible and controls_tab.find_children("*", "Label", true, false).size() >= ControlsTab.controls_rows().size(),
 		"CONTROLS tab lists live action/key pairs from InputSetup")
-	# Keyboard tab switching (E / Right forward, Q / Left backward)
+	# Keyboard tab switching (E / Down forward, Q / Up backward)
 	menu.select_settings_tab(0)
 	var ev_right := InputEventKey.new()
 	ev_right.pressed = true
-	ev_right.keycode = KEY_RIGHT
+	ev_right.keycode = KEY_DOWN
 	menu._settings_panel.tab_buttons[0].gui_input.emit(ev_right)
-	check(menu.settings_tab_index() == 1, "Right arrow advances from VIDEO to AUDIO tab")
+	check(menu.settings_tab_index() == 1, "Down arrow advances from VIDEO to AUDIO tab")
 	var ev_e := InputEventKey.new()
 	ev_e.pressed = true
 	ev_e.keycode = KEY_E
@@ -262,9 +259,9 @@ func _test_menus() -> void:
 	check(menu.settings_tab_index() == 1, "Q key moves back from CONTROLS to AUDIO tab")
 	var ev_left := InputEventKey.new()
 	ev_left.pressed = true
-	ev_left.keycode = KEY_LEFT
+	ev_left.keycode = KEY_UP
 	menu._settings_panel.tab_buttons[1].gui_input.emit(ev_left)
-	check(menu.settings_tab_index() == 0, "Left arrow moves back from AUDIO to VIDEO tab")
+	check(menu.settings_tab_index() == 0, "Up arrow moves back from AUDIO to VIDEO tab")
 	menu.select_settings_tab(3)
 	var gp_cb_nodes := gameplay_tab.find_children("*", "CheckButton", true, false)
 	var gp_cbs := gp_cb_nodes.map(func(c: Node) -> String: return (c as CheckButton).text)
@@ -303,11 +300,10 @@ func _test_menus() -> void:
 	GameSettings.machine_lamps = saved_moved.machine_lamps
 	GameSettings.save()
 	check(moved_ok, "the 4 moved toggles in GAMEPLAY update GameSettings with unchanged behaviour")
-	# Focus updates helper description
-	var desc_lbl: Label = menu._panel.find_child("SettingsDescLabel", true, false)
-	var first_cb := video_tab.find_children("*", "CheckButton", true, false)[0] as Control
-	first_cb.focus_entered.emit()
-	check(desc_lbl.text.contains("fullscreen"), "focusing a row updates SettingsDescLabel (%s)" % desc_lbl.text)
+	# #805: every Video row explains itself in place
+	var shown := video_tab.find_children("*", "Label", true, false).map(func(c: Node) -> String: return (c as Label).text)
+	check("Borderless fullscreen instead of a window." in shown and "Scales the HUD and menus." in shown,
+		"VIDEO rows show their explanation under the name")
 	# Snapshot & restore ALL GameSettings fields around reset_defaults so developer settings.cfg is untouched
 	var snap := {
 		"master": GameSettings.master_volume, "music": GameSettings.music_volume,
@@ -418,7 +414,27 @@ func _test_menus() -> void:
 	pm._show_settings(0)
 	check(pm._settings_panel != null and pm._settings_panel.tab_pages.size() == 4,
 		"PauseMenu opens the shared 4-tab SettingsPanel")
+	# #805: only Settings is full screen; the pause page it goes back to stays a small pop-up.
+	pm._begin_page("main", "PAUSED")  # the step every other page starts with; a bare menu has no run to show
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(pm.panel.size.x < pm.get_viewport().get_visible_rect().size.x / 2.0,
+		"the pause panel shrinks again after Settings (%.0f px)" % pm.panel.size.x)
 	pm.queue_free()
+	# #805: at the largest interface size every category still fits across the window.
+	var saved_scale := GameSettings.ui_scale
+	GameSettings.ui_scale = GameSettings.UI_SCALE_MAX
+	GameSettings.apply()
+	var too_wide: Array[String] = []
+	for i in SettingsPanel.TAB_NAMES.size():
+		menu.select_settings_tab(i)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if menu._panel.size.x > menu.get_viewport_rect().size.x:
+			too_wide.append("%s %.0f in %.0f" % [SettingsPanel.TAB_NAMES[i], menu._panel.size.x, menu.get_viewport_rect().size.x])
+	check(too_wide.is_empty(), "settings fit across the window at the largest interface size (%s)" % [too_wide])
+	GameSettings.ui_scale = saved_scale
+	GameSettings.apply()
 	menu.select_settings_tab(0)
 	menu._close_panel()
 	check(menu._panel == null and menu._menu.visible, "back closes the settings panel")
@@ -480,6 +496,17 @@ func _test_menus() -> void:
 	opts.apply_to_session()
 	check(GameSession.rules["id"] == "challenge" and GameSession.world_seed == 42,
 		"options screen applies selected preset and world seed to GameSession (#379)")
+	var radios: Array = opts.map_size_buttons.values()
+	check(radios.map(func(r: CheckBox) -> String: return r.text) == ["Smallest", "Small", "Medium", "Large"],
+		"map sizes are offered by name, smallest first")
+	(opts.map_size_buttons[512] as CheckBox).button_pressed = true
+	opts.apply_to_session()
+	check(int(GameSession.rules["map_size"]) == 512 and radios.filter(func(r: CheckBox) -> bool: return r.button_pressed).size() == 1,
+		"picking Large selects that radio button only and starts a 512 map")
+	var mark := (opts.map_size_buttons[512] as CheckBox).get_theme_icon("radio_checked").get_image()
+	var tip := mark.get_pixel(int(mark.get_width() * 0.4), int(mark.get_height() * 0.8))  # where the two strokes meet
+	check(tip.g > tip.r and tip.g > tip.b and tip.a > 0.9 and mark.get_pixel(0, 0).a == 0.0,
+		"the picked map size shows a green check mark")
 	opts.wildlife_toggle.button_pressed = true
 	opts._on_wildlife_toggled(true)
 	check(opts.wildlife_toggle.disabled and not GameRules.WILDLIFE_SUPPORTED,
@@ -600,15 +627,50 @@ func _emit_joined_without_a_run(session: NetSession) -> void:
 		session.joined.connect(c.callable, c.flags)
 
 
+## Same screen, with a gamepad: a new or a saved colony for two, and B steps back page by page.
+func _test_multiplayer_same_screen(menu: Control) -> void:
+	SaveSystem.write(1, {"world": {"seed": 42}, "players": [], "summary": {}})
+	menu._on_multi()
+	var panel: MultiplayerPanel = menu._multiplayer
+	var opened: Array = []
+	for chosen: Signal in [panel.screen_new_requested, panel.screen_slot_chosen, panel.host_slot_chosen]:
+		for c: Dictionary in chosen.get_connections():
+			chosen.disconnect(c.callable)  # it would swap the test runner's scene away
+	panel.screen_new_requested.connect(func() -> void: opened.append("new"))
+	panel.screen_slot_chosen.connect(func(slot: int) -> void: opened.append(slot))
+	panel.host_slot_chosen.connect(func(_slot: int) -> void: opened.append("hosted"))
+	await _frames()
+	var reached := panel.screen_button in _reachable(panel.host_new_button)
+	panel.screen_button.grab_focus()
+	await _pad(JOY_BUTTON_A)
+	await _frames()
+	await _pad(JOY_BUTTON_A)  # focus starts on New colony
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)  # Saved colony opens the slots
+	await _frames()
+	await _pad(JOY_BUTTON_A)
+	var pages: Array[String] = [panel.page]
+	for step in 2:
+		await _pad(JOY_BUTTON_B)
+		pages.append(panel.page)
+	menu._close_panel()
+	await _frames()
+	check(reached and opened == ["new", 1]
+		and pages == ([MultiplayerPanel.PAGE_SAVES, MultiplayerPanel.PAGE_SCREEN, MultiplayerPanel.PAGE_MAIN] as Array[String]),
+		"Multiplayer, Same screen opens a new or saved colony for two, all with a gamepad (%s)" % [[reached, opened, pages]])
+	SaveSystem.delete(1)
+
+
 ## #601 AC3: the old promises are gone and local co-op says how to join.
 func _test_multiplayer_texts(menu: Control) -> void:
 	menu._on_multi()
+	menu._multiplayer.screen_button.pressed.emit()
 	await _frames()
 	var texts: Array = menu._panel.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 	texts.append_array(menu._panel.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text))
 	texts.append(menu.buttons.multi.subtitle)
 	var all := " ".join(texts)
-	var how := "press %s on the arrow keys or %s on a free gamepad" % [InputSetup.join_text(InputSetup.KEYS_RIGHT), InputSetup.PAD_JOIN_TEXT]
+	var how := "pick Join player 2 in the pause menu, or press %s on a free gamepad" % InputSetup.PAD_JOIN_TEXT
 	check(not all.contains("bring a friend") and not all.contains("on the way") and menu.buttons.multi.tag == "" and all.contains(how),
 		"\"Soon: bring a friend\" and \"Local co-op is on the way\" are gone, and local co-op says how to join in a run")
 	menu._close_panel()
@@ -703,6 +765,9 @@ func _test_brand() -> void:
 		and preset.get_value("preset.0.options", "application/icon") == native_icon
 		and preset.get_value("preset.0.options", "application/modify_resources") == true,
 		"the window and the Windows .exe use the game's own icon")
+	var project := ConfigFile.new()
+	project.load("res://project.godot")
+	check(project.get_section_keys("autoload")[0] == "WindowIcon", "the icon is set by the first autoload, before anything else loads")
 	var splash: String = ProjectSettings.get_setting("application/boot_splash/image")
 	var layer := Transition.cover(true)
 	add_child(layer)
@@ -713,6 +778,9 @@ func _test_brand() -> void:
 		var logo := logos[0] as GameLogo
 		centred = absf(logo.get_global_rect().get_center().x - get_viewport().get_visible_rect().get_center().x) < 1.0
 	check(FileAccess.file_exists(splash) and centred, "the boot splash is ours and the loading screen shows the logo, centred")
+	check(ProjectSettings.get_setting("application/config/name") == "Mossfall Colony"
+		and preset.get_value("preset.0.options", "application/product_name") == "Mossfall Colony",
+		"the window and the Windows .exe are named Mossfall Colony")
 	layer.queue_free()
 
 
@@ -747,3 +815,22 @@ func _test_frame_rate_limits() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 
+
+## #802: every gap and padding in a menu, dialog or panel comes from UiSpace, so no screen drifts.
+func _test_spacing_scale() -> void:
+	var raw := RegEx.create_from_string(
+		"(separation|margin_[a-z]+)\", [1-9]|content_margin_[a-z]+ = [1-9]|margin_all\\([1-9]|offset_(left|right|top|bottom) = -?[1-9]|\"gap\": [1-9]|custom_minimum_size\\.y = ([2-9]|[1-9][0-9])|WIDTH - [1-9]")
+	# A gap or padding hidden in a constant; NAME_* spaces the world-anchored names.
+	var raw_const := RegEx.create_from_string("(?m)^const (?!NAME_)[A-Z_]*(GAP|PAD|ROOM)[A-Z_]* :?= (Vector2\\()?[0-9]")
+	var panels := ["build_menu.gd", "coop_overlay.gd", "creative_panel.gd", "pause_menu.gd", "multiplayer_panel.gd",
+		"neon_button.gd", "settings_panel.gd", "slot_card.gd", "work_panel.gd", "colony_log.gd", "tip_views.gd"]
+	var skipped := ["goal_overlay.gd", "settler_bubbles.gd"]  # world-anchored labels
+	var found: Array[String] = []
+	for dir: String in ["res://scripts/ui", "res://scripts/ui/menu", "res://scripts/ui/dev"]:
+		for file: String in DirAccess.get_files_at(dir):
+			if not file.ends_with(".gd") or file in skipped:
+				continue
+			var code := FileAccess.get_file_as_string(dir + "/" + file)
+			if raw.search(code) or (file in panels and raw_const.search(code)):
+				found.append(file)
+	check(found.is_empty(), "menus, dialogs and panels take their spacing from UiSpace (raw numbers in %s)" % [found])

@@ -7,12 +7,15 @@ const CHARACTER_SELECT := "res://scenes/menu/character_select.tscn"
 const PANEL_W := 960.0
 const PRESET_COL_W := 460.0
 const OPTIONS_COL_W := 390.0
+const RADIO_ICON_PX := 16  # the size of the theme's picked radio icon
+const CHOSEN_GREEN := Color(0.45, 0.92, 0.45)  # the picked map size, mark and name
+const CHECK_HALF_WIDTH := 0.1  # of the check mark's stroke, as a share of the icon
 
 var preset_buttons: Dictionary = {}  # id -> Button
 var preset_descriptions: Dictionary = {}  # id -> Label
 var selected_preset: String = GameRules.DEFAULT_PRESET
 var seed_input: LineEdit
-var map_size_option: OptionButton
+var map_size_buttons := {}  # map size -> its radio button
 var resource_slider: HSlider
 var resource_value_label: Label
 var storm_slider: HSlider
@@ -56,10 +59,10 @@ func _init_card_styles() -> void:
 	_card_normal.border_color = Color(MenuTheme.DIM, 0.35)
 	_card_normal.set_border_width_all(1)
 	_card_normal.set_corner_radius_all(8)
-	_card_normal.content_margin_left = 14.0
-	_card_normal.content_margin_right = 14.0
-	_card_normal.content_margin_top = 10.0
-	_card_normal.content_margin_bottom = 10.0
+	_card_normal.content_margin_left = UiSpace.M
+	_card_normal.content_margin_right = UiSpace.M
+	_card_normal.content_margin_top = UiSpace.S
+	_card_normal.content_margin_bottom = UiSpace.S
 
 	_card_hover = _card_normal.duplicate() as StyleBoxFlat
 	_card_hover.bg_color = Color(0.09, 0.13, 0.2, 0.9)
@@ -74,8 +77,8 @@ func _init_card_styles() -> void:
 func _build_header() -> void:
 	var header := VBoxContainer.new()
 	header.position = Vector2(110, 56)
-	header.add_theme_constant_override("separation", 2)
-	header.add_child(MenuTheme.label("SINGLE PLAYER  //  STEP 2 OF 2", 14, MenuTheme.TEAL, 6))
+	header.add_theme_constant_override("separation", UiSpace.TIGHT)
+	header.add_child(MenuTheme.label("%s  //  STEP 2 OF 2" % GameSession.mode_title(), 14, MenuTheme.TEAL, 6))
 	header.add_child(MenuTheme.label("GAME OPTIONS", 48, MenuTheme.TEXT, 6, 0.5))
 	header.add_child(MenuTheme.label("Choose a rule preset and world seed before landing.", 16, MenuTheme.DIM, 1))
 	add_child(header)
@@ -91,7 +94,7 @@ func _build_panel() -> void:
 	panel.position = Vector2(0, 14)
 
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 36)
+	cols.add_theme_constant_override("separation", UiSpace.L)
 	cols.add_child(_build_presets_column())
 	cols.add_child(_build_options_column())
 	panel.add_child(cols)
@@ -101,7 +104,7 @@ func _build_panel() -> void:
 func _build_presets_column() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size = Vector2(PRESET_COL_W, 0)
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", UiSpace.M)
 	col.add_child(MenuTheme.label("RULE PRESETS", 14, MenuTheme.SUN, 4, 0.3))
 
 	for id: String in GameRules.preset_ids():
@@ -116,11 +119,11 @@ func _build_presets_column() -> VBoxContainer:
 		var inner := VBoxContainer.new()
 		inner.set_anchors_preset(PRESET_FULL_RECT)
 		inner.mouse_filter = MOUSE_FILTER_IGNORE
-		inner.add_theme_constant_override("separation", 4)
-		inner.offset_left = 14
-		inner.offset_right = -14
-		inner.offset_top = 10
-		inner.offset_bottom = -8
+		inner.add_theme_constant_override("separation", UiSpace.TIGHT)
+		inner.offset_left = UiSpace.M
+		inner.offset_right = -UiSpace.M
+		inner.offset_top = UiSpace.S
+		inner.offset_bottom = -UiSpace.S
 
 		var top_row := HBoxContainer.new()
 		top_row.mouse_filter = MOUSE_FILTER_IGNORE
@@ -152,7 +155,7 @@ func _build_presets_column() -> VBoxContainer:
 func _build_options_column() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size = Vector2(OPTIONS_COL_W, 0)
-	col.add_theme_constant_override("separation", 14)
+	col.add_theme_constant_override("separation", UiSpace.M)
 	col.add_child(MenuTheme.label("WORLD & CUSTOM RULES", 14, MenuTheme.SUN, 4, 0.3))
 
 	var box := StyleBoxFlat.new()
@@ -160,17 +163,17 @@ func _build_options_column() -> VBoxContainer:
 	box.border_color = Color(MenuTheme.TEAL, 0.65)
 	box.set_border_width_all(1)
 	box.set_corner_radius_all(8)
-	box.content_margin_left = 12.0
-	box.content_margin_right = 12.0
-	box.content_margin_top = 6.0
-	box.content_margin_bottom = 6.0
+	box.content_margin_left = UiSpace.M
+	box.content_margin_right = UiSpace.M
+	box.content_margin_top = UiSpace.S
+	box.content_margin_bottom = UiSpace.S
 	var box_focus := box.duplicate() as StyleBoxFlat
 	box_focus.border_color = MenuTheme.SUN
 	box_focus.set_border_width_all(2)
 
 	# Seed field
 	var seed_group := VBoxContainer.new()
-	seed_group.add_theme_constant_override("separation", 4)
+	seed_group.add_theme_constant_override("separation", UiSpace.TIGHT)
 	seed_group.add_child(MenuTheme.label("WORLD SEED", 13, MenuTheme.TEAL, 3))
 	seed_input = LineEdit.new()
 	seed_input.name = "SeedInput"
@@ -188,28 +191,33 @@ func _build_options_column() -> VBoxContainer:
 	col.add_child(seed_group)
 
 	# Map size
+	var size_group := VBoxContainer.new()
+	size_group.add_theme_constant_override("separation", UiSpace.TIGHT)
+	size_group.add_child(MenuTheme.label("MAP SIZE", 13, MenuTheme.TEAL, 3))
 	var size_row := HBoxContainer.new()
-	size_row.add_theme_constant_override("separation", 12)
-	var size_lbl := MenuTheme.label("MAP SIZE", 13, MenuTheme.TEAL, 3)
-	size_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
-	size_row.add_child(size_lbl)
-	map_size_option = OptionButton.new()
-	map_size_option.name = "MapSizeOption"
-	map_size_option.custom_minimum_size = Vector2(140, 36)
-	map_size_option.add_theme_font_size_override("font_size", 15)
-	map_size_option.add_theme_stylebox_override("normal", box)
-	map_size_option.add_theme_stylebox_override("hover", box_focus)
-	map_size_option.add_theme_stylebox_override("focus", box_focus)
-	for i in GameRules.MAP_SIZES.size():
-		var sz: int = GameRules.MAP_SIZES[i]
-		map_size_option.add_item("%d × %d" % [sz, sz], sz)
-	map_size_option.item_selected.connect(_on_map_size_selected)
-	size_row.add_child(map_size_option)
-	col.add_child(size_row)
+	size_row.add_theme_constant_override("separation", UiSpace.S)
+	var one_of := ButtonGroup.new()  # makes the boxes radio buttons
+	var empty_ring := _empty_radio_icon()  # the built-in one is nearly invisible on the dark panel
+	var check_mark := _check_icon()
+	for sz: int in GameRules.MAP_SIZES:
+		var radio := CheckBox.new()
+		radio.name = "MapSize" + GameRules.map_size_name(sz)
+		radio.text = GameRules.map_size_name(sz)
+		radio.button_group = one_of
+		radio.add_theme_icon_override("radio_unchecked", empty_ring)
+		radio.add_theme_icon_override("radio_checked", check_mark)
+		for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
+			radio.add_theme_color_override(state, CHOSEN_GREEN)
+		radio.add_theme_font_size_override("font_size", 15)
+		radio.toggled.connect(_on_map_size_toggled.bind(sz))
+		size_row.add_child(radio)
+		map_size_buttons[sz] = radio
+	size_group.add_child(size_row)
+	col.add_child(size_group)
 
 	# Resource richness slider
 	var res_group := VBoxContainer.new()
-	res_group.add_theme_constant_override("separation", 4)
+	res_group.add_theme_constant_override("separation", UiSpace.TIGHT)
 	var res_header := HBoxContainer.new()
 	var res_lbl := MenuTheme.label("RESOURCE RICHNESS", 13, MenuTheme.TEAL, 3)
 	res_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -229,7 +237,7 @@ func _build_options_column() -> VBoxContainer:
 
 	# Storm frequency slider
 	var storm_group := VBoxContainer.new()
-	storm_group.add_theme_constant_override("separation", 4)
+	storm_group.add_theme_constant_override("separation", UiSpace.TIGHT)
 	var storm_header := HBoxContainer.new()
 	var storm_lbl := MenuTheme.label("STORM FREQUENCY", 13, MenuTheme.TEAL, 3)
 	storm_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -249,7 +257,7 @@ func _build_options_column() -> VBoxContainer:
 
 	# Wildlife richness toggle (guarded no-op until #163 unblocks)
 	var wildlife_group := VBoxContainer.new()
-	wildlife_group.add_theme_constant_override("separation", 2)
+	wildlife_group.add_theme_constant_override("separation", UiSpace.TIGHT)
 	wildlife_toggle = CheckButton.new()
 	wildlife_toggle.name = "WildlifeToggle"
 	wildlife_toggle.text = "WILDLIFE RICHNESS" if GameRules.WILDLIFE_SUPPORTED else "WILDLIFE RICHNESS (SOON)"
@@ -312,10 +320,7 @@ func _refresh_preset_styles() -> void:
 func _sync_controls_from_rules() -> void:
 	_syncing_ui = true
 	var sz: int = GameRules.clamp_map_size(int(_active_rules.get("map_size", GameRules.DEFAULT_MAP_SIZE)))
-	for i in map_size_option.item_count:
-		if map_size_option.get_item_id(i) == sz:
-			map_size_option.select(i)
-			break
+	(map_size_buttons[sz] as CheckBox).button_pressed = true
 	var richness: float = float(_active_rules.get("resource_richness", 1.0))
 	resource_slider.value = richness
 	resource_value_label.text = "%.1fx" % richness
@@ -326,10 +331,40 @@ func _sync_controls_from_rules() -> void:
 	_syncing_ui = false
 
 
-func _on_map_size_selected(index: int) -> void:
-	if _syncing_ui:
-		return
-	_active_rules["map_size"] = map_size_option.get_item_id(index)
+## A thin ring, the look of a radio button that is not picked.
+static func _empty_radio_icon() -> Texture2D:
+	var ring := Gradient.new()
+	ring.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	ring.offsets = PackedFloat32Array([0.0, 0.65, 0.95])  # shares of the radius: hole, ring, clear corners
+	ring.colors = PackedColorArray([Color.TRANSPARENT, MenuTheme.DIM, Color.TRANSPARENT])
+	var icon := GradientTexture2D.new()
+	icon.gradient = ring
+	icon.width = RADIO_ICON_PX
+	icon.height = RADIO_ICON_PX
+	icon.fill = GradientTexture2D.FILL_RADIAL
+	icon.fill_from = Vector2(0.5, 0.5)
+	icon.fill_to = Vector2(1.0, 0.5)
+	return icon
+
+
+## A green check mark, the look of the radio button that is picked.
+static func _check_icon() -> Texture2D:
+	var image := Image.create_empty(RADIO_ICON_PX, RADIO_ICON_PX, false, Image.FORMAT_RGBA8)
+	var tip := Vector2(0.4, 0.8) * RADIO_ICON_PX  # the low point, where the two strokes meet
+	var ends: Array[Vector2] = [Vector2(0.1, 0.5) * RADIO_ICON_PX, Vector2(0.92, 0.18) * RADIO_ICON_PX]
+	for y in RADIO_ICON_PX:
+		for x in RADIO_ICON_PX:
+			var at := Vector2(x, y) + Vector2(0.5, 0.5)
+			var far := minf(at.distance_to(Geometry2D.get_closest_point_to_segment(at, ends[0], tip)),
+				at.distance_to(Geometry2D.get_closest_point_to_segment(at, tip, ends[1])))
+			var cover := clampf(RADIO_ICON_PX * CHECK_HALF_WIDTH + 0.5 - far, 0.0, 1.0)  # a soft edge one px wide
+			image.set_pixel(x, y, Color(CHOSEN_GREEN, cover))
+	return ImageTexture.create_from_image(image)
+
+
+func _on_map_size_toggled(on: bool, map_size: int) -> void:
+	if on and not _syncing_ui:
+		_active_rules["map_size"] = map_size
 
 
 func _on_resource_changed(value: float) -> void:

@@ -42,14 +42,14 @@ func _test_pipette() -> void:
 
 	var yaw := (get_viewport().get_camera_3d() as CameraRig).rotation.y
 	await _move_mouse(world, crate.cell)
-	await _key(KEY_Q)
+	await _key(KEY_C)
 	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate",
-		"Q with the mouse on a building starts placing it (%s)" % p.placing_id)
-	check(is_equal_approx((get_viewport().get_camera_3d() as CameraRig).rotation.y, yaw), "that Q does not turn the camera too")
+		"C with the mouse on a building starts placing it (%s)" % p.placing_id)
+	check(is_equal_approx((get_viewport().get_camera_3d() as CameraRig).rotation.y, yaw), "that C does not turn the camera too")
 	await _move_mouse(world, lodge.cell)
-	await _key(KEY_Q)  # already placing: the building under the placement cursor
+	await _key(KEY_C)  # already placing: the building under the placement cursor
 	check(p.placing_id == "habitat" and heard.any(func(t: String) -> bool: return "Lodge is an upgrade" in t),
-		"Q on a Lodge while placing picks the Habitat it grows from (%s)" % p.placing_id)
+		"C on a Lodge while placing picks the Habitat it grows from (%s)" % p.placing_id)
 	await _key(KEY_ESCAPE)
 
 	p.facing = Vector2.UP
@@ -192,8 +192,8 @@ func _test_tiers_and_turning() -> void:
 	await _key(KEY_R)
 	check(p.paste_pieces == turned, "R while pasting turns the ghost")
 	p.remember_building("crate")
-	await _key(KEY_1, true)
-	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "Ctrl+1 still picks from the hotbar while pasting")
+	await _key(KEY_1)
+	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "1 still picks from the hotbar while pasting")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -222,18 +222,20 @@ func _test_host_paste() -> void:
 	await get_tree().process_frame
 
 
-## The only new binding is Ctrl+V; the pipette shares Q with "use previous" and needs no binding of its own.
+## V pastes (Ctrl+V still does) and C copies the building under the mouse.
 func _test_hotkeys() -> void:
 	print("Hotkeys")
-	var paste := KEY_MASK_CTRL | KEY_V
+	var paste := KEY_V
 	check(InputSetup.keys_of("paste_layout") == [paste] and InputSetup.conflicts("paste_layout", paste).is_empty(),
-		"Ctrl+V pastes and no other action uses it")
+		"V pastes and no other action uses it")
+	check(InputSetup.keys_of("p1_copy") == [KEY_C] and InputSetup.conflicts("p1_copy", KEY_C).is_empty(),
+		"C copies and no other action uses it")
 	var free := true
 	for slot in Player.HOTBAR_SIZE:
 		var action := InputSetup.HOTBAR_PREFIX + str(slot + 1)
-		var code: int = KEY_MASK_CTRL | (KEY_1 + slot)
+		var code: int = KEY_1 + slot
 		free = free and InputSetup.keys_of(action) == [code] and InputSetup.conflicts(action, code).is_empty()
-	check(free, "the quick-build hotbar keeps Ctrl+1..5 to itself")
+	check(free, "the quick-build hotbar keeps 1..5 to itself")
 
 
 ## The player in a block of open land, with the camera settled on them. Returns the block's top-left cell.

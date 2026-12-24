@@ -10,7 +10,7 @@ const CARD_LAYER := 55  # above the HUD, under the pause menu
 const WIDTH := 460.0
 const TITLE_SIZE := 30
 const TEXT_SIZE := 17
-const GAP := 8
+const GAP := UiSpace.M
 const MAX_ITEMS := 8  # most item rows before the rest is summed up in one line
 
 var _root: Control

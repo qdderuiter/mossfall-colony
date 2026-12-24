@@ -102,15 +102,15 @@ func _build_sidebar() -> void:
 	style.bg_color = PANEL_BG
 	style.border_color = BORDER_COLOR
 	style.set_border_width_all(1)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
+	style.content_margin_left = UiSpace.M
+	style.content_margin_right = UiSpace.M
+	style.content_margin_top = UiSpace.S
+	style.content_margin_bottom = UiSpace.S
 	_sidebar.add_theme_stylebox_override("panel", style)
 	add_child(_sidebar)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.add_theme_constant_override("separation", UiSpace.M)
 	_sidebar.add_child(vbox)
 
 	_pin_header = Label.new()
@@ -125,7 +125,7 @@ func _build_sidebar() -> void:
 
 	_pin_list = VBoxContainer.new()
 	_pin_list.name = "PinList"
-	_pin_list.add_theme_constant_override("separation", 3)
+	_pin_list.add_theme_constant_override("separation", UiSpace.TIGHT)
 	_pin_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_pin_list)
 
@@ -139,7 +139,7 @@ func _build_sidebar() -> void:
 	vbox.add_child(icon_lbl)
 
 	var icon_row := HBoxContainer.new()
-	icon_row.add_theme_constant_override("separation", 4)
+	icon_row.add_theme_constant_override("separation", UiSpace.TIGHT)
 	vbox.add_child(icon_row)
 	_icon_buttons.clear()
 	for def: Dictionary in PIN_ICONS:
@@ -157,7 +157,7 @@ func _build_sidebar() -> void:
 		_icon_buttons.append(btn)
 
 	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 4)
+	name_row.add_theme_constant_override("separation", UiSpace.TIGHT)
 	vbox.add_child(name_row)
 
 	_name_edit = LineEdit.new()
@@ -194,7 +194,7 @@ func open(p_world: World, p_player: Player, p_tex: ImageTexture = null) -> void:
 	if p_tex != null:
 		texture = p_tex
 	elif texture == null and world != null and world.gen != null:
-		var img := Minimap.build_image(world.gen.regions, WorldGen.SIZE)
+		var img := Minimap.build_image(world.gen.regions, world.gen.grid)
 		if img != null and not img.is_empty():
 			texture = ImageTexture.create_from_image(img)
 	is_open = true
@@ -261,8 +261,8 @@ func add_pin(cell: Vector2i, pin_name: String = "", icon_id: String = "") -> boo
 	if clean_name.is_empty():
 		clean_name = "Pin %d" % (pins.size() + 1)
 	var clamped_cell := Vector2i(
-		clampi(cell.x, 0, WorldGen.SIZE - 1),
-		clampi(cell.y, 0, WorldGen.SIZE - 1)
+		clampi(cell.x, 0, _grid() - 1),
+		clampi(cell.y, 0, _grid() - 1)
 	)
 	pins.append({
 		"cell": clamped_cell,
@@ -400,7 +400,7 @@ func _refresh_sidebar() -> void:
 		var icon_id: String = str(pin.get("icon", "marker"))
 		var def := icon_def(icon_id)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
+		row.add_theme_constant_override("separation", UiSpace.TIGHT)
 		_pin_list.add_child(row)
 
 		var idx := i
@@ -466,11 +466,16 @@ func _map_draw_rect() -> Rect2:
 	return Rect2(center - scaled * 0.5, scaled)
 
 
+## Cells a side of the shown world's grid.
+func _grid() -> int:
+	return world.gen.grid if world != null and world.gen != null else WorldGen.BASE_GRID
+
+
 ## Converts a map cell to local pixel coordinates inside this control.
 func cell_to_map(cell: Vector2i) -> Vector2:
 	var dr := _map_draw_rect()
-	var u := clampf((float(cell.x) + 0.5) / float(WorldGen.SIZE), 0.0, 1.0)
-	var v := clampf((float(cell.y) + 0.5) / float(WorldGen.SIZE), 0.0, 1.0)
+	var u := clampf((float(cell.x) + 0.5) / float(_grid()), 0.0, 1.0)
+	var v := clampf((float(cell.y) + 0.5) / float(_grid()), 0.0, 1.0)
 	return dr.position + Vector2(u * dr.size.x, v * dr.size.y)
 
 
@@ -479,7 +484,7 @@ func local_to_cell(local_pos: Vector2) -> Vector2i:
 	var dr := _map_draw_rect()
 	var u := clampf((local_pos.x - dr.position.x) / maxf(dr.size.x, 1.0), 0.0, 0.9999)
 	var v := clampf((local_pos.y - dr.position.y) / maxf(dr.size.y, 1.0), 0.0, 0.9999)
-	return Vector2i(int(u * WorldGen.SIZE), int(v * WorldGen.SIZE))
+	return Vector2i(int(u * _grid()), int(v * _grid()))
 
 
 ## Returns the index of the closest pin within PIN_HIT_PX of `local_pos`, or -1.
@@ -499,8 +504,8 @@ func pick_pin_at(local_pos: Vector2) -> int:
 
 ## Pans the zoomed map view so `cell` sits near the centre of the map area.
 func centre_view_on_cell(cell: Vector2i) -> void:
-	var u := clampf((float(cell.x) + 0.5) / float(WorldGen.SIZE), 0.0, 1.0)
-	var v := clampf((float(cell.y) + 0.5) / float(WorldGen.SIZE), 0.0, 1.0)
+	var u := clampf((float(cell.x) + 0.5) / float(_grid()), 0.0, 1.0)
+	var v := clampf((float(cell.y) + 0.5) / float(_grid()), 0.0, 1.0)
 	pan_offset = (Vector2(0.5, 0.5) - Vector2(u, v)) * (MAP_AREA * zoom)
 	_clamp_pan()
 	queue_redraw()
@@ -511,8 +516,8 @@ func jump_to_cell(cell: Vector2i) -> void:
 	if world == null:
 		return
 	var clamped := Vector2i(
-		clampi(cell.x, 0, WorldGen.SIZE - 1),
-		clampi(cell.y, 0, WorldGen.SIZE - 1)
+		clampi(cell.x, 0, _grid() - 1),
+		clampi(cell.y, 0, _grid() - 1)
 	)
 	var cam := get_viewport().get_camera_3d() as CameraRig if is_inside_tree() else null
 	if cam != null:

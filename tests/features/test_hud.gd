@@ -579,7 +579,7 @@ func _test_hud_names(main: Node) -> void:
 	check(Items.deposit_name("iron") == "Iron deposit", "deposit name lookup")
 	var hud = main.hud
 	var tv: TerrainView = main.world.terrain_view
-	check(tv.zone_img.get_width() == WorldGen.SIZE and tv.zone_img.get_height() == WorldGen.SIZE, "zone_tex matches the map size")
+	check(tv.zone_img.get_width() == WorldGen.BASE_GRID and tv.zone_img.get_height() == WorldGen.BASE_GRID, "zone_tex matches the map size")
 	var vein_cell := Vector2i(-1, -1)
 	for z in main.world.gen.zones:
 		if z.type == "vein":

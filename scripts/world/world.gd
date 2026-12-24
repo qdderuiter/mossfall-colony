@@ -110,6 +110,7 @@ var sky_drops := SkyDrops.new()  # what fell from the sky and is still there to 
 var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
 var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the air (not saved: it falls again)
 var colony := Colony.new()
+var trade := Trade.new()  # the orbital trade ship's offers and what was bought
 var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
 var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
@@ -138,6 +139,7 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	roads.setup(self)
 	haul.setup(self)
 	colony.setup(self)
+	trade.setup(self)
 	daily.setup(self)
 	letters.setup(self)
 	sky_drops.setup(self)
@@ -201,7 +203,7 @@ func sprite_info(cell: Vector2i) -> Dictionary:
 
 
 func map_rect() -> Rect2:
-	return Rect2(global_position, Vector2.ONE * WorldGen.SIZE * TILE)
+	return Rect2(global_position, Vector2.ONE * gen.grid * TILE)
 
 
 func deposit_at(cell: Vector2i) -> Dictionary:
@@ -520,7 +522,7 @@ func snapshot() -> Dictionary:
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "trucks": haul.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(),
+		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "trucks": haul.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(), "trade": trade.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
 	if vents.enabled:  # a save from before vents keeps none, so no key
 		data["vents"] = vents.to_save()
@@ -582,7 +584,7 @@ func spawn_meteor(salt: int) -> Vector2i:
 			spot = c
 			break
 	if spot.x < 0:  # crowded or watery: scan the rings in order
-		for r in range(METEOR_RADIUS_MIN, WorldGen.SIZE):
+		for r in range(METEOR_RADIUS_MIN, gen.grid):
 			for dy in range(-r, r + 1):
 				for dx in range(-r, r + 1):
 					if spot.x < 0 and maxi(absi(dx), absi(dy)) == r and _meteor_fits(centre + Vector2i(dx, dy)):
@@ -764,6 +766,7 @@ func restore(d: Dictionary) -> void:
 	daily.place_board()  # older saves have no board either
 	letters.from_save(d.get("letters", {}))  # older saves have none
 	letters.place_mailbox()  # older saves have no mailbox either
+	trade.from_save(d.get("trade", {}))  # older saves have none
 	power.defer = false
 	power.legacy_shared_grid = bool(d.get("legacy_shared_grid", int(d.get("version", 1)) < 5))  # old saves keep one shared grid
 	power.rebuild(buildings.values())
@@ -880,7 +883,7 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 		if sky_drops.blocks(c):
 			return SkyDrops.BLOCKED_HINT
 	if Buildings.is_unique(id) and find_building(id) != null:
-		return "Only one spire"
+		return "Only one %s" % str(Buildings.def(id).name).to_lower().get_slice(" ", 1)  # "Signal spire" -> "spire"
 	var full := limit_error(id)
 	if full != "":
 		return full
@@ -1136,8 +1139,8 @@ func _build_water_collision() -> void:
 	terrain.tile_set = tiles
 	terrain.visible = false
 	add_child(terrain)
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in gen.grid:
+		for x in gen.grid:
 			var cell := Vector2i(x, y)
 			if gen.is_water(cell):
 				terrain.set_cell(cell, WATER_SOURCE, Vector2i.ZERO)

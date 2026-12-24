@@ -9,8 +9,8 @@ func run() -> bool:
 
 ## A land cell and the water cell beside it (in `side` direction) of the wanted water region.
 func _fishing_spot(world: World, region: int) -> Array[Vector2i]:
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			var land := Vector2i(x, y)
 			var water := land + Vector2i.RIGHT
 			if world.gen.is_walkable(land) and world.gen.region_at(water) == region and world.building_at(land) == null:
@@ -174,6 +174,8 @@ func _test_fishing() -> void:
 	for i in 3:
 		await get_tree().physics_frame
 	check(p.inventory.count("water") >= 1 and not p.fishing.is_active(), "holding use with a rod still fills water")
+	await _tap_use()
+	check(p.fishing.is_active() and p.fishing.cell == spot[1], "a quick tap of use at the shore casts")
 	main.queue_free()
 	await get_tree().process_frame
 	_clear_test_saves()

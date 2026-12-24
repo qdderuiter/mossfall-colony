@@ -17,25 +17,26 @@ Keep **at most 4 open PRs**, not counting the bot's `chore/changelog` and draft 
 
 ## Routing and delegation (T3 Code)
 
-- **Current routing (owner, 2026-12-22):** Claude takes everything except 3D model and animation tickets, which stay on Codex, and mockup images, which stay on Gemini. Claude tickets run on `claudeAgent` with `claude-sonnet-5-6`, or `claude-opus-5-6` for cross-cutting or hard work.
+- **Current routing (owner, 2026-12-22):** Claude takes everything except 3D model and animation tickets, which stay on Codex, and mockup images, which stay on Gemini. Claude tickets run on `claudeAgent`: `claude-sonnet-5-6` by default; `claude-opus-5-6` for cross-cutting work, performance, netcode and bugs with an unknown cause; `claude-fable-5-2` only for the hardest multiplayer work (Steam invites, unexplained desyncs). Every ticket names its model and effort: `medium` by default, `high` for hard Opus work, Fable and fiddly Sonnet work. After two failed attempts, a Sonnet ticket switches to Opus instead of only raising effort.
 - **GitHub milestone and labels (`agent:*`, `model:*`, `effort:*`) are the single source of truth for dispatch.** The issue's `## Routing` block repeats them. Model names live in the labels and the [issue templates](../.github/ISSUE_TEMPLATE); this page names only defaults.
 - **Codex assets: the cheapest model that meets the reference.** Use `gpt-6.1-terra` for single meshes and shaders, and `gpt-6.3-astra` only for rigs, multi-clip animation, or cinematics. The first version matches silhouette, palette, and scale; detail passes are separate tickets.
 - Execute directly when the current session matches the routing. Otherwise call `orchestrator_capabilities` before the first `delegate_task`, use `isolation: "worktree"`, and pass only the issue, files, acceptance checks, and evidence level. Use `thought_level` on Antigravity, `effort` on Direct Claude, and `reasoningEffort` on Codex. Changing the coordinator's model replays its history and costs quota.
-- Run **up to two active delegates per provider** (`antigravity`, `claudeAgent`, `codex`); the owner can raise that to three. A fix round sent to a finished author takes a slot too. As rolling or weekly quota runs low, finish open PRs first, and resume the same model after reset.
+- Run **up to three active `claudeAgent` delegates** (owner on Claude Max, 2026-12-23) and **two each** on `antigravity` and `codex`. A fix round sent to a finished author takes a slot too. As rolling or weekly quota runs low, finish open PRs first, and resume the same model after reset.
 - **Hot-file serialization (across all providers):** run tickets that touch the same hot file one at a time: `scripts/ui/hud.gd` (at most one `hud.gd` ticket at a time), `scripts/main.gd`, `tests/screenshot.gd`, and shared core files when they overlap (`items.gd`, `recipes.gd`, `player.gd`, `stopgap_views.gd`). Authors list expected touched files in their claim comment.
 - **Codex mockup gate (active milestone only):** if the highest-priority ready Codex ticket in the active milestone has `needs:mockup` or an unchecked Nano Banana box, start its gate immediately. Run stages 1 and 2 of the [mockup flow](art-direction/mockup-flow.md): write `spec.md`, get the five views from one `image-generator` (Nano Banana) conversation using the [brief template](art-direction/README.md#nano-banana-mockup-brief-template) with the [art reference](art-direction/reference.png) attached, check each view before the next, show the owner the set, save it under `docs/art-direction/mockups/<issue>/`, switch to `mockup:approved`, then dispatch.
 
 ## Coordinator model choices
 
-- Coordinate on Direct Claude Sonnet 5.6 at medium. Use Opus 5.6 for planning or workflow changes.
+- Coordinate on Direct Claude Sonnet 5.6 at medium. Use Opus 5.6 for planning or workflow changes, including turning playtest notes into small stories.
 - Let events wake you: watch the PRs you are merging and wait for delegate notifications. Keep one 30-minute queue check as a backup, not a short polling loop.
-- Use Haiku 5.5 only for summaries, file searches and log reading. For a second opinion on a shared contract or save schema, ask Opus 5.6 at medium.
+- Use Haiku 5.5 only for summaries, file searches and log reading. For a second opinion on a shared contract, ask Opus 5.6 at medium.
 - Check both rolling and weekly limits before starting a ticket.
 - Hand off at a clean checkpoint around 180k–250k context. Record issue, branch, SHA, routing, passing commands, remaining checks, next step and gotchas in `docs/handoffs/<issue>-<slug>.md`, resume from that file and the ticket in a fresh session, and remove the handoff after merge.
 
 ## Review dispatch
 
 - Start one reviewer per PR as soon as it is ready, without waiting for CI: `claudeAgent` / `claude-sonnet-5-6` at low, `isolation: "worktree"`. Put the [blocking rules](../COLLABORATION.md#review-and-merge) in the brief. Tell it to `git fetch` and read the rules from `origin/main`, to check the PR head with `gh pr view <N> --json headRefOid` (not the author's report), and to post its verdict as a PR comment whose first line is `APPROVED @ <head sha>` or `CHANGES NEEDED`. A new author commit needs a fresh reviewer at the new head; a merge from `main` does not.
+- A PR that changes the save format, co-op networking or the release pipeline also gets a second reviewer on `claude-opus-5-6` at medium, with the same blocking rules. Enable auto-merge only after both approve.
 - Fix PR text yourself; it needs no new review. A small code or docs fix (a comment, a string, an unnamed number) is also yours, followed by a fresh review of that commit only. Larger fixes go back to the author.
 
 ## Backlog

@@ -1,4 +1,4 @@
-# Planet Colony Survivor
+# Mossfall Colony
 
 A cozy colony sim prototype (game logic in 2D, being ported to a 3D view, see `docs/plan-3d-port.md`) made with **Godot 4.8**. You crash-land on a lush alien planet, mine resources and build a colony.
 
@@ -12,13 +12,17 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 
 ## Online co-op
 
-**Multiplayer** on the main menu hosts a new or saved colony for one friend, lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.
+**Multiplayer** on the main menu hosts a new or saved colony for up to three friends (four players, all starting at the one crash pod; one shared screen holds two), lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.
+
+## Local co-op
+
+**Multiplayer**, then **Same screen** on the main menu opens a new or saved colony for two players on one screen. Nobody can join in any other run. A two-player save opened with Continue or Load game keeps player 2 and their things stored until it is opened from Same screen again, where they join as below.
 
 ## Controls
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
-| Join (local co-op, one shared screen): press anything on an unused device and a toast says how to join, then pick a colonist. The pause menu also has Join player 2. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join | none | Enter on the arrow keys, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
+| Join (local co-op, only in a colony opened from Multiplayer, Same screen): pick Join player 2 in the pause menu, or press anything on a free gamepad and a toast says how to join; then pick a colonist. The arrow keys join through the pause menu only. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join. In every other run a gamepad is player 1's, also when plugged in while playing | none | Pause menu, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
 | Leave: what you carry goes into the nearest crate, then the crash pod. Joining again brings back your colonist, gear and buddy bot. The pause menu also has Player 2 leaves | none (player 1 hosts the run) | Hold Backspace or gamepad Back for 1.5 s |
 | A gamepad unplugged mid-run pauses the game with a "reconnect controller" banner for its player; plug it (or another pad) in to carry on | automatic | same |
 | Move | WASD or gamepad 1 stick | Arrow keys or the gamepad that joined |
@@ -30,19 +34,20 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Quick-stack matching item types from your bag into crates and silos within 3 cells | T | Numpad 2 |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days; also gives a garden seed): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
 | Sit on a bench, or on a bonfire (with no festival active): camera eases in, nearby settlers get +1 social mood once per hour; at dusk (17:00-21:00) time runs at 4x automatically | Space or E, or gamepad A (E or gamepad RB toggles 4x while seated; move, Esc or Space to stand) | Enter, or gamepad A (Page Down or gamepad RB toggles 4x while seated; move, Backspace or Enter to stand) |
-| Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, hold to charge the power bar and release to cast (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | C, or gamepad d-pad right | Numpad 3, or gamepad d-pad right |
+| Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, tap use for a short cast, or hold the long-cast key to charge the power bar and release (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | Tap Space or E; long cast: hold Y, or gamepad d-pad right | Tap Enter; long cast: Numpad 3, or gamepad d-pad right |
 | Sleep until 06:00: face a habitat with a free bed between 20:00 and 04:00 (stocking biomass comes first). The screen dims and time runs at 8x while the colony keeps working; a storm warning, moving or cancelling gets you up, and a morning summary closes with any key | Space, or gamepad A (move or Esc to get up) | Enter, or gamepad A (move or Backspace to get up) |
-| Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | V, or gamepad right trigger | Numpad 1, or gamepad right trigger |
+| Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | Tab, or gamepad right trigger | Numpad 1, or gamepad right trigger |
 | Name a sign post, crate, silo or beacon you face (up to 24 characters; Enter saves, Esc leaves it) | Space on a sign post, Shift+Space on the others; gamepad A on a sign post, left trigger on any of them, then D-pad or left stick over the on-screen keys, A types, B leaves | Enter on a sign post, Shift+Enter on the others; gamepad as for player 1 |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue | same, with the second player's keys |
 | Rebind keys: Settings > Controls, click a key, press the new one. A key already in use warns and offers to swap; Reset keys restores all defaults. Both players' keyboard keys can change; gamepad buttons are fixed. Keys in this table are the defaults; in-game hints name your bound keys | mouse | mouse |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Paint buildings: pick one of 12 colour swatches (or Reset) at the bottom of the build dock, click or Space a building (Shift to paint all of that type, U or Ctrl+Z to undo, Esc or right-click to cancel). No cost | Mouse / Space / Shift | same |
-| Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | Ctrl+1 to Ctrl+5 | none |
+| Quick-build hotbar: place one of the last 5 buildings you placed again (or click it beside your inventory) | 1 to 5 | none |
+| Game speed: 1x, 2x, 3x (in online co-op only the host) | Ctrl+1 to Ctrl+3 (Cmd on macOS) | none |
 | Copy a layout: hold Shift and drag a box over buildings. Ids, rotations and positions are kept; unique buildings, the crash site and vein extractors are skipped. There is one copy, and it is still there after a restart | Shift+drag (mouse) | none |
-| Paste the copy: a ghost per building, green where it goes up and red where the spot is taken or the materials run out. Placing builds the green ones and says what all of it costs and what is missing; U or Ctrl+Z takes back the whole paste. An upgraded drill or home costs every step | Ctrl+V, then left click or Space; R turns it; Esc or right-click leaves | none |
-| Pipette: start placing the building under the mouse, turned the same way. Q does this while the mouse has moved since you last walked, or while building; otherwise Q keeps its use on the building you face | Middle click or Q | Page Up while placing |
+| Paste the copy: a ghost per building, green where it goes up and red where the spot is taken or the materials run out. Placing builds the green ones and says what all of it costs and what is missing; U or Ctrl+Z takes back the whole paste. An upgraded drill or home costs every step | V (or Ctrl+V), then left click or Space; R turns it; Esc or right-click leaves | none |
+| Pipette: start placing the building under the mouse, turned the same way. The copy key works while the mouse has moved since you last walked, or while building | Middle click or C, or gamepad LB | Numpad 4 while placing |
 | Wear gear (pick, backpack, boots): craft it at the fabricator, then click it in your inventory bar. One per slot, only upgrades | Left click | the same mouse |
 | Inventory bar: move a stack into the crate, silo, or crash pod you face (whole stack / half rounded up / 1 item), or sort your bag | Ctrl+click / Shift+click / Right click; sort button | the same mouse |
 | Menu: switch group tab | Q / E or gamepad bumpers; mouse click | Page Up / Page Down |
@@ -114,7 +119,7 @@ Names follow an Xbox pad. Buttons are fixed. Each player uses their own pad; the
 | `scripts/audio/`, `assets/audio/` | 5-layer adaptive ambience (`ambience.gd`, with rain droplets), generative day-phase pad & pluck music (`music.gd`), footsteps and rising pickup chime (`pickup_chime.gd`) across Master/Music/Ambience/SFX buses; CC0 WAVs synthesised by `tools/audio/make_sounds.py` (`docs/audio-credits.md`) |
 | `scripts/core/` | Building definitions, unlocks and costs in `buildings.gd`. Stack transfers in `inventory.gd`. Save slots in `save_system.gd`. |
 | `scripts/world/` | `world_gen.gd` generates maps. `world.gd` handles collision, placement, snapshots and spawning from building script paths. `logistics.gd` assigns drone jobs. |
-| 3D view | `space.gd` maps logic pixels to metres. `terrain_view.gd` draws terrain. `stopgap_views.gd` follows entities, `juice.gd` batches mining chunks, 3D pickups and floating pickup numbers, and `build_ghost.gd` draws placement previews. |
+| 3D view | `space.gd` maps logic pixels to metres. `terrain_view.gd` draws terrain. `prop_view.gd` draws deposits, palms and trees, `drone_view.gd` the drones, `building_view.gd` the buildings, `stopgap_views.gd` the colonists, `juice.gd` batches mining chunks, 3D pickups and floating pickup numbers, and `build_ghost.gd` draws placement previews. |
 | `scripts/player/` | Controls, survival and camera. Preview and construction both use `Player.ghost_error()` for placement and cost checks. |
 | `assets/characters/` | Rendered colonist sprite sheets (color + recolor mask) |
 | `assets/resources/` | Rendered ore, mineral and tree sprite sheets |
@@ -137,8 +142,8 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 - **Garden plots:** a 2x2 bed (Make tab, shown with your first iron plate; 8 rock, 2 iron plate; no power, land only). Picking a wild plant gives a seed: moss berry gives moss berry (2 days), sun herb gives sun bean (3 days), glow petal gives glow root (4 days). Face the plot and use it to plant (Q, or Page Up, picks which seed), use it again once ripe: you get the crop, some biomass and the seed back. Growth is 25% faster on fertile ground, in a jungle bloom and in rain, and stops in a dust storm.
 - **Trees and saplings:** hold use on a tree to chop it with your pick: 1.5 s per chop, 3 chops, 3 wood, and a 40% chance of a sapling (the stump stays a day). Use an empty spot of meadow, jungle floor or shore to plant a carried sapling; it is a tree again after 4 days, sooner in rain or a jungle bloom. X (demolish) digs a sapling back up.
 - **Home upgrades:** face a habitat and press Q to grow it in place: **Cottage** (3 beds; 6 glass, 10 iron plate), then **Lodge** (4 beds; 6 frames, 4 circuits), which is 3x2 and needs the column to its right free. Residents and pantry stay; the tag over the home shows the next cost or why it is blocked. A Lodge has one furniture slot: Q again places a bed upgrade (+2 comfort; 6 wood, 2 glass). Costs come from you and then any crate or silo, and removing the home returns all of them.
-- **Roads:** a Road (Power tab, next to the cable; 1 rock) is one paved cell. Hold use or the mouse and move to lay a row, X removes it. Players and settlers walk 30% faster on it, settlers take a road when it is not much longer, and you can build over it.
-- **Depots and trucks:** a Depot (Power tab, beside Road; 2x2, 24 slots; 20 rock, 10 iron plates, 1 circuit) works like a crate. Join two with an unbroken road and a truck hauls between them, up to 24 stacks at 4 cells a second, from 06:00 to 20:00. It brings what the other depot requests, then what that depot has a filter or a higher priority for (E, Q and Shift+E, as for drones). A gap or a building on the road raises an alert until you fix it.
+- **Roads:** a Road (Make tab; 1 rock) is one paved cell. Hold use or the mouse and move to lay a row, X removes it. Players and settlers walk 30% faster on it, settlers take a road when it is not much longer, and you can build over it.
+- **Depots and trucks:** a Depot (Make tab; 2x2, 24 slots; 20 rock, 10 iron plates, 1 circuit) works like a crate. Join two with an unbroken road and a truck hauls between them, up to 24 stacks at 4 cells a second, from 06:00 to 20:00. It brings what the other depot requests, then what that depot has a filter or a higher priority for (E, Q and Shift+E, as for drones). A gap or a building on the road raises an alert until you fix it.
 - **Signs and names:** a Sign post (Base tab, shown once you have wood; 2 wood) holds your own words, and crates, silos and beacons can be named the same way. The names show with the name tags (N keeps them on screen), beacon names also in the travel prompt, and on the world map. Names are saved and shared with a joined player.
 - **Waypoint beacons:** unlocked once you have made a power cell and a focus lens (Base tab; 6 iron plate, 2 glass, 4 copper wire), up to 8. Use a beacon to travel to the chosen one (Q picks it). A trip takes 1.5 s, costs 1 power cell per 40 cells from your inventory and has a 20 s cooldown. The destination needs a power link.
 - **Mood and decor:** mood runs 0 to 10, starting at 5 and adding up the thoughts on the settler card (well fed +1, hungry -2, slept in a bed +1, in an upgraded home +1, comfortable bed +2, decor near home +1, a liked item by the door +1, festival +3). At 6 or better a settler works 10% faster, at 3 or lower 10% slower; nobody ever leaves over it. The Base tab has (from your first frame) a Lamp post, Bench, Planter and Small fountain; decor within 4 cells of a home adds comfort, and repeats of one kind count 100%, 50%, 25%. The pause menu's colony card shows the average mood.
@@ -147,6 +152,7 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 - **Luminant Harts:** 2 to 4 two-headed deer live alone in the jungle, far from the crash site. They graze by day and rest at night. Walk up slowly and one turns curious; run at it (within 4 cells) and it gallops off, then walks home. Use it while calm to greet it; if you carry biomass you offer 1, once a day. After 3 offerings it no longer runs from your colony. Trust is saved.
 - **Bulletin board:** the wooden board beside the crash pod posts 3 tasks every morning (easy, medium, stretch), picked from what the colony can do already. Progress counts from the moment a task is posted. Claim rewards at the board; an unclaimed task stays for 2 days (its own day and the next). Claiming on 3 days in a row adds a bonus crystal (again on day 6, 9 and so on). Missing a day only resets the streak.
 - **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
+- **Trade pad:** once the signal is sent, a 4x4 pad (Base group; 4 frames, 6 hull panels, 4 circuits; only one) brings a trade ship every second day from 08:00 to 20:00 with 3 or 4 offers. Use the pad, move with up and down, accept with use. One offer fits faster drones for good.
 - **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
 
 The colonist, ores and trees are rendered in Blender; terrain and buildings are still placeholder, painted in code.
@@ -267,7 +273,7 @@ godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
 ## Windows build
 
 `export_presets.cfg` has a "Windows Desktop" preset (Forward+, pck embedded, starts fullscreen). With the 4.8.0 export
-templates installed: `godot --headless --path . --export-release "Windows Desktop" export/PlanetColonySurvivor.exe`.
+templates installed: `godot --headless --path . --export-release "Windows Desktop" export/MossfallColony.exe`.
 Do not commit `export/`.
 
 ## Versions and playtest builds
@@ -280,9 +286,9 @@ The version lives in the `VERSION` file and shows small on the main menu and the
 | `0.1.0` | The playable MVP (end to end) |
 | `1.0.0` | Old saves are guaranteed to load. Until then a breaking save change bumps `SaveSystem.FORMAT` |
 
-Cut a playtest build (owner only, after the owner says it is ready):
+Cut a playtest build (owner only, after the owner says it is ready): run `powershell -NoProfile -File tools/release.ps1`. It waits for open PRs (drafts and the changelog PR aside; `-NoWait` skips this) and does the steps below.
 
 1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next `0.0.x` and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
-2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop preset with Godot 4.8 and attaches `planet-colony-survivor-vX.Y.Z-windows.zip`.
+2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop and macOS presets with Godot 4.8 and attaches `mossfall-colony-vX.Y.Z-windows.zip` plus `-macos-apple-silicon.zip` and `-macos-intel.zip`. The Mac app is not signed by Apple: on first start, allow it under System Settings, Privacy & Security.
 
 `CHANGELOG.md` is written only by `changelog.yml`; release-please never touches it.

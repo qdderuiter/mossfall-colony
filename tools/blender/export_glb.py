@@ -2,9 +2,9 @@
 
 Run: `python tools/blender/export_glb.py --asset <name>[,<name>...]|trees|minerals|deposits|buildings|colonist|all`
 (needs `pip install bpy pillow numpy`, headless, no Blender install). Names: see ASSETS below.
-Output goes to assets/models/{trees,deposits,buildings,characters}/. 1 unit = 1 m, Y-up in the glb;
+Output goes to assets/models/{trees,deposits,buildings,characters,vehicles}/. 1 unit = 1 m, Y-up in the glb;
 the front of a model faces +Z (toward the camera). Cycles bakes colour + normal into one atlas per
-material group (decimated) for vegetation. Minerals use flat facets with vertex colours.
+material group (decimated) for vegetation. Minerals bake a sculpted cluster to albedo, normal and ORM maps.
 Buildings and the colonist keep plain Principled materials.
 
 Use --asset pods for the intro and the matching gameplay crash pod.
@@ -247,12 +247,13 @@ def export_hart():
 
 # ---------------------------------------------------------------- registry
 
+import deposit_models
 import minerals
 
 MINERALS = list(minerals.MINERALS)
 ASSETS = {}
 for _k in MINERALS:
-	ASSETS[_k] = (lambda k=_k: _export([minerals.build(k)], _out("deposits", k)))
+	ASSETS[_k] = (lambda k=_k: deposit_models.export(k, _out("deposits", k)))
 for _v in range(3):
 	ASSETS["plant_%d" % _v] = (lambda v=_v: export_resource("plant", lambda m: 2500, 512, "plant_%d" % v, "deposits", single=True, variant=v))
 ASSETS["tree_jungle"] = lambda: export_tree_cards("tree_jungle", "tree_jungle")
@@ -295,15 +296,28 @@ def _export_plain(objs, path):
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = objs[0]
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
-		export_apply=True, export_image_format="JPEG", export_extras=True)
+		export_apply=True, export_image_format="JPEG", export_extras=True, export_animation_mode="NLA_TRACKS")
 	print("exported", path, os.path.getsize(path) // 1024, "KB")
 
 
 BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone",
 	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked", "power_junction", "power_run",
+	"geothermal_tap", "hot_spring",
 	"bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
+
+# vehicle_models.py builds these; the depot and trade pad go with the buildings
+VEHICLES = {"rover": "vehicles", "truck": "vehicles", "depot": "buildings", "trade_pad": "buildings", "trade_ship": "vehicles"}
+
+
+def _vehicle(name):
+	import vehicle_models
+	vehicle_models.export(name, _out(VEHICLES[name], name), _export_plain)
+
+
+for _v_name in VEHICLES:
+	ASSETS[_v_name] = lambda n=_v_name: _vehicle(n)
 
 PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
 for _state in PODS:
@@ -319,6 +333,8 @@ def export_stones(kind):
 STONES = ["pebbles", "rock_skirt"]
 for _k in STONES:
 	ASSETS[_k] = (lambda k=_k: export_stones(k))
+# The meadow scatters this by the thousand, so it stays faceted and cheap.
+ASSETS["edge_stone"] = lambda: _export([minerals.build("rock")], _out("meadow", "edge_stone"))
 
 for _k in foliage.MEADOW:
 	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
@@ -341,11 +357,12 @@ GROUPS = {
 	"pods": PODS,
 	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
-	"meadow": list(foliage.MEADOW) + STONES,
+	"meadow": list(foliage.MEADOW) + STONES + ["edge_stone"],
 	"trees": [k for k in ASSETS if k.startswith("tree_")],
 	"minerals": MINERALS,
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],
 	"buildings": BUILDINGS,
+	"vehicles": list(VEHICLES),
 	"all": list(ASSETS),
 }
 

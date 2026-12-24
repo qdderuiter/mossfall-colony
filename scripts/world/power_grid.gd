@@ -9,6 +9,9 @@ extends RefCounted
 ## One connected group of buildings.
 class Net extends RefCounted:
 	var members: Array = []
+	# The members `_update_net` asks every frame, picked out once: most of a big colony makes and draws nothing.
+	var sources: Array[Building] = []
+	var users: Array[Building] = []
 	var batteries: Array = []
 	var supply := 0.0
 	var demand := 0.0
@@ -138,18 +141,9 @@ func rebuild(buildings: Array) -> void:
 			for c: Vector2i in _all[i].cells():
 				at[c] = i
 		for i in n:
-			var b: Building = _all[i]
-			for c: Vector2i in b.cells():
-				# half of the square round `c`: the other half is reached from the other building's side
-				for dy in range(0, AUTO_LINK + 1):
-					for dx in range(-AUTO_LINK if dy > 0 else 1, AUTO_LINK + 1):
-						var j: int = at.get(c + Vector2i(dx, dy), -1)
-						if j >= 0 and j != i:
-							_union(parent, i, j)
-			if Buildings.power_link_of(b.id) > 0:
-				for j in n:
-					if j != i and connects(b, _all[j]):
-						_union(parent, i, j)
+			_join_neighbours(parent, at, i)
+			if Buildings.power_link_of(_all[i].id) > 0:
+				_join_hub(parent, at, i)
 	var by_root := {}
 	nets.clear()
 	_net_of.clear()
@@ -169,9 +163,40 @@ func rebuild(buildings: Array) -> void:
 			_batteries.append(b)
 		if b.is_power_source():
 			net.has_source = true
+			net.sources.append(b)
+		if b.uses_power():
+			net.users.append(b)
 	for net in nets:
 		net.linked = legacy_shared_grid or net.has_source
 	_refresh_totals()
+
+
+## Joins building `i` of `_all` to those at most AUTO_LINK away to its right or below it; the ones on its left and above it
+## find it the same way. `at` is cell -> index.
+func _join_neighbours(parent: Array[int], at: Dictionary, i: int) -> void:
+	var b: Building = _all[i]
+	var end := b.cell + b.size
+	for y in range(b.cell.y, end.y + AUTO_LINK):
+		for x in range(end.x if y < end.y else b.cell.x - AUTO_LINK, end.x + AUTO_LINK):
+			var j: int = at.get(Vector2i(x, y), -1)
+			if j >= 0:
+				_union(parent, i, j)
+
+
+## Joins hub `i` of `_all` (a pole or the pod) to every building in its reach and every hub in its longer link range. The
+## same pairs as `connects`, but found by the cells round the hub (`at`: cell -> index): with sixty poles in a base of
+## 1,000 buildings, asking `connects` about every building took some 150 ms.
+func _join_hub(parent: Array[int], at: Dictionary, i: int) -> void:
+	var hub: Building = _all[i]
+	var footprint := Rect2i(hub.cell, hub.size)
+	var reach := footprint.grow(Buildings.power_reach_of(hub.id))
+	var link := footprint.grow(Buildings.power_link_of(hub.id))
+	for y in range(link.position.y, link.end.y):
+		for x in range(link.position.x, link.end.x):
+			var c := Vector2i(x, y)
+			var j: int = at.get(c, -1)
+			if j >= 0 and j != i and (reach.has_point(c) or Buildings.power_link_of(_all[j].id) > 0):
+				_union(parent, i, j)
 
 
 static func _find(parent: Array[int], i: int) -> int:
@@ -224,15 +249,16 @@ func _update_net(net: Net, dt: float) -> void:
 	net.capacity = 0.0
 	net.consumers = 0
 	net.stored = 0.0
-	for b in net.members:
+	for b in net.sources:
 		net.supply += b.power_output()
-		var use: float = b.power_use()
+	for b in net.users:
+		var use := b.power_use()
 		net.demand += use
 		if use > 0.0:
 			net.consumers += 1
+	for b in net.batteries:
 		net.capacity += b.battery_capacity()
-		if b.battery_capacity() > 0.0:
-			net.stored += b.charge
+		net.stored += b.charge
 	if not net.linked:
 		net.ratio = 0.0
 		return

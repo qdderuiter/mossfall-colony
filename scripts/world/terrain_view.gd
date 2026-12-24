@@ -9,6 +9,9 @@ const RING_SHADER := preload("res://scripts/world/scanner_ring.gdshader")
 ## Terrain chunks live on their own render layer (not 1), so the ColonyYard decals paint only the ground.
 const RENDER_LAYER := 2
 const RENDER_LAYER_MASK := 1 << (RENDER_LAYER - 1)
+## Above every other opaque material (all 0), so the ground is drawn last. Its shader is the dearest on screen, and
+## drawn earlier it also runs under every tree, rock and building (measured in #525).
+const DRAW_LAST := 1
 const CHUNK_CELLS := 32  # cells per chunk side
 const SUBDIV := 2  # vertices per cell side; relief is baked per cell so more would add nothing
 const DEPTH_CELLS := 6.0  # water this many cells from land counts as fully deep
@@ -81,12 +84,13 @@ func setup(gen: WorldGen) -> void:
 	var water_img := _water_data(gen)
 	_mark_jungle_reach(water_img, land_img)
 	_height_img = _height_map(gen, land_img, water_img)
-	_deposit_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
+	_deposit_img = Image.create(gen.grid, gen.grid, false, Image.FORMAT_RGBA8)
 	for c in gen.deposits:
 		_paint_deposit(c)
 	_deposit_tex = ImageTexture.create_from_image(_deposit_img)
 	material = ShaderMaterial.new()
 	material.shader = SHADER
+	material.render_priority = DRAW_LAST
 	material.set_shader_parameter("land_tex", ImageTexture.create_from_image(land_img))
 	material.set_shader_parameter("water_tex", ImageTexture.create_from_image(water_img))
 	_height_tex = ImageTexture.create_from_image(_height_img)
@@ -96,14 +100,16 @@ func setup(gen: WorldGen) -> void:
 	material.set_shader_parameter("zone_tex", ImageTexture.create_from_image(zone_img))
 	material.set_shader_parameter("zone_overlay", 0.0)
 	material.set_shader_parameter("range_overlay", 0.0)
-	range_img = Image.create(WorldGen.SIZE, WorldGen.SIZE, false, Image.FORMAT_RGBA8)
+	range_img = Image.create(gen.grid, gen.grid, false, Image.FORMAT_RGBA8)
 	_range_tex = ImageTexture.create_from_image(range_img)
 	material.set_shader_parameter("range_tex", _range_tex)
-	material.set_shader_parameter("map_cells", float(WorldGen.SIZE))
+	material.set_shader_parameter("map_cells", float(gen.grid))
 	material.set_shader_parameter("cell_m", Space.CELL_M)
 	material.set_shader_parameter("detail_tex", MeadowDetail.texture())
 	material.set_shader_parameter("detail_cells", MeadowDetail.TILE_CELLS)
-	var n := WorldGen.SIZE / CHUNK_CELLS
+	material.set_shader_parameter("noise_tex", GroundNoise.texture())
+	material.set_shader_parameter("noise_size", float(GroundNoise.SIZE))
+	var n := gen.grid / CHUNK_CELLS
 	for cy in n:
 		for cx in n:
 			var mi := MeshInstance3D.new()
@@ -146,7 +152,7 @@ func _process(delta: float) -> void:
 
 ## Per cell premultiplied zone colour, alpha higher on the one-cell outline; empty cells are clear.
 func _zone_image(gen: WorldGen) -> Image:
-	var n := WorldGen.SIZE
+	var n := gen.grid
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for y in n:
 		for x in n:
@@ -212,7 +218,7 @@ func set_wetness(wetness: float) -> void:
 ## Ground height in metres at a point given in cell units (a cell centre is x + 0.5). This
 ## samples the same baked texture as the shader, so props placed with it sit on the mesh.
 func height_at(cell_pos: Vector2) -> float:
-	var n := WorldGen.SIZE
+	var n := _gen.grid
 	var p := cell_pos - Vector2(0.5, 0.5)  # texel i holds the cell centre i + 0.5
 	var x0 := clampi(int(floor(p.x)), 0, n - 1)
 	var y0 := clampi(int(floor(p.y)), 0, n - 1)
@@ -243,7 +249,7 @@ func _chunk_mesh(origin: Vector2i) -> ArrayMesh:
 			var cell := Vector2(origin) + Vector2(i, j) / float(SUBDIV)
 			var k := j * (cnt + 1) + i
 			verts[k] = Vector3(cell.x * Space.CELL_M, 0.0, cell.y * Space.CELL_M)
-			uvs[k] = cell / float(WorldGen.SIZE)
+			uvs[k] = cell / float(_gen.grid)
 	for j in cnt:
 		for i in cnt:
 			var a := j * (cnt + 1) + i
@@ -281,7 +287,7 @@ func _paint_deposit(c: Vector2i) -> void:
 ## Ground height in metres per cell centre (float image): noise hills, raised highlands and
 ## jungle, lakes and sea sunk below the shore. Same recipe the spike did in the vertex shader.
 func _height_map(gen: WorldGen, land: Image, water: Image) -> Image:
-	var n := WorldGen.SIZE
+	var n := gen.grid
 	var hills := FastNoiseLite.new()
 	hills.seed = gen.seed_value + HILL_SEED
 	hills.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -307,7 +313,7 @@ func _height_map(gen: WorldGen, land: Image, water: Image) -> Image:
 
 ## R meadow (red plains), G jungle, B highlands, A shore, softened so biomes blend.
 func _land_weights(gen: WorldGen) -> Image:
-	var n := WorldGen.SIZE
+	var n := gen.grid
 	var w := PackedFloat32Array()
 	w.resize(n * n * 4)
 	for y in n:
@@ -365,7 +371,7 @@ static func _dilate(src: PackedByteArray, n: int, step: int, line_step: int) -> 
 
 ## R water mask, G depth (distance from land), B lake vs ocean, A jungle nearby (set by _mark_jungle_reach).
 func _water_data(gen: WorldGen) -> Image:
-	var n := WorldGen.SIZE
+	var n := gen.grid
 	var dist := PackedFloat32Array()
 	dist.resize(n * n)
 	var queue: Array[Vector2i] = []
@@ -452,7 +458,7 @@ func spawn_scan_ring(origin_px: Vector2, range_cells: int, duration := Scanner.R
 	mat.shader = RING_SHADER
 	if _height_tex != null:
 		mat.set_shader_parameter("height_tex", _height_tex)
-	mat.set_shader_parameter("map_cells", float(WorldGen.SIZE))
+	mat.set_shader_parameter("map_cells", float(_gen.grid))
 	mat.set_shader_parameter("cell_m", Space.CELL_M)
 	mat.set_shader_parameter("pulse_center_m", center_m)
 

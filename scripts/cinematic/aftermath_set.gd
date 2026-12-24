@@ -26,7 +26,7 @@ var _covers: Array[CanvasLayer] = []  # The HUD and other layers to show again.
 func hold(run: Node3D) -> void:
 	_run = run
 	var views: StopgapViews = run.get("views")
-	_pod = views.find_child("Building_crash_pod_*", false, false) as Node3D
+	_pod = views.buildings.find_child("Building_crash_pod_*", false, false) as Node3D
 	_lid = _pod.find_child("anim_hatch", true, false) as Node3D
 	_lid_open = _lid.rotation.z
 	_colonist = views.find_child("Colonist1", false, false) as Node3D

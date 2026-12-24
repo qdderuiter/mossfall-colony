@@ -1,16 +1,20 @@
 extends "res://tests/test_base.gd"
-## The runner itself: a script error fails the run, and area= selects what runs.
+## The runner itself: a script error or a changed settings file fails the run, area= selects what runs, and
+## shard= splits it evenly.
 
 
 func run() -> bool:
 	_test_script_error_fails_run()
+	_test_settings_change_fails_run()
+	_test_shards_are_complete_and_balanced()
 	# A selection child that ran everything would otherwise start children of its own, forever.
 	if not SELECTION_CHILD_ARG in OS.get_cmdline_user_args():
 		_test_area_selects_only_that_area()
 		_test_unknown_area_fails_run()
 		_test_area_outside_tier_fails_run()
-		_test_run_leaves_real_settings_alone()
-		_test_pause_run_leaves_real_settings_alone()
+		_test_test_argument_runs_only_that_test()
+		_test_unrunnable_test_fails_run()
+		_test_shared_test_name_runs_every_area()
 	return true
 
 
@@ -67,21 +71,69 @@ func _test_area_outside_tier_fails_run() -> void:
 		"area=gear with tier=core fails the run (exit %d)" % result[0])
 
 
-## The real settings file is the player's, not the tests'. Compared by hash ("" when absent) and by write time,
-## because a rewrite of identical bytes still counts as touching it.
-func _test_run_leaves_real_settings_alone() -> void:
-	var before := [FileAccess.get_sha256(GameSettings.PATH), FileAccess.get_modified_time(GameSettings.PATH)]
-	var result := _run_selection_child(["area=menus,hud"])
-	var after := [FileAccess.get_sha256(GameSettings.PATH), FileAccess.get_modified_time(GameSettings.PATH)]
-	check(result[0] == 0 and before == after,
-		"area=menus,hud leaves the real %s byte-identical or absent (exit %d)" % [GameSettings.PATH, result[0]])
-	check(GameSettings.path == RUNNER_SETTINGS_PATH, "the runner points GameSettings at the test save folder")
+func _test_test_argument_runs_only_that_test() -> void:
+	var result := _run_selection_child(["test=area_outside_tier_fails_run"])
+	var text: String = result[1]
+	check(result[0] == 0 and text.count("  ok ") == 1 and text.contains("area=gear with tier=core") and not text.contains(AREA_HEADER + "smoke"),
+		"test=<name> runs that test function alone (exit %d, %d ok lines)" % [result[0], text.count("  ok ")])
 
 
-## test_pause saves and reloads settings, so it is the features-tier run most likely to hit the real file.
-func _test_pause_run_leaves_real_settings_alone() -> void:
-	var before := [FileAccess.get_sha256(GameSettings.PATH), FileAccess.get_modified_time(GameSettings.PATH)]
-	var result := _run_selection_child(["area=pause"])
-	var after := [FileAccess.get_sha256(GameSettings.PATH), FileAccess.get_modified_time(GameSettings.PATH)]
-	check(result[0] == 0 and before == after,
-		"area=pause leaves the real %s byte-identical or absent (exit %d)" % [GameSettings.PATH, result[0]])
+func _test_unrunnable_test_fails_run() -> void:
+	var unknown := _run_selection_child(["test=nope"])
+	var needs_setup := _run_selection_child(["test=production"])  # test_building passes it the game
+	check(unknown[0] != 0 and (unknown[1] as String).contains("Unknown test 'nope'")
+		and needs_setup[0] != 0 and (needs_setup[1] as String).contains("Run area=building instead"),
+		"test= names an unknown test, or the area to run for one that needs setup")
+
+
+## "rover" is in two areas, and only the rover area's runs alone.
+func _test_shared_test_name_runs_every_area() -> void:
+	var both := _run_selection_child(["test=save"])
+	var one := _run_selection_child(["test=rover"])
+	var both_text: String = both[1]
+	var one_text: String = one[1]
+	check(both[0] == 0 and both_text.contains(AREA_HEADER + "save") and both_text.contains(AREA_HEADER + "depots")
+		and one[0] == 0 and one_text.contains(AREA_HEADER + "rover") and one_text.contains("Not run: 'rover' in area=four_players"),
+		"test= runs a shared name in every area that can, and says which it skips (exits %d, %d)" % [both[0], one[0]])
+
+
+## The child watches a stand-in, so the player's real settings file is never written.
+func _test_settings_change_fails_run() -> void:
+	var result := _run_selection_child([SETTINGS_SELFTEST_ARG])
+	var text: String = result[1]
+	check(result[0] == 1 and text.contains("the run changed " + SELFTEST_SETTINGS_PATH) and not text.contains("ALL PASSED")
+		and GameSettings.path == RUNNER_SETTINGS_PATH,
+		"a run that changes its watched settings file fails, and GameSettings points at the test save folder (exit %d)" % result[0])
+
+
+func _test_shards_are_complete_and_balanced() -> void:
+	const MAX_OVER_AVERAGE := 1.25  # the longest shard, against the average shard
+	var runner: Node = load("res://tests/test_runner.gd").new()
+	var problems: Array[String] = []
+	for split: Array in [["features", 6], ["core", 2]]:
+		var expected: Array = runner._selected_areas(split[0], [] as Array[String])
+		var placed: Array = []
+		var seconds: Array[int] = []
+		for shard in range(1, split[1] + 1):
+			runner._shard = shard
+			runner._shard_count = split[1]
+			var part: Array = runner._shard_areas(expected)
+			var total := 0
+			for path: String in part:
+				total += runner._area_seconds(path)
+				if runner._area_name(path) != runner.SMOKE:
+					placed.append(path)
+			if not part.any(func(path: String) -> bool: return runner._area_name(path) == runner.SMOKE):
+				problems.append("%s shard %d has no smoke" % [split[0], shard])
+			seconds.append(total)
+		var wanted: Array = expected.filter(func(path: String) -> bool: return runner._area_name(path) != runner.SMOKE)
+		placed.sort()
+		wanted.sort()
+		if placed != wanted:
+			problems.append("%s areas are not each in exactly one shard" % split[0])
+		var average: float = seconds.reduce(func(sum: int, one: int) -> int: return sum + one) / float(seconds.size())
+		if seconds.max() > MAX_OVER_AVERAGE * average:
+			problems.append("%s shards are uneven: %s s" % [split[0], seconds])
+		print("  %s shard seconds: %s" % [split[0], seconds])
+	runner.free()
+	check(problems.is_empty(), "6 features and 2 core shards hold every area once, smoke in all, none over 1.25x the average %s" % [problems])

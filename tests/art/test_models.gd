@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	print("3D models")
 	_test_models()
+	_test_vehicle_models()
 	_test_luminant_hart()
 	_test_buddy_model()
 	_test_model_lods()
@@ -13,13 +14,59 @@ func run() -> bool:
 	return true
 
 
+## The rover, haul truck (#325) and depot (#326): footprint, node names and wheels that turn on their axles.
+func _test_vehicle_models() -> void:
+	var cells := {"vehicles/rover": Vector2i(2, 2), "vehicles/truck": Vector2i(2, 3), "buildings/depot": Vector2i(2, 2)}
+	for key: String in cells:
+		var id := key.get_file()
+		var model := ModelLoader.instance("res://assets/models/%s.glb" % key)
+		add_child(model)
+		var box := AABB()
+		var materials: Array[String] = []
+		for mi in ModelLoader.mesh_instances(model):
+			var bounds: AABB = mi.global_transform * mi.get_aabb()
+			box = box.merge(bounds) if box.has_volume() else bounds
+			for i in mi.mesh.get_surface_count():
+				materials.append(mi.mesh.surface_get_material(i).resource_name)
+		var half: Vector2 = Vector2(cells[key]) * Space.CELL_M / 2.0
+		check(absf(box.position.y) < TYRE_TREAD_TOLERANCE_M and maxf(-box.position.x, box.end.x) <= half.x
+			and maxf(-box.position.z, box.end.z) <= half.y, "%s stands on the ground inside %s cells: %s" % [id, cells[key], box])
+		if id == "depot":
+			check(model.find_child("lamp_yard", true, false) != null, "depot has its lamp_ anchor")
+		else:
+			var lamp := model.find_child("lamp_head", true, false) as Node3D
+			check(lamp != null and lamp.position.z > 0.0 and materials.has("emit_headlight"),
+				id + " faces +Z with an emit_headlight and a lamp_head anchor")
+			for tag: String in ["fl", "fr", "rl", "rr"]:
+				_check_wheel(model, id, "anim_wheel_" + tag)
+		model.queue_free()
+
+
+func _check_wheel(model: Node3D, id: String, wheel_name: String) -> void:
+	var wheel := model.find_child(wheel_name, true, false) as Node3D
+	var meshes: Array[MeshInstance3D] = [] if wheel == null else ModelLoader.mesh_instances(wheel)
+	var box := AABB()
+	for mi in meshes:
+		var bounds: AABB = wheel.global_transform.affine_inverse() * mi.global_transform * mi.get_aabb()
+		box = box.merge(bounds) if box.has_volume() else bounds
+	var centre := box.get_center()
+	check(not meshes.is_empty() and Vector2(centre.y, centre.z).length() < TYRE_TREAD_TOLERANCE_M,
+		"%s %s turns on its axle" % [id, wheel_name])
+
+
 func _check_drone_anchor(model: Node3D, anchor: String, expected: Vector3) -> void:
 	var node := model.find_child(anchor, true, false) as Node3D
 	check(node != null and model.to_local(node.global_position).is_equal_approx(expected), anchor + " keeps its model-space pivot")
 
 
-## Mineral GLBs need vertex albedo in the imported scene, even without runtime fixes.
+const DEPOSIT_FOOTPRINTS_M := {"rock": Vector2(1.387, 1.009), "iron": Vector2(1.4, 1.001)}  # width, depth
+const FOOTPRINT_TOLERANCE_M := 0.01
+
+
+## Mineral GLBs carry one surface with baked colour and normal maps (#780).
 func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
+	const MAX_TRIANGLES := 2600  # GAME_TRIANGLES in tools/blender/deposit_models.py
+	const INDICES_PER_TRIANGLE := 3
 	var meshes := ModelLoader.mesh_instances(model)
 	check(absf(box.position.y) < 0.001, id + " rests on its ground pivot")
 	check(meshes.size() == 1 and meshes[0].mesh.get_surface_count() == 1, id + " uses one surface")
@@ -27,15 +74,13 @@ func _check_mineral(model: Node3D, box: AABB, id: String) -> void:
 		return
 	var mesh := meshes[0].mesh
 	var mat := mesh.surface_get_material(0) as StandardMaterial3D
-	check(mat != null and mat.vertex_color_use_as_albedo and mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR,
-		id + " shows its facet colours")
-	if id in ["rock", "rock_teal", "rock_brown", "iron", "copper", "coal"]:
-		var arrays := mesh.surface_get_arrays(0)
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		const BASELINE_MAX_TRIANGLES := 166  # Original coal, the largest of the four deposits.
-		const INDICES_PER_TRIANGLE := 3
-		check(not indices.is_empty() and indices.size() <= BASELINE_MAX_TRIANGLES * INDICES_PER_TRIANGLE,
-			id + " stays within the original triangle budget")
+	check(mat != null and mat.albedo_texture != null and mat.normal_texture != null, id + " shows its baked maps")
+	var indices: PackedInt32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+	check(not indices.is_empty() and indices.size() <= MAX_TRIANGLES * INDICES_PER_TRIANGLE,
+		id + " stays within the triangle budget")
+	if id in DEPOSIT_FOOTPRINTS_M:  # #780: the same footprint as the faceted model it replaced
+		var expected: Vector2 = DEPOSIT_FOOTPRINTS_M[id]
+		check(Vector2(box.size.x, box.size.z).distance_to(expected) < FOOTPRINT_TOLERANCE_M, id + " keeps its footprint")
 
 
 # Triangle counts before the #282 detail pass, measured from the exported indices.
@@ -44,6 +89,7 @@ const BUILDING_DETAIL_LIMIT := 1.5
 const SILO_FOOTPRINT := Vector2i(2, 2)
 const BUILDING_ANCHORS := {"solar": "anim_panel", "silo": "lamp_pad", "smelter": "lamp_furnace", "battery": "lamp_battery"}
 const GROUND_TOLERANCE_M := 0.001
+const TYRE_TREAD_TOLERANCE_M := 0.02  # the tread blocks sit a little proud of the tyre
 
 
 func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
@@ -225,11 +271,51 @@ func _test_beacon_model() -> void:
 	crate.free()
 
 
+## The geothermal tap and hot spring (#335): runtime hooks, footprint and draw cost.
+func _test_geothermal_models() -> void:
+	const DRAW_BUDGET := 1.5
+	const CELLS := {"geothermal_tap": 2, "hot_spring": 3}
+	const HOOKS := {"geothermal_tap": ["anim_fan", "lamp_status"], "hot_spring": ["emit_steam", "lamp_*"]}
+	# Godot metres. The game turns and lights these nodes at their origin.
+	const PIVOTS := {
+		"geothermal_tap": {"anim_fan": Vector3(-0.88, 0.81, -0.12), "anim_fan_2": Vector3(0.88, 0.81, -0.12),
+			"lamp_status": Vector3(0, 0.72, 0.8), "emit_steam": Vector3(0, 1.82, 0)},
+		"hot_spring": {"lamp_lantern": Vector3(1.35, 1.17, 1.55), "emit_steam": Vector3(0, 0.16, 0)}}
+	var silo := ModelLoader.instance("res://assets/models/buildings/silo.glb")
+	add_child(silo)
+	var silo_stats := _lod_stats(silo)
+	silo.free()
+	for id: String in CELLS:
+		var model := ModelLoader.instance("res://assets/models/buildings/%s.glb" % id)
+		add_child(model)
+		for hook: String in HOOKS[id]:
+			check(model.find_child(hook, true, false) is Node3D, "%s loads with %s" % [id, hook])
+		for pivot: String in PIVOTS[id]:
+			var node := model.find_child(pivot, true, false) as Node3D
+			var expected: Vector3 = PIVOTS[id][pivot]
+			check(node != null and node.global_position.is_equal_approx(expected), "%s %s has its origin at %s" % [id, pivot, expected])
+			if node != null and pivot.begins_with("anim_"):
+				var bar := ModelLoader.mesh_instances(node)
+				check(bar.size() == 1 and (bar[0].global_transform * bar[0].get_aabb()).get_center().is_equal_approx(expected),
+					"%s %s turns its bar on the spot" % [id, pivot])
+		var stats := _lod_stats(model)
+		var bounds: AABB = stats.bounds
+		var half: float = CELLS[id] * Space.CELL_M / 2.0
+		check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+			and maxf(-bounds.position.z, bounds.end.z) <= half,
+			"%s stands on the ground within %dx%d cells: %s" % [id, CELLS[id], CELLS[id], bounds])
+		check(stats.slots <= DRAW_BUDGET * silo_stats.slots and stats.triangles <= DRAW_BUDGET * silo_stats.triangles,
+			"%s costs at most 1.5x the silo: %d surfaces and %d triangles against %d and %d"
+			% [id, stats.slots, stats.triangles, silo_stats.slots, silo_stats.triangles])
+		model.free()
+
+
 func _test_models() -> void:
 	_test_fishing_models()
 	_test_bulletin_board()
 	_test_wind_turbine_model()
 	_test_beacon_model()
+	_test_geothermal_models()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)

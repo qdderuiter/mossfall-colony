@@ -102,15 +102,15 @@ func _test_drone_range_overlay() -> void:
 		hubs.append(world.place_building("drone_hub", c) as DroneHub)
 	var near := world.place_building("crate", _spot_near(world, "crate", hubs[0].cell))
 	var far := world.place_building("crate", _spot_near(world, "crate", hubs[0].cell + Vector2i(-25, 0)))
-	var ranges: DroneRangeView = main.views.find_child("DroneRangeView", false, false)
+	var ranges: DroneRangeView = main.views.buildings.find_child("DroneRangeView", false, false)
 	tv.zone_overlay_user = true
 	tv._process(1.0)
 	ranges._process(0.0)
 
 	var probe := Building.new()
 	var exact := true
-	for y in WorldGen.SIZE:
-		for x in WorldGen.SIZE:
+	for y in WorldGen.BASE_GRID:
+		for x in WorldGen.BASE_GRID:
 			probe.cell = Vector2i(x, y)
 			var accepted := hubs.any(func(h: DroneHub) -> bool: return h.in_range(probe))
 			exact = exact and (tv.range_img.get_pixel(x, y).a > 0.0) == accepted
@@ -119,7 +119,7 @@ func _test_drone_range_overlay() -> void:
 	var outline := tv.range_img.get_pixelv(inner_edge).a
 	var fill := tv.range_img.get_pixelv(hubs[0].cell).a
 	check(exact, "the drawn ranges cover exactly the cells DroneHub.in_range accepts")
-	var tint := func(b: Building) -> Material: return ModelLoader.mesh_instances(main.views._buildings[b])[0].material_overlay
+	var tint := func(b: Building) -> Material: return ModelLoader.mesh_instances(main.views.buildings._buildings[b])[0].material_overlay
 	check(tint.call(near) != null and tint.call(far) == null and tint.call(hubs[0]) != tint.call(near),
 		"a crate in range is tinted, one outside every range is not, and hubs stand out")
 	tv.zone_overlay_user = false

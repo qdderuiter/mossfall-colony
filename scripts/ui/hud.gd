@@ -31,7 +31,7 @@ const NAMES_MIN_SCALE := 0.75  # the farthest tags are drawn this much smaller..
 const NAMES_MIN_ALPHA := 0.45  # ...and this much fainter
 const NAMES_ITEM_M := 0.4  # height (m) of the tag over a dropped item
 const NAMES_RANK := {"building": 0, "deposit": 1, "tree": 2, "item": 3}  # lower is more important
-const CARD_MARGIN := 16.0  # settler card, from the left edge
+const CARD_MARGIN := float(UiSpace.M)  # settler card, from the left edge
 const CARD_TOP := -352.0  # settler card, from the vertical centre; high, so a long thought list clears the inventory bar
 const PANEL_W := 460.0
 const PANEL_ROW := 30.0
@@ -45,13 +45,13 @@ const TOAST_FADE := 0.5
 const TOAST_FONT := 16
 const TOAST_LINE := 22.0
 const TOAST_PAD := Vector2(14.0, 6.0)
-const TOAST_GAP := 6.0  # px between stacked toasts
+const TOAST_GAP := float(UiSpace.S)  # px between stacked toasts
 const BADGE_FONT := 13
 const BADGE_TEXT := "{toggle_help} help   {toggle_log} log"
 const BADGE_H := 26.0
-const BADGE_MARGIN := 16.0
+const BADGE_MARGIN := float(UiSpace.M)
 const BADGE_OUTLINE_ALPHA := 0.3
-const HUD_GAP := 6.0  # px between stacked top-right HUD controls
+const HUD_GAP := float(UiSpace.S)  # px between stacked top-right HUD controls
 const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the goal chip reaches further down
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
@@ -60,7 +60,7 @@ const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
-const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nShift+drag  copy buildings, {paste_layout} pastes them     {prev} or middle click on a building  place another\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps, planters or road\nHold {fish} at the shore and release to cast a fishing line; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon     Shift+{use}  name a crate, silo or beacon\nMachines: use with nothing to take picks a recipe\n"
+const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nShift+drag  copy buildings, {paste_layout} pastes them     {copy} or middle click on a building  place another\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps, planters or road\nTap {use} at the shore to cast, or hold {fish} and release to cast further; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon     Shift+{use}  name a crate, silo or beacon\nMachines: use with nothing to take picks a recipe\n"
 const HELP_TAIL := "{game_pause}  pause\nF11  fullscreen     {toggle_help}  close this help"
 
 var players: Array[Player] = []
@@ -100,6 +100,7 @@ var _speed_label: Label
 var _speed_pulse_t := 0.0
 var colony_log: ColonyLog
 var mailbox_dialog: MailboxDialog
+var trade_dialog: TradeDialog
 var settler_card: SettlerCard
 var name_dialog: NameDialog
 var work_panel: WorkPanel
@@ -287,14 +288,14 @@ func _build_pause_banner() -> void:
 	pause_banner.visible = false
 	pause_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style: StyleBoxFlat = _glass(10, 0.9, Color(MenuTheme.SUN, 0.65))
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
+	style.content_margin_left = UiSpace.M
+	style.content_margin_right = UiSpace.M
+	style.content_margin_top = UiSpace.S
+	style.content_margin_bottom = UiSpace.S
 	pause_banner.add_theme_stylebox_override("panel", style)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", UiSpace.M)
 	pause_banner.add_child(row)
 	_pause_label = Label.new()
 	_pause_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -566,6 +567,12 @@ func set_goals(tracker: GoalTracker) -> void:
 	mailbox_dialog.name = "MailboxDialog"
 	mailbox_dialog.setup(players[0], tracker.world)
 	add_child(mailbox_dialog)
+	trade_dialog = TradeDialog.new()
+	trade_dialog.name = "TradeDialog"
+	trade_dialog.players = players
+	trade_dialog.world = tracker.world
+	trade_dialog.icons = icons
+	add_child(trade_dialog)
 	deposit_list.colony_log = colony_log
 	if pinned_panel != null:
 		pinned_panel.colony_log = colony_log
@@ -884,10 +891,10 @@ func _glass(radius: int, alpha: float, border := Color(0.55, 0.85, 0.95, 0.25)) 
 	sb.set_corner_radius_all(radius)
 	sb.border_color = border
 	sb.set_border_width_all(1)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
+	sb.content_margin_left = UiSpace.S
+	sb.content_margin_right = UiSpace.S
+	sb.content_margin_top = UiSpace.TIGHT
+	sb.content_margin_bottom = UiSpace.TIGHT
 	sb.shadow_color = Color(0, 0, 0, 0.25)
 	sb.shadow_size = 6
 	sb.anti_aliasing = true

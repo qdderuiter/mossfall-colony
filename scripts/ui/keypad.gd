@@ -40,6 +40,6 @@ static func box(lit: bool) -> StyleBoxFlat:
 	style.border_color = MenuTheme.SUN if lit else Color(MenuTheme.TEAL, 0.65)
 	style.set_border_width_all(2 if lit else 1)
 	style.set_corner_radius_all(8)
-	style.content_margin_left = 12.0
-	style.content_margin_right = 12.0
+	style.content_margin_left = UiSpace.M
+	style.content_margin_right = UiSpace.M
 	return style

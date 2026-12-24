@@ -1,7 +1,9 @@
 extends Node
 ## The joining game of tests/features/test_net_session.gd, which starts this scene as a second process:
-##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [refused=1] [install=<name>]
+##   godot --headless --path . res://tests/net_client.tscn -- port=<port> out=<file> [block_ms=<ms>] [stall_load=1] [refused=1] [host=1] [install=<name>] [watchdog=<s>]
 ## Joins 127.0.0.1 and writes what it got to `out` with store_var. `refused=1` tries every mismatch instead.
+## `stall_load=1` stays in the loading of the colony, still running frames, and writes once it is there.
+## `host=1` hosts a run of its own instead and writes its port, for a test that kills the host.
 ## `install=<name>` keeps settings, and so the install id, apart from the other clients of this user folder.
 ## While `out` exists, a file `<out>.ask` is answered in `<out>.reply`: "movers" with what moves here
 ## (tests/features/test_mover_stream.gd), "built" and "meddle" with what is built and what time it is
@@ -9,7 +11,8 @@ extends Node
 ## (tests/features/test_world_events.gd), "sections" with the records and toasts and "open_stats" after opening the
 ## statistics panel (tests/features/test_section_stream.gd), "do <act> [arguments]" with what this side's player was told,
 ## after using that panel or key here, and "screen" with what this side's own player has open
-## (tests/features/test_requests.gd), "menu" with the scene this side is in, its notice and whether it has any save
+## (tests/features/test_requests.gd), "menu" with the scene this side is in, its notice, whether it has any save and
+## when it showed that it waits for the host and lost it
 ## (tests/features/test_net_session.gd), "trail" with where this side's own colonist was at the start of each physics
 ## tick since "mark" (tests/features/test_prediction.gd).
 
@@ -49,7 +52,7 @@ class Movers:
 			at["animal %d" % i] = world.fauna.position_of(world.fauna.animals[i])
 		var visitor := world.colony.visitor
 		return {"at": at, "cargo": cargo, "visitor": visitor.settler_name if visitor != null else "",
-			"residents": world.colony.settlers.size(), "drone_models": main.views._drones.size()}
+			"residents": world.colony.settlers.size(), "drone_models": main.views.drones._drones.size()}
 
 
 ## What is built in a run and what its power networks hold; the test asks the host's and the client's the same way.
@@ -138,7 +141,7 @@ class Panels:
 	## `what` is an act and its arguments, separated by spaces.
 	static func use(main: Node, what: String) -> void:
 		var world: World = main.world
-		var me: Player = main.coop.player(SEAT)
+		var me: Player = main.coop.player(main.seat)
 		var bar: InventoryBar = main.hud.bars[0]  # only its own colonist has a bar here
 		var words := what.split(" ")
 		var cell := Vector2i(int(words[-2]), int(words[-1])) if words.size() > 2 else Player.NO_CELL
@@ -248,11 +251,12 @@ class Panels:
 
 	## What the player sitting here has on screen.
 	static func screen(main: Node) -> Dictionary:
-		var me: Player = main.coop.player(SEAT)
+		var me: Player = main.coop.player(main.seat)
 		return {"dock": me.menu.visible, "placing": me.placing_id, "ghost": (main.views._players[me].ghost as BuildGhost).visible,
 			"ghost_error": me.ghost_error(), "recipes": me.panel_machine.cell if me.panel_machine != null else Player.NO_CELL,
 			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
-			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open()}
+			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open(),
+			"trade": me.trade_open, "can_join": main.coop.can_join()}
 
 	static func _key(action: String, down: bool) -> void:
 		if action.contains("_aim_"):  # only a stick has these, no key
@@ -347,6 +351,8 @@ class FakeClient extends NetSession:
 	var fake_info := {}
 	var seed_shift := 0  # builds another map than the seed says, like a generator that differs
 	var block_ms := 0
+	var stall_load := false
+	signal never  # what a stalled load waits for
 
 	func local_info() -> Dictionary:
 		return super().merged(fake_info, true)
@@ -355,6 +361,8 @@ class FakeClient extends NetSession:
 		return super(world_seed + seed_shift, map_size)
 
 	func _load(save: Dictionary) -> void:
+		if stall_load:
+			await never
 		if block_ms > 0:
 			await get_tree().create_timer(WARM_UP_SECONDS).timeout
 			OS.delay_msec(block_ms)
@@ -372,6 +380,8 @@ class Driver extends Node:
 	var toasts: Array = []
 	var told: Array = []  # messages to this side's own colonist
 	var trail := {"pressed": 0, "ticks": [], "spots": []}  # pressed: the tick after which the last "do hold" came
+	var waited_at := 0.0  # unix seconds when "Waiting for the host" first showed
+	var lost_at := 0.0  # unix seconds when the session closed
 
 	func _ready() -> void:
 		get_tree().root.add_child.call_deferred(session)
@@ -379,13 +389,20 @@ class Driver extends Node:
 		session.joined.connect(func() -> void:
 			joined = true
 			Sections.note_toasts(get_tree().current_scene, toasts)
-			(get_tree().current_scene.coop.player(Panels.SEAT) as Player).message.connect(func(text: String) -> void: told.append(text)))
-		session.closed.connect(func(reason: String) -> void: ended = reason)
+			(get_tree().current_scene.coop.player(get_tree().current_scene.seat) as Player).message.connect(func(text: String) -> void: told.append(text)))
+		session.closed.connect(func(reason: String) -> void:
+			ended = reason
+			lost_at = Time.get_unix_time_from_system())
+		get_tree().process_frame.connect(_note_waiting)
 		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
 		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
 		get_tree().physics_frame.connect(_note_spot)
-		get_tree().create_timer(WATCHDOG_SECONDS).timeout.connect(get_tree().quit.bind(1))
-		if args.has("refused"):
+		get_tree().create_timer(float(args.get("watchdog", WATCHDOG_SECONDS))).timeout.connect(get_tree().quit.bind(1))
+		if args.has("host"):
+			_write(await _host())
+		elif args.has("stall_load"):
+			_write(await _stall())
+		elif args.has("refused"):
 			_write(await _try_mismatches())
 		else:
 			_write(await _join())
@@ -409,6 +426,23 @@ class Driver extends Node:
 		await get_tree().create_timer(SETTLE_SECONDS).timeout
 		return {"ended": ended, "load_ms": load_ms, "mirror": main.world.mirror_mode, "players": main.coop.players().size(), "snapshot": main.world.snapshot()}
 
+	func _host() -> Dictionary:
+		get_tree().change_scene_to_file(NetSession.GAME)
+		await get_tree().scene_changed
+		session.host_run(get_tree().current_scene, 0, LOOPBACK)
+		return {"port": session.bound_port()}
+
+	func _stall() -> Dictionary:
+		session.stall_load = true
+		session.join(LOOPBACK, int(args.port))
+		await session.loading
+		return {"loading": true}
+
+	func _note_waiting() -> void:
+		if waited_at == 0.0 and joined and ended.is_empty() \
+				and get_tree().current_scene.hud.message_toast() == Presence.WAITING_TEXT:
+			waited_at = Time.get_unix_time_from_system()
+
 	## Joins once per mismatch; returns what each attempt was told.
 	func _try_mismatches() -> Dictionary:
 		var reasons := {}
@@ -425,7 +459,7 @@ class Driver extends Node:
 
 	func _note_spot() -> void:
 		if joined and ended.is_empty():
-			var me: Player = get_tree().current_scene.coop.player(Panels.SEAT)
+			var me: Player = get_tree().current_scene.coop.player(get_tree().current_scene.seat)
 			trail.ticks.append(Engine.get_physics_frames())
 			trail.spots.append(me.global_position)
 
@@ -465,7 +499,7 @@ class Driver extends Node:
 				reply = Sections.of(main)
 				reply["toasts"] = toasts
 				reply["told"] = told
-				reply["placing"] = (main.coop.player(Panels.SEAT) as Player).placing_id
+				reply["placing"] = (main.coop.player(main.seat) as Player).placing_id
 			_:
 				reply = {"buildings": Built.of(main.world), "updates": updates, "times": times,
 					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason],
@@ -476,7 +510,8 @@ class Driver extends Node:
 	func _title_screen(scene: Node) -> Dictionary:
 		var notice: Label = scene.get("notice") if scene != null else null
 		return {"scene": scene.scene_file_path if scene != null else "",
-			"notice": notice.text if notice != null else "", "saves": SaveSystem.has_any()}
+			"notice": notice.text if notice != null else "", "saves": SaveSystem.has_any(),
+			"waited_at": waited_at, "lost_at": lost_at}
 
 	## Under its final name only when complete, because the test reads it as soon as it exists.
 	func _write(result: Dictionary, out := str(args.out)) -> void:

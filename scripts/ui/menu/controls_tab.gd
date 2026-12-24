@@ -3,10 +3,10 @@ extends VBoxContainer
 ## The Settings "Controls" tab: every action with its key. Clicking a key captures the next one;
 ## a key already in use warns and offers to swap (see InputSetup.rebind).
 
-const SCROLL_H := 222.0
+const SCROLL_MIN_H := 120.0  # the list takes whatever height is left
 const KEY_BUTTON_W := 92.0
 const PROMPT_H := 40.0  # two lines, so a long conflict warning does not move the list
-const TOP_GAP := 14  # keeps SWAP, CANCEL and RESET KEYS from reading as one word
+const TOP_GAP := UiSpace.M  # keeps SWAP, CANCEL and RESET KEYS from reading as one word
 const FONT := 13
 const IDLE_TEXT := "Click a key to change it."
 ## A lone modifier binds when released, so that Ctrl+1 can still be pressed as one key.
@@ -15,7 +15,7 @@ const ACTION_LABELS := {
 	"up": "Move up", "down": "Move down", "left": "Move left", "right": "Move right",
 	"use": "Use / Mine / Greet", "build": "Build menu", "next": "Next", "prev": "Previous",
 	"demolish": "Demolish", "rotate": "Rotate building", "cancel": "Cancel / Pause menu",
-	"undo": "Undo build", "load": "Load machine / crate", "quick_stack": "Quick-stack", "fish": "Fish at shore",
+	"undo": "Undo build", "load": "Load machine / crate", "quick_stack": "Quick-stack", "fish": "Long cast / crystal slot", "copy": "Copy building",
 	"slow": "Walk slowly", "scan": "Scanner pulse", "game_pause": "Pause world", "toggle_help": "Help",
 	"paste_layout": "Paste layout", "toggle_zones": "Zones", "toggle_names": "Always show names", "toggle_log": "Colony log",
 	"toggle_stats": "Stats", "toggle_recipe_book": "Recipe book", "toggle_world_map": "World map",
@@ -55,7 +55,7 @@ static func action_label(action: String) -> String:
 
 func _init(describe: Callable) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 6)
+	add_theme_constant_override("separation", UiSpace.M)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", TOP_GAP)
 	prompt = MenuTheme.label(IDLE_TEXT, FONT, MenuTheme.DIM, 1)
@@ -78,13 +78,14 @@ func _build_list(describe: Callable) -> ScrollContainer:
 	var scroll := ScrollContainer.new()
 	scroll.name = "ControlsScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	scroll.custom_minimum_size.y = SCROLL_H
+	scroll.custom_minimum_size.y = SCROLL_MIN_H
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.follow_focus = true
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("h_separation", UiSpace.M)
+	grid.add_theme_constant_override("v_separation", UiSpace.TIGHT)
 	for entry: Array in controls_rows():
 		var row := HBoxContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -105,7 +106,11 @@ func _build_list(describe: Callable) -> ScrollContainer:
 			key_buttons[action] = button
 			row.add_child(button)
 		grid.add_child(row)
-	scroll.add_child(grid)
+	var gutter := MarginContainer.new()  # keeps the scrollbar off the key names
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", UiSpace.M)
+	gutter.add_child(grid)
+	scroll.add_child(gutter)
 	return scroll
 
 

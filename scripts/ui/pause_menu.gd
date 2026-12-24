@@ -14,31 +14,35 @@ const BLUR_SHADER := preload("res://scripts/ui/menu/pause_blur.gdshader")
 const TITLE_FONT := 28
 const HOLD_TITLE := "COLONY ON HOLD"
 const ONLINE_TITLE := "GAME MENU"  # online the clock keeps running under the menu
-const PANEL_GAP := 8
-const TITLE_GAP := 8  # extra room under the page title
-const COLUMN_GAP := 22
+const PANEL_GAP := UiSpace.S
+const TITLE_GAP := UiSpace.S  # extra room under the page title
+const COLUMN_GAP := UiSpace.L
 const CARD_WIDTH := 330.0
 const SKY_HEIGHT := 104.0
-const CARD_GAP := 14
+const CARD_GAP := UiSpace.M
 const RULES_FONT := 12  # small enough for the whole rules line to fit the card
 const VERSION_FONT := 14  # same small size as the main menu version
 const VERSION_MARGIN := 40.0
 const REPLAY_SECONDS := 6.0  # long enough to read a full tip
-const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.MAX_PLAYERS)
+const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.LOCAL_PLAYERS)
 const LEAVE_TEXT := "PLAYER 2 LEAVES"
+const LEAVE_TUTORIAL_TEXT := "LEAVE TUTORIAL"
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
 	"PHOTO MODE": "Frame and save a picture", "SETTINGS": "Video, audio and controls", "WORK": "Give your settlers jobs",
 	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first",
-	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage"}
+	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage",
+	LEAVE_TUTORIAL_TEXT: "On to a new game"}
 
 var _settings_panel: SettingsPanel = null
+var _version: Label
+var _release_screen := Callable()  # undoes the full-screen size the settings page gives `panel`
 var _colony_edit_name: LineEdit = null
 var _colony_edit_flag: ColonyFlagView = null
 var _colony_edit_emblem := 0
 var _colony_edit_palette := 0
 var _colony_suggest_idx := 0
-var _tip_card := GlassPanel.new()  # a random tip under the columns
+var _tip_card := GlassPanel.new()  # a random tip under the columns, exactly as wide as the two together
 var _tip: Dictionary = {}  # the tip picked when the menu opened
 
 var main: Node  # the run (main.gd): save_to, load_slot, autosave
@@ -80,7 +84,6 @@ func _ready() -> void:
 	columns.add_theme_constant_override("separation", COLUMN_GAP)
 	columns.alignment = BoxContainer.ALIGNMENT_CENTER
 	rows.add_child(columns)
-	_tip_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rows.add_child(_tip_card)
 	panel = GlassPanel.new()
 	_box = VBoxContainer.new()
@@ -91,10 +94,10 @@ func _ready() -> void:
 	_card.custom_minimum_size.x = CARD_WIDTH
 	_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	columns.add_child(_card)
-	var version := MenuTheme.label(GameVersion.text(), VERSION_FONT, MenuTheme.DIM, 4)
-	version.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	version.position = Vector2(VERSION_MARGIN, -VERSION_MARGIN - VERSION_FONT)
-	_root.add_child(version)
+	_version = MenuTheme.label(GameVersion.text(), VERSION_FONT, MenuTheme.DIM, 4)
+	_version.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_version.position = Vector2(VERSION_MARGIN, -VERSION_MARGIN - VERSION_FONT)
+	_root.add_child(_version)
 
 
 func _exit_tree() -> void:
@@ -121,13 +124,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## True while a player has the build panel, a placement, a recipe panel or the colony log, a HUD panel or the catch card up:
+## True while a player has the build panel, a placement, a recipe panel, the trade screen or the colony log, a HUD panel or the catch card up:
 ## Esc closes those first.
 func _something_open() -> bool:
 	if GameSession.typing:
 		return true
 	for p in get_tree().get_nodes_in_group("players"):
-		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.log_open or p.removal_cell != Player.NO_CELL \
+		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.trade_open or p.log_open or p.removal_cell != Player.NO_CELL \
 				or (p.player_index == 1 and (p.is_sitting() or p.is_sleeping()) and not GameClock.is_paused()):  # Esc gets player 1 up (paused, they cannot get up, so they get the menu); another player's seat or bed is not theirs
 			return true
 	var hud: Node = main.hud
@@ -149,7 +152,7 @@ func open() -> void:
 	GameSession.menu_open = true
 	InputSetup.set_menu_pad(true)
 	_root.visible = true
-	_tip = Tips.random(_seen_items())
+	_tip = Tips.random(_seen_items(), _can_save())
 	_show_main()
 	opened.emit()
 
@@ -186,6 +189,9 @@ func _sync_clock_hold() -> void:
 
 ## Empties the panel and starts a new page with a title.
 func _begin_page(page: String, title: String) -> void:
+	if _release_screen.is_valid():
+		_release_screen.call()
+		_release_screen = Callable()
 	_page = page
 	_badges = 0
 	for c in _box.get_children():
@@ -199,6 +205,7 @@ func _begin_page(page: String, title: String) -> void:
 	_box.add_child(gap)
 	_card.visible = false
 	_tip_card.visible = false
+	_version.visible = true
 
 
 func _add_button(text: String, action: Callable, parent: Control = null) -> NeonButton:
@@ -222,14 +229,20 @@ func _focus_later(c: Control) -> void:
 func _show_main() -> void:
 	_begin_page("main", _main_title())
 	var first := _add_button("RESUME", close)
-	_add_button("SAVE GAME", _show_slots.bind(true))
-	var load_button := _add_button("LOAD GAME", _show_slots.bind(false))
-	load_button.disabled = not SaveSystem.has_any()
+	var tutorial: Tutorial = main.get("tutorial") if main != null else null
+	if tutorial != null:
+		_add_button(LEAVE_TUTORIAL_TEXT, _leave_tutorial.bind(tutorial))
+	else:
+		_add_button("SAVE GAME", _show_slots.bind(true))
+		var load_button := _add_button("LOAD GAME", _show_slots.bind(false))
+		load_button.disabled = not SaveSystem.has_any()
 	_add_button("PHOTO MODE", _open_photo_mode)
 	_add_button("SETTINGS", _show_settings.bind(0))
 	_add_coop_button()
-	_add_button("QUIT TO MENU", _quit_to_menu)
-	_add_button("QUIT TO DESKTOP", _quit_to_desktop)
+	var quit_buttons: Array[NeonButton] = [_add_button("QUIT TO MENU", _quit_to_menu), _add_button("QUIT TO DESKTOP", _quit_to_desktop)]
+	if tutorial != null:
+		for button in quit_buttons:
+			button.subtitle = Tutorial.NOT_SAVED
 	_build_card()
 	_build_tip_card()
 	_focus_later(first)
@@ -244,23 +257,31 @@ func _seen_items() -> Dictionary:
 	return world.seen_items if world != null else {}
 
 
+func _can_save() -> bool:
+	return main == null or main.get("tutorial") == null
+
+
 func _build_tip_card() -> void:
 	for c in _tip_card.get_children():
 		_tip_card.remove_child(c)
 		c.queue_free()
 	_tip_card.visible = true
 	var row := TipViews.row(_tip)
+	var text := row.get_child(1) as Label
+	text.custom_minimum_size.x = 0.0  # its usual width would push the card past the columns; it wraps instead
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_add_button(Tips.OPEN_BUTTON, _show_tips, row)
 	_tip_card.add_child(row)
 
 
 func _show_tips() -> void:
 	_begin_page("tips", Tips.PAGE_TITLE)
-	var tips := Tips.unlocked(_seen_items())
+	var tips := Tips.unlocked(_seen_items(), _can_save())
+	var locked := Tips.TIPS.size() - Tips.unlocked(_seen_items()).size()
 	var list := TipViews.list(tips, _replay_tip)
 	_box.add_child(list)
-	if tips.size() < Tips.TIPS.size():
-		_box.add_child(MenuTheme.label(Tips.LOCKED_NOTE % (Tips.TIPS.size() - tips.size()), VERSION_FONT, MenuTheme.DIM, 2))
+	if locked > 0:
+		_box.add_child(MenuTheme.label(Tips.LOCKED_NOTE % locked, VERSION_FONT, MenuTheme.DIM, 2))
 	var back := _add_button(Tips.BACK_BUTTON, _show_main)
 	back.subtitle = Tips.BACK_SUBTITLE
 	_focus_later(list.find_child(TipViews.REPLAY_NAME, true, false) as Control)
@@ -274,12 +295,13 @@ func _replay_tip(tip: Dictionary) -> void:
 
 
 ## Join for a free seat with a free device, Leave once a local player 2 is in; nothing outside a run.
-## Online the second seat is the other machine's, which leaves by quitting.
+## Online the other seats are other machines', which leave by quitting.
 func _add_coop_button() -> void:
 	var coop: Coop = main.get("coop") if main != null else null
 	if coop == null:
 		return
-	if coop.player(Coop.MAX_PLAYERS) != null:
+	var second := coop.player(Coop.LOCAL_PLAYERS)
+	if second != null and not second.remote:
 		if not GameClock.is_shared_online():
 			_add_button(LEAVE_TEXT, _coop_leave.bind(coop))
 	elif coop.can_join():
@@ -288,17 +310,23 @@ func _add_coop_button() -> void:
 
 func _coop_join(coop: Coop) -> void:
 	close()
-	coop.join(coop.free_device())
+	coop.join_from_menu()
+
+
+func _leave_tutorial(tutorial: Tutorial) -> void:
+	close()
+	tutorial.leave()
 
 
 func _coop_leave(coop: Coop) -> void:
 	close()
-	coop.leave(Coop.MAX_PLAYERS)
+	coop.leave(Coop.LOCAL_PLAYERS)
 
 
 func _show_settings(start_tab := 0) -> void:
 	_begin_page("settings", "SETTINGS")
-	panel.custom_minimum_size.x = SettingsPanel.PANEL_W
+	_release_screen = SettingsPanel.fill_screen(panel)
+	_version.visible = false  # it would sit on RESET DEFAULTS
 	_settings_panel = SettingsPanel.build_into(_box, _show_main, _show_settings, start_tab)
 	_focus_later(_settings_panel.tab_buttons[_settings_panel.tab_index])
 
@@ -318,7 +346,7 @@ func _build_card() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", CARD_GAP)
 	var id_row := HBoxContainer.new()
-	id_row.add_theme_constant_override("separation", 10)
+	id_row.add_theme_constant_override("separation", UiSpace.S)
 	var flag_view := ColonyFlagView.new(world.colony_emblem, world.colony_palette, Vector2(46, 32))
 	flag_view.name = "CardColonyFlag"
 	flag_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -368,8 +396,8 @@ func _build_card() -> void:
 
 ## The preset's name with the values picked, since the sliders can move off the preset (#380).
 func _rules_line(rules: Dictionary) -> String:
-	return "%s  ·  RES %.1fx  ·  STORMS %.1fx  ·  MAP %d" % [
-		str(rules["label"]).to_upper(), float(rules["resource_richness"]), float(rules["storm_frequency"]), int(rules["map_size"])]
+	return "%s  ·  RES %.1fx  ·  STORMS %.1fx  ·  MAP %s" % [
+		str(rules["label"]).to_upper(), float(rules["resource_richness"]), float(rules["storm_frequency"]), GameRules.map_size_name(int(rules["map_size"])).to_upper()]
 
 
 func _show_colony_editor() -> void:
@@ -380,7 +408,7 @@ func _show_colony_editor() -> void:
 	_colony_edit_palette = world.colony_palette
 	_begin_page("colony", "COLONY BANNER")
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
+	top.add_theme_constant_override("separation", UiSpace.M)
 	_colony_edit_flag = ColonyFlagView.new(_colony_edit_emblem, _colony_edit_palette, Vector2(68, 46))
 	_colony_edit_flag.name = "EditorFlagPreview"
 	top.add_child(_colony_edit_flag)
@@ -408,8 +436,8 @@ func _show_colony_editor() -> void:
 	_box.add_child(MenuTheme.label("EMBLEM", 13, MenuTheme.TEAL, 4))
 	var emblem_grid := GridContainer.new()
 	emblem_grid.columns = 6
-	emblem_grid.add_theme_constant_override("h_separation", 6)
-	emblem_grid.add_theme_constant_override("v_separation", 6)
+	emblem_grid.add_theme_constant_override("h_separation", UiSpace.S)
+	emblem_grid.add_theme_constant_override("v_separation", UiSpace.S)
 	for i in ColonyIdentity.EMBLEMS.size():
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(56, 38)
@@ -426,7 +454,7 @@ func _show_colony_editor() -> void:
 
 	_box.add_child(MenuTheme.label("COLOURS", 13, MenuTheme.TEAL, 4))
 	var pal_row := HBoxContainer.new()
-	pal_row.add_theme_constant_override("separation", 6)
+	pal_row.add_theme_constant_override("separation", UiSpace.S)
 	for i in ColonyIdentity.PALETTES.size():
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(56, 36)
@@ -459,7 +487,7 @@ func _show_colony_editor() -> void:
 
 func _stat_row(name: String, value: String, tint: Color) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", UiSpace.S)
 	row.add_child(BadgeIcon.new(tint))
 	var n := MenuTheme.label(name, 18, MenuTheme.DIM, 2)
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL

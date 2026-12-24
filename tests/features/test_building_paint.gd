@@ -53,7 +53,7 @@ func _test_imported_accents() -> void:
 	var paths: Array[String] = []
 	for id: String in Buildings.DEFS:
 		var path: String = Buildings.def(id).get("model", "")
-		if not path.is_empty() and not paths.has(path):
+		if id != "hot_spring" and not path.is_empty() and not paths.has(path):  # HotSpring.can_paint is false
 			paths.append(path)
 	for id: String in ["beacon", "wind_turbine", "habitat_cottage", "habitat_lodge", "grow_dome_lod", "refinery_lod", "silo_lod"]:
 		paths.append("res://assets/models/buildings/%s.glb" % id)
@@ -105,7 +105,7 @@ func _test_shift_paint_save_and_undo() -> void:
 	var b2 := world.place_building("crate", c2)
 	var c3 := _spot_near(world, "smelter", c1 + Vector2i(0, 3))
 	var b3 := world.place_building("smelter", c3)
-	var model: Node3D = main.views._buildings[b1]
+	var model: Node3D = main.views.buildings._buildings[b1]
 	var original := _accent_colors(model)
 	var regolith_before := p.inventory.count("regolith")
 
@@ -124,7 +124,7 @@ func _test_shift_paint_save_and_undo() -> void:
 		and p.inventory.count("regolith") == regolith_before,
 		"single paint recolours only the clicked building at no cost")
 	var painted := _accent_colors(model)
-	check(painted != original and _accent_colors(main.views._buildings[b2]) == original,
+	check(painted != original and _accent_colors(main.views.buildings._buildings[b2]) == original,
 		"painting one imported crate leaves the other crate's shared materials alone")
 
 	# Undo restores the old colour.
@@ -165,7 +165,7 @@ func _test_shift_paint_save_and_undo() -> void:
 		"Reset swatch clears paint and can be undone")
 
 	var cottage := world.place_building("cottage", _spot_near(world, "cottage", world.gen.spawn_cell))
-	var home: Node3D = main.views._buildings[cottage]
+	var home: Node3D = main.views.buildings._buildings[cottage]
 	var tier_colors := _accent_colors(home)
 	cottage.set_paint(swatch_hex)
 	var painted_home := _accent_colors(home)

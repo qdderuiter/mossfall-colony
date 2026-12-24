@@ -16,6 +16,7 @@ const DAILY := "daily"  # id: META, or TASKS with the task's place in the list a
 const LETTERS := "letters"
 const KNOWLEDGE := "world"  # what the colony has seen, caught and prospected
 const IDENTITY := "identity"  # the colony's name and flag
+const TRADE := "trade"  # what was traded and bought from the ship
 const META := "meta"
 const TASKS := "tasks"
 const ONLY := 0  # the id of a section with one entry
@@ -77,7 +78,10 @@ func watch() -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not _session.is_remote_player(id) or _watchers.has(id):
 		return
-	_listen(_session.followed_run().world)
+	var main := _session.followed_run()
+	_listen(main.world)
+	if not _watchers.is_empty():  # the others get what changed before the record of it is dropped
+		_send_changes(main)
 	_watchers.append(id)
 	_sent.clear()  # so the next comparison sends every record
 	_since = 0.0
@@ -201,6 +205,7 @@ func _records(main: Node) -> Dictionary:
 	_put(out, DAILY, META, daily)
 	_put(out, LETTERS, ONLY, world.letters.to_save())
 	_put(out, IDENTITY, ONLY, world.colony_identity())
+	_put(out, TRADE, ONLY, world.trade.to_save())
 	_put(out, KNOWLEDGE, ONLY, {"seen_items": world.seen_items.keys(), "caught_fish": world.caught_fish.keys(),
 		"prospected": world.prospected.duplicate()})
 	return out
@@ -275,6 +280,8 @@ func _apply(main: Node, section: String, id: Variant) -> bool:
 			world.daily.from_save(daily)
 		LETTERS:
 			world.letters.from_save(fields)
+		TRADE:
+			world.trade.from_save(fields)
 		IDENTITY:
 			world.set_colony_identity(fields.name, fields.emblem, fields.palette)
 		KNOWLEDGE:
