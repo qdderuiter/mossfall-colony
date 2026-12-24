@@ -1,0 +1,407 @@
+"""Which test areas cover a set of changed files.
+
+    python tools/affected_areas.py <file> [<file> ...]   or one path per line on stdin
+    python tools/affected_areas.py --changed             everything this checkout changed since origin/main
+
+Prints "area1,area2" for the runner's area= argument, or "all" when the whole suite has to run.
+"""
+
+import fnmatch
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+EVERYTHING = "all"
+# A picked selection runs as one CI job, which stops after 20 minutes including the Godot import. A selection longer
+# than this runs as the full shards instead.
+JOB_BUDGET_SECONDS = 900
+
+# Every script under scripts/ is in AREAS_BY_PATH or in SHARED_SCRIPTS; the tool's test fails otherwise. A new feature gets
+# its own folder, scripts/features/<name>/, and one line "scripts/features/<name>/*.gd" here.
+# A pattern's * also matches files in subfolders. Name every area that reaches the files, also through a property such as
+# hud.minimap, a building or item id or a command in tests/net_client.gd. A file without an entry runs everything.
+# The audio and ui/menu entries name the areas that check them, not every area that happens to run a sound or a widget.
+AREAS_BY_PATH = {
+    "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
+    "scripts/buildings/battery.gd": (
+        "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
+        "power save scenery script_errors spire validation weather"),
+    "scripts/buildings/beacon.gd": "building_paint hud labels power prediction save script_errors worldgen",
+    "scripts/buildings/bonfire.gd": "power save script_errors settlers sit worldgen",
+    "scripts/buildings/bulletin_board.gd": "daily_tasks",
+    "scripts/buildings/burner_gen.gd": (
+        "blueprint building building_stream hud mover_stream palms place_stroke power save scenery script_errors "
+        "storage validation"),
+    "scripts/buildings/cable.gd": "blueprint building_paint building_stream cables power save script_errors",
+    "scripts/buildings/depot.gd": "alerts depots models mover_stream power save script_errors",
+    "scripts/buildings/drone.gd": (
+        "building building_stream cables colony dead_ends depots drone_restock drone_rotors drones first_minutes "
+        "goals mirror mover_stream palms paused_world photo_mode place_stroke power save scenery script_errors sim "
+        "spire validation"),
+    "scripts/buildings/drone_hub.gd": (
+        "building building_stream cables colony daily_tasks dead_ends depots drone_restock drone_rotors drones "
+        "first_minutes goals mirror models mover_stream palms paused_world photo_mode place_stroke power save scenery "
+        "script_errors settlers sim spire validation"),
+    "scripts/buildings/fabricator.gd": "building building_stream gear mover_stream place_stroke rover scanner",
+    "scripts/buildings/garden_plot.gd": "creative garden models perks power save script_errors",
+    "scripts/buildings/geothermal_tap.gd": "geothermal models power save script_errors",
+    "scripts/buildings/grow_dome.gd": "building mover_stream rain_fog settlers spire",
+    "scripts/buildings/mailbox.gd": "letters pause requests",
+    "scripts/buildings/power_pole.gd": (
+        "audio blueprint building_stream cables hud models place_stroke power prediction wind_turbine"),
+    "scripts/buildings/refinery.gd": "barks build_menu building drone_restock lod_switch mover_stream output_icons",
+    "scripts/buildings/road.gd": (
+        "building depots gamepad mining_feel mover_stream power requests roads rover save script_errors world_events "
+        "worldgen"),
+    "scripts/buildings/rover.gd": "four_players power rover save script_errors",
+    "scripts/buildings/rover_model.gd": (
+        "building colony four_players models paused_world power rover scenery script_errors settlers"),
+    "scripts/buildings/shore_pump.gd": (
+        "build_menu building building_stream mover_stream power rain_fog save script_errors"),
+    "scripts/buildings/sign_post.gd": "labels power requests save script_errors worldgen",
+    "scripts/buildings/signal_spire.gd": "blueprint building colony power save script_errors storage trade",
+    "scripts/buildings/silo.gd": (
+        "build_menu building building_stream drone_restock drones labels models mover_stream palms pause place_stroke "
+        "power requests save scenery script_errors settlers shared_icons storage validation"),
+    "scripts/buildings/trade_pad.gd": "four_players trade trade_items",
+    "scripts/buildings/truck.gd": "depots mover_stream script_errors",
+    "scripts/buildings/vein_extractor.gd": "audio blueprint building drill power save script_errors",
+    "scripts/buildings/wind_turbine.gd": (
+        "building_paint building_stream first_minutes mover_stream paused_world power save script_errors sleep "
+        "wind_turbine worldgen"),
+    "scripts/cinematic/*.gd": "intro sky tutorial",
+    "scripts/core/alerts.gd": (
+        "alerts audio build_menu building building_stream colony coop depots drone_restock first_minutes hud menus "
+        "mirror mover_stream paused_world place_stroke requests roads section_stream sim sleep world_events"),
+    "scripts/core/auto_quality.gd": "graphics_presets",
+    "scripts/core/blueprint.gd": "blueprint depots geothermal roads",
+    "scripts/core/colony_identity.gd": (
+        "colony_identity coop gamepad labels menus pause paused_world perks requests sleep tips tutorial"),
+    "scripts/core/control_hints.gd": "key_rebinding menus tutorial",
+    "scripts/core/crops.gd": "forage garden models perks seasons",
+    "scripts/core/daily_tasks.gd": "daily_tasks mirror net_session requests save section_stream",
+    "scripts/core/festivals.gd": (
+        "building_stream colony four_players garden mood mover_stream net_session paused_world requests settlers "
+        "sleep"),
+    "scripts/core/game_version.gd": "lan_beacon net_session pause save",
+    "scripts/core/gear.gd": "blueprint buddy build_menu gear hud inventory place_stroke requests roads script_errors",
+    "scripts/core/hardware_tier.gd": "graphics_presets",
+    "scripts/core/letters.gd": (
+        "fishing gamepad goals key_rebinding letters medals pause requests save section_stream trade trade_items"),
+    "scripts/core/sky_events.gd": "meteor sky_drops spire weather world_events",
+    "scripts/core/stats.gd": (
+        "blueprint building cables colony crystals drill drone_restock first_minutes gear goals machine_sparkle "
+        "mirror mover_stream scanner script_errors section_stream sim sleep spire stats"),
+    "scripts/core/stories.gd": "gear script_errors",
+    "scripts/core/tips.gd": (
+        "audio colony_identity coop creative gamepad hud labels menus mood pause paused_world requests settlers sleep "
+        "tips tutorial"),
+    "scripts/core/trade.gd": (
+        "building colony drone_restock drone_rotors drones first_minutes four_players mover_stream paused_world "
+        "place_stroke power save script_errors sim spire trade trade_items"),
+    "scripts/core/tutorial.gd": "tutorial",
+    "scripts/net/prediction.gd": (
+        "building_stream four_players lan_beacon mover_stream net_session pause photo_mode prediction requests "
+        "section_stream sky_drops world_events"),
+    "scripts/npc/barks.gd": "barks building_stream colony four_players mirror mover_stream requests roads sit",
+    "scripts/npc/buddy_bot.gd": "buddy mover_stream net_session section_stream storage",
+    "scripts/npc/jobs.gd": (
+        "building_stream colony four_players garden mover_stream net_session paused_world requests settlers sleep"),
+    "scripts/player/beacon_travel.gd": "buddy hud labels prediction",
+    "scripts/player/click_walk.gd": "building mining_feel",
+    "scripts/player/colonist_sprite.gd": "menus",
+    "scripts/player/fishing.gd": "fishing hud paused_world",
+    "scripts/player/rover_drive.gd": "coop four_players net_session requests rover script_errors sleep world_events",
+    "scripts/player/scanner.gd": "creative perks requests scanner section_stream",
+    "scripts/ui/alert_strip.gd": (
+        "alerts audio build_menu building building_stream colony coop drone_restock first_minutes hud minimap mirror "
+        "mover_stream paused_world pinned_recipes place_stroke requests roads section_stream sim sleep world_events"),
+    "scripts/ui/beacon_fade.gd": "hud",
+    "scripts/ui/build_menu.gd": (
+        "alerts build_menu building building_paint coop creative drill_deposit_label drone_restock first_minutes "
+        "gamepad hud pause paused_world requests shared_icons tutorial wishes"),
+    "scripts/ui/catch_card.gd": (
+        "blueprint build_menu building coop creative event_dialog fishing four_players gamepad hud intro labels pause "
+        "prediction remove_confirm requests settlers sit sleep storage tutorial"),
+    "scripts/ui/colony_log.gd": (
+        "creative daily_tasks fishing gamepad goals key_rebinding letters medals settlers trade"),
+    "scripts/ui/deposit_list.gd": "building_stream hud meteor net_session settlers sky_drops spire world_events",
+    "scripts/ui/dev/*.gd": (
+        "building_stream dev_chat four_players mover_stream net_session pause photo_mode prediction requests "
+        "script_errors section_stream sky_drops world_events"),
+    "scripts/ui/fishing_hud.gd": "fishing",
+    "scripts/ui/help_panel.gd": "fishing hud labels settlers",
+    "scripts/ui/keypad.gd": "labels",
+    "scripts/ui/mailbox_dialog.gd": "letters requests",
+    "scripts/ui/menu/*.gd": (
+        "audio colony_identity coop dev_chat gamepad graphics_presets hud intro key_rebinding labels mining_feel mood "
+        "pause paused_world perks remove_confirm requests settlers sleep tips tutorial"),
+    "scripts/ui/minimap.gd": "build_menu forestry gear geothermal hud medals minimap net_session poi sky_drops storage world_events",
+    "scripts/ui/pinned_recipes_panel.gd": "hud pinned_recipes",
+    "scripts/ui/quick_hotbar.gd": (
+        "blueprint build_menu building cables creative depots drill_deposit_label first_minutes gamepad gear hud "
+        "pause place_stroke requests roads rover script_errors section_stream shared_icons tutorial"),
+    "scripts/ui/recipe_book.gd": "hud labels pinned_recipes recipe_book",
+    "scripts/ui/remove_dialog.gd": "remove_confirm",
+    "scripts/ui/scanner_hud.gd": "perks scanner",
+    "scripts/ui/settler_card.gd": (
+        "alerts blueprint build_menu building coop creative event_dialog first_minutes fishing four_players gamepad "
+        "hud intro labels mood pause paused_world prediction remove_confirm requests settlers sit sleep storage "
+        "tutorial wishes"),
+    "scripts/ui/sleep_fade.gd": "sleep",
+    "scripts/ui/stats_panel.gd": (
+        "blueprint build_menu building coop creative fishing four_players gamepad hud intro labels minimap pause "
+        "prediction recipe_book remove_confirm requests section_stream settlers sit sleep stats storage tutorial"),
+    "scripts/ui/tag_layout.gd": (
+        "alerts barks blueprint build_menu building_paint cables coop drill_deposit_label first_minutes gamepad hud "
+        "labels pause paused_world photo_mode place_stroke remove_confirm requests roads scenery tutorial"),
+    "scripts/ui/tip_views.gd": (
+        "audio colony_identity coop gamepad hud labels mood pause paused_world requests settlers sleep tips tutorial"),
+    "scripts/ui/top_bar.gd": (
+        "alerts building building_stream cables daily_tasks hud minimap mover_stream palms place_stroke power "
+        "rain_fog save scenery script_errors seasons settlers stats trade validation weather world_events"),
+    "scripts/ui/trade_dialog.gd": "four_players trade trade_items",
+    "scripts/ui/tutorial_card.gd": "fishing tutorial",
+    "scripts/ui/tutorial_panel.gd": "coop pause tips tutorial",
+    "scripts/ui/vent_journal.gd": "geothermal",
+    "scripts/ui/work_panel.gd": "menus requests settlers",
+    "scripts/ui/world_map.gd": "dev_chat gamepad hud labels minimap pause photo_mode storage worldgen",
+    "scripts/world/build_ghost.gd": (
+        "blueprint build_menu building cables drill_deposit_label first_minutes gamepad pause photo_mode place_stroke "
+        "power remove_confirm requests roads shared_icons storage tutorial"),
+    "scripts/world/cable_route.gd": "building_stream cables gamepad power",
+    "scripts/world/cable_view.gd": (
+        "blueprint building_paint building_stream cables hud power prediction save script_errors wind_turbine"),
+    "scripts/world/colony_yard.gd": "depots intro menus mover_stream roads rover scenery script_errors tutorial",
+    "scripts/world/drone_range_view.gd": "blueprint drone_restock drones hud lod_switch photo_mode",
+    "scripts/world/fauna_view.gd": "fauna",
+    "scripts/world/finds_view.gd": "finds",
+    "scripts/world/fog.gd": "save",
+    "scripts/world/footprint_view.gd": (
+        "building building_stream colony first_minutes footprints forestry four_players gamepad gear labels "
+        "mining_feel mover_stream pause paused_world prediction requests roads rover script_errors sky_drops tutorial"),
+    "scripts/world/forage.gd": (
+        "forage mining_feel mover_stream net_session requests roads storage world_events world_reuse worldgen"),
+    "scripts/world/forage_view.gd": "forage",
+    "scripts/world/forestry_view.gd": "forestry net_session palms remove_confirm world_events",
+    "scripts/world/ground_noise.gd": "scenery",
+    "scripts/world/juice.gd": "juice mining_feel paused_world shared_icons",
+    "scripts/world/lod_rule.gd": (
+        "barks build_menu building building_stream drone_restock drones labels lod_switch mover_stream output_icons "
+        "palms place_stroke power rain_fog requests save scenery script_errors settlers shared_icons spire storage "
+        "validation"),
+    "scripts/world/machine_sparkle.gd": "machine_sparkle",
+    "scripts/world/paste_ghost.gd": "blueprint",
+    "scripts/world/pick_swing.gd": (
+        "blueprint building building_stream coop fauna fishing forestry four_players gamepad gear mining_feel "
+        "mover_stream pause paused_world pick_swing prediction requests roads rover script_errors sit tutorial"),
+    "scripts/world/pickup.gd": (
+        "buddy depots drones forestry juice mirror net_session paused_world requests save sky_drops weather "
+        "world_events"),
+    "scripts/world/place_pulse.gd": (
+        "blueprint build_menu building cables colony creative depots drill drill_deposit_label drone_restock "
+        "first_minutes gamepad machine_sparkle paused_world place_stroke requests rover script_errors storage "
+        "tutorial"),
+    "scripts/world/poi.gd": (
+        "mining_feel mover_stream palms poi requests roads trade_items world_events world_reuse worldgen"),
+    "scripts/world/poi_view.gd": "poi",
+    "scripts/world/prop_view.gd": "building intro lod_switch menus mining_feel palms scenery tutorial",
+    "scripts/world/road_view.gd": "depots mover_stream roads rover script_errors",
+    "scripts/world/rover_view.gd": "rover",
+    "scripts/world/sky_drops.gd": (
+        "building_stream four_players meteor mover_stream net_session pause photo_mode prediction requests "
+        "section_stream sky_drops spire world_events"),
+    "scripts/world/sky_drops_view.gd": "meteor sky_drops spire",
+    "scripts/world/trade_ship_view.gd": "four_players trade",
+    "scripts/world/truck_view.gd": "depots mover_stream script_errors",
+    "scripts/world/vein_sparkle.gd": "menus mining_feel",
+    "scripts/world/vent_view.gd": "geothermal models",
+    "scripts/world/vents.gd": "building geothermal power save scenery script_errors world_reuse",
+    "scripts/world/weather_fx.gd": "meteor net_session rain_fog settlers sky_drops spire world_events",
+    "scripts/world/world_light.gd": "building grades graphics_presets sky weather",
+    # Documents that a test reads.
+    "README.md": "gamepad",
+    "docs/art-direction/intro-cinematic.md": "audio",
+    "docs/audio-credits.md": "audio",
+}
+# Scripts that run everything: what reaches them is too long for one job, or most of the game is built on them.
+SHARED_SCRIPTS = (
+    "scripts/buildings/building.gd",
+    "scripts/buildings/crash_pod.gd",
+    "scripts/buildings/crate.gd",
+    "scripts/buildings/decor.gd",
+    "scripts/buildings/drill.gd",
+    "scripts/buildings/habitat.gd",
+    "scripts/buildings/hot_spring.gd",
+    "scripts/buildings/machine.gd",
+    "scripts/buildings/smelter.gd",
+    "scripts/buildings/solar.gd",
+    "scripts/core/buildings.gd",
+    "scripts/core/characters.gd",
+    "scripts/core/game_clock.gd",
+    "scripts/core/game_rules.gd",
+    "scripts/core/game_session.gd",
+    "scripts/core/game_settings.gd",
+    "scripts/core/goal_tracker.gd",
+    "scripts/core/goals.gd",
+    "scripts/core/input_setup.gd",
+    "scripts/core/inventory.gd",
+    "scripts/core/items.gd",
+    "scripts/core/medals.gd",
+    "scripts/core/milestones.gd",
+    "scripts/core/model_loader.gd",
+    "scripts/core/night_sleep.gd",
+    "scripts/core/recipes.gd",
+    "scripts/core/save_system.gd",
+    "scripts/core/seasons.gd",
+    "scripts/core/weather.gd",
+    "scripts/core/window_icon.gd",
+    "scripts/main.gd",
+    "scripts/net/building_stream.gd",
+    "scripts/net/lan_beacon.gd",
+    "scripts/net/mover_stream.gd",
+    "scripts/net/net_session.gd",
+    "scripts/net/net_transport.gd",
+    "scripts/net/presence.gd",
+    "scripts/net/requests.gd",
+    "scripts/net/section_stream.gd",
+    "scripts/net/snapshot_shape.gd",
+    "scripts/net/world_events.gd",
+    "scripts/npc/colony.gd",
+    "scripts/npc/mood.gd",
+    "scripts/npc/settler.gd",
+    "scripts/npc/settler_traits.gd",
+    "scripts/npc/wishes.gd",
+    "scripts/player/camera_rig.gd",
+    "scripts/player/coop.gd",
+    "scripts/player/player.gd",
+    "scripts/player/player_input.gd",
+    "scripts/ui/coop_overlay.gd",
+    "scripts/ui/creative_panel.gd",
+    "scripts/ui/dawn_card.gd",
+    "scripts/ui/event_dialog.gd",
+    "scripts/ui/fps_counter.gd",
+    "scripts/ui/goal_overlay.gd",
+    "scripts/ui/hud.gd",
+    "scripts/ui/inventory_bar.gd",
+    "scripts/ui/model_icons.gd",
+    "scripts/ui/name_dialog.gd",
+    "scripts/ui/pause_menu.gd",
+    "scripts/ui/photo_mode.gd",
+    "scripts/ui/settler_bubbles.gd",
+    "scripts/ui/status_lamps.gd",
+    "scripts/ui/ui_space.gd",
+    "scripts/world/big_water.gd",
+    "scripts/world/building_view.gd",
+    "scripts/world/colony_banner.gd",
+    "scripts/world/drone_view.gd",
+    "scripts/world/fauna.gd",
+    "scripts/world/finds.gd",
+    "scripts/world/forestry.gd",
+    "scripts/world/frame_budget.gd",
+    "scripts/world/haul_routes.gd",
+    "scripts/world/logistics.gd",
+    "scripts/world/meadow_detail.gd",
+    "scripts/world/meadow_scatter.gd",
+    "scripts/world/milestone_decor.gd",
+    "scripts/world/power_grid.gd",
+    "scripts/world/shore_scatter.gd",
+    "scripts/world/space.gd",
+    "scripts/world/steam.gd",
+    "scripts/world/stopgap_views.gd",
+    "scripts/world/terrain_view.gd",
+    "scripts/world/world.gd",
+    "scripts/world/world_gen.gd",
+    "scripts/world/world_reuse.gd",
+)
+# Areas that read every script below a folder. They join the areas of a file that has an entry above.
+AREAS_BY_FOLDER = {
+    "scripts/": "game_version",  # the asset paths named in code
+    "scripts/ui/": "menus",  # the spacing of panels
+}
+TEST_FILE = re.compile(r"tests/(?:core|features|art)/test_(\w+)\.gd$")
+EXTENDS = re.compile(r'^extends "res://(tests/[\w/]+\.gd)"', re.MULTILINE)
+
+
+def runner_areas(root=ROOT):
+    """The area names tests/test_runner.gd knows."""
+    text = (root / "tests/test_runner.gd").read_text(encoding="utf-8")
+    block = re.search(r"const AREAS := \{(.*?)\n\}", text, re.DOTALL).group(1)
+    return {name for line in re.findall(r"\[(.*?)\]", block) for name in re.findall(r'"(\w+)"', line)}
+
+
+def _seconds(areas, root):
+    """How long the runner expects these areas and smoke to take."""
+    text = (root / "tests/test_runner.gd").read_text(encoding="utf-8")
+    block = re.search(r"const AREA_SECONDS := \{(.*?)\n\}", text, re.DOTALL).group(1)
+    seconds = dict(re.findall(r'"(\w+)": (\d+)', block))
+    default = int(re.search(r"DEFAULT_AREA_SECONDS := (\d+)", text).group(1))
+    return sum(int(seconds.get(area, default)) for area in areas | {"smoke"})
+
+
+def _with_heirs(path, root):
+    """The test file and every test file that extends it, directly or through another."""
+    parents = {}
+    for file in root.glob("tests/*/test_*.gd"):
+        match = EXTENDS.search(file.read_text(encoding="utf-8"))
+        if match:
+            parents[file.relative_to(root).as_posix()] = match.group(1)
+    family = [path]
+    for parent in family:
+        family.extend(child for child, of in parents.items() if of == parent)
+    return family
+
+
+def _areas_of(path, root, known):
+    """The areas that cover one file, or None when only the whole suite does."""
+    test = TEST_FILE.match(path)
+    if test:
+        if test.group(1) not in known:
+            return None
+        return {TEST_FILE.match(member).group(1) for member in _with_heirs(path, root)}
+    found = [areas.split() for pattern, areas in AREAS_BY_PATH.items() if fnmatch.fnmatchcase(path, pattern)]
+    if not found:
+        return None
+    found += [areas.split() for folder, areas in AREAS_BY_FOLDER.items() if path.startswith(folder)]
+    return {name for areas in found for name in areas}
+
+
+def pick(files, root=ROOT):
+    """The runner's area= value for these changed files, or "all"."""
+    known = runner_areas(root)
+    paths = [file.strip().removesuffix(".uid") for file in files if file.strip()]
+    if all(path.endswith(".md") for path in paths):
+        return EVERYTHING  # documentation alone keeps running the full tiers
+    picked = set()
+    for path in paths:
+        areas = _areas_of(path, root, known)
+        if areas is not None:
+            picked |= areas
+        elif not path.endswith(".md"):
+            return EVERYTHING
+    if _seconds(picked, root) > JOB_BUDGET_SECONDS:
+        return EVERYTHING
+    return ",".join(sorted(picked))
+
+
+def changed_files(root=ROOT):
+    """Committed, staged, unstaged and new files of this checkout since it left origin/main."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout
+
+    base = git("merge-base", "origin/main", "HEAD").strip()
+    return (git("diff", "--name-only", "--no-renames", base) + git("ls-files", "--others", "--exclude-standard")).splitlines()
+
+
+def main(argv):
+    if argv == ["--changed"]:
+        files = changed_files()
+    else:
+        files = argv or sys.stdin.read().splitlines()
+    print(pick(files))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

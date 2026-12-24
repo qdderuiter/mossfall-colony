@@ -5,9 +5,11 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	_test_intro_cues()
 	await _test_adaptive_audio()
+	await _test_music_tracks()
 	await _test_ui_and_machine_sfx()
 	await _test_water_wave_ambience()
 	await _test_soft_footsteps()
+	_test_recorded_sounds()
 	_test_bus_setup_while_mixing()
 	return true
 
@@ -24,6 +26,33 @@ func _test_intro_cues() -> void:
 			"audio: %s loads once and appears in the cue sheet and credits (#314)" % filename)
 
 
+## Mining, pickups, footsteps and build place/remove play recordings whose credits name a source and licence (#751).
+func _test_recorded_sounds() -> void:
+	var clips: Array[String] = ["hit_rock", "pickup", "build_place", "build_remove"]
+	for surface: String in Footsteps.SURFACE.values():
+		for v in Footsteps.VARIANTS:
+			clips.append("step_%s_%d" % [surface, v])
+	var recorded := FileAccess.get_file_as_string("res://docs/audio-credits.md").get_slice("## Recorded sound effects", 1).get_slice("\n## ", 0)
+	var uncredited := clips.filter(func(clip: String) -> bool:
+		return not Array(recorded.split("\n")).any(func(row: String) -> bool:
+			return row.contains(clip + ".wav") and row.contains("CC0-1.0") and row.contains("https://")))
+	var missing := clips.filter(func(clip: String) -> bool: return not load("res://assets/audio/%s.wav" % clip) is AudioStreamWAV)
+	check(missing.is_empty(), "audio: all recorded sounds load %s" % [missing])
+	check(uncredited.is_empty(), "audio: all %d recorded sounds are credited with source and licence %s" % [clips.size(), uncredited])
+
+	var hits := HitSound.new()
+	var chime := PickupChime.new()
+	add_child(hits)
+	add_child(chime)
+	var hit: AudioStreamPlayer = hits.get_child(0)
+	var ping: AudioStreamPlayer = chime.get_child(0)
+	check(hit.stream.resource_path.ends_with("hit_rock.wav") and ping.stream.resource_path.ends_with("pickup.wav")
+		and hit.bus == GameSettings.BUS_SFX and ping.bus == GameSettings.BUS_SFX and hits.play_hit() < hits.play_hit(),
+		"audio: mining and pickups play their recordings on the SFX bus, and hits in a row still climb in pitch")
+	hits.queue_free()
+	chime.queue_free()
+
+
 ## Every settings apply runs ensure_buses while the audio thread mixes; an unlocked write there crashed the
 ## engine (#692). The crash is a race, so the calls are repeated for long enough to hit it.
 func _test_bus_setup_while_mixing() -> void:
@@ -36,7 +65,7 @@ func _test_bus_setup_while_mixing() -> void:
 		"audio: setting up the buses while the mixer runs does not crash it (#692)")
 
 
-## Adaptive 5-layer ambience, 3 s <= -3 dB crossfades, generative music, 4 audio buses/sliders, CC0 credits, < 1 ms/frame (#216).
+## Adaptive 5-layer ambience, 3 s <= -3 dB crossfades, music, 4 audio buses/sliders, CC0 credits, < 1 ms/frame (#216).
 func _test_adaptive_audio() -> void:
 	print("Adaptive ambience and music (#216)")
 	var tag := "audio: "
@@ -101,36 +130,7 @@ func _test_adaptive_audio() -> void:
 	amb.queue_free()
 	await get_tree().process_frame
 
-	# 3. Soft generative music layer: 3 day-phase pad chords + plucked note every 8..20 s on Music bus.
-	check(Music.phase_for_hour(6.5) == Music.Phase.DAWN
-		and Music.phase_for_hour(12.0) == Music.Phase.DAY
-		and Music.phase_for_hour(23.0) == Music.Phase.NIGHT,
-		tag + "music maps dawn, day and night hours to 3 distinct phases")
-	var c_dawn := Music.chord_frequencies(Music.Phase.DAWN)
-	var c_day := Music.chord_frequencies(Music.Phase.DAY)
-	var c_night := Music.chord_frequencies(Music.Phase.NIGHT)
-	check(c_dawn != c_day and c_day != c_night and c_dawn != c_night,
-		tag + "music defines 3 distinct pad chords across day phases")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 216
-	var intervals_ok := true
-	for i in 64:
-		var gap := Music.next_pluck_interval(rng)
-		intervals_ok = intervals_ok and gap >= 8.0 and gap <= 20.0
-	var music_test := Music.new()
-	add_child(music_test)
-	var initial_delay := music_test.pluck_timer
-	var fired := music_test.advance(initial_delay + 0.05, 23.0, false)
-	for step_i in 180:
-		music_test.advance(1.0 / 60.0, 23.0, false)
-	check(intervals_ok and initial_delay >= 8.0 and initial_delay <= 20.0 and fired
-		and music_test.pluck_count >= 1 and music_test.active_phase == Music.Phase.NIGHT
-		and is_equal_approx(music_test.pad_gains[Music.Phase.NIGHT], Music.PAD_GAIN),
-		tag + "music crossfades pad chords on phase change and schedules plucked notes every 8..20 s")
-	music_test.queue_free()
-	await get_tree().process_frame
-
-	# 4. Four buses (Master, Music, Ambience, SFX) and Settings sliders save and load.
+	# 3. Four buses (Master, Music, Ambience, SFX) and Settings sliders save and load.
 	var prev_master := GameSettings.master_volume
 	var prev_music := GameSettings.music_volume
 	var prev_amb := GameSettings.ambience_volume
@@ -179,7 +179,7 @@ func _test_adaptive_audio() -> void:
 	GameSettings.apply()
 	GameSettings.save()
 
-	# 5. Any imported audio is CC0 and listed in docs/audio-credits.md.
+	# 4. Any imported audio is CC0 and listed in docs/audio-credits.md.
 	var credits_text := FileAccess.get_file_as_string("res://docs/audio-credits.md")
 	var dir := DirAccess.open("res://assets/audio")
 	var wav_count := 0
@@ -199,35 +199,33 @@ func _test_adaptive_audio() -> void:
 				all_listed = all_listed and covered
 			fname = dir.get_next()
 		dir.list_dir_end()
-	check(wav_count >= 21 and all_listed and credits_text.contains("music.gd"),
+	check(wav_count >= 21 and all_listed,
 		tag + "all %d imported WAV files and procedural synths are documented as CC0 in docs/audio-credits.md" % wav_count)
 
-	# 6. Pause ducking (#346) and CPU cost of audio under 1 ms per frame in a live run.
+	# 5. Pause ducking (#346) and CPU cost of audio under 1 ms per frame in a live run.
 	var main := await _fresh_run()
 	GameClock.set_speed_index(1)
 	GameSession.menu_open = false
 	var live_amb := main.get_node_or_null("Ambience") as Ambience
 	var live_music := main.get_node_or_null("Music") as Music
-	check(live_amb != null and live_music != null and live_amb._players.size() == 5 and live_music._pads.size() == 3,
-		tag + "live run attaches 5-layer Ambience and 3-pad Music nodes")
-	# Warm up unpaused targets, then pause via GameClock (speed 0, menu closed) and verify both Ambience and Music duck and plucks freeze.
+	check(live_amb != null and live_music != null and live_amb._players.size() == 5 and live_music._players.size() == 3,
+		tag + "live run attaches 5-layer Ambience and 3-track Music nodes")
+	# Warm up unpaused targets, then pause via GameClock (speed 0, menu closed) and verify both Ambience and Music duck.
 	# Empty targets take the next scan exactly; otherwise changes under TARGET_EPSILON keep a stale value.
 	live_amb._target_gains.clear()
 	live_amb._timer = 0.0
 	live_amb._process(1.0 / 60.0)
 	live_music._process(1.0 / 60.0)
 	var unpaused_wind := float(live_amb._target_gains.wind)
-	var active_pad := live_music.active_phase
-	var unpaused_pad := live_music._target_pad_gains[active_pad]
+	var track := live_music.active_track
+	var unpaused_music := live_music.gains[track]
 	GameClock.set_speed_index(0)
-	var pluck_before_pause := live_music.pluck_timer
 	for f in 185:
 		live_amb._process(1.0 / 60.0)
 		live_music._process(1.0 / 60.0)
 	check(is_equal_approx(float(live_amb.current_gains.wind), unpaused_wind * Ambience.PAUSE_DUCK_GAIN)
-		and is_equal_approx(live_music.pad_gains[active_pad], unpaused_pad * Music.PAUSE_DUCK_GAIN)
-		and is_equal_approx(live_music.pluck_timer, pluck_before_pause),
-		tag + "pausing game speed (#346) ducks ambience and music pads and freezes pluck timer")
+		and is_equal_approx(live_music.gains[track], unpaused_music * Music.PAUSE_DUCK_GAIN),
+		tag + "pausing game speed (#346) ducks ambience and music")
 	GameClock.set_speed_index(1)
 	var frames := 240
 	var t0 := Time.get_ticks_usec()
@@ -245,6 +243,58 @@ func _test_adaptive_audio() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	_clear_test_saves()
+
+
+## #752: recorded tracks for the menus, dawn and day, night, and storms, with crossfades.
+func _test_music_tracks() -> void:
+	var tag := "music: "
+	var none: Array[String] = []
+	var storm: Array[String] = ["dust_storm"]
+	var meteors: Array[String] = ["meteor_shower"]
+	check(Music.track_for(6.0, none) == Music.Track.DAY and Music.track_for(12.0, none) == Music.Track.DAY
+		and Music.track_for(23.0, none) == Music.Track.NIGHT and Music.track_for(3.0, none) == Music.Track.NIGHT
+		and Music.track_for(12.0, storm) == Music.Track.STORM and Music.track_for(23.0, meteors) == Music.Track.STORM,
+		tag + "dawn and day, night, and storms or meteor showers each have their track")
+
+	var music := Music.new()
+	add_child(music)
+	music.set_process(false)
+	for i in 3:
+		music.advance(Music.CROSSFADE_SECONDS, 12.0, none)
+	var day_only := music.gains == ([Music.LEVEL, 0.0, 0.0] as Array[float])
+	music.advance(Music.CROSSFADE_SECONDS / 2.0, 23.0, none)
+	var half := Music.LEVEL / 2.0
+	var both := is_equal_approx(music.gains[Music.Track.DAY], half) and is_equal_approx(music.gains[Music.Track.NIGHT], half)
+	music.advance(Music.CROSSFADE_SECONDS / 2.0, 23.0, none)
+	var night_only := music.gains == ([0.0, Music.LEVEL, 0.0] as Array[float]) and music._players[Music.Track.DAY].stream_paused
+	check(day_only and both and night_only, tag + "the day track crossfades into the night track (%s, %s, %s)" % [day_only, both, night_only])
+	music.queue_free()
+
+	MenuMusic.start(get_tree())
+	var playing := MenuMusic.current
+	MenuMusic.start(get_tree())  # the next menu screen
+	await get_tree().process_frame
+	var kept := MenuMusic.current == playing and playing.player.playing
+	var bytes := 0
+	var streams: Array[AudioStreamPlayer] = [playing.player]
+	streams.append_array([Music.make_player("day.ogg"), Music.make_player("night.ogg"), Music.make_player("storm.ogg")])
+	var paths := {}
+	var ready := true
+	for player in streams:
+		ready = ready and player.stream.loop and player.bus == GameSettings.BUS_MUSIC
+		paths[player.stream.resource_path] = true
+		bytes += FileAccess.get_file_as_bytes(player.stream.resource_path).size()
+	check(kept and ready and paths.size() == 4, tag + "the menus have a fourth track that plays on between screens, and all loop on the Music bus")
+	var credits := FileAccess.get_file_as_string("res://docs/audio-credits.md")
+	check(bytes > 0 and bytes < 15_000_000 and paths.keys().all(func(p: String) -> bool: return credits.contains(p.trim_prefix("res://"))),
+		tag + "every track is in the credits and together they stay under 15 MB (%.1f MB)" % (bytes / 1e6))
+	for player in streams.slice(1):
+		player.free()
+
+	var main := await _fresh_run()
+	check(MenuMusic.current == null and main.get_node("Music").gains.max() == Music.LEVEL, tag + "a run ends the menu track and starts its own")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 func _test_ui_and_machine_sfx() -> void:

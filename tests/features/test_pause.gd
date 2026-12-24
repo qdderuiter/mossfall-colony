@@ -239,19 +239,29 @@ func _test_pause_banner() -> void:
 	GameClock.set_speed_index(1)
 	await get_tree().process_frame
 	check(not hud.pause_banner.visible and hud.pause_banner_text() == "", "pause banner is hidden during normal play")
+	var shade: ColorRect = hud.pause_backdrop
+	var card: GlassPanel = hud.pause_card
+	var texts := func() -> Array: return card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	check(not shade.visible, "pause backdrop is hidden during normal play")
 
 	GameClock.set_speed_index(0)
 	await get_tree().process_frame
 	check(not GameClock.is_event_paused() and not hud.pause_banner.visible, "pause banner is hidden on manual pause without an event reason")
+	check(card.is_visible_in_tree() and "GAME PAUSED" in texts.call() and shade.material is ShaderMaterial, "a manual pause shows Game paused over the gray backdrop")
+	check(InputSetup.key_name("game_pause") in texts.call(), "the pause card names the key that resumes")
+	check(shade.mouse_filter == Control.MOUSE_FILTER_IGNORE and shade.get_index() < hud._bar_canvas.get_index(), "the pause backdrop sits under the HUD and lets the mouse through")
 
 	GameClock.pause_for_event("Storm in 12 h")
 	await get_tree().process_frame
 	check(GameClock.is_event_paused() and hud.pause_banner.visible and hud.pause_banner_text() == "Paused: Storm in 12 h", "pause banner shows Paused: <reason> when paused by an event")
 	check(hud._pause_hint.text.to_lower().contains("space"), "pause banner shows the Space hint")
+	check(card.is_visible_in_tree(), "an event pause shows Game paused too")
+	check(not card.get_global_rect().intersects(hud.pause_banner.get_global_rect()), "the pause card clears the event banner")
 
 	GameSession.menu_open = true
 	await get_tree().process_frame
 	check(not hud.pause_banner.visible, "pause banner is hidden while the pause menu is open")
+	check(not shade.visible, "pause backdrop is hidden while the pause menu is open")
 	GameSession.menu_open = false
 	await get_tree().process_frame
 	check(hud.pause_banner.visible, "pause banner returns when the pause menu closes")
@@ -262,6 +272,7 @@ func _test_pause_banner() -> void:
 	GameClock._unhandled_input(space)
 	await get_tree().process_frame
 	check(GameClock.speed_index == 1 and GameClock.pause_reason == "" and not hud.pause_banner.visible, "Space resumes from an event pause and hides the banner")
+	check(not shade.visible, "resuming hides Game paused and the backdrop")
 
 	var dlg: EventDialog = hud.event_dialog
 	check(dlg.enqueue({"key": "banner_test:1:warn", "title": "Dust storm", "body": "Take cover.", "icon": "!"}, true), "event dialog opens for pause banner check")
@@ -542,10 +553,10 @@ func _test_menu_audio(main: Node) -> void:
 	add_child(steps)
 	var stepped := steps.walk(Footsteps.STRIDE, WorldGen.Region.RED_PLAINS)
 	steps.queue_free()
-	var full_pad: bool = is_equal_approx(music._target_pad_gains[music.active_phase], Music.PAD_GAIN)
-	check(main.pause_menu.is_open and GameClock.speed() == 1.0 and stepped and full_pad and not ambience._last_paused,
+	var full_music := is_equal_approx(music.gains[music.active_track], Music.LEVEL)
+	check(main.pause_menu.is_open and GameClock.speed() == 1.0 and stepped and full_music and not ambience._last_paused,
 		"online, footsteps, ambience and music keep playing under your own menu (step %s, music full %s, ambience paused %s)"
-		% [stepped, full_pad, ambience._last_paused])
+		% [stepped, full_music, ambience._last_paused])
 
 
 ## #706: a scan's ping gap and the chime's pitch streak run on under your own menu while the clock runs.

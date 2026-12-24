@@ -14,6 +14,8 @@ const BITE_MAX := 8.0
 const CATCH_WINDOW := 1.0  # seconds after the bite during which reeling in lands the fish
 const CHARGE_SECONDS := 1.2  # holding the fish key this long fills the cast power bar
 const MAX_CAST_CELLS := 5  # cells out from the shore a full bar reaches
+const DAWN_FROM := 5.0  # hours of the day between which dawn fish bite
+const DAWN_TO := 8.0
 const DEEP_BONUS := 0.5  # extra pick weight, per cell past the first, of the species rarer than common
 
 var state := State.IDLE
@@ -26,14 +28,46 @@ var _window_left := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
-## The species that bite in this water region (WorldGen.Region) by day or by night.
-static func species(region: int, is_day: bool) -> Array[String]:
-	var wrong_light := Items.Light.NIGHT if is_day else Items.Light.DAY
+## The windows (Items.Bite) open at an hour of the day (0..24), in the dark or not, in the rain or not.
+static func open_windows(hour: float, dark: bool, raining: bool) -> Array[int]:
+	var out: Array[int] = [Items.Bite.ANY]
+	if hour >= DAWN_FROM and hour < DAWN_TO:
+		out.append(Items.Bite.DAWN)
+	if dark:
+		out.append(Items.Bite.NIGHT)
+	if raining:
+		out.append(Items.Bite.RAIN)
+	return out
+
+
+static func windows_now() -> Array[int]:
+	return open_windows(GameClock.time_of_day() * 24.0, GameClock.daylight() <= Player.DAY_LIGHT_MIN, "rain" in Weather.active_now())
+
+
+## The species that bite in this water region (WorldGen.Region) while `windows` are open.
+static func species(region: int, windows: Array[int]) -> Array[String]:
 	var out: Array[String] = []
 	for id: String in Items.FISH:
-		if Items.FISH[id].region == region and Items.FISH[id].light != wrong_light:
+		if Items.FISH[id].region == region and int(Items.FISH[id].bite) in windows:
 			out.append(id)
 	return out
+
+
+## When `id` bites, for the colony log and the catch card, e.g. "at dawn (05:00 to 08:00)".
+static func window_text(id: String) -> String:
+	match int(Items.FISH[id].bite):
+		Items.Bite.DAWN:
+			return "at dawn (%02d:00 to %02d:00)" % [DAWN_FROM, DAWN_TO]
+		Items.Bite.NIGHT:
+			return "at night"
+		Items.Bite.RAIN:
+			return "in the rain"
+	return "at any time"
+
+
+## Does `id` bite only part of the time?
+static func is_choosy(id: String) -> bool:
+	return Items.FISH[id].bite != Items.Bite.ANY
 
 
 ## How many cells out a cast lands, counting `first` (the water at the player's feet) as 1. The distance is
@@ -103,13 +137,13 @@ func tick(delta: float) -> void:
 
 ## Pulls the line in. During a bite this returns the caught item, sets `catch_cm` and ends the cast; too
 ## early it casts again and returns "".
-func reel(region: int, is_day: bool) -> String:
+func reel(region: int, windows: Array[int]) -> String:
 	if state != State.BITE:
 		if state == State.WAITING:
 			cast(cell, depth)
 		return ""
 	stop()
-	var item := _pick(species(region, is_day))
+	var item := _pick(species(region, windows))
 	if item != "":
 		var cm: Vector2i = Items.FISH[item].cm
 		catch_cm = _rng.randi_range(cm.x, cm.y)

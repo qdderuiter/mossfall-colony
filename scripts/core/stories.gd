@@ -36,6 +36,10 @@ const STORIES := {
 	"crystal_amber": "Warm to the touch, even at midnight. Machines that hold one work as if they are late for something.",
 	"crystal_azure": "Cool and still as deep lake water. A machine beside it sips power like it is trying to be polite.",
 	"crystal_violet": "Its facets never quite agree on how many there are. Now and then a machine holding one hands back more than it was owed.",
+	# From the trade ship.
+	"prism_crystal": "The trader keeps it wrapped in a clean sock and will not say where it grew. Hold it to a lamp and the wall fills with colours nobody has names for.",
+	"orbital_chart": "Drawn by hand from a very high window. One spot is circled twice, with a question mark.",
+	"recall_flare": "The label says 'pull tab, think of home'. The small print says 'ship's crew not responsible for lost hats'.",
 	# Picked and grown.
 	"moss_berry": "Tart, purple and safe, as proven by a volunteer who did not strictly volunteer. Tongues stay blue until supper.",
 	"sun_herb": "It turns to face the sun and, at night, the nearest lamp. A pinch makes ration bars taste like a meal.",

@@ -745,12 +745,15 @@ func _zone_cell(world: World, type: String, taken: Array) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## A free land cell in no zone at all.
+## The first free land cell near the pod in no zone at all, with another one to its right for a second building.
 func _no_zone_cell(world: World, taken: Array) -> Vector2i:
-	for dx in range(-12, 13):
-		var c := world.gen.spawn_cell + Vector2i(dx, 6)
-		if world.gen.zone_at(c).is_empty() and world.placement_error("crate", c) == "" and not taken.has(c):
-			return c
+	var free := func(c: Vector2i) -> bool:
+		return world.gen.zone_at(c).is_empty() and world.placement_error("crate", c) == "" and not taken.has(c)
+	for dy in range(-30, 31):
+		for dx in range(-30, 31):
+			var c := world.gen.spawn_cell + Vector2i(dx, dy)
+			if free.call(c) and free.call(c + Vector2i.RIGHT):
+				return c
 	return Vector2i(-1, -1)
 
 
