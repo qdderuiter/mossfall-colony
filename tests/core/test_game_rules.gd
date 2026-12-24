@@ -92,4 +92,57 @@ func run() -> bool:
 		"GameSession.set_rules stores normalized custom slider values"
 	)
 	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	await _test_rules_change_the_world()
 	return true
+
+
+## Richness and storm frequency (#788): one check per acceptance bullet.
+func _test_rules_change_the_world() -> void:
+	var held := {}
+	var storms := {}
+	for id: String in GameRules.preset_ids():
+		GameSession.apply_preset(id)
+		held[id] = _hits_held(WorldGen.new().generate(42, WorldGen.BASE_GRID, float(GameSession.rules["resource_richness"])))
+		storms[id] = _storm_days()
+	check(held.cozy > held.standard and held.standard > held.challenge,
+		"at one seed Cozy holds more than Standard, Challenge less (%d, %d, %d)" % [held.cozy, held.standard, held.challenge])
+	var counts := [storms.challenge.size(), storms.standard.size(), storms.cozy.size(), storms.creative.size()]
+	check(counts[0] > counts[1] and counts[1] > counts[2] and counts[2] > 0 and counts[3] == 0,
+		"storms in 200 days: Challenge, Standard, Cozy, Creative %s" % [counts])
+
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	var standard := WorldGen.new().generate(42, WorldGen.BASE_GRID, float(GameSession.rules["resource_richness"]))
+	var as_before := standard.deposits.values().all(func(d: Dictionary) -> bool: return d.hits == Items.DEPOSITS[d.type].hits)
+	var first_storms: Array = storms.standard.slice(0, 9)
+	check(as_before and first_storms == [6, 9, 14, 17, 21, 25, 27, 32, 38],
+		"Standard keeps its deposits and storm days (%s)" % [first_storms])
+
+	# A Cozy host's save, read back from JSON by a client that had picked Challenge.
+	GameSession.apply_preset("cozy")
+	var main := await _fresh_run()
+	var host_deposits: Dictionary = main.world.gen.deposits.duplicate(true)
+	var data: Dictionary = JSON.parse_string(JSON.stringify(main.save_data()))
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.apply_preset("challenge")
+	data["mirror"] = true  # how NetSession hands a joining client the host's run
+	GameSession.pending_load = data
+	main = await _fresh_run()
+	check(main.world.gen.deposits == host_deposits and _storm_days() == storms.cozy,
+		"a co-op client loading a Cozy save gets the host's deposits and storm days")
+	main.queue_free()
+	await get_tree().process_frame
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+
+
+## Hand-mining hits left in the whole world.
+func _hits_held(gen: WorldGen) -> int:
+	var total := 0
+	for d: Dictionary in gen.deposits.values():
+		total += int(d.hits)
+	return total
+
+
+## The dust storm days among the first 200 of seed 42, under the current rules.
+func _storm_days() -> Array:
+	return range(1, 201).filter(func(day: int) -> bool: return Weather.is_on_day(42, "dust_storm", day))

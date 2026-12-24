@@ -3,7 +3,8 @@ extends RefCounted
 ## Planet weather and sky events: rows in `EVENTS`, no state. Which day an event falls on is a pure function
 ## of the world seed, so a save only needs the seed (and the small `seen` tally the world keeps).
 ## Every `cycle` days one day is picked per event at random, never before `first_day`, so a storm is never
-## more than 2 * cycle - 1 days away. Hours are absolute game hours: 0 is the first midnight, day N starts at
+## more than 2 * cycle - 1 days away. The rules' storm frequency shortens or stretches the dust storm's cycle.
+## Hours are absolute game hours: 0 is the first midnight, day N starts at
 ## hour (N - 1) * 24 (see `GameClock.absolute_hours`). Nothing here hurts anything: machines just slow down.
 ## Row: name, first_day, cycle (days), start (hour of day), hours (duration), warn (hours of warning, 0 = none),
 ## solar (multiplier on solar output), trickle (battery charge per game second as a share of capacity),
@@ -68,18 +69,21 @@ const HOURS_PER_DAY := 24.0
 const MID_HOUR := 0.5  # game hours into an hour where `water_between` asks whether it rained
 const SEASON_PICK_STEPS := 10000  # resolution of the seasonal weighted pick
 const WIND_LEVELS := 1000  # distinct wind values an hour can take before they are scaled to 0..1
-const SEARCH_DAYS := 40  # how far ahead a skip looks; every event comes round within 2 * cycle days
+const SEARCH_DAYS := 40  # how far ahead a skip looks; at normal storm frequency most events come round in time
+const FREQUENCY_STEPS := 10  # storm frequency is counted in tenths, the step of its slider: 1.5x is 15
 
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
 static var world_seed := 0
 
 # The schedule only depends on the seed and the seasons setting, but every frame asks for it dozens of times.
-static var _picks := {}  # event id -> {cycle window: day offset}, for _picks_seed and _picks_seasons
+static var _picks := {}  # event id -> {cycle window: day offset}, for the three values below
 static var _picks_seed := 0
 static var _picks_seasons := false
-static var _strengths := {}  # what `_strengths_at` last returned, for the three values below
+static var _picks_storm_rate := 0
+static var _strengths := {}  # what `_strengths_at` last returned, for the four values below
 static var _strengths_seed := 0
 static var _strengths_seasons := false
+static var _strengths_storm_rate := 0
 static var _strengths_hours := NAN  # equals nothing, so the first question is always worked out
 
 
@@ -102,18 +106,31 @@ static func row_of(id: String) -> Dictionary:
 static func is_on_day(seed_value: int, id: String, day: int) -> bool:
 	var e: Dictionary = EVENTS[id]
 	var first: int = e.first_day
-	if day < first:
+	var rate := _storm_rate() if id == "dust_storm" else FREQUENCY_STEPS
+	if day < first or rate == 0:
 		return false
-	var cycle: int = e.cycle
-	var window := (day - first) / cycle
-	var window_start := first + window * cycle
-	return day == window_start + _offset_of(seed_value, id, window, window_start, cycle)
+	# A window averages cycle / frequency days, in whole numbers: 4 days at 1.5x gives windows of 3, 3 and 2.
+	var period: int = int(e.cycle) * FREQUENCY_STEPS  # window length in 1/rate days
+	var window := (day - first) * rate / period
+	var window_start := first + _ceil_div(window * period, rate)
+	var length := first + _ceil_div((window + 1) * period, rate) - window_start
+	return day == window_start + _offset_of(seed_value, id, window, window_start, length)
+
+
+## The rules' storm frequency in tenths, 0 for no dust storms.
+static func _storm_rate() -> int:
+	return roundi(float(GameSession.rules.get("storm_frequency", 1.0)) * FREQUENCY_STEPS)
+
+
+static func _ceil_div(value: int, by: int) -> int:
+	return (value + by - 1) / by
 
 
 ## `_pick_offset`, worked out once per window.
 static func _offset_of(seed_value: int, id: String, window: int, window_start: int, cycle: int) -> int:
-	if seed_value != _picks_seed or GameSettings.seasons != _picks_seasons:
+	if seed_value != _picks_seed or GameSettings.seasons != _picks_seasons or _storm_rate() != _picks_storm_rate:
 		_picks.clear()
+		_picks_storm_rate = _storm_rate()
 		_picks_seed = seed_value
 		_picks_seasons = GameSettings.seasons
 	var picks: Dictionary = _picks.get_or_add(id, {})
@@ -181,7 +198,8 @@ static func intensity(seed_value: int, id: String, hours: float) -> float:
 ## {event id: strength} of the events that are on at absolute hour `hours`, in `EVENTS` order. Do not change the
 ## result: the many callers that ask about the same moment share it.
 static func _strengths_at(seed_value: int, hours: float) -> Dictionary:
-	if hours == _strengths_hours and seed_value == _strengths_seed and GameSettings.seasons == _strengths_seasons:
+	if hours == _strengths_hours and seed_value == _strengths_seed and GameSettings.seasons == _strengths_seasons \
+			and _storm_rate() == _strengths_storm_rate:
 		return _strengths
 	var out := {}
 	for id: String in EVENTS:
@@ -192,6 +210,7 @@ static func _strengths_at(seed_value: int, hours: float) -> Dictionary:
 	_strengths_hours = hours
 	_strengths_seed = seed_value
 	_strengths_seasons = GameSettings.seasons
+	_strengths_storm_rate = _storm_rate()
 	return out
 
 

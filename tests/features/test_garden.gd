@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## Garden plots: one check() per acceptance bullet of #188.
+## Garden plots: one check() per acceptance bullet of #188, and the 3D plants of #327.
 
 
 func run() -> bool:
@@ -31,12 +31,13 @@ func _grow(plot: GardenPlot, crop: String, days: float) -> void:
 	plot._tick(days * GameClock.DAY_LENGTH)
 
 
-## How high the plants of a stopgap model reach, 0 for bare soil.
-func _plant_top(model: Node3D) -> float:
-	var top := 0.0
-	for mi: MeshInstance3D in model.get_node(GardenPlot.CROP_NODE).get_children():
-		top = maxf(top, mi.position.y + mi.mesh.get_aabb().size.y / 2.0)
-	return top
+## The crop model the 3D view shows on `plot` ("crop_sun_bean_ripe"), "" for bare soil or anything but 3x3 plants.
+func _shown_crop(main: Node, plot: GardenPlot) -> String:
+	var bed: Node3D = main.views.buildings._buildings[plot]
+	var plants: MultiMesh = (bed.get_node(GardenPlot.CROP_NODE) as MultiMeshInstance3D).multimesh
+	if plants == null or plants.instance_count != 9:
+		return ""
+	return plants.mesh.resource_path.get_slice("::", 0).get_file().get_basename()
 
 
 ## The first placeable anchor where the fertile bonus is `mult`.
@@ -100,16 +101,19 @@ func _test_garden() -> void:
 	var storm_ok := fertile.growth == 0.0
 	check(days_ok and fertile_ok and bloom_ok and storm_ok, "moss berry takes 2, sun bean 3, glow root 4 game days (%s); +25%% fertile (%s), +25%% jungle bloom (%s), paused in a dust storm (%s)" % [days_ok, fertile_ok, bloom_ok, storm_ok])
 
-	# Three stages.
-	var model := plain.stopgap_model()
-	var names: Array[String] = []
-	var tops: Array[float] = []
-	for share: float in [0.0, 0.5, 1.0]:
-		plain.from_save({"crop": "sun_bean", "growth": share * 3.0})
-		names.append(plain.stage())
-		tops.append(_plant_top(model))
-	check(names == ["seed", "sprout", "ripe"] and tops[0] > 0.0 and tops[1] > tops[0] * 2.0 and tops[2] > tops[1] * 1.5, "seed, sprout and ripe are three model states, each clearly taller than the last (%s m)" % str(tops))
-	model.free()
+	# The 3D view follows the bed (#327).
+	_at_hour(_weather_hour(0.0, 0.0))
+	var shown: Array[String] = []
+	for days: float in [0.0, 1.5, 3.0]:
+		_grow(plain, "sun_bean", days)
+		shown.append(_shown_crop(main, plain))
+	plain.harvest()
+	shown.append(_shown_crop(main, plain))
+	player.inventory.add("glow_root_seed", 1)
+	plain.choice = "glow_root"
+	plain.interact(player)
+	shown.append(_shown_crop(main, plain))
+	check(shown == ["crop_sun_bean_seed", "crop_sun_bean_sprout", "crop_sun_bean_ripe", "", "crop_glow_root_seed"], "the 3x3 plants follow the crop as it grows, is harvested and is replanted: %s" % [shown])
 
 	# The farmer.
 	_at_hour(Weather.HOURS_PER_DAY + 9.0)

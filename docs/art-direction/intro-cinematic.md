@@ -1,7 +1,7 @@
 # Intro cinematic cue sheet
 
 The intro lasts 20 seconds. The owner cut it down from the 55 seconds of
-[#123](https://github.com/qdderuiter/planet-colony-survivor/issues/123) on 2026-12-23, because most players skip it.
+[#123](https://github.com/qdderuiter/mossfall-colony/issues/123) on 2026-12-23, because most players skip it.
 Times are absolute seconds on `Timeline`, measured from the first black frame.
 
 ## Shots and camera
@@ -51,9 +51,13 @@ Caps: shake never passes 1 (0.55° of camera turn), one `Burst` throws at most 1
 ## Measured cost
 
 Measured for #315 on 2026-12-23 at 1600×900, Forward+ on an RX 6650 XT, vsync off. Every frame stays under 33 ms
-with a warm driver cache. The slowest is the switch to the running game at 16.5 s (30–31 ms; gameplay averages
+with a warm driver cache. The slowest was the switch to the running game at 16.5 s (30–31 ms; gameplay averages
 3.8 ms). Scene, models, audio and code are about 2 MB. Stills and the hand-off are in
 [docs/evidence/315](../evidence/315/strip.jpg).
+
+Since 2026-12-24 the run's models take the detail tier of the last shot behind the loading screen, so the switch
+no longer costs a long frame. Measured at 5120×2160 fullscreen on the same card: the last shot averages 6.3 ms with
+a worst frame of 8–9 ms, and the slowest frames of the intro are the clouds of shot 3 (32–38 ms).
 
 ## Sound
 

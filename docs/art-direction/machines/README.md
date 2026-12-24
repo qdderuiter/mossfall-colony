@@ -1,15 +1,15 @@
 # Machine finishes · #104
 
-![Daylight palette sampled from the imported models](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/after-palette.jpg)
+![Daylight palette sampled from the imported models](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/after-palette.jpg)
 
-[Previous palette](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/before-palette.jpg) · [Dusk](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/dusk.jpg) · [Walking with HUD](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/hud.jpg)
+[Previous palette](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/before-palette.jpg) · [Dusk](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/dusk.jpg) · [Walking with HUD](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/hud.jpg)
 
 | Seed 42 demo | Before | After |
 | --- | --- | --- |
-| 1.25× | [Original](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/before-1.25.jpg) | [New finishes](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/after-1.25.jpg) |
-| 2.0× | [Original](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/before-2.0.jpg) | [New finishes](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/after-2.0.jpg) |
+| 1.25× | [Original](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/before-1.25.jpg) | [New finishes](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/after-1.25.jpg) |
+| 2.0× | [Original](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/before-2.0.jpg) | [New finishes](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/after-2.0.jpg) |
 
-[Pod window before](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/pod-before.jpg) · [Pod window after](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/machines/pod-after.jpg)
+[Pod window before](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/pod-before.jpg) · [Pod window after](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/machines/pod-after.jpg)
 
 The hull used to cover the lower part of the window. The lens and rim now follow the same
 ellipsoid as the hull, with 20 mm of clearance at the lens edge. The imported mesh test

@@ -266,7 +266,7 @@ func _building_in_reach(player: Player, cell: Vector2i) -> Building:
 
 ## Is `cell` where the client of `player` could have put the cursor? If not, the player hears so.
 func _is_in_build_range(player: Player, cell: Vector2i) -> bool:
-	if player.travel.is_active() or Vector2(cell - player.world.cell_of(player.global_position)).length() > Player.BUILD_RANGE + LEAD_CELLS:
+	if player.travel.is_active() or Vector2(cell - player.world.cell_of(player.global_position)).length() > player.build_range() + LEAD_CELLS:
 		player.message.emit(TOO_FAR)
 		return false
 	return true
@@ -345,7 +345,7 @@ func _sort_bag(player: Player) -> void:
 
 func _equip(player: Player, slot: int, item: String) -> void:
 	if _holds(player, slot, item):
-		player.equip(slot)
+		player.use_slot(slot)
 
 
 func _use_hotbar(player: Player, slot: int) -> void:

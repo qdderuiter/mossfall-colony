@@ -1,6 +1,8 @@
 extends "res://tests/test_base.gd"
 ## One icon per id, shared by every place that draws it, and crate/silo icon labels (#611).
 
+const RIM_FRAMES := 300  # far more frames than a worker thread needs to paint one rim
+
 
 func run() -> bool:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
@@ -10,6 +12,8 @@ func run() -> bool:
 	print("Shared icons and crate labels")
 	_test_shared_icons(main)
 	_test_material_icons(main)
+	_test_mineral_icon_sheet()
+	await _test_rim_off_thread()
 	main.queue_free()
 	await get_tree().process_frame
 	return true
@@ -107,6 +111,38 @@ func _test_material_icons(main: Node) -> void:
 		var row: Array = hud.toast_rows(s)[0]
 		return row.size() == 1 and row[0].text == s and not row[0].has("icon")),
 		"sentences stay text only")
+
+
+## #830: mineral items are drawn from the sheet rendered from the deposit models.
+func _test_mineral_icon_sheet() -> void:
+	var sheet: Texture2D = load(StatusLamps.DEPOSIT_ICON_SHEET_PATH)
+	var missing: Array[String] = []
+	for type: String in Items.DEPOSITS:
+		if Items.is_tree(type) or type == "plant":  # wood and biomass are not minerals
+			continue
+		var column := Items.DEPOSIT_SHEET.find(type)
+		if StatusLamps.has_icon_glyph(Items.DEPOSITS[type].item) or (column + 1) * StatusLamps.ATLAS_TILE_PX > sheet.get_width():
+			missing.append(type)
+	check(missing.is_empty() and sheet.get_height() == StatusLamps.ATLAS_TILE_PX,
+		"every mineral has a tile in the deposit icon sheet (missing: %s)" % ", ".join(missing))
+
+
+## A building's rendered picture gets its dark rim on a worker thread, so painting it does not hold up a frame.
+func _test_rim_off_thread() -> void:
+	var icons := ModelIcons.new()
+	add_child(icons)
+	var picture := Image.create(ModelIcons.SIZE, ModelIcons.SIZE, false, Image.FORMAT_RGBA8)
+	picture.fill_rect(Rect2i(40, 40, 48, 48), Color.ORANGE)  # stands in for the render of a model
+	var at_once := picture.duplicate() as Image
+	ModelIcons.add_rim(at_once, StatusLamps.ICON_OUTLINE * ModelIcons.SIZE * 0.5)
+	icons.call("_take_picture", "crate", picture)
+	var frames := 0
+	while not icons.is_ready("crate") and frames < RIM_FRAMES:
+		await get_tree().process_frame
+		frames += 1
+	check(icons.is_ready("crate") and icons.icon_for("crate").get_image().get_data() == at_once.get_data(),
+		"a building picture gets the same rim from a worker thread as painted at once (ready after %d frames)" % frames)
+	icons.free()
 
 
 func _tile_region(tile: int) -> Rect2:

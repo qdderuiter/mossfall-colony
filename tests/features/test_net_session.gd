@@ -6,6 +6,7 @@ const LOOPBACK := "127.0.0.1"
 const UNUSED_PORT := 9  # nobody answers there; the test only needs an open connection to see it closed
 const CLIENT_DIR := "user://test_net_client"
 const BLOCK_MS := 15000  # the ticket's 15 s load
+const SLOW_LOAD_MS := 2000  # well past the goodbye a host waits for, so its disconnect arrives inside the load
 ## ENet gives up after a number of round trips, and assumes slow ones on a new connection. Frequent pings before the
 ## block teach it the real, short ones, as in a longer session; without `set_timeout` this test then fails.
 const PING_MS := 20
@@ -85,6 +86,7 @@ func _run_tests() -> bool:
 	await _test_killed_client()
 	await _test_rejoin()
 	await _test_host_quits()
+	await _test_host_quits_mid_load()
 	await _test_killed_host()
 	await _test_full_colony_toast()
 	await _test_other_transport()
@@ -240,6 +242,22 @@ func _test_host_quits() -> void:
 		await _end_run(main)
 	SaveSystem.delete(SaveSystem.AUTOSAVE)
 	check(good, "a quitting host saves first and the client returns to the main menu with \"The host ended the game\", writing no save (%s)" % "; ".join(results))
+
+
+## #842: a client answers the network while it loads, so a quitting host's disconnect can arrive in the load and take
+## the unread goodbye with it.
+func _test_host_quits_mid_load() -> void:
+	var main := await _hosted_run()
+	var loading := await _client(["slow_load_ms=%d" % SLOW_LOAD_MS])
+	main.pause_menu._leave_run()
+	var theirs := await _ask("menu")
+	var deadline := Time.get_ticks_msec() + WAIT_MS
+	while theirs.get("scene", NetSession.MENU) != NetSession.MENU and Time.get_ticks_msec() < deadline:
+		theirs = await _ask("menu")
+	check(loading.get("loading") == true and theirs.get("scene") == NetSession.MENU and theirs.get("notice") == "The host ended the game",
+		"a client still loading when the host quits reads \"The host ended the game\" (%s)" % theirs.get("notice"))
+	await _end_run(main)
+	SaveSystem.delete(SaveSystem.AUTOSAVE)
 
 
 ## #841: a host that dies without a word. The host is a process of its own here, so it can be killed.

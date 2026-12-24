@@ -9,6 +9,7 @@ const SUBTITLE_SIZE := 14
 const INDEX_SIZE := 15
 const TAG_SIZE := 12
 const LABEL_SLIDE := 10.0  # px the label moves right on focus
+const LABEL_TRAIL := 8.0  # kept free right of the label
 const LABEL_GAP := float(UiSpace.M)  # between the badge and the label
 const RING_SECONDS := 6.0  # one ring turn
 const PILL_ALPHA := 0.28
@@ -56,6 +57,13 @@ func _process(delta: float) -> void:
 	if _glow > 0.01:
 		_ring = fmod(_ring + TAU * delta / RING_SECONDS, TAU)
 		queue_redraw()
+
+
+## Makes the button just as wide as its badge and label, so it can sit flush against an edge.
+func fit_width() -> void:
+	var label_start := custom_minimum_size.y * 0.5 + MenuTheme.BADGE_RADIUS + LABEL_GAP
+	var wide := MenuTheme.font(3, 0.3).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_SIZE).x
+	custom_minimum_size.x = ceilf(label_start + wide + LABEL_SLIDE + LABEL_TRAIL)
 
 
 ## Centre of the badge in this button's own coordinates (the orbit line runs through it).
@@ -106,7 +114,7 @@ func _draw() -> void:
 		label_y -= glow * 9.0
 		draw_string(MenuTheme.font(1), Vector2(x, label_y + 22.0), subtitle, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 90.0, SUBTITLE_SIZE, Color(MenuTheme.DIM, glow))
 	var label_col := MenuTheme.TEXT.lerp(Color.WHITE, glow)
-	draw_string(MenuTheme.font(3, 0.3), Vector2(x, label_y), text, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 20.0, LABEL_SIZE, Color(label_col, dim))
+	draw_string(MenuTheme.font(3, 0.3), Vector2(x, label_y), text, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - LABEL_TRAIL, LABEL_SIZE, Color(label_col, dim))
 	if index_text != "":
 		draw_string(MenuTheme.font(2), Vector2(size.x - INDEX_RIGHT - 30.0, h * 0.5 + 5.0), index_text, HORIZONTAL_ALIGNMENT_RIGHT, 30.0, INDEX_SIZE, Color(MenuTheme.SUN, (0.3 + 0.35 * glow) * dim))
 	if tag != "":

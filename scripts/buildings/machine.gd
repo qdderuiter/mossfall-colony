@@ -13,6 +13,12 @@ const QUEUE_COUNT_MIN := 1
 const QUEUE_COUNT_MAX := 99
 const QUEUE_STARVE_SECONDS := 10.0  # move to next queued recipe if input missing this long
 const TURN_FRAMES := 4  # a machine works once in this many frames, on all the time since its last turn
+const OVERDRIVE_SPEED := 1.5
+const OVERDRIVE_POWER := 2.5  # times the normal draw
+const SPARKLE_SECONDS := 20.0  # how long a sparkle waits for a tap (#878)
+const BURST_SECONDS := 30.0  # how long the tap speeds the machine up
+const BURST_SPEED := 2.0
+const LOW_POWER_RATIO := 0.99  # below this the grid counts as short; just under 1 because the ratio is a rounded division
 const WAIT_MAX := 0.1  # real seconds; when frames are slow a machine works before its turn, so its steps stay short
 
 static var _set_up := 0  # machines so far, to spread their turns evenly over the frames
@@ -26,6 +32,9 @@ var _starve_timer := 0.0
 var _queue_stopped := false
 var crystal := ""  # the one tuning crystal slotted here (#243); "" when empty
 var auto_restock := true  # a Mk2 drone hub in range may bring inputs (#617); Q toggles it
+var overdrive := false  # faster for more power (#879); Shift+Q toggles it, a short grid turns it off
+var sparkle_left := 0.0  # game seconds a sparkle still waits, 0 without one; MachineSparkle starts it
+var burst_left := 0.0  # game seconds of double speed left
 var _frame := 0  # counts up to TURN_FRAMES, then it is this machine's turn
 var _waited := 0.0  # real seconds since its last turn
 var _rng := RandomNumberGenerator.new()  # rolls the violet crystal's bonus; tests pin it with seed_rng
@@ -52,6 +61,10 @@ func _save_fields() -> Dictionary:
 		"queue_stopped": _queue_stopped,
 		"crystal": crystal,
 		"auto_restock": auto_restock,
+		"overdrive": overdrive,
+		# Whole seconds, so a co-op client gets one update a second and not one per tick.
+		"sparkle_left": ceilf(sparkle_left),
+		"burst_left": ceilf(burst_left),
 	}
 
 
@@ -76,8 +89,11 @@ func _load_fields(d: Dictionary) -> void:
 	_queue_stopped = bool(d.get("queue_stopped", false))
 	# Saves from before #243 have no "crystal" key, so they load with an empty slot.
 	var saved_crystal := String(d.get("crystal", ""))
-	crystal = saved_crystal if saved_crystal in Items.CRYSTALS else ""
+	crystal = saved_crystal if saved_crystal in Items.TUNING_CRYSTALS else ""
 	auto_restock = bool(d.get("auto_restock", true))  # saves from before #617 have no key
+	overdrive = bool(d.get("overdrive", false))  # nor do those from before #879
+	sparkle_left = clampf(float(d.get("sparkle_left", 0.0)), 0.0, SPARKLE_SECONDS)  # or #878
+	burst_left = clampf(float(d.get("burst_left", 0.0)), 0.0, BURST_SECONDS)
 
 
 ## Normalized progress (0..1) of the current recipe batch for HUD progress rings (#497).
@@ -98,10 +114,10 @@ func machine_type() -> String:
 	return Buildings.machine_of(id)
 
 
-## Power this machine draws at full speed: the azure crystal cuts it (#243).
+## Power this machine draws at full speed: overdrive raises it (#879) and an azure or prism crystal cuts it (#243).
 func power_use() -> float:
-	var base := super()
-	return base * (1.0 - Items.CRYSTAL_POWER_CUT) if crystal == Items.CRYSTAL_AZURE else base
+	var base := super() * (OVERDRIVE_POWER if overdrive else 1.0)
+	return base * (1.0 - Items.CRYSTAL_POWER_CUT) if crystal in [Items.CRYSTAL_AZURE, Items.CRYSTAL_PRISM] else base
 
 
 func _recipe() -> Dictionary:
@@ -165,6 +181,29 @@ func prev_interact(_player: Player) -> String:
 		return ""
 	auto_restock = not auto_restock
 	return "%s: %s" % [display_name(), restock_text()]
+
+
+## Shift+Q: overdrive on or off. Refused while the grid is short, since it would go off again at once.
+func toggle_overdrive() -> String:
+	if not overdrive and _is_power_short():
+		return "Not enough power for overdrive"
+	overdrive = not overdrive
+	return "%s: overdrive %s" % [display_name(), "on" if overdrive else "off"]
+
+
+## Shows the sparkle that a tap turns into a speed burst.
+func start_sparkle() -> void:
+	sparkle_left = SPARKLE_SECONDS
+
+
+## Counts the sparkle and the burst down. A machine that stops loses its sparkle: only a running one shows it.
+func _run_sparkle(dt: float) -> void:
+	sparkle_left = maxf(sparkle_left - dt, 0.0) if status_state() == State.RUNNING else 0.0
+	burst_left = maxf(burst_left - dt, 0.0)
+
+
+func _is_power_short() -> bool:
+	return world != null and power_ratio() < LOW_POWER_RATIO
 
 
 func status_text() -> String:
@@ -239,7 +278,7 @@ func status() -> String:
 		return "No input"
 	if not output_has_room():
 		return "Output full"
-	if world and power_ratio() < 0.99:
+	if _is_power_short():
 		return "Low power"
 	return ""
 
@@ -256,6 +295,9 @@ func _process(delta: float) -> void:
 
 
 func _tick(dt: float) -> void:
+	if overdrive and _is_power_short():
+		overdrive = false
+	_run_sparkle(dt)
 	if not queue.is_empty():
 		var head_recipe: String = String(queue[0].recipe)
 		if recipe != head_recipe:
@@ -307,7 +349,8 @@ func _tick(dt: float) -> void:
 
 ## Seconds of recipe time done per game second.
 func _work_rate() -> float:
-	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult()
+	var boost := (OVERDRIVE_SPEED if overdrive else 1.0) * (BURST_SPEED if burst_left > 0.0 else 1.0)
+	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult() * boost
 
 
 func _run_clocks(dt: float) -> void:
@@ -394,7 +437,7 @@ func set_recipe(new_recipe: String, player: Player = null) -> void:
 ## Puts one tuning crystal from `source` into the empty slot (#243). Refused when the slot is taken,
 ## the item is not a crystal, or `source` has none. Only one crystal fits, so the rest stay in `source`.
 func slot_crystal(item: String, source: Inventory) -> bool:
-	if crystal != "" or not item in Items.CRYSTALS or source.count(item) < 1:
+	if crystal != "" or not item in Items.TUNING_CRYSTALS or source.count(item) < 1:
 		return false
 	source.remove(item, 1)
 	crystal = item
@@ -413,9 +456,9 @@ func remove_crystal(dest: Inventory) -> String:
 	return taken
 
 
-## Speed multiplier from the slotted crystal: amber adds CRYSTAL_SPEED_BONUS, anything else 1.
+## Speed multiplier from the slotted crystal: amber and prism add CRYSTAL_SPEED_BONUS, anything else 1.
 func crystal_speed_mult() -> float:
-	return (1.0 + Items.CRYSTAL_SPEED_BONUS) if crystal == Items.CRYSTAL_AMBER else 1.0
+	return (1.0 + Items.CRYSTAL_SPEED_BONUS) if crystal in [Items.CRYSTAL_AMBER, Items.CRYSTAL_PRISM] else 1.0
 
 
 ## Chance that a finished batch yields one extra item: violet gives CRYSTAL_BONUS_CHANCE, else 0.
@@ -461,9 +504,13 @@ func rain_refill(amount: int) -> void:
 	deliver("water", amount)
 
 
-## Collects finished goods. Returns "" when nothing was taken, so the caller can open the machine panel.
+## Taps a sparkle and collects finished goods. Returns "" when nothing was taken, so the caller can open the machine panel.
 func interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
+	if sparkle_left > 0.0:
+		sparkle_left = 0.0
+		burst_left = BURST_SECONDS
+		msgs.append("%s: double speed for %d s" % [display_name(), roundi(BURST_SECONDS)])
 	for stack in storage.stacks():
 		if stack == null:
 			continue
@@ -494,9 +541,9 @@ func _loadable(sources: Array[Inventory]) -> Array[String]:
 	return out
 
 
-## Tag text: what Space and the load key do, and what Q does when a Mk2 hub reaches this machine.
+## Tag text: what Space, the load key and Shift+Q do, and what Q does when a Mk2 hub reaches this machine.
 func use_hint(player: Player) -> String:
-	var hint := InputSetup.with_keys(_load_hint(player), player)
+	var hint := InputSetup.with_keys(_load_hint(player) + HINT_SEPARATOR + "Shift+{prev}: overdrive %s" % ("off" if overdrive else "on"), player)
 	if _restock_hubs().is_empty():
 		return hint
 	return hint + HINT_SEPARATOR + InputSetup.with_keys("{prev}: Stop restock" if auto_restock else "{prev}: Auto-restock", player)
@@ -504,6 +551,8 @@ func use_hint(player: Player) -> String:
 
 ## What Space takes and what the load key puts in, else what Space opens.
 func _load_hint(player: Player) -> String:
+	if sparkle_left > 0.0:
+		return "{use}: tap the sparkle for double speed"
 	var goods: PackedStringArray = []
 	for stack in storage.stacks():
 		if stack != null:
@@ -553,6 +602,10 @@ func info_text() -> String:
 		s += "  (%s)" % bonus
 	if not request.is_empty():
 		s += "  [%s]" % request_text()
+	if overdrive:
+		s += "  [Overdrive]"
+	if burst_left > 0.0:
+		s += "  [Double speed %d s]" % ceili(burst_left)
 	var restock := restock_text()
 	if restock != "":
 		s += "  [%s]" % restock

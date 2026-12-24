@@ -1,12 +1,12 @@
 class_name Presence
 extends Node
-## Online co-op (#599, #841): who is still there. A client that has loaded the run says so every second and the host
+## Online co-op (#599, #841): who is still there. A client that has loaded the run says so twice a second and the host
 ## answers in kind; each side lets go of one that goes quiet, and a host that closes its game says so. ENet's own
 ## timeout can't promise the 10 s asked for: it only looks when it resends, and the waits between resends double.
 ## NetSession owns this node, at the same path on both sides.
 
 const NODE_NAME := "Presence"
-const BEAT_MS := 1000
+const BEAT_MS := 500  # often enough that lost beats don't show: saying WAITING_TEXT takes five lost in a row
 const SILENCE_MS := 8000  # a killed client or host is noticed after this; a shorter stall is forgiven
 const WAITING_MS := 3000  # a client says it is waiting after this much silence
 const WAITING_TEXT := "Waiting for the host"
@@ -75,12 +75,15 @@ func _watch_host(silent_ms: int) -> void:
 		hud.call("show_message", "", 0.0)
 
 
-## Still here: client to host, and the host back to each client that has loaded.
-@rpc("any_peer", "call_remote", "reliable")
+## Still here: client to host, and the host back to each client that has loaded. Unreliable, because the next beat makes
+## up for a lost one: a reliable beat queues behind one lost packet, and after a long load ENet can wait over 8 s to
+## send that again, which dropped a client that was still there (#842).
+@rpc("any_peer", "call_remote", "unreliable")
 func beat() -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if id == HOST_ID:
 		_host_heard_ms = Time.get_ticks_msec()
+		_session.host_heard()
 	elif _session.is_remote_player(id):
 		_heard[id] = Time.get_ticks_msec()
 
