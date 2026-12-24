@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tiers: ${{ steps.pick.outputs.tiers }}
-      release_only: ${{ steps.pick.outputs.release_only }}
+      skip_godot: ${{ steps.pick.outputs.skip_godot }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
@@ -76,10 +76,11 @@ jobs:
                 jobs="{\"name\":\"affected\",\"args\":\"area=$areas\"}"
               fi
             fi
-            # A release PR only bumps the version and notes; the code under it was tested when it merged.
+            # A release PR only bumps the version and notes, and the changelog PR only lists commits; the code under
+            # them was tested when it merged.
             # The test jobs still run and report under their required names, but skip Godot.
-            if ! printf '%s\n' "$files" | grep -qvxE 'VERSION|RELEASE_NOTES\.md|\.release-please-manifest\.json'; then
-              echo "release_only=true" >> "$GITHUB_OUTPUT"
+            if ! printf '%s\n' "$files" | grep -qvxE 'VERSION|CHANGELOG\.md|RELEASE_NOTES\.md|\.release-please-manifest\.json'; then
+              echo "skip_godot=true" >> "$GITHUB_OUTPUT"
             fi
           else
             # push trigger is restricted to branches: [main], so run all tiers.
@@ -100,15 +101,15 @@ jobs:
       - uses: actions/checkout@v7
 
       - id: godot
-        if: needs.select-tiers.outputs.release_only != 'true'
+        if: needs.select-tiers.outputs.skip_godot != 'true'
         uses: ./.github/actions/setup-godot
 
       - name: Verify power cable spans
-        if: matrix.tier.name == 'art' && needs.select-tiers.outputs.release_only != 'true'
+        if: matrix.tier.name == 'art' && needs.select-tiers.outputs.skip_godot != 'true'
         run: python3 tests/test_power_cable.py
 
       - name: Run headless tests (${{ matrix.tier.name }})
-        if: needs.select-tiers.outputs.release_only != 'true'
+        if: needs.select-tiers.outputs.skip_godot != 'true'
         env:
           GODOT_BIN: ${{ steps.godot.outputs.godot-bin }}
           TIER: ${{ matrix.tier.name }}
