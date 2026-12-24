@@ -65,7 +65,7 @@ AREAS_BY_PATH = {
     "scripts/buildings/silo.gd": (
         "build_menu building building_stream drone_restock drones labels models mover_stream palms pause place_stroke "
         "power requests save scenery script_errors settlers shared_icons storage validation"),
-    "scripts/buildings/trade_pad.gd": "four_players trade",
+    "scripts/buildings/trade_pad.gd": "four_players trade trade_items",
     "scripts/buildings/truck.gd": "depots mover_stream script_errors",
     "scripts/buildings/vein_extractor.gd": "audio blueprint building drill power save script_errors",
     "scripts/buildings/wind_turbine.gd": (
@@ -89,7 +89,7 @@ AREAS_BY_PATH = {
     "scripts/core/gear.gd": "blueprint buddy build_menu gear hud inventory place_stroke requests roads script_errors",
     "scripts/core/hardware_tier.gd": "graphics_presets",
     "scripts/core/letters.gd": (
-        "fishing gamepad goals key_rebinding letters medals pause requests save section_stream trade"),
+        "fishing gamepad goals key_rebinding letters medals pause requests save section_stream trade trade_items"),
     "scripts/core/sky_events.gd": "meteor sky_drops spire weather world_events",
     "scripts/core/stats.gd": (
         "blueprint building cables colony crystals drill drone_restock first_minutes gear goals machine_sparkle "
@@ -100,7 +100,7 @@ AREAS_BY_PATH = {
         "tips tutorial"),
     "scripts/core/trade.gd": (
         "building colony drone_restock drone_rotors drones first_minutes four_players mover_stream paused_world "
-        "place_stroke power save script_errors sim spire trade"),
+        "place_stroke power save script_errors sim spire trade trade_items"),
     "scripts/core/tutorial.gd": "tutorial",
     "scripts/net/prediction.gd": (
         "building_stream four_players lan_beacon mover_stream net_session pause photo_mode prediction requests "
@@ -162,7 +162,7 @@ AREAS_BY_PATH = {
     "scripts/ui/top_bar.gd": (
         "alerts building building_stream cables daily_tasks hud minimap mover_stream palms place_stroke power "
         "rain_fog save scenery script_errors seasons settlers stats trade validation weather world_events"),
-    "scripts/ui/trade_dialog.gd": "four_players trade",
+    "scripts/ui/trade_dialog.gd": "four_players trade trade_items",
     "scripts/ui/tutorial_card.gd": "fishing tutorial",
     "scripts/ui/tutorial_panel.gd": "coop pause tips tutorial",
     "scripts/ui/vent_journal.gd": "geothermal",
@@ -204,7 +204,8 @@ AREAS_BY_PATH = {
         "blueprint build_menu building cables colony creative depots drill drill_deposit_label drone_restock "
         "first_minutes gamepad machine_sparkle paused_world place_stroke requests rover script_errors storage "
         "tutorial"),
-    "scripts/world/poi.gd": "mining_feel mover_stream palms poi requests roads world_events world_reuse worldgen",
+    "scripts/world/poi.gd": (
+        "mining_feel mover_stream palms poi requests roads trade_items world_events world_reuse worldgen"),
     "scripts/world/poi_view.gd": "poi",
     "scripts/world/prop_view.gd": "building intro lod_switch menus mining_feel palms scenery tutorial",
     "scripts/world/road_view.gd": "depots mover_stream roads rover script_errors",

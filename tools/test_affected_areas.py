@@ -17,6 +17,9 @@ SHARED_FILES = [
     "tools/affected_areas.py",
 ]
 
+# Areas that test only shared scripts. smoke runs with every selection.
+AREAS_WITHOUT_AN_ENTRY = {"big_water", "camera", "game_rules", "milestones", "overdrive", "smoke"}
+
 
 class AffectedAreasTests(unittest.TestCase):
     def test_mapped_file(self):
@@ -24,7 +27,7 @@ class AffectedAreasTests(unittest.TestCase):
 
     def test_several_files_give_the_union(self):
         files = ["scripts/ui/trade_dialog.gd", "scripts/world/finds_view.gd", "scripts/world/finds_view.gd.uid"]
-        self.assertEqual(pick(files), "finds,four_players,game_version,menus,trade")
+        self.assertEqual(pick(files), "finds,four_players,game_version,menus,trade,trade_items")
 
     def test_areas_that_read_a_whole_folder_join_its_mapped_files(self):
         for pattern in AREAS_BY_PATH:
@@ -60,9 +63,11 @@ class AffectedAreasTests(unittest.TestCase):
         self.assertEqual(pick(["COLLABORATION.md", "scripts/world/poi_view.gd"]), "game_version,poi")
         self.assertEqual(pick(["README.md", "scripts/world/poi_view.gd"]), "game_version,gamepad,poi")
 
-    def test_table_names_only_areas_of_the_runner(self):
+    def test_table_names_every_area_of_the_runner(self):
         table = [*AREAS_BY_PATH.values(), *affected_areas.AREAS_BY_FOLDER.values()]
         named = {name for areas in table for name in areas.split()}
+        self.assertEqual(affected_areas.runner_areas() - named, AREAS_WITHOUT_AN_ENTRY,
+                         "add a new area to the entries of the scripts it tests")
         self.assertEqual(named - affected_areas.runner_areas(), set())
 
     def test_every_script_is_mapped_or_shared(self):
