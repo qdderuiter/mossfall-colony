@@ -30,6 +30,12 @@ const TRADE_OFFERS: Array[Dictionary] = [
 	{"id": "crystal_for_pellet", "give": {"crystal": 10}, "get": {"isotope_pellet": 1}},
 	{"id": "drone_speed", "give": {"circuit": 6, "power_cell": 2}, "upgrade": DRONE_SPEED},
 ]
+## What exists nowhere else (#940). Every visit has one of these after the usual offers.
+const SHIP_ONLY: Array[Dictionary] = [
+	{"id": "prism_crystal", "give": {"crystal": 12, "circuit": 4}, "get": {Items.CRYSTAL_PRISM: 1}, "ship_only": true},
+	{"id": "orbital_chart", "give": {"copper_wire": 15, "circuit": 2}, "get": {Items.ORBITAL_CHART: 1}, "ship_only": true},
+	{"id": "recall_flare", "give": {"power_cell": 2}, "get": {Items.RECALL_FLARE: 1}, "ship_only": true},
+]
 
 var world: World
 var upgrades := {}  # upgrade id -> day it was bought
@@ -66,7 +72,7 @@ func next_visit_day() -> int:
 	return day + VISIT_EVERY_DAYS - day % VISIT_EVERY_DAYS
 
 
-## Today's offers, the same all visit. An upgrade bought on an earlier day is no longer offered.
+## Today's offers, the same all visit, with the one from SHIP_ONLY last. An upgrade bought on an earlier day is no longer offered.
 func offers() -> Array[Dictionary]:
 	var day := GameClock.day_number()
 	var pool := TRADE_OFFERS.filter(func(o: Dictionary) -> bool:
@@ -77,6 +83,9 @@ func offers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	while out.size() < wanted and not pool.is_empty():
 		out.append(pool.pop_at(rng.randi() % pool.size()))
+	var special := SHIP_ONLY.filter(func(o: Dictionary) -> bool:
+		return o.id != Items.ORBITAL_CHART or world.poi.nearest_unmapped(world.gen.spawn_cell) != Player.NO_CELL)
+	out.append(special[rng.randi() % special.size()])
 	return out
 
 

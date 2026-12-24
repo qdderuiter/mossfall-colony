@@ -85,6 +85,8 @@ func _row(player: Player, offer: Dictionary, index: int) -> Control:
 	else:
 		_add_amounts(line, offer["get"])
 	lines.add_child(line)
+	if offer.has("ship_only"):
+		lines.add_child(MenuTheme.label("Only from the ship", HINT_SIZE, MenuTheme.TEAL))
 	var why := world.trade.refusal(offer, player.inventory)
 	if why != "":
 		line.modulate = UNAVAILABLE  # the reason below stays at full strength

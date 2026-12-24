@@ -621,6 +621,44 @@ func drag_stack(from: int, to: int) -> void:
 		inventory.move_stack(from, int(stack.count), inventory, to)
 
 
+## A click on inventory slot `index`: uses a chart or flare up, else wears a piece of gear.
+func use_slot(index: int) -> void:
+	var stack = inventory.slots[index]
+	if stack == null or not stack.id in Items.USABLE:
+		equip(index)
+		return
+	if _ask_host(Requests.Act.EQUIP, [index, stack.id]):
+		return
+	message.emit(_read_chart() if stack.id == Items.ORBITAL_CHART else _fire_flare())
+
+
+## Marks the nearest site that is not on the map yet. The chart stays in the bag when there is none.
+func _read_chart() -> String:
+	var site := world.poi.nearest_unmapped(world.cell_of(global_position))
+	if site == NO_CELL:
+		return "Every site left is already on your map"
+	inventory.remove(Items.ORBITAL_CHART, 1)
+	world.poi.reveal(site)
+	return "The chart shows a site, it is on your map now"
+
+
+## Brings the colonist back beside the crash pod.
+func _fire_flare() -> String:
+	if rover.is_driving():
+		return "Get out of the rover first"
+	var pod := world.find_building("crash_pod")
+	var landing := BeaconTravel.landing_beside(world, pod.cells()) if pod != null else NO_CELL
+	if landing == NO_CELL:
+		return "No room to arrive at the crash pod"
+	if is_sitting():
+		stand()
+	travel.stop()
+	inventory.remove(Items.RECALL_FLARE, 1)
+	global_position = world.center_of(landing)
+	travel.arrived.emit()
+	return "Back at the crash pod"
+
+
 ## Wears the piece of gear in inventory slot `index`, handing the piece it replaces back to the inventory.
 ## Only an upgrade is put on. Returns false when the slot holds no gear or nothing changed (yet, on a client).
 func equip(index: int) -> bool:
@@ -730,7 +768,7 @@ func toggle_crystal(m: Machine) -> void:
 		else:
 			message.emit("Inventory full")
 		return
-	for c: String in Items.CRYSTALS:
+	for c: String in Items.TUNING_CRYSTALS:
 		if inventory.count(c) > 0 and m.slot_crystal(c, inventory):
 			message.emit("Slotted %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)])
 			return
