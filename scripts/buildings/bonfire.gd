@@ -3,6 +3,9 @@ extends Building
 ## The festival bonfire: settlers gather round it (see Festivals); using it during a festival sends them back.
 ## Its model and flames come from tools/blender/bonfire_model.py.
 
+const EMBER_MATERIAL := "emit_ember"
+const EMBER_BY_DAY := 1.0  # emission multiplier, also the strength of the firelight on the ground
+const EMBER_BY_NIGHT := 1.6
 const LANTERN_BY_DAY := 1.6  # emission multiplier: the lanterns stay lit in daylight, unlike a lamp post
 const LANTERN_BY_NIGHT := 2.2  # below Decor.LAMP_LIT, which burns this small orange glass out to white
 const LANTERN_POSTS: Array[Vector2] = [Vector2(-0.62, -0.62), Vector2(0.62, -0.62), Vector2(-0.62, 0.62), Vector2(0.62, 0.62)]  # m from the fire, POST_OFFSET in bonfire_model.py
@@ -25,7 +28,16 @@ func interact(player: Player) -> String:
 	return "Everyone heads back to their routine"
 
 
+## The embers light the ground from the model's `lamp_fire`.
+func lamp_material() -> String:
+	return EMBER_MATERIAL
+
+
 func emission_scale(mat_name: String) -> float:
-	if mat_name == Decor.LAMP_MATERIAL:
-		return LANTERN_BY_NIGHT if GameClock.daylight() < Habitat.LIT_BELOW else LANTERN_BY_DAY
+	var dark := GameClock.daylight() < Habitat.LIT_BELOW
+	match mat_name:
+		Decor.LAMP_MATERIAL:
+			return LANTERN_BY_NIGHT if dark else LANTERN_BY_DAY
+		EMBER_MATERIAL:
+			return EMBER_BY_NIGHT if dark else EMBER_BY_DAY
 	return 1.0

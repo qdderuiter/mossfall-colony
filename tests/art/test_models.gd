@@ -336,6 +336,34 @@ func _test_bonfire_model() -> void:
 		"bonfire costs %d triangles and %d draw surfaces, the hot spring draws %d" % [stats.triangles, stats.slots, spring_slots])
 
 
+## The bare vent (#242): glowing crack, 2x2 footprint and draw cost against the tap that covers it.
+func _test_vent_model() -> void:
+	const DRAW_BUDGET := 1.5
+	const REACH_M := 1.4
+	const LOW_M := 0.4  # a vent stays a low feature of the ground
+	var tap := ModelLoader.instance("res://assets/models/buildings/geothermal_tap.glb")
+	add_child(tap)
+	var tap_stats := _lod_stats(tap)
+	tap.free()
+	var vent := ModelLoader.instance(VentView.MODEL)
+	add_child(vent)
+	var stats := _lod_stats(vent)
+	var bounds: AABB = stats.bounds
+	var lava := vent.find_child("emit_lava", true, false) as MeshInstance3D
+	var lava_glows := lava != null and range(lava.mesh.get_surface_count()).all(func(i: int) -> bool:
+		var mat := lava.mesh.surface_get_material(i) as StandardMaterial3D
+		return mat.resource_name.begins_with("emit_") and mat.emission_enabled)
+	check(lava_glows and vent.find_child(VentView.STEAM_NODE, true, false) is Node3D,
+		"the vent model loads with a glowing emit_lava and its emit_steam")
+	check(maxf(-bounds.position.x, bounds.end.x) <= REACH_M and maxf(-bounds.position.z, bounds.end.z) <= REACH_M
+		and bounds.position.y <= 0.0 and bounds.end.y > 0.0 and bounds.end.y <= LOW_M,
+		"the vent sits in the ground within its 2x2 cells and stays low: %s" % bounds)
+	check(stats.slots <= DRAW_BUDGET * tap_stats.slots and stats.triangles <= DRAW_BUDGET * tap_stats.triangles,
+		"the vent costs at most 1.5x the tap: %d surfaces and %d triangles against %d and %d"
+		% [stats.slots, stats.triangles, tap_stats.slots, tap_stats.triangles])
+	vent.free()
+
+
 func _test_models() -> void:
 	_test_fishing_models()
 	_test_bulletin_board()
@@ -343,6 +371,7 @@ func _test_models() -> void:
 	_test_beacon_model()
 	_test_geothermal_models()
 	_test_bonfire_model()
+	_test_vent_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)

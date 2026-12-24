@@ -53,7 +53,7 @@ func _test_imported_accents() -> void:
 	var paths: Array[String] = []
 	for id: String in Buildings.DEFS:
 		var path: String = Buildings.def(id).get("model", "")
-		if not path.is_empty() and not paths.has(path):
+		if id != "hot_spring" and not path.is_empty() and not paths.has(path):  # HotSpring.can_paint is false
 			paths.append(path)
 	for id: String in ["beacon", "wind_turbine", "habitat_cottage", "habitat_lodge", "grow_dome_lod", "refinery_lod", "silo_lod"]:
 		paths.append("res://assets/models/buildings/%s.glb" % id)

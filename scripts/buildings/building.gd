@@ -500,6 +500,16 @@ func rain_refill(_amount: int) -> void:
 	pass
 
 
+## The `emit_*` material whose glow also drives a small light at the model's `lamp_*` node, or "" for no light.
+func lamp_material() -> String:
+	return ""
+
+
+## Steam to put at the model's `emit_steam` node, or null.
+func make_steam() -> CPUParticles3D:
+	return null
+
+
 ## Code-built art for a building without a model file, or null.
 func stopgap_model() -> Node3D:
 	return null
