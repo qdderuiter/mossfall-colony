@@ -1,21 +1,30 @@
 extends "res://tests/features/test_mover_stream.gd"
-## Online co-op soak (#602): this process hosts the spike's typical colony, a second one joins through a relay that
-## delays and drops its packets, and a bot plays on each side. Every MARK_SECONDS both sides hash what the client
-## mirrors, at the same place in the order of the reliable messages, and the hashes must be equal.
+## Online co-op soak (#602, #842): this process hosts the spike's typical colony, `clients` others join it, each through
+## a relay of its own that delays and drops its packets, and a bot plays on each side. Every MARK_SECONDS every side
+## hashes what a client mirrors, at the same place in the order of the reliable messages, and the hashes must be equal.
 ##   godot --headless --max-fps 60 --path . res://tests/net_soak.tscn -- [minutes=60] [rtt=100] [loss=2] [saplings=4]
+##     [clients=1] [structures=0] [drop=0] [frames=0]
+## `rtt` is the added round trip, so half of it each way. `structures` fills the colony up to that many buildings.
+## `drop=1` kills the first client halfway and lets it join again. `frames=1800` also times the host's frames offline and
+## with the clients in; run that on a PC with a free core for every game.
+## The large four-player run of #842: clients=3 structures=1000 rtt=500 loss=5 drop=1 frames=1800 minutes=10
 ## Not --fixed-fps: the delay is real time, so the game must run in real time too. Exits 1 when a check fails.
 
 const SCENE := "res://tests/net_soak.tscn"
 const SOAK_DIR := "user://net_soak"
 const MARK_SECONDS := 10.0  # game seconds between checksums
 const MAX_WIRE_BYTES_PER_SECOND := 10000.0  # host to one client, packet headers included
-const UDP_IP_HEADER_BYTES := 28
 const MAX_END_ERROR_PX := 1.0  # once everything has stopped, as in test_mover_stream
 const END_SETTLE_MS := 3000
 const UPKEEP_SECONDS := 30.0
 const METEOR_SECONDS := 300.0
 const ARRIVAL_SECONDS := 420.0
 const RESIDENTS := 8  # over this many, one leaves again, so the colony stays the typical size
+const LARGE_SETTLERS := 30  # moved into the homes a `structures` colony adds, as in perf_report's base
+const DROP_AT := 0.5  # share of the run after which `drop=1` kills the first client
+const AWAY_SECONDS := 20.0  # game seconds the killed client stays away, at least until the host has let go of it
+const FRAME_USEC := 16667  # one frame at 60 a second
+const MAX_HOSTING_FRAME_COST := 1.10  # p95 with the clients in, against offline
 ## Kept growing on the map, so that growth is part of what is compared. The typical colony has none.
 const SAPLINGS := 4
 const SAPLING_RADIUS := 12  # cells around the spawn cell they are planted in
@@ -26,13 +35,18 @@ const MATERIALS: Array[String] = ["regolith", "iron_plate", "copper_wire", "wood
 
 var _args := {}
 var _is_driver := false  # the client's node under the root, which outlives the change to the joined run
-var _relay: Relay
 var _probe: Probe
+var _clients: Array[Client] = []  # host
+var _away_seconds := 0.0  # host: how long the dropped client was out, 0 until it is back
+var _max_residents := RESIDENTS  # host
+var _old_seat := 0  # host: the player number the dropped client had
+var _new_seat := 0  # host: and the one it got back
 
 
 ## A UDP relay between the client and the host, on its own thread so that the games' frames don't add to the delay.
 class Relay extends RefCounted:
 	const POLL_USEC := 1000
+	const UDP_IP_HEADER_BYTES := 28
 	const LOOPBACK_IP := "127.0.0.1"
 
 	var port := 0  # where the client connects
@@ -43,6 +57,13 @@ class Relay extends RefCounted:
 	var up_dropped := 0
 	var first_down_ms := 0
 	var last_down_ms := 0
+	var joined_ms := 0  # when its client was in the run; the numbers below are what had been sent by then
+	var joined_bytes := 0
+	var joined_packets := 0
+	var joined_game := 0.0  # GameClock.elapsed then
+	var done_bytes := 0  # and when its client left or the play ended
+	var done_packets := 0
+	var done_game := 0.0
 	var _front := PacketPeerUDP.new()  # the client's side
 	var _back := PacketPeerUDP.new()  # the host's side
 	var _down: Array = []  # [due at msec, packet], oldest first
@@ -55,10 +76,10 @@ class Relay extends RefCounted:
 	var _client_ip := ""
 	var _client_port := 0
 
-	func start(host_port: int, rtt_ms: float, loss: float) -> Error:
+	func start(host_port: int, rtt_ms: float, loss: float, seed_value: int) -> Error:
 		_delay_ms = rtt_ms / 2.0
 		_loss = loss
-		_dice.seed = 602
+		_dice.seed = seed_value
 		var err := _front.bind(0, LOOPBACK_IP)
 		if err == OK:
 			err = _back.connect_to_host(LOOPBACK_IP, host_port)
@@ -66,6 +87,31 @@ class Relay extends RefCounted:
 			port = _front.get_local_port()
 			err = _thread.start(_run)
 		return err
+
+	func note_joined() -> void:
+		joined_ms = Time.get_ticks_msec()
+		joined_bytes = down_bytes
+		joined_packets = down_packets
+		joined_game = GameClock.elapsed
+
+	func note_done() -> void:
+		done_bytes = down_bytes
+		done_packets = down_packets
+		done_game = GameClock.elapsed
+
+	## Host to client in bytes a second of the game while its client was in, headers included. A host too slow to keep
+	## the game at 1x sends less a real second; this is what it would send if it did.
+	func game_rate() -> float:
+		var bytes := done_bytes - joined_bytes + (done_packets - joined_packets) * UDP_IP_HEADER_BYTES
+		return bytes / maxf(done_game - joined_game, 1.0)
+
+	## Host to client in bytes a second, every packet the host sent with its UDP/IP headers: on average since it
+	## connected, or with `after_join` since its client was in the run, without the colony it was sent to load.
+	func wire_rate(after_join := false) -> float:
+		var bytes := down_bytes - (joined_bytes if after_join else 0)
+		var packets := down_packets - (joined_packets if after_join else 0)
+		var seconds := maxf((last_down_ms - (joined_ms if after_join else first_down_ms)) / 1000.0, 1.0)
+		return (bytes + packets * UDP_IP_HEADER_BYTES) / seconds
 
 	func stop() -> void:
 		_running = false
@@ -102,15 +148,26 @@ class Relay extends RefCounted:
 			OS.delay_usec(POLL_USEC)
 
 
+## The host's side of one client: its process, its user folder and a relay per connection it made.
+class Client extends RefCounted:
+	var number := 0  # 1..clients
+	var relays: Array[Relay] = []
+	var logs: Array[String] = []
+	var pid := 0
+	var peer := 0  # its peer id while it is in the run, else 0
+	var matched := 0  # checksums that were equal, on its latest connection
+
+
 ## The soak's own messages. It sits under NetSession on both sides, so a `mark` arrives after every reliable state
 ## message the host sent before it, and before every one it sends after.
 class Probe extends Node:
 	const KEPT_MARKS := 3  # states the client keeps to explain a mismatch
 
 	var soak: Node  # this file's script, on either side
-	var is_ready := false  # host: the client is in the run
-	var answers := {}  # host: mark -> [section -> hash, round trip ms, movers or {}]
-	var explained := {}  # host: mark -> the client's sections
+	var ready_peers := {}  # host: peer id -> client number, of those in the run
+	var answers := {}  # host: [mark, peer id] -> [section -> hash, round trip ms, movers or {}]
+	var explained := {}  # host: [mark, peer id] -> the client's sections
+	var is_playing := false  # both: the bots use panels and build, not only walk and mine
 	var finished := false  # client: the host is done
 	var _kept := {}  # client: mark -> section -> value
 
@@ -125,8 +182,15 @@ class Probe extends Node:
 		frame_ended.emit()
 
 	@rpc("any_peer", "call_remote", "reliable")
-	func joined() -> void:
-		is_ready = true
+	func joined(number: int) -> void:
+		var id := multiplayer.get_remote_sender_id()
+		ready_peers[id] = number
+		if is_playing:
+			play.rpc_id(id)
+
+	@rpc("authority", "call_remote", "reliable")
+	func play() -> void:
+		is_playing = true
 
 	@rpc("authority", "call_remote", "reliable")
 	func mark(number: int, is_last: bool) -> void:
@@ -140,7 +204,7 @@ class Probe extends Node:
 
 	@rpc("any_peer", "call_remote", "reliable")
 	func summed(number: int, sums: Dictionary, rtt_ms: float, movers: Dictionary) -> void:
-		answers[number] = [sums, rtt_ms, movers]
+		answers[[number, multiplayer.get_remote_sender_id()]] = [sums, rtt_ms, movers]
 
 	@rpc("authority", "call_remote", "reliable")
 	func explain(number: int) -> void:
@@ -148,7 +212,7 @@ class Probe extends Node:
 
 	@rpc("any_peer", "call_remote", "reliable")
 	func explanation(number: int, state: Dictionary) -> void:
-		explained[number] = state
+		explained[[number, multiplayer.get_remote_sender_id()]] = state
 
 	@rpc("authority", "call_remote", "reliable")
 	func finish() -> void:
@@ -250,87 +314,185 @@ func _soak() -> void:
 	var minutes := float(_args.get("minutes", 60))
 	var rtt := float(_args.get("rtt", 100))
 	var loss := float(_args.get("loss", 2)) / 100.0
+	var count := int(_args.get("clients", 1))
+	var structures := int(_args.get("structures", 0))
+	var frames := int(_args.get("frames", 0))
 	var errors: Logger = preload("res://tests/test_runner.gd").ScriptErrorLog.new()
 	OS.add_logger(errors)
-	print("Soak: %.0f game minutes, typical colony, %.0f ms round trip added, %.0f%% packet loss" % [minutes, rtt, loss * 100])
 	var main := await _typical_run()
+	var world: World = main.world
+	if structures > 0:
+		PerfReport._add_large_base(world, structures, LARGE_SETTLERS)
+	_max_residents = maxi(RESIDENTS, world.colony.settlers.size())
+	print("Soak: %.0f game minutes, %d buildings, %d settlers, %d client(s), %.0f ms added each way, %.0f%% packet loss"
+		% [minutes, world.buildings.size(), world.colony.settlers.size(), count, rtt / 2.0, loss * 100])
 	var session := NetSession.of(get_tree())
 	_probe = Probe.new()
 	_probe.soak = self
 	session.add_child(_probe)
+	multiplayer.peer_disconnected.connect(func(id: int) -> void: _probe.ready_peers.erase(id))
 	GameClock.set_speed_index(1)
-	_relay = Relay.new()
-	if session.host_run(main, 0, LOOPBACK) != OK or _relay.start(session.bound_port(), rtt, loss) != OK:
-		check(false, "the host or the relay could not open a port")
+	var bot := Bot.new(main, main.coop.player(1), 1)
+	var tick := bot.tick
+	get_tree().physics_frame.connect(tick)
+	var offline := await _frame_times(main, frames)
+	if session.host_run(main, 0, LOOPBACK) != OK:
+		check(false, "the host could not open a port")
 		await _quit(main)
 		return
-	var asked_at := Time.get_ticks_msec()
-	var log_path := _start_client(minutes)
-	await _until(func() -> bool: return _probe.is_ready)
-	if not _probe.is_ready:
-		check(false, "the client did not join")
-		print(FileAccess.get_file_as_string(log_path))
-		await _quit(main)
-		return
-	print("  client in the run %.1f s after it was started" % ((Time.get_ticks_msec() - asked_at) / 1000.0))
-	await _play_marks(main, minutes * 60.0)
-	_probe.finish.rpc()
-	await _until(func() -> bool: return not OS.is_process_running(_pids.back()))
-	var client_log := FileAccess.get_file_as_string(log_path)
+	for number in range(1, count + 1):
+		var client := Client.new()
+		client.number = number
+		_clients.append(client)
+		var asked_at := Time.get_ticks_msec()
+		if not _start_client(client, minutes, rtt, loss):
+			check(false, "the relay could not open a port")
+			await _quit(main)
+			return
+		await _until(func() -> bool: return _peer_of(number) != 0)
+		if not _note_joined(client):
+			check(false, "client %d did not join" % number)
+			print(FileAccess.get_file_as_string(client.logs.back()))
+			await _quit(main)
+			return
+		print("  client %d in the run %.1f s after it was started" % [number, (Time.get_ticks_msec() - asked_at) / 1000.0])
+	var hosting := await _frame_times(main, frames)
+	_probe.is_playing = true
+	for peer: int in _probe.ready_peers:
+		_probe.play.rpc_id(peer)
+	bot.chores = [_host_build, _host_demolish, _host_upgrade, _host_drop, _host_pause]
+	await _play_marks(main, bot, minutes, rtt, loss)
+	get_tree().physics_frame.disconnect(tick)
+	for peer: int in _probe.ready_peers:  # not a broadcast: ENet still lists the killed client for a while
+		_probe.finish.rpc_id(peer)
+	await _until(func() -> bool: return _clients.all(func(c: Client) -> bool: return not OS.is_process_running(c.pid)))
+	var logged_errors := false
+	for client in _clients:
+		for log_path in client.logs:
+			var client_log := FileAccess.get_file_as_string(log_path)
+			logged_errors = logged_errors or client_log.is_empty() or client_log.contains("SCRIPT ERROR")
+			print("  client %d log:\n" % client.number, client_log)
 	var host_errors: Array = errors.found
 	for error: String in host_errors:
 		print("  host script error at ", error)
-	print("  client log:\n", client_log)
-	check(host_errors.is_empty() and not client_log.is_empty() and not client_log.contains("SCRIPT ERROR"),
-		"the run logs no SCRIPT ERROR on either side")
+	check(host_errors.is_empty() and not logged_errors, "the run logs no SCRIPT ERROR on either side")
+	if frames > 0:
+		session.close()  # offline again, so a colony that changed during the run counts on both sides
+		GameClock.set_speed_index(1)
+		get_tree().physics_frame.connect(tick)
+		bot.chores = []
+		var after := await _frame_times(main, frames)
+		get_tree().physics_frame.disconnect(tick)
+		_check_frames(count, world.buildings.size(), offline, hosting, after)
 	await _quit(main)
 
 
 func _quit(main: Node) -> void:
-	if _relay != null:
-		_relay.stop()
+	for client in _clients:
+		for relay in client.relays:
+			relay.stop()
 	await _end_run(main)
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
 	get_tree().quit(1 if failures else 0)
 
 
-## Starts the client with a user folder of its own; returns its log file.
-func _start_client(minutes: float) -> String:
-	var dir := ProjectSettings.globalize_path(SOAK_DIR)
+## Starts `client` with a user folder of its own, the same one when it joins again, behind a new relay.
+func _start_client(client: Client, minutes: float, rtt: float, loss: float) -> bool:
+	var relay := Relay.new()
+	client.relays.append(relay)
+	var relay_seed := 602 + client.number * 10 + client.relays.size()
+	if relay.start(NetSession.of(get_tree()).bound_port(), rtt, loss, relay_seed) != OK:
+		return false
+	var dir := ProjectSettings.globalize_path("%s/client_%d" % [SOAK_DIR, client.number])
 	DirAccess.make_dir_recursive_absolute(dir)
-	var log_path := dir.path_join("client.log")
+	var log_path := dir.path_join("client_%d.log" % client.relays.size())
+	client.logs.append(log_path)
 	var args: Array[String] = ["--headless", "--max-fps", "60", "--path", ProjectSettings.globalize_path("res://"),
-		"--log-file", log_path, SCENE, "--", "role=client", "port=%d" % _relay.port, "minutes=%f" % minutes]
+		"--log-file", log_path, SCENE, "--", "role=client", "number=%d" % client.number, "port=%d" % relay.port,
+		"minutes=%f" % minutes]
 	var home := "APPDATA" if OS.get_name() == "Windows" else "XDG_DATA_HOME"
 	var own := OS.get_environment(home)
 	OS.set_environment(home, dir)
-	_pids.append(OS.create_process(OS.get_executable_path(), args))
+	client.pid = OS.create_process(OS.get_executable_path(), args)
+	_pids.append(client.pid)
 	if own.is_empty():
 		OS.unset_environment(home)
 	else:
 		OS.set_environment(home, own)
-	return log_path
+	return true
 
 
-## Plays `seconds` of game time, takes a checksum every MARK_SECONDS and one more once everything has stopped.
-func _play_marks(main: Node, seconds: float) -> void:
+## The peer id client `number` is in the run with, 0 when it is not.
+func _peer_of(number: int) -> int:
+	var found: Variant = _probe.ready_peers.find_key(number)
+	return 0 if found == null else found
+
+
+func _note_joined(client: Client) -> bool:
+	client.peer = _peer_of(client.number)
+	if client.peer != 0:
+		client.relays.back().note_joined()
+	return client.peer != 0
+
+
+## The work in each of `frames` host frames in ms, paced at 60 a second with the wait between them left out. Empty
+## when `frames` is 0. The colony is restocked first, so every sample has the same machines running.
+func _frame_times(main: Node, frames: int) -> PackedFloat32Array:
+	var times := PackedFloat32Array()
+	if frames <= 0:
+		return times
+	_upkeep(main)
+	var cap := Engine.max_fps
+	Engine.max_fps = 0
+	await get_tree().process_frame
+	var last := Time.get_ticks_usec()
+	for i in frames:
+		await get_tree().process_frame
+		var spent := Time.get_ticks_usec() - last
+		times.append(spent / PerfReport.USEC_PER_MS)
+		OS.delay_usec(maxi(0, FRAME_USEC - spent))
+		last = Time.get_ticks_usec()
+	Engine.max_fps = cap
+	times.sort()
+	return times
+
+
+static func _p95(sorted: PackedFloat32Array) -> float:
+	return sorted[ceili(sorted.size() * PerfReport.FRAME_PERCENTILE) - 1]  # nearest-rank percentile
+
+
+func _check_frames(count: int, buildings: int, before: PackedFloat32Array, hosting: PackedFloat32Array, after: PackedFloat32Array) -> void:
+	var offline := (_p95(before) + _p95(after)) / 2.0
+	var cost := _p95(hosting) / offline
+	for row: Array in [["offline, before", before], ["with %d clients" % count, hosting], ["offline, after", after]]:
+		var times: PackedFloat32Array = row[1]
+		print("  host frame work %s: p50 %.2f, p95 %.2f, p99 %.2f, worst %.2f ms over %d frames"
+			% [row[0], times[times.size() / 2], _p95(times), times[ceili(times.size() * 0.99) - 1], times[-1], times.size()])
+	check(cost <= MAX_HOSTING_FRAME_COST, "with %d clients and %d structures the host's p95 frame time is %.2f ms, %+.1f%% on %.2f ms offline (at most %+.0f%%)"
+		% [count, buildings, _p95(hosting), (cost - 1.0) * 100.0, offline, (MAX_HOSTING_FRAME_COST - 1.0) * 100.0])
+
+
+## Plays `minutes` of game time, takes a checksum every MARK_SECONDS and one more once everything has stopped.
+func _play_marks(main: Node, bot: Bot, minutes: float, rtt: float, loss: float) -> void:
 	var world: World = main.world
-	var bot := Bot.new(main, main.coop.player(1), 1)
-	bot.chores = [_host_build, _host_demolish, _host_upgrade, _host_drop, _host_pause]
-	var tick := bot.tick
-	get_tree().physics_frame.connect(tick)
+	var seconds := minutes * 60.0
 	var start := GameClock.elapsed
 	var next_upkeep := start
 	var next_meteor := start + METEOR_SECONDS / 2.0
 	var next_arrival := start + ARRIVAL_SECONDS / 2.0
-	var unanswered := {}  # mark -> the host's section -> value
+	var drop_at := start + seconds * DROP_AT if _args.get("drop", "0") == "1" else INF
+	var dropped: Client = null  # while it is away
+	var dropped_at := 0.0
+	var unanswered := {}  # mark -> {state: the host's section -> value, waiting: peer id -> true}
 	var seen := {}  # checksum -> true: how often the mirrored state changed between marks
-	var mismatched: Array[int] = []
+	var mismatched: Array[String] = []
 	var round_trips: Array[float] = []
 	var meteors := 0
 	var number := 0
 	var next_mark := start + MARK_SECONDS
-	while GameClock.elapsed - start < seconds and OS.is_process_running(_pids.back()) and not multiplayer.get_peers().is_empty():
+	var played_from_ms := Time.get_ticks_msec()
+	var first_frame := Engine.get_process_frames()
+	while GameClock.elapsed - start < seconds and _all_running(dropped):
 		await _probe.frame_ended
 		if GameClock.elapsed >= next_upkeep:
 			next_upkeep += UPKEEP_SECONDS
@@ -343,95 +505,184 @@ func _play_marks(main: Node, seconds: float) -> void:
 			next_arrival += ARRIVAL_SECONDS
 			world.colony._next_arrival_day = GameClock.day_number()
 			world.colony.arrive()
-		if GameClock.elapsed >= next_mark:
+		if GameClock.elapsed >= drop_at:
+			drop_at = INF
+			dropped = _clients[0]
+			dropped_at = GameClock.elapsed
+			_old_seat = (main.coop as Coop).remote_index(dropped.peer)
+			_drop(dropped, unanswered)
+		if dropped != null:
+			if dropped.peer != 0 and not multiplayer.get_peers().has(dropped.peer) and GameClock.elapsed - dropped_at >= AWAY_SECONDS:
+				dropped.peer = 0  # the host has let go of it: join again
+				_start_client(dropped, minutes, rtt, loss)
+			elif dropped.peer == 0 and _note_joined(dropped):
+				_new_seat = (main.coop as Coop).remote_index(dropped.peer)
+				_away_seconds = GameClock.elapsed - dropped_at
+				print("  client %d is back after %.0f s as player %d (was %d)" % [dropped.number, _away_seconds, _new_seat, _old_seat])
+				dropped = null
+		if GameClock.elapsed >= next_mark and not _probe.ready_peers.is_empty():
 			next_mark += MARK_SECONDS
 			number += 1
+			_top_up(world)
 			unanswered[number] = _mark(main, number, false)
-			seen[hashes(unanswered[number])] = true
-		for answered: int in _probe.answers.keys():
-			if unanswered.has(answered):
-				await _compare(main, answered, unanswered[answered], start, mismatched, round_trips)
-				unanswered.erase(answered)
+			seen[hashes(unanswered[number].state)] = true
+		for answered: Array in _probe.answers.keys():
+			await _compare(main, answered, unanswered, start, mismatched, round_trips)
 	var played := GameClock.elapsed - start
-	var was_connected := not multiplayer.get_peers().is_empty()
-	get_tree().physics_frame.disconnect(tick)
+	var fps := (Engine.get_process_frames() - first_frame) / maxf((Time.get_ticks_msec() - played_from_ms) / 1000.0, 1.0)
+	var was_connected := multiplayer.get_peers().size() == _clients.size()
+	for client in _clients:
+		client.relays.back().note_done()
+	bot.chores = []
 	GameClock.set_speed_index(0)
 	await _settle()
 	await _probe.frame_ended
+	_top_up(world)
 	number += 1
 	unanswered[number] = _mark(main, number, true)
-	await _until(func() -> bool: return _probe.answers.has(number) or not OS.is_process_running(_pids.back()))
-	var theirs: Dictionary = (_probe.answers.get(number, [{}, 0.0, {}]) as Array)[2]
-	for answered: int in unanswered:
-		if _probe.answers.has(answered):
-			await _compare(main, answered, unanswered[answered], start, mismatched, round_trips)
-		else:
-			mismatched.append(answered)  # no answer is no match
+	var last_answers := _probe.ready_peers.keys().map(func(peer: int) -> Array: return [number, peer])
+	await _until(func() -> bool: return last_answers.all(func(key: Array) -> bool: return _probe.answers.has(key)) or not _all_running(null))
+	var theirs: Array = last_answers.filter(func(key: Array) -> bool: return _probe.answers.has(key)) \
+		.map(func(key: Array) -> Dictionary: return _probe.answers[key][2])
+	for answered: Array in _probe.answers.keys():
+		await _compare(main, answered, unanswered, start, mismatched, round_trips)
+	for unmatched: int in unanswered:
+		mismatched.append("%d unanswered" % unmatched)  # no answer is no match
 	round_trips.sort()
 	var median: float = 0.0 if round_trips.is_empty() else round_trips[round_trips.size() / 2]
-	_report(bot, meteors, seen.size(), round_trips)
-	check(was_connected and played >= seconds and number >= int(seconds / MARK_SECONDS) and mismatched.is_empty(),
-		"%.1f game minutes with %.0f ms median round trip and %d of %d packets to the client dropped: %d checksums, one every %.0f s, %d do not match %s"
-		% [played / 60.0, median, _relay.down_dropped, _relay.down_packets, number, MARK_SECONDS, mismatched.size(), mismatched.slice(0, SHOWN_DIFFERENCES)])
-	var worst := _worst(NET_CLIENT.Movers.of(main), theirs)
-	check(worst <= MAX_END_ERROR_PX, "once everything stops, every player, drone, settler and animal is within %.2f px on the client" % worst)
-	var wire_seconds := _wire_seconds()
-	var wire := _wire_bytes_per_second()
-	check(wire <= MAX_WIRE_BYTES_PER_SECOND,
-		"the host sends the client %.2f kB/s on average over %.0f s (%.2f kB/s without UDP/IP headers, %.1f packets a second), at most %.0f kB/s"
-		% [wire / 1000.0, wire_seconds, _relay.down_bytes / wire_seconds / 1000.0, _relay.down_packets / wire_seconds, MAX_WIRE_BYTES_PER_SECOND / 1000.0])
+	_report(bot, meteors, seen.size(), round_trips, fps)
+	_check_checksums(world, played, seconds, median, number, was_connected, mismatched)
+	var worst := 0.0
+	var mine := NET_CLIENT.Movers.of(main)
+	for client_movers: Dictionary in theirs:
+		worst = maxf(worst, _worst(mine, client_movers))
+	check(theirs.size() == _clients.size() and worst <= MAX_END_ERROR_PX,
+		"once everything stops, every player, drone, settler and animal is within %.2f px on every client" % worst)
+	_check_bytes()
 
 
-func _report(bot: Bot, meteors: int, states: int, round_trips: Array[float]) -> void:
-	print("  host bot: %s; %d meteors; the mirrored state differed between marks %d times" % [bot.done, meteors, states])
+## Builds the colony back up to `structures`: the bots and the meteors take buildings down.
+func _top_up(world: World) -> void:
+	var wanted := int(_args.get("structures", 0))
+	if world.buildings.size() < wanted:
+		PerfReport._add_large_base(world, wanted, 0)
+
+
+## False once a client that was not dropped on purpose has left or its process has ended.
+func _all_running(dropped: Client) -> bool:
+	return _clients.all(func(c: Client) -> bool:
+		return c == dropped or (OS.is_process_running(c.pid) and multiplayer.get_peers().has(c.peer)))
+
+
+## Kills the client's game, as a lost connection would look to the host, and forgets what was asked of it.
+func _drop(client: Client, unanswered: Dictionary) -> void:
+	print("  client %d is cut off" % client.number)
+	client.relays.back().note_done()
+	OS.kill(client.pid)
+	_probe.ready_peers.erase(client.peer)
+	client.matched = 0
+	for number: int in unanswered.keys():
+		var waiting: Dictionary = unanswered[number].waiting
+		waiting.erase(client.peer)
+		_probe.answers.erase([number, client.peer])
+		if waiting.is_empty():
+			unanswered.erase(number)
+
+
+func _check_checksums(world: World, played: float, seconds: float, median: float, number: int, was_connected: bool,
+		mismatched: Array[String]) -> void:
+	var wanted := int(_args.get("structures", 0))
+	var all_matched := _clients.all(func(c: Client) -> bool: return c.matched > 0)
+	var drops: bool = _args.get("drop", "0") == "1"
+	var rejoined := not drops or (_away_seconds > 0.0 and _old_seat != 0 and _new_seat == _old_seat)
+	var sent := 0
+	var lost := 0
+	for client in _clients:
+		for relay in client.relays:
+			sent += relay.down_packets
+			lost += relay.down_dropped
+	var what := "one drop and rejoin (%.0f s away, player %d again)" % [_away_seconds, _new_seat] if drops else "no drop"
+	check(was_connected and played >= seconds and number >= int(seconds / MARK_SECONDS) and mismatched.is_empty() and all_matched
+			and rejoined and world.buildings.size() >= wanted,
+		"%d players, %d structures, %.1f game minutes, %.0f ms each way (%.0f ms median round trip), %d of %d packets to the clients dropped, %s: %d checksums, one every %.0f s, %d do not match %s"
+		% [_clients.size() + 1, world.buildings.size(), played / 60.0, float(_args.get("rtt", 100)) / 2.0, median, lost, sent, what,
+			number, MARK_SECONDS, mismatched.size(), mismatched.slice(0, SHOWN_DIFFERENCES)])
+
+
+func _check_bytes() -> void:
+	var rows: Array[String] = []
+	var worst := 0.0
+	for client in _clients:
+		for i in client.relays.size():
+			var relay := client.relays[i]
+			worst = maxf(worst, maxf(relay.game_rate(), maxf(relay.wire_rate(), relay.wire_rate(true))))
+			rows.append("client %d%s: %.2f kB/s from connecting, %.2f kB/s once in, %.2f kB a game second, %.1f kB over %.0f s"
+				% [client.number, " again" if i > 0 else "", relay.wire_rate() / 1000.0, relay.wire_rate(true) / 1000.0, relay.game_rate() / 1000.0,
+					(relay.down_bytes + relay.down_packets * Relay.UDP_IP_HEADER_BYTES) / 1000.0,
+					(relay.last_down_ms - relay.first_down_ms) / 1000.0])
+	for row in rows:
+		print("  ", row)
+	check(worst <= MAX_WIRE_BYTES_PER_SECOND,
+		"the host sends each client at most %.2f kB/s on average, UDP/IP headers included, over %d connections (at most %.0f kB/s)"
+		% [worst / 1000.0, rows.size(), MAX_WIRE_BYTES_PER_SECOND / 1000.0])
+
+
+func _report(bot: Bot, meteors: int, states: int, round_trips: Array[float], fps: float) -> void:
+	print("  host bot: %s; %d meteors; the mirrored state differed between marks %d times; host %.0f frames a second"
+		% [bot.done, meteors, states, fps])
 	if not round_trips.is_empty():
-		print("  round trip on the client: %.0f to %.0f ms; client to host: %d of %d packets dropped"
-			% [round_trips.front(), round_trips.back(), _relay.up_dropped, _relay.up_packets])
+		print("  round trip on the clients: %.0f to %.0f ms" % [round_trips.front(), round_trips.back()])
 
 
-func _wire_seconds() -> float:
-	return maxf((_relay.last_down_ms - _relay.first_down_ms) / 1000.0, 1.0)
-
-
-## Host to client on average since it connected, every packet the host sent with its UDP/IP headers.
-func _wire_bytes_per_second() -> float:
-	return (_relay.down_bytes + _relay.down_packets * UDP_IP_HEADER_BYTES) / _wire_seconds()
-
-
-## Sends what the streams still have to send, then the mark; returns the host's state at that point.
+## Sends what the streams still have to send, then the mark; returns the host's state at that point and whom it asked.
 func _mark(main: Node, number: int, is_last: bool) -> Dictionary:
 	var session := NetSession.of(get_tree())
-	for peer in multiplayer.get_peers():
-		session.movers._send(main)
-		session.buildings._process(0.0)  # a changed clock
-		session.buildings._send_state(peer, session.buildings._update(main.world))
-		session.sections._send_changes(main)
-		session.events._note_growth(WorldEvents.GROWTH_INTERVAL)
-		session.events._send_cells()
-		session.events._send_drop_changes()
-		session.events._send_fall_change()
+	session.movers._send(main)
+	session.buildings._process(0.0)  # a changed clock
+	var update := session.buildings._update(main.world)  # once: a second call would find nothing changed
+	for peer in session.buildings._watchers:
+		session.buildings._send_state(peer, update)
+	session.sections._send_changes(main)
+	session.events._note_growth(WorldEvents.GROWTH_INTERVAL)
+	session.events._send_cells()
+	session.events._send_drop_changes()
+	session.events._send_fall_change()
+	var waiting := {}
+	for peer: int in _probe.ready_peers:
+		waiting[peer] = true
 		_probe.mark.rpc_id(peer, number, is_last)
-	return state_of(main)
+	return {"state": state_of(main), "waiting": waiting}
 
 
-func _compare(main: Node, number: int, mine: Dictionary, start: float, mismatched: Array[int], round_trips: Array[float]) -> void:
-	var answer: Array = _probe.answers[number]
-	_probe.answers.erase(number)
+## Checks the answer under `key` ([mark, peer id]) against the host's state at that mark.
+func _compare(main: Node, key: Array, unanswered: Dictionary, start: float, mismatched: Array[String], round_trips: Array[float]) -> void:
+	var number: int = key[0]
+	var peer: int = key[1]
+	var answer: Array = _probe.answers[key]
+	_probe.answers.erase(key)
+	if not unanswered.has(number) or not unanswered[number].waiting.has(peer) or not _probe.ready_peers.has(peer):
+		return
+	var mine: Dictionary = unanswered[number].state
+	unanswered[number].waiting.erase(peer)
+	if unanswered[number].waiting.is_empty():
+		unanswered.erase(number)
+	var client := _clients[int(_probe.ready_peers[peer]) - 1]
 	round_trips.append(answer[1])
 	var own := hashes(mine)
 	var sums: Dictionary = answer[0]
 	var wrong := own.keys().filter(func(section: String) -> bool: return sums.get(section) != own[section])
 	if wrong.is_empty():
+		client.matched += 1
 		if number % PROGRESS_MARKS == 0:
-			print("  mark %d at %.0f s: %s match, %d buildings, %.2f kB/s so far" % [number, number * MARK_SECONDS, str(own).md5_text().left(8),
-				main.world.buildings.size(), _wire_bytes_per_second() / 1000.0])
+			print("  mark %d at %.0f s: client %d matches %s, %d buildings, %.2f kB/s so far" % [number, number * MARK_SECONDS,
+				client.number, str(own).md5_text().left(8), main.world.buildings.size(), client.relays.back().wire_rate() / 1000.0])
 		return
-	mismatched.append(number)
-	printerr("  mark %d at %.0f s (game %.0f s): %s differ" % [number, number * MARK_SECONDS, GameClock.elapsed - start, wrong])
-	for peer in multiplayer.get_peers():
-		_probe.explain.rpc_id(peer, number)
-		await _until(func() -> bool: return _probe.explained.has(number))
-	var theirs: Dictionary = _probe.explained.get(number, {})
+	mismatched.append("%d client %d" % [number, client.number])
+	printerr("  mark %d at %.0f s (game %.0f s): client %d differs in %s" % [number, number * MARK_SECONDS,
+		GameClock.elapsed - start, client.number, wrong])
+	_probe.explain.rpc_id(peer, number)
+	await _until(func() -> bool: return _probe.explained.has(key))
+	var theirs: Dictionary = _probe.explained.get(key, {})
 	for section: String in wrong:
 		var found: Array[String] = []
 		_differences(mine[section], theirs.get(section), section, found)
@@ -454,22 +705,23 @@ func _settle() -> void:
 		await get_tree().process_frame
 
 
-## Keeps the colony busy and the client's bag stocked for an hour.
+## Keeps the colony busy and the clients' bags stocked for an hour.
 func _upkeep(main: Node) -> void:
 	var world: World = main.world
 	for b: Building in world.buildings.values():
+		if b is Machine:
+			for item: String in (b as Machine).batch_inputs():
+				b.deliver(item, (b as Machine).input_cap(item))
 		if b is BurnerGen:
 			b.deliver("coal", BurnerGen.MAX_FUEL)
 		elif b is Habitat:
 			(b as Habitat).pantry = PANTRY
 		elif b.storage != null and b.id != "crash_pod":
 			b.storage.clear()
-	var guest: Player = main.coop.player(2)
-	if guest == null:  # the client has just dropped
-		return
-	for item in MATERIALS:
-		guest.inventory.add(item, maxi(0, SPARE_STOCK - guest.inventory.count(item)))
-	while world.colony.settlers.size() > RESIDENTS:
+	for guest: Player in main.coop.players().slice(1):
+		for item in MATERIALS:
+			guest.inventory.add(item, maxi(0, SPARE_STOCK - guest.inventory.count(item)))
+	while world.colony.settlers.size() > _max_residents:
 		world.colony.remove_settler(world.colony.settlers.back())
 	_keep_saplings(world)
 
@@ -536,6 +788,7 @@ func _play_client() -> void:
 	_probe.soak = self
 	session.add_child(_probe)
 	var minutes := float(_args.get("minutes", 60))
+	var number := int(_args.get("number", 1))
 	get_tree().create_timer(minutes * 120.0 + 600.0).timeout.connect(get_tree().quit.bind(1))  # if the host died
 	var ended: Array[String] = []
 	session.closed.connect(func(reason: String) -> void: ended.append(reason))
@@ -548,15 +801,17 @@ func _play_client() -> void:
 		print("Could not join: ", ended[0])
 		return get_tree().quit(1)
 	var main := get_tree().current_scene
-	var bot := Bot.new(main, main.coop.player(NET_CLIENT.Panels.SEAT), 2)
-	bot.chores = [_client_build, _client_demolish, _client_bag, _client_machine, _client_settler, _client_claim,
-		_client_paint, _client_colony, _client_pause]
+	var bot := Bot.new(main, main.coop.player(main.seat), 1 + number)
+	var chores: Array[Callable] = [_client_build, _client_demolish, _client_bag, _client_machine, _client_settler,
+		_client_claim, _client_paint, _client_colony, _client_pause]
 	var told := {}  # message the host sent this player -> how often
 	bot.me.message.connect(func(text: String) -> void: told[text] = int(told.get(text, 0)) + 1)
 	var tick := bot.tick
 	get_tree().physics_frame.connect(tick)
-	_probe.joined.rpc_id(1)
+	_probe.joined.rpc_id(1, number)
 	while not _probe.finished and ended.is_empty():
+		if _probe.is_playing and bot.chores.is_empty():
+			bot.chores = chores
 		await get_tree().process_frame
 	print("client bot: ", bot.done)
 	print("client was told: ", told)

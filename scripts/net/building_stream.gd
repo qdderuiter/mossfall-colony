@@ -1,7 +1,8 @@
 class_name BuildingStream
 extends Node
 ## Online co-op (docs/plan-online-coop.md): twice a second the host sends the time, the buildings that were placed,
-## removed or changed (only the fields that did) and the numbers of every power network. A pause or speed change
+## removed or changed (only the fields that did) and the numbers of every power network, packed with zstd: a large
+## colony's update is mostly the same field names, about 17 kB that pack to 1.5 kB. A pause or speed change
 ## goes out at once in a `clock` message of its own. NetSession owns this node, at the same path on both sides.
 
 ## Client: an update is in.
@@ -9,6 +10,7 @@ signal applied
 
 const NODE_NAME := "Buildings"
 const INTERVAL := 0.5  # seconds between updates
+const MAX_UPDATE_BYTES := 4 * 1024 * 1024  # unpacked; every building of a 1000 building colony is about 300 kB
 
 var _watchers: Array[int] = []  # host: peers whose run is loaded
 var _since := 0.0  # host: seconds since the last update
@@ -78,12 +80,13 @@ func clock(speed_index: int, speed: float, pause_reason: String, paused_by: Stri
 	GameClock.elapsed = elapsed
 
 
-## Host to client: see `_update`.
+## Host to client: see `_update`, as var_to_bytes() packed with zstd.
 @rpc("authority", "call_remote", "reliable")
-func state(update: Dictionary) -> void:
+func state(packed: PackedByteArray, raw_size: int) -> void:
 	var main := _session.followed_run()
-	if main == null:
+	if main == null or raw_size <= 0 or raw_size > MAX_UPDATE_BYTES:  # capped before unpacking: another machine's number
 		return
+	var update: Dictionary = bytes_to_var(packed.decompress(raw_size, FileAccess.COMPRESSION_ZSTD))
 	var world: World = main.world
 	GameClock.elapsed = update.elapsed
 	var records: Dictionary = update.records
@@ -145,7 +148,8 @@ static func _changed(before: Dictionary, now: Dictionary) -> Dictionary:
 
 
 func _send_state(peer: int, update: Dictionary) -> void:
-	state.rpc_id(peer, update)
+	var raw := var_to_bytes(update)
+	state.rpc_id(peer, raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size())
 
 
 ## `speed` is [speed index, speed, pause reason, paused by].
