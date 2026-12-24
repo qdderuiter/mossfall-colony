@@ -55,8 +55,11 @@ const HUD_GAP := float(UiSpace.S)  # px between stacked top-right HUD controls
 const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the goal chip reaches further down
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
-const PAUSE_TITLE_FONT := 40
-const PAUSE_TITLE_AT := 0.28  # share of the screen height the title sits at
+const PAUSE_TITLE_FONT := 38
+const PAUSE_HINT_FONT := 17
+const PAUSE_KEY_RADIUS := 7
+const PAUSE_CARD_AT := 0.19  # share of the screen height the pause card starts at
+const PAUSE_SHADER := preload("res://scripts/ui/menu/pause_shade.gdshader")
 const FORECAST_ICON_SCALE := 0.8  # the icons are drawn 22 px wide or more, for a slot of TopBar.FORECAST_SLOT_W
 const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
@@ -81,6 +84,8 @@ var _signal_shown := false
 var top_bar: TopBar
 var pause_banner: PanelContainer
 var pause_backdrop: ColorRect  # grays the world, under the rest of the HUD, while the game is paused
+var pause_card: GlassPanel  # "GAME PAUSED" and the key that resumes, on the backdrop
+var _pause_key: Label
 var creative_label: Label
 var _pause_label: Label
 var _pause_hint: Label
@@ -277,19 +282,66 @@ func _build_pause_backdrop() -> void:
 	pause_backdrop = ColorRect.new()
 	pause_backdrop.name = "PauseBackdrop"
 	pause_backdrop.visible = false
-	pause_backdrop.color = MenuTheme.PAUSE_SHADE
 	pause_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pause_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var title := MenuTheme.label("Game paused", PAUSE_TITLE_FONT, MenuTheme.TEXT, 4)
-	title.name = "PauseTitle"
-	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	title.add_theme_constant_override("outline_size", 8)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	title.anchor_top = PAUSE_TITLE_AT
-	title.anchor_bottom = PAUSE_TITLE_AT
-	pause_backdrop.add_child(title)
+	var shade := ShaderMaterial.new()
+	shade.shader = PAUSE_SHADER
+	shade.set_shader_parameter("centre_shade", MenuTheme.PAUSE_SHADE_CENTRE)
+	shade.set_shader_parameter("edge_shade", MenuTheme.PAUSE_SHADE_EDGE)
+	pause_backdrop.material = shade
+	_build_pause_card()
 	add_child(pause_backdrop)
+
+
+func _build_pause_card() -> void:
+	pause_card = GlassPanel.new()
+	pause_card.name = "PauseCard"
+	pause_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var margins := StyleBoxEmpty.new()  # GlassPanel paints the panel itself
+	margins.set_content_margin_all(UiSpace.L)
+	margins.content_margin_left = UiSpace.L * 2
+	margins.content_margin_right = UiSpace.L * 2
+	pause_card.add_theme_stylebox_override("panel", margins)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", UiSpace.S)
+	pause_card.add_child(rows)
+	var title := MenuTheme.title_row("GAME PAUSED", PAUSE_TITLE_FONT, MenuTheme.SUN, MenuTheme.BADGE_RADIUS)
+	title.alignment = BoxContainer.ALIGNMENT_CENTER
+	rows.add_child(title)
+	var hint := HBoxContainer.new()
+	hint.alignment = BoxContainer.ALIGNMENT_CENTER
+	hint.add_theme_constant_override("separation", UiSpace.S)
+	rows.add_child(hint)
+	hint.add_child(MenuTheme.label("Press", PAUSE_HINT_FONT, MenuTheme.DIM))
+	_pause_key = MenuTheme.label("", PAUSE_HINT_FONT, MenuTheme.SUN, 2, 0.6)
+	var cap := StyleBoxFlat.new()
+	cap.draw_center = false
+	cap.border_color = Color(MenuTheme.SUN, 0.65)
+	cap.set_border_width_all(1)
+	cap.border_width_bottom = 3
+	cap.set_corner_radius_all(PAUSE_KEY_RADIUS)
+	cap.content_margin_left = UiSpace.S
+	cap.content_margin_right = UiSpace.S
+	_pause_key.add_theme_stylebox_override("normal", cap)
+	hint.add_child(_pause_key)
+	hint.add_child(MenuTheme.label("to resume", PAUSE_HINT_FONT, MenuTheme.DIM))
+	for row: Control in [rows, title, hint]:
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_backdrop.add_child(pause_card)
+
+
+## Centres the pause card, below the goal chip and the event banner when they reach that far down.
+func _place_pause_card() -> void:
+	_pause_key.text = InputSetup.key_name("game_pause")
+	var sz: Vector2 = pause_card.get_combined_minimum_size()
+	pause_card.size = sz
+	var view: Vector2 = _panel.get_viewport_rect().size
+	var top := view.y * PAUSE_CARD_AT
+	if goal_overlay != null:
+		top = maxf(top, goal_overlay.bottom() + HUD_GAP)
+	if pause_banner.visible:
+		top = maxf(top, pause_banner.position.y + pause_banner.size.y + UiSpace.M)
+	pause_card.position = Vector2((view.x - sz.x) * 0.5, top)
 
 
 func _build_pause_banner() -> void:
@@ -328,8 +380,13 @@ func _update_pause_banner() -> void:
 	var by_player := GameClock.is_paused() and not GameClock.paused_by.is_empty()
 	var show_banner: bool = (GameClock.is_event_paused() or by_player) and not GameSession.menu_open
 	pause_banner.visible = show_banner
-	if not show_banner:
-		return
+	if show_banner:
+		_place_pause_banner()
+	if pause_backdrop.visible:
+		_place_pause_card()
+
+
+func _place_pause_banner() -> void:
 	_pause_label.text = "Paused: %s" % GameClock.pause_reason if GameClock.is_event_paused() else "Paused by %s" % GameClock.paused_by
 	var sz: Vector2 = pause_banner.get_combined_minimum_size()
 	pause_banner.size = sz

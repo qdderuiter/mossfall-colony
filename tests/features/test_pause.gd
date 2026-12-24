@@ -240,20 +240,23 @@ func _test_pause_banner() -> void:
 	await get_tree().process_frame
 	check(not hud.pause_banner.visible and hud.pause_banner_text() == "", "pause banner is hidden during normal play")
 	var shade: ColorRect = hud.pause_backdrop
-	var title := shade.get_node("PauseTitle") as Label
+	var card: GlassPanel = hud.pause_card
+	var texts := func() -> Array: return card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 	check(not shade.visible, "pause backdrop is hidden during normal play")
 
 	GameClock.set_speed_index(0)
 	await get_tree().process_frame
 	check(not GameClock.is_event_paused() and not hud.pause_banner.visible, "pause banner is hidden on manual pause without an event reason")
-	check(title.is_visible_in_tree() and title.text == "Game paused" and shade.color == MenuTheme.PAUSE_SHADE, "a manual pause shows Game paused over the gray backdrop")
+	check(card.is_visible_in_tree() and "GAME PAUSED" in texts.call() and shade.material is ShaderMaterial, "a manual pause shows Game paused over the gray backdrop")
+	check(InputSetup.key_name("game_pause") in texts.call(), "the pause card names the key that resumes")
 	check(shade.mouse_filter == Control.MOUSE_FILTER_IGNORE and shade.get_index() < hud._bar_canvas.get_index(), "the pause backdrop sits under the HUD and lets the mouse through")
 
 	GameClock.pause_for_event("Storm in 12 h")
 	await get_tree().process_frame
 	check(GameClock.is_event_paused() and hud.pause_banner.visible and hud.pause_banner_text() == "Paused: Storm in 12 h", "pause banner shows Paused: <reason> when paused by an event")
 	check(hud._pause_hint.text.to_lower().contains("space"), "pause banner shows the Space hint")
-	check(title.is_visible_in_tree(), "an event pause shows Game paused too")
+	check(card.is_visible_in_tree(), "an event pause shows Game paused too")
+	check(not card.get_global_rect().intersects(hud.pause_banner.get_global_rect()), "the pause card clears the event banner")
 
 	GameSession.menu_open = true
 	await get_tree().process_frame
