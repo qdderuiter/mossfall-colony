@@ -542,10 +542,10 @@ func _test_menu_audio(main: Node) -> void:
 	add_child(steps)
 	var stepped := steps.walk(Footsteps.STRIDE, WorldGen.Region.RED_PLAINS)
 	steps.queue_free()
-	var full_pad: bool = is_equal_approx(music._target_pad_gains[music.active_phase], Music.PAD_GAIN)
-	check(main.pause_menu.is_open and GameClock.speed() == 1.0 and stepped and full_pad and not ambience._last_paused,
+	var full_music := is_equal_approx(music.gains[music.active_track], Music.LEVEL)
+	check(main.pause_menu.is_open and GameClock.speed() == 1.0 and stepped and full_music and not ambience._last_paused,
 		"online, footsteps, ambience and music keep playing under your own menu (step %s, music full %s, ambience paused %s)"
-		% [stepped, full_pad, ambience._last_paused])
+		% [stepped, full_music, ambience._last_paused])
 
 
 ## #706: a scan's ping gap and the chime's pitch streak run on under your own menu while the clock runs.

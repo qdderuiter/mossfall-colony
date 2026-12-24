@@ -9,6 +9,7 @@ func run() -> bool:
 	_test_luminant_hart()
 	_test_buddy_model()
 	_test_model_lods()
+	_test_refinery_vat()
 	_test_meadow_kit()
 	_test_palm_wind()
 	return true
@@ -894,6 +895,27 @@ func _test_model_lods() -> void:
 			id + " keeps the near footprint and height")
 		near_model.free()
 		far_model.free()
+
+
+## The vat's liquid must not share a plane with the vat's closed top, or the two flicker (#942).
+func _test_refinery_vat() -> void:
+	const MIN_GAP_M := 0.01
+	var near_model := ModelLoader.instance(PerfReport.MODEL_PATH % "buildings/refinery")
+	var rim_top := _part_top(near_model, "vat_rim")  # the far mesh merges its rim into the static parts
+	near_model.free()
+	for id: String in ["buildings/refinery", "buildings/refinery_lod"]:
+		var model := ModelLoader.instance(PerfReport.MODEL_PATH % id)
+		var vat_top := _part_top(model, "vat")
+		var liquid_top := _part_top(model, "vat_liquid")
+		check(liquid_top >= vat_top + MIN_GAP_M and liquid_top < rim_top,
+			"%s liquid (top %.3f m) lies clear of the vat (%.3f m) and below its rim (%.3f m)" % [id, liquid_top, vat_top, rim_top])
+		model.free()
+
+
+## Height of the top of a named, unrotated part directly under the model root, in metres.
+func _part_top(model: Node3D, part: String) -> float:
+	var mesh := model.find_child(part, true, false) as MeshInstance3D
+	return (mesh.transform * mesh.get_aabb()).end.y
 
 
 ## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.

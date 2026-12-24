@@ -467,7 +467,8 @@ def _refinery(k):
 		k.torus("valve_wheel", 0.1, 0.02, (x, -0.13, 0.5), sulfur, rot=(math.pi / 2, 0, 0))
 	# open stirring vat at the front
 	k.cyl("vat", 0.6, 0.5, (-0.1, -0.7, 0.35), k.mat("ref_vat", (0.40, 0.37, 0.44), 0.55, 0.45), seg=32)
-	k.cyl("vat_liquid", 0.52, 0.04, (-0.1, -0.7, 0.58), glass, seg=32, bevel=0.0)
+	# Its top (0.615) clears the closed vat top (0.60), or the two flicker, and stays under the rim (0.64).
+	k.cyl("vat_liquid", 0.52, 0.04, (-0.1, -0.7, 0.595), glass, seg=32, bevel=0.0)
 	k.torus("vat_rim", 0.6, 0.04, (-0.1, -0.7, 0.6), dark)
 	paddle = k.empty("anim_paddle", (-0.1, -0.7, 0.66))  # spins around Z
 	k.cyl("paddle_shaft", 0.03, 0.5, (0, 0, 0.2), dark, seg=10, parent=paddle)
