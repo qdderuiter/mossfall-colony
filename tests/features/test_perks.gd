@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## Colonist perks and the dossier screen (#848).
+## Colonist perks and character select without a dossier (#848, #1001).
 
 const EXPECTED := {
 	"nova": {"ore_sense": 1.2, "long_sweep": 10.0},
@@ -12,7 +12,7 @@ const EXPECTED := {
 func run() -> bool:
 	await _test_perk_cards()
 	await _test_perk_effects()
-	await _test_dossier()
+	await _test_no_dossier()
 	return true
 
 
@@ -114,36 +114,31 @@ func _test_perk_effects() -> void:
 	GameSession.character_ids.clear()
 
 
-func _test_dossier() -> void:
+func _test_no_dossier() -> void:
 	var sel: Control = load("res://scenes/menu/character_select.tscn").instantiate()
 	add_child(sel)
 	await get_tree().process_frame
-	sel.open_dossier()
-	var dossier: ColonistDossier = sel.dossier
-	var first := dossier.shown
-	var seen := {}
-	for i in Characters.PRESETS.size():
-		dossier.step(1)
-		seen[dossier.title.text] = true
-	var looped := dossier.shown == first
-	dossier.step(-1)
-	var picked := dossier.shown
-	dossier.choose()
-	await get_tree().process_frame
-	var chose: bool = sel.selected == sel.cards[picked] and sel.dossier == null
-	sel.open_dossier()
-	await get_tree().process_frame
-	var escaped: Array[String] = []
-	for action: String in ["ui_up", "ui_down", "ui_down", "ui_focus_next", "ui_focus_next", "ui_up", "ui_focus_prev"]:
-		_act(action)
+	sel.cards[2].grab_focus()
+	var children := sel.get_child_count()
+	var key := InputEventKey.new()
+	key.keycode = KEY_I
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_Y
+	for event: InputEvent in [key, pad]:
+		event.pressed = true
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
 		await get_tree().process_frame
-		var focused := get_viewport().gui_get_focus_owner()
-		if focused == null or not sel.dossier.is_ancestor_of(focused):
-			escaped.append(action)
-	check(escaped.is_empty() and sel.selected == sel.cards[picked], "up, down and Tab keep focus inside the dossier (left it on %s)" % [escaped])
-	_act("ui_cancel")
-	await get_tree().process_frame
-	await get_tree().process_frame
-	check(seen.size() == 4 and looped and chose and sel.dossier == null,
-		"the dossier flips through all 4, Choose selects the shown one and Esc closes it")
+	check(sel.find_child("DossierButton", true, false) == null and sel.get_child_count() == children and sel.selected == sel.cards[2],
+		"character select has no dossier button, and I or gamepad Y opens nothing and keeps the selected colonist")
+	var stray: Array[String] = []
+	for card: CharacterCard in sel.cards:
+		card.grab_focus()
+		_act("ui_down")
+		if not sel.launch_button.has_focus():
+			stray.append("down from %s" % card.character.id)
+		_act("ui_up")
+		if not card.has_focus() or sel.selected != card:
+			stray.append("back up to %s" % card.character.id)
+	check(stray.is_empty(), "down from every card goes to Launch, and up returns to the selected card (strayed: %s)" % [stray])
 	sel.queue_free()
