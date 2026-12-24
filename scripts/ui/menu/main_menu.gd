@@ -37,6 +37,7 @@ var _telemetry_time := 0.0
 
 func _ready() -> void:
 	GameSettings.load_and_apply()
+	MenuMusic.start(get_tree())
 	GameSession.host_online = false  # only the Co-op and Multiplayer panels ask for these two, on the way into a run
 	GameSession.same_screen = false
 	GameSession.tutorial = false
