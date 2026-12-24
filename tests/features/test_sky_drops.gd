@@ -57,6 +57,7 @@ func _test_sky_drops() -> void:
 
 	# 3. Nothing is damaged, and a save keeps what is falling and what lies there.
 	_start_event(world, "supply_drop", 1)
+	_drop_salvage(world)  # a distress signal may share the day
 	var falling: Dictionary = world.sky_drops.drops.duplicate(true)
 	world.restore(JSON.parse_string(JSON.stringify(world.snapshot())))
 	var kept_falling := world.sky_drops.drops.size() == 1 and world.sky_drops.drops.keys() == falling.keys() \
@@ -99,7 +100,42 @@ func _test_sky_drop_rules() -> void:
 	check(world.placement_error("crate", cell) == SkyDrops.BLOCKED_HINT, "nothing can be built where a crate comes down")
 	check(float(SkyEvents.KINDS[SkyEvents.CRATE].hours) == float(Weather.EVENTS.supply_drop.hours),
 		"a crate goes when its event ends, as the warning says")
+	_check_distress_signal(world, pod)
 	await _leave(main)
+
+
+## #870: every 4th day, far off, on the map until 20:00, one fabricated part and a log, and nothing lost if missed.
+func _check_distress_signal(world: World, pod: Vector2i) -> void:
+	world.sky_drops.drops.clear()  # an earlier jump may have started a signal already
+	world.sky_drops.fallen.clear()
+	world._weather_active = []
+	var first := _begin_of("distress_signal")
+	var next := _begin_of("distress_signal", 1)
+	_start_event(world, "distress_signal")
+	_fall(world)
+	var cell := _cell_of_kind(world, SkyEvents.SALVAGE)
+	var away := Vector2(cell - pod).length()
+	check(next - first == 4 * 24.0 and cell != NO_CELL and away >= 40.0 and away <= 70.5
+		and is_equal_approx(fposmod(float(world.sky_drops.drops[cell].until), 24.0), 20.0),
+		"every 4th day a signal appears 40 to 70 cells from the pod until 20:00 (%.0f cells)" % away)
+	var gift := world.sky_drops.gift_at(cell)
+	check(gift.size() == 1 and gift[0] in ["circuit", "frame", "power_cell"] and SkyEvents.lore(world.gen.seed_value, cell) != "",
+		"reaching it gives one circuit, frame or power cell and a lore line (%s)" % [gift])
+	var bases := _base_records(world)
+	_set_hours(float(world.sky_drops.drops[cell].until) + 0.1)
+	GameClock.set_speed_index(1)
+	world.sky_drops.update(STEP)
+	var gone := not world.sky_drops.drops.has(cell) and _base_records(world) == bases
+	world._weather_active = []  # in play the event ended days ago
+	_start_event(world, "distress_signal", 1)
+	var again := _cell_of_kind(world, SkyEvents.SALVAGE) != NO_CELL
+	check(gone and again, "a missed signal costs nothing and the next one still comes (gone=%s again=%s)" % [gone, again])
+
+
+func _drop_salvage(world: World) -> void:
+	for cell: Vector2i in world.sky_drops.drops.keys():
+		if world.sky_drops.drops[cell].kind == SkyEvents.SALVAGE:
+			world.sky_drops.drops.erase(cell)
 
 
 ## The joined player sees the host's crate fall, lie there and go when it is opened.

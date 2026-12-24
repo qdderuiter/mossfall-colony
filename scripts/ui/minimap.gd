@@ -234,10 +234,11 @@ static func draw_site_marker(canvas: CanvasItem, pt: Vector2, opened: bool, r: f
 ## Marker of something that fell from the sky, for Minimap and WorldMap: a parachute crate or a four-pointed star,
 ## with a pulsing ring so it stands out from buildings and pins.
 static func draw_sky_marker(canvas: CanvasItem, pt: Vector2, kind: String, r: float) -> void:
-	var color := SKY_CRATE_COLOR if kind == SkyEvents.CRATE else SKY_STAR_COLOR
+	var is_crate := kind == SkyEvents.CRATE or kind == SkyEvents.SALVAGE
+	var color := SKY_CRATE_COLOR if is_crate else SKY_STAR_COLOR
 	var pulse := fposmod(Time.get_ticks_msec() / 1000.0 / SKY_PULSE_SECONDS, 1.0)
 	canvas.draw_arc(pt, r * (1.0 + pulse), 0.0, TAU, 20, Color(color, 1.0 - pulse), 1.5)
-	if kind == SkyEvents.CRATE:
+	if is_crate:
 		canvas.draw_circle(pt, r + 1.0, PLAYER_RING)
 		canvas.draw_arc(pt, r * 0.7, PI, TAU, 10, color, r * 0.5)
 		canvas.draw_rect(Rect2(pt + Vector2(-r * 0.4, r * 0.1), Vector2.ONE * r * 0.8), PLAYER_COLOR, true)
@@ -290,7 +291,7 @@ func _draw() -> void:
 			draw_site_marker(self, cell_to_local(cell), world.poi.is_opened(cell), 3.2)
 		for cell: Vector2i in world.sky_drops.drops:
 			var kind: String = world.sky_drops.drops[cell].kind
-			draw_sky_marker(self, cell_to_local(cell), kind, 5.0 if kind == SkyEvents.CRATE else 3.6)
+			draw_sky_marker(self, cell_to_local(cell), kind, 3.6 if kind == SkyEvents.SHARD else 5.0)
 	for pin: Dictionary in pins:
 		if not pin.has("cell"):
 			continue

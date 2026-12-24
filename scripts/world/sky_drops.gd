@@ -113,6 +113,8 @@ func _land(kind: String, cell: Vector2i) -> void:
 	landed.emit(kind, cell)
 	if kind == SkyEvents.CRATE:
 		announced.emit("Supply crate landed %s of the crash pod" % DepositList.bearing_text(world, cell))
+	elif kind == SkyEvents.SALVAGE:
+		announced.emit("Distress signal %s of the crash pod, until 20:00" % DepositList.bearing_text(world, cell))
 
 
 func _check(cell: Vector2i, drop: Dictionary) -> void:
@@ -153,3 +155,6 @@ func _tell_gone(kind: String, cell: Vector2i, opened: bool) -> void:
 	gone.emit(kind, cell, opened)
 	if kind == SkyEvents.CRATE:
 		announced.emit("Supply crate opened!" if opened else "The supply crate is gone")
+	elif kind == SkyEvents.SALVAGE:
+		announced.emit("Salvage recovered. A last log: " + SkyEvents.lore(world.gen.seed_value, cell) if opened \
+			else "The distress signal has gone quiet")
