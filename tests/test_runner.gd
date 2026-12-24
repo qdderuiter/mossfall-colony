@@ -3,9 +3,9 @@ extends "res://tests/test_base.gd"
 ##   godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
 ## `-- tier=core|features|art|all` picks a tier, `-- area=<name>[,<name>]` picks areas (plus smoke).
 ## `-- test=<name>[,<name>]` runs only those test functions, e.g. test=power_poles for _test_power_poles.
-## `-- shard=1/2` runs the first half of the selected areas (CI splits the features tier this way).
+## `-- shard=1/2` runs one of two equally long parts of the selected areas (CI splits core and features this way).
 ## Each area is tests/<tier>/test_<area>.gd.
-## Exits with code 0 when everything passes, 1 otherwise.
+## Exits with code 0 when everything passes, 1 otherwise. A run that touches the player's settings file fails.
 
 const MODEL_TESTS := preload("res://tests/art/test_models.gd")
 const AREAS := {
@@ -13,12 +13,28 @@ const AREAS := {
 	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "drone_restock", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "sit", "sleep", "daily_tasks", "letters", "event_dialog", "minimap", "recipe_book", "pinned_recipes", "output_icons", "shared_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals", "milestones", "building_paint", "dev_chat", "net_session", "lan_beacon", "mover_stream", "prediction", "building_stream", "world_events", "sky_drops", "section_stream", "requests", "four_players", "drill_deposit_label", "photo_mode", "place_stroke", "key_rebinding", "cables", "gamepad", "creative", "tips", "labels", "footprints", "pick_swing", "blueprint", "mining_feel", "intro", "poi", "remove_confirm", "palms", "roads", "rover", "depots", "trade", "tutorial"],
 	"art": ["sky", "models", "scenery", "drone_rotors", "validation"],
 }
+## Seconds each area takes in CI (median of 25 runs, 2026-12-23), to balance the shards. Refresh from the log
+## timestamps when one shard grows much slower than the rest.
+const AREA_SECONDS := {
+	"net_session": 192, "worldgen": 139, "requests": 103, "poi": 97, "coop": 86, "scenery": 82,
+	"script_errors": 80, "mover_stream": 70, "world_events": 66, "four_players": 65, "intro": 63,
+	"storage": 62, "palms": 50, "drone_restock": 48, "pause": 48, "power": 46, "hud": 45, "labels": 43,
+	"depots": 43, "drill": 40, "building_stream": 40, "build_menu": 40, "settlers": 37, "tutorial": 37,
+	"sit": 34, "prediction": 33, "place_stroke": 33, "sky_drops": 32, "sleep": 31, "roads": 30,
+	"blueprint": 30, "drones": 27, "section_stream": 25, "trade": 25, "save": 25, "letters": 23,
+	"minimap": 23, "first_minutes": 21, "forage": 21, "menus": 20, "mirror": 20, "smoke": 20,
+	"photo_mode": 18, "medals": 17, "creative": 17, "daily_tasks": 17, "audio": 17, "finds": 16,
+	"fauna": 14, "colony": 14, "gear": 14, "rain_fog": 13, "weather": 13, "sim": 13, "gamepad": 12,
+	"colony_identity": 12, "goals": 12, "pinned_recipes": 12, "building": 11,
+}
+const DEFAULT_AREA_SECONDS := 6  # for new areas and the unlisted short ones, which take 0-8 s
 const SMOKE := "smoke"  # runs with every tier and area selection
 const VALID_TIERS := ["all", "core", "features", "art"]
 
 var _script_errors := ScriptErrorLog.new()
 var _shard := 1
 var _shard_count := 1
+var _watched_settings := GameSettings.PATH  # the player's file; the settings selftest watches a stand-in
 
 
 ## Collects engine script errors: one aborts its function without touching `failures`.
@@ -73,6 +89,10 @@ func _ready() -> void:
 	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
 	_clear_test_saves()
 	_clear_test_settings()
+	if SETTINGS_SELFTEST_ARG in OS.get_cmdline_user_args():
+		_watched_settings = SELFTEST_SETTINGS_PATH
+		DirAccess.remove_absolute(_watched_settings)
+	var settings_before := _settings_state()
 
 	# An aborted function hands its caller null instead of true.
 	var completed: Variant = null
@@ -84,12 +104,19 @@ func _ready() -> void:
 		check(false, "the run stopped before the last test")
 	for error in _script_errors.found:
 		check(false, "script error at %s" % error)
+	if _settings_state() != settings_before:
+		check(false, "the run changed %s" % _watched_settings)
 
 	_clear_test_saves()
 	_clear_test_settings()
 
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
 	get_tree().quit(1 if failures else 0)
+
+
+## Hash ("" when absent) and write time, because a rewrite of identical bytes still counts as touching the file.
+func _settings_state() -> Array:
+	return [FileAccess.get_sha256(_watched_settings), FileAccess.get_modified_time(_watched_settings)]
 
 
 ## Reads "1/2" into the shard fields; false when it is not a valid shard.
@@ -164,6 +191,9 @@ func _run_areas(tier: String, wanted: Array[String]) -> bool:
 		await get_tree().process_frame  # abort after an await, like a real test would
 		var empty: Array[int] = []
 		print(empty[0])
+	if SETTINGS_SELFTEST_ARG in OS.get_cmdline_user_args():
+		FileAccess.open(_watched_settings, FileAccess.WRITE).store_string("changed")
+		return true
 	print("Running test tier: %s" % tier)
 
 	# The total is the length of the selected list, so `[n/total]` counts 1..total with no gaps.
@@ -185,14 +215,28 @@ func _selected_areas(tier: String, wanted: Array[String]) -> Array[String]:
 	return paths
 
 
-## This shard's part of `paths`: consecutive areas, so every area lands in exactly one shard. Smoke runs in all of them.
+## This shard's part of `paths`, in their given order. Every area lands in exactly one shard; smoke runs in all.
+## The longest areas are placed first, each on the shard with the least time so far.
 func _shard_areas(paths: Array[String]) -> Array[String]:
-	var smoke := paths.filter(func(path: String) -> bool: return _area_name(path) == SMOKE)
-	var others := paths.filter(func(path: String) -> bool: return _area_name(path) != SMOKE)
-	var per_shard := others.size() / float(_shard_count)
+	var longest_first := paths.filter(func(path: String) -> bool: return _area_name(path) != SMOKE)
+	longest_first.sort_custom(func(a: String, b: String) -> bool:
+		# Equal times fall back to the path, so that every shard computes the same split.
+		return a < b if _area_seconds(a) == _area_seconds(b) else _area_seconds(a) > _area_seconds(b))
+	var totals: Array[int] = []
+	totals.resize(_shard_count)
+	var mine := {}
+	for path: String in longest_first:
+		var lightest := totals.find(totals.min())
+		totals[lightest] += _area_seconds(path)
+		if lightest == _shard - 1:
+			mine[path] = true
 	var part: Array[String] = []
-	part.assign(smoke + others.slice(roundi(per_shard * (_shard - 1)), roundi(per_shard * _shard)))
+	part.assign(paths.filter(func(path: String) -> bool: return mine.has(path) or _area_name(path) == SMOKE))
 	return part
+
+
+func _area_seconds(path: String) -> int:
+	return AREA_SECONDS.get(_area_name(path), DEFAULT_AREA_SECONDS)
 
 
 ## The name the log shows for an area, e.g. "gear" for res://tests/features/test_gear.gd.
