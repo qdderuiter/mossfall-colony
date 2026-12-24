@@ -83,6 +83,7 @@ func beat() -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if id == HOST_ID:
 		_host_heard_ms = Time.get_ticks_msec()
+		_session.host_heard()
 	elif _session.is_remote_player(id):
 		_heard[id] = Time.get_ticks_msec()
 

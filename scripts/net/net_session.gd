@@ -52,6 +52,7 @@ var _checked := {}  # host: peer id -> its install id, between a good `hello` an
 var _hosting := false
 var _loading_run := false  # client: main.gd is building the host's colony
 var _serviced_ms := 0  # client: when the connection was last answered during that load
+var _goodbye_at_risk := false  # client: from the start of a load until the host's first heartbeat in the run
 
 
 ## The game's one session node, made on first use.
@@ -78,7 +79,7 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connection_failed.connect(func() -> void: _end("No answer from %s" % _address))
-	multiplayer.server_disconnected.connect(_end.bind(LOST))
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 
 ## Closing the window skips the pause menu, so a host saves here.
@@ -146,6 +147,7 @@ func close() -> void:
 	if was_hosting:
 		_say_goodbye()
 	seat = 0
+	_goodbye_at_risk = false
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_transport = null
@@ -164,6 +166,11 @@ func is_remote_player(id: int) -> bool:
 ## Client: the host is closing its game.
 func host_ended() -> void:
 	_end(HOST_ENDED)
+
+
+## Client: the host's heartbeat came through, so whatever waited out the load has been read.
+func host_heard() -> void:
+	_goodbye_at_risk = false
 
 
 ## Client: the host has gone quiet for too long.
@@ -274,6 +281,7 @@ func load_run(packed: PackedByteArray, raw_size: int) -> void:
 		return
 	seat = int(save.get("seat", 0))
 	loading.emit()
+	_goodbye_at_risk = true
 	await _load(save)
 	# Cut off while loading: `closed` has said so, or says so at the tree's next poll (see _answer_while_loading).
 	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer \
@@ -308,6 +316,13 @@ func _on_peer_disconnected(id: int) -> void:
 	var index := coop.remote_index(id)
 	if index != 0:
 		coop.leave(index, true)
+
+
+## The other side hung up; a host that only went quiet is `presence`'s to notice. A loading client answers the network
+## without reading it, and a closing ENet peer drops what is unread, the goodbye among it (#842). Nothing but a closing
+## host hangs up on a client between its load and the first heartbeat, so it reads as that.
+func _on_server_disconnected() -> void:
+	_end(HOST_ENDED if _goodbye_at_risk else LOST)
 
 
 func _refuse(id: int, reason: String) -> void:
