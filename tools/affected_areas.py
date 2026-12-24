@@ -20,7 +20,7 @@ JOB_BUDGET_SECONDS = 900
 
 # Only files whose effect stays within a few areas belong here. A file without an entry runs everything, so shared
 # code (main.gd, world.gd, hud.gd, project.godot, the test base and runner, the workflow) must stay out.
-# List every area that reaches the file, also through a property such as hud.minimap.
+# List every area that reaches the file, also through a property such as hud.minimap or a command in tests/net_client.gd.
 AREAS_BY_PATH = {
     "scripts/audio/footsteps.gd": "audio building pause",
     "scripts/audio/hit_sound.gd": "audio mining_feel",
@@ -34,18 +34,18 @@ AREAS_BY_PATH = {
     "scripts/ui/event_dialog.gd": "event_dialog hud pause sleep",
     "scripts/ui/fishing_hud.gd": "fishing",
     "scripts/ui/help_panel.gd": "fishing hud labels settlers",
-    "scripts/ui/mailbox_dialog.gd": "letters",
-    "scripts/ui/minimap.gd": "build_menu geothermal hud medals minimap poi sky_drops storage",
-    "scripts/ui/name_dialog.gd": "labels",
+    "scripts/ui/mailbox_dialog.gd": "letters requests",
+    "scripts/ui/minimap.gd": "build_menu gear geothermal hud medals minimap poi sky_drops storage",
+    "scripts/ui/name_dialog.gd": "labels requests",
     "scripts/ui/pinned_recipes_panel.gd": "hud pinned_recipes",
     "scripts/ui/recipe_book.gd": "hud labels pinned_recipes recipe_book",
     "scripts/ui/remove_dialog.gd": "remove_confirm",
     "scripts/ui/scanner_hud.gd": "scanner",
     "scripts/ui/settler_bubbles.gd": "barks menus wishes",
     "scripts/ui/sleep_fade.gd": "sleep",
-    "scripts/ui/stats_panel.gd": "labels stats",
+    "scripts/ui/stats_panel.gd": "labels section_stream stats",
     "scripts/ui/trade_dialog.gd": "trade",
-    "scripts/ui/work_panel.gd": "menus settlers",
+    "scripts/ui/work_panel.gd": "menus requests settlers",
     "scripts/ui/world_map.gd": "dev_chat gamepad hud labels minimap pause photo_mode storage",
     "scripts/world/colony_banner.gd": "colony_identity pause",
     "scripts/world/drone_range_view.gd": "drone_restock drones lod_switch",
