@@ -17,6 +17,7 @@ const SETTLER := {"name": TEXT, "suit": TEXT, "accent": TEXT}
 const SAVE := {
 	"world": {
 		"seed": NUMBER,
+		"gen_version?": NUMBER,
 		"rules?": {},
 		"buildings?": [{"id": TEXT, "cell": CELL, "rot": NUMBER, "storage?": [SLOT],
 			"drawn?": [{"cell": CELL, "item": TEXT, "count": NUMBER}], "partner?": [NUMBER]}],
