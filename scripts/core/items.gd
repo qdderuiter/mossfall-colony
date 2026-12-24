@@ -100,8 +100,8 @@ const CHOP_SECONDS := 1.5  # one chop, in game time, with the starting pick
 ## and leaves a sapling now and then (see Forestry).
 const DEPOSITS := {
 	# Red plains
-	"rock": {"item": "regolith", "hits": 4, "hit_time": 0.45, "color": Color(0.62, 0.36, 0.28)},
-	"iron": {"item": "iron_ore", "hits": 5, "hit_time": 0.8, "color": Color(0.40, 0.30, 0.30)},
+	"rock": {"item": "regolith", "hits": 4, "hit_time": 0.65, "color": Color(0.62, 0.36, 0.28)},
+	"iron": {"item": "iron_ore", "hits": 5, "hit_time": 1.1, "color": Color(0.40, 0.30, 0.30)},
 	"copper": {"item": "copper_ore", "hits": 5, "hit_time": 0.8, "color": Color(0.25, 0.60, 0.45)},
 	"titanium": {"item": "titanium_ore", "hits": 6, "hit_time": 1.1, "color": Color(0.30, 0.29, 0.36)},
 	# Jungle

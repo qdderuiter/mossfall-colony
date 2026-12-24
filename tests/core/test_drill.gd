@@ -51,11 +51,11 @@ func _test_drill() -> void:
 	check(loaded.is_full() and loaded.emission_scale(Drill.BEACON_MAT) == 1.0 and loaded.status_text() == "Output full", "a drill saved full is lit after loading")
 	drill = loaded
 	check(drill.take_item(item, 5) == 5 and drill.emission_scale(Drill.BEACON_MAT) == 0.0 and drill.status_text() == "" and drill.spin_speed(bit) > 0.0, "collecting darkens the beacon, clears the tag and restarts the bit")
-	# Production: one item per 2.5 game seconds at full power.
+	# Production: one item per 4 game seconds at full power.
 	var n := drill.storage.count(item)
-	for i in 25:
-		drill._tick(0.1)
-	check(drill.storage.count(item) == n + 1, "full power still makes one item per 2.5 s")
+	for i in 8:
+		drill._tick(0.5)
+	check(drill.storage.count(item) == n + 1, "full power still makes one item per 4 s")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -150,7 +150,7 @@ func _test_purity_and_tiers() -> void:
 		"Mk3 upgrades in place, keeps the ore and uses the parts")
 	check(drill.power_use() == 6.0 and _made_in(drill, 8, Drill.INTERVAL) == 16, "Mk3 makes twice as much and draws 6 power")
 	check(drill.prev_interact(player) == "" and not drill.use_hint(player).contains("Q:"), "Mk3 is the last tier")
-	check(drill.build_cost() == {"regolith": 10, "iron_plate": 4, "circuit": 6, "frame": 3, "power_cell": 1}, "removal returns every part (%s)" % drill.build_cost())
+	check(drill.build_cost() == {"regolith": 15, "iron_plate": 6, "circuit": 6, "frame": 3, "power_cell": 1}, "removal returns every part (%s)" % drill.build_cost())
 
 	world.note_item("aluminium")
 	var at := Vector2i(-1, -1)

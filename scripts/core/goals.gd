@@ -26,7 +26,7 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
-		"hint": "Press {build}, Gather, Drill (10 rock, 4 iron plate). Place it on an iron deposit.",
+		"hint": "Press {build}, Gather, Drill (15 rock, 6 iron plate). Place it on an iron deposit.",
 		"check": {"kind": "build", "id": "drill"}},
 	{"id": "build_hub", "chapter": 2, "title": "Build a drone hub",
 		"hint": "Press {build}, Base, Drone hub. Its drones haul between buildings in range.",
@@ -43,7 +43,7 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "event", "name": "harvest"}},
 
 	{"id": "build_solar", "chapter": 3, "title": "Build 2 solar panels", "count": 2,
-		"hint": "Press {build}, Power, Solar panel (4 rock, 6 iron plate). Sunny zones ({toggle_zones}) give a bonus.",
+		"hint": "Press {build}, Power, Solar panel (6 rock, 9 iron plate). Sunny zones ({toggle_zones}) give a bonus.",
 		"check": {"kind": "build", "id": "solar"}},
 	{"id": "build_battery", "chapter": 3, "title": "Build a crystal battery",
 		"hint": "Press {build}, Power, Crystal battery. It needs 4 crystal: orange gem rocks out in the golden highlands.",
