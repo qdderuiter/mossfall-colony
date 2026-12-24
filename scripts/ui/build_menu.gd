@@ -22,8 +22,8 @@ const RADIUS := 14.0
 const SLOT_RADIUS := 9
 const CARD_W := 400.0
 const CARD_GAP := float(UiSpace.S + UiSpace.TIGHT)  # bar to card
-const CARD_PAD := Vector2(UiSpace.M, UiSpace.S + UiSpace.TIGHT)
-const ROW_GAP := float(UiSpace.S)  # between the card's rows
+const CARD_PAD := Vector2(UiSpace.L, UiSpace.L)
+const ROW_GAP := float(UiSpace.M)  # between the card's rows
 const POINTER := 8.0  # half width and height of the card's pointer
 const NAME_H := 24.0
 const COST_H := 26.0  # a cost icon, and the height of its row
@@ -605,7 +605,7 @@ func hint_rows(width: float) -> Array[Array]:
 	var rows: Array[Array] = []
 	var x := INF
 	for hint in hints():
-		var key_w := font.get_string_size(hint.key, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL).x + 2.0 * UiSpace.TIGHT + 4.0
+		var key_w := font.get_string_size(hint.key, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL).x + 2.0 * UiSpace.S
 		var verb_w := font.get_string_size(hint.verb, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT).x
 		var w := key_w + UiSpace.TIGHT + verb_w
 		if x + w > width:
@@ -761,7 +761,7 @@ func _draw_facts(card: Dictionary, corner: Vector2) -> void:
 		draw_string(font, Vector2(x, line_y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TEXT, color)
 		x -= BOLT_SIZE
 		var bolt := PackedVector2Array(BOLT)
-		draw_colored_polygon(Transform2D(0.0, Vector2.ONE * BOLT_SIZE / 24.0, 0.0, Vector2(x, corner.y + UiSpace.TIGHT + 2.0)) * bolt, color)
+		draw_colored_polygon(Transform2D(0.0, Vector2.ONE * BOLT_SIZE / 24.0, 0.0, Vector2(x, corner.y + UiSpace.TIGHT)) * bolt, color)
 		x -= UiSpace.S
 	var cells: Vector2i = card.cells
 	if cells == Vector2i.ZERO:

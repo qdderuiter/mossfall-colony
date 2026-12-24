@@ -396,6 +396,7 @@ func _test_building_keys(main: Node, field: Vector2i) -> void:
 	var placed := await _soon(func() -> bool: return _crate_at(world, by_key) != null)
 	await _ask("do click" + _on(by_click))
 	var clicked := await _soon(func() -> bool: return _crate_at(world, by_click) != null)
+	await _tap("p1_cancel")  # back to the build bar
 	await _tap("p1_cancel")
 	var closed: bool = (await _ask("screen")).get("placing", "?") == ""
 	var paid := guest.inventory.count("regolith") == 0
@@ -447,6 +448,7 @@ func _test_other_keys(main: Node, field: Vector2i) -> void:
 	var row := here + Vector2i(3, 2)
 	await _ask("do stroke" + _on(row))
 	await expect.call("place a row", func() -> bool: return _crate_at(world, row) != null and _crate_at(world, row + Vector2i.DOWN) != null)
+	await _tap("p1_cancel")  # back to the build bar
 	await _tap("p1_cancel")
 	await _tap("p1_undo")
 	await expect.call("undo a row", func() -> bool: return _crate_at(world, row) == null and _crate_at(world, row + Vector2i.DOWN) == null)
@@ -632,6 +634,7 @@ func _test_stroke_runs_out(main: Node, field: Vector2i) -> void:
 	var said := _shortages((await _ask("sections")).get("told", [])) - before
 	check(_crate_at(world, start) != null and said == 1,
 		"a stroke that runs out of materials says so once on the client, as on the host (said %d times)" % said)
+	await _tap("p1_cancel")  # back to the build bar
 	await _tap("p1_cancel")
 
 
