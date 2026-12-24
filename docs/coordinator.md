@@ -31,8 +31,9 @@ Keep **at most 4 open PRs**, not counting the bot's `chore/changelog` and draft 
 - Let events wake you: watch the PRs you are merging and wait for delegate notifications. Keep one 30-minute queue check as a backup, not a short polling loop.
 - Use Haiku 5.5 only for summaries, file searches and log reading. For a second opinion on a shared contract, ask Opus 5.6 at medium.
 - Check both rolling and weekly limits before starting a ticket.
-- Hand off at a clean checkpoint around 180k–250k context. Record issue, branch, SHA, routing, passing commands, remaining checks, next step and gotchas in `docs/handoffs/<issue>-<slug>.md`, resume from that file and the ticket in a fresh session, and remove the handoff after merge.
-- A coordinator thread covers many tickets, so it hands off through one file, `docs/handoffs/coordinator.md`: open PRs, active delegates with thread ids, paused tickets, owner decisions and the next step. Overwrite it at each handoff instead of adding files, and remove it when the queue is empty.
+- **Handoff is automatic for Claude threads in T3 Code.** At about 180k context, a hook on the owner's PC tells the thread to write a handoff file in `~/.claude/handoffs/`, continue in a fresh thread and settle itself. Follow the hook's steps. Don't commit handoff files; the next thread deletes the file after reading it. Delegates don't hand off.
+- Threads the hook doesn't cover (Codex, Gemini) hand off by hand at a clean checkpoint around 180k–250k, with the same kind of file in the same folder.
+- A ticket's handoff records issue, branch, SHA, routing, passing commands, remaining checks, next step and gotchas. A coordinator's also lists open PRs, watched PRs, paused tickets and owner decisions. Wait for active delegates to finish first, because they report only to the thread that started them.
 
 ## Review dispatch
 
