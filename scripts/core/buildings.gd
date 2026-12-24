@@ -502,7 +502,7 @@ const DEFS := {
 	},
 	# Not a Building: a set of cells (see Roads).
 	"road": {
-		"category": "power",
+		"category": "make",
 		"name": "Road",
 		"cost": {"regolith": 1},
 		"drag": true,
@@ -510,7 +510,7 @@ const DEFS := {
 		"info": "Walk 30% faster. Settlers prefer it. Hold to lay a row.",
 	},
 	"depot": {
-		"category": "power",  # beside the road it needs
+		"category": "make",
 		"reveal": "circuit",
 		"name": "Depot",
 		"cost": {"regolith": 20, "iron_plate": 10, "circuit": 1},

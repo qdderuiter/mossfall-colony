@@ -224,7 +224,7 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().process_frame
 	menu.focus = menu.card_ids().find("crate")
 	check(GameClock.speed() == speed_before and GameClock.elapsed > elapsed, "game time keeps running while the panel is open")
-	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome,garden_plot", "the make group lists the machines in progression order")
+	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome,garden_plot,road,depot", "the make group lists the machines in progression order, then the road and depot")
 	world.seen_items.erase("glass")
 	check(menu.is_locked("refinery") and menu._pick("refinery") == "", "a locked building can't be picked from the panel")
 	world.note_item("glass")
