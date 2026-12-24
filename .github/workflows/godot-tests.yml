@@ -2,7 +2,7 @@ name: Godot 4.8 tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, test/976-base]
   push:
     branches: [main]
   workflow_dispatch:
