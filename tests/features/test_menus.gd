@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 const LOOPBACK := "127.0.0.1"
 const UNUSED_PORT := 9  # nobody answers there
+const TIP_OFF_CENTRE_PX := 4.0  # half a space: the longest line of a tip may end in the space it wraps at
 
 
 
@@ -10,6 +11,7 @@ func run() -> bool:
 	await _test_menus()
 	await _test_loading_screen()
 	await _test_brand()
+	await _test_loading_tip()
 	await _test_frame_rate_limits()
 	return true
 
@@ -782,6 +784,61 @@ func _test_brand() -> void:
 		and preset.get_value("preset.0.options", "application/product_name") == "Mossfall Colony",
 		"the window and the Windows .exe are named Mossfall Colony")
 	layer.queue_free()
+
+
+## The tip on the loading screen stands in the middle like the logo above it, whether it fills one line or two.
+func _test_loading_tip() -> void:
+	print("Loading tip")
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(centre)
+	var tips := Tips.unlocked({})  # the tips a loading screen can show: no colony is loaded yet
+	var short_off := INF
+	var worst_off := 0.0
+	var rewrapped := 0
+	var wrapped := 0
+	for tip in tips:
+		var row := TipViews.row(tip, Tips.LOADING_PREFIX, true)
+		var full_width := TipViews.row(tip, Tips.LOADING_PREFIX)
+		centre.add_child(row)
+		centre.add_child(full_width)
+		await _frames()
+		var lines := (row.get_child(1) as Label).get_line_count()
+		wrapped += int(lines > 1)
+		rewrapped += int(lines != (full_width.get_child(1) as Label).get_line_count())
+		var off := absf(_tip_off_centre(row))
+		worst_off = maxf(worst_off, off)
+		if tip.id == Tips.SAVE_TIP:
+			short_off = off
+		row.free()
+		full_width.free()
+	check(short_off <= TIP_OFF_CENTRE_PX, "the short tip about quick saves stands in the middle of the loading screen (%.1f px off)" % short_off)
+	check(worst_off <= TIP_OFF_CENTRE_PX and wrapped > 0 and rewrapped == 0,
+		"so does every other loading tip, and the %d of %d that need two lines still wrap as before (at most %.1f px off, %d wrap differently)" % [
+			wrapped, tips.size(), worst_off, rewrapped])
+	centre.queue_free()
+	var layer := Transition.cover(true)
+	add_child(layer)
+	await _frames()
+	var shown := layer.find_children("*", "CenterContainer", true, false)[0].get_child(0) as HBoxContainer
+	var logo := layer.find_children("*", "GameLogo", true, false)[0] as GameLogo
+	var under_logo := absf(_tip_off_centre(shown) - _off_centre(logo.get_global_rect().get_center().x))
+	check(under_logo <= TIP_OFF_CENTRE_PX, "the loading screen shows its tip that way, under the middle of the logo (%.1f px off)" % under_logo)
+	layer.queue_free()
+
+
+## Px the drawn part of a tip row, its picture and the ink of its text, stands right of the middle of the screen.
+func _tip_off_centre(row: HBoxContainer) -> float:
+	var label := row.get_child(1) as Label
+	var ink_end := 0.0  # right edge of the longest line, in the label
+	for i in label.text.length():
+		ink_end = maxf(ink_end, label.get_character_bounds(i).end.x)
+	var left := (row.get_child(0) as Control).get_global_rect().position.x
+	return _off_centre((left + label.get_global_rect().position.x + ink_end) / 2.0)
+
+
+func _off_centre(x: float) -> float:
+	return x - get_viewport().get_visible_rect().get_center().x
 
 
 ## #729: off-screen machines get no status tag, and a big screen renders the 3D view smaller.

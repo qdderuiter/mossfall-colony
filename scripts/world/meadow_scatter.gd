@@ -223,8 +223,11 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null, fr
 	_flush_render()
 	if frames != null:
 		await frames.process_frame
-	if yard != null:
-		yard.rebuild_dirty()  # the mask must exist before edge cover reads it
+	if yard != null:  # the mask must exist before edge cover reads it
+		if frames != null:
+			await yard.rebuild_dirty_over(frames)
+		else:
+			yard.rebuild_dirty()
 	for edge: Dictionary in await _scatter_all(chunks, _scatter_edge, frames):
 		_store_edge(edge)
 	_flush_render()

@@ -37,6 +37,9 @@ func hold(run: Node3D) -> void:
 	GameSession.typing = true  # Every key of the game ignores this, Esc included.
 	(run.get_node("Ambience") as Ambience).snap_to_gains({})
 	(run.get_node("Music") as Music).fade_in()
+	# The run is first seen through this shot, which opens closer than the game camera. Its models get ready for
+	# that picture now, behind the loading screen: the first frame of the shot used to stall on it.
+	run.call(&"settle_views", 1.0 / (get_parent() as AftermathShot).view_share)
 	roll(false)
 
 

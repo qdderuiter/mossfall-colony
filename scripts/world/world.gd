@@ -148,9 +148,12 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 		terrain_view.setup(gen)
 
 	_variant_rank.clear()
+	# read here, once each: a sheet comes back from the graphics card, and fetching it per type cost 0.3 s
+	var tree_pixels := TREE_SHEET.get_image()
+	var deposit_pixels := DEPOSIT_SHEET.get_image()
 	for type in Items.DEPOSITS:
 		var tree := Items.is_tree(type)
-		_variant_rank[type] = _rank_variants(TREE_SHEET if tree else DEPOSIT_SHEET, \
+		_variant_rank[type] = _rank_variants(tree_pixels if tree else deposit_pixels, \
 			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
 
 	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
@@ -159,10 +162,21 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	for c in gen.deposits:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
-	# one at a time, so a loading screen gets a frame between them (and after the tile layers above)
+	if frames == null:
+		_place_wildlife()
+		return
+	await frames.process_frame  # the tile layers above get their frame first
+	# on a worker thread, so the loading screen keeps its frames: the five steps took 0.7 s of the main thread
+	var task := WorkerThreadPool.add_task(_place_wildlife, true)
+	while not WorkerThreadPool.is_task_completed(task):
+		await frames.process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+
+
+## Decides where the wild plants, finds, sites and animals of the map are. Each step reads the whole map and none
+## touches the scene tree, so `build` may run this on a worker thread.
+func _place_wildlife() -> void:
 	for part: Callable in [forage.setup, finds.setup, poi.setup, forestry.setup, fauna.setup]:
-		if frames != null:
-			await frames.process_frame
 		part.call(self)
 
 
@@ -1072,9 +1086,8 @@ func _variant_for(type: String, c: Vector2i, size: int) -> int:
 	return rank[posmod(hash(c), 2)]
 
 
-## Sheet rows of one column ordered by painted area, smallest first.
-func _rank_variants(tex: Texture2D, cell: Vector2i, col: int) -> Array:
-	var img := tex.get_image()
+## Rows of one column of a sheet (`img` holds its pixels) ordered by painted area, smallest first.
+func _rank_variants(img: Image, cell: Vector2i, col: int) -> Array:
 	var areas := []
 	for row in Items.VARIANTS:
 		var used := img.get_region(Rect2i(col * cell.x, row * cell.y, cell.x, cell.y)).get_used_rect()

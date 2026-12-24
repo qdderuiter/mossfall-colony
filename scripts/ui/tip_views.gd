@@ -5,13 +5,16 @@ const ICON_PX := 40.0
 const TEXT_WIDTH := 520.0
 const LIST_HEIGHT := 440.0  # fits the page under the title and above BACK on the 900 px tall UI
 const TEXT_FONT := 17
+const TEXT_SPACING := 2  # extra px between two letters
 const ROW_GAP := UiSpace.M
 const SCROLLBAR_ROOM := UiSpace.M  # keeps the scrollbar off the replay buttons
 const REPLAY_SIZE := Vector2(90, 34)
 const REPLAY_NAME := "Replay"
 
 
-static func row(tip: Dictionary, prefix := "") -> HBoxContainer:
+## One tip: its picture and its text. A `snug` row is as wide as its longest line of text, so centring the row
+## centres what the player reads; rows in a list keep `TEXT_WIDTH`, so their buttons line up.
+static func row(tip: Dictionary, prefix := "", snug := false) -> HBoxContainer:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", ROW_GAP)
 	var icon := TextureRect.new()
@@ -21,12 +24,21 @@ static func row(tip: Dictionary, prefix := "") -> HBoxContainer:
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(icon)
-	var label := MenuTheme.label(prefix + Tips.text_of(tip), TEXT_FONT, MenuTheme.TEXT, 2)
-	label.custom_minimum_size.x = TEXT_WIDTH
+	var label := MenuTheme.label(prefix + Tips.text_of(tip), TEXT_FONT, MenuTheme.TEXT, TEXT_SPACING)
+	label.custom_minimum_size.x = _longest_line(label.text) if snug else TEXT_WIDTH
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(label)
 	return box
+
+
+## Px the longest line of `text` takes once it is wrapped at `TEXT_WIDTH`. The label wraps the same way at this
+## width, because no line needs more.
+static func _longest_line(text: String) -> float:
+	var lines := TextParagraph.new()
+	lines.width = TEXT_WIDTH
+	lines.add_string(text, MenuTheme.font(TEXT_SPACING), TEXT_FONT)
+	return ceilf(lines.get_size().x)
 
 
 ## A scrolling list of `tips`, each with a button that calls `replay` with its tip.

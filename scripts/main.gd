@@ -47,6 +47,7 @@ var tutorial: Tutorial  # set in the tutorial level only, which is never saved
 var playtime := 0.0  # real seconds this run has been played unpaused, over all its sessions
 var seat := 0  # joined online: the slot of this screen's own colonist; 0 = the host or local play
 var _loading: LoadingPlanet  # set behind a loading screen: _ready then lets frames through between its slow steps
+var _slice_end := 0  # FrameBudget.loading_slice_end() of the loading-screen frame the build steps fill now
 
 
 func _process(delta: float) -> void:
@@ -131,9 +132,11 @@ func _ready() -> void:
 	cable_view = CableView.new()
 	add_child(cable_view)
 	cable_view.setup(world, world.terrain_view)
+	await _breathe()
 	meadow = MeadowScatter.new()
 	add_child(meadow)
 	await meadow.setup(world, world.terrain_view, views.yard, get_tree() if _loading != null else null)
+	await _breathe()
 	shore_scatter = ShoreScatter.new()
 	add_child(shore_scatter)
 	shore_scatter.setup(world, world.terrain_view)
@@ -144,6 +147,7 @@ func _ready() -> void:
 	forage_view = ForageView.new()
 	add_child(forage_view)
 	forage_view.setup(world, world.terrain_view)
+	await _breathe()
 	finds_view = FindsView.new()
 	add_child(finds_view)
 	finds_view.setup(world, world.terrain_view)
@@ -159,6 +163,7 @@ func _ready() -> void:
 	fauna_view = FaunaView.new()
 	add_child(fauna_view)
 	fauna_view.setup(world, world.terrain_view)
+	await _breathe()
 	milestone_decor = MilestoneDecor.new()
 	add_child(milestone_decor)
 	milestone_decor.setup(world, world.terrain_view, meadow)
@@ -171,6 +176,7 @@ func _ready() -> void:
 	vein_sparkle.setup(world, views.props)
 	seat = int(save.get("seat", 0))
 	var own := _spawn_players(save)  # the camera, HUD and sound of this screen follow them
+	await _breathe()
 	stats = Stats.new()
 	stats.name = "Stats"
 	add_child(stats)
@@ -213,6 +219,7 @@ func _ready() -> void:
 	settler_bubbles.name = "SettlerBubbles"
 	add_child(settler_bubbles)
 	settler_bubbles.setup(world, camera, status_lamps)
+	await _breathe()
 	world.colony.wishes.granted.connect(_on_wish_granted)
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
@@ -220,6 +227,7 @@ func _ready() -> void:
 	weather_fx.terrain = world.terrain_view
 	weather_fx.world = world
 	add_child(weather_fx)
+	await _breathe()
 	own.travel.arrived.connect(camera.snap_to_target)
 	var beacon_fade := BeaconFade.new()  # one player only: the one the camera follows
 	beacon_fade.name = "BeaconFade"
@@ -231,9 +239,11 @@ func _ready() -> void:
 	ambience.player = own
 	ambience.camera = camera
 	add_child(ambience)
+	await _breathe()
 	var music := Music.new()
 	music.name = "Music"
 	add_child(music)
+	await _breathe()
 	pause_menu = PauseMenu.new()
 	pause_menu.main = self
 	add_child(pause_menu)
@@ -263,15 +273,19 @@ func _ready() -> void:
 	photo_mode.name = "PhotoMode"
 	photo_mode.main = self
 	add_child(photo_mode)
+	await _breathe()  # the last frame handed out: after the run is switched on below, one more would let it play unseen
 	GameClock.day_started.connect(_on_day_started)
 	if GameSession.host_online and tutorial == null:
 		GameSession.host_online = false  # loading another save ends the session and does not open a new one
 		_open_to_network.call_deferred()  # the session node can't join the root while the scene is being set up
 	print("World seed: ", s)
+	var with_intro := intro_wanted and save.is_empty() and GameSettings.play_intro
 	if _loading != null:
 		process_mode = Node.PROCESS_MODE_INHERIT
 		GameClock.set_speed_index(1)
-	if intro_wanted and save.is_empty() and GameSettings.play_intro:
+		if not with_intro:  # the intro does this itself, for the closer view its last shot opens with
+			settle_views()
+	if with_intro:
 		add_child(IntroPlayback.new(self))
 	if tutorial != null:
 		tutorial.begin(own)
@@ -295,7 +309,26 @@ func _run_off_main(work: Callable, loaded: float) -> void:
 func _show_loaded(share: float) -> void:
 	if _loading != null:
 		_loading.progress = share
-		await get_tree().process_frame
+		await _next_frame()
+
+
+## Hands the loading screen a frame once the build steps since the last one have used up their share of it.
+func _breathe() -> void:
+	if _loading != null and FrameBudget.passed(_slice_end):
+		await _next_frame()
+
+
+func _next_frame() -> void:
+	await get_tree().process_frame
+	_slice_end = FrameBudget.loading_slice_end()
+
+
+## Does now what the first frame of the run would otherwise do in view of the player: moves every rock, tree and
+## machine to the detail tier the first picture asks for, which loads the far models, and lays the glimmer on the
+## veins. `closer` is how many times nearer than the game camera that picture is taken.
+func settle_views(closer := 1.0) -> void:
+	views.set_view(Space.px_per_metre(camera) * closer, LodRule.view_forward(camera))
+	vein_sparkle.lay_out()
 
 
 ## Lets another player join this run, and says on screen whether that worked. Tests pass a free port on loopback.

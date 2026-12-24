@@ -1,8 +1,10 @@
 class_name FrameBudget
 ## Time per frame for visual rebuilds that may trail the world by a few frames (meadow chunks, the yard's trails). The
 ## systems share it, so together they add at most BUDGET_USEC to a frame (#616: placing a machine hitched the game).
+## A run that is built behind the loading screen has no game to keep smooth and takes LOADING_SLICE_USEC a frame.
 
 const BUDGET_USEC := 3000  # 3 ms of a 16.7 ms frame: with a placement (about 3 ms) the frame stays under 16 ms
+const LOADING_SLICE_USEC := 12000  # 12 ms of building, then a frame: the loading planet keeps 60 frames a second
 const NONE := -1  # a deadline that never passes: do all the work now
 
 static var _frame := -1  # Engine.get_process_frames() when _deadline was set
@@ -16,6 +18,11 @@ static func deadline() -> int:
 		_frame = frame
 		_deadline = Time.get_ticks_usec() + BUDGET_USEC
 	return _deadline
+
+
+## The Time.get_ticks_usec() at which build work that starts now has had its share of a loading-screen frame.
+static func loading_slice_end() -> int:
+	return Time.get_ticks_usec() + LOADING_SLICE_USEC
 
 
 ## True once `deadline_usec` has passed; never for NONE.

@@ -6,7 +6,6 @@ extends Node3D
 ## The deposit models changed: one appeared, went or swapped to another mesh.
 signal props_changed
 
-const LOADING_SLICE_MS := 50  # longest run of prop making between two frames of the loading screen
 const SPRITE_SHADE := Color(0.18, 0.2, 0.34)  # sprite tint at night (they are pre-lit, so we dim them by hand)
 const TINT_STEP := 0.02  # daylight change that triggers a sprite re-tint
 ## Models of a harvestable palm, picked per cell: two of each full palm to one pup, so most read as trees.
@@ -76,13 +75,13 @@ func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> 
 	name = "PropView"
 	_palm_seed = world.gen.seed_value
 	_bulk = true
-	var slice_start := Time.get_ticks_msec()
+	var slice_end := FrameBudget.loading_slice_end()
 	for c: Vector2i in world.gen.deposits:
 		refresh_prop(c)
 		# by time, not count: the first prop of each model also loads it
-		if frames != null and Time.get_ticks_msec() - slice_start >= LOADING_SLICE_MS:
+		if frames != null and FrameBudget.passed(slice_end):
 			await frames.process_frame
-			slice_start = Time.get_ticks_msec()
+			slice_end = FrameBudget.loading_slice_end()
 	_bulk = false
 	_flush_chunks()
 	world.deposit_depleted.connect(refresh_prop)

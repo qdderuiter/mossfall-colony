@@ -36,8 +36,7 @@ func setup(p_world: World, p_props: PropView) -> void:
 ## Loading a save changes many cells at once, so the glimmer is laid out at most once a frame.
 func _process(_delta: float) -> void:
 	if _stale:
-		_stale = false
-		_lay_out()
+		lay_out()
 
 
 func mark_stale() -> void:
@@ -54,8 +53,11 @@ func glint_mesh(cell: Vector2i) -> Mesh:
 	return (_glints[cell] as MeshInstance3D).mesh if _glints.has(cell) else null
 
 
-## Follows the deposit models: a far LOD mesh, a mined-out cell or a building over it all change the copy.
-func _lay_out() -> void:
+## Follows the deposit models: a far LOD mesh, a mined-out cell or a building over it all change the copy. Runs
+## by itself in the next frame; main.gd calls it behind the loading screen, because the first time builds every
+## material.
+func lay_out() -> void:
+	_stale = false
 	for cell: Vector2i in world.gen.rare_veins:
 		var mesh := props.model_mesh(cell) if world.is_rare_vein(cell) else null
 		if mesh == null:
