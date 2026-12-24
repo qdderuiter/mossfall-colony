@@ -61,20 +61,18 @@ a worst frame of 8–9 ms, and the slowest frames of the intro are the clouds of
 
 ## Sound
 
-The four clips in `res://assets/audio/` were made for the 55-second cut, so each shot starts its own part of
-`intro_flight.ogg` and the parts cross-fade. Duck the menu player at `shot_01` and preserve the player's bus settings.
+The four clips in `res://assets/audio/` are CC0 recordings ([credits](../audio-credits.md#intro-cinematic)).
+Duck the menu player at `shot_01` and preserve the player's bus settings.
 
 | Start | Player | Clip and position | Bus | Sync points on the Timeline |
 | --- | --- | --- | --- | --- |
-| 0.0 | `Score` | [intro_score.ogg](../../assets/audio/intro_score.ogg) from 9.0 | Music | The swell crests at 10.0, as the clouds open. |
-| 0.0 | `Approach` | [intro_flight.ogg](../../assets/audio/intro_flight.ogg) from 12.8 | SFX | Beacon ping at 0.2, then every 2 s. Thruster hiss at 0.2 and 1.8. Sputter from 3.6. Warning chirp at 4.8. |
-| 4.7 | `Reentry` | the same from 29.5 | SFX | Hull creaks at 4.8. Boom at 8.4 cuts off the beacon. |
-| 8.7 | `Descent` | the same from 38.2 | SFX | Ring whine at 9.1. Retro burst at 10.1. Leaves and twigs at 12.9. |
-| 13.5 | `Impact` | [intro_impact.ogg](../../assets/audio/intro_impact.ogg) | SFX | Thud at 13.5, bounce at 14.15, last clunk at 16.0. Rings out until 18.3. |
-| 17.2 | `Hatch` | [intro_hatch.ogg](../../assets/audio/intro_hatch.ogg) | SFX | Latch pop at 17.2, soft exhale at 18.7. Ends at 20.0. |
+| 0.0 | `Score` | [intro_score.ogg](../../assets/audio/intro_score.ogg) from 0.0 | Music | Fades out from 16.5. Ends at 18.9. |
+| 0.0 | `Approach` | [intro_flight.ogg](../../assets/audio/intro_flight.ogg) from 0.0 | SFX | Fades out from 12.0 and stops at 13.4, before the landing. |
+| 13.5 | `Impact` | [intro_impact.ogg](../../assets/audio/intro_impact.ogg) from 0.0 | SFX | Explosion at 13.5, loudest at 13.55. Ends at 19.1. |
+| 17.2 | `Hatch` | [intro_hatch.ogg](../../assets/audio/intro_hatch.ogg) from 0.0 | SFX | Door from 17.2, loudest at 19.15. Faded out by 19.98. |
 
 The [pod animation](../../tools/blender/pod_models.py) calls the one-second lamp clip `blink`. The intro blinks the lamps
-from the clock instead, so they stay on the sounds.
+from the clock instead. The blinks have no sound.
 
 ## Return to the meadow
 

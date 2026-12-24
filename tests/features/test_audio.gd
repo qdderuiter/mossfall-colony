@@ -1,9 +1,29 @@
 extends "res://tests/test_base.gd"
 ## Adaptive audio.
 
+const INTRO_PICKS := {
+	"flight": ["pauliuw", "space-ship-floating-sounds2", 19.5],
+	"score": ["qubodup", "atmospheric-puzzles", 18.9],
+	"impact": ["Joth", "chunky-explosion", 5.6],
+	"hatch": ["sinny", "old-elevator-door", 2.8],
+}
+const INTRO_ROWS := {
+	"Score": ["0.0", "score"],
+	"Approach": ["0.0", "flight"],
+	"Impact": ["13.5", "impact"],
+	"Hatch": ["17.2", "hatch"],
+}
+const INTRO_LENGTH_SLACK := 0.1  # The lengths are given to a tenth of a second.
+const INTRO_IMPACT_AT := 13.5
+const INTRO_IMPACT_SLACK := 0.1
+const INTRO_HATCH_AT := 17.2
+const INTRO_END := 20.0
+const INTRO_LOUD_WINDOW := 0.05  # seconds, the window the clips' loudness is measured over
+
 
 func run() -> bool:
 	_test_intro_cues()
+	await _test_intro_recordings()
 	await _test_adaptive_audio()
 	await _test_music_tracks()
 	await _test_ui_and_machine_sfx()
@@ -25,6 +45,89 @@ func _test_intro_cues() -> void:
 		check(stream != null and stream.get_length() > 0.0 and not stream.loop
 			and sheet.contains(filename) and credits.contains(filename),
 			"audio: %s loads once and appears in the cue sheet and credits (#314)" % filename)
+
+
+## The owner's picks for the intro (#1016): one check or more per acceptance bullet.
+func _test_intro_recordings() -> void:
+	var credits := FileAccess.get_file_as_string("res://docs/audio-credits.md").get_slice("## Intro cinematic", 1).get_slice("\n## ", 0)
+	for cue: String in INTRO_PICKS:
+		var pick: Array = INTRO_PICKS[cue]  # author, OpenGameArt page, seconds
+		var filename := "intro_%s.ogg" % cue
+		var credited := Array(credits.split("\n")).any(func(row: String) -> bool:
+			return (row.contains(filename) and row.contains(pick[0]) and row.contains("opengameart.org/content/" + pick[1] + ">")
+				and row.contains("CC0-1.0")))
+		var seconds: float = (load("res://assets/audio/" + filename) as AudioStream).get_length()
+		check(credited and absf(seconds - float(pick[2])) < INTRO_LENGTH_SLACK,
+			"audio: %s is the %.1f s pick, credited with author, source and CC0-1.0 (#1016) %.2f" % [filename, pick[2], seconds])
+
+	var intro: IntroCinematic = (load("res://scenes/intro/intro_cinematic.tscn") as PackedScene).instantiate()
+	add_child(intro)
+	var timeline := (intro.get_node("Timeline") as AnimationPlayer).get_animation(IntroCinematic.ANIMATION)
+	var impact_at := _cue_time(timeline, "Sound/Impact") + _loudest_at((intro.get_node("Sound/Impact") as AudioStreamPlayer).stream)
+	check(absf(impact_at - INTRO_IMPACT_AT) <= INTRO_IMPACT_SLACK,
+		"audio: the loudest moment of the impact clip plays at %.3f s, within 0.1 s of 13.5 (#1016)" % impact_at)
+	var hatch_at := _cue_time(timeline, "Sound/Hatch")
+	var hatch_ends := hatch_at + (intro.get_node("Sound/Hatch") as AudioStreamPlayer).stream.get_length()
+	check(is_equal_approx(hatch_at, INTRO_HATCH_AT) and hatch_ends <= INTRO_END,
+		"audio: the hatch starts at 17.2 and ends at %.2f s, by 20.0 (#1016)" % hatch_ends)
+
+	var spill: Array[String] = []
+	for player: AudioStreamPlayer in intro.get_node("Sound").get_children():
+		var stream := player.stream as AudioStreamOggVorbis
+		var ends := _cue_time(timeline, "Sound/" + player.name) + stream.get_length()
+		if stream.loop or ends > INTRO_END:
+			spill.append("%s %.2f" % [player.name, ends])
+	check(spill.is_empty() and is_equal_approx(timeline.length, INTRO_END),
+		"audio: no intro clip loops or runs past the end of the intro (#1016) %s" % [spill])
+	var players := intro.get_node("Sound").get_children()
+	var clock := intro.get_node("Timeline") as AnimationPlayer
+	var playing := func(player: AudioStreamPlayer) -> bool: return player.playing
+	for skipped: bool in [true, false]:
+		intro.play()
+		clock.advance(INTRO_HATCH_AT)
+		await get_tree().process_frame  # The Timeline's `play` calls are deferred.
+		var started := players.any(playing)
+		if skipped:
+			intro.skip()
+		else:
+			clock.advance(INTRO_END)
+		await get_tree().create_timer(IntroCinematic.SOUND_FADE_SECONDS * 2.0).timeout
+		check(started and not players.any(playing), "audio: no intro clip plays on after the intro %s (#1016)"
+			% ("is skipped" if skipped else "ends"))
+	(intro.get_node("Shots/shot_05_aftermath/Set") as AftermathSet).hand_over()
+	intro.free()
+
+	var sheet := FileAccess.get_file_as_string("res://docs/art-direction/intro-cinematic.md")
+	for player: String in INTRO_ROWS:
+		var row: Array = INTRO_ROWS[player]  # start, clip
+		check(sheet.contains("| %s | `%s` | [intro_%s.ogg](../../assets/audio/intro_%s.ogg) from 0.0 |" % [row[0], player, row[1], row[1]]),
+			"audio: the cue sheet starts %s at %s from 0.0 (#1016)" % [player, row[0]])
+
+
+## When the Timeline first calls `play` on a sound player.
+func _cue_time(timeline: Animation, path: String) -> float:
+	var track := timeline.find_track(NodePath(path), Animation.TYPE_METHOD)
+	return timeline.track_get_key_time(track, 0) if track >= 0 else INF
+
+
+## Seconds into the clip of the middle of its loudest window.
+func _loudest_at(stream: AudioStream) -> float:
+	var playback := stream.instantiate_playback()
+	playback.start()
+	var rate := AudioServer.get_mix_rate()
+	var frames := playback.mix_audio(1.0, int(stream.get_length() * rate))
+	var window := int(INTRO_LOUD_WINDOW * rate)
+	var energy := 0.0
+	var best := 0.0
+	var best_end := 0
+	for i in frames.size():
+		energy += frames[i].length_squared()
+		if i >= window:
+			energy -= frames[i - window].length_squared()
+		if energy > best:
+			best = energy
+			best_end = i
+	return (best_end - window * 0.5) / rate
 
 
 ## Mining, pickups, footsteps and build place/remove play recordings whose credits name a source and licence (#751).

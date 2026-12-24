@@ -1,6 +1,6 @@
 # Audio Credits & Licences
 
-Everything here is **CC0 1.0 Universal (CC0-1.0)**. The music and the recorded sound effects are by independent authors who gave them to the public domain. All other audio is original procedural synthesis made for this project.
+Everything here is **CC0 1.0 Universal (CC0-1.0)**. The music, the recorded sound effects and the intro clips are by independent authors who gave them to the public domain. All other audio is original procedural synthesis made for this project.
 
 ## Music (`assets/audio/music/`)
 
@@ -64,15 +64,15 @@ Generated deterministically by [`tools/audio/make_sounds.py`](../tools/audio/mak
 
 ## Intro cinematic
 
-The [cue sheet](art-direction/intro-cinematic.md) gives playback times for these original
-44.1 kHz stereo Ogg Vorbis clips. They were synthesised offline without recorded samples.
+The [cue sheet](art-direction/intro-cinematic.md) gives their playback times. Each recording was saved as stereo Ogg Vorbis
+at its own sample rate and set to the loudness of the synthesised clip it replaced.
 
-| File in `assets/audio/` | Bus | Licence | Synthesis |
-| --- | --- | --- | --- |
-| `intro_flight.ogg` | SFX | CC0-1.0 | Harmonic beacon pulses, pitch sweeps and filtered noise for the jets, hull and wind |
-| `intro_score.ogg` | Music | CC0-1.0 | Layered detuned oscillators and plucked tones for the orbital sunrise |
-| `intro_impact.ogg` | SFX | CC0-1.0 | Falling bass sweeps, short noise bursts and decaying metal resonances |
-| `intro_hatch.ogg` | SFX | CC0-1.0 | Inharmonic latch strikes, a descending hinge tone and filtered noise |
+| File in `assets/audio/` | Bus | Recording and author | Licence | Source | Changes |
+| --- | --- | --- | --- | --- | --- |
+| `intro_flight.ogg` | SFX | `space_ship_floating_sound` by pauliuw | CC0-1.0 | <https://opengameart.org/content/space-ship-floating-sounds2> | Level only |
+| `intro_score.ogg` | Music | `space` by qubodup | CC0-1.0 | <https://opengameart.org/content/atmospheric-puzzles> | Level only |
+| `intro_impact.ogg` | SFX | `Chunky Explosion` by Joth | CC0-1.0 | <https://opengameart.org/content/chunky-explosion> | 22 ms lead-in cut, soft limiter |
+| `intro_hatch.ogg` | SFX | `old_elevator_door` by sinny | CC0-1.0 | <https://opengameart.org/content/old-elevator-door> | Cut to 2.78 s with a 0.6 s fade |
 
 ## Runtime GDScript Synthesis
 
