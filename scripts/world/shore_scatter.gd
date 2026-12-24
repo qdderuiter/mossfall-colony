@@ -2,8 +2,8 @@ class_name ShoreScatter
 extends Node3D
 ## Reeds and cattails along the water line and lily pads on the water beside it (#337), from the kit in
 ## assets/models/meadow. Each cell picks its plant from its own seeded dice, drawn as one MultiMesh per model per
-## chunk. Purely visual: no collision, never picked. A chunk is rebuilt when a building, deposit, road or sapling
-## changes next to its coast. Unlike MeadowScatter it ignores the scatter density setting: the coast is one cell
+## chunk. Purely visual: no collision, never picked. A chunk is rebuilt when a building, deposit, road, sapling or
+## vent changes next to its coast. Unlike MeadowScatter it ignores the scatter density setting: the coast is one cell
 ## wide, so thinning it would leave it bare.
 
 const KIT_IDS: Array[String] = ["reeds", "cattails", "lily_pads"]
@@ -16,7 +16,7 @@ const TOWARD_WATER := Vector2(0.18, 0.4)  # cells from the middle of a shore cel
 const ALONG_SHORE := 0.3  # cells a clump strays sideways, so the clumps do not line up
 const PAD_JITTER := 0.1  # cells; more would let pads ride up onto the bank
 const SCALE := Vector2(0.85, 1.0)  # of the spec sizes, which the tallest plants keep
-const BUILDING_GAP := 1  # cells around a building or point of interest that stay clear
+const BUILDING_GAP := 1  # cells around a building, point of interest or vent that stay clear
 const ROOT_RADIUS_M := {"reeds": 0.17, "cattails": 0.19}  # root collars, half of 0.34 and 0.38 m
 const SINK_M := 0.02  # metres a root sits below the lowest ground under it
 const PAD_LIFT_M := 0.012  # keeps a pad clear of the drawn water where the bank curves
@@ -32,6 +32,7 @@ var _coast := {}  # chunk -> Array[Vector2i]: its shore cells and the water cell
 var _coast_cells := {}  # Vector2i cell -> true, the same cells
 var _items := {}  # chunk -> Array[Dictionary] of {id, cell, xform}
 var _nodes := {}  # chunk -> Array[MultiMeshInstance3D]
+var _vents_shown := false  # did the last build keep clear of the vents?
 
 
 func setup(p_world: World, p_terrain: TerrainView) -> void:
@@ -42,6 +43,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 		var model := ModelLoader.instance(MeadowScatter.KIT_DIR + id + ".glb")
 		_meshes[id] = ModelLoader.mesh_instances(model)[0].mesh
 		model.free()
+	_vents_shown = world.vents.enabled
 	_find_coast()
 	for chunk: Vector2i in _coast:
 		_build_chunk(chunk)
@@ -52,6 +54,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 	world.deposit_restored.connect(_on_cell_changed)
 	world.forestry.changed.connect(_on_cell_changed)
 	world.roads.changed.connect(_on_cell_changed)
+	world.vents.changed.connect(_on_vents_changed)
 
 
 ## Every plant: {id, cell, xform}, chunk by chunk.
@@ -92,6 +95,13 @@ func _on_cell_changed(cell: Vector2i) -> void:
 	_rebuild_around([cell] as Array[Vector2i])
 
 
+## A load can turn the vents of the map off or on; seeing one changes nothing here.
+func _on_vents_changed() -> void:
+	if world.vents.enabled != _vents_shown:
+		_vents_shown = world.vents.enabled
+		_rebuild_around(world.vents.all_cells())
+
+
 ## Rebuilds the chunks whose coast lies within BUILDING_GAP of `cells`; inland changes cost a few lookups.
 func _rebuild_around(cells: Array[Vector2i]) -> void:
 	var dirty := {}
@@ -114,7 +124,7 @@ func _is_open(cell: Vector2i) -> bool:
 	for dy in range(-BUILDING_GAP, BUILDING_GAP + 1):
 		for dx in range(-BUILDING_GAP, BUILDING_GAP + 1):
 			var near := cell + Vector2i(dx, dy)
-			if world.building_at(near) != null or world.poi.spots.has(near):  # a site is hidden like a building
+			if world.building_at(near) != null or world.poi.spots.has(near) or world.vents.covers(near):  # hidden like a building
 				return false
 	return true
 
