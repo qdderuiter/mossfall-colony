@@ -6,10 +6,54 @@ func run() -> bool:
 	await _test_drill()
 	_test_purity_maps()
 	await _test_purity_and_tiers()
+	await _test_thinning()
 	await _test_machine_ease_and_glow()
 	await _test_effects_on_screen()
 	await _test_smelter_steam()
 	return true
+
+
+## #869: a near deposit runs thin after 200 items, a far one after 600, and relaxed rules never thin.
+func _test_thinning() -> void:
+	print("Thinning deposits")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var pod := world.find_building("crash_pod").cell
+	var near := Vector2i(-1, -1)
+	var far := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type != "iron" or world.placement_error("drill", c) != "":
+			continue
+		if Vector2(c - pod).length() >= Drill.FAR_CELLS:
+			far = c
+		else:
+			near = c
+	var drill := world.place_building("drill", near) as Drill
+	var rich := world.place_building("drill", far) as Drill
+	var full_rate := drill.rate_mult()
+	world.drilled[near] = Drill.THIN_AFTER - 1
+	var not_yet := not drill.is_thin()
+	world.power.ratio = 1.0
+	drill._tick(Drill.INTERVAL * 2.0 / drill.rate_mult())
+	check(not_yet and drill.is_thin() and is_equal_approx(drill.rate_mult(), full_rate * 0.25) and drill.info_text().contains("thin"),
+		"after 200 items a deposit is thin and its drill runs at 25%% speed (%d drilled)" % world.drilled[near])
+	world.drilled[far] = 599
+	var rich_full := not rich.is_thin()
+	world.drilled[far] = 600
+	check(rich_full and rich.is_thin(), "a deposit 30+ cells from the pod holds three times as many items before thinning")
+	var standard := GameSession.rules
+	GameSession.rules = GameRules.preset("cozy")
+	var cozy := drill.is_thin()
+	GameSession.rules = GameRules.preset("creative")
+	var creative := drill.is_thin()
+	GameSession.rules = standard
+	check(not cozy and not creative, "Creative and Cozy rules never thin deposits")
+	world.remove_building(near)
+	var rebuilt := (world.place_building("drill", near) as Drill).is_thin()
+	world.restore(JSON.parse_string(JSON.stringify(world.snapshot())))
+	check(rebuilt and (world.building_at(near) as Drill).is_thin(), "a rebuilt drill and a loaded save keep the deposit thin")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## The drill: bit spin, the "output full" beacon and tag, and that production is unchanged.

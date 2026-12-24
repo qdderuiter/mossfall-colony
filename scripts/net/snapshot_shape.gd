@@ -28,6 +28,7 @@ const SAVE := {
 		"deposits?": [TIMED_CELL],
 		"pickups?": [{"item": TEXT, "x": NUMBER, "y": NUMBER}],
 		"prospected?": [[NUMBER, NUMBER, TEXT]],
+		"drilled?": [[NUMBER, NUMBER, NUMBER]],
 		"seen_items?": [TEXT],
 		"first_built?": {},
 		"caught_fish?": [TEXT],
