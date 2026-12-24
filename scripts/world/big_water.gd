@@ -71,6 +71,7 @@ func copy() -> BigWater:
 	out.mainland = mainland.duplicate()
 	out.island = island
 	out.river = river.duplicate()
+	out._near_water = _near_water.duplicate()
 	out._grid = _grid
 	return out
 
