@@ -73,12 +73,14 @@ func plant_from(sources: Array[Inventory]) -> bool:
 
 
 ## Empties a ripe bed and returns what it gave, seed included ({} when nothing is ripe).
-## The caller puts the items somewhere.
-func harvest() -> Dictionary:
+## The caller puts the items somewhere. `extra` is added to each crop item (not the seed).
+func harvest(extra := 0) -> Dictionary:
 	if not is_ripe():
 		return {}
 	var row: Dictionary = Crops.CROPS[crop]
 	var out: Dictionary = row.yield.duplicate()
+	for item: String in out:
+		out[item] += extra
 	out[row.seed] = Crops.SEEDS_PER_HARVEST
 	crop = ""
 	growth = 0.0
@@ -125,7 +127,7 @@ func build_cost() -> Dictionary:
 
 func interact(player: Player) -> String:
 	if is_ripe():
-		var out := harvest()
+		var out := harvest(int(player.perk("green_hands", 0.0)))
 		var overflow := {}
 		for item: String in out:
 			var left := player.inventory.add(item, out[item])

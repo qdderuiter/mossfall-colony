@@ -45,7 +45,7 @@ func _process(_delta: float) -> void:
 		rebuild()
 
 
-## Pairs [a, b] of buildings joined by an overhead wire. Of poles (and the pod) that all reach each other only the
+## Pairs [a, b] of buildings joined by an overhead wire. Of poles that all reach each other only the
 ## short links get a wire, and a building hangs on its nearest pole, so a dense base does not become a web.
 static func wire_pairs(p_world: World) -> Array[Array]:
 	var out: Array[Array] = []

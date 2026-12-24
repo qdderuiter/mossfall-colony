@@ -60,9 +60,6 @@ const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
-const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nShift+drag  copy buildings, {paste_layout} pastes them     {copy} or middle click on a building  place another\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps, planters or road\nTap {use} at the shore to cast, or hold {fish} and release to cast further; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon     Shift+{use}  name a crate, silo or beacon\nMachines: use with nothing to take picks a recipe\n"
-const HELP_TAIL := "{game_pause}  pause\nF11  fullscreen     {toggle_help}  close this help"
-
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
 var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, cell, building}: what is near, rescanned every NAMES_REFRESH
@@ -87,7 +84,7 @@ var _pause_hint: Label
 var _info_target: Array[Building] = []  # per player: the building whose status toast is up
 var _info_time: Array[float] = []
 var _info_text: Array[String] = []
-var _help: Label
+var _help: HelpPanel
 var _badge_text := ""  # as last laid out: a rebind changes the badge's width
 var goal_overlay: GoalOverlay
 var event_dialog: EventDialog
@@ -120,9 +117,9 @@ var fishing_hud: FishingHud
 var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
 
 
-## The full help text with player 1's keys; the smelter line is built from the building data so its cost never goes stale.
+## The help screen as plain text, with player 1's keys.
 func help_text() -> String:
-	return InputSetup.with_keys(HELP_HEAD + _smelter_help_line() + "\n" + HELP_TAIL)
+	return HelpPanel.text()
 
 
 func badge_text() -> String:
@@ -132,7 +129,7 @@ func badge_text() -> String:
 ## Keeps the help panel and the badge naming the keys bound now.
 func _update_key_texts() -> void:
 	if _help.visible:
-		_help.text = help_text()
+		_help.refresh()
 	var text := badge_text()
 	if text == _badge_text:
 		return
@@ -140,12 +137,6 @@ func _update_key_texts() -> void:
 	_badge_canvas.queue_redraw()
 	top_bar.right_clear = -log_badge_rect(0.0).position.x  # a zero-width view gives the badge's distance from the right edge
 	_place_event_chip()
-
-
-## "Smelter: B, Make group  15 Rock + 5 Iron ore", from the smelter definition.
-func _smelter_help_line() -> String:
-	var cat := Buildings.category_of("smelter")
-	return "Smelter: {build}, %s group  %s" % [Buildings.CATEGORY_NAMES[cat], Buildings.list_text(Buildings.cost_of("smelter"))]
 
 
 func _ready() -> void:
@@ -176,12 +167,8 @@ func _ready() -> void:
 	_big_label.modulate.a = 0.0
 	add_child(_big_label)
 	# Instructions stay hidden; a small hint tells how to open them.
-	_help = Label.new()
-	_help.position = Vector2(16, 52)
+	_help = HelpPanel.new()
 	_help.visible = false
-	_help.add_theme_font_size_override("font_size", 15)
-	_help.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.9))
-	_help.add_theme_stylebox_override("normal", _glass(8, 0.6))
 	add_child(_help)
 	_build_weather_chips()
 	_update_key_texts()
@@ -1251,6 +1238,9 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		if b != null:
 			var raw_hint := _raw_use_hint_at(world, c)
 			var chip := compact_use_hint(raw_hint)
+			var remove := remove_hint(world, c)
+			if remove != "":
+				chip = remove if chip == "" else chip + "  " + remove
 			if chip != "":
 				var foot_at := cam.unproject_position(Space.to_3d(world.center_of(c), world.terrain_view.height_at_px(world.center_of(c))))
 				_queue_tag(chip, foot_at + KEYCAP_CHIP_OFFSET, cells[c], 0.92, 0.96)
@@ -1264,6 +1254,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		if s != null:
 			var at := cam.unproject_position(Space.to_3d(s.global_position, world.terrain_view.height_at_px(s.global_position) + HEAD_M))
 			_queue_tag(s.status_text(), at, cells[c])
+	_queue_cast_hints(cam, world)
 	if GameSettings.always_names:
 		_queue_near_names(cam, world, cells)
 	ScannerHud.draw_overlays(_panel, cam, players)
@@ -1376,6 +1367,33 @@ func _raw_use_hint_at(world: World, c: Vector2i) -> String:
 		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
 			return b.use_hint(p)
 	return ""
+
+
+## "[X] Remove" while a player faces the building at `c` with free hands, else "". The crash site can't be removed.
+func remove_hint(world: World, c: Vector2i) -> String:
+	var b := world.building_at(c)
+	if b == null or Buildings.def(b.id).get("fixed", false):
+		return ""
+	for p in players:
+		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null and not p.rover.is_driving():
+			return InputSetup.with_keys("[{demolish}] Remove", p)
+	return ""
+
+
+## "Tap Space to cast" while this player has a rod, faces water at the shore and is not fishing already, else "".
+func cast_hint(world: World, p: Player) -> String:
+	if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.rover.is_driving() or p.fishing.state != Fishing.State.IDLE \
+			or p.inventory.count(Fishing.ROD) == 0 or not world.is_water_edge(p.target_cell):
+		return ""
+	return InputSetup.with_keys("Tap {use} to cast", p)
+
+
+func _queue_cast_hints(cam: Camera3D, world: World) -> void:
+	for p in players:
+		var hint := cast_hint(world, p)
+		if hint != "":
+			var h := world.terrain_view.height_at_px(world.center_of(p.target_cell))
+			_queue_tag(hint, cam.unproject_position(Space.to_3d(world.center_of(p.target_cell), h)), p.accent_color)
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.

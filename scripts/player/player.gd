@@ -97,6 +97,7 @@ var _remote_age := 0.0  # seconds since that client was last heard
 var _input_frame := PlayerInput.new()
 var _injected_frame: PlayerInput
 var _mine_click := false  # the left button went down on the world (not on the HUD) and is still held
+var _click_walk := ClickWalk.new()
 var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
@@ -282,6 +283,7 @@ func _physics_process(delta: float) -> void:
 			close_board()
 			return
 	if world != null and world.requests != null:
+		_walk_to_click(click_target)
 		scanner.tick(GameClock.scaled(delta), world)
 		_walk_ahead(_process_in_place(delta), delta)
 		return
@@ -315,6 +317,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		mine_progress = 0.0
 		return
+	_walk_to_click(click_target)
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var blocked := panel_open or log_open or mailbox_open or trade_open
 	if mailbox_open:  # checked before use can open it, so the opening press does not also claim
@@ -353,7 +356,7 @@ func _aim_click_mining() -> Vector2i:
 	if not _mine_click or world == null:
 		return PlayerInput.NO_CELL
 	var here := world.cell_of(global_position)
-	for cell in _clicked_cells():
+	for cell in _click_walk.held_on(world, _clicked_cells(), _input_frame.pointer):
 		var offset := cell - here
 		# The host of a joined player only gets the keys and mines the cell its colonist faces, so skip any other.
 		if world.requests != null and world.cell_of(global_position + _snap_facing(Vector2(offset)) * REACH) != cell:
@@ -365,6 +368,16 @@ func _aim_click_mining() -> Vector2i:
 	return PlayerInput.NO_CELL
 
 
+## Holding the left button on a deposit out of reach walks there, as if the movement keys were held (#828).
+func _walk_to_click(click_target: Vector2i) -> void:
+	if not _mine_click or world == null:
+		_click_walk.reset()
+		return
+	var held_on := _click_walk.held_on(world, _clicked_cells(), _input_frame.pointer)
+	_input_frame.direction = _click_walk.steer(world, global_position, held_on, _input_frame.direction,
+		click_target != PlayerInput.NO_CELL, _input_frame.pointer)
+
+
 func _clicked_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var cam := get_viewport().get_camera_3d()
@@ -372,7 +385,7 @@ func _clicked_cells() -> Array[Vector2i]:
 		if lift == 0.0:
 			cells.append(_input_frame.cursor_cell)
 		elif cam != null:
-			cells.append(CameraRig.mouse_cell(cam, world, get_viewport().get_mouse_position(), global_position, lift))
+			cells.append(CameraRig.mouse_cell(cam, world, _input_frame.pointer, global_position, lift))
 	return cells
 
 
@@ -403,7 +416,7 @@ func _face(dir: Vector2, aim: Vector2) -> void:
 func _walk(dir: Vector2, delta: float) -> void:
 	var speed := SLOW_SPEED if _input_frame.held.has("slow") else walk_speed()
 	if rover.is_driving():
-		speed *= RoverDrive.SPEED_MULT
+		speed *= RoverDrive.SPEED_MULT * perk("hotshot", 1.0)
 	if world:
 		speed *= world.roads.speed_mult(world.cell_of(global_position))
 	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
@@ -559,12 +572,25 @@ func wear(slot: String, tier: int) -> void:
 
 
 func walk_speed() -> float:
-	return SPEED * Gear.value("boots", gear.boots)
+	var on_foot := 1.0 if rover.is_driving() else perk("light_step", 1.0)  # the rover has its own perk
+	return SPEED * Gear.value("boots", gear.boots) * on_foot
+
+
+## What this player's colonist adds with `perk_id` (see Characters.PRESETS), `fallback` without it.
+func perk(perk_id: String, fallback: float) -> float:
+	return Characters.perk(GameSession.character_for(player_index).id, perk_id, fallback)
+
+
+## Cells from the colonist within which the mouse can place.
+func build_range() -> float:
+	return perk("long_reach", BUILD_RANGE)
 
 
 ## Seconds of game time one hit on `deposit_type` takes with the tool worn.
 func hit_time(deposit_type: String) -> float:
-	return Items.DEPOSITS[deposit_type].hit_time / Gear.value("tool", gear.tool)
+	var mineral := not Items.is_tree(deposit_type) and deposit_type != "plant"
+	var sense := perk("ore_sense", 1.0) if mineral else 1.0
+	return Items.DEPOSITS[deposit_type].hit_time / (Gear.value("tool", gear.tool) * sense)
 
 
 ## On a co-op client: asks the host to do `act` for this player, and returns true. The host then runs the same method.
@@ -1456,9 +1482,9 @@ func _process_placing(delta: float) -> void:
 		_end_stroke()
 
 
-## The mouse cell if it is on the map and within BUILD_RANGE of the colonist, else the cell it faces.
+## The mouse cell if it is on the map and within build range of the colonist, else the cell it faces.
 func pick_cursor(mouse: Vector2i) -> Vector2i:
-	if mouse != NO_CELL and world != null and Vector2(mouse - world.cell_of(global_position)).length() <= BUILD_RANGE:
+	if mouse != NO_CELL and world != null and Vector2(mouse - world.cell_of(global_position)).length() <= build_range():
 		return mouse
 	return target_cell
 
@@ -2153,7 +2179,7 @@ func undo_last() -> bool:
 		message.emit("Undid paint on %s%s" % [name, " x%d" % count if count > 1 else ""])
 	else:
 		var e: Dictionary = entries[0]
-		var err := world.placement_error(e.id, e.anchor, e.rot, true)
+		var err := world.placement_error(e.id, e.anchor, e.rot)
 		if err == "":
 			err = _reclaim(e.money)
 		if err != "":
@@ -2251,7 +2277,7 @@ func _process_use(delta: float, frame: PlayerInput = null) -> void:
 		for i in count if dropped != "" else 0:
 			_spawn_pickup(dropped, world.center_of(target_cell))
 		if world.deposit_at(target_cell).is_empty():
-			if tree and world.forestry.roll_sapling():
+			if tree and (world.forestry.roll_sapling() or perk("seed_saver", 0.0) > 0.0):
 				_spawn_pickup(Forestry.SAPLING_ITEM, world.center_of(target_cell))
 			var tuning := world.roll_tuning_crystal(was_meteor, was_crystal)
 			if tuning != "":
@@ -2294,6 +2320,9 @@ func _process_pick(delta: float) -> void:
 	mine_progress = 0.0
 	var picked := world.pick_plant(target_cell)
 	collect_pickup(picked)
+	for i in int(perk("green_hands", 0.0)):
+		if not collect_pickup(picked):
+			_spawn_pickup(picked, world.center_of(target_cell))
 	var seed_item := Crops.seed_for_forage(picked)
 	if seed_item != "" and not collect_pickup(seed_item):
 		_spawn_pickup(seed_item, world.center_of(target_cell))
@@ -2324,12 +2353,13 @@ func trigger_scan() -> bool:
 		message.emit("Scanner recharging (%d s)" % maxi(1, ceili(scanner.cooldown_left)))
 		return false
 	var fitted := not scanner.upgraded and inventory.count(Scanner.LENS_ITEM) > 0
+	scanner.bonus_cells = int(perk("long_sweep", 0.0))
 	var found := scanner.pulse(world, world.cell_of(global_position), inventory, global_position)
 	if _scan_ping != null:
 		_scan_ping.play_pulse()
 	_show_on_client(Requests.View.SCAN)
 	if fitted:
-		message.emit("Focus lens fitted (45 cells)  -  %d deposits pinged" % found.size())
+		message.emit("Focus lens fitted (%d cells)  -  %d deposits pinged" % [scanner.pulse_range, found.size()])
 	elif found.is_empty():
 		message.emit("No deposits within %d cells" % scanner.pulse_range)
 	else:
@@ -2341,6 +2371,7 @@ func trigger_scan() -> bool:
 func show_scan() -> void:
 	scanner.cooldown_left = 0.0  # the host has checked its own
 	scanner.upgrade(inventory)  # a lens the host has just fitted is still in this bag, its record comes later
+	scanner.bonus_cells = int(perk("long_sweep", 0.0))
 	scanner.pulse(world, world.cell_of(global_position), null, global_position)
 	_scan_ping.play_pulse()
 

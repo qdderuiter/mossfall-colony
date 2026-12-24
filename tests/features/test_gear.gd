@@ -18,6 +18,7 @@ func _test_gear() -> void:
 	check(values == {"tool": [1.0, 1.4, 2.0], "backpack": [0.0, 4.0, 8.0], "boots": [1.0, 1.1, 1.2]},
 		"GEAR has a base and two upgrades for the pick, backpack and boots (%s)" % values)
 
+	GameSession.set_character(1, "kael")  # no perk on walking or mining
 	var main := await _fresh_run()
 	var world: World = main.world
 	var hud = main.hud
@@ -201,6 +202,7 @@ func _test_stories() -> void:
 		index += 1
 	check(wrong.is_empty(), "hovering an inventory slot or a gear slot shows that piece's story %s" % [wrong])
 	main.queue_free()
+	GameSession.character_ids.clear()
 	await get_tree().process_frame
 
 
