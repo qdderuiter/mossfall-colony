@@ -95,6 +95,7 @@ var _info_text: Array[String] = []
 var _help: HelpPanel
 var _badge_text := ""  # as last laid out: a rebind changes the badge's width
 var goal_overlay: GoalOverlay
+var tutorial_panel: TutorialPanel  # in the goal line's place, only during the tutorial
 var event_dialog: EventDialog
 var _event_chip: Button
 var _forecast_chip: Button
@@ -336,9 +337,7 @@ func _place_pause_card() -> void:
 	var sz: Vector2 = pause_card.get_combined_minimum_size()
 	pause_card.size = sz
 	var view: Vector2 = _panel.get_viewport_rect().size
-	var top := view.y * PAUSE_CARD_AT
-	if goal_overlay != null:
-		top = maxf(top, goal_overlay.bottom() + HUD_GAP)
+	var top := maxf(view.y * PAUSE_CARD_AT, _below_goal())
 	if pause_banner.visible:
 		top = maxf(top, pause_banner.position.y + pause_banner.size.y + UiSpace.M)
 	pause_card.position = Vector2((view.x - sz.x) * 0.5, top)
@@ -391,8 +390,15 @@ func _place_pause_banner() -> void:
 	var sz: Vector2 = pause_banner.get_combined_minimum_size()
 	pause_banner.size = sz
 	var view: Vector2 = _panel.get_viewport_rect().size
-	var goal_end := goal_overlay.bottom() + HUD_GAP if goal_overlay != null else 0.0
-	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, goal_end))
+	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, _below_goal()))
+
+
+## The first free y under the goal chip, or under the tutorial's lesson panel that takes its place.
+func _below_goal() -> float:
+	var end := goal_overlay.bottom() if goal_overlay != null else 0.0
+	if tutorial_panel != null:
+		end = maxf(end, tutorial_panel.position.y + tutorial_panel.size.y)
+	return end + HUD_GAP
 
 
 ## The "Creative" tag in the top-left corner, above the alert strip.
