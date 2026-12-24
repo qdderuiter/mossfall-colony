@@ -72,6 +72,7 @@ const DEPOSIT_CELL := Vector2i(448, 512)
 const DEPOSIT_ANCHOR := Vector2i(224, 392)  # ground point under the deposit, in its cell
 const TREE_CELL := Vector2i(448, 640)
 const TREE_ANCHOR := Vector2i(224, 560)
+const LONG_AGO_HOUR := -1000.0  # an absolute hour well before any run starts, for what an older save does not date
 const GROUND_DROP := 20  # tree render px the ground point sits below the cell centre
 const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 ## Sub-cell offsets in world px, indexed by a deposit's `jitter`, so sprites never line up on the grid.
@@ -126,6 +127,7 @@ var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapsho
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
 var prospected := {}  # cell -> deposit type, the deposits prospectors have marked
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
+var first_built := {}  # building id -> the absolute hour its first one went up (saved; settlers talk about new ones)
 var colony_name: String = ColonyIdentity.DEFAULT_NAME
 var colony_emblem: int = 0
 var colony_palette: int = 0
@@ -512,7 +514,7 @@ func snapshot() -> Dictionary:
 	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
 		"rules": GameSession.rules.merged({"map_size": gen.map_size}, true),  # the size rebuilds this map from the seed
 		"colony_name": colony_name, "colony_flag": {"emblem": colony_emblem, "palette": colony_palette},
-		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
+		"seen_items": seen_items.keys(), "first_built": first_built.duplicate(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"drone_cargo": _drone_cargo_list(), "deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
@@ -751,6 +753,12 @@ func restore(d: Dictionary) -> void:
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
+	# After the buildings, which noted themselves as new. An older save does not say when they went up: long ago, then.
+	if d.has("first_built"):
+		first_built = (d.first_built as Dictionary).duplicate()
+	else:
+		for id: String in first_built:
+			first_built[id] = LONG_AGO_HOUR
 	_restore_drone_cargo(d.get("drone_cargo", []))
 	haul.from_save(d.get("trucks", []))  # older saves have none
 	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
@@ -939,7 +947,19 @@ func upgrade_building(b: Building) -> void:
 		_occupied[c] = b
 	forestry.clear_stumps(b.cells())
 	power.rebuild(buildings.values())
+	_note_built(b.id)
 	building_upgraded.emit(b)
+
+
+## Remembers when the colony got its first `id`. A co-op client is told by the host instead.
+func _note_built(id: String) -> void:
+	if not mirror_mode and not first_built.has(id):
+		first_built[id] = GameClock.absolute_hours()
+
+
+## Game hours since the first `id` went up, INF when it never did.
+func hours_since_first_built(id: String) -> float:
+	return GameClock.absolute_hours() - float(first_built.get(id, -INF))
 
 
 ## Marks an item as seen; recipes and buildings that need it unlock.
@@ -992,6 +1012,7 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 	if id == "power_pole" and not power.defer:
 		power.legacy_shared_grid = false  # the first pole ends the old shared grid
 	power.rebuild(buildings.values())
+	_note_built(id)
 	building_placed.emit(b)
 	return b
 
