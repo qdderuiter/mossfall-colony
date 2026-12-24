@@ -70,6 +70,7 @@ func run() -> bool:
 	m.start_sparkle()
 	player.demolish_at(cell)
 	machines[1].start_sparkle()
+	player.global_position = world.center_of(cell + Vector2i(0, 4))  # undo refuses to rebuild under the player
 	var undone := player.undo_last()
 	var back := world.building_at(cell) as Machine
 	check(undone and back.sparkle_left == 0.0, "undoing a removal brings the machine back without its sparkle")
