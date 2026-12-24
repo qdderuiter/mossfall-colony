@@ -1,6 +1,17 @@
 # Audio Credits & Licences
 
-All audio in **Mossfall Colony** is **100% original procedural synthesis** created for this project—no external sample packs or third-party recordings are used. Every committed `.wav` asset is dedicated to the public domain under **CC0 1.0 Universal (CC0-1.0)**.
+Everything here is **CC0 1.0 Universal (CC0-1.0)**. The music is by independent composers who gave it to the public domain. All other audio is original procedural synthesis made for this project.
+
+## Music (`assets/audio/music/`)
+
+All on the `Music` bus. The files were set to the same loudness (-24 dB RMS) and saved again as Ogg Vorbis; nothing else was changed. To swap a track, replace its file under the same name and update its row.
+
+| File | Plays | Track and composer | Licence | Source |
+| --- | --- | --- | --- | --- |
+| `assets/audio/music/menu.ogg` | Menus and loading screen | "Forget Me Not in F Major" by Kistol | CC0-1.0 | <https://opengameart.org/content/forget-me-not> |
+| `assets/audio/music/day.ogg` | Dawn, day and dusk | "Bluebonnet in B Major" by Kistol | CC0-1.0 | <https://opengameart.org/content/bluebonnet> |
+| `assets/audio/music/night.ogg` | Night (21:00 to 05:00) | "Contemplation" by Joth | CC0-1.0 | <https://opengameart.org/content/contemplation-0> |
+| `assets/audio/music/storm.ogg` | Dust storms and meteor showers | "Complicated Feelings" (slow and reverb version) by Some Weirdo | CC0-1.0 | <https://opengameart.org/content/complicated-feelings> |
 
 ## Imported Audio Assets (`assets/audio/`)
 
@@ -38,6 +49,5 @@ The [cue sheet](art-direction/intro-cinematic.md) gives playback times for these
 | Script | Bus | Licence | Description |
 | --- | --- | --- | --- |
 | `scripts/audio/sfx.gd` | `SFX` | CC0-1.0 (project code) | `SOUNDS` table, 0.95..1.05 pitch jitter, signal spy, and nearest-first 6-voice positional machine loop mixer |
-| `scripts/audio/music.gd` | `Music` | CC0-1.0 (project code) | Three warm integer-cycle pad chords (`Fmaj7sus`, `Cadd9`, `Am7`) crossfaded across day phases plus a pentatonic plucked note every 8–20 s |
 | `scripts/audio/pickup_chime.gd` | `SFX` | CC0-1.0 (project code) | Rising two-harmonic D5 bell chime on item collection |
 | `scripts/ui/alert_strip.gd` | `SFX` | CC0-1.0 (project code) | Optional soft alert notification tone |
