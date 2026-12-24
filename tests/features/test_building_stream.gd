@@ -36,6 +36,7 @@ func _test_building_stream() -> void:
 	var world: World = main.world
 	world.power.legacy_shared_grid = false  # several networks, some with no source
 	world.power.rebuild(world.buildings.values())
+	_wire_one_network(world)
 	var crate := world.find_building("crate")
 	crate.request = {"item": "glass", "count": Building.REQUEST_TARGETS[0]}
 	await _play(main, WARM_UP)
@@ -102,6 +103,18 @@ func _test_building_stream() -> void:
 
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real stream
+
+
+## Cables one machine to one generator, so that a network both makes and draws power. The base is packed, so it
+## tries every pair until one has a free way through.
+func _wire_one_network(world: World) -> void:
+	var all := world.buildings.values()
+	for source: Building in all.filter(func(b: Building) -> bool: return b.is_power_source()):
+		for user: Building in all.filter(func(b: Building) -> bool: return b.uses_power()):
+			var route := CableRoute.plan(world, source, user.cell)
+			if route.error == "":
+				world.lay_cable(route.cells)
+				return
 
 
 ## Places, removes, replaces, upgrades, paints and changes settings.
