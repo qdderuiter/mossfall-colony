@@ -3,6 +3,9 @@ extends Node3D
 ## What grows and lies on the ground: deposits, palms and the grass beside plains rocks as models in one batch per
 ## chunk, and the other trees as upright sprites. Reads the 2D logic and never changes it.
 
+## The deposit models changed: one appeared, went or swapped to another mesh.
+signal props_changed
+
 const LOADING_SLICE_MS := 50  # longest run of prop making between two frames of the loading screen
 const SPRITE_SHADE := Color(0.18, 0.2, 0.34)  # sprite tint at night (they are pre-lit, so we dim them by hand)
 const TINT_STEP := 0.02  # daylight change that triggers a sprite re-tint
@@ -147,6 +150,14 @@ func model_transform(cell: Vector2i) -> Transform3D:
 	return (_models[cell].xf as Transform3D) if _models.has(cell) else Transform3D.IDENTITY
 
 
+## The mesh a deposit model draws now (near or far), or null if the cell has none.
+func model_mesh(cell: Vector2i) -> Mesh:
+	if not _models.has(cell):
+		return null
+	var far: Mesh = _prop_mesh(_models[cell].far_path) if _models[cell].far else null
+	return far if far != null else _prop_mesh(_models[cell].path)
+
+
 ## Number of deposit models and clumps currently drawn, summed over the batches (for tests and perf checks).
 func batched_count(clumps_only := false) -> int:
 	var total := 0
@@ -259,6 +270,7 @@ func _flush_chunks() -> void:
 	if not _dirty_chunks.is_empty():
 		_dirty_chunks.clear()
 		_drop_unused_far_meshes()  # an instance may have left the far tier or been mined out
+		props_changed.emit()
 
 
 func _build_batches(chunk: Vector2i) -> void:

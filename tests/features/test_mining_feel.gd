@@ -62,15 +62,15 @@ func _test_rare_vein() -> void:
 	var gen := _world.gen
 	var vein := _find(func(c: Vector2i) -> bool: return gen.rare_veins.has(c))
 	var plain := _find(func(c: Vector2i) -> bool: return not gen.rare_veins.has(c) and gen.deposits[c].type == gen.deposits[vein].type)
-	var stars := VeinSparkle.GLINT_OFFSETS.size()
-	var sparkling: int = _main.vein_sparkle.multimesh.instance_count
-	var all_sparkle := sparkling == gen.rare_veins.size() * stars
+	var sparkle: VeinSparkle = _main.vein_sparkle
+	var all_glimmer := gen.rare_veins.keys().all(sparkle.has_glint) and sparkle.get_child_count() == gen.rare_veins.size()
+	var on_stone: bool = sparkle.glint_mesh(vein) == _main.views.props.model_mesh(vein) and not sparkle.has_glint(plain)
+	check(all_glimmer and on_stone, "every rare vein glimmers on its own deposit mesh and an ordinary deposit does not")
 	var from_plain := await _yield_of(plain)
 	var from_vein := await _yield_of(vein)
-	await get_tree().process_frame  # the stars go on the frame after
-	check(all_sparkle and _main.vein_sparkle.multimesh.instance_count == sparkling - stars
-		and from_vein == from_plain * (1 + World.RARE_VEIN_BONUS),
-		"rare sparkling veins give a bonus yield (%d items, %d from an ordinary deposit) and stop sparkling when mined out" % [from_vein, from_plain])
+	await get_tree().process_frame  # the glimmer goes on the frame after
+	check(not sparkle.has_glint(vein) and from_vein == from_plain * (1 + World.RARE_VEIN_BONUS),
+		"rare sparkling veins give a bonus yield (%d items, %d from an ordinary deposit) and stop glimmering when mined out" % [from_vein, from_plain])
 
 	var again := WorldGen.new().generate(gen.seed_value, gen.map_size)
 	var minable := gen.purity.size()
