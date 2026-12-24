@@ -22,7 +22,7 @@ const RIM_BANDS: Array[Dictionary] = [
 var world: World
 var props: PropView
 var _glints := {}  # Vector2i -> MeshInstance3D: the second copy of the deposit model that glimmers
-var _materials := {}  # Mesh -> ShaderMaterial, one per deposit model
+var _materials := {}  # mesh resource path -> ShaderMaterial; by path, so a far mesh PropView drops is not kept alive
 var _stale := true
 
 
@@ -76,7 +76,8 @@ func _lay_out() -> void:
 
 ## The fleck material of one deposit model, with the rim bands as its next passes.
 func _material_for(mesh: Mesh) -> ShaderMaterial:
-	if not _materials.has(mesh):
+	var key := mesh.resource_path
+	if not _materials.has(key):
 		var box := mesh.get_aabb()
 		var flecks := ShaderMaterial.new()
 		flecks.shader = FLECKS
@@ -94,8 +95,8 @@ func _material_for(mesh: Mesh) -> ShaderMaterial:
 			rim.render_priority = i - RIM_BANDS.size()
 			last.next_pass = rim
 			last = rim
-		_materials[mesh] = flecks
-	return _materials[mesh]
+		_materials[key] = flecks
+	return _materials[key]
 
 
 ## The rim shader that draws where the stencil is below `stencil`: Godot takes that value only as a literal.
