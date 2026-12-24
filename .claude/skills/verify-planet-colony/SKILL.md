@@ -69,4 +69,4 @@ Instances run side by side only through the wrapper's slots. Test runs at the sa
 
 ## Helpers
 
-`verify.ps1`, invocation shown above: `-Cmd doctor|tests|suite|shot`, `-Areas`, `-Tests`, `-Tier`, `-Shards`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).
+`verify.ps1`, invocation shown above: `-Cmd doctor|tests|suite|shot`, `-Areas`, `-Tests`, `-Affected` (tests and suite: the areas [`tools/affected_areas.py`](../../../tools/affected_areas.py) picks for your changes since `origin/main`), `-Tier`, `-Shards`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).

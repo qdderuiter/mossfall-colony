@@ -23,7 +23,8 @@ permissions:
   pull-requests: read
 
 jobs:
-  # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed.
+  # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed, and a PR whose files
+  # all have an entry in tools/affected_areas.py runs only those areas, as one job.
   # Never use paths-ignore for docs PRs here because Protect main requires tests (core) and tests (features).
   select-tiers:
     runs-on: ubuntu-latest
@@ -31,6 +32,13 @@ jobs:
       tiers: ${{ steps.pick.outputs.tiers }}
       release_only: ${{ steps.pick.outputs.release_only }}
     steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          sparse-checkout: |
+            tools
+            tests
+
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,14 +61,20 @@ jobs:
             esac
           elif [ "$EVENT_NAME" = "pull_request" ]; then
             # Note: GitHub's pulls/{n}/files endpoint caps at 3000 files.
-            files=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename') || {
+            files=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[] | .filename, (.previous_filename // empty)') || {
               echo "::error::Could not list PR #${PR_NUMBER} files."
               exit 1
             }
             if printf '%s\n' "$files" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
               jobs="$CORE,$FEATURES,$ART"
             else
-              jobs="$CORE,$FEATURES"
+              areas=$(printf '%s\n' "$files" | python3 tools/affected_areas.py)
+              echo "Test areas for this PR: $areas"
+              if [ "$areas" = "all" ]; then
+                jobs="$CORE,$FEATURES"
+              else
+                jobs="{\"name\":\"affected\",\"args\":\"area=$areas\"}"
+              fi
             fi
             # A release PR only bumps the version and notes; the code under it was tested when it merged.
             # The test jobs still run and report under their required names, but skip Godot.
