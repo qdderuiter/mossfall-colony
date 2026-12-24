@@ -6,20 +6,20 @@ extends RefCounted
 
 enum Part { NONE, LAKE, RIVER, ISLAND }
 
-## Map size -> half length and half width of the big lake, radius of its island (cells), and the share of the land mass
+## Map size -> half length and half width of the big lake, radius of its island, the least length of the river (cells), and the share of the land mass
 ## that is water. The Smallest map keeps more land, it has little room to build.
 const SIZES := {
-	128: {"lake": Vector2(17, 14), "island": 3.2, "water": 0.16},
-	192: {"lake": Vector2(29, 23), "island": 4.0, "water": 0.225},
-	256: {"lake": Vector2(33, 26), "island": 4.6, "water": 0.225},
-	512: {"lake": Vector2(54, 42), "island": 6.5, "water": 0.225},
+	128: {"lake": Vector2(17, 14), "island": 3.2, "river": 26, "water": 0.16},
+	192: {"lake": Vector2(29, 23), "island": 4.0, "river": 46, "water": 0.225},
+	256: {"lake": Vector2(33, 26), "island": 4.6, "river": 56, "water": 0.225},
+	512: {"lake": Vector2(54, 42), "island": 6.5, "river": 90, "water": 0.225},
 }
 const LAKE_AT := 0.5  # how far out the lake lies: 0 is the centre of the map, 1 the island edge
 const LAKE_TILT := 0.3  # most the lake is turned from lying along the coast, radians
 const EDGE_WOBBLE := 0.3  # how far the noise pushes a shoreline in and out, as a share of its radius
 const ANGLES := 24  # directions tried for the lake
 const RIVER_FROM := 0.7  # where in the lake the river starts, from its middle (0) to its tip (1)
-const RIVER_SWEEP := 1.0  # how far round the map the river bends on its way out, radians
+const RIVER_SWEEPS: Array[float] = [1.0, 1.4, 1.8]  # how far round the map the river bends on its way out, radians: the first that is long enough
 const RIVER_BENDS := 1.5  # full waves on the way
 const RIVER_WAVE := 0.05  # how far a wave swings, radians
 const RIVER_RADIUS := 1.9  # at its narrowest the river is 3 cells wide
@@ -56,8 +56,7 @@ func carve(gen: WorldGen) -> void:
 	_stamp_ellipse(middle, axes, turn, Part.LAKE)
 	island = Vector2i(middle + Vector2(_rng.randf_range(-0.2, 0.2) * axes.x, _rng.randf_range(-0.15, 0.15) * axes.y).rotated(turn))
 	_stamp_ellipse(Vector2(island) + Vector2(0.5, 0.5), Vector2.ONE * float(size.island), 0.0, Part.ISLAND)
-	var side := 1.0 if _rng.randf() < 0.5 else -1.0
-	_carve_river(middle + Vector2.from_angle(direction + PI / 2.0) * side * axes.x * RIVER_FROM, side)
+	_carve_river(middle, Vector2.from_angle(direction + PI / 2.0) * axes.x * RIVER_FROM, int(size.river))
 	_fill_small_lakes(float(size.water))
 	_cut_fords()
 	_gen = null
@@ -121,20 +120,35 @@ func _set_part(c: Vector2i, part: Part) -> void:
 	_gen.regions[i] = WorldGen.Region.HIGHLANDS if part == Part.ISLAND else WorldGen.Region.LAKE
 
 
-## From a point inside the lake outwards, bending round the map towards `side`, until it reaches the sea.
-func _carve_river(from: Vector2, side: float) -> void:
-	var start := from - _centre()
+## Carves the first way to the sea that is at least `wanted` cells long, or else the longest. `tip` leads from the middle
+## of the lake to where the river may start; it may also start on the other side.
+func _carve_river(middle: Vector2, tip: Vector2, wanted: int) -> void:
+	var side := 1.0 if _rng.randf() < 0.5 else -1.0
 	var phase := _rng.randf() * TAU
+	for sweep in RIVER_SWEEPS:
+		for way: float in [side, -side]:
+			var line := _river_line(middle + tip * way, way * sweep, phase)
+			if line.size() > river.size() and river.size() < wanted:
+				river = line
+	for c in river:
+		_stamp_river(c, RIVER_RADIUS + (_wobble.get_noise_2d(c.x, c.y) + 0.5) * RIVER_WIDER)
+
+
+## The cells from the lake's shore to the sea, starting at `from` in the lake and bending `sweep` radians round the map.
+func _river_line(from: Vector2, sweep: float, phase: float) -> Array[Vector2i]:
+	var line: Array[Vector2i] = []
+	var start := from - _centre()
 	for step in RIVER_STEPS:
 		var t := step / float(RIVER_STEPS)
-		var angle := start.angle() + side * RIVER_SWEEP * t + (sin(t * TAU * RIVER_BENDS + phase) - sin(phase)) * RIVER_WAVE
-		var at := _centre() + Vector2.from_angle(angle) * lerpf(start.length(), _radius(), t)
-		var c := Vector2i(at)
+		var angle := start.angle() + sweep * t + (sin(t * TAU * RIVER_BENDS + phase) - sin(phase)) * RIVER_WAVE
+		var c := Vector2i(_centre() + Vector2.from_angle(angle) * lerpf(start.length(), _radius(), t))
 		if _gen.region_at(c) == WorldGen.Region.OCEAN:
-			return
-		if part_at(c) != Part.LAKE and (river.is_empty() or river[-1] != c):
-			river.append(c)
-		_stamp_river(c, RIVER_RADIUS + (_wobble.get_noise_2d(at.x, at.y) + 0.5) * RIVER_WIDER)
+			break
+		if part_at(c) == Part.LAKE:
+			line.clear()  # it touched the lake again: the river starts here
+		elif line.is_empty() or line[-1] != c:
+			line.append(c)
+	return line
 
 
 func _stamp_river(middle: Vector2i, radius: float) -> void:
