@@ -30,6 +30,9 @@ func _test_build_menu_model() -> void:
 	check(not "silo" in ids and not "battery" in ids and not "refinery" in ids, "later buildings stay hidden until their item is seen")
 	var entry: Dictionary = menu.entries()[ids.find("crate")]
 	check(not entry.affordable and entry.missing == "Need 8 more Rock", "an unaffordable entry says what is missing")
+	var gray := menu.icons.gray_icon_for("crate").get_image()
+	var middle := gray.get_pixelv(gray.get_size() / 2)
+	check(middle.r == middle.g and middle.g == middle.b, "an unaffordable card draws a grey icon (%s)" % middle)
 	p.inventory.add("regolith", 8)
 	entry = menu.entries()[menu.card_ids().find("crate")]
 	check(entry.affordable and entry.missing == "", "the same entry is affordable once the items are there")
