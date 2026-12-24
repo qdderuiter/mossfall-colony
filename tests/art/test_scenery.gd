@@ -706,6 +706,13 @@ func _test_plants_off_vents() -> void:
 	var meadow_vent := _vent_spot(world, bare_meadow.keys())
 	var highland_vent := _vent_spot(world, bare_highland.map(func(item: Dictionary) -> Vector2i: return item.cell))
 	check(shore_vent.x >= 0 and meadow_vent.x >= 0 and highland_vent.x >= 0, "found planted ground for a vent on the shore, the meadow and the highlands")
+	var beside: Array[Vector2i] = []  # the vent cells and the ring around them
+	for spot: Vector2i in [shore_vent, meadow_vent, highland_vent]:
+		for y in range(-MeadowScatter.BUILDING_GAP, Vents.SIZE_CELLS + MeadowScatter.BUILDING_GAP):
+			for x in range(-MeadowScatter.BUILDING_GAP, Vents.SIZE_CELLS + MeadowScatter.BUILDING_GAP):
+				beside.append(spot + Vector2i(x, y))
+	var bare_edge_open := beside.filter(meadow.edge_cell_open).size()
+	var bare_palm_open := beside.filter(meadow.palm_cell_open).size()
 	world.vents.spots = {shore_vent: true, meadow_vent: true, highland_vent: true}
 	world.vents.from_save({})
 	var off_shore := func(item: Dictionary) -> bool: return not world.vents.near([item.cell] as Array[Vector2i], ShoreScatter.BUILDING_GAP)
@@ -721,8 +728,9 @@ func _test_plants_off_vents() -> void:
 	check(hash(highland) == hash(bare_highland.filter(off_highland)) and highland.size() < bare_highland.size(),
 		"highland plants keep off a vent (%d -> %d) and the others stay put" % [bare_highland.size(), highland.size()])
 	var edge := meadow.edge_items("stone") + meadow.edge_items("blossom")
-	check(edge.all(off_highland) and not meadow.palm_cell_open(meadow_vent + Vector2i(0, MeadowScatter.PALM_FRONT_GAP)),
-		"edge cover keeps off a vent and no palm hides one")
+	check(edge.all(off_highland) and bare_edge_open > 0 and bare_palm_open > 0
+		and not beside.any(meadow.edge_cell_open) and not beside.any(meadow.palm_cell_open),
+		"edge cover and palms keep off a vent (%d and %d cells were open to them)" % [bare_edge_open, bare_palm_open])
 	var threaded := hash([meadow._data, meadow._edge_data])
 	meadow.rebuild_all()
 	check(hash([meadow._data, meadow._edge_data]) == threaded, "a full rebuild keeps the same plants off the vents")
