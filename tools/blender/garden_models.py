@@ -3,7 +3,7 @@
 Used by export_glb.py. The game draws nine plants per bed as one MultiMesh, so every plant is a single low-poly mesh.
 All matte finishes are baked into vertex colours and share one material; only the paintable caps and the glowing
 bulb keep their own. Metres, Z up, front -Y, pivot on the ground (bed) or at soil level (plants).
-Sizes are the part table of docs/art-direction/mockups/327/spec.md.
+Shapes follow the approved mockups docs/art-direction/mockups/327-plot_grid.png and 327-plot_scale.png.
 """
 import math
 

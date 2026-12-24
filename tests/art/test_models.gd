@@ -314,8 +314,8 @@ func _test_geothermal_models() -> void:
 func _test_garden_models() -> void:
 	const DRAW_BUDGET := 1.5
 	const PLANTS := GardenPlot.PLANT_ROWS * GardenPlot.PLANT_ROWS
-	check(FileAccess.file_exists("res://docs/art-direction/mockups/327/plot_grid.png")
-		and FileAccess.file_exists("res://docs/art-direction/mockups/327/plot_scale.png"), "approved garden mockups are present")
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/327-plot_grid.png")
+		and FileAccess.file_exists("res://docs/art-direction/mockups/327-plot_scale.png"), "approved garden mockups are present")
 	var dome := _model_stats("buildings/grow_dome")
 	var bed := _model_stats("buildings/garden_plot")
 	var bounds: AABB = bed.bounds
