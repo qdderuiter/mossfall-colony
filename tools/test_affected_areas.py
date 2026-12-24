@@ -1,6 +1,7 @@
 """The table that picks a pull request's test areas, checked against the repository it describes."""
 
 import fnmatch
+import re
 import unittest
 
 import affected_areas
@@ -50,11 +51,17 @@ class AffectedAreasTests(unittest.TestCase):
     def test_test_file_runs_its_area(self):
         self.assertEqual(pick(["tests/features/test_trade.gd"]), "trade")
 
-    def test_capture_tool_runs_the_areas_that_load_it(self):
-        loads = [file for file in ROOT.glob("tests/*/test_*.gd")
-                 if "res://tests/screenshot.gd" in file.read_text(encoding="utf-8")]
-        areas = sorted(file.stem.removeprefix("test_") for file in loads)
-        self.assertEqual(pick(["tests/screenshot.gd"]), ",".join(areas))
+    def test_capture_tool_runs_the_areas_that_reach_it(self):
+        sources = {file: file.read_text(encoding="utf-8") for file in ROOT.glob("tests/**/*.gd")
+                   if file.name != "test_runner.gd"}  # it runs with every selection
+        reached = [ROOT / "tests/screenshot.gd"]
+        for file in reached:
+            names = [re.escape(f"res://{file.relative_to(ROOT).as_posix()}")]
+            names += re.findall(r"^class_name (\w+)", sources[file], re.MULTILINE)
+            uses = re.compile(rf"\b(?:{'|'.join(names)})\b")
+            reached.extend(user for user, text in sources.items() if user not in reached and uses.search(text))
+        areas = sorted(file.stem.removeprefix("test_") for file in reached if file.parent != ROOT / "tests")
+        self.assertEqual(pick(["tests/screenshot.gd"]).split(","), areas)
 
     def test_inherited_test_file_runs_the_areas_that_extend_it(self):
         areas = pick(["tests/features/test_requests.gd"]).split(",")
