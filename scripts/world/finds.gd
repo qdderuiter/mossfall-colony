@@ -31,7 +31,7 @@ var _collected := {}  # Vector2i cell -> true, once collected
 
 func setup(p_world: World) -> void:
 	world = p_world
-	spots = place(world.gen)
+	spots = WorldReuse.take_cells("finds", world.gen, {}, place.bind(world.gen))
 
 
 ## Where the finds of a generated map lie: {cell: kind id}.

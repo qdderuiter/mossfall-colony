@@ -7,6 +7,10 @@ extends RefCounted
 
 enum Region { OCEAN, LAKE, SHORE, RED_PLAINS, JUNGLE, HIGHLANDS }
 
+## How maps are made. A save stores the number and rebuilds its map the same way, so a change that moves anything needs
+## a new number and must leave the older ones exactly as they are.
+const VERSION := 2  # 2: big lake, river and island (see BigWater)
+const FIRST_VERSION := 1  # of a save that names none: scattered lakes only
 const BASE_GRID := 256  # cells a side of the usual grid; smaller map sizes shrink the island, not the grid
 const MAX_GRID := 512  # cells a side of the Large map's grid
 const JITTER_COUNT := 8  # must equal World.JITTERS.size()
@@ -30,6 +34,7 @@ const REGION_STYLE := {
 		"ores": {"lithium": 1.0}, "tree": "tree_palm",
 		"singles": {"tree_palm": 0.012}},
 }
+const WET_MEADOW := 0.03  # added to `open` on the plains of a world with big water: less land, so more of it stays free to build on
 ## Cluster shapes: r (ellipse radius range, cells), a (aspect range), density, fringe type and ratio,
 ## outliers (loose satellites past the edge, count range).
 const RECIPES := {
@@ -74,7 +79,12 @@ const ZONE_MIN_OTHER := 12  # spring, fertile and sunny patches smaller than thi
 const COMPASS := ["East", "South-east", "South", "South-west", "West", "North-west", "North", "North-east"]
 const LINES := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]
 
+const ISLAND_ORES: Array[String] = ["gold", "crystal"]  # what the lake's island may hold
+const ISLAND_SPOTS: Array[Vector2i] = [Vector2i.ZERO, Vector2i(2, 1), Vector2i(-1, 2)]  # its deposits, from its middle
+
 var seed_value: int
+var version := VERSION
+var big_water: BigWater  # null in a world without it
 var map_size := BASE_GRID  # width of the island in cells (GameRules.MAP_SIZES)
 var grid := BASE_GRID  # cells a side of this world's grid: wider than BASE_GRID only for a map that needs it
 var regions := PackedByteArray()  # Region per cell, row-major
@@ -90,6 +100,7 @@ var zones: Array[Dictionary] = []
 var purity := {}
 var rare_veins := {}  # Vector2i -> true for the generated rocks and ores that sparkle; kept apart from `deposits` like purity
 var flat_purity := false  # everything is normal: a save from before purity was loaded
+var richness := 1.0  # the rules' resource_richness: how many hand-mining hits a generated deposit holds
 
 var _rng := RandomNumberGenerator.new()
 var _cluster_field: FastNoiseLite
@@ -99,28 +110,65 @@ var _centres: Array[Dictionary] = []  # accepted cluster centres {"pos": Vector2
 var _buckets := {}  # Vector2i -> Array of indices into _centres
 
 
-func generate(p_seed: int, p_map_size := BASE_GRID) -> WorldGen:
+func generate(p_seed: int, p_map_size := BASE_GRID, p_richness := 1.0, p_version := VERSION) -> WorldGen:
 	seed_value = p_seed
+	version = p_version
+	richness = p_richness
 	map_size = GameRules.clamp_map_size(p_map_size)
 	grid = maxi(BASE_GRID, map_size)
 	spawn_cell = Vector2i(grid / 2, grid / 2)
 	_rng.seed = p_seed
 	regions.resize(grid * grid)
 	_make_regions()
+	big_water = null
+	if version > FIRST_VERSION:
+		big_water = BigWater.new()
+		big_water.carve(self)
 	_make_shores()
 	deposits.clear()
 	_centres.clear()
 	_buckets.clear()
 	_make_noises()
 	_seed_start_clusters()
+	if big_water != null:
+		_stock_island()
 	_place_clusters()
 	_place_singles()
 	_ensure_start_resources()
 	_ensure_minimums()
 	_make_zones()
+	if big_water != null:
+		_open_ways()
 	_assign_purity()
 	_pick_rare_veins()
 	return self
+
+
+## The world `generate` makes from these, and the caller's own to change. Unlike `generate` it may reuse an earlier one.
+static func made(p_seed: int, p_map_size: int, p_richness: float, p_version: int) -> WorldGen:
+	return WorldReuse.take("map", [p_seed, GameRules.clamp_map_size(p_map_size), p_richness, p_version],
+		func() -> WorldGen: return WorldGen.new().generate(p_seed, p_map_size, p_richness, p_version),
+		func(world: WorldGen) -> WorldGen: return world.copy())
+
+
+## The finished world without what only `generate` needs (its noises and cluster centres). Shares nothing with this one.
+func copy() -> WorldGen:
+	var out := WorldGen.new()
+	out.seed_value = seed_value
+	out.version = version
+	out.big_water = big_water.copy() if big_water != null else null
+	out.map_size = map_size
+	out.grid = grid
+	out.regions = regions.duplicate()
+	out.deposits = deposits.duplicate(true)
+	out.spawn_cell = spawn_cell
+	out.zone_id = zone_id.duplicate()
+	out.zones = zones.duplicate(true)
+	out.purity = purity.duplicate()
+	out.rare_veins = rare_veins.duplicate()
+	out.flat_purity = flat_purity
+	out.richness = richness
+	return out
 
 
 ## How many usual grids this world covers: 1, or 4 on a Large map. Per-map amounts multiply by it.
@@ -145,7 +193,7 @@ func _roll_purity(rng: RandomNumberGenerator, deep: bool) -> String:
 	return "rich" if roll > 1.0 - (RICH_CHANCE_DEEP if deep else RICH_CHANCE) else NORMAL_PURITY
 
 
-## Rolls a purity for every drillable deposit and every vein, then lifts poor iron next to the pod.
+## Rolls a purity for every drillable deposit and every vein, then lifts poor iron next to the pod and the island's ore.
 func _assign_purity() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value + PURITY_SEED_OFFSET
@@ -157,6 +205,8 @@ func _assign_purity() -> void:
 		purity[c] = _roll_purity(rng, region_at(c) == Region.HIGHLANDS or zone_at(c).get("type", "") == "vein")
 		if type == "iron" and purity[c] == "poor" and c.distance_to(spawn_cell) <= START_CLEAR_IRON:
 			purity[c] = NORMAL_PURITY
+		elif big_water != null and type in ISLAND_ORES and big_water.part_at(c) == BigWater.Part.ISLAND:
+			purity[c] = "rich"
 	for z in zones:
 		if z.type == "vein":
 			z["purity"] = _roll_purity(rng, true)
@@ -198,7 +248,7 @@ func is_walkable(c: Vector2i) -> bool:
 	return not is_water(c) and not deposits.has(c)
 
 
-func _noise(seed_offset: int, freq: float, octaves: int = 4) -> FastNoiseLite:
+func make_noise(seed_offset: int, freq: float, octaves: int = 4) -> FastNoiseLite:
 	var n := FastNoiseLite.new()
 	n.seed = seed_value + seed_offset
 	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -208,10 +258,10 @@ func _noise(seed_offset: int, freq: float, octaves: int = 4) -> FastNoiseLite:
 
 
 func _make_regions() -> void:
-	var coast := _noise(1, 0.02)
-	var heat := _noise(2, 0.012)
-	var moist := _noise(3, 0.014)
-	var lakes := _noise(4, 0.03, 3)
+	var coast := make_noise(1, 0.02)
+	var heat := make_noise(2, 0.012)
+	var moist := make_noise(3, 0.014)
+	var lakes := make_noise(4, 0.03, 3)
 	var center := Vector2(grid, grid) / 2.0
 	for y in grid:
 		for x in grid:
@@ -220,7 +270,7 @@ func _make_regions() -> void:
 			var r: int
 			if d + coast.get_noise_2d(x, y) * 0.18 > 0.88:
 				r = Region.OCEAN
-			elif d > 0.12 and lakes.get_noise_2d(x, y) > 0.37:
+			elif version == FIRST_VERSION and d > 0.12 and lakes.get_noise_2d(x, y) > 0.37:
 				r = Region.LAKE
 			elif d < 0.16:
 				r = Region.RED_PLAINS  # safe, familiar start area
@@ -251,13 +301,13 @@ func _make_shores() -> void:
 
 
 func _make_noises() -> void:
-	_cluster_field = _noise(20, 0.022, 3)
-	_edge_noise = _noise(21, 0.35, 2)
+	_cluster_field = make_noise(20, 0.022, 3)
+	_edge_noise = make_noise(21, 0.35, 2)
 	_veins.clear()
 	var i := 0
 	for region in REGION_STYLE:
 		for ore in REGION_STYLE[region].ores:
-			_veins[ore] = _noise(30 + i, 0.025 + 0.01 * float(i % 3) / 2.0, 2)
+			_veins[ore] = make_noise(30 + i, 0.025 + 0.01 * float(i % 3) / 2.0, 2)
 			i += 1
 
 
@@ -265,9 +315,16 @@ func _make_noises() -> void:
 func _add(c: Vector2i, type: String, size: int) -> bool:
 	if not _can_place(c, Items.is_tree(type)):
 		return false
-	deposits[c] = {"type": type, "hits": Items.DEPOSITS[type].hits, "size": size,
+	deposits[c] = {"type": type, "hits": _hits_of(type), "size": size,
 		"jitter": _rng.randi_range(0, JITTER_COUNT - 1)}
 	return true
+
+
+## Hits a new deposit holds. Richness changes this and not the layout, so nothing lands under a saved building.
+## Trees regrow, so they keep their own count. E.g. iron, 5 hits: 8 at 1.5x, 4 at 0.7x.
+func _hits_of(type: String) -> int:
+	var hits: int = Items.DEPOSITS[type].hits
+	return hits if Items.is_tree(type) else maxi(1, roundi(hits * richness))
 
 
 ## Rejects water, occupied cells, the crash site, and anything that would look placed by hand:
@@ -323,6 +380,13 @@ func _seed_start_clusters() -> void:
 	_grow_cluster(p2, "outcrop", "iron", 1.1)
 
 
+## A few deposits of one rare ore on the island in the big lake, worth the trip over the water.
+func _stock_island() -> void:
+	var ore := ISLAND_ORES[_rng.randi() % ISLAND_ORES.size()]
+	for spot in ISLAND_SPOTS:
+		_add(big_water.island + spot, ore, 2 if spot == Vector2i.ZERO else 1)
+
+
 ## Passes 1-3: Poisson-disc cluster centres, meadow gaps, then grow each cluster.
 func _place_clusters() -> void:
 	var darts: Array[Vector2] = []
@@ -346,9 +410,12 @@ func _place_clusters() -> void:
 			continue
 		_accept_centre(pos, spacing)
 		var f := _cluster_field.get_noise_2d(pos.x, pos.y)
-		if f < style.open:
+		var open: float = style.open
+		if big_water != null and region_at(c) == Region.RED_PLAINS:
+			open += WET_MEADOW
+		if f < open:
 			continue
-		var k := clampf(remap(f, style.open, 0.6, 0.7, 1.35), 0.7, 1.35)
+		var k := clampf(remap(f, open, 0.6, 0.7, 1.35), 0.7, 1.35)
 		var recipe := _pick_weighted(style.recipes)
 		_grow_cluster(pos, recipe, _main_type(pos, recipe, style), k)
 
@@ -514,10 +581,14 @@ func _near_spawn(type: String, radius := 12.0) -> int:
 	return n
 
 
-func _count_type(type: String) -> int:
+func _in_reach(c: Vector2i) -> bool:
+	return big_water == null or big_water.is_mainland(c)
+
+
+func _count_in_reach(type: String) -> int:
 	var n := 0
-	for c in deposits:
-		if deposits[c].type == type:
+	for c: Vector2i in deposits:
+		if deposits[c].type == type and _in_reach(c):
 			n += 1
 	return n
 
@@ -533,14 +604,15 @@ func _home_region(type: String) -> int:
 	return Region.RED_PLAINS
 
 
-## Grows extra clusters of any type that came out below MIN_COUNT, in its home region.
+## Grows extra clusters of any type that came out below MIN_COUNT, in its home region. With big water only what a walker
+## can reach counts.
 func _ensure_minimums() -> void:
 	for type in MIN_COUNT:
 		var home := _home_region(type)
 		var cells: Array[Vector2i] = []
 		for y in grid:
 			for x in grid:
-				if regions[y * grid + x] == home:
+				if regions[y * grid + x] == home and _in_reach(Vector2i(x, y)):
 					cells.append(Vector2i(x, y))
 		var recipe := "outcrop"
 		if type == "rock":
@@ -550,10 +622,60 @@ func _ensure_minimums() -> void:
 		elif type == "salt":
 			recipe = "salt_flat"
 		var tries := 0
-		while _count_type(type) < MIN_COUNT[type] and tries < 50 and not cells.is_empty():
+		while _count_in_reach(type) < MIN_COUNT[type] and tries < 50 and not cells.is_empty():
 			tries += 1
 			var pos := Vector2(cells[_rng.randi() % cells.size()]) + Vector2(_rng.randf(), _rng.randf())
 			_grow_cluster(pos, recipe, type, 1.0)
+
+
+## Water leaves narrow necks of land that deposits can close. A type that no walker can reach gets a way cleared to it.
+func _open_ways() -> void:
+	var walk := _walkable_from_start()
+	for type: String in MIN_COUNT:
+		var found: Array[Vector2i] = []
+		for c: Vector2i in deposits:
+			if deposits[c].type == type and _in_reach(c):
+				found.append(c)
+		var beside := func(c: Vector2i) -> bool:
+			return World.NEIGHBOURS.any(func(d: Vector2i) -> bool: return in_bounds(c + d) and walk[(c.y + d.y) * grid + c.x + d.x] == 1)
+		if not found.is_empty() and not found.any(beside):
+			_clear_way(found[0], walk)
+			walk = _walkable_from_start()
+
+
+## 1 for every cell a walker can get to from the crash site around all deposits.
+func _walkable_from_start() -> PackedByteArray:
+	var walk := PackedByteArray()
+	walk.resize(grid * grid)
+	var queue: Array[Vector2i] = [spawn_cell]
+	walk[spawn_cell.y * grid + spawn_cell.x] = 1
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_back()
+		for d: Vector2i in World.NEIGHBOURS:
+			var n := c + d
+			if in_bounds(n) and walk[n.y * grid + n.x] == 0 and is_walkable(n):
+				walk[n.y * grid + n.x] = 1
+				queue.append(n)
+	return walk
+
+
+## Removes the deposits on the shortest way over land from the deposit at `from` to a cell set in `walk`.
+func _clear_way(from: Vector2i, walk: PackedByteArray) -> void:
+	var came := {from: from}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size():
+		var c := queue[head]
+		head += 1
+		if walk[c.y * grid + c.x] == 1:
+			while c != from:
+				deposits.erase(c)
+				c = came[c]
+			return
+		for d: Vector2i in World.NEIGHBOURS:
+			if not came.has(c + d) and not is_water(c + d):
+				came[c + d] = c
+				queue.append(c + d)
 
 
 ## The zone covering a cell as a Dictionary (see `zones`), empty when none.
@@ -571,14 +693,14 @@ func _make_zones() -> void:
 	zones.clear()
 	zone_id.resize(grid * grid)
 	zone_id.fill(-1)
-	var heat := _noise(2, 0.012)
-	var moist := _noise(3, 0.014)
+	var heat := make_noise(2, 0.012)
+	var moist := make_noise(3, 0.014)
 	var near_lake := _dilate(Region.LAKE, ZONE_SPRING_DIST)
 	var near_tree := PackedByteArray()
 	near_tree.resize(grid * grid)
 	for c in deposits:
 		if Items.is_tree(deposits[c].type):
-			_stamp(near_tree, c, ZONE_TREE_GAP)
+			stamp(near_tree, c, ZONE_TREE_GAP)
 	var spring := PackedByteArray()
 	var fertile := PackedByteArray()
 	var sunny := PackedByteArray()
@@ -611,11 +733,11 @@ func _dilate(region: int, radius: int) -> PackedByteArray:
 	for y in grid:
 		for x in grid:
 			if regions[y * grid + x] == region:
-				_stamp(out, Vector2i(x, y), radius)
+				stamp(out, Vector2i(x, y), radius)
 	return out
 
 
-func _stamp(mask: PackedByteArray, c: Vector2i, radius: int) -> void:
+func stamp(mask: PackedByteArray, c: Vector2i, radius: int) -> void:
 	for y in range(maxi(c.y - radius, 0), mini(c.y + radius + 1, grid)):
 		for x in range(maxi(c.x - radius, 0), mini(c.x + radius + 1, grid)):
 			mask[y * grid + x] = 1

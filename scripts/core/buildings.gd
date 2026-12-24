@@ -2,7 +2,7 @@ extends Node
 ## Building definitions. Autoloaded as `Buildings`.
 ## Optional fields (read them through the helpers below, never index a missing key):
 ## category (menu group, "" = not in the menu), reveal (item id: the menu lists it once the colony has seen that item), size (Vector2i footprint in cells before rotation),
-## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id} or {"items": [ids]}),
+## place ("land", "deposit", "water_edge", "zone_vein", "vent" or "near_vent"), machine (recipe group), unlock ({"item": id} or {"items": [ids]}),
 ## drag (bool: holding place and moving lays a row; see is_draggable), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
 ## power_link (cells to another pole, 0 = not a hub) and power_reach (cells to any other building),
@@ -21,7 +21,7 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor", "rover",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
-	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot", "geothermal_tap", "hot_spring",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
 	"bonfire", "beacon", "sign_post", "signal_spire", "trade_pad",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
@@ -120,6 +120,7 @@ const DEFS := {
 		"cost": {"regolith": 8, "iron_plate": 2},
 		"size": Vector2i(2, 2),
 		"script": "res://scripts/buildings/garden_plot.gd",
+		"model": "res://assets/models/buildings/garden_plot.glb",
 		"zone_bonus": {"zone": "fertile", "mult": Crops.FERTILE_MULT},
 		"color": Color(0.55, 0.38, 0.24),
 		"info": "Plant a seed (wild plants give them) and harvest when ripe. Dust storms pause it.",
@@ -289,6 +290,34 @@ const DEFS := {
 		"power_make": 10,
 		"color": Color(0.75, 0.45, 0.25),
 		"info": "Burns coal, wood or biofuel for 10 power, day and night. F loads fuel. It burns whenever it has fuel.",
+	},
+	"geothermal_tap": {
+		"category": "power",
+		"name": "Geothermal tap",
+		"cost": {"glass": 4, "iron_plate": 8, "frame": 2},
+		"place": "vent",
+		"size": Vector2i(2, 2),
+		"unlock": {"item": "frame"},
+		"script": "res://scripts/buildings/geothermal_tap.gd",
+		"model": "res://assets/models/buildings/geothermal_tap.glb",
+		"color": Color(0.93, 0.56, 0.30),
+		"power_make": 4,
+		"info": "Place on a steaming vent. Makes 4 power day and night, in any weather.",
+	},
+	"hot_spring": {
+		"category": "power",  # beside the tap; the Base tab's two rows are full
+		"name": "Hot spring",
+		"cost": {"regolith": 16, "glass": 4},
+		"place": "near_vent",
+		"size": Vector2i(3, 3),
+		"unlock": {"item": "glass"},
+		"script": "res://scripts/buildings/hot_spring.gd",
+		"model": "res://assets/models/buildings/hot_spring.glb",
+		"comfort": 2,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["water"],
+		"color": Color(0.36, 0.82, 0.86),
+		"info": "Build near a vent. Warms settlers within 3 cells (+2 mood). Use to sit in it.",
 	},
 	"habitat": {
 		"category": "base",

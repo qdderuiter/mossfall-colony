@@ -621,6 +621,47 @@ func drag_stack(from: int, to: int) -> void:
 		inventory.move_stack(from, int(stack.count), inventory, to)
 
 
+## A click on inventory slot `index`: uses a chart or flare up, else wears a piece of gear.
+func use_slot(index: int) -> void:
+	var stack = inventory.slots[index]
+	if stack == null or not stack.id in Items.USABLE:
+		equip(index)
+		return
+	if _ask_host(Requests.Act.EQUIP, [index, stack.id]):
+		return
+	message.emit(_read_chart() if stack.id == Items.ORBITAL_CHART else _fire_flare())
+
+
+## Marks the nearest site that is not on the map yet. The chart stays in the bag when there is none.
+func _read_chart() -> String:
+	var site := world.poi.nearest_unmapped(world.cell_of(global_position))
+	if site == NO_CELL:
+		return "Every site left is already on your map"
+	inventory.remove(Items.ORBITAL_CHART, 1)
+	world.poi.reveal(site)
+	return "The chart shows a site, it is on your map now"
+
+
+## Brings the colonist back beside the crash pod.
+func _fire_flare() -> String:
+	if rover.is_driving():
+		return "Get out of the rover first"
+	var pod := world.find_building("crash_pod")
+	var landing := BeaconTravel.landing_beside(world, pod.cells()) if pod != null else NO_CELL
+	if landing == NO_CELL:
+		return "No room to arrive at the crash pod"
+	if is_sitting():
+		stand()
+	if is_sleeping():
+		world.sleep.wake()
+	travel.stop()
+	fishing.stop()
+	inventory.remove(Items.RECALL_FLARE, 1)
+	global_position = world.center_of(landing)
+	travel.arrived.emit()
+	return "Back at the crash pod"
+
+
 ## Wears the piece of gear in inventory slot `index`, handing the piece it replaces back to the inventory.
 ## Only an upgrade is put on. Returns false when the slot holds no gear or nothing changed (yet, on a client).
 func equip(index: int) -> bool:
@@ -730,7 +771,7 @@ func toggle_crystal(m: Machine) -> void:
 		else:
 			message.emit("Inventory full")
 		return
-	for c: String in Items.CRYSTALS:
+	for c: String in Items.TUNING_CRYSTALS:
 		if inventory.count(c) > 0 and m.slot_crystal(c, inventory):
 			message.emit("Slotted %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)])
 			return
@@ -1202,7 +1243,7 @@ func _process_fishing(delta: float, interrupted: bool) -> void:
 
 ## Use while the line is out: land the fish in the window, or cast again if pressed too early.
 func _reel_in() -> void:
-	var item := fishing.reel(world.gen.region_at(fishing.cell), GameClock.daylight() > DAY_LIGHT_MIN)
+	var item := fishing.reel(world.gen.region_at(fishing.cell), Fishing.windows_now())
 	if item == "":
 		message.emit("Too soon, casting again")
 	elif inventory.can_add(item):
@@ -1374,6 +1415,8 @@ func press_on(b: Building, key: String, shift := false) -> String:
 		"next":
 			return b.request_interact(self) if shift else b.alt_interact(self)
 		"prev":
+			if shift and b is Machine:
+				return (b as Machine).toggle_overdrive()
 			return str(b.call("cycle_label")) if shift and b.has_method("cycle_label") else b.prev_interact(self)
 		"load":
 			return b.load_interact(self)
@@ -1507,6 +1550,10 @@ func rotate_placing() -> void:
 
 ## Top-left cell of the building being placed, so the cursor sits in the middle of its footprint.
 func ghost_anchor() -> Vector2i:
+	if placing_id != "" and world != null and Buildings.place_rule(placing_id) == "vent":
+		var vent: Variant = world.vents.anchor_at(cursor_cell)
+		if vent != null:
+			return vent  # a tap snaps onto the vent under the cursor
 	return cursor_cell - (Buildings.size_of(placing_id, placing_rot) - Vector2i.ONE) / 2
 
 
@@ -1615,6 +1662,8 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 	var rule := Buildings.place_rule(placing_id)
 	if world.forestry.saplings.has(c):
 		return false
+	if rule == "vent" or world.vents.covers(c):
+		return rule == "vent" and world.vents.covers(c)
 	if world.gen.deposits.has(c):
 		var tree := Items.is_tree(world.gen.deposits[c].type)
 		return rule == "deposit" and not tree or rule == "zone_vein" and not tree
@@ -2184,6 +2233,8 @@ func undo_last() -> bool:
 		else:
 			var b := world.place_building(e.id, e.anchor, e.rot)
 			b.from_save(e.state)
+			if b is Machine:
+				(b as Machine).sparkle_left = 0.0  # another machine may sparkle by now, and only one does
 			PlacePulse.spawn(world, b)
 		message.emit("Restored %s" % Buildings.def(e.id).name)
 	_undo = {}

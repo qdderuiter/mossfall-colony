@@ -17,6 +17,7 @@ const SETTLER := {"name": TEXT, "suit": TEXT, "accent": TEXT}
 const SAVE := {
 	"world": {
 		"seed": NUMBER,
+		"gen_version?": NUMBER,
 		"rules?": {},
 		"buildings?": [{"id": TEXT, "cell": CELL, "rot": NUMBER, "storage?": [SLOT],
 			"drawn?": [{"cell": CELL, "item": TEXT, "count": NUMBER}], "partner?": [NUMBER]}],
@@ -28,6 +29,7 @@ const SAVE := {
 		"pickups?": [{"item": TEXT, "x": NUMBER, "y": NUMBER}],
 		"prospected?": [[NUMBER, NUMBER, TEXT]],
 		"seen_items?": [TEXT],
+		"first_built?": {},
 		"caught_fish?": [TEXT],
 		"weather?": {"seen?": {}, "dialog_seen?": [], "meteors?": [[NUMBER, NUMBER, TEXT, NUMBER, NUMBER]], "craters?": [TIMED_CELL], "comet_reward?": NUMBER,
 			"sky_drops?": [[NUMBER, NUMBER, TEXT, NUMBER, NUMBER]], "sky_fallen?": {}},
@@ -37,6 +39,7 @@ const SAVE := {
 		"forestry?": {"trees?": [[NUMBER, NUMBER, TEXT, NUMBER]], "saplings?": [TIMED_CELL], "stumps?": [TIMED_CELL]},
 		"fauna?": [{"home?": CELL}],
 		"roads?": [CELL],
+		"vents?": {"seen?": [CELL]},
 		"trucks?": [{"home": CELL, "away": CELL, "x": NUMBER, "y": NUMBER, "facing": CELL, "target": NUMBER, "parked": FLAG,
 			"wait": NUMBER, "cargo": [SLOT]}],
 		"daily?": {"tasks?": [{"day": NUMBER, "id": TEXT, "count": NUMBER, "progress": NUMBER, "claimed": FLAG}]},

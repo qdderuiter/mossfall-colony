@@ -10,7 +10,7 @@ The game is a desktop Godot app. A user touches the main menu, then a top-down 3
 - `tests/test_runner.tscn`: headless logic checks, `ok` lines per check, ends with `ALL PASSED`.
 - `tests/screenshot.tscn`: boots the real `scenes/main.tscn`, presses the real `p1_*` input actions, then writes a PNG. The `key=value` args are listed in the header of `tests/screenshot.gd`.
 
-Everything goes through `tools/local-compute.ps1`, the repo's compute-slot wrapper (80% CPU/RAM cap, two `general` slots shared with other agents). Never start Godot directly.
+Everything goes through `tools/local-compute.ps1`, the repo's compute-slot wrapper (80% CPU/RAM cap; lanes shared with other agents, with more slots on a PC with more RAM). Never start Godot directly.
 
 ## Launch
 
@@ -19,13 +19,15 @@ Nothing stays running: every drive is one launch that boots, acts, captures, and
 ```powershell
 powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd shot -Name mine-right -ShotArgs "seed=42 mine=right frames=240"
 powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd tests -Areas minimap,hud
+powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd suite
 ```
 
 - Every call runs `--import` first (needed so new `class_name` scripts and assets register), unless only Markdown changed since the last one. A worktree without `.godot/` first gets the cache of the most recently imported worktree (`tools/seed-godot-cache.ps1`), so only changed assets are imported.
 - `-ShotArgs` is one quoted, space-separated string of `key=value` pairs. A comma list or a PowerShell array silently becomes one bad argument and the capture shows the default scene.
 - Ready = the script printed `RESULT: PASS`. A `shot` opens a real window for a few seconds (headless Godot writes no pixels).
 - Exit code 0 pass, 1 fail, 75 no compute slot in time (nothing ran: retry, do not call it a failure).
-- Teardown: none needed. The wrapper stops a job after 30 minutes.
+- `-Cmd suite` runs every area, split into one shard per slot of the `suite` lane, side by side. `-Tier core|features|art` or `-Areas a,b` narrows it and `-Shards N` sets the split. The first shard waits for 3.5 GB of free RAM and each further one until its start leaves 5 GB free (3.5 GB on a 16 GB PC), so a PC short of RAM runs them one after another, which takes about an hour in all. Areas with a failed check run once more without the other shards, because checks against the clock (frame budgets, co-op clocks) can fail while the shards crowd the CPU; the suite fails when a check fails there too, and a pass names the areas that needed the second run. CI's art job also runs `python tests/test_power_cable.py`, which this does not.
+- Teardown: none needed. The wrapper stops a job after 30 minutes, a suite shard after 120.
 
 ## Doctor
 
@@ -33,7 +35,7 @@ powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd 
 powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd doctor
 ```
 
-Read-only. Shows the Godot exe and version (must be 4.8), the repo commit and dirty-file count, whether `.godot/imported` exists, and the compute lanes. If both `general` lanes are BUSY, wait or check `tools/local-compute.ps1 -Status -Tail 20` for a hung job before blocking. Godot is found via `GODOT_EXE`, else `Godot_v*-stable_win64_console.exe` next to the main checkout.
+Read-only. Shows the Godot exe and version (must be 4.8), the repo commit and dirty-file count, whether `.godot/imported` exists, and the compute lanes. If every `general` slot is BUSY, wait or check `tools/local-compute.ps1 -Status -Tail 20` for a hung job before blocking. Godot is found via `GODOT_EXE`, else `Godot_v*-stable_win64_console.exe` next to the main checkout.
 
 ## Drive
 
@@ -48,7 +50,7 @@ Rules:
 
 ## Evidence
 
-Each call writes `%LOCALAPPDATA%\planet-colony-survivor\verify\<yyyyMMdd-HHmmss>-<name>\` holding `<name>.png` (shots) or `tests.log`, plus a copy of the Godot log. It is outside the repo on purpose: `repo-hygiene.yml` rejects committed `tmp_*.png`.
+Each call writes `%LOCALAPPDATA%\planet-colony-survivor\verify\<yyyyMMdd-HHmmss>-<name>\` holding `<name>.png` (shots), `tests.log` or one `shard-<n>.log` per suite shard (and `retry.log` for a second run), plus a copy of the Godot log. It is outside the repo on purpose: `repo-hygiene.yml` rejects committed `tmp_*.png`.
 
 Proof standard (matches COLLABORATION.md "Pull request images"):
 - `logic` change: the new `ok` lines from `tests.log` and `ALL PASSED`.
@@ -59,12 +61,12 @@ Proof standard (matches COLLABORATION.md "Pull request images"):
 
 ## Cleanup
 
-Nothing is left running. Do not delete the evidence folder. The harness writes saves to `user://screenshot_saves` and tests to `user://test_saves`, never to the real saves. Never kill Godot by process name: other agents' jobs run in the other lane. If your own job hangs, find its pid with `-Status` and stop only that pid.
+Nothing is left running. Do not delete the evidence folder. The harness writes saves to `user://screenshot_saves`, never to the real saves. A `tests` or `suite` run gets an empty `user://` folder of its own and removes it afterwards, so it also starts from the default settings, like CI; a folder left by a run that was stopped from outside is removed by a later run once it is a day old. Never kill Godot by process name: other agents' jobs run in the other lane. If your own job hangs, find its pid with `-Status` and stop only that pid.
 
 ## Isolation
 
-Two instances can run side by side only through the wrapper's two `general` slots. Rendered captures and `perf_report.tscn` timings share the owner's GPU and desktop: never use a capture for FPS numbers (use the `-Exclusive` perf job in COLLABORATION.md).
+Instances run side by side only through the wrapper's slots. Test runs at the same time each have their own `user://`; captures share one. Rendered captures and `perf_report.tscn` timings share the owner's GPU and desktop: never use a capture for FPS numbers (use the `-Exclusive` perf job in COLLABORATION.md).
 
 ## Helpers
 
-`verify.ps1`, invocation shown above: `-Cmd doctor|tests|shot`, `-Areas`, `-Tests`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).
+`verify.ps1`, invocation shown above: `-Cmd doctor|tests|suite|shot`, `-Areas`, `-Tests`, `-Affected` (tests and suite: the areas [`tools/affected_areas.py`](../../../tools/affected_areas.py) picks for your changes since `origin/main`), `-Tier`, `-Shards`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).

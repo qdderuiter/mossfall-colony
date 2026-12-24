@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_fishing()
+	await _test_fish_windows()
 	return true
 
 
@@ -38,15 +39,7 @@ func _test_fishing() -> void:
 	for id: String in Items.FISH:
 		var f: Dictionary = Items.FISH[id]
 		valid = valid and Items.ITEMS.has(f.item) and f.weight > 0 and f.region in [WorldGen.Region.LAKE, WorldGen.Region.OCEAN]
-	var restricted := true
-	for region: int in [WorldGen.Region.LAKE, WorldGen.Region.OCEAN]:
-		for is_day: bool in [true, false]:
-			var list := Fishing.species(region, is_day)
-			restricted = restricted and list.size() == 2
-			for id: String in list:
-				var f: Dictionary = Items.FISH[id]
-				restricted = restricted and f.region == region and f.light != (Items.Light.NIGHT if is_day else Items.Light.DAY)
-	check(valid and restricted, "six valid species, restricted by water region and daylight")
+	check(valid, "six valid species")
 
 	var f := Fishing.new()
 	f.seed_rng(7)
@@ -54,7 +47,7 @@ func _test_fishing() -> void:
 	f.tick(f.wait_left)
 	check(f.has_bite(), "the bite arrives when the wait runs out")
 	f.tick(0.9)
-	check(f.has_bite() and f.reel(WorldGen.Region.LAKE, true) != "" and not f.is_active(), "reeling in within 1 s catches a fish")
+	check(f.has_bite() and f.reel(WorldGen.Region.LAKE, [Items.Bite.ANY] as Array[int]) != "" and not f.is_active(), "reeling in within 1 s catches a fish")
 	f.cast(Vector2i.ZERO)
 	f.tick(f.wait_left)
 	f.tick(1.01)
@@ -79,7 +72,7 @@ func _test_fishing() -> void:
 		for i in 400:
 			line.cast(Vector2i.ZERO, cells_out)
 			line.tick(line.wait_left)
-			got.append(line.reel(WorldGen.Region.LAKE, false))
+			got.append(line.reel(WorldGen.Region.LAKE, [Items.Bite.ANY, Items.Bite.NIGHT] as Array[int]))
 		return got
 	var near: Array[String] = rare_at.call(1)
 	var far: Array[String] = rare_at.call(Fishing.MAX_CAST_CELLS)
@@ -121,8 +114,8 @@ func _test_fishing() -> void:
 	check(caught == 1 and found.size() == 1 and world.caught_fish.has(found[0]), "the catch enters the inventory and unlocks its journal entry")
 	var card: CatchCard = main.hud.fishing_hud.card
 	var fish: Dictionary = Items.FISH[found[0]]
-	check(card.visible and card.lines() == PackedStringArray(["New!", Items.item_name(found[0]), "%d cm" % card.cm])
-		and card.cm >= fish.cm.x and card.cm <= fish.cm.y, "the card shows New!, the species and its length")
+	check(card.visible and card.lines().slice(0, 3) == PackedStringArray(["Rare catch!" if Fishing.is_choosy(found[0]) else "New!", Items.item_name(found[0]), "%d cm" % card.cm])
+		and card.cm >= fish.cm.x and card.cm <= fish.cm.y, "the card shows that it is a first, the species and its length")
 	var esc := InputEventKey.new()
 	esc.physical_keycode = KEY_ESCAPE
 	esc.pressed = true
@@ -179,6 +172,64 @@ func _test_fishing() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	_clear_test_saves()
+
+
+## #912: some fish only bite at dawn, at night or in the rain; the log and the catch card say so.
+func _test_fish_windows() -> void:
+	var lake := WorldGen.Region.LAKE
+	var ocean := WorldGen.Region.OCEAN
+	var at := func(region: int, hour: float, dark: bool, raining: bool) -> String:
+		return ", ".join(Fishing.species(region, Fishing.open_windows(hour, dark, raining)))
+	check(at.call(lake, 13.0, false, false) == "reed_minnow" and at.call(lake, 6.0, false, false) == "reed_minnow, amber_perch"
+		and at.call(lake, 23.0, true, false) == "reed_minnow, lantern_eel"
+		and at.call(ocean, 13.0, false, false) == "silver_dart" and at.call(ocean, 13.0, false, true) == "silver_dart, coral_flounder"
+		and at.call(ocean, 23.0, true, false) == "silver_dart, moon_ray",
+		"each fish bites in its window: any time, dawn, night or rain")
+
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var panel: ColonyLog = main.hud.colony_log
+	world.discover_fish("amber_perch")
+	p.log_open = true
+	panel.set_journal_tab("fish")
+	panel._process(0.0)
+	var shown: Array = panel.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return not l.is_queued_for_deletion()).map(func(l: Label) -> String: return l.text)
+	check(shown.has("Amber perch") and shown.has("Lakes  ·  bites at dawn (05:00 to 08:00)") and shown.count("???") == 5 and not shown.has("Moon ray"),
+		"the colony log shows the window of a fish once it is caught, and hides the others")
+	_check_windows_now()
+	var notes := {}
+	for id: String in Items.FISH:
+		notes[Fishing.window_text(id)] = true
+	check(notes.size() == 4, "any time, dawn, night and rain each have their own words %s" % [notes.keys()])
+
+	var card: CatchCard = main.hud.fishing_hud.card
+	p.fish_caught.emit("amber_perch", 20, true)
+	var rare := card.lines() == PackedStringArray(["Rare catch!", "Amber perch", "20 cm", "Only bites at dawn (05:00 to 08:00)"])
+	p.fish_caught.emit("amber_perch", 21, false)
+	var again := card.lines() == PackedStringArray(["Amber perch", "21 cm"])
+	p.fish_caught.emit("reed_minnow", 9, true)
+	check(rare and again and card.lines()[0] == "New!", "a first catch in a narrow window is announced as a rare catch")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The open windows follow the running game's own clock and weather.
+func _check_windows_now() -> void:
+	var elapsed := GameClock.elapsed
+	var at_hour := func(absolute_hours: float) -> Array[int]:
+		GameClock.elapsed = (absolute_hours / Weather.HOURS_PER_DAY - GameClock.START_TIME) * GameClock.DAY_LENGTH
+		return Fishing.windows_now()
+	var dawn: Array[int] = at_hour.call(7.5)
+	var midday: Array[int] = at_hour.call(13.0)
+	var night: Array[int] = at_hour.call(23.0)
+	check(Items.Bite.DAWN in dawn and not Items.Bite.NIGHT in dawn and Items.Bite.NIGHT in night and not Items.Bite.DAWN in night
+		and not Items.Bite.DAWN in midday and not Items.Bite.NIGHT in midday, "the dawn and night windows follow the game clock")
+	var rain_hour := Weather.next_full_hour(Weather.world_seed, "rain", 0.0)
+	var rain: Array[int] = at_hour.call(rain_hour)
+	var calm: Array[int] = at_hour.call(Weather.next_calm_hour(Weather.world_seed, rain_hour))
+	check(rain_hour >= 0.0 and Items.Bite.RAIN in rain and not Items.Bite.RAIN in calm, "the rain window follows the weather")
+	GameClock.elapsed = elapsed
 
 
 ## Holds player 1's fish key for `frames` physics frames, then lets go.

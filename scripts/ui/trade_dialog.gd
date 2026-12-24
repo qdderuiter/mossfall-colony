@@ -10,6 +10,8 @@ const ICON := Vector2(34, 34)
 const TITLE_SIZE := 22
 const TEXT_SIZE := 16
 const HINT_SIZE := 15
+const SUBHEADING_SIZE := 13  # like the chapter titles in the colony log
+const RULE_ALPHA := 0.35  # of the lines beside the subheading
 const SELECTED_BORDER := 2
 const ROW_FILL := Color(0.14, 0.17, 0.26)
 const UNAVAILABLE := Color(0.7, 0.7, 0.7, 0.7)  # fades the icons and text of a deal you can't make
@@ -66,9 +68,35 @@ func _rebuild(player: Player, offers: Array[Dictionary]) -> void:
 	rows.clear()
 	_box.add_child(MenuTheme.title_row("Trade ship", TITLE_SIZE))
 	for i in offers.size():
-		_box.add_child(_row(player, offers[i], i))
+		var block := VBoxContainer.new()
+		block.add_theme_constant_override("separation", UiSpace.S)
+		if offers[i].has("ship_only"):
+			block.add_child(_subheading("EXCLUSIVE"))
+		block.add_child(_row(player, offers[i], i))
+		_box.add_child(block)
 	_box.add_child(MenuTheme.label(InputSetup.with_keys("{use}: accept  ·  {cancel}: close", player),
 		HINT_SIZE, MenuTheme.DIM))
+
+
+## Centred text between two lines, above the offer it names.
+func _subheading(text: String) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", GAP)
+	line.add_child(_rule())
+	line.add_child(MenuTheme.label(text, SUBHEADING_SIZE, MenuTheme.TEAL, 2, 0.3))
+	line.add_child(_rule())
+	return line
+
+
+func _rule() -> HSeparator:
+	var rule := HSeparator.new()
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := StyleBoxLine.new()
+	style.color = Color(MenuTheme.TEAL, RULE_ALPHA)
+	style.grow_begin = 0.0  # 1 by default, which sticks out past the rows
+	style.grow_end = 0.0
+	rule.add_theme_stylebox_override("separator", style)
+	return rule
 
 
 ## A PanelContainer, so the row and with it the panel grow with their text; a bare button on top takes the click.

@@ -20,6 +20,7 @@ const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
 const WATCHDOG_SECONDS := 150.0  # the test kills this process; this is for a test run that died itself
 const WARM_UP_SECONDS := 3.0  # before a block; see PING_MS in the test
+const CRAWL_STEP_MS := 5  # what each node of a slow load costs
 const SETTLE_SECONDS := 2.0  # a dropped connection shows within this time after a block
 
 
@@ -94,7 +95,7 @@ class Map:
 ## The records of a run; the test asks the host's and the client's the same way.
 class Sections:
 	## {players: index -> bag, gear, hotbar and bot, goals, daily, letters, colony: to_save() with the settlers by name,
-	## activities: name -> what a settler card says, seen, fish, prospected, stats, identity}.
+	## activities: name -> what a settler card says, chapter: the open one, seen, fish, prospected, stats, identity}.
 	static func of(main: Node) -> Dictionary:
 		var world: World = main.world
 		var players := {}
@@ -114,7 +115,7 @@ class Sections:
 		seen.sort()
 		var fish := world.caught_fish.keys()
 		fish.sort()
-		return {"players": players, "goals": main.goals.to_save(), "daily": world.daily.to_save(),
+		return {"players": players, "goals": main.goals.to_save(), "chapter": main.goals.current_chapter(), "daily": world.daily.to_save(),
 			"letters": world.letters.to_save(), "colony": colony, "activities": activities, "seen": seen, "fish": fish,
 			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save(), "identity": world.colony_identity()}
 
@@ -352,13 +353,15 @@ class FakeClient extends NetSession:
 	var seed_shift := 0  # builds another map than the seed says, like a generator that differs
 	var block_ms := 0
 	var stall_load := false
+	var slow_load_ms := 0  # the load takes this much longer, a node at a time, so the network is answered all through it
 	signal never  # what a stalled load waits for
+	signal crawling  # a slow load is under way
 
 	func local_info() -> Dictionary:
 		return super().merged(fake_info, true)
 
-	func _generate(world_seed: int, map_size: int) -> WorldGen:
-		return super(world_seed + seed_shift, map_size)
+	func _generate(world_seed: int, map_size: int, version: int) -> WorldGen:
+		return super(world_seed + seed_shift, map_size, version)
 
 	func _load(save: Dictionary) -> void:
 		if stall_load:
@@ -366,7 +369,18 @@ class FakeClient extends NetSession:
 		if block_ms > 0:
 			await get_tree().create_timer(WARM_UP_SECONDS).timeout
 			OS.delay_msec(block_ms)
+		var until := [0]
+		var crawl := func(_node: Node) -> void:
+			if until[0] == 0:
+				until[0] = Time.get_ticks_msec() + slow_load_ms
+				crawling.emit()
+			if Time.get_ticks_msec() < until[0]:
+				OS.delay_msec(CRAWL_STEP_MS)
+		if slow_load_ms > 0:
+			get_tree().node_added.connect(crawl)  # before the session's own handler, so it answers after each step
 		await super(save)
+		if get_tree().node_added.is_connected(crawl):
+			get_tree().node_added.disconnect(crawl)
 
 
 ## Survives the scene change into the joined run.
@@ -415,6 +429,8 @@ class Driver extends Node:
 
 	func _join() -> Dictionary:
 		session.block_ms = int(args.get("block_ms", 0))
+		session.slow_load_ms = int(args.get("slow_load_ms", 0))
+		session.crawling.connect(func() -> void: _write({"loading": true}))  # for a test that acts in the load
 		var started := Time.get_ticks_msec()
 		session.join(LOOPBACK, int(args.port))
 		while not joined and ended.is_empty():
@@ -465,6 +481,8 @@ class Driver extends Node:
 
 	func _answer() -> void:
 		var ask := FileAccess.open(str(args.out) + ".ask", FileAccess.READ)
+		if ask == null:  # Windows refuses a file another program, e.g. a virus scanner, still has open; the next frame tries again
+			return
 		var question: String = ask.get_var()
 		ask.close()
 		DirAccess.remove_absolute(str(args.out) + ".ask")
