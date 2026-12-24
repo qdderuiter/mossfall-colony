@@ -10,6 +10,8 @@ const PAD := 0  # player 1's pad
 const MINE_FRAMES := 600  # 10 s at 60 fps, room for the three items
 const SCENE_CHANGE_SECONDS := 10.0
 const NEAR_ROCK_CELLS := 8.0
+const NORTH_CELLS := 5.0  # a short walk north of the start
+const CAMERA_SETTLE_FRAMES := 120  # for the camera to catch up with a moved player
 
 
 func run() -> bool:
@@ -200,10 +202,35 @@ func _test_tutorial_teaches_controls() -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var ids := Tutorial.STEPS.map(func(row: Dictionary) -> String: return row.id)
 	var rock := _rock_near(world, world.gen.spawn_cell)
+	var landed := p.global_position
 	var rock_is_near := Vector2(rock).distance_to(Vector2(world.gen.spawn_cell)) <= NEAR_ROCK_CELLS
 	var after: Array[int] = [level.step]
 
 	await _key("p1_left", 60)
+	after.append(level.step)
+
+	p.facing = Vector2.LEFT
+	await _key("camera_rotate_right")
+	after.append(level.step)
+
+	var window := get_window()
+	var prev_size := window.size
+	window.size = Vector2i(1600, 900)  # the size the panels and the hotbar take their share of
+	await _key("camera_rotate_left")  # back to the view the run starts with
+	var start_position := p.global_position
+	p.global_position = landed
+	await _key("toggle_zones", CAMERA_SETTLE_FRAMES)
+	var one_name_each := _names_each_zone_once(main)  # at the start a vein sits behind the hotbar
+	p.global_position += Vector2.UP * NORTH_CELLS * World.TILE  # where the start's veins are all out of view
+	for i in CAMERA_SETTLE_FRAMES:
+		await get_tree().physics_frame
+	var shows_vein := level.step == 2 and "vein" in level.instruction() and _names_a_vein(main) and _names_each_zone_once(main)
+	window.size = prev_size
+	p.global_position = start_position
+	await _key("toggle_zones")
+	after.append(level.step)
+
+	await _key("p1_scan")
 	after.append(level.step)
 
 	p.global_position = world.center_of(rock + Vector2i.LEFT)
@@ -228,7 +255,7 @@ func _test_tutorial_teaches_controls() -> void:
 	after.append(level.step)
 
 	await _key("game_pause")
-	var waits := GameClock.is_paused() and level.step == 4
+	var waits := GameClock.is_paused() and level.step == 7
 	var scale := GameSettings.ui_scale
 	var window_size := get_window().size
 	get_window().size = Vector2i(1600, 900)
@@ -244,18 +271,19 @@ func _test_tutorial_teaches_controls() -> void:
 	GameSettings.apply_ui_scale()
 	await _key("game_pause")
 	after.append(level.step)
-	check(ids == ["move", "collect", "open_dock", "place", "pause"] and rock_is_near and after == ([0, 1, 2, 3, 4, 5] as Array[int])
+	check(ids == ["move", "turn", "zones", "scan", "collect", "open_dock", "place", "pause"] and rock_is_near and shows_vein and one_name_each
+		and after == ([0, 1, 2, 3, 4, 5, 6, 7, 8] as Array[int])
 		and picked == Tutorial.PRACTICE_BUILDING and waits and level.is_finished() and level.card.start_button.is_visible_in_tree(),
-		"tutorial: playing it with the keys teaches move, mine, build dock, place and pause, then ends (steps %s, picked %s)" % [after, picked])
+		"tutorial: playing it with the keys teaches move, turn, zones, scan, mine, build dock, place and pause, then ends (steps %s, picked %s)" % [after, picked])
 	main.free()
 	_reset_session()
 
 
 func _test_tutorial_names_bound_controls() -> void:
 	var saved_bindings := GameSettings.key_bindings.duplicate()
-	var actions := {"move": ["p1_up"], "collect": ["p1_use"], "open_dock": ["p1_build"],
+	var actions := {"move": ["p1_up"], "turn": ["camera_rotate_left", "camera_rotate_right"], "zones": ["toggle_zones"], "scan": ["p1_scan"], "collect": ["p1_use"], "open_dock": ["p1_build"],
 		"place": ["p1_prev", "p1_next", "p1_use"], "pause": ["game_pause"]}
-	var pad_controls := {"move": ["left stick"], "collect": [" A."], "open_dock": [" Y "],
+	var pad_controls := {"move": ["left stick"], "scan": ["Right trigger"], "collect": [" A."], "open_dock": [" Y "],
 		"place": ["LB", "RB", " A"], "pause": [" B "]}
 	var wrong: Array[String] = []
 	var main := await _tutorial_run()
@@ -264,8 +292,8 @@ func _test_tutorial_names_bound_controls() -> void:
 	level.set_process(false)  # the steps are set by hand
 	for rebound: bool in [false, true]:
 		if rebound:
-			var free_keys := [KEY_F2, KEY_F4, KEY_F6, KEY_F7, KEY_F8, KEY_I]
-			for action: String in ["p1_up", "p1_use", "p1_build", "p1_prev", "p1_next", "game_pause"]:
+			var free_keys := [KEY_Y, KEY_J, KEY_O, KEY_F1, KEY_F2, KEY_F4, KEY_F6, KEY_F7, KEY_F8, KEY_I]
+			for action: String in ["camera_rotate_left", "camera_rotate_right", "toggle_zones", "p1_scan", "p1_up", "p1_use", "p1_build", "p1_prev", "p1_next", "game_pause"]:
 				InputSetup.rebind(action, free_keys.pop_back())
 		ControlHints.note(_key_event(KEY_SPACE))
 		for i in Tutorial.STEPS.size():
@@ -282,19 +310,23 @@ func _test_tutorial_names_bound_controls() -> void:
 	ControlHints.note(_pad_event(JOY_BUTTON_A))
 	for i in Tutorial.STEPS.size():
 		var id: String = _show_step(level, p, i)
+		if id in Tutorial.KEYBOARD_ONLY:
+			if i in level.available_steps():
+				wrong.append("pad keeps %s" % id)
+			continue
 		for control: String in pad_controls[id]:
 			if not control in level.instruction() or "{" in level.instruction() or "mouse" in level.instruction():
 				wrong.append("pad %s: %s" % [id, level.instruction()])
 	var with_pad := wrong.is_empty()
 	InputMap.action_erase_events("p1_build")  # another button on the pad
 	InputMap.action_add_event("p1_build", _pad_event(JOY_BUTTON_X))
-	_show_step(level, p, 2)
+	_show_step(level, p, 5)
 	if not " X " in level.instruction():
 		wrong.append("rebound pad: %s" % level.instruction())
 	Input.joy_connection_changed.emit(PAD, false)
 	main.pause_menu.close()  # losing a pad opens it, and a stopped clock has its own text
 	var unplugged := _all_instructions(level, p) == with_keys
-	check("mouse" in with_keys[1] and without_pad and unplugged,
+	check("mouse" in with_keys[4] and without_pad and unplugged,
 		"tutorial: with no controller connected, or once it is unplugged, it names keys and mouse only")
 	check(still_keys and with_pad, "tutorial: with a controller connected, it names the pad buttons once the pad is used")
 	check(wrong.is_empty(), "tutorial: every step names the bound keys, rebound keys and pad buttons (wrong=%s)" % [wrong])
@@ -407,6 +439,23 @@ func _reset_session() -> void:
 	ControlHints.pad_in_use = false
 	InputSetup.set_menu_pad(false)
 	GameClock.set_speed_index(1)
+
+
+## True when a vein zone's name is in the part of the screen no panel covers.
+func _names_a_vein(main: Node) -> bool:
+	var hud: Node = main.hud
+	var view := get_viewport().get_visible_rect()
+	var clear := view.grow_individual(0.0, -hud.ZONE_PIN_TOP, 0.0, -hud.ZONE_PIN_BOTTOM)
+	return hud.zone_tags(get_viewport().get_camera_3d(), main.world).any(
+		func(tag: Dictionary) -> bool: return tag.type == "vein" and clear.has_point(tag.at))
+
+
+func _names_each_zone_once(main: Node) -> bool:
+	var names := {}
+	var tags: Array[Dictionary] = main.hud.zone_tags(get_viewport().get_camera_3d(), main.world)
+	for tag in tags:
+		names[tag.text.trim_suffix(", off screen")] = true
+	return names.size() == tags.size()
 
 
 ## The rock nearest to `near` with open ground on its left.

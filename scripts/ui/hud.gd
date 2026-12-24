@@ -23,6 +23,9 @@ const BIG_SECONDS := 9.0
 const STATUS_TAG_M := 3.0  # height (m) of a machine status tag
 const STATUS_TAG_MARGIN := 120.0  # px past the screen edge where a status tag is still partly visible
 const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
+const ZONE_PIN_TOP := 180.0  # a pinned vein name stays clear of the panels above...
+const ZONE_PIN_BOTTOM := 30.0  # ...and the hotbar below
+const ZONE_PIN_STEPS := 40
 const HEAD_CLEAR := Vector2(44.0, 78.0)  # px box over a player's head and shoulders that tags keep clear of
 const NAMES_CAP := 24  # most always-on name tags at once
 const NAMES_RADIUS := 14.0  # cells round the first player that always-on names reach
@@ -113,6 +116,7 @@ var settler_card: SettlerCard
 var name_dialog: NameDialog
 var work_panel: WorkPanel
 var deposit_list: DepositList
+var pin_vein_name := false  # the zone lesson: a vein is named even with none in view
 var pinned_panel: PinnedRecipesPanel
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
@@ -1374,19 +1378,55 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 
 ## Zone names floating at their centres while the overlay is on.
 func _draw_zone_tags(cam: Camera3D, world: World) -> void:
+	for tag in zone_tags(cam, world):
+		_queue_tag(tag.text, tag.at, WorldGen.ZONES[tag.type].color)
+
+
+## The {text, type, at} of each zone name to draw, one per zone at most. With `pin_vein_name` on and no vein name in
+## the clear part of the screen, the name of the vein nearest the player moves into that part, or, with that vein off
+## screen, is added at its edge on the way to it.
+func zone_tags(cam: Camera3D, world: World) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	if world.terrain_view.zone_overlay_target < 0.5:
-		return
+		return out
 	var view := get_viewport().get_visible_rect().grow(-ZONE_TAG_MARGIN)
+	var clear := view.grow_individual(0.0, -ZONE_PIN_TOP, 0.0, -ZONE_PIN_BOTTOM)
+	var from: Vector2 = players[0].global_position
+	var has_clear_vein := false
+	var nearest := {}
 	for z in world.gen.zones:
 		var c: Vector2i = z.centre
-		var h := world.terrain_view.height_at_px(world.center_of(c)) + TAG_M
-		var pos := Space.to_3d(world.center_of(c), h)
+		var text: String = "%s (%s)" % [z.name, world.gen.vein_purity_at(c)] if z.type == "vein" else z.name
+		if z.type == "vein":
+			var distance := from.distance_to(world.center_of(c))
+			if nearest.is_empty() or distance < nearest.distance:
+				nearest = {"text": text, "to": world.center_of(c), "distance": distance, "tag": {}}
+		var pos := _zone_tag_position(world, world.center_of(c))
 		if cam.is_position_behind(pos):
 			continue
 		var at := cam.unproject_position(pos)
 		if view.has_point(at):
-			var tag: String = "%s (%s)" % [z.name, world.gen.vein_purity_at(z.centre)] if z.type == "vein" else z.name
-			_queue_tag(tag, at, WorldGen.ZONES[z.type].color)
+			out.append({"text": text, "type": z.type, "at": at})
+			if not nearest.is_empty() and nearest.to == world.center_of(c):
+				nearest.tag = out.back()
+			has_clear_vein = has_clear_vein or (z.type == "vein" and clear.has_point(at))
+	if not pin_vein_name or has_clear_vein or nearest.is_empty():
+		return out
+	if not nearest.tag.is_empty():  # in view but under a panel
+		nearest.tag.at = nearest.tag.at.clamp(clear.position, clear.end - Vector2.ONE)
+	else:
+		for step in range(ZONE_PIN_STEPS, -1, -1):  # step 0 is the player, who is always on screen
+			var pos := _zone_tag_position(world, from.lerp(nearest.to, float(step) / ZONE_PIN_STEPS))
+			if not cam.is_position_behind(pos) and clear.has_point(cam.unproject_position(pos)):
+				out.append({"text": "%s, off screen" % nearest.text, "type": "vein", "at": cam.unproject_position(pos)})
+				break
+	return out
+
+
+func _zone_tag_position(world: World, px: Vector2) -> Vector3:
+	return Space.to_3d(px, world.terrain_view.height_at_px(px) + TAG_M)
+
+
 ## The tag over each placement ghost: the building's name when it fits, the reason when it doesn't.
 func _draw_ghost_tags(cam: Camera3D) -> void:
 	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):

@@ -95,7 +95,7 @@ extends Node
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
 ## stages it adds the same homes and settlers, with no decoration.
-## tutorial=<1..5|done> plays the tutorial level from that step (combine with mine=right for 2, build_menu=1 focus=crate for 4);
+## tutorial=<1..8|done> plays the tutorial level from that step (combine with mine=right for 5, build_menu=1 focus=crate for 7, keys=toggle_zones for 3);
 ## done shows its last card. pad=1 plugs in a gamepad and names its controls, as after a press on it.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
 
