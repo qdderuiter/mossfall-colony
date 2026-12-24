@@ -9,6 +9,7 @@ func run() -> bool:
 	await _test_ui_and_machine_sfx()
 	await _test_water_wave_ambience()
 	await _test_soft_footsteps()
+	_test_recorded_sounds()
 	_test_bus_setup_while_mixing()
 	return true
 
@@ -23,6 +24,33 @@ func _test_intro_cues() -> void:
 		check(stream != null and stream.get_length() > 0.0 and not stream.loop
 			and sheet.contains(filename) and credits.contains(filename),
 			"audio: %s loads once and appears in the cue sheet and credits (#314)" % filename)
+
+
+## Mining, pickups, footsteps and build place/remove play recordings whose credits name a source and licence (#751).
+func _test_recorded_sounds() -> void:
+	var clips: Array[String] = ["hit_rock", "pickup", "build_place", "build_remove"]
+	for surface: String in Footsteps.SURFACE.values():
+		for v in Footsteps.VARIANTS:
+			clips.append("step_%s_%d" % [surface, v])
+	var recorded := FileAccess.get_file_as_string("res://docs/audio-credits.md").get_slice("## Recorded sound effects", 1).get_slice("\n## ", 0)
+	var uncredited := clips.filter(func(clip: String) -> bool:
+		return not Array(recorded.split("\n")).any(func(row: String) -> bool:
+			return row.contains(clip + ".wav") and row.contains("CC0-1.0") and row.contains("https://")))
+	var missing := clips.filter(func(clip: String) -> bool: return not load("res://assets/audio/%s.wav" % clip) is AudioStreamWAV)
+	check(missing.is_empty(), "audio: all recorded sounds load %s" % [missing])
+	check(uncredited.is_empty(), "audio: all %d recorded sounds are credited with source and licence %s" % [clips.size(), uncredited])
+
+	var hits := HitSound.new()
+	var chime := PickupChime.new()
+	add_child(hits)
+	add_child(chime)
+	var hit: AudioStreamPlayer = hits.get_child(0)
+	var ping: AudioStreamPlayer = chime.get_child(0)
+	check(hit.stream.resource_path.ends_with("hit_rock.wav") and ping.stream.resource_path.ends_with("pickup.wav")
+		and hit.bus == GameSettings.BUS_SFX and ping.bus == GameSettings.BUS_SFX and hits.play_hit() < hits.play_hit(),
+		"audio: mining and pickups play their recordings on the SFX bus, and hits in a row still climb in pitch")
+	hits.queue_free()
+	chime.queue_free()
 
 
 ## Every settings apply runs ensure_buses while the audio thread mixes; an unlocked write there crashed the
