@@ -4,6 +4,7 @@ extends Building
 ## Its model and flames come from tools/blender/bonfire_model.py.
 
 const LANTERN_BY_DAY := 1.6  # emission multiplier: the lanterns stay lit in daylight, unlike a lamp post
+const LANTERN_BY_NIGHT := 2.2  # below Decor.LAMP_LIT, which burns this small orange glass out to white
 const LANTERN_POSTS: Array[Vector2] = [Vector2(-0.62, -0.62), Vector2(0.62, -0.62), Vector2(-0.62, 0.62), Vector2(0.62, 0.62)]  # m from the fire, POST_OFFSET in bonfire_model.py
 const POST_HALF_WIDTH_M := 0.068  # the iron shoe at the foot of a post
 
@@ -26,5 +27,5 @@ func interact(player: Player) -> String:
 
 func emission_scale(mat_name: String) -> float:
 	if mat_name == Decor.LAMP_MATERIAL:
-		return Decor.LAMP_LIT if GameClock.daylight() < Habitat.LIT_BELOW else LANTERN_BY_DAY
+		return LANTERN_BY_NIGHT if GameClock.daylight() < Habitat.LIT_BELOW else LANTERN_BY_DAY
 	return 1.0

@@ -31,7 +31,7 @@ const BENCH_CLIP_OFFSET_Z := 0.65  # model origin for colonist.glb `sit` clip (p
 
 ## Bonfire geometry from tools/blender/bonfire_model.py (m).
 const BONFIRE_RING_RADIUS_M := 0.56  # outer edge of the stone ring
-const BONFIRE_SIT_OFFSET_X := -1.45  # west side of fire on ground, keeping toes clear outside lantern-post ring (-0.62)
+const BONFIRE_SIT_OFFSET_X := -1.52  # west side of fire on ground, keeping toes clear outside lantern-post ring (-0.62)
 
 ## Data-driven seat anchors per seat id, in building-local metres (front = +Z, Y up, origin = footprint centre).
 ## Using the footprint centre keeps multi-cell seats aligned without special cases.

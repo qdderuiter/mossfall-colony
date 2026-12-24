@@ -141,7 +141,7 @@ class Body:
 		mesh.from_pydata(self.verts, [], self.faces)
 		slots = [name, EMBER, GLASS]
 		painted = k.mat(name, (1.0, 1.0, 1.0), 0.88)
-		for material in (painted, k.mat(EMBER, (0.93, 0.29, 0.05), 1.0, emit=1.0), k.mat(GLASS, (1.0, 0.72, 0.30), 0.5, emit=1.0)):
+		for material in (painted, k.mat(EMBER, (0.93, 0.29, 0.05), 1.0, emit=1.0), k.mat(GLASS, (1.0, 0.60, 0.20), 0.5, emit=1.0)):
 			mesh.materials.append(material)
 		attribute = mesh.color_attributes.new(name="paint", type="FLOAT_COLOR", domain="CORNER")
 		for polygon, paint in zip(mesh.polygons, self.paints):
@@ -394,7 +394,7 @@ def _lantern(body, axis):
 	body.loft([_octagon(axis + UP * (middle + z), radius) for radius, z in ((0.061, -0.006), (0.061, 0.006), (0.054, 0.006))], [IRON, IRON])
 	for i in range(8):
 		rib = axis + _polar(TAU * i / 8, 0.056)
-		body.bar(rib + UP * (LANTERN_TOP - 0.19), rib + UP * (LANTERN_TOP - 0.07), 0.0085, IRON, sides=3)
+		body.bar(rib + UP * (LANTERN_TOP - 0.19), rib + UP * (LANTERN_TOP - 0.07), 0.0065, IRON, sides=3)
 
 
 # ---------------------------------------------------------------- flames
