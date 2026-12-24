@@ -311,6 +311,41 @@ func _test_geothermal_models() -> void:
 		model.free()
 
 
+## The garden plot and its crops (#327): footprint, the nine crop models and draw cost.
+func _test_garden_models() -> void:
+	const DRAW_BUDGET := 1.5
+	const PLANTS := GardenPlot.PLANT_ROWS * GardenPlot.PLANT_ROWS
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/327-plot_grid.png")
+		and FileAccess.file_exists("res://docs/art-direction/mockups/327-plot_scale.png"), "approved garden mockups are present")
+	var dome := _model_stats("buildings/grow_dome")
+	var bed := _model_stats("buildings/garden_plot")
+	var bounds: AABB = bed.bounds
+	var half := Space.CELL_M  # half of the two-cell footprint
+	check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+		and maxf(-bounds.position.z, bounds.end.z) <= half, "garden plot stands on the ground within 2x2 cells: %s" % bounds)
+	for crop: String in Crops.CROPS:
+		var by_stage := {}
+		for stage: String in [GardenPlot.STAGE_SEED, GardenPlot.STAGE_SPROUT, GardenPlot.STAGE_RIPE]:
+			by_stage[stage] = _model_stats("crops/crop_%s_%s" % [crop, stage])
+		var tops: Array = by_stage.values().map(func(stats: Dictionary) -> float: return (stats.bounds as AABB).end.y)
+		check(tops[0] > 0.0 and tops[1] > tops[0] and tops[2] > tops[1], "%s has three models, each taller than the last: %s m" % [crop, tops])
+		var ripe: Dictionary = by_stage[GardenPlot.STAGE_RIPE]
+		var slots: int = bed.slots + ripe.slots
+		var triangles: int = bed.triangles + PLANTS * ripe.triangles
+		check(slots <= DRAW_BUDGET * dome.slots and triangles <= DRAW_BUDGET * dome.triangles,
+			"a plot of ripe %s costs at most 1.5x the grow dome: %d surfaces and %d triangles against %d and %d"
+			% [crop, slots, triangles, dome.slots, dome.triangles])
+
+
+## `_lod_stats` of the model file `id` ("buildings/silo").
+func _model_stats(id: String) -> Dictionary:
+	var model := ModelLoader.instance(PerfReport.MODEL_PATH % id)
+	add_child(model)
+	var stats := _lod_stats(model)
+	model.free()
+	return stats
+
+
 ## The bare vent (#242): glowing crack, 2x2 footprint and draw cost against the tap that covers it.
 func _test_vent_model() -> void:
 	const DRAW_BUDGET := 1.5
@@ -340,6 +375,7 @@ func _test_vent_model() -> void:
 
 
 func _test_models() -> void:
+	_test_garden_models()
 	_test_fishing_models()
 	_test_bulletin_board()
 	_test_wind_turbine_model()
