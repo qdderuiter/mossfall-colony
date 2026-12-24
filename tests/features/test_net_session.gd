@@ -31,6 +31,41 @@ class RecordingSession extends NetSession:
 		loaded = true
 
 
+## #844: a client in this process. It follows the host's own run, so it has to leave as soon as it has joined.
+class SameProcessSession extends RecordingSession:
+	var host_run_node: Node
+	var info_changes := {}  # what it claims to be, over the real `local_info`
+
+	func _follow(_run_node: Node) -> void:
+		super(host_run_node)
+
+	func local_info() -> Dictionary:
+		return super().merged(info_changes, true)
+
+
+## #844: a transport that is not ENet: Godot's WebSocket peer.
+class StubTransport extends NetTransport:
+	const BUFFER_BYTES := 1 << 20  # a run does not fit the default 64 kB
+
+	var let_go: Array[int] = []  # the peers the session asked to disconnect
+	var _socket := WebSocketMultiplayerPeer.new()
+
+	func _init() -> void:
+		super(_socket)
+		_socket.inbound_buffer_size = BUFFER_BYTES
+		_socket.outbound_buffer_size = BUFFER_BYTES
+
+	## A closing WebSocket loses its last message. A refused client hangs up by itself once it has read why.
+	func disconnect_after_sending(id: int) -> void:
+		let_go.append(id)
+
+	func serve(port: int) -> Error:
+		return _socket.create_server(port, LOOPBACK)
+
+	func reach(port: int) -> Error:
+		return _socket.create_client("ws://%s:%d" % [LOOPBACK, port])
+
+
 func run() -> bool:
 	var finished: Variant = await _run_tests()  # null when a script error cut it short
 	_kill_clients()
@@ -52,6 +87,7 @@ func _run_tests() -> bool:
 	await _test_host_quits()
 	await _test_killed_host()
 	await _test_full_colony_toast()
+	await _test_other_transport()
 	_test_unpack()
 	_test_broken_snapshots()
 	return true
@@ -387,6 +423,73 @@ func _test_full_colony_toast() -> void:
 	check(toast.contains("colony is full") and not toast.contains("can join"),
 		"hosting a full colony does not invite a friend (%s)" % toast)
 	await _end_run(main)
+
+
+## #844: the session over a peer that is not ENet, with the client in this process. The runner turns a script error
+## into a failure.
+func _test_other_transport() -> void:
+	var main := await _fresh_run()
+	var coop: Coop = main.coop
+	var host := NetSession.of(get_tree())
+	var port := _free_tcp_port()
+	var transport := StubTransport.new()
+	var serving := transport.serve(port) == OK
+	host.host_over(transport, main)
+
+	var joined: Array[bool] = []  # was the client's colonist there when it joined?
+	var guest := _stub_client(main)
+	guest.joined.connect(func() -> void:
+		joined.append(coop.player(2) != null)
+		guest.close())
+	_join_stub(guest, port)
+	await _until(func() -> bool: return not joined.is_empty() and coop.player(2) == null)
+	check(serving and joined == ([true] as Array[bool]) and guest.loaded and coop.free_index() == 2,
+		"a client on a stub transport that is not ENet joins as player 2, and its slot is free again once it leaves")
+	_free_stub_client(guest)
+
+	var told: Array[String] = []
+	var old := _stub_client(main)
+	old.info_changes = {"protocol": 0}
+	old.closed.connect(func(reason: String) -> void: told.append(reason))
+	_join_stub(old, port)
+	await _until(func() -> bool: return not told.is_empty() and main.multiplayer.get_peers().is_empty())
+	check(told == ([NetSession.CHECKS.protocol % [NetSession.PROTOCOL, 0]] as Array[String]) and not old.loaded and transport.let_go.size() == 1,
+		"a client refused over the stub transport reads why, and the session asks the transport to disconnect it (%s)" % [told])
+	_free_stub_client(old)
+	await _end_run(main)
+
+
+## A client session with a multiplayer of its own. RPC paths count from its parent, as they do from /root on the host.
+func _stub_client(host_run_node: Node) -> SameProcessSession:
+	var root := Node.new()
+	add_child(root)
+	get_tree().set_multiplayer(SceneMultiplayer.new(), root.get_path())
+	var session := SameProcessSession.new()
+	session.host_run_node = host_run_node
+	root.add_child(session)
+	return session
+
+
+func _join_stub(client: NetSession, port: int) -> void:
+	var transport := StubTransport.new()
+	if transport.reach(port) == OK:
+		client.join_over(transport, "the stub host")
+
+
+func _free_stub_client(client: NetSession) -> void:
+	var root := client.get_parent()
+	client.close()
+	get_tree().set_multiplayer(null, root.get_path())
+	root.free()
+
+
+## A WebSocket server can't say which port it got for 0, so the port is picked first.
+func _free_tcp_port() -> int:
+	var probe := TCPServer.new()
+	probe.listen(0, LOOPBACK)
+	var port := probe.get_local_port()
+	probe.stop()
+	return port
 
 
 func _end_run(main: Node) -> void:
