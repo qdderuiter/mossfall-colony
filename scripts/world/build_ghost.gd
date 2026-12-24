@@ -24,6 +24,8 @@ const RING_COLOR := Color(0.4, 0.9, 1.0, 0.55)
 const LINK_WIDTH := 0.05  # metres, thin line to each building the ghost would join
 const LINK_LIFT := 1.2  # metres above the ground, about pole-top height
 const LINK_COLOR := Color(1.0, 0.85, 0.4, 0.8)
+const BONUS_LINK_COLOR := Color(0.5, 1.0, 0.4, 0.95)  # green, apart from the yellow power lines
+const BONUS_LINK_WIDTH := 4.0  # times a power line, so the pairing reads over it
 const LINK_MIN := 0.01  # metres, shorter links are not drawn
 const LINK_POOL := 16  # most link lines drawn at once
 const TAG_LIFT := 0.6  # metres between the model top and the tag
@@ -56,6 +58,9 @@ var _centre_px := Vector2.ZERO
 var _links: Array[MeshInstance3D] = []
 var _link_mat := StandardMaterial3D.new()
 var _link_hint := ""
+var _bonus_links: Array[MeshInstance3D] = []  # to the buildings this one would pair with
+var _bonus_mat := StandardMaterial3D.new()
+var _bonus_hint := ""
 var _link_unit := BoxMesh.new()  # one metre long, scaled to each link
 var _arrow := MeshInstance3D.new()  # on the edge the output would leave by
 var _is_piece := false
@@ -87,6 +92,10 @@ func setup(p_player: Player, p_world: World, p_terrain: TerrainView, is_piece :=
 	_link_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_link_mat.no_depth_test = true
 	_link_mat.albedo_color = LINK_COLOR
+	_bonus_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_bonus_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_bonus_mat.no_depth_test = true
+	_bonus_mat.albedo_color = BONUS_LINK_COLOR
 	_build_arrow()
 	visible = false
 
@@ -223,6 +232,7 @@ func _process(_delta: float) -> void:
 	_pose(id, anchor, rot, VALID if valid else INVALID, player.ghost_cells(),
 		func(c: Vector2i) -> Color: return VALID if valid else (WAITING_CELL if player.ghost_cell_ok(c) else BLOCKED_CELL))
 	_update_links(id, anchor, rot)
+	_update_bonus_links(id, anchor, rot)
 	_update_arrow(id, anchor, Buildings.size_of(id, rot))
 
 
@@ -272,6 +282,11 @@ func has_push_arrow() -> bool:
 	return _arrow.visible
 
 
+## What placing here would gain from the building beside it, "" for nothing.
+func bonus_hint() -> String:
+	return _bonus_hint
+
+
 ## Thin lines from the ghost to every building it would join, and the missing-link hint.
 func _update_links(id: String, anchor: Vector2i, rot: int) -> void:
 	var preview := world.power.preview(id, anchor, rot)
@@ -280,19 +295,36 @@ func _update_links(id: String, anchor: Vector2i, rot: int) -> void:
 	for i in LINK_POOL:
 		var on := i < links.size()
 		_links[i].visible = on
-		if not on:
-			continue
-		var target: Vector3 = Space.to_3d((links[i] as Building).global_position, 0.0)
-		var from := Space.to_3d(_centre_px, 0.0)
-		from.y = terrain.height_at_px(_centre_px) + LINK_LIFT
-		target.y = terrain.height_at_px((links[i] as Building).global_position) + LINK_LIFT
-		var line := _links[i]
-		var length := from.distance_to(target)
-		if length < LINK_MIN:
-			line.visible = false
-			continue
-		line.look_at_from_position((from + target) * 0.5, target)
-		line.scale = Vector3(1.0, 1.0, length)
+		if on:
+			_stretch_link(_links[i], links[i], 1.0)
+
+
+## A thick line to each building the ghost would pair with, before it is placed.
+func _update_bonus_links(id: String, anchor: Vector2i, rot: int) -> void:
+	var partners := Logistics.neighbour_partners(world, id, anchor, Buildings.size_of(id, rot))
+	_bonus_hint = Logistics.pairing_text(id, partners)
+	for i in _bonus_links.size():
+		_bonus_links[i].visible = i < partners.size()
+		if i < partners.size():
+			_stretch_link(_bonus_links[i], partners[i], BONUS_LINK_WIDTH)
+
+
+## Is a pairing line showing?
+func has_bonus_link() -> bool:
+	return _bonus_links.any(func(l: MeshInstance3D) -> bool: return l.visible)
+
+
+func _stretch_link(line: MeshInstance3D, to: Building, width: float) -> void:
+	var target: Vector3 = Space.to_3d(to.global_position, 0.0)
+	var from := Space.to_3d(_centre_px, 0.0)
+	from.y = terrain.height_at_px(_centre_px) + LINK_LIFT
+	target.y = terrain.height_at_px(to.global_position) + LINK_LIFT
+	var length := from.distance_to(target)
+	if length < LINK_MIN:
+		line.visible = false
+		return
+	line.look_at_from_position((from + target) * 0.5, target)
+	line.scale = Vector3(width, width, length)
 
 
 func _rebuild(id: String) -> void:
@@ -308,6 +340,18 @@ func _rebuild(id: String) -> void:
 	for l in _links:
 		l.queue_free()
 	_links.clear()
+	for l in _bonus_links:
+		l.queue_free()
+	_bonus_links.clear()
+	for i in 0 if _is_piece else Logistics.NEIGHBOUR_BONUS.size() * 2:  # a ghost rarely touches more partners
+		var bonus_line := MeshInstance3D.new()
+		bonus_line.mesh = _link_unit
+		bonus_line.material_override = _bonus_mat
+		bonus_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bonus_line)
+		bonus_line.top_level = true
+		bonus_line.visible = false
+		_bonus_links.append(bonus_line)
 	for i in 0 if _is_piece else LINK_POOL:
 		var line := MeshInstance3D.new()
 		line.mesh = _link_unit

@@ -1290,6 +1290,7 @@ func _draw_ghost_tags(cam: Camera3D) -> void:
 			var bonus := Buildings.zone_bonus_text(g.player.placing_id, g.player.world.gen,
 				Buildings.footprint(g.player.placing_id, g.player.ghost_anchor(), g.player.placing_rot))
 			text += "  " + bonus if bonus != "" else ""
+			text += "  " + g.bonus_hint() if g.bonus_hint() != "" else ""
 			var link_hint: String = g.link_hint()
 			if link_hint != "":
 				parts.insert(0, {"text": link_hint, "color": BuildGhost.COST_OK, "own_row": true})
