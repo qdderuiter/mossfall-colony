@@ -66,6 +66,14 @@ func run() -> bool:
 	m.from_save(copy)
 	check(m.burst_left == BURST_EXPECTED and m.sparkle_left == 0.0, "a burst survives save and load")
 
+	var cell := m.cell
+	m.start_sparkle()
+	player.demolish_at(cell)
+	machines[1].start_sparkle()
+	var undone := player.undo_last()
+	var back := world.building_at(cell) as Machine
+	check(undone and back.sparkle_left == 0.0, "undoing a removal brings the machine back without its sparkle")
+
 	main.queue_free()
 	await get_tree().process_frame
 	return true
