@@ -15,6 +15,7 @@ class CountingTracker:
 func run() -> bool:
 	await _test_goals()
 	await _test_goals_checked_when_reached()
+	await _test_chapters_stay_finished()
 	return true
 
 
@@ -37,6 +38,43 @@ func _test_goals_checked_when_reached() -> void:
 	tracker._on_made("iron_plate", 1)
 	check(tracker.refreshes == 1, "plates nobody counts any more check nothing")
 	tracker.queue_free()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #927: a colony in chapter 7 stays there when a goal it has never done turns up in chapter 2.
+func _test_chapters_stay_finished() -> void:
+	print("Finished chapters stay finished")
+	const NEW_GOAL := "build_hub"  # stands in for a goal added to chapter 2 later
+	const DAY := 4.5
+	var main := await _fresh_run()
+	var tracker: GoalTracker = main.goals
+	for g in Goals.GOALS:
+		if g.chapter <= 6 and not Goals.is_optional(g):
+			tracker.done[g.id] = DAY
+	tracker.refresh()
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(tracker.to_save()))
+	check(saved.chapters_closed.keys() == ["1", "2", "3", "4", "5", "6"] and tracker.chapter_day(2) == 4, "a save lists the six finished chapters with their day")
+	saved.done.erase(NEW_GOAL)
+	tracker.from_save(saved)
+	check(tracker.current_chapter() == 7 and tracker.chapter_day(2) == 4 and tracker.active_goals()[0].chapter == 7
+		and tracker.left_over_goals().has(Goals.row(NEW_GOAL)), "a new required goal in chapter 2 leaves the colony in chapter 7 and shows as a leftover")
+	var paid: Array[String] = []
+	tracker.goal_done.connect(func(g: Dictionary, _reward: Dictionary) -> void: paid.append(g.id))
+	var hub := _spot_near(main.world, "drone_hub", main.world.gen.spawn_cell)
+	main.world.place_building("drone_hub", hub)
+	check(tracker.is_done(NEW_GOAL) and paid == [NEW_GOAL], "the leftover can still be finished")
+
+	var old: Dictionary = JSON.parse_string(JSON.stringify(tracker.to_save()))
+	old.erase("chapters_closed")
+	old.done["gone_goal"] = DAY
+	tracker.from_save(old)
+	check(tracker.chapters_closed.size() == 6 and tracker.current_chapter() == 7 and SaveSystem.FORMAT == 1, "a save from before the list gets its six finished chapters on load")
+	old.done.erase("send_signal")
+	tracker.from_save(old)
+	check(tracker.current_chapter() == 6 and not tracker.chapters_closed.has("6"), "a chapter an old save had not finished stays open")
+	tracker.from_save({})
+	check(tracker.chapters_closed.is_empty(), "an empty log has no finished chapters")
 	main.queue_free()
 	await get_tree().process_frame
 

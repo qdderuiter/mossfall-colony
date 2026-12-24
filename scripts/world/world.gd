@@ -52,6 +52,7 @@ const SAVE_VERSION := 6  # format of `snapshot` (1 had no deposits and pickups, 
 const METEOR_TYPES: Array[String] = ["crystal", "gold", "uranium"]  # the rare minerals a meteor can leave
 const METEOR_CRYSTAL_CHANCE := 0.50  # chance a depleted meteor deposit drops a tuning crystal (#243)
 const CRYSTAL_DROP_CHANCE := 0.12  # chance a depleted highlands crystal deposit drops a tuning crystal (#243)
+const VENT_HINT := "A vent steams there"
 const RARE_VEIN_BONUS := 1  # extra items per hit on a sparkling vein
 const GIFT_SPREAD := 28.0  # px between gifted pickups that did not fit in the pod
 const METEOR_RADIUS_MIN := 5  # cells from the colony centre
@@ -72,6 +73,7 @@ const DEPOSIT_CELL := Vector2i(448, 512)
 const DEPOSIT_ANCHOR := Vector2i(224, 392)  # ground point under the deposit, in its cell
 const TREE_CELL := Vector2i(448, 640)
 const TREE_ANCHOR := Vector2i(224, 560)
+const LONG_AGO_HOUR := -1000.0  # an absolute hour well before any run starts, for what an older save does not date
 const GROUND_DROP := 20  # tree render px the ground point sits below the cell centre
 const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 ## Sub-cell offsets in world px, indexed by a deposit's `jitter`, so sprites never line up on the grid.
@@ -114,8 +116,10 @@ var logistics := Logistics.new()
 var forage := Forage.new()  # wild plants to pick by hand
 var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
 var poi := Poi.new()  # wrecks, ruins and the grotto (saved as the seen and opened flags)
+var vents := Vents.new()  # geothermal vents (saved as the seen flags; none in older saves)
 var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
 var roads := Roads.new()  # road cells (saved)
+var machine_sparkle := MachineSparkle.new(self)  # picks the machine that asks for a tap
 var haul := HaulRoutes.new()  # depot pairs and their trucks (saved)
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
@@ -126,6 +130,7 @@ var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapsho
 var caught_fish := {}  # fish item -> true, once caught (saved; the journal's fish entries)
 var prospected := {}  # cell -> deposit type, the deposits prospectors have marked
 var seen_items := {}  # item -> true, once the colony has held or made it (unlocks recipes and buildings)
+var first_built := {}  # building id -> the absolute hour its first one went up (saved; settlers talk about new ones)
 var colony_name: String = ColonyIdentity.DEFAULT_NAME
 var colony_emblem: int = 0
 var colony_palette: int = 0
@@ -141,17 +146,13 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	daily.setup(self)
 	letters.setup(self)
 	sky_drops.setup(self)
-	_build_water_collision()
+	await _build_water_collision(frames)
 	terrain_view = prepared_view  # a Node3D: the 3D scene (main.gd) adds it
 	if terrain_view == null:
 		terrain_view = TerrainView.new()
 		terrain_view.setup(gen)
 
-	_variant_rank.clear()
-	for type in Items.DEPOSITS:
-		var tree := Items.is_tree(type)
-		_variant_rank[type] = _rank_variants(TREE_SHEET if tree else DEPOSIT_SHEET, \
-			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
+	await FrameBudget.off_main(_rank_sheet_rows, frames)  # the tiles below ask for the ranks
 
 	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
 	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset())
@@ -159,10 +160,27 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	for c in gen.deposits:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
-	# one at a time, so a loading screen gets a frame between them (and after the tile layers above)
-	for part: Callable in [forage.setup, finds.setup, poi.setup, forestry.setup, fauna.setup]:
-		if frames != null:
-			await frames.process_frame
+	if frames != null:
+		await frames.process_frame  # the tile layers above get their frame first
+	await FrameBudget.off_main(_fill_map, frames)
+
+
+## Orders the pictures of every deposit type by size, for `_variant_for`.
+func _rank_sheet_rows() -> void:
+	_variant_rank.clear()
+	# read here, once each: a sheet comes back from the graphics card, and fetching it per type cost 0.3 s
+	var tree_pixels := TREE_SHEET.get_image()
+	var deposit_pixels := DEPOSIT_SHEET.get_image()
+	for type in Items.DEPOSITS:
+		var tree := Items.is_tree(type)
+		_variant_rank[type] = _rank_variants(tree_pixels if tree else deposit_pixels, \
+			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
+
+
+## Decides where the wild plants, finds, sites, vents and animals of the map are. Each step reads the whole map and
+## none touches the scene tree, so `build` may run this on a worker thread.
+func _fill_map() -> void:
+	for part: Callable in [forage.setup, finds.setup, poi.setup, vents.setup, forestry.setup, fauna.setup]:
 		part.call(self)
 
 
@@ -362,7 +380,8 @@ func _process(delta: float) -> void:
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
 		haul.update(GameClock.scaled(delta))
-		_see_sites()
+		machine_sparkle.update(GameClock.scaled(delta))
+		trade.update()
 		colony.update()
 		forage.update()
 		forestry.update(GameClock.scaled(delta))
@@ -371,6 +390,7 @@ func _process(delta: float) -> void:
 		letters.update()
 		_track_weather()
 		_track_rain()
+	_see_sites()
 	if terrain_view:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
@@ -495,7 +515,9 @@ func _see_sites() -> void:
 	var cells: Array[Vector2i] = []
 	for p: Node2D in get_tree().get_nodes_in_group("players"):
 		cells.append(cell_of(p.global_position))
-	poi.see(cells)
+	if not mirror_mode:  # a co-op client hears about sites from its host
+		poi.see(cells)
+	vents.see(cells)
 
 
 ## The whole run as JSON-safe data: seed, time, buildings, what the colony has seen, stored power,
@@ -509,10 +531,10 @@ func snapshot() -> Dictionary:
 	if is_inside_tree():
 		for p in get_tree().get_nodes_in_group("pickups"):
 			drops.append(p.to_save())
-	return {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
+	var data := {"version": SAVE_VERSION, "seed": gen.seed_value, "gen_version": gen.version, "elapsed": GameClock.elapsed, "buildings": list,
 		"rules": GameSession.rules.merged({"map_size": gen.map_size}, true),  # the size rebuilds this map from the seed
 		"colony_name": colony_name, "colony_flag": {"emblem": colony_emblem, "palette": colony_palette},
-		"seen_items": seen_items.keys(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
+		"seen_items": seen_items.keys(), "first_built": first_built.duplicate(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"drone_cargo": _drone_cargo_list(), "deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
@@ -520,6 +542,9 @@ func snapshot() -> Dictionary:
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
 		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "trucks": haul.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(), "trade": trade.to_save(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
+	if vents.enabled:  # a save from before vents keeps none, so no key
+		data["vents"] = vents.to_save()
+	return data
 
 
 ## Cargo in the air as [hub x, hub y, drone slot, item, count]. Kept out of the hub's own save data, which
@@ -652,7 +677,7 @@ func _restore_craters(list: Array) -> void:
 
 func _meteor_fits(c: Vector2i) -> bool:
 	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c) \
-		and not poi.spots.has(c) and not forestry.saplings.has(c) and not sky_drops.drops.has(c)
+		and not poi.spots.has(c) and not vents.covers(c) and not forestry.saplings.has(c) and not sky_drops.drops.has(c)
 
 
 ## Puts one meteor deposit on `c` (a big, rare one) and tells the views.
@@ -746,11 +771,18 @@ func restore(d: Dictionary) -> void:
 	poi.from_save(d.get("poi", {}))  # older saves have none: no site seen or opened
 	forestry.from_save(d.get("forestry", {}))
 	roads.from_save(d.get("roads", []))  # older saves have none
+	vents.from_save(d.get("vents"))  # older saves have none: that map stays without vents
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
+	# After the buildings, which noted themselves as new. An older save does not say when they went up: long ago, then.
+	if d.has("first_built"):
+		first_built = (d.first_built as Dictionary).duplicate()
+	else:
+		for id: String in first_built:
+			first_built[id] = LONG_AGO_HOUR
 	_restore_drone_cargo(d.get("drone_cargo", []))
 	haul.from_save(d.get("trucks", []))  # older saves have none
 	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
@@ -853,8 +885,7 @@ func limit_error(id: String, coming := 0) -> String:
 
 
 ## Returns "" if the building can go here, otherwise the reason it can't. `anchor` is the top-left cell.
-## `putting_back` skips the power reach rule, so undo can return a panel that stood before the rule did.
-func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := false) -> String:
+func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 	if id == Roads.ID:
 		return roads.placement_error(anchor)
 	var rule := Buildings.place_rule(id)
@@ -868,6 +899,8 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 			return "An animal is standing there"
 		if poi.spots.has(c):
 			return "Something old lies here"
+		if rule != "vent" and vents.covers(c):
+			return VENT_HINT
 		if forestry.saplings.has(c):
 			return "A sapling grows there"
 		if sky_drops.blocks(c):
@@ -890,12 +923,14 @@ func placement_error(id: String, anchor: Vector2i, rot := 0, putting_back := fal
 				return "Chop the tree instead"  # other deposits are covered, not an obstacle
 		elif gen.deposits.has(c):
 			return "Clear the deposit first"
+	if rule == "vent" and not vents.is_vent(anchor):
+		return "Place it on a vent"
+	if rule == "near_vent" and not vents.near(cells, HotSpring.VENT_REACH_CELLS):
+		return HotSpring.NO_VENT_HINT
 	if rule == "water_edge" and not cells.any(_touches_water):
 		return "Needs water next to it"
 	if rule == "zone_vein" and not _one_vein_zone(cells):
 		return "Needs a vein zone"
-	if not putting_back and Buildings.needs_link(id) and not power.would_join(id, anchor, rot):
-		return PowerGrid.NO_POWER_HINT
 	var size := Buildings.size_of(id, rot)
 	var rect := Rect2(center_of(anchor) - Vector2.ONE * TILE / 2.0, Vector2(size) * TILE).grow(-2)
 	for p in get_tree().get_nodes_in_group("players"):
@@ -917,6 +952,8 @@ func upgrade_error(b: Building) -> String:
 			return "Clear the deposit first"
 		if poi.spots.has(c):
 			return "Something old lies here"
+		if vents.covers(c):
+			return VENT_HINT
 		if forestry.saplings.has(c):
 			return "A sapling grows there"
 		if sky_drops.blocks(c):
@@ -942,7 +979,19 @@ func upgrade_building(b: Building) -> void:
 		_occupied[c] = b
 	forestry.clear_stumps(b.cells())
 	power.rebuild(buildings.values())
+	_note_built(b.id)
 	building_upgraded.emit(b)
+
+
+## Remembers when the colony got its first `id`. A co-op client is told by the host instead.
+func _note_built(id: String) -> void:
+	if not mirror_mode and not first_built.has(id):
+		first_built[id] = GameClock.absolute_hours()
+
+
+## Game hours since the first `id` went up, INF when it never did.
+func hours_since_first_built(id: String) -> float:
+	return GameClock.absolute_hours() - float(first_built.get(id, -INF))
 
 
 ## Marks an item as seen; recipes and buildings that need it unlock.
@@ -995,6 +1044,7 @@ func place_building(id: String, anchor: Vector2i, rot := 0) -> Building:
 	if id == "power_pole" and not power.defer:
 		power.legacy_shared_grid = false  # the first pole ends the old shared grid
 	power.rebuild(buildings.values())
+	_note_built(id)
 	building_placed.emit(b)
 	return b
 
@@ -1075,9 +1125,8 @@ func _variant_for(type: String, c: Vector2i, size: int) -> int:
 	return rank[posmod(hash(c), 2)]
 
 
-## Sheet rows of one column ordered by painted area, smallest first.
-func _rank_variants(tex: Texture2D, cell: Vector2i, col: int) -> Array:
-	var img := tex.get_image()
+## Rows of one column of a sheet (`img` holds its pixels) ordered by painted area, smallest first.
+func _rank_variants(img: Image, cell: Vector2i, col: int) -> Array:
 	var areas := []
 	for row in Items.VARIANTS:
 		var used := img.get_region(Rect2i(col * cell.x, row * cell.y, cell.x, cell.y)).get_used_rect()
@@ -1101,7 +1150,8 @@ func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet) -
 	return layer
 
 
-func _build_water_collision() -> void:
+## With `frames` the water cells are laid over several frames, for the loading screen.
+func _build_water_collision(frames: SceneTree = null) -> void:
 	# The atlas needs a texture even though TerrainView draws the entire ground.
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
@@ -1123,11 +1173,19 @@ func _build_water_collision() -> void:
 	terrain.tile_set = tiles
 	terrain.visible = false
 	add_child(terrain)
+	var slice_end := FrameBudget.loading_slice_end()
 	for y in gen.grid:
 		for x in gen.grid:
 			var cell := Vector2i(x, y)
 			if gen.is_water(cell):
 				terrain.set_cell(cell, WATER_SOURCE, Vector2i.ZERO)
+		# The layer makes the shapes of its new cells at the end of the frame, 0.1 s for a whole map. Here it makes
+		# them now, once per band of whole physics quadrants, so that the bands can be shared out over frames.
+		if frames != null and (y + 1) % terrain.physics_quadrant_size == 0:
+			terrain.update_internals()
+			if FrameBudget.passed(slice_end):
+				await frames.process_frame
+				slice_end = FrameBudget.loading_slice_end()
 
 
 func _make_deposit_tileset() -> TileSet:

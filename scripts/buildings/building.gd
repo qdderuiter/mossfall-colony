@@ -123,11 +123,24 @@ func can_be_tended() -> bool:
 	return false
 
 
-## Speed multiplier: TEND_BONUS (times the tender's mood) while the assigned settler stands within a cell of the footprint, else 1.
+## Speed multiplier: TEND_BONUS (times the tender's mood) while the assigned settler stands within a cell of the footprint,
+## else the Field tune perk of a player standing there, else 1.
 func tend_mult() -> float:
 	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
 		return (TEND_BONUS + SettlerTraits.tend_bonus(tended_by.traits, id)) * Mood.work_speed(tended_by)
-	return 1.0
+	var tuner := _field_tuner()
+	return tuner.perk("field_tune", 1.0) if tuner != null else 1.0
+
+
+## The player with Field tune standing within a cell of the footprint, else null.
+func _field_tuner() -> Player:
+	if not can_be_tended() or not is_inside_tree():
+		return null
+	var around := Rect2i(cell, size).grow(1)
+	for p: Player in get_tree().get_nodes_in_group("players"):
+		if p.perk("field_tune", 1.0) > 1.0 and around.has_point(world.cell_of(p.global_position)):
+			return p
+	return null
 
 
 ## "Tended by Mira (+25% Green thumb)" while someone works here, "" otherwise.
@@ -135,6 +148,9 @@ func tended_text() -> String:
 	if tended_by != null and is_instance_valid(tended_by) and tended_by.is_tending(self):
 		var bonus := SettlerTraits.bonus_text(tended_by.traits, id)
 		return "Tended by " + tended_by.settler_name + (" (%s)" % bonus if bonus != "" else "")
+	var tuner := _field_tuner()
+	if tuner != null:
+		return "Tuned by %s (+%d%%)" % [tuner.colonist_name, roundi((tuner.perk("field_tune", 1.0) - 1.0) * 100.0)]
 	return ""
 
 
@@ -482,6 +498,16 @@ func _run_clocks(_dt: float) -> void:
 ## Rain brought `_amount` units of water; buildings that hold or use water take what fits.
 func rain_refill(_amount: int) -> void:
 	pass
+
+
+## The `emit_*` material whose glow also drives a small light at the model's `lamp_*` node, or "" for no light.
+func lamp_material() -> String:
+	return ""
+
+
+## Steam to put at the model's `emit_steam` node, or null.
+func make_steam() -> CPUParticles3D:
+	return null
 
 
 ## Code-built art for a building without a model file, or null.

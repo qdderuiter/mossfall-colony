@@ -224,7 +224,7 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().process_frame
 	menu.focus = menu.card_ids().find("crate")
 	check(GameClock.speed() == speed_before and GameClock.elapsed > elapsed, "game time keeps running while the panel is open")
-	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome,garden_plot", "the make group lists the machines in progression order")
+	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome,garden_plot,road,depot", "the make group lists the machines in progression order, then the road and depot")
 	world.seen_items.erase("glass")
 	check(menu.is_locked("refinery") and menu._pick("refinery") == "", "a locked building can't be picked from the panel")
 	world.note_item("glass")
@@ -261,6 +261,7 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().physics_frame
 	await _test_placement(main)
 	await _test_faced_footprint(main)
+	await _test_rotate_preview(main)
 
 
 ## Shore pump, silo and burner generator.
@@ -390,6 +391,78 @@ func _test_faced_footprint(main: Node) -> void:
 	p.close_build()
 
 
+## One rotate press turns the preview a quarter turn, for square footprints too, and the building keeps it (#851).
+func _test_rotate_preview(main: Node) -> void:
+	print("Rotate preview")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var ghost: BuildGhost = null
+	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
+		if g.player == p:
+			ghost = g
+	p.inventory = Inventory.new(8)
+	var stuck: Array[String] = []
+	var yaw_of := func(rot: int) -> float: return wrapf(rot * -PI / 2.0, -PI, PI)
+	for id in Buildings.menu_ids():
+		if id in [Buildings.CABLE, Roads.ID] or Buildings.upgrade_from(id) != "" or not Buildings.def(id).has("model"):
+			continue
+		p.start_placing(id)
+		var turns_ok := true
+		for press in range(1, 5):
+			await _press_rotate()
+			turns_ok = turns_ok and p.placing_rot == press % 4 and is_equal_approx(wrapf(ghost._model.rotation.y, -PI, PI), yaw_of.call(press % 4))
+		if not turns_ok:
+			stuck.append(id)
+	check(stuck.is_empty(), "each press of rotate turns the preview 90 degrees, four return it (stuck: %s)" % [stuck])
+
+	p.inventory.add("wood", 4)
+	var free := _find_anchor(world, "bench", 0, world.gen.spawn_cell + Vector2i(0, 16), func(fp: Array[Vector2i]) -> bool:
+		return world.placement_error("bench", fp[0]) == "" and world.gen.is_walkable(fp[0] + Vector2i(0, -1)))
+	p.global_position = world.center_of(free + Vector2i(0, -1))
+	p.facing = Vector2.DOWN
+	p.start_placing("smelter")
+	await _press_rotate()
+	var smelter_rot := p.placing_rot
+	p.start_placing("bench")
+	await _press_rotate()
+	Input.action_press("p1_use")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_use")
+	var placed := world.building_at(free)
+	var placed_yaw: float = main.views.buildings._buildings[placed].rotation.y if placed != null else 0.0
+	var preview_yaw: float = ghost._model.rotation.y
+	world.restore(JSON.parse_string(JSON.stringify(world.snapshot())))
+	var loaded := world.building_at(free)
+	check(smelter_rot == 1 and placed != null and is_equal_approx(placed_yaw, preview_yaw) and loaded != null and loaded.rot == 1
+			and is_equal_approx(main.views.buildings._buildings[loaded].rotation.y, preview_yaw), "the placed building faces like the preview, also after save and load")
+	world.remove_building(free)
+
+	var block := _find_block(world, world.gen.spawn_cell + Vector2i(0, 20), 3, 4)
+	p.global_position = world.center_of(block + Vector2i(1, -1))
+	p.start_placing("burner_gen")
+	await _press_rotate()
+	var cells := p.ghost_cells()
+	var crate := world.place_building("crate", cells[1])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var shown: Array = ghost._cells.map(func(m: MeshInstance3D) -> Vector2i: return world.cell_of(Vector2(m.global_position.x, m.global_position.z) / Space.PX_TO_M))
+	var colours: Array = ghost._cells.map(func(m: MeshInstance3D) -> Color: return (m.material_override as StandardMaterial3D).albedo_color)
+	check(cells[1] - cells[0] == Vector2i(0, 1) and shown == Array(cells) and colours == [BuildGhost.WAITING_CELL, BuildGhost.BLOCKED_CELL],
+		"a turned 2x1 shows turned footprint cells and their validity colours (%s %s)" % [shown, colours])
+	world.remove_building(crate.cell)
+	p.close_build()
+
+
+func _press_rotate() -> void:
+	Input.action_press("p1_rotate")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_rotate")
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
 ## Placing with the ghost: validity, mouse fallback, rotation, keeping the tool, Esc and placing while paused.
 func _test_placement(main: Node) -> void:
 	print("Placement ghost")
@@ -428,13 +501,10 @@ func _test_placement(main: Node) -> void:
 	check(p.pick_cursor(wet) == p.target_cell, "the water cell is out of range from here")
 	p.cursor_cell = wet
 	check(not p.ghost_valid() and p.ghost_error() == "Can't build on water", "the ghost on water is invalid")
-	# Rotation: a 2x1 turns, a 1x1 does not.
+	# Rotation: a 2x1 turns its footprint.
 	p.start_placing("_g2x1")
 	p.rotate_placing()
 	check(p.placing_rot == 1 and Buildings.size_of("_g2x1", p.placing_rot) == Vector2i(1, 2), "R turns a 2x1 building")
-	p.start_placing("crate")
-	p.rotate_placing()
-	check(p.placing_rot == 0, "R does not turn a 1x1 building")
 	# The cursor sits in the middle of a 3x3 footprint and at the top-left of a 2x2.
 	Buildings.test_defs["_g3x3"] = {"name": "g", "cost": {}, "size": Vector2i(3, 3), "script": crate_def.script, "model": "", "color": Color.WHITE}
 	p.start_placing("_g3x3")
@@ -675,12 +745,15 @@ func _zone_cell(world: World, type: String, taken: Array) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## A free land cell in no zone at all.
+## The first free land cell near the pod in no zone at all, with another one to its right for a second building.
 func _no_zone_cell(world: World, taken: Array) -> Vector2i:
-	for dx in range(-12, 13):
-		var c := world.gen.spawn_cell + Vector2i(dx, 6)
-		if world.gen.zone_at(c).is_empty() and world.placement_error("crate", c) == "" and not taken.has(c):
-			return c
+	var free := func(c: Vector2i) -> bool:
+		return world.gen.zone_at(c).is_empty() and world.placement_error("crate", c) == "" and not taken.has(c)
+	for dy in range(-30, 31):
+		for dx in range(-30, 31):
+			var c := world.gen.spawn_cell + Vector2i(dx, dy)
+			if free.call(c) and free.call(c + Vector2i.RIGHT):
+				return c
 	return Vector2i(-1, -1)
 
 

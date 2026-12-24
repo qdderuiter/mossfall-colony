@@ -1,4 +1,5 @@
-"""Generates the game's CC0 ambient and footstep sounds (synthesised, no samples).
+"""Generates the game's CC0 ambient, UI and machine sounds (synthesised, no samples). Footsteps, mining, pickup and build place/remove
+are recordings, see docs/audio-credits.md.
 Run: python3 tools/audio/make_sounds.py  -> writes 16-bit mono WAVs into assets/audio/."""
 import wave, os
 import numpy as np
@@ -124,30 +125,6 @@ def rain():
     return loopable(x, 1.0)
 
 
-def step(bright, thump, dur=0.14, surface_rng=None):
-    # Soft organic footstep (#417): bandpass-filtered noise puff + gentle low noise heel tap.
-    # No sinusoidal tone/resonance (removes hollow/metallic trashcan ringing).
-    src_rng = surface_rng if surface_rng is not None else rng
-    n = src_rng.standard_normal(int(dur * SR))
-    t = np.arange(len(n)) / SR
-    # Smooth soft attack (no instant hard transient) and organic exponential decay.
-    attack_k = 0.010  # ~10 ms soft onset
-    env = (1.0 - np.exp(-t / attack_k)) * np.exp(-t * 32.0)
-    # Bandpass noise body for scuff/crunch texture (no DC offset or sub-boom).
-    body = lowpass(n, bright) - lowpass(n, bright * 0.18)
-    # Subtle heel weight made from heavily low-passed noise (never a sine wave).
-    heel_n = src_rng.standard_normal(len(n))
-    heel_env = (1.0 - np.exp(-t / 0.008)) * np.exp(-t * 42.0)
-    heel = (lowpass(heel_n, 0.06) - lowpass(heel_n, 0.008)) * heel_env * thump * 1.4
-    out = body * env + heel
-    out -= np.mean(out)
-    # Soft fade-out tail so every clip ends strictly near zero.
-    tail = min(int(0.012 * SR), len(out))
-    if tail > 0:
-        out[-tail:] *= np.linspace(1.0, 0.0, tail)
-    return out
-
-
 os.makedirs(OUT, exist_ok=True)
 save("wind", wind(), 0.7)
 save("water", water(), 0.7)
@@ -158,11 +135,6 @@ for k in range(3):
 for _name, _b, _th in [("dust", 0.25, 0.4), ("grass", 0.45, 0.15), ("rock", 0.8, 0.5), ("sand", 0.15, 0.3)]:
     for _v in range(3):
         noise(0.16)
-# Footsteps (#417) use an isolated RNG so all other WAVs stay byte-identical.
-step_rng = np.random.default_rng(417)
-for name, b, th in [("dust", 0.22, 0.35), ("grass", 0.38, 0.15), ("rock", 0.52, 0.42), ("sand", 0.16, 0.28)]:
-    for v in range(3):
-        save("step_%s_%d" % (name, v), step(b * (0.90 + 0.08 * v), th, dur=0.14 + 0.01 * v, surface_rng=step_rng), peak=0.65)
 save("rain", rain(), 0.5)  # last, so the clips above keep their random numbers
 
 # Extended adaptive ambience loops (#216): dedicated RNG so existing WAV bytes stay deterministic.
@@ -268,23 +240,6 @@ def build_pick():
     return snap + ring
 
 
-def build_place():
-    dur = 0.18
-    t = np.arange(int(dur * SR)) / SR
-    thud = np.sin(2 * np.pi * (145.0 * np.exp(-t * 20.0) + 52.0) * t) * np.exp(-t * 22.0)
-    clack = lowpass(_sfx_noise(dur), 0.35) * np.exp(-t * 42.0) * 0.55
-    return thud * 0.9 + clack
-
-
-def build_remove():
-    dur = 0.22
-    t = np.arange(int(dur * SR)) / SR
-    n = _sfx_noise(dur)
-    whoosh = (lowpass(n, 0.45) - lowpass(n, 0.08)) * np.sin(np.pi * t / dur) ** 1.4
-    drop = np.sin(2 * np.pi * np.cumsum(np.linspace(260.0, 95.0, len(t))) / SR) * np.exp(-t * 14.0) * 0.35
-    return whoosh * 0.8 + drop
-
-
 def build_error():
     dur = 0.18
     t = np.arange(int(dur * SR)) / SR
@@ -364,8 +319,7 @@ save("build_open", build_open(), 0.6)
 save("build_close", build_close(), 0.55)
 save("build_focus", build_focus(), 0.45)
 save("build_pick", build_pick(), 0.6)
-save("build_place", build_place(), 0.75)
-save("build_remove", build_remove(), 0.65)
+_sfx_noise(0.18 + 0.22)  # what the build place and remove clips drew, so the loops below keep their random numbers
 save("build_error", build_error(), 0.6)
 save("goal_chime", goal_chime(), 0.7)
 save("alert_chime", alert_chime(), 0.6)

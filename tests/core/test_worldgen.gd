@@ -139,7 +139,9 @@ func _check_organic_placement() -> void:
 					if not g._has_deposit_near(c, 3):
 						open += 1
 		check(float(open) / plains >= 0.35, "seed %d: open meadow share %.2f" % [s, float(open) / plains])
-		check(g.deposits.size() >= 2500 and g.deposits.size() <= 4500, "seed %d: total deposits %d" % [s, g.deposits.size()])
+		# 2500 to 4500 deposits on the 37372 land cells seed 42 had before big water (#944).
+		var density := g.deposits.size() / float(land)
+		check(density >= 0.067 and density <= 0.12, "seed %d: %d deposits, %.3f per land cell" % [s, g.deposits.size(), density])
 		check(anchored >= rocks * 0.3, "seed %d: rocks sit near a big anchor rock (%d of %d)" % [s, anchored, rocks])
 
 
@@ -230,13 +232,14 @@ func _test_building_data() -> void:
 	check(Buildings.size_of("crate", 0) == Vector2i.ONE and Buildings.size_of("crate", 3) == Vector2i.ONE, "buildings default to 1x1")
 	check(Buildings.place_rule("crate") == "land" and Buildings.place_rule("drill") == "deposit", "place rule defaults: land, and deposit for drills")
 	check(Buildings.power_of("drill") == -3.0 and Buildings.power_of("solar") == 8.0 and Buildings.power_of("crate") == 0.0, "power_of is signed")
-	check(not Buildings.is_rotatable("crate") and Buildings.machine_of("crate") == "" and Buildings.unlock_of("crate").is_empty(), "missing optional fields have defaults")
+	check(Buildings.machine_of("crate") == "" and Buildings.unlock_of("crate").is_empty(), "missing optional fields have defaults")
 	check(Buildings.footprint("crate", Vector2i(4, 5), 0) == [Vector2i(4, 5)], "a 1x1 footprint is its anchor cell")
 	# Size helpers on a test-only def (restored right after).
 	Buildings.test_defs["_test_2x1"] = {"name": "t", "cost": {}, "size": Vector2i(2, 1), "model": "", "color": Color.WHITE}
 	check(Buildings.size_of("_test_2x1", 0) == Vector2i(2, 1) and Buildings.size_of("_test_2x1", 1) == Vector2i(1, 2) \
 		and Buildings.size_of("_test_2x1", 2) == Vector2i(2, 1) and Buildings.size_of("_test_2x1", 3) == Vector2i(1, 2), "size_of swaps x and y on odd rotations")
-	check(Buildings.is_rotatable("_test_2x1"), "a 2x1 is rotatable by default")
+	check(Buildings.is_rotatable("_test_2x1"), "a 2x1 is rotatable")
+	check(not Buildings.is_rotatable(Buildings.CABLE) and not Buildings.is_rotatable(Roads.ID), "cables and roads have no facing")
 	Buildings.test_defs["_test_2x2"] = {"name": "t", "cost": {}, "size": Vector2i(2, 2), "model": "", "color": Color.WHITE}
 	var fp := Buildings.footprint("_test_2x2", Vector2i(10, 10), 0)
 	var distinct := {}

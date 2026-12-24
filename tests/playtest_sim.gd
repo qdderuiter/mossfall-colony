@@ -13,6 +13,7 @@ extends Node
 ## needs instead of everything carried), accepts visitors, and runs at 1x. It exits 1 when the signal is not out
 ## within SPIRE_DAYS game days or when a step stalls (printed as STALL with the reason).
 
+const SITE_RADIUS := 6  # cells round the crash pod the spire run builds in
 const SEED := 42
 const WALK_DETOUR := 1.3  # real paths bend around water and deposits
 const LATE_CARDS: Array[String] = ["silo"]  # mid game cards the scripted player never saves for
@@ -467,8 +468,8 @@ func _clear_site(id: String) -> void:
 	var size := Buildings.size_of(id, 0)
 	var best: Array[Vector2i] = []
 	var fewest := 1000  # deposits on the best site so far
-	for dy in range(-Buildings.POD_REACH - size.y, Buildings.POD_REACH + size.y):
-		for dx in range(-Buildings.POD_REACH - size.x, Buildings.POD_REACH + size.x):
+	for dy in range(-SITE_RADIUS - size.y, SITE_RADIUS + size.y):
+		for dx in range(-SITE_RADIUS - size.x, SITE_RADIUS + size.x):
 			var anchor := world.gen.spawn_cell + Vector2i(dx, dy)
 			var cells := Buildings.footprint(id, anchor, 0)
 			if not _pod_linked(id, anchor) or not _keeps_access(id, anchor) or cells.any(func(c: Vector2i) -> bool: return world.gen.is_water(c) or world.building_at(c) != null):
@@ -691,6 +692,29 @@ func _gather(item: String, amount: int) -> void:
 
 ## Builds `id` on the free cell nearest `near` (the deposit itself for a drill) through the build menu and Space.
 func _build(id: String, near: Vector2i) -> Building:
+	var b := await _place(id, near)
+	if b != null:
+		await _wire(b)
+	return b
+
+
+## Cables a generator or machine to the crash pod, fetching the wood for it first.
+func _wire(b: Building) -> void:
+	var pod := world.find_building("crash_pod")
+	if not (b.is_power_source() or b.power_use() > 0.0) or world.power.net_of(b) == world.power.net_of(pod):
+		return
+	var route := CableRoute.plan(world, b, pod.cell)
+	if route.error != "":
+		print("    cannot cable the %s: %s" % [b.id, route.error])
+		return
+	var recipe: Dictionary = Recipes.RECIPES[Buildings.CABLE]
+	var wood := ceili(float(route.cells.size()) / int(recipe.out[Buildings.CABLE]))
+	if await _obtain_all({"wood": wood}):
+		player.inventory.remove("wood", wood)
+		world.lay_cable(route.cells)
+
+
+func _place(id: String, near: Vector2i) -> Building:
 	if not Buildings.can_afford(id, player.inventory):
 		print("    cannot afford %s yet: %s" % [id, Buildings.missing_text(id, player.inventory)])
 		return null
@@ -793,13 +817,13 @@ func _free_cell(id: String, near: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## Would `id` at `anchor` stand within the crash pod's power reach (every spire-run building should)?
+## Would `id` at `anchor` stand close to the crash pod (every spire-run building should, to keep cables short)?
 func _pod_linked(id: String, anchor: Vector2i) -> bool:
 	var pod := world.find_building("crash_pod")
 	var size := Buildings.size_of(id, 0)
 	var gap_x := maxi(pod.cell.x - (anchor.x + size.x - 1), anchor.x - (pod.cell.x + pod.size.x - 1))
 	var gap_y := maxi(pod.cell.y - (anchor.y + size.y - 1), anchor.y - (pod.cell.y + pod.size.y - 1))
-	return maxi(gap_x, gap_y) <= Buildings.POD_REACH
+	return maxi(gap_x, gap_y) <= SITE_RADIUS
 
 
 ## Would every building, the new one included, still have a free cell beside it to be used from?

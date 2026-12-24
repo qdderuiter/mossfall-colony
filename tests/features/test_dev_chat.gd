@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 const TEST_CFG := TEST_SAVE_DIR + "/dev_chat.cfg"
 const THREAD := "thread-1"
+const SHOT_DIR := TEST_SAVE_DIR + "/dev_chat"
 const SHOW_IDLE := "Title\nthread-1  waiting  claudeAgent/claude-sonnet-5-5\nbranch  path\n\n[assistant]\nold reply\n"
 const SHOW_BUSY := "Title\nthread-1  running  claudeAgent/claude-sonnet-5-5\nbranch  path\n\n[assistant]\nold reply\n"
 const SHOW_DONE := "Title\nthread-1  waiting  claudeAgent/claude-sonnet-5-5\nbranch  path\n\n[assistant]\nold reply\n\n[user]\nmake it blue\n\n[assistant]\nDone, it is blue now.\n"
@@ -34,6 +35,8 @@ func run() -> bool:
 	_test_map_close_keeps_chat_lock()
 	_test_refused_send()
 	_test_timeout()
+	await _test_attachments()
+	_test_clean_up()
 	return true
 
 
@@ -50,6 +53,7 @@ func _new_chat(stub: StubCli) -> DevChat:
 	var chat := DevChat.attach(self, true, TEST_CFG)
 	chat.bridge.runner = stub.run
 	chat.bridge.threaded = false
+	chat._attach.button_pressed = false  # text only, but for the tests about attachments
 	return chat
 
 
@@ -188,3 +192,80 @@ func _test_timeout() -> void:
 	chat._on_submitted("again")
 	check(stub.calls.back()["args"][1] == "send" and chat.bridge.is_pending(), tag + "after a timeout the next message is sent, the bridge is not stuck busy")
 	chat.queue_free()
+
+
+## #528: what goes along with a message.
+func _test_attachments() -> void:
+	var tag := "dev chat: "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var player := DevChatContext.local_player(main)
+	var stub := StubCli.new()
+	stub.show_output = SHOW_IDLE
+	var chat := _new_chat(stub)
+	check(_default_attach(), tag + "the attach checkbox starts on")
+	chat.set_open(true)
+	chat.run = main
+	chat.shot_dir = SHOT_DIR
+	var seen_alpha: Array[float] = []
+	chat.grab = func() -> Image:
+		seen_alpha.append(chat._panel.modulate.a)
+		return Image.create_empty(8, 8, false, Image.FORMAT_RGB8)
+	player.placing_id = "smelter"
+	player.facing = Vector2.RIGHT
+
+	chat._attach.button_pressed = true
+	await chat._on_submitted("make this bigger")
+	var sent: String = stub.calls.back()["stdin"]
+	var path := sent.get_slice("Screenshot: ", 1).get_slice("\n", 0)
+	check(sent.begins_with("make this bigger\n\nScreenshot: ") and FileAccess.file_exists(path) and seen_alpha == ([0.0] as Array[float])
+		and chat._panel.modulate.a == 1.0 and chat._input.has_focus(), tag + "a message carries the path of a screenshot taken without the panel (%s)" % path)
+	var cell := world.cell_of(player.global_position)
+	var wanted: Array[String] = ["- world seed: 42", "- game time: Day 1", "- player cell: %s, facing (1, 0)" % cell, "- hovered cell: ",
+		"- selected build item: smelter", "- camera zoom: %.2f" % main.camera.zoom, "- FPS: ", "- git commit: "]
+	var missing := wanted.filter(func(line: String) -> bool: return not sent.contains(line))
+	check(missing.is_empty(), tag + "the context block has every field %s" % [missing])
+	var deposit: Vector2i = world.gen.deposits.keys()[0]
+	check(DevChatContext.what_is_on(world, world.gen.spawn_cell) == "building crash_pod"
+		and DevChatContext.what_is_on(world, deposit) == "deposit %s" % world.gen.deposits[deposit].type, tag + "the hovered cell names its building or deposit")
+
+	chat.bridge._stop_waiting()
+	chat.grab = func() -> Image: return null
+	var lines := chat.log_lines.size()
+	await chat._on_submitted("and this")
+	sent = stub.calls.back()["stdin"]
+	check(chat.log_lines.size() == lines + 2 and chat.log_lines.back() == "! " + DevChat.NO_SHOT and sent.begins_with("and this\n\nGame context"),
+		tag + "a failed screenshot shows one error line and the text is still sent")
+
+	chat.bridge._stop_waiting()
+	chat._attach.button_pressed = false
+	chat._on_submitted("just words")
+	check(stub.calls.back()["stdin"] == "just words", tag + "with the checkbox off only the text is sent")
+	check(DevChatContext.block(null, Vector2.ZERO).contains("- run: none"), tag + "in the menus the context says there is no run")
+
+	DirAccess.remove_absolute(path)
+	chat.queue_free()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Is the checkbox of a chat window that nobody touched on?
+func _default_attach() -> bool:
+	_write_cfg()
+	var chat := DevChat.attach(self, true, TEST_CFG)
+	var on := chat._attach.button_pressed
+	chat.queue_free()
+	return on
+
+
+func _test_clean_up() -> void:
+	DirAccess.make_dir_recursive_absolute(SHOT_DIR)
+	for i in DevChatContext.SHOTS_KEPT + 3:
+		FileAccess.open("%s/%s%d.png" % [SHOT_DIR, DevChatContext.SHOT_PREFIX, 1000 + i], FileAccess.WRITE).store_string("x")
+	FileAccess.open(SHOT_DIR + "/notes.txt", FileAccess.WRITE).store_string("x")
+	DevChatContext.clean_up(SHOT_DIR)
+	var left := DirAccess.get_files_at(SHOT_DIR)
+	check(left.size() == DevChatContext.SHOTS_KEPT + 1 and left.has("notes.txt") and not left.has("shot_1002.png") and left.has("shot_1003.png"),
+		"dev chat: only the newest %d screenshots are kept" % DevChatContext.SHOTS_KEPT)
+	for f in left:
+		DirAccess.remove_absolute(SHOT_DIR.path_join(f))

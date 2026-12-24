@@ -19,7 +19,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Iron is the dark rusty rock. Hold {use} in front of it.",
 		"check": {"kind": "collect", "item": "iron_ore"}},
 	{"id": "build_smelter", "chapter": 1, "title": "Build a smelter",
-		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore).",
+		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore). Then chop a tree and drag a Power cable from the crash pod to it.",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
 		"hint": "Walk up to the smelter and press {load} to auto-load iron ore from your inventory, then {use} to collect.",
@@ -148,6 +148,19 @@ const GOALS: Array[Dictionary] = [
 	{"id": "hold_festival", "chapter": 8, "title": "Hold a festival",
 		"hint": "With 3 settlers, build a bonfire (Base). They gather there at 18:00 every 10th day.",
 		"check": {"kind": "event", "name": "festival_held"}},
+]
+
+## The required goals of each chapter when finished chapters were first saved (#927), to tell which chapters a save from
+## before that had finished. Frozen: never change it along with GOALS, ids that no longer exist included.
+const REQUIRED_BEFORE_CLOSING: Array[Array] = [
+	["mine_regolith", "mine_iron", "build_smelter", "first_plate"],
+	["build_drill", "build_hub", "auto_plates", "build_crate"],
+	["build_solar", "build_battery", "night_power", "storm_survived", "turbine_storm", "zones"],
+	["build_refinery", "first_glass", "build_fabricator", "first_circuit", "aurora_charge", "build_extractor"],
+	["build_dome", "build_habitat", "first_settler", "three_settlers"],
+	["build_spire", "send_signal"],
+	["six_settlers", "plate_day", "stock_plates", "storm_stocked"],
+	["meteor_found", "bloom_dome", "circuit_day", "ten_settlers", "raise_lodge", "hold_festival"],
 ]
 
 

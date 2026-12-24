@@ -2,11 +2,10 @@ extends Node
 ## Building definitions. Autoloaded as `Buildings`.
 ## Optional fields (read them through the helpers below, never index a missing key):
 ## category (menu group, "" = not in the menu), reveal (item id: the menu lists it once the colony has seen that item), size (Vector2i footprint in cells before rotation),
-## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id} or {"items": [ids]}),
-## rotatable (bool), drag (bool: holding place and moving lays a row; see is_draggable), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
+## place ("land", "deposit", "water_edge", "zone_vein", "vent" or "near_vent"), machine (recipe group), unlock ({"item": id} or {"items": [ids]}),
+## drag (bool: holding place and moving lays a row; see is_draggable), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
-## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
-## needs_link (bool: a producer that may only be placed where it joins a power network),
+## power_link (cells to another pole, 0 = not a hub) and power_reach (cells to any other building),
 ## info (build menu description), harmless_info (replaces info when storms slow nothing, see info_of),
 ## fixed (bool: part of the crash site, cannot be removed), upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
 ## upgrade_from (id: a menu card that is not placed on free ground but turns a standing `upgrade_from` into this one),
@@ -22,7 +21,7 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor", "rover",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
-	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot", "geothermal_tap", "hot_spring",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
 	"bonfire", "beacon", "sign_post", "signal_spire", "trade_pad",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
@@ -30,9 +29,8 @@ const MENU_ORDER: Array[String] = [
 const DEFAULT_PLACE := "land"
 const SIGNAL_SENT := "signal_sent"  # an unlock the Signal spire notes like a seen item
 const CABLE := "cable"  # laid as a route between two structures (see CableRoute), one per cell
-const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that still join
+const POLE_LINK := 6  # cells between two poles that still join
 const POLE_REACH := 3  # cells from a pole to a building it powers
-const POD_REACH := 6  # the crash pod is a free hub
 const DECOR_RADIUS := 4  # cells from a home within which decor adds comfort
 const DRONE_HUB_MK2_COST := {"iron_plate": 12, "circuit": 3}  # what a standing hub still costs to become a Mk2
 const DRAG_MAX_COST := 10  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
@@ -122,6 +120,7 @@ const DEFS := {
 		"cost": {"regolith": 8, "iron_plate": 2},
 		"size": Vector2i(2, 2),
 		"script": "res://scripts/buildings/garden_plot.gd",
+		"model": "res://assets/models/buildings/garden_plot.glb",
 		"zone_bonus": {"zone": "fertile", "mult": Crops.FERTILE_MULT},
 		"color": Color(0.55, 0.38, 0.24),
 		"info": "Plant a seed (wild plants give them) and harvest when ripe. Dust storms pause it.",
@@ -230,7 +229,6 @@ const DEFS := {
 		"name": "Solar panel",
 		"cost": {"regolith": 6, "iron_plate": 9},
 		"drag": true,
-		"needs_link": true,
 		"script": "res://scripts/buildings/solar.gd",
 		"model": "res://assets/models/buildings/solar.glb",
 		"zone_bonus": {"zone": "sunny", "mult": 1.25},
@@ -244,7 +242,6 @@ const DEFS := {
 		"name": "Wind turbine",
 		"cost": {"iron_plate": 6, "copper_wire": 4},
 		"size": Vector2i(2, 2),
-		"needs_link": true,
 		"script": "res://scripts/buildings/wind_turbine.gd",
 		"color": Color(0.80, 0.84, 0.86),
 		"power_make": 3,
@@ -293,6 +290,34 @@ const DEFS := {
 		"power_make": 10,
 		"color": Color(0.75, 0.45, 0.25),
 		"info": "Burns coal, wood or biofuel for 10 power, day and night. F loads fuel. It burns whenever it has fuel.",
+	},
+	"geothermal_tap": {
+		"category": "power",
+		"name": "Geothermal tap",
+		"cost": {"glass": 4, "iron_plate": 8, "frame": 2},
+		"place": "vent",
+		"size": Vector2i(2, 2),
+		"unlock": {"item": "frame"},
+		"script": "res://scripts/buildings/geothermal_tap.gd",
+		"model": "res://assets/models/buildings/geothermal_tap.glb",
+		"color": Color(0.93, 0.56, 0.30),
+		"power_make": 4,
+		"info": "Place on a steaming vent. Makes 4 power day and night, in any weather.",
+	},
+	"hot_spring": {
+		"category": "power",  # beside the tap; the Base tab's two rows are full
+		"name": "Hot spring",
+		"cost": {"regolith": 16, "glass": 4},
+		"place": "near_vent",
+		"size": Vector2i(3, 3),
+		"unlock": {"item": "glass"},
+		"script": "res://scripts/buildings/hot_spring.gd",
+		"model": "res://assets/models/buildings/hot_spring.glb",
+		"comfort": 2,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["water"],
+		"color": Color(0.36, 0.82, 0.86),
+		"info": "Build near a vent. Warms settlers within 3 cells (+2 mood). Use to sit in it.",
 	},
 	"habitat": {
 		"category": "base",
@@ -369,7 +394,6 @@ const DEFS := {
 		"reveal": "frame",
 		"name": "Bench",
 		"cost": {"wood": 4},
-		"rotatable": true,
 		"script": "res://scripts/buildings/decor.gd",
 		"model": "res://assets/models/buildings/bench.glb",
 		"comfort": 1,
@@ -495,14 +519,13 @@ const DEFS := {
 		"script": "res://scripts/buildings/rover.gd",
 		"model": "res://assets/models/vehicles/rover.glb",
 		"size": Vector2i(2, 2),
-		"rotatable": true,
 		"unlock": {"item": "rover_kit"},
 		"color": Color(0.93, 0.52, 0.18),
 		"info": "Use to drive, three times as fast as walking. Load stores items in its trunk, Q takes them out.",
 	},
 	# Not a Building: a set of cells (see Roads).
 	"road": {
-		"category": "power",
+		"category": "make",
 		"name": "Road",
 		"cost": {"regolith": 1},
 		"drag": true,
@@ -510,7 +533,7 @@ const DEFS := {
 		"info": "Walk 30% faster. Settlers prefer it. Hold to lay a row.",
 	},
 	"depot": {
-		"category": "power",  # beside the road it needs
+		"category": "make",
 		"reveal": "circuit",
 		"name": "Depot",
 		"cost": {"regolith": 20, "iron_plate": 10, "circuit": 1},
@@ -547,10 +570,8 @@ const DEFS := {
 		"cost": {},
 		"script": "res://scripts/buildings/crash_pod.gd",
 		"model": "res://assets/models/buildings/crash_pod.glb",
-		"power_link": POD_REACH,
-		"power_reach": POD_REACH,
 		"color": Color(0.88, 0.88, 0.90),
-		"info": "Home. Stores items, makes 6 power and links buildings within 6 cells.",
+		"info": "Home. Stores items and makes 6 power. Run a Power cable from it to a machine.",
 	},
 }
 
@@ -637,17 +658,12 @@ func is_draggable(id: String) -> bool:
 	return def(id).get("drag", false) and size_of(id, 0) == Vector2i.ONE and items <= DRAG_MAX_COST
 
 
-## Rotation with R is allowed for non-square footprints unless the def says otherwise.
+## Everything with a facing turns with R; cables and roads join their neighbours instead.
 func is_rotatable(id: String) -> bool:
-	var size: Vector2i = def(id).get("size", Vector2i.ONE)
-	return def(id).get("rotatable", size.x != size.y)
+	return id != CABLE and id != Roads.ID
 
 
 ## Cells within which a hub (pole, crash pod) joins another hub, 0 for a building that is not a hub.
-func needs_link(id: String) -> bool:
-	return def(id).get("needs_link", false)
-
-
 func power_link_of(id: String) -> int:
 	return def(id).get("power_link", 0)
 

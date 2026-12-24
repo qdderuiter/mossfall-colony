@@ -13,10 +13,11 @@ signal joined
 signal closed(reason: String)
 
 const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
-const PROTOCOL := 16  # raise it whenever a network message changes
+const PROTOCOL := 20  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
-const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads; ENet's default drops it
+const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads
+const LOAD_SERVICE_MS := 100  # how often a loading client answers the network
 const GOODBYE_MS := 500  # a closing host waits at most this long for the other side to hear it
 const GOODBYE_POLL_MS := 5
 const MENU := "res://scenes/menu/main_menu.tscn"
@@ -43,11 +44,15 @@ var requests := Requests.new()  # what a client's player wants done
 var beacon := LanBeacon.new()  # host: tells the local network about this game
 var presence := Presence.new()  # notices a client or host that is gone, and says when the host quits
 var seat := 0  # client: the player slot of this side's own colonist
+var _transport: NetTransport  # the connection; null when there is none
 var _run: Node  # main.gd of the run this session belongs to; null while a client is still joining
 var _map_hash := ""  # host: of the map as generated
 var _address := ""  # client: where it is joining, for the failure text
 var _checked := {}  # host: peer id -> its install id, between a good `hello` and its `map_built`
 var _hosting := false
+var _loading_run := false  # client: main.gd is building the host's colony
+var _serviced_ms := 0  # client: when the connection was last answered during that load
+var _goodbye_at_risk := false  # client: from the start of a load until the host's first heartbeat in the run
 
 
 ## The game's one session node, made on first use.
@@ -74,7 +79,7 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connection_failed.connect(func() -> void: _end("No answer from %s" % _address))
-	multiplayer.server_disconnected.connect(_end.bind(LOST))
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 
 ## Closing the window skips the pause menu, so a host saves here.
@@ -87,30 +92,41 @@ func _notification(what: int) -> void:
 ## Opens `run` (main.gd) to another player on `port` (0 = any free one, see `bound_port`). Tests bind to 127.0.0.1.
 func host_run(run: Node, port := DEFAULT_PORT, bind_ip := "*") -> Error:
 	close()
-	var enet := ENetMultiplayerPeer.new()
-	enet.set_bind_ip(bind_ip)
-	var err := enet.create_server(port, MAX_PEERS)
+	var direct := NetTransport.Enet.new()
+	var err := direct.listen(port, MAX_PEERS, bind_ip)
 	if err != OK:
 		return err
-	# Built again from the seed: the run's own map has been mined and built on.
-	var gen := (run.world as World).gen
-	_map_hash = map_hash(_generate(gen.seed_value, gen.map_size))
-	multiplayer.multiplayer_peer = enet
-	_hosting = true
-	_follow(run)
+	host_over(direct, run)
 	beacon.announce(_beacon_info, LanBeacon.BROADCAST if bind_ip == "*" else bind_ip)  # a test stays on loopback
 	return OK
+
+
+## Opens `run` to the players who reach it over `transport`, whose peer is already hosting.
+func host_over(transport: NetTransport, run: Node) -> void:
+	close()
+	# Built again from the seed: the run's own map has been mined and built on.
+	var gen := (run.world as World).gen
+	_map_hash = map_hash(_generate(gen.seed_value, gen.map_size, gen.version))
+	_use(transport)
+	_hosting = true
+	_follow(run)
 
 
 ## Joins the run at `address`; `joined` or `closed` tells how it went.
 func join(address: String, port := DEFAULT_PORT) -> Error:
 	close()
-	_address = "%s:%d" % [address, port]
-	var enet := ENetMultiplayerPeer.new()
-	var err := enet.create_client(address, port)
+	var direct := NetTransport.Enet.new()
+	var err := direct.connect_to(address, port)
 	if err == OK:
-		multiplayer.multiplayer_peer = enet
+		join_over(direct, "%s:%d" % [address, port])
 	return err
+
+
+## Joins the run at the other end of `transport`, whose peer is already connecting. `address` names it in the failure text.
+func join_over(transport: NetTransport, address: String) -> void:
+	close()
+	_address = address
+	_use(transport)
 
 
 ## Ends the session on this side; the run itself goes on. A host tells the other player first.
@@ -131,8 +147,10 @@ func close() -> void:
 	if was_hosting:
 		_say_goodbye()
 	seat = 0
+	_goodbye_at_risk = false
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	_transport = null
 
 
 ## main.gd of the run in this session, null when there is none (yet).
@@ -150,14 +168,19 @@ func host_ended() -> void:
 	_end(HOST_ENDED)
 
 
+## Client: the host's heartbeat came through, so whatever waited out the load has been read.
+func host_heard() -> void:
+	_goodbye_at_risk = false
+
+
 ## Client: the host has gone quiet for too long.
 func host_lost() -> void:
 	_end(LOST)
 
 
-## Host: the UDP port it listens on.
+## Host: the UDP port it listens on, 0 when its transport has none.
 func bound_port() -> int:
-	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).host.get_local_port()
+	return _transport.bound_port()
 
 
 ## This game's side of CHECKS; the map hash follows once the seed is known.
@@ -217,13 +240,13 @@ func hello(info: Dictionary) -> void:
 		return
 	_checked[id] = str(info.get("install", "")).left(GameSettings.INSTALL_ID_BYTES * 2)  # two hex digits a byte
 	var gen := (_run.world as World).gen
-	build_map.rpc_id(id, gen.seed_value, gen.map_size)
+	build_map.rpc_id(id, gen.seed_value, gen.map_size, gen.version)
 
 
-## Host to client: build the map of this seed and size and send back its hash.
+## Host to client: build the map of this seed, size and generator version and send back its hash.
 @rpc("authority", "call_remote", "reliable")
-func build_map(world_seed: int, map_size: int) -> void:
-	map_built.rpc_id(1, map_hash(_generate(world_seed, map_size)))
+func build_map(world_seed: int, map_size: int, version: int) -> void:
+	map_built.rpc_id(1, map_hash(_generate(world_seed, map_size, version)))
 
 
 ## Client to host: the last check. A client that passes takes a player slot and gets the run.
@@ -258,8 +281,11 @@ func load_run(packed: PackedByteArray, raw_size: int) -> void:
 		return
 	seat = int(save.get("seat", 0))
 	loading.emit()
+	_goodbye_at_risk = true
 	await _load(save)
-	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:  # cut off while loading; `closed` has said so
+	# Cut off while loading: `closed` has said so, or says so at the tree's next poll (see _answer_while_loading).
+	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer \
+			or multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
 		return
 	_follow(get_tree().current_scene)
 	joined.emit()
@@ -276,8 +302,8 @@ func refuse(reason: String) -> void:
 func _on_peer_connected(id: int) -> void:
 	if id != 1 and not multiplayer.is_server():  # a client only talks to the host
 		return
-	# Both sides wait for a loading client. ENet only: another transport has its own way to say this.
-	_enet_peer(id).set_timeout(0, LOAD_TIMEOUT_MS, LOAD_TIMEOUT_MS)
+	_transport.allow_silence(id, LOAD_TIMEOUT_MS)  # both sides wait for a loading client
+	_transport.keep_unreliable(id)
 	if not multiplayer.is_server():
 		hello.rpc_id(1, local_info().merged({"install": GameSettings.install_id()}))
 
@@ -292,36 +318,71 @@ func _on_peer_disconnected(id: int) -> void:
 		coop.leave(index, true)
 
 
+## The other side hung up; a host that only went quiet is `presence`'s to notice. A loading client answers the network
+## without reading it, and a closing ENet peer drops what is unread, the goodbye among it (#842). Nothing but a closing
+## host hangs up on a client between its load and the first heartbeat, so it reads as that.
+func _on_server_disconnected() -> void:
+	_end(HOST_ENDED if _goodbye_at_risk else LOST)
+
+
 func _refuse(id: int, reason: String) -> void:
 	refuse.rpc_id(id, reason)
-	_enet_peer(id).peer_disconnect_later()  # once the reason has arrived; disconnect_peer() would drop it
+	_transport.disconnect_after_sending(id)  # so the reason still arrives
 
 
 ## Host: tells every connected player the game is over, and gives that a moment to arrive before the port closes.
 func _say_goodbye() -> void:
 	for id in multiplayer.get_peers():
 		presence.ended.rpc_id(id)
-		_enet_peer(id).peer_disconnect_later()
+		_transport.disconnect_after_sending(id)
 	var deadline := Time.get_ticks_msec() + GOODBYE_MS
 	while not multiplayer.get_peers().is_empty() and Time.get_ticks_msec() < deadline:
 		multiplayer.poll()
 		OS.delay_msec(GOODBYE_POLL_MS)
 
 
-func _enet_peer(id: int) -> ENetPacketPeer:
-	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
+func _use(transport: NetTransport) -> void:
+	_transport = transport
+	multiplayer.multiplayer_peer = transport.peer
 
 
-func _generate(world_seed: int, map_size: int) -> WorldGen:
-	return WorldGen.new().generate(world_seed, map_size)
+## Only for `map_hash`, so without the rules' richness: the client is asked before it has the host's rules.
+func _generate(world_seed: int, map_size: int, version: int) -> WorldGen:
+	return WorldGen.made(world_seed, map_size, 1.0, version)
 
 
 ## Client: enters the host's run through the normal load, as a mirror.
 func _load(save: Dictionary) -> void:
 	save["mirror"] = true
 	GameSession.pending_load = save
+	_loading_run = true
+	get_tree().node_added.connect(_on_node_loaded)
 	get_tree().change_scene_to_file(GAME)
 	await get_tree().scene_changed
+	get_tree().node_added.disconnect(_on_node_loaded)
+	_loading_run = false
+
+
+## The load blocks for seconds, and ENet only answers when asked to. A client that goes quiet drives the other side's
+## round-trip estimate up to many seconds; a reliable message sent then and lost isn't sent again for half a minute or
+## more, and holds up all behind it (#842). So answer between the nodes the load adds, and between the yard's tiles.
+func _on_node_loaded(node: Node) -> void:
+	if node is ColonyYard:
+		(node as ColonyYard).tile_finished.connect(_answer_while_loading)
+	_answer_while_loading()
+
+
+## Only the connection: what arrives waits for the scene tree's next poll, when the run it is about exists.
+func _answer_while_loading() -> void:
+	var now := Time.get_ticks_msec()
+	if not _loading_run or _transport == null or now - _serviced_ms < LOAD_SERVICE_MS:
+		return
+	var peer := _transport.peer
+	if peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:  # an earlier poll may have found it gone
+		_serviced_ms = now
+		peer.set_block_signals(true)  # a host gone by now is reported at the tree's poll, not in a half-built scene
+		peer.poll()
+		peer.set_block_signals(false)
 
 
 ## Ties the session to `run`: loading another save or going to the menu ends it.

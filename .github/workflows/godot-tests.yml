@@ -23,7 +23,8 @@ permissions:
   pull-requests: read
 
 jobs:
-  # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed.
+  # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed, and a PR whose files
+  # all have an entry in tools/affected_areas.py runs only those areas, as one job.
   # Never use paths-ignore for docs PRs here because Protect main requires tests (core) and tests (features).
   select-tiers:
     runs-on: ubuntu-latest
@@ -31,6 +32,13 @@ jobs:
       tiers: ${{ steps.pick.outputs.tiers }}
       release_only: ${{ steps.pick.outputs.release_only }}
     steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          sparse-checkout: |
+            tools
+            tests
+
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,9 +47,9 @@ jobs:
           TIER_INPUT: ${{ inputs.tier }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
-          CORE: '{"name":"core","args":"tier=core"}'
-          # The slowest tier, so it runs as three jobs.
-          FEATURES: '{"name":"features-1","args":"tier=features shard=1/3"},{"name":"features-2","args":"tier=features shard=2/3"},{"name":"features-3","args":"tier=features shard=3/3"}'
+          # Core and features are the slow tiers, so they run as shards balanced by test_runner.gd.
+          CORE: '{"name":"core-1","args":"tier=core shard=1/2"},{"name":"core-2","args":"tier=core shard=2/2"}'
+          FEATURES: '{"name":"features-1","args":"tier=features shard=1/6"},{"name":"features-2","args":"tier=features shard=2/6"},{"name":"features-3","args":"tier=features shard=3/6"},{"name":"features-4","args":"tier=features shard=4/6"},{"name":"features-5","args":"tier=features shard=5/6"},{"name":"features-6","args":"tier=features shard=6/6"}'
           ART: '{"name":"art","args":"tier=art"}'
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
@@ -53,14 +61,20 @@ jobs:
             esac
           elif [ "$EVENT_NAME" = "pull_request" ]; then
             # Note: GitHub's pulls/{n}/files endpoint caps at 3000 files.
-            files=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename') || {
+            files=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[] | .filename, (.previous_filename // empty)') || {
               echo "::error::Could not list PR #${PR_NUMBER} files."
               exit 1
             }
             if printf '%s\n' "$files" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
               jobs="$CORE,$FEATURES,$ART"
             else
-              jobs="$CORE,$FEATURES"
+              areas=$(printf '%s\n' "$files" | python3 tools/affected_areas.py)
+              echo "Test areas for this PR: $areas"
+              if [ "$areas" = "all" ]; then
+                jobs="$CORE,$FEATURES"
+              else
+                jobs="{\"name\":\"affected\",\"args\":\"area=$areas\"}"
+              fi
             fi
             # A release PR only bumps the version and notes; the code under it was tested when it merged.
             # The test jobs still run and report under their required names, but skip Godot.
@@ -101,7 +115,7 @@ jobs:
           RUNNER_ARGS: ${{ matrix.tier.args }}
         run: |
           set -o pipefail
-          # Unquoted on purpose: "tier=features shard=1/3" is two arguments.
+          # Unquoted on purpose: "tier=features shard=1/6" is two arguments.
           "$GODOT_BIN" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $RUNNER_ARGS 2>&1 | tee "test-${TIER}.log"
           rc=${PIPESTATUS[0]}
           # A script error aborts only its own test function, so the runner can still print ALL PASSED.
@@ -126,13 +140,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Protect main requires a check called "tests (features)"; this reports the three shards under that name.
-  features:
-    # A manual core or art run gets another name: it must not report on features, and GitHub counts a skipped check as passed.
-    name: ${{ (inputs.tier == 'core' || inputs.tier == 'art') && 'tests (features not selected)' || 'tests (features)' }}
+  # Protect main requires checks called "tests (core)" and "tests (features)"; these report the shards under those
+  # names. Both fail when any test job fails.
+  required:
+    # A manual run of another tier gets another name: it must not report on this one, and GitHub counts a skipped
+    # check as passed.
+    name: ${{ (inputs.tier && inputs.tier != 'all' && inputs.tier != matrix.required) && format('tests ({0} not selected)', matrix.required) || format('tests ({0})', matrix.required) }}
     needs: tests
     if: always()
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        required: [core, features]
     steps:
       - name: Check the test jobs
         env:
@@ -140,3 +160,47 @@ jobs:
         run: |
           echo "Test jobs: $RESULT"
           [ "$RESULT" = "success" ]
+
+  # A PR can merge without the full suite, so a failed run on main reports itself. `required` fails on a test job that
+  # timed out too, which counts as cancelled. A newer push cancels a waiting run; that one reports nothing.
+  report-red-main:
+    needs: required
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.required.result == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Open the main-red issue, or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]
+            | select(.conclusion == "failure" or .conclusion == "cancelled")
+            | select(.name | IN("tests (core)", "tests (features)") | not)
+            | "- [\(.name)](\(.html_url)): \(.conclusion)"')
+          green=$(gh api "repos/$GH_REPO/actions/workflows/godot-tests.yml/runs?branch=$BRANCH&event=push&status=success&per_page=20" \
+            --jq "[.workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER)][0].head_sha // empty")
+          {
+            echo "[This test run]($RUN_URL) failed on \`$BRANCH\` at $GITHUB_SHA."
+            printf '\n**Failed jobs**\n%s\n' "$failed"
+            if [ -n "$green" ]; then
+              printf '\n**[Commits since the last green run](%s)**\n' "$GITHUB_SERVER_URL/$GH_REPO/compare/$green...$GITHUB_SHA"
+              gh api "repos/$GH_REPO/compare/$green...$GITHUB_SHA" --jq '.commits[] | "- \(.sha[:8]) \(.commit.message | split("\n")[0])"' || true
+            else
+              printf '\nNo earlier green run found.\n'
+            fi
+            printf '\nWhat to do: %s\n' "$GITHUB_SERVER_URL/$GH_REPO/blob/main/docs/coordinator.md#merging"
+          } > report.md
+          cat report.md
+          issue=$(gh issue list --label main-red --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body-file report.md
+          else
+            gh issue create --title "[P0] [Claude] The tests fail on main" --body-file report.md \
+              --label main-red,bug,agent:claude,model:claude-sonnet,effort:medium
+          fi

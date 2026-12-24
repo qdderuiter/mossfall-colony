@@ -9,6 +9,7 @@ model faces -Y, which becomes +Z (toward the camera) in the glb. Part names carr
 """
 import bpy
 import math
+import random
 
 # Shared finishes in linear RGB, roughness, metallic and optional emission strength.
 # Keep the lighter solar grid separate so its thin dividers survive foreshortening.
@@ -21,6 +22,7 @@ CYAN = ((0.036, 0.455, 0.59), 0.40, 0.0, 0.55)
 # Special-purpose materials use sRGB.
 RUBBER = (0.18, 0.19, 0.20)
 WOOD = (0.62, 0.45, 0.28)
+BASALT = (0.24, 0.21, 0.25)
 GLASS = (0.30, 0.68, 0.82)
 AMBER = (0.95, 0.66, 0.20)
 
@@ -112,13 +114,13 @@ class Kit:
 		bpy.ops.object.transform_apply(scale=True)
 		return self._finish(mat, name, 0.0, parent)
 
-	def beam(self, name, p0, p1, thick, mat, parent=None):
+	def beam(self, name, p0, p1, thick, mat, parent=None, seg=10):
 		"""A round strut from point p0 to p1."""
 		import mathutils
 		a, b = mathutils.Vector(p0), mathutils.Vector(p1)
 		d = b - a
 		rot = mathutils.Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler()
-		return self.cyl(name, thick, d.length, tuple((a + b) / 2), mat, rot=tuple(rot), seg=10, bevel=0.0, parent=parent)
+		return self.cyl(name, thick, d.length, tuple((a + b) / 2), mat, rot=tuple(rot), seg=seg, bevel=0.0, parent=parent)
 
 	def torus(self, name, major, minor, loc, mat, rot=(0, 0, 0), parent=None):
 		bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, location=loc, rotation=rot,
@@ -465,7 +467,8 @@ def _refinery(k):
 		k.torus("valve_wheel", 0.1, 0.02, (x, -0.13, 0.5), sulfur, rot=(math.pi / 2, 0, 0))
 	# open stirring vat at the front
 	k.cyl("vat", 0.6, 0.5, (-0.1, -0.7, 0.35), k.mat("ref_vat", (0.40, 0.37, 0.44), 0.55, 0.45), seg=32)
-	k.cyl("vat_liquid", 0.52, 0.04, (-0.1, -0.7, 0.58), glass, seg=32, bevel=0.0)
+	# Its top (0.615) clears the closed vat top (0.60), or the two flicker, and stays under the rim (0.64).
+	k.cyl("vat_liquid", 0.52, 0.04, (-0.1, -0.7, 0.595), glass, seg=32, bevel=0.0)
 	k.torus("vat_rim", 0.6, 0.04, (-0.1, -0.7, 0.6), dark)
 	paddle = k.empty("anim_paddle", (-0.1, -0.7, 0.66))  # spins around Z
 	k.cyl("paddle_shaft", 0.03, 0.5, (0, 0, 0.2), dark, seg=10, parent=paddle)
@@ -881,27 +884,62 @@ def _grow_dome(k):
 	k.cyl("tank_pipe", 0.05, 0.7, (0.85, 0.2, 0.5), dark, rot=(0, math.pi / 2, 0), seg=10)
 
 
-def _power_pole(k):
-	hull = k.finish("ivory", IVORY)
-	trim = k.finish("slate", CHARCOAL)
-	orange = k.finish("paint_orange", ORANGE)
-	soil = k.mat("soil", (0.53, 0.39, 0.26), rough=1.0)
-	status = k.mat("emit_status", (0.30, 1.0, 0.16), emit=1.4)
-	lamp_height = 2.64
+def _tower_half(z, stops):
+	"""Half width of the pylon at height z, linear between (z, half) stops."""
+	for (z0, h0), (z1, h1) in zip(stops, stops[1:]):
+		if z <= z1:
+			return h0 + (h1 - h0) * (z - z0) / (z1 - z0)
+	return stops[-1][1]
 
-	k.cyl("soil_pad", 0.58, 0.06, (0, 0, 0.03), soil, seg=9, r2=0.49, bevel=0)
-	k.box("foot", (0.69, 0.69, 0.14), (0, 0, 0.12), trim, bevel=0.025)
-	k.cyl("socket", 0.25, 0.5, (0, 0, 0.42), hull, seg=12, r2=0.21)
-	k.cyl("stripe", 0.215, 0.11, (0, 0, 0.71), orange, seg=12)
-	k.cyl("mast", 0.194, 1.68, (0, 0, 1.58), hull, seg=12, r2=0.166)
-	for height in (0.89, 0.97, 1.05):
-		k.box("vent", (0.12, 0.03, 0.04), (0, -0.18, height), trim, bevel=0)
-	for height in (2.40, 2.88):
-		k.cyl("collar", 0.315, 0.12, (0, 0, height), trim, seg=16)
-	k.cyl("lens", 0.245, 0.38, (0, 0, lamp_height), status, seg=16, bevel=0)
-	for x in (-0.25, 0.25):
-		k.cyl("guard", 0.036, 0.38, (x, 0, lamp_height), trim, seg=8, bevel=0)
-	k.cyl("cap", 0.288, 0.18, (0, 0, 3.01), orange, seg=16, r2=0.25, bevel=0.03)
+
+def _power_pole(k):
+	"""A steel lattice pylon: four legs, three cross-arms with hanging insulators and a pointed top."""
+	slate = k.finish("slate", CHARCOAL)
+	orange = k.finish("paint_orange", ORANGE)
+	steel = k.finish("steel", BRUSHED)
+	glass = k.mat("insulator", (0.45, 0.78, 0.82), rough=0.3)
+	corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+	stops = [(0.08, 0.50), (1.45, 0.20), (3.55, 0.12)]
+	levels = [0.1, 0.62, 1.08, 1.45, 1.84, 2.2, 2.54, 2.88, 3.22, 3.55]
+
+	def beam(name, p0, p1, thick):
+		k.beam(name, p0, p1, thick, steel, seg=6)  # thin struts: six sides read as round
+
+	def corner(c, z):
+		h = _tower_half(z, stops)
+		return (c[0] * h, c[1] * h, z)
+
+	for x in (-0.50, 0.50):
+		for y in (-0.50, 0.50):
+			k.box("foot", (0.2, 0.2, 0.14), (x, y, 0.07), slate, bevel=0.025)
+	for c in corners:
+		for (z0, _), (z1, _) in zip(stops, stops[1:]):
+			beam("leg", corner(c, z0), corner(c, z1), 0.036)
+	for z0, z1 in zip(levels, levels[1:]):
+		for a, b in zip(corners, corners[1:] + corners[:1]):
+			beam("ring", corner(a, z1), corner(b, z1), 0.022)
+			beam("cross", corner(a, z0), corner(b, z1), 0.022)
+			beam("cross", corner(b, z0), corner(a, z1), 0.022)
+	# cross-arms, along X: flat bottom chords and sloping top chords to the tips. CableView hangs its wires under the
+	# insulators of the middle one (ARM_REACH_M, WIRE_HEIGHT_M).
+	rise, thick = 0.22, 0.028
+	for z, reach in ((2.20, 0.98), (2.88, 0.80), (3.40, 0.56)):
+		half = _tower_half(z, stops)
+		for s in (-1, 1):
+			tip = (s * reach, 0, z)
+			for y in (-half, half):
+				beam("chord_low", (s * half, y, z), tip, thick)
+				beam("chord_top", (s * half, y, z + rise), tip, thick)
+				mid = (s * (half + reach) / 2, y / 2, z)
+				beam("post", mid, (mid[0], mid[1], z + rise / 2), thick * 0.7)
+			k.beam("drop", tip, (s * reach, 0, z - 0.30), 0.018, slate, seg=6)
+			for disc in range(3):
+				k.cyl("disc", 0.062, 0.045, (s * reach, 0, z - 0.07 - disc * 0.085), glass, seg=10, bevel=0.0)
+			k.box("tip", (0.09, 0.09, 0.07), (s * reach, 0, z + 0.01), orange, bevel=0.01)
+		for y in (-half, half):
+			beam("through", (-half, y, z), (half, y, z), thick)
+	for c in corners:
+		beam("peak", corner(c, 3.55), (0, 0, 3.92), 0.028)
 
 	# One static mesh lets all pieces sharing a finish use a single surface.
 	bpy.ops.object.select_all(action="SELECT")
@@ -911,7 +949,6 @@ def _power_pole(k):
 	pole.name = "power_pole"
 	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 	k.objs = [pole]
-	k.empty("lamp_status", (0, 0, lamp_height))
 
 
 def _power_cable(k):
@@ -1001,6 +1038,92 @@ def _power_unlinked(k):
 	lowest = min(v.z for v in verts)
 	for obj in k.objs:
 		obj.data.transform(Matrix.Translation((0.0, -mid_y, -lowest)))
+
+
+FRONT_ANGLE = math.tau * 0.75  # the -Y side of a ring, which every model keeps as its front
+
+
+def _rock_ring(k, radius, count, size, seed, mat, front_gap):
+	"""Faceted rocks round the origin, cut flat at the ground. The front stays open within `front_gap` radians."""
+	import bmesh
+	rng = random.Random(seed)
+	for i in range(count):
+		angle = math.tau * i / count + rng.uniform(-0.1, 0.1)
+		if abs(angle - FRONT_ANGLE) < front_gap:
+			continue
+		rock_size = size * rng.uniform(0.75, 1.3)
+		bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rock_size,
+			location=(math.cos(angle) * radius, math.sin(angle) * radius, rock_size * 0.35))
+		rock = bpy.context.active_object
+		rock.scale = (1.1, 0.9, 0.7)
+		rock.rotation_euler = (rng.random(), rng.random(), rng.random() * 6)
+		bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+		bm = bmesh.new()
+		bm.from_mesh(rock.data)
+		bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(0, 0, 0),
+			plane_no=(0, 0, 1), clear_inner=True)
+		bm.to_mesh(rock.data)
+		bm.free()
+		k._finish(mat, "rock", 0, None, smooth=False)
+
+
+def _geothermal_tap(k):
+	hull = k.finish("tap_hull", IVORY)
+	dark = k.finish("tap_dark", CHARCOAL)
+	steel = k.finish("tap_steel", BRUSHED)
+	band = k.finish("paint_tap_band", ORANGE)
+	_rock_ring(k, 1.275, 17, 0.2, 3, k.mat("basalt", BASALT, 0.9), front_gap=0.35)
+	k.cyl("vent_glow", 1.02, 0.05, (0, 0, 0.025), k.mat("emit_vent", (0.98, 0.56, 0.22), emit=3.0), seg=9, bevel=0)
+	k.cyl("plinth", 0.95, 0.16, (0, 0, 0.12), dark, seg=8)
+	k.cyl("well", 0.58, 0.85, (0, 0, 0.62), hull)
+	k.cyl("well_band", 0.63, 0.14, (0, 0, 0.42), band)
+	k.cyl("cap_collar", 0.63, 0.14, (0, 0, 0.96), dark)
+	k.dome("cap", 0.56, (0, 0, 1.02), hull, 0.55)
+	k.cyl("stack", 0.17, 0.55, (0, 0, 1.5), steel)
+	k.torus("stack_lip", 0.18, 0.045, (0, 0, 1.78), dark)
+	for sx in (-1, 1):
+		k.box("turbine", (0.46, 0.62, 0.55), (sx * 0.88, 0.12, 0.46), hull, bevel=0.06)
+		k.box("turbine_band", (0.48, 0.64, 0.1), (sx * 0.88, 0.12, 0.62), band)
+		k.cyl("fan_ring", 0.19, 0.08, (sx * 0.88, 0.12, 0.76), dark)
+		k.beam("pipe", (sx * 0.5, 0, 0.75), (sx * 0.82, 0.1, 0.72), 0.09, steel)
+		for sy in (-1, 1):
+			k.beam("leg", (sx * 0.62, sy * 0.62, 0.12), (sx * 0.34, sy * 0.34, 0.9), 0.06, dark)
+	k.box("gauge_panel", (0.42, 0.08, 0.3), (0, -0.62, 0.68), dark)
+	k.box("gauge_light", (0.28, 0.04, 0.09), (0, -0.67, 0.72), k.finish("emit_status", CYAN))
+	k.torus("valve", 0.15, 0.035, (0, -0.68, 0.32), band, rot=(math.pi / 2, 0, 0))
+	_join(k, "geothermal_tap")
+	# The game turns each fan round its node's origin. Kit.box leaves its own origin at the model's centre,
+	# so an empty holds the pivot.
+	for name, x in (("anim_fan", -0.88), ("anim_fan_2", 0.88)):
+		fan = k.empty(name, (x, 0.12, 0.81))
+		k.box("fan_bar", (0.3, 0.06, 0.04), (0, 0, 0), steel, bevel=0.01, parent=fan)
+	k.empty("lamp_status", (0, -0.8, 0.72))
+	k.empty("emit_steam", (0, 0, 1.82))
+
+
+def _hot_spring(k):
+	dark = k.finish("spring_dark", CHARCOAL)
+	steel = k.finish("spring_steel", BRUSHED)
+	deck = k.mat("spring_deck", WOOD, 0.7)
+	k.cyl("bed", 1.95, 0.08, (0, 0, 0.04), k.mat("sand", (0.72, 0.64, 0.5), 0.95), seg=14)
+	# Without a bevel the smooth normals lean outward at the edge, which shades the pool from light to dark.
+	k.cyl("water", 1.55, 0.05, (0, 0, 0.13), k.mat("emit_water", (0.22, 0.72, 0.74), 0.12, emit=0.35), seg=20, bevel=0)
+	_rock_ring(k, 1.68, 24, 0.27, 7, k.mat("grey_stone", (0.55, 0.53, 0.52), 0.85), front_gap=0.42)
+	_rock_ring(k, 1.82, 13, 0.17, 11, k.mat("tan_stone", (0.66, 0.58, 0.48), 0.85), front_gap=0.5)
+	for i in range(5):
+		k.box("plank", (1.25, 0.19, 0.09), (0, -2.05 + i * 0.22, 0.19), deck, bevel=0.015)
+	k.box("step", (0.9, 0.2, 0.06), (0, -0.98, 0.14), deck)
+	for sx in (-1, 1):
+		# The deck reaches past the bed, so bearers carry it. They stop short of its edge, hidden from the game camera.
+		k.box("bearer", (0.1, 0.86, 0.16), (sx * 0.45, -1.55, 0.08), deck, bevel=0)
+		k.beam("rail_post", (sx * 0.45, -1.15, 0.15), (sx * 0.45, -1.15, 0.72), 0.045, steel)
+		k.beam("rail", (sx * 0.45, -1.15, 0.72), (sx * 0.45, -0.82, 0.45), 0.045, steel)
+	k.cyl("light_post", 0.06, 1.1, (1.35, -1.35, 0.55), dark)
+	k.box("lantern", (0.24, 0.24, 0.2), (1.35, -1.35, 1.18), k.finish("spring_hull", IVORY), bevel=0.05)
+	k.box("lantern_glow", (0.16, 0.26, 0.09), (1.35, -1.35, 1.17), k.mat("emit_lantern", (1.0, 0.72, 0.3), 0.4, emit=3.0))
+	_join(k, "hot_spring")
+	k.empty("lamp_lantern", (1.35, -1.55, 1.17))
+	k.empty("emit_steam", (0, 0, 0.16))
 
 
 def _bed_small(k, frame, hull, trim):
@@ -1111,7 +1234,8 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 	"habitat": _habitat, "signal_spire": _signal_spire, "bulletin_board": _bulletin_board,
 	"wind_turbine": _wind_turbine, "beacon": _beacon,
 	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked,
-	"power_junction": _power_junction, "power_run": _power_run}
+	"power_junction": _power_junction, "power_run": _power_run,
+	"geothermal_tap": _geothermal_tap, "hot_spring": _hot_spring}
 
 
 def build(name):

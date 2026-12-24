@@ -29,7 +29,7 @@ var _regrow_at := {}  # Vector2i cell -> GameClock.elapsed at which a picked pla
 
 func setup(p_world: World) -> void:
 	world = p_world
-	plants = place(world.gen)
+	plants = WorldReuse.take_cells("forage", world.gen, {}, place.bind(world.gen))
 
 
 ## Where the plants of a generated map grow: {cell: plant id}.

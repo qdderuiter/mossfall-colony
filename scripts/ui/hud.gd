@@ -55,14 +55,16 @@ const HUD_GAP := float(UiSpace.S)  # px between stacked top-right HUD controls
 const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the goal chip reaches further down
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
+const PAUSE_TITLE_FONT := 38
+const PAUSE_HINT_FONT := 17
+const PAUSE_KEY_RADIUS := 7
+const PAUSE_CARD_AT := 0.19  # share of the screen height the pause card starts at
+const PAUSE_SHADER := preload("res://scripts/ui/menu/pause_shade.gdshader")
 const FORECAST_ICON_SCALE := 0.8  # the icons are drawn 22 px wide or more, for a slot of TopBar.FORECAST_SLOT_W
 const FORECAST_HOVER_RADIUS := 6
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
-const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nShift+drag  copy buildings, {paste_layout} pastes them     {copy} or middle click on a building  place another\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps, planters or road\nTap {use} at the shore to cast, or hold {fish} and release to cast further; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon     Shift+{use}  name a crate, silo or beacon\nMachines: use with nothing to take picks a recipe\n"
-const HELP_TAIL := "{game_pause}  pause\nF11  fullscreen     {toggle_help}  close this help"
-
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
 var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, cell, building}: what is near, rescanned every NAMES_REFRESH
@@ -81,15 +83,19 @@ var _big_time := 0.0
 var _signal_shown := false
 var top_bar: TopBar
 var pause_banner: PanelContainer
+var pause_backdrop: ColorRect  # grays the world, under the rest of the HUD, while the game is paused
+var pause_card: GlassPanel  # "GAME PAUSED" and the key that resumes, on the backdrop
+var _pause_key: Label
 var creative_label: Label
 var _pause_label: Label
 var _pause_hint: Label
 var _info_target: Array[Building] = []  # per player: the building whose status toast is up
 var _info_time: Array[float] = []
 var _info_text: Array[String] = []
-var _help: Label
+var _help: HelpPanel
 var _badge_text := ""  # as last laid out: a rebind changes the badge's width
 var goal_overlay: GoalOverlay
+var tutorial_panel: TutorialPanel  # in the goal line's place, only during the tutorial
 var event_dialog: EventDialog
 var _event_chip: Button
 var _forecast_chip: Button
@@ -120,9 +126,9 @@ var fishing_hud: FishingHud
 var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
 
 
-## The full help text with player 1's keys; the smelter line is built from the building data so its cost never goes stale.
+## The help screen as plain text, with player 1's keys.
 func help_text() -> String:
-	return InputSetup.with_keys(HELP_HEAD + _smelter_help_line() + "\n" + HELP_TAIL)
+	return HelpPanel.text()
 
 
 func badge_text() -> String:
@@ -132,7 +138,7 @@ func badge_text() -> String:
 ## Keeps the help panel and the badge naming the keys bound now.
 func _update_key_texts() -> void:
 	if _help.visible:
-		_help.text = help_text()
+		_help.refresh()
 	var text := badge_text()
 	if text == _badge_text:
 		return
@@ -142,17 +148,12 @@ func _update_key_texts() -> void:
 	_place_event_chip()
 
 
-## "Smelter: B, Make group  15 Rock + 5 Iron ore", from the smelter definition.
-func _smelter_help_line() -> String:
-	var cat := Buildings.category_of("smelter")
-	return "Smelter: {build}, %s group  %s" % [Buildings.CATEGORY_NAMES[cat], Buildings.list_text(Buildings.cost_of("smelter"))]
-
-
 func _ready() -> void:
 	GameSettings.apply_ui_scale(get_viewport())
 	icons.name = "ModelIcons"
 	add_child(icons)
 	icons.request_all()  # rendered a few per frame in the background, ready before the first B
+	_build_pause_backdrop()  # first, so the HUD draws over it
 	_bar_canvas = _add_canvas(_draw_bars)
 	_panel = _add_canvas(_draw_panel)
 	_badge_canvas = _add_canvas(_draw_help_badge)
@@ -176,12 +177,8 @@ func _ready() -> void:
 	_big_label.modulate.a = 0.0
 	add_child(_big_label)
 	# Instructions stay hidden; a small hint tells how to open them.
-	_help = Label.new()
-	_help.position = Vector2(16, 52)
+	_help = HelpPanel.new()
 	_help.visible = false
-	_help.add_theme_font_size_override("font_size", 15)
-	_help.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.9))
-	_help.add_theme_stylebox_override("normal", _glass(8, 0.6))
 	add_child(_help)
 	_build_weather_chips()
 	_update_key_texts()
@@ -282,6 +279,70 @@ func pause_banner_text() -> String:
 	return _pause_label.text
 
 
+func _build_pause_backdrop() -> void:
+	pause_backdrop = ColorRect.new()
+	pause_backdrop.name = "PauseBackdrop"
+	pause_backdrop.visible = false
+	pause_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shade := ShaderMaterial.new()
+	shade.shader = PAUSE_SHADER
+	shade.set_shader_parameter("centre_shade", MenuTheme.PAUSE_SHADE_CENTRE)
+	shade.set_shader_parameter("edge_shade", MenuTheme.PAUSE_SHADE_EDGE)
+	pause_backdrop.material = shade
+	_build_pause_card()
+	add_child(pause_backdrop)
+
+
+func _build_pause_card() -> void:
+	pause_card = GlassPanel.new()
+	pause_card.name = "PauseCard"
+	pause_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var margins := StyleBoxEmpty.new()  # GlassPanel paints the panel itself
+	margins.set_content_margin_all(UiSpace.L)
+	margins.content_margin_left = UiSpace.L * 2
+	margins.content_margin_right = UiSpace.L * 2
+	pause_card.add_theme_stylebox_override("panel", margins)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", UiSpace.S)
+	pause_card.add_child(rows)
+	var title := MenuTheme.title_row("GAME PAUSED", PAUSE_TITLE_FONT, MenuTheme.SUN, MenuTheme.BADGE_RADIUS)
+	title.alignment = BoxContainer.ALIGNMENT_CENTER
+	rows.add_child(title)
+	var hint := HBoxContainer.new()
+	hint.alignment = BoxContainer.ALIGNMENT_CENTER
+	hint.add_theme_constant_override("separation", UiSpace.S)
+	rows.add_child(hint)
+	hint.add_child(MenuTheme.label("Press", PAUSE_HINT_FONT, MenuTheme.DIM))
+	_pause_key = MenuTheme.label("", PAUSE_HINT_FONT, MenuTheme.SUN, 2, 0.6)
+	var cap := StyleBoxFlat.new()
+	cap.draw_center = false
+	cap.border_color = Color(MenuTheme.SUN, 0.65)
+	cap.set_border_width_all(1)
+	cap.border_width_bottom = 3
+	cap.set_corner_radius_all(PAUSE_KEY_RADIUS)
+	cap.content_margin_left = UiSpace.S
+	cap.content_margin_right = UiSpace.S
+	_pause_key.add_theme_stylebox_override("normal", cap)
+	hint.add_child(_pause_key)
+	hint.add_child(MenuTheme.label("to resume", PAUSE_HINT_FONT, MenuTheme.DIM))
+	for row: Control in [rows, title, hint]:
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_backdrop.add_child(pause_card)
+
+
+## Centres the pause card, below the goal chip and the event banner when they reach that far down.
+func _place_pause_card() -> void:
+	_pause_key.text = InputSetup.key_name("game_pause")
+	var sz: Vector2 = pause_card.get_combined_minimum_size()
+	pause_card.size = sz
+	var view: Vector2 = _panel.get_viewport_rect().size
+	var top := maxf(view.y * PAUSE_CARD_AT, _below_goal())
+	if pause_banner.visible:
+		top = maxf(top, pause_banner.position.y + pause_banner.size.y + UiSpace.M)
+	pause_card.position = Vector2((view.x - sz.x) * 0.5, top)
+
+
 func _build_pause_banner() -> void:
 	pause_banner = PanelContainer.new()
 	pause_banner.name = "PauseBanner"
@@ -314,17 +375,30 @@ func _build_pause_banner() -> void:
 func _update_pause_banner() -> void:
 	if pause_banner == null:
 		return
+	pause_backdrop.visible = GameClock.is_paused() and not GameSession.menu_open
 	var by_player := GameClock.is_paused() and not GameClock.paused_by.is_empty()
 	var show_banner: bool = (GameClock.is_event_paused() or by_player) and not GameSession.menu_open
 	pause_banner.visible = show_banner
-	if not show_banner:
-		return
+	if show_banner:
+		_place_pause_banner()
+	if pause_backdrop.visible:
+		_place_pause_card()
+
+
+func _place_pause_banner() -> void:
 	_pause_label.text = "Paused: %s" % GameClock.pause_reason if GameClock.is_event_paused() else "Paused by %s" % GameClock.paused_by
 	var sz: Vector2 = pause_banner.get_combined_minimum_size()
 	pause_banner.size = sz
 	var view: Vector2 = _panel.get_viewport_rect().size
-	var goal_end := goal_overlay.bottom() + HUD_GAP if goal_overlay != null else 0.0
-	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, goal_end))
+	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, _below_goal()))
+
+
+## The first free y under the goal chip, or under the tutorial's lesson panel that takes its place.
+func _below_goal() -> float:
+	var end := goal_overlay.bottom() if goal_overlay != null else 0.0
+	if tutorial_panel != null:
+		end = maxf(end, tutorial_panel.position.y + tutorial_panel.size.y)
+	return end + HUD_GAP
 
 
 ## The "Creative" tag in the top-left corner, above the alert strip.
@@ -1251,6 +1325,9 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		if b != null:
 			var raw_hint := _raw_use_hint_at(world, c)
 			var chip := compact_use_hint(raw_hint)
+			var remove := remove_hint(world, c)
+			if remove != "":
+				chip = remove if chip == "" else chip + "  " + remove
 			if chip != "":
 				var foot_at := cam.unproject_position(Space.to_3d(world.center_of(c), world.terrain_view.height_at_px(world.center_of(c))))
 				_queue_tag(chip, foot_at + KEYCAP_CHIP_OFFSET, cells[c], 0.92, 0.96)
@@ -1264,6 +1341,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		if s != null:
 			var at := cam.unproject_position(Space.to_3d(s.global_position, world.terrain_view.height_at_px(s.global_position) + HEAD_M))
 			_queue_tag(s.status_text(), at, cells[c])
+	_queue_cast_hints(cam, world)
 	if GameSettings.always_names:
 		_queue_near_names(cam, world, cells)
 	ScannerHud.draw_overlays(_panel, cam, players)
@@ -1376,6 +1454,33 @@ func _raw_use_hint_at(world: World, c: Vector2i) -> String:
 		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
 			return b.use_hint(p)
 	return ""
+
+
+## "[X] Remove" while a player faces the building at `c` with free hands, else "". The crash site can't be removed.
+func remove_hint(world: World, c: Vector2i) -> String:
+	var b := world.building_at(c)
+	if b == null or Buildings.def(b.id).get("fixed", false):
+		return ""
+	for p in players:
+		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null and not p.rover.is_driving():
+			return InputSetup.with_keys("[{demolish}] Remove", p)
+	return ""
+
+
+## "Tap Space to cast" while this player has a rod, faces water at the shore and is not fishing already, else "".
+func cast_hint(world: World, p: Player) -> String:
+	if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.rover.is_driving() or p.fishing.state != Fishing.State.IDLE \
+			or p.inventory.count(Fishing.ROD) == 0 or not world.is_water_edge(p.target_cell):
+		return ""
+	return InputSetup.with_keys("Tap {use} to cast", p)
+
+
+func _queue_cast_hints(cam: Camera3D, world: World) -> void:
+	for p in players:
+		var hint := cast_hint(world, p)
+		if hint != "":
+			var h := world.terrain_view.height_at_px(world.center_of(p.target_cell))
+			_queue_tag(hint, cam.unproject_position(Space.to_3d(world.center_of(p.target_cell), h)), p.accent_color)
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.
@@ -1660,7 +1765,7 @@ func _draw_machine_crystal_line(font: Font, x: float, y: float, m: Machine, p: P
 		var text := InputSetup.with_keys("Crystal: %s (%s) · {fish} remove", p) % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
 		_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Items.item_color(m.crystal))
 		return
-	for c: String in Items.CRYSTALS:
+	for c: String in Items.TUNING_CRYSTALS:
 		if p.inventory.count(c) > 0:
 			var text := InputSetup.with_keys("Crystal: empty · {fish} slot %s (%s)", p) % [Items.item_name(c), Items.crystal_effect(c)]
 			_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.85, 0.92, 1.0, 0.85))
