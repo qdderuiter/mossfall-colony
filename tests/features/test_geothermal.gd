@@ -87,7 +87,7 @@ func _check_tap(main: Node, vent: Vector2i) -> void:
 
 	var copied := Blueprint.copy(world, Rect2i(vent, Vector2i(2, 2)))
 	var piece: Dictionary = copied.pieces[0] if not copied.pieces.is_empty() else {}
-	check(piece.get("id", "") == "geothermal_tap" and world.placement_error(piece.id, meadow, piece.rot, true) != "",
+	check(piece.get("id", "") == "geothermal_tap" and world.placement_error(piece.id, meadow, piece.rot) != "",
 		"a copied tap is refused when pasted off a vent")
 	GameSettings.confirm_remove = true
 	player.request_removal(vent)
