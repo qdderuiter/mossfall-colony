@@ -254,8 +254,14 @@ func _test_tutorial_teaches_controls() -> void:
 	await _key("p1_use")
 	after.append(level.step)
 
+	for i in 3:
+		await get_tree().physics_frame
+	var waits_for_reading := level.step == 7 and "power" in level.instruction()
+	await _key("p1_use")
+	after.append(level.step)
+
 	await _key("game_pause")
-	var waits := GameClock.is_paused() and level.step == 7
+	var waits := GameClock.is_paused() and level.step == 8
 	var scale := GameSettings.ui_scale
 	var window_size := get_window().size
 	get_window().size = Vector2i(1600, 900)
@@ -271,10 +277,10 @@ func _test_tutorial_teaches_controls() -> void:
 	GameSettings.apply_ui_scale()
 	await _key("game_pause")
 	after.append(level.step)
-	check(ids == ["move", "turn", "zones", "scan", "collect", "open_dock", "place", "pause"] and rock_is_near and shows_vein and one_name_each
-		and after == ([0, 1, 2, 3, 4, 5, 6, 7, 8] as Array[int])
+	check(ids == ["move", "turn", "zones", "scan", "collect", "open_dock", "place", "power", "pause"] and waits_for_reading and rock_is_near and shows_vein and one_name_each
+		and after == ([0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as Array[int])
 		and picked == Tutorial.PRACTICE_BUILDING and waits and level.is_finished() and level.card.start_button.is_visible_in_tree(),
-		"tutorial: playing it with the keys teaches move, turn, zones, scan, mine, build dock, place and pause, then ends (steps %s, picked %s)" % [after, picked])
+		"tutorial: playing it with the keys teaches move, turn, zones, scan, mine, build dock, place, power and pause, then ends (steps %s, picked %s)" % [after, picked])
 	main.free()
 	_reset_session()
 
@@ -282,9 +288,9 @@ func _test_tutorial_teaches_controls() -> void:
 func _test_tutorial_names_bound_controls() -> void:
 	var saved_bindings := GameSettings.key_bindings.duplicate()
 	var actions := {"move": ["p1_up"], "turn": ["camera_rotate_left", "camera_rotate_right"], "zones": ["toggle_zones"], "scan": ["p1_scan"], "collect": ["p1_use"], "open_dock": ["p1_build"],
-		"place": ["p1_prev", "p1_next", "p1_use"], "pause": ["game_pause"]}
+		"place": ["p1_prev", "p1_next", "p1_use"], "power": ["p1_use"], "pause": ["game_pause"]}
 	var pad_controls := {"move": ["left stick"], "scan": ["Right trigger"], "collect": [" A."], "open_dock": [" Y "],
-		"place": ["LB", "RB", " A"], "pause": [" B "]}
+		"place": ["LB", "RB", " A"], "power": [" A "], "pause": [" B "]}
 	var wrong: Array[String] = []
 	var main := await _tutorial_run()
 	var level: Tutorial = main.tutorial

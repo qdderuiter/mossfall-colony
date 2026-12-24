@@ -25,6 +25,8 @@ const STEPS: Array[Dictionary] = [
 	{"id": "open_dock", "title": "Open the build dock", "text": "Press {build} to see what you can build."},
 	{"id": "place", "title": "Place a building", "text": "{prev} and {next} switch groups. In {group}, click the {building}, or pick it with {move} and {use}.",
 		"pad_text": "{prev} and {next} switch groups. In {group}, pick the {building} with {move} and press {use}."},
+	{"id": "power", "title": "Keep your machines powered",
+		"text": "Machines only run on power. The crash pod makes a little, solar panels make more by day. A power cable carries it to each machine. With too little they slow down, with no cable they stop. Press {use} to go on."},
 	{"id": "pause", "title": "Pause the world", "text": "Press {game_pause} to stop time whenever you want to think.",
 		"pad_text": "Press {cancel} to open the pause menu. Time stops while it is open."},
 ]
@@ -48,6 +50,7 @@ var _collected := 0
 var _has_built := false
 var _has_paused := false
 var _has_seen_zones := false
+var _has_read_power := false
 var _yaw_before := 0.0  # where the camera looked before the turning lesson
 var _is_leaving := false
 
@@ -129,6 +132,9 @@ func leave() -> void:
 
 func _input(event: InputEvent) -> void:
 	ControlHints.note(event)
+	# A new press, so the one that placed the building does not skip the lesson.
+	if not is_finished() and STEPS[step].id == "power" and event.is_action_pressed("p1_use"):
+		_has_read_power = true
 
 
 func _process(_delta: float) -> void:
@@ -167,6 +173,8 @@ func _is_step_done() -> bool:
 			return _player.build_state != Player.BuildState.NONE or _has_built
 		"place":
 			return _has_built
+		"power":
+			return _has_read_power
 		"pause":  # done once time runs again, so going on is learned too
 			_has_paused = _has_paused or _is_paused_by_player()
 			return _has_paused and not GameClock.is_paused()
