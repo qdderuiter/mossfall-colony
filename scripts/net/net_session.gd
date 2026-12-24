@@ -17,6 +17,7 @@ const PROTOCOL := 17  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads
+const LOAD_SERVICE_MS := 100  # how often a loading client answers the network
 const GOODBYE_MS := 500  # a closing host waits at most this long for the other side to hear it
 const GOODBYE_POLL_MS := 5
 const MENU := "res://scenes/menu/main_menu.tscn"
@@ -49,6 +50,8 @@ var _map_hash := ""  # host: of the map as generated
 var _address := ""  # client: where it is joining, for the failure text
 var _checked := {}  # host: peer id -> its install id, between a good `hello` and its `map_built`
 var _hosting := false
+var _loading_run := false  # client: main.gd is building the host's colony
+var _serviced_ms := 0  # client: when the connection was last answered during that load
 
 
 ## The game's one session node, made on first use.
@@ -272,7 +275,9 @@ func load_run(packed: PackedByteArray, raw_size: int) -> void:
 	seat = int(save.get("seat", 0))
 	loading.emit()
 	await _load(save)
-	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:  # cut off while loading; `closed` has said so
+	# Cut off while loading: `closed` has said so, or says so at the tree's next poll (see _answer_while_loading).
+	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer \
+			or multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
 		return
 	_follow(get_tree().current_scene)
 	joined.emit()
@@ -334,8 +339,34 @@ func _generate(world_seed: int, map_size: int) -> WorldGen:
 func _load(save: Dictionary) -> void:
 	save["mirror"] = true
 	GameSession.pending_load = save
+	_loading_run = true
+	get_tree().node_added.connect(_on_node_loaded)
 	get_tree().change_scene_to_file(GAME)
 	await get_tree().scene_changed
+	get_tree().node_added.disconnect(_on_node_loaded)
+	_loading_run = false
+
+
+## The load blocks for seconds, and ENet only answers when asked to. A client that goes quiet drives the other side's
+## round-trip estimate up to many seconds; a reliable message sent then and lost isn't sent again for half a minute or
+## more, and holds up all behind it (#842). So answer between the nodes the load adds, and between the yard's tiles.
+func _on_node_loaded(node: Node) -> void:
+	if node is ColonyYard:
+		(node as ColonyYard).tile_finished.connect(_answer_while_loading)
+	_answer_while_loading()
+
+
+## Only the connection: what arrives waits for the scene tree's next poll, when the run it is about exists.
+func _answer_while_loading() -> void:
+	var now := Time.get_ticks_msec()
+	if not _loading_run or _transport == null or now - _serviced_ms < LOAD_SERVICE_MS:
+		return
+	var peer := _transport.peer
+	if peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:  # an earlier poll may have found it gone
+		_serviced_ms = now
+		peer.set_block_signals(true)  # a host gone by now is reported at the tree's poll, not in a half-built scene
+		peer.poll()
+		peer.set_block_signals(false)
 
 
 ## Ties the session to `run`: loading another save or going to the menu ends it.

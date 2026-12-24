@@ -61,6 +61,9 @@ const PROCESS_BEFORE_MEADOW := -1  # process priority: the trails get FrameBudge
 ## Emitted after soil tiles were rebuilt, with the cell rectangle of each tile (so neighbours such as the meadow
 ## scatter can refresh what they read from the soil, trails included).
 signal tiles_rebuilt(rects: Array[Rect2i])
+## Emitted for each tile taken in from its thread, also while rebuild_dirty() waits for them all: the one sign of life
+## in those seconds of a load (see NetSession).
+signal tile_finished
 
 var world: World
 var terrain: TerrainView
@@ -409,6 +412,7 @@ func _finish_tile(t: Vector2i, job: Dictionary) -> void:
 	else:
 		_clear_tile(t)
 	_built.append(Rect2i(t * TILE_CELLS, Vector2i(TILE_CELLS, TILE_CELLS)))
+	tile_finished.emit()
 
 
 ## Draws the soil of one tile from the snapshot in `job` (see _start_tile) and puts the image in job.img, with job.any
