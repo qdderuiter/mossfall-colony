@@ -49,5 +49,6 @@ Keep **at most 4 open PRs**, not counting the bot's `chore/changelog` and draft 
 
 ## Housekeeping
 
-- Once a day, run `powershell -NoProfile -File tools/prune-worktrees.ps1` to list removable worktrees (clean and merged or closed), then add `-Apply` to remove them. Each worktree keeps its own `.godot` import cache, so stale ones cost disk space and slow searches.
+- **After each merge, remove that PR's worktrees:** the author's and every reviewer's. Run `git worktree remove <path>` without `--force`; if it refuses, someone's changes are still in there, so leave it and look.
+- Once a day, run `powershell -NoProfile -File tools/prune-worktrees.ps1` to list what was missed (idle for 24 hours, clean, and merged or closed, review checkouts included), then add `-Apply` to remove them. Each worktree keeps its own `.godot` import cache, so stale ones cost disk space and slow searches.
 - Keep the owner's main checkout on `main` for playtesting; don't run agent work there.
