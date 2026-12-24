@@ -114,10 +114,10 @@ func _check_distress_signal(world: World, pod: Vector2i) -> void:
 	_start_event(world, "distress_signal")
 	_fall(world)
 	var cell := _cell_of_kind(world, SkyEvents.SALVAGE)
-	var away := Vector2(cell - pod).length()
-	check(next - first == 4 * 24.0 and cell != NO_CELL and away >= 40.0 and away <= 70.5
+	var away := maxi(absi(cell.x - pod.x), absi(cell.y - pod.y))  # the ring is a square, see `SkyEvents.ring_cells`
+	check(next - first == 4 * 24.0 and cell != NO_CELL and away >= 40 and away <= 70
 		and is_equal_approx(fposmod(float(world.sky_drops.drops[cell].until), 24.0), 20.0),
-		"every 4th day a signal appears 40 to 70 cells from the pod until 20:00 (%.0f cells)" % away)
+		"every 4th day a signal appears 40 to 70 cells from the pod until 20:00 (%d cells)" % away)
 	var gift := world.sky_drops.gift_at(cell)
 	check(gift.size() == 1 and gift[0] in ["circuit", "frame", "power_cell"] and SkyEvents.lore(world.gen.seed_value, cell) != "",
 		"reaching it gives one circuit, frame or power cell and a lore line (%s)" % [gift])
