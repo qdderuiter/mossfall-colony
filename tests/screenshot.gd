@@ -83,6 +83,8 @@ extends Node
 ## the build ghost right before the capture; everything else is identical to the HUD-on shot.
 ## perf=1 also writes <out>.json beside the PNG: Performance/RenderingServer monitors (draw calls, primitives, memory),
 ## the average frame time over the last frames (lavapipe is software: only compare runs on the same machine) and scene counts.
+## rare=<type|1> stands the player beside the rare vein of that type (1: any) nearest the pod; rare=all also makes every
+## rock and ore a rare vein, the worst case for the glimmer's frame cost. No input is pressed.
 ## zooms=1.25,2.0 captures each zoom in one launch (out=a.png -> a_z1.25.png, a_z2.0.png); clean=both saves the
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
@@ -235,6 +237,8 @@ func _ready() -> void:
 	if args.has("at"):  # at=x,y: stand on this cell, e.g. beside a wild plant
 		var xy: PackedStringArray = args.at.split(",")
 		main.get_node("Logic/Objects/Player1").global_position = main.world.center_of(Vector2i(int(xy[0]), int(xy[1])))
+	if args.has("rare"):
+		stand_by_rare_vein(main, str(args.rare))
 	if args.get("picked", "0") == "1":
 		_pick_nearby(main)
 	if args.get("vein", "0") == "1":  # vein=1: a vein extractor in the nearest iron vein
@@ -273,7 +277,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("split") or args.has("restock") or args.has("remove"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -1782,6 +1786,30 @@ func _stand_by_deposit(main: Node, side: String) -> void:
 	if not args.has("at"):  # at= has already put the player beside a chosen deposit
 		p.global_position = world.center_of(best - d)
 	p.facing = Vector2(d)
+
+
+## Stands player 1 just left of the rare vein of `want` ("1" or "all": any type) nearest the pod. "all" first makes
+## every rock and ore rare.
+static func stand_by_rare_vein(main: Node, want: String) -> void:
+	var world: World = main.world
+	if want == "all":
+		for c: Vector2i in world.gen.deposits:
+			if not Items.is_tree(world.gen.deposits[c].type) and world.gen.deposits[c].type != "plant":
+				world.gen.rare_veins[c] = true
+		main.vein_sparkle.mark_stale()
+	var spawn := Vector2(world.gen.spawn_cell)
+	var best := world.gen.spawn_cell
+	var best_d := INF
+	for c: Vector2i in world.gen.rare_veins:
+		var dist := Vector2(c).distance_to(spawn)
+		var wanted: bool = want in ["1", "all"] or world.gen.deposits[c].type == want
+		if wanted and dist < best_d and world.gen.is_walkable(c + Vector2i.LEFT) and not world.gen.deposits.has(c + Vector2i.LEFT):
+			best_d = dist
+			best = c
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	player.global_position = world.center_of(best + Vector2i.LEFT)
+	player.facing = Vector2.RIGHT
+	main.camera.snap_to_target()
 
 
 ## Moves player 1 to the open cell of a region with the most deposits around it.
