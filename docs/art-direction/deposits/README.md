@@ -28,6 +28,11 @@ godot --resolution 1600x900 --fixed-fps 60 res://tests/model_sheet.tscn -- group
 godot --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- seed=42 zoom=1.25 mine=right frames=90 out=hud.png
 ~~~
 
+## Item icons
+
+The mineral item icons are rendered from these models into `assets/resources/deposit_icons.png`. After changing a
+deposit model, run `godot --path . res://tests/deposit_icons.tscn` (needs a display), import, and commit the sheet.
+
 ## Model contract
 
 Use `Items.model_path(id)` at unit scale. Each static model in `assets/models/deposits/<id>.glb` has a ground

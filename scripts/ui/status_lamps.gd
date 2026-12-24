@@ -26,8 +26,9 @@ const ICON_COLUMNS := 8
 const ICON_OUTLINE := 0.07  # dark rim round a glyph, in tile units (tile edge to edge is 2.0)
 const ICON_AA := 0.05
 const ICON_FILL_MARGIN := 1.05  # pixels farther than this from the tile centre are never part of a glyph
-const ART_PAD_PX := 4  # empty border of a deposit picture in its tile, so the rim has room
-const DEPOSIT_CROP := Rect2i(64, 192, 320, 280)  # the part of a deposit sheet cell that holds the deposit
+const ART_PAD_PX := 4  # empty border of a deposit or tree picture in its tile, so the rim has room
+## Finished mineral icon tiles rendered from the deposit models by tests/deposit_icons.tscn (#830).
+const DEPOSIT_ICON_SHEET_PATH := "res://assets/resources/deposit_icons.png"
 const TREE_CROP := Rect2i(64, 300, 320, 300)  # the trunk and lower crown of a tree sheet cell
 
 const STATE_COLORS := {
@@ -714,8 +715,8 @@ static func item_icon(item: String) -> Texture2D:
 	return _item_icons[item]
 
 
-## RGBA8 atlas (ICON_COLUMNS tiles wide) with one tile per item: its hand-built glyph, else its deposit
-## sheet picture, else a plate in its colour. Mipmapped so badges stay smooth at about half their size.
+## RGBA8 atlas (ICON_COLUMNS tiles wide) with one tile per item: its hand-built glyph, else the picture
+## of the deposit or tree that drops it, else a plate in its colour. Mipmapped so badges stay smooth at about half their size.
 ## It is drawn before the first frame, so the tiles are painted in parallel (#689).
 static func icon_atlas_image() -> Image:
 	if _icon_atlas != null:
@@ -723,10 +724,10 @@ static func icon_atlas_image() -> Image:
 	var items := icon_items()
 	# read here, once each: a sheet comes back from the GPU, and decompressing it per tile cost 0.3 s
 	var trees := _readable(World.TREE_SHEET)
-	var deposits := _readable(World.DEPOSIT_SHEET)
+	var minerals := _readable(load(DEPOSIT_ICON_SHEET_PATH))  # not preloaded: its renderer uses this class
 	var tiles: Array[Image] = []
 	tiles.resize(items.size())
-	var paint := func(tile: int) -> void: tiles[tile] = _icon_tile_image(items[tile], trees, deposits)
+	var paint := func(tile: int) -> void: tiles[tile] = _icon_tile_image(items[tile], trees, minerals)
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(paint, items.size()))
 	var img := Image.create(ICON_COLUMNS * ATLAS_TILE_PX, icon_rows() * ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
 	for tile in items.size():
@@ -746,10 +747,10 @@ static func _readable(texture: Texture2D) -> Image:
 
 
 ## `item`'s atlas tile. Runs on a worker thread, so it only reads the sheets.
-static func _icon_tile_image(item: String, trees: Image, deposits: Image) -> Image:
+static func _icon_tile_image(item: String, trees: Image, minerals: Image) -> Image:
 	var layers := _glyph_layers(item)
 	if layers.is_empty():
-		var art := _deposit_art(item, trees, deposits)
+		var art := _deposit_art(item, trees, minerals)
 		if art != null:
 			return art
 		layers = _plate(Items.item_color(item))
@@ -759,17 +760,17 @@ static func _icon_tile_image(item: String, trees: Image, deposits: Image) -> Ima
 	return img
 
 
-## A tile with the rimmed deposit (or tree) picture of the deposit that drops `item`, or null when none does.
-static func _deposit_art(item: String, trees: Image, deposits: Image) -> Image:
+## A tile with the picture of the deposit (or tree) that drops `item`, or null when none does.
+static func _deposit_art(item: String, trees: Image, minerals: Image) -> Image:
 	for type: String in Items.DEPOSITS:
 		if Items.DEPOSITS[type].item != item:
 			continue
-		var tree := Items.is_tree(type)
-		var sheet := trees if tree else deposits
-		var column := (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type)
-		var crop := TREE_CROP if tree else DEPOSIT_CROP
-		crop.position.x += column * (World.TREE_CELL.x if tree else World.DEPOSIT_CELL.x)
-		var art := sheet.get_region(crop)
+		if not Items.is_tree(type):
+			var column := Items.DEPOSIT_SHEET.find(type)
+			return minerals.get_region(Rect2i(column * ATLAS_TILE_PX, 0, ATLAS_TILE_PX, ATLAS_TILE_PX))
+		var crop := TREE_CROP
+		crop.position.x += Items.TREE_SHEET.find(type) * World.TREE_CELL.x
+		var art := trees.get_region(crop)
 		var fit := float(ATLAS_TILE_PX - 2 * ART_PAD_PX) / maxi(crop.size.x, crop.size.y)
 		art.resize(roundi(crop.size.x * fit), roundi(crop.size.y * fit), Image.INTERPOLATE_LANCZOS)
 		var tile := Image.create(ATLAS_TILE_PX, ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
