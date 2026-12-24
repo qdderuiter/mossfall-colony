@@ -3,7 +3,8 @@
     python tools/affected_areas.py <file> [<file> ...]   or one path per line on stdin
     python tools/affected_areas.py --changed             everything this checkout changed since origin/main
 
-Prints "area1,area2" for the runner's area= argument, or "all" when the whole suite has to run.
+Prints "area1,area2" for the runner's area= argument, "all" when the whole suite has to run, or "none" when no changed
+file can reach the game.
 """
 
 import fnmatch
@@ -14,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EVERYTHING = "all"
+NOTHING = "none"
 # A picked selection runs as one CI job, which stops after 20 minutes including the Godot import. A selection longer
 # than this runs as the full shards instead.
 JOB_BUDGET_SECONDS = 900
@@ -323,6 +325,18 @@ AREAS_BY_FOLDER = {
     "scripts/": "game_version",  # the asset paths named in code
     "scripts/ui/": "menus",  # the spacing of panels
 }
+# Files that neither the game nor a test reads. Left out, so they run everything: the test workflow with its Godot setup
+# and this script, tools/blender/ (it makes the models) and Godot scripts under tools/. Markdown counts as outside too,
+# unless it has an entry above.
+OUTSIDE_THE_GAME = re.compile(
+    r"\.claude/.+"
+    r"|\.github/(?!actions/|workflows/godot-tests\.yml$).+"
+    r"|docs/(?:audit|evidence)/.+"
+    r"|tools/(?!affected_areas\.py$)[^/]+\.(?:py|ps1)"
+    r"|tools/audio/[^/]+\.py"
+    r"|tools/mossfall-tools/.+"
+    r"|[^/]+\.cmd"
+    r"|.+\.md")
 TEST_FILE = re.compile(r"tests/(?:core|features|art)/test_(\w+)\.gd$")
 EXTENDS = re.compile(r'^extends "res://(tests/[\w/]+\.gd)"', re.MULTILINE)
 
@@ -365,24 +379,25 @@ def _areas_of(path, root, known):
         return {TEST_FILE.match(member).group(1) for member in _with_heirs(path, root)}
     found = [areas.split() for pattern, areas in AREAS_BY_PATH.items() if fnmatch.fnmatchcase(path, pattern)]
     if not found:
-        return None
+        return set() if OUTSIDE_THE_GAME.fullmatch(path) else None
     found += [areas.split() for folder, areas in AREAS_BY_FOLDER.items() if path.startswith(folder)]
     return {name for areas in found for name in areas}
 
 
 def pick(files, root=ROOT):
-    """The runner's area= value for these changed files, or "all"."""
+    """The runner's area= value for these changed files, "all" or "none"."""
     known = runner_areas(root)
     paths = [file.strip().removesuffix(".uid") for file in files if file.strip()]
-    if all(path.endswith(".md") for path in paths):
-        return EVERYTHING  # documentation alone keeps running the full tiers
+    if not paths:
+        return EVERYTHING  # no list of files is no proof that nothing changed
     picked = set()
     for path in paths:
         areas = _areas_of(path, root, known)
-        if areas is not None:
-            picked |= areas
-        elif not path.endswith(".md"):
+        if areas is None:
             return EVERYTHING
+        picked |= areas
+    if not picked:
+        return NOTHING
     if _seconds(picked, root) > JOB_BUDGET_SECONDS:
         return EVERYTHING
     return ",".join(sorted(picked))

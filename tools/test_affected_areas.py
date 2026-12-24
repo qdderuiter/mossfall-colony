@@ -15,7 +15,26 @@ SHARED_FILES = [
     "tests/test_runner.gd",
     "project.godot",
     ".github/workflows/godot-tests.yml",
+    ".github/actions/setup-godot/action.yml",
     "tools/affected_areas.py",
+    "tools/blender/export_glb.py",
+    "tools/branding/render_brand.gd",
+    "export_presets.cfg",
+    "docs/art-direction/mockups/238.jpg",
+]
+
+FILES_OUTSIDE_THE_GAME = [
+    ".claude/skills/verify-planet-colony/verify.ps1",
+    ".github/workflows/changelog.yml",
+    "CHANGELOG.md",
+    "COLLABORATION.md",
+    "docs/audit/inventory.csv",
+    "docs/evidence/311/motion.webp",
+    "release.cmd",
+    "tools/audio/make_sounds.py",
+    "tools/lint_repo.py",
+    "tools/local-compute.ps1",
+    "tools/mossfall-tools/src/main.rs",
 ]
 
 # Areas that test only shared scripts. smoke runs with every selection.
@@ -67,10 +86,28 @@ class AffectedAreasTests(unittest.TestCase):
         areas = pick(["tests/features/test_requests.gd"]).split(",")
         self.assertEqual(areas, ["four_players", "prediction", "requests"])
 
-    def test_documentation_alone_runs_everything(self):
-        for files in (["README.md"], ["docs/audio-credits.md"], ["COLLABORATION.md", "README.md"], []):
-            with self.subTest(files):
-                self.assertEqual(pick(files), "all")
+    def test_files_outside_the_game_run_nothing(self):
+        for path in FILES_OUTSIDE_THE_GAME:
+            with self.subTest(path):
+                self.assertTrue((ROOT / path).is_file())
+                self.assertEqual(pick([path]), "none")
+        self.assertEqual(pick(FILES_OUTSIDE_THE_GAME), "none")
+
+    def test_file_outside_the_game_adds_nothing_to_a_mapped_file(self):
+        self.assertEqual(pick([*FILES_OUTSIDE_THE_GAME, "scripts/world/poi_view.gd"]), "game_version,poi")
+
+    def test_no_file_that_the_game_or_a_test_reads_runs_nothing(self):
+        read = {path for folder in ("scripts", "tests") for file in ROOT.glob(f"{folder}/**/*.gd")
+                for path in re.findall(r'"res://((?!scripts/|assets/)[^"]+\.\w+)"', file.read_text(encoding="utf-8"))}
+        self.assertIn("docs/audio-credits.md", read)
+        self.assertEqual([path for path in sorted(read) if pick([path]) == "none"], [])
+
+    def test_empty_list_runs_everything(self):
+        self.assertEqual(pick([]), "all")
+
+    def test_documentation_alone_runs_the_areas_that_read_it(self):
+        self.assertEqual(pick(["docs/audio-credits.md"]), "audio")
+        self.assertEqual(pick(["COLLABORATION.md", "README.md"]), "gamepad")
 
     def test_documentation_beside_a_mapped_file_adds_only_the_areas_that_read_it(self):
         self.assertEqual(pick(["COLLABORATION.md", "scripts/world/poi_view.gd"]), "game_version,poi")
@@ -110,9 +147,7 @@ class AffectedAreasTests(unittest.TestCase):
     def test_every_entry_fits_one_job(self):
         for pattern in AREAS_BY_PATH:
             with self.subTest(pattern):
-                # A document alone runs everything, so it is checked beside one small script.
-                beside = ["scripts/world/poi_view.gd"] if pattern.endswith(".md") else []
-                self.assertNotEqual(pick([pattern.replace("*", "x"), *beside]), "all")
+                self.assertNotIn(pick([pattern.replace("*", "x")]), ("all", "none"))
 
     def test_selection_too_long_for_one_job_runs_everything(self):
         self.assertEqual(pick([pattern.replace("*", "x") for pattern in AREAS_BY_PATH]), "all")
