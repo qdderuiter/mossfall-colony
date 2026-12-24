@@ -1,17 +1,18 @@
 extends "res://tests/test_base.gd"
-## The big lake, its island and the river of new worlds, and the maps of older saves (#944). That every site can be reached is checked by test_poi.
+## The big lake, its island and the river of new worlds, and the maps of older saves (#944), and the ore on the banks (#947). That every site can be reached is checked by test_poi.
 
 const SEEDS := 20
 const SMALLEST := 128
 const FORD_REACH := 3.0  # cells around a ford where the river may be narrow
-## Map fingerprints of generator 1, taken before generator 2 existed: [seed, map size, hash].
-const OLD_MAPS: Array[Array] = [[42, 256, "1c819d5e"], [7, 128, "2bd82ed7"], [1234, 192, "33b61811"]]
+## Map fingerprints of the older generators, taken before the next one existed: [generator, seed, map size, hash].
+const OLD_MAPS: Array[Array] = [[1, 42, 256, "1c819d5e"], [1, 7, 128, "2bd82ed7"], [1, 1234, 192, "33b61811"],
+	[2, 42, 256, "4fcf3e09"], [2, 7, 128, "ed826ae6"], [2, 1234, 192, "531608fe"]]
 
 
 func run() -> bool:
 	print("Big water")
 	_test_new_worlds()
-	_test_old_generator()
+	_test_old_generators()
 	await _test_old_save()
 	return true
 
@@ -21,10 +22,13 @@ func _test_new_worlds() -> void:
 	var sizes := GameRules.MAP_SIZES
 	var faults: Array = []  # per world: [what is wrong with the water, what is wrong with the ground]
 	faults.resize(SEEDS * sizes.size())
+	var banks: Array[Dictionary] = []
+	banks.resize(faults.size())
 	var judge := func(i: int) -> void:
 		var g := WorldGen.new().generate(i / sizes.size() + 1, sizes[i % sizes.size()])
 		var land := Finds.reachable_land(g)
 		faults[i] = [_water_faults(g, land), _ground_faults(g, land)]
+		banks[i] = _bank_ore(g)
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(judge, faults.size()))
 	var dry: Array[String] = []
 	var cut_off: Array[String] = []
@@ -36,6 +40,55 @@ func _test_new_worlds() -> void:
 			cut_off.append(world_name + fault)
 	check(dry.is_empty(), "%d seeds at every map size have a big lake with a rich island nobody can walk to, and a long river to the sea %s" % [SEEDS, dry.slice(0, 6)])
 	check(cut_off.is_empty(), "their water covers its share of the island, the start is dry, and every kind of deposit can be walked to %s" % [cut_off.slice(0, 6)])
+	_check_banks(banks)
+
+
+func _check_banks(banks: Array[Dictionary]) -> void:
+	var least_gold := 9999
+	var least_lithium := 9999
+	var poor_banks := 0
+	var elsewhere := 0
+	var elsewhere_rich := 0
+	var nearest_uranium := INF
+	for bank in banks:
+		least_gold = mini(least_gold, bank.gold)
+		least_lithium = mini(least_lithium, bank.lithium)
+		poor_banks += 1 if bank.rich * 2 < bank.lithium else 0
+		elsewhere += bank.elsewhere
+		elsewhere_rich += bank.elsewhere_rich
+		nearest_uranium = minf(nearest_uranium, bank.uranium)
+	check(least_gold >= 3, "the banks of the big lake and its river hold at least 3 gold deposits (fewest %d)" % least_gold)
+	check(least_lithium > 0 and poor_banks == 0 and elsewhere_rich * 2 < elsewhere,
+		"at least half of the lithium on those banks is rich (fewest deposits %d), at small lakes and the sea %d of %d" % [least_lithium, elsewhere_rich, elsewhere])
+	check(nearest_uranium >= WorldGen.ORE_FAR.uranium, "uranium only lies far from the middle (nearest %.2f of the way out)" % nearest_uranium)
+
+
+## Counts of the ores #947 is about, and how far out the nearest uranium is (0 the middle, 1 the island edge).
+func _bank_ore(g: WorldGen) -> Dictionary:
+	var out := {"gold": 0, "lithium": 0, "rich": 0, "elsewhere": 0, "elsewhere_rich": 0, "uranium": INF}
+	for c: Vector2i in g.deposits:
+		var rich := 1 if g.purity_at(c) == "rich" else 0
+		match str(g.deposits[c].type):
+			"gold":
+				out.gold += 1 if _on_bank(g, c) else 0
+			"lithium":
+				var bank := _on_bank(g, c)
+				out["lithium" if bank else "elsewhere"] += 1
+				out["rich" if bank else "elsewhere_rich"] += rich
+			"uranium":
+				out.uranium = minf(out.uranium, c.distance_to(g.spawn_cell) / (g.map_size / 2.0))
+	return out
+
+
+## Within 4 cells of the big lake or its river, on land a walker can get to.
+func _on_bank(g: WorldGen, c: Vector2i) -> bool:
+	if not g.big_water.is_mainland(c):
+		return false
+	for dy in range(-4, 5):
+		for dx in range(-4, 5):
+			if g.big_water.part_at(c + Vector2i(dx, dy)) in [BigWater.Part.LAKE, BigWater.Part.RIVER]:
+				return true
+	return false
 
 
 func _water_faults(g: WorldGen, land: Dictionary) -> Array[String]:
@@ -116,10 +169,10 @@ func _reaches_sea(g: WorldGen, river: Array[Vector2i]) -> bool:
 	return false
 
 
-func _test_old_generator() -> void:
+func _test_old_generators() -> void:
 	var changed := OLD_MAPS.filter(func(row: Array) -> bool:
-		return NetSession.map_hash(WorldGen.new().generate(row[0], row[1], 1.0, WorldGen.FIRST_VERSION)) != row[2])
-	check(changed.is_empty(), "generator 1 still makes exactly the maps of older saves (changed: %s)" % [changed])
+		return NetSession.map_hash(WorldGen.new().generate(row[1], row[2], 1.0, row[0])) != row[3])
+	check(changed.is_empty(), "generators 1 and 2 still make exactly the maps of older saves (changed: %s)" % [changed])
 
 
 ## A save from before the generator number loads on the old map, a new one on its own, and saving keeps the number.
