@@ -5,6 +5,10 @@ extends "res://tests/test_base.gd"
 ## window, one point near its middle, and one that wraps to 255 when a step is not rounded to 32 bits.
 const GROUND_HASHES := {Vector2i(-1408, -256): 129, Vector2i(639, 1791): 215, Vector2i(1, 0): 176, Vector2i(18, -25): 0}
 const YARD_FRAMES := 3000  # most frames the background soil may take; headless frames are short
+const MIN_DENSE_SAMPLES := 50  # sampled open cells that must carry dense cover
+## Clearings are about 1.5% of the sampled open cells: 52 on seed 42 before the big lake (#951) took an eighth of the
+## open land, 44 since. The floor only has to show that they are not a stray cell or two.
+const MIN_CLEARING_SAMPLES := 20
 
 
 func run() -> bool:
@@ -194,7 +198,7 @@ func _test_meadow_scatter() -> void:
 				var d := scatter.density_at(c)
 				dense += 1 if d > 0.6 else 0
 				clear += 1 if d <= 0.0 else 0
-	check(dense > 50 and clear > 50, "dense patches (%d) and open clearings (%d) both exist" % [dense, clear])
+	check(dense > MIN_DENSE_SAMPLES and clear > MIN_CLEARING_SAMPLES, "dense patches (%d) and open clearings (%d) both exist" % [dense, clear])
 	var planted := scatter.planted_cells()
 	var bad := 0
 	for c: Vector2i in planted:
