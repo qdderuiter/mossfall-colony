@@ -290,6 +290,7 @@ func _on_peer_connected(id: int) -> void:
 	if id != 1 and not multiplayer.is_server():  # a client only talks to the host
 		return
 	_transport.allow_silence(id, LOAD_TIMEOUT_MS)  # both sides wait for a loading client
+	_transport.keep_unreliable(id)
 	if not multiplayer.is_server():
 		hello.rpc_id(1, local_info().merged({"install": GameSettings.install_id()}))
 

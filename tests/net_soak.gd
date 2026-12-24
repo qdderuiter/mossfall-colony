@@ -24,6 +24,8 @@ const LARGE_SETTLERS := 30  # moved into the homes a `structures` colony adds, a
 const DROP_AT := 0.5  # share of the run after which `drop=1` kills the first client
 const AWAY_SECONDS := 20.0  # game seconds the killed client stays away, at least until the host has let go of it
 const FRAME_USEC := 16667  # one frame at 60 a second
+const SAMPLING_CLIENT_FPS := 20  # a client's frame rate while the host is timed: on one PC its game competes with the host
+const WARM_UP_FRAMES := 300  # before a sample: the restocked colony settles and nothing still streams in
 const MAX_HOSTING_FRAME_COST := 1.10  # p95 with the clients in, against offline
 ## Kept growing on the map, so that growth is part of what is compared. The typical colony has none.
 const SAPLINGS := 4
@@ -411,7 +413,7 @@ func _start_client(client: Client, minutes: float, rtt: float, loss: float) -> b
 	client.logs.append(log_path)
 	var args: Array[String] = ["--headless", "--max-fps", "60", "--path", ProjectSettings.globalize_path("res://"),
 		"--log-file", log_path, SCENE, "--", "role=client", "number=%d" % client.number, "port=%d" % relay.port,
-		"minutes=%f" % minutes]
+		"minutes=%f" % minutes, "timing=%d" % int(int(_args.get("frames", 0)) > 0)]
 	var home := "APPDATA" if OS.get_name() == "Windows" else "XDG_DATA_HOME"
 	var own := OS.get_environment(home)
 	OS.set_environment(home, dir)
@@ -444,14 +446,16 @@ func _frame_times(main: Node, frames: int) -> PackedFloat32Array:
 	if frames <= 0:
 		return times
 	_upkeep(main)
+	main.meadow.finish_pending()
 	var cap := Engine.max_fps
 	Engine.max_fps = 0
 	await get_tree().process_frame
 	var last := Time.get_ticks_usec()
-	for i in frames:
+	for i in WARM_UP_FRAMES + frames:
 		await get_tree().process_frame
 		var spent := Time.get_ticks_usec() - last
-		times.append(spent / PerfReport.USEC_PER_MS)
+		if i >= WARM_UP_FRAMES:
+			times.append(spent / PerfReport.USEC_PER_MS)
 		OS.delay_usec(maxi(0, FRAME_USEC - spent))
 		last = Time.get_ticks_usec()
 	Engine.max_fps = cap
@@ -594,6 +598,7 @@ func _drop(client: Client, unanswered: Dictionary) -> void:
 	print("  client %d is cut off" % client.number)
 	client.relays.back().note_done()
 	OS.kill(client.pid)
+	_pids.erase(client.pid)
 	_probe.ready_peers.erase(client.peer)
 	client.matched = 0
 	for number: int in unanswered.keys():
@@ -831,9 +836,11 @@ func _play_client() -> void:
 	_probe.joined.rpc_id(1, number)
 	var throttle := ENetPacketPeer.PACKET_THROTTLE_SCALE
 	var silent_ms := 0
+	var is_timing: bool = _args.get("timing", "0") == "1"
 	while not _probe.finished and ended.is_empty():
 		if _probe.is_playing and bot.chores.is_empty():
 			bot.chores = chores
+		Engine.max_fps = SAMPLING_CLIENT_FPS if is_timing and not _probe.is_playing else FPS
 		var link := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(1)
 		throttle = mini(throttle, int(link.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE)))
 		silent_ms = Time.get_ticks_msec() - session.presence._host_heard_ms
