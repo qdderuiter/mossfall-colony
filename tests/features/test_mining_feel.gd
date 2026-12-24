@@ -117,10 +117,11 @@ func _test_hold_to_walk() -> void:
 	await _frames(Vector2.ZERO, true, 1, Vector2.UP)
 	await _frames(Vector2.ZERO, true, STOP_FRAMES)
 	var after_key := _player.velocity
-	_player._mine_click = false
+	await _frames(Vector2.ZERO, false, 1)  # the button goes up, so the next press may walk again
 	await _hold_on(rocks.second, func() -> bool: return _player.velocity != Vector2.ZERO, false)
+	var walking_again := _player.velocity != Vector2.ZERO
 	await _frames(Vector2.ZERO, false, STOP_FRAMES)
-	check(walking and after_key == Vector2.ZERO and _player.velocity == Vector2.ZERO,
+	check(walking and after_key == Vector2.ZERO and walking_again and _player.velocity == Vector2.ZERO,
 		"releasing the button or pressing a movement key stops the walk at once")
 	_world.deposit_struck.disconnect(_note_struck)
 
