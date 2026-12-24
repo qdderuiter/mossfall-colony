@@ -596,21 +596,8 @@ func _test_hud_names(main: Node) -> void:
 	check(tv.zone_overlay == 1.0, "overlay fades in within 0.25 s")
 	tv._unhandled_input(zkey)
 	check(tv.zone_overlay_target == 0.0, "Z turns the zone overlay off")
-	var help: Label = hud._help
-	check(not help.visible, "help text is hidden by default")
-	var key := InputEventAction.new()
-	key.action = "toggle_help"
-	key.pressed = true
-	hud._unhandled_input(key)
-	check(help.visible, "H shows the help text")
-	hud._unhandled_input(key)
-	check(not help.visible, "H hides the help text again")
-	check("Make group" in help.text and "15 Rock" in help.text and "5 Iron ore" in help.text, "help lists the smelter group and its first cost")
-	var smelter_def: Dictionary = Buildings.def("smelter").duplicate()
-	smelter_def.cost = {"regolith": 21, "iron_ore": 7}
-	Buildings.test_defs["smelter"] = smelter_def
-	check("21 Rock" in hud.help_text() and "7 Iron ore" in hud.help_text(), "help smelter line follows the building data")
-	Buildings.test_defs.clear()
+	_test_help_screen(hud)
+	_test_walk_up_hints(main)
 	await _test_top_bar(main)
 	print("Status lamps")
 	_test_status_lamps(main)
@@ -628,6 +615,57 @@ func _bar_click(bar: InventoryBar, local_pos: Vector2, button: MouseButton, ctrl
 
 
 ## #388: Ctrl-click moves 100%, Shift-click moves 50% (rounded up), right-click moves 1 item, sort button sorts the bag.
+## #840: H shows three short groups with the keys bound now, and nothing a building says itself.
+func _test_help_screen(hud: Node) -> void:
+	var help: HelpPanel = hud._help
+	var key := InputEventAction.new()
+	key.action = "toggle_help"
+	key.pressed = true
+	var hidden_first := not help.visible
+	hud._unhandled_input(key)
+	var shown := help.visible
+	hud._unhandled_input(key)
+	var text: String = hud.help_text()
+	var listed := ["BASICS", "LOOK", "SHORTCUTS", "W A S D  Move", "Space  Mine, collect, use", "Ctrl 1-3  Speed", "H  close"].all(
+		func(line: String) -> bool: return line in text)
+	var left_to_buildings := ["load", "recipe or", "Smelter", "crate icon"].all(
+		func(word: String) -> bool: return not word in text)
+	check(hidden_first and shown and not help.visible and listed and left_to_buildings,
+		"H shows and hides the Basics, Look and Shortcuts groups with the bound keys, and no per-building lines")
+
+
+## #840: remove and fishing are explained where they apply.
+func _test_walk_up_hints(main: Node) -> void:
+	var world: World = main.world
+	var hud: Node = main.hud
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(12, 12)))
+	p.build_state = Player.BuildState.NONE
+	p.target_cell = crate.cell
+	var facing: String = hud.remove_hint(world, crate.cell)
+	p.build_state = Player.BuildState.PLACING
+	var placing: String = hud.remove_hint(world, crate.cell)
+	p.build_state = Player.BuildState.NONE
+	var remove_key := InputSetup.with_keys("{demolish}", p)
+	check(facing == "[%s] Remove" % remove_key and placing == "",
+		"facing a building while not placing shows a hint with the bound remove key (%s)" % facing)
+	world.remove_building(crate.cell)
+
+	var shore := Vector2i(-1, -1)
+	for y in world.gen.map_size:
+		for x in world.gen.map_size:
+			if shore.x < 0 and world.is_water_edge(Vector2i(x, y)):
+				shore = Vector2i(x, y)
+	p.target_cell = shore
+	var no_rod: String = hud.cast_hint(world, p)
+	p.inventory.add(Fishing.ROD, 1)
+	var with_rod: String = hud.cast_hint(world, p)
+	var use_key := InputSetup.with_keys("{use}", p)
+	check(no_rod == "" and with_rod == "Tap %s to cast" % use_key,
+		"facing water at the shore with a rod shows the cast hint (%s)" % with_rod)
+	p.inventory.remove(Fishing.ROD, 1)
+
+
 func _test_stack_split_clicks(main: Node) -> void:
 	print("Stack split clicks")
 	var world: World = main.world

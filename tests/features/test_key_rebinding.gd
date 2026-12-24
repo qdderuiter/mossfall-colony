@@ -130,8 +130,8 @@ func _test_key_hints() -> void:
 		func(label: Label) -> bool: return "press J to auto-load" in label.text)
 	var help: String = main.hud.help_text()
 	check(prompt.begins_with("J: store what you carry") and prompt2.begins_with("PageUp: store what you carry")
-			and chip.begins_with("[PageUp] Store") and goal_shown and "\nJ  load a machine" in help
-			and "F7  close this help" in help and main.hud.badge_text().begins_with("F7 help"),
+			and chip.begins_with("[PageUp] Store") and goal_shown
+			and "F7  close" in help and main.hud.badge_text().begins_with("F7 help"),
 		"prompts, goal hints and the H help name each player's bound keys (%s | %s | %s | goal=%s)" % [prompt, prompt2, chip, goal_shown])
 	var saved_goal_pause := GameSettings.auto_pause_goal
 	GameSettings.auto_pause_goal = true

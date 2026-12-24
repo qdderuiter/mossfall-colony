@@ -585,7 +585,7 @@ func _test_drag_undo() -> void:
 	check(p.ghost_error() == "Something is already here" and not p.ghost_cell_ok(row_start), tag + "the ghost says why (occupied) and marks the cell")
 	p.close_build()
 	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
-	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
+	check(main.hud.help_text().contains("Undo"), tag + "the help text mentions undo")
 	main.queue_free()
 	await get_tree().process_frame
 

@@ -20,6 +20,7 @@ extends Node
 ## ground; ghost holds a cable from a smelter to a crate, bad ends it on open ground. Without the building only the poles stand.
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
+## cast=0 (with fish=1) leaves the line in: the player only stands at the shore with the rod.
 ## scan=<0..1> (or scan=1 for 0.17) equips a scanner, fires a pulse and steps the 1.2 s ring decal to that fraction.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
@@ -1740,7 +1741,7 @@ func _demo_fishing(main: Node) -> void:
 		p.fishing.start_charge()
 		p.fishing.charge = float(args.charge)
 		GameClock.set_speed_index(0)
-	else:
+	elif args.get("cast", "1") != "0":
 		p.fishing.cast(best + Vector2i.RIGHT)
 	if args.has("catch"):
 		p.fish_caught.emit(args.catch, Items.FISH[args.catch].cm.y, true)
