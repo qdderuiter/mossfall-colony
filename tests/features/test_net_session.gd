@@ -19,8 +19,11 @@ const LATE_S := 1.0  # frames and process start-up on a slow machine
 const LOADING_LIMIT_MS := 60000  # #841: what a loading client still waits
 const BAG_GLASS := 7
 const REJOIN_SLOT := 3
+const WATCHDOG_S := 10  # #983: the client watchdog of its own test
+const PROMPT_MS := 1000  # #983: what a question to an ended client may take
 
 var _pids: Array[int] = []
+var _pid_of := {}  # client dir -> pid of the last client started in it
 var _client_dir := CLIENT_DIR  # of the client `_client` starts and `_ask` talks to
 
 
@@ -90,6 +93,7 @@ func _run_tests() -> bool:
 	await _test_killed_host()
 	await _test_full_colony_toast()
 	await _test_other_transport()
+	await _test_client_watchdog()
 	_test_unpack()
 	_test_broken_snapshots()
 	return true
@@ -290,6 +294,28 @@ func _test_killed_host() -> void:
 		"the client shows \"Waiting for the host\" %.1f s after the kill, 3 s after its last word" % waited_s)
 
 
+## #983: a client in use outlives its watchdog, and a question to one that has ended does not wait for it.
+func _test_client_watchdog() -> void:
+	var main := await _hosted_run()
+	await _client(["refused=1", "watchdog=%d" % WATCHDOG_S])  # loads no colony, so the join takes little of the watchdog
+	var from := Time.get_ticks_msec()
+	var asked_ms := 0
+	var answered := true
+	while answered and asked_ms <= (WATCHDOG_S + 1) * 1000:
+		answered = not (await _ask("menu")).is_empty()
+		asked_ms = Time.get_ticks_msec() - from
+	check(answered, "a client with a %d s watchdog still answers after %.1f s of questions (last one answered: %s)" % [WATCHDOG_S, asked_ms / 1000.0, answered])
+	var pid: int = _pids.back()
+	_let_client_quit()
+	await _until(func() -> bool: return not OS.is_process_running(pid))
+	from = Time.get_ticks_msec()
+	var reply := await _ask("menu")
+	var waited_ms := Time.get_ticks_msec() - from
+	check(reply.is_empty() and waited_ms < PROMPT_MS and not FileAccess.file_exists(_answer_path() + ".ask"),
+		"a question to an ended client returns {} after %d ms (under %d) and leaves no question behind" % [waited_ms, PROMPT_MS])
+	await _end_run(main)
+
+
 ## Starts a host in a process of its own, the first of `_pids`, and returns its port.
 func _host_process() -> int:
 	_client_dir = CLIENT_DIR.path_join("host")
@@ -319,7 +345,7 @@ func _drop_client(main: Node) -> void:
 	await _until(func() -> bool: return main.coop.player(2) == null)
 
 
-## The client's answer to `question` (see tests/net_client.gd), {} when it did not answer.
+## The client's answer to `question` (see tests/net_client.gd), {} when it did not answer or has ended.
 func _ask(question: String) -> Dictionary:
 	var asked := _answer_path() + ".ask"
 	var told := _answer_path() + ".reply"
@@ -327,10 +353,13 @@ func _ask(question: String) -> Dictionary:
 	file.store_var(question)
 	file.close()
 	DirAccess.rename_absolute(asked + ".tmp", asked)
-	await _until(func() -> bool: return FileAccess.file_exists(told))
-	if not FileAccess.file_exists(told):
-		return {}
+	var pid: int = _pid_of[_client_dir]
+	# Windows refuses a file another program, e.g. a virus scanner, still has open; the next frame tries again
+	await _until(func() -> bool: return FileAccess.open(told, FileAccess.READ) != null or not OS.is_process_running(pid))
 	var answer := FileAccess.open(told, FileAccess.READ)
+	if answer == null:
+		DirAccess.remove_absolute(asked)  # a later client in this dir must not answer it
+		return {}
 	var result: Dictionary = answer.get_var()
 	answer.close()
 	DirAccess.remove_absolute(told)
@@ -540,6 +569,7 @@ func _client(extra: Array[String], port := 0) -> Dictionary:
 	else:
 		OS.set_environment(home, own)
 	_pids.append(pid)
+	_pid_of[_client_dir] = pid
 	await _until(func() -> bool: return FileAccess.file_exists(_answer_path()) or not OS.is_process_running(pid))
 	if not FileAccess.file_exists(_answer_path()):
 		print("  no answer from the client; its log:\n", FileAccess.get_file_as_string(dir.path_join("client.log")))
@@ -572,6 +602,7 @@ func _kill_clients() -> void:
 		if OS.is_process_running(pid):
 			OS.kill(pid)
 	_pids.clear()
+	_pid_of.clear()
 
 
 func _remove_dir(path: String) -> void:
