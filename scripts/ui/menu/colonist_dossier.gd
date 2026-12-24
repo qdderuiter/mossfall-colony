@@ -6,8 +6,9 @@ extends Control
 signal chosen(index: int)
 signal closed
 
-const PANEL_WIDTH := 860.0
-const STAGE := Vector2(280, 360)
+const PANEL_WIDTH := 1000.0
+const BUTTON_HEIGHT := 54.0
+const STAGE := Vector2(320, 440)
 const SPRITE_SCALE := 1.7
 const TURN_SECONDS := 0.6  # one of the eight facings
 const DRAG_STEP := 36.0  # px of horizontal drag per facing
@@ -45,7 +46,11 @@ func _ready() -> void:
 	var panel := GlassPanel.new()
 	panel.custom_minimum_size.x = PANEL_WIDTH
 	centre.add_child(panel)
-	var page := _box(VBoxContainer.new(), UiSpace.M, panel)
+	var inset := MarginContainer.new()  # breathing room on top of the panel's own
+	for side in ["left", "top", "right", "bottom"]:
+		inset.add_theme_constant_override("margin_" + side, UiSpace.M)
+	panel.add_child(inset)
+	var page := _box(VBoxContainer.new(), UiSpace.L, inset)
 
 	var tabs := _box(HBoxContainer.new(), UiSpace.S, page)
 	for i in Characters.PRESETS.size():
@@ -72,28 +77,32 @@ func _ready() -> void:
 	_preview.position = Vector2(STAGE.x * 0.5, STAGE.y - 60.0)
 	_stage.add_child(_preview)
 
-	var text := _box(VBoxContainer.new(), UiSpace.S, body)
+	var text := _box(VBoxContainer.new(), UiSpace.L, body)  # who, story, perks, off duty
 	text.size_flags_horizontal = SIZE_EXPAND_FILL
+	var who := _box(VBoxContainer.new(), UiSpace.TIGHT, text)
 	title = MenuTheme.label("", 36, MenuTheme.TEXT, 4, 0.5)
-	text.add_child(title)
+	who.add_child(title)
 	_role = MenuTheme.label("", 15, MenuTheme.TEAL, 6)
-	text.add_child(_role)
+	who.add_child(_role)
 	_bio = MenuTheme.label("", 16, MenuTheme.TEXT, 1)
 	text.add_child(_bio)
-	text.add_child(MenuTheme.label("PERKS", 13, MenuTheme.SUN, 4))
-	_perks = _box(VBoxContainer.new(), UiSpace.M, text)
+	text.add_child(HSeparator.new())
+	var section := _box(VBoxContainer.new(), UiSpace.M, text)
+	section.add_child(MenuTheme.label("PERKS", 18, MenuTheme.SUN, 5, 0.3))
+	_perks = _box(VBoxContainer.new(), UiSpace.M, section)
 	_off_duty = MenuTheme.label("", 14, MenuTheme.DIM, 1)
 	_off_duty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(_off_duty)
 
-	var buttons := _box(HBoxContainer.new(), UiSpace.M, page)
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	var buttons := _box(HBoxContainer.new(), UiSpace.M, page)  # the two ends of the dialog
 	close_button = NeonButton.new("CLOSE")
-	close_button.custom_minimum_size = Vector2(220, 54)
+	close_button.custom_minimum_size.y = BUTTON_HEIGHT
+	close_button.fit_width()
 	close_button.pressed.connect(func() -> void: closed.emit())
 	buttons.add_child(close_button)
 	choose_button = NeonButton.new("CHOOSE")
-	choose_button.custom_minimum_size = Vector2(330, 54)
+	choose_button.custom_minimum_size.y = BUTTON_HEIGHT
+	choose_button.size_flags_horizontal = SIZE_SHRINK_END | SIZE_EXPAND
 	choose_button.pressed.connect(choose)
 	buttons.add_child(choose_button)
 	show_colonist(shown)
@@ -114,6 +123,8 @@ func show_colonist(index: int) -> void:
 	_bio.text = c.bio
 	_off_duty.text = "Off duty: %s" % c.off_duty
 	choose_button.text = "CHOOSE %s" % String(c.name).get_slice(" ", 0).to_upper()
+	choose_button.fit_width()
+	choose_button.queue_redraw()
 	_preview.suit_color = c.suit
 	_preview.accent_color = c.accent
 	for old in _perks.get_children():

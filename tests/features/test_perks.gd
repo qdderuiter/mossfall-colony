@@ -24,13 +24,36 @@ func _test_perk_cards() -> void:
 		values[c.id] = {}
 		for row: Dictionary in c.perks:
 			values[c.id][row.id] = row.value
-			complete = complete and row.name != "" and row.short != "" and row.text != ""
+			complete = complete and row.name != "" and row.text != ""
 	var sel: Control = load("res://scenes/menu/character_select.tscn").instantiate()
 	add_child(sel)
 	await get_tree().process_frame
-	var on_cards: bool = sel.cards.all(func(card: CharacterCard) -> bool: return card.character.perks.size() == 2)
-	check(values == EXPECTED and complete and on_cards, "every colonist has 2 named perks and a card with both (%s)" % values)
+	var on_cards: bool = sel.cards.all(func(card: CharacterCard) -> bool:
+		return card.shown_perks().size() == (2 if card == sel.selected else 0))
+	var other: CharacterCard = sel.cards[2]
+	var at := other.get_global_rect().get_center()
+	_mouse(at, false)
+	await get_tree().process_frame
+	var hover_keeps: bool = other.shown_perks().is_empty() and sel.selected != other
+	var chosen_before := GameSession.character_ids.duplicate()  # launching would change it
+	_mouse(at, true)
+	_mouse(at, false, true)
+	await get_tree().process_frame
+	check(hover_keeps and sel.selected == other and other.shown_perks().size() == 2 and GameSession.character_ids == chosen_before,
+		"hovering a card shows no perks, one click selects it and shows them without launching")
+	check(values == EXPECTED and complete and on_cards, "every colonist has 2 named perks, and only the selected card lists them (%s)" % values)
 	sel.queue_free()
+
+
+## A real mouse event at `at`: a move, or the left button going down (`press`) or up (`release`).
+func _mouse(at: Vector2, press: bool, release := false) -> void:
+	var event: InputEventMouse = InputEventMouseButton.new() if press or release else InputEventMouseMotion.new()
+	if event is InputEventMouseButton:
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = press
+	event.position = get_viewport().get_final_transform() * at
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 func _test_perk_effects() -> void:

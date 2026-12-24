@@ -2,9 +2,11 @@ class_name CharacterCard
 extends Button
 ## One selectable colonist on the character select screen, with a live preview.
 
-const PERK_TOP := 76.0  # first perk's baseline below the text block's top
-const PERK_STEP := 38.0  # baseline to baseline between perks
-const PERK_LINE := 17.0  # perk name to its effect
+const REST_ROLE := 44.0  # class baseline below the text block's top, on a card at rest
+const PERK_TOP := 86.0  # first perk's baseline
+const PERK_STEP := 62.0  # baseline to baseline between perks
+const PERK_LINE := 19.0  # perk name to its effect, which may wrap onto a second line
+const PERK_MARGIN := 16.0  # between a wrapped effect and the card's sides
 
 var character: Dictionary
 var selected := false:
@@ -18,7 +20,7 @@ var _preview: ColonistSprite
 
 func _init(c: Dictionary) -> void:
 	character = c
-	custom_minimum_size = Vector2(290, 440)
+	custom_minimum_size = Vector2(290, 500)
 	focus_mode = FOCUS_ALL
 	flat = true
 	for s in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
@@ -26,7 +28,6 @@ func _init(c: Dictionary) -> void:
 
 
 func _ready() -> void:
-	mouse_entered.connect(grab_focus)
 	_preview = ColonistSprite.new()
 	_preview.suit_color = character.suit
 	_preview.accent_color = character.accent
@@ -36,10 +37,15 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	var before := _hover
-	var target := 1.0 if (has_focus() or selected) else 0.0
+	var target := 1.0 if (has_focus() or selected or is_hovered()) else 0.0  # hovering only lights the card up
 	_hover = move_toward(_hover, target, delta * 6.0)
 	if _hover > 0.0 or before > 0.0:  # the arc is invisible and the preview still on a card at rest
 		queue_redraw()
+
+
+## The perks written on the card: only the selected one lists them.
+func shown_perks() -> Array:
+	return character.perks if selected else []
 
 
 ## Preview direction (see ColonistSprite.direction): a 3/4 view, or a slow
@@ -80,13 +86,18 @@ func _draw() -> void:
 	# Text.
 	var font := MenuTheme.font(3, 0.3)
 	var font_small := MenuTheme.font(2)
-	var ty := lift + 290.0
-	draw_string(font, Vector2(0, ty + 26), String(character.name).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, s.x, 22, Color.WHITE)
-	draw_string(font_small, Vector2(0, ty + 52), String(character.role).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, s.x, 15, accent)
-	var perks: Array = character.perks
-	for i in perks.size():
-		var y := ty + PERK_TOP + i * PERK_STEP
-		draw_string(font, Vector2(0, y), String(perks[i].name), HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, accent)
-		draw_string(font_small, Vector2(0, y + PERK_LINE), String(perks[i].short), HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, Color(MenuTheme.TEXT, 0.8))
 	if selected:
 		draw_string(font, Vector2(0, lift + 34), "SELECTED", HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, accent)
+	var ty := lift + 290.0
+	var role := String(character.role).to_upper()
+	if not selected:  # a card at rest names the class and nothing else
+		draw_string(font, Vector2(0, ty + REST_ROLE), role, HORIZONTAL_ALIGNMENT_CENTER, s.x, 24, accent)
+		return
+	draw_string(font, Vector2(0, ty + 22), String(character.name).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, s.x, 22, Color.WHITE)
+	draw_string(font_small, Vector2(0, ty + 46), role, HORIZONTAL_ALIGNMENT_CENTER, s.x, 15, accent)
+	var perks := shown_perks()
+	for i in perks.size():
+		var y := ty + PERK_TOP + i * PERK_STEP
+		draw_string(font, Vector2(0, y), String(perks[i].name), HORIZONTAL_ALIGNMENT_CENTER, s.x, 17, accent)
+		draw_multiline_string(font_small, Vector2(PERK_MARGIN, y + PERK_LINE), String(perks[i].text),
+			HORIZONTAL_ALIGNMENT_CENTER, s.x - PERK_MARGIN * 2.0, 14, 2, Color(MenuTheme.TEXT, 0.85))

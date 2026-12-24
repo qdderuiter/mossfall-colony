@@ -3,6 +3,7 @@ extends Control
 
 const OPTIONS := "res://scenes/menu/game_options.tscn"
 const MENU := "res://scenes/menu/main_menu.tscn"
+const BUTTON_HEIGHT := 54.0
 
 var cards: Array[CharacterCard] = []
 var selected: CharacterCard
@@ -45,7 +46,7 @@ func _ready() -> void:
 	for c in Characters.PRESETS:
 		var card := CharacterCard.new(c)
 		card.pressed.connect(_on_card_pressed.bind(card))
-		card.focus_entered.connect(_select.bind(card))
+		card.focus_entered.connect(_on_card_focused.bind(card))
 		_row.add_child(card)
 		cards.append(card)
 
@@ -54,7 +55,7 @@ func _ready() -> void:
 	name_panel.set_anchors_preset(PRESET_CENTER_BOTTOM)
 	name_panel.grow_horizontal = GROW_DIRECTION_BOTH
 	name_panel.grow_vertical = GROW_DIRECTION_BEGIN
-	name_panel.position = Vector2(0, -104)
+	name_panel.position = Vector2(0, -(BUTTON_HEIGHT + UiSpace.M * 2))  # clear of the bottom buttons
 	name_panel.position.x = -36  # shift slightly left to balance wider LAUNCH AS label on the right
 	var name_bar := HBoxContainer.new()
 	name_bar.add_theme_constant_override("separation", UiSpace.S)
@@ -127,24 +128,24 @@ func _ready() -> void:
 	add_child(name_panel)
 
 	var back := NeonButton.new("BACK")
-	back.custom_minimum_size = Vector2(200, 54)
-	back.set_anchors_preset(PRESET_BOTTOM_LEFT)
-	back.position = Vector2(110, -130)
+	back.custom_minimum_size.y = BUTTON_HEIGHT
+	back.fit_width()
+	back.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT, PRESET_MODE_MINSIZE, UiSpace.M)
 	back.pressed.connect(_on_back)
 	add_child(back)
 	launch_button = NeonButton.new("LAUNCH")
-	launch_button.custom_minimum_size = Vector2(330, 54)
-	launch_button.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	launch_button.custom_minimum_size.y = BUTTON_HEIGHT
+	launch_button.fit_width()  # again whenever the name on it changes
+	launch_button.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT, PRESET_MODE_MINSIZE, UiSpace.M)
 	launch_button.grow_horizontal = GROW_DIRECTION_BEGIN
-	launch_button.position = Vector2(-440, -130)
 	launch_button.pressed.connect(launch)
 	add_child(launch_button)
 	dossier_button = NeonButton.new("DOSSIER  (I)")
 	dossier_button.name = "DossierButton"
-	dossier_button.custom_minimum_size = Vector2(300, 54)
-	dossier_button.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	dossier_button.custom_minimum_size.y = BUTTON_HEIGHT
+	dossier_button.fit_width()
+	dossier_button.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM, PRESET_MODE_MINSIZE, UiSpace.M)
 	dossier_button.grow_horizontal = GROW_DIRECTION_BOTH
-	dossier_button.position = Vector2(-150, -84)  # under the name bar
 	dossier_button.pressed.connect(open_dossier)
 	add_child(dossier_button)
 	# Keyboard/gamepad: down from the cards goes to the dossier, then Launch.
@@ -186,6 +187,9 @@ func _update_launch_label() -> void:
 	var fallback := String(selected.character.name).get_slice(" ", 0)
 	var shown := Characters.sanitize_name(name_input.text, fallback) if name_input != null else fallback
 	launch_button.text = "LAUNCH AS %s" % shown.to_upper()
+	launch_button.fit_width()
+	launch_button.offset_left = launch_button.offset_right - launch_button.custom_minimum_size.x
+	launch_button.queue_redraw()
 
 
 func _select(card: CharacterCard) -> void:
@@ -195,6 +199,13 @@ func _select(card: CharacterCard) -> void:
 	if name_input != null and not _name_edited:
 		name_input.text = String(card.character.name).get_slice(" ", 0)
 	_update_launch_label()
+
+
+## Moving onto a card with the keys or a pad selects it. A click takes focus too, but `_on_card_pressed` selects
+## it then: selecting here already would make the first click launch.
+func _on_card_focused(card: CharacterCard) -> void:
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_select(card)
 
 
 func _on_card_pressed(card: CharacterCard) -> void:
