@@ -18,6 +18,7 @@ func _test_scanner() -> void:
 	check(rec.machine == "fabricator" and rec["in"] == {"circuit": 1, "glass": 1} and rec.out == {"scanner": 1},
 		tag + "scanner is crafted at the fabricator from 1 circuit + 1 glass")
 
+	GameSession.set_character(1, "kael")  # no perk on scanning
 	var main := await _fresh_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
@@ -198,5 +199,6 @@ func _test_scanner() -> void:
 	GameClock.set_speed_index(1)
 	world.power.ratio = 1.0
 	main.queue_free()
+	GameSession.character_ids.clear()
 	await get_tree().process_frame
 	_clear_test_saves()

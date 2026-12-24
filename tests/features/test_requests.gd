@@ -241,7 +241,7 @@ func _test_cheats(main: Node) -> void:
 
 ## Where a silo fits out of `player`'s reach.
 func _spot_far(world: World, player: Player) -> Vector2i:
-	return _spot_near(world, "silo", world.cell_of(player.global_position) + Vector2i(8, 8))
+	return _spot_near(world, "silo", world.cell_of(player.global_position) + Vector2i.ONE * int(player.build_range()))
 
 
 ## Every row of "UI that writes to the world directly" in docs/plan-online-coop.md, one after the other.
@@ -554,8 +554,8 @@ func _test_edge_of_range(main: Node, field: Vector2i) -> void:
 	var guest: Player = main.coop.player(GUEST)
 	var here := field + Vector2i(1, 1)
 	await _place_guest(main, here, Vector2.RIGHT)
-	var reach := int(Player.BUILD_RANGE)
-	var side := _side_past_range(world, here)
+	var reach := int(guest.build_range())
+	var side := _side_past_range(world, here, reach)
 	var ahead := here + side * (reach + 1)
 	guest.inventory.clear()
 	guest.inventory.add("regolith", 3 * int(Buildings.def("crate").cost.regolith))
@@ -583,8 +583,7 @@ func _test_edge_of_range(main: Node, field: Vector2i) -> void:
 
 
 ## A side of `here` with three free cells across the edge of the build range.
-func _side_past_range(world: World, here: Vector2i) -> Vector2i:
-	var reach := int(Player.BUILD_RANGE)
+func _side_past_range(world: World, here: Vector2i, reach: int) -> Vector2i:
 	for dir: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
 		if range(reach, reach + 3).all(func(i: int) -> bool: return world.placement_error("crate", here + dir * i, 0) == ""):
 			return dir
@@ -596,8 +595,8 @@ func _test_row_range(main: Node, field: Vector2i) -> void:
 	var guest: Player = main.coop.player(GUEST)
 	var here := field + Vector2i(1, 1)
 	await _place_guest(main, here, Vector2.RIGHT)
-	var reach := int(Player.BUILD_RANGE)
-	var side := _side_past_range(world, here)
+	var reach := int(guest.build_range())
+	var side := _side_past_range(world, here, reach)
 	var to := here + side * reach
 	var from := here + side * (reach + 3)
 	guest.inventory.clear()
