@@ -146,3 +146,47 @@ jobs:
         run: |
           echo "Test jobs: $RESULT"
           [ "$RESULT" = "success" ]
+
+  # A PR can merge without the full suite, so a failed run on main reports itself. `required` fails on a test job that
+  # timed out too, which counts as cancelled. A newer push cancels a waiting run; that one reports nothing.
+  report-red-main:
+    needs: required
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.required.result == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Open the main-red issue, or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]
+            | select(.conclusion == "failure" or .conclusion == "cancelled")
+            | select(.name | IN("tests (core)", "tests (features)") | not)
+            | "- [\(.name)](\(.html_url)): \(.conclusion)"')
+          green=$(gh api "repos/$GH_REPO/actions/workflows/godot-tests.yml/runs?branch=$BRANCH&event=push&status=success&per_page=20" \
+            --jq "[.workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER)][0].head_sha // empty")
+          {
+            echo "[This test run]($RUN_URL) failed on \`$BRANCH\` at $GITHUB_SHA."
+            printf '\n**Failed jobs**\n%s\n' "$failed"
+            if [ -n "$green" ]; then
+              printf '\n**[Commits since the last green run](%s)**\n' "$GITHUB_SERVER_URL/$GH_REPO/compare/$green...$GITHUB_SHA"
+              gh api "repos/$GH_REPO/compare/$green...$GITHUB_SHA" --jq '.commits[] | "- \(.sha[:8]) \(.commit.message | split("\n")[0])"' || true
+            else
+              printf '\nNo earlier green run found.\n'
+            fi
+            printf '\nWhat to do: %s\n' "$GITHUB_SERVER_URL/$GH_REPO/blob/main/docs/coordinator.md#merging"
+          } > report.md
+          cat report.md
+          issue=$(gh issue list --label main-red --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body-file report.md
+          else
+            gh issue create --title "[P0] [Claude] The tests fail on main" --body-file report.md \
+              --label main-red,bug,agent:claude,model:claude-sonnet,effort:medium
+          fi

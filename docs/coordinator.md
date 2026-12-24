@@ -13,7 +13,7 @@ Keep **at most 4 open PRs**, not counting the bot's `chore/changelog` and draft 
 ## Merging
 
 - Branches don't have to be up to date with `main`, so approved PRs merge as soon as their own checks pass. Don't press "Update branch" on a PR that has no conflict.
-- Two PRs that pass alone can still break `main` together. Every merge runs all tiers on `main`: **if that run is red, turn off auto-merge on the open PRs and fix or revert first.** The suspects are the merges since the last green run.
+- Two PRs that pass alone can still break `main` together. Every merge runs all tiers on `main`: **if that run is red, turn off auto-merge on the open PRs and fix or revert first.** A red run opens an issue labelled `main-red`, or comments on the open one, with the failed jobs and the suspects: the merges since the last green run. Close it when `main` is green again.
 
 ## Routing and delegation (T3 Code)
 
