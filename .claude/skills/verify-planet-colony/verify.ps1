@@ -55,7 +55,8 @@ function Invoke-Compute([string]$Label, [string]$GodotArgs, [string[]]$More = @(
 }
 
 function New-EvidenceDir {
-    $dir = Join-Path $EvidenceRoot ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + $Name)
+    # The process id keeps two runs started in the same second apart.
+    $dir = Join-Path $EvidenceRoot ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + $Name + '-' + $PID)
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     return $dir
 }
