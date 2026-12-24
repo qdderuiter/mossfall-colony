@@ -16,7 +16,7 @@ For shared assets, Codex supplies the asset and import settings, and Claude wire
 
 One independently testable player outcome, about three listed files, at most three concrete acceptance bullets with one `check()` each in a single test function, and an evidence level. Asset creation and its runtime use are separate tickets so each can be verified on its own.
 
-**Test policy:** lock simulation, saves, and player progression; never iterating art (no pixel/RGB/shader-string/vertex-normal assertions). Verify the look with screenshots. Tests run in 3 tiers via `-- tier=core|features|art|all`. `core` (two shards) and `features` (six shards) run in parallel on every PR; `art` runs on `main` and on asset/shader PRs.
+**Test policy:** lock simulation, saves, and player progression; never iterating art (no pixel/RGB/shader-string/vertex-normal assertions). Verify the look with screenshots. Tests run in 3 tiers via `-- tier=core|features|art|all`. `core` (two shards) and `features` (six shards) run in parallel on a PR, unless [its files pick fewer areas](#test-areas-of-a-pull-request); `art` runs on `main` and on asset/shader PRs.
 
 ## Start a session
 
@@ -26,6 +26,14 @@ One independently testable player outcome, about three listed files, at most thr
 4. Edit `README.md` only when controls, player-facing layout, or the art pipeline change.
 5. **Checkpoint WIP before pausing or hitting quota limits:** commit work in progress on the ticket branch with a `[wip]` prefix (never commit `tmp_*.png*` or `__pycache__/`) and push the branch so work is never stranded uncommitted.
 6. Push, open the PR with `Closes #<N>` and the evidence, keep the routing labels, and replace `status:in-progress` with `status:review`.
+
+## Test areas of a pull request
+
+[`tools/affected_areas.py`](tools/affected_areas.py) maps files whose effect stays within a few areas to those areas. When every changed file of a PR has an entry, CI runs only those areas plus smoke, as the one job `tests (affected)`. A `tests/<tier>/test_<area>.gd` picks its own area and the areas that extend it, and Markdown beside such files adds only the areas that read it. Documentation alone runs the full tiers. Any other file runs the full tiers, and so does a selection too long for one job. `tests (core)` and `tests (features)` report either way, and a push to `main` runs every tier.
+
+Add an entry only for a file with clear borders, naming every area that reaches it. Locally, `verify.ps1 -Cmd tests -Affected` runs the same choice.
+
+A PR with picked areas can break an area it did not run, which then shows on `main` after the merge. Whoever turned on that PR's auto-merge reads the `main` run and, when it is red, opens the fix or revert PR before starting other work. The coordinator checks that this happened.
 
 ## Cloud CI first and local compute
 
@@ -39,7 +47,7 @@ The repository is public, so free GitHub Actions (`ubuntu-latest`) does the para
 - **`repo-hygiene.yml`**: Conventional Commit PR titles, no committed `tmp_*.png*` / `__pycache__/` / `*.pyc`, `tools/*.ps1` parse and analyzer checks, and a warning for open issues without routing labels.
 - **`changelog.yml`** keeps one rolling `chore/changelog` PR with `## Unreleased`; **`release.yml`** (`release-please`) stays manual until a playable MVP.
 
-Never run the full suite or a whole tier as one job: it holds a `general` slot for about an hour. Run it as shards with [`verify.ps1 -Cmd suite`](.claude/skills/verify-planet-colony/SKILL.md), which has a lane of its own; CI still runs every tier on every push. Use `powershell -NoProfile -File tools/local-compute.ps1` for the affected test areas, captures, playtests, #283 hardware FPS, or to reproduce a CI failure. It routes jobs into lanes that share 80% of the CPU threads, with an 80% RAM cap: **`fast`** (1 slot: Blender exports and standalone `--import`), **`general`** (2 slots, 4 from 32 GB of RAM: tests and screenshots), **`suite`** (3 slots, 6 from 32 GB: the shards of a suite run; the first shard waits for 3.5 GB of free RAM, a further one until its start leaves 5 GB free, 3.5 GB on a 16 GB PC), **`soak`** (1 low-priority slot: `playtest_sim mode=spire`), and **`exclusive`** (`-Exclusive` or `perf_report.tscn`: drains every lane for clean FPS numbers). `verify.ps1` gives each test run a `user://` folder of its own; a test started with `local-compute.ps1` directly needs `-UserDir <new folder>`, or two runs at once share their saves. A worktree without `.godot/` starts from the import cache of the most recently imported worktree, so only changed assets are imported. `-ImportFirst` does nothing when only Markdown changed since the last import. Output streams to `%LOCALAPPDATA%\planet-colony-survivor\logs\`.
+Never run the full suite or a whole tier as one job: it holds a `general` slot for about an hour. Run it as shards with [`verify.ps1 -Cmd suite`](.claude/skills/verify-planet-colony/SKILL.md), which has a lane of its own; CI runs every tier on every push to `main`. Use `powershell -NoProfile -File tools/local-compute.ps1` for the affected test areas, captures, playtests, #283 hardware FPS, or to reproduce a CI failure. It routes jobs into lanes that share 80% of the CPU threads, with an 80% RAM cap: **`fast`** (1 slot: Blender exports and standalone `--import`), **`general`** (2 slots, 4 from 32 GB of RAM: tests and screenshots), **`suite`** (3 slots, 6 from 32 GB: the shards of a suite run; the first shard waits for 3.5 GB of free RAM, a further one until its start leaves 5 GB free, 3.5 GB on a 16 GB PC), **`soak`** (1 low-priority slot: `playtest_sim mode=spire`), and **`exclusive`** (`-Exclusive` or `perf_report.tscn`: drains every lane for clean FPS numbers). `verify.ps1` gives each test run a `user://` folder of its own; a test started with `local-compute.ps1` directly needs `-UserDir <new folder>`, or two runs at once share their saves. A worktree without `.godot/` starts from the import cache of the most recently imported worktree, so only changed assets are imported. `-ImportFirst` does nothing when only Markdown changed since the last import. Output streams to `%LOCALAPPDATA%\planet-colony-survivor\logs\`.
 
 ```powershell
 powershell -NoProfile -File tools/local-compute.ps1 -Status -Tail 20

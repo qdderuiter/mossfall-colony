@@ -3,6 +3,7 @@
 #   verify.ps1 tests [-Areas hud,minimap]        headless test runner; smoke always runs; no -Areas = every area
 #   verify.ps1 tests -Tests power_poles          only those _test_ functions, without smoke; the fastest check
 #   verify.ps1 suite [-Tier core] [-Shards 4]    every area as shards side by side in the `suite` lane; -Areas narrows it
+#   -Affected (tests, suite) takes the areas from tools/affected_areas.py for what this checkout changed since origin/main
 #   verify.ps1 shot  -Name <label> [-ShotArgs "seed=42 mine=right ..."]   one rendered capture of the real game
 # Evidence (PNG + the Godot log copy) goes to %LOCALAPPDATA%\planet-colony-survivor\verify\<run>\ and is never cleaned up.
 [CmdletBinding()]
@@ -10,6 +11,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('doctor', 'tests', 'suite', 'shot')][string]$Cmd,
     [string]$Areas = '',
     [string]$Tests = '',
+    [switch]$Affected,
     [ValidateSet('all', 'core', 'features', 'art')][string]$Tier = 'all',  # suite: the tier to run
     [int]$Shards = 0,       # suite: how many parts; 0 = one per slot of the `suite` lane
     [string]$Name = 'shot',
@@ -125,6 +127,16 @@ function Wait-SuiteJobs([object[]]$Jobs, [string]$EvidenceDir) {
         $Jobs | Where-Object { -not $_.Done -and $_.Process.HasExited } | ForEach-Object { Complete-SuiteJob $_ $EvidenceDir }
         Start-Sleep -Seconds $ShardPollSeconds
     }
+}
+
+if ($Affected) {
+    if ($Areas -or $Tests) { throw '-Affected picks the areas itself; drop -Areas and -Tests.' }
+    if ($Cmd -notin 'tests', 'suite') { throw '-Affected goes with -Cmd tests or suite.' }
+    $picked = & python (Join-Path $Repo 'tools\affected_areas.py') --changed
+    if ($LASTEXITCODE -ne 0) { throw 'tools/affected_areas.py failed; see above.' }
+    Write-Host "affected areas: $picked"
+    if ($picked -ne 'all') { $Areas = $picked }
+    elseif ($Cmd -eq 'tests') { throw 'The changes need the whole suite: use -Cmd suite.' }
 }
 
 switch ($Cmd) {
