@@ -145,13 +145,13 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	daily.setup(self)
 	letters.setup(self)
 	sky_drops.setup(self)
-	_build_water_collision()
+	await _build_water_collision(frames)
 	terrain_view = prepared_view  # a Node3D: the 3D scene (main.gd) adds it
 	if terrain_view == null:
 		terrain_view = TerrainView.new()
 		terrain_view.setup(gen)
 
-	await _off_main(_rank_sheet_rows, frames)  # the tiles below ask for the ranks
+	await FrameBudget.off_main(_rank_sheet_rows, frames)  # the tiles below ask for the ranks
 
 	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
 	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset())
@@ -161,19 +161,7 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	_pristine = gen.deposits.duplicate(true)
 	if frames != null:
 		await frames.process_frame  # the tile layers above get their frame first
-	await _off_main(_fill_map, frames)
-
-
-## Runs `work`, which must not touch the scene tree: at once, or behind a loading screen on a worker thread while
-## its `frames` go by. That keeps the screen moving through work that takes tenths of a second.
-func _off_main(work: Callable, frames: SceneTree) -> void:
-	if frames == null:
-		work.call()
-		return
-	var task := WorkerThreadPool.add_task(work, true)
-	while not WorkerThreadPool.is_task_completed(task):
-		await frames.process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	await FrameBudget.off_main(_fill_map, frames)
 
 
 ## Orders the pictures of every deposit type by size, for `_variant_for`.
@@ -1159,7 +1147,8 @@ func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet) -
 	return layer
 
 
-func _build_water_collision() -> void:
+## With `frames` the water cells are laid over several frames, for the loading screen.
+func _build_water_collision(frames: SceneTree = null) -> void:
 	# The atlas needs a texture even though TerrainView draws the entire ground.
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
@@ -1181,11 +1170,19 @@ func _build_water_collision() -> void:
 	terrain.tile_set = tiles
 	terrain.visible = false
 	add_child(terrain)
+	var slice_end := FrameBudget.loading_slice_end()
 	for y in gen.grid:
 		for x in gen.grid:
 			var cell := Vector2i(x, y)
 			if gen.is_water(cell):
 				terrain.set_cell(cell, WATER_SOURCE, Vector2i.ZERO)
+		# The layer makes the shapes of its new cells at the end of the frame, 0.1 s for a whole map. Here it makes
+		# them now, once per band of whole physics quadrants, so that the bands can be shared out over frames.
+		if frames != null and (y + 1) % terrain.physics_quadrant_size == 0:
+			terrain.update_internals()
+			if FrameBudget.passed(slice_end):
+				await frames.process_frame
+				slice_end = FrameBudget.loading_slice_end()
 
 
 func _make_deposit_tileset() -> TileSet:

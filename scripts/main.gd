@@ -96,6 +96,8 @@ func _ready() -> void:
 		playtime = SaveSystem.playtime_of(save)
 	# A save keeps the map it was made with; one from before the number has the first generator's.
 	var gen_version := WorldGen.VERSION if save.is_empty() else int(save.world.get("gen_version", WorldGen.FIRST_VERSION))
+	if _loading != null:
+		PropView.load_models_ahead()  # read while the map is made below; `views.setup` takes them
 	gen = WorldGen.new()
 	await _run_off_main(gen.generate.bind(s, int(GameSession.rules["map_size"]), float(GameSession.rules["resource_richness"]), gen_version), LOADED_WORLD_GEN)
 	world.objects_parent = objects
@@ -142,7 +144,7 @@ func _ready() -> void:
 	await _breathe()
 	shore_scatter = ShoreScatter.new()
 	add_child(shore_scatter)
-	shore_scatter.setup(world, world.terrain_view)
+	await shore_scatter.setup(world, world.terrain_view, get_tree() if _loading != null else null)
 	await _show_loaded(LOADED_COVER)
 	footprints = FootprintView.new()
 	add_child(footprints)
@@ -279,36 +281,33 @@ func _ready() -> void:
 	photo_mode.name = "PhotoMode"
 	photo_mode.main = self
 	add_child(photo_mode)
-	await _breathe()  # the last frame handed out: after the run is switched on below, one more would let it play unseen
+	await _breathe()
+	var intro: IntroPlayback = null
+	if intro_wanted and save.is_empty() and GameSettings.play_intro:
+		intro = IntroPlayback.new(self)
+		add_child(intro)  # builds the cinematic, which then waits on its black first frame
+	if _loading != null:
+		await _settle_views(intro.opening_closer() if intro != null else 1.0)
+	# no frame from here on: one would let the run play unseen under the loading screen
 	GameClock.day_started.connect(_on_day_started)
 	if GameSession.host_online and tutorial == null:
 		GameSession.host_online = false  # loading another save ends the session and does not open a new one
 		_open_to_network.call_deferred()  # the session node can't join the root while the scene is being set up
 	print("World seed: ", s)
-	var with_intro := intro_wanted and save.is_empty() and GameSettings.play_intro
 	if _loading != null:
 		process_mode = Node.PROCESS_MODE_INHERIT
 		GameClock.set_speed_index(1)
-		if not with_intro:  # the intro does this itself, for the closer view its last shot opens with
-			settle_views()
-	if with_intro:
-		add_child(IntroPlayback.new(self))
+	if intro != null:
+		intro.play()
 	if tutorial != null:
 		tutorial.begin(own)
 	if _loading != null:
 		_loading.finish()
 
 
-## Runs `work`, which must not touch the scene tree: at once, or behind a loading screen on a worker thread
-## while frames go on.
+## Runs `work` as `FrameBudget.off_main` does, then shows `loaded` on the loading screen.
 func _run_off_main(work: Callable, loaded: float) -> void:
-	if _loading == null:
-		work.call()
-		return
-	var task := WorkerThreadPool.add_task(work, true)
-	while not WorkerThreadPool.is_task_completed(task):
-		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	await FrameBudget.off_main(work, get_tree() if _loading != null else null)
 	await _show_loaded(loaded)
 
 
@@ -329,11 +328,14 @@ func _next_frame() -> void:
 	_slice_end = FrameBudget.loading_slice_end()
 
 
-## Does now what the first frame of the run would otherwise do in view of the player: moves every rock, tree and
-## machine to the detail tier the first picture asks for, which loads the far models, and lays the glimmer on the
-## veins. `closer` is how many times nearer than the game camera that picture is taken.
-func settle_views(closer := 1.0) -> void:
+## Does behind the loading screen what the first frame of the run would otherwise do in view of the player: moves
+## every rock, tree and machine to the detail tier the first picture asks for, which loads the far models, and lays
+## the glimmer on the veins. `closer` is how many times nearer than the game camera that picture is taken. Each
+## step gets a frame of its own.
+func _settle_views(closer: float) -> void:
+	await _breathe()
 	views.set_view(Space.px_per_metre(camera) * closer, LodRule.view_forward(camera))
+	await _next_frame()
 	vein_sparkle.lay_out()
 
 

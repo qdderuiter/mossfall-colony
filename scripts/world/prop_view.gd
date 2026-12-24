@@ -10,6 +10,7 @@ const SPRITE_SHADE := Color(0.18, 0.2, 0.34)  # sprite tint at night (they are p
 const TINT_STEP := 0.02  # daylight change that triggers a sprite re-tint
 ## Models of a harvestable palm, picked per cell: two of each full palm to one pup, so most read as trees.
 const PALM_VARIANTS: Array[String] = ["palm_tall", "palm_tall", "palm_leaning", "palm_leaning", "palm_pup"]
+const PALM_MODEL := "res://assets/models/trees/%s.glb"  # the file of a PALM_VARIANTS entry
 const PALM_PUP_DEPOSIT_SCALE := 2.0  # the pup GLB is 0.38 m high: too small to read as a tree with wood in it
 const ALPHA_CUT := 0.4  # sprite pixels more transparent than this are cut away
 const CLUMP_TYPE := "rock"  # the only deposit that gets a grass clump beside it
@@ -49,6 +50,7 @@ const HASH_Y := 19349663
 const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
 const ROCK_PALETTE_SHIFT := 16  # Fold the high byte into the low bits to vary nearby boulder colours.
 const PROP_CHUNK := 64  # cells per side of a batch: the deposit models and clumps of one chunk share MultiMeshes (few per model, so big batches cost little)
+const NO_TASK := -1  # WorkerThreadPool hands out task ids from 0
 
 var world: World
 var terrain: TerrainView
@@ -67,6 +69,36 @@ var _clump_mesh: ArrayMesh  # shared by every clump, built on first use
 var _clump_mats: Array[StandardMaterial3D] = []  # one shared material per colour variant
 var _tint := -1.0
 
+static var _ahead_task := NO_TASK  # the WorkerThreadPool task of `load_models_ahead`
+static var _ahead_models: Array[Resource] = []  # what that task has read, held until the props have their meshes
+
+
+## Starts reading every deposit model on a worker thread and returns at once. The `setup` that follows finds them in
+## memory: read as the first prop of each kind came by, they took 0.4 s out of the loading screen's frames. One
+## thread reads them one after the other, because twenty at once held the screen still for a quarter of a second.
+static func load_models_ahead() -> void:
+	if _ahead_task != NO_TASK:
+		return
+	var paths := model_paths()
+	_ahead_task = WorkerThreadPool.add_task(func() -> void:
+		for path in paths:
+			_ahead_models.append(load(path)))
+
+
+## Every model file a deposit can be drawn with.
+static func model_paths() -> PackedStringArray:
+	var paths := {}  # path -> true, because PALM_VARIANTS names a model more than once
+	for palm in PALM_VARIANTS:
+		paths[PALM_MODEL % palm] = true
+	for type: String in Items.DEPOSITS:
+		if Items.is_tree(type):
+			continue  # the palms are in already, and the other trees are sprites
+		for variant in Items.VARIANTS:
+			var path := Items.model_path(type, variant)
+			if ResourceLoader.exists(path):
+				paths[path] = true
+	return PackedStringArray(paths.keys())
+
 
 ## With `frames` the props are made over several frames, for the loading screen.
 func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> void:
@@ -75,6 +107,11 @@ func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> 
 	name = "PropView"
 	_palm_seed = world.gen.seed_value
 	_bulk = true
+	if _ahead_task != NO_TASK:
+		while frames != null and not WorkerThreadPool.is_task_completed(_ahead_task):
+			await frames.process_frame  # a model still being read would hold up the first prop that asks for it
+		WorkerThreadPool.wait_for_task_completion(_ahead_task)
+		_ahead_task = NO_TASK
 	var slice_end := FrameBudget.loading_slice_end()
 	for c: Vector2i in world.gen.deposits:
 		refresh_prop(c)
@@ -84,6 +121,7 @@ func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> 
 			slice_end = FrameBudget.loading_slice_end()
 	_bulk = false
 	_flush_chunks()
+	_ahead_models.clear()  # `_prop_meshes` holds every mesh in use
 	world.deposit_depleted.connect(refresh_prop)
 	world.deposit_restored.connect(refresh_prop)
 	world.building_placed.connect(_on_building_changed)
@@ -180,7 +218,7 @@ func _model_path_for(cell: Vector2i, type: String) -> String:
 	if type == "tree_palm":
 		# Shifting x by the seed reshuffles the hash; the low byte is dropped because it barely varies.
 		var pick := (_cell_hash(cell + Vector2i(_palm_seed, 0)) >> 8) % PALM_VARIANTS.size()
-		return "res://assets/models/trees/%s.glb" % PALM_VARIANTS[pick]
+		return PALM_MODEL % PALM_VARIANTS[pick]
 	if Items.is_tree(type):
 		return ""
 	var variant_hash := _cell_hash(cell)

@@ -34,6 +34,7 @@ func run() -> bool:
 	_test_fire_and_crash(intro)
 	await _test_handoff(intro)
 	intro.free()
+	await _test_waits_for_play()
 	await _test_new_game()
 	await _test_skip_devices()
 	await _test_setting()
@@ -150,6 +151,20 @@ func _test_handoff(intro: IntroCinematic) -> void:
 	check(same, "intro: the last frame has the CameraRig's place, angle and size at zoom 1.25 and 2.0, with nothing over it (#313)")
 	# Seeking to the end can leave skip() nothing to stop, and later areas need the keys (GameSession.typing).
 	(intro.get_node("Shots/shot_05_aftermath/Set") as AftermathSet).hand_over()
+	main.free()
+
+
+## The run's own build adds the intro some frames before the loading screen lifts.
+func _test_waits_for_play() -> void:
+	var main: Node3D = await _fresh_run()
+	var playback := IntroPlayback.new(main)
+	main.add_child(playback)
+	var timeline := playback.get_child(0).get_node("Timeline") as AnimationPlayer
+	var waits := not timeline.is_playing() and not playback.is_processing_input() and main.visible
+	playback.play()
+	check(waits and timeline.is_playing() and playback.is_processing_input() and not main.visible,
+		"intro: added to a run it is built and waits, leaving the clicks to the loading screen, until play() starts it")
+	(playback.get_child(0) as IntroCinematic).skip()  # gives the keys back for the areas that follow
 	main.free()
 
 

@@ -729,6 +729,7 @@ func _test_loading_screen() -> void:
 		done[0] = true
 		settled[0] = _settled_for_camera(main))
 	add_child(main)
+	var reading_ahead := PropView._ahead_task != PropView.NO_TASK and main.views == null
 	var frames := 0
 	var worst_ms := 0
 	var last := Time.get_ticks_msec()
@@ -744,6 +745,10 @@ func _test_loading_screen() -> void:
 	check(frames > 10 and turned > 0.0 and main.meadow.instance_count() > 1000 and main.process_mode == Node.PROCESS_MODE_INHERIT,
 		"the planet keeps turning while the run is built (%d frames, longest %d ms)" % [frames, worst_ms])
 	check(settled[0], "the models and the vein glimmer stand ready for the camera before the loading screen lifts")
+	var let_go := PropView._ahead_task == PropView.NO_TASK and PropView._ahead_models.is_empty()
+	check(reading_ahead and let_go and Array(PropView.model_paths()).all(_holds_mesh.bind(main.views.props)),
+		"a worker thread reads the %d deposit models while the map is made, and they are let go once the props have their meshes"
+		% PropView.model_paths().size())
 	planet.boost = 0.0
 	planet.progress = 0.0
 	var slow := planet.spin()
@@ -761,6 +766,11 @@ func _test_loading_screen() -> void:
 	main.queue_free()
 	planet.queue_free()
 	await get_tree().process_frame
+
+
+## True if `props` draws nothing with the model `path`, or has its mesh.
+func _holds_mesh(path: String, props: PropView) -> bool:
+	return not props._prop_meshes.has(path) or props._prop_meshes[path] != null
 
 
 ## True when the models of `main` have the detail tier its camera asks for and its rare veins glimmer: what the

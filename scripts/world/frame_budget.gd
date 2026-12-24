@@ -28,3 +28,15 @@ static func loading_slice_end() -> int:
 ## True once `deadline_usec` has passed; never for NONE.
 static func passed(deadline_usec: int) -> bool:
 	return deadline_usec != NONE and Time.get_ticks_usec() >= deadline_usec
+
+
+## Runs `work`, which must not touch the scene tree: at once, or with the `frames` of a loading screen on a worker
+## thread while they go by. That keeps the screen moving through work that takes tenths of a second.
+static func off_main(work: Callable, frames: SceneTree) -> void:
+	if frames == null:
+		work.call()
+		return
+	var task := WorkerThreadPool.add_task(work, true)
+	while not WorkerThreadPool.is_task_completed(task):
+		await frames.process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
