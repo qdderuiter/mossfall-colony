@@ -58,8 +58,11 @@ func _test_new_building_talk() -> void:
 	var kept := world.hours_since_first_built("smelter")
 	saved.erase("first_built")
 	world.restore(saved)
-	check(kept < Barks.NEW_BUILDING_HOURS and kept > 0.0 and world.hours_since_first_built("smelter") == INF,
-		"what is new survives save and load, and nothing is new in an older save (%.1f h)" % kept)
+	world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-8, 6)))
+	var third_smelter := world.hours_since_first_built("smelter")
+	world.place_building("refinery", _spot_near(world, "refinery", world.gen.spawn_cell + Vector2i(-8, -6)))
+	check(kept < Barks.NEW_BUILDING_HOURS and kept > 0.0 and third_smelter > Barks.NEW_BUILDING_HOURS and world.hours_since_first_built("refinery") == 0.0,
+		"what is new survives save and load; in an older save only a type it did not have yet is new (%.1f h)" % kept)
 
 	main.queue_free()
 	await get_tree().process_frame

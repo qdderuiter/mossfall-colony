@@ -72,6 +72,7 @@ const DEPOSIT_CELL := Vector2i(448, 512)
 const DEPOSIT_ANCHOR := Vector2i(224, 392)  # ground point under the deposit, in its cell
 const TREE_CELL := Vector2i(448, 640)
 const TREE_ANCHOR := Vector2i(224, 560)
+const LONG_AGO_HOUR := -1000.0  # an absolute hour well before any run starts, for what an older save does not date
 const GROUND_DROP := 20  # tree render px the ground point sits below the cell centre
 const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 ## Sub-cell offsets in world px, indexed by a deposit's `jitter`, so sprites never line up on the grid.
@@ -752,7 +753,12 @@ func restore(d: Dictionary) -> void:
 			continue
 		var b := place_building(bd.id, Vector2i(int(bd.cell[0]), int(bd.cell[1])), int(bd.rot))
 		b.from_save(bd)
-	first_built = (d.get("first_built", {}) as Dictionary).duplicate()  # after the buildings, which noted themselves as new; older saves have none
+	# After the buildings, which noted themselves as new. An older save does not say when they went up: long ago, then.
+	if d.has("first_built"):
+		first_built = (d.first_built as Dictionary).duplicate()
+	else:
+		for id: String in first_built:
+			first_built[id] = LONG_AGO_HOUR
 	_restore_drone_cargo(d.get("drone_cargo", []))
 	haul.from_save(d.get("trucks", []))  # older saves have none
 	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
@@ -951,7 +957,7 @@ func _note_built(id: String) -> void:
 		first_built[id] = GameClock.absolute_hours()
 
 
-## Game hours since the first `id` went up, INF when that is not known (older saves, never built).
+## Game hours since the first `id` went up, INF when it never did.
 func hours_since_first_built(id: String) -> float:
 	return GameClock.absolute_hours() - float(first_built.get(id, -INF))
 
