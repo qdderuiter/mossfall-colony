@@ -14,6 +14,7 @@ $Repo = 'qdderuiter/planet-colony-survivor'
 $Workflow = 'release.yml'
 $TestWorkflow = 'godot-tests.yml'
 $ReleaseBranch = 'release-please--branches--main'
+$PendingLabel = 'autorelease: pending'  # release-please swaps it once the release is published
 # The changelog PR is reopened after every merge, so waiting for it would never end.
 $IgnoredBranches = @($ReleaseBranch, 'chore/changelog')
 $PollSeconds = 30
@@ -66,36 +67,51 @@ function Wait-OpenPullRequests {
     }
 }
 
-# A PR can merge after running only some test areas, so only the run on main covers the whole suite.
 function Get-MainHead {
     $sha = gh api "repos/$Repo/commits/main" --jq .sha
     if ($LASTEXITCODE -ne 0) { throw "Could not read the head of main (exit $LASTEXITCODE)" }
     $sha
 }
 
-function Wait-MainTests {
-    $sha = Get-MainHead
+# A PR can merge after running only some test areas, so only the run on main covers the whole suite.
+function Wait-CommitTests($sha, $advice) {
+    $short = $sha.Substring(0, 8)
     $missing = 0
     while ($true) {
-        $short = $sha.Substring(0, 8)
         $runs = Get-GhJson run list --workflow $TestWorkflow --branch main --event push --commit $sha --limit 1 --json 'status,conclusion,url'
         $run = if ($runs) { @($runs)[0] }
-        $passed = $run -and $run.status -eq 'completed' -and $run.conclusion -eq 'success'
-        # A PR can merge while this waits, and release.yml builds whatever main is by then.
-        $head = Get-MainHead
-        if ($head -ne $sha) {
-            $sha = $head
-            $missing = 0
-            continue
-        }
-        if ($passed) { return }
         if ($run -and $run.status -eq 'completed') {
-            throw "Tests on main ($short) ended as $($run.conclusion): $($run.url). Fix or re-run them, then run this again."
+            if ($run.conclusion -eq 'success') { return }
+            throw "Tests on main ($short) ended as $($run.conclusion): $($run.url). $advice"
         }
         if (-not $run -and ++$missing -ge $RunAppearTries) { throw "No test run for main ($short). Check the Actions tab." }
         Write-Host "$(Get-Date -Format HH:mm) waiting for the tests on main ($short)"
         Start-Sleep -Seconds $(if ($run) { $PollSeconds } else { $RunAppearSeconds })
     }
+}
+
+# A PR can merge while this waits, which also cancels a queued run of the older commit.
+function Wait-MainTests {
+    while ($true) {
+        $sha = Get-MainHead
+        $failure = $null
+        try { Wait-CommitTests $sha 'Fix or re-run them, then run this again.' } catch { $failure = $_ }
+        if ((Get-MainHead) -ne $sha) { continue }
+        if ($failure) { throw $failure }
+        return
+    }
+}
+
+# release-please tags the merge commit of the release PR, whatever main is by then.
+function Wait-ReleaseCommitTests($sha) {
+    Wait-CommitTests $sha ('Re-run them, then run this again. If this commit is really broken, ' +
+        "run $Workflow by hand to publish it anyway, then release the fix as the next version.")
+}
+
+# A release PR that an interrupted run merged but did not publish; step 1 publishes it.
+function Get-UnpublishedReleaseCommit {
+    $found = Get-GhJson pr list --head $ReleaseBranch --state merged --label $PendingLabel --limit 1 --json mergeCommit
+    if ($found) { @($found)[0].mergeCommit.oid }
 }
 
 function Get-ReleasePullRequest {
@@ -156,7 +172,8 @@ function Repair-Release($tag) {
 }
 
 if (-not $NoWait) { Wait-OpenPullRequests }
-Wait-MainTests
+$unpublished = Get-UnpublishedReleaseCommit
+if ($unpublished) { Wait-ReleaseCommitTests $unpublished } else { Wait-MainTests }
 
 $tagBefore = Get-LatestTag
 $complete = -not $tagBefore -or (Repair-Release $tagBefore)
@@ -167,7 +184,7 @@ if ($pr) {
     Write-Host "Step 2: merging #$($pr.number) '$($pr.title)'"
     Merge-ReleasePullRequest $pr
     # Another PR can merge before the release PR does, and then it is in this release.
-    Wait-MainTests
+    Wait-ReleaseCommitTests (Get-GhJson pr view $pr.number --json mergeCommit).mergeCommit.oid
     Write-Host 'Step 3: tagging and building'
     Invoke-ReleaseWorkflow
 }
