@@ -1,4 +1,5 @@
 # Lists agent worktrees that can go: idle, clean, and their branch merged into origin/main or its PR merged or closed.
+# Review checkouts have no PR branch of their own, so they go by commit: every commit is in a merged or closed PR.
 # Each worktree holds its own .godot import cache, so stale ones cost disk and slow searches.
 # Dry run by default; -Apply removes them. Never touches the main checkout, branches with an open PR, or trees with
 # changes other than regenerated .import metadata.
@@ -17,17 +18,33 @@ if ($LASTEXITCODE -ne 0) { throw 'Fetch failed. Check GitHub access.' }
 
 # One call for every PR state; a branch with several PRs counts as open if any is open.
 $prState = @{}
-$prs = gh pr list --repo $repo --state all --limit 1000 --json headRefName,state | ConvertFrom-Json
+$prs = gh pr list --repo $repo --state all --limit 1000 --json number,headRefName,headRefOid,state | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Check GitHub CLI access.' }
 foreach ($pr in $prs) {
     if ($prState[$pr.headRefName] -ne 'OPEN') { $prState[$pr.headRefName] = $pr.state }
 }
 
+# Squash merges leave the PR's own commits out of main, so fetch the PR heads to compare with. No refs are stored.
+$pullRefs = @($prs | ForEach-Object { "refs/pull/$($_.number)/head" })
+git -C $root fetch --quiet --no-write-fetch-head origin @pullRefs
+if ($LASTEXITCODE -ne 0) { throw 'Fetching the PR heads failed.' }
+
+# Commits outside main that belong to an open PR, and to a merged or closed one.
+function Get-PrCommit([object[]]$Pr) {
+    $commits = New-Object 'System.Collections.Generic.HashSet[string]'
+    @($Pr.headRefOid) + '^origin/main' | git -C $root rev-list --ignore-missing --stdin | ForEach-Object { [void]$commits.Add($_) }
+    if ($LASTEXITCODE -ne 0) { throw 'Listing the PR commits failed.' }
+    return , $commits
+}
+$openCommits = Get-PrCommit @($prs | Where-Object { $_.state -eq 'OPEN' })
+$doneCommits = Get-PrCommit @($prs | Where-Object { $_.state -ne 'OPEN' })
+
 # Porcelain output: blocks of "worktree <path>", "HEAD <sha>", "branch refs/heads/<name>" or "detached".
 $worktrees = @()
 $current = $null
 foreach ($line in (git -C $root worktree list --porcelain)) {
-    if ($line -like 'worktree *') { $current = @{ Path = $line.Substring(9); Branch = '' }; $worktrees += $current }
+    if ($line -like 'worktree *') { $current = @{ Path = $line.Substring(9); Branch = ''; Head = '' }; $worktrees += $current }
+    elseif ($line -like 'HEAD *') { $current.Head = $line.Substring(5) }
     elseif ($line -like 'branch refs/heads/*') { $current.Branch = $line.Substring(18) }
 }
 
@@ -35,23 +52,25 @@ $removable = @()
 # git lists the main checkout first.
 foreach ($wt in ($worktrees | Select-Object -Skip 1)) {
     if (-not (Test-Path -LiteralPath $wt.Path)) { continue }
-    # Last checkout or commit in this worktree, from its own HEAD reflog (Unix seconds).
-    $lastMove = git -C $wt.Path reflog -1 --format=%ct HEAD
-    if ($lastMove -and [DateTimeOffset]::FromUnixTimeSeconds([long]$lastMove) -gt [DateTimeOffset]::UtcNow.AddHours(-$MinIdleHours)) { continue }
+    $branch = $wt.Branch
+    if ($openCommits.Contains($wt.Head) -or ($branch -and $prState[$branch] -eq 'OPEN')) { continue }
+    if ($branch -and $prState[$branch] -in 'MERGED', 'CLOSED') { $reason = "PR $($prState[$branch].ToLower())" }
+    elseif ($doneCommits.Contains($wt.Head)) { $reason = 'in a finished PR' }
+    else {
+        git -C $root merge-base --is-ancestor $wt.Head origin/main
+        if ($LASTEXITCODE -ne 0) { continue }
+        $reason = 'in origin/main'
+    }
+    # When this worktree last moved HEAD, from the reflog entry itself: "HEAD@{<unix seconds>}". The commit's own
+    # date would make a new checkout of an old commit look idle.
+    $lastMove = git -C $wt.Path reflog -1 --date=unix --format=%gd HEAD
+    if ($lastMove -match '\{(\d+)\}' -and [DateTimeOffset]::FromUnixTimeSeconds([long]$Matches[1]) -gt [DateTimeOffset]::UtcNow.AddHours(-$MinIdleHours)) { continue }
     # A fresh import rewrites .import files and creates missing ones; anything else is someone's work.
     # A new asset still counts: its source file is untracked next to the .import.
     $changes = @(git -C $wt.Path status --porcelain)
     $real = @($changes | Where-Object { $_ -notmatch '^( M|\?\?) .*\.import$' })
     if ($real.Count -gt 0) { continue }
-    $branch = $wt.Branch
-    $reason = $null
-    if ($branch -and $prState[$branch] -eq 'OPEN') { continue }
-    if ($branch -and $prState[$branch] -in 'MERGED', 'CLOSED') { $reason = "PR $($prState[$branch].ToLower())" }
-    else {
-        git -C $root merge-base --is-ancestor $(if ($branch) { $branch } else { git -C $wt.Path rev-parse HEAD }) origin/main
-        if ($LASTEXITCODE -eq 0) { $reason = 'in origin/main' }
-    }
-    if ($reason) { $removable += [pscustomobject]@{ Path = $wt.Path; Branch = $(if ($branch) { $branch } else { '(detached)' }); Reason = $reason; ImportOnly = $changes.Count -gt 0 } }
+    $removable += [pscustomobject]@{ Path = $wt.Path; Branch = $(if ($branch) { $branch } else { '(detached)' }); Reason = $reason; ImportOnly = $changes.Count -gt 0 }
 }
 
 if (-not $removable) { Write-Output 'No removable worktrees.'; return }
