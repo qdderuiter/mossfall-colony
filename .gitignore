@@ -10,3 +10,5 @@ tmp_*.png.import
 *.pyc
 # Local agent checkouts: keep them out of git and code search
 .agent-workspaces/
+# Rust build output, if cargo is run without build.ps1
+tools/mossfall-tools/target/

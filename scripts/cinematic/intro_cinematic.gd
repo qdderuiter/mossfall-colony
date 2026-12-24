@@ -60,6 +60,12 @@ func play(run: Node3D = null) -> void:
 	_timeline.advance(0.0)  # Black from this frame on, not the next.
 
 
+## How many times nearer than the game camera the last shot first shows the run. Whoever builds the run behind a
+## loading screen gets its models ready for that picture, on which the first frame of the shot used to stall.
+func opening_closer() -> float:
+	return 1.0 / (_aftermath.get_parent() as AftermathShot).view_share
+
+
 ## Jumps to the last frame and holds it. Does nothing when the intro is not playing.
 func skip() -> void:
 	if not _timeline.is_playing():

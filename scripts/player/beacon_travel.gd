@@ -103,9 +103,15 @@ func _refusal(player: Player, from: Beacon, to: Beacon) -> String:
 
 
 static func _landing(world: World, to: Beacon) -> Vector2i:
+	return landing_beside(world, to.cells())
+
+
+## A free cell next to a building that stands on `footprint`, NO_CELL when it is boxed in.
+static func landing_beside(world: World, footprint: Array[Vector2i]) -> Vector2i:
 	for step in LANDING:
-		var c := to.cell + step
-		if world.gen.in_bounds(c) and not world.is_water(c) and world.building_at(c) == null \
-				and not world.gen.deposits.has(c):
-			return c
+		for cell in footprint:
+			var c := cell + step
+			if world.gen.in_bounds(c) and not world.is_water(c) and world.building_at(c) == null \
+					and not world.gen.deposits.has(c):
+				return c
 	return Player.NO_CELL

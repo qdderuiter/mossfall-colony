@@ -1,7 +1,7 @@
 name: Release (manual playtest build)
 
 # Manual only (owner decision, 2026-12-19). Cutting a playtest build takes two dispatches:
-#   1. Run this workflow: release-please opens (or updates) a "release" PR that bumps VERSION to the next 0.0.x.
+#   1. Run this workflow: release-please opens (or updates) a "release" PR that bumps VERSION to the next version.
 #   2. Merge that PR, then run this workflow again: release-please tags vX.Y.Z and creates the GitHub Release,
 #      and the export job attaches mossfall-colony-vX.Y.Z-windows.zip to it.
 # CHANGELOG.md is written only by changelog.yml; release-please writes RELEASE_NOTES.md instead.

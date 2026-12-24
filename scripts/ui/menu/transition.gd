@@ -20,14 +20,29 @@ static func go(from: Node, scene_path: String, duration := 0.35) -> void:
 	tree.root.add_child(layer)
 	var tw := layer.create_tween()
 	tw.tween_property(rect, "modulate:a", 1.0, duration)
-	tw.tween_callback(func(): tree.change_scene_to_file(scene_path))
 	if not loading_run:
+		tw.tween_callback(func(): tree.change_scene_to_file(scene_path))
 		tw.tween_interval(0.1)
 		tw.tween_callback(_reveal.bind(layer, duration))
 		return
+	ResourceLoader.load_threaded_request(GAME_SCENE)
+	tw.tween_callback(_open_run.bind(tree))
 	loading = LoadingPlanet.new()
 	place(loading, PLANET_HEIGHT, rect)
 	loading.finished.connect(_reveal.bind(layer, duration), CONNECT_ONE_SHOT)
+
+
+## Swaps to the game scene once it is loaded. Another thread loads it from the start of the fade, because that
+## takes about a second and the loading planet stood still for it.
+static func _open_run(tree: SceneTree) -> void:
+	tree.change_scene_to_packed(await loaded_run(tree))
+
+
+## The game scene that `go` asked for, after as many frames as its load takes.
+static func loaded_run(tree: SceneTree) -> PackedScene:
+	while ResourceLoader.load_threaded_get_status(GAME_SCENE) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await tree.process_frame
+	return ResourceLoader.load_threaded_get(GAME_SCENE) as PackedScene
 
 
 ## Adds `control` to `rect`, centred on `height` as a share of the screen height.
@@ -63,7 +78,7 @@ static func cover(with_tip: bool) -> CanvasLayer:
 	if with_tip:
 		var centre := CenterContainer.new()
 		centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-		centre.add_child(TipViews.row(Tips.random({}, not GameSession.tutorial), Tips.LOADING_PREFIX))
+		centre.add_child(TipViews.row(Tips.random({}, not GameSession.tutorial), Tips.LOADING_PREFIX, true))
 		rect.add_child(centre)
 		place(GameLogo.new(), LOGO_HEIGHT, rect)
 	return layer

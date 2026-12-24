@@ -1,8 +1,8 @@
 class_name GardenPlot
 extends Building
 ## A 2x2 bed for one crop (see `Crops`): use to plant a seed, use again to harvest when it is ripe.
-## Farmer settlers do both from the colony's stores. Art is a stopgap built in code (framed soil and
-## plants that change with the stage) until the garden models are in.
+## Farmer settlers do both from the colony's stores. The bed is the building's model; the plants are a
+## MultiMesh that plots with the same crop and stage share.
 
 const STAGE_EMPTY := ""
 const STAGE_SEED := "seed"
@@ -11,22 +11,17 @@ const STAGE_RIPE := "ripe"
 const SPROUT_FROM := 0.4  # share of the growth days after which the seed shows as a sprout
 const CROP_NODE := "Crop"
 
-const WOOD := Color(0.55, 0.38, 0.24)
-const SOIL := Color(0.24, 0.16, 0.12)
-const SEED_MOUND := Color(0.86, 0.76, 0.52)
-const LEAF := Color(0.38, 0.78, 0.34)
-const BED_M := 2.6  # outer width of the bed; the footprint is 2 cells of 1.47 m
-const FRAME_W_M := 0.14
-const FRAME_H_M := 0.2
-const SOIL_H_M := 0.12
+const CROP_MODEL := "res://assets/models/crops/crop_%s.glb"  # filled with "<crop id>_<stage>"
+const SOIL_TOP_M := 0.14  # SOIL_TOP in tools/blender/garden_models.py
 const PLANT_ROWS := 3  # plants per side of the bed
-const PLANT_GAP_M := 0.75
+const PLANT_GAP_M := 0.75  # ROW_GAP in tools/blender/garden_models.py
 
 var crop := ""  # id in Crops.CROPS, "" while the bed is empty
 var growth := 0.0  # game days of growth so far, weather and zone bonuses included
 var choice := "moss_berry"  # the crop planted last or picked with Q; planting tries it first
-var _plants: Node3D  # the stopgap model's plant holder, null without a 3D view
-var _shown := STAGE_EMPTY
+var _plants: MultiMeshInstance3D  # null without a 3D view
+var _shown := STAGE_EMPTY  # "<crop id>_<stage>" of the plants on show
+static var _rows_by_key: Dictionary[String, MultiMesh] = {}  # filled by `_plant_rows`
 
 
 func _tick(dt: float) -> void:
@@ -184,63 +179,37 @@ func _load_fields(d: Dictionary) -> void:
 	_show_stage()
 
 
-func stopgap_model() -> Node3D:
-	var root := Node3D.new()
-	_box(root, SOIL, Vector3(BED_M, SOIL_H_M, BED_M), Vector3(0, SOIL_H_M / 2.0, 0))
-	var edge := (BED_M - FRAME_W_M) / 2.0
-	for side: float in [-1.0, 1.0]:
-		_box(root, WOOD, Vector3(BED_M, FRAME_H_M, FRAME_W_M), Vector3(0, FRAME_H_M / 2.0, side * edge))
-		_box(root, WOOD, Vector3(FRAME_W_M, FRAME_H_M, BED_M), Vector3(side * edge, FRAME_H_M / 2.0, 0))
-	_plants = Node3D.new()
+## Adds the plants to `bed`, this plot's model in the 3D view, and keeps them on the current stage.
+func attach_plants(bed: Node3D) -> void:
+	_plants = MultiMeshInstance3D.new()
 	_plants.name = CROP_NODE
-	root.add_child(_plants)
+	bed.add_child(_plants)
 	_shown = STAGE_EMPTY
 	_show_stage()
-	return root
 
 
-## Rebuilds the plants when the stage (or the crop) changed: pale mounds, green shoots, then bushes
-## carrying fruit in the crop's colour.
+## Swaps the plants when the stage (or the crop) changed.
 func _show_stage() -> void:
-	var key := stage() + ":" + crop
+	var key := "" if crop == "" else "%s_%s" % [crop, stage()]
 	if not is_instance_valid(_plants) or key == _shown:
 		return
 	_shown = key
-	for old in _plants.get_children():
-		_plants.remove_child(old)
-		old.queue_free()
-	var now := stage()
-	if now == STAGE_EMPTY:
-		return
-	for i in PLANT_ROWS * PLANT_ROWS:
+	_plants.multimesh = null if key == "" else _plant_rows(key)
+
+
+## The nine plants of one crop and stage ("sun_bean_ripe"), built once and shared by every plot.
+static func _plant_rows(key: String) -> MultiMesh:
+	if _rows_by_key.has(key):
+		return _rows_by_key[key]
+	var model := ModelLoader.instance(CROP_MODEL % key)
+	var rows := MultiMesh.new()
+	rows.transform_format = MultiMesh.TRANSFORM_3D
+	rows.mesh = ModelLoader.mesh_instances(model)[0].mesh  # each crop model is one mesh
+	model.free()
+	rows.instance_count = PLANT_ROWS * PLANT_ROWS
+	for i in rows.instance_count:
 		var offset := Vector2(i % PLANT_ROWS, i / PLANT_ROWS) - Vector2.ONE * (PLANT_ROWS - 1) / 2.0
-		var at := Vector3(offset.x * PLANT_GAP_M, SOIL_H_M, offset.y * PLANT_GAP_M)
-		match now:
-			STAGE_SEED:
-				_ball(_plants, SEED_MOUND, 0.1, 0.1, at + Vector3(0, 0.03, 0))
-			STAGE_SPROUT:
-				_cone(_plants, LEAF, 0.16, 0.4, at + Vector3(0, 0.2, 0))
-			STAGE_RIPE:
-				_ball(_plants, LEAF.darkened(0.2), 0.3, 0.5, at + Vector3(0, 0.25, 0))
-				_ball(_plants, Items.item_color(crop), 0.17, 0.34, at + Vector3(0, 0.6, 0))
-
-
-func _box(root: Node3D, color: Color, size_m: Vector3, at: Vector3) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size_m
-	_part(root, mesh, color, at)
-
-
-func _ball(root: Node3D, color: Color, radius: float, height: float, at: Vector3) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	_part(root, mesh, color, at)
-
-
-func _cone(root: Node3D, color: Color, radius: float, height: float, at: Vector3) -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.0
-	mesh.bottom_radius = radius
-	mesh.height = height
-	_part(root, mesh, color, at)
+		var at := Vector3(offset.x * PLANT_GAP_M, SOIL_TOP_M, offset.y * PLANT_GAP_M)
+		rows.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
+	_rows_by_key[key] = rows
+	return rows

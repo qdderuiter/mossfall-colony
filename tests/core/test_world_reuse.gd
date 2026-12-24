@@ -1,0 +1,155 @@
+extends "res://tests/test_base.gd"
+## Tests boot the same few worlds hundreds of times and reuse what was made for an earlier boot (#966).
+
+const SEED := 9661  # no other area uses it, so the first boot here is really the first
+const SMALL := 128
+const PLACED: Array[String] = ["forage", "finds", "poi", "vents", "fauna luminant_hart"]
+
+
+func run() -> bool:
+	print("World reuse")
+	_test_copy_is_complete()
+	_test_same_map()
+	_test_other_inputs()
+	_test_least_recent_dropped()
+	_test_off()
+	await _test_boots()
+	return true
+
+
+func _made(seed_value := SEED, map_size := SMALL, richness := 1.0, version := WorldGen.VERSION) -> WorldGen:
+	return WorldGen.made(seed_value, map_size, richness, version)
+
+
+## Every script field of `object` with its value; a field added later is in it too.
+func _fields(object: Object) -> Dictionary:
+	var out := {}
+	for property: Dictionary in object.get_property_list():
+		var field: String = property.name
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not field.begins_with("_"):
+			var value: Variant = object.get(field)
+			out[field] = _fields(value) if value is Object else value
+	return out
+
+
+func _test_copy_is_complete() -> void:
+	for version: int in [WorldGen.FIRST_VERSION, WorldGen.VERSION]:
+		var fresh := WorldGen.new().generate(SEED, SMALL, 2.0, version)
+		fresh.flat_purity = true  # not its default, so a copy that forgets it differs
+		var fields := _fields(fresh)
+		check(fields.size() >= 14 and fields == _fields(fresh.copy()), "a copy of a version %d world has every field of it" % version)
+	var world := WorldGen.new().generate(SEED, SMALL)
+	var copy := world.copy()
+	check(copy.big_water.part_at(copy.big_water.island) == BigWater.Part.ISLAND
+		and copy.big_water.is_mainland(copy.spawn_cell), "the copy's water answers for its cells")
+
+
+func _test_same_map() -> void:
+	var first := _made()
+	var runs := WorldReuse.runs("map")
+	var again := _made()
+	check(WorldReuse.runs("map") == runs and again != first, "the same seed, map size, richness and version does not generate again")
+	var fresh := WorldGen.new().generate(SEED, SMALL)
+	var fresh_hash := NetSession.map_hash(fresh)
+	check(NetSession.map_hash(again) == fresh_hash, "the reused world has the map hash of a freshly generated one")
+
+	again.regions.fill(WorldGen.Region.OCEAN)
+	again.zone_id.fill(-1)
+	again.zones[0]["name"] = "changed"
+	again.zones.clear()
+	again.deposits.values()[0]["hits"] = -1
+	again.deposits.erase(again.deposits.keys()[1])
+	again.purity.clear()
+	again.rare_veins.clear()
+	again.flat_purity = true
+	again.big_water.parts.fill(BigWater.Part.NONE)
+	again.big_water.mainland.fill(0)
+	again.big_water.river.clear()
+	check(_fields(_made()) == _fields(fresh), "changing a world a test received does not change the next one")
+
+
+func _test_other_inputs() -> void:
+	var others := {
+		"seed": _made.bind(SEED + 1),
+		"map size": _made.bind(SEED, 192),
+		"richness": _made.bind(SEED, SMALL, 2.0),
+		"version": _made.bind(SEED, SMALL, 1.0, WorldGen.FIRST_VERSION),
+	}
+	for input: String in others:
+		_made()
+		var runs := WorldReuse.runs("map")
+		var other: WorldGen = others[input].call()
+		check(WorldReuse.runs("map") == runs + 1 and _fields(other) != _fields(_made()), "another %s generates a new world" % input)
+
+
+func _test_least_recent_dropped() -> void:
+	var made: Array[int] = []
+	var ask := func(key: int) -> int:
+		return WorldReuse.take("test", [key], func() -> int:
+			made.append(key)
+			return key)
+	for key in WorldReuse.KEEP:
+		ask.call(key)
+	ask.call(0)
+	ask.call(WorldReuse.KEEP)  # one too many: 1 is now the least recently used
+	made.clear()
+	ask.call(0)
+	ask.call(1)
+	check(made == [1], "the store stays small by dropping what was used longest ago %s" % [made])
+
+
+func _test_off() -> void:
+	_made()
+	var runs := WorldReuse.runs("map")
+	WorldReuse.on = false
+	var made := [0]
+	for i in 2:
+		WorldReuse.take("test off", [], func() -> void: made[0] += 1)
+	var off := _made()
+	WorldReuse.on = true
+	check(made[0] == 2 and WorldReuse.runs("map") == runs and _fields(off) == _fields(_made()), "with reuse off, as in the game, every world is made anew")
+
+
+func _boot() -> Node:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.world_seed = SEED
+	add_child(main)
+	await get_tree().process_frame
+	return main
+
+
+func _runs() -> Array:
+	return (["map", "ground"] + PLACED).map(WorldReuse.runs)
+
+
+## What the boot placed on the map, per kind.
+func _placed(world: World) -> Array:
+	return [world.forage.plants, world.finds.spots, world.poi.spots, world.vents.spots,
+		world.fauna.animals.map(func(a: Fauna.Animal) -> Vector2i: return a.home)]
+
+
+func _test_boots() -> void:
+	WorldReuse.on = false
+	var plain := await _boot()
+	var expected := [NetSession.map_hash(plain.gen), _placed(plain.world).duplicate(true)]
+	var heights: PackedByteArray = plain.world.terrain_view._height_img.get_data()
+	plain.free()
+	WorldReuse.on = true
+
+	var first := await _boot()
+	var runs := _runs()
+	var world: World = first.world
+	var struck: Vector2i = first.gen.deposits.keys()[0]
+	while not world.deposit_at(struck).is_empty():
+		world.hit_deposit(struck)
+	world.forage.plants.clear()
+	world.finds.spots.clear()
+	world.poi.spots.clear()
+	first.free()
+
+	var second := await _boot()
+	check(_runs() == runs, "a second boot of the same world makes no map, ground or placement again %s" % [_runs()])
+	check([NetSession.map_hash(second.gen), _placed(second.world)] == expected
+		and second.world.terrain_view._height_img.get_data() == heights,
+		"it gets the world of a boot without reuse, whatever the first boot did to its own")
+	second.free()

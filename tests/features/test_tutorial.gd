@@ -229,6 +229,19 @@ func _test_tutorial_teaches_controls() -> void:
 
 	await _key("game_pause")
 	var waits := GameClock.is_paused() and level.step == 4
+	var scale := GameSettings.ui_scale
+	var window_size := get_window().size
+	get_window().size = Vector2i(1600, 900)
+	GameSettings.ui_scale = 1.5  # the lesson panel reaches furthest down here
+	GameSettings.apply_ui_scale()
+	for i in 3:
+		await get_tree().process_frame
+	var card: Rect2 = main.hud.pause_card.get_global_rect()
+	check(main.hud.pause_card.is_visible_in_tree() and not card.intersects(level.panel.get_global_rect()),
+		"tutorial: the pause card clears the lesson panel at 150%% UI scale (card %s, panel %s)" % [card, level.panel.get_global_rect()])
+	get_window().size = window_size
+	GameSettings.ui_scale = scale
+	GameSettings.apply_ui_scale()
 	await _key("game_pause")
 	after.append(level.step)
 	check(ids == ["move", "collect", "open_dock", "place", "pause"] and rock_is_near and after == ([0, 1, 2, 3, 4, 5] as Array[int])

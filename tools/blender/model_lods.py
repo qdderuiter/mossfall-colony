@@ -13,7 +13,7 @@ SMALL_PART_TRIANGLES = 48  # Leave thin struts and bolts intact.
 SEAM_TOLERANCE = .00001  # metres, for glTF vertices split at UV and normal seams
 
 
-# Keep the coplanar liquid and vat in their original local coordinates and draw order.
+# Never simplify or join these: the liquid sits only 0.015 m above the closed vat top.
 VAT_PARTS = ("vat", "vat_liquid")
 
 

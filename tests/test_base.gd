@@ -17,8 +17,10 @@ const RUNNER_SETTINGS_PATH := TEST_SAVE_DIR + "/settings.cfg"
 const SELFTEST_ARG := "selftest=script_error"  # makes the run abort on purpose, see _test_script_error_fails_run
 const SELECTION_CHILD_ARG := "selftest=selection_child"  # marks a run started by the area= tests
 const SETTINGS_SELFTEST_ARG := "selftest=settings_write"  # makes the run write its watched settings file
+const FAILED_AREA_SELFTEST_ARG := "selftest=failed_area"  # makes a check fail in every area the run holds
 const SELFTEST_SETTINGS_PATH := TEST_SAVE_DIR + "/watched_settings.cfg"  # stands in for the player's file
 const AREA_HEADER := "Area: "  # printed before each area's checks
+const FAILED_AREAS_HEADER := "FAILED AREAS: "  # printed at the end when repeating those areas covers every failure; verify.ps1 reads it
 
 
 func _free_cell_near(world: World, near: Vector2i, taken: Array) -> Vector2i:

@@ -42,7 +42,7 @@ func _test_dead_ends() -> void:
 	check(sm.use_hint(p).contains("Needs iron ore") and sm.use_hint(p).contains("recipe"), tag + "an empty smelter says what it needs (%s)" % sm.use_hint(p))
 	check(sm.interact(p) == "", tag + "empty hands and nothing to take opens the panel")
 	p.inventory.add("iron_ore", 6)
-	check(sm.use_hint(p) == "F: load iron ore · Space: pick a recipe", tag + "carrying ore says load (%s)" % sm.use_hint(p))
+	check(sm.use_hint(p) == "F: load iron ore · Space: pick a recipe · Shift+Q: overdrive on", tag + "carrying ore says load (%s)" % sm.use_hint(p))
 	sm.load_interact(p)
 	sm.storage.add("iron_plate", 2)
 	check(sm.use_hint(p).contains("take 2 iron plate"), tag + "finished plates say take (%s)" % sm.use_hint(p))

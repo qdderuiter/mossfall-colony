@@ -42,7 +42,7 @@ func setup(p_world: World) -> void:
 	world = p_world
 	var taken: Dictionary = world.finds.spots.duplicate()
 	taken.merge(world.forage.plants)
-	spots = place(world.gen, taken)
+	spots = WorldReuse.take_cells("poi", world.gen, taken, place.bind(world.gen, taken))
 
 
 ## Where the sites of a generated map lie: {cell: kind id}. `taken` cells (finds, wild plants) are left alone.
@@ -133,6 +133,22 @@ func mapped_cells() -> Array[Vector2i]:
 		if is_uncovered(cell):
 			out.append(cell)
 	return out
+
+
+## The unopened site nearest to `from` that no map shows yet, NO_CELL when there is none.
+func nearest_unmapped(from: Vector2i) -> Vector2i:
+	var best := Player.NO_CELL
+	for cell: Vector2i in spots:
+		if can_open(cell) and not _seen.has(cell) \
+				and (best == Player.NO_CELL or from.distance_squared_to(cell) < from.distance_squared_to(best)):
+			best = cell
+	return best
+
+
+## Puts the site at `cell` on the maps.
+func reveal(cell: Vector2i) -> void:
+	_seen[cell] = true
+	changed.emit(cell)
 
 
 ## Opens the site at `cell` once. Returns its kind, or "" when there is nothing to open.

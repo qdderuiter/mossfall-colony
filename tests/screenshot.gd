@@ -18,6 +18,7 @@ extends Node
 ## so the cursor follows the player to the faced cell.
 ## cables=<laid|ghost|bad> builds two linked poles with machines, a powered cable run and one without a source, on open
 ## ground; ghost holds a cable from a smelter to a crate, bad ends it on open ground. Without the building only the poles stand.
+## cables=line is three poles in a slanting line with a smelter at one end.
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
 ## cast=0 (with fish=1) leaves the line in: the player only stands at the shore with the rod.
@@ -37,7 +38,8 @@ extends Node
 ## vent=open|built stands the player below the geothermal vent nearest the crash pod and marks every vent seen (for the
 ## map pins; log=1 opens the journal on its Vents tab); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
-## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages.
+## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages. garden=all lays out nine on open ground
+## instead (a row per crop, a column per stage) and stands the player between them.
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
 ## rover=1 (with demo=1) parks a rover by the player; rover=drive puts the player in it. A revision without the rover ignores it.
 ## roads=1 (with demo=1) lays roads through the demo base: a long run, a crossing, a tee, corners, ends and a 2x2 patch.
@@ -123,6 +125,9 @@ const RESTOCK_STOCK := 40  # units of every input in the restock= silo
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
 const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
+const GARDEN_GRID_STEP := 3  # cells between garden=all plots, so each keeps a walkway
+const GARDEN_GRID_STAND := Vector2i(2, 5)  # the walkway cell, from the first plot, where the player stands
+const GARDEN_GRID_SEARCH := 30  # cells round the demo drill searched for open ground
 ## labels=1: [building, written name, cells from the demo drill]
 const LABEL_DEMO: Array[Array] = [["sign_post", "Home sweet home", Vector2i(-3, 1)], ["crate", "Spare rock", Vector2i(-4, 3)],
 	["silo", "Ore overflow", Vector2i(-7, 2)], ["beacon", "Frost camp", Vector2i(-5, 0)], ["beacon", "North mine", Vector2i(1, -2)]]
@@ -1241,6 +1246,8 @@ func _demo_base(main: Node) -> void:
 		_demo_roads(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.get("garden", "0") == "all":
+		p.global_position = world.center_of(_demo_garden_grid(world, iron) + GARDEN_GRID_STAND)
 	if args.has("trade"):
 		p.global_position = world.center_of(_demo_trade(world, iron))
 	if args.has("depots"):
@@ -1322,6 +1329,27 @@ func _demo_garden(world: World, near: Vector2i) -> void:
 			continue
 		var plot := world.place_building("garden_plot", spot)
 		plot.from_save({"crop": crops[i], "growth": GARDEN_GROWTH[i] * float(Crops.CROPS[crops[i]].days)})
+
+
+## Nine garden plots on the open ground nearest `near`: a row per crop, a column per stage. Returns the first plot's cell.
+func _demo_garden_grid(world: World, near: Vector2i) -> Vector2i:
+	var crops: Array = Crops.CROPS.keys()
+	var offsets: Array[Vector2i] = []
+	for i in crops.size() * GARDEN_GROWTH.size():
+		offsets.append(Vector2i(i % GARDEN_GROWTH.size(), i / GARDEN_GROWTH.size()) * GARDEN_GRID_STEP)
+	for r in GARDEN_GRID_SEARCH:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var first := near + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) < r or not offsets.all(func(o: Vector2i) -> bool: return world.placement_error("garden_plot", first + o) == ""):
+					continue
+				for i in offsets.size():
+					var crop: String = crops[i / GARDEN_GROWTH.size()]
+					var days: float = Crops.CROPS[crop].days
+					world.place_building("garden_plot", first + offsets[i]).from_save({"crop": crop, "growth": GARDEN_GROWTH[i % GARDEN_GROWTH.size()] * days})
+				return first
+	push_warning("screenshot: no room for nine garden plots")
+	return near
 
 
 ## A wind turbine on the free spot nearest `near`.
@@ -1600,6 +1628,14 @@ func _show_cables(main: Node, mode: String) -> void:
 		world.note_item(item)
 	var west := _open_reach_strip(world)
 	var at := func(x: int, y: int) -> Vector2i: return west + Vector2i(x, y)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	if mode == "line":
+		for cell: Vector2i in [at.call(0, -1), at.call(4, 0), at.call(8, 1)]:
+			world.place_building("power_pole", cell)
+		world.place_building("smelter", at.call(8, 3))
+		p.global_position = world.center_of(at.call(4, 2))
+		GameClock.set_speed_index(int(args.get("speed", "0")))
+		return
 	var pole: Vector2i = at.call(5, -1)
 	world.place_building("power_pole", at.call(0, -1))
 	world.place_building("power_pole", pole)
@@ -1608,7 +1644,6 @@ func _show_cables(main: Node, mode: String) -> void:
 	world.place_building("smelter", at.call(9, 1))
 	world.place_building("smelter", at.call(1, 4))
 	world.place_building("crate", at.call(6, 4))
-	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(at.call(4, 2))
 	p.inventory = Inventory.new(8)
 	p.inventory.add("wood", 6)

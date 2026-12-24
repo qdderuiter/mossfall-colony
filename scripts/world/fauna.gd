@@ -135,7 +135,8 @@ static func _fits_home(gen: WorldGen, c: Vector2i, region: int) -> bool:
 func _spawn() -> void:
 	animals.clear()
 	for species: String in SPECIES:
-		for home in spawn_cells(world.gen, species):
+		var homes: Array[Vector2i] = WorldReuse.take_cells("fauna " + species, world.gen, {}, spawn_cells.bind(world.gen, species))
+		for home in homes:
 			var a := Animal.new()
 			a.species = species
 			a.rng.seed = world.gen.seed_value + animals.size()
