@@ -119,6 +119,14 @@ function Get-ReleasePullRequest {
     if ($found) { @($found)[0] }
 }
 
+# A run that stopped halfway leaves auto-merge on. The release PR could then merge after the test check below,
+# and step 1 would publish it untested.
+function Disable-LeftoverAutoMerge {
+    $found = Get-GhJson pr list --head $ReleaseBranch --state open --json 'number,autoMergeRequest'
+    $armed = @($found | Where-Object { $_ -and $_.autoMergeRequest })
+    $armed | ForEach-Object { Invoke-Gh pr merge $_.number --disable-auto | Out-Host }
+}
+
 function Merge-ReleasePullRequest($pr) {
     # GitHub starts no CI for a PR a bot opened; closing and reopening it as the owner does.
     if (@($pr.statusCheckRollup | Where-Object { $_.name -like 'tests*' }).Count -eq 0) {
@@ -172,6 +180,7 @@ function Repair-Release($tag) {
 }
 
 if (-not $NoWait) { Wait-OpenPullRequests }
+Disable-LeftoverAutoMerge
 $unpublished = Get-UnpublishedReleaseCommit
 if ($unpublished) { Wait-ReleaseCommitTests $unpublished } else { Wait-MainTests }
 
