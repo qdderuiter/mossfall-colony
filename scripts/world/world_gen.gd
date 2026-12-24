@@ -34,7 +34,7 @@ const REGION_STYLE := {
 		"ores": {"lithium": 1.0}, "tree": "tree_palm",
 		"singles": {"tree_palm": 0.012}},
 }
-const WET_MEADOW := 0.04  # added to `open` on the plains of a world with big water: less land, so more of it stays free to build on
+const WET_MEADOW := 0.03  # added to `open` on the plains of a world with big water: less land, so more of it stays free to build on
 ## Cluster shapes: r (ellipse radius range, cells), a (aspect range), density, fringe type and ratio,
 ## outliers (loose satellites past the edge, count range).
 const RECIPES := {
