@@ -36,6 +36,8 @@ func _test_building_stream() -> void:
 	var world: World = main.world
 	world.power.legacy_shared_grid = false  # several networks, some with no source
 	world.power.rebuild(world.buildings.values())
+	# One network that both makes and draws power.
+	world.lay_cable(CableRoute.plan(world, world.find_building("burner_gen"), world.find_building("smelter").cell).cells)
 	var crate := world.find_building("crate")
 	crate.request = {"item": "glass", "count": Building.REQUEST_TARGETS[0]}
 	await _play(main, WARM_UP)

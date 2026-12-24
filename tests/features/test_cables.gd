@@ -156,7 +156,7 @@ func _check_reach(world: World, pole: Building, hub: Building) -> void:
 	var powered := world.power.net_of(panel) == world.power.net_of(pole)
 	for i in Buildings.POLE_REACH:  # the pole also reaches over a smaller gap
 		world.remove_building(pole.cell + Vector2i(i + 1, 0))
-	var dead := not world.power.is_linked(panel)
+	var dead := world.power.net_of(panel) != world.power.net_of(pole)  # the panel still powers what is left of the run
 	for i in Buildings.POLE_REACH:
 		world.place_building(Buildings.CABLE, pole.cell + Vector2i(i + 1, 0))
 	world.remove_building(panel.cell)
