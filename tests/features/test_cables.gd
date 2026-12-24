@@ -40,6 +40,7 @@ func _test_cables() -> void:
 	await _check_placing(world, p, pole, hub, said)
 	_check_ghost(main, p, pole, hub)
 	_check_reach(world, pole, hub)
+	await _check_pylons(main, pole)
 	await _check_quiet_look(main, hub)  # before _check_wires, whose restores free `hub`
 	await _check_wires(main, pole, hub)
 	main.queue_free()
@@ -169,6 +170,57 @@ func _check_reach(world: World, pole: Building, hub: Building) -> void:
 	world.remove_building(far.cell)
 	check(powered and dead and auto and not too_far and world.power.is_linked(hub),
 		"a panel on the run is powered until the run is cut, and poles link by themselves at 6 cells, not 7")
+
+
+## #1002: two wires from arm tip to arm tip, one to a building from the nearer tip, arms square to the line.
+func _check_pylons(main: Node, pole: Building) -> void:
+	var world: World = main.world
+	var view: CableView = main.cable_view
+	var battery := world.building_at(pole.cell + Vector2i.DOWN)
+	var second := world.place_building("power_pole", pole.cell + Vector2i(4, -2))
+	await get_tree().process_frame
+	await get_tree().process_frame  # the first wait ends before CableView's _process
+	var here := _flat(pole)
+	var there := _flat(second)
+	var line := (there - here).normalized()
+	var between := 0
+	var square := true
+	var to_battery: Array[PackedVector3Array] = []
+	for ends in view.wire_ends:
+		var from := Vector2(ends[0].x, ends[0].z)
+		var to := Vector2(ends[1].x, ends[1].z)
+		if _at_tip(from, here) and _at_tip(to, there):
+			between += 1
+			square = square and absf((from - here).normalized().dot(line)) < 0.01 and (from - here).dot(to - there) > 0.0 \
+				and absf(ends[0].y - main.world.terrain_view.height_at_px(pole.global_position) - CableView.WIRE_HEIGHT_M) < 0.01
+		elif _at_tip(from, here) and to.distance_to(_flat(battery)) < 0.01:
+			to_battery.append(ends)
+	check(between == 2 and square, "two poles are joined by two wires, from the tips under the 2.88 m arm, uncrossed (%d)" % between)
+	var nearer := false
+	if to_battery.size() == 1:
+		var end: Vector3 = to_battery[0][1]
+		var tip: Vector3 = to_battery[0][0]
+		var middle := Vector3(here.x, tip.y, here.y)
+		nearer = tip.distance_to(end) <= (middle * 2.0 - tip).distance_to(end)
+	check(nearer, "a building gets one wire, from the nearer tip")
+	var models: Dictionary = main.views.buildings._buildings
+	var turned: float = (models[pole] as Node3D).rotation.y
+	var faces := Vector2(cos(turned), -sin(turned))  # the model's arm axis on the ground
+	var square_model := absf(faces.dot(line)) < 0.01 and pole.rot == 0
+	world.remove_building(second.cell)
+	await get_tree().process_frame
+	await get_tree().process_frame  # the first wait ends before CableView's _process
+	check(square_model and is_zero_approx((models[pole] as Node3D).rotation.y),
+		"a pole turns its arms square to its line, keeps its saved rot, and turns back when the line goes")
+
+
+func _flat(b: Building) -> Vector2:
+	var at := Space.to_3d(b.global_position, 0.0)
+	return Vector2(at.x, at.z)
+
+
+func _at_tip(at: Vector2, centre: Vector2) -> bool:
+	return absf(at.distance_to(centre) - CableView.ARM_REACH_M) < 0.01
 
 
 ## The wires and posts follow the network, also after a save and in the snapshot a co-op client joins with.
