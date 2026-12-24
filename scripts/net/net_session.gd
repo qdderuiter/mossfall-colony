@@ -348,7 +348,7 @@ func _use(transport: NetTransport) -> void:
 
 ## Only for `map_hash`, so without the rules' richness: the client is asked before it has the host's rules.
 func _generate(world_seed: int, map_size: int, version: int) -> WorldGen:
-	return WorldGen.new().generate(world_seed, map_size, 1.0, version)
+	return WorldGen.made(world_seed, map_size, 1.0, version)
 
 
 ## Client: enters the host's run through the normal load, as a mirror.
