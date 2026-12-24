@@ -350,7 +350,17 @@ func _tick(dt: float) -> void:
 ## Seconds of recipe time done per game second.
 func _work_rate() -> float:
 	var boost := (OVERDRIVE_SPEED if overdrive else 1.0) * (BURST_SPEED if burst_left > 0.0 else 1.0)
-	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult() * boost
+	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult() * neighbour_mult() * boost
+
+
+## Speed from a building touching this one (see `Logistics.NEIGHBOUR_BONUS`).
+func neighbour_mult() -> float:
+	return Logistics.neighbour_bonus(self).get("mult", 1.0)
+
+
+func bonus_text() -> String:
+	var parts: PackedStringArray = [super(), Logistics.neighbour_bonus(self).get("text", "")]
+	return ", ".join(Array(parts).filter(func(p: String) -> bool: return p != ""))
 
 
 func _run_clocks(dt: float) -> void:

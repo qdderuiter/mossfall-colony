@@ -1594,6 +1594,8 @@ func _start_ghost(main: Node, id: String) -> void:
 	p.cursor_cell = found
 	p._mouse_age = Player.MOUSE_IDLE
 	p.placing_rot = rot
+	if args.has("beside"):  # beside=<id> puts that building against the ghost's east side
+		world.place_building(args.beside, found + Vector2i(size.x, 0))
 	var drag := int(args.get("drag", "0"))
 	if drag > 0 and not bad:
 		for item: String in Buildings.def(id).cost:

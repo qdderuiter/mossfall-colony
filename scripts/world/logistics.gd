@@ -22,6 +22,50 @@ var _out := {}  # Building -> {item: units reserved for pick-up}
 var _in := {}  # Building -> {item: units reserved for delivery}
 
 
+## Pairs of buildings that do better side by side (#875), keyed by the one that gains. The dome's gain is no speed:
+## the pump's water reaches it by the hand-off (`push_adjacent`), so no drone or colonist has to bring it.
+const NEIGHBOUR_BONUS := {
+	"smelter": {"with": "burner_gen", "mult": 1.15, "text": "+15% beside a burner"},
+	"grow_dome": {"with": "shore_pump", "mult": 1.0, "text": "water straight from the pump"},
+}
+
+
+## The buildings that would pair with `id` standing on `anchor`, whichever of the two is being placed.
+static func neighbour_partners(world: World, id: String, anchor: Vector2i, size: Vector2i) -> Array[Building]:
+	var found: Array[Building] = []
+	for edge in edge_cells(anchor, size):
+		var other := world.building_at(edge.cell)
+		if other == null or found.has(other):
+			continue
+		for gainer: String in NEIGHBOUR_BONUS:
+			var partner: String = NEIGHBOUR_BONUS[gainer].with
+			if gainer == "grow_dome" and not GameSettings.adjacent_handoff:
+				continue
+			if (Buildings.counts_as(id, gainer) and Buildings.counts_as(other.id, partner)) \
+					or (Buildings.counts_as(id, partner) and Buildings.counts_as(other.id, gainer)):
+				found.append(other)
+	return found
+
+
+## What the pairing of `id` with `partners` gives, "" without any.
+static func pairing_text(id: String, partners: Array[Building]) -> String:
+	for gainer: String in NEIGHBOUR_BONUS:
+		var pair: Dictionary = NEIGHBOUR_BONUS[gainer]
+		if partners.any(func(other: Building) -> bool:
+				return (Buildings.counts_as(id, gainer) and Buildings.counts_as(other.id, pair.with)) \
+					or (Buildings.counts_as(id, pair.with) and Buildings.counts_as(other.id, gainer))):
+			return pair.text
+	return ""
+
+
+## The pairing `b` gains from where it stands now, {} without one.
+static func neighbour_bonus(b: Building) -> Dictionary:
+	for gainer: String in NEIGHBOUR_BONUS:
+		if Buildings.counts_as(b.id, gainer) and not neighbour_partners(b.world, b.id, b.cell, b.size).is_empty():
+			return NEIGHBOUR_BONUS[gainer]
+	return {}
+
+
 ## The cells touching a footprint, clockwise from north, as {cell, side}: `side` points out of the footprint.
 static func edge_cells(anchor: Vector2i, size: Vector2i) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

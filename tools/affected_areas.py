@@ -169,8 +169,8 @@ AREAS_BY_PATH = {
     "scripts/ui/work_panel.gd": "menus requests settlers",
     "scripts/ui/world_map.gd": "dev_chat gamepad hud labels minimap pause photo_mode storage worldgen",
     "scripts/world/build_ghost.gd": (
-        "blueprint build_menu building cables drill_deposit_label first_minutes gamepad pause photo_mode place_stroke "
-        "power remove_confirm requests roads shared_icons storage tutorial"),
+        "blueprint build_menu building cables drill_deposit_label first_minutes gamepad neighbours pause photo_mode "
+        "place_stroke power remove_confirm requests roads shared_icons storage tutorial"),
     "scripts/world/cable_route.gd": "building_stream cables gamepad power",
     "scripts/world/cable_view.gd": (
         "blueprint building_paint building_stream cables hud power prediction save script_errors wind_turbine"),
