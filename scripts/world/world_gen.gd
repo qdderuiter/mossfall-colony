@@ -144,6 +144,33 @@ func generate(p_seed: int, p_map_size := BASE_GRID, p_richness := 1.0, p_version
 	return self
 
 
+## The world `generate` makes from these, and the caller's own to change. Unlike `generate` it may reuse an earlier one.
+static func made(p_seed: int, p_map_size: int, p_richness: float, p_version: int) -> WorldGen:
+	return WorldReuse.take("map", [p_seed, GameRules.clamp_map_size(p_map_size), p_richness, p_version],
+		func() -> WorldGen: return WorldGen.new().generate(p_seed, p_map_size, p_richness, p_version),
+		func(world: WorldGen) -> WorldGen: return world.copy())
+
+
+## The finished world without what only `generate` needs (its noises and cluster centres). Shares nothing with this one.
+func copy() -> WorldGen:
+	var out := WorldGen.new()
+	out.seed_value = seed_value
+	out.version = version
+	out.big_water = big_water.copy() if big_water != null else null
+	out.map_size = map_size
+	out.grid = grid
+	out.regions = regions.duplicate()
+	out.deposits = deposits.duplicate(true)
+	out.spawn_cell = spawn_cell
+	out.zone_id = zone_id.duplicate()
+	out.zones = zones.duplicate(true)
+	out.purity = purity.duplicate()
+	out.rare_veins = rare_veins.duplicate()
+	out.flat_purity = flat_purity
+	out.richness = richness
+	return out
+
+
 ## How many usual grids this world covers: 1, or 4 on a Large map. Per-map amounts multiply by it.
 func area_scale() -> int:
 	return (grid * grid) / (BASE_GRID * BASE_GRID)

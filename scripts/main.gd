@@ -98,8 +98,8 @@ func _ready() -> void:
 	var gen_version := WorldGen.VERSION if save.is_empty() else int(save.world.get("gen_version", WorldGen.FIRST_VERSION))
 	if _loading != null:
 		PropView.load_models_ahead()  # read while the map is made below; `views.setup` takes them
-	gen = WorldGen.new()
-	await _run_off_main(gen.generate.bind(s, int(GameSession.rules["map_size"]), float(GameSession.rules["resource_richness"]), gen_version), LOADED_WORLD_GEN)
+	await _run_off_main(func() -> void:
+		gen = WorldGen.made(s, int(GameSession.rules["map_size"]), float(GameSession.rules["resource_richness"]), gen_version), LOADED_WORLD_GEN)
 	world.objects_parent = objects
 	world.mirror_mode = bool(save.get("mirror", false))  # a run joined online (see NetSession); never in a save file
 	var terrain_view := TerrainView.new()

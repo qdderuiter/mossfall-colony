@@ -42,7 +42,7 @@ func setup(p_world: World) -> void:
 	world = p_world
 	var taken: Dictionary = world.finds.spots.duplicate()
 	taken.merge(world.forage.plants)
-	spots = place(world.gen, taken)
+	spots = WorldReuse.take_cells("poi", world.gen, taken, place.bind(world.gen, taken))
 
 
 ## Where the sites of a generated map lie: {cell: kind id}. `taken` cells (finds, wild plants) are left alone.
