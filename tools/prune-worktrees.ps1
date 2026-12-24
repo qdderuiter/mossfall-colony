@@ -1,11 +1,12 @@
 # Lists agent worktrees that can go: idle, clean, and their branch merged into origin/main or its PR merged or closed.
 # Review checkouts have no PR branch of their own, so they go by commit: every commit is in a merged or closed PR.
 # Each worktree holds its own .godot import cache, so stale ones cost disk and slow searches.
-# Dry run by default; -Apply removes them. Never touches the main checkout, branches with an open PR, or trees with
+# Dry run by default, as a table or, with -Json, for Mossfall Tools; -Apply removes them. Never touches the main checkout, branches with an open PR, or trees with
 # changes other than regenerated .import metadata.
 [CmdletBinding()]
 param(
     [switch]$Apply,
+    [switch]$Json,
     # A new ticket or a running reviewer sits on a main commit with no changes yet; recent ones stay.
     [int]$MinIdleHours = 24
 )
@@ -73,6 +74,7 @@ foreach ($wt in ($worktrees | Select-Object -Skip 1)) {
     $removable += [pscustomobject]@{ Path = $wt.Path; Branch = $(if ($branch) { $branch } else { '(detached)' }); Reason = $reason; ImportOnly = $changes.Count -gt 0 }
 }
 
+if ($Json -and -not $Apply) { ConvertTo-Json -InputObject @($removable) -Compress; return }
 if (-not $removable) { Write-Output 'No removable worktrees.'; return }
 $removable | Format-Table Path, Branch, Reason -AutoSize | Out-String -Width 200 | Write-Output
 if (-not $Apply) { Write-Output "$($removable.Count) removable. Run again with -Apply to remove them."; return }

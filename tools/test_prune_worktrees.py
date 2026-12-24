@@ -60,9 +60,9 @@ class PruneWorktreesTests(unittest.TestCase):
         (fake / "gh").write_text('#!/bin/sh\ncat "$(dirname "$0")/prs.json"\n', encoding="utf-8")
         (fake / "gh").chmod(0o755)
         env = {**os.environ, "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"}
-        subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                        str(self.main / "tools" / SCRIPT.name), "-MinIdleHours", str(idle_hours), *args],
-                       check=True, capture_output=True, text=True, env=env)
+        return subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                               str(self.main / "tools" / SCRIPT.name), "-MinIdleHours", str(idle_hours), *args],
+                              check=True, capture_output=True, text=True, env=env).stdout
 
     def test_removes_the_review_checkout_of_a_merged_pr(self):
         tree = self.review_checkout("MERGED")
@@ -79,6 +79,13 @@ class PruneWorktreesTests(unittest.TestCase):
     def test_lists_without_removing_by_default(self):
         tree = self.review_checkout("MERGED")
         self.prune()
+        self.assertTrue(tree.exists())
+
+    def test_json_lists_the_removable_worktrees(self):
+        self.assertEqual(json.loads(self.prune("-Json")), [])
+        tree = self.review_checkout("MERGED")
+        found = json.loads(self.prune("-Json"))
+        self.assertEqual([(Path(f["Path"]).name, f["Reason"]) for f in found], [(tree.name, "in a finished PR")])
         self.assertTrue(tree.exists())
 
     def test_keeps_the_review_checkout_of_an_open_pr(self):
