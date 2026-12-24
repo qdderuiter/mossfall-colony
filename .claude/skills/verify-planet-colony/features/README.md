@@ -30,7 +30,7 @@ Status: every recipe below was driven live and its PNG read on 2026-12-24 (seed 
 | `machines` | Powered machines running with output badges | [machines.md](machines.md) |
 | `fishing` | Cast, bite and catch at a shore | [fishing.md](fishing.md) |
 | `minimap-hud` | Corner minimap and HUD layout | [minimap-hud.md](minimap-hud.md) |
-| `menus` | Settings, game options, load, multiplayer and pause menus | [menus.md](menus.md) |
+| `menus` | Settings, game options, load, co-op, multiplayer and pause menus | [menus.md](menus.md) |
 | `coop` | Two local players on one screen | [coop.md](coop.md) |
 | `vehicles` | Rover, depots, haul trucks and roads | [vehicles.md](vehicles.md) |
 | `trade` | Trade ship offers at the trade pad | [trade.md](trade.md) |

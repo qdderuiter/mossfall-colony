@@ -1,5 +1,7 @@
 .godot/
 export/
+# The optional Steam plug-in: tools/install_godotsteam.py
+addons/godotsteam/
 *.tmp
 # Scratch screenshots and Python bytecode
 tmp_*.png

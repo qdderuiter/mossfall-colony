@@ -27,12 +27,16 @@ const REPLAY_SECONDS := 6.0  # long enough to read a full tip
 const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.LOCAL_PLAYERS)
 const LEAVE_TEXT := "PLAYER 2 LEAVES"
 const LEAVE_TUTORIAL_TEXT := "LEAVE TUTORIAL"
+const INVITE_TEXT := "INVITE FRIENDS"
+const INVITED_TAG := "INVITED"
+const NOT_SENT_TAG := "NOT SENT"
+const FRIENDS_HEIGHT := 380.0  # about five friends, then the list scrolls
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
 	"PHOTO MODE": "Frame and save a picture", "SETTINGS": "Video, audio and controls", "WORK": "Give your settlers jobs",
 	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first",
 	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage",
-	LEAVE_TUTORIAL_TEXT: "On to a new game"}
+	LEAVE_TUTORIAL_TEXT: "On to a new game", INVITE_TEXT: "Friends online on Steam"}
 
 var _settings_panel: SettingsPanel = null
 var _version: Label
@@ -239,6 +243,8 @@ func _show_main() -> void:
 	_add_button("PHOTO MODE", _open_photo_mode)
 	_add_button("SETTINGS", _show_settings.bind(0))
 	_add_coop_button()
+	if _steam_host() != null:
+		_add_button(INVITE_TEXT, _show_friends)
 	var quit_buttons: Array[NeonButton] = [_add_button("QUIT TO MENU", _quit_to_menu), _add_button("QUIT TO DESKTOP", _quit_to_desktop)]
 	if tutorial != null:
 		for button in quit_buttons:
@@ -306,6 +312,41 @@ func _add_coop_button() -> void:
 			_add_button(LEAVE_TEXT, _coop_leave.bind(coop))
 	elif coop.can_join():
 		_add_button(JOIN_TEXT, _coop_join.bind(coop))
+
+
+## The Steam connection of a run this player hosts there, else null. Does not make a session node just by looking.
+func _steam_host() -> SteamTransport:
+	var session := get_tree().root.get_node_or_null(NetSession.NODE_NAME) as NetSession
+	return session.steam_host() if session != null else null
+
+
+## The Steam friends who are online; pressing one sends an invite.
+func _show_friends() -> void:
+	_begin_page("friends", INVITE_TEXT)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = FRIENDS_HEIGHT
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	_box.add_child(scroll)
+	var friends := SteamTransport.friends_online()
+	for friend: Dictionary in friends:
+		_add_button(str(friend.name), _invite.bind(int(friend.id), list, list.get_child_count()), list)
+	if friends.is_empty():
+		list.add_child(MenuTheme.label("No friends online", VERSION_FONT, MenuTheme.DIM, 2))
+	var back := _add_button("BACK", _show_main)
+	back.subtitle = "Back to the pause menu"
+	_focus_later(back if friends.is_empty() else list.get_child(0) as Control)
+
+
+## Invites `friend`, whose button is number `index` in `list`, and says so on that button.
+func _invite(friend: int, list: Control, index: int) -> void:
+	var steam := _steam_host()
+	var button := list.get_child(index) as NeonButton
+	button.tag = INVITED_TAG if steam != null and steam.invite(friend) else NOT_SENT_TAG
+	button.queue_redraw()
 
 
 func _coop_join(coop: Coop) -> void:

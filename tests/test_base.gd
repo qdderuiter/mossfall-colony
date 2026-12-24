@@ -68,7 +68,7 @@ func _fresh_run() -> Node:
 	return main
 
 
-## A fresh run opened from Multiplayer, Same screen, so a second player can join it.
+## A fresh run opened from Co-op, Same screen, so a second player can join it.
 func _fresh_shared_run() -> Node:
 	GameSession.same_screen = true
 	return await _fresh_run()

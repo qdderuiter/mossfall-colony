@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## Local co-op (#200): in a run opened from Multiplayer, Same screen a second player joins from an unused device, gets
+## Local co-op (#200): in a run opened from Co-op, Same screen a second player joins from an unused device, gets
 ## their own inventory and HUD, shares the camera, leaves and rejoins, waits out a gamepad that drops out, and is saved.
 ## In any other run nobody joins.
 

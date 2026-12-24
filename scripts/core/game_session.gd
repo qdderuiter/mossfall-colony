@@ -21,16 +21,20 @@ static var play_intro := false
 ## Why the last run ended without the player asking, for the title screen to show once; "" mostly.
 static var menu_notice := ""
 
-## The next run starts open to another player online (main menu, Multiplayer); `main.gd` consumes and clears it.
+## The next run starts open to another player online (main menu, Co-op or Multiplayer); `main.gd` consumes and clears it.
 static var host_online := false
 
-## The next run seats a second player at this screen (main menu, Multiplayer, Same screen); `main.gd` consumes and clears it.
+## A run hosted online is for invited Steam friends instead of the network and addresses: the last of
+## Multiplayer and Co-op to be opened on the main menu.
+static var host_on_steam := false
+
+## The next run seats a second player at this screen (main menu, Co-op, Same screen); `main.gd` consumes and clears it.
 static var same_screen := false
 
 ## The next run is the tutorial level (see Tutorial); `main.gd` consumes and clears it.
 static var tutorial := false
 
-## A join failed after the menu was left, so the title screen opens Multiplayer again; consumed there.
+## A join failed after the menu was left, so the title screen opens that panel (see `host_on_steam`) again; consumed there.
 static var reopen_multiplayer := false
 
 ## True while the pause menu is open: the players ignore input and the clock keys are off.

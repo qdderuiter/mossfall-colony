@@ -1,6 +1,6 @@
 # Local co-op
 
-A second player joins from the pause menu and shares the screen, only in a run opened from Multiplayer, Same screen.
+A second player joins from the pause menu and shares the screen, only in a run opened from Co-op, Same screen.
 
 ## Sub-features
 
@@ -9,7 +9,7 @@ A second player joins from the pause menu and shares the screen, only in a run o
 
 ## How to get to it (user POV)
 
-- Main menu: `Multiplayer`, `Same screen`, then a new or saved colony. In any other run nobody can join.
+- Main menu: `Co-op`, `Same screen`, then a new or saved colony. In any other run nobody can join.
 - Pause, choose `Join player 2`, pick a character. Or press A on a free gamepad. The arrow keys join from the pause menu only.
 
 ## Driving it with verify.ps1
@@ -19,4 +19,4 @@ A second player joins from the pause menu and shares the screen, only in a run o
 
 ## Gotchas
 
-- The harness stages the join; it does not use the menu. This capture does not cover online co-op: run `-Areas net_session,four_players,lan_beacon,mover_stream,prediction,building_stream,world_events,section_stream,requests`. Its menu is in [menus.md](menus.md) (`scene=multi`).
+- The harness stages the join; it does not use the menu. This capture does not cover online co-op: run `-Areas net_session,four_players,lan_beacon,mover_stream,prediction,building_stream,world_events,section_stream,requests`. Its menu is in [menus.md](menus.md) (`scene=coop`).

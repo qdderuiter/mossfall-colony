@@ -23,7 +23,7 @@ File `user://saves/slot_<n>.json` (`autosave.json` for the autosave), JSON text:
   - **Changed deposits**: depleted cells and cells with reduced `hits` (diff against a fresh `WorldGen` for the seed). Store as `"deposits": [[x, y, hits], ...]` with hits 0 for depleted. On restore, apply after generating: erase depleted cells (and call the same view updates `hit_deposit` uses), set `hits` on the rest. Bump `World.SAVE_VERSION` to 2 and keep reading version 1 (no deposits key).
   - **Ground pickups** (`scripts/world/pickup.gd`): item, count, position. Restore spawns them again.
 - `players`: per player index: character id (`GameSession.character_ids`), position (px), facing, inventory (oxygen was saved too until it was removed; old saves with it still load) (`Inventory.to_save`). Build state, panels and mine progress are not saved.
-- `left_players` (optional, #588): co-op players who left the run, by player index, in the same shape as an entry of `players`. They come back when that slot rejoins; saves without it still load. A player 2 in `players` moves here when the save is opened outside Multiplayer, Same screen.
+- `left_players` (optional, #588): co-op players who left the run, by player index, in the same shape as an entry of `players`. They come back when that slot rejoins; saves without it still load. A player 2 in `players` moves here when the save is opened outside Co-op, Same screen.
 - `GameClock.speed_index` is not saved; a loaded game starts at 1x.
 
 ## 3. Code layout

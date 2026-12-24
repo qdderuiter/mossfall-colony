@@ -14,17 +14,23 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 
 ## Online co-op
 
-**Multiplayer** on the main menu hosts a new or saved colony for up to three friends (four players, all starting at the one crash pod; one shared screen holds two), lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.
+**Co-op** on the main menu hosts a new or saved colony for up to three friends (four players, all starting at the one crash pod; one shared screen holds two), lists games on your network and joins by address. The host listens on UDP port 47522 (the list uses UDP 47523); over the internet the host must forward 47522 on their router. An address can be typed on the keyboard or on the on-screen keypad with a gamepad.
+
+### Steam invites (test)
+
+With the GodotSteam plug-in installed, the main menu also has **Multiplayer**, which hosts a new or saved colony for Steam friends. Steam must be running. The host picks **Invite friends** in the pause menu; the friend opens **Multiplayer** in the game and accepts the invite in Steam. No router setup is needed. Until the game has its own Steam app id it uses Valve's test app 480, so Steam shows both players in Spacewar, and accepting an invite while the game is closed does not start it.
+
+The plug-in is optional and not in git: run `python tools/install_godotsteam.py`, then `godot --headless --path . --import`. Release builds only get it when the release workflow runs with `steam` ticked.
 
 ## Local co-op
 
-**Multiplayer**, then **Same screen** on the main menu opens a new or saved colony for two players on one screen. Nobody can join in any other run. A two-player save opened with Continue or Load game keeps player 2 and their things stored until it is opened from Same screen again, where they join as below.
+**Co-op**, then **Same screen** on the main menu opens a new or saved colony for two players on one screen. Nobody can join in any other run. A two-player save opened with Continue or Load game keeps player 2 and their things stored until it is opened from Same screen again, where they join as below.
 
 ## Controls
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
-| Join (local co-op, only in a colony opened from Multiplayer, Same screen): pick Join player 2 in the pause menu, or press anything on a free gamepad and a toast says how to join; then pick a colonist. The arrow keys join through the pause menu only. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join. In every other run a gamepad is player 1's, also when plugged in while playing | none | Pause menu, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
+| Join (local co-op, only in a colony opened from Co-op, Same screen): pick Join player 2 in the pause menu, or press anything on a free gamepad and a toast says how to join; then pick a colonist. The arrow keys join through the pause menu only. Player 1 keeps gamepad 1 if it was connected when the run started; any other pad, or one plugged in while playing, can join. In every other run a gamepad is player 1's, also when plugged in while playing | none | Pause menu, or A on a free gamepad; then left/right or the stick to choose, Enter / A to join, Backspace / B to back out |
 | Leave: what you carry goes into the nearest crate, then the crash pod. Joining again brings back your colonist, gear and buddy bot. The pause menu also has Player 2 leaves | none (player 1 hosts the run) | Hold Backspace or gamepad Back for 1.5 s |
 | A gamepad unplugged mid-run pauses the game with a "reconnect controller" banner for its player; plug it (or another pad) in to carry on | automatic | same |
 | Move | WASD or gamepad 1 stick | Arrow keys or the gamepad that joined |

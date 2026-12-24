@@ -1,5 +1,5 @@
-class_name Steam
-## Soft rising puffs for vents and hot springs. All sizes in metres.
+class_name SteamPuffs
+## Soft rising puffs for vents and hot springs. All sizes in metres. Not named Steam: that is the GodotSteam plug-in's class (#603).
 
 const LIFETIME_S := 3.0
 const RISE_MIN_MPS := 0.25

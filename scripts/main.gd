@@ -293,7 +293,8 @@ func _ready() -> void:
 	GameClock.day_started.connect(_on_day_started)
 	if GameSession.host_online and tutorial == null:
 		GameSession.host_online = false  # loading another save ends the session and does not open a new one
-		_open_to_network.call_deferred()  # the session node can't join the root while the scene is being set up
+		var open := _open_to_steam if GameSession.host_on_steam else _open_to_network
+		open.call_deferred()  # the session node can't join the root while the scene is being set up
 	print("World seed: ", s)
 	if _loading != null:
 		process_mode = Node.PROCESS_MODE_INHERIT
@@ -347,8 +348,23 @@ func _open_to_network(port := NetSession.DEFAULT_PORT, bind_ip := "*") -> void:
 	if session.host_run(self, port, bind_ip) == OK:
 		# A loaded save may already hold a local player 2; a friend would then be refused as full.
 		var note := "The colony is full, so a friend can't join" if coop.free_index() == 0 \
-				else "A friend can join from Multiplayer"
+				else "A friend can join from Co-op"
 		text = "Hosting on port %d. %s" % [session.bound_port(), note]
+	_announce_hosting(text)
+
+
+## Lets invited Steam friends join this run, and says on screen whether that worked.
+func _open_to_steam() -> void:
+	var problem: String = await NetSession.of(get_tree()).host_steam(self)
+	if problem != "":
+		_announce_hosting("%s, so nobody can join this run" % problem)
+	elif coop.free_index() == 0:
+		_announce_hosting("Open on Steam. The colony is full, so a friend can't join")
+	else:
+		_announce_hosting("Open on Steam. Invite friends from the pause menu")
+
+
+func _announce_hosting(text: String) -> void:
 	if coop.aside_note != "":  # there is one toast, and this one replaces it
 		text += "\n" + coop.aside_note
 	hud.show_message(text, HOST_TOAST_SECONDS)

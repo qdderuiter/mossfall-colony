@@ -21,7 +21,7 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 		var root := ModelLoader.instance(MODEL)  # every vent shares the imported mesh and materials
 		root.position = Space.to_3d(px, terrain.height_at_px(px))
 		add_child(root)
-		root.find_child(STEAM_NODE, true, false).add_child(Steam.make(STEAM_RADIUS_M, STEAM_PUFFS))
+		root.find_child(STEAM_NODE, true, false).add_child(SteamPuffs.make(STEAM_RADIUS_M, STEAM_PUFFS))
 		_nodes[anchor] = root
 	_refresh_all()
 	world.vents.changed.connect(_refresh_all)

@@ -107,6 +107,7 @@ AREAS_BY_PATH = {
         "section_stream sky_drops world_events"),
     "scripts/npc/barks.gd": "barks building_stream colony four_players mirror mover_stream requests roads sit",
     "scripts/npc/buddy_bot.gd": "buddy mover_stream net_session section_stream storage",
+    "scripts/net/steam_transport.gd": "coop menus net_session pause steam_transport tutorial",
     "scripts/npc/jobs.gd": (
         "building_stream colony four_players garden mover_stream net_session paused_world requests settlers sleep"),
     "scripts/player/beacon_travel.gd": "buddy hud labels prediction",
@@ -309,7 +310,7 @@ SHARED_SCRIPTS = (
     "scripts/world/power_grid.gd",
     "scripts/world/shore_scatter.gd",
     "scripts/world/space.gd",
-    "scripts/world/steam.gd",
+    "scripts/world/steam_puffs.gd",
     "scripts/world/stopgap_views.gd",
     "scripts/world/terrain_view.gd",
     "scripts/world/world.gd",
