@@ -339,6 +339,11 @@ ASSETS["edge_stone"] = lambda: _export([minerals.build("rock")], _out("meadow", 
 for _k in foliage.MEADOW:
 	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
 
+from shore_plants import SHORE
+
+for _k in SHORE:
+	ASSETS[_k] = (lambda k=_k: _export([SHORE[k]()], _out("meadow", k)))
+
 import model_lods
 import fishing_models
 import hand_scanner
@@ -357,7 +362,8 @@ GROUPS = {
 	"pods": PODS,
 	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
-	"meadow": list(foliage.MEADOW) + STONES + ["edge_stone"],
+	"meadow": list(foliage.MEADOW) + STONES + ["edge_stone"] + list(SHORE),
+	"shore": list(SHORE),
 	"trees": [k for k in ASSETS if k.startswith("tree_")],
 	"minerals": MINERALS,
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],
