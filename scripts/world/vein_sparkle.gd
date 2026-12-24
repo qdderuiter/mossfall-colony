@@ -12,11 +12,11 @@ const SPOT_SEED := 827  # fixed, so a model's flecks sit in the same places ever
 ## value. A band only draws where the stencil is lower than its value, so no pixel is blended twice. The deposit
 ## itself is stamped 6 by vein_sparkle.gdshader.
 const RIM_BANDS: Array[Dictionary] = [
-	{"width_m": 0.025, "strength": 0.85, "stencil": 5},
-	{"width_m": 0.045, "strength": 0.65, "stencil": 4},
-	{"width_m": 0.07, "strength": 0.43, "stencil": 3},
-	{"width_m": 0.095, "strength": 0.25, "stencil": 2},
-	{"width_m": 0.125, "strength": 0.11, "stencil": 1},
+	{"width_m": 0.035, "strength": 0.85, "stencil": 5},
+	{"width_m": 0.065, "strength": 0.65, "stencil": 4},
+	{"width_m": 0.1, "strength": 0.43, "stencil": 3},
+	{"width_m": 0.135, "strength": 0.25, "stencil": 2},
+	{"width_m": 0.17, "strength": 0.11, "stencil": 1},
 ]
 
 var world: World
