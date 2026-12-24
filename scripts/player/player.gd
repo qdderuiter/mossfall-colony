@@ -97,6 +97,7 @@ var _remote_age := 0.0  # seconds since that client was last heard
 var _input_frame := PlayerInput.new()
 var _injected_frame: PlayerInput
 var _mine_click := false  # the left button went down on the world (not on the HUD) and is still held
+var _click_walk := ClickWalk.new()
 var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
@@ -282,6 +283,7 @@ func _physics_process(delta: float) -> void:
 			close_board()
 			return
 	if world != null and world.requests != null:
+		_walk_to_click(click_target)
 		scanner.tick(GameClock.scaled(delta), world)
 		_walk_ahead(_process_in_place(delta), delta)
 		return
@@ -315,6 +317,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		mine_progress = 0.0
 		return
+	_walk_to_click(click_target)
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
 	var blocked := panel_open or log_open or mailbox_open or trade_open
 	if mailbox_open:  # checked before use can open it, so the opening press does not also claim
@@ -353,7 +356,7 @@ func _aim_click_mining() -> Vector2i:
 	if not _mine_click or world == null:
 		return PlayerInput.NO_CELL
 	var here := world.cell_of(global_position)
-	for cell in _clicked_cells():
+	for cell in _click_walk.held_on(world, _clicked_cells(), _input_frame.pointer):
 		var offset := cell - here
 		# The host of a joined player only gets the keys and mines the cell its colonist faces, so skip any other.
 		if world.requests != null and world.cell_of(global_position + _snap_facing(Vector2(offset)) * REACH) != cell:
@@ -365,6 +368,16 @@ func _aim_click_mining() -> Vector2i:
 	return PlayerInput.NO_CELL
 
 
+## Holding the left button on a deposit out of reach walks there, as if the movement keys were held (#828).
+func _walk_to_click(click_target: Vector2i) -> void:
+	if not _mine_click or world == null:
+		_click_walk.reset()
+		return
+	var held_on := _click_walk.held_on(world, _clicked_cells(), _input_frame.pointer)
+	_input_frame.direction = _click_walk.steer(world, global_position, held_on, _input_frame.direction,
+		click_target != PlayerInput.NO_CELL, _input_frame.pointer)
+
+
 func _clicked_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var cam := get_viewport().get_camera_3d()
@@ -372,7 +385,7 @@ func _clicked_cells() -> Array[Vector2i]:
 		if lift == 0.0:
 			cells.append(_input_frame.cursor_cell)
 		elif cam != null:
-			cells.append(CameraRig.mouse_cell(cam, world, get_viewport().get_mouse_position(), global_position, lift))
+			cells.append(CameraRig.mouse_cell(cam, world, _input_frame.pointer, global_position, lift))
 	return cells
 
 
