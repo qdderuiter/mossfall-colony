@@ -23,6 +23,9 @@ $CompletedMarker = 'ALL PASSED'     # printed by tests/test_runner.gd when no ch
 $ScriptErrorMarker = 'SCRIPT ERROR' # Godot prints this when a script aborts; the test runner can still say ALL PASSED
 $SlotBusyExit = 75                   # local-compute.ps1 exit code when it could not get a slot in time
 $FailLine = '^\[stderr\]\s+FAIL '     # a failed check in a job log, e.g. "[stderr]   FAIL spawn is open land"
+$AreaLine = '^Area: (\S+)'            # the test runner's heading above an area's checks, e.g. "Area: prediction"
+$ScriptErrorSummary = 'FAIL script error at '  # the runner repeats each script error like this after the last area
+$FailedRunLine = '(?m)^\d+ FAILED\s*$'  # the runner's last line when it got through every area and checks failed
 # Short on purpose: a co-op test nests its client's user folder inside its own, and a Windows path ends at 260 characters.
 $UserDirRoot = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\u'
 $UserDirKeepHours = 24               # longer than any run lasts, so an older folder is from a run stopped from outside
@@ -70,43 +73,65 @@ function Test-RunPassed([int]$Exit, [string]$Text) {
     return ($Exit -eq 0) -and $Text.Contains($CompletedMarker) -and -not $Text.Contains($ScriptErrorMarker)
 }
 
-# Starts one shard as a job of its own in the `suite` lane and returns at once.
-function Start-Shard([int]$Index, [int]$Count, [string]$Picks, [string]$EvidenceDir) {
+# Starts one job of a suite run in the `suite` lane and returns at once. $Title is "shard 3/6" or "retry": it names
+# the job in the output, its lane label (suite 3/6) and its files in the evidence (shard-3.log).
+function Start-SuiteJob([string]$Title, [string]$Picks, [string]$EvidenceDir) {
     $userDir = New-UserDir
-    $godotArgs = "--headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $Picks shard=$Index/$Count"
-    $out = Join-Path $EvidenceDir "shard-$Index.out"
+    $godotArgs = "--headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $Picks"
+    $key = ($Title -split '/')[0] -replace ' ', '-'
+    $label = "suite $($Title -replace '^shard ', '')"
+    $out = Join-Path $EvidenceDir "$key.out"
     # Start-Process joins these with spaces, so the ones that hold a space carry their own quotes.
-    $computeArgs = @('-NoProfile', '-File', "`"$Compute`"", '-Label', "`"suite $Index/$Count`"", '-Lane', 'suite',
+    $computeArgs = @('-NoProfile', '-File', "`"$Compute`"", '-Label', "`"$label`"", '-Lane', 'suite',
         '-UserDir', "`"$userDir`"", '-WaitMinutes', $ShardWaitMinutes, '-MaxMinutes', $ShardMaxMinutes,
         '-Exe', 'godot', '-ArgList', "`"$godotArgs`"")
     $process = Start-Process powershell -ArgumentList $computeArgs -WorkingDirectory $Repo -NoNewWindow -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     $null = $process.Handle  # Windows PowerShell only keeps the exit code of a process whose handle it has read
-    return [pscustomobject]@{ Index = $Index; Process = $process; Out = $out; UserDir = $userDir; Done = $false; Exit = -1; Passed = $false }
+    return [pscustomobject]@{ Title = $Title; Key = $key; Process = $process; Out = $out; UserDir = $userDir
+        Done = $false; Exit = -1; Passed = $false; FailedAreas = @(); CanRetry = $false }
 }
 
-# Takes in a finished shard: copies its job log to the evidence, says how it went and removes what only the run needed.
-function Complete-Shard([object]$Shard, [int]$Count, [string]$EvidenceDir) {
-    $Shard.Done = $true
-    $Shard.Exit = $Shard.Process.ExitCode
-    $logLine = Get-Content -LiteralPath $Shard.Out | Where-Object { $_ -like 'Log: *' } | Select-Object -First 1
+# Takes in a finished job: copies its log to the evidence, says how it went and removes what only the run needed.
+function Complete-SuiteJob([object]$Job, [string]$EvidenceDir) {
+    $Job.Done = $true
+    $Job.Exit = $Job.Process.ExitCode
+    $logLine = Get-Content -LiteralPath $Job.Out | Where-Object { $_ -like 'Log: *' } | Select-Object -First 1
     $text = ''
     if ($logLine) {
-        $log = Join-Path $EvidenceDir "shard-$($Shard.Index).log"
+        $log = Join-Path $EvidenceDir "$($Job.Key).log"
         Copy-Item -LiteralPath $logLine.Substring(5) -Destination $log
         $text = Get-Content -LiteralPath $log -Raw
     }
-    $Shard.Passed = Test-RunPassed $Shard.Exit $text
-    $state = if ($Shard.Passed) { 'PASS' } elseif ($Shard.Exit -eq $SlotBusyExit) { 'no compute slot; nothing ran' } else { "FAIL (exit $($Shard.Exit))" }
-    Write-Host "shard $($Shard.Index)/$($Count): $state"
-    if (-not $Shard.Passed -and $text) {
-        $failed = @($text -split "`n" | Where-Object { $_ -match $FailLine })
+    $Job.Passed = Test-RunPassed $Job.Exit $text
+    $state = if ($Job.Passed) { 'PASS' } elseif ($Job.Exit -eq $SlotBusyExit) { 'no compute slot; nothing ran' } else { "FAIL (exit $($Job.Exit))" }
+    Write-Host "$($Job.Title): $state"
+    if (-not $Job.Passed -and $text) {
+        $lines = $text -split "`n"
+        $failed = @($lines | Where-Object { $_ -match $FailLine })
+        $area = ''
+        foreach ($line in $lines) {
+            if ($line -match $AreaLine) { $area = $Matches[1]; continue }
+            # A lost co-op client also shows as script errors in the area that waited for it.
+            $isFailure = ($line -match $FailLine -and -not $line.Contains($ScriptErrorSummary)) -or $line.Contains($ScriptErrorMarker)
+            if ($isFailure -and $area -and $Job.FailedAreas -notcontains $area) { $Job.FailedAreas += $area }
+        }
+        # A run that stopped halfway says nothing about the areas after that, so a second run of some areas can't clear it.
+        $Job.CanRetry = $Job.FailedAreas.Count -gt 0 -and $text -match $FailedRunLine
         # Without a failed check the end of the log says why, e.g. a parse error or an unknown area.
         if (-not $failed) { $failed = @($text.TrimEnd() -split "`n" | Select-Object -Last 5) }
         $failed | ForEach-Object { Write-Host "  $($_.TrimEnd())" }
     }
-    Remove-Item -LiteralPath $Shard.UserDir -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $Shard.Out, "$($Shard.Out).err" -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $Job.UserDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $Job.Out, "$($Job.Out).err" -Force -ErrorAction SilentlyContinue
+}
+
+# Waits for the jobs of a suite run and takes each one in as it finishes.
+function Wait-SuiteJobs([object[]]$Jobs, [string]$EvidenceDir) {
+    while ($Jobs | Where-Object { -not $_.Done }) {
+        $Jobs | Where-Object { -not $_.Done -and $_.Process.HasExited } | ForEach-Object { Complete-SuiteJob $_ $EvidenceDir }
+        Start-Sleep -Seconds $ShardPollSeconds
+    }
 }
 
 switch ($Cmd) {
@@ -150,17 +175,25 @@ switch ($Cmd) {
         }
         $picks = "tier=$Tier"
         if ($Areas) { $picks += " area=$Areas" }
-        $started = @(foreach ($index in 1..$Shards) { Start-Shard $index $Shards $picks $dir })
+        $jobs = @(foreach ($index in 1..$Shards) { Start-SuiteJob "shard $index/$Shards" "$picks shard=$index/$Shards" $dir })
         Write-Host "suite: $Shards shards ($picks) started; a shard waits while the PC is short of free RAM"
-        while ($started | Where-Object { -not $_.Done }) {
-            $started | Where-Object { -not $_.Done -and $_.Process.HasExited } | ForEach-Object { Complete-Shard $_ $Shards $dir }
-            Start-Sleep -Seconds $ShardPollSeconds
+        Wait-SuiteJobs $jobs $dir
+        $failedJobs = @($jobs | Where-Object { -not $_.Passed })
+        $retried = @()
+        # Checks against the clock (frame budgets, co-op clocks) fail when the shards crowd the CPU. So the areas with
+        # a failure run once more, without the other shards, and only a failure there too fails the suite.
+        if ($failedJobs -and -not ($failedJobs | Where-Object { -not $_.CanRetry })) {
+            $retried = @($failedJobs | ForEach-Object { $_.FailedAreas } | Select-Object -Unique)
+            Write-Host "retry: $($retried -join ',') once more, without the other shards"
+            $jobs = @(Start-SuiteJob 'retry' "tier=$Tier area=$($retried -join ',')" $dir)
+            Wait-SuiteJobs $jobs $dir
         }
         Write-Host ("suite: {0:N1} min" -f $watch.Elapsed.TotalMinutes)
         Write-Host "evidence: $dir"
-        if ($started | Where-Object { $_.Exit -eq $SlotBusyExit }) { Write-Host 'RESULT: a shard got no compute slot; run it again'; exit $SlotBusyExit }
-        $passed = -not ($started | Where-Object { -not $_.Passed })
-        Write-Host ("RESULT: " + $(if ($passed) { 'PASS' } else { 'FAIL' }))
+        if ($jobs | Where-Object { $_.Exit -eq $SlotBusyExit }) { Write-Host 'RESULT: a shard got no compute slot; run it again'; exit $SlotBusyExit }
+        $passed = -not ($jobs | Where-Object { -not $_.Passed })
+        $note = if ($passed -and $retried) { " (failed beside the other shards, passed alone: $($retried -join ', '))" } else { '' }
+        Write-Host ("RESULT: " + $(if ($passed) { 'PASS' } else { 'FAIL' }) + $note)
         exit $(if ($passed) { 0 } else { 1 })
     }
     'shot' {

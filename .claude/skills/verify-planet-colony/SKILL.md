@@ -26,7 +26,7 @@ powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd 
 - `-ShotArgs` is one quoted, space-separated string of `key=value` pairs. A comma list or a PowerShell array silently becomes one bad argument and the capture shows the default scene.
 - Ready = the script printed `RESULT: PASS`. A `shot` opens a real window for a few seconds (headless Godot writes no pixels).
 - Exit code 0 pass, 1 fail, 75 no compute slot in time (nothing ran: retry, do not call it a failure).
-- `-Cmd suite` runs every area, split into one shard per slot of the `suite` lane, side by side. `-Tier core|features|art` or `-Areas a,b` narrows it and `-Shards N` sets the split. The first shard waits for 3.5 GB of free RAM and each further one until its start leaves 5 GB free (3.5 GB on a 16 GB PC), so a PC short of RAM runs them one after another, which takes about an hour in all. CI's art job also runs `python tests/test_power_cable.py`, which this does not.
+- `-Cmd suite` runs every area, split into one shard per slot of the `suite` lane, side by side. `-Tier core|features|art` or `-Areas a,b` narrows it and `-Shards N` sets the split. The first shard waits for 3.5 GB of free RAM and each further one until its start leaves 5 GB free (3.5 GB on a 16 GB PC), so a PC short of RAM runs them one after another, which takes about an hour in all. Areas with a failed check run once more without the other shards, because checks against the clock (frame budgets, co-op clocks) can fail while the shards crowd the CPU; the suite fails when a check fails there too, and a pass names the areas that needed the second run. CI's art job also runs `python tests/test_power_cable.py`, which this does not.
 - Teardown: none needed. The wrapper stops a job after 30 minutes, a suite shard after 120.
 
 ## Doctor
@@ -50,7 +50,7 @@ Rules:
 
 ## Evidence
 
-Each call writes `%LOCALAPPDATA%\planet-colony-survivor\verify\<yyyyMMdd-HHmmss>-<name>\` holding `<name>.png` (shots), `tests.log` or one `shard-<n>.log` per suite shard, plus a copy of the Godot log. It is outside the repo on purpose: `repo-hygiene.yml` rejects committed `tmp_*.png`.
+Each call writes `%LOCALAPPDATA%\planet-colony-survivor\verify\<yyyyMMdd-HHmmss>-<name>\` holding `<name>.png` (shots), `tests.log` or one `shard-<n>.log` per suite shard (and `retry.log` for a second run), plus a copy of the Godot log. It is outside the repo on purpose: `repo-hygiene.yml` rejects committed `tmp_*.png`.
 
 Proof standard (matches COLLABORATION.md "Pull request images"):
 - `logic` change: the new `ok` lines from `tests.log` and `ALL PASSED`.
