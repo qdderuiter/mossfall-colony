@@ -165,8 +165,9 @@ Invoke-ReleaseWorkflow
 $pr = Get-ReleasePullRequest
 if ($pr) {
     Write-Host "Step 2: merging #$($pr.number) '$($pr.title)'"
-    Wait-MainTests
     Merge-ReleasePullRequest $pr
+    # Another PR can merge before the release PR does, and then it is in this release.
+    Wait-MainTests
     Write-Host 'Step 3: tagging and building'
     Invoke-ReleaseWorkflow
 }
