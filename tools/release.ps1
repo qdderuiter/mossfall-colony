@@ -10,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$Repo = 'qdderuiter/planet-colony-survivor'
+$Repo = 'qdderuiter/mossfall-colony'
 $Workflow = 'release.yml'
 $TestWorkflow = 'godot-tests.yml'
 $ReleaseBranch = 'release-please--branches--main'
