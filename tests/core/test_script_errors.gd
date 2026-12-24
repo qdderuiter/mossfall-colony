@@ -12,6 +12,7 @@ func run() -> bool:
 		_test_area_selects_only_that_area()
 		_test_unknown_area_fails_run()
 		_test_area_outside_tier_fails_run()
+		_test_failed_areas_are_named()
 		_test_test_argument_runs_only_that_test()
 		_test_unrunnable_test_fails_run()
 		_test_shared_test_name_runs_every_area()
@@ -95,6 +96,15 @@ func _test_shared_test_name_runs_every_area() -> void:
 	check(both[0] == 0 and both_text.contains(AREA_HEADER + "save") and both_text.contains(AREA_HEADER + "depots")
 		and one[0] == 0 and one_text.contains(AREA_HEADER + "rover") and one_text.contains("Not run: 'rover' in area=four_players"),
 		"test= runs a shared name in every area that can, and says which it skips (exits %d, %d)" % [both[0], one[0]])
+
+
+## verify.ps1 repeats the named areas, so a failure outside an area must leave the line out.
+func _test_failed_areas_are_named() -> void:
+	var inside := _run_selection_child(["area=gear", FAILED_AREA_SELFTEST_ARG])
+	var outside := _run_selection_child([SETTINGS_SELFTEST_ARG])
+	check(inside[0] == 1 and (inside[1] as String).contains(FAILED_AREAS_HEADER + "smoke,gear")
+		and outside[0] == 1 and not (outside[1] as String).contains(FAILED_AREAS_HEADER),
+		"a run names its failed areas, but not when something failed outside them (exits %d, %d)" % [inside[0], outside[0]])
 
 
 ## The child watches a stand-in, so the player's real settings file is never written.

@@ -295,3 +295,46 @@ Run on 2026-12-22 at `37397127`, on the PC of section 3 with other jobs beside i
 | Join time, from pressing join to standing in the colony | |
 | Dropouts | |
 | Anything that differed between the two screens | |
+
+## 9. Four players in a large colony (#842)
+
+The same soak with three joined games, 1000 structures and 30 more settlers, 250 ms of delay each way, 5% loss each way, and one client killed halfway that joins again:
+
+```
+godot --headless --max-fps 60 --path . res://tests/net_soak.tscn -- clients=3 structures=1000 rtt=500 loss=5 drop=1 minutes=30
+```
+
+Add `frames=1800` to time the host's frames with and without the clients. That needs a free processor core for each game, so run it alone.
+
+Run in CI on 2026-12-24 at `503343ef` for 30 game minutes, all on one runner ([run 51522360741](https://github.com/qdderuiter/mossfall-colony/actions/runs/51522360741)):
+
+| Measure | Result | Limit |
+|---|---|---|
+| Round trip on the clients | 606 ms median (500 ms added plus both games' frames) | |
+| Packets dropped to the clients | 5,948 of 117,871 | |
+| Drop and rejoin | one client killed, back after 107 s in its old seat | |
+| Checksums | 181, none differ | all match |
+| Positions once everything stops | within 0.31 px | |
+| Host to each client, a game second with UDP/IP headers | at most 5.15 kB/s | 10 kB/s |
+| `SCRIPT ERROR` | none | none |
+
+### What had to change
+
+- **Building updates were too big.** A full update at 1000 structures is 294 kB, and each client got 15 to 18 kB/s. Updates now go out packed with zstd (12 kB for a full one).
+- **A lost heartbeat looked like a lost host.** A reliable beat waits behind any lost packet. Beats are now unreliable, two a second.
+- **ENet throttled a jittery connection to nothing**, and dropped every unreliable message. It no longer slows down (the streams are a few kB/s).
+- **A loading client stalled its own connection.** It answered nothing for seconds, so the host's round-trip estimate grew to 6.8 s with a variance of 7 s. A reliable message sent then and lost was not sent again for over half a minute, and held up all behind it: that client got no orders, buildings or events, and was sometimes dropped. A loading client now answers ENet between the nodes its load adds (variance peaks at 0.8 s).
+
+### Host frame time
+
+**Over the limit: p95 is 87% above offline, not 10%.** Measured headless on the PC of section 3 with all four games on it, at `503343ef`:
+
+| Host frame work, 1800 frames | p50 | p95 | p99 |
+|---|---|---|---|
+| Offline, before the clients join | 9.49 ms | 12.35 ms | 13.83 ms |
+| With 3 clients | 13.72 ms | 21.27 ms | 29.49 ms |
+| Offline, after they leave | 7.32 ms | 10.36 ms | 11.87 ms |
+
+- About half of the extra p95 is the three other games competing for the processor: with three unconnected games beside it, offline p95 went from 11 ms to 16 ms.
+- The streams and the network poll take about 1 ms of a frame on average. The building comparison runs every 30th frame and took up to 17.5 ms; spreading it over frames is the next thing to try.
+- Not measured: a host with its clients on other PCs, and a host that draws.

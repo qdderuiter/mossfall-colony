@@ -20,6 +20,7 @@ const TICK_W := 22.0
 const MEDAL_COLS := 11  # three rows of pins
 const MEDAL_PIN_SIZE := 24.0
 const MEDAL_GAP := UiSpace.S
+const TABS: Array[String] = ["goals", "letters", "vents", "fish"]
 const COL_DONE := Color(0.55, 0.95, 0.70)
 const COL_MEDAL_LOCKED := Color(0.32, 0.36, 0.48, 0.55)
 const COL_MEDAL_HIDDEN := Color(0.18, 0.21, 0.30, 0.65)
@@ -33,7 +34,7 @@ var _scroll_box := VBoxContainer.new()
 var _footer_box := VBoxContainer.new()
 var claim_buttons := {}  # task index -> its Claim button, while the board is shown
 var letter_buttons := {}  # letter index -> its Read button, while the letters tab is shown
-var journal_tab := "goals"  # "goals" or "letters"
+var journal_tab := "goals"  # one of TABS
 var medal_pins: Array[Control] = []  # one pin control per medal on the shelf
 var _dirty := true
 var _shown_board := ""  # "open:picked task:tab" the rows were built for
@@ -64,11 +65,13 @@ func set_tracker(t: GoalTracker) -> void:
 	t.changed.connect(func() -> void: _dirty = true)
 	t.world.daily.changed.connect(func() -> void: _dirty = true)
 	t.world.letters.changed.connect(func() -> void: _dirty = true)
+	t.world.vents.changed.connect(func() -> void: _dirty = true)
 	t.world.trade.changed.connect(func() -> void: _dirty = true)
+	t.world.fish_discovered.connect(func(_item: String) -> void: _dirty = true)
 
 
 func set_journal_tab(tab: String) -> void:
-	if tab != "goals" and tab != "letters":
+	if not tab in TABS:
 		return
 	if journal_tab != tab:
 		journal_tab = tab
@@ -131,6 +134,12 @@ func _rebuild() -> void:
 	if journal_tab == "letters":
 		_rebuild_letters()
 		return
+	if journal_tab == "vents":
+		_rebuild_vents()
+		return
+	if journal_tab == "fish":
+		_rebuild_fish()
+		return
 	_add_trade_offers()
 	var open := tracker.current_chapter()
 	for chapter in range(1, Goals.chapter_count() + 1):
@@ -182,7 +191,42 @@ func _tab_row() -> Control:
 	letters_btn.disabled = journal_tab == "letters"
 	letters_btn.pressed.connect(func() -> void: set_journal_tab("letters"))
 	row.add_child(letters_btn)
+	var vents_btn := Button.new()
+	vents_btn.text = "Vents"
+	vents_btn.focus_mode = Control.FOCUS_NONE
+	vents_btn.disabled = journal_tab == "vents"
+	vents_btn.pressed.connect(func() -> void: set_journal_tab("vents"))
+	row.add_child(vents_btn)
+	var fish_btn := Button.new()
+	fish_btn.text = "Fish"
+	fish_btn.focus_mode = Control.FOCUS_NONE
+	fish_btn.disabled = journal_tab == "fish"
+	fish_btn.pressed.connect(func() -> void: set_journal_tab("fish"))
+	row.add_child(fish_btn)
 	return row
+
+
+func _rebuild_vents() -> void:
+	var lines := VentJournal.lines(tracker.world)
+	if lines.is_empty():
+		_scroll_box.add_child(_wrapped(VentJournal.EMPTY_TEXT, HINT_SIZE, MenuTheme.DIM))
+	for line in lines:
+		_scroll_box.add_child(_wrapped(line, GOAL_SIZE - 1, MenuTheme.TEXT))
+	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
+
+
+## Every species: where and when it bites once you have caught one, else only that it is out there.
+func _rebuild_fish() -> void:
+	for id: String in Items.FISH:
+		var caught := tracker.world.caught_fish.has(id)
+		_scroll_box.add_child(_wrapped(Items.item_name(id) if caught else "???", GOAL_SIZE, MenuTheme.TEXT if caught else MenuTheme.DIM))
+		_scroll_box.add_child(_wrapped(fish_note(id) if caught else "Not caught yet", HINT_SIZE, MenuTheme.TEAL if caught else MenuTheme.DIM))
+	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
+
+
+static func fish_note(id: String) -> String:
+	var water := "Lakes" if Items.FISH[id].region == WorldGen.Region.LAKE else "Ocean"
+	return "%s  ·  bites %s" % [water, Fishing.window_text(id)]
 
 
 func _rebuild_letters() -> void:

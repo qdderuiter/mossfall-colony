@@ -207,7 +207,8 @@ func _records(main: Node) -> Dictionary:
 	_put(out, IDENTITY, ONLY, world.colony_identity())
 	_put(out, TRADE, ONLY, world.trade.to_save())
 	_put(out, KNOWLEDGE, ONLY, {"seen_items": world.seen_items.keys(), "caught_fish": world.caught_fish.keys(),
-		"prospected": world.prospected.duplicate(), "drilled": world.drilled.duplicate()})
+		"prospected": world.prospected.duplicate(), "drilled": world.drilled.duplicate(),
+		"first_built": world.first_built.duplicate()})
 	return out
 
 
@@ -311,3 +312,4 @@ func _apply_knowledge(world: World, fields: Dictionary) -> void:
 		world.caught_fish[item] = true
 	world.prospected = (fields.get("prospected", {}) as Dictionary).duplicate()
 	world.drilled = (fields.get("drilled", {}) as Dictionary).duplicate()
+	world.first_built = (fields.get("first_built", {}) as Dictionary).duplicate()

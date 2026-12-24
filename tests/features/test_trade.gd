@@ -89,8 +89,8 @@ func _test_visits_and_offers() -> void:
 		counts[trade.offers().size()] = true
 	var other := Trade.new()
 	other.setup(world)
-	check(first == again and other.offers() == trade.offers() and counts.keys().all(func(n: int) -> bool: return n == 3 or n == 4),
-		"each visit has 3 or 4 offers, the same for a day and seed (%s)" % [counts.keys()])
+	check(first == again and other.offers() == trade.offers() and counts.keys().all(func(n: int) -> bool: return n == 4 or n == 5),
+		"each visit has 3 or 4 offers and one from the ship only, the same for a day and seed (%s)" % [counts.keys()])
 	await _end(main)
 
 

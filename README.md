@@ -10,7 +10,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 2. Click **Import**, pick `project.godot` in this folder, then **Import & Edit**.
 3. Press **F5** (or the play button) to run. The game opens on the main menu: pick **Single player**, choose a colonist, then **Launch**.
 
-Each colonist has two perks that apply to the player who picked them: **Nova** mines rock and ore 20% faster and scans 10 cells further; **Kael** speeds up a machine by 25% while standing beside it and builds 11 cells away; **Mira** gets 1 extra from wild plants and hand-harvested garden beds and always gets a sapling from a felled tree; **Juno** walks 10% faster and drives the rover 25% faster. **Dossier** on the colonist screen (I, or gamepad Y) shows everything about each one.
+Each colonist has two perks that apply to the player who picked them: **Nova** mines rock and ore 20% faster and scans 10 cells further; **Kael** speeds up a machine by 25% while standing beside it and builds 11 cells away; **Mira** gets 1 extra from wild plants and hand-harvested garden beds and always gets a sapling from a felled tree; **Juno** walks 10% faster and drives the rover 25% faster.
 
 ## Online co-op
 
@@ -36,12 +36,14 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Quick-stack matching item types from your bag into crates and silos within 3 cells | T | Numpad 2 |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days; also gives a garden seed): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
 | Sit on a bench, or on a bonfire (with no festival active): camera eases in, nearby settlers get +1 social mood once per hour; at dusk (17:00-21:00) time runs at 4x automatically | Space or E, or gamepad A (E or gamepad RB toggles 4x while seated; move, Esc or Space to stand) | Enter, or gamepad A (Page Down or gamepad RB toggles 4x while seated; move, Backspace or Enter to stand) |
-| Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, tap use for a short cast, or hold the long-cast key to charge the power bar and release (further out means rarer fish); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | Tap Space or E; long cast: hold Y, or gamepad d-pad right | Tap Enter; long cast: Numpad 3, or gamepad d-pad right |
+| Fishing: smelt a rod (3 wood + 1 iron plate), face water at the shore, tap use for a short cast, or hold the long-cast key to charge the power bar and release (further out means rarer fish; some only bite at dawn, at night or in the rain, see the Fish tab of the colony log); reel in with the same key or use within 1 s of the bite, or it escapes (walking away stops) | Tap Space or E; long cast: hold Y, or gamepad d-pad right | Tap Enter; long cast: Numpad 3, or gamepad d-pad right |
 | Sleep until 06:00: face a habitat with a free bed between 20:00 and 04:00 (stocking biomass comes first). The screen dims and time runs at 8x while the colony keeps working; a storm warning, moving or cancelling gets you up, and a morning summary closes with any key | Space, or gamepad A (move or Esc to get up) | Enter, or gamepad A (move or Backspace to get up) |
 | Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | Tab, or gamepad right trigger | Numpad 1, or gamepad right trigger |
 | Name a sign post, crate, silo or beacon you face (up to 24 characters; Enter saves, Esc leaves it) | Space on a sign post, Shift+Space on the others; gamepad A on a sign post, left trigger on any of them, then D-pad or left stick over the on-screen keys, A types, B leaves | Enter on a sign post, Shift+Enter on the others; gamepad as for player 1 |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB | Enter, Page Up / gamepad A, LB |
 | Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue | same, with the second player's keys |
+| Tap a machine that shows a gold sparkle: double speed for 30 seconds. Ignoring it costs nothing | Space | Enter |
+| Overdrive on the machine you face: 1.5x speed for 2.5x power. It turns itself off when the grid runs short | Shift+Q | Shift+Page Up |
 | Rebind keys: Settings > Controls, click a key, press the new one. A key already in use warns and offers to swap; Reset keys restores all defaults. Both players' keyboard keys can change; gamepad buttons are fixed. Keys in this table are the defaults; in-game hints name your bound keys | mouse | mouse |
 | Build menu on/off (does not pause the game) | B, or gamepad Y | Numpad 0, or gamepad Y |
 | Paint buildings: pick one of 12 colour swatches (or Reset) at the bottom of the build dock, click or Space a building (Shift to paint all of that type, U or Ctrl+Z to undo, Esc or right-click to cancel). No cost | Mouse / Space / Shift | same |
@@ -118,7 +120,7 @@ Names follow an Xbox pad. Buttons are fixed. Each player uses their own pad; the
 | --- | --- |
 | `scenes/menu/` | Main menu (start screen) and character select |
 | `scenes/main.tscn` | The game scene |
-| `scripts/audio/`, `assets/audio/` | 5-layer adaptive ambience (`ambience.gd`, with rain droplets), generative day-phase pad & pluck music (`music.gd`), footsteps and rising pickup chime (`pickup_chime.gd`) across Master/Music/Ambience/SFX buses; CC0 WAVs synthesised by `tools/audio/make_sounds.py` (`docs/audio-credits.md`) |
+| `scripts/audio/`, `assets/audio/` | 5-layer adaptive ambience (`ambience.gd`, with rain droplets), recorded music for menus, day, night and storms (`music.gd`, `menu_music.gd`), footsteps and rising pickup chime (`pickup_chime.gd`) across Master/Music/Ambience/SFX buses; CC0 recordings, and WAVs synthesised by `tools/audio/make_sounds.py` (`docs/audio-credits.md`) |
 | `scripts/core/` | Building definitions, unlocks and costs in `buildings.gd`. Stack transfers in `inventory.gd`. Save slots in `save_system.gd`. |
 | `scripts/world/` | `world_gen.gd` generates maps. `world.gd` handles collision, placement, snapshots and spawning from building script paths. `logistics.gd` assigns drone jobs. |
 | 3D view | `space.gd` maps logic pixels to metres. `terrain_view.gd` draws terrain. `prop_view.gd` draws deposits, palms and trees, `drone_view.gd` the drones, `building_view.gd` the buildings, `stopgap_views.gd` the colonists, `juice.gd` batches mining chunks, 3D pickups and floating pickup numbers, and `build_ghost.gd` draws placement previews. |
@@ -154,7 +156,7 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 - **Luminant Harts:** 2 to 4 two-headed deer live alone in the jungle, far from the crash site. They graze by day and rest at night. Walk up slowly and one turns curious; run at it (within 4 cells) and it gallops off, then walks home. Use it while calm to greet it; if you carry biomass you offer 1, once a day. After 3 offerings it no longer runs from your colony. Trust is saved.
 - **Bulletin board:** the wooden board beside the crash pod posts 3 tasks every morning (easy, medium, stretch), picked from what the colony can do already. Progress counts from the moment a task is posted. Claim rewards at the board; an unclaimed task stays for 2 days (its own day and the next). Claiming on 3 days in a row adds a bonus crystal (again on day 6, 9 and so on). Missing a day only resets the streak.
 - **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
-- **Trade pad:** once the signal is sent, a 4x4 pad (Base group; 4 frames, 6 hull panels, 4 circuits; only one) brings a trade ship every second day from 08:00 to 20:00 with 3 or 4 offers. Use the pad, move with up and down, accept with use. One offer fits faster drones for good.
+- **Trade pad:** once the signal is sent, a 4x4 pad (Base group; 4 frames, 6 hull panels, 4 circuits; only one) brings a trade ship every second day from 08:00 to 20:00 with 3 or 4 offers and one thing found nowhere else: a prism crystal (amber and azure in one), an orbital chart (click it in your bag to put the nearest unopened site on the map) or a recall flare (click it to return to the crash pod). Use the pad, move with up and down, accept with use. One offer fits faster drones for good.
 - **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
 
 The colonist, ores and trees are rendered in Blender; terrain and buildings are still placeholder, painted in code.
@@ -168,7 +170,7 @@ into glTF models under `assets/models/`, headless, with no Blender install:
 
 ```
 python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
-/tmp/venv/bin/python tools/blender/export_glb.py --asset meadow          # five ground-cover models
+/tmp/venv/bin/python tools/blender/export_glb.py --asset meadow          # ground cover, stones and the shoreline kit
 /tmp/venv/bin/python tools/blender/export_glb.py --asset pods            # three intro states and the matching gameplay pod
 /tmp/venv/bin/python tools/blender/export_glb.py --asset copper          # one asset
 /tmp/venv/bin/python tools/blender/export_glb.py --asset deposits        # or trees, buildings, colonist, all
@@ -226,6 +228,12 @@ never poor. The name tag, zone tag and building card show it. Saves from before 
 About 1 in 20 rocks and ores is a **sparkling vein**, also fixed by the world seed: every hit by hand drops 2
 items instead of 1. A drill on it gets no bonus.
 
+3 to 8 **geothermal vents** steam on the highlands, far from the crash pod, also fixed by the world seed. A
+**geothermal tap** (Power tab) stands only on a vent and makes 4 power day and night in any weather. A **hot
+spring** (Power tab) goes within 4 cells of a vent: settlers within 3 cells of it get a +2 mood thought, and you
+can sit in it. A vent you walk close to gets a pin on the maps and a line on the Colony log's Vents tab. Saves
+from before vents existed have none on their map; start a new colony to get them.
+
 **Points of interest:** 6 to 10 sites lie at least 40 cells from the crash pod: wrecked pods, old survey stations,
 ruin rings and glowing grottos, fixed by the world seed. Come within 12 cells and the site appears on the minimap and
 world map (violet square, grey once searched). Face it and press use once for a rare reward and a story fragment:
@@ -282,9 +290,9 @@ The version lives in the `VERSION` file and shows small on the main menu and the
 | `0.1.0` | The playable MVP (end to end) |
 | `1.0.0` | Old saves are guaranteed to load. Until then a breaking save change bumps `SaveSystem.FORMAT` |
 
-Cut a playtest build (owner only, after the owner says it is ready): run `powershell -NoProfile -File tools/release.ps1`. It waits for open PRs (drafts and the changelog PR aside; `-NoWait` skips this) and does the steps below.
+Cut a playtest build (owner only, after the owner says it is ready): double-click `release.cmd` in the repo root, or run `powershell -NoProfile -File tools/release.ps1`. It waits for open PRs (drafts and the changelog PR aside; `-NoWait` skips this) and for the tests on `main` to pass, then does the steps below.
 
-1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next `0.0.x` and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
+1. Dispatch #1: run `release.yml` (**Release (manual playtest build)** in Actions, Run workflow). release-please opens or updates a release PR that bumps `VERSION` and `.release-please-manifest.json` to the next version (a feat raises the minor number, a fix the patch number) and lists the feat/fix/perf commits in `RELEASE_NOTES.md`.
 2. Merge that PR. Dispatch #2: run the workflow again. It tags `vX.Y.Z`, creates the GitHub Release, exports the Windows Desktop and macOS presets with Godot 4.8 and attaches `mossfall-colony-vX.Y.Z-windows.zip` plus `-macos-apple-silicon.zip` and `-macos-intel.zip`. The Mac app is not signed by Apple: on first start, allow it under System Settings, Privacy & Security.
 
 `CHANGELOG.md` is written only by `changelog.yml`; release-please never touches it.

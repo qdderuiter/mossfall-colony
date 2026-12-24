@@ -5,6 +5,10 @@ extends "res://tests/test_base.gd"
 ## window, one point near its middle, and one that wraps to 255 when a step is not rounded to 32 bits.
 const GROUND_HASHES := {Vector2i(-1408, -256): 129, Vector2i(639, 1791): 215, Vector2i(1, 0): 176, Vector2i(18, -25): 0}
 const YARD_FRAMES := 3000  # most frames the background soil may take; headless frames are short
+const MIN_DENSE_SAMPLES := 50  # sampled open cells that must carry dense cover
+## Clearings are about 1.5% of the sampled open cells: 52 on seed 42 before the big lake (#951) took an eighth of the
+## open land, 44 since. The floor only has to show that they are not a stray cell or two.
+const MIN_CLEARING_SAMPLES := 20
 
 
 func run() -> bool:
@@ -18,6 +22,8 @@ func run() -> bool:
 	await _test_edge_cover()
 	await _test_meadow_and_yard_bounds()
 	await _test_highlands_scatter()
+	await _test_shore_scatter()
+	await _test_plants_off_vents()
 	return true
 
 
@@ -192,7 +198,7 @@ func _test_meadow_scatter() -> void:
 				var d := scatter.density_at(c)
 				dense += 1 if d > 0.6 else 0
 				clear += 1 if d <= 0.0 else 0
-	check(dense > 50 and clear > 50, "dense patches (%d) and open clearings (%d) both exist" % [dense, clear])
+	check(dense > MIN_DENSE_SAMPLES and clear > MIN_CLEARING_SAMPLES, "dense patches (%d) and open clearings (%d) both exist" % [dense, clear])
 	var planted := scatter.planted_cells()
 	var bad := 0
 	for c: Vector2i in planted:
@@ -616,3 +622,139 @@ func _test_highlands_scatter() -> void:
 		check(scatter.highland_hash() == h0, "removing the building restores highland scatter exactly")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## #337: reeds, cattails and lily pads along the coast, without touching what can be walked on.
+func _test_shore_scatter() -> void:
+	print("Shore scatter (#337)")
+	for id in ShoreScatter.KIT_IDS:
+		var model := ModelLoader.instance(MeadowScatter.KIT_DIR + id + ".glb")
+		var meshes := ModelLoader.mesh_instances(model)
+		check(meshes.size() == 1 and meshes[0].mesh.get_surface_count() == 1
+			and absf(meshes[0].mesh.get_aabb().position.y) < 0.001, id + " loads as one surface standing on the ground")
+		model.free()
+	var main := await _fresh_run()
+	await get_tree().physics_frame
+	var world: World = main.world
+	var scatter: ShoreScatter = main.shore_scatter
+	var shore: Array[Vector2i] = []
+	var coast: Array[Vector2i] = []  # the shore and the water cells beside it
+	for y in world.gen.grid:
+		for x in world.gen.grid:
+			var cell := Vector2i(x, y)
+			if world.gen.region_at(cell) == WorldGen.Region.SHORE:
+				shore.append(cell)
+				coast.append(cell)
+				for side in ShoreScatter.SIDES:
+					if world.gen.is_water(cell + side):
+						coast.append(cell + side)
+	var items := scatter.items()
+	var clumped := {}  # shore cell -> true
+	var floating := 0
+	var misplaced := 0
+	var blocked := 0
+	for item: Dictionary in items:
+		var origin: Vector3 = item.xform.origin
+		var ground := world.terrain_view.height_at_px(Space.to_2d(origin))
+		var on_water: bool = item.id == ShoreScatter.PADS
+		floating += 1 if origin.y > ground + (ShoreScatter.PAD_LIFT_M if on_water else 0.0) + 0.001 else 0
+		misplaced += 1 if world.gen.is_water(item.cell) != on_water else 0
+		if not on_water:
+			clumped[item.cell] = true
+			blocked += 1 if _is_solid(world, item.cell) or not world.gen.is_walkable(item.cell) else 0
+	check(not shore.is_empty() and clumped.size() >= shore.size() * 0.6,
+		"reeds or cattails stand on %d of %d shore cells (%.0f%%, at least 60%%)" % [clumped.size(), shore.size(), 100.0 * clumped.size() / shore.size()])
+	check(floating == 0 and misplaced == 0, "none of %d plants floats (%d) and only lily pads are on water (%d misplaced)" % [items.size(), floating, misplaced])
+	var with_plants := coast.map(func(c: Vector2i) -> bool: return _is_solid(world, c))
+	scatter.free()
+	await get_tree().physics_frame
+	var without_plants := coast.map(func(c: Vector2i) -> bool: return _is_solid(world, c))
+	scatter = ShoreScatter.new()
+	main.add_child(scatter)
+	scatter.setup(world, world.terrain_view)
+	main.shore_scatter = scatter
+	await get_tree().physics_frame
+	var replanted := coast.map(func(c: Vector2i) -> bool: return _is_solid(world, c))
+	check(blocked == 0 and with_plants == without_plants and replanted == without_plants and true in replanted and false in replanted
+		and scatter.find_children("*", "CollisionObject3D", true, false).is_empty(),
+		"walkable collision on %d coast cells is the same with and without the scatter, and no clump blocks its cell (%d)" % [coast.size(), blocked])
+	check(hash(scatter.items()) == hash(items), "a fresh scatter of the same seed places the same plants")
+	var spot := Vector2i(-1, -1)
+	for c: Vector2i in clumped:
+		if world.placement_error("crate", c) == "":
+			spot = c
+			break
+	var crate := world.place_building("crate", spot)
+	var near := scatter.items().filter(func(item: Dictionary) -> bool:
+		return maxi(absi(item.cell.x - spot.x), absi(item.cell.y - spot.y)) <= ShoreScatter.BUILDING_GAP).size()
+	world.remove_building(spot)
+	check(crate != null and near == 0 and hash(scatter.items()) == hash(items),
+		"a building on the shore clears the plants beside it (%d left) and removing it brings them back" % near)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #955: no plant grows on or beside a vent, and a map without vents keeps every plant.
+func _test_plants_off_vents() -> void:
+	print("Plants keep off vents (#955)")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var shore: ShoreScatter = main.shore_scatter
+	var meadow: MeadowScatter = main.meadow
+	world.vents.from_save(null)  # what loading a save from before vents does
+	var bare_shore := shore.items()
+	var bare_meadow := meadow.planted_cells()
+	var bare_highland := meadow.highland_items()
+	# one vent on each kind of ground, on a cell that holds a plant without it
+	var shore_vent := _vent_spot(world, bare_shore.map(func(item: Dictionary) -> Vector2i: return item.cell))
+	var meadow_vent := _vent_spot(world, bare_meadow.keys())
+	var highland_vent := _vent_spot(world, bare_highland.map(func(item: Dictionary) -> Vector2i: return item.cell))
+	check(shore_vent.x >= 0 and meadow_vent.x >= 0 and highland_vent.x >= 0, "found planted ground for a vent on the shore, the meadow and the highlands")
+	var beside: Array[Vector2i] = []  # the vent cells and the ring around them
+	for spot: Vector2i in [shore_vent, meadow_vent, highland_vent]:
+		for y in range(-MeadowScatter.BUILDING_GAP, Vents.SIZE_CELLS + MeadowScatter.BUILDING_GAP):
+			for x in range(-MeadowScatter.BUILDING_GAP, Vents.SIZE_CELLS + MeadowScatter.BUILDING_GAP):
+				beside.append(spot + Vector2i(x, y))
+	var bare_edge_open := beside.filter(meadow.edge_cell_open).size()
+	var bare_palm_open := beside.filter(meadow.palm_cell_open).size()
+	world.vents.spots = {shore_vent: true, meadow_vent: true, highland_vent: true}
+	world.vents.from_save({})
+	var off_shore := func(item: Dictionary) -> bool: return not world.vents.near([item.cell] as Array[Vector2i], ShoreScatter.BUILDING_GAP)
+	var off_highland := func(item: Dictionary) -> bool: return not world.vents.near([item.cell] as Array[Vector2i], MeadowScatter.BUILDING_GAP)
+	var off_meadow := func(cell: Vector2i) -> bool: return not world.vents.near([cell] as Array[Vector2i], MeadowScatter.BLOCK_MARGIN)
+	check(shore.items().all(off_shore) and hash(shore.items()) == hash(bare_shore.filter(off_shore)) and shore.items().size() < bare_shore.size(),
+		"shore plants keep off a vent (%d -> %d) and the others stay put" % [bare_shore.size(), shore.items().size()])
+	var kept := meadow.planted_cells()
+	check(kept.keys().all(off_meadow) and kept.size() == bare_meadow.keys().filter(off_meadow).size() and kept.size() < bare_meadow.size()
+		and kept.keys().all(func(cell: Vector2i) -> bool: return bare_meadow.has(cell)),
+		"meadow plants keep off a vent (%d -> %d cells) and the others stay put" % [bare_meadow.size(), kept.size()])
+	var highland := meadow.highland_items()
+	check(hash(highland) == hash(bare_highland.filter(off_highland)) and highland.size() < bare_highland.size(),
+		"highland plants keep off a vent (%d -> %d) and the others stay put" % [bare_highland.size(), highland.size()])
+	var edge := meadow.edge_items("stone") + meadow.edge_items("blossom")
+	check(edge.all(off_highland) and bare_edge_open > 0 and bare_palm_open > 0
+		and not beside.any(meadow.edge_cell_open) and not beside.any(meadow.palm_cell_open),
+		"edge cover and palms keep off a vent (%d and %d cells were open to them)" % [bare_edge_open, bare_palm_open])
+	var threaded := hash([meadow._data, meadow._edge_data])
+	meadow.rebuild_all()
+	check(hash([meadow._data, meadow._edge_data]) == threaded, "a full rebuild keeps the same plants off the vents")
+	world.vents.from_save(null)
+	check(hash(shore.items()) == hash(bare_shore) and meadow.planted_cells().size() == bare_meadow.size()
+		and hash(meadow.highland_items()) == hash(bare_highland), "loading a save from before vents brings every plant back")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The first of the planted `cells` where a vent fits on open ground, or (-1, -1).
+func _vent_spot(world: World, cells: Array) -> Vector2i:
+	for cell: Vector2i in cells:
+		if Vents.cells_of(cell).all(func(c: Vector2i) -> bool: return world.gen.is_walkable(c) and world.building_at(c) == null):
+			return cell
+	return Vector2i(-1, -1)
+
+
+## True if a physics body covers the middle of `cell`.
+func _is_solid(world: World, cell: Vector2i) -> bool:
+	var query := PhysicsPointQueryParameters2D.new()
+	query.position = world.center_of(cell)
+	return not world.terrain.get_world_2d().direct_space_state.intersect_point(query, 1).is_empty()

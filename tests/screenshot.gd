@@ -18,6 +18,7 @@ extends Node
 ## so the cursor follows the player to the faced cell.
 ## cables=<laid|ghost|bad> builds two linked poles with machines, a powered cable run and one without a source, on open
 ## ground; ghost holds a cable from a smelter to a crate, bad ends it on open ground. Without the building only the poles stand.
+## cables=line is three poles in a slanting line with a smelter at one end.
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
 ## cast=0 (with fish=1) leaves the line in: the player only stands at the shore with the rod.
@@ -34,8 +35,11 @@ extends Node
 ## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
 ## the player at its left wall so the upgrade hint shows.
+## vent=open|built stands the player below the geothermal vent nearest the crash pod and marks every vent seen (for the
+## map pins; log=1 opens the journal on its Vents tab); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
-## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages.
+## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages. garden=all lays out nine on open ground
+## instead (a row per crop, a column per stage) and stands the player between them.
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
 ## rover=1 (with demo=1) parks a rover by the player; rover=drive puts the player in it. A revision without the rover ignores it.
 ## roads=1 (with demo=1) lays roads through the demo base: a long run, a crossing, a tee, corners, ends and a 2x2 patch.
@@ -84,6 +88,8 @@ extends Node
 ## the build ghost right before the capture; everything else is identical to the HUD-on shot.
 ## perf=1 also writes <out>.json beside the PNG: Performance/RenderingServer monitors (draw calls, primitives, memory),
 ## the average frame time over the last frames (lavapipe is software: only compare runs on the same machine) and scene counts.
+## rare=<type|1> stands the player beside the rare vein of that type (1: any) nearest the pod; rare=all also makes every
+## rock and ore a rare vein, the worst case for the glimmer's frame cost. No input is pressed.
 ## zooms=1.25,2.0 captures each zoom in one launch (out=a.png -> a_z1.25.png, a_z2.0.png); clean=both saves the
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
@@ -119,6 +125,9 @@ const RESTOCK_STOCK := 40  # units of every input in the restock= silo
 const TURBINE_OFFSET := Vector2i(-5, -1)  # cells from the demo drill: left of the player, clear of the base
 const GARDEN_OFFSET := Vector2i(-6, -1)  # cells from the demo drill: left of the player
 const GARDEN_GROWTH: Array[float] = [0.1, 0.6, 1.0]  # share of the growth days per demo plot
+const GARDEN_GRID_STEP := 3  # cells between garden=all plots, so each keeps a walkway
+const GARDEN_GRID_STAND := Vector2i(2, 5)  # the walkway cell, from the first plot, where the player stands
+const GARDEN_GRID_SEARCH := 30  # cells round the demo drill searched for open ground
 ## labels=1: [building, written name, cells from the demo drill]
 const LABEL_DEMO: Array[Array] = [["sign_post", "Home sweet home", Vector2i(-3, 1)], ["crate", "Spare rock", Vector2i(-4, 3)],
 	["silo", "Ore overflow", Vector2i(-7, 2)], ["beacon", "Frost camp", Vector2i(-5, 0)], ["beacon", "North mine", Vector2i(1, -2)]]
@@ -146,6 +155,7 @@ const UNLINKED_MODEL := "res://assets/models/buildings/power_unlinked.glb"
 const UNLINKED_MARKER_AT := Vector3(0.75, 1.75, -0.27)
 const UNLINKED_REACH := 12  # cells round the crash site searched for a spot with no power
 const BEHIND_GAP := 0.4  # cells north of a building's top edge where behind=1 puts the player
+const VENT_STAND := Vector2i(1, 4)  # vent=: cells from the vent anchor to the player
 const PICK_RADIUS := 12.0  # cells around the player that picked=1 strips
 const HOME_ROW := Vector2i(-5, 6)  # open meadow south of the seed-42 colony
 const HOME_SPACING := 3  # cells, wide enough for the Lodge
@@ -236,6 +246,8 @@ func _ready() -> void:
 	if args.has("at"):  # at=x,y: stand on this cell, e.g. beside a wild plant
 		var xy: PackedStringArray = args.at.split(",")
 		main.get_node("Logic/Objects/Player1").global_position = main.world.center_of(Vector2i(int(xy[0]), int(xy[1])))
+	if args.has("rare"):
+		stand_by_rare_vein(main, str(args.rare))
 	if args.get("picked", "0") == "1":
 		_pick_nearby(main)
 	if args.get("vein", "0") == "1":  # vein=1: a vein extractor in the nearest iron vein
@@ -274,10 +286,12 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("split") or args.has("restock") or args.has("remove"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
+	if args.has("vent"):
+		_demo_vent(main, str(args.vent))
 	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
 		main.world.terrain_view.zone_overlay_user = true
 	if args.get("drones", "0") == "1":  # drones=1: two overlapping drone hubs, a crate in range and one outside
@@ -1232,6 +1246,8 @@ func _demo_base(main: Node) -> void:
 		_demo_roads(world, iron)
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(iron + Vector2i(-2, 2))
+	if args.get("garden", "0") == "all":
+		p.global_position = world.center_of(_demo_garden_grid(world, iron) + GARDEN_GRID_STAND)
 	if args.has("trade"):
 		p.global_position = world.center_of(_demo_trade(world, iron))
 	if args.has("depots"):
@@ -1313,6 +1329,27 @@ func _demo_garden(world: World, near: Vector2i) -> void:
 			continue
 		var plot := world.place_building("garden_plot", spot)
 		plot.from_save({"crop": crops[i], "growth": GARDEN_GROWTH[i] * float(Crops.CROPS[crops[i]].days)})
+
+
+## Nine garden plots on the open ground nearest `near`: a row per crop, a column per stage. Returns the first plot's cell.
+func _demo_garden_grid(world: World, near: Vector2i) -> Vector2i:
+	var crops: Array = Crops.CROPS.keys()
+	var offsets: Array[Vector2i] = []
+	for i in crops.size() * GARDEN_GROWTH.size():
+		offsets.append(Vector2i(i % GARDEN_GROWTH.size(), i / GARDEN_GROWTH.size()) * GARDEN_GRID_STEP)
+	for r in GARDEN_GRID_SEARCH:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var first := near + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) < r or not offsets.all(func(o: Vector2i) -> bool: return world.placement_error("garden_plot", first + o) == ""):
+					continue
+				for i in offsets.size():
+					var crop: String = crops[i / GARDEN_GROWTH.size()]
+					var days: float = Crops.CROPS[crop].days
+					world.place_building("garden_plot", first + offsets[i]).from_save({"crop": crop, "growth": GARDEN_GROWTH[i % GARDEN_GROWTH.size()] * days})
+				return first
+	push_warning("screenshot: no room for nine garden plots")
+	return near
 
 
 ## A wind turbine on the free spot nearest `near`.
@@ -1591,6 +1628,14 @@ func _show_cables(main: Node, mode: String) -> void:
 		world.note_item(item)
 	var west := _open_reach_strip(world)
 	var at := func(x: int, y: int) -> Vector2i: return west + Vector2i(x, y)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	if mode == "line":
+		for cell: Vector2i in [at.call(0, -1), at.call(4, 0), at.call(8, 1)]:
+			world.place_building("power_pole", cell)
+		world.place_building("smelter", at.call(8, 3))
+		p.global_position = world.center_of(at.call(4, 2))
+		GameClock.set_speed_index(int(args.get("speed", "0")))
+		return
 	var pole: Vector2i = at.call(5, -1)
 	world.place_building("power_pole", at.call(0, -1))
 	world.place_building("power_pole", pole)
@@ -1599,7 +1644,6 @@ func _show_cables(main: Node, mode: String) -> void:
 	world.place_building("smelter", at.call(9, 1))
 	world.place_building("smelter", at.call(1, 4))
 	world.place_building("crate", at.call(6, 4))
-	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.global_position = world.center_of(at.call(4, 2))
 	p.inventory = Inventory.new(8)
 	p.inventory.add("wood", 6)
@@ -1701,6 +1745,32 @@ func _demo_hand_off(main: Node) -> void:
 	p.start_placing("smelter")
 
 
+func _demo_vent(main: Node, mode: String) -> void:
+	var world: World = main.world
+	var anchors := world.vents.spots.keys()
+	anchors.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return Vector2(a - world.gen.spawn_cell).length() < Vector2(b - world.gen.spawn_cell).length())
+	var vent: Vector2i = anchors[0]
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	player.global_position = world.center_of(vent + VENT_STAND)
+	player.facing = Vector2.UP
+	for anchor: Vector2i in anchors:
+		world.vents.see([anchor])
+	if args.get("log", "0") == "1":
+		main.hud.colony_log.set_journal_tab("vents")
+	print("vent ", vent, " at=%d,%d" % [player.world.cell_of(player.global_position).x, player.world.cell_of(player.global_position).y])
+	if mode != "built":
+		return
+	world.seen_items["frame"] = true
+	world.seen_items["glass"] = true
+	world.place_building("geothermal_tap", vent)
+	for offset: Vector2i in [Vector2i(-4, 0), Vector2i(3, 0), Vector2i(-4, 2), Vector2i(3, 2), Vector2i(0, -4), Vector2i(-4, -2), Vector2i(3, -2)]:
+		if world.placement_error("hot_spring", vent + offset) == "":
+			world.place_building("hot_spring", vent + offset)
+			return
+	print("no room for a hot spring by the vent")
+
+
 ## Places a shore pump on the land cell beside the nearest water and stands the player next to it.
 func _demo_pump(main: Node) -> void:
 	var world: World = main.world
@@ -1789,6 +1859,30 @@ func _stand_by_deposit(main: Node, side: String) -> void:
 	if not args.has("at"):  # at= has already put the player beside a chosen deposit
 		p.global_position = world.center_of(best - d)
 	p.facing = Vector2(d)
+
+
+## Stands player 1 just left of the rare vein of `want` ("1" or "all": any type) nearest the pod. "all" first makes
+## every rock and ore rare.
+static func stand_by_rare_vein(main: Node, want: String) -> void:
+	var world: World = main.world
+	if want == "all":
+		for c: Vector2i in world.gen.deposits:
+			if not Items.is_tree(world.gen.deposits[c].type) and world.gen.deposits[c].type != "plant":
+				world.gen.rare_veins[c] = true
+		main.vein_sparkle.mark_stale()
+	var spawn := Vector2(world.gen.spawn_cell)
+	var best := world.gen.spawn_cell
+	var best_d := INF
+	for c: Vector2i in world.gen.rare_veins:
+		var dist := Vector2(c).distance_to(spawn)
+		var wanted: bool = want in ["1", "all"] or world.gen.deposits[c].type == want
+		if wanted and dist < best_d and world.gen.is_walkable(c + Vector2i.LEFT) and not world.gen.deposits.has(c + Vector2i.LEFT):
+			best_d = dist
+			best = c
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	player.global_position = world.center_of(best + Vector2i.LEFT)
+	player.facing = Vector2.RIGHT
+	main.camera.snap_to_target()
 
 
 ## Moves player 1 to the open cell of a region with the most deposits around it.

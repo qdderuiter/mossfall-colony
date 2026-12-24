@@ -34,6 +34,7 @@ func run() -> bool:
 	_test_fire_and_crash(intro)
 	await _test_handoff(intro)
 	intro.free()
+	await _test_waits_for_play()
 	await _test_new_game()
 	await _test_skip_devices()
 	await _test_setting()
@@ -153,6 +154,20 @@ func _test_handoff(intro: IntroCinematic) -> void:
 	main.free()
 
 
+## The run's own build adds the intro some frames before the loading screen lifts.
+func _test_waits_for_play() -> void:
+	var main: Node3D = await _fresh_run()
+	var playback := IntroPlayback.new(main)
+	main.add_child(playback)
+	var timeline := playback.get_child(0).get_node("Timeline") as AnimationPlayer
+	var waits := not timeline.is_playing() and not playback.is_processing_input() and main.visible
+	playback.play()
+	check(waits and timeline.is_playing() and playback.is_processing_input() and not main.visible,
+		"intro: added to a run it is built and waits, leaving the clicks to the loading screen, until play() starts it")
+	(playback.get_child(0) as IntroCinematic).skip()  # gives the keys back for the areas that follow
+	main.free()
+
+
 func _matches(shot: Camera3D, rig: CameraRig) -> bool:
 	return shot != rig and shot.global_transform == rig.global_transform and shot.projection == rig.projection \
 			and shot.size == rig.size and shot.near == rig.near and shot.far == rig.far
@@ -224,6 +239,14 @@ func _playing(main: Node3D) -> IntroCinematic:
 	return playback.get_child(0) as IntroCinematic if playback else null
 
 
+## True when the models of the run have the detail tier for the first picture of the last shot, which shows the
+## ground bigger than the game camera does.
+func _ready_for_last_shot(main: Node3D, intro: IntroCinematic) -> bool:
+	var shot := intro.get_node("Shots/shot_05_aftermath") as AftermathShot
+	var seen_px_per_m: float = (main.get("views") as StopgapViews).get("_view_ppm")
+	return shot.view_share < 1.0 and is_equal_approx(seen_px_per_m, Space.px_per_metre(main.get("camera")) / shot.view_share)
+
+
 ## The HUD, the keys, the sound and the camera are the player's and the clock runs.
 func _in_play(main: Node3D) -> bool:
 	var rig: CameraRig = main.get("camera")
@@ -246,6 +269,8 @@ func _test_new_game() -> void:
 	var player: Player = main.get_node("Logic/Objects/Player1")
 	var started := intro != null and intro.clock < 1.0 and not main.visible and not main.can_process() \
 			and player.suit_color == Characters.PRESETS[CHOSEN].suit
+	check(started and _ready_for_last_shot(main, intro),
+		"intro: behind the loading screen the run's models get ready for the closer picture its last shot opens with")
 	if started:
 		(intro.get_node("Timeline") as AnimationPlayer).speed_scale = FAST
 		await intro.finished

@@ -10,6 +10,8 @@ const MAX_CAMERA_CELLS := 20.0  # hide bubbles farther than this from the camera
 const EXCHANGE_RANGE_CELLS := 3.0  # two settlers within this range may exchange a pair of lines
 const EXCHANGE_COOLDOWN := 120.0  # game seconds between two-settler exchanges
 const NEAR_BUILDING_CELLS := 4.0  # distance for `near_building` conditions
+const NEW_BUILDING_HOURS := 48.0  # two game days: how long settlers talk about a new building type
+const NEW_BUILDING_CELLS := 12.0  # distance for `new_building` conditions
 const EXCHANGE_REPLY_DELAY := 1.4  # game seconds after line A before line B appears
 const SEED_MIX_A := 73856093
 const SEED_MIX_B := 19349663
@@ -17,7 +19,8 @@ const SEED_MIX_C := 83492791
 
 ## Each row: id, text, weight, and optional condition keys:
 ##   trait (String), mood ("happy"|"neutral"|"low"), weather (event id or "clear"),
-##   time ("morning"|"day"|"evening"|"night"), near_building (building id).
+##   time ("morning"|"day"|"evening"|"night"), near_building (building id),
+##   new_building (building id, first built within NEW_BUILDING_HOURS).
 const LINES: Array[Dictionary] = [
 	# Generic fallback lines (always eligible)
 	{"id": "gen_good_work", "text": "Good work today.", "weight": 1.0},
@@ -69,6 +72,42 @@ const LINES: Array[Dictionary] = [
 	{"id": "bld_grow_dome", "text": "Dome smells fresh.", "weight": 2.0, "near_building": "grow_dome"},
 	{"id": "bld_smelter", "text": "Toasty near the smelter.", "weight": 1.8, "near_building": "smelter"},
 	{"id": "bld_bench", "text": "Comfy bench right there.", "weight": 2.0, "near_building": "bench"},
+
+	# News: a building type the colony did not have before (heavy, so it is what people talk about)
+	{"id": "new_smelter", "text": "That smelter runs hot!", "weight": 5.0, "new_building": "smelter"},
+	{"id": "new_refinery", "text": "A refinery! Fancy.", "weight": 5.0, "new_building": "refinery"},
+	{"id": "new_fabricator", "text": "Fabricator is up at last!", "weight": 5.0, "new_building": "fabricator"},
+	{"id": "new_vein_extractor", "text": "That extractor digs deep.", "weight": 5.0, "new_building": "vein_extractor"},
+	{"id": "new_grow_dome", "text": "Fresh greens soon!", "weight": 5.0, "new_building": "grow_dome"},
+	{"id": "new_garden_plot", "text": "We have a garden now!", "weight": 5.0, "new_building": "garden_plot"},
+	{"id": "new_drill", "text": "The drill does the digging!", "weight": 5.0, "new_building": "drill"},
+	{"id": "new_drill_mk2", "text": "New drill has some bite.", "weight": 5.0, "new_building": "drill_mk2"},
+	{"id": "new_drill_mk3", "text": "Never seen a drill like it.", "weight": 5.0, "new_building": "drill_mk3"},
+	{"id": "new_silo", "text": "That silo holds a lot.", "weight": 5.0, "new_building": "silo"},
+	{"id": "new_shore_pump", "text": "Water on tap!", "weight": 5.0, "new_building": "shore_pump"},
+	{"id": "new_drone_hub", "text": "Drones! Mind your head.", "weight": 5.0, "new_building": "drone_hub"},
+	{"id": "new_drone_hub_mk2", "text": "Even more drones now.", "weight": 5.0, "new_building": "drone_hub_mk2"},
+	{"id": "new_solar", "text": "Free power from the sun.", "weight": 5.0, "new_building": "solar"},
+	{"id": "new_wind_turbine", "text": "Turbine sounds peaceful.", "weight": 5.0, "new_building": "wind_turbine"},
+	{"id": "new_battery", "text": "Lights stay on at night!", "weight": 5.0, "new_building": "battery"},
+	{"id": "new_burner_gen", "text": "Generator smells smoky.", "weight": 5.0, "new_building": "burner_gen"},
+	{"id": "new_habitat", "text": "New dome, new neighbours!", "weight": 5.0, "new_building": "habitat"},
+	{"id": "new_cottage", "text": "That cottage is lovely.", "weight": 5.0, "new_building": "cottage"},
+	{"id": "new_lodge", "text": "Seen the lodge yet?", "weight": 5.0, "new_building": "lodge"},
+	{"id": "new_bonfire", "text": "Meet you at the bonfire?", "weight": 5.0, "new_building": "bonfire"},
+	{"id": "new_lamp_post", "text": "No more stubbed toes!", "weight": 5.0, "new_building": "lamp_post"},
+	{"id": "new_bench", "text": "Finally, a place to sit.", "weight": 5.0, "new_building": "bench"},
+	{"id": "new_planter", "text": "Those flowers cheer me up.", "weight": 5.0, "new_building": "planter"},
+	{"id": "new_fountain", "text": "Have you seen the fountain?", "weight": 5.0, "new_building": "fountain"},
+	{"id": "new_star_lantern", "text": "That lantern is magic.", "weight": 5.0, "new_building": "star_lantern"},
+	{"id": "new_flower_arch", "text": "Walk under the arch!", "weight": 5.0, "new_building": "flower_arch"},
+	{"id": "new_wind_chime", "text": "Hear the new chime?", "weight": 5.0, "new_building": "wind_chime"},
+	{"id": "new_beacon", "text": "Can't get lost now.", "weight": 5.0, "new_building": "beacon"},
+	{"id": "new_sign_post", "text": "Signs! We're a real town.", "weight": 5.0, "new_building": "sign_post"},
+	{"id": "new_signal_spire", "text": "The spire. We did that.", "weight": 5.0, "new_building": "signal_spire"},
+	{"id": "new_trade_pad", "text": "A ship can land here now!", "weight": 5.0, "new_building": "trade_pad"},
+	{"id": "new_rover", "text": "Can I drive the rover?", "weight": 5.0, "new_building": "rover"},
+	{"id": "new_depot", "text": "Trucks right on time.", "weight": 5.0, "new_building": "depot"},
 ]
 
 ## Short two-settler exchanges triggered rarely when two settlers stand within EXCHANGE_RANGE_CELLS.
@@ -103,7 +142,7 @@ static func time_band(hour: float) -> String:
 
 ## True when `row` has no unmet conditions for `ctx`.
 ## `ctx` may contain: traits (Array[String]), mood (int), weather (Array[String]),
-## hour (float), near_buildings (Array[String]).
+## hour (float), near_buildings (Array[String]), new_buildings (Array[String]).
 static func matches_condition(row: Dictionary, ctx: Dictionary) -> bool:
 	if row.has("trait"):
 		var wanted_trait := str(row["trait"])
@@ -147,13 +186,17 @@ static func matches_condition(row: Dictionary, ctx: Dictionary) -> bool:
 				break
 		if not found_b:
 			return false
+	if row.has("new_building"):
+		var news: Array = ctx.get("new_buildings", [])
+		if not news.has(str(row["new_building"])):
+			return false
 	return true
 
 
-## True when `row` specifies at least one condition (trait, mood, weather, time, near_building).
+## True when `row` specifies at least one condition (trait, mood, weather, time, near_building, new_building).
 static func is_conditional(row: Dictionary) -> bool:
 	return row.has("trait") or row.has("mood") or row.has("weather") \
-		or row.has("time") or row.has("near_building")
+		or row.has("time") or row.has("near_building") or row.has("new_building")
 
 
 ## Returns all lines whose conditions match `ctx`. Falls back to generic lines if none match.
@@ -218,21 +261,27 @@ static func line_by_id(id: String) -> Dictionary:
 ## Builds the condition context dictionary for a live settler.
 static func context_for(s: Settler, world: World) -> Dictionary:
 	var near_ids: Array[String] = []
+	var new_ids: Array[String] = []
 	if world != null and is_instance_valid(s):
 		var reach_px := NEAR_BUILDING_CELLS * float(World.TILE)
 		var reach_sq := reach_px * reach_px
+		var news_px := NEW_BUILDING_CELLS * float(World.TILE)
+		var news_sq := news_px * news_px
 		for b: Building in world.buildings.values():
 			if not is_instance_valid(b):
 				continue
-			if b.global_position.distance_squared_to(s.global_position) <= reach_sq:
-				if not near_ids.has(b.id):
-					near_ids.append(b.id)
+			var dist_sq := b.global_position.distance_squared_to(s.global_position)
+			if dist_sq <= reach_sq and not near_ids.has(b.id):
+				near_ids.append(b.id)
+			if dist_sq <= news_sq and not new_ids.has(b.id) and world.hours_since_first_built(b.id) < NEW_BUILDING_HOURS:
+				new_ids.append(b.id)
 	return {
 		"traits": s.traits.duplicate() if s != null else ([] as Array[String]),
 		"mood": Mood.score(s) if s != null and is_instance_valid(s) else Mood.NEUTRAL,
 		"weather": Weather.active_now(),
 		"hour": GameClock.time_of_day() * 24.0,
 		"near_buildings": near_ids,
+		"new_buildings": new_ids,
 	}
 
 

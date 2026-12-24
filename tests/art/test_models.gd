@@ -9,6 +9,7 @@ func run() -> bool:
 	_test_luminant_hart()
 	_test_buddy_model()
 	_test_model_lods()
+	_test_refinery_vat()
 	_test_meadow_kit()
 	_test_palm_wind()
 	return true
@@ -108,20 +109,29 @@ func _check_building_detail(model: Node3D, box: AABB, id: String) -> void:
 
 
 func _check_power_pole(model: Node3D, box: AABB) -> void:
-	const MAX_HEIGHT_CELLS := 3
+	const HEIGHT_M := 3.92
+	const WIDTH_M := 2.05
+	const HANGING_M := 1.85  # the lowest cross-arm's insulators end just under 2 m
+	const SLACK_M := 0.05
 	var half_cell := Space.CELL_M / 2.0
-	check(Buildings.size_of("power_pole", 0) == Vector2i.ONE and absf(box.position.y) < GROUND_TOLERANCE_M
-		and box.position.x >= -half_cell and box.end.x <= half_cell and box.position.z >= -half_cell
-		and box.end.z <= half_cell and box.end.y <= MAX_HEIGHT_CELLS * Space.CELL_M, "pole fits one grounded cell and the height limit")
-	check(model.find_child("lamp_status", true, false) != null and ModelLoader.find_animation_player(model) == null,
-		"pole has a lamp anchor and no baked animation")
-	var lamps := 0
+	var base_fits := true
+	for part in ModelLoader.mesh_instances(model):
+		for point in part.mesh.get_faces():
+			var at := part.global_transform * point
+			if at.y < HANGING_M and maxf(absf(at.x), absf(at.z)) > half_cell:
+				base_fits = false
+	check(Buildings.size_of("power_pole", 0) == Vector2i.ONE and absf(box.position.y) < GROUND_TOLERANCE_M and base_fits,
+		"pylon stands on the ground and only its arms stick out of its cell")
+	check(absf(box.end.y - HEIGHT_M) < SLACK_M and absf(box.size.x - WIDTH_M) < SLACK_M and box.size.z <= Space.CELL_M,
+		"pylon is about 3.9 m high and 2.05 m across the arms %s" % box.size)
+	var glows := 0
 	for part in ModelLoader.mesh_instances(model):
 		for surface in part.mesh.get_surface_count():
 			var material := part.get_active_material(surface) as StandardMaterial3D
-			if material != null and material.resource_name == "emit_status" and material.emission_enabled:
-				lamps += 1
-	check(lamps == 1, "pole has one emissive status surface for runtime recolouring")
+			if material != null and material.emission_enabled:
+				glows += 1
+	check(glows == 0 and model.find_child("lamp_*", true, false) == null and ModelLoader.find_animation_player(model) == null,
+		"pylon has no lamp and no baked animation")
 
 
 const HOME_PROPS := ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
@@ -310,12 +320,77 @@ func _test_geothermal_models() -> void:
 		model.free()
 
 
+## The garden plot and its crops (#327): footprint, the nine crop models and draw cost.
+func _test_garden_models() -> void:
+	const DRAW_BUDGET := 1.5
+	const PLANTS := GardenPlot.PLANT_ROWS * GardenPlot.PLANT_ROWS
+	check(FileAccess.file_exists("res://docs/art-direction/mockups/327-plot_grid.png")
+		and FileAccess.file_exists("res://docs/art-direction/mockups/327-plot_scale.png"), "approved garden mockups are present")
+	var dome := _model_stats("buildings/grow_dome")
+	var bed := _model_stats("buildings/garden_plot")
+	var bounds: AABB = bed.bounds
+	var half := Space.CELL_M  # half of the two-cell footprint
+	check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+		and maxf(-bounds.position.z, bounds.end.z) <= half, "garden plot stands on the ground within 2x2 cells: %s" % bounds)
+	for crop: String in Crops.CROPS:
+		var by_stage := {}
+		for stage: String in [GardenPlot.STAGE_SEED, GardenPlot.STAGE_SPROUT, GardenPlot.STAGE_RIPE]:
+			by_stage[stage] = _model_stats("crops/crop_%s_%s" % [crop, stage])
+		var tops: Array = by_stage.values().map(func(stats: Dictionary) -> float: return (stats.bounds as AABB).end.y)
+		check(tops[0] > 0.0 and tops[1] > tops[0] and tops[2] > tops[1], "%s has three models, each taller than the last: %s m" % [crop, tops])
+		var ripe: Dictionary = by_stage[GardenPlot.STAGE_RIPE]
+		var slots: int = bed.slots + ripe.slots
+		var triangles: int = bed.triangles + PLANTS * ripe.triangles
+		check(slots <= DRAW_BUDGET * dome.slots and triangles <= DRAW_BUDGET * dome.triangles,
+			"a plot of ripe %s costs at most 1.5x the grow dome: %d surfaces and %d triangles against %d and %d"
+			% [crop, slots, triangles, dome.slots, dome.triangles])
+
+
+## `_lod_stats` of the model file `id` ("buildings/silo").
+func _model_stats(id: String) -> Dictionary:
+	var model := ModelLoader.instance(PerfReport.MODEL_PATH % id)
+	add_child(model)
+	var stats := _lod_stats(model)
+	model.free()
+	return stats
+
+
+## The bare vent (#242): glowing crack, 2x2 footprint and draw cost against the tap that covers it.
+func _test_vent_model() -> void:
+	const DRAW_BUDGET := 1.5
+	const REACH_M := 1.4
+	const LOW_M := 0.4  # a vent stays a low feature of the ground
+	var tap := ModelLoader.instance("res://assets/models/buildings/geothermal_tap.glb")
+	add_child(tap)
+	var tap_stats := _lod_stats(tap)
+	tap.free()
+	var vent := ModelLoader.instance(VentView.MODEL)
+	add_child(vent)
+	var stats := _lod_stats(vent)
+	var bounds: AABB = stats.bounds
+	var lava := vent.find_child("emit_lava", true, false) as MeshInstance3D
+	var lava_glows := lava != null and range(lava.mesh.get_surface_count()).all(func(i: int) -> bool:
+		var mat := lava.mesh.surface_get_material(i) as StandardMaterial3D
+		return mat.resource_name.begins_with("emit_") and mat.emission_enabled)
+	check(lava_glows and vent.find_child(VentView.STEAM_NODE, true, false) is Node3D,
+		"the vent model loads with a glowing emit_lava and its emit_steam")
+	check(maxf(-bounds.position.x, bounds.end.x) <= REACH_M and maxf(-bounds.position.z, bounds.end.z) <= REACH_M
+		and bounds.position.y <= 0.0 and bounds.end.y > 0.0 and bounds.end.y <= LOW_M,
+		"the vent sits in the ground within its 2x2 cells and stays low: %s" % bounds)
+	check(stats.slots <= DRAW_BUDGET * tap_stats.slots and stats.triangles <= DRAW_BUDGET * tap_stats.triangles,
+		"the vent costs at most 1.5x the tap: %d surfaces and %d triangles against %d and %d"
+		% [stats.slots, stats.triangles, tap_stats.slots, tap_stats.triangles])
+	vent.free()
+
+
 func _test_models() -> void:
+	_test_garden_models()
 	_test_fishing_models()
 	_test_bulletin_board()
 	_test_wind_turbine_model()
 	_test_beacon_model()
 	_test_geothermal_models()
+	_test_vent_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
 	add_child(habitat)
@@ -829,6 +904,27 @@ func _test_model_lods() -> void:
 			id + " keeps the near footprint and height")
 		near_model.free()
 		far_model.free()
+
+
+## The vat's liquid must not share a plane with the vat's closed top, or the two flicker (#942).
+func _test_refinery_vat() -> void:
+	const MIN_GAP_M := 0.01
+	var near_model := ModelLoader.instance(PerfReport.MODEL_PATH % "buildings/refinery")
+	var rim_top := _part_top(near_model, "vat_rim")  # the far mesh merges its rim into the static parts
+	near_model.free()
+	for id: String in ["buildings/refinery", "buildings/refinery_lod"]:
+		var model := ModelLoader.instance(PerfReport.MODEL_PATH % id)
+		var vat_top := _part_top(model, "vat")
+		var liquid_top := _part_top(model, "vat_liquid")
+		check(liquid_top >= vat_top + MIN_GAP_M and liquid_top < rim_top,
+			"%s liquid (top %.3f m) lies clear of the vat (%.3f m) and below its rim (%.3f m)" % [id, liquid_top, vat_top, rim_top])
+		model.free()
+
+
+## Height of the top of a named, unrotated part directly under the model root, in metres.
+func _part_top(model: Node3D, part: String) -> float:
+	var mesh := model.find_child(part, true, false) as MeshInstance3D
+	return (mesh.transform * mesh.get_aabb()).end.y
 
 
 ## Each ground-cover mesh can be used directly in a MultiMesh with the shared material.
