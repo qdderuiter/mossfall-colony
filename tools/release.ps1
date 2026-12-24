@@ -181,6 +181,8 @@ Write-Host 'Step 1: preparing the release PR'
 Invoke-ReleaseWorkflow
 $pr = Get-ReleasePullRequest
 if ($pr) {
+    # Main can have moved during step 1, and is not checked yet when step 1 published an older release PR.
+    Wait-MainTests
     Write-Host "Step 2: merging #$($pr.number) '$($pr.title)'"
     Merge-ReleasePullRequest $pr
     # Another PR can merge before the release PR does, and then it is in this release.
