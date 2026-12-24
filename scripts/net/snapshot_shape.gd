@@ -28,6 +28,7 @@ const SAVE := {
 		"pickups?": [{"item": TEXT, "x": NUMBER, "y": NUMBER}],
 		"prospected?": [[NUMBER, NUMBER, TEXT]],
 		"seen_items?": [TEXT],
+		"first_built?": {},
 		"caught_fish?": [TEXT],
 		"weather?": {"seen?": {}, "dialog_seen?": [], "meteors?": [[NUMBER, NUMBER, TEXT, NUMBER, NUMBER]], "craters?": [TIMED_CELL], "comet_reward?": NUMBER,
 			"sky_drops?": [[NUMBER, NUMBER, TEXT, NUMBER, NUMBER]], "sky_fallen?": {}},
