@@ -1,6 +1,6 @@
 # Plan: chapters that play differently
 
-Status: approved by the owner on 2026-12-24 (issue #855), with the charter choice moved to after the first habitat. One point is still open: chapter 7's new thing (section 6). The child tickets are in section 7.
+Status: approved by the owner on 2026-12-24 (issue #855), with the charter choice moved to after the first habitat. The child tickets are in section 7.
 
 Written by Claude on 2026-12-24 against `main` at b5ed8f17. Numbers are starting values. Tickets marked "in progress" below were still open that day.
 
@@ -14,7 +14,7 @@ Written by Claude on 2026-12-24 against `main` at b5ed8f17. Numbers are starting
 | 4 Industry | **Go on an expedition** | "I drive the rover to a far wreck and haul its core home." |
 | 5 Neighbours | **Do something for someone** | "Ilse asked for a bench by the door, so I built it." |
 | 6 The signal | **Pick the moment and hold out** | "I start the charge, it draws a great storm, and I keep the spire powered." |
-| 7 Beyond the signal | **Fill an order** (proposed) | "The ship wants something I never make. I have it ready when it lands." |
+| 7 Beyond the signal | **Fill an order** | "The ship wants something I never make. I have it ready when it lands." |
 | 8 Open skies | **Restore a place** | "I rebuild an old site far away and connect it to home." |
 
 Chapter 5 also holds one moment that belongs to the whole run: when the first habitat stands, the player chooses a **charter** (Workshop, Garden or Survey). It is a choice, not a required goal, so it does not count as a chapter's new thing.
@@ -157,7 +157,7 @@ The per-chapter "Saves" lines below only list what goes beyond this table.
 - **Creative, or storm frequency 0:** no storm; the charge just runs.
 - **Ideas that fit:** #887 (a named seasonal storm) can reuse the `great_storm` row, and should come *after* this so the signal storm is the first of its kind. #879 (overdrive) gives another power decision.
 
-### Chapter 7 · Beyond the signal: fill an order (proposed)
+### Chapter 7 · Beyond the signal: fill an order
 
 **The player does:** gets an order from the first ship to land, for something the colony does not normally make, and has it ready when the ship is back.
 
@@ -167,7 +167,8 @@ The per-chapter "Saves" lines below only list what goes beyond this table.
 - **Reuses:** trade pad and ship, the trade screen, fish, crops and hull panels, which have little use today.
 - **New:** the order itself (#868). A ship lands every 2nd day and stays 12 game hours, so the order should be shown one visit ahead to leave time to make it.
 - **Waiting:** at most 2 game days to the next ship, about 23 minutes at 1x speed. A missed order costs nothing and the next ship brings another.
-- **Art:** none if the reward is a tuning crystal. A unique decoration would need a model.
+- **Reward:** an item that exists nowhere else. The ship also sells these (#940, asked for by the owner).
+- **Art:** an inventory icon per ship-only item, no models.
 - **Saves:** a standing trade pad ticks its goal. Orders start with the next landing.
 
 ### Chapter 8 · Open skies: restore a place
@@ -196,7 +197,7 @@ Made by the owner on 2026-12-24:
 | 6 | Do the big counts stay? | Yes, as optional goals. Only `stock_plates` goes. |
 | 7 | Can the signal storm fail? | No, it only slows the charge. |
 
-**Still open:** decision 1 leaves chapter 7 without its own new thing. Proposed: an order from the trade ship (#868). That ticket keeps its `idea` label until the owner agrees; nothing else waits on it.
+Decision 1 left chapter 7 without its own new thing. The owner picked an order from the trade ship (#868) for it on the same day.
 
 ## 7. Child tickets
 
@@ -218,17 +219,18 @@ Each is meant to be one PR; art is separate, as COLLABORATION.md asks.
 | K | Charter buildings | #876 | 5 | `visual` | J1, the owner's pick of three buildings, art |
 | L1 | Restore a site | #872 | 8 | `visual` | #332, #333, mockup |
 | L2 | Goals: restore and link a site | #938 | 8 | `logic` | B, L1 |
-| M | Orders from orbit | #868 | 7 | `logic` | the owner's yes, J2 |
+| M | Orders from orbit | #868 | 7 | `logic` | J2, N |
+| N | Ship-only items to buy | #940 | 7 | `UI` | icons |
 
 A comes first. B, C, D, E and J1 can follow without art or other open tickets, but they share `goals.gd`, so they go one at a time. Together they remove most of the waiting, give chapters 2 and 5 their new thing and bring the charter choice. `circuit_day` becomes optional in B and moves into the Workshop charter in J2. Chapters 7 and 8 must keep at least one required goal in between, so `six_settlers` and `raise_lodge` only become optional in J2 and L2.
 
 ## 8. The open ideas (#863 to #896) and this plan
 
-Only #872 and the choice and goals from #876 are approved, as part of this plan. The rest is only how they relate to the chapters.
+Only #868, #872 and the choice and goals from #876 are approved, as part of this plan. The rest is only how they relate to the chapters.
 
 | Relation | Ideas |
 | --- | --- |
-| Part of this plan | #872 (chapter 8), #876 (the charter's buildings), #868 (chapter 7, proposed) |
+| Part of this plan | #872 (chapter 8), #876 (the charter's buildings), #868 (chapter 7) |
 | Makes one chapter better | #892 (1), #875 (2), #884 and #886 (3), #869, #870, #871, #893 and #894 (4), #863, #864, #880, #881, #882 and #883 (5), #879 and #887 (6) |
 | Fills the time after chapter 8 | #889, #891 |
 | Clashes, decide first | #877 (not now, decision 2). #887 if it lands before chapter 6. #878 if it starts in chapter 2. |
