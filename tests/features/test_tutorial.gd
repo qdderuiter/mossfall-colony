@@ -202,6 +202,7 @@ func _test_tutorial_teaches_controls() -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var ids := Tutorial.STEPS.map(func(row: Dictionary) -> String: return row.id)
 	var rock := _rock_near(world, world.gen.spawn_cell)
+	var landed := p.global_position
 	var rock_is_near := Vector2(rock).distance_to(Vector2(world.gen.spawn_cell)) <= NEAR_ROCK_CELLS
 	var after: Array[int] = [level.step]
 
@@ -212,10 +213,19 @@ func _test_tutorial_teaches_controls() -> void:
 	await _key("camera_rotate_right")
 	after.append(level.step)
 
+	var window := get_window()
+	var prev_size := window.size
+	window.size = Vector2i(1600, 900)  # the size the panels and the hotbar take their share of
+	await _key("camera_rotate_left")  # back to the view the run starts with
 	var start_position := p.global_position
-	p.global_position += Vector2.UP * NORTH_CELLS * World.TILE  # where the start's veins are all out of view
+	p.global_position = landed
 	await _key("toggle_zones", CAMERA_SETTLE_FRAMES)
-	var shows_vein := level.step == 2 and "vein" in level.instruction() and _names_a_vein(main)
+	var one_name_each := _names_each_zone_once(main)  # at the start a vein sits behind the hotbar
+	p.global_position += Vector2.UP * NORTH_CELLS * World.TILE  # where the start's veins are all out of view
+	for i in CAMERA_SETTLE_FRAMES:
+		await get_tree().physics_frame
+	var shows_vein := level.step == 2 and "vein" in level.instruction() and _names_a_vein(main) and _names_each_zone_once(main)
+	window.size = prev_size
 	p.global_position = start_position
 	await _key("toggle_zones")
 	after.append(level.step)
@@ -248,7 +258,7 @@ func _test_tutorial_teaches_controls() -> void:
 	var waits := GameClock.is_paused() and level.step == 7
 	await _key("game_pause")
 	after.append(level.step)
-	check(ids == ["move", "turn", "zones", "scan", "collect", "open_dock", "place", "pause"] and rock_is_near and shows_vein
+	check(ids == ["move", "turn", "zones", "scan", "collect", "open_dock", "place", "pause"] and rock_is_near and shows_vein and one_name_each
 		and after == ([0, 1, 2, 3, 4, 5, 6, 7, 8] as Array[int])
 		and picked == Tutorial.PRACTICE_BUILDING and waits and level.is_finished() and level.card.start_button.is_visible_in_tree(),
 		"tutorial: playing it with the keys teaches move, turn, zones, scan, mine, build dock, place and pause, then ends (steps %s, picked %s)" % [after, picked])
@@ -425,6 +435,14 @@ func _names_a_vein(main: Node) -> bool:
 	var clear := view.grow_individual(0.0, -hud.ZONE_PIN_TOP, 0.0, -hud.ZONE_PIN_BOTTOM)
 	return hud.zone_tags(get_viewport().get_camera_3d(), main.world).any(
 		func(tag: Dictionary) -> bool: return tag.type == "vein" and clear.has_point(tag.at))
+
+
+func _names_each_zone_once(main: Node) -> bool:
+	var names := {}
+	var tags: Array[Dictionary] = main.hud.zone_tags(get_viewport().get_camera_3d(), main.world)
+	for tag in tags:
+		names[tag.text.trim_suffix(", off screen")] = true
+	return names.size() == tags.size()
 
 
 ## The rock nearest to `near` with open ground on its left.
