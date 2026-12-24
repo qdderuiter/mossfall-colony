@@ -45,6 +45,14 @@ func _test_perk_cards() -> void:
 	sel.queue_free()
 
 
+func _act(action: String) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
 ## A real mouse event at `at`: a move, or the left button going down (`press`) or up (`release`).
 func _mouse(at: Vector2, press: bool, release := false) -> void:
 	var event: InputEventMouse = InputEventMouseButton.new() if press or release else InputEventMouseMotion.new()
@@ -120,10 +128,16 @@ func _test_dossier() -> void:
 	await get_tree().process_frame
 	var chose: bool = sel.selected == sel.cards[picked] and sel.dossier == null
 	sel.open_dossier()
-	var cancel := InputEventAction.new()
-	cancel.action = "ui_cancel"
-	cancel.pressed = true
-	Input.parse_input_event(cancel)
+	await get_tree().process_frame
+	var escaped: Array[String] = []
+	for action: String in ["ui_up", "ui_down", "ui_down", "ui_focus_next", "ui_focus_next", "ui_up", "ui_focus_prev"]:
+		_act(action)
+		await get_tree().process_frame
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused == null or not sel.dossier.is_ancestor_of(focused):
+			escaped.append(action)
+	check(escaped.is_empty() and sel.selected == sel.cards[picked], "up, down and Tab keep focus inside the dossier (left it on %s)" % [escaped])
+	_act("ui_cancel")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	check(seen.size() == 4 and looped and chose and sel.dossier == null,

@@ -105,8 +105,18 @@ func _ready() -> void:
 	choose_button.size_flags_horizontal = SIZE_SHRINK_END | SIZE_EXPAND
 	choose_button.pressed.connect(choose)
 	buttons.add_child(choose_button)
+	_keep_focus(close_button, choose_button)
+	_keep_focus(choose_button, close_button)
 	show_colonist(shown)
 	choose_button.grab_focus.call_deferred()
+
+
+## Up, down and Tab never leave the dialog: the screen behind it is only dimmed, so its buttons could take focus.
+func _keep_focus(button: Control, other: Control) -> void:
+	button.focus_neighbor_top = button.get_path_to(button)
+	button.focus_neighbor_bottom = button.get_path_to(button)
+	button.focus_next = button.get_path_to(other)
+	button.focus_previous = button.get_path_to(other)
 
 
 func show_colonist(index: int) -> void:
