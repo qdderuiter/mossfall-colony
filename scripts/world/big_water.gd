@@ -28,6 +28,7 @@ const RIVER_STEPS := 600  # points along the river; closer together than a cell 
 const DRY_START := 0.16  # no water this close to the crash site, in the same measure as LAKE_AT
 const BANK := 4  # small lakes keep this many cells from the big water
 const FORD_FOR := 60  # land cut off from the crash site gets a ford from this many cells; smaller bits stay islets
+const BANK_REACH := 4  # land this close to the big lake or its river (cells, square distance) is its bank
 const SEED_OFFSET := 60
 
 var parts := PackedByteArray()  # Part per cell, row-major
@@ -36,6 +37,7 @@ var island := Vector2i.ZERO  # its middle
 var river: Array[Vector2i] = []  # the river's middle line, from the lake to the sea
 
 var _grid := 0  # cells a side
+var _near_water := PackedByteArray()  # 1 within BANK_REACH of the big lake or its river
 var _gen: WorldGen  # only while carving: it holds this object, and a pair that hold each other are never freed
 var _rng := RandomNumberGenerator.new()
 var _wobble: FastNoiseLite
@@ -59,6 +61,7 @@ func carve(gen: WorldGen) -> void:
 	_carve_river(middle, Vector2.from_angle(direction + PI / 2.0) * axes.x * RIVER_FROM, int(size.river))
 	_fill_small_lakes(float(size.water))
 	_cut_fords()
+	_mark_near_water()
 	_gen = null
 
 
@@ -70,6 +73,19 @@ func part_at(c: Vector2i) -> int:
 ## Can a walker from the crash site get to this cell, as far as water goes?
 func is_mainland(c: Vector2i) -> bool:
 	return c.x >= 0 and c.y >= 0 and c.x < _grid and c.y < _grid and mainland[c.y * _grid + c.x] == 1
+
+
+## Is this land on the bank of the big lake or its river? The island is not: nobody walks there.
+func is_bank(c: Vector2i) -> bool:
+	return is_mainland(c) and _near_water[c.y * _grid + c.x] == 1
+
+
+func banks() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for i in mainland.size():
+		if mainland[i] == 1 and _near_water[i] == 1:
+			out.append(Vector2i(i % _grid, i / _grid))
+	return out
 
 
 func _centre() -> Vector2:
@@ -220,6 +236,13 @@ func _cut_fords() -> void:
 					waiting.erase(label)
 					progress = true
 	_label_mainland()
+
+
+func _mark_near_water() -> void:
+	_near_water.resize(_grid * _grid)
+	for i in parts.size():
+		if parts[i] == Part.LAKE or parts[i] == Part.RIVER:
+			_gen.stamp(_near_water, Vector2i(i % _grid, i / _grid), BANK_REACH)
 
 
 func _label_mainland() -> void:
