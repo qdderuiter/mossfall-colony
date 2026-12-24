@@ -311,6 +311,11 @@ def _crash_pod(k):
 	build(k, "pod_crashed")
 
 
+def _kitchen(k):
+	from kitchen_model import build
+	build(k)
+
+
 def _drone(k):
 	hull = k.finish("drone_hull", IVORY)
 	dark = k.finish("drone_dark", CHARCOAL)
@@ -1194,6 +1199,7 @@ def _prop(k, name):
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
+	"kitchen": _kitchen,
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,
 	"habitat_cottage": _home, "habitat_lodge": lambda k: _home(k, lodge=True),

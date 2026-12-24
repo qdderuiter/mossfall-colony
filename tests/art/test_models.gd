@@ -311,6 +311,97 @@ func _test_geothermal_models() -> void:
 		model.free()
 
 
+## The kitchen (#939): hooks, a fan that turns on the spot, footprint, draw cost and no surfaces that flicker.
+func _test_kitchen_model() -> void:
+	const PIVOTS := {"anim_fan": Vector3(-0.62, 1.765, -0.66), "emit_steam": Vector3(0.66, 2.37, -0.78),
+		"lamp_fire": Vector3(0, 1.12, -0.05)}  # Godot metres
+	const MOCKUP_TRIANGLES := 19100
+	const MOCKUP_MATERIALS := 20
+	const FAR_FEWER := 0.5  # share of the mockup
+	const DRAW_BUDGET := 1.5
+	for shot: String in ["b_game", "b_side", "scale"]:
+		check(FileAccess.file_exists("res://docs/art-direction/mockups/939-kitchen_%s.png" % shot), "approved kitchen mockup is present: " + shot)
+	var kitchen := ModelLoader.instance("res://assets/models/buildings/kitchen.glb")
+	add_child(kitchen)
+	for hook: String in PIVOTS:
+		var node := kitchen.find_child(hook, true, false) as Node3D
+		check(node != null and node.global_position.is_equal_approx(PIVOTS[hook]), "kitchen loads with %s at %s" % [hook, PIVOTS[hook]])
+	var fan := kitchen.find_child("anim_fan", true, false) as MeshInstance3D
+	var fan_centre := fan.get_aabb().get_center() if fan != null else Vector3.INF
+	check(kitchen.find_children("anim_*", "", true, false).size() == 1 and Vector2(fan_centre.x, fan_centre.z).length() < GROUND_TOLERANCE_M,
+		"kitchen fan is one node that turns round its own centre")
+	var stats := _lod_stats(kitchen)
+	var bounds: AABB = stats.bounds
+	var half := Space.CELL_M  # half of the two-cell footprint
+	check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+		and maxf(-bounds.position.z, bounds.end.z) <= half, "kitchen stands on the ground within 2x2 cells: %s" % bounds)
+	var materials := {}
+	for mi in ModelLoader.mesh_instances(kitchen):
+		for surface in mi.mesh.get_surface_count():
+			materials[mi.mesh.surface_get_material(surface).resource_name] = true
+	check(stats.triangles <= FAR_FEWER * MOCKUP_TRIANGLES and materials.size() <= FAR_FEWER * MOCKUP_MATERIALS,
+		"kitchen has %d triangles and %d materials, at most half of the mockup" % [stats.triangles, materials.size()])
+	var overlaps := _coplanar_overlaps(kitchen)
+	check(overlaps.is_empty(), "no two kitchen surfaces share a plane: %s" % [overlaps])
+	var flush := MeshInstance3D.new()
+	flush.mesh = BoxMesh.new()
+	flush.position.y = 0.09 - 0.5  # the 1 m box ends at the top of the plinth, 0.09 m up
+	kitchen.add_child(flush)
+	check(not _coplanar_overlaps(kitchen).is_empty(), "the shared plane check notices a box laid flush with the kitchen's plinth")
+	kitchen.free()
+	var silo := ModelLoader.instance("res://assets/models/buildings/silo.glb")
+	add_child(silo)
+	var silo_stats := _lod_stats(silo)
+	silo.free()
+	check(stats.slots <= DRAW_BUDGET * silo_stats.slots and stats.triangles <= DRAW_BUDGET * silo_stats.triangles,
+		"kitchen costs at most 1.5x the silo: %d surfaces and %d triangles against %d and %d"
+		% [stats.slots, stats.triangles, silo_stats.slots, silo_stats.triangles])
+
+
+## Places where two triangles of `model` lie in one plane (either side) and overlap, which flickers on screen. Hidden ones count too.
+func _coplanar_overlaps(model: Node3D) -> Array[Vector3]:
+	const PLANE_GAP_M := 0.0025  # surfaces closer than this count as one plane
+	const MIN_AREA_M2 := 0.0001  # a square centimetre
+	const NORMAL_STEP := 0.01
+	var by_normal := {}  # snapped normal -> [distance from the origin, corners] per triangle
+	for mi in ModelLoader.mesh_instances(model):
+		var points := mi.mesh.get_faces()
+		for i in range(0, points.size(), 3):
+			var corners := PackedVector3Array([mi.global_transform * points[i], mi.global_transform * points[i + 1], mi.global_transform * points[i + 2]])
+			var normal := (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalized()
+			if normal.snappedf(NORMAL_STEP) < -normal.snappedf(NORMAL_STEP):  # both sides of a plane share one key
+				normal = -normal
+			if normal != Vector3.ZERO:
+				by_normal.get_or_add(normal.snappedf(NORMAL_STEP), []).append([normal.dot(corners[0]), corners])
+	var found: Array[Vector3] = []
+	for normal: Vector3 in by_normal:
+		var triangles: Array = by_normal[normal]
+		triangles.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		var flat := Basis(Quaternion(normal.normalized(), Vector3.BACK))  # turns the plane into x and y
+		for i in triangles.size():
+			for j in range(i + 1, triangles.size()):
+				if triangles[j][0] - triangles[i][0] > PLANE_GAP_M:
+					break
+				if _overlap_area(flat, triangles[i][1], triangles[j][1]) > MIN_AREA_M2:
+					found.append((triangles[i][1] as PackedVector3Array)[0])
+	return found
+
+
+func _overlap_area(flat: Basis, a: PackedVector3Array, b: PackedVector3Array) -> float:
+	var outlines: Array[PackedVector2Array] = []
+	for corners: PackedVector3Array in [a, b]:
+		var outline := PackedVector2Array()
+		for corner in corners:
+			var turned := flat * corner
+			outline.append(Vector2(turned.x, turned.y))
+		outlines.append(outline)
+	var area := 0.0
+	for piece in Geometry2D.intersect_polygons(outlines[0], outlines[1]):
+		for i in piece.size():
+			area += piece[i].cross(piece[(i + 1) % piece.size()]) / 2.0  # shoelace formula
+	return absf(area)
+
+
 ## The bare vent (#242): glowing crack, 2x2 footprint and draw cost against the tap that covers it.
 func _test_vent_model() -> void:
 	const DRAW_BUDGET := 1.5
@@ -345,6 +436,7 @@ func _test_models() -> void:
 	_test_wind_turbine_model()
 	_test_beacon_model()
 	_test_geothermal_models()
+	_test_kitchen_model()
 	_test_vent_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
