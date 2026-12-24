@@ -13,19 +13,19 @@ const AREAS := {
 	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "drone_restock", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "sit", "sleep", "daily_tasks", "letters", "event_dialog", "minimap", "recipe_book", "pinned_recipes", "output_icons", "shared_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals", "milestones", "building_paint", "dev_chat", "net_session", "lan_beacon", "mover_stream", "prediction", "building_stream", "world_events", "sky_drops", "section_stream", "requests", "four_players", "drill_deposit_label", "photo_mode", "place_stroke", "key_rebinding", "cables", "gamepad", "creative", "tips", "labels", "footprints", "pick_swing", "blueprint", "mining_feel", "intro", "poi", "remove_confirm", "palms", "roads", "rover", "depots", "trade", "tutorial", "perks"],
 	"art": ["sky", "models", "scenery", "drone_rotors", "validation"],
 }
-## Seconds each area takes in CI (median of 25 runs, 2026-12-23), to balance the shards. Refresh from the log
+## Seconds each area takes in CI (median of 16 runs, 2026-12-24), to balance the shards. Refresh from the log
 ## timestamps when one shard grows much slower than the rest.
 const AREA_SECONDS := {
-	"net_session": 192, "worldgen": 139, "requests": 103, "poi": 97, "coop": 86, "scenery": 82,
-	"script_errors": 80, "mover_stream": 70, "world_events": 66, "four_players": 65, "intro": 63,
-	"storage": 62, "palms": 50, "drone_restock": 48, "pause": 48, "power": 46, "hud": 45, "labels": 43,
-	"depots": 43, "drill": 40, "building_stream": 40, "build_menu": 40, "settlers": 37, "tutorial": 37,
-	"sit": 34, "prediction": 33, "place_stroke": 33, "sky_drops": 32, "sleep": 31, "roads": 30,
-	"blueprint": 30, "drones": 27, "section_stream": 25, "trade": 25, "save": 25, "letters": 23,
-	"minimap": 23, "first_minutes": 21, "forage": 21, "menus": 20, "mirror": 20, "smoke": 20,
-	"photo_mode": 18, "medals": 17, "creative": 17, "daily_tasks": 17, "audio": 17, "finds": 16,
-	"fauna": 14, "colony": 14, "gear": 14, "rain_fog": 13, "weather": 13, "sim": 13, "gamepad": 12,
-	"colony_identity": 12, "goals": 12, "pinned_recipes": 12, "building": 11,
+	"net_session": 269, "worldgen": 154, "requests": 101, "poi": 97, "coop": 88, "scenery": 87,
+	"mover_stream": 71, "world_events": 68, "script_errors": 68, "four_players": 66, "intro": 59,
+	"storage": 55, "palms": 51, "power": 44, "pause": 44, "labels": 44, "drone_restock": 44, "depots": 43,
+	"building_stream": 41, "hud": 40, "tutorial": 38, "drill": 36, "build_menu": 36, "sky_drops": 34,
+	"settlers": 34, "prediction": 33, "place_stroke": 33, "sit": 31, "roads": 30, "blueprint": 30,
+	"sleep": 27, "section_stream": 26, "first_minutes": 26, "trade": 25, "drones": 25, "mirror": 23,
+	"minimap": 23, "save": 22, "letters": 22, "smoke": 20, "photo_mode": 19, "menus": 19, "forage": 18,
+	"daily_tasks": 18, "creative": 18, "medals": 17, "finds": 17, "weather": 15, "audio": 15, "gear": 13,
+	"fauna": 13, "building": 13, "rain_fog": 12, "pinned_recipes": 12, "goals": 12, "gamepad": 12,
+	"colony_identity": 12, "colony": 12, "sim": 10,
 }
 const DEFAULT_AREA_SECONDS := 6  # for new areas and the unlisted short ones, which take 0-8 s
 const SMOKE := "smoke"  # runs with every tier and area selection

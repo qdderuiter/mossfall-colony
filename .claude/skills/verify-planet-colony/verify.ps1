@@ -2,13 +2,16 @@
 #   verify.ps1 doctor
 #   verify.ps1 tests [-Areas hud,minimap]        headless test runner; smoke always runs; no -Areas = every area
 #   verify.ps1 tests -Tests power_poles          only those _test_ functions, without smoke; the fastest check
+#   verify.ps1 suite [-Tier core] [-Shards 4]    every area as shards side by side in the `suite` lane; -Areas narrows it
 #   verify.ps1 shot  -Name <label> [-ShotArgs "seed=42 mine=right ..."]   one rendered capture of the real game
 # Evidence (PNG + the Godot log copy) goes to %LOCALAPPDATA%\planet-colony-survivor\verify\<run>\ and is never cleaned up.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('doctor', 'tests', 'shot')][string]$Cmd,
+    [Parameter(Mandatory)][ValidateSet('doctor', 'tests', 'suite', 'shot')][string]$Cmd,
     [string]$Areas = '',
     [string]$Tests = '',
+    [ValidateSet('all', 'core', 'features', 'art')][string]$Tier = 'all',  # suite: the tier to run
+    [int]$Shards = 0,       # suite: how many parts; 0 = one per slot of the `suite` lane
     [string]$Name = 'shot',
     [string]$ShotArgs = ''  # space-separated key=value pairs for tests/screenshot.gd, in one quoted string
 )
@@ -19,6 +22,13 @@ $EvidenceRoot = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\verify'
 $CompletedMarker = 'ALL PASSED'     # printed by tests/test_runner.gd when no check failed
 $ScriptErrorMarker = 'SCRIPT ERROR' # Godot prints this when a script aborts; the test runner can still say ALL PASSED
 $SlotBusyExit = 75                   # local-compute.ps1 exit code when it could not get a slot in time
+$FailLine = '^\[stderr\]\s+FAIL '     # a failed check in a job log, e.g. "[stderr]   FAIL spawn is open land"
+# Short on purpose: a co-op test nests its client's user folder inside its own, and a Windows path ends at 260 characters.
+$UserDirRoot = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\u'
+$UserDirKeepHours = 24               # longer than any run lasts, so an older folder is from a run stopped from outside
+$ShardMaxMinutes = 120               # one shard holding every area takes about an hour on the owner's PC
+$ShardWaitMinutes = 240              # on a PC short of RAM the shards run one after another
+$ShardPollSeconds = 2
 
 function Find-Godot {
     if ($env:GODOT_EXE) { return $env:GODOT_EXE }
@@ -30,8 +40,8 @@ function Find-Godot {
     throw 'Cannot find Godot. Set GODOT_EXE to Godot_v4.8-stable_win64_console.exe.'
 }
 
-function Invoke-Compute([string]$Label, [string]$GodotArgs) {
-    $lines = & powershell -NoProfile -File $Compute -Label $Label -ImportFirst -Exe godot -ArgList $GodotArgs
+function Invoke-Compute([string]$Label, [string]$GodotArgs, [string[]]$More = @()) {
+    $lines = & powershell -NoProfile -File $Compute -Label $Label -ImportFirst -Exe godot -ArgList $GodotArgs @More
     $exit = $LASTEXITCODE
     $lines | ForEach-Object { Write-Host $_ }
     $logLine = $lines | Where-Object { $_ -like 'Log: *' } | Select-Object -First 1
@@ -42,6 +52,61 @@ function New-EvidenceDir {
     $dir = Join-Path $EvidenceRoot ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + $Name)
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     return $dir
+}
+
+# A new, empty folder to be one test run's user://. Runs at the same time would otherwise share their saves, and
+# the owner's own settings file would change what a test sees. The caller removes it after the run.
+function New-UserDir {
+    # A run stopped from outside, e.g. by its caller's time limit, could not remove its own folder.
+    Get-ChildItem -LiteralPath $UserDirRoot -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.CreationTime -lt (Get-Date).AddHours(-$UserDirKeepHours) } |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    $userDir = Join-Path $UserDirRoot ([Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Force -Path $userDir | Out-Null
+    return $userDir
+}
+
+function Test-RunPassed([int]$Exit, [string]$Text) {
+    return ($Exit -eq 0) -and $Text.Contains($CompletedMarker) -and -not $Text.Contains($ScriptErrorMarker)
+}
+
+# Starts one shard as a job of its own in the `suite` lane and returns at once.
+function Start-Shard([int]$Index, [int]$Count, [string]$Picks, [string]$EvidenceDir) {
+    $userDir = New-UserDir
+    $godotArgs = "--headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $Picks shard=$Index/$Count"
+    $out = Join-Path $EvidenceDir "shard-$Index.out"
+    # Start-Process joins these with spaces, so the ones that hold a space carry their own quotes.
+    $computeArgs = @('-NoProfile', '-File', "`"$Compute`"", '-Label', "`"suite $Index/$Count`"", '-Lane', 'suite',
+        '-UserDir', "`"$userDir`"", '-WaitMinutes', $ShardWaitMinutes, '-MaxMinutes', $ShardMaxMinutes,
+        '-Exe', 'godot', '-ArgList', "`"$godotArgs`"")
+    $process = Start-Process powershell -ArgumentList $computeArgs -WorkingDirectory $Repo -NoNewWindow -PassThru `
+        -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+    $null = $process.Handle  # Windows PowerShell only keeps the exit code of a process whose handle it has read
+    return [pscustomobject]@{ Index = $Index; Process = $process; Out = $out; UserDir = $userDir; Done = $false; Exit = -1; Passed = $false }
+}
+
+# Takes in a finished shard: copies its job log to the evidence, says how it went and removes what only the run needed.
+function Complete-Shard([object]$Shard, [int]$Count, [string]$EvidenceDir) {
+    $Shard.Done = $true
+    $Shard.Exit = $Shard.Process.ExitCode
+    $logLine = Get-Content -LiteralPath $Shard.Out | Where-Object { $_ -like 'Log: *' } | Select-Object -First 1
+    $text = ''
+    if ($logLine) {
+        $log = Join-Path $EvidenceDir "shard-$($Shard.Index).log"
+        Copy-Item -LiteralPath $logLine.Substring(5) -Destination $log
+        $text = Get-Content -LiteralPath $log -Raw
+    }
+    $Shard.Passed = Test-RunPassed $Shard.Exit $text
+    $state = if ($Shard.Passed) { 'PASS' } elseif ($Shard.Exit -eq $SlotBusyExit) { 'no compute slot; nothing ran' } else { "FAIL (exit $($Shard.Exit))" }
+    Write-Host "shard $($Shard.Index)/$($Count): $state"
+    if (-not $Shard.Passed -and $text) {
+        $failed = @($text -split "`n" | Where-Object { $_ -match $FailLine })
+        # Without a failed check the end of the log says why, e.g. a parse error or an unknown area.
+        if (-not $failed) { $failed = @($text.TrimEnd() -split "`n" | Select-Object -Last 5) }
+        $failed | ForEach-Object { Write-Host "  $($_.TrimEnd())" }
+    }
+    Remove-Item -LiteralPath $Shard.UserDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $Shard.Out, "$($Shard.Out).err" -Force -ErrorAction SilentlyContinue
 }
 
 switch ($Cmd) {
@@ -59,12 +124,42 @@ switch ($Cmd) {
         if ($Areas) { $picks += "area=$Areas" }
         if ($Tests) { $picks += "test=$Tests" }
         $areaArg = if ($picks) { " -- $picks" } else { '' }
-        $run = Invoke-Compute "verify tests $Areas$Tests" "--headless --path . res://tests/test_runner.tscn --fixed-fps 60$areaArg"
+        $userDir = New-UserDir
+        $run = Invoke-Compute "verify tests $Areas$Tests" "--headless --path . res://tests/test_runner.tscn --fixed-fps 60$areaArg" @('-UserDir', $userDir)
+        Remove-Item -LiteralPath $userDir -Recurse -Force -ErrorAction SilentlyContinue
         if ($run.Log) { Copy-Item $run.Log (Join-Path $dir 'tests.log') }
         $text = if ($run.Log) { Get-Content $run.Log -Raw } else { '' }
-        $passed = ($run.Exit -eq 0) -and $text.Contains($CompletedMarker) -and -not $text.Contains($ScriptErrorMarker)
+        $passed = Test-RunPassed $run.Exit $text
         Write-Host "evidence: $dir"
         if ($run.Exit -eq $SlotBusyExit) { Write-Host 'RESULT: no compute slot; nothing ran'; exit $SlotBusyExit }
+        Write-Host ("RESULT: " + $(if ($passed) { 'PASS' } else { 'FAIL' }))
+        exit $(if ($passed) { 0 } else { 1 })
+    }
+    'suite' {
+        if ($Tests) { throw '-Tests picks single tests, which run as one job: use -Cmd tests.' }
+        if (-not $PSBoundParameters.ContainsKey('Name')) { $Name = 'suite' }
+        $dir = New-EvidenceDir
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        if ($Shards -le 0) { $Shards = [int](& powershell -NoProfile -File $Compute -SlotsOf suite) }
+        # One import before the shards: they share .godot, and two imports at once would damage it. `--version` is the
+        # cheapest thing to run after it.
+        $import = Invoke-Compute 'suite import' '--version' @('-Lane', 'fast')
+        if ($import.Exit -ne 0) {
+            Write-Host "RESULT: FAIL (import, exit $($import.Exit))"
+            exit $(if ($import.Exit -eq $SlotBusyExit) { $SlotBusyExit } else { 1 })
+        }
+        $picks = "tier=$Tier"
+        if ($Areas) { $picks += " area=$Areas" }
+        $started = @(foreach ($index in 1..$Shards) { Start-Shard $index $Shards $picks $dir })
+        Write-Host "suite: $Shards shards ($picks) started; a shard waits while the PC is short of free RAM"
+        while ($started | Where-Object { -not $_.Done }) {
+            $started | Where-Object { -not $_.Done -and $_.Process.HasExited } | ForEach-Object { Complete-Shard $_ $Shards $dir }
+            Start-Sleep -Seconds $ShardPollSeconds
+        }
+        Write-Host ("suite: {0:N1} min" -f $watch.Elapsed.TotalMinutes)
+        Write-Host "evidence: $dir"
+        if ($started | Where-Object { $_.Exit -eq $SlotBusyExit }) { Write-Host 'RESULT: a shard got no compute slot; run it again'; exit $SlotBusyExit }
+        $passed = -not ($started | Where-Object { -not $_.Passed })
         Write-Host ("RESULT: " + $(if ($passed) { 'PASS' } else { 'FAIL' }))
         exit $(if ($passed) { 0 } else { 1 })
     }
