@@ -20,16 +20,16 @@ OWN_MATERIAL = ("paint_", "emit_")  # name prefixes the game looks for, so these
 # sRGB. Wood, food and roots are lighter than in the mockup: the game camera looks at their shaded side.
 BOARD = (0.80, 0.57, 0.35)
 WOOD_DARK = (0.58, 0.39, 0.24)
-WORKTOP = (0.88, 0.67, 0.43)
+WORKTOP = (0.88, 0.73, 0.54)
 IRON = (0.17, 0.18, 0.20)
 CLOTH = (0.86, 0.80, 0.68)
 PLATE = (0.93, 0.92, 0.88)
-BREAD = (0.96, 0.64, 0.30)
+BREAD = (0.90, 0.49, 0.17)
 CRUST = (1.0, 0.88, 0.60)
 STEW = (0.86, 0.38, 0.15)
 SOUP = (0.90, 0.66, 0.26)
 LEAF = (0.40, 0.74, 0.30)
-FIRE_GLOW = (1.0, 0.78, 0.36)
+FIRE_GLOW = (1.0, 0.70, 0.28)
 # The three garden crops (#327).
 MOSS_BERRY = (0.56, 0.40, 0.90)
 SUN_BEAN = (0.95, 0.76, 0.22)
@@ -98,7 +98,7 @@ class Finishes:
 		self.bean = k.mat("bean", SUN_BEAN)
 		self.root = k.mat("root", GLOW_ROOT)
 		self.trim = k.finish("paint_kitchen_trim", ORANGE)
-		self.fire = k.mat("emit_fire", FIRE_GLOW, emit=0.9)
+		self.fire = k.mat("emit_fire", FIRE_GLOW, emit=0.7)
 		self.status = k.finish("emit_status", CYAN)
 
 
