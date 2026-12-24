@@ -1,7 +1,7 @@
 """The festival bonfire: a stone ring with stacked logs, embers, flames and four lantern posts.
 
 Built by building_models.py. Everything solid is one mesh whose colours sit in its vertices, so the whole fire
-costs four draws: the body, the embers, the lantern glass and the flames.
+costs five draws: the body, the embers, the lantern glass, the lantern roofs a player can paint, and the flames.
 The flame mesh carries what assets/models/buildings/flame.gdshader needs in its UVs, see `_flame_object`.
 """
 import bmesh
@@ -13,9 +13,11 @@ from mathutils import Vector, geometry, noise
 TAU = math.tau
 UP = Vector((0, 0, 1))
 
-# Paints in sRGB, wood and iron lighter than the mockup because the game camera looks at their shaded side. EMBER and GLASS are the glowing materials, every other face takes its colour from its vertices.
+# Paints in sRGB, wood and iron lighter than the mockup because the game camera looks at their shaded side. EMBER and
+# GLASS glow and ROOF takes the building paint; these have their own material, every other colour sits in the vertices.
 EMBER = "emit_ember"
 GLASS = "emit_lantern"
+ROOF = "paint_lantern_roof"
 EMBER_DIM = (0.52, 0.12, 0.05)
 SOIL = ((0.45, 0.39, 0.26), (0.37, 0.30, 0.22), (0.24, 0.205, 0.185))  # outer edge to the stone ring
 SOOT = (0.155, 0.14, 0.14)
@@ -28,7 +30,7 @@ CHAR = ((0.085, 0.075, 0.075), (0.14, 0.125, 0.12), (0.40, 0.38, 0.36))
 TIMBER = ((0.88, 0.58, 0.34), (0.78, 0.50, 0.29))
 TIMBER_TOP = (0.95, 0.72, 0.48)
 IRON = (0.36, 0.40, 0.44)  # a step above building_models.CHARCOAL
-ORANGE = (0.954, 0.456, 0.160)  # building_models.ORANGE in sRGB
+ORANGE = (0.955, 0.455, 0.160)  # building_models.ORANGE in sRGB
 BRUSHED = (0.627, 0.663, 0.688)  # building_models.BRUSHED in sRGB
 
 # Metres.
@@ -139,16 +141,17 @@ class Body:
 	def object(self, k, name, linear):
 		mesh = bpy.data.meshes.new(name)
 		mesh.from_pydata(self.verts, [], self.faces)
-		slots = [name, EMBER, GLASS]
+		slots = [name, EMBER, GLASS, ROOF]
 		painted = k.mat(name, (1.0, 1.0, 1.0), 0.88)
-		for material in (painted, k.mat(EMBER, (0.93, 0.29, 0.05), 1.0, emit=1.0), k.mat(GLASS, (1.0, 0.60, 0.20), 0.5, emit=1.0)):
+		for material in (painted, k.mat(EMBER, (0.93, 0.29, 0.05), 1.0, emit=1.0), k.mat(GLASS, (1.0, 0.60, 0.20), 0.5, emit=2.0),
+				k.mat(ROOF, ORANGE, 0.5)):
 			mesh.materials.append(material)
 		attribute = mesh.color_attributes.new(name="paint", type="FLOAT_COLOR", domain="CORNER")
 		for polygon, paint in zip(mesh.polygons, self.paints):
-			glowing = isinstance(paint, str)
-			polygon.material_index = slots.index(paint) if glowing else 0
+			own_material = isinstance(paint, str)
+			polygon.material_index = slots.index(paint) if own_material else 0
 			for corner in polygon.loop_indices:
-				attribute.data[corner].color = (1, 1, 1, 1) if glowing else (*linear(paint), 1)
+				attribute.data[corner].color = (1, 1, 1, 1) if own_material else (*linear(paint), 1)
 		# The exporter only writes vertex colours that the material reads.
 		nodes = painted.node_tree
 		reader = nodes.nodes.new("ShaderNodeVertexColor")
@@ -388,7 +391,7 @@ def _lantern_post(body, x, y):
 def _lantern(body, axis):
 	# Outline from the bottom up, as in _lantern_post.
 	outline = ((0.045, -0.239, BRUSHED), (0.050, -0.221, IRON), (0.074, -0.215, IRON), (0.074, -0.188, IRON), (0.054, -0.184, GLASS),
-		(0.054, -0.072, IRON), (0.092, -0.072, IRON), (0.092, -0.058, ORANGE), (0.030, -0.010, IRON), (0.027, 0.018, IRON))
+		(0.054, -0.072, IRON), (0.092, -0.072, IRON), (0.092, -0.058, ROOF), (0.030, -0.010, IRON), (0.027, 0.018, IRON))
 	body.loft([_octagon(axis + UP * (LANTERN_TOP + z), radius) for radius, z, _ in outline], [paint for *_, paint in outline[:-1]], BRUSHED, IRON)
 	middle = LANTERN_TOP - 0.128
 	body.loft([_octagon(axis + UP * (middle + z), radius) for radius, z in ((0.061, -0.006), (0.061, 0.006), (0.054, 0.006))], [IRON, IRON])
