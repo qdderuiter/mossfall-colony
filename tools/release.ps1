@@ -67,24 +67,34 @@ function Wait-OpenPullRequests {
 }
 
 # A PR can merge after running only some test areas, so only the run on main covers the whole suite.
-function Wait-MainTests {
+function Get-MainHead {
     $sha = gh api "repos/$Repo/commits/main" --jq .sha
     if ($LASTEXITCODE -ne 0) { throw "Could not read the head of main (exit $LASTEXITCODE)" }
-    $short = $sha.Substring(0, 8)
+    $sha
+}
+
+function Wait-MainTests {
+    $sha = Get-MainHead
     $missing = 0
     while ($true) {
+        $short = $sha.Substring(0, 8)
         $runs = Get-GhJson run list --workflow $TestWorkflow --branch main --event push --commit $sha --limit 1 --json 'status,conclusion,url'
-        if ($runs) {
-            $run = @($runs)[0]
-            if ($run.status -eq 'completed') {
-                if ($run.conclusion -eq 'success') { return }
-                throw "Tests on main ($short) ended as $($run.conclusion): $($run.url). Fix or re-run them, then run this again."
-            }
-        } elseif (++$missing -ge $RunAppearTries) {
-            throw "No test run for main ($short). Check the Actions tab."
+        $run = if ($runs) { @($runs)[0] }
+        $passed = $run -and $run.status -eq 'completed' -and $run.conclusion -eq 'success'
+        # A PR can merge while this waits, and release.yml builds whatever main is by then.
+        $head = Get-MainHead
+        if ($head -ne $sha) {
+            $sha = $head
+            $missing = 0
+            continue
         }
+        if ($passed) { return }
+        if ($run -and $run.status -eq 'completed') {
+            throw "Tests on main ($short) ended as $($run.conclusion): $($run.url). Fix or re-run them, then run this again."
+        }
+        if (-not $run -and ++$missing -ge $RunAppearTries) { throw "No test run for main ($short). Check the Actions tab." }
         Write-Host "$(Get-Date -Format HH:mm) waiting for the tests on main ($short)"
-        Start-Sleep -Seconds $(if ($runs) { $PollSeconds } else { $RunAppearSeconds })
+        Start-Sleep -Seconds $(if ($run) { $PollSeconds } else { $RunAppearSeconds })
     }
 }
 
@@ -155,6 +165,7 @@ Invoke-ReleaseWorkflow
 $pr = Get-ReleasePullRequest
 if ($pr) {
     Write-Host "Step 2: merging #$($pr.number) '$($pr.title)'"
+    Wait-MainTests
     Merge-ReleasePullRequest $pr
     Write-Host 'Step 3: tagging and building'
     Invoke-ReleaseWorkflow
