@@ -135,6 +135,7 @@ if ($Affected) {
     $picked = & python (Join-Path $Repo 'tools\affected_areas.py') --changed
     if ($LASTEXITCODE -ne 0) { throw 'tools/affected_areas.py failed; see above.' }
     Write-Host "affected areas: $picked"
+    if ($picked -eq 'none') { Write-Host 'RESULT: PASS (no changed file can reach the game; nothing ran)'; exit 0 }
     if ($picked -ne 'all') { $Areas = $picked }
     elseif ($Cmd -eq 'tests') { throw 'The changes need the whole suite: use -Cmd suite.' }
 }

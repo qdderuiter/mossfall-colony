@@ -24,7 +24,8 @@ permissions:
 
 jobs:
   # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed, and a PR whose files
-  # all have an entry in tools/affected_areas.py runs only those areas, as one job.
+  # all have an entry in tools/affected_areas.py runs only those areas, as one job. A PR that cannot change the game
+  # skips Godot.
   # Never use paths-ignore for docs PRs here because Protect main requires tests (core) and tests (features).
   select-tiers:
     runs-on: ubuntu-latest
@@ -69,18 +70,20 @@ jobs:
               jobs="$CORE,$FEATURES,$ART"
             else
               areas=$(printf '%s\n' "$files" | python3 tools/affected_areas.py)
-              echo "Test areas for this PR: $areas"
-              if [ "$areas" = "all" ]; then
-                jobs="$CORE,$FEATURES"
-              else
-                jobs="{\"name\":\"affected\",\"args\":\"area=$areas\"}"
+              # A release PR only bumps the version and notes; the code under it was tested when it merged.
+              if ! printf '%s\n' "$files" | grep -qvxE 'VERSION|CHANGELOG\.md|RELEASE_NOTES\.md|\.release-please-manifest\.json'; then
+                areas=none
               fi
-            fi
-            # A release PR only bumps the version and notes, and the changelog PR only lists commits; the code under
-            # them was tested when it merged.
-            # The test jobs still run and report under their required names, but skip Godot.
-            if ! printf '%s\n' "$files" | grep -qvxE 'VERSION|CHANGELOG\.md|RELEASE_NOTES\.md|\.release-please-manifest\.json'; then
-              echo "skip_godot=true" >> "$GITHUB_OUTPUT"
+              echo "Test areas for this PR: $areas"
+              case "$areas" in
+                all) jobs="$CORE,$FEATURES" ;;
+                none)
+                  # One job without Godot, so the required checks still report.
+                  jobs='{"name":"no game changes","args":""}'
+                  echo "skip_godot=true" >> "$GITHUB_OUTPUT"
+                  ;;
+                *) jobs="{\"name\":\"affected\",\"args\":\"area=$areas\"}" ;;
+              esac
             fi
           else
             # push trigger is restricted to branches: [main], so run all tiers.
