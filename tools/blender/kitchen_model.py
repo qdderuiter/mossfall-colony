@@ -11,28 +11,29 @@ import math
 
 import bpy
 
-from building_models import BRUSHED, CHARCOAL, CYAN, IVORY, ORANGE, WOOD, _batch, _join
+from building_models import BRUSHED, CHARCOAL, CYAN, IVORY, ORANGE, _batch, _join
 
 MATTE = "kitchen_matte"
 MATTE_ROUGHNESS = 0.68
 OWN_MATERIAL = ("paint_", "emit_")  # name prefixes the game looks for, so these are never merged
 
-# sRGB
-WOOD_DARK = (0.47, 0.32, 0.20)
-WORKTOP = (0.74, 0.58, 0.39)
+# sRGB. Wood, food and roots are lighter than in the mockup: the game camera looks at their shaded side.
+BOARD = (0.80, 0.57, 0.35)
+WOOD_DARK = (0.58, 0.39, 0.24)
+WORKTOP = (0.88, 0.67, 0.43)
 IRON = (0.17, 0.18, 0.20)
 CLOTH = (0.86, 0.80, 0.68)
 PLATE = (0.93, 0.92, 0.88)
-BREAD = (0.82, 0.55, 0.27)
-CRUST = (0.95, 0.80, 0.52)
-STEW = (0.74, 0.34, 0.15)
+BREAD = (0.96, 0.64, 0.30)
+CRUST = (1.0, 0.88, 0.60)
+STEW = (0.86, 0.38, 0.15)
 SOUP = (0.90, 0.66, 0.26)
-LEAF = (0.33, 0.60, 0.27)
+LEAF = (0.40, 0.74, 0.30)
 FIRE_GLOW = (1.0, 0.78, 0.36)
 # The three garden crops (#327).
-MOSS_BERRY = (0.48, 0.34, 0.78)
+MOSS_BERRY = (0.56, 0.40, 0.90)
 SUN_BEAN = (0.95, 0.76, 0.22)
-GLOW_ROOT = (0.22, 0.70, 0.74)
+GLOW_ROOT = (0.26, 0.86, 0.90)
 HEAP_SHADE = 0.6  # the crop's colour between the pieces on top
 
 GOLDEN_ANGLE = 2.4  # radians; spreads small pieces without visible rows
@@ -82,7 +83,7 @@ class Finishes:
 		self.charcoal = k.finish("charcoal", CHARCOAL)
 		self.brushed = k.finish("brushed", BRUSHED)
 		self.orange = k.finish("orange", ORANGE)
-		self.wood = k.mat("wood", WOOD)
+		self.wood = k.mat("wood", BOARD)
 		self.wood_dark = k.mat("wood_dark", WOOD_DARK)
 		self.worktop = k.mat("worktop", WORKTOP)
 		self.iron = k.mat("iron", IRON)
@@ -258,7 +259,7 @@ def _berry_crate(k, f, x, y, floor):
 	for i, (px, py) in enumerate(_grid(x, y, 4, 4, 0.082)):
 		k.sphere("berry", 0.047, (px, py, z - 0.012 + 0.008 * (i * 5 % 3)), f.berry, seg=8)
 	for px, py in _grid(x, y, 2, 2, 0.095):
-		k.sphere("berry", 0.047, (px, py, z + 0.05), f.berry, seg=8)
+		k.sphere("berry", 0.047, (px, py, z + 0.054), f.berry, seg=8)
 	for px, py, yaw in ((0.05, 0.04, 0.5), (-0.10, 0.10, 2.2), (0.09, -0.10, -0.4), (-0.06, -0.08, 1.0)):
 		leaf = k.sphere("berry_leaf", 0.055, (0, 0, 0), f.leaf, scale=(1.3, 0.7, 0.25), seg=6)
 		leaf.rotation_euler = (0.2, 0, yaw)
