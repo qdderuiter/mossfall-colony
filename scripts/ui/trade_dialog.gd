@@ -123,3 +123,5 @@ func _add_amounts(line: HBoxContainer, amounts: Dictionary) -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(icon)
 		line.add_child(MenuTheme.label("%d %s" % [int(amounts[item]), Items.item_name(item)], TEXT_SIZE))
+
+# Demo change for the #976 Actions run; never merged.
