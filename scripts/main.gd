@@ -29,6 +29,7 @@ var footprints: FootprintView
 var forage_view: ForageView
 var finds_view: FindsView
 var poi_view: PoiView
+var vent_view: VentView
 var sky_drops_view: SkyDropsView
 var forestry_view: ForestryView
 var fauna_view: FaunaView
@@ -150,6 +151,9 @@ func _ready() -> void:
 	poi_view = PoiView.new()
 	add_child(poi_view)
 	poi_view.setup(world, world.terrain_view)
+	vent_view = VentView.new()
+	add_child(vent_view)
+	vent_view.setup(world, world.terrain_view)
 	sky_drops_view = SkyDropsView.new()
 	add_child(sky_drops_view)
 	sky_drops_view.setup(world, world.terrain_view)

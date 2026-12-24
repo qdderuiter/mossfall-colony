@@ -43,6 +43,8 @@ func placement_error(cell: Vector2i) -> String:
 		return "Clear the deposit first"
 	if _world.poi.spots.has(cell):
 		return "Something old lies here"
+	if _world.vents.covers(cell):
+		return World.VENT_HINT
 	if _world.forestry.saplings.has(cell):
 		return "A sapling grows there"
 	if _world.sky_drops.blocks(cell):

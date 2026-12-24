@@ -38,6 +38,7 @@ const SAVE := {
 		"forestry?": {"trees?": [[NUMBER, NUMBER, TEXT, NUMBER]], "saplings?": [TIMED_CELL], "stumps?": [TIMED_CELL]},
 		"fauna?": [{"home?": CELL}],
 		"roads?": [CELL],
+		"vents?": {"seen?": [CELL]},
 		"trucks?": [{"home": CELL, "away": CELL, "x": NUMBER, "y": NUMBER, "facing": CELL, "target": NUMBER, "parked": FLAG,
 			"wait": NUMBER, "cargo": [SLOT]}],
 		"daily?": {"tasks?": [{"day": NUMBER, "id": TEXT, "count": NUMBER, "progress": NUMBER, "claimed": FLAG}]},

@@ -33,7 +33,7 @@ var _scroll_box := VBoxContainer.new()
 var _footer_box := VBoxContainer.new()
 var claim_buttons := {}  # task index -> its Claim button, while the board is shown
 var letter_buttons := {}  # letter index -> its Read button, while the letters tab is shown
-var journal_tab := "goals"  # "goals" or "letters"
+var journal_tab := "goals"  # "goals", "letters" or "vents"
 var medal_pins: Array[Control] = []  # one pin control per medal on the shelf
 var _dirty := true
 var _shown_board := ""  # "open:picked task:tab" the rows were built for
@@ -64,11 +64,12 @@ func set_tracker(t: GoalTracker) -> void:
 	t.changed.connect(func() -> void: _dirty = true)
 	t.world.daily.changed.connect(func() -> void: _dirty = true)
 	t.world.letters.changed.connect(func() -> void: _dirty = true)
+	t.world.vents.changed.connect(func() -> void: _dirty = true)
 	t.world.trade.changed.connect(func() -> void: _dirty = true)
 
 
 func set_journal_tab(tab: String) -> void:
-	if tab != "goals" and tab != "letters":
+	if not tab in ["goals", "letters", "vents"]:
 		return
 	if journal_tab != tab:
 		journal_tab = tab
@@ -131,6 +132,9 @@ func _rebuild() -> void:
 	if journal_tab == "letters":
 		_rebuild_letters()
 		return
+	if journal_tab == "vents":
+		_rebuild_vents()
+		return
 	_add_trade_offers()
 	var open := tracker.current_chapter()
 	for chapter in range(1, Goals.chapter_count() + 1):
@@ -182,7 +186,22 @@ func _tab_row() -> Control:
 	letters_btn.disabled = journal_tab == "letters"
 	letters_btn.pressed.connect(func() -> void: set_journal_tab("letters"))
 	row.add_child(letters_btn)
+	var vents_btn := Button.new()
+	vents_btn.text = "Vents"
+	vents_btn.focus_mode = Control.FOCUS_NONE
+	vents_btn.disabled = journal_tab == "vents"
+	vents_btn.pressed.connect(func() -> void: set_journal_tab("vents"))
+	row.add_child(vents_btn)
 	return row
+
+
+func _rebuild_vents() -> void:
+	var lines := VentJournal.lines(tracker.world)
+	if lines.is_empty():
+		_scroll_box.add_child(_wrapped(VentJournal.EMPTY_TEXT, HINT_SIZE, MenuTheme.DIM))
+	for line in lines:
+		_scroll_box.add_child(_wrapped(line, GOAL_SIZE - 1, MenuTheme.TEXT))
+	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
 
 
 func _rebuild_letters() -> void:
