@@ -134,16 +134,16 @@ AREAS_BY_PATH = {
     "scripts/ui/fishing_hud.gd": "fishing",
     "scripts/ui/help_panel.gd": "fishing hud labels settlers",
     "scripts/ui/keypad.gd": "labels",
-    "scripts/ui/mailbox_dialog.gd": "letters",
+    "scripts/ui/mailbox_dialog.gd": "letters requests",
     "scripts/ui/menu/*.gd": (
         "audio colony_identity coop dev_chat gamepad graphics_presets hud intro key_rebinding labels mining_feel mood "
         "pause paused_world perks remove_confirm requests settlers sleep tips tutorial"),
-    "scripts/ui/minimap.gd": "forestry geothermal hud medals minimap net_session poi sky_drops storage world_events",
+    "scripts/ui/minimap.gd": "build_menu forestry gear geothermal hud medals minimap net_session poi sky_drops storage world_events",
     "scripts/ui/pinned_recipes_panel.gd": "hud pinned_recipes",
     "scripts/ui/quick_hotbar.gd": (
         "blueprint build_menu building cables creative depots drill_deposit_label first_minutes gamepad gear hud "
         "pause place_stroke requests roads rover script_errors section_stream shared_icons tutorial"),
-    "scripts/ui/recipe_book.gd": "labels pinned_recipes recipe_book",
+    "scripts/ui/recipe_book.gd": "hud labels pinned_recipes recipe_book",
     "scripts/ui/remove_dialog.gd": "remove_confirm",
     "scripts/ui/scanner_hud.gd": "perks scanner",
     "scripts/ui/settler_card.gd": (
@@ -166,8 +166,8 @@ AREAS_BY_PATH = {
     "scripts/ui/tutorial_card.gd": "fishing tutorial",
     "scripts/ui/tutorial_panel.gd": "coop pause tips tutorial",
     "scripts/ui/vent_journal.gd": "geothermal",
-    "scripts/ui/work_panel.gd": "requests settlers",
-    "scripts/ui/world_map.gd": "dev_chat gamepad labels minimap pause photo_mode storage worldgen",
+    "scripts/ui/work_panel.gd": "menus requests settlers",
+    "scripts/ui/world_map.gd": "dev_chat gamepad hud labels minimap pause photo_mode storage worldgen",
     "scripts/world/build_ghost.gd": (
         "blueprint build_menu building cables drill_deposit_label first_minutes gamepad pause photo_mode place_stroke "
         "power remove_confirm requests roads shared_icons storage tutorial"),
