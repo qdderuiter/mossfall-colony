@@ -57,6 +57,8 @@ static func place(control: Control, height: float, rect: Control) -> void:
 
 ## Fades the cover away and frees it.
 static func _reveal(layer: CanvasLayer, duration: float) -> void:
+	if loading != null:  # a run is ready
+		MenuMusic.fade_out()
 	loading = null
 	var tw := layer.create_tween()
 	tw.tween_property(layer.get_child(0), "modulate:a", 0.0, duration)

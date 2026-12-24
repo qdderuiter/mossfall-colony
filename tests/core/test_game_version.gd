@@ -6,7 +6,7 @@ const CODE_DIRS: Array[String] = ["res://scripts", "res://scenes", "res://resour
 const CELL_SAMPLES := 64  # cells tried per deposit type, enough to reach every model variant
 ## Asset paths the game computes. Each one is resolved in _loaded_assets, so add a new one in both places.
 const COMPUTED_PATHS: Array[String] = [
-	"audio/", "models/meadow/", "models/characters/%s.glb", "models/trees/%s.glb",
+	"audio/", "audio/music/", "models/meadow/", "models/characters/%s.glb", "models/trees/%s.glb",
 	"models/deposits/%s.glb", "models/deposits/plant_%d.glb",
 ]
 
@@ -58,10 +58,10 @@ func _loaded_assets(literals: Array[String], assets: Array[String], code: String
 		for x in CELL_SAMPLES:
 			loaded.append(props._model_path_for(Vector2i(x, 0), type))
 	props.free()
-	for path in assets:  # folder + name: the code holds the name ("water") or how it starts ("step_" + ground)
+	for path in assets:  # folder + name: the code holds the name ("water", "day.ogg") or how it starts ("step_" + ground)
 		var folder := path.get_base_dir().trim_prefix(ASSET_DIR) + "/"
 		var stem := path.get_file().get_basename()
-		if folder in COMPUTED_PATHS and ('"%s"' % stem in code or '"%s_' % stem.get_slice("_", 0) in code):
+		if folder in COMPUTED_PATHS and ('"%s"' % stem in code or '"%s"' % path.get_file() in code or '"%s_' % stem.get_slice("_", 0) in code):
 			loaded.append(path)
 	for path: String in loaded.duplicate():
 		loaded.append(LodRule.far_path(path))
