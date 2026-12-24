@@ -150,6 +150,19 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "event", "name": "festival_held"}},
 ]
 
+## The required goals of each chapter when finished chapters were first saved (#927), to tell which chapters a save from
+## before that had finished. Frozen: never change it along with GOALS, ids that no longer exist included.
+const REQUIRED_BEFORE_CLOSING: Array[Array] = [
+	["mine_regolith", "mine_iron", "build_smelter", "first_plate"],
+	["build_drill", "build_hub", "auto_plates", "build_crate"],
+	["build_solar", "build_battery", "night_power", "storm_survived", "turbine_storm", "zones"],
+	["build_refinery", "first_glass", "build_fabricator", "first_circuit", "aurora_charge", "build_extractor"],
+	["build_dome", "build_habitat", "first_settler", "three_settlers"],
+	["build_spire", "send_signal"],
+	["six_settlers", "plate_day", "stock_plates", "storm_stocked"],
+	["meteor_found", "bloom_dome", "circuit_day", "ten_settlers", "raise_lodge", "hold_festival"],
+]
+
 
 ## The goal row with this id ({} if there is none).
 static func row(id: String) -> Dictionary:
