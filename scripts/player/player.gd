@@ -2192,6 +2192,8 @@ func undo_last() -> bool:
 		else:
 			var b := world.place_building(e.id, e.anchor, e.rot)
 			b.from_save(e.state)
+			if b is Machine:
+				(b as Machine).sparkle_left = 0.0  # another machine may sparkle by now, and only one does
 			PlacePulse.spawn(world, b)
 		message.emit("Restored %s" % Buildings.def(e.id).name)
 	_undo = {}

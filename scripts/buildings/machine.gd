@@ -15,6 +15,9 @@ const QUEUE_STARVE_SECONDS := 10.0  # move to next queued recipe if input missin
 const TURN_FRAMES := 4  # a machine works once in this many frames, on all the time since its last turn
 const OVERDRIVE_SPEED := 1.5
 const OVERDRIVE_POWER := 2.5  # times the normal draw
+const SPARKLE_SECONDS := 20.0  # how long a sparkle waits for a tap (#878)
+const BURST_SECONDS := 30.0  # how long the tap speeds the machine up
+const BURST_SPEED := 2.0
 const LOW_POWER_RATIO := 0.99  # below this the grid counts as short; just under 1 because the ratio is a rounded division
 const WAIT_MAX := 0.1  # real seconds; when frames are slow a machine works before its turn, so its steps stay short
 
@@ -30,6 +33,8 @@ var _queue_stopped := false
 var crystal := ""  # the one tuning crystal slotted here (#243); "" when empty
 var auto_restock := true  # a Mk2 drone hub in range may bring inputs (#617); Q toggles it
 var overdrive := false  # faster for more power (#879); Shift+Q toggles it, a short grid turns it off
+var sparkle_left := 0.0  # game seconds a sparkle still waits, 0 without one; MachineSparkle starts it
+var burst_left := 0.0  # game seconds of double speed left
 var _frame := 0  # counts up to TURN_FRAMES, then it is this machine's turn
 var _waited := 0.0  # real seconds since its last turn
 var _rng := RandomNumberGenerator.new()  # rolls the violet crystal's bonus; tests pin it with seed_rng
@@ -57,6 +62,9 @@ func _save_fields() -> Dictionary:
 		"crystal": crystal,
 		"auto_restock": auto_restock,
 		"overdrive": overdrive,
+		# Whole seconds, so a co-op client gets one update a second and not one per tick.
+		"sparkle_left": ceilf(sparkle_left),
+		"burst_left": ceilf(burst_left),
 	}
 
 
@@ -84,6 +92,8 @@ func _load_fields(d: Dictionary) -> void:
 	crystal = saved_crystal if saved_crystal in Items.CRYSTALS else ""
 	auto_restock = bool(d.get("auto_restock", true))  # saves from before #617 have no key
 	overdrive = bool(d.get("overdrive", false))  # nor do those from before #879
+	sparkle_left = clampf(float(d.get("sparkle_left", 0.0)), 0.0, SPARKLE_SECONDS)  # or #878
+	burst_left = clampf(float(d.get("burst_left", 0.0)), 0.0, BURST_SECONDS)
 
 
 ## Normalized progress (0..1) of the current recipe batch for HUD progress rings (#497).
@@ -181,6 +191,17 @@ func toggle_overdrive() -> String:
 	return "%s: overdrive %s" % [display_name(), "on" if overdrive else "off"]
 
 
+## Shows the sparkle that a tap turns into a speed burst.
+func start_sparkle() -> void:
+	sparkle_left = SPARKLE_SECONDS
+
+
+## Counts the sparkle and the burst down. A machine that stops loses its sparkle: only a running one shows it.
+func _run_sparkle(dt: float) -> void:
+	sparkle_left = maxf(sparkle_left - dt, 0.0) if status_state() == State.RUNNING else 0.0
+	burst_left = maxf(burst_left - dt, 0.0)
+
+
 func _is_power_short() -> bool:
 	return world != null and power_ratio() < LOW_POWER_RATIO
 
@@ -276,6 +297,7 @@ func _process(delta: float) -> void:
 func _tick(dt: float) -> void:
 	if overdrive and _is_power_short():
 		overdrive = false
+	_run_sparkle(dt)
 	if not queue.is_empty():
 		var head_recipe: String = String(queue[0].recipe)
 		if recipe != head_recipe:
@@ -327,7 +349,8 @@ func _tick(dt: float) -> void:
 
 ## Seconds of recipe time done per game second.
 func _work_rate() -> float:
-	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult() * (OVERDRIVE_SPEED if overdrive else 1.0)
+	var boost := (OVERDRIVE_SPEED if overdrive else 1.0) * (BURST_SPEED if burst_left > 0.0 else 1.0)
+	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult() * boost
 
 
 func _run_clocks(dt: float) -> void:
@@ -481,9 +504,13 @@ func rain_refill(amount: int) -> void:
 	deliver("water", amount)
 
 
-## Collects finished goods. Returns "" when nothing was taken, so the caller can open the machine panel.
+## Taps a sparkle and collects finished goods. Returns "" when nothing was taken, so the caller can open the machine panel.
 func interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
+	if sparkle_left > 0.0:
+		sparkle_left = 0.0
+		burst_left = BURST_SECONDS
+		msgs.append("%s: double speed for %d s" % [display_name(), roundi(BURST_SECONDS)])
 	for stack in storage.stacks():
 		if stack == null:
 			continue
@@ -524,6 +551,8 @@ func use_hint(player: Player) -> String:
 
 ## What Space takes and what the load key puts in, else what Space opens.
 func _load_hint(player: Player) -> String:
+	if sparkle_left > 0.0:
+		return "{use}: tap the sparkle for double speed"
 	var goods: PackedStringArray = []
 	for stack in storage.stacks():
 		if stack != null:
@@ -575,6 +604,8 @@ func info_text() -> String:
 		s += "  [%s]" % request_text()
 	if overdrive:
 		s += "  [Overdrive]"
+	if burst_left > 0.0:
+		s += "  [Double speed %d s]" % ceili(burst_left)
 	var restock := restock_text()
 	if restock != "":
 		s += "  [%s]" % restock
