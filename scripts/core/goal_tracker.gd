@@ -127,7 +127,7 @@ func current_chapter() -> int:
 	return Goals.chapter_count() + 1
 
 
-## Unfinished goals of the open chapter in table order, then optional ones left open by earlier chapters.
+## Unfinished goals of the open chapter in table order, then those left open by earlier chapters (see `left_over_goals`).
 func active_goals() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for g in Goals.in_chapter(current_chapter()):
