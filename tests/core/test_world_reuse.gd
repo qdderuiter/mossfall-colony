@@ -5,6 +5,7 @@ const SEED := 9661  # no other area uses it, so the first boot here is really th
 const SMALL := 128
 const PLACED: Array[String] = ["forage", "finds", "poi", "vents", "fauna luminant_hart"]
 const MEADOW: Array[String] = ["meadow plants", "meadow edge"]
+const PROPS: Array[String] = ["props", "prop meshes"]
 
 
 ## Notes the boot step lines printed since the last `clear`, and when a boot printed its world seed.
@@ -31,6 +32,8 @@ func run() -> bool:
 	_test_least_recent_dropped()
 	_test_off()
 	await _test_boots()
+	await _test_mined_boot()
+	await _test_prop_inputs()
 	await _test_boot_steps()
 	await _test_build_only()
 	return true
@@ -158,14 +161,28 @@ func _cover(main: Node) -> Array:
 		meadow._palm_items, meadow._edge_data, meadow._edge_items]
 
 
+## Every deposit model, grass clump and tree sprite of a view, as placed and as batched.
+func _props(props: PropView) -> Array:
+	var sprites := {}
+	for cell: Vector2i in props._props:
+		var sprite: Sprite3D = props._props[cell]
+		sprites[cell] = [sprite.position, sprite.region_rect, sprite.offset, sprite.pixel_size]
+	var batches := {}
+	for mmi in props.find_children("*", "MultiMeshInstance3D", false, false):
+		batches[mmi.name] = (mmi as MultiMeshInstance3D).multimesh.instance_count
+	return [props._models.duplicate(true), props._clumps.duplicate(true), props._batch_cells.duplicate(true), sprites, batches]
+
+
 func _test_boots() -> void:
 	var first := await _boot()
 	var runs := _runs()
 	var meadow_runs := _meadow_runs()
+	var prop_runs := PROPS.map(WorldReuse.runs)
 	var world: World = first.world
 	var struck: Vector2i = first.gen.deposits.keys()[0]
 	while not world.deposit_at(struck).is_empty():
 		world.hit_deposit(struck)
+	first.views.set_view(1.0, Vector3.RIGHT)  # moves its models to their far tier
 	first.meadow.finish_pending()
 	world.forage.plants.clear()
 	world.finds.spots.clear()
@@ -176,13 +193,17 @@ func _test_boots() -> void:
 	check(_runs() == runs, "a second boot of the same world makes no map, ground or placement again %s" % [_runs()])
 	check(_meadow_runs() == meadow_runs and meadow_runs.min() > 0,
 		"a second boot of the same world does not scatter its meadow again %s" % [_meadow_runs()])
+	check(PROPS.map(WorldReuse.runs) == prop_runs and prop_runs.min() > 0,
+		"a second boot of the same world does not place its deposit models and clumps or read their files again %s" % [prop_runs])
 	var got := [NetSession.map_hash(second.gen), _placed(second.world).duplicate(true)]
 	var heights: PackedByteArray = second.world.terrain_view._height_img.get_data()
 	var cover := _cover(second)
+	var props := _props(second.views.props)
 	await _test_meadow_inputs(second)  # frees it
 
 	runs = _runs()
 	meadow_runs = _meadow_runs()
+	prop_runs = PROPS.map(WorldReuse.runs)
 	WorldReuse.on = false
 	var plain := await _boot()
 	WorldReuse.on = true
@@ -195,6 +216,9 @@ func _test_boots() -> void:
 	var chunk: Vector2i = cover[0].keys()[0]
 	check(_runs() == runs and _meadow_runs() == meadow_runs and not is_same(plain_cover[0][chunk], cover[0][chunk]),
 		"with reuse off, as in the game, a boot scatters its meadow anew")
+	check(props == _props(plain.views.props) and not props.any(func(part: Dictionary) -> bool: return part.is_empty()),
+		"a second boot has the props of a boot without reuse, whatever the first boot did to its own (%d models)" % props[0].size())
+	check(PROPS.map(WorldReuse.runs) == prop_runs, "with reuse off, as in the game, a boot places its props anew and keeps none")
 	plain.free()
 
 
@@ -231,6 +255,103 @@ func _test_meadow_inputs(main: Node) -> void:
 	check(_one_more(runs) and laid.world.roads.cells.keys() == [lane] and not _is_planted(laid.meadow, lane),
 		"a boot with one road does not get the stored scatter")
 	laid.free()
+
+
+## Boots a save of a world with one deposit mined out.
+func _test_mined_boot() -> void:
+	var main := await _fresh_run(["views"])
+	var world: World = main.world
+	var mined: Vector2i = main.views.props._models.keys()[0]
+	while not world.deposit_at(mined).is_empty():
+		world.hit_deposit(mined)
+	var save: Dictionary = main.save_data()
+	main.free()
+	var runs := WorldReuse.runs("props")
+	GameSession.pending_load = JSON.parse_string(JSON.stringify(save))
+	var loaded := await _fresh_run(["views"])
+	check(WorldReuse.runs("props") == runs + 1 and not loaded.views.props.has_prop(mined),
+		"a boot with one deposit mined out does not get the stored props")
+	loaded.free()
+
+
+## Sets up prop views of one world with one input changed at a time. The world keeps few deposits, so that is quick.
+func _test_prop_inputs() -> void:
+	const PER_TYPE := 12
+	var main := await _fresh_run(["world"])
+	var world: World = main.world
+	var gen := world.gen
+	var kept := {}
+	var counts := {}
+	for cell: Vector2i in gen.deposits:
+		var type: String = gen.deposits[cell].type
+		var in_plains := gen.region_at(cell) == PropView.CLUMP_REGION
+		if counts.get(type, 0) < PER_TYPE and (type != PropView.CLUMP_TYPE or in_plains):
+			counts[type] = counts.get(type, 0) + 1
+			kept[cell] = gen.deposits[cell]
+	gen.deposits = kept
+	var rock: Vector2i = kept.keys().filter(func(c: Vector2i) -> bool: return kept[c].type == PropView.CLUMP_TYPE)[0]
+	var ground: Image = world.terrain_view._height_img
+
+	var before := WorldReuse.runs("props")
+	var plain := _props_of(world)
+	var changed := _prop_view(world)
+	changed.set_view(1.0, Vector3.RIGHT)
+	changed._models[rock].path = ""
+	changed._clumps.clear()
+	changed._batch_cells.clear()
+	var paint := changed._prop_meshes[Items.model_path("rock", 0)].surface_get_material(0) as StandardMaterial3D
+	var colour := paint.albedo_color
+	paint.albedo_color = Color.MAGENTA
+	changed.free()
+	check(_props_of(world) == plain and WorldReuse.runs("props") == before + 1, "changing the props a test received does not change the next ones")
+	var next := _prop_view(world)
+	paint = next._prop_meshes[Items.model_path("rock", 0)].surface_get_material(0)
+	check(paint.albedo_color == colour and colour != Color.MAGENTA, "nor does painting one of their models")
+	next.free()
+
+	var region_at := rock.y * gen.grid + rock.x
+	var region := gen.regions[region_at]
+	var size: int = kept[rock].size
+	var raised: Image = ground.duplicate()
+	raised.fill(Color(5.0, 0.0, 0.0))
+	# input -> [change it, change it back]
+	var others := {
+		"seed": [func() -> void: gen.seed_value += 1, func() -> void: gen.seed_value -= 1],
+		"grid": [func() -> void: gen.grid -= 1, func() -> void: gen.grid += 1],
+		"region": [func() -> void: gen.regions[region_at] = WorldGen.Region.OCEAN, func() -> void: gen.regions[region_at] = region],
+		"deposit": [func() -> void: kept[rock].size = (size + 1) % 3, func() -> void: kept[rock].size = size],
+		"height": [func() -> void: world.terrain_view._height_img = raised, func() -> void: world.terrain_view._height_img = ground],
+		"covered deposit": [func() -> void: world._occupied[rock] = world.find_building("crash_pod"),
+			func() -> void: world._occupied.erase(rock)],
+	}
+	for input: String in others:
+		_props_of(world)
+		var runs := WorldReuse.runs("props")
+		others[input][0].call()
+		var other := _props_of(world)
+		others[input][1].call()
+		check(WorldReuse.runs("props") == runs + 1 and other != plain, "props with another %s are placed again" % input)
+	for view: Array in [[1.0, Vector3.FORWARD], [1.0, Vector3.RIGHT]]:
+		_props_of(world)
+		var runs := WorldReuse.runs("props")
+		check(_props_of(world, view[0], view[1]) != plain and WorldReuse.runs("props") == runs + 1,
+			"props for a view of %s px per metre along %s are placed again" % view)
+	main.free()
+
+
+func _prop_view(world: World, px_per_m := 0.0, forward := Vector3.FORWARD) -> PropView:
+	var props := PropView.new()
+	props.set_view(px_per_m, forward)
+	add_child(props)
+	props.setup(world, world.terrain_view)
+	return props
+
+
+func _props_of(world: World, px_per_m := 0.0, forward := Vector3.FORWARD) -> Array:
+	var props := _prop_view(world, px_per_m, forward)
+	var out := _props(props)
+	props.free()
+	return out
 
 
 func _load(save: Dictionary) -> Node:
