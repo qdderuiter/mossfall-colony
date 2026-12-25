@@ -5,6 +5,8 @@ extends GlassPanel
 ## "Let settlers choose" switch. Picking a job by hand turns the switch off. Closes with Esc;
 ## game time keeps running.
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "WorkPanel", "when": "start", "order": 1200}
 const WIDTH := 640.0
 const PORTRAIT := Vector2(52, 52)
 const ICON := Vector2(38, 38)

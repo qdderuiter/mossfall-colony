@@ -5,6 +5,8 @@ extends PanelContainer
 
 signal unpinned(recipe_id: String)
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "PinnedPanel", "when": "start", "order": 1100, "gets": {"deposit_list": "DepositList"}, "first_player": "bind"}
 const TOP := 84.0  # below Help badge and LastEventChip
 const MARGIN := float(UiSpace.M)  # distance from right screen edge
 const STACK_GAP := float(UiSpace.S)  # gap under DepositList when DepositList is visible
@@ -23,7 +25,6 @@ var _age := 1.0e9
 
 
 func _init() -> void:
-	name = "PinnedRecipesPanel"
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(PANEL_W, 0.0)
@@ -44,6 +45,13 @@ func _init() -> void:
 	_root = VBoxContainer.new()
 	_root.add_theme_constant_override("separation", UiSpace.TIGHT)
 	add_child(_root)
+
+
+## Counts what the first player `p_player` and the crates of `p_world` hold.
+func bind(p_world: World, p_player: Player) -> void:
+	player = p_player
+	world = p_world
+	refresh()
 
 
 func _process(delta: float) -> void:

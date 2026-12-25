@@ -5,8 +5,10 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = 42
+	main.get_node("HUD").add_panel(StubPanel)  # before the boot, for `_test_panel_rows`
 	add_child(main)
 	await get_tree().process_frame
+	_test_panel_rows(main)
 	await _test_hud_names(main)
 	_test_stack_split_clicks(main)
 	_test_ui_scale_bounds(main)
@@ -25,6 +27,49 @@ func run() -> bool:
 
 
 const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
+
+
+## A panel only this test knows: its row puts it straight over the minimap, which is under the world map.
+class StubPanel extends Control:
+	const HUD_PANEL := {"name": "StubPanel", "when": "start", "order": Minimap.HUD_PANEL.order + 1}
+
+
+## #1060: the HUD builds the panels it starts with from the `HUD_PANEL` row on each panel's script.
+func _test_panel_rows(main: Node) -> void:
+	print("HUD panels from their rows")
+	var hud = main.hud
+	var stub: Node = hud.get_node_or_null("StubPanel")
+	check(stub != null and stub.get_index() == hud.minimap.get_index() + 1 and hud.world_map.get_index() == stub.get_index() + 1,
+		"a stub panel with a start row is a child of the HUD after the boot, between the minimap and the world map")
+
+	var source := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
+	var builders := ""
+	var misses: Array[String] = []
+	for function: String in ["_ready", "_build_weather_chips"]:
+		var body := source.get_slice("\nfunc %s(" % function, 1).get_slice("\nfunc ", 0)
+		if body.is_empty():
+			misses.append("hud.gd has no %s" % function)
+		builders += body
+	var reads := [[hud.hotbar, QuickHotbar], [hud.top_bar, TopBar], [hud.alert_strip, AlertStrip], [hud.settler_card, SettlerCard],
+		[hud.name_dialog, NameDialog], [hud.deposit_list, DepositList], [hud.pinned_panel, PinnedRecipesPanel],
+		[hud.work_panel, WorkPanel], [hud.fishing_hud, FishingHud], [hud.minimap, Minimap], [hud.world_map, WorldMap],
+		[hud.event_dialog, EventDialog], [hud.recipe_book, RecipeBook]]
+	for read: Array in reads:
+		var script: Script = read[1]
+		var built: Node = hud.get_node_or_null(str(script.get_script_constant_map().HUD_PANEL.name))
+		if built == null or read[0] != built or not is_instance_of(built, script):
+			misses.append("%s is not the HUD's typed read" % script.get_global_name())
+		if builders.contains(script.get_global_name()):
+			misses.append("hud.gd names %s" % script.get_global_name())
+	check(misses.is_empty(), "_ready and _build_weather_chips name none of the %d start panels and each typed read returns the built panel (%s)" % [
+		reads.size(), ", ".join(misses)])
+
+	var cell := Vector2i(5, 5)
+	hud.world_map.add_pin(cell, "Stub pin")
+	var shown: Array[Dictionary] = hud.minimap.pins
+	check(hud.pinned_panel.deposit_list == hud.deposit_list and shown.size() == 1 and shown[0].cell == cell,
+		"the rows link the panels: the pinned panel has the HUD's deposit list and a pin set on the world map shows on the minimap")
+	hud.world_map.remove_pin(0)
 
 
 ## #606: the last-event chip is a twin of the "H help  L log" badge, directly under it, in co-op too.

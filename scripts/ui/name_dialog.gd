@@ -4,6 +4,8 @@ extends PanelContainer
 ## A pad writes on the keys under the field: the D-pad or left stick moves over them, A presses.
 ## While it is open `GameSession.typing` is set, so letters do not act as hotkeys.
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "NameDialog", "when": "start", "order": 900, "anchor": Control.PRESET_CENTER, "each_player": "add_player"}
 const WIDTH := 760.0
 const PAD := UiSpace.L
 const TITLE_SIZE := 18
@@ -25,6 +27,8 @@ var _title := Label.new()
 
 func _ready() -> void:
 	visible = false
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
 	custom_minimum_size.x = WIDTH
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.09, 0.14, 0.95)
@@ -92,6 +96,11 @@ func _input(event: InputEvent) -> void:
 	elif is_accept and focused is BaseButton:
 		(focused as BaseButton).pressed.emit()
 		get_viewport().set_input_as_handled()
+
+
+## Opens for each building `p` asks to name.
+func add_player(p: Player) -> void:
+	p.name_requested.connect(func(b: Building) -> void: open(p, b))
 
 
 func open(p_player: Player, p_building: Building) -> void:

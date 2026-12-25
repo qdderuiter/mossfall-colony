@@ -4,6 +4,8 @@ extends Control
 ## are still in the ground, newest first, with distance and direction from the crash pod. Hidden with
 ## no marks, and while the colony log needs that edge.
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "DepositList", "when": "start", "order": 1000, "first_player": "bind"}
 const TOP := 84.0  # below the help badge and the weather line
 const MARGIN := float(UiSpace.M)  # distance from the right screen edge
 const PAD := Vector2(14.0, 8.0)
@@ -31,6 +33,11 @@ var _age := 1.0e9
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+
+
+## Lists the marks made in the first player's `p_world`.
+func bind(p_world: World, _p_player: Player) -> void:
+	world = p_world
 
 
 func _process(delta: float) -> void:
