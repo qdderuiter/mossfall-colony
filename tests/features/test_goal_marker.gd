@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #989: the world marker for the current goal. One function per acceptance bullet, one for what the issue left open.
 
 const BEFORE_HANDS_OFF: Array[String] = ["mine_regolith", "mine_iron", "build_smelter", "wire_smelter", "first_plate", "build_drill", "build_hub"]
+const ZOOM_OUT := 0.75
 
 
 func run() -> bool:
@@ -9,7 +10,8 @@ func run() -> bool:
 	await _test_on_screen()
 	await _test_off_screen()
 	await _test_no_place_and_done()
-	await _test_status_tags_menus_and_coop()
+	await _test_status_tags()
+	await _test_menus_and_coop()
 	return true
 
 
@@ -87,15 +89,38 @@ func _test_no_place_and_done() -> void:
 	await get_tree().process_frame
 
 
-## Status tags give way, menus hide the marker, and a friend on another machine does not move it.
-func _test_status_tags_menus_and_coop() -> void:
+## A status tag that meets the marker gives way; one away from it is painted.
+func _test_status_tags() -> void:
+	var main := await _run_at(["mine_regolith", "mine_iron", "build_smelter", "wire_smelter"])
+	var world: World = main.world
+	var p: Player = main.coop.player(1)
+	var marker: GoalMarker = main.hud.goal_marker
+	var lamps := GameSettings.machine_lamps
+	GameSettings.machine_lamps = false  # a lamp would stand in for the status tag
+	var near := world.place_building("smelter", _spot_near(world, "smelter", world.cell_of(p.global_position) + Vector2i(3, -1)))
+	var other := world.place_building("smelter", _spot_near(world, "smelter", world.cell_of(p.global_position) + Vector2i(-4, 2)))
+	(main.camera as CameraRig).base_zoom = ZOOM_OUT  # far enough out for the smelter's status tag to reach the marker
+	await _settle(main)
+	await get_tree().process_frame
+	var painted: Array = main.hud.painted_tags.filter(func(t: Dictionary) -> bool: return t.status)
+	var cam: Camera3D = main.camera
+	var over := func(b: Building) -> bool:
+		var at := cam.unproject_position(Space.to_3d(b.global_position, world.terrain_view.height_at_px(b.global_position) + main.hud.STATUS_TAG_M))
+		return painted.any(func(t: Dictionary) -> bool: return (t.at as Vector2).distance_to(at) < 1.0)
+	check(marker.target == near.global_position and not over.call(near) and over.call(other),
+		"the status tag that meets the goal marker is not painted, the one away from it is (%s)" % [painted.map(func(t: Dictionary) -> String: return t.text)])
+	GameSettings.machine_lamps = lamps
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Menus hide the marker, and a friend on another machine does not move it.
+func _test_menus_and_coop() -> void:
 	var main := await _run_at(BEFORE_HANDS_OFF)
 	var world: World = main.world
 	var p: Player = main.coop.player(1)
 	var marker: GoalMarker = main.hud.goal_marker
 	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", world.cell_of(p.global_position) + Vector2i(3, -1)))
-	await _settle(main)
-	var wins := marker.covers(marker.tag) and not marker.covers(Rect2(0, 0, 4, 4))
 	var hidden: Array[bool] = []
 	GameSession.menu_open = true
 	await _settle(main)
@@ -114,8 +139,8 @@ func _test_status_tags_menus_and_coop() -> void:
 	p.global_position = hub.global_position + Vector2(40, 0) * World.TILE
 	await _settle(main)
 	var own := marker.detail == "%d m" % roundi(40.0 * World.TILE * Space.PX_TO_M)
-	check(wins and hidden == [true, true, true] and own,
-		"the marker's tag wins over a status tag, hides for menus and the map, and measures from this screen's colonist (%s %s %s)" % [wins, hidden, marker.detail])
+	check(hidden == [true, true, true] and own,
+		"the marker hides for menus and the map, and measures from this screen's colonist (%s %s)" % [hidden, marker.detail])
 	main.queue_free()
 	await get_tree().process_frame
 

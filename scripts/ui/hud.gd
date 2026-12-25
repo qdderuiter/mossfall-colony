@@ -90,6 +90,7 @@ const ORDER_CHIPS := 600  # the last-event, forecast and speed chips: over the r
 const ORDER_META := &"hud_order"  # on each child `_place` added: its `order`
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
+var painted_tags: Array[Dictionary] = []  # the queued tags that were drawn last, without the ones left out
 var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, cell, building}: what is near, rescanned every NAMES_REFRESH
 var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
@@ -1678,6 +1679,7 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 				obstacles.append(m.dock_rect())
 	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
+	painted_tags.clear()
 	for i in _queued_tags.size():
 		var t: Dictionary = _queued_tags[i]
 		if t.optional and TagLayout.blocked(laid[i], drawn, obstacles):
@@ -1685,6 +1687,7 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 		if t.status and goal_marker != null and (goal_marker.covers(wanted[i]) or goal_marker.covers(laid[i])):
 			continue
 		drawn.append(laid[i])
+		painted_tags.append(t)
 		_paint_tag(t.text, laid[i], t.accent, t.scale, t.alpha, t.cost_parts, t.hint)
 	_queued_tags.clear()
 
