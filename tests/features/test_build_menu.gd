@@ -8,6 +8,7 @@ func run() -> bool:
 	await _test_build_bar()
 	await _test_bar_placing()
 	await _test_bar_paint()
+	await _test_bar_reads_on_change()
 	await _test_storage_costs()
 	await _test_hud_storage_costs()
 	await _test_quick_hotbar()
@@ -472,6 +473,47 @@ func _test_bar_paint() -> void:
 	await _tap_key(KEY_SPACE)
 	check(on_paint and p.build_state == Player.BuildState.PAINTING and p.paint_color == String(ModelLoader.PAINT_PALETTE[1]["hex"]) and menu.visible,
 		"Paint is the last group and picking its second swatch starts painting (%s %d '%s')" % [on_paint, p.build_state, p.paint_color])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #1177: the open bar works its building list out when something changes, not on every frame.
+func _test_bar_reads_on_change() -> void:
+	var main := await _fresh_run()
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var menu: BuildMenu = p.menu
+	p.inventory = Inventory.new(8)
+	p.open_menu()
+	menu.focus = menu.card_ids().find("crate")
+	await get_tree().process_frame
+	menu._process(BuildMenu.REFRESH_SECONDS)
+	var first := menu._now()
+	for i in 10:
+		menu._process(0.0)
+		menu.dock_rect()
+		menu.slot_at(Vector2.ZERO)
+	var kept := menu._now() == first
+	menu.set_group("make")
+	var followed := menu.selected_slot() == 0 and menu._now() != first and menu._now().tab == "make"
+	check(kept and followed, "the open bar is read once while nothing changes, and again for a new selection (%s %s)" % [kept, followed])
+
+	await get_tree().process_frame
+	var draws := [0]
+	menu.draw.connect(func() -> void: draws[0] += 1)
+	menu.set_group("base")
+	menu.dock_rect()  # the HUD or the mouse may read the new selection before the bar's own frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(draws[0] == 1, "a new selection is drawn at once, and once (%d)" % draws[0])
+
+	menu.focus = menu.card_ids().find("crate")
+	menu._process(BuildMenu.REFRESH_SECONDS)
+	var crate := func() -> Dictionary: return menu._now().open[menu.selected_slot()]
+	var short: bool = BuildMenu.is_dimmed(crate.call()) and not menu._now().card.costs[0].ok
+	p.inventory.add("regolith", 8)
+	await get_tree().create_timer(0.2).timeout
+	var paid: bool = not BuildMenu.is_dimmed(crate.call()) and menu._now().card.costs[0].ok
+	check(short and paid, "picked-up rock shows on the crate's card and icon within 0.2 s (%s %s)" % [short, paid])
 	main.queue_free()
 	await get_tree().process_frame
 

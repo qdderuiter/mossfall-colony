@@ -62,6 +62,21 @@ const BOLT_SIZE := 15.0
 
 ## Keys that pick the nth building.
 const DIGIT_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]
+const REFRESH_SECONDS := 0.1  # the open bar reads stock and unlocks this often; a new selection shows at once
+
+## What the bar and its card show, worked out in one go by `_read`. Drawing, the mouse and the HUD's layout read it from here.
+class Shown:
+	var state: Array  # the `_state` this was read in
+	var tab: String  # the open group button
+	var open: Array[Dictionary]  # the open group's entries, none in the Paint group
+	var selected: int  # slot in the open group, -1 when the group is empty
+	var lay: Dictionary  # see `_lay_out`
+	var card: Dictionary  # see `card_info`
+	var cost_rows: Array[Array]
+	var key_rows: Array[Array]
+	var card_rect: Rect2
+	var pointer_x: float
+
 
 var player: Player
 var icons: ModelIcons  # set by the HUD; swatches are drawn without it
@@ -69,6 +84,9 @@ var focus := 0  # index into card_ids() (the full unlocked list)
 var paint_open := false  # the Paint group is open instead of a building group
 var paint_focus := 0  # selected swatch; PAINT_PALETTE.size() is Reset
 var room := Vector2.ZERO  # left and right screen x the bar and card may use, set by the HUD; zero: the whole view
+var _screen := Vector2(1600, 900)  # the view the bar is laid out for
+var _shown: Shown
+var _age := 0.0  # seconds since `_shown` was read
 var _digit_down: Array[bool] = []  # last polled state of the number keys, for "just pressed"
 
 
@@ -90,11 +108,11 @@ func is_showing() -> bool:
 		Player.BuildState.MENU, Player.BuildState.PAINTING:
 			return true
 		Player.BuildState.PLACING:
-			return player.placing_from_menu and player.placing_id in card_ids()
+			return player.placing_from_menu and _is_card(player.placing_id, _asked_ids())
 	return false
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var is_open := is_showing()
 	# This screen's own card covers the settler card's corner, so only the one asked for last stays open.
 	var card: SettlerCard = get_parent().get("settler_card") if player != null and player.owns_screen else null
@@ -115,16 +133,61 @@ func _process(_delta: float) -> void:
 			Sfx.trigger("build_close")
 	if not visible:
 		return
-	_follow_player()
-	_place_dock()
+	_age += delta
+	_screen = get_viewport_rect().size
+	if _shown == null or _age >= REFRESH_SECONDS or _shown.state != _state():
+		_read()
+
+
+## What the player changes on the bar by hand, and where it stands. Any change here is read on the next frame.
+func _state() -> Array:
+	return [focus, paint_open, paint_focus, player.build_state, player.placing_id, player.paint_color, room, _screen]
+
+
+## What the bar shows now, read again only when `_state` changed.
+func _now() -> Shown:
+	if _shown == null or _shown.state != _state():
+		_read()
+	return _shown
+
+
+## Works out what the bar shows from one pass over the buildings, and stands the bar on the bottom edge of the
+## screen, at the left of its room.
+func _read() -> void:
+	var list := entries()
+	_follow_player(list)
+	var now := Shown.new()
+	now.state = _state()
+	now.tab = PAINT if paint_open else _group_in(list)
+	if not paint_open:
+		now.open = _entries_of(list, now.tab)
+	var id := String(list[focus].id) if not paint_open and focus >= 0 and focus < list.size() else ""
+	now.selected = paint_focus if paint_open else now.open.find_custom(func(e: Dictionary) -> bool: return e.id == id)
+	var tabs := _groups_of(list)
+	tabs.append(PAINT)
+	now.lay = _lay_out(tabs, ModelLoader.PAINT_PALETTE.size() + 1 if paint_open else now.open.size())
+	size = now.lay.size
+	var span := _span()
+	position = Vector2(span.x, _screen.y - MARGIN - size.y)
+	var slots: Array[Rect2] = now.lay.slots
+	now.pointer_x = slots[now.selected].get_center().x if now.selected >= 0 and now.selected < slots.size() else size.x * 0.5
+	now.card = card_info(id)
+	var w := minf(CARD_W, span.y - span.x)
+	var inner := w - 2.0 * CARD_PAD.x
+	now.cost_rows = _cost_rows(now.card.costs, inner)
+	now.key_rows = hint_rows(inner)
+	var h := _card_height(now, inner)
+	now.card_rect = Rect2(clampf(now.pointer_x - w * 0.5, 0.0, maxf(0.0, span.y - w - span.x)), -CARD_GAP - h, w, h)
+	_shown = now
+	_age = 0.0
 	queue_redraw()
 
 
 ## While placing or painting, the selected slot is what the player holds.
-func _follow_player() -> void:
+func _follow_player(list: Array[Dictionary]) -> void:
 	if player.build_state == Player.BuildState.PLACING:
 		paint_open = false
-		focus = maxi(0, card_ids().find(player.placing_id))
+		focus = maxi(0, list.find_custom(func(e: Dictionary) -> bool: return e.id == player.placing_id))
 	elif player.build_state == Player.BuildState.PAINTING:
 		paint_open = true
 		paint_focus = ModelLoader.PAINT_PALETTE.size()
@@ -133,20 +196,20 @@ func _follow_player() -> void:
 				paint_focus = i
 
 
-## Stands the bar on the bottom edge of `view`, at the left of its room.
-func _place_dock(view := get_viewport_rect().size) -> void:
-	size = _layout(view).size
-	var span := _span(view)
-	position = Vector2(span.x, view.y - MARGIN - size.y)
+## Lays the bar out for a screen of `view`.
+func _place_dock(view: Vector2) -> void:
+	_screen = view
+	_read()
 
 
-func _span(view: Vector2) -> Vector2:
-	return room if room != Vector2.ZERO else Vector2(MARGIN, view.x - MARGIN)
+## Left and right x the bar and card may use.
+func _span() -> Vector2:
+	return room if room != Vector2.ZERO else Vector2(MARGIN, _screen.x - MARGIN)
 
 
 ## Height of the bar and the card over it.
 func dock_height() -> float:
-	return size.y + CARD_GAP + _card_height()
+	return size.y + CARD_GAP + card_rect().size.y
 
 
 ## The bar and its card together, in screen coordinates.
@@ -172,13 +235,22 @@ func entries() -> Array[Dictionary]:
 	var asked := _asked_ids()
 	for group in Buildings.CATEGORIES:
 		for id in Buildings.in_category(group):
-			if not id in asked and (not Buildings.is_listed(id, player.world.seen_items) or not _has_upgrade_base(id)):
-				continue
-			if Buildings.is_reward(id) and player.world.colony.wishes.earned(id) == 0:
+			if not _is_revealed(id, asked):
 				continue
 			var missing := Buildings.missing_text(id, player.inventory, sources)
 			out.append({"id": id, "group": group, "locked": is_locked(id), "affordable": missing == "", "missing": missing})
 	return out
+
+
+## Does the bar have a card for `id`? `asked` is `_asked_ids()`.
+func _is_card(id: String, asked: Array[String]) -> bool:
+	return Buildings.category_of(id) in Buildings.CATEGORIES and _is_revealed(id, asked)
+
+
+func _is_revealed(id: String, asked: Array[String]) -> bool:
+	if not id in asked and (not Buildings.is_listed(id, player.world.seen_items) or not _has_upgrade_base(id)):
+		return false
+	return not Buildings.is_reward(id) or player.world.colony.wishes.earned(id) > 0
 
 
 ## The buildings the open goals ask for.
@@ -210,8 +282,12 @@ func card_ids() -> Array[String]:
 
 ## Non-empty group ids in Buildings.CATEGORIES order.
 func group_ids() -> Array[String]:
+	return _groups_of(entries())
+
+
+static func _groups_of(list: Array[Dictionary]) -> Array[String]:
 	var groups: Array[String] = []
-	for e in entries():
+	for e in list:
 		var g: String = e.group
 		if not g in groups:
 			groups.append(g)
@@ -220,22 +296,21 @@ func group_ids() -> Array[String]:
 
 ## Currently open group id (derived from the focused card so focus and tab always stay in sync).
 func active_group() -> String:
-	var list := entries()
-	if list.is_empty():
-		return ""
-	return String(list[clampi(focus, 0, list.size() - 1)].group)
+	return _group_in(entries())
+
+
+func _group_in(list: Array[Dictionary]) -> String:
+	return "" if list.is_empty() else String(list[clampi(focus, 0, list.size() - 1)].group)
 
 
 ## Entries belonging only to the currently open group.
 func open_entries() -> Array[Dictionary]:
-	var grp := active_group()
-	var out: Array[Dictionary] = []
-	if grp == "":
-		return out
-	for e in entries():
-		if String(e.group) == grp:
-			out.append(e)
-	return out
+	var list := entries()
+	return _entries_of(list, _group_in(list))
+
+
+static func _entries_of(list: Array[Dictionary], group: String) -> Array[Dictionary]:
+	return list.filter(func(e: Dictionary) -> bool: return e.group == group)
 
 
 ## Building ids in the currently open group.
@@ -440,15 +515,13 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _hover(slot: int) -> void:
-	if slot < 0:
+	if slot < 0 or slot == selected_slot():
 		return
-	var was := selected_slot()
 	if paint_open:
 		paint_focus = slot
 	else:
 		focus = _global_index_of(active_group(), slot)
-	if selected_slot() != was:
-		Sfx.trigger("ui_hover")
+	Sfx.trigger("ui_hover")
 
 
 ## Starts painting with the selected swatch.
@@ -474,13 +547,15 @@ func _get_tooltip(at_position: Vector2) -> String:
 
 # --- Layout ----------------------------------------------------------------
 
+func _layout() -> Dictionary:
+	return _now().lay
+
+
 ## Where everything in the bar is, in this control's coordinates: {size, tabs: [{group, rect}], slots: [Rect2], columns, divider}.
-## One row when the slots fit at MIN_SLOT or more, else more rows with the group buttons GROUP_COLUMNS to a row.
-func _layout(view := get_viewport_rect().size if is_inside_tree() else Vector2(1600, 900)) -> Dictionary:
-	var span := _span(view)
+## One row when the `n` slots fit at MIN_SLOT or more, else more rows with the group buttons GROUP_COLUMNS to a row.
+func _lay_out(groups: Array[String], n: int) -> Dictionary:
+	var span := _span()
 	var inner := span.y - span.x - 2.0 * PAD - DIVIDER_W
-	var groups := tab_ids()
-	var n := ModelLoader.PAINT_PALETTE.size() + 1 if paint_open else open_card_ids().size()
 	var extra := RESET_W - SWATCH_W if paint_open else 0.0  # Reset is the last slot and wider
 	var slot_w := SWATCH_W if paint_open else (SMALL_SLOT if n > MANY else SLOT)
 	var group_columns := groups.size()
@@ -533,40 +608,21 @@ func slot_at(pos: Vector2) -> int:
 
 ## The selected slot in the open group, -1 when the group is empty.
 func selected_slot() -> int:
-	return paint_focus if paint_open else open_card_ids().find(focused_id())
+	return _now().selected
 
 
 ## The card over the bar, in this control's coordinates: over the selected slot, inside the room.
 func card_rect() -> Rect2:
-	var span := _span(get_viewport_rect().size if is_inside_tree() else Vector2(1600, 900))
-	var w := minf(CARD_W, span.y - span.x)
-	var h := _card_height()
-	var x := clampf(_pointer_x() - w * 0.5, span.x - position.x, maxf(span.x, span.y - w) - position.x)
-	return Rect2(x, -CARD_GAP - h, w, h)
+	return _now().card_rect
 
 
-func _pointer_x() -> float:
-	var slots: Array[Rect2] = _layout().slots
-	var slot := selected_slot()
-	return slots[slot].get_center().x if slot >= 0 and slot < slots.size() else size.x * 0.5
-
-
-func _card_height() -> float:
-	var card := card_info()
-	var inner := _card_inner_w()
-	var key_rows := hint_rows(inner).size()
-	var h := 2.0 * CARD_PAD.y + NAME_H + ROW_GAP + key_rows * (KEY_H + GAP) - GAP
-	var cost_rows := _cost_rows(card.costs, inner).size()
-	if cost_rows > 0:
-		h += ROW_GAP + cost_rows * (COST_H + GAP) - GAP
-	if card.info != "":
-		h += ROW_GAP + _info_size(card.info, inner).y
+func _card_height(now: Shown, inner: float) -> float:
+	var h := 2.0 * CARD_PAD.y + NAME_H + ROW_GAP + now.key_rows.size() * (KEY_H + GAP) - GAP
+	if not now.cost_rows.is_empty():
+		h += ROW_GAP + now.cost_rows.size() * (COST_H + GAP) - GAP
+	if now.card.info != "":
+		h += ROW_GAP + _info_size(now.card.info, inner).y
 	return h
-
-
-func _card_inner_w() -> float:
-	var span := _span(get_viewport_rect().size if is_inside_tree() else Vector2(1600, 900))
-	return minf(CARD_W, span.y - span.x) - 2.0 * CARD_PAD.x
 
 
 func _info_size(text: String, width: float) -> Vector2:
@@ -647,21 +703,20 @@ func hint_rows(width: float) -> Array[Array]:
 # --- Drawing ---------------------------------------------------------------
 
 func _draw() -> void:
-	if player == null:
+	if _shown == null:
 		return
-	var lay := _layout()
+	var lay := _shown.lay
 	_draw_panel(Rect2(Vector2.ZERO, size))
 	for t: Dictionary in lay.tabs:
-		_draw_tab(String(t.group), t.rect, String(t.group) == open_tab())
+		_draw_tab(String(t.group), t.rect, String(t.group) == _shown.tab)
 	var x: float = lay.divider
 	draw_line(Vector2(x, PAD + GAP), Vector2(x, size.y - PAD - GAP), Color(1, 1, 1, 0.11), 1.0)
 	var slots: Array[Rect2] = lay.slots
 	if paint_open:
 		_draw_swatches(slots)
 	else:
-		var open := open_entries()
-		for i in open.size():
-			_draw_slot(open[i], slots[i], i)
+		for i in _shown.open.size():
+			_draw_slot(_shown.open[i], slots[i], i)
 	_draw_card()
 
 
@@ -691,7 +746,7 @@ func _box(bg: Color, ring: bool) -> StyleBoxFlat:
 
 func _draw_slot(e: Dictionary, r: Rect2, index: int) -> void:
 	var id: String = e.id
-	var selected := index == selected_slot()
+	var selected := index == _shown.selected
 	draw_style_box(_box(Color(MenuTheme.SUN, 0.19) if selected else Color(1, 1, 1, 0.05), selected), r)
 	var ok := not is_dimmed(e)
 	var icon := r.grow(-r.size.x * (1.0 - ICON_SHARE) * 0.5)
@@ -735,19 +790,19 @@ func _cost_rows(costs: Array[Dictionary], width: float) -> Array[Array]:
 
 
 func _draw_card() -> void:
-	var r := card_rect()
+	var r := _shown.card_rect
 	_draw_panel(r)
-	var tip := clampf(_pointer_x(), r.position.x + RADIUS + POINTER, r.end.x - RADIUS - POINTER)
+	var tip := clampf(_shown.pointer_x, r.position.x + RADIUS + POINTER, r.end.x - RADIUS - POINTER)
 	draw_colored_polygon(PackedVector2Array([Vector2(tip - POINTER, r.end.y - 0.5), Vector2(tip + POINTER, r.end.y - 0.5), Vector2(tip, r.end.y + POINTER)]),
 		Color(MenuTheme.DEEP, 0.94))
 	var font := ThemeDB.fallback_font
-	var card := card_info()
+	var card := _shown.card
 	var inner := r.size.x - 2.0 * CARD_PAD.x
 	var at := r.position + CARD_PAD
 	draw_string(MenuTheme.font(0, 0.5), at + Vector2(0, FONT_NAME), card.name, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_NAME, Color.WHITE)
 	_draw_facts(card, Vector2(at.x + inner, at.y))
 	at.y += NAME_H
-	var rows := _cost_rows(card.costs, inner)
+	var rows := _shown.cost_rows
 	for i in rows.size():
 		at.y += ROW_GAP if i == 0 else GAP
 		_draw_cost_row(rows[i], at)
@@ -757,7 +812,7 @@ func _draw_card() -> void:
 		draw_multiline_string(font, at + Vector2(0, font.get_ascent(FONT_TEXT)), card.info, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_TEXT, -1, MenuTheme.CORAL if card.locked else Color(MenuTheme.TEXT, 0.8))
 		at.y += _info_size(card.info, inner).y
 	at.y += ROW_GAP
-	for row: Array in hint_rows(inner):
+	for row: Array in _shown.key_rows:
 		_draw_hint_row(row, at)
 		at.y += KEY_H + GAP
 
