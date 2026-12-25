@@ -21,6 +21,7 @@ pub struct App {
     /// Process id of the running release.ps1. At most one runs.
     release: Mutex<Option<u32>>,
     stopped: AtomicBool,
+    watch: Mutex<data::TestWatch>,
 }
 
 fn command(program: &str) -> Command {
@@ -80,7 +81,13 @@ fn downloads_folder() -> Reply<PathBuf> {
 
 impl App {
     pub fn new(root: Option<PathBuf>, send: impl Fn(Value) + Send + Sync + 'static) -> App {
-        App { root, send: Box::new(send), release: Mutex::new(None), stopped: AtomicBool::new(false) }
+        App {
+            root,
+            send: Box::new(send),
+            release: Mutex::new(None),
+            stopped: AtomicBool::new(false),
+            watch: Mutex::default(),
+        }
     }
 
     /// One message from the page, such as {"cmd":"release","wait":true}.
@@ -103,7 +110,7 @@ impl App {
                 "download" => self.download(),
                 "reveal" => self.reveal(),
                 "scan" => self.scan(),
-                "remove" => self.remove(),
+                "remove" => self.remove(&request["paths"]),
                 "github" => command("explorer")
                     .arg(format!("https://github.com/{REPO}/releases/latest"))
                     .spawn()
@@ -143,9 +150,13 @@ impl App {
             ".commits[].commit.message | @json",
         ])?;
         let messages: Vec<String> = log.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
+        let tests = data::test_state(&runs);
+        if let Some(news) = self.watch.lock().unwrap().see(&head, tests) {
+            (self.send)(news);
+        }
         (self.send)(json!({
             "ev": "load",
-            "tests": data::test_state(&runs),
+            "tests": tests,
             "prs": data::open_prs(&prs),
             "notes": data::notes(&last, &messages, &data::sections(&config)),
         }));
@@ -172,6 +183,9 @@ impl App {
         };
         let outcome = self.follow(&mut child, wait);
         *self.release.lock().unwrap() = None;
+        if let Some(news) = data::release_notification(&outcome) {
+            (self.send)(news);
+        }
         (self.send)(outcome);
         Ok(())
     }
@@ -211,6 +225,10 @@ impl App {
             _ => "failed",
         };
         json!({ "ev": "release", "state": state, "step": step as u8, "tag": released })
+    }
+
+    pub fn releasing(&self) -> bool {
+        self.release.lock().unwrap().is_some()
     }
 
     /// Ends release.ps1 and the gh it is waiting on. What GitHub already started carries on there.
@@ -275,8 +293,17 @@ impl App {
         Ok(())
     }
 
-    fn remove(&self) -> Reply<()> {
-        let out = run_script(self.root()?, "prune-worktrees.ps1", &["-Apply"])?;
+    /// Removes worktrees from the list the page showed. A file, because hundreds of paths do not fit on a
+    /// command line.
+    fn remove(&self, paths: &Value) -> Reply<()> {
+        let root = self.root()?;
+        let paths: Vec<&str> = paths.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let list = std::env::temp_dir().join(format!("mossfall-tools-approved-{}.txt", std::process::id()));
+        std::fs::write(&list, paths.join("\n")).map_err(|e| format!("Could not save the approved list: {e}"))?;
+        let file = list.to_string_lossy();
+        let out = run_script(root, "prune-worktrees.ps1", &["-Apply", "-Approved", &file]);
+        let _ = std::fs::remove_file(&list);
+        let out = out?;
         (self.send)(json!({ "ev": "removed", "output": out.trim() }));
         Ok(())
     }

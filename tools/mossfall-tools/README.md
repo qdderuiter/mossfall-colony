@@ -8,7 +8,11 @@ A small Windows program for releases and repo chores. Double-click `mossfall-too
 | Preview release notes | What main holds since the last release, grouped as `release-please-config.json` groups it |
 | Create release | Asks first, then runs [`tools/release.ps1`](../release.ps1) and follows its progress |
 | Download latest release | Saves the latest Windows zip in your Downloads folder |
-| Clean up worktrees | Runs [`tools/prune-worktrees.ps1`](../prune-worktrees.ps1); removes nothing until you say so |
+| Clean up worktrees | Runs [`tools/prune-worktrees.ps1`](../prune-worktrees.ps1); removes only worktrees from the list you approved, each checked again, and says how many went and which stayed |
+
+The status refreshes by itself every 2 minutes. Closing the window while a release runs asks first.
+
+A Windows notification appears when a release ends released or failed, and when the tests on `main` change to failed (once per commit; a failure already there when you open the window is not announced). It needs the window open, minimised is fine. The first one adds a tray icon that stays until you close. Windows shows none while Do not disturb is on.
 
 It is light from 07:00 to 19:00 and dark at night, by the PC's clock.
 
@@ -25,7 +29,7 @@ The exe needs `WebView2Loader.dll` beside it; `build.ps1` puts it there. Windows
 
 ## Checking a change
 
-`cargo test --manifest-path tools/mossfall-tools/Cargo.toml` covers the parsing in `src/data.rs`. CI does not build Rust.
+`cargo test --manifest-path tools/mossfall-tools/Cargo.toml` covers the parsing and the notification rules in `src/data.rs`. CI does not build Rust.
 
 To try the release and cleanup screens without publishing or removing anything, start the exe on a folder that holds stand-in `tools/release.ps1` and `tools/prune-worktrees.ps1` scripts and a copy of `release-please-config.json`:
 

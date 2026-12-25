@@ -96,7 +96,7 @@ release(){
 const r=s.run;
 if(r){const first=r.wait?0:1,done=r.state==='done',bad=r.state==='failed';
 const title={on:'Releasing',done:`${esc(r.tag)} is released`,failed:'The release stopped on an error',stopped:'Stopped',nothing:'Nothing to release'}[r.state];
-const note={on:'You can keep using the other screens. Closing the window stops the script.',done:'The downloads are on GitHub.',
+const note={on:'You can keep using the other screens. Closing the window asks before it stops the script.',done:'The downloads are on GitHub.',
 failed:'The output below says why. Starting again picks up where it left off.',stopped:'What GitHub already started carries on there, including a release PR set to merge itself. Starting again picks up where it left off.',nothing:'GitHub found no new changes.'}[r.state];
 return `<h2>${title}</h2><p class="${bad?'error':'dim'}">${note}</p>${error('release')}
 <ol class="steps">${STEPS.map((t,i)=>i<first?'':`<li class="${done||i<r.step?'done':i===r.step?(bad?'fail':r.state==='on'?'now':''):''}">${t}</li>`).join('')}</ol>
@@ -125,9 +125,14 @@ else body=`<p class="dim">${t.length} can go. Open PRs and unsaved changes are n
 return `<h2>Clean up worktrees</h2>${error('scan')}${error('remove')}${body}`}
 };
 
+// An unchanged screen is left alone, so a refresh cannot flicker or move the scroll, focus or selection.
+let drawn='';
 function draw(){
+ const html=`<nav>${TABS.map(t=>`<button data-tab="${t[0]}" ${s.tab===t[0]?'aria-current="page"':''}>${t[1]}</button>`).join('')}</nav><main>${P[s.tab]()}</main>`;
+ if(html===drawn)return;
+ drawn=html;
  const a=document.activeElement,f=a?.dataset?.act||a?.dataset?.tab||(a?.name==='mode'?'mode':''),top=document.getElementById('notes')?.scrollTop||0;
- document.getElementById('app').innerHTML=`<nav>${TABS.map(t=>`<button data-tab="${t[0]}" ${s.tab===t[0]?'aria-current="page"':''}>${t[1]}</button>`).join('')}</nav><main>${P[s.tab]()}</main>`;
+ document.getElementById('app').innerHTML=html;
  const n=document.getElementById('notes');if(n)n.scrollTop=top;
  const log=document.getElementById('log');if(log)log.scrollTop=log.scrollHeight;
  if(f)document.querySelector(f==='mode'?'[name=mode]:checked':`[data-act="${f}"],[data-tab="${f}"]`)?.focus({preventScroll:true});
@@ -143,7 +148,7 @@ const ACT={
  stop(){send('stop')},close(){s.run=null;s.ask=false;load()},github(){send('github')},
  download(){delete s.errors.download;s.dl={done:0,size:0};send('download')},reveal(){delete s.errors.reveal;send('reveal')},
  scan(){s.errors={...s.errors,scan:'',remove:''};s.removed='';s.busy='Looking at every worktree. This can take a minute.';send('scan')},
- remove(){s.busy='Removing…';send('remove')},keep(){s.trees=null}
+ remove(){s.busy='Removing…';send('remove',{paths:s.trees.map(w=>w.Path)})},keep(){s.trees=null}
 };
 
 // Called by main.rs with everything tasks.rs reports.
@@ -173,5 +178,7 @@ let sky;
 function lookUp(){const h=new Date().getHours(),now=h>=7&&h<19?'day':'night';
  if(now!==sky){sky=now;document.documentElement.dataset.sky=now;send('sky',{day:now==='day'})}}
 setInterval(lookUp,60000);
+// load() does nothing while one is running.
+setInterval(load,120000);
 lookUp();load();draw();
 </script></body></html>
