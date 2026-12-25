@@ -190,7 +190,7 @@ AREAS_BY_PATH = {
         "building building_stream colony first_minutes footprints forestry four_players gamepad gear labels "
         "mining_feel mover_stream pause paused_world prediction requests roads rover script_errors sky_drops tutorial"),
     "scripts/world/forage.gd": (
-        "forage mining_feel mover_stream net_session requests roads storage world_events world_reuse worldgen"),
+        "forage mining_feel mover_stream net_session requests roads save storage world_events world_reuse worldgen"),
     "scripts/world/forage_view.gd": "forage",
     "scripts/world/forestry_view.gd": "forestry net_session palms remove_confirm world_events",
     "scripts/world/ground_noise.gd": "scenery",
@@ -212,13 +212,13 @@ AREAS_BY_PATH = {
         "first_minutes gamepad machine_sparkle paused_world place_stroke requests rover script_errors storage "
         "tutorial"),
     "scripts/world/poi.gd": (
-        "mining_feel mover_stream palms poi requests roads trade_items world_events world_reuse worldgen"),
+        "mining_feel mover_stream palms poi requests roads save trade_items world_events world_reuse worldgen"),
     "scripts/world/poi_view.gd": "poi",
     "scripts/world/prop_view.gd": "building intro lod_switch menus mining_feel palms scenery tutorial",
     "scripts/world/road_view.gd": "depots mover_stream roads rover script_errors",
     "scripts/world/rover_view.gd": "rover",
     "scripts/world/sky_drops.gd": (
-        "building_stream four_players meteor mover_stream net_session pause photo_mode prediction requests "
+        "building_stream four_players meteor mover_stream net_session pause photo_mode prediction requests save "
         "section_stream sky_drops spire world_events"),
     "scripts/world/sky_drops_view.gd": "meteor sky_drops spire",
     "scripts/world/trade_ship_view.gd": "four_players trade",

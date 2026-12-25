@@ -7,7 +7,8 @@ extends RefCounted
 ## A find at `cell` was collected, or was reset by loading a save.
 signal changed(cell: Vector2i)
 
-const WORLD_PART := {"key": "finds", "phase": World.Phase.BEFORE_BUILDINGS, "order": 20, "default": [],
+const WORLD_PART := {"key": "finds", "setup": [World.Setup.ON_WORKER, 20],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 20, "default": [],
 	"shape": [SnapshotShape.CELL]}
 
 ## Kind id -> its name, the item it gives (one), and the note shown when it is found.

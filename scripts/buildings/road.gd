@@ -6,7 +6,8 @@ extends RefCounted
 
 signal changed(cell: Vector2i)
 
-const WORLD_PART := {"key": "roads", "phase": World.Phase.BEFORE_BUILDINGS, "order": 50, "default": [],
+const WORLD_PART := {"key": "roads", "setup": [World.Setup.BEFORE_MAP, 10],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 50, "default": [],
 	"shape": [SnapshotShape.CELL]}
 const ID := "road"
 const SPEED_MULT := 1.3  # walking speed on a road cell, for players and settlers

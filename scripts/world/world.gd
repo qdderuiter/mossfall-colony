@@ -46,6 +46,8 @@ signal colony_identity_changed
 
 ## When a part's `from_save` runs: before the save's buildings are placed, or after.
 enum Phase { BEFORE_BUILDINGS, AFTER_BUILDINGS }
+## When `build` calls a part's `setup`: before the map is filled, or in `_fill_map`, which may run on a worker thread.
+enum Setup { BEFORE_MAP, ON_WORKER }
 
 const TILE := 64
 const SOLID_LAYER := 1  # collision layer bit of what stops everyone: water, rocks and buildings
@@ -83,20 +85,21 @@ const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3), Vector2(5, 7),
 	Vector2(-6, -7), Vector2(11, 5), Vector2(-3, 8), Vector2(7, -8)]
 
-## The folders that are searched for world parts, the parts of the colony that save themselves. A part has `to_save`
-## and `from_save`, and its script declares one row, `const WORLD_PART := {...}`, that `snapshot`, `restore` and
-## SnapshotShape read:
-## - key: its key in the save
-## - phase: a Phase
+## The folders that are searched for world parts. The script of a part declares one row, `const WORLD_PART := {...}`:
+## - key: its name for `part`, and its key in the save
+## - setup (optional): [a Setup, its place in that group]; without it nothing calls the part's `setup`. A part ON_WORKER
+##   must not touch the scene tree
+## A row with a phase puts the part in the save through `to_save` and `from_save`; `snapshot` and `restore` name the colony
+## and the sky drops themselves. The rest of such a row is for `snapshot`, `restore` and SnapshotShape:
+## - phase (optional): a Phase
 ## - order: a number that places it among the parts of its phase
 ## - default: what `from_save` gets when a save has no such key
 ## - shape: what SnapshotShape asks of the saved value
 ## - saved_if (optional): a property of the part; the key is left out of the save while it is false
 ## - after_load (optional): a method of the part, called right after its `from_save`
 ## A new part needs no field here: its script has `static func of(world: World)`, which returns `world.part(key)`.
-## The world makes every part but does not call its `setup`: `build` does that by name (#1052).
 static var part_roots: PackedStringArray = ["res://scripts/buildings", "res://scripts/core", "res://scripts/features",
-	"res://scripts/world"]
+	"res://scripts/npc", "res://scripts/world"]
 
 @export var objects_parent: Node2D  # y-sorted node shared with players
 
@@ -125,11 +128,11 @@ var _weather_active: Array[String] = []
 var _comet_rewarded := -1  # start hour of the last comet whose crystals fell (saved)
 var _rain_hour := -1  # last whole game hour whose rain has been delivered; -1 = not looked yet
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
-var sky_drops := SkyDrops.new()  # what fell from the sky and is still there to collect (saved)
 var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
 var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the air (not saved: it falls again)
-var colony := Colony.new()
 var _parts := _make_parts()  # key -> the world part; above the fields that read it
+var colony: Colony = part("colony")
+var sky_drops: SkyDrops = part("sky_drops")  # what fell from the sky and is still there to collect (saved)
 var trade: Trade = part("trade")  # the orbital trade ship's offers and what was bought
 var logistics := Logistics.new()
 var forage: Forage = part("forage")  # wild plants to pick by hand
@@ -158,13 +161,7 @@ var colony_palette: int = 0
 func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree = null) -> void:
 	gen = p_gen
 	Weather.world_seed = gen.seed_value
-	roads.setup(self)
-	haul.setup(self)
-	colony.setup(self)
-	trade.setup(self)
-	daily.setup(self)
-	letters.setup(self)
-	sky_drops.setup(self)
+	_set_up_parts(Setup.BEFORE_MAP)
 	BootClock.step("world parts")
 	await _build_water_collision(frames)
 	BootClock.step("water collision")
@@ -205,8 +202,12 @@ func _rank_sheet_rows() -> void:
 ## Decides where the wild plants, finds, sites, vents and animals of the map are. Each step reads the whole map and
 ## none touches the scene tree, so `build` may run this on a worker thread.
 func _fill_map() -> void:
-	for part: Callable in [forage.setup, finds.setup, poi.setup, vents.setup, forestry.setup, fauna.setup]:
-		part.call(self)
+	_set_up_parts(Setup.ON_WORKER)
+
+
+func _set_up_parts(group: Setup) -> void:
+	for key in setup_keys(group):
+		part(key).setup(self)
 
 
 func _exit_tree() -> void:
@@ -567,7 +568,7 @@ func snapshot() -> Dictionary:
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
 		"caught_fish": caught_fish.keys(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
-	for script in part_scripts():
+	for script in saved_part_scripts():
 		var row: Dictionary = script.WORLD_PART
 		var saved := part(row.key)
 		if not row.has("saved_if") or bool(saved.get(row.saved_if)):
@@ -575,10 +576,27 @@ func snapshot() -> Dictionary:
 	return data
 
 
-## The scripts of the world parts in the order of their keys in a save. Static, because a client checks a join
-## snapshot before it has a world.
-static func part_scripts() -> Array[Script]:
-	var scripts := DeclaredScripts.with_constant(&"WORLD_PART", part_roots).duplicate()
+static func _part_scripts() -> Array[Script]:
+	return DeclaredScripts.with_constant(&"WORLD_PART", part_roots)
+
+
+## The keys of the parts that are set up in `group`, first to last.
+static func setup_keys(group: Setup) -> Array[String]:
+	var places: Array[Array] = []
+	for script in _part_scripts():
+		var row: Dictionary = script.WORLD_PART
+		if row.has("setup") and row.setup[0] == group:
+			places.append([row.setup[1], row.key])
+	places.sort()
+	var keys: Array[String] = []
+	keys.assign(places.map(func(place: Array) -> String: return place[1]))
+	return keys
+
+
+## The scripts of the parts that save themselves, in the order of their keys in a save. Static, because a client
+## checks a join snapshot before it has a world.
+static func saved_part_scripts() -> Array[Script]:
+	var scripts := _part_scripts().filter(func(script: Script) -> bool: return script.WORLD_PART.has("phase"))
 	scripts.sort_custom(func(a: Script, b: Script) -> bool: return _part_rank(a) < _part_rank(b))
 	return scripts
 
@@ -590,9 +608,9 @@ static func _part_rank(script: Script) -> Array:
 
 static func _make_parts() -> Dictionary[String, RefCounted]:
 	var parts: Dictionary[String, RefCounted] = {}
-	for script in part_scripts():
+	for script in _part_scripts():
 		var key: String = script.WORLD_PART.key
-		assert(not parts.has(key), "two world parts save as '%s'" % key)
+		assert(not parts.has(key), "two world parts have the key '%s'" % key)
 		parts[key] = script.new()
 	return parts
 
@@ -867,7 +885,7 @@ func restore(d: Dictionary) -> void:
 
 
 func _restore_parts(d: Dictionary, phase: Phase) -> void:
-	for script in part_scripts():
+	for script in saved_part_scripts():
 		var row: Dictionary = script.WORLD_PART
 		if row.phase != phase:
 			continue

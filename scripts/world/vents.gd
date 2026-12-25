@@ -8,7 +8,8 @@ extends RefCounted
 ## A vent was walked close to for the first time, or a load reset them.
 signal changed
 
-const WORLD_PART := {"key": "vents", "phase": World.Phase.BEFORE_BUILDINGS, "order": 60, "default": null,
+const WORLD_PART := {"key": "vents", "setup": [World.Setup.ON_WORKER, 40],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 60, "default": null,
 	"saved_if": &"enabled",
 	"shape": {"seen?": [SnapshotShape.CELL]}}
 const SIZE_CELLS := 2  # a vent covers SIZE_CELLS x SIZE_CELLS, the footprint of the tap

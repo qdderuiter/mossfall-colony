@@ -1,6 +1,7 @@
 extends "stub_part.gd"
 
-const WORLD_PART := {"key": "test_late", "phase": World.Phase.AFTER_BUILDINGS, "order": 0, "default": {},
+const WORLD_PART := {"key": "test_late", "setup": [World.Setup.ON_WORKER, 0],
+	"phase": World.Phase.AFTER_BUILDINGS, "order": 0, "default": {},
 	"shape": {"n": SnapshotShape.NUMBER}}
 const LATE_PART := preload("late_part.gd")
 
