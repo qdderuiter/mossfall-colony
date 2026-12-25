@@ -223,6 +223,9 @@ class AreaKeysTests(unittest.TestCase):
         self.assertEqual(tool("--ci-jobs", jobs).stdout, "[]\n")
         self.edit(ENTRY)
         self.assertEqual(tool("--ci-jobs", jobs).stdout, '[{"name":"affected","args":"area=poi shard=1/1"}]\n')
+        log.write_text(run_log(["smoke", "poi"], failed=["poi"]), encoding="utf-8")
+        tool("--forget-failed", "--record", log)
+        self.assertEqual(set(stored_passes(store)), {"smoke", "trade"})
 
 
 def run_log(areas, failed=()):
