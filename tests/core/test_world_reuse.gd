@@ -407,7 +407,7 @@ func _test_build_only() -> void:
 		"TradeShipView", "CableView", "MeadowScatter", "ShoreScatter", "FootprintView", "ForageView", "FindsView", "PoiView",
 		"VentView", "SkyDropsView", "ForestryView", "FaunaView", "MilestoneDecor", "Juice", "VeinSparkle", "Player", "Stats",
 		"GoalTracker", "NightSleep", "CameraRig", "StatusLamps", "SettlerBubbles", "WeatherFx", "BeaconFade", "Ambience",
-		"Music", "PauseMenu", "Coop", "SleepFade", "DawnCard", "CreativePanel", "PhotoMode"]
+		"Music", "PauseMenu", "Coop", "SleepFade", "DawnCard", "CreativePanel", "TuningPanel", "PhotoMode"]
 	var small := await _fresh_run(["world", "players"])
 	var world: World = small.world
 	var crate := world.place_building("crate", _free_cell_near(world, world.gen.spawn_cell, []))

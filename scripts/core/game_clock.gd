@@ -39,6 +39,11 @@ const START_TIME := 0.29  # fraction of a day, 0.29 = about 07:00
 const JUMP_NUDGE := 0.001
 
 
+## Game seconds one day takes. `DAY_LENGTH` is what a day measures on `elapsed`.
+func day_seconds() -> float:
+	return Tuning.num("day_length")
+
+
 ## 0..1 through the current day, 0 = midnight, 0.5 = noon.
 func time_of_day() -> float:
 	return fposmod(START_TIME + elapsed / DAY_LENGTH, 1.0)
@@ -245,7 +250,8 @@ func stop_following_host() -> void:
 
 
 func _process(delta: float) -> void:
-	elapsed += scaled(delta)
+	# A tuned day length changes how fast the clock runs, so the day, the time and every stored timestamp stay.
+	elapsed += scaled(delta) * DAY_LENGTH / day_seconds()
 	if not is_paused():
 		anim_time = fmod(anim_time + delta, ANIM_TIME_WRAP)
 		RenderingServer.global_shader_parameter_set("anim_time", anim_time)

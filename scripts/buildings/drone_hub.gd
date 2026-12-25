@@ -5,7 +5,9 @@ extends Building
 ## to the hub's own small storage. The Mk2 tier (Buildings `drone_hub_mk2`) has a bigger fleet and
 ## auto-restock: its drones keep every recipe machine in range stocked (see Logistics).
 
-const RADIUS := 10  # tiles
+static var RADIUS: int:  # tiles
+	get:
+		return Tuning.count("hub_radius")
 const DRONES := 3  # of the first tier; a tier with a `drones` field in Buildings has that many
 const HOME_COLUMNS := 3  # drones hovering side by side before the next row starts
 const HOME_GAP := 28  # px between two hovering drones

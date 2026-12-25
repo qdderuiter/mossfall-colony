@@ -33,6 +33,7 @@ AREAS_BY_PATH = {
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
     "scripts/features/building_panel/*.gd": "building_panel building hud labels machine_queue requests storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
+    "scripts/features/tuning/*_panel.gd": "tuning",
     "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
@@ -288,6 +289,7 @@ SHARED_SCRIPTS = (
     "scripts/core/seasons.gd",
     "scripts/core/weather.gd",
     "scripts/core/window_icon.gd",
+    "scripts/features/tuning/tuning.gd",
     "scripts/main.gd",
     "scripts/net/building_stream.gd",
     "scripts/net/lan_beacon.gd",
@@ -434,6 +436,8 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/storage_screen.gd",
     "scripts/features/charter/charter.gd",
     "scripts/features/charter/charter_dialog.gd",
+    "scripts/features/tuning/tuning.gd",
+    "scripts/features/tuning/tuning_panel.gd",
     "scripts/net/building_stream.gd",
     "scripts/net/lan_beacon.gd",
     "scripts/net/mover_stream.gd",

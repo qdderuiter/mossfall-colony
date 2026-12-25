@@ -3,7 +3,9 @@ extends Building
 ## Sits on a deposit and mines it forever into its own storage. Every tier (drill, Mk2, Mk3; see the
 ## `upgrade` rows in Buildings) runs this script; the third action key (Q) upgrades it in place.
 
-const INTERVAL := 2.5  # game seconds per item
+static var INTERVAL: float:  # game seconds per item
+	get:
+		return Tuning.num("drill_interval")
 const CAPACITY := 20
 const SPIN_SPEED := 6.0  # bit radians per game second at full speed
 const BEACON_MAT := "emit_beacon"  # model material that lights while the output is full

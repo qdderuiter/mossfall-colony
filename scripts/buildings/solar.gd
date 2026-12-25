@@ -1,7 +1,9 @@
 extends Building
 ## Makes power in daylight.
 
-const MAX_POWER := 8.0
+static var MAX_POWER: float:
+	get:
+		return Tuning.num("solar_power")
 
 
 func power_output() -> float:

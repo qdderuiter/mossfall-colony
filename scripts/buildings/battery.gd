@@ -1,7 +1,9 @@
 extends Building
 ## Stores spare power. The PowerGrid sets `charge`.
 
-const CAPACITY := 600.0  # balance pass: two batteries and a burner carry a mid base through the night
+static var CAPACITY: float:  # balance pass: two batteries and a burner carry a mid base through the night
+	get:
+		return Tuning.num("battery_capacity")
 
 var charge := 0.0
 
@@ -12,6 +14,10 @@ func _save_fields() -> Dictionary:
 
 func _load_fields(d: Dictionary) -> void:
 	charge = float(d.get("charge", 0.0))
+
+
+func _tick(_dt: float) -> void:
+	charge = minf(charge, CAPACITY)  # tuned down; the grid only caps a linked network
 
 
 func battery_capacity() -> float:

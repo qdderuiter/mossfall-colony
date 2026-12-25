@@ -5,7 +5,7 @@ const TICK := 0.1  # game seconds per hand-made fauna step
 const CHASE_TICKS := 6000  # ten minutes of game time, long enough to be driven into every obstacle nearby
 const CHASE_TURN_TICKS := 70  # ticks before the chaser comes from another side
 const NIGHT_ELAPSED := 426.0  # game seconds: midnight, (1.0 - GameClock.START_TIME) * DAY_LENGTH
-const CHASE_SPEED := Player.SPEED  # a colonist at a run
+static var CHASE_SPEED := Player.SPEED  # a colonist at a run
 const OPEN_CELLS := 5  # cells cleared round the home for the interrupted-step tests
 const SETTLE_FRAMES := 30  # physics frames for the colonist to reach full speed
 

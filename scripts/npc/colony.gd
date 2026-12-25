@@ -43,6 +43,7 @@ var _next_arrival_day := FIRST_ARRIVAL_DAY
 var _ask_at := 0.0  # GameClock.elapsed after which the waiting visitor asks again
 var _meal_day := 0
 var _grids := {}  # window Rect2i -> AStarGrid2D
+var _tuned := Tuning.revision  # the road weights in `_grids`
 
 
 func setup(p_world: World) -> void:
@@ -57,6 +58,9 @@ func setup(p_world: World) -> void:
 
 
 func update(_delta := 0.0) -> void:
+	if _tuned != Tuning.revision:
+		_tuned = Tuning.revision
+		_on_road_changed(Vector2i.ZERO)
 	var hours := GameClock.time_of_day() * 24.0
 	var day := GameClock.day_number()
 	if hours >= ARRIVAL_HOUR and day > _arrival_day:

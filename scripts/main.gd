@@ -44,6 +44,7 @@ var settler_bubbles: SettlerBubbles
 var pause_menu: PauseMenu
 var photo_mode: PhotoMode
 var creative_panel: CreativePanel
+var tuning_panel: TuningPanel  # null in a release build
 var goals: GoalTracker
 var stats: Stats
 var coop: Coop  # this screen's devices and the seats of players on other machines
@@ -104,6 +105,7 @@ func _steps() -> Array[Dictionary]:
 		{"name": "coop", "needs": ["views", "players", "goals", "pause_menu"], "build": _build_coop},
 		{"name": "sleep", "needs": ["goals"], "build": _build_sleep},
 		{"name": "creative", "needs": ["players"], "build": _build_creative},  # after the pause menu, so Esc closes it first
+		{"name": "tuning", "needs": ["players"], "build": _build_tuning},
 		{"name": "photo", "needs": ["camera"], "build": _build_photo},  # last of the panels, so it gets every key first while open
 		{"name": "intro", "needs": ["light", "views", "effects", "camera", "sound"], "build": _build_intro},
 	]
@@ -143,6 +145,7 @@ func _ready() -> void:
 		add_child(tutorial)  # sets the rules the world is made with
 	GameSession.menu_open = false
 	InputSetup.set_menu_pad(false)
+	Tuning.load_at_start(get_tree().current_scene == self)  # not a run a test or a tool builds
 	GameClock.elapsed = 0.0
 	GameClock.clear_speed_overrides()  # a seated player's 4x must not outlive the scene it was set in
 	GameClock.set_speed_index(1 if _loading == null else 0)
@@ -468,6 +471,12 @@ func _build_creative() -> bool:
 	creative_panel.main = self
 	add_child(creative_panel)
 	BootClock.step("creative panel")
+	return true
+
+
+func _build_tuning() -> bool:
+	tuning_panel = TuningPanel.attach(self)
+	BootClock.step("tuning panel")
 	return true
 
 

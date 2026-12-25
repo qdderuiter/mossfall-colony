@@ -150,7 +150,7 @@ class PlayerMotion:
 		elif walking:
 			hold_left = STOP_HOLD
 			# The baked foot travels backwards at Player.SPEED. Match ground travel even with boots.
-			cadence = maxf(MIN_CADENCE, speed / Player.SPEED)
+			cadence = maxf(MIN_CADENCE, speed / Tuning.SETTINGS.walk_speed.default)
 		elif hold_left > 0.0:
 			hold_left = maxf(0.0, hold_left - delta)
 			cadence = move_toward(cadence, MIN_CADENCE, delta / STOP_HOLD)

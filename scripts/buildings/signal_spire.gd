@@ -37,7 +37,7 @@ func _announce_signal() -> void:
 
 
 func charge_seconds() -> float:
-	return CHARGE_DAYS * GameClock.DAY_LENGTH
+	return CHARGE_DAYS * GameClock.day_seconds()
 
 
 func remaining() -> Dictionary:
