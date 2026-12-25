@@ -8,7 +8,7 @@ extends RefCounted
 ## Tasks, the streak or a claim changed (the board panel redraws).
 signal changed
 
-const WORLD_PART := {"key": "daily", "field": &"daily", "phase": World.Phase.AFTER_BUILDINGS, "default": {},
+const WORLD_PART := {"key": "daily", "phase": World.Phase.AFTER_BUILDINGS, "order": 30, "default": {},
 	"after_load": &"place_board",
 	"shape": {"tasks?": [{"day": SnapshotShape.NUMBER, "id": SnapshotShape.TEXT, "count": SnapshotShape.NUMBER,
 		"progress": SnapshotShape.NUMBER, "claimed": SnapshotShape.FLAG}]}}
