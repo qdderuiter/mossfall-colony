@@ -107,6 +107,16 @@ func bottom() -> float:
 	return _rect.end.y if _rect.has_area() else POS.y - BELOW_GAP
 
 
+## Where the line (or the notice on it) is drawn; no area when nothing is.
+func line_rect() -> Rect2:
+	return _rect if visible else Rect2()
+
+
+## Whether a chapter's title is across the view.
+func chapter_title_up() -> bool:
+	return _band_chapter() > 0
+
+
 ## The first y free for something centred that spans `left` to `right`: under the chapter title while it shows, and
 ## under the line only when they share a column.
 func clear_y(left: float, right: float) -> float:

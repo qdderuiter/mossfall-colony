@@ -64,6 +64,8 @@ extends Node
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
 ## crate_id=silo; open presses use on it.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
+## stored=<n> has drones store n iron plates for 'hands_off' just before the shot (goals=7 makes it current). away=<x>,<y> moves
+## the player there first; chapter=0 keeps the chapter title off.
 ## chapter=<n> adds the title of that finished chapter. line=<open|folded> sets the goal line; ui_scale=<factor> scales the UI.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
 ## build_menu=1 opens the build bar (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
@@ -456,6 +458,17 @@ func _ready() -> void:
 		if args.has("chapter"):
 			main.hud.goal_overlay.toasts[0].chapter = int(args.chapter)
 		main.hud.goal_overlay.toasts[0].age = GoalOverlay.TOAST_SECONDS * 0.5  # fully faded in, whatever the frame time
+		await get_tree().process_frame
+	if args.has("stored"):  # late, so the finished goal's tick and notice are still up in the shot
+		if args.has("away"):  # away=x,y: the player walks off to that cell, so the goal's place is out of view
+			var cell: PackedStringArray = str(args.away).split(",")
+			main.get_node("Logic/Objects/Player1").global_position = main.world.center_of(Vector2i(int(cell[0]), int(cell[1])))
+			(main.camera as CameraRig).snap_to_target()
+		main.world.goal_event.emit(Goals.STORED_PLATE, int(args.stored))
+		await get_tree().create_timer(GoalMarker.SEARCH_SECONDS + 0.2).timeout
+		if not main.hud.goal_overlay.toasts.is_empty():
+			main.hud.goal_overlay.toasts[0].age = GoalOverlay.TOAST_SECONDS * 0.5
+			main.hud.goal_overlay.toasts[0].chapter = int(args.get("chapter", main.hud.goal_overlay.toasts[0].chapter))
 		await get_tree().process_frame
 	if args.has("msg"):  # msg=<text> shows that bottom toast (burner=1 faces an empty burner for the status toast)
 		main.hud.show_message(args.msg)
