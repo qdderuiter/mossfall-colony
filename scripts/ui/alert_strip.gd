@@ -19,9 +19,7 @@ const SCAN_SECONDS := 0.1  # real seconds between scans, so new alerts appear pr
 const COL_FILL := Color(0.06, 0.07, 0.16, 0.82)
 const COL_RING := {"warn": Color(1.0, 0.72, 0.38), "info": Color(0.32, 0.86, 0.78)}
 const SEVERITY_SHAPES := {"warn": "triangle", "info": "circle"}
-const CHIME_HZ := 660.0
-const CHIME_SECONDS := 0.35
-const CHIME_RATE := 22050
+const CHIME := preload("res://assets/audio/alert_strip.wav")
 const CHIME_VOLUME_DB := -18.0
 
 var world: World
@@ -39,7 +37,7 @@ func _ready() -> void:
 	position = POS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_chime = AudioStreamPlayer.new()
-	_chime.stream = _make_chime()
+	_chime.stream = CHIME
 	_chime.volume_db = CHIME_VOLUME_DB
 	add_child(_chime)
 
@@ -194,19 +192,3 @@ func _draw() -> void:
 		var tr := Rect2(Vector2(ICON + GAP, _row_rect(_hover).position.y + (ICON - 28.0) * 0.5), Vector2(w, 28.0))
 		MenuTheme.draw_gradient_box(self, tr, 14.0, COL_FILL, COL_FILL)
 		draw_string(font, Vector2(tr.position.x + TIP_PAD, tr.position.y + 19.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TIP_FONT, MenuTheme.TEXT)
-
-
-## A short soft sine tone that fades out.
-func _make_chime() -> AudioStreamWAV:
-	var n := int(CHIME_RATE * CHIME_SECONDS)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	for i in n:
-		var t := float(i) / CHIME_RATE
-		var env := pow(1.0 - float(i) / n, 2.0)
-		data.encode_s16(i * 2, int(sin(TAU * CHIME_HZ * t) * env * 12000.0))  # 12000 of 32767: quiet
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = CHIME_RATE
-	wav.data = data
-	return wav

@@ -1,7 +1,7 @@
 class_name Sfx
 extends Node
 ## Data-driven UI sound effects and nearest-first positional machine loops routed to the SFX bus.
-## The WAV clips are CC0: recorded for building and removing, the rest made by tools/audio/make_sounds.py.
+## The WAV clips are CC0: recordings, except the machine loops made by tools/audio/make_sounds.py.
 
 signal played(id: String, pitch: float, volume_db: float)
 

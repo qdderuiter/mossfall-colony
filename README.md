@@ -120,7 +120,7 @@ Names follow an Xbox pad. Buttons are fixed. Each player uses their own pad; the
 | --- | --- |
 | `scenes/menu/` | Main menu (start screen) and character select |
 | `scenes/main.tscn` | The game scene |
-| `scripts/audio/`, `assets/audio/` | 5-layer adaptive ambience (`ambience.gd`, with rain droplets), recorded music for menus, day, night and storms (`music.gd`, `menu_music.gd`), footsteps and rising pickup chime (`pickup_chime.gd`) across Master/Music/Ambience/SFX buses; CC0 recordings, and WAVs synthesised by `tools/audio/make_sounds.py` (`docs/audio-credits.md`) |
+| `scripts/audio/`, `assets/audio/` | 6-layer adaptive ambience (`ambience.gd`, with rain droplets and seagulls), recorded music for menus, day, night and storms (`music.gd`, `menu_music.gd`), footsteps and rising pickup chime (`pickup_chime.gd`) across Master/Music/Ambience/SFX buses; CC0 recordings, and the wind and machine loops synthesised by `tools/audio/make_sounds.py` (`docs/audio-credits.md`) |
 | `scripts/core/` | Building definitions, unlocks and costs in `buildings.gd`. Stack transfers in `inventory.gd`. Save slots in `save_system.gd`. |
 | `scripts/world/` | `world_gen.gd` generates maps. `world.gd` handles collision, placement, snapshots and spawning from building script paths. `logistics.gd` assigns drone jobs. |
 | 3D view | `space.gd` maps logic pixels to metres. `terrain_view.gd` draws terrain. `prop_view.gd` draws deposits, palms and trees, `drone_view.gd` the drones, `building_view.gd` the buildings, `stopgap_views.gd` the colonists, `juice.gd` batches mining chunks, 3D pickups and floating pickup numbers, and `build_ghost.gd` draws placement previews. |
