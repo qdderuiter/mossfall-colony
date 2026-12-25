@@ -59,7 +59,8 @@ func _test_habitat_card(main: Node, at: Vector2i) -> void:
 func _test_every_upgrade(main: Node, at: Vector2i) -> void:
 	var world: World = main.get_node("Logic/World")
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	var wanted := {"drill": "Upgrade to Drill Mk2", "drill_mk2": "Upgrade to Drill Mk3",
+	var wanted := {"drill": "", "drill_mk2": "",  # a drill has a panel (#1120)
+		
 		"drone_hub": "Upgrade to Drone hub Mk2", "drone_hub_mk2": "", "cottage": "Upgrade to Lodge", "lodge": "Bed upgrade"}
 	for id: String in wanted:
 		var cell := at

@@ -961,7 +961,7 @@ func _update_status_toasts(delta: float) -> void:
 		var b: Building = null
 		if p.world != null and p.build_state == Player.BuildState.NONE:
 			b = p.world.building_at(p.target_cell)
-		if b == null or b is Machine or p.panel_building != null:  # a machine has its MachineTag
+		if b == null or b is Machine or b is Drill or p.panel_building != null:  # these have a MachineTag
 			_info_target[i] = null
 			_info_time[i] = 0.0
 			continue
@@ -1517,10 +1517,10 @@ func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
 
 
 ## The prompt under the structure at `c`: what its use hint and remove key offer, less what an upgrade card says. ""
-## for a machine, crate or silo, whose tag and panel say it.
+## for a building with a panel, whose tag and panel say it.
 func prompt_chip(world: World, c: Vector2i) -> String:
 	var faced := world.building_at(c)
-	if faced is Machine or StorageScreen.opens(faced):
+	if MachineTags.has_panel(faced):
 		return ""
 	var chip := compact_use_hint(_raw_use_hint_at(world, c))
 	var remove := remove_hint(world, c)

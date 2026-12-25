@@ -10,7 +10,7 @@ enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, 
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
 	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
 	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE }  # what the host has a client open for its player
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -183,6 +183,10 @@ func opened(view: int, cell: Vector2i) -> void:
 		var machine := player.world.building_at(cell) as Machine
 		if machine != null:
 			player.open_panel(machine)
+	elif view == View.DRILL:
+		var drill := player.world.building_at(cell) as Drill
+		if drill != null:
+			DrillScreen.open(player, drill)
 	elif view == View.STORAGE:
 		var building := player.world.building_at(cell)
 		if StorageScreen.opens(building):
@@ -500,10 +504,15 @@ func _usable_machine(player: Player, cell: Vector2i) -> Machine:
 	return null if GameClock.is_paused() else _building_in_reach(player, cell) as Machine
 
 
+## From a machine or a drill. A paused game is frozen for them, as in `_press`.
 func _take(player: Player, cell: Vector2i) -> void:
-	var machine := _usable_machine(player, cell)
-	if machine != null:
-		MachineScreen.take(player, machine)
+	if GameClock.is_paused():
+		return
+	var b := _building_in_reach(player, cell)
+	if b is Machine:
+		MachineScreen.take(player, b as Machine)
+	elif b is Drill:
+		DrillScreen.take(player, b as Drill)
 
 
 func _load_stack(player: Player, slot: int, item: String, cell: Vector2i) -> void:

@@ -1,6 +1,6 @@
 class_name MachineTags
 extends Control
-## One MachineTag per local player, over the machine, crate or silo they face with free hands or have open. The HUD owns
+## One MachineTag per local player, over the machine, drill, crate or silo they face with free hands or have open. The HUD owns
 ## it and lays its name tags around `rects()`.
 
 const GAP_M := 0.5  # metres between the tag and the lamp over the machine
@@ -13,14 +13,19 @@ func _init() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
 
 
-## The machine, crate or silo `p` faces with free hands or has open, null when there is none.
+## Does `b` have a tag and a panel of its own, which say what a name tag and a prompt would?
+static func has_panel(b: Building) -> bool:
+	return b is Machine or b is Drill or StorageScreen.opens(b)
+
+
+## The building with a panel that `p` faces with free hands or has open, null when there is none.
 static func building_of(p: Player) -> Building:
 	var b := p.panel_building
 	if b == null:
 		if p.world == null or p.screen != null or p.build_state != Player.BuildState.NONE or p.rover.is_driving():
 			return null
 		b = p.world.building_at(p.target_cell)
-	return b if b is Machine or StorageScreen.opens(b) else null
+	return b if has_panel(b) else null
 
 
 func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
@@ -39,8 +44,8 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		tag.visible = not cam.is_position_behind(anchor)
 		if not tag.visible:
 			continue
-		if m is Machine:
-			tag.show_machine(m as Machine, players[i], icons, players[i].panel_building == m)
+		if m is Machine or m is Drill:
+			tag.show_producer(m, players[i], icons, players[i].panel_building == m)
 		else:
 			tag.show_open(players[i].panel_building == m)
 		tag.size = tag.get_combined_minimum_size()

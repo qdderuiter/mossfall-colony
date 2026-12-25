@@ -14,6 +14,20 @@ func _init(owner: Player, b: Building) -> void:
 	building = b
 
 
+## The use key in front of `b`, which makes things: `take` what is ready, or `open_panel` when that says there was nothing.
+## Just after a take it opens the panel even when new output has arrived, and does `after_take` instead of taking.
+static func take_or_open(player: Player, b: Building, take: Callable, after_take: Callable, open_panel: Callable) -> void:
+	var had_taken := player.has_just_taken(b)
+	var had_output := b.has_output()
+	var said: String = after_take.call() if had_taken else take.call()
+	if said != "":
+		player.message.emit(said)
+	if had_taken or said == "":
+		open_panel.call()
+	elif had_output:
+		player.note_take(b)
+
+
 ## The page for `view`, new.
 func make_page() -> BuildingPage:
 	return null

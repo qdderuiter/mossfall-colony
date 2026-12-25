@@ -1,6 +1,6 @@
 class_name MachineTag
 extends VBoxContainer
-## What stands over the machine a player faces (#838): when the next item is done and what is ready, and what the use
+## What stands over the machine or drill a player faces (#838): when the next item is done and what is ready, and what the use
 ## key does. A machine that cannot go on shows the item it is about with a warning sign instead of the clock.
 
 const FONT := 20
@@ -48,21 +48,24 @@ func _init() -> void:
 
 
 ## `is_open`: its panel is open, which says the rest; only the sign stays.
-func show_machine(m: Machine, player: Player, icons: ModelIcons, is_open: bool) -> void:
-	var stopped := m.stopped_item()
-	var has_no_power := m.status_state() == Building.State.NO_POWER and not m.is_done()
+func show_producer(b: Building, player: Player, icons: ModelIcons, is_open: bool) -> void:
+	var drill := b as Drill
+	var m := b as Machine
+	var stopped := drill.stopped_item() if drill != null else m.stopped_item()
+	var has_no_power := drill.lacks_power() if drill != null \
+		else m.status_state() == Building.State.NO_POWER and not m.is_done()
 	problem.visible = stopped != "" or has_no_power
 	_bolt.visible = has_no_power
 	_sign_icon.visible = not has_no_power
 	if stopped != "":
 		_sign_icon.texture = icons.icon_for(stopped)
-	var seconds := m.seconds_left()
+	var seconds := drill.seconds_left() if drill != null else m.seconds_left()
 	clock.visible = seconds > 0
 	time.text = "%d:%02d" % [seconds / 60, seconds % 60]
-	_show_goods(m, icons)
+	_show_goods(b, drill.item_id() if drill != null else StatusLamps.output_item(m.recipe), icons)
 	_row.visible = not is_open and (clock.visible or not _drawn_goods.is_empty())
 	_action_row.visible = not is_open
-	action.text = "Take" if m.has_output() and not player.has_just_taken(m) else "Open"
+	action.text = "Take" if b.has_output() and not player.has_just_taken(b) else "Open"
 	_show_key(ControlHints.fill("{use}"))
 
 
@@ -76,13 +79,13 @@ func show_open(is_open: bool) -> void:
 
 
 ## Every item that is ready with its count, or the product with 0 while the first is being made.
-func _show_goods(m: Machine, icons: ModelIcons) -> void:
+func _show_goods(b: Building, product: String, icons: ModelIcons) -> void:
 	var counts := {}
-	for stack in m.storage.stacks():
+	for stack in b.storage.stacks():
 		if stack != null:
 			counts[stack.id] = int(counts.get(stack.id, 0)) + int(stack.count)
 	if counts.is_empty() and clock.visible:
-		counts[StatusLamps.output_item(m.recipe)] = 0
+		counts[product] = 0
 	if counts == _drawn_goods:
 		return
 	_drawn_goods = counts

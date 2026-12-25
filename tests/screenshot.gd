@@ -55,6 +55,8 @@ extends Node
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
 ## face_drill=1 (with demo=1) stands the player beside the demo drill, facing it, so its tag and card show.
 ## drill_mk=<2|3> (with demo=1) upgrades the demo drill to that tier.
+## drill_link=1 (with demo=1) puts the whole demo base on one power grid, so its drill drills.
+## drill_panel=1 (with demo=1 face_drill=1) puts 14 ore in the demo drill and opens its panel.
 ## restock=<smelter|hub|upgrade> builds a stocked silo, a Mk2 drone hub and empty smelters on open ground, with the player facing
 ## that building; frames=230 catches the first loads in the air. restock=upgrade keeps the plain hub and aims the Mk2 card at it. On a revision without the Mk2 it places the plain hub.
 ## machine_panel=<1|empty|recipes> (with demo=1) opens the panel of the demo smelter with two recipes queued, with none, or on its
@@ -1374,6 +1376,12 @@ func _demo_base(main: Node) -> void:
 	if args.get("face_drill", "0") == "1":
 		p.global_position = world.center_of(iron + Vector2i.LEFT)
 		p.facing = Vector2.RIGHT
+	if args.get("drill_link", "0") == "1":
+		world.power.legacy_shared_grid = true
+		world.power.rebuild(world.buildings.values())
+	if args.get("drill_panel", "0") == "1":
+		drill.storage.add(drill.item_id(), 14)
+		DrillScreen.open(p, drill)
 	if args.has("settlers"):
 		_demo_settlers(main, int(args.settlers))
 		_demo_home(main, args)

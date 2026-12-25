@@ -82,6 +82,7 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Alerts row under the goal line (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse |
 | Bulletin board by the crash pod: read the daily tasks, pick one and claim its reward (or click Claim). Build or remove, L or Esc closes. | Space or E, W/S, Space |
 | Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G |
+| Take a drill's ore; with none ready, or again within 3 s, open its panel | Space or E |
 | Upgrade a drill you face (Drill to Mk2 to Mk3) | Q |
 | Upgrade a drone hub you face to Mk2 (or pick the Mk2 card in the build menu and point at the hub); on a Mk2, step how far ahead it stocks machines | Q |
 | Switch auto-restock off or on for a machine you face, when a Mk2 hub reaches it | Q |
@@ -233,7 +234,8 @@ ruin rings and glowing grottos, fixed by the world seed. Come within 12 cells an
 world map (violet square, grey once searched). Face it and press use once for a rare reward and a story fragment:
 2 circuits, a focus lens, an azure crystal or 8 crystal. Nothing there is hostile, and nothing can be built on a site.
 
-**Drill tiers:** face a drill and press Q. **Mk2** (2 circuits, 1 frame) mines 50% faster and draws 4
+**Drill:** use takes its ore. On an empty drill, or again within 3 seconds, use opens its panel: the deposit,
+the ore waiting and the next upgrade. Upgrade in the panel, or press Q facing the drill. **Mk2** (2 circuits, 1 frame) mines 50% faster and draws 4
 power; **Mk3** (4 circuits, 2 frames, 1 power cell) mines twice as fast as a Drill and draws 6. The
 upgrade keeps the stored ore, takes parts from you and then storage, and removing the drill
 returns them.
