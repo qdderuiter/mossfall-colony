@@ -165,7 +165,7 @@ func opened(view: int, cell: Vector2i) -> void:
 	elif player.build_state != Player.BuildState.NONE or player.panel_machine != null:
 		return  # the player has opened something else since
 	elif view == View.BOARD:
-		player.open_board()
+		LogScreen.open_board(player)
 	elif view == View.MAILBOX:
 		MailboxScreen.open(player)
 	elif view == View.TRADE:
@@ -359,7 +359,7 @@ func _use_hotbar(player: Player, slot: int) -> void:
 
 
 func _claim_task(player: Player, index: int) -> void:
-	player.claim_task(index)
+	LogScreen.claim_task(player, index)
 
 
 func _claim_gift(player: Player, id: String) -> void:

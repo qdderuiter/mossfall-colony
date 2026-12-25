@@ -74,11 +74,17 @@ var menu: BuildMenu  # set by the HUD
 var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
 var panel_index := 0
 var _card_turn := -1  # which resident of a habitat the next E shows
-var log_open := false  # the colony log is open (the screen's own colonist only): blocks movement and mining
 var owns_screen := false  # set by main: the colonist L and Esc act for at this screen (player 1, or a joined client's seat)
-var board_open := false  # the colony log panel shows the bulletin board instead of the goals
-var board_index := 0  # the task picked on the board
-var screen: Screen = null  # the one open screen that has the keys, null when none; the board and the panel move here in #1067 and #1068
+var screen: Screen = null  # the one open screen that has the keys, null when none; the machine panel moves here in #1068
+var log_open: bool:  # the colony log panel is open, on the log or on the bulletin board (the screen's own colonist only)
+	get:
+		return screen is LogScreen
+	set(open):
+		if open != log_open:
+			_toggle_log()
+var board_open: bool:  # the colony log panel shows the bulletin board
+	get:
+		return screen is LogScreen and (screen as LogScreen).is_board
 var mailbox_open: bool:  # the paper postcard reader is open
 	get:
 		return screen is MailboxScreen
@@ -292,13 +298,9 @@ func _physics_process(delta: float) -> void:
 			return
 	if _input_frame.direction.length() > 0.1:
 		_pointer_at = NO_POINTER
-	if _input_frame.pressed.has("cancel"):
-		if screen != null:
-			screen.close()
-			return
-		if log_open:
-			close_board()
-			return
+	if _input_frame.pressed.has("cancel") and screen != null:
+		screen.close()
+		return
 	if world != null and world.requests != null:
 		_walk_to_click(click_target)
 		scanner.tick(GameClock.scaled(delta), world)
@@ -336,10 +338,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_walk_to_click(click_target)
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
-	var blocked := panel_open or log_open or (screen != null and not screen.walks)
-	if board_open:  # checked before use can open it, so the opening press does not also claim
-		_process_board()
-	elif screen != null:  # likewise, so the press that opens a screen does not also act in it
+	var blocked := panel_open or (screen != null and not screen.walks)
+	if screen != null:  # checked before use can open one, so the press that opens a screen does not also act in it
 		screen.process(_input_frame)
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
@@ -408,12 +408,10 @@ func _clicked_cells() -> Array[Vector2i]:
 func _process_in_place(delta: float) -> bool:
 	if panel_machine != null:
 		_process_panel()
-	elif board_open:
-		_process_board()
 	elif screen != null:
 		screen.process(_input_frame)
 		return screen != null and screen.walks
-	elif not log_open:
+	else:
 		_process_build_input(delta)
 		return true
 	return false
@@ -481,7 +479,7 @@ func is_sleeping() -> bool:
 ## True while a cancel ends something of this player's own. They read that press from `Input` in the physics step, so
 ## they act on it even when a panel has marked its event as handled.
 func has_own_cancel() -> bool:
-	return build_state != BuildState.NONE or panel_machine != null or screen != null or log_open or mailbox_open \
+	return build_state != BuildState.NONE or panel_machine != null or screen != null \
 		or removal_cell != NO_CELL or select_from != NO_CELL \
 		or ((is_sitting() or is_sleeping()) and not GameClock.is_paused())  # paused, they cannot get up
 
@@ -797,48 +795,6 @@ func toggle_crystal(m: Machine) -> void:
 			message.emit("Slotted %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)])
 			return
 	message.emit("No tuning crystal in inventory")
-
-
-## Shows the bulletin board in the log panel, on the first reward that can be claimed.
-func open_board() -> void:
-	if show_on_client(Requests.View.BOARD):
-		return
-	if screen != null:
-		screen.close()
-	log_open = true
-	board_open = true
-	mine_progress = 0.0
-	var waiting := world.daily.tasks.filter(DailyTasks.is_claimable)
-	board_index = world.daily.tasks.find(waiting[0]) if not waiting.is_empty() else 0
-
-
-func close_board() -> void:
-	log_open = false
-	board_open = false
-
-
-## Up and down pick a task, use claims it; build or remove closes (Esc and L are handled with the log).
-func _process_board() -> void:
-	var n := world.daily.tasks.size()
-	if n == 0:
-		return
-	if _input_frame.pressed.has("down"):
-		board_index = (board_index + 1) % n
-	if _input_frame.pressed.has("up"):
-		board_index = (board_index - 1 + n) % n
-	if _input_frame.pressed.has("use"):
-		claim_task(board_index)
-	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
-		close_board()
-
-
-func claim_task(index: int) -> void:
-	if world.requests != null:
-		world.requests.ask(Requests.Act.CLAIM_TASK, [index])  # the rewards are the colony's, so whose panel it is does not matter
-		return
-	var thanks := world.daily.claim(index)
-	if thanks != "":
-		message.emit(thanks)
 
 
 ## Closes the panel or ends placement; back to walking and mining.
@@ -1612,11 +1568,10 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 
 
 func _toggle_log() -> void:
-	log_open = not log_open
-	board_open = false
-	if screen != null:
+	if log_open:
 		screen.close()
-	mine_progress = 0.0
+	else:
+		LogScreen.open_log(self)
 
 
 ## 1..5 picks from the hotbar; V pastes, Shift-drag copies, middle click is the pipette; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
@@ -1641,10 +1596,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			screen.close()
 			get_viewport().set_input_as_handled()
 			return
-		if log_open and cancelled:
-			close_board()
-			get_viewport().set_input_as_handled()
-			return
 		var bar_open := build_state == BuildState.MENU or (build_state == BuildState.PLACING and menu != null and menu.visible)
 		var dock_digit: bool = bar_open and event is InputEventKey \
 				and (event as InputEventKey).physical_keycode in BuildMenu.DIGIT_KEYS
@@ -1660,7 +1611,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if controls_index() == 1:
 		if event is InputEventMouseMotion:
 			_pointer_at = event.position
-		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or screen != null
+		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or screen != null
 		if event is InputEventMouse and not busy and _process_layout_mouse(event_frame):
 			get_viewport().set_input_as_handled()
 			return

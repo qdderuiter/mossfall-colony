@@ -132,6 +132,7 @@ func _test_trading() -> void:
 		func(l: Label) -> bool: return l.text == "TRADE SHIP AT THE PAD")
 	check(shown and logged, "using the pad lists the offers, and the colony log shows them")
 	player.log_open = false
+	pad.interact(player)  # the log took the offers' place
 	check(main.pause_menu._something_open(), "Esc goes to the open trade screen, not the pause menu")
 	_jump(2, 21.0)
 	player.screen.process(PlayerInput.new())

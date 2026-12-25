@@ -121,6 +121,8 @@ AREAS_BY_PATH = {
     "scripts/player/fishing.gd": "fishing hud paused_world",
     "scripts/player/rover_drive.gd": "coop four_players net_session requests rover script_errors sleep world_events",
     "scripts/player/scanner.gd": "creative perks requests scanner section_stream",
+    "scripts/player/screens/log_screen.gd": (
+        "camera creative daily_tasks fishing gamepad goals hud key_rebinding letters medals requests settlers trade"),
     "scripts/player/screens/mailbox_screen.gd": "letters requests",
     "scripts/player/screens/trade_screen.gd": "four_players trade trade_items",
     "scripts/ui/alert_strip.gd": (
@@ -437,6 +439,7 @@ SWEEP_SCRIPTS = (
     "scripts/player/player_input.gd",
     "scripts/player/rover_drive.gd",
     "scripts/player/scanner.gd",
+    "scripts/player/screens/log_screen.gd",
     "scripts/player/screens/mailbox_screen.gd",
     "scripts/player/screens/trade_screen.gd",
     "scripts/ui/alert_strip.gd",

@@ -9,8 +9,6 @@ var index := 0  # the highlighted offer
 static func open(player: Player) -> void:
 	if player.show_on_client(Requests.View.TRADE):
 		return
-	player.log_open = false
-	player.board_open = false
 	player.mine_progress = 0.0
 	player.screen = TradeScreen.new(player)
 

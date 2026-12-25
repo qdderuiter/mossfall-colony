@@ -187,7 +187,7 @@ class Panels:
 			"hotbar":
 				me.use_hotbar(int(words[1]))
 			"claim_task":
-				main.hud.colony_log.player.claim_task(int(words[1]))
+				LogScreen.claim_task(main.hud.colony_log.player, int(words[1]))
 			"claim_gift":
 				MailboxScreen.claim_letter_gift(main.hud.mailbox_dialog.player, words[1])
 			"identity":

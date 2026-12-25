@@ -12,6 +12,7 @@ func run() -> bool:
 	await _check_daily_claims()
 	await _check_daily_streak()
 	await _check_board_controls()
+	await _check_one_screen()
 	return true
 
 
@@ -182,6 +183,73 @@ func _check_board_controls() -> void:
 	GameClock.set_speed_index(0)
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _check_one_screen() -> void:
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)  # players only walk while game time runs
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	world.daily.update()
+	_finish_tasks(world)
+	var claimed := func() -> int: return world.daily.tasks.filter(func(t: Dictionary) -> bool: return t.claimed).size()
+	var board := world.find_building(DailyTasks.BOARD_ID)
+	p.global_position = world.center_of(board.cell + Vector2i.DOWN)
+	p.facing = Vector2.UP
+	await _press(p, "use")
+	var opened: bool = p.board_open and claimed.call() == 0
+	var stood := await _walked(p, Vector2.DOWN) == 0.0
+	await _press(p, "use")
+	var claims: bool = claimed.call() == 1
+	await _press(p, "cancel")
+	var closed := not p.board_open and not p.log_open
+	var walks_again := await _walked(p, Vector2.DOWN) > 0.0
+	check(opened and stood and claims and closed and walks_again,
+		"daily tasks: one cancel press closes the board, a held direction moves nobody while it is open, and the opening press claims no task but the next one does (%s)"
+		% [[opened, stood, claims, closed, walks_again]])
+
+	var reads := {}  # what is shown -> [log_open, board_open]
+	p.log_open = true
+	reads["log"] = [p.log_open, p.board_open]
+	LogScreen.open_board(p)
+	reads["board"] = [p.log_open, p.board_open]
+	p.log_open = false
+	reads["neither"] = [p.log_open, p.board_open]
+	check(reads == {"log": [true, false], "board": [true, true], "neither": [false, false]},
+		"daily tasks: log_open and board_open tell the log, the board and neither apart (%s)" % reads)
+
+	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
+	var named: Array[String] = []
+	for function: String in ["_physics_process", "_process_in_place"]:
+		var from := source.find("\nfunc %s(" % function)
+		var body := source.substr(from, source.find("\nfunc ", from + 1) - from)
+		if from < 0 or body.containsn("board") or body.contains("log_open") or body.contains("LogScreen"):
+			named.append(function)
+	check(named.is_empty(), "daily tasks: no branch of the player's frame loop names the board or the open log %s" % [named])
+	GameClock.set_speed_index(0)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## One frame with `key` pressed for `p`, as the keyboard gives it.
+func _press(p: Player, key: String) -> void:
+	var frame := PlayerInput.new()
+	frame.pressed.append(key)
+	frame.held.append(key)
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+## How far a frame with `direction` held moves `p`.
+func _walked(p: Player, direction: Vector2) -> float:
+	var from := p.global_position
+	var frame := PlayerInput.new()
+	frame.direction = direction
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return from.distance_to(p.global_position)
 
 
 ## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).

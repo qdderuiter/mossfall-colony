@@ -94,14 +94,13 @@ func run() -> bool:
 	var open_cell := _open_block(w, Vector2i(1, 1), 1)
 	p.target_cell = open_cell
 	p.build_state = Player.BuildState.NONE
-	p.board_open = false
 	p.log_open = false
 	p.panel_machine = null
 	GameSession.menu_open = false
 	check(cam.can_rotate() and cam._can_edge_pan(), "camera rotates and edge-pans on open ground with no UI open")
-	p.board_open = true
+	LogScreen.open_board(p)
 	check(not cam.can_rotate() and not cam._can_edge_pan(), "camera rotation and edge pan suppressed while bulletin board is open")
-	p.board_open = false
+	p.screen.close()
 	p.build_state = Player.BuildState.MENU
 	check(not cam.can_rotate() and not cam._can_edge_pan(), "camera rotation and edge pan suppressed while build menu is open")
 	p.build_state = Player.BuildState.PLACING
