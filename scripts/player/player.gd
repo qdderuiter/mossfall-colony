@@ -1631,7 +1631,7 @@ func _process_removal(delta: float) -> void:
 
 
 ## Removes the building covering `cell` and refunds its cost to where it came from, as far as it fits
-## (the crash pod stays). One undo step.
+## (the crash pod stays). What a machine holds comes to the player too. One undo step.
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
 	var sapling := b == null and world.forestry.saplings.has(cell)
@@ -1647,10 +1647,11 @@ func demolish_at(cell: Vector2i) -> void:
 	elif b:
 		var state := b.to_save()
 		var paid := _paid_for(b)
+		paid.append_array(_held_shares(b))
 		world.remove_building(cell)  # first, so a removed crate is not refunded into itself
 		var refund := _give_back(paid)
 		_set_undo("remove", [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refund.given}])
-		message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund.lost else ""])
+		message.emit("Removed %s%s" % [b.display_name(), " (some items lost, inventory full)" if refund.lost else ""])
 
 
 ## Lifts the road on `cell`, giving its cost back to the player. One undo step.
@@ -1677,6 +1678,16 @@ func _paid_for(b: Building) -> Array[Dictionary]:
 		if rest > 0:
 			shares.append({"cell": NO_CELL, "item": item, "count": rest})
 	return shares
+
+
+## What a machine holds as shares for the player, [] for any other building.
+func _held_shares(b: Building) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if b is Machine:
+		var held := (b as Machine).held_items()
+		for item: String in held:
+			out.append({"cell": NO_CELL, "item": item, "count": held[item]})
+	return out
 
 
 ## The crate or silo anchored at `cell`, null when there is none (any more).
@@ -1972,7 +1983,7 @@ func can_undo() -> bool:
 
 ## Takes back the last placement (or whole drag stroke) or the last removal. A placement gives the exact cost
 ## back to where it came from (what the building held comes to the player when it fits); a removal builds the
-## same building again with its contents and charges exactly what the removal refunded. Returns true when something was undone.
+## same building again with its contents and takes back exactly what the removal gave. Returns true when something was undone.
 func undo_last() -> bool:
 	if ask_host(Requests.Act.UNDO):
 		return false
@@ -1998,7 +2009,9 @@ func undo_last() -> bool:
 			var b := world.building_at(e.anchor)
 			if b == null or b.id != e.id or b.cell != e.anchor:
 				continue  # changed since: leave it alone
-			if b.storage != null:
+			if b is Machine:
+				lost = _give_back(_held_shares(b)).lost or lost
+			elif b.storage != null:
 				b.storage.transfer_all_to(inventory)
 				lost = lost or b.storage.stacks().any(func(s): return s != null)
 			var paid := _paid_for(b)
