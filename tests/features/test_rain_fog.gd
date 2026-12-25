@@ -26,7 +26,7 @@ func _test_rain_and_fog() -> void:
 	print("Rain and fog")
 	var ids := ["rain", "fog", "clear_spell"]
 	var first_run := {}
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	for id: String in ids:
 		first_run[id] = _event_days(Weather.world_seed, id)
 	main.queue_free()

@@ -23,7 +23,7 @@ func _run_tests() -> bool:
 func _test_rules_line() -> void:
 	print("Rules on the pause menu (#380)")
 	GameSession.set_rules({"id": "cozy", "storm_frequency": 0.3, "map_size": 128})
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	SaveSystem.write(1, {"world": main.world.snapshot()})
 	main.queue_free()
 	await get_tree().process_frame
