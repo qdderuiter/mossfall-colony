@@ -122,7 +122,7 @@ func _test_gear() -> void:
 	check(tracker.is_done("gear_tool") and tracker.is_done("gear_backpack") and hud.goal_overlay.toast_text() == "Upgrade your pick",
 		"the first upgrade of a slot ticks a log goal with a toast (%s)" % hud.goal_overlay.toast_text())
 	check(tracker.current_chapter() == 5 and tracker.chapter_day(4) > 0 and not tracker.is_done("gear_boots")
-		and tracker.left_over_goals().map(func(g: Dictionary) -> String: return g.id) == ["first_harvest", "gear_boots"],
+		and tracker.left_over_goals().map(func(g: Dictionary) -> String: return g.id) == ["first_harvest", "turbine_storm", "zones", "aurora_charge", "build_extractor", "gear_boots"],
 		"missing boots do not hold chapter 4 back and stay open in the log")
 	p.inventory.slots[0] = {"id": "boots_1", "count": 1}
 	p.equip(0)

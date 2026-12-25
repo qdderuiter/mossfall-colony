@@ -116,7 +116,7 @@ func _test_after_spire() -> void:
 	check(int(tracker.progress.get("plate_day", 0)) == 65, "old plates leave the window but the best day stays")
 	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(4, 6)))
 	crate.storage.add("iron_plate", 100)
-	check(tracker.progress_of(Goals.row("stock_plates")) >= 100, "stored plates count for the stockpile goal")
+	check(tracker._measure_medal(Medals.row("well_stocked")) >= 100, "stored plates count for the stockpile medal")
 
 	# Drone goal: only fresh output counts, never stock moved between buildings.
 	var smelter := world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(6, 6))) as Machine

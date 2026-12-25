@@ -16,6 +16,7 @@ func run() -> bool:
 	await _test_goals()
 	await _test_goals_checked_when_reached()
 	await _test_chapters_stay_finished()
+	await _test_waiting_goals_are_optional()
 	return true
 
 
@@ -77,6 +78,45 @@ func _test_chapters_stay_finished() -> void:
 	check(tracker.chapters_closed.is_empty(), "an empty log has no finished chapters")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## #928: goals that wait for random weather or a calendar day never hold a chapter back. One check per acceptance bullet.
+func _test_waiting_goals_are_optional() -> void:
+	print("Waiting goals are optional")
+	const WAITING := {"turbine_storm": 3, "zones": 3, "build_extractor": 4, "aurora_charge": 4, "plate_day": 7, "storm_stocked": 7,
+		"meteor_found": 8, "bloom_dome": 8, "circuit_day": 8, "ten_settlers": 8, "hold_festival": 8}
+	var main := await _fresh_run()
+	var tracker: GoalTracker = main.goals
+	for chapter in range(1, 4):
+		for id in _required(chapter):
+			tracker.done[id] = 1.0
+	tracker.refresh()
+
+	var wrong: Array = WAITING.keys().filter(func(id: String) -> bool:
+		return not Goals.is_optional(Goals.row(id)) or int(Goals.row(id).get("chapter", 0)) != WAITING[id])
+	check(wrong.is_empty() and tracker.current_chapter() == 4,
+		"the %d waiting goals are optional under their old ids, and chapter 3 closes without them (wrong: %s)" % [WAITING.size(), wrong])
+
+	var first: String = tracker.next_goal().id
+	tracker.done["first_glass"] = 1.0
+	var second: String = tracker.next_goal().id
+	check(first == "first_glass" and second == "build_refinery", "the HUD line asks for glass first, then for the refinery (%s, %s)" % [first, second])
+
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(tracker.to_save()))
+	saved.done["stock_plates"] = 2.0
+	saved.progress["stock_plates"] = 100
+	tracker.from_save(saved)
+	check(Goals.row("stock_plates").is_empty() and not tracker.is_done("stock_plates") and tracker.current_chapter() == 4 and tracker.is_done("first_glass")
+		and _required(7) == ["six_settlers"] and _required(8) == ["raise_lodge"],
+		"the plate stockpile goal is gone, a save that finished it loads, and chapters 7 and 8 still require 6 settlers and a Lodge")
+	check(_required(3) == ["build_solar", "build_battery", "night_power", "storm_survived"], "surviving a dust storm stays required")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The ids of a chapter's required goals, in table order.
+func _required(chapter: int) -> Array:
+	return Goals.in_chapter(chapter).filter(func(g: Dictionary) -> bool: return not Goals.is_optional(g)).map(func(g: Dictionary) -> String: return g.id)
 
 
 ## The colony log: goal table, ticking, rewards, chapters, saving, the L panel and the toast.
