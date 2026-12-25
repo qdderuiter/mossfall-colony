@@ -3,9 +3,10 @@
     python tools/affected_areas.py <file> [<file> ...]   or one path per line on stdin
     python tools/affected_areas.py --changed             everything this checkout changed since origin/main
     python tools/affected_areas.py --sweeps [...]        the same files: does a full run need the seed sweeps?
+    python tools/affected_areas.py --art [...]           the same files: does a full run need the art tier for its tests?
 
 Prints "area1,area2" for the runner's area= argument, "all" when the whole suite has to run, or "none" when no changed
-file can reach the game. With --sweeps it prints "yes" or "no".
+file can reach the game. With --sweeps or --art it prints "yes" or "no".
 """
 
 import fnmatch
@@ -516,12 +517,23 @@ OUTSIDE_THE_GAME = re.compile(
 ASSET = re.compile(r"assets/.+\.(?:glb|ico|import|jpg|ogg|png|svg|wav)|tools/blender/.+|.+\.gdshader")
 TEST_FILE = re.compile(r"tests/(?:core|features|art|sweeps)/test_(\w+)\.gd$")
 EXTENDS = re.compile(r'^extends "res://(tests/[\w/]+\.gd)"', re.MULTILINE)
+LOADS = re.compile(r'(?:\bload\(|\bpreload\(|^extends )\s*"res://(tests/[\w/]+\.gd)"', re.MULTILINE)
 
 
 def runner_areas(root=ROOT):
     """The area names in the tests/<tier>/ folders, which tests/test_runner.gd runs."""
     files = (file.relative_to(root).as_posix() for file in root.glob("tests/*/test_*.gd"))
     return {match.group(1) for match in map(TEST_FILE.match, files) if match}
+
+
+def tests_in_the_runner(root=ROOT):
+    """The test files that tests/test_runner.gd loads by name, directly or through another file. Every area needs them."""
+    loaded = ["tests/test_runner.gd"]
+    for path in loaded:
+        file = root / path
+        text = file.read_text(encoding="utf-8") if file.is_file() else ""  # a deleted file is still named by its user
+        loaded.extend(name for name in dict.fromkeys(LOADS.findall(text)) if name not in loaded)
+    return {path for path in loaded if TEST_FILE.match(path)}
 
 
 def _seconds(areas, root):
@@ -539,6 +551,7 @@ class AreaFiles:
     def __init__(self, root=ROOT):
         self.root = root
         self.areas = runner_areas(root)
+        self.in_runner = tests_in_the_runner(root)
 
     @functools.cached_property
     def _parents(self):
@@ -562,7 +575,7 @@ def areas_of(path, tests):
     path = path.removesuffix(".uid")
     test = TEST_FILE.match(path)
     if test:
-        if test.group(1) not in tests.areas:
+        if test.group(1) not in tests.areas or path in tests.in_runner:
             return None
         return {TEST_FILE.match(member).group(1) for member in tests.with_heirs(path)}
     found = [areas.split() for pattern, areas in AREAS_BY_PATH.items() if fnmatch.fnmatchcase(path, pattern)]
@@ -595,19 +608,25 @@ def pick(files, root=ROOT):
     return ",".join(sorted(picked))
 
 
-def _cannot_reach_sweeps(path):
+def _cannot_reach_sweeps(path, root):
     path = path.removesuffix(".uid")
     if path.startswith("scripts/"):
         return path not in SWEEP_SCRIPTS
     if TEST_FILE.match(path):
-        return not path.startswith("tests/sweeps/")
+        return not path.startswith("tests/sweeps/") and path not in tests_in_the_runner(root)
     return path in AREAS_BY_PATH or any(kind.fullmatch(path) for kind in (OUTSIDE_THE_GAME, ASSET))
 
 
-def runs_sweeps(files):
+def runs_sweeps(files, root=ROOT):
     """Whether a full run for these changed files includes the sweeps tier. A file of an unknown kind needs it."""
     paths = _paths(files)
-    return not paths or not all(map(_cannot_reach_sweeps, paths))
+    return not paths or not all(_cannot_reach_sweeps(path, root) for path in paths)
+
+
+def runs_art(files, root=ROOT):
+    """Whether a full run for these changed files includes the art tier because of a test file that every area needs.
+    Changed assets need that tier too; the workflow checks those itself."""
+    return not tests_in_the_runner(root).isdisjoint(path.removesuffix(".uid") for path in _paths(files))
 
 
 def changed_files(root=ROOT):
@@ -620,15 +639,15 @@ def changed_files(root=ROOT):
 
 
 def main(argv):
-    sweeps = argv[:1] == ["--sweeps"]
-    if sweeps:
+    question = {"--sweeps": runs_sweeps, "--art": runs_art}.get(argv[0]) if argv else None
+    if question:
         argv = argv[1:]
     if argv == ["--changed"]:
         files = changed_files()
     else:
         files = argv or sys.stdin.read().splitlines()
-    if sweeps:
-        print("yes" if runs_sweeps(files) else "no")
+    if question:
+        print("yes" if question(files) else "no")
     else:
         print(pick(files))
 

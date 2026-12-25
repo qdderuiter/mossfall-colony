@@ -51,7 +51,7 @@ def area_keys(godot_version, root=ROOT):
         reached = areas_of(path, tests)
         if reached is None:
             reached = tests.areas
-        elif runs_sweeps([path]):
+        elif runs_sweeps([path], root):
             # The entry of a script names no sweep, but the picker's second rule says that the sweeps load it.
             reached = reached | sweeps
         for area in reached & tests.areas:

@@ -17,11 +17,13 @@ ENTRY = "scripts/world/poi_view.gd"
 ENTRY_THE_SWEEPS_LOAD = "scripts/world/world_light.gd"
 SHARED = "scripts/ui/hud.gd"
 PARENT_TEST = "tests/features/test_requests.gd"
+TEST_IN_THE_RUNNER = "tests/art/test_models.gd"
 ASSET = "assets/models/items/hand_scanner.glb"
 DOCUMENT = "docs/plan.md"
 NEW_SCRIPT = "scripts/world/a_new_file.gd"
 RUN_EVERYTHING = [SHARED, ASSET, f"{ASSET}.import", "project.godot", ".github/workflows/godot-tests.yml",
-                  "tests/test_runner.gd", "tests/test_base.gd", "tools/affected_areas.py", NEW_SCRIPT]
+                  "tests/test_runner.gd", "tests/test_base.gd", "tools/affected_areas.py", NEW_SCRIPT,
+                  TEST_IN_THE_RUNNER]
 FILES = [ENTRY, f"{ENTRY}.uid", ENTRY_THE_SWEEPS_LOAD, DOCUMENT, "docs/audio-credits.md", *RUN_EVERYTHING]
 
 
@@ -118,6 +120,10 @@ class AreaKeysTests(unittest.TestCase):
         self.assertEqual(self.changed(), {"game_version", "poi"})
         (self.root / SHARED).rename(self.root / "scripts/ui/hud_2.gd")
         self.assertEqual(self.changed(), self.areas)
+
+    def test_deleted_test_file_that_the_runner_loads_changes_every_other_key(self):
+        (self.root / TEST_IN_THE_RUNNER).unlink()
+        self.assertEqual(self.changed(), self.areas - {"models"})
 
     def test_file_that_a_sparse_checkout_leaves_out_keeps_its_place_in_the_keys(self):
         self.git("sparse-checkout", "set", "tools", "tests")

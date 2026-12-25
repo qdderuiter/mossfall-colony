@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 import affected_areas
-from affected_areas import AREAS_BY_PATH, ROOT, SHARED_SCRIPTS, SWEEP_SCRIPTS, pick, runs_sweeps
+from affected_areas import AREAS_BY_PATH, ROOT, SHARED_SCRIPTS, SWEEP_SCRIPTS, pick, runs_art, runs_sweeps
 
 SHARED_FILES = [
     "scripts/main.gd",
@@ -72,6 +72,38 @@ class AffectedAreasTests(unittest.TestCase):
     def test_test_file_runs_its_area(self):
         self.assertEqual(pick(["tests/features/test_trade.gd"]), "trade")
         self.assertEqual(pick(["tests/sweeps/test_vent_sweep.gd"]), "vent_sweep")
+
+    def runs_every_area(self, path, root=ROOT):
+        return pick([path], root) == "all" and runs_sweeps([path], root) and runs_art([path], root)
+
+    def test_changed_test_file_that_the_runner_loads_runs_every_area(self):
+        runner = (ROOT / "tests/test_runner.gd").read_text(encoding="utf-8")
+        named = re.findall(r'preload\("res://(tests/\w+/test_\w+\.gd)"\)', runner)
+        self.assertIn("tests/art/test_models.gd", named)
+        for path in named:
+            for changed in (path, f"{path}.uid"):
+                with self.subTest(changed):
+                    self.assertTrue(self.runs_every_area(changed))
+
+    def test_deleted_test_file_that_the_runner_loads_runs_every_area(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for tier in ("art", "features"):
+                (root / "tests" / tier).mkdir(parents=True)
+            (root / "tests/test_runner.gd").write_text(
+                (ROOT / "tests/test_runner.gd").read_text(encoding="utf-8")
+                + 'const A := preload("res://tests/features/test_alpha.gd")\n', encoding="utf-8")
+            (root / "tests/features/test_alpha.gd").write_text('extends "res://tests/features/test_beta.gd"\n', encoding="utf-8")
+            (root / "tests/features/test_gamma.gd").touch()
+            for path in ("tests/art/test_models.gd", "tests/features/test_beta.gd"):  # neither is on disk
+                for deleted in (path, f"{path}.uid"):
+                    with self.subTest(deleted):
+                        self.assertTrue(self.runs_every_area(deleted, root))
+            self.assertTrue(self.runs_every_area("tests/features/test_alpha.gd", root))
+            self.assertEqual(pick(["tests/features/test_gamma.gd"], root), "gamma")
+
+    def test_other_files_do_not_run_the_art_tier(self):
+        self.assertFalse(runs_art(["tests/art/test_sky.gd", "tests/features/test_hud.gd", "scripts/ui/hud.gd"]))
 
     def test_capture_tool_runs_the_areas_that_reach_it(self):
         sources = {file: file.read_text(encoding="utf-8") for file in ROOT.glob("tests/**/*.gd")
