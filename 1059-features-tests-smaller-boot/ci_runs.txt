@@ -1,0 +1,48 @@
+run 51769963490 push 645a5d38 completed success
+  features-1: 363.6 s, 51 boots, 273.7 s in boot gaps
+  features-2: 305.2 s, 50 boots, 138.8 s in boot gaps
+  features-3: 311.4 s, 54 boots, 252.2 s in boot gaps
+  features-4: 208.6 s, 50 boots, 112.8 s in boot gaps
+  features-5: 321.7 s, 44 boots, 146.4 s in boot gaps
+  boots of [all]: 249, median gap 1.66 s, sum 923.9 s
+  features shards: 1510.5 s of tests, 249 boots, 923.9 s in boot gaps
+  features jobs, checkout and import included: 27.4 runner-minutes over 5 jobs
+  wall 9.8 min, runner 46.2 min, over 14 successful jobs; other jobs: ['report-red-main=skipped']
+run 51771119176 workflow_dispatch 645a5d38 completed success
+  features-1: 300.4 s, 51 boots, 218.5 s in boot gaps
+  features-2: 222.0 s, 50 boots, 86.3 s in boot gaps
+  features-3: 303.2 s, 54 boots, 250.2 s in boot gaps
+  features-4: 225.8 s, 50 boots, 131.0 s in boot gaps
+  features-5: 330.5 s, 44 boots, 149.1 s in boot gaps
+  boots of [all]: 249, median gap 1.55 s, sum 835.1 s
+  features shards: 1382.0 s of tests, 249 boots, 835.1 s in boot gaps
+  features jobs, checkout and import included: 25.2 runner-minutes over 5 jobs
+  wall 6.8 min, runner 25.4 min, over 9 successful jobs; other jobs: ['store-passes=skipped', 'report-red-main=skipped']
+run 51772034002 workflow_dispatch db43bcbe completed success
+  features-1: 355.6 s, 51 boots, 267.4 s in boot gaps
+  features-2: 298.5 s, 50 boots, 133.0 s in boot gaps
+  features-3: 257.9 s, 54 boots, 211.5 s in boot gaps
+  features-4: 244.0 s, 50 boots, 141.0 s in boot gaps
+  features-5: 275.3 s, 44 boots, 108.6 s in boot gaps
+  boots of [all]: 234, median gap 1.62 s, sum 856.3 s
+  boots of [world, players, goals]: 11, median gap 0.18 s, sum 3.7 s
+  boots of [world, players, goals, camera]: 1, median gap 0.57 s, sum 0.6 s
+  boots of [world, players, goals, camera, lamps]: 2, median gap 0.18 s, sum 0.4 s
+  boots of [world, views, players, goals, camera]: 1, median gap 0.63 s, sum 0.6 s
+  features shards: 1431.3 s of tests, 249 boots, 861.5 s in boot gaps
+  features jobs, checkout and import included: 26.1 runner-minutes over 5 jobs
+  wall 6.8 min, runner 26.4 min, over 9 successful jobs; other jobs: ['store-passes=skipped', 'report-red-main=skipped']
+run 51772036925 workflow_dispatch db43bcbe completed success
+  features-1: 340.5 s, 51 boots, 252.5 s in boot gaps
+  features-2: 233.8 s, 50 boots, 96.3 s in boot gaps
+  features-3: 243.8 s, 54 boots, 202.5 s in boot gaps
+  features-4: 306.9 s, 50 boots, 187.3 s in boot gaps
+  features-5: 254.4 s, 44 boots, 99.4 s in boot gaps
+  boots of [all]: 234, median gap 1.59 s, sum 832.3 s
+  boots of [world, players, goals]: 11, median gap 0.16 s, sum 4.2 s
+  boots of [world, players, goals, camera]: 1, median gap 0.47 s, sum 0.5 s
+  boots of [world, players, goals, camera, lamps]: 2, median gap 0.18 s, sum 0.4 s
+  boots of [world, views, players, goals, camera]: 1, median gap 0.60 s, sum 0.6 s
+  features shards: 1379.5 s of tests, 249 boots, 837.9 s in boot gaps
+  features jobs, checkout and import included: 25.1 runner-minutes over 5 jobs
+  wall 6.4 min, runner 25.3 min, over 9 successful jobs; other jobs: ['store-passes=skipped', 'report-red-main=skipped']

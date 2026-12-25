@@ -1,0 +1,15 @@
+tests/features/test_barks.gd _test_barks: 0 other changed lines, 0 of them assertions
+tests/features/test_barks.gd _test_new_building_talk: 0 other changed lines, 0 of them assertions
+tests/features/test_daily_tasks.gd _check_daily_claims: 0 other changed lines, 0 of them assertions
+tests/features/test_daily_tasks.gd _check_daily_streak: 0 other changed lines, 0 of them assertions
+tests/features/test_labels.gd _test_saved_and_loaded: 0 other changed lines, 0 of them assertions
+tests/features/test_letters.gd _check_delivery_and_save: 0 other changed lines, 0 of them assertions
+tests/features/test_letters.gd _check_gift_once: 0 other changed lines, 0 of them assertions
+tests/features/test_medals.gd _test_legacy_save_compute: 0 other changed lines, 0 of them assertions
+tests/features/test_pause.gd _test_rules_line: 0 other changed lines, 0 of them assertions
+tests/features/test_rain_fog.gd _test_rain_and_fog: 0 other changed lines, 0 of them assertions
+tests/features/test_settlers.gd _test_festival: 0 other changed lines, 0 of them assertions
+tests/features/test_sit.gd _test_reload_while_seated: 0 other changed lines, 0 of them assertions
+tests/features/test_sit.gd _test_stopgap_views_seat_sync: 0 other changed lines, 0 of them assertions
+tests/features/test_wind_turbine.gd _test_wind_turbine: 0 other changed lines, 0 of them assertions
+14 moved test functions, 0 changed lines beside their boot calls, 0 changed assertion lines
