@@ -1,4 +1,4 @@
-"""The key of a test area, checked in a small repository against the picker's own answers."""
+"""The key of a test area, checked in a small repository against the picker's own answers, and the store of passed keys."""
 
 import shutil
 import subprocess
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from affected_areas import ROOT, pick, runner_areas, runs_sweeps
-from area_keys import area_keys
+from area_keys import area_keys, plan, record, results, stored_passes
 
 GODOT = "4.8.stable.official"
 SWEEPS = {file.stem.removeprefix("test_") for file in ROOT.glob("tests/sweeps/test_*.gd")}
@@ -168,6 +168,103 @@ class AreaKeysTests(unittest.TestCase):
         self.edit(NEW_SCRIPT)  # ran everything before the line
         edited = keys()
         self.assertEqual({area for area in self.areas if edited[area] != with_the_line[area]}, {"game_version", "poi"})
+
+    def test_edit_after_a_full_pass_runs_only_the_areas_the_picker_names(self):
+        store = self.root / "passes.tmp"  # ignored by git, like the real store, which is outside the repository
+        record(store, self.before, self.before, [run_log(self.areas)])
+        self.assertEqual(plan(self.before, stored_passes(store), self.areas), (set(), self.areas))
+        # The sweeps are the picker's second rule, and smoke runs with every selection.
+        for path, sweeps in {ENTRY: set(), ENTRY_THE_SWEEPS_LOAD: SWEEPS}.items():
+            with self.subTest(path):
+                original = (self.root / path).read_bytes()
+                self.edit(path)
+                named = self.picked(path) | sweeps | {"smoke"}
+                self.assertEqual(plan(area_keys(GODOT, self.root), stored_passes(store), self.areas),
+                                 (named, self.areas - named))
+                (self.root / path).write_bytes(original)
+
+    def test_command_line_plans_records_and_skips(self):
+        store, keys, log = (self.root / f"{name}.tmp" for name in ("passes", "keys", "log"))
+
+        def tool(*args):
+            command = [sys.executable, str(self.root / "tools/area_keys.py"), GODOT, "--store", store, "--keys", keys, *args]
+            return subprocess.run(command, check=True, capture_output=True, text=True).stdout.split("\n")
+
+        self.assertEqual(tool("--plan", "--areas=Poi, trade")[:2], ["poi,smoke,trade", ""])
+        log.write_text(run_log(["smoke", "poi", "trade"]), encoding="utf-8")
+        self.edit(ENTRY)
+        self.assertEqual(tool("--record", log)[:2], ["stored: 2 areas passed on these files",
+                                                    "not stored, their files changed during the run: poi"])
+        self.assertEqual(tool("--plan", "--areas=poi,trade")[:2], ["poi,smoke", "trade"])
+        self.assertEqual(tool("--plan", "--areas=trade")[:2], ["", "smoke,trade"])
+        self.assertEqual(tool("--plan", "--areas=trade", "--no-skip")[:2], ["smoke,trade", ""])
+        self.assertEqual(set(tool("--plan", "--tier=sweeps")[0].split(",")), SWEEPS | {"smoke"})
+
+
+def run_log(areas, failed=()):
+    """What tools/local-compute.ps1 logs for a run of tests/test_runner.gd."""
+    lines = ["Godot Engine v4.8.stable.official"]
+    for index, area in enumerate(areas):
+        lines += [f"[{index + 1}/{len(areas)}] {area}", f"Area: {area}", "  ok something"]
+        lines += ["[stderr]   FAIL failed on purpose"] if area in failed else []
+    lines += [f"FAILED AREAS: {','.join(failed)}", "", f"{len(failed)} FAILED"] if failed else ["", "ALL PASSED"]
+    return "\n".join([*lines, f"=== [2026-12-25T07:10:46] EXIT {1 if failed else 0} ===", ""])
+
+
+class PassStoreTests(unittest.TestCase):
+    KEYS = {"smoke": "s1", "gear": "g1", "poi": "p1"}
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.store = Path(temp.name) / "passes.sqlite"
+
+    def record(self, *logs, now=None):
+        record(self.store, self.KEYS, now or self.KEYS, logs)
+        return stored_passes(self.store)
+
+    def test_passed_areas_are_stored_with_their_key(self):
+        self.assertEqual(self.record(run_log(["smoke", "gear"]), run_log(["smoke", "poi"])), self.KEYS)
+
+    def test_run_with_failed_area_selftest_stores_no_area(self):
+        # The end of the log of `area=gear selftest=failed_area`: a check fails in every area.
+        self.assertEqual(self.record(run_log(["smoke", "gear"], failed=["smoke", "gear"])), {})
+
+    def test_area_that_failed_is_stored_only_after_it_passed_again(self):
+        shards = [run_log(["smoke", "gear"], failed=["smoke"]), run_log(["smoke", "poi"])]
+        self.assertEqual(self.record(*shards), {"gear": "g1", "poi": "p1"})
+        self.assertEqual(self.record(run_log(["smoke"])), self.KEYS)
+
+    def test_failure_forgets_a_pass_on_the_same_files_only(self):
+        self.record(run_log(["smoke", "gear"]))
+        failed = run_log(["smoke", "gear"], failed=["gear"])
+        other_files = {**self.KEYS, "gear": "g2"}
+        record(self.store, other_files, other_files, [failed])
+        self.assertEqual(stored_passes(self.store), {"smoke": "s1", "gear": "g1"})
+        self.assertEqual(self.record(failed), {"smoke": "s1"})
+
+    def test_run_that_did_not_finish_cleanly_proves_nothing(self):
+        passed = run_log(["smoke", "gear"])
+        failed = run_log(["smoke", "gear"], failed=["gear"])
+        for name, log in {
+                "stopped from outside": passed.split("ALL PASSED")[0],
+                "time limit": passed.replace("EXIT 0 ===", "TIMEOUT: stopped ==="),
+                "crash on quit": passed.replace("EXIT 0", "EXIT -1073741819"),
+                "crash after a failed check": failed.replace("EXIT 1", "EXIT -1073741819"),
+                "no result": passed.replace("ALL PASSED", ""),
+                "script error": passed.replace("  ok something", "[stderr] SCRIPT ERROR: Invalid call", 1),
+                "failure outside an area": failed.replace("FAILED AREAS: gear", "")}.items():
+            with self.subTest(name):
+                self.assertEqual(results(log), ({"smoke", "gear"}, set()))
+
+    def test_area_whose_files_changed_during_the_run_is_not_stored(self):
+        self.assertEqual(self.record(run_log(["smoke", "gear"]), now={**self.KEYS, "gear": "g2"}), {"smoke": "s1"})
+
+    def test_run_of_single_tests_proves_no_area(self):
+        self.assertEqual(self.record("Area: gear\n  ok something\n\nALL PASSED\n=== [t] EXIT 0 ===\n"), {})
+
+    def test_unknown_area_is_run_so_that_the_runner_reports_it(self):
+        self.assertEqual(plan(self.KEYS, self.KEYS, {"gaer"}), ({"gaer", "smoke"}, set()))
 
 
 if __name__ == "__main__":
