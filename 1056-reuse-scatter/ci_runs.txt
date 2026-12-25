@@ -1,0 +1,20 @@
+run 51736428445 workflow_dispatch 177a4b33 completed success
+  core-1: 176.4 s, 29 boots, median gap 2.14 s
+  core-2: 230.2 s, 41 boots, median gap 2.87 s
+  features-1: 434.1 s, 51 boots, median gap 3.87 s
+  features-2: 393.7 s, 50 boots, median gap 3.79 s
+  features-3: 322.3 s, 54 boots, median gap 2.82 s
+  features-4: 242.3 s, 50 boots, median gap 2.26 s
+  features-5: 403.4 s, 44 boots, median gap 4.13 s
+  sum 2202.4 s, 319 boots, median gap 3.73 s, gaps under 1.5 s: 7, world_reuse 24.104344 s
+  wall 8.2 min from first job start to last job end, runner 47.7 min, all jobs; not finished: []
+run 51735926784 push 177a4b33 completed success
+  core-1: 308.3 s, 29 boots, median gap 3.73 s
+  core-2: 171.7 s, 41 boots, median gap 2.25 s
+  features-1: 295.7 s, 51 boots, median gap 2.34 s
+  features-2: 257.5 s, 50 boots, median gap 2.14 s
+  features-3: 367.7 s, 54 boots, median gap 3.76 s
+  features-4: 287.5 s, 50 boots, median gap 2.77 s
+  features-5: 346.1 s, 44 boots, median gap 3.45 s
+  sum 2034.5 s, 319 boots, median gap 3.37 s, gaps under 1.5 s: 2, world_reuse 18.000231 s
+  wall 8.9 min from first job start to last job end, runner 46.3 min, all jobs; not finished: []
