@@ -163,7 +163,7 @@ func _set_hour(day: int, hour: float) -> void:
 
 ## Loading a save while seated frees the old Player without stand(); the new run must start at normal speed.
 func _test_reload_while_seated() -> void:
-	var old_run := await _fresh_run()
+	var old_run := await _fresh_run(["world", "players", "goals", "camera"])
 	var old_world: World = old_run.world
 	var old_player := old_run.camera.player as Player
 	_set_hour(1, 18.0)
@@ -173,7 +173,7 @@ func _test_reload_while_seated() -> void:
 	var seated_speed := GameClock.speed()
 	old_run.queue_free()
 	await get_tree().process_frame
-	var new_run := await _fresh_run()
+	var new_run := await _fresh_run(["world", "players", "goals"])
 	GameClock.set_speed_index(1)
 	check(is_equal_approx(seated_speed, Player.SIT_TIME_SCALE) and is_equal_approx(GameClock.speed(), 1.0),
 		"a new run after loading while seated starts at normal speed (seated=%.1f new=%.1f)" % [seated_speed, GameClock.speed()])
@@ -489,7 +489,7 @@ func _check_live_mesh_vs_bench(model: Node3D, skel: Skeleton3D, bench_origin: Ve
 
 
 func _test_stopgap_views_seat_sync() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "views", "players", "goals", "camera"])
 	var world: World = main.world
 	var p := main.camera.player as Player
 	var views: StopgapViews = main.views

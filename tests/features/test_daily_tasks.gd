@@ -84,7 +84,7 @@ func _pod_total(world: World) -> int:
 
 
 func _check_daily_claims() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	world.daily.update()
 	var board := world.find_building(DailyTasks.BOARD_ID)
@@ -129,7 +129,7 @@ func _claim_on_day(world: World, day: int) -> String:
 
 
 func _check_daily_streak() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	_claim_on_day(world, 1)
 	_claim_on_day(world, 2)

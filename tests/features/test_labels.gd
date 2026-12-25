@@ -38,7 +38,7 @@ func _named_places(world: World) -> Array[Building]:
 
 
 func _test_saved_and_loaded() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var cells: Array = _named_places(world).map(func(b: Building) -> Vector2i: return b.cell)
 	var blank := world.place_building("sign_post", _spot_near(world, "sign_post", world.find_building("crash_pod").cell))

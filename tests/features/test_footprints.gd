@@ -18,7 +18,7 @@ func _test_footprints() -> void:
 	var tag := "footprints: "
 	var was_on := GameSettings.footprints
 	GameSettings.footprints = true
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "views", "map_views", "players", "goals"])
 	var view: FootprintView = main.footprints
 	view.set_process(false)  # the test steps it by hand
 	var origin: Vector2 = main.world.center_of(main.world.gen.spawn_cell)

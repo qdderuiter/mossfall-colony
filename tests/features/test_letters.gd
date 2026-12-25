@@ -57,7 +57,7 @@ func _set_day(day: int, hour := 8.0) -> void:
 
 
 func _check_delivery_and_save() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	_set_day(1)
 	world.letters.update()
@@ -93,7 +93,7 @@ func _check_delivery_and_save() -> void:
 
 
 func _check_gift_once() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	_set_day(1)
 	world.letters.update()
