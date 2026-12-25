@@ -25,6 +25,7 @@ const VERSION_FONT := 14  # same small size as the main menu version
 const VERSION_MARGIN := 40.0
 const REPLAY_SECONDS := 6.0  # long enough to read a full tip
 const LEAVE_TUTORIAL_TEXT := "LEAVE TUTORIAL"
+const CHARTER_BUTTON := "CHOOSE"
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
 	"PHOTO MODE": "Frame and save a picture", "SETTINGS": "Video, audio and controls", "WORK": "Give your settlers jobs",
@@ -356,12 +357,45 @@ func _build_card() -> void:
 		supply += b.power_output()
 		demand += b.power_use()
 	box.add_child(_stat_row("Power", "%d / %d" % [roundi(supply), roundi(demand)], MenuTheme.BADGE_COLORS[1]))
+	_add_charter(box, world)
 	var rules := MenuTheme.label(_rules_line(GameSession.rules), RULES_FONT, MenuTheme.TEAL, 1)
 	rules.name = "CardRules"
 	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(rules)
 	_add_button("WORK", _open_work, box)
 	_card.add_child(box)
+
+
+## The colony's charter (#936): what it is, or while the choice is put off the button that asks again.
+func _add_charter(box: VBoxContainer, world: World) -> void:
+	var charter := world.charter
+	if charter.id == "" and not charter.has_home():
+		return
+	var chosen: Dictionary = Charter.CHOICES.get(charter.id, {})
+	var row := _stat_row("Charter", str(chosen.get("name", "Not chosen")), MenuTheme.BADGE_COLORS[2])
+	row.name = "CardCharter"
+	box.add_child(row)
+	if not chosen.is_empty():
+		var bonus := MenuTheme.label(str(chosen.bonus), RULES_FONT, MenuTheme.TEAL, 1)
+		bonus.name = "CardCharterBonus"
+		bonus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(bonus)
+	elif charter.can_choose():  # a small button in the row, so the card stays on screen at 1280x720
+		var choose := Button.new()
+		choose.text = CHARTER_BUTTON
+		choose.tooltip_text = "Choose your colony's charter"
+		choose.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		choose.custom_minimum_size = Vector2(72, 32)
+		choose.add_theme_font_size_override("font_size", 12)
+		choose.pressed.connect(func() -> void:
+			Sfx.trigger("ui_click")
+			_open_charter())
+		row.add_child(choose)
+
+
+func _open_charter() -> void:
+	close()
+	CharterDialog.of(main.hud).ask()
 
 
 ## The preset's name with the values picked, since the sliders can move off the preset (#380).
