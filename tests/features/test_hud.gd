@@ -939,7 +939,7 @@ func _test_hud_names(main: Node) -> void:
 	check(tv.zone_overlay == 1.0, "overlay fades in within 0.25 s")
 	tv._unhandled_input(zkey)
 	check(tv.zone_overlay_target == 0.0, "Z turns the zone overlay off")
-	_test_help_screen(hud)
+	await _test_help_screen(hud)
 	_test_walk_up_hints(main)
 	await _test_status_block(main)
 	print("Status lamps")
@@ -969,12 +969,65 @@ func _test_help_screen(hud: Node) -> void:
 	var shown := help.visible
 	hud._unhandled_input(key)
 	var text: String = hud.help_text()
-	var listed := ["BASICS", "LOOK", "SHORTCUTS", "W A S D  Move", "Space  Mine, collect, use", "Ctrl 1-3  Speed", "H  close"].all(
+	var listed := ["W A S D  Move", "Space  Mine, collect, use", "Ctrl 1-3  Speed"].all(
 		func(line: String) -> bool: return line in text)
 	var left_to_buildings := ["load", "recipe or", "Smelter", "crate icon"].all(
 		func(word: String) -> bool: return not word in text)
 	check(hidden_first and shown and not help.visible and listed and left_to_buildings,
-		"H shows and hides the Basics, Look and Shortcuts groups with the bound keys, and no per-building lines")
+		"H shows and hides the help screen with the bound keys, and no per-building lines")
+
+	help.visible = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var labels := help.find_children("*", "Label", true, false)
+	var titles := labels.filter(func(l: Label) -> bool: return l.get_index() == 0 and l.get_parent().get_child_count() == 2 and l.get_parent().get_child(1) is HBoxContainer)
+	var above := titles.all(func(l: Label) -> bool:
+		var caps: Control = l.get_parent().get_child(1)
+		return caps.get_child_count() > 0 and l.get_global_rect().end.y <= caps.global_position.y)
+	check(titles.size() == 20 and above, "#1131: all 20 entries have their title above their key caps (%d)" % titles.size())
+
+	var columns: Array = HelpPanel.COLUMNS.map(func(column: Array) -> Array:
+		var names: Array = []
+		for group: Array in column:
+			names.append(group[0])
+			for row: Array in group[1]:
+				names.append(" + ".join(PackedStringArray(row.map(func(entry: Array) -> String: return entry[1]))))
+		return names)
+	check(columns == [
+		["BASICS", "Move", "Walk slowly", "Mine, collect, use", "Build", "Back / menu"],
+		["LOOK", "Turn camera", "Zoom", "INFO", "Goal + Recipes", "Stats + Names", "Map + Zones"],
+		["SHORTCUTS", "Copy an area", "Copy one building", "Paste + Undo", "Scanner + Pause", "Speed"]],
+		"#1131: the columns and their order match the mockup")
+
+	check(labels.all(func(l: Label) -> bool: return not "Walk up" in l.text), "#1131: the building hint is gone")
+
+	var footer: Label = labels[-1]
+	var page: Control = footer.get_parent()
+	check(footer.text == InputSetup.with_keys("close  {toggle_help}") and footer.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT
+		and footer.get_index() == page.get_child_count() - 1 and is_equal_approx(footer.size.x, page.size.x),
+		"#1131: close with the bound help key is at the bottom right")
+
+	var first: Label = titles[0]
+	var entry: Control = first.get_parent()
+	var list: Control = entry.get_parent()
+	var gaps := [entry.get_theme_constant("separation"), list.get_theme_constant("separation"),
+		page.get_child(0).get_theme_constant("separation"),
+		(page.get_parent() as Control).get_theme_stylebox("panel").get_content_margin(SIDE_LEFT)]
+	check(gaps == [UiSpace.S, UiSpace.L, UiSpace.L + UiSpace.M, float(UiSpace.L)],
+		"#1131: spacing is S under a title, L between rows, L + M between groups and L inside the panel (%s)" % [gaps])
+
+	var window := get_window()
+	var scale_before := window.content_scale_factor
+	window.content_scale_factor = GameSettings.UI_SCALE_MAX
+	await get_tree().process_frame
+	await get_tree().process_frame
+	# The headless window is square, so the room is that of a 16:9 window: the project's canvas divided by the scale.
+	var room := Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width")),
+		float(ProjectSettings.get_setting("display/window/size/viewport_height"))) / GameSettings.UI_SCALE_MAX
+	var panel: Vector2 = (help.get_child(help.get_child_count() - 1) as Control).size
+	check(panel.x <= room.x and panel.y <= room.y, "#1131: the panel fits on screen at the largest UI scale (%s in %s)" % [panel, room])
+	window.content_scale_factor = scale_before
+	help.visible = false
 
 
 ## #840: remove and fishing are explained where they apply.
