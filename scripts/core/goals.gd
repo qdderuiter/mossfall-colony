@@ -9,9 +9,13 @@ class_name Goals
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
 ## {kind: mood, above} (the residents' average mood is higher than this), {kind: grid, id} (one stands on the crash pod's power network).
+## An event check with a "reset" name starts its counter over whenever that event happens.
 ## `count` is how many are needed (default 1). Chapters 7 and 8 open after the signal is sent and end the log.
 
 const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
+
+const STORED_PLATE := "drone_stored_plate"  # a drone put a fresh iron plate into storage
+const HAND_WORK := "hand_work"  # a player loaded or emptied a drill or machine
 
 const GOALS: Array[Dictionary] = [
 	{"id": "mine_regolith", "chapter": 1, "title": "Mine 15 rock", "count": 15,
@@ -36,9 +40,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "build_hub", "chapter": 2, "title": "Build a drone hub",
 		"hint": "Press {build}, Base, Drone hub. Its drones haul between buildings in range.",
 		"check": {"kind": "build", "id": "drone_hub"}},
-	{"id": "auto_plates", "chapter": 2, "title": "Have drones carry 20 items", "count": 20,
-		"hint": "Put the drill, a smelter and a crate near the hub. Only fresh output from drills and machines counts, not stock moved around.",
-		"check": {"kind": "event", "name": "drone_delivery"}, "reward": {"iron_plate": 6}},
+	{"id": "hands_off", "chapter": 2, "title": "Let drones store 10 iron plates while nobody touches a machine", "count": 10,
+		"hint": "Put a drill, a smelter and a crate near the hub. Loading or emptying a drill or machine by hand sets the count back to 0.",
+		"check": {"kind": "event", "name": STORED_PLATE, "reset": HAND_WORK}, "reward": {"iron_plate": 6}},
 	{"id": "build_crate", "chapter": 2, "title": "Build a crate or silo to store things",
 		"hint": "Press {build}, Base, Storage crate or Silo.",
 		"check": {"kind": "build_any", "ids": ["crate", "silo"]}},

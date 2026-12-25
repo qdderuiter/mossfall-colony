@@ -18,6 +18,7 @@ func run() -> bool:
 	await _test_goals_checked_when_reached()
 	await _test_chapters_stay_finished()
 	await _test_waiting_goals_are_optional()
+	await _test_hands_off()
 	return true
 
 
@@ -141,6 +142,134 @@ func _test_cable_goal() -> void:
 	await get_tree().process_frame
 
 
+## #930: drones store plates while nobody works a drill or machine by hand. One check per acceptance bullet.
+func _test_hands_off() -> void:
+	print("Hands off")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var tracker: GoalTracker = main.goals
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var near := world.gen.spawn_cell
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", near + Vector2i(4, 2))) as DroneHub
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", near + Vector2i(-4, 3))) as Machine
+	var crate := world.place_building("crate", _spot_near(world, "crate", near + Vector2i(-4, -3)))
+	var iron := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "":
+			iron = c
+			break
+	var drill := world.place_building("drill", iron) as Drill
+	var goal := Goals.row("hands_off")
+
+	_drone_brings(hub, smelter, crate, "iron_plate", 3)
+	var stored := tracker.progress_of(goal)
+	_drone_brings(hub, drill, smelter, "iron_ore", 4)  # another item
+	_drone_brings(hub, drill, crate, "iron_ore", 4)  # another item, into storage
+	_drone_brings(hub, smelter, hub, "iron_plate", 2)  # the hub's own hold is no crate, silo or pod
+	_drone_brings(hub, crate, crate, "iron_plate", 2)  # moved stock
+	var others := tracker.progress_of(goal)
+	var daily: Array[Dictionary] = [{"day": 1, "id": "drone_runs", "count": 30, "progress": 0, "claimed": false}]
+	world.daily.tasks = daily
+	var medal: Dictionary = Medals.MEDALS.filter(func(m: Dictionary) -> bool: return m.check.get("name") == "drone_delivery")[0]
+	var medal_before := int(tracker.medal_progress.get(medal.id, 0))
+	_drone_brings(hub, drill, smelter, "iron_ore", 4)
+	_drone_brings(hub, smelter, crate, "iron_plate", 3)
+	var medal_gain := int(tracker.medal_progress.get(medal.id, 0)) - medal_before
+	check(goal.title == "Let drones store 10 iron plates while nobody touches a machine" and goal.chapter == 2 and goal.count == 10
+		and Goals.row("auto_plates").is_empty() and stored == 3 and others == 3 and tracker.progress_of(goal) == 6,
+		"'hands_off' replaces 'auto_plates' and counts only iron plates drones bring to storage (%d, %d, %d)" % [stored, others, tracker.progress_of(goal)])
+	check(medal_gain == 7 and int(world.daily.tasks[0].progress) == 7,
+		"the medal and the daily task still count every drone delivery (%d, %d)" % [medal_gain, int(world.daily.tasks[0].progress)])
+
+	var extractor := world.place_building("vein_extractor", _spot_near(world, "crate", near + Vector2i(0, 8))) as VeinExtractor
+	extractor.ore = "iron"  # placed outside a vein
+	var pump := world.place_building("shore_pump", _spot_near(world, "crate", near + Vector2i(5, 8))) as ShorePump
+	var friend := _join_friend(main)
+	var requests := Requests.new()  # the host's end of what a friend on another machine asks for
+	var paths := {
+		"take from a drill": func() -> void:
+			drill.storage.add(drill.item_id())
+			p.press_on(drill, "use"),
+		"take from a vein extractor": func() -> void:
+			extractor.storage.add(extractor.item_id())
+			p.press_on(extractor, "use"),
+		"take from a shore pump": func() -> void:
+			pump.storage.add("water")
+			p.press_on(pump, "use"),
+		"load key": func() -> void:
+			p.inventory.add("iron_ore", 3)
+			p.press_on(smelter, "load"),
+		"load the whole queue": func() -> void:
+			smelter.queue_recipe("iron_plate", 4)
+			p.inventory.add("iron_ore", 8)
+			p.press_on(smelter, "load"),
+		"take a machine's output": func() -> void:
+			smelter.storage.add("iron_plate")
+			p.press_on(smelter, "use"),
+		"a new recipe hands the inputs back": func() -> void:
+			smelter.inputs = {"iron_ore": 3}
+			MachineScreen.pick_recipe(p, smelter, "glass"),
+		"a cleared queue hands inputs back": func() -> void:
+			smelter.queue_recipe("iron_plate", 1)
+			smelter.inputs = {"salt": 2}
+			smelter.recipe = "iron_plate"
+			MachineScreen.clear_queue(p, smelter),
+		"slot a crystal": func() -> void:
+			p.inventory.add(Items.CRYSTAL_AMBER)
+			MachineScreen.toggle_crystal(p, smelter),
+		"remove a crystal": func() -> void:
+			MachineScreen.toggle_crystal(p, smelter),
+		"a friend's load request": func() -> void:
+			friend.inventory.add("iron_ore", 3)
+			friend.global_position = world.center_of(smelter.cell + Vector2i(-1, 0))
+			requests._perform(friend, Requests.Act.PRESS, [smelter.cell, PlayerInput.to_bits(["load"]), false]),
+		"a friend's take request": func() -> void:
+			drill.storage.add(drill.item_id())
+			friend.global_position = world.center_of(drill.cell + Vector2i(-1, 0))
+			requests._perform(friend, Requests.Act.PRESS, [drill.cell, PlayerInput.to_bits(["use"]), false]),
+	}
+	var missed: Array[String] = []
+	for path: String in paths:
+		p.inventory.slots.fill(null)
+		smelter.cancel_queue()
+		smelter.inputs = {}
+		smelter.recipe = "iron_plate"
+		tracker.progress["hands_off"] = 5
+		GameClock.set_speed_index(1)  # the host drops a friend's presses while the world is paused
+		(paths[path] as Callable).call()
+		GameClock.set_speed_index(0)
+		if tracker.progress_of(goal) != 0:
+			missed.append(path)
+
+	tracker.progress["hands_off"] = 5
+	p.inventory.slots.fill(null)
+	smelter.inputs = {}
+	drill.storage.slots.fill(null)
+	p.press_on(drill, "use")  # nothing to take
+	p.press_on(smelter, "load")  # nothing to load
+	smelter.queue_recipe("iron_plate", 1)  # queueing moves nothing
+	p.inventory.add("iron_ore", 4)
+	p.press_on(crate, "load")  # storage is no machine
+	smelter.inputs = {"iron_ore": 2}
+	p.demolish_at(smelter.cell)  # removing gives the contents back, it is no hand load or empty
+	var kept := tracker.progress_of(goal)
+	check(missed.is_empty() and kept == 5 and world.building_at(smelter.cell) == null and (goal.hint as String).contains("by hand sets the count back to 0"),
+		"loading or emptying a drill or machine by hand, by any player, resets the count, and the hint says so (missed: %s, kept %d)" % [missed, kept])
+	requests.free()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## A drone of `hub` puts down `count` of `item`, picked up at `source`, in `dest`.
+func _drone_brings(hub: DroneHub, source: Building, dest: Building, item: String, count: int) -> void:
+	var drone: Drone = hub.drones[0]
+	drone.cargo_id = item
+	drone.cargo = count
+	drone.dest = dest
+	drone._delivery = {"source": source, "dest": dest, "item": item, "count": count}
+	drone._deliver(1000.0)
+
+
 ## The test runner starts worlds on the old shared grid, where nothing needs a cable.
 func _need_cables(world: World) -> void:
 	world.power.legacy_shared_grid = false
@@ -255,8 +384,8 @@ func _test_goals() -> void:
 	tv._unhandled_input(zkey)
 	check(int(tracker.progress.get("zones", 0)) == 1, "opening the zone view counts for the zone goal")
 	tv._unhandled_input(zkey)
-	world.goal_event.emit("drone_delivery", 12)
-	check(tracker.progress_of(Goals.row("auto_plates")) == 12, "drone deliveries count towards goal 8")
+	world.goal_event.emit(Goals.STORED_PLATE, 7)
+	check(tracker.progress_of(Goals.row("hands_off")) == 7, "plates stored by drones count towards goal 8")
 
 	# Night power: dusk to dawn with the grid above half.
 	var dusk := (20.0 / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
@@ -288,7 +417,7 @@ func _test_goals() -> void:
 	copy.world = world
 	copy.from_save(saved.goals)
 	check(copy.done.size() == tracker.done.size() and copy.current_chapter() == tracker.current_chapter(), "restore keeps the finished goals")
-	check(copy.progress_of(Goals.row("auto_plates")) == 12 and copy.day_done("mine_regolith") == 1, "restore keeps counters and days")
+	check(copy.progress_of(Goals.row("hands_off")) == 7 and copy.day_done("mine_regolith") == 1, "restore keeps counters and days")
 	var quiet_toasts: int = hud.goal_overlay.toasts.size()
 	var loud: Array[String] = []
 	copy.goal_done.connect(func(g: Dictionary, _r: Dictionary) -> void: loud.append(g.id))

@@ -274,7 +274,14 @@ func collect_output(player: Player, item: String, empty_message: String, label :
 	var moved := storage.transfer_to(player.inventory, item, have)
 	if moved == 0:
 		return "Inventory full, store something in a crate first"
+	note_hand_work()
 	return "Took %d %s" % [moved, label if label else Items.item_name(item)]
+
+
+## A player has just put something into this drill or machine, or taken something out, by hand.
+func note_hand_work() -> void:
+	if world != null:
+		world.goal_event.emit(Goals.HAND_WORK, 1)
 
 
 ## Called when a player presses use on this building: take, never load. Returns a short message.
