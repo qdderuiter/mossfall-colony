@@ -32,6 +32,7 @@ func run() -> bool:
 	_test_off()
 	await _test_boots()
 	await _test_boot_steps()
+	await _test_build_only()
 	return true
 
 
@@ -277,3 +278,40 @@ func _test_boot_steps() -> void:
 	check((STEPS_IN_BUILD + STEPS_IN_READY).all(func(what: String) -> bool: return names.count(what) == 1),
 		"with it on a repeat boot of seed 42 prints one line per step of the main scene and the world %s" % [names])
 	check(seconds >= 0.9 * whole and seconds < whole + 0.01, "the steps add up to %.3f s of the %.3f s until the world seed line" % [seconds, whole])
+
+
+## A boot builds the steps it is asked for (#1057).
+func _test_build_only() -> void:
+	const ORDER: Array[String] = ["WorldLight", "AutoQuality", "StopgapViews", "RoadView", "TruckView",
+		"TradeShipView", "CableView", "MeadowScatter", "ShoreScatter", "FootprintView", "ForageView", "FindsView", "PoiView",
+		"VentView", "SkyDropsView", "ForestryView", "FaunaView", "MilestoneDecor", "Juice", "VeinSparkle", "Player", "Stats",
+		"GoalTracker", "NightSleep", "CameraRig", "StatusLamps", "SettlerBubbles", "WeatherFx", "BeaconFade", "Ambience",
+		"Music", "PauseMenu", "Coop", "SleepFade", "DawnCard", "CreativePanel", "PhotoMode"]
+	var small := await _fresh_run(["world", "players"])
+	var world: World = small.world
+	var crate := world.place_building("crate", _free_cell_near(world, world.gen.spawn_cell, []))
+	var left_out: Array = [small.views, small.meadow, small.shore_scatter, small.camera, small.pause_menu]
+	check(world.find_building("crash_pod") != null and small.get_node_or_null("Logic/Objects/Player1") is Player and crate != null
+		and left_out.all(func(part: Node) -> bool: return part == null),
+		"a boot that names the world and the players has the pod, player 1 and room for a crate, and no views, cover, camera or pause menu")
+	small.free()
+
+	var filmed := await _fresh_run(["camera"])
+	check(filmed.camera != null and filmed.camera.player == filmed.get_node_or_null("Logic/Objects/Player1") and filmed.camera.player != null,
+		"a boot that names only the camera also has the player it follows")
+	filmed.free()
+
+	var built: Array[String] = []
+	var note := func(node: Node) -> void:
+		var script: Script = node.get_script()
+		if script != null and script.get_global_name() != "" and not node is Building:  # not the nodes of the scene file
+			built.append(script.get_global_name())
+	var whole: Node = load("res://scenes/main.tscn").instantiate()
+	whole.world_seed = 42
+	whole.child_entered_tree.connect(note)
+	whole.get_node("Logic/Objects").child_entered_tree.connect(note)
+	add_child(whole)
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+	check(built == ORDER, "a boot with no names builds every step, in this order: %s" % [built])
+	whole.free()
