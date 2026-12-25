@@ -3,7 +3,7 @@
 import unittest
 
 import boot_needs
-from boot_needs import EVERYTHING, HUD, all_boots, boots_in, diff_since, moved_functions, read_run, report, step_times
+from boot_needs import EVERYTHING, HUD, adds_this_script, all_boots, boots_in, diff_since, moved_functions, read_run, report, step_times
 
 # A test file as tests/core/ holds them. Tabs indent it, as in every GDScript file.
 FIXTURE = '''extends "res://tests/test_base.gd"
@@ -143,6 +143,8 @@ class BootNeedsTests(unittest.TestCase):
         diff = diff_since("origin/main")
         if diff is None:
             self.skipTest("git has no origin/main here to compare with")
+        if not adds_this_script("origin/main"):
+            self.skipTest("this checkout is not the change that moved the tests")
         moved = moved_functions(diff)
         print("\n%d moved test functions, %d changed lines beside their boot calls, %d changed assertion lines"
               % (len(moved), sum(m["other"] for m in moved.values()), sum(m["assertions"] for m in moved.values())))

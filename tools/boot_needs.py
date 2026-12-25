@@ -278,15 +278,23 @@ def moved_functions(diff: str) -> dict[str, dict[str, int]]:
     return out
 
 
+def _git(root: Path, *args: str) -> str | None:
+    done = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8")
+    return done.stdout if done.returncode == 0 else None
+
+
 def diff_since(base: str, root: Path = ROOT) -> str | None:
     """The changes to the test files since the commit this checkout left `base` at; None when git cannot tell."""
-    def git(*args: str) -> subprocess.CompletedProcess:
-        return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8")
-    fork = git("merge-base", "HEAD", base)
-    if fork.returncode != 0:
-        return None
-    diff = git("diff", "-U0", "--function-context", fork.stdout.strip(), "--", "tests")
-    return diff.stdout if diff.returncode == 0 else None
+    fork = _git(root, "merge-base", "HEAD", base)
+    return None if fork is None else _git(root, "diff", "-U0", "--function-context", fork.strip(), "--", "tests")
+
+
+def adds_this_script(base: str, root: Path = ROOT) -> bool:
+    """Whether this checkout is the change that added this script since `base`. Only that change moved tests to a
+    smaller boot without touching anything else; a later one may add a booting test or change an assertion."""
+    fork = _git(root, "merge-base", "HEAD", base)
+    added = None if fork is None else _git(root, "diff", "--name-only", "--diff-filter=A", fork.strip(), "--", "tools")
+    return added is not None and "tools/boot_needs.py" in added.split()
 
 
 def main(argv: list[str]) -> int:
