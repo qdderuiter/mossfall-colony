@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       tier:
-        description: "Test tier to run (core, features, art, all)"
+        description: "Test tier to run (core, features, art, sweeps, all)"
         required: false
         default: "all"
         type: choice
-        options: [all, core, features, art]
+        options: [all, core, features, art, sweeps]
 
 concurrency:
   group: godot-tests-${{ github.event.pull_request.number || github.ref }}
@@ -50,15 +50,18 @@ jobs:
           REPO: ${{ github.repository }}
           # Core and features are the slow tiers, so they run as shards balanced by test_runner.gd.
           CORE: '{"name":"core-1","args":"tier=core shard=1/2"},{"name":"core-2","args":"tier=core shard=2/2"}'
-          FEATURES: '{"name":"features-1","args":"tier=features shard=1/6"},{"name":"features-2","args":"tier=features shard=2/6"},{"name":"features-3","args":"tier=features shard=3/6"},{"name":"features-4","args":"tier=features shard=4/6"},{"name":"features-5","args":"tier=features shard=5/6"},{"name":"features-6","args":"tier=features shard=6/6"}'
+          FEATURES: '{"name":"features-1","args":"tier=features shard=1/5"},{"name":"features-2","args":"tier=features shard=2/5"},{"name":"features-3","args":"tier=features shard=3/5"},{"name":"features-4","args":"tier=features shard=4/5"},{"name":"features-5","args":"tier=features shard=5/5"}'
           ART: '{"name":"art","args":"tier=art"}'
+          # Not "sweeps", because the job `required` reports as "tests (sweeps)".
+          SWEEPS: '{"name":"sweeps-1","args":"tier=sweeps"}'
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             case "$TIER_INPUT" in
               core) jobs="$CORE" ;;
               features) jobs="$FEATURES" ;;
               art) jobs="$ART" ;;
-              *) jobs="$CORE,$FEATURES,$ART" ;;
+              sweeps) jobs="$SWEEPS" ;;
+              *) jobs="$CORE,$FEATURES,$ART,$SWEEPS" ;;
             esac
           elif [ "$EVENT_NAME" = "pull_request" ]; then
             # Note: GitHub's pulls/{n}/files endpoint caps at 3000 files.
@@ -67,7 +70,7 @@ jobs:
               exit 1
             }
             if printf '%s\n' "$files" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
-              jobs="$CORE,$FEATURES,$ART"
+              jobs="$CORE,$FEATURES,$ART,$SWEEPS"
             else
               areas=$(printf '%s\n' "$files" | python3 tools/affected_areas.py)
               # A release PR only bumps the version and notes; the code under it was tested when it merged.
@@ -76,7 +79,7 @@ jobs:
               fi
               echo "Test areas for this PR: $areas"
               case "$areas" in
-                all) jobs="$CORE,$FEATURES" ;;
+                all) jobs="$CORE,$FEATURES,$SWEEPS" ;;
                 none)
                   # One job without Godot, so the required checks still report.
                   jobs='{"name":"no game changes","args":""}'
@@ -87,7 +90,7 @@ jobs:
             fi
           else
             # push trigger is restricted to branches: [main], so run all tiers.
-            jobs="$CORE,$FEATURES,$ART"
+            jobs="$CORE,$FEATURES,$ART,$SWEEPS"
           fi
           echo "tiers=[$jobs]" >> "$GITHUB_OUTPUT"
 
@@ -145,7 +148,7 @@ jobs:
           retention-days: 7
 
   # Protect main requires checks called "tests (core)" and "tests (features)"; these report the shards under those
-  # names. Both fail when any test job fails.
+  # names, and the seed sweeps the same way. All fail when any test job fails.
   required:
     # A manual run of another tier gets another name: it must not report on this one, and GitHub counts a skipped
     # check as passed.
@@ -156,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        required: [core, features]
+        required: [core, features, sweeps]
     steps:
       - name: Check the test jobs
         env:
@@ -185,7 +188,7 @@ jobs:
         run: |
           failed=$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]
             | select(.conclusion == "failure" or .conclusion == "cancelled")
-            | select(.name | IN("tests (core)", "tests (features)") | not)
+            | select(.name | IN("tests (core)", "tests (features)", "tests (sweeps)") | not)
             | "- [\(.name)](\(.html_url)): \(.conclusion)"')
           green=$(gh api "repos/$GH_REPO/actions/workflows/godot-tests.yml/runs?branch=$BRANCH&event=push&status=success&per_page=20" \
             --jq "[.workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER)][0].head_sha // empty")

@@ -12,7 +12,7 @@ param(
     [string]$Areas = '',
     [string]$Tests = '',
     [switch]$Affected,
-    [ValidateSet('all', 'core', 'features', 'art')][string]$Tier = 'all',  # suite: the tier to run
+    [ValidateSet('all', 'core', 'features', 'art', 'sweeps')][string]$Tier = 'all',  # suite: the tier to run
     [int]$Shards = 0,       # suite: how many parts; 0 = one per slot of the `suite` lane
     [string]$Name = 'shot',
     [string]$ShotArgs = ''  # space-separated key=value pairs for tests/screenshot.gd, in one quoted string

@@ -39,7 +39,8 @@ FILES_OUTSIDE_THE_GAME = [
 ]
 
 # Areas that test only shared scripts. smoke runs with every selection.
-AREAS_WITHOUT_AN_ENTRY = {"big_water", "camera", "game_rules", "milestones", "overdrive", "smoke"}
+AREAS_WITHOUT_AN_ENTRY = {"big_water", "big_water_sweep", "camera", "find_sweep", "game_rules", "milestones", "overdrive",
+                          "pod_room_sweep", "smoke", "start_area_sweep", "start_rock_sweep"}
 
 
 class AffectedAreasTests(unittest.TestCase):
@@ -70,6 +71,7 @@ class AffectedAreasTests(unittest.TestCase):
 
     def test_test_file_runs_its_area(self):
         self.assertEqual(pick(["tests/features/test_trade.gd"]), "trade")
+        self.assertEqual(pick(["tests/sweeps/test_vent_sweep.gd"]), "vent_sweep")
 
     def test_capture_tool_runs_the_areas_that_reach_it(self):
         sources = {file: file.read_text(encoding="utf-8") for file in ROOT.glob("tests/**/*.gd")
@@ -115,16 +117,16 @@ class AffectedAreasTests(unittest.TestCase):
         self.assertEqual(pick(["README.md", "scripts/world/poi_view.gd"]), "game_version,gamepad,poi")
 
     def test_runner_areas_are_the_test_files_in_the_tier_folders(self):
-        in_folders = {file.name.removeprefix("test_").removesuffix(".gd") for tier in ("core", "features", "art")
+        in_folders = {file.name.removeprefix("test_").removesuffix(".gd") for tier in ("core", "features", "art", "sweeps")
                       for file in (ROOT / "tests" / tier).iterdir() if re.fullmatch(r"test_\w+\.gd", file.name)}
         self.assertEqual(affected_areas.runner_areas(), in_folders)
         with tempfile.TemporaryDirectory() as folder:  # holds no test_runner.gd, so a read of it would fail
             for path in ("core/test_alpha.gd", "core/test_alpha.gd.uid", "core/helper.gd", "features/test_beta.gd",
-                         "art/test_gamma.gd", "test_base.gd"):
+                         "art/test_gamma.gd", "sweeps/test_delta.gd", "test_base.gd"):
                 file = Path(folder, "tests", path)
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.touch()
-            self.assertEqual(affected_areas.runner_areas(Path(folder)), {"alpha", "beta", "gamma"})
+            self.assertEqual(affected_areas.runner_areas(Path(folder)), {"alpha", "beta", "gamma", "delta"})
 
     def test_table_names_every_area_of_the_runner(self):
         table = [*AREAS_BY_PATH.values(), *affected_areas.AREAS_BY_FOLDER.values()]

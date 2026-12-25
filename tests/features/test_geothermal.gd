@@ -1,7 +1,6 @@
 extends "res://tests/test_base.gd"
 ## Geothermal vents, the tap and the hot spring (#242).
 
-const SEEDS := 20
 const TAP_POWER := 4.0
 const VENT_MESHES := 2  # the stone and the melt
 const WARM_THOUGHT := "warm_spring"
@@ -16,7 +15,6 @@ func run() -> bool:
 
 func _test_geothermal() -> void:
 	print("Geothermal vents and hot springs")
-	_check_placement_over_seeds()
 	var confirm_before := GameSettings.confirm_remove
 	var main := await _fresh_run()
 	var world: World = main.world
@@ -31,29 +29,6 @@ func _test_geothermal() -> void:
 	_check_map_and_journal(main, vent)
 	await _check_save(main)
 	GameSettings.confirm_remove = confirm_before
-
-
-func _check_placement_over_seeds() -> void:
-	var fewest := 999
-	var most := 0
-	var nearest := INF
-	var bad := 0
-	for map_size: int in GameRules.MAP_SIZES:
-		for seed_value in range(1, SEEDS + 1):
-			var gen := WorldGen.new().generate(seed_value, map_size)
-			var placed := Vents.place(gen)
-			fewest = mini(fewest, placed.size())
-			most = maxi(most, placed.size())
-			if placed != Vents.place(gen):
-				bad += 1
-			for anchor: Vector2i in placed:
-				for c in Vents.cells_of(anchor):
-					nearest = minf(nearest, c.distance_to(gen.spawn_cell))
-					if not gen.is_walkable(c):
-						bad += 1
-	check(fewest >= 3 and most <= 8 and nearest >= WorldGen.SPAWN_CLEAR and nearest >= Vents.MIN_POD_CELLS and bad == 0,
-		"3 to 8 vents per map and none within SPAWN_CLEAR over %d seeds and 3 map sizes (%d to %d vents, nearest cell %.1f)"
-		% [SEEDS, fewest, most, nearest])
 
 
 ## Every vent draws the model, sharing one mesh; the tap covers its vent and removing the tap brings it back.

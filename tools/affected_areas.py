@@ -221,7 +221,7 @@ AREAS_BY_PATH = {
     "scripts/world/truck_view.gd": "depots mover_stream script_errors",
     "scripts/world/vein_sparkle.gd": "menus mining_feel",
     "scripts/world/vent_view.gd": "geothermal models",
-    "scripts/world/vents.gd": "building geothermal power save scenery script_errors world_reuse",
+    "scripts/world/vents.gd": "building geothermal power save scenery script_errors vent_sweep world_reuse",
     "scripts/world/weather_fx.gd": "meteor net_session rain_fog settlers sky_drops spire world_events",
     "scripts/world/world_light.gd": "building grades graphics_presets sky weather",
     # The capture tool. These tests load it, some through PerfReport.
@@ -339,7 +339,7 @@ OUTSIDE_THE_GAME = re.compile(
     r"|tools/mossfall-tools/.+"
     r"|[^/]+\.cmd"
     r"|.+\.md")
-TEST_FILE = re.compile(r"tests/(?:core|features|art)/test_(\w+)\.gd$")
+TEST_FILE = re.compile(r"tests/(?:core|features|art|sweeps)/test_(\w+)\.gd$")
 EXTENDS = re.compile(r'^extends "res://(tests/[\w/]+\.gd)"', re.MULTILINE)
 
 
