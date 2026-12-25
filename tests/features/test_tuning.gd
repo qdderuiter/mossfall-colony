@@ -103,7 +103,7 @@ func _test_tuning_live() -> void:
 
 func _test_tuning_day_length() -> void:
 	print("Tuning: day length (#996)")
-	var main := await _fresh_run(["world"])
+	var main := await _fresh_run()
 	GameClock.elapsed = GameClock.DAY_LENGTH * 2.3
 	var day := GameClock.day_number()
 	var minutes := GameClock.minutes_of_day()
@@ -188,13 +188,13 @@ func _test_tuning_export() -> void:
 
 func _test_tuning_release() -> void:
 	print("Tuning: release build (#996)")
-	var main := await _fresh_run(["world"])
+	var bare := Node.new()
 	FileAccess.open(FILE, FileAccess.WRITE).store_string('{"walk_speed": 500}')
 	Tuning.load_at_start(true, false)
-	var panel := TuningPanel.attach(main, false)
-	check(panel == null and main.get_node_or_null("TuningPanel") == null and is_equal_approx(Player.SPEED, 240.0),
+	var panel := TuningPanel.attach(bare, false)
+	check(panel == null and bare.get_child_count() == 0 and is_equal_approx(Player.SPEED, 240.0),
 		"a release build has no panel and ignores tuning.json")
-	await _done(main)
+	bare.free()
 
 
 func _test_tuning_coop() -> void:
