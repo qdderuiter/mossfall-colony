@@ -13,6 +13,7 @@ var _crate: StorageScreen.CRATE
 func run() -> bool:
 	print("Storage panel")
 	_main = await _fresh_run()
+	ControlHints.pad_in_use = false  # an earlier area's pad presses would turn the key caps into button names
 	_world = _main.world
 	_player = _main.get_node("Logic/Objects/Player1")
 	_panel = _player.building_panel
