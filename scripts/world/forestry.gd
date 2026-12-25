@@ -8,6 +8,7 @@ signal changed(cell: Vector2i)
 
 const WORLD_PART := {"key": "forestry", "setup": [World.Setup.ON_WORKER, 50],
 	"tick": [World.Tick.ON_HOST, 50, World.Clock.GAME],
+	"blocks": [40, 30],
 	"phase": World.Phase.BEFORE_BUILDINGS, "order": 40, "default": {},
 	"shape": {"trees?": [[SnapshotShape.NUMBER, SnapshotShape.NUMBER, SnapshotShape.TEXT, SnapshotShape.NUMBER]],
 		"saplings?": [SnapshotShape.TIMED_CELL], "stumps?": [SnapshotShape.TIMED_CELL]}}
@@ -33,6 +34,10 @@ var _rng := RandomNumberGenerator.new()
 func setup(p_world: World) -> void:
 	world = p_world
 	_rng.seed = world.gen.seed_value * SEED_FACTOR
+
+
+func build_error(cell: Vector2i, _rule: String) -> String:
+	return "A sapling grows there" if saplings.has(cell) else ""
 
 
 ## Whether a dice `roll` (0..1) yields a sapling.
