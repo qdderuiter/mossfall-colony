@@ -1,0 +1,33 @@
+test_areas_that_read_a_whole_folder_join_its_mapped_files (__main__.AffectedAreasTests.test_areas_that_read_a_whole_folder_join_its_mapped_files) ... ok
+test_assets_other_tests_and_documents_do_not_run_the_sweeps (__main__.AffectedAreasTests.test_assets_other_tests_and_documents_do_not_run_the_sweeps) ... ok
+test_capture_tool_runs_the_areas_that_reach_it (__main__.AffectedAreasTests.test_capture_tool_runs_the_areas_that_reach_it) ... ok
+test_changed_sweep_runs_in_a_full_run (__main__.AffectedAreasTests.test_changed_sweep_runs_in_a_full_run) ... ok
+test_documentation_alone_runs_the_areas_that_read_it (__main__.AffectedAreasTests.test_documentation_alone_runs_the_areas_that_read_it) ... ok
+test_documentation_beside_a_mapped_file_adds_only_the_areas_that_read_it (__main__.AffectedAreasTests.test_documentation_beside_a_mapped_file_adds_only_the_areas_that_read_it) ... ok
+test_empty_list_runs_everything (__main__.AffectedAreasTests.test_empty_list_runs_everything) ... ok
+test_every_entry_fits_one_job (__main__.AffectedAreasTests.test_every_entry_fits_one_job) ... ok
+test_every_pattern_matches_a_file (__main__.AffectedAreasTests.test_every_pattern_matches_a_file) ... ok
+test_every_script_is_mapped_or_shared (__main__.AffectedAreasTests.test_every_script_is_mapped_or_shared) ... ok
+test_every_sweep_script_runs_the_sweeps (__main__.AffectedAreasTests.test_every_sweep_script_runs_the_sweeps) ... ok
+test_file_of_an_unknown_kind_runs_the_sweeps (__main__.AffectedAreasTests.test_file_of_an_unknown_kind_runs_the_sweeps) ... ok
+test_file_outside_the_game_adds_nothing_to_a_mapped_file (__main__.AffectedAreasTests.test_file_outside_the_game_adds_nothing_to_a_mapped_file) ... ok
+test_file_without_an_entry_runs_everything (__main__.AffectedAreasTests.test_file_without_an_entry_runs_everything) ... ok
+test_files_outside_the_game_run_nothing (__main__.AffectedAreasTests.test_files_outside_the_game_run_nothing) ... ok
+test_folder_entry_covers_its_files_and_subfolders (__main__.AffectedAreasTests.test_folder_entry_covers_its_files_and_subfolders) ... ok
+test_hud_alone_runs_the_full_tiers_without_the_sweeps (__main__.AffectedAreasTests.test_hud_alone_runs_the_full_tiers_without_the_sweeps) ... ok
+test_inherited_test_file_runs_the_areas_that_extend_it (__main__.AffectedAreasTests.test_inherited_test_file_runs_the_areas_that_extend_it) ... ok
+test_mapped_file (__main__.AffectedAreasTests.test_mapped_file) ... ok
+test_no_file_that_the_game_or_a_test_reads_runs_nothing (__main__.AffectedAreasTests.test_no_file_that_the_game_or_a_test_reads_runs_nothing) ... ok
+test_runner_areas_are_the_test_files_in_the_tier_folders (__main__.AffectedAreasTests.test_runner_areas_are_the_test_files_in_the_tier_folders) ... ok
+test_selection_too_long_for_one_job_runs_everything (__main__.AffectedAreasTests.test_selection_too_long_for_one_job_runs_everything) ... ok
+test_several_files_give_the_union (__main__.AffectedAreasTests.test_several_files_give_the_union) ... ok
+test_shared_file_runs_everything (__main__.AffectedAreasTests.test_shared_file_runs_everything) ... ok
+test_shared_script_runs_everything (__main__.AffectedAreasTests.test_shared_script_runs_everything) ... ok
+test_table_names_every_area_of_the_runner (__main__.AffectedAreasTests.test_table_names_every_area_of_the_runner) ... ok
+test_test_file_runs_its_area (__main__.AffectedAreasTests.test_test_file_runs_its_area) ... ok
+test_world_generator_runs_the_sweeps (__main__.AffectedAreasTests.test_world_generator_runs_the_sweeps) ... ok
+
+----------------------------------------------------------------------
+Ran 28 tests in 4.039s
+
+OK

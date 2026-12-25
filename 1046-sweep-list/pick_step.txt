@@ -1,0 +1,13 @@
+PR scripts/ui/hud.gd -> core-1 core-2 features-1 features-2 features-3 features-4 features-5
+PR scripts/world/world_gen.gd -> core-1 core-2 features-1 features-2 features-3 features-4 features-5 sweeps-1
+PR scripts/ui/hud.gd, scripts/world/world_gen.gd -> core-1 core-2 features-1 features-2 features-3 features-4 features-5 sweeps-1
+PR scripts/world/poi_view.gd -> affected
+PR scripts/ui/minimap.gd -> affected
+PR tests/sweeps/test_vent_sweep.gd -> affected
+PR assets/models/items/hand_scanner.glb -> core-1 core-2 features-1 features-2 features-3 features-4 features-5 art
+PR project.godot -> core-1 core-2 features-1 features-2 features-3 features-4 features-5 sweeps-1
+PR COLLABORATION.md -> no game changes
+PR VERSION, CHANGELOG.md -> no game changes
+push to main -> core-1 core-2 features-1 features-2 features-3 features-4 features-5 art sweeps-1
+manual tier=all -> core-1 core-2 features-1 features-2 features-3 features-4 features-5 art sweeps-1
+manual tier=sweeps -> sweeps-1

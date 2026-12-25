@@ -1,0 +1,29 @@
+[1/4] smoke
+Area: smoke
+  ok   deposit tile uses its jitter as alternative id
+  ok   player swings the pickaxe facing right while mining
+  ok   iron deposit at (124, 127) is used up
+  ok   player picked up 5 iron_ore (has 5)
+  ok   player save has the character and no oxygen { "buddy": {  }, "character": "kael", "facing": [-1.0, 0.0], "gear": { "backpack": 0.0, "boots": 0.0, "tool": 0.0 }, "inventory": [{ "count": 5.0, "id": "iron_ore" }, <null>, <null>, <null>, <null>, <null>, <null>, <null>], "name": "Nova", "recent_b
+  ok   main saves into slot 1
+  ok   pending_load is cleared once used
+  ok   the loaded run has the same buildings (4)
+  ok   exactly one crash pod after loading
+  ok   elapsed time is back (123.016667)
+  ok   the player is at the saved spot (8480.0, 8352.0) (8480.0, 8352.0)
+  ok   inventory and facing are back
+  ok   an old player save with an oxygen field still loads and ignores it
+  ok   the saved character is chosen again
+  ok   the crate is where it was placed
+[2/4] find_sweep
+Area: find_sweep
+  ok   20 to 40 finds per map over 20 seeds (20 to 40)
+  ok   no find within SPAWN_CLEAR of the start (0)
+  ok   no find unreachable on land (0)
+[3/4] start_rock_sweep
+Area: start_rock_sweep
+  ok   seeds 1..20 have at least 2 rock deposits within 10 cells of spawn (short: [])
+[4/4] vent_sweep
+Area: vent_sweep
+  ok   3 to 8 vents per map and none within SPAWN_CLEAR over 20 seeds and 3 map sizes (3 to 7 vents, nearest cell 25.5)
+ALL PASSED

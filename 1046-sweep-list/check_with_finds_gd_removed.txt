@@ -1,0 +1,5 @@
+  FAIL every script they load is in SWEEP_SCRIPTS of tools/affected_areas.py (missing: ["scripts/world/finds.gd"])
+  ok   the sweeps load on their own (exit 0, 161 scripts)
+FAILED AREAS: sweep_scripts
+1 FAILED
+RESULT: FAIL

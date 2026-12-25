@@ -1,0 +1,3 @@
+  ok   the sweeps load on their own (exit 0, 161 scripts)
+  ok   every script they load is in SWEEP_SCRIPTS of tools/affected_areas.py (missing: [])
+ALL PASSED

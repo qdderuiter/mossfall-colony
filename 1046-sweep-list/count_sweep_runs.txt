@@ -1,0 +1,4 @@
+commits: 156 | scripts on the list: 161
+full tiers, so sweeps before this PR: 143 | still sweeps with the list: 139
+picked areas, no sweeps tier before or after: 13 | of these, touch a listed script: 11
+touch a script whose code or constants the sweeps use: 33
