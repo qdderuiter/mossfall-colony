@@ -9,6 +9,7 @@ const BANNER_FRAMES := 20  # for the clock message to arrive and the HUD to draw
 
 func _run_tests() -> bool:
 	await _test_pause_menu()
+	await _test_esc_on_postcard()
 	await _test_rules_line()
 	await _test_pause_banner()
 	await _test_speed_keys()
@@ -225,6 +226,28 @@ func _test_pause_menu() -> void:
 	pm._show_slots(true)
 	pm._unhandled_input(esc)
 	check(pm.is_open and pm._page == "main", "Esc in the slot list steps back to the main page")
+	pm.close()
+	main.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
+
+
+## #1104: one Esc press closes one thing. Both presses are real key events.
+func _test_esc_on_postcard() -> void:
+	print("Esc on a postcard (#1104)")
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)
+	var pm: PauseMenu = main.pause_menu
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	main.world.letters.update()
+	MailboxScreen.open(p)
+	await get_tree().process_frame
+	var reading := p.mailbox_open
+	await _send_key_tap(KEY_ESCAPE)
+	check(reading and not p.mailbox_open and not pm.is_open,
+		"Esc on a postcard closes it and the pause menu stays closed (%s)" % [[reading, p.mailbox_open, pm.is_open]])
+	await _send_key_tap(KEY_ESCAPE)
+	check(pm.is_open, "a second Esc opens the pause menu")
 	pm.close()
 	main.queue_free()
 	await get_tree().process_frame
