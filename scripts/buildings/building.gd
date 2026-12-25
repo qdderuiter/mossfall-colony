@@ -423,6 +423,11 @@ func status_state() -> State:
 	return State.IDLE
 
 
+## Is this building running, so its machine loop can be heard (Sfx)? Silent unless a subclass says so.
+func hums() -> bool:
+	return false
+
+
 ## Plain storage (crates, the pod) gets deliveries only after machines that use the item.
 func is_storage() -> bool:
 	return false
