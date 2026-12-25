@@ -14,6 +14,7 @@ class CountingTracker:
 
 func run() -> bool:
 	await _test_goals()
+	await _test_cable_goal()
 	await _test_goals_checked_when_reached()
 	await _test_chapters_stay_finished()
 	await _test_waiting_goals_are_optional()
@@ -114,6 +115,42 @@ func _test_waiting_goals_are_optional() -> void:
 	await get_tree().process_frame
 
 
+## #931: cabling the smelter is its own step of chapter 1.
+func _test_cable_goal() -> void:
+	print("Cable the smelter")
+	var main := await _fresh_run(["world", "players", "goals"])
+	var world: World = main.world
+	var tracker: GoalTracker = main.goals
+	_need_cables(world)
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-4, 3)))
+	var uncabled := tracker.is_done("wire_smelter")
+	_cable_to_pod(world, smelter)
+	GameClock.set_speed_index(1)  # a cable drag is picked up by the poll, which stands still while paused
+	tracker._process(GoalTracker.POLL_SECONDS)
+	GameClock.set_speed_index(0)
+	var ids := _required(1)
+	var at := ids.find("wire_smelter")
+	check(Goals.row("wire_smelter").title == "Cable the smelter to the crash pod" and at > 0 and ids.slice(at - 1, at + 2) == ["build_smelter", "wire_smelter", "first_plate"]
+		and not uncabled and tracker.is_done("wire_smelter"),
+		"'Cable the smelter to the crash pod' sits between the smelter and the first plate and ticks once a smelter is on the pod's grid")
+	var smelter_hint: String = Goals.row("build_smelter").hint
+	var wire_hint: String = Goals.row("wire_smelter").hint
+	check(not smelter_hint.to_lower().contains("cable") and wire_hint.contains("Power cable") and wire_hint.contains("crash pod"),
+		"the cable is explained by the cable goal's hint, no longer by the smelter's")
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The test runner starts worlds on the old shared grid, where nothing needs a cable.
+func _need_cables(world: World) -> void:
+	world.power.legacy_shared_grid = false
+	world.power.rebuild(world.buildings.values())
+
+
+func _cable_to_pod(world: World, b: Building) -> void:
+	world.lay_cable(CableRoute.plan(world, b, world.find_building("crash_pod").cell).cells)
+
+
 ## The ids of a chapter's required goals, in table order.
 func _required(chapter: int) -> Array:
 	return Goals.in_chapter(chapter).filter(func(g: Dictionary) -> bool: return not Goals.is_optional(g)).map(func(g: Dictionary) -> String: return g.id)
@@ -149,6 +186,8 @@ func _test_goals() -> void:
 				ids_ok = ids_ok and c.above < Mood.MAX
 			"event", "settlers":
 				pass
+			"grid":
+				ids_ok = ids_ok and Buildings.DEFS.has(c.id)
 			_:
 				ids_ok = false
 		for item: String in g.get("reward", {}):
@@ -161,8 +200,9 @@ func _test_goals() -> void:
 	var hud: Node = main.hud
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var pod: Building = world.find_building("crash_pod")
+	_need_cables(world)
 	check(tracker.current_chapter() == 1 and tracker.next_goal().id == "mine_regolith", "chapter 1 is active at the start")
-	check(tracker.active_goals().size() == 4, "chapter 1 has four goals open")
+	check(tracker.active_goals().size() == 5, "chapter 1 has five goals open")
 	var finished: Array[String] = []
 	tracker.goal_done.connect(func(g: Dictionary, _r: Dictionary) -> void: finished.append(g.id))
 	for i in 14:
@@ -183,13 +223,14 @@ func _test_goals() -> void:
 	var smelter := world.place_building("smelter", smelter_cell) as Machine
 	check(tracker.is_done("build_smelter") and pod.storage.count("regolith") == before + 4, "building a smelter ticks goal 3 and pays 4 regolith into the crash pod")
 	check(hud.goal_overlay.toasts.size() == 2 and "+4 rock" in hud.goal_overlay.toasts[1].reward, "the toast names the reward")
+	_cable_to_pod(world, smelter)
 	var made: Array = []
 	world.item_made.connect(func(item: String, n: int) -> void: made.append([item, n]))
 	smelter.recipe = "iron_plate"
 	smelter.deliver("iron_ore", 3)
 	_run_machine(smelter, 4.0)
 	check(made == [["iron_plate", 1]], "a machine output emits item_made %s" % [made])
-	check(tracker.is_done("first_plate") and pod.storage.count("iron_plate") == 4, "making a plate ticks goal 4 and pays 4 plates")
+	check(tracker.is_done("first_plate") and pod.storage.count("iron_plate") == 4, "making a plate ticks goal 5 and pays 4 plates")
 	var fp_hint: String = Goals.row("first_plate").hint
 	check(not fp_hint.contains("holding") and fp_hint.contains("inventory"), "first_plate hint clarifies auto-load from inventory instead of holding (#435)")
 
