@@ -3,6 +3,7 @@ class_name Goals
 ## ticks them off. A chapter opens when every required goal of the one before it is done.
 ## Row: id, chapter (1-based), title, hint (names keys as "{action}", see InputSetup.with_keys), check, optional count and reward.
 ## A "harmless_hint" stands in for a hint that claims storm harm, see `hint_of`.
+## A save that holds a goal's "medal" has done the goal, see `GoalTracker.from_save`.
 ## A goal with "optional" never holds its chapter back. Goals that wait for random weather or a calendar day are optional, only
 ## `storm_survived` is not. Open goals of a finished chapter stay open: optional ones, and any added after a colony finished it.
 ## Inside a chapter the required goals come first, in the order the HUD line should show them.
@@ -113,6 +114,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "three_settlers", "chapter": 5, "title": "Grow the colony to 3 settlers", "count": 3,
 		"hint": "Each habitat has 2 beds. Build more homes and keep them fed.",
 		"check": {"kind": "settlers"}},
+	{"id": "first_wish", "chapter": 5, "title": "Do something a settler asked for", "medal": "first_wish",
+		"hint": "A heart shows over a settler who has a wish.",
+		"check": {"kind": "event", "name": "wish_granted"}},
 	{"id": "happy_colony", "chapter": 5, "title": "Colony mood above 7", "optional": true,
 		"hint": "Press {build}, Base, Planter. Lamp posts, benches and fountains near homes help too.",
 		"check": {"kind": "mood", "above": 7}},
