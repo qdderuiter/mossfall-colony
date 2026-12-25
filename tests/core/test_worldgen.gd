@@ -270,7 +270,7 @@ func _vein_zone_count(g: WorldGen) -> int:
 ## A save without rules loads as Standard, and a saved map keeps its size.
 func _test_old_saves() -> void:
 	print("Old saves")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var old_world: Dictionary = main.world.snapshot()
 	old_world.erase("rules")
 	SaveSystem.write(1, {"world": old_world})
@@ -286,7 +286,7 @@ func _test_old_saves() -> void:
 
 	for size: int in [GameRules.MAP_SIZES.front(), GameRules.MAP_SIZES.back()]:
 		GameSession.set_rules({"map_size": size})
-		main = await _fresh_run()
+		main = await _fresh_run(["world", "players", "goals"])
 		var pin := {"cell": [main.world.gen.spawn_cell.x + 1, main.world.gen.spawn_cell.y], "name": "Camp"}
 		SaveSystem.write(1, {"world": main.world.snapshot(), "map_pins": [pin]})
 		main.queue_free()

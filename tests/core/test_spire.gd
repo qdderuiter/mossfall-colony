@@ -34,7 +34,7 @@ func _test_after_spire() -> void:
 	check(both.get("id", "") in ["meteor_shower", "dust_storm"], "one warning at a time, a storm before a shower")
 	check(Weather.status_text(42, Weather.start_hour("meteor_shower", shower_day) + 1.0).begins_with("Meteor shower until"), "and says when it is on")
 
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var tracker: GoalTracker = main.goals
 	var hours := Weather.start_hour("meteor_shower", shower_day) + 0.5

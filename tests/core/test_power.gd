@@ -124,7 +124,7 @@ func _test_power_poles() -> void:
 func _test_cables_required() -> void:
 	print("Power needs cables")
 	PowerGrid.new_world_legacy = false
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	PowerGrid.new_world_legacy = true
 	var world: World = main.world
 	var player: Player = get_tree().get_nodes_in_group("players")[0]
@@ -164,7 +164,7 @@ func _test_cables_required() -> void:
 ## #525: a network asks only the members that can make, draw or store power, so none may be missed.
 func _test_sums_count_every_building() -> void:
 	print("Power sums count every building")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	for item: String in Items.ITEMS:
 		world.note_item(item)
@@ -210,7 +210,7 @@ func _test_sums_count_every_building() -> void:
 func _test_networks_follow_connects() -> void:
 	print("Networks follow connects")
 	PowerGrid.new_world_legacy = false
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	PowerGrid.new_world_legacy = true
 	var world: World = main.world
 	var rng := RandomNumberGenerator.new()

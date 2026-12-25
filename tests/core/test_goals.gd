@@ -22,7 +22,7 @@ func run() -> bool:
 ## #525: a big colony makes many items a second, so an item only has all goals checked when it completes a count.
 func _test_goals_checked_when_reached() -> void:
 	print("Goals checked when a count is reached")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var tracker := CountingTracker.new()
 	add_child(tracker)
 	tracker.set_process(false)  # no one-second poll in between
@@ -47,7 +47,7 @@ func _test_chapters_stay_finished() -> void:
 	print("Finished chapters stay finished")
 	const NEW_GOAL := "build_hub"  # stands in for a goal added to chapter 2 later
 	const DAY := 4.5
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var tracker: GoalTracker = main.goals
 	for g in Goals.GOALS:
 		if g.chapter <= 6 and not Goals.is_optional(g):

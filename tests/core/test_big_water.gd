@@ -21,7 +21,7 @@ func _test_old_generators() -> void:
 
 ## A save from before the generator number loads on the old map, a new one on its own, and saving keeps the number.
 func _test_old_save() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var seed_value: int = main.world.gen.seed_value
 	var world: Dictionary = main.world.snapshot()
 	check(main.world.gen.version == WorldGen.VERSION and int(world.gen_version) == WorldGen.VERSION, "a new run uses the newest generator and its save says so")
@@ -29,7 +29,7 @@ func _test_old_save() -> void:
 	await get_tree().process_frame
 	world.erase("gen_version")
 	GameSession.pending_load = {"world": world}
-	main = await _fresh_run()
+	main = await _fresh_run(["world", "players", "goals"])
 	var old := WorldGen.new().generate(seed_value, main.world.gen.map_size, 1.0, WorldGen.FIRST_VERSION)
 	check(main.world.gen.regions == old.regions and int(main.world.snapshot().gen_version) == WorldGen.FIRST_VERSION,
 		"a save without a generator number loads on its old map and keeps it when saved again")
