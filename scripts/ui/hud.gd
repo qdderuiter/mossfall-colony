@@ -1260,7 +1260,7 @@ func _toast_height(rows: Array[Array]) -> float:
 func _paint_toast(rows: Array[Array], at: Vector2, accent: Color, fade: float) -> void:
 	var font := MenuTheme.font(1, 0.2)
 	var r := Rect2(at, Vector2(_toast_width(rows), _toast_height(rows)))
-	var radius := minf(TOAST_LINE, r.size.y * 0.5)
+	var radius := minf(UiSpace.RADIUS_PANEL, r.size.y * 0.5)  # one row stays a capsule
 	MenuTheme.draw_gradient_box(_panel, r, radius, Color(TopBar.COL_BG, 0.9 * fade), Color(MenuTheme.DEEP, 0.92 * fade))
 	MenuTheme.draw_rounded_outline(_panel, r, radius, Color(accent, 0.5 * fade), 1.0)
 	var y := r.position.y + TOAST_PAD.y
