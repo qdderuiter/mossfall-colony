@@ -157,6 +157,28 @@ func is_done(id: String) -> bool:
 	return done.has(id)
 
 
+## Is goal `id` still to do, with its chapter reached?
+func is_waiting(id: String) -> bool:
+	return not done.has(id) and int(Goals.row(id).chapter) <= current_chapter()
+
+
+## `Goals.hint_of`, led by who asks for what while the wish goal is open and a wish is up. The wish that lapses
+## first is named: host and co-op client hold the same settlers, not always in the same order.
+func hint_of(g: Dictionary) -> String:
+	var hint := Goals.hint_of(g)
+	if g.id != "first_wish" or done.has(g.id):
+		return hint
+	var asker: Settler = null
+	for s in world.colony.settlers:
+		if s.wish != "" and (asker == null or s.wish_until < asker.wish_until
+				or (s.wish_until == asker.wish_until and s.settler_name < asker.settler_name)):
+			asker = s
+	if asker == null:
+		return hint
+	var wanted: String = Wishes.row(asker.wish).text
+	return "%s asks for %s%s. %s" % [asker.settler_name, wanted.left(1).to_lower(), wanted.substr(1), hint]
+
+
 func is_medal_done(id: String) -> bool:
 	return medals_done.has(id)
 
@@ -288,6 +310,8 @@ func _set_counter(counts_table: Dictionary, id: String, value: int, target: int)
 
 ## The current value of a goal's counter.
 func _measure(g: Dictionary) -> int:
+	if g.id == "first_wish" and world != null and world.colony.wishes.none_possible():
+		return Goals.count_of(g)  # nothing is left to ask for, so the chapter must not wait for it
 	return _measure_check(g.check, str(g.id), progress)
 
 
@@ -483,6 +507,10 @@ func from_save(d: Dictionary) -> void:
 	for id: String in m_counts:
 		if not Medals.row(id).is_empty():
 			medal_progress[id] = int(m_counts[id])
+	for g in Goals.GOALS:
+		var medal: String = g.get("medal", "")
+		if medals_done.has(medal) and not done.has(g.id):
+			done[g.id] = medals_done[medal]
 	_silent = d.is_empty() or not d.has("medals_done")
 	refresh()
 	_silent = false

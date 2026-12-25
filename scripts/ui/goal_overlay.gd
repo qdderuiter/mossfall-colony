@@ -346,7 +346,7 @@ func _open_body(goal: Dictionary, paint: bool, head: float) -> float:
 	var required := rows.filter(func(g: Dictionary) -> bool: return not Goals.is_optional(g))
 	var done := required.filter(func(g: Dictionary) -> bool: return tracker.is_done(g.id))
 	y += _paragraph("%s   %d / %d" % [chapter_name(chapter), done.size(), required.size()], Vector2(x, y), w, CHAPTER_FONT, MenuTheme.SUN, paint) + HINT_GAP
-	var hint: String = InputSetup.with_keys(Goals.hint_of(goal))
+	var hint: String = InputSetup.with_keys(tracker.hint_of(goal))
 	var waiting := waiting_note(tracker)
 	if waiting != "":
 		hint += ("\n" if hint != "" else "") + waiting

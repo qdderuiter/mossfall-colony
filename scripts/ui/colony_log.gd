@@ -348,7 +348,7 @@ func _goal_row(g: Dictionary) -> Control:
 		title += "   %d / %d" % [tracker.progress_of(g), count]
 	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.DIM if done else MenuTheme.TEXT))
 	if not done:
-		col.add_child(_wrapped(InputSetup.with_keys(Goals.hint_of(g)), HINT_SIZE, MenuTheme.DIM))
+		col.add_child(_wrapped(InputSetup.with_keys(tracker.hint_of(g)), HINT_SIZE, MenuTheme.DIM))
 		var reward := Goals.reward_of(g)
 		if not reward.is_empty():
 			col.add_child(_wrapped("Reward: " + Goals.reward_text(reward), HINT_SIZE, MenuTheme.SUN))
