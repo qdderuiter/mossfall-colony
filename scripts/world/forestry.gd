@@ -6,6 +6,9 @@ extends RefCounted
 ## A sapling or stump at `cell` appeared, changed stage or went away.
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "forestry", "field": &"forestry", "phase": World.Phase.BEFORE_BUILDINGS, "default": {},
+	"shape": {"trees?": [[SnapshotShape.NUMBER, SnapshotShape.NUMBER, SnapshotShape.TEXT, SnapshotShape.NUMBER]],
+		"saplings?": [SnapshotShape.TIMED_CELL], "stumps?": [SnapshotShape.TIMED_CELL]}}
 const SAPLING_ITEM := "sapling"
 const SAPLING_CHANCE := 0.4  # share of felled trees that drop a sapling
 const GROW_DAYS := 4.0  # game days from sprout to tree in dry weather

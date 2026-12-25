@@ -6,6 +6,8 @@ extends RefCounted
 
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "roads", "field": &"roads", "phase": World.Phase.BEFORE_BUILDINGS, "default": [],
+	"shape": [SnapshotShape.CELL]}
 const ID := "road"
 const SPEED_MULT := 1.3  # walking speed on a road cell, for players and settlers
 ## Path weight of a cell without a road, against 1.0 on a road: equal to SPEED_MULT, so the cheapest path is the
