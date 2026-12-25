@@ -16,7 +16,9 @@ signal screen_requested(view: Requests.View, cell: Vector2i)  # host: what a co-
 enum BuildState { NONE, MENU, PLACING, PAINTING, PASTING }
 
 const CRATE := preload("res://scripts/buildings/crate.gd")
-const SPEED := 240.0
+static var SPEED: float:
+	get:
+		return Tuning.num("walk_speed")
 const ACCEL := 1800.0
 const SLOW_SPEED := 96.0  # px/s while the slow-walk key is held: under Fauna.FAST_SPEED, so animals stay
 const REACH := 56.0  # how far in front of the feet the target cell is picked
@@ -608,7 +610,10 @@ func build_range() -> float:
 func hit_time(deposit_type: String) -> float:
 	var mineral := not Items.is_tree(deposit_type) and deposit_type != "plant"
 	var sense := perk("ore_sense", 1.0) if mineral else 1.0
-	return Items.DEPOSITS[deposit_type].hit_time / (Gear.value("tool", gear.tool) * sense)
+	var seconds: float = Items.DEPOSITS[deposit_type].hit_time
+	if Items.DEPOSITS[deposit_type].get("tree", false):
+		seconds = Tuning.num("chop_time")
+	return seconds / (Gear.value("tool", gear.tool) * sense)
 
 
 ## On a co-op client: asks the host to do `act` for this player, and returns true. The host then runs the same method.

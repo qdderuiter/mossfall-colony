@@ -90,6 +90,7 @@ const ORDER_CHIPS := 600  # the last-event, forecast and speed chips: over the r
 const ORDER_META := &"hud_order"  # on each child `_place` added: its `order`
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
+var painted_tags: Array[Dictionary] = []  # the queued tags that were drawn last, without the ones left out
 var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, cell, building}: what is near, rescanned every NAMES_REFRESH
 var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
@@ -121,6 +122,7 @@ var _info_text: Array[String] = []
 var _help: HelpPanel
 var _badge_text := ""  # as last laid out: a rebind changes the badge's width
 var goal_overlay: GoalOverlay
+var goal_marker: GoalMarker  # its tag wins over a status tag it meets
 var tutorial_panel: TutorialPanel  # in the goal line's place, only during the tutorial
 var event_dialog: EventDialog
 var _event_chip: Button
@@ -1586,8 +1588,8 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 
 ## Remembers a world tag; `_flush_tags` draws them all so they can be kept apart.
 ## `optional` tags (always-on names) are dropped when no free spot is found, instead of overlapping.
-func _queue_tag(text: String, at: Vector2, accent: Color, scale := 1.0, alpha := 1.0, optional := false, cost_parts: Array[Dictionary] = [], hint := "") -> void:
-	_queued_tags.append({"text": text, "at": at, "accent": accent, "scale": scale, "alpha": alpha, "optional": optional, "cost_parts": cost_parts, "hint": hint})
+func _queue_tag(text: String, at: Vector2, accent: Color, scale := 1.0, alpha := 1.0, optional := false, cost_parts: Array[Dictionary] = [], hint := "", status := false) -> void:
+	_queued_tags.append({"text": text, "at": at, "accent": accent, "scale": scale, "alpha": alpha, "optional": optional, "cost_parts": cost_parts, "hint": hint, "status": status})
 
 
 ## Always-on names: the nearest NAMES_CAP things on screen (buildings first, then deposits, trees, items),
@@ -1678,11 +1680,15 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 				obstacles.append(m.dock_rect())
 	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
+	painted_tags.clear()
 	for i in _queued_tags.size():
 		var t: Dictionary = _queued_tags[i]
 		if t.optional and TagLayout.blocked(laid[i], drawn, obstacles):
 			continue
+		if t.status and goal_marker != null and (goal_marker.covers(wanted[i]) or goal_marker.covers(laid[i])):
+			continue
 		drawn.append(laid[i])
+		painted_tags.append(t)
 		_paint_tag(t.text, laid[i], t.accent, t.scale, t.alpha, t.cost_parts, t.hint)
 	_queued_tags.clear()
 
@@ -1817,4 +1823,4 @@ func _draw_status_tags(cam: Camera3D, world: World) -> void:
 			why = b.status_text()
 		if why == "":
 			continue
-		_queue_tag(why, at, Color(1.0, 0.75, 0.35))
+		_queue_tag(why, at, Color(1.0, 0.75, 0.35), 1.0, 1.0, false, [], "", true)

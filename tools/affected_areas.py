@@ -30,9 +30,11 @@ JOB_BUDGET_SECONDS = 900
 # The audio and ui/menu entries name the areas that check them, not every area that happens to run a sound or a widget.
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
+    "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
     "scripts/features/building_panel/*.gd": "building_panel building hud labels machine_queue requests storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/layout_copy/*.gd": "blueprint build_menu building cables depots mining_feel place_stroke roads",
+    "scripts/features/tuning/*_panel.gd": "tuning",
     "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
@@ -288,6 +290,7 @@ SHARED_SCRIPTS = (
     "scripts/core/seasons.gd",
     "scripts/core/weather.gd",
     "scripts/core/window_icon.gd",
+    "scripts/features/tuning/tuning.gd",
     "scripts/main.gd",
     "scripts/net/building_stream.gd",
     "scripts/net/lan_beacon.gd",
@@ -416,6 +419,7 @@ SWEEP_SCRIPTS = (
     "scripts/core/tutorial.gd",
     "scripts/core/weather.gd",
     "scripts/core/window_icon.gd",
+    "scripts/features/goal_marker/goal_marker.gd",
     "scripts/features/building_panel/building_page.gd",
     "scripts/features/building_panel/building_panel.gd",
     "scripts/features/building_panel/building_screen.gd",
@@ -434,6 +438,8 @@ SWEEP_SCRIPTS = (
     "scripts/features/charter/charter.gd",
     "scripts/features/charter/charter_dialog.gd",
     "scripts/features/layout_copy/layout_copy.gd",
+    "scripts/features/tuning/tuning.gd",
+    "scripts/features/tuning/tuning_panel.gd",
     "scripts/net/building_stream.gd",
     "scripts/net/lan_beacon.gd",
     "scripts/net/mover_stream.gd",

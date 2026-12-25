@@ -123,7 +123,7 @@ func update(seconds: float) -> void:
 			changed.emit(cell)
 	if saplings.is_empty() or seconds <= 0.0:
 		return
-	var days := seconds / GameClock.DAY_LENGTH * Weather.grow_mult_now()
+	var days := seconds / GameClock.day_seconds() * Weather.grow_mult_now()
 	for cell: Vector2i in saplings.keys():
 		var before := stage(cell)
 		saplings[cell] += days

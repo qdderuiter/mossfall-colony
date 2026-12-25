@@ -3,7 +3,9 @@ extends Building
 ## Makes power from the wind. Output follows Weather.wind: BASE_POWER on an ordinary hour, more on the
 ## highlands and in a dust storm, half on a calm hour. Its rotor (the anim_rotor node) turns with the output.
 
-const BASE_POWER := 3.0  # power on an ordinary hour
+static var BASE_POWER: float:  # power on an ordinary hour
+	get:
+		return Tuning.num("wind_power")
 const HIGHLANDS_MULT := 1.5  # the highlands are windier than the plains
 const STORM_MULT := 2.0  # a full dust storm; it ramps in and out with the event
 const CALM_MULT := 0.5  # an hour whose wind is under CALM_BELOW
