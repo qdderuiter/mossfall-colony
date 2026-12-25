@@ -502,8 +502,8 @@ AREAS_BY_FOLDER = {
     "scripts/ui/": "menus",  # the spacing of panels
 }
 # Files that neither the game nor a test reads. Left out, so they run everything: the test workflow with its Godot setup
-# and its two scripts (this one and area_keys.py), tools/blender/ (it makes the models) and Godot scripts under tools/. Markdown counts as outside too,
-# unless it has an entry above.
+# and its two scripts (this one and area_keys.py), tools/blender/ (it makes the models) and Godot scripts under tools/.
+# Markdown counts as outside too, unless it has an entry above.
 OUTSIDE_THE_GAME = re.compile(
     r"\.claude/.+"
     r"|\.github/(?!actions/|workflows/godot-tests\.yml$).+"

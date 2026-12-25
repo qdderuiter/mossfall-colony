@@ -27,7 +27,8 @@ from pathlib import Path
 from affected_areas import ROOT, TEST_FILE, AreaFiles, areas_of, runs_sweeps, seconds
 
 SMOKE = "smoke"  # runs with every selection
-# What tests/test_runner.gd and the script around it (tools/local-compute.ps1, or the CI job) write in a log. A run of single tests (test=) has no STARTED line.
+# What tests/test_runner.gd and the script around it (tools/local-compute.ps1, or the CI job) write in a log.
+# A run of single tests (test=) has no STARTED line.
 STARTED = re.compile(r"^\[\d+/\d+\] (\w+)$", re.MULTILINE)
 ALL_PASSED = re.compile(r"^ALL PASSED$", re.MULTILINE)
 FAILED_AREAS = re.compile(r"^FAILED AREAS: (\S+)$", re.MULTILINE)
