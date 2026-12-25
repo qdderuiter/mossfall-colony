@@ -4,7 +4,6 @@ extends CharacterBody2D
 ## supply that player's movement and actions.
 
 signal message(text: String)
-signal machine_panel_changed
 signal settler_card_requested(s: Settler)  # a settler was used: the HUD opens its card
 signal name_requested(b: Building)  # the HUD opens the naming field for `b`
 signal buddy_bag_requested(bot: BuddyBot)  # the buddy bot was used: hook for a bag panel
@@ -39,7 +38,6 @@ const SIT_SOCIAL_RADIUS_CELLS := 4.0  # cells from the seat within which settler
 const SIT_DUSK_HOUR_START := 17.0  # evening start, matching Barks.time_band
 const SIT_DUSK_HOUR_END := 21.0
 const TAP_CAST_SECONDS := 0.25  # a use press this short casts; a longer hold fills water (Items.WATER_COLLECT_TIME)
-const QUEUE_MANY := 10  # batches that Shift adds to a machine's queue at once
 const BUILDING_KEYS: Array[String] = ["use", "next", "prev", "load", "name"]  # first pressed wins: E is both use and next
 ## What a co-op client's player presses and holds while walking; the host does what it means there.
 const PRESS_KEYS: Array[String] = ["use", "next", "prev", "load", "fish", "scan", "name"]
@@ -71,11 +69,16 @@ var select_to := NO_CELL
 var _pointer_at := NO_POINTER  # where the mouse last moved on screen; Q then means the building under it
 var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse or facing)
 var menu: BuildMenu  # set by the HUD
-var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
-var panel_index := 0
 var _card_turn := -1  # which resident of a habitat the next E shows
 var owns_screen := false  # set by main: the colonist L and Esc act for at this screen (player 1, or a joined client's seat)
-var screen: Screen = null  # the one open screen that has the keys, null when none; the machine panel moves here in #1068
+var screen: Screen = null  # the one open screen that has the keys, null when none
+var panel_machine: Machine:  # the machine whose recipe panel is open, null when none is or the machine is gone
+	get:
+		var panel := screen as MachineScreen
+		return panel.machine if panel != null and is_instance_valid(panel.machine) else null
+var panel_index: int:  # the recipe highlighted in that panel
+	get:
+		return (screen as MachineScreen).index if screen is MachineScreen else 0
 var log_open: bool:  # the colony log panel is open, on the log or on the bulletin board (the screen's own colonist only)
 	get:
 		return screen is LogScreen
@@ -337,15 +340,12 @@ func _physics_process(delta: float) -> void:
 		mine_progress = 0.0
 		return
 	_walk_to_click(click_target)
-	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
-	var blocked := panel_open or (screen != null and not screen.walks)
+	var blocked := screen != null and not screen.walks  # a screen opened or closed this frame does not also trigger use
 	if screen != null:  # checked before use can open one, so the press that opens a screen does not also act in it
 		screen.process(_input_frame)
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
 		dir = _input_frame.direction
-	if panel_open:
-		_process_panel()
 	if world:
 		for slot in inventory.slots:
 			if slot != null:
@@ -404,17 +404,13 @@ func _clicked_cells() -> Array[Vector2i]:
 	return cells
 
 
-## What the keys do without moving the colonist: the open panel, else building. False while a panel has them.
+## What the keys do without moving the colonist: the open screen, else building. False while a screen has them.
 func _process_in_place(delta: float) -> bool:
-	if panel_machine != null:
-		_process_panel()
-	elif screen != null:
+	if screen != null:
 		screen.process(_input_frame)
 		return screen != null and screen.walks
-	else:
-		_process_build_input(delta)
-		return true
-	return false
+	_process_build_input(delta)
+	return true
 
 
 func _face(dir: Vector2, aim: Vector2) -> void:
@@ -479,7 +475,7 @@ func is_sleeping() -> bool:
 ## True while a cancel ends something of this player's own. They read that press from `Input` in the physics step, so
 ## they act on it even when a panel has marked its event as handled.
 func has_own_cancel() -> bool:
-	return build_state != BuildState.NONE or panel_machine != null or screen != null \
+	return build_state != BuildState.NONE or screen != null \
 		or removal_cell != NO_CELL or select_from != NO_CELL \
 		or ((is_sitting() or is_sleeping()) and not GameClock.is_paused())  # paused, they cannot get up
 
@@ -716,85 +712,7 @@ func open_menu() -> void:
 
 ## Opens the recipe panel of a machine; movement and use drive the panel until it closes.
 func open_panel(m: Machine) -> void:
-	if show_on_client(Requests.View.RECIPES, m.cell):
-		return
-	panel_machine = m
-	var list := m.available_recipes()
-	panel_index = maxi(0, list.find(m.recipe))
-	machine_panel_changed.emit()
-
-
-func close_panel() -> void:
-	panel_machine = null
-	machine_panel_changed.emit()
-
-
-func _process_panel() -> void:
-	if not is_instance_valid(panel_machine) or panel_machine.world == null:
-		close_panel()
-		return
-	var list := panel_machine.available_recipes()
-	var n := list.size()
-	var next := _input_frame.pressed.has("next")  # E is "next" and "use" for player 1: the move wins
-	if next or _input_frame.pressed.has("down"):
-		panel_index = (panel_index + 1) % n
-	if _input_frame.pressed.has("prev") or _input_frame.pressed.has("up"):
-		panel_index = (panel_index - 1 + n) % n
-	if _input_frame.pressed.has("use") and not next:
-		pick_recipe(panel_machine, list[panel_index])
-		close_panel()
-	elif _input_frame.pressed.has("load"):
-		queue_recipe(panel_machine, list[panel_index], _input_frame.shift)
-	elif _input_frame.pressed.has("fish"):
-		toggle_crystal(panel_machine)
-	elif _input_frame.pressed.has("demolish") and not panel_machine.queue.is_empty():
-		clear_queue(panel_machine)
-	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish") \
-			or _input_frame.pressed.has("cancel"):
-		close_panel()
-
-
-func pick_recipe(m: Machine, recipe: String) -> void:
-	if ask_host(Requests.Act.RECIPE, [m.cell, recipe]):
-		return
-	m.set_recipe(recipe, self)
-	message.emit("%s: %s" % [m.display_name(), Recipes.recipe_name(recipe)])
-
-
-## Adds one batch of `recipe` to the queue of `m`, or QUEUE_MANY.
-func queue_recipe(m: Machine, recipe: String, many: bool) -> void:
-	if ask_host(Requests.Act.QUEUE, [m.cell, recipe, many]):
-		return
-	var batches := QUEUE_MANY if many else 1
-	if m.queue_recipe(recipe, batches):
-		message.emit("Queued %d %s" % [batches, Recipes.recipe_name(recipe)])
-	else:
-		message.emit("Queue full (%d max)" % Machine.MAX_QUEUE)
-
-
-func clear_queue(m: Machine) -> void:
-	if ask_host(Requests.Act.CLEAR_QUEUE, [m.cell]):
-		return
-	m.cancel_queue(self)
-	message.emit("Queue cleared")
-
-
-## Slots the first held tuning crystal into `m`, or removes the slotted one (#243).
-func toggle_crystal(m: Machine) -> void:
-	if ask_host(Requests.Act.CRYSTAL, [m.cell]):
-		return
-	if m.crystal != "":
-		var taken := m.remove_crystal(inventory)
-		if taken != "":
-			message.emit("Removed %s" % Items.item_name(taken))
-		else:
-			message.emit("Inventory full")
-		return
-	for c: String in Items.TUNING_CRYSTALS:
-		if inventory.count(c) > 0 and m.slot_crystal(c, inventory):
-			message.emit("Slotted %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)])
-			return
-	message.emit("No tuning crystal in inventory")
+	MachineScreen.open(self, m)
 
 
 ## Closes the panel or ends placement; back to walking and mining.
@@ -1206,8 +1124,6 @@ func quick_stack() -> int:
 
 
 func _process_normal(delta: float) -> void:
-	if panel_machine != null:
-		return
 	if world != null and world.requests != null:
 		_press_on_host()
 		return
@@ -1611,7 +1527,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if controls_index() == 1:
 		if event is InputEventMouseMotion:
 			_pointer_at = event.position
-		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or screen != null
+		var busy := GameSession.menu_open or GameSession.typing or screen != null
 		if event is InputEventMouse and not busy and _process_layout_mouse(event_frame):
 			get_viewport().set_input_as_handled()
 			return

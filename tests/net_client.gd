@@ -206,7 +206,7 @@ class Panels:
 				main.hud.name_dialog.input.text = words[1]
 				main.hud.name_dialog.confirm()
 			"recipe":
-				me.pick_recipe(world.building_at(cell) as Machine, words[1])
+				MachineScreen.pick_recipe(me, world.building_at(cell) as Machine, words[1])
 			"pretend":  # this side now believes the bag holds what `words[1]` costs
 				for item: String in Buildings.def(words[1]).cost:
 					me.inventory.add(item, Buildings.def(words[1]).cost[item])

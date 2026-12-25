@@ -95,7 +95,6 @@ func run() -> bool:
 	p.target_cell = open_cell
 	p.build_state = Player.BuildState.NONE
 	p.log_open = false
-	p.panel_machine = null
 	GameSession.menu_open = false
 	check(cam.can_rotate() and cam._can_edge_pan(), "camera rotates and edge-pans on open ground with no UI open")
 	LogScreen.open_board(p)
