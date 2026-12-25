@@ -24,8 +24,8 @@ permissions:
 
 jobs:
   # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed, and a PR whose files
-  # all have an entry in tools/affected_areas.py runs only those areas, as one job. A PR that cannot change the game
-  # skips Godot.
+  # all have an entry in tools/affected_areas.py runs only those areas, as one job. The seed sweeps join either when a
+  # file they load changed. A PR that cannot change the game skips Godot.
   # Never use paths-ignore for docs PRs here because Protect main requires tests (core) and tests (features).
   select-tiers:
     runs-on: ubuntu-latest
@@ -69,8 +69,11 @@ jobs:
               echo "::error::Could not list PR #${PR_NUMBER} files."
               exit 1
             }
+            sweeps=$(printf '%s\n' "$files" | python3 tools/affected_areas.py --sweeps)
+            echo "Seed sweeps for this PR: $sweeps"
+            if [ "$sweeps" = "no" ]; then SWEEPS=""; else SWEEPS=",$SWEEPS"; fi
             if printf '%s\n' "$files" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
-              jobs="$CORE,$FEATURES,$ART,$SWEEPS"
+              jobs="$CORE,$FEATURES,$ART$SWEEPS"
             else
               areas=$(printf '%s\n' "$files" | python3 tools/affected_areas.py)
               # A release PR only bumps the version and notes; the code under it was tested when it merged.
@@ -79,13 +82,13 @@ jobs:
               fi
               echo "Test areas for this PR: $areas"
               case "$areas" in
-                all) jobs="$CORE,$FEATURES,$SWEEPS" ;;
+                all) jobs="$CORE,$FEATURES$SWEEPS" ;;
                 none)
                   # One job without Godot, so the required checks still report.
                   jobs='{"name":"no game changes","args":""}'
                   echo "skip_godot=true" >> "$GITHUB_OUTPUT"
                   ;;
-                *) jobs="{\"name\":\"affected\",\"args\":\"area=$areas\"}" ;;
+                *) jobs="{\"name\":\"affected\",\"args\":\"area=$areas\"}$SWEEPS" ;;
               esac
             fi
           else
@@ -122,7 +125,7 @@ jobs:
           RUNNER_ARGS: ${{ matrix.tier.args }}
         run: |
           set -o pipefail
-          # Unquoted on purpose: "tier=features shard=1/6" is two arguments.
+          # Unquoted on purpose: "tier=features shard=1/5" is two arguments.
           "$GODOT_BIN" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $RUNNER_ARGS 2>&1 | tee "test-${TIER}.log"
           rc=${PIPESTATUS[0]}
           # A script error aborts only its own test function, so the runner can still print ALL PASSED.

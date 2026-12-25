@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 import affected_areas
-from affected_areas import AREAS_BY_PATH, ROOT, SHARED_SCRIPTS, pick
+from affected_areas import AREAS_BY_PATH, ROOT, SHARED_SCRIPTS, SWEEP_SCRIPTS, pick, runs_sweeps
 
 SHARED_FILES = [
     "scripts/main.gd",
@@ -40,7 +40,7 @@ FILES_OUTSIDE_THE_GAME = [
 
 # Areas that test only shared scripts. smoke runs with every selection.
 AREAS_WITHOUT_AN_ENTRY = {"big_water", "big_water_sweep", "camera", "find_sweep", "game_rules", "milestones", "overdrive",
-                          "pod_room_sweep", "smoke", "start_area_sweep", "start_rock_sweep"}
+                          "pod_room_sweep", "smoke", "start_area_sweep", "start_rock_sweep", "sweep_scripts"}
 
 
 class AffectedAreasTests(unittest.TestCase):
@@ -166,6 +166,38 @@ class AffectedAreasTests(unittest.TestCase):
 
     def test_selection_too_long_for_one_job_runs_everything(self):
         self.assertEqual(pick([pattern.replace("*", "x") for pattern in AREAS_BY_PATH]), "all")
+
+    def test_hud_alone_runs_the_full_tiers_without_the_sweeps(self):
+        self.assertEqual(pick(["scripts/ui/hud.gd"]), "all")
+        self.assertFalse(runs_sweeps(["scripts/ui/hud.gd"]))
+
+    def test_world_generator_runs_the_sweeps(self):
+        self.assertTrue(runs_sweeps(["scripts/world/world_gen.gd"]))
+        self.assertTrue(runs_sweeps(["scripts/ui/hud.gd", "scripts/world/world_gen.gd.uid"]))
+
+    def test_every_sweep_script_runs_the_sweeps(self):
+        for path in SWEEP_SCRIPTS:
+            with self.subTest(path):
+                self.assertTrue((ROOT / path).is_file())
+                self.assertTrue(runs_sweeps([path]))
+
+    def test_file_of_an_unknown_kind_runs_the_sweeps(self):
+        for path in ("project.godot", ".github/workflows/godot-tests.yml", "tools/affected_areas.py", "tests/test_base.gd",
+                     "scenes/main.tscn", "assets/worlds/ores.json"):
+            with self.subTest(path):
+                self.assertTrue(runs_sweeps(["scripts/ui/hud.gd", path]))
+        self.assertTrue(runs_sweeps([]))
+
+    def test_assets_other_tests_and_documents_do_not_run_the_sweeps(self):
+        files = ["assets/models/items/hand_scanner.glb", "assets/models/items/hand_scanner.glb.import",
+                 "tools/blender/export_glb.py", "tests/features/test_hud.gd", "COLLABORATION.md", "scripts/ui/hud.gd"]
+        self.assertFalse(runs_sweeps(files))
+
+    def test_changed_sweep_runs_with_either_selection(self):
+        sweep = "tests/sweeps/test_vent_sweep.gd"
+        self.assertEqual(pick([sweep]), "vent_sweep")
+        self.assertFalse(runs_sweeps([sweep]))  # its own area is enough
+        self.assertTrue(runs_sweeps([sweep, "scripts/ui/hud.gd"]))
 
 
 if __name__ == "__main__":
