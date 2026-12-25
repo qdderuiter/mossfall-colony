@@ -1,12 +1,13 @@
 //! Everything that runs gh or one of the repo's scripts. Each request from the page gets its own thread.
 
 use crate::data::{self, Step};
+use crate::{game, jobs};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
@@ -21,6 +22,10 @@ pub struct App {
     /// Process id of the running release.ps1. At most one runs.
     release: Mutex<Option<u32>>,
     stopped: AtomicBool,
+    /// Held while a game version is being installed.
+    installing: Mutex<()>,
+    /// Counts the worktree scans, so measuring for an older one stops.
+    scans: AtomicU64,
     watch: Mutex<data::TestWatch>,
 }
 
@@ -74,9 +79,44 @@ fn latest_release() -> Reply<(String, String, u64)> {
     Ok((tag, name, asset["size"].as_u64().unwrap_or(0)))
 }
 
-fn downloads_folder() -> Reply<PathBuf> {
-    let home = std::env::var_os("USERPROFILE").ok_or("USERPROFILE is not set.")?;
-    Ok(PathBuf::from(home).join("Downloads"))
+fn local_app_data(folder: &str) -> Reply<PathBuf> {
+    let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set.")?;
+    Ok(PathBuf::from(local).join(folder))
+}
+
+fn tools_folder() -> Reply<PathBuf> {
+    local_app_data("mossfall-tools")
+}
+
+/// Where local-compute.ps1 keeps its records.
+fn compute_state() -> Reply<PathBuf> {
+    local_app_data("planet-colony-survivor")
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
+/// Starts a program and leaves it running.
+fn open(command: &mut Command) -> Reply<()> {
+    command.spawn().map(drop).map_err(|e| format!("Could not start {}: {e}", command.get_program().to_string_lossy()))
+}
+
+/// The bytes in a folder, not following links. None when `wanted` says to give up.
+fn folder_size(folder: &Path, wanted: &dyn Fn() -> bool) -> Option<u64> {
+    if !wanted() {
+        return None;
+    }
+    let mut bytes = 0;
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_dir() {
+            bytes += folder_size(&entry.path(), wanted)?;
+        } else if kind.is_file() {
+            bytes += entry.metadata().map_or(0, |m| m.len());
+        }
+    }
+    Some(bytes)
 }
 
 impl App {
@@ -86,6 +126,8 @@ impl App {
             send: Box::new(send),
             release: Mutex::new(None),
             stopped: AtomicBool::new(false),
+            installing: Mutex::new(()),
+            scans: AtomicU64::new(0),
             watch: Mutex::default(),
         }
     }
@@ -107,15 +149,18 @@ impl App {
                     self.stop_release();
                     Ok(())
                 }
-                "download" => self.download(),
-                "reveal" => self.reveal(),
-                "scan" => self.scan(),
+                "game" => self.game(),
+                "play" => self.play(request["update"] == true),
+                "folder" => self.open_game_folder(),
+                "scan" => self.clone().scan(),
                 "remove" => self.remove(&request["paths"]),
-                "github" => command("explorer")
-                    .arg(format!("https://github.com/{REPO}/releases/latest"))
-                    .spawn()
-                    .map(drop)
-                    .map_err(|e| e.to_string()),
+                "branches" => self.delete_branches(&request["names"]),
+                "jobs" => compute_state().map(|state| (self.send)(jobs::snapshot(&state, text(&request["job"])))),
+                "stopJob" => self.stop_job(text(&request["job"]), request["pid"].as_u64().unwrap_or(0)),
+                "openLog" => compute_state()
+                    .and_then(|state| jobs::log_of(&state, text(&request["job"])))
+                    .and_then(|log| open(command("notepad").arg(log))),
+                "github" => open(command("explorer").arg(format!("https://github.com/{REPO}/releases/latest"))),
                 _ => Err(format!("Unknown command: {cmd}")),
             };
             if let Err(error) = result {
@@ -239,17 +284,47 @@ impl App {
         }
     }
 
-    fn download(&self) -> Reply<()> {
+    /// The installed version and the newest release.
+    fn game(&self) -> Reply<()> {
+        let installed = game::installed(&tools_folder()?);
+        // The installed game can still be played when GitHub cannot be asked.
+        let (latest, size, error) = match latest_release() {
+            Ok((tag, _, size)) => (Some(tag), size, None),
+            Err(error) => (None, 0, Some(error)),
+        };
+        (self.send)(json!({ "ev": "game", "installed": installed, "latest": latest, "size": size, "error": error }));
+        Ok(())
+    }
+
+    /// Starts the installed game, after installing the newest release when asked to.
+    fn play(&self, update: bool) -> Reply<()> {
+        let base = tools_folder()?;
+        if update {
+            // A second click while one is at work changes nothing.
+            let Ok(_busy) = self.installing.try_lock() else { return Ok(()) };
+            self.install(&base)?;
+        }
+        game::recover(&base);
+        let program = game::program(&game::folder(&base)).ok_or("The game is not installed.")?;
+        let folder = program.parent().ok_or("The game has no folder.")?;
+        open(command(&program.to_string_lossy()).current_dir(folder))?;
+        if update {
+            self.game()?;
+        }
+        Ok(())
+    }
+
+    fn install(&self, base: &Path) -> Reply<()> {
         let (tag, name, size) = latest_release()?;
-        let folder = downloads_folder()?;
-        let target = folder.join(&name);
-        // Downloaded beside it first, so an earlier copy survives a failed download.
-        let partial = folder.join(".mossfall-tools-download");
-        let _ = std::fs::remove_dir_all(&partial);
-        let incoming = partial.join(&name);
+        if game::installed(base).as_ref() == Some(&tag) {
+            return Ok(());
+        }
+        let download = base.join("download");
+        let _ = std::fs::remove_dir_all(&download);
+        let zip = download.join(&name);
         let mut child = command("gh")
             .args(["release", "download", &tag, "--repo", REPO, "--pattern", &name, "--dir"])
-            .arg(&partial)
+            .arg(&download)
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("Could not start gh: {e}"))?;
@@ -257,54 +332,99 @@ impl App {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
                 break status;
             }
-            let done = std::fs::metadata(&incoming).map_or(0, |m| m.len());
-            (self.send)(json!({ "ev": "download", "done": done, "size": size }));
+            let done = std::fs::metadata(&zip).map_or(0, |m| m.len());
+            (self.send)(json!({ "ev": "install", "tag": tag, "done": done, "size": size }));
             std::thread::sleep(Duration::from_millis(400));
         };
-        if !status.success() {
+        let result = if status.success() {
+            (self.send)(json!({ "ev": "install", "tag": tag, "done": size, "size": size, "unpacking": true }));
+            let tar = std::env::var_os("SystemRoot").ok_or("SystemRoot is not set.")?;
+            // Windows' own tar, which reads zip files.
+            let tar = PathBuf::from(tar).join("System32").join("tar.exe");
+            game::install(base, &zip, &tag, command(&tar.to_string_lossy()))
+        } else {
             let mut error = String::new();
             if let Some(mut stderr) = child.stderr.take() {
                 let _ = stderr.read_to_string(&mut error);
             }
-            let _ = std::fs::remove_dir_all(&partial);
-            return Err(format!("The download failed: {}", error.trim()));
+            Err(format!("The download failed: {}", error.trim()))
+        };
+        let _ = std::fs::remove_dir_all(&download);
+        result
+    }
+
+    fn open_game_folder(&self) -> Reply<()> {
+        let base = tools_folder()?;
+        game::recover(&base);
+        let folder = game::folder(&base);
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        open(command("explorer").arg(folder))
+    }
+
+    /// Lists the worktrees, then the branches, and measures each worktree while the page already shows them.
+    fn scan(self: Arc<Self>) -> Reply<()> {
+        let scan = self.scans.fetch_add(1, Ordering::SeqCst) + 1;
+        let trees = self.script_json("prune-worktrees.ps1")?;
+        (self.send)(json!({ "ev": "scan", "trees": trees }));
+        let paths = trees.as_array().into_iter().flatten().filter_map(|t| t["Path"].as_str()).map(PathBuf::from);
+        let queue = Arc::new(Mutex::new(paths.collect::<Vec<_>>().into_iter()));
+        for _ in 0..4 {
+            let (app, queue) = (self.clone(), queue.clone());
+            std::thread::spawn(move || {
+                loop {
+                    let Some(path) = queue.lock().unwrap().next() else { break };
+                    let bytes = folder_size(&path, &|| app.scans.load(Ordering::SeqCst) == scan);
+                    let Some(bytes) = bytes else { break };
+                    (app.send)(json!({ "ev": "size", "path": path.to_string_lossy(), "bytes": bytes }));
+                }
+            });
         }
-        std::fs::rename(&incoming, &target).map_err(|e| format!("Could not save {name}: {e}"))?;
-        let _ = std::fs::remove_dir_all(&partial);
-        (self.send)(json!({ "ev": "downloaded", "name": name }));
+        // After the worktrees, not beside them: two fetches at once can fail on a locked ref.
+        match self.script_json("prune-branches.ps1") {
+            Ok(found) => (self.send)(json!({ "ev": "branches", "found": found })),
+            Err(error) => (self.send)(json!({ "ev": "error", "cmd": "branches", "message": error })),
+        }
         Ok(())
     }
 
-    fn reveal(&self) -> Reply<()> {
-        let (_, name, _) = latest_release()?;
-        let path = downloads_folder()?.join(name);
-        // explorer wants the quotes around the path only, which the normal argument quoting cannot produce.
-        command("explorer")
-            .raw_arg(format!("/select,\"{}\"", path.display()))
-            .spawn()
-            .map(drop)
-            .map_err(|e| e.to_string())
+    fn script_json(&self, script: &str) -> Reply<Value> {
+        let out = run_script(self.root()?, script, &["-Json"])?;
+        // git may warn above the JSON.
+        let json = out.lines().rfind(|line| !line.trim().is_empty()).unwrap_or_default();
+        serde_json::from_str(json).map_err(|e| format!("Unexpected output: {e}\n{out}"))
     }
 
-    fn scan(&self) -> Reply<()> {
-        let out = run_script(self.root()?, "prune-worktrees.ps1", &["-Json"])?;
-        let found: Value = serde_json::from_str(out.trim()).map_err(|e| format!("Unexpected output: {e}\n{out}"))?;
-        (self.send)(json!({ "ev": "scan", "trees": found }));
-        Ok(())
-    }
-
-    /// Removes worktrees from the list the page showed. A file, because hundreds of paths do not fit on a
-    /// command line.
-    fn remove(&self, paths: &Value) -> Reply<()> {
+    /// Runs a script's -Apply on exactly the lines the page showed and the owner kept ticked. A file, because
+    /// hundreds of names do not fit on a command line.
+    fn apply(&self, script: &str, approved: &Value) -> Reply<String> {
         let root = self.root()?;
-        let paths: Vec<&str> = paths.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-        let list = std::env::temp_dir().join(format!("mossfall-tools-approved-{}.txt", std::process::id()));
-        std::fs::write(&list, paths.join("\n")).map_err(|e| format!("Could not save the approved list: {e}"))?;
+        let lines: Vec<&str> = approved.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let list = std::env::temp_dir().join(format!("mossfall-tools-{script}-{}.txt", std::process::id()));
+        std::fs::write(&list, lines.join("\n")).map_err(|e| format!("Could not save the approved list: {e}"))?;
         let file = list.to_string_lossy();
-        let out = run_script(root, "prune-worktrees.ps1", &["-Apply", "-Approved", &file]);
+        let out = run_script(root, script, &["-Apply", "-Approved", &file]);
         let _ = std::fs::remove_file(&list);
-        let out = out?;
-        (self.send)(json!({ "ev": "removed", "output": out.trim() }));
+        Ok(out?.trim().to_string())
+    }
+
+    fn remove(&self, paths: &Value) -> Reply<()> {
+        let output = self.apply("prune-worktrees.ps1", paths)?;
+        (self.send)(json!({ "ev": "removed", "output": output }));
+        Ok(())
+    }
+
+    fn delete_branches(&self, names: &Value) -> Reply<()> {
+        let output = self.apply("prune-branches.ps1", names)?;
+        (self.send)(json!({ "ev": "deleted", "output": output }));
+        Ok(())
+    }
+
+    /// The page has already asked for confirmation.
+    fn stop_job(&self, job: &str, pid: u64) -> Reply<()> {
+        let state = compute_state()?;
+        let label = jobs::stop(&state, job, pid, command("taskkill"))?;
+        (self.send)(json!({ "ev": "stopped", "label": label }));
+        (self.send)(jobs::snapshot(&state, job));
         Ok(())
     }
 }

@@ -3,6 +3,8 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod data;
+mod game;
+mod jobs;
 mod tasks;
 mod win;
 

@@ -54,6 +54,8 @@ $ReserveRamBytes = [int64][Math]::Min($OwnerRamBytes, $TotalRamBytes * $SmallPcR
 $StateDir = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor'
 $SlotsDir = Join-Path $StateDir 'slots'
 $LogsDir = Join-Path $StateDir 'logs'
+$WaitingDir = Join-Path $StateDir 'waiting'                   # one <pid>.json per job that waits for a slot
+$WaitingFile = Join-Path $WaitingDir "$PID.json"
 $StateFile = Join-Path $StateDir 'compute-job.json'           # legacy single-file pointer (kept updated best-effort)
 $HistoryFile = Join-Path $StateDir 'compute-history.jsonl'    # one line per job, read by tools/workflow_metrics.py
 New-Item -ItemType Directory -Force -Path $StateDir, $SlotsDir, $LogsDir | Out-Null
@@ -169,6 +171,26 @@ function Clear-SlotState([string]$slotName, [string]$label, [string]$logPath) {
         logPath  = $logPath
     }
     try { Set-Content -Encoding UTF8 -LiteralPath $path -Value ($payload | ConvertTo-Json -Depth 4) } catch { }
+}
+
+# So that -Status readers such as Mossfall Tools see a waiting job and can cancel it. procStart tells this
+# process apart from a later one that gets the same pid. Best-effort: a job never fails on its own record.
+function Write-WaitingState([string]$lane) {
+    try {
+        New-Item -ItemType Directory -Force -Path $WaitingDir | Out-Null
+        $json = @{
+            label     = $Label
+            lane      = $lane
+            pid       = $PID
+            procStart = [string](Get-Process -Id $PID).StartTime.ToFileTimeUtc()
+            queued    = $queuedAt.ToString('s')
+        } | ConvertTo-Json
+        Set-Content -Encoding UTF8 -LiteralPath $WaitingFile -Value $json
+    } catch { }
+}
+
+function Clear-WaitingState {
+    Remove-Item -LiteralPath $WaitingFile -Force -ErrorAction SilentlyContinue
 }
 
 function Format-ActiveSummary {
@@ -499,7 +521,12 @@ try {
     $reportedWait = $false
     if ($resolvedLane -eq 'exclusive') {
         $remainingMs = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
-        if (-not (Try-AcquireMutex $gateMutex $remainingMs)) {
+        $gateHeld = Try-AcquireMutex $gateMutex 0
+        if (-not $gateHeld) {
+            Write-WaitingState $resolvedLane
+            $gateHeld = Try-AcquireMutex $gateMutex $remainingMs
+        }
+        if (-not $gateHeld) {
             $jobExit = 75
             [Console]::Error.WriteLine("Timed out waiting for exclusive gate ($WaitMinutes min).")
             exit 75
@@ -510,6 +537,7 @@ try {
             $remainingMs = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
             if (-not (Try-AcquireMutex $m 0)) {
                 if (-not $reportedWait) {
+                    Write-WaitingState $resolvedLane
                     Write-Host "Exclusive job '$Label' draining active lanes (up to $WaitMinutes min): $(Format-ActiveSummary)"
                     $reportedWait = $true
                 }
@@ -548,6 +576,7 @@ try {
                 }
                 if (-not $reportedWait) {
                     $why = if ($resolvedLane -eq 'suite') { 'busy or short of free RAM' } else { 'busy' }
+                    Write-WaitingState $resolvedLane
                     Write-Host "Lane '$resolvedLane' $why for '$Label' (waiting up to $WaitMinutes min). Active: $(Format-ActiveSummary)"
                     $reportedWait = $true
                 }
@@ -560,6 +589,7 @@ try {
         }
     }
 
+    Clear-WaitingState
     $startedAt = Get-Date
     $jobStartedIso = $startedAt.ToString('s')
     $stamp = $startedAt.ToString('yyyyMMdd-HHmmss')
@@ -601,6 +631,7 @@ try {
     $jobExit = Invoke-ManagedProcess $exePath $ArgList $Label $resolvedLane $slotName $isBlender $MaxMinutes $logPath $jobStartedIso $logWriter $userDirPath
     exit $jobExit
 } finally {
+    Clear-WaitingState
     if ($logWriter) {
         try { $logWriter.Dispose() } catch { }
     }

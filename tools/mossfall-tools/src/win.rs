@@ -1,4 +1,4 @@
-//! The two Windows calls the window needs, declared here so no crate is added for them.
+//! The Windows calls the program needs, declared here so no crate is added for them.
 
 const MB_YESNO: u32 = 0x4;
 const MB_ICONWARNING: u32 = 0x30;
@@ -14,6 +14,23 @@ const NIIF_INFO: u32 = 1;
 const NIIF_ERROR: u32 = 3;
 const WM_GETICON: u32 = 0x7F;
 const IDI_APPLICATION: usize = 32512;
+
+const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+const STILL_ACTIVE: u32 = 259;
+
+/// SYSTEMTIME from minwinbase.h.
+#[repr(C)]
+#[derive(Default)]
+struct SystemTime {
+    year: u16,
+    month: u16,
+    weekday: u16,
+    day: u16,
+    hour: u16,
+    minute: u16,
+    second: u16,
+    milliseconds: u16,
+}
 
 /// NOTIFYICONDATAW from shellapi.h.
 #[repr(C)]
@@ -42,9 +59,81 @@ unsafe extern "system" {
     fn LoadIconW(instance: isize, name: *const u16) -> isize;
 }
 
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
+    fn CloseHandle(handle: isize) -> i32;
+    fn GetExitCodeProcess(process: isize, code: *mut u32) -> i32;
+    fn GetProcessTimes(process: isize, created: *mut u64, exited: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
+    fn QueryFullProcessImageNameW(process: isize, flags: u32, name: *mut u16, size: *mut u32) -> i32;
+    fn FileTimeToSystemTime(file: *const u64, system: *mut SystemTime) -> i32;
+    fn SystemTimeToTzSpecificLocalTime(zone: isize, utc: *const SystemTime, local: *mut SystemTime) -> i32;
+    fn GetLocalTime(time: *mut SystemTime);
+}
+
 #[link(name = "shell32")]
 unsafe extern "system" {
     fn Shell_NotifyIconW(message: u32, data: *const NotifyIconData) -> i32;
+}
+
+/// A date and time on this PC's clock, written the way PowerShell's ToString('s') writes it.
+fn stamp(t: &SystemTime) -> String {
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute, t.second)
+}
+
+pub fn local_now() -> String {
+    let mut now = SystemTime::default();
+    // SAFETY: writes one SYSTEMTIME.
+    unsafe { GetLocalTime(&mut now) };
+    stamp(&now)
+}
+
+/// An open running process. While this is held Windows gives its id to no other process, so what was checked
+/// on it still holds when it is stopped.
+pub struct Process {
+    handle: isize,
+    /// When it started, as a FILETIME.
+    pub created: u64,
+    /// The same moment on this PC's clock.
+    pub created_local: String,
+    pub image: std::path::PathBuf,
+}
+
+impl Process {
+    pub fn open(pid: u32) -> Option<Process> {
+        // SAFETY: a failed open returns 0, checked below; the handle is closed by Drop.
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if handle == 0 {
+            return None;
+        }
+        let mut process = Process { handle, created: 0, created_local: String::new(), image: Default::default() };
+        let (mut code, mut exited, mut kernel, mut user) = (0, 0, 0, 0);
+        let mut name = [0u16; 1024];
+        let mut size = name.len() as u32;
+        let (mut utc, mut local) = (SystemTime::default(), SystemTime::default());
+        // SAFETY: every pointer is to a live value of the type the call writes, and `size` holds the buffer's.
+        let ok = unsafe {
+            GetExitCodeProcess(handle, &mut code) != 0
+                && code == STILL_ACTIVE
+                && GetProcessTimes(handle, &mut process.created, &mut exited, &mut kernel, &mut user) != 0
+                && QueryFullProcessImageNameW(handle, 0, name.as_mut_ptr(), &mut size) != 0
+                && FileTimeToSystemTime(&process.created, &mut utc) != 0
+                && SystemTimeToTzSpecificLocalTime(0, &utc, &mut local) != 0
+        };
+        if !ok {
+            return None;
+        }
+        process.image = String::from_utf16_lossy(&name[..size as usize]).into();
+        process.created_local = stamp(&local);
+        Some(process)
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        // SAFETY: opened by open, closed once.
+        unsafe { CloseHandle(self.handle) };
+    }
 }
 
 /// Fills a fixed Windows string, cutting what does not fit and keeping the closing zero.
@@ -118,6 +207,13 @@ impl Notifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn this_process_reads_back() {
+        let own = Process::open(std::process::id()).unwrap();
+        assert_eq!(own.image.file_name(), std::env::current_exe().unwrap().file_name());
+        assert!(own.created_local <= local_now());
+    }
 
     #[test]
     fn the_notification_struct_has_the_size_windows_expects() {
