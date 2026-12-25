@@ -12,3 +12,7 @@ func emission_scale(mat_name: String) -> float:
 	if mat_name == FURNACE_MAT:
 		return FURNACE_RUNNING if status_state() == State.RUNNING else FURNACE_IDLE
 	return super(mat_name)
+
+
+func _work_rate() -> float:
+	return super() * Charter.rate_in(world, Charter.WORKSHOP)

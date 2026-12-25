@@ -78,6 +78,7 @@ func _test_requests() -> void:
 	await _test_row_range(main, field)
 	await _test_stroke_runs_out(main, field)
 	await _test_panel_overlap(main, field)
+	await _test_board(main)
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real requests
 
@@ -850,6 +851,41 @@ func _test_panel_overlap(main: Node, field: Vector2i) -> void:
 		"the client's build menu hides the goal hint and only one of it and the settler card stays open (hint hidden %s, menu %s under card %s, card %s under menu %s)"
 		% [open.get("goal_hint_hidden"), carded.get("dock"), carded.get("settler_card"), reopened.get("settler_card"), reopened.get("dock")])
 	await _tap("p1_cancel")
+
+
+## #1109: the bulletin board opened, used and closed with the joined player's own keys.
+func _test_board(main: Node) -> void:
+	var world: World = main.world
+	var host: Player = main.coop.player(1)
+	var guest: Player = main.coop.player(GUEST)
+	for task: Dictionary in world.daily.tasks:  # more than one to claim, so a second claim would show
+		task.progress = task.count
+		task.claimed = false
+	var claimed := func() -> int: return world.daily.tasks.filter(func(t: Dictionary) -> bool: return t.claimed).size()
+	var host_open: Array[String] = []  # where the host's run showed the board or a log, after which press
+	var look := func(after: String) -> void:
+		if guest.log_open or guest.board_open:
+			host_open.append("guest's copy after " + after)
+		if host.log_open or host.board_open or (main.hud.colony_log as ColonyLog).visible:
+			host_open.append("host's log after " + after)
+	var board := world.find_building(DailyTasks.BOARD_ID)
+	await _place_guest(main, board.cell + Vector2i.DOWN, Vector2.UP)
+	await _tap("p1_use")
+	await _second()  # a claim sent by the opening press would be here by now
+	var opened: bool = (await _ask("screen")).get("board", false) and claimed.call() == 0
+	look.call("the opening press")
+	await _tap("p1_use")
+	await _second()  # so would a second claim
+	var claims: int = claimed.call()
+	look.call("the claiming press")
+	await _tap("p1_cancel")
+	await _second()
+	var closed: bool = not (await _ask("screen")).get("board", true)
+	look.call("cancel")
+	check(opened and claims == 1 and closed,
+		"a joined player opens the bulletin board with use, which claims nothing, the next press claims one task on the host and cancel closes it (opened %s, claimed %d, closed %s)"
+		% [opened, claims, closed])
+	check(host_open.is_empty(), "while a joined player reads the board, the host's copy of them and the host's own log stay closed %s" % [host_open])
 
 
 func _client_log() -> String:

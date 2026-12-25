@@ -31,13 +31,14 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/building_panel/*.gd": "building_panel building drill drill_panel hud labels machine_queue requests storage storage_panel upgrade_card",
+    "scripts/features/charter/*.gd": "charter",
     "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
         "power save scenery script_errors spire validation weather"),
     "scripts/buildings/beacon.gd": "building_paint hud labels power prediction save script_errors worldgen",
     "scripts/buildings/bonfire.gd": "power save script_errors settlers sit worldgen",
-    "scripts/buildings/bulletin_board.gd": "daily_tasks",
+    "scripts/buildings/bulletin_board.gd": "daily_tasks requests",
     "scripts/buildings/burner_gen.gd": (
         "blueprint building building_stream hud mover_stream palms place_stroke power save scenery script_errors "
         "storage validation"),
@@ -432,6 +433,8 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/storage_page.gd",
     "scripts/features/building_panel/storage_screen.gd",
     "scripts/features/building_panel/upgrade_block.gd",
+    "scripts/features/charter/charter.gd",
+    "scripts/features/charter/charter_dialog.gd",
     "scripts/net/building_stream.gd",
     "scripts/net/lan_beacon.gd",
     "scripts/net/mover_stream.gd",
@@ -473,6 +476,7 @@ SWEEP_SCRIPTS = (
     "scripts/ui/dev/dev_chat.gd",
     "scripts/ui/dev/dev_chat_bridge.gd",
     "scripts/ui/dev/dev_chat_context.gd",
+    "scripts/ui/event_dialog.gd",
     "scripts/ui/fps_counter.gd",
     "scripts/ui/goal_overlay.gd",
     "scripts/ui/help_panel.gd",

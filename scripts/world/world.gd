@@ -145,6 +145,7 @@ var _blocking := {Build.PLACE: _parts_of(block_keys(Build.PLACE)), Build.UPGRADE
 var colony: Colony = part("colony")
 var sky_drops: SkyDrops = part("sky_drops")  # what fell from the sky and is still there to collect (saved)
 var trade: Trade = part("trade")  # the orbital trade ship's offers and what was bought
+var charter: Charter = part("charter")  # the colony's permanent bonus, "" until it is chosen (saved)
 var logistics := Logistics.new()
 var forage: Forage = part("forage")  # wild plants to pick by hand
 var finds: Finds = part("finds")  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)

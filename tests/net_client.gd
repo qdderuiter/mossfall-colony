@@ -267,7 +267,7 @@ class Panels:
 			"panel_name": me.building_panel._name.text if me.panel_building != null else "",
 			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
 			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open(),
-			"trade": me.trade_open, "mail": _mail(main)}
+			"trade": me.trade_open, "mail": _mail(main), "board": me.board_open and main.hud.colony_log.visible}
 
 	## What floats above the mailbox on this side, {} when nothing does.
 	static func _mail(main: Node) -> Dictionary:
@@ -582,6 +582,9 @@ class Driver extends Node:
 				reply = Movers.of(main)
 			"mark", "trail":
 				reply = trail
+			"charter":  # tries to choose, which only the host may
+				reply = {"took": main.world.charter.choose(Charter.GARDEN), "id": main.world.charter.id,
+					"dialog": CharterDialog.of(main.hud).visible, "walk": (main.coop.player(main.seat) as Player).walk_speed()}
 			"world":
 				reply = Map.of(main)
 			"screen":
