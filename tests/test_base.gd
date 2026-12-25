@@ -60,10 +60,11 @@ func _run_machine(m: Machine, seconds: float) -> void:
 		m._tick(0.25)
 
 
-## A fresh seed-42 run for the colony tests: returns the main scene, the world and a habitat spot near the pod.
-func _fresh_run() -> Node:
+## A fresh seed-42 run: the main scene with every step built, or only the steps named in `build_only` and what they need.
+func _fresh_run(build_only: Array[String] = []) -> Node:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = 42
+	main.build_only = build_only
 	add_child(main)
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)  # tests step time by hand
