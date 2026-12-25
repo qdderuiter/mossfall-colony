@@ -85,6 +85,7 @@ AREAS_BY_PATH = {
     "scripts/core/control_hints.gd": "key_rebinding menus tutorial",
     "scripts/core/crops.gd": "forage garden models perks seasons",
     "scripts/core/daily_tasks.gd": "daily_tasks mirror net_session requests save section_stream",
+    "scripts/core/declared_scripts.gd": "declared_scripts",
     "scripts/core/festivals.gd": (
         "building_stream colony four_players garden mood mover_stream net_session paused_world requests settlers "
         "sleep"),
