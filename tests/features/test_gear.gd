@@ -6,6 +6,7 @@ func run() -> bool:
 	_test_icons()
 	await _test_stories()
 	await _test_gear()
+	check(GameSession.character_for(1).id == Characters.PRESETS[0].id, "the gear tests leave the default character as the first preset")
 	return true
 
 
@@ -154,6 +155,7 @@ func _test_gear() -> void:
 	check(inside and bar.slot_size >= InventoryBar.MIN_SLOT and hotbar_right <= hud.minimap_rect(view).position.x,
 		"16 slots, the gear slots and a full hotbar fit at 1600x900 (%s, hotbar to %.0f)" % [bar.get_rect(), hotbar_right])
 	main.queue_free()
+	GameSession.character_ids.clear()
 	await get_tree().process_frame
 
 
@@ -195,7 +197,6 @@ func _test_stories() -> void:
 		index += 1
 	check(wrong.is_empty(), "hovering an inventory slot or a gear slot shows that piece's story %s" % [wrong])
 	main.queue_free()
-	GameSession.character_ids.clear()
 	await get_tree().process_frame
 
 
