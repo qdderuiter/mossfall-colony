@@ -424,6 +424,7 @@ SWEEP_SCRIPTS = (
     "scripts/player/player_input.gd",
     "scripts/player/rover_drive.gd",
     "scripts/player/scanner.gd",
+    "scripts/player/screens/trade_screen.gd",
     "scripts/ui/alert_strip.gd",
     "scripts/ui/build_menu.gd",
     "scripts/ui/colony_log.gd",
