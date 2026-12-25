@@ -1,12 +1,14 @@
 extends "res://tests/test_base.gd"
 ## The runner itself: a script error or a changed settings file fails the run, area= selects what runs, and
-## shard= splits it evenly.
+## shard= splits it evenly. The areas come from the tests folders.
 
 
 func run() -> bool:
 	_test_script_error_fails_run()
 	_test_settings_change_fails_run()
 	_test_shards_are_complete_and_balanced()
+	_test_areas_come_from_the_folder()
+	_test_run_order()
 	# A selection child that ran everything would otherwise start children of its own, forever.
 	if not SELECTION_CHILD_ARG in OS.get_cmdline_user_args():
 		_test_area_selects_only_that_area()
@@ -147,3 +149,32 @@ func _test_shards_are_complete_and_balanced() -> void:
 		print("  %s shard seconds: %s" % [split[0], seconds])
 	runner.free()
 	check(problems.is_empty(), "6 features and 2 core shards hold every area once, smoke in all, none over 1.25x the average %s" % [problems])
+
+
+func _test_areas_come_from_the_folder() -> void:
+	const FOLDER := TEST_SAVE_DIR + "/areas"
+	const FILES: Array[String] = ["test_beta.gd", "test_alpha.gd", "helper.gd", "test_alpha.gd.uid"]
+	DirAccess.make_dir_recursive_absolute(FOLDER)
+	for file in FILES:
+		FileAccess.open(FOLDER.path_join(file), FileAccess.WRITE).store_string("")
+	var areas: Array[String] = load("res://tests/test_runner.gd")._areas_in(FOLDER)
+	for file in FILES:
+		DirAccess.remove_absolute(FOLDER.path_join(file))
+	DirAccess.remove_absolute(FOLDER)
+	check(areas == (["alpha", "beta"] as Array[String]), "a tier's areas are the test_<area>.gd files in its folder %s" % [areas])
+
+
+func _test_run_order() -> void:
+	var runner: Node = load("res://tests/test_runner.gd").new()
+	var core: Array = runner._selected_areas("core", [] as Array[String]).map(runner._area_name)
+	var tiers: Array[String] = []
+	for path: String in runner._selected_areas("all", [] as Array[String]):
+		var tier := path.get_base_dir().get_file()
+		if tiers.is_empty() or tiers.back() != tier:
+			tiers.append(tier)
+	runner.free()
+	var rest := core.slice(1)
+	var sorted := rest.duplicate()
+	sorted.sort()
+	check(core[0] == "smoke" and not rest.is_empty() and rest == sorted and tiers == (["core", "features", "art"] as Array[String]),
+		"tier=core runs smoke first and the rest alphabetically; the tiers run in the order %s" % [tiers])

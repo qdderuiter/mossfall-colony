@@ -4,15 +4,11 @@ extends "res://tests/test_base.gd"
 ## `-- tier=core|features|art|all` picks a tier, `-- area=<name>[,<name>]` picks areas (plus smoke).
 ## `-- test=<name>[,<name>]` runs only those test functions, e.g. test=power_poles for _test_power_poles.
 ## `-- shard=1/2` runs one of two equally long parts of the selected areas (CI splits core and features this way).
-## Each area is tests/<tier>/test_<area>.gd.
+## Each area is a file tests/<tier>/test_<area>.gd; adding the file adds the area. Smoke runs first, the rest of a
+## tier in alphabetical order.
 ## Exits with code 0 when everything passes, 1 otherwise. A run that touches the player's settings file fails.
 
 const MODEL_TESTS := preload("res://tests/art/test_models.gd")
-const AREAS := {
-	"core": ["smoke", "script_errors", "inventory", "grades", "worldgen", "world_reuse", "big_water", "building", "drill", "colony", "save", "goals", "sim", "mirror", "weather", "spire", "meteor", "power", "first_minutes", "storage", "dead_ends", "alerts", "paused_world", "game_version", "game_rules", "crystals", "overdrive", "machine_sparkle", "trade_items", "seasons"],
-	"features": ["hud", "pause", "menus", "graphics_presets", "drones", "drone_restock", "rain_fog", "wind_turbine", "build_menu", "garden", "forestry", "settlers", "stats", "fishing", "juice", "forage", "gear", "buddy", "audio", "fauna", "mood", "wishes", "barks", "sit", "sleep", "daily_tasks", "letters", "event_dialog", "minimap", "recipe_book", "pinned_recipes", "output_icons", "shared_icons", "coop", "camera", "scanner", "finds", "colony_identity", "lod_switch", "medals", "milestones", "building_paint", "dev_chat", "net_session", "lan_beacon", "mover_stream", "prediction", "building_stream", "world_events", "sky_drops", "section_stream", "requests", "four_players", "drill_deposit_label", "photo_mode", "place_stroke", "key_rebinding", "cables", "gamepad", "creative", "tips", "labels", "footprints", "pick_swing", "blueprint", "mining_feel", "intro", "poi", "remove_confirm", "palms", "roads", "rover", "depots", "trade", "tutorial", "perks", "geothermal", "upgrade_card"],
-	"art": ["sky", "models", "scenery", "drone_rotors", "validation"],
-}
 ## Seconds each area takes in CI, to balance the shards: the median of 16 runs (2026-12-24), and for geothermal,
 ## big_water and worldgen the first runs after #782 and #951. Refresh from the log timestamps when one shard grows
 ## much slower than the rest.
@@ -30,7 +26,10 @@ const AREA_SECONDS := {
 }
 const DEFAULT_AREA_SECONDS := 6  # for new areas and the unlisted short ones, which take 0-8 s
 const SMOKE := "smoke"  # runs with every tier and area selection
-const VALID_TIERS := ["all", "core", "features", "art"]
+const TIERS := ["core", "features", "art"]  # folders of tests/, in run order
+const VALID_TIERS := ["all"] + TIERS
+
+static var AREAS := _areas_by_tier()  # tier -> its area names, in run order
 
 var _script_errors := ScriptErrorLog.new()
 var _shard := 1
@@ -134,6 +133,26 @@ func _parse_shard(text: String) -> bool:
 	_shard = parts[0].to_int()
 	_shard_count = parts[1].to_int()
 	return _shard >= 1 and _shard <= _shard_count
+
+
+static func _areas_by_tier() -> Dictionary[String, Array]:
+	var areas: Dictionary[String, Array] = {}
+	for tier: String in TIERS:
+		areas[tier] = _areas_in("res://tests/" + tier)
+	return areas
+
+
+## The areas whose test files are in `folder`: smoke first, then alphabetical.
+static func _areas_in(folder: String) -> Array[String]:
+	var names: Array[String] = []
+	for file in DirAccess.get_files_at(folder):
+		if file.begins_with("test_") and file.ends_with(".gd"):
+			names.append(_area_name(file))
+	names.sort()
+	if SMOKE in names:
+		names.erase(SMOKE)
+		names.push_front(SMOKE)
+	return names
 
 
 ## Why `wanted` cannot run, or "" when it can.
@@ -247,7 +266,7 @@ func _area_seconds(path: String) -> int:
 
 
 ## The name the log shows for an area, e.g. "gear" for res://tests/features/test_gear.gd.
-func _area_name(path: String) -> String:
+static func _area_name(path: String) -> String:
 	return path.get_file().get_basename().trim_prefix("test_")
 
 

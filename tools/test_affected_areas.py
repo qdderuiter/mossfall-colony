@@ -2,7 +2,9 @@
 
 import fnmatch
 import re
+import tempfile
 import unittest
+from pathlib import Path
 
 import affected_areas
 from affected_areas import AREAS_BY_PATH, ROOT, SHARED_SCRIPTS, pick
@@ -111,6 +113,18 @@ class AffectedAreasTests(unittest.TestCase):
     def test_documentation_beside_a_mapped_file_adds_only_the_areas_that_read_it(self):
         self.assertEqual(pick(["COLLABORATION.md", "scripts/world/poi_view.gd"]), "game_version,poi")
         self.assertEqual(pick(["README.md", "scripts/world/poi_view.gd"]), "game_version,gamepad,poi")
+
+    def test_runner_areas_are_the_test_files_in_the_tier_folders(self):
+        in_folders = {file.name.removeprefix("test_").removesuffix(".gd") for tier in ("core", "features", "art")
+                      for file in (ROOT / "tests" / tier).iterdir() if re.fullmatch(r"test_\w+\.gd", file.name)}
+        self.assertEqual(affected_areas.runner_areas(), in_folders)
+        with tempfile.TemporaryDirectory() as folder:  # holds no test_runner.gd, so a read of it would fail
+            for path in ("core/test_alpha.gd", "core/test_alpha.gd.uid", "core/helper.gd", "features/test_beta.gd",
+                         "art/test_gamma.gd", "test_base.gd"):
+                file = Path(folder, "tests", path)
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+            self.assertEqual(affected_areas.runner_areas(Path(folder)), {"alpha", "beta", "gamma"})
 
     def test_table_names_every_area_of_the_runner(self):
         table = [*AREAS_BY_PATH.values(), *affected_areas.AREAS_BY_FOLDER.values()]
