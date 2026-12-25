@@ -67,6 +67,7 @@ var placing_rot := 0  # quarter turns of the building being placed
 var paint_color := ""  # active paint swatch hex without '#', or "" to reset to default (#244)
 var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
 var payment := BuildPayment.new(self)
+var undo := BuildUndo.new(self)
 var layouts := LayoutCopy.new(self)
 var paste_pieces: Array[Dictionary]:  # the copied layout being pasted
 	get:
@@ -120,7 +121,6 @@ var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
 var _scan_ping: ScannerPing
-var _undo: Dictionary = {}  # the last build or removal: {kind, epoch, entries}; one step deep, per player
 var _stroke_open := false  # a drag-place stroke is going on (the place key or button is held)
 var cable_from := NO_CELL  # the structure the cable being laid starts at, NO_CELL until one is picked
 var _route: CableRoute  # the route to the cursor, planned again when _route_key changes
@@ -1183,7 +1183,7 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 		b.set_paint(next_hex)
 	if entries.is_empty():
 		return 0
-	set_undo("paint", entries)
+	undo.record(BuildUndo.Kind.PAINT, entries)
 	var label: String = Buildings.def(target.id).name
 	var count_text := " x%d" % entries.size() if entries.size() > 1 else ""
 	if next_hex == "":
@@ -1503,7 +1503,7 @@ func demolish_at(cell: Vector2i) -> void:
 		paid.append_array(BuildPayment.held_shares(b))
 		world.remove_building(cell)  # first, so a removed crate is not refunded into itself
 		var refund := payment.give_back(paid)
-		set_undo("remove", [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refund.given}])
+		undo.record(BuildUndo.Kind.REMOVE, [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refund.given}])
 		message.emit("Removed %s%s" % [b.display_name(), " (some items lost, inventory full)" if refund.lost else ""])
 
 
@@ -1515,7 +1515,7 @@ func _take_road(cell: Vector2i) -> void:
 		shares.append({"cell": NO_CELL, "item": item, "count": cost[item]})
 	world.roads.lift(cell)
 	var refund := payment.give_back(shares)
-	set_undo("remove", [{"id": Roads.ID, "anchor": cell, "rot": 0, "money": refund.given}])
+	undo.record(BuildUndo.Kind.REMOVE, [{"id": Roads.ID, "anchor": cell, "rot": 0, "money": refund.given}])
 	message.emit("Removed Road%s" % (" (some refund lost, inventory full)" if refund.lost else ""))
 
 
@@ -1595,10 +1595,7 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 		BuildPayment.note_drawn(b, shares)
 	remember_building(id)
 	GameSettings.buildings_placed += 1
-	if new_step or _undo.get("kind", "") != "place" or int(_undo.get("epoch", -1)) != world.restore_count:
-		set_undo("place", [entry])
-	else:
-		_undo.entries.append(entry)
+	undo.add_placed(entry, new_step)
 	if b != null:
 		PlacePulse.spawn(world, b)
 	return PlaceResult.PLACED
@@ -1664,7 +1661,7 @@ func _lay_cable() -> void:
 	cable_from = NO_CELL
 	remember_building(Buildings.CABLE)
 	GameSettings.buildings_placed += 1
-	set_undo("place", cells.map(func(c: Vector2i) -> Dictionary: return {"id": Buildings.CABLE, "anchor": c, "rot": 0}))
+	undo.record(BuildUndo.Kind.PLACE, cells.map(func(c: Vector2i) -> Dictionary: return {"id": Buildings.CABLE, "anchor": c, "rot": 0}))
 	PlacePulse.spawn(world, laid.back())
 	_announce_built(cells.size())
 
@@ -1673,9 +1670,9 @@ func _announce_built(count: int) -> void:
 	world.power.update(world.buildings.values(), 0.0)  # so the new building counts in the load
 	var warning := world.power.shortage_hint(GameClock.daylight() > DAY_LIGHT_MIN)
 	var text: String = "Built " + Buildings.def(placing_id).name + (" x%d" % count if count > 1 else "")
-	if count == 1 and _undo.get("kind", "") == "place" and not (_undo.entries as Array).is_empty():
-		var e: Dictionary = _undo.entries.back()
-		var placed := world.building_at(e.anchor)
+	var entries := undo.placed()
+	if count == 1 and not entries.is_empty():
+		var placed := world.building_at(entries.back().anchor)
 		if placed is Drill:
 			var drill := placed as Drill
 			text += " on %s (%s)" % [Items.item_name(drill.item_id()), drill.purity()]
@@ -1735,98 +1732,19 @@ func drag_place_to(cell: Vector2i) -> int:
 			break
 	_drag_cell = cell
 	if built > 0:
-		_announce_built(_undo.entries.size() if _undo.get("kind", "") == "place" else built)
+		_announce_built(undo.placed().size())
 	if broke:
 		message.emit(_cost_error())
 		_stroke_open = false  # out of materials: the stroke ends until the key is pressed again
 	return built
 
 
-func set_undo(kind: String, entries: Array) -> void:
-	_undo = {"kind": kind, "entries": entries, "epoch": world.restore_count if world != null else 0}
-
-
-## Is there a build or removal to take back?
 func can_undo() -> bool:
-	return not _undo.is_empty() and world != null and int(_undo.epoch) == world.restore_count
+	return undo.can_undo()
 
 
-## Takes back the last placement (or whole drag stroke) or the last removal. A placement gives the exact cost
-## back to where it came from (what the building held comes to the player when it fits); a removal builds the
-## same building again with its contents and takes back exactly what the removal gave. Returns true when something was undone.
 func undo_last() -> bool:
-	if ask_host(Requests.Act.UNDO):
-		return false
-	if not can_undo():
-		message.emit("Nothing to undo")
-		return false
-	var undo := _undo
-	var count := 0
-	var lost := false
-	var name := ""
-	var entries: Array = undo.entries
-	if undo.kind == "place":
-		for i in range(entries.size() - 1, -1, -1):
-			var e: Dictionary = entries[i]
-			if e.id == Roads.ID:
-				if not world.roads.has(e.anchor):
-					continue
-				world.roads.lift(e.anchor)
-				lost = payment.give_back(e.money).lost or lost
-				name = "Road" if count == 0 or name == "Road" else "buildings"
-				count += 1
-				continue
-			var b := world.building_at(e.anchor)
-			if b == null or b.id != e.id or b.cell != e.anchor:
-				continue  # changed since: leave it alone
-			if b is Machine:
-				lost = payment.give_back(BuildPayment.held_shares(b)).lost or lost
-			elif b.storage != null:
-				b.storage.transfer_all_to(inventory)
-				lost = lost or b.storage.stacks().any(func(s): return s != null)
-			var paid := BuildPayment.paid_for(b)
-			world.remove_building(e.anchor)
-			lost = payment.give_back(paid).lost or lost
-			var label: String = Buildings.def(e.id).name
-			name = label if count == 0 or name == label else "buildings"  # a pasted layout mixes them
-			count += 1
-		if count == 0:
-			message.emit("Nothing left to undo")
-			_undo = {}
-			return false
-		message.emit("Undid %s%s%s" % [name, " x%d" % count if count > 1 else "", " (some items lost, inventory full)" if lost else ""])
-	elif undo.kind == "paint":
-		for e: Dictionary in entries:
-			var b := world.building_at(e.cell)
-			if b == null or b.id != e.id or b.cell != e.cell:
-				continue
-			b.set_paint(str(e.old))
-			name = Buildings.def(e.id).name
-			count += 1
-		if count == 0:
-			message.emit("Nothing left to undo")
-			_undo = {}
-			return false
-		message.emit("Undid paint on %s%s" % [name, " x%d" % count if count > 1 else ""])
-	else:
-		var e: Dictionary = entries[0]
-		var err := world.placement_error(e.id, e.anchor, e.rot)
-		if err == "":
-			err = payment.reclaim(e.money)
-		if err != "":
-			message.emit("Can't undo: " + err)
-			return false
-		if e.id == Roads.ID:
-			world.roads.lay(e.anchor)
-		else:
-			var b := world.place_building(e.id, e.anchor, e.rot)
-			b.from_save(e.state)
-			if b is Machine:
-				(b as Machine).sparkle_left = 0.0  # another machine may sparkle by now, and only one does
-			PlacePulse.spawn(world, b)
-		message.emit("Restored %s" % Buildings.def(e.id).name)
-	_undo = {}
-	return true
+	return undo.undo_last()
 
 
 func _snap_facing(dir: Vector2) -> Vector2:
