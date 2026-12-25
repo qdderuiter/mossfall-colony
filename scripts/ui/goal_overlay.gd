@@ -94,7 +94,8 @@ func toggle() -> void:
 	queue_redraw()
 
 
-## Whether the line shows its hint and the chapter's goals now. It folds for the build menu and the settler card.
+## Whether the line shows its hint and the chapter's goals now. It folds for the build menu, a building's panel and
+## the settler card.
 func is_open() -> bool:
 	return _wants_open() and not _menu_open() and not _card_open()
 
@@ -446,9 +447,9 @@ func _card_open() -> bool:
 	return is_instance_valid(settler_card) and settler_card.visible
 
 
-## Is this screen's own build menu open?
+## Is this screen's own build menu or panel of a building open?
 func _menu_open() -> bool:
 	for p: Player in get_tree().get_nodes_in_group("players"):
-		if p.owns_screen and p.build_state == Player.BuildState.MENU:
+		if p.owns_screen and (p.build_state == Player.BuildState.MENU or p.panel_building != null):
 			return true
 	return false

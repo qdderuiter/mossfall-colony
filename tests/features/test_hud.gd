@@ -157,7 +157,7 @@ func _test_found_panels(main: Node) -> void:
 	# A class may stand there as a type or before the dot of one of its constants or functions.
 	var listed := RegEx.create_from_string("(?<!: )(?<!Array\\[)\\b(%s)\\b(?!\\.)" % "|".join(classes)).search_all(code).map(
 		func(hit: RegExMatch) -> String: return hit.get_string())
-	check(classes.size() >= 21 and code != "" and listed.is_empty(), "hud.gd lists none of its %d panel classes (%s)" % [classes.size(), ", ".join(listed)])
+	check(classes.size() >= 22 and code != "" and listed.is_empty(), "hud.gd lists none of its %d panel classes (%s)" % [classes.size(), ", ".join(listed)])
 
 	var names: Array = hud.get_children().map(func(child: Node) -> String: return str(child.name)).filter(
 		func(id: String) -> bool: return id in CHILDREN)
@@ -267,7 +267,7 @@ func _test_panel_actions(main: Node) -> void:
 		for word: String in [script.get_global_name(), str(script.get_script_constant_map().HUD_PANEL.name).to_snake_case()]:
 			if body.contains(word):
 				named.append(word)
-	check(panels.size() == 22 and body != "" and named.is_empty(),
+	check(panels.size() == 23 and body != "" and named.is_empty(),
 		"_unhandled_input names none of the %d panel classes nor their fields (%s)" % [panels.size(), ", ".join(named)])
 
 
@@ -283,7 +283,7 @@ func _test_card_leaves_cancel_to_player(main: Node) -> void:
 	var cases := {
 		"placement": [p.start_placing.bind("crate"), func() -> bool: return p.build_state != Player.BuildState.NONE],
 		"colony log": [p._toggle_log, func() -> bool: return p.log_open],
-		"machine panel": [p.open_panel.bind(smelter), func() -> bool: return p.panel_machine != null],
+		"machine panel": [p.open_panel.bind(smelter), func() -> bool: return p.panel_building != null],
 		"trade screen": [func() -> void: p.screen = StubTradeScreen.new(p), func() -> bool: return p.trade_open],
 		"removal question": [p.request_removal.bind(smelter.cell), func() -> bool: return p.removal_cell != Player.NO_CELL],
 		"seat": [p.try_sit.bind(bench), p.is_sitting],

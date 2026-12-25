@@ -42,6 +42,7 @@ const BUILDING_KEYS: Array[String] = ["use", "next", "prev", "load", "name"]  # 
 ## What a co-op client's player presses and holds while walking; the host does what it means there.
 const PRESS_KEYS: Array[String] = ["use", "next", "prev", "load", "fish", "scan", "name"]
 const HELD_KEYS: Array[String] = ["use", "fish", "slow"]
+const AFTER_TAKE := 3.0  # real seconds after a take in which use on the same building opens its panel
 const REMOTE_TIMEOUT := 0.5  # seconds without a word from the client after which its held keys count as let go
 
 ## What one try at placing a building came to.
@@ -69,16 +70,16 @@ var select_to := NO_CELL
 var _pointer_at := NO_POINTER  # where the mouse last moved on screen; Q then means the building under it
 var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse or facing)
 var menu: BuildMenu  # set by the HUD
+var _taken_from: Building  # what this player last took output from...
+var _taken_ago := INF  # ...and how many real seconds ago
 var _card_turn := -1  # which resident of a habitat the next E shows
 var owns_screen := false  # set by main: the colonist L and Esc act for at this screen (player 1, or a joined client's seat)
 var screen: Screen = null  # the one open screen that has the keys, null when none
-var panel_machine: Machine:  # the machine whose recipe panel is open, null when none is or the machine is gone
+var building_panel: BuildingPanel  # set by the HUD; it shows the open BuildingScreen and holds its focus
+var panel_building: Building:  # the building whose panel is open, null when none is or the building is gone
 	get:
-		var panel := screen as MachineScreen
-		return panel.machine if panel != null and is_instance_valid(panel.machine) else null
-var panel_index: int:  # the recipe highlighted in that panel
-	get:
-		return (screen as MachineScreen).index if screen is MachineScreen else 0
+		var panel := screen as BuildingScreen
+		return panel.building if panel != null and is_instance_valid(panel.building) else null
 var log_open: bool:  # the colony log panel is open, on the log or on the bulletin board (the screen's own colonist only)
 	get:
 		return screen is LogScreen
@@ -272,6 +273,7 @@ func _next_remote_frame(delta: float) -> PlayerInput:
 
 
 func _physics_process(delta: float) -> void:
+	_taken_ago += delta
 	# A co-op client: only its own colonist takes keys, and only while it is connected.
 	if world != null and world.mirror_mode and (world.requests == null or not world.requests.is_own(self)):
 		return
@@ -636,6 +638,14 @@ func drag_stack(from: int, to: int) -> void:
 		inventory.move_stack(from, int(stack.count), inventory, to)
 
 
+## Bag slot `index` was pressed: the open panel of a building takes the stack, else it is used.
+func press_slot(index: int) -> void:
+	if screen is BuildingScreen:
+		(screen as BuildingScreen).use_stack(index)
+	else:
+		use_slot(index)
+
+
 ## A click on inventory slot `index`: uses a chart or flare up, else wears a piece of gear.
 func use_slot(index: int) -> void:
 	var stack = inventory.slots[index]
@@ -710,7 +720,18 @@ func open_menu() -> void:
 	mine_progress = 0.0
 
 
-## Opens the recipe panel of a machine; movement and use drive the panel until it closes.
+## Remembers that this player took output from `b`, for `has_just_taken`.
+func note_take(b: Building) -> void:
+	_taken_from = b
+	_taken_ago = 0.0
+
+
+## Did this player take output from `b` less than AFTER_TAKE ago? Then use opens its panel, whatever is ready.
+func has_just_taken(b: Building) -> bool:
+	return _taken_ago < AFTER_TAKE and is_instance_valid(_taken_from) and _taken_from == b
+
+
+## Opens the panel of a machine; movement and use drive the panel until it closes.
 func open_panel(m: Machine) -> void:
 	MachineScreen.open(self, m)
 
@@ -770,7 +791,7 @@ func remember_building(id: String) -> void:
 ## Starts placing the building in hotbar slot `slot` (0-based). One the player can't pay for still
 ## starts placing, as in the build dock, and says what is missing. A client starts when the host answers.
 func use_hotbar(slot: int) -> void:
-	if GameSession.menu_open or log_open or panel_machine != null or slot >= recent_buildings.size():
+	if GameSession.menu_open or log_open or panel_building != null or slot >= recent_buildings.size():
 		return
 	if ask_host(Requests.Act.HOTBAR, [slot]):
 		return
@@ -854,7 +875,7 @@ func _copy_selection() -> void:
 
 ## Ghosts of the copied layout follow the cursor until it is placed or cancelled.
 func start_paste() -> void:
-	if GameSession.menu_open or log_open or panel_machine != null or rover.is_driving():
+	if GameSession.menu_open or log_open or panel_building != null or rover.is_driving():
 		return
 	var pieces := Blueprint.sanitize(GameSettings.copied_layout)
 	if pieces.is_empty():
@@ -1187,23 +1208,24 @@ func _press_on_host() -> void:
 	var bits := PlayerInput.to_bits(keys)
 	var b := world.building_at(target_cell)
 	if b != null and BUILDING_KEYS.any(keys.has):
+		if keys.has("use") and b is Machine and b.has_output() and not has_just_taken(b):
+			note_take(b)  # the host takes it; this side knows what the next use does
 		ask_host(Requests.Act.PRESS, [b.cell, bits, _input_frame.shift])
 	else:
 		ask_host(Requests.Act.KEYS, [bits, _input_frame.shift])
 
 
-## Presses the first of BUILDING_KEYS in `keys` on `b`: says what it did, or opens the recipes or a resident's card
-## when it did nothing by itself.
+## Presses the first of BUILDING_KEYS in `keys` on `b`: says what it did, or opens a panel or a resident's card.
 func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 	for key in BUILDING_KEYS:
 		if not keys.has(key):
 			continue
+		if key == "use" and b is Machine and not (shift and b.can_name()):
+			MachineScreen.use(self, b as Machine)
+			return
 		var text := press_on(b, key, shift)
 		if text != "":
 			message.emit(text)
-		elif key == "use" and b is Machine:
-			open_panel(b)
-			message.emit(InputSetup.with_keys("Pick a recipe, {cancel} closes"))
 		elif key == "next" and b is Habitat and not (b as Habitat).residents.is_empty():
 			_card_turn = (_card_turn + 1) % (b as Habitat).residents.size()
 			settler_card_requested.emit((b as Habitat).residents[_card_turn])
@@ -1508,7 +1530,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_log()
 			get_viewport().set_input_as_handled()
 			return
-		if screen != null and cancelled:
+		# a click on the world next to the panel closes it too
+		if screen != null and (cancelled or (screen is BuildingScreen and event_frame.mouse_left_pressed)):
 			screen.close()
 			get_viewport().set_input_as_handled()
 			return

@@ -205,6 +205,10 @@ class Panels:
 			"write_name":
 				main.hud.name_dialog.input.text = words[1]
 				main.hud.name_dialog.confirm()
+			"panel_button":  # a click on a button of the open building panel, by its name on the page or its text
+				_click_panel_button(me.building_panel, words[1])
+			"bag_slot":
+				me.press_slot(int(words[1]))
 			"recipe":
 				MachineScreen.pick_recipe(me, world.building_at(cell) as Machine, words[1])
 			"pretend":  # this side now believes the bag holds what `words[1]` costs
@@ -257,10 +261,15 @@ class Panels:
 	static func screen(main: Node) -> Dictionary:
 		var me: Player = main.coop.player(main.seat)
 		return {"dock": me.menu.visible, "placing": me.placing_id, "ghost": (main.views._players[me].ghost as BuildGhost).visible,
-			"ghost_error": me.ghost_error(), "recipes": me.panel_machine.cell if me.panel_machine != null else Player.NO_CELL,
+			"ghost_error": me.ghost_error(), "recipes": me.panel_building.cell if me.panel_building != null else Player.NO_CELL,
 			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
 			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open(),
-			"trade": me.trade_open}
+			"trade": me.trade_open, "mail": _mail(main)}
+
+	## What floats above the mailbox on this side, {} when nothing does.
+	static func _mail(main: Node) -> Dictionary:
+		var marker := (main.world as World).find_building(Letters.MAILBOX_ID).get_node("RewardMarker") as RewardMarker
+		return marker._shown if marker.card.visible else {}
 
 	static func _key(action: String, down: bool) -> void:
 		if action.contains("_aim_"):  # only a stick has these, no key
@@ -306,6 +315,13 @@ class Panels:
 		click.shift_pressed = shift
 		click.position = at.get_center()
 		bar._gui_input(click)
+
+	static func _click_panel_button(panel: BuildingPanel, id: String) -> void:
+		panel.sync()
+		var buttons := panel.find_children("*", "PanelButton", true, false)
+		var at := buttons.find_custom(func(b: PanelButton) -> bool:
+			return b == panel.page.get(id) or b.text == id or (b is RecipeCard and (b as RecipeCard).recipe == id))
+		(buttons[at] as PanelButton).pressed.emit()
 
 	static func _edit_colony(menu: PauseMenu, colony_name: String, emblem: int, palette: int) -> void:
 		menu.open()

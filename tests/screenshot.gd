@@ -58,12 +58,16 @@ extends Node
 ## drill_mk=<2|3> (with demo=1) upgrades the demo drill to that tier.
 ## restock=<smelter|hub|upgrade> builds a stocked silo, a Mk2 drone hub and empty smelters on open ground, with the player facing
 ## that building; frames=230 catches the first loads in the air. restock=upgrade keeps the plain hub and aims the Mk2 card at it. On a revision without the Mk2 it places the plain hub.
+## machine_panel=<1|empty|recipes> (with demo=1) opens the panel of the demo smelter with two recipes queued, with none, or on its
+## recipe screen; machine=<fabricator|refinery> opens that machine's instead, with every recipe unlocked.
+## machine_tag=<running|stopped|full|done> (with demo=1) stands the player at the demo smelter in that state, for the tag over it.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
 ## chapter=<n> adds the title of that finished chapter. line=<open|folded> sets the goal line; ui_scale=<factor> scales the UI.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
 ## build_menu=1 opens the build bar (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
 ## build_paint=1 (with build_menu=1) opens the Paint group of the build bar; build_place=<id> picks that building in it and holds the ghost.
 ## tasks=done finishes the daily tasks, so the bulletin board has rewards to claim.
+## gifts=claimed marks every delivered postcard's gift claimed, leaving the mail unread.
 ## paint=1 (with demo=1) applies a different swatch to each demo machine before opening the dock.
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## paste=1 (with demo=1) Shift-drags over part of the demo base and pastes it beside the player with Ctrl+V, with
@@ -302,6 +306,10 @@ func _ready() -> void:
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
 		main.get_node("Logic/Objects/Player1").log_open = true
+	if args.get("gifts", "") == "claimed":
+		main.world.letters.update()
+		for id: String in main.world.letters.delivered:
+			main.world.letters.claimed[id] = true
 	if args.get("mailbox", "0") == "1":
 		main.world.letters.update()
 		var p1_mail: Player = main.get_node("Logic/Objects/Player1")
@@ -315,15 +323,10 @@ func _ready() -> void:
 		_demo_stats(main, str(args.stats), str(args.get("item", "iron_plate")))
 	if args.get("help", "0") == "1":  # help=1 opens the H help panel
 		main.hud._help.visible = true
-	if args.get("machine_panel", "0") in ["1", "empty"]:
-		var sm := main.world.find_building("smelter") as Machine
-		if sm != null:
-			if args.get("machine_panel", "0") == "1":
-				sm.queue_recipe("iron_plate", 10)
-				sm.queue_recipe("copper_wire", 5)
-				sm.queue[0].done = 3
-			var p1: Player = main.get_node("Logic/Objects/Player1")
-			p1.open_panel(sm)
+	if args.has("machine_panel"):
+		_open_machine_panel(main, str(args.machine_panel), str(args.get("machine", "smelter")))
+	if args.has("machine_tag"):
+		_face_machine(main, str(args.machine_tag))
 	if args.get("recipe_book", "0") == "1":
 		main.hud.recipe_book.open({"iron_ore": true})
 	if args.get("world_map", "0") == "1":
@@ -678,9 +681,6 @@ func _demo_forestry(main: Node) -> void:
 			made += 1
 
 
-## gear=<tier> dresses every player in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
-## a spare piece of gear in it. Both work on a revision without gear, for before/after shots.
-## spares=1 (with bag=1) puts every upgrade item in the first inventory slots.
 ## tasks=done: every task on the bulletin board is finished and waits to be claimed.
 func _finish_daily_tasks(world: World) -> void:
 	world.daily.update()
@@ -688,6 +688,9 @@ func _finish_daily_tasks(world: World) -> void:
 		task.progress = task.count
 
 
+## gear=<tier> dresses every player in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
+## a spare piece of gear in it. Both work on a revision without gear, for before/after shots.
+## spares=1 (with bag=1) puts every upgrade item in the first inventory slots.
 func _demo_gear(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	if args.has("gear") and p.has_method("wear"):
@@ -788,6 +791,57 @@ func _face_loadable_smelter(main: Node) -> void:
 	p.facing = Vector2.RIGHT
 	p.target_cell = cell  # a paused player does not look ahead on its own
 	GameClock.set_speed_index(0)
+
+
+## A power pole that links `m` to the demo base's panels. Not on `keep_free`.
+func _power_machine(world: World, m: Machine, keep_free := Player.NO_CELL) -> void:
+	for r in range(1, Buildings.POLE_REACH + 1):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var cell := m.cell + Vector2i(dx, dy)
+				if cell != keep_free and world.placement_error("power_pole", cell) == "":
+					world.place_building("power_pole", cell)
+					return
+
+
+func _open_machine_panel(main: Node, state: String, id: String) -> void:
+	var world: World = main.world
+	var m := world.find_building(id) as Machine
+	if m == null:
+		return
+	_power_machine(world, m)
+	for item: String in ["iron_ore", "copper_ore", "regolith", "wood"] if id == "smelter" else Items.ITEMS.keys():
+		world.note_item(item)
+	if state != "empty":
+		var list := m.available_recipes()
+		m.queue_recipe("iron_plate" if id == "smelter" else list[0], 10)
+		m.queue_recipe("copper_wire" if id == "smelter" else list[-1], 5)
+		m.queue[0].done = 3
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.open_panel(m)
+	if state == "recipes":
+		p.screen.view = MachineScreen.RECIPES
+
+
+## Player 1 beside the demo smelter, facing it, while it runs, misses ore, is full or has finished its queue.
+func _face_machine(main: Node, state: String) -> void:
+	var world: World = main.world
+	var m := world.find_building("smelter") as Machine
+	if m == null:
+		return
+	m.set_recipe("iron_plate")
+	m.inputs = {} if state == "stopped" else {"iron_ore": 6}
+	m.storage.clear()
+	m.storage.add("iron_plate", {"running": 2, "full": 2 * Machine.OUTPUT_MAX}.get(state, 0))
+	m._queue_stopped = state == "done"
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for side: Vector2i in [Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+		if world.gen.is_walkable(m.cell + side) and world.building_at(m.cell + side) == null:
+			p.global_position = world.center_of(m.cell + side)
+			p.facing = Vector2(-side)
+			p.target_cell = m.cell
+			_power_machine(world, m, m.cell + side)
+			return
 
 
 ## Hides every visible CanvasLayer (HUD, name tags, pause menu) and build ghost, for the clean capture.

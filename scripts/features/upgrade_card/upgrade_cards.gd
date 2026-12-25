@@ -27,7 +27,7 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		if cam == null or i >= players.size():
 			continue
 		var p := players[i]
-		if p.world == null or p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.rover.is_driving():
+		if p.world == null or p.build_state != Player.BuildState.NONE or p.panel_building != null or p.rover.is_driving():
 			continue
 		var b := p.world.building_at(p.target_cell)
 		if b == null:

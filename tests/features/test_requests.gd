@@ -501,34 +501,80 @@ func _test_other_keys(main: Node, field: Vector2i) -> void:
 	guest.inventory.add(Items.CRYSTAL_AMBER, 1)
 	await _place_guest(main, smelter.cell + Vector2i.LEFT, Vector2.RIGHT)
 	await _tap("p1_use")
-	await _tap("p1_load")
-	await expect.call("queue", func() -> bool: return smelter.queue.size() == 1 and int(smelter.queue[0].count) == 1)
-	await _tap("p1_fish")
+	await _ask("do panel_button change_button")
+	await _second()
+	await _ask("do panel_button iron_plate")
+	await _ask("do panel_button queue_one")
+	await expect.call("queue 1", func() -> bool: return smelter.queue.size() == 1 and int(smelter.queue[0].count) == 1)
+	await _ask("do panel_button queue_many")
+	await expect.call("queue 10", func() -> bool: return smelter.queue.size() == 1 and int(smelter.queue[0].count) == 11)
+	await _ask("do panel_button Back")
+	await _second()
+	await _ask("do panel_button crystal_button")
 	await expect.call("crystal", func() -> bool: return smelter.crystal == Items.CRYSTAL_AMBER and guest.inventory.count(Items.CRYSTAL_AMBER) == 0)
-	await _second()  # the client sees the queue before the key that clears it, which closes the panel of an empty one
-	await _tap("p1_demolish")
+	guest.inventory.add("iron_ore", 4)
+	await _second()
+	await _ask("do panel_button load_button")
+	await expect.call("load", func() -> bool: return smelter.inputs.get("iron_ore", 0) == 4 and guest.inventory.count("iron_ore") == 0)
+	guest.inventory.slots[0] = {"id": "iron_ore", "count": 3}
+	await _second()
+	await _ask("do bag_slot 0")
+	await expect.call("load one stack", func() -> bool: return smelter.inputs.get("iron_ore", 0) == 7 and guest.inventory.count("iron_ore") == 0)
+	smelter.storage.add("iron_plate", 2)
+	await _second()
+	await _ask("do panel_button take_button")
+	await expect.call("take", func() -> bool: return smelter.storage.count("iron_plate") == 0 and guest.inventory.count("iron_plate") == 2)
+	var was_shared := world.power.legacy_shared_grid
+	world.power.legacy_shared_grid = true
+	for i in 3:
+		world.place_building("solar", field + Vector2i(1 + i, 4))
+	await _second()
+	await _ask("do panel_button overdrive_switch")
+	await expect.call("overdrive", func() -> bool: return smelter.overdrive)
+	var hub := world.place_building("drone_hub", smelter.cell + Vector2i(0, 3)) as DroneHub
+	for item: String in Buildings.upgrade_of("drone_hub").cost:
+		guest.inventory.add(item, Buildings.upgrade_of("drone_hub").cost[item])
+	hub.prev_interact(guest)
+	await _second()
+	await _ask("do panel_button refill_switch")
+	await expect.call("drone refill", func() -> bool: return not smelter.auto_restock)
+	smelter.auto_restock = true
+	world.remove_building(hub.cell)
+	world.power.legacy_shared_grid = was_shared
+	for i in 3:
+		world.remove_building(field + Vector2i(1 + i, 4))
+	await _second()  # the client sees the queue before it presses the button that clears it
+	await _ask("do panel_button clear_button")
 	await expect.call("clear queue", func() -> bool: return smelter.queue.is_empty())
-	await _tap("p1_cancel")
+	await _ask("do panel_button Close")
+	smelter.inputs.clear()  # no plates left or made while the next test counts them
+	smelter.storage.clear()
 
 	var mailbox := world.find_building("mailbox")
 	world.letters.read.clear()
+	world.letters.claimed.clear()
 	await _second()
 	var unread := world.letters.unread_ids()
 	var beside: Array = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].filter(
 		func(side: Vector2i) -> bool: return world.colony.is_open(mailbox.cell + side))
 	await _place_guest(main, mailbox.cell + beside[0], Vector2(-beside[0]))
+	var floats: Dictionary = (await _ask("screen")).get("mail", {})
+	if floats.is_empty() or floats != mailbox.call("waiting_mail"):
+		missing.append("the same mail above the mailbox, client %s" % floats)
 	await _tap("p1_use")
 	await expect.call("mark letter read", func() -> bool: return not unread.is_empty() and world.letters.read.has(unread[0]))
 	var reader: bool = (await _ask("screen")).get("reader", false)
 	await _tap("p1_build")  # closes it
 	check(missing.is_empty() and reader and not _client_log().contains("SCRIPT ERROR"),
-		"quick stack, demolish, undo, paint, recipe queue and clear, tuning crystal, mark letter read and dragging bag slots on the client all reach the host (missing: %s, postcard reader open: %s)" % [missing, reader])
+		"quick stack, demolish, undo, paint, the buttons of a machine's panel (queue 1 and 10, crystal, load, take, overdrive, drone refill, clear), loading a bag stack, mark letter read and dragging bag slots on the client all reach the host, and the client floats the host's mail above the mailbox (missing: %s, postcard reader open: %s)" % [missing, reader])
 
 
 func _test_use_key_on_machine(main: Node, field: Vector2i) -> void:
 	var world: World = main.world
 	var guest: Player = main.coop.player(GUEST)
 	var smelter := world.building_at(field + Vector2i(5, 1)) as Machine
+	for s in world.colony.settlers:
+		s.set_job("prospector")  # a hauler takes plates away before the guest does
 	smelter.storage.add("iron_plate", 3)
 	guest.inventory.clear()
 	await _place_guest(main, smelter.cell + Vector2i.LEFT, Vector2.RIGHT)
@@ -540,8 +586,8 @@ func _test_use_key_on_machine(main: Node, field: Vector2i) -> void:
 	await _second()
 	var when_empty: Vector2i = (await _ask("screen")).get("recipes", Player.NO_CELL)
 	await _tap("p1_cancel")
-	check(took and after_taking == Player.NO_CELL and when_empty == smelter.cell and guest.panel_machine == null,
-		"the use key on a machine that hands over its output opens no recipe panel on the client, and on an empty one it does (took %s, panel then %s, panel when empty %s)"
+	check(took and after_taking == Player.NO_CELL and when_empty == smelter.cell and guest.panel_building == null,
+		"the use key on a machine that hands over its output opens no panel on the client, and on an empty one it does (took %s, panel then %s, panel when empty %s)"
 		% [took, after_taking != Player.NO_CELL, when_empty == smelter.cell])
 
 

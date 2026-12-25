@@ -1,0 +1,47 @@
+class_name BuildingScreen
+extends Player.Screen
+## The open panel of a building as its player's screen. A kind of building extends it: with the page BuildingPanel shows,
+## what a press on a bag stack does, and which keys still act directly.
+
+const PAUSED := "The game is paused"  # why taking and loading wait
+
+var building: Building
+var view := ""  # which of its pages shows; the panel builds the page again when it changes
+
+
+func _init(owner: Player, b: Building) -> void:
+	super(owner)
+	building = b
+
+
+## The page for `view`, new.
+func make_page() -> BuildingPage:
+	return null
+
+
+## Bag slot `slot` was pressed while the panel is open.
+func use_stack(_slot: int) -> void:
+	pass
+
+
+## Keys that act without a button being focused.
+func shortcut(_frame: PlayerInput) -> void:
+	pass
+
+
+## The direction keys move the focus and use presses what has it. The build key closes, as cancel does.
+func process(frame: PlayerInput) -> void:
+	if not is_instance_valid(building) or building.world == null or frame.pressed.has("build"):
+		close()
+		return
+	var panel := player.building_panel
+	var step := Vector2i(int(frame.pressed.has("right")) - int(frame.pressed.has("left")),
+		int(frame.pressed.has("down")) - int(frame.pressed.has("up")))
+	if panel != null and step != Vector2i.ZERO:
+		panel.move_focus(step)
+	elif panel != null and frame.pressed.has("use"):
+		panel.press_focused()
+	elif frame.pressed.has("demolish"):
+		player.request_removal(building.cell)
+	else:
+		shortcut(frame)

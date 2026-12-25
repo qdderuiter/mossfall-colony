@@ -35,7 +35,7 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | Tab, or gamepad right trigger |
 | Name a sign post, crate, silo or beacon you face (up to 24 characters; Enter saves, Esc leaves it) | Space on a sign post, Shift+Space on the others; gamepad A on a sign post, left trigger on any of them, then D-pad or left stick over the on-screen keys, A types, B leaves |
 | Waypoint beacon: travel to the chosen beacon / pick the next one | Space or E, Q / gamepad A, LB |
-| Machine recipe panel | Use a smelter, refinery or fabricator with nothing to take; Q/E or up/down to pick, Space to choose, F to queue +1, Shift+F to queue +10, X to clear queue |
+| Panel of a machine: load, take, recipe and queue, overdrive, drone refill, crystal | Use a smelter, refinery, fabricator or grow dome with nothing to take, or again within 3 s of a take. WASD or the left stick moves over the buttons and your bag, use presses; or click. A bag stack that the machine uses is loaded |
 | Tap a machine that shows a gold sparkle: double speed for 30 seconds. Ignoring it costs nothing | Space |
 | Overdrive on the machine you face: 1.5x speed for 2.5x power. It turns itself off when the grid runs short | Shift+Q |
 | Rebind keys: Settings > Controls, click a key, press the new one. A key already in use warns and offers to swap; Reset keys restores all defaults. Keyboard keys can change; gamepad buttons are fixed. Keys in this table are the defaults; in-game hints name your bound keys | mouse |
@@ -50,7 +50,7 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Inventory bar: move a stack into the crate, silo, or crash pod you face (whole stack / half rounded up / 1 item), or sort your bag | Ctrl+click / Shift+click / Right click; sort button |
 | Menu: switch group tab | Q / E or gamepad bumpers; mouse click |
 | Menu: move focus, pick a building in the open group | WASD or arrows, 1-9, Space or Enter; mouse hover and click |
-| Cancel the menu, placement or recipe panel; with none open, the pause menu (resume, save, load, colony name / flag / banner, a random tip with the All tips page, quit) | Esc, or gamepad B |
+| Cancel the menu, placement or building panel; with none open, the pause menu (resume, save, load, colony name / flag / banner, a random tip with the All tips page, quit) | Esc, or gamepad B |
 | Quick save / quick load (the autosave slot; the game also autosaves every dawn and when you quit) | F5 / F9 |
 | Place building / rotate if supported | Left click, Space, E or gamepad A / R or gamepad right stick click |
 | Remove building (refund limited by inventory space). It first asks "Are you sure you want to delete …?": use (Space / Enter / gamepad A) or Delete removes, cancel (Esc / Backspace / gamepad B), right click or Cancel keeps it; Settings > Gameplay > Confirm before removing turns the question off | X (with the menu closed or while placing), or gamepad X |
