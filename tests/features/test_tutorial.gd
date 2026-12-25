@@ -32,7 +32,7 @@ func _test_tutorial_offered() -> void:
 	print("Tutorial (#794)")
 	_clear_test_saves()
 	var ways: Array[String] = []
-	for way: String in ["single", "host", "same_screen"]:
+	for way: String in ["single", "host"]:
 		var menu := await _menu()
 		match way:
 			"single":
@@ -40,9 +40,6 @@ func _test_tutorial_offered() -> void:
 			"host":
 				menu._on_multi()
 				menu._on_host_new()
-			"same_screen":
-				menu._on_multi()
-				menu._on_screen_new()
 		if _button(menu, "PLAY TUTORIAL") != null and _button(menu, "SKIP TUTORIAL") != null:
 			ways.append(way)
 		menu.free()
@@ -50,7 +47,7 @@ func _test_tutorial_offered() -> void:
 	menu.buttons.single.pressed.emit()
 	var main := await _follow(_button(menu, "PLAY TUTORIAL").pressed.emit)
 	var level: Tutorial = main.get("tutorial")
-	check(ways.size() == 3 and level != null and level.panel.visible and main.get_node_or_null("IntroPlayback") == null,
+	check(ways.size() == 2 and level != null and level.panel.visible and main.get_node_or_null("IntroPlayback") == null,
 		"tutorial: with no saves a new game offers it, and PLAY TUTORIAL opens the level (offered from %s)" % [ways])
 	main.free()
 	menu.free()
@@ -61,36 +58,32 @@ func _test_tutorial_offered() -> void:
 func _test_offer_closed_without_choice() -> void:
 	_clear_test_saves()
 	var wrong: Array[String] = []
-	for way: String in ["host", "same_screen"]:
-		for exit: String in ["back", "esc"]:
-			var menu := await _menu()
-			menu._on_multi()
-			if way == "host":
-				menu._on_host_new()
-			else:
-				menu._on_screen_new()
-			var offered := _button(menu, "PLAY TUTORIAL") != null
-			if exit == "back":
-				_button(menu, "BACK").pressed.emit()
-			else:
-				menu._unhandled_input(_key_event(KEY_ESCAPE))
-			if not offered or menu._panel != null or GameSession.host_online or GameSession.same_screen:
-				wrong.append("%s, %s" % [way, exit])
-			menu.free()
-			_reset_session()
+	for exit: String in ["back", "esc"]:
+		var menu := await _menu()
+		menu._on_multi()
+		menu._on_host_new()
+		var offered := _button(menu, "PLAY TUTORIAL") != null
+		if exit == "back":
+			_button(menu, "BACK").pressed.emit()
+		else:
+			menu._unhandled_input(_key_event(KEY_ESCAPE))
+		if not offered or menu._panel != null or GameSession.host_online:
+			wrong.append(exit)
+		menu.free()
+		_reset_session()
 	var kept: Array[String] = []
 	for choice: String in ["PLAY TUTORIAL", "SKIP TUTORIAL"]:
 		var menu := await _menu()
 		menu._on_multi()
 		menu._on_host_new()
 		var next := await _follow(_button(menu, choice).pressed.emit)
-		if GameSession.host_online and not GameSession.same_screen:
+		if GameSession.host_online:
 			kept.append(choice)
 		next.free()
 		menu.free()
 		_reset_session()
 	check(wrong.is_empty() and kept.size() == 2,
-		"tutorial: BACK and Esc on the offer leave no host or same-screen flag, a choice keeps it (wrong=%s, kept=%s)" % [wrong, kept])
+		"tutorial: BACK and Esc on the offer leave no host flag, a choice keeps it (wrong=%s, kept=%s)" % [wrong, kept])
 
 
 func _test_menu_footer_names_connected_devices() -> void:
@@ -439,7 +432,6 @@ func _all_instructions(level: Tutorial, p: Player) -> Array[String]:
 func _reset_session() -> void:
 	GameSession.tutorial = false
 	GameSession.host_online = false
-	GameSession.same_screen = false
 	GameSession.play_intro = false
 	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
 	ControlHints.pad_in_use = false

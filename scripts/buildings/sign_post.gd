@@ -13,7 +13,7 @@ func can_name() -> bool:
 
 
 func use_hint(player: Player) -> String:
-	return InputSetup.with_keys("{use}: write", player)
+	return InputSetup.with_keys("{use}: write")
 
 
 func info_text() -> String:

@@ -124,7 +124,7 @@ func use_hint(player: Player) -> String:
 	var parts: PackedStringArray = []
 	var stocks := player.inventory.count(FOOD) > 0 and pantry < PANTRY_MAX  # use stocks the pantry first
 	if not stocks and world.sleep != null and world.sleep.can_sleep(self):
-		parts.append(InputSetup.with_keys("{use}: Sleep", player))
+		parts.append(InputSetup.with_keys("{use}: Sleep"))
 	var grow := _grow_hint(player)
 	if grow != "":
 		parts.append(grow)
@@ -137,10 +137,10 @@ func _grow_hint(player: Player) -> String:
 	if not up.is_empty():
 		var tier: String = Buildings.def(up.to).tier
 		var err := world.upgrade_error(self)
-		return "%s blocked: %s" % [tier, err] if err != "" else InputSetup.with_keys("{prev}: %s, %s" % [tier, Buildings.list_text(Buildings.price(up.cost))], player)
+		return "%s blocked: %s" % [tier, err] if err != "" else InputSetup.with_keys("{prev}: %s, %s" % [tier, Buildings.list_text(Buildings.price(up.cost))])
 	if furniture.size() < furniture_slots():
 		var bed: Dictionary = FURNITURE.bed_upgrade
-		return InputSetup.with_keys("{prev}: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(Buildings.price(bed.cost))], player)
+		return InputSetup.with_keys("{prev}: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(Buildings.price(bed.cost))])
 	return ""
 
 

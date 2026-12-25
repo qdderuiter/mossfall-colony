@@ -35,7 +35,7 @@ func show_offer(offer: Dictionary, player: Player, icons: ModelIcons) -> void:
 	var have := {}
 	for item: String in cost:
 		have[item] = Recipes.in_stock(item, sources)
-	var key := InputSetup.with_keys("{prev}", player)
+	var key := InputSetup.with_keys("{prev}")
 	var shown := [offer.title, cost, have, offer.blocked, key]
 	if shown != _built_from:
 		_built_from = shown

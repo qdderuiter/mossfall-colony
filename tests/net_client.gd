@@ -219,6 +219,8 @@ class Panels:
 				_key(words[1], true)
 			"release":
 				_key(words[1], false)
+			"mouse_hold", "mouse_release":
+				_mouse(main, cell, words[0] == "mouse_hold")
 			"click":
 				_press_mouse(me, cell, true)
 			"stroke":  # pressed on `cell` and dragged to the one below it
@@ -258,7 +260,7 @@ class Panels:
 			"ghost_error": me.ghost_error(), "recipes": me.panel_machine.cell if me.panel_machine != null else Player.NO_CELL,
 			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
 			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open(),
-			"trade": me.trade_open, "can_join": main.coop.can_join()}
+			"trade": me.trade_open}
 
 	static func _key(action: String, down: bool) -> void:
 		if action.contains("_aim_"):  # only a stick has these, no key
@@ -271,6 +273,23 @@ class Panels:
 		event.physical_keycode = InputSetup.keys_of(action)[0] as Key
 		event.pressed = down
 		Input.parse_input_event(event)
+
+	## The real left button, put down or lifted where `cell` shows on this screen.
+	static func _mouse(main: Node, cell: Vector2i, down: bool) -> void:
+		var world: World = main.world
+		var px := world.center_of(cell)
+		var at: Vector2 = main.camera.unproject_position(Space.to_3d(px, world.terrain_view.height_at_px(px)))
+		at = main.get_viewport().get_final_transform() * at  # input arrives in window pixels, and a headless window is tiny
+		var motion := InputEventMouseMotion.new()
+		motion.position = at
+		motion.global_position = at
+		Input.parse_input_event(motion)
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = at
+		click.global_position = at
+		Input.parse_input_event(click)
 
 	## One frame with the mouse button down over `cell`, just now or still; a headless game has no mouse position of its own.
 	static func _press_mouse(me: Player, cell: Vector2i, just_now: bool) -> void:

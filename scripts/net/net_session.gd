@@ -315,7 +315,7 @@ func _on_peer_disconnected(id: int) -> void:
 	var coop: Coop = _run.coop
 	var index := coop.remote_index(id)
 	if index != 0:
-		coop.leave(index, true)
+		coop.leave(index)
 
 
 ## The other side hung up; a host that only went quiet is `presence`'s to notice. A loading client answers the network

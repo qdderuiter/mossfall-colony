@@ -19,8 +19,8 @@ func info_text() -> String:
 func use_hint(player: Player) -> String:
 	var unread := world.letters.unread_count()
 	if unread > 0:
-		return InputSetup.with_keys("{use}: read %d new letter%s" % [unread, "" if unread == 1 else "s"], player)
-	return InputSetup.with_keys("{use}: open mailbox", player)
+		return InputSetup.with_keys("{use}: read %d new letter%s" % [unread, "" if unread == 1 else "s"])
+	return InputSetup.with_keys("{use}: open mailbox")
 
 
 func has_mail_flag() -> bool:
@@ -28,19 +28,8 @@ func has_mail_flag() -> bool:
 
 
 func interact(player: Player) -> String:
-	if player.controls_index() == 1:
-		player.open_mailbox()
-		return InputSetup.with_keys("Mailbox: reading postcards, {cancel} closes", player)
-	var notes: PackedStringArray = []
-	for id: String in world.letters.unread_ids():
-		var data := Letters.entry(id)
-		world.letters.mark_read(id)
-		var line := "%s: %s" % [str(data.get("sender", "Orbit")), str(data.get("subject", "Postcard"))]
-		var gift := world.letters.claim_gift(id)
-		if not gift.is_empty():
-			line += " (Gift: %s)" % Letters.gift_text(gift)
-		notes.append(line)
-	return "\n".join(notes) if not notes.is_empty() else info_text()
+	player.open_mailbox()
+	return InputSetup.with_keys("Mailbox: reading postcards, {cancel} closes")
 
 
 ## Stand-in 3D mailbox until Codex delivers the glTF model (#247).

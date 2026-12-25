@@ -504,10 +504,9 @@ func try_sit(target: Building) -> String:
 	return "Sitting by the %s%s" % [target.display_name().to_lower(), suffix]
 
 
-## Keyboard label for this player's `action` (e.g. "E" for P1 `next`, "PageDown" for P2 `next`).
+## Keyboard label for `action` (e.g. "E" for `next`).
 func _action_key_label(action: String) -> String:
-	var layout := controls_index() if InputSetup.KEYBOARD.has(controls_index()) else 1
-	return InputSetup.key_name("p%d_%s" % [layout, action])
+	return InputSetup.key_name("p1_" + action)
 
 
 ## Enables or disables 4x time while sitting.
@@ -1041,7 +1040,7 @@ func _copy_selection() -> void:
 	if not pieces.is_empty():
 		GameSettings.copied_layout = pieces
 		GameSettings.save()
-		lines.append(InputSetup.with_keys("Copied %d buildings, {paste_layout} pastes them" % pieces.size(), self))
+		lines.append(InputSetup.with_keys("Copied %d buildings, {paste_layout} pastes them" % pieces.size()))
 	if found.left_out > 0:
 		lines.append("%d more did not fit in one copy" % found.left_out)
 	if not skipped.is_empty():
@@ -1402,7 +1401,7 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 			message.emit(text)
 		elif key == "use" and b is Machine:
 			open_panel(b)
-			message.emit(InputSetup.with_keys("Pick a recipe, {cancel} closes", self))
+			message.emit(InputSetup.with_keys("Pick a recipe, {cancel} closes"))
 		elif key == "next" and b is Habitat and not (b as Habitat).residents.is_empty():
 			_card_turn = (_card_turn + 1) % (b as Habitat).residents.size()
 			settler_card_requested.emit((b as Habitat).residents[_card_turn])
@@ -1702,7 +1701,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			cancel_removal()
 		return
 	if owns_screen and not GameSession.menu_open and not GameSession.typing:
-		# Esc is p1_cancel, also on a joined screen whose own colonist is player 2.
+		# Esc is p1_cancel, also on a joined screen whose own colonist sits in another seat.
 		var cancelled := event_frame.pressed.has("cancel") or event.is_action_pressed("p1_cancel")
 		if event.is_action_pressed("toggle_log"):
 			_toggle_log()
@@ -1722,7 +1721,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var bar_open := build_state == BuildState.MENU or (build_state == BuildState.PLACING and menu != null and menu.visible)
 		var dock_digit: bool = bar_open and event is InputEventKey \
-				and (event as InputEventKey).physical_keycode in BuildMenu.DIGIT_KEYS[clampi(controls_index(), 1, 2)]
+				and (event as InputEventKey).physical_keycode in BuildMenu.DIGIT_KEYS
 		for i in HOTBAR_SIZE:
 			if not dock_digit and event_frame.pressed.has("hotbar_%d" % (i + 1)):
 				use_hotbar(i)

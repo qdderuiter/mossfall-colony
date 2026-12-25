@@ -11,14 +11,12 @@ const STACK_GAP := float(UiSpace.S)  # gap under DepositList when DepositList is
 const PANEL_W := 248.0
 const TITLE_FONT := 13
 const ROW_FONT := 12
-const RIGHT_DOCK_PLAYER := 2  # player_index whose build dock opens on the right, as in BuildMenu
 const REFRESH := 0.25  # seconds between live inventory refreshes
 
 var player: Player
 var world: World
 var deposit_list: DepositList
 var colony_log: ColonyLog
-var menus: Array[BuildMenu] = []
 
 var _root: VBoxContainer
 var _age := 1.0e9
@@ -201,8 +199,7 @@ func _reposition() -> void:
 
 
 func _edge_taken() -> bool:
-	return (colony_log != null and colony_log.visible) \
-		or menus.any(func(m: BuildMenu) -> bool: return m.visible and m.player.player_index == RIGHT_DOCK_PLAYER)
+	return colony_log != null and colony_log.visible
 
 
 ## Screen rect currently occupied by this panel.

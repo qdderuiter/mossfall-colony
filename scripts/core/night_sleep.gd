@@ -75,7 +75,7 @@ func try_sleep(player: Player, habitat: Habitat) -> String:
 	_arrivals.clear()
 	_events.clear()
 	GameClock.set_speed_override(SPEED, GameClock.SLEEP_OVERRIDE)
-	return InputSetup.with_keys("Sleeping until %02d:00 (move or {cancel} to get up)" % int(WAKE_HOUR), player)
+	return InputSetup.with_keys("Sleeping until %02d:00 (move or {cancel} to get up)" % int(WAKE_HOUR))
 
 
 ## Gets the sleeper up before dawn; `reason` is shown to them.

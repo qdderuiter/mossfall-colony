@@ -763,7 +763,6 @@ func add_player(p: Player) -> void:
 	p.message.connect(show_message)
 	var bar := InventoryBar.new()
 	bar.player = p
-	bar.gear_first = players.size() > 1
 	bar.name = "InventoryBar%d" % p.player_index
 	bars.append(bar)
 	add_child(bar)
@@ -800,29 +799,6 @@ func add_player(p: Player) -> void:
 	p.menu = menu
 	menus.append(menu)
 	alert_strip.menus.append(menu)
-	deposit_list.menus.append(menu)
-	if pinned_panel != null:
-		pinned_panel.menus.append(menu)
-
-
-## Takes a player who left the run (local co-op) off the HUD: their inventory bar, build dock and toasts.
-func remove_player(p: Player) -> void:
-	var i := players.find(p)
-	if i < 0:
-		return
-	players.remove_at(i)
-	bars[i].queue_free()
-	bars.remove_at(i)
-	alert_strip.menus.erase(menus[i])
-	deposit_list.menus.erase(menus[i])
-	if pinned_panel != null:
-		pinned_panel.menus.erase(menus[i])
-	menus[i].queue_free()
-	menus.remove_at(i)
-	fishing_hud.players.erase(p)
-	_info_target.remove_at(i)
-	_info_time.remove_at(i)
-	_info_text.remove_at(i)
 
 
 ## A short toast near the bottom of the screen.
@@ -877,54 +853,34 @@ func _process(delta: float) -> void:
 	_panel.queue_redraw()
 
 
-## Sizes the inventory bars to a `view` of the screen, clear of the minimap. Player 1's hotbar sits right of their
-## bar, or above it when the bars cannot fit beside it even wrapped. Later players are sized first: player 1 gets
-## what they and the hotbar leave.
+## Sizes the inventory bar to a `view` of the screen, clear of the minimap. The hotbar sits right of the bar, or above
+## it when the bar cannot fit beside it even wrapped.
 func _fit_bars(view: Vector2) -> void:
 	if players.is_empty():  # nobody to fit; a test empties the list while the bars still exist
 		return
 	var span := _bar_span(view)
-	var room := span.y - span.x - InventoryBar.GAP * (bars.size() - 1)
+	var bar := bars[0]
 	var hotbar_size := QuickHotbar.frame_size(Player.HOTBAR_SIZE)
+	var room := span.y - span.x
 	var beside := hotbar_size.x + InventoryBar.GAP
-	var share := (room - beside) / bars.size()
-	var hotbar_above := bars.any(func(b: InventoryBar) -> bool: return b.narrowest_width() > share)
-	if hotbar_above:
-		beside = 0.0
-		share = room / bars.size()
-	var left_over := room - beside
-	for i in range(1, bars.size()):
-		bars[i].fit(view.y, span.y, share)
-		left_over -= bars[i].size.x
-	bars[0].fit(view.y, span.x, left_over)
+	var hotbar_above := bar.narrowest_width() > room - beside
+	bar.fit(view.y, span.x, room if hotbar_above else room - beside)
 	hotbar.player = players[0]
-	hotbar.left = bars[0].position.x if hotbar_above else bars[0].position.x + bars[0].size.x + InventoryBar.GAP
-	hotbar.bottom = bars[0].position.y - InventoryBar.GAP if hotbar_above else view.y - (InventoryBar.EDGE - InventoryBar.PAD)
-	var top := hotbar.bottom - hotbar_size.y if hotbar_above else view.y
-	for bar in bars:
-		top = minf(top, bar.position.y)
+	hotbar.left = bar.position.x if hotbar_above else bar.position.x + bar.size.x + InventoryBar.GAP
+	hotbar.bottom = bar.position.y - InventoryBar.GAP if hotbar_above else view.y - (InventoryBar.EDGE - InventoryBar.PAD)
+	var top := minf(hotbar.bottom - hotbar_size.y if hotbar_above else view.y, bar.position.y)
 	_bar_clearance = maxf(MIN_BAR_CLEARANCE, view.y - top + InventoryBar.GAP)
 	_fit_build_bars(span)
 
 
-## An open build bar stands in for its player's bag bar and the hotbar. It gets the whole `span`, less the other
-## player's bag bar, or half of it when both build.
+## An open build bar stands in for the bag bar and the hotbar, and gets the whole `span`.
 func _fit_build_bars(span: Vector2) -> void:
 	var any_open := false
 	for i in menus.size():
 		bars[i].visible = not menus[i].is_showing()
 		any_open = any_open or not bars[i].visible
-	hotbar.is_covered = any_open
-	for i in menus.size():
 		menus[i].room = span
-		if menus.size() < 2:
-			continue
-		var other := 1 if i == 0 else 0
-		var half := (span.x + span.y) * 0.5
-		if i == 0:
-			menus[i].room.y = bars[other].position.x - InventoryBar.GAP if bars[other].visible else half - InventoryBar.GAP * 0.5
-		else:
-			menus[i].room.x = bars[other].get_rect().end.x + InventoryBar.GAP if bars[other].visible else half + InventoryBar.GAP * 0.5
+	hotbar.is_covered = any_open
 
 
 ## The left (x) and right (y) limits of the bottom bars on a `view`: the screen margins, cut short by the minimap
@@ -975,14 +931,14 @@ func _placing_text(p: Player) -> String:
 	if p.world == null:
 		return ""
 	if p.build_state == Player.BuildState.PAINTING:
-		return InputSetup.with_keys("Painting %s   {use} or click paint   Shift+click paint all of type   {undo} undo   {cancel} cancel", p) % [
+		return InputSetup.with_keys("Painting %s   {use} or click paint   Shift+click paint all of type   {undo} undo   {cancel} cancel") % [
 			ModelLoader.paint_name(p.paint_color)]
 	if p.build_state == Player.BuildState.PASTING:
-		return InputSetup.with_keys("Pasting %d buildings   {rotate} turn   {use} or click place   {cancel} cancel\nCost: %s", p) % [
+		return InputSetup.with_keys("Pasting %d buildings   {rotate} turn   {use} or click place   {cancel} cancel\nCost: %s") % [
 			p.paste_pieces.size(), Buildings.list_text(Blueprint.layout_cost(p.paste_pieces))]
 	if p.build_state != Player.BuildState.PLACING:
 		return ""
-	return InputSetup.with_keys("Placing %s   {rotate} rotate   {use} or click place   {demolish} remove   {cancel} cancel\nCost: %s", p) % [
+	return InputSetup.with_keys("Placing %s   {rotate} rotate   {use} or click place   {demolish} remove   {cancel} cancel\nCost: %s") % [
 		Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory, p.count_sources())]
 
 
@@ -1022,7 +978,7 @@ func _bar_looks() -> Array:
 	for bar in bars:
 		var p := bar.player
 		out.append([bar.visible, p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left,
-			bar.position, bar.slot_size, bar.rows, bar.columns, bar.gear_first, _sort_hovered(bar, mouse)])
+			bar.position, bar.slot_size, bar.rows, bar.columns, _sort_hovered(bar, mouse)])
 	return out
 
 
@@ -1168,8 +1124,8 @@ func _draw_help_badge() -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT, MenuTheme.TEXT)
 
 
-## Short toasts near the bottom: messages in the middle, each player's status or placing line on
-## their own side. They sit above the build dock while it is open, so they never overlap it.
+## Short toasts near the bottom: messages in the middle, the player's status or placing line at the left.
+## They sit above the build dock while it is open, so they never overlap it.
 func _draw_toasts(view: Vector2) -> void:
 	var base := _overlay_base(view)
 	var row := 0.0  # px stacked so far
@@ -1189,9 +1145,7 @@ func _draw_toasts(view: Vector2) -> void:
 			cost = Blueprint.cost_lines(p.paste_pieces, p.count_sources())
 		var rows := toast_rows(text, cost)
 		var h := _toast_height(rows)
-		var w := _toast_width(rows)
-		var x := BADGE_MARGIN if i == 0 else view.x - w - BADGE_MARGIN
-		_paint_toast(rows, Vector2(x, base - h), players[i].accent_color, fade)
+		_paint_toast(rows, Vector2(BADGE_MARGIN, base - h), players[i].accent_color, fade)
 		row = maxf(row, h + TOAST_GAP)
 	if _msg_time > 0.0 and _msg_text != "":
 		var fade := clampf(minf(_msg_time, _msg_seconds - _msg_time) / TOAST_FADE, 0.0, 1.0)
@@ -1536,7 +1490,7 @@ func remove_hint(world: World, c: Vector2i) -> String:
 		return ""
 	for p in players:
 		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null and not p.rover.is_driving():
-			return InputSetup.with_keys("[{demolish}] Remove", p)
+			return InputSetup.with_keys("[{demolish}] Remove")
 	return ""
 
 
@@ -1545,7 +1499,7 @@ func cast_hint(world: World, p: Player) -> String:
 	if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.rover.is_driving() or p.fishing.state != Fishing.State.IDLE \
 			or p.inventory.count(Fishing.ROD) == 0 or not world.is_water_edge(p.target_cell):
 		return ""
-	return InputSetup.with_keys("Tap {use} to cast", p)
+	return InputSetup.with_keys("Tap {use} to cast")
 
 
 func _queue_cast_hints(cam: Camera3D, world: World) -> void:
@@ -1807,9 +1761,9 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
 	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{prev}/{next} or {up}/{down} pick · {use} choose · {cancel} or {build} closes", p), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{prev}/{next} or {up}/{down} pick · {use} choose · {cancel} or {build} closes"), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 14.0
-	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{load} +1 · Shift+{load} +10 · {fish} crystal · {demolish} clears queue", p), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
+	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{load} +1 · Shift+{load} +10 · {fish} crystal · {demolish} clears queue"), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
 	y += 26.0
 	for i in list.size():
 		var r: String = list[i]
@@ -1835,12 +1789,12 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 ## Draws the machine panel's tuning crystal slot status and effect line (#243).
 func _draw_machine_crystal_line(font: Font, x: float, y: float, m: Machine, p: Player) -> void:
 	if m.crystal != "":
-		var text := InputSetup.with_keys("Crystal: %s (%s) · {fish} remove", p) % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
+		var text := InputSetup.with_keys("Crystal: %s (%s) · {fish} remove") % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
 		_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Items.item_color(m.crystal))
 		return
 	for c: String in Items.TUNING_CRYSTALS:
 		if p.inventory.count(c) > 0:
-			var text := InputSetup.with_keys("Crystal: empty · {fish} slot %s (%s)", p) % [Items.item_name(c), Items.crystal_effect(c)]
+			var text := InputSetup.with_keys("Crystal: empty · {fish} slot %s (%s)") % [Items.item_name(c), Items.crystal_effect(c)]
 			_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.85, 0.92, 1.0, 0.85))
 			return
 	_panel.draw_string(font, Vector2(x, y), "Crystal: empty (meteors / crystal rocks)", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))

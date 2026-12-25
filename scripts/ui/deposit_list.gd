@@ -2,7 +2,7 @@ class_name DepositList
 extends Control
 ## The HUD deposit list, top right under the weather line: the deposits prospectors have marked that
 ## are still in the ground, newest first, with distance and direction from the crash pod. Hidden with
-## no marks, and while the colony log or a right-hand build dock needs that edge.
+## no marks, and while the colony log needs that edge.
 
 const TOP := 84.0  # below the help badge and the weather line
 const MARGIN := float(UiSpace.M)  # distance from the right screen edge
@@ -18,13 +18,11 @@ const BG_ALPHA := 0.82  # top of the box gradient, as on the help badge
 const BG_BOTTOM_ALPHA := 0.85
 const OUTLINE_ALPHA := 0.3
 const OUTLINE_WIDTH := 1.0
-const RIGHT_DOCK_PLAYER := 2  # player_index whose build dock opens on the right, as in BuildMenu
 const SHOWN := 4  # newest marks listed; the title carries the total
 const REFRESH := 0.25  # s between reads of the marks
 const DIRECTIONS: Array[String] = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
 
 var world: World
-var menus: Array[BuildMenu] = []  # player 2's dock opens on the right
 var colony_log: ColonyLog
 var _lines: PackedStringArray = []  # title, then one per listed mark
 var _age := 1.0e9
@@ -69,8 +67,7 @@ func lines() -> PackedStringArray:
 
 
 func _edge_taken() -> bool:
-	return (colony_log != null and colony_log.visible) \
-		or menus.any(func(m: BuildMenu) -> bool: return m.visible and m.player.player_index == RIGHT_DOCK_PLAYER)
+	return colony_log != null and colony_log.visible
 
 
 ## The marked deposits that are still in the ground, newest first.

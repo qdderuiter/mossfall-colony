@@ -74,7 +74,7 @@ func _rebuild(player: Player, offers: Array[Dictionary]) -> void:
 			block.add_child(_subheading("EXCLUSIVE"))
 		block.add_child(_row(player, offers[i], i))
 		_box.add_child(block)
-	_box.add_child(MenuTheme.label(InputSetup.with_keys("{use}: accept  ·  {cancel}: close", player),
+	_box.add_child(MenuTheme.label(InputSetup.with_keys("{use}: accept  ·  {cancel}: close"),
 		HINT_SIZE, MenuTheme.DIM))
 
 

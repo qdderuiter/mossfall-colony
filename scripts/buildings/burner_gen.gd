@@ -73,7 +73,7 @@ func deliver(item: String, amount: int) -> int:
 
 ## A burner makes nothing to take.
 func interact(player: Player) -> String:
-	return InputSetup.with_keys("Nothing to take. {load} loads coal, wood or biofuel", player)
+	return InputSetup.with_keys("Nothing to take. {load} loads coal, wood or biofuel")
 
 
 func use_hint(player: Player) -> String:
@@ -81,7 +81,7 @@ func use_hint(player: Player) -> String:
 		return ""
 	var carried := FUELS.keys().filter(func(item: String) -> bool: return player.inventory.count(item) > 0)
 	var names := carried.map(func(item: String) -> String: return Items.item_name(item).to_lower())
-	return InputSetup.with_keys("{load}: load %s" % ", ".join(names), player) if not names.is_empty() else ""
+	return InputSetup.with_keys("{load}: load %s" % ", ".join(names)) if not names.is_empty() else ""
 
 
 func load_interact(player: Player) -> String:

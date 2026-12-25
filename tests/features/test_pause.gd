@@ -99,7 +99,7 @@ func _test_no_remote_leave(main: Node) -> void:
 	var labels: Array = main.pause_menu.panel.find_children("*", "Button", true, false).map(
 			func(b: Button) -> String: return b.text)
 	main.pause_menu.close()
-	check(main.coop.player(GUEST) != null and labels.has("RESUME") and not labels.has(PauseMenu.LEAVE_TEXT),
+	check(main.coop.player(GUEST) != null and labels.has("RESUME") and not labels.any(func(t: String) -> bool: return "LEAVE" in t or "PLAYER 2" in t),
 		"online, the pause menu does not offer to remove the remote player (%s)" % [labels])
 
 
@@ -179,7 +179,7 @@ func _test_shared_sitting(main: Node) -> void:
 	ok = ok and theirs.clock[1] == 0.0 and theirs.banner == "Paused: Mira arrived"
 	GameSettings.auto_pause_arrival = saved
 	GameClock.resume_from_pause()
-	check(ok, "online, one player sitting at 4x sets it for both as in local co-op, and only the host's auto-pause settings count")
+	check(ok, "online, one player sitting at 4x sets it for both, and only the host's auto-pause settings count")
 
 
 ## Esc opens the pause menu only when nothing else is open; Esc again closes it.

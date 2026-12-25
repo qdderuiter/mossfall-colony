@@ -13,11 +13,11 @@ The build bar (B) replaces the bag bar: group buttons, then the open group's bui
 
 ## How to get to it (user POV)
 
-- Press B, switch group with Q/E, pick with 1-9, a click, or WASD and Space, rotate with R, place with Space. Esc goes back to the bar, Esc again closes it. Placing from the hotbar shows no bar. The card names each player's own keys (`Q E group · Space pick · Esc close` for player 1).
+- Press B, switch group with Q/E, pick with 1-9, a click, or WASD and Space, rotate with R, place with Space. Esc goes back to the bar, Esc again closes it. Placing from the hotbar shows no bar. The card names the bound keys (`Q E group · Space pick · Esc close`).
 
 ## Driving it with verify.ps1
 
-- **Bar.** `-ShotArgs "seed=42 build_menu=1 build_all=1 tab=make"`. The PNG shows the bar with the Make group open and the Smelter card over its slot. `build_paint=1` opens the Paint group, `build_place=smelter` holds a ghost with the bar open, `players=2` shows both bars.
+- **Bar.** `-ShotArgs "seed=42 build_menu=1 build_all=1 tab=make"`. The PNG shows the bar with the Make group open and the Smelter card over its slot. `build_paint=1` opens the Paint group and `build_place=smelter` holds a ghost with the bar open.
 - **Valid ghost.** `-ShotArgs "seed=42 ghost=smelter"`. The PNG shows a green smelter ghost in front of the player, a tag `Smelter / No power: run a cable to it from a generator or the crash pod / Rock 15/15  Iron ore 5/5`, and the bottom bar `Placing Smelter  R rotate  Space or click place  X remove  Esc cancel` over a `Cost:` line.
 - **Blocked ghost.** `-ShotArgs "seed=42 ghost=smelter ghost_bad=1"`. The ghost is red on a lake and the tag reads `Can't build on water`.
 - **Cables.** `-ShotArgs "seed=42 cables=ghost elapsed=200"`. The PNG shows a wire between two poles, a cable with cyan lenses, one with dark lenses (no source), and a green 5-cell route from a smelter to a crate tagged `Power cable / Cable 15/5`. `cables=bad` ends the route on open ground: orange, `End at a building, pole or cable`. Logic: area `cables`.

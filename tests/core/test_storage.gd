@@ -179,10 +179,6 @@ func _test_take_and_load() -> void:
 	await _tap_key(KEY_SPACE)
 	check(spire.delivered.get("frame", 0) == STOCK and p.inventory.count("frame") == 0,
 		tag + "Space still loads the Signal spire, as the README says")
-	var p2_keys := InputMap.action_get_events("p2_load")
-	check(p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_INSERT) \
-		and p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_DPAD_DOWN),
-		tag + "player two loads with Insert or d-pad down")
 	GameClock.set_speed_index(0)
 	main.queue_free()
 	await get_tree().process_frame

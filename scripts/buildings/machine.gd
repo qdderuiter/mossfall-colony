@@ -547,10 +547,10 @@ func _loadable(sources: Array[Inventory]) -> Array[String]:
 
 ## Tag text: what Space, the load key and Shift+Q do, and what Q does when a Mk2 hub reaches this machine.
 func use_hint(player: Player) -> String:
-	var hint := InputSetup.with_keys(_load_hint(player) + HINT_SEPARATOR + "Shift+{prev}: overdrive %s" % ("off" if overdrive else "on"), player)
+	var hint := InputSetup.with_keys(_load_hint(player) + HINT_SEPARATOR + "Shift+{prev}: overdrive %s" % ("off" if overdrive else "on"))
 	if _restock_hubs().is_empty():
 		return hint
-	return hint + HINT_SEPARATOR + InputSetup.with_keys("{prev}: Stop restock" if auto_restock else "{prev}: Auto-restock", player)
+	return hint + HINT_SEPARATOR + InputSetup.with_keys("{prev}: Stop restock" if auto_restock else "{prev}: Auto-restock")
 
 
 ## What Space takes and what the load key puts in, else what Space opens.

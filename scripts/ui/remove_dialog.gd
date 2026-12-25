@@ -5,7 +5,6 @@ extends GlassPanel
 
 const WIDTH := 460.0
 const TOP := 90.0  # below the middle of the screen, so the structure stays in view
-const STACK_STEP := 130.0  # a second local player's question sits under the first
 const TITLE_SIZE := 20
 const HINT_SIZE := 14
 const BUTTON_SIZE := Vector2(116, 36)
@@ -28,7 +27,7 @@ func _init(p_player: Player) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_preset(PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	position = Vector2(-WIDTH * 0.5, TOP + STACK_STEP * (player.player_index - 1))
+	position = Vector2(-WIDTH * 0.5, TOP)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", GAP)
 	add_child(box)
@@ -63,6 +62,6 @@ func _process(delta: float) -> void:
 	var asked := is_instance_valid(player) and player.removal_cell != Player.NO_CELL
 	if asked and not visible:
 		title.text = "Are you sure you want to delete %s?" % player.removal_name()
-		_hint.text = InputSetup.with_keys("{use} delete    {cancel} keep it", player)
+		_hint.text = InputSetup.with_keys("{use} delete    {cancel} keep it")
 		reset_size()
 	visible = asked
