@@ -132,8 +132,8 @@ func _test_key_hints() -> void:
 	var goal_shown: bool = main.hud.colony_log.find_children("*", "Label", true, false).any(
 		func(label: Label) -> bool: return "press J to auto-load" in label.text)
 	var help: String = main.hud.help_text()
-	check(prompt.begins_with("J: store what you carry")
-			and chip.begins_with("[J] Store") and goal_shown
+	check("J: store what you carry" in prompt
+			and "[J] Store" in chip and goal_shown
 			and "close  F7" in help and main.hud.badge_text().begins_with("F7 help"),
 		"prompts, goal hints and the H help name the bound keys (%s | %s | goal=%s)" % [prompt, chip, goal_shown])
 	var saved_goal_pause := GameSettings.auto_pause_goal

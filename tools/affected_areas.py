@@ -30,7 +30,7 @@ JOB_BUDGET_SECONDS = 900
 # The audio and ui/menu entries name the areas that check them, not every area that happens to run a sound or a widget.
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
-    "scripts/features/building_panel/*.gd": "building_panel building hud machine_queue requests",
+    "scripts/features/building_panel/*.gd": "building_panel building hud labels machine_queue requests storage storage_panel",
     "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
@@ -418,13 +418,17 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/building_panel.gd",
     "scripts/features/building_panel/building_screen.gd",
     "scripts/features/building_panel/flow_arrow.gd",
+    "scripts/features/building_panel/item_tile.gd",
     "scripts/features/building_panel/machine_page.gd",
     "scripts/features/building_panel/panel_button.gd",
+    "scripts/features/building_panel/panel_choice.gd",
     "scripts/features/building_panel/panel_glyph.gd",
     "scripts/features/building_panel/panel_switch.gd",
     "scripts/features/building_panel/recipe_card.gd",
     "scripts/features/building_panel/recipe_chip.gd",
     "scripts/features/building_panel/recipe_page.gd",
+    "scripts/features/building_panel/storage_page.gd",
+    "scripts/features/building_panel/storage_screen.gd",
     "scripts/net/building_stream.gd",
     "scripts/net/lan_beacon.gd",
     "scripts/net/mover_stream.gd",

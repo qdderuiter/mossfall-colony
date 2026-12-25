@@ -1,7 +1,7 @@
 class_name MachineTags
 extends Control
-## One MachineTag per local player, over the machine they face with free hands or have open. The HUD owns it and lays
-## its name tags around `rects()`.
+## One MachineTag per local player, over the machine, crate or silo they face with free hands or have open. The HUD owns
+## it and lays its name tags around `rects()`.
 
 const GAP_M := 0.5  # metres between the tag and the lamp over the machine
 
@@ -13,13 +13,14 @@ func _init() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
 
 
-## The machine `p` faces with free hands or has open, null when there is none.
-static func machine_of(p: Player) -> Machine:
-	if p.panel_building != null:
-		return p.panel_building as Machine
-	if p.world == null or p.screen != null or p.build_state != Player.BuildState.NONE or p.rover.is_driving():
-		return null
-	return p.world.building_at(p.target_cell) as Machine
+## The machine, crate or silo `p` faces with free hands or has open, null when there is none.
+static func building_of(p: Player) -> Building:
+	var b := p.panel_building
+	if b == null:
+		if p.world == null or p.screen != null or p.build_state != Player.BuildState.NONE or p.rover.is_driving():
+			return null
+		b = p.world.building_at(p.target_cell)
+	return b if b is Machine or StorageScreen.opens(b) else null
 
 
 func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
@@ -29,7 +30,7 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		_tags.append(tag)
 	for i in _tags.size():
 		var tag := _tags[i]
-		var m := machine_of(players[i]) if i < players.size() else null
+		var m := building_of(players[i]) if i < players.size() else null
 		tag.visible = m != null and cam != null
 		if not tag.visible:
 			continue
@@ -38,7 +39,10 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		tag.visible = not cam.is_position_behind(anchor)
 		if not tag.visible:
 			continue
-		tag.show_machine(m, players[i], icons, players[i].panel_building == m)
+		if m is Machine:
+			tag.show_machine(m as Machine, players[i], icons, players[i].panel_building == m)
+		else:
+			tag.show_open(players[i].panel_building == m)
 		tag.size = tag.get_combined_minimum_size()
 		tag.position = (cam.unproject_position(anchor) - Vector2(tag.size.x * 0.5, tag.size.y)) \
 			.clamp(Vector2.ZERO, (get_viewport_rect().size - tag.size).max(Vector2.ZERO))
