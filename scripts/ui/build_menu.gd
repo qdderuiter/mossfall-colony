@@ -162,21 +162,37 @@ func _has_point(point: Vector2) -> bool:
 # --- Model -----------------------------------------------------------------
 
 ## All listed buildings in group order: [{id, group, locked, affordable, missing}].
-## Locked buildings and ones not revealed yet are left out; unaffordable ones stay, dimmed.
+## Locked buildings and ones not revealed yet are left out, unless an open goal asks for them (locked ones then show
+## dimmed); unaffordable ones stay, dimmed.
 func entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if player == null or player.world == null:
 		return out
 	var sources := player.count_sources()
+	var asked := _asked_ids()
 	for group in Buildings.CATEGORIES:
 		for id in Buildings.in_category(group):
-			if not Buildings.is_listed(id, player.world.seen_items) or not _has_upgrade_base(id):
+			if not id in asked and (not Buildings.is_listed(id, player.world.seen_items) or not _has_upgrade_base(id)):
 				continue
 			if Buildings.is_reward(id) and player.world.colony.wishes.earned(id) == 0:
 				continue
 			var missing := Buildings.missing_text(id, player.inventory, sources)
-			out.append({"id": id, "group": group, "locked": false, "affordable": missing == "", "missing": missing})
+			out.append({"id": id, "group": group, "locked": is_locked(id), "affordable": missing == "", "missing": missing})
 	return out
+
+
+## The buildings the open goals ask for.
+func _asked_ids() -> Array[String]:
+	var out: Array[String] = []
+	if player.world.goals != null:
+		for g in player.world.goals.active_goals():
+			out.append_array(Goals.buildings_of(g))
+	return out
+
+
+## Drawn grey: the colony can't pay for it yet, or it is still locked.
+static func is_dimmed(entry: Dictionary) -> bool:
+	return entry.locked or not entry.affordable
 
 
 ## An upgrade card (see Buildings.upgrade_from) shows once a building it grows from, or an upgraded one, stands.
@@ -557,17 +573,23 @@ func _info_size(text: String, width: float) -> Vector2:
 	return ThemeDB.fallback_font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, FONT_TEXT)
 
 
-## What the card says: {name, cells, power, costs: [{item, have, need, name, ok}], info}. `id` defaults to the
-## selected building, or the Paint group's text. The description steps aside while placing.
+## What the card says: {name, cells, power, costs: [{item, have, need, name, ok}], info, locked}. `id` defaults to the
+## selected building, or the Paint group's text. The description steps aside while placing, and for a locked building
+## it says what unlocks it.
 func card_info(id := "" if paint_open else focused_id()) -> Dictionary:
 	var costs: Array[Dictionary] = []
 	if id == "":
 		var text := PAINT_INFO if paint_open else ""
-		return {"name": PAINT_NAME if paint_open else "Nothing to build yet", "cells": Vector2i.ZERO, "power": 0, "costs": costs, "info": text}
+		return {"name": PAINT_NAME if paint_open else "Nothing to build yet", "cells": Vector2i.ZERO, "power": 0, "costs": costs,
+			"info": text, "locked": false}
 	costs.assign(Buildings.cost_lines(id, player.inventory, player.count_sources()))
 	var is_placing := player.build_state == Player.BuildState.PLACING
+	var locked := is_locked(id)
+	var info := "" if is_placing else Buildings.info_of(id)
+	if locked:
+		info = Buildings.unlock_hint(id, player.world.seen_items)
 	return {"name": Buildings.def(id).name, "cells": Buildings.size_of(id, 0), "power": roundi(Buildings.power_of(id)),
-		"costs": costs, "info": "" if is_placing else Buildings.info_of(id)}
+		"costs": costs, "info": info, "locked": locked}
 
 
 ## The first key this player's `action` is bound to now ("Space"), else its pad button, else "".
@@ -671,7 +693,7 @@ func _draw_slot(e: Dictionary, r: Rect2, index: int) -> void:
 	var id: String = e.id
 	var selected := index == selected_slot()
 	draw_style_box(_box(Color(MenuTheme.SUN, 0.19) if selected else Color(1, 1, 1, 0.05), selected), r)
-	var ok: bool = e.affordable
+	var ok := not is_dimmed(e)
 	var icon := r.grow(-r.size.x * (1.0 - ICON_SHARE) * 0.5)
 	var fade := Color(1, 1, 1, 1.0 if ok else SHORT_ALPHA)
 	if icons != null:
@@ -732,7 +754,7 @@ func _draw_card() -> void:
 		at.y += COST_H
 	if card.info != "":
 		at.y += ROW_GAP
-		draw_multiline_string(font, at + Vector2(0, font.get_ascent(FONT_TEXT)), card.info, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_TEXT, -1, Color(MenuTheme.TEXT, 0.8))
+		draw_multiline_string(font, at + Vector2(0, font.get_ascent(FONT_TEXT)), card.info, HORIZONTAL_ALIGNMENT_LEFT, inner, FONT_TEXT, -1, MenuTheme.CORAL if card.locked else Color(MenuTheme.TEXT, 0.8))
 		at.y += _info_size(card.info, inner).y
 	at.y += ROW_GAP
 	for row: Array in hint_rows(inner):

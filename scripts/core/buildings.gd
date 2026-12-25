@@ -697,11 +697,15 @@ func cost_text(id: String, inv: Inventory, sources: Array[Inventory] = []) -> St
 
 ## One entry per cost item: {item, name, have, need, ok} for the build menu.
 func cost_lines(id: String, inv: Inventory, sources: Array[Inventory] = []) -> Array[Dictionary]:
+	return lines_for(cost_of(id), inv, sources)
+
+
+## `cost_lines` for any price.
+func lines_for(cost: Dictionary, inv: Inventory, sources: Array[Inventory] = []) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var stock := sources
 	if stock.is_empty() and inv != null:
 		stock = [inv]
-	var cost := cost_of(id)
 	for item: String in cost:
 		var have := Recipes.in_stock(item, stock)
 		var need: int = cost[item]
