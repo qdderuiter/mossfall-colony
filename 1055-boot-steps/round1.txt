@@ -1,0 +1,261 @@
+## base off 0 rc=0 wall=23.1s errors=0 passed=False ok=0
+BOOT 0 6.6308 buildings=3 deposits=2477
+BOOT 1 2.4443 buildings=3 deposits=2477
+BOOT 2 2.6327 buildings=3 deposits=2477
+BOOT 3 2.6258 buildings=3 deposits=2477
+BOOT 4 2.6065 buildings=3 deposits=2477
+BOOT 5 2.5560 buildings=3 deposits=2477
+## head off 1 rc=0 wall=24.1s errors=0 passed=False ok=0
+BOOT 0 6.7226 buildings=3 deposits=2477
+BOOT 1 2.6888 buildings=3 deposits=2477
+BOOT 2 2.5113 buildings=3 deposits=2477
+BOOT 3 2.4969 buildings=3 deposits=2477
+BOOT 4 2.6244 buildings=3 deposits=2477
+BOOT 5 3.4424 buildings=3 deposits=2477
+## head off 2 rc=0 wall=27.3s errors=0 passed=False ok=0
+BOOT 0 6.8332 buildings=3 deposits=2477
+BOOT 1 2.9536 buildings=3 deposits=2477
+BOOT 2 4.1364 buildings=3 deposits=2477
+BOOT 3 4.1527 buildings=3 deposits=2477
+BOOT 4 2.6063 buildings=3 deposits=2477
+BOOT 5 2.7340 buildings=3 deposits=2477
+## base off 3 rc=0 wall=23.7s errors=0 passed=False ok=0
+BOOT 0 6.8833 buildings=3 deposits=2477
+BOOT 1 2.5883 buildings=3 deposits=2477
+BOOT 2 2.6825 buildings=3 deposits=2477
+BOOT 3 2.3944 buildings=3 deposits=2477
+BOOT 4 2.6621 buildings=3 deposits=2477
+BOOT 5 2.5619 buildings=3 deposits=2477
+## base off 4 rc=0 wall=23.3s errors=0 passed=False ok=0
+BOOT 0 6.7460 buildings=3 deposits=2477
+BOOT 1 2.6070 buildings=3 deposits=2477
+BOOT 2 2.4838 buildings=3 deposits=2477
+BOOT 3 2.5394 buildings=3 deposits=2477
+BOOT 4 2.6574 buildings=3 deposits=2477
+BOOT 5 2.5191 buildings=3 deposits=2477
+## head off 5 rc=0 wall=24.1s errors=0 passed=False ok=0
+BOOT 0 7.4081 buildings=3 deposits=2477
+BOOT 1 2.8793 buildings=3 deposits=2477
+BOOT 2 2.6026 buildings=3 deposits=2477
+BOOT 3 2.6163 buildings=3 deposits=2477
+BOOT 4 2.5703 buildings=3 deposits=2477
+BOOT 5 2.4434 buildings=3 deposits=2477
+## head steps rc=0 wall=24.0s errors=0 passed=False ok=0
+Boot step: 0.0303 s  scene and HUD
+Boot step: 0.7080 s  map
+Boot step: 1.4022 s  terrain
+Boot step: 0.0001 s  world parts
+Boot step: 0.0382 s  water collision
+Boot step: 0.0505 s  sheet ranks
+Boot step: 0.0017 s  deposit and tree tilesets
+Boot step: 0.0060 s  deposit tiles
+Boot step: 0.9194 s  plants, finds, sites, vents and animals
+Boot step: 0.0065 s  first buildings or save, terrain into the tree
+Boot step: 0.0016 s  light
+Boot step: 0.7220 s  views
+Boot step: 0.0018 s  road, truck, trade ship and cable views
+Boot step: 1.4649 s  meadow
+Boot step: 0.1051 s  shore
+Boot step: 0.0060 s  footprint and forage views
+Boot step: 0.0013 s  finds view
+Boot step: 0.0008 s  site view
+Boot step: 0.0092 s  vent view
+Boot step: 0.0000 s  sky drop and forestry views
+Boot step: 0.0095 s  fauna view
+Boot step: 0.0000 s  milestone decor
+Boot step: 0.0002 s  juice and vein sparkle
+Boot step: 0.0159 s  players
+Boot step: 0.0019 s  stats, goals and sleep
+Boot step: 0.3266 s  camera, status lamps and settler bubbles
+Boot step: 0.0099 s  weather effects
+Boot step: 0.0071 s  beacon fade and ambience
+Boot step: 0.0191 s  music
+Boot step: 0.0012 s  pause menu
+Boot step: 0.0003 s  coop
+Boot step: 0.0003 s  sleep fade and dawn card
+Boot step: 0.0065 s  creative panel
+Boot step: 0.0021 s  photo mode
+Boot step: 0.0000 s  intro
+BOOT 0 6.9185 buildings=3 deposits=2477
+Boot step: 0.0181 s  scene and HUD
+Boot step: 0.0028 s  map
+Boot step: 0.0046 s  terrain
+Boot step: 0.0000 s  world parts
+Boot step: 0.0406 s  water collision
+Boot step: 0.0606 s  sheet ranks
+Boot step: 0.0017 s  deposit and tree tilesets
+Boot step: 0.0062 s  deposit tiles
+Boot step: 0.0009 s  plants, finds, sites, vents and animals
+Boot step: 0.0004 s  first buildings or save, terrain into the tree
+Boot step: 0.0001 s  light
+Boot step: 0.6973 s  views
+Boot step: 0.0011 s  road, truck, trade ship and cable views
+Boot step: 1.4336 s  meadow
+Boot step: 0.1043 s  shore
+Boot step: 0.0043 s  footprint and forage views
+Boot step: 0.0012 s  finds view
+Boot step: 0.0007 s  site view
+Boot step: 0.0089 s  vent view
+Boot step: 0.0000 s  sky drop and forestry views
+Boot step: 0.0086 s  fauna view
+Boot step: 0.0000 s  milestone decor
+Boot step: 0.0002 s  juice and vein sparkle
+Boot step: 0.0150 s  players
+Boot step: 0.0018 s  stats, goals and sleep
+Boot step: 0.0287 s  camera, status lamps and settler bubbles
+Boot step: 0.0089 s  weather effects
+Boot step: 0.0061 s  beacon fade and ambience
+Boot step: 0.0166 s  music
+Boot step: 0.0006 s  pause menu
+Boot step: 0.0003 s  coop
+Boot step: 0.0002 s  sleep fade and dawn card
+Boot step: 0.0037 s  creative panel
+Boot step: 0.0008 s  photo mode
+Boot step: 0.0000 s  intro
+BOOT 1 2.4798 buildings=3 deposits=2477
+Boot step: 0.0152 s  scene and HUD
+Boot step: 0.0025 s  map
+Boot step: 0.0036 s  terrain
+Boot step: 0.0000 s  world parts
+Boot step: 0.0392 s  water collision
+Boot step: 0.0499 s  sheet ranks
+Boot step: 0.0018 s  deposit and tree tilesets
+Boot step: 0.0058 s  deposit tiles
+Boot step: 0.0009 s  plants, finds, sites, vents and animals
+Boot step: 0.0004 s  first buildings or save, terrain into the tree
+Boot step: 0.0001 s  light
+Boot step: 0.6936 s  views
+Boot step: 0.0011 s  road, truck, trade ship and cable views
+Boot step: 1.7618 s  meadow
+Boot step: 0.1038 s  shore
+Boot step: 0.0046 s  footprint and forage views
+Boot step: 0.0015 s  finds view
+Boot step: 0.0007 s  site view
+Boot step: 0.0089 s  vent view
+Boot step: 0.0000 s  sky drop and forestry views
+Boot step: 0.0086 s  fauna view
+Boot step: 0.0000 s  milestone decor
+Boot step: 0.0002 s  juice and vein sparkle
+Boot step: 0.0148 s  players
+Boot step: 0.0018 s  stats, goals and sleep
+Boot step: 0.0284 s  camera, status lamps and settler bubbles
+Boot step: 0.0088 s  weather effects
+Boot step: 0.0004 s  beacon fade and ambience
+Boot step: 0.0124 s  music
+Boot step: 0.0005 s  pause menu
+Boot step: 0.0003 s  coop
+Boot step: 0.0003 s  sleep fade and dawn card
+Boot step: 0.0035 s  creative panel
+Boot step: 0.0008 s  photo mode
+Boot step: 0.0000 s  intro
+BOOT 2 2.7772 buildings=3 deposits=2477
+Boot step: 0.0146 s  scene and HUD
+Boot step: 0.0024 s  map
+Boot step: 0.0036 s  terrain
+Boot step: 0.0001 s  world parts
+Boot step: 0.0391 s  water collision
+Boot step: 0.0492 s  sheet ranks
+Boot step: 0.0018 s  deposit and tree tilesets
+Boot step: 0.0058 s  deposit tiles
+Boot step: 0.0009 s  plants, finds, sites, vents and animals
+Boot step: 0.0004 s  first buildings or save, terrain into the tree
+Boot step: 0.0001 s  light
+Boot step: 0.9647 s  views
+Boot step: 0.0014 s  road, truck, trade ship and cable views
+Boot step: 1.9191 s  meadow
+Boot step: 0.1040 s  shore
+Boot step: 0.0043 s  footprint and forage views
+Boot step: 0.0013 s  finds view
+Boot step: 0.0007 s  site view
+Boot step: 0.0095 s  vent view
+Boot step: 0.0000 s  sky drop and forestry views
+Boot step: 0.0088 s  fauna view
+Boot step: 0.0000 s  milestone decor
+Boot step: 0.0002 s  juice and vein sparkle
+Boot step: 0.0149 s  players
+Boot step: 0.0018 s  stats, goals and sleep
+Boot step: 0.0291 s  camera, status lamps and settler bubbles
+Boot step: 0.0090 s  weather effects
+Boot step: 0.0004 s  beacon fade and ambience
+Boot step: 0.0123 s  music
+Boot step: 0.0006 s  pause menu
+Boot step: 0.0003 s  coop
+Boot step: 0.0002 s  sleep fade and dawn card
+Boot step: 0.0035 s  creative panel
+Boot step: 0.0008 s  photo mode
+Boot step: 0.0000 s  intro
+BOOT 3 3.2057 buildings=3 deposits=2477
+Boot step: 0.0151 s  scene and HUD
+Boot step: 0.0024 s  map
+Boot step: 0.0035 s  terrain
+Boot step: 0.0000 s  world parts
+Boot step: 0.0435 s  water collision
+Boot step: 0.0515 s  sheet ranks
+Boot step: 0.0016 s  deposit and tree tilesets
+Boot step: 0.0058 s  deposit tiles
+Boot step: 0.0009 s  plants, finds, sites, vents and animals
+Boot step: 0.0004 s  first buildings or save, terrain into the tree
+Boot step: 0.0001 s  light
+Boot step: 0.7011 s  views
+Boot step: 0.0012 s  road, truck, trade ship and cable views
+Boot step: 1.4876 s  meadow
+Boot step: 0.1060 s  shore
+Boot step: 0.0045 s  footprint and forage views
+Boot step: 0.0013 s  finds view
+Boot step: 0.0008 s  site view
+Boot step: 0.0105 s  vent view
+Boot step: 0.0000 s  sky drop and forestry views
+Boot step: 0.0086 s  fauna view
+Boot step: 0.0000 s  milestone decor
+Boot step: 0.0002 s  juice and vein sparkle
+Boot step: 0.0153 s  players
+Boot step: 0.0017 s  stats, goals and sleep
+Boot step: 0.0287 s  camera, status lamps and settler bubbles
+Boot step: 0.0090 s  weather effects
+Boot step: 0.0004 s  beacon fade and ambience
+Boot step: 0.0115 s  music
+Boot step: 0.0006 s  pause menu
+Boot step: 0.0003 s  coop
+Boot step: 0.0003 s  sleep fade and dawn card
+Boot step: 0.0037 s  creative panel
+Boot step: 0.0008 s  photo mode
+Boot step: 0.0000 s  intro
+BOOT 4 2.5198 buildings=3 deposits=2477
+Boot step: 0.0159 s  scene and HUD
+Boot step: 0.0026 s  map
+Boot step: 0.0036 s  terrain
+Boot step: 0.0000 s  world parts
+Boot step: 0.0379 s  water collision
+Boot step: 0.0503 s  sheet ranks
+Boot step: 0.0017 s  deposit and tree tilesets
+Boot step: 0.0057 s  deposit tiles
+Boot step: 0.0009 s  plants, finds, sites, vents and animals
+Boot step: 0.0004 s  first buildings or save, terrain into the tree
+Boot step: 0.0001 s  light
+Boot step: 0.7116 s  views
+Boot step: 0.0011 s  road, truck, trade ship and cable views
+Boot step: 1.3892 s  meadow
+Boot step: 0.1044 s  shore
+Boot step: 0.0043 s  footprint and forage views
+Boot step: 0.0012 s  finds view
+Boot step: 0.0007 s  site view
+Boot step: 0.0088 s  vent view
+Boot step: 0.0000 s  sky drop and forestry views
+Boot step: 0.0085 s  fauna view
+Boot step: 0.0000 s  milestone decor
+Boot step: 0.0002 s  juice and vein sparkle
+Boot step: 0.0150 s  players
+Boot step: 0.0016 s  stats, goals and sleep
+Boot step: 0.0307 s  camera, status lamps and settler bubbles
+Boot step: 0.0133 s  weather effects
+Boot step: 0.0005 s  beacon fade and ambience
+Boot step: 0.0148 s  music
+Boot step: 0.0007 s  pause menu
+Boot step: 0.0004 s  coop
+Boot step: 0.0004 s  sleep fade and dawn card
+Boot step: 0.0048 s  creative panel
+Boot step: 0.0008 s  photo mode
+Boot step: 0.0000 s  intro
+BOOT 5 2.4335 buildings=3 deposits=2477
+## base area rc=0 wall=34.0s errors=0 passed=True ok=29
+## head area rc=0 wall=38.8s errors=0 passed=True ok=32

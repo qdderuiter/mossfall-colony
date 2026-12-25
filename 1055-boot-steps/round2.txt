@@ -1,0 +1,48 @@
+## head off 0 rc=0 wall=23.7s errors=0 passed=False ok=0
+BOOT 0 6.9471 buildings=3 deposits=2477
+BOOT 1 2.6966 buildings=3 deposits=2477
+BOOT 2 2.5959 buildings=3 deposits=2477
+BOOT 3 2.5819 buildings=3 deposits=2477
+BOOT 4 2.6211 buildings=3 deposits=2477
+BOOT 5 2.6592 buildings=3 deposits=2477
+## base off 1 rc=0 wall=22.9s errors=0 passed=False ok=0
+BOOT 0 6.7346 buildings=3 deposits=2477
+BOOT 1 2.4934 buildings=3 deposits=2477
+BOOT 2 2.7894 buildings=3 deposits=2477
+BOOT 3 2.4457 buildings=3 deposits=2477
+BOOT 4 2.5958 buildings=3 deposits=2477
+BOOT 5 2.4287 buildings=3 deposits=2477
+## base off 2 rc=0 wall=23.2s errors=0 passed=False ok=0
+BOOT 0 6.7774 buildings=3 deposits=2477
+BOOT 1 2.5731 buildings=3 deposits=2477
+BOOT 2 2.4535 buildings=3 deposits=2477
+BOOT 3 2.6429 buildings=3 deposits=2477
+BOOT 4 2.6445 buildings=3 deposits=2477
+BOOT 5 2.6300 buildings=3 deposits=2477
+## head off 3 rc=0 wall=23.3s errors=0 passed=False ok=0
+BOOT 0 6.9464 buildings=3 deposits=2477
+BOOT 1 2.4247 buildings=3 deposits=2477
+BOOT 2 2.5643 buildings=3 deposits=2477
+BOOT 3 2.6569 buildings=3 deposits=2477
+BOOT 4 2.5661 buildings=3 deposits=2477
+BOOT 5 2.6893 buildings=3 deposits=2477
+## head off 4 rc=0 wall=22.5s errors=0 passed=False ok=0
+BOOT 0 6.7697 buildings=3 deposits=2477
+BOOT 1 2.5931 buildings=3 deposits=2477
+BOOT 2 2.4137 buildings=3 deposits=2477
+BOOT 3 2.4390 buildings=3 deposits=2477
+BOOT 4 2.3405 buildings=3 deposits=2477
+BOOT 5 2.3838 buildings=3 deposits=2477
+## base off 5 rc=0 wall=22.8s errors=0 passed=False ok=0
+BOOT 0 6.5535 buildings=3 deposits=2477
+BOOT 1 2.4732 buildings=3 deposits=2477
+BOOT 2 2.6365 buildings=3 deposits=2477
+BOOT 3 2.3981 buildings=3 deposits=2477
+BOOT 4 2.6210 buildings=3 deposits=2477
+BOOT 5 2.6773 buildings=3 deposits=2477
+## micro rc=0 wall=3.1s errors=0 passed=False ok=0
+MICRO 117 ns per call, switch off, reads=0
+MICRO 115 ns per call, switch off, reads=0
+MICRO 115 ns per call, switch off, reads=0
+MICRO 116 ns per call, switch off, reads=0
+MICRO 115 ns per call, switch off, reads=0
