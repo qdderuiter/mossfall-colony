@@ -8,9 +8,12 @@ func run() -> bool:
 	await _test_producer_reach()
 	await _test_sums_count_every_building()
 	await _test_networks_follow_connects()
+	await _test_spare_power_charges_spire()
 	return true
 
 
+const POD_POWER := 6.0  # what the crash pod makes
+const BOOST_STEP := 10.0  # game seconds the spire is ticked
 const POLE_PROBE_SEEDS := 20  # maps checked for the early goals without a pole
 const POD_ROOM := 5  # cells around the pod where the first machines go
 const POD_ROOM_MIN := 12  # free cells the early machines need there
@@ -332,5 +335,80 @@ func _test_networks_follow_connects() -> void:
 			wrong += 1
 	check(expected > SCATTER_MIN_NETS and world.power.nets.size() == expected and wrong == 0,
 		"%d scattered buildings form the %d networks `connects` gives (%d wrong)" % [world.buildings.size(), expected, wrong])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #860: spare power charges the spire up to twice as fast.
+func _test_spare_power_charges_spire() -> void:
+	print("Spare power charges the spire")
+	var main := await _fresh_run()
+	var world: World = main.world
+	world.note_item("circuit")
+	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon
+	var pod := world.find_building("crash_pod")
+	var spire := world.place_building("signal_spire", _spot_near(world, "signal_spire", pod.cell + Vector2i(-6, -4))) as SignalSpire
+	var solar := world.place_building("solar", _spot_near(world, "solar", pod.cell + Vector2i(4, 0)))
+	spire.delivered = SignalSpire.NEEDS.duplicate()
+	# Scales the one solar panel so the network makes exactly `supply`.
+	var make := func(supply: float) -> void:
+		solar.zone_mult = 1.0
+		solar.zone_mult = (supply - POD_POWER) / solar.power_output()
+		world.power.update(world.buildings.values(), 0.0)
+	var gained := func() -> float:
+		var before := spire.charge
+		spire._tick(BOOST_STEP)
+		return spire.charge - before
+
+	make.call(SignalSpire.CHARGE_POWER + 20.0)
+	var fast: float = gained.call()
+	make.call(SignalSpire.CHARGE_POWER + 50.0)
+	var capped: float = gained.call()
+	spire.charge = 0.0
+	spire._tick(GameClock.DAY_LENGTH)
+	check(is_equal_approx(fast, 2.0 * BOOST_STEP) and is_equal_approx(capped, 2.0 * BOOST_STEP) and spire.signal_sent,
+		"20 or more spare power charges at 2x, done in 1 game day (%.1f, %.1f)" % [fast, capped])
+	spire.signal_sent = false
+	spire.charge = 0.0
+
+	make.call(SignalSpire.CHARGE_POWER + 10.0)
+	var half_boost: float = gained.call()
+	check(is_equal_approx(half_boost, 1.5 * BOOST_STEP), "10 spare power charges at 1.5x (%.1f)" % half_boost)
+
+	make.call(SignalSpire.CHARGE_POWER)
+	var even: float = gained.call()
+	var even_text := spire.info_text()
+	make.call(SignalSpire.CHARGE_POWER / 2.0)
+	var short: float = gained.call()
+	check(is_equal_approx(even, BOOST_STEP) and not "(x" in even_text and is_equal_approx(short, BOOST_STEP / 2.0) and spire.info_text().ends_with("[Low power]"),
+		"no spare power charges at 1x and a shortage slows it as before (%.1f, %.1f)" % [even, short])
+
+	var battery := world.place_building("battery", _spot_near(world, "battery", pod.cell + Vector2i(0, 4)))
+	make.call(SignalSpire.CHARGE_POWER + 20.0)
+	var filling: float = gained.call()
+	world.power.update(world.buildings.values(), 1.0)
+	var filled: float = battery.get("charge")
+	battery.set("charge", battery.battery_capacity())
+	world.power.update(world.buildings.values(), 1.0)
+	var boosted: float = gained.call()
+	check(is_equal_approx(filling, BOOST_STEP) and is_equal_approx(filled, 20.0) and is_equal_approx(boosted, 2.0 * BOOST_STEP)
+		and battery.get("charge") == battery.battery_capacity() and is_equal_approx(world.power.demand, SignalSpire.CHARGE_POWER) and world.power.ratio == 1.0,
+		"the boost waits for full batteries, never drains them and adds no demand (%.1f, %.1f, %.1f)" % [filling, filled, boosted])
+
+	make.call(SignalSpire.CHARGE_POWER + 10.0)
+	spire.charge = 0.4 * spire.charge_seconds()
+	check(spire.info_text() == "Signal spire: charging 40% (x1.5)", "the info text shows the boosted speed (%s)" % spire.info_text())
+
+	var host_speed := spire.charge_speed()
+	world.power.mirror(world.buildings.values(), world.power.legacy_shared_grid, world.power.numbers())
+	var client_speed := spire.charge_speed()
+	var client_before := spire.charge
+	spire._run_clocks(BOOST_STEP)
+	var client_gain := spire.charge - client_before
+	var saved_charge := spire.charge
+	world.restore(JSON.parse_string(JSON.stringify(world.snapshot())))
+	var loaded := world.find_building("signal_spire") as SignalSpire
+	check(is_equal_approx(client_speed, host_speed) and is_equal_approx(client_gain, host_speed * BOOST_STEP) and is_equal_approx(loaded.charge, saved_charge),
+		"a co-op client charges at the host's speed (%.2f, %.2f) and a save keeps the charge" % [client_speed, host_speed])
 	main.queue_free()
 	await get_tree().process_frame

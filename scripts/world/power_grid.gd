@@ -18,6 +18,7 @@ class Net extends RefCounted:
 	var capacity := 0.0
 	var stored := 0.0
 	var ratio := 1.0
+	var spare := 0.0  # supply nothing uses: above 0 only while the batteries are full
 	var has_source := false  # at least one producer or battery: without one the machines are "unlinked"
 	var linked := true  # false for a network with no source (its consumers show "No power link")
 	var consumers := 0
@@ -227,6 +228,12 @@ func ratio_of(b: Building) -> float:
 	return net.ratio
 
 
+## Power `b`'s network makes that no machine draws and no battery still needs.
+func spare_of(b: Building) -> float:
+	var net := net_of(b)
+	return net.spare if net != null and net.linked else 0.0
+
+
 ## Is `b` connected to a network with a source? Always true on the old shared grid.
 func is_linked(b: Building) -> bool:
 	if legacy_shared_grid:
@@ -249,6 +256,7 @@ func _update_net(net: Net, dt: float) -> void:
 	net.capacity = 0.0
 	net.consumers = 0
 	net.stored = 0.0
+	net.spare = 0.0
 	for b in net.sources:
 		net.supply += b.power_output()
 	for b in net.users:
@@ -277,7 +285,13 @@ func _update_net(net: Net, dt: float) -> void:
 			net.ratio = clampf((net.supply * dt + from_battery) / (net.demand * dt), 0.0, 1.0)
 		elif net.stored <= 0.0:
 			net.ratio = clampf(net.supply / net.demand, 0.0, 1.0)  # paused: show what it would be
+	net.spare = _spare_from(net)
 	_spread_charge(net)
+
+
+## A battery that is short of full takes the whole surplus, so nothing is spare until then.
+static func _spare_from(net: Net) -> float:
+	return maxf(0.0, net.supply - net.demand) if is_equal_approx(net.stored, net.capacity) else 0.0
 
 
 ## Spreads a network's charge over its batteries for display.
@@ -321,6 +335,7 @@ func mirror(buildings: Array, legacy: bool, rows: Array) -> void:
 			net.stored = row[3]
 			net.ratio = row[4]
 	for net in nets:
+		net.spare = _spare_from(net)
 		_spread_charge(net)
 	_refresh_totals()
 
