@@ -38,7 +38,7 @@ AREAS_BY_PATH = {
         "power save scenery script_errors spire validation weather"),
     "scripts/buildings/beacon.gd": "building_paint hud labels power prediction save script_errors worldgen",
     "scripts/buildings/bonfire.gd": "power save script_errors settlers sit worldgen",
-    "scripts/buildings/bulletin_board.gd": "daily_tasks",
+    "scripts/buildings/bulletin_board.gd": "daily_tasks requests",
     "scripts/buildings/burner_gen.gd": (
         "blueprint building building_stream hud mover_stream palms place_stroke power save scenery script_errors "
         "storage validation"),
