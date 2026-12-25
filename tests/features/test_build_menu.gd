@@ -444,8 +444,8 @@ func _tap_key(key: int) -> void:
 func _dock_overlaps(main: Node, views: Array[Vector2]) -> Array[String]:
 	var hud: CanvasLayer = main.hud
 	var strip: AlertStrip = hud.alert_strip
-	# The tallest the alert column can get: MAX_SHOWN icons and the "+N" chip.
-	strip.size = Vector2(AlertStrip.ICON, (Alerts.MAX_SHOWN + 1) * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP)
+	# The widest the alert row can get: MAX_SHOWN icons and the "+N" chip.
+	strip.size = Vector2((Alerts.MAX_SHOWN + 1) * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP, AlertStrip.ICON)
 	var out: Array[String] = []
 	for view in views:
 		for tier in Gear.max_tier("backpack") + 1:
@@ -458,7 +458,7 @@ func _dock_overlaps(main: Node, views: Array[Vector2]) -> Array[String]:
 					m._place_dock(view)
 				var rects := {
 					"minimap": hud.minimap_rect(view),
-					"alerts": Rect2(Vector2(strip._left_edge(), AlertStrip.POS.y), strip.size),
+					"alerts": Rect2(Vector2(strip._left_edge(), strip._top_edge()), strip.size),
 				}
 				for i in hud.bars.size():
 					var bar: InventoryBar = hud.bars[i]

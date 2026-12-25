@@ -81,7 +81,7 @@ func _test_toggle_off() -> void:
 	_at_hour(_noon_of(FROST_DAY))
 	GameSettings.seasons = false
 	var neutral := is_equal_approx(Seasons.solar_mult_now(), 1.0) and is_equal_approx(Seasons.grow_mult_now(), 1.0)
-	var lush_look: bool = Seasons.chip_now() == "" and TopBar.make_model(26, 0, null).season_text == ""
+	var lush_look: bool = Seasons.chip_now() == "" and StatusBlock.make_model(26, 0, null).season_text == ""
 	var sky_only := is_equal_approx(Weather.solar_mult_now(), Weather.solar_mult(Weather.world_seed, _noon_of(26)))
 	var plain_pick := true
 	for day in range(1, YEAR_DAYS + 1):  # off: every event day matches what the plain pick (no weighting) gives
@@ -167,14 +167,14 @@ func _test_legacy_save() -> void:
 	_at_hour(0.0)
 
 
-## The season chip on the real top bar and the season tint on the real terrain, with seasons on.
+## The season on the real status block and the season tint on the real terrain, with seasons on.
 func _test_shipped_path() -> void:
 	print("Seasons: shipped path")
 	var main := await _fresh_run()
 	_at_hour(_noon_of(FROST_DAY))
-	var bar: TopBar = main.hud.top_bar
+	var bar: StatusBlock = main.hud.status_block
 	bar._process(0.0)
-	check(bar._model.season_text == Seasons.chip_text(FROST_DAY) and bar._lay.has("season_x"), "the top bar shows the season chip next to the clock (%s)" % bar._model.season_text)
+	check(bar._model.season_text == Seasons.chip_text(FROST_DAY) and bar._lay.has("season_y"), "the status block shows the season under the clock (%s)" % bar._model.season_text)
 	var terrain: TerrainView = main.world.terrain_view
 	main.world._process(0.0)
 	var frost_tint: Vector3 = terrain.material.get_shader_parameter("season_tint")
