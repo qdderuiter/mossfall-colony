@@ -227,6 +227,10 @@ func status_state() -> State:
 	return State.RUNNING
 
 
+func hums() -> bool:
+	return status_state() == State.RUNNING
+
+
 func can_request() -> bool:
 	return true
 

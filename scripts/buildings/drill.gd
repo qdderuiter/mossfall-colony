@@ -66,6 +66,10 @@ func _tick(dt: float) -> void:
 		_timer = fmod(_timer, INTERVAL)  # no burst of saved-up ore after collecting
 
 
+func hums() -> bool:
+	return not is_full() and power_ratio() > 0.0
+
+
 func spin_speed(node_name: String) -> float:
 	return SPIN_SPEED * work_mult() if node_name == "anim_drill_bit" else 0.0
 

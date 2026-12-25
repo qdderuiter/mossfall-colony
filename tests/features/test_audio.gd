@@ -27,6 +27,7 @@ func run() -> bool:
 	await _test_adaptive_audio()
 	await _test_music_tracks()
 	await _test_ui_and_machine_sfx()
+	await _test_nearby_machine_loops()
 	await _test_water_wave_ambience()
 	await _test_soft_footsteps()
 	_test_recorded_sounds()
@@ -541,7 +542,7 @@ func _test_ui_and_machine_sfx() -> void:
 	check(jitter_ok, tag + "pitch jitter stays within %.2f..%.2f across all sounds" % [Sfx.PITCH_MIN, Sfx.PITCH_MAX])
 
 	# 3. Positional machine loops (smelter, drill, vein_extractor, solar, power_pole):
-	#    audible within 8 cells, linear fade, max 6 concurrent nearest-first.
+	#    full to 1 cell from the edge, silent from 3, max 6 concurrent nearest-first.
 	var types_ok := (
 		Sfx.loop_id_for("smelter") == "loop_smelter"
 		and Sfx.loop_id_for("drill") == "loop_drill"
@@ -554,36 +555,26 @@ func _test_ui_and_machine_sfx() -> void:
 
 	var atten_ok := (
 		is_equal_approx(Sfx.linear_attenuation(0.0), 1.0)
-		and is_equal_approx(Sfx.linear_attenuation(4.0), 0.5)
+		and is_equal_approx(Sfx.linear_attenuation(1.0), 1.0)
+		and is_equal_approx(Sfx.linear_attenuation(2.0), 0.5)
+		and is_equal_approx(Sfx.linear_attenuation(3.0), 0.0)
 		and is_equal_approx(Sfx.linear_attenuation(8.0), 0.0)
-		and is_equal_approx(Sfx.linear_attenuation(10.0), 0.0)
 	)
-	check(atten_ok, tag + "machine loop attenuation fades linearly across 8 cells")
+	check(atten_ok, tag + "machine loop gain is full to 1 cell and fades linearly to silence at 3")
 
-	var candidates: Array[Dictionary] = [
-		{"id": "power_pole", "cell": Vector2(7.0, 0.0)},
-		{"id": "solar", "cell": Vector2(1.0, 0.0)},
-		{"id": "smelter", "cell": Vector2(5.0, 0.0)},
-		{"id": "drill", "cell": Vector2(3.0, 0.0)},
-		{"id": "vein_extractor", "cell": Vector2(2.0, 0.0)},
-		{"id": "smelter", "cell": Vector2(6.0, 0.0)},
-		{"id": "drill", "cell": Vector2(4.0, 0.0)},
-		{"id": "solar", "cell": Vector2(9.0, 0.0)},  # beyond 8 cells: excluded
-		{"id": "crate", "cell": Vector2(0.5, 0.0)},  # not a machine: excluded
-	]
-	var selected := Sfx.select_machine_loops(candidates, Vector2.ZERO, Sfx.MACHINE_RADIUS_CELLS, Sfx.MAX_MACHINE_LOOPS)
+	# The listener stands at x = 0, so a 1x1 machine at cell x is x cells away from its near edge.
+	var candidates: Array[Dictionary] = []
+	for row: Array in [["power_pole", 2.75], ["solar", 0.0], ["smelter", 2.0], ["drill", 1.0], ["vein_extractor", 0.0],
+			["smelter", 2.5], ["drill", 1.0], ["solar", 3.0], ["crate", 0.0]]:  # solar at 3 is too far, a crate hums nothing
+		var x: float = row[1]
+		candidates.append({"id": row[0], "cell": Vector2i(ceili(x), 0), "size": Vector2i.ONE, "key": candidates.size() + 1})
+	var selected := Sfx.select_machine_loops(candidates, Vector2(ceilf(2.75) - 2.75, 0.5))
 	var dists_sorted := true
 	for i in range(1, selected.size()):
 		if float(selected[i].dist_cells) < float(selected[i - 1].dist_cells):
 			dists_sorted = false
-	var nearest_ok: bool = (
-		selected.size() == Sfx.MAX_MACHINE_LOOPS
-		and dists_sorted
-		and is_equal_approx(float(selected[0].dist_cells), 1.0)
-		and is_equal_approx(float(selected[selected.size() - 1].dist_cells), 6.0)
-		and String(selected[0].loop_id) == "loop_solar"
-	)
-	check(nearest_ok, tag + "at most 6 machine loops play at once, nearest first, excluding > 8 cells")
+	check(selected.size() == Sfx.MAX_MACHINE_LOOPS and dists_sorted and not selected.any(func(s: Dictionary) -> bool: return s.id == "crate"),
+		tag + "at most 6 machine loops play at once, nearest first")
 	sfx.queue_free()
 
 	# 4. SFX bus slider changes volume in saved config.
@@ -615,6 +606,172 @@ func _test_ui_and_machine_sfx() -> void:
 			all_credited = false
 	check(all_credited, tag + "docs/audio-credits.md lists CC0 entries for all Sfx WAVs and sfx.gd")
 	await get_tree().process_frame
+## Machines are heard only from next to them (#1013): one check per acceptance bullet.
+func _test_nearby_machine_loops() -> void:
+	print("Nearby machine loops (#1013)")
+	var tag := "[#1013] "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var sfx: Sfx = main.hud.sfx
+	var player: Node2D = sfx.listener
+	var prev_elapsed := GameClock.elapsed
+	var noon := (0.5 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var midnight := (1.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var place := func(id: String, near: Vector2i) -> Building:
+		return world.place_building(id, _spot_near(world, id, near))
+	# Stands the player `cells` left of the building's left edge and lets the fades finish.
+	var listen := func(b: Building, cells: float) -> void:
+		player.global_position = Vector2(b.cell.x - cells, b.cell.y + b.size.y * 0.5) * World.TILE
+		sfx.update_machine_loops()
+		sfx.step_fades(1.0)
+	var heard := func(b: Building) -> bool:
+		var i := sfx.voice_index(b.get_instance_id())
+		return i >= 0 and sfx._loop_voices[i].playing
+	var gain_of := func(b: Building) -> float:
+		var voice := sfx._loop_voices[sfx.voice_index(b.get_instance_id())]
+		return db_to_linear(voice.volume_db - float(Sfx.SOUNDS[Sfx.loop_id_for(b.id)].volume_db))
+	# The old shared grid at ratio 1 is "linked and powered"; the new grid with no cable is "unpowered".
+	var power := func(on: bool) -> void:
+		world.power.legacy_shared_grid = on
+		world.power.rebuild(world.buildings.values())
+		world.power.ratio = 1.0
+
+	var spawn := world.gen.spawn_cell
+	var smelter: Machine = place.call("smelter", spawn + Vector2i(6, 6))
+	smelter.inputs = smelter.batch_inputs().duplicate()
+	power.call(true)
+
+	listen.call(smelter, 1.0)
+	var at_one: float = gain_of.call(smelter)
+	listen.call(smelter, 2.0)
+	var at_two: float = gain_of.call(smelter)
+	listen.call(smelter, 3.0)
+	print("       measured smelter gain: %.2f at 1 cell, %.2f at 2 cells, playing at 3 cells: %s" % [at_one, at_two, heard.call(smelter)])
+	check(is_equal_approx(at_one, 1.0) and at_two < at_one and at_two > 0.0 and not heard.call(smelter),
+		tag + "a running smelter is at full gain 1 cell from its edge, lower at 2 and not playing from 3")
+
+	var camera: CameraRig = main.camera
+	var side := func() -> float:  # x of the voice as the listener hears it: above 0 is to the right
+		var voice := sfx._loop_voices[sfx.voice_index(smelter.get_instance_id())]
+		return (sfx._ear.global_transform.affine_inverse() * voice.global_position).x
+	var on_screen := func() -> float:  # pixels right of the player on screen
+		var voice := sfx._loop_voices[sfx.voice_index(smelter.get_instance_id())]
+		return camera.unproject_position(voice.global_position).x - camera.unproject_position(Space.to_3d(player.global_position)).x
+	camera.target_yaw_deg = 0.0
+	camera.snap_to_target()
+	listen.call(smelter, 1.0)
+	var before := [on_screen.call(), side.call()]
+	camera.rotate_step(2)
+	camera.snap_to_target()
+	listen.call(smelter, 1.0)
+	var after := [on_screen.call(), side.call()]
+	check(sfx._ear.is_current() and before[0] > 0.0 and before[1] > 0.0 and after[0] < 0.0 and after[1] < 0.0,
+		tag + "a machine right of the player on screen is on the listener's right, and on its left after a 180 degree turn")
+
+	var states: Array[bool] = []
+	var listen_again := func() -> void:
+		listen.call(smelter, 1.0)
+		states.append(heard.call(smelter))
+	smelter._queue_stopped = true  # idle
+	listen_again.call()
+	smelter._queue_stopped = false
+	listen_again.call()
+	power.call(false)  # unpowered
+	listen_again.call()
+	power.call(true)
+	listen_again.call()
+	smelter.inputs = {}  # out of input
+	listen_again.call()
+	smelter.inputs = smelter.batch_inputs().duplicate()
+	listen_again.call()
+	for item: String in Recipes.RECIPES[smelter.recipe].out:
+		smelter.storage.add(item, Machine.OUTPUT_MAX)  # full
+	listen_again.call()
+	for item: String in Recipes.RECIPES[smelter.recipe].out:
+		smelter.storage.remove(item, Machine.OUTPUT_MAX)
+	listen_again.call()
+	check(states == [false, true, false, true, false, true, false, true],
+		tag + "an idle, unpowered, unfed or full smelter is silent and is heard again when it runs (%s)" % [states])
+
+	var drill: Drill = place.call("drill", spawn)
+	power.call(true)
+	listen.call(drill, 1.0)
+	var drill_works: bool = heard.call(drill)
+	drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	listen.call(drill, 1.0)
+	var drill_full: bool = heard.call(drill)
+	drill.storage.remove(drill.item_id(), Drill.CAPACITY)
+	power.call(false)
+	listen.call(drill, 1.0)
+	var drill_unpowered: bool = heard.call(drill)
+	power.call(true)
+	var panel: Building = place.call("solar", spawn + Vector2i(-8, 8))
+	GameClock.elapsed = noon
+	listen.call(panel, 1.0)
+	var solar_day: bool = heard.call(panel)
+	GameClock.elapsed = midnight
+	listen.call(panel, 1.0)
+	var solar_night: bool = heard.call(panel)
+	GameClock.elapsed = prev_elapsed
+	var pole: Building = place.call("power_pole", spawn + Vector2i(14, -12))  # the first pole ends the old shared grid
+	listen.call(pole, 1.0)
+	var pole_alone: bool = heard.call(pole)
+	place.call("solar", pole.cell + Vector2i(2, 0))
+	listen.call(pole, 1.0)
+	var pole_wired: bool = heard.call(pole)
+	check(drill_works and not drill_full and not drill_unpowered and solar_day and not solar_night and pole_wired and not pole_alone,
+		tag + "a full or unpowered drill, a solar panel at night and an unconnected pole are silent, and each is heard working (%s)"
+		% [[drill_works, drill_full, drill_unpowered, solar_day, solar_night, pole_alone, pole_wired]])
+
+	# Seven solar panels in two rows, all within 3 cells of the two spots the player listens from.
+	GameClock.elapsed = noon
+	var at := _open_block(world, Vector2i(4, 2), 1)
+	var panels: Array[Building] = []
+	for i in 7:
+		panels.append(world.place_building("solar", at + Vector2i(i % 4, i / 4)))
+	player.global_position = Vector2(at.x, at.y - 0.5) * World.TILE
+	sfx.update_machine_loops()
+	sfx.step_fades(1.0)
+	var playing := func() -> int: return sfx._loop_voices.filter(func(v: AudioStreamPlayer3D) -> bool: return v.playing).size()
+	var first: Array = sfx.active_loops.map(func(l: Dictionary) -> int: return l.key)
+	var voices := {}
+	for key: int in first:
+		voices[key] = sfx.voice_index(key)
+	var most: int = playing.call()
+	var nearest_first := true
+	for i in range(1, sfx.active_loops.size()):
+		nearest_first = nearest_first and sfx.active_loops[i - 1].dist_cells <= sfx.active_loops[i].dist_cells
+	player.global_position = Vector2(at.x + 2.0, at.y - 0.5) * World.TILE
+	sfx.update_machine_loops()
+	var second: Array = sfx.active_loops.map(func(l: Dictionary) -> int: return l.key)
+	var kept := second.filter(func(key: int) -> bool: return key in first)
+	var stayed := kept.all(func(key: int) -> bool:
+		var i := sfx.voice_index(key)
+		return i == voices[key] and sfx._loop_voices[i].playing and is_equal_approx(sfx._loop_states[i].fade, 1.0))
+	most = maxi(most, playing.call())
+	sfx.step_fades(1.0)
+	sfx.update_machine_loops()
+	most = maxi(most, playing.call())
+	check(most == Sfx.MAX_MACHINE_LOOPS and nearest_first and second != first and kept.size() >= 2 and stayed,
+		tag + "at most 6 loops play, nearest first, and a loop still selected keeps its voice when the order changes")
+
+	var prev_volume := GameSettings.sfx_volume
+	var bus := AudioServer.get_bus_index(GameSettings.BUS_SFX)
+	GameSettings.sfx_volume = 0.5
+	GameSettings.apply()
+	var half := AudioServer.get_bus_volume_db(bus)
+	GameSettings.sfx_volume = 0.25
+	GameSettings.apply()
+	check(sfx._loop_voices.all(func(v: AudioStreamPlayer3D) -> bool: return v.bus == GameSettings.BUS_SFX)
+		and AudioServer.get_bus_volume_db(bus) < half,
+		tag + "every machine loop voice is on the SFX bus and follows its volume slider")
+	GameSettings.sfx_volume = prev_volume
+	GameSettings.apply()
+	GameClock.elapsed = prev_elapsed
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Longer seamless water wave loop and slow soft -> louder -> soft ambience swell (#418).
 func _test_water_wave_ambience() -> void:
 	print("Smooth water wave ambience (#418)")

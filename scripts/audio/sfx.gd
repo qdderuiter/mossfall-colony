@@ -7,7 +7,9 @@ signal played(id: String, pitch: float, volume_db: float)
 
 const PITCH_MIN := 0.95
 const PITCH_MAX := 1.05
-const MACHINE_RADIUS_CELLS := 8.0
+const MACHINE_FULL_CELLS := 1.0  # full gain up to here, measured from the footprint's nearest edge
+const MACHINE_SILENT_CELLS := 3.0  # silent from here
+const LOOP_FADE_SECONDS := 0.3  # a loop starting or stopping takes this long, so it does not click
 const MAX_MACHINE_LOOPS := 6
 const UI_VOICE_POOL := 8
 const LOOP_CHECK_INTERVAL := 0.15
@@ -70,7 +72,9 @@ var _streams := {}
 var _ui_voices: Array[AudioStreamPlayer] = []
 var _last_frame := {}  # sound id -> process frame it last started in
 var _ui_index := 0
-var _loop_voices: Array[AudioStreamPlayer] = []
+var _loop_voices: Array[AudioStreamPlayer3D] = []
+var _loop_states: Array[Dictionary] = []  # per voice: building instance id (0 = free), gains and base volume
+var _ear: AudioListener3D  # at the player, facing as the camera does
 var _loop_timer := 0.0
 
 
@@ -83,11 +87,17 @@ func _ready() -> void:
 		add_child(p)
 		_ui_voices.append(p)
 	for i in MAX_MACHINE_LOOPS:
-		var lp := AudioStreamPlayer.new()
+		var lp := AudioStreamPlayer3D.new()
 		lp.bus = GameSettings.BUS_SFX
 		lp.volume_db = SILENT_DB
+		lp.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED  # the gain set here is the only fade
+		lp.attenuation_filter_cutoff_hz = 20500.0  # and no muffling either
 		add_child(lp)
 		_loop_voices.append(lp)
+		_loop_states.append({"key": 0, "fade": 0.0, "gain": 0.0, "heard": 0.0, "base_db": SILENT_DB})
+	_ear = AudioListener3D.new()
+	add_child(_ear)
+	_ear.make_current()
 
 
 func _exit_tree() -> void:
@@ -98,6 +108,8 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	if world == null or listener == null:
 		return
+	_place_ear()
+	step_fades(delta)
 	_loop_timer += delta
 	if _loop_timer < LOOP_CHECK_INTERVAL:
 		return
@@ -122,11 +134,14 @@ static func loop_id_for(building_id: String) -> String:
 	return ""
 
 
-## Linear volume attenuation in 0..1 across `radius` cells (1.0 at distance 0, 0.0 at >= radius).
-static func linear_attenuation(dist_cells: float, radius: float = MACHINE_RADIUS_CELLS) -> float:
-	if radius <= 0.0:
-		return 0.0
-	return clampf(1.0 - dist_cells / radius, 0.0, 1.0)
+## Gain in 0..1: full up to MACHINE_FULL_CELLS, then linear down to 0 at MACHINE_SILENT_CELLS.
+static func linear_attenuation(dist_cells: float) -> float:
+	return clampf((MACHINE_SILENT_CELLS - dist_cells) / (MACHINE_SILENT_CELLS - MACHINE_FULL_CELLS), 0.0, 1.0)
+
+
+## Distance in cells from `point` (in cells) to the nearest edge of the footprint at `cell`, 0 inside it.
+static func edge_distance(point: Vector2, cell: Vector2i, size: Vector2i) -> float:
+	return point.distance_to(point.clamp(Vector2(cell), Vector2(cell + size)))
 
 
 ## Computes a pitch multiplier for `id`, strictly clamped to [PITCH_MIN, PITCH_MAX] (0.95..1.05).
@@ -141,11 +156,10 @@ static func sample_pitch(id: String, unit_rand: float = -1.0) -> float:
 	return clampf(pitch, PITCH_MIN, PITCH_MAX)
 
 
-## Filters candidates ({id, cell}) to audible machines within `radius` cells, sorted nearest-first, capped at `max_loops`.
+## Filters candidates ({id, cell, size, key}) to audible machines, sorted nearest-first, capped at `max_loops`.
 static func select_machine_loops(
 	candidates: Array[Dictionary],
 	listener_cell: Vector2,
-	radius: float = MACHINE_RADIUS_CELLS,
 	max_loops: int = MAX_MACHINE_LOOPS
 ) -> Array[Dictionary]:
 	var audible: Array[Dictionary] = []
@@ -154,20 +168,20 @@ static func select_machine_loops(
 		var lid := loop_id_for(bid)
 		if lid == "":
 			continue
-		var pos: Vector2 = Vector2(c.get("cell", Vector2.ZERO))
-		var dist := pos.distance_to(listener_cell)
-		var gain := linear_attenuation(dist, radius)
+		var cell: Vector2i = c.get("cell", Vector2i.ZERO)
+		var size: Vector2i = c.get("size", Vector2i.ONE)
+		var dist := edge_distance(listener_cell, cell, size)
+		var gain := linear_attenuation(dist)
 		if gain <= 0.0:
 			continue
-		var base_db := float(SOUNDS[lid].get("volume_db", -14.0))
-		var vol_db := base_db + linear_to_db(maxf(gain, MIN_GAIN))
 		audible.append({
 			"id": bid,
 			"loop_id": lid,
-			"cell": pos,
+			"key": int(c.get("key", 0)),
+			"cell": cell,
+			"size": size,
 			"dist_cells": dist,
 			"gain": gain,
-			"volume_db": vol_db,
 		})
 	audible.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a.dist_cells) < float(b.dist_cells))
@@ -196,30 +210,76 @@ func play_sound(id: String) -> bool:
 	return true
 
 
-## Scans `world.buildings` around `listener` and updates up to MAX_MACHINE_LOOPS concurrent voices nearest-first.
+## Picks the running machines near `listener` and gives each a voice. A voice stays with its building until that
+## building drops out of the selection, so a change of order never restarts a loop.
 func update_machine_loops() -> void:
 	if world == null or listener == null:
 		return
+	var listener_cell := listener.global_position / float(World.TILE)
 	var candidates: Array[Dictionary] = []
 	for b: Building in world.buildings.values():
-		var center := Vector2(b.cell) + Vector2(b.size) * 0.5
-		candidates.append({"id": b.id, "cell": center})
-	var listener_cell := listener.global_position / float(World.TILE)
-	active_loops = select_machine_loops(candidates, listener_cell, MACHINE_RADIUS_CELLS, MAX_MACHINE_LOOPS)
+		# Distance first: it is cheaper than asking every building in a big base whether it runs.
+		if edge_distance(listener_cell, b.cell, b.size) < MACHINE_SILENT_CELLS and b.hums():
+			candidates.append({"id": b.id, "cell": b.cell, "size": b.size, "key": b.get_instance_id()})
+	active_loops = select_machine_loops(candidates, listener_cell)
 	if not is_inside_tree():
 		return
-	for i in _loop_voices.size():
+	_place_ear()
+	for state in _loop_states:
+		state.gain = 0.0
+	for item in active_loops:
+		var i := voice_index(item.key)
+		if i < 0:
+			i = voice_index(0)
+			if i < 0:
+				continue  # every voice is busy or still fading out: take one on a later check
+			_start_voice(i, item)
+		_loop_states[i].gain = item.gain
+	step_fades(0.0)
+
+
+## The voice playing the building with instance id `key` (0: a free voice), or -1.
+func voice_index(key: int) -> int:
+	for i in _loop_states.size():
+		if _loop_states[i].key == key:
+			return i
+	return -1
+
+
+## Moves every voice `delta` seconds along its fade: in while its building is selected, else out and then free.
+func step_fades(delta: float) -> void:
+	for i in _loop_states.size():
+		var state := _loop_states[i]
+		if state.key == 0:
+			continue
 		var voice := _loop_voices[i]
-		if i < active_loops.size():
-			var item: Dictionary = active_loops[i]
-			var stream := _stream_for(str(item.loop_id))
-			if voice.stream != stream:
-				voice.stream = stream
-			voice.volume_db = float(item.volume_db)
-			if not voice.playing and stream != null:
-				voice.play()
-		elif voice.playing:
+		var wanted: bool = state.gain > 0.0
+		state.fade = move_toward(state.fade, 1.0 if wanted else 0.0, delta / LOOP_FADE_SECONDS)
+		if wanted:
+			state.heard = state.gain
+		var level: float = state.heard * state.fade
+		voice.volume_db = state.base_db + linear_to_db(level) if level > MIN_GAIN else SILENT_DB
+		if not wanted and state.fade == 0.0:
 			voice.stop()
+			state.key = 0
+
+
+func _start_voice(i: int, item: Dictionary) -> void:
+	var voice := _loop_voices[i]
+	voice.position = Space.to_3d((Vector2(item.cell) + Vector2(item.size) * 0.5) * World.TILE)
+	voice.stream = _stream_for(item.loop_id)
+	voice.volume_db = SILENT_DB
+	_loop_states[i] = {"key": item.key, "fade": 0.0, "gain": 0.0, "heard": 0.0, "base_db": float(SOUNDS[item.loop_id].volume_db)}
+	if voice.stream != null:
+		voice.play()
+
+
+## The ear sits at the player and turns with the camera, so left and right match the screen. The camera
+## itself is orthographic and far away, so it cannot be the listener.
+func _place_ear() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var yaw := camera.global_rotation.y if camera != null else 0.0
+	_ear.transform = Transform3D(Basis(Vector3.UP, yaw), Space.to_3d(listener.global_position))
 
 
 func _stream_for(id: String) -> AudioStream:
