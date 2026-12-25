@@ -311,6 +311,11 @@ def _crash_pod(k):
 	build(k, "pod_crashed")
 
 
+def _bonfire(k):
+	from bonfire_model import build
+	build(k, _lin)
+
+
 def _drone(k):
 	hull = k.finish("drone_hull", IVORY)
 	dark = k.finish("drone_dark", CHARCOAL)
@@ -1235,7 +1240,7 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 	"wind_turbine": _wind_turbine, "beacon": _beacon,
 	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked,
 	"power_junction": _power_junction, "power_run": _power_run,
-	"geothermal_tap": _geothermal_tap, "hot_spring": _hot_spring}
+	"geothermal_tap": _geothermal_tap, "hot_spring": _hot_spring, "bonfire": _bonfire}
 
 
 def build(name):

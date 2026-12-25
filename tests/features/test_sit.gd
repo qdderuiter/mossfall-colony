@@ -308,15 +308,15 @@ func _test_bonfire_ground_sit_clear() -> void:
 	var toe_world := seat_pos + facing_3d * (boot_r.z + 0.228)
 	var toe_dist_to_fire := Vector2(toe_world.x, toe_world.z).length()
 	var faces_fire := facing_3d.dot((-seat_pos).normalized()) > 0.99
-	var post_ring_x := absf(Bonfire.LANTERN_POSTS[0].x) + 0.025  # post centre (0.55) + half-width (0.025)
+	var post_ring_x := absf(Bonfire.LANTERN_POSTS[0].x) + Bonfire.POST_HALF_WIDTH_M
 	var toe_outside_posts := toe_dist_to_fire > post_ring_x
 	var clear_of_posts := true
 	for post: Vector2 in Bonfire.LANTERN_POSTS:
 		if Vector2(seat_pos.x, seat_pos.z).distance_to(post) < 0.50:
 			clear_of_posts = false
 	check(absf(hips_bottom_y) <= SEAT_TOLERANCE_M and boot_bottom_y >= -SEAT_TOLERANCE_M
-		and toe_outside_posts and toe_dist_to_fire > Decor.BONFIRE_LOG_RADIUS_M and faces_fire and clear_of_posts,
-		"bonfire ground-sit rests on ground, faces fire and clears logs/lantern posts (hips_y=%.3f boot_y=%.3f toe_r=%.3f)" % [hips_bottom_y, boot_bottom_y, toe_dist_to_fire])
+		and toe_outside_posts and toe_dist_to_fire > Decor.BONFIRE_RING_RADIUS_M and faces_fire and clear_of_posts,
+		"bonfire ground-sit rests on ground, faces fire and clears the stones and lantern posts (hips_y=%.3f boot_y=%.3f toe_r=%.3f)" % [hips_bottom_y, boot_bottom_y, toe_dist_to_fire])
 
 
 func _send_key(keycode: Key, pressed: bool) -> void:

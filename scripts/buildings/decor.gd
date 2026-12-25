@@ -29,9 +29,9 @@ const BENCH_CLEAR_HALF_WIDTH_X := 0.57  # inner face of armrests (0.63 - 0.06)
 const BENCH_SEAT_OFFSET_Z := 0.22  # pelvis target for procedural chair pose (keeps backpack vents clear of backrest -0.17)
 const BENCH_CLIP_OFFSET_Z := 0.65  # model origin for colonist.glb `sit` clip (pelvis baked at z = -0.42; backpack clears -0.17 by 7.5 mm)
 
-## Bonfire stopgap geometry from scripts/buildings/bonfire.gd (m).
-const BONFIRE_LOG_RADIUS_M := 0.35  # half-length of the 0.7 m crossed logs
-const BONFIRE_SIT_OFFSET_X := -1.45  # west side of fire on ground, keeping toes clear outside lantern-post ring (-0.55)
+## Bonfire geometry from tools/blender/bonfire_model.py (m).
+const BONFIRE_RING_RADIUS_M := 0.56  # outer edge of the stone ring
+const BONFIRE_SIT_OFFSET_X := -1.52  # west side of fire on ground, keeping toes clear outside lantern-post ring (-0.62)
 
 ## Data-driven seat anchors per seat id, in building-local metres (front = +Z, Y up, origin = footprint centre).
 ## Using the footprint centre keeps multi-cell seats aligned without special cases.

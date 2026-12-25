@@ -320,6 +320,32 @@ func _test_geothermal_models() -> void:
 		model.free()
 
 
+## The festival bonfire (#328): footprint, runtime hooks, moving flames and draw cost.
+func _test_bonfire_model() -> void:
+	const MOCKUP_TRIANGLES := 21400
+	const TRIANGLE_SHARE := 0.5  # "far fewer" than the mockup
+	const DRAW_BUDGET := 1.5
+	var fire := ModelLoader.instance(Buildings.DEFS.bonfire.model)
+	add_child(fire)
+	var stats := _lod_stats(fire)
+	var bounds: AABB = stats.bounds
+	var half := Space.CELL_M / 2.0
+	check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+		and maxf(-bounds.position.z, bounds.end.z) <= half, "bonfire stands on the ground within one cell: %s" % bounds)
+	check(stats.features.has("lamp_fire") and fire.find_child("emit_smoke", true, false) != null
+		and stats.features.has("emit_lantern") and stats.features.has("emit_ember"), "bonfire loads with its lamp, smoke, lantern and ember hooks")
+	var flames := fire.find_child("flames", true, false) as MeshInstance3D
+	var flame := flames.mesh.surface_get_material(0) as ShaderMaterial if flames != null else null
+	check(flame != null and flame.shader.resource_path.ends_with("flame.gdshader"), "bonfire flames load with the moving flame shader")
+	fire.free()
+	var spring := ModelLoader.instance("res://assets/models/buildings/hot_spring.glb")
+	add_child(spring)
+	var spring_slots: int = _lod_stats(spring).slots
+	spring.free()
+	check(stats.triangles <= TRIANGLE_SHARE * MOCKUP_TRIANGLES and stats.slots <= DRAW_BUDGET * spring_slots,
+		"bonfire costs %d triangles and %d draw surfaces, the hot spring draws %d" % [stats.triangles, stats.slots, spring_slots])
+
+
 ## The garden plot and its crops (#327): footprint, the nine crop models and draw cost.
 func _test_garden_models() -> void:
 	const DRAW_BUDGET := 1.5
@@ -390,6 +416,7 @@ func _test_models() -> void:
 	_test_wind_turbine_model()
 	_test_beacon_model()
 	_test_geothermal_models()
+	_test_bonfire_model()
 	_test_vent_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")

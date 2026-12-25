@@ -372,6 +372,7 @@ const DEFS := {
 		"name": "Bonfire",
 		"cost": {"wood": 8, "regolith": 6},
 		"script": "res://scripts/buildings/bonfire.gd",
+		"model": "res://assets/models/buildings/bonfire.glb",
 		"color": Color(1.0, 0.62, 0.22),
 		"info": "Festival every 10th day.",
 	},

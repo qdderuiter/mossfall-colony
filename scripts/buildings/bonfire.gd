@@ -1,12 +1,12 @@
 class_name Bonfire
 extends Building
 ## The festival bonfire: settlers gather round it (see Festivals); using it during a festival sends them back.
-## Art is a stopgap built in code (logs, flame, lanterns) until the models of set B are in.
+## Its model and flames come from tools/blender/bonfire_model.py.
 
-const FLAME := Color(1.0, 0.62, 0.22)
-const WOOD := Color(0.42, 0.28, 0.18)
-const LANTERN := Color(1.0, 0.84, 0.50)
-const LANTERN_POSTS: Array[Vector2] = [Vector2(-0.55, -0.55), Vector2(0.55, -0.55), Vector2(-0.55, 0.55), Vector2(0.55, 0.55)]  # m from the fire
+const GLOW_BY_DAY := 0.8  # multiplier of the lanterns' emission and of the firelight on the ground
+const GLOW_BY_NIGHT := 1.1  # below Decor.LAMP_LIT, which burns this small orange glass out to white
+const LANTERN_POSTS: Array[Vector2] = [Vector2(-0.62, -0.62), Vector2(0.62, -0.62), Vector2(-0.62, 0.62), Vector2(0.62, 0.62)]  # m from the fire, POST_OFFSET in bonfire_model.py
+const POST_HALF_WIDTH_M := 0.068  # the iron shoe at the foot of a post
 
 
 func info_text() -> String:
@@ -25,23 +25,12 @@ func interact(player: Player) -> String:
 	return "Everyone heads back to their routine"
 
 
-func stopgap_model() -> Node3D:
-	var root := Node3D.new()
-	for i in 3:  # three crossed logs
-		var log_mesh := _part(root, CylinderMesh.new(), WOOD, Vector3(0, 0.08, 0))
-		var shape := log_mesh.mesh as CylinderMesh
-		shape.top_radius = 0.07
-		shape.bottom_radius = 0.07
-		shape.height = 0.7
-		log_mesh.rotation = Vector3(PI / 2.0, i * PI / 3.0, 0)
-	var flame := _part(root, CylinderMesh.new(), FLAME, Vector3(0, 0.35, 0), true).mesh as CylinderMesh
-	flame.top_radius = 0.0
-	flame.bottom_radius = 0.2
-	flame.height = 0.5
-	for p in LANTERN_POSTS:
-		var post := _part(root, BoxMesh.new(), WOOD, Vector3(p.x, 0.3, p.y)).mesh as BoxMesh
-		post.size = Vector3(0.05, 0.6, 0.05)
-		var lamp := _part(root, SphereMesh.new(), LANTERN, Vector3(p.x, 0.65, p.y), true).mesh as SphereMesh
-		lamp.radius = 0.08
-		lamp.height = 0.16
-	return root
+## The model's `lamp_fire` takes the lanterns' warm yellow: ember red turns the wooden posts scarlet.
+func lamp_material() -> String:
+	return Decor.LAMP_MATERIAL
+
+
+func emission_scale(mat_name: String) -> float:
+	if mat_name == Decor.LAMP_MATERIAL:
+		return GLOW_BY_NIGHT if GameClock.daylight() < Habitat.LIT_BELOW else GLOW_BY_DAY
+	return 1.0
