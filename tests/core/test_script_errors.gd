@@ -122,7 +122,7 @@ func _test_shards_are_complete_and_balanced() -> void:
 	const MAX_OVER_AVERAGE := 1.25  # the longest shard, against the average shard
 	var runner: Node = load("res://tests/test_runner.gd").new()
 	var problems: Array[String] = []
-	for split: Array in [["features", 6], ["core", 2]]:
+	for split: Array in [["features", 5], ["core", 2], ["sweeps", 1]]:
 		var expected: Array = runner._selected_areas(split[0], [] as Array[String])
 		var placed: Array = []
 		var seconds: Array[int] = []
@@ -148,7 +148,7 @@ func _test_shards_are_complete_and_balanced() -> void:
 			problems.append("%s shards are uneven: %s s" % [split[0], seconds])
 		print("  %s shard seconds: %s" % [split[0], seconds])
 	runner.free()
-	check(problems.is_empty(), "6 features and 2 core shards hold every area once, smoke in all, none over 1.25x the average %s" % [problems])
+	check(problems.is_empty(), "5 features, 2 core and 1 sweeps shards hold every area once, smoke in all, none over 1.25x the average %s" % [problems])
 
 
 func _test_areas_come_from_the_folder() -> void:
@@ -176,5 +176,5 @@ func _test_run_order() -> void:
 	var rest := core.slice(1)
 	var sorted := rest.duplicate()
 	sorted.sort()
-	check(core[0] == "smoke" and not rest.is_empty() and rest == sorted and tiers == (["core", "features", "art"] as Array[String]),
+	check(core[0] == "smoke" and not rest.is_empty() and rest == sorted and tiers == (["core", "features", "art", "sweeps"] as Array[String]),
 		"tier=core runs smoke first and the rest alphabetically; the tiers run in the order %s" % [tiers])

@@ -26,7 +26,7 @@ powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd 
 - `-ShotArgs` is one quoted, space-separated string of `key=value` pairs. A comma list or a PowerShell array silently becomes one bad argument and the capture shows the default scene.
 - Ready = the script printed `RESULT: PASS`. A `shot` opens a real window for a few seconds (headless Godot writes no pixels).
 - Exit code 0 pass, 1 fail, 75 no compute slot in time (nothing ran: retry, do not call it a failure).
-- `-Cmd suite` runs every area, split into one shard per slot of the `suite` lane, side by side. `-Tier core|features|art` or `-Areas a,b` narrows it and `-Shards N` sets the split. The first shard waits for 3.5 GB of free RAM and each further one until its start leaves 5 GB free (3.5 GB on a 16 GB PC), so a PC short of RAM runs them one after another, which takes about an hour in all. Areas with a failed check run once more without the other shards, because checks against the clock (frame budgets, co-op clocks) can fail while the shards crowd the CPU; the suite fails when a check fails there too, and a pass names the areas that needed the second run. CI's art job also runs `python tests/test_power_cable.py`, which this does not.
+- `-Cmd suite` runs every area, split into one shard per slot of the `suite` lane, side by side. `-Tier core|features|art|sweeps` or `-Areas a,b` narrows it and `-Shards N` sets the split. The first shard waits for 3.5 GB of free RAM and each further one until its start leaves 5 GB free (3.5 GB on a 16 GB PC), so a PC short of RAM runs them one after another, which takes about an hour in all. Areas with a failed check run once more without the other shards, because checks against the clock (frame budgets, co-op clocks) can fail while the shards crowd the CPU; the suite fails when a check fails there too, and a pass names the areas that needed the second run. CI's art job also runs `python tests/test_power_cable.py`, which this does not.
 - Teardown: none needed. The wrapper stops a job after 30 minutes, a suite shard after 120.
 
 ## Doctor
@@ -44,7 +44,7 @@ Pick the feature file in [features/README.md](features/README.md), copy its `-Sh
 Rules:
 - Use the arg that exercises the real code path (`mine=`, `walk=`; `ghost=`, `fish=1` and `demo=1` only stage the state, so prove their input with the test area). Do not set state through test-only args when a real-input arg exists.
 - `seed=42` for comparison shots. `frames=N` is the number of frames the harness waits; 60 fps, so mining a deposit needs about 240.
-- For logic changes also run the matching test area: `-Cmd tests -Areas <area>`; areas are `tests/{core,features,art}/test_<area>.gd`. Smoke always runs.
+- For logic changes also run the matching test area: `-Cmd tests -Areas <area>`; areas are `tests/{core,features,art,sweeps}/test_<area>.gd`. Smoke always runs.
 - While writing a test, `-Cmd tests -Tests <name>` runs only `_test_<name>`, without smoke. Run the area before reporting done.
 - Open the PNG and describe what you see. A PASS only means the PNG exists and no `SCRIPT ERROR` was logged.
 

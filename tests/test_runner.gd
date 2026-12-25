@@ -1,7 +1,7 @@
 extends "res://tests/test_base.gd"
 ## Headless checks. Run with:
 ##   godot --headless --path . res://tests/test_runner.tscn --fixed-fps 60
-## `-- tier=core|features|art|all` picks a tier, `-- area=<name>[,<name>]` picks areas (plus smoke).
+## `-- tier=core|features|art|sweeps|all` picks a tier, `-- area=<name>[,<name>]` picks areas (plus smoke).
 ## `-- test=<name>[,<name>]` runs only those test functions, e.g. test=power_poles for _test_power_poles.
 ## `-- shard=1/2` runs one of two equally long parts of the selected areas (CI splits core and features this way).
 ## Each area is a file tests/<tier>/test_<area>.gd; adding the file adds the area. Smoke runs first, the rest of a
@@ -9,24 +9,27 @@ extends "res://tests/test_base.gd"
 ## Exits with code 0 when everything passes, 1 otherwise. A run that touches the player's settings file fails.
 
 const MODEL_TESTS := preload("res://tests/art/test_models.gd")
-## Seconds each area takes in CI, to balance the shards: the median of 16 runs (2026-12-24), and for geothermal,
-## big_water and worldgen the first runs after #782 and #951. Refresh from the log timestamps when one shard grows
+## Seconds each area takes in CI, to balance the shards: the median of 16 runs (2026-12-24), and for the sweeps and the
+## areas they came from (#1045) the median of 5 runs (2026-12-25). Refresh from the log timestamps when one shard grows
 ## much slower than the rest.
 const AREA_SECONDS := {
-	"net_session": 269, "worldgen": 202, "geothermal": 166, "requests": 101, "poi": 97, "coop": 88,
-	"scenery": 87, "big_water": 86, "mover_stream": 71, "world_events": 68, "script_errors": 68,
-	"four_players": 66, "intro": 59, "storage": 55, "palms": 51, "power": 44, "pause": 44, "labels": 44,
-	"drone_restock": 44, "depots": 43, "building_stream": 41, "hud": 40, "tutorial": 38, "drill": 36,
-	"build_menu": 36, "sky_drops": 34, "settlers": 34, "prediction": 33, "place_stroke": 33, "sit": 31,
-	"roads": 30, "blueprint": 30, "sleep": 27, "section_stream": 26, "first_minutes": 26, "trade": 25,
-	"drones": 25, "mirror": 23, "minimap": 23, "save": 22, "letters": 22, "smoke": 20, "photo_mode": 19,
-	"menus": 19, "forage": 18, "daily_tasks": 18, "creative": 18, "medals": 17, "finds": 17, "weather": 15,
-	"audio": 15, "gear": 13, "fauna": 13, "building": 13, "rain_fog": 12, "pinned_recipes": 12, "goals": 12,
-	"gamepad": 12, "colony_identity": 12, "colony": 12, "sim": 10,
+	"net_session": 269, "vent_sweep": 135, "requests": 101, "poi": 97, "coop": 88, "scenery": 87,
+	"big_water_sweep": 81, "mover_stream": 71, "world_events": 68, "script_errors": 68,
+	"start_area_sweep": 66, "four_players": 66, "intro": 59, "storage": 55, "worldgen": 54,
+	"palms": 51, "pause": 44, "labels": 44, "drone_restock": 44, "depots": 43,
+	"building_stream": 41, "hud": 40, "tutorial": 38, "drill": 36, "build_menu": 36,
+	"sky_drops": 34, "settlers": 34, "prediction": 33, "place_stroke": 33, "sit": 31, "roads": 30,
+	"blueprint": 30, "sleep": 27, "section_stream": 26, "first_minutes": 26, "trade": 25,
+	"drones": 25, "mirror": 23, "minimap": 23, "save": 22, "letters": 22, "smoke": 20,
+	"photo_mode": 19, "menus": 19, "forage": 18, "daily_tasks": 18, "creative": 18, "medals": 17,
+	"power": 16, "weather": 15, "audio": 15, "big_water": 14, "find_sweep": 13, "gear": 13,
+	"fauna": 13, "building": 13, "rain_fog": 12, "pinned_recipes": 12, "goals": 12, "gamepad": 12,
+	"colony_identity": 12, "colony": 12, "pod_room_sweep": 12, "start_rock_sweep": 10, "sim": 10,
+	"geothermal": 9, "finds": 4,
 }
 const DEFAULT_AREA_SECONDS := 6  # for new areas and the unlisted short ones, which take 0-8 s
 const SMOKE := "smoke"  # runs with every tier and area selection
-const TIERS := ["core", "features", "art"]  # folders of tests/, in run order
+const TIERS := ["core", "features", "art", "sweeps"]  # folders of tests/, in run order
 const VALID_TIERS := ["all"] + TIERS
 
 static var AREAS := _areas_by_tier()  # tier -> its area names, in run order
