@@ -28,6 +28,7 @@ const SPECIES := {
 }
 const WORLD_PART := {"key": "fauna", "setup": [World.Setup.ON_WORKER, 60],
 	"tick": [World.Tick.ON_HOST, 60, World.Clock.GAME],
+	"blocks": [10, 50],
 	"phase": World.Phase.AFTER_BUILDINGS, "order": 20, "default": [],
 	"shape": [{"home?": SnapshotShape.CELL}]}
 const NO_CELL := Vector2i(-1, -1)
@@ -177,6 +178,10 @@ func animal_at(c: Vector2i) -> Animal:
 		if c in a.cells():
 			return a
 	return null
+
+
+func build_error(cell: Vector2i, _rule: String) -> String:
+	return "An animal is standing there" if animal_at(cell) != null else ""
 
 
 ## Logic position (px) of the middle of the body.

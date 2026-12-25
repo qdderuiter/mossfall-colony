@@ -13,7 +13,8 @@ signal gone(kind: String, cell: Vector2i, opened: bool)
 signal announced(text: String)  # one line for the HUD
 
 const WORLD_PART := {"key": "sky_drops", "setup": [World.Setup.BEFORE_MAP, 70],
-	"tick": [World.Tick.EVERYWHERE, 10, World.Clock.REAL]}
+	"tick": [World.Tick.EVERYWHERE, 10, World.Clock.REAL],
+	"blocks": [50, 40]}
 const COLLECT_CELLS := 1.2  # a player this close opens a crate or shard
 const STAGGER_SECONDS := 0.8  # real seconds between two shards of one shower
 const BLOCKED_HINT := "Collect what fell from the sky first"
@@ -53,6 +54,10 @@ func track_meteor(cell: Vector2i) -> void:
 ## True when nothing may be built on `cell` because of a drop. A meteor is a deposit, which has its own rules.
 func blocks(cell: Vector2i) -> bool:
 	return drops.has(cell) and drops[cell].kind != SkyEvents.METEOR
+
+
+func build_error(cell: Vector2i, _rule: String) -> String:
+	return BLOCKED_HINT if blocks(cell) else ""
 
 
 ## The items the crate or shard at `cell` gives.

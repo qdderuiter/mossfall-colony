@@ -52,6 +52,8 @@ enum Setup { BEFORE_MAP, ON_WORKER }
 enum Tick { EVERYWHERE, ON_HOST }
 ## The seconds that `update` gets: real ones, or game ones, which follow the game speed and stop with a pause.
 enum Clock { REAL, GAME }
+## What a part's `build_error` is asked for: a new building, or one that grows into its next tier.
+enum Build { PLACE, UPGRADE }
 
 const TILE := 64
 const SOLID_LAYER := 1  # collision layer bit of what stops everyone: water, rocks and buildings
@@ -94,6 +96,8 @@ const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3),
 ## - setup (optional): [a Setup, its place in that group]; without it nothing calls the part's `setup`. A part ON_WORKER
 ##   must not touch the scene tree
 ## - tick (optional): [a Tick, its place in that group, a Clock]; without it nothing calls the part's `update(delta)`
+## - blocks (optional): [its place among the parts asked for Build.PLACE, the same for Build.UPGRADE]; without it nothing
+##   calls the part's `build_error(cell, rule)`, which says why no building with that place rule can stand on `cell`, or ""
 ## A row with a phase puts the part in the save through `to_save` and `from_save`; `snapshot` and `restore` name the colony
 ## and the sky drops themselves. The rest of such a row is for `snapshot`, `restore` and SnapshotShape:
 ## - phase (optional): a Phase
@@ -136,7 +140,8 @@ var _meteors := {}  # cell -> true for the meteor deposits that fell this run (s
 var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
 var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the air (not saved: it falls again)
 var _parts := _make_parts()  # key -> the world part; above the fields that read it
-var _ticking := {Tick.EVERYWHERE: _parts_in(Tick.EVERYWHERE), Tick.ON_HOST: _parts_in(Tick.ON_HOST)}
+var _ticking := {Tick.EVERYWHERE: _parts_of(tick_keys(Tick.EVERYWHERE)), Tick.ON_HOST: _parts_of(tick_keys(Tick.ON_HOST))}
+var _blocking := {Build.PLACE: _parts_of(block_keys(Build.PLACE)), Build.UPGRADE: _parts_of(block_keys(Build.UPGRADE))}
 var colony: Colony = part("colony")
 var sky_drops: SkyDrops = part("sky_drops")  # what fell from the sky and is still there to collect (saved)
 var trade: Trade = part("trade")  # the orbital trade ship's offers and what was bought
@@ -428,11 +433,10 @@ func _tick_parts(group: Tick, delta: float) -> void:
 		ticking.update(GameClock.scaled(delta) if clock == Clock.GAME else delta)  # a part before it may change the speed
 
 
-## The parts that tick in `group`, first to last.
-func _parts_in(group: Tick) -> Array[RefCounted]:
-	var ticking: Array[RefCounted] = []
-	ticking.assign(tick_keys(group).map(part))
-	return ticking
+func _parts_of(keys: Array[String]) -> Array[RefCounted]:
+	var parts: Array[RefCounted] = []
+	parts.assign(keys.map(part))
+	return parts
 
 
 ## Gifts ({item: count}, goal rewards and festival treats) go into the crash pod, or onto the ground beside it when it is full.
@@ -609,6 +613,21 @@ static func _keys_in(field: String, group: int) -> Array[String]:
 		var row: Dictionary = script.WORLD_PART
 		if row.has(field) and row[field][0] == group:
 			places.append([row[field][1], row.key])
+	return _keys_by_place(places)
+
+
+## The keys of the parts that can block `build`, in the order they are asked.
+static func block_keys(build: Build) -> Array[String]:
+	var places: Array[Array] = []
+	for script in _part_scripts():
+		var row: Dictionary = script.WORLD_PART
+		if row.has("blocks"):
+			places.append([row.blocks[build], row.key])
+	return _keys_by_place(places)
+
+
+## The keys of `places`, a list of [place, key], by place.
+static func _keys_by_place(places: Array[Array]) -> Array[String]:
 	places.sort()
 	var keys: Array[String] = []
 	keys.assign(places.map(func(place: Array) -> String: return place[1]))
@@ -990,16 +1009,9 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 			return "Can't build on water"
 		if _occupied.has(c):
 			return "Something is already here"
-		if fauna.animal_at(c) != null:
-			return "An animal is standing there"
-		if poi.spots.has(c):
-			return "Something old lies here"
-		if rule != "vent" and vents.covers(c):
-			return VENT_HINT
-		if forestry.saplings.has(c):
-			return "A sapling grows there"
-		if sky_drops.blocks(c):
-			return SkyDrops.BLOCKED_HINT
+		var blocked := _part_error(Build.PLACE, c, rule)
+		if blocked != "":
+			return blocked
 	if Buildings.is_unique(id) and find_building(id) != null:
 		return "Only one %s" % str(Buildings.def(id).name).to_lower().get_slice(" ", 1)  # "Signal spire" -> "spire"
 	var full := limit_error(id)
@@ -1018,14 +1030,9 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 				return "Chop the tree instead"  # other deposits are covered, not an obstacle
 		elif gen.deposits.has(c):
 			return "Clear the deposit first"
-	if rule == "vent" and not vents.is_vent(anchor):
-		return "Place it on a vent"
-	if rule == "near_vent" and not vents.near(cells, HotSpring.VENT_REACH_CELLS):
-		return HotSpring.NO_VENT_HINT
-	if rule == "water_edge" and not cells.any(_touches_water):
-		return "Needs water next to it"
-	if rule == "zone_vein" and not _one_vein_zone(cells):
-		return "Needs a vein zone"
+	var misplaced := _surroundings_error(rule, anchor, cells)
+	if misplaced != "":
+		return misplaced
 	var size := Buildings.size_of(id, rot)
 	var rect := Rect2(center_of(anchor) - Vector2.ONE * TILE / 2.0, Vector2(size) * TILE).grow(-2)
 	for p in get_tree().get_nodes_in_group("players"):
@@ -1034,9 +1041,33 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 	return ""
 
 
+## Why a world part lets nothing with this place `rule` be built on `cell`, "" when none objects.
+func _part_error(build: Build, cell: Vector2i, rule: String) -> String:
+	for blocking: RefCounted in _blocking[build]:
+		var error: String = blocking.build_error(cell, rule)
+		if error != "":
+			return error
+	return ""
+
+
+## What a place `rule` misses on or around `cells`, "" when it is all there.
+func _surroundings_error(rule: String, anchor: Vector2i, cells: Array[Vector2i]) -> String:
+	if rule == "vent" and not vents.is_vent(anchor):
+		return "Place it on a vent"
+	if rule == "near_vent" and not vents.near(cells, HotSpring.VENT_REACH_CELLS):
+		return HotSpring.NO_VENT_HINT
+	if rule == "water_edge" and not cells.any(_touches_water):
+		return "Needs water next to it"
+	if rule == "zone_vein" and not _one_vein_zone(cells):
+		return "Needs a vein zone"
+	return ""
+
+
 ## "" if `b` can grow into its `upgrade` tier, else why not. Only the cells it does not cover yet must be free.
 func upgrade_error(b: Building) -> String:
-	for c in Buildings.footprint(Buildings.upgrade_of(b.id).to, b.cell, b.rot):
+	var bigger: String = Buildings.upgrade_of(b.id).to
+	var rule := Buildings.place_rule(bigger)
+	for c in Buildings.footprint(bigger, b.cell, b.rot):
 		if _occupied.get(c) == b:
 			continue
 		if not gen.in_bounds(c) or gen.is_water(c):
@@ -1045,16 +1076,9 @@ func upgrade_error(b: Building) -> String:
 			return "Something is already here"
 		if gen.deposits.has(c):
 			return "Clear the deposit first"
-		if poi.spots.has(c):
-			return "Something old lies here"
-		if vents.covers(c):
-			return VENT_HINT
-		if forestry.saplings.has(c):
-			return "A sapling grows there"
-		if sky_drops.blocks(c):
-			return SkyDrops.BLOCKED_HINT
-		if fauna.animal_at(c) != null:
-			return "An animal is standing there"
+		var blocked := _part_error(Build.UPGRADE, c, rule)
+		if blocked != "":
+			return blocked
 		var rect := Rect2(center_of(c) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
 		for p in get_tree().get_nodes_in_group("players"):
 			if rect.has_point(p.global_position):

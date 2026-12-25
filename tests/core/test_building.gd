@@ -1,6 +1,13 @@
 extends "res://tests/test_base.gd"
 ## Building, production, survival and drone logistics, sharing one main scene.
 
+const BLOCKING_PART := preload("res://tests/fixtures/blocking_part/blocking_part.gd")
+const ANIMAL := "An animal is standing there"
+const SITE := "Something old lies here"
+const VENT := "A vent steams there"
+const SAPLING := "A sapling grows there"
+const DROP := "Collect what fell from the sky first"
+
 
 func run() -> bool:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
@@ -31,6 +38,7 @@ func run() -> bool:
 	_test_crafting_queue(main)
 	main.queue_free()
 	await get_tree().process_frame
+	await _test_part_blocks()
 	return true
 
 
@@ -1411,3 +1419,99 @@ func _test_crafting_queue(main: Node) -> void:
 	check(m.recipe == "copper_wire" and m.queue.is_empty(),
 		"manual set_recipe clears active queue and sticks after _tick")
 	world.remove_building(spot)
+
+
+## A world part says from its row why nothing can be built on a cell (#1054).
+func _test_part_blocks() -> void:
+	print("World parts that block building")
+	var own_roots := World.part_roots
+	World.part_roots = own_roots + PackedStringArray(["res://tests/fixtures/blocking_part"])
+	var main := await _fresh_run()
+	var world: World = main.world
+
+	var stub_cell := BLOCKING_PART.CELL
+	for cell in Buildings.footprint("lodge", stub_cell - Vector2i(2, 0), 0):
+		world.gen.regions[cell.y * world.gen.grid + cell.x] = WorldGen.Region.RED_PLAINS  # the corner of the map is sea
+		world.gen.deposits.erase(cell)
+	var cottage := world.place_building("cottage", stub_cell - Vector2i(2, 0))
+	var placing := world.placement_error("crate", stub_cell)
+	var growing := world.upgrade_error(cottage)
+	check(placing == "Stub in the way" and growing == placing and world.placement_error("crate", stub_cell + Vector2i.DOWN) == "",
+		"a part whose row blocks cell (10, 10) stops a crate there and a cottage growing into it: \"%s\", \"%s\"" % [placing, growing])
+
+	_check_blocking_texts(world)
+
+	var blocking := World.block_keys(World.Build.PLACE)
+	var names: Array[String] = blocking.duplicate()
+	for property in world.get_property_list():
+		var value: Variant = world.get(property.name)
+		if blocking.any(func(key: String) -> bool: return is_same(value, world.part(key))):
+			names.append(property.name)
+	names.append_array(blocking.map(func(key: String) -> String: return world.part(key).get_script().get_global_name()))
+	var source: String = (World as Script).source_code
+	var named: Array[String] = []
+	for method: String in ["placement_error", "upgrade_error"]:
+		var body := source.get_slice("\nfunc %s(" % method, 1).get_slice("\nfunc ", 0)
+		check("_part_error(" in body, "%s asks the parts" % method)
+		named.append_array(names.filter(func(part_name: String) -> bool:
+			return part_name != "" and RegEx.create_from_string("\\b%s\\b" % part_name).search(body) != null))
+	check(blocking.size() == 6 and "SkyDrops" in names and named.is_empty(),
+		"placement_error and upgrade_error name none of the %d parts that block building (named: %s)" % [blocking.size(), named])
+	World.part_roots = own_roots
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Puts an animal, a site, a vent, a sapling and a sky drop on open ground, alone and all on one cell.
+func _check_blocking_texts(world: World) -> void:
+	for item in ["frame", "glass"]:  # unlocks the tap and the spring
+		world.note_item(item)
+	var animal := world.fauna.animals[0]
+	world.fauna.animals.assign([animal])
+	var corner := _open_block(world, Vector2i(7, 5), 8)
+	var cottage := world.place_building("cottage", corner)
+	var cell := corner + Vector2i(2, 0)  # the first cell a lodge covers beside the cottage
+	var away := animal.cell
+	var put := {
+		ANIMAL: func(there: bool) -> void:
+			animal.cell = cell if there else away
+			animal.tail = animal.cell
+			animal.next = Fauna.NO_CELL,
+		SITE: func(there: bool) -> void: _set_cell(world.poi.spots, cell, there, "ruin_ring"),
+		VENT: func(there: bool) -> void: world.vents.spots = {cell: true} if there else {},
+		SAPLING: func(there: bool) -> void: _set_cell(world.forestry.saplings, cell, there, 0.0),
+		DROP: func(there: bool) -> void: _set_cell(world.sky_drops.drops, cell, there, {"kind": SkyEvents.CRATE}),
+	}
+	put[VENT].call(false)
+	var errors := func() -> Array[String]: return [world.placement_error("crate", cell), world.upgrade_error(cottage)]
+	check(errors.call() == ["", ""], "with nothing on the cell a crate fits there and the cottage can grow")
+	for text: String in put:
+		put[text].call(true)
+		var got: Array[String] = errors.call()
+		check(got == [text, text], "one reason on the cell gives its own text: \"%s\"" % got[0])
+		put[text].call(false)
+
+	var orders: Array[Array] = [[], []]
+	for i in orders.size():
+		for text: String in put:
+			put[text].call(true)
+		while orders[i].size() < put.size():
+			var first: String = errors.call()[i]
+			if not put.has(first):
+				break
+			orders[i].append(first)
+			put[first].call(false)
+	check(orders == [[ANIMAL, SITE, VENT, SAPLING, DROP], [SITE, VENT, SAPLING, DROP, ANIMAL]],
+		"with every reason on one cell an animal comes first for a new building and last for an upgrade")
+
+	world.remove_building(corner)
+	put[VENT].call(true)
+	check(world.placement_error("geothermal_tap", cell) == "" and world.placement_error("hot_spring", cell + Vector2i(2, 0)) == "",
+		"a tap can be placed on the vent and a hot spring next to it")
+
+
+func _set_cell(cells: Dictionary, cell: Vector2i, there: bool, value: Variant) -> void:
+	if there:
+		cells[cell] = value
+	else:
+		cells.erase(cell)

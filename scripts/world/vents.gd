@@ -9,6 +9,7 @@ extends RefCounted
 signal changed
 
 const WORLD_PART := {"key": "vents", "setup": [World.Setup.ON_WORKER, 40],
+	"blocks": [30, 20],
 	"phase": World.Phase.BEFORE_BUILDINGS, "order": 60, "default": null,
 	"saved_if": &"enabled",
 	"shape": {"seen?": [SnapshotShape.CELL]}}
@@ -104,6 +105,10 @@ func anchor_at(cell: Vector2i) -> Variant:
 
 func covers(cell: Vector2i) -> bool:
 	return anchor_at(cell) != null
+
+
+func build_error(cell: Vector2i, rule: String) -> String:
+	return World.VENT_HINT if rule != "vent" and covers(cell) else ""
 
 
 ## The cells of every vent the seed placed, also while `enabled` is off.
