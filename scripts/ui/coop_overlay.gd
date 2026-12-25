@@ -172,7 +172,7 @@ func _pill(accent: Color) -> PanelContainer:
 	box.bg_color = Color(MenuTheme.DEEP, PANEL_ALPHA)
 	box.border_color = accent
 	box.set_border_width_all(2)
-	box.set_corner_radius_all(10)
+	box.set_corner_radius_all(UiSpace.RADIUS_HUD)
 	box.content_margin_left = UiSpace.M
 	box.content_margin_right = UiSpace.M
 	box.content_margin_top = UiSpace.S

@@ -33,7 +33,7 @@ func _init() -> void:
 	style.bg_color = Color(TopBar.COL_BG, 0.84)
 	style.border_color = Color(0.55, 0.85, 0.95, 0.28)
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
+	style.set_corner_radius_all(UiSpace.RADIUS_HUD)
 	style.content_margin_left = UiSpace.M
 	style.content_margin_right = UiSpace.M
 	style.content_margin_top = UiSpace.S

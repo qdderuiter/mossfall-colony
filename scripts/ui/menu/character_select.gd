@@ -71,7 +71,7 @@ func _ready() -> void:
 	box.bg_color = Color(0.06, 0.09, 0.14, 0.92)
 	box.border_color = Color(MenuTheme.TEAL, 0.65)
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(8)
+	box.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	box.content_margin_left = UiSpace.M
 	box.content_margin_right = UiSpace.M
 	name_input.add_theme_stylebox_override("normal", box)

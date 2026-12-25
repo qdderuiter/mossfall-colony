@@ -190,5 +190,5 @@ func _draw() -> void:
 		var text: String = rows[_hover].text
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TIP_FONT).x + TIP_PAD * 2.0
 		var tr := Rect2(Vector2(ICON + GAP, _row_rect(_hover).position.y + (ICON - 28.0) * 0.5), Vector2(w, 28.0))
-		MenuTheme.draw_gradient_box(self, tr, 14.0, COL_FILL, COL_FILL)
+		MenuTheme.draw_gradient_box(self, tr, tr.size.y * 0.5, COL_FILL, COL_FILL)
 		draw_string(font, Vector2(tr.position.x + TIP_PAD, tr.position.y + 19.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TIP_FONT, MenuTheme.TEXT)

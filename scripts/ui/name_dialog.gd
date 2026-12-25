@@ -30,7 +30,7 @@ func _ready() -> void:
 	style.bg_color = Color(0.06, 0.09, 0.14, 0.95)
 	style.border_color = MenuTheme.SUN
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	style.set_content_margin_all(PAD)
 	add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()

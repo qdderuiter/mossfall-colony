@@ -42,7 +42,7 @@ func refresh() -> void:
 	for child in get_children():
 		child.queue_free()
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _box(Color(0.06, 0.09, 0.13, 0.94), 14, UiSpace.L))
+	panel.add_theme_stylebox_override("panel", _box(Color(0.06, 0.09, 0.13, 0.94), UiSpace.RADIUS_PANEL, UiSpace.L))
 	add_child(panel)
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", UiSpace.M)
@@ -70,7 +70,7 @@ func _row(keys: Array, what: String) -> HBoxContainer:
 		var cap := MenuTheme.label(InputSetup.with_keys(key), 14, MenuTheme.TEXT, 0)
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cap.custom_minimum_size.x = KEY_CAP
-		cap.add_theme_stylebox_override("normal", _box(Color(0.16, 0.22, 0.3), 6, UiSpace.TIGHT + 2))
+		cap.add_theme_stylebox_override("normal", _box(Color(0.16, 0.22, 0.3), UiSpace.RADIUS_CONTROL, UiSpace.TIGHT + 2))
 		caps.add_child(cap)
 	row.add_child(caps)
 	row.add_child(MenuTheme.label(what, 16, MenuTheme.TEXT, 0))

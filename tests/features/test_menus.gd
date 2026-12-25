@@ -45,6 +45,7 @@ func _test_menus() -> void:
 	await _test_multiplayer_same_screen(menu)
 	await _test_multiplayer_texts(menu)
 	_test_spacing_scale()
+	_test_radius_scale()
 	_test_settings_hover_keeps_text_still()
 	menu._on_settings()
 	await get_tree().process_frame
@@ -939,3 +940,21 @@ func _test_spacing_scale() -> void:
 			if raw.search(code) or (file in panels and raw_const.search(code)):
 				found.append(file)
 	check(found.is_empty(), "menus, dialogs and panels take their spacing from UiSpace (raw numbers in %s)" % [found])
+
+
+## #1043: every corner radius comes from UiSpace; a capsule keeps half its height.
+func _test_radius_scale() -> void:
+	var raw := RegEx.create_from_string(
+		"set_corner_radius_all\\([0-9]|corner_radius_[a-z_]+ = [0-9]|_(glass|box)\\([0-9]|0\\.[0-9]+\\), [0-9]+, Ui|draw_(gradient|dashed)_box\\(\\w+, \\w+, [0-9]")
+	var raw_const := RegEx.create_from_string(
+		"(?m)^const ([A-Z_]*CORNER[A-Z_]*|([A-Z_]*(SLOT|PILL|CHIP|BUTTON|KEY|STATUS|HOVER)_)?RADIUS)(: float)? :?= ?[0-9]")
+	var skipped := ["loading_planet.gd"]  # RADIUS is the size of the planet
+	var found: Array[String] = []
+	for dir: String in ["res://scripts/ui", "res://scripts/ui/menu", "res://scripts/ui/dev", "res://scripts/features/upgrade_card"]:
+		for file: String in DirAccess.get_files_at(dir):
+			if not file.ends_with(".gd") or file in skipped:
+				continue
+			var code := FileAccess.get_file_as_string(dir + "/" + file)
+			if raw.search(code) or raw_const.search(code):
+				found.append(file)
+	check(found.is_empty(), "the UI takes its corner radius from UiSpace (raw numbers in %s)" % [found])

@@ -11,7 +11,6 @@ const LABEL_FONT := 13
 const TITLE_FONT := 20
 const TITLE_OVER_TEXT := 2  # px the heading stays above the text, for the large hint size
 const TEXT_EXTRA := 2  # px over the hint text size of the settings: here the text is the point
-const CORNER := 12
 const LEAVE_BELOW := 2  # px under the leave button, on top of the panel padding
 
 var goal_overlay: GoalOverlay  # knows where the top bar ends
@@ -24,9 +23,12 @@ var _text: Label
 func _ready() -> void:
 	theme = MenuTheme.make()
 	mouse_filter = Control.MOUSE_FILTER_STOP  # a click on the panel must not mine behind it
-	add_theme_stylebox_override("panel", _box(GoalOverlay.COL_LINE_BG, Color(MenuTheme.SUN, 0.4)))
+	var card := _box(GoalOverlay.COL_LINE_BG, Color(MenuTheme.SUN, 0.4))
+	card.set_corner_radius_all(UiSpace.RADIUS_PANEL)
+	card.set_content_margin_all(UiSpace.L)
+	add_theme_stylebox_override("panel", card)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", UiSpace.S)
+	rows.add_theme_constant_override("separation", UiSpace.M)
 	add_child(rows)
 	_step_label = MenuTheme.label("", LABEL_FONT, MenuTheme.TEAL, 2)
 	rows.add_child(_step_label)
@@ -85,7 +87,7 @@ static func _box(fill: Color, border: Color) -> StyleBoxFlat:
 	box.bg_color = fill
 	box.border_color = border
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(CORNER)
+	box.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	box.content_margin_left = UiSpace.M
 	box.content_margin_right = UiSpace.M
 	box.content_margin_top = UiSpace.S

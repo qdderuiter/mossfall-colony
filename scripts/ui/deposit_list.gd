@@ -7,7 +7,7 @@ extends Control
 const TOP := 84.0  # below the help badge and the weather line
 const MARGIN := float(UiSpace.M)  # distance from the right screen edge
 const PAD := Vector2(14.0, 8.0)
-const RADIUS := 12.0
+const RADIUS: float = UiSpace.RADIUS_HUD
 const TITLE_FONT := 14
 const LINE_FONT := 13
 const LINE_H := 20.0

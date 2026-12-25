@@ -93,7 +93,7 @@ func _btn_box(bg: Color, border: Color) -> StyleBoxFlat:
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(8)
+	sb.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	sb.content_margin_left = UiSpace.M
 	sb.content_margin_right = UiSpace.M
 	sb.content_margin_top = UiSpace.S

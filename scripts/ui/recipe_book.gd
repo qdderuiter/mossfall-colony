@@ -42,7 +42,7 @@ func _build_ui() -> void:
 	panel_style.bg_color = BG_COLOR
 	panel_style.border_color = BORDER_COLOR
 	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(12)
+	panel_style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	panel_style.content_margin_left = UiSpace.M
 	panel_style.content_margin_right = UiSpace.M
 	panel_style.content_margin_top = UiSpace.M
@@ -105,7 +105,7 @@ func _build_ui() -> void:
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var d_style := StyleBoxFlat.new()
 	d_style.bg_color = CARD_BG
-	d_style.set_corner_radius_all(8)
+	d_style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	d_style.content_margin_left = UiSpace.M
 	d_style.content_margin_right = UiSpace.M
 	d_style.content_margin_top = UiSpace.M
@@ -253,7 +253,7 @@ func _make_row(id: String, unlocked: bool) -> Control:
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.custom_minimum_size = Vector2(0, 36)
 	var style := StyleBoxFlat.new()
-	style.set_corner_radius_all(6)
+	style.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	style.content_margin_left = UiSpace.L
 	style.content_margin_right = UiSpace.S
 

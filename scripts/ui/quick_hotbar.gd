@@ -76,7 +76,7 @@ func _draw() -> void:
 	if player == null:
 		return
 	var accent := player.accent_color
-	draw_style_box(_box(12, Color(0.04, 0.07, 0.10, 0.55), accent * Color(1, 1, 1, 0.35)), Rect2(Vector2.ZERO, size))
+	draw_style_box(_box(UiSpace.RADIUS_HUD, Color(0.04, 0.07, 0.10, 0.55), accent * Color(1, 1, 1, 0.35)), Rect2(Vector2.ZERO, size))
 	var sources := player.count_sources()
 	for i in player.recent_buildings.size():
 		var id := player.recent_buildings[i]
@@ -84,7 +84,7 @@ func _draw() -> void:
 		var affordable := Buildings.can_afford(id, player.inventory, sources)
 		var fade := Color(1, 1, 1, 1.0 if affordable else SHORT_ALPHA)
 		var active := player.build_state == Player.BuildState.PLACING and player.placing_id == id
-		draw_style_box(_box(8, Color(0.11, 0.15, 0.19, 0.92), accent if active else accent * Color(1, 1, 1, 0.55)), r)
+		draw_style_box(_box(UiSpace.RADIUS_CONTROL, Color(0.11, 0.15, 0.19, 0.92), accent if active else accent * Color(1, 1, 1, 0.55)), r)
 		draw_texture_rect(icons.icon_for(id) if affordable else icons.gray_icon_for(id), ModelIcons.icon_rect(r), false, fade)
 		var key := InputSetup.key_name("hotbar_%d" % (i + 1)).replace("Ctrl+", "^")  # "Ctrl+1" -> "^1", the usual short form
 		var at := r.position + Vector2(4.0, 13.0)

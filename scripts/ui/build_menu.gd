@@ -18,8 +18,8 @@ const GROUP_COLUMNS := 3  # group buttons per row once the bar wraps
 const DIVIDER_W := 13.0  # the line between groups and slots, with its margins
 const SWATCH_W := 40.0
 const RESET_W := 56.0
-const RADIUS := 14.0
-const SLOT_RADIUS := 9
+const RADIUS: float = UiSpace.RADIUS_PANEL
+const SLOT_RADIUS := UiSpace.RADIUS_CONTROL
 const CARD_W := 400.0
 const CARD_GAP := float(UiSpace.S + UiSpace.TIGHT)  # bar to card
 const CARD_PAD := Vector2(UiSpace.L, UiSpace.L)
@@ -739,7 +739,7 @@ func _draw_hint_row(row: Array, at: Vector2) -> void:
 	for hint: Dictionary in row:
 		var key_w: float = hint.key_w
 		var cap := _box(Color(1, 1, 1, 0.1), false)
-		cap.set_corner_radius_all(5)
+		cap.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 		draw_style_box(cap, Rect2(at, Vector2(key_w, KEY_H)))
 		var line_y := at.y + KEY_H * 0.5 + FONT_SMALL * 0.38
 		draw_string(font, Vector2(at.x, line_y), hint.key, HORIZONTAL_ALIGNMENT_CENTER, key_w, FONT_SMALL, MenuTheme.TEXT)

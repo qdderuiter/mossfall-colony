@@ -87,7 +87,7 @@ func _build(offer: Dictionary, have: Dictionary, key: String) -> void:
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := StyleBoxFlat.new()
 	box.bg_color = MenuTheme.TEXT
-	box.set_corner_radius_all(UiSpace.TIGHT)
+	box.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	box.content_margin_left = UiSpace.S
 	box.content_margin_right = UiSpace.S
 	cap.add_theme_stylebox_override("panel", box)

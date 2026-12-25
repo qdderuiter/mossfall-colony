@@ -9,7 +9,7 @@ extends Control
 
 const TOP := 10.0  # px from the top edge
 const HEIGHT := 38.0
-const RADIUS := 12.0
+const RADIUS: float = UiSpace.RADIUS_HUD
 const CLUSTER_GAP := 14.0  # between the two clusters, side by side
 const ROW_GAP := 6.0  # between the two clusters when stacked, and above the status chip
 const PAD := 12.0
@@ -21,7 +21,7 @@ const FORECAST_DAYS := 3
 const FORECAST_SLOT_W := 22.0  # one day's icon
 const SPEED_SLOT_W := 34.0
 const STATUS_H := 24.0
-const STATUS_RADIUS := 8.0
+const STATUS_RADIUS: float = UiSpace.RADIUS_HUD
 const STATUS_PAD := 10.0
 const BOLT_W := 18.0
 const WARN_W := 17.0  # the low-battery triangle, reserved while the battery is fine
