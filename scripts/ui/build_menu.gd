@@ -5,6 +5,10 @@ extends Control
 ## over the bar tells about the selected slot. The bar stays while painting and while placing what was picked in it. The control's rect is the
 ## bar; the card is drawn above it and takes the mouse too. Drawn in code like the rest of the HUD. It never pauses the game.
 
+const HUD_PANEL := {
+	"name": "BuildMenu", "when": "player", "order": 1800, "takes": "set_player", "gets": {"icons": "ModelIcons"},
+	"gives": ["menus", "AlertStrip.menus"],
+}
 const SLOT := InventoryBar.SLOT  # the same size as a bag slot
 const SMALL_SLOT := 46.0  # with more than MANY slots in the group
 const MIN_SLOT := 40.0  # below this the slots wrap to more rows
@@ -71,6 +75,11 @@ var _digit_down: Array[bool] = []  # last polled state of the number keys, for "
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
+
+
+func set_player(p: Player) -> void:
+	player = p
+	p.menu = self
 
 
 ## Does the player's build state call for the bar? The HUD asks this before `visible` follows in `_process`.

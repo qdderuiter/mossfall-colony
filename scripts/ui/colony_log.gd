@@ -5,6 +5,10 @@ extends GlassPanel
 ## pauses the game. The player owns the open flag (`Player.log_open`); this panel only shows it.
 ## Opened from the bulletin board (`Player.board_open`) it lists the daily tasks with claim buttons.
 
+const HUD_PANEL := {
+	"name": "ColonyLog", "when": "goals", "order": 2000, "takes": "set_tracker", "first_player": "bind",
+	"gives": ["DepositList.colony_log", "PinnedPanel.colony_log"],
+}
 const WIDTH := 400.0
 const MARGIN := float(UiSpace.M)  # distance from the screen edge
 const TOP := 88.0  # below the clock, power readout, and toast
@@ -58,6 +62,10 @@ func _ready() -> void:
 	_box.add_child(_scroll)
 	_box.add_child(_footer_box)
 	add_child(_box)
+
+
+func bind(_world: World, p_player: Player) -> void:
+	player = p_player
 
 
 func set_tracker(t: GoalTracker) -> void:

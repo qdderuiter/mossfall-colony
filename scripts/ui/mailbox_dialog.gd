@@ -3,6 +3,7 @@ extends PanelContainer
 ## Warm paper postcard reader opened from the mailbox or from the Colony Log's Letters tab.
 ## Player owns `mailbox_open` and `mailbox_index`; this panel renders the active postcard.
 
+const HUD_PANEL := {"name": "MailboxDialog", "when": "goals", "order": 2100, "first_player": "bind"}
 const WIDTH := 460.0
 const PAD := UiSpace.L
 const PAPER_BG := Color(0.96, 0.92, 0.83)
@@ -111,7 +112,7 @@ func _ready() -> void:
 	_box.add_child(footer)
 
 
-func setup(p_player: Player, p_world: World) -> void:
+func bind(p_world: World, p_player: Player) -> void:
 	player = p_player
 	world = p_world
 	world.letters.changed.connect(func() -> void: _dirty = true)

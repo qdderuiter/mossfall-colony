@@ -3,6 +3,10 @@ extends GlassPanel
 ## "Are you sure you want to delete X?" for one colonist, up while `Player.removal_cell` is set. The buttons are for
 ## the mouse; the player's use and cancel keys (Space / Esc, A / B on a pad) answer it in Player.
 
+const HUD_PANEL := {
+	"name": "RemoveDialog", "when": "player", "order": 1700, "anchor": Control.PRESET_CENTER, "at": Vector2(-WIDTH * 0.5, TOP),
+	"takes": "set_player",
+}
 const WIDTH := 460.0
 const TOP := 90.0  # below the middle of the screen, so the structure stays in view
 const TITLE_SIZE := 20
@@ -17,17 +21,13 @@ var cancel_button := Button.new()
 var _hint := Label.new()
 
 
-func _init(p_player: Player) -> void:
+func _init() -> void:
 	super()
-	player = p_player
-	name = "RemoveDialog%d" % player.player_index
 	theme = MenuTheme.make()
 	custom_minimum_size = Vector2(WIDTH, 0)
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	set_anchors_preset(PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	position = Vector2(-WIDTH * 0.5, TOP)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", GAP)
 	add_child(box)
@@ -45,7 +45,7 @@ func _init(p_player: Player) -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", GAP)
 	box.add_child(buttons)
-	for entry: Array in [[cancel_button, "Cancel", player.cancel_removal], [delete_button, "Delete", player.confirm_removal]]:
+	for entry: Array in [[cancel_button, "Cancel"], [delete_button, "Delete"]]:
 		var button: Button = entry[0]
 		button.text = entry[1]
 		button.custom_minimum_size = BUTTON_SIZE
@@ -53,8 +53,13 @@ func _init(p_player: Player) -> void:
 		button.add_theme_stylebox_override("normal", Keypad.box(false))
 		button.add_theme_stylebox_override("hover", Keypad.box(true))
 		button.add_theme_stylebox_override("pressed", Keypad.box(true))
-		button.pressed.connect(entry[2])
 		buttons.add_child(button)
+
+
+func set_player(p: Player) -> void:
+	player = p
+	cancel_button.pressed.connect(p.cancel_removal)
+	delete_button.pressed.connect(p.confirm_removal)
 
 
 func _process(delta: float) -> void:
