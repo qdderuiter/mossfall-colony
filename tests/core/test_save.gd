@@ -3,8 +3,8 @@ extends "res://tests/test_base.gd"
 
 
 const PART_KEYS: Array[String] = ["forage", "finds", "poi", "forestry", "roads", "vents", "trucks", "fauna", "daily",
-	"letters", "trade"]
-const SETUP_BEFORE_MAP: Array[String] = ["roads", "trucks", "colony", "trade", "daily", "letters", "sky_drops"]
+	"letters", "trade", "charter"]
+const SETUP_BEFORE_MAP: Array[String] = ["roads", "trucks", "colony", "trade", "daily", "letters", "sky_drops", "charter"]
 const SETUP_ON_WORKER: Array[String] = ["forage", "finds", "poi", "vents", "forestry", "fauna"]
 const TICK_EVERYWHERE: Array[String] = ["sky_drops"]
 const TICK_ON_HOST: Array[String] = ["trucks", "trade", "colony", "forage", "forestry", "fauna", "daily", "letters"]
@@ -275,10 +275,10 @@ func _test_world_parts() -> void:
 	var without_vents: Array = world.snapshot().keys().filter(in_save)
 	world.vents.enabled = true
 	check(with_vents == PART_KEYS and PART_KEYS.filter(func(key: String) -> bool: return key not in without_vents) == ["vents"],
-		"the 11 world parts are in the snapshot in order, vents only while enabled")
+		"the %d world parts are in the snapshot in order, vents only while enabled" % PART_KEYS.size())
 
 	var fields: Array[RefCounted] = [world.forage, world.finds, world.poi, world.forestry, world.roads, world.vents,
-		world.haul, world.fauna, world.daily, world.letters, world.trade]
+		world.haul, world.fauna, world.daily, world.letters, world.trade, world.charter]
 	var wrong := range(PART_KEYS.size()).filter(func(i: int) -> bool:
 		return fields[i] != world.part(PART_KEYS[i]) or fields[i].get_script().WORLD_PART.key != PART_KEYS[i])
 	check(fields.size() == PART_KEYS.size() and wrong.is_empty(),

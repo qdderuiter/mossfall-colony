@@ -58,6 +58,7 @@ func _test_requests() -> void:
 	await _test_last_item(main, crate, requests)
 	await _test_unpaid(main)
 	await _test_paid(main, crate)
+	await _test_storage_panel(main, crate)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -151,13 +152,15 @@ func _test_last_item(main: Node, crate: Building, requests: RacingRequests) -> v
 		guest.inventory.remove(LAST_ITEM, 1)
 		crate.storage.add(LAST_ITEM, 1)
 		await _second()
+		await _open_storage(crate)
 		requests.rival_first = host_first
 		requests.rival = func() -> void: host.press_on(crate, "use")
-		await _ask("do press use" + _on(crate.cell))
+		await _ask("do panel_button take_button")
 		await _soon(func() -> bool: return not requests.rival.is_valid())
 		await _second()
 		var shown: Array = (await _ask("sections")).get("players", {}).get(GUEST, {}).get("inventory", [])
 		held.append([host.inventory.count(LAST_ITEM), guest.inventory.count(LAST_ITEM), crate.storage.count(LAST_ITEM), shown == guest.inventory.to_save()])
+		await _ask("do panel_button Close")
 	check(held == [[1, 0, 0, true], [0, 1, 0, true]],
 		"two players taking the last item from one crate in the same tick end with exactly one between them, whoever is first %s" % [held])
 	host.inventory.clear()
@@ -217,11 +220,67 @@ func _test_paid(main: Node, crate: Building) -> void:
 	guest.inventory.add("regolith", 3)
 	await _ask("do press load" + _on(crate.cell))
 	var stored := await _soon(func() -> bool: return crate.storage.count("regolith") == 3 and guest.inventory.count("regolith") == 0)
-	await _ask("do press use" + _on(crate.cell))
+	await _second()  # the client shows what is inside before it can take it
+	await _open_storage(crate)
+	await _ask("do panel_button take_button")
 	var took := await _soon(func() -> bool: return crate.storage.count("regolith") == 0 and guest.inventory.count("regolith") == 3)
+	await _ask("do panel_button Close")
 	check(built and emptied and chose and stored and took,
 		"the client builds what it can pay for, picks its recipe and trades with a crate (built %s, paid %s, recipe %s, stored %s, took %s)"
 		% [built, emptied, chose, stored, took])
+
+
+## The client presses use on the crate and waits for the panel the host opens for it.
+func _open_storage(crate: Building) -> bool:
+	await _ask("do close_build")  # a ghost left from placing would take the use key
+	await _ask("do press use" + _on(crate.cell))
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	while Time.get_ticks_msec() < deadline:
+		if (await _ask("screen")).get("recipes", Player.NO_CELL) == crate.cell:  # "recipes": the building of the open panel
+			return true
+		await _frame()
+	return false
+
+
+func _test_storage_panel(main: Node, crate: Building) -> void:
+	var box := crate as StorageScreen.CRATE
+	var guest: Player = main.coop.player(GUEST)
+	guest.inventory.clear()
+	guest.inventory.slots[0] = {"id": "wood", "count": 4}
+	guest.inventory.slots[1] = {"id": "salt", "count": 2}
+	box.storage.clear()
+	box.storage.add("wood", 1)
+	await _second()
+	var missing: Array[String] = []
+	if not await _open_storage(crate):
+		missing.append("open")
+	var presses := [  # what the client presses -> how the host's run shows it
+		["panel_button match_button", func() -> bool: return box.storage.count("wood") == 5 and box.storage.count("salt") == 0],
+		["bag_slot 1", func() -> bool: return box.storage.count("salt") == 2 and guest.inventory.count("salt") == 0],
+		["panel_button slot_tiles:1", func() -> bool: return guest.inventory.count("salt") == 2 and box.storage.count("salt") == 0 and box.storage.count("wood") == 5],
+		["panel_button store_button", func() -> bool: return box.storage.count("salt") == 2 and guest.inventory.count("salt") == 0],
+		["panel_button priority_buttons:2", func() -> bool: return box.priority == Building.PRIORITY_HIGH],
+		["panel_button filter_tiles:0", func() -> bool: return box.filters == ["wood"]],
+		["panel_button label_tiles:2", func() -> bool: return box.label == "salt"],
+		["panel_button take_button", func() -> bool: return box.used_slots() == 0 and guest.inventory.count("wood") == 5 and guest.inventory.count("salt") == 2],
+	]
+	for press: Array in presses:
+		await _ask("do " + press[0])
+		if not await _soon(press[1]):
+			missing.append(press[0])
+		await _second()  # the client shows it before the next one
+	await _ask("do panel_button rename_button")
+	await _second()
+	await _ask("do write_name " + NEW_NAME)
+	if not await _soon(func() -> bool: return box.given_name() == NEW_NAME):
+		missing.append("rename")
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's presses on a crate's panel reach the host, single stacks included (missing: %s)" % [missing])
+	box.set_given_name("")
+	box.filters.clear()
+	box.priority = Building.PRIORITY_NORMAL
+	box.label = ""
 
 
 func _test_cheats(main: Node) -> void:
@@ -230,12 +289,16 @@ func _test_cheats(main: Node) -> void:
 	far.storage.add("circuit", 5)
 	(main.coop.player(1) as Player).inventory.slots[3] = {"id": "wood", "count": 1}  # sorting would move it
 	await _second()
+	var near := world.find_building("crate") as StorageScreen.CRATE
+	var settings := [near.priority, near.filters.duplicate(), near.label]
 	var before := [NET_CLIENT.Built.of(world), NET_CLIENT.Sections.of(main)]
 	await _ask("do cheat" + _on(far.cell))
 	await _second()
 	var after := [NET_CLIENT.Built.of(world), NET_CLIENT.Sections.of(main)]
 	var changed := KEPT.filter(func(key: String) -> bool: return before[1][key] != after[1][key])
 	var told: Array = (await _ask("sections")).get("told", [])
+	if settings != [near.priority, near.filters, near.label]:
+		changed.append("crate settings")
 	check(before[0] == after[0] and changed.is_empty() and told.has(Requests.NOT_YOURS) and told.has(Requests.TOO_FAR),
 		"another player's slot, unknown acts, wrong arguments, free or far buildings and storages out of reach change nothing (changed: %s)" % [changed])
 

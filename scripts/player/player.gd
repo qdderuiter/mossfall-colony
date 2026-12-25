@@ -590,7 +590,7 @@ func wear(slot: String, tier: int) -> void:
 
 func walk_speed() -> float:
 	var on_foot := 1.0 if rover.is_driving() else perk("light_step", 1.0)  # the rover has its own perk
-	return SPEED * Gear.value("boots", gear.boots) * on_foot
+	return SPEED * Gear.value("boots", gear.boots) * on_foot * Charter.rate_in(world, Charter.SURVEY)
 
 
 ## What this player's colonist adds with `perk_id` (see Characters.PRESETS), `fallback` without it.
@@ -1220,9 +1220,13 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 	for key in BUILDING_KEYS:
 		if not keys.has(key):
 			continue
-		if key == "use" and b is Machine and not (shift and b.can_name()):
-			MachineScreen.use(self, b as Machine)
-			return
+		if key == "use" and not (shift and b.can_name()):
+			if b is Machine:
+				MachineScreen.use(self, b as Machine)
+				return
+			if StorageScreen.opens(b):
+				StorageScreen.open(self, b as StorageScreen.CRATE)
+				return
 		var text := press_on(b, key, shift)
 		if text != "":
 			message.emit(text)

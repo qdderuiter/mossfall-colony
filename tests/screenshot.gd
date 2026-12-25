@@ -27,6 +27,7 @@ extends Node
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## sleep=1 (with settlers=1, which leaves a bed free) puts player 1 to bed; elapsed=432 is 22:00, elapsed=605 is 04:00.
 ## rules=<preset id> starts the run with those GameRules, e.g. rules=creative.
+## charter=ask|workshop|garden|survey (with settlers=<n>) opens the colony charter choice, or starts with that charter.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
 ## mood=happy|unhappy (with card=settler) feeds or starves that settler; happy also furnishes its home.
 ## decor=1 (with settlers=<n>) puts a lamp post, bench, planter and fountain round that habitat.
@@ -60,6 +61,8 @@ extends Node
 ## machine_panel=<1|empty|recipes> (with demo=1) opens the panel of the demo smelter with two recipes queued, with none, or on its
 ## recipe screen; machine=<fabricator|refinery> opens that machine's instead, with every recipe unlocked.
 ## machine_tag=<running|stopped|full|done> (with demo=1) stands the player at the demo smelter in that state, for the tag over it.
+## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
+## crate_id=silo; open presses use on it.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
 ## stored=<n> has drones store n iron plates for 'hands_off' just before the shot (goals=7 makes it current). away=<x>,<y> moves
 ## the player there first; chapter=0 keeps the chapter title off.
@@ -210,6 +213,10 @@ func _ready() -> void:
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
 	await get_tree().process_frame
+	# A habitat opens the charter choice (#936) over the frame: only charter=ask leaves it, charter=<id> picks one
+	var charter: Charter = main.world.charter
+	charter.from_save(args.get("charter", ""))
+	charter.deferred = args.get("charter", "") != "ask"
 	if ControlHints.pad_in_use:
 		Input.joy_connection_changed.emit(0, true)  # as if one was plugged in
 	if args.has("tutorial"):
@@ -322,6 +329,8 @@ func _ready() -> void:
 		main.hud._help.visible = true
 	if args.has("machine_panel"):
 		_open_machine_panel(main, str(args.machine_panel), str(args.get("machine", "smelter")))
+	if args.has("crate_panel"):
+		_face_crate(main, str(args.crate_panel), str(args.get("crate_id", "crate")))
 	if args.has("machine_tag"):
 		_face_machine(main, str(args.machine_tag))
 	if args.get("recipe_book", "0") == "1":
@@ -810,6 +819,30 @@ func _power_machine(world: World, m: Machine, keep_free := Player.NO_CELL) -> vo
 				if cell != keep_free and world.placement_error("power_pole", cell) == "":
 					world.place_building("power_pole", cell)
 					return
+
+
+func _face_crate(main: Node, state: String, id: String) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var near := world.cell_of(p.global_position)
+	var cell := Vector2i(-1, -1)
+	for r in range(2, 12):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := near + Vector2i(dx, dy)
+				if cell.x < 0 and world.placement_error(id, c) == "" and world.colony.is_open(c + Vector2i.LEFT):
+					cell = c
+	var crate := world.place_building(id, cell)
+	for stack: Array in [["iron_plate", 50], ["iron_plate", 12], ["copper_wire", 30], ["glass", 8], ["wood", 24]]:
+		world.note_item(stack[0])
+		crate.storage.add(stack[0], stack[1])
+	p.inventory.clear()
+	p.inventory.add("copper_wire", 6)
+	p.inventory.add("regolith", 14)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	if state == "open":
+		p.use_building(crate, ["use"], false)
 
 
 func _open_machine_panel(main: Node, state: String, id: String) -> void:

@@ -98,6 +98,7 @@ func run(seconds := FULL_RUN) -> void:
 	await get_tree().process_frame
 	world = main.world
 	player = main.get_node("Logic/Objects/Player1")
+	world.charter.deferred = true  # the choice would hold the player still (#936)
 	GameClock.set_speed_index(1)
 	t0 = GameClock.elapsed
 	world.deposit_mined.connect(func(_c: Vector2i, item: String) -> void: mined[item] = mined.get(item, 0) + 1)

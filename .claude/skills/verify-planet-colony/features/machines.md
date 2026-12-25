@@ -26,3 +26,5 @@ Powered, stocked machines run. A smelter shows the material it makes as a world-
 - `colony=1` builds the base with a staging helper, not by playing. It proves rendering and badges, not the build flow.
 - `running=N` needs `colony=1`.
 - `drill_full=1` with the default `frames=90` captures `0/20`: the demo drone hub hauls the output away first. Use `frames=10`.
+
+Crate or silo panel: `-ShotArgs "seed=42 demo=1 crate_panel=open"` (`crate_panel=face` for its tag, `crate_id=silo ui_scale=1.25` for the 24 slots at 1280x720).

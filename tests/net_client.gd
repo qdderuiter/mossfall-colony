@@ -196,6 +196,8 @@ class Panels:
 				me.start_placing(words[1])
 				me.cursor_cell = cell
 				me.place_here()
+			"close_build":
+				me.close_build()
 			"ask_demolish":
 				world.requests.ask(Requests.Act.DEMOLISH, [cell], me)
 			"press":
@@ -316,8 +318,12 @@ class Panels:
 		click.position = at.get_center()
 		bar._gui_input(click)
 
+	## `id` is a button's name on the page, "name:place" for one of a row of tiles, its text, or a recipe.
 	static func _click_panel_button(panel: BuildingPanel, id: String) -> void:
 		panel.sync()
+		if id.contains(":"):
+			((panel.page.get(id.get_slice(":", 0)) as Array)[int(id.get_slice(":", 1))] as PanelButton).pressed.emit()
+			return
 		var buttons := panel.find_children("*", "PanelButton", true, false)
 		var at := buttons.find_custom(func(b: PanelButton) -> bool:
 			return b == panel.page.get(id) or b.text == id or (b is RecipeCard and (b as RecipeCard).recipe == id))
@@ -340,6 +346,7 @@ class Panels:
 		var here := world.cell_of(me.global_position)
 		var settler := requests.settler_id(world.colony.settlers[0])
 		var held: Dictionary = me.inventory.slots[0]
+		var near := world.find_building("crate").cell
 		for row: Array in [
 			[1, Requests.Act.SORT_BAG, []],  # the host's bag
 			[1, Requests.Act.PLACE, ["crate", here + Vector2i(2, 2), 0, Player.NO_CELL]],
@@ -375,6 +382,17 @@ class Panels:
 			[SEAT, Requests.Act.PAINT, [far, "e85d4a", false]],
 			[SEAT, Requests.Act.QUEUE, [far, "iron_plate", true]],
 			[SEAT, Requests.Act.CLEAR_QUEUE, [far]],
+			[SEAT, Requests.Act.TAKE_ALL, [far]],
+			[SEAT, Requests.Act.STORE_MATCHING, [far]],
+			[SEAT, Requests.Act.CRATE_STACK, [0, "circuit", far, true]],
+			[SEAT, Requests.Act.CRATE_STACK, [-1, held.id, near, false]],
+			[SEAT, Requests.Act.CRATE_STACK, [0, "circuit", near, false]],
+			[SEAT, Requests.Act.CRATE_PRIORITY, [far, Building.PRIORITY_HIGH]],
+			[SEAT, Requests.Act.CRATE_PRIORITY, [near, NO_ACT]],
+			[SEAT, Requests.Act.CRATE_FILTER, [far, "circuit"]],
+			[SEAT, Requests.Act.CRATE_FILTER, [near, "circuit"]],
+			[SEAT, Requests.Act.CRATE_LABEL, [far, "circuit"]],
+			[SEAT, Requests.Act.CRATE_LABEL, [near, "circuit"]],
 			[SEAT, Requests.Act.CRYSTAL, [far]],
 			[SEAT, Requests.Act.READ_LETTER, ["none"]],
 			[SEAT, Requests.Act.DRAG_STACK, [0, "circuit", 1]],
@@ -563,6 +581,9 @@ class Driver extends Node:
 				reply = Movers.of(main)
 			"mark", "trail":
 				reply = trail
+			"charter":  # tries to choose, which only the host may
+				reply = {"took": main.world.charter.choose(Charter.GARDEN), "id": main.world.charter.id,
+					"dialog": CharterDialog.of(main.hud).visible, "walk": (main.coop.player(main.seat) as Player).walk_speed()}
 			"world":
 				reply = Map.of(main)
 			"screen":
