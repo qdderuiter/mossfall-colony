@@ -2,7 +2,8 @@
 #   verify.ps1 doctor
 #   verify.ps1 tests [-Areas hud,minimap]        headless test runner; smoke always runs; no -Areas = every area
 #   verify.ps1 tests -Tests power_poles          only those _test_ functions, without smoke; the fastest check
-#   verify.ps1 suite [-Tier core] [-Shards 4]    every area as shards side by side in the `suite` lane; -Areas narrows it
+#   verify.ps1 suite [-Tier core] [-Shards 4]    every area as shards side by side in the `suite` lane; -Areas narrows it.
+#                                                It skips the areas that already passed on the same files; -NoSkip runs them too
 #   -Affected (tests, suite) takes the areas from tools/affected_areas.py for what this checkout changed since origin/main
 #   verify.ps1 shot  -Name <label> [-ShotArgs "seed=42 mine=right ..."]   one rendered capture of the real game
 # Evidence (PNG + the Godot log copy) goes to %LOCALAPPDATA%\planet-colony-survivor\verify\<run>\ and is never cleaned up.
@@ -13,13 +14,16 @@ param(
     [string]$Tests = '',
     [switch]$Affected,
     [ValidateSet('all', 'core', 'features', 'art', 'sweeps')][string]$Tier = 'all',  # suite: the tier to run
-    [int]$Shards = 0,       # suite: how many parts; 0 = one per slot of the `suite` lane
+    [int]$Shards = 0,       # suite: at most this many parts; 0 = one per slot of the `suite` lane
+    [switch]$NoSkip,        # suite: also run the areas that already passed on the same files
     [string]$Name = 'shot',
     [string]$ShotArgs = ''  # space-separated key=value pairs for tests/screenshot.gd, in one quoted string
 )
 $ErrorActionPreference = 'Stop'
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $Compute = Join-Path $Repo 'tools\local-compute.ps1'
+$AreaKeys = Join-Path $Repo 'tools\area_keys.py'
+$PassStore = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\area-passes.sqlite'  # shared by all worktrees
 $EvidenceRoot = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\verify'
 $CompletedMarker = 'ALL PASSED'     # printed by tests/test_runner.gd when no check failed
 $ScriptErrorMarker = 'SCRIPT ERROR' # Godot prints this when a script aborts; the test runner can still say ALL PASSED
@@ -44,6 +48,21 @@ function Find-Godot {
         Sort-Object Name -Descending | Select-Object -First 1
     if ($hit) { return $hit.FullName }
     throw 'Cannot find Godot. Set GODOT_EXE to Godot_v4.8-stable_win64_console.exe.'
+}
+
+# Two strings like "a,b": the areas a suite run has to run, and those it skips because they passed on the same files.
+function Get-SuitePlan([string]$GodotVersion, [string]$KeysFile) {
+    # An empty string would get lost on the way to Python, so -Areas is only passed when there is one.
+    $more = @(if ($Areas) { "--areas=$Areas" }) + @(if ($NoSkip) { '--no-skip' })
+    & python $AreaKeys $GodotVersion --store $PassStore --keys $KeysFile --plan --tier $Tier @more
+    if ($LASTEXITCODE -ne 0) { throw 'tools/area_keys.py failed; see above.' }
+}
+
+function Save-PassedAreas([string]$GodotVersion, [string]$KeysFile, [object[]]$Jobs, [string]$EvidenceDir) {
+    $logs = @($Jobs | ForEach-Object { Join-Path $EvidenceDir "$($_.Key).log" } | Where-Object { Test-Path -LiteralPath $_ })
+    if (-not $logs) { return }
+    & python $AreaKeys $GodotVersion --store $PassStore --keys $KeysFile --record $logs | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'tools/area_keys.py could not store the passed areas; the next run repeats them.' }
 }
 
 function Invoke-Compute([string]$Label, [string]$GodotArgs, [string[]]$More = @()) {
@@ -172,19 +191,33 @@ switch ($Cmd) {
         if (-not $PSBoundParameters.ContainsKey('Name')) { $Name = 'suite' }
         $dir = New-EvidenceDir
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        if ($Shards -le 0) { $Shards = [int](& powershell -NoProfile -File $Compute -SlotsOf suite) }
-        # One import before the shards: they share .godot, and two imports at once would damage it. `--version` is the
-        # cheapest thing to run after it.
-        $import = Invoke-Compute 'suite import' '--version' @('-Lane', 'fast')
-        if ($import.Exit -ne 0) {
-            Write-Host "RESULT: FAIL (import, exit $($import.Exit))"
-            exit $(if ($import.Exit -eq $SlotBusyExit) { $SlotBusyExit } else { 1 })
+        $env:GODOT_EXE = Find-Godot  # so that the jobs run the executable whose version is in the keys
+        $godotVersion = (Get-Item -LiteralPath $env:GODOT_EXE).VersionInfo.ProductVersion  # read without starting Godot
+        $keysFile = Join-Path $dir 'keys.txt'
+        $toRun, $skipped = Get-SuitePlan $godotVersion $keysFile
+        if ($toRun) {
+            # One import before the shards: they share .godot, and two imports at once would damage it. `--version` is the
+            # cheapest thing to run after it.
+            $import = Invoke-Compute 'suite import' '--version' @('-Lane', 'fast')
+            if ($import.Exit -ne 0) {
+                Write-Host "RESULT: FAIL (import, exit $($import.Exit))"
+                exit $(if ($import.Exit -eq $SlotBusyExit) { $SlotBusyExit } else { 1 })
+            }
+            $toRun, $skipped = Get-SuitePlan $godotVersion $keysFile  # again: an import can write .uid and .import files
         }
-        $picks = "tier=$Tier"
-        if ($Areas) { $picks += " area=$Areas" }
+        if ($skipped) { Write-Host "skipped, passed before on the same files: $($skipped -replace ',', ', ')" }
+        if (-not $toRun) {
+            Write-Host ("suite: {0:N1} min" -f $watch.Elapsed.TotalMinutes)
+            Write-Host 'RESULT: PASS (every area passed before on the same files; nothing ran)'
+            exit 0
+        }
+        if ($Shards -le 0) { $Shards = [int](& powershell -NoProfile -File $Compute -SlotsOf suite) }
+        $picks = "tier=$Tier area=$toRun"
+        $Shards = [Math]::Max(1, [Math]::Min($Shards, ($toRun -split ',').Count - 1))  # smoke runs in every shard
         $jobs = @(foreach ($index in 1..$Shards) { Start-SuiteJob "shard $index/$Shards" "$picks shard=$index/$Shards" $dir })
         Write-Host "suite: $Shards shards ($picks) started; a shard waits while the PC is short of free RAM"
         Wait-SuiteJobs $jobs $dir
+        Save-PassedAreas $godotVersion $keysFile $jobs $dir
         $failedJobs = @($jobs | Where-Object { -not $_.Passed })
         $retried = @()
         # Checks against the clock (frame budgets, co-op clocks) fail when the shards crowd the CPU. So the areas with
@@ -194,6 +227,7 @@ switch ($Cmd) {
             Write-Host "retry: $($retried -join ',') once more, without the other shards"
             $jobs = @(Start-SuiteJob 'retry' "tier=$Tier area=$($retried -join ',')" $dir)
             Wait-SuiteJobs $jobs $dir
+            Save-PassedAreas $godotVersion $keysFile $jobs $dir
         }
         Write-Host ("suite: {0:N1} min" -f $watch.Elapsed.TotalMinutes)
         Write-Host "evidence: $dir"
