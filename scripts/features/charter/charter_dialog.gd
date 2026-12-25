@@ -1,8 +1,8 @@
 class_name CharterDialog
 extends GlassPanel
 ## The charter choice (#936), built like EventDialog. It opens once a habitat stands and no charter is chosen, waits
-## while anything else has the screen, and holds this machine's players still. "Decide later" (Esc, a pad's B) puts it
-## off; the pause menu brings it back. A co-op client never sees it.
+## while anything else has the screen or a player is placing, and holds this machine's players still. "Decide later"
+## (Esc, a pad's B) puts it off; the pause menu brings it back. A co-op client never sees it.
 
 ## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
 const HUD_PANEL := {"name": "CharterDialog", "when": "start", "order": 1800, "anchor": Control.PRESET_CENTER,
@@ -15,12 +15,14 @@ const TITLE := "Choose your colony's charter"
 const BODY := "Your first habitat stands. What will this colony be? The choice is permanent."
 const LATER_TEXT := "DECIDE LATER"
 const CHECK_SECONDS := 0.25  # between looks for a habitat
+const CLICK_GUARD_MS := 600  # a click already on its way as the dialog opens must pick nothing
 
 var event_dialog: EventDialog
 var world: World
 var buttons := {}  # charter id -> NeonButton
 var later_button: NeonButton
 var _since := CHECK_SECONDS
+var _clicks_from := 0  # Time.get_ticks_msec() when the options start taking the mouse
 var _holds_clock := false
 var _return_speed := 1
 
@@ -97,6 +99,10 @@ func _process(delta: float) -> void:
 	if visible:
 		if not world.charter.can_choose():  # a load took the habitat or brought a charter
 			_hide()
+			return
+		_sync_clock_hold()  # a friend may join or leave while the host chooses
+		if Time.get_ticks_msec() >= _clicks_from:
+			_set_clickable(true)
 		return
 	_since += delta
 	if world == null or _since < CHECK_SECONDS:
@@ -115,7 +121,7 @@ func _screen_is_free() -> bool:
 	if event_dialog != null and (event_dialog.is_open or event_dialog.covered):
 		return false
 	return get_tree().get_nodes_in_group("players").all(func(p: Player) -> bool:
-		return p.remote or (p.screen == null and p.build_state != Player.BuildState.MENU))
+		return p.remote or (p.screen == null and p.build_state == Player.BuildState.NONE))
 
 
 ## Focus starts on "Decide later": the key that placed the habitat must not pick a permanent charter when pressed again.
@@ -123,10 +129,9 @@ func _open() -> void:
 	visible = true
 	GameSession.menu_open = true
 	InputSetup.set_menu_pad(true)
-	_holds_clock = not GameClock.is_shared_online()
-	if _holds_clock:
-		_return_speed = GameClock.speed_index
-		GameClock.set_speed_index(0)
+	_sync_clock_hold()
+	_clicks_from = Time.get_ticks_msec() + CLICK_GUARD_MS
+	_set_clickable(false)
 	later_button.grab_focus.call_deferred()
 
 
@@ -136,7 +141,6 @@ func choose(id: String) -> void:
 		_hide()
 
 
-## "Decide later".
 func close() -> void:
 	if not visible:
 		return
@@ -148,9 +152,25 @@ func _hide() -> void:
 	visible = false
 	GameSession.menu_open = false
 	InputSetup.set_menu_pad(false)
-	if _holds_clock:
-		_holds_clock = false
+	_sync_clock_hold()
+
+
+## Stops time while the dialog is open offline, and puts the speed back when that no longer holds.
+func _sync_clock_hold() -> void:
+	var hold := visible and not GameClock.is_shared_online()
+	if hold == _holds_clock:
+		return
+	_holds_clock = hold
+	if hold:
+		_return_speed = GameClock.speed_index
+		GameClock.set_speed_index(0)
+	else:
 		GameClock.set_speed_index(_return_speed)
+
+
+func _set_clickable(on: bool) -> void:
+	for button: NeonButton in buttons.values():
+		button.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
 
 
 func _exit_tree() -> void:

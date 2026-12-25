@@ -3,10 +3,12 @@ extends "res://tests/features/test_net_session.gd"
 
 const FRAMES := 30  # past the dialog's look for a habitat
 const ROW := "CardCharter"
+const CLICK_WAIT_MS := 1000  # well past the dialog's guard on its options
 
 
 func _run_tests() -> bool:
 	await _test_charter_choice()
+	await _test_charter_second_click()
 	await _test_charter_kept()
 	await _test_charter_coop()
 	return true
@@ -33,6 +35,7 @@ func _test_charter_choice() -> void:
 	await _press_key(KEY_ENTER)
 	var later := not dialog.visible and charter.id == "" and GameClock.speed_index == 1
 	await _ask_again(dialog)
+	await _outlast_click_guard()
 	_click((dialog.buttons[Charter.SURVEY] as Control).get_global_rect().get_center())
 	await _frames(2)
 	var by_mouse := charter.id
@@ -66,12 +69,78 @@ func _test_charter_choice() -> void:
 	await get_tree().process_frame
 
 
+## The click after the one that placed the habitat must not pick a charter, nor a click as the dialog appears.
+func _test_charter_second_click() -> void:
+	print("Colony charter (#936): a second click")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.coop.player(1)
+	var dialog := CharterDialog.of(main.hud)
+	world.charter.deferred = false
+	var first := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell))
+	await _frames(FRAMES)
+	var options: Array = dialog.buttons.values().map(func(b: NeonButton) -> Rect2: return b.get_global_rect())
+	dialog.close()
+	world.remove_building(first.cell)
+	world.charter.deferred = false
+	await _frames(FRAMES)
+	GameClock.set_speed_index(1)
+	world.note_item("frame")  # unlocks the habitat
+	for item: String in Buildings.cost_of("habitat"):
+		p.inventory.add(item, Buildings.cost_of("habitat")[item])
+	p.start_placing("habitat", false)
+	var at := _placeable_point(world, p, options)
+	_click(at)
+	await _frames(FRAMES)
+	var placed := world.charter.has_home() and p.build_state == Player.BuildState.PLACING
+	_click(at)
+	await _frames(FRAMES)
+	var kept := world.charter.id == "" and not dialog.visible
+
+	await _press_key(KEY_ESCAPE)
+	for i in 600:
+		if dialog.visible:
+			break
+		await get_tree().process_frame
+	var opened := dialog.visible
+	var option: Vector2 = (dialog.buttons[Charter.SURVEY] as Control).get_global_rect().get_center()
+	_click(option)
+	await _frames(2)
+	var guarded := dialog.visible and world.charter.id == ""
+	await _outlast_click_guard()
+	_click(option)
+	await _frames(2)
+	check(placed and kept and opened and guarded and world.charter.id == Charter.SURVEY,
+		"a second click after placing the habitat picks no charter: placed %s, kept %s, opened %s, guarded %s"
+		% [placed, kept, opened, guarded])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## A screen point inside one of `rects` where a click places the habitat `p` is placing.
+func _placeable_point(world: World, p: Player, rects: Array) -> Vector2:
+	var camera := get_viewport().get_camera_3d()
+	for rect: Rect2 in rects:
+		for i in 10:
+			var at := rect.position + rect.size * Vector2((i + 0.5) / 10.0, 0.5)
+			p.cursor_cell = CameraRig.mouse_cell(camera, world, at, p.global_position)
+			if world.placement_error("habitat", p.ghost_anchor(), 0) == "":
+				return at
+	return Vector2.INF
+
+
+func _outlast_click_guard() -> void:
+	var until := Time.get_ticks_msec() + CLICK_WAIT_MS
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+
+
 ## The charter is saved, shown on the pause menu and cannot be changed; an old save is asked and may answer later.
 func _test_charter_kept() -> void:
 	print("Colony charter (#936): saved and kept")
 	var main := await _fresh_run()
 	var world: World = main.world
-	world.charter.deferred = false  # _fresh_run puts the choice off for other tests
+	world.charter.deferred = false
 	var dialog := CharterDialog.of(main.hud)
 	world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell))
 	var old: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
@@ -117,9 +186,16 @@ func _test_charter_coop() -> void:
 	print("Colony charter (#936): co-op")
 	var main := await _hosted_run()
 	var world: World = main.world
-	world.charter.deferred = false  # _fresh_run puts the choice off for other tests
+	world.charter.deferred = false
+	GameClock.set_speed_index(1)
+	await _frames(FRAMES)
+	var held := CharterDialog.of(main.hud).visible and GameClock.speed_index == 0
 	var joined := not (await _client([])).is_empty()
 	await _frames(FRAMES)
+	var from := GameClock.elapsed
+	await _frames(FRAMES)
+	check(held and joined and CharterDialog.of(main.hud).visible and GameClock.speed_index == 1 and GameClock.elapsed > from,
+		"a friend who joins while the host is choosing finds the colony running (speed %d)" % GameClock.speed_index)
 	var refused := await _ask("charter")
 	var host_asked := CharterDialog.of(main.hud).visible and world.charter.id == ""
 	var guest: Player = main.coop.player(2)
