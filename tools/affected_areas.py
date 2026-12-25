@@ -245,6 +245,8 @@ AREAS_BY_PATH = {
     "tools/audio/make_sounds.py": "audio",
 }
 # Scripts that run everything: what reaches them is too long for one job, or most of the game is built on them.
+# pause_menu, goal_tracker, stopgap_views, terrain_view and meadow_scatter were tried for an entry (#1025): their setup
+# and per-frame code runs in every area that boots the game, far over one job. See docs/evidence/1025/.
 SHARED_SCRIPTS = (
     "scripts/buildings/building.gd",
     "scripts/buildings/crash_pod.gd",
