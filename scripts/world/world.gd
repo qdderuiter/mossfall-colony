@@ -450,9 +450,10 @@ func give_items(items: Dictionary) -> void:
 		_drop_pickups(item, left, pod.global_position + Vector2(0, TILE) if pod != null else Vector2.ZERO)
 
 
-## Puts `count` of `item` into the storages nearest to `at`; what none of them takes lies there as pickups.
-func stow_items(item: String, count: int, at: Vector2) -> void:
-	var stores := buildings.values().filter(func(b: Building) -> bool: return b.is_storage() and b.accepts_delivery(item))
+## Puts `count` of `item` into the storages nearest to `at`, of those `reaches` says yes to; what none of them takes
+## lies there as pickups.
+func stow_items(item: String, count: int, at: Vector2, reaches := func(_b: Building) -> bool: return true) -> void:
+	var stores := buildings.values().filter(func(b: Building) -> bool: return b.is_storage() and b.accepts_delivery(item) and reaches.call(b))
 	stores.sort_custom(func(a: Building, b: Building) -> bool:
 		return at.distance_squared_to(a.global_position) < at.distance_squared_to(b.global_position))
 	for b: Building in stores:
@@ -919,6 +920,9 @@ func restore(d: Dictionary) -> void:
 	colony.from_save(d.get("colony", {}))
 	if d.has("pickups"):
 		_restore_pickups(d.pickups)
+	for b: Building in buildings.values():
+		if b is DroneHub and not mirror_mode:
+			(b as DroneHub).move_old_storage()
 	if stats != null:
 		stats.from_save(d.get("stats", {}))
 	if goals != null:

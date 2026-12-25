@@ -30,7 +30,7 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		if p.world == null or p.build_state != Player.BuildState.NONE or p.panel_building != null or p.rover.is_driving():
 			continue
 		var b := p.world.building_at(p.target_cell)
-		if b == null or b is Drill:  # a drill's upgrade is in its panel
+		if b == null or b is Drill or b is DroneHub:  # their upgrade is in their panel
 			continue
 		var offer := b.upgrade_offer(p)
 		var ground := p.world.terrain_view.height_at_px(b.global_position)

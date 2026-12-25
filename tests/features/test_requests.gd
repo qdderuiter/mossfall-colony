@@ -60,6 +60,7 @@ func _test_requests() -> void:
 	await _test_paid(main, crate)
 	await _test_storage_panel(main, crate)
 	await _test_drill_panel(main)
+	await _test_hub_panel(main)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -330,6 +331,44 @@ func _test_drill_panel(main: Node) -> void:
 	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
 		"co-op: a client's use, Take and Upgrade on a drill reach the host (missing: %s)" % [missing])
 	world.remove_building(drill.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## Use and Upgrade of a drone hub, pressed by the client.
+func _test_hub_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var near := world.find_building("crash_pod").cell + Vector2i(5, 5)
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", near)) as DroneHub
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	var cost: Dictionary = Buildings.upgrade_of("drone_hub").cost
+	for item: String in cost:
+		guest.inventory.add(item, cost[item])
+	await _place_guest(main, hub.cell + Vector2i.LEFT, Vector2.RIGHT)
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(hub.cell))
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	var title := ""
+	while title != "Drone hub" and Time.get_ticks_msec() < deadline:
+		title = str((await _ask("screen")).get("panel_name", ""))
+	if title != "Drone hub":
+		missing.append("use opens (%s)" % title)
+	await _second()
+	await _ask("do panel_button Upgrade")
+	if not await _soon(func() -> bool: return hub.id == "drone_hub_mk2"):
+		missing.append("upgrade")
+	await _second()
+	await _second()
+	title = str((await _ask("screen")).get("panel_name", ""))
+	if title != "Drone hub Mk2":
+		missing.append("new tier shown (%s)" % title)
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's use and Upgrade on a drone hub reach the host (missing: %s)" % [missing])
+	world.remove_building(hub.cell)
 	for i in bag.size():
 		guest.inventory.slots[i] = bag[i]
 	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)

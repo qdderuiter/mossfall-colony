@@ -58,6 +58,8 @@ extends Node
 ## drill_mk=<2|3> (with demo=1) upgrades the demo drill to that tier.
 ## drill_link=1 (with demo=1) puts the whole demo base on one power grid, so its drill drills.
 ## drill_panel=1 (with demo=1 face_drill=1) puts 14 ore in the demo drill and opens its panel.
+## hub=<full|mk2> puts the player beside a drone hub with a crate near it: full has no room left for the plates a smelter holds,
+## mk2 has an upgraded hub with nothing to carry. hub_panel=1 then presses use on the hub. Runs on a revision without the panel.
 ## restock=<smelter|hub|upgrade> builds a stocked silo, a Mk2 drone hub and empty smelters on open ground, with the player facing
 ## that building; frames=230 catches the first loads in the air. restock=upgrade keeps the plain hub and aims the Mk2 card at it. On a revision without the Mk2 it places the plain hub.
 ## machine_panel=<1|empty|recipes> (with demo=1) opens the panel of the demo smelter with two recipes queued, with none, or on its
@@ -298,7 +300,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("stopped_base"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("stopped_base") or args.has("hub"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -310,6 +312,8 @@ func _ready() -> void:
 		_demo_drone_ranges(main)
 	if args.has("restock"):
 		_demo_restock(main, args.restock)
+	if args.has("hub"):
+		_demo_hub(main, args.hub, args.get("hub_panel", "0") == "1")
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
@@ -997,6 +1001,29 @@ func _demo_drone_ranges(main: Node) -> void:
 		var cell := _free_spot(world, entry[0], spawn + entry[1])
 		if cell != Vector2i(-1, -1):
 			world.place_building(entry[0], cell)
+
+
+## A drone hub with a crate near it, the player west of the hub and facing it.
+func _demo_hub(main: Node, kind: String, open_panel: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var centre := _open_reach_strip(world) + RESTOCK_CENTRE
+	world.power.legacy_shared_grid = true
+	for offset: Vector2i in [Vector2i(-2, 3), Vector2i(0, 3), Vector2i(2, 3)]:
+		world.place_building("solar", _free_spot(world, "solar", centre + offset))
+	var hub := world.place_building("drone_hub", _free_spot(world, "drone_hub", centre))
+	if kind == "mk2":
+		world.upgrade_building(hub)
+	var crate := world.place_building("crate", _free_spot(world, "crate", centre + Vector2i(3, -1)))
+	world.note_item("iron_plate")
+	if kind == "full":
+		crate.storage.add("wood", 100000)
+		world.place_building("smelter", _free_spot(world, "smelter", centre + Vector2i(3, 1))).storage.add("iron_plate", 30)
+	p.target_cell = hub.cell
+	p.global_position = world.center_of(hub.cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	if open_panel:
+		p.use_building(hub, ["use"], false)
 
 
 ## A hub between a silo full of ore and RESTOCK_RECIPES smelters with empty buffers, all on one grid.

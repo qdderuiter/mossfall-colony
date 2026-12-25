@@ -68,6 +68,17 @@ func show_producer(b: Building, player: Player, icons: ModelIcons, is_open: bool
 	_show_key(ControlHints.fill("{use}"))
 
 
+## A drone hub: its crate sign while the drones have nowhere to deliver, and what the use key does.
+func show_hub(hub: DroneHub, icons: ModelIcons, is_open: bool) -> void:
+	show_open(is_open)
+	var warning := hub.warning_sign()
+	problem.visible = warning != ""
+	_bolt.visible = false
+	_sign_icon.visible = true
+	if problem.visible:
+		_sign_icon.texture = icons.icon_for(warning)
+
+
 ## A crate or silo: only what the use key does, nothing while its panel is open.
 func show_open(is_open: bool) -> void:
 	problem.visible = false
