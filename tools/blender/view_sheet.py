@@ -66,6 +66,8 @@ def _parse_args():
 	p.add_argument("--pitch", type=float, default=PITCH, help="0 = elevations, 48 = game camera, 90 = top")
 	p.add_argument("--ground", type=int, default=1, help="0 hides the ground, as model_sheet's ground=0")
 	p.add_argument("--zoom", type=float, default=1.0)
+	p.add_argument("--spacing", type=float, default=SPACING,
+		help="metres between columns; 4.6 matches model_sheet's homes=1, for models wider than 3.2 m")
 	p.add_argument("--light", choices=("game", "studio"), default="game",
 		help="game = model_sheet lighting (step 5); studio = neutral light-grey, to compare with a mockup (step 4)")
 	return p.parse_args(argv)
@@ -158,10 +160,10 @@ def _ground():
 	plane.data.materials.append(mat)
 
 
-def _camera(cols, rows, pitch, zoom):
+def _camera(cols, rows, pitch, zoom, spacing):
 	data = bpy.data.cameras.new("cam")
 	data.type = "ORTHO"
-	size = max(cols * SPACING * 9.0 / 16.0, rows * SPACING * 0.75 + 1.5) / zoom  # model_sheet's cam.size (height)
+	size = max(cols * spacing * 9.0 / 16.0, rows * spacing * 0.75 + 1.5) / zoom  # model_sheet's cam.size (height)
 	data.ortho_scale = size * WIDTH / HEIGHT  # Blender's ortho scale spans the wider side
 	data.clip_start, data.clip_end = 0.5, 200.0
 	cam = bpy.data.objects.new("cam", data)
@@ -196,7 +198,7 @@ def main():
 	for r, path in enumerate(paths):
 		for h in range(HEADINGS):
 			holder = _import_glb(path)
-			holder.location = _godot_to_blender(((h - (HEADINGS - 1) / 2.0) * SPACING, 0.0, (r - (rows - 1) / 2.0) * SPACING))
+			holder.location = _godot_to_blender(((h - (HEADINGS - 1) / 2.0) * args.spacing, 0.0, (r - (rows - 1) / 2.0) * args.spacing))
 			holder.rotation_euler = (0.0, 0.0, math.tau * h / HEADINGS)  # Godot rotation.y maps to Blender Z
 	if args.light == "studio":
 		_world(STUDIO_BACKGROUND, STUDIO_AMBIENT)
@@ -205,7 +207,7 @@ def main():
 	_sun()
 	if args.ground:
 		_ground()
-	_camera(HEADINGS, rows, args.pitch, args.zoom)
+	_camera(HEADINGS, rows, args.pitch, args.zoom, args.spacing)
 	_render_settings(args.out)
 	bpy.ops.render.render(write_still=True)
 	print("view sheet written: %s" % args.out)

@@ -383,7 +383,37 @@ func _test_vent_model() -> void:
 	vent.free()
 
 
+## The ruin ring and glowing grotto (#333): hooks, 3x3 footprint, height and draw cost.
+func _test_poi_models() -> void:
+	const DRAW_BUDGET := 1.5
+	const CELLS := 3
+	const HEIGHTS := {"poi_ruin_ring": 1.95, "poi_grotto": 2.1}  # docs/art-direction/mockups/333/spec.md
+	const HEIGHT_TOLERANCE_M := 0.05
+	var silo := _model_stats("buildings/silo")
+	for id: String in HEIGHTS:
+		var model := ModelLoader.instance(PerfReport.MODEL_PATH % ("buildings/" + id))
+		add_child(model)
+		var crystal := model.find_child("emit_crystal", true, false) as MeshInstance3D
+		var glows := crystal != null and range(crystal.mesh.get_surface_count()).all(func(i: int) -> bool:
+			var mat := crystal.mesh.surface_get_material(i) as StandardMaterial3D
+			return mat.resource_name == "emit_crystal" and mat.emission_enabled)
+		check(glows, id + " loads with a glowing emit_crystal")
+		if id == "poi_grotto":
+			check(model.find_child("lamp_grotto", true, false) is Node3D, id + " keeps its lamp_grotto anchor")
+		var stats := _lod_stats(model)
+		var bounds: AABB = stats.bounds
+		var half := CELLS * Space.CELL_M / 2.0
+		check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+			and maxf(-bounds.position.z, bounds.end.z) <= half and absf(bounds.end.y - HEIGHTS[id]) < HEIGHT_TOLERANCE_M,
+			"%s stands on the ground within 3x3 cells at its spec height: %s" % [id, bounds])
+		check(stats.slots <= DRAW_BUDGET * silo.slots and stats.triangles <= DRAW_BUDGET * silo.triangles,
+			"%s costs at most 1.5x the silo: %d surfaces and %d triangles against %d and %d"
+			% [id, stats.slots, stats.triangles, silo.slots, silo.triangles])
+		model.free()
+
+
 func _test_models() -> void:
+	_test_poi_models()
 	_test_garden_models()
 	_test_fishing_models()
 	_test_bulletin_board()

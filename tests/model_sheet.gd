@@ -128,7 +128,7 @@ func _path_for(n: String) -> String:
 		return "res://assets/models/characters/%s.glb" % n
 	if n.begins_with("crop_"):
 		return "res://assets/models/crops/%s.glb" % n
-	if n == "garden_plot" or n in GROUPS.props or n.trim_suffix("_lod") in (GROUPS.buildings as Array):
+	if n.begins_with("poi_") or n == "garden_plot" or n in GROUPS.props or n.trim_suffix("_lod") in (GROUPS.buildings as Array):
 		return "res://assets/models/buildings/%s.glb" % n
 	return "res://assets/models/deposits/%s.glb" % n
 
