@@ -6,7 +6,7 @@ extends RefCounted
 ## A sapling or stump at `cell` appeared, changed stage or went away.
 signal changed(cell: Vector2i)
 
-const WORLD_PART := {"key": "forestry", "field": &"forestry", "phase": World.Phase.BEFORE_BUILDINGS, "default": {},
+const WORLD_PART := {"key": "forestry", "phase": World.Phase.BEFORE_BUILDINGS, "order": 40, "default": {},
 	"shape": {"trees?": [[SnapshotShape.NUMBER, SnapshotShape.NUMBER, SnapshotShape.TEXT, SnapshotShape.NUMBER]],
 		"saplings?": [SnapshotShape.TIMED_CELL], "stumps?": [SnapshotShape.TIMED_CELL]}}
 const SAPLING_ITEM := "sapling"

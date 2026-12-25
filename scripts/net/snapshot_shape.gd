@@ -1,7 +1,7 @@
 class_name SnapshotShape
 ## What a join snapshot must hold before a client loads it. The load (main.gd, World.restore and the `from_save`
 ## functions) reads these fields without a default, so one that is missing would stop it halfway. Add a field when a
-## reader starts to need it: here, or in the row of a world part (World.part_scripts). Values are not judged, only
+## reader starts to need it: here, or in the row of a world part (World.part_roots). Values are not judged, only
 ## their kind.
 
 const NUMBER := &"number"
@@ -47,7 +47,7 @@ const BASE := {
 static var SAVE: Dictionary:
 	get:
 		var parts := {}
-		for script in World.part_scripts:
+		for script in World.part_scripts():
 			var row: Dictionary = script.WORLD_PART
 			parts[str(row.key) + "?"] = row.shape
 		var base_world: Dictionary = BASE.world

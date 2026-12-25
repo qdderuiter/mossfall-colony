@@ -7,7 +7,7 @@ extends RefCounted
 ## An offer was accepted, or the saved state was loaded.
 signal changed
 
-const WORLD_PART := {"key": "trade", "field": &"trade", "phase": World.Phase.AFTER_BUILDINGS, "default": {},
+const WORLD_PART := {"key": "trade", "phase": World.Phase.AFTER_BUILDINGS, "order": 50, "default": {},
 	"shape": {}}
 const PAD_ID := "trade_pad"
 const VISIT_EVERY_DAYS := 2  # days 2, 4, 6 ...

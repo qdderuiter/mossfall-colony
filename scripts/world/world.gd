@@ -83,17 +83,20 @@ const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3), Vector2(5, 7),
 	Vector2(-6, -7), Vector2(11, 5), Vector2(-3, 8), Vector2(7, -8)]
 
-## The world parts that save themselves, in the order of their keys in a save. A part has `to_save` and `from_save`,
-## and its script declares one row, `const WORLD_PART := {...}`, that `snapshot`, `restore` and SnapshotShape read:
+## The folders that are searched for world parts, the parts of the colony that save themselves. A part has `to_save`
+## and `from_save`, and its script declares one row, `const WORLD_PART := {...}`, that `snapshot`, `restore` and
+## SnapshotShape read:
 ## - key: its key in the save
-## - field: the World field that holds it; without one the world makes the part itself, see `part`
 ## - phase: a Phase
+## - order: a number that places it among the parts of its phase
 ## - default: what `from_save` gets when a save has no such key
 ## - shape: what SnapshotShape asks of the saved value
 ## - saved_if (optional): a property of the part; the key is left out of the save while it is false
 ## - after_load (optional): a method of the part, called right after its `from_save`
-static var part_scripts: Array[GDScript] = [Forage, Finds, Poi, Forestry, Roads, Vents, HaulRoutes, Fauna, DailyTasks,
-	Letters, Trade]
+## A new part needs no field here: its script has `static func of(world: World)`, which returns `world.part(key)`.
+## The world makes every part but does not call its `setup`: `build` does that by name (#1052).
+static var part_roots: PackedStringArray = ["res://scripts/buildings", "res://scripts/core", "res://scripts/features",
+	"res://scripts/world"]
 
 @export var objects_parent: Node2D  # y-sorted node shared with players
 
@@ -126,20 +129,20 @@ var sky_drops := SkyDrops.new()  # what fell from the sky and is still there to 
 var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
 var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the air (not saved: it falls again)
 var colony := Colony.new()
-var trade := Trade.new()  # the orbital trade ship's offers and what was bought
+var _parts := _make_parts()  # key -> the world part; above the fields that read it
+var trade: Trade = part("trade")  # the orbital trade ship's offers and what was bought
 var logistics := Logistics.new()
-var forage := Forage.new()  # wild plants to pick by hand
-var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
-var poi := Poi.new()  # wrecks, ruins and the grotto (saved as the seen and opened flags)
-var vents := Vents.new()  # geothermal vents (saved as the seen flags; none in older saves)
-var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
-var roads := Roads.new()  # road cells (saved)
+var forage: Forage = part("forage")  # wild plants to pick by hand
+var finds: Finds = part("finds")  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
+var poi: Poi = part("poi")  # wrecks, ruins and the grotto (saved as the seen and opened flags)
+var vents: Vents = part("vents")  # geothermal vents (saved as the seen flags; none in older saves)
+var forestry: Forestry = part("forestry")  # saplings, stumps and the trees grown from them
+var roads: Roads = part("roads")  # road cells (saved)
 var machine_sparkle := MachineSparkle.new(self)  # picks the machine that asks for a tap
-var haul := HaulRoutes.new()  # depot pairs and their trucks (saved)
-var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
-var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
-var letters := Letters.new()  # daily orbital postcards and gift claims (saved with the snapshot)
-var _own_parts: Dictionary[GDScript, RefCounted] = {}  # the parts without a field of their own, filled by `part`
+var haul: HaulRoutes = part("trucks")  # depot pairs and their trucks (saved)
+var fauna: Fauna = part("fauna")  # wild animals (home cells and trust are saved)
+var daily: DailyTasks = part("daily")  # the bulletin board's tasks and streak (saved with the snapshot)
+var letters: Letters = part("letters")  # daily orbital postcards and gift claims (saved with the snapshot)
 var sleep: NightSleep  # the night being slept through, set by main.gd; null in a bare world
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
@@ -564,22 +567,39 @@ func snapshot() -> Dictionary:
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
 		"caught_fish": caught_fish.keys(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
-	for script in part_scripts:
+	for script in part_scripts():
 		var row: Dictionary = script.WORLD_PART
-		var saved := part(script)
+		var saved := part(row.key)
 		if not row.has("saved_if") or bool(saved.get(row.saved_if)):
 			data[row.key] = saved.to_save()
 	return data
 
 
-## This world's instance of a script in `part_scripts`.
-func part(script: GDScript) -> RefCounted:
+## The scripts of the world parts in the order of their keys in a save. Static, because a client checks a join
+## snapshot before it has a world.
+static func part_scripts() -> Array[Script]:
+	var scripts := DeclaredScripts.with_constant(&"WORLD_PART", part_roots).duplicate()
+	scripts.sort_custom(func(a: Script, b: Script) -> bool: return _part_rank(a) < _part_rank(b))
+	return scripts
+
+
+static func _part_rank(script: Script) -> Array:
 	var row: Dictionary = script.WORLD_PART
-	if row.has("field"):
-		return get(row.field)
-	if not _own_parts.has(script):
-		_own_parts[script] = script.new()
-	return _own_parts[script]
+	return [row.phase, row.order, row.key]
+
+
+static func _make_parts() -> Dictionary[String, RefCounted]:
+	var parts: Dictionary[String, RefCounted] = {}
+	for script in part_scripts():
+		var key: String = script.WORLD_PART.key
+		assert(not parts.has(key), "two world parts save as '%s'" % key)
+		parts[key] = script.new()
+	return parts
+
+
+## This world's instance of the world part with `key`.
+func part(key: String) -> RefCounted:
+	return _parts[key]
 
 
 ## Cargo in the air as [hub x, hub y, drone slot, item, count]. Kept out of the hub's own save data, which
@@ -847,11 +867,11 @@ func restore(d: Dictionary) -> void:
 
 
 func _restore_parts(d: Dictionary, phase: Phase) -> void:
-	for script in part_scripts:
+	for script in part_scripts():
 		var row: Dictionary = script.WORLD_PART
 		if row.phase != phase:
 			continue
-		var loaded := part(script)
+		var loaded := part(row.key)
 		loaded.from_save(d.get(row.key, row.default))
 		if row.has("after_load"):
 			loaded.call(row.after_load)

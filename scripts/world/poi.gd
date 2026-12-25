@@ -7,7 +7,7 @@ extends RefCounted
 ## The site at `cell` was seen or opened, or a load reset it.
 signal changed(cell: Vector2i)
 
-const WORLD_PART := {"key": "poi", "field": &"poi", "phase": World.Phase.BEFORE_BUILDINGS, "default": {},
+const WORLD_PART := {"key": "poi", "phase": World.Phase.BEFORE_BUILDINGS, "order": 30, "default": {},
 	"shape": {"seen?": [SnapshotShape.CELL], "opened?": [SnapshotShape.CELL]}}
 
 ## Kind id -> its name, the regions that suit it, what it pays out once and its story fragment.

@@ -87,7 +87,6 @@ AREAS_BY_PATH = {
     "scripts/core/control_hints.gd": "key_rebinding menus tutorial",
     "scripts/core/crops.gd": "forage garden models perks seasons",
     "scripts/core/daily_tasks.gd": "daily_tasks mirror net_session requests save section_stream",
-    "scripts/core/declared_scripts.gd": "declared_scripts",
     "scripts/core/festivals.gd": (
         "building_stream colony four_players garden mood mover_stream net_session paused_world requests settlers "
         "sleep"),
@@ -250,6 +249,7 @@ SHARED_SCRIPTS = (
     "scripts/core/boot_clock.gd",
     "scripts/core/buildings.gd",
     "scripts/core/characters.gd",
+    "scripts/core/declared_scripts.gd",
     "scripts/core/game_clock.gd",
     "scripts/core/game_rules.gd",
     "scripts/core/game_session.gd",
@@ -366,6 +366,7 @@ SWEEP_SCRIPTS = (
     "scripts/core/control_hints.gd",
     "scripts/core/crops.gd",
     "scripts/core/daily_tasks.gd",
+    "scripts/core/declared_scripts.gd",
     "scripts/core/festivals.gd",
     "scripts/core/game_clock.gd",
     "scripts/core/game_rules.gd",
