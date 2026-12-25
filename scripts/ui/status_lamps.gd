@@ -5,6 +5,8 @@ extends Node3D
 ## Colour and shape both differ per Building.State so states remain readable at zoom 1.25.
 ## A second batch (+1 draw call) badges every RUNNING machine with the item it is making (#517) and every
 ## labelled crate or silo with its label item (#611). Its atlas is also where the HUD gets item icons.
+## A stopped machine or drill has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
+## item it waits for, or the bolt. A MachineTag shows the sign of the one a player faces.
 
 const MAX_RADIUS_CELLS := 18.0
 const MAX_RADIUS_PX := MAX_RADIUS_CELLS * float(World.TILE)
@@ -21,6 +23,8 @@ const INITIAL_POOL := 64
 const STATE_COUNT := 7
 const ATLAS_TILE_PX := 64
 const ICON_SIZE_M := 0.86  # a touch larger than the lamp: glyphs need the room to read at zoom 1.25
+const SIGN_SIZE_M := 1.2  # the warning sign of a stopped machine, as large as the one on a MachineTag
+const SIGN_FLAG := 2.0  # INSTANCE_CUSTOM.a of a lamp instance that is drawn as a warning sign
 const ICON_GAP_M := 0.08  # clear space between the badge and whatever is below it (lamp or machine roof)
 const ICON_COLUMNS := 8
 const ICON_OUTLINE := 0.07  # dark rim round a glyph, in tile units (tile edge to edge is 2.0)
@@ -72,6 +76,15 @@ render_mode unshaded, cull_disabled;
 
 uniform sampler2D atlas_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform float tile_count = 7.0;
+uniform sampler2D icon_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec2 icon_grid = vec2(8.0, 3.0);
+uniform vec2 bolt[6];  // PanelGlyph's shapes, on its 24 px grid
+uniform vec2 triangle[3];
+uniform vec4 ink : source_color;
+uniform vec4 bolt_color : source_color;
+uniform vec4 sun : source_color;
+uniform vec4 on_sun : source_color;
+varying float v_sign;
 varying float v_tile;
 varying float v_progress;
 varying float v_overdrive;
@@ -80,6 +93,7 @@ void vertex() {
 	v_tile = floor(INSTANCE_CUSTOM.r + 0.5);
 	v_progress = clamp(INSTANCE_CUSTOM.g, 0.0, 1.0);
 	v_overdrive = INSTANCE_CUSTOM.b;
+	v_sign = step(1.5, INSTANCE_CUSTOM.a);
 	float sx = length(MODEL_MATRIX[0].xyz);
 	float sy = length(MODEL_MATRIX[1].xyz);
 	float sz = length(MODEL_MATRIX[2].xyz);
@@ -91,80 +105,151 @@ void vertex() {
 	);
 }
 
-void fragment() {
-	vec2 p = UV * 2.0 - vec2(1.0);
-	float r = length(p);
-	float aa = 0.045;
+float segment_distance(vec2 p, vec2 a, vec2 b) {
+	vec2 ab = b - a;
+	return distance(p, a + ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+}
 
-	// Outer soft halo pulse for OUTPUT_FULL (tile 2) and STORAGE_FULL (tile 6)
-	vec4 out_col = vec4(0.0);
-	if (abs(v_tile - 2.0) < 0.25) {
-		float pulse = 0.5 + 0.5 * sin(TIME * 3.2);
-		float halo = smoothstep(1.0, 0.72, r) * (0.28 + 0.20 * pulse);
-		out_col = vec4(0.22, 0.64, 0.98, halo);
-	} else if (abs(v_tile - 6.0) < 0.25) {
-		float pulse = 0.5 + 0.5 * sin(TIME * 3.8);
-		float halo = smoothstep(1.0, 0.68, r) * (0.36 + 0.24 * pulse);
-		out_col = vec4(0.98, 0.36, 0.28, halo);
-	}
-	// Flame-orange rays that turn round the disc of an overdriven machine (#879)
-	if (v_overdrive > 0.5) {
-		float rays = smoothstep(-0.2, 0.5, sin(atan(p.y, p.x) * 8.0 + TIME * 5.0));
-		out_col = vec4(1.0, 0.52, 0.12, smoothstep(1.0, 0.9, r) * rays);
-	}
-
-	// Dark-slate circular glass badge disc + hairline border (#497)
-	float disc_a = smoothstep(0.86, 0.86 - aa, r);
-	vec3 disc_rgb = vec3(0.08, 0.12, 0.16);
-	float border_a = smoothstep(0.055, 0.02, abs(r - 0.82)) * 0.65;
-	vec3 border_col = vec3(0.45, 0.62, 0.70);
-	if (abs(v_tile - 5.0) < 0.25) {
-		border_col = vec3(0.98, 0.78, 0.28);
-		border_a = smoothstep(0.075, 0.025, abs(r - 0.81)) * 0.85;
-	} else if (abs(v_tile - 6.0) < 0.25) {
-		border_col = vec3(0.98, 0.36, 0.28);
-		border_a = smoothstep(0.085, 0.025, abs(r - 0.81)) * 0.95;
-	}
-	if (v_overdrive > 0.5) {
-		border_col = vec3(1.0, 0.52, 0.12);
-		border_a = smoothstep(0.085, 0.025, abs(r - 0.81)) * 0.95;
-	}
-	disc_rgb = mix(disc_rgb, border_col, border_a);
-	if (disc_a > 0.001) {
-		out_col.rgb = mix(out_col.rgb, disc_rgb, disc_a);
-		out_col.a = max(out_col.a, disc_a * 0.92);
-	}
-
-	// Radial progress ring for RUNNING (tile 0), clockwise from 12 o'clock
-	if (abs(v_tile - 0.0) < 0.25) {
-		float ring_band = smoothstep(0.095, 0.055, abs(r - 0.68));
-		if (ring_band > 0.001) {
-			float angle = atan(p.x, -p.y); // 0 at top, clockwise positive
-			float frac = angle < 0.0 ? (angle + 6.2831853) / 6.2831853 : angle / 6.2831853;
-			float filled = step(frac, max(v_progress, 0.02));
-			vec3 track = vec3(0.16, 0.26, 0.30);
-			vec3 arc_col = v_overdrive > 0.5 ? vec3(1.0, 0.62, 0.20) : vec3(0.28, 0.88, 0.86);
-			vec3 ring_rgb = mix(track, arc_col, filled);
-			out_col.rgb = mix(out_col.rgb, ring_rgb, ring_band);
-			out_col.a = max(out_col.a, ring_band * 0.96);
+// Signed distance to a polygon, negative inside.
+float bolt_distance(vec2 p) {
+	float d = 1e9;
+	float inside = 1.0;
+	for (int i = 0; i < 6; i++) {
+		vec2 a = bolt[i];
+		vec2 b = bolt[(i + 5) % 6];
+		d = min(d, segment_distance(p, a, b));
+		if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)) {
+			inside = -inside;
 		}
 	}
+	return d * inside;
+}
 
-	// Atlas glyph centered inside the disc
-	vec2 guv = clamp((p / 0.68) * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
-	float safe_u = clamp(guv.x, 0.015, 0.985);
-	float u = (safe_u + v_tile) / tile_count;
-	vec4 tex = texture(atlas_tex, vec2(u, guv.y));
-	if (tex.a > 0.02 && r < 0.62) {
-		out_col.rgb = mix(out_col.rgb, tex.rgb, tex.a);
-		out_col.a = max(out_col.a, tex.a);
+float triangle_distance(vec2 p) {
+	float d = 1e9;
+	float inside = 1.0;
+	for (int i = 0; i < 3; i++) {
+		vec2 a = triangle[i];
+		vec2 b = triangle[(i + 2) % 3];
+		d = min(d, segment_distance(p, a, b));
+		if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)) {
+			inside = -inside;
+		}
 	}
+	return d * inside;
+}
 
-	if (out_col.a < 0.03) {
-		discard;
+// `colour` over `under`, both with straight alpha.
+vec4 over(vec4 under, vec3 colour, float cover) {
+	float alpha = cover + under.a * (1.0 - cover);
+	return vec4(mix(under.rgb * under.a, colour, cover) / max(alpha, 0.001), alpha);
+}
+
+// MachineTag's sign: the item or the bolt over the whole square, the warning triangle in its lower right corner.
+vec4 sign_pixel(vec2 uv) {
+	vec4 col = vec4(0.0);
+	if (v_tile < -0.5) {
+		float d = bolt_distance(uv * 24.0);
+		float aa = fwidth(uv.x) * 24.0;
+		col = over(col, ink.rgb, 1.0 - smoothstep(1.9 - aa, 1.9 + aa, d));
+		col = over(col, bolt_color.rgb, 1.0 - smoothstep(-aa, aa, d));
+	} else {
+		vec2 cell = vec2(mod(v_tile, icon_grid.x), floor(v_tile / icon_grid.x));
+		col = texture(icon_tex, (cell + clamp(uv, vec2(0.015), vec2(0.985))) / icon_grid);
 	}
-	ALBEDO = out_col.rgb;
-	ALPHA = out_col.a;
+	float side = 26.0 / 60.0;  // of the square: MachineTag.SIGN over SIGN_ICON
+	vec2 q = (uv - vec2(1.0 - side)) / side * 24.0;
+	float aa = fwidth(q.x);
+	float d = triangle_distance(q);
+	col = over(col, on_sun.rgb, 1.0 - smoothstep(1.9 - aa, 1.9 + aa, d));
+	col = over(col, sun.rgb, 1.0 - smoothstep(-aa, aa, d));
+	float mark = min(segment_distance(q, vec2(12.0, 9.0), vec2(12.0, 14.5)) - 1.2, distance(q, vec2(12.0, 17.8)) - 1.4);
+	return over(col, on_sun.rgb, 1.0 - smoothstep(-aa, aa, mark));
+}
+
+void fragment() {
+	if (v_sign > 0.5) {
+		vec4 drawn = sign_pixel(UV);
+		if (drawn.a < 0.03) {
+			discard;
+		}
+		ALBEDO = drawn.rgb;
+		ALPHA = drawn.a;
+	} else {
+		vec2 p = UV * 2.0 - vec2(1.0);
+		float r = length(p);
+		float aa = 0.045;
+
+		// Outer soft halo pulse for OUTPUT_FULL (tile 2) and STORAGE_FULL (tile 6)
+		vec4 out_col = vec4(0.0);
+		if (abs(v_tile - 2.0) < 0.25) {
+			float pulse = 0.5 + 0.5 * sin(TIME * 3.2);
+			float halo = smoothstep(1.0, 0.72, r) * (0.28 + 0.20 * pulse);
+			out_col = vec4(0.22, 0.64, 0.98, halo);
+		} else if (abs(v_tile - 6.0) < 0.25) {
+			float pulse = 0.5 + 0.5 * sin(TIME * 3.8);
+			float halo = smoothstep(1.0, 0.68, r) * (0.36 + 0.24 * pulse);
+			out_col = vec4(0.98, 0.36, 0.28, halo);
+		}
+		// Flame-orange rays that turn round the disc of an overdriven machine (#879)
+		if (v_overdrive > 0.5) {
+			float rays = smoothstep(-0.2, 0.5, sin(atan(p.y, p.x) * 8.0 + TIME * 5.0));
+			out_col = vec4(1.0, 0.52, 0.12, smoothstep(1.0, 0.9, r) * rays);
+		}
+
+		// Dark-slate circular glass badge disc + hairline border (#497)
+		float disc_a = smoothstep(0.86, 0.86 - aa, r);
+		vec3 disc_rgb = vec3(0.08, 0.12, 0.16);
+		float border_a = smoothstep(0.055, 0.02, abs(r - 0.82)) * 0.65;
+		vec3 border_col = vec3(0.45, 0.62, 0.70);
+		if (abs(v_tile - 5.0) < 0.25) {
+			border_col = vec3(0.98, 0.78, 0.28);
+			border_a = smoothstep(0.075, 0.025, abs(r - 0.81)) * 0.85;
+		} else if (abs(v_tile - 6.0) < 0.25) {
+			border_col = vec3(0.98, 0.36, 0.28);
+			border_a = smoothstep(0.085, 0.025, abs(r - 0.81)) * 0.95;
+		}
+		if (v_overdrive > 0.5) {
+			border_col = vec3(1.0, 0.52, 0.12);
+			border_a = smoothstep(0.085, 0.025, abs(r - 0.81)) * 0.95;
+		}
+		disc_rgb = mix(disc_rgb, border_col, border_a);
+		if (disc_a > 0.001) {
+			out_col.rgb = mix(out_col.rgb, disc_rgb, disc_a);
+			out_col.a = max(out_col.a, disc_a * 0.92);
+		}
+
+		// Radial progress ring for RUNNING (tile 0), clockwise from 12 o'clock
+		if (abs(v_tile - 0.0) < 0.25) {
+			float ring_band = smoothstep(0.095, 0.055, abs(r - 0.68));
+			if (ring_band > 0.001) {
+				float angle = atan(p.x, -p.y); // 0 at top, clockwise positive
+				float frac = angle < 0.0 ? (angle + 6.2831853) / 6.2831853 : angle / 6.2831853;
+				float filled = step(frac, max(v_progress, 0.02));
+				vec3 track = vec3(0.16, 0.26, 0.30);
+				vec3 arc_col = v_overdrive > 0.5 ? vec3(1.0, 0.62, 0.20) : vec3(0.28, 0.88, 0.86);
+				vec3 ring_rgb = mix(track, arc_col, filled);
+				out_col.rgb = mix(out_col.rgb, ring_rgb, ring_band);
+				out_col.a = max(out_col.a, ring_band * 0.96);
+			}
+		}
+
+		// Atlas glyph centered inside the disc
+		vec2 guv = clamp((p / 0.68) * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+		float safe_u = clamp(guv.x, 0.015, 0.985);
+		float u = (safe_u + v_tile) / tile_count;
+		vec4 tex = texture(atlas_tex, vec2(u, guv.y));
+		if (tex.a > 0.02 && r < 0.62) {
+			out_col.rgb = mix(out_col.rgb, tex.rgb, tex.a);
+			out_col.a = max(out_col.a, tex.a);
+		}
+
+		if (out_col.a < 0.03) {
+			discard;
+		}
+		ALBEDO = out_col.rgb;
+		ALPHA = out_col.a;
+	}
 }
 """
 
@@ -233,9 +318,11 @@ var _last_lamp_pos := {}  # machine instance_id -> world position of its lamp ce
 var _last_icon_pos := {}  # machine instance_id -> world position of that badge's centre
 var _refresh_age := REFRESH_INTERVAL
 var _lamps_shown := true  # the machine lamps setting at the last refresh
+var _last_signs := {}  # building instance_id -> atlas tile on its warning sign, -1 for the bolt
 var _last_states := {}  # machine instance_id -> Building.State
 var _last_progress := {}  # machine instance_id -> float (0..1)
 var _focus_fallback := Vector2.ZERO
+var _tagged: Array[Building] = []  # their MachineTag shows their sign
 
 static var _icon_tiles := {}  # item id -> atlas tile, built on first use from Items.ITEMS
 static var _model_bounds := {}  # "id/rot" -> AABB (m) of the building model as drawn, relative to its footprint centre
@@ -253,6 +340,13 @@ func setup(p_world: World, p_terrain: TerrainView, p_camera: CameraRig = null) -
 		_build_multimesh()
 	_refresh_age = REFRESH_INTERVAL
 	refresh()
+
+
+## The buildings with a MachineTag up, whose sign it shows. A change is drawn at once, so there are never two signs.
+func leave_to_tags(buildings: Array[Building]) -> void:
+	if buildings != _tagged:
+		_tagged = buildings
+		refresh()
 
 
 func visible_lamp_count() -> int:
@@ -324,6 +418,13 @@ func lamp_position_for(b: Building) -> Vector3:
 	return _last_lamp_pos.get(b.get_instance_id(), Vector3.INF)
 
 
+## Atlas tile of the item on the warning sign drawn for `b`, -1 for its bolt, or -2 when the batch draws no sign for it.
+func sign_tile_for(b: Building) -> int:
+	if b == null:
+		return -2
+	return int(_last_signs.get(b.get_instance_id(), -2))
+
+
 ## World position of the badge centre `b` shows, or Vector3.INF when it shows none.
 func icon_position_for(b: Building) -> Vector3:
 	if b == null:
@@ -357,6 +458,7 @@ func refresh() -> void:
 	var focus := _focus_px()
 	var count := 0
 	var icon_count := 0
+	_last_signs.clear()
 	_last_states.clear()
 	_last_progress.clear()
 	_last_icons.clear()
@@ -371,6 +473,10 @@ func refresh() -> void:
 				continue
 			var m := b as Machine
 			if m.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
+				continue
+			var warning := m.warning_sign()
+			if warning != "":
+				count = _add_sign(count, m, warning)
 				continue
 			if count >= _mm.instance_count:
 				_grow_pool(_mm, _mm.instance_count * 2)
@@ -391,6 +497,12 @@ func refresh() -> void:
 				var icon_pos := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.badge_dx)
 				_add_badge(icon_count, m, tile, icon_pos)
 				icon_count += 1
+		elif b is Drill:
+			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
+				continue
+			var warning := (b as Drill).warning_sign()
+			if warning != "":
+				count = _add_sign(count, b, warning)
 		elif b.is_storage():
 			if b.global_position.distance_squared_to(focus) > STORAGE_MAX_RADIUS_SQ:
 				continue
@@ -427,6 +539,28 @@ func refresh() -> void:
 	_mmi.visible = count > 0
 	_icon_mm.visible_instance_count = icon_count
 	_icon_mmi.visible = icon_count > 0
+
+
+## Records the warning sign of `b` and writes it as lamp number `index`, unless its MachineTag shows it. Returns the
+## next free lamp number.
+func _add_sign(index: int, b: Building, warning: String) -> int:
+	var id := b.get_instance_id()
+	var stopped := b.status_state() if b is Machine else Building.State.OUTPUT_FULL  # a drill is only ever full
+	_last_states[id] = Building.State.NO_POWER if warning == Building.BOLT_SIGN else stopped
+	_last_progress[id] = 0.0
+	if b in _tagged:
+		return index
+	if index >= _mm.instance_count:
+		_grow_pool(_mm, _mm.instance_count * 2)
+	var h := terrain.height_at_px(b.global_position) if terrain != null else 0.0
+	var at := Space.to_3d(b.global_position, h + sign_base(b.id, b.rot) + SIGN_SIZE_M * 0.5)
+	var tile := -1 if warning == Building.BOLT_SIGN else icon_tile(warning)
+	_mm.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ONE * (SIGN_SIZE_M / LAMP_SIZE_M)), at))
+	_mm.set_instance_custom_data(index, Color(float(tile), 0.0, 0.0, SIGN_FLAG))
+	_mm.set_instance_color(index, state_color(_last_states[id]))
+	_last_signs[id] = tile
+	_last_lamp_pos[id] = at
+	return index + 1
 
 
 ## Writes badge number `index` of the icon batch: atlas `tile` at `at`, shown by `b`.
@@ -492,6 +626,14 @@ func _build_multimesh() -> void:
 	mat.shader = shader
 	mat.set_shader_parameter("atlas_tex", ImageTexture.create_from_image(build_atlas_image()))
 	mat.set_shader_parameter("tile_count", float(STATE_COUNT))
+	mat.set_shader_parameter("icon_tex", atlas_texture())
+	mat.set_shader_parameter("icon_grid", Vector2(ICON_COLUMNS, icon_rows()))
+	mat.set_shader_parameter("bolt", PanelGlyph.BOLT)
+	mat.set_shader_parameter("triangle", PanelGlyph.TRIANGLE)
+	mat.set_shader_parameter("ink", RIM_COLOR)
+	mat.set_shader_parameter("bolt_color", MenuTheme.TEXT)
+	mat.set_shader_parameter("sun", MenuTheme.SUN)
+	mat.set_shader_parameter("on_sun", MenuTheme.ON_SUN)
 
 	_mmi = MultiMeshInstance3D.new()
 	_mmi.name = "StatusLampBatch"
@@ -675,6 +817,11 @@ static func badge_row(id: String, rot := 0) -> Dictionary:
 		"lamp_dx": middle - half_span + LAMP_SIZE_M * 0.5,
 		"badge_dx": middle + half_span - ICON_SIZE_M * 0.5,
 	}
+
+
+## Height (m) over the ground of the bottom edge of a warning sign, just over the structure.
+static func sign_base(id: String, rot := 0) -> float:
+	return float(badge_row(id, rot).height) - maxf(LAMP_SIZE_M, ICON_SIZE_M) * 0.5
 
 
 ## First output of `recipe_id`'s recipe (multi-output recipes badge their first output), or "".

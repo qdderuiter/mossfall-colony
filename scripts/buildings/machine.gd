@@ -317,6 +317,13 @@ func stopped_item() -> String:
 	return ""
 
 
+## What its warning sign shows: BOLT_SIGN without power, else the item that stops it, "" when it needs no sign.
+func warning_sign() -> String:
+	if status_state() == State.NO_POWER:
+		return "" if is_done() else BOLT_SIGN
+	return stopped_item()
+
+
 ## Game seconds to the next finished batch at the speed it has now, whole and from 1; 0 when it stands still.
 func seconds_left() -> int:
 	if status_state() != State.RUNNING:

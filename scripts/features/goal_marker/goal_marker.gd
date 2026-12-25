@@ -115,7 +115,7 @@ func _update(player: Player, cam: Camera3D) -> void:
 	var top := DEPOSIT_M
 	if _building != null:
 		top = maxf(StatusLamps.model_bounds(_building.id, _building.rot).end.y + GAP_M, MIN_HEIGHT_M)
-		if _building is Machine:  # clear of its lamp
+		if _building is Machine or _building is Drill:  # clear of its lamp or warning sign
 			top = maxf(top, StatusLamps.badge_row(_building.id, _building.rot).height + StatusLamps.LAMP_SIZE_M)
 	var aim := cam.unproject_position(Space.to_3d(target, ground + AIM_M))
 	var done := goal.is_empty()
