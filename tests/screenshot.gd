@@ -63,6 +63,7 @@ extends Node
 ## build_menu=1 opens the build bar (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
 ## build_paint=1 (with build_menu=1) opens the Paint group of the build bar; build_place=<id> picks that building in it and holds the ghost.
 ## tasks=done finishes the daily tasks, so the bulletin board has rewards to claim.
+## gifts=claimed marks every delivered postcard's gift claimed, leaving the mail unread.
 ## paint=1 (with demo=1) applies a different swatch to each demo machine before opening the dock.
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## paste=1 (with demo=1) Shift-drags over part of the demo base and pastes it beside the player with Ctrl+V, with
@@ -297,6 +298,10 @@ func _ready() -> void:
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
 		main.get_node("Logic/Objects/Player1").log_open = true
+	if args.get("gifts", "") == "claimed":
+		main.world.letters.update()
+		for id: String in main.world.letters.delivered:
+			main.world.letters.claimed[id] = true
 	if args.get("mailbox", "0") == "1":
 		main.world.letters.update()
 		var p1_mail: Player = main.get_node("Logic/Objects/Player1")
@@ -673,9 +678,6 @@ func _demo_forestry(main: Node) -> void:
 			made += 1
 
 
-## gear=<tier> dresses every player in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
-## a spare piece of gear in it. Both work on a revision without gear, for before/after shots.
-## spares=1 (with bag=1) puts every upgrade item in the first inventory slots.
 ## tasks=done: every task on the bulletin board is finished and waits to be claimed.
 func _finish_daily_tasks(world: World) -> void:
 	world.daily.update()
@@ -683,6 +685,9 @@ func _finish_daily_tasks(world: World) -> void:
 		task.progress = task.count
 
 
+## gear=<tier> dresses every player in that tier of every gear slot; bag=1 then fills most of the inventory, leaving
+## a spare piece of gear in it. Both work on a revision without gear, for before/after shots.
+## spares=1 (with bag=1) puts every upgrade item in the first inventory slots.
 func _demo_gear(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	if args.has("gear") and p.has_method("wear"):

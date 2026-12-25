@@ -8,6 +8,7 @@ func run() -> bool:
 	await _check_delivery_and_save()
 	await _check_gift_once()
 	await _check_mail_flag()
+	await _check_mail_marker()
 	await _check_log_and_dialog()
 	await _check_one_screen()
 	return true
@@ -137,6 +138,81 @@ func _check_mail_flag() -> void:
 	model.queue_free()
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## What floats above the mailbox (#969).
+func _check_mail_marker() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	_set_day(21)
+	world.letters.update()
+	var box := world.find_building(Letters.MAILBOX_ID) as Mailbox
+	var marker := box.get_node("RewardMarker") as RewardMarker
+
+	# 3 + 5 iron ore and plates come from separate letters; a read letter keeps its gift, a claimed one drops out.
+	world.letters.delivered.assign(["orbit_01_touchdown", "orbit_04_smelter_glow", "orbit_16_cloud_deck"])
+	world.letters.mark_read("orbit_04_smelter_glow")
+	await _frames(2)
+	var summed := _marker_row(marker)
+	world.letters.claim_gift("orbit_01_touchdown")
+	await _frames(2)
+	var left := _marker_row(marker)
+	world.letters.delivered.assign(["orbit_01_touchdown", "orbit_02_coffee", "orbit_03_hydroponics",
+		"orbit_04_smelter_glow", "orbit_05_window_sketch", "orbit_07_copper_spool"])
+	world.letters.claimed.clear()
+	await _frames(2)
+	var many := _marker_row(marker)
+	check(marker.card.visible and summed == [["iron_ore", "4"], ["iron_plate", "7"]] and left == [["iron_plate", "7"]]
+		and many == [["iron_ore", "4"], ["regolith", "6"], ["moss_berry_seed", "3"], ["+3"]],
+		"mail marker: unclaimed gifts of read and unread letters float as item icons, summed per item, in one row of 4 slots with +N (%s)"
+		% [[summed, left, many]])
+
+	world.letters.delivered.assign(["orbit_01_touchdown", "orbit_06_aurora", "orbit_11_old_song"])
+	world.letters.read.clear()
+	world.letters.claimed = {"orbit_01_touchdown": true}
+	await _frames(2)
+	var envelope := _marker_row(marker)
+	check(marker.card.visible and envelope == [["envelope", ""]],
+		"mail marker: unread letters with no unclaimed gift float one envelope icon (%s)" % [envelope])
+
+	var model := box.stopgap_model()
+	main.add_child(model)
+	var flag := model.find_child(Mailbox.FLAG_NODE_NAME, true, false) as Node3D
+	var states := []  # [card visible, flag visible] per step
+	var look := func() -> void:
+		await _frames(2)
+		box.sync_flag(model)
+		states.append([marker.card.visible, flag.visible])
+	for id: String in world.letters.delivered:
+		world.letters.mark_read(id)
+	await look.call()
+	world.letters.claimed.clear()  # read, with a gift to claim
+	await look.call()
+	world.letters.claim_gift("orbit_01_touchdown")
+	await look.call()
+	check(states == [[false, false], [true, false], [false, false]],
+		"mail marker: nothing floats with nothing to read or claim, and the red flag still follows unread mail only (%s)" % [states])
+	model.queue_free()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The marker's row as [item id, count] per slot ("" for an icon alone); the overflow slot is just its text.
+func _marker_row(marker: RewardMarker) -> Array:
+	var out := []
+	for slot in marker.row.get_children():
+		if slot is Label:
+			out.append([(slot as Label).text])
+			continue
+		var picture := (slot.get_child(0) as TextureRect).texture
+		var item: Array = StatusLamps.icon_items().filter(func(id: String) -> bool: return StatusLamps.item_icon(id) == picture)
+		out.append([item[0], (slot.get_child(1) as Label).text if slot.get_child_count() > 1 else ""])
+	return out
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
 
 
 func _check_log_and_dialog() -> void:

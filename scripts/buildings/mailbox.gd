@@ -1,11 +1,27 @@
 class_name Mailbox
 extends Building
 ## Fixed mailbox beside the crash pod that receives daily orbital postcards (see Letters).
-## Shows a raised red flag only while unread mail waits.
+## Shows a raised red flag only while unread mail waits. Gifts to claim, or unread mail, float above it.
 
 const FLAG_NODE_NAME := "mail_flag"
 const FLAG_UP_ROT_Z := 0.0  # upright when unread mail waits
 const FLAG_DOWN_ROT_Z := -PI * 0.5  # folded flat once all mail is read
+
+
+func _ready() -> void:
+	add_child(RewardMarker.new(self, waiting_mail))
+
+
+## Item id -> count over every unclaimed gift. With none, unread mail is one envelope (count 0: an icon alone).
+func waiting_mail() -> Dictionary:
+	var out := {}
+	for id: String in world.letters.delivered.filter(world.letters.has_unclaimed_gift):
+		var gift: Dictionary = Letters.entry(id).gift
+		for item: String in gift:
+			out[item] = int(out.get(item, 0)) + int(gift[item])
+	if out.is_empty() and world.letters.has_unread():
+		out[StatusLamps.ENVELOPE] = 0
+	return out
 
 
 func info_text() -> String:
