@@ -62,13 +62,16 @@ func refresh() -> void:
 	for child in get_children():
 		child.queue_free()
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _box(Color(0.06, 0.09, 0.13, 0.94), UiSpace.RADIUS_PANEL, UiSpace.L))
+	var frame := _box(Color(0.06, 0.09, 0.13, 0.94), UiSpace.RADIUS_PANEL, UiSpace.L)
+	frame.content_margin_left = UiSpace.L + UiSpace.M
+	frame.content_margin_right = UiSpace.L + UiSpace.M
+	panel.add_theme_stylebox_override("panel", frame)
 	add_child(panel)
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", UiSpace.M)
 	panel.add_child(page)
 	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", UiSpace.L + UiSpace.M)
+	columns.add_theme_constant_override("separation", UiSpace.L + UiSpace.L)
 	page.add_child(columns)
 	for groups: Array in COLUMNS:
 		var column := VBoxContainer.new()
