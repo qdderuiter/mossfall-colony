@@ -55,7 +55,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Press {build}, Power, Solar panel (4 rock, 6 iron plate). Sunny zones ({toggle_zones}) give a bonus.",
 		"check": {"kind": "build", "id": "solar"}},
 	{"id": "build_battery", "chapter": 3, "title": "Build a crystal battery",
-		"hint": "Press {build}, Power, Crystal battery. It needs 4 crystal: orange gem rocks out in the golden highlands.",
+		"hint": "Press {build}, Power, Crystal battery (4 crystal, 4 iron plate). Crystal is the orange gem rock in the golden highlands.",
 		"check": {"kind": "build", "id": "battery"}},
 	{"id": "night_power", "chapter": 3, "title": "Keep power above half through a night",
 		"hint": "Solar stops at night. Batteries carry the grid from 20:00 to 05:00.",
@@ -191,6 +191,17 @@ static func in_chapter(chapter: int) -> Array[Dictionary]:
 	for g in GOALS:
 		if g.chapter == chapter:
 			out.append(g)
+	return out
+
+
+## The buildings this goal asks you to build (checks `build` and `build_any`), else none.
+static func buildings_of(g: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	match str(g.check.kind):
+		"build":
+			out.append(str(g.check.id))
+		"build_any":
+			out.assign(g.check.ids)
 	return out
 
 

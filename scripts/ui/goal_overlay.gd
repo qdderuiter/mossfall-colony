@@ -1,13 +1,14 @@
 class_name GoalOverlay
 extends Control
 ## The goal line in the HUD's top-left corner (#988): the next goal and `2 / 5` when it counts, opened by a click or
-## `toggle_goal` into its hint and the chapter's goals. A finished goal ticks the line in teal with its reward under
+## `toggle_goal` into its hint and the chapter's goals. A goal that asks for a building shows its icon and cost under
+## the title. A finished goal ticks the line in teal with its reward under
 ## it, and the goal that closes a chapter also names it across the view. Medals and milestones queue on the same line.
 ## Real-time, so it keeps running while the game is paused.
 
 const HUD_PANEL := {
 	"name": "GoalOverlay", "when": "goals", "order": 1900, "takes": "set_tracker",
-	"gets": {"settler_card": "SettlerCard", "recipe_book": "RecipeBook", "world_map": "WorldMap"},
+	"gets": {"settler_card": "SettlerCard", "recipe_book": "RecipeBook", "world_map": "WorldMap", "icons": "ModelIcons"},
 	"gives": ["AlertStrip.goal_overlay"], "toggle": "toggle_goal",
 }
 const POS := Vector2(16.0, 14.0)
@@ -26,6 +27,8 @@ const HINT_GAP := 6.0
 const ROW_GAP := 4.0
 const TICK_W := 24.0  # the tick or ring before a goal, with its gap
 const CHEVRON_W := 14.0
+const BUILD_ICON := 28.0  # the asked building's icon
+const COST_ICON := 20.0  # a material's icon beside its have/need
 const SLIDE_SECONDS := 0.45  # the line slides in when the goal changes
 const SLIDE_DIST := 14.0  # px it drops
 const REFRESH_SECONDS := 0.1  # real seconds between looks at the goal: nothing signals when a counter moves
@@ -40,6 +43,7 @@ const NEXT_CHAPTER := "Next chapter: %s"
 const AT_POD := "at the crash pod"
 
 var tracker: GoalTracker
+var icons: ModelIcons  # set by the HUD; the cost rows draw without pictures until then
 var settler_card: SettlerCard  # set by the HUD; the line folds while the card is open
 var recipe_book: RecipeBook  # set by the HUD, as are the next three; the line hides under them
 var world_map: WorldMap
@@ -52,6 +56,7 @@ var _shown_id := ""
 var _slide := 1.0
 var _since_draw := 0.0
 var _rect := Rect2()  # the line as last laid out; no area when there is nothing to show
+var _costs: Array[Dictionary] = []  # `build_costs` of the goal as last laid out
 var _drawn_layout := []  # `_layout_state()` at the last redraw
 var _hit := Control.new()
 
@@ -172,6 +177,7 @@ func relayout() -> void:
 	if tracker == null:
 		return
 	var goal := tracker.next_goal()
+	_costs = build_costs(goal)
 	var id: String = goal.get("id", "")
 	if id != _shown_id:
 		_shown_id = id
@@ -199,6 +205,46 @@ func _draw() -> void:
 		_draw_band(_band_chapter())
 
 
+## What `goal` asks you to build: [{id, costs: Buildings.cost_lines}], one per building, counted over this screen's
+## player's bag and the storages as the build menu does.
+func build_costs(goal: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if goal.is_empty():
+		return out
+	var ids := Goals.buildings_of(goal)
+	if ids.is_empty():
+		return out
+	for p: Player in get_tree().get_nodes_in_group("players"):
+		if p.owns_screen:
+			var sources := p.count_sources()
+			for id in ids:
+				out.append({"id": id, "costs": Buildings.lines_for(_price_of(id, p.world), p.inventory, sources)})
+			break
+	return out
+
+
+## What building `id` still costs. A home tier is no build menu card: it costs the upgrades up from the highest tier
+## below it that stands, or from the first.
+func _price_of(id: String, world: World) -> Dictionary:
+	if Buildings.menu_ids().has(id):
+		return Buildings.cost_of(id)
+	var total := {}
+	var at := id
+	var base := Blueprint.base_id(id)
+	while at != base:
+		for prev: String in Buildings.DEFS:
+			var up := Buildings.upgrade_of(prev)
+			if up.get("to", "") != at:
+				continue
+			for item: String in up.cost:
+				total[item] = int(total.get(item, 0)) + int(up.cost[item])
+			at = prev
+			break
+		if world.find_building(at) != null:
+			break
+	return Buildings.price(total)
+
+
 func _counter(goal: Dictionary) -> String:
 	var count := Goals.count_of(goal)
 	return "%d / %d" % [tracker.progress_of(goal), count] if count > 1 else ""
@@ -213,7 +259,45 @@ func _title_width(goal: Dictionary) -> float:
 
 func _head_height(goal: Dictionary) -> float:
 	var font := MenuTheme.font(1, 0.2)
+	return _title_height(goal) + _cost_block(Vector2.ZERO, false)
+
+
+func _title_height(goal: Dictionary) -> float:
+	var font := MenuTheme.font(1, 0.2)
 	return font.get_multiline_string_size(InputSetup.with_keys(goal.title), HORIZONTAL_ALIGNMENT_LEFT, _title_width(goal), TITLE_FONT).y
+
+
+## One row per asked building: its icon, then each material's icon and have/need, wrapping when long. Returns the height.
+func _cost_block(at: Vector2, paint: bool, alpha := 1.0) -> float:
+	var font := MenuTheme.font(1, 0.2)
+	var right := at.x + WIDTH - PAD.x * 2.0
+	var line_h := maxf(COST_ICON, font.get_height(ROW_FONT))
+	var y := at.y
+	for row in _costs:
+		y += HINT_GAP
+		if paint and icons != null:
+			draw_texture_rect(icons.icon_for(row.id), Rect2(Vector2(at.x, y), Vector2.ONE * BUILD_ICON), false, Color(1, 1, 1, alpha))
+		var x := at.x + BUILD_ICON + UiSpace.S
+		var line_y := y + (BUILD_ICON - line_h) * 0.5
+		var rows_end := y + BUILD_ICON
+		for line: Dictionary in row.costs:
+			var have := str(line.have)
+			var need := "/%d" % line.need
+			var have_w := font.get_string_size(have, HORIZONTAL_ALIGNMENT_LEFT, -1, ROW_FONT).x
+			var w := COST_ICON + UiSpace.TIGHT + have_w + font.get_string_size(need, HORIZONTAL_ALIGNMENT_LEFT, -1, ROW_FONT).x
+			if x + w > right:
+				x = at.x + BUILD_ICON + UiSpace.S
+				line_y = rows_end + UiSpace.TIGHT
+				rows_end = line_y + line_h
+			if paint:
+				if icons != null:
+					draw_texture_rect(icons.icon_for(line.item), Rect2(Vector2(x, line_y + (line_h - COST_ICON) * 0.5), Vector2.ONE * COST_ICON), false, Color(1, 1, 1, alpha))
+				var text_at := Vector2(x + COST_ICON + UiSpace.TIGHT, line_y + (line_h - font.get_height(ROW_FONT)) * 0.5)
+				_paragraph(have, text_at, -1.0, ROW_FONT, Color(MenuTheme.TEXT if line.ok else MenuTheme.CORAL, alpha), true)
+				_paragraph(need, text_at + Vector2(have_w, 0.0), -1.0, ROW_FONT, Color(MenuTheme.DIM if line.ok else MenuTheme.CORAL, alpha), true)
+			x += w + UiSpace.M
+		y = rows_end
+	return y - at.y
 
 
 func _draw_shade(alpha: float, end_alpha: float) -> void:
@@ -247,6 +331,7 @@ func _draw_line(goal: Dictionary) -> void:
 		var w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x
 		draw_string(font, Vector2(right - CHEVRON_W - 8.0 - w, mid + COUNT_FONT * 0.35), counter,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT, Color(MenuTheme.TEAL, k))
+	_cost_block(at + Vector2(0.0, _title_height(goal)), true, k)
 	if open:
 		_open_body(goal, true, _head_height(goal))
 

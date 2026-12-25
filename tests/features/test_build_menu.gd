@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_build_menu_model()
+	await _test_goal_buildings()
 	await _test_build_bar()
 	await _test_bar_placing()
 	await _test_bar_paint()
@@ -64,6 +65,59 @@ func _test_build_menu_model() -> void:
 	check(menu.active_group() == "gather" and menu.focused_id() != menu.open_card_ids()[0], "right moves within the open group")
 	_test_build_bar_layout(menu)
 	main.queue_free()
+
+
+## #967: the menu and the goal line show what the open goal asks you to build, one check per acceptance bullet.
+func _test_goal_buildings() -> void:
+	print("Goal buildings")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var tracker: GoalTracker = main.goals
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var menu: BuildMenu = p.menu
+	world.seen_items.clear()
+	p.inventory = Inventory.new(8)
+	_open_chapter(tracker, 3)
+	tracker.done["build_solar"] = 1.0
+	var battery: Dictionary = menu.entries()[menu.card_ids().find("battery")] if "battery" in menu.card_ids() else {}
+	var battery_grey := not battery.is_empty() and BuildMenu.is_dimmed(battery) and p.inventory.count("crystal") == 0
+	var unasked := ["refinery", "fabricator", "silo", "signal_spire"].filter(func(id: String) -> bool: return id in menu.card_ids())
+	overlay.relayout()
+	var goal := tracker.next_goal()
+	var chip := overlay.build_costs(goal)
+	var chip_text := ", ".join(chip[0].costs.map(func(l: Dictionary) -> String: return "%s %d/%d" % [l.item, l.have, l.need])) if chip.size() == 1 else ""
+	var chip_height := overlay._head_height(goal) - overlay._title_height(goal)
+	tracker.done["build_battery"] = 1.0
+	var battery_after := "battery" in menu.card_ids()
+	_open_chapter(tracker, 4)
+	tracker.done["first_glass"] = 1.0
+	p.open_menu()
+	var refinery: Dictionary = menu.entries()[menu.card_ids().find("refinery")] if "refinery" in menu.card_ids() else {}
+	menu.focus = menu.card_ids().find("refinery")
+	var card := menu.card_info()
+	var picked := menu._pick("refinery")
+	world.seen_items["glass"] = true
+	var spot := _spot_near(world, "refinery", world.gen.spawn_cell)  # free ground, so only the lock can refuse it
+	world.seen_items.erase("glass")
+	var refused := world.placement_error("refinery", spot)
+	check(battery_grey and not refinery.is_empty() and BuildMenu.is_dimmed(refinery) and card.info == "Make Glass to unlock" and picked == "" and refused == "Make Glass to unlock",
+		"a goal's building is listed grey with no materials (battery), a locked one says what unlocks it and can't be placed (refinery: '%s', '%s')" % [card.info, refused])
+	_open_chapter(tracker, 8)
+	var lodge: Array = overlay.build_costs(Goals.row("raise_lodge"))[0].costs.map(func(l: Dictionary) -> String: return "%s %d" % [l.item, l.need])
+	check(goal.id == "build_battery" and chip.size() == 1 and chip[0].id == "battery" and chip_text == "crystal 0/4, iron_plate 0/4"
+		and overlay.icons == main.hud.icons and chip_height >= GoalOverlay.BUILD_ICON and lodge == ["frame 6", "circuit 4", "glass 6", "iron_plate 10"],
+		"the goal line shows the asked building's icon and have/need costs (%s; lodge %s)" % [chip_text, lodge])
+	check(unasked.is_empty() and not battery_after, "buildings no open goal names stay hidden, and the battery hides again once its goal is done (%s)" % [unasked])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Finishes every goal of the chapters before `chapter`, so that one is the open one.
+func _open_chapter(tracker: GoalTracker, chapter: int) -> void:
+	for c in range(1, chapter):
+		for g in Goals.in_chapter(c):
+			tracker.done[g.id] = 1.0
 
 
 ## Build costs use the same map-wide storages for the menu and placement.
