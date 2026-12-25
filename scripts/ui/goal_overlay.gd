@@ -6,7 +6,8 @@ extends Control
 ## Real-time, so it keeps running while the game is paused.
 
 const HUD_PANEL := {
-	"name": "GoalOverlay", "when": "goals", "order": 1900, "takes": "set_tracker", "gets": {"settler_card": "SettlerCard"},
+	"name": "GoalOverlay", "when": "goals", "order": 1900, "takes": "set_tracker",
+	"gets": {"settler_card": "SettlerCard", "recipe_book": "RecipeBook", "world_map": "WorldMap"},
 	"gives": ["AlertStrip.goal_overlay"], "toggle": "toggle_goal",
 }
 const POS := Vector2(16.0, 14.0)
@@ -40,6 +41,10 @@ const AT_POD := "at the crash pod"
 
 var tracker: GoalTracker
 var settler_card: SettlerCard  # set by the HUD; the line folds while the card is open
+var recipe_book: RecipeBook  # set by the HUD, as are the next three; the line hides under them
+var world_map: WorldMap
+var stats_panel: StatsPanel
+var help_panel: HelpPanel
 var stand_in: Control  # what stands in the line's place, the tutorial's lesson card
 var open_choice: Variant = null  # true or false once the player opened or folded the line
 var toasts: Array[Dictionary] = []  # {text, reward, detail, chapter, age}; the first one is showing
@@ -140,13 +145,15 @@ func _wants_open() -> bool:
 
 func _process(delta: float) -> void:
 	_since_draw += delta
+	var covered := is_covered()
+	self_modulate.a = 0.0 if covered else 1.0
 	var layout := _layout_state()
 	if _slide < 1.0 or not toasts.is_empty() or _since_draw >= REFRESH_SECONDS or layout != _drawn_layout:
 		_since_draw = 0.0
 		_drawn_layout = layout
 		relayout()
 	_slide = minf(_slide + delta / SLIDE_SECONDS, 1.0)
-	if not toasts.is_empty():
+	if not toasts.is_empty() and not covered:  # a notice waits until it can be read
 		toasts[0].age += delta
 		if toasts[0].age >= TOAST_SECONDS:
 			toasts.remove_at(0)
@@ -154,7 +161,7 @@ func _process(delta: float) -> void:
 
 ## What the line's size follows. A change shows on the same frame.
 func _layout_state() -> Array:
-	return [get_viewport_rect().size, is_open(), toasts.size(), _card_open(), GameSettings.hint_font_px()]
+	return [get_viewport_rect().size, is_open(), toasts.size(), _card_open(), is_covered(), GameSettings.hint_font_px()]
 
 
 ## Measures the line again, places its click target and redraws.
@@ -174,7 +181,7 @@ func relayout() -> void:
 	elif not goal.is_empty():
 		var head := _head_height(goal)
 		_rect = Rect2(POS, Vector2(WIDTH, _open_body(goal, false, head) if is_open() else head + PAD.y * 2.0))
-		_hit.visible = true
+		_hit.visible = not is_covered()
 		_hit.position = POS
 		_hit.size = Vector2(WIDTH, head + PAD.y * 2.0)
 	if _card_open() and settler_card.get_rect().intersects(_rect):
@@ -340,6 +347,14 @@ static func waiting_note(t: GoalTracker) -> String:
 		if g.check.kind in ["build", "build_any"] and not t.is_done(g.id) and t.progress_of(g) > 0:
 			return "Already done, waiting on this chapter: %s" % InputSetup.with_keys(g.title)
 	return ""
+
+
+## Whether a large panel is open over the line's corner.
+func is_covered() -> bool:
+	for panel: Control in [recipe_book, world_map, stats_panel, help_panel]:
+		if is_instance_valid(panel) and panel.visible:
+			return true
+	return false
 
 
 func _card_open() -> bool:

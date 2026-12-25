@@ -465,6 +465,21 @@ func _test_goal_line() -> void:
 	overlay.set_process(true)
 	check(GoalOverlay.TOAST_SECONDS == 3.5 and shows and still and named and gone and medal,
 		"a finished goal shows its title and reward on the line for 3.5 s, then the next goal; closing a chapter also names it, a medal does not (%s)" % [[shows, still, named, gone, medal]])
+
+	var still_covered: Array[String] = []
+	overlay.show_toast("Waiting")
+	for panel: Control in [hud.recipe_book, hud.world_map, hud.stats_panel, hud._help]:
+		panel.visible = true
+		var age: float = overlay.toasts[0].age
+		for i in 2:
+			await get_tree().process_frame
+		if overlay.self_modulate.a != 0.0 or overlay.toasts[0].age != age:
+			still_covered.append(str(panel.name))
+		panel.visible = false
+	await get_tree().process_frame
+	check(still_covered.is_empty() and overlay.self_modulate.a == 1.0,
+		"the line hides and its notice waits under the recipe book, world map, stats panel and help screen (%s)" % [still_covered])
+	overlay.toasts.clear()
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -687,9 +702,9 @@ func _test_status_block(main: Node) -> void:  # leaves `main` for the caller to 
 	grid._batteries.append(pill_battery)
 	grid.stored = 300.0
 	var m := StatusBlock.make_model(1, 515, grid)
-	check(not m.has("speed_index") and not m.short and m.made == 26 and m.used == 8, "the pill model omits speed and carries the power made / used")
+	check(not m.has("speed_index") and not m.short and m.made == 26 and m.used == 8, "the status model omits speed and carries the power made / used")
 	check(m.power_shape == "bolt" and not m.battery_low and m.battery_shape == "bar" and not m.unlinked_icon, "healthy power uses the plain bolt and battery bar shapes (#383)")
-	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
+	check(m.day_text == "Day 1" and m.time_text == "08:35", "the status model shows day and time (%s %s)" % [m.day_text, m.time_text])
 	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
 	grid.supply = 4.0
 	grid.ratio = 0.5
@@ -700,7 +715,7 @@ func _test_status_block(main: Node) -> void:  # leaves `main` for the caller to 
 	check(AlertStrip.severity_shape("warn") == "triangle" and AlertStrip.severity_shape("info") == "circle"
 		and AlertStrip.severity_shape("warn") != AlertStrip.severity_shape("info"),
 		"alert severities use distinct shapes (warn=triangle, info=circle) (#383)")
-	check(not StatusBlock.make_model(1, 0, null).has_power, "no grid: the pill hides power")
+	check(not StatusBlock.make_model(1, 0, null).has_power, "no grid: the block hides power")
 	grid._batteries.clear()
 	pill_battery.free()
 	check(not bar.has_method("speed_label") and not bar.get_property_list().any(func(prop: Dictionary) -> bool: return prop.name == "_btns"), "the status block has no speed buttons or speed label")

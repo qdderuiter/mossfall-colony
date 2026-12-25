@@ -7,6 +7,7 @@ extends GlassPanel
 
 const HUD_PANEL := {
 	"name": "StatsPanel", "when": "stats", "order": 2300, "takes": "set_stats", "toggle": "toggle_stats",
+	"gives": ["GoalOverlay.stats_panel"],
 	"closes_on": "p1_cancel", "cancel_order": 400, "closes_in_menus": false,  # last: the recipe book (500) closes before it
 }
 const WIDTH := 560.0

@@ -710,6 +710,7 @@ func _draw_forecast_chip() -> void:
 ## Connects the colony log: the goal line, the toasts and the L panel (player 1 must exist).
 func set_goals(tracker: GoalTracker) -> void:
 	_build_panels("goals", tracker)
+	goal_overlay.help_panel = _help
 	tracker.goal_done.connect(_on_goal_done)
 	tracker.medal_earned.connect(_on_medal_earned)
 	tracker.world.colony.milestones.reached.connect(_on_milestone_reached)
