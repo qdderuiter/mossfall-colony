@@ -1,0 +1,168 @@
+"""The key of a test area, checked in a small repository against the picker's own answers."""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from affected_areas import ROOT, pick, runner_areas, runs_sweeps
+from area_keys import area_keys
+
+GODOT = "4.8.stable.official"
+SWEEPS = {file.stem.removeprefix("test_") for file in ROOT.glob("tests/sweeps/test_*.gd")}
+
+ENTRY = "scripts/world/poi_view.gd"
+ENTRY_THE_SWEEPS_LOAD = "scripts/world/world_light.gd"
+SHARED = "scripts/ui/hud.gd"
+PARENT_TEST = "tests/features/test_requests.gd"
+ASSET = "assets/models/items/hand_scanner.glb"
+DOCUMENT = "docs/plan.md"
+NEW_SCRIPT = "scripts/world/a_new_file.gd"
+RUN_EVERYTHING = [SHARED, ASSET, f"{ASSET}.import", "project.godot", ".github/workflows/godot-tests.yml",
+                  "tests/test_runner.gd", "tests/test_base.gd", "tools/affected_areas.py", NEW_SCRIPT]
+FILES = [ENTRY, f"{ENTRY}.uid", ENTRY_THE_SWEEPS_LOAD, DOCUMENT, "docs/audio-credits.md", *RUN_EVERYTHING]
+
+
+class AreaKeysTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for path in FILES:
+            self.write(path, "first")
+        for file in ROOT.glob("tests/*/test_*.gd"):  # every area, so that pick() names no area without a key
+            self.write(file.relative_to(ROOT).as_posix(), "")
+        for heir in ("prediction", "four_players"):
+            self.write(f"tests/features/test_{heir}.gd", f'extends "res://{PARENT_TEST}"')
+        for path in (".gitignore", "tests/test_runner.gd", "tools/affected_areas.py", "tools/area_keys.py"):
+            shutil.copy(ROOT / path, self.root / path)
+        self.git("init", "-q")
+        self.commit()
+        self.areas = runner_areas(self.root)
+        self.before = area_keys(GODOT, self.root)
+
+    def write(self, path, text):
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8", newline="\n")
+
+    def edit(self, path):
+        with (self.root / path).open("a", encoding="utf-8", newline="\n") as file:
+            file.write("\n# edited\n")
+
+    def git(self, *args):
+        command = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                   "-c", "commit.gpgsign=false", *args]
+        return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "files")
+
+    def changed(self):
+        """The areas whose key differs from the last call, or from the committed files."""
+        now = area_keys(GODOT, self.root)
+        areas = {area for area in now if now[area] != self.before.get(area)}
+        self.before = now
+        return areas
+
+    def picked(self, path):
+        answer = pick([path], self.root)
+        return {"all": self.areas, "none": set()}.get(answer, set(answer.split(",")))
+
+    def test_every_area_has_a_key(self):
+        self.assertEqual(set(self.before), self.areas)
+        self.assertEqual(self.changed(), set())
+
+    def test_changed_file_changes_the_keys_that_the_picker_names(self):
+        for path, areas in {ENTRY: {"game_version", "poi"},
+                            f"{ENTRY}.uid": {"game_version", "poi"},
+                            PARENT_TEST: {"four_players", "prediction", "requests"},
+                            "docs/audio-credits.md": {"audio"},
+                            DOCUMENT: set()}.items():
+            with self.subTest(path):
+                self.edit(path)
+                self.assertEqual(self.picked(path), areas)
+                self.assertEqual(self.changed(), areas)
+
+    def test_file_that_runs_everything_changes_every_key(self):
+        for path in RUN_EVERYTHING:
+            with self.subTest(path):
+                self.edit(path)
+                self.assertEqual(self.picked(path), self.areas)
+                self.assertEqual(self.changed(), self.areas)
+
+    def test_script_that_the_sweeps_load_also_changes_the_sweep_keys(self):
+        self.assertTrue(runs_sweeps([ENTRY_THE_SWEEPS_LOAD]))
+        self.assertFalse(self.picked(ENTRY_THE_SWEEPS_LOAD) & SWEEPS)
+        self.edit(ENTRY_THE_SWEEPS_LOAD)
+        self.assertEqual(self.changed(), self.picked(ENTRY_THE_SWEEPS_LOAD) | SWEEPS)
+
+    def test_commit_does_not_change_a_key(self):
+        self.edit(ENTRY)
+        self.assertEqual(self.changed(), {"game_version", "poi"})
+        self.commit()
+        self.assertEqual(self.changed(), set())
+
+    def test_edit_that_the_index_hides_changes_the_keys(self):
+        self.git("update-index", "--assume-unchanged", ENTRY)
+        self.edit(ENTRY)
+        self.assertEqual(self.changed(), {"game_version", "poi"})
+
+    def test_new_moved_and_deleted_files_change_the_keys(self):
+        self.write("scripts/world/another_new_file.gd", "first")
+        self.assertEqual(self.changed(), self.areas)
+        (self.root / ENTRY).unlink()
+        self.assertEqual(self.changed(), {"game_version", "poi"})
+        (self.root / SHARED).rename(self.root / "scripts/ui/hud_2.gd")
+        self.assertEqual(self.changed(), self.areas)
+
+    def test_file_that_a_sparse_checkout_leaves_out_keeps_its_place_in_the_keys(self):
+        self.git("sparse-checkout", "set", "tools", "tests")
+        self.assertFalse((self.root / SHARED).exists())
+        self.assertEqual(self.changed(), set())
+        blob = self.git("hash-object", "-w", "tests/test_runner.gd").strip()  # any other content
+        self.git("update-index", "--cacheinfo", f"100644,{blob},{SHARED}")
+        self.git("update-index", "--skip-worktree", SHARED)
+        self.assertFalse((self.root / SHARED).exists())
+        self.assertEqual(self.changed(), self.areas)
+
+    def test_repository_inside_this_one_is_an_error_unless_it_is_outside_the_game(self):
+        self.git("init", "-q", ".claude/worktrees/other")
+        self.assertEqual(self.changed(), set())
+        self.git("init", "-q", "addons/other")
+        with self.assertRaisesRegex(ValueError, "addons/other/"):
+            area_keys(GODOT, self.root)
+
+    def test_another_godot_version_changes_every_key(self):
+        other = area_keys("4.9.stable.official", self.root)
+        self.assertEqual([area for area in self.areas if other[area] == self.before[area]], [])
+
+    def test_empty_godot_version_is_an_error(self):
+        with self.assertRaises(ValueError):
+            area_keys("\n", self.root)
+
+    def test_line_added_to_the_table_changes_the_keys(self):
+        def keys():
+            command = [sys.executable, str(self.root / "tools/area_keys.py"), GODOT]
+            output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+            return dict(line.split() for line in output.splitlines())
+
+        without_the_line = keys()
+        self.assertEqual(without_the_line, self.before)
+        picker = self.root / "tools/affected_areas.py"
+        table = "AREAS_BY_PATH = {\n"
+        text = picker.read_text(encoding="utf-8")
+        self.assertEqual(text.count(table), 1)
+        self.write("tools/affected_areas.py", text.replace(table, f'{table}    "{NEW_SCRIPT}": "poi",\n'))
+        with_the_line = keys()
+        self.assertEqual({area for area in self.areas if with_the_line[area] != without_the_line[area]}, self.areas)
+        self.edit(NEW_SCRIPT)  # ran everything before the line
+        edited = keys()
+        self.assertEqual({area for area in self.areas if edited[area] != with_the_line[area]}, {"game_version", "poi"})
+
+
+if __name__ == "__main__":
+    unittest.main()

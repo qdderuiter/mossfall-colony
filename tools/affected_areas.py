@@ -9,6 +9,7 @@ file can reach the game. With --sweeps it prints "yes" or "no".
 """
 
 import fnmatch
+import functools
 import re
 import subprocess
 import sys
@@ -529,26 +530,38 @@ def _seconds(areas, root):
     return sum(int(seconds.get(area, default)) for area in areas | {"smoke"})
 
 
-def _with_heirs(path, root):
-    """The test file and every test file that extends it, directly or through another."""
-    parents = {}
-    for file in root.glob("tests/*/test_*.gd"):
-        match = EXTENDS.search(file.read_text(encoding="utf-8"))
-        if match:
-            parents[file.relative_to(root).as_posix()] = match.group(1)
-    family = [path]
-    for parent in family:
-        family.extend(child for child, of in parents.items() if of == parent)
-    return family
+class AreaFiles:
+    """The test files of one tree, read once and only when a changed file needs them."""
+
+    def __init__(self, root=ROOT):
+        self.root = root
+        self.areas = runner_areas(root)
+
+    @functools.cached_property
+    def _parents(self):
+        parents = {}
+        for file in self.root.glob("tests/*/test_*.gd"):
+            match = EXTENDS.search(file.read_text(encoding="utf-8"))
+            if match:
+                parents[file.relative_to(self.root).as_posix()] = match.group(1)
+        return parents
+
+    def with_heirs(self, path):
+        """The test file and every test file that extends it, directly or through another."""
+        family = [path]
+        for parent in family:
+            family.extend(child for child, of in self._parents.items() if of == parent)
+        return family
 
 
-def _areas_of(path, root, known):
-    """The areas that cover one file, or None when only the whole suite does."""
+def areas_of(path, tests):
+    """The areas that cover one file, or None when only the whole suite does. tools/area_keys.py uses it too."""
+    path = path.removesuffix(".uid")
     test = TEST_FILE.match(path)
     if test:
-        if test.group(1) not in known:
+        if test.group(1) not in tests.areas:
             return None
-        return {TEST_FILE.match(member).group(1) for member in _with_heirs(path, root)}
+        return {TEST_FILE.match(member).group(1) for member in tests.with_heirs(path)}
     found = [areas.split() for pattern, areas in AREAS_BY_PATH.items() if fnmatch.fnmatchcase(path, pattern)]
     if not found:
         return set() if OUTSIDE_THE_GAME.fullmatch(path) else None
@@ -557,18 +570,18 @@ def _areas_of(path, root, known):
 
 
 def _paths(files):
-    return [file.strip().removesuffix(".uid") for file in files if file.strip()]
+    return [file.strip() for file in files if file.strip()]
 
 
 def pick(files, root=ROOT):
     """The runner's area= value for these changed files, "all" or "none"."""
-    known = runner_areas(root)
+    tests = AreaFiles(root)
     paths = _paths(files)
     if not paths:
         return EVERYTHING  # no list of files is no proof that nothing changed
     picked = set()
     for path in paths:
-        areas = _areas_of(path, root, known)
+        areas = areas_of(path, tests)
         if areas is None:
             return EVERYTHING
         picked |= areas
@@ -580,6 +593,7 @@ def pick(files, root=ROOT):
 
 
 def _cannot_reach_sweeps(path):
+    path = path.removesuffix(".uid")
     if path.startswith("scripts/"):
         return path not in SWEEP_SCRIPTS
     if TEST_FILE.match(path):
