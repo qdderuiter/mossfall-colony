@@ -1,0 +1,279 @@
+tests/core/test_alerts.gd _test_alerts [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_big_water.gd _test_old_save [main]: builds world players goals, reads world
+tests/core/test_big_water.gd _test_old_save [main]: builds world players goals, reads world
+tests/core/test_building.gd run [main]: builds all, reads everything (hands `main` on; sends input; reads a node group)
+tests/core/test_building.gd _test_part_blocks [main]: builds world players goals, reads world
+tests/core/test_colony.gd _test_home_upgrades [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_colony.gd _test_colony [main]: builds all, reads everything (searches the scene tree)
+tests/core/test_crystals.gd run [main]: builds world players goals, reads world goals
+tests/core/test_dead_ends.gd _test_dead_ends [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_drill.gd _test_drill [main]: builds world players goals, reads world
+tests/core/test_drill.gd _test_purity_and_tiers [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_drill.gd _test_machine_ease_and_glow [main]: builds world views players goals, reads world views
+tests/core/test_drill.gd _test_effects_on_screen [main]: builds all, reads everything (reads the scene tree or the viewport)
+tests/core/test_drill.gd _test_smelter_steam [main]: builds world views players goals, reads world views
+tests/core/test_first_minutes.gd _test_first_minutes [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_game_rules.gd _test_rules_change_the_world [main]: builds all, reads everything (uses `main.save_data`)
+tests/core/test_game_rules.gd _test_rules_change_the_world [main]: builds all, reads world
+tests/core/test_goals.gd _test_goals_checked_when_reached [main]: builds world players goals, reads world
+tests/core/test_goals.gd _test_chapters_stay_finished [main]: builds world players goals, reads world goals
+tests/core/test_goals.gd _test_goals [main]: builds all, reads everything (uses `main.add_child`; calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/core/test_machine_sparkle.gd run [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_meteor.gd _test_meteor_impact [main]: builds all, reads everything (calls `main.get_node("WeatherFx")`)
+tests/core/test_mirror.gd _test_frozen_colony [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_mirror.gd _test_mining_and_saves [main]: builds all, reads everything (uses `main._on_day_started`; uses `main._unhandled_input`; sends input; reads the scene tree or the viewport)
+tests/core/test_mirror.gd _test_collisions [main]: builds world players goals, reads world
+tests/core/test_overdrive.gd run [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_paused_world.gd _test_paused_world [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/core/test_power.gd _test_power_poles [main]: builds all, reads everything (uses `main.find_children`; searches the scene tree)
+tests/core/test_power.gd _test_cables_required [main]: builds world players goals, reads world players
+tests/core/test_power.gd _test_sums_count_every_building [main]: builds world players goals, reads world
+tests/core/test_power.gd _test_networks_follow_connects [main]: builds world players goals, reads world
+tests/core/test_save.gd _test_save [main]: builds world players goals, reads world
+tests/core/test_save.gd _test_failed_load_keeps_the_save [first]: builds all, reads everything (uses `first.save_data`)
+tests/core/test_save.gd _test_failed_load_keeps_the_save [main]: builds all, reads everything (uses `main.autosave`)
+tests/core/test_save.gd _test_save_deposits [main]: builds all, reads everything (reads a node group)
+tests/core/test_save.gd _test_save_deposits [fresh]: builds all, reads everything (uses `fresh.get_tree`; reads a node group)
+tests/core/test_save.gd _test_world_parts [main]: builds world players goals, reads world
+tests/core/test_save.gd _test_stub_world_parts [main]: builds world players goals, reads world
+tests/core/test_save.gd _test_part_tick [main]: builds world players goals, reads world
+tests/core/test_save.gd _test_fog [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_seasons.gd _test_shipped_path [main]: builds all, reads world hud
+tests/core/test_smoke.gd run [main]: builds all, reads everything (hands `main` on; sends input)
+tests/core/test_smoke.gd _test_save_run [main]: builds all, reads everything (uses `main.save_data`; uses `main.save_to`; calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_smoke.gd _test_save_run [loaded]: builds all, reads everything (calls `loaded.get_node("Logic/Objects/Player1")`)
+tests/core/test_spire.gd _test_after_spire [main]: builds world players goals, reads world goals
+tests/core/test_storage.gd _test_silo_pays_anywhere [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_storage.gd _test_load_from_storage [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_storage.gd _test_take_and_load [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/core/test_storage.gd _test_build_from_storage [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_storage.gd _test_quick_stack [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/core/test_storage.gd _test_storage_full_lamp_state [main]: builds world players goals camera lamps, reads world players camera lamps
+tests/core/test_storage.gd _test_storage_nearly_full_threshold_and_shapes [main]: builds world players goals, reads world
+tests/core/test_storage.gd _test_storage_lamp_clears_live_no_alloc [main]: builds all, reads everything (uses `main.get_tree`)
+tests/core/test_storage.gd _test_storage_map_badges [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/core/test_storage.gd _test_storage_lamp_save_compat_and_coop [main]: builds world players goals, reads world
+tests/core/test_trade_items.gd run [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; searches the scene tree)
+tests/core/test_weather.gd _test_sky_events [main]: builds all, reads everything (reads a node group)
+tests/core/test_weather.gd _test_weather [main]: builds world players goals, reads world goals
+tests/core/test_world_reuse.gd _boot [main]: builds all, reads everything (hands `main` on)
+tests/core/test_world_reuse.gd _test_boot_steps [plain]: builds all, reads world
+tests/core/test_world_reuse.gd _test_boot_steps [timed]: builds all, reads world
+tests/core/test_world_reuse.gd _test_build_only [small]: builds world players, reads everything (calls `small.get_node("Logic/Objects/Player1")`)
+tests/core/test_world_reuse.gd _test_build_only [filmed]: builds camera, reads everything (calls `filmed.get_node("Logic/Objects/Player1")`)
+tests/core/test_world_reuse.gd _test_build_only [whole]: builds all, reads everything (uses `whole.child_entered_tree`; calls `whole.get_node("Logic/Objects")`)
+tests/core/test_worldgen.gd _test_old_saves [main]: builds world players goals, reads world
+tests/core/test_worldgen.gd _test_old_saves [main]: builds world players goals, reads world
+tests/core/test_worldgen.gd _load_run [main]: builds all, reads everything (hands `main` on)
+tests/features/test_audio.gd _test_adaptive_audio [main]: builds all, reads everything (calls `main.get_node("Ambience")`; calls `main.get_node("Music")`)
+tests/features/test_audio.gd _test_music_tracks [main]: builds all, reads everything (calls `main.get_node("Music")`)
+tests/features/test_audio.gd _test_ui_and_machine_sfx [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_audio.gd _test_nearby_machine_loops [main]: builds all, reads world players camera hud
+tests/features/test_barks.gd _test_new_building_talk [main]: builds all, reads world players camera lamps
+tests/features/test_barks.gd _test_barks [main]: builds all, reads world players camera lamps
+tests/features/test_blueprint.gd _test_pipette [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input; reads the scene tree or the viewport)
+tests/features/test_blueprint.gd _test_copy_paste_undo [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input; reads the scene tree or the viewport; reads a node group)
+tests/features/test_blueprint.gd _test_copy_paste_undo [again]: builds all, reads everything (calls `again.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_blueprint.gd _test_tiers_and_turning [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input; reads the scene tree or the viewport)
+tests/features/test_blueprint.gd _test_host_paste [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; reads the scene tree or the viewport)
+tests/features/test_buddy.gd _test_buddy_bot [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; calls `main.get_node("Logic/Objects")`; searches the scene tree)
+tests/features/test_build_menu.gd _test_build_menu_model [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_build_menu.gd _test_storage_costs [main]: builds all, reads everything (hands `main` on; calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_build_menu.gd _test_hud_storage_costs [main]: builds all, reads everything (hands `main` on; calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_build_menu.gd _test_quick_hotbar [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_build_menu.gd _test_build_bar [main]: builds all, reads everything (hands `main` on)
+tests/features/test_build_menu.gd _test_bar_placing [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_build_menu.gd _test_bar_paint [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_build_menu.gd _test_drag_undo [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_building_paint.gd _test_shift_paint_save_and_undo [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_cables.gd _test_cables [main]: builds all, reads everything (hands `main` on; calls `main.get_node("Logic/Objects/Player1")`; searches the scene tree)
+tests/features/test_camera.gd run [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_colony_identity.gd _test_save_slots_and_legacy [main]: builds all, reads everything (uses `main.save_data`)
+tests/features/test_colony_identity.gd _test_banner_and_menus [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_coop.gd _test_solo_run_adds_nobody [main]: builds all, reads everything (sends input; searches the scene tree)
+tests/features/test_coop.gd _test_friend_in_the_run [main]: builds all, reads everything (hands `main` on; sends input)
+tests/features/test_coop.gd _test_leave_while_seated [main]: builds all, reads everything (hands `main` on)
+tests/features/test_coop.gd _test_pad_drops_out [main]: builds all, reads everything (sends input)
+tests/features/test_creative.gd _test_creative_mode [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_creative.gd _test_creative_tools [main]: builds all, reads everything (uses `main.save_data`; sends input; reads the scene tree or the viewport)
+tests/features/test_creative.gd _test_creative_tools [main]: builds all, reads everything (sends input; reads the scene tree or the viewport)
+tests/features/test_daily_tasks.gd _check_daily_claims [main]: builds all, reads world players
+tests/features/test_daily_tasks.gd _check_daily_streak [main]: builds all, reads world
+tests/features/test_daily_tasks.gd _check_board_controls [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_depots.gd _test_route [main]: builds all, reads everything (hands `main` on)
+tests/features/test_depots.gd _test_trip [main]: builds all, reads everything (hands `main` on)
+tests/features/test_depots.gd _test_blocked_alert [main]: builds all, reads everything (hands `main` on)
+tests/features/test_depots.gd _test_shared_request [main]: builds all, reads everything (hands `main` on)
+tests/features/test_depots.gd _test_save [main]: builds all, reads everything (hands `main` on)
+tests/features/test_depots.gd _test_remove_and_paste [main]: builds all, reads everything (hands `main` on; calls `main.get_node("Logic/Objects/Player1")`; reads a node group)
+tests/features/test_depots.gd _test_mirror [main]: builds all, reads everything (hands `main` on)
+tests/features/test_dev_chat.gd _test_attachments [main]: builds all, reads everything (hands `main` on)
+tests/features/test_drill_deposit_label.gd run [main]: builds all, reads everything (hands `main` on; reads the scene tree or the viewport; reads a node group)
+tests/features/test_drone_restock.gd _start [_main]: builds all, reads everything (calls `_main.get_node("Logic/Objects/Player1")`)
+tests/features/test_drones.gd _test_cargo_is_kept [main]: builds all, reads everything (reads a node group)
+tests/features/test_drones.gd _test_cargo_is_kept [main]: builds all, reads everything (reads a node group)
+tests/features/test_drones.gd _test_drone_range_overlay [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_drones.gd _test_drone_controls [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_event_dialog.gd _test_event_dialog [main]: builds all, reads everything (sends input)
+tests/features/test_fauna.gd _test_fauna [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_finds.gd _test_finds [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_fishing.gd _test_fishing [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_fishing.gd _test_fish_windows [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; searches the scene tree)
+tests/features/test_footprints.gd _test_footprints [main]: builds all, reads world views map_views
+tests/features/test_forage.gd _test_forage [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_forestry.gd _test_forestry [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input; reads a node group)
+tests/features/test_gamepad.gd _test_gamepad_run [main]: builds all, reads everything (hands `main` on; calls `main.get_node("Logic")`; calls `main.get_node("Logic/Objects/Player1")`; sends input; searches the scene tree)
+tests/features/test_gamepad.gd _test_pause_menu_pad [main]: builds all, reads everything (hands `main` on; sends input)
+tests/features/test_garden.gd _test_garden [main]: builds all, reads everything (hands `main` on; calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_gear.gd _test_gear [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_gear.gd _test_stories [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_geothermal.gd _test_geothermal [main]: builds all, reads everything (hands `main` on; searches the scene tree)
+tests/features/test_geothermal.gd _check_save [fresh]: builds all, reads everything (hands `fresh` on)
+tests/features/test_hud.gd run [main]: builds all, reads everything (hands `main` on; calls `main.get_node("HUD")`; sends input; reads the scene tree or the viewport; searches the scene tree)
+tests/features/test_hud.gd _test_log_column [main]: builds all, reads everything (hands `main` on)
+tests/features/test_hud.gd _test_top_clusters [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_hud.gd _test_always_names [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_hud.gd _test_beacons [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; calls `main.get_node("BeaconFade")`)
+tests/features/test_hud.gd _test_online_own_colonist [host]: builds all, reads everything (uses `host.save_data`; sends input; reads the scene tree or the viewport)
+tests/features/test_hud.gd _test_online_own_colonist [main]: builds all, reads everything (sends input; reads the scene tree or the viewport)
+tests/features/test_intro.gd _test_handoff [main]: builds all, reads everything (uses `main.get`; hands `main` on; uses `main.visible`; uses `main.can_process`; reads the scene tree or the viewport; searches the scene tree)
+tests/features/test_intro.gd _test_waits_for_play [main]: builds all, reads everything (hands `main` on; uses `main.add_child`; uses `main.visible`)
+tests/features/test_intro.gd _launch [main]: builds all, reads everything (uses `main.set`; hands `main` on)
+tests/features/test_intro.gd _test_load_and_join [first]: builds all, reads everything (hands `first` on; uses `first.save_to`; uses `first.save_data`; starts a tutorial, an online run or the intro)
+tests/features/test_intro.gd _test_load_and_join [main]: builds all, reads everything (hands `main` on; uses `main.visible`; starts a tutorial, an online run or the intro)
+tests/features/test_juice.gd _test_streak_chime [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_juice.gd _test_mining_juice [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_key_rebinding.gd _test_key_hints [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; searches the scene tree)
+tests/features/test_labels.gd _test_saved_and_loaded [main]: builds all, reads world
+tests/features/test_labels.gd _test_max_length [main]: builds all, reads world hud
+tests/features/test_labels.gd _test_name_tags [main]: builds all, reads world players camera hud
+tests/features/test_labels.gd _test_beacon_list [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_labels.gd _test_typing [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input; reads the scene tree or the viewport)
+tests/features/test_labels.gd _test_pad_writes [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input; reads the scene tree or the viewport; searches the scene tree)
+tests/features/test_labels.gd _test_menu_over_field [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_lan_beacon.gd _test_host_is_listed [main]: builds all, reads everything (hands `main` on)
+tests/features/test_letters.gd _check_delivery_and_save [main]: builds all, reads world players
+tests/features/test_letters.gd _check_gift_once [main]: builds all, reads world
+tests/features/test_letters.gd _check_mail_flag [main]: builds all, reads everything (uses `main.add_child`; searches the scene tree)
+tests/features/test_letters.gd _check_log_and_dialog [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_lod_switch.gd _test_runtime [main]: builds all, reads everything (hands `main` on; searches the scene tree)
+tests/features/test_medals.gd _test_earning_and_persistence [main]: builds all, reads world goals hud
+tests/features/test_medals.gd _test_hidden_and_shelf_layout [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; reads the scene tree or the viewport; searches the scene tree)
+tests/features/test_medals.gd _test_legacy_save_compute [main]: builds all, reads world goals
+tests/features/test_menus.gd _test_menus [game]: builds all, reads everything (calls `game.get_node("Logic/Objects/Player1")`)
+tests/features/test_menus.gd _test_frame_rate_limits [main]: builds all, reads everything (calls `main.get_node("HUD")`; reads the scene tree or the viewport)
+tests/features/test_milestones.gd _test_milestones [main]: builds all, reads everything (hands `main` on; searches the scene tree)
+tests/features/test_minimap.gd _test_corner_minimap [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_minimap.gd _test_world_map [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_minimap.gd _test_world_map_pins [main]: builds all, reads everything (uses `main.save_data`; calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_minimap.gd _test_minimap_camera_jump [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_mining_feel.gd _test_mining_feel [_main]: builds all, reads everything (calls `_main.get_node("Logic/Objects/Player1")`; sends input; reads a node group; searches the scene tree)
+tests/features/test_mood.gd _test_mood [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_mover_stream.gd _typical_run [main]: builds all, reads everything (hands `main` on)
+tests/features/test_net_session.gd _test_rejoin [main]: builds all, reads everything (hands `main` on)
+tests/features/test_net_session.gd _test_rejoin [main]: builds all, reads everything (hands `main` on)
+tests/features/test_net_session.gd _hosted_run [main]: builds all, reads everything (hands `main` on)
+tests/features/test_net_session.gd _test_full_colony_toast [main]: builds all, reads everything (uses `main.spawn_player`; uses `main._open_to_network`; hands `main` on)
+tests/features/test_net_session.gd _test_other_transport [main]: builds all, reads everything (hands `main` on; uses `main.multiplayer`)
+tests/features/test_output_icons.gd run [main]: builds all, reads everything (hands `main` on; searches the scene tree)
+tests/features/test_palms.gd run [main]: builds all, reads everything (hands `main` on; searches the scene tree)
+tests/features/test_palms.gd _test_poi_clear [main]: builds all, reads world views cover
+tests/features/test_pause.gd _test_rules_line [main]: builds all, reads world
+tests/features/test_pause.gd _test_rules_line [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_pause.gd _test_shared_time [main]: builds all, reads everything (hands `main` on; sends input; searches the scene tree)
+tests/features/test_pause.gd _test_pause_menu [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_pause.gd _test_pause_banner [main]: builds all, reads everything (sends input; searches the scene tree)
+tests/features/test_pause.gd _test_speed_keys [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_perks.gd _test_perk_effects [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_photo_mode.gd _run_tests [main]: builds all, reads everything (hands `main` on; sends input; reads the scene tree or the viewport; reads a node group; searches the scene tree)
+tests/features/test_pick_swing.gd _test_strike_lands_with_the_resource [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_pinned_recipes.gd _test_raw_needs_and_held_counts [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_pinned_recipes.gd _test_hud_non_overlap_1600x900 [main]: builds all, reads everything (reads the scene tree or the viewport)
+tests/features/test_place_stroke.gd _test_jump_reproduction [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_place_stroke.gd _test_one_building_per_press [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_place_stroke.gd _test_placement_lag [main]: builds all, reads everything (hands `main` on; calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_place_stroke.gd _test_undo_and_coop [main]: builds all, reads everything (hands `main` on)
+tests/features/test_poi.gd _test_poi [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_prediction.gd _test_prediction [main]: builds all, reads everything (hands `main` on)
+tests/features/test_rain_fog.gd _test_rain_and_fog [main]: builds all, reads world
+tests/features/test_rain_fog.gd _test_rain_and_fog [main]: builds all, reads everything (calls `main.get_node("WeatherFx")`)
+tests/features/test_recipe_book.gd _test_recipe_book [main]: builds all, reads everything (sends input)
+tests/features/test_remove_confirm.gd _test_remove_confirm [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input; reads the scene tree or the viewport; searches the scene tree)
+tests/features/test_requests.gd _colony_run [main]: builds all, reads everything (hands `main` on)
+tests/features/test_roads.gd _test_place_and_remove [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_roads.gd _test_confirm_and_paste [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_roads.gd _test_walk_speed [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_roads.gd _test_settler_paths [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_roads.gd _test_never_blocks_and_saves [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_rover.gd _test_rover [main]: builds all, reads everything (hands `main` on; calls `main.get_node("Logic/Objects/Player1")`)
+tests/features/test_scanner.gd _test_scanner [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; sends input; reads the scene tree or the viewport)
+tests/features/test_section_stream.gd _settled_run [main]: builds all, reads everything (hands `main` on)
+tests/features/test_settlers.gd _test_settler_jobs [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_settlers.gd _test_settler_identity [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_settlers.gd _test_rename_colonists [main]: builds all, reads everything (uses `main._unhandled_input`; calls `main.get_node("Logic/Objects/Player1")`; sends input)
+tests/features/test_settlers.gd _test_settler_needs_card [main]: builds all, reads world hud
+tests/features/test_settlers.gd _test_festival [main]: builds all, reads world goals
+tests/features/test_shared_icons.gd run [main]: builds all, reads everything (hands `main` on)
+tests/features/test_sit.gd _test_sit [main]: builds all, reads everything (hands `main` on)
+tests/features/test_sit.gd _test_reload_while_seated [old_run]: builds all, reads world players camera
+tests/features/test_sit.gd _test_reload_while_seated [new_run]: builds all, reads world players
+tests/features/test_sit.gd _test_sit_key_actions [main]: builds all, reads everything (sends input)
+tests/features/test_sit.gd _test_stopgap_views_seat_sync [main]: builds all, reads world views players camera
+tests/features/test_sky_drops.gd _test_sky_drops [main]: builds all, reads everything (hands `main` on; reads a node group)
+tests/features/test_sky_drops.gd _test_sky_drop_rules [main]: builds all, reads everything (hands `main` on)
+tests/features/test_sky_drops.gd _test_sky_drops_coop [main]: builds all, reads everything (hands `main` on; reads a node group)
+tests/features/test_sleep.gd _test_sleep [main]: builds all, reads everything (hands `main` on; calls `main.get_node("SleepFade")`; calls `main.get_node("DawnCard")`; sends input; reads the scene tree or the viewport)
+tests/features/test_sleep.gd _test_polish [main]: builds all, reads everything (calls `main.get_node("DawnCard")`; sends input; reads the scene tree or the viewport)
+tests/features/test_sleep.gd _test_keys [main]: builds all, reads everything (calls `main.get_node("DawnCard")`; sends input; reads the scene tree or the viewport)
+tests/features/test_stats.gd _test_stats [main]: builds all, reads everything (sends input)
+tests/features/test_tips.gd _test_tips [main]: builds all, reads everything (calls `main.get_node("Logic/Objects/Player1")`; reads the scene tree or the viewport; searches the scene tree)
+tests/features/test_trade.gd _padded_run [main]: builds all, reads everything (hands `main` on)
+tests/features/test_trade.gd _test_unlock [main]: builds all, reads everything (hands `main` on)
+tests/features/test_tutorial.gd _test_tutorial_offered_without_playtime [main]: builds all, reads everything (uses `main.save_to`; searches the scene tree; starts a tutorial, an online run or the intro)
+tests/features/test_upgrade_card.gd run [main]: builds all, reads everything (hands `main` on; calls `main.get_node("Logic/World")`; reads the scene tree or the viewport; searches the scene tree)
+tests/features/test_wind_turbine.gd _test_wind_turbine [main]: builds all, reads world goals
+tests/features/test_wishes.gd _test_wishes [main]: builds all, reads everything (searches the scene tree)
+tests/features/test_world_events.gd _test_world_events [main]: builds all, reads everything (hands `main` on; reads a node group)
+
+| Step | Needs | Repeat boot, median of 5 | core functions that need it | features functions that need it |
+| --- | --- | --- | --- | --- |
+| `scene` | - | 0.015 s | 58 | 160 |
+| `world` | - | 0.102 s | 58 | 160 |
+| `light` | world | 0.000 s | 34 | 141 |
+| `views` | world | 0.687 s | 36 | 144 |
+| `traffic` | views | 0.001 s | 34 | 141 |
+| `cover` | views | 0.405 s | 34 | 142 |
+| `map_views` | views | 0.024 s | 34 | 142 |
+| `decor` | cover | 0.000 s | 34 | 141 |
+| `effects` | views | 0.000 s | 34 | 141 |
+| `players` | world | 0.015 s | 36 | 149 |
+| `goals` | world | 0.002 s | 38 | 145 |
+| `camera` | players | 0.000 s | 35 | 147 |
+| `lamps` | camera | 0.029 s | 35 | 143 |
+| `weather` | camera | 0.009 s | 34 | 141 |
+| `travel` | camera | 0.000 s | 34 | 141 |
+| `sound` | camera | 0.013 s | 34 | 141 |
+| `pause_menu` | world | 0.001 s | 34 | 141 |
+| `coop` | views players goals pause_menu | 0.000 s | 34 | 141 |
+| `sleep` | goals | 0.000 s | 34 | 141 |
+| `creative` | players | 0.004 s | 34 | 141 |
+| `photo` | camera | 0.001 s | 34 | 141 |
+| `intro` | light views effects camera sound | 0.000 s | 34 | 141 |
+| `hud` | - | in `scene` | 35 | 146 |
+
+Boot calls by what they read:
+  4  core: _fresh_run(["world", "goals"])
+  1  core: _fresh_run(["world", "players", "camera", "lamps"])
+  1  core: _fresh_run(["world", "players"])
+  2  core: _fresh_run(["world", "views"])
+ 19  core: _fresh_run(["world"])
+ 40  core: everything
+  3  features: _fresh_run(["world", "goals"])
+  2  features: _fresh_run(["world", "players", "camera", "lamps"])
+  1  features: _fresh_run(["world", "players", "camera"])
+  3  features: _fresh_run(["world", "players"])
+  1  features: _fresh_run(["world", "views", "cover"])
+  1  features: _fresh_run(["world", "views", "map_views"])
+  1  features: _fresh_run(["world", "views", "players", "camera"])
+  5  features: _fresh_run(["world"])
+152  features: everything

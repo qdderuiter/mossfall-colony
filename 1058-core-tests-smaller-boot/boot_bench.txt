@@ -1,0 +1,117 @@
+## run 0 rc=0 wall=26.0s errors=0 start=09:32:46
+BOOT 0 6.8521 [all] buildings=3 deposits=2477 children=39
+BOOT 1 1.3321 [all] buildings=3 deposits=2477 children=39
+BOOT 2 0.1239 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 3 0.8208 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 4 0.1877 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 5 1.5480 [all] buildings=3 deposits=2477 children=39
+BOOT 6 0.1530 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 7 1.0254 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 8 0.1908 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 9 1.3808 [all] buildings=3 deposits=2477 children=39
+BOOT 10 0.1221 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 11 0.8367 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 12 0.1529 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 13 1.3085 [all] buildings=3 deposits=2477 children=39
+BOOT 14 0.1206 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 15 0.8200 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 16 0.1536 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 17 1.3041 [all] buildings=3 deposits=2477 children=39
+BOOT 18 0.1209 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 19 0.8283 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 20 0.1525 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+## run 1 rc=0 wall=25.2s errors=0 start=09:33:12
+BOOT 0 6.8773 [all] buildings=3 deposits=2477 children=39
+BOOT 1 1.2920 [all] buildings=3 deposits=2477 children=39
+BOOT 2 0.1230 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 3 0.8221 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 4 0.1530 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 5 1.3248 [all] buildings=3 deposits=2477 children=39
+BOOT 6 0.1215 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 7 0.8191 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 8 0.1517 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 9 1.3125 [all] buildings=3 deposits=2477 children=39
+BOOT 10 0.1215 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 11 0.8700 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 12 0.1506 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 13 1.2745 [all] buildings=3 deposits=2477 children=39
+BOOT 14 0.1221 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 15 0.8211 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 16 0.1515 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 17 1.3051 [all] buildings=3 deposits=2477 children=39
+BOOT 18 0.1262 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 19 0.8165 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 20 0.1521 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+## run 2 rc=0 wall=25.2s errors=0 start=09:33:37
+BOOT 0 7.0005 [all] buildings=3 deposits=2477 children=39
+BOOT 1 1.2630 [all] buildings=3 deposits=2477 children=39
+BOOT 2 0.1230 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 3 0.8276 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 4 0.1550 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 5 1.2765 [all] buildings=3 deposits=2477 children=39
+BOOT 6 0.1210 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 7 0.8346 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 8 0.1529 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 9 1.3572 [all] buildings=3 deposits=2477 children=39
+BOOT 10 0.1227 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 11 0.8181 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 12 0.1522 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 13 1.3198 [all] buildings=3 deposits=2477 children=39
+BOOT 14 0.1216 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 15 0.8291 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 16 0.1536 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 17 1.2953 [all] buildings=3 deposits=2477 children=39
+BOOT 18 0.1224 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 19 0.8171 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 20 0.1626 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+## run 3 rc=0 wall=25.3s errors=0 start=09:34:02
+BOOT 0 6.9786 [all] buildings=3 deposits=2477 children=39
+BOOT 1 1.2640 [all] buildings=3 deposits=2477 children=39
+BOOT 2 0.1229 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 3 0.8307 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 4 0.1541 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 5 1.3173 [all] buildings=3 deposits=2477 children=39
+BOOT 6 0.1224 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 7 0.8228 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 8 0.1551 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 9 1.3488 [all] buildings=3 deposits=2477 children=39
+BOOT 10 0.1215 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 11 0.8431 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 12 0.1540 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 13 1.3454 [all] buildings=3 deposits=2477 children=39
+BOOT 14 0.1207 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 15 0.8173 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 16 0.1543 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 17 1.3154 [all] buildings=3 deposits=2477 children=39
+BOOT 18 0.1213 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 19 0.8351 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 20 0.1527 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+## run 4 rc=0 wall=25.5s errors=0 start=09:34:28
+BOOT 0 7.0948 [all] buildings=3 deposits=2477 children=39
+BOOT 1 1.3087 [all] buildings=3 deposits=2477 children=39
+BOOT 2 0.1221 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 3 0.8275 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 4 0.1528 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 5 1.3186 [all] buildings=3 deposits=2477 children=39
+BOOT 6 0.1220 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 7 0.8108 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 8 0.1529 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 9 1.2806 [all] buildings=3 deposits=2477 children=39
+BOOT 10 0.1329 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 11 0.8197 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 12 0.1534 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 13 1.3421 [all] buildings=3 deposits=2477 children=39
+BOOT 14 0.1204 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 15 0.8310 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 16 0.1516 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+BOOT 17 1.3321 [all] buildings=3 deposits=2477 children=39
+BOOT 18 0.1205 [world, players, goals] buildings=3 deposits=2477 children=6
+BOOT 19 0.8181 [world, views, players, goals] buildings=3 deposits=2477 children=7
+BOOT 20 0.1548 [world, players, goals, camera, lamps] buildings=3 deposits=2477 children=9
+## steps rc=0 wall=16.8s errors=0 start=09:34:53
+BOOT 0 6.8593 [all] buildings=3 deposits=2477 children=39
+BOOT 1 1.3116 [all] buildings=3 deposits=2477 children=39
+BOOT 2 1.3109 [all] buildings=3 deposits=2477 children=39
+BOOT 3 1.3128 [all] buildings=3 deposits=2477 children=39
+BOOT 4 1.3199 [all] buildings=3 deposits=2477 children=39
+BOOT 5 1.3116 [all] buildings=3 deposits=2477 children=39
