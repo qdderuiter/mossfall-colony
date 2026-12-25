@@ -2,9 +2,10 @@
 
     python tools/affected_areas.py <file> [<file> ...]   or one path per line on stdin
     python tools/affected_areas.py --changed             everything this checkout changed since origin/main
+    python tools/affected_areas.py --sweeps [...]        the same files: does a full run need the seed sweeps?
 
 Prints "area1,area2" for the runner's area= argument, "all" when the whole suite has to run, or "none" when no changed
-file can reach the game.
+file can reach the game. With --sweeps it prints "yes" or "no".
 """
 
 import fnmatch
@@ -324,6 +325,172 @@ SHARED_SCRIPTS = (
     "scripts/world/world_gen.gd",
     "scripts/world/world_reuse.gd",
 )
+# The scripts that add the seed sweeps (tests/sweeps/) to a full run: every script that Godot has loaded once the sweeps have run on
+# their own. It is most of the game, because the generator names World and the autoloads name the rest. The sweep_scripts
+# area prints the scripts that are missing here. An entry too many only costs time, so when in doubt, add the file.
+SWEEP_SCRIPTS = (
+    "scripts/audio/footsteps.gd",
+    "scripts/audio/menu_music.gd",
+    "scripts/audio/music.gd",
+    "scripts/audio/scanner_ping.gd",
+    "scripts/audio/sfx.gd",
+    "scripts/buildings/beacon.gd",
+    "scripts/buildings/building.gd",
+    "scripts/buildings/cable.gd",
+    "scripts/buildings/crate.gd",
+    "scripts/buildings/decor.gd",
+    "scripts/buildings/depot.gd",
+    "scripts/buildings/drill.gd",
+    "scripts/buildings/drone.gd",
+    "scripts/buildings/drone_hub.gd",
+    "scripts/buildings/garden_plot.gd",
+    "scripts/buildings/geothermal_tap.gd",
+    "scripts/buildings/habitat.gd",
+    "scripts/buildings/hot_spring.gd",
+    "scripts/buildings/machine.gd",
+    "scripts/buildings/mailbox.gd",
+    "scripts/buildings/road.gd",
+    "scripts/buildings/rover.gd",
+    "scripts/buildings/rover_model.gd",
+    "scripts/buildings/sign_post.gd",
+    "scripts/buildings/smelter.gd",
+    "scripts/buildings/trade_pad.gd",
+    "scripts/buildings/truck.gd",
+    "scripts/core/alerts.gd",
+    "scripts/core/blueprint.gd",
+    "scripts/core/boot_clock.gd",
+    "scripts/core/buildings.gd",
+    "scripts/core/characters.gd",
+    "scripts/core/colony_identity.gd",
+    "scripts/core/control_hints.gd",
+    "scripts/core/crops.gd",
+    "scripts/core/daily_tasks.gd",
+    "scripts/core/festivals.gd",
+    "scripts/core/game_clock.gd",
+    "scripts/core/game_rules.gd",
+    "scripts/core/game_session.gd",
+    "scripts/core/game_settings.gd",
+    "scripts/core/game_version.gd",
+    "scripts/core/gear.gd",
+    "scripts/core/goal_tracker.gd",
+    "scripts/core/goals.gd",
+    "scripts/core/hardware_tier.gd",
+    "scripts/core/input_setup.gd",
+    "scripts/core/inventory.gd",
+    "scripts/core/items.gd",
+    "scripts/core/letters.gd",
+    "scripts/core/medals.gd",
+    "scripts/core/milestones.gd",
+    "scripts/core/model_loader.gd",
+    "scripts/core/night_sleep.gd",
+    "scripts/core/recipes.gd",
+    "scripts/core/save_system.gd",
+    "scripts/core/seasons.gd",
+    "scripts/core/sky_events.gd",
+    "scripts/core/stats.gd",
+    "scripts/core/stories.gd",
+    "scripts/core/tips.gd",
+    "scripts/core/trade.gd",
+    "scripts/core/tutorial.gd",
+    "scripts/core/weather.gd",
+    "scripts/core/window_icon.gd",
+    "scripts/net/building_stream.gd",
+    "scripts/net/lan_beacon.gd",
+    "scripts/net/mover_stream.gd",
+    "scripts/net/net_session.gd",
+    "scripts/net/net_transport.gd",
+    "scripts/net/prediction.gd",
+    "scripts/net/presence.gd",
+    "scripts/net/requests.gd",
+    "scripts/net/section_stream.gd",
+    "scripts/net/snapshot_shape.gd",
+    "scripts/net/world_events.gd",
+    "scripts/npc/barks.gd",
+    "scripts/npc/buddy_bot.gd",
+    "scripts/npc/colony.gd",
+    "scripts/npc/jobs.gd",
+    "scripts/npc/mood.gd",
+    "scripts/npc/settler.gd",
+    "scripts/npc/settler_traits.gd",
+    "scripts/npc/wishes.gd",
+    "scripts/player/beacon_travel.gd",
+    "scripts/player/camera_rig.gd",
+    "scripts/player/click_walk.gd",
+    "scripts/player/coop.gd",
+    "scripts/player/fishing.gd",
+    "scripts/player/player.gd",
+    "scripts/player/player_input.gd",
+    "scripts/player/rover_drive.gd",
+    "scripts/player/scanner.gd",
+    "scripts/ui/alert_strip.gd",
+    "scripts/ui/build_menu.gd",
+    "scripts/ui/colony_log.gd",
+    "scripts/ui/coop_overlay.gd",
+    "scripts/ui/dawn_card.gd",
+    "scripts/ui/deposit_list.gd",
+    "scripts/ui/dev/dev_chat.gd",
+    "scripts/ui/dev/dev_chat_bridge.gd",
+    "scripts/ui/dev/dev_chat_context.gd",
+    "scripts/ui/fps_counter.gd",
+    "scripts/ui/goal_overlay.gd",
+    "scripts/ui/inventory_bar.gd",
+    "scripts/ui/menu/badge_icon.gd",
+    "scripts/ui/menu/colony_art.gd",
+    "scripts/ui/menu/colony_flag_view.gd",
+    "scripts/ui/menu/controls_tab.gd",
+    "scripts/ui/menu/game_logo.gd",
+    "scripts/ui/menu/glass_panel.gd",
+    "scripts/ui/menu/loading_planet.gd",
+    "scripts/ui/menu/menu_theme.gd",
+    "scripts/ui/menu/neon_button.gd",
+    "scripts/ui/menu/save_slot_list.gd",
+    "scripts/ui/menu/settings_panel.gd",
+    "scripts/ui/menu/slot_card.gd",
+    "scripts/ui/menu/transition.gd",
+    "scripts/ui/minimap.gd",
+    "scripts/ui/model_icons.gd",
+    "scripts/ui/pause_menu.gd",
+    "scripts/ui/photo_mode.gd",
+    "scripts/ui/settler_card.gd",
+    "scripts/ui/status_lamps.gd",
+    "scripts/ui/tip_views.gd",
+    "scripts/ui/top_bar.gd",
+    "scripts/ui/tutorial_card.gd",
+    "scripts/ui/tutorial_panel.gd",
+    "scripts/ui/ui_space.gd",
+    "scripts/ui/vent_journal.gd",
+    "scripts/world/big_water.gd",
+    "scripts/world/building_view.gd",
+    "scripts/world/cable_route.gd",
+    "scripts/world/colony_banner.gd",
+    "scripts/world/colony_yard.gd",
+    "scripts/world/drone_range_view.gd",
+    "scripts/world/fauna.gd",
+    "scripts/world/finds.gd",
+    "scripts/world/forage.gd",
+    "scripts/world/forestry.gd",
+    "scripts/world/frame_budget.gd",
+    "scripts/world/ground_noise.gd",
+    "scripts/world/haul_routes.gd",
+    "scripts/world/lod_rule.gd",
+    "scripts/world/logistics.gd",
+    "scripts/world/machine_sparkle.gd",
+    "scripts/world/meadow_detail.gd",
+    "scripts/world/meadow_scatter.gd",
+    "scripts/world/pickup.gd",
+    "scripts/world/place_pulse.gd",
+    "scripts/world/poi.gd",
+    "scripts/world/power_grid.gd",
+    "scripts/world/sky_drops.gd",
+    "scripts/world/space.gd",
+    "scripts/world/steam.gd",
+    "scripts/world/terrain_view.gd",
+    "scripts/world/vents.gd",
+    "scripts/world/world.gd",
+    "scripts/world/world_gen.gd",
+    "scripts/world/world_light.gd",
+    "scripts/world/world_reuse.gd",
+)
 # Areas that read every script below a folder. They join the areas of a file that has an entry above.
 AREAS_BY_FOLDER = {
     "scripts/": "game_version",  # the asset paths named in code
@@ -341,6 +508,8 @@ OUTSIDE_THE_GAME = re.compile(
     r"|tools/mossfall-tools/.+"
     r"|[^/]+\.cmd"
     r"|.+\.md")
+# What the game looks and sounds like. The generator reads none of it.
+ASSET = re.compile(r"assets/.+\.(?:glb|ico|import|jpg|ogg|png|svg|wav)|tools/blender/.+|.+\.gdshader")
 TEST_FILE = re.compile(r"tests/(?:core|features|art|sweeps)/test_(\w+)\.gd$")
 EXTENDS = re.compile(r'^extends "res://(tests/[\w/]+\.gd)"', re.MULTILINE)
 
@@ -387,10 +556,14 @@ def _areas_of(path, root, known):
     return {name for areas in found for name in areas}
 
 
+def _paths(files):
+    return [file.strip().removesuffix(".uid") for file in files if file.strip()]
+
+
 def pick(files, root=ROOT):
     """The runner's area= value for these changed files, "all" or "none"."""
     known = runner_areas(root)
-    paths = [file.strip().removesuffix(".uid") for file in files if file.strip()]
+    paths = _paths(files)
     if not paths:
         return EVERYTHING  # no list of files is no proof that nothing changed
     picked = set()
@@ -406,6 +579,20 @@ def pick(files, root=ROOT):
     return ",".join(sorted(picked))
 
 
+def _cannot_reach_sweeps(path):
+    if path.startswith("scripts/"):
+        return path not in SWEEP_SCRIPTS
+    if TEST_FILE.match(path):
+        return not path.startswith("tests/sweeps/")
+    return path in AREAS_BY_PATH or any(kind.fullmatch(path) for kind in (OUTSIDE_THE_GAME, ASSET))
+
+
+def runs_sweeps(files):
+    """Whether a full run for these changed files includes the sweeps tier. A file of an unknown kind needs it."""
+    paths = _paths(files)
+    return not paths or not all(map(_cannot_reach_sweeps, paths))
+
+
 def changed_files(root=ROOT):
     """Committed, staged, unstaged and new files of this checkout since it left origin/main."""
     def git(*args):
@@ -416,11 +603,17 @@ def changed_files(root=ROOT):
 
 
 def main(argv):
+    sweeps = argv[:1] == ["--sweeps"]
+    if sweeps:
+        argv = argv[1:]
     if argv == ["--changed"]:
         files = changed_files()
     else:
         files = argv or sys.stdin.read().splitlines()
-    print(pick(files))
+    if sweeps:
+        print("yes" if runs_sweeps(files) else "no")
+    else:
+        print(pick(files))
 
 
 if __name__ == "__main__":
