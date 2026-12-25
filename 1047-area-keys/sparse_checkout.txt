@@ -1,0 +1,2 @@
+sparse clone (tools, tests) and full checkout give the same keys: yes
+keys that differ after a commit replaces world.gd in the sparse clone: 121 of 121

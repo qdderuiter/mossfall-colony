@@ -1,5 +1,5 @@
-1796 tracked files, 121 areas
-    193 files: none
+1798 tracked files, 121 areas
+    195 files: none
    1023 files: all
     396 files: picked areas
     184 files: picked areas and the sweeps

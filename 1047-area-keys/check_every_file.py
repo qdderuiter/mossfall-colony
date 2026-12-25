@@ -11,7 +11,7 @@ spec = importlib.util.spec_from_file_location("base_picker", BASE); base = impor
 
 def check(path):
     def keys(blob):
-        area_keys._blobs = lambda root: {path: blob}
+        area_keys._blobs = lambda root, tests: {path: blob}
         return area_keys.area_keys("4.8", REPO)
     a, b = keys("1"), keys("2")
     changed = {n for n in a if a[n] != b[n]}
