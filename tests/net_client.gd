@@ -266,7 +266,7 @@ class Panels:
 			"ghost_error": me.ghost_error(), "recipes": me.panel_building.cell if me.panel_building != null else Player.NO_CELL,
 			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
 			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open(),
-			"trade": me.trade_open, "mail": _mail(main)}
+			"trade": me.trade_open, "mail": _mail(main), "board": me.board_open and main.hud.colony_log.visible}
 
 	## What floats above the mailbox on this side, {} when nothing does.
 	static func _mail(main: Node) -> Dictionary:
