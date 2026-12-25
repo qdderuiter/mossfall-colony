@@ -9,6 +9,7 @@ Buildings and the colonist keep plain Principled materials.
 
 Use --asset pods for the intro and the matching gameplay crash pod.
 Use --asset lods after exporting the near models.
+Use --asset garden for the garden plot and its crops (assets/models/crops/).
 Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
 import bpy
@@ -301,7 +302,8 @@ def _export_plain(objs, path):
 
 
 BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone",
-	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked", "power_junction", "power_run",
+	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_pole", "power_unlinked", "power_junction", "power_run",
+	"geothermal_tap", "hot_spring",
 	"bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
@@ -317,6 +319,12 @@ def _vehicle(name):
 
 for _v_name in VEHICLES:
 	ASSETS[_v_name] = lambda n=_v_name: _vehicle(n)
+
+import garden_models
+
+ASSETS["garden_plot"] = lambda: _export_plain(garden_models.build("garden_plot"), _out("buildings", "garden_plot"))
+for _crop_name in garden_models.CROP_MODELS:
+	ASSETS[_crop_name] = lambda n=_crop_name: _export_plain(garden_models.build(n), _out("crops", n))
 
 PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
 for _state in PODS:
@@ -338,11 +346,18 @@ ASSETS["edge_stone"] = lambda: _export([minerals.build("rock")], _out("meadow", 
 for _k in foliage.MEADOW:
 	ASSETS[_k] = (lambda k=_k: _export([foliage.meadow_model(k)], _out("meadow", k)))
 
+from shore_plants import SHORE
+
+for _k in SHORE:
+	ASSETS[_k] = (lambda k=_k: _export([SHORE[k]()], _out("meadow", k)))
+
 import model_lods
 import fishing_models
 import hand_scanner
+import vent_model
 
 ASSETS["hand_scanner"] = lambda: hand_scanner.export(_out("items", "hand_scanner"))
+ASSETS["geothermal_vent"] = lambda: vent_model.export(_out("deposits", "geothermal_vent"), _export_plain)
 
 for _item in fishing_models.ITEMS:
 	ASSETS[_item] = lambda n=_item: fishing_models.export(n, _out("items", n))
@@ -356,12 +371,14 @@ GROUPS = {
 	"pods": PODS,
 	"fishing": fishing_models.ITEMS,
 	"lods": [k for k in ASSETS if k.endswith("_lod")],
-	"meadow": list(foliage.MEADOW) + STONES + ["edge_stone"],
+	"meadow": list(foliage.MEADOW) + STONES + ["edge_stone"] + list(SHORE),
+	"shore": list(SHORE),
 	"trees": [k for k in ASSETS if k.startswith("tree_")],
 	"minerals": MINERALS,
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],
 	"buildings": BUILDINGS,
 	"vehicles": list(VEHICLES),
+	"garden": ["garden_plot"] + list(garden_models.CROP_MODELS),
 	"all": list(ASSETS),
 }
 

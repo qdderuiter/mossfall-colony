@@ -27,10 +27,14 @@ static func plan(world: World, start: Building, to: Vector2i) -> CableRoute:
 	if goal == start:
 		route.error = SAME_ENDS
 		return route
+	# Side by side and already joined: a cable against one of them, or a pole beside it.
+	if goal != null and PowerGrid.cell_distance(start, goal) == 1 and PowerGrid.connects(start, goal):
+		route.error = CONNECTED
+		return route
 	var ends: Array[Vector2i] = [to]
 	if goal != null:
 		ends = goal.cells()
-	var path := _shortest(world, start.cells(), ends)
+	var path := _shortest(world, start.cells(), ends, goal != null)
 	for c in path:
 		if world.building_at(c) == null:  # cable that already lies there is reused
 			route.cells.append(c)
@@ -45,8 +49,9 @@ static func plan(world: World, start: Building, to: Vector2i) -> CableRoute:
 
 
 ## Breadth-first search over free cells and cable, at most MAX_CELLS between the two ends. The path runs from a cell
-## of `from` to one of `ends`, both included; empty when there is none.
-static func _shortest(world: World, from: Array[Vector2i], ends: Array[Vector2i]) -> Array[Vector2i]:
+## of `from` to one of `ends`, both included; empty when there is none. With `between_structures` it never steps straight
+## from the start onto the end: two structures that touch still need cable between them, laid round the outside.
+static func _shortest(world: World, from: Array[Vector2i], ends: Array[Vector2i], between_structures: bool) -> Array[Vector2i]:
 	var came := {}  # cell -> the cell before it
 	var walked := {}  # cell -> steps from the start
 	var queue: Array[Vector2i] = from.duplicate()
@@ -70,6 +75,9 @@ static func _shortest(world: World, from: Array[Vector2i], ends: Array[Vector2i]
 			continue
 		for step in STEPS:
 			var c := at + step
+			if between_structures and came[at] == at and c in ends and not world.building_at(at) is Cable \
+					and not world.building_at(c) is Cable:
+				continue
 			if not came.has(c) and (c in ends or _passable(world, c)):
 				came[c] = at
 				walked[c] = int(walked[at]) + 1

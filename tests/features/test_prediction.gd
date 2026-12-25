@@ -12,6 +12,7 @@ const TRIP_CELLS := 14.0  # between the two beacons
 const ROOTED_FRAMES := 15  # until the client has heard that it is travelling
 const PRESS_FRAMES := 10
 const NEAR_PX := 0.01
+const WALL_AT := Vector2(-10000, -10000)  # off the map
 
 
 ## Holds every mover message back for ADDED_MS. To the client that is the same as a slow way there and back.
@@ -56,6 +57,7 @@ func _test_prediction() -> void:
 		var field := _open_block(world, FIELD, 3)
 		await _test_moves_at_once(main, field, stream)
 		await _test_obstacles(main, field)
+		await _test_blocked_correction()
 		await _test_corrections(main)
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real stream
@@ -100,6 +102,35 @@ func _test_obstacles(main: Node, field: Vector2i) -> void:
 			% [what, theirs.distance_to(here), world.center_of(cell).x - here.x, maxf(farthest - here.x, 0.0)])
 	check(is_blocked and worst <= SAME_SPOT_PX,
 		"after walking into a building, a deposit and water the client's colonist rests within 1 px of the host's (%s)" % ", ".join(told))
+
+
+## #1023: a correction does not push a walking colonist into what stops it.
+func _test_blocked_correction() -> void:
+	var wall := StaticBody2D.new()
+	var shape := CollisionShape2D.new()
+	var box := RectangleShape2D.new()
+	box.size = Vector2.ONE * World.TILE
+	shape.shape = box
+	wall.add_child(shape)
+	wall.position = WALL_AT
+	add_child(wall)
+	var walker := Player.new()
+	add_child(walker)
+	walker.set_physics_process(false)
+	var touching := WALL_AT.x - World.TILE / 2.0 - walker.body_shape.radius
+	walker.global_position = Vector2(touching - 1.0, WALL_AT.y)
+	walker.velocity = Vector2.RIGHT
+	await get_tree().physics_frame  # until then the physics server does not know the wall
+	await get_tree().physics_frame
+	var prediction := Prediction.new()
+	prediction.note(walker, true)
+	prediction.correct(Engine.get_physics_frames(), walker.global_position + Vector2(EASED_PX, 0.0))
+	prediction.settle(Prediction.EASE_SECONDS)
+	var past := walker.global_position.x - touching
+	check(past <= SAME_SPOT_PX and past > -SAME_SPOT_PX,
+		"a correction stops a walking colonist at a wall (%.2f px past touching it)" % past)
+	walker.free()
+	wall.free()
 
 
 func _test_corrections(main: Node) -> void:

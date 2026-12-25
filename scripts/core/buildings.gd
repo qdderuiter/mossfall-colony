@@ -2,11 +2,10 @@ extends Node
 ## Building definitions. Autoloaded as `Buildings`.
 ## Optional fields (read them through the helpers below, never index a missing key):
 ## category (menu group, "" = not in the menu), reveal (item id: the menu lists it once the colony has seen that item), size (Vector2i footprint in cells before rotation),
-## place ("land", "deposit", "water_edge" or "zone_vein"), machine (recipe group), unlock ({"item": id} or {"items": [ids]}),
-## rotatable (bool), drag (bool: holding place and moving lays a row; see is_draggable), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
+## place ("land", "deposit", "water_edge", "zone_vein", "vent" or "near_vent"), machine (recipe group), unlock ({"item": id} or {"items": [ids]}),
+## drag (bool: holding place and moving lays a row; see is_draggable), zone_bonus ({"zone": id, "mult": float}), power (draw while running),
 ## power_make (power added to the grid), unique (only one may stand), max (how many may stand),
-## power_link (cells to another pole or the pod, 0 = not a hub) and power_reach (cells to any other building),
-## needs_link (bool: a producer that may only be placed where it joins a power network),
+## power_link (cells to another pole, 0 = not a hub) and power_reach (cells to any other building),
 ## info (build menu description), harmless_info (replaces info when storms slow nothing, see info_of),
 ## fixed (bool: part of the crash site, cannot be removed), upgrade ({"to": id, "cost": {...}}: the building grows into `to` in place), beds and furniture_slots (homes),
 ## upgrade_from (id: a menu card that is not placed on free ground but turns a standing `upgrade_from` into this one),
@@ -22,7 +21,7 @@ const CATEGORY_NAMES := {"gather": "Gather", "make": "Make", "power": "Power", "
 const MENU_ORDER: Array[String] = [
 	"drill", "shore_pump", "vein_extractor", "rover",
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
-	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot",
+	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot", "geothermal_tap", "hot_spring",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
 	"bonfire", "beacon", "sign_post", "signal_spire", "trade_pad",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
@@ -30,9 +29,8 @@ const MENU_ORDER: Array[String] = [
 const DEFAULT_PLACE := "land"
 const SIGNAL_SENT := "signal_sent"  # an unlock the Signal spire notes like a seen item
 const CABLE := "cable"  # laid as a route between two structures (see CableRoute), one per cell
-const POLE_LINK := 6  # cells between two poles (or a pole and the pod) that still join
+const POLE_LINK := 6  # cells between two poles that still join
 const POLE_REACH := 3  # cells from a pole to a building it powers
-const POD_REACH := 6  # the crash pod is a free hub
 const DECOR_RADIUS := 4  # cells from a home within which decor adds comfort
 const DRONE_HUB_MK2_COST := {"iron_plate": 12, "circuit": 3}  # what a standing hub still costs to become a Mk2
 const DRAG_MAX_COST := 10  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
@@ -49,7 +47,7 @@ const DEFS := {
 		"script": "res://scripts/buildings/crate.gd",
 		"model": "res://assets/models/buildings/crate.glb",
 		"color": Color(0.70, 0.55, 0.38),
-		"info": "Stores items. Use to drop everything in; use with empty hands to take it all out.",
+		"info": "Stores items.",
 	},
 	"smelter": {
 		"category": "make",
@@ -60,7 +58,7 @@ const DEFS := {
 		"power": 3,
 		"machine": "smelter",
 		"color": Color(0.45, 0.42, 0.48),
-		"info": "Heats ore into plates, wire, glass, bars. Example: 1 iron ore makes 1 iron plate. F loads. Use collects, or with nothing to collect, pick a recipe.",
+		"info": "Smelts ore.",
 	},
 	"refinery": {
 		"category": "make",
@@ -73,7 +71,7 @@ const DEFS := {
 		"size": Vector2i(2, 2),
 		"unlock": {"item": "glass"},
 		"color": Color(0.62, 0.70, 0.40),
-		"info": "Wet chemistry: acid, biofuel, lithium, isotope pellets. F loads inputs. Use collects goods, or with none, pick a recipe.",
+		"info": "Makes chemicals.",
 	},
 	"fabricator": {
 		"category": "make",
@@ -86,7 +84,7 @@ const DEFS := {
 		"size": Vector2i(2, 2),
 		"unlock": {"item": "copper_wire"},
 		"color": Color(0.45, 0.60, 0.75),
-		"info": "Parts: frames, circuits, hull panels, power cells, lenses. F loads inputs. Use collects goods, or with none, pick a recipe.",
+		"info": "Makes parts.",
 	},
 	"vein_extractor": {
 		"category": "gather",
@@ -99,7 +97,7 @@ const DEFS := {
 		"size": Vector2i(2, 2),
 		"unlock": {"item": "aluminium"},
 		"color": Color(0.80, 0.62, 0.30),
-		"info": "Place inside a vein zone (press Z). Mines that vein's ore forever into its own storage. Use to collect.",
+		"info": "Mines a vein. Place in a vein zone.",
 	},
 	"grow_dome": {
 		"category": "make",
@@ -113,7 +111,7 @@ const DEFS := {
 		"unlock": {"item": "glass"},
 		"zone_bonus": {"zone": "fertile", "mult": 1.5},
 		"color": Color(0.45, 0.75, 0.50),
-		"info": "Turns water into biomass for food and fuel. Grows 50% faster in fertile ground.",
+		"info": "Turns water into biomass.",
 	},
 	"garden_plot": {
 		"category": "make",
@@ -122,10 +120,11 @@ const DEFS := {
 		"cost": {"regolith": 8, "iron_plate": 2},
 		"size": Vector2i(2, 2),
 		"script": "res://scripts/buildings/garden_plot.gd",
+		"model": "res://assets/models/buildings/garden_plot.glb",
 		"zone_bonus": {"zone": "fertile", "mult": Crops.FERTILE_MULT},
 		"color": Color(0.55, 0.38, 0.24),
-		"info": "Plant a seed (wild plants give them) and harvest when ripe. Dust storms pause it.",
-		"harmless_info": "Plant a seed (wild plants give them) and harvest when ripe.",
+		"info": "Grows seeds. Dust storms pause it.",
+		"harmless_info": "Grows seeds.",
 	},
 	"drill": {
 		"category": "gather",
@@ -140,7 +139,7 @@ const DEFS := {
 		"model": "res://assets/models/buildings/drill.glb",
 		"power": 3,
 		"color": Color(0.85, 0.70, 0.30),
-		"info": "Place on a deposit. Mines it forever into its own storage. Use to collect. Q upgrades to Mk2, then Mk3.",
+		"info": "Mines a deposit.",
 	},
 	# Drill tiers: not in the build menu, reached only through `upgrade`.
 	# TODO(#186): swap the tinted drill stopgap for Mk2 and Mk3 models.
@@ -156,7 +155,7 @@ const DEFS := {
 		"tint": Color(0.55, 0.80, 1.0),
 		"power": 4,
 		"color": Color(0.50, 0.68, 0.85),
-		"info": "Mines 50% faster than a Drill. Use to collect. Q upgrades to Mk3.",
+		"info": "Mines 50% faster than a Drill.",
 	},
 	"drill_mk3": {
 		"name": "Drill Mk3",
@@ -169,7 +168,7 @@ const DEFS := {
 		"tint": Color(1.0, 0.55, 0.45),
 		"power": 6,
 		"color": Color(0.85, 0.45, 0.35),
-		"info": "Mines twice as fast as a Drill and draws twice the power. Use to collect.",
+		"info": "Mines twice as fast as a Drill.",
 	},
 	"silo": {
 		"category": "base",
@@ -180,7 +179,7 @@ const DEFS := {
 		"script": "res://scripts/buildings/silo.gd",
 		"model": "res://assets/models/buildings/silo.glb",
 		"color": Color(0.62, 0.70, 0.62),
-		"info": "Bulk storage for 24 stacks. Use to drop everything in; use with empty hands to take it all out. Drones deliver here before crates.",
+		"info": "Holds 24 stacks.",
 	},
 	"shore_pump": {
 		"category": "gather",
@@ -193,7 +192,7 @@ const DEFS := {
 		"power": 2,
 		"zone_bonus": {"zone": "spring", "mult": 1.5},
 		"color": Color(0.30, 0.62, 0.70),
-		"info": "Place on land next to water. Pumps 1 water every 2 seconds into its own tank, 50% faster in a spring. Use to collect.",
+		"info": "Pumps water. Place next to water.",
 	},
 	"drone_hub": {
 		"category": "base",
@@ -205,7 +204,7 @@ const DEFS := {
 		"power": 2,
 		"upgrade": {"to": "drone_hub_mk2", "cost": DRONE_HUB_MK2_COST},
 		"color": Color(0.55, 0.70, 0.78),
-		"info": "3 drones carry items between drills, machines and crates within 10 tiles: producers to machines that need them, the rest to storage.",
+		"info": "3 drones carry items within 10 tiles.",
 	},
 	"drone_hub_mk2": {
 		"category": "base",
@@ -222,7 +221,7 @@ const DEFS := {
 		"carry": 15,
 		"auto_restock": true,
 		"color": Color(0.40, 0.62, 0.90),
-		"info": "Upgrades a placed hub: 5 drones carry 15 each and keep machines within 10 tiles stocked from storage. Draws 4 power.",
+		"info": "5 drones keep machines stocked.",
 	},
 	"solar": {
 		"category": "power",
@@ -230,13 +229,12 @@ const DEFS := {
 		"name": "Solar panel",
 		"cost": {"regolith": 4, "iron_plate": 6},
 		"drag": true,
-		"needs_link": true,
 		"script": "res://scripts/buildings/solar.gd",
 		"model": "res://assets/models/buildings/solar.glb",
 		"zone_bonus": {"zone": "sunny", "mult": 1.25},
 		"color": Color(0.25, 0.35, 0.60),
 		"power_make": 8,
-		"info": "Makes up to 8 power in daylight, nothing at night. 25% more on a sunny flat.",
+		"info": "Power in daylight.",
 	},
 	"wind_turbine": {
 		"category": "power",
@@ -244,11 +242,10 @@ const DEFS := {
 		"name": "Wind turbine",
 		"cost": {"iron_plate": 6, "copper_wire": 4},
 		"size": Vector2i(2, 2),
-		"needs_link": true,
 		"script": "res://scripts/buildings/wind_turbine.gd",
 		"color": Color(0.80, 0.84, 0.86),
 		"power_make": 3,
-		"info": "Makes 3 power day and night, 50% more on the highlands and up to double in a dust storm. Calm hours make half.",
+		"info": "Power day and night.",
 	},
 	"battery": {
 		"category": "power",
@@ -258,7 +255,7 @@ const DEFS := {
 		"script": "res://scripts/buildings/battery.gd",
 		"model": "res://assets/models/buildings/battery.glb",
 		"color": Color(0.85, 0.65, 0.25),
-		"info": "Stores 600 spare power for the night.",
+		"info": "Stores 600 power.",
 	},
 	"power_pole": {
 		"category": "power",
@@ -271,7 +268,7 @@ const DEFS := {
 		"power_link": POLE_LINK,
 		"power_reach": POLE_REACH,
 		"color": Color(0.55, 0.55, 0.58),
-		"info": "Joins buildings into a power network. Links to poles within 6 cells and powers buildings within 3. Machines with no link idle.",
+		"info": "Carries power to nearby buildings.",
 	},
 	"cable": {
 		"category": "power",
@@ -280,7 +277,7 @@ const DEFS := {
 		"script": "res://scripts/buildings/cable.gd",
 		"model": "res://assets/models/buildings/power_junction.glb",
 		"color": Color(0.28, 0.34, 0.42),
-		"info": "Drag from one structure to another, or click both, to join their power. 1 wood makes 4 cables, by hand.",
+		"info": "Links the power of two structures.",
 	},
 	"burner_gen": {
 		"category": "power",
@@ -292,7 +289,35 @@ const DEFS := {
 		"model": "res://assets/models/buildings/burner_gen.glb",
 		"power_make": 10,
 		"color": Color(0.75, 0.45, 0.25),
-		"info": "Burns coal, wood or biofuel for 10 power, day and night. F loads fuel. It burns whenever it has fuel.",
+		"info": "Burns fuel for power.",
+	},
+	"geothermal_tap": {
+		"category": "power",
+		"name": "Geothermal tap",
+		"cost": {"glass": 4, "iron_plate": 8, "frame": 2},
+		"place": "vent",
+		"size": Vector2i(2, 2),
+		"unlock": {"item": "frame"},
+		"script": "res://scripts/buildings/geothermal_tap.gd",
+		"model": "res://assets/models/buildings/geothermal_tap.glb",
+		"color": Color(0.93, 0.56, 0.30),
+		"power_make": 4,
+		"info": "Power from a vent.",
+	},
+	"hot_spring": {
+		"category": "power",  # beside the tap; the Base tab's two rows are full
+		"name": "Hot spring",
+		"cost": {"regolith": 16, "glass": 4},
+		"place": "near_vent",
+		"size": Vector2i(3, 3),
+		"unlock": {"item": "glass"},
+		"script": "res://scripts/buildings/hot_spring.gd",
+		"model": "res://assets/models/buildings/hot_spring.glb",
+		"comfort": 2,
+		"comfort_radius": DECOR_RADIUS,
+		"likes": ["water"],
+		"color": Color(0.36, 0.82, 0.86),
+		"info": "Warms settlers. Place near a vent.",
 	},
 	"habitat": {
 		"category": "base",
@@ -307,7 +332,7 @@ const DEFS := {
 		"power": 1,
 		"unlock": {"item": "frame"},
 		"color": Color(0.85, 0.82, 0.74),
-		"info": "2 beds, pantry for 10 biomass. Use to stock it. Q upgrades to a Cottage, then a Lodge.",
+		"info": "Home for 2.",
 	},
 	# Home tiers above the habitat: not in the build menu, reached only through `upgrade`.
 	# TODO(#292): swap the tinted habitat stopgap for the Cottage and Lodge models.
@@ -324,7 +349,7 @@ const DEFS := {
 		"model_scale": Vector3(1.0, 1.2, 1.0),
 		"power": 1,
 		"color": Color(0.88, 0.66, 0.48),
-		"info": "3 beds and a pantry for 10 biomass.",
+		"info": "Home for 3.",
 	},
 	"lodge": {
 		"name": "Lodge",
@@ -339,7 +364,7 @@ const DEFS := {
 		"model_scale": Vector3(1.5, 1.2, 1.0),  # x: the 2 cell model stretched over 3 cells
 		"power": 1,
 		"color": Color(0.55, 0.76, 0.70),
-		"info": "4 beds, a pantry for 10 biomass and one furniture slot.",
+		"info": "Home for 4, with furniture.",
 	},
 	"bonfire": {
 		"category": "base",
@@ -348,7 +373,7 @@ const DEFS := {
 		"cost": {"wood": 8, "regolith": 6},
 		"script": "res://scripts/buildings/bonfire.gd",
 		"color": Color(1.0, 0.62, 0.22),
-		"info": "Settlers gather round it for a festival every 10th day at 18:00. Needs 3 settlers. Use during a festival to send them back to work.",
+		"info": "Festival every 10th day.",
 	},
 	"lamp_post": {
 		"category": "base",
@@ -362,21 +387,20 @@ const DEFS := {
 		"comfort_radius": DECOR_RADIUS,
 		"likes": ["lamps"],
 		"color": Color(0.95, 0.82, 0.45),
-		"info": "Comfort for homes within 4 cells. Glows after dark.",
+		"info": "Comfort for nearby homes.",
 	},
 	"bench": {
 		"category": "base",
 		"reveal": "frame",
 		"name": "Bench",
 		"cost": {"wood": 4},
-		"rotatable": true,
 		"script": "res://scripts/buildings/decor.gd",
 		"model": "res://assets/models/buildings/bench.glb",
 		"comfort": 1,
 		"comfort_radius": DECOR_RADIUS,
 		"likes": ["benches"],
 		"color": Color(0.66, 0.48, 0.30),
-		"info": "Comfort for homes within 4 cells.",
+		"info": "Comfort for nearby homes.",
 	},
 	"planter": {
 		"category": "base",
@@ -390,7 +414,7 @@ const DEFS := {
 		"comfort_radius": DECOR_RADIUS,
 		"likes": ["plants", "flowers"],
 		"color": Color(0.45, 0.70, 0.40),
-		"info": "Comfort for homes within 4 cells.",
+		"info": "Comfort for nearby homes.",
 	},
 	# TODO(#179): swap the tinted shore pump stopgap for a fountain model.
 	"fountain": {
@@ -406,7 +430,7 @@ const DEFS := {
 		"comfort_radius": DECOR_RADIUS,
 		"likes": ["water"],
 		"color": Color(0.45, 0.75, 0.90),
-		"info": "More comfort than other decor, for homes within 4 cells.",
+		"info": "Extra comfort for nearby homes.",
 	},
 	"star_lantern": {
 		"category": "base",
@@ -418,7 +442,7 @@ const DEFS := {
 		"comfort_radius": DECOR_RADIUS,
 		"likes": ["lamps"],
 		"color": Color(1.0, 0.86, 0.36),
-		"info": "Wish reward. Comfort for homes within 4 cells.",
+		"info": "Comfort for nearby homes.",
 	},
 	"flower_arch": {
 		"category": "base",
@@ -430,7 +454,7 @@ const DEFS := {
 		"comfort_radius": DECOR_RADIUS,
 		"likes": ["flowers"],
 		"color": Color(0.93, 0.52, 0.66),
-		"info": "Wish reward. Comfort for homes within 4 cells.",
+		"info": "Comfort for nearby homes.",
 	},
 	"wind_chime": {
 		"category": "base",
@@ -442,7 +466,7 @@ const DEFS := {
 		"comfort_radius": DECOR_RADIUS,
 		"likes": ["benches"],
 		"color": Color(0.55, 0.82, 0.88),
-		"info": "Wish reward. Comfort for homes within 4 cells.",
+		"info": "Comfort for nearby homes.",
 	},
 	"beacon": {
 		"category": "base",
@@ -452,7 +476,7 @@ const DEFS := {
 		"max": 8,
 		"unlock": {"items": ["power_cell", "focus_lens"]},
 		"color": Color(0.45, 0.90, 0.95),
-		"info": "Travel between up to 8 beacons for power cells. Arrival needs a power link. Q picks where.",
+		"info": "Teleport between beacons.",
 	},
 	"sign_post": {
 		"category": "base",
@@ -461,7 +485,7 @@ const DEFS := {
 		"cost": {"wood": 2},
 		"script": "res://scripts/buildings/sign_post.gd",
 		"color": Color(0.86, 0.72, 0.50),
-		"info": "A post with your own words, shown with the name tags. Use to write.",
+		"info": "Your own words on a post.",
 	},
 	"signal_spire": {
 		"category": "base",
@@ -474,7 +498,7 @@ const DEFS := {
 		"unique": true,
 		"unlock": {"item": "circuit"},
 		"color": Color(0.85, 0.72, 0.40),
-		"info": "The goal. Deliver frames, circuits, hull panels, power cells, lenses and isotope pellets, then it charges for 2 days and sends the signal. Only one.",
+		"info": "The goal: send the signal home.",
 	},
 	"trade_pad": {
 		"category": "base",
@@ -486,7 +510,7 @@ const DEFS := {
 		"unique": true,
 		"unlock": {"item": SIGNAL_SENT},
 		"color": Color(0.55, 0.62, 0.70),
-		"info": "A trade ship lands every 2 days for half a day. Use to see its offers. Only one.",
+		"info": "Calls a trade ship.",
 	},
 	"rover": {
 		"category": "gather",
@@ -495,22 +519,21 @@ const DEFS := {
 		"script": "res://scripts/buildings/rover.gd",
 		"model": "res://assets/models/vehicles/rover.glb",
 		"size": Vector2i(2, 2),
-		"rotatable": true,
 		"unlock": {"item": "rover_kit"},
 		"color": Color(0.93, 0.52, 0.18),
-		"info": "Use to drive, three times as fast as walking. Load stores items in its trunk, Q takes them out.",
+		"info": "Drives three times faster than walking.",
 	},
 	# Not a Building: a set of cells (see Roads).
 	"road": {
-		"category": "power",
+		"category": "make",
 		"name": "Road",
 		"cost": {"regolith": 1},
 		"drag": true,
 		"color": Color(0.66, 0.62, 0.55),
-		"info": "Walk 30% faster. Settlers prefer it. Hold to lay a row.",
+		"info": "Walk 30% faster.",
 	},
 	"depot": {
-		"category": "power",  # beside the road it needs
+		"category": "make",
 		"reveal": "circuit",
 		"name": "Depot",
 		"cost": {"regolith": 20, "iron_plate": 10, "circuit": 1},
@@ -518,7 +541,7 @@ const DEFS := {
 		"script": "res://scripts/buildings/depot.gd",
 		"model": "res://assets/models/buildings/depot.glb",
 		"color": Color(0.93, 0.52, 0.20),
-		"info": "Join two with a road and a truck hauls between them. Filters, priorities and requests say what goes where.",
+		"info": "Trucks haul between two of these.",
 	},
 	# Not in the build menu: placed at the crash site when a run starts.
 	"bulletin_board": {
@@ -529,7 +552,7 @@ const DEFS := {
 		"script": "res://scripts/buildings/bulletin_board.gd",
 		"model": "res://assets/models/buildings/bulletin_board.glb",
 		"color": Color(0.55, 0.38, 0.24),
-		"info": "Posts 3 small tasks every morning. Use to read them and claim rewards.",
+		"info": "Daily tasks with rewards.",
 	},
 	# Not in the build menu: placed at the crash site when a run starts (model by Codex later).
 	"mailbox": {
@@ -539,7 +562,7 @@ const DEFS := {
 		"fixed": true,
 		"script": "res://scripts/buildings/mailbox.gd",
 		"color": Color(0.76, 0.34, 0.24),
-		"info": "Receives postcards and small gifts from orbit. A raised red flag means new mail.",
+		"info": "Mail from orbit.",
 	},
 	"crash_pod": {
 		"fixed": true,
@@ -547,10 +570,8 @@ const DEFS := {
 		"cost": {},
 		"script": "res://scripts/buildings/crash_pod.gd",
 		"model": "res://assets/models/buildings/crash_pod.glb",
-		"power_link": POD_REACH,
-		"power_reach": POD_REACH,
 		"color": Color(0.88, 0.88, 0.90),
-		"info": "Home. Stores items, makes 6 power and links buildings within 6 cells.",
+		"info": "Home, storage and power.",
 	},
 }
 
@@ -637,17 +658,12 @@ func is_draggable(id: String) -> bool:
 	return def(id).get("drag", false) and size_of(id, 0) == Vector2i.ONE and items <= DRAG_MAX_COST
 
 
-## Rotation with R is allowed for non-square footprints unless the def says otherwise.
+## Everything with a facing turns with R; cables and roads join their neighbours instead.
 func is_rotatable(id: String) -> bool:
-	var size: Vector2i = def(id).get("size", Vector2i.ONE)
-	return def(id).get("rotatable", size.x != size.y)
+	return id != CABLE and id != Roads.ID
 
 
 ## Cells within which a hub (pole, crash pod) joins another hub, 0 for a building that is not a hub.
-func needs_link(id: String) -> bool:
-	return def(id).get("needs_link", false)
-
-
 func power_link_of(id: String) -> int:
 	return def(id).get("power_link", 0)
 

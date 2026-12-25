@@ -8,7 +8,51 @@ const PICKS := 200  # enough random picks to meet a locked tip if one could be p
 
 func run() -> bool:
 	await _test_tips()
+	await _test_all_tips_button()
 	return true
+
+
+func _test_all_tips_button() -> void:
+	var main := await _fresh_run()
+	var pm: PauseMenu = main.pause_menu
+	pm.open()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var row := pm._tip_card.get_child(0) as HBoxContainer
+	var icon := row.get_child(0) as Control
+	var text := row.get_child(1) as Label
+	var button := row.get_child(2) as NeonButton
+	var needed := NeonButton.new(Tips.OPEN_BUTTON)
+	needed.fit_width()
+	check(button.text == Tips.OPEN_BUTTON and button.size.x <= needed.custom_minimum_size.x,
+		"ALL TIPS is no wider than its badge and label need (%s <= %s)" % [button.size.x, needed.custom_minimum_size.x])
+	needed.free()
+
+	var card := pm._tip_card.get_global_rect()
+	var box := pm._tip_card.get_theme_stylebox("panel")
+	var content_end := card.end.x - box.get_margin(SIDE_RIGHT)
+	check(absf(button.get_global_rect().end.x - content_end) <= 1.0,
+		"ALL TIPS ends at the right end of the tip box's content (%s, %s)" % [button.get_global_rect().end.x, content_end])
+
+	var freed := card.size.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT) - icon.size.x - button.size.x \
+		- 2.0 * TipViews.ROW_GAP
+	check(absf(text.size.x - freed) <= 1.0 and absf(card.position.x - pm.panel.get_global_rect().position.x) <= 1.0
+			and absf(card.end.x - pm._card.get_global_rect().end.x) <= 1.0,
+		"the tip text takes the freed width (%s of %s) and the box stays as wide as the two columns" % [text.size.x, freed])
+
+	button.mouse_entered.emit()
+	var hovered := button.has_focus()
+	await get_tree().create_timer(0.4).timeout  # past the focus fade, so the label has slid and the pill is full
+	var label_end := button.size.y * 0.5 + MenuTheme.BADGE_RADIUS + NeonButton.LABEL_GAP + NeonButton.LABEL_SLIDE \
+		+ MenuTheme.font(3, 0.3).get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, NeonButton.LABEL_SIZE).x
+	var covered := button._glow > 0.99 and label_end <= button.size.x  # the pill is drawn across the whole button
+	button.pressed.emit()
+	check(hovered and covered and pm._page == "tips",
+		"hover and focus draw the pill around the whole ALL TIPS label, and clicking opens the Tips page")
+	pm.close()
+	main.queue_free()
+	await get_tree().process_frame
+	GameClock.set_speed_index(0)
 
 
 func _test_tips() -> void:

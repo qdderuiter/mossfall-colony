@@ -55,7 +55,7 @@ func can_sleep(habitat: Habitat) -> bool:
 func try_sleep(player: Player, habitat: Habitat) -> String:
 	if not is_bedtime(GameClock.minutes_of_day()) or habitat.free_beds() <= 0:
 		return ""
-	if GameClock.following_host or coop.remotes.has(player.player_index):  # only the host's player sleeps online
+	if GameClock.following_host or (coop != null and coop.remotes.has(player.player_index)):  # only the host's player sleeps online
 		return "Only the host can sleep the night away"
 	if is_active():
 		return "Someone is already asleep, time is passing"
@@ -75,7 +75,7 @@ func try_sleep(player: Player, habitat: Habitat) -> String:
 	_arrivals.clear()
 	_events.clear()
 	GameClock.set_speed_override(SPEED, GameClock.SLEEP_OVERRIDE)
-	return InputSetup.with_keys("Sleeping until %02d:00 (move or {cancel} to get up)" % int(WAKE_HOUR), player)
+	return InputSetup.with_keys("Sleeping until %02d:00 (move or {cancel} to get up)" % int(WAKE_HOUR))
 
 
 ## Gets the sleeper up before dawn; `reason` is shown to them.

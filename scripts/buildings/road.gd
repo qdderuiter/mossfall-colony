@@ -6,6 +6,9 @@ extends RefCounted
 
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "roads", "setup": [World.Setup.BEFORE_MAP, 10],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 50, "default": [],
+	"shape": [SnapshotShape.CELL]}
 const ID := "road"
 const SPEED_MULT := 1.3  # walking speed on a road cell, for players and settlers
 ## Path weight of a cell without a road, against 1.0 on a road: equal to SPEED_MULT, so the cheapest path is the
@@ -43,6 +46,8 @@ func placement_error(cell: Vector2i) -> String:
 		return "Clear the deposit first"
 	if _world.poi.spots.has(cell):
 		return "Something old lies here"
+	if _world.vents.covers(cell):
+		return World.VENT_HINT
 	if _world.forestry.saplings.has(cell):
 		return "A sapling grows there"
 	if _world.sky_drops.blocks(cell):

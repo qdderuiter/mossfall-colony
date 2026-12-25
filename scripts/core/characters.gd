@@ -1,6 +1,6 @@
 class_name Characters
-## Preset colonists to pick from on the character select screen.
-## Roles are flavor only for now; they don't change gameplay.
+## Preset colonists to pick from on the character select screen. Each role has two perks, which apply to the
+## player who picked it and are read from the saved character id (see Player.perk).
 
 ## Colonist model (suit, visor, accent slots are tinted per preset; see ModelLoader) and its clips.
 const MODEL := "res://assets/models/characters/colonist.glb"
@@ -17,23 +17,43 @@ static func sanitize_name(raw: String, fallback: String) -> String:
 const PRESETS: Array[Dictionary] = [
 	{
 		"id": "nova", "name": "Nova Reyes", "role": "Geologist",
-		"bio": "Reads rock like a map.\nFirst out to the iron fields.",
 		"suit": Color(0.95, 0.92, 0.85), "accent": Color(0.25, 0.75, 0.85),
+		"perks": [
+			{"id": "ore_sense", "name": "Ore sense", "value": 1.2,
+				"text": "Mines rock and ore 20% faster"},
+			{"id": "long_sweep", "name": "Long sweep", "value": 10.0,
+				"text": "Scanner reaches 10 cells further"},
+		],
 	},
 	{
 		"id": "kael", "name": "Kael Okoro", "role": "Engineer",
-		"bio": "Can build a drill out of a\ncrashed lander. Usually does.",
 		"suit": Color(0.93, 0.55, 0.22), "accent": Color(1.0, 0.85, 0.35),
+		"perks": [
+			{"id": "field_tune", "name": "Field tune", "value": 1.25,
+				"text": "Machines you stand beside run 25% faster"},
+			{"id": "long_reach", "name": "Long reach", "value": 11.0,
+				"text": "Builds 11 cells away instead of 8"},
+		],
 	},
 	{
 		"id": "mira", "name": "Mira Lindqvist", "role": "Botanist",
-		"bio": "Talks to the jungle.\nSometimes it talks back.",
 		"suit": Color(0.42, 0.68, 0.4), "accent": Color(0.75, 1.0, 0.45),
+		"perks": [
+			{"id": "green_hands", "name": "Green hands", "value": 1.0,
+				"text": "+1 of each wild or garden crop you pick"},
+			{"id": "seed_saver", "name": "Seed saver", "value": 1.0,
+				"text": "Felled trees always drop a sapling"},
+		],
 	},
 	{
 		"id": "juno", "name": "Juno Tak", "role": "Pilot",
-		"bio": "Flew the lander down.\nMostly in one piece.",
 		"suit": Color(0.62, 0.2, 0.26), "accent": Color(0.78, 0.55, 1.0),
+		"perks": [
+			{"id": "light_step", "name": "Light step", "value": 1.1,
+				"text": "Walks 10% faster"},
+			{"id": "hotshot", "name": "Hotshot", "value": 1.25,
+				"text": "Drives the rover 25% faster"},
+		],
 	},
 ]
 
@@ -43,6 +63,14 @@ static func by_id(id: String) -> Dictionary:
 		if c.id == id:
 			return c
 	return PRESETS[0]
+
+
+## The value of `perk_id` for the character `character_id`, `fallback` when that character does not have it.
+static func perk(character_id: String, perk_id: String, fallback: float) -> float:
+	for row: Dictionary in by_id(character_id).perks:
+		if row.id == perk_id:
+			return row.value
+	return fallback
 
 
 ## Names of settlers who arrive later: original first names, picked in a fixed order per seed.

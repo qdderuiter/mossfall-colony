@@ -1,22 +1,21 @@
-# Local co-op
+# Co-op
 
-A second player joins from the pause menu and shares the screen, only in a run opened from Multiplayer, Same screen.
+One computer is one player. Friends join online or on the LAN from their own computer.
 
 ## Sub-features
 
-- `two-players` both players, names and hotbars.
-- `far-apart` an edge arrow points to the other player.
+- `solo` a second gamepad and the arrow keys add nobody.
+- `pad-drop` the reconnect banner and the pause when the gamepad disconnects.
+- `friend` a remote player's own bag, names over heads and the edge arrow to a partner out of view.
 
 ## How to get to it (user POV)
 
-- Main menu: `Multiplayer`, `Same screen`, then a new or saved colony. In any other run nobody can join.
-- Pause, choose `Join player 2`, pick a character. Or press A on a free gamepad. The arrow keys join from the pause menu only.
+- Main menu: `Multiplayer`, then host a new or saved colony, or join one from the list or by address. Its menu capture is `scene=multi` in [menus.md](menus.md).
 
 ## Driving it with verify.ps1
 
-- **Far apart.** `-ShotArgs "seed=42 players=2 coop=far"`. Labels `P1 Nova` and `P2 Kael`, two hotbars and a blue `P1` arrow at the left edge.
-- **Logic.** `verify.ps1 -Cmd tests -Areas coop`.
+- **Logic.** `verify.ps1 -Cmd tests -Areas coop,net_session,four_players,lan_beacon,mover_stream,prediction,building_stream,world_events,section_stream,requests`.
 
 ## Gotchas
 
-- The harness stages the join; it does not use the menu. This capture does not cover online co-op: run `-Areas net_session,lan_beacon,mover_stream,prediction,building_stream,world_events,section_stream,requests`. Its menu is in [menus.md](menus.md) (`scene=multi`).
+- No screenshot argument seats a friend. `net_session` and `requests` drive real client processes.

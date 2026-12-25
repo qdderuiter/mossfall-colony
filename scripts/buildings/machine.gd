@@ -13,6 +13,12 @@ const QUEUE_COUNT_MIN := 1
 const QUEUE_COUNT_MAX := 99
 const QUEUE_STARVE_SECONDS := 10.0  # move to next queued recipe if input missing this long
 const TURN_FRAMES := 4  # a machine works once in this many frames, on all the time since its last turn
+const OVERDRIVE_SPEED := 1.5
+const OVERDRIVE_POWER := 2.5  # times the normal draw
+const SPARKLE_SECONDS := 20.0  # how long a sparkle waits for a tap (#878)
+const BURST_SECONDS := 30.0  # how long the tap speeds the machine up
+const BURST_SPEED := 2.0
+const LOW_POWER_RATIO := 0.99  # below this the grid counts as short; just under 1 because the ratio is a rounded division
 const WAIT_MAX := 0.1  # real seconds; when frames are slow a machine works before its turn, so its steps stay short
 
 static var _set_up := 0  # machines so far, to spread their turns evenly over the frames
@@ -26,6 +32,9 @@ var _starve_timer := 0.0
 var _queue_stopped := false
 var crystal := ""  # the one tuning crystal slotted here (#243); "" when empty
 var auto_restock := true  # a Mk2 drone hub in range may bring inputs (#617); Q toggles it
+var overdrive := false  # faster for more power (#879); Shift+Q toggles it, a short grid turns it off
+var sparkle_left := 0.0  # game seconds a sparkle still waits, 0 without one; MachineSparkle starts it
+var burst_left := 0.0  # game seconds of double speed left
 var _frame := 0  # counts up to TURN_FRAMES, then it is this machine's turn
 var _waited := 0.0  # real seconds since its last turn
 var _rng := RandomNumberGenerator.new()  # rolls the violet crystal's bonus; tests pin it with seed_rng
@@ -52,6 +61,10 @@ func _save_fields() -> Dictionary:
 		"queue_stopped": _queue_stopped,
 		"crystal": crystal,
 		"auto_restock": auto_restock,
+		"overdrive": overdrive,
+		# Whole seconds, so a co-op client gets one update a second and not one per tick.
+		"sparkle_left": ceilf(sparkle_left),
+		"burst_left": ceilf(burst_left),
 	}
 
 
@@ -76,8 +89,11 @@ func _load_fields(d: Dictionary) -> void:
 	_queue_stopped = bool(d.get("queue_stopped", false))
 	# Saves from before #243 have no "crystal" key, so they load with an empty slot.
 	var saved_crystal := String(d.get("crystal", ""))
-	crystal = saved_crystal if saved_crystal in Items.CRYSTALS else ""
+	crystal = saved_crystal if saved_crystal in Items.TUNING_CRYSTALS else ""
 	auto_restock = bool(d.get("auto_restock", true))  # saves from before #617 have no key
+	overdrive = bool(d.get("overdrive", false))  # nor do those from before #879
+	sparkle_left = clampf(float(d.get("sparkle_left", 0.0)), 0.0, SPARKLE_SECONDS)  # or #878
+	burst_left = clampf(float(d.get("burst_left", 0.0)), 0.0, BURST_SECONDS)
 
 
 ## Normalized progress (0..1) of the current recipe batch for HUD progress rings (#497).
@@ -98,40 +114,66 @@ func machine_type() -> String:
 	return Buildings.machine_of(id)
 
 
-## Power this machine draws at full speed: the azure crystal cuts it (#243).
+## Power this machine draws at full speed: overdrive raises it (#879) and an azure or prism crystal cuts it (#243).
 func power_use() -> float:
-	var base := super()
-	return base * (1.0 - Items.CRYSTAL_POWER_CUT) if crystal == Items.CRYSTAL_AZURE else base
+	var base := super() * (OVERDRIVE_POWER if overdrive else 1.0)
+	return base * (1.0 - Items.CRYSTAL_POWER_CUT) if crystal in [Items.CRYSTAL_AZURE, Items.CRYSTAL_PRISM] else base
 
 
 func _recipe() -> Dictionary:
 	return Recipes.RECIPES.get(recipe, {})
 
 
-func input_cap(item: String) -> int:
-	var need: int = _recipe().get("in", {}).get(item, 0)
-	return maxi(INPUT_CAP_MIN, need * INPUT_CAP_BATCHES)
-
-
-## Asks for inputs once the buffer runs below half, then for enough to fill it.
-func wants() -> Dictionary:
+## Input item -> how many the buffer holds of it: all that the queue still takes, or without a queue a few batches
+## of the chosen recipe. The running batch counts, because its inputs leave the buffer when it is done.
+func input_caps() -> Dictionary:
 	var out := {}
-	for item: String in _recipe().get("in", {}):
-		var have: int = inputs.get(item, 0)
-		if have * 2 < input_cap(item):
-			out[item] = input_cap(item) - have
+	if queue.is_empty():
+		var takes: Dictionary = _recipe().get("in", {})
+		for item: String in takes:
+			out[item] = maxi(INPUT_CAP_MIN, int(takes[item]) * INPUT_CAP_BATCHES)
+	for entry in queue:
+		var takes: Dictionary = Recipes.RECIPES[String(entry.recipe)]["in"]
+		for item: String in takes:
+			out[item] = int(out.get(item, 0)) + int(takes[item]) * _batches_left(entry)
 	return out
 
 
-## What one batch of the chosen recipe takes, {} without a recipe.
+func input_cap(item: String) -> int:
+	return input_caps().get(item, 0)
+
+
+## Asks for inputs once the buffer runs below half, then for enough to fill it. With a queue it asks for everything
+## that is missing: half of a short queue can be less than one batch.
+func wants() -> Dictionary:
+	var out := {}
+	var caps := input_caps()
+	for item: String in caps:
+		var have: int = inputs.get(item, 0)
+		var cap: int = caps[item]
+		if have * 2 < cap or (have < cap and not queue.is_empty()):
+			out[item] = cap - have
+	return out
+
+
+## What one batch of the chosen recipe takes, {} without a recipe. With a queue also what its other recipes take; an
+## item that several use counts as in the first of them.
 func batch_inputs() -> Dictionary:
-	return _recipe().get("in", {})
+	if queue.is_empty():
+		return _recipe().get("in", {})
+	var out := {}
+	for entry in queue:
+		out.merge(Recipes.RECIPES[String(entry.recipe)]["in"])
+	return out
 
 
 ## The level of `item` a Mk2 hub keeps this machine at: `batches` batches on top of the buffer, which is the
 ## half-full mark below which `wants` asks. Iron ore for plates at 1 batch: 1 + 10 / 2 = 6, of at most 10.
+## With a queue it is all that the queue still takes.
 func restock_target(item: String, batches: int) -> int:
 	var cap := input_cap(item)
+	if not queue.is_empty():
+		return cap
 	return mini(cap, int(batch_inputs().get(item, 0)) * batches + cap / 2)
 
 
@@ -167,6 +209,29 @@ func prev_interact(_player: Player) -> String:
 	return "%s: %s" % [display_name(), restock_text()]
 
 
+## Shift+Q: overdrive on or off. Refused while the grid is short, since it would go off again at once.
+func toggle_overdrive() -> String:
+	if not overdrive and _is_power_short():
+		return "Not enough power for overdrive"
+	overdrive = not overdrive
+	return "%s: overdrive %s" % [display_name(), "on" if overdrive else "off"]
+
+
+## Shows the sparkle that a tap turns into a speed burst.
+func start_sparkle() -> void:
+	sparkle_left = SPARKLE_SECONDS
+
+
+## Counts the sparkle and the burst down. A machine that stops loses its sparkle: only a running one shows it.
+func _run_sparkle(dt: float) -> void:
+	sparkle_left = maxf(sparkle_left - dt, 0.0) if status_state() == State.RUNNING else 0.0
+	burst_left = maxf(burst_left - dt, 0.0)
+
+
+func _is_power_short() -> bool:
+	return world != null and power_ratio() < LOW_POWER_RATIO
+
+
 func status_text() -> String:
 	return status()
 
@@ -186,6 +251,10 @@ func status_state() -> State:
 	if not output_has_room():
 		return State.OUTPUT_FULL
 	return State.RUNNING
+
+
+func hums() -> bool:
+	return status_state() == State.RUNNING
 
 
 func can_request() -> bool:
@@ -239,7 +308,7 @@ func status() -> String:
 		return "No input"
 	if not output_has_room():
 		return "Output full"
-	if world and power_ratio() < 0.99:
+	if _is_power_short():
 		return "Low power"
 	return ""
 
@@ -256,6 +325,9 @@ func _process(delta: float) -> void:
 
 
 func _tick(dt: float) -> void:
+	if overdrive and _is_power_short():
+		overdrive = false
+	_run_sparkle(dt)
 	if not queue.is_empty():
 		var head_recipe: String = String(queue[0].recipe)
 		if recipe != head_recipe:
@@ -307,7 +379,8 @@ func _tick(dt: float) -> void:
 
 ## Seconds of recipe time done per game second.
 func _work_rate() -> float:
-	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult()
+	var boost := (OVERDRIVE_SPEED if overdrive else 1.0) * (BURST_SPEED if burst_left > 0.0 else 1.0)
+	return power_ratio() * zone_mult * tend_mult() * crystal_speed_mult() * boost
 
 
 func _run_clocks(dt: float) -> void:
@@ -315,46 +388,90 @@ func _run_clocks(dt: float) -> void:
 		progress = minf(progress + dt * _work_rate(), float(_recipe().time))  # the host says when the batch is done
 
 
-## Queues `count` (1..99) batches of `new_recipe` (up to MAX_QUEUE distinct entries).
+## Queues `count` (1..99) batches of `new_recipe`, or adds them to its entry when it is in the queue already. False when
+## the queue holds MAX_QUEUE other recipes. A machine that runs nonstop on another recipe finishes its loaded batches
+## first: they become the first entry.
 func queue_recipe(new_recipe: String, count := 1) -> bool:
 	if not Recipes.RECIPES.has(new_recipe):
 		return false
 	if Recipes.RECIPES[new_recipe].machine != machine_type():
 		return false
 	var add_n := clampi(count, QUEUE_COUNT_MIN, QUEUE_COUNT_MAX)
-	if not queue.is_empty() and String(queue[-1].recipe) == new_recipe:
-		queue[-1].count = mini(QUEUE_COUNT_MAX, int(queue[-1].count) + add_n)
-		_queue_stopped = false
-		return true
+	for entry in queue:
+		if String(entry.recipe) == new_recipe:
+			_raise_count(entry, add_n)
+			return true
 	if queue.size() >= MAX_QUEUE:
 		return false
+	if queue.is_empty() and new_recipe != recipe:
+		var loaded := 0 if _queue_stopped else _loaded_batches()
+		if loaded > 0:
+			queue.append({"recipe": recipe, "count": loaded, "done": 0})
+		else:
+			recipe = new_recipe
+			progress = 0.0
 	queue.append({"recipe": new_recipe, "count": add_n, "done": 0})
 	_queue_stopped = false
-	if queue.size() == 1:
-		recipe = new_recipe
-		progress = 0.0
-		_starve_timer = 0.0
 	return true
 
 
-## Clears the crafting queue; refunds buffered inputs to `player` if provided (keeps leftovers).
+## Adds batches to a queue entry, up to QUEUE_COUNT_MAX still to make. `count` has the same limit, so when the two
+## don't fit under it together, `done` gives way.
+func _raise_count(entry: Dictionary, add_n: int) -> void:
+	var left := mini(QUEUE_COUNT_MAX, _batches_left(entry) + add_n)
+	entry.count = mini(QUEUE_COUNT_MAX, int(entry.done) + left)
+	entry.done = int(entry.count) - left
+
+
+## Whole batches of the current recipe that the buffer holds, the running one included.
+func _loaded_batches() -> int:
+	var takes: Dictionary = _recipe().get("in", {})
+	var out := QUEUE_COUNT_MAX if not takes.is_empty() else 0
+	for item: String in takes:
+		out = mini(out, int(inputs.get(item, 0)) / int(takes[item]))
+	return out
+
+
+## Everything inside, item -> count: the loaded materials, the items it made and the slotted crystal.
+func held_items() -> Dictionary:
+	var out := inputs.duplicate()
+	for stack in storage.stacks():
+		if stack != null:
+			out[stack.id] = int(out.get(stack.id, 0)) + int(stack.count)
+	if crystal != "":
+		out[crystal] = int(out.get(crystal, 0)) + 1
+	return out
+
+
+## Empties the queue; the machine goes on with its current recipe without a limit. What that recipe does not use goes
+## back to `player`.
 func cancel_queue(player: Player = null) -> void:
 	queue.clear()
 	_starve_timer = 0.0
 	_queue_stopped = false
-	if player != null:
-		for item: String in inputs.keys():
-			var left := player.inventory.add(item, int(inputs[item]))
-			inputs[item] = left
-			if left == 0:
-				inputs.erase(item)
+	_return_inputs(player, _recipe().get("in", {}))
+
+
+## Hands the buffered inputs to `player`, except the items in `keep`. What does not fit stays in the buffer.
+func _return_inputs(player: Player, keep := {}) -> void:
+	if player == null:
+		return
+	for item: String in inputs.keys():
+		if keep.has(item):
+			continue
+		var left := player.inventory.add(item, int(inputs[item]))
+		inputs[item] = left
+		if left == 0:
+			inputs.erase(item)
+
+
+func _batches_left(entry: Dictionary) -> int:
+	return maxi(0, int(entry.count) - int(entry.done))
 
 
 ## Remaining batches in the active queued recipe (0 when queue is empty).
 func queue_remaining() -> int:
-	if queue.is_empty():
-		return 0
-	return maxi(0, int(queue[0].count) - int(queue[0].done))
+	return _batches_left(queue[0]) if not queue.is_empty() else 0
 
 
 ## Short summary lines for the machine card UI.
@@ -381,12 +498,7 @@ func set_recipe(new_recipe: String, player: Player = null) -> void:
 	queue.clear()
 	_starve_timer = 0.0
 	_queue_stopped = false
-	if player:
-		for item: String in inputs.keys():
-			var left := player.inventory.add(item, inputs[item])
-			inputs[item] = left
-			if left == 0:
-				inputs.erase(item)
+	_return_inputs(player)
 	recipe = new_recipe
 	progress = 0.0
 
@@ -394,7 +506,7 @@ func set_recipe(new_recipe: String, player: Player = null) -> void:
 ## Puts one tuning crystal from `source` into the empty slot (#243). Refused when the slot is taken,
 ## the item is not a crystal, or `source` has none. Only one crystal fits, so the rest stay in `source`.
 func slot_crystal(item: String, source: Inventory) -> bool:
-	if crystal != "" or not item in Items.CRYSTALS or source.count(item) < 1:
+	if crystal != "" or not item in Items.TUNING_CRYSTALS or source.count(item) < 1:
 		return false
 	source.remove(item, 1)
 	crystal = item
@@ -413,9 +525,9 @@ func remove_crystal(dest: Inventory) -> String:
 	return taken
 
 
-## Speed multiplier from the slotted crystal: amber adds CRYSTAL_SPEED_BONUS, anything else 1.
+## Speed multiplier from the slotted crystal: amber and prism add CRYSTAL_SPEED_BONUS, anything else 1.
 func crystal_speed_mult() -> float:
-	return (1.0 + Items.CRYSTAL_SPEED_BONUS) if crystal == Items.CRYSTAL_AMBER else 1.0
+	return (1.0 + Items.CRYSTAL_SPEED_BONUS) if crystal in [Items.CRYSTAL_AMBER, Items.CRYSTAL_PRISM] else 1.0
 
 
 ## Chance that a finished batch yields one extra item: violet gives CRYSTAL_BONUS_CHANCE, else 0.
@@ -445,7 +557,7 @@ func available_recipes() -> Array[String]:
 
 
 func accepts_delivery(item: String) -> bool:
-	return _recipe().get("in", {}).has(item) and inputs.get(item, 0) < input_cap(item)
+	return inputs.get(item, 0) < input_cap(item)
 
 
 func deliver(item: String, amount: int) -> int:
@@ -461,9 +573,13 @@ func rain_refill(amount: int) -> void:
 	deliver("water", amount)
 
 
-## Collects finished goods. Returns "" when nothing was taken, so the caller can open the machine panel.
+## Taps a sparkle and collects finished goods. Returns "" when nothing was taken, so the caller can open the machine panel.
 func interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
+	if sparkle_left > 0.0:
+		sparkle_left = 0.0
+		burst_left = BURST_SECONDS
+		msgs.append("%s: double speed for %d s" % [display_name(), roundi(BURST_SECONDS)])
 	for stack in storage.stacks():
 		if stack == null:
 			continue
@@ -473,7 +589,7 @@ func interact(player: Player) -> String:
 	return " / ".join(msgs)
 
 
-## Loads the recipe's inputs, carried first, then from crates and silos.
+## Loads the inputs of the recipe, or of the whole queue, carried first, then from crates and silos.
 func load_interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
 	var sources := player.stock_sources(cells())
@@ -485,25 +601,27 @@ func load_interact(player: Player) -> String:
 	return " / ".join(msgs) if not msgs.is_empty() else "Nothing to load"
 
 
-## Recipe inputs held by `sources` that the buffer still has room for.
+## Inputs held by `sources` that the buffer still has room for.
 func _loadable(sources: Array[Inventory]) -> Array[String]:
 	var out: Array[String] = []
-	for item: String in _recipe().get("in", {}):
-		if Inventory.total_in(sources, item) > 0 and inputs.get(item, 0) < input_cap(item):
+	for item: String in input_caps():
+		if accepts_delivery(item) and Inventory.total_in(sources, item) > 0:
 			out.append(item)
 	return out
 
 
-## Tag text: what Space and the load key do, and what Q does when a Mk2 hub reaches this machine.
+## Tag text: what Space, the load key and Shift+Q do, and what Q does when a Mk2 hub reaches this machine.
 func use_hint(player: Player) -> String:
-	var hint := InputSetup.with_keys(_load_hint(player), player)
+	var hint := InputSetup.with_keys(_load_hint(player) + HINT_SEPARATOR + "Shift+{prev}: overdrive %s" % ("off" if overdrive else "on"))
 	if _restock_hubs().is_empty():
 		return hint
-	return hint + HINT_SEPARATOR + InputSetup.with_keys("{prev}: Stop restock" if auto_restock else "{prev}: Auto-restock", player)
+	return hint + HINT_SEPARATOR + InputSetup.with_keys("{prev}: Stop restock" if auto_restock else "{prev}: Auto-restock")
 
 
 ## What Space takes and what the load key puts in, else what Space opens.
 func _load_hint(player: Player) -> String:
+	if sparkle_left > 0.0:
+		return "{use}: tap the sparkle for double speed"
 	var goods: PackedStringArray = []
 	for stack in storage.stacks():
 		if stack != null:
@@ -553,6 +671,10 @@ func info_text() -> String:
 		s += "  (%s)" % bonus
 	if not request.is_empty():
 		s += "  [%s]" % request_text()
+	if overdrive:
+		s += "  [Overdrive]"
+	if burst_left > 0.0:
+		s += "  [Double speed %d s]" % ceili(burst_left)
 	var restock := restock_text()
 	if restock != "":
 		s += "  [%s]" % restock

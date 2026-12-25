@@ -4,8 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_power_poles()
-	await _test_one_tile_reach()
-	await _test_producer_reach()
+	await _test_cables_required()
 	await _test_sums_count_every_building()
 	await _test_networks_follow_connects()
 	await _test_spare_power_charges_spire()
@@ -14,9 +13,6 @@ func run() -> bool:
 
 const POD_POWER := 6.0  # what the crash pod makes
 const BOOST_STEP := 10.0  # game seconds the spire is ticked
-const POLE_PROBE_SEEDS := 20  # maps checked for the early goals without a pole
-const POD_ROOM := 5  # cells around the pod where the first machines go
-const POD_ROOM_MIN := 12  # free cells the early machines need there
 const SCATTER_IDS: Array[String] = ["power_pole", "power_pole", "cable", "cable", "smelter", "solar", "battery", "silo"]
 const SCATTER_SEED := 7
 const SCATTER_TRIES := 220
@@ -24,7 +20,7 @@ const SCATTER_REACH := 30  # cells round the pod
 const SCATTER_MIN_NETS := 10  # fewer would test little
 
 
-## Power poles: networks by touching, pole reach and link, the pod as a free hub, separate networks, saves.
+## Power poles: networks by cable, pole reach and link, separate networks, saves.
 func _test_power_poles() -> void:
 	print("Power poles and networks")
 	PowerGrid.new_world_legacy = false
@@ -39,15 +35,6 @@ func _test_power_poles() -> void:
 	var pole_def := Buildings.def("power_pole")
 	check(Buildings.category_of("power_pole") == "power" and pole_def.cost == {"iron_plate": 1, "copper_wire": 2} and Buildings.power_link_of("power_pole") == 6 and Buildings.power_reach_of("power_pole") == 3, "the power pole is a cheap power building that links 6 and reaches 3")
 	check(Buildings.is_listed("power_pole", world.seen_items) and ResourceLoader.exists(pole_def.model), "the pole is in the build menu and has a model")
-	# A pod, a solar panel and a smelter near it run with no pole at all (rule 2).
-	var pod := world.find_building("crash_pod")
-	var solar := world.place_building("solar", _spot_near(world, "solar", pod.cell + Vector2i(3, 0)))
-	var smelter := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(0, 3))) as Machine
-	smelter.set_recipe("iron_plate")
-	smelter.inputs["iron_ore"] = 1
-	smelter._tick(1.0)
-	check(PowerGrid.cell_distance(pod, smelter) <= 6 and smelter.power_ratio() > 0.0 and smelter.progress > 0.0 and smelter.link_text() == "", "pod + solar + smelter start work with zero poles")
-	check(grid.net_of(solar) == grid.net_of(smelter), "the pod's reach joins the solar panel and the smelter into one network")
 	var block := _open_block(world, POLE_BLOCK, 8)
 	check(block.x >= 0, "found open ground for the pole tests")
 	if block.x < 0:
@@ -64,16 +51,18 @@ func _test_power_poles() -> void:
 	var near2 := world.place_building("drone_hub", at.call(10, 0))
 	var pole3 := world.place_building("power_pole", at.call(16, 0))  # 7 cells from pole 2
 	var far3 := world.place_building("drone_hub", at.call(17, 0))
-	var sun_b := world.place_building("solar", at.call(18, 8))  # a row of touching buildings, no pole
+	var sun_b := world.place_building("solar", at.call(18, 8))  # a row along one cable, no pole
 	var bat_b := world.place_building("battery", at.call(19, 8))
 	var hub_b := world.place_building("drone_hub", at.call(20, 8))
+	for x in [18, 19, 20]:
+		world.place_building(Buildings.CABLE, at.call(x, 7))
 	grid.update(world.buildings.values(), 0.0)
 	check(grid.net_of(hubs[2]) == grid.net_of(pole) and grid.net_of(hubs[5]) == grid.net_of(pole), "buildings within 3 cells of a pole join its network (rule 1)")
 	check(grid.net_of(miss) != grid.net_of(pole) and miss.power_ratio() == 0.0, "a building 4 cells from the pole is a one-cell miss")
 	check(grid.net_of(pole2) == grid.net_of(pole) and grid.net_of(near2) == grid.net_of(pole), "poles within 6 cells link, and pass the network on")
 	check(grid.net_of(pole3) != grid.net_of(pole2) and far3.power_ratio() == 0.0, "a pole 7 cells away does not link")
 	check(grid.net_of(sun) == grid.net_of(pole), "a building touching a pole shares its network")
-	check(grid.net_of(sun_b) == grid.net_of(bat_b) and grid.net_of(bat_b) == grid.net_of(hub_b) and hub_b.power_ratio() == 1.0, "a solar row, a battery and a consumer that touch run with no pole")
+	check(grid.net_of(sun_b) == grid.net_of(bat_b) and grid.net_of(bat_b) == grid.net_of(hub_b) and hub_b.power_ratio() == 1.0, "a solar panel, a battery and a consumer on one cable run with no pole")
 	# Separate networks run apart.
 	check(sun.power_output() > 0.0 and grid.net_of(pole).demand > grid.net_of(pole).supply, "network A is short of power")
 	check(hubs[0].power_ratio() < 1.0 and hubs[0].power_ratio() > 0.0 and hub_b.power_ratio() == 1.0, "network A is starved while network B stays at 1.0")
@@ -132,124 +121,45 @@ func _test_power_poles() -> void:
 	check(not grid.legacy_shared_grid and lone.power_ratio() == 0.0, "placing the first pole clears legacy_shared_grid")
 	main.queue_free()
 	await get_tree().process_frame
-	# Balance: the first goals (smelter, hub, crate, and a drill beside the pod) stay doable without a pole.
-	var thin := 0
-	var nearest := 0
-	for seed_value in POLE_PROBE_SEEDS:
-		var gen := WorldGen.new()
-		gen.generate(seed_value)
-		var free := 0
-		for dy in range(-POD_ROOM, POD_ROOM + 1):
-			for dx in range(-POD_ROOM, POD_ROOM + 1):
-				var c := gen.spawn_cell + Vector2i(dx, dy)
-				if gen.in_bounds(c) and gen.is_walkable(c) and not gen.deposits.has(c):
-					free += 1
-		if free < POD_ROOM_MIN:
-			thin += 1
-		var best := 1 << 20
-		for c: Vector2i in gen.deposits:
-			if gen.deposits[c].type == "iron":
-				best = mini(best, maxi(absi(c.x - gen.spawn_cell.x), absi(c.y - gen.spawn_cell.y)))
-		nearest = maxi(nearest, best)
-	check(thin == 0, "every one of %d maps has room for a smelter, hub and crate within the pod's reach (farthest iron deposit %d cells)" % [POLE_PROBE_SEEDS, nearest])
 
 
-## #731: a one-tile gap joins by itself, a new run has cables, and the warning says what to do.
-func _test_one_tile_reach() -> void:
-	print("Power across a one-tile gap")
+## #861: power from a generator travels only by cable (or pole).
+func _test_cables_required() -> void:
+	print("Power needs cables")
 	PowerGrid.new_world_legacy = false
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	PowerGrid.new_world_legacy = true
 	var world: World = main.world
 	var player: Player = get_tree().get_nodes_in_group("players")[0]
 	for item: String in Items.ITEMS:
 		world.note_item(item)
 	var block := _open_block(world, POLE_BLOCK, 8)
-	check(block.x >= 0, "found open ground for the gap test")
+	check(block.x >= 0, "found open ground for the cable test")
 	if block.x < 0:
 		main.queue_free()
 		return
 	var at := func(x: int, y: int) -> Vector2i: return block + Vector2i(x, y)
-	var first := world.place_building("drone_hub", at.call(2, 2))
-	var one_gap := world.place_building("drone_hub", at.call(4, 2))
-	var diagonal := world.place_building("drone_hub", at.call(6, 4))
-	var two_gap := world.place_building("drone_hub", at.call(9, 4))
 	var grid := world.power
-	check(grid.net_of(first) == grid.net_of(one_gap) and grid.net_of(one_gap) == grid.net_of(diagonal) and grid.net_of(diagonal) != grid.net_of(two_gap),
-		"one empty tile joins, also diagonally, and two do not")
-	check(Buildings.is_listed("cable", {}) and player.inventory.count("cable") == 20 and Recipes.RECIPES["cable"]["in"] == {"wood": 1} and Recipes.RECIPES["cable"]["out"] == {"cable": 4},
-		"a new run starts with 20 cables, and 1 wood still makes 4")
-	check(grid.preview("drone_hub", at.call(12, 12), 0).hint == "No power: place it next to a powered structure, or run a cable",
-		"a structure with nothing to connect to says what to do")
-	main.queue_free()
-	await get_tree().process_frame
-
-
-## #608: solar panels and wind turbines are only placed where they join a network.
-func _test_producer_reach() -> void:
-	print("Producers only within reach")
-	PowerGrid.new_world_legacy = false
-	var main := await _fresh_run()
-	PowerGrid.new_world_legacy = true
-	var world: World = main.world
-	for item: String in Items.ITEMS:
-		world.note_item(item)
-	var refusal := PowerGrid.NO_POWER_HINT
+	var burner := world.place_building("burner_gen", at.call(2, 2))  # 2x1
+	var touching := world.place_building("drone_hub", at.call(4, 2))
+	var one_gap := world.place_building("drone_hub", at.call(2, 4))
 	var pod := world.find_building("crash_pod")
-	# A straight line out from the pod with dry land 6 and 7 cells away.
-	var out := Vector2i.ZERO
-	for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		if not world.gen.is_water(pod.cell + dir * 6) and not world.gen.is_water(pod.cell + dir * 7):
-			out = dir
-	var block := _open_block(world, POLE_BLOCK, 10)
-	check(out != Vector2i.ZERO and block.x >= 0, "found ground beside the pod and far from it")
-	if out == Vector2i.ZERO or block.x < 0:
-		main.queue_free()
-		return
-	var pod_edge := pod.cell + out * 6
-	var pod_miss := pod.cell + out * 7
-	world.gen.deposits.erase(pod_edge)
-	world.gen.deposits.erase(pod_miss)
-	var at := func(x: int, y: int) -> Vector2i: return block + Vector2i(x, y)
-	world.place_building("power_pole", at.call(3, 4))
-	world.place_building("crate", at.call(15, 4))  # nothing powers it
-	var error := func(id: String, c: Vector2i) -> String: return world.placement_error(id, c)
-	var pole_edge: Vector2i = at.call(6, 4)  # 3 cells from the pole
-	var pole_miss: Vector2i = at.call(7, 4)  # 4 cells from the pole
-	var by_lone: Vector2i = at.call(16, 4)
-	var bare_pole: bool = error.call("solar", pole_edge) == ""  # nothing feeds the pole yet
-	world.place_building("battery", at.call(2, 4))  # a source on the pole's network
-	var crate := world.place_building("crate", pole_edge)
-	check(bare_pole and error.call("solar", pod_edge) == "" and error.call("solar", pod_miss) == refusal
-		and error.call("solar", at.call(3, 7)) == "" and error.call("solar", at.call(3, 8)) == refusal
-		and error.call("solar", pole_miss) == "" and error.call("solar", by_lone) == refusal,
-		"solar goes 6 from the pod, 3 from a pole or touching a powered building, not 7, 4 or beside a dead crate, and says why")
-	# The rule is the grid's own membership: what is allowed joins the network it was promised.
-	var panel := world.place_building("solar", pole_miss)
-	check(world.power.net_of(panel) == world.power.net_of(crate) and world.power.is_linked(panel) and not world.power.would_join("solar", by_lone, 0),
-		"an allowed panel is on the powered network as soon as it stands")
-	check(error.call("wind_turbine", by_lone) == refusal and error.call("wind_turbine", pod_edge) == ""
-		and error.call("burner_gen", by_lone) == "" and error.call("battery", by_lone) == "",
-		"wind turbines follow the same rule, burner generators and batteries stay free to place")
-	var players := get_tree().get_nodes_in_group("players")
-	var same_anywhere := not players.is_empty()
-	for stand: Vector2i in [at.call(17, 6), pod.cell + Vector2i(1, 1)]:
-		for p: Node2D in players:
-			p.global_position = world.center_of(stand)
-		same_anywhere = same_anywhere and error.call("solar", by_lone) == refusal and error.call("solar", at.call(3, 7)) == ""
-	check(same_anywhere, "the shared network decides, wherever a player stands")
-	world.place_building("solar", at.call(20, 8))  # far from everything, as an older save may hold
-	var parsed: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
-	world.restore(parsed.duplicate(true))
-	var kept: bool = world.building_at(at.call(20, 8)) != null and not world.power.legacy_shared_grid
-	var old: Dictionary = parsed.duplicate(true)
-	old.version = 4  # from before power networks existed
-	old.erase("legacy_shared_grid")
-	old.buildings = (old.buildings as Array).filter(func(bd: Dictionary) -> bool: return bd.id != "power_pole")
-	world.restore(old)
-	check(kept and world.building_at(at.call(20, 8)) != null and world.building_at(at.call(20, 8)).id == "solar"
-		and world.placement_error("solar", by_lone, 0, true) == "",
-		"saves keep a far solar panel, old and new, and undo may put one back")
+	var by_pod := world.place_building("drone_hub", _spot_near(world, "drone_hub", pod.cell + Vector2i(pod.size.x, 0)))
+	check(PowerGrid.cell_distance(burner, touching) == 1 and grid.net_of(burner) != grid.net_of(touching)
+		and grid.net_of(burner) != grid.net_of(one_gap) and grid.net_of(pod) != grid.net_of(by_pod) and not grid.is_linked(by_pod),
+		"a machine touching or a tile from a generator or the pod has no power without a cable")
+	var route := CableRoute.plan(world, touching, burner.cell)
+	var laid := route.error == "" and route.cells.size() > 0
+	world.lay_cable(route.cells)
+	check(laid and grid.net_of(touching) == grid.net_of(burner), "two structures that touch can still be joined by a cable")
+	world.place_building(Buildings.CABLE, at.call(2, 3))
+	check(grid.net_of(one_gap) == grid.net_of(burner), "a cable against both joins a machine one tile from a generator")
+	check(player.inventory.count("cable") == 0 and Recipes.RECIPES["cable"]["in"] == {"wood": 1} and Recipes.RECIPES["cable"]["out"] == {"cable": 4},
+		"a new run starts with no cables, and 1 wood makes 4")
+	check(world.placement_error("solar", at.call(14, 6)) == "" and world.placement_error("wind_turbine", at.call(16, 4)) == "",
+		"solar panels and wind turbines go anywhere they fit, to be cabled afterwards")
+	check(grid.preview("drone_hub", at.call(12, 12), 0).hint == "No power: run a cable to it from a generator or the crash pod",
+		"a structure with nothing to connect to says what to do")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -257,7 +167,7 @@ func _test_producer_reach() -> void:
 ## #525: a network asks only the members that can make, draw or store power, so none may be missed.
 func _test_sums_count_every_building() -> void:
 	print("Power sums count every building")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	for item: String in Items.ITEMS:
 		world.note_item(item)
@@ -268,7 +178,8 @@ func _test_sums_count_every_building() -> void:
 	for id: String in Buildings.DEFS:
 		if id == Roads.ID or Buildings.is_reward(id):  # a road is no building, and reward decor must be earned first
 			continue
-		var spot := _spot_near(world, id, pod.cell)
+		var on_vent: bool = Buildings.place_rule(id) in ["vent", "near_vent"]
+		var spot := _spot_near(world, id, world.vents.spots.keys()[0] if on_vent else pod.cell)
 		if spot.x >= 0:
 			world.place_building(id, spot)
 		elif world.find_building(id) == null:
@@ -302,7 +213,7 @@ func _test_sums_count_every_building() -> void:
 func _test_networks_follow_connects() -> void:
 	print("Networks follow connects")
 	PowerGrid.new_world_legacy = false
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	PowerGrid.new_world_legacy = true
 	var world: World = main.world
 	var rng := RandomNumberGenerator.new()

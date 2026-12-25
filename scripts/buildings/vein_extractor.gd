@@ -27,6 +27,10 @@ func is_full() -> bool:
 	return storage.count(item_id()) >= CAPACITY
 
 
+func hums() -> bool:
+	return not is_full() and power_ratio() > 0.0
+
+
 func _save_fields() -> Dictionary:
 	return {"ore": ore, "timer": _timer}
 

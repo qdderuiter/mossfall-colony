@@ -35,8 +35,9 @@ var _telemetry_time := 0.0
 
 func _ready() -> void:
 	GameSettings.load_and_apply()
-	GameSession.host_online = false  # only the Multiplayer panel asks for these two, on the way into a run
-	GameSession.same_screen = false
+	MenuMusic.start(get_tree())
+	StatusLamps.paint_icons_ahead()  # for the tip on the loading screen, see _exit_tree
+	GameSession.host_online = false  # only the Multiplayer panel asks for this, on the way into a run
 	GameSession.tutorial = false
 	InputSetup.set_menu_pad(true)  # through character select and game options; `main.gd` turns it off
 	theme = MenuTheme.make()
@@ -51,6 +52,11 @@ func _ready() -> void:
 	if GameSession.reopen_multiplayer:  # a join failed after it left the menu
 		GameSession.reopen_multiplayer = false
 		_on_multi.call_deferred()
+
+
+## Takes in the icon tiles that `_ready` started, so that their task is waited for whichever way the menu is left.
+func _exit_tree() -> void:
+	StatusLamps.icon_atlas_image()
 
 
 func _build_title() -> void:
@@ -218,26 +224,26 @@ func _unhandled_input(event: InputEvent) -> void:
 # --- Actions ----------------------------------------------------------------
 
 func _on_single() -> void:
-	_start_new(false, false)
+	_start_new(false)
 
 
 ## Goes to the new-game screens, by way of the tutorial offer for someone who has not played yet.
-func _start_new(hosting: bool, same_screen: bool) -> void:
+func _start_new(hosting: bool) -> void:
 	if SaveSystem.has_played():
-		_skip_tutorial(hosting, same_screen)
+		_skip_tutorial(hosting)
 	else:
-		_offer_tutorial(hosting, same_screen)
+		_offer_tutorial(hosting)
 
 
-## The session flags wait for a choice: left set after BACK, they would make the next online join host instead.
-func _offer_tutorial(hosting: bool, same_screen: bool) -> void:
+## The session flag waits for a choice: left set after BACK, they would make the next online join host instead.
+func _offer_tutorial(hosting: bool) -> void:
 	_close_panel()  # Multiplayer may be open
 	var box := _open_panel(OFFER_TITLE, buttons.single)
 	var text := MenuTheme.label(OFFER_TEXT, OFFER_FONT, MenuTheme.TEXT, 1)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
-	var play := _add_offer_button(box, "PLAY TUTORIAL", "Learn the controls first", _play_tutorial.bind(hosting, same_screen))
-	_add_offer_button(box, "SKIP TUTORIAL", "Straight to a new game", _skip_tutorial.bind(hosting, same_screen))
+	var play := _add_offer_button(box, "PLAY TUTORIAL", "Learn the controls first", _play_tutorial.bind(hosting))
+	_add_offer_button(box, "SKIP TUTORIAL", "Straight to a new game", _skip_tutorial.bind(hosting))
 	_add_back(box)
 	play.grab_focus.call_deferred()
 
@@ -250,16 +256,14 @@ func _add_offer_button(box: VBoxContainer, text: String, subtitle: String, actio
 	return button
 
 
-func _play_tutorial(hosting: bool, same_screen: bool) -> void:
+func _play_tutorial(hosting: bool) -> void:
 	GameSession.tutorial = true
 	GameSession.host_online = hosting
-	GameSession.same_screen = same_screen
 	Transition.go(self, GAME)
 
 
-func _skip_tutorial(hosting: bool, same_screen: bool) -> void:
+func _skip_tutorial(hosting: bool) -> void:
 	GameSession.host_online = hosting
-	GameSession.same_screen = same_screen
 	Transition.go(self, CHARACTER_SELECT)
 
 
@@ -280,14 +284,13 @@ func _on_load() -> void:
 	list.focus_first()
 
 
-## Starts the game from the save in `slot`, open to another player online when `hosting` or at this screen when `same_screen`.
-func _start_from(slot: int, hosting := false, same_screen := false) -> void:
+## Starts the game from the save in `slot`, open to another player online when `hosting`.
+func _start_from(slot: int, hosting := false) -> void:
 	var d := SaveSystem.read(slot)
 	if d.is_empty():
 		return
 	GameSession.pending_load = d
 	GameSession.host_online = hosting
-	GameSession.same_screen = same_screen
 	Transition.go(self, GAME)
 
 
@@ -301,19 +304,13 @@ func _on_multi() -> void:
 	_multiplayer = MultiplayerPanel.new()
 	_multiplayer.host_new_requested.connect(_on_host_new)
 	_multiplayer.host_slot_chosen.connect(_start_from.bind(true))
-	_multiplayer.screen_new_requested.connect(_on_screen_new)
-	_multiplayer.screen_slot_chosen.connect(_start_from.bind(false, true))
 	_multiplayer.closed.connect(_close_panel)
 	_multiplayer.page_changed.connect(func() -> void: _panel.reset_size.call_deferred())
 	box.add_child(_multiplayer)
 
 
 func _on_host_new() -> void:
-	_start_new(true, false)
-
-
-func _on_screen_new() -> void:
-	_start_new(false, true)
+	_start_new(true)
 
 
 var _settings_panel: SettingsPanel = null

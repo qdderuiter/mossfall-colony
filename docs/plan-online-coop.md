@@ -31,7 +31,7 @@ Status: proposed (issue #522). Investigated on 2026-12-21 at `7d4feb18`; line nu
 | Pickups on the ground | `scripts/world/pickup.gd` | Snapshot (`pickups`) | Event: appeared (with its pop direction), taken |
 | Meteors and craters | `World.spawn_meteor` | Landed ones in the snapshot; a **falling one is not saved** | Event with the salt; the spot follows from seed and salt |
 | Weather and seasons | `scripts/core/weather.gd`, `seasons.gd` | Recomputed from seed, clock and the host's `seasons` setting | Recomputed |
-| Clock | `scripts/core/game_clock.gd` | Snapshot (`elapsed`) | Elapsed time twice a second; pause and speed are events |
+| Clock | `scripts/core/game_clock.gd` | Snapshot (`elapsed`) | Elapsed time 20 times a second, the client at most 75 ms past it; pause and speed are events |
 | Goals, daily tasks, letters, medals | `scripts/core/goal_tracker.gd` and records in `World.snapshot()` | Snapshot | Event per changed entry |
 | Statistics | `scripts/core/stats.gd` | Snapshot | On request, when the panel opens |
 | Alerts | `scripts/core/alerts.gd` | Recomputed from world state | Recomputed |
@@ -98,14 +98,14 @@ Everything else goes through `Player`. These calls need a request to the host (#
 
 The clock is written from `pause_menu.gd:129` and `:141`, `event_dialog.gd:142` and `:158`, `alert_strip.gd:78`, `hud.gd:216`, `:406` and `:495`, and the hotkeys in `game_clock.gd:188`. Those become pause and speed requests (#596).
 
-### Local co-op (#200)
+### Seats (#200)
 
-Local co-op (#530) did half of the preparation: players have an index, a device binding, join and leave, and a kept slot (`scripts/player/coop.gd`). A remote peer takes the place of a device in that model, and the spike did exactly that with `main.spawn_player(2, ...)` and an empty device list.
+Players already had an index, join and leave, and a kept slot (`scripts/player/coop.gd`). A remote peer takes such a slot with an empty device list, and the spike did exactly that with `main.spawn_player(2, ...)`.
 
-- **Changes online:** no shared camera, no 1.6x zoom and no pulling a far player back; each screen follows its own colonist.
+- **Camera:** each screen follows its own colonist.
 - **Stays the same:** resting at 4x keeps "the fastest seat wins" (`GameClock.set_speed_override` is per player).
-- **Limit:** this plan was for two players. Since #790 `Coop.MAX_PLAYERS` is 4 online; one shared screen still holds `Coop.LOCAL_PLAYERS`, 2.
-- **Bug found on the way (#588):** if player 2 leaves while resting, the game stays at 4x. A save made after they left does not contain them either.
+- **Limit:** this plan was for two players. Since #790 `Coop.MAX_PLAYERS` is 4.
+- **Bug found on the way (#588):** if a player leaves while resting, the game stays at 4x.
 
 ## 3. Spike: measured bandwidth and object count
 
@@ -206,10 +206,10 @@ I found no statement from Valve on whether its relay costs anything, so check th
 
 - **The host owns the save.** The client never writes one: dawn, F5 and quitting do nothing to its files (`main.gd:205`). The file stays an ordinary single-player save, so the host can continue alone.
 - **Joining a loaded world is the only kind of joining.** New or loaded, the host sends `save_data()` and the client goes through the existing `load_data` path (`main.gd:251`).
-- **Dropping out:** the colonist leaves the map after the timeout and the host keeps their bag and gear in their slot. This differs from leaving on purpose in local co-op, where bag items go to the nearest crates. A short dropout should not empty someone's pockets.
+- **Dropping out:** the colonist leaves the map after the timeout and the host keeps their bag and gear in their slot. A short dropout should not empty someone's pockets.
 - **Coming back:** the same install gets its own slot back, also after the host saved and loaded. For this the game makes a random id once, and the host stores it with the slot (#599). It is not derived from the computer or any account.
 - **The host stops:** the host saves, the client sees "The host ended the game" and returns to the menu. If the host crashes, the last autosave counts. The host role does not move to the client.
-- **The save needs one addition:** `save_data()` only writes players who are present. #588 adds those who left, and older saves still load.
+- **The save needs one addition:** A friend who is away waits in `away_players` (`Coop.park_remotes`), and older saves still load.
 
 ## 7. Estimate and landing order
 
@@ -295,3 +295,46 @@ Run on 2026-12-22 at `37397127`, on the PC of section 3 with other jobs beside i
 | Join time, from pressing join to standing in the colony | |
 | Dropouts | |
 | Anything that differed between the two screens | |
+
+## 9. Four players in a large colony (#842)
+
+The same soak with three joined games, 1000 structures and 30 more settlers, 250 ms of delay each way, 5% loss each way, and one client killed halfway that joins again:
+
+```
+godot --headless --max-fps 60 --path . res://tests/net_soak.tscn -- clients=3 structures=1000 rtt=500 loss=5 drop=1 minutes=30
+```
+
+Add `frames=1800` to time the host's frames with and without the clients. That needs a free processor core for each game, so run it alone.
+
+Run in CI on 2026-12-24 at `503343ef` for 30 game minutes, all on one runner ([run 51522360741](https://github.com/qdderuiter/mossfall-colony/actions/runs/51522360741)):
+
+| Measure | Result | Limit |
+|---|---|---|
+| Round trip on the clients | 606 ms median (500 ms added plus both games' frames) | |
+| Packets dropped to the clients | 5,948 of 117,871 | |
+| Drop and rejoin | one client killed, back after 107 s in its old seat | |
+| Checksums | 181, none differ | all match |
+| Positions once everything stops | within 0.31 px | |
+| Host to each client, a game second with UDP/IP headers | at most 5.15 kB/s | 10 kB/s |
+| `SCRIPT ERROR` | none | none |
+
+### What had to change
+
+- **Building updates were too big.** A full update at 1000 structures is 294 kB, and each client got 15 to 18 kB/s. Updates now go out packed with zstd (12 kB for a full one).
+- **A lost heartbeat looked like a lost host.** A reliable beat waits behind any lost packet. Beats are now unreliable, two a second.
+- **ENet throttled a jittery connection to nothing**, and dropped every unreliable message. It no longer slows down (the streams are a few kB/s).
+- **A loading client stalled its own connection.** It answered nothing for seconds, so the host's round-trip estimate grew to 6.8 s with a variance of 7 s. A reliable message sent then and lost was not sent again for over half a minute, and held up all behind it: that client got no orders, buildings or events, and was sometimes dropped. A loading client now answers ENet between the nodes its load adds (variance peaks at 0.8 s).
+
+### Host frame time
+
+**Over the limit: p95 is 87% above offline, not 10%.** Measured headless on the PC of section 3 with all four games on it, at `503343ef`:
+
+| Host frame work, 1800 frames | p50 | p95 | p99 |
+|---|---|---|---|
+| Offline, before the clients join | 9.49 ms | 12.35 ms | 13.83 ms |
+| With 3 clients | 13.72 ms | 21.27 ms | 29.49 ms |
+| Offline, after they leave | 7.32 ms | 10.36 ms | 11.87 ms |
+
+- About half of the extra p95 is the three other games competing for the processor: with three unconnected games beside it, offline p95 went from 11 ms to 16 ms.
+- The streams and the network poll take about 1 ms of a frame on average. The building comparison runs every 30th frame and took up to 17.5 ms; spreading it over frames is the next thing to try.
+- Not measured: a host with its clients on other PCs, and a host that draws.

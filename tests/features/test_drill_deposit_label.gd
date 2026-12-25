@@ -403,7 +403,9 @@ func _test_no_overlap_with_hud_strips(main: Node) -> void:
 		var at := view * 0.5 + from_centre * (view.y / canvas.y)
 		var alert_strip: Control = hud.get("alert_strip")
 		var alert_rect := Rect2(alert_strip.position, alert_strip.size)
-		var dock_rect := TagLayout.dock_rect(view, BuildMenu.DOCK_H, BuildMenu.BOTTOM)
+		var hud_script: Script = hud.get_script()
+		var constants := hud_script.get_script_constant_map()
+		var dock_rect := TagLayout.dock_rect(view, constants.TOAST_ROOM, constants.MIN_BAR_CLEARANCE)
 		var wanted: Array[Rect2] = [hud.call("_tag_box", size, at)]
 		var tag_box := TagLayout.resolve(wanted, [dock_rect], Rect2(Vector2.ZERO, view))[0]  # as _flush_tags draws it
 		check(tag_box.size.x < view.x * 0.5, "ghost tag fits comfortably at %dx%d (w=%.1f)" % [view_size.x, view_size.y, tag_box.size.x])

@@ -1,6 +1,6 @@
 class_name Juice
 extends Node3D
-## Mining and pickup feedback: a hit sound and a camera nudge for hits by this screen's players, one
+## Mining and pickup feedback: a hit sound and a camera nudge for hits by this screen's player, one
 ## pooled MultiMesh of deposit-tinted 3D chunks with a 0.8 s gravity arc, batched 3D pickup
 ## nuggets with soft ground shadows, a rising pickup chime, and "+N Item" floating numbers that merge within 0.5 s and fade in 1.0 s. Respects pause.
 
@@ -46,7 +46,7 @@ var world: World
 var terrain: TerrainView
 var chime: PickupChime
 var hit_sound: HitSound
-var camera: CameraRig  # set by main.gd; knows this screen's players
+var camera: CameraRig  # set by main.gd; knows this screen's player
 
 var _chunk_mmi: MultiMeshInstance3D
 var _chunk_mm: MultiMesh
@@ -258,8 +258,9 @@ func _on_deposit_struck(cell: Vector2i, item_id: String) -> void:
 		return
 	var dep := world.deposit_at(cell)
 	var col := Items.item_color(item_id)
+	var dep_type := ""
 	if not dep.is_empty():
-		var dep_type: String = dep.type
+		dep_type = dep.type
 		if Items.DEPOSITS.has(dep_type):
 			col = Items.DEPOSITS[dep_type].color
 	var info := world.sprite_info(cell)
@@ -267,16 +268,14 @@ func _on_deposit_struck(cell: Vector2i, item_id: String) -> void:
 	emit_chunks(world.center_of(cell) + jitter, col)
 	var miner := _screen_player_facing(cell)
 	if miner != null:
-		hit_sound.play_hit()
+		hit_sound.play_hit(dep_type, miner.hit_time(dep_type) if Items.DEPOSITS.has(dep_type) else 0.0)
 		camera.nudge(world.center_of(cell) - miner.global_position)
 
 
-## This screen's player who faces `cell`, or null: hits by a friend elsewhere on the map are not felt here.
+## This screen's player if they face `cell`, else null: hits by a friend elsewhere on the map are not felt here.
 func _screen_player_facing(cell: Vector2i) -> Player:
-	if camera != null:
-		for p in camera.players:
-			if is_instance_valid(p) and p.target_cell == cell:
-				return p
+	if camera != null and is_instance_valid(camera.player) and camera.player.target_cell == cell:
+		return camera.player
 	return null
 
 

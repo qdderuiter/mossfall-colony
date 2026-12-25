@@ -1,8 +1,9 @@
 class_name IntroPlayback
 extends Node
-## Plays the intro over a freshly started run and removes itself afterwards. A key, mouse button or gamepad
-## button skips it. A plain Node, so hiding and freezing the run does not reach the intro below it, and
-## `AftermathSet.hold`, which hides the run's layers, passes over the intro's own.
+## Plays the intro over a freshly started run and removes itself afterwards. In the tree it builds the cinematic,
+## and `play` starts it: building takes 0.2 s, which the loading screen gets as a frame of its own. A key, mouse
+## button or gamepad button skips it. A plain Node, so hiding and freezing the run does not reach the intro below
+## it, and `AftermathSet.hold`, which hides the run's layers, passes over the intro's own.
 
 const INTRO := preload("res://scenes/intro/intro_cinematic.tscn")
 
@@ -18,10 +19,20 @@ func _init(run: Node3D) -> void:
 
 
 func _ready() -> void:
+	set_process_input(false)  # until `play`: the loading screen is still up and takes the clicks
 	_intro = INTRO.instantiate()
 	add_child(_intro)
 	_intro.finished.connect(_end)
 	_intro.skipped.connect(_end)
+
+
+## See `IntroCinematic.opening_closer`.
+func opening_closer() -> float:
+	return _intro.opening_closer()
+
+
+func play() -> void:
+	set_process_input(true)
 	_intro.play(_run)
 
 

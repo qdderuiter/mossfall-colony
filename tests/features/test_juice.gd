@@ -4,7 +4,33 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_mining_juice()
+	await _test_streak_chime()
 	return true
+
+
+## #923: a steady run of pickups climbs step by step, on the effects bus and without touching the game's numbers.
+func _test_streak_chime() -> void:
+	var main := await _fresh_run()
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var chime: PickupChime = main.juice.chime
+	chime.set_process(false)  # the test steps its time by hand
+	p.inventory.clear()
+	chime.reset()
+	var steps: Array[int] = []
+	for i in 10:
+		p.collect_pickup("iron_ore")
+		steps.append(chime.semitones)
+		chime.advance(1.9)
+	check(steps == ([0, 1, 2, 3, 4, 5, 6, 7, 8, 8] as Array[int]), "each pickup within 2 s plays one step higher, up to 8 steps %s" % [steps])
+	chime.advance(0.2)
+	p.collect_pickup("iron_ore")
+	check(chime.semitones == 0, "the streak starts over after 2 s without a pickup")
+	var on_effects := chime._voices.all(func(v: AudioStreamPlayer) -> bool: return v.bus == GameSettings.BUS_SFX)
+	check(on_effects, "the chime follows the effects volume")
+	var held := p.inventory.count("iron_ore")
+	check(held == 11, "a streak of 11 pickups still gives 11 items (%d)" % held)
+	main.queue_free()
+	await get_tree().process_frame
 
 
 ## Issue #211 (trimmed deterministic checks): chime pitch rules, chunk lifetime/pooling,
@@ -21,7 +47,7 @@ func _test_mining_juice() -> void:
 	GameSettings.floating_numbers = orig_float
 	GameSettings.save()
 
-	# Pickup chime: +1 semitone per item within 1.5 s up to +7, resets after 1.5 s idle.
+	# Pickup chime: +1 semitone per item within RESET_IDLE up to +MAX_SEMITONES, then starts over.
 	var chime := PickupChime.new()
 	var steps_ok := is_equal_approx(chime.next_pitch(), 1.0)
 	for s in range(1, PickupChime.MAX_SEMITONES + 1):
@@ -34,7 +60,7 @@ func _test_mining_juice() -> void:
 	chime.advance(PickupChime.RESET_IDLE)
 	var p_reset := chime.next_pitch()
 	steps_ok = steps_ok and chime.semitones == 0 and is_equal_approx(p_reset, 1.0)
-	check(steps_ok, tag + "chime steps +1 semitone up to +7 and resets after idle")
+	check(steps_ok, tag + "chime steps +1 semitone up to the cap and resets after idle")
 	chime.free()
 
 	var main := await _fresh_run()

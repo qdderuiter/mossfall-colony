@@ -6,6 +6,7 @@ const LOOPBACK := "127.0.0.1"
 const UNUSED_PORT := 9  # nobody answers there; the test only needs an open connection to see it closed
 const CLIENT_DIR := "user://test_net_client"
 const BLOCK_MS := 15000  # the ticket's 15 s load
+const SLOW_LOAD_MS := 2000  # well past the goodbye a host waits for, so its disconnect arrives inside the load
 ## ENet gives up after a number of round trips, and assumes slow ones on a new connection. Frequent pings before the
 ## block teach it the real, short ones, as in a longer session; without `set_timeout` this test then fails.
 const PING_MS := 20
@@ -18,8 +19,11 @@ const LATE_S := 1.0  # frames and process start-up on a slow machine
 const LOADING_LIMIT_MS := 60000  # #841: what a loading client still waits
 const BAG_GLASS := 7
 const REJOIN_SLOT := 3
+const WATCHDOG_S := 10  # #983: the client watchdog of its own test
+const PROMPT_MS := 1000  # #983: what a question to an ended client may take
 
 var _pids: Array[int] = []
+var _pid_of := {}  # client dir -> pid of the last client started in it
 var _client_dir := CLIENT_DIR  # of the client `_client` starts and `_ask` talks to
 
 
@@ -29,6 +33,41 @@ class RecordingSession extends NetSession:
 
 	func _load(_save: Dictionary) -> void:
 		loaded = true
+
+
+## #844: a client in this process. It follows the host's own run, so it has to leave as soon as it has joined.
+class SameProcessSession extends RecordingSession:
+	var host_run_node: Node
+	var info_changes := {}  # what it claims to be, over the real `local_info`
+
+	func _follow(_run_node: Node) -> void:
+		super(host_run_node)
+
+	func local_info() -> Dictionary:
+		return super().merged(info_changes, true)
+
+
+## #844: a transport that is not ENet: Godot's WebSocket peer.
+class StubTransport extends NetTransport:
+	const BUFFER_BYTES := 1 << 20  # a run does not fit the default 64 kB
+
+	var let_go: Array[int] = []  # the peers the session asked to disconnect
+	var _socket := WebSocketMultiplayerPeer.new()
+
+	func _init() -> void:
+		super(_socket)
+		_socket.inbound_buffer_size = BUFFER_BYTES
+		_socket.outbound_buffer_size = BUFFER_BYTES
+
+	## A closing WebSocket loses its last message. A refused client hangs up by itself once it has read why.
+	func disconnect_after_sending(id: int) -> void:
+		let_go.append(id)
+
+	func serve(port: int) -> Error:
+		return _socket.create_server(port, LOOPBACK)
+
+	func reach(port: int) -> Error:
+		return _socket.create_client("ws://%s:%d" % [LOOPBACK, port])
 
 
 func run() -> bool:
@@ -50,8 +89,11 @@ func _run_tests() -> bool:
 	await _test_killed_client()
 	await _test_rejoin()
 	await _test_host_quits()
+	await _test_host_quits_mid_load()
 	await _test_killed_host()
 	await _test_full_colony_toast()
+	await _test_other_transport()
+	await _test_client_watchdog()
 	_test_unpack()
 	_test_broken_snapshots()
 	return true
@@ -206,6 +248,22 @@ func _test_host_quits() -> void:
 	check(good, "a quitting host saves first and the client returns to the main menu with \"The host ended the game\", writing no save (%s)" % "; ".join(results))
 
 
+## #842: a client answers the network while it loads, so a quitting host's disconnect can arrive in the load and take
+## the unread goodbye with it.
+func _test_host_quits_mid_load() -> void:
+	var main := await _hosted_run()
+	var loading := await _client(["slow_load_ms=%d" % SLOW_LOAD_MS])
+	main.pause_menu._leave_run()
+	var theirs := await _ask("menu")
+	var deadline := Time.get_ticks_msec() + WAIT_MS
+	while theirs.get("scene", NetSession.MENU) != NetSession.MENU and Time.get_ticks_msec() < deadline:
+		theirs = await _ask("menu")
+	check(loading.get("loading") == true and theirs.get("scene") == NetSession.MENU and theirs.get("notice") == "The host ended the game",
+		"a client still loading when the host quits reads \"The host ended the game\" (%s)" % theirs.get("notice"))
+	await _end_run(main)
+	SaveSystem.delete(SaveSystem.AUTOSAVE)
+
+
 ## #841: a host that dies without a word. The host is a process of its own here, so it can be killed.
 func _test_killed_host() -> void:
 	var port := await _host_process()
@@ -234,6 +292,28 @@ func _test_killed_host() -> void:
 		"a client still loading the colony is not dropped after %d ms of silence, its limit stays %d ms" % [NOTICE_MS, NetSession.LOAD_TIMEOUT_MS])
 	check(waited_s >= WAITING_S - BEAT_S and waited_s <= WAITING_S + LATE_S,
 		"the client shows \"Waiting for the host\" %.1f s after the kill, 3 s after its last word" % waited_s)
+
+
+## #983: a client in use outlives its watchdog, and a question to one that has ended does not wait for it.
+func _test_client_watchdog() -> void:
+	var main := await _hosted_run()
+	await _client(["refused=1", "watchdog=%d" % WATCHDOG_S])  # loads no colony, so the join takes little of the watchdog
+	var from := Time.get_ticks_msec()
+	var asked_ms := 0
+	var answered := true
+	while answered and asked_ms <= (WATCHDOG_S + 1) * 1000:
+		answered = not (await _ask("menu")).is_empty()
+		asked_ms = Time.get_ticks_msec() - from
+	check(answered, "a client with a %d s watchdog still answers after %.1f s of questions (last one answered: %s)" % [WATCHDOG_S, asked_ms / 1000.0, answered])
+	var pid: int = _pids.back()
+	_let_client_quit()
+	await _until(func() -> bool: return not OS.is_process_running(pid))
+	from = Time.get_ticks_msec()
+	var reply := await _ask("menu")
+	var waited_ms := Time.get_ticks_msec() - from
+	check(reply.is_empty() and waited_ms < PROMPT_MS and not FileAccess.file_exists(_answer_path() + ".ask"),
+		"a question to an ended client returns {} after %d ms (under %d) and leaves no question behind" % [waited_ms, PROMPT_MS])
+	await _end_run(main)
 
 
 ## Starts a host in a process of its own, the first of `_pids`, and returns its port.
@@ -265,7 +345,7 @@ func _drop_client(main: Node) -> void:
 	await _until(func() -> bool: return main.coop.player(2) == null)
 
 
-## The client's answer to `question` (see tests/net_client.gd), {} when it did not answer.
+## The client's answer to `question` (see tests/net_client.gd), {} when it did not answer or has ended.
 func _ask(question: String) -> Dictionary:
 	var asked := _answer_path() + ".ask"
 	var told := _answer_path() + ".reply"
@@ -273,10 +353,13 @@ func _ask(question: String) -> Dictionary:
 	file.store_var(question)
 	file.close()
 	DirAccess.rename_absolute(asked + ".tmp", asked)
-	await _until(func() -> bool: return FileAccess.file_exists(told))
-	if not FileAccess.file_exists(told):
-		return {}
+	var pid: int = _pid_of[_client_dir]
+	# Windows refuses a file another program, e.g. a virus scanner, still has open; the next frame tries again
+	await _until(func() -> bool: return FileAccess.open(told, FileAccess.READ) != null or not OS.is_process_running(pid))
 	var answer := FileAccess.open(told, FileAccess.READ)
+	if answer == null:
+		DirAccess.remove_absolute(asked)  # a later client in this dir must not answer it
+		return {}
 	var result: Dictionary = answer.get_var()
 	answer.close()
 	DirAccess.remove_absolute(told)
@@ -389,6 +472,73 @@ func _test_full_colony_toast() -> void:
 	await _end_run(main)
 
 
+## #844: the session over a peer that is not ENet, with the client in this process. The runner turns a script error
+## into a failure.
+func _test_other_transport() -> void:
+	var main := await _fresh_run()
+	var coop: Coop = main.coop
+	var host := NetSession.of(get_tree())
+	var port := _free_tcp_port()
+	var transport := StubTransport.new()
+	var serving := transport.serve(port) == OK
+	host.host_over(transport, main)
+
+	var joined: Array[bool] = []  # was the client's colonist there when it joined?
+	var guest := _stub_client(main)
+	guest.joined.connect(func() -> void:
+		joined.append(coop.player(2) != null)
+		guest.close())
+	_join_stub(guest, port)
+	await _until(func() -> bool: return not joined.is_empty() and coop.player(2) == null)
+	check(serving and joined == ([true] as Array[bool]) and guest.loaded and coop.free_index() == 2,
+		"a client on a stub transport that is not ENet joins as player 2, and its slot is free again once it leaves")
+	_free_stub_client(guest)
+
+	var told: Array[String] = []
+	var old := _stub_client(main)
+	old.info_changes = {"protocol": 0}
+	old.closed.connect(func(reason: String) -> void: told.append(reason))
+	_join_stub(old, port)
+	await _until(func() -> bool: return not told.is_empty() and main.multiplayer.get_peers().is_empty())
+	check(told == ([NetSession.CHECKS.protocol % [NetSession.PROTOCOL, 0]] as Array[String]) and not old.loaded and transport.let_go.size() == 1,
+		"a client refused over the stub transport reads why, and the session asks the transport to disconnect it (%s)" % [told])
+	_free_stub_client(old)
+	await _end_run(main)
+
+
+## A client session with a multiplayer of its own. RPC paths count from its parent, as they do from /root on the host.
+func _stub_client(host_run_node: Node) -> SameProcessSession:
+	var root := Node.new()
+	add_child(root)
+	get_tree().set_multiplayer(SceneMultiplayer.new(), root.get_path())
+	var session := SameProcessSession.new()
+	session.host_run_node = host_run_node
+	root.add_child(session)
+	return session
+
+
+func _join_stub(client: NetSession, port: int) -> void:
+	var transport := StubTransport.new()
+	if transport.reach(port) == OK:
+		client.join_over(transport, "the stub host")
+
+
+func _free_stub_client(client: NetSession) -> void:
+	var root := client.get_parent()
+	client.close()
+	get_tree().set_multiplayer(null, root.get_path())
+	root.free()
+
+
+## A WebSocket server can't say which port it got for 0, so the port is picked first.
+func _free_tcp_port() -> int:
+	var probe := TCPServer.new()
+	probe.listen(0, LOOPBACK)
+	var port := probe.get_local_port()
+	probe.stop()
+	return port
+
+
 func _end_run(main: Node) -> void:
 	_kill_clients()
 	main.queue_free()
@@ -419,11 +569,13 @@ func _client(extra: Array[String], port := 0) -> Dictionary:
 	else:
 		OS.set_environment(home, own)
 	_pids.append(pid)
-	await _until(func() -> bool: return FileAccess.file_exists(_answer_path()) or not OS.is_process_running(pid))
-	if not FileAccess.file_exists(_answer_path()):
+	_pid_of[_client_dir] = pid
+	# Retried like in `_ask`: Windows may still refuse the file for a moment
+	await _until(func() -> bool: return FileAccess.open(_answer_path(), FileAccess.READ) != null or not OS.is_process_running(pid))
+	var answer := FileAccess.open(_answer_path(), FileAccess.READ)
+	if answer == null:
 		print("  no answer from the client; its log:\n", FileAccess.get_file_as_string(dir.path_join("client.log")))
 		return {}
-	var answer := FileAccess.open(_answer_path(), FileAccess.READ)
 	var result: Dictionary = answer.get_var()
 	answer.close()  # Windows does not delete an open file, and deleting it is what lets the client quit
 	return result
@@ -451,6 +603,7 @@ func _kill_clients() -> void:
 		if OS.is_process_running(pid):
 			OS.kill(pid)
 	_pids.clear()
+	_pid_of.clear()
 
 
 func _remove_dir(path: String) -> void:

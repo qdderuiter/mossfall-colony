@@ -3,7 +3,7 @@ extends PanelContainer
 ## Menu panel: rounded glass with a dark indigo to deep teal gradient, a warm rim light along the
 ## top edge and a slow light sweep. The theme's panel box only provides the margins.
 
-const RADIUS := 22.0
+const RADIUS: float = UiSpace.RADIUS_PANEL
 const RIM_STEPS := 24
 const SWEEP_SECONDS := 7.0  # one crossing
 const SWEEP_WIDTH := 150.0

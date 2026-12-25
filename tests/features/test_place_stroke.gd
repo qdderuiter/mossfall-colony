@@ -146,13 +146,10 @@ func _test_placement_lag() -> void:
 ## Undo takes back exactly what a stroke placed and refunds it once; in co-op each player has its own stroke.
 func _test_undo_and_coop() -> void:
 	print("Stroke undo and co-op strokes")
-	var main := await _fresh_shared_run()
+	var main := await _fresh_run()
 	var world: World = main.world
-	var coop: Coop = main.coop
-	coop.join(InputSetup.KEYS_RIGHT)
-	coop.finish_join(coop.overlay.picker_choice())
-	var p1 := coop.player(1)
-	var p2 := coop.player(2)
+	var p1: Player = main.coop.player(1)
+	var p2 := _join_friend(main)
 	var row := _row_start(world, p1, ROW_A)
 	var row_b := row + Vector2i(0, ROW_B - ROW_A)
 	p2.global_position = world.center_of(row + Vector2i(ROW_BLOCK.x - 2, -ROW_A))  # top line, right end

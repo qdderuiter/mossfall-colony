@@ -22,7 +22,7 @@ func _test_wind_turbine() -> void:
 	check(stable and bounded and across, "wind is the same for a seed and hour every time, stays 0 to 1, and differs between seeds (3 seeds, 72 hours)")
 	check(is_equal_approx(WindTurbine.output_for(false, 0.5, 0.0), 3.0) and is_equal_approx(WindTurbine.output_for(true, 0.5, 0.0), 4.5) and is_equal_approx(WindTurbine.output_for(false, 0.5, 1.0), 6.0) and is_equal_approx(WindTurbine.output_for(false, 0.1, 0.0), 1.5), "output is 3 on an ordinary hour, x1.5 on the highlands, x2 in a full dust storm and x0.5 on a calm hour")
 
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var pod := world.find_building("crash_pod")
 	var turbine := world.place_building("wind_turbine", _spot_near(world, "wind_turbine", pod.cell + Vector2i(3, 0))) as WindTurbine
@@ -41,7 +41,7 @@ func _test_wind_turbine() -> void:
 	check(ratio_ok and levels.size() > 1, "the rotor turns at 2 rad/s on 3 power and in step with the output (%d output levels seen)" % levels.size())
 
 	var grid := world.power
-	var pole := world.place_building("power_pole", _spot_near(world, "power_pole", turbine.cell + Vector2i(-3, 0)))
+	var pole := world.place_building("power_pole", _spot_near(world, "power_pole", turbine.cell + Vector2i(3, 0)))
 	grid.update(world.buildings.values(), 0.0)
 	check(turbine.is_power_source() and grid.net_of(turbine) == grid.net_of(pole) and grid.net_of(pole).supply >= turbine.power_output() - 0.001, "a wind turbine is a producer the pole network counts")
 

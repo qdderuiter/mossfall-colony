@@ -4,7 +4,9 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_build_menu_model()
-	await _test_left_aligned_dock()
+	await _test_build_bar()
+	await _test_bar_placing()
+	await _test_bar_paint()
 	await _test_storage_costs()
 	await _test_hud_storage_costs()
 	await _test_quick_hotbar()
@@ -30,6 +32,9 @@ func _test_build_menu_model() -> void:
 	check(not "silo" in ids and not "battery" in ids and not "refinery" in ids, "later buildings stay hidden until their item is seen")
 	var entry: Dictionary = menu.entries()[ids.find("crate")]
 	check(not entry.affordable and entry.missing == "Need 8 more Rock", "an unaffordable entry says what is missing")
+	var gray := menu.icons.gray_icon_for("crate").get_image()
+	var middle := gray.get_pixelv(gray.get_size() / 2)
+	check(middle.r == middle.g and middle.g == middle.b, "an unaffordable card draws a grey icon (%s)" % middle)
 	p.inventory.add("regolith", 8)
 	entry = menu.entries()[menu.card_ids().find("crate")]
 	check(entry.affordable and entry.missing == "", "the same entry is affordable once the items are there")
@@ -57,13 +62,13 @@ func _test_build_menu_model() -> void:
 	menu.focus = 0
 	menu.move_focus(1, 0)
 	check(menu.active_group() == "gather" and menu.focused_id() != menu.open_card_ids()[0], "right moves within the open group")
-	_test_build_dock_layout(menu, p)
+	_test_build_bar_layout(menu)
 	main.queue_free()
 
 
 ## Build costs use the same map-wide storages for the menu and placement.
 func _test_storage_costs() -> void:
-	var main := await _fresh_shared_run()
+	var main := await _fresh_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.inventory = Inventory.new(8)
@@ -81,8 +86,8 @@ func _test_storage_costs() -> void:
 	ghost.player = p
 	ghost.world = world
 	var ghost_parts := ghost.cost_parts()
-	var header := p.menu._header_rows("crate")
-	check(lines[0].have == 7 and Buildings.missing_text("crate", p.inventory, sources) == "Need 1 more Rock" and ghost_parts[0].have == 7 and header[0][1].text == "7/8 Rock", "info and ghost counts include silo stock and preserve the missing wording")
+	var card: Dictionary = p.menu.card_info("crate").costs[0]
+	check(lines[0].have == 7 and Buildings.missing_text("crate", p.inventory, sources) == "Need 1 more Rock" and ghost_parts[0].have == 7 and card.have == 7 and card.need == 8 and card.name == "Rock", "info and ghost counts include silo stock and preserve the missing wording")
 	ghost.free()
 	silo.storage.add("regolith", 1)
 	check(p.menu.entries()[index].affordable and p._cost_error() == "", "stocking the silo immediately brightens the card and allows payment")
@@ -93,26 +98,23 @@ func _test_storage_costs() -> void:
 	crate.storage.add("regolith", 8)
 	check(p.menu.entries()[index].affordable, "crate stock also brightens the card")
 	crate.storage.remove("regolith", 8)
-	main.coop.join(InputSetup.KEYS_RIGHT)
-	main.coop.finish_join(main.coop.overlay.picker_choice())
-	var p2: Player = main.coop.player(2)
-	p2.inventory = Inventory.new(8)
+	var friend := _join_friend(main)
+	friend.inventory = Inventory.new(8)
+	friend.start_placing("crate")
 	p.inventory.add("regolith", 8)
-	check(p.menu.entries()[index].affordable and not p2.menu.entries()[index].affordable, "co-op menus count only their own player bag")
+	check(p.menu.entries()[index].affordable and friend._cost_error() != "", "each player's cost check counts only their own bag")
 	silo.storage.add("regolith", 8)
-	check(p2.menu.entries()[index].affordable, "shared silo stock contributes to the second player's menu")
+	check(friend._cost_error() == "", "shared silo stock counts for a friend's cost too")
 	main.queue_free()
 	await get_tree().process_frame
 
 
 ## The HUD cost line and quick hotbar count the player's own bag plus every crate and silo (#630).
 func _test_hud_storage_costs() -> void:
-	var main := await _fresh_shared_run()
+	var main := await _fresh_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	main.coop.join(InputSetup.KEYS_RIGHT)
-	main.coop.finish_join(main.coop.overlay.picker_choice())
-	var p2: Player = main.coop.player(2)
+	var p2 := _join_friend(main)
 	p.inventory = Inventory.new(8)
 	p.inventory.add("regolith", 1)
 	p2.inventory = Inventory.new(8)
@@ -177,15 +179,6 @@ func _test_quick_hotbar() -> void:
 	_press_key(KEY_1, true)
 	await get_tree().process_frame
 	check(p.build_state == Player.BuildState.NONE, "Ctrl+1 leaves the hotbar alone")
-	var co_op_clash := false
-	for slot in Player.HOTBAR_SIZE:
-		for key: Key in BuildMenu.DIGIT_KEYS[2]:
-			var event := InputEventKey.new()
-			event.physical_keycode = key
-			event.pressed = true
-			event.ctrl_pressed = true
-			co_op_clash = co_op_clash or event.is_action("hotbar_%d" % (slot + 1))
-	check(not co_op_clash, "player 2's keypad does not drive the hotbar")
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
 	var kept := p.recent_buildings.duplicate()
 	p.recent_buildings.clear()
@@ -274,26 +267,21 @@ func _press_key(key: int, ctrl: bool) -> void:
 		Input.parse_input_event(event)
 
 
-## The build dock (#446): grouped grids, no scrolling, tab switching, 1-9 in open group, 1280x720 fit.
-func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
-	# 2. Active group lays cards out in rows of COLUMNS with no sideways scrolling.
+## The build bar's groups (#446): no scrolling, non-overlapping slots, 1-9 in the open group, per-player key names.
+func _test_build_bar_layout(menu: BuildMenu) -> void:
 	menu.set_group("base")
 	var base_ids := menu.open_card_ids()
 	var lay: Dictionary = menu._layout()
-	var rects: Array[Rect2] = lay.rects
-	var widest := 0.0
-	for r in rects:
-		widest = maxf(widest, r.end.x)
-	check(rects.size() == base_ids.size() and widest <= BuildMenu.DOCK_MIN_W - BuildMenu.PAD,
-		"base group shows all %d cards inside the dock with no scrolling" % base_ids.size())
-	check(lay.tabs.size() == menu.group_ids().size(), "each non-empty group has a clickable tab")
+	var rects: Array[Rect2] = lay.slots
+	var inside := true
 	var no_overlap := true
 	for i in rects.size():
+		inside = inside and Rect2(Vector2.ZERO, lay.size).encloses(rects[i])
 		for j in range(i + 1, rects.size()):
-			if rects[i].intersects(rects[j]):
-				no_overlap = false
-	check(no_overlap, "grid cards never overlap")
-	# 3. Switching groups via Q/E (jump_group) and set_group; 1-9 picks nth card in the open group.
+			no_overlap = no_overlap and not rects[i].intersects(rects[j])
+	check(rects.size() == base_ids.size() and inside, "the base group shows all %d slots inside the bar with no scrolling" % base_ids.size())
+	check(lay.tabs.size() == menu.group_ids().size() + 1, "each non-empty group and Paint has a button")
+	check(no_overlap, "slots never overlap")
 	menu.set_group("gather")
 	var gather_ids := menu.open_card_ids()
 	check(menu.pick_nth(0) == gather_ids[0] and menu.focused_id() == gather_ids[0],
@@ -305,82 +293,41 @@ func _test_build_dock_layout(menu: BuildMenu, _p: Player) -> void:
 	var make_ids := menu.open_card_ids()
 	check(menu.active_group() == "make" and menu.pick_nth(0) == make_ids[0],
 		"jump_group switches to Make and key 1 picks its first card")
-	# 4. Fits 1280x720 without overlapping the top bar or the goal overlay.
-	var goal_bottom := GoalOverlay.TOAST_Y + GoalOverlay.LINE_H + 60.0  # generous max with 2-line hint
-	var max_top := 720.0 - BuildMenu.BOTTOM - menu.dock_height()
-	menu.set_group("base")
-	var base_top := 720.0 - BuildMenu.BOTTOM - menu.dock_height()
-	check(max_top > goal_bottom and base_top > goal_bottom,
-		"grouped grid fits 1280x720 clear of top bar and goal overlay (base top %.0f > %.0f)" % [base_top, goal_bottom])
-	# 4b. With everything unlocked every group still fits the reserved two rows.
-	var p_world: World = menu.player.world
-	var saved_seen := p_world.seen_items.duplicate()
-	for item_id: String in Items.ITEMS:
-		p_world.note_item(item_id)
-	menu.set_group("base")
-	var tall_h := menu.dock_height()
-	menu._place_dock()
-	check(menu.open_card_ids().size() >= 7 and is_equal_approx(tall_h, BuildMenu.DOCK_H) and is_equal_approx(menu.size.y, tall_h),
-		"all %d base cards fit the two reserved rows (%.0f)" % [menu.open_card_ids().size(), tall_h])
-	# 5. Arrow navigation stays inside the open group grid.
-	menu.set_group("base")
-	var b0 := menu.focused_id()
-	menu.move_focus(0, 1)
-	check(menu.active_group() == "base" and menu.focused_id() != b0,
-		"down moves to the next row inside the active group grid")
-	p_world.seen_items = saved_seen
-	menu.focus = 0
-	# 6. De-cluttered dock (#577): <=2 header lines, relevant-now hints, <=main DOCK_H (306), paint bar collapsed by default.
-	check(menu.header_line_count() == 2 and menu._header_rows("").is_empty(),
-		"build dock header draws 2 lines for a focused building, none without (%d)" % menu.header_line_count())
-	var hints := menu.visible_hints()
-	check(hints.size() == 4 and hints.has("WASD move") and hints.has("Space place")
-		and hints.has("R rotate") and hints.has("Esc leave"),
-		"build dock shows only the 4 relevant-now hints (%s)" % [hints])
-	var own_index := menu.player.player_index
-	menu.player.player_index = 2
-	var p2_hints := menu.visible_hints()
-	menu.player.player_index = own_index
-	check(hints[0] == "WASD move" and p2_hints[0] == "Arrows move",
-		"each player's build dock names their own movement keys (%s / %s)" % [hints[0], p2_hints[0]])
-	menu.player.player_index = 2
-	InputSetup.bind_player(2, [InputSetup.pad_device(1)])  # pad only: proves the names follow the input map
-	var pad_hints := menu.visible_hints()
+	var p := menu.player
+	p.build_state = Player.BuildState.MENU
+	var hints := _hint_text(menu)
+	InputSetup.bind_player(1, [InputSetup.pad_device(1)])  # pad only: proves the names follow the input map
+	var pad_hints := _hint_text(menu)
 	InputSetup.reset_bindings()
-	menu.player.player_index = own_index
-	check(p2_hints.slice(1) == PackedStringArray(["Enter place", "End rotate", "Backspace leave"])
-		and pad_hints.slice(1) == PackedStringArray(["A place", "RS rotate", "B leave"]),
-		"each player's build dock names their own place, rotate and leave keys (%s / %s)" % [p2_hints, pad_hints])
-	const MAIN_DOCK_H := 306.0
-	check(BuildMenu.DOCK_H <= MAIN_DOCK_H,
-		"build dock height does not grow vs main (%.0f <= %.0f)" % [BuildMenu.DOCK_H, MAIN_DOCK_H])
-	menu.paint_expanded = false
-	menu.player.build_state = Player.BuildState.MENU
-	check(not menu.is_paint_expanded() and menu.visible_paint_controls() == 1
-		and menu.paint_swatch_at(menu.paint_swatch_rects()[0].get_center()) == -1,
-		"paint bar collapses to one compact control when not painting")
-	menu.paint_expanded = true
-	check(menu.is_paint_expanded() and menu.visible_paint_controls() == 1 + ModelLoader.PAINT_PALETTE.size() + 1
-		and menu.paint_swatch_at(menu.paint_swatch_rects()[0].get_center()) == 0,
-		"paint bar expands to show toggle, 12 swatches, and Reset")
-	# Click path: the collapsed Paint pill toggles paint_expanded through _gui_input.
-	menu.paint_expanded = false
-	var pill_click := InputEventMouseButton.new()
-	pill_click.button_index = MOUSE_BUTTON_LEFT
-	pill_click.pressed = true
-	pill_click.position = menu.paint_toggle_rect().get_center()
-	menu._gui_input(pill_click)
-	var opened_by_click := menu.paint_expanded
-	menu._gui_input(pill_click)
-	check(opened_by_click and not menu.paint_expanded,
-		"clicking the Paint pill expands the bar, a second click collapses it")
-	menu.paint_expanded = false
-	menu.player.build_state = Player.BuildState.NONE
-	menu.focus = 0
+	p.build_state = Player.BuildState.NONE
+	check(hints == "Q E group, Space pick, Esc close" and pad_hints == "LB RB group, A pick, B close",
+		"the card names the bound group, pick and close keys (%s / %s)" % [hints, pad_hints])
+	var saved_bindings := GameSettings.key_bindings.duplicate()
+	var long_keys := {"p1_prev": KEY_PAGEUP, "p1_next": KEY_PAGEDOWN, "p1_use": KEY_ENTER, "p1_cancel": KEY_BACKSPACE}
+	for action: String in long_keys:
+		InputSetup.rebind(action, long_keys[action])
+	p.build_state = Player.BuildState.MENU
+	var inner := menu.card_rect().size.x - 2.0 * BuildMenu.CARD_PAD.x
+	var rows := menu.hint_rows(inner)
+	var fits := rows.size() == 2
+	for row: Array in rows:
+		var row_w := -float(UiSpace.M)
+		for hint: Dictionary in row:
+			row_w += float(hint.w) + UiSpace.M
+		fits = fits and row_w <= inner
+	p.build_state = Player.BuildState.NONE
+	InputSetup.reset_key_bindings()
+	GameSettings.key_bindings = saved_bindings
+	InputSetup.apply_key_bindings()
+	check(fits, "longer key hints wrap to a second row inside the card")
 
 
-## #585: a bottom-left dock whose cards and tabs keep one left origin, no taller than before, clear of the HUD.
-func _test_left_aligned_dock() -> void:
+func _hint_text(menu: BuildMenu) -> String:
+	return ", ".join(menu.hints().map(func(h: Dictionary) -> String: return "%s %s" % [h.key, h.verb]))
+
+
+## #1010: the bar stands in for the bag bar and hotbar, never meets the HUD or the other bar, and fits 1280x720.
+func _test_build_bar() -> void:
 	var main := await _fresh_run()
 	var world: World = main.world
 	var hud: CanvasLayer = main.hud
@@ -400,74 +347,134 @@ func _test_left_aligned_dock() -> void:
 	hud.show_settler(settler)
 	menu._process(0.0)
 	check(dock_closed_card and settler_card.visible and not menu.visible and p.build_state == Player.BuildState.NONE,
-		"player 1's dock and the settler card are never open together: the one asked for last wins")
+		"player 1's bar and the settler card are never open together: the one asked for last wins")
+	settler_card.close()
+	p.remember_building("crate")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var before: bool = hud.bars[0].visible and hud.hotbar.visible
+	p.open_menu()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var during: bool = menu.visible and not hud.bars[0].visible and not hud.hotbar.visible
+	p.close_build()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var after: bool = hud.bars[0].visible and hud.hotbar.visible
 	p.open_menu()
 	menu._process(0.0)
 	var views: Array[Vector2] = [Vector2(1280, 720), Vector2(1600, 900)]
-	var off_origin: Array[String] = []
-	var too_tall: Array[String] = []
-	for view in views:
-		for group in menu.group_ids():
-			menu.set_group(group)
-			menu._place_dock(view)
-			var lay: Dictionary = menu._layout()
-			var card: Rect2 = lay.rects[0]
-			var tab: Rect2 = lay.tabs[0].rect
-			if menu.position.x != BuildMenu.MARGIN or card.position.x != BuildMenu.PAD or tab.position.x != BuildMenu.PAD:
-				off_origin.append("%s %s: dock %.0f card %.0f tab %.0f" % [view, group, menu.position.x, card.position.x, tab.position.x])
-			if menu.size.y > BuildMenu.DOCK_H:
-				too_tall.append("%s %s: %.0f" % [view, group, menu.size.y])
-	check(menu.group_ids().size() == Buildings.CATEGORIES.size() and off_origin.is_empty(),
-		"first card and first tab sit on the dock's left padding on every tab and resolution %s" % [off_origin])
-	const MAIN_DOCK_H := 306.0
-	check(BuildMenu.DOCK_H <= MAIN_DOCK_H and too_tall.is_empty(),
-		"the dock is no taller than main's on any tab (%.0f <= %.0f) %s" % [BuildMenu.DOCK_H, MAIN_DOCK_H, too_tall])
 	var bad := _dock_overlaps(main, views)
-	var second := GameSession.character_for(2)
-	main.spawn_player(2, second.suit, second.accent)
-	hud.players[1].build_state = Player.BuildState.MENU
-	hud.menus[1]._process(0.0)
-	bad.append_array(_dock_overlaps(main, views))
-	check(bad.is_empty(), "open docks clear the inventory bars, the wrapped bar, the hotbar, alerts and minimap, solo and co-op %s" % [bad])
+	check(before and during and after and bad.is_empty(),
+		"the open bar hides the bag bar and hotbar, clears the other HUD, slots stay 40 px or more (%s %s %s %s)" % [before, during, after, bad])
 	main.queue_free()
 	await get_tree().process_frame
 
 
-## One line per HUD rect an open dock meets, at every view and backpack tier (the top tier wraps the bar).
+## #1010: the bar stays while placing from it, digits and clicks switch, cancel returns; hotbar placing just ends.
+func _test_bar_placing() -> void:
+	var main := await _fresh_run()
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var menu: BuildMenu = p.menu
+	for item_id: String in Items.ITEMS:
+		main.world.note_item(item_id)
+	p.open_menu()
+	await get_tree().process_frame
+	menu.set_group("base")
+	var ids := menu.open_card_ids()
+	_click_bar(menu, 0)
+	await get_tree().process_frame
+	var clicked := p.build_state == Player.BuildState.PLACING and p.placing_id == ids[0] and menu.visible
+	await _tap_key(KEY_2)
+	var by_digit := p.placing_id == ids[1] and menu.visible
+	_click_bar(menu, 2)
+	var by_click := p.placing_id == ids[2]
+	await _tap_key(KEY_ESCAPE)
+	var back := p.build_state == Player.BuildState.MENU and menu.visible
+	p.close_build()
+	p.remember_building(ids[0])
+	await get_tree().process_frame
+	await _tap_key(KEY_1)
+	var from_hotbar := p.build_state == Player.BuildState.PLACING and not menu.visible
+	await _tap_key(KEY_ESCAPE)
+	var ended := p.build_state == Player.BuildState.NONE
+	check(clicked and by_digit and by_click and back and from_hotbar and ended,
+		"placing from the bar keeps it and cancel returns to it; hotbar placing just ends (%s %s %s %s %s %s)" % [clicked, by_digit, by_click, back, from_hotbar, ended])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #1010: Paint is the last group, reached with next, its swatches moved over with right and picked with use.
+func _test_bar_paint() -> void:
+	var main := await _fresh_run()
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var menu: BuildMenu = p.menu
+	p.open_menu()
+	await get_tree().process_frame
+	for i in menu.group_ids().size():
+		await _tap_key(KEY_E)
+	var on_paint: bool = menu.open_tab() == BuildMenu.PAINT and menu.tab_ids()[-1] == BuildMenu.PAINT and menu._layout().slots.size() == 13
+	await _tap_key(KEY_D)
+	await _tap_key(KEY_SPACE)
+	check(on_paint and p.build_state == Player.BuildState.PAINTING and p.paint_color == String(ModelLoader.PAINT_PALETTE[1]["hex"]) and menu.visible,
+		"Paint is the last group and picking its second swatch starts painting (%s %d '%s')" % [on_paint, p.build_state, p.paint_color])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _click_bar(menu: BuildMenu, slot: int) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	var slots: Array[Rect2] = menu._layout().slots
+	click.position = slots[slot].get_center()
+	menu._gui_input(click)
+
+
+## Holds a key over two physics frames so the player's polled input sees it.
+func _tap_key(key: int) -> void:
+	for down: bool in [true, false]:
+		_hold_key(key, down, false)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+	await get_tree().process_frame
+
+
+## One line per HUD rect an open bar or its card meets, and per slot under 40 px, at every view and backpack tier.
 func _dock_overlaps(main: Node, views: Array[Vector2]) -> Array[String]:
 	var hud: CanvasLayer = main.hud
 	var strip: AlertStrip = hud.alert_strip
-	# The tallest the alert column can get: MAX_SHOWN icons and the "+N" chip.
-	strip.size = Vector2(AlertStrip.ICON, (Alerts.MAX_SHOWN + 1) * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP)
+	# The widest the alert row can get: MAX_SHOWN icons and the "+N" chip.
+	strip.size = Vector2((Alerts.MAX_SHOWN + 1) * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP, AlertStrip.ICON)
 	var out: Array[String] = []
 	for view in views:
 		for tier in Gear.max_tier("backpack") + 1:
 			for p: Player in hud.players:
 				p.wear("backpack", tier)
-				p.remember_building("crate")
 			hud._fit_bars(view)
-			for group: String in Buildings.CATEGORIES:
+			for group: String in hud.menus[0].tab_ids():
 				for m: BuildMenu in hud.menus:
 					m.set_group(group)
 					m._place_dock(view)
-				var hotbar_size := QuickHotbar.frame_size(Player.HOTBAR_SIZE)
 				var rects := {
 					"minimap": hud.minimap_rect(view),
-					"hotbar": Rect2(Vector2(hud.hotbar.left, hud.hotbar.bottom - hotbar_size.y), hotbar_size),
-					"alerts": Rect2(Vector2(strip._left_edge(), AlertStrip.POS.y), strip.size),
+					"alerts": Rect2(Vector2(strip._left_edge(), strip._top_edge()), strip.size),
 				}
-				if hud.settler_card.visible:
-					var card_ui: SettlerCard = hud.settler_card
-					var card_anchor := view * Vector2(card_ui.anchor_left, card_ui.anchor_top)  # anchored like the minimap, so placed per view
-					rects["settler card"] = Rect2(card_anchor + Vector2(card_ui.offset_left, card_ui.offset_top), card_ui.size)
 				for i in hud.bars.size():
 					var bar: InventoryBar = hud.bars[i]
-					rects["inventory %d" % (i + 1)] = Rect2(bar.position, bar.size)
-				for m: BuildMenu in hud.menus:
-					var dock := Rect2(m.position, m.size)
-					var at := "%s, %s, tier %d, %d players" % [view, group, tier, hud.players.size()]
+					if bar.visible:
+						rects["inventory %d" % (i + 1)] = Rect2(bar.position, bar.size)
+				for i in hud.menus.size():
+					var m: BuildMenu = hud.menus[i]
+					if not m.visible:
+						continue
+					var dock := m.dock_rect()
+					var at := "%s, %s, tier %d" % [view, group, tier]
 					if not Rect2(Vector2.ZERO, view).encloses(dock):
 						out.append("%s off screen at %s" % [m.name, at])
+					for slot: Rect2 in m._layout().slots:
+						if slot.size.x < BuildMenu.MIN_SLOT:
+							out.append("%s slot %.0f px at %s" % [m.name, slot.size.x, at])
 					for other: String in rects:
 						if dock.intersects(rects[other]):
 							out.append("%s meets %s at %s" % [m.name, other, at])
@@ -581,8 +588,8 @@ func _test_drag_undo() -> void:
 	p.cursor_cell = row_start
 	check(p.ghost_error() == "Something is already here" and not p.ghost_cell_ok(row_start), tag + "the ghost says why (occupied) and marks the cell")
 	p.close_build()
-	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
-	check(main.hud.help_text().contains("undo") and main.hud.help_text().contains("row"), tag + "the help text mentions undo and dragging")
+	check(not InputMap.action_get_events("p1_undo").is_empty(), tag + "undo is bound")
+	check(main.hud.help_text().contains("Undo"), tag + "the help text mentions undo")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -613,7 +620,8 @@ func _test_build_ghost_cost() -> void:
 
 	# 3. TagLayout keeps ghost tag clear of bottom dock and nearby building tag with zero overlap.
 	var view := Vector2(1600.0, 900.0)
-	var dock := TagLayout.dock_rect(view, BuildMenu.DOCK_H, BuildMenu.BOTTOM)
+	var hud_constants := (load("res://scripts/ui/hud.gd") as Script).get_script_constant_map()
+	var dock := TagLayout.dock_rect(view, hud_constants.TOAST_ROOM, hud_constants.MIN_BAR_CLEARANCE)
 	var building_tag := Rect2(740.0, dock.position.y - 30.0, 120.0, 26.0)
 	var ghost_tag := Rect2(720.0, dock.position.y - 10.0, 180.0, 56.0)
 	var laid := TagLayout.resolve([building_tag, ghost_tag], [dock], Rect2(Vector2.ZERO, view))

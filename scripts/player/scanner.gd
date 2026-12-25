@@ -19,6 +19,7 @@ const MIN_DIR_LEN_SQ := 0.001  # minimum squared px distance for a valid directi
 const RARE_MINERALS: Array[String] = ["crystal", "gold", "uranium", "titanium", "lithium"]  # highlighted finds
 
 var upgraded := false  # true once a focus lens has been fitted
+var bonus_cells := 0  # added to the range by the carrier's perk
 var cooldown_left := 0.0  # game seconds remaining until the next pulse
 var ring_age := -1.0  # 0..RING_DURATION while the ring is expanding; < 0 when finished
 var pulse_origin := Vector2i.ZERO  # cell from which the active or last pulse fired
@@ -101,8 +102,8 @@ static func nearest_unseen_mineral(world: World, origin: Vector2i) -> Vector2i:
 ## Effective scan radius in cells (45 once upgraded or while holding a focus lens, else 30).
 func range_cells(inv: Inventory = null) -> int:
 	if upgraded or (inv != null and inv.count(LENS_ITEM) > 0):
-		return LENS_RANGE
-	return BASE_RANGE
+		return LENS_RANGE + bonus_cells
+	return BASE_RANGE + bonus_cells
 
 
 ## Consumes one focus lens from `inv` to permanently upgrade the scanner to 45 cells.

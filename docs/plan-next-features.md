@@ -63,16 +63,8 @@ No belts, pipes or wires. Add rows to const Dictionaries, not new systems, unles
 - Some offers are **upgrades** (drone speed, battery size, extractor yield) instead of items, giving a light tech path without a research tree.
 **Size:** 2 PRs, 2 models.
 
-### F7. Local co-op (two players, one screen)
-**Why:** the long-standing goal (design doc step 4) before online. Much already supports it (player 2 inputs, `players` group, per-player HUD, panel docking).
-- Shared camera that frames both players (zoom out up to a limit), or split screen with a SubViewport per player when they are far apart.
-- Player 2 joins from the pause menu or by pressing a key on the second keyboard half / controller; controller support for both players (the "controller pass" TODO in `input_setup.gd`).
-- ~~**Revive**: a passed-out player is revived by the other sharing oxygen (design doc rule).~~ Obsolete: oxygen and passing out were removed (`docs/plan-remove-oxygen.md`).
-- Saves already store a players array.
-**Size:** 3 PRs. Best after F1, because the camera and views change in F1.
-
 ## 4. Recommendation
-Build **F1 then F2** next: together they turn the current loop into something Quinten can hand to a playtester, and F2 measures the spire pacing. Then **F3** (cheap, high charm) and **F4** (the logistics tier already chosen). F5, F6 and F7 after a playtest, in the order the playtest suggests. Everything here is a proposal until Quinten picks.
+Build **F1 then F2** next: together they turn the current loop into something Quinten can hand to a playtester, and F2 measures the spire pacing. Then **F3** (cheap, high charm) and **F4** (the logistics tier already chosen). F5 and F6 after a playtest, in the order the playtest suggests. Everything here is a proposal until Quinten picks.
 
 ## 5. Not proposed (scope guard)
 Belts, pipes, power wires, combat or hostile creatures, a research tree, hunger/thirst for the player, permadeath. Any of these would be a separate decision by Quinten.

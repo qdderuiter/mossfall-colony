@@ -165,11 +165,11 @@ func opened(view: int, cell: Vector2i) -> void:
 	elif player.build_state != Player.BuildState.NONE or player.panel_machine != null:
 		return  # the player has opened something else since
 	elif view == View.BOARD:
-		player.open_board()
+		LogScreen.open_board(player)
 	elif view == View.MAILBOX:
-		player.open_mailbox()
+		MailboxScreen.open(player)
 	elif view == View.TRADE:
-		player.open_trade()
+		TradeScreen.open(player)
 	elif view == View.RECIPES:
 		var machine := player.world.building_at(cell) as Machine
 		if machine != null:
@@ -266,7 +266,7 @@ func _building_in_reach(player: Player, cell: Vector2i) -> Building:
 
 ## Is `cell` where the client of `player` could have put the cursor? If not, the player hears so.
 func _is_in_build_range(player: Player, cell: Vector2i) -> bool:
-	if player.travel.is_active() or Vector2(cell - player.world.cell_of(player.global_position)).length() > Player.BUILD_RANGE + LEAD_CELLS:
+	if player.travel.is_active() or Vector2(cell - player.world.cell_of(player.global_position)).length() > player.build_range() + LEAD_CELLS:
 		player.message.emit(TOO_FAR)
 		return false
 	return true
@@ -345,7 +345,7 @@ func _sort_bag(player: Player) -> void:
 
 func _equip(player: Player, slot: int, item: String) -> void:
 	if _holds(player, slot, item):
-		player.equip(slot)
+		player.use_slot(slot)
 
 
 func _use_hotbar(player: Player, slot: int) -> void:
@@ -359,11 +359,11 @@ func _use_hotbar(player: Player, slot: int) -> void:
 
 
 func _claim_task(player: Player, index: int) -> void:
-	player.claim_task(index)
+	LogScreen.claim_task(player, index)
 
 
 func _claim_gift(player: Player, id: String) -> void:
-	player.claim_letter_gift(id)
+	MailboxScreen.claim_letter_gift(player, id)
 
 
 func _set_identity(player: Player, colony_name: String, emblem: int, palette: int) -> void:
@@ -461,25 +461,25 @@ func _pause(player: Player, paused: bool) -> void:
 func _pick_recipe(player: Player, cell: Vector2i, recipe: String) -> void:
 	var machine := _machine_for(player, cell, recipe)
 	if machine != null:
-		player.pick_recipe(machine, recipe)
+		MachineScreen.pick_recipe(player, machine, recipe)
 
 
 func _queue_recipe(player: Player, cell: Vector2i, recipe: String, many: bool) -> void:
 	var machine := _machine_for(player, cell, recipe)
 	if machine != null:
-		player.queue_recipe(machine, recipe, many)
+		MachineScreen.queue_recipe(player, machine, recipe, many)
 
 
 func _clear_queue(player: Player, cell: Vector2i) -> void:
 	var machine := _building_in_reach(player, cell) as Machine
 	if machine != null and not machine.queue.is_empty():
-		player.clear_queue(machine)
+		MachineScreen.clear_queue(player, machine)
 
 
 func _toggle_crystal(player: Player, cell: Vector2i) -> void:
 	var machine := _building_in_reach(player, cell) as Machine
 	if machine != null:
-		player.toggle_crystal(machine)
+		MachineScreen.toggle_crystal(player, machine)
 
 
 ## `index`: which of today's offers. The host checks the reach, the visit and the bag.

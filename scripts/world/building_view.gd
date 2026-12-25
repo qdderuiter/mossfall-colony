@@ -9,6 +9,10 @@ const EMIT_PREFIX := "emit_"
 const FOG_LAMP_BOOST := 1.5  # extra share of emission lamps get in full fog, so they glow through it
 const EFFECT_EASE_SECONDS := 0.5  # machine spin and glow ease in/out duration (#363)
 const ANIM_PREFIX := "anim_"
+const LAMP_NODES := "lamp_*"
+const STEAM_NODE := "emit_steam"  # empty node where a building's steam starts
+const LAMP_RANGE_M := 2.0  # reach of a lamp's light, about one and a half cells
+const LAMP_ENERGY := 0.6  # light energy at a glow of 1
 const STEAM_MAX_PER_MACHINE := 6  # max pooled puffs per running smelter (#364)
 const STEAM_POOL_MAX := 180  # shared MultiMesh pool (30 machines x 6 puffs)
 const STEAM_CHIMNEY_LOCAL := Vector3(0.42, 1.38, -0.07)  # just above smelter.glb chimney_lip
@@ -33,7 +37,7 @@ var _view_fwd := Vector3.FORWARD  # ground direction the camera looks along
 var _ranges: DroneRangeView  # tints machines inside drone range; told when a model node is replaced
 var _building_lods := {}  # Building -> {near_path, far_path, group, size, is_far}: machines that have a far mesh (#351)
 var _buildings := {}  # Building -> Node3D
-var _glows := {}  # Building -> Array of {mat, base, name, cur, target, span, last}: emit_* materials this building drives
+var _glows := {}  # Building -> Array of {mat, base, name, cur, target, span, last, light}: emit_* materials this building drives
 var _spinners := {}  # Building -> Array of {node, name, cur, rate}: anim_* nodes this building turns
 var _steams := {}  # Smelter -> Array[Dictionary]: pooled puff states (<= STEAM_MAX_PER_MACHINE each)
 var _seen: Array[Building] = []  # the buildings on screen that have lamps or turning parts
@@ -97,6 +101,8 @@ func _on_building_placed(b: Building) -> void:
 	if b is Mailbox:
 		_mailboxes.append(b)
 		(b as Mailbox).sync_flag(m)
+	if b is GardenPlot:
+		(b as GardenPlot).attach_plants(m)
 	_register_building_lod(b, model, m)
 
 
@@ -108,7 +114,7 @@ func _make_building_model(b: Building, model: String) -> Node3D:
 	elif model != "":
 		m = ModelLoader.instance(model)
 	elif b.id == "wind_turbine":
-		m = _make_turbine()  # no model yet (#238): a stand-in whose anim_rotor turns with the output
+		m = make_turbine()  # no model yet (#238): a stand-in whose anim_rotor turns with the output
 	else:
 		m = b.stopgap_model()
 	if m == null:
@@ -187,6 +193,14 @@ static func _carry_effect_state(after: Array, before: Array, keys: Array[String]
 					entry[key] = prev[key]
 
 
+## CableView turns each pole to face its line.
+func turn_poles(yaws: Dictionary) -> void:
+	for b: Building in yaws:
+		var m: Node3D = _buildings.get(b)
+		if m != null:
+			m.rotation.y = yaws[b]
+
+
 func _on_building_painted(b: Building) -> void:
 	var m: Node3D = _buildings.get(b)
 	if m == null:
@@ -225,7 +239,9 @@ func _collect_effects(b: Building, m: Node3D) -> void:
 			mi.set_surface_override_material(i, copy)
 			var init_k := b.emission_scale(sm.resource_name) * lamp_boost
 			glows.append({"mat": copy, "base": copy.emission_energy_multiplier, "name": sm.resource_name,
-				"cur": init_k, "target": init_k, "span": 0.0, "last": -1.0})
+				"cur": init_k, "target": init_k, "span": 0.0, "last": -1.0,
+				"light": _make_lamp(m, copy.emission) if sm.resource_name == b.lamp_material() else null})
+	_place_steam(b, m)
 	if not glows.is_empty():
 		_glows[b] = glows
 	var spinners: Array[Dictionary] = []
@@ -275,6 +291,8 @@ func _ease_glows(b: Building, lamp_boost: float, dt: float) -> void:
 		if absf(cur - float(g.last)) > 0.001:
 			g.last = cur
 			(g.mat as StandardMaterial3D).emission_energy_multiplier = float(g.base) * cur
+			if g.light != null:
+				(g.light as OmniLight3D).light_energy = LAMP_ENERGY * cur
 
 
 ## Turns the moving parts of `b`, easing to the speed it asks for.
@@ -295,6 +313,26 @@ func _turn_spinners(b: Building, dt: float) -> void:
 				sp.cur = 0.0
 		if cur != 0.0 and dt > 0.0:
 			(sp.node as Node3D).rotate_y(cur * dt)
+
+
+## A shadowless light on the model's lamp node, or null without one. `_ease_glows` sets its energy.
+func _make_lamp(m: Node3D, color: Color) -> OmniLight3D:
+	var at := m.find_child(LAMP_NODES, true, false) as Node3D
+	if at == null:
+		return null
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.omni_range = LAMP_RANGE_M
+	light.light_energy = 0.0
+	at.add_child(light)
+	return light
+
+
+func _place_steam(b: Building, m: Node3D) -> void:
+	var steam := b.make_steam()
+	var at := m.find_child(STEAM_NODE, true, false) as Node3D
+	if steam != null and at != null:
+		at.add_child(steam)
 
 
 ## Looks up which buildings are on screen. Off screen nothing is animated: with hundreds of machines that was half the
@@ -447,7 +485,7 @@ func _remove_colony_banner() -> void:
 
 ## Stand-in wind turbine: a grey tower with a three-blade rotor on an `anim_rotor` node, so `_collect_effects`
 ## finds it and `spin_speed` turns it like any model.
-func _make_turbine() -> Node3D:
+static func make_turbine() -> Node3D:
 	var root := Node3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = TURBINE_GREY

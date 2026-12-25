@@ -6,6 +6,13 @@ extends Control
 signal pins_changed(pins: Array[Dictionary])
 signal jump_requested(cell: Vector2i)
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {
+	"name": "WorldMap", "when": "start", "order": 1500, "anchor": Control.PRESET_CENTER,
+	"at": Vector2(-PANEL_SIZE.x * 0.5, -PANEL_SIZE.y * 0.5 + 32.0),
+	"gets": {"minimap": "Minimap"}, "sends": {"pins_changed": "Minimap.set_pins"}, "first_player": "bind",
+	"toggle": "toggle_world_map", "closes_on": "p1_cancel", "cancel_order": 700,  # after the settler card (800), before the recipe book (500)
+}
 const PANEL_SIZE := Vector2(912.0, 668.0)
 const DEPOSIT_DOT := 2.0  # px radius of a marked deposit in Creative
 const MAP_AREA := Vector2(600.0, 600.0)
@@ -41,6 +48,7 @@ const PIN_ICONS: Array[Dictionary] = [
 var is_open := false
 var world: World = null
 var player: Player = null
+var minimap: Minimap = null  # lends the map its terrain texture
 var texture: ImageTexture = null
 var zoom := 1.0
 var pan_offset := Vector2.ZERO  # in unscaled map-area pixels from center
@@ -85,7 +93,6 @@ static func icon_ids() -> Array[String]:
 
 
 func _init() -> void:
-	name = "WorldMap"
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
@@ -102,6 +109,7 @@ func _build_sidebar() -> void:
 	style.bg_color = PANEL_BG
 	style.border_color = BORDER_COLOR
 	style.set_border_width_all(1)
+	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	style.content_margin_left = UiSpace.M
 	style.content_margin_right = UiSpace.M
 	style.content_margin_top = UiSpace.S
@@ -188,6 +196,12 @@ func _build_sidebar() -> void:
 	_refresh_sidebar()
 
 
+## Remembers whose map `toggle` opens.
+func bind(p_world: World, p_player: Player) -> void:
+	world = p_world
+	player = p_player
+
+
 func open(p_world: World, p_player: Player, p_tex: ImageTexture = null) -> void:
 	world = p_world
 	player = p_player
@@ -224,11 +238,11 @@ func _exit_tree() -> void:
 		GameSession.typing = false
 
 
-func toggle(p_world: World, p_player: Player, p_tex: ImageTexture = null) -> void:
+func toggle() -> void:
 	if is_open:
 		close()
-	else:
-		open(p_world, p_player, p_tex)
+	elif player != null:
+		open(world, player, minimap.texture)
 
 
 func set_zoom(z: float) -> void:
@@ -741,6 +755,10 @@ func _draw() -> void:
 			var site := cell_to_map(cell)
 			if clip.has_point(site):
 				Minimap.draw_site_marker(self, site, world.poi.is_opened(cell), 5.0)
+		for cell: Vector2i in world.vents.mapped_cells():
+			var vent := cell_to_map(cell)
+			if clip.has_point(vent):
+				Minimap.draw_vent_pin(self, vent, 5.0)
 		for cell: Vector2i in world.sky_drops.drops:
 			var fallen := cell_to_map(cell)
 			if clip.has_point(fallen):

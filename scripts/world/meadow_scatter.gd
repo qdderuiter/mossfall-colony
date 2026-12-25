@@ -54,7 +54,7 @@ const COVER_CLEARING := -0.65  # patch noise below this is an open clearing in t
 const FULL_AT := -0.2  # patch noise at which the cover is at full density
 const MAX_PER_CELL := 22.0  # loose plants in a full-density cell
 const CLUMP_MIX := 0.50  # how much the fine noise modulates density (0 = none)
-const BLOCK_MARGIN := 2  # cells around a building that stay open (colony negative space)
+const BLOCK_MARGIN := 2  # cells around a building or vent that stay open (colony negative space)
 const SPAWN_CLEAR := 3  # cells around the crash site that stay open
 const EDGE := 0.04  # fraction of a cell kept clear at its border, so a plant never straddles two cells
 const SINK_M := 0.02  # metres the roots sit below the ground
@@ -76,7 +76,7 @@ const PATCH_EDGE := 0.12  # plant density that counts as the patch border
 const PATCH_BAND := 0.12  # and how far from it (in density) the border reaches
 const SOIL_MIN := 0.03  # yard opacity that counts as soil being nearby
 const MAX_EDGE_ITEMS := 4  # most stones or blossoms in one cell
-const BUILDING_GAP := 1  # cells around a building that edge cover keeps clear
+const BUILDING_GAP := 1  # cells around a building or vent that edge cover keeps clear
 const EDGE_SOIL_PAD := 1  # cells around a rebuilt soil tile whose edge cover is refreshed too
 const EDGE_REACH := 5  # cells from a building change where edge cover can differ
 const SEED_EDGE := 4105
@@ -154,7 +154,8 @@ var _chunks := {}  # Vector2i batch -> Array of MultiMeshInstance3D (one per kit
 var _data := {}  # Vector2i chunk -> {kit id -> PackedFloat32Array}: instance buffers, joined into the batch MultiMeshes
 var _dirty := {}  # Vector2i batch -> true: batches whose MultiMeshes are rebuilt by _flush_render
 var _planted := {}  # Vector2i chunk -> {cell: true} for the cells that hold plants
-var _blocked := {}  # Vector2i cell -> number of buildings keeping it open
+var _blocked := {}  # Vector2i cell -> number of building and vent cells keeping it open
+var _vents_shown := false  # do the vents count in _blocked?
 var _paved := {}  # Vector2i cell -> true: a stone path of MilestoneDecor lies here
 var _patch: FastNoiseLite
 var _clump: FastNoiseLite
@@ -206,7 +207,10 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null, fr
 	_highland_flora = _make_noise(s + SEED_HIGHLAND_FLORA, HIGHLAND_FLORA_FREQ)
 	_highland_tint = _make_noise(s + SEED_HIGHLAND_TINT, HIGHLAND_FLORA_FREQ)
 	for b: Building in world.buildings.values():
-		_set_block(b, 1)
+		_set_block(b.cells(), 1)
+	_vents_shown = world.vents.enabled
+	if _vents_shown:
+		_set_block(world.vents.all_cells(), 1)
 	world.building_placed.connect(_on_building_placed)
 	world.building_removed.connect(_on_building_removed)
 	world.building_upgrading.connect(_on_building_removed)  # unblock the old footprint,
@@ -215,17 +219,21 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null, fr
 	world.deposit_restored.connect(_refresh_cell)
 	world.forestry.changed.connect(_refresh_cell)
 	world.roads.changed.connect(_refresh_cell)
+	world.vents.changed.connect(_on_vents_changed)
 	var chunks := _all_chunks()
-	for job: Dictionary in await _scatter_all(chunks, _scatter_chunk, frames):
+	for job: Dictionary in await _scatter_once("meadow plants", _plant_inputs, chunks, _scatter_chunk, frames):
 		_store_chunk(job)
 		_store_highland(job.chunk, job.highland)
 		_store_palms(job.chunk, job.palms)
 	_flush_render()
 	if frames != null:
 		await frames.process_frame
-	if yard != null:
-		yard.rebuild_dirty()  # the mask must exist before edge cover reads it
-	for edge: Dictionary in await _scatter_all(chunks, _scatter_edge, frames):
+	if yard != null:  # the mask must exist before edge cover reads it
+		if frames != null:
+			await yard.rebuild_dirty_over(frames)
+		else:
+			yard.rebuild_dirty()
+	for edge: Dictionary in await _scatter_once("meadow edge", _edge_inputs, chunks, _scatter_edge, frames):
 		_store_edge(edge)
 	_flush_render()
 	if yard != null:
@@ -304,6 +312,43 @@ func _all_chunks() -> Array[Vector2i]:
 	return chunks
 
 
+## `_scatter_all`, or its results for an earlier boot with the same `inputs` (see WorldReuse). A boot behind a loading
+## screen always makes its own, because its frames must go by meanwhile.
+func _scatter_once(kind: String, inputs: Callable, chunks: Array[Vector2i], scatter: Callable, frames: SceneTree) -> Array[Dictionary]:
+	if frames != null or not WorldReuse.on:
+		return await _scatter_all(chunks, scatter, frames)
+	return WorldReuse.take(kind, inputs.call(), func() -> Array[Dictionary]:
+		var results: Array[Dictionary] = await _scatter_all(chunks, scatter, null)  # without frames it never waits
+		_freeze(results)  # every later boot gets these same results
+		return results)
+
+
+## Everything `_scatter_chunk` reads besides constants and the kit. What it reads from now on belongs in here too, or a
+## test can get the plants of another world.
+func _plant_inputs() -> Array:
+	var gen := world.gen
+	return [gen.seed_value, gen.grid, gen.spawn_cell, hash(gen.regions), hash(gen.deposits), terrain.height_hash(),
+		_applied_scatter_density, _blocked.keys(), _paved.keys(), world.roads.cells.keys(),
+		world.buildings.values().map(func(b: Building) -> Array: return b.cells()),
+		world.forestry.saplings.keys(), world.forestry.stumps.keys(), world.poi.spots.keys(),
+		world.vents.all_cells() if world.vents.enabled else []]
+
+
+## The same for `_scatter_edge`, which also reads the soil of the yard.
+func _edge_inputs() -> Array:
+	return _plant_inputs() + [yard.soil_hash() if yard != null else 0]
+
+
+## Makes `value` and all that it holds read-only.
+static func _freeze(value: Variant) -> void:
+	if value is Dictionary:
+		value.make_read_only()
+		value.values().map(_freeze)
+	elif value is Array:
+		value.make_read_only()
+		value.map(_freeze)
+
+
 ## Runs `scatter` (chunk -> Dictionary) for every chunk on the worker threads and returns the results in chunk
 ## order, so the first frame does not wait on one core (#689). `scatter` may only read: the world, the yard and
 ## this node must not change until this returns. The caller stores the results.
@@ -338,7 +383,7 @@ func instance_count() -> int:
 	return total
 
 
-## True if a plant may stand in `cell`: land in a meadow region, no deposit, not near a building.
+## True if a plant may stand in `cell`: land in a meadow region, no deposit, not near a building or vent.
 func cell_is_open(cell: Vector2i) -> bool:
 	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or _blocked.has(cell) or _paved.has(cell) or world.roads.has(cell) or _has_forestry(cell):
 		return false
@@ -420,21 +465,29 @@ func _has_forestry(cell: Vector2i) -> bool:
 
 
 func _on_building_placed(b: Building) -> void:
-	_set_block(b, 1)
-	_refresh_around(b.cells())
-	_refresh_palms(b.cells())
-	_queue_edge(b.cells())
+	_change_block(b.cells(), 1)
 
 
 func _on_building_removed(b: Building) -> void:
-	_set_block(b, -1)
-	_refresh_around(b.cells())
-	_refresh_palms(b.cells())
-	_queue_edge(b.cells())
+	_change_block(b.cells(), -1)
 
 
-func _set_block(b: Building, delta: int) -> void:
-	for c in b.cells():
+## A load can turn the vents of the map off or on; seeing one changes nothing here.
+func _on_vents_changed() -> void:
+	if world.vents.enabled != _vents_shown:
+		_vents_shown = world.vents.enabled
+		_change_block(world.vents.all_cells(), 1 if _vents_shown else -1)
+
+
+func _change_block(cells: Array[Vector2i], delta: int) -> void:
+	_set_block(cells, delta)
+	_refresh_around(cells)
+	_refresh_palms(cells)
+	_queue_edge(cells)
+
+
+func _set_block(cells: Array[Vector2i], delta: int) -> void:
+	for c in cells:
 		for dy in range(-BLOCK_MARGIN, BLOCK_MARGIN + 1):
 			for dx in range(-BLOCK_MARGIN, BLOCK_MARGIN + 1):
 				var k := c + Vector2i(dx, dy)
@@ -700,8 +753,8 @@ func _on_clearing_edge(cell: Vector2i) -> bool:
 	return Vector2(cell - world.gen.spawn_cell).length() <= PALM_RING_CELLS
 
 
-## True if a framing palm may stand in `cell`: meadow land off the water line, clear of pod, deposits, buildings and
-## points of interest.
+## True if a framing palm may stand in `cell`: meadow land off the water line, clear of pod, deposits, buildings,
+## points of interest and vents.
 func palm_cell_open(cell: Vector2i) -> bool:
 	if not REGION_DENSITY.has(world.gen.region_at(cell)) or _has_forestry(cell) or _paved.has(cell) or world.roads.has(cell) \
 			or Vector2(cell - world.gen.spawn_cell).length() < PALM_CLEAR_CELLS or _near_deposit(cell, PALM_DEPOSIT_GAP):
@@ -712,7 +765,7 @@ func palm_cell_open(cell: Vector2i) -> bool:
 	for dy in range(-PALM_FRONT_GAP, PALM_SIDE_GAP + 1):  # negative dy: the building is north of the palm
 		for dx in range(-PALM_SIDE_GAP, PALM_SIDE_GAP + 1):
 			var near := cell + Vector2i(dx, dy)
-			if world.building_at(near) != null or world.poi.spots.has(near):  # a site is hidden like a building
+			if world.building_at(near) != null or world.poi.spots.has(near) or world.vents.covers(near):  # hidden like a building
 				return false
 	return true
 
@@ -828,7 +881,7 @@ func edge_hash() -> int:
 	return h
 
 
-## True if edge cover may stand in `cell`: meadow land off the water line, no deposit, clear of buildings.
+## True if edge cover may stand in `cell`: meadow land off the water line, no deposit, clear of buildings and vents.
 func edge_cell_open(cell: Vector2i) -> bool:
 	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or world.roads.has(cell) or _has_forestry(cell):
 		return false
@@ -837,7 +890,8 @@ func edge_cell_open(cell: Vector2i) -> bool:
 			return false
 	for dy in range(-BUILDING_GAP, BUILDING_GAP + 1):
 		for dx in range(-BUILDING_GAP, BUILDING_GAP + 1):
-			if world.building_at(cell + Vector2i(dx, dy)) != null:
+			var near := cell + Vector2i(dx, dy)
+			if world.building_at(near) != null or world.vents.covers(near):
 				return false
 	return true
 
@@ -949,7 +1003,7 @@ func _edge_cell(cell: Vector2i, groups: Dictionary, items: Array[Dictionary]) ->
 		items.append({"id": id, "cell": cell, "pos": Vector2(cell) + frac})
 
 
-## True if highland pebbles or flora may stand in `cell`: highland land off the water line, no deposit or forestry, clear of buildings.
+## True if highland pebbles or flora may stand in `cell`: highland land off the water line, no deposit or forestry, clear of buildings and vents.
 func highland_cell_open(cell: Vector2i) -> bool:
 	if world.gen.region_at(cell) != WorldGen.Region.HIGHLANDS or world.gen.deposits.has(cell) or _has_forestry(cell):
 		return false
@@ -958,7 +1012,8 @@ func highland_cell_open(cell: Vector2i) -> bool:
 			return false
 	for dy in range(-BUILDING_GAP, BUILDING_GAP + 1):
 		for dx in range(-BUILDING_GAP, BUILDING_GAP + 1):
-			if world.building_at(cell + Vector2i(dx, dy)) != null:
+			var near := cell + Vector2i(dx, dy)
+			if world.building_at(near) != null or world.vents.covers(near):
 				return false
 	return true
 

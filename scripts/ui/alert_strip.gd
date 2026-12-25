@@ -1,6 +1,6 @@
 class_name AlertStrip
 extends Control
-## The calm alerts column under the HUD's top bar (left edge): one small round icon per alert type
+## The calm alerts row under the HUD's goal line (top left): one small round icon per alert type
 ## ("3 drills full" is one icon with a 3), at most Alerts.MAX_SHOWN, the rest in a "+N" chip. Hover shows
 ## the text, click centres the camera on the nearest place (click again for the next one), right click
 ## mutes that type (restore it in Settings). Nothing flashes; a soft chime is optional (GameSettings).
@@ -8,7 +8,9 @@ extends Control
 
 signal message(text: String)
 
-const POS := Vector2(16.0, 54.0)  # below the top bar, so its hover text never meets a cluster; left of the goal line
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "AlertStrip", "when": "start", "order": 700, "sends": {"message": "show_message"}, "first_player": "bind"}
+const POS := Vector2(16.0, 14.0)  # where the row sits without a goal line, else it moves under it
 const ICON := 34.0  # icon diameter
 const GAP := 6.0
 const GLYPH_FONT := 17
@@ -19,13 +21,12 @@ const SCAN_SECONDS := 0.1  # real seconds between scans, so new alerts appear pr
 const COL_FILL := Color(0.06, 0.07, 0.16, 0.82)
 const COL_RING := {"warn": Color(1.0, 0.72, 0.38), "info": Color(0.32, 0.86, 0.78)}
 const SEVERITY_SHAPES := {"warn": "triangle", "info": "circle"}
-const CHIME_HZ := 660.0
-const CHIME_SECONDS := 0.35
-const CHIME_RATE := 22050
+const CHIME := preload("res://assets/audio/alert_strip.wav")
 const CHIME_VOLUME_DB := -18.0
 
 var world: World
 var menus: Array[BuildMenu] = []  # the strip steps aside for an open build menu on the left
+var goal_overlay: GoalOverlay  # set by the goal line; the row sits under it
 var board := Alerts.new()
 var shown := {"rows": [] as Array[Dictionary], "more": 0}
 var _age := 1.0e9
@@ -39,26 +40,37 @@ func _ready() -> void:
 	position = POS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_chime = AudioStreamPlayer.new()
-	_chime.stream = _make_chime()
+	_chime.stream = CHIME
 	_chime.volume_db = CHIME_VOLUME_DB
 	add_child(_chime)
 
 
+## Watches the first player's `p_world` for alerts.
+func bind(p_world: World, _p_player: Player) -> void:
+	world = p_world
+
+
 func _process(delta: float) -> void:
 	_age += delta
-	position = Vector2(_left_edge(), POS.y)
+	position = Vector2(_left_edge(), _top_edge())
 	if world == null or _age < SCAN_SECONDS:
 		return
 	_age = 0.0
 	refresh()
 
 
+## y of the strip: under the goal line, or under whatever stands in its place.
+func _top_edge() -> float:
+	return goal_overlay.bottom() + GoalOverlay.BELOW_GAP if is_instance_valid(goal_overlay) else POS.y
+
+
 ## x of the strip: the screen margin, or just right of an open build menu that reaches up into it on the left side.
 func _left_edge() -> float:
 	var x := POS.x
 	for m in menus:
-		if m.visible and m.player.player_index != 2 and m.position.y < POS.y + size.y + GAP:
-			x = maxf(x, m.position.x + m.size.x + GAP)
+		var dock := m.dock_rect() if m.visible else Rect2()  # the bar and the card over it
+		if m.visible and dock.position.y < _top_edge() + size.y + GAP:
+			x = maxf(x, dock.end.x + GAP)
 	return x
 
 
@@ -67,7 +79,7 @@ func refresh() -> void:
 	board.update(world, GameClock.elapsed)
 	shown = board.shown()
 	var rows := (shown.rows as Array).size() + (1 if shown.more > 0 else 0)
-	size = Vector2(ICON, rows * (ICON + GAP) - GAP if rows > 0 else 0.0)
+	size = Vector2(rows * (ICON + GAP) - GAP if rows > 0 else 0.0, ICON)
 	var now := {}
 	var fresh := false
 	for g: Dictionary in shown.rows:
@@ -84,7 +96,7 @@ func refresh() -> void:
 
 
 func _row_rect(i: int) -> Rect2:
-	return Rect2(Vector2(0.0, i * (ICON + GAP)), Vector2(ICON, ICON))
+	return Rect2(Vector2(i * (ICON + GAP), 0.0), Vector2(ICON, ICON))
 
 
 func _row_at(pos: Vector2) -> int:
@@ -190,22 +202,6 @@ func _draw() -> void:
 	if _hover >= 0 and _hover < rows.size():
 		var text: String = rows[_hover].text
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TIP_FONT).x + TIP_PAD * 2.0
-		var tr := Rect2(Vector2(ICON + GAP, _row_rect(_hover).position.y + (ICON - 28.0) * 0.5), Vector2(w, 28.0))
-		MenuTheme.draw_gradient_box(self, tr, 14.0, COL_FILL, COL_FILL)
+		var tr := Rect2(Vector2(_row_rect(_hover).position.x, ICON + GAP), Vector2(w, 28.0))
+		MenuTheme.draw_gradient_box(self, tr, tr.size.y * 0.5, COL_FILL, COL_FILL)
 		draw_string(font, Vector2(tr.position.x + TIP_PAD, tr.position.y + 19.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TIP_FONT, MenuTheme.TEXT)
-
-
-## A short soft sine tone that fades out.
-func _make_chime() -> AudioStreamWAV:
-	var n := int(CHIME_RATE * CHIME_SECONDS)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	for i in n:
-		var t := float(i) / CHIME_RATE
-		var env := pow(1.0 - float(i) / n, 2.0)
-		data.encode_s16(i * 2, int(sin(TAU * CHIME_HZ * t) * env * 12000.0))  # 12000 of 32767: quiet
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = CHIME_RATE
-	wav.data = data
-	return wav

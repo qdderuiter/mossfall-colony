@@ -1,12 +1,14 @@
 class_name Goals
 ## The colony log's goals: eight chapters of small steps that teach the game. Pure data; GoalTracker
-## ticks them off. A chapter opens when every goal of the one before it is done.
+## ticks them off. A chapter opens when every required goal of the one before it is done.
 ## Row: id, chapter (1-based), title, hint (names keys as "{action}", see InputSetup.with_keys), check, optional count and reward.
 ## A "harmless_hint" stands in for a hint that claims storm harm, see `hint_of`.
-## A goal with "optional" never holds its chapter back and stays open after the chapter is done.
+## A goal with "optional" never holds its chapter back. Goals that wait for random weather or a calendar day are optional, only
+## `storm_survived` is not. Open goals of a finished chapter stay open: optional ones, and any added after a colony finished it.
+## Inside a chapter the required goals come first, in the order the HUD line should show them.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
-## {kind: mood, above} (the residents' average mood is higher than this).
+## {kind: mood, above} (the residents' average mood is higher than this), {kind: grid, id} (one stands on the crash pod's power network).
 ## `count` is how many are needed (default 1). Chapters 7 and 8 open after the signal is sent and end the log.
 
 const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
@@ -21,6 +23,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "build_smelter", "chapter": 1, "title": "Build a smelter",
 		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore).",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
+	{"id": "wire_smelter", "chapter": 1, "title": "Cable the smelter to the crash pod",
+		"hint": "Chop a tree, then drag a Power cable from the crash pod to the smelter.",
+		"check": {"kind": "grid", "id": "smelter"}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
 		"hint": "Walk up to the smelter and press {load} to auto-load iron ore from your inventory, then {use} to collect.",
 		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
@@ -55,32 +60,33 @@ const GOALS: Array[Dictionary] = [
 		"hint": "A storm cuts solar output by 70% for most of a day and is announced half a day ahead. Build batteries and keep power above half.",
 		"harmless_hint": "A dust storm is announced half a day ahead and slows nothing here. Build batteries and keep power above half.",
 		"check": {"kind": "event", "name": "storm_survived"}, "reward": {"regolith": 6}},
-	{"id": "turbine_storm", "chapter": 3, "title": "Run a turbine through a storm",
+
+	{"id": "turbine_storm", "chapter": 3, "title": "Run a turbine through a storm", "optional": true,
 		"hint": "Wind turbines make power day and night, and more in a dust storm. Press {build}, Power, Wind turbine, and keep it standing through one.",
 		"check": {"kind": "event", "name": "turbine_storm"}},
-	{"id": "zones", "chapter": 3, "title": "Open the zone view with {toggle_zones}",
+	{"id": "zones", "chapter": 3, "title": "Open the zone view with {toggle_zones}", "optional": true,
 		"hint": "Press {toggle_zones} to see veins, springs, fertile and sunny ground.",
 		"check": {"kind": "event", "name": "zones_opened"}},
 
-	{"id": "build_refinery", "chapter": 4, "title": "Build a refinery",
-		"hint": "Needs glass first. Press {build}, Make, Refinery.",
-		"check": {"kind": "build", "id": "refinery"}},
 	{"id": "first_glass", "chapter": 4, "title": "Make glass",
 		"hint": "Smelter recipe Glass: 2 rock and 1 salt.",
 		"check": {"kind": "make", "item": "glass"}},
+	{"id": "build_refinery", "chapter": 4, "title": "Build a refinery",
+		"hint": "Needs glass first. Press {build}, Make, Refinery.",
+		"check": {"kind": "build", "id": "refinery"}},
 	{"id": "build_fabricator", "chapter": 4, "title": "Build a fabricator",
 		"hint": "Needs copper wire from a smelter. Press {build}, Make, Fabricator.",
 		"check": {"kind": "build", "id": "fabricator"}},
 	{"id": "first_circuit", "chapter": 4, "title": "Make a circuit",
 		"hint": "Fabricator recipe Circuit: 3 copper wire, 1 gold bar and 1 glass.",
 		"check": {"kind": "make", "item": "circuit"}, "reward": {"circuit": 2}},
-	{"id": "aurora_charge", "chapter": 4, "title": "Let an aurora night top up a battery",
+
+	{"id": "aurora_charge", "chapter": 4, "title": "Let an aurora night top up a battery", "optional": true,
 		"hint": "Some nights the sky glows green and trickle-charges your batteries. Just keep one built.",
 		"check": {"kind": "event", "name": "aurora_seen"}, "reward": {"circuit": 1}},
-	{"id": "build_extractor", "chapter": 4, "title": "Build a vein extractor in a vein zone",
+	{"id": "build_extractor", "chapter": 4, "title": "Build a vein extractor in a vein zone", "optional": true,
 		"hint": "Needs aluminium. Press {toggle_zones} to find a vein zone, then {build}, Gather, Vein extractor.",
 		"check": {"kind": "build", "id": "vein_extractor"}},
-
 	{"id": "gear_tool", "chapter": 4, "title": "Upgrade your pick", "optional": true,
 		"hint": "Fabricator recipe Pick Mk2. Then click it in your inventory bar.",
 		"check": {"kind": "event", "name": "gear_tool"}},
@@ -120,34 +126,46 @@ const GOALS: Array[Dictionary] = [
 	{"id": "six_settlers", "chapter": 7, "title": "Grow the colony to 6 settlers", "count": 6,
 		"hint": "Two settlers can arrive a day now. Build a habitat for every 2 and keep their pantries stocked with biomass.",
 		"check": {"kind": "settlers"}},
-	{"id": "plate_day", "chapter": 7, "title": "Make 60 iron plates in one day", "count": 60,
+
+	{"id": "plate_day", "chapter": 7, "title": "Make 60 iron plates in one day", "count": 60, "optional": true,
 		"hint": "A day is 11.5 minutes. More drills and a second smelter, with a drone hub to feed them.",
 		"check": {"kind": "daily", "item": "iron_plate"}, "reward": {"iron_plate": 6}},
-	{"id": "stock_plates", "chapter": 7, "title": "Keep 100 iron plates in storage", "count": 100,
-		"hint": "Drones fill crates and silos; plates in your hands and in machines do not count.",
-		"check": {"kind": "stock", "item": "iron_plate"}},
-	{"id": "storm_stocked", "chapter": 7, "title": "Ride out 2 dust storms with charged batteries", "count": 2,
+	{"id": "storm_stocked", "chapter": 7, "title": "Ride out 2 dust storms with charged batteries", "count": 2, "optional": true,
 		"hint": "Storms come every few days. Fill the batteries before one hits and stay above half power with a third left at the end.",
 		"check": {"kind": "event", "name": "storm_stocked"}, "reward": {"crystal": 2}},
 
-	{"id": "meteor_found", "chapter": 8, "title": "Mine a meteor deposit",
-		"hint": "On some nights a meteor shower drops a crystal, gold or uranium deposit near the crash pod. Look around in the morning.",
-		"check": {"kind": "event", "name": "meteor_mined"}, "reward": {"gold_ore": 2}},
-	{"id": "bloom_dome", "chapter": 8, "title": "Tend a grow dome through a jungle bloom",
-		"hint": "A bloom lasts 2 days and speeds grow domes up by half. Keep one built and watered.",
-		"check": {"kind": "event", "name": "bloom_seen"}},
-	{"id": "circuit_day", "chapter": 8, "title": "Make 8 circuits in one day", "count": 8,
-		"hint": "Fabricator recipe Circuit. Keep it fed with copper wire, gold bars and glass.",
-		"check": {"kind": "daily", "item": "circuit"}, "reward": {"circuit": 2}},
-	{"id": "ten_settlers", "chapter": 8, "title": "Grow the colony to 10 settlers", "count": 10,
-		"hint": "Five habitat domes. The colony is yours to shape from here.",
-		"check": {"kind": "settlers"}},
 	{"id": "raise_lodge", "chapter": 8, "title": "Raise a Lodge",
 		"hint": "Face a habitat and press {prev} to make it a Cottage (glass, iron plates), then {prev} again (frames, circuits). It grows one cell to the right.",
 		"check": {"kind": "build", "id": "lodge"}},
-	{"id": "hold_festival", "chapter": 8, "title": "Hold a festival",
+
+	{"id": "meteor_found", "chapter": 8, "title": "Mine a meteor deposit", "optional": true,
+		"hint": "On some nights a meteor shower drops a crystal, gold or uranium deposit near the crash pod. Look around in the morning.",
+		"check": {"kind": "event", "name": "meteor_mined"}, "reward": {"gold_ore": 2}},
+	{"id": "bloom_dome", "chapter": 8, "title": "Tend a grow dome through a jungle bloom", "optional": true,
+		"hint": "A bloom lasts 2 days and speeds grow domes up by half. Keep one built and watered.",
+		"check": {"kind": "event", "name": "bloom_seen"}},
+	{"id": "circuit_day", "chapter": 8, "title": "Make 8 circuits in one day", "count": 8, "optional": true,
+		"hint": "Fabricator recipe Circuit. Keep it fed with copper wire, gold bars and glass.",
+		"check": {"kind": "daily", "item": "circuit"}, "reward": {"circuit": 2}},
+	{"id": "ten_settlers", "chapter": 8, "title": "Grow the colony to 10 settlers", "count": 10, "optional": true,
+		"hint": "Five habitat domes. The colony is yours to shape from here.",
+		"check": {"kind": "settlers"}},
+	{"id": "hold_festival", "chapter": 8, "title": "Hold a festival", "optional": true,
 		"hint": "With 3 settlers, build a bonfire (Base). They gather there at 18:00 every 10th day.",
 		"check": {"kind": "event", "name": "festival_held"}},
+]
+
+## The required goals of each chapter when finished chapters were first saved (#927), to tell which chapters a save from
+## before that had finished. Frozen: never change it along with GOALS, ids that no longer exist included.
+const REQUIRED_BEFORE_CLOSING: Array[Array] = [
+	["mine_regolith", "mine_iron", "build_smelter", "first_plate"],
+	["build_drill", "build_hub", "auto_plates", "build_crate"],
+	["build_solar", "build_battery", "night_power", "storm_survived", "turbine_storm", "zones"],
+	["build_refinery", "first_glass", "build_fabricator", "first_circuit", "aurora_charge", "build_extractor"],
+	["build_dome", "build_habitat", "first_settler", "three_settlers"],
+	["build_spire", "send_signal"],
+	["six_settlers", "plate_day", "stock_plates", "storm_stocked"],
+	["meteor_found", "bloom_dome", "circuit_day", "ten_settlers", "raise_lodge", "hold_festival"],
 ]
 
 

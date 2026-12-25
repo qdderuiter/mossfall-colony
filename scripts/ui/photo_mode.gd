@@ -227,7 +227,7 @@ func _is_leave(event: InputEvent) -> bool:
 	var button := event as InputEventJoypadButton
 	if button != null:
 		return button.button_index == JOY_BUTTON_B
-	return event is InputEventKey and (event.is_action("p1_cancel") or event.is_action("p2_cancel"))
+	return event is InputEventKey and event.is_action("p1_cancel")
 
 
 func _press_key(code: Key) -> void:

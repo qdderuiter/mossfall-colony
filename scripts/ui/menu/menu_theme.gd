@@ -5,10 +5,16 @@ const GOLD := Color(1.0, 0.78, 0.38)
 const TEXT := Color(0.88, 0.95, 1.0)
 const DIM := Color(0.55, 0.68, 0.78)
 const SUN := Color(1.0, 0.72, 0.38)  # amber: focus and main accent
+const PAUSE_SHADE_CENTRE := Color(0.16, 0.18, 0.24, 0.28)  # gray over the paused world
+const PAUSE_SHADE_EDGE := Color(0.05, 0.06, 0.12, 0.68)  # and its darker vignette
 const CORAL := Color(1.0, 0.48, 0.42)  # warm second tone, tags
 const TEAL := Color(0.32, 0.86, 0.78)  # cool second accent
+const ENOUGH := Color(0.56, 0.9, 0.63)  # green: there is enough of a material
 const INDIGO := Color(0.06, 0.07, 0.16)  # panel top and dark fills
 const DEEP := Color(0.04, 0.12, 0.16, 0.9)  # panel bottom, deep teal-indigo
+const HUD_GLASS := Color(0.06, 0.07, 0.16, 0.9)  # dark blue of HUD pills, toasts and panels
+const HUD_CARD := Color(0.06, 0.07, 0.16, 0.82)  # a flat card over the world
+const HUD_SHADE := Color(0.04, 0.08, 0.13)  # the soft wash behind HUD text with no frame, see `draw_fade_box`
 ## Tints for the little planet badges, picked by button index.
 const BADGE_COLORS: Array[Color] = [
 	Color(0.32, 0.86, 0.78), Color(1.0, 0.72, 0.38), Color(1.0, 0.48, 0.42),
@@ -167,6 +173,15 @@ static func draw_gradient_box(ci: CanvasItem, r: Rect2, radius: float, top: Colo
 	ci.draw_polygon(pts, cols)
 
 
+## Fills a rounded rectangle with a horizontal gradient: the frameless wash behind text over the world.
+static func draw_fade_box(ci: CanvasItem, r: Rect2, radius: float, left: Color, right: Color) -> void:
+	var pts := rounded_points(r, radius)
+	var cols := PackedColorArray()
+	for p in pts:
+		cols.append(left.lerp(right, clampf((p.x - r.position.x) / maxf(r.size.x, 1.0), 0.0, 1.0)))
+	ci.draw_polygon(pts, cols)
+
+
 ## A fully rounded bar with a horizontal gradient from `left` to `right`.
 static func draw_gradient_bar(ci: CanvasItem, r: Rect2, left: Color, right: Color) -> void:
 	var pts := rounded_points(r, r.size.y * 0.5, 4)
@@ -224,10 +239,10 @@ static func draw_badge(ci: CanvasItem, c: Vector2, radius: float, tint: Color, r
 
 
 ## A title row: a small badge planet in front of the text, in SUN.
-static func title_row(text: String, size := 28, tint := SUN) -> HBoxContainer:
+static func title_row(text: String, size := 28, tint := SUN, badge_radius := BADGE_RADIUS * 0.7) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", UiSpace.M)
-	var icon := BadgeIcon.new(tint)
+	var icon := BadgeIcon.new(tint, badge_radius)
 	row.add_child(icon)
 	var l := label(text, size, SUN, 6, 0.4)
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER

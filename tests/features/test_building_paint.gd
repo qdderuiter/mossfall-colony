@@ -53,7 +53,7 @@ func _test_imported_accents() -> void:
 	var paths: Array[String] = []
 	for id: String in Buildings.DEFS:
 		var path: String = Buildings.def(id).get("model", "")
-		if not path.is_empty() and not paths.has(path):
+		if id != "hot_spring" and not path.is_empty() and not paths.has(path):  # HotSpring.can_paint is false
 			paths.append(path)
 	for id: String in ["beacon", "wind_turbine", "habitat_cottage", "habitat_lodge", "grow_dome_lod", "refinery_lod", "silo_lod"]:
 		paths.append("res://assets/models/buildings/%s.glb" % id)
@@ -109,9 +109,10 @@ func _test_shift_paint_save_and_undo() -> void:
 	var original := _accent_colors(model)
 	var regolith_before := p.inventory.count("regolith")
 
-	# Dock exposes 12 swatches + Reset button and enters PAINTING mode on click.
-	var rects := menu.paint_swatch_rects()
-	check(rects.size() == 13, "build dock exposes 12 paint swatches plus Reset")
+	# The Paint group of the build bar has 12 swatches plus Reset.
+	menu.set_group(BuildMenu.PAINT)
+	var rects: Array[Rect2] = menu._layout().slots
+	check(rects.size() == 13, "the build bar's Paint group has 12 paint swatches plus Reset")
 	var swatch_hex := String(ModelLoader.PAINT_PALETTE[0]["hex"])
 	var swatch_hex_2 := String(ModelLoader.PAINT_PALETTE[5]["hex"])
 	p.start_painting(swatch_hex)

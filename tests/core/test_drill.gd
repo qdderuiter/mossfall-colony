@@ -15,7 +15,7 @@ func run() -> bool:
 ## The drill: bit spin, the "output full" beacon and tag, and that production is unchanged.
 func _test_drill() -> void:
 	print("Drill")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var spots: Array[Vector2i] = []
 	for c in world.gen.deposits:
@@ -185,7 +185,7 @@ func _test_purity_and_tiers() -> void:
 ## Machine ease in/out (0.5 s ± 0.1) and smelter furnace glow when running (#363).
 func _test_machine_ease_and_glow() -> void:
 	print("Machine ease and smelter glow")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "views", "players", "goals"])
 	var world: World = main.world
 	var views: StopgapViews = main.views
 	GameClock.set_speed_index(1)
@@ -292,7 +292,7 @@ func _test_effects_on_screen() -> void:
 ## Pooled smelter chimney steam puffs (#364): <= 6 per machine, 0 when idle, 30-machine frame cost.
 func _test_smelter_steam() -> void:
 	print("Smelter steam puffs")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "views", "players", "goals"])
 	var world: World = main.world
 	var views: StopgapViews = main.views
 	GameClock.set_speed_index(1)

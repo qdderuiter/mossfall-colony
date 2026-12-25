@@ -4,6 +4,7 @@ extends Node
 ## Joins 127.0.0.1 and writes what it got to `out` with store_var. `refused=1` tries every mismatch instead.
 ## `stall_load=1` stays in the loading of the colony, still running frames, and writes once it is there.
 ## `host=1` hosts a run of its own instead and writes its port, for a test that kills the host.
+## `watchdog=<s>`: it quits this long after its start or the last question, so it does not outlive a test run that died.
 ## `install=<name>` keeps settings, and so the install id, apart from the other clients of this user folder.
 ## While `out` exists, a file `<out>.ask` is answered in `<out>.reply`: "movers" with what moves here
 ## (tests/features/test_mover_stream.gd), "built" and "meddle" with what is built and what time it is
@@ -20,6 +21,7 @@ const TEST_SAVE_DIR := "user://test_saves"
 const LOOPBACK := "127.0.0.1"
 const WATCHDOG_SECONDS := 150.0  # the test kills this process; this is for a test run that died itself
 const WARM_UP_SECONDS := 3.0  # before a block; see PING_MS in the test
+const CRAWL_STEP_MS := 5  # what each node of a slow load costs
 const SETTLE_SECONDS := 2.0  # a dropped connection shows within this time after a block
 
 
@@ -94,7 +96,7 @@ class Map:
 ## The records of a run; the test asks the host's and the client's the same way.
 class Sections:
 	## {players: index -> bag, gear, hotbar and bot, goals, daily, letters, colony: to_save() with the settlers by name,
-	## activities: name -> what a settler card says, seen, fish, prospected, stats, identity}.
+	## activities: name -> what a settler card says, chapter: the open one, seen, fish, prospected, stats, identity}.
 	static func of(main: Node) -> Dictionary:
 		var world: World = main.world
 		var players := {}
@@ -114,7 +116,7 @@ class Sections:
 		seen.sort()
 		var fish := world.caught_fish.keys()
 		fish.sort()
-		return {"players": players, "goals": main.goals.to_save(), "daily": world.daily.to_save(),
+		return {"players": players, "goals": main.goals.to_save(), "chapter": main.goals.current_chapter(), "daily": world.daily.to_save(),
 			"letters": world.letters.to_save(), "colony": colony, "activities": activities, "seen": seen, "fish": fish,
 			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save(), "identity": world.colony_identity()}
 
@@ -185,9 +187,9 @@ class Panels:
 			"hotbar":
 				me.use_hotbar(int(words[1]))
 			"claim_task":
-				main.hud.colony_log.player.claim_task(int(words[1]))
+				LogScreen.claim_task(main.hud.colony_log.player, int(words[1]))
 			"claim_gift":
-				main.hud.mailbox_dialog.player.claim_letter_gift(words[1])
+				MailboxScreen.claim_letter_gift(main.hud.mailbox_dialog.player, words[1])
 			"identity":
 				_edit_colony(main.pause_menu, words[1], int(words[2]), int(words[3]))
 			"place":
@@ -204,7 +206,7 @@ class Panels:
 				main.hud.name_dialog.input.text = words[1]
 				main.hud.name_dialog.confirm()
 			"recipe":
-				me.pick_recipe(world.building_at(cell) as Machine, words[1])
+				MachineScreen.pick_recipe(me, world.building_at(cell) as Machine, words[1])
 			"pretend":  # this side now believes the bag holds what `words[1]` costs
 				for item: String in Buildings.def(words[1]).cost:
 					me.inventory.add(item, Buildings.def(words[1]).cost[item])
@@ -217,6 +219,8 @@ class Panels:
 				_key(words[1], true)
 			"release":
 				_key(words[1], false)
+			"mouse_hold", "mouse_release":
+				_mouse(main, cell, words[0] == "mouse_hold")
 			"click":
 				_press_mouse(me, cell, true)
 			"stroke":  # pressed on `cell` and dragged to the one below it
@@ -256,7 +260,7 @@ class Panels:
 			"ghost_error": me.ghost_error(), "recipes": me.panel_machine.cell if me.panel_machine != null else Player.NO_CELL,
 			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
 			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open(),
-			"trade": me.trade_open, "can_join": main.coop.can_join()}
+			"trade": me.trade_open}
 
 	static func _key(action: String, down: bool) -> void:
 		if action.contains("_aim_"):  # only a stick has these, no key
@@ -269,6 +273,23 @@ class Panels:
 		event.physical_keycode = InputSetup.keys_of(action)[0] as Key
 		event.pressed = down
 		Input.parse_input_event(event)
+
+	## The real left button, put down or lifted where `cell` shows on this screen.
+	static func _mouse(main: Node, cell: Vector2i, down: bool) -> void:
+		var world: World = main.world
+		var px := world.center_of(cell)
+		var at: Vector2 = main.camera.unproject_position(Space.to_3d(px, world.terrain_view.height_at_px(px)))
+		at = main.get_viewport().get_final_transform() * at  # input arrives in window pixels, and a headless window is tiny
+		var motion := InputEventMouseMotion.new()
+		motion.position = at
+		motion.global_position = at
+		Input.parse_input_event(motion)
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = at
+		click.global_position = at
+		Input.parse_input_event(click)
 
 	## One frame with the mouse button down over `cell`, just now or still; a headless game has no mouse position of its own.
 	static func _press_mouse(me: Player, cell: Vector2i, just_now: bool) -> void:
@@ -352,13 +373,15 @@ class FakeClient extends NetSession:
 	var seed_shift := 0  # builds another map than the seed says, like a generator that differs
 	var block_ms := 0
 	var stall_load := false
+	var slow_load_ms := 0  # the load takes this much longer, a node at a time, so the network is answered all through it
 	signal never  # what a stalled load waits for
+	signal crawling  # a slow load is under way
 
 	func local_info() -> Dictionary:
 		return super().merged(fake_info, true)
 
-	func _generate(world_seed: int, map_size: int) -> WorldGen:
-		return super(world_seed + seed_shift, map_size)
+	func _generate(world_seed: int, map_size: int, version: int) -> WorldGen:
+		return super(world_seed + seed_shift, map_size, version)
 
 	func _load(save: Dictionary) -> void:
 		if stall_load:
@@ -366,7 +389,30 @@ class FakeClient extends NetSession:
 		if block_ms > 0:
 			await get_tree().create_timer(WARM_UP_SECONDS).timeout
 			OS.delay_msec(block_ms)
+		var until := [0]
+		var crawl := func(_node: Node) -> void:
+			if until[0] == 0:
+				until[0] = Time.get_ticks_msec() + slow_load_ms
+				crawling.emit()
+			if Time.get_ticks_msec() < until[0]:
+				OS.delay_msec(CRAWL_STEP_MS)
+		if slow_load_ms > 0:
+			get_tree().node_added.connect(crawl)  # before the session's own handler, so it answers after each step
 		await super(save)
+		if get_tree().node_added.is_connected(crawl):
+			get_tree().node_added.disconnect(crawl)
+
+
+## Notes [unix seconds, GameClock.elapsed] at the end of each frame, on the host's side and the client's. Read any
+## earlier, before the clock has ticked, a long frame would count as drift that no player sees.
+class ClockTrace extends Node:
+	var times: Array = []
+
+	func _init() -> void:
+		process_priority = 1000  # after the clock and the streams
+
+	func _process(_delta: float) -> void:
+		times.append([Time.get_unix_time_from_system(), GameClock.elapsed])
 
 
 ## Survives the scene change into the joined run.
@@ -376,12 +422,13 @@ class Driver extends Node:
 	var joined := false
 	var ended := ""  # why the session closed
 	var updates: Array = []  # this side's networks after each update of the building stream
-	var times: Array = []  # [unix seconds, GameClock.elapsed] each frame
+	var clock_trace := ClockTrace.new()
 	var toasts: Array = []
 	var told: Array = []  # messages to this side's own colonist
 	var trail := {"pressed": 0, "ticks": [], "spots": []}  # pressed: the tick after which the last "do hold" came
 	var waited_at := 0.0  # unix seconds when "Waiting for the host" first showed
 	var lost_at := 0.0  # unix seconds when the session closed
+	var watchdog: SceneTreeTimer
 
 	func _ready() -> void:
 		get_tree().root.add_child.call_deferred(session)
@@ -395,9 +442,10 @@ class Driver extends Node:
 			lost_at = Time.get_unix_time_from_system())
 		get_tree().process_frame.connect(_note_waiting)
 		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
-		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
+		add_child(clock_trace)
 		get_tree().physics_frame.connect(_note_spot)
-		get_tree().create_timer(float(args.get("watchdog", WATCHDOG_SECONDS))).timeout.connect(get_tree().quit.bind(1))
+		watchdog = get_tree().create_timer(_watchdog_seconds())
+		watchdog.timeout.connect(get_tree().quit.bind(1))
 		if args.has("host"):
 			_write(await _host())
 		elif args.has("stall_load"):
@@ -413,8 +461,13 @@ class Driver extends Node:
 		session.close()
 		get_tree().quit()
 
+	func _watchdog_seconds() -> float:
+		return float(args.get("watchdog", WATCHDOG_SECONDS))
+
 	func _join() -> Dictionary:
 		session.block_ms = int(args.get("block_ms", 0))
+		session.slow_load_ms = int(args.get("slow_load_ms", 0))
+		session.crawling.connect(func() -> void: _write({"loading": true}))  # for a test that acts in the load
 		var started := Time.get_ticks_msec()
 		session.join(LOOPBACK, int(args.port))
 		while not joined and ended.is_empty():
@@ -465,9 +518,12 @@ class Driver extends Node:
 
 	func _answer() -> void:
 		var ask := FileAccess.open(str(args.out) + ".ask", FileAccess.READ)
+		if ask == null:  # Windows refuses a file another program, e.g. a virus scanner, still has open; the next frame tries again
+			return
 		var question: String = ask.get_var()
 		ask.close()
 		DirAccess.remove_absolute(str(args.out) + ".ask")
+		watchdog.time_left = _watchdog_seconds()
 		var main := get_tree().current_scene
 		if question == "meddle":  # everything this side could do to the clock
 			GameClock.set_speed_index(2)
@@ -501,7 +557,7 @@ class Driver extends Node:
 				reply["told"] = told
 				reply["placing"] = (main.coop.player(main.seat) as Player).placing_id
 			_:
-				reply = {"buildings": Built.of(main.world), "updates": updates, "times": times,
+				reply = {"buildings": Built.of(main.world), "updates": updates, "times": clock_trace.times,
 					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason],
 					"banner": main.hud.pause_banner_text()}
 		_write(reply, str(args.out) + ".reply")

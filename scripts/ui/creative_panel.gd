@@ -14,7 +14,7 @@ const LEFT := 16.0
 const LIST_H := 120.0
 const FONT := 14
 const PAD := UiSpace.L  # px between the panel's edge and its rows
-const CHIP_RADIUS := 8
+const CHIP_RADIUS := UiSpace.RADIUS_CONTROL
 const CHIP_PAD := Vector2(UiSpace.S, UiSpace.TIGHT)  # px of chip around a button's text
 const CHIP_ALPHA := {"normal": 0.10, "hover": 0.22, "pressed": 0.32}  # how white each button state's chip is
 const NOON := 12
@@ -90,7 +90,10 @@ func set_time(hour: float) -> bool:
 
 ## Skips to when weather event `id` (a Weather.EVENTS key) is next in full swing.
 func set_weather(id: String) -> bool:
-	return _skip_to(Weather.next_full_hour(Weather.world_seed, id, GameClock.absolute_hours()))
+	var hours := Weather.next_full_hour(Weather.world_seed, id, GameClock.absolute_hours())
+	if hours < 0.0 and is_available():  # e.g. a dust storm at 0x storm frequency, the Creative preset
+		_say("%s is not on the way in this world" % Weather.EVENTS[id].name)
+	return _skip_to(hours)
 
 
 ## Skips to the next calm sky.

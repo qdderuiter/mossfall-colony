@@ -65,6 +65,7 @@ func _test_requests() -> void:
 	await _tap("p1_cancel")  # the client is still placing what the hotbar gave it
 	var field := _open_block(world, FIELD, 3)
 	await _test_walking(main, field)
+	await _test_only_own_moves(main)
 	await _test_mining(main)
 	await _test_building_keys(main, field)
 	await _test_other_keys(main, field)
@@ -241,7 +242,7 @@ func _test_cheats(main: Node) -> void:
 
 ## Where a silo fits out of `player`'s reach.
 func _spot_far(world: World, player: Player) -> Vector2i:
-	return _spot_near(world, "silo", world.cell_of(player.global_position) + Vector2i(8, 8))
+	return _spot_near(world, "silo", world.cell_of(player.global_position) + Vector2i.ONE * int(player.build_range()))
 
 
 ## Every row of "UI that writes to the world directly" in docs/plan-online-coop.md, one after the other.
@@ -308,8 +309,16 @@ func _tap(action: String) -> void:
 
 ## Puts the guest on `cell` in the host's run and waits until the client shows it there.
 func _place_guest(main: Node, cell: Vector2i, facing: Vector2) -> void:
-	_stand(main.world, main.coop.player(GUEST), cell, facing)
+	var guest: Player = main.coop.player(GUEST)
+	_stand(main.world, guest, cell, facing)
 	await _second()
+	# These frames are not paced, so under load they can pass before the message gets there.
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	while Time.get_ticks_msec() < deadline:
+		var shown: Vector2 = (await _ask("movers")).get("at", {}).get("player %d" % GUEST, Vector2.INF)
+		if shown.distance_to(guest.global_position) <= SAME_SPOT_PX:
+			break
+		await _frame()
 
 
 func _test_walking(main: Node, field: Vector2i) -> void:
@@ -339,6 +348,30 @@ func _test_walking(main: Node, field: Vector2i) -> void:
 	await _second()  # a message still on its way would turn it again
 	check(guest.facing == Vector2.DOWN and guest.global_position.distance_to(end) <= SAME_SPOT_PX,
 		"the client's right stick turns its colonist on the host without walking it")
+
+
+## One computer is one player: what a client presses and clicks moves its colonist and no other.
+func _test_only_own_moves(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var host: Player = main.coop.player(1)
+	var rock := _rock_near(world, world.find_building("crash_pod").cell)
+	await _place_guest(main, _free_cell_near(world, rock + Vector2i(-3, 0), []), Vector2.RIGHT)
+	var host_at := host.global_position
+	var from := guest.global_position
+	await _ask("do hold p1_down")
+	var by_key := await _soon(func() -> bool: return guest.global_position.distance_to(from) > World.TILE * 0.5)
+	await _ask("do release p1_down")
+	await _second()
+	from = guest.global_position
+	await _ask("do mouse_hold %d %d" % [rock.x, rock.y])
+	var by_mouse := await _soon(func() -> bool: return guest.global_position.distance_to(from) > World.TILE * 0.5)
+	await _ask("do mouse_release %d %d" % [rock.x, rock.y])
+	await _second()
+	var theirs: Vector2 = (await _ask("movers")).get("at", {}).get("player 1", Vector2.INF)
+	check(by_key and by_mouse and host.global_position == host_at and theirs.distance_to(host_at) <= SAME_SPOT_PX,
+		"a client's keys and mouse move only its own colonist (key %s, mouse %s, host moved %.1f px, client shows the host %.1f px off)"
+		% [by_key, by_mouse, host.global_position.distance_to(host_at), theirs.distance_to(host_at)])
 
 
 func _test_mining(main: Node) -> void:
@@ -396,6 +429,7 @@ func _test_building_keys(main: Node, field: Vector2i) -> void:
 	var placed := await _soon(func() -> bool: return _crate_at(world, by_key) != null)
 	await _ask("do click" + _on(by_click))
 	var clicked := await _soon(func() -> bool: return _crate_at(world, by_click) != null)
+	await _tap("p1_cancel")  # back to the build bar
 	await _tap("p1_cancel")
 	var closed: bool = (await _ask("screen")).get("placing", "?") == ""
 	var paid := guest.inventory.count("regolith") == 0
@@ -447,6 +481,7 @@ func _test_other_keys(main: Node, field: Vector2i) -> void:
 	var row := here + Vector2i(3, 2)
 	await _ask("do stroke" + _on(row))
 	await expect.call("place a row", func() -> bool: return _crate_at(world, row) != null and _crate_at(world, row + Vector2i.DOWN) != null)
+	await _tap("p1_cancel")  # back to the build bar
 	await _tap("p1_cancel")
 	await _tap("p1_undo")
 	await expect.call("undo a row", func() -> bool: return _crate_at(world, row) == null and _crate_at(world, row + Vector2i.DOWN) == null)
@@ -554,8 +589,8 @@ func _test_edge_of_range(main: Node, field: Vector2i) -> void:
 	var guest: Player = main.coop.player(GUEST)
 	var here := field + Vector2i(1, 1)
 	await _place_guest(main, here, Vector2.RIGHT)
-	var reach := int(Player.BUILD_RANGE)
-	var side := _side_past_range(world, here)
+	var reach := int(guest.build_range())
+	var side := _side_past_range(world, here, reach)
 	var ahead := here + side * (reach + 1)
 	guest.inventory.clear()
 	guest.inventory.add("regolith", 3 * int(Buildings.def("crate").cost.regolith))
@@ -583,8 +618,7 @@ func _test_edge_of_range(main: Node, field: Vector2i) -> void:
 
 
 ## A side of `here` with three free cells across the edge of the build range.
-func _side_past_range(world: World, here: Vector2i) -> Vector2i:
-	var reach := int(Player.BUILD_RANGE)
+func _side_past_range(world: World, here: Vector2i, reach: int) -> Vector2i:
 	for dir: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
 		if range(reach, reach + 3).all(func(i: int) -> bool: return world.placement_error("crate", here + dir * i, 0) == ""):
 			return dir
@@ -596,8 +630,8 @@ func _test_row_range(main: Node, field: Vector2i) -> void:
 	var guest: Player = main.coop.player(GUEST)
 	var here := field + Vector2i(1, 1)
 	await _place_guest(main, here, Vector2.RIGHT)
-	var reach := int(Player.BUILD_RANGE)
-	var side := _side_past_range(world, here)
+	var reach := int(guest.build_range())
+	var side := _side_past_range(world, here, reach)
 	var to := here + side * reach
 	var from := here + side * (reach + 3)
 	guest.inventory.clear()
@@ -633,6 +667,7 @@ func _test_stroke_runs_out(main: Node, field: Vector2i) -> void:
 	var said := _shortages((await _ask("sections")).get("told", [])) - before
 	check(_crate_at(world, start) != null and said == 1,
 		"a stroke that runs out of materials says so once on the client, as on the host (said %d times)" % said)
+	await _tap("p1_cancel")  # back to the build bar
 	await _tap("p1_cancel")
 
 
