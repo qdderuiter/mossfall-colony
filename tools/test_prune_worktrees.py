@@ -105,6 +105,46 @@ class PruneWorktreesTests(unittest.TestCase):
         self.prune("-Apply")
         self.assertTrue(tree.exists())
 
+    def approve(self, *trees):
+        """The file Mossfall Tools writes: paths as -Json printed them."""
+        listed = {Path(f["Path"]).name: f["Path"] for f in json.loads(self.prune("-Json"))}
+        approved = self.temp / "approved list.txt"
+        approved.write_text("".join(listed[t.name] + "\n" for t in trees), encoding="utf-8")
+        return approved
+
+    def test_removes_only_the_approved_worktrees(self):
+        seen = self.review_checkout("MERGED")
+        approved = self.approve(seen)
+        later = self.review_checkout("MERGED")
+        output = self.prune("-Apply", "-Approved", str(approved))
+        self.assertFalse(seen.exists())
+        self.assertTrue(later.exists())
+        self.assertIn("Removed 1 of 1 worktrees.", output)
+
+    def test_checks_an_approved_worktree_again_before_removing_it(self):
+        tree = self.review_checkout("MERGED")
+        approved = self.approve(tree)
+        (tree / "notes.txt").write_text("draft", encoding="utf-8")
+        output = self.prune("-Apply", "-Approved", str(approved))
+        self.assertTrue(tree.exists())
+        self.assertIn(f"{tree.name}; it can no longer be removed.", output)
+
+    def test_an_empty_approval_removes_nothing(self):
+        tree = self.review_checkout("MERGED")
+        self.prune("-Apply", "-Approved", str(self.approve()))
+        self.assertTrue(tree.exists())
+
+    def test_counts_real_removals_and_names_the_others(self):
+        gone, locked = self.review_checkout("MERGED"), self.review_checkout("MERGED")
+        approved = self.approve(gone, locked)
+        self.git("worktree", "lock", str(locked))
+        output = self.prune("-Apply", "-Approved", str(approved))
+        self.assertFalse(gone.exists())
+        self.assertTrue(locked.exists())
+        self.assertIn("Removed 1 of 2 worktrees.", output)
+        # PowerShell wraps warnings to the console width.
+        self.assertIn(f"{locked.name}; left in place.", output.replace("\n", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

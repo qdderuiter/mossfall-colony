@@ -3,16 +3,21 @@
 # Each worktree holds its own .godot import cache, so stale ones cost disk and slow searches.
 # Dry run by default, as a table or, with -Json, for Mossfall Tools; -Apply removes them. Never touches the main checkout, branches with an open PR, or trees with
 # changes other than regenerated .import metadata.
+# -Approved names a file with one worktree path per line. Only those are looked at, so nothing else can be removed.
 [CmdletBinding()]
 param(
     [switch]$Apply,
     [switch]$Json,
+    [string]$Approved,
     # A new ticket or a running reviewer sits on a main commit with no changes yet; recent ones stay.
     [int]$MinIdleHours = 24
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $repo = 'qdderuiter/mossfall-colony'
+# An empty file approves nothing, so whether the parameter was given decides, not what it holds.
+$limited = $PSBoundParameters.ContainsKey('Approved')
+if ($limited) { $approvedPaths = @(Get-Content -LiteralPath $Approved -Encoding UTF8 | Where-Object { $_ }) }
 
 git -C $root fetch --quiet origin main
 if ($LASTEXITCODE -ne 0) { throw 'Fetch failed. Check GitHub access.' }
@@ -52,6 +57,7 @@ foreach ($line in (git -C $root worktree list --porcelain)) {
 $removable = @()
 # git lists the main checkout first.
 foreach ($wt in ($worktrees | Select-Object -Skip 1)) {
+    if ($limited -and $wt.Path -notin $approvedPaths) { continue }
     if (-not (Test-Path -LiteralPath $wt.Path)) { continue }
     $branch = $wt.Branch
     if ($openCommits.Contains($wt.Head) -or ($branch -and $prState[$branch] -eq 'OPEN')) { continue }
@@ -75,13 +81,19 @@ foreach ($wt in ($worktrees | Select-Object -Skip 1)) {
 }
 
 if ($Json -and -not $Apply) { ConvertTo-Json -InputObject @($removable) -Compress; return }
+if ($limited) {
+    $found = @($removable | ForEach-Object { $_.Path })
+    foreach ($path in ($approvedPaths | Where-Object { $_ -notin $found })) { Write-Warning "Kept $path; it can no longer be removed." }
+}
 if (-not $removable) { Write-Output 'No removable worktrees.'; return }
-$removable | Format-Table Path, Branch, Reason -AutoSize | Out-String -Width 200 | Write-Output
+# With -Approved the caller has already shown this list, and the result has to stay in sight.
+if (-not $limited) { $removable | Format-Table Path, Branch, Reason -AutoSize | Out-String -Width 200 | Write-Output }
 if (-not $Apply) { Write-Output "$($removable.Count) removable. Run again with -Apply to remove them."; return }
+$removed = 0
 foreach ($wt in $removable) {
     # --force only discards the .import churn checked above.
     if ($wt.ImportOnly) { git -C $root worktree remove --force $wt.Path } else { git -C $root worktree remove $wt.Path }
-    if ($LASTEXITCODE -ne 0) { Write-Warning "Could not remove $($wt.Path); left in place." }
+    if ($LASTEXITCODE -eq 0) { $removed++ } else { Write-Warning "Could not remove $($wt.Path); left in place." }
 }
 git -C $root worktree prune
-Write-Output "Removed $($removable.Count) worktrees. Branches are kept; delete merged ones with git branch -d."
+Write-Output "Removed $removed of $($removable.Count) worktrees. Branches are kept; delete merged ones with git branch -d."
