@@ -83,6 +83,7 @@ class AreaKeysTests(unittest.TestCase):
         for path, areas in {ENTRY: {"game_version", "poi"},
                             f"{ENTRY}.uid": {"game_version", "poi"},
                             PARENT_TEST: {"four_players", "prediction", "requests"},
+                            "tests/features/test_four_players.gd": {"four_players", "script_errors"},
                             "docs/audio-credits.md": {"audio"},
                             DOCUMENT: set()}.items():
             with self.subTest(path):
@@ -289,6 +290,20 @@ class PassStoreTests(unittest.TestCase):
                 "failure outside an area": failed.replace("FAILED AREAS: gear", "")}.items():
             with self.subTest(name):
                 self.assertEqual(results(log), ({"smoke", "gear"}, set()))
+
+    def test_script_error_that_the_runner_did_not_count_proves_nothing(self):
+        error = "[stderr] SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[int]')\n"
+        counted = "[stderr]   FAIL script error at res://tests/features/test_gear.gd:9 Out of bounds get index '0'\n"
+        verdict = "FAILED AREAS: gear"
+        failed = run_log(["smoke", "gear", "poi"], failed=["gear"])
+        in_gear = failed.replace(verdict, error + counted + verdict)
+        self.assertEqual(results(in_gear)[1], {"smoke", "poi"})
+        for name, log in {
+                "while the tree is freed": failed.replace("=== [", error + "=== ["),
+                "the same, written before the verdict by local-compute.ps1": failed.replace(verdict, error + verdict),
+                "after one that the runner counted": in_gear.replace("=== [", error + "=== [")}.items():
+            with self.subTest(name):
+                self.assertEqual(results(log), ({"smoke", "gear", "poi"}, set()))
 
     def test_area_whose_files_changed_during_the_run_is_not_stored(self):
         self.assertEqual(self.record(run_log(["smoke", "gear"]), now={**self.KEYS, "gear": "g2"}), {"smoke": "s1"})

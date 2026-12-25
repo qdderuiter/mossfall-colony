@@ -230,6 +230,14 @@ AREAS_BY_PATH = {
     "scripts/world/world_light.gd": "building grades graphics_presets sky weather",
     # The capture tool. These tests load it, some through PerfReport.
     "tests/screenshot.gd": "models palms place_stroke scenery",
+    # Test files that test_script_errors.gd runs in a runner of its own. Each also runs its own area.
+    "tests/core/test_building.gd": "script_errors",
+    "tests/core/test_save.gd": "script_errors",
+    "tests/core/test_smoke.gd": "script_errors",
+    "tests/features/test_depots.gd": "script_errors",
+    "tests/features/test_four_players.gd": "script_errors",
+    "tests/features/test_gear.gd": "script_errors",
+    "tests/features/test_rover.gd": "script_errors",
     # Documents that a test reads.
     "README.md": "gamepad",
     "docs/art-direction/intro-cinematic.md": "audio",
@@ -577,7 +585,8 @@ def areas_of(path, tests):
     if test:
         if test.group(1) not in tests.areas or path in tests.in_runner:
             return None
-        return {TEST_FILE.match(member).group(1) for member in tests.with_heirs(path)}
+        heirs = {TEST_FILE.match(member).group(1) for member in tests.with_heirs(path)}
+        return heirs | set(AREAS_BY_PATH.get(path, "").split())
     found = [areas.split() for pattern, areas in AREAS_BY_PATH.items() if fnmatch.fnmatchcase(path, pattern)]
     if not found:
         return set() if OUTSIDE_THE_GAME.fullmatch(path) else None
