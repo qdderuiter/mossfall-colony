@@ -40,7 +40,7 @@ FILES_OUTSIDE_THE_GAME = [
 ]
 
 # Areas that test only shared scripts. smoke runs with every selection.
-AREAS_WITHOUT_AN_ENTRY = {"big_water", "big_water_sweep", "camera", "declared_scripts", "find_sweep", "game_rules",
+AREAS_WITHOUT_AN_ENTRY = {"big_water", "big_water_sweep", "declared_scripts", "find_sweep", "game_rules",
                           "milestones", "overdrive", "pod_room_sweep", "smoke", "start_area_sweep", "start_rock_sweep", "sweep_scripts"}
 
 
