@@ -90,6 +90,14 @@ func first_focus(_left_view: Variant) -> PanelButton:
 	return null
 
 
+## An unlock builds the cards again, so the new card of the same recipe takes over.
+func focus_after(gone: PanelButton) -> PanelButton:
+	for card in _cards:
+		if gone is RecipeCard and card.recipe == (gone as RecipeCard).recipe:
+			return card
+	return null
+
+
 func refresh() -> void:
 	var list := machine.available_recipes()
 	if list != _cards.map(func(card: RecipeCard) -> String: return card.recipe):

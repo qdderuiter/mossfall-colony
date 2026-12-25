@@ -44,6 +44,7 @@ func run() -> bool:
 	await _test_panel_fits()
 	await _test_recipe_screen()
 	await _test_no_recipe_unlocked()
+	await _test_unlock_keeps_focus()
 	await _test_queue()
 	await _test_load_for_the_queue()
 	await _test_nonstop_to_queue()
@@ -403,6 +404,24 @@ func _test_no_recipe_unlocked() -> void:
 	await _tap("use")
 	check(texts.size() == 1 and texts[0].contains("unlock") and focus_on_close and _player.screen == null,
 		"recipe screen: without an unlocked recipe it says how they unlock, and use closes it (%s)" % [texts])
+	_world.seen_items.assign(seen)
+
+
+func _test_unlock_keeps_focus() -> void:
+	await _reset()
+	var seen := _world.seen_items.duplicate()
+	_world.seen_items.erase("gold_ore")
+	var page := await _open_recipes()
+	var cards := page._cards.size()
+	for card in page._cards:
+		if card.recipe == WIRE:
+			_panel.focus_on(card)
+	_world.seen_items.assign(seen)
+	_world.seen_items["gold_ore"] = true
+	await _frames(1)
+	var focused := _panel.focused as RecipeCard
+	check(page._cards.size() == cards + 1 and focused in page._cards and focused.recipe == WIRE,
+		"recipe screen: a recipe that unlocks leaves the focus on the card that had it")
 	_world.seen_items.assign(seen)
 
 
