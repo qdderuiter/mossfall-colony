@@ -1155,7 +1155,7 @@ func _demo_trade(world: World, near: Vector2i) -> Vector2i:
 		player.inventory.add("iron_plate", 40)
 		player.inventory.add("circuit", 6)
 		player.inventory.add("biomass", 25)  # so one offer can be made and the others show faded
-		player.open_trade.call_deferred()
+		TradeScreen.open.call_deferred(player)
 	return at + Vector2i(TRADE_DEMO_PAD.x / 2, TRADE_DEMO_PAD.y - 1)
 
 

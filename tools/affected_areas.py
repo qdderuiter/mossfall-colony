@@ -119,6 +119,7 @@ AREAS_BY_PATH = {
     "scripts/player/fishing.gd": "fishing hud paused_world",
     "scripts/player/rover_drive.gd": "coop four_players net_session requests rover script_errors sleep world_events",
     "scripts/player/scanner.gd": "creative perks requests scanner section_stream",
+    "scripts/player/screens/trade_screen.gd": "four_players trade trade_items",
     "scripts/ui/alert_strip.gd": (
         "alerts audio build_menu building building_stream colony coop drone_restock first_minutes hud minimap mirror "
         "mover_stream paused_world pinned_recipes place_stroke requests roads section_stream sim sleep world_events"),

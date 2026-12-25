@@ -16,5 +16,5 @@ func use_hint(player: Player) -> String:
 func interact(player: Player) -> String:
 	if not world.trade.is_visiting():
 		return info_text()
-	player.open_trade()
+	TradeScreen.open(player)
 	return InputSetup.with_keys("Trading: {use} accepts, {cancel} closes")

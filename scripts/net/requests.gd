@@ -169,7 +169,7 @@ func opened(view: int, cell: Vector2i) -> void:
 	elif view == View.MAILBOX:
 		player.open_mailbox()
 	elif view == View.TRADE:
-		player.open_trade()
+		TradeScreen.open(player)
 	elif view == View.RECIPES:
 		var machine := player.world.building_at(cell) as Machine
 		if machine != null:
