@@ -1013,8 +1013,8 @@ func _test_help_screen(hud: Node) -> void:
 	var gaps := [entry.get_theme_constant("separation"), list.get_theme_constant("separation"),
 		page.get_child(0).get_theme_constant("separation"),
 		(page.get_parent() as Control).get_theme_stylebox("panel").get_content_margin(SIDE_LEFT)]
-	check(gaps == [UiSpace.S, UiSpace.L, 4 * UiSpace.L, float(2 * UiSpace.L)],
-		"#1131: spacing is S under a title, L between rows, 4L between columns and 2L at the panel sides (%s)" % [gaps])
+	check(gaps == [UiSpace.S, UiSpace.L, UiSpace.XXL, float(UiSpace.XL)],
+		"#1131: spacing is S under a title, L between rows, XXL between columns and XL at the panel sides (%s)" % [gaps])
 
 	var window := get_window()
 	var scale_before := window.content_scale_factor
