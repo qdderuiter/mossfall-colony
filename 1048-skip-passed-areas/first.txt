@@ -1,0 +1,27 @@
+Lane 'fast' busy for 'suite import' (waiting up to 60 min). Active: [exclusive] '#1056 boot bench' pid=3216 elapsed=0.2m log=~\AppData\Local\planet-colony-survivor\logs\20261225-071526-exclusive-1056-boot-bench.log
+Seeded the Godot cache from ~\.t3\worktrees\planet-colony-survivor\t3-df2af5c5-e634973cb55b8841\.godot
+Running 'suite import (import)' [fast/fast] (pid 31196) on 9/12 shared threads (CPU 12% busy, RAM cap 28.73 GB, Free 33.73 GB).
+Log: ~\AppData\Local\planet-colony-survivor\logs\20261225-071941-fast-suite-import.log
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Running 'suite import' [fast/fast] (pid 26600) on 9/12 shared threads (CPU 15% busy, RAM cap 28.89 GB, Free 33.89 GB).
+Log: ~\AppData\Local\planet-colony-survivor\logs\20261225-071941-fast-suite-import.log
+4.8.stable.official.6b1d9928d
+suite: 6 shards (tier=all area=alerts,audio,barks,big_water,big_water_sweep,blueprint,buddy,build_menu,building,building_paint,building_stream,cables,camera,colony,colony_identity,coop,creative,crystals,daily_tasks,dead_ends,declared_scripts,depots,dev_chat,drill,drill_deposit_label,drone_restock,drone_rotors,drones,event_dialog,fauna,find_sweep,finds,first_minutes,fishing,footprints,forage,forestry,four_players,game_rules,game_version,gamepad,garden,gear,geothermal,goals,grades,graphics_presets,hud,intro,inventory,juice,key_rebinding,labels,lan_beacon,letters,lod_switch,machine_sparkle,medals,menus,meteor,milestones,minimap,mining_feel,mirror,models,mood,mover_stream,net_session,output_icons,overdrive,palms,pause,paused_world,perks,photo_mode,pick_swing,pinned_recipes,place_stroke,pod_room_sweep,poi,power,prediction,rain_fog,recipe_book,remove_confirm,requests,roads,rover,save,scanner,scenery,script_errors,seasons,section_stream,settlers,shared_icons,sim,sit,sky,sky_drops,sleep,smoke,spire,start_area_sweep,start_rock_sweep,stats,storage,sweep_scripts,tips,trade,trade_items,tutorial,upgrade_card,validation,vent_sweep,weather,wind_turbine,wishes,world_events,world_reuse,worldgen) started; a shard waits while the PC is short of free RAM
+shard 3/6: PASS
+shard 6/6: PASS
+shard 1/6: PASS
+shard 5/6: FAIL (exit 1)
+  [stderr]   FAIL default character is the first preset
+shard 4/6: PASS
+shard 2/6: FAIL (exit 1)
+  [stderr]   FAIL pause, 3x and a seated 4x arrive in 5 reliable clock messages and the client can't change them; clocks 261 ms apart at most at 1x (under 100)
+  [stderr]   FAIL no frame over 33 ms while building (max 77.91 ms)
+stored: 118 areas passed on these files
+retry: building_stream,minimap,menus once more, without the other shards
+retry: FAIL (exit 1)
+  [stderr]   FAIL pause, 3x and a seated 4x arrive in 5 reliable clock messages and the client can't change them; clocks 268 ms apart at most at 1x (under 100)
+stored: 3 areas passed on these files
+suite: 32.4 min
+evidence: ~\AppData\Local\planet-colony-survivor\verify\20261225-071537-i1048-first-30956
+RESULT: FAIL

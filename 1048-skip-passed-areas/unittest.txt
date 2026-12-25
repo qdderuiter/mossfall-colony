@@ -1,0 +1,33 @@
+test_area_that_failed_is_stored_only_after_it_passed_again (test_area_keys.PassStoreTests.test_area_that_failed_is_stored_only_after_it_passed_again) ... ok
+test_area_whose_files_changed_during_the_run_is_not_stored (test_area_keys.PassStoreTests.test_area_whose_files_changed_during_the_run_is_not_stored) ... ok
+test_failure_forgets_a_pass_on_the_same_files_only (test_area_keys.PassStoreTests.test_failure_forgets_a_pass_on_the_same_files_only) ... ok
+test_passed_areas_are_stored_with_their_key (test_area_keys.PassStoreTests.test_passed_areas_are_stored_with_their_key) ... ok
+test_run_of_single_tests_proves_no_area (test_area_keys.PassStoreTests.test_run_of_single_tests_proves_no_area) ... ok
+test_run_that_did_not_finish_cleanly_proves_nothing (test_area_keys.PassStoreTests.test_run_that_did_not_finish_cleanly_proves_nothing) ... ok
+test_run_with_failed_area_selftest_stores_no_area (test_area_keys.PassStoreTests.test_run_with_failed_area_selftest_stores_no_area) ... ok
+test_unknown_area_is_run_so_that_the_runner_reports_it (test_area_keys.PassStoreTests.test_unknown_area_is_run_so_that_the_runner_reports_it) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.129s
+
+OK
+test_another_godot_version_changes_every_key (test_area_keys.AreaKeysTests.test_another_godot_version_changes_every_key) ... ok
+test_changed_file_changes_the_keys_that_the_picker_names (test_area_keys.AreaKeysTests.test_changed_file_changes_the_keys_that_the_picker_names) ... ok
+test_command_line_plans_records_and_skips (test_area_keys.AreaKeysTests.test_command_line_plans_records_and_skips) ... ok
+test_commit_does_not_change_a_key (test_area_keys.AreaKeysTests.test_commit_does_not_change_a_key) ... ok
+test_deleted_test_file_that_the_runner_loads_changes_every_other_key (test_area_keys.AreaKeysTests.test_deleted_test_file_that_the_runner_loads_changes_every_other_key) ... ok
+test_edit_after_a_full_pass_runs_only_the_areas_the_picker_names (test_area_keys.AreaKeysTests.test_edit_after_a_full_pass_runs_only_the_areas_the_picker_names) ... ok
+test_edit_that_the_index_hides_changes_the_keys (test_area_keys.AreaKeysTests.test_edit_that_the_index_hides_changes_the_keys) ... ok
+test_empty_godot_version_is_an_error (test_area_keys.AreaKeysTests.test_empty_godot_version_is_an_error) ... ok
+test_every_area_has_a_key (test_area_keys.AreaKeysTests.test_every_area_has_a_key) ... ok
+test_file_that_a_sparse_checkout_leaves_out_keeps_its_place_in_the_keys (test_area_keys.AreaKeysTests.test_file_that_a_sparse_checkout_leaves_out_keeps_its_place_in_the_keys) ... ok
+test_file_that_runs_everything_changes_every_key (test_area_keys.AreaKeysTests.test_file_that_runs_everything_changes_every_key) ... ok
+test_line_added_to_the_table_changes_the_keys (test_area_keys.AreaKeysTests.test_line_added_to_the_table_changes_the_keys) ... ok
+test_new_moved_and_deleted_files_change_the_keys (test_area_keys.AreaKeysTests.test_new_moved_and_deleted_files_change_the_keys) ... ok
+test_repository_inside_this_one_is_an_error_unless_it_is_outside_the_game (test_area_keys.AreaKeysTests.test_repository_inside_this_one_is_an_error_unless_it_is_outside_the_game) ... ok
+test_script_that_the_sweeps_load_also_changes_the_sweep_keys (test_area_keys.AreaKeysTests.test_script_that_the_sweeps_load_also_changes_the_sweep_keys) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 19.335s
+
+OK

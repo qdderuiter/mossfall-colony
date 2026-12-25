@@ -1,0 +1,15 @@
+Running 'suite import (import)' [fast/fast] (pid 19768) on 9/12 shared threads (CPU 10% busy, RAM cap 28.46 GB, Free 33.46 GB).
+Log: ~\AppData\Local\planet-colony-survivor\logs\20261225-074949-fast-suite-import.log
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Running 'suite import' [fast/fast] (pid 24324) on 9/12 shared threads (CPU 23% busy, RAM cap 28.45 GB, Free 33.45 GB).
+Log: ~\AppData\Local\planet-colony-survivor\logs\20261225-074949-fast-suite-import.log
+4.8.stable.official.6b1d9928d
+skipped, passed before on the same files: alerts, audio, barks, big_water, big_water_sweep, blueprint, buddy, build_menu, building, building_paint, building_stream, cables, camera, colony, colony_identity, coop, creative, crystals, daily_tasks, dead_ends, declared_scripts, depots, dev_chat, drill, drill_deposit_label, drone_restock, drone_rotors, drones, event_dialog, fauna, find_sweep, finds, first_minutes, fishing, footprints, forage, forestry, four_players, game_rules, gamepad, garden, gear, geothermal, goals, grades, graphics_presets, hud, intro, inventory, juice, key_rebinding, labels, lan_beacon, letters, lod_switch, machine_sparkle, medals, menus, meteor, milestones, minimap, mining_feel, mirror, models, mood, mover_stream, net_session, output_icons, overdrive, palms, pause, paused_world, perks, photo_mode, pick_swing, pinned_recipes, place_stroke, pod_room_sweep, power, prediction, rain_fog, recipe_book, remove_confirm, requests, roads, rover, save, scanner, scenery, script_errors, seasons, section_stream, settlers, shared_icons, sim, sit, sky, sky_drops, sleep, spire, start_area_sweep, start_rock_sweep, stats, storage, sweep_scripts, tips, trade, trade_items, tutorial, upgrade_card, validation, vent_sweep, weather, wind_turbine, wishes, world_events, world_reuse, worldgen
+suite: 2 shards (tier=all area=game_version,poi,smoke) started; a shard waits while the PC is short of free RAM
+shard 2/2: PASS
+shard 1/2: PASS
+stored: 3 areas passed on these files
+suite: 4.2 min
+evidence: ~\AppData\Local\planet-colony-survivor\verify\20261225-074947-i1048-edit-27328
+RESULT: PASS

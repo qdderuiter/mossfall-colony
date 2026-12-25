@@ -1,0 +1,29 @@
+Lane 'fast' busy for 'suite import' (waiting up to 60 min). Active: [fast] '#1053 base import' pid=31476 elapsed=0.6m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075336-fast-1053-base-import.log; [general-0] '#1057 probe 2' pid=16372 elapsed=4.2m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075002-general-0-1057-probe-2.log; [general-1] '#1057 probe 1' pid=30192 elapsed=4.2m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075002-general-1-1057-probe-1.log; [general-3] '#1057 probe 0' pid=23760 elapsed=4.2m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075002-general-3-1057-probe-0.log; [suite-0] 'suite 6/6' pid=27944 elapsed=0.3m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075356-suite-0-suite-6-6.log; [suite-1] 'suite 1/6' pid=9136 elapsed=0.7m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075329-suite-1-suite-1-6.log; [suite-2] 'suite 2/6' pid=24096 elapsed=0.6m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075335-suite-2-suite-2-6.log; [suite-3] 'suite 3/6' pid=11492 elapsed=0.5m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075340-suite-3-suite-3-6.log; [suite-4] 'suite 4/6' pid=10680 elapsed=0.5m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075345-suite-4-suite-4-6.log; [suite-5] 'suite 5/6' pid=25132 elapsed=0.4m log=~\AppData\Local\planet-colony-survivor\logs\20261225-075350-suite-5-suite-5-6.log
+Seeded the Godot cache from ~\.t3\worktrees\planet-colony-survivor\base-1053\.godot
+Running 'suite import (import)' [fast/fast] (pid 21200) on 9/12 shared threads (CPU 82% busy, RAM cap 24.01 GB, Free 29.01 GB).
+Log: ~\AppData\Local\planet-colony-survivor\logs\20261225-075423-fast-suite-import.log
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Running 'suite import' [fast/fast] (pid 25204) on 9/12 shared threads (CPU 81% busy, RAM cap 22.47 GB, Free 27.47 GB).
+Log: ~\AppData\Local\planet-colony-survivor\logs\20261225-075423-fast-suite-import.log
+4.8.stable.official.6b1d9928d
+suite: 6 shards (tier=all) started; a shard waits while the PC is short of free RAM
+shard 1/6: FAIL (exit 1)
+  [stderr]   FAIL placing 20 smelters: median 48.64 ms, second worst 187.28 ms (under 16 ms), worst 194.23 ms
+  [stderr]   FAIL placing 20 drills: median 36.39 ms, second worst 51.43 ms (under 16 ms), worst 82.27 ms
+  [stderr]   FAIL placing 20 fabricators: median 22.03 ms, second worst 35.52 ms (under 16 ms), worst 46.40 ms
+  [stderr]   FAIL placing 20 silos: median 15.78 ms, second worst 31.30 ms (under 16 ms), worst 34.80 ms
+shard 6/6: PASS
+shard 5/6: FAIL (exit 1)
+  [stderr]   FAIL default character is the first preset
+shard 3/6: PASS
+shard 2/6: FAIL (exit 1)
+  [stderr]   FAIL pause, 3x and a seated 4x arrive in 5 reliable clock messages and the client can't change them; clocks 4853 ms apart at most at 1x (under 100)
+  [stderr]   FAIL no frame over 33 ms while building (max 354.10 ms)
+shard 4/6: PASS
+retry: place_stroke,building_stream,minimap,menus once more, without the other shards
+retry: FAIL (exit 1)
+  [stderr]   FAIL placing 20 drills: median 12.72 ms, second worst 19.00 ms (under 16 ms), worst 26.39 ms
+suite: 32.4 min
+evidence: ~\AppData\Local\planet-colony-survivor\verify\20261225-075411-i1048-base-31260
+RESULT: FAIL

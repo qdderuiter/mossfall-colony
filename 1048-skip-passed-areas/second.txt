@@ -1,0 +1,11 @@
+Nothing changed since the last import, so it is skipped.
+Running 'suite import' [fast/fast] (pid 31416) on 9/12 shared threads (CPU 9% busy, RAM cap 27.94 GB, Free 32.94 GB).
+Log: ~\AppData\Local\planet-colony-survivor\logs\20261225-074809-fast-suite-import.log
+4.8.stable.official.6b1d9928d
+skipped, passed before on the same files: alerts, audio, barks, big_water, big_water_sweep, blueprint, buddy, build_menu, building, building_paint, cables, camera, colony, colony_identity, coop, creative, crystals, daily_tasks, dead_ends, declared_scripts, depots, dev_chat, drill, drill_deposit_label, drone_restock, drone_rotors, drones, event_dialog, fauna, find_sweep, finds, first_minutes, fishing, footprints, forage, forestry, four_players, game_rules, game_version, gamepad, garden, gear, geothermal, goals, grades, graphics_presets, hud, intro, inventory, juice, key_rebinding, labels, lan_beacon, letters, lod_switch, machine_sparkle, medals, menus, meteor, milestones, minimap, mining_feel, mirror, models, mood, mover_stream, net_session, output_icons, overdrive, palms, pause, paused_world, perks, photo_mode, pick_swing, pinned_recipes, place_stroke, pod_room_sweep, poi, power, prediction, rain_fog, recipe_book, remove_confirm, requests, roads, rover, save, scanner, scenery, script_errors, seasons, section_stream, settlers, shared_icons, sim, sit, sky, sky_drops, sleep, spire, start_area_sweep, start_rock_sweep, stats, storage, sweep_scripts, tips, trade, trade_items, tutorial, upgrade_card, validation, vent_sweep, weather, wind_turbine, wishes, world_events, world_reuse, worldgen
+suite: 1 shards (tier=all area=building_stream,smoke) started; a shard waits while the PC is short of free RAM
+shard 1/1: PASS
+stored: 2 areas passed on these files
+suite: 1.3 min
+evidence: ~\AppData\Local\planet-colony-survivor\verify\20261225-074807-i1048-second-4108
+RESULT: PASS

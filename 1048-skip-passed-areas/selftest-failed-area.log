@@ -1,0 +1,70 @@
+=== [2026-12-25T07:50:11] [suite/suite-2] #1048 selftest ===
+CMD: "~\Desktop\Projects\Godot_v4.8-stable_win64_console.exe" --headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- area=gear selftest=failed_area
+CWD: ~\.t3\worktrees\planet-colony-survivor\t3-aa5ee85c-c6d479904e0234bb
+USERDIR: ~\AppData\Local\Temp\claude\46e59059fe3901f1\78f8478e-3ddf-47ec-bb68-a68614c032a6\scratchpad\ud
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Running test tier: all
+[1/2] smoke
+Area: smoke
+[stderr]   FAIL failed on purpose
+Mining in the real scene
+World seed: 42
+  ok   deposit tile uses its jitter as alternative id
+  ok   player swings the pickaxe facing right while mining
+  ok   iron deposit at (124, 127) is used up
+  ok   player picked up 5 iron_ore (has 5)
+Save: full run load
+World seed: 42
+  ok   player save has the character and no oxygen { "buddy": {  }, "character": "kael", "facing": [-1.0, 0.0], "gear": { "backpack": 0.0, "boots": 0.0, "tool": 0.0 }, "inventory": [{ "count": 5.0, "id": "iron_ore" }, <null>, <null>, <null>, <null>, <null>, <null>, <null>], "name": "Nova", "recent_buildings": [], "rover": {  }, "scanner_upgraded": false, "x": 8480.0, "y": 8352.0 }
+  ok   main saves into slot 1
+World seed: 42
+  ok   pending_load is cleared once used
+  ok   the loaded run has the same buildings (4)
+  ok   exactly one crash pod after loading
+  ok   elapsed time is back (123.016667)
+  ok   the player is at the saved spot (8480.0, 8352.0) (8480.0, 8352.0)
+  ok   inventory and facing are back
+  ok   an old player save with an oxygen field still loads and ignores it
+  ok   the saved character is chosen again
+  ok   the crate is where it was placed
+[2/2] gear
+Area: gear
+[stderr]   FAIL failed on purpose
+  ok   every gear slot tier, empty or worn, and every upgrade item has its own glyph icon ["tool_mk1", "tool_mk2", "tool_mk3", "backpack_0", "backpack_1", "backpack_2", "boots_0", "boots_1", "boots_2"]
+  ok   all 65 item and gear ids have their own story of at most 2 sentences []
+World seed: 42
+  ok   hovering an inventory slot or a gear slot shows that piece's story []
+Player gear
+  ok   GEAR has a base and two upgrades for the pick, backpack and boots ({ "tool": [1.0, 1.4, 2.0], "backpack": [0.0, 4.0, 8.0], "boots": [1.0, 1.1, 1.2] })
+World seed: 42
+  ok   boots tier 0 walks 240 px/s
+  ok   boots tier 1 walks 264 px/s
+  ok   boots tier 2 walks 288 px/s
+  ok   the colonist really walks 20% faster (288.0 px/s)
+  ok   a Mk2 pick mines 1.4x and a Mk3 pick 2x as fast [0.125, 0.175, 0.25]
+  ok   the hit time shrinks by the same factor
+  ok   backpack tier 0 carries 8 slots
+  ok   backpack tier 1 carries 12 slots
+  ok   backpack tier 2 carries 16 slots
+  ok   every upgrade has a fabricator recipe
+  ok   the fabricator makes a Mk2 pick
+  ok   the fabricator's recipe panel offers the pick
+  ok   clicking the pick in the inventory bar equips it
+  ok   a toast says what changed (Equipped Pick Mk2: mines 1.4x as fast)
+  ok   one pick is worn: the Mk3 replaces the Mk2, which comes back
+  ok   a worse pick is not put on
+  ok   with no room for the old pick nothing changes
+  ok   wearing a backpack adds slots and keeps what was carried
+  ok   an early upgrade is remembered until its chapter opens
+  ok   the first upgrade of a slot ticks a log goal with a toast (Goal done: Upgrade your pick)
+  ok   missing boots do not hold chapter 4 back and stay open in the log
+  ok   the boots goal still ticks after its chapter
+  ok   gear and the backpack's contents come back from a save { "tool": 1, "backpack": 1, "boots": 1 }
+  ok   an old save starts with the base gear
+  ok   16 slots, the gear slots and a full hotbar fit at 1600x900 ([P: (12.0, 828.0), S: (1114.0, 60.0)], hotbar to 1414)
+
+FAILED AREAS: smoke,gear
+
+2 FAILED
+=== [2026-12-25T07:50:57] EXIT 1 ===
