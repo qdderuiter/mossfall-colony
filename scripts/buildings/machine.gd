@@ -13,8 +13,12 @@ const QUEUE_COUNT_MIN := 1
 const QUEUE_COUNT_MAX := 99
 const QUEUE_STARVE_SECONDS := 10.0  # move to next queued recipe if input missing this long
 const TURN_FRAMES := 4  # a machine works once in this many frames, on all the time since its last turn
-const OVERDRIVE_SPEED := 1.5
-const OVERDRIVE_POWER := 2.5  # times the normal draw
+static var OVERDRIVE_SPEED: float:
+	get:
+		return Tuning.num("overdrive_speed")
+static var OVERDRIVE_POWER: float:  # times the normal draw
+	get:
+		return Tuning.num("overdrive_power")
 const SPARKLE_SECONDS := 20.0  # how long a sparkle waits for a tap (#878)
 const BURST_SECONDS := 30.0  # how long the tap speeds the machine up
 const BURST_SPEED := 2.0

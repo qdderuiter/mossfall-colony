@@ -3,8 +3,12 @@ extends Node2D
 ## A small hauler drone owned by a DroneHub. Flies in straight lines (ignores terrain),
 ## carries up to CARRY items per trip (more from a Mk2 hub, see DroneHub.carry). Jobs come from the world's Logistics; moves in game time.
 
-const SPEED := 150.0  # px per game second
-const CARRY := 10
+static var SPEED: float:  # px per game second
+	get:
+		return Tuning.num("drone_speed")
+static var CARRY: int:
+	get:
+		return Tuning.count("drone_load")
 
 var hub
 var home := Vector2.ZERO

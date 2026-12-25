@@ -2,7 +2,9 @@ class_name VeinExtractor
 extends Building
 ## Sits in a vein zone and mines the zone's ore forever into its own storage.
 
-const INTERVAL := 1.5  # game seconds per ore
+static var INTERVAL: float:  # game seconds per ore
+	get:
+		return Tuning.num("vein_interval")
 const CAPACITY := 40
 
 var ore := "iron"  # deposit type of the vein this stands in
