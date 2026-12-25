@@ -26,6 +26,7 @@ func run() -> bool:
 	for s in _world.colony.settlers:
 		s.set_job("prospector")  # a hauler would carry the plates away
 	await _test_panel()
+	await _test_in_front()
 	await _test_status_line()
 	await _test_sign()
 	await _test_hub_upgrade()
@@ -106,6 +107,32 @@ func _test_panel() -> void:
 		"panel: use opens it with the name, one status line, the upgrade, Remove and Close, and a Mk2 shows no upgrade and no setting (%s; %s)"
 		% [seen, _texts(_panel)])
 	_player.screen = null
+
+
+func _test_in_front() -> void:
+	var seen := []
+	for is_mk2: bool in [false, true]:
+		await _fresh_hub()
+		if is_mk2:
+			_world.upgrade_building(_hub)
+		await _frames(2)
+		var tag: MachineTag = _main.hud.machine_tags.tag(0)
+		var by_key := _texts(tag) == [_key_name("use"), "Open"]
+		var was_pad := ControlHints.pad_in_use
+		ControlHints.pad_in_use = true
+		await _frames(1)
+		var by_pad := _texts(tag) == [ControlHints.fill("{use}"), "Open"] and _texts(tag)[0] != _key_name("use")
+		ControlHints.pad_in_use = was_pad
+		var none_under: bool = _main.hud.prompt_chip(_world, _hub.cell) == "" and _main.hud.should_suppress_status_tag(_hub)
+		_smelter_by_hub.storage.add(PLATE, 30)  # nowhere to take them
+		await _show_hub()
+		await _frames(2)
+		var only_sign := _texts(tag).is_empty() and tag.problem.is_visible_in_tree()
+		_player.screen = null
+		seen.append([by_key, by_pad, none_under, only_sign])
+	check(seen == [[true, true, true, true], [true, true, true, true]],
+		"in front of the hub: only the use key or pad button with Open above it, no text under it, and with the panel open only the warning sign stays, for Mk1 and Mk2 (%s)"
+		% [seen])
 
 
 func _test_status_line() -> void:
