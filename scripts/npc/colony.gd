@@ -10,6 +10,7 @@ signal visitor_arrived(s: Settler)  # someone walked in and waits for the player
 signal visitor_asked(s: Settler)  # the waiting visitor asks again
 signal deposit_marked(s: Settler, cell: Vector2i)  # a prospector added a deposit to the list
 
+const WORLD_PART := {"key": "colony", "setup": [World.Setup.BEFORE_MAP, 30]}
 const ARRIVAL_HOUR := 7.0  # a settler may arrive from this time each day
 const ARRIVAL_FOOD := 1  # biomass the habitat pantry needs before someone moves in
 const FIRST_ARRIVAL_DAY := 2  # no visitor on the first day

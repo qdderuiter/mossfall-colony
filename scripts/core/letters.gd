@@ -6,7 +6,8 @@ extends RefCounted
 ## Delivered list, read state, or gift claims changed (mailbox flag, dialog, and log redraw).
 signal changed
 
-const WORLD_PART := {"key": "letters", "phase": World.Phase.AFTER_BUILDINGS, "order": 40, "default": {},
+const WORLD_PART := {"key": "letters", "setup": [World.Setup.BEFORE_MAP, 60],
+	"phase": World.Phase.AFTER_BUILDINGS, "order": 40, "default": {},
 	"after_load": &"place_mailbox",
 	"shape": {}}
 const MAILBOX_ID := "mailbox"

@@ -5,7 +5,8 @@ extends RefCounted
 ## the route until the road is whole again. Each route has one truck. The pairs are saved on the depots and the
 ## trucks here. A co-op client works out the paths itself, and MoverStream moves its trucks.
 
-const WORLD_PART := {"key": "trucks", "phase": World.Phase.AFTER_BUILDINGS, "order": 10, "default": [],
+const WORLD_PART := {"key": "trucks", "setup": [World.Setup.BEFORE_MAP, 20],
+	"phase": World.Phase.AFTER_BUILDINGS, "order": 10, "default": [],
 	"shape": [{"home": SnapshotShape.CELL, "away": SnapshotShape.CELL, "x": SnapshotShape.NUMBER, "y": SnapshotShape.NUMBER,
 		"facing": SnapshotShape.CELL, "target": SnapshotShape.NUMBER, "parked": SnapshotShape.FLAG, "wait": SnapshotShape.NUMBER,
 		"cargo": [SnapshotShape.SLOT]}]}

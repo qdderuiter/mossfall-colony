@@ -47,7 +47,7 @@ const BASE := {
 static var SAVE: Dictionary:
 	get:
 		var parts := {}
-		for script in World.part_scripts():
+		for script in World.saved_part_scripts():
 			var row: Dictionary = script.WORLD_PART
 			parts[str(row.key) + "?"] = row.shape
 		var base_world: Dictionary = BASE.world

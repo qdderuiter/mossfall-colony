@@ -4,6 +4,8 @@ extends "res://tests/test_base.gd"
 
 const PART_KEYS: Array[String] = ["forage", "finds", "poi", "forestry", "roads", "vents", "trucks", "fauna", "daily",
 	"letters", "trade"]
+const SETUP_BEFORE_MAP: Array[String] = ["roads", "trucks", "colony", "trade", "daily", "letters", "sky_drops"]
+const SETUP_ON_WORKER: Array[String] = ["forage", "finds", "poi", "vents", "forestry", "fauna"]
 const STUB_PARTS := "res://tests/fixtures/world_parts"
 const EARLY_PART := preload("res://tests/fixtures/world_parts/early_part.gd")
 const LATE_PART := preload("res://tests/fixtures/world_parts/late_part.gd")
@@ -15,6 +17,7 @@ func run() -> bool:
 	await _test_save_deposits()
 	await _test_world_parts()
 	await _test_stub_world_parts()
+	await _test_part_setup()
 	await _test_fog()
 	return true
 
@@ -276,6 +279,31 @@ func _test_stub_world_parts() -> void:
 		% [saved, early.buildings_at_load, late.buildings_at_load])
 	World.part_roots = own_roots
 	main.queue_free()
+	await get_tree().process_frame
+
+
+## `build` sets the parts up by their rows (#1052). It gets the frames of a loading screen here, so that `_fill_map`
+## runs on a worker thread as in a real start.
+func _test_part_setup() -> void:
+	print("World part set-up")
+	check(World.setup_keys(World.Setup.BEFORE_MAP) == SETUP_BEFORE_MAP and World.setup_keys(World.Setup.ON_WORKER) == SETUP_ON_WORKER,
+		"%d parts are set up before the map is filled and %d on the worker, in this order: %s, %s" \
+		% [SETUP_BEFORE_MAP.size(), SETUP_ON_WORKER.size(), ", ".join(SETUP_BEFORE_MAP), ", ".join(SETUP_ON_WORKER)])
+
+	var own_roots := World.part_roots
+	World.part_roots = own_roots + PackedStringArray([STUB_PARTS])
+	var world := World.new()
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(world)
+	var early: EARLY_PART = world.part("test_early")
+	var late := LATE_PART.of(world)
+	await world.build(WorldGen.made(42, GameRules.DEFAULT_MAP_SIZE, 1.0, WorldGen.VERSION), null, get_tree())
+	check(early.world == world and early.setups_on_main == 1 and early.setups_on_worker == 0,
+		"a part whose row names the first group is set up once in build, on the main thread")
+	check(late.world == world and late.setups_on_worker == 1 and late.setups_on_main == 0,
+		"a part whose row names the worker group is set up once, not on the main thread")
+	World.part_roots = own_roots
+	world.queue_free()
 	await get_tree().process_frame
 
 
