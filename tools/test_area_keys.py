@@ -53,8 +53,9 @@ class AreaKeysTests(unittest.TestCase):
             file.write("\n# edited\n")
 
     def git(self, *args):
-        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.com",
-                        "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+        command = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                   "-c", "commit.gpgsign=false", *args]
+        return subprocess.run(command, check=True, capture_output=True, text=True).stdout
 
     def commit(self):
         self.git("add", "-A")
@@ -117,6 +118,23 @@ class AreaKeysTests(unittest.TestCase):
         self.assertEqual(self.changed(), {"game_version", "poi"})
         (self.root / SHARED).rename(self.root / "scripts/ui/hud_2.gd")
         self.assertEqual(self.changed(), self.areas)
+
+    def test_file_that_a_sparse_checkout_leaves_out_keeps_its_place_in_the_keys(self):
+        self.git("sparse-checkout", "set", "tools", "tests")
+        self.assertFalse((self.root / SHARED).exists())
+        self.assertEqual(self.changed(), set())
+        blob = self.git("hash-object", "-w", "tests/test_runner.gd").strip()  # any other content
+        self.git("update-index", "--cacheinfo", f"100644,{blob},{SHARED}")
+        self.git("update-index", "--skip-worktree", SHARED)
+        self.assertFalse((self.root / SHARED).exists())
+        self.assertEqual(self.changed(), self.areas)
+
+    def test_repository_inside_this_one_is_an_error_unless_it_is_outside_the_game(self):
+        self.git("init", "-q", ".claude/worktrees/other")
+        self.assertEqual(self.changed(), set())
+        self.git("init", "-q", "addons/other")
+        with self.assertRaisesRegex(ValueError, "addons/other/"):
+            area_keys(GODOT, self.root)
 
     def test_another_godot_version_changes_every_key(self):
         other = area_keys("4.9.stable.official", self.root)

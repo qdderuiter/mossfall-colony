@@ -14,18 +14,30 @@ from affected_areas import ROOT, AreaFiles, areas_of, runs_sweeps
 
 
 def _git(root, *args, stdin=None):
-    return subprocess.run(["git", "-C", str(root), *args], input=stdin, check=True, capture_output=True,
+    return subprocess.run(["git", "-C", str(root), *args], input=stdin, check=True, stdout=subprocess.PIPE,
                           encoding="utf-8").stdout
 
 
-def _blobs(root):
-    """The git blob id of every file on disk that git does not ignore. A deleted file is absent."""
-    listed = _git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
-    # A name that ends in "/" is another repository inside this one.
-    paths = sorted({path for path in listed if path and not path.endswith("/") and (root / path).exists()})
+def _blobs(root, tests):
+    """The git blob id of every file that git does not ignore, as it is on disk. A deleted file is absent."""
+    blobs, on_disk = {}, set()
+    for entry in _git(root, "ls-files", "-z", "-t", "--stage").split("\0")[:-1]:
+        info, path = entry.split("\t", 1)
+        tag, _mode, blob, _stage = info.split()
+        if (root / path).exists():
+            on_disk.add(path)
+        elif tag == "S":  # left out by a sparse checkout, not deleted
+            blobs[path] = blob
+    for path in _git(root, "ls-files", "-z", "--others", "--exclude-standard").split("\0")[:-1]:
+        if not path.endswith("/"):
+            on_disk.add(path)
+        elif areas_of(path, tests) != set():
+            raise ValueError(f"{path} is another git repository, so its files have no blob id here; move or ignore it")
     # Hashes the contents instead of reading the index, which can miss an edit (assume-unchanged).
+    paths = sorted(on_disk)
     ids = _git(root, "hash-object", "--stdin-paths", stdin="".join(f"{path}\n" for path in paths)).split()
-    return dict(zip(paths, ids, strict=True))
+    blobs.update(zip(paths, ids, strict=True))
+    return blobs
 
 
 def area_keys(godot_version, root=ROOT):
@@ -35,7 +47,7 @@ def area_keys(godot_version, root=ROOT):
     tests = AreaFiles(root)
     sweeps = {file.stem.removeprefix("test_") for file in root.glob("tests/sweeps/test_*.gd")}
     keys = {area: hashlib.sha256(godot_version.strip().encode()) for area in tests.areas}
-    for path, blob in _blobs(root).items():
+    for path, blob in sorted(_blobs(root, tests).items()):
         reached = areas_of(path, tests)
         if reached is None:
             reached = tests.areas
