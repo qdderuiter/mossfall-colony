@@ -124,13 +124,12 @@ func _build_piece(piece: Dictionary) -> String:
 	if error != "":
 		return error
 	var storages := Logistics.build_storages(player.world, Buildings.footprint(piece.id, piece.cell, piece.rot))
-	var sources := player.pay_sources(storages)
 	var cost := Blueprint.piece_cost(piece.id)
-	if player.short_text(cost, sources) != "":
+	if BuildPayment.short_text(cost, player.payment.pay_sources(storages)) != "":
 		return Blueprint.SHORT
-	var shares := player.take_cost(cost, sources)
+	var shares := player.payment.take_cost(cost, storages)
 	var b := player.world.place_building(piece.id, piece.cell, piece.rot)
-	player.note_drawn(b, shares, storages)
+	BuildPayment.note_drawn(b, shares)
 	player.remember_building(Blueprint.base_id(piece.id))  # the hotbar places what the menu places, never a tier
 	GameSettings.buildings_placed += 1
 	PlacePulse.spawn(player.world, b)

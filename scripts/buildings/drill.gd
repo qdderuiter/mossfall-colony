@@ -103,7 +103,7 @@ func prev_interact(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)
 	if up.is_empty():
 		return ""
-	var short := player.pay_for(self, up.cost)
+	var short := player.payment.pay_for(self, up.cost)
 	if short != "":
 		return short
 	world.upgrade_building(self)

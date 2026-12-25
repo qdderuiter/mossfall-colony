@@ -168,7 +168,7 @@ func _upgrade(player: Player, cost: Dictionary) -> String:
 	var err := world.upgrade_error(self)
 	if err != "":
 		return "Can't upgrade: " + err
-	var short := player.pay_for(self, cost)
+	var short := player.payment.pay_for(self, cost)
 	if short != "":
 		return short
 	world.upgrade_building(self)
@@ -177,7 +177,7 @@ func _upgrade(player: Player, cost: Dictionary) -> String:
 
 
 func _furnish(player: Player, piece: String) -> String:
-	var short := player.pay_for(self, FURNITURE[piece].cost)
+	var short := player.payment.pay_for(self, FURNITURE[piece].cost)
 	if short != "":
 		return short
 	furniture.append(piece)

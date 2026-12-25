@@ -66,6 +66,7 @@ var placing_from_menu := false  # picked in the build bar: cancel goes back to i
 var placing_rot := 0  # quarter turns of the building being placed
 var paint_color := ""  # active paint swatch hex without '#', or "" to reset to default (#244)
 var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
+var payment := BuildPayment.new(self)
 var layouts := LayoutCopy.new(self)
 var paste_pieces: Array[Dictionary]:  # the copied layout being pasted
 	get:
@@ -857,40 +858,6 @@ func cursor_lead(size: Vector2i) -> Vector2i:
 	return lead.clampi(-PASTE_LEAD_MAX, PASTE_LEAD_MAX)
 
 
-## Takes `cost` from `sources`, first making by hand what is made that way and runs short (spares go to the bag).
-## Returns the shares taken, see Inventory.take_across.
-func take_cost(cost: Dictionary, sources: Array[Inventory]) -> Array[Dictionary]:
-	var owed := cost.duplicate()
-	var spares := {}
-	for item: String in cost:
-		if Recipes.RECIPES.get(item, {}).get("machine", "") != Recipes.HAND:
-			continue
-		var short := maxi(0, int(cost[item]) - Inventory.total_in(sources, item))
-		spares[item] = _make_by_hand(item, short, sources) - short
-		owed[item] = int(cost[item]) - short
-	var shares := Inventory.take_across(sources, owed)
-	for item: String in spares:
-		for i in inventory.add(item, spares[item]):
-			_spawn_pickup(item, global_position)
-	return shares
-
-
-## `shares` of a payment as {cell, item, count}: the storage that paid, NO_CELL for the player.
-func _shares_by_cell(shares: Array[Dictionary], storages: Array[Building]) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for share in shares:
-		var cell: Vector2i = storages[share.source - 1].cell if share.source > 0 else NO_CELL  # source 0 is the player
-		out.append({"cell": cell, "item": share.item, "count": share.count})
-	return out
-
-
-## Remembers on `b` what storage paid, so removing it returns it there.
-func note_drawn(b: Building, shares: Array[Dictionary], storages: Array[Building]) -> void:
-	for share in shares:
-		if share.source > 0:  # source 0 is the player
-			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
-
-
 ## Fades the zone overlay in while placing a building that cares about zones, and out again after.
 func _update_zone_hint() -> void:
 	if world == null or world.terrain_view == null:
@@ -1324,50 +1291,18 @@ func _storages_for(anchor: Vector2i) -> Array[Building]:
 	return Logistics.build_storages(world, footprint)
 
 
-## Where a cost is drawn from, in order: the player, then `storages`.
-func pay_sources(storages: Array[Building]) -> Array[Inventory]:
-	var sources: Array[Inventory] = [inventory]
-	for b in storages:
-		sources.append(b.storage)
-	return sources
-
-
-## This player's inventory, then every crate and silo on the map, nearest to `footprint` first.
 func stock_sources(footprint: Array[Vector2i]) -> Array[Inventory]:
-	return pay_sources(Logistics.build_storages(world, footprint))
+	return payment.stock_sources(footprint)
 
 
-## The same inventories as `stock_sources`, unsorted: enough for totals, and cheap enough to ask while drawing.
 func count_sources() -> Array[Inventory]:
-	return pay_sources(world.storages())
+	return payment.count_sources()
 
 
 ## "Need 2 more Iron plate" for the first cost item the player and storage are short of,
 ## "" when the chosen building can be paid for.
 func _cost_error() -> String:
-	return short_text(placing_cost(), count_sources())
-
-
-func short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
-	for item: String in cost:
-		var short: int = cost[item] - Recipes.in_stock(item, sources)
-		if short <= 0:
-			continue
-		return "Need %d more %s" % [short, Items.item_name(item)]
-	return ""
-
-
-## Pays `cost` for work on the standing building `b`, from this player first, then crates and silos.
-## Storage shares are remembered on `b`, so removing it returns them there. "" when paid, else what is missing.
-func pay_for(b: Building, cost: Dictionary) -> String:
-	cost = Buildings.price(cost)
-	var storages := Logistics.build_storages(world, b.cells())
-	var sources := pay_sources(storages)
-	var short := short_text(cost, sources)
-	if short != "":
-		return short
-	note_drawn(b, Inventory.take_across(sources, cost), storages)
-	return ""
+	return BuildPayment.short_text(placing_cost(), count_sources())
 
 
 func ghost_valid() -> bool:
@@ -1558,10 +1493,10 @@ func demolish_at(cell: Vector2i) -> void:
 		message.emit("The %s stays" % b.display_name().to_lower())
 	elif b:
 		var state := b.to_save()
-		var paid := _paid_for(b)
-		paid.append_array(_held_shares(b))
+		var paid := BuildPayment.paid_for(b)
+		paid.append_array(BuildPayment.held_shares(b))
 		world.remove_building(cell)  # first, so a removed crate is not refunded into itself
-		var refund := _give_back(paid)
+		var refund := payment.give_back(paid)
 		set_undo("remove", [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refund.given}])
 		message.emit("Removed %s%s" % [b.display_name(), " (some items lost, inventory full)" if refund.lost else ""])
 
@@ -1573,82 +1508,9 @@ func _take_road(cell: Vector2i) -> void:
 	for item: String in cost:
 		shares.append({"cell": NO_CELL, "item": item, "count": cost[item]})
 	world.roads.lift(cell)
-	var refund := _give_back(shares)
+	var refund := payment.give_back(shares)
 	set_undo("remove", [{"id": Roads.ID, "anchor": cell, "rot": 0, "money": refund.given}])
 	message.emit("Removed Road%s" % (" (some refund lost, inventory full)" if refund.lost else ""))
-
-
-## The cost of `b` as shares {cell, item, count}: what storage paid, the rest from the player (NO_CELL).
-func _paid_for(b: Building) -> Array[Dictionary]:
-	var shares: Array[Dictionary] = b.drawn.duplicate(true)
-	var cost := b.build_cost()
-	for item: String in cost:
-		var rest: int = cost[item]
-		for d in b.drawn:
-			if d.item == item:
-				rest -= d.count
-		if rest > 0:
-			shares.append({"cell": NO_CELL, "item": item, "count": rest})
-	return shares
-
-
-## What a machine holds as shares for the player, [] for any other building.
-func _held_shares(b: Building) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if b is Machine:
-		var held := (b as Machine).held_items()
-		for item: String in held:
-			out.append({"cell": NO_CELL, "item": item, "count": held[item]})
-	return out
-
-
-## The crate or silo anchored at `cell`, null when there is none (any more).
-func _storage_at(cell: Vector2i) -> Building:
-	var b := world.building_at(cell) if cell != NO_CELL else null
-	return b if b != null and b.cell == cell and Logistics.BUILD_STORAGE_IDS.has(b.id) else null
-
-
-## Returns shares to the storage they came from, and what does not fit there to the player.
-## {given: the shares as they actually landed, lost: true when the player had no room either}.
-func _give_back(shares: Array[Dictionary]) -> Dictionary:
-	var given: Array[Dictionary] = []
-	var lost := false
-	for share in shares:
-		var left: int = share.count
-		var store := _storage_at(share.cell)
-		if store != null:
-			var spill := store.storage.add(share.item, left)
-			if spill < left:
-				given.append({"cell": share.cell, "item": share.item, "count": left - spill})
-			left = spill
-		if left > 0:
-			var spill := inventory.add(share.item, left)
-			if spill < left:
-				given.append({"cell": NO_CELL, "item": share.item, "count": left - spill})
-			lost = lost or spill > 0
-	return {"given": given, "lost": lost}
-
-
-## Takes refunded shares again, the player covering what a storage no longer holds. All or nothing:
-## returns "" when done, else why not.
-func _reclaim(shares: Array[Dictionary]) -> String:
-	var from_player := {}  # item -> count
-	var from_storage: Array[Dictionary] = []
-	for share in shares:
-		var store := _storage_at(share.cell)
-		var taken := mini(share.count, store.storage.count(share.item)) if store != null else 0
-		if taken > 0:
-			from_storage.append({"inventory": store.storage, "item": share.item, "count": taken})
-		if share.count > taken:
-			from_player[share.item] = from_player.get(share.item, 0) + share.count - taken
-	for item: String in from_player:
-		if inventory.count(item) < from_player[item]:
-			return "Need %d more %s" % [from_player[item] - inventory.count(item), Items.item_name(item)]
-	for t in from_storage:
-		(t.inventory as Inventory).remove(t.item, t.count)
-	for item: String in from_player:
-		inventory.remove(item, from_player[item])
-	return ""
 
 
 ## Places the chosen building at the ghost if it is allowed and paid for; placement stays active.
@@ -1716,15 +1578,15 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	if _cost_error() != "":
 		return PlaceResult.BROKE
 	var storages := _storages_for(anchor)  # found before placing, so a new crate never pays for itself
-	var shares := Inventory.take_across(pay_sources(storages), Buildings.cost_of(id))
+	var shares := payment.take_stock(Buildings.cost_of(id), storages)
 	var entry := {"id": id, "anchor": anchor, "rot": placing_rot}
 	var b: Building = null
 	if id == Roads.ID:
 		world.roads.lay(anchor)
-		entry["money"] = _shares_by_cell(shares, storages)  # a road remembers no payer, its undo step does
+		entry["money"] = shares  # a road remembers no payer, its undo step does
 	else:
 		b = world.place_building(id, anchor, placing_rot)
-		note_drawn(b, shares, storages)
+		BuildPayment.note_drawn(b, shares)
 	remember_building(id)
 	GameSettings.buildings_placed += 1
 	if new_step or _undo.get("kind", "") != "place" or int(_undo.get("epoch", -1)) != world.restore_count:
@@ -1785,14 +1647,13 @@ func _lay_cable() -> void:
 		return
 	var cells := cable_route().cells
 	var storages := Logistics.build_storages(world, cells)
-	var sources := pay_sources(storages)
-	var shares := take_cost(placing_cost(), sources)  # {} when building is free
+	var shares := payment.take_cost(placing_cost(), storages)  # {} when building is free
 	var laid := world.lay_cable(cells)
 	var next := 0
 	for share in shares:
 		for i: int in share.count:
-			if share.source > 0:  # source 0 is the player
-				laid[next].drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": 1})
+			if share.cell != NO_CELL:
+				laid[next].drawn.append({"cell": share.cell, "item": share.item, "count": 1})
 			next += 1
 	cable_from = NO_CELL
 	remember_building(Buildings.CABLE)
@@ -1800,20 +1661,6 @@ func _lay_cable() -> void:
 	set_undo("place", cells.map(func(c: Vector2i) -> Dictionary: return {"id": Buildings.CABLE, "anchor": c, "rot": 0}))
 	PlacePulse.spawn(world, laid.back())
 	_announce_built(cells.size())
-
-
-## Makes at least `need` of `item` with its hand recipe from what `sources` hold. Returns how many were made.
-func _make_by_hand(item: String, need: int, sources: Array[Inventory]) -> int:
-	if need <= 0:
-		return 0
-	var recipe: Dictionary = Recipes.RECIPES[item]
-	var batches := Recipes.hand_batches(item, need)
-	for input: String in recipe["in"]:
-		Inventory.take_across(sources, {input: int(recipe["in"][input]) * batches})
-	var made: int = batches * int(recipe.out[item])
-	world.note_item(item)
-	world.item_made.emit(item, made)
-	return made
 
 
 func _announce_built(count: int) -> void:
@@ -1919,7 +1766,7 @@ func undo_last() -> bool:
 				if not world.roads.has(e.anchor):
 					continue
 				world.roads.lift(e.anchor)
-				lost = _give_back(e.money).lost or lost
+				lost = payment.give_back(e.money).lost or lost
 				name = "Road" if count == 0 or name == "Road" else "buildings"
 				count += 1
 				continue
@@ -1927,13 +1774,13 @@ func undo_last() -> bool:
 			if b == null or b.id != e.id or b.cell != e.anchor:
 				continue  # changed since: leave it alone
 			if b is Machine:
-				lost = _give_back(_held_shares(b)).lost or lost
+				lost = payment.give_back(BuildPayment.held_shares(b)).lost or lost
 			elif b.storage != null:
 				b.storage.transfer_all_to(inventory)
 				lost = lost or b.storage.stacks().any(func(s): return s != null)
-			var paid := _paid_for(b)
+			var paid := BuildPayment.paid_for(b)
 			world.remove_building(e.anchor)
-			lost = _give_back(paid).lost or lost
+			lost = payment.give_back(paid).lost or lost
 			var label: String = Buildings.def(e.id).name
 			name = label if count == 0 or name == label else "buildings"  # a pasted layout mixes them
 			count += 1
@@ -1959,7 +1806,7 @@ func undo_last() -> bool:
 		var e: Dictionary = entries[0]
 		var err := world.placement_error(e.id, e.anchor, e.rot)
 		if err == "":
-			err = _reclaim(e.money)
+			err = payment.reclaim(e.money)
 		if err != "":
 			message.emit("Can't undo: " + err)
 			return false
