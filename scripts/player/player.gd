@@ -80,8 +80,10 @@ var board_open := false  # the colony log panel shows the bulletin board instead
 var board_index := 0  # the task picked on the board
 var mailbox_open := false  # the paper postcard reader is open (player 1 only)
 var mailbox_index := 0  # index into world.letters.delivered
-var trade_open := false  # the trade ship's offers are up (blocks movement)
-var trade_index := 0  # the highlighted offer
+var screen: Screen = null  # the one open screen that has the keys, null when none; the panel, board and mailbox move here in #1066 to #1068
+var trade_open: bool:  # the trade ship's offers are up
+	get:
+		return screen is TradeScreen
 var fishing := Fishing.new()
 var _water_tap := -1.0  # seconds use has been held since a press at the shore, -1 when not timing one
 var buddy: BuddyBot  # null until this player crafts its kit
@@ -111,6 +113,22 @@ var _route_key := []
 var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
 var removal_cell := NO_CELL  # the cell whose removal waits for an answer, NO_CELL when nothing is asked
 var _removal_target := ""  # what stood there when asked, so an answer never removes something else
+
+
+## A screen that has the colonist's keys while it is open. The player holds at most one, in `screen`.
+class Screen extends RefCounted:
+	var player: Player
+	var walks := false  # the colonist may walk while it is open
+
+	func _init(owner: Player) -> void:
+		player = owner
+
+	## What this frame's keys do.
+	func process(_frame: PlayerInput) -> void:
+		pass
+
+	func close() -> void:
+		player.screen = null
 
 
 func _ready() -> void:
@@ -277,8 +295,8 @@ func _physics_process(delta: float) -> void:
 		if mailbox_open:
 			close_mailbox()
 			return
-		if trade_open:
-			close_trade()
+		if screen != null:
+			screen.close()
 			return
 		if log_open:
 			close_board()
@@ -320,13 +338,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_walk_to_click(click_target)
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
-	var blocked := panel_open or log_open or mailbox_open or trade_open
+	var blocked := panel_open or log_open or mailbox_open or (screen != null and not screen.walks)
 	if mailbox_open:  # checked before use can open it, so the opening press does not also claim
 		_process_mailbox()
 	elif board_open:  # checked before use can open it, so the opening press does not also claim
 		_process_board()
-	elif trade_open:  # likewise, so the opening press does not also trade
-		_process_trade()
+	elif screen != null:  # likewise, so the press that opens a screen does not also act in it
+		screen.process(_input_frame)
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
 		dir = _input_frame.direction
@@ -398,8 +416,9 @@ func _process_in_place(delta: float) -> bool:
 		_process_mailbox()
 	elif board_open:
 		_process_board()
-	elif trade_open:
-		_process_trade()
+	elif screen != null:
+		screen.process(_input_frame)
+		return screen != null and screen.walks
 	elif not log_open:
 		_process_build_input(delta)
 		return true
@@ -594,7 +613,7 @@ func hit_time(deposit_type: String) -> float:
 
 
 ## On a co-op client: asks the host to do `act` for this player, and returns true. The host then runs the same method.
-func _ask_host(act: Requests.Act, args: Array = []) -> bool:
+func ask_host(act: Requests.Act, args: Array = []) -> bool:
 	if world == null or world.requests == null:
 		return false
 	world.requests.ask(act, args, self)
@@ -602,7 +621,7 @@ func _ask_host(act: Requests.Act, args: Array = []) -> bool:
 
 
 ## On the host, for a co-op client's player: has `view` opened on that client's screen, and returns true.
-func _show_on_client(view: Requests.View, cell := NO_CELL) -> bool:
+func show_on_client(view: Requests.View, cell := NO_CELL) -> bool:
 	if not remote:
 		return false
 	screen_requested.emit(view, cell)
@@ -610,14 +629,14 @@ func _show_on_client(view: Requests.View, cell := NO_CELL) -> bool:
 
 
 func sort_bag() -> void:
-	if not _ask_host(Requests.Act.SORT_BAG):
+	if not ask_host(Requests.Act.SORT_BAG):
 		inventory.sort()
 
 
 ## Moves the whole stack in bag slot `from` to slot `to`, trading places with another item there.
 func drag_stack(from: int, to: int) -> void:
 	var stack = inventory.slots[from]
-	if stack != null and not _ask_host(Requests.Act.DRAG_STACK, [from, stack.id, to]):
+	if stack != null and not ask_host(Requests.Act.DRAG_STACK, [from, stack.id, to]):
 		inventory.move_stack(from, int(stack.count), inventory, to)
 
 
@@ -627,7 +646,7 @@ func use_slot(index: int) -> void:
 	if stack == null or not stack.id in Items.USABLE:
 		equip(index)
 		return
-	if _ask_host(Requests.Act.EQUIP, [index, stack.id]):
+	if ask_host(Requests.Act.EQUIP, [index, stack.id]):
 		return
 	message.emit(_read_chart() if stack.id == Items.ORBITAL_CHART else _fire_flare())
 
@@ -666,7 +685,7 @@ func _fire_flare() -> String:
 ## Only an upgrade is put on. Returns false when the slot holds no gear or nothing changed (yet, on a client).
 func equip(index: int) -> bool:
 	var stack = inventory.slots[index]
-	if stack == null or Gear.slot_of(stack.id) == "" or _ask_host(Requests.Act.EQUIP, [index, stack.id]):
+	if stack == null or Gear.slot_of(stack.id) == "" or ask_host(Requests.Act.EQUIP, [index, stack.id]):
 		return false
 	var item: String = stack.id
 	var slot := Gear.slot_of(item)
@@ -697,7 +716,7 @@ func open_menu() -> void:
 
 ## Opens the recipe panel of a machine; movement and use drive the panel until it closes.
 func open_panel(m: Machine) -> void:
-	if _show_on_client(Requests.View.RECIPES, m.cell):
+	if show_on_client(Requests.View.RECIPES, m.cell):
 		return
 	panel_machine = m
 	var list := m.available_recipes()
@@ -736,7 +755,7 @@ func _process_panel() -> void:
 
 
 func pick_recipe(m: Machine, recipe: String) -> void:
-	if _ask_host(Requests.Act.RECIPE, [m.cell, recipe]):
+	if ask_host(Requests.Act.RECIPE, [m.cell, recipe]):
 		return
 	m.set_recipe(recipe, self)
 	message.emit("%s: %s" % [m.display_name(), Recipes.recipe_name(recipe)])
@@ -744,7 +763,7 @@ func pick_recipe(m: Machine, recipe: String) -> void:
 
 ## Adds one batch of `recipe` to the queue of `m`, or QUEUE_MANY.
 func queue_recipe(m: Machine, recipe: String, many: bool) -> void:
-	if _ask_host(Requests.Act.QUEUE, [m.cell, recipe, many]):
+	if ask_host(Requests.Act.QUEUE, [m.cell, recipe, many]):
 		return
 	var batches := QUEUE_MANY if many else 1
 	if m.queue_recipe(recipe, batches):
@@ -754,7 +773,7 @@ func queue_recipe(m: Machine, recipe: String, many: bool) -> void:
 
 
 func clear_queue(m: Machine) -> void:
-	if _ask_host(Requests.Act.CLEAR_QUEUE, [m.cell]):
+	if ask_host(Requests.Act.CLEAR_QUEUE, [m.cell]):
 		return
 	m.cancel_queue(self)
 	message.emit("Queue cleared")
@@ -762,7 +781,7 @@ func clear_queue(m: Machine) -> void:
 
 ## Slots the first held tuning crystal into `m`, or removes the slotted one (#243).
 func toggle_crystal(m: Machine) -> void:
-	if _ask_host(Requests.Act.CRYSTAL, [m.cell]):
+	if ask_host(Requests.Act.CRYSTAL, [m.cell]):
 		return
 	if m.crystal != "":
 		var taken := m.remove_crystal(inventory)
@@ -780,7 +799,7 @@ func toggle_crystal(m: Machine) -> void:
 
 ## Shows the bulletin board in the log panel, on the first reward that can be claimed.
 func open_board() -> void:
-	if _show_on_client(Requests.View.BOARD):
+	if show_on_client(Requests.View.BOARD):
 		return
 	log_open = true
 	board_open = true
@@ -820,7 +839,7 @@ func claim_task(index: int) -> void:
 
 ## Opens the paper postcard reader on the first unread letter (or the given index).
 func open_mailbox(index := -1) -> void:
-	if _show_on_client(Requests.View.MAILBOX):
+	if show_on_client(Requests.View.MAILBOX):
 		return
 	log_open = false
 	board_open = false
@@ -839,7 +858,7 @@ func open_mailbox(index := -1) -> void:
 
 
 func _read_letter(id: String) -> void:
-	if not world.letters.read.has(id) and not _ask_host(Requests.Act.READ_LETTER, [id]):
+	if not world.letters.read.has(id) and not ask_host(Requests.Act.READ_LETTER, [id]):
 		world.letters.mark_read(id)
 
 
@@ -865,41 +884,6 @@ func _process_mailbox() -> void:
 		claim_letter_gift(world.letters.delivered[clampi(mailbox_index, 0, n - 1)])
 	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
 		close_mailbox()
-
-
-func open_trade() -> void:
-	if _show_on_client(Requests.View.TRADE):
-		return
-	log_open = false
-	board_open = false
-	mailbox_open = false
-	trade_open = true
-	trade_index = 0
-	mine_progress = 0.0
-
-
-func close_trade() -> void:
-	trade_open = false
-
-
-func accept_offer(index: int) -> void:
-	if not _ask_host(Requests.Act.TRADE, [index]):
-		message.emit(world.trade.accept(index, inventory))
-
-
-func _process_trade() -> void:
-	if not world.trade.is_visiting():
-		close_trade()
-		return
-	var n := world.trade.offers().size()
-	if _input_frame.pressed.has("down") or _input_frame.pressed.has("right"):
-		trade_index = posmod(trade_index + 1, n)
-	elif _input_frame.pressed.has("up") or _input_frame.pressed.has("left"):
-		trade_index = posmod(trade_index - 1, n)
-	elif _input_frame.pressed.has("use"):
-		accept_offer(trade_index)
-	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
-		close_trade()
 
 
 func claim_letter_gift(id: String) -> void:
@@ -968,7 +952,7 @@ func remember_building(id: String) -> void:
 func use_hotbar(slot: int) -> void:
 	if GameSession.menu_open or log_open or panel_machine != null or slot >= recent_buildings.size():
 		return
-	if _ask_host(Requests.Act.HOTBAR, [slot]):
+	if ask_host(Requests.Act.HOTBAR, [slot]):
 		return
 	var id := recent_buildings[slot]
 	start_placing(id)
@@ -1094,7 +1078,7 @@ func _process_pasting(delta: float) -> void:
 ## Places every piece of the pasted layout that fits and can be paid for, as one undo step, and says what the
 ## layout costs, what is missing and what is in the way.
 func paste_here() -> void:
-	if world == null or paste_pieces.is_empty() or _ask_host(Requests.Act.PASTE, [paste_pieces, cursor_cell]):
+	if world == null or paste_pieces.is_empty() or ask_host(Requests.Act.PASTE, [paste_pieces, cursor_cell]):
 		return
 	var cost := Blueprint.layout_cost(paste_pieces)
 	var missing := Blueprint.missing(cost, count_sources())  # before anything is paid
@@ -1303,7 +1287,7 @@ func _release_cast() -> void:
 
 ## Quick-stacks matching items from the bag into crates and silos within 3 cells.
 func quick_stack() -> int:
-	if world == null or _ask_host(Requests.Act.QUICK_STACK):
+	if world == null or ask_host(Requests.Act.QUICK_STACK):
 		return 0
 	var moved: int = CRATE.quick_stack_nearby(self)
 	if moved > 0:
@@ -1385,9 +1369,9 @@ func _press_on_host() -> void:
 	var bits := PlayerInput.to_bits(keys)
 	var b := world.building_at(target_cell)
 	if b != null and BUILDING_KEYS.any(keys.has):
-		_ask_host(Requests.Act.PRESS, [b.cell, bits, _input_frame.shift])
+		ask_host(Requests.Act.PRESS, [b.cell, bits, _input_frame.shift])
 	else:
-		_ask_host(Requests.Act.KEYS, [bits, _input_frame.shift])
+		ask_host(Requests.Act.KEYS, [bits, _input_frame.shift])
 
 
 ## Presses the first of BUILDING_KEYS in `keys` on `b`: says what it did, or opens the recipes or a resident's card
@@ -1411,7 +1395,7 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 ## What the `key` action ("use", "next", "prev", "load" or "name") does to `b`, as a short message ("" when it does nothing
 ## by itself, and on a co-op client, whose host sends the message).
 func press_on(b: Building, key: String, shift := false) -> String:
-	if _ask_host(Requests.Act.PRESS, [b.cell, PlayerInput.to_bits([key]), shift]):
+	if ask_host(Requests.Act.PRESS, [b.cell, PlayerInput.to_bits([key]), shift]):
 		return ""
 	match key:
 		"use":
@@ -1434,13 +1418,13 @@ func press_on(b: Building, key: String, shift := false) -> String:
 
 
 func open_name_editor(b: Building) -> void:
-	if not _show_on_client(Requests.View.NAME, b.cell):
+	if not show_on_client(Requests.View.NAME, b.cell):
 		name_requested.emit(b)
 
 
 ## What the naming field was closed with.
 func name_building(b: Building, text: String) -> void:
-	if not _ask_host(Requests.Act.NAME_BUILDING, [b.cell, text]):
+	if not ask_host(Requests.Act.NAME_BUILDING, [b.cell, text]):
 		b.set_given_name(text)
 
 
@@ -1476,7 +1460,7 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 	if world == null:
 		return 0
 	var target := world.building_at(cell)
-	if target == null or _ask_host(Requests.Act.PAINT, [cell, paint_color, all_of_type]):
+	if target == null or ask_host(Requests.Act.PAINT, [cell, paint_color, all_of_type]):
 		return 0
 	if not target.can_paint():
 		message.emit("%s can't be painted" % Buildings.def(target.id).name)
@@ -1685,7 +1669,8 @@ func _toggle_log() -> void:
 	log_open = not log_open
 	board_open = false
 	mailbox_open = false
-	trade_open = false
+	if screen != null:
+		screen.close()
 	mine_progress = 0.0
 
 
@@ -1711,8 +1696,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			close_mailbox()
 			get_viewport().set_input_as_handled()
 			return
-		if trade_open and cancelled:
-			close_trade()
+		if screen != null and cancelled:
+			screen.close()
 			get_viewport().set_input_as_handled()
 			return
 		if log_open and cancelled:
@@ -1734,7 +1719,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if controls_index() == 1:
 		if event is InputEventMouseMotion:
 			_pointer_at = event.position
-		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or mailbox_open or trade_open
+		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or mailbox_open or screen != null
 		if event is InputEventMouse and not busy and _process_layout_mouse(event_frame):
 			get_viewport().set_input_as_handled()
 			return
@@ -1843,7 +1828,7 @@ func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
 	var sapling := b == null and world.forestry.saplings.has(cell)
 	var road := b == null and not sapling and world.roads.has(cell)
-	if (b != null or sapling or road) and _ask_host(Requests.Act.DEMOLISH, [cell]):
+	if (b != null or sapling or road) and ask_host(Requests.Act.DEMOLISH, [cell]):
 		return
 	if sapling:
 		_take_sapling(cell)
@@ -1943,7 +1928,7 @@ func place_here() -> void:
 		return
 	_stroke_open = true
 	_drag_cell = cursor_cell
-	if _ask_host(Requests.Act.PLACE, _place_args()):
+	if ask_host(Requests.Act.PLACE, _place_args()):
 		return
 	if Buildings.upgrade_from(placing_id) != "":
 		var err := ghost_error()
@@ -2054,7 +2039,7 @@ func _end_stroke() -> void:
 
 ## Pays for the planned route and lays it as one undo step. Cables that are short are made by hand on the spot.
 func _lay_cable() -> void:
-	if _ask_host(Requests.Act.PLACE, _place_args()):
+	if ask_host(Requests.Act.PLACE, _place_args()):
 		cable_from = NO_CELL
 		return
 	_route = null  # plan again: an animal may have moved since
@@ -2135,7 +2120,7 @@ static func drag_cells(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 func _stroke_step(cell: Vector2i) -> void:
 	var jump := cell - _drag_cell
 	var lays := Buildings.is_draggable(placing_id) and maxi(absi(jump.x), absi(jump.y)) <= DRAG_FRAME_CELLS
-	if lays and not _ask_host(Requests.Act.PLACE_ROW, [placing_id, cell, placing_rot, _drag_cell]):
+	if lays and not ask_host(Requests.Act.PLACE_ROW, [placing_id, cell, placing_rot, _drag_cell]):
 		drag_place_to(cell)
 	else:
 		_drag_cell = cell
@@ -2181,7 +2166,7 @@ func can_undo() -> bool:
 ## back to where it came from (what the building held comes to the player when it fits); a removal builds the
 ## same building again with its contents and charges exactly what the removal refunded. Returns true when something was undone.
 func undo_last() -> bool:
-	if _ask_host(Requests.Act.UNDO):
+	if ask_host(Requests.Act.UNDO):
 		return false
 	if not can_undo():
 		message.emit("Nothing to undo")
@@ -2414,7 +2399,7 @@ func trigger_scan() -> bool:
 	var found := scanner.pulse(world, world.cell_of(global_position), inventory, global_position)
 	if _scan_ping != null:
 		_scan_ping.play_pulse()
-	_show_on_client(Requests.View.SCAN)
+	show_on_client(Requests.View.SCAN)
 	if fitted:
 		message.emit("Focus lens fitted (%d cells)  -  %d deposits pinged" % [scanner.pulse_range, found.size()])
 	elif found.is_empty():
