@@ -34,8 +34,8 @@ AREAS_BY_PATH = {
     "scripts/features/building_panel/*.gd": "building_panel building hud labels machine_queue requests storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (
-        "blueprint build_menu building building_panel cables colony coop creative depots drill drone_restock "
-        "first_minutes goals machine_queue place_stroke remove_confirm requests roads rover storage upgrade_card"),
+        "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
+        "first_minutes gamepad goals hud machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage upgrade_card"),
     "scripts/features/layout_copy/*.gd": "blueprint build_menu building cables depots mining_feel place_stroke roads",
     "scripts/features/tuning/*_panel.gd": "tuning",
     "scripts/features/upgrade_card/*.gd": "upgrade_card",
