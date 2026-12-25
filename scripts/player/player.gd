@@ -1220,9 +1220,13 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 	for key in BUILDING_KEYS:
 		if not keys.has(key):
 			continue
-		if key == "use" and b is Machine and not (shift and b.can_name()):
-			MachineScreen.use(self, b as Machine)
-			return
+		if key == "use" and not (shift and b.can_name()):
+			if b is Machine:
+				MachineScreen.use(self, b as Machine)
+				return
+			if StorageScreen.opens(b):
+				StorageScreen.open(self, b as StorageScreen.CRATE)
+				return
 		var text := press_on(b, key, shift)
 		if text != "":
 			message.emit(text)

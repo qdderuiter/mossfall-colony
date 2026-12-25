@@ -66,6 +66,15 @@ func show_machine(m: Machine, player: Player, icons: ModelIcons, is_open: bool) 
 	_show_key(ControlHints.fill("{use}"))
 
 
+## A crate or silo: only what the use key does, nothing while its panel is open.
+func show_open(is_open: bool) -> void:
+	problem.visible = false
+	_row.visible = false
+	_action_row.visible = not is_open
+	action.text = "Open"
+	_show_key(ControlHints.fill("{use}"))
+
+
 ## Every item that is ready with its count, or the product with 0 while the first is being made.
 func _show_goods(m: Machine, icons: ModelIcons) -> void:
 	var counts := {}
