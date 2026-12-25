@@ -25,6 +25,7 @@ func run() -> bool:
 	_test_queue_done_and_saves()
 	_test_clear()
 	_test_removal()
+	_test_contents_come_back()
 	_test_drones_supply_the_queue()
 	_main.queue_free()
 	await get_tree().process_frame
@@ -185,6 +186,88 @@ func _test_removal() -> void:
 	var again := _world.building_at(cell) as Machine
 	check(gone and again != null and again.inputs == {IRON: BATCHES, COPPER: BATCHES} and _queue_of(again) == ["iron_plate 20/20", "copper_wire 20/20"],
 		"undoing the removal of a machine brings back its queue and the materials of every recipe")
+
+
+## A smelter with 20 iron ore, 20 copper ore, 12 iron plates and an amber crystal in it (#1133).
+func _full_smelter() -> Machine:
+	var m := _smelter()
+	m.queue_recipe(PLATE, BATCHES)
+	m.queue_recipe(WIRE, BATCHES)
+	m.inputs = {IRON: BATCHES, COPPER: BATCHES}
+	m.storage.add(PLATE, 12)
+	m.crystal = Items.CRYSTAL_AMBER
+	return m
+
+
+## Whether `bag` holds exactly `items`, item -> count.
+func _bag_is(bag: Inventory, items: Dictionary) -> bool:
+	var held := {}
+	for stack in bag.stacks():
+		if stack != null:
+			held[stack.id] = int(held.get(stack.id, 0)) + int(stack.count)
+	return held == items
+
+
+func _test_contents_come_back() -> void:
+	var said: Array[String] = []
+	var hear := func(text: String) -> void: said.append(text)
+	_player.message.connect(hear)
+	var held := {IRON: BATCHES, COPPER: BATCHES, PLATE: 12, Items.CRYSTAL_AMBER: 1}
+	var expected := held.duplicate()
+	var cost := Buildings.cost_of("smelter")
+	for item: String in cost:
+		expected[item] = int(expected.get(item, 0)) + int(cost[item])
+
+	var m := _full_smelter()
+	var cell := m.cell
+	_player.demolish_at(cell)
+	var all_back: bool = _bag_is(_player.inventory, expected) and said.back() == "Removed Smelter"
+	var bag := _player.inventory
+	m = _full_smelter()
+	for i in bag.slots.size():
+		bag.slots[i] = {"id": "wood", "count": Inventory.STACK_MAX}
+	_player.demolish_at(m.cell)
+	check(all_back and said.back() == "Removed Smelter (some items lost, inventory full)",
+		"removing a machine puts its materials, items and crystal in the bag with the refund, and says when some are lost (%s)" % said.back())
+
+	m = _full_smelter()
+	cell = m.cell
+	var queued := _queue_of(m)
+	_player.demolish_at(cell)
+	_player.inventory.remove(COPPER, 1)
+	var refused: bool = not _player.undo_last() and said.back() == "Can't undo: Need 1 more %s" % Items.item_name(COPPER) \
+		and _world.building_at(cell) == null and _player.inventory.count(IRON) == int(expected[IRON])
+	_player.inventory.add(COPPER, 1)
+	var undone := _player.undo_last()
+	var again := _world.building_at(cell) as Machine
+	check(refused and undone and again != null and again.held_items() == held and again.crystal == Items.CRYSTAL_AMBER
+		and _queue_of(again) == queued and _bag_is(_player.inventory, {}),
+		"undoing a removal restores contents and queue and takes them out of the bag, and is refused when some are gone (%s)" % said.back())
+
+	_player.inventory.clear()
+	for item: String in cost:
+		_player.inventory.add(item, cost[item])
+	_player.start_placing("smelter")
+	_player.cursor_cell = _spot_near(_world, "smelter", _world.find_building("crash_pod").cell)
+	cell = _player.ghost_anchor()
+	_player.place_here()
+	m = _world.building_at(cell) as Machine
+	m.inputs = {IRON: BATCHES, COPPER: BATCHES}
+	m.storage.add(PLATE, 12)
+	m.crystal = Items.CRYSTAL_AMBER
+	undone = _player.undo_last()
+	_player.close_build()
+	check(undone and _world.building_at(cell) == null and _bag_is(_player.inventory, expected),
+		"undoing the placement of a machine returns its loaded materials, its items and its crystal")
+	_player.message.disconnect(hear)
+
+	_player.inventory.clear()
+	var guest := _join_friend(_main)
+	guest.inventory.clear()
+	m = _full_smelter()
+	guest.demolish_at(m.cell)
+	check(_bag_is(guest.inventory, expected) and _bag_is(_player.inventory, {}),
+		"in co-op the contents go to the bag of who asked for the removal")
 
 
 func _test_drones_supply_the_queue() -> void:

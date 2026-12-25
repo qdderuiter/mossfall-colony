@@ -432,6 +432,17 @@ func _loaded_batches() -> int:
 	return out
 
 
+## Everything inside, item -> count: the loaded materials, the items it made and the slotted crystal.
+func held_items() -> Dictionary:
+	var out := inputs.duplicate()
+	for stack in storage.stacks():
+		if stack != null:
+			out[stack.id] = int(out.get(stack.id, 0)) + int(stack.count)
+	if crystal != "":
+		out[crystal] = int(out.get(crystal, 0)) + 1
+	return out
+
+
 ## Empties the queue; the machine goes on with its current recipe without a limit. What that recipe does not use goes
 ## back to `player`.
 func cancel_queue(player: Player = null) -> void:
