@@ -59,6 +59,7 @@ func _test_requests() -> void:
 	await _test_unpaid(main)
 	await _test_paid(main, crate)
 	await _test_storage_panel(main, crate)
+	await _test_drill_panel(main)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -282,6 +283,56 @@ func _test_storage_panel(main: Node, crate: Building) -> void:
 	box.filters.clear()
 	box.priority = Building.PRIORITY_NORMAL
 	box.label = ""
+
+
+## Use, Take and Upgrade of a drill, pressed by the client.
+func _test_drill_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var spots := world.gen.deposits.keys().filter(func(c: Vector2i) -> bool:
+		return world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "" and world.colony.is_open(c + Vector2i.LEFT))
+	var drill := world.place_building("drill", spots[0]) as Drill
+	drill.storage.add("iron_ore", 3)
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	var cost: Dictionary = Buildings.upgrade_of("drill").cost
+	for item: String in cost:
+		guest.inventory.add(item, cost[item])
+	await _place_guest(main, drill.cell + Vector2i.LEFT, Vector2.RIGHT)
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(drill.cell))
+	if not await _soon(func() -> bool: return guest.inventory.count("iron_ore") >= 3):
+		missing.append("use takes")
+	await _second()
+	await _ask("do press use" + _on(drill.cell))
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	var shown := Player.NO_CELL
+	while shown != drill.cell and Time.get_ticks_msec() < deadline:
+		shown = (await _ask("screen")).get("recipes", Player.NO_CELL)
+	if shown != drill.cell:
+		missing.append("use opens")
+	drill.storage.add("iron_ore", 2)
+	var held := guest.inventory.count("iron_ore")
+	await _second()
+	await _ask("do panel_button take_button")
+	if not await _soon(func() -> bool: return guest.inventory.count("iron_ore") >= held + 2):
+		missing.append("take")
+	await _second()
+	await _ask("do panel_button Upgrade")
+	if not await _soon(func() -> bool: return drill.id == "drill_mk2"):
+		missing.append("upgrade")
+	await _second()
+	await _second()
+	var title := str((await _ask("screen")).get("panel_name", ""))
+	if title != "Drill Mk2":
+		missing.append("new tier shown (%s)" % title)
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's use, Take and Upgrade on a drill reach the host (missing: %s)" % [missing])
+	world.remove_building(drill.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
 
 
 func _test_cheats(main: Node) -> void:

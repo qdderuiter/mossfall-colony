@@ -22,15 +22,7 @@ static func open(player: Player, m: Machine) -> void:
 ## The use key in front of `m`: taps its sparkle and takes its output, or opens the panel when there is no output. Just
 ## after a take it opens the panel even when new output has arrived.
 static func use(player: Player, m: Machine) -> void:
-	var had_taken := player.has_just_taken(m)
-	var had_output := m.has_output()
-	var said := m.tap_sparkle() if had_taken else m.interact(player)
-	if said != "":
-		player.message.emit(said)
-	if had_taken or said == "":
-		open(player, m)
-	elif had_output:
-		player.note_take(m)
+	take_or_open(player, m, m.interact.bind(player), m.tap_sparkle, open.bind(player, m))
 
 
 static func take(player: Player, m: Machine) -> void:

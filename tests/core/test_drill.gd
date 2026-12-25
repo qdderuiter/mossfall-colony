@@ -130,7 +130,7 @@ func _test_purity_and_tiers() -> void:
 	drill.storage.clear()
 	drill.storage.add("iron_ore", 3)
 	player.inventory.clear()
-	check(drill.use_hint(player).contains("Q: Drill Mk2"), "the hint offers Mk2 (%s)" % drill.use_hint(player))
+	check(drill.upgrade_offer(player).title == "Upgrade to Drill Mk2", "the drill offers Mk2")
 	check(drill.prev_interact(player).begins_with("Need") and drill.id == "drill", "no upgrade without the parts")
 	for item: String in {"circuit": 2, "frame": 1}:
 		player.inventory.add(item, {"circuit": 2, "frame": 1}[item])
@@ -149,7 +149,7 @@ func _test_purity_and_tiers() -> void:
 	check(drill.id == "drill_mk3" and drill.storage.count("iron_ore") == 3 and mk3.keys().all(func(i: String) -> bool: return player.inventory.count(i) == 0),
 		"Mk3 upgrades in place, keeps the ore and uses the parts")
 	check(drill.power_use() == 6.0 and _made_in(drill, 8, Drill.INTERVAL) == 16, "Mk3 makes twice as much and draws 6 power")
-	check(drill.prev_interact(player) == "" and not drill.use_hint(player).contains("Q:"), "Mk3 is the last tier")
+	check(drill.prev_interact(player) == "" and drill.upgrade_offer(player).is_empty(), "Mk3 is the last tier")
 	check(drill.build_cost() == {"regolith": 10, "iron_plate": 4, "circuit": 6, "frame": 3, "power_cell": 1}, "removal returns every part (%s)" % drill.build_cost())
 
 	world.note_item("aluminium")

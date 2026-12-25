@@ -1093,7 +1093,7 @@ func _press_on_host() -> void:
 	var bits := PlayerInput.to_bits(keys)
 	var b := world.building_at(target_cell)
 	if b != null and BUILDING_KEYS.any(keys.has):
-		if keys.has("use") and b is Machine and b.has_output() and not has_just_taken(b):
+		if keys.has("use") and (b is Machine or b is Drill) and b.has_output() and not has_just_taken(b):
 			note_take(b)  # the host takes it; this side knows what the next use does
 		ask_host(Requests.Act.PRESS, [b.cell, bits, _input_frame.shift])
 	else:
@@ -1108,6 +1108,9 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 		if key == "use" and not (shift and b.can_name()):
 			if b is Machine:
 				MachineScreen.use(self, b as Machine)
+				return
+			if b is Drill:
+				DrillScreen.use(self, b as Drill)
 				return
 			if StorageScreen.opens(b):
 				StorageScreen.open(self, b as StorageScreen.CRATE)

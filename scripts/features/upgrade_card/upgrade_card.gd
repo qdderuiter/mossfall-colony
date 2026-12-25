@@ -8,7 +8,7 @@ const COLUMN := 56  # least width of a material, so short names do not crowd the
 const TITLE_FONT := 16
 const AMOUNT_FONT := 16
 const NAME_FONT := 12
-const SHORT_TEXT := "Not enough materials"
+const SHORT_TEXT := UpgradeBlock.SHORT_TEXT
 
 var title := ""
 var amounts: Array[Label] = []  # "have/need", one per material

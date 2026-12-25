@@ -57,6 +57,10 @@ class Pile extends VBoxContainer:
 	func show_count(text: String) -> void:
 		_count.text = text
 
+	## What stands under the picture in place of the item's name.
+	func show_name(text: String) -> void:
+		_name.text = text
+
 
 func _init(p_screen: MachineScreen) -> void:
 	super(p_screen)
