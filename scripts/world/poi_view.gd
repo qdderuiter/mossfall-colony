@@ -170,5 +170,3 @@ func _refresh(cell: Vector2i) -> void:
 func _refresh_building(b: Building) -> void:
 	for cell in b.cells():
 		_refresh(cell)
-
-# Temporary line for the measurement in #1092; the next commit removes it.
