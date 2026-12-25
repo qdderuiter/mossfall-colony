@@ -8,6 +8,8 @@ extends Control
 
 signal message(text: String)
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "AlertStrip", "when": "start", "order": 700, "sends": {"message": "show_message"}, "first_player": "bind"}
 const POS := Vector2(16.0, 54.0)  # below the top bar, so its hover text never meets a cluster; left of the goal line
 const ICON := 34.0  # icon diameter
 const GAP := 6.0
@@ -40,6 +42,11 @@ func _ready() -> void:
 	_chime.stream = CHIME
 	_chime.volume_db = CHIME_VOLUME_DB
 	add_child(_chime)
+
+
+## Watches the first player's `p_world` for alerts.
+func bind(p_world: World, _p_player: Player) -> void:
+	world = p_world
 
 
 func _process(delta: float) -> void:

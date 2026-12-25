@@ -6,6 +6,12 @@ extends Control
 signal pins_changed(pins: Array[Dictionary])
 signal jump_requested(cell: Vector2i)
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {
+	"name": "WorldMap", "when": "start", "order": 1500, "anchor": Control.PRESET_CENTER,
+	"at": Vector2(-PANEL_SIZE.x * 0.5, -PANEL_SIZE.y * 0.5 + 32.0),
+	"sends": {"pins_changed": "Minimap.set_pins"}, "toggle": "toggle_world_map", "closes_on": "p1_cancel",
+}
 const PANEL_SIZE := Vector2(912.0, 668.0)
 const DEPOSIT_DOT := 2.0  # px radius of a marked deposit in Creative
 const MAP_AREA := Vector2(600.0, 600.0)
@@ -85,7 +91,6 @@ static func icon_ids() -> Array[String]:
 
 
 func _init() -> void:
-	name = "WorldMap"
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE

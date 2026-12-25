@@ -7,6 +7,8 @@ extends GlassPanel
 signal closed(event_key: String)
 signal show_requested(cell: Vector2i)
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "EventDialog", "when": "start", "order": 400, "anchor": Control.PRESET_CENTER, "at": Vector2(-WIDTH * 0.5, -110.0)}
 const WIDTH := 460.0
 const TITLE_SIZE := 22
 const BODY_SIZE := 16

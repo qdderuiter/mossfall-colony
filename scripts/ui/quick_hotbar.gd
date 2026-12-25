@@ -4,6 +4,8 @@ extends Control
 ## Click a slot or press 1..5 to place that building again. Cards the player can't pay for
 ## are dimmed. Drawn in code like the rest of the HUD.
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "Hotbar", "when": "start", "order": 100, "gets": {"icons": "ModelIcons"}}
 const SLOT := 52  # same size as an inventory slot
 const GAP := UiSpace.TIGHT
 const PAD := float(UiSpace.TIGHT)  # glass frame round the slots
