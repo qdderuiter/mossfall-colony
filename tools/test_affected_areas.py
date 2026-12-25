@@ -19,6 +19,7 @@ SHARED_FILES = [
     ".github/workflows/godot-tests.yml",
     ".github/actions/setup-godot/action.yml",
     "tools/affected_areas.py",
+    "tools/area_keys.py",
     "tools/blender/export_glb.py",
     "tools/branding/render_brand.gd",
     "export_presets.cfg",

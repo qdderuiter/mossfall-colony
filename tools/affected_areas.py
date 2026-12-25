@@ -502,13 +502,13 @@ AREAS_BY_FOLDER = {
     "scripts/ui/": "menus",  # the spacing of panels
 }
 # Files that neither the game nor a test reads. Left out, so they run everything: the test workflow with its Godot setup
-# and this script, tools/blender/ (it makes the models) and Godot scripts under tools/. Markdown counts as outside too,
+# and its two scripts (this one and area_keys.py), tools/blender/ (it makes the models) and Godot scripts under tools/. Markdown counts as outside too,
 # unless it has an entry above.
 OUTSIDE_THE_GAME = re.compile(
     r"\.claude/.+"
     r"|\.github/(?!actions/|workflows/godot-tests\.yml$).+"
     r"|docs/(?:audit|evidence)/.+"
-    r"|tools/(?!affected_areas\.py$)[^/]+\.(?:py|ps1)"
+    r"|tools/(?!(?:affected_areas|area_keys)\.py$)[^/]+\.(?:py|ps1)"
     r"|tools/audio/[^/]+\.py"
     r"|tools/mossfall-tools/.+"
     r"|[^/]+\.cmd"
@@ -536,13 +536,13 @@ def tests_in_the_runner(root=ROOT):
     return {path for path in loaded if TEST_FILE.match(path)}
 
 
-def _seconds(areas, root):
+def seconds(areas, root):
     """How long the runner expects these areas and smoke to take."""
     text = (root / "tests/test_runner.gd").read_text(encoding="utf-8")
     block = re.search(r"const AREA_SECONDS := \{(.*?)\n\}", text, re.DOTALL).group(1)
-    seconds = dict(re.findall(r'"(\w+)": (\d+)', block))
+    known = dict(re.findall(r'"(\w+)": (\d+)', block))
     default = int(re.search(r"DEFAULT_AREA_SECONDS := (\d+)", text).group(1))
-    return sum(int(seconds.get(area, default)) for area in areas | {"smoke"})
+    return sum(int(known.get(area, default)) for area in areas | {"smoke"})
 
 
 class AreaFiles:
@@ -603,7 +603,7 @@ def pick(files, root=ROOT):
         picked |= areas
     if not picked:
         return NOTHING
-    if _seconds(picked, root) > JOB_BUDGET_SECONDS:
+    if seconds(picked, root) > JOB_BUDGET_SECONDS:
         return EVERYTHING
     return ",".join(sorted(picked))
 

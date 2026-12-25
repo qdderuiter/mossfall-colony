@@ -1,5 +1,6 @@
 """The key of a test area, checked in a small repository against the picker's own answers, and the store of passed keys."""
 
+import json
 import shutil
 import subprocess
 import sys
@@ -8,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from affected_areas import ROOT, pick, runner_areas, runs_sweeps
-from area_keys import area_keys, plan, record, results, stored_passes
+from area_keys import area_keys, ci_jobs_left, plan, record, results, stored_passes
 
 GODOT = "4.8.stable.official"
 SWEEPS = {file.stem.removeprefix("test_") for file in ROOT.glob("tests/sweeps/test_*.gd")}
@@ -22,8 +23,8 @@ ASSET = "assets/models/items/hand_scanner.glb"
 DOCUMENT = "docs/plan.md"
 NEW_SCRIPT = "scripts/world/a_new_file.gd"
 RUN_EVERYTHING = [SHARED, ASSET, f"{ASSET}.import", "project.godot", ".github/workflows/godot-tests.yml",
-                  "tests/test_runner.gd", "tests/test_base.gd", "tools/affected_areas.py", NEW_SCRIPT,
-                  TEST_IN_THE_RUNNER]
+                  "tests/test_runner.gd", "tests/test_base.gd", "tools/affected_areas.py", "tools/area_keys.py",
+                  NEW_SCRIPT, TEST_IN_THE_RUNNER]
 FILES = [ENTRY, f"{ENTRY}.uid", ENTRY_THE_SWEEPS_LOAD, DOCUMENT, "docs/audio-credits.md", *RUN_EVERYTHING]
 
 
@@ -200,6 +201,29 @@ class AreaKeysTests(unittest.TestCase):
         self.assertEqual(tool("--plan", "--areas=trade", "--no-skip")[:2], ["smoke,trade", ""])
         self.assertEqual(set(tool("--plan", "--tier=sweeps")[0].split(",")), SWEEPS | {"smoke"})
 
+    def test_command_line_of_the_ci_workflow(self):
+        store, log = self.root / "passes.tmp", self.root / "log.tmp"
+
+        def tool(*args):
+            command = [sys.executable, str(self.root / "tools/area_keys.py"), "ci", "--store", store, *args]
+            return subprocess.run(command, check=True, capture_output=True, text=True)
+
+        jobs = '[{"name":"affected","args":"area=poi,trade"}]'
+        self.assertEqual(json.loads(tool("--ci-jobs", jobs).stdout), json.loads(jobs))
+        log.write_text(run_log(["smoke", "poi", "trade"], failed=["poi"]), encoding="utf-8")
+        self.assertEqual(tool("--forget-failed", "--record", log).stdout.splitlines(),
+                         ["stored: 2 areas passed on these files", "not stored, they did not pass: poi"])
+        second = tool("--ci-jobs", jobs)
+        self.assertEqual(second.stdout, '[{"name":"affected","args":"area=poi shard=1/1"}]\n')
+        self.assertEqual(second.stderr, "skipped, passed before on the same files: trade\n")
+        log.write_text(run_log(["smoke", "poi"]), encoding="utf-8")
+        tool("--forget-failed", "--record", log)
+        self.assertEqual(tool("--ci-jobs", jobs).stdout, "[]\n")
+        self.edit(DOCUMENT)
+        self.assertEqual(tool("--ci-jobs", jobs).stdout, "[]\n")
+        self.edit(ENTRY)
+        self.assertEqual(tool("--ci-jobs", jobs).stdout, '[{"name":"affected","args":"area=poi shard=1/1"}]\n')
+
 
 def run_log(areas, failed=()):
     """What tools/local-compute.ps1 logs for a run of tests/test_runner.gd."""
@@ -243,6 +267,12 @@ class PassStoreTests(unittest.TestCase):
         self.assertEqual(stored_passes(self.store), {"smoke": "s1", "gear": "g1"})
         self.assertEqual(self.record(failed), {"smoke": "s1"})
 
+    def test_failure_forgets_every_pass_of_the_area_when_asked(self):
+        self.record(run_log(["smoke", "gear", "poi"]))
+        other_files = {**self.KEYS, "gear": "g2"}
+        record(self.store, other_files, other_files, [run_log(["smoke", "gear"], failed=["gear"])], forget_failed=True)
+        self.assertEqual(stored_passes(self.store), {"smoke": "s1", "poi": "p1"})
+
     def test_run_that_did_not_finish_cleanly_proves_nothing(self):
         passed = run_log(["smoke", "gear"])
         failed = run_log(["smoke", "gear"], failed=["gear"])
@@ -265,6 +295,52 @@ class PassStoreTests(unittest.TestCase):
 
     def test_unknown_area_is_run_so_that_the_runner_reports_it(self):
         self.assertEqual(plan(self.KEYS, self.KEYS, {"gaer"}), ({"gaer", "smoke"}, set()))
+
+
+class CiJobsTests(unittest.TestCase):
+    CORE = [{"name": f"core-{shard}", "args": f"tier=core shard={shard}/2"} for shard in (1, 2)]
+    FEATURES = [{"name": f"features-{shard}", "args": f"tier=features shard={shard}/5"} for shard in range(1, 6)]
+    ART = [{"name": "art", "args": "tier=art"}]
+    FULL = CORE + FEATURES + [{"name": "sweeps-1", "args": "tier=sweeps"}]
+    KEYS = {area: "now" for area in runner_areas()}
+
+    def left(self, jobs, not_passed):
+        """The jobs left when every area but these passed on the same files."""
+        passes = {area: "before" if area in not_passed else "now" for area in self.KEYS}
+        return ci_jobs_left(jobs, self.KEYS, passes)[0]
+
+    @staticmethod
+    def areas_in(tier):
+        return {file.stem.removeprefix("test_") for file in ROOT.glob(f"tests/{tier}/test_*.gd")}
+
+    def test_empty_store_keeps_every_job(self):
+        self.assertEqual(ci_jobs_left(self.FULL + self.ART, self.KEYS, {}), (self.FULL + self.ART, set()))
+
+    def test_nothing_is_left_when_every_area_passed(self):
+        self.assertEqual(self.left(self.FULL + self.ART, set()), [])
+
+    def test_area_that_did_not_pass_runs_alone_in_one_job(self):
+        self.assertEqual(self.left(self.FULL, {"gear"}), [{"name": "features-1", "args": "area=gear shard=1/1"}])
+
+    def test_smoke_runs_alone_when_only_smoke_did_not_pass(self):
+        self.assertEqual(self.left(self.FULL, {"smoke"}), [{"name": "core-1", "args": "area=smoke"}])
+
+    def test_tier_with_areas_that_passed_takes_fewer_shards_and_the_others_stay_whole(self):
+        some = set(sorted(self.areas_in("features"))[::2])
+        jobs = self.left(self.FULL, some | self.areas_in("core"))
+        self.assertEqual(jobs[:2], self.CORE)
+        count = len(jobs) - 2
+        self.assertIn(count, (2, 3, 4))
+        area = f"area={','.join(sorted(some))}"
+        self.assertEqual(jobs[2:], [{"name": f"features-{shard}", "args": f"{area} shard={shard}/{count}"}
+                                    for shard in range(1, count + 1)])
+
+    def test_full_run_without_the_art_tier_leaves_the_art_job_to_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Path(folder) / "passes.sqlite"
+            ran = [sorted({"smoke"} | self.areas_in(tier)) for tier in ("core", "features", "sweeps")]
+            record(store, self.KEYS, self.KEYS, [run_log(areas) for areas in ran])
+            self.assertEqual(ci_jobs_left(self.FULL + self.ART, self.KEYS, stored_passes(store))[0], self.ART)
 
 
 if __name__ == "__main__":
