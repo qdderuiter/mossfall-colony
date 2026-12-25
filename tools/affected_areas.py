@@ -244,6 +244,7 @@ SHARED_SCRIPTS = (
     "scripts/buildings/machine.gd",
     "scripts/buildings/smelter.gd",
     "scripts/buildings/solar.gd",
+    "scripts/core/boot_clock.gd",
     "scripts/core/buildings.gd",
     "scripts/core/characters.gd",
     "scripts/core/game_clock.gd",

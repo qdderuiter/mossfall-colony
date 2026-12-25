@@ -6,6 +6,22 @@ const SMALL := 128
 const PLACED: Array[String] = ["forage", "finds", "poi", "vents", "fauna luminant_hart"]
 
 
+## Notes the boot step lines printed since the last `clear`, and when a boot printed its world seed.
+class PrintLog extends Logger:
+	var steps: Array[String] = []
+	var seeded_usec := 0
+	var _lock := Mutex.new()  # the engine may log from any thread
+
+	func _log_message(message: String, _error: bool) -> void:
+		_lock.lock()
+		if message.begins_with("World seed:"):
+			seeded_usec = Time.get_ticks_usec()
+		for line in message.split("\n"):
+			if line.begins_with(BootClock.LINE):
+				steps.append(line.trim_prefix(BootClock.LINE))
+		_lock.unlock()
+
+
 func run() -> bool:
 	print("World reuse")
 	_test_copy_is_complete()
@@ -14,6 +30,7 @@ func run() -> bool:
 	_test_least_recent_dropped()
 	_test_off()
 	await _test_boots()
+	await _test_boot_steps()
 	return true
 
 
@@ -153,3 +170,35 @@ func _test_boots() -> void:
 		and second.world.terrain_view._height_img.get_data() == heights,
 		"it gets the world of a boot without reuse, whatever the first boot did to its own")
 	second.free()
+
+
+func _test_boot_steps() -> void:
+	const STEPS_IN_BUILD := ["world parts", "deposit tiles"]
+	const STEPS_IN_READY := ["map", "terrain", "views", "meadow", "photo mode"]
+	var was_on := BootClock.on
+	var printed := PrintLog.new()
+	OS.add_logger(printed)
+
+	BootClock.on = false
+	var reads := BootClock.clock_reads
+	var plain := await _fresh_run()  # also makes the next boot of seed 42 a repeat
+	check(BootClock.clock_reads == reads and printed.steps.is_empty(),
+		"with the switch off a boot prints no step and reads the clock %d times" % (BootClock.clock_reads - reads))
+	plain.free()
+
+	BootClock.on = true
+	var began := Time.get_ticks_usec()
+	var timed := await _fresh_run()
+	var whole := (printed.seeded_usec - began) / 1e6
+	OS.remove_logger(printed)
+	BootClock.on = was_on
+	timed.free()
+
+	var names: Array[String] = []
+	var seconds := 0.0
+	for line in printed.steps:
+		names.append(line.get_slice(" s  ", 1))
+		seconds += line.to_float()
+	check((STEPS_IN_BUILD + STEPS_IN_READY).all(func(what: String) -> bool: return names.count(what) == 1),
+		"with it on a repeat boot of seed 42 prints one line per step of the main scene and the world %s" % [names])
+	check(seconds >= 0.9 * whole and seconds < whole + 0.01, "the steps add up to %.3f s of the %.3f s until the world seed line" % [seconds, whole])

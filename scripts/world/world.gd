@@ -162,23 +162,29 @@ func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree
 	daily.setup(self)
 	letters.setup(self)
 	sky_drops.setup(self)
+	BootClock.step("world parts")
 	await _build_water_collision(frames)
+	BootClock.step("water collision")
 	terrain_view = prepared_view  # a Node3D: the 3D scene (main.gd) adds it
 	if terrain_view == null:
 		terrain_view = TerrainView.new()
 		terrain_view.setup(gen)
 
 	await FrameBudget.off_main(_rank_sheet_rows, frames)  # the tiles below ask for the ranks
+	BootClock.step("sheet ranks")
 
 	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
 	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset())
+	BootClock.step("deposit and tree tilesets")
 
 	for c in gen.deposits:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
+	BootClock.step("deposit tiles")
 	if frames != null:
 		await frames.process_frame  # the tile layers above get their frame first
 	await FrameBudget.off_main(_fill_map, frames)
+	BootClock.step("plants, finds, sites, vents and animals")
 
 
 ## Orders the pictures of every deposit type by size, for `_variant_for`.
