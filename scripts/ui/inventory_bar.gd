@@ -195,5 +195,3 @@ func _width_at(slot: float, per_row: int) -> float:
 
 func _inventory_width() -> float:
 	return columns * slot_size + (columns - 1) * GAP + GAP + SORT_W + 2.0 * PAD
-
-
