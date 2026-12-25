@@ -60,11 +60,11 @@ const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
 const PAUSE_TITLE_FONT := 38
 const PAUSE_HINT_FONT := 17
-const PAUSE_KEY_RADIUS := 7
+const PAUSE_KEY_RADIUS := UiSpace.RADIUS_CONTROL
 const PAUSE_CARD_AT := 0.19  # share of the screen height the pause card starts at
 const PAUSE_SHADER := preload("res://scripts/ui/menu/pause_shade.gdshader")
 const FORECAST_ICON_SCALE := 0.8  # the icons are drawn 22 px wide or more, for a slot of TopBar.FORECAST_SLOT_W
-const FORECAST_HOVER_RADIUS := 6
+const FORECAST_HOVER_RADIUS := UiSpace.RADIUS_CONTROL
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
@@ -356,7 +356,7 @@ func _build_pause_banner() -> void:
 	pause_banner.name = "PauseBanner"
 	pause_banner.visible = false
 	pause_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style: StyleBoxFlat = _glass(10, 0.9, Color(MenuTheme.SUN, 0.65))
+	var style: StyleBoxFlat = _glass(UiSpace.RADIUS_HUD, 0.9, Color(MenuTheme.SUN, 0.65))
 	style.content_margin_left = UiSpace.M
 	style.content_margin_right = UiSpace.M
 	style.content_margin_top = UiSpace.S
@@ -414,7 +414,7 @@ func _build_creative_label() -> void:
 	creative_label = _outlined_label()
 	creative_label.text = "Creative"
 	creative_label.position = Vector2(BADGE_MARGIN, TopBar.TOP)
-	creative_label.add_theme_stylebox_override("normal", _glass(8, 0.75, MenuTheme.SUN))
+	creative_label.add_theme_stylebox_override("normal", _glass(UiSpace.RADIUS_HUD, 0.75, MenuTheme.SUN))
 	creative_label.visible = false
 	add_child(creative_label)
 
@@ -1040,7 +1040,7 @@ func _draw_bars() -> void:
 ## One player's inventory slots and gear slots, where `bar` says they are.
 func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 	var p := bar.player
-	var frame_style := _glass(12, 0.55, p.accent_color * Color(1, 1, 1, 0.35))
+	var frame_style := _glass(UiSpace.RADIUS_HUD, 0.55, p.accent_color * Color(1, 1, 1, 0.35))
 	_bar_canvas.draw_style_box(frame_style, _on_screen(bar, bar.inventory_frame()))
 	_bar_canvas.draw_style_box(frame_style, _on_screen(bar, bar.gear_frame()))
 	for i in p.inventory.slots.size():
@@ -1120,7 +1120,7 @@ func _on_screen(bar: InventoryBar, rect: Rect2) -> Rect2:
 func _draw_slot(r: Rect2, accent: Color, filled: bool) -> void:
 	var slot := StyleBoxFlat.new()
 	slot.bg_color = Color(0.11, 0.15, 0.19, 0.92) if filled else Color(0.07, 0.10, 0.13, 0.85)
-	slot.set_corner_radius_all(8)
+	slot.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	slot.border_color = accent * Color(1, 1, 1, 0.55) if filled else Color(1, 1, 1, 0.10)
 	slot.set_border_width_all(1)
 	slot.anti_aliasing = true
@@ -1133,7 +1133,7 @@ func _draw_slot(r: Rect2, accent: Color, filled: bool) -> void:
 func _draw_sort_button(r: Rect2, accent: Color, hovered: bool) -> void:
 	var btn := StyleBoxFlat.new()
 	btn.bg_color = Color(0.14, 0.19, 0.24, 0.94) if hovered else Color(0.08, 0.11, 0.15, 0.88)
-	btn.set_corner_radius_all(8)
+	btn.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	btn.border_color = accent * Color(1, 1, 1, 0.85 if hovered else 0.4)
 	btn.set_border_width_all(1)
 	btn.anti_aliasing = true
@@ -1746,7 +1746,7 @@ func _draw_tag(text: String, at: Vector2, accent: Color) -> void:
 ## Draws the pill into `box`, with optional colored `have/need` cost items and controls hint below the title.
 func _paint_tag(text: String, box: Rect2, accent: Color, scale := 1.0, alpha := 1.0, cost_parts: Array[Dictionary] = [], hint := "") -> void:
 	var font := ThemeDB.fallback_font
-	var sb := _glass(8, 0.7 * alpha, accent * Color(1, 1, 1, 0.5 * alpha))
+	var sb := _glass(UiSpace.RADIUS_CONTROL, 0.7 * alpha, accent * Color(1, 1, 1, 0.5 * alpha))
 	sb.shadow_size = 0
 	_panel.draw_style_box(sb, box)
 	var fs := roundi(TAG_FONT * scale)
@@ -1802,7 +1802,7 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 	var crystal_extra := 22.0
 	var box := Rect2(Vector2(16.0 if pi == 0 else view.x - PANEL_W - 16.0, view.y * 0.5 - 140.0),
 		Vector2(PANEL_W, 106.0 + rows * PANEL_ROW + 28.0 + q_extra + crystal_extra))
-	_panel.draw_style_box(_glass(12, 0.85, p.accent_color * Color(1, 1, 1, 0.5)), box)
+	_panel.draw_style_box(_glass(UiSpace.RADIUS_PANEL, 0.85, p.accent_color * Color(1, 1, 1, 0.5)), box)
 	var x := box.position.x + 16.0
 	var y := box.position.y + 28.0
 	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
@@ -1815,7 +1815,7 @@ func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
 		var r: String = list[i]
 		var row := Rect2(box.position.x + 8.0, y - 20.0, PANEL_W - 16.0, PANEL_ROW - 2.0)
 		if i == p.panel_index:
-			_panel.draw_style_box(_glass(8, 0.9, p.accent_color), row)
+			_panel.draw_style_box(_glass(UiSpace.RADIUS_CONTROL, 0.9, p.accent_color), row)
 		var col := Color(0.55, 0.95, 0.65) if r == m.recipe else Color(0.92, 0.97, 1.0)
 		_panel.draw_string(font, Vector2(x, y), Recipes.describe(r), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, PANEL_FONT, col)
 		y += PANEL_ROW

@@ -36,7 +36,7 @@ func _ready() -> void:
 	style.bg_color = PAPER_BG
 	style.border_color = PAPER_BORDER
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	style.set_content_margin_all(PAD)
 	style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
 	style.shadow_size = 14

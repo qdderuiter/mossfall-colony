@@ -1,9 +1,12 @@
 class_name UiSpace
-## The one spacing scale for menus, dialogs and panels, in canvas px. Take every gap and padding from here, so all
-## screens breathe alike; a test in test_menus.gd rejects raw numbers.
+## The one spacing and corner scale for menus, dialogs and panels, in canvas px. Take every gap, padding and
+## corner radius from here, so all screens look alike; tests in test_menus.gd reject raw numbers.
 
 const TIGHT := 4  # inside one item: two lines of text, an icon and its number
 const S := 8  # a label and its control; buttons or chips side by side
-const M := 16  # between rows, fields and blocks
-const L := 24  # inside a panel's or dialog's edge; between columns and sections
+const M := 12  # between rows, fields and blocks
+const L := 20  # inside a panel's or dialog's edge; between columns and sections
+const RADIUS_PANEL := 20  # corner of a panel, card or dialog
+const RADIUS_HUD := 12  # corner of a small always-on HUD box or pill
+const RADIUS_CONTROL := 8  # corner of a button, row, input or key cap
 const CONTROL_H := 36.0  # height of a dropdown, slider row, switch row or plain button

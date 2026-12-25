@@ -9,7 +9,7 @@ const MAX_DOMES := 6
 const MAX_SETTLERS := 8
 const GROUND_TOP := Color(0.36, 0.5, 0.3)  # leaf green rim of the ground
 const GROUND_BOTTOM := Color(0.1, 0.2, 0.2)
-const CORNER := 10.0
+const CORNER: float = UiSpace.RADIUS_CONTROL
 const STAR_COUNT := 14
 const HORIZON_STEPS := 24
 

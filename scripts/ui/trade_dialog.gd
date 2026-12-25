@@ -30,7 +30,7 @@ func _ready() -> void:
 	custom_minimum_size.x = WIDTH
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.07, 0.09, 0.15, 0.96)
-	style.set_corner_radius_all(10)
+	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	style.set_content_margin_all(PAD)
 	add_theme_stylebox_override("panel", style)
 	_box.add_theme_constant_override("separation", UiSpace.M)
@@ -134,7 +134,7 @@ func _row(player: Player, offer: Dictionary, index: int) -> Control:
 func _row_style(selected: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = ROW_FILL
-	style.set_corner_radius_all(GAP)
+	style.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	style.set_content_margin_all(GAP)
 	style.border_color = MenuTheme.SUN
 	style.set_border_width_all(SELECTED_BORDER if selected else 0)

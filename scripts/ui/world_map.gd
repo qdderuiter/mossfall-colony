@@ -102,6 +102,7 @@ func _build_sidebar() -> void:
 	style.bg_color = PANEL_BG
 	style.border_color = BORDER_COLOR
 	style.set_border_width_all(1)
+	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	style.content_margin_left = UiSpace.M
 	style.content_margin_right = UiSpace.M
 	style.content_margin_top = UiSpace.S

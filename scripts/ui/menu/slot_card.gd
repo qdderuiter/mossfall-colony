@@ -11,7 +11,7 @@ const FOCUS_SCALE := 1.03
 const ART_TOP := 40.0
 const ART_HEIGHT := 94.0
 const ART_MARGIN := float(UiSpace.S)
-const RADIUS := 18.0
+const RADIUS: float = UiSpace.RADIUS_PANEL
 
 var info: Dictionary
 var slot := 0
@@ -58,7 +58,7 @@ func _draw() -> void:
 	var colony_emblem := int(info.get("colony_emblem", 0))
 	var colony_palette := int(info.get("colony_palette", 0))
 	var strip := Rect2(art.position + Vector2(6.0, 6.0), Vector2(art.size.x - 12.0, 26.0))
-	MenuTheme.draw_gradient_box(self, strip, 6.0, Color(MenuTheme.DEEP, 0.84), Color(MenuTheme.DEEP, 0.72))
+	MenuTheme.draw_gradient_box(self, strip, UiSpace.RADIUS_CONTROL, Color(MenuTheme.DEEP, 0.84), Color(MenuTheme.DEEP, 0.72))
 	ColonyIdentity.draw_flag(self, Rect2(strip.position + Vector2(5.0, 4.0), Vector2(26.0, 18.0)), colony_emblem, colony_palette)
 	draw_string(MenuTheme.font(3, 0.2), Vector2(strip.position.x + 37.0, strip.position.y + 18.0),
 		colony_name, HORIZONTAL_ALIGNMENT_LEFT, strip.size.x - 42.0, 13, Color(Color.WHITE, dim))
