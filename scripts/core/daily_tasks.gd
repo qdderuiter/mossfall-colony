@@ -9,6 +9,7 @@ extends RefCounted
 signal changed
 
 const WORLD_PART := {"key": "daily", "setup": [World.Setup.BEFORE_MAP, 50],
+	"tick": [World.Tick.ON_HOST, 70, World.Clock.REAL],
 	"phase": World.Phase.AFTER_BUILDINGS, "order": 30, "default": {},
 	"after_load": &"place_board",
 	"shape": {"tasks?": [{"day": SnapshotShape.NUMBER, "id": SnapshotShape.TEXT, "count": SnapshotShape.NUMBER,
@@ -79,7 +80,7 @@ func place_board() -> void:
 
 
 ## Posts the day's tasks when a new day has begun (called every frame by World).
-func update() -> void:
+func update(_delta := 0.0) -> void:
 	var day := GameClock.day_number()
 	if day == _posted_day:
 		return

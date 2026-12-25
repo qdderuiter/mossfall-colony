@@ -27,6 +27,7 @@ const SPECIES := {
 	},
 }
 const WORLD_PART := {"key": "fauna", "setup": [World.Setup.ON_WORKER, 60],
+	"tick": [World.Tick.ON_HOST, 60, World.Clock.GAME],
 	"phase": World.Phase.AFTER_BUILDINGS, "order": 20, "default": [],
 	"shape": [{"home?": SnapshotShape.CELL}]}
 const NO_CELL := Vector2i(-1, -1)
@@ -194,6 +195,10 @@ func facing_of(a: Animal) -> Vector2:
 		return a.mirrored_facing
 	var ahead := a.cell - a.tail if a.next == NO_CELL else a.next - a.cell
 	return Vector2(ahead).normalized()
+
+
+func update(dt: float) -> void:
+	step(dt, world.get_tree().get_nodes_in_group("players"))
 
 
 ## One tick of game time for every animal. `people` are the colonists (global_position and velocity).

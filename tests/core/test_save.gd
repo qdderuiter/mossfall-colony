@@ -6,6 +6,9 @@ const PART_KEYS: Array[String] = ["forage", "finds", "poi", "forestry", "roads",
 	"letters", "trade"]
 const SETUP_BEFORE_MAP: Array[String] = ["roads", "trucks", "colony", "trade", "daily", "letters", "sky_drops"]
 const SETUP_ON_WORKER: Array[String] = ["forage", "finds", "poi", "vents", "forestry", "fauna"]
+const TICK_EVERYWHERE: Array[String] = ["sky_drops"]
+const TICK_ON_HOST: Array[String] = ["trucks", "trade", "colony", "forage", "forestry", "fauna", "daily", "letters"]
+const FRAME := 0.016
 const STUB_PARTS := "res://tests/fixtures/world_parts"
 const EARLY_PART := preload("res://tests/fixtures/world_parts/early_part.gd")
 const LATE_PART := preload("res://tests/fixtures/world_parts/late_part.gd")
@@ -18,6 +21,7 @@ func run() -> bool:
 	await _test_world_parts()
 	await _test_stub_world_parts()
 	await _test_part_setup()
+	await _test_part_tick()
 	await _test_fog()
 	return true
 
@@ -304,6 +308,57 @@ func _test_part_setup() -> void:
 		"a part whose row names the worker group is set up once, not on the main thread")
 	World.part_roots = own_roots
 	world.queue_free()
+	await get_tree().process_frame
+
+
+## `_process` ticks the parts by their rows (#1053).
+func _test_part_tick() -> void:
+	print("World part tick")
+	check(World.tick_keys(World.Tick.EVERYWHERE) == TICK_EVERYWHERE and World.tick_keys(World.Tick.ON_HOST) == TICK_ON_HOST,
+		"%d part ticks in every world and %d only on the host, in this order: %s, %s" \
+		% [TICK_EVERYWHERE.size(), TICK_ON_HOST.size(), ", ".join(TICK_EVERYWHERE), ", ".join(TICK_ON_HOST)])
+
+	var own_roots := World.part_roots
+	World.part_roots = own_roots + PackedStringArray([STUB_PARTS])
+	var main := await _fresh_run()
+	var world: World = main.world
+	world.set_process(false)  # only the frames below count
+	var host_only: EARLY_PART = world.part("test_early")
+	var everywhere := LATE_PART.of(world)
+	var frame := func() -> Array[Array]:
+		host_only.ticks.clear()
+		everywhere.ticks.clear()
+		world._process(FRAME)
+		return [host_only.ticks.duplicate(), everywhere.ticks.duplicate()]
+
+	GameClock.set_speed_index(1)
+	var at_speed_1: Array[Array] = frame.call()
+	GameClock.set_speed_index(2)
+	var at_speed_2: Array[Array] = frame.call()
+	GameClock.set_speed_index(1)
+	world.mirror_mode = true
+	var on_mirror: Array[Array] = frame.call()
+	world.mirror_mode = false
+	check(at_speed_1[0].size() == 1 and on_mirror[0].is_empty() and at_speed_1[1].size() == 1 and on_mirror[1].size() == 1,
+		"a part with a host-only tick gets one a frame on the host and none on a mirror, one that ticks everywhere gets one on both")
+	check(at_speed_1[0] == [FRAME] and at_speed_2[0] == [2.0 * FRAME] and at_speed_1[1] == [FRAME] and at_speed_2[1] == [FRAME],
+		"in a frame of %s s a part on game time gets %s at speed 1 and %s at speed 2, one on real time %s and %s" \
+		% [FRAME, at_speed_1[0], at_speed_2[0], at_speed_1[1], at_speed_2[1]])
+
+	var ticking := World.tick_keys(World.Tick.EVERYWHERE) + World.tick_keys(World.Tick.ON_HOST)
+	var names := ticking.duplicate()
+	for property in world.get_property_list():
+		var value: Variant = world.get(property.name)
+		if ticking.any(func(key: String) -> bool: return is_same(value, world.part(key))):
+			names.append(property.name)
+	var script: Script = World
+	var body := script.source_code.get_slice("\nfunc _process(", 1).get_slice("\nfunc ", 0)
+	var named := names.filter(func(part_name: String) -> bool:
+		return RegEx.create_from_string("\\b%s\\b" % part_name).search(body) != null)
+	check("_tick_parts" in body and "haul" in names and named.is_empty(),
+		"_process names none of the %d parts that have a tick in their row (named: %s)" % [ticking.size(), named])
+	World.part_roots = own_roots
+	main.queue_free()
 	await get_tree().process_frame
 
 

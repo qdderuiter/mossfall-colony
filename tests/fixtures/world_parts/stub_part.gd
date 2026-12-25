@@ -6,6 +6,7 @@ var loaded := {}
 var buildings_at_load := -1
 var setups_on_main := 0
 var setups_on_worker := 0
+var ticks: Array[float] = []  # the delta of each `update`
 
 
 func setup(p_world: World) -> void:
@@ -14,6 +15,10 @@ func setup(p_world: World) -> void:
 		setups_on_main += 1
 	else:
 		setups_on_worker += 1
+
+
+func update(delta: float) -> void:
+	ticks.append(delta)
 
 
 func to_save() -> Dictionary:
