@@ -86,7 +86,7 @@ func refresh() -> void:
 func _group(heading: String, rows: Array) -> VBoxContainer:
 	var group := VBoxContainer.new()
 	group.add_theme_constant_override("separation", UiSpace.M)
-	group.add_child(MenuTheme.label(heading, 14, MenuTheme.SUN))
+	group.add_child(MenuTheme.label(heading, 16, MenuTheme.SUN))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", UiSpace.L)
 	group.add_child(list)
