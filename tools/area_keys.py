@@ -6,23 +6,29 @@
     python tools/area_keys.py <godot version> --store <file> --keys <file> --plan [--tier core] [--areas a,b] [--no-skip]
         Writes the keys to the --keys file and prints two lines: the areas to run, and the areas to skip because they
         passed on the same key. Either line can be empty.
-    python tools/area_keys.py <godot version> --store <file> --keys <file> --record <log> [<log> ...]
-        Stores the areas that passed in these logs of tools/local-compute.ps1, which ran after the --plan with the same
-        --keys file. An area that failed, or whose files changed since that plan, is not stored.
+    python tools/area_keys.py <godot version> --store <file> --ci-jobs <json>
+        For .github/workflows/godot-tests.yml: prints its list of test jobs without the areas that passed on the same key.
+    python tools/area_keys.py <godot version> --store <file> [--keys <file>] --record <log> [<log> ...] [--forget-failed]
+        Stores the areas that passed in these logs of tools/local-compute.ps1 or CI. An area that failed is not stored.
+        With the --keys file of the --plan before the run, neither is an area whose files changed since. --forget-failed
+        also drops what an area that failed passed on before with other files.
 """
 
 import argparse
 import contextlib
 import hashlib
+import json
 import re
 import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
-from affected_areas import ROOT, TEST_FILE, AreaFiles, areas_of, runs_sweeps
+from affected_areas import ROOT, TEST_FILE, AreaFiles, areas_of, runs_sweeps, seconds
 
 SMOKE = "smoke"  # runs with every selection
-# What tests/test_runner.gd and tools/local-compute.ps1 write in a log. A run of single tests (test=) has no STARTED line.
+# What tests/test_runner.gd and the script around it (tools/local-compute.ps1, or the CI job) write in a log.
+# A run of single tests (test=) has no STARTED line.
 STARTED = re.compile(r"^\[\d+/\d+\] (\w+)$", re.MULTILINE)
 ALL_PASSED = re.compile(r"^ALL PASSED$", re.MULTILINE)
 FAILED_AREAS = re.compile(r"^FAILED AREAS: (\S+)$", re.MULTILINE)
@@ -98,12 +104,42 @@ def plan(keys, passes, wanted):
     return run, wanted - run
 
 
+def ci_jobs_left(jobs, keys, passes, root=ROOT):
+    """The CI test jobs without the areas that passed on these keys, and those areas. A job selects tier=<tier> or
+    area=<names>, as one of several shards or whole. A selection with fewer areas left takes fewer shards."""
+    shards = {}
+    for job in jobs:
+        shards.setdefault(job["args"].split()[0], []).append(job)
+    wanted = {}
+    for selection in shards:
+        kind, value = selection.split("=")
+        wanted[selection] = _areas_in(value, root) if kind == "tier" else set(value.split(","))
+    run, skipped = plan(keys, passes, set().union(*wanted.values()))
+    left = []
+    for selection, group in shards.items():
+        areas = wanted[selection] - {SMOKE}
+        todo = areas & run
+        if todo == areas:
+            left += group
+        elif todo:
+            count = -(-len(group) * seconds(todo, root) // seconds(areas, root))  # rounded up
+            left += [{"name": job["name"], "args": f"area={','.join(sorted(todo))} shard={shard}/{count}"}
+                     for shard, job in enumerate(group[:count], 1)]
+    if run and not left:
+        left = [{"name": jobs[0]["name"], "args": f"area={SMOKE}"}]
+    return left, skipped
+
+
 def results(log):
     """The areas that started in one run, and those of them that passed."""
     started = set(STARTED.findall(log))
     end = EXIT.search(log)
     code = end.group(1) if end else ""
-    if code == "0" and ALL_PASSED.search(log) and SCRIPT_ERROR not in log:
+    # The runner charges a script error to the area that is running, not to the area whose code failed, and one after its
+    # verdict is of no area at all. So a log with any script error proves nothing.
+    if SCRIPT_ERROR in log:
+        return started, set()
+    if code == "0" and ALL_PASSED.search(log):
         return started, started
     # The runner names the failed areas only when it finished and nothing failed outside an area.
     failed = FAILED_AREAS.search(log)
@@ -112,8 +148,9 @@ def results(log):
     return started, set()
 
 
-def record(store, planned, now, logs):
-    """Stores the areas that passed in every log they started in, and forgets a pass on the same files that failed here."""
+def record(store, planned, now, logs, forget_failed=False):
+    """Stores the areas that passed in every log they started in, and forgets a pass on the same files that failed here.
+    Returns the areas stored, those whose files changed, and those that did not pass."""
     started, unproven = set(), set()
     for log in logs:
         ran, passed = results(log)
@@ -125,7 +162,9 @@ def record(store, planned, now, logs):
         db.executemany("INSERT OR REPLACE INTO passes VALUES (?, ?)", [(area, planned[area]) for area in sorted(stored)])
         db.executemany("DELETE FROM passes WHERE area = ? AND key = ?",
                        [(area, planned[area]) for area in sorted(unproven & planned.keys())])
-    return stored, started - unproven - unchanged
+        if forget_failed:
+            db.executemany("DELETE FROM passes WHERE area = ?", [(area,) for area in sorted(unproven)])
+    return stored, started - unproven - unchanged, unproven
 
 
 def _areas_in(tier, root=ROOT):
@@ -141,12 +180,16 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--plan", action="store_true")
     action.add_argument("--record", type=Path, nargs="+", metavar="LOG")
+    action.add_argument("--ci-jobs", type=json.loads, metavar="JSON")
     parser.add_argument("--tier", default="all")
     parser.add_argument("--areas", default="")
     parser.add_argument("--no-skip", action="store_true")
+    parser.add_argument("--forget-failed", action="store_true")
     args = parser.parse_args()
-    if (args.plan or args.record) and not (args.store and args.keys):
-        parser.error("--plan and --record need --store and --keys")
+    if (args.plan or args.record or args.ci_jobs) and not args.store:
+        parser.error("--plan, --record and --ci-jobs need --store")
+    if args.plan and not args.keys:
+        parser.error("--plan needs --keys")
 
     keys = area_keys(args.godot_version)
     lines = "".join(f"{area} {key}\n" for area, key in keys.items())
@@ -156,11 +199,19 @@ def main():
         passes = {} if args.no_skip else stored_passes(args.store)
         for areas in plan(keys, passes, named or _areas_in(args.tier)):
             print(",".join(sorted(areas)))
+    elif args.ci_jobs:
+        left, skipped = ci_jobs_left(args.ci_jobs, keys, stored_passes(args.store))
+        print(f"skipped, passed before on the same files: {', '.join(sorted(skipped)) or 'none'}", file=sys.stderr)
+        print(json.dumps(left, separators=(",", ":")))
     elif args.record:
-        planned = dict(line.split() for line in args.keys.read_text(encoding="utf-8").splitlines())
+        planned = keys
+        if args.keys:
+            planned = dict(line.split() for line in args.keys.read_text(encoding="utf-8").splitlines())
         logs = [log.read_text(encoding="utf-8", errors="replace") for log in args.record]
-        stored, edited = record(args.store, planned, keys, logs)
+        stored, edited, unproven = record(args.store, planned, keys, logs, args.forget_failed)
         print(f"stored: {len(stored)} areas passed on these files")
+        if unproven:
+            print(f"not stored, they did not pass: {', '.join(sorted(unproven))}")
         if edited:
             print(f"not stored, their files changed during the run: {', '.join(sorted(edited))}")
     else:

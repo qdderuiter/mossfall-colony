@@ -19,6 +19,7 @@ SHARED_FILES = [
     ".github/workflows/godot-tests.yml",
     ".github/actions/setup-godot/action.yml",
     "tools/affected_areas.py",
+    "tools/area_keys.py",
     "tools/blender/export_glb.py",
     "tools/branding/render_brand.gd",
     "export_presets.cfg",
@@ -120,6 +121,19 @@ class AffectedAreasTests(unittest.TestCase):
     def test_inherited_test_file_runs_the_areas_that_extend_it(self):
         areas = pick(["tests/features/test_requests.gd"]).split(",")
         self.assertEqual(areas, ["four_players", "prediction", "requests"])
+
+    def test_test_file_that_script_errors_runs_also_runs_script_errors(self):
+        """test_script_errors.gd starts the runner with area= (which adds smoke) and test=."""
+        source = (ROOT / "tests/core/test_script_errors.gd").read_text(encoding="utf-8")
+        areas = {"smoke", *re.findall(r'"area=(\w+)"', source)}
+        tests = re.compile(rf"^func _test_(?:{'|'.join(re.findall(r'"test=(\w+)"', source))})\(", re.MULTILINE)
+        run = [file for file in ROOT.glob("tests/*/test_*.gd")
+               if file.stem.removeprefix("test_") in areas or tests.search(file.read_text(encoding="utf-8"))]
+        self.assertLessEqual({"smoke", "gear", "rover", "four_players", "save", "depots", "building"},
+                             {file.stem.removeprefix("test_") for file in run})
+        for file in run:
+            with self.subTest(file.name):
+                self.assertIn("script_errors", pick([file.relative_to(ROOT).as_posix()]).split(","))
 
     def test_files_outside_the_game_run_nothing(self):
         for path in FILES_OUTSIDE_THE_GAME:

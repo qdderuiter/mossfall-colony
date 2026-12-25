@@ -230,6 +230,14 @@ AREAS_BY_PATH = {
     "scripts/world/world_light.gd": "building grades graphics_presets sky weather",
     # The capture tool. These tests load it, some through PerfReport.
     "tests/screenshot.gd": "models palms place_stroke scenery",
+    # Test files that test_script_errors.gd runs in a runner of its own. Each also runs its own area.
+    "tests/core/test_building.gd": "script_errors",
+    "tests/core/test_save.gd": "script_errors",
+    "tests/core/test_smoke.gd": "script_errors",
+    "tests/features/test_depots.gd": "script_errors",
+    "tests/features/test_four_players.gd": "script_errors",
+    "tests/features/test_gear.gd": "script_errors",
+    "tests/features/test_rover.gd": "script_errors",
     # Documents that a test reads.
     "README.md": "gamepad",
     "docs/art-direction/intro-cinematic.md": "audio",
@@ -502,13 +510,13 @@ AREAS_BY_FOLDER = {
     "scripts/ui/": "menus",  # the spacing of panels
 }
 # Files that neither the game nor a test reads. Left out, so they run everything: the test workflow with its Godot setup
-# and this script, tools/blender/ (it makes the models) and Godot scripts under tools/. Markdown counts as outside too,
-# unless it has an entry above.
+# and its two scripts (this one and area_keys.py), tools/blender/ (it makes the models) and Godot scripts under tools/.
+# Markdown counts as outside too, unless it has an entry above.
 OUTSIDE_THE_GAME = re.compile(
     r"\.claude/.+"
     r"|\.github/(?!actions/|workflows/godot-tests\.yml$).+"
     r"|docs/(?:audit|evidence)/.+"
-    r"|tools/(?!affected_areas\.py$)[^/]+\.(?:py|ps1)"
+    r"|tools/(?!(?:affected_areas|area_keys)\.py$)[^/]+\.(?:py|ps1)"
     r"|tools/audio/[^/]+\.py"
     r"|tools/mossfall-tools/.+"
     r"|[^/]+\.cmd"
@@ -536,13 +544,13 @@ def tests_in_the_runner(root=ROOT):
     return {path for path in loaded if TEST_FILE.match(path)}
 
 
-def _seconds(areas, root):
+def seconds(areas, root):
     """How long the runner expects these areas and smoke to take."""
     text = (root / "tests/test_runner.gd").read_text(encoding="utf-8")
     block = re.search(r"const AREA_SECONDS := \{(.*?)\n\}", text, re.DOTALL).group(1)
-    seconds = dict(re.findall(r'"(\w+)": (\d+)', block))
+    known = dict(re.findall(r'"(\w+)": (\d+)', block))
     default = int(re.search(r"DEFAULT_AREA_SECONDS := (\d+)", text).group(1))
-    return sum(int(seconds.get(area, default)) for area in areas | {"smoke"})
+    return sum(int(known.get(area, default)) for area in areas | {"smoke"})
 
 
 class AreaFiles:
@@ -577,7 +585,8 @@ def areas_of(path, tests):
     if test:
         if test.group(1) not in tests.areas or path in tests.in_runner:
             return None
-        return {TEST_FILE.match(member).group(1) for member in tests.with_heirs(path)}
+        heirs = {TEST_FILE.match(member).group(1) for member in tests.with_heirs(path)}
+        return heirs | set(AREAS_BY_PATH.get(path, "").split())
     found = [areas.split() for pattern, areas in AREAS_BY_PATH.items() if fnmatch.fnmatchcase(path, pattern)]
     if not found:
         return set() if OUTSIDE_THE_GAME.fullmatch(path) else None
@@ -603,7 +612,7 @@ def pick(files, root=ROOT):
         picked |= areas
     if not picked:
         return NOTHING
-    if _seconds(picked, root) > JOB_BUDGET_SECONDS:
+    if seconds(picked, root) > JOB_BUDGET_SECONDS:
         return EVERYTHING
     return ",".join(sorted(picked))
 
