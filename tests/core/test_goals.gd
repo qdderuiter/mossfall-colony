@@ -19,6 +19,8 @@ func run() -> bool:
 	await _test_chapters_stay_finished()
 	await _test_waiting_goals_are_optional()
 	await _test_hands_off()
+	await _test_first_wish()
+	await _test_wishmaker_save()
 	return true
 
 
@@ -41,6 +43,52 @@ func _test_goals_checked_when_reached() -> void:
 	tracker._on_made("iron_plate", 1)
 	check(tracker.refreshes == 1, "plates nobody counts any more check nothing")
 	tracker.queue_free()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #929: chapter 5 asks for one granted wish, and its hint says whose.
+func _test_first_wish() -> void:
+	print("Do something a settler asked for")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var colony := world.colony
+	var tracker: GoalTracker = main.goals
+	for chapter in range(1, 5):
+		for id in _required(chapter):
+			tracker.done[id] = 1.0
+	tracker.refresh()
+	world.note_item("frame")
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(8, 6))) as Habitat
+	var first := colony.spawn_settler(hab)
+	var second := colony.spawn_settler(hab)
+	var goal := Goals.row("first_wish")
+	first.wish = "crate"
+	first.wish_until = GameClock.elapsed + 200.0
+	second.wish = "bench"
+	second.wish_until = GameClock.elapsed + 100.0
+	var named := tracker.hint_of(goal)
+	colony.settlers.reverse()
+	var same_in_any_order := tracker.hint_of(goal) == named
+	var open := not tracker.is_done("first_wish")
+	world.place_building("bench", _spot_near(world, "bench", hab.door_cell() + Vector2i(0, 1)))
+	colony.wishes.update()
+	check(goal.chapter == 5 and not Goals.is_optional(goal) and goal.title == "Do something a settler asked for"
+		and named.begins_with("%s asks for a bench by the door. " % second.settler_name) and same_in_any_order and open and tracker.is_done("first_wish"),
+		"the required chapter 5 goal ticks on a granted wish, and its hint names the settler and the wish (%s)" % named)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #929: a save that already granted a wish (the "Wishmaker" medal) has done the goal.
+func _test_wishmaker_save() -> void:
+	var main := await _fresh_run(["world", "players", "goals"])
+	var tracker: GoalTracker = main.goals
+	tracker.from_save({"medals_done": {}})
+	var without := tracker.is_done("first_wish")
+	tracker.from_save({"medals_done": {"first_wish": 2.5}})
+	check(Medals.row("first_wish").name == "Wishmaker" and not without and tracker.is_done("first_wish") and tracker.day_done("first_wish") == 2,
+		"a save with the Wishmaker medal gets the goal ticked on load")
 	main.queue_free()
 	await get_tree().process_frame
 
