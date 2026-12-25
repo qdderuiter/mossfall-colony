@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 const SEED := 9661  # no other area uses it, so the first boot here is really the first
 const SMALL := 128
 const PLACED: Array[String] = ["forage", "finds", "poi", "vents", "fauna luminant_hart"]
+const MEADOW: Array[String] = ["meadow plants", "meadow edge"]
 
 
 ## Notes the boot step lines printed since the last `clear`, and when a boot printed its world seed.
@@ -145,20 +146,26 @@ func _placed(world: World) -> Array:
 		world.fauna.animals.map(func(a: Fauna.Animal) -> Vector2i: return a.home)]
 
 
-func _test_boots() -> void:
-	WorldReuse.on = false
-	var plain := await _boot()
-	var expected := [NetSession.map_hash(plain.gen), _placed(plain.world).duplicate(true)]
-	var heights: PackedByteArray = plain.world.terrain_view._height_img.get_data()
-	plain.free()
-	WorldReuse.on = true
+func _meadow_runs() -> Array:
+	return MEADOW.map(WorldReuse.runs)
 
+
+## Every plant and stone of the boot's meadow, as placed and as drawn.
+func _cover(main: Node) -> Array:
+	var meadow: MeadowScatter = main.meadow
+	return [meadow._data, meadow._planted, meadow._highland_data, meadow._highland_items, meadow._palm_data,
+		meadow._palm_items, meadow._edge_data, meadow._edge_items]
+
+
+func _test_boots() -> void:
 	var first := await _boot()
 	var runs := _runs()
+	var meadow_runs := _meadow_runs()
 	var world: World = first.world
 	var struck: Vector2i = first.gen.deposits.keys()[0]
 	while not world.deposit_at(struck).is_empty():
 		world.hit_deposit(struck)
+	first.meadow.finish_pending()
 	world.forage.plants.clear()
 	world.finds.spots.clear()
 	world.poi.spots.clear()
@@ -166,10 +173,78 @@ func _test_boots() -> void:
 
 	var second := await _boot()
 	check(_runs() == runs, "a second boot of the same world makes no map, ground or placement again %s" % [_runs()])
-	check([NetSession.map_hash(second.gen), _placed(second.world)] == expected
-		and second.world.terrain_view._height_img.get_data() == heights,
+	check(_meadow_runs() == meadow_runs and meadow_runs.min() > 0,
+		"a second boot of the same world does not scatter its meadow again %s" % [_meadow_runs()])
+	var got := [NetSession.map_hash(second.gen), _placed(second.world).duplicate(true)]
+	var heights: PackedByteArray = second.world.terrain_view._height_img.get_data()
+	var cover := _cover(second)
+	await _test_meadow_inputs(second)  # frees it
+
+	runs = _runs()
+	meadow_runs = _meadow_runs()
+	WorldReuse.on = false
+	var plain := await _boot()
+	WorldReuse.on = true
+	check(got == [NetSession.map_hash(plain.gen), _placed(plain.world)]
+		and plain.world.terrain_view._height_img.get_data() == heights,
 		"it gets the world of a boot without reuse, whatever the first boot did to its own")
-	second.free()
+	var plain_cover := _cover(plain)
+	check(cover == plain_cover and not cover.any(func(part: Dictionary) -> bool: return part.is_empty()),
+		"and the meadow of a boot without reuse (%d planted chunks)" % cover[0].size())
+	var chunk: Vector2i = cover[0].keys()[0]
+	check(_runs() == runs and _meadow_runs() == meadow_runs and not is_same(plain_cover[0][chunk], cover[0][chunk]),
+		"with reuse off, as in the game, a boot scatters its meadow anew")
+	plain.free()
+
+
+## Boots the world of `main` with one thing more on a planted cell, which the stored scatter has a plant on.
+func _test_meadow_inputs(main: Node) -> void:
+	var world: World = main.world
+	var planted: Array = main.meadow.planted_cells().keys()
+	var lot: Vector2i = planted.filter(func(c: Vector2i) -> bool: return world.placement_error("crate", c) == "")[0]
+	var lane: Vector2i = planted.filter(func(c: Vector2i) -> bool: return world.roads.placement_error(c) == "")[0]
+
+	var runs := _meadow_runs()
+	var paved := MeadowScatter.new()
+	paved.set_paved([lane])  # by hand: MilestoneDecor lays its paths after the meadow of a boot is done
+	add_child(paved)
+	paved.setup(world, world.terrain_view, main.views.yard)
+	check(_one_more(runs) and not _is_planted(paved, lane), "a meadow with one stone path does not get the stored scatter")
+	paved.free()
+
+	world.place_building("crate", lot)
+	var with_building: Dictionary = main.save_data()
+	world.remove_building(lot)
+	world.roads.lay(lane)
+	var with_road: Dictionary = main.save_data()
+	main.free()
+
+	runs = _meadow_runs()
+	var built := await _load(with_building)
+	check(_one_more(runs) and built.world.building_at(lot) != null and not _is_planted(built.meadow, lot),
+		"a boot with one building more does not get the stored scatter")
+	built.free()
+
+	runs = _meadow_runs()
+	var laid := await _load(with_road)
+	check(_one_more(runs) and laid.world.roads.cells.keys() == [lane] and not _is_planted(laid.meadow, lane),
+		"a boot with one road does not get the stored scatter")
+	laid.free()
+
+
+func _load(save: Dictionary) -> Node:
+	GameSession.pending_load = JSON.parse_string(JSON.stringify(save))  # as read from a file
+	return await _boot()
+
+
+## Did both parts of the meadow scatter run once since `before`?
+func _one_more(before: Array) -> bool:
+	return _meadow_runs() == before.map(func(runs: int) -> int: return runs + 1)
+
+
+## Whether the scatter put a plant on `cell`, without doing the rebuilds that wait.
+func _is_planted(meadow: MeadowScatter, cell: Vector2i) -> bool:
+	return meadow._planted[meadow._chunk_of(cell)].has(cell)
 
 
 func _test_boot_steps() -> void:

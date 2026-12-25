@@ -180,6 +180,17 @@ func soil_at(cell: Vector2i) -> float:
 	return img.get_pixel(local.x * TEX_PPC + TEX_PPC / 2, local.y * TEX_PPC + TEX_PPC / 2).a
 
 
+## A hash of what `soil_at` returns for every cell.
+func soil_hash() -> int:
+	var soil := {}
+	for t: Vector2i in _images:
+		for y in TILE_CELLS:
+			for x in TILE_CELLS:
+				var cell := t * TILE_CELLS + Vector2i(x, y)
+				soil[cell] = soil_at(cell)
+	return hash(soil)
+
+
 ## A stable hash of every tile image, to compare yards built in different ways.
 func image_hash() -> int:
 	var keys: Array = _images.keys()

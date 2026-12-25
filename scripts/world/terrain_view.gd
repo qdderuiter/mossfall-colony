@@ -266,6 +266,11 @@ func height_at_px(px: Vector2) -> float:
 	return height_at(px / float(World.TILE))
 
 
+## The same for two views whose `height_at` agree everywhere.
+func height_hash() -> int:
+	return hash(_height_img.get_data())
+
+
 ## One flat grid of CHUNK_CELLS cells. The shader lifts the vertices, so the box is set by hand.
 func _chunk_mesh(origin: Vector2i) -> ArrayMesh:
 	var cnt := CHUNK_CELLS * SUBDIV
