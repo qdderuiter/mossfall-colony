@@ -12,6 +12,7 @@ const LATE_PART := preload("res://tests/fixtures/world_parts/late_part.gd")
 func run() -> bool:
 	await _test_save()
 	await _test_save_files()
+	await _test_failed_load_keeps_the_save()
 	await _test_save_deposits()
 	await _test_world_parts()
 	await _test_stub_world_parts()
@@ -169,6 +170,31 @@ func _test_save_files() -> void:
 	check(SaveSystem.newest_slot() == 2, "after deleting it the next newest is found")
 	_clear_test_saves()
 	await get_tree().process_frame
+
+
+## A save with a part of the wrong type ends the boot with a script error (#1057). The file has to survive that.
+func _test_failed_load_keeps_the_save() -> void:
+	var first := await _fresh_run()
+	var data: Dictionary = first.save_data()
+	first.free()
+	data.world["goals"] = []  # GoalTracker.from_save takes a Dictionary
+	_write_raw(SaveSystem.AUTOSAVE, data)
+	var path := SaveSystem.slot_path(SaveSystem.AUTOSAVE)
+	var before := FileAccess.get_file_as_string(path)
+	GameSession.pending_load = SaveSystem.read(SaveSystem.AUTOSAVE)
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	Engine.print_error_messages = false  # the intended script error would fail the run; without a loading screen the boot ends in this call
+	add_child(main)
+	Engine.print_error_messages = true
+	GameClock.day_started.emit(2)
+	var after_dawn := FileAccess.get_file_as_string(path) == before
+	var saved: bool = main.autosave()
+	var after_autosave := FileAccess.get_file_as_string(path) == before
+	main.free()
+	_clear_test_saves()
+	check(after_dawn and not saved and after_autosave,
+		"a save that fails to load is left as it was at dawn and by an autosave %s" % [
+		{"after_dawn": after_dawn, "saved": saved, "after_autosave": after_autosave}])
 
 
 ## Changed deposits and ground pickups survive a snapshot into a fresh world; version 1 data still loads.

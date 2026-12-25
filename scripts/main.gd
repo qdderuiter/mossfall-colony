@@ -52,6 +52,7 @@ var playtime := 0.0  # real seconds this run has been played unpaused, over all 
 var seat := 0  # joined online: the slot of this screen's own colonist; 0 = the host or local play
 var _loading: LoadingPlanet  # set behind a loading screen: _ready then lets frames through between its slow steps
 var _save := {}  # while the run is built: the save it starts from, {} for a new run
+var _built := false  # the boot reached its end; until then nothing is saved
 var _own: Player  # the first player on this screen: the camera, HUD and sound follow them
 var _intro_wanted := false
 var _intro: IntroPlayback  # built by the last step, played once the run is done
@@ -81,6 +82,7 @@ func _process(delta: float) -> void:
 ## The run as a list of steps, in the order they are built. That order carries meaning: of two nodes the later one gets
 ## a key first, and a step may use what an earlier one made.
 ## `needs` names the earlier steps whose parts a step uses. A part that is not built stays null.
+## Each step returns true at its end. A script error returns early, so `_ready` can tell and stop the boot.
 func _steps() -> Array[Dictionary]:
 	return [
 		{"name": "world", "needs": [], "build": _build_world},
@@ -146,7 +148,8 @@ func _ready() -> void:
 	GameClock.set_speed_index(1 if _loading == null else 0)
 	for step in _wanted_steps():
 		var build: Callable = step.build
-		await build.call()
+		if await build.call() != true:
+			return  # a script error ended the step: like one here, it ends the boot
 	# no frame from here on: one would let the run play unseen under the loading screen
 	GameClock.day_started.connect(_on_day_started)
 	if GameSession.host_online and tutorial == null:
@@ -156,6 +159,7 @@ func _ready() -> void:
 	print("World seed: ", gen.seed_value)
 	BootClock.finish()
 	_save = {}
+	_built = true
 	if _loading != null:
 		process_mode = Node.PROCESS_MODE_INHERIT
 		GameClock.set_speed_index(1)
@@ -168,7 +172,7 @@ func _ready() -> void:
 
 
 ## The map, the ground and the world on it, with the first buildings or those of the save.
-func _build_world() -> void:
+func _build_world() -> bool:
 	var menu_seed := GameSession.world_seed if tutorial == null else Tutorial.SEED
 	var run_seed := world_seed if world_seed != 0 else menu_seed
 	var s := int(_save.world.seed) if not _save.is_empty() else (run_seed if run_seed != 0 else randi())
@@ -201,25 +205,28 @@ func _build_world() -> void:
 		GameClock.sync_day()
 	$Terrain.add_child(world.terrain_view)
 	BootClock.step("first buildings or save, terrain into the tree")
+	return true
 
 
-func _build_light() -> void:
+func _build_light() -> bool:
 	light = WorldLight.new()
 	add_child(light)
 	add_child(AutoQuality.new())
 	BootClock.step("light")
+	return true
 
 
-func _build_views() -> void:
+func _build_views() -> bool:
 	views = StopgapViews.new()
 	add_child(views)
 	await views.setup(world, world.terrain_view, get_tree() if _loading != null else null)
 	await _show_loaded(LOADED_VIEWS)
 	BootClock.step("views")
+	return true
 
 
 ## Roads, trucks, the trade ship and the power cables.
-func _build_traffic() -> void:
+func _build_traffic() -> bool:
 	var road_view := RoadView.new()
 	add_child(road_view)
 	road_view.setup(world, world.terrain_view)
@@ -236,10 +243,11 @@ func _build_traffic() -> void:
 	cable_view.poles_turned.connect(views.buildings.turn_poles)
 	BootClock.step("road, truck, trade ship and cable views")
 	await _breathe()
+	return true
 
 
 ## The plants and stones that cover the ground.
-func _build_cover() -> void:
+func _build_cover() -> bool:
 	meadow = MeadowScatter.new()
 	add_child(meadow)
 	await meadow.setup(world, world.terrain_view, views.yard, get_tree() if _loading != null else null)
@@ -250,10 +258,11 @@ func _build_cover() -> void:
 	await shore_scatter.setup(world, world.terrain_view, get_tree() if _loading != null else null)
 	await _show_loaded(LOADED_COVER)
 	BootClock.step("shore")
+	return true
 
 
 ## What lies, grows and walks on the map: footprints, wild plants, finds, sites, vents, sky drops, saplings and animals.
-func _build_map_views() -> void:
+func _build_map_views() -> bool:
 	footprints = FootprintView.new()
 	add_child(footprints)
 	footprints.setup(world, world.terrain_view, views.yard)
@@ -286,16 +295,18 @@ func _build_map_views() -> void:
 	fauna_view.setup(world, world.terrain_view)
 	BootClock.step("fauna view")
 	await _breathe()
+	return true
 
 
-func _build_decor() -> void:
+func _build_decor() -> bool:
 	milestone_decor = MilestoneDecor.new()
 	add_child(milestone_decor)
 	milestone_decor.setup(world, world.terrain_view, meadow)
 	BootClock.step("milestone decor")
+	return true
 
 
-func _build_effects() -> void:
+func _build_effects() -> bool:
 	juice = Juice.new()
 	add_child(juice)
 	juice.setup(world, world.terrain_view)
@@ -304,17 +315,19 @@ func _build_effects() -> void:
 	add_child(vein_sparkle)
 	vein_sparkle.setup(world, views.props)
 	BootClock.step("juice and vein sparkle")
+	return true
 
 
-func _build_players() -> void:
+func _build_players() -> bool:
 	seat = int(_save.get("seat", 0))
 	_own = _spawn_players(_save)
 	BootClock.step("players")
 	await _breathe()
+	return true
 
 
 ## Statistics, the colony log and sleeping through the night.
-func _build_goals() -> void:
+func _build_goals() -> bool:
 	stats = Stats.new()
 	stats.name = "Stats"
 	add_child(stats)
@@ -341,9 +354,10 @@ func _build_goals() -> void:
 	if not _save.is_empty() and hud.world_map != null:
 		hud.world_map.load_pins(_save.get("map_pins", []))
 	BootClock.step("stats, goals and sleep")
+	return true
 
 
-func _build_camera() -> void:
+func _build_camera() -> bool:
 	camera = CameraRig.new()
 	camera.player = _own
 	camera.terrain = world.terrain_view
@@ -354,10 +368,11 @@ func _build_camera() -> void:
 	if juice != null:
 		juice.camera = camera
 	BootClock.step("camera")
+	return true
 
 
 ## The lamps over the machines and the speech bubbles of the settlers.
-func _build_lamps() -> void:
+func _build_lamps() -> bool:
 	status_lamps = StatusLamps.new()
 	status_lamps.name = "StatusLamps"
 	add_child(status_lamps)
@@ -370,9 +385,10 @@ func _build_lamps() -> void:
 	BootClock.step("status lamps and settler bubbles")
 	await _breathe()
 	world.colony.wishes.granted.connect(_on_wish_granted)
+	return true
 
 
-func _build_weather() -> void:
+func _build_weather() -> bool:
 	var weather_fx := WeatherFx.new()
 	weather_fx.name = "WeatherFx"
 	weather_fx.camera = camera
@@ -381,19 +397,21 @@ func _build_weather() -> void:
 	add_child(weather_fx)
 	BootClock.step("weather effects")
 	await _breathe()
+	return true
 
 
 ## Beacon trips: the camera goes along, and the screen fades.
-func _build_travel() -> void:
+func _build_travel() -> bool:
 	_own.travel.arrived.connect(camera.snap_to_target)
 	var beacon_fade := BeaconFade.new()  # one player only: the one the camera follows
 	beacon_fade.name = "BeaconFade"
 	beacon_fade.travel = _own.travel
 	add_child(beacon_fade)
 	BootClock.step("beacon fade")
+	return true
 
 
-func _build_sound() -> void:
+func _build_sound() -> bool:
 	var ambience := Ambience.new()
 	ambience.name = "Ambience"
 	ambience.world = world
@@ -407,16 +425,18 @@ func _build_sound() -> void:
 	add_child(music)
 	BootClock.step("music")
 	await _breathe()
+	return true
 
 
-func _build_pause_menu() -> void:
+func _build_pause_menu() -> bool:
 	pause_menu = PauseMenu.new()
 	pause_menu.main = self
 	add_child(pause_menu)
 	BootClock.step("pause menu")
+	return true
 
 
-func _build_coop() -> void:
+func _build_coop() -> bool:
 	coop = Coop.new()
 	coop.name = "Coop"
 	add_child(coop)
@@ -424,10 +444,11 @@ func _build_coop() -> void:
 	world.sleep.coop = coop
 	coop.away_from_save(_save.get("away_players", {}))  # an old save has none
 	BootClock.step("coop")
+	return true
 
 
 ## What the screen shows of a slept night: the dimming, and the summary at dawn.
-func _build_sleep() -> void:
+func _build_sleep() -> bool:
 	var sleep_fade := SleepFade.new()
 	sleep_fade.name = "SleepFade"
 	sleep_fade.sleep = world.sleep
@@ -438,32 +459,36 @@ func _build_sleep() -> void:
 	dawn_card.toggled.connect(hud.event_dialog.set_covered)
 	world.sleep.dawn.connect(dawn_card.open)
 	BootClock.step("sleep fade and dawn card")
+	return true
 
 
-func _build_creative() -> void:
+func _build_creative() -> bool:
 	creative_panel = CreativePanel.new()
 	creative_panel.name = "CreativePanel"
 	creative_panel.main = self
 	add_child(creative_panel)
 	BootClock.step("creative panel")
+	return true
 
 
-func _build_photo() -> void:
+func _build_photo() -> bool:
 	photo_mode = PhotoMode.new()
 	photo_mode.name = "PhotoMode"
 	photo_mode.main = self
 	add_child(photo_mode)
 	BootClock.step("photo mode")
 	await _breathe()
+	return true
 
 
 ## The intro of a new game, and the last work behind the loading screen.
-func _build_intro() -> void:
+func _build_intro() -> bool:
 	if _intro_wanted and _save.is_empty() and GameSettings.play_intro:
 		_intro = IntroPlayback.new(self)
 		add_child(_intro)  # builds the cinematic, which then waits on its black first frame
 	if _loading != null:
 		await _settle_views(_intro.opening_closer() if _intro != null else 1.0)
+	return true
 
 
 ## Runs `work` as `FrameBudget.off_main` does, then shows `loaded` on the loading screen.
@@ -492,7 +517,7 @@ func _next_frame() -> void:
 ## Does behind the loading screen what the first frame of the run would otherwise do in view of the player: moves
 ## every rock, tree and machine to the detail tier the first picture asks for, which loads the far models, and lays
 ## the glimmer on the veins. `closer` is how many times nearer than the game camera that picture is taken. Each
-## step gets a frame of its _own.
+## step gets a frame of its own.
 func _settle_views(closer: float) -> void:
 	await _breathe()
 	views.set_view(Space.px_per_metre(camera) * closer, LodRule.view_forward(camera))
@@ -612,6 +637,9 @@ func save_to(slot: int) -> bool:
 		return false
 	if tutorial != null:
 		hud.show_message(Tutorial.NOT_SAVED)
+		return false
+	if not _built:  # what is there of the run must not replace the save it came from
+		hud.show_message("Could not save")
 		return false
 	var ok := SaveSystem.write(slot, coop.park_remotes(save_data()) if coop != null else save_data()) == OK
 	hud.show_message("Saved" if ok else "Could not save")
