@@ -102,7 +102,7 @@ static func bearing_text(p_world: World, cell: Vector2i) -> String:
 
 func _draw() -> void:
 	var box := Rect2(Vector2.ZERO, size)
-	MenuTheme.draw_gradient_box(self, box, RADIUS, Color(TopBar.COL_BG, BG_ALPHA), Color(MenuTheme.DEEP, BG_BOTTOM_ALPHA))
+	MenuTheme.draw_gradient_box(self, box, RADIUS, Color(MenuTheme.HUD_GLASS, BG_ALPHA), Color(MenuTheme.DEEP, BG_BOTTOM_ALPHA))
 	MenuTheme.draw_rounded_outline(self, box, RADIUS, Color(MenuTheme.SUN, OUTLINE_ALPHA), OUTLINE_WIDTH)
 	var font := MenuTheme.font(FONT_SPACING, FONT_BOLD)
 	for i in _lines.size():

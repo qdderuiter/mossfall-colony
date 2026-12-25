@@ -131,7 +131,7 @@ func _test_goals() -> void:
 	world.deposit_mined.emit(Vector2i.ZERO, "regolith")
 	var rock_goal := Goals.row("mine_regolith")
 	check(not done_early and finished == ["mine_regolith"] and rock_goal.title == "Mine 15 rock" and rock_goal.count == Buildings.DEFS.smelter.cost.regolith, "goal 1 is 'Mine 15 rock', the smelter's rock cost, and ticks on the 15th rock")
-	check(hud.goal_overlay.toast_text() == "Goal done: Mine 15 rock", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
+	check(hud.goal_overlay.toast_text() == "Mine 15 rock", "the toast appears on completion (%s)" % hud.goal_overlay.toast_text())
 	var mined := Inventory.new()  # only what the two mining goals ask for
 	mined.add("regolith", rock_goal.count)
 	mined.add("iron_ore", Goals.row("mine_iron").count)
@@ -142,7 +142,7 @@ func _test_goals() -> void:
 	var smelter_cell := _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-4, 3))
 	var smelter := world.place_building("smelter", smelter_cell) as Machine
 	check(tracker.is_done("build_smelter") and pod.storage.count("regolith") == before + 4, "building a smelter ticks goal 3 and pays 4 regolith into the crash pod")
-	check(hud.goal_overlay.toasts.size() == 2 and "+4 rock" in hud.goal_overlay.toasts[1].text, "the toast names the reward")
+	check(hud.goal_overlay.toasts.size() == 2 and "+4 rock" in hud.goal_overlay.toasts[1].reward, "the toast names the reward")
 	var made: Array = []
 	world.item_made.connect(func(item: String, n: int) -> void: made.append([item, n]))
 	smelter.recipe = "iron_plate"

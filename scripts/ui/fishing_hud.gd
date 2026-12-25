@@ -9,7 +9,7 @@ const HEAD_M := 2.4  # height above the ground (m) the bar floats at, clear of t
 const BAR_SIZE := Vector2(84.0, 12.0)
 const BAR_PAD := 2.0
 const FONT := 16
-const CARD_TOP := 124.0  # px from the top of the screen, under the top bar and the goal line
+const CARD_TOP := 124.0  # px from the top of the screen
 
 var players: Array[Player] = []
 var card := CatchCard.new()

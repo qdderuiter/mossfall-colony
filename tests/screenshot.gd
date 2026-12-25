@@ -57,7 +57,8 @@ extends Node
 ## drill_mk=<2|3> (with demo=1) upgrades the demo drill to that tier.
 ## restock=<smelter|hub|upgrade> builds a stocked silo, a Mk2 drone hub and empty smelters on open ground, with the player facing
 ## that building; frames=230 catches the first loads in the air. restock=upgrade keeps the plain hub and aims the Mk2 card at it. On a revision without the Mk2 it places the plain hub.
-## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
+## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
+## chapter=<n> adds the title of that finished chapter. line=<open|folded> sets the goal line; ui_scale=<factor> scales the UI.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
 ## build_menu=1 opens the build bar (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
 ## build_paint=1 (with build_menu=1) opens the Paint group of the build bar; build_place=<id> picks that building in it and holds the ghost.
@@ -428,9 +429,17 @@ func _ready() -> void:
 			main.hud.event_dialog.enqueue({"key": "%s:1:warn" % ev_id, "id": ev_id, "phase": "warn",
 				"title": "%s approaching" % str(row.name), "body": body, "icon": icon, "color": col}, true)
 		await get_tree().process_frame
+	if args.has("ui_scale"):  # ui_scale=1.25 gives the 1280x720 layout
+		get_window().content_scale_factor = float(args.ui_scale)
+	if args.has("line"):  # line=open or line=folded sets the goal line and drops the notices over it
+		main.hud.goal_overlay.toasts.clear()
+		main.hud.goal_overlay.open_choice = args.line == "open"
+		await get_tree().process_frame
 	if args.has("toast"):  # shown last, because toasts run on real time and slow frames would expire it
 		var g: Dictionary = Goals.GOALS[int(args.toast) - 1]
-		main.hud.goal_overlay.show_toast("Goal done: " + g.title + ("   +" + Goals.reward_text(g.reward) if g.has("reward") else ""))
+		main.hud.goal_overlay._on_goal_done(g, g.get("reward", {}))
+		if args.has("chapter"):
+			main.hud.goal_overlay.toasts[0].chapter = int(args.chapter)
 		main.hud.goal_overlay.toasts[0].age = GoalOverlay.TOAST_SECONDS * 0.5  # fully faded in, whatever the frame time
 		await get_tree().process_frame
 	if args.has("msg"):  # msg=<text> shows that bottom toast (burner=1 faces an empty burner for the status toast)
@@ -497,7 +506,7 @@ func _ready() -> void:
 			for i in ZOOM_SETTLE_FRAMES:
 				await get_tree().process_frame
 			if args.get("alerts_demo", "0") == "1":
-				_pin_demo_power(main.world, main.hud.top_bar)
+				_pin_demo_power(main.world, main.hud.status_block)
 			await _capture_variants(main, _variant_path(out_path, "z" + z), frame_ms)
 	get_tree().quit()
 
@@ -553,15 +562,16 @@ func _demo_alerts_and_power(main: Node) -> void:
 	strip.board.update(world, GameClock.elapsed + 2.0)  # clear machine_idle cooldown
 	strip.shown = strip.board.shown()
 	var rows := (strip.shown.rows as Array).size() + (1 if strip.shown.more > 0 else 0)
-	strip.size = Vector2(AlertStrip.ICON, rows * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP if rows > 0 else 0.0)
+	strip.size = Vector2(rows * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP if rows > 0 else 0.0, AlertStrip.ICON)
+	strip.position = Vector2(AlertStrip.POS.x, strip._top_edge())
 	strip.queue_redraw()
 	main.hud.set_process(false)
-	_pin_demo_power(world, main.hud.top_bar)
+	_pin_demo_power(world, main.hud.status_block)
 	await get_tree().process_frame
 	await get_tree().process_frame
 
 
-func _pin_demo_power(world: World, top_bar: TopBar) -> void:
+func _pin_demo_power(world: World, block: StatusBlock) -> void:
 	world.power.supply = 4.0
 	world.power.demand = 20.0
 	world.power.ratio = 0.2
@@ -575,11 +585,11 @@ func _pin_demo_power(world: World, top_bar: TopBar) -> void:
 	demo.unlinked = 2
 	if not is_instance_valid(_demo_battery):
 		_demo_battery = load("res://scripts/buildings/battery.gd").new()
-	_demo_battery.charge = 60.0  # 10%, below TopBar.LOW_BATTERY (0.2)
+	_demo_battery.charge = 60.0  # 10%, below StatusBlock.LOW_BATTERY (0.2)
 	demo._batteries.append(_demo_battery)
-	top_bar.grid = demo
-	top_bar.set_process(false)
-	top_bar._process(0.0)
+	block.grid = demo
+	block.set_process(false)
+	block._process(0.0)
 
 
 ## Picks every wild plant within a screen of player 1, to show the bare versions.

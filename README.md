@@ -76,9 +76,10 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) |
 | Footprints, walk dust and bending grass on / off | Settings -> Gameplay (`FOOTPRINTS`) |
 | Slight camera nudge on every mining hit on / off | Settings -> Gameplay (`MINING CAMERA NUDGE`) |
+| Open or fold the goal line in the top left (or click it) | J |
 | Open or close the colony log (goals, hints, rewards and the 33-medal shelf; the next goal shows top left) | L, or gamepad d-pad left |
 | Mailbox beside the crash pod (a postcard from orbit arrives every few days; its red flag is up while mail is unread): face it and use to read; arrows step between postcards, use claims the enclosed parcel, build or demolish closes. The colony log has a Letters tab to reread them | Space or E, arrows, Space or E, B or X |
-| Alerts column under the top left hint (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse |
+| Alerts row under the goal line (full drills, idle machines, empty pantry ...): hover for the text, click to centre the camera, right click to mute a type (restore in Settings) | Mouse |
 | Bulletin board by the crash pod: read the daily tasks, pick one and claim its reward (or click Claim). Build or remove, L or Esc closes. | Space or E, W/S, Space |
 | Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G |
 | Upgrade a drill you face (Drill to Mk2 to Mk3) | Q |

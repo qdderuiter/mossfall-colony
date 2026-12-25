@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## HUD names, help, top bar, status lamps, name tags and beacons.
+## HUD names, help, goal line, status block, status lamps, name tags and beacons.
 
 
 func run() -> bool:
@@ -27,7 +27,7 @@ func run() -> bool:
 	await get_tree().process_frame
 	InputMap.erase_action(STUB_ACTION)
 	await _test_log_column()
-	await _test_top_clusters()
+	await _test_goal_line()
 	await _test_always_names()
 	_test_fps_counter()
 	await _test_beacons()
@@ -115,7 +115,7 @@ func _test_panel_rows(main: Node) -> void:
 	check(stub != null and stub.get_index() == hud.minimap.get_index() + 1 and hud.world_map.get_index() == stub.get_index() + 1,
 		"a stub panel with a start row is a child of the HUD after the boot, between the minimap and the world map")
 
-	var reads := [[hud.hotbar, QuickHotbar], [hud.top_bar, TopBar], [hud.alert_strip, AlertStrip], [hud.settler_card, SettlerCard],
+	var reads := [[hud.hotbar, QuickHotbar], [hud.status_block, StatusBlock], [hud.alert_strip, AlertStrip], [hud.settler_card, SettlerCard],
 		[hud.name_dialog, NameDialog], [hud.deposit_list, DepositList], [hud.pinned_panel, PinnedRecipesPanel],
 		[hud.work_panel, WorkPanel], [hud.fishing_hud, FishingHud], [hud.minimap, Minimap], [hud.world_map, WorldMap],
 		[hud.event_dialog, EventDialog], [hud.recipe_book, RecipeBook]]
@@ -135,7 +135,7 @@ const FOUND_PANEL := preload("res://tests/fixtures/hud_panels/found_panel.gd")
 const TIED_PANEL := preload("res://tests/fixtures/hud_panels/sub/tied_panel.gd")
 ## The named children of a one-player HUD at 12456bcb, the last commit whose hud.gd listed its panels.
 const CHILDREN: Array[String] = [
-	"ModelIcons", "PauseBackdrop", "Hotbar", "TopBar", "PauseBanner", "EventDialog", "RecipeBook", "LastEventChip",
+	"ModelIcons", "PauseBackdrop", "Hotbar", "StatusBlock", "PauseBanner", "EventDialog", "RecipeBook", "LastEventChip",
 	"WeatherForecastChip", "SpeedChip", "AlertStrip", "SettlerCard", "NameDialog", "DepositList", "PinnedPanel",
 	"WorkPanel", "FishingHud", "Minimap", "WorldMap", "InventoryBar1", "RemoveDialog1", "BuildMenu1", "Sfx",
 	"GoalOverlay", "ColonyLog", "MailboxDialog", "TradeDialog", "StatsPanel"
@@ -365,8 +365,9 @@ func _test_log_column() -> void:
 	for size: Vector2 in [Vector2(1280, 720), Vector2(1600, 900)]:
 		var at := Rect2(rect.position + Vector2(size.x - view.x, 0.0), rect.size)
 		var others := {
-			"top bar clusters": Rect2((size.x - hud.top_bar.size.x) * 0.5, TopBar.TOP, hud.top_bar.size.x, TopBar.HEIGHT),
-			"alert strip": Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON, size.y - AlertStrip.POS.y)),
+			"goal line and alerts": Rect2(GoalOverlay.POS, Vector2(GoalOverlay.WIDTH, size.y - GoalOverlay.POS.y)),
+			"status block": Rect2(size - Vector2(Minimap.MARGIN_PX + StatusBlock.WIDTH, Minimap.MARGIN_PX + Minimap.FRAME_PX + StatusBlock.MAX_H),
+				Vector2(StatusBlock.WIDTH, StatusBlock.MAX_H)),
 			"minimap": hud.minimap_rect(size),
 			"deposit list and pins": Rect2(0.0, minf(DepositList.TOP, PinnedRecipesPanel.TOP), size.x, size.y),
 			"log badge": hud.log_badge_rect(size.x),
@@ -384,123 +385,159 @@ func _test_log_column() -> void:
 	await get_tree().process_frame
 
 
-## #607: the world and base clusters of the top bar. One check per acceptance bullet of the ticket.
+## #988: the goal is one line in the top left and the status stands on the minimap. One check per acceptance bullet.
 const LONG_DAY := 999
 const LAST_MINUTE := 23 * 60 + 59
-const ALERT_TIP_W := 260.0  # room for an alert's hover text beside its icon
 
 
-func _test_top_clusters() -> void:
-	print("Top bar clusters")
+func _test_goal_line() -> void:
+	print("Goal line and status block")
+	var window := get_window()
+	var saved_size := window.size
+	var saved_factor := window.content_scale_factor
+	var saved_pins := GameSettings.pinned_recipes.duplicate()
+	window.size = Vector2i(1600, 900)
 	var main := await _fresh_run()
 	var hud = main.hud
-	var badge_w: float = hud.top_bar.right_clear
-	var saved_seasons := GameSettings.seasons
-	GameSettings.seasons = true  # the season chip is the widest part of the world cluster
-	var grid := PowerGrid.new()
-	var quiet := TopBar.make_model(1, 7 * 60, grid)
-	grid.supply = 4.0
-	grid.demand = 20.0
-	grid.ratio = 0.2
-	grid.unlinked = 12
-	var long := TopBar.make_model(LONG_DAY, LAST_MINUTE, grid)
-	long.merge({"season_text": TopBar.SEASON_WIDEST, "made": 9999, "used": 9999, "stored": 99999, "capacity": 99999,
-		"has_battery": true, "battery_low": true, "solar": 0.3}, true)
-
-	var bar := _top_bar_in(Vector2(1600, 900), badge_w)
-	_show_model(bar, quiet)
-	var world_box := bar.world_rect()
-	var base_box := bar.base_rect()
-	check(world_box.position.y == TopBar.TOP and base_box.position.y == TopBar.TOP and world_box.size.y == TopBar.HEIGHT and base_box.size.y == TopBar.HEIGHT
-		and is_equal_approx(base_box.position.x - world_box.end.x, TopBar.CLUSTER_GAP) and is_equal_approx(world_box.position.x + base_box.end.x, 1600.0),
-		"the two clusters share one top edge and height, CLUSTER_GAP apart, centred as a pair (%s, %s)" % [world_box, base_box])
-
-	var moved: Array[String] = []
-	var parts := bar._lay.duplicate()
-	var models: Array[Dictionary] = [long]
-	for day in range(1, Seasons.DAYS_PER_SEASON * 4 + 1):
-		models.append(TopBar.make_model(day, LAST_MINUTE, grid))
-	for m in models:
-		_show_model(bar, m)
-		if bar.world_rect() != world_box or bar.base_rect() != base_box:
-			moved.append("%s: %s %s" % [m.season_text, bar.world_rect(), bar.base_rect()])
-		for part: String in ["time_x", "season_x", "forecast_x", "speed_x", "slash_x", "used_x", "bar_x", "batt_x"]:
-			if bar._lay[part] != parts[part]:
-				moved.append("%s: %s" % [m.season_text, part])
-	check(moved.is_empty(), "no cluster and no value moves between the shortest and longest texts, any season, low power and unlinked (%s)" % [moved])
+	var overlay: GoalOverlay = hud.goal_overlay
+	GameSettings.set_pinned_recipes(["iron_plate", "glass", "circuit"], false)
+	hud.pinned_panel.refresh()
 
 	var hits: Array[String] = []
 	for view: Vector2 in [Vector2(1600, 900), Vector2(1280, 720)]:
-		hits.append_array(_top_bar_hits(hud, long, view, ALERT_TIP_W))
-	check(hits.is_empty(), "with alerts, long texts and the status chip, nothing in the top bar meets the Log column, alerts, minimap or goal line at 1600x900 and 1280x720 (%s)" % [hits])
+		window.content_scale_factor = 1600.0 / view.x
+		for i in 3:
+			await get_tree().process_frame
+		hud.set_process(false)  # keeps the model set below on the status block
+		for open: bool in [false, true]:
+			hits.append_array(_corner_hits(main, view, open))
+		hud.set_process(true)
+		hud.status_block.set_process(true)
+		hud.alert_strip.set_process(true)
+	check(hits.is_empty(), "at 1600x900 and 1280x720 the top centre is free, the status block is as wide as the minimap and stands on it, and no HUD corner meets another (%s)" % [hits])
+	window.content_scale_factor = saved_factor
+	window.size = saved_size
+	GameSettings.set_pinned_recipes(saved_pins, false)
 
-	check(quiet.power_shape == "bolt" and long.power_shape == "bolt_slash" and quiet.battery_shape == "bar"
-		and TopBar.make_model(1, 0, _low_battery_grid()).battery_shape == "warning_bar" and long.unlinked_icon and bar._lay.unlinked_text == "12 unlinked",
-		"low power shows as a slashed bolt, a warning triangle and a labelled broken link, not by colour alone")
+	overlay.toasts.clear()
+	overlay.open_choice = null
+	var tracker: GoalTracker = main.goals
+	var starts_open := overlay.is_open()
+	overlay.relayout()
+	var open_h := overlay.bottom()
+	_press_key(KEY_J)
+	overlay.relayout()
+	var folded_h := overlay.bottom()
+	var by_key := not overlay.is_open() and folded_h < open_h
+	_press_key(KEY_J)
+	by_key = by_key and overlay.is_open()
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = GoalOverlay.POS + GoalOverlay.PAD
+		get_viewport().push_input(click, true)
+	var by_click := not overlay.is_open()
+	overlay.open_choice = null
+	var last: Dictionary = {}
+	for g: Dictionary in Goals.in_chapter(1):
+		if not Goals.is_optional(g):
+			last = g
+			tracker.done[g.id] = 1.0
+	var folded_later := tracker.current_chapter() == 2 and not overlay.is_open()
+	check(starts_open and folded_later and by_key and by_click and InputSetup.SHARED_KEYS.has("toggle_goal") and ControlsTab.ACTION_LABELS.has("toggle_goal"),
+		"the line starts open in chapter 1 and folded from chapter 2, and a click or J (rebindable) opens and folds it (%s)" % [[starts_open, folded_later, by_key, by_click]])
 
-	var coop_hits: Array[String] = []
-	for view: Vector2 in [Vector2(800, 900), Vector2(640, 720)]:  # half of a 1600x900 and of a 1280x720 screen
-		coop_hits.append_array(_top_bar_hits(hud, long, view, 0.0))
-	check(coop_hits.is_empty(), "in each half-width co-op viewport the clusters stay whole and clear of the Log column and alerts (%s)" % [coop_hits])
-	GameSettings.seasons = saved_seasons
-	for viewport in find_children("TopBarView*", "SubViewport", false, false):
-		viewport.queue_free()
+	overlay.set_process(false)  # the test steps the notice's clock
+	overlay.toasts.clear()
+	overlay._on_goal_done(last, {"iron_plate": 4})
+	var toast: Dictionary = overlay.toasts[0]
+	var shows: bool = toast.text == InputSetup.with_keys(last.title) and toast.reward.begins_with("+") and toast.chapter == 1
+	overlay._process(GoalOverlay.TOAST_SECONDS - 0.1)
+	var still := overlay.toasts.size() == 1
+	var named := overlay.clear_y(700.0, 900.0) > 0.0 and overlay._band_chapter() == 1  # the chapter title covers the centre
+	overlay._process(0.2)
+	overlay.relayout()
+	var gone := overlay.toasts.is_empty() and overlay.clear_y(700.0, 900.0) == 0.0 and overlay.bottom() > GoalOverlay.POS.y
+	overlay._on_medal_earned({"name": "First light"})
+	var medal: bool = overlay.toasts[0].chapter == 0
+	overlay.toasts.clear()
+	overlay.set_process(true)
+	check(GoalOverlay.TOAST_SECONDS == 3.5 and shows and still and named and gone and medal,
+		"a finished goal shows its title and reward on the line for 3.5 s, then the next goal; closing a chapter also names it, a medal does not (%s)" % [[shows, still, named, gone, medal]])
+
+	var still_covered: Array[String] = []
+	overlay.show_toast("Waiting")
+	for panel: Control in [hud.recipe_book, hud.world_map, hud.stats_panel, hud._help]:
+		panel.visible = true
+		var age: float = overlay.toasts[0].age
+		for i in 2:
+			await get_tree().process_frame
+		if overlay.self_modulate.a != 0.0 or overlay.toasts[0].age != age:
+			still_covered.append(str(panel.name))
+		panel.visible = false
+	await get_tree().process_frame
+	check(still_covered.is_empty() and overlay.self_modulate.a == 1.0,
+		"the line hides and its notice waits under the recipe book, world map, stats panel and help screen (%s)" % [still_covered])
+	overlay.toasts.clear()
 	main.queue_free()
 	await get_tree().process_frame
 
 
-## A top bar of its own in a viewport of size `view`, with `right_clear` px taken by the Log badge.
-func _top_bar_in(view: Vector2, right_clear: float) -> TopBar:
-	var viewport := SubViewport.new()
-	viewport.name = "TopBarView%d" % get_child_count()
-	viewport.size = Vector2i(view)
-	add_child(viewport)
-	var bar := TopBar.new()
-	bar.right_clear = right_clear
-	viewport.add_child(bar)
-	bar.set_process(false)  # keeps the model set by _show_model
-	return bar
-
-
-func _show_model(bar: TopBar, model: Dictionary) -> void:
-	bar._model = model
-	bar._measure()
-	bar._place(bar.get_viewport_rect().size.x)
-
-
-func _low_battery_grid() -> PowerGrid:
+## What breaks the #988 layout on a `view` with the goal line `open` or folded: every HUD corner at its largest.
+func _corner_hits(main: Node, view: Vector2, open: bool) -> Array[String]:
+	var hud = main.hud
+	var overlay: GoalOverlay = hud.goal_overlay
+	var block: StatusBlock = hud.status_block
+	var strip: AlertStrip = hud.alert_strip
+	overlay.toasts.clear()
+	overlay.open_choice = open
+	overlay.relayout()
+	strip.set_process(false)
+	strip.size = Vector2((Alerts.MAX_SHOWN + 1) * (AlertStrip.ICON + AlertStrip.GAP) - AlertStrip.GAP, AlertStrip.ICON)
+	strip._process(0.0)
 	var grid := PowerGrid.new()
-	grid.capacity = 600.0  # nothing stored
-	return grid
-
-
-## Everything in the top bar that meets another HUD control, or each other, or leaves the screen, in a `view` with its own HUD.
-func _top_bar_hits(hud: Node, model: Dictionary, view: Vector2, tip_w: float) -> Array[String]:
-	var bar := _top_bar_in(view, hud.top_bar.right_clear)
-	_show_model(bar, model)
-	var goal := GoalOverlay.new()
-	goal.top_bar = bar
-	bar.get_parent().add_child(goal)
+	grid.supply = 4.0
+	grid.demand = 20.0
+	grid.ratio = 0.2
+	grid.unlinked = 12
+	var model := StatusBlock.make_model(LONG_DAY, LAST_MINUTE, grid)
+	model.solar = 0.3  # with the unlinked buildings, the tallest block
+	block.set_process(false)
+	block._model = model
+	block._measure()
+	block._place()
+	hud._fit_bars(view)
 	var badge: Rect2 = hud.log_badge_rect(view.x)
-	var alert_rows := Alerts.MAX_SHOWN + 1  # the last one is the "+N" chip
+	var bar: InventoryBar = hud.bars[0]
 	var rects := {
-		"world": bar.world_rect(),
-		"base": bar.base_rect(),
-		"status": bar.status_rect(),
-		"goal line": goal.pill_rect(GoalOverlay.LINE_MAX_W, GoalOverlay.LINE_H),
-		"log badge": badge,
-		"event chip": Rect2(badge.position + Vector2(0.0, badge.size.y + hud.HUD_GAP), badge.size),
-		"alerts": Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON + tip_w, alert_rows * (AlertStrip.ICON + AlertStrip.GAP))),
-		"minimap": hud.minimap_rect(view),
+		"goal line": Rect2(GoalOverlay.POS, Vector2(GoalOverlay.WIDTH, overlay.bottom() - GoalOverlay.POS.y)),
+		"alerts": Rect2(strip.position, strip.size),
+		"help badge and event chip": Rect2(badge.position, Vector2(badge.size.x, badge.size.y * 2.0 + hud.HUD_GAP)),
+		"pinned recipes": hud.pinned_panel.panel_rect(),
+		"status block": Rect2(block.position, block.size),
+		"minimap": Rect2(hud.minimap.position, hud.minimap.size),
+		"inventory": Rect2(bar.position + bar.inventory_frame().position, bar.inventory_frame().size),
+		"gear": Rect2(bar.position + bar.gear_frame().position, bar.gear_frame().size),
 	}
 	var out: Array[String] = []
-	var screen := Rect2(Vector2.ZERO, view)
-	for top: String in ["world", "base", "status"]:
-		if not rects[top].has_area() or not screen.encloses(rects[top]):
-			out.append("%s %s missing or off a %s screen" % [top, rects[top], view])
-		for other: String in rects:
-			if other != top and rects[top].intersects(rects[other]):
-				out.append("%s meets %s at %s" % [top, other, view])
+	var at := "at %s, %s" % [view, "open" if open else "folded"]
+	if not overlay.get_viewport_rect().size.is_equal_approx(view):
+		out.append("the view is %s %s" % [overlay.get_viewport_rect().size, at])
+	var top_centre := Rect2(view.x * 0.3, 0.0, view.x * 0.4, view.y * 0.2)
+	if not is_equal_approx(block.size.x, Minimap.FRAME_PX) or not is_equal_approx(block.position.x, hud.minimap.position.x) \
+			or not is_equal_approx(block.position.y + block.size.y, hud.minimap.position.y):
+		out.append("status block %s is not on the minimap %s %s" % [rects["status block"], rects["minimap"], at])
+	var names := rects.keys()
+	for i in names.size():
+		var r: Rect2 = rects[names[i]]
+		if not r.has_area() or not Rect2(Vector2.ZERO, view).encloses(r):
+			out.append("%s %s missing or off screen %s" % [names[i], r, at])
+		if r.intersects(top_centre):
+			out.append("%s in the top centre %s" % [names[i], at])
+		for j in range(i + 1, names.size()):
+			if r.intersects(rects[names[j]]):
+				out.append("%s meets %s %s" % [names[i], names[j], at])
 	return out
 
 
@@ -649,14 +686,14 @@ func _test_status_lamps(main: Node) -> void:
 	lamps.refresh()
 
 
-## The top-centre pill (#160): speed highlight, short power, clicks, and the status toasts.
-func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
+## The status block (#160, #988): speed highlight, short power, clicks, and the status toasts.
+func _test_status_block(main: Node) -> void:  # leaves `main` for the caller to free
 	var toast := Rect2(830.5, 96.3125, 350.0, 42.0)
 	var points := MenuTheme.rounded_points(toast, toast.size.y * 0.5, 4)
 	check(not Geometry2D.triangulate_polygon(points).is_empty(), "the rounded toast produces a valid fill polygon")
 	var hud = main.hud
-	var bar: TopBar = hud.top_bar
-	check(bar != null and bar.get_parent() == hud, "the HUD has a top bar pill")
+	var bar: StatusBlock = hud.status_block
+	check(bar != null and bar.get_parent() == hud, "the HUD has a status block")
 	var grid := PowerGrid.new()
 	grid.supply = 26.0
 	grid.demand = 8.0
@@ -664,35 +701,33 @@ func _test_top_bar(main: Node) -> void:  # leaves `main` for the caller to free
 	var pill_battery: Building = load("res://scripts/buildings/battery.gd").new()  # `stored` is the batteries' charge
 	grid._batteries.append(pill_battery)
 	grid.stored = 300.0
-	var m := TopBar.make_model(1, 515, grid)
-	check(not m.has("speed_index") and not m.short and m.made == 26 and m.used == 8, "the pill model omits speed and carries the power made / used")
+	var m := StatusBlock.make_model(1, 515, grid)
+	check(not m.has("speed_index") and not m.short and m.made == 26 and m.used == 8, "the status model omits speed and carries the power made / used")
 	check(m.power_shape == "bolt" and not m.battery_low and m.battery_shape == "bar" and not m.unlinked_icon, "healthy power uses the plain bolt and battery bar shapes (#383)")
-	check(m.day_text == "Day 1" and m.time_text == "08:35", "the pill model shows day and time (%s %s)" % [m.day_text, m.time_text])
+	check(m.day_text == "Day 1" and m.time_text == "08:35", "the status model shows day and time (%s %s)" % [m.day_text, m.time_text])
 	check(m.has_battery and is_equal_approx(m.battery_k, 0.5), "the battery bar shows the stored share")
 	grid.supply = 4.0
 	grid.ratio = 0.5
 	grid.unlinked = 2
-	var short_m := TopBar.make_model(1, 0, grid)
+	var short_m := StatusBlock.make_model(1, 0, grid)
 	check(short_m.short and short_m.power_shape == "bolt_slash" and short_m.battery_low and short_m.battery_shape == "warning_bar" and short_m.unlinked_icon,
 		"short power, low battery and unlinked counts carry shapes/icons as well as colour (#383)")
 	check(AlertStrip.severity_shape("warn") == "triangle" and AlertStrip.severity_shape("info") == "circle"
 		and AlertStrip.severity_shape("warn") != AlertStrip.severity_shape("info"),
 		"alert severities use distinct shapes (warn=triangle, info=circle) (#383)")
-	check(not TopBar.make_model(1, 0, null).has_power, "no grid: the pill hides power")
+	check(not StatusBlock.make_model(1, 0, null).has_power, "no grid: the block hides power")
 	grid._batteries.clear()
 	pill_battery.free()
-	check(not bar.has_method("speed_label") and not bar.get_property_list().any(func(prop: Dictionary) -> bool: return prop.name == "_btns"), "the top bar has no speed buttons or speed label")
+	check(not bar.has_method("speed_label") and not bar.get_property_list().any(func(prop: Dictionary) -> bool: return prop.name == "_btns"), "the status block has no speed buttons or speed label")
 	bar._process(0.0)
-	var cluster_center := bar.position.x + bar.size.x * 0.5
-	check(bar.position.y == TopBar.TOP and absf(cluster_center - bar.get_viewport_rect().size.x * 0.5) < 1.0, "the pair of top bar clusters sits at the top centre")
-	var goal_pill: Rect2 = hud.goal_overlay.pill_rect(GoalOverlay.LINE_MAX_W, GoalOverlay.LINE_H)
-	check(absf(goal_pill.get_center().x - cluster_center) < 1.0 and is_equal_approx(goal_pill.position.y, bar.bottom() + GoalOverlay.LINE_GAP),
-		"the goal line floats centred, LINE_GAP under the top bar (%s)" % goal_pill)
+	check(is_equal_approx(bar.position.y + bar.size.y, hud.minimap.position.y) and is_equal_approx(bar.position.x, hud.minimap.position.x),
+		"the status block stands on the minimap")
 	hud._update_weather()
 	var forecast_box := Rect2(hud._forecast_chip.position, hud._forecast_chip.size)
 	var speed_box := Rect2(hud.speed_chip.position, hud.speed_chip.size)  # not get_rect(), which includes the pulse's scale
-	check(bar.world_rect().encloses(forecast_box) and bar.world_rect().encloses(speed_box) and not forecast_box.intersects(speed_box),
-		"the forecast and the speed chip sit side by side in the world cluster")
+	var block := Rect2(bar.position, bar.size)
+	check(block.encloses(forecast_box) and block.encloses(speed_box) and not forecast_box.intersects(speed_box),
+		"the forecast and the speed chip sit in the status block")
 	GameClock.set_speed_index(1)
 	# Toasts: messages fade away; a machine's status shows once when faced, not as a permanent line.
 	hud.show_message("Saved")
@@ -906,7 +941,7 @@ func _test_hud_names(main: Node) -> void:
 	check(tv.zone_overlay_target == 0.0, "Z turns the zone overlay off")
 	_test_help_screen(hud)
 	_test_walk_up_hints(main)
-	await _test_top_bar(main)
+	await _test_status_block(main)
 	print("Status lamps")
 	_test_status_lamps(main)
 
@@ -1098,8 +1133,8 @@ func _test_bars_clear_minimap(main: Node) -> void:
 	minimap.visible = true
 	minimap.position = home
 	hud._fit_bars(view)
-	check(is_equal_approx(right_moved, right_by_map - MAP_SHIFT) and right_hidden > right_by_map,
-		"the bars' room follows the minimap when it moves (%.0f to %.0f) or hides (%.0f)" % [right_by_map, right_moved, right_hidden])
+	check(is_equal_approx(right_moved, right_by_map - MAP_SHIFT) and is_equal_approx(right_hidden, right_by_map),
+		"the bars' room follows the minimap when it moves (%.0f to %.0f), and keeps clear of the status block when it hides (%.0f)" % [right_by_map, right_moved, right_hidden])
 
 	var last := p.inventory.slots.size() - 1
 	bar.fit(view.y, 0.0, bar.narrowest_width())  # room for no more than the second row
@@ -1160,7 +1195,7 @@ func _bar_overlaps(hud: CanvasLayer, view: Vector2) -> Array[String]:
 	return out
 
 
-## #381: HUD, TopBar, InventoryBar, BuildMenu, and Minimap stay inside 1920x1080 and 1280x720 across 80%-150%.
+## #381: HUD, StatusBlock, InventoryBar, BuildMenu, and Minimap stay inside 1920x1080 and 1280x720 across 80%-150%.
 func _test_ui_scale_bounds(main: Node) -> void:
 	print("UI scale bounds")
 	var window := main.get_viewport() as Window
@@ -1170,7 +1205,7 @@ func _test_ui_scale_bounds(main: Node) -> void:
 	var hud = main.hud
 	var bar: InventoryBar = hud.bars[0]
 	var menu: BuildMenu = hud.menus[0]
-	var top_bar: TopBar = hud.top_bar
+	var block: StatusBlock = hud.status_block
 	var prev_state := p.build_state
 	p.build_state = Player.BuildState.MENU
 	var clipped := []
@@ -1182,20 +1217,20 @@ func _test_ui_scale_bounds(main: Node) -> void:
 			# With stretch/mode="canvas_items" and aspect="expand" on 1600x900 base, both 16:9 sizes map to 1600x900 / s.
 			var target_view := Vector2(1600.0, 900.0) / s
 			var target_bounds := Rect2(Vector2.ZERO, target_view).grow(1.0)
-			top_bar._process(0.0)
+			block._process(0.0)
 			hud._fit_bars(target_view)
 			menu._process(0.0)
 			menu._place_dock(target_view)
 			var vp_bounds := Rect2(Vector2.ZERO, menu.get_viewport_rect().size).grow(1.0)
 			var bar_rect := Rect2(bar.position, bar.size)
 			var menu_rect := menu.dock_rect()
-			var top_rect := Rect2(top_bar.position, top_bar.size)
+			var top_rect := Rect2(block.position, block.size)
 			if not target_bounds.encloses(bar_rect):
 				clipped.append("%dx%d @ %d%% InventoryBar %s outside %s" % [int(res.x), int(res.y), pct, bar_rect, target_view])
 			if not target_bounds.encloses(menu_rect):
 				clipped.append("%dx%d @ %d%% BuildMenu %s exceeds %s" % [int(res.x), int(res.y), pct, menu_rect, target_view])
 			if not vp_bounds.encloses(top_rect) or top_rect.size.x > target_view.x:
-				clipped.append("%dx%d @ %d%% TopBar %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, top_rect, target_view, vp_bounds.size])
+				clipped.append("%dx%d @ %d%% StatusBlock %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, top_rect, target_view, vp_bounds.size])
 	p.build_state = prev_state
 	GameSettings.ui_scale = saved_scale
 	if window != null:
@@ -1203,10 +1238,10 @@ func _test_ui_scale_bounds(main: Node) -> void:
 	check(clipped.is_empty(), "HUD and BuildMenu fit inside 1920x1080 and 1280x720 at 80%-150% (%s)" % [clipped])
 
 
-## #525: with the clock stopped the pill is not redrawn and the goal chip only looks for changes on its timer.
+## #525: with the clock stopped the status block is not redrawn and the goal line only looks for changes on its timer.
 func _test_idle_redraws(main: Node) -> void:
 	print("Idle HUD redraws")
-	var bar: TopBar = main.hud.top_bar
+	var bar: StatusBlock = main.hud.status_block
 	var overlay: GoalOverlay = main.hud.goal_overlay
 	overlay.toasts.clear()
 	GameClock.set_speed_index(0)
@@ -1219,7 +1254,7 @@ func _test_idle_redraws(main: Node) -> void:
 	await get_tree().create_timer(IDLE_SECONDS).timeout
 	var allowed := int(IDLE_SECONDS / GoalOverlay.REFRESH_SECONDS) + 1
 	check(draws.bar == 0 and draws.goal >= 1 and draws.goal <= allowed,
-		"an idle HUD leaves the pill alone and checks the goal chip on its timer (%s in %.1f s)" % [draws, IDLE_SECONDS])
+		"an idle HUD leaves the status block alone and checks the goal line on its timer (%s in %.1f s)" % [draws, IDLE_SECONDS])
 	var idle_draws: int = draws.items
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.inventory.add("iron_ore", 1)
@@ -1231,7 +1266,7 @@ func _test_idle_redraws(main: Node) -> void:
 	for i in 3:
 		await get_tree().process_frame
 	check(draws.bar == 1 and bar._model.time_text == "%02d:%02d" % [GameClock.minutes_of_day() / 60, GameClock.minutes_of_day() % 60],
-		"the pill is redrawn once when the clock moves on (%d, %s)" % [draws.bar, bar._model.time_text])
+		"the status block is redrawn once when the clock moves on (%d, %s)" % [draws.bar, bar._model.time_text])
 	draws.goal = 0
 	overlay.show_toast("Test")
 	for i in 5:
@@ -1240,21 +1275,24 @@ func _test_idle_redraws(main: Node) -> void:
 	overlay.toasts.clear()
 
 
-## #382: HUD goal hint line scales font size and box height for small, normal and large.
+## #382: HUD goal hint scales font size and line height for small, normal and large.
 func _test_hint_text_size(main: Node) -> void:
 	print("Hint text size")
 	var overlay: GoalOverlay = main.hud.goal_overlay
 	var saved := GameSettings.hint_text_size
-	var sample_hint := "Mine rock or iron ore nearby with Space to complete the first goal."
 	var fonts: Array[int] = []
 	var heights: Array[float] = []
+	overlay.toasts.clear()
+	overlay.open_choice = true
 	for key: String in ["small", "normal", "large"]:
 		GameSettings.hint_text_size = key
 		fonts.append(overlay.hint_font_size())
-		heights.append(overlay.hint_box_height(sample_hint, 420.0))
+		overlay.relayout()
+		heights.append(overlay.bottom())
 	GameSettings.hint_text_size = saved
+	overlay.open_choice = null
 	check(fonts == [11, 13, 17] and heights[0] < heights[1] and heights[1] < heights[2],
-		"goal hint line scales across small, normal and large (fonts=%s heights=%s)" % [fonts, heights])
+		"the opened goal line scales across small, normal and large (fonts=%s heights=%s)" % [fonts, heights])
 
 
 const PARTNER_AWAY := Vector2(40.0, 0.0)  # cells the other colonist walks off, far outside any view
@@ -1299,8 +1337,8 @@ func _test_online_own_colonist() -> void:
 	await get_tree().process_frame
 	var hud = main.hud
 	check(hud.players == ([p2] as Array[Player]) and hud.hotbar.player == p2 and hud.minimap.player == p2
-		and hud.should_suppress_status_tag(crate) and hud.top_bar.focus == crate,
-		"a client in slot 2 has its own hotbar, minimap, tags and top bar")
+		and hud.should_suppress_status_tag(crate) and hud.status_block.focus == crate,
+		"a client in slot 2 has its own hotbar, minimap, tags and status block")
 
 	var partner_at := p2.global_position + PARTNER_AWAY * World.TILE
 	p1.global_position = partner_at

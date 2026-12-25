@@ -119,7 +119,7 @@ func _test_gear() -> void:
 			tracker.done[g.id] = 1.0
 	hud.goal_overlay.toasts.clear()
 	tracker.refresh()
-	check(tracker.is_done("gear_tool") and tracker.is_done("gear_backpack") and hud.goal_overlay.toast_text() == "Goal done: Upgrade your pick",
+	check(tracker.is_done("gear_tool") and tracker.is_done("gear_backpack") and hud.goal_overlay.toast_text() == "Upgrade your pick",
 		"the first upgrade of a slot ticks a log goal with a toast (%s)" % hud.goal_overlay.toast_text())
 	check(tracker.current_chapter() == 5 and tracker.chapter_day(4) > 0 and not tracker.is_done("gear_boots")
 		and tracker.left_over_goals().map(func(g: Dictionary) -> String: return g.id) == ["first_harvest", "gear_boots"],

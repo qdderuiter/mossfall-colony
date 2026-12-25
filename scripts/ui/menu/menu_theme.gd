@@ -12,6 +12,9 @@ const TEAL := Color(0.32, 0.86, 0.78)  # cool second accent
 const ENOUGH := Color(0.56, 0.9, 0.63)  # green: there is enough of a material
 const INDIGO := Color(0.06, 0.07, 0.16)  # panel top and dark fills
 const DEEP := Color(0.04, 0.12, 0.16, 0.9)  # panel bottom, deep teal-indigo
+const HUD_GLASS := Color(0.06, 0.07, 0.16, 0.9)  # dark blue of HUD pills, toasts and panels
+const HUD_CARD := Color(0.06, 0.07, 0.16, 0.82)  # a flat card over the world
+const HUD_SHADE := Color(0.04, 0.08, 0.13)  # the soft wash behind HUD text with no frame, see `draw_fade_box`
 ## Tints for the little planet badges, picked by button index.
 const BADGE_COLORS: Array[Color] = [
 	Color(0.32, 0.86, 0.78), Color(1.0, 0.72, 0.38), Color(1.0, 0.48, 0.42),
@@ -167,6 +170,15 @@ static func draw_gradient_box(ci: CanvasItem, r: Rect2, radius: float, top: Colo
 	var cols := PackedColorArray()
 	for p in pts:
 		cols.append(top.lerp(bottom, clampf((p.y - r.position.y) / maxf(r.size.y, 1.0), 0.0, 1.0)))
+	ci.draw_polygon(pts, cols)
+
+
+## Fills a rounded rectangle with a horizontal gradient: the frameless wash behind text over the world.
+static func draw_fade_box(ci: CanvasItem, r: Rect2, radius: float, left: Color, right: Color) -> void:
+	var pts := rounded_points(r, radius)
+	var cols := PackedColorArray()
+	for p in pts:
+		cols.append(left.lerp(right, clampf((p.x - r.position.x) / maxf(r.size.x, 1.0), 0.0, 1.0)))
 	ci.draw_polygon(pts, cols)
 
 

@@ -1,7 +1,7 @@
 class_name PinnedRecipesPanel
 extends PanelContainer
 ## Compact top-right HUD checklist showing up to 3 pinned recipes and their combined raw needs (#392).
-## Stays clear of TopBar, GoalOverlay (top centre), AlertStrip (top left), and Minimap (bottom right).
+## Stays clear of GoalOverlay and AlertStrip (top left), and StatusBlock and Minimap (bottom right).
 
 signal unpinned(recipe_id: String)
 
@@ -29,7 +29,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(PANEL_W, 0.0)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(TopBar.COL_BG, 0.84)
+	style.bg_color = Color(MenuTheme.HUD_GLASS, 0.84)
 	style.border_color = Color(0.55, 0.85, 0.95, 0.28)
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(UiSpace.RADIUS_HUD)

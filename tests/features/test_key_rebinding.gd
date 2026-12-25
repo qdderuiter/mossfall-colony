@@ -59,14 +59,14 @@ func _test_key_rebinding() -> void:
 	(tab.key_buttons["p1_slow"] as Button).pressed.emit()
 	_press(KEY_CTRL)  # a lone modifier
 	(tab.key_buttons["p1_use"] as Button).pressed.emit()
-	_press(KEY_J)
+	_press(KEY_I)
 	var written := ConfigFile.new()
 	var on_disk := written.load(GameSettings.path) == OK and written.has_section_key("controls", "p1_use")
 	GameSettings.key_bindings.clear()
 	InputSetup.apply_key_bindings()
 	var cleared := _has_key("p1_use", KEY_SPACE)
 	GameSettings.load_and_apply()
-	check(on_disk and cleared and _has_key("p1_use", KEY_J) and _has_key("p1_slow", KEY_CTRL),
+	check(on_disk and cleared and _has_key("p1_use", KEY_I) and _has_key("p1_slow", KEY_CTRL),
 		"rebound keys are saved in settings.cfg and load back")
 
 	# A settings file written when a second player shared this screen still holds their keys.
@@ -75,7 +75,7 @@ func _test_key_rebinding() -> void:
 	written.save(GameSettings.path)
 	GameSettings.load_and_apply()
 	var listed := ControlsTab.controls_rows().map(func(row: Array) -> String: return str(row))
-	check(_has_key("p1_use", KEY_J) and InputMap.action_get_events("p2_use").is_empty() and not InputMap.has_action("p2_leave")
+	check(_has_key("p1_use", KEY_I) and InputMap.action_get_events("p2_use").is_empty() and not InputMap.has_action("p2_leave")
 			and not GameSettings.key_bindings.has("p2_use") and not listed.any(func(row: String) -> bool: return "P2" in row or "p2_" in row),
 		"a settings file with p2_ keys loads, and the Controls tab lists no P2 row")
 

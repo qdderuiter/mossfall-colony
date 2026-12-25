@@ -1,6 +1,6 @@
 class_name AlertStrip
 extends Control
-## The calm alerts column under the HUD's top bar (left edge): one small round icon per alert type
+## The calm alerts row under the HUD's goal line (top left): one small round icon per alert type
 ## ("3 drills full" is one icon with a 3), at most Alerts.MAX_SHOWN, the rest in a "+N" chip. Hover shows
 ## the text, click centres the camera on the nearest place (click again for the next one), right click
 ## mutes that type (restore it in Settings). Nothing flashes; a soft chime is optional (GameSettings).
@@ -10,7 +10,7 @@ signal message(text: String)
 
 ## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
 const HUD_PANEL := {"name": "AlertStrip", "when": "start", "order": 700, "sends": {"message": "show_message"}, "first_player": "bind"}
-const POS := Vector2(16.0, 54.0)  # below the top bar, so its hover text never meets a cluster; left of the goal line
+const POS := Vector2(16.0, 14.0)  # where the row sits without a goal line, else it moves under it
 const ICON := 34.0  # icon diameter
 const GAP := 6.0
 const GLYPH_FONT := 17
@@ -26,6 +26,7 @@ const CHIME_VOLUME_DB := -18.0
 
 var world: World
 var menus: Array[BuildMenu] = []  # the strip steps aside for an open build menu on the left
+var goal_overlay: GoalOverlay  # set by the goal line; the row sits under it
 var board := Alerts.new()
 var shown := {"rows": [] as Array[Dictionary], "more": 0}
 var _age := 1.0e9
@@ -51,11 +52,16 @@ func bind(p_world: World, _p_player: Player) -> void:
 
 func _process(delta: float) -> void:
 	_age += delta
-	position = Vector2(_left_edge(), POS.y)
+	position = Vector2(_left_edge(), _top_edge())
 	if world == null or _age < SCAN_SECONDS:
 		return
 	_age = 0.0
 	refresh()
+
+
+## y of the strip: under the goal line, or under whatever stands in its place.
+func _top_edge() -> float:
+	return goal_overlay.bottom() + GoalOverlay.BELOW_GAP if is_instance_valid(goal_overlay) else POS.y
 
 
 ## x of the strip: the screen margin, or just right of an open build menu that reaches up into it on the left side.
@@ -63,7 +69,7 @@ func _left_edge() -> float:
 	var x := POS.x
 	for m in menus:
 		var dock := m.dock_rect() if m.visible else Rect2()  # the bar and the card over it
-		if m.visible and dock.position.y < POS.y + size.y + GAP:
+		if m.visible and dock.position.y < _top_edge() + size.y + GAP:
 			x = maxf(x, dock.end.x + GAP)
 	return x
 
@@ -73,7 +79,7 @@ func refresh() -> void:
 	board.update(world, GameClock.elapsed)
 	shown = board.shown()
 	var rows := (shown.rows as Array).size() + (1 if shown.more > 0 else 0)
-	size = Vector2(ICON, rows * (ICON + GAP) - GAP if rows > 0 else 0.0)
+	size = Vector2(rows * (ICON + GAP) - GAP if rows > 0 else 0.0, ICON)
 	var now := {}
 	var fresh := false
 	for g: Dictionary in shown.rows:
@@ -90,7 +96,7 @@ func refresh() -> void:
 
 
 func _row_rect(i: int) -> Rect2:
-	return Rect2(Vector2(0.0, i * (ICON + GAP)), Vector2(ICON, ICON))
+	return Rect2(Vector2(i * (ICON + GAP), 0.0), Vector2(ICON, ICON))
 
 
 func _row_at(pos: Vector2) -> int:
@@ -196,6 +202,6 @@ func _draw() -> void:
 	if _hover >= 0 and _hover < rows.size():
 		var text: String = rows[_hover].text
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TIP_FONT).x + TIP_PAD * 2.0
-		var tr := Rect2(Vector2(ICON + GAP, _row_rect(_hover).position.y + (ICON - 28.0) * 0.5), Vector2(w, 28.0))
+		var tr := Rect2(Vector2(_row_rect(_hover).position.x, ICON + GAP), Vector2(w, 28.0))
 		MenuTheme.draw_gradient_box(self, tr, tr.size.y * 0.5, COL_FILL, COL_FILL)
 		draw_string(font, Vector2(tr.position.x + TIP_PAD, tr.position.y + 19.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TIP_FONT, MenuTheme.TEXT)

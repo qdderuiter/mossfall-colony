@@ -7,11 +7,12 @@ extends GlassPanel
 
 const HUD_PANEL := {
 	"name": "StatsPanel", "when": "stats", "order": 2300, "takes": "set_stats", "toggle": "toggle_stats",
+	"gives": ["GoalOverlay.stats_panel"],
 	"closes_on": "p1_cancel", "cancel_order": 400, "closes_in_menus": false,  # last: the recipe book (500) closes before it
 }
 const WIDTH := 560.0
 const MARGIN := float(UiSpace.M)  # distance from the screen edge
-const TOP := 140.0  # below the top bar and the goal card
+const TOP := 140.0
 const PAD := UiSpace.L
 const TITLE_SIZE := 22
 const TAB_SIZE := 16

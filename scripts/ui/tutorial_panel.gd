@@ -1,19 +1,17 @@
 class_name TutorialPanel
 extends PanelContainer
-## The tutorial's current step, in the goal line's place under the top bar: what to do, with which control, and how to leave.
+## The tutorial's current step, in the goal line's place in the top left: what to do, with which control, and how to leave.
 
 signal leave_pressed
 
 const LEAVE_TEXT := "LEAVE TUTORIAL"
 const STEP_LABEL := "TUTORIAL  %d / %d"
-const PANEL_WIDTH := 620.0
 const LABEL_FONT := 13
 const TITLE_FONT := 20
 const TITLE_OVER_TEXT := 2  # px the heading stays above the text, for the large hint size
 const TEXT_EXTRA := 2  # px over the hint text size of the settings: here the text is the point
 const LEAVE_BELOW := 2  # px under the leave button, on top of the panel padding
 
-var goal_overlay: GoalOverlay  # knows where the top bar ends
 var _step_label: Label
 var _title: Label
 var _counter: Label
@@ -23,7 +21,7 @@ var _text: Label
 func _ready() -> void:
 	theme = MenuTheme.make()
 	mouse_filter = Control.MOUSE_FILTER_STOP  # a click on the panel must not mine behind it
-	var card := _box(GoalOverlay.COL_LINE_BG, Color(MenuTheme.SUN, 0.4))
+	var card := _box(MenuTheme.HUD_CARD, Color(MenuTheme.SUN, 0.4))
 	card.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	card.set_content_margin_all(UiSpace.L)
 	add_theme_stylebox_override("panel", card)
@@ -59,9 +57,8 @@ func show_step(tutorial: Tutorial) -> void:
 	_text.add_theme_font_size_override("font_size", text_px)
 	for heading: Label in [_title, _counter]:
 		heading.add_theme_font_size_override("font_size", maxi(TITLE_FONT, text_px + TITLE_OVER_TEXT))
-	var place := goal_overlay.pill_rect(PANEL_WIDTH, 0.0)
-	custom_minimum_size.x = place.size.x
-	position = place.position
+	custom_minimum_size.x = GoalOverlay.WIDTH
+	position = GoalOverlay.POS
 	reset_size()  # a shorter text gives its height back
 
 

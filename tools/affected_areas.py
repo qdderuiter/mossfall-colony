@@ -170,7 +170,7 @@ AREAS_BY_PATH = {
         "labels pause paused_world photo_mode place_stroke remove_confirm requests roads scenery tutorial"),
     "scripts/ui/tip_views.gd": (
         "audio colony_identity coop gamepad hud labels mood pause paused_world requests settlers sleep tips tutorial"),
-    "scripts/ui/top_bar.gd": (
+    "scripts/ui/status_block.gd": (
         "alerts building building_stream cables daily_tasks hud minimap mover_stream palms place_stroke power "
         "rain_fog save scenery script_errors seasons settlers stats trade validation weather world_events"),
     "scripts/ui/trade_dialog.gd": "four_players trade trade_items",
@@ -455,6 +455,7 @@ SWEEP_SCRIPTS = (
     "scripts/ui/dev/dev_chat_context.gd",
     "scripts/ui/fps_counter.gd",
     "scripts/ui/goal_overlay.gd",
+    "scripts/ui/help_panel.gd",
     "scripts/ui/inventory_bar.gd",
     "scripts/ui/menu/badge_icon.gd",
     "scripts/ui/menu/colony_art.gd",
@@ -473,14 +474,18 @@ SWEEP_SCRIPTS = (
     "scripts/ui/model_icons.gd",
     "scripts/ui/pause_menu.gd",
     "scripts/ui/photo_mode.gd",
+    "scripts/ui/recipe_book.gd",
     "scripts/ui/settler_card.gd",
+    "scripts/ui/stats_panel.gd",
+    "scripts/ui/status_block.gd",
     "scripts/ui/status_lamps.gd",
+    "scripts/ui/tag_layout.gd",
     "scripts/ui/tip_views.gd",
-    "scripts/ui/top_bar.gd",
     "scripts/ui/tutorial_card.gd",
     "scripts/ui/tutorial_panel.gd",
     "scripts/ui/ui_space.gd",
     "scripts/ui/vent_journal.gd",
+    "scripts/ui/world_map.gd",
     "scripts/world/big_water.gd",
     "scripts/world/building_view.gd",
     "scripts/world/cable_route.gd",

@@ -83,7 +83,7 @@ func begin(player: Player) -> void:
 	var hud: Node = main.hud
 	hud.goal_overlay.visible = false
 	panel = TutorialPanel.new()
-	panel.goal_overlay = hud.goal_overlay
+	hud.goal_overlay.stand_in = panel
 	panel.leave_pressed.connect(leave)
 	hud.add_child(panel)
 	hud.tutorial_panel = panel
