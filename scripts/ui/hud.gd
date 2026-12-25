@@ -1329,7 +1329,7 @@ func should_suppress_status_tag(b: Building) -> bool:
 	if b is Machine and status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
 		return true
 	for p in players:
-		if MachineTags.machine_of(p) == b or (p.target_cell == b.cell and p.build_state == Player.BuildState.NONE):
+		if MachineTags.building_of(p) == b or (p.target_cell == b.cell and p.build_state == Player.BuildState.NONE):
 			return true
 	return false
 
@@ -1366,7 +1366,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 				var foot_at := cam.unproject_position(Space.to_3d(world.center_of(c), world.terrain_view.height_at_px(world.center_of(c))))
 				_queue_tag(chip, foot_at + KEYCAP_CHIP_OFFSET, cells[c], 0.92, 0.96)
 			# A name the player wrote shows whenever the building is pointed at or faced. A MachineTag has no name.
-			var has_tag := players.any(func(p: Player) -> bool: return MachineTags.machine_of(p) == b)
+			var has_tag := players.any(func(p: Player) -> bool: return MachineTags.building_of(p) == b)
 			if b.given_name() != "" or (chip == "" and hover == c and not has_tag):
 				_queue_tag(info.name, at, cells[c])
 		else:
@@ -1517,9 +1517,10 @@ func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
 
 
 ## The prompt under the structure at `c`: what its use hint and remove key offer, less what an upgrade card says. ""
-## for a machine, whose tag and panel say it.
+## for a machine, crate or silo, whose tag and panel say it.
 func prompt_chip(world: World, c: Vector2i) -> String:
-	if world.building_at(c) is Machine:
+	var faced := world.building_at(c)
+	if faced is Machine or StorageScreen.opens(faced):
 		return ""
 	var chip := compact_use_hint(_raw_use_hint_at(world, c))
 	var remove := remove_hint(world, c)

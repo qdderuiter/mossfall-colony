@@ -110,6 +110,7 @@ func open(p_player: Player, p_building: Building) -> void:
 	input.text = building.given_name()
 	_set_upper(false)
 	visible = true
+	move_to_front()  # over an open building panel, whose Rename button leads here
 	GameSession.typing = true  # now, so the rest of this frame already ignores keys
 	_focus.call_deferred()
 

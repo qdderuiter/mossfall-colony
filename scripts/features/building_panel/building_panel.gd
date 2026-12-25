@@ -83,7 +83,7 @@ func sync() -> void:
 	var b := screen.building
 	page.refresh()
 	_icon.texture = icons.icon_for(b.id)
-	_name.text = b.display_name()
+	_name.text = b.tag_name()
 	_state.text = page.state_text()
 	_state.add_theme_color_override("font_color", page.state_color())
 	_keep_focus()

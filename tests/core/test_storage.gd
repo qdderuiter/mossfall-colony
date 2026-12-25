@@ -139,11 +139,13 @@ func _test_take_and_load() -> void:
 	p.inventory.add("coal", COAL)
 	crate.storage.add("glass", STOCK)
 	await _face_building(p, world, crate)
+	await _tap_key(KEY_SPACE)  # opens the crate's panel with Take all focused (#1119)
 	await _tap_key(KEY_SPACE)
 	var crate_took := p.inventory.count("glass") == STOCK and p.inventory.count("coal") == COAL and crate.storage.count("coal") == 0
 	crate.storage.add("iron_plate", STOCK)
 	await _tap_key(KEY_F)
 	var crate_stored := crate.storage.count("coal") == COAL and crate.storage.count("iron_plate") == STOCK and p.inventory.count("iron_plate") == 0
+	p.screen = null
 	p.inventory = Inventory.new(8)
 	p.inventory.add("coal", COAL)
 	await _face_building(p, world, burner)

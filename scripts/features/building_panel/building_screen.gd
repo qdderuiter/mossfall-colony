@@ -24,6 +24,13 @@ func use_stack(_slot: int) -> void:
 	pass
 
 
+## What the `key` action does to the building while the panel is open, as when the player stands in front of it.
+func press_key(key: String, shift := false) -> void:
+	var text := PAUSED if GameClock.is_paused() else player.press_on(building, key, shift)
+	if text != "":
+		player.message.emit(text)
+
+
 ## Keys that act without a button being focused.
 func shortcut(_frame: PlayerInput) -> void:
 	pass

@@ -115,13 +115,6 @@ func use_stack(slot: int) -> void:
 		load_stack(player, machine, slot)
 
 
-## What the `key` action does to the machine while the panel is open, as when the player stands in front of it.
-func press_key(key: String, shift := false) -> void:
-	var text := PAUSED if GameClock.is_paused() else player.press_on(machine, key, shift)
-	if text != "":
-		player.message.emit(text)
-
-
 func shortcut(frame: PlayerInput) -> void:
 	for key: String in ["load", "prev"]:
 		if frame.pressed.has(key):
