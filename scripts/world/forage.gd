@@ -7,6 +7,9 @@ extends RefCounted
 ## A plant at `cell` was picked, grew back or was reset by loading a save.
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "forage", "field": &"forage", "phase": World.Phase.BEFORE_BUILDINGS, "default": [],
+	"shape": [SnapshotShape.TIMED_CELL]}
+
 ## Plant id -> the region it grows in, the item it gives, game days to grow back, and `density`:
 ## the share of that region's leafy cells that hold one (kept between PER_PLANT_MIN and PER_PLANT_MAX,
 ## both times WorldGen.area_scale()).

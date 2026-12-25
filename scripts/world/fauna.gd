@@ -26,6 +26,8 @@ const SPECIES := {
 			"alert": "alert", "gallop": "gallop", "rest": "rest"},
 	},
 }
+const WORLD_PART := {"key": "fauna", "field": &"fauna", "phase": World.Phase.AFTER_BUILDINGS, "default": [],
+	"shape": [{"home?": SnapshotShape.CELL}]}
 const NO_CELL := Vector2i(-1, -1)
 const FOOTPRINT := Vector2i(1, 2)  # cells at spawn: the home cell and the one south of it
 const POD_CLEAR_CELLS := 30.0  # no home closer than this to the crash site
