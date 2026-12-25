@@ -476,6 +476,7 @@ SWEEP_SCRIPTS = (
     "scripts/ui/pause_menu.gd",
     "scripts/ui/photo_mode.gd",
     "scripts/ui/recipe_book.gd",
+    "scripts/ui/reward_marker.gd",
     "scripts/ui/settler_card.gd",
     "scripts/ui/stats_panel.gd",
     "scripts/ui/status_block.gd",
