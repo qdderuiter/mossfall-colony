@@ -23,9 +23,10 @@ permissions:
   pull-requests: read
 
 jobs:
-  # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed, and a PR whose files
-  # all have an entry in tools/affected_areas.py runs only those areas, as one job. The full tiers
-  # include the seed sweeps only when a file they load changed. A PR that cannot change the game skips Godot.
+  # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed, or a test file that
+  # tests/test_runner.gd loads. A PR whose files all have an entry in tools/affected_areas.py runs only those areas, as
+  # one job. The full tiers include the seed sweeps only when a file they load changed. A PR that cannot change the game
+  # skips Godot.
   # Never use paths-ignore for docs PRs here because Protect main requires tests (core) and tests (features).
   select-tiers:
     runs-on: ubuntu-latest
@@ -72,7 +73,9 @@ jobs:
             sweeps=$(printf '%s\n' "$files" | python3 tools/affected_areas.py --sweeps)
             echo "Seed sweeps if this PR runs the full tiers: $sweeps"
             if [ "$sweeps" = "no" ]; then SWEEPS=""; else SWEEPS=",$SWEEPS"; fi
-            if printf '%s\n' "$files" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
+            art=$(printf '%s\n' "$files" | python3 tools/affected_areas.py --art)
+            echo "Art tier for the tests this PR changes: $art"
+            if [ "$art" = "yes" ] || printf '%s\n' "$files" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
               jobs="$CORE,$FEATURES,$ART$SWEEPS"
             else
               areas=$(printf '%s\n' "$files" | python3 tools/affected_areas.py)
