@@ -11,6 +11,7 @@ const CLOCK := 24.0
 const SIGN_ICON := 60.0
 const SIGN := 26.0
 
+var building: Building  # what it stands over
 var problem := Control.new()  # the item or the bolt with the warning sign
 var clock := MenuTheme.stack(HBoxContainer.new(), UiSpace.TIGHT)
 var time := _text()
@@ -51,14 +52,12 @@ func _init() -> void:
 func show_producer(b: Building, player: Player, icons: ModelIcons, is_open: bool) -> void:
 	var drill := b as Drill
 	var m := b as Machine
-	var stopped := drill.stopped_item() if drill != null else m.stopped_item()
-	var has_no_power := drill.lacks_power() if drill != null \
-		else m.status_state() == Building.State.NO_POWER and not m.is_done()
-	problem.visible = stopped != "" or has_no_power
-	_bolt.visible = has_no_power
-	_sign_icon.visible = not has_no_power
-	if stopped != "":
-		_sign_icon.texture = icons.icon_for(stopped)
+	var warning := drill.warning_sign() if drill != null else m.warning_sign()
+	problem.visible = warning != ""
+	_bolt.visible = warning == Building.BOLT_SIGN
+	_sign_icon.visible = not _bolt.visible
+	if problem.visible and _sign_icon.visible:
+		_sign_icon.texture = icons.icon_for(warning)
 	var seconds := drill.seconds_left() if drill != null else m.seconds_left()
 	clock.visible = seconds > 0
 	time.text = "%d:%02d" % [seconds / 60, seconds % 60]

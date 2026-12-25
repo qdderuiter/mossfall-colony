@@ -63,6 +63,8 @@ extends Node
 ## machine_panel=<1|empty|recipes> (with demo=1) opens the panel of the demo smelter with two recipes queued, with none, or on its
 ## recipe screen; machine=<fabricator|refinery> opens that machine's instead, with every recipe unlocked.
 ## machine_tag=<running|stopped|full|done> (with demo=1) stands the player at the demo smelter in that state, for the tag over it.
+## stopped_base=1 builds smelters that miss ore, one that is full, one that runs and a full drill round the nearest iron,
+## all on one grid, with the player facing one that misses ore.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
 ## crate_id=silo; open presses use on it.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
@@ -296,7 +298,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("stopped_base"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -331,6 +333,8 @@ func _ready() -> void:
 		main.hud._help.visible = true
 	if args.has("machine_panel"):
 		_open_machine_panel(main, str(args.machine_panel), str(args.get("machine", "smelter")))
+	if args.get("stopped_base", "0") == "1":
+		_stopped_base(main)
 	if args.has("crate_panel"):
 		_face_crate(main, str(args.crate_panel), str(args.get("crate_id", "crate")))
 	if args.has("machine_tag"):
@@ -885,6 +889,33 @@ func _face_machine(main: Node, state: String) -> void:
 			p.target_cell = m.cell
 			_power_machine(world, m, m.cell + side)
 			return
+
+
+## A full drill on the nearest iron with smelters round it: two miss ore, one is full and one runs. Player 1 faces
+## one that misses ore.
+func _stopped_base(main: Node) -> void:
+	var world: World = main.world
+	var iron := Vector2i(-1, -1)
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == "iron" and (iron.x < 0 or c.distance_to(world.gen.spawn_cell) < iron.distance_to(world.gen.spawn_cell)):
+			iron = c
+	world.power.legacy_shared_grid = true  # one shared grid, so nothing needs a pole
+	var drill := world.place_building("drill", iron) as Drill
+	drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	for offset: Vector2i in [Vector2i(-6, 0), Vector2i(-6, 2), Vector2i(-6, 4), Vector2i(6, 0)]:
+		world.place_building("solar", _free_spot(world, "solar", iron + offset))
+	var smelters: Array[Machine] = []
+	for entry: Array in [[Vector2i(-3, 2), "iron_plate"], [Vector2i(0, 2), "copper_wire"], [Vector2i(3, 2), "iron_plate"], [Vector2i(3, -1), "iron_plate"]]:
+		var m := world.place_building("smelter", _free_spot(world, "smelter", iron + entry[0])) as Machine
+		m.set_recipe(entry[1])
+		smelters.append(m)
+	smelters[2].inputs = {"iron_ore": 5}
+	smelters[2].storage.add("iron_plate", Machine.OUTPUT_MAX)
+	smelters[3].inputs = {"iron_ore": 10}
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(smelters[0].cell + Vector2i.DOWN * smelters[0].size.y)
+	p.facing = Vector2.UP
+	p.target_cell = smelters[0].cell
 
 
 ## Hides every visible CanvasLayer (HUD, name tags, pause menu) and build ghost, for the clean capture.

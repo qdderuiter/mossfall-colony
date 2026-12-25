@@ -10,6 +10,7 @@ const RANK_CRATE := 2
 const RANK_HUB := 3
 enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE, STORAGE_NEARLY_FULL, STORAGE_FULL }
 const NO_LINK_TEXT := "No power link"
+const BOLT_SIGN := "bolt"  # warning_sign() of a building without power, not an item id
 const HINT_SEPARATOR := " · "
 const NAME_MAX := 24  # characters a player can write on a sign, crate, silo or beacon
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine

@@ -39,7 +39,10 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		tag.visible = m != null and cam != null
 		if not tag.visible:
 			continue
+		tag.building = m
 		var top := StatusLamps.badge_row(m.id, m.rot).height as float + StatusLamps.LAMP_SIZE_M * 0.5 + GAP_M
+		if (m is Machine and (m as Machine).warning_sign() != "") or (m is Drill and (m as Drill).warning_sign() != ""):
+			top = StatusLamps.sign_base(m.id, m.rot)  # no lamp under it, so the sign stands where the others do
 		var anchor := Space.to_3d(m.global_position, m.world.terrain_view.height_at_px(m.global_position) + top)
 		tag.visible = not cam.is_position_behind(anchor)
 		if not tag.visible:
@@ -51,6 +54,15 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		tag.size = tag.get_combined_minimum_size()
 		tag.position = (cam.unproject_position(anchor) - Vector2(tag.size.x * 0.5, tag.size.y)) \
 			.clamp(Vector2.ZERO, (get_viewport_rect().size - tag.size).max(Vector2.ZERO))
+
+
+## The buildings whose tag is up, so the warning signs in the world leave those to their tag.
+func buildings() -> Array[Building]:
+	var out: Array[Building] = []
+	for t in _tags:
+		if t.visible:
+			out.append(t.building)
+	return out
 
 
 func tag(player: int) -> MachineTag:

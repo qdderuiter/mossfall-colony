@@ -75,6 +75,11 @@ func stopped_item() -> String:
 	return item_id() if is_full() else ""
 
 
+## What its warning sign shows: BOLT_SIGN without power, else the ore while it is full, else "".
+func warning_sign() -> String:
+	return BOLT_SIGN if lacks_power() else stopped_item()
+
+
 func _tick(dt: float) -> void:
 	dt *= work_mult()
 	if dt == 0.0:

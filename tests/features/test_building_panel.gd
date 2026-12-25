@@ -40,6 +40,7 @@ func run() -> bool:
 	await _test_use()
 	await _test_tag()
 	await _test_stopped()
+	await _test_signs()
 	await _test_panel_order()
 	await _test_panel_fits()
 	await _test_recipe_screen()
@@ -276,6 +277,85 @@ func _test_stopped() -> void:
 		% [seen.values().map(func(s: Array) -> Array: return s.slice(0, 2))])
 	_world.power.legacy_shared_grid = true
 	GameClock.set_speed_index(1)
+
+
+## The warning signs over the machines no player faces (#1147), drawn by the lamp batch.
+func _test_signs() -> void:
+	await _reset()
+	GameClock.set_speed_index(1)
+	var lamps: StatusLamps = _main.status_lamps
+	var iron := StatusLamps.icon_tile(IRON)
+	var missing := _place("smelter") as Machine
+	var full := _place("smelter") as Machine
+	var spot := Vector2i(-1, -1)
+	for c: Vector2i in _world.gen.deposits:
+		if _world.gen.deposits[c].type == "iron" and _world.placement_error("drill", c) == "":
+			spot = c
+			break
+	var drill := _world.place_building("drill", spot) as Drill
+	missing.set_recipe(PLATE)
+	full.set_recipe(PLATE)
+	full.inputs = {IRON: 5}
+	full.storage.add(PLATE, Machine.OUTPUT_MAX)
+	_player.global_position = drill.global_position + Vector2(0.0, 4.0 * World.TILE)  # in view of all, facing none
+	_player.facing = Vector2.DOWN
+	await _frames(30)
+	var tag: MachineTag = _main.hud.machine_tags.tag(0)
+	check(tag == null and lamps.sign_tile_for(missing) == iron,
+		"missing material: a machine no player faces shows the item it misses with a warning sign (%d)" % lamps.sign_tile_for(missing))
+	check(lamps.sign_tile_for(full) == StatusLamps.icon_tile(PLATE),
+		"full: a full machine shows its own product with the sign (%d)" % lamps.sign_tile_for(full))
+
+	_world.power.ratio = 0.0
+	lamps.refresh()  # before the power step sets the ratio again
+	check(lamps.sign_tile_for(missing) == -1,
+		"no power: a machine without power shows the bolt with the sign (%d)" % lamps.sign_tile_for(missing))
+	_world.power.ratio = 1.0
+
+	drill.storage.add(IRON, Drill.CAPACITY)
+	await _frames(30)
+	check(lamps.sign_tile_for(drill) == iron,
+		"drill: a full drill shows its ore with the sign (%d)" % lamps.sign_tile_for(drill))
+
+	full._queue_stopped = true
+	missing.inputs = {IRON: 40}
+	await _frames(30)
+	check(lamps.sign_tile_for(missing) == -2 and lamps.lamp_state_for(missing) == Building.State.RUNNING
+		and lamps.sign_tile_for(full) == -2 and lamps.lamp_state_for(full) == Building.State.IDLE,
+		"no sign: a running machine and one with a finished queue keep their lamp and show no sign (%s)"
+		% [[lamps.sign_tile_for(missing), lamps.sign_tile_for(full)]])
+	full._queue_stopped = false
+
+	missing.inputs.clear()
+	full.inputs = {IRON: 5}
+	await _frames(30)
+	# one instance of the lamp batch per building that has one, so the sign is where the lamp was, not beside it
+	var drawn := _world.buildings.values().filter(func(b: Building) -> bool: return lamps.lamp_position_for(b) != Vector3.INF)
+	var only_sign := lamps.sign_tile_for(missing) == iron and lamps.visible_lamp_count() == drawn.size()
+	await _reset()
+	await _frames(1)
+	tag = _main.hud.machine_tags.tag(0)
+	var faced := tag != null and tag.building == _smelter and tag.problem.is_visible_in_tree() \
+		and lamps.sign_tile_for(_smelter) == -2 and lamps.lamp_position_for(_smelter) == Vector3.INF
+	var saved := GameSettings.machine_lamps
+	GameSettings.machine_lamps = false
+	await _frames(2)
+	var off := lamps.sign_tile_for(missing) == -2 and lamps.sign_tile_for(drill) == -2 and tag.problem.is_visible_in_tree()
+	GameSettings.machine_lamps = saved
+	check(only_sign and faced and off,
+		"one signal: the sign replaces the lamp, the machine a player faces has only its tag's sign, and with machine lamps off only that one shows (%s)"
+		% [[only_sign, faced, off]])
+
+	_player.global_position = drill.global_position + Vector2(0.0, 4.0 * World.TILE)
+	await _frames(30)
+	var was := lamps.sign_tile_for(missing)
+	missing.inputs = {IRON: 40}
+	await _frames(Engine.physics_ticks_per_second)
+	check(was == iron and lamps.sign_tile_for(missing) == -2 and lamps.lamp_state_for(missing) == Building.State.RUNNING,
+		"goes away: the sign is gone within a second after the machine starts again (%d, %d)" % [was, lamps.sign_tile_for(missing)])
+	for b: Building in [missing, full, drill]:
+		_world.remove_building(b.cell)
+	await _reset()
 
 
 ## Every text and button on the panel from top to bottom, then left to right.

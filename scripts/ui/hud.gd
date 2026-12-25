@@ -878,6 +878,8 @@ func _process(delta: float) -> void:
 	_update_status_toasts(delta)
 	upgrade_cards.update(get_viewport().get_camera_3d(), players, icons)
 	machine_tags.update(get_viewport().get_camera_3d(), players, icons)
+	if status_lamps != null:
+		status_lamps.leave_to_tags(machine_tags.buildings())
 	_update_key_texts()
 	_fit_bars(_panel.get_viewport_rect().size)
 	_fit_building_panels(_panel.get_viewport_rect().size)
@@ -1328,7 +1330,7 @@ static func compact_use_hint(raw_hint: String) -> String:
 
 ## Returns true if the world-space status text pill should be hidden to avoid duplicating a lamp or inspector (#495).
 func should_suppress_status_tag(b: Building) -> bool:
-	if b is Machine and status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
+	if (b is Machine or b is Drill) and status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
 		return true
 	for p in players:
 		if MachineTags.building_of(p) == b or (p.target_cell == b.cell and p.build_state == Player.BuildState.NONE):
