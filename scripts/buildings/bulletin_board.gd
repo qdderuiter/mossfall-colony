@@ -14,5 +14,5 @@ func use_hint(player: Player) -> String:
 
 
 func interact(player: Player) -> String:
-	player.open_board()
+	LogScreen.open_board(player)
 	return InputSetup.with_keys("Bulletin board: pick a task to claim, {cancel} closes")

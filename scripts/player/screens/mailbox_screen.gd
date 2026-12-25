@@ -10,8 +10,6 @@ var index := 0  # into world.letters.delivered
 static func open(player: Player, letter := -1) -> void:
 	if player.show_on_client(Requests.View.MAILBOX):
 		return
-	player.log_open = false
-	player.board_open = false
 	player.mine_progress = 0.0
 	var mailbox := MailboxScreen.new(player)
 	player.screen = mailbox

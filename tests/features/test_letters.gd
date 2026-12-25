@@ -205,10 +205,10 @@ func _check_one_screen() -> void:
 
 	MailboxScreen.open(p, 0)
 	var reading := p.mailbox_open
-	p.open_board()
-	check(reading and p.board_open and p.screen == null,
+	LogScreen.open_board(p)
+	check(reading and p.board_open and not p.mailbox_open and not p.trade_open,
 		"letters: a bulletin board that opens over the mailbox leaves only the board open")
-	p.close_board()
+	p.screen.close()
 
 	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
 	var named: Array[String] = []
