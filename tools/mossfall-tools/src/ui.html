@@ -70,9 +70,9 @@ pre{margin:16px 0 0;padding:12px;border:1px solid var(--line);border-radius:10px
 .win button.job{display:flex;width:100%;gap:10px;text-align:left;padding:8px 6px;border:0;border-top:1px solid var(--line);background:none}
 .win button.job:hover{background:var(--fill-hover)}
 .win button.job[aria-pressed=true]{background:var(--tint)}
-/* By day the text is black, so a hung job is marked by a red dot and edge. */
+/* A hung job has a red dot and edge. Its text is red at night only: by day all text stays black. */
 .win button.job.hung{box-shadow:inset 3px 0 var(--coral)}
-.job.hung>:last-child{color:var(--coral)}
+:root:not([data-sky=day]) .job.hung>:last-child{color:var(--coral)}
 .job.hung>:last-child::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:50%;background:var(--coral)}
 #jobs{max-height:max(120px,calc(100vh - 420px));padding:0}
 #joblog{height:180px}
