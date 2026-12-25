@@ -1,7 +1,7 @@
 class_name BuildMenu
 extends Control
-## The build bar the player opens with B. It stands where their bag bar was: group buttons,
-## then the open group's buildings in the same slots the bag uses, or the paint swatches in the Paint group. A card
+## The build bar the player opens with B. It stands where their bag bar was: the open group's
+## buildings in the same slots the bag uses, or the paint swatches in the Paint group, over a row of group buttons. A card
 ## over the bar tells about the selected slot. The bar stays while painting and while placing what was picked in it. The control's rect is the
 ## bar; the card is drawn above it and takes the mouse too. Drawn in code like the rest of the HUD. It never pauses the game.
 
@@ -10,18 +10,13 @@ const HUD_PANEL := {
 	"gives": ["menus", "AlertStrip.menus"],
 }
 const SLOT := InventoryBar.SLOT  # the same size as a bag slot
-const SMALL_SLOT := 46.0  # with more than MANY slots in the group
 const MIN_SLOT := 40.0  # below this the slots wrap to more rows
-const MANY := 10
 const ICON_SHARE := 40.0 / 52.0  # icon width over slot width
 const GAP := float(UiSpace.TIGHT)  # between slots
 const PAD := float(UiSpace.TIGHT)  # panel edge to slots
 const GROUP := 52.0  # a group button is this wide and high
 const GROUP_ICON := 24.0
-const GROUP_COLUMNS := 3  # group buttons per row once the bar wraps
-const DIVIDER_W := 13.0  # the line between groups and slots, with its margins
-const SWATCH_W := 40.0
-const RESET_W := 56.0
+const DIVIDER_H := 9.0  # the line between slots and groups, with its margins
 const RADIUS: float = UiSpace.RADIUS_PANEL
 const SLOT_RADIUS := UiSpace.RADIUS_CONTROL
 const CARD_W := 400.0
@@ -552,41 +547,25 @@ func _layout() -> Dictionary:
 
 
 ## Where everything in the bar is, in this control's coordinates: {size, tabs: [{group, rect}], slots: [Rect2], columns, divider}.
-## One row when the `n` slots fit at MIN_SLOT or more, else more rows with the group buttons GROUP_COLUMNS to a row.
+## The `n` slots stand over the group buttons. They shrink to MIN_SLOT to stay on one row, and wrap to more rows below that.
 func _lay_out(groups: Array[String], n: int) -> Dictionary:
 	var span := _span()
-	var inner := span.y - span.x - 2.0 * PAD - DIVIDER_W
-	var extra := RESET_W - SWATCH_W if paint_open else 0.0  # Reset is the last slot and wider
-	var slot_w := SWATCH_W if paint_open else (SMALL_SLOT if n > MANY else SLOT)
-	var group_columns := groups.size()
-	var columns := maxi(1, n)
-	var beside := inner - group_columns * GROUP - extra
-	if columns * (slot_w + GAP) - GAP > beside:
-		var shrunk := floorf((beside + GAP) / columns - GAP)
-		if shrunk >= MIN_SLOT:
-			slot_w = shrunk
-		else:
-			group_columns = mini(GROUP_COLUMNS, groups.size())
-			beside = inner - group_columns * GROUP - extra
-			columns = clampi(floori((beside + GAP) / (slot_w + GAP)), 1, columns)
-	var slot_h := SLOT if paint_open else slot_w
-	var slot_rows := ceili(float(maxi(1, n)) / columns)
-	var group_rows := ceili(float(groups.size()) / group_columns)
-	var slots_h := slot_rows * (slot_h + GAP) - GAP
-	var groups_h := group_rows * (GROUP + GAP) - GAP
-	var inner_h := maxf(slots_h, groups_h)
-	var tabs: Array[Dictionary] = []
-	for i in groups.size():
-		var at := Vector2(PAD + (i % group_columns) * GROUP, PAD + (inner_h - groups_h) * 0.5 + (i / group_columns) * (GROUP + GAP))
-		tabs.append({"group": groups[i], "rect": Rect2(at, Vector2.ONE * GROUP)})
-	var left := PAD + group_columns * GROUP + DIVIDER_W
+	var inner := span.y - span.x - 2.0 * PAD
+	var most := maxi(1, floori((inner + GAP) / (MIN_SLOT + GAP)))  # slots that fit on a row
+	var rows := ceili(float(maxi(1, n)) / most)
+	var columns := ceili(float(maxi(1, n)) / rows)
+	var slot_w := minf(SLOT, floorf((inner + GAP) / columns - GAP))
+	var step := slot_w + GAP
 	var slots: Array[Rect2] = []
 	for i in n:
-		var at := Vector2(left + (i % columns) * (slot_w + GAP), PAD + (inner_h - slots_h) * 0.5 + (i / columns) * (slot_h + GAP))
-		slots.append(Rect2(at, Vector2(slot_w + (extra if i == n - 1 else 0.0), slot_h)))
+		slots.append(Rect2(Vector2(PAD + (i % columns) * step, PAD + (i / columns) * step), Vector2.ONE * slot_w))
+	var slots_end := PAD + rows * step - GAP
+	var tabs: Array[Dictionary] = []
+	for i in groups.size():
+		tabs.append({"group": groups[i], "rect": Rect2(PAD + i * GROUP, slots_end + DIVIDER_H, GROUP, GROUP)})
 	return {
-		"size": Vector2(left + columns * (slot_w + GAP) - GAP + extra + PAD, inner_h + 2.0 * PAD),
-		"tabs": tabs, "slots": slots, "columns": columns, "divider": left - DIVIDER_W * 0.5,
+		"size": Vector2(maxf(columns * step - GAP, groups.size() * GROUP) + 2.0 * PAD, slots_end + DIVIDER_H + GROUP + PAD),
+		"tabs": tabs, "slots": slots, "columns": columns, "divider": slots_end + DIVIDER_H * 0.5,
 	}
 
 
@@ -709,8 +688,8 @@ func _draw() -> void:
 	_draw_panel(Rect2(Vector2.ZERO, size))
 	for t: Dictionary in lay.tabs:
 		_draw_tab(String(t.group), t.rect, String(t.group) == _shown.tab)
-	var x: float = lay.divider
-	draw_line(Vector2(x, PAD + GAP), Vector2(x, size.y - PAD - GAP), Color(1, 1, 1, 0.11), 1.0)
+	var y: float = lay.divider
+	draw_line(Vector2(PAD + GAP, y), Vector2(size.x - PAD - GAP, y), Color(1, 1, 1, 0.11), 1.0)
 	var slots: Array[Rect2] = lay.slots
 	if paint_open:
 		_draw_swatches(slots)
