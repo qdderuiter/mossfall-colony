@@ -1407,7 +1407,7 @@ func _test_survival(main: Node) -> void:
 	GameClock.set_speed_index(1)
 
 
-## Crafting queue (#224): batch of 10 stops, next starts on finish/10s starvation, save/load, UI summary, cancel refund.
+## Crafting queue (#224): batch of 10 stops, next starts on finish/10s starvation, save/load, UI summary, cancel.
 func _test_crafting_queue(main: Node) -> void:
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
@@ -1464,14 +1464,14 @@ func _test_crafting_queue(main: Node) -> void:
 	m.from_save(old_snap)
 	check(m.queue.is_empty() and not m._queue_stopped, "old save without queue loads with empty queue")
 
-	# 5. Cancel clears queue and returns buffered inputs without losing items.
+	# 5. Cancel clears the queue and keeps the inputs of the recipe that goes on (#838); test_machine_queue has the rest.
 	p.inventory.clear()
 	m.inputs.clear()
 	m.queue_recipe("iron_plate", 5)
 	m.inputs["iron_ore"] = 4
 	m.cancel_queue(p)
-	check(m.queue.is_empty() and p.inventory.count("iron_ore") == 4 and m.inputs.is_empty(),
-		"cancel clears queue and returns buffered inputs with nothing lost")
+	check(m.queue.is_empty() and p.inventory.count("iron_ore") == 0 and m.inputs == {"iron_ore": 4},
+		"cancel clears the queue and keeps the inputs its recipe goes on with")
 
 	# 6. Count clamps to 1..99 and manual set_recipe clears active queue without reverting.
 	m.queue_recipe("iron_plate", 0)

@@ -124,30 +124,56 @@ func _recipe() -> Dictionary:
 	return Recipes.RECIPES.get(recipe, {})
 
 
-func input_cap(item: String) -> int:
-	var need: int = _recipe().get("in", {}).get(item, 0)
-	return maxi(INPUT_CAP_MIN, need * INPUT_CAP_BATCHES)
-
-
-## Asks for inputs once the buffer runs below half, then for enough to fill it.
-func wants() -> Dictionary:
+## Input item -> how many the buffer holds of it: all that the queue still takes, or without a queue a few batches
+## of the chosen recipe. The running batch counts, because its inputs leave the buffer when it is done.
+func input_caps() -> Dictionary:
 	var out := {}
-	for item: String in _recipe().get("in", {}):
-		var have: int = inputs.get(item, 0)
-		if have * 2 < input_cap(item):
-			out[item] = input_cap(item) - have
+	if queue.is_empty():
+		var takes: Dictionary = _recipe().get("in", {})
+		for item: String in takes:
+			out[item] = maxi(INPUT_CAP_MIN, int(takes[item]) * INPUT_CAP_BATCHES)
+	for entry in queue:
+		var takes: Dictionary = Recipes.RECIPES[String(entry.recipe)]["in"]
+		for item: String in takes:
+			out[item] = int(out.get(item, 0)) + int(takes[item]) * _batches_left(entry)
 	return out
 
 
-## What one batch of the chosen recipe takes, {} without a recipe.
+func input_cap(item: String) -> int:
+	return input_caps().get(item, 0)
+
+
+## Asks for inputs once the buffer runs below half, then for enough to fill it. With a queue it asks for everything
+## that is missing: half of a short queue can be less than one batch.
+func wants() -> Dictionary:
+	var out := {}
+	var caps := input_caps()
+	for item: String in caps:
+		var have: int = inputs.get(item, 0)
+		var cap: int = caps[item]
+		if have * 2 < cap or (have < cap and not queue.is_empty()):
+			out[item] = cap - have
+	return out
+
+
+## What one batch of the chosen recipe takes, {} without a recipe. With a queue also what its other recipes take; an
+## item that several use counts as in the first of them.
 func batch_inputs() -> Dictionary:
-	return _recipe().get("in", {})
+	if queue.is_empty():
+		return _recipe().get("in", {})
+	var out := {}
+	for entry in queue:
+		out.merge(Recipes.RECIPES[String(entry.recipe)]["in"])
+	return out
 
 
 ## The level of `item` a Mk2 hub keeps this machine at: `batches` batches on top of the buffer, which is the
 ## half-full mark below which `wants` asks. Iron ore for plates at 1 batch: 1 + 10 / 2 = 6, of at most 10.
+## With a queue it is all that the queue still takes.
 func restock_target(item: String, batches: int) -> int:
 	var cap := input_cap(item)
+	if not queue.is_empty():
+		return cap
 	return mini(cap, int(batch_inputs().get(item, 0)) * batches + cap / 2)
 
 
@@ -362,46 +388,79 @@ func _run_clocks(dt: float) -> void:
 		progress = minf(progress + dt * _work_rate(), float(_recipe().time))  # the host says when the batch is done
 
 
-## Queues `count` (1..99) batches of `new_recipe` (up to MAX_QUEUE distinct entries).
+## Queues `count` (1..99) batches of `new_recipe`, or adds them to its entry when it is in the queue already. False when
+## the queue holds MAX_QUEUE other recipes. A machine that runs nonstop on another recipe finishes its loaded batches
+## first: they become the first entry.
 func queue_recipe(new_recipe: String, count := 1) -> bool:
 	if not Recipes.RECIPES.has(new_recipe):
 		return false
 	if Recipes.RECIPES[new_recipe].machine != machine_type():
 		return false
 	var add_n := clampi(count, QUEUE_COUNT_MIN, QUEUE_COUNT_MAX)
-	if not queue.is_empty() and String(queue[-1].recipe) == new_recipe:
-		queue[-1].count = mini(QUEUE_COUNT_MAX, int(queue[-1].count) + add_n)
-		_queue_stopped = false
-		return true
+	for entry in queue:
+		if String(entry.recipe) == new_recipe:
+			_raise_count(entry, add_n)
+			return true
 	if queue.size() >= MAX_QUEUE:
 		return false
+	if queue.is_empty() and new_recipe != recipe:
+		var loaded := 0 if _queue_stopped else _loaded_batches()
+		if loaded > 0:
+			queue.append({"recipe": recipe, "count": loaded, "done": 0})
+		else:
+			recipe = new_recipe
+			progress = 0.0
 	queue.append({"recipe": new_recipe, "count": add_n, "done": 0})
 	_queue_stopped = false
-	if queue.size() == 1:
-		recipe = new_recipe
-		progress = 0.0
-		_starve_timer = 0.0
 	return true
 
 
-## Clears the crafting queue; refunds buffered inputs to `player` if provided (keeps leftovers).
+## Adds batches to a queue entry, up to QUEUE_COUNT_MAX still to make. `count` has the same limit, so when the two
+## don't fit under it together, `done` gives way.
+func _raise_count(entry: Dictionary, add_n: int) -> void:
+	var left := mini(QUEUE_COUNT_MAX, _batches_left(entry) + add_n)
+	entry.count = mini(QUEUE_COUNT_MAX, int(entry.done) + left)
+	entry.done = int(entry.count) - left
+
+
+## Whole batches of the current recipe that the buffer holds, the running one included.
+func _loaded_batches() -> int:
+	var takes: Dictionary = _recipe().get("in", {})
+	var out := QUEUE_COUNT_MAX if not takes.is_empty() else 0
+	for item: String in takes:
+		out = mini(out, int(inputs.get(item, 0)) / int(takes[item]))
+	return out
+
+
+## Empties the queue; the machine goes on with its current recipe without a limit. What that recipe does not use goes
+## back to `player`.
 func cancel_queue(player: Player = null) -> void:
 	queue.clear()
 	_starve_timer = 0.0
 	_queue_stopped = false
-	if player != null:
-		for item: String in inputs.keys():
-			var left := player.inventory.add(item, int(inputs[item]))
-			inputs[item] = left
-			if left == 0:
-				inputs.erase(item)
+	_return_inputs(player, _recipe().get("in", {}))
+
+
+## Hands the buffered inputs to `player`, except the items in `keep`. What does not fit stays in the buffer.
+func _return_inputs(player: Player, keep := {}) -> void:
+	if player == null:
+		return
+	for item: String in inputs.keys():
+		if keep.has(item):
+			continue
+		var left := player.inventory.add(item, int(inputs[item]))
+		inputs[item] = left
+		if left == 0:
+			inputs.erase(item)
+
+
+func _batches_left(entry: Dictionary) -> int:
+	return maxi(0, int(entry.count) - int(entry.done))
 
 
 ## Remaining batches in the active queued recipe (0 when queue is empty).
 func queue_remaining() -> int:
-	if queue.is_empty():
-		return 0
-	return maxi(0, int(queue[0].count) - int(queue[0].done))
+	return _batches_left(queue[0]) if not queue.is_empty() else 0
 
 
 ## Short summary lines for the machine card UI.
@@ -428,12 +487,7 @@ func set_recipe(new_recipe: String, player: Player = null) -> void:
 	queue.clear()
 	_starve_timer = 0.0
 	_queue_stopped = false
-	if player:
-		for item: String in inputs.keys():
-			var left := player.inventory.add(item, inputs[item])
-			inputs[item] = left
-			if left == 0:
-				inputs.erase(item)
+	_return_inputs(player)
 	recipe = new_recipe
 	progress = 0.0
 
@@ -492,7 +546,7 @@ func available_recipes() -> Array[String]:
 
 
 func accepts_delivery(item: String) -> bool:
-	return _recipe().get("in", {}).has(item) and inputs.get(item, 0) < input_cap(item)
+	return inputs.get(item, 0) < input_cap(item)
 
 
 func deliver(item: String, amount: int) -> int:
@@ -524,7 +578,7 @@ func interact(player: Player) -> String:
 	return " / ".join(msgs)
 
 
-## Loads the recipe's inputs, carried first, then from crates and silos.
+## Loads the inputs of the recipe, or of the whole queue, carried first, then from crates and silos.
 func load_interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
 	var sources := player.stock_sources(cells())
@@ -536,11 +590,11 @@ func load_interact(player: Player) -> String:
 	return " / ".join(msgs) if not msgs.is_empty() else "Nothing to load"
 
 
-## Recipe inputs held by `sources` that the buffer still has room for.
+## Inputs held by `sources` that the buffer still has room for.
 func _loadable(sources: Array[Inventory]) -> Array[String]:
 	var out: Array[String] = []
-	for item: String in _recipe().get("in", {}):
-		if Inventory.total_in(sources, item) > 0 and inputs.get(item, 0) < input_cap(item):
+	for item: String in input_caps():
+		if accepts_delivery(item) and Inventory.total_in(sources, item) > 0:
 			out.append(item)
 	return out
 

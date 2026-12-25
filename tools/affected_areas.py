@@ -44,12 +44,12 @@ AREAS_BY_PATH = {
     "scripts/buildings/depot.gd": "alerts depots models mover_stream power save script_errors",
     "scripts/buildings/drone.gd": (
         "building building_stream cables colony dead_ends depots drone_restock drone_rotors drones first_minutes "
-        "goals mirror mover_stream palms paused_world photo_mode place_stroke power save scenery script_errors sim "
-        "spire validation"),
+        "goals machine_queue mirror mover_stream palms paused_world photo_mode place_stroke power save scenery "
+        "script_errors sim spire validation"),
     "scripts/buildings/drone_hub.gd": (
         "building building_stream cables colony daily_tasks dead_ends depots drone_restock drone_rotors drones "
-        "first_minutes goals mirror models mover_stream palms paused_world photo_mode place_stroke power save scenery "
-        "script_errors settlers sim spire validation"),
+        "first_minutes goals machine_queue mirror models mover_stream palms paused_world photo_mode place_stroke "
+        "power save scenery script_errors settlers sim spire validation"),
     "scripts/buildings/fabricator.gd": "building building_stream gear mover_stream place_stroke rover scanner",
     "scripts/buildings/garden_plot.gd": "creative garden models perks power save script_errors",
     "scripts/buildings/geothermal_tap.gd": "geothermal models power save script_errors",
@@ -69,8 +69,8 @@ AREAS_BY_PATH = {
     "scripts/buildings/sign_post.gd": "labels power requests save script_errors worldgen",
     "scripts/buildings/signal_spire.gd": "blueprint building colony power save script_errors storage trade",
     "scripts/buildings/silo.gd": (
-        "build_menu building building_stream drone_restock drones labels models mover_stream palms pause place_stroke "
-        "power requests save scenery script_errors settlers shared_icons storage validation"),
+        "build_menu building building_stream drone_restock drones labels machine_queue models mover_stream palms "
+        "pause place_stroke power requests save scenery script_errors settlers shared_icons storage validation"),
     "scripts/buildings/trade_pad.gd": "four_players trade trade_items",
     "scripts/buildings/truck.gd": "depots mover_stream script_errors",
     "scripts/buildings/vein_extractor.gd": "audio blueprint building drill power save script_errors",
@@ -98,8 +98,8 @@ AREAS_BY_PATH = {
         "fishing gamepad goals key_rebinding letters medals pause requests save section_stream trade trade_items"),
     "scripts/core/sky_events.gd": "meteor sky_drops spire weather world_events",
     "scripts/core/stats.gd": (
-        "blueprint building cables colony crystals drill drone_restock first_minutes gear goals machine_sparkle "
-        "mirror mover_stream scanner script_errors section_stream sim sleep spire stats"),
+        "blueprint building cables colony crystals drill drone_restock first_minutes gear goals machine_queue "
+        "machine_sparkle mirror mover_stream scanner script_errors section_stream sim sleep spire stats"),
     "scripts/core/stories.gd": "gear script_errors",
     "scripts/core/tips.gd": (
         "audio colony_identity coop creative gamepad hud labels menus mood pause paused_world requests settlers sleep "
@@ -123,7 +123,7 @@ AREAS_BY_PATH = {
     "scripts/player/scanner.gd": "creative perks requests scanner section_stream",
     "scripts/player/screens/log_screen.gd": (
         "camera creative daily_tasks fishing gamepad goals hud key_rebinding letters medals requests settlers trade"),
-    "scripts/player/screens/machine_screen.gd": "building hud requests",
+    "scripts/player/screens/machine_screen.gd": "building hud machine_queue requests",
     "scripts/player/screens/mailbox_screen.gd": "letters requests",
     "scripts/player/screens/trade_screen.gd": "four_players trade trade_items",
     "scripts/ui/alert_strip.gd": (
@@ -200,9 +200,9 @@ AREAS_BY_PATH = {
     "scripts/world/ground_noise.gd": "scenery",
     "scripts/world/juice.gd": "juice mining_feel paused_world shared_icons",
     "scripts/world/lod_rule.gd": (
-        "barks build_menu building building_stream drone_restock drones labels lod_switch mover_stream output_icons "
-        "palms place_stroke power rain_fog requests save scenery script_errors settlers shared_icons spire storage "
-        "validation"),
+        "barks build_menu building building_stream drone_restock drones labels lod_switch machine_queue mover_stream "
+        "output_icons palms place_stroke power rain_fog requests save scenery script_errors settlers shared_icons "
+        "spire storage validation"),
     "scripts/world/machine_sparkle.gd": "machine_sparkle",
     "scripts/world/paste_ghost.gd": "blueprint",
     "scripts/world/pick_swing.gd": (
@@ -213,8 +213,8 @@ AREAS_BY_PATH = {
         "world_events"),
     "scripts/world/place_pulse.gd": (
         "blueprint build_menu building cables colony creative depots drill drill_deposit_label drone_restock "
-        "first_minutes gamepad machine_sparkle paused_world place_stroke requests rover script_errors storage "
-        "tutorial"),
+        "first_minutes gamepad machine_queue machine_sparkle paused_world place_stroke requests rover script_errors "
+        "storage tutorial"),
     "scripts/world/poi.gd": (
         "mining_feel mover_stream palms poi requests roads save trade_items world_events world_reuse worldgen"),
     "scripts/world/poi_view.gd": "poi",
