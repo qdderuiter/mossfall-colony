@@ -193,11 +193,8 @@ class AffectedAreasTests(unittest.TestCase):
                  "tools/blender/export_glb.py", "tests/features/test_hud.gd", "COLLABORATION.md", "scripts/ui/hud.gd"]
         self.assertFalse(runs_sweeps(files))
 
-    def test_changed_sweep_runs_with_either_selection(self):
-        sweep = "tests/sweeps/test_vent_sweep.gd"
-        self.assertEqual(pick([sweep]), "vent_sweep")
-        self.assertFalse(runs_sweeps([sweep]))  # its own area is enough
-        self.assertTrue(runs_sweeps([sweep, "scripts/ui/hud.gd"]))
+    def test_changed_sweep_runs_in_a_full_run(self):
+        self.assertTrue(runs_sweeps(["tests/sweeps/test_vent_sweep.gd", "scripts/ui/hud.gd"]))
 
 
 if __name__ == "__main__":

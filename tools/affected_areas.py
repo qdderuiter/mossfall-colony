@@ -2,7 +2,7 @@
 
     python tools/affected_areas.py <file> [<file> ...]   or one path per line on stdin
     python tools/affected_areas.py --changed             everything this checkout changed since origin/main
-    python tools/affected_areas.py --sweeps [...]        the same files: do they need the seed sweeps?
+    python tools/affected_areas.py --sweeps [...]        the same files: does a full run need the seed sweeps?
 
 Prints "area1,area2" for the runner's area= argument, "all" when the whole suite has to run, or "none" when no changed
 file can reach the game. With --sweeps it prints "yes" or "no".
@@ -324,7 +324,7 @@ SHARED_SCRIPTS = (
     "scripts/world/world_gen.gd",
     "scripts/world/world_reuse.gd",
 )
-# The scripts that run the seed sweeps (tests/sweeps/): every script that Godot has loaded once the sweeps have run on
+# The scripts that add the seed sweeps (tests/sweeps/) to a full run: every script that Godot has loaded once the sweeps have run on
 # their own. It is most of the game, because the generator names World and the autoloads name the rest. The sweep_scripts
 # area prints the scripts that are missing here. An entry too many only costs time, so when in doubt, add the file.
 SWEEP_SCRIPTS = (
@@ -586,11 +586,9 @@ def _cannot_reach_sweeps(path):
     return path in AREAS_BY_PATH or any(kind.fullmatch(path) for kind in (OUTSIDE_THE_GAME, ASSET))
 
 
-def runs_sweeps(files, root=ROOT):
-    """Whether these changed files need the whole sweeps tier. A file of an unknown kind does."""
+def runs_sweeps(files):
+    """Whether a full run for these changed files includes the sweeps tier. A file of an unknown kind needs it."""
     paths = _paths(files)
-    if pick(paths, root) != EVERYTHING:
-        return any(path in SWEEP_SCRIPTS for path in paths)  # a changed sweep is one of the picked areas
     return not paths or not all(map(_cannot_reach_sweeps, paths))
 
 

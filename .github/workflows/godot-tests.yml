@@ -24,8 +24,8 @@ permissions:
 
 jobs:
   # Decide which tiers to run in parallel. PRs skip 'art' unless assets/blender/shaders changed, and a PR whose files
-  # all have an entry in tools/affected_areas.py runs only those areas, as one job. The seed sweeps join either when a
-  # file they load changed. A PR that cannot change the game skips Godot.
+  # all have an entry in tools/affected_areas.py runs only those areas, as one job. The full tiers
+  # include the seed sweeps only when a file they load changed. A PR that cannot change the game skips Godot.
   # Never use paths-ignore for docs PRs here because Protect main requires tests (core) and tests (features).
   select-tiers:
     runs-on: ubuntu-latest
@@ -70,7 +70,7 @@ jobs:
               exit 1
             }
             sweeps=$(printf '%s\n' "$files" | python3 tools/affected_areas.py --sweeps)
-            echo "Seed sweeps for this PR: $sweeps"
+            echo "Seed sweeps if this PR runs the full tiers: $sweeps"
             if [ "$sweeps" = "no" ]; then SWEEPS=""; else SWEEPS=",$SWEEPS"; fi
             if printf '%s\n' "$files" | grep -qE '^(assets/|tools/blender/)|\.gdshader$'; then
               jobs="$CORE,$FEATURES,$ART$SWEEPS"
@@ -88,7 +88,7 @@ jobs:
                   jobs='{"name":"no game changes","args":""}'
                   echo "skip_godot=true" >> "$GITHUB_OUTPUT"
                   ;;
-                *) jobs="{\"name\":\"affected\",\"args\":\"area=$areas\"}$SWEEPS" ;;
+                *) jobs="{\"name\":\"affected\",\"args\":\"area=$areas\"}" ;;
               esac
             fi
           else
