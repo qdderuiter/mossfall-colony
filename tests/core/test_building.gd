@@ -22,6 +22,8 @@ func run() -> bool:
 	await _test_click_mining(main)
 	print("Production: recipes, machines, unlocks")
 	await _test_production(main)
+	print("Machine panel")
+	await _test_machine_panel(main)
 	print("Machine states")
 	_test_machine_states(main)
 	print("Machine turns")
@@ -974,10 +976,76 @@ func _test_production(main: Node) -> void:
 	check(fb.interact(p) == "Took 1 Frame" or fb.interact(p) == "", "interact collects goods")
 	p.open_panel(fb)
 	check(p.panel_machine == fb, "recipe panel opens")
-	p.close_panel()
+	p.screen.close()
 	check(p.panel_machine == null, "recipe panel closes")
 	for c in [c1, c2, c3]:
 		world.remove_building(c)
+
+
+func _test_machine_panel(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell)) as Machine
+	var list := smelter.available_recipes()
+	smelter.set_recipe(list[1])
+	var sides: Array[Vector2i] = [Vector2i.LEFT, Vector2i.UP]
+	var side := sides[sides.find_custom(func(s: Vector2i) -> bool: return world.colony.is_open(smelter.cell + s))]
+	p.global_position = world.center_of(smelter.cell + side)
+	p.facing = Vector2(-side)
+	p.velocity = Vector2.ZERO
+	var away := Vector2(side)
+
+	var closed_reads := [p.panel_machine, p.panel_index]
+	await _panel_frame(p, ["use"])
+	var opened := p.panel_machine == smelter  # had the same press also picked a recipe, the panel would be closed again
+	var spot := p.global_position
+	await _panel_frame(p, [], away)
+	var stood := p.global_position == spot
+	await _panel_frame(p, ["cancel"])
+	var closed := p.panel_machine == null and not p.has_own_cancel()
+	await _panel_frame(p, [], away)
+	check(opened and stood and closed and p.global_position != spot,
+		"machine panel: the use press that opens it picks nothing in it, a held direction moves nobody while it is open, and one cancel press closes it (%s)"
+		% [[opened, stood, closed, p.global_position != spot]])
+
+	p.open_panel(smelter)
+	var open_reads := [p.panel_machine, p.panel_index]
+	await _panel_frame(p, ["down"])
+	var moved_reads := [p.panel_machine, p.panel_index]
+	var shown := func() -> Array[bool]: return [p.panel_machine == smelter, p.board_open, p.mailbox_open, p.trade_open]
+	var screens := [shown.call()]
+	for open: Callable in [LogScreen.open_board, MailboxScreen.open, TradeScreen.open]:
+		open.call(p)
+		screens.append(shown.call())
+	p.screen = null
+	screens.append(shown.call())
+	check(closed_reads == [null, 0] and open_reads == [smelter, 1] and moved_reads == [smelter, 2 % list.size()] and screens == [
+			[true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, true],
+			[false, false, false, false]],
+		"machine panel: panel_machine and panel_index follow the open panel, and panel, board, mailbox and trade each read as open only while the one field holds them (index %s, %s, %s, open %s)"
+		% [closed_reads[1], open_reads[1], moved_reads[1], screens])
+
+	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
+	var named: Array[String] = []
+	for function: String in ["_physics_process", "_process_in_place"]:
+		var from := source.find("\nfunc %s(" % function)
+		var body := source.substr(from, source.find("\nfunc ", from + 1) - from)
+		for word: String in ["panel", "MachineScreen", "board", "mailbox", "trade", "log_open", "LogScreen"]:
+			if from < 0 or body.containsn(word):
+				named.append("%s: %s" % [function, word])
+	check(named.is_empty(), "machine panel: no branch of the player's frame loop names one of the four screens %s" % [named])
+	world.remove_building(smelter.cell)
+
+
+## One physics step in which `p` presses `keys` and holds `direction`.
+func _panel_frame(p: Player, keys: Array[String], direction := Vector2.ZERO) -> void:
+	var frame := PlayerInput.new()
+	frame.pressed = keys
+	frame.held = keys.duplicate()
+	frame.direction = direction
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 
 
 func _test_machine_states(main: Node) -> void:

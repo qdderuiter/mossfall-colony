@@ -461,25 +461,25 @@ func _pause(player: Player, paused: bool) -> void:
 func _pick_recipe(player: Player, cell: Vector2i, recipe: String) -> void:
 	var machine := _machine_for(player, cell, recipe)
 	if machine != null:
-		player.pick_recipe(machine, recipe)
+		MachineScreen.pick_recipe(player, machine, recipe)
 
 
 func _queue_recipe(player: Player, cell: Vector2i, recipe: String, many: bool) -> void:
 	var machine := _machine_for(player, cell, recipe)
 	if machine != null:
-		player.queue_recipe(machine, recipe, many)
+		MachineScreen.queue_recipe(player, machine, recipe, many)
 
 
 func _clear_queue(player: Player, cell: Vector2i) -> void:
 	var machine := _building_in_reach(player, cell) as Machine
 	if machine != null and not machine.queue.is_empty():
-		player.clear_queue(machine)
+		MachineScreen.clear_queue(player, machine)
 
 
 func _toggle_crystal(player: Player, cell: Vector2i) -> void:
 	var machine := _building_in_reach(player, cell) as Machine
 	if machine != null:
-		player.toggle_crystal(machine)
+		MachineScreen.toggle_crystal(player, machine)
 
 
 ## `index`: which of today's offers. The host checks the reach, the visit and the bag.

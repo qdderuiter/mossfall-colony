@@ -316,9 +316,7 @@ func _ready() -> void:
 				sm.queue_recipe("copper_wire", 5)
 				sm.queue[0].done = 3
 			var p1: Player = main.get_node("Logic/Objects/Player1")
-			p1.panel_machine = sm
-			p1.panel_index = 0
-			p1.machine_panel_changed.emit()
+			p1.open_panel(sm)
 	if args.get("recipe_book", "0") == "1":
 		main.hud.recipe_book.open({"iron_ore": true})
 	if args.get("world_map", "0") == "1":
