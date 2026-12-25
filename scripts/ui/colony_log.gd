@@ -265,7 +265,7 @@ func _rebuild_letters() -> void:
 		read_btn.text = "Read"
 		read_btn.focus_mode = Control.FOCUS_NONE
 		read_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		read_btn.pressed.connect(func() -> void: player.open_mailbox(i))
+		read_btn.pressed.connect(func() -> void: MailboxScreen.open(player, i))
 		letter_buttons[i] = read_btn
 		row.add_child(read_btn)
 		_scroll_box.add_child(row)

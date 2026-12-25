@@ -298,7 +298,7 @@ func _ready() -> void:
 	if args.get("mailbox", "0") == "1":
 		main.world.letters.update()
 		var p1_mail: Player = main.get_node("Logic/Objects/Player1")
-		p1_mail.open_mailbox(0)
+		MailboxScreen.open(p1_mail, 0)
 	if args.get("mailbox_log", "0") == "1":
 		main.world.letters.update()
 		var p1_log: Player = main.get_node("Logic/Objects/Player1")

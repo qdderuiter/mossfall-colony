@@ -136,6 +136,8 @@ func _row(player: Player, offer: Dictionary, index: int) -> Control:
 	button.focus_mode = Control.FOCUS_NONE  # Space must keep meaning "use"
 	button.pressed.connect(func() -> void:
 		var open := player.screen as TradeScreen  # read on the click: the offers may have been opened again since
+		if open == null:  # or closed in this same frame
+			return
 		open.index = index
 		open.accept_offer(index)
 		_shown = ""

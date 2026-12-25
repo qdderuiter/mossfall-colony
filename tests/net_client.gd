@@ -189,7 +189,7 @@ class Panels:
 			"claim_task":
 				main.hud.colony_log.player.claim_task(int(words[1]))
 			"claim_gift":
-				main.hud.mailbox_dialog.player.claim_letter_gift(words[1])
+				MailboxScreen.claim_letter_gift(main.hud.mailbox_dialog.player, words[1])
 			"identity":
 				_edit_colony(main.pause_menu, words[1], int(words[2]), int(words[3]))
 			"place":

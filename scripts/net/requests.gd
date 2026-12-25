@@ -167,7 +167,7 @@ func opened(view: int, cell: Vector2i) -> void:
 	elif view == View.BOARD:
 		player.open_board()
 	elif view == View.MAILBOX:
-		player.open_mailbox()
+		MailboxScreen.open(player)
 	elif view == View.TRADE:
 		TradeScreen.open(player)
 	elif view == View.RECIPES:
@@ -363,7 +363,7 @@ func _claim_task(player: Player, index: int) -> void:
 
 
 func _claim_gift(player: Player, id: String) -> void:
-	player.claim_letter_gift(id)
+	MailboxScreen.claim_letter_gift(player, id)
 
 
 func _set_identity(player: Player, colony_name: String, emblem: int, palette: int) -> void:
