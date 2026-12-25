@@ -62,11 +62,7 @@ func _build(offer: Dictionary, have: Dictionary, key: String) -> void:
 		var material := _box(VBoxContainer.new(), 0)
 		material.custom_minimum_size.x = COLUMN
 		materials.add_child(material)
-		var picture := TextureRect.new()
-		picture.custom_minimum_size = Vector2(ICON, ICON)
-		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var picture := MenuTheme.picture(ICON)
 		material.add_child(picture)
 		_pictures[item] = picture
 		var enough: bool = have[item] >= cost[item]
@@ -83,16 +79,7 @@ func _build(offer: Dictionary, have: Dictionary, key: String) -> void:
 		return
 	var row := _box(HBoxContainer.new(), UiSpace.S)
 	column.add_child(row)
-	var cap := PanelContainer.new()
-	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box := StyleBoxFlat.new()
-	box.bg_color = MenuTheme.TEXT
-	box.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
-	box.content_margin_left = UiSpace.S
-	box.content_margin_right = UiSpace.S
-	cap.add_theme_stylebox_override("panel", box)
-	cap.add_child(_text(key, NAME_FONT, MenuTheme.INDIGO, 0.6))
-	row.add_child(cap)
+	row.add_child(MenuTheme.key_cap(key, NAME_FONT))
 	row.add_child(_text("upgrade", NAME_FONT, MenuTheme.DIM))
 
 

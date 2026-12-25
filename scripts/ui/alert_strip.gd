@@ -25,7 +25,8 @@ const CHIME := preload("res://assets/audio/alert_strip.wav")
 const CHIME_VOLUME_DB := -18.0
 
 var world: World
-var menus: Array[BuildMenu] = []  # the strip steps aside for an open build menu on the left
+var menus: Array[BuildMenu] = []  # the strip steps aside for an open build menu on the left...
+var panels: Array[BuildingPanel] = []  # ...and for the open panel of a building
 var goal_overlay: GoalOverlay  # set by the goal line; the row sits under it
 var board := Alerts.new()
 var shown := {"rows": [] as Array[Dictionary], "more": 0}
@@ -64,13 +65,16 @@ func _top_edge() -> float:
 	return goal_overlay.bottom() + GoalOverlay.BELOW_GAP if is_instance_valid(goal_overlay) else POS.y
 
 
-## x of the strip: the screen margin, or just right of an open build menu that reaches up into it on the left side.
+## x of the strip: the screen margin, or just right of an open build menu or building panel that reaches up into it.
 func _left_edge() -> float:
 	var x := POS.x
 	for m in menus:
 		var dock := m.dock_rect() if m.visible else Rect2()  # the bar and the card over it
 		if m.visible and dock.position.y < _top_edge() + size.y + GAP:
 			x = maxf(x, dock.end.x + GAP)
+	for panel in panels:
+		if panel.visible and panel.position.y < _top_edge() + size.y + GAP:
+			x = maxf(x, panel.get_rect().end.x + GAP)
 	return x
 
 

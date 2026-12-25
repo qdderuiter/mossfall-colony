@@ -131,6 +131,8 @@ func hover_text(at: Vector2) -> String:
 	var held := _item_at(at)
 	if held == "":
 		return ""
+	if player.panel_building != null:  # then a click loads it
+		return Items.item_name(held)
 	var hint := ""
 	if Gear.slot_of(held) != "":
 		hint += "  -  click to equip"
@@ -182,7 +184,7 @@ func _gui_input(event: InputEvent) -> void:
 			if right_click or click.ctrl_pressed or click.shift_pressed:
 				move_slot(i, click.ctrl_pressed, click.shift_pressed, right_click)
 			else:
-				player.use_slot(i)
+				player.press_slot(i)
 			accept_event()
 			return
 

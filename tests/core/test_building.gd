@@ -971,13 +971,13 @@ func _test_production(main: Node) -> void:
 	_run_machine(fb, 6.25)
 	check(fb.storage.count("frame") == 1, "fabricator makes a frame in 6 s")
 	check(world.seen_items.has("frame"), "made items count as seen")
-	# Panel: using a machine with nothing to load opens the recipe panel
+	# Panel: using a machine with nothing to take opens its panel
 	p.inventory = Inventory.new(8)
 	check(fb.interact(p) == "Took 1 Frame" or fb.interact(p) == "", "interact collects goods")
 	p.open_panel(fb)
-	check(p.panel_machine == fb, "recipe panel opens")
+	check(p.panel_building == fb, "machine panel opens")
 	p.screen.close()
-	check(p.panel_machine == null, "recipe panel closes")
+	check(p.panel_building == null, "machine panel closes")
 	for c in [c1, c2, c3]:
 		world.remove_building(c)
 
@@ -995,34 +995,37 @@ func _test_machine_panel(main: Node) -> void:
 	p.velocity = Vector2.ZERO
 	var away := Vector2(side)
 
-	var closed_reads := [p.panel_machine, p.panel_index]
+	var closed_reads := [p.panel_building, p.building_panel.focused]
 	await _panel_frame(p, ["use"])
-	var opened := p.panel_machine == smelter  # had the same press also picked a recipe, the panel would be closed again
+	var opened := p.panel_building == smelter  # had the same press also picked a recipe, the panel would be closed again
 	var spot := p.global_position
 	await _panel_frame(p, [], away)
 	var stood := p.global_position == spot
 	await _panel_frame(p, ["cancel"])
-	var closed := p.panel_machine == null and not p.has_own_cancel()
+	var closed := p.panel_building == null and not p.has_own_cancel()
 	await _panel_frame(p, [], away)
 	check(opened and stood and closed and p.global_position != spot,
 		"machine panel: the use press that opens it picks nothing in it, a held direction moves nobody while it is open, and one cancel press closes it (%s)"
 		% [[opened, stood, closed, p.global_position != spot]])
 
 	p.open_panel(smelter)
-	var open_reads := [p.panel_machine, p.panel_index]
-	await _panel_frame(p, ["down"])
-	var moved_reads := [p.panel_machine, p.panel_index]
-	var shown := func() -> Array[bool]: return [p.panel_machine == smelter, p.board_open, p.mailbox_open, p.trade_open]
+	await _panel_frame(p, [])
+	await get_tree().process_frame
+	var first := p.building_panel.focused
+	var open_reads := [p.panel_building, first != null]
+	await _panel_frame(p, ["up"])
+	var moved_reads := [p.panel_building, p.building_panel.focused != null and p.building_panel.focused != first]
+	var shown := func() -> Array[bool]: return [p.panel_building == smelter, p.board_open, p.mailbox_open, p.trade_open]
 	var screens := [shown.call()]
 	for open: Callable in [LogScreen.open_board, MailboxScreen.open, TradeScreen.open]:
 		open.call(p)
 		screens.append(shown.call())
 	p.screen = null
 	screens.append(shown.call())
-	check(closed_reads == [null, 0] and open_reads == [smelter, 1] and moved_reads == [smelter, 2 % list.size()] and screens == [
+	check(closed_reads == [null, null] and open_reads == [smelter, true] and moved_reads == [smelter, true] and screens == [
 			[true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, true],
 			[false, false, false, false]],
-		"machine panel: panel_machine and panel_index follow the open panel, and panel, board, mailbox and trade each read as open only while the one field holds them (index %s, %s, %s, open %s)"
+		"machine panel: panel_building and the focus follow the open panel, and panel, board, mailbox and trade each read as open only while the one field holds them (focus %s, %s, %s, open %s)"
 		% [closed_reads[1], open_reads[1], moved_reads[1], screens])
 
 	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
@@ -1414,25 +1417,25 @@ func _test_crafting_queue(main: Node) -> void:
 	world.power.ratio = 1.0
 	var spot := _open_block(world, Vector2i(3, 3), 2)
 	var m := world.place_building("smelter", spot) as Smelter
-	check(m.queue.is_empty() and m.queue_lines().is_empty(), "new machine starts with empty crafting queue")
+	check(m.queue.is_empty() and m.queue_remaining() == 0 and MachinePage.queue_entries(m, p).is_empty(), "new machine starts with empty crafting queue")
 
 	# 1. Queue of 10 iron plates completes 10 and stops.
 	check(m.queue_recipe("iron_plate", 10), "queued 10 iron_plate")
 	m.inputs["iron_ore"] = 15
-	var lines := m.queue_lines()
-	check(lines.size() == 1 and lines[0].contains("0/10") and lines[0].contains("10 left"), "card summary shows count and remaining (%s)" % [lines])
+	var entries := MachinePage.queue_entries(m, p)
+	check(entries == [["iron_plate", 10, false]], "the panel's queue shows the product and how many remain (%s)" % [entries])
 	for _i in 45:
 		m._tick(1.0)
 	check(m.storage.count("iron_plate") == 10, "queue of 10 completes exactly 10 plates (%d)" % m.storage.count("iron_plate"))
 	check(m.queue.is_empty() and m.status() == "Queue done" and not m.working(), "machine stops after completing queue of 10")
 
-	# 2. Second queued recipe starts when first finishes, and card shows Next recipe.
+	# 2. Second queued recipe starts when first finishes, and the panel shows the next recipe.
 	m.storage.clear()
 	m.inputs.clear()
 	check(m.queue_recipe("iron_plate", 1) and m.queue_recipe("copper_wire", 2), "queued two recipes")
 	check(m.queue_recipe("glass", 1) and not m.queue_recipe("gold_bar", 1), "queue caps at 3 distinct recipes")
-	var two_lines := m.queue_lines()
-	check(two_lines.size() == 2 and two_lines[1].contains("Copper wire"), "card summary shows next queued recipe (%s)" % [two_lines])
+	var order := MachinePage.queue_entries(m, p).map(func(entry: Array) -> String: return entry[0])
+	check(order == ["iron_plate", "copper_wire", "glass"], "the panel's queue shows the recipes in order (%s)" % [order])
 	m.inputs["iron_ore"] = 1
 	m.inputs["copper_ore"] = 2
 	for _i in 12:

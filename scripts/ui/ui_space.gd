@@ -5,7 +5,9 @@ class_name UiSpace
 const TIGHT := 4  # inside one item: two lines of text, an icon and its number
 const S := 8  # a label and its control; buttons or chips side by side
 const M := 12  # between rows, fields and blocks
+const MID := 16  # in a building panel: between its sections, and between the rows of one
 const L := 20  # inside a panel's or dialog's edge; between columns and sections
+const WIDE := 24  # in a building panel: above and below what a section holds
 const XL := 40  # the side padding of a wide overview, like the help screen
 const XXL := 80  # between the columns of a wide overview
 const RADIUS_PANEL := 20  # corner of a panel, card or dialog

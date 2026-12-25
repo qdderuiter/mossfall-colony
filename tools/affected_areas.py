@@ -30,6 +30,7 @@ JOB_BUDGET_SECONDS = 900
 # The audio and ui/menu entries name the areas that check them, not every area that happens to run a sound or a widget.
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
+    "scripts/features/building_panel/*.gd": "building_panel building hud machine_queue requests",
     "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
@@ -123,7 +124,7 @@ AREAS_BY_PATH = {
     "scripts/player/scanner.gd": "creative perks requests scanner section_stream",
     "scripts/player/screens/log_screen.gd": (
         "camera creative daily_tasks fishing gamepad goals hud key_rebinding letters medals requests settlers trade"),
-    "scripts/player/screens/machine_screen.gd": "building hud machine_queue requests",
+    "scripts/player/screens/machine_screen.gd": "building building_panel hud machine_queue requests",
     "scripts/player/screens/mailbox_screen.gd": "letters requests",
     "scripts/player/screens/trade_screen.gd": "four_players trade trade_items",
     "scripts/ui/alert_strip.gd": (

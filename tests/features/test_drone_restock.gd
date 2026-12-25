@@ -243,8 +243,16 @@ func _test_coop_shares_drones() -> void:
 	var stream := MoverStream.new()
 	var streamed: Array = stream._movers(_main).values().filter(func(entry: Array) -> bool: return entry[1] is Drone)
 	stream.free()
+	GameClock.set_speed_index(1)
+	var switches := [_player, other].map(func(p: Player) -> Array:
+		var page := MachinePage.new(MachineScreen.new(p, smelter))
+		page.icons = _main.hud.icons
+		page.refresh()
+		var shown := [page.refill_switch.is_on, page.refill_switch.why]
+		page.free()
+		return shown)
 	check(other.world == _player.world and streamed.map(func(entry: Array) -> Object: return entry[1]) == hub.drones
-		and smelter.use_hint(_player).contains("Q: Auto-restock") and smelter.use_hint(other).contains("Q: Auto-restock"),
+		and switches == [[false, ""], [false, ""]],
 		"both players share one fleet of %d drones, each streamed once, and one toggle per machine" % streamed.size())
 	await _stop()
 
