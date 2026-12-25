@@ -8,6 +8,7 @@ const CLICK_WAIT_MS := 1000  # well past the dialog's guard on its options
 
 func _run_tests() -> bool:
 	await _test_charter_choice()
+	await _test_charter_rows()
 	await _test_charter_second_click()
 	await _test_charter_kept()
 	await _test_charter_coop()
@@ -29,7 +30,6 @@ func _test_charter_choice() -> void:
 	await _frames(FRAMES)
 	var opened := dialog.visible and GameSession.menu_open and GameClock.speed_index == 0
 	var texts: Array = dialog.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
-	var offered: Array = dialog.buttons.values().map(func(b: NeonButton) -> String: return b.text)
 
 	# Mouse, keyboard and gamepad each pick one; "Decide later" has the focus, so a repeated key takes nothing.
 	await _press_key(KEY_ENTER)
@@ -57,14 +57,75 @@ func _test_charter_choice() -> void:
 	var pad_later: bool = not dialog.visible and charter.id == "" and not main.pause_menu.is_open
 
 	var faster := _faster_by_charter(main)
-	check(closed_without_home and opened and offered == ["WORKSHOP", "GARDEN", "SURVEY"]
-		and texts.has("Smelters and fabricators 10% faster") and texts.has("Grow domes and garden plots 15% faster")
-		and texts.has("Walking and the rover 10% faster") and texts.any(func(t: String) -> bool: return "permanent" in t)
+	check(closed_without_home and opened and dialog.buttons.keys() == [Charter.WORKSHOP, Charter.GARDEN, Charter.SURVEY]
+		and texts.any(func(t: String) -> bool: return "permanent" in t)
 		and later and by_mouse == Charter.SURVEY and by_keys == Charter.WORKSHOP and by_pad == Charter.GARDEN and pad_later
 		and str(faster) == str({Charter.WORKSHOP: {"smelter": 1.1, "fabricator": 1.1},
 			Charter.GARDEN: {"grow_dome": 1.15, "garden_plot": 1.15}, Charter.SURVEY: {"walk": 1.1, "rover": 1.1}}),
 		"the first habitat opens a permanent choice of three with their bonuses, by mouse %s, keys %s and pad %s, and each speeds up only its own: %s"
 		% [by_mouse, by_keys, by_pad, faster])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #1164: each option is one full-width row that says what it gives, "Decide later" is quiet at the bottom right, and
+## the focus still starts there.
+func _test_charter_rows() -> void:
+	print("Colony charter (#1164): rows you can press")
+	var main := await _fresh_run()
+	var world: World = main.world
+	world.charter.deferred = false
+	var dialog := CharterDialog.of(main.hud)
+	world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell))
+	await _frames(FRAMES)
+	var later: Button = dialog.later_button
+	var start := get_viewport().gui_get_focus_owner() == later
+	var width := dialog.size.x - UiSpace.L * 2  # the title may make the panel wider than WIDTH
+	var later_at := later.get_global_rect()
+	var content := dialog.get_global_rect().grow(-UiSpace.L)
+	var quiet := later.theme_type_variation == MenuTheme.QUIET_BUTTON and later.size.y == UiSpace.CONTROL_H \
+		and later.size.x < width * 0.5 and later_at.end.is_equal_approx(content.end)
+	var rows: Array = []
+	var clicked: Array = []
+	await _outlast_click_guard()
+	for id: String in Charter.CHOICES:
+		var row: Button = dialog.buttons[id]
+		var rect := row.get_global_rect()
+		var words: Array = row.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+		rows.append([is_equal_approx(rect.size.x, width), words])
+		# The corners and the middle: over the badge, the words, the bonus and the empty padding.
+		for at: Vector2 in [Vector2(0.01, 0.05), Vector2(0.5, 0.5), Vector2(0.99, 0.95)]:
+			world.charter.from_save("")
+			await _frames(FRAMES)
+			await _outlast_click_guard()
+			_click(row.get_global_rect().position + row.size * at)
+			await _frames(2)
+			clicked.append(world.charter.id == id)
+	check(clicked.size() == 9 and clicked.all(func(c: bool) -> bool: return c)
+		and rows.all(func(r: Array) -> bool: return r[0]),
+		"each charter is one full-width row and a click anywhere in it chooses that charter (%s)" % [clicked])
+	check(str(rows.map(func(r: Array) -> Array: return r[1])) == str([
+		["Workshop", "Smelters and fabricators", "+10%"], ["Garden", "Grow domes and garden plots", "+15%"],
+		["Survey", "Walking and the rover", "+10%"]]),
+		"each row shows the name, what it affects and the percentage (%s)" % [rows])
+	check(quiet, "Decide later is a quiet button at the bottom right (%s in %s)" % [later_at, content])
+
+	world.charter.from_save("")
+	await _frames(FRAMES)
+	start = start and get_viewport().gui_get_focus_owner() == later
+	var order: Array = dialog.buttons.values() + [later]
+	var reached: Array = []
+	for press: Callable in [_press_key.bind(KEY_DOWN), _press_pad.bind(JOY_BUTTON_DPAD_DOWN),
+			_press_key.bind(KEY_UP), _press_pad.bind(JOY_BUTTON_DPAD_UP)]:
+		later.grab_focus()
+		var seen: Array = []
+		for i in order.size():
+			await press.call()
+			seen.append(order.find(get_viewport().gui_get_focus_owner()))
+		reached.append(seen)
+	check(start and str(reached) == str([[0, 1, 2, 3], [0, 1, 2, 3], [2, 1, 0, 3], [2, 1, 0, 3]]),
+		"the focus starts on Decide later and arrows and D-pad move through all four buttons (%s)" % [reached])
+	dialog.close()
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -79,7 +140,7 @@ func _test_charter_second_click() -> void:
 	world.charter.deferred = false
 	var first := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell))
 	await _frames(FRAMES)
-	var options: Array = dialog.buttons.values().map(func(b: NeonButton) -> Rect2: return b.get_global_rect())
+	var options: Array = dialog.buttons.values().map(func(b: Button) -> Rect2: return b.get_global_rect())
 	dialog.close()
 	world.remove_building(first.cell)
 	world.charter.deferred = false
