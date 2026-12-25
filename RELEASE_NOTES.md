@@ -1,5 +1,71 @@
 # Changelog
 
+## [1.5.0](https://github.com/qdderuiter/mossfall-colony/compare/v1.4.0...v1.5.0) (2026-12-25)
+
+
+### Features
+
+* **audio:** give each deposit its own mining sound, lower and heavier when tough ([#1019](https://github.com/qdderuiter/mossfall-colony/issues/1019)) ([16570f8](https://github.com/qdderuiter/mossfall-colony/commit/16570f8c47c75217910c845fe27422d87b44bb10))
+* **audio:** hear machines only when you stand next to them ([#1034](https://github.com/qdderuiter/mossfall-colony/issues/1034)) ([cbcd0c3](https://github.com/qdderuiter/mossfall-colony/commit/cbcd0c30f10ee4484e80b3a11efc4a7ca97aab97))
+* **audio:** use the owner's picks for the intro sounds ([#1020](https://github.com/qdderuiter/mossfall-colony/issues/1020)) ([ab3f4c5](https://github.com/qdderuiter/mossfall-colony/commit/ab3f4c5a93d89a06c0d57c3f50205dfc46535846))
+* **audio:** use the owner's picks for the other game sounds ([#1035](https://github.com/qdderuiter/mossfall-colony/issues/1035)) ([62f75a2](https://github.com/qdderuiter/mossfall-colony/commit/62f75a2d5d110b9118df3e98fe7c0f4c4e011e60))
+* **ci:** give every test area a key that changes when a file that reaches it changes ([#1080](https://github.com/qdderuiter/mossfall-colony/issues/1080)) ([cdbaa83](https://github.com/qdderuiter/mossfall-colony/commit/cdbaa8336a35ea13d7f4d50dd5151715ebdaa9e0))
+* **ci:** skip the areas of a local suite run that already passed on the same files ([#1091](https://github.com/qdderuiter/mossfall-colony/issues/1091)) ([c905a2d](https://github.com/qdderuiter/mossfall-colony/commit/c905a2dedaac2d1cab2321219839bbe1d8a83d4c))
+* **core:** build a run from a list of steps ([#1089](https://github.com/qdderuiter/mossfall-colony/issues/1089)) ([929017a](https://github.com/qdderuiter/mossfall-colony/commit/929017ade152c23890969d1b861521e4165f685a))
+* **core:** find the world parts by their rows, without a list in world.gd ([#1083](https://github.com/qdderuiter/mossfall-colony/issues/1083)) ([bf66945](https://github.com/qdderuiter/mossfall-colony/commit/bf669453f41e7fb53bc777749de1e3b2306d7a23))
+* **core:** list the scripts that declare a constant ([#1078](https://github.com/qdderuiter/mossfall-colony/issues/1078)) ([ae61f63](https://github.com/qdderuiter/mossfall-colony/commit/ae61f6371990742ff1d008bb71cf13295a422057))
+* **tests:** print how long each step of a boot took ([#1075](https://github.com/qdderuiter/mossfall-colony/issues/1075)) ([fd31b8f](https://github.com/qdderuiter/mossfall-colony/commit/fd31b8f7dfa85459d6b8c2a463656672f443dd37))
+* **ui:** explain machine power in the tutorial ([#1031](https://github.com/qdderuiter/mossfall-colony/issues/1031)) ([cdf54ad](https://github.com/qdderuiter/mossfall-colony/commit/cdf54adb72d7ce804833b0f97bcbe83074289242))
+* **ui:** show a Game paused card over a shaded world ([#1006](https://github.com/qdderuiter/mossfall-colony/issues/1006)) ([0a736b7](https://github.com/qdderuiter/mossfall-colony/commit/0a736b7b2ad73b8923eb500746e4ca944e25f71d))
+* **ui:** show what an upgrade costs in a card when you walk up ([#1026](https://github.com/qdderuiter/mossfall-colony/issues/1026)) ([dc834f1](https://github.com/qdderuiter/mossfall-colony/commit/dc834f12f2510b9fd6df954732f269fc40f9e602))
+* **ui:** take spacing and corner radius from one shared scale ([#1065](https://github.com/qdderuiter/mossfall-colony/issues/1065)) ([21f1012](https://github.com/qdderuiter/mossfall-colony/commit/21f1012138dc7f7209409810c62ca42a069e9a27))
+* **ui:** teach the camera, zone view and scanner in the tutorial ([#1007](https://github.com/qdderuiter/mossfall-colony/issues/1007)) ([db6236d](https://github.com/qdderuiter/mossfall-colony/commit/db6236db27189d6dbcb6cffb065697b3ece62465))
+* **ui:** turn the bottom bar into the build bar ([#1018](https://github.com/qdderuiter/mossfall-colony/issues/1018)) ([e4f759d](https://github.com/qdderuiter/mossfall-colony/commit/e4f759da1828bf4ef425425b3f5eb5f5417f5f91))
+* **world:** gold and rich lithium on the banks of the big lake ([#965](https://github.com/qdderuiter/mossfall-colony/issues/965)) ([e42f4b0](https://github.com/qdderuiter/mossfall-colony/commit/e42f4b03a5a75751cdaf053fe113805297f156c1))
+
+
+### Fixes
+
+* **audio:** play the whole machine loop before repeating ([#1070](https://github.com/qdderuiter/mossfall-colony/issues/1070)) ([0c44bda](https://github.com/qdderuiter/mossfall-colony/commit/0c44bda0443242e3172cdaa5789529e4617c14d9)), refs [#1069](https://github.com/qdderuiter/mossfall-colony/issues/1069)
+* **ci:** run every area when a test file that the runner loads changes ([#1085](https://github.com/qdderuiter/mossfall-colony/issues/1085)) ([a9ca2fc](https://github.com/qdderuiter/mossfall-colony/commit/a9ca2fc71226807f73da74333391e491a742b106))
+* **net:** keep a co-op client's clock from running ahead of a frozen host ([#1101](https://github.com/qdderuiter/mossfall-colony/issues/1101)) ([e1283b4](https://github.com/qdderuiter/mossfall-colony/commit/e1283b4ff0d882d6d65625fa67baaa297e975b06))
+* **net:** keep a co-op client's colonist out of walls ([#1036](https://github.com/qdderuiter/mossfall-colony/issues/1036)) ([5be3ef0](https://github.com/qdderuiter/mossfall-colony/commit/5be3ef08d4e2c6e2280867afb8f2758c81a63c5d))
+* **tests:** keep the gear tests from changing the default character ([#1106](https://github.com/qdderuiter/mossfall-colony/issues/1106)) ([a5473fd](https://github.com/qdderuiter/mossfall-colony/commit/a5473fd312f2382a1c83fa90d93194cc34c756c9))
+* **tests:** stop co-op tests hanging when their client quits ([#1022](https://github.com/qdderuiter/mossfall-colony/issues/1022)) ([c69732c](https://github.com/qdderuiter/mossfall-colony/commit/c69732c2f16b215f0743b017a9331336cc5baf8b))
+* **ui:** keep the pause menu shut when Esc closes a postcard ([#1112](https://github.com/qdderuiter/mossfall-colony/issues/1112)) ([d2f019c](https://github.com/qdderuiter/mossfall-colony/commit/d2f019c204014d6e1dcc9e1d1655b8c6d1494f7c))
+
+
+### Performance
+
+* **tests:** boot only the simulation in core tests that read no view ([#1094](https://github.com/qdderuiter/mossfall-colony/issues/1094)) ([645a5d3](https://github.com/qdderuiter/mossfall-colony/commit/645a5d384872a91be87895c84b0f92ef202634f0))
+* **tests:** boot only the simulation in features tests that read no HUD ([#1097](https://github.com/qdderuiter/mossfall-colony/issues/1097)) ([43cf89c](https://github.com/qdderuiter/mossfall-colony/commit/43cf89cadf381a6c008b1ed5a70fe432a915f6d8))
+* **tests:** reuse the deposit models of a repeat boot ([#1113](https://github.com/qdderuiter/mossfall-colony/issues/1113)) ([14daa8a](https://github.com/qdderuiter/mossfall-colony/commit/14daa8aecee5b9fff6de57a99c9910c3dc99d9cc))
+* **tests:** reuse the meadow scatter in a repeat boot ([#1087](https://github.com/qdderuiter/mossfall-colony/issues/1087)) ([cf99bac](https://github.com/qdderuiter/mossfall-colony/commit/cf99bac0eca3fe2d193b9711a4845eb15991adf9))
+
+
+### Refactors
+
+* **coop:** remove same-screen co-op ([#1073](https://github.com/qdderuiter/mossfall-colony/issues/1073)) ([6a9154c](https://github.com/qdderuiter/mossfall-colony/commit/6a9154cd15d4a4320fd602b2c366f79c0647fca4))
+* **core:** ask a world part from its row why a cell is blocked ([#1093](https://github.com/qdderuiter/mossfall-colony/issues/1093)) ([0fc32f5](https://github.com/qdderuiter/mossfall-colony/commit/0fc32f50dc752583cafe40b1bd521641bcbeeeeb))
+* **core:** set up a world part from its row ([#1086](https://github.com/qdderuiter/mossfall-colony/issues/1086)) ([54fd026](https://github.com/qdderuiter/mossfall-colony/commit/54fd02607015b123ef4aabe24967c5e0f748e2cb))
+* **core:** tick a world part from its row ([#1090](https://github.com/qdderuiter/mossfall-colony/issues/1090)) ([04d1267](https://github.com/qdderuiter/mossfall-colony/commit/04d12676c01c9f34186c9f37e2327b2618f02017))
+* **player:** hold one open screen and move the trade offers to it ([#1082](https://github.com/qdderuiter/mossfall-colony/issues/1082)) ([27466de](https://github.com/qdderuiter/mossfall-colony/commit/27466de4234b070f9452919e99b907c8172b3f7b))
+* **player:** make the bulletin board and colony log one player screen ([#1102](https://github.com/qdderuiter/mossfall-colony/issues/1102)) ([fcddb66](https://github.com/qdderuiter/mossfall-colony/commit/fcddb66d9436bad405f22ca63b274a5da8a3ff58))
+* **player:** make the machine panel a player screen ([#1107](https://github.com/qdderuiter/mossfall-colony/issues/1107)) ([d98edf9](https://github.com/qdderuiter/mossfall-colony/commit/d98edf945892b3f6a8c09dec1702ca12f55c82f2))
+* **player:** move the mailbox to a player screen in its own file ([#1098](https://github.com/qdderuiter/mossfall-colony/issues/1098)) ([1a2909b](https://github.com/qdderuiter/mossfall-colony/commit/1a2909bdf7177a139b0b3094e071a73b46ff36dc))
+* **tests:** list the test areas from the tier folders ([#1072](https://github.com/qdderuiter/mossfall-colony/issues/1072)) ([5fba8cc](https://github.com/qdderuiter/mossfall-colony/commit/5fba8cc27f0226c3de1294b32c6373ea3da6b92e))
+* **ui:** build the HUD's goal, stats and player panels from their rows ([#1084](https://github.com/qdderuiter/mossfall-colony/issues/1084)) ([177a4b3](https://github.com/qdderuiter/mossfall-colony/commit/177a4b3368ec8e76bd5d3075d1ff0277f5871778))
+* **ui:** build the HUD's start panels from a row on each panel's script ([#1076](https://github.com/qdderuiter/mossfall-colony/issues/1076)) ([4343979](https://github.com/qdderuiter/mossfall-colony/commit/4343979f8aece56b7c5da1173ae2dadf5a79d056))
+* **ui:** let the HUD find its panels by their rows ([#1100](https://github.com/qdderuiter/mossfall-colony/issues/1100)) ([814da4f](https://github.com/qdderuiter/mossfall-colony/commit/814da4fd8a062e1cefbb26100fb36e7397880a8d))
+* **ui:** open and close HUD panels on the actions their rows name ([#1095](https://github.com/qdderuiter/mossfall-colony/issues/1095)) ([12456bc](https://github.com/qdderuiter/mossfall-colony/commit/12456bcb3ee3a190edde94f1ff016fa83e0121e9))
+* **world:** drive save, load and the join check from one table of world parts ([#1071](https://github.com/qdderuiter/mossfall-colony/issues/1071)) ([2f01892](https://github.com/qdderuiter/mossfall-colony/commit/2f018921c7b86abb37704e07f7433de6fc1e8851))
+
+
+### Documentation
+
+* **art:** mockup for observatory ([#334](https://github.com/qdderuiter/mossfall-colony/issues/334)) ([#1103](https://github.com/qdderuiter/mossfall-colony/issues/1103)) ([0c6f132](https://github.com/qdderuiter/mossfall-colony/commit/0c6f132c42aef40ee37c7093ac9703fd11f3caa9))
+* **coordinator:** give the handoff limits the hook really uses ([#1105](https://github.com/qdderuiter/mossfall-colony/issues/1105)) ([9d8fa81](https://github.com/qdderuiter/mossfall-colony/commit/9d8fa8185c1f9f58459bbd8f48513ceef982bd6e))
+
 ## [1.4.0](https://github.com/qdderuiter/mossfall-colony/compare/v1.3.0...v1.4.0) (2026-12-24)
 
 
