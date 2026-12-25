@@ -14,6 +14,7 @@ func run() -> bool:
 	_test_name_and_icon_settings(main)
 	_test_icons_are_the_hud_resource_icons(main)
 	_test_off_screen_drills_get_no_badge(main)
+	_test_faced_or_open_drill_gets_no_badge(main)
 	_test_cost_goes_under_the_deposit(main)
 	await _test_no_overlap_with_hud_strips(main)
 	main.queue_free()
@@ -309,6 +310,35 @@ func _test_icons_are_the_hud_resource_icons(main: Node) -> void:
 	check(icon_box == Vector2(lead_w + icon_size.x, icon_size.y), "name hidden: the tag is just 'On:' and the icon (%s)" % icon_box)
 	check(name_box.x == lead_w + font.get_string_size("Rock (normal)", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size - 1).x,
 		"icon hidden: the tag leaves no room for an icon (%s)" % name_box)
+
+
+func _test_faced_or_open_drill_gets_no_badge(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var hud: CanvasLayer = main.hud
+	var cam: CameraRig = main.camera
+	var cell := _find_deposit_of_type(world, "iron")
+	var drill := world.place_building("drill", cell) as Drill
+	p.close_build()
+	p.global_position = world.center_of(cell + Vector2i(0, 1))
+	cam.snap_to_target()
+	var queued: Array = hud.get("_queued_tags")
+	var badges := func() -> int:
+		queued.clear()
+		hud.call("_draw_drill_deposit_badges", cam, world)
+		return queued.size()
+
+	p.target_cell = cell + Vector2i(0, 2)
+	check(badges.call() == 1, "a drill nobody faces shows its deposit badge")
+	p.target_cell = cell
+	check(badges.call() == 0, "a drill a player faces shows no deposit badge")
+	p.target_cell = cell + Vector2i(0, 2)
+	DrillScreen.open(p, drill)
+	check(p.panel_building == drill and badges.call() == 0, "a drill whose panel is open shows no deposit badge")
+	p.screen = null
+	check(badges.call() == 1, "the deposit badge is back once the panel is closed")
+	queued.clear()
+	world.remove_building(cell)
 
 
 ## A badge whose drill is off screen is not queued at all, so TagLayout can't clamp it to the screen edge.

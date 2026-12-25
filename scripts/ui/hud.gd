@@ -1496,6 +1496,8 @@ func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
 			continue
 		if b.global_position.distance_squared_to(focus) > DRILL_BADGE_RANGE_SQ:
 			continue
+		if players.any(func(p: Player) -> bool: return MachineTags.building_of(p) == b):  # its MachineTag or panel says it
+			continue
 		var drill := b as Drill
 		var h := world.terrain_view.height_at_px(drill.global_position) + DRILL_BADGE_M
 		var pos := Space.to_3d(drill.global_position, h)
