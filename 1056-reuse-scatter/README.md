@@ -78,8 +78,8 @@ With the building, road, path and soil inputs taken out of the key, the three ch
 | --- | --- | --- | --- | --- |
 | 51736428445 | base | 2202.4 s | 319 | 3.73 s |
 | 51735926784 | base | 2034.5 s | 319 | 3.37 s |
-| 51737903718 | head | open | open | open |
-| the PR's own run | head | open | open | open |
+| 51737903718 | head | 1639.3 s | 321 | 1.32 s |
+| 51738665334, the PR's own | head | open | open | open |
 
 ## Rerun
 

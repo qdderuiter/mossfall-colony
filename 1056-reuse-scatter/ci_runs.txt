@@ -18,3 +18,13 @@ run 51735926784 push 177a4b33 completed success
   features-5: 346.1 s, 44 boots, median gap 3.45 s
   sum 2034.5 s, 319 boots, median gap 3.37 s, gaps under 1.5 s: 2, world_reuse 18.000231 s
   wall 8.9 min from first job start to last job end, runner 46.3 min, all jobs; not finished: []
+run 51737903718 workflow_dispatch 8e7d4a67 in_progress 
+  core-1: 148.7 s, 29 boots, median gap 1.03 s
+  core-2: 144.0 s, 43 boots, median gap 1.22 s
+  features-1: 296.8 s, 51 boots, median gap 1.38 s
+  features-2: 251.4 s, 50 boots, median gap 1.29 s
+  features-3: 332.7 s, 54 boots, median gap 1.65 s
+  features-4: 197.1 s, 50 boots, median gap 0.99 s
+  features-5: 268.7 s, 44 boots, median gap 1.27 s
+  sum 1639.3 s, 321 boots, median gap 1.32 s, gaps under 1.5 s: 181, world_reuse 22.489604 s
+  wall 6.2 min from first job start to last job end, runner 31.8 min, all jobs; not finished: ['tests (sweeps-1)']

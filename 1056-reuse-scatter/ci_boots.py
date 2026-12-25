@@ -17,7 +17,7 @@ for run in sys.argv[1:]:
     print(f"run {run} {data['event']} {data['headSha'][:8]} {data['status']} {data['conclusion']}")
     total, gaps, areas, minutes, ends, starts, missing = 0.0, [], {}, 0.0, [], [], []
     shards = [j for j in data["jobs"] if j["status"] == "completed" and re.search(r"\((core|features)-\d\)", j["name"])]
-    logs = dict(zip([j["databaseId"] for j in shards], ThreadPoolExecutor(8).map(lambda j: gh("run", "view", "--job", str(j["databaseId"]), "--log"), shards)))
+    logs = dict(zip([j["databaseId"] for j in shards], ThreadPoolExecutor(8).map(lambda j: gh("api", "--allow-escape-sequences", f"repos/{{owner}}/{{repo}}/actions/jobs/{j['databaseId']}/logs"), shards)))
     for job in sorted(data["jobs"], key=lambda j: j["name"]):
         done = job["status"] == "completed"
         if done:
@@ -26,7 +26,7 @@ for run in sys.argv[1:]:
         name = re.search(r"\((.*)\)", job["name"])
         if not done: missing.append(job["name"])
         if not done or not name or not re.match(r"(core|features)-\d", name[1]): continue
-        lines = [m.groups() for m in re.finditer(r"\t\ufeff?(\S+Z) (.*)", logs[job["databaseId"]])]
+        lines = [m.groups() for m in re.finditer(r"(?m)^\ufeff?(\S+Z) (.*)", logs[job["databaseId"]])]
         begin = next(i for i, l in enumerate(lines) if l[1].startswith("Running test tier"))
         end = next((i for i, l in enumerate(lines) if i > begin and "ALL PASSED" in l[1]), None)
         if end is None: print("  no ALL PASSED in", name[1]); continue
