@@ -795,6 +795,8 @@ func toggle_crystal(m: Machine) -> void:
 func open_board() -> void:
 	if show_on_client(Requests.View.BOARD):
 		return
+	if screen != null:
+		screen.close()
 	log_open = true
 	board_open = true
 	mine_progress = 0.0

@@ -203,6 +203,13 @@ func _check_one_screen() -> void:
 		"letters: one cancel press closes the mailbox, a held direction moves nobody while it is open, and the opening press claims no gift but the next one does (%s)"
 		% [[states, kept, stood, claimed, walks_again]])
 
+	MailboxScreen.open(p, 0)
+	var reading := p.mailbox_open
+	p.open_board()
+	check(reading and p.board_open and p.screen == null,
+		"letters: a bulletin board that opens over the mailbox leaves only the board open")
+	p.close_board()
+
 	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
 	var named: Array[String] = []
 	for function: String in ["_physics_process", "_process_in_place"]:
