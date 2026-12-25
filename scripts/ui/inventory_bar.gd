@@ -4,6 +4,7 @@ extends Control
 ## them; this control says where each slot is and equips the gear you click. Slots shrink when a
 ## backpack makes the row too long for its room, and the slots wrap to a second row at MIN_SLOT.
 
+const HUD_PANEL := {"name": "InventoryBar", "when": "player", "order": 1600, "takes": "set_player", "gives": ["bars"]}
 const SLOT := 52.0  # largest slot size
 const MIN_SLOT := 36.0  # smallest slot whose icon and count stay readable
 const WRAPPED_ROWS := 2  # inventory rows once one row would need slots under MIN_SLOT
@@ -20,6 +21,10 @@ var columns := Gear.BASE_SLOTS  # inventory slots per row
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func set_player(p: Player) -> void:
+	player = p
 
 
 ## Sizes the bar to fit `room` px of screen width and stands it on the bottom edge of a `view_height` screen.

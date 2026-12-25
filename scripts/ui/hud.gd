@@ -71,13 +71,15 @@ const TOAST_ROOM := 60.0  # px a paste toast needs over the bars, kept free of w
 ## The row a panel declares on its own script as `HUD_PANEL`, with the value of each field it may leave out.
 const PANEL_SHAPE := {
 	"name": "",  # the node name other code finds the panel by; in snake case also the HUD's typed field (`TopBar` fills `top_bar`)
-	"when": "",  # when the HUD builds it: "start", as the HUD itself is built
+	"when": "",  # when the HUD builds it: "start" (with the HUD), "goals", "stats", or "player" (one for each, their number after the name)
 	"order": 0,  # its place in the draw order: over the children of a lower `order`
 	"anchor": Control.PRESET_TOP_LEFT,  # the screen corner or centre it hangs on...
 	"at": Vector2.ZERO,  # ...and its top-left corner from there, in px
+	"takes": "",  # its method called with what `when` waited for, before the panel enters the tree: the tracker, the stats or the player
 	"gets": {},  # its own field -> the name of the HUD child that field is set to
 	"sends": {},  # its own signal -> the HUD method that hears it, or "Child.method" for another child's
-	"each_player": "",  # its method called with every player that joins
+	"gives": [],  # where the HUD puts the panel: one of the HUD's fields, or "Child.field"; a list gets it added
+	"each_player": "",  # its method called with every player, those already in and those that join
 	"first_player": "",  # its method called with the first player's world and that player
 	"toggle": "",  # the input action that opens it; `_unhandled_input` does not read it yet
 	"closes_on": "",  # the cancel action that closes it; `_unhandled_input` does not read it yet
@@ -153,7 +155,8 @@ var _panels: Array[Control] = []  # the panels built so far
 ## Lists the panels every HUD builds, in draw order.
 func _init() -> void:
 	for script: Script in [QuickHotbar, TopBar, EventDialog, RecipeBook, AlertStrip, SettlerCard, NameDialog, DepositList,
-			PinnedRecipesPanel, WorkPanel, FishingHud, Minimap, WorldMap]:
+			PinnedRecipesPanel, WorkPanel, FishingHud, Minimap, WorldMap,
+			InventoryBar, RemoveDialog, BuildMenu, GoalOverlay, ColonyLog, MailboxDialog, TradeDialog, StatsPanel]:
 		add_panel(script)
 
 
@@ -229,8 +232,8 @@ func _place(node: Node, order: int) -> void:
 			return
 
 
-## Builds the listed panels whose row says `when`, then sets the fields and connects the signals their rows name.
-func _build_panels(when: String) -> void:
+## Builds the listed panels whose row says `when`, which waited for `what`, then links them as their rows say.
+func _build_panels(when: String, what: Object = null) -> void:
 	var built: Array[Control] = []
 	for script: Script in _rows:
 		var row: Dictionary = _rows[script]
@@ -239,9 +242,11 @@ func _build_panels(when: String) -> void:
 		var panel: Control = script.new()
 		var anchor: Control.LayoutPreset = row.anchor
 		var order: int = row.order
-		panel.name = row.name
+		panel.name = "%s%d" % [row.name, (what as Player).player_index] if when == "player" else str(row.name)
 		panel.set_anchors_preset(anchor)
 		panel.position = row.at
+		if row.takes != "":
+			panel.call(str(row.takes), what)
 		_place(panel, order)
 		set(str(row.name).to_snake_case(), panel)
 		built.append(panel)
@@ -250,14 +255,31 @@ func _build_panels(when: String) -> void:
 		for field: String in row.gets:
 			panel.set(field, get_node(str(row.gets[field])))
 		for sent: String in row.sends:
-			var to: PackedStringArray = str(row.sends[sent]).split(".")
-			panel.connect(sent, Callable(get_node(to[0]) if to.size() > 1 else self, to[-1]))
+			var to: String = row.sends[sent]
+			panel.connect(sent, Callable(_owner_of(to), to.get_slice(".", 1)))
+		for to: String in row.gives:
+			var holder := _owner_of(to)
+			var field := to.get_slice(".", 1)
+			var held: Variant = holder.get(field)
+			if held is Array:
+				(held as Array).append(panel)
+			else:
+				holder.set(field, panel)
+	for p in players:  # who joined before these panels were built
+		_call_panels(built, "each_player", [p])
+	if not players.is_empty() and players[0].world != null:
+		_call_panels(built, "first_player", [players[0].world, players[0]])
 	_panels.append_array(built)
 
 
-## Calls, on every built panel whose row names a method under `field`, that method with `args`.
-func _call_panels(field: String, args: Array) -> void:
-	for panel in _panels:
+## Who has the member a row names: the HUD for "member", its child for "Child.member".
+func _owner_of(member: String) -> Node:
+	return get_node(member.get_slice(".", 0)) if "." in member else self
+
+
+## Calls, on each of `panels` whose row names a method under `field`, that method with `args`.
+func _call_panels(panels: Array[Control], field: String, args: Array) -> void:
+	for panel in panels:
 		var method: String = _rows[panel.get_script()][field]
 		if method != "":
 			panel.callv(method, args)
@@ -660,27 +682,7 @@ func _draw_forecast_chip() -> void:
 
 ## Connects the colony log: the goal line, the toasts and the L panel (player 1 must exist).
 func set_goals(tracker: GoalTracker) -> void:
-	goal_overlay = GoalOverlay.new()
-	goal_overlay.top_bar = top_bar
-	goal_overlay.set_tracker(tracker)
-	add_child(goal_overlay)
-	colony_log = ColonyLog.new()
-	colony_log.player = players[0]
-	colony_log.set_tracker(tracker)
-	add_child(colony_log)
-	mailbox_dialog = MailboxDialog.new()
-	mailbox_dialog.name = "MailboxDialog"
-	mailbox_dialog.setup(players[0], tracker.world)
-	add_child(mailbox_dialog)
-	trade_dialog = TradeDialog.new()
-	trade_dialog.name = "TradeDialog"
-	trade_dialog.players = players
-	trade_dialog.world = tracker.world
-	trade_dialog.icons = icons
-	add_child(trade_dialog)
-	deposit_list.colony_log = colony_log
-	if pinned_panel != null:
-		pinned_panel.colony_log = colony_log
+	_build_panels("goals", tracker)
 	tracker.goal_done.connect(_on_goal_done)
 	tracker.medal_earned.connect(_on_medal_earned)
 	tracker.world.colony.milestones.reached.connect(_on_milestone_reached)
@@ -688,9 +690,7 @@ func set_goals(tracker: GoalTracker) -> void:
 
 ## Connects the statistics panel (the G panel).
 func set_stats(stats: Stats) -> void:
-	stats_panel = StatsPanel.new()
-	stats_panel.set_stats(stats)
-	add_child(stats_panel)
+	_build_panels("stats", stats)
 
 
 func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
@@ -782,19 +782,14 @@ func _outlined_label() -> Label:
 
 
 func add_player(p: Player) -> void:
+	_build_panels("player", p)  # before `p` is in `players`, or their own panels would hear of them twice
 	players.append(p)
 	p.message.connect(show_message)
-	var bar := InventoryBar.new()
-	bar.player = p
-	bar.name = "InventoryBar%d" % p.player_index
-	bars.append(bar)
-	add_child(bar)
-	add_child(RemoveDialog.new(p))
 	p.settler_card_requested.connect(show_settler)
-	_call_panels("each_player", [p])
+	_call_panels(_panels, "each_player", [p])
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
-		_call_panels("first_player", [p.world, p])
+		_call_panels(_panels, "first_player", [p.world, p])
 		sfx = Sfx.new()
 		sfx.name = "Sfx"
 		sfx.world = p.world
@@ -807,14 +802,6 @@ func add_player(p: Player) -> void:
 	_info_target.append(null)
 	_info_time.append(0.0)
 	_info_text.append("")
-	var menu := BuildMenu.new()
-	menu.player = p
-	menu.icons = icons
-	menu.name = "BuildMenu%d" % p.player_index
-	add_child(menu)
-	p.menu = menu
-	menus.append(menu)
-	alert_strip.menus.append(menu)
 
 
 ## A short toast near the bottom of the screen.

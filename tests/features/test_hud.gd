@@ -5,16 +5,19 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = 42
-	main.get_node("HUD").add_panel(StubPanel)  # before the boot, for `_test_panel_rows`
+	for stub: Script in [StubPanel, StubGoalsPanel, StubPlayerPanel]:  # before the boot, for the tests of the rows
+		main.get_node("HUD").add_panel(stub)
 	add_child(main)
 	await get_tree().process_frame
 	_test_panel_rows(main)
+	_test_waiting_panels(main)
 	await _test_hud_names(main)
 	_test_stack_split_clicks(main)
 	_test_ui_scale_bounds(main)
 	_test_bars_clear_minimap(main)
 	_test_hint_text_size(main)
 	await _test_idle_redraws(main)
+	_test_panel_per_player(main)  # last: it leaves a second player on this HUD
 	main.queue_free()
 	await get_tree().process_frame
 	await _test_log_column()
@@ -34,6 +37,28 @@ class StubPanel extends Control:
 	const HUD_PANEL := {"name": "StubPanel", "when": "start", "order": Minimap.HUD_PANEL.order + 1}
 
 
+## A panel that waits for the goals.
+class StubGoalsPanel extends Control:
+	const HUD_PANEL := {"name": "StubGoalsPanel", "when": "goals", "takes": "set_tracker"}
+	var tracker: GoalTracker
+
+	func set_tracker(t: GoalTracker) -> void:
+		tracker = t
+
+
+## A panel each player has. The HUD builds it in `add_player`, which the boot calls before `set_goals`.
+class StubPlayerPanel extends Control:
+	const HUD_PANEL := {"name": "StubPlayerPanel", "when": "player", "takes": "set_player"}
+	var player: Player
+	var goals_were_built := false  # whether the goals' stub was there as this one came
+
+	func set_player(p: Player) -> void:
+		player = p
+
+	func _ready() -> void:
+		goals_were_built = get_parent().has_node("StubGoalsPanel")
+
+
 ## #1060: the HUD builds the panels it starts with from the `HUD_PANEL` row on each panel's script.
 func _test_panel_rows(main: Node) -> void:
 	print("HUD panels from their rows")
@@ -42,25 +67,11 @@ func _test_panel_rows(main: Node) -> void:
 	check(stub != null and stub.get_index() == hud.minimap.get_index() + 1 and hud.world_map.get_index() == stub.get_index() + 1,
 		"a stub panel with a start row is a child of the HUD after the boot, between the minimap and the world map")
 
-	var source := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
-	var builders := ""
-	var misses: Array[String] = []
-	for function: String in ["_ready", "_build_weather_chips"]:
-		var body := source.get_slice("\nfunc %s(" % function, 1).get_slice("\nfunc ", 0)
-		if body.is_empty():
-			misses.append("hud.gd has no %s" % function)
-		builders += body
 	var reads := [[hud.hotbar, QuickHotbar], [hud.top_bar, TopBar], [hud.alert_strip, AlertStrip], [hud.settler_card, SettlerCard],
 		[hud.name_dialog, NameDialog], [hud.deposit_list, DepositList], [hud.pinned_panel, PinnedRecipesPanel],
 		[hud.work_panel, WorkPanel], [hud.fishing_hud, FishingHud], [hud.minimap, Minimap], [hud.world_map, WorldMap],
 		[hud.event_dialog, EventDialog], [hud.recipe_book, RecipeBook]]
-	for read: Array in reads:
-		var script: Script = read[1]
-		var built: Node = hud.get_node_or_null(str(script.get_script_constant_map().HUD_PANEL.name))
-		if built == null or read[0] != built or not is_instance_of(built, script):
-			misses.append("%s is not the HUD's typed read" % script.get_global_name())
-		if builders.contains(script.get_global_name()):
-			misses.append("hud.gd names %s" % script.get_global_name())
+	var misses := _panel_misses(hud, ["_ready", "_build_weather_chips"], reads)
 	check(misses.is_empty(), "_ready and _build_weather_chips name none of the %d start panels and each typed read returns the built panel (%s)" % [
 		reads.size(), ", ".join(misses)])
 
@@ -70,6 +81,59 @@ func _test_panel_rows(main: Node) -> void:
 	check(hud.pinned_panel.deposit_list == hud.deposit_list and shown.size() == 1 and shown[0].cell == cell,
 		"the rows link the panels: the pinned panel has the HUD's deposit list and a pin set on the world map shows on the minimap")
 	hud.world_map.remove_pin(0)
+
+
+## What is wrong with the panels `reads` lists as [how the HUD's users read it, its script]: one that is not the built
+## panel, or whose class one of `functions` of hud.gd names.
+func _panel_misses(hud: Node, functions: Array[String], reads: Array) -> Array[String]:
+	var source := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
+	var builders := ""
+	var misses: Array[String] = []
+	for function in functions:
+		var body := source.get_slice("\nfunc %s(" % function, 1).get_slice("\nfunc ", 0)
+		if body.is_empty():
+			misses.append("hud.gd has no %s" % function)
+		builders += body
+	for read: Array in reads:
+		var script: Script = read[1]
+		var row: Dictionary = script.get_script_constant_map().HUD_PANEL
+		var built: Node = hud.get_node_or_null(str(row.name) + ("1" if row.when == "player" else ""))
+		if built == null or read[0] != built or not is_instance_of(built, script):
+			misses.append("%s is not the HUD's typed read" % script.get_global_name())
+		if builders.contains(script.get_global_name()):
+			misses.append("hud.gd names %s" % script.get_global_name())
+	return misses
+
+
+## #1061: the panels that wait for the goals, the stats or a player come from their rows too.
+func _test_waiting_panels(main: Node) -> void:
+	print("HUD panels that wait")
+	var hud = main.hud
+	var early: StubPlayerPanel = hud.get_node_or_null("StubPlayerPanel1")
+	var late: StubGoalsPanel = hud.get_node_or_null("StubGoalsPanel")
+	check(early != null and not early.goals_were_built and late != null and late.tracker == main.goals,
+		"a stub panel with a goals row is not built before set_goals runs, and has the tracker after it")
+
+	var reads := [[hud.goal_overlay, GoalOverlay], [hud.colony_log, ColonyLog], [hud.mailbox_dialog, MailboxDialog],
+		[hud.trade_dialog, TradeDialog], [hud.stats_panel, StatsPanel], [hud.bars[0], InventoryBar], [hud.menus[0], BuildMenu],
+		[hud.find_child("RemoveDialog1", true, false), RemoveDialog]]
+	var misses := _panel_misses(hud, ["set_goals", "set_stats", "add_player"], reads)
+	check(misses.is_empty(), "set_goals, set_stats and add_player name none of the %d panels and each typed read returns the built panel (%s)" % [
+		reads.size(), ", ".join(misses)])
+
+
+## #1061: one screen has one player, so a friend's colonist stands in for the second one.
+func _test_panel_per_player(main: Node) -> void:
+	print("HUD panels per player")
+	var hud = main.hud
+	var friend := _join_friend(main)
+	hud.add_player(friend)
+	var owners: Array[Player] = []
+	for child: Node in hud.get_children():
+		if child is StubPlayerPanel:
+			owners.append(child.player)
+	check(hud.players.size() == 2 and owners == hud.players and hud.has_node("StubPlayerPanel%d" % friend.player_index),
+		"a stub panel with a per-player row exists once per player after add_player")
 
 
 ## #606: the last-event chip is a twin of the "H help  L log" badge, directly under it, in co-op too.

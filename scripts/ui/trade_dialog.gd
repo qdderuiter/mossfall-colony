@@ -3,6 +3,10 @@ extends PanelContainer
 ## The trade ship's offers, one row each with give and receive icons (#199). Player's open TradeScreen holds the
 ## highlighted offer, so keys, mouse and co-op all drive the same panel.
 
+const HUD_PANEL := {
+	"name": "TradeDialog", "when": "goals", "order": 2200, "gets": {"icons": "ModelIcons"},
+	"each_player": "add_player", "first_player": "bind",
+}
 const WIDTH := 520.0  # at least; a longer row widens the panel
 const PAD := UiSpace.L
 const GAP := UiSpace.S
@@ -35,6 +39,14 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", style)
 	_box.add_theme_constant_override("separation", UiSpace.M)
 	add_child(_box)
+
+
+func add_player(p: Player) -> void:
+	players.append(p)
+
+
+func bind(p_world: World, _p_player: Player) -> void:
+	world = p_world
 
 
 ## The local player reading the offers, null when nobody is.
