@@ -58,7 +58,7 @@ extends Node
 ## restock=<smelter|hub|upgrade> builds a stocked silo, a Mk2 drone hub and empty smelters on open ground, with the player facing
 ## that building; frames=230 catches the first loads in the air. restock=upgrade keeps the plain hub and aims the Mk2 card at it. On a revision without the Mk2 it places the plain hub.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
-## with chapter=<n> under the title of that finished chapter. line=<open|folded> sets the goal line; ui_scale=<factor> scales the UI.
+## chapter=<n> adds the title of that finished chapter. line=<open|folded> sets the goal line; ui_scale=<factor> scales the UI.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
 ## build_menu=1 opens the build bar (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
 ## build_paint=1 (with build_menu=1) opens the Paint group of the build bar; build_place=<id> picks that building in it and holds the ghost.

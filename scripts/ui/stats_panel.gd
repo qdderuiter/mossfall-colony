@@ -11,7 +11,7 @@ const HUD_PANEL := {
 }
 const WIDTH := 560.0
 const MARGIN := float(UiSpace.M)  # distance from the screen edge
-const TOP := 140.0  # below the goal line
+const TOP := 140.0
 const PAD := UiSpace.L
 const TITLE_SIZE := 22
 const TAB_SIZE := 16

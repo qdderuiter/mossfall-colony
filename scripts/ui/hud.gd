@@ -425,7 +425,7 @@ func _build_pause_card() -> void:
 	pause_backdrop.add_child(pause_card)
 
 
-## Centres the pause card, below the goal chip and the event banner when they reach that far down.
+## Centres the pause card, below the goal line and the event banner when they reach that far down.
 func _place_pause_card() -> void:
 	_pause_key.text = InputSetup.key_name("game_pause")
 	var sz: Vector2 = pause_card.get_combined_minimum_size()
@@ -518,7 +518,6 @@ func _build_weather_chips() -> void:
 	_forecast_chip = Button.new()
 	_forecast_chip.name = "WeatherForecastChip"
 	_forecast_chip.focus_mode = Control.FOCUS_NONE
-	# The world cluster is its background; only the pointer lights it up.
 	_forecast_chip.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_forecast_chip.add_theme_stylebox_override("hover", _glass(FORECAST_HOVER_RADIUS, 0.4))
 	_forecast_chip.add_theme_stylebox_override("pressed", _glass(FORECAST_HOVER_RADIUS, 0.7))
@@ -577,7 +576,7 @@ func _build_speed_chip() -> void:
 	speed_chip = PanelContainer.new()
 	speed_chip.name = "SpeedChip"
 	speed_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	speed_chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())  # it sits in the world cluster's glass
+	speed_chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())  # it sits on the status block
 	_speed_label = Label.new()
 	_speed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -32,7 +32,7 @@ const NO_BATTERY_TEXT := "-"
 const FONT_MAIN := 17
 const FONT_SMALL := 13
 const LOW_BATTERY := 0.2  # the bar turns coral below this share
-const BATTERY_STEP := 0.001  # the bar is redrawn when its fill moved a tenth of a pixel
+const BATTERY_STEP := 0.001  # the smallest change of the fill share that redraws the bar
 const BOLT: PackedVector2Array = [Vector2(2, -8), Vector2(-5, 2), Vector2(-1, 2), Vector2(-3, 9), Vector2(5, -2), Vector2(1, -2)]
 const WARN_TRIANGLE: PackedVector2Array = [Vector2(0, -6.5), Vector2(6.5, 5.5), Vector2(-6.5, 5.5)]
 

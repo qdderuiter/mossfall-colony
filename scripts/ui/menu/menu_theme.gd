@@ -12,7 +12,7 @@ const TEAL := Color(0.32, 0.86, 0.78)  # cool second accent
 const ENOUGH := Color(0.56, 0.9, 0.63)  # green: there is enough of a material
 const INDIGO := Color(0.06, 0.07, 0.16)  # panel top and dark fills
 const DEEP := Color(0.04, 0.12, 0.16, 0.9)  # panel bottom, deep teal-indigo
-const HUD_GLASS := Color(0.06, 0.07, 0.16, 0.9)  # top of a HUD pill or toast, over DEEP
+const HUD_GLASS := Color(0.06, 0.07, 0.16, 0.9)  # dark blue of HUD pills, toasts and panels
 const HUD_CARD := Color(0.06, 0.07, 0.16, 0.82)  # a flat card over the world
 const HUD_SHADE := Color(0.04, 0.08, 0.13)  # the soft wash behind HUD text with no frame, see `draw_fade_box`
 ## Tints for the little planet badges, picked by button index.
