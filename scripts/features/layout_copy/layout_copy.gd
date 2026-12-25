@@ -108,7 +108,7 @@ func paste_here() -> void:
 			blocked += 1
 			reason = error
 	if not entries.is_empty():
-		player.set_undo("place", entries)
+		player.undo.record(BuildUndo.Kind.PLACE, entries)
 		player.world.power.update(player.world.buildings.values(), 0.0)  # so the new buildings count in the load
 	var lines: Array[String] = ["Pasted %d of %d. Total cost: %s" % [entries.size(), pieces.size(), Buildings.list_text(cost)]]
 	if not missing.is_empty():
