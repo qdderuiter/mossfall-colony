@@ -81,8 +81,11 @@ const PANEL_SHAPE := {
 	"gives": [],  # where the HUD puts the panel: one of the HUD's fields, or "Child.field"; a list gets it added
 	"each_player": "",  # its method called with every player, those already in and those that join
 	"first_player": "",  # its method called with the first player's world and that player
-	"toggle": "",  # the input action that opens it; `_unhandled_input` does not read it yet
-	"closes_on": "",  # the cancel action that closes it; `_unhandled_input` does not read it yet
+	"toggle": "",  # the input action that opens and closes it, with its method `toggle()`
+	"closes_on": "",  # the input action that closes it while it is visible, with its method `close()`: "p1_cancel", which is Esc and a pad's B
+	"cancel_order": 0,  # with more panels open, that action closes only the one with the highest; its `order` when left out
+	"closes_in_menus": true,  # whether that action also closes it while someone types or a menu is open
+	"yields_to_players": false,  # whether it stays open while that action ends something of a player's own
 }
 const ORDER_NOTICES := 300  # the pause banner, the Creative tag, the big message and the help screen: over the top bar
 const ORDER_CHIPS := 600  # the last-event, forecast and speed chips: over the recipe book, under the alert strip
@@ -150,6 +153,8 @@ var fishing_hud: FishingHud
 var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
 var _rows := {}  # panel script -> its row with every field of PANEL_SHAPE, in the order `add_panel` got them
 var _panels: Array[Control] = []  # the panels built so far
+var _toggles := {}  # each panel with a `toggle` -> that input action
+var _closers: Array[Control] = []  # the panels with a `closes_on`, the highest `cancel_order` first
 
 
 ## Lists the panels every HUD builds, in draw order.
@@ -164,7 +169,7 @@ func _init() -> void:
 func add_panel(script: Script) -> void:
 	var row: Dictionary = script.get_script_constant_map().HUD_PANEL
 	assert(PANEL_SHAPE.has_all(row.keys()), "%s: HUD_PANEL has a field PANEL_SHAPE does not know" % script.resource_path)
-	_rows[script] = PANEL_SHAPE.merged(row, true)
+	_rows[script] = PANEL_SHAPE.merged({"cancel_order": row.get("order", PANEL_SHAPE.order)}, true).merged(row, true)
 
 
 ## The help screen as plain text, with player 1's keys.
@@ -270,6 +275,13 @@ func _build_panels(when: String, what: Object = null) -> void:
 	if not players.is_empty() and players[0].world != null:
 		_call_panels(built, "first_player", [players[0].world, players[0]])
 	_panels.append_array(built)
+	for panel in built:
+		var row: Dictionary = _rows[panel.get_script()]
+		if row.toggle != "":
+			_toggles[panel] = row.toggle
+		if row.closes_on != "":
+			_closers.append(panel)
+	_closers.sort_custom(func(a: Control, b: Control) -> bool: return _rows[a.get_script()].cancel_order > _rows[b.get_script()].cancel_order)
 
 
 ## Who has the member a row names: the HUD for "member", its child for "Child.member".
@@ -722,12 +734,9 @@ func _connect_colony(colony: Colony) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if work_panel.visible and (event.is_action_pressed("cancel") or event.is_action_pressed("p1_cancel")):
-		work_panel.close()
-		get_viewport().set_input_as_handled()
-		return
-	if settler_card.visible and event.is_action_pressed("cancel"):
-		settler_card.close()
+	var closing := _closed_by(event)
+	if closing != null:
+		closing.call("close")
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not players.is_empty() and players[0].world != null:
@@ -737,40 +746,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			var s := world.colony.settler_at(CameraRig.mouse_cell(cam, world, event.position, players[0].global_position))
 			if s != null:
 				show_settler(s)
-	if world_map != null and world_map.is_open and event.is_action_pressed("p1_cancel"):
-		world_map.close()
-		get_viewport().set_input_as_handled()
-		return
-	if recipe_book != null and recipe_book.is_open and event.is_action_pressed("p1_cancel"):
-		recipe_book.close()
-		get_viewport().set_input_as_handled()
-		return
 	if GameSession.typing:
 		return
-	if world_map != null and not GameSession.menu_open and event.is_action_pressed("toggle_world_map"):
-		var tex: ImageTexture = minimap.texture if minimap != null else null
-		if not players.is_empty():
-			world_map.toggle(players[0].world, players[0], tex)
-			get_viewport().set_input_as_handled()
+	if not GameSession.menu_open:
+		for panel: Control in _toggles:
+			if event.is_action_pressed(_toggles[panel]):
+				panel.call("toggle")
+				get_viewport().set_input_as_handled()
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
 		_update_key_texts()
-	if recipe_book != null and not GameSession.menu_open and event.is_action_pressed("toggle_recipe_book"):
-		var seen: Dictionary = players[0].world.seen_items if not players.is_empty() and players[0].world != null else {}
-		recipe_book.toggle(seen)
-		get_viewport().set_input_as_handled()
-	if stats_panel != null and not GameSession.menu_open:
-		if event.is_action_pressed("toggle_stats"):
-			stats_panel.toggle()
-			get_viewport().set_input_as_handled()
-		elif stats_panel.is_open() and event.is_action_pressed("p1_cancel"):
-			stats_panel.close()
-			get_viewport().set_input_as_handled()
 	if event.is_action_pressed("toggle_names"):
 		GameSettings.always_names = not GameSettings.always_names
 		GameSettings.save()
 		_near_age = 1.0e9
 		show_message("Names always shown" if GameSettings.always_names else "Names shown on hover")
+
+
+## The open panels that a cancel closes, the one it closes first in front.
+func cancellable_panels() -> Array[Control]:
+	return _closers.filter(func(panel: Control) -> bool: return panel.visible)
+
+
+## The panel `event` closes, or null.
+func _closed_by(event: InputEvent) -> Control:
+	var in_menu := GameSession.typing or GameSession.menu_open
+	for panel in _closers:
+		if panel.visible:
+			var row: Dictionary = _rows[panel.get_script()]
+			if (row.closes_in_menus or not in_menu) and event.is_action_pressed(row.closes_on) \
+					and not (row.yields_to_players and _player_cancels()):
+				return panel
+	return null
+
+
+func _player_cancels() -> bool:
+	return get_tree().get_nodes_in_group("players").any(func(p: Player) -> bool: return p.has_own_cancel())
 
 
 func _outlined_label() -> Label:

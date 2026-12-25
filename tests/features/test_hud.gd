@@ -5,7 +5,8 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = 42
-	for stub: Script in [StubPanel, StubGoalsPanel, StubPlayerPanel]:  # before the boot, for the tests of the rows
+	_bind_stub_action()
+	for stub: Script in [StubPanel, StubGoalsPanel, StubPlayerPanel, StubUpperPanel, StubLowerPanel]:  # before the boot, for the tests of the rows
 		main.get_node("HUD").add_panel(stub)
 	add_child(main)
 	await get_tree().process_frame
@@ -17,9 +18,12 @@ func run() -> bool:
 	_test_bars_clear_minimap(main)
 	_test_hint_text_size(main)
 	await _test_idle_redraws(main)
+	_test_panel_actions(main)
+	await _test_card_leaves_cancel_to_player(main)
 	_test_panel_per_player(main)  # last: it leaves a second player on this HUD
 	main.queue_free()
 	await get_tree().process_frame
+	InputMap.erase_action(STUB_ACTION)
 	await _test_log_column()
 	await _test_top_clusters()
 	await _test_always_names()
@@ -57,6 +61,48 @@ class StubPlayerPanel extends Control:
 
 	func _ready() -> void:
 		goals_were_built = get_parent().has_node("StubGoalsPanel")
+
+
+const STUB_ACTION := "test_toggle_stub"
+const STUB_KEY := KEY_F8
+const STUB_BUTTON := JOY_BUTTON_PADDLE1
+
+
+## A panel that opens and closes.
+class StubToggledPanel extends Control:
+	func _init() -> void:
+		visible = false
+
+	func toggle() -> void:
+		visible = not visible
+
+	func close() -> void:
+		visible = false
+
+
+## Opens on an action only this test has. It is listed before the panel under it, so the list does not decide who closes first.
+class StubUpperPanel extends StubToggledPanel:
+	const HUD_PANEL := {"name": "StubUpperPanel", "when": "start", "order": 20, "toggle": STUB_ACTION, "closes_on": "p1_cancel"}
+
+
+class StubLowerPanel extends StubToggledPanel:
+	const HUD_PANEL := {"name": "StubLowerPanel", "when": "start", "order": 10, "closes_on": "p1_cancel"}
+
+
+## The trade screen, which stays open with no ship at the pad.
+class StubTradeScreen extends TradeScreen:
+	func process(_frame: PlayerInput) -> void:
+		pass
+
+
+func _bind_stub_action() -> void:
+	InputMap.add_action(STUB_ACTION)
+	var key := InputEventKey.new()
+	key.physical_keycode = STUB_KEY
+	InputMap.action_add_event(STUB_ACTION, key)
+	var button := InputEventJoypadButton.new()
+	button.button_index = STUB_BUTTON
+	InputMap.action_add_event(STUB_ACTION, button)
 
 
 ## #1060: the HUD builds the panels it starts with from the `HUD_PANEL` row on each panel's script.
@@ -120,6 +166,116 @@ func _test_waiting_panels(main: Node) -> void:
 	var misses := _panel_misses(hud, ["set_goals", "set_stats", "add_player"], reads)
 	check(misses.is_empty(), "set_goals, set_stats and add_player name none of the %d panels and each typed read returns the built panel (%s)" % [
 		reads.size(), ", ".join(misses)])
+
+
+## #1062: a panel opens and closes on the actions its row names, with a key and with a pad. The presses go through the
+## viewport, so the pause menu gets each of them before the HUD does.
+func _test_panel_actions(main: Node) -> void:
+	print("HUD panel actions")
+	var hud = main.hud
+	main.coop.pads.assign([0])  # as if the pad was plugged in before the run
+	main.coop.devices.erase(1)
+	main.coop.adopt(hud.players[0])
+	var upper: Control = hud.get_node("StubUpperPanel")
+	var lower: Control = hud.get_node("StubLowerPanel")
+	var cancels := {"key": _press_key.bind(KEY_ESCAPE), "pad": _press_button.bind(JOY_BUTTON_B)}
+	var toggles := {"key": _press_key.bind(STUB_KEY), "pad": _press_button.bind(STUB_BUTTON)}
+
+	var steps: Array[bool] = []
+	for by: String in cancels:
+		toggles[by].call()
+		steps.append(upper.visible)
+		cancels[by].call()
+		steps.append(not upper.visible and not main.pause_menu.is_open)
+	check(steps == [true, true, true, true],
+		"a stub panel opens on the action its row names and closes on cancel, by key and by gamepad button (%s)" % [steps])
+
+	var world: World = main.world
+	world.note_item("frame")
+	var settler := world.colony.spawn_settler(world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(8, 6))) as Habitat)
+	var todays := {"work": hud.work_panel, "settler": hud.settler_card, "map": hud.world_map, "recipes": hud.recipe_book, "stats": hud.stats_panel}
+	var closed := {}
+	for by: String in cancels:
+		upper.visible = true
+		lower.visible = true
+		cancels[by].call()
+		var one := lower.visible and not upper.visible
+		cancels[by].call()
+		var order: Array[String] = ["upper stub first" if one and not lower.visible else "stubs closed out of order"]
+		hud.work_panel.open(world)
+		hud.settler_card.open(settler)
+		_press_key(KEY_M)
+		_press_key(KEY_K)
+		_press_key(KEY_G)
+		for i in todays.size():
+			var open_before: Array = todays.keys().filter(func(id: String) -> bool: return todays[id].visible)
+			cancels[by].call()
+			order.append("+".join(open_before.filter(func(id: String) -> bool: return not todays[id].visible)))
+		closed[by] = order
+	var wanted: Array[String] = ["upper stub first", "work", "settler", "map", "recipes", "stats"]
+	check(closed == {"key": wanted, "pad": wanted} and not main.pause_menu.is_open,
+		"one cancel closes only the open panel later in order, and five close the work panel, settler card, map, recipe book and stats in that order (%s)" % [closed])
+
+	var panels: Array = hud._rows.keys().filter(func(script: Script) -> bool: return script.get_global_name() != &"")
+	var body := FileAccess.get_file_as_string("res://scripts/ui/hud.gd").get_slice("\nfunc _unhandled_input(", 1).get_slice("\nfunc ", 0)
+	var named: Array[String] = []
+	for script: Script in panels:
+		for word: String in [script.get_global_name(), str(script.get_script_constant_map().HUD_PANEL.name).to_snake_case()]:
+			if body.contains(word):
+				named.append(word)
+	check(panels.size() == 21 and body != "" and named.is_empty(),
+		"_unhandled_input names none of the %d panel classes nor their fields (%s)" % [panels.size(), ", ".join(named)])
+
+
+## #1062: a player reads cancel from `Input` in the physics step, where an event the HUD marks as handled still counts. So
+## these presses go through `Input` too: one press ends what the player has open and leaves the settler card up.
+func _test_card_leaves_cancel_to_player(main: Node) -> void:
+	print("One cancel with the settler card and something of the player's open")
+	var hud = main.hud
+	var p: Player = hud.players[0]
+	var world: World = main.world
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-8, 6))) as Machine
+	var bench := world.place_building("bench", _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(-8, -6)))
+	var cases := {
+		"placement": [p.start_placing.bind("crate"), func() -> bool: return p.build_state != Player.BuildState.NONE],
+		"colony log": [p._toggle_log, func() -> bool: return p.log_open],
+		"machine panel": [p.open_panel.bind(smelter), func() -> bool: return p.panel_machine != null],
+		"trade screen": [func() -> void: p.screen = StubTradeScreen.new(p), func() -> bool: return p.trade_open],
+		"removal question": [p.request_removal.bind(smelter.cell), func() -> bool: return p.removal_cell != Player.NO_CELL],
+		"seat": [p.try_sit.bind(bench), p.is_sitting],
+	}
+	var cancels := {"key": _poll_cancel.bind(false), "pad": _poll_cancel.bind(true)}
+	GameClock.set_speed_index(1)  # nobody gets up from a seat while the game is paused
+	for id: String in cases:
+		var is_open: Callable = cases[id][1]
+		var after := {}
+		for by: String in cancels:
+			hud.settler_card.open(world.colony.settlers[0])
+			cases[id][0].call()
+			var was_open: bool = is_open.call()
+			await cancels[by].call()
+			after[by] = {"was open": was_open, "still open": is_open.call(), "card": hud.settler_card.visible, "menu": main.pause_menu.is_open}
+			main.pause_menu.close()
+		var wanted := {"was open": true, "still open": false, "card": true, "menu": false}
+		check(after == {"key": wanted, "pad": wanted}, "one cancel ends the %s and leaves the settler card open (%s)" % [id, after])
+	GameClock.set_speed_index(0)
+	hud.settler_card.close()
+
+
+## Esc, or B on the pad, held for a few physics steps.
+func _poll_cancel(pad: bool) -> void:
+	for down: bool in [true, false]:
+		var event: InputEvent
+		if pad:
+			event = InputEventJoypadButton.new()
+			event.button_index = JOY_BUTTON_B
+		else:
+			event = InputEventKey.new()
+			event.physical_keycode = KEY_ESCAPE
+		event.pressed = down
+		Input.parse_input_event(event)
+		for i in 4:
+			await get_tree().physics_frame
 
 
 ## #1061: one screen has one player, so a friend's colonist stands in for the second one.
@@ -1136,5 +1292,13 @@ func _press_key(code: Key) -> void:
 		var event := InputEventKey.new()
 		event.keycode = code
 		event.physical_keycode = code
+		event.pressed = down
+		get_viewport().push_input(event)
+
+
+func _press_button(button: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
 		event.pressed = down
 		get_viewport().push_input(event)

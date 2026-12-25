@@ -131,11 +131,9 @@ func _something_open() -> bool:
 				or (p.player_index == 1 and (p.is_sitting() or p.is_sleeping()) and not GameClock.is_paused()):  # Esc gets player 1 up (paused, they cannot get up, so they get the menu); another player's seat or bed is not theirs
 			return true
 	var hud: Node = main.hud
-	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible
+	return hud != null and (hud.fishing_hud.card.visible
 		or (hud.event_dialog != null and hud.event_dialog.is_open)
-		or (hud.recipe_book != null and hud.recipe_book.is_open)
-		or (hud.world_map != null and hud.world_map.is_open)
-		or hud.stats_panel != null and hud.stats_panel.is_open())
+		or hud.cancellable_panels().any(func(panel: Control) -> bool: return panel != hud.settler_card))  # over a lone settler card Esc opens this menu
 
 
 func open() -> void:

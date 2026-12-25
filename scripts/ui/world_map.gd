@@ -10,7 +10,8 @@ signal jump_requested(cell: Vector2i)
 const HUD_PANEL := {
 	"name": "WorldMap", "when": "start", "order": 1500, "anchor": Control.PRESET_CENTER,
 	"at": Vector2(-PANEL_SIZE.x * 0.5, -PANEL_SIZE.y * 0.5 + 32.0),
-	"sends": {"pins_changed": "Minimap.set_pins"}, "toggle": "toggle_world_map", "closes_on": "p1_cancel",
+	"gets": {"minimap": "Minimap"}, "sends": {"pins_changed": "Minimap.set_pins"}, "first_player": "bind",
+	"toggle": "toggle_world_map", "closes_on": "p1_cancel", "cancel_order": 700,  # after the settler card (800), before the recipe book (500)
 }
 const PANEL_SIZE := Vector2(912.0, 668.0)
 const DEPOSIT_DOT := 2.0  # px radius of a marked deposit in Creative
@@ -47,6 +48,7 @@ const PIN_ICONS: Array[Dictionary] = [
 var is_open := false
 var world: World = null
 var player: Player = null
+var minimap: Minimap = null  # lends the map its terrain texture
 var texture: ImageTexture = null
 var zoom := 1.0
 var pan_offset := Vector2.ZERO  # in unscaled map-area pixels from center
@@ -194,6 +196,12 @@ func _build_sidebar() -> void:
 	_refresh_sidebar()
 
 
+## Remembers whose map `toggle` opens.
+func bind(p_world: World, p_player: Player) -> void:
+	world = p_world
+	player = p_player
+
+
 func open(p_world: World, p_player: Player, p_tex: ImageTexture = null) -> void:
 	world = p_world
 	player = p_player
@@ -230,11 +238,11 @@ func _exit_tree() -> void:
 		GameSession.typing = false
 
 
-func toggle(p_world: World, p_player: Player, p_tex: ImageTexture = null) -> void:
+func toggle() -> void:
 	if is_open:
 		close()
-	else:
-		open(p_world, p_player, p_tex)
+	elif player != null:
+		open(world, player, minimap.texture)
 
 
 func set_zoom(z: float) -> void:
