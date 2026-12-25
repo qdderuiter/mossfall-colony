@@ -570,11 +570,12 @@ func _client(extra: Array[String], port := 0) -> Dictionary:
 		OS.set_environment(home, own)
 	_pids.append(pid)
 	_pid_of[_client_dir] = pid
-	await _until(func() -> bool: return FileAccess.file_exists(_answer_path()) or not OS.is_process_running(pid))
-	if not FileAccess.file_exists(_answer_path()):
+	# Retried like in `_ask`: Windows may still refuse the file for a moment
+	await _until(func() -> bool: return FileAccess.open(_answer_path(), FileAccess.READ) != null or not OS.is_process_running(pid))
+	var answer := FileAccess.open(_answer_path(), FileAccess.READ)
+	if answer == null:
 		print("  no answer from the client; its log:\n", FileAccess.get_file_as_string(dir.path_join("client.log")))
 		return {}
-	var answer := FileAccess.open(_answer_path(), FileAccess.READ)
 	var result: Dictionary = answer.get_var()
 	answer.close()  # Windows does not delete an open file, and deleting it is what lets the client quit
 	return result

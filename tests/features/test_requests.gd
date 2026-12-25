@@ -308,8 +308,16 @@ func _tap(action: String) -> void:
 
 ## Puts the guest on `cell` in the host's run and waits until the client shows it there.
 func _place_guest(main: Node, cell: Vector2i, facing: Vector2) -> void:
-	_stand(main.world, main.coop.player(GUEST), cell, facing)
+	var guest: Player = main.coop.player(GUEST)
+	_stand(main.world, guest, cell, facing)
 	await _second()
+	# These frames are not paced, so under load they can pass before the message gets there.
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	while Time.get_ticks_msec() < deadline:
+		var shown: Vector2 = (await _ask("movers")).get("at", {}).get("player %d" % GUEST, Vector2.INF)
+		if shown.distance_to(guest.global_position) <= SAME_SPOT_PX:
+			break
+		await _frame()
 
 
 func _test_walking(main: Node, field: Vector2i) -> void:

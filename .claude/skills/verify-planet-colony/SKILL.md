@@ -50,7 +50,7 @@ Rules:
 
 ## Evidence
 
-Each call writes `%LOCALAPPDATA%\planet-colony-survivor\verify\<yyyyMMdd-HHmmss>-<name>\` holding `<name>.png` (shots), `tests.log` or one `shard-<n>.log` per suite shard (and `retry.log` for a second run), plus a copy of the Godot log. It is outside the repo on purpose: `repo-hygiene.yml` rejects committed `tmp_*.png`.
+Each call writes `%LOCALAPPDATA%\planet-colony-survivor\verify\<yyyyMMdd-HHmmss>-<name>-<pid>\` holding `<name>.png` (shots), `tests.log` or one `shard-<n>.log` per suite shard (and `retry.log` for a second run), plus a copy of the Godot log. It is outside the repo on purpose: `repo-hygiene.yml` rejects committed `tmp_*.png`.
 
 Proof standard (matches COLLABORATION.md "Pull request images"):
 - `logic` change: the new `ok` lines from `tests.log` and `ALL PASSED`.
