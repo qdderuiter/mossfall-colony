@@ -512,17 +512,21 @@ func _test_other_keys(main: Node, field: Vector2i) -> void:
 
 	var mailbox := world.find_building("mailbox")
 	world.letters.read.clear()
+	world.letters.claimed.clear()
 	await _second()
 	var unread := world.letters.unread_ids()
 	var beside: Array = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].filter(
 		func(side: Vector2i) -> bool: return world.colony.is_open(mailbox.cell + side))
 	await _place_guest(main, mailbox.cell + beside[0], Vector2(-beside[0]))
+	var floats: Dictionary = (await _ask("screen")).get("mail", {})
+	if floats.is_empty() or floats != mailbox.call("waiting_mail"):
+		missing.append("the same mail above the mailbox, client %s" % floats)
 	await _tap("p1_use")
 	await expect.call("mark letter read", func() -> bool: return not unread.is_empty() and world.letters.read.has(unread[0]))
 	var reader: bool = (await _ask("screen")).get("reader", false)
 	await _tap("p1_build")  # closes it
 	check(missing.is_empty() and reader and not _client_log().contains("SCRIPT ERROR"),
-		"quick stack, demolish, undo, paint, recipe queue and clear, tuning crystal, mark letter read and dragging bag slots on the client all reach the host (missing: %s, postcard reader open: %s)" % [missing, reader])
+		"quick stack, demolish, undo, paint, recipe queue and clear, tuning crystal, mark letter read and dragging bag slots on the client all reach the host, and the client floats the host's mail above the mailbox (missing: %s, postcard reader open: %s)" % [missing, reader])
 
 
 func _test_use_key_on_machine(main: Node, field: Vector2i) -> void:

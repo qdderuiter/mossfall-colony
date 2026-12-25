@@ -260,7 +260,12 @@ class Panels:
 			"ghost_error": me.ghost_error(), "recipes": me.panel_machine.cell if me.panel_machine != null else Player.NO_CELL,
 			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
 			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open(),
-			"trade": me.trade_open}
+			"trade": me.trade_open, "mail": _mail(main)}
+
+	## What floats above the mailbox on this side, {} when nothing does.
+	static func _mail(main: Node) -> Dictionary:
+		var marker := (main.world as World).find_building(Letters.MAILBOX_ID).get_node("RewardMarker") as RewardMarker
+		return marker._shown if marker.card.visible else {}
 
 	static func _key(action: String, down: bool) -> void:
 		if action.contains("_aim_"):  # only a stick has these, no key

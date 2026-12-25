@@ -156,7 +156,7 @@ AREAS_BY_PATH = {
         "pause place_stroke requests roads rover script_errors section_stream shared_icons tutorial"),
     "scripts/ui/recipe_book.gd": "hud labels pinned_recipes recipe_book",
     "scripts/ui/remove_dialog.gd": "remove_confirm",
-    "scripts/ui/reward_marker.gd": "daily_tasks",
+    "scripts/ui/reward_marker.gd": "daily_tasks letters requests",
     "scripts/ui/scanner_hud.gd": "perks scanner",
     "scripts/ui/settler_card.gd": (
         "alerts blueprint build_menu building coop creative event_dialog first_minutes fishing four_players gamepad "
@@ -476,6 +476,7 @@ SWEEP_SCRIPTS = (
     "scripts/ui/pause_menu.gd",
     "scripts/ui/photo_mode.gd",
     "scripts/ui/recipe_book.gd",
+    "scripts/ui/reward_marker.gd",
     "scripts/ui/settler_card.gd",
     "scripts/ui/stats_panel.gd",
     "scripts/ui/status_block.gd",

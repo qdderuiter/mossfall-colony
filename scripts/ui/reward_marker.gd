@@ -3,6 +3,7 @@ extends CanvasLayer
 ## A flat card of item icons and counts that floats over a building while something waits there. It is drawn in screen
 ## space, so it keeps its size at any camera zoom. The building adds it as a child and says what waits:
 ## `add_child(RewardMarker.new(self, claimable_rewards))`, where the callable returns {item id -> count}.
+## A count of 0 shows the icon alone.
 
 const MAX_SLOTS := 4  # one row; with more item kinds the last slot says how many more
 const ICON := 36
@@ -72,7 +73,8 @@ func _build(waiting: Dictionary) -> void:
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(picture)
-		slot.add_child(MenuTheme.label(str(waiting[kinds[i]]), COUNT_FONT, MenuTheme.TEXT, 0, 0.6))
+		if waiting[kinds[i]] > 0:
+			slot.add_child(MenuTheme.label(str(waiting[kinds[i]]), COUNT_FONT, MenuTheme.TEXT, 0, 0.6))
 	if kinds.size() > icons:
 		row.add_child(MenuTheme.label("+%d" % (kinds.size() - icons), COUNT_FONT, MenuTheme.TEXT, 0, 0.6))
 
