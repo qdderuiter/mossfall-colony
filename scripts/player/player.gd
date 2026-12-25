@@ -78,9 +78,10 @@ var log_open := false  # the colony log is open (the screen's own colonist only)
 var owns_screen := false  # set by main: the colonist L and Esc act for at this screen (player 1, or a joined client's seat)
 var board_open := false  # the colony log panel shows the bulletin board instead of the goals
 var board_index := 0  # the task picked on the board
-var mailbox_open := false  # the paper postcard reader is open (player 1 only)
-var mailbox_index := 0  # index into world.letters.delivered
-var screen: Screen = null  # the one open screen that has the keys, null when none; the panel, board and mailbox move here in #1066 to #1068
+var screen: Screen = null  # the one open screen that has the keys, null when none; the board and the panel move here in #1067 and #1068
+var mailbox_open: bool:  # the paper postcard reader is open
+	get:
+		return screen is MailboxScreen
 var trade_open: bool:  # the trade ship's offers are up
 	get:
 		return screen is TradeScreen
@@ -292,9 +293,6 @@ func _physics_process(delta: float) -> void:
 	if _input_frame.direction.length() > 0.1:
 		_pointer_at = NO_POINTER
 	if _input_frame.pressed.has("cancel"):
-		if mailbox_open:
-			close_mailbox()
-			return
 		if screen != null:
 			screen.close()
 			return
@@ -338,10 +336,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_walk_to_click(click_target)
 	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
-	var blocked := panel_open or log_open or mailbox_open or (screen != null and not screen.walks)
-	if mailbox_open:  # checked before use can open it, so the opening press does not also claim
-		_process_mailbox()
-	elif board_open:  # checked before use can open it, so the opening press does not also claim
+	var blocked := panel_open or log_open or (screen != null and not screen.walks)
+	if board_open:  # checked before use can open it, so the opening press does not also claim
 		_process_board()
 	elif screen != null:  # likewise, so the press that opens a screen does not also act in it
 		screen.process(_input_frame)
@@ -412,8 +408,6 @@ func _clicked_cells() -> Array[Vector2i]:
 func _process_in_place(delta: float) -> bool:
 	if panel_machine != null:
 		_process_panel()
-	elif mailbox_open:
-		_process_mailbox()
 	elif board_open:
 		_process_board()
 	elif screen != null:
@@ -809,6 +803,8 @@ func toggle_crystal(m: Machine) -> void:
 func open_board() -> void:
 	if show_on_client(Requests.View.BOARD):
 		return
+	if screen != null:
+		screen.close()
 	log_open = true
 	board_open = true
 	mine_progress = 0.0
@@ -843,64 +839,6 @@ func claim_task(index: int) -> void:
 	var thanks := world.daily.claim(index)
 	if thanks != "":
 		message.emit(thanks)
-
-
-## Opens the paper postcard reader on the first unread letter (or the given index).
-func open_mailbox(index := -1) -> void:
-	if show_on_client(Requests.View.MAILBOX):
-		return
-	log_open = false
-	board_open = false
-	mailbox_open = true
-	mine_progress = 0.0
-	var delivered := world.letters.delivered
-	if delivered.is_empty():
-		mailbox_index = 0
-		return
-	if index >= 0 and index < delivered.size():
-		mailbox_index = index
-	else:
-		var unread := world.letters.unread_ids()
-		mailbox_index = delivered.find(unread[0]) if not unread.is_empty() else delivered.size() - 1
-	_read_letter(delivered[mailbox_index])
-
-
-func _read_letter(id: String) -> void:
-	if not world.letters.read.has(id) and not ask_host(Requests.Act.READ_LETTER, [id]):
-		world.letters.mark_read(id)
-
-
-func close_mailbox() -> void:
-	mailbox_open = false
-
-
-func step_mailbox(dir: int) -> void:
-	var n := world.letters.delivered.size()
-	if n == 0:
-		return
-	mailbox_index = posmod(mailbox_index + dir, n)
-	_read_letter(world.letters.delivered[mailbox_index])
-
-
-func _process_mailbox() -> void:
-	var n := world.letters.delivered.size()
-	if _input_frame.pressed.has("right") or _input_frame.pressed.has("down"):
-		step_mailbox(1)
-	elif _input_frame.pressed.has("left") or _input_frame.pressed.has("up"):
-		step_mailbox(-1)
-	elif _input_frame.pressed.has("use") and n > 0:
-		claim_letter_gift(world.letters.delivered[clampi(mailbox_index, 0, n - 1)])
-	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
-		close_mailbox()
-
-
-func claim_letter_gift(id: String) -> void:
-	if world.requests != null:
-		world.requests.ask(Requests.Act.CLAIM_GIFT, [id])  # the colony's too
-		return
-	var gift := world.letters.claim_gift(id)
-	if not gift.is_empty():
-		message.emit("Parcel claimed: %s" % Letters.gift_text(gift))
 
 
 ## Closes the panel or ends placement; back to walking and mining.
@@ -1676,7 +1614,6 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 func _toggle_log() -> void:
 	log_open = not log_open
 	board_open = false
-	mailbox_open = false
 	if screen != null:
 		screen.close()
 	mine_progress = 0.0
@@ -1698,10 +1635,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var cancelled := event_frame.pressed.has("cancel") or event.is_action_pressed("p1_cancel")
 		if event.is_action_pressed("toggle_log"):
 			_toggle_log()
-			get_viewport().set_input_as_handled()
-			return
-		if mailbox_open and cancelled:
-			close_mailbox()
 			get_viewport().set_input_as_handled()
 			return
 		if screen != null and cancelled:
@@ -1727,7 +1660,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if controls_index() == 1:
 		if event is InputEventMouseMotion:
 			_pointer_at = event.position
-		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or mailbox_open or screen != null
+		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or screen != null
 		if event is InputEventMouse and not busy and _process_layout_mouse(event_frame):
 			get_viewport().set_input_as_handled()
 			return

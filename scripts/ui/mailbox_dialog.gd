@@ -1,7 +1,7 @@
 class_name MailboxDialog
 extends PanelContainer
 ## Warm paper postcard reader opened from the mailbox or from the Colony Log's Letters tab.
-## Player owns `mailbox_open` and `mailbox_index`; this panel renders the active postcard.
+## Player's open MailboxScreen holds the active postcard; this panel renders it.
 
 const HUD_PANEL := {"name": "MailboxDialog", "when": "goals", "order": 2100, "first_player": "bind"}
 const WIDTH := 460.0
@@ -105,8 +105,9 @@ func _ready() -> void:
 	_close_btn.text = InputSetup.with_keys("Close ({cancel})")
 	_close_btn.focus_mode = Control.FOCUS_NONE
 	_close_btn.pressed.connect(func() -> void:
-		if player != null:
-			player.close_mailbox()
+		var open := _open()
+		if open != null:
+			open.close()
 	)
 	footer.add_child(_close_btn)
 	_box.add_child(footer)
@@ -118,8 +119,14 @@ func bind(p_world: World, p_player: Player) -> void:
 	world.letters.changed.connect(func() -> void: _dirty = true)
 
 
+## The reader's open mailbox, null when it is closed.
+func _open() -> MailboxScreen:
+	return player.screen as MailboxScreen if player != null else null
+
+
 func _process(_delta: float) -> void:
-	var want := player != null and player.mailbox_open
+	var open := _open()
+	var want := open != null
 	if want != visible:
 		visible = want
 		_dirty = true
@@ -129,7 +136,7 @@ func _process(_delta: float) -> void:
 	if delivered.is_empty():
 		_show_empty()
 		return
-	var idx := clampi(player.mailbox_index, 0, delivered.size() - 1)
+	var idx := clampi(open.index, 0, delivered.size() - 1)
 	var id: String = delivered[idx]
 	if id != _current_id or _dirty:
 		_current_id = id
@@ -178,9 +185,10 @@ func _render(id: String, idx: int, total: int) -> void:
 
 func _on_claim_pressed() -> void:
 	if player != null and not _current_id.is_empty():
-		player.claim_letter_gift(_current_id)
+		MailboxScreen.claim_letter_gift(player, _current_id)
 
 
 func _step(dir: int) -> void:
-	if player != null:
-		player.step_mailbox(dir)
+	var open := _open()
+	if open != null:
+		open.step(dir)

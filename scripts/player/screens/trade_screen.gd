@@ -11,7 +11,6 @@ static func open(player: Player) -> void:
 		return
 	player.log_open = false
 	player.board_open = false
-	player.mailbox_open = false
 	player.mine_progress = 0.0
 	player.screen = TradeScreen.new(player)
 

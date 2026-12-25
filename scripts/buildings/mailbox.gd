@@ -28,7 +28,7 @@ func has_mail_flag() -> bool:
 
 
 func interact(player: Player) -> String:
-	player.open_mailbox()
+	MailboxScreen.open(player)
 	return InputSetup.with_keys("Mailbox: reading postcards, {cancel} closes")
 
 

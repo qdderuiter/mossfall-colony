@@ -9,6 +9,7 @@ func run() -> bool:
 	await _check_gift_once()
 	await _check_mail_flag()
 	await _check_log_and_dialog()
+	await _check_one_screen()
 	return true
 
 
@@ -153,15 +154,90 @@ func _check_log_and_dialog() -> void:
 	check(log_panel.visible and log_panel.journal_tab == "letters" and log_panel.letter_buttons.size() == 2,
 		"letters: delivered postcards appear in the colony log Letters tab")
 
-	p.open_mailbox(0)
+	MailboxScreen.open(p, 0)
 	for _i in 3:
 		await get_tree().process_frame
 	check(p.mailbox_open and dialog.visible and world.letters.is_read("orbit_01_touchdown"),
 		"letters: opening a letter shows the paper UI and marks it read")
 
-	p.close_mailbox()
+	p.screen.close()
 	for _i in 2:
 		await get_tree().process_frame
 	check(not p.mailbox_open and not dialog.visible, "letters: closing hides the paper UI")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _check_one_screen() -> void:
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)  # players only walk while game time runs
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	_set_day(1)
+	world.letters.update()
+	var id: String = world.letters.delivered[0]
+	var box := world.find_building(Letters.MAILBOX_ID)
+	var sides: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+	var side := sides[sides.find_custom(func(s: Vector2i) -> bool: return world.colony.is_open(box.cell + s))]
+	p.global_position = world.center_of(box.cell + side)
+	p.facing = Vector2(-side)
+
+	TradeScreen.open(p)
+	var traded := p.trade_open and not p.mailbox_open
+	box.interact(p)
+	check(traded and p.mailbox_open and not p.trade_open and not p.log_open and not p.board_open and p.panel_machine == null,
+		"letters: opening the mailbox over the trade offers leaves only the mailbox open")
+	p.screen.close()
+
+	var states: Array[bool] = [p.mailbox_open]
+	await _press(p, "use")
+	states.append(p.mailbox_open)
+	var kept := world.letters.has_unclaimed_gift(id)
+	var stood := await _walked(p, Vector2(side)) == 0.0
+	await _press(p, "use")
+	var claimed := world.letters.is_gift_claimed(id)
+	await _press(p, "cancel")
+	states.append(p.mailbox_open)
+	var walks_again := await _walked(p, Vector2(side)) > 0.0
+	check(states == ([false, true, false] as Array[bool]) and kept and stood and claimed and walks_again,
+		"letters: one cancel press closes the mailbox, a held direction moves nobody while it is open, and the opening press claims no gift but the next one does (%s)"
+		% [[states, kept, stood, claimed, walks_again]])
+
+	MailboxScreen.open(p, 0)
+	var reading := p.mailbox_open
+	p.open_board()
+	check(reading and p.board_open and p.screen == null,
+		"letters: a bulletin board that opens over the mailbox leaves only the board open")
+	p.close_board()
+
+	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
+	var named: Array[String] = []
+	for function: String in ["_physics_process", "_process_in_place"]:
+		var from := source.find("\nfunc %s(" % function)
+		var body := source.substr(from, source.find("\nfunc ", from + 1) - from)
+		if from < 0 or body.containsn("mailbox"):
+			named.append(function)
+	check(named.is_empty(), "letters: no branch of the player's frame loop names the mailbox %s" % [named])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## One frame with `key` pressed for `p`, as the keyboard gives it.
+func _press(p: Player, key: String) -> void:
+	var frame := PlayerInput.new()
+	frame.pressed.append(key)
+	frame.held.append(key)
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+## How far a frame with `direction` held moves `p`.
+func _walked(p: Player, direction: Vector2) -> float:
+	var from := p.global_position
+	var frame := PlayerInput.new()
+	frame.direction = direction
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return from.distance_to(p.global_position)
