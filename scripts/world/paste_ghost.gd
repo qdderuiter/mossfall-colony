@@ -45,13 +45,13 @@ func _process(_delta: float) -> void:
 	var alive := player != null and is_instance_valid(player)
 	visible = alive and not GameSession.photo_open
 	_update_pieces(alive and player.build_state == Player.BuildState.PASTING)
-	_update_selection(alive and player.select_from != Player.NO_CELL)
+	_update_selection(alive and player.layouts.select_from != Player.NO_CELL)
 
 
 func _update_pieces(pasting: bool) -> void:
 	plan.clear()
 	if pasting:
-		plan = Blueprint.plan(world, player.paste_pieces, player.paste_origin(), player.count_sources())
+		plan = Blueprint.plan(world, player.layouts.pieces, player.layouts.paste_origin(), player.count_sources())
 	while _pieces.size() < plan.size():
 		var ghost := BuildGhost.new()
 		add_child(ghost)
@@ -67,7 +67,7 @@ func _update_selection(selecting: bool) -> void:
 	_selection.visible = selecting
 	if not selecting:
 		return
-	var area := Blueprint.rect_between(player.select_from, player.select_to)
+	var area := Blueprint.rect_between(player.layouts.select_from, player.layouts.select_to)
 	if area == _selected:
 		return
 	_selected = area
