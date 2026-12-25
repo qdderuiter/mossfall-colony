@@ -1,0 +1,159 @@
+class_name CharterDialog
+extends GlassPanel
+## The charter choice (#936), built like EventDialog. It opens once a habitat stands and no charter is chosen, waits
+## while anything else has the screen, and holds this machine's players still. "Decide later" (Esc, a pad's B) puts it
+## off; the pause menu brings it back. A co-op client never sees it.
+
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "CharterDialog", "when": "start", "order": 1800, "anchor": Control.PRESET_CENTER,
+	"at": Vector2(-WIDTH * 0.5, 0.0), "gets": {"event_dialog": "EventDialog"}, "first_player": "bind", "closes_on": "p1_cancel"}
+const WIDTH := 500.0
+const TITLE_SIZE := 22
+const BODY_SIZE := 16
+const GAP := UiSpace.M
+const TITLE := "Choose your colony's charter"
+const BODY := "Your first habitat stands. What will this colony be? The choice is permanent."
+const LATER_TEXT := "DECIDE LATER"
+const CHECK_SECONDS := 0.25  # between looks for a habitat
+
+var event_dialog: EventDialog
+var world: World
+var buttons := {}  # charter id -> NeonButton
+var later_button: NeonButton
+var _since := CHECK_SECONDS
+var _holds_clock := false
+var _return_speed := 1
+
+
+func _init() -> void:
+	super()
+	theme = MenuTheme.make()
+	custom_minimum_size = Vector2(WIDTH, 0)
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", GAP)
+	add_child(box)
+	box.add_child(MenuTheme.title_row(TITLE, TITLE_SIZE))
+	var body := MenuTheme.label(BODY, BODY_SIZE, MenuTheme.DIM, 1)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size.x = WIDTH - UiSpace.L * 2
+	box.add_child(body)
+	var indent := int(NeonButton.HEIGHT * 0.5 + MenuTheme.BADGE_RADIUS + NeonButton.LABEL_GAP)  # where a button's name starts
+	for id: String in Charter.CHOICES:
+		var row: Dictionary = Charter.CHOICES[id]
+		var option := VBoxContainer.new()
+		option.add_theme_constant_override("separation", 0)
+		var button := NeonButton.new(str(row.name).to_upper())
+		button.badge_color = MenuTheme.BADGE_COLORS[buttons.size() % MenuTheme.BADGE_COLORS.size()]
+		button.pressed.connect(choose.bind(id))
+		option.add_child(button)
+		var bonus := MenuTheme.label(row.bonus, BODY_SIZE, MenuTheme.TEXT, 1)
+		var under_name := MarginContainer.new()
+		under_name.add_theme_constant_override("margin_left", indent)
+		under_name.add_child(bonus)
+		option.add_child(under_name)
+		box.add_child(option)
+		buttons[id] = button
+	later_button = NeonButton.new(LATER_TEXT)
+	later_button.fit_width()
+	later_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	later_button.pressed.connect(close)
+	box.add_child(later_button)
+
+
+## Keeps the arrows, the D-pad and the stick on the dialog's own buttons.
+func _ready() -> void:
+	var order: Array = buttons.values() + [later_button]
+	for i in order.size():
+		var button: Control = order[i]
+		var above := button.get_path_to(order[posmod(i - 1, order.size())])
+		var below := button.get_path_to(order[(i + 1) % order.size()])
+		button.focus_neighbor_top = above
+		button.focus_previous = above
+		button.focus_neighbor_bottom = below
+		button.focus_next = below
+		button.focus_neighbor_left = button.get_path_to(button)
+		button.focus_neighbor_right = button.get_path_to(button)
+
+
+static func of(hud: Node) -> CharterDialog:
+	return hud.get_node("CharterDialog")
+
+
+func bind(p_world: World, _player: Player) -> void:
+	world = p_world
+
+
+## Asks again after "Decide later".
+func ask() -> void:
+	world.charter.deferred = false
+	_since = CHECK_SECONDS
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	if visible:
+		if not world.charter.can_choose():  # a load took the habitat or brought a charter
+			_hide()
+		return
+	_since += delta
+	if world == null or _since < CHECK_SECONDS:
+		return
+	_since = 0.0
+	if not world.charter.deferred and world.charter.can_choose() and _screen_is_free():
+		_open()
+
+
+func _screen_is_free() -> bool:
+	var main := get_parent().get_parent()
+	if main != null and main.get("tutorial") != null:  # the tutorial is never saved
+		return false
+	if GameSession.menu_open or GameSession.typing or GameSession.map_open or GameClock.is_asleep():
+		return false
+	if event_dialog != null and (event_dialog.is_open or event_dialog.covered):
+		return false
+	return get_tree().get_nodes_in_group("players").all(func(p: Player) -> bool:
+		return p.remote or (p.screen == null and p.build_state != Player.BuildState.MENU))
+
+
+## Focus starts on "Decide later": the key that placed the habitat must not pick a permanent charter when pressed again.
+func _open() -> void:
+	visible = true
+	GameSession.menu_open = true
+	InputSetup.set_menu_pad(true)
+	_holds_clock = not GameClock.is_shared_online()
+	if _holds_clock:
+		_return_speed = GameClock.speed_index
+		GameClock.set_speed_index(0)
+	later_button.grab_focus.call_deferred()
+
+
+func choose(id: String) -> void:
+	if visible and world.charter.choose(id):
+		Sfx.trigger("ui_click")
+		_hide()
+
+
+## "Decide later".
+func close() -> void:
+	if not visible:
+		return
+	world.charter.deferred = true
+	_hide()
+
+
+func _hide() -> void:
+	visible = false
+	GameSession.menu_open = false
+	InputSetup.set_menu_pad(false)
+	if _holds_clock:
+		_holds_clock = false
+		GameClock.set_speed_index(_return_speed)
+
+
+func _exit_tree() -> void:
+	if visible:
+		GameSession.menu_open = false
+		InputSetup.set_menu_pad(false)

@@ -27,6 +27,7 @@ extends Node
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## sleep=1 (with settlers=1, which leaves a bed free) puts player 1 to bed; elapsed=432 is 22:00, elapsed=605 is 04:00.
 ## rules=<preset id> starts the run with those GameRules, e.g. rules=creative.
+## charter=ask|workshop|garden|survey (with settlers=<n>) opens the colony charter choice, or starts with that charter.
 ## card=settler|visitor (with settlers=<n>) opens the settler card of the first settler, or of a new visitor waiting in the yard.
 ## mood=happy|unhappy (with card=settler) feeds or starves that settler; happy also furnishes its home.
 ## decor=1 (with settlers=<n>) puts a lamp post, bench, planter and fountain round that habitat.
@@ -204,6 +205,10 @@ func _ready() -> void:
 	main.world_seed = int(args.get("seed", "42"))
 	add_child(main)
 	await get_tree().process_frame
+	# A habitat opens the charter choice (#936) over the frame: only charter=ask leaves it, charter=<id> picks one
+	var charter: Charter = main.world.charter
+	charter.from_save(args.get("charter", ""))
+	charter.deferred = args.get("charter", "") != "ask"
 	if ControlHints.pad_in_use:
 		Input.joy_connection_changed.emit(0, true)  # as if one was plugged in
 	if args.has("tutorial"):

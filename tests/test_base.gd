@@ -69,6 +69,8 @@ func _fresh_run(build_only: Array[String] = []) -> Node:
 	if not build_only.is_empty():
 		print("Built only: ", ", ".join(build_only))  # after the `World seed:` line, so a log tells its boots apart
 	await get_tree().process_frame
+	if main.world != null:
+		main.world.charter.deferred = true  # a test's habitat must not open the charter choice (#936)
 	GameClock.set_speed_index(0)  # tests step time by hand
 	return main
 

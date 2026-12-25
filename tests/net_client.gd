@@ -547,6 +547,9 @@ class Driver extends Node:
 				reply = Movers.of(main)
 			"mark", "trail":
 				reply = trail
+			"charter":  # tries to choose, which only the host may
+				reply = {"took": main.world.charter.choose(Charter.GARDEN), "id": main.world.charter.id,
+					"dialog": CharterDialog.of(main.hud).visible, "walk": (main.coop.player(main.seat) as Player).walk_speed()}
 			"world":
 				reply = Map.of(main)
 			"screen":

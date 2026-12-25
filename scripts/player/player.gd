@@ -588,7 +588,7 @@ func wear(slot: String, tier: int) -> void:
 
 func walk_speed() -> float:
 	var on_foot := 1.0 if rover.is_driving() else perk("light_step", 1.0)  # the rover has its own perk
-	return SPEED * Gear.value("boots", gear.boots) * on_foot
+	return SPEED * Gear.value("boots", gear.boots) * on_foot * Charter.rate_in(world, Charter.SURVEY)
 
 
 ## What this player's colonist adds with `perk_id` (see Characters.PRESETS), `fallback` without it.
