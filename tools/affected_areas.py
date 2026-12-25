@@ -230,6 +230,7 @@ AREAS_BY_PATH = {
     "README.md": "gamepad",
     "docs/art-direction/intro-cinematic.md": "audio",
     "docs/audio-credits.md": "audio",
+    "tools/audio/make_sounds.py": "audio",
 }
 # Scripts that run everything: what reaches them is too long for one job, or most of the game is built on them.
 SHARED_SCRIPTS = (

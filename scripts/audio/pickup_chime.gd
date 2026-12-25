@@ -6,7 +6,7 @@ extends Node
 const RESET_IDLE := 2.0  # game seconds without a pickup before the pitch streak resets to +0
 const MAX_SEMITONES := 8  # maximum pitch rise (+8 semitones, a minor sixth)
 const SEMITONES_PER_OCTAVE := 12.0  # equal-temperament semitones per octave
-const CLIP := preload("res://assets/audio/pickup.wav")  # a glass ping tuned to D6
+const CLIP := preload("res://assets/audio/pickup.wav")  # the owner's pick (#1017)
 const VOLUME_DB := -14.0  # playback volume matching footsteps
 const VOICE_POOL := 4  # pooled AudioStreamPlayers so rapid pickups overlap cleanly
 

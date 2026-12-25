@@ -31,7 +31,6 @@ FILES_OUTSIDE_THE_GAME = [
     "docs/audit/inventory.csv",
     "docs/evidence/311/motion.webp",
     "release.cmd",
-    "tools/audio/make_sounds.py",
     "tools/lint_repo.py",
     "tools/local-compute.ps1",
     "tools/mossfall-tools/src/main.rs",
