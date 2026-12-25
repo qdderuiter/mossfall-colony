@@ -13,6 +13,12 @@ $app = Join-Path $local 'app'
 $tools = Join-Path $local 'build-tools'
 if (Test-Path -LiteralPath $tools) { $env:PATH = "$tools;$env:PATH" }
 
+if ($Run) {
+    & (Join-Path $PSScriptRoot 'update.ps1') -Root $root
+    # The console closes once the app starts, so hold a warning long enough to read.
+    if ($LASTEXITCODE -ne 0) { Start-Sleep -Seconds 8 }
+}
+
 cargo build --release --locked --manifest-path (Join-Path $PSScriptRoot 'Cargo.toml') --target-dir $target
 if ($LASTEXITCODE -ne 0) { throw 'The build failed. See tools/mossfall-tools/README.md.' }
 

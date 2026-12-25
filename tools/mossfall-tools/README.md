@@ -17,6 +17,10 @@ A Windows notification appears when a release ends released or failed, and when 
 
 It is light from 07:00 to 19:00 and dark at night, by the PC's clock.
 
+## Updates
+
+Opening it first fast-forwards the checkout to `origin/main` ([`update.ps1`](update.ps1)), then builds. That updates the whole checkout, game included. When it is not on `main`, `origin` cannot be reached, or a fast-forward is not possible, a warning says so and it opens with what the checkout has. Close the app before opening it again: an open one keeps its old build.
+
 ## Play
 
 The game is installed in one folder, `%LOCALAPPDATA%\mossfall-tools\game`. A new version is downloaded and unpacked beside it and swapped in only when that worked, so a failed download or unpack keeps the old install. Saves live in Godot's own user folder and are not touched.
