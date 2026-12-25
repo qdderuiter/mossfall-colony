@@ -7,6 +7,8 @@ extends Control
 ## The HUD places its forecast button and speed chip on `forecast_rect()` and `speed_rect()`.
 ## Each viewport that holds a HUD gets its own clusters; one too narrow for the pair stacks them.
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "TopBar", "when": "start", "order": 200}
 const TOP := 10.0  # px from the top edge
 const HEIGHT := 38.0
 const RADIUS: float = UiSpace.RADIUS_HUD

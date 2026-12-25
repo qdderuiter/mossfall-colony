@@ -5,6 +5,11 @@ extends PanelContainer
 
 signal pins_changed
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {
+	"name": "RecipeBook", "when": "start", "order": 500, "anchor": Control.PRESET_CENTER, "at": -PANEL_SIZE * 0.5,
+	"sends": {"pins_changed": "PinnedPanel.refresh"}, "toggle": "toggle_recipe_book", "closes_on": "p1_cancel",
+}
 const PANEL_SIZE := Vector2(760, 520)
 const BG_COLOR := Color(0.06, 0.09, 0.14, 0.94)
 const BORDER_COLOR := Color(0.28, 0.44, 0.62, 0.75)
@@ -30,7 +35,6 @@ var _count_label: Label
 
 
 func _init() -> void:
-	name = "RecipeBook"
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
