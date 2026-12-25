@@ -8,7 +8,7 @@ class_name Goals
 ## Inside a chapter the required goals come first, in the order the HUD line should show them.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
-## {kind: mood, above} (the residents' average mood is higher than this).
+## {kind: mood, above} (the residents' average mood is higher than this), {kind: grid, id} (one stands on the crash pod's power network).
 ## `count` is how many are needed (default 1). Chapters 7 and 8 open after the signal is sent and end the log.
 
 const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
@@ -21,8 +21,11 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Iron is the dark rusty rock. Hold {use} in front of it.",
 		"check": {"kind": "collect", "item": "iron_ore"}},
 	{"id": "build_smelter", "chapter": 1, "title": "Build a smelter",
-		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore). Then chop a tree and drag a Power cable from the crash pod to it.",
+		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore).",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
+	{"id": "wire_smelter", "chapter": 1, "title": "Cable the smelter to the crash pod",
+		"hint": "Chop a tree, then drag a Power cable from the crash pod to the smelter.",
+		"check": {"kind": "grid", "id": "smelter"}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
 		"hint": "Walk up to the smelter and press {load} to auto-load iron ore from your inventory, then {use} to collect.",
 		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},

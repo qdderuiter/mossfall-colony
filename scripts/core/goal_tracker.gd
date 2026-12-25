@@ -291,6 +291,8 @@ func _measure_check(c: Dictionary, counter_id: String, counts_table: Dictionary)
 			return _built([c.id])
 		"build_any":
 			return _built(c.ids)
+		"grid":
+			return 1 if _on_pod_grid(c.id) else 0
 		"settlers":
 			return world.colony.settlers.size() if world != null else 0
 		"stock":
@@ -330,6 +332,14 @@ func _stored(item: String) -> int:
 		if b.is_storage() and b.storage != null:
 			n += b.storage.count(item)
 	return n
+
+
+## Does a building `id` share a power network with the crash pod?
+func _on_pod_grid(id: String) -> bool:
+	if world == null:
+		return false
+	var net := world.power.net_of(world.find_building("crash_pod"))
+	return net != null and net.members.any(func(b: Building) -> bool: return Buildings.counts_as(b.id, id))
 
 
 func _built(ids: Array) -> int:

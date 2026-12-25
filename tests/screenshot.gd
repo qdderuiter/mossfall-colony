@@ -162,7 +162,7 @@ const HOME_SPACING := 3  # cells, wide enough for the Lodge
 const NOON_ELAPSED := 144.9  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
-const STAGE_GOALS := 8  # colony log goals done with stage=<n>; the first stage asks for them
+const STAGE_GOALS := 9  # colony log goals done with stage=<n>; the first stage asks for them
 const STAGE_HOMES: Array[Vector2i] = [Vector2i(4, -6), Vector2i(-2, -5), Vector2i(4, 3)]  # cells from the crash pod
 const STAGE_PLAYER := Vector2(2.6, -0.6)  # cells from the crash pod: the view is then centred on the homes
 const STAGE_SETTLERS: Array[int] = [0, 2, 3, 6]  # residents that bring the colony to that stage
