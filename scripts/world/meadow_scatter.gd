@@ -221,7 +221,7 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null, fr
 	world.roads.changed.connect(_refresh_cell)
 	world.vents.changed.connect(_on_vents_changed)
 	var chunks := _all_chunks()
-	for job: Dictionary in await _scatter_all(chunks, _scatter_chunk, frames):
+	for job: Dictionary in await _scatter_once("meadow plants", _plant_inputs, chunks, _scatter_chunk, frames):
 		_store_chunk(job)
 		_store_highland(job.chunk, job.highland)
 		_store_palms(job.chunk, job.palms)
@@ -233,7 +233,7 @@ func setup(p_world: World, p_terrain: TerrainView, p_yard: ColonyYard = null, fr
 			await yard.rebuild_dirty_over(frames)
 		else:
 			yard.rebuild_dirty()
-	for edge: Dictionary in await _scatter_all(chunks, _scatter_edge, frames):
+	for edge: Dictionary in await _scatter_once("meadow edge", _edge_inputs, chunks, _scatter_edge, frames):
 		_store_edge(edge)
 	_flush_render()
 	if yard != null:
@@ -310,6 +310,43 @@ func _all_chunks() -> Array[Vector2i]:
 		for cx in n:
 			chunks.append(Vector2i(cx, cy))
 	return chunks
+
+
+## `_scatter_all`, or its results for an earlier boot with the same `inputs` (see WorldReuse). A boot behind a loading
+## screen always makes its own, because its frames must go by meanwhile.
+func _scatter_once(kind: String, inputs: Callable, chunks: Array[Vector2i], scatter: Callable, frames: SceneTree) -> Array[Dictionary]:
+	if frames != null or not WorldReuse.on:
+		return await _scatter_all(chunks, scatter, frames)
+	return WorldReuse.take(kind, inputs.call(), func() -> Array[Dictionary]:
+		var results: Array[Dictionary] = await _scatter_all(chunks, scatter, null)  # without frames it never waits
+		_freeze(results)  # every later boot gets these same results
+		return results)
+
+
+## Everything `_scatter_chunk` reads besides constants and the kit. What it reads from now on belongs in here too, or a
+## test can get the plants of another world.
+func _plant_inputs() -> Array:
+	var gen := world.gen
+	return [gen.seed_value, gen.grid, gen.spawn_cell, hash(gen.regions), hash(gen.deposits), terrain.height_hash(),
+		_applied_scatter_density, _blocked.keys(), _paved.keys(), world.roads.cells.keys(),
+		world.buildings.values().map(func(b: Building) -> Array: return b.cells()),
+		world.forestry.saplings.keys(), world.forestry.stumps.keys(), world.poi.spots.keys(),
+		world.vents.all_cells() if world.vents.enabled else []]
+
+
+## The same for `_scatter_edge`, which also reads the soil of the yard.
+func _edge_inputs() -> Array:
+	return _plant_inputs() + [yard.soil_hash() if yard != null else 0]
+
+
+## Makes `value` and all that it holds read-only.
+static func _freeze(value: Variant) -> void:
+	if value is Dictionary:
+		value.make_read_only()
+		value.values().map(_freeze)
+	elif value is Array:
+		value.make_read_only()
+		value.map(_freeze)
 
 
 ## Runs `scatter` (chunk -> Dictionary) for every chunk on the worker threads and returns the results in chunk
