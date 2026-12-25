@@ -484,6 +484,14 @@ func is_sleeping() -> bool:
 	return world != null and world.sleep != null and world.sleep.sleeper == self
 
 
+## True while a cancel ends something of this player's own. They read that press from `Input` in the physics step, so
+## they act on it even when a panel has marked its event as handled.
+func has_own_cancel() -> bool:
+	return build_state != BuildState.NONE or panel_machine != null or screen != null or log_open or mailbox_open \
+		or removal_cell != NO_CELL or select_from != NO_CELL \
+		or ((is_sitting() or is_sleeping()) and not GameClock.is_paused())  # paused, they cannot get up
+
+
 ## True while a dust storm warning is active (or a storm is blowing).
 static func is_storm_warning() -> bool:
 	var w := Weather.warning(Weather.world_seed, GameClock.absolute_hours())

@@ -19,6 +19,7 @@ func run() -> bool:
 	_test_hint_text_size(main)
 	await _test_idle_redraws(main)
 	_test_panel_actions(main)
+	await _test_card_leaves_cancel_to_player(main)
 	_test_panel_per_player(main)  # last: it leaves a second player on this HUD
 	main.queue_free()
 	await get_tree().process_frame
@@ -86,6 +87,12 @@ class StubUpperPanel extends StubToggledPanel:
 
 class StubLowerPanel extends StubToggledPanel:
 	const HUD_PANEL := {"name": "StubLowerPanel", "when": "start", "order": 10, "closes_on": "p1_cancel"}
+
+
+## The trade screen, which stays open with no ship at the pad.
+class StubTradeScreen extends TradeScreen:
+	func process(_frame: PlayerInput) -> void:
+		pass
 
 
 func _bind_stub_action() -> void:
@@ -218,6 +225,57 @@ func _test_panel_actions(main: Node) -> void:
 				named.append(word)
 	check(panels.size() == 21 and body != "" and named.is_empty(),
 		"_unhandled_input names none of the %d panel classes nor their fields (%s)" % [panels.size(), ", ".join(named)])
+
+
+## #1062: a player reads cancel from `Input` in the physics step, where an event the HUD marks as handled still counts. So
+## these presses go through `Input` too: one press ends what the player has open and leaves the settler card up.
+func _test_card_leaves_cancel_to_player(main: Node) -> void:
+	print("One cancel with the settler card and something of the player's open")
+	var hud = main.hud
+	var p: Player = hud.players[0]
+	var world: World = main.world
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-8, 6))) as Machine
+	var bench := world.place_building("bench", _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(-8, -6)))
+	var cases := {
+		"placement": [p.start_placing.bind("crate"), func() -> bool: return p.build_state != Player.BuildState.NONE],
+		"colony log": [p._toggle_log, func() -> bool: return p.log_open],
+		"machine panel": [p.open_panel.bind(smelter), func() -> bool: return p.panel_machine != null],
+		"trade screen": [func() -> void: p.screen = StubTradeScreen.new(p), func() -> bool: return p.trade_open],
+		"removal question": [p.request_removal.bind(smelter.cell), func() -> bool: return p.removal_cell != Player.NO_CELL],
+		"seat": [p.try_sit.bind(bench), p.is_sitting],
+	}
+	var cancels := {"key": _poll_cancel.bind(false), "pad": _poll_cancel.bind(true)}
+	GameClock.set_speed_index(1)  # nobody gets up from a seat while the game is paused
+	for id: String in cases:
+		var is_open: Callable = cases[id][1]
+		var after := {}
+		for by: String in cancels:
+			hud.settler_card.open(world.colony.settlers[0])
+			cases[id][0].call()
+			var was_open: bool = is_open.call()
+			await cancels[by].call()
+			after[by] = {"was open": was_open, "still open": is_open.call(), "card": hud.settler_card.visible, "menu": main.pause_menu.is_open}
+			main.pause_menu.close()
+		var wanted := {"was open": true, "still open": false, "card": true, "menu": false}
+		check(after == {"key": wanted, "pad": wanted}, "one cancel ends the %s and leaves the settler card open (%s)" % [id, after])
+	GameClock.set_speed_index(0)
+	hud.settler_card.close()
+
+
+## Esc, or B on the pad, held for a few physics steps.
+func _poll_cancel(pad: bool) -> void:
+	for down: bool in [true, false]:
+		var event: InputEvent
+		if pad:
+			event = InputEventJoypadButton.new()
+			event.button_index = JOY_BUTTON_B
+		else:
+			event = InputEventKey.new()
+			event.physical_keycode = KEY_ESCAPE
+		event.pressed = down
+		Input.parse_input_event(event)
+		for i in 4:
+			await get_tree().physics_frame
 
 
 ## #1061: one screen has one player, so a friend's colonist stands in for the second one.

@@ -14,6 +14,7 @@ signal settler_renamed(new_name: String)
 const HUD_PANEL := {
 	"name": "SettlerCard", "when": "start", "order": 800, "anchor": Control.PRESET_CENTER_LEFT, "at": Vector2(MARGIN, TOP),
 	"sends": {"accepted": "_on_card_accepted", "waited": "_on_card_waited"}, "closes_on": "p1_cancel", "closes_in_menus": false,
+	"yields_to_players": true,
 }
 const MARGIN := float(UiSpace.M)  # from the left edge
 const TOP := -352.0  # from the vertical centre; high, so a long thought list clears the inventory bar

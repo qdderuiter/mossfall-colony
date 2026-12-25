@@ -85,6 +85,7 @@ const PANEL_SHAPE := {
 	"closes_on": "",  # the input action that closes it while it is visible, with its method `close()`: "p1_cancel", which is Esc and a pad's B
 	"cancel_order": 0,  # with more panels open, that action closes only the one with the highest; its `order` when left out
 	"closes_in_menus": true,  # whether that action also closes it while someone types or a menu is open
+	"yields_to_players": false,  # whether it stays open while that action ends something of a player's own
 }
 const ORDER_NOTICES := 300  # the pause banner, the Creative tag, the big message and the help screen: over the top bar
 const ORDER_CHIPS := 600  # the last-event, forecast and speed chips: over the recipe book, under the alert strip
@@ -773,9 +774,14 @@ func _closed_by(event: InputEvent) -> Control:
 	for panel in _closers:
 		if panel.visible:
 			var row: Dictionary = _rows[panel.get_script()]
-			if (row.closes_in_menus or not in_menu) and event.is_action_pressed(row.closes_on):
+			if (row.closes_in_menus or not in_menu) and event.is_action_pressed(row.closes_on) \
+					and not (row.yields_to_players and _player_cancels()):
 				return panel
 	return null
+
+
+func _player_cancels() -> bool:
+	return get_tree().get_nodes_in_group("players").any(func(p: Player) -> bool: return p.has_own_cancel())
 
 
 func _outlined_label() -> Label:
